@@ -30,6 +30,11 @@ export const operations = [
   operation('hole','Сделать центральное отверстие','feature','Вырезать точное цилиндрическое отверстие через центр габаритов выбранного тела вдоль глобальной оси. Результат — булево вычитание цилиндра.',{name,target_ref:reference,diameter_mm:positive('Диаметр отверстия, мм.'),axis,mode:{type:'string',enum:['through','blind'],description:'through — сквозное; blind — глухое с плоским дном от положительной стороны оси.'},depth_mm:positive('Глубина глухого отверстия, мм; для through не указывать.')},['target_ref','diameter_mm','mode'],[{args:{target_ref:{document_id:'document-id',revision:1,kind:'operation',id:1},diameter_mm:2,axis:'Z',mode:'through',expected:{volume_mm3:109.292036732,body_count:1,tolerance_mm3:0.001}}}],['TFlex.Model.Model3D.Cylinder','TFlex.Model.Model3D.BooleanOperation','TFlex.Model.Model3D.Operation.GeometryData.AABoundBox'],['Это составная операция Cylinder + Subtract, не нативная библиотечная Hole.','Поддерживается центр глобального bounding box и оси X/Y/Z; произвольный центр грани, наклонные грани, ступенчатые и резьбовые отверстия этим инструментом пока не поддержаны.','При blind глубина должна быть меньше габарита по выбранной оси.'])
 ];
 
+// Scoped live evidence is distinct from validation of the complete parameter range.
+const cylinder=operations.find(o=>o.id==='create_cylinder');
+cylinder.status='implemented_partially_verified';
+cylinder.verification={evidence:'docs/CYLINDER-R10-H40-EVIDENCE.json',scope:{diameter_mm:20,height_mm:40,axis:'Z',center_mm:[0,0,0]},full_parameter_range_verified:false};
+
 export function findOperations({query='',group,status,limit=20}={}) {
   const words=String(query).toLocaleLowerCase('ru').split(/\s+/).filter(Boolean);
   const matches=operations.filter(x=>(!group||x.group===group)&&(!status||x.status===status)&&words.every(w=>JSON.stringify(x).toLocaleLowerCase('ru').includes(w)));

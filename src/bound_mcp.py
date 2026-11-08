@@ -1,4 +1,5 @@
 """One pinned MCP transport, shared by API and Codex turns. No lock-file bypass."""
+import copy
 import ctypes
 import json
 import os
@@ -69,7 +70,7 @@ class BoundMcp:
         if not self.pid:raise RuntimeError('Запустите чат из нужного окна T-FLEX: PID не задан.')
         self.target=target or TargetProcess(self.pid);self.owns_target=target is None
         self.lock=threading.RLock();self.mcp=None;self.connected=False;self.log=log
-        self.operation_titles={};self.token=secrets.token_urlsafe(32);self.server=None;self.document=None
+        self.schema_cache={};self.operation_titles={};self.token=secrets.token_urlsafe(32);self.server=None;self.document=None
         self.operation_guard=threading.Lock();self.active_operation_id=None
         self.confirm_document=confirm_document
         try:
@@ -111,6 +112,9 @@ class BoundMcp:
             if method=='prompts/list':return {'prompts':[]}
             if method!='tools/call':raise ValueError('Неподдерживаемый метод '+method)
             name=params['name'];args=params.get('arguments',{})
+            cache_key=args.get('id') if name=='tflex_describe_operation' else None
+            if cache_key and not cache_key.startswith('recipe:') and cache_key in self.schema_cache:
+                return copy.deepcopy(self.schema_cache[cache_key])
             if name in ('tflex_connect','tflex_disconnect','tflex_bind_document'):
                 raise ValueError('Подключением и выбором документа управляет окно чата.')
             if name=='tflex_run' and args.get('id') in ('connect','disconnect','bind_document'):
@@ -131,6 +135,8 @@ class BoundMcp:
                 if name=='tflex_describe_operation':
                     item=data.get('operation',data.get('result',data))
                     if item.get('id') and item.get('title'):self.operation_titles[item['id']]=item['title'][:100]
+                    if cache_key and not cache_key.startswith('recipe:') and not result.get('isError') and data.get('status')=='succeeded':
+                        self.schema_cache[cache_key]=copy.deepcopy(result)
                 document=data.get('document') or data.get('context',{}).get('document')
                 if document:self.document=document
             except (RuntimeError,ValueError,AttributeError):pass

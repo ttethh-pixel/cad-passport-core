@@ -1,0 +1,30 @@
+{
+  "operation": "create_cylinder",
+  "cad_version": "T-FLEX CAD 17",
+  "status": "passed",
+  "scope": {
+    "diameter_mm": 20,
+    "height_mm": 40,
+    "axis": "Z",
+    "center_mm": [
+      0,
+      0,
+      0
+    ]
+  },
+  "actual": {
+    "body_count": 1,
+    "size_mm": [
+      20,
+      20,
+      40
+    ],
+    "volume_mm3": 12566.370614359173
+  },
+  "checks": {
+    "size_tolerance_mm": 0.001,
+    "volume_tolerance_mm3": 0.01
+  },
+  "source": "Live MCP call in this development session, 2026-11-08; operation UUID 2ad6af3a-4d1e-43a2-9138-85acaba638a8",
+  "limitations": "Only this parameter set was measured. No claim of full parameter-range validation."
+}

@@ -1,9 +1,10 @@
 #!/usr/bin/env node
-import { readFile, writeFile, mkdir, appendFile, unlink, open } from 'node:fs/promises';
+import { readFile, writeFile, mkdir, appendFile, unlink, open, readdir } from 'node:fs/promises';
 import { randomUUID, createHash } from 'node:crypto';
 import path from 'node:path';
 import os from 'node:os';
 import readline from 'node:readline';
+import net from 'node:net';
 import { fileURLToPath } from 'node:url';
 import { operations, findOperations, describeOperation, validateOperation, toolDefinitions } from './catalog.mjs';
 import { saveCandidate, listCandidates } from './recipes.mjs';
@@ -16,6 +17,7 @@ const object={type:'object',additionalProperties:false};
 const text={type:'string'};
 const tool=(name,description,properties={},required=[],read=true)=>({name,description,inputSchema:{...object,properties,required},annotations:{readOnlyHint:read,destructiveHint:!read,idempotentHint:read}});
 const tools=[
+  tool('tflex_discover_instances','Найти локальные мосты без поиска приложений. Не подключается и не меняет документ.',{process_id:{type:'integer',minimum:1}}),
   tool('tflex_connect','Подключиться к конкретному PID T-FLEX. Подключение не создаёт документы.',{process_id:{type:'integer',minimum:1}},['process_id'],false),
   tool('tflex_disconnect','Освободить свой сеанс, сохраняя открытые документы.',{},[],false),
   tool('tflex_list_documents','Список открытых документов выбранного экземпляра.'),
@@ -47,6 +49,24 @@ async function post(args,timeout=Number(process.env.TFLEX_TIMEOUT_MS||60000)){
   finally{clearTimeout(timer);}
 }
 function alive(pid){try{process.kill(pid,0);return true;}catch{return false;}}
+async function discoverInstances(pid){
+  if(pid!==undefined&&(!Number.isInteger(pid)||pid<1))throw Error('Invalid process_id');
+  const directory=path.join(data,'instances');let files;
+  try{files=pid?[`${pid}.json`]:(await readdir(directory)).filter(n=>/^\d+\.json$/.test(n));}catch(e){if(e.code==='ENOENT')return {status:'succeeded',instances:[]};throw e;}
+  const instances=(await Promise.all(files.map(async file=>{
+    try{
+      const r=JSON.parse(await readFile(path.join(directory,file),'utf8'));
+      if(`${r.pid}.json`!==file||!alive(r.pid)||!/^http:\/\/127\.0\.0\.1:\d+\/command$/.test(r.url))return null;
+      const reachable=await new Promise(resolve=>{
+        const socket=net.createConnection({host:'127.0.0.1',port:Number(new URL(r.url).port)});
+        const finish=ok=>{socket.destroy();resolve(ok);};
+        socket.setTimeout(1500,()=>finish(false));socket.once('connect',()=>finish(true));socket.once('error',()=>finish(false));
+      });
+      return reachable?{pid:r.pid,instance_id:r.instance_id,reachable:true}:null;
+    }catch{return null;}
+  }))).filter(Boolean);
+  return {status:'succeeded',instances,note:'Доступность TCP; владение и документ проверяются при connect/bind.'};
+}
 async function connect(pid){
   if(!Number.isInteger(pid)||pid<1)throw Error('process_id must be positive integer');
   if(connection){if(connection.pid!==pid)throw Error('INSTANCE_PINNED');return post({action:'documents'}).then(x=>({...x,pid,instance_id:connection.instance_id}));}
@@ -63,7 +83,7 @@ async function connect(pid){
     await writeFile(statePath,JSON.stringify({session_id:session}));
     try{for(const line of (await readFile(path.join(folder,'client-journal.jsonl'),'utf8')).trim().split('\n')){if(line){const row=JSON.parse(line);records.set(row.operation_id,row);}}}catch(e){if(e.code!=='ENOENT')throw e;}
     for(const [id,row] of records)if(['running','outcome_unknown'].includes(row.status))unknown.add(id);
-    return await post({action:'connect'});
+    return await post({action:'connect'},Number(process.env.TFLEX_CONNECT_TIMEOUT_MS||5000));
   }catch(e){await unlink(lockPath).catch(()=>{});connection=null;lockPath=null;throw e;}
 }
 async function status(id,reconcile=false){
@@ -137,6 +157,7 @@ async function run(args){
 }
 let mutationQueue=Promise.resolve();
 async function call(name,a={}){
+  if(name==='tflex_discover_instances')return discoverInstances(a.process_id);
   if(name==='tflex_connect')return connect(a.process_id);
   if(name==='tflex_find_operations'){
     const result=findOperations(a);const {workflows}=await listWorkflows();
@@ -159,7 +180,7 @@ async function call(name,a={}){
   if(actions[name])return post({...a,action:actions[name]});
   throw Error('UNKNOWN_TOOL: '+name);
 }
-const instructions='Ты инженерный помощник T-FLEX CAD 17. Все размеры в мм. Используй только каталог MCP. Работай в закреплённом документе; не создавай новую деталь без явного запроса. После мутации получай свежие ссылки и revision. Незнакомую операцию сначала опиши. UUID v4 новый для каждой мутации. OUTCOME_UNKNOWN не повторяй, сначала status/reconcile. Проверяй реальные объём, габариты и тела; успешный вызов без проверки не доказывает результат. Нечитаемые размеры уточняй. Кандидаты рецептов требуют отдельной проверки человеком.';
+const instructions='Для поиска моста используй tflex_discover_instances вместо общего поиска приложений. Сохраняй сеанс и документ между сообщениями. Радиус преобразуй в диаметр 2R; цилиндр без направления строй по Z. Передавай expected и проверяй measurement/checks ответа; повторное measure нужно при неполной проверке или сомнениях. Используй свежий context из ответа, схемы кешируй в сеансе. Ты инженерный помощник T-FLEX CAD 17. Все размеры в мм. Используй только каталог MCP. Работай в закреплённом документе; не создавай новую деталь без явного запроса. После мутации используй свежие ссылки и revision из ответа; при неполном ответе перечитай контекст. Незнакомую операцию сначала опиши. UUID v4 новый для каждой мутации. OUTCOME_UNKNOWN не повторяй, сначала status/reconcile. Проверяй реальные объём, габариты и тела; успешный вызов без проверки не доказывает результат. Нечитаемые размеры уточняй. Кандидаты рецептов требуют отдельной проверки человеком.';
 async function message(m){
   if(!('id'in m))return;
   const reply={jsonrpc:'2.0',id:m.id};
