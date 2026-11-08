@@ -1,0 +1,10 @@
+{
+  "mcpServers": {
+    "tflex-assistant": {
+      "command": "node",
+      "args": [
+        "C:/Path/To/TflexAssistant/mcp/engineer-server.mjs"
+      ]
+    }
+  }
+}

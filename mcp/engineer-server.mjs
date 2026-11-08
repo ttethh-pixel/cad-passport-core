@@ -1,0 +1,183 @@
+#!/usr/bin/env node
+import { readFile, writeFile, mkdir, appendFile, unlink, open } from 'node:fs/promises';
+import { randomUUID, createHash } from 'node:crypto';
+import path from 'node:path';
+import os from 'node:os';
+import readline from 'node:readline';
+import { fileURLToPath } from 'node:url';
+import { operations, findOperations, describeOperation, validateOperation, toolDefinitions } from './catalog.mjs';
+import { saveCandidate, listCandidates } from './recipes.mjs';
+import { searchInventory } from './inventory.mjs';
+import { listWorkflows, describeWorkflow, loadWorkflow } from './workflows.mjs';
+import { docsTools, callDocsTool } from './tflex-docs.js';
+
+const data=process.env.TFLEX_ASSISTANT_DATA || path.join(process.env.LOCALAPPDATA||os.tmpdir(),'TflexAssistant');
+const object={type:'object',additionalProperties:false};
+const text={type:'string'};
+const tool=(name,description,properties={},required=[],read=true)=>({name,description,inputSchema:{...object,properties,required},annotations:{readOnlyHint:read,destructiveHint:!read,idempotentHint:read}});
+const tools=[
+  tool('tflex_connect','Подключиться к конкретному PID T-FLEX. Подключение не создаёт документы.',{process_id:{type:'integer',minimum:1}},['process_id'],false),
+  tool('tflex_disconnect','Освободить свой сеанс, сохраняя открытые документы.',{},[],false),
+  tool('tflex_list_documents','Список открытых документов выбранного экземпляра.'),
+  tool('tflex_bind_document','Явно выбрать существующий документ; последующие операции закреплены за ним.',{document_id:text},['document_id'],false),
+  tool('tflex_get_context','Получить закреплённый документ, актуальную ревизию, операции и профили.'),
+  tool('tflex_ui_status','Проверить регистрацию вкладки и кнопки ассистента в активном главном окне T-FLEX.'),
+  ...toolDefinitions,
+  tool('tflex_run','Выполнить описанную операцию. Новый UUID v4 на мутацию. Повтор UUID не строит повторно. После timeout сначала status/reconcile.',{id:text,args:{type:'object'},operation_id:{type:'string',format:'uuid'},document_id:text,expected_revision:{type:'integer',minimum:0}},['id','args','operation_id'],false),
+  tool('tflex_measure','Измерить реальные итоговые тела или выбранную операцию: мм, мм³, число тел, габариты.',{target_ref:{type:'object'}}),
+  tool('tflex_list_faces','Получить ссылки граней операции; ссылки действуют только в текущей ревизии.',{target_ref:{type:'object'}},['target_ref']),
+  tool('tflex_operation_status','Узнать исход мутации по UUID, включая записи до разрыва связи.',{operation_id:text},['operation_id']),
+  tool('tflex_operation_reconcile','Прочитать статус и актуальную модель после тайм-аута. Не повторяет изменение.',{operation_id:text},['operation_id']),
+  tool('tflex_operation_cancel','Остановить workflow после текущей CAD-операции. Уже выполненные шаги сохраняются; текущая операция не прерывается.',{operation_id:text},['operation_id'],false),
+  tool('tflex_save_candidate','Сохранить исходный код нового рецепта как непроверенного кандидата; не включает его в исполняемый каталог.',{name:text,code:text,metadata:{type:'object'},evidence:{type:'object'}},['name','code'],false),
+  tool('tflex_list_candidates','Список кандидатов и результаты проверки их хешей.'),
+  tool('tflex_search_inventory','Поиск по всем импортированным сведениям API, помощникам и рецептам. Documentation_only не является исполняемой операцией.',{query:text,limit:{type:'integer',minimum:1,maximum:50}},['query']),
+  ...docsTools
+];
+function canonical(x){if(Array.isArray(x))return x.map(canonical);if(x&&typeof x==='object')return Object.fromEntries(Object.keys(x).sort().map(k=>[k,canonical(x[k])]));return x;}
+export const requestHash=x=>createHash('sha256').update(JSON.stringify(canonical(x))).digest('hex');
+const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+let connection=null,lockPath=null,session=null,unknown=new Set(),records=new Map();
+const cancellations=new Set();
+async function record(row){const f=await open(path.join(connection.folder,'client-journal.jsonl'),'a');try{await f.writeFile(JSON.stringify(row)+'\n');await f.sync();}finally{await f.close();}records.set(row.operation_id,structuredClone(row));}
+async function post(args,timeout=Number(process.env.TFLEX_TIMEOUT_MS||60000)){
+  if(!connection)throw Error('NOT_CONNECTED');
+  const controller=new AbortController();const timer=setTimeout(()=>controller.abort(),timeout);
+  try{const r=await fetch(connection.url,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({command:'engineering',args:{...args,instance_id:connection.instance_id,secret:connection.secret,session_id:session}}),signal:controller.signal});const x=await r.json();if(!r.ok)throw Error(x.error||`HTTP ${r.status}`);return x;}
+  finally{clearTimeout(timer);}
+}
+function alive(pid){try{process.kill(pid,0);return true;}catch{return false;}}
+async function connect(pid){
+  if(!Number.isInteger(pid)||pid<1)throw Error('process_id must be positive integer');
+  if(connection){if(connection.pid!==pid)throw Error('INSTANCE_PINNED');return post({action:'documents'}).then(x=>({...x,pid,instance_id:connection.instance_id}));}
+  const registry=JSON.parse(await readFile(path.join(data,'instances',`${pid}.json`),'utf8'));
+  if(registry.pid!==pid||!alive(pid)||!/^http:\/\/127\.0\.0\.1:\d+\/command$/.test(registry.url))throw Error('STALE_INSTANCE');
+  const folder=path.join(data,'instances',registry.instance_id);await mkdir(folder,{recursive:true});
+  lockPath=path.join(folder,'node-owner.json');
+  let state;try{state=JSON.parse(await readFile(lockPath,'utf8'));if(alive(state.pid))throw Error('SESSION_BUSY');await unlink(lockPath);}catch(e){if(e.code!=='ENOENT'&&!state)throw e;if(state&&alive(state.pid))throw e;}
+  const statePath=path.join(folder,'session.json');
+  try{session=JSON.parse(await readFile(statePath,'utf8')).session_id;}catch{session=randomUUID();}
+  const lock=await open(lockPath,'wx');await lock.writeFile(JSON.stringify({pid:process.pid}));await lock.close();
+  connection={...registry,folder};
+  try{
+    await writeFile(statePath,JSON.stringify({session_id:session}));
+    try{for(const line of (await readFile(path.join(folder,'client-journal.jsonl'),'utf8')).trim().split('\n')){if(line){const row=JSON.parse(line);records.set(row.operation_id,row);}}}catch(e){if(e.code!=='ENOENT')throw e;}
+    for(const [id,row] of records)if(['running','outcome_unknown'].includes(row.status))unknown.add(id);
+    return await post({action:'connect'});
+  }catch(e){await unlink(lockPath).catch(()=>{});connection=null;lockPath=null;throw e;}
+}
+async function status(id,reconcile=false){
+  const local=records.get(id);
+  if(local?.id?.startsWith('recipe:')){
+    if(!['running','outcome_unknown'].includes(local.status))return local;
+    const children=[];for(const child of local.children||[])children.push(await status(child));
+    if(children.length&&children.every(r=>r.operation_id&&!['running','outcome_unknown'].includes(r.status))){
+      const succeeded=children.length===local.step_count&&children.every(r=>r.status==='succeeded');
+      const result={...local,status:succeeded?'succeeded':'partial',child_statuses:children,context:await post({action:'context'}),note:'При частичном результате уже выполненные шаги не отменены.'};
+      unknown.delete(id);await record(result);return result;
+    }
+    return {...local,status:'outcome_unknown',child_statuses:children};
+  }
+  const remote=await post({action:reconcile?'reconcile':'operation_status',operation_id:id});
+  const row=reconcile?remote.operation:remote;
+  if(row?.operation_id&&!['running','outcome_unknown'].includes(row.status)){unknown.delete(id);await record(row);}
+  return remote.status==='not_found'?(records.get(id)||remote):remote;
+}
+function childUuid(parent,key){const x=createHash('sha256').update(parent+':'+key).digest('hex').slice(0,32).split('');x[12]='4';x[16]='8';const s=x.join('');return `${s.slice(0,8)}-${s.slice(8,12)}-${s.slice(12,16)}-${s.slice(16,20)}-${s.slice(20)}`;}
+async function workflowRun(a){
+  if(!uuid.test(a.operation_id||''))throw Error('operation_id must be UUID v4');
+  const workflow=await loadWorkflow(a.id.slice(7),a.args||{});
+  const hash=requestHash({...a,source_sha256:workflow.source_sha256});
+  const previous=records.get(a.operation_id);
+  if(previous){if(previous.request_hash!==hash)throw Error('IDEMPOTENCY_CONFLICT');return status(a.operation_id);}
+  if(unknown.size)throw Error('OUTCOME_UNKNOWN: reconcile before workflow');
+  let context=await post({action:'context'});
+  if(context.document.document_id!==a.document_id||context.document.revision!==a.expected_revision)throw Error('REVISION_MISMATCH');
+  const parent={operation_id:a.operation_id,request_hash:hash,id:a.id,status:'running',children:[],step_count:workflow.steps.length,source_sha256:workflow.source_sha256,results:[]};
+  await record(parent);const refs={};let knownRevision=a.expected_revision;
+  try{
+    for(const step of workflow.steps){
+      if(cancellations.has(a.operation_id)){parent.status='partial';parent.note='Остановлено между шагами; выполненные изменения сохранены.';break;}
+      context=await post({action:'context'});
+      if(context.document.document_id!==a.document_id)throw Error('DOCUMENT_MISMATCH');
+      if(context.document.revision!==knownRevision){parent.status='partial';parent.error={code:'REVISION_MISMATCH',message:'Документ изменён между шагами. Продолжение требует нового контекста и решения пользователя.'};break;}
+      const resolve=x=>{
+        if(Array.isArray(x))return x.map(resolve);
+        if(x&&typeof x==='object'){
+          if('$step'in x){const old=refs[x.$step];if(!old)throw Error('Step did not create an object: '+x.$step);
+            const item=[...context.operations,...context.profiles].find(o=>o.ref.id===old.id&&o.ref.kind===old.kind);if(!item)throw Error('STEP_OBJECT_MISSING');return item.ref;}
+          return Object.fromEntries(Object.entries(x).map(([k,v])=>[k,resolve(v)]));
+        }return x;
+      };
+      const child=childUuid(a.operation_id,step.key);parent.children.push(child);await record(parent);
+      const result=await run({id:step.id,args:resolve(step.args),operation_id:child,document_id:a.document_id,expected_revision:context.document.revision});
+      parent.results.push({key:step.key,operation_id:child,status:result.status});
+      if(result.status!=='succeeded'){parent.status=result.status==='outcome_unknown'?'outcome_unknown':'partial';parent.error=result.error;break;}
+      knownRevision=result.context.document.revision;
+      refs[step.key]=result.created_ref;
+    }
+    if(parent.status==='running')parent.status='succeeded';
+    parent.context=await post({action:'context'});
+  }catch(e){parent.status='outcome_unknown';parent.error={message:e.message};}
+  if(parent.status==='outcome_unknown')unknown.add(a.operation_id);
+  await record(parent);return parent;
+}
+async function run(args){
+  if(!uuid.test(args.operation_id||''))throw Error('operation_id must be UUID v4');
+  const values=validateOperation(args.id,args.args||{});
+  const hash=requestHash({id:args.id,args:values,document_id:args.document_id,expected_revision:args.expected_revision});
+  const previous=records.get(args.operation_id);
+  if(previous){if(previous.request_hash!==hash)throw Error('IDEMPOTENCY_CONFLICT');if(['running','outcome_unknown'].includes(previous.status))return status(args.operation_id);return previous;}
+  if(unknown.size)throw Error('OUTCOME_UNKNOWN: reconcile earlier operations before another mutation');
+  if(!['create_document','open_document'].includes(args.id)&&(!args.document_id||!Number.isInteger(args.expected_revision)))throw Error('document_id and expected_revision required');
+  const row={operation_id:args.operation_id,request_hash:hash,id:args.id,status:'running',time:new Date().toISOString(),document_id:args.document_id};
+  await record(row);unknown.add(args.operation_id);
+  try{const result=await post({...args,args:values,request_hash:hash,action:'run'});await record(result);if(result.status!=='running'&&result.status!=='outcome_unknown')unknown.delete(args.operation_id);return result;}
+  catch(e){const result={...row,status:'outcome_unknown',error:{message:e.message},note:'Не повторять мутацию; сначала operation_status и reconcile.'};await record(result);return result;}
+}
+let mutationQueue=Promise.resolve();
+async function call(name,a={}){
+  if(name==='tflex_connect')return connect(a.process_id);
+  if(name==='tflex_find_operations'){
+    const result=findOperations(a);const {workflows}=await listWorkflows();
+    const reviewed=workflows.filter(w=>w.status==='verified'&&(!a.group||a.group==='recipe')&&(!a.status||a.status==='verified')&&(!a.query||JSON.stringify(w).toLowerCase().includes(a.query.toLowerCase()))).map(w=>({...w,id:'recipe:'+w.id,group:'recipe',mutates:true}));
+    return {...result,operations:[...result.operations,...reviewed],total:result.total+reviewed.length};
+  }
+  if(name==='tflex_describe_operation')return {status:'succeeded',result:a.id.startsWith('recipe:')?await describeWorkflow(a.id.slice(7)):describeOperation(a.id)};
+  if(name==='tflex_search_inventory')return searchInventory(a);
+  if(name==='tflex_save_candidate')return saveCandidate(a);
+  if(name==='tflex_list_candidates')return listCandidates();
+  const doc=await callDocsTool(name,a);if(doc)return doc;
+  if(name==='tflex_run'){const next=mutationQueue.then(()=>a.id?.startsWith('recipe:')?workflowRun(a):run(a));mutationQueue=next.catch(()=>{});return next;}
+  if(name==='tflex_disconnect'){
+    await mutationQueue;const result=await post({action:'disconnect'});await unlink(lockPath);connection=null;lockPath=null;records.clear();unknown.clear();return result;
+  }
+  if(name==='tflex_operation_status')return status(a.operation_id);
+  if(name==='tflex_operation_reconcile')return status(a.operation_id,true);
+  if(name==='tflex_operation_cancel'){if(!uuid.test(a.operation_id||''))throw Error('UUID v4 required');cancellations.add(a.operation_id);return {status:'succeeded',operation_id:a.operation_id,note:'Запрос принят. Текущая CAD-операция не прерывается; workflow остановится перед следующим шагом.'};}
+  const actions={tflex_list_documents:'documents',tflex_bind_document:'bind',tflex_get_context:'context',tflex_measure:'measure',tflex_list_faces:'faces',tflex_ui_status:'ui_status'};
+  if(actions[name])return post({...a,action:actions[name]});
+  throw Error('UNKNOWN_TOOL: '+name);
+}
+const instructions='Ты инженерный помощник T-FLEX CAD 17. Все размеры в мм. Используй только каталог MCP. Работай в закреплённом документе; не создавай новую деталь без явного запроса. После мутации получай свежие ссылки и revision. Незнакомую операцию сначала опиши. UUID v4 новый для каждой мутации. OUTCOME_UNKNOWN не повторяй, сначала status/reconcile. Проверяй реальные объём, габариты и тела; успешный вызов без проверки не доказывает результат. Нечитаемые размеры уточняй. Кандидаты рецептов требуют отдельной проверки человеком.';
+async function message(m){
+  if(!('id'in m))return;
+  const reply={jsonrpc:'2.0',id:m.id};
+  try{
+    if(m.method==='initialize')reply.result={protocolVersion:m.params?.protocolVersion||'2025-03-26',capabilities:{tools:{}},serverInfo:{name:'tflex-assistant',version:'0.2.0'},instructions};
+    else if(m.method==='ping')reply.result={};
+    else if(m.method==='tools/list')reply.result={tools};
+    else if(['resources/list','prompts/list'].includes(m.method))reply.result=m.method==='resources/list'?{resources:[]}:{prompts:[]};
+    else if(m.method==='tools/call'){
+      const result=await call(m.params.name,m.params.arguments||{});const failed=['failed','partial','verification_failed','committed_unverified','outcome_unknown'].includes(result?.status);
+      reply.result={structuredContent:result,content:[{type:'text',text:JSON.stringify(result)}],isError:failed};
+    }else throw Error('UNKNOWN_METHOD');
+  }catch(e){reply.result={isError:true,structuredContent:{status:'failed',error:{message:e.message}},content:[{type:'text',text:e.message}]};}
+  process.stdout.write(JSON.stringify(reply)+'\n');
+}
+if(process.argv[1]===fileURLToPath(import.meta.url)){
+  const rl=readline.createInterface({input:process.stdin,crlfDelay:Infinity});
+  rl.on('line',line=>{try{void message(JSON.parse(line));}catch(e){process.stderr.write('Invalid JSON request\n');}});
+  rl.on('close',async()=>{await mutationQueue; if(connection){try{await post({action:'disconnect'},3000);}catch{}if(lockPath)await unlink(lockPath).catch(()=>{});} });
+}
+export { call, tools, instructions };

@@ -1,0 +1,90 @@
+/** Reviewed declarative workflows contain data only. This module never executes a CAD mutation. */
+import {readFile} from 'node:fs/promises';
+import {createHash} from 'node:crypto';
+import path from 'node:path';
+import {listCandidates} from './recipes.mjs';
+import {describeOperation,validateOperation,validateValue} from './catalog.mjs';
+
+const hash=bytes=>createHash('sha256').update(bytes).digest('hex');
+function identifier(id){if(!/^[a-z][a-z0-9_-]{0,63}$/.test(id||''))throw new Error('Invalid workflow identifier');return id;}
+function parseWorkflow(code) {
+  let workflow;try{workflow=JSON.parse(code);}catch{throw new Error('Workflow source must be JSON data, not C# or executable code');}
+  if(!workflow||typeof workflow!=='object'||Array.isArray(workflow)||Object.keys(workflow).some(k=>!['version','steps'].includes(k))||workflow.version!==1||!Array.isArray(workflow.steps)||workflow.steps.length<1||workflow.steps.length>20)throw new Error('Workflow must have version:1 and 1..20 steps');
+  const keys=new Set();
+  for(const step of workflow.steps){
+    if(!step||typeof step!=='object'||Array.isArray(step)||Object.keys(step).some(k=>!['key','id','args'].includes(k))||!step.args||typeof step.args!=='object'||Array.isArray(step.args))throw new Error('Invalid workflow step');
+    identifier(step.key);if(keys.has(step.key))throw new Error('Duplicate workflow step key');
+    describeOperation(step.id);if(['create_document','open_document'].includes(step.id))throw new Error('Workflow cannot create or switch documents');
+    const scan=(value,depth=0)=>{
+      if(depth>20)throw new Error('Workflow argument nesting exceeds limit');
+      if(value&&typeof value==='object'){
+        if('$step' in value){if(Object.keys(value).length!==1||typeof value.$step!=='string'||!keys.has(value.$step))throw new Error('Workflow step reference must point to an earlier step');return;}
+        if('$param' in value){if(Object.keys(value).length!==1||typeof value.$param!=='string'||!value.$param)throw new Error('Invalid workflow parameter placeholder');return;}
+        if(Object.keys(value).some(k=>k.startsWith('$')))throw new Error('Unsupported workflow placeholder');
+        Object.values(value).forEach(x=>scan(x,depth+1));
+      }else if(typeof value==='number'&&!Number.isFinite(value))throw new Error('Workflow number must be finite');
+    };
+    scan(step.args);keys.add(step.key);
+  }
+  return workflow;
+}
+async function eligible(root) {
+  const {recipes}=await listCandidates(root);return recipes.filter(r=>r.metadata?.kind==='workflow');
+}
+async function readVerified(id,root) {
+  identifier(id);const records=await eligible(root);const candidates=records.filter(r=>r.name===id);
+  // Prefer the published version, but never silently run its unreviewed replacement.
+  const record=candidates.find(r=>r.status==='verified'&&r.review?.reviewer&&r.review?.evidence_sha256);
+  if(!record)throw new Error('WORKFLOW_NOT_VERIFIED: '+id);
+  const source=await readFile(path.join(record.folder,'source.cs'));
+  if(hash(source)!==record.source_sha256)throw new Error('WORKFLOW_STALE');
+  const evidence=await readFile(path.join(record.folder,'evidence.json'));
+  if(hash(evidence)!==record.review.evidence_sha256)throw new Error('WORKFLOW_EVIDENCE_CHANGED');
+  const workflow=parseWorkflow(source.toString('utf8'));
+  return {record,workflow};
+}
+export async function listWorkflows(root) {
+  const records=await eligible(root);const names=[...new Set(records.map(r=>r.name))];const workflows=[];
+  for(const name of names){
+    try{const {record,workflow}=await readVerified(name,root);workflows.push({id:name,title:record.metadata.title||name,status:'verified',step_count:workflow.steps.length,source_sha256:record.source_sha256});}
+    catch(e){workflows.push({id:name,status:'unavailable',reason:e.message});}
+  }
+  return {status:'succeeded',workflows};
+}
+export async function describeWorkflow(id,root) {
+  const {record,workflow}=await readVerified(id,root);
+  // Validate schema structure without assuming all parameters are optional.
+  if(!record.metadata.inputSchema||record.metadata.inputSchema.type!=='object')throw new Error('Workflow inputSchema required');
+  return {status:'succeeded',id:record.name,title:record.metadata.title||record.name,source_sha256:record.source_sha256,inputSchema:record.metadata.inputSchema,review:record.review,steps:workflow.steps,
+    instructions:'Execute serially in the already pinned document. Resolve {$step:key} to that step created_ref, refresh its revision from current context, and use a distinct child mutation UUID. Never replay an unknown child.'};
+}
+export async function loadWorkflow(id,args={},root) {
+  const described=await describeWorkflow(id,root);const parameters=validateValue(described.inputSchema,args);
+  const noPlaceholders=value=>{if(value&&typeof value==='object'){if(Object.keys(value).some(k=>k.startsWith('$')))throw new Error('Workflow parameter values cannot contain placeholders');Object.values(value).forEach(noPlaceholders);}};
+  noPlaceholders(parameters);
+  const substitute=value=>{
+    if(Array.isArray(value))return value.map(substitute);
+    if(value&&typeof value==='object'){
+      if('$param' in value){if(!Object.hasOwn(parameters,value.$param))throw new Error('Workflow parameter not supplied: '+value.$param);return structuredClone(parameters[value.$param]);}
+      if('$step' in value)return {$step:value.$step};
+      return Object.fromEntries(Object.entries(value).map(([k,v])=>[k,substitute(v)]));
+    }
+    return value;
+  };
+  const steps=described.steps.map(step=>({...step,args:substitute(step.args)}));
+  // Preflight literal arguments and generated-reference kinds before the caller executes any step.
+  const outputs=new Map();
+  const simulated=value=>{
+    if(Array.isArray(value))return value.map(simulated);
+    if(value&&typeof value==='object'){
+      if('$step' in value){const ref=outputs.get(value.$step);if(!ref)throw new Error('Referenced workflow step does not create an object');return structuredClone(ref);}
+      return Object.fromEntries(Object.entries(value).map(([k,v])=>[k,simulated(v)]));
+    }
+    return value;
+  };
+  for(const step of steps){
+    validateOperation(step.id,simulated(step.args));
+    if(step.id!=='save_document')outputs.set(step.key,{document_id:'preflight-document',revision:0,kind:step.id.endsWith('_profile')?'profile':'operation',id:outputs.size+1});
+  }
+  return {...described,parameters,steps};
+}

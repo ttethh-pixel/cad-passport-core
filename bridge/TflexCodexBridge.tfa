@@ -1,0 +1,5 @@
+[CE5F690D-71F4-4F86-84F6-0F4F350E19FC]
+dll=TflexAssistantBridge.dll
+name=T-FLEX Assistant
+autostart=1
+managed=1

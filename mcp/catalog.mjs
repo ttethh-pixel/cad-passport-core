@@ -1,0 +1,90 @@
+/** One source for operation schemas, discovery, UI labels and execution validation. */
+const positive = (description) => ({type:'number',exclusiveMinimum:0,description});
+const text = (description) => ({type:'string',minLength:1,description});
+const vector = {type:'array',items:{type:'number'},minItems:3,maxItems:3,description:'Координаты [X,Y,Z] в мм в глобальной системе координат.'};
+const reference = {type:'object',additionalProperties:false,required:['document_id','revision','kind','id'],properties:{
+  document_id:text('Идентификатор закреплённого документа.'),revision:{type:'integer',minimum:0},
+  kind:{type:'string',enum:['operation','profile','face']},id:{type:'integer',minimum:0},
+  body_index:{type:'integer',minimum:0},face_index:{type:'integer',minimum:0}
+}};
+const expected = {type:'object',additionalProperties:false,properties:{volume_mm3:{type:'number',minimum:0},volume_delta_mm3:{type:'number',description:'Ожидаемое подписанное изменение объёма: после минус до, мм³. Вырезание даёт отрицательное значение.'},size_mm:{...vector,description:'Ожидаемые полные габариты [X,Y,Z], мм.'},body_count:{type:'integer',minimum:0},tolerance_mm3:positive('Абсолютный допуск объёма, мм³; по умолчанию 0.001.'),tolerance_mm:positive('Абсолютный допуск габарита, мм; по умолчанию 0.001.')}};
+const name = text('Название создаваемой операции; если не указано, генерируется уникальное имя.');
+const axis = {type:'string',enum:['X','Y','Z'],description:'Ось в глобальной системе координат; по умолчанию Z.'};
+const sources = (members) => members.map(member => ({kind:'vendor_api',document:'TFlexAPI.chm / raw XML, T-FLEX CAD 17',member}));
+function operation(id,title,group,purpose,properties,required,examples,members,limitations=[]) {
+  return {id,title,group,purpose,reachable_via:'run',mutates:true,status:'implemented_unverified',units:{length:'mm',volume:'mm3',angle:'degree'},
+    inputSchema:{type:'object',additionalProperties:false,properties:{...properties,expected},required},
+    result:{status:'succeeded | failed | verification_failed | committed_unverified | outcome_unknown',created_ref:'При создании объекта — ссылка на объект с актуальной ревизией.',context:'Обновлённый контекст закреплённого документа.',measurement:'Число итоговых тел, габариты и объём.'},
+    examples,sources:sources(members),limitations};
+}
+export const operations = [
+  operation('create_document','Создать 3D-деталь','document','Создать новый документ по 3D-прототипу и закрепить его за текущим сеансом. Только по явной просьбе пользователя.',{},[],[{args:{}}],['TFlex.Application.NewDocument(Boolean,Boolean)'],['Создаёт новый документ; для продолжения работы в открытой детали используйте bind_document.']),
+  operation('open_document','Открыть документ','document','Открыть существующий GRB и явно переключить закрепление на него.',{path:text('Полный путь к существующему GRB.')},['path'],[{args:{path:'D:\\Models\\part.grb'}}],['TFlex.Application.OpenDocument(String)']),
+  operation('save_document','Сохранить документ','document','Сохранить закреплённый документ; при указанном пути выполнить SaveAs.',{path:text('Полный путь GRB; без пути документ должен быть ранее сохранён.')},[],[{args:{path:'D:\\Models\\part.grb'}}],['TFlex.Model.Document.Save','TFlex.Model.Document.SaveAs(String)']),
+  operation('create_block','Создать блок или куб','primitive','Создать точный прямоугольный параллелепипед. Для куба задать одинаковые размеры X, Y и Z.',{name,x_mm:positive('Полный размер по X, мм.'),y_mm:positive('Полный размер по Y, мм.'),z_mm:positive('Полный размер по Z, мм.'),center_mm:vector},['x_mm','y_mm','z_mm'],[{args:{x_mm:5,y_mm:5,z_mm:5,center_mm:[0,0,0],name:'Куб 5 мм'}}],['TFlex.Model.Model3D.Block','TFlex.Model.Model3D.Block.XSize','TFlex.Model.Model3D.Block.YSize','TFlex.Model.Model3D.Block.ZSize'],['Положение центра и поведение Symmetry необходимо подтвердить живыми измерениями на целевой версии.']),
+  operation('create_cylinder','Создать цилиндр','primitive','Создать точный цилиндр с заданным диаметром, полной высотой, центром и осью.',{name,diameter_mm:positive('Диаметр, мм.'),height_mm:positive('Полная высота, мм.'),center_mm:vector,axis},['diameter_mm','height_mm'],[{args:{diameter_mm:2,height_mm:7,center_mm:[0,0,0],axis:'Z'}}],['TFlex.Model.Model3D.Cylinder','TFlex.Model.Model3D.Cylinder.Diameter','TFlex.Model.Model3D.Cylinder.Height','TFlex.Model.Model3D.TransformationGroup.AddMoveTransf','TFlex.Model.Model3D.TransformationGroup.AddRotateTransf']),
+  operation('create_rectangle_profile','Создать прямоугольный профиль','sketch','Создать замкнутый точный прямоугольный профиль на стандартной плоскости Top для последующего выдавливания.',{name,x_mm:positive('Ширина X, мм.'),y_mm:positive('Высота Y, мм.')},['x_mm','y_mm'],[{args:{x_mm:5,y_mm:5,name:'Основание'}}],['TFlex.Model.Model2D.PolylineOutline','TFlex.Model.Model2D.Area','TFlex.Model.Model3D.AreaProfile','TFlex.Model.Model3D.StandardWorkplane'],['Плоскость Top; прямоугольник центрирован относительно начала координат плоскости. Произвольные плоскости и редактирование ограничений эскиза пока не поддержаны этим инструментом.']),
+  operation('create_circle_profile','Создать круговой профиль','sketch','Создать точный круговой профиль на стандартной плоскости Top для последующего выдавливания.',{name,diameter_mm:positive('Диаметр окружности, мм.')},['diameter_mm'],[{args:{diameter_mm:2,name:'Круг Ø2'}}],['TFlex.Model.Model2D.CircleOutline','TFlex.Model.Model2D.CircleGeometry','TFlex.Model.Model3D.AreaProfile'],['Используется штатная окружность, не полигональная аппроксимация. Плоскость Top, центр в начале координат.']),
+  operation('extrude','Выполнить выдавливание','feature','Вытолкнуть ранее созданный профиль. Ссылку profile_ref брать из свежего контекста того же документа.',{name,profile_ref:reference,depth_mm:positive('Длина выдавливания, мм.')},['profile_ref','depth_mm'],[{args:{profile_ref:{document_id:'document-id',revision:1,kind:'profile',id:1},depth_mm:5}}],['TFlex.Model.Model3D.ThickenExtrusion','TFlex.Model.Model3D.ThickenExtrusion.ForwardLength','TFlex.Model.Model3D.ThickenExtrusion.Profile'],['Одностороннее выдавливание по направлению профиля. Склейку или вырезание выполнять отдельной булевой операцией.']),
+  operation('boolean','Объединить, вычесть или пересечь','boolean','Выполнить булеву операцию над двумя операциями закреплённой модели.',{name,target_ref:reference,tool_ref:reference,type:{type:'string',enum:['Unite','Subtract','Intersect'],description:'Unite — объединение; Subtract — вычитание tool из target; Intersect — пересечение.'}},['target_ref','tool_ref','type'],[{args:{target_ref:{document_id:'document-id',revision:3,kind:'operation',id:1},tool_ref:{document_id:'document-id',revision:3,kind:'operation',id:2},type:'Subtract'}}],['TFlex.Model.Model3D.BooleanOperation','TFlex.Model.Model3D.BooleanOperation.FirstOperands','TFlex.Model.Model3D.BooleanOperation.SecondOperands']),
+  operation('hole','Сделать центральное отверстие','feature','Вырезать точное цилиндрическое отверстие через центр габаритов выбранного тела вдоль глобальной оси. Результат — булево вычитание цилиндра.',{name,target_ref:reference,diameter_mm:positive('Диаметр отверстия, мм.'),axis,mode:{type:'string',enum:['through','blind'],description:'through — сквозное; blind — глухое с плоским дном от положительной стороны оси.'},depth_mm:positive('Глубина глухого отверстия, мм; для through не указывать.')},['target_ref','diameter_mm','mode'],[{args:{target_ref:{document_id:'document-id',revision:1,kind:'operation',id:1},diameter_mm:2,axis:'Z',mode:'through',expected:{volume_mm3:109.292036732,body_count:1,tolerance_mm3:0.001}}}],['TFlex.Model.Model3D.Cylinder','TFlex.Model.Model3D.BooleanOperation','TFlex.Model.Model3D.Operation.GeometryData.AABoundBox'],['Это составная операция Cylinder + Subtract, не нативная библиотечная Hole.','Поддерживается центр глобального bounding box и оси X/Y/Z; произвольный центр грани, наклонные грани, ступенчатые и резьбовые отверстия этим инструментом пока не поддержаны.','При blind глубина должна быть меньше габарита по выбранной оси.'])
+];
+
+export function findOperations({query='',group,status,limit=20}={}) {
+  const words=String(query).toLocaleLowerCase('ru').split(/\s+/).filter(Boolean);
+  const matches=operations.filter(x=>(!group||x.group===group)&&(!status||x.status===status)&&words.every(w=>JSON.stringify(x).toLocaleLowerCase('ru').includes(w)));
+  return {status:'succeeded',total:matches.length,operations:matches.slice(0,Math.max(1,Math.min(100,Number(limit)||20))).map(({id,title,group,purpose,status,mutates})=>({id,title,group,purpose,status,mutates}))};
+}
+export function describeOperation(id) {
+  const found=operations.find(o=>o.id===id);if(!found)throw new Error('UNKNOWN_OPERATION: '+id);return structuredClone(found);
+}
+
+function validate(schema,value,path='args') {
+  if(schema.type==='object') {
+    if(!value||typeof value!=='object'||Array.isArray(value))throw new Error(path+': object required');
+    for(const k of schema.required||[])if(!(k in value))throw new Error(path+'.'+k+': required');
+    for(const [k,v] of Object.entries(value)){if(!Object.hasOwn(schema.properties||{},k)){if(schema.additionalProperties===false)throw new Error(path+'.'+k+': unknown field');}else validate(schema.properties[k],v,path+'.'+k);}
+  } else if(schema.type==='array') {
+    if(!Array.isArray(value)||value.length<(schema.minItems??0)||value.length>(schema.maxItems??Infinity))throw new Error(path+': invalid array length');
+    value.forEach((v,i)=>validate(schema.items,v,path+'['+i+']'));
+  } else if(schema.type==='number'||schema.type==='integer') {
+    if(typeof value!=='number'||!Number.isFinite(value)||(schema.type==='integer'&&!Number.isInteger(value)))throw new Error(path+': finite '+schema.type+' required');
+    if(value<(schema.minimum??-Infinity)||value<=(schema.exclusiveMinimum??-Infinity))throw new Error(path+': number out of range');
+  } else if(schema.type==='string'&&(typeof value!=='string'||value.length<(schema.minLength??0)))throw new Error(path+': string required');
+  else if(schema.type==='boolean'&&typeof value!=='boolean')throw new Error(path+': boolean required');
+  else if(schema.type==='null'&&value!==null)throw new Error(path+': null required');
+  if(schema.enum&&!schema.enum.includes(value))throw new Error(path+': value is not allowed');
+}
+/** Deliberately small schema subset shared with reviewed declarative recipes. No executable schema hooks. */
+export function validateValue(schema,value) {
+  const visit=(s,depth=0)=>{
+    if(!s||typeof s!=='object'||Array.isArray(s)||depth>12||!['object','array','string','number','integer','boolean','null'].includes(s.type))throw new Error('Unsupported workflow input schema');
+    const allowed=new Set(['type','description','title','default','enum','properties','required','additionalProperties','items','minItems','maxItems','minLength','minimum','exclusiveMinimum']);
+    if(Object.keys(s).some(k=>!allowed.has(k)))throw new Error('Unsupported workflow schema keyword');
+    if(s.enum&&(!Array.isArray(s.enum)||!s.enum.length))throw new Error('Invalid workflow enum');
+    if(s.type==='object'){
+      if(s.additionalProperties!==false||!s.properties||typeof s.properties!=='object'||Array.isArray(s.properties))throw new Error('Workflow object schemas must declare properties and additionalProperties:false');
+      if(s.required&&(!Array.isArray(s.required)||s.required.some(k=>typeof k!=='string'||!(k in s.properties))))throw new Error('Invalid workflow required fields');
+      Object.values(s.properties).forEach(x=>visit(x,depth+1));
+    }
+    if(s.type==='array')visit(s.items,depth+1);
+    for(const k of ['minItems','maxItems','minLength','minimum','exclusiveMinimum'])if(s[k]!==undefined&&(!Number.isFinite(s[k])||(k!=='minimum'&&k!=='exclusiveMinimum'&&s[k]<0)))throw new Error('Invalid workflow schema bound');
+  };
+  visit(schema);validate(schema,value,'parameters');return structuredClone(value);
+}
+export function validateOperation(id,args={}) {
+  const definition=describeOperation(id);validate(definition.inputSchema,args);
+  if(args.expected?.size_mm?.some(x=>x<0))throw new Error('args.expected.size_mm: nonnegative dimensions required');
+  if(id==='hole'&&args.mode==='blind'&&args.depth_mm===undefined)throw new Error('args.depth_mm: required for blind hole');
+  if(id==='hole'&&args.mode==='through'&&args.depth_mm!==undefined)throw new Error('args.depth_mm: forbidden for through hole');
+  if(id==='boolean'&&args.target_ref.id===args.tool_ref.id&&args.target_ref.document_id===args.tool_ref.document_id)throw new Error('Target and tool must differ');
+  for(const [k,r] of Object.entries(args))if(k.endsWith('_ref')){
+    if(k==='profile_ref'&&r.kind!=='profile')throw new Error(k+': profile reference required');
+    if(k!=='profile_ref'&&r.kind!=='operation')throw new Error(k+': operation reference required');
+  }
+  return structuredClone(args);
+}
+export const toolDefinitions = [
+  {name:'tflex_find_operations',description:'Найти поддерживаемые инженерные операции. Неизвестную операцию сначала найти, затем получить её полное описание.',annotations:{readOnlyHint:true},inputSchema:{type:'object',properties:{query:{type:'string'},group:{type:'string'},status:{type:'string'},limit:{type:'integer',minimum:1,maximum:100}}}},
+  {name:'tflex_describe_operation',description:'Полная схема, ограничения, примеры и источник API операции T-FLEX. Схемы можно повторно использовать в рамках сеанса.',annotations:{readOnlyHint:true},inputSchema:{type:'object',properties:{id:{type:'string'}},required:['id']}}
+];

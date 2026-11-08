@@ -1,0 +1,14 @@
+name: Validate source
+on: [push, pull_request, workflow_dispatch]
+jobs:
+  node-contracts:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node --test tests/*.test.mjs
+      - run: node --check mcp/engineer-server.mjs
+# Vendor DLLs and real T-FLEX acceptance run locally with Build.ps1 and scripts/live-acceptance.mjs.
+# No hosted job may mark geometry verified using only mocks or publish proprietary API DLLs.

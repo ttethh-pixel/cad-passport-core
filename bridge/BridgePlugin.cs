@@ -1,0 +1,74 @@
+using System;
+using System.ComponentModel;
+using System.Diagnostics;
+using System.IO;
+using System.Net;
+using System.Net.Sockets;
+using System.Windows.Forms;
+using System.Drawing;
+using System.Web.Script.Serialization;
+using TFlex;
+using TFlex.Model;
+namespace TflexCodexBridge {
+ public class Factory : PluginFactory {
+  public override Plugin CreateInstance(){BridgePlugin.Log("CreateInstance");return new BridgePlugin(this);}
+  public override Guid ID {get{return new Guid("CE5F690D-71F4-4F86-84F6-0F4F350E19FC");}}
+  public override string Name {get{return "T-FLEX Assistant";}}
+ }
+ public class BridgePlugin : Plugin {
+  BridgeServer server; System.Windows.Forms.Control dispatcher; Engineering engineering; string registry;RibbonTab assistantTab;
+  public BridgePlugin(Factory f):base(f){}
+  public static void Log(string text){try{string dir=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"TflexAssistant");Directory.CreateDirectory(dir);File.AppendAllText(Path.Combine(dir,"plugin-"+Process.GetCurrentProcess().Id+".log"),DateTime.UtcNow.ToString("o")+" "+text+Environment.NewLine);}catch{}}
+  protected override void OnInitialize() {
+   Log("OnInitialize");
+   try {
+   base.OnInitialize();dispatcher=new System.Windows.Forms.Control();var h=dispatcher.Handle;
+   engineering=new Engineering(this);var ops=new TflexOperations();ops.Engineer=engineering;
+   var probe=new TcpListener(IPAddress.Loopback,0);probe.Start();int port=((IPEndPoint)probe.LocalEndpoint).Port;probe.Stop();
+   server=new BridgeServer(ops,dispatcher,port);server.Start();
+   string folder=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"TflexAssistant","instances");Directory.CreateDirectory(folder);
+   registry=Path.Combine(folder,Process.GetCurrentProcess().Id+".json");
+   File.WriteAllText(registry,new JavaScriptSerializer().Serialize(new {pid=Process.GetCurrentProcess().Id,instance_id=engineering.Instance,secret=engineering.Secret,url="http://127.0.0.1:"+port+"/command",journal=Path.Combine(engineering.Folder,"operations.jsonl")}));
+   Log("Bridge registered");
+   } catch(Exception e){Log("Initialization failed: "+e);throw;}
+  }
+  protected override void OnCreateTools() {
+   Log("OnCreateTools");
+   base.OnCreateTools();RegisterCommand(1,"ИИ-чат T-FLEX Assistant",SystemIcons.Application,SystemIcons.Application);
+   CreateToolbar("T-FLEX Assistant",new[]{1},true);
+   var window=TFlex.Application.ActiveMainWindow;
+   if(window!=null&&window.RibbonBar!=null){
+    assistantTab=null;
+    foreach(RibbonTab tab in window.RibbonBar.Tabs)if(tab.Caption=="ИИ-ассистент"){assistantTab=tab;break;}
+    if(assistantTab==null)assistantTab=window.RibbonBar.AddTab("ИИ-ассистент");
+    bool exists=false;
+    foreach(RibbonGroup existing in assistantTab.Groups)if(existing.Caption=="T-FLEX Assistant")exists=true;
+    if(!exists){
+    var group=assistantTab.AddGroup("T-FLEX Assistant");group.Visible=true;
+    var button=group.AddButton(1,"Открыть чат",this,RibbonButtonStyle.LargeIconAndCaption);
+    button.ToolTip="Открыть инженерного ИИ-ассистента";button.Description="Текстовые команды, изображения, проверка геометрии и журнал изменений.";
+    Log("Ribbon tab registered: ИИ-ассистент / Открыть чат");
+    }
+   }
+   if(TFlex.Application.ActiveMainWindow==null)return;
+   var menu=new TFlex.Menu();menu.CreatePopup();menu.Append(1,"ИИ-чат T-FLEX Assistant",this);
+   TFlex.Application.ActiveMainWindow.InsertPluginSubMenu("T-FLEX Assistant",menu,MainWindow.InsertMenuPosition.PluginSamples,this);
+  }
+  protected override void OnCommand(Document document,int id) {
+   if(id!=1)return;
+   Log("Chat command invoked");
+   string root=Environment.GetEnvironmentVariable("TFLEX_ASSISTANT_ROOT");
+   if(String.IsNullOrEmpty(root))root=File.ReadAllText(Path.Combine(Path.GetDirectoryName(GetType().Assembly.Location),"TflexAssistant.root")).Trim();
+   var start=new ProcessStartInfo(Path.Combine(root,"python","pythonw.exe"),"\""+Path.Combine(root,"src","app.py")+"\" --tflex-pid "+Process.GetCurrentProcess().Id);start.WorkingDirectory=root;start.UseShellExecute=false;start.CreateNoWindow=true;Process.Start(start);
+  }
+  protected override void OnUpdateCommand(TFlex.Command.CommandUI ui){if(ui!=null&&ui.ID==1)ui.Enable(true);}
+  protected override void ObjectCreatedEventHandler(ObjectEventArgs a){if(engineering!=null)engineering.Touch(a.Object.Document);}
+  protected override void ObjectChangedEventHandler(ObjectEventArgs a){if(engineering!=null)engineering.Touch(a.Object.Document);}
+  protected override void DeletingObjectEventHandler(ObjectEventArgs a){if(engineering!=null)engineering.Touch(a.Object.Document);}
+  protected override void AfterUndoActionEventHandler(DocumentEventArgs a){if(engineering!=null)engineering.Touch(a.Document);}
+  protected override void DocumentRegeneratedEventHandler(RegenerateDocumentEventArgs a){if(engineering!=null)engineering.Touch(a.Document);}
+  protected override void OnExiting(CancelEventArgs e) {if(server!=null)server.Dispose();if(dispatcher!=null)dispatcher.Dispose();if(registry!=null&&File.Exists(registry))File.Delete(registry);base.OnExiting(e);}
+ }
+}
+
+

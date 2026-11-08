@@ -1,0 +1,42 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {mkdtemp,writeFile,readFile} from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import {operations,findOperations,describeOperation,validateOperation} from '../mcp/catalog.mjs';
+import {saveCandidate,listCandidates,promoteCandidate} from '../mcp/recipes.mjs';
+const ref={document_id:'doc',revision:1,kind:'operation',id:1};
+test('one catalogue describes every runnable operation with strict schema and vendor sources',()=>{
+  assert.equal(new Set(operations.map(o=>o.id)).size,operations.length);
+  for(const o of operations){assert.deepEqual(describeOperation(o.id),o);assert.ok(o.sources.length);assert.equal(o.inputSchema.additionalProperties,false);for(const e of o.examples)assert.deepEqual(validateOperation(o.id,e.args),e.args);}
+  assert.ok(findOperations({query:'куб'}).operations.some(o=>o.id==='create_block'));
+  assert.throws(()=>describeOperation('not-an-operation'),/UNKNOWN_OPERATION/);
+});
+test('rejects ambiguous or physically invalid mutation input before CAD execution',()=>{
+  assert.throws(()=>validateOperation('create_block',{x_mm:5,y_mm:5,z_mm:NaN}),/finite/);
+  assert.throws(()=>validateOperation('create_cylinder',{diameter_mm:-1,height_mm:5}),/range/);
+  assert.throws(()=>validateOperation('hole',{target_ref:ref,diameter_mm:2,mode:'blind'}),/depth_mm/);
+  assert.throws(()=>validateOperation('hole',{target_ref:ref,diameter_mm:2,mode:'through',depth_mm:5}),/forbidden/);
+  assert.throws(()=>validateOperation('boolean',{target_ref:ref,tool_ref:ref,type:'Subtract'}),/differ/);
+  assert.throws(()=>validateOperation('extrude',{profile_ref:ref,depth_mm:5}),/profile reference/);
+  assert.throws(()=>validateOperation('create_document',{surprise:true}),/unknown field/);
+});
+test('candidate promotion requires matching source, live evidence and named review; changed source becomes stale',async()=>{
+  const root=await mkdtemp(path.join(os.tmpdir(),'tflex-recipes-'));
+  const candidate=await saveCandidate({name:'block_test',code:'// visible C# source'},root);
+  assert.equal((await listCandidates(root)).recipes[0].status,'candidate');
+  await assert.rejects(()=>saveCandidate({name:'../escape',code:'x'},root),/identifier/);
+  await assert.rejects(()=>promoteCandidate('block_test',{},root),/reviewer/);
+  const evidence=path.join(root,'evidence.json');await writeFile(evidence,JSON.stringify({status:'passed',source_sha256:candidate.source_sha256,checks:[{passed:true}],tflex_version:'17.1.33',run_id:'test-run'}));
+  const promoted=await promoteCandidate('block_test',{reviewer:'test reviewer',evidencePath:evidence},root);assert.equal(promoted.status,'verified');
+  await writeFile(path.join(root,'verified','block_test','source.cs'),'changed');
+  assert.ok((await listCandidates(root)).recipes.some(r=>r.status==='stale'));
+  const stored=JSON.parse(await readFile(path.join(root,'verified','block_test','recipe.json'),'utf8'));assert.equal(stored.source_sha256,candidate.source_sha256);
+});
+test('helper modifications invalidate candidate and prevent promotion',async()=>{
+  const root=await mkdtemp(path.join(os.tmpdir(),'tflex-helper-recipes-'));const helper=path.join(root,'helper.cs');await writeFile(helper,'// helper v1');
+  const candidate=await saveCandidate({name:'with_helper',code:'// source',metadata:{helper_paths:[helper]}},root);
+  assert.equal(candidate.dependencies.length,1);
+  await writeFile(helper,'// helper v2');assert.equal((await listCandidates(root)).recipes[0].status,'stale');
+  await assert.rejects(()=>promoteCandidate('with_helper',{reviewer:'reviewer',evidencePath:'unused'},root),/dependencies changed/);
+});

@@ -1,0 +1,11 @@
+import { spawn } from 'node:child_process';
+import assert from 'node:assert/strict';
+const child=spawn(process.execPath,['server.js'],{cwd:process.cwd()});
+let pending=''; const responses=new Map();
+child.stdout.on('data',b=>{pending+=b; let i; while((i=pending.indexOf('\n'))>=0){const line=pending.slice(0,i);pending=pending.slice(i+1); const x=JSON.parse(line);responses.set(x.id,x);}});
+child.stdin.write(JSON.stringify({jsonrpc:'2.0',id:1,method:'tools/call',params:{name:'gui_list_windows',arguments:{}}})+'\n');
+child.stdin.write(JSON.stringify({jsonrpc:'2.0',id:2,method:'ping'})+'\n');
+await new Promise(r=>setTimeout(r,2000));
+assert.ok(responses.has(2),'ping blocked by another tool call');
+child.kill();
+console.log('MCP ping remains responsive during GUI request');

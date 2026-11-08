@@ -1,0 +1,158 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import http from 'node:http';
+import { once } from 'node:events';
+import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises';
+import path from 'node:path';
+import os from 'node:os';
+import { randomUUID } from 'node:crypto';
+import { fileURLToPath } from 'node:url';
+import { McpClient, payload } from './mcp-client.mjs';
+
+const serverPath = fileURLToPath(new URL('../mcp/engineer-server.mjs', import.meta.url));
+
+async function fixture(t, timeout = 1000) {
+  const folder = await mkdtemp(path.join(os.tmpdir(), 'tflex-mcp-test-'));
+  const rows = new Map();
+  const state = { mutations: 0, owner: null, delay: 0, returned: 'succeeded', requests: [] };
+  const bridge = http.createServer(async (req, res) => {
+    let body = ''; for await (const chunk of req) body += chunk;
+    const { command, args } = JSON.parse(body); state.requests.push(args);
+    assert.equal(command, 'engineering');
+    let result;
+    if (args.action === 'connect') {
+      if (state.owner && state.owner !== args.session_id) {
+        res.writeHead(409); res.end(JSON.stringify({ error: 'SESSION_BUSY' })); return;
+      }
+      state.owner = args.session_id;
+      result = { status: 'succeeded', pid: process.pid, instance_id: 'test-instance', session_id: state.owner, documents: [] };
+    } else if (args.action === 'disconnect') {
+      state.owner = null; result = { status: 'succeeded' };
+    } else if (args.action === 'run' && args.id !== 'create_document' &&
+      (args.document_id !== 'doc-1' || args.expected_revision !== state.mutations)) {
+      result = { status: 'failed', phase: 'prepare', operation_id: args.operation_id,
+        request_hash: args.request_hash, error: { code: 'REVISION_MISMATCH', message: 'wrong target or stale revision' } };
+      rows.set(args.operation_id, result);
+    } else if (args.action === 'run') {
+      state.mutations++;
+      result = { status: state.returned, operation_id: args.operation_id, request_hash: args.request_hash, context: { document: { document_id: 'doc-1', revision: state.mutations } } };
+      rows.set(args.operation_id, result);
+      if (state.delay) await new Promise(resolve => setTimeout(resolve, state.delay));
+    } else if (args.action === 'operation_status') result = rows.get(args.operation_id) || { status: 'not_found' };
+    else if (args.action === 'reconcile') result = { status: 'succeeded', operation: rows.get(args.operation_id), context: { document: { document_id: 'doc-1', revision: state.mutations } } };
+    else result = { status: 'succeeded', documents: [], document: { document_id: 'doc-1', revision: state.mutations } };
+    if (!res.destroyed) { res.writeHead(200, { 'content-type': 'application/json' }); res.end(JSON.stringify(result)); }
+  });
+  bridge.listen(0, '127.0.0.1'); await once(bridge, 'listening');
+  await mkdir(path.join(folder, 'instances'), { recursive: true });
+  await writeFile(path.join(folder, 'instances', `${process.pid}.json`), JSON.stringify({ pid: process.pid, instance_id: 'test-instance', secret: 'test-secret', url: `http://127.0.0.1:${bridge.address().port}/command` }));
+  const clients = [];
+  const create = async () => {
+    const client = new McpClient(serverPath, { env: { TFLEX_ASSISTANT_DATA: folder, TFLEX_TIMEOUT_MS: String(timeout) } });
+    clients.push(client); await client.initialize(); return client;
+  };
+  t.after(async () => {
+    clients.forEach(client => client.close());
+    bridge.closeAllConnections(); await new Promise(resolve => bridge.close(resolve));
+    await rm(folder, { recursive: true, force: true });
+  });
+  return { create, state, rows };
+}
+
+test('MCP publishes catalog and validates UUID before reaching CAD', async t => {
+  const f = await fixture(t); const c = await f.create();
+  const listing = await c.request('tools/list');
+  for (const name of ['tflex_connect', 'tflex_find_operations', 'tflex_describe_operation', 'tflex_run', 'tflex_measure', 'tflex_operation_status']) {
+    assert.ok(listing.tools.some(tool => tool.name === name), name);
+  }
+  await c.tool('tflex_connect', { process_id: process.pid });
+  const result = await c.request('tools/call', { name: 'tflex_run', arguments: { id: 'create_document', args: {}, operation_id: 'bad-id' } });
+  assert.equal(result.isError, true); assert.equal(f.state.mutations, 0);
+});
+
+test('same UUID replays once and conflicting request does not execute', async t => {
+  const f = await fixture(t); const c = await f.create();
+  await c.tool('tflex_connect', { process_id: process.pid });
+  const request = { id: 'create_document', args: {}, operation_id: randomUUID() };
+  const first = await c.tool('tflex_run', request);
+  const again = await c.tool('tflex_run', request);
+  assert.equal(first.request_hash, again.request_hash); assert.equal(f.state.mutations, 1);
+  const conflict = await c.request('tools/call', { name: 'tflex_run', arguments: { ...request, id: 'open_document', args: { path: 'C:/test.grb' } } });
+  assert.equal(conflict.isError, true); assert.equal(f.state.mutations, 1);
+});
+
+test('ping remains available while a CAD mutation is in flight', async t => {
+  const f = await fixture(t); const c = await f.create();
+  await c.tool('tflex_connect', { process_id: process.pid }); f.state.delay = 250;
+  const operation = c.tool('tflex_run', { id: 'create_document', args: {}, operation_id: randomUUID() });
+  const begun = Date.now(); await c.request('ping');
+  assert.ok(Date.now() - begun < 200, 'ping waited for CAD'); await operation;
+});
+
+test('timeout blocks new mutations until status resolves original result', async t => {
+  const f = await fixture(t, 80); const c = await f.create();
+  await c.tool('tflex_connect', { process_id: process.pid }); f.state.delay = 200;
+  const original = { id: 'create_document', args: {}, operation_id: randomUUID() };
+  const result = await c.request('tools/call', { name: 'tflex_run', arguments: original });
+  assert.equal(payload(result).status, 'outcome_unknown');
+  const next = await c.request('tools/call', { name: 'tflex_run', arguments: { ...original, operation_id: randomUUID() } });
+  assert.equal(next.isError, true); assert.equal(f.state.mutations, 1);
+  const status = await c.tool('tflex_operation_status', { operation_id: original.operation_id });
+  assert.equal(status.status, 'succeeded');
+  f.state.delay = 0;
+  await c.tool('tflex_run', { ...original, operation_id: randomUUID() });
+  assert.equal(f.state.mutations, 2);
+});
+
+test('Node restart reuses owned session and recorded result without rebuilding', async t => {
+  const f = await fixture(t); const first = await f.create();
+  const connection = await first.tool('tflex_connect', { process_id: process.pid });
+  const request = { id: 'create_document', args: {}, operation_id: randomUUID() };
+  await first.tool('tflex_run', request);
+  first.proc.kill(); await once(first.proc, 'exit');
+  const second = await f.create();
+  const reconnected = await second.tool('tflex_connect', { process_id: process.pid });
+  assert.equal(reconnected.session_id, connection.session_id);
+  await second.tool('tflex_run', request); assert.equal(f.state.mutations, 1);
+});
+
+test('remote outcome_unknown remains blocking after status and reconcile', async t => {
+  const f = await fixture(t); const c = await f.create();
+  await c.tool('tflex_connect', { process_id: process.pid });
+  f.state.returned = 'outcome_unknown';
+  const original = { id: 'create_document', args: {}, operation_id: randomUUID() };
+  const first = await c.request('tools/call', { name: 'tflex_run', arguments: original });
+  assert.equal(payload(first).status, 'outcome_unknown');
+  const status = await c.request('tools/call', { name: 'tflex_operation_status', arguments: { operation_id: original.operation_id } });
+  assert.equal(payload(status).status, 'outcome_unknown');
+  const reconciled = await c.tool('tflex_operation_reconcile', { operation_id: original.operation_id });
+  assert.equal(reconciled.operation.status, 'outcome_unknown');
+  const blocked = await c.request('tools/call', { name: 'tflex_run', arguments: { ...original, operation_id: randomUUID() } });
+  assert.equal(blocked.isError, true); assert.match(JSON.stringify(blocked), /OUTCOME_UNKNOWN/);
+  assert.equal(f.state.mutations, 1);
+});
+
+test('definitive revision and document rejections remain errors without becoming unknown', async t => {
+  const f = await fixture(t); const c = await f.create();
+  await c.tool('tflex_connect', { process_id: process.pid });
+  const base = { id: 'create_block', args: { x_mm: 5, y_mm: 5, z_mm: 5 }, document_id: 'doc-1', expected_revision: 0 };
+  for (const wrong of [{ document_id: 'another-document' }, { expected_revision: 999 }]) {
+    const response = await c.request('tools/call', { name: 'tflex_run', arguments: { ...base, ...wrong, operation_id: randomUUID() } });
+    assert.equal(response.isError, true);
+    assert.equal(payload(response).status, 'failed');
+    assert.equal(payload(response).error.code, 'REVISION_MISMATCH');
+    assert.equal(f.state.mutations, 0);
+  }
+  const accepted = await c.tool('tflex_run', { ...base, operation_id: randomUUID() });
+  assert.equal(accepted.status, 'succeeded'); assert.equal(f.state.mutations, 1);
+});
+
+test('describe operation returns a successful structured envelope with schema', async t => {
+  const f = await fixture(t); const c = await f.create();
+  const result = await c.tool('tflex_describe_operation', { id: 'create_block' });
+  assert.equal(result.status, 'succeeded'); assert.equal(result.result.id, 'create_block');
+  assert.ok(result.result.inputSchema || result.result.schema || result.result.input_schema);
+  const invalid = await c.request('tools/call', { name: 'tflex_describe_operation', arguments: { id: 'made_up_operation' } });
+  assert.equal(invalid.isError, true);
+  assert.equal(f.state.mutations, 0);
+});

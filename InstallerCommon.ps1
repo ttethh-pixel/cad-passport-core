@@ -1,0 +1,68 @@
+$AssistantGuid = 'CE5F690D-71F4-4F86-84F6-0F4F350E19FC'
+$AssistantFiles = @(
+    'Program\TflexAssistantBridge.dll',
+    'Program\TflexAssistant.root',
+    'API\TflexAssistantBridge\TflexAssistantBridge.dll',
+    'API\TflexAssistantBridge\TflexAssistantBridge.tfa',
+    'API\TflexAssistantBridge\TflexAssistant.root'
+)
+
+function Resolve-AssistantTarget([string]$Root, [string]$Relative) {
+    if ($Relative -notin $AssistantFiles) { throw "Unexpected installer target: $Relative" }
+    $base = [IO.Path]::GetFullPath($Root).TrimEnd('\')
+    $target = [IO.Path]::GetFullPath((Join-Path $base $Relative))
+    if (-not $target.StartsWith($base + '\', [StringComparison]::OrdinalIgnoreCase)) { throw 'Installer target escaped T-FLEX directory.' }
+    return $target
+}
+
+function Get-AssistantSection([string]$Text) {
+    $pattern = '(?ims)^[ \t]*\[' + [regex]::Escape($AssistantGuid) + '\][^\r\n]*(?:\r?\n|\z).*?(?=^[ \t]*\[|\z)'
+    $matches = [regex]::Matches($Text, $pattern)
+    if ($matches.Count -gt 1) { throw 'Duplicate T-FLEX Assistant sections in Applications.ini; resolve before installation.' }
+    if ($matches.Count -eq 1) { return $matches[0].Value }
+    return ''
+}
+
+function Set-AssistantSection([string]$Text, [string]$Section) {
+    $old = Get-AssistantSection $Text
+    if ($old) {
+        $index = $Text.IndexOf($old, [StringComparison]::Ordinal)
+        $suffix = $Text.Substring($index + $old.Length)
+        if ($Section -and $suffix -and -not $Section.EndsWith("`n")) {
+            $Section += $(if ($Text.Contains("`r`n")) { "`r`n" } else { "`n" })
+        }
+        return $Text.Substring(0, $index) + $Section + $suffix
+    }
+    if (-not $Section) { return $Text }
+    $newline = if ($Text.Contains("`r`n")) { "`r`n" } else { "`n" }
+    return $Text + $(if ($Text -and -not $Text.EndsWith("`n")) { $newline } else { '' }) + $Section
+}
+
+function Read-AssistantIni([string]$Path) {
+    $bytes = [IO.File]::ReadAllBytes($Path)
+    $offset = 0
+    if ($bytes.Length -ge 3 -and $bytes[0] -eq 239 -and $bytes[1] -eq 187 -and $bytes[2] -eq 191) {
+        $encoding = New-Object Text.UTF8Encoding($true); $offset = 3
+    } elseif ($bytes.Length -ge 2 -and $bytes[0] -eq 255 -and $bytes[1] -eq 254) {
+        $encoding = [Text.Encoding]::Unicode; $offset = 2
+    } elseif ($bytes.Length -ge 2 -and $bytes[0] -eq 254 -and $bytes[1] -eq 255) {
+        $encoding = [Text.Encoding]::BigEndianUnicode; $offset = 2
+    } else {
+        $encoding = New-Object Text.UTF8Encoding($false, $true)
+        try { $null = $encoding.GetString($bytes) }
+        catch { $encoding = [Text.Encoding]::GetEncoding(1251) }
+    }
+    [pscustomobject]@{ Text = $encoding.GetString($bytes, $offset, $bytes.Length - $offset); Encoding = $encoding; Bom = ($offset -gt 0) }
+}
+
+function Write-AssistantIni([string]$Path, [string]$Text, $Format) {
+    $body = $Format.Encoding.GetBytes($Text)
+    if ($Format.Bom) { $body = $Format.Encoding.GetPreamble() + $body }
+    [IO.File]::WriteAllBytes($Path, $body)
+}
+
+function Get-AssistantHash([string]$Path) { return (Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash }
+
+function Save-AssistantManifest([string]$Path, $Value) {
+    [IO.File]::WriteAllText($Path, ($Value | ConvertTo-Json -Depth 12), (New-Object Text.UTF8Encoding($false)))
+}

@@ -1,0 +1,37 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {mkdtemp,writeFile} from 'node:fs/promises';
+import path from 'node:path';
+import os from 'node:os';
+import {saveCandidate,promoteCandidate} from '../mcp/recipes.mjs';
+import {listWorkflows,describeWorkflow,loadWorkflow} from '../mcp/workflows.mjs';
+
+const schema={type:'object',additionalProperties:false,required:['size'],properties:{size:{type:'number',exclusiveMinimum:0}}};
+const steps=[{key:'cube',id:'create_block',args:{x_mm:{$param:'size'},y_mm:{$param:'size'},z_mm:{$param:'size'}}},{key:'hole',id:'hole',args:{target_ref:{$step:'cube'},diameter_mm:2,mode:'through'}}];
+async function fixture(code=JSON.stringify({version:1,steps}),name='cube_hole') {
+  const root=await mkdtemp(path.join(os.tmpdir(),'tflex-workflows-'));
+  const recipe=await saveCandidate({name,code,metadata:{kind:'workflow',inputSchema:schema,title:'Куб и отверстие'}},root);
+  const evidencePath=path.join(root,'proof.json');await writeFile(evidencePath,JSON.stringify({status:'passed',source_sha256:recipe.source_sha256,checks:[{passed:true}],tflex_version:'17.1.33',run_id:'workflow-test'}));
+  await promoteCandidate(name,{reviewer:'test reviewer',evidencePath},root);return {root,name};
+}
+test('loads only reviewed declarative workflow, substitutes params and leaves explicit previous-step refs',async()=>{
+  const {root,name}=await fixture();const listing=await listWorkflows(root);assert.equal(listing.workflows[0].status,'verified');
+  const described=await describeWorkflow(name,root);assert.equal(described.steps.length,2);
+  const loaded=await loadWorkflow(name,{size:5},root);assert.equal(loaded.steps[0].args.x_mm,5);assert.deepEqual(loaded.steps[1].args.target_ref,{$step:'cube'});
+  await assert.rejects(()=>loadWorkflow(name,{size:-1},root),/range/);await assert.rejects(()=>loadWorkflow(name,{size:5,other:1},root),/unknown field/);
+});
+test('tampering source or evidence denies workflow execution data',async()=>{
+  const a=await fixture();await writeFile(path.join(a.root,'verified',a.name,'source.cs'),'{}');await assert.rejects(()=>loadWorkflow(a.name,{size:5},a.root),/NOT_VERIFIED/);
+  const b=await fixture();await writeFile(path.join(b.root,'verified',b.name,'evidence.json'),'{}');await assert.rejects(()=>loadWorkflow(b.name,{size:5},b.root),/EVIDENCE_CHANGED/);
+});
+test('denies unsupported operations, document switching, future refs and non-JSON executable source',async()=>{
+  for(const code of [JSON.stringify({version:1,steps:[{key:'x',id:'create_document',args:{}}]}),JSON.stringify({version:1,steps:[{key:'x',id:'arbitrary_csharp',args:{}}]}),JSON.stringify({version:1,steps:[{key:'x',id:'hole',args:{target_ref:{$step:'future'},diameter_mm:2,mode:'through'}}]}),'System.IO.File.Delete("x");']) {
+    const {root,name}=await fixture(code);await assert.rejects(()=>loadWorkflow(name,{size:5},root));
+  }
+});
+test('preflights all operation arguments and rejects parameter placeholder injection',async()=>{
+  const bad=await fixture(JSON.stringify({version:1,steps:[steps[0],{key:'later',id:'create_cylinder',args:{diameter_mm:-2,height_mm:5}}]}));
+  await assert.rejects(()=>loadWorkflow(bad.name,{size:5},bad.root),/range/);
+  const wrongKind=await fixture(JSON.stringify({version:1,steps:[steps[0],{key:'later',id:'extrude',args:{profile_ref:{$step:'cube'},depth_mm:5}}]}));
+  await assert.rejects(()=>loadWorkflow(wrongKind.name,{size:5},wrongKind.root),/profile reference/);
+});

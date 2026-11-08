@@ -1,0 +1,108 @@
+import json,sys,unittest,threading,tempfile,os
+from pathlib import Path
+ROOT=Path(__file__).resolve().parent
+sys.path.insert(0,str(ROOT))
+from bound_mcp import BoundMcp,payload
+from progress import stage_label,safe
+
+class Target:
+    def __init__(self):self.live=True
+    def alive(self):return self.live
+    def close(self):self.live=False
+class FakeMcp:
+    def __init__(self,settings):
+        self.calls=[];self.closed=False
+        self.tools=[{'name':n} for n in ('tflex_connect','tflex_disconnect','tflex_bind_document','tflex_get_context','tflex_run')]
+    def call(self,method,params):
+        self.calls.append(params);name=params['name'];args=params.get('arguments',{})
+        data={'status':'succeeded'}
+        if name=='tflex_connect':data.update(pid=42,instance_id='i-42',documents=[{'document_id':'doc1','title':'Part','active':True}])
+        if name=='tflex_bind_document':data['document']={'document_id':args['document_id'],'title':'Part','revision':1}
+        if name=='tflex_get_context':data['document']={'document_id':'doc1','title':'Part','revision':2}
+        return {'structuredContent':data}
+    def close(self):self.closed=True
+class Tests(unittest.TestCase):
+    def test_pinned_shared_transport(self):
+        t=Target();m=BoundMcp({'tflex_pid':'42'},lambda *x:None,target=t,factory=FakeMcp)
+        self.assertEqual(m.document['document_id'],'doc1')
+        self.assertNotIn('tflex_bind_document',[x['name'] for x in m.tools])
+        m.call('tools/call',{'name':'tflex_get_context','arguments':{}})
+        self.assertEqual(m.document['revision'],2)
+        with self.assertRaises(ValueError):m.call('tools/call',{'name':'tflex_bind_document','arguments':{'document_id':'doc2'}})
+        m.close();self.assertTrue(t.alive())
+    def test_target_death(self):
+        t=Target();m=BoundMcp({'tflex_pid':'42'},lambda *x:None,target=t,factory=FakeMcp);t.live=False
+        with self.assertRaises(RuntimeError):m.call('tools/list',{})
+        m.close()
+    def test_cancel_bypasses_running_lock(self):
+        class BlockingMcp(FakeMcp):
+            def __init__(self,settings):
+                super().__init__(settings);self.entered=threading.Event();self.cancelled=threading.Event()
+            def call(self,method,params):
+                if params['name']=='tflex_run':
+                    self.entered.set()
+                    if not self.cancelled.wait(3):raise TimeoutError('Cancel was blocked by run lock')
+                if params['name']=='tflex_operation_cancel':
+                    self.cancel_id=params['arguments']['operation_id'];self.cancelled.set()
+                return super().call(method,params)
+        m=BoundMcp({'tflex_pid':'42'},lambda *x:None,target=Target(),factory=BlockingMcp)
+        errors=[]
+        def run():
+            try:m.call('tools/call',{'name':'tflex_run','arguments':{'id':'recipe','operation_id':'uuid-123'}})
+            except Exception as e:errors.append(e)
+        thread=threading.Thread(target=run);thread.start();self.assertTrue(m.mcp.entered.wait(1))
+        result=m.cancel_current();thread.join(2)
+        self.assertFalse(thread.is_alive());self.assertFalse(errors);self.assertEqual(m.mcp.cancel_id,'uuid-123')
+        self.assertIsNone(m.active_operation_id);self.assertIsNone(m.cancel_current());m.close()
+    def test_document_switch_requires_confirmation(self):
+        m=BoundMcp({'tflex_pid':'42'},lambda *x:None,target=Target(),factory=FakeMcp)
+        for op in ('create_document','open_document'):
+            with self.assertRaisesRegex(ValueError,'не подтверждена'):
+                m.call('tools/call',{'name':'tflex_run','arguments':{'id':op,'args':{'path':'test.grb'}}})
+        self.assertFalse(any(c['name']=='tflex_run' for c in m.mcp.calls));m.close()
+        questions=[]
+        def approve(question,args):questions.append((question,args));return True
+        m=BoundMcp({'tflex_pid':'42'},lambda *x:None,target=Target(),factory=FakeMcp,confirm_document=approve)
+        m.call('tools/call',{'name':'tflex_run','arguments':{'id':'create_document','operation_id':'new-document'}})
+        self.assertEqual(len(questions),1);self.assertIn('новую деталь',questions[0][0])
+        self.assertEqual(m.mcp.calls[-1]['arguments']['id'],'create_document');m.close()
+    def test_codex_inherited_servers_disabled(self):
+        from codex_session import inherited_mcp_overrides
+        with tempfile.TemporaryDirectory() as folder:
+            path=Path(folder)/'config.toml'
+            path.write_text('[mcp_servers.kompas]\ncommand="kompas"\n[mcp_servers.tflex-codex]\ncommand="node"\n[mcp_servers.tflex]\ncommand="proxy"\n',encoding='utf-8')
+            overrides=inherited_mcp_overrides(folder)
+            self.assertFalse(overrides['mcp_servers."kompas".enabled'])
+            self.assertFalse(overrides['mcp_servers."tflex-codex".enabled'])
+            self.assertNotIn('mcp_servers."tflex".enabled',overrides)
+            path.write_text('not valid toml [',encoding='utf-8')
+            with self.assertRaises(RuntimeError):inherited_mcp_overrides(folder)
+    def test_progress_and_redaction(self):
+        self.assertEqual(stage_label('tflex_run',{'id':'hole'}),'Создаю отверстие')
+        self.assertEqual(safe({'secret':'x'})['secret'],'[скрыто]')
+    def test_inspection_formatters(self):
+        import app
+        text=app.measurement_text({'status':'succeeded','context':{'document':{'title':'Cube','revision':3}},
+            'measurement':{'body_count':1,'volume_mm3':109.292,'size_mm':[5,5,5],'valid':True}})
+        self.assertIn('109.292',text);self.assertIn('подтверждена',text)
+        with tempfile.TemporaryDirectory() as folder:
+            journal=Path(folder)/'operations.jsonl'
+            journal.write_text('\n'.join(json.dumps({'operation_id':str(i),'id':'hole','status':'succeeded','secret':'hidden'}) for i in range(205))+'\n{broken',encoding='utf-8')
+            registry=Path(folder)/'42.json';registry.write_text(json.dumps({'journal':str(journal),'secret':'registry-secret'}),encoding='utf-8')
+            report=app.read_journal_text(registry)
+            self.assertIn('Последние записи: 200',report);self.assertNotIn('registry-secret',report);self.assertNotIn('hidden',report)
+            self.assertIn('UUID: 204',report);self.assertIn('Пропущено неполных/повреждённых строк: 1',report)
+    def test_ui_and_attachment(self):
+        from unittest.mock import patch
+        import app
+        from PIL import Image
+        with tempfile.TemporaryDirectory() as folder:
+            path=Path(folder)/'pic.png';Image.new('RGB',(140,90),'red').save(path)
+            with patch.object(app,'load_settings',return_value=dict(app.DEFAULT)):
+                ui=app.App();ui.withdraw();ui.images=[path];ui.update_attachments();ui.update_idletasks()
+                self.assertEqual(len(ui.preview_images),1);ui.remove_image(path);self.assertEqual(len(ui.images),0)
+                self.assertIn('T-FLEX',ui.title())
+                self.assertEqual(ui.measure_button.cget('text'),'Проверить геометрию')
+                self.assertEqual(ui.journal_button.cget('text'),'Журнал изменений')
+                window=ui.show_inspection('Проверка','Тестовое измерение');self.assertTrue(window.winfo_exists());window.destroy();ui.destroy()
+if __name__=='__main__':unittest.main()
