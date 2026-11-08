@@ -1,0 +1,41 @@
+{
+  "version": 1,
+  "steps": [
+    {
+      "key": "profile",
+      "id": "create_polygon_profile",
+      "args": {
+        "points_mm": {
+          "$param": "points_mm"
+        }
+      }
+    },
+    {
+      "key": "rib",
+      "id": "extrude",
+      "args": {
+        "profile_ref": {
+          "$step": "profile"
+        },
+        "depth_mm": {
+          "$param": "thickness_mm"
+        }
+      }
+    },
+    {
+      "key": "placed",
+      "id": "transform_operation",
+      "args": {
+        "target_ref": {
+          "$step": "rib"
+        },
+        "translation_mm": {
+          "$param": "translation_mm"
+        },
+        "rotation_deg": {
+          "$param": "rotation_deg"
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,50 @@
+{
+  "status": "passed",
+  "cad_version": "T-FLEX CAD 17",
+  "measurement": {
+    "units": "mm",
+    "volume_units": "mm3",
+    "body_count": 1,
+    "volume_mm3": 367618.35112110875,
+    "min_mm": [
+      -60,
+      -35,
+      0
+    ],
+    "max_mm": [
+      60,
+      35,
+      100
+    ],
+    "size_mm": [
+      120,
+      70,
+      100
+    ],
+    "valid": true
+  },
+  "checks": [
+    {
+      "quantity": "body_count",
+      "passed": true
+    },
+    {
+      "quantity": "size_mm",
+      "passed": true
+    },
+    {
+      "quantity": "volume_mm3",
+      "expected": 367618.3508065031,
+      "actual": 367618.35112110875,
+      "tolerance": 0.2,
+      "passed": true
+    }
+  ],
+  "scope": "Габариты, число тел и независимый расчёт объёма данной конфигурации; не универсальная проверка параметров.",
+  "volume_correction_mm3": 1.7535707701136356,
+  "source_hashes": {
+    "bridge\\Engineering.cs": "43d868ed59694cf17af7840d3e2f14950aab5c1a9a80eb8ae873c0e8a971f42a",
+    "scripts\\build-drawing-support.mjs": "12465275f7d9769489c7181ac87c5ec65b455ee49eac69171b69873773f6eb15"
+  },
+  "recipe_status": "Три шага профиля/выдавливания/поворота выполнены в построении, но кандидат единым workflow ещё не запускался; не verified."
+}

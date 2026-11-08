@@ -222,6 +222,16 @@ namespace TflexCodexBridge {
     }
     ModelObject Build(Document d,string id,Dictionary<string,object> a) {
       string name=S(a,"name",id+"_"+Guid.NewGuid().ToString("N").Substring(0,8));var center=Vec(a,"center_mm");string axis=S(a,"axis","Z");
+      if(id=="transform_operation") {
+        var source=Resolve(Obj(a,"target_ref")) as Operation;
+        if(source==null||!source.TopLevel)throw new ArgumentException("Transform requires a top-level solid operation");
+        var translation=Vec(a,"translation_mm");var rotation=Vec(a,"rotation_deg");
+        if(a.ContainsKey("name"))source.Name=S(a,"name");
+        var move=source.Transformations.AddBaseTransfGroup();
+        move.AddMoveTransf(TransformationCoordinate.X,new Parameter(translation[0]));move.AddMoveTransf(TransformationCoordinate.Y,new Parameter(translation[1]));move.AddMoveTransf(TransformationCoordinate.Z,new Parameter(translation[2]));
+        foreach(int i in new[]{2,1,0})if(rotation[i]!=0)source.Transformations.AddBaseTransfGroup().AddRotateTransf(i==0?TransformationCoordinate.X:i==1?TransformationCoordinate.Y:TransformationCoordinate.Z,new Parameter(rotation[i]));
+        return source;
+      }
       if(id=="create_block"){var o=new Block(d);o.Name=name;o.Cube=false;o.Symmetry=true;o.XSize=Positive(a,"x_mm");o.YSize=Positive(a,"y_mm");o.ZSize=Positive(a,"z_mm")/2;Place(o,center,"Z");return o;}
       if(id=="create_cylinder")return Cylinder(d,Positive(a,"diameter_mm"),Positive(a,"height_mm"),center,axis,name);
       if(id=="extrude"){var p=Resolve(Obj(a,"profile_ref")) as AreaProfile;if(p==null)throw new ArgumentException("AreaProfile required");var o=new ThickenExtrusion(d);o.Name=name;o.Thickness1=0;o.LengthType=ThickenExtrusion.LengthValue.ValueNo;o.ForwardLength=Positive(a,"depth_mm");o.Profile.Add(p.Geometry.SheetContour);if(a.ContainsKey("start_mm"))Place(o,new[]{0.0,0.0,Convert.ToDouble(a["start_mm"])},"Z");return o;}
