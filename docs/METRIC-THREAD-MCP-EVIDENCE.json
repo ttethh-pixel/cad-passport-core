@@ -1,0 +1,577 @@
+{
+  "version": 1,
+  "status": "passed",
+  "scope": "Canonical D8P1L5 BASIC flat-root right+Z only; two independent external and internal cases with save-close-open-close",
+  "versions": {
+    "tflex_version": "17.1.33.0",
+    "bridge_version": "0.2.0.0",
+    "bridge_sha256": "639B231491582E400615263CA359F60DD69728EF4FFDC8D10D982A450759E367",
+    "bridge_loaded_path": "D:\\Program Files\\T-FLEX CAD\\Program\\TflexAssistantBridge.dll",
+    "api_version": "17.1.33.0",
+    "api3d_version": "17.1.33.0",
+    "diagnostic_events_enabled": true
+  },
+  "passes": [
+    {
+      "side": "external",
+      "pass": 1,
+      "document_id": "eb68cba0-6cc5-4637-8413-d44541b2cb1f",
+      "reopened_document_id": "ef65ab7b-4092-4edb-ad9e-cfbb681a6e04",
+      "source_closed": true,
+      "reopened_closed": true,
+      "artifact_sha256": "a5c4c3b7aa60cc275e403c8d2ef6bd5006ca484ccf9b05371fd150788bfae4f2",
+      "baseline_mm3": 251.3274122871835,
+      "before_volume_mm3": 215.17709353564973,
+      "after_volume_mm3": 215.17709353564973
+    },
+    {
+      "side": "external",
+      "pass": 2,
+      "document_id": "aa4ed91f-e910-4728-8cd7-851d7d3b3a28",
+      "reopened_document_id": "f75af824-8cbc-4241-a379-9ccf8f0faaf8",
+      "source_closed": true,
+      "reopened_closed": true,
+      "artifact_sha256": "3ca2a0de7221a26861ef7821173a5a5efea517e40d0b8426c4a86500e0fb19c5",
+      "baseline_mm3": 251.3274122871835,
+      "before_volume_mm3": 215.17709353564973,
+      "after_volume_mm3": 215.17709353564973
+    },
+    {
+      "side": "internal",
+      "pass": 1,
+      "document_id": "110bffcb-18fe-48c3-bbbd-b06223ffb94e",
+      "reopened_document_id": "05ed3866-ba7b-44cb-aa27-ba01abe74d9d",
+      "source_closed": true,
+      "reopened_closed": true,
+      "artifact_sha256": "8cb37a1e37336aa79698a73278ad3eae4f6c302870761f8d7e966689d2ab75db",
+      "baseline_mm3": 565.4866776461628,
+      "before_volume_mm3": 350.31444815485503,
+      "after_volume_mm3": 350.31444815485503
+    },
+    {
+      "side": "internal",
+      "pass": 2,
+      "document_id": "d144eb53-1940-4906-8601-381589f3b7c0",
+      "reopened_document_id": "08102006-1b00-4b3b-85a3-885ec7f7752c",
+      "source_closed": true,
+      "reopened_closed": true,
+      "artifact_sha256": "63d05dac10dafdf97446b580ccb974d0cb31b52c40344a846a48f9e119076b87",
+      "baseline_mm3": 565.4866776461628,
+      "before_volume_mm3": 350.31444815485503,
+      "after_volume_mm3": 350.31444815485503
+    }
+  ],
+  "checks": [
+    {
+      "phase": "external:1:before-save",
+      "world": {
+        "status": "sampled_verified",
+        "rows": [
+          {
+            "edge_index": 10,
+            "turns_signed": 4.995496331280935,
+            "axial_advance_mm": 4.99549633122099,
+            "pitch_mm": 0.9999999999880002,
+            "max_pitch_residual_mm": 4.780564694106815e-8,
+            "full_length": true,
+            "radius_roles": [
+              "nominal_major"
+            ]
+          },
+          {
+            "edge_index": 11,
+            "turns_signed": -5.000000000000001,
+            "axial_advance_mm": -5.000000000000005,
+            "pitch_mm": 1.0000000000000009,
+            "max_pitch_residual_mm": 1.5096368599643029e-10,
+            "full_length": true,
+            "radius_roles": [
+              "nominal_minor"
+            ]
+          },
+          {
+            "edge_index": 12,
+            "turns_signed": -5.0000000000000115,
+            "axial_advance_mm": -5,
+            "pitch_mm": 0.9999999999999977,
+            "max_pitch_residual_mm": 1.5096990324536819e-10,
+            "full_length": true,
+            "radius_roles": [
+              "nominal_minor"
+            ]
+          },
+          {
+            "edge_index": 13,
+            "turns_signed": -4.995570724524078,
+            "axial_advance_mm": -4.995570724458053,
+            "pitch_mm": 0.9999999999867834,
+            "max_pitch_residual_mm": 1.5664691765948646e-10,
+            "full_length": true,
+            "radius_roles": []
+          }
+        ],
+        "threshold_mm": 0.005,
+        "global_error_bound_mm": null,
+        "unknown_between_samples": true,
+        "baseline_is_caller_supplied": true,
+        "native_provenance_verified": false,
+        "flank_surface_accuracy_verified": false
+      },
+      "material_removal": {
+        "actual_mm3": 36.150318751533774,
+        "independent_lower_mm3": 0,
+        "independent_upper_mm3": 63.41553379512621,
+        "tolerance_mm3": 0.002,
+        "baseline_capture": "actual selected native target before Boolean"
+      }
+    },
+    {
+      "phase": "external:1:after-open",
+      "world": {
+        "status": "sampled_verified",
+        "rows": [
+          {
+            "edge_index": 10,
+            "turns_signed": 4.995496331280935,
+            "axial_advance_mm": 4.99549633122099,
+            "pitch_mm": 0.9999999999880002,
+            "max_pitch_residual_mm": 4.780564694106815e-8,
+            "full_length": true,
+            "radius_roles": [
+              "nominal_major"
+            ]
+          },
+          {
+            "edge_index": 11,
+            "turns_signed": -5.000000000000001,
+            "axial_advance_mm": -5.000000000000005,
+            "pitch_mm": 1.0000000000000009,
+            "max_pitch_residual_mm": 1.5096368599643029e-10,
+            "full_length": true,
+            "radius_roles": [
+              "nominal_minor"
+            ]
+          },
+          {
+            "edge_index": 12,
+            "turns_signed": -5.0000000000000115,
+            "axial_advance_mm": -5,
+            "pitch_mm": 0.9999999999999977,
+            "max_pitch_residual_mm": 1.5096990324536819e-10,
+            "full_length": true,
+            "radius_roles": [
+              "nominal_minor"
+            ]
+          },
+          {
+            "edge_index": 13,
+            "turns_signed": -4.995570724524078,
+            "axial_advance_mm": -4.995570724458053,
+            "pitch_mm": 0.9999999999867834,
+            "max_pitch_residual_mm": 1.5664691765948646e-10,
+            "full_length": true,
+            "radius_roles": []
+          }
+        ],
+        "threshold_mm": 0.005,
+        "global_error_bound_mm": null,
+        "unknown_between_samples": true,
+        "baseline_is_caller_supplied": true,
+        "native_provenance_verified": false,
+        "flank_surface_accuracy_verified": false
+      },
+      "material_removal": {
+        "actual_mm3": 36.150318751533774,
+        "independent_lower_mm3": 0,
+        "independent_upper_mm3": 63.41553379512621,
+        "tolerance_mm3": 0.002,
+        "baseline_capture": "actual selected native target before Boolean"
+      }
+    },
+    {
+      "phase": "external:2:before-save",
+      "world": {
+        "status": "sampled_verified",
+        "rows": [
+          {
+            "edge_index": 10,
+            "turns_signed": 4.995496331280935,
+            "axial_advance_mm": 4.99549633122099,
+            "pitch_mm": 0.9999999999880002,
+            "max_pitch_residual_mm": 4.780564694106815e-8,
+            "full_length": true,
+            "radius_roles": [
+              "nominal_major"
+            ]
+          },
+          {
+            "edge_index": 11,
+            "turns_signed": -5.000000000000001,
+            "axial_advance_mm": -5.000000000000005,
+            "pitch_mm": 1.0000000000000009,
+            "max_pitch_residual_mm": 1.5096368599643029e-10,
+            "full_length": true,
+            "radius_roles": [
+              "nominal_minor"
+            ]
+          },
+          {
+            "edge_index": 12,
+            "turns_signed": -5.0000000000000115,
+            "axial_advance_mm": -5,
+            "pitch_mm": 0.9999999999999977,
+            "max_pitch_residual_mm": 1.5096990324536819e-10,
+            "full_length": true,
+            "radius_roles": [
+              "nominal_minor"
+            ]
+          },
+          {
+            "edge_index": 13,
+            "turns_signed": -4.995570724524078,
+            "axial_advance_mm": -4.995570724458053,
+            "pitch_mm": 0.9999999999867834,
+            "max_pitch_residual_mm": 1.5664691765948646e-10,
+            "full_length": true,
+            "radius_roles": []
+          }
+        ],
+        "threshold_mm": 0.005,
+        "global_error_bound_mm": null,
+        "unknown_between_samples": true,
+        "baseline_is_caller_supplied": true,
+        "native_provenance_verified": false,
+        "flank_surface_accuracy_verified": false
+      },
+      "material_removal": {
+        "actual_mm3": 36.150318751533774,
+        "independent_lower_mm3": 0,
+        "independent_upper_mm3": 63.41553379512621,
+        "tolerance_mm3": 0.002,
+        "baseline_capture": "actual selected native target before Boolean"
+      }
+    },
+    {
+      "phase": "external:2:after-open",
+      "world": {
+        "status": "sampled_verified",
+        "rows": [
+          {
+            "edge_index": 10,
+            "turns_signed": 4.995496331280935,
+            "axial_advance_mm": 4.99549633122099,
+            "pitch_mm": 0.9999999999880002,
+            "max_pitch_residual_mm": 4.780564694106815e-8,
+            "full_length": true,
+            "radius_roles": [
+              "nominal_major"
+            ]
+          },
+          {
+            "edge_index": 11,
+            "turns_signed": -5.000000000000001,
+            "axial_advance_mm": -5.000000000000005,
+            "pitch_mm": 1.0000000000000009,
+            "max_pitch_residual_mm": 1.5096368599643029e-10,
+            "full_length": true,
+            "radius_roles": [
+              "nominal_minor"
+            ]
+          },
+          {
+            "edge_index": 12,
+            "turns_signed": -5.0000000000000115,
+            "axial_advance_mm": -5,
+            "pitch_mm": 0.9999999999999977,
+            "max_pitch_residual_mm": 1.5096990324536819e-10,
+            "full_length": true,
+            "radius_roles": [
+              "nominal_minor"
+            ]
+          },
+          {
+            "edge_index": 13,
+            "turns_signed": -4.995570724524078,
+            "axial_advance_mm": -4.995570724458053,
+            "pitch_mm": 0.9999999999867834,
+            "max_pitch_residual_mm": 1.5664691765948646e-10,
+            "full_length": true,
+            "radius_roles": []
+          }
+        ],
+        "threshold_mm": 0.005,
+        "global_error_bound_mm": null,
+        "unknown_between_samples": true,
+        "baseline_is_caller_supplied": true,
+        "native_provenance_verified": false,
+        "flank_surface_accuracy_verified": false
+      },
+      "material_removal": {
+        "actual_mm3": 36.150318751533774,
+        "independent_lower_mm3": 0,
+        "independent_upper_mm3": 63.41553379512621,
+        "tolerance_mm3": 0.002,
+        "baseline_capture": "actual selected native target before Boolean"
+      }
+    },
+    {
+      "phase": "internal:1:before-save",
+      "world": {
+        "status": "sampled_verified",
+        "rows": [
+          {
+            "edge_index": 10,
+            "turns_signed": -5.000000000000009,
+            "axial_advance_mm": -5,
+            "pitch_mm": 0.9999999999999982,
+            "max_pitch_residual_mm": 1.5096990324536819e-10,
+            "full_length": true,
+            "radius_roles": [
+              "nominal_major"
+            ]
+          },
+          {
+            "edge_index": 11,
+            "turns_signed": -4.999999943090579,
+            "axial_advance_mm": -4.999999943090584,
+            "pitch_mm": 1.000000000000001,
+            "max_pitch_residual_mm": 2.0020429758460523e-10,
+            "full_length": true,
+            "radius_roles": []
+          },
+          {
+            "edge_index": 12,
+            "turns_signed": -4.999999999999992,
+            "axial_advance_mm": -5,
+            "pitch_mm": 1.0000000000000016,
+            "max_pitch_residual_mm": 1.5096635053168939e-10,
+            "full_length": true,
+            "radius_roles": [
+              "nominal_major"
+            ]
+          },
+          {
+            "edge_index": 13,
+            "turns_signed": 4.999999977897022,
+            "axial_advance_mm": 5.000000000601328,
+            "pitch_mm": 1.0000000045408612,
+            "max_pitch_residual_mm": 3.739629139687395e-8,
+            "full_length": true,
+            "radius_roles": [
+              "nominal_minor"
+            ]
+          }
+        ],
+        "threshold_mm": 0.005,
+        "global_error_bound_mm": null,
+        "unknown_between_samples": true,
+        "baseline_is_caller_supplied": true,
+        "native_provenance_verified": false,
+        "flank_surface_accuracy_verified": false
+      },
+      "material_removal": {
+        "actual_mm3": 215.17222949130775,
+        "independent_lower_mm3": 187.91187849205724,
+        "independent_upper_mm3": 251.32741228718345,
+        "tolerance_mm3": 0.002,
+        "baseline_capture": "actual selected native target before Boolean"
+      }
+    },
+    {
+      "phase": "internal:1:after-open",
+      "world": {
+        "status": "sampled_verified",
+        "rows": [
+          {
+            "edge_index": 10,
+            "turns_signed": -5.000000000000009,
+            "axial_advance_mm": -5,
+            "pitch_mm": 0.9999999999999982,
+            "max_pitch_residual_mm": 1.5096990324536819e-10,
+            "full_length": true,
+            "radius_roles": [
+              "nominal_major"
+            ]
+          },
+          {
+            "edge_index": 11,
+            "turns_signed": -4.999999943090579,
+            "axial_advance_mm": -4.999999943090584,
+            "pitch_mm": 1.000000000000001,
+            "max_pitch_residual_mm": 2.0020429758460523e-10,
+            "full_length": true,
+            "radius_roles": []
+          },
+          {
+            "edge_index": 12,
+            "turns_signed": -4.999999999999992,
+            "axial_advance_mm": -5,
+            "pitch_mm": 1.0000000000000016,
+            "max_pitch_residual_mm": 1.5096635053168939e-10,
+            "full_length": true,
+            "radius_roles": [
+              "nominal_major"
+            ]
+          },
+          {
+            "edge_index": 13,
+            "turns_signed": 4.999999977897022,
+            "axial_advance_mm": 5.000000000601328,
+            "pitch_mm": 1.0000000045408612,
+            "max_pitch_residual_mm": 3.739629139687395e-8,
+            "full_length": true,
+            "radius_roles": [
+              "nominal_minor"
+            ]
+          }
+        ],
+        "threshold_mm": 0.005,
+        "global_error_bound_mm": null,
+        "unknown_between_samples": true,
+        "baseline_is_caller_supplied": true,
+        "native_provenance_verified": false,
+        "flank_surface_accuracy_verified": false
+      },
+      "material_removal": {
+        "actual_mm3": 215.17222949130775,
+        "independent_lower_mm3": 187.91187849205724,
+        "independent_upper_mm3": 251.32741228718345,
+        "tolerance_mm3": 0.002,
+        "baseline_capture": "actual selected native target before Boolean"
+      }
+    },
+    {
+      "phase": "internal:2:before-save",
+      "world": {
+        "status": "sampled_verified",
+        "rows": [
+          {
+            "edge_index": 10,
+            "turns_signed": -5.000000000000009,
+            "axial_advance_mm": -5,
+            "pitch_mm": 0.9999999999999982,
+            "max_pitch_residual_mm": 1.5096990324536819e-10,
+            "full_length": true,
+            "radius_roles": [
+              "nominal_major"
+            ]
+          },
+          {
+            "edge_index": 11,
+            "turns_signed": -4.999999943090579,
+            "axial_advance_mm": -4.999999943090584,
+            "pitch_mm": 1.000000000000001,
+            "max_pitch_residual_mm": 2.0020429758460523e-10,
+            "full_length": true,
+            "radius_roles": []
+          },
+          {
+            "edge_index": 12,
+            "turns_signed": -4.999999999999992,
+            "axial_advance_mm": -5,
+            "pitch_mm": 1.0000000000000016,
+            "max_pitch_residual_mm": 1.5096635053168939e-10,
+            "full_length": true,
+            "radius_roles": [
+              "nominal_major"
+            ]
+          },
+          {
+            "edge_index": 13,
+            "turns_signed": 4.999999977897022,
+            "axial_advance_mm": 5.000000000601328,
+            "pitch_mm": 1.0000000045408612,
+            "max_pitch_residual_mm": 3.739629139687395e-8,
+            "full_length": true,
+            "radius_roles": [
+              "nominal_minor"
+            ]
+          }
+        ],
+        "threshold_mm": 0.005,
+        "global_error_bound_mm": null,
+        "unknown_between_samples": true,
+        "baseline_is_caller_supplied": true,
+        "native_provenance_verified": false,
+        "flank_surface_accuracy_verified": false
+      },
+      "material_removal": {
+        "actual_mm3": 215.17222949130775,
+        "independent_lower_mm3": 187.91187849205724,
+        "independent_upper_mm3": 251.32741228718345,
+        "tolerance_mm3": 0.002,
+        "baseline_capture": "actual selected native target before Boolean"
+      }
+    },
+    {
+      "phase": "internal:2:after-open",
+      "world": {
+        "status": "sampled_verified",
+        "rows": [
+          {
+            "edge_index": 10,
+            "turns_signed": -5.000000000000009,
+            "axial_advance_mm": -5,
+            "pitch_mm": 0.9999999999999982,
+            "max_pitch_residual_mm": 1.5096990324536819e-10,
+            "full_length": true,
+            "radius_roles": [
+              "nominal_major"
+            ]
+          },
+          {
+            "edge_index": 11,
+            "turns_signed": -4.999999943090579,
+            "axial_advance_mm": -4.999999943090584,
+            "pitch_mm": 1.000000000000001,
+            "max_pitch_residual_mm": 2.0020429758460523e-10,
+            "full_length": true,
+            "radius_roles": []
+          },
+          {
+            "edge_index": 12,
+            "turns_signed": -4.999999999999992,
+            "axial_advance_mm": -5,
+            "pitch_mm": 1.0000000000000016,
+            "max_pitch_residual_mm": 1.5096635053168939e-10,
+            "full_length": true,
+            "radius_roles": [
+              "nominal_major"
+            ]
+          },
+          {
+            "edge_index": 13,
+            "turns_signed": 4.999999977897022,
+            "axial_advance_mm": 5.000000000601328,
+            "pitch_mm": 1.0000000045408612,
+            "max_pitch_residual_mm": 3.739629139687395e-8,
+            "full_length": true,
+            "radius_roles": [
+              "nominal_minor"
+            ]
+          }
+        ],
+        "threshold_mm": 0.005,
+        "global_error_bound_mm": null,
+        "unknown_between_samples": true,
+        "baseline_is_caller_supplied": true,
+        "native_provenance_verified": false,
+        "flank_surface_accuracy_verified": false
+      },
+      "material_removal": {
+        "actual_mm3": 215.17222949130775,
+        "independent_lower_mm3": 187.91187849205724,
+        "independent_upper_mm3": 251.32741228718345,
+        "tolerance_mm3": 0.002,
+        "baseline_capture": "actual selected native target before Boolean"
+      }
+    }
+  ],
+  "original_job": "metric-thread-mcp-001",
+  "approval_status": "not_approved",
+  "limitations": [
+    "No thread fit or rounded external root certification",
+    "Sampled geometry only; global error bound unknown",
+    "Arbitrary housing, directions and placements require separate acceptance"
+  ]
+}

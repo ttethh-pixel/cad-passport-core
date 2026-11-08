@@ -1,0 +1,1110 @@
+{
+  "scope": "owned hidden native API research, not MCP acceptance",
+  "cases": [
+    {
+      "id": "shell_body",
+      "size_mm": 10,
+      "thickness_mm": -1,
+      "center_mm": [
+        0,
+        0,
+        0
+      ],
+      "open_top": false,
+      "outside_parameter": false,
+      "source_end": "OK",
+      "outside_readback": true,
+      "end": "OK",
+      "actual": {
+        "body_count": 1,
+        "volume_mm3": 488.0000000000001,
+        "min_mm": [
+          -5,
+          -5,
+          -5
+        ],
+        "max_mm": [
+          5,
+          5,
+          5
+        ],
+        "diagnostics": []
+      },
+      "calibration_note": "Outside flag alone does not control measured side; sign of Offset does. Original intuitive inward expectation preserved in calibration files.",
+      "oracle": {
+        "volume_mm3": 488,
+        "min_mm": [
+          -5.0,
+          -5.0,
+          -5.0
+        ],
+        "max_mm": [
+          5.0,
+          5.0,
+          5.0
+        ],
+        "body_count": 1
+      },
+      "oracle_passed": true
+    },
+    {
+      "id": "shell_body",
+      "size_mm": 6,
+      "thickness_mm": -0.5,
+      "center_mm": [
+        10,
+        -20,
+        30
+      ],
+      "open_top": false,
+      "outside_parameter": false,
+      "source_end": "OK",
+      "outside_readback": true,
+      "end": "OK",
+      "actual": {
+        "body_count": 1,
+        "volume_mm3": 91.00000000000004,
+        "min_mm": [
+          7,
+          -23,
+          27
+        ],
+        "max_mm": [
+          13.000000000000002,
+          -17,
+          33
+        ],
+        "diagnostics": []
+      },
+      "calibration_note": "Outside flag alone does not control measured side; sign of Offset does. Original intuitive inward expectation preserved in calibration files.",
+      "oracle": {
+        "volume_mm3": 91.0,
+        "min_mm": [
+          7.0,
+          -23.0,
+          27.0
+        ],
+        "max_mm": [
+          13.0,
+          -17.0,
+          33.0
+        ],
+        "body_count": 1
+      },
+      "oracle_passed": true
+    },
+    {
+      "id": "shell_body",
+      "size_mm": 10,
+      "thickness_mm": -1,
+      "center_mm": [
+        0,
+        0,
+        0
+      ],
+      "open_top": true,
+      "outside_parameter": false,
+      "source_end": "OK",
+      "outside_readback": true,
+      "end": "OK",
+      "actual": {
+        "body_count": 1,
+        "volume_mm3": 424.0000000000001,
+        "min_mm": [
+          -5,
+          -5,
+          -5
+        ],
+        "max_mm": [
+          5,
+          5,
+          5
+        ],
+        "diagnostics": []
+      },
+      "calibration_note": "Outside flag alone does not control measured side; sign of Offset does. Original intuitive inward expectation preserved in calibration files.",
+      "oracle": {
+        "volume_mm3": 424,
+        "min_mm": [
+          -5.0,
+          -5.0,
+          -5.0
+        ],
+        "max_mm": [
+          5.0,
+          5.0,
+          5.0
+        ],
+        "body_count": 1
+      },
+      "oracle_passed": true
+    },
+    {
+      "id": "shell_body",
+      "size_mm": 6,
+      "thickness_mm": -0.5,
+      "center_mm": [
+        10,
+        -20,
+        30
+      ],
+      "open_top": true,
+      "outside_parameter": false,
+      "source_end": "OK",
+      "outside_readback": true,
+      "end": "OK",
+      "actual": {
+        "body_count": 1,
+        "volume_mm3": 78.5,
+        "min_mm": [
+          7,
+          -23,
+          27
+        ],
+        "max_mm": [
+          13.000000000000002,
+          -17,
+          33
+        ],
+        "diagnostics": []
+      },
+      "calibration_note": "Outside flag alone does not control measured side; sign of Offset does. Original intuitive inward expectation preserved in calibration files.",
+      "oracle": {
+        "volume_mm3": 78.5,
+        "min_mm": [
+          7.0,
+          -23.0,
+          27.0
+        ],
+        "max_mm": [
+          13.0,
+          -17.0,
+          33.0
+        ],
+        "body_count": 1
+      },
+      "oracle_passed": true
+    },
+    {
+      "id": "shell_body",
+      "size_mm": 10,
+      "thickness_mm": -1,
+      "center_mm": [
+        0,
+        0,
+        0
+      ],
+      "open_top": false,
+      "outside_parameter": true,
+      "source_end": "OK",
+      "outside_readback": true,
+      "end": "OK",
+      "actual": {
+        "body_count": 1,
+        "volume_mm3": 488.0000000000001,
+        "min_mm": [
+          -5,
+          -5,
+          -5
+        ],
+        "max_mm": [
+          5,
+          5,
+          5
+        ],
+        "diagnostics": []
+      },
+      "calibration_note": "Outside flag alone does not control measured side; sign of Offset does. Original intuitive inward expectation preserved in calibration files.",
+      "oracle": {
+        "volume_mm3": 488,
+        "min_mm": [
+          -5.0,
+          -5.0,
+          -5.0
+        ],
+        "max_mm": [
+          5.0,
+          5.0,
+          5.0
+        ],
+        "body_count": 1
+      },
+      "oracle_passed": true
+    },
+    {
+      "id": "shell_body",
+      "size_mm": 6,
+      "thickness_mm": -0.5,
+      "center_mm": [
+        10,
+        -20,
+        30
+      ],
+      "open_top": false,
+      "outside_parameter": true,
+      "source_end": "OK",
+      "outside_readback": true,
+      "end": "OK",
+      "actual": {
+        "body_count": 1,
+        "volume_mm3": 91.00000000000006,
+        "min_mm": [
+          7,
+          -23,
+          27
+        ],
+        "max_mm": [
+          13.000000000000002,
+          -17,
+          33
+        ],
+        "diagnostics": []
+      },
+      "calibration_note": "Outside flag alone does not control measured side; sign of Offset does. Original intuitive inward expectation preserved in calibration files.",
+      "oracle": {
+        "volume_mm3": 91.0,
+        "min_mm": [
+          7.0,
+          -23.0,
+          27.0
+        ],
+        "max_mm": [
+          13.0,
+          -17.0,
+          33.0
+        ],
+        "body_count": 1
+      },
+      "oracle_passed": true
+    },
+    {
+      "id": "shell_body",
+      "size_mm": 10,
+      "thickness_mm": -1,
+      "center_mm": [
+        0,
+        0,
+        0
+      ],
+      "open_top": true,
+      "outside_parameter": true,
+      "source_end": "OK",
+      "outside_readback": true,
+      "end": "OK",
+      "actual": {
+        "body_count": 1,
+        "volume_mm3": 424.0000000000001,
+        "min_mm": [
+          -5,
+          -5,
+          -5
+        ],
+        "max_mm": [
+          5,
+          5,
+          5
+        ],
+        "diagnostics": []
+      },
+      "calibration_note": "Outside flag alone does not control measured side; sign of Offset does. Original intuitive inward expectation preserved in calibration files.",
+      "oracle": {
+        "volume_mm3": 424,
+        "min_mm": [
+          -5.0,
+          -5.0,
+          -5.0
+        ],
+        "max_mm": [
+          5.0,
+          5.0,
+          5.0
+        ],
+        "body_count": 1
+      },
+      "oracle_passed": true
+    },
+    {
+      "id": "shell_body",
+      "size_mm": 6,
+      "thickness_mm": -0.5,
+      "center_mm": [
+        10,
+        -20,
+        30
+      ],
+      "open_top": true,
+      "outside_parameter": true,
+      "source_end": "OK",
+      "outside_readback": true,
+      "end": "OK",
+      "actual": {
+        "body_count": 1,
+        "volume_mm3": 78.5,
+        "min_mm": [
+          7,
+          -23,
+          27
+        ],
+        "max_mm": [
+          13.000000000000002,
+          -17,
+          33
+        ],
+        "diagnostics": []
+      },
+      "calibration_note": "Outside flag alone does not control measured side; sign of Offset does. Original intuitive inward expectation preserved in calibration files.",
+      "oracle": {
+        "volume_mm3": 78.5,
+        "min_mm": [
+          7.0,
+          -23.0,
+          27.0
+        ],
+        "max_mm": [
+          13.0,
+          -17.0,
+          33.0
+        ],
+        "body_count": 1
+      },
+      "oracle_passed": true
+    },
+    {
+      "id": "shell_body",
+      "size_mm": 10,
+      "thickness_mm": 1,
+      "center_mm": [
+        0,
+        0,
+        0
+      ],
+      "open_top": false,
+      "outside_parameter": false,
+      "source_end": "OK",
+      "outside_readback": true,
+      "end": "OK",
+      "actual": {
+        "body_count": 1,
+        "volume_mm3": 728.0000000000001,
+        "min_mm": [
+          -6,
+          -6,
+          -6
+        ],
+        "max_mm": [
+          6,
+          6,
+          6
+        ],
+        "diagnostics": []
+      },
+      "calibration_note": "Outside flag alone does not control measured side; sign of Offset does. Original intuitive inward expectation preserved in calibration files.",
+      "oracle": {
+        "volume_mm3": 728,
+        "min_mm": [
+          -6.0,
+          -6.0,
+          -6.0
+        ],
+        "max_mm": [
+          6.0,
+          6.0,
+          6.0
+        ],
+        "body_count": 1
+      },
+      "oracle_passed": true
+    },
+    {
+      "id": "shell_body",
+      "size_mm": 6,
+      "thickness_mm": 0.5,
+      "center_mm": [
+        10,
+        -20,
+        30
+      ],
+      "open_top": false,
+      "outside_parameter": false,
+      "source_end": "OK",
+      "outside_readback": true,
+      "end": "OK",
+      "actual": {
+        "body_count": 1,
+        "volume_mm3": 127.00000000000011,
+        "min_mm": [
+          6.500000000000001,
+          -23.5,
+          26.5
+        ],
+        "max_mm": [
+          13.500000000000002,
+          -16.5,
+          33.5
+        ],
+        "diagnostics": []
+      },
+      "calibration_note": "Outside flag alone does not control measured side; sign of Offset does. Original intuitive inward expectation preserved in calibration files.",
+      "oracle": {
+        "volume_mm3": 127.0,
+        "min_mm": [
+          6.5,
+          -23.5,
+          26.5
+        ],
+        "max_mm": [
+          13.5,
+          -16.5,
+          33.5
+        ],
+        "body_count": 1
+      },
+      "oracle_passed": true
+    },
+    {
+      "id": "shell_body",
+      "size_mm": 10,
+      "thickness_mm": 1,
+      "center_mm": [
+        0,
+        0,
+        0
+      ],
+      "open_top": true,
+      "outside_parameter": false,
+      "source_end": "OK",
+      "outside_readback": true,
+      "end": "OK",
+      "actual": {
+        "body_count": 1,
+        "volume_mm3": 583.9999999999999,
+        "min_mm": [
+          -6,
+          -6,
+          -6
+        ],
+        "max_mm": [
+          6,
+          6,
+          5
+        ],
+        "diagnostics": []
+      },
+      "calibration_note": "Outside flag alone does not control measured side; sign of Offset does. Original intuitive inward expectation preserved in calibration files.",
+      "oracle": {
+        "volume_mm3": 584,
+        "min_mm": [
+          -6.0,
+          -6.0,
+          -6.0
+        ],
+        "max_mm": [
+          6.0,
+          6.0,
+          5.0
+        ],
+        "body_count": 1
+      },
+      "oracle_passed": true
+    },
+    {
+      "id": "shell_body",
+      "size_mm": 6,
+      "thickness_mm": 0.5,
+      "center_mm": [
+        10,
+        -20,
+        30
+      ],
+      "open_top": true,
+      "outside_parameter": false,
+      "source_end": "OK",
+      "outside_readback": true,
+      "end": "OK",
+      "actual": {
+        "body_count": 1,
+        "volume_mm3": 102.50000000000007,
+        "min_mm": [
+          6.500000000000001,
+          -23.5,
+          26.5
+        ],
+        "max_mm": [
+          13.500000000000002,
+          -16.5,
+          33
+        ],
+        "diagnostics": []
+      },
+      "calibration_note": "Outside flag alone does not control measured side; sign of Offset does. Original intuitive inward expectation preserved in calibration files.",
+      "oracle": {
+        "volume_mm3": 102.5,
+        "min_mm": [
+          6.5,
+          -23.5,
+          26.5
+        ],
+        "max_mm": [
+          13.5,
+          -16.5,
+          33.0
+        ],
+        "body_count": 1
+      },
+      "oracle_passed": true
+    },
+    {
+      "id": "shell_body",
+      "size_mm": 10,
+      "thickness_mm": 1,
+      "center_mm": [
+        0,
+        0,
+        0
+      ],
+      "open_top": false,
+      "outside_parameter": true,
+      "source_end": "OK",
+      "outside_readback": true,
+      "end": "OK",
+      "actual": {
+        "body_count": 1,
+        "volume_mm3": 727.9999999999999,
+        "min_mm": [
+          -6,
+          -6,
+          -6
+        ],
+        "max_mm": [
+          6,
+          6,
+          6
+        ],
+        "diagnostics": []
+      },
+      "calibration_note": "Outside flag alone does not control measured side; sign of Offset does. Original intuitive inward expectation preserved in calibration files.",
+      "oracle": {
+        "volume_mm3": 728,
+        "min_mm": [
+          -6.0,
+          -6.0,
+          -6.0
+        ],
+        "max_mm": [
+          6.0,
+          6.0,
+          6.0
+        ],
+        "body_count": 1
+      },
+      "oracle_passed": true
+    },
+    {
+      "id": "shell_body",
+      "size_mm": 6,
+      "thickness_mm": 0.5,
+      "center_mm": [
+        10,
+        -20,
+        30
+      ],
+      "open_top": false,
+      "outside_parameter": true,
+      "source_end": "OK",
+      "outside_readback": true,
+      "end": "OK",
+      "actual": {
+        "body_count": 1,
+        "volume_mm3": 127.00000000000014,
+        "min_mm": [
+          6.500000000000001,
+          -23.5,
+          26.5
+        ],
+        "max_mm": [
+          13.500000000000002,
+          -16.5,
+          33.5
+        ],
+        "diagnostics": []
+      },
+      "calibration_note": "Outside flag alone does not control measured side; sign of Offset does. Original intuitive inward expectation preserved in calibration files.",
+      "oracle": {
+        "volume_mm3": 127.0,
+        "min_mm": [
+          6.5,
+          -23.5,
+          26.5
+        ],
+        "max_mm": [
+          13.5,
+          -16.5,
+          33.5
+        ],
+        "body_count": 1
+      },
+      "oracle_passed": true
+    },
+    {
+      "id": "shell_body",
+      "size_mm": 10,
+      "thickness_mm": 1,
+      "center_mm": [
+        0,
+        0,
+        0
+      ],
+      "open_top": true,
+      "outside_parameter": true,
+      "source_end": "OK",
+      "outside_readback": true,
+      "end": "OK",
+      "actual": {
+        "body_count": 1,
+        "volume_mm3": 583.9999999999999,
+        "min_mm": [
+          -6,
+          -6,
+          -6
+        ],
+        "max_mm": [
+          6,
+          6,
+          5
+        ],
+        "diagnostics": []
+      },
+      "calibration_note": "Outside flag alone does not control measured side; sign of Offset does. Original intuitive inward expectation preserved in calibration files.",
+      "oracle": {
+        "volume_mm3": 584,
+        "min_mm": [
+          -6.0,
+          -6.0,
+          -6.0
+        ],
+        "max_mm": [
+          6.0,
+          6.0,
+          5.0
+        ],
+        "body_count": 1
+      },
+      "oracle_passed": true
+    },
+    {
+      "id": "shell_body",
+      "size_mm": 6,
+      "thickness_mm": 0.5,
+      "center_mm": [
+        10,
+        -20,
+        30
+      ],
+      "open_top": true,
+      "outside_parameter": true,
+      "source_end": "OK",
+      "outside_readback": true,
+      "end": "OK",
+      "actual": {
+        "body_count": 1,
+        "volume_mm3": 102.50000000000006,
+        "min_mm": [
+          6.500000000000001,
+          -23.5,
+          26.5
+        ],
+        "max_mm": [
+          13.500000000000002,
+          -16.5,
+          33
+        ],
+        "diagnostics": []
+      },
+      "calibration_note": "Outside flag alone does not control measured side; sign of Offset does. Original intuitive inward expectation preserved in calibration files.",
+      "oracle": {
+        "volume_mm3": 102.5,
+        "min_mm": [
+          6.5,
+          -23.5,
+          26.5
+        ],
+        "max_mm": [
+          13.5,
+          -16.5,
+          33.0
+        ],
+        "body_count": 1
+      },
+      "oracle_passed": true
+    },
+    {
+      "id": "cut_by_plane",
+      "size_mm": 10,
+      "center_mm": [
+        0,
+        0,
+        0
+      ],
+      "plane_z_mm": 1,
+      "orientation": false,
+      "source_end": "OK",
+      "end": "OK",
+      "actual": {
+        "body_count": 1,
+        "volume_mm3": 600.0000000000001,
+        "min_mm": [
+          -5,
+          -5,
+          -5
+        ],
+        "max_mm": [
+          5,
+          5,
+          1
+        ],
+        "diagnostics": []
+      },
+      "candidate_positive_half_volume_mm3": 400,
+      "candidate_negative_half_volume_mm3": 600,
+      "oracle": {
+        "volume_mm3": 600.0,
+        "min_mm": [
+          -5.0,
+          -5.0,
+          -5.0
+        ],
+        "max_mm": [
+          5.0,
+          5.0,
+          1
+        ],
+        "body_count": 1
+      },
+      "oracle_passed": true
+    },
+    {
+      "id": "cut_by_plane",
+      "size_mm": 6,
+      "center_mm": [
+        10,
+        -20,
+        30
+      ],
+      "plane_z_mm": 29,
+      "orientation": false,
+      "source_end": "OK",
+      "end": "OK",
+      "actual": {
+        "body_count": 1,
+        "volume_mm3": 72.00000000000004,
+        "min_mm": [
+          7,
+          -23,
+          27
+        ],
+        "max_mm": [
+          13.000000000000002,
+          -17,
+          29
+        ],
+        "diagnostics": []
+      },
+      "candidate_positive_half_volume_mm3": 144,
+      "candidate_negative_half_volume_mm3": 72,
+      "oracle": {
+        "volume_mm3": 72.0,
+        "min_mm": [
+          7.0,
+          -23.0,
+          27.0
+        ],
+        "max_mm": [
+          13.0,
+          -17.0,
+          29
+        ],
+        "body_count": 1
+      },
+      "oracle_passed": true
+    },
+    {
+      "id": "cut_by_plane",
+      "size_mm": 10,
+      "center_mm": [
+        0,
+        0,
+        0
+      ],
+      "plane_z_mm": 1,
+      "orientation": true,
+      "source_end": "OK",
+      "end": "OK",
+      "actual": {
+        "body_count": 1,
+        "volume_mm3": 400.00000000000006,
+        "min_mm": [
+          -5,
+          -5,
+          1
+        ],
+        "max_mm": [
+          5,
+          5,
+          5
+        ],
+        "diagnostics": []
+      },
+      "candidate_positive_half_volume_mm3": 400,
+      "candidate_negative_half_volume_mm3": 600,
+      "oracle": {
+        "volume_mm3": 400.0,
+        "min_mm": [
+          -5.0,
+          -5.0,
+          1
+        ],
+        "max_mm": [
+          5.0,
+          5.0,
+          5.0
+        ],
+        "body_count": 1
+      },
+      "oracle_passed": true
+    },
+    {
+      "id": "cut_by_plane",
+      "size_mm": 6,
+      "center_mm": [
+        10,
+        -20,
+        30
+      ],
+      "plane_z_mm": 29,
+      "orientation": true,
+      "source_end": "OK",
+      "end": "OK",
+      "actual": {
+        "body_count": 1,
+        "volume_mm3": 144,
+        "min_mm": [
+          7,
+          -23,
+          29
+        ],
+        "max_mm": [
+          13.000000000000002,
+          -17,
+          33
+        ],
+        "diagnostics": []
+      },
+      "candidate_positive_half_volume_mm3": 144,
+      "candidate_negative_half_volume_mm3": 72,
+      "oracle": {
+        "volume_mm3": 144.0,
+        "min_mm": [
+          7.0,
+          -23.0,
+          29
+        ],
+        "max_mm": [
+          13.0,
+          -17.0,
+          33.0
+        ],
+        "body_count": 1
+      },
+      "oracle_passed": true
+    },
+    {
+      "id": "taper_face",
+      "size_mm": 10,
+      "center_mm": [
+        0,
+        0,
+        0
+      ],
+      "angle_deg": 10,
+      "reverse": false,
+      "source_end": "OK",
+      "end": "OK",
+      "actual": {
+        "body_count": 1,
+        "volume_mm3": 911.8365096457676,
+        "min_mm": [
+          -5,
+          -5,
+          -5
+        ],
+        "max_mm": [
+          5,
+          5,
+          5
+        ],
+        "diagnostics": []
+      },
+      "candidate_inward_volume_mm3": 911.8365096457675,
+      "candidate_outward_volume_mm3": 1088.1634903542324,
+      "oracle": {
+        "volume_mm3": 911.8365096457675,
+        "min_mm": [
+          -5.0,
+          -5.0,
+          -5.0
+        ],
+        "max_mm": [
+          5.0,
+          5.0,
+          5.0
+        ],
+        "body_count": 1
+      },
+      "oracle_passed": true
+    },
+    {
+      "id": "taper_face",
+      "size_mm": 6,
+      "center_mm": [
+        10,
+        -20,
+        30
+      ],
+      "angle_deg": 5,
+      "reverse": false,
+      "source_end": "OK",
+      "end": "OK",
+      "actual": {
+        "body_count": 1,
+        "volume_mm3": 206.55122433920022,
+        "min_mm": [
+          7,
+          -23,
+          27
+        ],
+        "max_mm": [
+          13.000000000000002,
+          -17,
+          33
+        ],
+        "diagnostics": []
+      },
+      "candidate_inward_volume_mm3": 206.55122433920022,
+      "candidate_outward_volume_mm3": 225.44877566079978,
+      "oracle": {
+        "volume_mm3": 206.55122433920022,
+        "min_mm": [
+          7.0,
+          -23.0,
+          27.0
+        ],
+        "max_mm": [
+          13.0,
+          -17.0,
+          33.0
+        ],
+        "body_count": 1
+      },
+      "oracle_passed": true
+    },
+    {
+      "id": "taper_face",
+      "size_mm": 10,
+      "center_mm": [
+        0,
+        0,
+        0
+      ],
+      "angle_deg": 10,
+      "reverse": true,
+      "source_end": "OK",
+      "end": "OK",
+      "actual": {
+        "body_count": 1,
+        "volume_mm3": 1088.1634903542326,
+        "min_mm": [
+          -5,
+          -5,
+          -5
+        ],
+        "max_mm": [
+          6.76326980708465,
+          5,
+          5
+        ],
+        "diagnostics": []
+      },
+      "candidate_inward_volume_mm3": 911.8365096457675,
+      "candidate_outward_volume_mm3": 1088.1634903542324,
+      "oracle": {
+        "volume_mm3": 1088.1634903542324,
+        "min_mm": [
+          -5.0,
+          -5.0,
+          -5.0
+        ],
+        "max_mm": [
+          6.76326980708465,
+          5.0,
+          5.0
+        ],
+        "body_count": 1
+      },
+      "oracle_passed": true
+    },
+    {
+      "id": "taper_face",
+      "size_mm": 6,
+      "center_mm": [
+        10,
+        -20,
+        30
+      ],
+      "angle_deg": 5,
+      "reverse": true,
+      "source_end": "OK",
+      "end": "OK",
+      "actual": {
+        "body_count": 1,
+        "volume_mm3": 225.44877566079987,
+        "min_mm": [
+          7,
+          -23,
+          27
+        ],
+        "max_mm": [
+          13.524931981155547,
+          -17,
+          33
+        ],
+        "diagnostics": []
+      },
+      "candidate_inward_volume_mm3": 206.55122433920022,
+      "candidate_outward_volume_mm3": 225.44877566079978,
+      "oracle": {
+        "volume_mm3": 225.44877566079978,
+        "min_mm": [
+          7.0,
+          -23.0,
+          27.0
+        ],
+        "max_mm": [
+          13.524931981155545,
+          -17.0,
+          33.0
+        ],
+        "body_count": 1
+      },
+      "oracle_passed": true
+    }
+  ],
+  "native_passed": 24,
+  "native_total": 24,
+  "source_sha256": "84af736377e15b94f09c457030a56e56f3f23c0000b1f3a39b201f8740be3353",
+  "notes": [
+    "Native only, not installed MCP or GUI acceptance.",
+    "Offset sign, Cut Orientation and Taper ReverseFlag calibrated separately; initial calibration raw data retained in work/Family4Calibration.json and work/Family4OutsideCalibration.json.",
+    "Taper oracle is original cube volume plus/minus triangular wedge: side^3*tan(angle)/2.",
+    "BodyTaper route not attempted: Taper supplies a documented simpler face-reference dependency path. No guessed BodyTaper mapping is promoted."
+  ]
+}

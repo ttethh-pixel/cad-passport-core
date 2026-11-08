@@ -111,6 +111,16 @@ namespace TflexCodexBridge {
         if(selected==null)throw new InvalidOperationException("DOCUMENT_NOT_FOUND");pinned=selected;return Context();
       }
       if(action=="context")return Context();
+      if(action=="inspect_helix") {
+        var reference=Obj(a,"target_ref");var operation=Resolve(reference) as Operation;
+        if(operation==null)throw new ArgumentException("Helix inspection requires an operation reference");
+        return D("status","succeeded","context",Context(),"target_ref",reference,"helical_verification",HelicalGeometry.Inspect(operation,HelicalGeometry.PrepareArguments(Obj(a,"construction"))));
+      }
+      if(action=="inspect_thread") {
+        var reference=Obj(a,"target_ref");var operation=Resolve(reference) as Operation;
+        if(operation==null)throw new ArgumentException("Thread inspection requires an operation reference");
+        return D("status","succeeded","context",Context(),"target_ref",reference,"thread_verification",ThreadGeometry.Inspect(operation,Obj(a,"spec")));
+      }
       if(action=="measure")return D("status","succeeded","context",Context(),"measurement",Measure(Require(),Obj(a,"target_ref")));
       if(action=="faces")return Faces(Obj(a,"target_ref"));
       if(action=="edges")return Edges(Obj(a,"target_ref"));
@@ -163,7 +173,8 @@ namespace TflexCodexBridge {
         "bridge_sha256",FileSha256(typeof(Engineering).Assembly.Location),
         "bridge_loaded_path",typeof(Engineering).Assembly.Location,
         "api_version",typeof(Document).Assembly.GetName().Version.ToString(),
-        "api3d_version",typeof(Operation).Assembly.GetName().Version.ToString());
+        "api3d_version",typeof(Operation).Assembly.GetName().Version.ToString(),
+        "diagnostic_events_enabled",Environment.GetEnvironmentVariable("TFLEX_DIAGNOSTIC_EVENTS")=="1");
     }
     static string ReferenceKind(ModelObject o) {
       if(o is Operation)return "operation";
@@ -209,7 +220,8 @@ namespace TflexCodexBridge {
         case "create_document":case "open_document":case "save_document":case "close_test_document":case "activate_test_document":return "document";
         case "create_block":case "create_cylinder":case "create_cone":case "extrude":case "boolean":case "hole":
         case "fillet_edges":case "chamfer_edges":case "create_spiral":
-        case "create_sphere":case "create_torus":case "revolve_profile":case "sweep_profile":case "loft_profiles":return "solid";
+        case "create_sphere":case "create_torus":case "revolve_profile":case "sweep_profile":case "loft_profiles":case "create_helical_sweep":
+        case "shell_body":case "cut_by_plane":case "taper_face":return "solid";
         case "create_polygon_profile":case "create_rectangle_profile":case "create_circle_profile":return "profile";
         case "create_polyline_path":return "curve";
         case "create_lcs_plane":return "plane";
@@ -277,7 +289,8 @@ namespace TflexCodexBridge {
       double volume=bodies.Count==0?0:BaseBody.EvalMassProperty(bodies,null).Volume*1e9;
       if(double.IsNaN(volume)||double.IsInfinity(volume)||volume<0)throw new InvalidOperationException("INVALID_VOLUME");
       var min=new double[3];var max=new double[3];if(boxes.Count>0)for(int i=0;i<3;i++){min[i]=boxes.Min(b=>b[i]);max[i]=boxes.Max(b=>b[i+3]);}
-      return D("units","mm","volume_units","mm3","body_count",bodies.Count,"volume_mm3",volume,"min_mm",min,"max_mm",max,"size_mm",Enumerable.Range(0,3).Select(i=>max[i]-min[i]).ToArray(),"valid",boxes.Count>0&&volume>0,"scope",scope??"model","result_kind","solid","selection","top_level_operations");
+      var diagnostics=BodyDiagnostics(bodies);
+      return D("units","mm","volume_units","mm3","body_count",bodies.Count,"volume_mm3",volume,"min_mm",min,"max_mm",max,"size_mm",Enumerable.Range(0,3).Select(i=>max[i]-min[i]).ToArray(),"valid",boxes.Count>0&&volume>0&&diagnostics.Length==0,"geometry_diagnostics",diagnostics,"scope",scope??"model","result_kind","solid","selection","top_level_operations");
     }
     static void AddBounds(Dictionary<string,object> result,BaseBox box) {
       if(box==null||!box.Valid){result["bounds_valid"]=false;return;}
@@ -311,7 +324,8 @@ namespace TflexCodexBridge {
           double volume=BaseBody.EvalMassProperty(bodies,null).Volume*1e9;
           if(double.IsNaN(volume)||double.IsInfinity(volume)||volume<0)throw new InvalidOperationException("INVALID_VOLUME");
           result["body_count"]=bodies.Count;result["volume_mm3"]=volume;result["volume_applicable"]=true;
-          result["valid"]=bodies.All(b=>b.FindBoundBox().Valid)&&volume>0;
+          var diagnostics=BodyDiagnostics(bodies);result["geometry_diagnostics"]=diagnostics;
+          result["valid"]=bodies.All(b=>b.FindBoundBox().Valid)&&volume>0&&diagnostics.Length==0;
           var boxes=bodies.Select(b=>b.FindBoundBox()).ToArray();
           var min=new double[3];var max=new double[3];
           if(boxes.All(b=>b.Valid)) {
@@ -346,7 +360,9 @@ namespace TflexCodexBridge {
     Dictionary<string,object> Faces(Dictionary<string,object> r) {
       var o=Resolve(r) as Operation;if(o==null)throw new ArgumentException("Operation required");var result=new List<object>();int bi=0;
       foreach(ModelBody b in o.Geometry.Solid){int fi=0;foreach(ModelFace f in b.Faces){var rr=Ref(o,"face");rr["body_index"]=bi;rr["face_index"]=fi++;
-        var info=D("ref",rr,"surface_type",f.Surface.GetType().Name);result.Add(info);}bi++;}
+        var info=D("ref",rr,"surface_type",f.Surface.GetType().Name);AddBounds(info,f.FindBoundBox());
+        var planar=f.Surface as BasePlaneSurface;if(planar!=null){var plane=planar.Plane;if(plane.Valid){info["plane_normal"]=DirectionValues(plane.Normal);info["plane_origin_mm"]=new[]{plane.Origin.X*1000,plane.Origin.Y*1000,plane.Origin.Z*1000};}}
+        result.Add(info);}bi++;}
       return D("status","succeeded","faces",result);
     }
     Dictionary<string,object> Edges(Dictionary<string,object> r) {
@@ -370,6 +386,7 @@ namespace TflexCodexBridge {
       if(journal.TryGetValue(id,out previous)){if(S(previous,"bridge_hash")!=bridgeHash)throw new InvalidOperationException("IDEMPOTENCY_CONFLICT");return previous;}
       if(journal.Values.Any(r=>(string)r["status"]=="running"||(string)r["status"]=="outcome_unknown"))throw new InvalidOperationException("OUTCOME_UNKNOWN: unresolved mutation blocks further changes");
       var args=Obj(a,"args")??new Dictionary<string,object>();
+      var preparedHelix=operation=="create_helical_sweep"?HelicalGeometry.PrepareArguments(args):null;
       Document d=operation=="create_document"||operation=="open_document"?null:Require();
       if(d!=null&&(S(a,"document_id")!=Register(d)||N(a,"expected_revision",-1)!=revisions[d]))throw new InvalidOperationException("REVISION_MISMATCH");
       var row=D("operation_id",id,"request_hash",hash,"bridge_hash",bridgeHash,"id",operation,"status","running","instance_id",Instance,"time",DateTime.UtcNow.ToString("o"),"document_before",d==null?null:DocInfo(d),"args",args);
@@ -382,6 +399,10 @@ namespace TflexCodexBridge {
       object targetMeasurement=targetBefore==null?null:MeasureSelected(d,targetBefore,targetReference,"target");
       object toolMeasurement=toolBefore==null?null:MeasureSelected(d,toolBefore,toolReference,"tool");
       var scoped=D("target",D("before",targetMeasurement),"tool",D("before",toolMeasurement));
+      if(operation=="boolean"&&args.ContainsKey("tool_refs")) {
+        var measuredTools=new List<object>();foreach(Dictionary<string,object> reference in (IEnumerable)args["tool_refs"])measuredTools.Add(MeasureSelected(d,Resolve(reference),reference,"tool"));
+        scoped["tools"]=D("before",measuredTools.ToArray());
+      }
       row["measurements"]=scoped;row["before_selected"]=D("target",targetMeasurement,"tool",toolMeasurement);
       Record(row);bool started=false,committed=false;
       try {
@@ -421,6 +442,10 @@ namespace TflexCodexBridge {
         if(generatedTool!=null)scoped["tool"]=D("before",toolMeasurement,"after",MeasureSelected(d,generatedTool,Ref(generatedTool,"operation"),"tool"),"origin","generated_by_operation");
         var resultMeasurement=created==null?D("scope","result","result_kind","document","document",DocInfo(d),"valid",!d.IsDisposed):MeasureSelected(d,created,(Dictionary<string,object>)row["created_ref"],"result");
         scoped["result"]=D("after",resultMeasurement);
+        if(preparedHelix!=null) {
+          var helixProof=HelicalGeometry.Inspect((Operation)created,preparedHelix);row["helical_verification"]=helixProof;
+          if(!Convert.ToBoolean(helixProof["sampled_verified"])) {row["status"]="verification_failed";evidence["verified"]=false;row["geometry_error"]="Sampled BRep helicity/placement checks failed; geometry may have been committed. Do not repeat blindly.";}
+        }
         if((expectedResult=="curve"||expectedResult=="surface")&&!Convert.ToBoolean(resultMeasurement["valid"])) {
           row["status"]="verification_failed";row["geometry_error"]="Native curve/surface metrics or kernel diagnostics did not confirm the created result.";
         }
@@ -473,8 +498,42 @@ namespace TflexCodexBridge {
       string type=S(a,"plane","Top");if(!new[]{"Front","Back","Top","Bottom","Left","Right"}.Contains(type))throw new ArgumentException("Invalid standard plane");
       return new StandardWorkplane(d,(StandardWorkplane.StandardType)Enum.Parse(typeof(StandardWorkplane.StandardType),type));
     }
+    Operation SolidSourceForFamily4(Dictionary<string,object> args) {
+      var source=Resolve(Obj(args,"target_ref")) as Operation;
+      if(source==null||!source.TopLevel||source.Geometry.Solid.Cast<BaseBody>().Count()!=1)throw new ArgumentException("TopLevel target with exactly one solid required");
+      return source;
+    }
+    ModelFace ResolveFaceForFamily4(Dictionary<string,object> reference,Operation source) {
+      if(S(reference,"kind")!="face"||Resolve(reference).ID!=source.ID)throw new ArgumentException("Face must reference target operation");
+      int bodyIndex=(int)N(reference,"body_index",-1),faceIndex=(int)N(reference,"face_index",-1);
+      var bodies=source.Geometry.Solid.Cast<ModelBody>().ToArray();
+      if(bodyIndex<0||bodyIndex>=bodies.Length||faceIndex<0||faceIndex>=bodies[bodyIndex].Faces.Length)throw new ArgumentException("Face index out of range");
+      return (ModelFace)bodies[bodyIndex].Faces[faceIndex];
+    }
     ModelObject Build(Document d,string id,Dictionary<string,object> a,out Operation generatedTool) {
       generatedTool=null;
+      if(id=="shell_body") {
+        var source=SolidSourceForFamily4(a);double thickness=Positive(a,"thickness_mm");string side=S(a,"side");
+        if(side!="inward"&&side!="outward")throw new ArgumentException("Explicit shell side required");
+        var faces=new List<ModelFace>();if(a.ContainsKey("remove_face_refs"))foreach(Dictionary<string,object> r in (IEnumerable)a["remove_face_refs"])faces.Add(ResolveFaceForFamily4(r,source));
+        if(faces.Count>1)throw new ArgumentException("Only zero or one removed face supported");
+        var shell=new Shell(d);shell.Name=S(a,"name","shell_"+Guid.NewGuid().ToString("N"));shell.SourceOperation=source;
+        shell.Offset=side=="inward"?-thickness:thickness;shell.Outside=false;shell.StoreSourceBody=false;foreach(var face in faces)shell.PierceFaces.Add(face);return shell;
+      }
+      if(id=="cut_by_plane") {
+        var source=SolidSourceForFamily4(a);var plane=Resolve(Obj(a,"plane_ref")) as Workplane;string side=S(a,"keep_side");
+        if(plane==null||(side!="positive_normal"&&side!="negative_normal"))throw new ArgumentException("Workplane and explicit cut side required");
+        var cut=new CutOperation(d);cut.Name=S(a,"name","cut_"+Guid.NewGuid().ToString("N"));cut.Operation=source;cut.Workplane=plane;cut.Orientation=side=="positive_normal";cut.Offset=0;return cut;
+      }
+      if(id=="taper_face") {
+        var source=SolidSourceForFamily4(a);var neutralRef=Obj(a,"reference_face_ref");var draftRef=Obj(a,"draft_face_ref");
+        if(N(neutralRef,"body_index",-1)!=N(draftRef,"body_index",-2))throw new ArgumentException("Faces must belong to the same solid body");
+        var neutral=ResolveFaceForFamily4(neutralRef,source);var draft=ResolveFaceForFamily4(draftRef,source);var plane=Resolve(Obj(a,"fixed_plane_ref")) as Workplane;
+        double angle=Positive(a,"angle_deg");if(angle>=89||plane==null)throw new ArgumentException("Valid fixed plane and 0<angle<89deg required");
+        var direction=plane.Geometry.Direction;bool reverse=Convert.ToBoolean(a["reverse_angle"]);
+        var taper=new Taper(d);taper.Name=S(a,"name","taper_"+Guid.NewGuid().ToString("N"));taper.Method=Taper.TaperMethod.IsoclineMethod;taper.FixedPlane=plane;taper.Direction=direction;taper.Angle=angle;taper.ReverseFlag=reverse;taper.AddFace(neutral,draft);return taper;
+      }
+      if(id=="create_helical_sweep")return HelicalGeometry.BuildCanonical(d,HelicalGeometry.PrepareArguments(a));
       string name=S(a,"name",id+"_"+Guid.NewGuid().ToString("N").Substring(0,8));var center=Vec(a,"center_mm");string axis=S(a,"axis","Z");
 if(id=="create_polyline_path") {
   var points=((System.Collections.IEnumerable)a["points_mm"]).Cast<object>().Select(x=>((System.Collections.IEnumerable)x).Cast<object>().Select(Convert.ToDouble).ToArray()).ToArray();
@@ -591,7 +650,7 @@ if(id=="extrude_curve_surface") {
       if(id=="create_cylinder")return Cylinder(d,Positive(a,"diameter_mm"),Positive(a,"height_mm"),center,axis,name);
       if(id=="extrude"){var p=Resolve(Obj(a,"profile_ref")) as AreaProfile;if(p==null)throw new ArgumentException("AreaProfile required");var o=new ThickenExtrusion(d);o.Name=name;o.Thickness1=0;o.LengthType=ThickenExtrusion.LengthValue.ValueNo;o.ForwardLength=Positive(a,"depth_mm");o.Profile.Add(p.Geometry.SheetContour);if(a.ContainsKey("start_mm"))Place(o,new[]{0.0,0.0,Convert.ToDouble(a["start_mm"])},"Z");return o;}
       if(id=="boolean"||id=="hole") {
-        var target=Resolve(Obj(a,"target_ref")) as Operation;if(target==null)throw new ArgumentException("Operation required");Operation tool;
+        var target=Resolve(Obj(a,"target_ref")) as Operation;if(target==null)throw new ArgumentException("Operation required");Operation tool;var tools=new List<Operation>();
         if(id=="hole") {
           var box=Box(target);int dim=axis=="X"?0:axis=="Y"?1:axis=="Z"?2:-1;if(dim<0)throw new ArgumentException("axis must be X/Y/Z");
           center=Enumerable.Range(0,3).Select(i=>(box[i]+box[i+3])/2).ToArray();string mode=S(a,"mode","through");double length;
@@ -600,10 +659,16 @@ if(id=="extrude_curve_surface") {
           else throw new ArgumentException("mode must be through/blind");
           tool=Cylinder(d,Positive(a,"diameter_mm"),length,center,axis,name+"_tool");generatedTool=tool;
           var applied=d.ApplyChanges(true);if(applied.ToString()!="OK")throw new InvalidOperationException("APPLY_CHANGES_"+applied);
+        } else if(a.ContainsKey("tool_refs")) {
+          if(a.ContainsKey("tool_ref")||S(a,"type")!="Subtract")throw new ArgumentException("Choose tool_ref OR Subtract tool_refs");
+          foreach(Dictionary<string,object> reference in (IEnumerable)a["tool_refs"]){var selected=Resolve(reference) as Operation;if(selected==null||S(reference,"kind")!="operation")throw new ArgumentException("Operation tool reference required");tools.Add(selected);}
+          if(tools.Count<1||tools.Count>16||tools.Any(selected=>selected.ID==target.ID)||tools.Select(selected=>selected.ID).Distinct().Count()!=tools.Count)throw new ArgumentException("Invalid or duplicate Boolean tools");
+          tool=null;
         } else {tool=Resolve(Obj(a,"tool_ref")) as Operation;if(tool==null)throw new ArgumentException("tool_ref required");}
+        if(tool!=null)tools.Add(tool);
         var o=new BooleanOperation(d);o.Name=name;string type=id=="hole"?"Subtract":S(a,"type","Subtract");
         o.Function=(BooleanOperation.FunctionType)Enum.Parse(typeof(BooleanOperation.FunctionType),type,true);
-        o.FirstOperands.Add(new BooleanOperation.OperandsArray.Operand(target,false));o.SecondOperands.Add(new BooleanOperation.OperandsArray.Operand(tool,false));return o;
+        o.FirstOperands.Add(new BooleanOperation.OperandsArray.Operand(target,false));foreach(var selected in tools)o.SecondOperands.Add(new BooleanOperation.OperandsArray.Operand(selected,false));return o;
       }
       if(id=="create_polygon_profile") {
         var selectedPlane=ProfilePlane(d,a);

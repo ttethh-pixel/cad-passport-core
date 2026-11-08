@@ -2,7 +2,7 @@
 
 Этот файл сформирован из mcp/catalog.mjs командой node scripts/render-operation-catalog.mjs.
 
-В каталоге **29 операций**. Это число исполняемых маршрутов, включая управление документами и исследовательские инструменты; оно не означает такое же число полностью проверенных семейств API.
+В каталоге **33 операций**. Это число исполняемых маршрутов, включая управление документами и исследовательские инструменты; оно не означает такое же число полностью проверенных семейств API.
 
 Проверенное применение ограничивается точными режимами, возвращаемыми acceptance.verified_modes. Исторические доказательства и успешная компиляция не заменяют актуальную приёмку. experimental_unverified доступны только в отдельно включённом режиме испытаний.
 
@@ -22,6 +22,10 @@
 | create_polyline_path | Создать 3D-полилинию | curve | experimental_unverified |
 | create_lcs_plane | Рабочая плоскость по ЛСК | plane | experimental_unverified |
 | extrude_curve_surface | Вытолкнуть открытую кривую в поверхность | surface | experimental_unverified |
+| create_helical_sweep | Винтовое тело по замкнутому профилю | solid | experimental_unverified |
+| shell_body | Создать оболочку | solid | experimental_unverified |
+| cut_by_plane | Отсечь тело рабочей плоскостью | solid | experimental_unverified |
+| taper_face | Создать уклон грани | solid | experimental_unverified |
 | create_document | Создать 3D-деталь | document | implemented_unverified |
 | open_document | Открыть документ | document | implemented_unverified |
 | save_document | Сохранить документ | document | implemented_unverified |

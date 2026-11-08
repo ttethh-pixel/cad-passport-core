@@ -2,6 +2,8 @@
 import {getCoverage,coverageToolDefinition} from './coverage.mjs';
 import {inspectInstanceJournal} from './journal-inspection.mjs';
 import {catalogEvidence,annotateOperation} from './catalog-evidence.mjs';
+import {validateHelicalArgs} from './helical-definitions.mjs';
+import {threadToolDefinitions,validateThreadInspectionSpec,prepareBasicMetricThread} from './thread-definitions.mjs';
 import {captureInputRefs,resolveWorkflowRefs} from './workflow-refs.mjs';
 import { readFile, writeFile, mkdir, appendFile, unlink, open, readdir } from 'node:fs/promises';
 import { randomUUID, createHash } from 'node:crypto';
@@ -32,9 +34,11 @@ const tools=[
   tool('tflex_get_context','Получить закреплённый документ, актуальную ревизию, операции и профили.'),
   tool('tflex_ui_status','Проверить регистрацию вкладки и кнопки ассистента в активном главном окне T-FLEX.'),
   ...toolDefinitions,
+  ...threadToolDefinitions,
   tool('tflex_run','Выполнить описанную операцию. Новый UUID v4 на мутацию. Повтор UUID не строит повторно. После timeout сначала status/reconcile.',{id:text,args:{type:'object'},operation_id:{type:'string',format:'uuid'},document_id:text,expected_revision:{type:'integer',minimum:0}},['id','args','operation_id'],false),
   tool('tflex_measure','Измерить реальные итоговые тела или выбранную операцию: мм, мм³, число тел, габариты.',{target_ref:{type:'object'}}),
   tool('tflex_list_edges','Список рёбер с актуальными ссылками и физическими габаритами для скруглений и фасок.',{target_ref:{type:'object'}},['target_ref']),
+  tool('tflex_inspect_helix','Измерить фактические BRep-рёбра винтового тела, направление, шаг и отклонения от явно переданного профиля. Нужна свежая ссылка; документ и геометрия не изменяются. Выборочная проверка не является гарантией между отсчётами.',{target_ref:{type:'object'},construction:{type:'object'}},['target_ref','construction']),
   tool('tflex_list_faces','Получить ссылки граней операции; ссылки действуют только в текущей ревизии.',{target_ref:{type:'object'}},['target_ref']),
   tool('tflex_operation_status','Узнать исход мутации по UUID, включая записи до разрыва связи.',{operation_id:text},['operation_id']),
   tool('tflex_operation_reconcile','Прочитать статус и актуальную модель после тайм-аута. Не повторяет изменение.',{operation_id:text},['operation_id']),
@@ -160,6 +164,9 @@ async function run(args){
 }
 let mutationQueue=Promise.resolve();
 async function call(name,a={}){
+  if(name==='tflex_prepare_basic_metric_thread')return {status:'succeeded',preparation:prepareBasicMetricThread(a)};
+  if(name==='tflex_inspect_thread'){validateThreadInspectionSpec(a.spec);return post({action:'inspect_thread',...a});}
+  if(name==='tflex_inspect_helix'){validateHelicalArgs(a.construction);return post({action:'inspect_helix',...a});}
   if(name==='tflex_inspect_instance_journal')return inspectInstanceJournal(data,a);
   if(name==='tflex_list_acceptance_batches')return {status:'succeeded',...await catalogEvidence()};
   if(name==='tflex_get_coverage')return getCoverage(a);

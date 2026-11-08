@@ -1,0 +1,1456 @@
+{
+  "version": 1,
+  "source_run_id": "845456b7-7e03-43ed-a45a-7fe5b1facb31",
+  "status": "passed",
+  "source_sha256": "7b856e5441500c547c94be161d94043e2c19b199a6f617f97e4585bd9b2bf907",
+  "loaded_bridge_sha256": "8E55E16912CFC7DB728FFF1AC4EDEF41216BA68A015C45703AA74939637A6B7F",
+  "tflex_version": "17.1.33.0",
+  "scope": "Family2:10 scenes,2 independent saved/closed/reopened/closed passes; previous unknown mutation remains unknown; no user approval or whole-family certification",
+  "passes": [
+    {
+      "scene_id": "sphere-1",
+      "pass": 1,
+      "status": "passed",
+      "source_closed": true,
+      "reopened_closed": true,
+      "artifact_sha256": "f1c32aed381c0235e89c80cf944e0508e7a6020bcce36d765048305520f58da6",
+      "before_save": {
+        "scope": "target",
+        "ref": {
+          "document_id": "f52da789-99c2-496e-9594-aaab5446d74d",
+          "revision": 5,
+          "kind": "operation",
+          "id": 3539992577
+        },
+        "result_kind": "solid",
+        "units": "mm",
+        "volume_units": "mm3",
+        "body_count": 1,
+        "volume_mm3": 523.598775598299,
+        "valid": true,
+        "volume_applicable": true,
+        "min_mm": [
+          -5,
+          -5,
+          -5
+        ],
+        "max_mm": [
+          5,
+          5,
+          5
+        ],
+        "size_mm": [
+          10,
+          10,
+          10
+        ],
+        "bounds_valid": true
+      },
+      "after_open": {
+        "scope": "target",
+        "ref": {
+          "document_id": "44ddef29-f180-4836-9ad1-ab30fd81284f",
+          "revision": 0,
+          "kind": "operation",
+          "id": 3539992577
+        },
+        "result_kind": "solid",
+        "units": "mm",
+        "volume_units": "mm3",
+        "body_count": 1,
+        "volume_mm3": 523.598775598299,
+        "valid": true,
+        "volume_applicable": true,
+        "min_mm": [
+          -5,
+          -5,
+          -5
+        ],
+        "max_mm": [
+          5,
+          5,
+          5
+        ],
+        "size_mm": [
+          10,
+          10,
+          10
+        ],
+        "bounds_valid": true
+      }
+    },
+    {
+      "scene_id": "sphere-2",
+      "pass": 1,
+      "status": "passed",
+      "source_closed": true,
+      "reopened_closed": true,
+      "artifact_sha256": "fc0b6fe8a1f01c633536583c633c36ead3be0a4462ab4e3b0360851ab8795857",
+      "before_save": {
+        "scope": "target",
+        "ref": {
+          "document_id": "8684e7ee-c123-47a2-ae34-581d32b930c7",
+          "revision": 5,
+          "kind": "operation",
+          "id": 3539992577
+        },
+        "result_kind": "solid",
+        "units": "mm",
+        "volume_units": "mm3",
+        "body_count": 1,
+        "volume_mm3": 33.510321638291124,
+        "valid": true,
+        "volume_applicable": true,
+        "min_mm": [
+          8,
+          -22,
+          27.999999999999996
+        ],
+        "max_mm": [
+          12,
+          -18.000000000000004,
+          32
+        ],
+        "size_mm": [
+          4,
+          3.9999999999999964,
+          4.0000000000000036
+        ],
+        "bounds_valid": true
+      },
+      "after_open": {
+        "scope": "target",
+        "ref": {
+          "document_id": "dc84d5a0-aa9f-4f6b-9dd0-ff566474c0f0",
+          "revision": 0,
+          "kind": "operation",
+          "id": 3539992577
+        },
+        "result_kind": "solid",
+        "units": "mm",
+        "volume_units": "mm3",
+        "body_count": 1,
+        "volume_mm3": 33.510321638291124,
+        "valid": true,
+        "volume_applicable": true,
+        "min_mm": [
+          8,
+          -22,
+          27.999999999999996
+        ],
+        "max_mm": [
+          12,
+          -18.000000000000004,
+          32
+        ],
+        "size_mm": [
+          4,
+          3.9999999999999964,
+          4.0000000000000036
+        ],
+        "bounds_valid": true
+      }
+    },
+    {
+      "scene_id": "torus-1",
+      "pass": 1,
+      "status": "passed",
+      "source_closed": true,
+      "reopened_closed": true,
+      "artifact_sha256": "058d367a142bffd5e77ef98ed1ff5f80eda765ff6e3ca22a86556295583c15e7",
+      "before_save": {
+        "scope": "target",
+        "ref": {
+          "document_id": "33accd66-91c6-475d-be95-cfc598291cc1",
+          "revision": 5,
+          "kind": "operation",
+          "id": 3539992577
+        },
+        "result_kind": "solid",
+        "units": "mm",
+        "volume_units": "mm3",
+        "body_count": 1,
+        "volume_mm3": 789.5683520871488,
+        "valid": true,
+        "volume_applicable": true,
+        "min_mm": [
+          -12,
+          -12,
+          -2
+        ],
+        "max_mm": [
+          12,
+          12,
+          2
+        ],
+        "size_mm": [
+          24,
+          24,
+          4
+        ],
+        "bounds_valid": true
+      },
+      "after_open": {
+        "scope": "target",
+        "ref": {
+          "document_id": "c9724c23-a9ef-40ec-8f16-4f39c64f8a3e",
+          "revision": 0,
+          "kind": "operation",
+          "id": 3539992577
+        },
+        "result_kind": "solid",
+        "units": "mm",
+        "volume_units": "mm3",
+        "body_count": 1,
+        "volume_mm3": 789.5683520871488,
+        "valid": true,
+        "volume_applicable": true,
+        "min_mm": [
+          -12,
+          -12,
+          -2
+        ],
+        "max_mm": [
+          12,
+          12,
+          2
+        ],
+        "size_mm": [
+          24,
+          24,
+          4
+        ],
+        "bounds_valid": true
+      }
+    },
+    {
+      "scene_id": "torus-2",
+      "pass": 1,
+      "status": "passed",
+      "source_closed": true,
+      "reopened_closed": true,
+      "artifact_sha256": "44517f3160920056f47aabdf4dd806174914fb1f2bda5abd510229b9beac36cd",
+      "before_save": {
+        "scope": "target",
+        "ref": {
+          "document_id": "188ebbf1-2f52-4235-826c-c2b966f001bc",
+          "revision": 5,
+          "kind": "operation",
+          "id": 3539992577
+        },
+        "result_kind": "solid",
+        "units": "mm",
+        "volume_units": "mm3",
+        "body_count": 1,
+        "volume_mm3": 118.4352528130723,
+        "valid": true,
+        "volume_applicable": true,
+        "min_mm": [
+          3,
+          -27,
+          28.999999999999996
+        ],
+        "max_mm": [
+          17,
+          -13.000000000000002,
+          31
+        ],
+        "size_mm": [
+          14,
+          13.999999999999998,
+          2.0000000000000036
+        ],
+        "bounds_valid": true
+      },
+      "after_open": {
+        "scope": "target",
+        "ref": {
+          "document_id": "bf78bdfd-3b0a-4a4a-adcc-54e7643a58b6",
+          "revision": 0,
+          "kind": "operation",
+          "id": 3539992577
+        },
+        "result_kind": "solid",
+        "units": "mm",
+        "volume_units": "mm3",
+        "body_count": 1,
+        "volume_mm3": 118.4352528130723,
+        "valid": true,
+        "volume_applicable": true,
+        "min_mm": [
+          3,
+          -27,
+          28.999999999999996
+        ],
+        "max_mm": [
+          17,
+          -13.000000000000002,
+          31
+        ],
+        "size_mm": [
+          14,
+          13.999999999999998,
+          2.0000000000000036
+        ],
+        "bounds_valid": true
+      }
+    },
+    {
+      "scene_id": "revolve-front-z",
+      "pass": 1,
+      "status": "passed",
+      "source_closed": true,
+      "reopened_closed": true,
+      "artifact_sha256": "c48bf926f9f0231d9563793e4648732bca20bd7402ca843b6c5e81ad40c335a2",
+      "before_save": {
+        "scope": "target",
+        "ref": {
+          "document_id": "ccc6992c-eaa4-41d5-ba2a-39bde91e70a5",
+          "revision": 15,
+          "kind": "operation",
+          "id": 721420289
+        },
+        "result_kind": "solid",
+        "units": "mm",
+        "volume_units": "mm3",
+        "body_count": 1,
+        "volume_mm3": 87.96459430051422,
+        "valid": true,
+        "volume_applicable": true,
+        "min_mm": [
+          -2,
+          -2,
+          0
+        ],
+        "max_mm": [
+          2,
+          2,
+          7
+        ],
+        "size_mm": [
+          4,
+          4,
+          7
+        ],
+        "bounds_valid": true
+      },
+      "after_open": {
+        "scope": "target",
+        "ref": {
+          "document_id": "296f28bc-32fd-4b0b-b7ba-0bfb27116401",
+          "revision": 0,
+          "kind": "operation",
+          "id": 721420289
+        },
+        "result_kind": "solid",
+        "units": "mm",
+        "volume_units": "mm3",
+        "body_count": 1,
+        "volume_mm3": 87.96459430051421,
+        "valid": true,
+        "volume_applicable": true,
+        "min_mm": [
+          -2,
+          -2,
+          0
+        ],
+        "max_mm": [
+          2,
+          2,
+          7
+        ],
+        "size_mm": [
+          4,
+          4,
+          7
+        ],
+        "bounds_valid": true
+      }
+    },
+    {
+      "scene_id": "revolve-top-y",
+      "pass": 1,
+      "status": "passed",
+      "source_closed": true,
+      "reopened_closed": true,
+      "artifact_sha256": "2d5b190d7580a262fc1c89a50d4f7226e027dd4d9f962a4f75b564b2135bff5c",
+      "before_save": {
+        "scope": "target",
+        "ref": {
+          "document_id": "13628987-ad46-4373-be8a-7d0685f86a7c",
+          "revision": 15,
+          "kind": "operation",
+          "id": 721420289
+        },
+        "result_kind": "solid",
+        "units": "mm",
+        "volume_units": "mm3",
+        "body_count": 1,
+        "volume_mm3": 311.0176727053895,
+        "valid": true,
+        "volume_applicable": true,
+        "min_mm": [
+          -3,
+          -11,
+          -3
+        ],
+        "max_mm": [
+          3,
+          0,
+          3
+        ],
+        "size_mm": [
+          6,
+          11,
+          6
+        ],
+        "bounds_valid": true
+      },
+      "after_open": {
+        "scope": "target",
+        "ref": {
+          "document_id": "a060508e-81dc-477a-bffc-fa43ff6e674f",
+          "revision": 0,
+          "kind": "operation",
+          "id": 721420289
+        },
+        "result_kind": "solid",
+        "units": "mm",
+        "volume_units": "mm3",
+        "body_count": 1,
+        "volume_mm3": 311.0176727053895,
+        "valid": true,
+        "volume_applicable": true,
+        "min_mm": [
+          -3,
+          -11,
+          -3
+        ],
+        "max_mm": [
+          3,
+          0,
+          3
+        ],
+        "size_mm": [
+          6,
+          11,
+          6
+        ],
+        "bounds_valid": true
+      }
+    },
+    {
+      "scene_id": "sweep-z-1",
+      "pass": 1,
+      "status": "passed",
+      "source_closed": true,
+      "reopened_closed": true,
+      "artifact_sha256": "9df4b0cd8d829354f51fb27f8763c9cc508927a2e9e0ebadcaeed1cff073a494",
+      "before_save": {
+        "scope": "target",
+        "ref": {
+          "document_id": "57101258-8b0b-4f8c-9804-0d388e51ca8b",
+          "revision": 18,
+          "kind": "operation",
+          "id": 754974721
+        },
+        "result_kind": "solid",
+        "units": "mm",
+        "volume_units": "mm3",
+        "body_count": 1,
+        "volume_mm3": 150.79644737231007,
+        "valid": true,
+        "volume_applicable": true,
+        "min_mm": [
+          -2,
+          -2,
+          0
+        ],
+        "max_mm": [
+          2,
+          2,
+          12
+        ],
+        "size_mm": [
+          4,
+          4,
+          12
+        ],
+        "bounds_valid": true
+      },
+      "after_open": {
+        "scope": "target",
+        "ref": {
+          "document_id": "85a1ec96-af79-47e3-a156-8c86b076d553",
+          "revision": 0,
+          "kind": "operation",
+          "id": 754974721
+        },
+        "result_kind": "solid",
+        "units": "mm",
+        "volume_units": "mm3",
+        "body_count": 1,
+        "volume_mm3": 150.79644737231007,
+        "valid": true,
+        "volume_applicable": true,
+        "min_mm": [
+          -2,
+          -2,
+          0
+        ],
+        "max_mm": [
+          2,
+          2,
+          12
+        ],
+        "size_mm": [
+          4,
+          4,
+          12
+        ],
+        "bounds_valid": true
+      }
+    },
+    {
+      "scene_id": "sweep-z-2",
+      "pass": 1,
+      "status": "passed",
+      "source_closed": true,
+      "reopened_closed": true,
+      "artifact_sha256": "6dfaae0eeb523a341e5f231df362e1267b249274d125343fc85329f839904915",
+      "before_save": {
+        "scope": "target",
+        "ref": {
+          "document_id": "2fa86f4b-0274-43e5-999e-2eb2eca74cbe",
+          "revision": 18,
+          "kind": "operation",
+          "id": 754974721
+        },
+        "result_kind": "solid",
+        "units": "mm",
+        "volume_units": "mm3",
+        "body_count": 1,
+        "volume_mm3": 21.991148575128552,
+        "valid": true,
+        "volume_applicable": true,
+        "min_mm": [
+          9.000000000000002,
+          -21,
+          30
+        ],
+        "max_mm": [
+          11,
+          -19,
+          37
+        ],
+        "size_mm": [
+          1.9999999999999982,
+          2,
+          7
+        ],
+        "bounds_valid": true
+      },
+      "after_open": {
+        "scope": "target",
+        "ref": {
+          "document_id": "269a50ff-6e7a-4cdd-bf44-5fe62ac59038",
+          "revision": 0,
+          "kind": "operation",
+          "id": 754974721
+        },
+        "result_kind": "solid",
+        "units": "mm",
+        "volume_units": "mm3",
+        "body_count": 1,
+        "volume_mm3": 21.991148575128552,
+        "valid": true,
+        "volume_applicable": true,
+        "min_mm": [
+          9.000000000000002,
+          -21,
+          30
+        ],
+        "max_mm": [
+          11,
+          -19,
+          37
+        ],
+        "size_mm": [
+          1.9999999999999982,
+          2,
+          7
+        ],
+        "bounds_valid": true
+      }
+    },
+    {
+      "scene_id": "loft-circles-1",
+      "pass": 1,
+      "status": "passed",
+      "source_closed": true,
+      "reopened_closed": true,
+      "artifact_sha256": "4c602201590e96f689bde5ff4fdb388c2ddbe79cd652d2dc6284950b610574fc",
+      "before_save": {
+        "scope": "target",
+        "ref": {
+          "document_id": "57d68277-dc90-4d19-9056-55f54dab9edb",
+          "revision": 21,
+          "kind": "operation",
+          "id": 788529153
+        },
+        "result_kind": "solid",
+        "units": "mm",
+        "volume_units": "mm3",
+        "body_count": 1,
+        "volume_mm3": 490.08845396000777,
+        "valid": true,
+        "volume_applicable": true,
+        "min_mm": [
+          -5,
+          -5,
+          0
+        ],
+        "max_mm": [
+          5,
+          5,
+          12
+        ],
+        "size_mm": [
+          10,
+          10,
+          12
+        ],
+        "bounds_valid": true
+      },
+      "after_open": {
+        "scope": "target",
+        "ref": {
+          "document_id": "02b2f773-8d9b-454b-92aa-9dbe9ac7d1ae",
+          "revision": 0,
+          "kind": "operation",
+          "id": 788529153
+        },
+        "result_kind": "solid",
+        "units": "mm",
+        "volume_units": "mm3",
+        "body_count": 1,
+        "volume_mm3": 490.08845396000777,
+        "valid": true,
+        "volume_applicable": true,
+        "min_mm": [
+          -5,
+          -5,
+          0
+        ],
+        "max_mm": [
+          5,
+          5,
+          12
+        ],
+        "size_mm": [
+          10,
+          10,
+          12
+        ],
+        "bounds_valid": true
+      }
+    },
+    {
+      "scene_id": "loft-circles-2",
+      "pass": 1,
+      "status": "passed",
+      "source_closed": true,
+      "reopened_closed": true,
+      "artifact_sha256": "53bb56968521e13f1feb8487018cd10ecd6a6625d735bdcadd4d3a387fbd161e",
+      "before_save": {
+        "scope": "target",
+        "ref": {
+          "document_id": "44208604-8e86-462b-9982-bec6943f8465",
+          "revision": 21,
+          "kind": "operation",
+          "id": 788529153
+        },
+        "result_kind": "solid",
+        "units": "mm",
+        "volume_units": "mm3",
+        "body_count": 1,
+        "volume_mm3": 95.29497715889043,
+        "valid": true,
+        "volume_applicable": true,
+        "min_mm": [
+          7,
+          -23,
+          30
+        ],
+        "max_mm": [
+          13.000000000000002,
+          -17,
+          37
+        ],
+        "size_mm": [
+          6.000000000000002,
+          6,
+          7
+        ],
+        "bounds_valid": true
+      },
+      "after_open": {
+        "scope": "target",
+        "ref": {
+          "document_id": "72ca4c87-90f5-41fa-ad8c-92d3359b605a",
+          "revision": 0,
+          "kind": "operation",
+          "id": 788529153
+        },
+        "result_kind": "solid",
+        "units": "mm",
+        "volume_units": "mm3",
+        "body_count": 1,
+        "volume_mm3": 95.29497715889043,
+        "valid": true,
+        "volume_applicable": true,
+        "min_mm": [
+          7,
+          -23,
+          30
+        ],
+        "max_mm": [
+          13.000000000000002,
+          -17,
+          37
+        ],
+        "size_mm": [
+          6.000000000000002,
+          6,
+          7
+        ],
+        "bounds_valid": true
+      }
+    },
+    {
+      "scene_id": "sphere-1",
+      "pass": 2,
+      "status": "passed",
+      "source_closed": true,
+      "reopened_closed": true,
+      "artifact_sha256": "10fc5992ebde07e00aad7f94924770ce87a8ed412d8f75b0b4c483d28369c1c0",
+      "before_save": {
+        "scope": "target",
+        "ref": {
+          "document_id": "5411f579-649b-498a-a1e5-f7f7e597bdc8",
+          "revision": 5,
+          "kind": "operation",
+          "id": 3539992577
+        },
+        "result_kind": "solid",
+        "units": "mm",
+        "volume_units": "mm3",
+        "body_count": 1,
+        "volume_mm3": 523.598775598299,
+        "valid": true,
+        "volume_applicable": true,
+        "min_mm": [
+          -5,
+          -5,
+          -5
+        ],
+        "max_mm": [
+          5,
+          5,
+          5
+        ],
+        "size_mm": [
+          10,
+          10,
+          10
+        ],
+        "bounds_valid": true
+      },
+      "after_open": {
+        "scope": "target",
+        "ref": {
+          "document_id": "ad97d387-b6f1-448c-8322-ef34ad6031b9",
+          "revision": 0,
+          "kind": "operation",
+          "id": 3539992577
+        },
+        "result_kind": "solid",
+        "units": "mm",
+        "volume_units": "mm3",
+        "body_count": 1,
+        "volume_mm3": 523.598775598299,
+        "valid": true,
+        "volume_applicable": true,
+        "min_mm": [
+          -5,
+          -5,
+          -5
+        ],
+        "max_mm": [
+          5,
+          5,
+          5
+        ],
+        "size_mm": [
+          10,
+          10,
+          10
+        ],
+        "bounds_valid": true
+      }
+    },
+    {
+      "scene_id": "sphere-2",
+      "pass": 2,
+      "status": "passed",
+      "source_closed": true,
+      "reopened_closed": true,
+      "artifact_sha256": "191a4550f677df000e03670896957dd4b0d0400930e8baf5056d7c31438beb06",
+      "before_save": {
+        "scope": "target",
+        "ref": {
+          "document_id": "b83bee96-0256-4841-9b9c-2356604a404f",
+          "revision": 5,
+          "kind": "operation",
+          "id": 3539992577
+        },
+        "result_kind": "solid",
+        "units": "mm",
+        "volume_units": "mm3",
+        "body_count": 1,
+        "volume_mm3": 33.510321638291124,
+        "valid": true,
+        "volume_applicable": true,
+        "min_mm": [
+          8,
+          -22,
+          27.999999999999996
+        ],
+        "max_mm": [
+          12,
+          -18.000000000000004,
+          32
+        ],
+        "size_mm": [
+          4,
+          3.9999999999999964,
+          4.0000000000000036
+        ],
+        "bounds_valid": true
+      },
+      "after_open": {
+        "scope": "target",
+        "ref": {
+          "document_id": "f8f8e39f-a4fa-481f-b24d-91246b54de15",
+          "revision": 0,
+          "kind": "operation",
+          "id": 3539992577
+        },
+        "result_kind": "solid",
+        "units": "mm",
+        "volume_units": "mm3",
+        "body_count": 1,
+        "volume_mm3": 33.510321638291124,
+        "valid": true,
+        "volume_applicable": true,
+        "min_mm": [
+          8,
+          -22,
+          27.999999999999996
+        ],
+        "max_mm": [
+          12,
+          -18.000000000000004,
+          32
+        ],
+        "size_mm": [
+          4,
+          3.9999999999999964,
+          4.0000000000000036
+        ],
+        "bounds_valid": true
+      }
+    },
+    {
+      "scene_id": "torus-1",
+      "pass": 2,
+      "status": "passed",
+      "source_closed": true,
+      "reopened_closed": true,
+      "artifact_sha256": "5f3d96ff4cc6096b40b9800793a28f8b3efd002a9a6e025c2f87c54166ed8556",
+      "before_save": {
+        "scope": "target",
+        "ref": {
+          "document_id": "4110b8c5-1caf-4dbe-a5b0-c88ce88e403d",
+          "revision": 5,
+          "kind": "operation",
+          "id": 3539992577
+        },
+        "result_kind": "solid",
+        "units": "mm",
+        "volume_units": "mm3",
+        "body_count": 1,
+        "volume_mm3": 789.5683520871488,
+        "valid": true,
+        "volume_applicable": true,
+        "min_mm": [
+          -12,
+          -12,
+          -2
+        ],
+        "max_mm": [
+          12,
+          12,
+          2
+        ],
+        "size_mm": [
+          24,
+          24,
+          4
+        ],
+        "bounds_valid": true
+      },
+      "after_open": {
+        "scope": "target",
+        "ref": {
+          "document_id": "a2512d3f-35e5-46b8-9cd1-046347a210d2",
+          "revision": 0,
+          "kind": "operation",
+          "id": 3539992577
+        },
+        "result_kind": "solid",
+        "units": "mm",
+        "volume_units": "mm3",
+        "body_count": 1,
+        "volume_mm3": 789.5683520871488,
+        "valid": true,
+        "volume_applicable": true,
+        "min_mm": [
+          -12,
+          -12,
+          -2
+        ],
+        "max_mm": [
+          12,
+          12,
+          2
+        ],
+        "size_mm": [
+          24,
+          24,
+          4
+        ],
+        "bounds_valid": true
+      }
+    },
+    {
+      "scene_id": "torus-2",
+      "pass": 2,
+      "status": "passed",
+      "source_closed": true,
+      "reopened_closed": true,
+      "artifact_sha256": "a8544f2adf7b5678a11066fda62cd0928183c88aadac9a856882f206f1da5723",
+      "before_save": {
+        "scope": "target",
+        "ref": {
+          "document_id": "001f961f-8d01-47c5-8424-cfb19a58ef0e",
+          "revision": 5,
+          "kind": "operation",
+          "id": 3539992577
+        },
+        "result_kind": "solid",
+        "units": "mm",
+        "volume_units": "mm3",
+        "body_count": 1,
+        "volume_mm3": 118.4352528130723,
+        "valid": true,
+        "volume_applicable": true,
+        "min_mm": [
+          3,
+          -27,
+          28.999999999999996
+        ],
+        "max_mm": [
+          17,
+          -13.000000000000002,
+          31
+        ],
+        "size_mm": [
+          14,
+          13.999999999999998,
+          2.0000000000000036
+        ],
+        "bounds_valid": true
+      },
+      "after_open": {
+        "scope": "target",
+        "ref": {
+          "document_id": "912d99fd-b8a5-442f-8912-8df71e7f2dc9",
+          "revision": 0,
+          "kind": "operation",
+          "id": 3539992577
+        },
+        "result_kind": "solid",
+        "units": "mm",
+        "volume_units": "mm3",
+        "body_count": 1,
+        "volume_mm3": 118.4352528130723,
+        "valid": true,
+        "volume_applicable": true,
+        "min_mm": [
+          3,
+          -27,
+          28.999999999999996
+        ],
+        "max_mm": [
+          17,
+          -13.000000000000002,
+          31
+        ],
+        "size_mm": [
+          14,
+          13.999999999999998,
+          2.0000000000000036
+        ],
+        "bounds_valid": true
+      }
+    },
+    {
+      "scene_id": "revolve-front-z",
+      "pass": 2,
+      "status": "passed",
+      "source_closed": true,
+      "reopened_closed": true,
+      "artifact_sha256": "794d6675f0c23478e0fcea5ba1112fdc295ed2b4deeb6808c2f7ac0d1a4ee03b",
+      "before_save": {
+        "scope": "target",
+        "ref": {
+          "document_id": "0bc1ece3-f59c-41d3-9936-73171fccd56e",
+          "revision": 15,
+          "kind": "operation",
+          "id": 721420289
+        },
+        "result_kind": "solid",
+        "units": "mm",
+        "volume_units": "mm3",
+        "body_count": 1,
+        "volume_mm3": 87.96459430051421,
+        "valid": true,
+        "volume_applicable": true,
+        "min_mm": [
+          -2,
+          -2,
+          0
+        ],
+        "max_mm": [
+          2,
+          2,
+          7
+        ],
+        "size_mm": [
+          4,
+          4,
+          7
+        ],
+        "bounds_valid": true
+      },
+      "after_open": {
+        "scope": "target",
+        "ref": {
+          "document_id": "fd494b5a-1919-4968-8c14-d9c2d2375467",
+          "revision": 0,
+          "kind": "operation",
+          "id": 721420289
+        },
+        "result_kind": "solid",
+        "units": "mm",
+        "volume_units": "mm3",
+        "body_count": 1,
+        "volume_mm3": 87.96459430051421,
+        "valid": true,
+        "volume_applicable": true,
+        "min_mm": [
+          -2,
+          -2,
+          0
+        ],
+        "max_mm": [
+          2,
+          2,
+          7
+        ],
+        "size_mm": [
+          4,
+          4,
+          7
+        ],
+        "bounds_valid": true
+      }
+    },
+    {
+      "scene_id": "revolve-top-y",
+      "pass": 2,
+      "status": "passed",
+      "source_closed": true,
+      "reopened_closed": true,
+      "artifact_sha256": "0031aea1d488b1139f9157261adbc136e11fbb6e979e247fba6037f173f21343",
+      "before_save": {
+        "scope": "target",
+        "ref": {
+          "document_id": "9db89cee-572d-428a-ad47-51f06c79746a",
+          "revision": 15,
+          "kind": "operation",
+          "id": 721420289
+        },
+        "result_kind": "solid",
+        "units": "mm",
+        "volume_units": "mm3",
+        "body_count": 1,
+        "volume_mm3": 311.0176727053895,
+        "valid": true,
+        "volume_applicable": true,
+        "min_mm": [
+          -3,
+          -11,
+          -3
+        ],
+        "max_mm": [
+          3,
+          0,
+          3
+        ],
+        "size_mm": [
+          6,
+          11,
+          6
+        ],
+        "bounds_valid": true
+      },
+      "after_open": {
+        "scope": "target",
+        "ref": {
+          "document_id": "0563f869-3005-4e4a-a8a2-5c2149076976",
+          "revision": 0,
+          "kind": "operation",
+          "id": 721420289
+        },
+        "result_kind": "solid",
+        "units": "mm",
+        "volume_units": "mm3",
+        "body_count": 1,
+        "volume_mm3": 311.0176727053895,
+        "valid": true,
+        "volume_applicable": true,
+        "min_mm": [
+          -3,
+          -11,
+          -3
+        ],
+        "max_mm": [
+          3,
+          0,
+          3
+        ],
+        "size_mm": [
+          6,
+          11,
+          6
+        ],
+        "bounds_valid": true
+      }
+    },
+    {
+      "scene_id": "sweep-z-1",
+      "pass": 2,
+      "status": "passed",
+      "source_closed": true,
+      "reopened_closed": true,
+      "artifact_sha256": "c5624fd473d889771b40f2fe1c829d7ee54f0060b8981a8255185ecd810309a6",
+      "before_save": {
+        "scope": "target",
+        "ref": {
+          "document_id": "e5b3105c-c81e-4ab9-bab9-92430ce65fd6",
+          "revision": 18,
+          "kind": "operation",
+          "id": 754974721
+        },
+        "result_kind": "solid",
+        "units": "mm",
+        "volume_units": "mm3",
+        "body_count": 1,
+        "volume_mm3": 150.79644737231007,
+        "valid": true,
+        "volume_applicable": true,
+        "min_mm": [
+          -2,
+          -2,
+          0
+        ],
+        "max_mm": [
+          2,
+          2,
+          12
+        ],
+        "size_mm": [
+          4,
+          4,
+          12
+        ],
+        "bounds_valid": true
+      },
+      "after_open": {
+        "scope": "target",
+        "ref": {
+          "document_id": "1722a5ed-7fea-4ab8-9f44-4e0433cbb94d",
+          "revision": 0,
+          "kind": "operation",
+          "id": 754974721
+        },
+        "result_kind": "solid",
+        "units": "mm",
+        "volume_units": "mm3",
+        "body_count": 1,
+        "volume_mm3": 150.79644737231007,
+        "valid": true,
+        "volume_applicable": true,
+        "min_mm": [
+          -2,
+          -2,
+          0
+        ],
+        "max_mm": [
+          2,
+          2,
+          12
+        ],
+        "size_mm": [
+          4,
+          4,
+          12
+        ],
+        "bounds_valid": true
+      }
+    },
+    {
+      "scene_id": "sweep-z-2",
+      "pass": 2,
+      "status": "passed",
+      "source_closed": true,
+      "reopened_closed": true,
+      "artifact_sha256": "16cc083df7abafcc71231061b10ec06a3dd5abcb8f0541fe4b5042589ac2998c",
+      "before_save": {
+        "scope": "target",
+        "ref": {
+          "document_id": "b194acae-65aa-4028-8d79-6f88706961e6",
+          "revision": 18,
+          "kind": "operation",
+          "id": 754974721
+        },
+        "result_kind": "solid",
+        "units": "mm",
+        "volume_units": "mm3",
+        "body_count": 1,
+        "volume_mm3": 21.991148575128552,
+        "valid": true,
+        "volume_applicable": true,
+        "min_mm": [
+          9.000000000000002,
+          -21,
+          30
+        ],
+        "max_mm": [
+          11,
+          -19,
+          37
+        ],
+        "size_mm": [
+          1.9999999999999982,
+          2,
+          7
+        ],
+        "bounds_valid": true
+      },
+      "after_open": {
+        "scope": "target",
+        "ref": {
+          "document_id": "b4c67b1b-dcb4-444a-a0e9-a5d2be5bcd52",
+          "revision": 0,
+          "kind": "operation",
+          "id": 754974721
+        },
+        "result_kind": "solid",
+        "units": "mm",
+        "volume_units": "mm3",
+        "body_count": 1,
+        "volume_mm3": 21.991148575128552,
+        "valid": true,
+        "volume_applicable": true,
+        "min_mm": [
+          9.000000000000002,
+          -21,
+          30
+        ],
+        "max_mm": [
+          11,
+          -19,
+          37
+        ],
+        "size_mm": [
+          1.9999999999999982,
+          2,
+          7
+        ],
+        "bounds_valid": true
+      }
+    },
+    {
+      "scene_id": "loft-circles-1",
+      "pass": 2,
+      "status": "passed",
+      "source_closed": true,
+      "reopened_closed": true,
+      "artifact_sha256": "db4b7d439fc050b8b022779f49c7c342dacfe28986496b099ce54bfeaf1d8d0f",
+      "before_save": {
+        "scope": "target",
+        "ref": {
+          "document_id": "0c5d8685-8cb2-49ca-bcaa-98a493a5720c",
+          "revision": 21,
+          "kind": "operation",
+          "id": 788529153
+        },
+        "result_kind": "solid",
+        "units": "mm",
+        "volume_units": "mm3",
+        "body_count": 1,
+        "volume_mm3": 490.08845396000777,
+        "valid": true,
+        "volume_applicable": true,
+        "min_mm": [
+          -5,
+          -5,
+          0
+        ],
+        "max_mm": [
+          5,
+          5,
+          12
+        ],
+        "size_mm": [
+          10,
+          10,
+          12
+        ],
+        "bounds_valid": true
+      },
+      "after_open": {
+        "scope": "target",
+        "ref": {
+          "document_id": "e7e498b3-017c-4b9e-9532-f7ec28905f98",
+          "revision": 0,
+          "kind": "operation",
+          "id": 788529153
+        },
+        "result_kind": "solid",
+        "units": "mm",
+        "volume_units": "mm3",
+        "body_count": 1,
+        "volume_mm3": 490.08845396000777,
+        "valid": true,
+        "volume_applicable": true,
+        "min_mm": [
+          -5,
+          -5,
+          0
+        ],
+        "max_mm": [
+          5,
+          5,
+          12
+        ],
+        "size_mm": [
+          10,
+          10,
+          12
+        ],
+        "bounds_valid": true
+      }
+    },
+    {
+      "scene_id": "loft-circles-2",
+      "pass": 2,
+      "status": "passed",
+      "source_closed": true,
+      "reopened_closed": true,
+      "artifact_sha256": "1f4986935b195c3fb411e3063e8f7c07f9f28e26c84fb1706fe5e6f8ec9ce857",
+      "before_save": {
+        "scope": "target",
+        "ref": {
+          "document_id": "630dffdc-6ed1-4400-ba30-dbe8330e46e4",
+          "revision": 21,
+          "kind": "operation",
+          "id": 788529153
+        },
+        "result_kind": "solid",
+        "units": "mm",
+        "volume_units": "mm3",
+        "body_count": 1,
+        "volume_mm3": 95.29497715889043,
+        "valid": true,
+        "volume_applicable": true,
+        "min_mm": [
+          7,
+          -23,
+          30
+        ],
+        "max_mm": [
+          13.000000000000002,
+          -17,
+          37
+        ],
+        "size_mm": [
+          6.000000000000002,
+          6,
+          7
+        ],
+        "bounds_valid": true
+      },
+      "after_open": {
+        "scope": "target",
+        "ref": {
+          "document_id": "f73bbcfa-dfcd-403e-bc8c-88d929a57769",
+          "revision": 0,
+          "kind": "operation",
+          "id": 788529153
+        },
+        "result_kind": "solid",
+        "units": "mm",
+        "volume_units": "mm3",
+        "body_count": 1,
+        "volume_mm3": 95.29497715889043,
+        "valid": true,
+        "volume_applicable": true,
+        "min_mm": [
+          7,
+          -23,
+          30
+        ],
+        "max_mm": [
+          13.000000000000002,
+          -17,
+          37
+        ],
+        "size_mm": [
+          6.000000000000002,
+          6,
+          7
+        ],
+        "bounds_valid": true
+      }
+    }
+  ],
+  "checks": {
+    "total": 550,
+    "passed": 550
+  },
+  "finished_utc": "2026-11-08T14:20:22.481Z"
+}

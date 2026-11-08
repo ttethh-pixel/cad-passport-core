@@ -1,0 +1,641 @@
+{
+  "version": 1,
+  "status": "passed",
+  "source_run_id": "b10169e4-298d-45e7-9f2c-1aaa9e00970b",
+  "source_sha256": "f7ef574ac5988edcc713663b01b3fb38cbe851662f1f8b7b62b3f7c32222edc8",
+  "loaded_bridge_sha256": "639B231491582E400615263CA359F60DD69728EF4FFDC8D10D982A450759E367",
+  "versions": {
+    "tflex_version": "17.1.33.0",
+    "bridge_version": "0.2.0.0",
+    "bridge_sha256": "639B231491582E400615263CA359F60DD69728EF4FFDC8D10D982A450759E367",
+    "bridge_loaded_path": "D:\\Program Files\\T-FLEX CAD\\Program\\TflexAssistantBridge.dll",
+    "api_version": "17.1.33.0",
+    "api3d_version": "17.1.33.0",
+    "diagnostic_events_enabled": true
+  },
+  "scope": "Two independently created owned helical scenes with native WORLD proof before save and after actual close/open/close; report omits raw sample arrays, retained in local run",
+  "checks": {
+    "count": 35,
+    "all_passed": true
+  },
+  "passes": [
+    {
+      "key": "1:helical-right-z-r4-p1-n5",
+      "pass": 1,
+      "scene_id": "helical-right-z-r4-p1-n5",
+      "status": "passed",
+      "document_id": "3f48795d-6f23-459f-950d-a03d77376f72",
+      "reopened_document_id": "1775e34c-5ee0-4ab8-811b-a663d778089d",
+      "source_closed": true,
+      "reopened_closed": true,
+      "artifact_sha256": "d9f4c080909f81311bd4221c1f69527afabd9d6cccdf80aaed8bfc46b6f8b3d8",
+      "before_save": {
+        "scope": "target",
+        "ref": {
+          "document_id": "3f48795d-6f23-459f-950d-a03d77376f72",
+          "revision": 15,
+          "kind": "operation",
+          "id": 754974721
+        },
+        "result_kind": "solid",
+        "units": "mm",
+        "volume_units": "mm3",
+        "body_count": 1,
+        "volume_mm3": 22.053897244678314,
+        "valid": true,
+        "volume_applicable": true,
+        "geometry_diagnostics": [],
+        "min_mm": [
+          -4.353071068489127,
+          -4.353071068489126,
+          -0.3500000999998999
+        ],
+        "max_mm": [
+          4.353071068489126,
+          4.353071068489127,
+          5.3500000999999004
+        ],
+        "size_mm": [
+          8.706142136978254,
+          8.706142136978254,
+          5.7000001999998
+        ],
+        "bounds_valid": true,
+        "helical_verification": {
+          "solid_count": 1,
+          "volume_mm3": 22.053897244678314,
+          "nominal_volume_mm3": 22.05398042820033,
+          "volume_relative_error": 0.00000377181444801915,
+          "faces": 5,
+          "edges": 9,
+          "matched_vertex_helices": 3,
+          "covered_profile_vertices": 3,
+          "samples_per_edge": 641,
+          "offgrid_points": 4320,
+          "max_radial_deviation_mm": 0.00044934466169532783,
+          "max_pitch_residual_mm": 8.194934103342849e-7,
+          "max_turns_error": 2.3092638912203256e-14,
+          "max_nominal_cap_endpoint_deviation_mm": 9.01843339941035e-15,
+          "max_supporting_surface_projection_mm": 0.0003990558491183504,
+          "sampled_verified": true,
+          "handedness_verified": true,
+          "body_check_no_diagnostics": true,
+          "body_check_diagnostics": [],
+          "global_error_bound_mm": null,
+          "unknown_between_samples": true,
+          "placement_verified_by_cap_samples": true,
+          "metric_profile_verified": false,
+          "actual_runtime_type": "TFlex.Model.Model3D.ParametricSweep",
+          "helical_edges": [
+            {
+              "edge_index": 3,
+              "profile_vertex": 2,
+              "turns_signed": 5,
+              "axial_advance_mm": 5,
+              "pitch_measured_mm": 1,
+              "handedness": "right",
+              "handedness_matches": true,
+              "max_radial_deviation_mm": 2.220446049250313e-15,
+              "max_pitch_residual_mm": 2.550024502667725e-8
+            },
+            {
+              "edge_index": 4,
+              "profile_vertex": 0,
+              "turns_signed": 4.999999999999977,
+              "axial_advance_mm": 5,
+              "pitch_measured_mm": 1.0000000000000047,
+              "handedness": "right",
+              "handedness_matches": true,
+              "max_radial_deviation_mm": 0.0003866454065750702,
+              "max_pitch_residual_mm": 8.194934102874474e-7
+            },
+            {
+              "edge_index": 5,
+              "profile_vertex": 1,
+              "turns_signed": 4.9999999999999805,
+              "axial_advance_mm": 5,
+              "pitch_measured_mm": 1.000000000000004,
+              "handedness": "right",
+              "handedness_matches": true,
+              "max_radial_deviation_mm": 0.00044934466169532783,
+              "max_pitch_residual_mm": 8.194934103342849e-7
+            }
+          ],
+          "helix_evidence": {
+            "version": 1,
+            "frame": {
+              "origin_mm": [
+                0,
+                0,
+                0
+              ],
+              "axis": "Z",
+              "initial_phase_deg": 180,
+              "basis_x": [
+                1,
+                0,
+                0
+              ],
+              "basis_y": [
+                0,
+                1,
+                0
+              ],
+              "basis_z": [
+                0,
+                0,
+                1
+              ],
+              "units": "mm"
+            },
+            "face_type_counts": {
+              "PlaneSurface": 2,
+              "SplineSurface": 2,
+              "CylinderSurface": 1
+            },
+            "worst_surface_projection": {
+              "nominal_mm": [
+                -4.2367506770794945,
+                -0.10289655128546474,
+                0.03486458333333333
+              ],
+              "projected_mm": [
+                -4.236572012320623,
+                -0.10290555202061748,
+                0.034507871318649096
+              ],
+              "distance_mm": 0.0003990558491183504,
+              "projection_scope": "supporting_surface",
+              "profile_edge": 1,
+              "turn": 0.003864583333333333
+            },
+            "surface_projection_count": 4320,
+            "unknown_between_samples": true,
+            "global_error_bound_mm": null,
+            "body_check_diagnostics": [],
+            "scope": "Sampled BRep only; supporting-surface projections are not trimmed-face intersections or certified nearest distances."
+          }
+        }
+      },
+      "after_open": {
+        "scope": "target",
+        "ref": {
+          "document_id": "1775e34c-5ee0-4ab8-811b-a663d778089d",
+          "revision": 0,
+          "kind": "operation",
+          "id": 754974721
+        },
+        "result_kind": "solid",
+        "units": "mm",
+        "volume_units": "mm3",
+        "body_count": 1,
+        "volume_mm3": 22.053897244678314,
+        "valid": true,
+        "volume_applicable": true,
+        "geometry_diagnostics": [],
+        "min_mm": [
+          -4.353071068489127,
+          -4.353071068489126,
+          -0.3500000999998999
+        ],
+        "max_mm": [
+          4.353071068489126,
+          4.353071068489127,
+          5.3500000999999004
+        ],
+        "size_mm": [
+          8.706142136978254,
+          8.706142136978254,
+          5.7000001999998
+        ],
+        "bounds_valid": true,
+        "helical_verification": {
+          "solid_count": 1,
+          "volume_mm3": 22.053897244678314,
+          "nominal_volume_mm3": 22.05398042820033,
+          "volume_relative_error": 0.00000377181444801915,
+          "faces": 5,
+          "edges": 9,
+          "matched_vertex_helices": 3,
+          "covered_profile_vertices": 3,
+          "samples_per_edge": 641,
+          "offgrid_points": 4320,
+          "max_radial_deviation_mm": 0.00044934466169532783,
+          "max_pitch_residual_mm": 8.194934103342849e-7,
+          "max_turns_error": 2.3092638912203256e-14,
+          "max_nominal_cap_endpoint_deviation_mm": 9.01843339941035e-15,
+          "max_supporting_surface_projection_mm": 0.0003990558491183504,
+          "sampled_verified": true,
+          "handedness_verified": true,
+          "body_check_no_diagnostics": true,
+          "body_check_diagnostics": [],
+          "global_error_bound_mm": null,
+          "unknown_between_samples": true,
+          "placement_verified_by_cap_samples": true,
+          "metric_profile_verified": false,
+          "actual_runtime_type": "TFlex.Model.Model3D.Swept",
+          "helical_edges": [
+            {
+              "edge_index": 3,
+              "profile_vertex": 2,
+              "turns_signed": 5,
+              "axial_advance_mm": 5,
+              "pitch_measured_mm": 1,
+              "handedness": "right",
+              "handedness_matches": true,
+              "max_radial_deviation_mm": 2.220446049250313e-15,
+              "max_pitch_residual_mm": 2.550024502667725e-8
+            },
+            {
+              "edge_index": 4,
+              "profile_vertex": 0,
+              "turns_signed": 4.999999999999977,
+              "axial_advance_mm": 5,
+              "pitch_measured_mm": 1.0000000000000047,
+              "handedness": "right",
+              "handedness_matches": true,
+              "max_radial_deviation_mm": 0.0003866454065750702,
+              "max_pitch_residual_mm": 8.194934102874474e-7
+            },
+            {
+              "edge_index": 5,
+              "profile_vertex": 1,
+              "turns_signed": 4.9999999999999805,
+              "axial_advance_mm": 5,
+              "pitch_measured_mm": 1.000000000000004,
+              "handedness": "right",
+              "handedness_matches": true,
+              "max_radial_deviation_mm": 0.00044934466169532783,
+              "max_pitch_residual_mm": 8.194934103342849e-7
+            }
+          ],
+          "helix_evidence": {
+            "version": 1,
+            "frame": {
+              "origin_mm": [
+                0,
+                0,
+                0
+              ],
+              "axis": "Z",
+              "initial_phase_deg": 180,
+              "basis_x": [
+                1,
+                0,
+                0
+              ],
+              "basis_y": [
+                0,
+                1,
+                0
+              ],
+              "basis_z": [
+                0,
+                0,
+                1
+              ],
+              "units": "mm"
+            },
+            "face_type_counts": {
+              "PlaneSurface": 2,
+              "SplineSurface": 2,
+              "CylinderSurface": 1
+            },
+            "worst_surface_projection": {
+              "nominal_mm": [
+                -4.2367506770794945,
+                -0.10289655128546474,
+                0.03486458333333333
+              ],
+              "projected_mm": [
+                -4.236572012320623,
+                -0.10290555202061748,
+                0.034507871318649096
+              ],
+              "distance_mm": 0.0003990558491183504,
+              "projection_scope": "supporting_surface",
+              "profile_edge": 1,
+              "turn": 0.003864583333333333
+            },
+            "surface_projection_count": 4320,
+            "unknown_between_samples": true,
+            "global_error_bound_mm": null,
+            "body_check_diagnostics": [],
+            "scope": "Sampled BRep only; supporting-surface projections are not trimmed-face intersections or certified nearest distances."
+          }
+        }
+      },
+      "finished_utc": "2026-11-08T14:59:49.351Z"
+    },
+    {
+      "key": "2:helical-right-z-r4-p1-n5",
+      "pass": 2,
+      "scene_id": "helical-right-z-r4-p1-n5",
+      "status": "passed",
+      "document_id": "b44316d9-4592-4571-b057-b59be2587c50",
+      "reopened_document_id": "f54831a0-7d73-4fd2-b601-f99f8e9a6104",
+      "source_closed": true,
+      "reopened_closed": true,
+      "artifact_sha256": "fc594cbff61b9cdeffd13415658267c1daf88ac493b7adeccbc8babcf57ec2d5",
+      "before_save": {
+        "scope": "target",
+        "ref": {
+          "document_id": "b44316d9-4592-4571-b057-b59be2587c50",
+          "revision": 15,
+          "kind": "operation",
+          "id": 754974721
+        },
+        "result_kind": "solid",
+        "units": "mm",
+        "volume_units": "mm3",
+        "body_count": 1,
+        "volume_mm3": 22.053897244678314,
+        "valid": true,
+        "volume_applicable": true,
+        "geometry_diagnostics": [],
+        "min_mm": [
+          -4.353071068489127,
+          -4.353071068489126,
+          -0.3500000999998999
+        ],
+        "max_mm": [
+          4.353071068489126,
+          4.353071068489127,
+          5.3500000999999004
+        ],
+        "size_mm": [
+          8.706142136978254,
+          8.706142136978254,
+          5.7000001999998
+        ],
+        "bounds_valid": true,
+        "helical_verification": {
+          "solid_count": 1,
+          "volume_mm3": 22.053897244678314,
+          "nominal_volume_mm3": 22.05398042820033,
+          "volume_relative_error": 0.00000377181444801915,
+          "faces": 5,
+          "edges": 9,
+          "matched_vertex_helices": 3,
+          "covered_profile_vertices": 3,
+          "samples_per_edge": 641,
+          "offgrid_points": 4320,
+          "max_radial_deviation_mm": 0.00044934466169532783,
+          "max_pitch_residual_mm": 8.194934103342849e-7,
+          "max_turns_error": 2.3092638912203256e-14,
+          "max_nominal_cap_endpoint_deviation_mm": 9.01843339941035e-15,
+          "max_supporting_surface_projection_mm": 0.0003990558491183504,
+          "sampled_verified": true,
+          "handedness_verified": true,
+          "body_check_no_diagnostics": true,
+          "body_check_diagnostics": [],
+          "global_error_bound_mm": null,
+          "unknown_between_samples": true,
+          "placement_verified_by_cap_samples": true,
+          "metric_profile_verified": false,
+          "actual_runtime_type": "TFlex.Model.Model3D.ParametricSweep",
+          "helical_edges": [
+            {
+              "edge_index": 3,
+              "profile_vertex": 2,
+              "turns_signed": 5,
+              "axial_advance_mm": 5,
+              "pitch_measured_mm": 1,
+              "handedness": "right",
+              "handedness_matches": true,
+              "max_radial_deviation_mm": 2.220446049250313e-15,
+              "max_pitch_residual_mm": 2.550024502667725e-8
+            },
+            {
+              "edge_index": 4,
+              "profile_vertex": 0,
+              "turns_signed": 4.999999999999977,
+              "axial_advance_mm": 5,
+              "pitch_measured_mm": 1.0000000000000047,
+              "handedness": "right",
+              "handedness_matches": true,
+              "max_radial_deviation_mm": 0.0003866454065750702,
+              "max_pitch_residual_mm": 8.194934102874474e-7
+            },
+            {
+              "edge_index": 5,
+              "profile_vertex": 1,
+              "turns_signed": 4.9999999999999805,
+              "axial_advance_mm": 5,
+              "pitch_measured_mm": 1.000000000000004,
+              "handedness": "right",
+              "handedness_matches": true,
+              "max_radial_deviation_mm": 0.00044934466169532783,
+              "max_pitch_residual_mm": 8.194934103342849e-7
+            }
+          ],
+          "helix_evidence": {
+            "version": 1,
+            "frame": {
+              "origin_mm": [
+                0,
+                0,
+                0
+              ],
+              "axis": "Z",
+              "initial_phase_deg": 180,
+              "basis_x": [
+                1,
+                0,
+                0
+              ],
+              "basis_y": [
+                0,
+                1,
+                0
+              ],
+              "basis_z": [
+                0,
+                0,
+                1
+              ],
+              "units": "mm"
+            },
+            "face_type_counts": {
+              "PlaneSurface": 2,
+              "SplineSurface": 2,
+              "CylinderSurface": 1
+            },
+            "worst_surface_projection": {
+              "nominal_mm": [
+                -4.2367506770794945,
+                -0.10289655128546474,
+                0.03486458333333333
+              ],
+              "projected_mm": [
+                -4.236572012320623,
+                -0.10290555202061748,
+                0.034507871318649096
+              ],
+              "distance_mm": 0.0003990558491183504,
+              "projection_scope": "supporting_surface",
+              "profile_edge": 1,
+              "turn": 0.003864583333333333
+            },
+            "surface_projection_count": 4320,
+            "unknown_between_samples": true,
+            "global_error_bound_mm": null,
+            "body_check_diagnostics": [],
+            "scope": "Sampled BRep only; supporting-surface projections are not trimmed-face intersections or certified nearest distances."
+          }
+        }
+      },
+      "after_open": {
+        "scope": "target",
+        "ref": {
+          "document_id": "f54831a0-7d73-4fd2-b601-f99f8e9a6104",
+          "revision": 0,
+          "kind": "operation",
+          "id": 754974721
+        },
+        "result_kind": "solid",
+        "units": "mm",
+        "volume_units": "mm3",
+        "body_count": 1,
+        "volume_mm3": 22.053897244678314,
+        "valid": true,
+        "volume_applicable": true,
+        "geometry_diagnostics": [],
+        "min_mm": [
+          -4.353071068489127,
+          -4.353071068489126,
+          -0.3500000999998999
+        ],
+        "max_mm": [
+          4.353071068489126,
+          4.353071068489127,
+          5.3500000999999004
+        ],
+        "size_mm": [
+          8.706142136978254,
+          8.706142136978254,
+          5.7000001999998
+        ],
+        "bounds_valid": true,
+        "helical_verification": {
+          "solid_count": 1,
+          "volume_mm3": 22.053897244678314,
+          "nominal_volume_mm3": 22.05398042820033,
+          "volume_relative_error": 0.00000377181444801915,
+          "faces": 5,
+          "edges": 9,
+          "matched_vertex_helices": 3,
+          "covered_profile_vertices": 3,
+          "samples_per_edge": 641,
+          "offgrid_points": 4320,
+          "max_radial_deviation_mm": 0.00044934466169532783,
+          "max_pitch_residual_mm": 8.194934103342849e-7,
+          "max_turns_error": 2.3092638912203256e-14,
+          "max_nominal_cap_endpoint_deviation_mm": 9.01843339941035e-15,
+          "max_supporting_surface_projection_mm": 0.0003990558491183504,
+          "sampled_verified": true,
+          "handedness_verified": true,
+          "body_check_no_diagnostics": true,
+          "body_check_diagnostics": [],
+          "global_error_bound_mm": null,
+          "unknown_between_samples": true,
+          "placement_verified_by_cap_samples": true,
+          "metric_profile_verified": false,
+          "actual_runtime_type": "TFlex.Model.Model3D.Swept",
+          "helical_edges": [
+            {
+              "edge_index": 3,
+              "profile_vertex": 2,
+              "turns_signed": 5,
+              "axial_advance_mm": 5,
+              "pitch_measured_mm": 1,
+              "handedness": "right",
+              "handedness_matches": true,
+              "max_radial_deviation_mm": 2.220446049250313e-15,
+              "max_pitch_residual_mm": 2.550024502667725e-8
+            },
+            {
+              "edge_index": 4,
+              "profile_vertex": 0,
+              "turns_signed": 4.999999999999977,
+              "axial_advance_mm": 5,
+              "pitch_measured_mm": 1.0000000000000047,
+              "handedness": "right",
+              "handedness_matches": true,
+              "max_radial_deviation_mm": 0.0003866454065750702,
+              "max_pitch_residual_mm": 8.194934102874474e-7
+            },
+            {
+              "edge_index": 5,
+              "profile_vertex": 1,
+              "turns_signed": 4.9999999999999805,
+              "axial_advance_mm": 5,
+              "pitch_measured_mm": 1.000000000000004,
+              "handedness": "right",
+              "handedness_matches": true,
+              "max_radial_deviation_mm": 0.00044934466169532783,
+              "max_pitch_residual_mm": 8.194934103342849e-7
+            }
+          ],
+          "helix_evidence": {
+            "version": 1,
+            "frame": {
+              "origin_mm": [
+                0,
+                0,
+                0
+              ],
+              "axis": "Z",
+              "initial_phase_deg": 180,
+              "basis_x": [
+                1,
+                0,
+                0
+              ],
+              "basis_y": [
+                0,
+                1,
+                0
+              ],
+              "basis_z": [
+                0,
+                0,
+                1
+              ],
+              "units": "mm"
+            },
+            "face_type_counts": {
+              "PlaneSurface": 2,
+              "SplineSurface": 2,
+              "CylinderSurface": 1
+            },
+            "worst_surface_projection": {
+              "nominal_mm": [
+                -4.2367506770794945,
+                -0.10289655128546474,
+                0.03486458333333333
+              ],
+              "projected_mm": [
+                -4.236572012320623,
+                -0.10290555202061748,
+                0.034507871318649096
+              ],
+              "distance_mm": 0.0003990558491183504,
+              "projection_scope": "supporting_surface",
+              "profile_edge": 1,
+              "turn": 0.003864583333333333
+            },
+            "surface_projection_count": 4320,
+            "unknown_between_samples": true,
+            "global_error_bound_mm": null,
+            "body_check_diagnostics": [],
+            "scope": "Sampled BRep only; supporting-surface projections are not trimmed-face intersections or certified nearest distances."
+          }
+        }
+      },
+      "finished_utc": "2026-11-08T15:00:06.545Z"
+    }
+  ],
+  "approval_status": "not_approved",
+  "previous_manual_evidence": "HELICAL-MCP-MANUAL-EVIDENCE.json"
+}

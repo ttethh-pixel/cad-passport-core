@@ -1,0 +1,83 @@
+{
+  "version": 1,
+  "description": "Known native/MCP right-hand Z helix only; independent WORLD BRep sampling after both creations and actual reopen. No metric thread or global-error-bound claim. Placed/left/scaled variants need separate candidate acceptance.",
+  "scenes": [
+    {
+      "id": "helical-right-z-r4-p1-n5",
+      "parameters": {},
+      "steps": [
+        {
+          "key": "helix",
+          "id": "create_helical_sweep",
+          "args": {
+            "name": "owned_helix",
+            "points_mm": [
+              [
+                -0.3,
+                -0.3
+              ],
+              [
+                0.3,
+                0
+              ],
+              [
+                -0.3,
+                0.3
+              ]
+            ],
+            "radius_mm": 4,
+            "pitch_mm": 1,
+            "turns": 5,
+            "sections_per_turn": 96,
+            "handedness": "right",
+            "origin_mm": [
+              0,
+              0,
+              0
+            ],
+            "axis": "Z",
+            "initial_phase_deg": 180,
+            "max_sampled_deviation_mm": 0.002
+          }
+        }
+      ],
+      "result_step": "helix",
+      "expected": {
+        "kind": "helical_solid",
+        "body_count": 1,
+        "volume_mm3": 22.0539804282,
+        "tolerance_mm3": 0.002,
+        "construction": {
+          "name": "owned_helix",
+          "points_mm": [
+            [
+              -0.3,
+              -0.3
+            ],
+            [
+              0.3,
+              0
+            ],
+            [
+              -0.3,
+              0.3
+            ]
+          ],
+          "radius_mm": 4,
+          "pitch_mm": 1,
+          "turns": 5,
+          "sections_per_turn": 96,
+          "handedness": "right",
+          "origin_mm": [
+            0,
+            0,
+            0
+          ],
+          "axis": "Z",
+          "initial_phase_deg": 180,
+          "max_sampled_deviation_mm": 0.002
+        }
+      }
+    }
+  ]
+}

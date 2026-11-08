@@ -1,0 +1,261 @@
+{
+  "version": 1,
+  "status": "passed",
+  "scope": "Two independent owned documents; native creation and readonly BRep inspection after actual save-close-open-close; triangle profile only, not a metric thread or general error bound",
+  "versions": {
+    "tflex_version": "17.1.33.0",
+    "bridge_version": "0.2.0.0",
+    "bridge_sha256": "1C62E21CD3F86A4F84572E98569DDACCA0B5CBCBCC2D2561C007FD717AA45D05",
+    "bridge_loaded_path": "D:\\Program Files\\T-FLEX CAD\\Program\\TflexAssistantBridge.dll",
+    "api_version": "17.1.33.0",
+    "api3d_version": "17.1.33.0",
+    "diagnostic_events_enabled": true
+  },
+  "spec": {
+    "name": "Helical diagnostic",
+    "points_mm": [
+      [
+        -0.3,
+        -0.3
+      ],
+      [
+        0.3,
+        0
+      ],
+      [
+        -0.3,
+        0.3
+      ]
+    ],
+    "radius_mm": 4,
+    "pitch_mm": 1,
+    "turns": 5,
+    "sections_per_turn": 96,
+    "handedness": "right",
+    "origin_mm": [
+      0,
+      0,
+      0
+    ],
+    "axis": "Z",
+    "initial_phase_deg": 180,
+    "max_sampled_deviation_mm": 0.002
+  },
+  "checks": [
+    {
+      "phase": "1:created",
+      "result": {
+        "status": "sampled_verified",
+        "scope": "continuous_vertex_edge_samples_only",
+        "global_error_bound_mm": null,
+        "unknown_between_samples": true,
+        "metric_thread_verified": false,
+        "full_surface_accuracy_verified": false,
+        "body_count": 1,
+        "actual_volume_mm3": 22.053897244678314,
+        "threshold_mm": 0.002,
+        "max_radial_deviation_mm": 0.000449344661696216,
+        "max_pitch_residual_mm": 8.194934103342849e-7,
+        "max_turns_error_axial_mm": 2.220446049250313e-14,
+        "max_nominal_cap_endpoint_deviation_mm": 9.018283751707938e-15,
+        "helical_edges": [
+          {
+            "edge_index": 3,
+            "curve_type": "ParametricCurve",
+            "vertex_index": 2,
+            "samples": 641,
+            "turns_signed": 5,
+            "axial_advance_mm": 5,
+            "pitch_measured_mm": 1,
+            "handedness": "right"
+          },
+          {
+            "edge_index": 4,
+            "curve_type": "ParametricCurve",
+            "vertex_index": 0,
+            "samples": 641,
+            "turns_signed": 4.999999999999978,
+            "axial_advance_mm": 5,
+            "pitch_measured_mm": 1.0000000000000044,
+            "handedness": "right"
+          },
+          {
+            "edge_index": 5,
+            "curve_type": "ParametricCurve",
+            "vertex_index": 1,
+            "samples": 641,
+            "turns_signed": 4.999999999999978,
+            "axial_advance_mm": 5,
+            "pitch_measured_mm": 1.0000000000000044,
+            "handedness": "right"
+          }
+        ],
+        "surface_projection_scope": "not independently recomputed without raw projection samples"
+      }
+    },
+    {
+      "phase": "1:reopened",
+      "result": {
+        "status": "sampled_verified",
+        "scope": "continuous_vertex_edge_samples_only",
+        "global_error_bound_mm": null,
+        "unknown_between_samples": true,
+        "metric_thread_verified": false,
+        "full_surface_accuracy_verified": false,
+        "body_count": 1,
+        "actual_volume_mm3": 22.053897244678314,
+        "threshold_mm": 0.002,
+        "max_radial_deviation_mm": 0.000449344661696216,
+        "max_pitch_residual_mm": 8.194934103342849e-7,
+        "max_turns_error_axial_mm": 2.220446049250313e-14,
+        "max_nominal_cap_endpoint_deviation_mm": 9.018283751707938e-15,
+        "helical_edges": [
+          {
+            "edge_index": 3,
+            "curve_type": "ParametricCurve",
+            "vertex_index": 2,
+            "samples": 641,
+            "turns_signed": 5,
+            "axial_advance_mm": 5,
+            "pitch_measured_mm": 1,
+            "handedness": "right"
+          },
+          {
+            "edge_index": 4,
+            "curve_type": "ParametricCurve",
+            "vertex_index": 0,
+            "samples": 641,
+            "turns_signed": 4.999999999999978,
+            "axial_advance_mm": 5,
+            "pitch_measured_mm": 1.0000000000000044,
+            "handedness": "right"
+          },
+          {
+            "edge_index": 5,
+            "curve_type": "ParametricCurve",
+            "vertex_index": 1,
+            "samples": 641,
+            "turns_signed": 4.999999999999978,
+            "axial_advance_mm": 5,
+            "pitch_measured_mm": 1.0000000000000044,
+            "handedness": "right"
+          }
+        ],
+        "surface_projection_scope": "not independently recomputed without raw projection samples"
+      }
+    },
+    {
+      "phase": "2:created",
+      "result": {
+        "status": "sampled_verified",
+        "scope": "continuous_vertex_edge_samples_only",
+        "global_error_bound_mm": null,
+        "unknown_between_samples": true,
+        "metric_thread_verified": false,
+        "full_surface_accuracy_verified": false,
+        "body_count": 1,
+        "actual_volume_mm3": 22.053897244678314,
+        "threshold_mm": 0.002,
+        "max_radial_deviation_mm": 0.000449344661696216,
+        "max_pitch_residual_mm": 8.194934103342849e-7,
+        "max_turns_error_axial_mm": 2.220446049250313e-14,
+        "max_nominal_cap_endpoint_deviation_mm": 9.018283751707938e-15,
+        "helical_edges": [
+          {
+            "edge_index": 3,
+            "curve_type": "ParametricCurve",
+            "vertex_index": 2,
+            "samples": 641,
+            "turns_signed": 5,
+            "axial_advance_mm": 5,
+            "pitch_measured_mm": 1,
+            "handedness": "right"
+          },
+          {
+            "edge_index": 4,
+            "curve_type": "ParametricCurve",
+            "vertex_index": 0,
+            "samples": 641,
+            "turns_signed": 4.999999999999978,
+            "axial_advance_mm": 5,
+            "pitch_measured_mm": 1.0000000000000044,
+            "handedness": "right"
+          },
+          {
+            "edge_index": 5,
+            "curve_type": "ParametricCurve",
+            "vertex_index": 1,
+            "samples": 641,
+            "turns_signed": 4.999999999999978,
+            "axial_advance_mm": 5,
+            "pitch_measured_mm": 1.0000000000000044,
+            "handedness": "right"
+          }
+        ],
+        "surface_projection_scope": "not independently recomputed without raw projection samples"
+      }
+    },
+    {
+      "phase": "2:reopened",
+      "result": {
+        "status": "sampled_verified",
+        "scope": "continuous_vertex_edge_samples_only",
+        "global_error_bound_mm": null,
+        "unknown_between_samples": true,
+        "metric_thread_verified": false,
+        "full_surface_accuracy_verified": false,
+        "body_count": 1,
+        "actual_volume_mm3": 22.053897244678314,
+        "threshold_mm": 0.002,
+        "max_radial_deviation_mm": 0.000449344661696216,
+        "max_pitch_residual_mm": 8.194934103342849e-7,
+        "max_turns_error_axial_mm": 2.220446049250313e-14,
+        "max_nominal_cap_endpoint_deviation_mm": 9.018283751707938e-15,
+        "helical_edges": [
+          {
+            "edge_index": 3,
+            "curve_type": "ParametricCurve",
+            "vertex_index": 2,
+            "samples": 641,
+            "turns_signed": 5,
+            "axial_advance_mm": 5,
+            "pitch_measured_mm": 1,
+            "handedness": "right"
+          },
+          {
+            "edge_index": 4,
+            "curve_type": "ParametricCurve",
+            "vertex_index": 0,
+            "samples": 641,
+            "turns_signed": 4.999999999999978,
+            "axial_advance_mm": 5,
+            "pitch_measured_mm": 1.0000000000000044,
+            "handedness": "right"
+          },
+          {
+            "edge_index": 5,
+            "curve_type": "ParametricCurve",
+            "vertex_index": 1,
+            "samples": 641,
+            "turns_signed": 4.999999999999978,
+            "axial_advance_mm": 5,
+            "pitch_measured_mm": 1.0000000000000044,
+            "handedness": "right"
+          }
+        ],
+        "surface_projection_scope": "not independently recomputed without raw projection samples"
+      }
+    }
+  ],
+  "artifacts": [
+    {
+      "pass": 1,
+      "sha256": "feac221733a85442aab9a0f90441be66336b2370da6a815a9d905ab8a0536ae1"
+    },
+    {
+      "pass": 2,
+      "sha256": "7d0821b8fe92909ae5c47ac8bacddce3dbb993e609baedcafc8b28c8ad071daa"
+    }
+  ],
+  "workflow_note": "The first diagnostic script rejected the successful sampled_verified label; construction was not repeated, the existing owned document was explicitly rebound and its proof checked before continuing."
+}

@@ -16,6 +16,28 @@ namespace TflexCodexBridge {
   public override string Name {get{return "T-FLEX Assistant";}}
  }
  public class BridgePlugin : Plugin {
+  [ThreadStatic] static int diagnosticEventDepth;
+  static readonly bool diagnosticEvents=Environment.GetEnvironmentVariable("TFLEX_DIAGNOSTIC_EVENTS")=="1";
+  static readonly int diagnosticEventPid=Process.GetCurrentProcess().Id;
+  void TraceRevisionEvent(string eventType,Action touch) {
+   if(!diagnosticEvents){touch();return;}
+   diagnosticEventDepth++;WriteRevisionEvent(eventType,"enter",null);
+   try{touch();}
+   catch(Exception error){WriteRevisionEvent(eventType,"error_revision_tracking_uncertain",error);throw;}
+   finally{WriteRevisionEvent(eventType,"exit",null);diagnosticEventDepth--;}
+  }
+  void WriteRevisionEvent(string eventType,string phase,Exception error) {
+   // Observer reads no CAD object. The existing Touch delegate reads Document once.
+   // File I/O remains on the callback thread; no native API objects cross threads.
+   try {
+    if(!diagnosticEvents||Process.GetCurrentProcess().Id!=diagnosticEventPid)return;
+    string folder=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"TflexAssistant");Directory.CreateDirectory(folder);
+    var data=new System.Collections.Generic.Dictionary<string,object>{{"utc",DateTime.UtcNow.ToString("o")},{"pid",diagnosticEventPid},{"managed_thread_id",System.Threading.Thread.CurrentThread.ManagedThreadId},{"apartment",System.Threading.Thread.CurrentThread.GetApartmentState().ToString()},{"depth",diagnosticEventDepth},{"event_type",eventType},{"phase",phase},{"revision_tracking_uncertain",error!=null}};
+    if(error!=null){data["error_type"]=error.GetType().FullName;data["error_message"]=error.Message;}
+    File.AppendAllText(Path.Combine(folder,"diagnostic-events-"+diagnosticEventPid+".jsonl"),new JavaScriptSerializer().Serialize(data)+Environment.NewLine);
+   }catch(Exception logError){Log("Diagnostic event log unavailable: "+logError.GetType().Name);}
+  }
+
   BridgeServer server; System.Windows.Forms.Control dispatcher; Engineering engineering; string registry;RibbonTab assistantTab;
   public BridgePlugin(Factory f):base(f){}
   public static void Log(string text){try{string dir=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"TflexAssistant");Directory.CreateDirectory(dir);File.AppendAllText(Path.Combine(dir,"plugin-"+Process.GetCurrentProcess().Id+".log"),DateTime.UtcNow.ToString("o")+" "+text+Environment.NewLine);}catch{}}
@@ -62,11 +84,11 @@ namespace TflexCodexBridge {
    var start=new ProcessStartInfo(Path.Combine(root,"python","pythonw.exe"),"\""+Path.Combine(root,"src","app.py")+"\" --tflex-pid "+Process.GetCurrentProcess().Id);start.WorkingDirectory=root;start.UseShellExecute=false;start.CreateNoWindow=true;Process.Start(start);
   }
   protected override void OnUpdateCommand(TFlex.Command.CommandUI ui){if(ui!=null&&ui.ID==1)ui.Enable(true);}
-  protected override void ObjectCreatedEventHandler(ObjectEventArgs a){if(engineering!=null)engineering.Touch(a.Object.Document);}
-  protected override void ObjectChangedEventHandler(ObjectEventArgs a){if(engineering!=null)engineering.Touch(a.Object.Document);}
-  protected override void DeletingObjectEventHandler(ObjectEventArgs a){if(engineering!=null)engineering.Touch(a.Object.Document);}
-  protected override void AfterUndoActionEventHandler(DocumentEventArgs a){if(engineering!=null)engineering.Touch(a.Document);}
-  protected override void DocumentRegeneratedEventHandler(RegenerateDocumentEventArgs a){if(engineering!=null)engineering.Touch(a.Document);}
+  protected override void ObjectCreatedEventHandler(ObjectEventArgs a){TraceRevisionEvent("ObjectCreated",()=>{if(engineering!=null)engineering.Touch(a.Object.Document);});}
+  protected override void ObjectChangedEventHandler(ObjectEventArgs a){TraceRevisionEvent("ObjectChanged",()=>{if(engineering!=null)engineering.Touch(a.Object.Document);});}
+  protected override void DeletingObjectEventHandler(ObjectEventArgs a){TraceRevisionEvent("DeletingObject",()=>{if(engineering!=null)engineering.Touch(a.Object.Document);});}
+  protected override void AfterUndoActionEventHandler(DocumentEventArgs a){TraceRevisionEvent("AfterUndoAction",()=>{if(engineering!=null)engineering.Touch(a.Document);});}
+  protected override void DocumentRegeneratedEventHandler(RegenerateDocumentEventArgs a){TraceRevisionEvent("DocumentRegenerated",()=>{if(engineering!=null)engineering.Touch(a.Document);});}
   protected override void OnExiting(CancelEventArgs e) {if(server!=null)server.Dispose();if(dispatcher!=null)dispatcher.Dispose();if(registry!=null&&File.Exists(registry))File.Delete(registry);base.OnExiting(e);}
  }
 }

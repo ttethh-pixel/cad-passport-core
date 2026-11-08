@@ -1,0 +1,1434 @@
+{
+  "version": 1,
+  "description": "Family4: 16 logical native-proven cases, each run in two independent owned documents with save-close-open-close. Shell8 (closed/top-open, inward/outward, two scales/positions), Cut4 (both Z normal sides, two scales/positions), Taper4 (both angle signs, two scales/positions). Face selection by native bbox unique count1; no hardcoded native face indexes. Kernel Check must be present and clean. This suite itself needs live MCP acceptance.",
+  "scenes": [
+    {
+      "id": "shell-inward-closed-l10",
+      "parameters": {},
+      "steps": [
+        {
+          "key": "source",
+          "id": "create_block",
+          "args": {
+            "x_mm": 10,
+            "y_mm": 10,
+            "z_mm": 10,
+            "center_mm": [
+              0,
+              0,
+              0
+            ],
+            "name": "source_cube"
+          }
+        },
+        {
+          "key": "result",
+          "id": "shell_body",
+          "args": {
+            "target_ref": {
+              "$step": "source"
+            },
+            "thickness_mm": 1,
+            "side": "inward"
+          }
+        }
+      ],
+      "result_step": "result",
+      "expected": {
+        "body_count": 1,
+        "volume_mm3": 488,
+        "min_mm": [
+          -5.0,
+          -5.0,
+          -5.0
+        ],
+        "max_mm": [
+          5.0,
+          5.0,
+          5.0
+        ],
+        "size_mm": [
+          10.0,
+          10.0,
+          10.0
+        ],
+        "tolerance_mm": 0.001,
+        "tolerance_mm3": 0.003,
+        "native_body_check_clean": true
+      }
+    },
+    {
+      "id": "shell-inward-top-open-l10",
+      "parameters": {},
+      "steps": [
+        {
+          "key": "source",
+          "id": "create_block",
+          "args": {
+            "x_mm": 10,
+            "y_mm": 10,
+            "z_mm": 10,
+            "center_mm": [
+              0,
+              0,
+              0
+            ],
+            "name": "source_cube"
+          }
+        },
+        {
+          "key": "top",
+          "tool": "tflex_list_faces",
+          "args": {
+            "target_ref": {
+              "$step": "source"
+            }
+          },
+          "selector": {
+            "planes": [
+              {
+                "axis": "Z",
+                "side": "max"
+              }
+            ],
+            "expected_count": 1,
+            "tolerance_mm": 0.001
+          }
+        },
+        {
+          "key": "result",
+          "id": "shell_body",
+          "args": {
+            "target_ref": {
+              "$step": "source"
+            },
+            "thickness_mm": 1,
+            "side": "inward",
+            "remove_face_refs": [
+              {
+                "$query": "top"
+              }
+            ]
+          }
+        }
+      ],
+      "result_step": "result",
+      "expected": {
+        "body_count": 1,
+        "volume_mm3": 424,
+        "min_mm": [
+          -5.0,
+          -5.0,
+          -5.0
+        ],
+        "max_mm": [
+          5.0,
+          5.0,
+          5.0
+        ],
+        "size_mm": [
+          10.0,
+          10.0,
+          10.0
+        ],
+        "tolerance_mm": 0.001,
+        "tolerance_mm3": 0.003,
+        "native_body_check_clean": true
+      }
+    },
+    {
+      "id": "shell-outward-closed-l10",
+      "parameters": {},
+      "steps": [
+        {
+          "key": "source",
+          "id": "create_block",
+          "args": {
+            "x_mm": 10,
+            "y_mm": 10,
+            "z_mm": 10,
+            "center_mm": [
+              0,
+              0,
+              0
+            ],
+            "name": "source_cube"
+          }
+        },
+        {
+          "key": "result",
+          "id": "shell_body",
+          "args": {
+            "target_ref": {
+              "$step": "source"
+            },
+            "thickness_mm": 1,
+            "side": "outward"
+          }
+        }
+      ],
+      "result_step": "result",
+      "expected": {
+        "body_count": 1,
+        "volume_mm3": 728,
+        "min_mm": [
+          -6.0,
+          -6.0,
+          -6.0
+        ],
+        "max_mm": [
+          6.0,
+          6.0,
+          6.0
+        ],
+        "size_mm": [
+          12.0,
+          12.0,
+          12.0
+        ],
+        "tolerance_mm": 0.001,
+        "tolerance_mm3": 0.003,
+        "native_body_check_clean": true
+      }
+    },
+    {
+      "id": "shell-outward-top-open-l10",
+      "parameters": {},
+      "steps": [
+        {
+          "key": "source",
+          "id": "create_block",
+          "args": {
+            "x_mm": 10,
+            "y_mm": 10,
+            "z_mm": 10,
+            "center_mm": [
+              0,
+              0,
+              0
+            ],
+            "name": "source_cube"
+          }
+        },
+        {
+          "key": "top",
+          "tool": "tflex_list_faces",
+          "args": {
+            "target_ref": {
+              "$step": "source"
+            }
+          },
+          "selector": {
+            "planes": [
+              {
+                "axis": "Z",
+                "side": "max"
+              }
+            ],
+            "expected_count": 1,
+            "tolerance_mm": 0.001
+          }
+        },
+        {
+          "key": "result",
+          "id": "shell_body",
+          "args": {
+            "target_ref": {
+              "$step": "source"
+            },
+            "thickness_mm": 1,
+            "side": "outward",
+            "remove_face_refs": [
+              {
+                "$query": "top"
+              }
+            ]
+          }
+        }
+      ],
+      "result_step": "result",
+      "expected": {
+        "body_count": 1,
+        "volume_mm3": 584,
+        "min_mm": [
+          -6.0,
+          -6.0,
+          -6.0
+        ],
+        "max_mm": [
+          6.0,
+          6.0,
+          5.0
+        ],
+        "size_mm": [
+          12.0,
+          12.0,
+          11.0
+        ],
+        "tolerance_mm": 0.001,
+        "tolerance_mm3": 0.003,
+        "native_body_check_clean": true
+      }
+    },
+    {
+      "id": "shell-inward-closed-l6-translated",
+      "parameters": {},
+      "steps": [
+        {
+          "key": "source",
+          "id": "create_block",
+          "args": {
+            "x_mm": 6,
+            "y_mm": 6,
+            "z_mm": 6,
+            "center_mm": [
+              10,
+              -20,
+              30
+            ],
+            "name": "source_cube"
+          }
+        },
+        {
+          "key": "result",
+          "id": "shell_body",
+          "args": {
+            "target_ref": {
+              "$step": "source"
+            },
+            "thickness_mm": 0.5,
+            "side": "inward"
+          }
+        }
+      ],
+      "result_step": "result",
+      "expected": {
+        "body_count": 1,
+        "volume_mm3": 91.0,
+        "min_mm": [
+          7.0,
+          -23.0,
+          27.0
+        ],
+        "max_mm": [
+          13.0,
+          -17.0,
+          33.0
+        ],
+        "size_mm": [
+          6.0,
+          6.0,
+          6.0
+        ],
+        "tolerance_mm": 0.001,
+        "tolerance_mm3": 0.003,
+        "native_body_check_clean": true
+      }
+    },
+    {
+      "id": "shell-inward-top-open-l6-translated",
+      "parameters": {},
+      "steps": [
+        {
+          "key": "source",
+          "id": "create_block",
+          "args": {
+            "x_mm": 6,
+            "y_mm": 6,
+            "z_mm": 6,
+            "center_mm": [
+              10,
+              -20,
+              30
+            ],
+            "name": "source_cube"
+          }
+        },
+        {
+          "key": "top",
+          "tool": "tflex_list_faces",
+          "args": {
+            "target_ref": {
+              "$step": "source"
+            }
+          },
+          "selector": {
+            "planes": [
+              {
+                "axis": "Z",
+                "side": "max"
+              }
+            ],
+            "expected_count": 1,
+            "tolerance_mm": 0.001
+          }
+        },
+        {
+          "key": "result",
+          "id": "shell_body",
+          "args": {
+            "target_ref": {
+              "$step": "source"
+            },
+            "thickness_mm": 0.5,
+            "side": "inward",
+            "remove_face_refs": [
+              {
+                "$query": "top"
+              }
+            ]
+          }
+        }
+      ],
+      "result_step": "result",
+      "expected": {
+        "body_count": 1,
+        "volume_mm3": 78.5,
+        "min_mm": [
+          7.0,
+          -23.0,
+          27.0
+        ],
+        "max_mm": [
+          13.0,
+          -17.0,
+          33.0
+        ],
+        "size_mm": [
+          6.0,
+          6.0,
+          6.0
+        ],
+        "tolerance_mm": 0.001,
+        "tolerance_mm3": 0.003,
+        "native_body_check_clean": true
+      }
+    },
+    {
+      "id": "shell-outward-closed-l6-translated",
+      "parameters": {},
+      "steps": [
+        {
+          "key": "source",
+          "id": "create_block",
+          "args": {
+            "x_mm": 6,
+            "y_mm": 6,
+            "z_mm": 6,
+            "center_mm": [
+              10,
+              -20,
+              30
+            ],
+            "name": "source_cube"
+          }
+        },
+        {
+          "key": "result",
+          "id": "shell_body",
+          "args": {
+            "target_ref": {
+              "$step": "source"
+            },
+            "thickness_mm": 0.5,
+            "side": "outward"
+          }
+        }
+      ],
+      "result_step": "result",
+      "expected": {
+        "body_count": 1,
+        "volume_mm3": 127.0,
+        "min_mm": [
+          6.5,
+          -23.5,
+          26.5
+        ],
+        "max_mm": [
+          13.5,
+          -16.5,
+          33.5
+        ],
+        "size_mm": [
+          7.0,
+          7.0,
+          7.0
+        ],
+        "tolerance_mm": 0.001,
+        "tolerance_mm3": 0.003,
+        "native_body_check_clean": true
+      }
+    },
+    {
+      "id": "shell-outward-top-open-l6-translated",
+      "parameters": {},
+      "steps": [
+        {
+          "key": "source",
+          "id": "create_block",
+          "args": {
+            "x_mm": 6,
+            "y_mm": 6,
+            "z_mm": 6,
+            "center_mm": [
+              10,
+              -20,
+              30
+            ],
+            "name": "source_cube"
+          }
+        },
+        {
+          "key": "top",
+          "tool": "tflex_list_faces",
+          "args": {
+            "target_ref": {
+              "$step": "source"
+            }
+          },
+          "selector": {
+            "planes": [
+              {
+                "axis": "Z",
+                "side": "max"
+              }
+            ],
+            "expected_count": 1,
+            "tolerance_mm": 0.001
+          }
+        },
+        {
+          "key": "result",
+          "id": "shell_body",
+          "args": {
+            "target_ref": {
+              "$step": "source"
+            },
+            "thickness_mm": 0.5,
+            "side": "outward",
+            "remove_face_refs": [
+              {
+                "$query": "top"
+              }
+            ]
+          }
+        }
+      ],
+      "result_step": "result",
+      "expected": {
+        "body_count": 1,
+        "volume_mm3": 102.5,
+        "min_mm": [
+          6.5,
+          -23.5,
+          26.5
+        ],
+        "max_mm": [
+          13.5,
+          -16.5,
+          33.0
+        ],
+        "size_mm": [
+          7.0,
+          7.0,
+          6.5
+        ],
+        "tolerance_mm": 0.001,
+        "tolerance_mm3": 0.003,
+        "native_body_check_clean": true
+      }
+    },
+    {
+      "id": "cut-z-positive-l10",
+      "parameters": {},
+      "steps": [
+        {
+          "key": "source",
+          "id": "create_block",
+          "args": {
+            "x_mm": 10,
+            "y_mm": 10,
+            "z_mm": 10,
+            "center_mm": [
+              0,
+              0,
+              0
+            ],
+            "name": "source_cube"
+          }
+        },
+        {
+          "key": "frame",
+          "id": "create_points_lcs",
+          "args": {
+            "origin_mm": [
+              0,
+              0,
+              0
+            ],
+            "x_point_mm": [
+              10,
+              0,
+              0
+            ],
+            "y_point_mm": [
+              0,
+              10,
+              0
+            ]
+          }
+        },
+        {
+          "key": "plane",
+          "id": "create_lcs_plane",
+          "args": {
+            "lcs_ref": {
+              "$step": "frame"
+            },
+            "orientation": "XY",
+            "offset_mm": 1
+          }
+        },
+        {
+          "key": "result",
+          "id": "cut_by_plane",
+          "args": {
+            "target_ref": {
+              "$step": "source"
+            },
+            "plane_ref": {
+              "$step": "plane"
+            },
+            "keep_side": "positive_normal"
+          }
+        }
+      ],
+      "result_step": "result",
+      "expected": {
+        "body_count": 1,
+        "volume_mm3": 400.0,
+        "min_mm": [
+          -5.0,
+          -5.0,
+          1
+        ],
+        "max_mm": [
+          5.0,
+          5.0,
+          5.0
+        ],
+        "size_mm": [
+          10.0,
+          10.0,
+          4.0
+        ],
+        "tolerance_mm": 0.001,
+        "tolerance_mm3": 0.003,
+        "native_body_check_clean": true
+      }
+    },
+    {
+      "id": "cut-z-negative-l10",
+      "parameters": {},
+      "steps": [
+        {
+          "key": "source",
+          "id": "create_block",
+          "args": {
+            "x_mm": 10,
+            "y_mm": 10,
+            "z_mm": 10,
+            "center_mm": [
+              0,
+              0,
+              0
+            ],
+            "name": "source_cube"
+          }
+        },
+        {
+          "key": "frame",
+          "id": "create_points_lcs",
+          "args": {
+            "origin_mm": [
+              0,
+              0,
+              0
+            ],
+            "x_point_mm": [
+              10,
+              0,
+              0
+            ],
+            "y_point_mm": [
+              0,
+              10,
+              0
+            ]
+          }
+        },
+        {
+          "key": "plane",
+          "id": "create_lcs_plane",
+          "args": {
+            "lcs_ref": {
+              "$step": "frame"
+            },
+            "orientation": "XY",
+            "offset_mm": 1
+          }
+        },
+        {
+          "key": "result",
+          "id": "cut_by_plane",
+          "args": {
+            "target_ref": {
+              "$step": "source"
+            },
+            "plane_ref": {
+              "$step": "plane"
+            },
+            "keep_side": "negative_normal"
+          }
+        }
+      ],
+      "result_step": "result",
+      "expected": {
+        "body_count": 1,
+        "volume_mm3": 600.0,
+        "min_mm": [
+          -5.0,
+          -5.0,
+          -5.0
+        ],
+        "max_mm": [
+          5.0,
+          5.0,
+          1
+        ],
+        "size_mm": [
+          10.0,
+          10.0,
+          6.0
+        ],
+        "tolerance_mm": 0.001,
+        "tolerance_mm3": 0.003,
+        "native_body_check_clean": true
+      }
+    },
+    {
+      "id": "cut-z-positive-l6-translated",
+      "parameters": {},
+      "steps": [
+        {
+          "key": "source",
+          "id": "create_block",
+          "args": {
+            "x_mm": 6,
+            "y_mm": 6,
+            "z_mm": 6,
+            "center_mm": [
+              10,
+              -20,
+              30
+            ],
+            "name": "source_cube"
+          }
+        },
+        {
+          "key": "frame",
+          "id": "create_points_lcs",
+          "args": {
+            "origin_mm": [
+              10,
+              -20,
+              30
+            ],
+            "x_point_mm": [
+              20,
+              -20,
+              30
+            ],
+            "y_point_mm": [
+              10,
+              -10,
+              30
+            ]
+          }
+        },
+        {
+          "key": "plane",
+          "id": "create_lcs_plane",
+          "args": {
+            "lcs_ref": {
+              "$step": "frame"
+            },
+            "orientation": "XY",
+            "offset_mm": -1
+          }
+        },
+        {
+          "key": "result",
+          "id": "cut_by_plane",
+          "args": {
+            "target_ref": {
+              "$step": "source"
+            },
+            "plane_ref": {
+              "$step": "plane"
+            },
+            "keep_side": "positive_normal"
+          }
+        }
+      ],
+      "result_step": "result",
+      "expected": {
+        "body_count": 1,
+        "volume_mm3": 144.0,
+        "min_mm": [
+          7.0,
+          -23.0,
+          29
+        ],
+        "max_mm": [
+          13.0,
+          -17.0,
+          33.0
+        ],
+        "size_mm": [
+          6.0,
+          6.0,
+          4.0
+        ],
+        "tolerance_mm": 0.001,
+        "tolerance_mm3": 0.003,
+        "native_body_check_clean": true
+      }
+    },
+    {
+      "id": "cut-z-negative-l6-translated",
+      "parameters": {},
+      "steps": [
+        {
+          "key": "source",
+          "id": "create_block",
+          "args": {
+            "x_mm": 6,
+            "y_mm": 6,
+            "z_mm": 6,
+            "center_mm": [
+              10,
+              -20,
+              30
+            ],
+            "name": "source_cube"
+          }
+        },
+        {
+          "key": "frame",
+          "id": "create_points_lcs",
+          "args": {
+            "origin_mm": [
+              10,
+              -20,
+              30
+            ],
+            "x_point_mm": [
+              20,
+              -20,
+              30
+            ],
+            "y_point_mm": [
+              10,
+              -10,
+              30
+            ]
+          }
+        },
+        {
+          "key": "plane",
+          "id": "create_lcs_plane",
+          "args": {
+            "lcs_ref": {
+              "$step": "frame"
+            },
+            "orientation": "XY",
+            "offset_mm": -1
+          }
+        },
+        {
+          "key": "result",
+          "id": "cut_by_plane",
+          "args": {
+            "target_ref": {
+              "$step": "source"
+            },
+            "plane_ref": {
+              "$step": "plane"
+            },
+            "keep_side": "negative_normal"
+          }
+        }
+      ],
+      "result_step": "result",
+      "expected": {
+        "body_count": 1,
+        "volume_mm3": 72.0,
+        "min_mm": [
+          7.0,
+          -23.0,
+          27.0
+        ],
+        "max_mm": [
+          13.0,
+          -17.0,
+          29
+        ],
+        "size_mm": [
+          6.0,
+          6.0,
+          2.0
+        ],
+        "tolerance_mm": 0.001,
+        "tolerance_mm3": 0.003,
+        "native_body_check_clean": true
+      }
+    },
+    {
+      "id": "taper-inward-l10",
+      "parameters": {},
+      "steps": [
+        {
+          "key": "source",
+          "id": "create_block",
+          "args": {
+            "x_mm": 10,
+            "y_mm": 10,
+            "z_mm": 10,
+            "center_mm": [
+              0,
+              0,
+              0
+            ],
+            "name": "source_cube"
+          }
+        },
+        {
+          "key": "frame",
+          "id": "create_points_lcs",
+          "args": {
+            "origin_mm": [
+              0,
+              0,
+              -5.0
+            ],
+            "x_point_mm": [
+              10,
+              0,
+              -5.0
+            ],
+            "y_point_mm": [
+              0,
+              10,
+              -5.0
+            ]
+          }
+        },
+        {
+          "key": "plane",
+          "id": "create_lcs_plane",
+          "args": {
+            "lcs_ref": {
+              "$step": "frame"
+            },
+            "orientation": "XY",
+            "offset_mm": 0
+          }
+        },
+        {
+          "key": "neutral",
+          "tool": "tflex_list_faces",
+          "args": {
+            "target_ref": {
+              "$step": "source"
+            }
+          },
+          "selector": {
+            "planes": [
+              {
+                "axis": "Z",
+                "side": "min"
+              }
+            ],
+            "expected_count": 1,
+            "tolerance_mm": 0.001
+          }
+        },
+        {
+          "key": "draft",
+          "tool": "tflex_list_faces",
+          "args": {
+            "target_ref": {
+              "$step": "source"
+            }
+          },
+          "selector": {
+            "planes": [
+              {
+                "axis": "X",
+                "side": "max"
+              }
+            ],
+            "expected_count": 1,
+            "tolerance_mm": 0.001
+          }
+        },
+        {
+          "key": "result",
+          "id": "taper_face",
+          "args": {
+            "target_ref": {
+              "$step": "source"
+            },
+            "reference_face_ref": {
+              "$query": "neutral"
+            },
+            "draft_face_ref": {
+              "$query": "draft"
+            },
+            "fixed_plane_ref": {
+              "$step": "plane"
+            },
+            "angle_deg": 10,
+            "reverse_angle": false
+          }
+        }
+      ],
+      "result_step": "result",
+      "expected": {
+        "body_count": 1,
+        "volume_mm3": 911.8365096457675,
+        "min_mm": [
+          -5.0,
+          -5.0,
+          -5.0
+        ],
+        "max_mm": [
+          5.0,
+          5.0,
+          5.0
+        ],
+        "size_mm": [
+          10.0,
+          10.0,
+          10.0
+        ],
+        "tolerance_mm": 0.001,
+        "tolerance_mm3": 0.003,
+        "native_body_check_clean": true
+      }
+    },
+    {
+      "id": "taper-outward-l10",
+      "parameters": {},
+      "steps": [
+        {
+          "key": "source",
+          "id": "create_block",
+          "args": {
+            "x_mm": 10,
+            "y_mm": 10,
+            "z_mm": 10,
+            "center_mm": [
+              0,
+              0,
+              0
+            ],
+            "name": "source_cube"
+          }
+        },
+        {
+          "key": "frame",
+          "id": "create_points_lcs",
+          "args": {
+            "origin_mm": [
+              0,
+              0,
+              -5.0
+            ],
+            "x_point_mm": [
+              10,
+              0,
+              -5.0
+            ],
+            "y_point_mm": [
+              0,
+              10,
+              -5.0
+            ]
+          }
+        },
+        {
+          "key": "plane",
+          "id": "create_lcs_plane",
+          "args": {
+            "lcs_ref": {
+              "$step": "frame"
+            },
+            "orientation": "XY",
+            "offset_mm": 0
+          }
+        },
+        {
+          "key": "neutral",
+          "tool": "tflex_list_faces",
+          "args": {
+            "target_ref": {
+              "$step": "source"
+            }
+          },
+          "selector": {
+            "planes": [
+              {
+                "axis": "Z",
+                "side": "min"
+              }
+            ],
+            "expected_count": 1,
+            "tolerance_mm": 0.001
+          }
+        },
+        {
+          "key": "draft",
+          "tool": "tflex_list_faces",
+          "args": {
+            "target_ref": {
+              "$step": "source"
+            }
+          },
+          "selector": {
+            "planes": [
+              {
+                "axis": "X",
+                "side": "max"
+              }
+            ],
+            "expected_count": 1,
+            "tolerance_mm": 0.001
+          }
+        },
+        {
+          "key": "result",
+          "id": "taper_face",
+          "args": {
+            "target_ref": {
+              "$step": "source"
+            },
+            "reference_face_ref": {
+              "$query": "neutral"
+            },
+            "draft_face_ref": {
+              "$query": "draft"
+            },
+            "fixed_plane_ref": {
+              "$step": "plane"
+            },
+            "angle_deg": 10,
+            "reverse_angle": true
+          }
+        }
+      ],
+      "result_step": "result",
+      "expected": {
+        "body_count": 1,
+        "volume_mm3": 1088.1634903542324,
+        "min_mm": [
+          -5.0,
+          -5.0,
+          -5.0
+        ],
+        "max_mm": [
+          6.76326980708465,
+          5.0,
+          5.0
+        ],
+        "size_mm": [
+          11.76326980708465,
+          10.0,
+          10.0
+        ],
+        "tolerance_mm": 0.001,
+        "tolerance_mm3": 0.003,
+        "native_body_check_clean": true
+      }
+    },
+    {
+      "id": "taper-inward-l6-translated",
+      "parameters": {},
+      "steps": [
+        {
+          "key": "source",
+          "id": "create_block",
+          "args": {
+            "x_mm": 6,
+            "y_mm": 6,
+            "z_mm": 6,
+            "center_mm": [
+              10,
+              -20,
+              30
+            ],
+            "name": "source_cube"
+          }
+        },
+        {
+          "key": "frame",
+          "id": "create_points_lcs",
+          "args": {
+            "origin_mm": [
+              10,
+              -20,
+              27.0
+            ],
+            "x_point_mm": [
+              20,
+              -20,
+              27.0
+            ],
+            "y_point_mm": [
+              10,
+              -10,
+              27.0
+            ]
+          }
+        },
+        {
+          "key": "plane",
+          "id": "create_lcs_plane",
+          "args": {
+            "lcs_ref": {
+              "$step": "frame"
+            },
+            "orientation": "XY",
+            "offset_mm": 0
+          }
+        },
+        {
+          "key": "neutral",
+          "tool": "tflex_list_faces",
+          "args": {
+            "target_ref": {
+              "$step": "source"
+            }
+          },
+          "selector": {
+            "planes": [
+              {
+                "axis": "Z",
+                "side": "min"
+              }
+            ],
+            "expected_count": 1,
+            "tolerance_mm": 0.001
+          }
+        },
+        {
+          "key": "draft",
+          "tool": "tflex_list_faces",
+          "args": {
+            "target_ref": {
+              "$step": "source"
+            }
+          },
+          "selector": {
+            "planes": [
+              {
+                "axis": "X",
+                "side": "max"
+              }
+            ],
+            "expected_count": 1,
+            "tolerance_mm": 0.001
+          }
+        },
+        {
+          "key": "result",
+          "id": "taper_face",
+          "args": {
+            "target_ref": {
+              "$step": "source"
+            },
+            "reference_face_ref": {
+              "$query": "neutral"
+            },
+            "draft_face_ref": {
+              "$query": "draft"
+            },
+            "fixed_plane_ref": {
+              "$step": "plane"
+            },
+            "angle_deg": 5,
+            "reverse_angle": false
+          }
+        }
+      ],
+      "result_step": "result",
+      "expected": {
+        "body_count": 1,
+        "volume_mm3": 206.55122433920022,
+        "min_mm": [
+          7.0,
+          -23.0,
+          27.0
+        ],
+        "max_mm": [
+          13.0,
+          -17.0,
+          33.0
+        ],
+        "size_mm": [
+          6.0,
+          6.0,
+          6.0
+        ],
+        "tolerance_mm": 0.001,
+        "tolerance_mm3": 0.003,
+        "native_body_check_clean": true
+      }
+    },
+    {
+      "id": "taper-outward-l6-translated",
+      "parameters": {},
+      "steps": [
+        {
+          "key": "source",
+          "id": "create_block",
+          "args": {
+            "x_mm": 6,
+            "y_mm": 6,
+            "z_mm": 6,
+            "center_mm": [
+              10,
+              -20,
+              30
+            ],
+            "name": "source_cube"
+          }
+        },
+        {
+          "key": "frame",
+          "id": "create_points_lcs",
+          "args": {
+            "origin_mm": [
+              10,
+              -20,
+              27.0
+            ],
+            "x_point_mm": [
+              20,
+              -20,
+              27.0
+            ],
+            "y_point_mm": [
+              10,
+              -10,
+              27.0
+            ]
+          }
+        },
+        {
+          "key": "plane",
+          "id": "create_lcs_plane",
+          "args": {
+            "lcs_ref": {
+              "$step": "frame"
+            },
+            "orientation": "XY",
+            "offset_mm": 0
+          }
+        },
+        {
+          "key": "neutral",
+          "tool": "tflex_list_faces",
+          "args": {
+            "target_ref": {
+              "$step": "source"
+            }
+          },
+          "selector": {
+            "planes": [
+              {
+                "axis": "Z",
+                "side": "min"
+              }
+            ],
+            "expected_count": 1,
+            "tolerance_mm": 0.001
+          }
+        },
+        {
+          "key": "draft",
+          "tool": "tflex_list_faces",
+          "args": {
+            "target_ref": {
+              "$step": "source"
+            }
+          },
+          "selector": {
+            "planes": [
+              {
+                "axis": "X",
+                "side": "max"
+              }
+            ],
+            "expected_count": 1,
+            "tolerance_mm": 0.001
+          }
+        },
+        {
+          "key": "result",
+          "id": "taper_face",
+          "args": {
+            "target_ref": {
+              "$step": "source"
+            },
+            "reference_face_ref": {
+              "$query": "neutral"
+            },
+            "draft_face_ref": {
+              "$query": "draft"
+            },
+            "fixed_plane_ref": {
+              "$step": "plane"
+            },
+            "angle_deg": 5,
+            "reverse_angle": true
+          }
+        }
+      ],
+      "result_step": "result",
+      "expected": {
+        "body_count": 1,
+        "volume_mm3": 225.44877566079978,
+        "min_mm": [
+          7.0,
+          -23.0,
+          27.0
+        ],
+        "max_mm": [
+          13.524931981155545,
+          -17.0,
+          33.0
+        ],
+        "size_mm": [
+          6.524931981155545,
+          6.0,
+          6.0
+        ],
+        "tolerance_mm": 0.001,
+        "tolerance_mm3": 0.003,
+        "native_body_check_clean": true
+      }
+    }
+  ]
+}

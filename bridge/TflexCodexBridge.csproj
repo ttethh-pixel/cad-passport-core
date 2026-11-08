@@ -50,6 +50,8 @@
   <ItemGroup>
     <Compile Include="BridgePlugin.cs" />
     <Compile Include="Engineering.cs" />
+    <Compile Include="HelicalGeometry.cs" />
+    <Compile Include="ThreadGeometry.cs" />
     <Compile Include="BridgeServer.cs" />
     <Compile Include="TflexOperations.cs" />
     <Compile Include="Properties\AssemblyInfo.cs" />

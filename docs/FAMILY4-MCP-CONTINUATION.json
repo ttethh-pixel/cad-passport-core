@@ -1,0 +1,893 @@
+{
+  "version": 1,
+  "scope": "Family4 continuation requested after21 completed passes",
+  "original_run_id": "ea96aaff-5d47-492a-bb21-dfcc28944a3b",
+  "original_passes": 21,
+  "remaining_new_run_id": "23cc68ce-e60e-43e9-9509-0f299d83da81",
+  "remaining_native_passes": 10,
+  "remaining_checks": 360,
+  "remaining_checks_all_passed": true,
+  "recovered_case22": {
+    "status": "geometry_verified_after_process_loss",
+    "rebuilt": false,
+    "measurement": {
+      "scope": "target",
+      "ref": {
+        "document_id": "a12e1d6f-13b1-4411-bc15-70fe9d3cb7db",
+        "revision": 0,
+        "kind": "operation",
+        "id": 2952790017
+      },
+      "result_kind": "solid",
+      "units": "mm",
+      "volume_units": "mm3",
+      "body_count": 1,
+      "volume_mm3": 78.50000000000004,
+      "valid": true,
+      "volume_applicable": true,
+      "geometry_diagnostics": [],
+      "min_mm": [
+        7,
+        -23,
+        27
+      ],
+      "max_mm": [
+        13.000000000000002,
+        -17,
+        33
+      ],
+      "size_mm": [
+        6.000000000000002,
+        6,
+        6
+      ],
+      "bounds_valid": true
+    },
+    "checks": [
+      {
+        "label": "22:recovered-artifact",
+        "quantity": "native_body_check_clean",
+        "actual": [],
+        "expected": [],
+        "passed": true
+      },
+      {
+        "label": "22:recovered-artifact",
+        "quantity": "body_count",
+        "actual": 1,
+        "expected": 1,
+        "tolerance": 0,
+        "passed": true
+      },
+      {
+        "label": "22:recovered-artifact",
+        "quantity": "volume_mm3",
+        "actual": 78.50000000000004,
+        "expected": 78.5,
+        "tolerance": 0.003,
+        "passed": true
+      },
+      {
+        "label": "22:recovered-artifact",
+        "quantity": "size_mm[0]",
+        "actual": 6.000000000000002,
+        "expected": 6,
+        "tolerance": 0.001,
+        "passed": true
+      },
+      {
+        "label": "22:recovered-artifact",
+        "quantity": "size_mm[1]",
+        "actual": 6,
+        "expected": 6,
+        "tolerance": 0.001,
+        "passed": true
+      },
+      {
+        "label": "22:recovered-artifact",
+        "quantity": "size_mm[2]",
+        "actual": 6,
+        "expected": 6,
+        "tolerance": 0.001,
+        "passed": true
+      },
+      {
+        "label": "22:recovered-artifact",
+        "quantity": "min_mm[0]",
+        "actual": 7,
+        "expected": 7,
+        "tolerance": 0.001,
+        "passed": true
+      },
+      {
+        "label": "22:recovered-artifact",
+        "quantity": "min_mm[1]",
+        "actual": -23,
+        "expected": -23,
+        "tolerance": 0.001,
+        "passed": true
+      },
+      {
+        "label": "22:recovered-artifact",
+        "quantity": "min_mm[2]",
+        "actual": 27,
+        "expected": 27,
+        "tolerance": 0.001,
+        "passed": true
+      },
+      {
+        "label": "22:recovered-artifact",
+        "quantity": "max_mm[0]",
+        "actual": 13.000000000000002,
+        "expected": 13,
+        "tolerance": 0.001,
+        "passed": true
+      },
+      {
+        "label": "22:recovered-artifact",
+        "quantity": "max_mm[1]",
+        "actual": -17,
+        "expected": -17,
+        "tolerance": 0.001,
+        "passed": true
+      },
+      {
+        "label": "22:recovered-artifact",
+        "quantity": "max_mm[2]",
+        "actual": 33,
+        "expected": 33,
+        "tolerance": 0.001,
+        "passed": true
+      }
+    ],
+    "artifact_sha256": "3502280ede30b68e6b24e9c904f25d730320ccdbaf5b7a215aee4fabb902e660",
+    "original_close_status": "outcome_unknown",
+    "strict_lifecycle_certified": false
+  },
+  "all32_geometries_accounted_for": true,
+  "original_unknown_uuid_not_repeated": true,
+  "full_batch_approved": false,
+  "loaded_bridge_sha256": "639B231491582E400615263CA359F60DD69728EF4FFDC8D10D982A450759E367",
+  "results": [
+    {
+      "scene_id": "shell-outward-closed-l6-translated",
+      "pass": 2,
+      "status": "passed",
+      "artifact_sha256": "6dd4a5d6440056d9b4310debb7ba225b72ec8e7a0ffeb94249b6236f94e75373",
+      "before_save": {
+        "scope": "target",
+        "ref": {
+          "document_id": "294f36bf-679e-47f3-982e-37bd2c49890e",
+          "revision": 9,
+          "kind": "operation",
+          "id": 2952790017
+        },
+        "result_kind": "solid",
+        "units": "mm",
+        "volume_units": "mm3",
+        "body_count": 1,
+        "volume_mm3": 127.00000000000007,
+        "valid": true,
+        "volume_applicable": true,
+        "geometry_diagnostics": [],
+        "min_mm": [
+          6.500000000000001,
+          -23.5,
+          26.5
+        ],
+        "max_mm": [
+          13.500000000000002,
+          -16.5,
+          33.5
+        ],
+        "size_mm": [
+          7.000000000000001,
+          7,
+          7
+        ],
+        "bounds_valid": true
+      },
+      "after_open": {
+        "scope": "target",
+        "ref": {
+          "document_id": "23b44f61-2099-4810-9951-e24664aa0ddd",
+          "revision": 0,
+          "kind": "operation",
+          "id": 2952790017
+        },
+        "result_kind": "solid",
+        "units": "mm",
+        "volume_units": "mm3",
+        "body_count": 1,
+        "volume_mm3": 127.00000000000011,
+        "valid": true,
+        "volume_applicable": true,
+        "geometry_diagnostics": [],
+        "min_mm": [
+          6.500000000000001,
+          -23.5,
+          26.5
+        ],
+        "max_mm": [
+          13.500000000000002,
+          -16.5,
+          33.5
+        ],
+        "size_mm": [
+          7.000000000000001,
+          7,
+          7
+        ],
+        "bounds_valid": true
+      },
+      "source_closed": true,
+      "reopened_closed": true
+    },
+    {
+      "scene_id": "shell-outward-top-open-l6-translated",
+      "pass": 2,
+      "status": "passed",
+      "artifact_sha256": "dd523e24572a4c668feefb0596a841dfd51dd15e2c27a51db1ce96e8816a06d9",
+      "before_save": {
+        "scope": "target",
+        "ref": {
+          "document_id": "ed1a7d35-f715-4b98-bff7-f046f01d5d06",
+          "revision": 10,
+          "kind": "operation",
+          "id": 2952790017
+        },
+        "result_kind": "solid",
+        "units": "mm",
+        "volume_units": "mm3",
+        "body_count": 1,
+        "volume_mm3": 102.50000000000006,
+        "valid": true,
+        "volume_applicable": true,
+        "geometry_diagnostics": [],
+        "min_mm": [
+          6.500000000000001,
+          -23.5,
+          26.5
+        ],
+        "max_mm": [
+          13.500000000000002,
+          -16.5,
+          33
+        ],
+        "size_mm": [
+          7.000000000000001,
+          7,
+          6.5
+        ],
+        "bounds_valid": true
+      },
+      "after_open": {
+        "scope": "target",
+        "ref": {
+          "document_id": "d2ca791f-397e-4b85-bb08-5ae89e1545c1",
+          "revision": 0,
+          "kind": "operation",
+          "id": 2952790017
+        },
+        "result_kind": "solid",
+        "units": "mm",
+        "volume_units": "mm3",
+        "body_count": 1,
+        "volume_mm3": 102.50000000000006,
+        "valid": true,
+        "volume_applicable": true,
+        "geometry_diagnostics": [],
+        "min_mm": [
+          6.500000000000001,
+          -23.5,
+          26.5
+        ],
+        "max_mm": [
+          13.500000000000002,
+          -16.5,
+          33
+        ],
+        "size_mm": [
+          7.000000000000001,
+          7,
+          6.5
+        ],
+        "bounds_valid": true
+      },
+      "source_closed": true,
+      "reopened_closed": true
+    },
+    {
+      "scene_id": "cut-z-positive-l10",
+      "pass": 2,
+      "status": "passed",
+      "artifact_sha256": "d0ae6bfdad35e57104748b5d5d204cd05bcc147e65eb76da0a4edf1e1f3a4cdb",
+      "before_save": {
+        "scope": "target",
+        "ref": {
+          "document_id": "5fd00615-15ec-4380-95c0-6a89ceed4330",
+          "revision": 21,
+          "kind": "operation",
+          "id": 1006632961
+        },
+        "result_kind": "solid",
+        "units": "mm",
+        "volume_units": "mm3",
+        "body_count": 1,
+        "volume_mm3": 400.00000000000006,
+        "valid": true,
+        "volume_applicable": true,
+        "geometry_diagnostics": [],
+        "min_mm": [
+          -5,
+          -5,
+          1
+        ],
+        "max_mm": [
+          5,
+          5,
+          5
+        ],
+        "size_mm": [
+          10,
+          10,
+          4
+        ],
+        "bounds_valid": true
+      },
+      "after_open": {
+        "scope": "target",
+        "ref": {
+          "document_id": "34239e0c-38db-4426-923f-772169b64c56",
+          "revision": 0,
+          "kind": "operation",
+          "id": 1006632961
+        },
+        "result_kind": "solid",
+        "units": "mm",
+        "volume_units": "mm3",
+        "body_count": 1,
+        "volume_mm3": 400.00000000000006,
+        "valid": true,
+        "volume_applicable": true,
+        "geometry_diagnostics": [],
+        "min_mm": [
+          -5,
+          -5,
+          1
+        ],
+        "max_mm": [
+          5,
+          5,
+          5
+        ],
+        "size_mm": [
+          10,
+          10,
+          4
+        ],
+        "bounds_valid": true
+      },
+      "source_closed": true,
+      "reopened_closed": true
+    },
+    {
+      "scene_id": "cut-z-negative-l10",
+      "pass": 2,
+      "status": "passed",
+      "artifact_sha256": "b1144d2a597151d027f1eb0b095a6707ab2cee62485af7bb898b2d84bfc0e38b",
+      "before_save": {
+        "scope": "target",
+        "ref": {
+          "document_id": "c31fbd4a-0e92-425c-af89-395f8c3ae78c",
+          "revision": 21,
+          "kind": "operation",
+          "id": 1006632961
+        },
+        "result_kind": "solid",
+        "units": "mm",
+        "volume_units": "mm3",
+        "body_count": 1,
+        "volume_mm3": 600.0000000000001,
+        "valid": true,
+        "volume_applicable": true,
+        "geometry_diagnostics": [],
+        "min_mm": [
+          -5,
+          -5,
+          -5
+        ],
+        "max_mm": [
+          5,
+          5,
+          1
+        ],
+        "size_mm": [
+          10,
+          10,
+          6
+        ],
+        "bounds_valid": true
+      },
+      "after_open": {
+        "scope": "target",
+        "ref": {
+          "document_id": "f1a8166c-b542-4c3a-aa97-bd027fd24dee",
+          "revision": 0,
+          "kind": "operation",
+          "id": 1006632961
+        },
+        "result_kind": "solid",
+        "units": "mm",
+        "volume_units": "mm3",
+        "body_count": 1,
+        "volume_mm3": 600.0000000000001,
+        "valid": true,
+        "volume_applicable": true,
+        "geometry_diagnostics": [],
+        "min_mm": [
+          -5,
+          -5,
+          -5
+        ],
+        "max_mm": [
+          5,
+          5,
+          1
+        ],
+        "size_mm": [
+          10,
+          10,
+          6
+        ],
+        "bounds_valid": true
+      },
+      "source_closed": true,
+      "reopened_closed": true
+    },
+    {
+      "scene_id": "cut-z-positive-l6-translated",
+      "pass": 2,
+      "status": "passed",
+      "artifact_sha256": "4de5a50822e99c666dea10ec4fc50dc57adba89dee33eb5091c5abcb2b297aec",
+      "before_save": {
+        "scope": "target",
+        "ref": {
+          "document_id": "c6073953-54fd-42fa-8fda-014e3011bd39",
+          "revision": 21,
+          "kind": "operation",
+          "id": 1006632961
+        },
+        "result_kind": "solid",
+        "units": "mm",
+        "volume_units": "mm3",
+        "body_count": 1,
+        "volume_mm3": 144.00000000000009,
+        "valid": true,
+        "volume_applicable": true,
+        "geometry_diagnostics": [],
+        "min_mm": [
+          7,
+          -23,
+          28.999999999999996
+        ],
+        "max_mm": [
+          13.000000000000002,
+          -17,
+          33
+        ],
+        "size_mm": [
+          6.000000000000002,
+          6,
+          4.0000000000000036
+        ],
+        "bounds_valid": true
+      },
+      "after_open": {
+        "scope": "target",
+        "ref": {
+          "document_id": "121a5100-594c-4b7b-a08d-caadd66e4e24",
+          "revision": 0,
+          "kind": "operation",
+          "id": 1006632961
+        },
+        "result_kind": "solid",
+        "units": "mm",
+        "volume_units": "mm3",
+        "body_count": 1,
+        "volume_mm3": 144.00000000000009,
+        "valid": true,
+        "volume_applicable": true,
+        "geometry_diagnostics": [],
+        "min_mm": [
+          7,
+          -23,
+          28.999999999999996
+        ],
+        "max_mm": [
+          13.000000000000002,
+          -17,
+          33
+        ],
+        "size_mm": [
+          6.000000000000002,
+          6,
+          4.0000000000000036
+        ],
+        "bounds_valid": true
+      },
+      "source_closed": true,
+      "reopened_closed": true
+    },
+    {
+      "scene_id": "cut-z-negative-l6-translated",
+      "pass": 2,
+      "status": "passed",
+      "artifact_sha256": "b4808bcd83447f306736d150f7230c61ab9759751bcaac2091af282a71a07b03",
+      "before_save": {
+        "scope": "target",
+        "ref": {
+          "document_id": "7620af28-2796-43e6-bbb3-5e7c8adb618e",
+          "revision": 21,
+          "kind": "operation",
+          "id": 1006632961
+        },
+        "result_kind": "solid",
+        "units": "mm",
+        "volume_units": "mm3",
+        "body_count": 1,
+        "volume_mm3": 71.99999999999993,
+        "valid": true,
+        "volume_applicable": true,
+        "geometry_diagnostics": [],
+        "min_mm": [
+          7,
+          -23,
+          27
+        ],
+        "max_mm": [
+          13.000000000000002,
+          -17,
+          28.999999999999996
+        ],
+        "size_mm": [
+          6.000000000000002,
+          6,
+          1.9999999999999964
+        ],
+        "bounds_valid": true
+      },
+      "after_open": {
+        "scope": "target",
+        "ref": {
+          "document_id": "6df854e5-85de-4a49-9f0b-35e81b765b09",
+          "revision": 0,
+          "kind": "operation",
+          "id": 1006632961
+        },
+        "result_kind": "solid",
+        "units": "mm",
+        "volume_units": "mm3",
+        "body_count": 1,
+        "volume_mm3": 71.99999999999993,
+        "valid": true,
+        "volume_applicable": true,
+        "geometry_diagnostics": [],
+        "min_mm": [
+          7,
+          -23,
+          27
+        ],
+        "max_mm": [
+          13.000000000000002,
+          -17,
+          28.999999999999996
+        ],
+        "size_mm": [
+          6.000000000000002,
+          6,
+          1.9999999999999964
+        ],
+        "bounds_valid": true
+      },
+      "source_closed": true,
+      "reopened_closed": true
+    },
+    {
+      "scene_id": "taper-inward-l10",
+      "pass": 2,
+      "status": "passed",
+      "artifact_sha256": "f3f2dfcb4bcd23a0369c2f360671985ebab65cffa0a6d4dc669359121ca761c4",
+      "before_save": {
+        "scope": "target",
+        "ref": {
+          "document_id": "967ceb89-a33a-47c1-8903-a11b121a36eb",
+          "revision": 23,
+          "kind": "operation",
+          "id": 1224736769
+        },
+        "result_kind": "solid",
+        "units": "mm",
+        "volume_units": "mm3",
+        "body_count": 1,
+        "volume_mm3": 911.8365096457676,
+        "valid": true,
+        "volume_applicable": true,
+        "geometry_diagnostics": [],
+        "min_mm": [
+          -5,
+          -5,
+          -5
+        ],
+        "max_mm": [
+          5,
+          5,
+          5
+        ],
+        "size_mm": [
+          10,
+          10,
+          10
+        ],
+        "bounds_valid": true
+      },
+      "after_open": {
+        "scope": "target",
+        "ref": {
+          "document_id": "56733d3c-3e86-46ca-a0ee-9d1fe61968ed",
+          "revision": 0,
+          "kind": "operation",
+          "id": 1224736769
+        },
+        "result_kind": "solid",
+        "units": "mm",
+        "volume_units": "mm3",
+        "body_count": 1,
+        "volume_mm3": 911.8365096457677,
+        "valid": true,
+        "volume_applicable": true,
+        "geometry_diagnostics": [],
+        "min_mm": [
+          -5,
+          -5,
+          -5
+        ],
+        "max_mm": [
+          5,
+          5,
+          5
+        ],
+        "size_mm": [
+          10,
+          10,
+          10
+        ],
+        "bounds_valid": true
+      },
+      "source_closed": true,
+      "reopened_closed": true
+    },
+    {
+      "scene_id": "taper-outward-l10",
+      "pass": 2,
+      "status": "passed",
+      "artifact_sha256": "bf94a3c54220241f4460bcb923124f4eec6d42b2603d6a38497fd4c922a03f17",
+      "before_save": {
+        "scope": "target",
+        "ref": {
+          "document_id": "7d16c9fd-13a9-4bca-8825-bef7f8d521c5",
+          "revision": 23,
+          "kind": "operation",
+          "id": 1224736769
+        },
+        "result_kind": "solid",
+        "units": "mm",
+        "volume_units": "mm3",
+        "body_count": 1,
+        "volume_mm3": 1088.1634903542326,
+        "valid": true,
+        "volume_applicable": true,
+        "geometry_diagnostics": [],
+        "min_mm": [
+          -5,
+          -5,
+          -5
+        ],
+        "max_mm": [
+          6.76326980708465,
+          5,
+          5
+        ],
+        "size_mm": [
+          11.76326980708465,
+          10,
+          10
+        ],
+        "bounds_valid": true
+      },
+      "after_open": {
+        "scope": "target",
+        "ref": {
+          "document_id": "674829c4-1dea-45f7-b022-d35c6afa0d3a",
+          "revision": 0,
+          "kind": "operation",
+          "id": 1224736769
+        },
+        "result_kind": "solid",
+        "units": "mm",
+        "volume_units": "mm3",
+        "body_count": 1,
+        "volume_mm3": 1088.1634903542326,
+        "valid": true,
+        "volume_applicable": true,
+        "geometry_diagnostics": [],
+        "min_mm": [
+          -5,
+          -5,
+          -5
+        ],
+        "max_mm": [
+          6.76326980708465,
+          5,
+          5
+        ],
+        "size_mm": [
+          11.76326980708465,
+          10,
+          10
+        ],
+        "bounds_valid": true
+      },
+      "source_closed": true,
+      "reopened_closed": true
+    },
+    {
+      "scene_id": "taper-inward-l6-translated",
+      "pass": 2,
+      "status": "passed",
+      "artifact_sha256": "a55eb653cea324cc055eb823a14169bd275ecad7d7b1d27dc70392e2eeb73dd6",
+      "before_save": {
+        "scope": "target",
+        "ref": {
+          "document_id": "f0a62ea2-2d9e-4de4-a0b0-c829a4411ef0",
+          "revision": 23,
+          "kind": "operation",
+          "id": 1224736769
+        },
+        "result_kind": "solid",
+        "units": "mm",
+        "volume_units": "mm3",
+        "body_count": 1,
+        "volume_mm3": 206.55122433920022,
+        "valid": true,
+        "volume_applicable": true,
+        "geometry_diagnostics": [],
+        "min_mm": [
+          7,
+          -23,
+          27
+        ],
+        "max_mm": [
+          13.000000000000002,
+          -17,
+          33
+        ],
+        "size_mm": [
+          6.000000000000002,
+          6,
+          6
+        ],
+        "bounds_valid": true
+      },
+      "after_open": {
+        "scope": "target",
+        "ref": {
+          "document_id": "26d56ecc-811a-4f1e-bbc0-7bb33b3fe55b",
+          "revision": 0,
+          "kind": "operation",
+          "id": 1224736769
+        },
+        "result_kind": "solid",
+        "units": "mm",
+        "volume_units": "mm3",
+        "body_count": 1,
+        "volume_mm3": 206.55122433920022,
+        "valid": true,
+        "volume_applicable": true,
+        "geometry_diagnostics": [],
+        "min_mm": [
+          7,
+          -23,
+          27
+        ],
+        "max_mm": [
+          13.000000000000002,
+          -17,
+          33
+        ],
+        "size_mm": [
+          6.000000000000002,
+          6,
+          6
+        ],
+        "bounds_valid": true
+      },
+      "source_closed": true,
+      "reopened_closed": true
+    },
+    {
+      "scene_id": "taper-outward-l6-translated",
+      "pass": 2,
+      "status": "passed",
+      "artifact_sha256": "a8a000dbf2fa212f83d716d1bb4115d403efb426605b135ae7a22b9ac75d4005",
+      "before_save": {
+        "scope": "target",
+        "ref": {
+          "document_id": "38ed7f39-6a80-4c3b-af6d-398756751b82",
+          "revision": 23,
+          "kind": "operation",
+          "id": 1224736769
+        },
+        "result_kind": "solid",
+        "units": "mm",
+        "volume_units": "mm3",
+        "body_count": 1,
+        "volume_mm3": 225.4487756607999,
+        "valid": true,
+        "volume_applicable": true,
+        "geometry_diagnostics": [],
+        "min_mm": [
+          7,
+          -23,
+          27
+        ],
+        "max_mm": [
+          13.524931981155547,
+          -17,
+          33
+        ],
+        "size_mm": [
+          6.524931981155547,
+          6,
+          6
+        ],
+        "bounds_valid": true
+      },
+      "after_open": {
+        "scope": "target",
+        "ref": {
+          "document_id": "59a4d49b-da38-456c-930f-e98563750a6e",
+          "revision": 0,
+          "kind": "operation",
+          "id": 1224736769
+        },
+        "result_kind": "solid",
+        "units": "mm",
+        "volume_units": "mm3",
+        "body_count": 1,
+        "volume_mm3": 225.44877566079987,
+        "valid": true,
+        "volume_applicable": true,
+        "geometry_diagnostics": [],
+        "min_mm": [
+          7,
+          -23,
+          27
+        ],
+        "max_mm": [
+          13.524931981155547,
+          -17,
+          33
+        ],
+        "size_mm": [
+          6.524931981155547,
+          6,
+          6
+        ],
+        "bounds_valid": true
+      },
+      "source_closed": true,
+      "reopened_closed": true
+    }
+  ]
+}

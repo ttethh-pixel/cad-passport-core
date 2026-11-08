@@ -1,5 +1,8 @@
 import {family2Definitions,profilePlacementProperties} from './family2-definitions.mjs';
 import {family3Definitions,expectedMetricProperties} from './family3-definitions.mjs';
+import {helicalDefinitions,validateHelicalArgs} from './helical-definitions.mjs';
+import {family4Definitions} from './family4-definitions.mjs';
+import {enrichParameterGuidance} from './parameter-guidance.mjs';
 import {core3dDefinitions} from './core3d-definitions.mjs';
 import {commonGuidance, operationGuidance} from './operation-guidance.mjs';
 /** One source for operation schemas, discovery, UI labels and execution validation. */
@@ -25,6 +28,8 @@ export const operations = [
   ...core3dDefinitions,
   ...family2Definitions,
   ...family3Definitions,
+  ...helicalDefinitions,
+  ...family4Definitions,
   operation('create_document','Создать 3D-деталь','document','Создать новый документ по 3D-прототипу и закрепить его за текущим сеансом. Только по явной просьбе пользователя.',{},[],[{args:{}}],['TFlex.Application.NewDocument(Boolean,Boolean)'],['Создаёт новый документ; для продолжения работы в открытой детали используйте bind_document.']),
   operation('open_document','Открыть документ','document','Открыть существующий GRB и явно переключить закрепление на него.',{path:text('Полный путь к существующему GRB.')},['path'],[{args:{path:'D:\\Models\\part.grb'}}],['TFlex.Application.OpenDocument(String)']),
   operation('save_document','Сохранить документ','document','Сохранить закреплённый документ; при указанном пути выполнить SaveAs.',{path:text('Полный путь GRB; без пути документ должен быть ранее сохранён.')},[],[{args:{path:'D:\\Models\\part.grb'}}],['TFlex.Model.Document.Save','TFlex.Model.Document.SaveAs(String)']),
@@ -58,6 +63,9 @@ extrusion.purpose='Выдавить замкнутый профиль (вклю�
 extrusion.examples.push({description:'Фланец от Z=62 до Z=80. Ссылка — результат create_polygon_profile, а не придуманное значение.',args:{profile_ref:{document_id:'document-id',revision:1,kind:'profile',id:1},depth_mm:18,start_mm:62}});
 extrusion.construction_patterns=[{id:'extrude_closed_polygon',title:'Выдавливание замкнутого многоугольного профиля',steps:['create_polygon_profile','extrude'],rules:['Для проверенного симметричного фланца применялось u=-X; ориентацию Top для несимметричных контуров подтвердить отдельно.','Взять created_ref профиля из ответа, depth_mm — длина, start_mm — нижняя отметка Z.','Для присоединения выполнить boolean Unite с текущим телом. Проверить measurement/checks.']},{id:'exact_arc_flange',title:'Фланец с точными круглыми участками и прямыми касательными',steps:['create_cylinder','create_polygon_profile','extrude','boolean'],rules:['Круглые участки — точные цилиндры.','Прямолинейные перемычки — многоугольные профили по вычисленным общим касательным.','Для окружностей R и r с расстоянием d нормаль касательной имеет компоненту (R-r)/d вдоль линии центров; d>|R-r|.']}];
 const booleanOp=operations.find(o=>o.id==='boolean');
+booleanOp.inputSchema.required=['target_ref','type'];
+booleanOp.inputSchema.properties.tool_refs={type:'array',minItems:1,maxItems:16,items:reference,description:'Один или несколько инструментов в едином Subtract, все в том же документе и ревизии. Передать только tool_ref ИЛИ tool_refs. Для внутренней физической резьбы: [винтовой резец, цилиндр отверстия] одновременно; последовательный вложенный Boolean в испытаниях вернул пустое тело.'};
+booleanOp.limitations.push('tool_refs поддерживается только для единого Subtract. Нативно испытана пара инструментов отверстие+винтовой резец; произвольные наборы не объявлены проверенными. measurements.tools.before описывает каждый инструмент отдельно; legacy expected.volume_delta_mm3 относится ко всей модели.');
 booleanOp.construction_patterns=[{id:'offset_bore',title:'Отверстие в заданной точке',steps:['create_cylinder','boolean'],rules:['Создать цилиндр-инструмент с нужным диаметром, центром и длиной.','Выполнить Subtract из выбранного тела; встроенная hole предназначена только для центра габаритов.']},{id:'stepped_bore',title:'Ступенчатое отверстие / расточка',steps:['create_cylinder','boolean','create_cylinder','boolean'],rules:['Вычесть сквозной цилиндр малого диаметра и соосный цилиндр расточки.','Для отверстия от верхней отметки Ztop глубиной h центр инструмента равен Ztop-h/2.']},{id:'internal_channel',title:'Внутренний прямоугольный канал',steps:['create_block','boolean'],rules:['Создать блок-инструмент шириной b, высотой h и центром Z=отметка_дна+h/2.','Вычесть блок; пересечение с отверстиями задаёт открытые выходы канала.']}];
 
 const transform=operations.find(o=>o.id==='transform_operation');
@@ -72,6 +80,7 @@ for(const definition of operations.filter(o=>['create_rectangle_profile','create
 for(const definition of operations){definition.result=definition.result||{status:'succeeded | failed | verification_failed | committed_unverified | outcome_unknown',created_ref:'Свежая ссылка созданного объекта в закреплённом документе.',measurement:'Нативные измерения соответствующего типа геометрии.'};if(definition.inputSchema.properties.expected)Object.assign(definition.inputSchema.properties.expected.properties,expectedMetricProperties);}
 for(const definition of operations){definition.result_kind=definition.result_kind||(['create_document','open_document','save_document'].includes(definition.id)?'document':definition.id.endsWith('_profile')?'profile':definition.id==='transform_operation'?'preserve_selected':'solid');definition.result.measurements='Explicit model.before/after, target.before, tool.before, result.after; legacy measurement and expected use whole-model scope.';}
 for(const definition of operations){definition.guidance=definition.guidance||operationGuidance[definition.id];definition.common_guidance=commonGuidance;}
+operations.splice(0,operations.length,...enrichParameterGuidance(operations));
 
 export function findOperations({query='',group,status,limit=20}={}) {
   const words=String(query).toLocaleLowerCase('ru').split(/\s+/).filter(Boolean);
@@ -117,6 +126,8 @@ export function validateValue(schema,value) {
 }
 export function validateOperation(id,args={}) {
   const definition=describeOperation(id);validate(definition.inputSchema,args);
+  if(id==='taper_face'&&args.angle_deg>=89)throw new Error('taper_face requires angle_deg below89');
+  if(id==='create_helical_sweep')validateHelicalArgs(args);
   if(args.expected?.size_mm?.some(x=>x<0))throw new Error('args.expected.size_mm: nonnegative dimensions required');
   if(args.plane&&args.profile_workplane_ref)throw new Error('Choose plane or profile_workplane_ref, not both');
   if(id==='create_torus'&&args.major_diameter_mm<=args.minor_diameter_mm)throw new Error('Torus major diameter must exceed minor diameter');
@@ -128,13 +139,20 @@ export function validateOperation(id,args={}) {
   if(id==='hole'&&args.mode==='through'&&args.depth_mm!==undefined)throw new Error('args.depth_mm: forbidden for through hole');
   if(id==='chamfer_edges'&&args.angle_deg>=90)throw new Error('angle_deg must be below90');
   if(args.edge_refs?.some(r=>r.kind!=='edge'||!Number.isInteger(r.body_index)||!Number.isInteger(r.edge_index)))throw new Error('Fresh edge refs with indices required');
-  if(id==='boolean'&&args.target_ref.id===args.tool_ref.id&&args.target_ref.document_id===args.tool_ref.document_id)throw new Error('Target and tool must differ');
+  if(id==='boolean'){
+    if(Boolean(args.tool_ref)===Boolean(args.tool_refs))throw new Error('Choose exactly one tool_ref or tool_refs');
+    if(args.tool_refs&&args.type!=='Subtract')throw new Error('Multiple tools currently require Subtract');
+    const tools=args.tool_refs||[args.tool_ref],keys=new Set();
+    for(const tool of tools){if(tool.kind!=='operation')throw new Error('Boolean tools require operation references');const key=tool.document_id+':'+tool.id;if(keys.has(key))throw new Error('Duplicate Boolean tool');keys.add(key);if(args.target_ref.id===tool.id&&args.target_ref.document_id===tool.document_id)throw new Error('Target and tool must differ');}
+  }
   for(const [k,r] of Object.entries(args))if(k.endsWith('_ref')){
+    if(['plane_ref','fixed_plane_ref'].includes(k)&&r.kind!=='plane')throw new Error(k+': plane reference required');
+    if(['reference_face_ref','draft_face_ref'].includes(k)&&r.kind!=='face')throw new Error(k+': face reference required');
     if(k==='lcs_ref'&&r.kind!=='lcs')throw new Error('lcs_ref requires lcs kind');
     if(k==='profile_workplane_ref'&&r.kind!=='plane')throw new Error('profile_workplane_ref requires plane kind');
     if(k==='path_ref'&&r.kind!=='path')throw new Error('path_ref requires path kind');
     if(k==='profile_ref'&&r.kind!=='profile')throw new Error(k+': profile reference required');
-    if(!['profile_ref','profile_workplane_ref','path_ref','lcs_ref'].includes(k)&&r.kind!=='operation')throw new Error(k+': operation reference required');
+    if(!['profile_ref','profile_workplane_ref','path_ref','lcs_ref','plane_ref','fixed_plane_ref','reference_face_ref','draft_face_ref'].includes(k)&&r.kind!=='operation')throw new Error(k+': operation reference required');
   }
   return structuredClone(args);
 }

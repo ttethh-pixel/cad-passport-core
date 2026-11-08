@@ -7,13 +7,15 @@ import { readFile, readdir, mkdir, open, rename, unlink } from 'node:fs/promises
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { validateOperation, describeOperation } from '../mcp/catalog.mjs';
+import {validateHelicalArgs} from '../mcp/helical-definitions.mjs';
+import {verifyPhysicalHelix,nominalHelixVolumeMm3} from '../mcp/helical-verification.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const sha = bytes => createHash('sha256').update(bytes).digest('hex');
 const uncertain = new Set(['intent', 'running', 'outcome_unknown']);
 const lifecycle = new Set(['create_document', 'open_document', 'save_document', 'close_test_document']);
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-const queryTools = new Set(['tflex_get_context', 'tflex_list_edges', 'tflex_measure']);
+const queryTools = new Set(['tflex_get_context', 'tflex_list_edges', 'tflex_list_faces', 'tflex_measure']);
 
 function fail(message) { throw new Error(message); }
 function plain(value) { return value && typeof value === 'object' && !Array.isArray(value); }
@@ -101,11 +103,11 @@ function substitute(value, parameters, refs, queries = new Map()) {
 }
 
 export function checkExpectedShape(expected) {
-  if (!plain(expected) || Object.keys(expected).some(key => !['kind', 'body_count', 'wire_count', 'surface_count', 'length_mm', 'area_mm2', 'size_mm', 'min_mm', 'max_mm', 'volume_mm3', 'tolerance_mm', 'tolerance_mm2', 'tolerance_mm3', 'point_mm', 'origin_mm', 'normal', 'axis_x', 'axis_y', 'axis_z', 'tolerance_direction'].includes(key))) fail('Scene expected measurements required');
+  if (!plain(expected) || Object.keys(expected).some(key => !['kind', 'body_count', 'wire_count', 'surface_count', 'length_mm', 'area_mm2', 'size_mm', 'min_mm', 'max_mm', 'volume_mm3', 'tolerance_mm', 'tolerance_mm2', 'tolerance_mm3', 'point_mm', 'origin_mm', 'normal', 'axis_x', 'axis_y', 'axis_z', 'tolerance_direction', 'construction', 'native_body_check_clean'].includes(key))) fail('Scene expected measurements required');
   const kind = expected.kind || 'solid';
-  if (!['solid', 'node', 'plane', 'lcs', 'curve', 'surface'].includes(kind)) fail('UNSUPPORTED_RESULT_KIND: ' + kind);
+  if (!['solid', 'helical_solid', 'node', 'plane', 'lcs', 'curve', 'surface'].includes(kind)) fail('UNSUPPORTED_RESULT_KIND: ' + kind);
   if (kind === 'solid' && (!Number.isInteger(expected.body_count) || expected.body_count < 1 || !finite(expected.volume_mm3) || expected.volume_mm3 <= 0 || !Array.isArray(expected.size_mm) || expected.size_mm.length !== 3 || expected.size_mm.some(x => !finite(x) || x <= 0))) fail('Solid scene must specify positive expected bodies, dimensions and volume');
-  if (kind !== 'solid' && ['body_count', 'volume_mm3'].some(key => key in expected)) fail('Nonvolume result must not be represented by empty body/volume values');
+  if (!['solid','helical_solid'].includes(kind) && ['body_count', 'volume_mm3'].some(key => key in expected)) fail('Nonvolume result must not be represented by empty body/volume values');
   if (['node', 'plane', 'lcs'].includes(kind) && ['size_mm', 'min_mm', 'max_mm'].some(key => key in expected)) fail('Construction result does not have a finite-body bounding box');
   for (const key of ['size_mm', 'min_mm', 'max_mm', 'point_mm', 'origin_mm', 'normal', 'axis_x', 'axis_y', 'axis_z']) if (key in expected && (!Array.isArray(expected[key]) || expected[key].length !== 3 || expected[key].some(x => !finite(x)))) fail('Three finite expected coordinate values required: ' + key);
   for (const [type, quantity, count] of [['curve', 'length_mm', 'wire_count'], ['surface', 'area_mm2', 'surface_count']]) {
@@ -114,6 +116,13 @@ export function checkExpectedShape(expected) {
     if (!expected.min_mm || !expected.max_mm || !expected.size_mm || expected.size_mm.some(x => x < 0) || expected.size_mm.filter(x => x > 0).length < (kind === 'surface' ? 2 : 1)) fail('Finite nonempty bounds required for ' + kind);
     if (expected.min_mm.some((x, i) => x > expected.max_mm[i] || Math.abs(expected.max_mm[i] - x - expected.size_mm[i]) > (expected.tolerance_mm ?? 0.001))) fail('Inconsistent expected bounds');
   }
+  if(kind==='helical_solid') {
+    if(expected.body_count!==1||!finite(expected.volume_mm3)||expected.volume_mm3<=0||!finite(expected.tolerance_mm3)||expected.tolerance_mm3<=0)fail('Helical solid requires explicit one-body volume and tolerance');
+    if(['size_mm','min_mm','max_mm'].some(k=>k in expected))fail('Helical solid cannot use padded kernel bounding boxes as an exact oracle');
+    validateHelicalArgs(expected.construction);
+    if(Math.abs(nominalHelixVolumeMm3(expected.construction)-expected.volume_mm3)>1e-6)fail('Helical volume expectation must match independent Pappus nominal volume');
+  } else if('construction' in expected)fail('Helical construction applies only to helical_solid');
+  if('native_body_check_clean' in expected&&(expected.native_body_check_clean!==true||!['solid','helical_solid'].includes(kind)))fail('native_body_check_clean requires true and a solid result');
   if ('normal' in expected && kind !== 'plane') fail('Expected normal applies only to a plane');
   if (kind === 'node' && !expected.point_mm) fail('Node expectation requires point_mm');
   if (kind === 'lcs' && !expected.origin_mm) fail('LCS expectation requires origin_mm');
@@ -134,10 +143,11 @@ function validateSelector(selector) {
 function validateQuery(step, args) {
   if (!queryTools.has(step.tool) || !plain(args) || Object.keys(args).some(key => !['target_ref'].includes(key))) fail('Only explicit context, edges and measurement queries are allowed');
   if (step.id || (step.tool === 'tflex_get_context' && Object.keys(args).length)) fail('Invalid context query');
-  if (step.tool === 'tflex_list_edges') {
-    if (!args.target_ref || args.target_ref.kind !== 'operation') fail('Edge query needs an operation target');
+  if (step.tool === 'tflex_list_edges'||step.tool==='tflex_list_faces') {
+    if (!args.target_ref || args.target_ref.kind !== 'operation') fail('Topology query needs an operation target');
     validateSelector(step.selector);
-  } else if (step.selector) fail('Edge selector applies only to tflex_list_edges');
+    if(step.tool==='tflex_list_faces'&&step.selector.expected_count!==1)fail('Face selector requires expected_count=1 and returns one reference');
+  } else if (step.selector) fail('Topology selector applies only to tflex_list_edges/tflex_list_faces');
   if (step.expected) { if (step.tool !== 'tflex_measure') fail('Expected measurement applies only to tflex_measure'); checkExpectedShape(step.expected); }
 }
 
@@ -159,6 +169,28 @@ export function selectEdges(edges, target, selector) {
   return selected.map(edge => structuredClone(edge.ref));
 }
 
+export function selectFace(faces,target,selector) {
+  validateSelector(selector);if(selector.expected_count!==1)fail('Face selector requires expected_count=1');
+  if(!Array.isArray(faces)||faces.length<1)fail('No faces returned for deterministic selection');
+  const vector=v=>Array.isArray(v)&&v.length===3&&v.every(finite),seen=new Set();
+  for(const face of faces){
+    const ref=face?.ref;
+    if(!ref||ref.kind!=='face'||ref.document_id!==target.document_id||ref.revision!==target.revision||ref.id!==target.id||!Number.isInteger(ref.body_index)||ref.body_index<0||!Number.isInteger(ref.face_index)||ref.face_index<0)fail('Foreign or stale face reference in query result');
+    const key=`${ref.body_index}:${ref.face_index}`;if(seen.has(key))fail('Duplicate face reference');seen.add(key);
+    if(typeof face.surface_type!=='string'||!face.surface_type.trim())fail('Native face surface_type required');
+    if(!['min_mm','max_mm','size_mm'].every(k=>vector(face[k])))fail('Face bounds must contain three finite values');
+    if(face.min_mm.some((v,i)=>v>face.max_mm[i]||face.size_mm[i]<0||Math.abs(face.max_mm[i]-v-face.size_mm[i])>1e-6)||face.size_mm.filter(v=>v>1e-9).length<2)fail('Invalid or inconsistent face bounds');
+    if('plane_normal'in face||'plane_origin_mm'in face){
+      if(!vector(face.plane_normal)||!vector(face.plane_origin_mm)||Math.abs(Math.hypot(...face.plane_normal)-1)>1e-6)fail('Invalid native planar face frame');
+    }
+  }
+  const tolerance=selector.tolerance_mm??.001;
+  const planes=selector.planes.map(p=>{const axis='XYZ'.indexOf(p.axis);return{axis,coordinate:p.side==='min'?Math.min(...faces.map(f=>f.min_mm[axis])):Math.max(...faces.map(f=>f.max_mm[axis]))};});
+  const selected=faces.filter(f=>planes.every(p=>Math.abs(f.min_mm[p.axis]-p.coordinate)<=tolerance&&Math.abs(f.max_mm[p.axis]-p.coordinate)<=tolerance));
+  if(selected.length!==1)fail(`AMBIGUOUS_FACE_SELECTION: expected 1, found ${selected.length}`);
+  return structuredClone(selected[0].ref);
+}
+
 function items(context) { return ['operations', 'profiles', 'sketches', 'nodes', 'planes', 'paths', 'lcss'].flatMap(key => context[key] || []); }
 function createdKind(id, args) {
   const kind = describeOperation(id).result_kind;
@@ -171,6 +203,8 @@ function createdKind(id, args) {
 
 export function validateScenes(input) {
   if (!plain(input) || input.version !== 1 || !Array.isArray(input.scenes) || input.scenes.length < 1 || input.scenes.length > 100) fail('Scene suite version 1 with 1..100 scenes required');
+  if(input.execution_passes!==undefined&&(!Array.isArray(input.execution_passes)||input.execution_passes.length!==1||input.execution_passes[0]!==2||!plain(input.continuation)))fail('A scoped second-pass continuation requires predecessor evidence');
+  if(input.continuation!==undefined&&(!input.execution_passes||!['source_evidence','source_sha256','source_suite'].every(key=>typeof input.continuation[key]==='string'&&input.continuation[key])))fail('Continuation evidence, hash and original suite required');
   const names = new Set();
   for (const scene of input.scenes) {
     identifier(scene.id); if (names.has(scene.id)) fail('Duplicate scene id'); names.add(scene.id);
@@ -186,7 +220,7 @@ export function validateScenes(input) {
       const args = substitute(step.args || {}, scene.parameters || {}, refs, queries);
       if (step.tool) {
         validateQuery(step, args);
-        queries.set(step.key, step.tool === 'tflex_list_edges' ? [{ ...args.target_ref, kind: 'edge', body_index: 0, edge_index: 0 }] : { status: 'succeeded' });
+        queries.set(step.key, step.tool === 'tflex_list_edges' ? [{ ...args.target_ref, kind: 'edge', body_index: 0, edge_index: 0 }] : step.tool==='tflex_list_faces'?{...args.target_ref,kind:'face',body_index:0,face_index:queries.size}:{ status: 'succeeded' });
         continue;
       }
       if (lifecycle.has(step.id) || String(step.id).startsWith('recipe:')) fail('Scene cannot create/open/save documents or execute nested recipes');
@@ -194,6 +228,12 @@ export function validateScenes(input) {
       refs.set(step.key, { document_id: 'preflight', revision: 0, kind: createdKind(step.id, args), id: refs.size + 1 });
     }
     checkExpectedShape(scene.expected);
+    if(scene.expected.kind==='helical_solid') {
+      const step=scene.steps.find(s=>s.key===scene.result_step);
+      if(!step||step.id!=='create_helical_sweep')fail('Helical solid result_step must create_helical_sweep');
+      const args=substitute(step.args||{},scene.parameters||{},new Map(),new Map());
+      if(hashValue(args)!==hashValue(scene.expected.construction))fail('Helical construction must match exact executed step arguments');
+    }
     if (scene.result_step && !refs.has(scene.result_step)) fail('result_step must identify a mutation that creates a measured object');
     if ((scene.expected.kind || 'solid') !== 'solid' && !scene.result_step) fail('Nonvolume scene requires an explicit result_step');
   }
@@ -257,8 +297,12 @@ export function checkMeasurement(actual, expected, label) {
     checks.push({ label, quantity, actual: value, expected: wanted, tolerance, passed });
     if (!passed) fail(`${label}: ${quantity} ${value} differs from ${wanted}`);
   };
+  if(expected.native_body_check_clean===true){
+    if(!Array.isArray(actual.geometry_diagnostics)||actual.geometry_diagnostics.length!==0)fail(label+': native body Check diagnostics missing or nonempty');
+    checks.push({label,quantity:'native_body_check_clean',actual:actual.geometry_diagnostics,expected:[],passed:true});
+  }
   const kind = expected.kind || 'solid';
-  if (expected.kind && actual.result_kind !== kind) fail(label + ': result kind differs from ' + kind);
+  if (expected.kind && actual.result_kind !== (kind==='helical_solid'?'solid':kind)) fail(label + ': result kind differs from ' + kind);
   const coordinates = (key, tolerance = expected.tolerance_mm ?? 0.001) => {
     if (!Array.isArray(actual[key]) || actual[key].length !== 3) fail(label + ': missing ' + key);
     actual[key].forEach((value, i) => check(`${key}[${i}]`, value, expected[key][i], tolerance));
@@ -267,6 +311,12 @@ export function checkMeasurement(actual, expected, label) {
     check('body_count', actual.body_count, expected.body_count);
     check('volume_mm3', actual.volume_mm3, expected.volume_mm3, expected.tolerance_mm3 ?? 0.002);
     coordinates('size_mm'); for (const key of ['min_mm', 'max_mm']) if (expected[key]) coordinates(key);
+  } else if(kind==='helical_solid') {
+    check('body_count',actual.body_count,1);check('volume_mm3',actual.volume_mm3,expected.volume_mm3,expected.tolerance_mm3);
+    const proof=verifyPhysicalHelix(expected.construction,actual.helical_verification);
+    if(proof.status!=='sampled_verified')fail(label+': physical helix unverified: '+proof.error);
+    check('inspection_volume_mm3',proof.actual_volume_mm3,actual.volume_mm3,expected.tolerance_mm3);
+    checks.push({label,quantity:'independent_sampled_world_brep_helix',actual:proof,expected:{threshold_mm:expected.construction.max_sampled_deviation_mm,global_error_bound_mm:null},passed:true});
   } else if (kind === 'node') coordinates('point_mm');
   else if (kind === 'curve' || kind === 'surface') {
     if (actual.volume_applicable !== false) fail(label + ': nonvolume result contract missing');
@@ -306,6 +356,17 @@ export async function runCoverage({ registrationFile, scenesFile, runDirectory, 
   if (identity.pid !== ownership.process_id || identity.start_ticks !== ownership.process_start_ticks || path.resolve(identity.path).toLowerCase() !== path.resolve(ownership.executable_path).toLowerCase() || identity.version !== ownership.tflex_version) fail('Registered owned process was replaced, exited or changed version');
   if (sha(await readFile(ownership.executable_path)) !== ownership.executable_sha256) fail('Registered executable changed after owned launch');
   const sceneBytes = await readFile(scenesFile); const suite = validateScenes(JSON.parse(sceneBytes));
+  let predecessor=null;
+  if(suite.continuation){
+    const proofBytes=await readFile(suite.continuation.source_evidence);if(sha(proofBytes)!==suite.continuation.source_sha256)fail('Continuation predecessor hash changed');
+    predecessor=JSON.parse(proofBytes);const originalBytes=await readFile(suite.continuation.source_suite);if(sha(originalBytes)!==predecessor.suite_sha256)fail('Original continuation suite changed');
+    const original=validateScenes(JSON.parse(originalBytes));
+    for(const scene of suite.scenes){const previous=original.scenes.find(item=>item.id===scene.id);if(!previous||hashValue(previous)!==hashValue(scene))fail('Continuation scene differs from original');
+      if(predecessor.passes?.some(row=>row.key==='2:'+scene.id&&row.status==='passed'))fail('Continuation refuses an already completed second pass');
+      const first=predecessor.passes?.find(row=>row.key==='1:'+scene.id&&row.status==='passed');if(!first||!first.source_closed||!first.reopened_closed)fail('Original independent first pass missing');
+      if(sha(await readFile(first.saved_path))!==first.artifact_sha256)fail('Original first-pass artifact changed');
+    }
+  }
   const sources = sourceFiles || await coverageSourceFiles();
   const sourceHashes = await Promise.all(sources.map(async file => ({ path: path.resolve(file), sha256: sha(await readFile(file)) })));
   const sourceHash = hashValue({ node_version: process.version, sources: sourceHashes }); const suiteHash = sha(sceneBytes);
@@ -402,6 +463,7 @@ export async function runCoverage({ registrationFile, scenesFile, runDirectory, 
     if (state.expected_bridge && state.expected_bridge.sha256 !== expectedBridge.sha256) fail('Bridge build artifact changed; use a new run directory');
     state.expected_bridge = expectedBridge;
     state.loaded_bridge_sha256 = loadedBridgeHash || null;
+    if(predecessor){if(predecessor.loaded_bridge_sha256!==state.loaded_bridge_sha256)fail('Continuation bridge differs from original');state.continuation={...suite.continuation,selected_scene_ids:suite.scenes.map(scene=>scene.id),scope:'remaining_second_passes_only',original_unknown_mutations_unchanged:true};}
     await save();
     if (typeof loadedBridgeHash !== 'string' || !/^[a-f0-9]{64}$/i.test(loadedBridgeHash) || loadedBridgeHash.toLowerCase() !== expectedBridge.sha256) fail('LOADED_BRIDGE_MISMATCH: loaded DLL hash missing or differs from current build artifact; no mutations allowed');
     const observedVersion = connection.tflex_version || connection.versions?.tflex_version;
@@ -413,7 +475,7 @@ export async function runCoverage({ registrationFile, scenesFile, runDirectory, 
     const documents = await read('tflex_list_documents');
     if (!Array.isArray(documents.documents) || documents.documents.some(document => !state.owned_documents.includes(document.document_id))) fail('FOREIGN_DOCUMENT_PRESENT: dedicated test instance must contain no user documents');
     state.status = 'running'; delete state.error; await save();
-    for (let pass = 1; pass <= 2; pass++) for (const scene of suite.scenes) {
+    for (const pass of suite.execution_passes||[1,2]) for (const scene of suite.scenes) {
       const prefix = `${pass}:${scene.id}`;
       readScope = prefix;
       if (state.passes.some(item => item.key === prefix && item.status === 'passed')) continue;
@@ -449,7 +511,7 @@ export async function runCoverage({ registrationFile, scenesFile, runDirectory, 
           if (step.tool) {
             validateQuery(step, args); const answer = await read(step.tool, args, 'scene query: ' + step.key);
             if (step.tool === 'tflex_get_context' && answer.document?.document_id !== documentId) fail('Query returned another document');
-            const selected = step.tool === 'tflex_list_edges' ? selectEdges(answer.edges, args.target_ref, step.selector) : answer;
+            const selected = step.tool === 'tflex_list_edges' ? selectEdges(answer.edges, args.target_ref, step.selector) : step.tool==='tflex_list_faces'?selectFace(answer.faces,args.target_ref,step.selector):answer;
             queries.set(step.key, selected); state.queries ||= {};
             state.queries[prefix + ':' + step.key] = { tool: step.tool, args, result: answer, selected, document_id: documentId, revision: context.document.revision, read_utc: now() };
             if (step.expected) state.checks.push(...checkMeasurement(answer.measurement, step.expected, prefix + ':query:' + step.key));
@@ -462,14 +524,25 @@ export async function runCoverage({ registrationFile, scenesFile, runDirectory, 
         let resultIdentity = null;
         if (scene.result_step) {
           const result = state.mutations[prefix + ':step:' + scene.result_step]?.result; const ref = refs.get(scene.result_step);
-          const kind = scene.expected.kind || 'solid';
+          const kind = scene.expected.kind==='helical_solid'?'solid':(scene.expected.kind || 'solid');
           if (!ref || result?.result_evidence?.verified !== true || result.result_evidence.expected_kind !== kind || result.result_evidence.actual_kind !== kind) fail('Native result evidence is missing or does not match the declared scene kind');
+          if(scene.expected.kind==='helical_solid') {
+            const mutation=state.mutations[prefix+':step:'+scene.result_step];
+            if(hashValue(mutation.request.args)!==hashValue(scene.expected.construction))fail('Executed helical construction changed');
+            const measured=result.measurements?.result?.after||result.measurement;
+            state.checks.push(...checkMeasurement({...measured,helical_verification:result.helical_verification},scene.expected,prefix+':creation'));
+          }
           resultIdentity = { id: ref.id, kind: ref.kind };
         }
         const measuredContext = await contextFor(documentId);
         const selectedResult = resultIdentity ? items(measuredContext).find(item => item.ref?.id === resultIdentity.id && item.ref?.kind === resultIdentity.kind)?.ref : null;
         if (resultIdentity && !selectedResult) fail('Typed result not found in current context');
         const before = await read('tflex_measure', selectedResult ? { target_ref: selectedResult } : {}, 'before-save');
+        if(scene.expected.kind==='helical_solid') {
+          const inspection=await read('tflex_inspect_helix',{target_ref:selectedResult,construction:scene.expected.construction},'before-save helix inspection');
+          if(!inspection.target_ref||hashValue(inspection.target_ref)!==hashValue(selectedResult)||inspection.context?.document?.document_id!==documentId)fail('Helix inspection returned foreign target');
+          before.measurement={...before.measurement,helical_verification:inspection.helical_verification};
+        }
         state.checks.push(...checkMeasurement(before.measurement, scene.expected, prefix + ':before-save'));
         const context = await contextFor(documentId);
         await mutate(prefix + ':save', { id: 'save_document', args: { path: modelPath }, document_id: documentId, expected_revision: context.document.revision });
@@ -494,6 +567,11 @@ export async function runCoverage({ registrationFile, scenesFile, runDirectory, 
         const target = progress.result_identity ? items(reopenedContext).find(item => item.ref?.id === progress.result_identity.id && item.ref?.kind === progress.result_identity.kind)?.ref : null;
         if (progress.result_identity && !target) fail('Persistent typed object identity not found after reopen');
         const after = await read('tflex_measure', target ? { target_ref: target } : {}, 'after-open');
+        if(scene.expected.kind==='helical_solid') {
+          const inspection=await read('tflex_inspect_helix',{target_ref:target,construction:scene.expected.construction},'after-open helix inspection');
+          if(!inspection.target_ref||hashValue(inspection.target_ref)!==hashValue(target)||inspection.context?.document?.document_id!==reopenedId)fail('Helix inspection returned foreign target after reopen');
+          after.measurement={...after.measurement,helical_verification:inspection.helical_verification};
+        }
         state.checks.push(...checkMeasurement(after.measurement, scene.expected, prefix + ':after-open'));
         progress.after_open = after.measurement; progress.reopened_document_id = reopenedId; await save();
         const closeContext = await contextFor(reopenedId);
@@ -506,12 +584,12 @@ export async function runCoverage({ registrationFile, scenesFile, runDirectory, 
       state.passes = state.passes.filter(item => item.key !== prefix); state.passes.push(row); await save();
     }
     for (const scene of suite.scenes) {
-      const passes = state.passes.filter(item => item.scene_id === scene.id && item.status === 'passed');
+      const passes = [...(predecessor?[predecessor.passes.find(item=>item.key==='1:'+scene.id)]:[]),...state.passes.filter(item => item.scene_id === scene.id && item.status === 'passed')];
       if (passes.length !== 2 || passes[0].document_id === passes[1].document_id) fail('Two independent document passes were not confirmed');
       const equivalent = (scene.expected.kind || 'solid') === 'solid' ? { ...scene.expected, body_count: passes[0].after_open.body_count, volume_mm3: passes[0].after_open.volume_mm3, size_mm: passes[0].after_open.size_mm } : scene.expected;
       state.checks.push(...checkMeasurement(passes[1].after_open, equivalent, scene.id + ':independent-pass-equivalence'));
     }
-    state.status = 'passed'; state.finished_utc = now(); await save();
+    state.status = predecessor?'continued':'passed'; state.finished_utc = now(); await save();
   } catch (error) {
     if (state) { if (state.status !== 'outcome_unknown') state.status = 'failed'; state.error = error.message; state.updated_utc = now(); await save(); }
     else throw error;
@@ -534,7 +612,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   } else if (flag !== '--run-owned' || !registrationFile || !scenesFile || !runDirectory) {
     console.error('Usage: node scripts/coverage-runner.mjs --launch-owned <TFlexCad.exe> <owned-instance.json>\nThen: node scripts/coverage-runner.mjs --run-owned <owned-instance.json> <scenes.json> <run-directory>'); process.exitCode = 2;
   } else {
-    try { const result = await runCoverage({ registrationFile, scenesFile, runDirectory }); console.log(JSON.stringify({ status: result.status, run_id: result.run_id, evidence: path.resolve(runDirectory, 'evidence.json') })); if (result.status !== 'passed') process.exitCode = 1; }
+    try { const result = await runCoverage({ registrationFile, scenesFile, runDirectory }); console.log(JSON.stringify({ status: result.status, run_id: result.run_id, evidence: path.resolve(runDirectory, 'evidence.json') })); if (!['passed','continued'].includes(result.status)) process.exitCode = 1; }
     catch (error) { console.error(error.message); process.exitCode = 1; }
   }
 }

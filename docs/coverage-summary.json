@@ -3,9 +3,9 @@
   "summary": {
     "total_symbols": 17929,
     "by_status": {
-      "documented": 13371,
-      "candidate": 4472,
-      "implemented_unverified": 56,
+      "documented": 13363,
+      "candidate": 4453,
+      "implemented_unverified": 83,
       "partially_verified": 0,
       "verified": 0,
       "blocked": 30,
@@ -72,7 +72,7 @@
     }
   },
   "provenance": {
-    "generated_utc": "2026-11-08T13:35:19.117Z",
+    "generated_utc": "2026-11-08T15:35:19.416Z",
     "inputs": [
       {
         "path": "D:\\progs\\API TFLEX\\tflex_api\\llm\\symbols.jsonl",
@@ -86,8 +86,8 @@
       },
       {
         "path": "C:\\Users\\Vova\\Documents\\Codex\\2026-11-08\\yfq-2\\outputs\\TflexAssistant\\mcp\\catalog.mjs",
-        "sha256": "f1505fc15b9f19a08773d41790d5a63e045e1b37dca2f2878bf907b81524195e",
-        "bytes": 32101
+        "sha256": "449fc595dc740ee39b4c96fb4963fc2241872d1b74d596d06c0116325c00a37c",
+        "bytes": 34576
       },
       {
         "path": "C:\\Users\\Vova\\Documents\\Codex\\2026-11-08\\yfq-2\\outputs\\TflexAssistant\\mcp\\coverage.mjs",
@@ -227,9 +227,9 @@
     "geometry_helper": 1363
   },
   "statuses": {
-    "documented": 13371,
-    "candidate": 4472,
-    "implemented_unverified": 56,
+    "documented": 13363,
+    "candidate": 4453,
+    "implemented_unverified": 83,
     "partially_verified": 0,
     "verified": 0,
     "blocked": 30,
