@@ -6,6 +6,7 @@ import subprocess
 import threading
 import time
 import tomllib
+import re
 from pathlib import Path
 from progress import event, stage_label, safe
 
@@ -19,7 +20,10 @@ def inherited_mcp_overrides(config_home):
         if not isinstance(names,dict):raise ValueError('mcp_servers must be a table')
     except (OSError,ValueError):
         raise RuntimeError('Не удалось прочитать список MCP из конфигурации Codex; запуск чата остановлен.') from None
-    return {'mcp_servers.'+json.dumps(name)+'.enabled':False for name in names if name!='tflex'}
+    # CLI -c splits dotted keys literally; quoted segments become part of the name.
+    if any(not re.fullmatch(r'[A-Za-z0-9_-]+',name) for name in names):
+        raise RuntimeError('Имя MCP содержит неподдерживаемые символы; безопасная изоляция Codex невозможна.')
+    return {'mcp_servers.'+name+'.enabled':False for name in names if name!='tflex'}
 
 
 class CodexSession:
@@ -123,11 +127,12 @@ class CodexSession:
     def list_models(self):
         if not self.proc:self._launch()
         if self.models is None:
-            self.models=[];cursor=None
+            models=[];cursor=None
             while True:
                 response=self.request('model/list',{'cursor':cursor,'limit':100})
-                self.models.extend(response.get('data',[]));cursor=response.get('nextCursor')
+                models.extend(response.get('data',[]));cursor=response.get('nextCursor')
                 if not cursor:break
+            self.models=models
         return self.models
 
     def start(self):

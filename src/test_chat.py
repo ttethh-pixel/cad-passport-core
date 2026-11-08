@@ -66,15 +66,26 @@ class Tests(unittest.TestCase):
         m.call('tools/call',{'name':'tflex_run','arguments':{'id':'create_document','operation_id':'new-document'}})
         self.assertEqual(len(questions),1);self.assertIn('новую деталь',questions[0][0])
         self.assertEqual(m.mcp.calls[-1]['arguments']['id'],'create_document');m.close()
+    def test_model_list_failure_does_not_cache_empty(self):
+        from codex_session import CodexSession
+        session=CodexSession({},None,None,lambda *x:None)
+        session.proc=object()
+        def failed(*args):raise RuntimeError('temporary failure')
+        session.request=failed
+        with self.assertRaises(RuntimeError):session.list_models()
+        self.assertIsNone(session.models)
+        session.request=lambda *args:{'data':[{'id':'available-model'}]}
+        self.assertEqual(session.list_models(),[{'id':'available-model'}])
+
     def test_codex_inherited_servers_disabled(self):
         from codex_session import inherited_mcp_overrides
         with tempfile.TemporaryDirectory() as folder:
             path=Path(folder)/'config.toml'
             path.write_text('[mcp_servers.kompas]\ncommand="kompas"\n[mcp_servers.tflex-codex]\ncommand="node"\n[mcp_servers.tflex]\ncommand="proxy"\n',encoding='utf-8')
             overrides=inherited_mcp_overrides(folder)
-            self.assertFalse(overrides['mcp_servers."kompas".enabled'])
-            self.assertFalse(overrides['mcp_servers."tflex-codex".enabled'])
-            self.assertNotIn('mcp_servers."tflex".enabled',overrides)
+            self.assertFalse(overrides['mcp_servers.kompas.enabled'])
+            self.assertFalse(overrides['mcp_servers.tflex-codex.enabled'])
+            self.assertNotIn('mcp_servers.tflex.enabled',overrides)
             path.write_text('not valid toml [',encoding='utf-8')
             with self.assertRaises(RuntimeError):inherited_mcp_overrides(folder)
     def test_progress_and_redaction(self):
