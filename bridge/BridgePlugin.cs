@@ -84,11 +84,11 @@ namespace TflexCodexBridge {
    var start=new ProcessStartInfo(Path.Combine(root,"python","pythonw.exe"),"\""+Path.Combine(root,"src","app.py")+"\" --tflex-pid "+Process.GetCurrentProcess().Id);start.WorkingDirectory=root;start.UseShellExecute=false;start.CreateNoWindow=true;Process.Start(start);
   }
   protected override void OnUpdateCommand(TFlex.Command.CommandUI ui){if(ui!=null&&ui.ID==1)ui.Enable(true);}
-  protected override void ObjectCreatedEventHandler(ObjectEventArgs a){TraceRevisionEvent("ObjectCreated",()=>{if(engineering!=null)engineering.Touch(a.Object.Document);});}
-  protected override void ObjectChangedEventHandler(ObjectEventArgs a){TraceRevisionEvent("ObjectChanged",()=>{if(engineering!=null)engineering.Touch(a.Object.Document);});}
-  protected override void DeletingObjectEventHandler(ObjectEventArgs a){TraceRevisionEvent("DeletingObject",()=>{if(engineering!=null)engineering.Touch(a.Object.Document);});}
-  protected override void AfterUndoActionEventHandler(DocumentEventArgs a){TraceRevisionEvent("AfterUndoAction",()=>{if(engineering!=null)engineering.Touch(a.Document);});}
-  protected override void DocumentRegeneratedEventHandler(RegenerateDocumentEventArgs a){TraceRevisionEvent("DocumentRegenerated",()=>{if(engineering!=null)engineering.Touch(a.Document);});}
+  protected override void ObjectCreatedEventHandler(ObjectEventArgs a){TraceRevisionEvent("ObjectCreated",()=>{if(engineering!=null)engineering.Touch(a.Object.Document,"ObjectCreated");});}
+  protected override void ObjectChangedEventHandler(ObjectEventArgs a){TraceRevisionEvent("ObjectChanged",()=>{if(engineering!=null)engineering.Touch(a.Object.Document,"ObjectChanged");});}
+  protected override void DeletingObjectEventHandler(ObjectEventArgs a){TraceRevisionEvent("DeletingObject",()=>{if(engineering!=null)engineering.Touch(a.Object.Document,"DeletingObject");});}
+  protected override void AfterUndoActionEventHandler(DocumentEventArgs a){TraceRevisionEvent("AfterUndoAction",()=>{if(engineering!=null)engineering.Touch(a.Document,"AfterUndoAction");});}
+  protected override void DocumentRegeneratedEventHandler(RegenerateDocumentEventArgs a){TraceRevisionEvent("DocumentRegenerated",()=>{if(engineering!=null)engineering.Touch(a.Document,"DocumentRegenerated");});}
   protected override void OnExiting(CancelEventArgs e) {if(server!=null)server.Dispose();if(dispatcher!=null)dispatcher.Dispose();if(registry!=null&&File.Exists(registry))File.Delete(registry);base.OnExiting(e);}
  }
 }

@@ -17,7 +17,7 @@ import { saveCandidate, listCandidates } from './recipes.mjs';
 import {findRecipeGuides,describeRecipeGuide} from './recipe-guides.mjs';
 import { searchInventory } from './inventory.mjs';
 import { listWorkflows, describeWorkflow, loadWorkflow } from './workflows.mjs';
-import { docsTools, callDocsTool } from './tflex-docs.js';
+import { docsTools, callDocsTool, configureDocsFromConnect } from './tflex-docs.js';
 
 const data=process.env.TFLEX_ASSISTANT_DATA || path.join(process.env.LOCALAPPDATA||os.tmpdir(),'TflexAssistant');
 const object={type:'object',additionalProperties:false};
@@ -98,7 +98,9 @@ async function connect(pid){
     await writeFile(statePath,JSON.stringify({session_id:session}));
     try{for(const line of (await readFile(path.join(folder,'client-journal.jsonl'),'utf8')).trim().split('\n')){if(line){const row=JSON.parse(line);records.set(row.operation_id,row);}}}catch(e){if(e.code!=='ENOENT')throw e;}
     for(const [id,row] of records)if(['running','outcome_unknown'].includes(row.status))unknown.add(id);
-    return await post({action:'connect'},Number(process.env.TFLEX_CONNECT_TIMEOUT_MS||5000));
+    const result=await post({action:'connect'},Number(process.env.TFLEX_CONNECT_TIMEOUT_MS||5000));
+    if(result?.status==='succeeded'){try{configureDocsFromConnect(result);}catch{/* Documentation setup cannot fail a native connect. */}}
+    return result;
   }catch(e){await unlink(lockPath).catch(()=>{});connection=null;lockPath=null;throw e;}
 }
 async function status(id,reconcile=false){

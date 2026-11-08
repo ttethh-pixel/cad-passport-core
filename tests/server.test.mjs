@@ -25,7 +25,7 @@ async function fixture(t, timeout = 1000) {
         res.writeHead(409); res.end(JSON.stringify({ error: 'SESSION_BUSY' })); return;
       }
       state.owner = args.session_id;
-      result = { status: 'succeeded', pid: process.pid, instance_id: 'test-instance', session_id: state.owner, documents: [] };
+      result = { status: 'succeeded', pid: process.pid, instance_id: 'test-instance', session_id: state.owner, documents: [], versions: state.versions };
     } else if (args.action === 'disconnect') {
       state.owner = null; result = { status: 'succeeded' };
     } else if (args.action === 'run' && args.id !== 'create_document' &&
@@ -47,8 +47,8 @@ async function fixture(t, timeout = 1000) {
   await mkdir(path.join(folder, 'instances'), { recursive: true });
   await writeFile(path.join(folder, 'instances', `${process.pid}.json`), JSON.stringify({ pid: process.pid, instance_id: 'test-instance', secret: 'test-secret', url: `http://127.0.0.1:${bridge.address().port}/command` }));
   const clients = [];
-  const create = async () => {
-    const client = new McpClient(serverPath, { env: { TFLEX_ASSISTANT_DATA: folder, TFLEX_TIMEOUT_MS: String(timeout) } });
+  const create = async (extraEnv = {}) => {
+    const client = new McpClient(serverPath, { env: { TFLEX_ASSISTANT_DATA: folder, TFLEX_TIMEOUT_MS: String(timeout), ...extraEnv } });
     clients.push(client); await client.initialize(); return client;
   };
   t.after(async () => {
@@ -56,8 +56,32 @@ async function fixture(t, timeout = 1000) {
     bridge.closeAllConnections(); await new Promise(resolve => bridge.close(resolve));
     await rm(folder, { recursive: true, force: true });
   });
-  return { create, state, rows };
+  return { create, state, rows, folder };
 }
+
+test('authenticated connect configures local docs, reconnect clears unsupported metadata, search never connects', async t => {
+  const f = await fixture(t);
+  const api = path.join(f.folder, 'API');
+  await mkdir(api);
+  await writeFile(path.join(api, 'probe.xml'), '<member name="T:ConnectedDocsProbe">unique-connect-docs</member>');
+  f.state.versions = {bridge_loaded_path: path.join(f.folder, 'Program', 'Bridge.dll')};
+  const c = await f.create({TFLEX_DOCS_ROOTS: '', TFLEX_ROOT: '', TFLEX_EXE_PATH: '', TFLEX_API_ROOT: ''});
+  const before = await c.tool('tflex_docs', {action: 'search', query: 'unique-connect-docs'});
+  assert.equal(before.documentation.discovery, 'not_connected');
+  assert.equal(f.state.requests.length, 0);
+  await c.tool('tflex_connect', {process_id: process.pid});
+  const found = await c.tool('tflex_docs', {action: 'lookup', query: 'ConnectedDocsProbe'});
+  assert.equal(found.count, 1);
+  assert.equal(found.results[0].path, path.join(api, 'probe.xml'));
+  assert.equal(found.documentation.discovery, 'bridge_program');
+  await c.tool('tflex_disconnect', {});
+  f.state.versions = {bridge_loaded_path: path.join(f.folder, 'other', 'Bridge.dll')};
+  assert.equal((await c.tool('tflex_connect', {process_id: process.pid})).status, 'succeeded');
+  const reset = await c.tool('tflex_docs', {action: 'list_files', limit: 1});
+  assert.equal(reset.documentation.discovery, 'bridge_program_unavailable');
+  assert.ok(!reset.roots.includes(api));
+  assert.equal(f.state.mutations, 0);
+});
 
 test('MCP publishes catalog and validates UUID before reaching CAD', async t => {
   const f = await fixture(t); const c = await f.create();

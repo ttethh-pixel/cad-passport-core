@@ -64,7 +64,16 @@ namespace TflexCodexBridge {
       var r=list.Cast<object>().Select(x=>Convert.ToDouble(x,CultureInfo.InvariantCulture)).ToArray();
       if(r.Length!=3||r.Any(x=>double.IsNaN(x)||double.IsInfinity(x)))throw new ArgumentException(k+": three finite values expected");return r;
     }
-    public void Touch(Document d) {if(d!=null&&revisions.ContainsKey(d))revisions[d]++;}
+    RollbackProof.Ownership rollbackTransaction;
+    sealed class RollbackBinding {
+      public Dictionary<string,object> Reference;public ModelObject Object;public bool Measure;
+    }
+    public void Touch(Document d,string source="bridge") {
+      if(d!=null&&revisions.ContainsKey(d)){
+        long previous=revisions[d];revisions[d]++;
+        if(rollbackTransaction!=null)rollbackTransaction.Observe(d,previous,revisions[d],source);
+      }
+    }
     public Dictionary<string,object> ReadStatus(Dictionary<string,object> a) {
       Auth(a);var statusJson=new JavaScriptSerializer { MaxJsonLength=16*1024*1024 };string id=S(a,"operation_id");Dictionary<string,object> last=null;
       if(File.Exists(JournalPath)) {
@@ -94,6 +103,7 @@ namespace TflexCodexBridge {
         return D("status","succeeded","instance_id",Instance,"session_id",owner,"pid",Process.GetCurrentProcess().Id,"documents",ListDocs(),"versions",VersionInfo());
       }
       Auth(a);
+      if(rollbackTransaction!=null)throw new InvalidOperationException("NATIVE_TRANSACTION_REENTRANT_CALL");
       if(action=="ui_status") {
         var tabs=new List<object>();var window=TFlex.Application.ActiveMainWindow;
         if(window!=null&&window.RibbonBar!=null)foreach(RibbonTab tab in window.RibbonBar.Tabs){
@@ -217,11 +227,11 @@ namespace TflexCodexBridge {
     }
     static string ExpectedResultKind(string operation,ModelObject selected) {
       switch(operation) {
-        case "create_document":case "open_document":case "save_document":case "close_test_document":case "activate_test_document":return "document";
+        case "create_document":case "open_document":case "save_document":case "close_test_document":case "activate_test_document":case "regenerate_document":return "document";
         case "create_block":case "create_cylinder":case "create_cone":case "extrude":case "boolean":case "hole":
         case "fillet_edges":case "chamfer_edges":case "create_spiral":
         case "create_sphere":case "create_torus":case "revolve_profile":case "sweep_profile":case "loft_profiles":case "create_helical_sweep":
-        case "shell_body":case "cut_by_plane":case "taper_face":return "solid";
+        case "shell_body":case "cut_by_plane":case "taper_face":case "linear_array":case "mirror_operation":return "solid";
         case "create_polygon_profile":case "create_rectangle_profile":case "create_circle_profile":return "profile";
         case "create_polyline_path":return "curve";
         case "create_lcs_plane":return "plane";
@@ -384,28 +394,55 @@ namespace TflexCodexBridge {
       if(!Guid.TryParse(id,out guid)||guid.ToString()!=id.ToLowerInvariant()||id[14]!='4')throw new ArgumentException("UUID v4 required");
       Dictionary<string,object> previous;
       if(journal.TryGetValue(id,out previous)){if(S(previous,"bridge_hash")!=bridgeHash)throw new InvalidOperationException("IDEMPOTENCY_CONFLICT");return previous;}
-      if(journal.Values.Any(r=>(string)r["status"]=="running"||(string)r["status"]=="outcome_unknown"))throw new InvalidOperationException("OUTCOME_UNKNOWN: unresolved mutation blocks further changes");
+      if(journal.Values.Any(r=>RollbackProof.BlocksMutation((string)r["status"])))throw new InvalidOperationException("OUTCOME_UNKNOWN: unresolved mutation blocks further changes");
       var args=Obj(a,"args")??new Dictionary<string,object>();
       var preparedHelix=operation=="create_helical_sweep"?HelicalGeometry.PrepareArguments(args):null;
       Document d=operation=="create_document"||operation=="open_document"?null:Require();
       if(d!=null&&(S(a,"document_id")!=Register(d)||N(a,"expected_revision",-1)!=revisions[d]))throw new InvalidOperationException("REVISION_MISMATCH");
+      long preflightRevision=d==null?0:revisions[d];
       var row=D("operation_id",id,"request_hash",hash,"bridge_hash",bridgeHash,"id",operation,"status","running","instance_id",Instance,"time",DateTime.UtcNow.ToString("o"),"document_before",d==null?null:DocInfo(d),"args",args);
       ModelObject targetBefore=null,toolBefore=null;
       var targetReference=Obj(args,"target_ref")??Obj(args,"profile_ref")??Obj(args,"path_ref")??Obj(args,"lcs_ref");var toolReference=Obj(args,"tool_ref");
+      object targetMeasurement=null,toolMeasurement=null;string expectedResult=null;var initialInputs=new List<object>();
+      var scoped=D("target",D("before",null),"tool",D("before",null));
+      row["measurements"]=scoped;
+      Record(row);bool started=false,committed=false,regenerateEntered=false,regenerateReturned=false;RollbackProof.Snapshot rollbackBefore=null;RollbackProof.Ownership transaction=null;var rollbackBindings=new List<RollbackBinding>();
+      try {
+      // This cache exists only for this preflight, and is cleared before any mutation.
+      var inputCache=new Dictionary<string,Dictionary<string,object>>();
+      Func<Dictionary<string,object>,string,Dictionary<string,object>> measureInput=(reference,scope)=>
+        GeometrySafety.CachedInputMeasurement(inputCache,reference,scope,r=>MeasureSelected(d,Resolve(r),r,"input"));
       if(d!=null&&targetReference!=null)targetBefore=Resolve(targetReference);
       if(d!=null&&toolReference!=null)toolBefore=Resolve(toolReference);
-      string expectedResult=ExpectedResultKind(operation,targetBefore);
+      expectedResult=ExpectedResultKind(operation,targetBefore);
       row["expected_result_kind"]=expectedResult;
-      object targetMeasurement=targetBefore==null?null:MeasureSelected(d,targetBefore,targetReference,"target");
-      object toolMeasurement=toolBefore==null?null:MeasureSelected(d,toolBefore,toolReference,"tool");
-      var scoped=D("target",D("before",targetMeasurement),"tool",D("before",toolMeasurement));
+      targetMeasurement=targetBefore==null?null:measureInput(targetReference,"target");
+      toolMeasurement=toolBefore==null?null:measureInput(toolReference,"tool");
+      if(targetMeasurement!=null)initialInputs.Add(targetMeasurement);if(toolMeasurement!=null)initialInputs.Add(toolMeasurement);
+      scoped["target"]=D("before",targetMeasurement);scoped["tool"]=D("before",toolMeasurement);
       if(operation=="boolean"&&args.ContainsKey("tool_refs")) {
-        var measuredTools=new List<object>();foreach(Dictionary<string,object> reference in (IEnumerable)args["tool_refs"])measuredTools.Add(MeasureSelected(d,Resolve(reference),reference,"tool"));
+        var measuredTools=new List<object>();foreach(Dictionary<string,object> reference in (IEnumerable)args["tool_refs"])measuredTools.Add(measureInput(reference,"tool"));initialInputs.AddRange(measuredTools);
         scoped["tools"]=D("before",measuredTools.ToArray());
       }
       row["measurements"]=scoped;row["before_selected"]=D("target",targetMeasurement,"tool",toolMeasurement);
-      Record(row);bool started=false,committed=false;
-      try {
+      // Explicit recovery bypass; save of an invalid diagnostic document also remains allowed.
+      row["source_preflight"]=operation=="regenerate_document"?"bypassed_explicit_recovery":operation=="save_document"?"bypassed_diagnostic_save":"measured_inputs";
+      if(d!=null&&operation!="regenerate_document"&&operation!="save_document") {
+        if(initialInputs.Any(m=>GeometrySafety.InvalidInput(m as Dictionary<string,object>))){row["error_code"]="SOURCE_GEOMETRY_INVALID";throw new InvalidOperationException("SOURCE_GEOMETRY_INVALID");}
+        var inputs=new List<object>();row["input_measurements"]=inputs;
+        foreach(var reference in GeometrySafety.InputReferences(args)) {
+          var measured=measureInput(reference,"input");inputs.Add(measured);
+          if(GeometrySafety.InvalidInput(measured)){row["error_code"]="SOURCE_GEOMETRY_INVALID";throw new InvalidOperationException("SOURCE_GEOMETRY_INVALID");}
+          // A topological reference can look valid while its owning solid has missing geometry.
+          if(S(reference,"kind")=="face"||S(reference,"kind")=="edge") {
+            var ownerRef=GeometrySafety.OwnerReference(reference);
+            var ownerMeasurement=measureInput(ownerRef,"input_owner");inputs.Add(ownerMeasurement);
+            if(GeometrySafety.InvalidInput(ownerMeasurement)){row["error_code"]="SOURCE_GEOMETRY_INVALID";throw new InvalidOperationException("SOURCE_GEOMETRY_INVALID");}
+          }
+        }
+      }
+      Record(row); // Persist selected-input facts before any native mutation.
+      inputCache.Clear();measureInput=null; // Never retain/reuse input facts across a mutation or dispatcher turn.
         ModelObject created=null;Operation generatedTool=null;object before=null;
         if(operation=="create_document"){d=TFlex.Application.NewDocument(true,true);Register(d);ownedDocuments[d]=owner;pinned=d;committed=true;}
         else if(operation=="open_document"){d=OpenWithOwnership(S(args,"path"));pinned=d;committed=true;}
@@ -430,12 +467,54 @@ namespace TflexCodexBridge {
           d.Activate();committed=true;Touch(d);
         }
         else if(operation=="save_document") {string p=S(args,"path");if(String.IsNullOrEmpty(p)&&String.IsNullOrEmpty(d.FileName))throw new ArgumentException("A path is required for an unsaved document");bool ok=String.IsNullOrEmpty(p)?d.Save():d.SaveAs(p);if(!ok)throw new IOException("Save returned false");committed=true;RememberOwnedSave(d);}
+        else if(operation=="regenerate_document") {
+          // Installed TFlexAPI.xml: Regenerate3D (33199), Regenerate(RegenerateOptions) (33147).
+          string mode=GeometrySafety.RegenerationMode(args);
+          row["native_regeneration_mode"]=mode;row["native_call_returned"]=false;
+          try{before=Measure(d,null);}catch(Exception measurement){before=D("valid",false,"measurement_error",measurement.Message,"scope","model");}
+          row["before"]=before;row["partial_changes_possible"]=true;
+          var fullOptions=mode=="full"?new RegenerateOptions{Full=true,NotifyPlugins=false,Projections=false,UpdateAllLinks=false,UpdateProductStructures=false,UpdateBillOfMaterials=false,UpdateDrawingViews=false,UpdateSymbols=false}:null;
+          Record(row);
+          if(d.IsDisposed||!Object.ReferenceEquals(pinned,d)||!GeometrySafety.RevisionMatches(preflightRevision,revisions[d])){row["error_code"]="REVISION_MISMATCH_AFTER_PREFLIGHT";throw new InvalidOperationException("REVISION_MISMATCH_AFTER_PREFLIGHT");}
+          regenerateEntered=true;committed=true;
+          if(mode=="3d")row["native_regenerate3d_result"]=d.Regenerate3D();
+          else d.Regenerate(fullOptions); // void: normal return is not a native boolean success claim.
+          regenerateReturned=true;row["native_call_returned"]=true;
+          Touch(d); // Revisions and context must describe the post-call document, even on false.
+        }
         else {
-          before=Measure(d,null);d.BeginChanges("Tflex Assistant: "+operation);started=true;
+          before=Measure(d,null);row["before"]=before;scoped["model"]=D("before",before);
+          if(GeometrySafety.BuilderHasInvalidModel(operation,before as Dictionary<string,object>)){
+            row["error_code"]="MODEL_GEOMETRY_INVALID";throw new InvalidOperationException("MODEL_GEOMETRY_INVALID");
+          }
+          transaction=new RollbackProof.Ownership(d,Instance,owner,id,Register(d),preflightRevision);
+          if(rollbackTransaction!=null)throw new InvalidOperationException("NATIVE_TRANSACTION_ALREADY_RUNNING");
+          rollbackTransaction=transaction;
+          foreach(var reference in GeometrySafety.InputReferences(args)) {
+            rollbackBindings.Add(new RollbackBinding {Reference=new Dictionary<string,object>(reference),Object=Resolve(reference),Measure=true});
+            if(S(reference,"kind")=="face"||S(reference,"kind")=="edge"){
+              var ownerReference=GeometrySafety.OwnerReference(reference);
+              rollbackBindings.Add(new RollbackBinding {Reference=ownerReference,Object=Resolve(ownerReference),Measure=true});
+            }
+          }
+          // Preserve object identity even for unselected context entries; matching IDs alone cannot prove restoration.
+          var contextObjects=Document3D.GetOperations(d).Cast<ModelObject>().Concat(Document3D.GetProfiles(d)).Concat(Document3D.GetNodes3D(d)).Concat(Document3D.GetWorkplanes(d)).Concat(Document3D.GetPaths3D(d)).Concat(Document3D.GetLCSs(d));
+          foreach(var value in contextObjects)rollbackBindings.Add(new RollbackBinding {Reference=Ref(value,ReferenceKind(value)),Object=value,Measure=false});
+          rollbackBefore=CaptureRollbackSnapshot(d,transaction,rollbackBindings,false,row,"rollback_before");
+          Record(row); // The actual restoration baseline is durable before BeginChanges.
+          if(d.IsDisposed||!Object.ReferenceEquals(pinned,d)||!GeometrySafety.RevisionMatches(preflightRevision,revisions[d])){row["error_code"]="REVISION_MISMATCH_AFTER_PREFLIGHT";throw new InvalidOperationException("REVISION_MISMATCH_AFTER_PREFLIGHT");}
+          transaction.NativePhase="build";
+          d.BeginChanges("Tflex Assistant: "+operation);started=true;
           created=Build(d,operation,args,out generatedTool);
-          var end=d.EndChanges();started=false;if(end.ToString()!="OK")throw new InvalidOperationException("END_CHANGES_"+end);committed=true;Touch(d);
+          var end=d.EndChanges();started=false;if(end.ToString()!="OK")throw new InvalidOperationException("END_CHANGES_"+end);committed=true;Touch(d);transaction.NativePhase=null;
         }
         row["status"]="succeeded";row["document_after"]=DocInfo(d);row["context"]=Context();row["before"]=before;row["measurement"]=Measure(d,null);
+        string modelError=created==null?null:GeometrySafety.AfterMutationError(expectedResult,before as Dictionary<string,object>,row["measurement"] as Dictionary<string,object>);
+        if(modelError!=null) {
+          row["status"]="verification_failed";row["error_code"]=modelError;
+          row["model_evidence"]=D("scope","model","verified",false,"error_code",modelError);
+          row["geometry_error"]=modelError+": whole-model native geometry diagnostics are present after builder; result-scoped validity does not establish model preservation. Changes may be committed.";
+        }
         if(created!=null)row["created_ref"]=Ref(created,ReferenceKind(created));
         var evidence=ResultEvidence(expectedResult,created,d);row["result_evidence"]=evidence;
         scoped["model"]=D("before",before,"after",row["measurement"]);
@@ -453,6 +532,10 @@ namespace TflexCodexBridge {
         if(!(bool)evidence["verified"]) {
           row["status"]="verification_failed";row["geometry_error"]="Result does not satisfy its declared geometry kind; model may have changed. Do not repeat blindly.";
         }
+        if(operation=="regenerate_document"&&row.ContainsKey("native_regenerate3d_result")&&!Convert.ToBoolean(row["native_regenerate3d_result"])) {
+          row["status"]=GeometrySafety.RegenerationStatus(true,false);evidence["verified"]=false;
+          row["geometry_error"]="REGENERATION_RETURNED_FALSE: result is unconfirmed; partial changes are possible. Inspect current state; no specific cause is established. Do not repeat blindly.";
+        }
         var expected=Obj(args,"expected");
         if(expected!=null) {
           var measured=(Dictionary<string,object>)row["measurement"];var checks=new List<object>();bool valid=true;
@@ -461,24 +544,65 @@ namespace TflexCodexBridge {
           if(expected.ContainsKey("size_mm")){var want=Vec(expected,"size_mm");var actual=(double[])measured["size_mm"];double tol=N(expected,"tolerance_mm",0.001);bool pass=Enumerable.Range(0,3).All(i=>Math.Abs(want[i]-actual[i])<=tol);valid&=pass;checks.Add(D("quantity","size_mm","expected",want,"actual",actual,"tolerance",tol,"passed",pass));}
           if(expected.ContainsKey("volume_delta_mm3")&&before!=null){double delta=(double)measured["volume_mm3"]-(double)((Dictionary<string,object>)before)["volume_mm3"];double want=N(expected,"volume_delta_mm3"),tol=N(expected,"tolerance_mm3",0.001);bool pass=Math.Abs(delta-want)<=tol;valid&=pass;checks.Add(D("quantity","volume_delta_mm3","actual",delta,"expected",want,"passed",pass));}
           foreach(Dictionary<string,object> check in checks)check["scope"]="model";
-          var resultMetrics=(Dictionary<string,object>)resultMeasurement;
+          var resultMetrics=operation=="regenerate_document"?measured:(Dictionary<string,object>)resultMeasurement;string metricScope=operation=="regenerate_document"?"model":"result";
           foreach(string quantity in new[]{"length_mm","area_mm2"})if(expected.ContainsKey(quantity)) {
             double want=N(expected,quantity),tol=N(expected,quantity=="area_mm2"?"tolerance_mm2":"tolerance_mm",0.001);object actualValue;
             bool available=resultMetrics.TryGetValue(quantity,out actualValue)&&actualValue!=null;double actual=available?Convert.ToDouble(actualValue):double.NaN;
             bool pass=available&&!double.IsNaN(actual)&&!double.IsInfinity(actual)&&Math.Abs(actual-want)<=tol;valid&=pass;
-            checks.Add(D("quantity",quantity,"scope","result","expected",want,"actual",available?actualValue:null,"tolerance",tol,"passed",pass));
+            checks.Add(D("quantity",quantity,"scope",metricScope,"expected",want,"actual",available?actualValue:null,"tolerance",tol,"passed",pass));
           }
           foreach(string quantity in new[]{"min_mm","max_mm","origin_mm"})if(expected.ContainsKey(quantity)) {
             var want=Vec(expected,quantity);object actualValue;bool available=resultMetrics.TryGetValue(quantity,out actualValue)&&actualValue is double[];var actual=available?(double[])actualValue:null;double tol=N(expected,"tolerance_mm",0.001);
-            bool pass=available&&Enumerable.Range(0,3).All(i=>Math.Abs(want[i]-actual[i])<=tol);valid&=pass;checks.Add(D("quantity",quantity,"scope","result","expected",want,"actual",actual,"tolerance",tol,"passed",pass));
+            bool pass=available&&Enumerable.Range(0,3).All(i=>Math.Abs(want[i]-actual[i])<=tol);valid&=pass;checks.Add(D("quantity",quantity,"scope",metricScope,"expected",want,"actual",actual,"tolerance",tol,"passed",pass));
           }
           row["checks"]=checks;if(!valid)row["status"]="verification_failed";
         }
       } catch(Exception e) {
         row["error"]=D("type",e.GetType().Name,"message",e.Message);row["status"]=committed?"committed_unverified":"failed";
-        if(started){try{d.CancelChanges();row["rollback"]="completed";Touch(d);}catch(Exception rollback){row["rollback"]="unknown";row["rollback_error"]=rollback.Message;row["status"]="outcome_unknown";}}
+        if(e.Data.Contains("source_after_internal_regeneration")){row["error_code"]="SOURCE_GEOMETRY_INVALID_AFTER_INTERNAL_REGENERATION";row["source_after_internal_regeneration"]=e.Data["source_after_internal_regeneration"];}
+        if(committed&&row.ContainsKey("model_evidence"))row["status"]="verification_failed"; // Preserve already measured model failure if later result inspection throws.
+        if(regenerateEntered&&!regenerateReturned){row["status"]=GeometrySafety.RegenerationStatus(false,null);row["native_call_returned"]=false;row["partial_changes_possible"]=true;try{Touch(d);}catch(Exception touch){row["revision_error"]=touch.Message;}}
+        if(started){
+          bool nativeCancelReturned=false;RollbackProof.Snapshot rollbackAfter=null;
+          row["native_cancel_returned"]=false;
+          try{transaction.NativePhase="cancel";d.CancelChanges();nativeCancelReturned=true;row["native_cancel_returned"]=true;
+            transaction.NativePhase=null;
+            rollbackAfter=CaptureRollbackSnapshot(d,transaction,rollbackBindings,true,row,"rollback_after");
+          }catch(Exception rollback){row["rollback_error"]=rollback.Message;}
+          var proof=RollbackProof.Evaluate(nativeCancelReturned,rollbackBefore,rollbackAfter);
+          row["rollback"]=proof.Verified?"verified_against_snapshot":"unverified";
+          row["rollback_proof"]=D("verified",proof.Verified,"reason",proof.Reason,"scope","measured model/input/context invariants; not full or bitwise document equality","revision_before",rollbackBefore==null?(object)null:rollbackBefore.RevisionStart,"revision_after_cancel",rollbackAfter==null?(object)null:rollbackAfter.RevisionStart,"ownership",transaction.Evidence());
+          if(!proof.Verified){row["status"]="outcome_unknown";row["partial_changes_possible"]=true;}
+          rollbackTransaction=null; // Proof interval ends before the explicit publication revision touch.
+          try{Touch(d);row["document_after"]=DocInfo(d);}catch(Exception revisionError){row["rollback_revision_error"]=revisionError.Message;row["status"]="outcome_unknown";row["rollback"]="unverified";row["rollback_proof"]=D("verified",false,"reason","post_cancel_revision_unavailable");}
+        }
       }
+      finally {if(Object.ReferenceEquals(rollbackTransaction,transaction))rollbackTransaction=null;}
       row["finished"]=DateTime.UtcNow.ToString("o");Record(row);return row;
+    }
+    RollbackProof.Snapshot CaptureRollbackSnapshot(Document d,RollbackProof.Ownership transaction,List<RollbackBinding> bindings,bool rebind,Dictionary<string,object> row,string key) {
+      // Require() always resolves the pinned document, never the currently active window.
+      Func<long> readRevision=()=>{
+        if(d==null||d.IsDisposed||!Object.ReferenceEquals(Require(),d))throw new InvalidOperationException("ROLLBACK_DOCUMENT_IDENTITY_MISMATCH");
+        transaction.Validate(d,Instance,owner,S(row,"operation_id"),Register(d));return revisions[d];
+      };
+      var snapshot=RollbackProof.Capture(transaction,readRevision,()=>{
+        var model=Measure(d,null);var inputs=new List<Dictionary<string,object>>();var contextPoints=new List<Dictionary<string,object>>();
+        foreach(var binding in bindings){
+          var reference=rebind?RollbackProof.Rebind(binding.Reference,transaction,revisions[d]):new Dictionary<string,object>(binding.Reference);
+          var selected=Resolve(reference);
+          RollbackProof.RequireSameObject(binding.Object,selected); // ID reuse is not restoration.
+          if(binding.Measure)inputs.Add(MeasureSelected(d,selected,reference,"rollback_input"));
+          else if(selected is Node3D)contextPoints.Add(MeasureSelected(d,selected,reference,"rollback_context_point"));
+        }
+        return D("model",model,"inputs",inputs.ToArray(),"context",Context(),"context_points",contextPoints.ToArray());
+      },facts=>{
+        var model=(Dictionary<string,object>)facts["model"];var inputs=(Dictionary<string,object>[])facts["inputs"];
+        var points=(Dictionary<string,object>[])facts["context_points"];
+        return !GeometrySafety.HasDiagnostics(model)&&((int)model["body_count"]==0||(bool)model["valid"])&&inputs.Concat(points).All(m=>!GeometrySafety.InvalidInput(m)&&!GeometrySafety.HasDiagnostics(m));
+      });
+      row[key]=D("document",DocInfo(d),"revision_read_start",snapshot.RevisionStart,"revision_read_end",snapshot.RevisionEnd,"healthy",snapshot.Healthy,"facts_sha256",snapshot.FactsSha256,"facts",snapshot.Facts,"ownership",transaction.Evidence());
+      return snapshot;
     }
     static void Place(Object3D o,double[] center,string axis) {
       var move=o.Transformations.AddBaseTransfGroup();move.AddMoveTransf(TransformationCoordinate.X,new Parameter(center[0]));move.AddMoveTransf(TransformationCoordinate.Y,new Parameter(center[1]));move.AddMoveTransf(TransformationCoordinate.Z,new Parameter(center[2]));
@@ -512,6 +636,21 @@ namespace TflexCodexBridge {
     }
     ModelObject Build(Document d,string id,Dictionary<string,object> a,out Operation generatedTool) {
       generatedTool=null;
+      if(id=="linear_array") {
+        var source=SolidSourceForFamily4(a);string arrayAxis=S(a,"axis");double step=Positive(a,"step_mm"),rawCount=N(a,"count",0);
+        if(!new[]{"X","Y","Z"}.Contains(arrayAxis)||rawCount<2||rawCount>128||rawCount!=Math.Floor(rawCount)||!a.ContainsKey("include_source")||!(a["include_source"] is bool))throw new ArgumentException("Explicit axis, count2..128, positive step and boolean include_source required");
+        bool include=(bool)a["include_source"];var direction=new[]{arrayAxis=="X"?1.0:0.0,arrayAxis=="Y"?1.0:0.0,arrayAxis=="Z"?1.0:0.0};
+        var first=PointNode(d,new[]{0.0,0.0,0.0});var second=PointNode(d,direction);
+        if(d.ApplyChanges(true).ToString()!="OK")throw new InvalidOperationException("ARRAY_DIRECTION_REGEN_FAILED");
+        GeometrySafety.RequireHealthyRegeneratedInput(MeasureSelected(d,source,Ref(source,"operation"),"source_after_internal_regeneration"));
+        var array=new LinearArrayOperation(d);array.Name=S(a,"name","array_"+Guid.NewGuid().ToString("N"));array.Operations.Add(source);array.IncludeBase=include;array.Separated=true;
+        array.Direction1Point1=first.Geometry.Point;array.Direction1Point2=second.Geometry.Point;array.Direction1Type=ArrayDirectionType.NumberAndStep;array.Direction1Number=(int)rawCount;array.Direction1Step=step;array.Direction1StepFromVector=false;array.Direction2Number=1;return array;
+      }
+      if(id=="mirror_operation") {
+        var source=SolidSourceForFamily4(a);var plane=Resolve(Obj(a,"plane_ref")) as Workplane;string mode=S(a,"mode");
+        if(plane==null||(mode!="Copy"&&mode!="Move"))throw new ArgumentException("Workplane and explicit Copy or Move required");
+        var geometryPlane=plane.Geometry.Plane;var mirror=new SymmetryOperation2(d);mirror.Name=S(a,"name","mirror_"+Guid.NewGuid().ToString("N"));mirror.Operations.Add(source);mirror.Plane=geometryPlane;mirror.CopyMode=mode=="Copy"?CopyBaseOperation2.Mode.Copy:CopyBaseOperation2.Mode.Move;return mirror;
+      }
       if(id=="shell_body") {
         var source=SolidSourceForFamily4(a);double thickness=Positive(a,"thickness_mm");string side=S(a,"side");
         if(side!="inward"&&side!="outward")throw new ArgumentException("Explicit shell side required");

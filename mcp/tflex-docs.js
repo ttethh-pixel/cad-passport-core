@@ -1,21 +1,14 @@
 import { readdir, readFile, stat } from "node:fs/promises";
 import path from "node:path";
+import {createDocsRootResolver} from "./docs-roots.mjs";
 import { fileURLToPath } from "node:url";
 
 const MCP_DIR = path.dirname(fileURLToPath(import.meta.url));
 const PACKAGE_ROOT = path.resolve(MCP_DIR, "..");
-const ENV_ROOTS = (process.env.TFLEX_DOCS_ROOTS || "")
-  .split(path.delimiter)
-  .map((root) => root.trim())
-  .filter(Boolean);
-
-const installProgram = process.env.TFLEX_EXE_PATH ? path.dirname(process.env.TFLEX_EXE_PATH) : null;
-const DEFAULT_ROOTS = ENV_ROOTS.length > 0 ? ENV_ROOTS : [
-  ...(installProgram ? [installProgram, path.resolve(installProgram, "..", "API")] : []),
-  "C:\\Program Files\\T-FLEX CAD 17\\Program",
-  "C:\\Program Files\\T-FLEX CAD 17\\API",
-  PACKAGE_ROOT
-];
+const rootResolver = createDocsRootResolver({packageRoot: PACKAGE_ROOT});
+export function configureDocsFromConnect(response) {
+  return rootResolver.configureFromConnect(response);
+}
 
 const DEFAULT_EXTENSIONS = new Set([".xml", ".cs", ".md", ".txt"]);
 const MAX_FILE_BYTES = 12 * 1024 * 1024;
@@ -43,7 +36,7 @@ export const docsTools = [
         roots: {
           type: "array",
           items: { type: "string" },
-          description: "Optional documentation roots. Defaults to local T-FLEX Program/API folders and tflex-codex."
+          description: "Optional documentation roots. Defaults to configured or authenticated T-FLEX Program/API folders and the package root."
         },
         extensions: {
           type: "array",
@@ -87,12 +80,10 @@ export async function callDocsTool(name, args = {}) {
   if (name !== "tflex_docs") return null;
 
   const action = String(args.action || "").toLowerCase();
-  if (action === "search") return docsSearch(args);
-  if (action === "lookup") return docsLookup(args);
-  if (action === "examples") return docsExamples(args);
-  if (action === "list_files") return docsListFiles(args);
-  if (action === "read_file") return docsReadFile(args);
-  if (action === "read_lines") return docsReadLines(args);
+  const documentation = rootResolver.resolve(args.roots);
+  const handlers = {search: docsSearch, lookup: docsLookup, examples: docsExamples,
+    list_files: docsListFiles, read_file: docsReadFile, read_lines: docsReadLines};
+  if (Object.hasOwn(handlers, action)) return {...await handlers[action](args), documentation};
   throw new Error(`Unknown tflex_docs action: ${args.action}`);
 }
 
@@ -402,8 +393,7 @@ function decodeXmlEntities(value) {
 }
 
 function normalizeRoots(roots) {
-  if (!Array.isArray(roots) || roots.length === 0) return DEFAULT_ROOTS;
-  return roots.map((root) => String(root));
+  return rootResolver.resolve(roots).roots;
 }
 
 function normalizeExtensions(extensions) {
