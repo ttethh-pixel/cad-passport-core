@@ -1,3 +1,6 @@
+import {family2Definitions,profilePlacementProperties} from './family2-definitions.mjs';
+import {family3Definitions,expectedMetricProperties} from './family3-definitions.mjs';
+import {core3dDefinitions} from './core3d-definitions.mjs';
 import {commonGuidance, operationGuidance} from './operation-guidance.mjs';
 /** One source for operation schemas, discovery, UI labels and execution validation. */
 const positive = (description) => ({type:'number',exclusiveMinimum:0,description});
@@ -5,7 +8,7 @@ const text = (description) => ({type:'string',minLength:1,description});
 const vector = {type:'array',items:{type:'number'},minItems:3,maxItems:3,description:'Координаты [X,Y,Z] в мм в глобальной системе координат.'};
 const reference = {type:'object',additionalProperties:false,required:['document_id','revision','kind','id'],properties:{
   document_id:text('Идентификатор закреплённого документа.'),revision:{type:'integer',minimum:0},
-  kind:{type:'string',enum:['operation','profile','face','edge']},id:{type:'integer',minimum:0},
+  kind:{type:'string',enum:['operation','profile','face','edge','body','node','plane','path','sketch','lcs']},id:{type:'integer',minimum:0},
   body_index:{type:'integer',minimum:0},face_index:{type:'integer',minimum:0},edge_index:{type:'integer',minimum:0}
 }};
 const expected = {type:'object',additionalProperties:false,properties:{volume_mm3:{type:'number',minimum:0},volume_delta_mm3:{type:'number',description:'Ожидаемое подписанное изменение объёма: после минус до, мм³. Вырезание даёт отрицательное значение.'},size_mm:{...vector,description:'Ожидаемые полные габариты [X,Y,Z], мм.'},body_count:{type:'integer',minimum:0},tolerance_mm3:positive('Абсолютный допуск объёма, мм³; по умолчанию 0.001.'),tolerance_mm:positive('Абсолютный допуск габарита, мм; по умолчанию 0.001.')}};
@@ -19,6 +22,9 @@ function operation(id,title,group,purpose,properties,required,examples,members,l
     examples,sources:sources(members),limitations};
 }
 export const operations = [
+  ...core3dDefinitions,
+  ...family2Definitions,
+  ...family3Definitions,
   operation('create_document','Создать 3D-деталь','document','Создать новый документ по 3D-прототипу и закрепить его за текущим сеансом. Только по явной просьбе пользователя.',{},[],[{args:{}}],['TFlex.Application.NewDocument(Boolean,Boolean)'],['Создаёт новый документ; для продолжения работы в открытой детали используйте bind_document.']),
   operation('open_document','Открыть документ','document','Открыть существующий GRB и явно переключить закрепление на него.',{path:text('Полный путь к существующему GRB.')},['path'],[{args:{path:'D:\\Models\\part.grb'}}],['TFlex.Application.OpenDocument(String)']),
   operation('save_document','Сохранить документ','document','Сохранить закреплённый документ; при указанном пути выполнить SaveAs.',{path:text('Полный путь GRB; без пути документ должен быть ранее сохранён.')},[],[{args:{path:'D:\\Models\\part.grb'}}],['TFlex.Model.Document.Save','TFlex.Model.Document.SaveAs(String)']),
@@ -62,7 +68,10 @@ polygon.inputSchema.properties.points_mm.description='Локальные вер�
 polygon.limitations.push('Ориентация обеих осей Top подтверждена построением несимметричного по Y профиля ребра; это не правило для остальных рабочих плоскостей.');
 
 operations.find(o=>o.id==='create_spiral').status='experimental_unverified';
-for(const definition of operations){definition.guidance=operationGuidance[definition.id];definition.common_guidance=commonGuidance;}
+for(const definition of operations.filter(o=>['create_rectangle_profile','create_circle_profile','create_polygon_profile'].includes(o.id)))Object.assign(definition.inputSchema.properties,profilePlacementProperties);
+for(const definition of operations){definition.result=definition.result||{status:'succeeded | failed | verification_failed | committed_unverified | outcome_unknown',created_ref:'Свежая ссылка созданного объекта в закреплённом документе.',measurement:'Нативные измерения соответствующего типа геометрии.'};if(definition.inputSchema.properties.expected)Object.assign(definition.inputSchema.properties.expected.properties,expectedMetricProperties);}
+for(const definition of operations){definition.result_kind=definition.result_kind||(['create_document','open_document','save_document'].includes(definition.id)?'document':definition.id.endsWith('_profile')?'profile':definition.id==='transform_operation'?'preserve_selected':'solid');definition.result.measurements='Explicit model.before/after, target.before, tool.before, result.after; legacy measurement and expected use whole-model scope.';}
+for(const definition of operations){definition.guidance=definition.guidance||operationGuidance[definition.id];definition.common_guidance=commonGuidance;}
 
 export function findOperations({query='',group,status,limit=20}={}) {
   const words=String(query).toLocaleLowerCase('ru').split(/\s+/).filter(Boolean);
@@ -109,14 +118,23 @@ export function validateValue(schema,value) {
 export function validateOperation(id,args={}) {
   const definition=describeOperation(id);validate(definition.inputSchema,args);
   if(args.expected?.size_mm?.some(x=>x<0))throw new Error('args.expected.size_mm: nonnegative dimensions required');
+  if(args.plane&&args.profile_workplane_ref)throw new Error('Choose plane or profile_workplane_ref, not both');
+  if(id==='create_torus'&&args.major_diameter_mm<=args.minor_diameter_mm)throw new Error('Torus major diameter must exceed minor diameter');
+  if(id==='sweep_profile'&&Number(args.path_ref!==undefined)+Number(args.path_points_mm!==undefined)!==1)throw new Error('Choose exactly one path source');
+  if(id==='revolve_profile'&&args.axis_start_mm.every((v,i)=>Math.abs(v-args.axis_end_mm[i])<1e-12))throw new Error('Revolution axis must have nonzero length');
+  if(args.profile_refs?.some(r=>r.kind!=='profile'))throw new Error('profile_refs require profile kind');
+  if(id==='create_cone'&&args.diameter1_mm>=args.diameter2_mm)throw new Error('Cone requires diameter1_mm < diameter2_mm');
   if(id==='hole'&&args.mode==='blind'&&args.depth_mm===undefined)throw new Error('args.depth_mm: required for blind hole');
   if(id==='hole'&&args.mode==='through'&&args.depth_mm!==undefined)throw new Error('args.depth_mm: forbidden for through hole');
   if(id==='chamfer_edges'&&args.angle_deg>=90)throw new Error('angle_deg must be below90');
   if(args.edge_refs?.some(r=>r.kind!=='edge'||!Number.isInteger(r.body_index)||!Number.isInteger(r.edge_index)))throw new Error('Fresh edge refs with indices required');
   if(id==='boolean'&&args.target_ref.id===args.tool_ref.id&&args.target_ref.document_id===args.tool_ref.document_id)throw new Error('Target and tool must differ');
   for(const [k,r] of Object.entries(args))if(k.endsWith('_ref')){
+    if(k==='lcs_ref'&&r.kind!=='lcs')throw new Error('lcs_ref requires lcs kind');
+    if(k==='profile_workplane_ref'&&r.kind!=='plane')throw new Error('profile_workplane_ref requires plane kind');
+    if(k==='path_ref'&&r.kind!=='path')throw new Error('path_ref requires path kind');
     if(k==='profile_ref'&&r.kind!=='profile')throw new Error(k+': profile reference required');
-    if(k!=='profile_ref'&&r.kind!=='operation')throw new Error(k+': operation reference required');
+    if(!['profile_ref','profile_workplane_ref','path_ref','lcs_ref'].includes(k)&&r.kind!=='operation')throw new Error(k+': operation reference required');
   }
   return structuredClone(args);
 }

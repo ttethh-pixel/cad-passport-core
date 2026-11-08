@@ -1,0 +1,780 @@
+{
+  "version": 1,
+  "description": "Blocks/scales; cylinders XYZ and scales; three overlapping Boolean functions; single-axis transforms. Each scene runs twice independently.",
+  "scenes": [
+    {
+      "id": "block-scale-1",
+      "parameters": {},
+      "steps": [
+        {
+          "key": "body",
+          "id": "create_block",
+          "args": {
+            "x_mm": 1,
+            "y_mm": 2,
+            "z_mm": 3,
+            "center_mm": [
+              10,
+              -5,
+              7
+            ],
+            "name": "body"
+          }
+        }
+      ],
+      "expected": {
+        "body_count": 1,
+        "size_mm": [
+          1,
+          2,
+          3
+        ],
+        "volume_mm3": 6,
+        "min_mm": [
+          9.5,
+          -6,
+          5.5
+        ],
+        "max_mm": [
+          10.5,
+          -4,
+          8.5
+        ],
+        "tolerance_mm": 0.001,
+        "tolerance_mm3": 0.003
+      }
+    },
+    {
+      "id": "block-scale-2",
+      "parameters": {},
+      "steps": [
+        {
+          "key": "body",
+          "id": "create_block",
+          "args": {
+            "x_mm": 10,
+            "y_mm": 8,
+            "z_mm": 6,
+            "center_mm": [
+              10,
+              -5,
+              7
+            ],
+            "name": "body"
+          }
+        }
+      ],
+      "expected": {
+        "body_count": 1,
+        "size_mm": [
+          10,
+          8,
+          6
+        ],
+        "volume_mm3": 480,
+        "min_mm": [
+          5,
+          -9,
+          4
+        ],
+        "max_mm": [
+          15,
+          -1,
+          10
+        ],
+        "tolerance_mm": 0.001,
+        "tolerance_mm3": 0.003
+      }
+    },
+    {
+      "id": "block-scale-3",
+      "parameters": {},
+      "steps": [
+        {
+          "key": "body",
+          "id": "create_block",
+          "args": {
+            "x_mm": 40,
+            "y_mm": 20,
+            "z_mm": 10,
+            "center_mm": [
+              10,
+              -5,
+              7
+            ],
+            "name": "body"
+          }
+        }
+      ],
+      "expected": {
+        "body_count": 1,
+        "size_mm": [
+          40,
+          20,
+          10
+        ],
+        "volume_mm3": 8000,
+        "min_mm": [
+          -10,
+          -15,
+          2
+        ],
+        "max_mm": [
+          30,
+          5,
+          12
+        ],
+        "tolerance_mm": 0.001,
+        "tolerance_mm3": 0.003
+      }
+    },
+    {
+      "id": "cylinder-x-scale-1",
+      "parameters": {},
+      "steps": [
+        {
+          "key": "body",
+          "id": "create_cylinder",
+          "args": {
+            "diameter_mm": 2,
+            "height_mm": 3,
+            "axis": "X",
+            "center_mm": [
+              10,
+              20,
+              30
+            ],
+            "name": "body"
+          }
+        }
+      ],
+      "expected": {
+        "body_count": 1,
+        "size_mm": [
+          3,
+          2,
+          2
+        ],
+        "volume_mm3": 9.42477796076938,
+        "min_mm": [
+          8.5,
+          19,
+          29
+        ],
+        "max_mm": [
+          11.5,
+          21,
+          31
+        ],
+        "tolerance_mm": 0.001,
+        "tolerance_mm3": 0.003
+      }
+    },
+    {
+      "id": "cylinder-x-scale-10",
+      "parameters": {},
+      "steps": [
+        {
+          "key": "body",
+          "id": "create_cylinder",
+          "args": {
+            "diameter_mm": 20,
+            "height_mm": 30,
+            "axis": "X",
+            "center_mm": [
+              10,
+              20,
+              30
+            ],
+            "name": "body"
+          }
+        }
+      ],
+      "expected": {
+        "body_count": 1,
+        "size_mm": [
+          30,
+          20,
+          20
+        ],
+        "volume_mm3": 9424.77796076938,
+        "min_mm": [
+          -5,
+          10,
+          20
+        ],
+        "max_mm": [
+          25,
+          30,
+          40
+        ],
+        "tolerance_mm": 0.001,
+        "tolerance_mm3": 0.003
+      }
+    },
+    {
+      "id": "cylinder-y-scale-1",
+      "parameters": {},
+      "steps": [
+        {
+          "key": "body",
+          "id": "create_cylinder",
+          "args": {
+            "diameter_mm": 2,
+            "height_mm": 3,
+            "axis": "Y",
+            "center_mm": [
+              10,
+              20,
+              30
+            ],
+            "name": "body"
+          }
+        }
+      ],
+      "expected": {
+        "body_count": 1,
+        "size_mm": [
+          2,
+          3,
+          2
+        ],
+        "volume_mm3": 9.42477796076938,
+        "min_mm": [
+          9,
+          18.5,
+          29
+        ],
+        "max_mm": [
+          11,
+          21.5,
+          31
+        ],
+        "tolerance_mm": 0.001,
+        "tolerance_mm3": 0.003
+      }
+    },
+    {
+      "id": "cylinder-y-scale-10",
+      "parameters": {},
+      "steps": [
+        {
+          "key": "body",
+          "id": "create_cylinder",
+          "args": {
+            "diameter_mm": 20,
+            "height_mm": 30,
+            "axis": "Y",
+            "center_mm": [
+              10,
+              20,
+              30
+            ],
+            "name": "body"
+          }
+        }
+      ],
+      "expected": {
+        "body_count": 1,
+        "size_mm": [
+          20,
+          30,
+          20
+        ],
+        "volume_mm3": 9424.77796076938,
+        "min_mm": [
+          0,
+          5,
+          20
+        ],
+        "max_mm": [
+          20,
+          35,
+          40
+        ],
+        "tolerance_mm": 0.001,
+        "tolerance_mm3": 0.003
+      }
+    },
+    {
+      "id": "cylinder-z-scale-1",
+      "parameters": {},
+      "steps": [
+        {
+          "key": "body",
+          "id": "create_cylinder",
+          "args": {
+            "diameter_mm": 2,
+            "height_mm": 3,
+            "axis": "Z",
+            "center_mm": [
+              10,
+              20,
+              30
+            ],
+            "name": "body"
+          }
+        }
+      ],
+      "expected": {
+        "body_count": 1,
+        "size_mm": [
+          2,
+          2,
+          3
+        ],
+        "volume_mm3": 9.42477796076938,
+        "min_mm": [
+          9,
+          19,
+          28.5
+        ],
+        "max_mm": [
+          11,
+          21,
+          31.5
+        ],
+        "tolerance_mm": 0.001,
+        "tolerance_mm3": 0.003
+      }
+    },
+    {
+      "id": "cylinder-z-scale-10",
+      "parameters": {},
+      "steps": [
+        {
+          "key": "body",
+          "id": "create_cylinder",
+          "args": {
+            "diameter_mm": 20,
+            "height_mm": 30,
+            "axis": "Z",
+            "center_mm": [
+              10,
+              20,
+              30
+            ],
+            "name": "body"
+          }
+        }
+      ],
+      "expected": {
+        "body_count": 1,
+        "size_mm": [
+          20,
+          20,
+          30
+        ],
+        "volume_mm3": 9424.77796076938,
+        "min_mm": [
+          0,
+          10,
+          15
+        ],
+        "max_mm": [
+          20,
+          30,
+          45
+        ],
+        "tolerance_mm": 0.001,
+        "tolerance_mm3": 0.003
+      }
+    },
+    {
+      "id": "boolean-unite",
+      "parameters": {},
+      "steps": [
+        {
+          "key": "a",
+          "id": "create_block",
+          "args": {
+            "x_mm": 4,
+            "y_mm": 4,
+            "z_mm": 4,
+            "center_mm": [
+              0,
+              0,
+              0
+            ],
+            "name": "a"
+          }
+        },
+        {
+          "key": "b",
+          "id": "create_block",
+          "args": {
+            "x_mm": 4,
+            "y_mm": 4,
+            "z_mm": 4,
+            "center_mm": [
+              2,
+              0,
+              0
+            ],
+            "name": "b"
+          }
+        },
+        {
+          "key": "result",
+          "id": "boolean",
+          "args": {
+            "target_ref": {
+              "$step": "a"
+            },
+            "tool_ref": {
+              "$step": "b"
+            },
+            "type": "Unite",
+            "name": "result"
+          }
+        }
+      ],
+      "expected": {
+        "body_count": 1,
+        "size_mm": [
+          6,
+          4,
+          4
+        ],
+        "volume_mm3": 96,
+        "min_mm": [
+          -2,
+          -2,
+          -2
+        ],
+        "max_mm": [
+          4,
+          2,
+          2
+        ],
+        "tolerance_mm": 0.001,
+        "tolerance_mm3": 0.003
+      }
+    },
+    {
+      "id": "boolean-subtract",
+      "parameters": {},
+      "steps": [
+        {
+          "key": "a",
+          "id": "create_block",
+          "args": {
+            "x_mm": 4,
+            "y_mm": 4,
+            "z_mm": 4,
+            "center_mm": [
+              0,
+              0,
+              0
+            ],
+            "name": "a"
+          }
+        },
+        {
+          "key": "b",
+          "id": "create_block",
+          "args": {
+            "x_mm": 4,
+            "y_mm": 4,
+            "z_mm": 4,
+            "center_mm": [
+              2,
+              0,
+              0
+            ],
+            "name": "b"
+          }
+        },
+        {
+          "key": "result",
+          "id": "boolean",
+          "args": {
+            "target_ref": {
+              "$step": "a"
+            },
+            "tool_ref": {
+              "$step": "b"
+            },
+            "type": "Subtract",
+            "name": "result"
+          }
+        }
+      ],
+      "expected": {
+        "body_count": 1,
+        "size_mm": [
+          2,
+          4,
+          4
+        ],
+        "volume_mm3": 32,
+        "min_mm": [
+          -2,
+          -2,
+          -2
+        ],
+        "max_mm": [
+          0,
+          2,
+          2
+        ],
+        "tolerance_mm": 0.001,
+        "tolerance_mm3": 0.003
+      }
+    },
+    {
+      "id": "boolean-intersect",
+      "parameters": {},
+      "steps": [
+        {
+          "key": "a",
+          "id": "create_block",
+          "args": {
+            "x_mm": 4,
+            "y_mm": 4,
+            "z_mm": 4,
+            "center_mm": [
+              0,
+              0,
+              0
+            ],
+            "name": "a"
+          }
+        },
+        {
+          "key": "b",
+          "id": "create_block",
+          "args": {
+            "x_mm": 4,
+            "y_mm": 4,
+            "z_mm": 4,
+            "center_mm": [
+              2,
+              0,
+              0
+            ],
+            "name": "b"
+          }
+        },
+        {
+          "key": "result",
+          "id": "boolean",
+          "args": {
+            "target_ref": {
+              "$step": "a"
+            },
+            "tool_ref": {
+              "$step": "b"
+            },
+            "type": "Intersect",
+            "name": "result"
+          }
+        }
+      ],
+      "expected": {
+        "body_count": 1,
+        "size_mm": [
+          2,
+          4,
+          4
+        ],
+        "volume_mm3": 32,
+        "min_mm": [
+          0,
+          -2,
+          -2
+        ],
+        "max_mm": [
+          2,
+          2,
+          2
+        ],
+        "tolerance_mm": 0.001,
+        "tolerance_mm3": 0.003
+      }
+    },
+    {
+      "id": "transform-x-90",
+      "parameters": {},
+      "steps": [
+        {
+          "key": "body",
+          "id": "create_block",
+          "args": {
+            "x_mm": 2,
+            "y_mm": 4,
+            "z_mm": 6,
+            "center_mm": [
+              0,
+              0,
+              0
+            ],
+            "name": "body"
+          }
+        },
+        {
+          "key": "moved",
+          "id": "transform_operation",
+          "args": {
+            "target_ref": {
+              "$step": "body"
+            },
+            "translation_mm": [
+              10,
+              20,
+              30
+            ],
+            "rotation_deg": [
+              90,
+              0,
+              0
+            ]
+          }
+        }
+      ],
+      "expected": {
+        "body_count": 1,
+        "size_mm": [
+          2,
+          6,
+          4
+        ],
+        "volume_mm3": 48,
+        "min_mm": [
+          9,
+          17,
+          28
+        ],
+        "max_mm": [
+          11,
+          23,
+          32
+        ],
+        "tolerance_mm": 0.001,
+        "tolerance_mm3": 0.003
+      }
+    },
+    {
+      "id": "transform-y-90",
+      "parameters": {},
+      "steps": [
+        {
+          "key": "body",
+          "id": "create_block",
+          "args": {
+            "x_mm": 2,
+            "y_mm": 4,
+            "z_mm": 6,
+            "center_mm": [
+              0,
+              0,
+              0
+            ],
+            "name": "body"
+          }
+        },
+        {
+          "key": "moved",
+          "id": "transform_operation",
+          "args": {
+            "target_ref": {
+              "$step": "body"
+            },
+            "translation_mm": [
+              10,
+              20,
+              30
+            ],
+            "rotation_deg": [
+              0,
+              90,
+              0
+            ]
+          }
+        }
+      ],
+      "expected": {
+        "body_count": 1,
+        "size_mm": [
+          6,
+          4,
+          2
+        ],
+        "volume_mm3": 48,
+        "min_mm": [
+          7,
+          18,
+          29
+        ],
+        "max_mm": [
+          13,
+          22,
+          31
+        ],
+        "tolerance_mm": 0.001,
+        "tolerance_mm3": 0.003
+      }
+    },
+    {
+      "id": "transform-z-90",
+      "parameters": {},
+      "steps": [
+        {
+          "key": "body",
+          "id": "create_block",
+          "args": {
+            "x_mm": 2,
+            "y_mm": 4,
+            "z_mm": 6,
+            "center_mm": [
+              0,
+              0,
+              0
+            ],
+            "name": "body"
+          }
+        },
+        {
+          "key": "moved",
+          "id": "transform_operation",
+          "args": {
+            "target_ref": {
+              "$step": "body"
+            },
+            "translation_mm": [
+              10,
+              20,
+              30
+            ],
+            "rotation_deg": [
+              0,
+              0,
+              90
+            ]
+          }
+        }
+      ],
+      "expected": {
+        "body_count": 1,
+        "size_mm": [
+          4,
+          2,
+          6
+        ],
+        "volume_mm3": 48,
+        "min_mm": [
+          8,
+          19,
+          27
+        ],
+        "max_mm": [
+          12,
+          21,
+          33
+        ],
+        "tolerance_mm": 0.001,
+        "tolerance_mm3": 0.003
+      }
+    }
+  ]
+}

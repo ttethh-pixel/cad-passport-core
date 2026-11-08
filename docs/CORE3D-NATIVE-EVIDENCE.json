@@ -1,0 +1,292 @@
+{
+  "source": "owned hidden API-only session; not MCP acceptance",
+  "api_version": "17.1.33.0",
+  "cases": [
+    {
+      "id": "create_node",
+      "requested_mm": [
+        1,
+        2,
+        3
+      ],
+      "end": "OK",
+      "actual_mm": [
+        1,
+        2,
+        3
+      ],
+      "valid": true
+    },
+    {
+      "id": "create_node",
+      "requested_mm": [
+        10,
+        -20,
+        30
+      ],
+      "end": "OK",
+      "actual_mm": [
+        10,
+        -20,
+        30
+      ],
+      "valid": true
+    },
+    {
+      "id": "create_standard_plane",
+      "type": "Front",
+      "end": "OK",
+      "valid": true,
+      "normal": [
+        0,
+        1,
+        0
+      ]
+    },
+    {
+      "id": "create_standard_plane",
+      "type": "Back",
+      "end": "OK",
+      "valid": true,
+      "normal": [
+        0,
+        -1,
+        0
+      ]
+    },
+    {
+      "id": "create_standard_plane",
+      "type": "Top",
+      "end": "OK",
+      "valid": true,
+      "normal": [
+        0,
+        0,
+        1
+      ]
+    },
+    {
+      "id": "create_standard_plane",
+      "type": "Bottom",
+      "end": "OK",
+      "valid": true,
+      "normal": [
+        0,
+        0,
+        -1
+      ]
+    },
+    {
+      "id": "create_standard_plane",
+      "type": "Left",
+      "end": "OK",
+      "valid": true,
+      "normal": [
+        1,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "create_standard_plane",
+      "type": "Right",
+      "end": "OK",
+      "valid": true,
+      "normal": [
+        -1,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "create_points_lcs",
+      "origin_requested_mm": [
+        1,
+        2,
+        3
+      ],
+      "nodes_end": "OK",
+      "end": "OK",
+      "origin_mm": [
+        1,
+        2,
+        3
+      ],
+      "x": [
+        1,
+        0,
+        0
+      ],
+      "y": [
+        0,
+        1,
+        0
+      ],
+      "z": [
+        0,
+        0,
+        1
+      ],
+      "valid": true
+    },
+    {
+      "id": "create_points_lcs",
+      "origin_requested_mm": [
+        10,
+        -20,
+        30
+      ],
+      "nodes_end": "OK",
+      "end": "OK",
+      "origin_mm": [
+        10,
+        -20,
+        30
+      ],
+      "x": [
+        0,
+        1,
+        0
+      ],
+      "y": [
+        -1,
+        0,
+        0
+      ],
+      "z": [
+        0,
+        0,
+        1
+      ],
+      "valid": true
+    },
+    {
+      "id": "create_cone",
+      "diameter1_mm": 4,
+      "diameter2_mm": 10,
+      "height_mm": 20,
+      "requested_base_mm": [
+        0,
+        0,
+        0
+      ],
+      "end": "OK",
+      "body_count": 1,
+      "volume_mm3": 816.8140899333464,
+      "min_mm": [
+        -5,
+        -5,
+        0
+      ],
+      "max_mm": [
+        5,
+        5,
+        20
+      ]
+    },
+    {
+      "id": "create_cone",
+      "diameter1_mm": 2,
+      "diameter2_mm": 8,
+      "height_mm": 10,
+      "requested_base_mm": [
+        10,
+        -20,
+        30
+      ],
+      "end": "OK",
+      "body_count": 1,
+      "volume_mm3": 219.91148575128554,
+      "min_mm": [
+        6,
+        -24,
+        30
+      ],
+      "max_mm": [
+        14,
+        -16,
+        40
+      ]
+    },
+    {
+      "id": "create_cone",
+      "diameter1_mm": 0,
+      "diameter2_mm": 6,
+      "height_mm": 12,
+      "requested_base_mm": [
+        -3,
+        4,
+        5
+      ],
+      "end": "OK",
+      "body_count": 1,
+      "volume_mm3": 113.09733552923254,
+      "min_mm": [
+        -6,
+        1.0000000000000004,
+        5
+      ],
+      "max_mm": [
+        -4.3368086899420177e-16,
+        6.999999999999999,
+        17
+      ]
+    }
+  ],
+  "exit_code": 0,
+  "numeric_checks": [
+    {
+      "id": "create_node",
+      "passed": true
+    },
+    {
+      "id": "create_node",
+      "passed": true
+    },
+    {
+      "id": "create_standard_plane",
+      "passed": true
+    },
+    {
+      "id": "create_standard_plane",
+      "passed": true
+    },
+    {
+      "id": "create_standard_plane",
+      "passed": true
+    },
+    {
+      "id": "create_standard_plane",
+      "passed": true
+    },
+    {
+      "id": "create_standard_plane",
+      "passed": true
+    },
+    {
+      "id": "create_standard_plane",
+      "passed": true
+    },
+    {
+      "id": "create_points_lcs",
+      "passed": true
+    },
+    {
+      "id": "create_points_lcs",
+      "passed": true
+    },
+    {
+      "id": "create_cone",
+      "passed": true
+    },
+    {
+      "id": "create_cone",
+      "passed": true
+    },
+    {
+      "id": "create_cone",
+      "passed": true
+    }
+  ],
+  "all_native_checks_passed": true
+}

@@ -21,6 +21,9 @@ namespace TflexCodexBridge {
     readonly Plugin plugin;
     readonly Dictionary<Document,string> documents = new Dictionary<Document,string>();
     readonly Dictionary<Document,long> revisions = new Dictionary<Document,long>();
+    readonly Dictionary<Document,string> ownedDocuments = new Dictionary<Document,string>();
+    sealed class SavedOwnedFile {public string Session;public string Sha256;}
+    readonly Dictionary<string,SavedOwnedFile> savedOwnedFiles = new Dictionary<string,SavedOwnedFile>(StringComparer.OrdinalIgnoreCase);
     readonly Dictionary<string,Dictionary<string,object>> journal = new Dictionary<string,Dictionary<string,object>>();
     readonly JavaScriptSerializer json = new JavaScriptSerializer { MaxJsonLength = 16*1024*1024 };
     Document pinned;
@@ -88,7 +91,7 @@ namespace TflexCodexBridge {
         if(S(a,"secret")!=Secret||S(a,"instance_id")!=Instance)throw new InvalidOperationException("INSTANCE_MISMATCH");
         if(owner!=null&&owner!=S(a,"session_id"))throw new InvalidOperationException("SESSION_BUSY");
         owner=S(a,"session_id");if(String.IsNullOrEmpty(owner))throw new ArgumentException("session_id required");
-        return D("status","succeeded","instance_id",Instance,"session_id",owner,"pid",Process.GetCurrentProcess().Id,"documents",ListDocs());
+        return D("status","succeeded","instance_id",Instance,"session_id",owner,"pid",Process.GetCurrentProcess().Id,"documents",ListDocs(),"versions",VersionInfo());
       }
       Auth(a);
       if(action=="ui_status") {
@@ -132,18 +135,133 @@ namespace TflexCodexBridge {
     object[] ListDocs() {return TFlex.Application.Documents.Cast<Document>().Where(d=>!d.IsDisposed).Select(d=>(object)DocInfo(d)).ToArray();}
     Dictionary<string,object> DocInfo(Document d) {return D("document_id",Register(d),"title",d.Title,"path",d.FilePath,"revision",revisions[d],"active",Object.ReferenceEquals(d,TFlex.Application.ActiveDocument));}
     Dictionary<string,object> Ref(ModelObject o,string kind) {return D("document_id",Register(o.Document),"revision",revisions[o.Document],"kind",kind,"id",o.ID);}
+    static string SavedPath(Document d) {
+      if(String.IsNullOrEmpty(d.FileName))return null;
+      return Path.GetFullPath(Path.Combine(d.FilePath??"",d.FileName));
+    }
+    static string FileSha256(string path) {
+      using(var stream=new FileStream(path,FileMode.Open,FileAccess.Read,FileShare.Read))
+      using(var sha=SHA256.Create())return BitConverter.ToString(sha.ComputeHash(stream)).Replace("-","");
+    }
+    void RememberOwnedSave(Document d) {
+      string creator;if(!ownedDocuments.TryGetValue(d,out creator)||creator!=owner)return;
+      string path=SavedPath(d);if(path==null||!File.Exists(path))throw new IOException("Saved owned document file is missing");
+      savedOwnedFiles[path]=new SavedOwnedFile {Session=owner,Sha256=FileSha256(path)};
+    }
+    Document OpenWithOwnership(string inputPath) {
+      string path=Path.GetFullPath(inputPath);if(!File.Exists(path))throw new FileNotFoundException(path);
+      SavedOwnedFile entry;bool eligible=savedOwnedFiles.TryGetValue(path,out entry)&&entry.Session==owner;
+      string before=eligible?FileSha256(path):null;
+      var d=TFlex.Application.OpenDocument(path);Register(d);
+      if(eligible&&before==entry.Sha256&&FileSha256(path)==entry.Sha256)ownedDocuments[d]=owner;
+      else ownedDocuments.Remove(d);
+      return d;
+    }
+    static Dictionary<string,object> VersionInfo() {
+      return D("tflex_version",FileVersionInfo.GetVersionInfo(Process.GetCurrentProcess().MainModule.FileName).FileVersion,
+        "bridge_version",typeof(Engineering).Assembly.GetName().Version.ToString(),
+        "bridge_sha256",FileSha256(typeof(Engineering).Assembly.Location),
+        "bridge_loaded_path",typeof(Engineering).Assembly.Location,
+        "api_version",typeof(Document).Assembly.GetName().Version.ToString(),
+        "api3d_version",typeof(Operation).Assembly.GetName().Version.ToString());
+    }
+    static string ReferenceKind(ModelObject o) {
+      if(o is Operation)return "operation";
+      if(o is SketchProfile)return "sketch";
+      if(o is Profile)return "profile";
+      if(o is Node3D)return "node";
+      if(o is Workplane)return "plane";
+      if(o is Path3D)return "path";
+      if(o is LCS)return "lcs";
+      throw new ArgumentException("Unsupported model reference type: "+o.GetType().FullName);
+    }
+    Dictionary<string,object> ObjectInfo(ModelObject o,string kind=null) {
+      return D("name",o.Name,"type",o.GetType().Name,"ref",Ref(o,kind??ReferenceKind(o)));
+    }
     Dictionary<string,object> Context() {
-      var d=Require();var ops=Document3D.GetOperations(d);
-      return D("status","succeeded","instance_id",Instance,"document",DocInfo(d),"operations",ops.Select(o=>D("name",o.Name,"type",o.GetType().Name,"ref",Ref(o,"operation"),"top_level",o.TopLevel)).ToArray(),
-        "profiles",Document3D.GetProfiles(d).Select(p=>D("name",p.Name,"ref",Ref(p,"profile"))).ToArray());
+      var d=Require();var ops=Document3D.GetOperations(d);var profiles=Document3D.GetProfiles(d);
+      return D("status","succeeded","instance_id",Instance,"document",DocInfo(d),
+        "operations",ops.Select(o=>D("name",o.Name,"type",o.GetType().Name,"ref",Ref(o,"operation"),"top_level",o.TopLevel)).ToArray(),
+        "profiles",profiles.Select(p=>ObjectInfo(p,"profile")).ToArray(),
+        "sketches",profiles.OfType<SketchProfile>().Select(p=>ObjectInfo(p,"sketch")).ToArray(),
+        "nodes",Document3D.GetNodes3D(d).Select(n=>ObjectInfo(n,"node")).ToArray(),
+        "planes",Document3D.GetWorkplanes(d).Select(w=>ObjectInfo(w,"plane")).ToArray(),
+        "paths",Document3D.GetPaths3D(d).Select(path=>ObjectInfo(path,"path")).ToArray(),
+        "lcss",Document3D.GetLCSs(d).Select(lcs=>ObjectInfo(lcs,"lcs")).ToArray());
     }
     ModelObject Resolve(Dictionary<string,object> r) {
       var d=Require();if(r==null)throw new ArgumentException("target_ref required");
       if(S(r,"document_id")!=Register(d)||N(r,"revision",-1)!=revisions[d])throw new InvalidOperationException("STALE_REFERENCE: refresh context");
-      uint id=Convert.ToUInt32(r["id"],CultureInfo.InvariantCulture);
-      var op=Document3D.GetOperations(d).FirstOrDefault(o=>o.ID==id);if(op!=null)return op;
-      var p=Document3D.GetProfiles(d).FirstOrDefault(o=>o.ID==id);if(p!=null)return p;
-      throw new InvalidOperationException("OBJECT_NOT_FOUND");
+      uint id=Convert.ToUInt32(r["id"],CultureInfo.InvariantCulture);string kind=S(r,"kind");
+      ModelObject found=null;
+      if(new[]{"operation","face","edge","body"}.Contains(kind))found=Document3D.GetOperations(d).FirstOrDefault(o=>o.ID==id);
+      else if(kind=="profile")found=Document3D.GetProfiles(d).FirstOrDefault(o=>o.ID==id);
+      else if(kind=="sketch")found=Document3D.GetProfiles(d).OfType<SketchProfile>().FirstOrDefault(o=>o.ID==id);
+      else if(kind=="node")found=Document3D.GetNodes3D(d).FirstOrDefault(o=>o.ID==id);
+      else if(kind=="plane")found=Document3D.GetWorkplanes(d).FirstOrDefault(o=>o.ID==id);
+      else if(kind=="path")found=Document3D.GetPaths3D(d).FirstOrDefault(o=>o.ID==id);
+      else if(kind=="lcs")found=Document3D.GetLCSs(d).FirstOrDefault(o=>o.ID==id);
+      else throw new ArgumentException("REFERENCE_KIND_UNSUPPORTED: "+kind);
+      if(found==null)throw new InvalidOperationException("OBJECT_NOT_FOUND_OR_KIND_MISMATCH");return found;
+    }
+    static string ExpectedResultKind(string operation,ModelObject selected) {
+      switch(operation) {
+        case "create_document":case "open_document":case "save_document":case "close_test_document":case "activate_test_document":return "document";
+        case "create_block":case "create_cylinder":case "create_cone":case "extrude":case "boolean":case "hole":
+        case "fillet_edges":case "chamfer_edges":case "create_spiral":
+        case "create_sphere":case "create_torus":case "revolve_profile":case "sweep_profile":case "loft_profiles":return "solid";
+        case "create_polygon_profile":case "create_rectangle_profile":case "create_circle_profile":return "profile";
+        case "create_polyline_path":return "curve";
+        case "create_lcs_plane":return "plane";
+        case "extrude_curve_surface":return "surface";
+        case "create_node":return "node";
+        case "create_standard_plane":return "plane";
+        case "create_points_lcs":return "lcs";
+        case "transform_operation":return ActualResultKind(selected);
+        default:throw new ArgumentException("RESULT_CONTRACT_NOT_DEFINED: "+operation);
+      }
+    }
+    static bool HasBodies(IEnumerable value) {return value!=null&&value.Cast<object>().Any();}
+    static string ActualResultKind(ModelObject value) {
+      var op=value as Operation;
+      if(op!=null) {
+        if(HasBodies(op.Geometry.Solid))return "solid";
+        if(HasBodies(op.Geometry.Sheet))return "surface";
+        if(HasBodies(op.Geometry.Wire)||(op.Geometry.Curve!=null&&op.Geometry.Curve.Valid))return "curve";
+        return "empty";
+      }
+      if(value is Profile)return "profile";
+      if(value is Node3D)return "node";
+      if(value is Workplane)return "plane";
+      if(value is Path3D)return "curve";
+      if(value is LCS)return "lcs";
+      return "unsupported";
+    }
+    static Dictionary<string,object> ResultEvidence(string expected,ModelObject value,Document d) {
+      string actual=value==null?"document":ActualResultKind(value);bool valid=false;
+      var op=value as Operation;
+      if(expected=="document")valid=d!=null&&!d.IsDisposed;
+      else if(op!=null&&actual==expected) {
+        if(expected=="solid")valid=op.Geometry.Solid.Cast<BaseBody>().All(b=>b.FindBoundBox().Valid);
+        else if(expected=="surface")valid=op.Geometry.Sheet.Cast<BaseBody>().All(b=>b.FindBoundBox().Valid);
+        else if(expected=="curve")valid=HasBodies(op.Geometry.Wire)?op.Geometry.Wire.Cast<BaseBody>().All(b=>b.FindBoundBox().Valid):op.Geometry.Curve.Valid;
+      } else if(value is Profile&&expected=="profile") {
+        var p=(Profile)value;valid=(p.Geometry.SheetBox!=null&&p.Geometry.SheetBox.Valid)||(p.Geometry.WireBox!=null&&p.Geometry.WireBox.Valid);
+      } else if(value is Node3D&&expected=="node")valid=((Node3D)value).Geometry.Point.Valid;
+      else if(value is Workplane&&expected=="plane")valid=((Workplane)value).Geometry.Plane.Valid;
+      else if(value is Path3D&&expected=="curve")valid=((Path3D)value).Geometry.Box.Valid;
+      else if(value is LCS&&expected=="lcs")valid=LcsValid((LCS)value);
+      return D("expected_kind",expected,"actual_kind",actual,"verified",valid&&actual==expected,"scope","result",
+        "verification","Native geometry/bounds availability; this is not a general manifold-quality assertion. Solid volume is measured separately.");
+    }
+    static double[] DirectionValues(BaseDirection value) {return new[]{value.X,value.Y,value.Z};}
+    static bool LcsValid(LCS lcs) {
+      var g=lcs.Geometry;if(!g.Origin.Valid||!g.DirectionX.Valid||!g.DirectionY.Valid||!g.DirectionZ.Valid)return false;
+      var x=DirectionValues(g.DirectionX);var y=DirectionValues(g.DirectionY);var z=DirectionValues(g.DirectionZ);
+      double xx=x.Sum(v=>v*v),yy=y.Sum(v=>v*v),zz=z.Sum(v=>v*v);
+      double xy=x.Zip(y,(a,b)=>a*b).Sum(),xz=x.Zip(z,(a,b)=>a*b).Sum(),yz=y.Zip(z,(a,b)=>a*b).Sum();
+      double determinant=x[0]*(y[1]*z[2]-y[2]*z[1])-x[1]*(y[0]*z[2]-y[2]*z[0])+x[2]*(y[0]*z[1]-y[1]*z[0]);
+      return Math.Abs(xx-1)<1e-6&&Math.Abs(yy-1)<1e-6&&Math.Abs(zz-1)<1e-6&&Math.Abs(xy)<1e-6&&Math.Abs(xz)<1e-6&&Math.Abs(yz)<1e-6&&Math.Abs(determinant-1)<1e-6;
     }
     static double[] Box(Operation o) {
       // Operation.AABoundBox mis-scales translations in CAD 17; measure physical solids.
@@ -151,14 +269,79 @@ namespace TflexCodexBridge {
       if(boxes.Count==0||boxes.Any(b=>!b.Valid))throw new InvalidOperationException("INVALID_GEOMETRY");
       return new[]{boxes.Min(b=>Math.Min(b.Minimum.X,b.Maximum.X))*1000,boxes.Min(b=>Math.Min(b.Minimum.Y,b.Maximum.Y))*1000,boxes.Min(b=>Math.Min(b.Minimum.Z,b.Maximum.Z))*1000,boxes.Max(b=>Math.Max(b.Minimum.X,b.Maximum.X))*1000,boxes.Max(b=>Math.Max(b.Minimum.Y,b.Maximum.Y))*1000,boxes.Max(b=>Math.Max(b.Minimum.Z,b.Maximum.Z))*1000};
     }
-    Dictionary<string,object> Measure(Document d,Dictionary<string,object> target) {
+    Dictionary<string,object> Measure(Document d,Dictionary<string,object> target,string scope=null) {
+      if(target!=null)return MeasureSelected(d,Resolve(target),target,scope??"target");
       var ops=target==null?Document3D.GetOperations(d).Where(o=>o.TopLevel).ToArray():new[]{Resolve(target) as Operation};
       var bodies=new List<BaseBody>();var boxes=new List<double[]>();
       foreach(var o in ops){if(o==null)throw new ArgumentException("Operation required");foreach(BaseBody b in o.Geometry.Solid)bodies.Add(b);if(o.Geometry.Solid.Cast<object>().Any())boxes.Add(Box(o));}
       double volume=bodies.Count==0?0:BaseBody.EvalMassProperty(bodies,null).Volume*1e9;
       if(double.IsNaN(volume)||double.IsInfinity(volume)||volume<0)throw new InvalidOperationException("INVALID_VOLUME");
       var min=new double[3];var max=new double[3];if(boxes.Count>0)for(int i=0;i<3;i++){min[i]=boxes.Min(b=>b[i]);max[i]=boxes.Max(b=>b[i+3]);}
-      return D("units","mm","volume_units","mm3","body_count",bodies.Count,"volume_mm3",volume,"min_mm",min,"max_mm",max,"size_mm",Enumerable.Range(0,3).Select(i=>max[i]-min[i]).ToArray(),"valid",boxes.Count>0&&volume>0);
+      return D("units","mm","volume_units","mm3","body_count",bodies.Count,"volume_mm3",volume,"min_mm",min,"max_mm",max,"size_mm",Enumerable.Range(0,3).Select(i=>max[i]-min[i]).ToArray(),"valid",boxes.Count>0&&volume>0,"scope",scope??"model","result_kind","solid","selection","top_level_operations");
+    }
+    static void AddBounds(Dictionary<string,object> result,BaseBox box) {
+      if(box==null||!box.Valid){result["bounds_valid"]=false;return;}
+      var min=new[]{Math.Min(box.Minimum.X,box.Maximum.X)*1000,Math.Min(box.Minimum.Y,box.Maximum.Y)*1000,Math.Min(box.Minimum.Z,box.Maximum.Z)*1000};
+      var max=new[]{Math.Max(box.Minimum.X,box.Maximum.X)*1000,Math.Max(box.Minimum.Y,box.Maximum.Y)*1000,Math.Max(box.Minimum.Z,box.Maximum.Z)*1000};
+      result["min_mm"]=min;result["max_mm"]=max;result["size_mm"]=Enumerable.Range(0,3).Select(i=>max[i]-min[i]).ToArray();result["bounds_valid"]=true;
+    }
+    static void AddBodyBounds(Dictionary<string,object> result,List<BaseBody> bodies) {
+      var boxes=bodies.Select(b=>b.FindBoundBox()).ToArray();if(boxes.Length==0||boxes.Any(b=>!b.Valid)){result["bounds_valid"]=false;return;}
+      var min=new double[3];var max=new double[3];
+      for(int i=0;i<3;i++){int axis=i;min[i]=boxes.Min(b=>axis==0?Math.Min(b.Minimum.X,b.Maximum.X):axis==1?Math.Min(b.Minimum.Y,b.Maximum.Y):Math.Min(b.Minimum.Z,b.Maximum.Z))*1000;max[i]=boxes.Max(b=>axis==0?Math.Max(b.Minimum.X,b.Maximum.X):axis==1?Math.Max(b.Minimum.Y,b.Maximum.Y):Math.Max(b.Minimum.Z,b.Maximum.Z))*1000;}
+      result["min_mm"]=min;result["max_mm"]=max;result["size_mm"]=Enumerable.Range(0,3).Select(i=>max[i]-min[i]).ToArray();result["bounds_valid"]=true;
+    }
+    static object[] BodyDiagnostics(List<BaseBody> bodies) {
+      return bodies.SelectMany(b=>b.Check()??new List<BaseBody.CheckResult>()).Select(c=>(object)D("state",c.State,"caption",c.StateCaption,"description",c.StateDescription)).ToArray();
+    }
+    Dictionary<string,object> MeasureSelected(Document d,ModelObject selected,Dictionary<string,object> reference,string scope) {
+      string kind=S(reference,"kind");
+      var result=D("scope",scope,"ref",reference,"result_kind",ActualResultKind(selected),"units","mm","volume_units","mm3",
+        "body_count",null,"volume_mm3",null,"valid",false,"volume_applicable",false);
+      var op=selected as Operation;
+      if(op!=null) {
+        if(kind=="face"||kind=="edge") {
+          var body=op.Geometry.Solid.Cast<ModelBody>().ElementAt((int)N(reference,"body_index",-1));
+          var topol=kind=="face"?(ModelTopol)body.Faces[(int)N(reference,"face_index",-1)]:(ModelTopol)body.Edges[(int)N(reference,"edge_index",-1)];
+          AddBounds(result,topol.FindBoundBox());result["valid"]=topol.Valid;result["result_kind"]=kind;return result;
+        }
+        var bodies=op.Geometry.Solid.Cast<BaseBody>().ToList();
+        if(kind=="body")bodies=new List<BaseBody>{bodies.ElementAt((int)N(reference,"body_index",-1))};
+        if(bodies.Count>0) {
+          double volume=BaseBody.EvalMassProperty(bodies,null).Volume*1e9;
+          if(double.IsNaN(volume)||double.IsInfinity(volume)||volume<0)throw new InvalidOperationException("INVALID_VOLUME");
+          result["body_count"]=bodies.Count;result["volume_mm3"]=volume;result["volume_applicable"]=true;
+          result["valid"]=bodies.All(b=>b.FindBoundBox().Valid)&&volume>0;
+          var boxes=bodies.Select(b=>b.FindBoundBox()).ToArray();
+          var min=new double[3];var max=new double[3];
+          if(boxes.All(b=>b.Valid)) {
+            for(int i=0;i<3;i++){int dim=i;min[i]=boxes.Min(b=>dim==0?Math.Min(b.Minimum.X,b.Maximum.X):dim==1?Math.Min(b.Minimum.Y,b.Maximum.Y):Math.Min(b.Minimum.Z,b.Maximum.Z))*1000;max[i]=boxes.Max(b=>dim==0?Math.Max(b.Minimum.X,b.Maximum.X):dim==1?Math.Max(b.Minimum.Y,b.Maximum.Y):Math.Max(b.Minimum.Z,b.Maximum.Z))*1000;}
+            result["min_mm"]=min;result["max_mm"]=max;result["size_mm"]=Enumerable.Range(0,3).Select(i=>max[i]-min[i]).ToArray();result["bounds_valid"]=true;
+          } else result["bounds_valid"]=false;
+          return result;
+        }
+        var sheets=op.Geometry.Sheet.Cast<BaseBody>().ToList();var wires=op.Geometry.Wire.Cast<BaseBody>().ToList();result["surface_count"]=sheets.Count;result["wire_count"]=wires.Count;
+        if(sheets.Count>0) {
+          double area=BaseBody.EvalMassProperty(sheets,null).Area*1e6;var errors=BodyDiagnostics(sheets);AddBodyBounds(result,sheets);
+          result["area_mm2"]=area;result["area_units"]="mm2";result["result_kind"]="surface";result["geometry_diagnostics"]=errors;
+          result["valid"]=area>0&&!double.IsInfinity(area)&&!double.IsNaN(area)&&(bool)result["bounds_valid"]&&errors.Length==0;
+        } else if(wires.Count>0) {
+          double length=wires.Sum(b=>b.LengthIfWire)*1000;var errors=BodyDiagnostics(wires);AddBodyBounds(result,wires);
+          result["length_mm"]=length;result["result_kind"]="curve";result["geometry_diagnostics"]=errors;result["valid"]=length>0&&!double.IsInfinity(length)&&!double.IsNaN(length)&&(bool)result["bounds_valid"]&&errors.Length==0;
+        } else result["valid"]=false;
+        return result;
+      }
+      var profile=selected as Profile;
+      if(profile!=null){var box=profile.Geometry.SheetBox; if(box==null||!box.Valid)box=profile.Geometry.WireBox;AddBounds(result,box);result["valid"]=box!=null&&box.Valid;return result;}
+      var node=selected as Node3D;
+      if(node!=null){var point=node.Geometry.Point;result["valid"]=point.Valid;if(point.Valid)result["point_mm"]=new[]{point.X*1000,point.Y*1000,point.Z*1000};return result;}
+      var plane=selected as Workplane;
+      if(plane!=null){var nativePlane=plane.Geometry.Plane;result["valid"]=nativePlane.Valid&&nativePlane.Normal.Valid;result["bounds_applicable"]=false;if(nativePlane.Valid&&nativePlane.Normal.Valid){result["normal"]=DirectionValues(nativePlane.Normal);result["origin_mm"]=new[]{nativePlane.Origin.X*1000,nativePlane.Origin.Y*1000,nativePlane.Origin.Z*1000};result["axis_x"]=DirectionValues(nativePlane.XAxis);}return result;}
+      var path=selected as Path3D;
+      if(path!=null){var wires=path.Geometry.Wire.Cast<BaseBody>().ToList();double length=wires.Sum(b=>b.LengthIfWire)*1000;var errors=BodyDiagnostics(wires);AddBodyBounds(result,wires);result["length_mm"]=length;result["wire_count"]=wires.Count;result["geometry_diagnostics"]=errors;result["valid"]=path.Geometry.Wire.Valid&&wires.Count>0&&length>0&&!double.IsInfinity(length)&&!double.IsNaN(length)&&(bool)result["bounds_valid"]&&errors.Length==0;return result;}
+      var lcs=selected as LCS;
+      if(lcs!=null){var g=lcs.Geometry;result["valid"]=LcsValid(lcs);result["bounds_applicable"]=false;result["origin_mm"]=new[]{g.Origin.X*1000,g.Origin.Y*1000,g.Origin.Z*1000};result["axis_x"]=DirectionValues(g.DirectionX);result["axis_y"]=DirectionValues(g.DirectionY);result["axis_z"]=DirectionValues(g.DirectionZ);return result;}
+      throw new ArgumentException("Measurement unsupported for "+selected.GetType().FullName);
     }
     Dictionary<string,object> Faces(Dictionary<string,object> r) {
       var o=Resolve(r) as Operation;if(o==null)throw new ArgumentException("Operation required");var result=new List<object>();int bi=0;
@@ -190,21 +373,60 @@ namespace TflexCodexBridge {
       Document d=operation=="create_document"||operation=="open_document"?null:Require();
       if(d!=null&&(S(a,"document_id")!=Register(d)||N(a,"expected_revision",-1)!=revisions[d]))throw new InvalidOperationException("REVISION_MISMATCH");
       var row=D("operation_id",id,"request_hash",hash,"bridge_hash",bridgeHash,"id",operation,"status","running","instance_id",Instance,"time",DateTime.UtcNow.ToString("o"),"document_before",d==null?null:DocInfo(d),"args",args);
+      ModelObject targetBefore=null,toolBefore=null;
+      var targetReference=Obj(args,"target_ref")??Obj(args,"profile_ref")??Obj(args,"path_ref")??Obj(args,"lcs_ref");var toolReference=Obj(args,"tool_ref");
+      if(d!=null&&targetReference!=null)targetBefore=Resolve(targetReference);
+      if(d!=null&&toolReference!=null)toolBefore=Resolve(toolReference);
+      string expectedResult=ExpectedResultKind(operation,targetBefore);
+      row["expected_result_kind"]=expectedResult;
+      object targetMeasurement=targetBefore==null?null:MeasureSelected(d,targetBefore,targetReference,"target");
+      object toolMeasurement=toolBefore==null?null:MeasureSelected(d,toolBefore,toolReference,"tool");
+      var scoped=D("target",D("before",targetMeasurement),"tool",D("before",toolMeasurement));
+      row["measurements"]=scoped;row["before_selected"]=D("target",targetMeasurement,"tool",toolMeasurement);
       Record(row);bool started=false,committed=false;
       try {
-        ModelObject created=null;object before=null;
-        if(operation=="create_document"){d=TFlex.Application.NewDocument(true,true);Register(d);pinned=d;committed=true;}
-        else if(operation=="open_document"){var p=S(args,"path");if(!File.Exists(p))throw new FileNotFoundException(p);d=TFlex.Application.OpenDocument(p);Register(d);pinned=d;committed=true;}
-        else if(operation=="save_document") {string p=S(args,"path");if(String.IsNullOrEmpty(p)&&String.IsNullOrEmpty(d.FileName))throw new ArgumentException("A path is required for an unsaved document");bool ok=String.IsNullOrEmpty(p)?d.Save():d.SaveAs(p);if(!ok)throw new IOException("Save returned false");committed=true;}
+        ModelObject created=null;Operation generatedTool=null;object before=null;
+        if(operation=="create_document"){d=TFlex.Application.NewDocument(true,true);Register(d);ownedDocuments[d]=owner;pinned=d;committed=true;}
+        else if(operation=="open_document"){d=OpenWithOwnership(S(args,"path"));pinned=d;committed=true;}
+        else if(operation=="close_test_document") {
+          string creator;if(!ownedDocuments.TryGetValue(d,out creator)||creator!=owner)throw new InvalidOperationException("CLOSE_NOT_OWNED_BY_SESSION");
+          string saved=SavedPath(d);
+          if(saved==null||!File.Exists(saved)||d.Changed)throw new InvalidOperationException("CLOSE_REQUIRES_SAVED_UNCHANGED_DOCUMENT");
+          SavedOwnedFile savedEntry;
+          if(!savedOwnedFiles.TryGetValue(saved,out savedEntry)||savedEntry.Session!=owner||FileSha256(saved)!=savedEntry.Sha256)throw new InvalidOperationException("CLOSE_OWNED_FILE_NOT_CURRENT");
+          var closed=DocInfo(d);d.Close();
+          if(!d.IsDisposed&&TFlex.Application.Documents.Cast<Document>().Any(x=>Object.ReferenceEquals(x,d)))throw new InvalidOperationException("CLOSE_NOT_CONFIRMED");
+          committed=true;pinned=null;ownedDocuments.Remove(d);
+          row["status"]="succeeded";row["closed_document"]=closed;row["document_after"]=null;
+          row["context"]=D("status","succeeded","instance_id",Instance,"document",null,"operations",new object[0],"profiles",new object[0]);
+          row["result_evidence"]=D("expected_kind","document","actual_kind","document","verified",true,"scope","result","state","closed");
+          row["measurement"]=D("scope","model","valid",false,"reason","document_closed","volume_mm3",null,"body_count",null);
+          scoped["result"]=D("after",D("scope","result","result_kind","document","valid",true,"state","closed"));
+          row["finished"]=DateTime.UtcNow.ToString("o");Record(row);return row;
+        }
+        else if(operation=="activate_test_document") {
+          string creator;if(!ownedDocuments.TryGetValue(d,out creator)||creator!=owner)throw new InvalidOperationException("ACTIVATE_NOT_OWNED_BY_SESSION");
+          d.Activate();committed=true;Touch(d);
+        }
+        else if(operation=="save_document") {string p=S(args,"path");if(String.IsNullOrEmpty(p)&&String.IsNullOrEmpty(d.FileName))throw new ArgumentException("A path is required for an unsaved document");bool ok=String.IsNullOrEmpty(p)?d.Save():d.SaveAs(p);if(!ok)throw new IOException("Save returned false");committed=true;RememberOwnedSave(d);}
         else {
           before=Measure(d,null);d.BeginChanges("Tflex Assistant: "+operation);started=true;
-          created=Build(d,operation,args);
+          created=Build(d,operation,args,out generatedTool);
           var end=d.EndChanges();started=false;if(end.ToString()!="OK")throw new InvalidOperationException("END_CHANGES_"+end);committed=true;Touch(d);
         }
         row["status"]="succeeded";row["document_after"]=DocInfo(d);row["context"]=Context();row["before"]=before;row["measurement"]=Measure(d,null);
-        if(created!=null)row["created_ref"]=Ref(created,created is Operation?"operation":"profile");
-        if(created is Operation&&!((Operation)created).Geometry.Solid.Cast<object>().Any()) {
-          row["status"]="verification_failed";row["geometry_error"]="Created operation contains no physical solid; model may have changed. Do not repeat blindly.";
+        if(created!=null)row["created_ref"]=Ref(created,ReferenceKind(created));
+        var evidence=ResultEvidence(expectedResult,created,d);row["result_evidence"]=evidence;
+        scoped["model"]=D("before",before,"after",row["measurement"]);
+        if(generatedTool!=null)scoped["tool"]=D("before",toolMeasurement,"after",MeasureSelected(d,generatedTool,Ref(generatedTool,"operation"),"tool"),"origin","generated_by_operation");
+        var resultMeasurement=created==null?D("scope","result","result_kind","document","document",DocInfo(d),"valid",!d.IsDisposed):MeasureSelected(d,created,(Dictionary<string,object>)row["created_ref"],"result");
+        scoped["result"]=D("after",resultMeasurement);
+        if((expectedResult=="curve"||expectedResult=="surface")&&!Convert.ToBoolean(resultMeasurement["valid"])) {
+          row["status"]="verification_failed";row["geometry_error"]="Native curve/surface metrics or kernel diagnostics did not confirm the created result.";
+        }
+        evidence["verified"]=(bool)evidence["verified"]&&(bool)resultMeasurement["valid"];
+        if(!(bool)evidence["verified"]) {
+          row["status"]="verification_failed";row["geometry_error"]="Result does not satisfy its declared geometry kind; model may have changed. Do not repeat blindly.";
         }
         var expected=Obj(args,"expected");
         if(expected!=null) {
@@ -213,6 +435,18 @@ namespace TflexCodexBridge {
           if(expected.ContainsKey("body_count")){bool pass=N(expected,"body_count")==Convert.ToDouble(measured["body_count"]);valid&=pass;checks.Add(D("quantity","body_count","passed",pass));}
           if(expected.ContainsKey("size_mm")){var want=Vec(expected,"size_mm");var actual=(double[])measured["size_mm"];double tol=N(expected,"tolerance_mm",0.001);bool pass=Enumerable.Range(0,3).All(i=>Math.Abs(want[i]-actual[i])<=tol);valid&=pass;checks.Add(D("quantity","size_mm","expected",want,"actual",actual,"tolerance",tol,"passed",pass));}
           if(expected.ContainsKey("volume_delta_mm3")&&before!=null){double delta=(double)measured["volume_mm3"]-(double)((Dictionary<string,object>)before)["volume_mm3"];double want=N(expected,"volume_delta_mm3"),tol=N(expected,"tolerance_mm3",0.001);bool pass=Math.Abs(delta-want)<=tol;valid&=pass;checks.Add(D("quantity","volume_delta_mm3","actual",delta,"expected",want,"passed",pass));}
+          foreach(Dictionary<string,object> check in checks)check["scope"]="model";
+          var resultMetrics=(Dictionary<string,object>)resultMeasurement;
+          foreach(string quantity in new[]{"length_mm","area_mm2"})if(expected.ContainsKey(quantity)) {
+            double want=N(expected,quantity),tol=N(expected,quantity=="area_mm2"?"tolerance_mm2":"tolerance_mm",0.001);object actualValue;
+            bool available=resultMetrics.TryGetValue(quantity,out actualValue)&&actualValue!=null;double actual=available?Convert.ToDouble(actualValue):double.NaN;
+            bool pass=available&&!double.IsNaN(actual)&&!double.IsInfinity(actual)&&Math.Abs(actual-want)<=tol;valid&=pass;
+            checks.Add(D("quantity",quantity,"scope","result","expected",want,"actual",available?actualValue:null,"tolerance",tol,"passed",pass));
+          }
+          foreach(string quantity in new[]{"min_mm","max_mm","origin_mm"})if(expected.ContainsKey(quantity)) {
+            var want=Vec(expected,quantity);object actualValue;bool available=resultMetrics.TryGetValue(quantity,out actualValue)&&actualValue is double[];var actual=available?(double[])actualValue:null;double tol=N(expected,"tolerance_mm",0.001);
+            bool pass=available&&Enumerable.Range(0,3).All(i=>Math.Abs(want[i]-actual[i])<=tol);valid&=pass;checks.Add(D("quantity",quantity,"scope","result","expected",want,"actual",actual,"tolerance",tol,"passed",pass));
+          }
           row["checks"]=checks;if(!valid)row["status"]="verification_failed";
         }
       } catch(Exception e) {
@@ -230,15 +464,109 @@ namespace TflexCodexBridge {
     static Cylinder Cylinder(Document d,double dia,double length,double[] center,string axis,string name) {
       var c=new Cylinder(d);c.Name=name;c.Diameter=dia;c.Height=length/2;c.Symmetry=true;Place(c,center,axis);return c;
     }
-    ModelObject Build(Document d,string id,Dictionary<string,object> a) {
+    Workplane ProfilePlane(Document d,Dictionary<string,object> a) {
+      if(a.ContainsKey("profile_workplane_ref")) {
+        if(a.ContainsKey("plane"))throw new ArgumentException("Choose plane OR profile_workplane_ref");
+        var plane=Resolve(Obj(a,"profile_workplane_ref")) as Workplane;
+        if(plane==null)throw new ArgumentException("Workplane required");return plane;
+      }
+      string type=S(a,"plane","Top");if(!new[]{"Front","Back","Top","Bottom","Left","Right"}.Contains(type))throw new ArgumentException("Invalid standard plane");
+      return new StandardWorkplane(d,(StandardWorkplane.StandardType)Enum.Parse(typeof(StandardWorkplane.StandardType),type));
+    }
+    ModelObject Build(Document d,string id,Dictionary<string,object> a,out Operation generatedTool) {
+      generatedTool=null;
       string name=S(a,"name",id+"_"+Guid.NewGuid().ToString("N").Substring(0,8));var center=Vec(a,"center_mm");string axis=S(a,"axis","Z");
+if(id=="create_polyline_path") {
+  var points=((System.Collections.IEnumerable)a["points_mm"]).Cast<object>().Select(x=>((System.Collections.IEnumerable)x).Cast<object>().Select(Convert.ToDouble).ToArray()).ToArray();
+  if(points.Length<2||points.Any(p=>p.Length!=3||p.Any(v=>double.IsNaN(v)||double.IsInfinity(v))))throw new ArgumentException("Finite 3D points required");
+  for(int i=1;i<points.Length;i++)if(points[i].Zip(points[i-1],(x,y)=>(x-y)*(x-y)).Sum()<1e-12)throw new ArgumentException("Nonzero segments required");
+  if(points[0].Zip(points[points.Length-1],(x,y)=>(x-y)*(x-y)).Sum()<1e-12)throw new ArgumentException("Open polyline required");
+  var nodes=points.Select(p=>PointNode(d,p)).ToArray();
+  if(d.ApplyChanges(true).ToString()!="OK")throw new InvalidOperationException("PATH_NODES_REGEN_FAILED");
+  var path=new PolylineSplinePath3D(d);path.Name=name;path.Periodic=false;foreach(var node in nodes)path.Points.Add(node.Geometry.Point);return path;
+}
+if(id=="create_lcs_plane") {
+  var lcs=Resolve(Obj(a,"lcs_ref")) as LCS;if(lcs==null)throw new ArgumentException("LCS required");
+  if(S(a,"orientation","XY")!="XY")throw new ArgumentException("Only XY native verified");
+  double offset=N(a,"offset_mm");if(double.IsNaN(offset)||double.IsInfinity(offset))throw new ArgumentException("Finite offset required");
+  var plane=new LCSWorkplane(d);plane.Name=name;plane.LCS=lcs;plane.Orientation=LCSWorkplane.OrientationType.XY;plane.AddOffset=offset;return plane;
+}
+if(id=="extrude_curve_surface") {
+  var path=Resolve(Obj(a,"path_ref")) as Path3D;if(path==null)throw new ArgumentException("Path3D required");
+  var sourceWires=path.Geometry.Wire.Cast<BaseBody>().ToList();if(sourceWires.Count==0||sourceWires.Any(b=>b.IsClosedIfWire))throw new ArgumentException("Open path required for surface extrusion");
+  var contour=path.Geometry.Contour;var start=Vec(a,"axis_start_mm");var end=Vec(a,"axis_end_mm");double depth=Positive(a,"depth_mm");
+  if(start.Zip(end,(x,y)=>(x-y)*(x-y)).Sum()<1e-12)throw new ArgumentException("Distinct direction points required");
+  var first=PointNode(d,start);var second=PointNode(d,end);if(d.ApplyChanges(true).ToString()!="OK")throw new InvalidOperationException("SURFACE_DIRECTION_REGEN_FAILED");
+  var surface=new ThickenExtrusion(d);surface.Name=name;surface.Thickness1=0;surface.LengthType=ThickenExtrusion.LengthValue.ValueNo;surface.ForwardLength=depth;surface.FirstPoint=first.Geometry.Point;surface.SecondPoint=second.Geometry.Point;surface.Profile.Add(contour);return surface;
+}
+      if(id=="create_sphere") {double diameter=Positive(a,"diameter_mm");var sphere=new Sphere(d);sphere.Name=name;sphere.Diameter=diameter;Place(sphere,center,"Z");return sphere;}
+      if(id=="create_torus") {double major=Positive(a,"major_diameter_mm"),minor=Positive(a,"minor_diameter_mm");if(major<=minor)throw new ArgumentException("Require major > minor");var torus=new Torus(d);torus.Name=name;torus.MajorDiameter=major;torus.MinorDiameter=minor;Place(torus,center,"Z");return torus;}
+      if(id=="revolve_profile") {
+        var profile=Resolve(Obj(a,"profile_ref")) as AreaProfile;if(profile==null)throw new ArgumentException("AreaProfile required");
+        var first=Vec(a,"axis_start_mm");var second=Vec(a,"axis_end_mm");if(first.Zip(second,(x,y)=>(x-y)*(x-y)).Sum()<1e-12)throw new ArgumentException("Distinct axis points required");
+        if(N(a,"angle_deg",360)!=360)throw new ArgumentException("Only full rotation accepted");
+        var contour=profile.Geometry.SheetContour;var p1=PointNode(d,first);var p2=PointNode(d,second);
+        if(d.ApplyChanges(true).ToString()!="OK")throw new InvalidOperationException("ROTATION_AXIS_REGEN_FAILED");
+        var rotation=new Rotation(d);rotation.Name=name;rotation.Thickness1=0;rotation.Angle=360;rotation.StartAngle=0;rotation.Profile.Add(contour);rotation.FirstAxisPoint=p1.Geometry.Point;rotation.SecondAxisPoint=p2.Geometry.Point;return rotation;
+      }
+      if(id=="sweep_profile") {
+        var profile=Resolve(Obj(a,"profile_ref")) as AreaProfile;if(profile==null)throw new ArgumentException("AreaProfile required");var contour=profile.Geometry.SheetContour;Path3D path=null;
+        if(a.ContainsKey("path_ref")) {if(a.ContainsKey("path_points_mm"))throw new ArgumentException("Choose path_ref OR path_points_mm");path=Resolve(Obj(a,"path_ref")) as Path3D;if(path==null)throw new ArgumentException("Path3D required");}
+        else {
+          var points=((System.Collections.IEnumerable)a["path_points_mm"]).Cast<object>().Select(x=>((System.Collections.IEnumerable)x).Cast<object>().Select(Convert.ToDouble).ToArray()).ToArray();
+          if(points.Length!=2||points.Any(x=>x.Length!=3||x.Any(v=>double.IsNaN(v)||double.IsInfinity(v))))throw new ArgumentException("Two finite 3D points required");
+          if(Math.Abs(points[0][0]-points[1][0])>1e-9||Math.Abs(points[0][1]-points[1][1])>1e-9||points[1][2]<=points[0][2])throw new ArgumentException("Internal path supports straight +Z only");
+          var p1=PointNode(d,points[0]);var p2=PointNode(d,points[1]);if(d.ApplyChanges(true).ToString()!="OK")throw new InvalidOperationException("SWEEP_POINTS_REGEN_FAILED");
+          var polyline=new PolylineSplinePath3D(d);polyline.Periodic=false;polyline.Points.Add(p1.Geometry.Point);polyline.Points.Add(p2.Geometry.Point);path=polyline;
+          if(d.ApplyChanges(true).ToString()!="OK")throw new InvalidOperationException("SWEEP_PATH_REGEN_FAILED");
+        }
+        var wire=path.Geometry.Wire;var swept=new Swept(d);swept.Name=name;swept.Thickness1=0;swept.Profile.Add(contour);swept.GuidePath.Add(wire);return swept;
+      }
+      if(id=="loft_profiles") {
+        var refs=((System.Collections.IEnumerable)a["profile_refs"]).Cast<object>().Select(x=>(Dictionary<string,object>)x).ToArray();if(refs.Length!=2)throw new ArgumentException("Two profiles required");
+        var contours=refs.Select(r=>{var p=Resolve(r) as AreaProfile;if(p==null)throw new ArgumentException("AreaProfile required");return p.Geometry.SheetContour;}).ToArray();
+        var loft=new LoftOperation(d);loft.Name=name;loft.Linear=true;loft.ThinWall=false;foreach(var contour in contours)loft.AddSection(contour);return loft;
+      }
+      if(id=="create_cone") {
+        if(!a.ContainsKey("diameter1_mm")||!a.ContainsKey("base_mm"))throw new ArgumentException("diameter1_mm and base_mm required");
+        double first=N(a,"diameter1_mm"),second=Positive(a,"diameter2_mm"),height=Positive(a,"height_mm");
+        if(first<0||first>=second)throw new ArgumentException("Require 0 <= diameter1_mm < diameter2_mm; native positive-height cone expands toward +Z");
+        var cone=new Cone(d);cone.Name=name;cone.PrimaryParameters=ConePrimaryParameters.DiameterAndHeight;cone.Symmetry=false;
+        // MEASURED: set the larger second diameter before the first; reversed constraints silently change values in CAD 17.
+        cone.Diameter2=second;cone.Diameter=first;cone.Height=height;Place(cone,Vec(a,"base_mm"),"Z");return cone;
+      }
+      if(id=="create_node") {
+        if(!a.ContainsKey("position_mm"))throw new ArgumentException("position_mm required");
+        var node=PointNode(d,Vec(a,"position_mm"));node.Name=name;return node;
+      }
+      if(id=="create_standard_plane") {
+        string type=S(a,"plane");if(!new[]{"Front","Back","Top","Bottom","Left","Right"}.Contains(type))throw new ArgumentException("plane must be a named standard plane");
+        var plane=new StandardWorkplane(d,(StandardWorkplane.StandardType)Enum.Parse(typeof(StandardWorkplane.StandardType),type));plane.Name=name;return plane;
+      }
+      if(id=="create_points_lcs") {
+        if(!a.ContainsKey("origin_mm")||!a.ContainsKey("x_point_mm")||!a.ContainsKey("y_point_mm"))throw new ArgumentException("origin_mm, x_point_mm and y_point_mm required");
+        var o=Vec(a,"origin_mm");var x=Vec(a,"x_point_mm");var y=Vec(a,"y_point_mm");
+        var u=Enumerable.Range(0,3).Select(i=>x[i]-o[i]).ToArray();var v=Enumerable.Range(0,3).Select(i=>y[i]-o[i]).ToArray();
+        var cross=new[]{u[1]*v[2]-u[2]*v[1],u[2]*v[0]-u[0]*v[2],u[0]*v[1]-u[1]*v[0]};
+        if(u.Sum(t=>t*t)<1e-12||v.Sum(t=>t*t)<1e-12||cross.Sum(t=>t*t)<1e-12)throw new ArgumentException("LCS points must be distinct and non-collinear");
+        var on=PointNode(d,o);var xn=PointNode(d,x);var yn=PointNode(d,y);
+        if(d.ApplyChanges(true).ToString()!="OK")throw new InvalidOperationException("LCS_POINTS_REGEN_FAILED");
+        var lcs=new PointsLCS(d);lcs.Name=name;lcs.PointToOrigin=on.Geometry.Point;lcs.PointToAxisX=xn.Geometry.Point;lcs.PointToAxisY=yn.Geometry.Point;return lcs;
+      }
       if(id=="fillet_edges"||id=="chamfer_edges") {
         var references=((System.Collections.IEnumerable)a["edge_refs"]).Cast<object>().Select(x=>(Dictionary<string,object>)x).ToArray();
         if(references.Length==0)throw new ArgumentException("edge_refs required");var source=Resolve(references[0]) as Operation;
-        if(source==null||!source.TopLevel)throw new ArgumentException("TopLevel source required");var blend=new EdgeBlending(d);blend.Name=name;
-        if(id=="fillet_edges")blend.CommonAttrib=new EdgeBlending.ConstantBlendAttribute(new Parameter(Positive(a,"radius_mm")));
-        else blend.CommonAttrib=new EdgeBlending.ChamferLengthAttribute(new Parameter(Positive(a,"width_mm")),new Parameter(Positive(a,"angle_deg")));
-        foreach(var reference in references){if(S(reference,"kind")!="edge"||Resolve(reference).ID!=source.ID)throw new ArgumentException("Edges must belong to same source");var body=source.Geometry.Solid.Cast<ModelBody>().ElementAt((int)N(reference,"body_index"));blend.AddTopol((ModelEdge)body.Edges[(int)N(reference,"edge_index")]);}
+        if(source==null||!source.TopLevel)throw new ArgumentException("TopLevel source required");
+        // Resolve every external revision-bound reference before creating any CAD object:
+        // ObjectCreatedEvent advances the document revision during this mutation.
+        var edges=new List<ModelEdge>();
+        foreach(var reference in references){if(S(reference,"kind")!="edge"||Resolve(reference).ID!=source.ID)throw new ArgumentException("Edges must belong to same source");var body=source.Geometry.Solid.Cast<ModelBody>().ElementAt((int)N(reference,"body_index"));edges.Add((ModelEdge)body.Edges[(int)N(reference,"edge_index")]);}
+        double size=id=="fillet_edges"?Positive(a,"radius_mm"):Positive(a,"width_mm");
+        double angle=id=="chamfer_edges"?Positive(a,"angle_deg"):0;
+        var blend=new EdgeBlending(d);blend.Name=name;
+        if(id=="fillet_edges")blend.CommonAttrib=new EdgeBlending.ConstantBlendAttribute(new Parameter(size));
+        else blend.CommonAttrib=new EdgeBlending.ChamferLengthAttribute(new Parameter(size),new Parameter(angle));
+        foreach(var edge in edges)blend.AddTopol(edge);
         return blend;
       }
       if(id=="create_spiral") {
@@ -270,7 +598,7 @@ namespace TflexCodexBridge {
           if(mode=="through")length=box[dim+3]-box[dim]+2;
           else if(mode=="blind"){length=Positive(a,"depth_mm");if(length>=box[dim+3]-box[dim])throw new ArgumentException("Blind depth must be less than body span");center[dim]=box[dim+3]-length/2;}
           else throw new ArgumentException("mode must be through/blind");
-          tool=Cylinder(d,Positive(a,"diameter_mm"),length,center,axis,name+"_tool");
+          tool=Cylinder(d,Positive(a,"diameter_mm"),length,center,axis,name+"_tool");generatedTool=tool;
           var applied=d.ApplyChanges(true);if(applied.ToString()!="OK")throw new InvalidOperationException("APPLY_CHANGES_"+applied);
         } else {tool=Resolve(Obj(a,"tool_ref")) as Operation;if(tool==null)throw new ArgumentException("tool_ref required");}
         var o=new BooleanOperation(d);o.Name=name;string type=id=="hole"?"Subtract":S(a,"type","Subtract");
@@ -278,28 +606,32 @@ namespace TflexCodexBridge {
         o.FirstOperands.Add(new BooleanOperation.OperandsArray.Operand(target,false));o.SecondOperands.Add(new BooleanOperation.OperandsArray.Operand(tool,false));return o;
       }
       if(id=="create_polygon_profile") {
+        var selectedPlane=ProfilePlane(d,a);
         var raw=a["points_mm"] as System.Collections.IEnumerable;if(raw==null)throw new ArgumentException("points_mm required");
         var pts=new List<TFlex.Drawing.Point>();
         foreach(var row in raw){var values=((System.Collections.IEnumerable)row).Cast<object>().Select(Convert.ToDouble).ToArray();if(values.Length!=2)throw new ArgumentException("Each point needs X,Y");pts.Add(new TFlex.Drawing.Point(values[0],values[1]));}
         if(pts.Count<3)throw new ArgumentException("At least three points required");pts.Add(pts[0]);
         var area=new TFlex.Model.Model2D.Area(d);var outline=new TFlex.Model.Model2D.PolylineOutline(d,new TFlex.Model.Model2D.PolylineGeometry(pts));outline.IsService=true;
         var seg=new TFlex.Model.Model2D.OutlineContourSegment(area.AppendContour());seg.Outline=outline;seg.Direction=true;
-        var profile=new AreaProfile(d);profile.Name=name;profile.Area=area;profile.WorkSurface=new StandardWorkplane(d,StandardWorkplane.StandardType.Top);return profile;
+        var profile=new AreaProfile(d);profile.Name=name;profile.Area=area;profile.WorkSurface=selectedPlane;if(a.ContainsKey("profile_translation_mm"))Place(profile,Vec(a,"profile_translation_mm"),"Z");return profile;
       }
       if(id=="create_rectangle_profile") {
+        var selectedPlane=ProfilePlane(d,a);
         double x=Positive(a,"x_mm")/2,y=Positive(a,"y_mm")/2;var pts=new List<TFlex.Drawing.Point>{new TFlex.Drawing.Point(-x,-y),new TFlex.Drawing.Point(x,-y),new TFlex.Drawing.Point(x,y),new TFlex.Drawing.Point(-x,y),new TFlex.Drawing.Point(-x,-y)};
         var area=new TFlex.Model.Model2D.Area(d);var outline=new TFlex.Model.Model2D.PolylineOutline(d,new TFlex.Model.Model2D.PolylineGeometry(pts));outline.IsService=true;var seg=new TFlex.Model.Model2D.OutlineContourSegment(area.AppendContour());seg.Outline=outline;seg.Direction=true;
-        var profile=new AreaProfile(d);profile.Name=name;profile.Area=area;profile.WorkSurface=new StandardWorkplane(d,StandardWorkplane.StandardType.Top);return profile;
+        var profile=new AreaProfile(d);profile.Name=name;profile.Area=area;profile.WorkSurface=selectedPlane;if(a.ContainsKey("profile_translation_mm"))Place(profile,Vec(a,"profile_translation_mm"),"Z");return profile;
       }
       if(id=="create_circle_profile") {
+        var selectedPlane=ProfilePlane(d,a);
         var area=new TFlex.Model.Model2D.Area(d);var node=new TFlex.Model.Model2D.FreeNode(d,new Parameter(center[0]),new Parameter(center[1]));
         var outline=new TFlex.Model.Model2D.CircleOutline(d,node,Positive(a,"diameter_mm")/2);outline.IsService=true;
         var seg=new TFlex.Model.Model2D.OutlineContourSegment(area.AppendContour());seg.Outline=outline;seg.Direction=true;
-        var profile=new AreaProfile(d);profile.Name=name;profile.Area=area;profile.WorkSurface=new StandardWorkplane(d,StandardWorkplane.StandardType.Top);return profile;
+        var profile=new AreaProfile(d);profile.Name=name;profile.Area=area;profile.WorkSurface=selectedPlane;if(a.ContainsKey("profile_translation_mm"))Place(profile,Vec(a,"profile_translation_mm"),"Z");return profile;
       }
       throw new ArgumentException("Unsupported operation: "+id);
     }
   }
 }
+
 
 

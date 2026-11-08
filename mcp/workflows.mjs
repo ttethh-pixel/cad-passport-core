@@ -14,7 +14,7 @@ function parseWorkflow(code) {
   for(const step of workflow.steps){
     if(!step||typeof step!=='object'||Array.isArray(step)||Object.keys(step).some(k=>!['key','id','args'].includes(k))||!step.args||typeof step.args!=='object'||Array.isArray(step.args))throw new Error('Invalid workflow step');
     identifier(step.key);if(keys.has(step.key))throw new Error('Duplicate workflow step key');
-    describeOperation(step.id);if(['create_document','open_document'].includes(step.id))throw new Error('Workflow cannot create or switch documents');
+    describeOperation(step.id);if(['create_document','open_document','close_test_document','activate_test_document'].includes(step.id))throw new Error('Workflow cannot create or switch documents');
     const scan=(value,depth=0)=>{
       if(depth>20)throw new Error('Workflow argument nesting exceeds limit');
       if(value&&typeof value==='object'){

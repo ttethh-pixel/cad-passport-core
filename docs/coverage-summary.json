@@ -1,0 +1,251 @@
+{
+  "schema_version": 1,
+  "summary": {
+    "total_symbols": 17929,
+    "by_status": {
+      "documented": 13371,
+      "candidate": 4472,
+      "implemented_unverified": 56,
+      "partially_verified": 0,
+      "verified": 0,
+      "blocked": 30,
+      "unavailable": 0,
+      "deprecated": 0,
+      "not_applicable": 0
+    },
+    "by_domain": {
+      "3D": 4700,
+      "2D": 1706,
+      "assembly": 549,
+      "drawing": 1742,
+      "document": 444,
+      "io": 543,
+      "infrastructure": 4675,
+      "interface": 2207,
+      "geometry_helper": 1363
+    },
+    "classification_completeness": {
+      "classified": 17929,
+      "total": 17929,
+      "ratio": 1
+    },
+    "symbol_verification": {
+      "verified": 0,
+      "total": 17929,
+      "ratio": 0
+    },
+    "note": "Classification is documentation triage, not executable API coverage. Partial evidence never counts as verified.",
+    "source_records": 17929,
+    "duplicate_records": 0,
+    "capability_groups": 2660,
+    "verified_coverage": {
+      "metric": "historical_primary_operation_types",
+      "scope": "Historical narrow scope: public constructible Operation/Construction/Entity descendants. Retained for comparison; not full engineering coverage.",
+      "verified": 0,
+      "total": 134,
+      "ratio": 0
+    },
+    "full_engineering_capability_coverage": {
+      "metric": "full_engineering_capability_coverage",
+      "scope": "Concrete document-owned ModelObject types with public Document constructor; concrete document import/export adapters with inherited action evidence; explicitly grouped document and measurement actions. Types, overloads and properties are not counted indiscriminately.",
+      "verified": 0,
+      "total": 281,
+      "ratio": 0,
+      "by_kind": {
+        "model_object": 226,
+        "io_adapter": 44,
+        "service_action_group": 11
+      },
+      "by_domain": {
+        "document": 14,
+        "io": 46,
+        "drawing": 27,
+        "2D": 48,
+        "assembly": 8,
+        "3D": 138
+      },
+      "exclusions": [
+        "Application UI helpers, enums, interfaces and abstract or nonconstructible base types.",
+        "Low-level geometry values/builders and infrastructure remain in the symbol inventory; this denominator is not every callable API method."
+      ],
+      "verification_policy": "No capability becomes verified from constructor availability, catalogue mappings or partial member evidence."
+    }
+  },
+  "provenance": {
+    "generated_utc": "2026-11-08T13:35:19.117Z",
+    "inputs": [
+      {
+        "path": "D:\\progs\\API TFLEX\\tflex_api\\llm\\symbols.jsonl",
+        "sha256": "d26b86f69bec354b90516f28960a4bfee5645d06a531acf73b3f34b10efa3559",
+        "bytes": 9022410
+      },
+      {
+        "path": "D:\\progs\\API TFLEX\\tflex_api\\llm\\chm_pages.jsonl",
+        "sha256": "bd7399816c1a658961c63b9e168ef07ff72d66ccf27b7d2bb1ae42773bbe130f",
+        "bytes": 34639391
+      },
+      {
+        "path": "C:\\Users\\Vova\\Documents\\Codex\\2026-11-08\\yfq-2\\outputs\\TflexAssistant\\mcp\\catalog.mjs",
+        "sha256": "f1505fc15b9f19a08773d41790d5a63e045e1b37dca2f2878bf907b81524195e",
+        "bytes": 32101
+      },
+      {
+        "path": "C:\\Users\\Vova\\Documents\\Codex\\2026-11-08\\yfq-2\\outputs\\TflexAssistant\\mcp\\coverage.mjs",
+        "sha256": "d6e4aca25f090bb9e8d9f2defbd612e06ea5cf0f5d47ecd0d749bb112611ef0c",
+        "bytes": 5372
+      },
+      {
+        "path": "C:\\Users\\Vova\\Documents\\Codex\\2026-11-08\\yfq-2\\outputs\\TflexAssistant\\scripts\\build-coverage.mjs",
+        "sha256": "35a206be91063bc4eadccd8c7c63f1aa787552fb0149407c84eaa7976fb624b7",
+        "bytes": 20728
+      },
+      {
+        "path": "C:\\Users\\Vova\\Documents\\Codex\\2026-11-08\\yfq-2\\outputs\\TflexAssistant\\scripts\\generate-engineering-queue.mjs",
+        "sha256": "6da7e89b1ad7a97df3ee7a0593d3703b9aa78aeb4917dcca78c5d0fd7556374f",
+        "bytes": 17275
+      },
+      {
+        "path": "C:\\Users\\Vova\\Documents\\Codex\\2026-11-08\\yfq-2\\outputs\\TflexAssistant\\scripts\\inspect-api-metadata.ps1",
+        "sha256": "4426dfdbae93aaeee6bfeaf20f4f96a04782fe167bbc78759a8d65991afd6e69",
+        "bytes": 3544
+      },
+      {
+        "path": "C:\\Users\\Vova\\Documents\\Codex\\2026-11-08\\yfq-2\\outputs\\TflexAssistant\\docs\\SPIRAL-INPROCESS-DIAGNOSTIC.json",
+        "sha256": "71d4a3a5b72cca0f162ba41b5a0631f8fefe3a6e2f7eb64acc532d75edc051df",
+        "bytes": 5889
+      },
+      {
+        "path": "C:\\Users\\Vova\\Documents\\Codex\\2026-11-08\\yfq-2\\outputs\\TflexAssistant\\mcp\\api-metadata.local.json",
+        "sha256": "45d0ac144d854664dffe05d541018ab3297effa00c48bb0468d9bc2b6bc58054",
+        "bytes": 3256723
+      }
+    ],
+    "binaries": [
+      {
+        "name": "TFlexAPI.dll",
+        "sha256": "6bdb584f8ae296c623f4e06f816eb46ea8a17ac4e2545da5659d9b1a00cd4b0c",
+        "bytes": 4544000,
+        "file_version": "17.1.33.0"
+      },
+      {
+        "name": "TFlexAPI3D.dll",
+        "sha256": "fae81bb65c48efa4731dbff8ae991661dc620ab5f2e63734f9d4b0768a9744b0",
+        "bytes": 3895808,
+        "file_version": "17.1.33.0"
+      },
+      {
+        "name": "TFlexAPIData.dll",
+        "sha256": "93f5107382d7715d81c0b71d6e562293c29574045cbcfd5f6178285e3377e353",
+        "bytes": 116224,
+        "file_version": "17.1.30.0"
+      },
+      {
+        "name": "TFlexCommandAPI.dll",
+        "sha256": "42cad53f4797aa61d2bb81ad322baf0709d418474bf9933a8089d03771840360",
+        "bytes": 1028608,
+        "file_version": "17.1.33.0"
+      },
+      {
+        "name": "TFlexTranslationAPI.dll",
+        "sha256": "83c6e52e63348e7e57bc34565de6595a761383ca33a40d9cadea3d944e7e4bff",
+        "bytes": 161792,
+        "file_version": "17.1.33.0"
+      },
+      {
+        "name": "TFlexUIAPI.dll",
+        "sha256": "1835b6c2aad35e871cf97472f4bcf76d235c45eabc6b2006ee4d01169421dc45",
+        "bytes": 236032,
+        "file_version": "17.1.33.0"
+      }
+    ],
+    "hierarchy_source": "CHM public C# declarations reconciled against installed DLL reflection-only public types, bases, interfaces, constructors and declared public member signatures. No CAD execution.",
+    "metadata_reconciliation": {
+      "mode": "reflection_only_no_execution",
+      "counts": {
+        "metadata_public_types": 2172,
+        "documented_types": 3137,
+        "metadata_not_documented": 178,
+        "doc_not_installed": 1143,
+        "unresolved_documented": 0
+      },
+      "assembly_results": [
+        {
+          "name": "TFlexAPI",
+          "version": "17.1.33.0",
+          "complete": true,
+          "public_type_count": 974,
+          "diagnostics": []
+        },
+        {
+          "name": "TFlexAPI3D",
+          "version": "17.1.33.0",
+          "complete": true,
+          "public_type_count": 962,
+          "diagnostics": []
+        },
+        {
+          "name": "TFlexAPIData",
+          "version": "17.1.30.0",
+          "complete": true,
+          "public_type_count": 92,
+          "diagnostics": []
+        },
+        {
+          "name": "TFlexCommandAPI",
+          "version": "17.1.33.0",
+          "complete": true,
+          "public_type_count": 126,
+          "diagnostics": []
+        },
+        {
+          "name": "TFlexTranslationAPI",
+          "version": "10.0.0.0",
+          "complete": true,
+          "public_type_count": 17,
+          "diagnostics": []
+        },
+        {
+          "name": "TFlexUIAPI",
+          "version": "17.1.33.0",
+          "complete": true,
+          "public_type_count": 1,
+          "diagnostics": []
+        }
+      ]
+    },
+    "verification_policy": "No symbol is verified automatically. Catalogue mappings preserve claims only; member mappings do not verify an entire type or overload family."
+  },
+  "domains": {
+    "3D": 4700,
+    "2D": 1706,
+    "assembly": 549,
+    "drawing": 1742,
+    "document": 444,
+    "io": 543,
+    "infrastructure": 4675,
+    "interface": 2207,
+    "geometry_helper": 1363
+  },
+  "statuses": {
+    "documented": 13371,
+    "candidate": 4472,
+    "implemented_unverified": 56,
+    "partially_verified": 0,
+    "verified": 0,
+    "blocked": 30,
+    "unavailable": 0,
+    "deprecated": 0,
+    "not_applicable": 0
+  },
+  "capability_group_roles": {
+    "documentation_only": 477,
+    "supporting_type": 1343,
+    "value_set": 529,
+    "interface_contract": 30,
+    "engineering_model_object": 92,
+    "engineering_io_adapter": 44,
+    "engineering_operation": 134,
+    "engineering_service": 11
+  },
+  "policy": "No symbol is verified automatically. Catalogue mappings preserve claims only; member mappings do not verify an entire type or overload family."
+}

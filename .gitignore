@@ -36,15 +36,23 @@ package-lock.json
 Thumbs.db
 Desktop.ini
 
-# Machine-local runtime, evidence and vendor documentation
-python/
-acceptance/
-backups/
-test-artifacts/
-__pycache__/
-*.pyc
-mcp/inventory.jsonl
-docs/inventory.json
+# Local vendor coverage data and isolated CAD runs
+mcp/coverage-registry.json
+coverage-runs/
+mcp/api-metadata.local.json
 
+# Local runtime, user models and investigation artifacts
+python/
+backups/
+acceptance/
 models/
 construction-logs/
+work/
+tests/.runtime/
+__pycache__/
+*.grb
+docs/inventory.json
+mcp/api-inventory.json
+mcp/inventory.jsonl
+test-artifacts/
+bridge/*Draft*.txt

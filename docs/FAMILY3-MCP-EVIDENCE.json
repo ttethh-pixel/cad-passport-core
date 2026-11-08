@@ -1,0 +1,944 @@
+{
+  "version": 1,
+  "source_run_id": "691aa02e-ae34-49ec-9754-a75ba0128814",
+  "status": "passed",
+  "source_sha256": "06043642e504bb1874957b9ca2f8d50c991e90e81c75761ba24bf6f250ab94a4",
+  "loaded_bridge_sha256": "8E55E16912CFC7DB728FFF1AC4EDEF41216BA68A015C45703AA74939637A6B7F",
+  "tflex_version": "17.1.33.0",
+  "scope": "Family3:6 scenes,2 independent saved/closed/reopened/closed passes; no user approval or whole-family certification",
+  "passes": [
+    {
+      "scene_id": "path-straight-xy",
+      "pass": 1,
+      "status": "passed",
+      "source_closed": true,
+      "reopened_closed": true,
+      "artifact_sha256": "af7cf39be9e01ab4b0d18d10619d7ac09933ff0b77b317a4996400c4bf6d59d8",
+      "before_save": {
+        "scope": "target",
+        "ref": {
+          "document_id": "344580d8-b725-4a6d-99dc-b2dd4bf5fdbf",
+          "revision": 7,
+          "kind": "path",
+          "id": 1174405121
+        },
+        "result_kind": "curve",
+        "units": "mm",
+        "volume_units": "mm3",
+        "body_count": null,
+        "volume_mm3": null,
+        "valid": true,
+        "volume_applicable": false,
+        "min_mm": [
+          0,
+          0,
+          0
+        ],
+        "max_mm": [
+          3,
+          4,
+          0
+        ],
+        "size_mm": [
+          3,
+          4,
+          0
+        ],
+        "bounds_valid": true,
+        "length_mm": 5,
+        "wire_count": 1,
+        "geometry_diagnostics": []
+      },
+      "after_open": {
+        "scope": "target",
+        "ref": {
+          "document_id": "2e33a2cd-de7d-420f-9b1e-8c0c691fe988",
+          "revision": 0,
+          "kind": "path",
+          "id": 1174405121
+        },
+        "result_kind": "curve",
+        "units": "mm",
+        "volume_units": "mm3",
+        "body_count": null,
+        "volume_mm3": null,
+        "valid": true,
+        "volume_applicable": false,
+        "min_mm": [
+          0,
+          0,
+          0
+        ],
+        "max_mm": [
+          3,
+          4,
+          0
+        ],
+        "size_mm": [
+          3,
+          4,
+          0
+        ],
+        "bounds_valid": true,
+        "length_mm": 5,
+        "wire_count": 1,
+        "geometry_diagnostics": []
+      }
+    },
+    {
+      "scene_id": "path-bent-translated",
+      "pass": 1,
+      "status": "passed",
+      "source_closed": true,
+      "reopened_closed": true,
+      "artifact_sha256": "905a2fa3732072c1e3bf2b85ff74c8aa5a8521477e4eabe72d3ec14d5cf2a02a",
+      "before_save": {
+        "scope": "target",
+        "ref": {
+          "document_id": "14c6d750-d1a2-4f6d-ae5c-d42c77c57e35",
+          "revision": 8,
+          "kind": "path",
+          "id": 1174405121
+        },
+        "result_kind": "curve",
+        "units": "mm",
+        "volume_units": "mm3",
+        "body_count": null,
+        "volume_mm3": null,
+        "valid": true,
+        "volume_applicable": false,
+        "min_mm": [
+          10,
+          -20,
+          30
+        ],
+        "max_mm": [
+          13.000000000000002,
+          -16,
+          30
+        ],
+        "size_mm": [
+          3.0000000000000018,
+          4,
+          0
+        ],
+        "bounds_valid": true,
+        "length_mm": 7.000000000000001,
+        "wire_count": 1,
+        "geometry_diagnostics": []
+      },
+      "after_open": {
+        "scope": "target",
+        "ref": {
+          "document_id": "58d8a703-180c-4738-a7e4-8b0aef1110a9",
+          "revision": 0,
+          "kind": "path",
+          "id": 1174405121
+        },
+        "result_kind": "curve",
+        "units": "mm",
+        "volume_units": "mm3",
+        "body_count": null,
+        "volume_mm3": null,
+        "valid": true,
+        "volume_applicable": false,
+        "min_mm": [
+          10,
+          -20,
+          30
+        ],
+        "max_mm": [
+          13.000000000000002,
+          -16,
+          30
+        ],
+        "size_mm": [
+          3.0000000000000018,
+          4,
+          0
+        ],
+        "bounds_valid": true,
+        "length_mm": 7.000000000000001,
+        "wire_count": 1,
+        "geometry_diagnostics": []
+      }
+    },
+    {
+      "scene_id": "lcs-plane-offset-positive",
+      "pass": 1,
+      "status": "passed",
+      "source_closed": true,
+      "reopened_closed": true,
+      "artifact_sha256": "56d3fdc57049cbd9982dbb1af362807af70554d601bc2695f53ee2f13b034697",
+      "before_save": {
+        "scope": "target",
+        "ref": {
+          "document_id": "e6e6e1f2-c2b5-4d33-84f7-6bd3ea64576e",
+          "revision": 12,
+          "kind": "plane",
+          "id": 452984836
+        },
+        "result_kind": "plane",
+        "units": "mm",
+        "volume_units": "mm3",
+        "body_count": null,
+        "volume_mm3": null,
+        "valid": true,
+        "volume_applicable": false,
+        "bounds_applicable": false,
+        "normal": [
+          0,
+          0,
+          1
+        ],
+        "origin_mm": [
+          1,
+          2,
+          8
+        ],
+        "axis_x": [
+          1,
+          0,
+          0
+        ]
+      },
+      "after_open": {
+        "scope": "target",
+        "ref": {
+          "document_id": "cfcc99ce-5808-49bc-8bfc-9b6081be2b78",
+          "revision": 0,
+          "kind": "plane",
+          "id": 452984836
+        },
+        "result_kind": "plane",
+        "units": "mm",
+        "volume_units": "mm3",
+        "body_count": null,
+        "volume_mm3": null,
+        "valid": true,
+        "volume_applicable": false,
+        "bounds_applicable": false,
+        "normal": [
+          0,
+          0,
+          1
+        ],
+        "origin_mm": [
+          1,
+          2,
+          8
+        ],
+        "axis_x": [
+          1,
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "scene_id": "lcs-plane-rotated-offset-negative",
+      "pass": 1,
+      "status": "passed",
+      "source_closed": true,
+      "reopened_closed": true,
+      "artifact_sha256": "5d1581ef7b7e8d6d7ba46e8e7b88d0ba867d2be9a9a44105b415f59aaf9c73a0",
+      "before_save": {
+        "scope": "target",
+        "ref": {
+          "document_id": "3da9ad63-078b-419d-904e-acbbc5020cee",
+          "revision": 12,
+          "kind": "plane",
+          "id": 452984836
+        },
+        "result_kind": "plane",
+        "units": "mm",
+        "volume_units": "mm3",
+        "body_count": null,
+        "volume_mm3": null,
+        "valid": true,
+        "volume_applicable": false,
+        "bounds_applicable": false,
+        "normal": [
+          0,
+          0,
+          1
+        ],
+        "origin_mm": [
+          10,
+          -20,
+          27.999999999999996
+        ],
+        "axis_x": [
+          0,
+          1,
+          0
+        ]
+      },
+      "after_open": {
+        "scope": "target",
+        "ref": {
+          "document_id": "422a96d3-0678-4053-9574-9e3b5aa57be2",
+          "revision": 0,
+          "kind": "plane",
+          "id": 452984836
+        },
+        "result_kind": "plane",
+        "units": "mm",
+        "volume_units": "mm3",
+        "body_count": null,
+        "volume_mm3": null,
+        "valid": true,
+        "volume_applicable": false,
+        "bounds_applicable": false,
+        "normal": [
+          0,
+          0,
+          1
+        ],
+        "origin_mm": [
+          10,
+          -20,
+          27.999999999999996
+        ],
+        "axis_x": [
+          0,
+          1,
+          0
+        ]
+      }
+    },
+    {
+      "scene_id": "sheet-straight-x-extrude-z",
+      "pass": 1,
+      "status": "passed",
+      "source_closed": true,
+      "reopened_closed": true,
+      "artifact_sha256": "c45bc1f2a65baf62e704cf7926c1c6dbecc5bec8d51cca11244d9f4d911f80d7",
+      "before_save": {
+        "scope": "target",
+        "ref": {
+          "document_id": "4718f65e-1f53-44e6-975c-83565683d77a",
+          "revision": 15,
+          "kind": "operation",
+          "id": 704643073
+        },
+        "result_kind": "surface",
+        "units": "mm",
+        "volume_units": "mm3",
+        "body_count": null,
+        "volume_mm3": null,
+        "valid": true,
+        "volume_applicable": false,
+        "surface_count": 1,
+        "wire_count": 0,
+        "min_mm": [
+          0,
+          0,
+          0
+        ],
+        "max_mm": [
+          5,
+          0,
+          4
+        ],
+        "size_mm": [
+          5,
+          0,
+          4
+        ],
+        "bounds_valid": true,
+        "area_mm2": 20,
+        "area_units": "mm2",
+        "geometry_diagnostics": []
+      },
+      "after_open": {
+        "scope": "target",
+        "ref": {
+          "document_id": "342a868e-28e3-42e0-957b-a9cf4d577e96",
+          "revision": 0,
+          "kind": "operation",
+          "id": 704643073
+        },
+        "result_kind": "surface",
+        "units": "mm",
+        "volume_units": "mm3",
+        "body_count": null,
+        "volume_mm3": null,
+        "valid": true,
+        "volume_applicable": false,
+        "surface_count": 1,
+        "wire_count": 0,
+        "min_mm": [
+          0,
+          0,
+          0
+        ],
+        "max_mm": [
+          5,
+          0,
+          4
+        ],
+        "size_mm": [
+          5,
+          0,
+          4
+        ],
+        "bounds_valid": true,
+        "area_mm2": 20,
+        "area_units": "mm2",
+        "geometry_diagnostics": []
+      }
+    },
+    {
+      "scene_id": "sheet-diagonal-translated-extrude-z",
+      "pass": 1,
+      "status": "passed",
+      "source_closed": true,
+      "reopened_closed": true,
+      "artifact_sha256": "b5a0f68b22bff9595824616c1bcd20e81a36f8618fd0c660e4ccd4409ab617bd",
+      "before_save": {
+        "scope": "target",
+        "ref": {
+          "document_id": "0675a3e2-5b6e-4385-a239-8892db6d50c7",
+          "revision": 15,
+          "kind": "operation",
+          "id": 704643073
+        },
+        "result_kind": "surface",
+        "units": "mm",
+        "volume_units": "mm3",
+        "body_count": null,
+        "volume_mm3": null,
+        "valid": true,
+        "volume_applicable": false,
+        "surface_count": 1,
+        "wire_count": 0,
+        "min_mm": [
+          10,
+          -20,
+          30
+        ],
+        "max_mm": [
+          13.000000000000002,
+          -16,
+          32
+        ],
+        "size_mm": [
+          3.0000000000000018,
+          4,
+          2
+        ],
+        "bounds_valid": true,
+        "area_mm2": 10.000000000000009,
+        "area_units": "mm2",
+        "geometry_diagnostics": []
+      },
+      "after_open": {
+        "scope": "target",
+        "ref": {
+          "document_id": "5b7b300b-c57f-4ac0-aa43-af38e7d196ac",
+          "revision": 0,
+          "kind": "operation",
+          "id": 704643073
+        },
+        "result_kind": "surface",
+        "units": "mm",
+        "volume_units": "mm3",
+        "body_count": null,
+        "volume_mm3": null,
+        "valid": true,
+        "volume_applicable": false,
+        "surface_count": 1,
+        "wire_count": 0,
+        "min_mm": [
+          10,
+          -20,
+          30
+        ],
+        "max_mm": [
+          13.000000000000002,
+          -16,
+          32
+        ],
+        "size_mm": [
+          3.0000000000000018,
+          4,
+          2
+        ],
+        "bounds_valid": true,
+        "area_mm2": 10.000000000000009,
+        "area_units": "mm2",
+        "geometry_diagnostics": []
+      }
+    },
+    {
+      "scene_id": "path-straight-xy",
+      "pass": 2,
+      "status": "passed",
+      "source_closed": true,
+      "reopened_closed": true,
+      "artifact_sha256": "d42291fcf5cb6a39eab06b8e38c3bed20d1a00519fde7ea5d919a12898d2e715",
+      "before_save": {
+        "scope": "target",
+        "ref": {
+          "document_id": "1e883694-834b-46f2-b70e-436c13b19a63",
+          "revision": 7,
+          "kind": "path",
+          "id": 1174405121
+        },
+        "result_kind": "curve",
+        "units": "mm",
+        "volume_units": "mm3",
+        "body_count": null,
+        "volume_mm3": null,
+        "valid": true,
+        "volume_applicable": false,
+        "min_mm": [
+          0,
+          0,
+          0
+        ],
+        "max_mm": [
+          3,
+          4,
+          0
+        ],
+        "size_mm": [
+          3,
+          4,
+          0
+        ],
+        "bounds_valid": true,
+        "length_mm": 5,
+        "wire_count": 1,
+        "geometry_diagnostics": []
+      },
+      "after_open": {
+        "scope": "target",
+        "ref": {
+          "document_id": "a4c42ab3-694d-4fcd-8b20-56b8ea4dce6d",
+          "revision": 0,
+          "kind": "path",
+          "id": 1174405121
+        },
+        "result_kind": "curve",
+        "units": "mm",
+        "volume_units": "mm3",
+        "body_count": null,
+        "volume_mm3": null,
+        "valid": true,
+        "volume_applicable": false,
+        "min_mm": [
+          0,
+          0,
+          0
+        ],
+        "max_mm": [
+          3,
+          4,
+          0
+        ],
+        "size_mm": [
+          3,
+          4,
+          0
+        ],
+        "bounds_valid": true,
+        "length_mm": 5,
+        "wire_count": 1,
+        "geometry_diagnostics": []
+      }
+    },
+    {
+      "scene_id": "path-bent-translated",
+      "pass": 2,
+      "status": "passed",
+      "source_closed": true,
+      "reopened_closed": true,
+      "artifact_sha256": "fd4a7d57370898f28fc65105f1193589c208bdc8881f2660f26233ca5b5ca1e2",
+      "before_save": {
+        "scope": "target",
+        "ref": {
+          "document_id": "763d3bb6-465c-4fc2-a96e-cfbc4b2e6165",
+          "revision": 8,
+          "kind": "path",
+          "id": 1174405121
+        },
+        "result_kind": "curve",
+        "units": "mm",
+        "volume_units": "mm3",
+        "body_count": null,
+        "volume_mm3": null,
+        "valid": true,
+        "volume_applicable": false,
+        "min_mm": [
+          10,
+          -20,
+          30
+        ],
+        "max_mm": [
+          13.000000000000002,
+          -16,
+          30
+        ],
+        "size_mm": [
+          3.0000000000000018,
+          4,
+          0
+        ],
+        "bounds_valid": true,
+        "length_mm": 7.000000000000001,
+        "wire_count": 1,
+        "geometry_diagnostics": []
+      },
+      "after_open": {
+        "scope": "target",
+        "ref": {
+          "document_id": "d355ef0a-d14e-457f-9d8d-d074dc0fc0a5",
+          "revision": 0,
+          "kind": "path",
+          "id": 1174405121
+        },
+        "result_kind": "curve",
+        "units": "mm",
+        "volume_units": "mm3",
+        "body_count": null,
+        "volume_mm3": null,
+        "valid": true,
+        "volume_applicable": false,
+        "min_mm": [
+          10,
+          -20,
+          30
+        ],
+        "max_mm": [
+          13.000000000000002,
+          -16,
+          30
+        ],
+        "size_mm": [
+          3.0000000000000018,
+          4,
+          0
+        ],
+        "bounds_valid": true,
+        "length_mm": 7.000000000000001,
+        "wire_count": 1,
+        "geometry_diagnostics": []
+      }
+    },
+    {
+      "scene_id": "lcs-plane-offset-positive",
+      "pass": 2,
+      "status": "passed",
+      "source_closed": true,
+      "reopened_closed": true,
+      "artifact_sha256": "8ee503ca07daf92f0f451ae2f7c654e694ac44c7a898f382b95e5e73f1d132ec",
+      "before_save": {
+        "scope": "target",
+        "ref": {
+          "document_id": "1447c6a2-f38d-4e3f-bdac-6bbdd4786a9b",
+          "revision": 12,
+          "kind": "plane",
+          "id": 452984836
+        },
+        "result_kind": "plane",
+        "units": "mm",
+        "volume_units": "mm3",
+        "body_count": null,
+        "volume_mm3": null,
+        "valid": true,
+        "volume_applicable": false,
+        "bounds_applicable": false,
+        "normal": [
+          0,
+          0,
+          1
+        ],
+        "origin_mm": [
+          1,
+          2,
+          8
+        ],
+        "axis_x": [
+          1,
+          0,
+          0
+        ]
+      },
+      "after_open": {
+        "scope": "target",
+        "ref": {
+          "document_id": "652f837d-323d-4f30-9f7b-f11921517694",
+          "revision": 0,
+          "kind": "plane",
+          "id": 452984836
+        },
+        "result_kind": "plane",
+        "units": "mm",
+        "volume_units": "mm3",
+        "body_count": null,
+        "volume_mm3": null,
+        "valid": true,
+        "volume_applicable": false,
+        "bounds_applicable": false,
+        "normal": [
+          0,
+          0,
+          1
+        ],
+        "origin_mm": [
+          1,
+          2,
+          8
+        ],
+        "axis_x": [
+          1,
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "scene_id": "lcs-plane-rotated-offset-negative",
+      "pass": 2,
+      "status": "passed",
+      "source_closed": true,
+      "reopened_closed": true,
+      "artifact_sha256": "b619b35869e768945f4bfc7892faba6d978b630666726f05d9ecba3f87498b85",
+      "before_save": {
+        "scope": "target",
+        "ref": {
+          "document_id": "303c9f11-29da-4695-a33f-f2bcd414a7a2",
+          "revision": 12,
+          "kind": "plane",
+          "id": 452984836
+        },
+        "result_kind": "plane",
+        "units": "mm",
+        "volume_units": "mm3",
+        "body_count": null,
+        "volume_mm3": null,
+        "valid": true,
+        "volume_applicable": false,
+        "bounds_applicable": false,
+        "normal": [
+          0,
+          0,
+          1
+        ],
+        "origin_mm": [
+          10,
+          -20,
+          27.999999999999996
+        ],
+        "axis_x": [
+          0,
+          1,
+          0
+        ]
+      },
+      "after_open": {
+        "scope": "target",
+        "ref": {
+          "document_id": "4317c6e6-2105-46cb-8fb8-59c9eebe45fd",
+          "revision": 0,
+          "kind": "plane",
+          "id": 452984836
+        },
+        "result_kind": "plane",
+        "units": "mm",
+        "volume_units": "mm3",
+        "body_count": null,
+        "volume_mm3": null,
+        "valid": true,
+        "volume_applicable": false,
+        "bounds_applicable": false,
+        "normal": [
+          0,
+          0,
+          1
+        ],
+        "origin_mm": [
+          10,
+          -20,
+          27.999999999999996
+        ],
+        "axis_x": [
+          0,
+          1,
+          0
+        ]
+      }
+    },
+    {
+      "scene_id": "sheet-straight-x-extrude-z",
+      "pass": 2,
+      "status": "passed",
+      "source_closed": true,
+      "reopened_closed": true,
+      "artifact_sha256": "6a53c1d361e1ecaee78523967a88db48803f8ef0d5226237f37d879108a4355d",
+      "before_save": {
+        "scope": "target",
+        "ref": {
+          "document_id": "ed17c98c-ea53-40f4-94b2-ac702b8cc07c",
+          "revision": 15,
+          "kind": "operation",
+          "id": 704643073
+        },
+        "result_kind": "surface",
+        "units": "mm",
+        "volume_units": "mm3",
+        "body_count": null,
+        "volume_mm3": null,
+        "valid": true,
+        "volume_applicable": false,
+        "surface_count": 1,
+        "wire_count": 0,
+        "min_mm": [
+          0,
+          0,
+          0
+        ],
+        "max_mm": [
+          5,
+          0,
+          4
+        ],
+        "size_mm": [
+          5,
+          0,
+          4
+        ],
+        "bounds_valid": true,
+        "area_mm2": 20,
+        "area_units": "mm2",
+        "geometry_diagnostics": []
+      },
+      "after_open": {
+        "scope": "target",
+        "ref": {
+          "document_id": "3bd09fec-71dc-481d-ba59-1179cdeb1690",
+          "revision": 0,
+          "kind": "operation",
+          "id": 704643073
+        },
+        "result_kind": "surface",
+        "units": "mm",
+        "volume_units": "mm3",
+        "body_count": null,
+        "volume_mm3": null,
+        "valid": true,
+        "volume_applicable": false,
+        "surface_count": 1,
+        "wire_count": 0,
+        "min_mm": [
+          0,
+          0,
+          0
+        ],
+        "max_mm": [
+          5,
+          0,
+          4
+        ],
+        "size_mm": [
+          5,
+          0,
+          4
+        ],
+        "bounds_valid": true,
+        "area_mm2": 20,
+        "area_units": "mm2",
+        "geometry_diagnostics": []
+      }
+    },
+    {
+      "scene_id": "sheet-diagonal-translated-extrude-z",
+      "pass": 2,
+      "status": "passed",
+      "source_closed": true,
+      "reopened_closed": true,
+      "artifact_sha256": "15467f1b3110204da3856f4d62db4c8ed88c7386dab8ea139092580db14bee02",
+      "before_save": {
+        "scope": "target",
+        "ref": {
+          "document_id": "cbfdfad3-9ec7-4b97-adb3-b02f2ce9e2c5",
+          "revision": 15,
+          "kind": "operation",
+          "id": 704643073
+        },
+        "result_kind": "surface",
+        "units": "mm",
+        "volume_units": "mm3",
+        "body_count": null,
+        "volume_mm3": null,
+        "valid": true,
+        "volume_applicable": false,
+        "surface_count": 1,
+        "wire_count": 0,
+        "min_mm": [
+          10,
+          -20,
+          30
+        ],
+        "max_mm": [
+          13.000000000000002,
+          -16,
+          32
+        ],
+        "size_mm": [
+          3.0000000000000018,
+          4,
+          2
+        ],
+        "bounds_valid": true,
+        "area_mm2": 10.000000000000009,
+        "area_units": "mm2",
+        "geometry_diagnostics": []
+      },
+      "after_open": {
+        "scope": "target",
+        "ref": {
+          "document_id": "33ca6272-d1ac-4f18-bf80-bdc4de3874db",
+          "revision": 0,
+          "kind": "operation",
+          "id": 704643073
+        },
+        "result_kind": "surface",
+        "units": "mm",
+        "volume_units": "mm3",
+        "body_count": null,
+        "volume_mm3": null,
+        "valid": true,
+        "volume_applicable": false,
+        "surface_count": 1,
+        "wire_count": 0,
+        "min_mm": [
+          10,
+          -20,
+          30
+        ],
+        "max_mm": [
+          13.000000000000002,
+          -16,
+          32
+        ],
+        "size_mm": [
+          3.0000000000000018,
+          4,
+          2
+        ],
+        "bounds_valid": true,
+        "area_mm2": 10.000000000000009,
+        "area_units": "mm2",
+        "geometry_diagnostics": []
+      }
+    }
+  ],
+  "checks": {
+    "total": 350,
+    "passed": 350
+  },
+  "finished_utc": "2026-11-08T13:38:30.219Z"
+}

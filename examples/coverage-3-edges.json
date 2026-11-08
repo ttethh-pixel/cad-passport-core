@@ -1,0 +1,569 @@
+{
+  "version": 1,
+  "description": "Deterministic physical edge selection; top planes and a two-plane single-edge case. No arbitrary expressions.",
+  "scenes": [
+    {
+      "id": "block-top-rim-fillet",
+      "parameters": {},
+      "steps": [
+        {
+          "key": "source",
+          "id": "create_block",
+          "args": {
+            "x_mm": 10,
+            "y_mm": 8,
+            "z_mm": 6,
+            "center_mm": [
+              0,
+              0,
+              0
+            ],
+            "name": "source"
+          }
+        },
+        {
+          "key": "rim",
+          "tool": "tflex_list_edges",
+          "args": {
+            "target_ref": {
+              "$step": "source"
+            }
+          },
+          "selector": {
+            "planes": [
+              {
+                "axis": "Z",
+                "side": "max"
+              }
+            ],
+            "expected_count": 4,
+            "tolerance_mm": 0.001
+          }
+        },
+        {
+          "key": "finish",
+          "id": "fillet_edges",
+          "args": {
+            "edge_refs": {
+              "$query": "rim"
+            },
+            "radius_mm": 0.5,
+            "name": "finished"
+          }
+        },
+        {
+          "key": "result_measure",
+          "tool": "tflex_measure",
+          "args": {
+            "target_ref": {
+              "$step": "finish"
+            }
+          },
+          "expected": {
+            "body_count": 1,
+            "size_mm": [
+              10,
+              8,
+              6
+            ],
+            "volume_mm3": 478.1164726012623,
+            "tolerance_mm": 0.001,
+            "tolerance_mm3": 0.003
+          }
+        }
+      ],
+      "expected": {
+        "body_count": 1,
+        "size_mm": [
+          10,
+          8,
+          6
+        ],
+        "volume_mm3": 478.1164726012623,
+        "min_mm": [
+          -5,
+          -4,
+          -3
+        ],
+        "max_mm": [
+          5,
+          4,
+          3
+        ],
+        "tolerance_mm": 0.001,
+        "tolerance_mm3": 0.003
+      }
+    },
+    {
+      "id": "block-top-rim-chamfer",
+      "parameters": {},
+      "steps": [
+        {
+          "key": "source",
+          "id": "create_block",
+          "args": {
+            "x_mm": 10,
+            "y_mm": 8,
+            "z_mm": 6,
+            "center_mm": [
+              0,
+              0,
+              0
+            ],
+            "name": "source"
+          }
+        },
+        {
+          "key": "rim",
+          "tool": "tflex_list_edges",
+          "args": {
+            "target_ref": {
+              "$step": "source"
+            }
+          },
+          "selector": {
+            "planes": [
+              {
+                "axis": "Z",
+                "side": "max"
+              }
+            ],
+            "expected_count": 4,
+            "tolerance_mm": 0.001
+          }
+        },
+        {
+          "key": "finish",
+          "id": "chamfer_edges",
+          "args": {
+            "edge_refs": {
+              "$query": "rim"
+            },
+            "width_mm": 0.5,
+            "angle_deg": 45,
+            "name": "finished"
+          }
+        },
+        {
+          "key": "result_measure",
+          "tool": "tflex_measure",
+          "args": {
+            "target_ref": {
+              "$step": "finish"
+            }
+          },
+          "expected": {
+            "body_count": 1,
+            "size_mm": [
+              10,
+              8,
+              6
+            ],
+            "volume_mm3": 475.66666666666663,
+            "tolerance_mm": 0.001,
+            "tolerance_mm3": 0.003
+          }
+        }
+      ],
+      "expected": {
+        "body_count": 1,
+        "size_mm": [
+          10,
+          8,
+          6
+        ],
+        "volume_mm3": 475.66666666666663,
+        "min_mm": [
+          -5,
+          -4,
+          -3
+        ],
+        "max_mm": [
+          5,
+          4,
+          3
+        ],
+        "tolerance_mm": 0.001,
+        "tolerance_mm3": 0.003
+      }
+    },
+    {
+      "id": "cylinder-top-ring-fillet",
+      "parameters": {},
+      "steps": [
+        {
+          "key": "source",
+          "id": "create_cylinder",
+          "args": {
+            "diameter_mm": 10,
+            "height_mm": 6,
+            "axis": "Z",
+            "center_mm": [
+              0,
+              0,
+              0
+            ],
+            "name": "source"
+          }
+        },
+        {
+          "key": "rim",
+          "tool": "tflex_list_edges",
+          "args": {
+            "target_ref": {
+              "$step": "source"
+            }
+          },
+          "selector": {
+            "planes": [
+              {
+                "axis": "Z",
+                "side": "max"
+              }
+            ],
+            "expected_count": 1,
+            "tolerance_mm": 0.001
+          }
+        },
+        {
+          "key": "finish",
+          "id": "fillet_edges",
+          "args": {
+            "edge_refs": {
+              "$query": "rim"
+            },
+            "radius_mm": 0.5,
+            "name": "finished"
+          }
+        },
+        {
+          "key": "result_measure",
+          "tool": "tflex_measure",
+          "args": {
+            "target_ref": {
+              "$step": "finish"
+            }
+          },
+          "expected": {
+            "body_count": 1,
+            "size_mm": [
+              10,
+              10,
+              6
+            ],
+            "volume_mm3": 469.59106734960517,
+            "tolerance_mm": 0.001,
+            "tolerance_mm3": 0.003
+          }
+        }
+      ],
+      "expected": {
+        "body_count": 1,
+        "size_mm": [
+          10,
+          10,
+          6
+        ],
+        "volume_mm3": 469.59106734960517,
+        "min_mm": [
+          -5,
+          -5,
+          -3
+        ],
+        "max_mm": [
+          5,
+          5,
+          3
+        ],
+        "tolerance_mm": 0.001,
+        "tolerance_mm3": 0.003
+      }
+    },
+    {
+      "id": "cylinder-top-ring-chamfer",
+      "parameters": {},
+      "steps": [
+        {
+          "key": "source",
+          "id": "create_cylinder",
+          "args": {
+            "diameter_mm": 10,
+            "height_mm": 6,
+            "axis": "Z",
+            "center_mm": [
+              0,
+              0,
+              0
+            ],
+            "name": "source"
+          }
+        },
+        {
+          "key": "rim",
+          "tool": "tflex_list_edges",
+          "args": {
+            "target_ref": {
+              "$step": "source"
+            }
+          },
+          "selector": {
+            "planes": [
+              {
+                "axis": "Z",
+                "side": "max"
+              }
+            ],
+            "expected_count": 1,
+            "tolerance_mm": 0.001
+          }
+        },
+        {
+          "key": "finish",
+          "id": "chamfer_edges",
+          "args": {
+            "edge_refs": {
+              "$query": "rim"
+            },
+            "width_mm": 0.5,
+            "angle_deg": 45,
+            "name": "finished"
+          }
+        },
+        {
+          "key": "result_measure",
+          "tool": "tflex_measure",
+          "args": {
+            "target_ref": {
+              "$step": "finish"
+            }
+          },
+          "expected": {
+            "body_count": 1,
+            "size_mm": [
+              10,
+              10,
+              6
+            ],
+            "volume_mm3": 467.44280691538137,
+            "tolerance_mm": 0.001,
+            "tolerance_mm3": 0.003
+          }
+        }
+      ],
+      "expected": {
+        "body_count": 1,
+        "size_mm": [
+          10,
+          10,
+          6
+        ],
+        "volume_mm3": 467.44280691538137,
+        "min_mm": [
+          -5,
+          -5,
+          -3
+        ],
+        "max_mm": [
+          5,
+          5,
+          3
+        ],
+        "tolerance_mm": 0.001,
+        "tolerance_mm3": 0.003
+      }
+    },
+    {
+      "id": "block-single-edge-fillet",
+      "parameters": {},
+      "steps": [
+        {
+          "key": "source",
+          "id": "create_block",
+          "args": {
+            "x_mm": 10,
+            "y_mm": 8,
+            "z_mm": 6,
+            "center_mm": [
+              0,
+              0,
+              0
+            ],
+            "name": "source"
+          }
+        },
+        {
+          "key": "rim",
+          "tool": "tflex_list_edges",
+          "args": {
+            "target_ref": {
+              "$step": "source"
+            }
+          },
+          "selector": {
+            "planes": [
+              {
+                "axis": "Z",
+                "side": "max"
+              },
+              {
+                "axis": "X",
+                "side": "max"
+              }
+            ],
+            "expected_count": 1,
+            "tolerance_mm": 0.001
+          }
+        },
+        {
+          "key": "finish",
+          "id": "fillet_edges",
+          "args": {
+            "edge_refs": {
+              "$query": "rim"
+            },
+            "radius_mm": 0.5,
+            "name": "finished"
+          }
+        },
+        {
+          "key": "result_measure",
+          "tool": "tflex_measure",
+          "args": {
+            "target_ref": {
+              "$step": "finish"
+            }
+          },
+          "expected": {
+            "body_count": 1,
+            "size_mm": [
+              10,
+              8,
+              6
+            ],
+            "volume_mm3": 479.5707963267949,
+            "tolerance_mm": 0.001,
+            "tolerance_mm3": 0.003
+          }
+        }
+      ],
+      "expected": {
+        "body_count": 1,
+        "size_mm": [
+          10,
+          8,
+          6
+        ],
+        "volume_mm3": 479.5707963267949,
+        "min_mm": [
+          -5,
+          -4,
+          -3
+        ],
+        "max_mm": [
+          5,
+          4,
+          3
+        ],
+        "tolerance_mm": 0.001,
+        "tolerance_mm3": 0.003
+      }
+    },
+    {
+      "id": "block-single-edge-chamfer",
+      "parameters": {},
+      "steps": [
+        {
+          "key": "source",
+          "id": "create_block",
+          "args": {
+            "x_mm": 10,
+            "y_mm": 8,
+            "z_mm": 6,
+            "center_mm": [
+              0,
+              0,
+              0
+            ],
+            "name": "source"
+          }
+        },
+        {
+          "key": "rim",
+          "tool": "tflex_list_edges",
+          "args": {
+            "target_ref": {
+              "$step": "source"
+            }
+          },
+          "selector": {
+            "planes": [
+              {
+                "axis": "Z",
+                "side": "max"
+              },
+              {
+                "axis": "X",
+                "side": "max"
+              }
+            ],
+            "expected_count": 1,
+            "tolerance_mm": 0.001
+          }
+        },
+        {
+          "key": "finish",
+          "id": "chamfer_edges",
+          "args": {
+            "edge_refs": {
+              "$query": "rim"
+            },
+            "width_mm": 0.5,
+            "angle_deg": 45,
+            "name": "finished"
+          }
+        },
+        {
+          "key": "result_measure",
+          "tool": "tflex_measure",
+          "args": {
+            "target_ref": {
+              "$step": "finish"
+            }
+          },
+          "expected": {
+            "body_count": 1,
+            "size_mm": [
+              10,
+              8,
+              6
+            ],
+            "volume_mm3": 479,
+            "tolerance_mm": 0.001,
+            "tolerance_mm3": 0.003
+          }
+        }
+      ],
+      "expected": {
+        "body_count": 1,
+        "size_mm": [
+          10,
+          8,
+          6
+        ],
+        "volume_mm3": 479,
+        "min_mm": [
+          -5,
+          -4,
+          -3
+        ],
+        "max_mm": [
+          5,
+          4,
+          3
+        ],
+        "tolerance_mm": 0.001,
+        "tolerance_mm3": 0.003
+      }
+    }
+  ]
+}

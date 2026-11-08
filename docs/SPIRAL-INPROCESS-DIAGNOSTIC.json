@@ -1,0 +1,229 @@
+{
+  "time": "2026-11-08T12:16:18.759Z",
+  "calls": [
+    {
+      "name": "tflex_connect",
+      "args": {
+        "process_id": 4420
+      },
+      "result": {
+        "status": "succeeded",
+        "instance_id": "4420-639297369557424913",
+        "session_id": "9c1c0ab8-133d-4deb-a698-55172dcca8f7",
+        "pid": 4420,
+        "documents": [
+          {
+            "document_id": "606ac186-2324-42f7-aeb7-331e64f7b262",
+            "title": "3D Деталь 1",
+            "path": "",
+            "revision": 0,
+            "active": true
+          }
+        ]
+      }
+    },
+    {
+      "name": "tflex_run",
+      "args": {
+        "id": "create_document",
+        "args": {},
+        "operation_id": "7ac97b14-2902-4517-ba8f-2e9f07177706"
+      },
+      "result": {
+        "operation_id": "7ac97b14-2902-4517-ba8f-2e9f07177706",
+        "request_hash": "bf2633961cdd9387e6d93a5ffa82367c83b1e3799f239ca8abfb74514bee8fe2",
+        "bridge_hash": "833B2F96DA94AA6F1E89F03D3C453F130A92A6BF07EDF6B1572FB3C7EA371D83",
+        "id": "create_document",
+        "status": "succeeded",
+        "instance_id": "4420-639297369557424913",
+        "time": "2026-11-08T12:16:17.8691055Z",
+        "document_before": null,
+        "args": {},
+        "document_after": {
+          "document_id": "326bbb4f-2d76-44ea-8ee3-37307bd385b3",
+          "title": "3D Деталь 2",
+          "path": "",
+          "revision": 0,
+          "active": true
+        },
+        "context": {
+          "status": "succeeded",
+          "instance_id": "4420-639297369557424913",
+          "document": {
+            "document_id": "326bbb4f-2d76-44ea-8ee3-37307bd385b3",
+            "title": "3D Деталь 2",
+            "path": "",
+            "revision": 0,
+            "active": true
+          },
+          "operations": [],
+          "profiles": []
+        },
+        "before": null,
+        "measurement": {
+          "units": "mm",
+          "volume_units": "mm3",
+          "body_count": 0,
+          "volume_mm3": 0,
+          "min_mm": [
+            0,
+            0,
+            0
+          ],
+          "max_mm": [
+            0,
+            0,
+            0
+          ],
+          "size_mm": [
+            0,
+            0,
+            0
+          ],
+          "valid": false
+        },
+        "finished": "2026-11-08T12:16:18.5610742Z"
+      }
+    },
+    {
+      "name": "tflex_run",
+      "args": {
+        "id": "create_polygon_profile",
+        "args": {
+          "name": "Диагностика_сечение",
+          "points_mm": [
+            [
+              -0.3,
+              -0.3
+            ],
+            [
+              0.3,
+              0
+            ],
+            [
+              -0.3,
+              0.3
+            ]
+          ]
+        },
+        "operation_id": "c918d2f2-2130-48b8-8107-ca806bac2468",
+        "document_id": "326bbb4f-2d76-44ea-8ee3-37307bd385b3",
+        "expected_revision": 0
+      },
+      "result": {
+        "operation_id": "c918d2f2-2130-48b8-8107-ca806bac2468",
+        "request_hash": "59b215c95c560bd676f6a6892e19e1fda9bebdecaf4f1ab02e3f33e2d105d114",
+        "bridge_hash": "6764A3C7BC080EAA7DEE6F7D42AC983D337146C3AF792DB48C93CA5780C17816",
+        "id": "create_polygon_profile",
+        "status": "succeeded",
+        "instance_id": "4420-639297369557424913",
+        "time": "2026-11-08T12:16:18.5785576Z",
+        "document_before": {
+          "document_id": "326bbb4f-2d76-44ea-8ee3-37307bd385b3",
+          "title": "3D Деталь 2",
+          "path": "",
+          "revision": 0,
+          "active": true
+        },
+        "args": {
+          "name": "Диагностика_сечение",
+          "points_mm": [
+            [
+              -0.3,
+              -0.3
+            ],
+            [
+              0.3,
+              0
+            ],
+            [
+              -0.3,
+              0.3
+            ]
+          ]
+        },
+        "document_after": {
+          "document_id": "326bbb4f-2d76-44ea-8ee3-37307bd385b3",
+          "title": "3D Деталь 2",
+          "path": "",
+          "revision": 7,
+          "active": true
+        },
+        "context": {
+          "status": "succeeded",
+          "instance_id": "4420-639297369557424913",
+          "document": {
+            "document_id": "326bbb4f-2d76-44ea-8ee3-37307bd385b3",
+            "title": "3D Деталь 2",
+            "path": "",
+            "revision": 7,
+            "active": true
+          },
+          "operations": [],
+          "profiles": [
+            {
+              "name": "Диагностика_сечение",
+              "ref": {
+                "document_id": "326bbb4f-2d76-44ea-8ee3-37307bd385b3",
+                "revision": 7,
+                "kind": "profile",
+                "id": 469762049
+              }
+            }
+          ]
+        },
+        "before": {
+          "units": "mm",
+          "volume_units": "mm3",
+          "body_count": 0,
+          "volume_mm3": 0,
+          "min_mm": [
+            0,
+            0,
+            0
+          ],
+          "max_mm": [
+            0,
+            0,
+            0
+          ],
+          "size_mm": [
+            0,
+            0,
+            0
+          ],
+          "valid": false
+        },
+        "measurement": {
+          "units": "mm",
+          "volume_units": "mm3",
+          "body_count": 0,
+          "volume_mm3": 0,
+          "min_mm": [
+            0,
+            0,
+            0
+          ],
+          "max_mm": [
+            0,
+            0,
+            0
+          ],
+          "size_mm": [
+            0,
+            0,
+            0
+          ],
+          "valid": false
+        },
+        "created_ref": {
+          "document_id": "326bbb4f-2d76-44ea-8ee3-37307bd385b3",
+          "revision": 7,
+          "kind": "profile",
+          "id": 469762049
+        },
+        "finished": "2026-11-08T12:16:18.6522588Z"
+      }
+    }
+  ]
+}

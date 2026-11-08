@@ -1,0 +1,429 @@
+{
+  "version": 1,
+  "description": "Native core3D candidates; MCP coverage requires actual two-pass save-close-reopen run; not automatically promoted.",
+  "scenes": [
+    {
+      "id": "node-1",
+      "parameters": {},
+      "steps": [
+        {
+          "key": "result",
+          "id": "create_node",
+          "args": {
+            "position_mm": [
+              1,
+              2,
+              3
+            ]
+          }
+        }
+      ],
+      "result_step": "result",
+      "expected": {
+        "kind": "node",
+        "point_mm": [
+          1,
+          2,
+          3
+        ]
+      }
+    },
+    {
+      "id": "node-2",
+      "parameters": {},
+      "steps": [
+        {
+          "key": "result",
+          "id": "create_node",
+          "args": {
+            "position_mm": [
+              10,
+              -20,
+              30
+            ]
+          }
+        }
+      ],
+      "result_step": "result",
+      "expected": {
+        "kind": "node",
+        "point_mm": [
+          10,
+          -20,
+          30
+        ]
+      }
+    },
+    {
+      "id": "plane-front",
+      "parameters": {},
+      "steps": [
+        {
+          "key": "result",
+          "id": "create_standard_plane",
+          "args": {
+            "plane": "Front"
+          }
+        }
+      ],
+      "result_step": "result",
+      "expected": {
+        "kind": "plane",
+        "normal": [
+          0,
+          1,
+          0
+        ],
+        "tolerance_direction": 0.000001
+      }
+    },
+    {
+      "id": "plane-back",
+      "parameters": {},
+      "steps": [
+        {
+          "key": "result",
+          "id": "create_standard_plane",
+          "args": {
+            "plane": "Back"
+          }
+        }
+      ],
+      "result_step": "result",
+      "expected": {
+        "kind": "plane",
+        "normal": [
+          0,
+          -1,
+          0
+        ],
+        "tolerance_direction": 0.000001
+      }
+    },
+    {
+      "id": "plane-top",
+      "parameters": {},
+      "steps": [
+        {
+          "key": "result",
+          "id": "create_standard_plane",
+          "args": {
+            "plane": "Top"
+          }
+        }
+      ],
+      "result_step": "result",
+      "expected": {
+        "kind": "plane",
+        "normal": [
+          0,
+          0,
+          1
+        ],
+        "tolerance_direction": 0.000001
+      }
+    },
+    {
+      "id": "plane-bottom",
+      "parameters": {},
+      "steps": [
+        {
+          "key": "result",
+          "id": "create_standard_plane",
+          "args": {
+            "plane": "Bottom"
+          }
+        }
+      ],
+      "result_step": "result",
+      "expected": {
+        "kind": "plane",
+        "normal": [
+          0,
+          0,
+          -1
+        ],
+        "tolerance_direction": 0.000001
+      }
+    },
+    {
+      "id": "plane-left",
+      "parameters": {},
+      "steps": [
+        {
+          "key": "result",
+          "id": "create_standard_plane",
+          "args": {
+            "plane": "Left"
+          }
+        }
+      ],
+      "result_step": "result",
+      "expected": {
+        "kind": "plane",
+        "normal": [
+          1,
+          0,
+          0
+        ],
+        "tolerance_direction": 0.000001
+      }
+    },
+    {
+      "id": "plane-right",
+      "parameters": {},
+      "steps": [
+        {
+          "key": "result",
+          "id": "create_standard_plane",
+          "args": {
+            "plane": "Right"
+          }
+        }
+      ],
+      "result_step": "result",
+      "expected": {
+        "kind": "plane",
+        "normal": [
+          -1,
+          0,
+          0
+        ],
+        "tolerance_direction": 0.000001
+      }
+    },
+    {
+      "id": "lcs-1",
+      "parameters": {},
+      "steps": [
+        {
+          "key": "result",
+          "id": "create_points_lcs",
+          "args": {
+            "origin_mm": [
+              1,
+              2,
+              3
+            ],
+            "x_point_mm": [
+              11,
+              2,
+              3
+            ],
+            "y_point_mm": [
+              1,
+              12,
+              3
+            ]
+          }
+        }
+      ],
+      "result_step": "result",
+      "expected": {
+        "kind": "lcs",
+        "origin_mm": [
+          1,
+          2,
+          3
+        ],
+        "axis_x": [
+          1,
+          0,
+          0
+        ],
+        "axis_y": [
+          0,
+          1,
+          0
+        ],
+        "axis_z": [
+          0,
+          0,
+          1
+        ],
+        "tolerance_direction": 0.000001
+      }
+    },
+    {
+      "id": "lcs-2",
+      "parameters": {},
+      "steps": [
+        {
+          "key": "result",
+          "id": "create_points_lcs",
+          "args": {
+            "origin_mm": [
+              10,
+              -20,
+              30
+            ],
+            "x_point_mm": [
+              10,
+              -10,
+              30
+            ],
+            "y_point_mm": [
+              0,
+              -20,
+              30
+            ]
+          }
+        }
+      ],
+      "result_step": "result",
+      "expected": {
+        "kind": "lcs",
+        "origin_mm": [
+          10,
+          -20,
+          30
+        ],
+        "axis_x": [
+          0,
+          1,
+          0
+        ],
+        "axis_y": [
+          -1,
+          0,
+          0
+        ],
+        "axis_z": [
+          0,
+          0,
+          1
+        ],
+        "tolerance_direction": 0.000001
+      }
+    },
+    {
+      "id": "cone-1",
+      "parameters": {},
+      "steps": [
+        {
+          "key": "result",
+          "id": "create_cone",
+          "args": {
+            "diameter1_mm": 4,
+            "diameter2_mm": 10,
+            "height_mm": 20,
+            "base_mm": [
+              0,
+              0,
+              0
+            ]
+          }
+        }
+      ],
+      "result_step": "result",
+      "expected": {
+        "kind": "solid",
+        "body_count": 1,
+        "size_mm": [
+          10,
+          10,
+          20
+        ],
+        "min_mm": [
+          -5,
+          -5,
+          0
+        ],
+        "max_mm": [
+          5,
+          5,
+          20
+        ],
+        "volume_mm3": 816.8140899333462,
+        "tolerance_mm": 0.001,
+        "tolerance_mm3": 0.002
+      }
+    },
+    {
+      "id": "cone-2",
+      "parameters": {},
+      "steps": [
+        {
+          "key": "result",
+          "id": "create_cone",
+          "args": {
+            "diameter1_mm": 2,
+            "diameter2_mm": 8,
+            "height_mm": 10,
+            "base_mm": [
+              10,
+              -20,
+              30
+            ]
+          }
+        }
+      ],
+      "result_step": "result",
+      "expected": {
+        "kind": "solid",
+        "body_count": 1,
+        "size_mm": [
+          8,
+          8,
+          10
+        ],
+        "min_mm": [
+          6,
+          -24,
+          30
+        ],
+        "max_mm": [
+          14,
+          -16,
+          40
+        ],
+        "volume_mm3": 219.91148575128554,
+        "tolerance_mm": 0.001,
+        "tolerance_mm3": 0.002
+      }
+    },
+    {
+      "id": "cone-3",
+      "parameters": {},
+      "steps": [
+        {
+          "key": "result",
+          "id": "create_cone",
+          "args": {
+            "diameter1_mm": 0,
+            "diameter2_mm": 6,
+            "height_mm": 12,
+            "base_mm": [
+              -3,
+              4,
+              5
+            ]
+          }
+        }
+      ],
+      "result_step": "result",
+      "expected": {
+        "kind": "solid",
+        "body_count": 1,
+        "size_mm": [
+          6,
+          6,
+          12
+        ],
+        "min_mm": [
+          -6,
+          1,
+          5
+        ],
+        "max_mm": [
+          0,
+          7,
+          17
+        ],
+        "volume_mm3": 113.09733552923255,
+        "tolerance_mm": 0.001,
+        "tolerance_mm3": 0.002
+      }
+    }
+  ]
+}

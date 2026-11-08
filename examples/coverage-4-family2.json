@@ -1,0 +1,562 @@
+{
+  "version": 1,
+  "description": "Family 2 native candidates: two variants per builder; independent analytic volume and world-coordinate bounds. No MCP acceptance claimed before live two-pass save-close-reopen.",
+  "scenes": [
+    {
+      "id": "sphere-1",
+      "parameters": {},
+      "steps": [
+        {
+          "key": "result",
+          "id": "create_sphere",
+          "args": {
+            "diameter_mm": 10,
+            "center_mm": [
+              0,
+              0,
+              0
+            ]
+          }
+        }
+      ],
+      "result_step": "result",
+      "expected": {
+        "kind": "solid",
+        "body_count": 1,
+        "volume_mm3": 523.5987755982989,
+        "min_mm": [
+          -5,
+          -5,
+          -5
+        ],
+        "max_mm": [
+          5,
+          5,
+          5
+        ],
+        "size_mm": [
+          10,
+          10,
+          10
+        ],
+        "tolerance_mm": 0.001,
+        "tolerance_mm3": 0.002
+      }
+    },
+    {
+      "id": "sphere-2",
+      "parameters": {},
+      "steps": [
+        {
+          "key": "result",
+          "id": "create_sphere",
+          "args": {
+            "diameter_mm": 4,
+            "center_mm": [
+              10,
+              -20,
+              30
+            ]
+          }
+        }
+      ],
+      "result_step": "result",
+      "expected": {
+        "kind": "solid",
+        "body_count": 1,
+        "volume_mm3": 33.510321638291124,
+        "min_mm": [
+          8,
+          -22,
+          28
+        ],
+        "max_mm": [
+          12,
+          -18,
+          32
+        ],
+        "size_mm": [
+          4,
+          4,
+          4
+        ],
+        "tolerance_mm": 0.001,
+        "tolerance_mm3": 0.002
+      }
+    },
+    {
+      "id": "torus-1",
+      "parameters": {},
+      "steps": [
+        {
+          "key": "result",
+          "id": "create_torus",
+          "args": {
+            "major_diameter_mm": 20,
+            "minor_diameter_mm": 4,
+            "center_mm": [
+              0,
+              0,
+              0
+            ]
+          }
+        }
+      ],
+      "result_step": "result",
+      "expected": {
+        "kind": "solid",
+        "body_count": 1,
+        "volume_mm3": 789.5683520871487,
+        "min_mm": [
+          -12,
+          -12,
+          -2
+        ],
+        "max_mm": [
+          12,
+          12,
+          2
+        ],
+        "size_mm": [
+          24,
+          24,
+          4
+        ],
+        "tolerance_mm": 0.001,
+        "tolerance_mm3": 0.002
+      }
+    },
+    {
+      "id": "torus-2",
+      "parameters": {},
+      "steps": [
+        {
+          "key": "result",
+          "id": "create_torus",
+          "args": {
+            "major_diameter_mm": 12,
+            "minor_diameter_mm": 2,
+            "center_mm": [
+              10,
+              -20,
+              30
+            ]
+          }
+        }
+      ],
+      "result_step": "result",
+      "expected": {
+        "kind": "solid",
+        "body_count": 1,
+        "volume_mm3": 118.4352528130723,
+        "min_mm": [
+          3,
+          -27,
+          29
+        ],
+        "max_mm": [
+          17,
+          -13,
+          31
+        ],
+        "size_mm": [
+          14,
+          14,
+          2
+        ],
+        "tolerance_mm": 0.001,
+        "tolerance_mm3": 0.002
+      }
+    },
+    {
+      "id": "revolve-front-z",
+      "parameters": {},
+      "steps": [
+        {
+          "key": "profile",
+          "id": "create_rectangle_profile",
+          "args": {
+            "x_mm": 2,
+            "y_mm": 7,
+            "plane": "Front",
+            "profile_translation_mm": [
+              -1,
+              0,
+              3.5
+            ]
+          }
+        },
+        {
+          "key": "result",
+          "id": "revolve_profile",
+          "args": {
+            "profile_ref": {
+              "$step": "profile"
+            },
+            "axis_start_mm": [
+              0,
+              0,
+              0
+            ],
+            "axis_end_mm": [
+              0,
+              0,
+              10
+            ],
+            "angle_deg": 360
+          }
+        }
+      ],
+      "result_step": "result",
+      "expected": {
+        "kind": "solid",
+        "body_count": 1,
+        "volume_mm3": 87.96459430051421,
+        "min_mm": [
+          -2,
+          -2,
+          0
+        ],
+        "max_mm": [
+          2,
+          2,
+          7
+        ],
+        "size_mm": [
+          4,
+          4,
+          7
+        ],
+        "tolerance_mm": 0.001,
+        "tolerance_mm3": 0.002
+      }
+    },
+    {
+      "id": "revolve-top-y",
+      "parameters": {},
+      "steps": [
+        {
+          "key": "profile",
+          "id": "create_rectangle_profile",
+          "args": {
+            "x_mm": 3,
+            "y_mm": 11,
+            "plane": "Top",
+            "profile_translation_mm": [
+              -1.5,
+              -5.5,
+              0
+            ]
+          }
+        },
+        {
+          "key": "result",
+          "id": "revolve_profile",
+          "args": {
+            "profile_ref": {
+              "$step": "profile"
+            },
+            "axis_start_mm": [
+              0,
+              0,
+              0
+            ],
+            "axis_end_mm": [
+              0,
+              10,
+              0
+            ],
+            "angle_deg": 360
+          }
+        }
+      ],
+      "result_step": "result",
+      "expected": {
+        "kind": "solid",
+        "body_count": 1,
+        "volume_mm3": 311.01767270538954,
+        "min_mm": [
+          -3,
+          -11,
+          -3
+        ],
+        "max_mm": [
+          3,
+          0,
+          3
+        ],
+        "size_mm": [
+          6,
+          11,
+          6
+        ],
+        "tolerance_mm": 0.001,
+        "tolerance_mm3": 0.002
+      }
+    },
+    {
+      "id": "sweep-z-1",
+      "parameters": {},
+      "steps": [
+        {
+          "key": "profile",
+          "id": "create_circle_profile",
+          "args": {
+            "diameter_mm": 4,
+            "plane": "Top",
+            "profile_translation_mm": [
+              0,
+              0,
+              0
+            ]
+          }
+        },
+        {
+          "key": "result",
+          "id": "sweep_profile",
+          "args": {
+            "profile_ref": {
+              "$step": "profile"
+            },
+            "path_points_mm": [
+              [
+                0,
+                0,
+                0
+              ],
+              [
+                0,
+                0,
+                12
+              ]
+            ]
+          }
+        }
+      ],
+      "result_step": "result",
+      "expected": {
+        "kind": "solid",
+        "body_count": 1,
+        "volume_mm3": 150.79644737231007,
+        "min_mm": [
+          -2,
+          -2,
+          0
+        ],
+        "max_mm": [
+          2,
+          2,
+          12
+        ],
+        "size_mm": [
+          4,
+          4,
+          12
+        ],
+        "tolerance_mm": 0.001,
+        "tolerance_mm3": 0.002
+      }
+    },
+    {
+      "id": "sweep-z-2",
+      "parameters": {},
+      "steps": [
+        {
+          "key": "profile",
+          "id": "create_circle_profile",
+          "args": {
+            "diameter_mm": 2,
+            "plane": "Top",
+            "profile_translation_mm": [
+              10,
+              -20,
+              30
+            ]
+          }
+        },
+        {
+          "key": "result",
+          "id": "sweep_profile",
+          "args": {
+            "profile_ref": {
+              "$step": "profile"
+            },
+            "path_points_mm": [
+              [
+                10,
+                -20,
+                30
+              ],
+              [
+                10,
+                -20,
+                37
+              ]
+            ]
+          }
+        }
+      ],
+      "result_step": "result",
+      "expected": {
+        "kind": "solid",
+        "body_count": 1,
+        "volume_mm3": 21.991148575128552,
+        "min_mm": [
+          9,
+          -21,
+          30
+        ],
+        "max_mm": [
+          11,
+          -19,
+          37
+        ],
+        "size_mm": [
+          2,
+          2,
+          7
+        ],
+        "tolerance_mm": 0.001,
+        "tolerance_mm3": 0.002
+      }
+    },
+    {
+      "id": "loft-circles-1",
+      "parameters": {},
+      "steps": [
+        {
+          "key": "lower",
+          "id": "create_circle_profile",
+          "args": {
+            "diameter_mm": 4,
+            "plane": "Top",
+            "profile_translation_mm": [
+              0,
+              0,
+              0
+            ]
+          }
+        },
+        {
+          "key": "upper",
+          "id": "create_circle_profile",
+          "args": {
+            "diameter_mm": 10,
+            "plane": "Top",
+            "profile_translation_mm": [
+              0,
+              0,
+              12
+            ]
+          }
+        },
+        {
+          "key": "result",
+          "id": "loft_profiles",
+          "args": {
+            "profile_refs": [
+              {
+                "$step": "lower"
+              },
+              {
+                "$step": "upper"
+              }
+            ]
+          }
+        }
+      ],
+      "result_step": "result",
+      "expected": {
+        "kind": "solid",
+        "body_count": 1,
+        "volume_mm3": 490.0884539600077,
+        "min_mm": [
+          -5,
+          -5,
+          0
+        ],
+        "max_mm": [
+          5,
+          5,
+          12
+        ],
+        "size_mm": [
+          10,
+          10,
+          12
+        ],
+        "tolerance_mm": 0.001,
+        "tolerance_mm3": 0.002
+      }
+    },
+    {
+      "id": "loft-circles-2",
+      "parameters": {},
+      "steps": [
+        {
+          "key": "lower",
+          "id": "create_circle_profile",
+          "args": {
+            "diameter_mm": 2,
+            "plane": "Top",
+            "profile_translation_mm": [
+              10,
+              -20,
+              30
+            ]
+          }
+        },
+        {
+          "key": "upper",
+          "id": "create_circle_profile",
+          "args": {
+            "diameter_mm": 6,
+            "plane": "Top",
+            "profile_translation_mm": [
+              10,
+              -20,
+              37
+            ]
+          }
+        },
+        {
+          "key": "result",
+          "id": "loft_profiles",
+          "args": {
+            "profile_refs": [
+              {
+                "$step": "lower"
+              },
+              {
+                "$step": "upper"
+              }
+            ]
+          }
+        }
+      ],
+      "result_step": "result",
+      "expected": {
+        "kind": "solid",
+        "body_count": 1,
+        "volume_mm3": 95.29497715889039,
+        "min_mm": [
+          7,
+          -23,
+          30
+        ],
+        "max_mm": [
+          13,
+          -17,
+          37
+        ],
+        "size_mm": [
+          6,
+          6,
+          7
+        ],
+        "tolerance_mm": 0.001,
+        "tolerance_mm3": 0.002
+      }
+    }
+  ]
+}

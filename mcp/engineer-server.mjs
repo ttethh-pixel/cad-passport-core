@@ -1,4 +1,8 @@
 #!/usr/bin/env node
+import {getCoverage,coverageToolDefinition} from './coverage.mjs';
+import {inspectInstanceJournal} from './journal-inspection.mjs';
+import {catalogEvidence,annotateOperation} from './catalog-evidence.mjs';
+import {captureInputRefs,resolveWorkflowRefs} from './workflow-refs.mjs';
 import { readFile, writeFile, mkdir, appendFile, unlink, open, readdir } from 'node:fs/promises';
 import { randomUUID, createHash } from 'node:crypto';
 import path from 'node:path';
@@ -17,6 +21,9 @@ const object={type:'object',additionalProperties:false};
 const text={type:'string'};
 const tool=(name,description,properties={},required=[],read=true)=>({name,description,inputSchema:{...object,properties,required},annotations:{readOnlyHint:read,destructiveHint:!read,idempotentHint:read}});
 const tools=[
+  coverageToolDefinition,
+  tool('tflex_inspect_instance_journal','Прочитать сохранённый исход UUID из журнала точного экземпляра PID-startticks, даже без подключения. Не сверяет текущую модель и никогда не разрешает автоматический повтор.',{instance_id:text,operation_id:text},['instance_id','operation_id']),
+  tool('tflex_list_acceptance_batches','Проверить пакеты приёмки: актуальность кода, моста, испытаний и именованного подтверждения. Ничего не утверждает и не изменяет.'),
   tool('tflex_discover_instances','Найти локальные мосты без поиска приложений. Не подключается и не меняет документ.',{process_id:{type:'integer',minimum:1}}),
   tool('tflex_connect','Подключиться к конкретному PID T-FLEX. Подключение не создаёт документы.',{process_id:{type:'integer',minimum:1}},['process_id'],false),
   tool('tflex_disconnect','Освободить свой сеанс, сохраняя открытые документы.',{},[],false),
@@ -114,6 +121,7 @@ async function workflowRun(a){
   if(unknown.size)throw Error('OUTCOME_UNKNOWN: reconcile before workflow');
   let context=await post({action:'context'});
   if(context.document.document_id!==a.document_id||context.document.revision!==a.expected_revision)throw Error('REVISION_MISMATCH');
+  const inputRefs=captureInputRefs(workflow.steps,context.document);
   const parent={operation_id:a.operation_id,request_hash:hash,id:a.id,status:'running',children:[],step_count:workflow.steps.length,source_sha256:workflow.source_sha256,results:[]};
   await record(parent);const refs={};let knownRevision=a.expected_revision;
   try{
@@ -122,14 +130,7 @@ async function workflowRun(a){
       context=await post({action:'context'});
       if(context.document.document_id!==a.document_id)throw Error('DOCUMENT_MISMATCH');
       if(context.document.revision!==knownRevision){parent.status='partial';parent.error={code:'REVISION_MISMATCH',message:'Документ изменён между шагами. Продолжение требует нового контекста и решения пользователя.'};break;}
-      const resolve=x=>{
-        if(Array.isArray(x))return x.map(resolve);
-        if(x&&typeof x==='object'){
-          if('$step'in x){const old=refs[x.$step];if(!old)throw Error('Step did not create an object: '+x.$step);
-            const item=[...context.operations,...context.profiles].find(o=>o.ref.id===old.id&&o.ref.kind===old.kind);if(!item)throw Error('STEP_OBJECT_MISSING');return item.ref;}
-          return Object.fromEntries(Object.entries(x).map(([k,v])=>[k,resolve(v)]));
-        }return x;
-      };
+      const resolve=x=>resolveWorkflowRefs(x,context,refs,inputRefs);
       const child=childUuid(a.operation_id,step.key);parent.children.push(child);await record(parent);
       const result=await run({id:step.id,args:resolve(step.args),operation_id:child,document_id:a.document_id,expected_revision:context.document.revision});
       parent.results.push({key:step.key,operation_id:child,status:result.status});
@@ -146,6 +147,7 @@ async function workflowRun(a){
 async function run(args){
   if(!uuid.test(args.operation_id||''))throw Error('operation_id must be UUID v4');
   const values=validateOperation(args.id,args.args||{});
+  if(describeOperation(args.id).status.startsWith("experimental")&&process.env.TFLEX_RESEARCH_MODE!=="1")throw Error("RESEARCH_MODE_REQUIRED: enable only in owned isolated test process");
   const hash=requestHash({id:args.id,args:values,document_id:args.document_id,expected_revision:args.expected_revision});
   const previous=records.get(args.operation_id);
   if(previous){if(previous.request_hash!==hash)throw Error('IDEMPOTENCY_CONFLICT');if(['running','outcome_unknown'].includes(previous.status))return status(args.operation_id);return previous;}
@@ -158,14 +160,19 @@ async function run(args){
 }
 let mutationQueue=Promise.resolve();
 async function call(name,a={}){
+  if(name==='tflex_inspect_instance_journal')return inspectInstanceJournal(data,a);
+  if(name==='tflex_list_acceptance_batches')return {status:'succeeded',...await catalogEvidence()};
+  if(name==='tflex_get_coverage')return getCoverage(a);
   if(name==='tflex_discover_instances')return discoverInstances(a.process_id);
   if(name==='tflex_connect')return connect(a.process_id);
   if(name==='tflex_find_operations'){
     const result=findOperations(a);const {workflows}=await listWorkflows();
     const reviewed=workflows.filter(w=>w.status==='verified'&&(!a.group||a.group==='recipe')&&(!a.status||a.status==='verified')&&(!a.query||JSON.stringify(w).toLowerCase().includes(a.query.toLowerCase()))).map(w=>({...w,id:'recipe:'+w.id,group:'recipe',mutates:true}));
-    return {...result,operations:[...result.operations,...reviewed],total:result.total+reviewed.length};
+    const evidence=await catalogEvidence();
+    const ranked=result.operations.map(operation=>annotateOperation(operation,evidence)).sort((x,y)=>Number(y.acceptance.recommended)-Number(x.acceptance.recommended));
+    return {...result,operations:[...ranked,...reviewed],total:result.total+reviewed.length,acceptance_note:'Рекомендованы только перечисленные режимы с актуальным пакетом приёмки. Остальные результаты — существующие реализации с ограничениями.'};
   }
-  if(name==='tflex_describe_operation')return {status:'succeeded',result:a.id.startsWith('recipe:')?await describeWorkflow(a.id.slice(7)):describeOperation(a.id)};
+  if(name==='tflex_describe_operation')return {status:'succeeded',result:a.id.startsWith('recipe:')?await describeWorkflow(a.id.slice(7)):annotateOperation(describeOperation(a.id),await catalogEvidence())};
   if(name==='tflex_search_inventory')return searchInventory(a);
   if(name==='tflex_save_candidate')return saveCandidate(a);
   if(name==='tflex_list_candidates')return listCandidates();

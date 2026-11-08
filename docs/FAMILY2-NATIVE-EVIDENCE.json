@@ -1,0 +1,436 @@
+{
+  "source": "isolated hidden native API, not MCP acceptance",
+  "cad_version": "17.1.33.0",
+  "cases": [
+    {
+      "id": "create_sphere",
+      "diameter1_mm": 10,
+      "diameter2_mm": 0,
+      "center_mm": [
+        0,
+        0,
+        0
+      ],
+      "end": "OK",
+      "actual": {
+        "body_count": 1,
+        "volume_mm3": 523.598775598299,
+        "min_mm": [
+          -5,
+          -5,
+          -5
+        ],
+        "max_mm": [
+          5,
+          5,
+          5
+        ],
+        "expected_volume_mm3": 523.5987755982989,
+        "expected_min_mm": [
+          -5,
+          -5,
+          -5
+        ],
+        "expected_max_mm": [
+          5,
+          5,
+          5
+        ],
+        "passed": true
+      }
+    },
+    {
+      "id": "create_sphere",
+      "diameter1_mm": 4,
+      "diameter2_mm": 0,
+      "center_mm": [
+        10,
+        -20,
+        30
+      ],
+      "end": "OK",
+      "actual": {
+        "body_count": 1,
+        "volume_mm3": 33.510321638291124,
+        "min_mm": [
+          8,
+          -22,
+          27.999999999999996
+        ],
+        "max_mm": [
+          12,
+          -18.000000000000004,
+          32
+        ],
+        "expected_volume_mm3": 33.510321638291124,
+        "expected_min_mm": [
+          8,
+          -22,
+          28
+        ],
+        "expected_max_mm": [
+          12,
+          -18,
+          32
+        ],
+        "passed": true
+      }
+    },
+    {
+      "id": "create_torus",
+      "diameter1_mm": 20,
+      "diameter2_mm": 4,
+      "center_mm": [
+        0,
+        0,
+        0
+      ],
+      "end": "OK",
+      "actual": {
+        "body_count": 1,
+        "volume_mm3": 789.5683520871488,
+        "min_mm": [
+          -12,
+          -12,
+          -2
+        ],
+        "max_mm": [
+          12,
+          12,
+          2
+        ],
+        "expected_volume_mm3": 789.5683520871487,
+        "expected_min_mm": [
+          -12,
+          -12,
+          -2
+        ],
+        "expected_max_mm": [
+          12,
+          12,
+          2
+        ],
+        "passed": true
+      }
+    },
+    {
+      "id": "create_torus",
+      "diameter1_mm": 12,
+      "diameter2_mm": 2,
+      "center_mm": [
+        10,
+        -20,
+        30
+      ],
+      "end": "OK",
+      "actual": {
+        "body_count": 1,
+        "volume_mm3": 118.4352528130723,
+        "min_mm": [
+          3,
+          -27,
+          28.999999999999996
+        ],
+        "max_mm": [
+          17,
+          -13.000000000000002,
+          31
+        ],
+        "expected_volume_mm3": 118.4352528130723,
+        "expected_min_mm": [
+          3,
+          -27,
+          29
+        ],
+        "expected_max_mm": [
+          17,
+          -13,
+          31
+        ],
+        "passed": true
+      }
+    },
+    {
+      "id": "revolve_profile",
+      "plane": "Front",
+      "radius_mm": 2,
+      "height_mm": 7,
+      "axis_direction": [
+        0,
+        0,
+        1
+      ],
+      "sources_end": "OK",
+      "profile_boxes": [
+        {
+          "min": [
+            -2,
+            0,
+            0
+          ],
+          "max": [
+            0,
+            0,
+            7
+          ]
+        }
+      ],
+      "end": "OK",
+      "actual": {
+        "body_count": 1,
+        "volume_mm3": 87.96459430051422,
+        "min_mm": [
+          -2,
+          -2,
+          0
+        ],
+        "max_mm": [
+          2,
+          2,
+          7
+        ],
+        "expected_volume_mm3": 87.96459430051421,
+        "expected_min_mm": [
+          -2,
+          -2,
+          0
+        ],
+        "expected_max_mm": [
+          2,
+          2,
+          7
+        ],
+        "passed": true
+      }
+    },
+    {
+      "id": "revolve_profile",
+      "plane": "Top",
+      "radius_mm": 3,
+      "height_mm": 11,
+      "axis_direction": [
+        0,
+        1,
+        0
+      ],
+      "sources_end": "OK",
+      "profile_boxes": [
+        {
+          "min": [
+            -3,
+            -11,
+            0
+          ],
+          "max": [
+            0,
+            0,
+            0
+          ]
+        }
+      ],
+      "end": "OK",
+      "actual": {
+        "body_count": 1,
+        "volume_mm3": 311.0176727053895,
+        "min_mm": [
+          -3,
+          -11,
+          -3
+        ],
+        "max_mm": [
+          3,
+          0,
+          3
+        ],
+        "expected_volume_mm3": 311.01767270538954,
+        "expected_min_mm": [
+          -3,
+          -11,
+          -3
+        ],
+        "expected_max_mm": [
+          3,
+          0,
+          3
+        ],
+        "passed": true
+      }
+    },
+    {
+      "id": "loft_profiles",
+      "diameter1_mm": 4,
+      "diameter2_mm": 10,
+      "height_mm": 12,
+      "base_mm": [
+        0,
+        0,
+        0
+      ],
+      "sources_end": "OK",
+      "end": "OK",
+      "actual": {
+        "body_count": 1,
+        "volume_mm3": 490.08845396000777,
+        "min_mm": [
+          -5,
+          -5,
+          0
+        ],
+        "max_mm": [
+          5,
+          5,
+          12
+        ],
+        "expected_volume_mm3": 490.0884539600077,
+        "expected_min_mm": [
+          -5,
+          -5,
+          0
+        ],
+        "expected_max_mm": [
+          5,
+          5,
+          12
+        ],
+        "passed": true
+      }
+    },
+    {
+      "id": "loft_profiles",
+      "diameter1_mm": 2,
+      "diameter2_mm": 6,
+      "height_mm": 7,
+      "base_mm": [
+        10,
+        -20,
+        30
+      ],
+      "sources_end": "OK",
+      "end": "OK",
+      "actual": {
+        "body_count": 1,
+        "volume_mm3": 95.29497715889043,
+        "min_mm": [
+          7,
+          -23,
+          30
+        ],
+        "max_mm": [
+          13.000000000000002,
+          -17,
+          37
+        ],
+        "expected_volume_mm3": 95.29497715889039,
+        "expected_min_mm": [
+          7,
+          -23,
+          30
+        ],
+        "expected_max_mm": [
+          13,
+          -17,
+          37
+        ],
+        "passed": true
+      }
+    },
+    {
+      "id": "sweep_profile",
+      "diameter_mm": 4,
+      "height_mm": 12,
+      "base_mm": [
+        0,
+        0,
+        0
+      ],
+      "nodes_end": "OK",
+      "path_end": "OK",
+      "wire_count": 1,
+      "end": "OK",
+      "actual": {
+        "body_count": 1,
+        "volume_mm3": 150.79644737231007,
+        "min_mm": [
+          -2,
+          -2,
+          0
+        ],
+        "max_mm": [
+          2,
+          2,
+          12
+        ],
+        "expected_volume_mm3": 150.79644737231007,
+        "expected_min_mm": [
+          -2,
+          -2,
+          0
+        ],
+        "expected_max_mm": [
+          2,
+          2,
+          12
+        ],
+        "passed": true
+      }
+    },
+    {
+      "id": "sweep_profile",
+      "diameter_mm": 2,
+      "height_mm": 7,
+      "base_mm": [
+        10,
+        -20,
+        30
+      ],
+      "nodes_end": "OK",
+      "path_end": "OK",
+      "wire_count": 1,
+      "end": "OK",
+      "actual": {
+        "body_count": 1,
+        "volume_mm3": 21.991148575128552,
+        "min_mm": [
+          9.000000000000002,
+          -21,
+          30
+        ],
+        "max_mm": [
+          11,
+          -19,
+          37
+        ],
+        "expected_volume_mm3": 21.991148575128552,
+        "expected_min_mm": [
+          9,
+          -21,
+          30
+        ],
+        "expected_max_mm": [
+          11,
+          -19,
+          37
+        ],
+        "passed": true
+      }
+    }
+  ],
+  "probe_source": "work/Family2Probe.cs",
+  "probe_source_sha256": "d79330d7a7e4458751e7f416af895f2d3d359ef1a88b1096888ecd77ed3abb7e",
+  "probe_exe_sha256": "38be3dd2ca01d6842b7f99f04bd5a2f2c66dff47661b8fa0f5321dc23d705c64",
+  "acceptance_scope": "Owned hidden native API documents only; no GUI, installed bridge, MCP protocol, revision guards or save/reopen exercised.",
+  "tolerances": {
+    "volume_mm3": 1e-06,
+    "bounds_mm": 1e-06
+  },
+  "notes": [
+    "All ten cases passed exact analytic volume and physical BaseBody.FindBoundBox oracle; one solid per case.",
+    "Top rectangle local +u,+v maps to world -X,-Y; Top revolve Y extent independently expected [-height,0].",
+    "Legacy obsolete Loft.AddProfile failed EndChanges and invalid-object access. Modern documented LoftOperation.AddSection passed both cases.",
+    "Main catches exceptions and reports stderr/exit1. Every owned document closes in finally before owned API session exits."
+  ],
+  "api_assembly_hashes": {
+    "TFlexAPI.dll": "6bdb584f8ae296c623f4e06f816eb46ea8a17ac4e2545da5659d9b1a00cd4b0c",
+    "TFlexAPI3D.dll": "fae81bb65c48efa4731dbff8ae991661dc620ab5f2e63734f9d4b0768a9744b0"
+  }
+}
