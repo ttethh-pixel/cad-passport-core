@@ -77,8 +77,8 @@ test('reviewed-failures-only scope keeps infrastructure keys outside the additio
 
 import {runOwnedMissingPackages} from '../scripts/run-owned-missing-packages.mjs';
 test('owned task orchestration accepts continued status and closes only completed empty owned process',async t=>{
- const f=await fixture(t);await prepareMissingRuns(f);const calls=[];let pid=100;
- const result=await runOwnedMissingPackages({planDirectory:f.outputDirectory,firstTask:1,executable:path.resolve('mock.exe'),processes:async()=>[],launch:async()=>{calls.push('launch');return {instance_id:String(++pid),process_id:pid,process_start_ticks:'123'};},execute:async()=>{calls.push('execute');return {status:'continued',passed_missing_keys:[]};},stopOwned:async()=>calls.push('stop')});
+ const f=await fixture(t);await prepareMissingRuns(f);const calls=[];let pid=100,live=[];
+ const result=await runOwnedMissingPackages({planDirectory:f.outputDirectory,firstTask:1,executable:path.resolve('mock.exe'),processes:async()=>live,launch:async()=>{calls.push('launch');live=[{pid:++pid,start_ticks:'123'}];return {instance_id:String(pid),process_id:pid,process_start_ticks:'123'};},execute:async()=>{calls.push('execute');return {status:'continued',passed_missing_keys:[]};},stopOwned:async()=>{calls.push('stop');live=[];}});
  assert.equal(result.status,'completed');assert.deepEqual(calls,['launch','execute','stop','launch','execute','stop']);
  // Package marker survives completion and blocks every replay even if a stub made no registration.
  await assert.rejects(runOwnedMissingPackages({planDirectory:f.outputDirectory,firstTask:1,executable:path.resolve('mock.exe'),processes:async()=>[],launch:async()=>{throw Error('must not launch');}}),/EEXIST/);
@@ -91,7 +91,40 @@ test('owned task orchestration preserves failed live model and never launches th
 });
 
 test('owned task orchestration advances from failed exited process to a separate unstarted task only',async t=>{
- const f=await fixture(t);await prepareMissingRuns(f);let launches=0,executions=0,stops=0;
- const result=await runOwnedMissingPackages({planDirectory:f.outputDirectory,firstTask:1,executable:path.resolve('mock.exe'),processes:async()=>[],launch:async()=>({process_id:++launches,process_start_ticks:'123',instance_id:launches+'-123'}),execute:async()=>({status:++executions===1?'failed':'continued',passed_missing_keys:[]}),stopOwned:async()=>stops++});
+ const f=await fixture(t);await prepareMissingRuns(f);let launches=0,executions=0,stops=0,live=[];
+ const result=await runOwnedMissingPackages({planDirectory:f.outputDirectory,firstTask:1,executable:path.resolve('mock.exe'),processes:async()=>live,launch:async()=>({process_id:++launches,process_start_ticks:'123',instance_id:launches+'-123'}),execute:async()=>{const status=++executions===1?'failed':'continued';live=status==='continued'?[{pid:launches,start_ticks:'123'}]:[];return {status,passed_missing_keys:[]};},stopOwned:async()=>{stops++;live=[];}});
  assert.equal(result.status,'queue_exhausted_with_failures');assert.equal(launches,2);assert.equal(stops,1);
+});
+
+test('successful package whose owned lifetime already exited is recorded and advances without reconnecting',async t=>{
+ const f=await fixture(t);await prepareMissingRuns(f);let launches=0,stops=0;
+ const result=await runOwnedMissingPackages({planDirectory:f.outputDirectory,firstTask:1,executable:path.resolve('mock.exe'),processes:async()=>[],launch:async()=>({process_id:++launches,process_start_ticks:'123',instance_id:launches+'-123'}),execute:async()=>({status:'passed',passed_missing_keys:['owned-complete-cycle']}),stopOwned:async()=>{stops++;throw Error('No reconnect to an exited lifetime');}});
+ assert.equal(result.status,'completed');assert.equal(launches,2);assert.equal(stops,0);assert.ok(result.attempts.every(a=>a.status==='passed'&&a.cleanup==='already_exited_after_success'));
+ const persisted=JSON.parse(await readFile(path.join(f.outputDirectory,'task-001-package.json')));assert.equal(persisted.status,'passed');assert.equal(persisted.cleanup,'already_exited_after_success');
+});
+
+test('PID reuse after successful CAD work stops cleanup without killing another lifetime or launching next task',async t=>{
+ const f=await fixture(t);await prepareMissingRuns(f);let observations=0,launches=0,stops=0;
+ await assert.rejects(runOwnedMissingPackages({planDirectory:f.outputDirectory,firstTask:1,executable:path.resolve('mock.exe'),processes:async()=>++observations===1?[]:[{pid:100,start_ticks:'999'}],launch:async()=>{launches++;return {process_id:100,process_start_ticks:'123',instance_id:'100-123'};},execute:async()=>({status:'passed',passed_missing_keys:[]}),stopOwned:async()=>stops++}),/PID was reused/);
+ assert.equal(launches,1);assert.equal(stops,0);const row=JSON.parse(await readFile(path.join(f.outputDirectory,'task-001-package.json')));assert.equal(row.status,'passed');assert.equal(row.cleanup,'owned_pid_reused_after_success');
+});
+
+test('timed out or invalid process observation after success never establishes process exit',async t=>{
+ for(const observation of [async()=>{throw Error('process observation timeout');},async()=>null,async()=>[{pid:100,start_ticks:null}]]){
+  const f=await fixture(t);await prepareMissingRuns(f);let calls=0,launches=0,stops=0;
+  await assert.rejects(runOwnedMissingPackages({planDirectory:f.outputDirectory,firstTask:1,executable:path.resolve('mock.exe'),processes:async()=>++calls===1?[]:await observation(),launch:async()=>{launches++;return {process_id:100,process_start_ticks:'123',instance_id:'100-123'};},execute:async()=>({status:'continued',passed_missing_keys:[]}),stopOwned:async()=>stops++}),/observation (timeout|is incomplete)/);
+  assert.equal(launches,1);assert.equal(stops,0);const row=JSON.parse(await readFile(path.join(f.outputDirectory,'task-001-package.json')));assert.equal(row.status,'continued');assert.equal(row.cleanup,'cleanup_not_confirmed');assert.ok(row.cleanup_error);
+ }
+});
+
+test('cleanup connection race may continue only after a fresh authoritative observation confirms exit',async t=>{
+ const f=await fixture(t);await prepareMissingRuns(f);let observations=0,stops=0,launches=0;
+ const result=await runOwnedMissingPackages({planDirectory:f.outputDirectory,firstTask:1,executable:path.resolve('mock.exe'),processes:async()=>++observations===2?[{pid:100,start_ticks:'123'}]:[],launch:async()=>({process_id:++launches===1?100:200,process_start_ticks:'123',instance_id:launches+'-123'}),execute:async()=>({status:'passed',passed_missing_keys:[]}),stopOwned:async()=>{stops++;throw Error('STALE_INSTANCE');}});
+ assert.equal(result.status,'completed');assert.equal(stops,1);assert.equal(result.attempts[0].cleanup,'already_exited_after_success');assert.equal(result.attempts[0].cleanup_attempt_error,'STALE_INSTANCE');
+});
+
+test('cleanup race with a timed-out follow-up observation preserves success but stops without declaring exit',async t=>{
+ const f=await fixture(t);await prepareMissingRuns(f);let observations=0,launches=0,stops=0;
+ await assert.rejects(runOwnedMissingPackages({planDirectory:f.outputDirectory,firstTask:1,executable:path.resolve('mock.exe'),processes:async()=>{observations++;if(observations===1)return [];if(observations===2)return [{pid:100,start_ticks:'123'}];throw Error('follow-up process observation timeout');},launch:async()=>{launches++;return {process_id:100,process_start_ticks:'123',instance_id:'100-123'};},execute:async()=>({status:'passed',passed_missing_keys:[]}),stopOwned:async()=>{stops++;throw Error('STALE_INSTANCE');}}),/follow-up process observation timeout/);
+ assert.equal(launches,1);assert.equal(stops,1);const row=JSON.parse(await readFile(path.join(f.outputDirectory,'task-001-package.json')));assert.equal(row.status,'passed');assert.equal(row.cleanup,'cleanup_not_confirmed');
 });
