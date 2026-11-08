@@ -27,6 +27,7 @@ const tools=[
   ...toolDefinitions,
   tool('tflex_run','Выполнить описанную операцию. Новый UUID v4 на мутацию. Повтор UUID не строит повторно. После timeout сначала status/reconcile.',{id:text,args:{type:'object'},operation_id:{type:'string',format:'uuid'},document_id:text,expected_revision:{type:'integer',minimum:0}},['id','args','operation_id'],false),
   tool('tflex_measure','Измерить реальные итоговые тела или выбранную операцию: мм, мм³, число тел, габариты.',{target_ref:{type:'object'}}),
+  tool('tflex_list_edges','Список рёбер с актуальными ссылками и физическими габаритами для скруглений и фасок.',{target_ref:{type:'object'}},['target_ref']),
   tool('tflex_list_faces','Получить ссылки граней операции; ссылки действуют только в текущей ревизии.',{target_ref:{type:'object'}},['target_ref']),
   tool('tflex_operation_status','Узнать исход мутации по UUID, включая записи до разрыва связи.',{operation_id:text},['operation_id']),
   tool('tflex_operation_reconcile','Прочитать статус и актуальную модель после тайм-аута. Не повторяет изменение.',{operation_id:text},['operation_id']),
@@ -176,7 +177,7 @@ async function call(name,a={}){
   if(name==='tflex_operation_status')return status(a.operation_id);
   if(name==='tflex_operation_reconcile')return status(a.operation_id,true);
   if(name==='tflex_operation_cancel'){if(!uuid.test(a.operation_id||''))throw Error('UUID v4 required');cancellations.add(a.operation_id);return {status:'succeeded',operation_id:a.operation_id,note:'Запрос принят. Текущая CAD-операция не прерывается; workflow остановится перед следующим шагом.'};}
-  const actions={tflex_list_documents:'documents',tflex_bind_document:'bind',tflex_get_context:'context',tflex_measure:'measure',tflex_list_faces:'faces',tflex_ui_status:'ui_status'};
+  const actions={tflex_list_documents:'documents',tflex_bind_document:'bind',tflex_get_context:'context',tflex_measure:'measure',tflex_list_faces:'faces',tflex_list_edges:'edges',tflex_ui_status:'ui_status'};
   if(actions[name])return post({...a,action:actions[name]});
   throw Error('UNKNOWN_TOOL: '+name);
 }

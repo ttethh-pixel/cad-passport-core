@@ -110,6 +110,7 @@ namespace TflexCodexBridge {
       if(action=="context")return Context();
       if(action=="measure")return D("status","succeeded","context",Context(),"measurement",Measure(Require(),Obj(a,"target_ref")));
       if(action=="faces")return Faces(Obj(a,"target_ref"));
+      if(action=="edges")return Edges(Obj(a,"target_ref"));
       if(action=="operation_status") {
         Dictionary<string,object> row;return journal.TryGetValue(S(a,"operation_id"),out row)?row:D("status","not_found");
       }
@@ -165,6 +166,12 @@ namespace TflexCodexBridge {
         var info=D("ref",rr,"surface_type",f.Surface.GetType().Name);result.Add(info);}bi++;}
       return D("status","succeeded","faces",result);
     }
+    Dictionary<string,object> Edges(Dictionary<string,object> r) {
+      var source=Resolve(r) as Operation;if(source==null)throw new ArgumentException("Operation required");var result=new List<object>();int bi=0;
+      foreach(ModelBody b in source.Geometry.Solid){int ei=0;foreach(ModelEdge edge in b.Edges){var rr=Ref(source,"edge");rr["body_index"]=bi;rr["edge_index"]=ei++;var box=edge.FindBoundBox();result.Add(D("ref",rr,"min_mm",new[]{box.Minimum.X*1000,box.Minimum.Y*1000,box.Minimum.Z*1000},"max_mm",new[]{box.Maximum.X*1000,box.Maximum.Y*1000,box.Maximum.Z*1000}));}bi++;}
+      return D("status","succeeded","edges",result);
+    }
+    static CoordinateNode3D PointNode(Document d,double[] xyz) {var node=new CoordinateNode3D(d);node.X=xyz[0];node.Y=xyz[1];node.Z=xyz[2];return node;}
     void Record(Dictionary<string,object> row) {
       string line=json.Serialize(row)+Environment.NewLine;
       using(var file=new FileStream(JournalPath,FileMode.Append,FileAccess.Write,FileShare.Read)){var bytes=Encoding.UTF8.GetBytes(line);file.Write(bytes,0,bytes.Length);file.Flush(true);}
@@ -196,6 +203,9 @@ namespace TflexCodexBridge {
         }
         row["status"]="succeeded";row["document_after"]=DocInfo(d);row["context"]=Context();row["before"]=before;row["measurement"]=Measure(d,null);
         if(created!=null)row["created_ref"]=Ref(created,created is Operation?"operation":"profile");
+        if(created is Operation&&!((Operation)created).Geometry.Solid.Cast<object>().Any()) {
+          row["status"]="verification_failed";row["geometry_error"]="Created operation contains no physical solid; model may have changed. Do not repeat blindly.";
+        }
         var expected=Obj(args,"expected");
         if(expected!=null) {
           var measured=(Dictionary<string,object>)row["measurement"];var checks=new List<object>();bool valid=true;
@@ -222,6 +232,23 @@ namespace TflexCodexBridge {
     }
     ModelObject Build(Document d,string id,Dictionary<string,object> a) {
       string name=S(a,"name",id+"_"+Guid.NewGuid().ToString("N").Substring(0,8));var center=Vec(a,"center_mm");string axis=S(a,"axis","Z");
+      if(id=="fillet_edges"||id=="chamfer_edges") {
+        var references=((System.Collections.IEnumerable)a["edge_refs"]).Cast<object>().Select(x=>(Dictionary<string,object>)x).ToArray();
+        if(references.Length==0)throw new ArgumentException("edge_refs required");var source=Resolve(references[0]) as Operation;
+        if(source==null||!source.TopLevel)throw new ArgumentException("TopLevel source required");var blend=new EdgeBlending(d);blend.Name=name;
+        if(id=="fillet_edges")blend.CommonAttrib=new EdgeBlending.ConstantBlendAttribute(new Parameter(Positive(a,"radius_mm")));
+        else blend.CommonAttrib=new EdgeBlending.ChamferLengthAttribute(new Parameter(Positive(a,"width_mm")),new Parameter(Positive(a,"angle_deg")));
+        foreach(var reference in references){if(S(reference,"kind")!="edge"||Resolve(reference).ID!=source.ID)throw new ArgumentException("Edges must belong to same source");var body=source.Geometry.Solid.Cast<ModelBody>().ElementAt((int)N(reference,"body_index"));blend.AddTopol((ModelEdge)body.Edges[(int)N(reference,"edge_index")]);}
+        return blend;
+      }
+      if(id=="create_spiral") {
+        var profile=Resolve(Obj(a,"profile_ref")) as Profile;if(profile==null)throw new ArgumentException("Profile required");
+        var first=PointNode(d,Vec(a,"axis_start_mm"));var second=PointNode(d,Vec(a,"axis_end_mm"));var anchor=PointNode(d,Vec(a,"anchor_start_mm"));var anchor2=PointNode(d,Vec(a,"anchor_end_mm"));
+        if(d.ApplyChanges(true).ToString()!="OK")throw new InvalidOperationException("Spiral source calculation failed");
+        var spiral=new Spiral(d);spiral.Name=name;spiral.Contour=profile;spiral.FirstPoint=first.Geometry.Point;spiral.SecondPoint=second.Geometry.Point;spiral.ContourFirstPoint=anchor.Geometry.Point;spiral.ContourSecondPoint=anchor2.Geometry.Point;
+        spiral.StartRadius=new Parameter(Positive(a,"radius_mm"));spiral.EndRadius=new Parameter(Positive(a,"radius_mm"));spiral.Coils=new Parameter(Positive(a,"turns"));spiral.Step=new Parameter(Positive(a,"pitch_mm"));spiral.LengthMethod=Spiral.LengthType.CoilsAndStep;
+        spiral.ProfileOrientation=Spiral.ProfileOrientationType.ParallelToAxis;spiral.RadiusFromStartPoint=false;spiral.CounterClockwise=S(a,"handedness","right")=="right";spiral.SetStartSmooth(0,0);spiral.SetEndSmooth(0,0);return spiral;
+      }
       if(id=="transform_operation") {
         var source=Resolve(Obj(a,"target_ref")) as Operation;
         if(source==null||!source.TopLevel)throw new ArgumentException("Transform requires a top-level solid operation");

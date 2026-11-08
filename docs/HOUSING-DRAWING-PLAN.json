@@ -1,0 +1,115 @@
+{
+  "drawing": "ТМ.0004.ХХ.101 Корпус",
+  "units": "mm",
+  "status": "analysis_only_no_model_mutations",
+  "target_document_id": "4b73c313-c453-4e3f-960d-4b4b7d1a42bc",
+  "thread_geometry": "physical_helical_required_by_user",
+  "dimensions": {
+    "overall_height": 72,
+    "body_diameter": 50,
+    "flange_thickness": 10,
+    "ear_centers_x": [
+      -37,
+      37
+    ],
+    "ear_outer_radius": 9,
+    "mounting_through_diameter": 7,
+    "mounting_counterbore_diameter": 11,
+    "mounting_counterbore_depth": 4.5,
+    "neck_thread": "M45x1.5",
+    "top_bore_diameter": 38,
+    "top_bore_depth": 10,
+    "central_bore_diameter": 15,
+    "axial_holes": {
+      "count": 6,
+      "diameter": 5,
+      "top_z": 62,
+      "cylindrical_bottom_z": 43.5,
+      "pitch_circle_diameter": 26,
+      "pcd_basis": "derived from outer radius25 minus dimension12"
+    },
+    "radial_m10": {
+      "count_per_level": 6,
+      "levels_z": [
+        53,
+        37
+      ],
+      "designation": "M10x1",
+      "thread_depth": 6,
+      "drilled_shoulder_depth": 9,
+      "communication_diameter": 2
+    },
+    "radial_3mm": {
+      "count": 6,
+      "z": 45,
+      "diameter": 3
+    },
+    "radial_m12": {
+      "count": 1,
+      "axis": "-X",
+      "z": 30,
+      "designation": "M12x1.25",
+      "thread_depth": 7,
+      "shoulder_depth": 12,
+      "communication_diameter": 3
+    },
+    "horizontal_bosses": {
+      "diameter": 24,
+      "bore": 14,
+      "axis": "Y",
+      "axis_x": 18.7,
+      "axis_z": 12.5,
+      "end_y": [
+        -28,
+        28
+      ]
+    },
+    "bottom_recess_diameter": 45,
+    "bottom_recess_depth": 2,
+    "bottom_cavity_diameter": 32,
+    "bottom_cavity_roof_z": 18,
+    "central_roof_boss_diameter": 22,
+    "central_roof_boss_bottom_z": 17,
+    "bottom_m3": {
+      "count": 3,
+      "pcd": 38,
+      "thread_depth": 6,
+      "drilled_depth": 8,
+      "entry_z": 2
+    },
+    "side_m4": {
+      "count": 2,
+      "y": [
+        -20,
+        20
+      ],
+      "axis": "X"
+    },
+    "unspecified_fillets_radius": 3
+  },
+  "needs_clarification": [
+    "Exact full-profile axial extent of M45x1.5 relative to detail Б relief and upper chamfer",
+    "Fit/tolerance class of physical threads not specified; nominal geometry proposed",
+    "M4 drill depth/profile runout at breakthrough not explicitly dimensioned"
+  ],
+  "interpretation_notes": [
+    "В–В is a stepped section: left at z45, right at z53",
+    "Two M10x1 annotations each say6 holes: total12",
+    "M3 andM4 coarse pitches proposed0.5 and0.7, subject to confirmation"
+  ],
+  "api_research": {
+    "documented_route": "TFlex.Model.Model3D.Spiral + closed profile, then boolean",
+    "current_result": "Isolated API research returns EndChanges OK but zero Solid bodies with anchors; without anchors CompleteError. No physical thread operation enabled.",
+    "probe": "work/ThreadSpiralProbe.cs",
+    "user_document_unchanged": true
+  },
+  "accepted_thread_assumptions": {
+    "handedness": "right",
+    "profile_angle_deg": 60,
+    "fit": "nominal without tolerances",
+    "M3_pitch_mm": 0.5,
+    "M4_pitch_mm": 0.7,
+    "M45_extent": "remaining part of 10mm neck after relief Б and upper chamfer",
+    "accepted_by_user": true
+  }
+}
