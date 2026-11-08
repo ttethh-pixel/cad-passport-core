@@ -3,12 +3,13 @@
 import { spawn, execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { randomUUID, createHash } from 'node:crypto';
-import { readFile, readdir, mkdir, open, rename, unlink } from 'node:fs/promises';
+import { readFile, readdir, mkdir, open, unlink } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { validateOperation, describeOperation } from '../mcp/catalog.mjs';
 import {validateHelicalArgs} from '../mcp/helical-definitions.mjs';
 import {verifyPhysicalHelix,nominalHelixVolumeMm3} from '../mcp/helical-verification.mjs';
+import {renameWithRetry} from './atomic-rename.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const sha = bytes => createHash('sha256').update(bytes).digest('hex');
@@ -29,7 +30,7 @@ function canonical(value) {
 export const hashValue = value => sha(JSON.stringify(canonical(value)));
 
 export async function coverageSourceFiles(projectRoot = root) {
-  const files = [fileURLToPath(import.meta.url)];
+  const files = [fileURLToPath(import.meta.url), fileURLToPath(new URL('./atomic-rename.mjs', import.meta.url))];
   const collect = async (folder, extension) => {
     for (const entry of await readdir(folder, { withFileTypes: true })) {
       if (['bin', 'obj', 'node_modules', '.git'].includes(entry.name.toLowerCase())) continue;
@@ -61,7 +62,7 @@ export async function launchOwned({ executable, registrationFile, env = {}, wait
   if (!executable || !registrationFile || !path.isAbsolute(executable) || !/\.exe$/i.test(executable)) fail('Absolute T-FLEX executable and registration path required');
   const executableHash = sha(await readFile(executable));
   if (process.platform !== 'win32') fail('Launching owned T-FLEX instances requires Windows');
-  const child = spawn(executable, [], { cwd:path.dirname(executable), detached:true, windowsHide: true, stdio: 'ignore', env: { ...process.env, ...env } });
+  const child = spawn(executable, [], { cwd:path.dirname(executable), detached:true, windowsHide: false, stdio: 'ignore', env: { ...process.env, ...env } });
   await new Promise((resolve, reject) => { child.once('spawn', resolve); child.once('error', reject); });
   child.unref();
   const data = env.TFLEX_ASSISTANT_DATA || process.env.TFLEX_ASSISTANT_DATA || path.join(env.LOCALAPPDATA || process.env.LOCALAPPDATA || '', 'TflexAssistant');
@@ -286,7 +287,7 @@ async function atomic(file, data) {
   const temporary = file + '.' + randomUUID() + '.tmp';
   const handle = await open(temporary, 'wx');
   try { await handle.writeFile(JSON.stringify(data, null, 2)); await handle.sync(); } finally { await handle.close(); }
-  await rename(temporary, file);
+  await renameWithRetry(temporary, file);
 }
 
 export function checkMeasurement(actual, expected, label) {
