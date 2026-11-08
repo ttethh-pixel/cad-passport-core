@@ -94,3 +94,5 @@ node scripts/live-acceptance.mjs --run
 ## Новые операции и способы построения
 
 Каталог включает 12 базовых операций. Добавлены замкнутый многоугольный профиль, выдавливание с отметкой start_mm и дополнительный поворот/перенос тела transform_operation. Способ построения наклонного ребра: профиль → выдавливание → поворот и перенос → Unite. Подробный разбор опоры, размеры и проверка объёма — [SUPPORT-CONSTRUCTION.md](docs/SUPPORT-CONSTRUCTION.md). Кандидат составного рецепта — [vertical-rib.workflow.json](examples/vertical-rib.workflow.json); до отдельной проверки он не включается в verified.
+
+Подсказки для ИИ: [выбор и сочетание всех 12 операций](docs/OPERATION-GUIDE.md). Эти же сведения доступны модели прямо через tflex_describe_operation (guidance/common_guidance); поиск возвращает when_to_use и next_actions.

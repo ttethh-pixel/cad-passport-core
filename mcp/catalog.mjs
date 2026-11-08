@@ -1,3 +1,4 @@
+import {commonGuidance, operationGuidance} from './operation-guidance.mjs';
 /** One source for operation schemas, discovery, UI labels and execution validation. */
 const positive = (description) => ({type:'number',exclusiveMinimum:0,description});
 const text = (description) => ({type:'string',minLength:1,description});
@@ -57,10 +58,12 @@ transform.construction_patterns=[{id:'vertical_triangular_rib',title:'Накло
 polygon.inputSchema.properties.points_mm.description='Локальные вершины Top [u,v], мм. На установленной CAD 17 в выполненных построениях глобальные X=-u, Y=-v; для XY используйте [-X,-Y]. Для другой плоскости/версии подтвердить ориентацию.';
 polygon.limitations.push('Ориентация обеих осей Top подтверждена построением несимметричного по Y профиля ребра; это не правило для остальных рабочих плоскостей.');
 
+for(const definition of operations){definition.guidance=operationGuidance[definition.id];definition.common_guidance=commonGuidance;}
+
 export function findOperations({query='',group,status,limit=20}={}) {
   const words=String(query).toLocaleLowerCase('ru').split(/\s+/).filter(Boolean);
   const matches=operations.filter(x=>(!group||x.group===group)&&(!status||x.status===status)&&words.every(w=>JSON.stringify(x).toLocaleLowerCase('ru').includes(w)));
-  return {status:'succeeded',total:matches.length,operations:matches.slice(0,Math.max(1,Math.min(100,Number(limit)||20))).map(({id,title,group,purpose,status,mutates})=>({id,title,group,purpose,status,mutates}))};
+  return {status:'succeeded',total:matches.length,operations:matches.slice(0,Math.max(1,Math.min(100,Number(limit)||20))).map(({id,title,group,purpose,status,mutates,guidance})=>({id,title,group,purpose,status,mutates,when_to_use:guidance?.when_to_use,next_actions:guidance?.next_actions}))};
 }
 export function describeOperation(id) {
   const found=operations.find(o=>o.id===id);if(!found)throw new Error('UNKNOWN_OPERATION: '+id);return structuredClone(found);
