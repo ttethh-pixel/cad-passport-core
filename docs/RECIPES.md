@@ -1,6 +1,6 @@
 # Каталог рецептов с подтверждёнными прогонами
 
-193 карточек точных вариантов, каждая с двумя независимыми полными циклами. Исходная матрица: 412/462 завершённых построений. Дополнительно подтверждено 49 новых независимых циклов; исходные ошибки сохранены. Пары с различающимися исходниками/мостом исключены: 37. Остальные варианты не включены; это не объявление стабильности всей системы или одобрение исполняемых workflow.
+228 карточек точных вариантов, каждая с двумя независимыми полными циклами. Исходная матрица: 412/462 завершённых построений. Дополнительно подтверждено 49 новых независимых циклов; исходные ошибки сохранены. Исторических пар с различающимися исходниками/мостом: 37. Новые независимые парные проверки: 76 циклов для 38 вариантов. Карточек включено 228 из 231; причины исключения 3 вариантов сохранены в index.json. Остальные варианты не включены; это не объявление стабильности всей системы или одобрение исполняемых workflow.
 
 Поиск: tflex_find_recipes; полная карточка: tflex_describe_recipe. В поиск не передаются все шаги базы. Поисковые фразы редактируются в catalog/recipe-search-phrases.json.
 
@@ -12,6 +12,9 @@
 | guide:sphere-1:scale-0 | Шаровая деталь с контролем перенесённого центра — sphere-1 · масштаб 1 | 1 |
 | guide:sphere-1:scale-1 | Шаровая деталь с контролем перенесённого центра — sphere-1 · масштаб 0.5 | 0.5 |
 | guide:sphere-1:scale-2 | Шаровая деталь с контролем перенесённого центра — sphere-1 · масштаб 2 | 2 |
+| guide:rectangle-extrude-start-0:scale-0 | Прямоугольная плита с заданным начальным уровнем — rectangle-extrude-start-0 · масштаб 1 | 1 |
+| guide:rectangle-extrude-start-0:scale-1 | Прямоугольная плита с заданным начальным уровнем — rectangle-extrude-start-0 · масштаб 0.5 | 0.5 |
+| guide:rectangle-extrude-start-0:scale-2 | Прямоугольная плита с заданным начальным уровнем — rectangle-extrude-start-0 · масштаб 2 | 2 |
 | guide:shell-inward-closed-l10:scale-0 | Закрытый полый корпус с внутренней полостью — shell-inward-closed-l10 · масштаб 1 | 1 |
 | guide:shell-inward-closed-l10:scale-1 | Закрытый полый корпус с внутренней полостью — shell-inward-closed-l10 · масштаб 0.5 | 0.5 |
 | guide:shell-inward-closed-l10:scale-2 | Закрытый полый корпус с внутренней полостью — shell-inward-closed-l10 · масштаб 2 | 2 |
@@ -30,6 +33,7 @@
 | guide:block-scale-2:scale-0 | Прямоугольная заготовка для контроля масштаба и центра — block-scale-2 · масштаб 1 | 1 |
 | guide:block-scale-2:scale-1 | Прямоугольная заготовка для контроля масштаба и центра — block-scale-2 · масштаб 0.5 | 0.5 |
 | guide:block-scale-2:scale-2 | Прямоугольная заготовка для контроля масштаба и центра — block-scale-2 · масштаб 2 | 2 |
+| guide:sphere-2:scale-0 | Шаровая деталь с контролем перенесённого центра — sphere-2 · масштаб 1 | 1 |
 | guide:sphere-2:scale-1 | Шаровая деталь с контролем перенесённого центра — sphere-2 · масштаб 0.5 | 0.5 |
 | guide:sphere-2:scale-2 | Шаровая деталь с контролем перенесённого центра — sphere-2 · масштаб 2 | 2 |
 | guide:block-top-rim-chamfer:scale-0 | Обработка верхней рамки прямоугольного блока фаской — block-top-rim-chamfer · масштаб 1 | 1 |
@@ -106,6 +110,7 @@
 | guide:block-single-edge-fillet:scale-2 | Обработка одного верхнего ребра радиусом — block-single-edge-fillet · масштаб 2 | 2 |
 | guide:triangle-extrude-start-0:scale-0 | Треугольное ребро из замкнутого контура — triangle-extrude-start-0 · масштаб 1 | 1 |
 | guide:triangle-extrude-start-0:scale-1 | Треугольное ребро из замкнутого контура — triangle-extrude-start-0 · масштаб 0.5 | 0.5 |
+| guide:triangle-extrude-start-0:scale-2 | Треугольное ребро из замкнутого контура — triangle-extrude-start-0 · масштаб 2 | 2 |
 | guide:shell-inward-closed-l6-translated:scale-0 | Закрытый полый корпус с внутренней полостью — shell-inward-closed-l6-translated · масштаб 1 | 1 |
 | guide:shell-inward-closed-l6-translated:scale-1 | Закрытый полый корпус с внутренней полостью — shell-inward-closed-l6-translated · масштаб 0.5 | 0.5 |
 | guide:shell-inward-closed-l6-translated:scale-2 | Закрытый полый корпус с внутренней полостью — shell-inward-closed-l6-translated · масштаб 2 | 2 |
@@ -147,11 +152,19 @@
 | guide:concave-polygon-extrude:scale-2 | Г-образная призма из вогнутого контура — concave-polygon-extrude · масштаб 2 | 2 |
 | guide:shell-outward-closed-l6-translated:scale-0 | Закрытый полый корпус с наружным наращиванием стенок — shell-outward-closed-l6-translated · масштаб 1 | 1 |
 | guide:shell-outward-closed-l6-translated:scale-1 | Закрытый полый корпус с наружным наращиванием стенок — shell-outward-closed-l6-translated · масштаб 0.5 | 0.5 |
+| guide:shell-outward-closed-l6-translated:scale-2 | Закрытый полый корпус с наружным наращиванием стенок — shell-outward-closed-l6-translated · масштаб 2 | 2 |
 | guide:plane-left:scale-0 | Базовая ориентированная плоскость Left — plane-left · масштаб 1 | 1 |
 | guide:plane-left:scale-1 | Базовая ориентированная плоскость Left — plane-left · масштаб 0.5 | 0.5 |
 | guide:plane-left:scale-2 | Базовая ориентированная плоскость Left — plane-left · масштаб 2 | 2 |
+| guide:cylinder-z-scale-1:scale-0 | Цилиндрическая заготовка с контролем осевой высоты — cylinder-z-scale-1 · масштаб 1 | 1 |
+| guide:cylinder-z-scale-1:scale-1 | Цилиндрическая заготовка с контролем осевой высоты — cylinder-z-scale-1 · масштаб 0.5 | 0.5 |
+| guide:cylinder-z-scale-1:scale-2 | Цилиндрическая заготовка с контролем осевой высоты — cylinder-z-scale-1 · масштаб 2 | 2 |
 | guide:sweep-z-2:scale-0 | Прямой круглый стержень между заданными мировыми точками — sweep-z-2 · масштаб 1 | 1 |
 | guide:sweep-z-2:scale-1 | Прямой круглый стержень между заданными мировыми точками — sweep-z-2 · масштаб 0.5 | 0.5 |
+| guide:sweep-z-2:scale-2 | Прямой круглый стержень между заданными мировыми точками — sweep-z-2 · масштаб 2 | 2 |
+| guide:shell-outward-top-open-l6-translated:scale-0 | Корпус-стакан с верхним входом с наружным наращиванием стенок — shell-outward-top-open-l6-translated · масштаб 1 | 1 |
+| guide:shell-outward-top-open-l6-translated:scale-1 | Корпус-стакан с верхним входом с наружным наращиванием стенок — shell-outward-top-open-l6-translated · масштаб 0.5 | 0.5 |
+| guide:shell-outward-top-open-l6-translated:scale-2 | Корпус-стакан с верхним входом с наружным наращиванием стенок — shell-outward-top-open-l6-translated · масштаб 2 | 2 |
 | guide:plane-right:scale-0 | Базовая ориентированная плоскость Right — plane-right · масштаб 1 | 1 |
 | guide:plane-right:scale-1 | Базовая ориентированная плоскость Right — plane-right · масштаб 0.5 | 0.5 |
 | guide:plane-right:scale-2 | Базовая ориентированная плоскость Right — plane-right · масштаб 2 | 2 |
@@ -183,19 +196,41 @@
 | guide:boolean-subtract:scale-1 | Получение ступени отсечением перекрывающегося блока — boolean-subtract · масштаб 0.5 | 0.5 |
 | guide:boolean-subtract:scale-2 | Получение ступени отсечением перекрывающегося блока — boolean-subtract · масштаб 2 | 2 |
 | guide:cut-z-positive-l6-translated:scale-0 | Обрезка кубической заготовки с сохранением верхнего слоя — cut-z-positive-l6-translated · масштаб 1 | 1 |
+| guide:cut-z-positive-l6-translated:scale-1 | Обрезка кубической заготовки с сохранением верхнего слоя — cut-z-positive-l6-translated · масштаб 0.5 | 0.5 |
+| guide:cut-z-positive-l6-translated:scale-2 | Обрезка кубической заготовки с сохранением верхнего слоя — cut-z-positive-l6-translated · масштаб 2 | 2 |
+| guide:cone-1:scale-0 | Конический переход между двумя круглыми торцами — cone-1 · масштаб 1 | 1 |
+| guide:cone-1:scale-1 | Конический переход между двумя круглыми торцами — cone-1 · масштаб 0.5 | 0.5 |
+| guide:cone-1:scale-2 | Конический переход между двумя круглыми торцами — cone-1 · масштаб 2 | 2 |
+| guide:boolean-intersect:scale-0 | Выделение общей зоны контакта блоков — boolean-intersect · масштаб 1 | 1 |
+| guide:boolean-intersect:scale-1 | Выделение общей зоны контакта блоков — boolean-intersect · масштаб 0.5 | 0.5 |
+| guide:boolean-intersect:scale-2 | Выделение общей зоны контакта блоков — boolean-intersect · масштаб 2 | 2 |
+| guide:cut-z-negative-l6-translated:scale-0 | Обрезка кубической заготовки с сохранением нижнего слоя — cut-z-negative-l6-translated · масштаб 1 | 1 |
+| guide:cut-z-negative-l6-translated:scale-1 | Обрезка кубической заготовки с сохранением нижнего слоя — cut-z-negative-l6-translated · масштаб 0.5 | 0.5 |
+| guide:cut-z-negative-l6-translated:scale-2 | Обрезка кубической заготовки с сохранением нижнего слоя — cut-z-negative-l6-translated · масштаб 2 | 2 |
 | guide:cone-2:scale-0 | Конический переход между двумя круглыми торцами — cone-2 · масштаб 1 | 1 |
 | guide:cone-2:scale-1 | Конический переход между двумя круглыми торцами — cone-2 · масштаб 0.5 | 0.5 |
 | guide:cone-2:scale-2 | Конический переход между двумя круглыми торцами — cone-2 · масштаб 2 | 2 |
 | guide:transform-x-90:scale-0 | Переориентация детали четвертью оборота с мировым переносом — transform-x-90 · масштаб 1 | 1 |
 | guide:transform-x-90:scale-1 | Переориентация детали четвертью оборота с мировым переносом — transform-x-90 · масштаб 0.5 | 0.5 |
 | guide:transform-x-90:scale-2 | Переориентация детали четвертью оборота с мировым переносом — transform-x-90 · масштаб 2 | 2 |
+| guide:taper-inward-l10:scale-0 | Технологический уклон единственной +X-стенки внутрь — taper-inward-l10 · масштаб 1 | 1 |
+| guide:taper-inward-l10:scale-1 | Технологический уклон единственной +X-стенки внутрь — taper-inward-l10 · масштаб 0.5 | 0.5 |
+| guide:taper-inward-l10:scale-2 | Технологический уклон единственной +X-стенки внутрь — taper-inward-l10 · масштаб 2 | 2 |
+| guide:cone-3:scale-0 | Конический переход с вершиной — cone-3 · масштаб 1 | 1 |
+| guide:cone-3:scale-1 | Конический переход с вершиной — cone-3 · масштаб 0.5 | 0.5 |
+| guide:cone-3:scale-2 | Конический переход с вершиной — cone-3 · масштаб 2 | 2 |
 | guide:transform-y-90:scale-0 | Переориентация детали четвертью оборота с мировым переносом — transform-y-90 · масштаб 1 | 1 |
 | guide:transform-y-90:scale-1 | Переориентация детали четвертью оборота с мировым переносом — transform-y-90 · масштаб 0.5 | 0.5 |
 | guide:transform-y-90:scale-2 | Переориентация детали четвертью оборота с мировым переносом — transform-y-90 · масштаб 2 | 2 |
+| guide:taper-outward-l10:scale-0 | Технологический уклон единственной +X-стенки наружу — taper-outward-l10 · масштаб 1 | 1 |
+| guide:taper-outward-l10:scale-1 | Технологический уклон единственной +X-стенки наружу — taper-outward-l10 · масштаб 0.5 | 0.5 |
+| guide:taper-outward-l10:scale-2 | Технологический уклон единственной +X-стенки наружу — taper-outward-l10 · масштаб 2 | 2 |
 | guide:transform-z-90:scale-0 | Переориентация детали четвертью оборота с мировым переносом — transform-z-90 · масштаб 1 | 1 |
 | guide:transform-z-90:scale-1 | Переориентация детали четвертью оборота с мировым переносом — transform-z-90 · масштаб 0.5 | 0.5 |
 | guide:transform-z-90:scale-2 | Переориентация детали четвертью оборота с мировым переносом — transform-z-90 · масштаб 2 | 2 |
 | guide:taper-inward-l6-translated:scale-0 | Технологический уклон единственной +X-стенки внутрь — taper-inward-l6-translated · масштаб 1 | 1 |
 | guide:taper-inward-l6-translated:scale-1 | Технологический уклон единственной +X-стенки внутрь — taper-inward-l6-translated · масштаб 0.5 | 0.5 |
 | guide:taper-inward-l6-translated:scale-2 | Технологический уклон единственной +X-стенки внутрь — taper-inward-l6-translated · масштаб 2 | 2 |
+| guide:taper-outward-l6-translated:scale-0 | Технологический уклон единственной +X-стенки наружу — taper-outward-l6-translated · масштаб 1 | 1 |
+| guide:taper-outward-l6-translated:scale-1 | Технологический уклон единственной +X-стенки наружу — taper-outward-l6-translated · масштаб 0.5 | 0.5 |
 | guide:taper-outward-l6-translated:scale-2 | Технологический уклон единственной +X-стенки наружу — taper-outward-l6-translated · масштаб 2 | 2 |

@@ -1,0 +1,283 @@
+{
+  "version": 1,
+  "id": "guide:rectangle-extrude-start-0:scale-0",
+  "title": "Прямоугольная плита с заданным начальным уровнем — rectangle-extrude-start-0 · масштаб 1",
+  "purpose": "Прямоугольная плита с заданным начальным уровнем; вариант rectangle-extrude-start-0.",
+  "status": "observed_two_independent_runs",
+  "reviewed": false,
+  "direct_run_allowed": false,
+  "request_examples": [
+    "В собственном тестовом документе подготовь прямоугольный профиль 5 × 3 мм на Top; выдави подготовленный замкнутый контур на 4 мм, начальное смещение по мировой Z 0 мм.",
+    "Нужен сценарий «Прямоугольная плита с заданным начальным уровнем — rectangle-extrude-start-0». Последовательно: 1) подготовь прямоугольный профиль 5 × 3 мм на Top; 2) выдави подготовленный замкнутый контур на 4 мм, начальное смещение по мировой Z 0 мм."
+  ],
+  "parameters": [
+    {
+      "name": "profile.x_mm",
+      "example": 5,
+      "required": true,
+      "description": "Полная ширина прямоугольника по локальной оси u плоскости, мм; вершины симметричны относительно u=0.",
+      "units": "mm"
+    },
+    {
+      "name": "profile.y_mm",
+      "example": 3,
+      "required": true,
+      "description": "Полная высота по локальной оси v, мм; вершины симметричны относительно v=0. Это не обязательно мировая Y.",
+      "units": "mm"
+    },
+    {
+      "name": "profile.name",
+      "example": "rect",
+      "required": false,
+      "description": "Имя создаваемой операции/объекта в дереве CAD. Без значения строитель генерирует имя; это не путь файла и не стабильный идентификатор ссылки.",
+      "units": null
+    },
+    {
+      "name": "body.depth_mm",
+      "example": 4,
+      "required": true,
+      "description": "Положительная полная длина выдавливания, мм, передаётся в ForwardLength. На проверенной Top получено продвижение +Z; направление на другой плоскости нельзя выводить из имени параметра без проверки CAD.",
+      "units": "mm"
+    },
+    {
+      "name": "body.start_mm",
+      "example": 0,
+      "required": false,
+      "description": "Дополнительное смещение всей операции по глобальной Z, мм; по умолчанию 0. Это не смещение вдоль нормали произвольного профиля и не локальная координата эскиза.",
+      "units": "mm"
+    },
+    {
+      "name": "body.name",
+      "example": "extruded",
+      "required": false,
+      "description": "Имя создаваемой операции/объекта в дереве CAD. Без значения строитель генерирует имя; это не путь файла и не стабильный идентификатор ссылки.",
+      "units": null
+    }
+  ],
+  "steps": [
+    {
+      "key": "profile",
+      "id": "create_rectangle_profile",
+      "args": {
+        "x_mm": 5,
+        "y_mm": 3,
+        "name": "rect"
+      },
+      "purpose_ru": "1. profile / create_rectangle_profile: Подготовить замкнутый прямоугольный контур в локальном базисе рабочей плоскости."
+    },
+    {
+      "key": "body",
+      "id": "extrude",
+      "args": {
+        "profile_ref": {
+          "$step": "profile"
+        },
+        "depth_mm": 4,
+        "start_mm": 0,
+        "name": "extruded"
+      },
+      "purpose_ru": "2. body / extrude: Превратить площадь контура в объём заданной глубиной; отдельно сдвинуть результат по мировой Z."
+    }
+  ],
+  "checks": {
+    "scope": "target:body; итоговое solid-тело; также модель только при отсутствии других TopLevel-solid. Листовые профили/опоры не включать в solid-объём",
+    "expected": {
+      "body_count": 1,
+      "size_mm": [
+        5,
+        3,
+        4
+      ],
+      "volume_mm3": 60,
+      "min_mm": [
+        -2.5,
+        -1.5,
+        0
+      ],
+      "max_mm": [
+        2.5,
+        1.5,
+        4
+      ],
+      "tolerance_mm": 0.001,
+      "tolerance_mm3": 0.003
+    },
+    "oracle_formula": "A=x_mm·y_mm; minXY=[−x_mm/2,−y_mm/2],maxXY=[x_mm/2,y_mm/2]; H=depth_mm,s=start_mm; V=A·H,minZ=s,maxZ=s+H,sizeZ=H. Перенос не меняет объём.",
+    "observations": [
+      {
+        "pass": 1,
+        "before_save": {
+          "body_count": 1,
+          "volume_mm3": 60.00000000000001,
+          "min_mm": [
+            -2.5,
+            -1.5,
+            0
+          ],
+          "max_mm": [
+            2.5,
+            1.5,
+            4
+          ],
+          "size_mm": [
+            5,
+            3,
+            4
+          ],
+          "valid": true,
+          "geometry_diagnostics": [],
+          "result_kind": "solid"
+        },
+        "after_open": {
+          "body_count": 1,
+          "volume_mm3": 60.00000000000001,
+          "min_mm": [
+            -2.5,
+            -1.5,
+            0
+          ],
+          "max_mm": [
+            2.5,
+            1.5,
+            4
+          ],
+          "size_mm": [
+            5,
+            3,
+            4
+          ],
+          "valid": true,
+          "geometry_diagnostics": [],
+          "result_kind": "solid"
+        }
+      },
+      {
+        "pass": 2,
+        "before_save": {
+          "body_count": 1,
+          "volume_mm3": 60.00000000000001,
+          "min_mm": [
+            -2.5,
+            -1.5,
+            0
+          ],
+          "max_mm": [
+            2.5,
+            1.5,
+            4
+          ],
+          "size_mm": [
+            5,
+            3,
+            4
+          ],
+          "valid": true,
+          "geometry_diagnostics": [],
+          "result_kind": "solid"
+        },
+        "after_open": {
+          "body_count": 1,
+          "volume_mm3": 60.00000000000001,
+          "min_mm": [
+            -2.5,
+            -1.5,
+            0
+          ],
+          "max_mm": [
+            2.5,
+            1.5,
+            4
+          ],
+          "size_mm": [
+            5,
+            3,
+            4
+          ],
+          "valid": true,
+          "geometry_diagnostics": [],
+          "result_kind": "solid"
+        }
+      }
+    ]
+  },
+  "limitations": [
+    "Длины в мм, площади в мм², объёмы в мм³. Формула — математический эталон, не измерение CAD.",
+    "Только собственный изолированный документ. После каждой мутации обновлять revision всех ссылок из context; $step/$query — символические зависимости, а не рабочие CAD ID.",
+    "Эти входы используют Top и +Z; другую плоскость нужно учитывать через её базис. Контур должен быть простым замкнутым.",
+    "Исследовательский сценарий; успешность построения и геометрические проверки оцениваются отдельно. Только собственный изолированный документ и свежие ссылки после мутаций.",
+    "Два успешных эталонных прогона не подтверждают произвольные размеры и не устраняют ошибки длительного GUI-сеанса.",
+    "Это справочная карточка, а не одобренный исполняемый recipe:*; схемы операций перечитываются отдельно."
+  ],
+  "document_policy": "Продолжать закреплённый document_id. Исходный тест начинался в пустой детали; в рабочей модели адаптировать базовый шаг и учитывать существующие тела. Новый документ только по явной команде.",
+  "reference_policy": "$step/$query — символические зависимости. Подставлять реальные свежие refs из ответов. После каждой мутации обновлять revision; UUID не копировать из журналов.",
+  "source": {
+    "scene_id": "rectangle-extrude-start-0",
+    "matrix_scene_id": "matrix-3-0-scale-0",
+    "suite": "examples/coverage-2-profiles.json",
+    "scale_factor": 1,
+    "operation_ids": [
+      "create_rectangle_profile",
+      "extrude"
+    ]
+  },
+  "evidence": {
+    "bridge_sha256": "E3F2E1905A3DC7970ACB8D19C6AFFED06D228B21E8093A29F4540E690E7A1A4D",
+    "tflex_version": "17.1.33.0",
+    "source_sha256": "e39f79bcf228bc8e6a681ad554488cbea19b2f8d3d36e246eb6a3a4248c21e10",
+    "artifact_sha256": [
+      "f04a3782b1c4ef4f395dde7002810dcdf912ce539c4a54b20d2b5808cc567ca3",
+      "14285c95af1521eb1b184aaac31f512953d26c2afb34b91560eada4e3c063c89"
+    ],
+    "lifecycle_runs": 2,
+    "observations": [
+      {
+        "origin": "fresh_paired_revalidation",
+        "evidence_file": "C:\\Users\\Vova\\Documents\\Codex\\2026-11-08\\yfq-2\\outputs\\TflexAssistant\\work\\candidates\\family5\\coverage-runs\\baseline-fresh-pairs-E3F-001\\chunk-002-run\\evidence.json",
+        "evidence_sha256": "2b0b570aa6da9ac9c429ba7930d0c762bd7ff1afd2c10ec4d2a7de63ed76ca7c",
+        "fresh_pair_directory": "C:\\Users\\Vova\\Documents\\Codex\\2026-11-08\\yfq-2\\outputs\\TflexAssistant\\work\\candidates\\family5\\coverage-runs\\baseline-fresh-pairs-E3F-001",
+        "fresh_manifest_sha256": "757e814bd1d3e59da5e34511bdc5df5b3eb24e9fd3ab0f31ec8a83b5ddc17ad3",
+        "original_manifest_sha256": "baf0679259151deb59d2b3009af5d61e527b117775c168a9063d2296c7b43e20",
+        "canonical_scene_sha256": "a0013132dda953c246229a6e7d895b988908d7f19d700348b3f7eda839406126",
+        "source_sha256": "e39f79bcf228bc8e6a681ad554488cbea19b2f8d3d36e246eb6a3a4248c21e10",
+        "bridge_sha256": "E3F2E1905A3DC7970ACB8D19C6AFFED06D228B21E8093A29F4540E690E7A1A4D",
+        "run_id": "9617faa5-6312-4076-85f7-375a70599eef"
+      },
+      {
+        "origin": "fresh_paired_revalidation",
+        "evidence_file": "C:\\Users\\Vova\\Documents\\Codex\\2026-11-08\\yfq-2\\outputs\\TflexAssistant\\work\\candidates\\family5\\coverage-runs\\baseline-fresh-pairs-E3F-001\\chunk-002-run\\evidence.json",
+        "evidence_sha256": "2b0b570aa6da9ac9c429ba7930d0c762bd7ff1afd2c10ec4d2a7de63ed76ca7c",
+        "fresh_pair_directory": "C:\\Users\\Vova\\Documents\\Codex\\2026-11-08\\yfq-2\\outputs\\TflexAssistant\\work\\candidates\\family5\\coverage-runs\\baseline-fresh-pairs-E3F-001",
+        "fresh_manifest_sha256": "757e814bd1d3e59da5e34511bdc5df5b3eb24e9fd3ab0f31ec8a83b5ddc17ad3",
+        "original_manifest_sha256": "baf0679259151deb59d2b3009af5d61e527b117775c168a9063d2296c7b43e20",
+        "canonical_scene_sha256": "a0013132dda953c246229a6e7d895b988908d7f19d700348b3f7eda839406126",
+        "source_sha256": "e39f79bcf228bc8e6a681ad554488cbea19b2f8d3d36e246eb6a3a4248c21e10",
+        "bridge_sha256": "E3F2E1905A3DC7970ACB8D19C6AFFED06D228B21E8093A29F4540E690E7A1A4D",
+        "run_id": "9617faa5-6312-4076-85f7-375a70599eef"
+      }
+    ],
+    "historical_failure": {
+      "chunk": "chunk-002.json",
+      "status": "failed",
+      "error": "tflex_bind_document: {\"status\":\"failed\",\"error\":{\"message\":\"fetch failed\"}}",
+      "evidence_file": "C:\\Users\\Vova\\Documents\\Codex\\2026-11-08\\yfq-2\\outputs\\TflexAssistant\\coverage-runs\\matrix-visible-001\\chunk-002-run\\evidence.json",
+      "evidence_sha256": "4f04137fb944e0b5aa8ec0e33d220948fa0c470ca6d4a921aeec28f36cb234dd"
+    },
+    "document_cycles": [
+      {
+        "pass": 1,
+        "created_document_id": "32f6c69b-6df1-4bfb-ae6f-af0c68c9dc02",
+        "reopened_document_id": "6f3c29fc-8467-4e66-a8ea-249f2630be3a",
+        "source_closed": true,
+        "reopened_closed": true
+      },
+      {
+        "pass": 2,
+        "created_document_id": "fc4e48b4-0441-411e-ac15-f8b71abbacde",
+        "reopened_document_id": "eac35998-a888-4058-81ee-b7bda54fbe0c",
+        "source_closed": true,
+        "reopened_closed": true
+      }
+    ],
+    "note": "Наблюдавшиеся успешные прогоны этой версии. Именованное принятие пакета не выполнено; ошибки остальных вариантов не удалены."
+  }
+}

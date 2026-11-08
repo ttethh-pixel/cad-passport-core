@@ -1,0 +1,113 @@
+{
+  "version": 1,
+  "scope": "Fresh baseline recipe pairs, not full engineering API admission",
+  "cycles": 76,
+  "checks": 2205,
+  "selected_pairs": 38,
+  "recipe_count": 228,
+  "planned_variants": 231,
+  "exclusions": [
+    {
+      "scene_id": "matrix-2-0-scale-0",
+      "source_scene_id": "block-top-rim-fillet",
+      "reason": "independent_oracle_pending",
+      "detail": "Четыре радиусных сопряжения встречаются в углах рамки. Для итогового объёма нужна независимо установленная геометрия угловых patches; сумма четырёх призматических снятий неверно учитывает углы."
+    },
+    {
+      "scene_id": "matrix-2-0-scale-1",
+      "source_scene_id": "block-top-rim-fillet",
+      "reason": "independent_oracle_pending",
+      "detail": "Четыре радиусных сопряжения встречаются в углах рамки. Для итогового объёма нужна независимо установленная геометрия угловых patches; сумма четырёх призматических снятий неверно учитывает углы."
+    },
+    {
+      "scene_id": "matrix-2-0-scale-2",
+      "source_scene_id": "block-top-rim-fillet",
+      "reason": "independent_oracle_pending",
+      "detail": "Четыре радиусных сопряжения встречаются в углах рамки. Для итогового объёма нужна независимо установленная геометрия угловых patches; сумма четырёх призматических снятий неверно учитывает углы."
+    }
+  ],
+  "original_completed_matrix_runs": 461,
+  "old_unknown_uuid_preserved": "f1b95860-fdd9-41de-ad25-f88991c7b215",
+  "policy": "Fresh UUIDs and documents do not resolve or overwrite the historical unknown operation; no reviewed executable package was auto-admitted.",
+  "manifest_sha256": "757e814bd1d3e59da5e34511bdc5df5b3eb24e9fd3ab0f31ec8a83b5ddc17ad3",
+  "runs": [
+    {
+      "file": "work/candidates/family5/coverage-runs/baseline-fresh-pairs-E3F-001/chunk-001-run/evidence.json",
+      "sha256": "c303b1cc7cf3a922f48ba69f6d7e1de2b919e012063d1825a86130281078cc08",
+      "cycles": 6,
+      "loaded_bridge_sha256": "E3F2E1905A3DC7970ACB8D19C6AFFED06D228B21E8093A29F4540E690E7A1A4D"
+    },
+    {
+      "file": "work/candidates/family5/coverage-runs/baseline-fresh-pairs-E3F-001/chunk-002-run/evidence.json",
+      "sha256": "2b0b570aa6da9ac9c429ba7930d0c762bd7ff1afd2c10ec4d2a7de63ed76ca7c",
+      "cycles": 6,
+      "loaded_bridge_sha256": "E3F2E1905A3DC7970ACB8D19C6AFFED06D228B21E8093A29F4540E690E7A1A4D"
+    },
+    {
+      "file": "work/candidates/family5/coverage-runs/baseline-fresh-pairs-E3F-001/chunk-003-run/evidence.json",
+      "sha256": "c8306e7b6cdc54e91942da587f8f94ab0a376e289a535a7609deeb808d916fa4",
+      "cycles": 6,
+      "loaded_bridge_sha256": "E3F2E1905A3DC7970ACB8D19C6AFFED06D228B21E8093A29F4540E690E7A1A4D"
+    },
+    {
+      "file": "work/candidates/family5/coverage-runs/baseline-fresh-pairs-E3F-001/chunk-004-run/evidence.json",
+      "sha256": "f30c1d42ecc8502a83b87607f444324ce25c67d890479a158a4c26bc44f323c0",
+      "cycles": 6,
+      "loaded_bridge_sha256": "E3F2E1905A3DC7970ACB8D19C6AFFED06D228B21E8093A29F4540E690E7A1A4D"
+    },
+    {
+      "file": "work/candidates/family5/coverage-runs/baseline-fresh-pairs-E3F-001/chunk-005-run/evidence.json",
+      "sha256": "58b04f3f7c94480687fcab8ff7144a038d0e15fbf41754673dff021021c8891a",
+      "cycles": 6,
+      "loaded_bridge_sha256": "E3F2E1905A3DC7970ACB8D19C6AFFED06D228B21E8093A29F4540E690E7A1A4D"
+    },
+    {
+      "file": "work/candidates/family5/coverage-runs/baseline-fresh-pairs-E3F-001/chunk-006-run/evidence.json",
+      "sha256": "edd8f78ce2a2965d2946935f73ead5aa873c1425dbeb797cc0048af8cd952c5d",
+      "cycles": 6,
+      "loaded_bridge_sha256": "E3F2E1905A3DC7970ACB8D19C6AFFED06D228B21E8093A29F4540E690E7A1A4D"
+    },
+    {
+      "file": "work/candidates/family5/coverage-runs/baseline-fresh-pairs-E3F-001/chunk-007-run/evidence.json",
+      "sha256": "0eaa90692d57d6ba8a6e1235e66b14af8c91147f35dc4911baf8bf2e606f2815",
+      "cycles": 6,
+      "loaded_bridge_sha256": "E3F2E1905A3DC7970ACB8D19C6AFFED06D228B21E8093A29F4540E690E7A1A4D"
+    },
+    {
+      "file": "work/candidates/family5/coverage-runs/baseline-fresh-pairs-E3F-001/chunk-008-run/evidence.json",
+      "sha256": "4dda2e23b45b55d45de4bed6fd77c478771e3786fcb826d9435d079767224aae",
+      "cycles": 6,
+      "loaded_bridge_sha256": "E3F2E1905A3DC7970ACB8D19C6AFFED06D228B21E8093A29F4540E690E7A1A4D"
+    },
+    {
+      "file": "work/candidates/family5/coverage-runs/baseline-fresh-pairs-E3F-001/chunk-009-run/evidence.json",
+      "sha256": "4755035d2c436816beb27913eb2bf1ad955f6fe336dec736de65d422278cfc5c",
+      "cycles": 6,
+      "loaded_bridge_sha256": "E3F2E1905A3DC7970ACB8D19C6AFFED06D228B21E8093A29F4540E690E7A1A4D"
+    },
+    {
+      "file": "work/candidates/family5/coverage-runs/baseline-fresh-pairs-E3F-001/chunk-010-run/evidence.json",
+      "sha256": "898ee78c18d5812aae43c0ba122b67503965b599cc4a56fcfa32a96f63f2d2bc",
+      "cycles": 6,
+      "loaded_bridge_sha256": "E3F2E1905A3DC7970ACB8D19C6AFFED06D228B21E8093A29F4540E690E7A1A4D"
+    },
+    {
+      "file": "work/candidates/family5/coverage-runs/baseline-fresh-pairs-E3F-001/chunk-011-run/evidence.json",
+      "sha256": "b0a91332e4679668cb04d989b3cfd6a7408f24b78ab5f0fe6f485d4e272f02a6",
+      "cycles": 6,
+      "loaded_bridge_sha256": "E3F2E1905A3DC7970ACB8D19C6AFFED06D228B21E8093A29F4540E690E7A1A4D"
+    },
+    {
+      "file": "work/candidates/family5/coverage-runs/baseline-fresh-pairs-E3F-001/chunk-012-run/evidence.json",
+      "sha256": "25d8653730f5d93c8064f25b45fb5f8436b6af1de53b5d075af6488bf2654545",
+      "cycles": 6,
+      "loaded_bridge_sha256": "E3F2E1905A3DC7970ACB8D19C6AFFED06D228B21E8093A29F4540E690E7A1A4D"
+    },
+    {
+      "file": "work/candidates/family5/coverage-runs/baseline-fresh-pairs-E3F-001/chunk-013-run/evidence.json",
+      "sha256": "ab0388c56fb116f6fde844c2a81627aa670e1fb778273a31d74faa0b8fab275b",
+      "cycles": 4,
+      "loaded_bridge_sha256": "E3F2E1905A3DC7970ACB8D19C6AFFED06D228B21E8093A29F4540E690E7A1A4D"
+    }
+  ]
+}

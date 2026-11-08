@@ -141,6 +141,81 @@
       "lifecycle_runs": 2
     },
     {
+      "id": "guide:rectangle-extrude-start-0:scale-0",
+      "title": "Прямоугольная плита с заданным начальным уровнем — rectangle-extrude-start-0 · масштаб 1",
+      "purpose": "Прямоугольная плита с заданным начальным уровнем; вариант rectangle-extrude-start-0.",
+      "status": "observed_two_independent_runs",
+      "reviewed": false,
+      "operation_ids": [
+        "create_rectangle_profile",
+        "extrude"
+      ],
+      "source_scene_id": "rectangle-extrude-start-0",
+      "scale_factor": 1,
+      "request_examples": [
+        "В собственном тестовом документе подготовь прямоугольный профиль 5 × 3 мм на Top; выдави подготовленный замкнутый контур на 4 мм, начальное смещение по мировой Z 0 мм.",
+        "Нужен сценарий «Прямоугольная плита с заданным начальным уровнем — rectangle-extrude-start-0». Последовательно: 1) подготовь прямоугольный профиль 5 × 3 мм на Top; 2) выдави подготовленный замкнутый контур на 4 мм, начальное смещение по мировой Z 0 мм."
+      ],
+      "tags": [
+        "extrude",
+        "create_rectangle_profile",
+        "coverage-2-profiles"
+      ],
+      "details_file": "details/rectangle-extrude-start-0-scale-0.json",
+      "sha256": "3dc400b720b90932ada373ab7f07f55a6c1c3f06410e062a1a2f8a52f07c374d",
+      "lifecycle_runs": 2
+    },
+    {
+      "id": "guide:rectangle-extrude-start-0:scale-1",
+      "title": "Прямоугольная плита с заданным начальным уровнем — rectangle-extrude-start-0 · масштаб 0.5",
+      "purpose": "Прямоугольная плита с заданным начальным уровнем; вариант rectangle-extrude-start-0.",
+      "status": "observed_two_independent_runs",
+      "reviewed": false,
+      "operation_ids": [
+        "create_rectangle_profile",
+        "extrude"
+      ],
+      "source_scene_id": "rectangle-extrude-start-0",
+      "scale_factor": 0.5,
+      "request_examples": [
+        "В собственном тестовом документе подготовь прямоугольный профиль 5 × 3 мм на Top; выдави подготовленный замкнутый контур на 4 мм, начальное смещение по мировой Z 0 мм. Все линейные размеры исходного примера умножить на 0.5.",
+        "Нужен сценарий «Прямоугольная плита с заданным начальным уровнем — rectangle-extrude-start-0». Последовательно: 1) подготовь прямоугольный профиль 5 × 3 мм на Top; 2) выдави подготовленный замкнутый контур на 4 мм, начальное смещение по мировой Z 0 мм. Все линейные размеры исходного примера умножить на 0.5."
+      ],
+      "tags": [
+        "extrude",
+        "create_rectangle_profile",
+        "coverage-2-profiles"
+      ],
+      "details_file": "details/rectangle-extrude-start-0-scale-1.json",
+      "sha256": "845569a893b960ef2f827c113404121124f7932431a2de6ba05453a64f4992c8",
+      "lifecycle_runs": 2
+    },
+    {
+      "id": "guide:rectangle-extrude-start-0:scale-2",
+      "title": "Прямоугольная плита с заданным начальным уровнем — rectangle-extrude-start-0 · масштаб 2",
+      "purpose": "Прямоугольная плита с заданным начальным уровнем; вариант rectangle-extrude-start-0.",
+      "status": "observed_two_independent_runs",
+      "reviewed": false,
+      "operation_ids": [
+        "create_rectangle_profile",
+        "extrude"
+      ],
+      "source_scene_id": "rectangle-extrude-start-0",
+      "scale_factor": 2,
+      "request_examples": [
+        "В собственном тестовом документе подготовь прямоугольный профиль 5 × 3 мм на Top; выдави подготовленный замкнутый контур на 4 мм, начальное смещение по мировой Z 0 мм. Все линейные размеры исходного примера умножить на 2.",
+        "Нужен сценарий «Прямоугольная плита с заданным начальным уровнем — rectangle-extrude-start-0». Последовательно: 1) подготовь прямоугольный профиль 5 × 3 мм на Top; 2) выдави подготовленный замкнутый контур на 4 мм, начальное смещение по мировой Z 0 мм. Все линейные размеры исходного примера умножить на 2."
+      ],
+      "tags": [
+        "extrude",
+        "create_rectangle_profile",
+        "coverage-2-profiles"
+      ],
+      "details_file": "details/rectangle-extrude-start-0-scale-2.json",
+      "sha256": "1300adf882bf96c5e93cd5abf0f1e07ba30e938f88f3c220bf47bcd6fc391c38",
+      "lifecycle_runs": 2
+    },
+    {
       "id": "guide:shell-inward-closed-l10:scale-0",
       "title": "Закрытый полый корпус с внутренней полостью — shell-inward-closed-l10 · масштаб 1",
       "purpose": "Закрытый полый корпус с внутренней полостью; вариант shell-inward-closed-l10.",
@@ -564,6 +639,29 @@
       ],
       "details_file": "details/block-scale-2-scale-2.json",
       "sha256": "2bb12af977441fdd8ac9df9cbe6b8776bdec617bad43c3d5dfd3f17078d7d77f",
+      "lifecycle_runs": 2
+    },
+    {
+      "id": "guide:sphere-2:scale-0",
+      "title": "Шаровая деталь с контролем перенесённого центра — sphere-2 · масштаб 1",
+      "purpose": "Шаровая деталь с контролем перенесённого центра; вариант sphere-2.",
+      "status": "observed_two_independent_runs",
+      "reviewed": false,
+      "operation_ids": [
+        "create_sphere"
+      ],
+      "source_scene_id": "sphere-2",
+      "scale_factor": 1,
+      "request_examples": [
+        "В собственном тестовом документе создай шар диаметром 4 мм с центром [10,-20,30].",
+        "Нужен сценарий «Шаровая деталь с контролем перенесённого центра — sphere-2». Последовательно: 1) создай шар диаметром 4 мм с центром [10,-20,30]."
+      ],
+      "tags": [
+        "create_sphere",
+        "coverage-4-family2"
+      ],
+      "details_file": "details/sphere-2-scale-0.json",
+      "sha256": "e9cbb15dc64ec3ecc7c143239c9944ff14bd06f8b0d5c1da0917b6ad51f6c656",
       "lifecycle_runs": 2
     },
     {
@@ -2409,6 +2507,34 @@
       "lifecycle_runs": 2
     },
     {
+      "id": "guide:triangle-extrude-start-0:scale-2",
+      "title": "Треугольное ребро из замкнутого контура — triangle-extrude-start-0 · масштаб 2",
+      "purpose": "Треугольное ребро из замкнутого контура; вариант triangle-extrude-start-0.",
+      "status": "observed_two_independent_runs",
+      "reviewed": false,
+      "operation_ids": [
+        "create_polygon_profile",
+        "extrude"
+      ],
+      "source_scene_id": "triangle-extrude-start-0",
+      "scale_factor": 2,
+      "request_examples": [
+        "В собственном тестовом документе замкни профиль только прямыми отрезками по локальным вершинам [[0,0],[-4,0],[0,-3]] мм на Top; выдави подготовленный замкнутый контур на 2 мм, начальное смещение по мировой Z 0 мм. Все линейные размеры исходного примера умножить на 2.",
+        "Нужен сценарий «Треугольное ребро из замкнутого контура — triangle-extrude-start-0». Последовательно: 1) замкни профиль только прямыми отрезками по локальным вершинам [[0,0],[-4,0],[0,-3]] мм на Top; 2) выдави подготовленный замкнутый контур на 2 мм, начальное смещение по мировой Z 0 мм. Все линейные размеры исходного примера умножить на 2."
+      ],
+      "tags": [
+        "extrude",
+        "create_polygon_profile",
+        "coverage-2-profiles",
+        "замкнутый контур",
+        "прямые отрезки",
+        "треугольник"
+      ],
+      "details_file": "details/triangle-extrude-start-0-scale-2.json",
+      "sha256": "6fa160fcf87a6e7cecebcfb64554ac086404c33a80aec75c14daf71cfda7f321",
+      "lifecycle_runs": 2
+    },
+    {
       "id": "guide:shell-inward-closed-l6-translated:scale-0",
       "title": "Закрытый полый корпус с внутренней полостью — shell-inward-closed-l6-translated · масштаб 1",
       "purpose": "Закрытый полый корпус с внутренней полостью; вариант shell-inward-closed-l6-translated.",
@@ -3434,6 +3560,31 @@
       "lifecycle_runs": 2
     },
     {
+      "id": "guide:shell-outward-closed-l6-translated:scale-2",
+      "title": "Закрытый полый корпус с наружным наращиванием стенок — shell-outward-closed-l6-translated · масштаб 2",
+      "purpose": "Закрытый полый корпус с наружным наращиванием стенок; вариант shell-outward-closed-l6-translated.",
+      "status": "observed_two_independent_runs",
+      "reviewed": false,
+      "operation_ids": [
+        "create_block",
+        "shell_body"
+      ],
+      "source_scene_id": "shell-outward-closed-l6-translated",
+      "scale_factor": 2,
+      "request_examples": [
+        "В собственном тестовом документе создай блок 6 × 6 × 6 мм, центр [10,-20,30]; сделай оболочку толщиной 0.5 мм наружу без удаления граней. Все линейные размеры исходного примера умножить на 2.",
+        "Нужен сценарий «Закрытый полый корпус с наружным наращиванием стенок — shell-outward-closed-l6-translated». Последовательно: 1) создай блок 6 × 6 × 6 мм, центр [10,-20,30]; 2) сделай оболочку толщиной 0.5 мм наружу без удаления граней. Все линейные размеры исходного примера умножить на 2."
+      ],
+      "tags": [
+        "shell_body",
+        "create_block",
+        "coverage-7-family4"
+      ],
+      "details_file": "details/shell-outward-closed-l6-translated-scale-2.json",
+      "sha256": "d2f0a18a0f4b4f0be4bbb62a91f661293bd0a2b1b045feaa67e8c8f2fa30d861",
+      "lifecycle_runs": 2
+    },
+    {
       "id": "guide:plane-left:scale-0",
       "title": "Базовая ориентированная плоскость Left — plane-left · масштаб 1",
       "purpose": "Базовая ориентированная плоскость Left; вариант plane-left.",
@@ -3503,6 +3654,75 @@
       "lifecycle_runs": 2
     },
     {
+      "id": "guide:cylinder-z-scale-1:scale-0",
+      "title": "Цилиндрическая заготовка с контролем осевой высоты — cylinder-z-scale-1 · масштаб 1",
+      "purpose": "Цилиндрическая заготовка с контролем осевой высоты; вариант cylinder-z-scale-1.",
+      "status": "observed_two_independent_runs",
+      "reviewed": false,
+      "operation_ids": [
+        "create_cylinder"
+      ],
+      "source_scene_id": "cylinder-z-scale-1",
+      "scale_factor": 1,
+      "request_examples": [
+        "В собственном тестовом документе создай цилиндр диаметром 2 мм и полной высотой 3 мм по оси Z, центр [10,20,30].",
+        "Нужен сценарий «Цилиндрическая заготовка с контролем осевой высоты — cylinder-z-scale-1». Последовательно: 1) создай цилиндр диаметром 2 мм и полной высотой 3 мм по оси Z, центр [10,20,30]."
+      ],
+      "tags": [
+        "create_cylinder",
+        "coverage-1-primitives"
+      ],
+      "details_file": "details/cylinder-z-scale-1-scale-0.json",
+      "sha256": "2790dca86992349f2052d31a9d615e25263ed814c085c51d14f63173bfd851ae",
+      "lifecycle_runs": 2
+    },
+    {
+      "id": "guide:cylinder-z-scale-1:scale-1",
+      "title": "Цилиндрическая заготовка с контролем осевой высоты — cylinder-z-scale-1 · масштаб 0.5",
+      "purpose": "Цилиндрическая заготовка с контролем осевой высоты; вариант cylinder-z-scale-1.",
+      "status": "observed_two_independent_runs",
+      "reviewed": false,
+      "operation_ids": [
+        "create_cylinder"
+      ],
+      "source_scene_id": "cylinder-z-scale-1",
+      "scale_factor": 0.5,
+      "request_examples": [
+        "В собственном тестовом документе создай цилиндр диаметром 2 мм и полной высотой 3 мм по оси Z, центр [10,20,30]. Все линейные размеры исходного примера умножить на 0.5.",
+        "Нужен сценарий «Цилиндрическая заготовка с контролем осевой высоты — cylinder-z-scale-1». Последовательно: 1) создай цилиндр диаметром 2 мм и полной высотой 3 мм по оси Z, центр [10,20,30]. Все линейные размеры исходного примера умножить на 0.5."
+      ],
+      "tags": [
+        "create_cylinder",
+        "coverage-1-primitives"
+      ],
+      "details_file": "details/cylinder-z-scale-1-scale-1.json",
+      "sha256": "d76e281991bc00865a2a13c862fd3e205233c21a33b4c6f1d77e8d2b00cbccc8",
+      "lifecycle_runs": 2
+    },
+    {
+      "id": "guide:cylinder-z-scale-1:scale-2",
+      "title": "Цилиндрическая заготовка с контролем осевой высоты — cylinder-z-scale-1 · масштаб 2",
+      "purpose": "Цилиндрическая заготовка с контролем осевой высоты; вариант cylinder-z-scale-1.",
+      "status": "observed_two_independent_runs",
+      "reviewed": false,
+      "operation_ids": [
+        "create_cylinder"
+      ],
+      "source_scene_id": "cylinder-z-scale-1",
+      "scale_factor": 2,
+      "request_examples": [
+        "В собственном тестовом документе создай цилиндр диаметром 2 мм и полной высотой 3 мм по оси Z, центр [10,20,30]. Все линейные размеры исходного примера умножить на 2.",
+        "Нужен сценарий «Цилиндрическая заготовка с контролем осевой высоты — cylinder-z-scale-1». Последовательно: 1) создай цилиндр диаметром 2 мм и полной высотой 3 мм по оси Z, центр [10,20,30]. Все линейные размеры исходного примера умножить на 2."
+      ],
+      "tags": [
+        "create_cylinder",
+        "coverage-1-primitives"
+      ],
+      "details_file": "details/cylinder-z-scale-1-scale-2.json",
+      "sha256": "c81439c22d31e806cc75b36e12c9bfc401f61808df649e1753711771f04131b3",
+      "lifecycle_runs": 2
+    },
+    {
       "id": "guide:sweep-z-2:scale-0",
       "title": "Прямой круглый стержень между заданными мировыми точками — sweep-z-2 · масштаб 1",
       "purpose": "Прямой круглый стержень между заданными мировыми точками; вариант sweep-z-2.",
@@ -3550,6 +3770,106 @@
       ],
       "details_file": "details/sweep-z-2-scale-1.json",
       "sha256": "d679f6b0781987338aa9a2f54805a02d14280bd93206962527141511c7a5e561",
+      "lifecycle_runs": 2
+    },
+    {
+      "id": "guide:sweep-z-2:scale-2",
+      "title": "Прямой круглый стержень между заданными мировыми точками — sweep-z-2 · масштаб 2",
+      "purpose": "Прямой круглый стержень между заданными мировыми точками; вариант sweep-z-2.",
+      "status": "observed_two_independent_runs",
+      "reviewed": false,
+      "operation_ids": [
+        "create_circle_profile",
+        "sweep_profile"
+      ],
+      "source_scene_id": "sweep-z-2",
+      "scale_factor": 2,
+      "request_examples": [
+        "В собственном тестовом документе подготовь круглый профиль диаметром 2 мм на Top, мировой перенос [10,-20,30] мм; протяни профиль по прямой траектории [[10,-20,30],[10,-20,37]] мм. Все линейные размеры исходного примера умножить на 2.",
+        "Нужен сценарий «Прямой круглый стержень между заданными мировыми точками — sweep-z-2». Последовательно: 1) подготовь круглый профиль диаметром 2 мм на Top, мировой перенос [10,-20,30] мм; 2) протяни профиль по прямой траектории [[10,-20,30],[10,-20,37]] мм. Все линейные размеры исходного примера умножить на 2."
+      ],
+      "tags": [
+        "sweep_profile",
+        "create_circle_profile",
+        "coverage-4-family2"
+      ],
+      "details_file": "details/sweep-z-2-scale-2.json",
+      "sha256": "66b45c0a51626b3452a401e29edfb223e0e529771ed78ff8afba275b8f5503b8",
+      "lifecycle_runs": 2
+    },
+    {
+      "id": "guide:shell-outward-top-open-l6-translated:scale-0",
+      "title": "Корпус-стакан с верхним входом с наружным наращиванием стенок — shell-outward-top-open-l6-translated · масштаб 1",
+      "purpose": "Корпус-стакан с верхним входом с наружным наращиванием стенок; вариант shell-outward-top-open-l6-translated.",
+      "status": "observed_two_independent_runs",
+      "reviewed": false,
+      "operation_ids": [
+        "create_block",
+        "shell_body"
+      ],
+      "source_scene_id": "shell-outward-top-open-l6-translated",
+      "scale_factor": 1,
+      "request_examples": [
+        "В собственном тестовом документе создай блок 6 × 6 × 6 мм, центр [10,-20,30]; выбери грани по Z=max, ожидается 1; сделай оболочку толщиной 0.5 мм наружу с удалением верхней грани Z=max.",
+        "Нужен сценарий «Корпус-стакан с верхним входом с наружным наращиванием стенок — shell-outward-top-open-l6-translated». Последовательно: 1) создай блок 6 × 6 × 6 мм, центр [10,-20,30]; 2) выбери грани по Z=max, ожидается 1; 3) сделай оболочку толщиной 0.5 мм наружу с удалением верхней грани Z=max."
+      ],
+      "tags": [
+        "shell_body",
+        "create_block",
+        "coverage-7-family4"
+      ],
+      "details_file": "details/shell-outward-top-open-l6-translated-scale-0.json",
+      "sha256": "56cbfe3f896cbb0f19dd1b70bc1fabc085fef073f36a9b4c322a1239a1951a07",
+      "lifecycle_runs": 2
+    },
+    {
+      "id": "guide:shell-outward-top-open-l6-translated:scale-1",
+      "title": "Корпус-стакан с верхним входом с наружным наращиванием стенок — shell-outward-top-open-l6-translated · масштаб 0.5",
+      "purpose": "Корпус-стакан с верхним входом с наружным наращиванием стенок; вариант shell-outward-top-open-l6-translated.",
+      "status": "observed_two_independent_runs",
+      "reviewed": false,
+      "operation_ids": [
+        "create_block",
+        "shell_body"
+      ],
+      "source_scene_id": "shell-outward-top-open-l6-translated",
+      "scale_factor": 0.5,
+      "request_examples": [
+        "В собственном тестовом документе создай блок 6 × 6 × 6 мм, центр [10,-20,30]; выбери грани по Z=max, ожидается 1; сделай оболочку толщиной 0.5 мм наружу с удалением верхней грани Z=max. Все линейные размеры исходного примера умножить на 0.5.",
+        "Нужен сценарий «Корпус-стакан с верхним входом с наружным наращиванием стенок — shell-outward-top-open-l6-translated». Последовательно: 1) создай блок 6 × 6 × 6 мм, центр [10,-20,30]; 2) выбери грани по Z=max, ожидается 1; 3) сделай оболочку толщиной 0.5 мм наружу с удалением верхней грани Z=max. Все линейные размеры исходного примера умножить на 0.5."
+      ],
+      "tags": [
+        "shell_body",
+        "create_block",
+        "coverage-7-family4"
+      ],
+      "details_file": "details/shell-outward-top-open-l6-translated-scale-1.json",
+      "sha256": "b4daedf8e3040a785c939773d961f0808d80ab5fe12eaef26cd396958b115286",
+      "lifecycle_runs": 2
+    },
+    {
+      "id": "guide:shell-outward-top-open-l6-translated:scale-2",
+      "title": "Корпус-стакан с верхним входом с наружным наращиванием стенок — shell-outward-top-open-l6-translated · масштаб 2",
+      "purpose": "Корпус-стакан с верхним входом с наружным наращиванием стенок; вариант shell-outward-top-open-l6-translated.",
+      "status": "observed_two_independent_runs",
+      "reviewed": false,
+      "operation_ids": [
+        "create_block",
+        "shell_body"
+      ],
+      "source_scene_id": "shell-outward-top-open-l6-translated",
+      "scale_factor": 2,
+      "request_examples": [
+        "В собственном тестовом документе создай блок 6 × 6 × 6 мм, центр [10,-20,30]; выбери грани по Z=max, ожидается 1; сделай оболочку толщиной 0.5 мм наружу с удалением верхней грани Z=max. Все линейные размеры исходного примера умножить на 2.",
+        "Нужен сценарий «Корпус-стакан с верхним входом с наружным наращиванием стенок — shell-outward-top-open-l6-translated». Последовательно: 1) создай блок 6 × 6 × 6 мм, центр [10,-20,30]; 2) выбери грани по Z=max, ожидается 1; 3) сделай оболочку толщиной 0.5 мм наружу с удалением верхней грани Z=max. Все линейные размеры исходного примера умножить на 2."
+      ],
+      "tags": [
+        "shell_body",
+        "create_block",
+        "coverage-7-family4"
+      ],
+      "details_file": "details/shell-outward-top-open-l6-translated-scale-2.json",
+      "sha256": "586608410695380da326107504ffc664d65d58c0a8a41c9c8d91099ca265b357",
       "lifecycle_runs": 2
     },
     {
@@ -4332,6 +4652,295 @@
       "lifecycle_runs": 2
     },
     {
+      "id": "guide:cut-z-positive-l6-translated:scale-1",
+      "title": "Обрезка кубической заготовки с сохранением верхнего слоя — cut-z-positive-l6-translated · масштаб 0.5",
+      "purpose": "Обрезка кубической заготовки с сохранением верхнего слоя; вариант cut-z-positive-l6-translated.",
+      "status": "observed_two_independent_runs",
+      "reviewed": false,
+      "operation_ids": [
+        "create_block",
+        "create_points_lcs",
+        "create_lcs_plane",
+        "cut_by_plane"
+      ],
+      "source_scene_id": "cut-z-positive-l6-translated",
+      "scale_factor": 0.5,
+      "request_examples": [
+        "В собственном тестовом документе создай блок 6 × 6 × 6 мм, центр [10,-20,30]; задай ЛСК: начало [10,-20,30], точка +X [20,-20,30], точка полуплоскости XY [10,-10,30] мм; построй плоскость XY этой ЛСК со смещением -1 мм вдоль нормали; обрежь заготовку созданной плоскостью, сохрани сторону positive_normal. Все линейные размеры исходного примера умножить на 0.5.",
+        "Нужен сценарий «Обрезка кубической заготовки с сохранением верхнего слоя — cut-z-positive-l6-translated». Последовательно: 1) создай блок 6 × 6 × 6 мм, центр [10,-20,30]; 2) задай ЛСК: начало [10,-20,30], точка +X [20,-20,30], точка полуплоскости XY [10,-10,30] мм; 3) построй плоскость XY этой ЛСК со смещением -1 мм вдоль нормали; 4) обрежь заготовку созданной плоскостью, сохрани сторону positive_normal. Все линейные размеры исходного примера умножить на 0.5."
+      ],
+      "tags": [
+        "cut_by_plane",
+        "create_block",
+        "create_points_lcs",
+        "create_lcs_plane",
+        "coverage-7-family4"
+      ],
+      "details_file": "details/cut-z-positive-l6-translated-scale-1.json",
+      "sha256": "c85fa68d0eb530be92ef7e7dff259887a46395613a67f155aa4683d9ef5fca49",
+      "lifecycle_runs": 2
+    },
+    {
+      "id": "guide:cut-z-positive-l6-translated:scale-2",
+      "title": "Обрезка кубической заготовки с сохранением верхнего слоя — cut-z-positive-l6-translated · масштаб 2",
+      "purpose": "Обрезка кубической заготовки с сохранением верхнего слоя; вариант cut-z-positive-l6-translated.",
+      "status": "observed_two_independent_runs",
+      "reviewed": false,
+      "operation_ids": [
+        "create_block",
+        "create_points_lcs",
+        "create_lcs_plane",
+        "cut_by_plane"
+      ],
+      "source_scene_id": "cut-z-positive-l6-translated",
+      "scale_factor": 2,
+      "request_examples": [
+        "В собственном тестовом документе создай блок 6 × 6 × 6 мм, центр [10,-20,30]; задай ЛСК: начало [10,-20,30], точка +X [20,-20,30], точка полуплоскости XY [10,-10,30] мм; построй плоскость XY этой ЛСК со смещением -1 мм вдоль нормали; обрежь заготовку созданной плоскостью, сохрани сторону positive_normal. Все линейные размеры исходного примера умножить на 2.",
+        "Нужен сценарий «Обрезка кубической заготовки с сохранением верхнего слоя — cut-z-positive-l6-translated». Последовательно: 1) создай блок 6 × 6 × 6 мм, центр [10,-20,30]; 2) задай ЛСК: начало [10,-20,30], точка +X [20,-20,30], точка полуплоскости XY [10,-10,30] мм; 3) построй плоскость XY этой ЛСК со смещением -1 мм вдоль нормали; 4) обрежь заготовку созданной плоскостью, сохрани сторону positive_normal. Все линейные размеры исходного примера умножить на 2."
+      ],
+      "tags": [
+        "cut_by_plane",
+        "create_block",
+        "create_points_lcs",
+        "create_lcs_plane",
+        "coverage-7-family4"
+      ],
+      "details_file": "details/cut-z-positive-l6-translated-scale-2.json",
+      "sha256": "9d2460441c7a48f3f42d58be3dbe4c64c251674941c91ba3ce8e0d56b9793d5f",
+      "lifecycle_runs": 2
+    },
+    {
+      "id": "guide:cone-1:scale-0",
+      "title": "Конический переход между двумя круглыми торцами — cone-1 · масштаб 1",
+      "purpose": "Конический переход между двумя круглыми торцами; вариант cone-1.",
+      "status": "observed_two_independent_runs",
+      "reviewed": false,
+      "operation_ids": [
+        "create_cone"
+      ],
+      "source_scene_id": "cone-1",
+      "scale_factor": 1,
+      "request_examples": [
+        "В собственном тестовом документе построй конический переход: меньший диаметр 4 мм, больший 10 мм, высота 20 мм вдоль +Z, центр меньшего торца [0,0,0].",
+        "Нужен сценарий «Конический переход между двумя круглыми торцами — cone-1». Последовательно: 1) построй конический переход: меньший диаметр 4 мм, больший 10 мм, высота 20 мм вдоль +Z, центр меньшего торца [0,0,0]."
+      ],
+      "tags": [
+        "create_cone",
+        "coverage-0-construction"
+      ],
+      "details_file": "details/cone-1-scale-0.json",
+      "sha256": "106410edac90e77ed88c28a498616190cddd027a4651e79f86dc27d20e7babb1",
+      "lifecycle_runs": 2
+    },
+    {
+      "id": "guide:cone-1:scale-1",
+      "title": "Конический переход между двумя круглыми торцами — cone-1 · масштаб 0.5",
+      "purpose": "Конический переход между двумя круглыми торцами; вариант cone-1.",
+      "status": "observed_two_independent_runs",
+      "reviewed": false,
+      "operation_ids": [
+        "create_cone"
+      ],
+      "source_scene_id": "cone-1",
+      "scale_factor": 0.5,
+      "request_examples": [
+        "В собственном тестовом документе построй конический переход: меньший диаметр 4 мм, больший 10 мм, высота 20 мм вдоль +Z, центр меньшего торца [0,0,0]. Все линейные размеры исходного примера умножить на 0.5.",
+        "Нужен сценарий «Конический переход между двумя круглыми торцами — cone-1». Последовательно: 1) построй конический переход: меньший диаметр 4 мм, больший 10 мм, высота 20 мм вдоль +Z, центр меньшего торца [0,0,0]. Все линейные размеры исходного примера умножить на 0.5."
+      ],
+      "tags": [
+        "create_cone",
+        "coverage-0-construction"
+      ],
+      "details_file": "details/cone-1-scale-1.json",
+      "sha256": "0c15844992c3f1e48b1d7863e7ecfd602a23174718fc1c58d7db4965e0a61d6d",
+      "lifecycle_runs": 2
+    },
+    {
+      "id": "guide:cone-1:scale-2",
+      "title": "Конический переход между двумя круглыми торцами — cone-1 · масштаб 2",
+      "purpose": "Конический переход между двумя круглыми торцами; вариант cone-1.",
+      "status": "observed_two_independent_runs",
+      "reviewed": false,
+      "operation_ids": [
+        "create_cone"
+      ],
+      "source_scene_id": "cone-1",
+      "scale_factor": 2,
+      "request_examples": [
+        "В собственном тестовом документе построй конический переход: меньший диаметр 4 мм, больший 10 мм, высота 20 мм вдоль +Z, центр меньшего торца [0,0,0]. Все линейные размеры исходного примера умножить на 2.",
+        "Нужен сценарий «Конический переход между двумя круглыми торцами — cone-1». Последовательно: 1) построй конический переход: меньший диаметр 4 мм, больший 10 мм, высота 20 мм вдоль +Z, центр меньшего торца [0,0,0]. Все линейные размеры исходного примера умножить на 2."
+      ],
+      "tags": [
+        "create_cone",
+        "coverage-0-construction"
+      ],
+      "details_file": "details/cone-1-scale-2.json",
+      "sha256": "c6328d2c123ea4aad602a5acccf5b8b6b55a8119f5c07f189bb77a1b27122fbf",
+      "lifecycle_runs": 2
+    },
+    {
+      "id": "guide:boolean-intersect:scale-0",
+      "title": "Выделение общей зоны контакта блоков — boolean-intersect · масштаб 1",
+      "purpose": "Выделение общей зоны контакта блоков; вариант boolean-intersect.",
+      "status": "observed_two_independent_runs",
+      "reviewed": false,
+      "operation_ids": [
+        "create_block",
+        "boolean"
+      ],
+      "source_scene_id": "boolean-intersect",
+      "scale_factor": 1,
+      "request_examples": [
+        "В собственном тестовом документе создай блок 4 × 4 × 4 мм, центр [0,0,0]; создай блок 4 × 4 × 4 мм, центр [2,0,0]; оставь пересечение построенных тел с учётом их фактического перекрытия.",
+        "Нужен сценарий «Выделение общей зоны контакта блоков — boolean-intersect». Последовательно: 1) создай блок 4 × 4 × 4 мм, центр [0,0,0]; 2) создай блок 4 × 4 × 4 мм, центр [2,0,0]; 3) оставь пересечение построенных тел с учётом их фактического перекрытия."
+      ],
+      "tags": [
+        "boolean",
+        "create_block",
+        "coverage-1-primitives"
+      ],
+      "details_file": "details/boolean-intersect-scale-0.json",
+      "sha256": "d1257b2c6fab8fdae6e28fbec804cd2cfdd35db164d8f7f0ecd6a7598fa834c1",
+      "lifecycle_runs": 2
+    },
+    {
+      "id": "guide:boolean-intersect:scale-1",
+      "title": "Выделение общей зоны контакта блоков — boolean-intersect · масштаб 0.5",
+      "purpose": "Выделение общей зоны контакта блоков; вариант boolean-intersect.",
+      "status": "observed_two_independent_runs",
+      "reviewed": false,
+      "operation_ids": [
+        "create_block",
+        "boolean"
+      ],
+      "source_scene_id": "boolean-intersect",
+      "scale_factor": 0.5,
+      "request_examples": [
+        "В собственном тестовом документе создай блок 4 × 4 × 4 мм, центр [0,0,0]; создай блок 4 × 4 × 4 мм, центр [2,0,0]; оставь пересечение построенных тел с учётом их фактического перекрытия. Все линейные размеры исходного примера умножить на 0.5.",
+        "Нужен сценарий «Выделение общей зоны контакта блоков — boolean-intersect». Последовательно: 1) создай блок 4 × 4 × 4 мм, центр [0,0,0]; 2) создай блок 4 × 4 × 4 мм, центр [2,0,0]; 3) оставь пересечение построенных тел с учётом их фактического перекрытия. Все линейные размеры исходного примера умножить на 0.5."
+      ],
+      "tags": [
+        "boolean",
+        "create_block",
+        "coverage-1-primitives"
+      ],
+      "details_file": "details/boolean-intersect-scale-1.json",
+      "sha256": "29cf710b91f01f568105394553d5825dafc27d4d35312e68dac9132812ddfb08",
+      "lifecycle_runs": 2
+    },
+    {
+      "id": "guide:boolean-intersect:scale-2",
+      "title": "Выделение общей зоны контакта блоков — boolean-intersect · масштаб 2",
+      "purpose": "Выделение общей зоны контакта блоков; вариант boolean-intersect.",
+      "status": "observed_two_independent_runs",
+      "reviewed": false,
+      "operation_ids": [
+        "create_block",
+        "boolean"
+      ],
+      "source_scene_id": "boolean-intersect",
+      "scale_factor": 2,
+      "request_examples": [
+        "В собственном тестовом документе создай блок 4 × 4 × 4 мм, центр [0,0,0]; создай блок 4 × 4 × 4 мм, центр [2,0,0]; оставь пересечение построенных тел с учётом их фактического перекрытия. Все линейные размеры исходного примера умножить на 2.",
+        "Нужен сценарий «Выделение общей зоны контакта блоков — boolean-intersect». Последовательно: 1) создай блок 4 × 4 × 4 мм, центр [0,0,0]; 2) создай блок 4 × 4 × 4 мм, центр [2,0,0]; 3) оставь пересечение построенных тел с учётом их фактического перекрытия. Все линейные размеры исходного примера умножить на 2."
+      ],
+      "tags": [
+        "boolean",
+        "create_block",
+        "coverage-1-primitives"
+      ],
+      "details_file": "details/boolean-intersect-scale-2.json",
+      "sha256": "c00c0bdf8ba242791c9baa85abc335b1aa9085e3151d6d196676d10b15d27ce0",
+      "lifecycle_runs": 2
+    },
+    {
+      "id": "guide:cut-z-negative-l6-translated:scale-0",
+      "title": "Обрезка кубической заготовки с сохранением нижнего слоя — cut-z-negative-l6-translated · масштаб 1",
+      "purpose": "Обрезка кубической заготовки с сохранением нижнего слоя; вариант cut-z-negative-l6-translated.",
+      "status": "observed_two_independent_runs",
+      "reviewed": false,
+      "operation_ids": [
+        "create_block",
+        "create_points_lcs",
+        "create_lcs_plane",
+        "cut_by_plane"
+      ],
+      "source_scene_id": "cut-z-negative-l6-translated",
+      "scale_factor": 1,
+      "request_examples": [
+        "В собственном тестовом документе создай блок 6 × 6 × 6 мм, центр [10,-20,30]; задай ЛСК: начало [10,-20,30], точка +X [20,-20,30], точка полуплоскости XY [10,-10,30] мм; построй плоскость XY этой ЛСК со смещением -1 мм вдоль нормали; обрежь заготовку созданной плоскостью, сохрани сторону negative_normal.",
+        "Нужен сценарий «Обрезка кубической заготовки с сохранением нижнего слоя — cut-z-negative-l6-translated». Последовательно: 1) создай блок 6 × 6 × 6 мм, центр [10,-20,30]; 2) задай ЛСК: начало [10,-20,30], точка +X [20,-20,30], точка полуплоскости XY [10,-10,30] мм; 3) построй плоскость XY этой ЛСК со смещением -1 мм вдоль нормали; 4) обрежь заготовку созданной плоскостью, сохрани сторону negative_normal."
+      ],
+      "tags": [
+        "cut_by_plane",
+        "create_block",
+        "create_points_lcs",
+        "create_lcs_plane",
+        "coverage-7-family4"
+      ],
+      "details_file": "details/cut-z-negative-l6-translated-scale-0.json",
+      "sha256": "ef3a84e5cbe618a7c0526d81c5071108614bcb783cbf864e1badd0c9fac006fd",
+      "lifecycle_runs": 2
+    },
+    {
+      "id": "guide:cut-z-negative-l6-translated:scale-1",
+      "title": "Обрезка кубической заготовки с сохранением нижнего слоя — cut-z-negative-l6-translated · масштаб 0.5",
+      "purpose": "Обрезка кубической заготовки с сохранением нижнего слоя; вариант cut-z-negative-l6-translated.",
+      "status": "observed_two_independent_runs",
+      "reviewed": false,
+      "operation_ids": [
+        "create_block",
+        "create_points_lcs",
+        "create_lcs_plane",
+        "cut_by_plane"
+      ],
+      "source_scene_id": "cut-z-negative-l6-translated",
+      "scale_factor": 0.5,
+      "request_examples": [
+        "В собственном тестовом документе создай блок 6 × 6 × 6 мм, центр [10,-20,30]; задай ЛСК: начало [10,-20,30], точка +X [20,-20,30], точка полуплоскости XY [10,-10,30] мм; построй плоскость XY этой ЛСК со смещением -1 мм вдоль нормали; обрежь заготовку созданной плоскостью, сохрани сторону negative_normal. Все линейные размеры исходного примера умножить на 0.5.",
+        "Нужен сценарий «Обрезка кубической заготовки с сохранением нижнего слоя — cut-z-negative-l6-translated». Последовательно: 1) создай блок 6 × 6 × 6 мм, центр [10,-20,30]; 2) задай ЛСК: начало [10,-20,30], точка +X [20,-20,30], точка полуплоскости XY [10,-10,30] мм; 3) построй плоскость XY этой ЛСК со смещением -1 мм вдоль нормали; 4) обрежь заготовку созданной плоскостью, сохрани сторону negative_normal. Все линейные размеры исходного примера умножить на 0.5."
+      ],
+      "tags": [
+        "cut_by_plane",
+        "create_block",
+        "create_points_lcs",
+        "create_lcs_plane",
+        "coverage-7-family4"
+      ],
+      "details_file": "details/cut-z-negative-l6-translated-scale-1.json",
+      "sha256": "a6ec6fbf0f2ee7afd519024dc86f64bfd7a881a68f389c429f8d1707f391638e",
+      "lifecycle_runs": 2
+    },
+    {
+      "id": "guide:cut-z-negative-l6-translated:scale-2",
+      "title": "Обрезка кубической заготовки с сохранением нижнего слоя — cut-z-negative-l6-translated · масштаб 2",
+      "purpose": "Обрезка кубической заготовки с сохранением нижнего слоя; вариант cut-z-negative-l6-translated.",
+      "status": "observed_two_independent_runs",
+      "reviewed": false,
+      "operation_ids": [
+        "create_block",
+        "create_points_lcs",
+        "create_lcs_plane",
+        "cut_by_plane"
+      ],
+      "source_scene_id": "cut-z-negative-l6-translated",
+      "scale_factor": 2,
+      "request_examples": [
+        "В собственном тестовом документе создай блок 6 × 6 × 6 мм, центр [10,-20,30]; задай ЛСК: начало [10,-20,30], точка +X [20,-20,30], точка полуплоскости XY [10,-10,30] мм; построй плоскость XY этой ЛСК со смещением -1 мм вдоль нормали; обрежь заготовку созданной плоскостью, сохрани сторону negative_normal. Все линейные размеры исходного примера умножить на 2.",
+        "Нужен сценарий «Обрезка кубической заготовки с сохранением нижнего слоя — cut-z-negative-l6-translated». Последовательно: 1) создай блок 6 × 6 × 6 мм, центр [10,-20,30]; 2) задай ЛСК: начало [10,-20,30], точка +X [20,-20,30], точка полуплоскости XY [10,-10,30] мм; 3) построй плоскость XY этой ЛСК со смещением -1 мм вдоль нормали; 4) обрежь заготовку созданной плоскостью, сохрани сторону negative_normal. Все линейные размеры исходного примера умножить на 2."
+      ],
+      "tags": [
+        "cut_by_plane",
+        "create_block",
+        "create_points_lcs",
+        "create_lcs_plane",
+        "coverage-7-family4"
+      ],
+      "details_file": "details/cut-z-negative-l6-translated-scale-2.json",
+      "sha256": "0c7ae2a917063b60736fca5b6db5b0f5494bd4ea91ca0be69f36b83fbbf267e2",
+      "lifecycle_runs": 2
+    },
+    {
       "id": "guide:cone-2:scale-0",
       "title": "Конический переход между двумя круглыми торцами — cone-2 · масштаб 1",
       "purpose": "Конический переход между двумя круглыми торцами; вариант cone-2.",
@@ -4476,6 +5085,162 @@
       "lifecycle_runs": 2
     },
     {
+      "id": "guide:taper-inward-l10:scale-0",
+      "title": "Технологический уклон единственной +X-стенки внутрь — taper-inward-l10 · масштаб 1",
+      "purpose": "Технологический уклон единственной +X-стенки внутрь; вариант taper-inward-l10.",
+      "status": "observed_two_independent_runs",
+      "reviewed": false,
+      "operation_ids": [
+        "create_block",
+        "create_points_lcs",
+        "create_lcs_plane",
+        "taper_face"
+      ],
+      "source_scene_id": "taper-inward-l10",
+      "scale_factor": 1,
+      "request_examples": [
+        "В собственном тестовом документе создай блок 10 × 10 × 10 мм, центр [0,0,0]; задай ЛСК: начало [0,0,-5], точка +X [10,0,-5], точка полуплоскости XY [0,10,-5] мм; построй плоскость XY этой ЛСК со смещением 0 мм вдоль нормали; выбери грани по Z=min, ожидается 1; выбери грани по X=max, ожидается 1; задай выбранной +X-грани уклон 10 градусов от нижней опоры, reverse_angle=false.",
+        "Нужен сценарий «Технологический уклон единственной +X-стенки внутрь — taper-inward-l10». Последовательно: 1) создай блок 10 × 10 × 10 мм, центр [0,0,0]; 2) задай ЛСК: начало [0,0,-5], точка +X [10,0,-5], точка полуплоскости XY [0,10,-5] мм; 3) построй плоскость XY этой ЛСК со смещением 0 мм вдоль нормали; 4) выбери грани по Z=min, ожидается 1; 5) выбери грани по X=max, ожидается 1; 6) задай выбранной +X-грани уклон 10 градусов от нижней опоры, reverse_angle=false."
+      ],
+      "tags": [
+        "taper_face",
+        "create_block",
+        "create_points_lcs",
+        "create_lcs_plane",
+        "coverage-7-family4"
+      ],
+      "details_file": "details/taper-inward-l10-scale-0.json",
+      "sha256": "eb6e713ea4f7700acd44485e666a6a3447bafa097c3c83f3a7c7a718b9f4feaf",
+      "lifecycle_runs": 2
+    },
+    {
+      "id": "guide:taper-inward-l10:scale-1",
+      "title": "Технологический уклон единственной +X-стенки внутрь — taper-inward-l10 · масштаб 0.5",
+      "purpose": "Технологический уклон единственной +X-стенки внутрь; вариант taper-inward-l10.",
+      "status": "observed_two_independent_runs",
+      "reviewed": false,
+      "operation_ids": [
+        "create_block",
+        "create_points_lcs",
+        "create_lcs_plane",
+        "taper_face"
+      ],
+      "source_scene_id": "taper-inward-l10",
+      "scale_factor": 0.5,
+      "request_examples": [
+        "В собственном тестовом документе создай блок 10 × 10 × 10 мм, центр [0,0,0]; задай ЛСК: начало [0,0,-5], точка +X [10,0,-5], точка полуплоскости XY [0,10,-5] мм; построй плоскость XY этой ЛСК со смещением 0 мм вдоль нормали; выбери грани по Z=min, ожидается 1; выбери грани по X=max, ожидается 1; задай выбранной +X-грани уклон 10 градусов от нижней опоры, reverse_angle=false. Все линейные размеры исходного примера умножить на 0.5.",
+        "Нужен сценарий «Технологический уклон единственной +X-стенки внутрь — taper-inward-l10». Последовательно: 1) создай блок 10 × 10 × 10 мм, центр [0,0,0]; 2) задай ЛСК: начало [0,0,-5], точка +X [10,0,-5], точка полуплоскости XY [0,10,-5] мм; 3) построй плоскость XY этой ЛСК со смещением 0 мм вдоль нормали; 4) выбери грани по Z=min, ожидается 1; 5) выбери грани по X=max, ожидается 1; 6) задай выбранной +X-грани уклон 10 градусов от нижней опоры, reverse_angle=false. Все линейные размеры исходного примера умножить на 0.5."
+      ],
+      "tags": [
+        "taper_face",
+        "create_block",
+        "create_points_lcs",
+        "create_lcs_plane",
+        "coverage-7-family4"
+      ],
+      "details_file": "details/taper-inward-l10-scale-1.json",
+      "sha256": "fc02c8b89ca0dcd92802de02db82af3d3f2935bcc4425627aea165f955bedf78",
+      "lifecycle_runs": 2
+    },
+    {
+      "id": "guide:taper-inward-l10:scale-2",
+      "title": "Технологический уклон единственной +X-стенки внутрь — taper-inward-l10 · масштаб 2",
+      "purpose": "Технологический уклон единственной +X-стенки внутрь; вариант taper-inward-l10.",
+      "status": "observed_two_independent_runs",
+      "reviewed": false,
+      "operation_ids": [
+        "create_block",
+        "create_points_lcs",
+        "create_lcs_plane",
+        "taper_face"
+      ],
+      "source_scene_id": "taper-inward-l10",
+      "scale_factor": 2,
+      "request_examples": [
+        "В собственном тестовом документе создай блок 10 × 10 × 10 мм, центр [0,0,0]; задай ЛСК: начало [0,0,-5], точка +X [10,0,-5], точка полуплоскости XY [0,10,-5] мм; построй плоскость XY этой ЛСК со смещением 0 мм вдоль нормали; выбери грани по Z=min, ожидается 1; выбери грани по X=max, ожидается 1; задай выбранной +X-грани уклон 10 градусов от нижней опоры, reverse_angle=false. Все линейные размеры исходного примера умножить на 2.",
+        "Нужен сценарий «Технологический уклон единственной +X-стенки внутрь — taper-inward-l10». Последовательно: 1) создай блок 10 × 10 × 10 мм, центр [0,0,0]; 2) задай ЛСК: начало [0,0,-5], точка +X [10,0,-5], точка полуплоскости XY [0,10,-5] мм; 3) построй плоскость XY этой ЛСК со смещением 0 мм вдоль нормали; 4) выбери грани по Z=min, ожидается 1; 5) выбери грани по X=max, ожидается 1; 6) задай выбранной +X-грани уклон 10 градусов от нижней опоры, reverse_angle=false. Все линейные размеры исходного примера умножить на 2."
+      ],
+      "tags": [
+        "taper_face",
+        "create_block",
+        "create_points_lcs",
+        "create_lcs_plane",
+        "coverage-7-family4"
+      ],
+      "details_file": "details/taper-inward-l10-scale-2.json",
+      "sha256": "82c5acf78dca5db9c12d9d26799221e3c41d314dfde17cb5f3163a3c7c667825",
+      "lifecycle_runs": 2
+    },
+    {
+      "id": "guide:cone-3:scale-0",
+      "title": "Конический переход с вершиной — cone-3 · масштаб 1",
+      "purpose": "Конический переход с вершиной; вариант cone-3.",
+      "status": "observed_two_independent_runs",
+      "reviewed": false,
+      "operation_ids": [
+        "create_cone"
+      ],
+      "source_scene_id": "cone-3",
+      "scale_factor": 1,
+      "request_examples": [
+        "В собственном тестовом документе построй конический переход: меньший диаметр 0 мм, больший 6 мм, высота 12 мм вдоль +Z, центр меньшего торца [-3,4,5].",
+        "Нужен сценарий «Конический переход с вершиной — cone-3». Последовательно: 1) построй конический переход: меньший диаметр 0 мм, больший 6 мм, высота 12 мм вдоль +Z, центр меньшего торца [-3,4,5]."
+      ],
+      "tags": [
+        "create_cone",
+        "coverage-0-construction"
+      ],
+      "details_file": "details/cone-3-scale-0.json",
+      "sha256": "7afaf93ac866589b31f3d7ceb80444a5fe966ec92e4017fdfe0316b10a6ce4a8",
+      "lifecycle_runs": 2
+    },
+    {
+      "id": "guide:cone-3:scale-1",
+      "title": "Конический переход с вершиной — cone-3 · масштаб 0.5",
+      "purpose": "Конический переход с вершиной; вариант cone-3.",
+      "status": "observed_two_independent_runs",
+      "reviewed": false,
+      "operation_ids": [
+        "create_cone"
+      ],
+      "source_scene_id": "cone-3",
+      "scale_factor": 0.5,
+      "request_examples": [
+        "В собственном тестовом документе построй конический переход: меньший диаметр 0 мм, больший 6 мм, высота 12 мм вдоль +Z, центр меньшего торца [-3,4,5]. Все линейные размеры исходного примера умножить на 0.5.",
+        "Нужен сценарий «Конический переход с вершиной — cone-3». Последовательно: 1) построй конический переход: меньший диаметр 0 мм, больший 6 мм, высота 12 мм вдоль +Z, центр меньшего торца [-3,4,5]. Все линейные размеры исходного примера умножить на 0.5."
+      ],
+      "tags": [
+        "create_cone",
+        "coverage-0-construction"
+      ],
+      "details_file": "details/cone-3-scale-1.json",
+      "sha256": "55214a322a12d81bfae9cc1b7aa6941accbc2a2d9b69658b457a490ee589a7a3",
+      "lifecycle_runs": 2
+    },
+    {
+      "id": "guide:cone-3:scale-2",
+      "title": "Конический переход с вершиной — cone-3 · масштаб 2",
+      "purpose": "Конический переход с вершиной; вариант cone-3.",
+      "status": "observed_two_independent_runs",
+      "reviewed": false,
+      "operation_ids": [
+        "create_cone"
+      ],
+      "source_scene_id": "cone-3",
+      "scale_factor": 2,
+      "request_examples": [
+        "В собственном тестовом документе построй конический переход: меньший диаметр 0 мм, больший 6 мм, высота 12 мм вдоль +Z, центр меньшего торца [-3,4,5]. Все линейные размеры исходного примера умножить на 2.",
+        "Нужен сценарий «Конический переход с вершиной — cone-3». Последовательно: 1) построй конический переход: меньший диаметр 0 мм, больший 6 мм, высота 12 мм вдоль +Z, центр меньшего торца [-3,4,5]. Все линейные размеры исходного примера умножить на 2."
+      ],
+      "tags": [
+        "create_cone",
+        "coverage-0-construction"
+      ],
+      "details_file": "details/cone-3-scale-2.json",
+      "sha256": "dbf377c5570c015dbaa6db54545988985313670089faa8da8f99d9eb4e28b160",
+      "lifecycle_runs": 2
+    },
+    {
       "id": "guide:transform-y-90:scale-0",
       "title": "Переориентация детали четвертью оборота с мировым переносом — transform-y-90 · масштаб 1",
       "purpose": "Переориентация детали четвертью оборота с заданным переносом свежей заготовки; вариант transform-y-90.",
@@ -4548,6 +5313,93 @@
       ],
       "details_file": "details/transform-y-90-scale-2.json",
       "sha256": "60ed1005a7930e279cfb32b9571f109cbf219c7c9305b95dbb1eb2bc9ca440f1",
+      "lifecycle_runs": 2
+    },
+    {
+      "id": "guide:taper-outward-l10:scale-0",
+      "title": "Технологический уклон единственной +X-стенки наружу — taper-outward-l10 · масштаб 1",
+      "purpose": "Технологический уклон единственной +X-стенки наружу; вариант taper-outward-l10.",
+      "status": "observed_two_independent_runs",
+      "reviewed": false,
+      "operation_ids": [
+        "create_block",
+        "create_points_lcs",
+        "create_lcs_plane",
+        "taper_face"
+      ],
+      "source_scene_id": "taper-outward-l10",
+      "scale_factor": 1,
+      "request_examples": [
+        "В собственном тестовом документе создай блок 10 × 10 × 10 мм, центр [0,0,0]; задай ЛСК: начало [0,0,-5], точка +X [10,0,-5], точка полуплоскости XY [0,10,-5] мм; построй плоскость XY этой ЛСК со смещением 0 мм вдоль нормали; выбери грани по Z=min, ожидается 1; выбери грани по X=max, ожидается 1; задай выбранной +X-грани уклон 10 градусов от нижней опоры, reverse_angle=true.",
+        "Нужен сценарий «Технологический уклон единственной +X-стенки наружу — taper-outward-l10». Последовательно: 1) создай блок 10 × 10 × 10 мм, центр [0,0,0]; 2) задай ЛСК: начало [0,0,-5], точка +X [10,0,-5], точка полуплоскости XY [0,10,-5] мм; 3) построй плоскость XY этой ЛСК со смещением 0 мм вдоль нормали; 4) выбери грани по Z=min, ожидается 1; 5) выбери грани по X=max, ожидается 1; 6) задай выбранной +X-грани уклон 10 градусов от нижней опоры, reverse_angle=true."
+      ],
+      "tags": [
+        "taper_face",
+        "create_block",
+        "create_points_lcs",
+        "create_lcs_plane",
+        "coverage-7-family4"
+      ],
+      "details_file": "details/taper-outward-l10-scale-0.json",
+      "sha256": "2535df8fe83de28302f23199d94d21e38befc0bd45fec266e7c038b94d68c5f4",
+      "lifecycle_runs": 2
+    },
+    {
+      "id": "guide:taper-outward-l10:scale-1",
+      "title": "Технологический уклон единственной +X-стенки наружу — taper-outward-l10 · масштаб 0.5",
+      "purpose": "Технологический уклон единственной +X-стенки наружу; вариант taper-outward-l10.",
+      "status": "observed_two_independent_runs",
+      "reviewed": false,
+      "operation_ids": [
+        "create_block",
+        "create_points_lcs",
+        "create_lcs_plane",
+        "taper_face"
+      ],
+      "source_scene_id": "taper-outward-l10",
+      "scale_factor": 0.5,
+      "request_examples": [
+        "В собственном тестовом документе создай блок 10 × 10 × 10 мм, центр [0,0,0]; задай ЛСК: начало [0,0,-5], точка +X [10,0,-5], точка полуплоскости XY [0,10,-5] мм; построй плоскость XY этой ЛСК со смещением 0 мм вдоль нормали; выбери грани по Z=min, ожидается 1; выбери грани по X=max, ожидается 1; задай выбранной +X-грани уклон 10 градусов от нижней опоры, reverse_angle=true. Все линейные размеры исходного примера умножить на 0.5.",
+        "Нужен сценарий «Технологический уклон единственной +X-стенки наружу — taper-outward-l10». Последовательно: 1) создай блок 10 × 10 × 10 мм, центр [0,0,0]; 2) задай ЛСК: начало [0,0,-5], точка +X [10,0,-5], точка полуплоскости XY [0,10,-5] мм; 3) построй плоскость XY этой ЛСК со смещением 0 мм вдоль нормали; 4) выбери грани по Z=min, ожидается 1; 5) выбери грани по X=max, ожидается 1; 6) задай выбранной +X-грани уклон 10 градусов от нижней опоры, reverse_angle=true. Все линейные размеры исходного примера умножить на 0.5."
+      ],
+      "tags": [
+        "taper_face",
+        "create_block",
+        "create_points_lcs",
+        "create_lcs_plane",
+        "coverage-7-family4"
+      ],
+      "details_file": "details/taper-outward-l10-scale-1.json",
+      "sha256": "a986b9d966b2d65056fb6bf8b0ed9498f15ed0eeabca51541d4098ca26795d04",
+      "lifecycle_runs": 2
+    },
+    {
+      "id": "guide:taper-outward-l10:scale-2",
+      "title": "Технологический уклон единственной +X-стенки наружу — taper-outward-l10 · масштаб 2",
+      "purpose": "Технологический уклон единственной +X-стенки наружу; вариант taper-outward-l10.",
+      "status": "observed_two_independent_runs",
+      "reviewed": false,
+      "operation_ids": [
+        "create_block",
+        "create_points_lcs",
+        "create_lcs_plane",
+        "taper_face"
+      ],
+      "source_scene_id": "taper-outward-l10",
+      "scale_factor": 2,
+      "request_examples": [
+        "В собственном тестовом документе создай блок 10 × 10 × 10 мм, центр [0,0,0]; задай ЛСК: начало [0,0,-5], точка +X [10,0,-5], точка полуплоскости XY [0,10,-5] мм; построй плоскость XY этой ЛСК со смещением 0 мм вдоль нормали; выбери грани по Z=min, ожидается 1; выбери грани по X=max, ожидается 1; задай выбранной +X-грани уклон 10 градусов от нижней опоры, reverse_angle=true. Все линейные размеры исходного примера умножить на 2.",
+        "Нужен сценарий «Технологический уклон единственной +X-стенки наружу — taper-outward-l10». Последовательно: 1) создай блок 10 × 10 × 10 мм, центр [0,0,0]; 2) задай ЛСК: начало [0,0,-5], точка +X [10,0,-5], точка полуплоскости XY [0,10,-5] мм; 3) построй плоскость XY этой ЛСК со смещением 0 мм вдоль нормали; 4) выбери грани по Z=min, ожидается 1; 5) выбери грани по X=max, ожидается 1; 6) задай выбранной +X-грани уклон 10 градусов от нижней опоры, reverse_angle=true. Все линейные размеры исходного примера умножить на 2."
+      ],
+      "tags": [
+        "taper_face",
+        "create_block",
+        "create_points_lcs",
+        "create_lcs_plane",
+        "coverage-7-family4"
+      ],
+      "details_file": "details/taper-outward-l10-scale-2.json",
+      "sha256": "c923abc97b3fb5c75bce2df09372a65303ad07ed6c260c71fc2ce67d4294b8a1",
       "lifecycle_runs": 2
     },
     {
@@ -4713,6 +5565,64 @@
       "lifecycle_runs": 2
     },
     {
+      "id": "guide:taper-outward-l6-translated:scale-0",
+      "title": "Технологический уклон единственной +X-стенки наружу — taper-outward-l6-translated · масштаб 1",
+      "purpose": "Технологический уклон единственной +X-стенки наружу; вариант taper-outward-l6-translated.",
+      "status": "observed_two_independent_runs",
+      "reviewed": false,
+      "operation_ids": [
+        "create_block",
+        "create_points_lcs",
+        "create_lcs_plane",
+        "taper_face"
+      ],
+      "source_scene_id": "taper-outward-l6-translated",
+      "scale_factor": 1,
+      "request_examples": [
+        "В собственном тестовом документе создай блок 6 × 6 × 6 мм, центр [10,-20,30]; задай ЛСК: начало [10,-20,27], точка +X [20,-20,27], точка полуплоскости XY [10,-10,27] мм; построй плоскость XY этой ЛСК со смещением 0 мм вдоль нормали; выбери грани по Z=min, ожидается 1; выбери грани по X=max, ожидается 1; задай выбранной +X-грани уклон 5 градусов от нижней опоры, reverse_angle=true.",
+        "Нужен сценарий «Технологический уклон единственной +X-стенки наружу — taper-outward-l6-translated». Последовательно: 1) создай блок 6 × 6 × 6 мм, центр [10,-20,30]; 2) задай ЛСК: начало [10,-20,27], точка +X [20,-20,27], точка полуплоскости XY [10,-10,27] мм; 3) построй плоскость XY этой ЛСК со смещением 0 мм вдоль нормали; 4) выбери грани по Z=min, ожидается 1; 5) выбери грани по X=max, ожидается 1; 6) задай выбранной +X-грани уклон 5 градусов от нижней опоры, reverse_angle=true."
+      ],
+      "tags": [
+        "taper_face",
+        "create_block",
+        "create_points_lcs",
+        "create_lcs_plane",
+        "coverage-7-family4"
+      ],
+      "details_file": "details/taper-outward-l6-translated-scale-0.json",
+      "sha256": "af863109ccfbfa55cfbc5569d709cb1e3b22f2fe1af89d695ccea3b0504b53b8",
+      "lifecycle_runs": 2
+    },
+    {
+      "id": "guide:taper-outward-l6-translated:scale-1",
+      "title": "Технологический уклон единственной +X-стенки наружу — taper-outward-l6-translated · масштаб 0.5",
+      "purpose": "Технологический уклон единственной +X-стенки наружу; вариант taper-outward-l6-translated.",
+      "status": "observed_two_independent_runs",
+      "reviewed": false,
+      "operation_ids": [
+        "create_block",
+        "create_points_lcs",
+        "create_lcs_plane",
+        "taper_face"
+      ],
+      "source_scene_id": "taper-outward-l6-translated",
+      "scale_factor": 0.5,
+      "request_examples": [
+        "В собственном тестовом документе создай блок 6 × 6 × 6 мм, центр [10,-20,30]; задай ЛСК: начало [10,-20,27], точка +X [20,-20,27], точка полуплоскости XY [10,-10,27] мм; построй плоскость XY этой ЛСК со смещением 0 мм вдоль нормали; выбери грани по Z=min, ожидается 1; выбери грани по X=max, ожидается 1; задай выбранной +X-грани уклон 5 градусов от нижней опоры, reverse_angle=true. Все линейные размеры исходного примера умножить на 0.5.",
+        "Нужен сценарий «Технологический уклон единственной +X-стенки наружу — taper-outward-l6-translated». Последовательно: 1) создай блок 6 × 6 × 6 мм, центр [10,-20,30]; 2) задай ЛСК: начало [10,-20,27], точка +X [20,-20,27], точка полуплоскости XY [10,-10,27] мм; 3) построй плоскость XY этой ЛСК со смещением 0 мм вдоль нормали; 4) выбери грани по Z=min, ожидается 1; 5) выбери грани по X=max, ожидается 1; 6) задай выбранной +X-грани уклон 5 градусов от нижней опоры, reverse_angle=true. Все линейные размеры исходного примера умножить на 0.5."
+      ],
+      "tags": [
+        "taper_face",
+        "create_block",
+        "create_points_lcs",
+        "create_lcs_plane",
+        "coverage-7-family4"
+      ],
+      "details_file": "details/taper-outward-l6-translated-scale-1.json",
+      "sha256": "0e4ec5647088df659195e4e8ec70fe585bc9475e73c903ca88703104c5e816e3",
+      "lifecycle_runs": 2
+    },
+    {
       "id": "guide:taper-outward-l6-translated:scale-2",
       "title": "Технологический уклон единственной +X-стенки наружу — taper-outward-l6-translated · масштаб 2",
       "purpose": "Технологический уклон единственной +X-стенки наружу; вариант taper-outward-l6-translated.",
@@ -4742,17 +5652,245 @@
       "lifecycle_runs": 2
     }
   ],
+  "exclusions": [
+    {
+      "scene_id": "matrix-2-0-scale-0",
+      "source_scene_id": "block-top-rim-fillet",
+      "reason": "independent_oracle_pending",
+      "detail": "Четыре радиусных сопряжения встречаются в углах рамки. Для итогового объёма нужна независимо установленная геометрия угловых patches; сумма четырёх призматических снятий неверно учитывает углы."
+    },
+    {
+      "scene_id": "matrix-2-0-scale-1",
+      "source_scene_id": "block-top-rim-fillet",
+      "reason": "independent_oracle_pending",
+      "detail": "Четыре радиусных сопряжения встречаются в углах рамки. Для итогового объёма нужна независимо установленная геометрия угловых patches; сумма четырёх призматических снятий неверно учитывает углы."
+    },
+    {
+      "scene_id": "matrix-2-0-scale-2",
+      "source_scene_id": "block-top-rim-fillet",
+      "reason": "independent_oracle_pending",
+      "detail": "Четыре радиусных сопряжения встречаются в углах рамки. Для итогового объёма нужна независимо установленная геометрия угловых patches; сумма четырёх призматических снятий неверно учитывает углы."
+    }
+  ],
   "summary": {
     "planned_matrix_runs": 462,
     "completed_matrix_runs": 461,
     "original_completed_matrix_runs": 412,
     "additional_confirmed_matrix_runs": 49,
     "incompatible_pair_count": 37,
-    "recipe_count": 193,
+    "fresh_pair_confirmed_runs": 76,
+    "fresh_pair_selected_pairs": 38,
+    "recipe_count": 228,
+    "planned_recipe_variants": 231,
+    "excluded_recipe_variants": 3,
+    "exclusions_by_reason": {
+      "independent_oracle_pending": 3
+    },
     "definition": "Only exact variants with two complete independent saved/reopened/measured runs, matching recorded source/bridge/version, and a derived oracle.",
     "reviewed_packages": 0
   },
   "evidence": {
+    "fresh_pairs": [
+      {
+        "fresh_pair_directory": "C:\\Users\\Vova\\Documents\\Codex\\2026-11-08\\yfq-2\\outputs\\TflexAssistant\\work\\candidates\\family5\\coverage-runs\\baseline-fresh-pairs-E3F-001",
+        "manifest_sha256": "757e814bd1d3e59da5e34511bdc5df5b3eb24e9fd3ab0f31ec8a83b5ddc17ad3",
+        "original_manifest_sha256": "baf0679259151deb59d2b3009af5d61e527b117775c168a9063d2296c7b43e20",
+        "mapping": [
+          {
+            "scene_id": "matrix-2-0-scale-0",
+            "original_chunk": "chunk-002.json",
+            "canonical_scene_sha256": "4556fae03863aaefa2eb2821beec5b072bc8d46aa3a48f5696c1d56facd18961"
+          },
+          {
+            "scene_id": "matrix-2-0-scale-1",
+            "original_chunk": "chunk-002.json",
+            "canonical_scene_sha256": "6319a293e3902379eb115a6338d2475ca902784b51bff19783389bf77ef4598b"
+          },
+          {
+            "scene_id": "matrix-2-0-scale-2",
+            "original_chunk": "chunk-002.json",
+            "canonical_scene_sha256": "c218c2e108fad7a78c3a4a2cceae42a5d3fc9d5ec0a9d5928f9777b1b676ecf1"
+          },
+          {
+            "scene_id": "matrix-3-0-scale-0",
+            "original_chunk": "chunk-002.json",
+            "canonical_scene_sha256": "a0013132dda953c246229a6e7d895b988908d7f19d700348b3f7eda839406126"
+          },
+          {
+            "scene_id": "matrix-3-0-scale-1",
+            "original_chunk": "chunk-002.json",
+            "canonical_scene_sha256": "264705383f1bcc9d211df54fc2688dedfe84ac144b252bdc373ead6e9c4d4499"
+          },
+          {
+            "scene_id": "matrix-3-0-scale-2",
+            "original_chunk": "chunk-002.json",
+            "canonical_scene_sha256": "8caa58ae95bb4cea24826d6844d0a2b46ab7adefbfe2d20529663fc3aa55d514"
+          },
+          {
+            "scene_id": "matrix-1-1-scale-0",
+            "original_chunk": "chunk-006.json",
+            "canonical_scene_sha256": "35e593d45a8b0310f23ab69504e7b1ae366710656934cfe25c4029f5d5eb6f5c"
+          },
+          {
+            "scene_id": "matrix-3-4-scale-2",
+            "original_chunk": "chunk-018.json",
+            "canonical_scene_sha256": "02edfa391ac4ab7865dbf597a7cb371fa6c24254632746d027c173eceb3bde52"
+          },
+          {
+            "scene_id": "matrix-4-6-scale-2",
+            "original_chunk": "chunk-025.json",
+            "canonical_scene_sha256": "836b46e7513d52e841956715aa3d12171cb49e57fe809f036dad063074d2d54f"
+          },
+          {
+            "scene_id": "matrix-0-7-scale-0",
+            "original_chunk": "chunk-026.json",
+            "canonical_scene_sha256": "9e1df50abe41df33803eb45630688376e0036697f2464aa03c067455b774cff7"
+          },
+          {
+            "scene_id": "matrix-0-7-scale-1",
+            "original_chunk": "chunk-026.json",
+            "canonical_scene_sha256": "ee8e885662b98e5ae5d4c723cd9da66f46a8659574046aea233c543d2a2dd5c6"
+          },
+          {
+            "scene_id": "matrix-0-7-scale-2",
+            "original_chunk": "chunk-026.json",
+            "canonical_scene_sha256": "6e90f570be899bbbe6d8a65350e6eb1533a682b6f46773128b8a8d0d94d00afa"
+          },
+          {
+            "scene_id": "matrix-1-7-scale-2",
+            "original_chunk": "chunk-027.json",
+            "canonical_scene_sha256": "79f5c4dda7321858d66406750013b3631f7e69add76ac856ed6076e999b2ca5d"
+          },
+          {
+            "scene_id": "matrix-4-7-scale-0",
+            "original_chunk": "chunk-027.json",
+            "canonical_scene_sha256": "07e25c31017a4d3fc8e6850a4b7da8d13a93bdbc0e938ef9d6cd84e0357617de"
+          },
+          {
+            "scene_id": "matrix-4-7-scale-1",
+            "original_chunk": "chunk-027.json",
+            "canonical_scene_sha256": "c8dfe0a89647bc8ba80a83680f53295ba829dbbd7a9a34eae9f8e12fb023c4d4"
+          },
+          {
+            "scene_id": "matrix-4-7-scale-2",
+            "original_chunk": "chunk-027.json",
+            "canonical_scene_sha256": "8b77ab641ef879d3a02509bbb2e2ba5045bcda84ad1d83f7dfac8cac2bdc1149"
+          },
+          {
+            "scene_id": "matrix-4-10-scale-1",
+            "original_chunk": "chunk-033.json",
+            "canonical_scene_sha256": "f4764901caf7d1abdb90209c8ee7b49cc5b4451cb83ff210f8e989bce7bfe33d"
+          },
+          {
+            "scene_id": "matrix-4-10-scale-2",
+            "original_chunk": "chunk-033.json",
+            "canonical_scene_sha256": "7570e4cc5f140522668e0dc2a50b4ee558087826e46e68b4a4d3ce42ff95104f"
+          },
+          {
+            "scene_id": "matrix-6-10-scale-0",
+            "original_chunk": "chunk-033.json",
+            "canonical_scene_sha256": "f19286cb185b44361eee71fda1532681c33913ead78494f04592fa411ad35912"
+          },
+          {
+            "scene_id": "matrix-6-10-scale-1",
+            "original_chunk": "chunk-033.json",
+            "canonical_scene_sha256": "a3b7ec24e62e1580d473e4d9eb330ad46e390eb4f88411dc36413ab3030210b8"
+          },
+          {
+            "scene_id": "matrix-6-10-scale-2",
+            "original_chunk": "chunk-033.json",
+            "canonical_scene_sha256": "b98287084a447948b88bd591577b9399c92ed94a5a2fb5768519ec07aeb27bcf"
+          },
+          {
+            "scene_id": "matrix-0-11-scale-0",
+            "original_chunk": "chunk-034.json",
+            "canonical_scene_sha256": "7b7b92e97653cedc0c1d7020c7a553b6ee545573f1d42e658280cbd6afa391d5"
+          },
+          {
+            "scene_id": "matrix-0-11-scale-1",
+            "original_chunk": "chunk-034.json",
+            "canonical_scene_sha256": "93a4f6a5a54ef5841da2eb2cce7e843e019368c21c4a14f6d2ccad0b8dea230a"
+          },
+          {
+            "scene_id": "matrix-0-11-scale-2",
+            "original_chunk": "chunk-034.json",
+            "canonical_scene_sha256": "b7684fe9cbc600ba9c880828905864015164745fd3a28c87462defd02e9c774e"
+          },
+          {
+            "scene_id": "matrix-4-11-scale-0",
+            "original_chunk": "chunk-034.json",
+            "canonical_scene_sha256": "a2158d2dd91a87c4578cfe8cb4eaaabc5a462bbc663a3dc531e4e41d3086955a"
+          },
+          {
+            "scene_id": "matrix-4-11-scale-1",
+            "original_chunk": "chunk-034.json",
+            "canonical_scene_sha256": "56702813158f0c1008fe192fa7cbfcc41ae51d046ab79bd99ab6e2605e7a3064"
+          },
+          {
+            "scene_id": "matrix-4-11-scale-2",
+            "original_chunk": "chunk-034.json",
+            "canonical_scene_sha256": "bc555be42886594c64589bd1b5d5edcf586df9738f5bc1a6bf104c0dfd43c422"
+          },
+          {
+            "scene_id": "matrix-4-12-scale-0",
+            "original_chunk": "chunk-036.json",
+            "canonical_scene_sha256": "aa864455d7081f9dfb277ee65cb9ac9aca063b05f206babedc65dc4a897f83bb"
+          },
+          {
+            "scene_id": "matrix-4-12-scale-1",
+            "original_chunk": "chunk-036.json",
+            "canonical_scene_sha256": "f729e55d0a1c91919375e571662311ec25731088c974ab64e16bbc93f73c9def"
+          },
+          {
+            "scene_id": "matrix-4-12-scale-2",
+            "original_chunk": "chunk-036.json",
+            "canonical_scene_sha256": "81a393eade12fc9674b4185e49eb85f8f6ed449339feded95ce8631cdcd3d38f"
+          },
+          {
+            "scene_id": "matrix-6-12-scale-0",
+            "original_chunk": "chunk-036.json",
+            "canonical_scene_sha256": "a6db1c7451fb175048d017521dcbde09f0beee61a37e860fb864313a4ea9cdce"
+          },
+          {
+            "scene_id": "matrix-6-12-scale-1",
+            "original_chunk": "chunk-036.json",
+            "canonical_scene_sha256": "72cd28971ad5fe6f8565efc184b40c165b8d791549e5b729d4fb212267c84a25"
+          },
+          {
+            "scene_id": "matrix-6-12-scale-2",
+            "original_chunk": "chunk-036.json",
+            "canonical_scene_sha256": "66531beb37178f9b4fff727e67c418dfe425856f704e5cb4a69183f27490a74e"
+          },
+          {
+            "scene_id": "matrix-4-13-scale-0",
+            "original_chunk": "chunk-037.json",
+            "canonical_scene_sha256": "d44e8edfc840a654fa9e9145907ce90a9527f3e55c969ff53037dee765097cda"
+          },
+          {
+            "scene_id": "matrix-4-13-scale-1",
+            "original_chunk": "chunk-037.json",
+            "canonical_scene_sha256": "28a872193b277d76e3e3b7235161a6bf02ad7fd76ecbaeaf6dad82b791c9d617"
+          },
+          {
+            "scene_id": "matrix-4-13-scale-2",
+            "original_chunk": "chunk-037.json",
+            "canonical_scene_sha256": "0bb45e2c5b850651ba93b6efa4ea8556cef5cce036bedd2171f1fbd7332cb7ab"
+          },
+          {
+            "scene_id": "matrix-4-15-scale-0",
+            "original_chunk": "chunk-039.json",
+            "canonical_scene_sha256": "b0382b5029884ee806b0ad3a7781b15e87ade16f66cff0e88a672979597bfb86"
+          },
+          {
+            "scene_id": "matrix-4-15-scale-1",
+            "original_chunk": "chunk-039.json",
+            "canonical_scene_sha256": "99d07d80d9962c9110b4f5d2b2f7b2c8af6b9b9cc1fa80ff8cb2cbf5179b7782"
+          }
+        ],
+        "confirmed_passes": 76,
+        "selected_pairs": 38
+      }
+    ],
     "new_attempts": [
       {
         "plan_directory": "C:\\Users\\Vova\\Documents\\Codex\\2026-11-08\\yfq-2\\outputs\\TflexAssistant\\coverage-runs\\matrix-missing-transport-001",

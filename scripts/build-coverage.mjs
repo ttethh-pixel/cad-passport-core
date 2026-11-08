@@ -129,7 +129,14 @@ export function reconcileMetadata(registry,metadata) {
   refreshCapabilitySummary(registry);
   return {mode:metadata.mode,assembly_results:[...assemblies.values()].map(a=>({name:a.name,version:a.version,complete:a.complete,public_type_count:a.types.length,diagnostics:a.diagnostics})),metadata_not_documented,doc_not_installed,unresolved_documented,counts:{metadata_public_types:actual.size,documented_types:documented.size,metadata_not_documented:metadata_not_documented.length,doc_not_installed:doc_not_installed.length,unresolved_documented:unresolved_documented.length},note:'Absent public type names are installation/documentation discrepancies, not proof of unavailable CAD functionality. Incomplete loads never establish absence; public member signatures are retained only in the local metadata dump.'};
 }
-export async function buildCoverage({api=process.env.TFLEX_API_DOCS_DIR||'D:/progs/API TFLEX/tflex_api',dllDir=process.env.TFLEX_PROGRAM_DIR||'D:/Program Files/T-FLEX CAD/Program',output=project}={}) {
+export async function attachDocumentationUnion(registry,records,{union_sha256,xml_symbols_sha256}={}) {
+ const {classifyDocumentationUnion}=await import('./classify-documentation-union.mjs');
+ const result=classifyDocumentationUnion(records,registry);
+ registry.documentation_symbols=result.additions;
+ registry.documentation_union={...result.summary,provenance:{union_sha256,xml_symbols_sha256,documentation_symbols_sha256:hash(JSON.stringify(result.additions)),classifier_sha256:hash(await readFile(new URL('./classify-documentation-union.mjs',import.meta.url))),domain_rules_sha256:hash(await readFile(fileURLToPath(import.meta.url))),canonicalization_rules_sha256:hash(await readFile(new URL('./documentation-union.mjs',import.meta.url)))}};
+ return registry;
+}
+export async function buildCoverage({api=process.env.TFLEX_API_DOCS_DIR||'D:/progs/API TFLEX/tflex_api',dllDir=process.env.TFLEX_PROGRAM_DIR||'D:/Program Files/T-FLEX CAD/Program',output=project,documentationUnionIndex=process.env.TFLEX_DOCUMENTATION_UNION_INDEX}={}) {
   const inputs=[];
   async function read(file){const b=await readFile(file);inputs.push({path:file,sha256:hash(b),bytes:b.length});return b.toString('utf8').replace(/^\uFEFF/,'');}
   const jsonl=s=>s.split(/\r?\n/).filter(Boolean).map((line,i)=>{try{return JSON.parse(line);}catch{throw new Error(`Invalid JSONL at line ${i+1}`);}});
@@ -150,6 +157,7 @@ export async function buildCoverage({api=process.env.TFLEX_API_DOCS_DIR||'D:/pro
   try{for(const name of (await readdir(dllDir)).filter(n=>/^TFlex.*API.*\.dll$/i.test(n))){const full=path.join(dllDir,name),b=await readFile(full);let file_version=null;try{if(process.platform==='win32')file_version=execFileSync('powershell.exe',['-NoProfile','-Command',`(Get-Item -LiteralPath '${full.replaceAll("'","''")}').VersionInfo.FileVersion`],{encoding:'utf8'}).trim();}catch{}binaries.push({name,sha256:hash(b),bytes:b.length,file_version});}}catch(error){binaries.push({unavailable:true,reason:error.code||error.message});}
   registry.metadata_reconciliation=reconciliation;
   registry.provenance={generated_utc:new Date().toISOString(),inputs,binaries,hierarchy_source:'CHM public C# declarations reconciled against installed DLL reflection-only public types, bases, interfaces, constructors and declared public member signatures. No CAD execution.',metadata_reconciliation:{mode:reconciliation.mode,counts:reconciliation.counts,assembly_results:reconciliation.assembly_results,...(reconciliation.reason?{reason:reconciliation.reason}:{})},verification_policy:'No symbol is verified automatically. Catalogue mappings preserve claims only; member mappings do not verify an entire type or overload family.'};
+  if(documentationUnionIndex){const raw=await read(documentationUnionIndex);await attachDocumentationUnion(registry,jsonl(raw),{union_sha256:inputs.at(-1).sha256,xml_symbols_sha256:inputs.find(x=>/[\\/]symbols\.jsonl$/.test(x.path))?.sha256});}
   await mkdir(path.join(output,'mcp'),{recursive:true});await mkdir(path.join(output,'docs'),{recursive:true});
   await writeFile(path.join(output,'mcp','coverage-registry.json'),JSON.stringify(registry));
   const publicManifest={schema_version:1,summary:registry.summary,provenance:registry.provenance,domains:registry.summary.by_domain,statuses:registry.summary.by_status,capability_group_roles:capability_groupsCounts(registry.capability_groups),policy:registry.provenance.verification_policy};
@@ -159,5 +167,5 @@ export async function buildCoverage({api=process.env.TFLEX_API_DOCS_DIR||'D:/pro
 }
 function capability_groupsCounts(groups){const counts={};for(const g of groups)counts[g.role]=(counts[g.role]||0)+1;return counts;}
 if(process.argv[1]&&path.resolve(process.argv[1])===fileURLToPath(import.meta.url)){
-  buildCoverage({api:process.argv[2]||undefined,dllDir:process.argv[3]||undefined,output:process.argv[4]||undefined}).then(x=>console.log(JSON.stringify(x))).catch(e=>{console.error(`Coverage build failed: ${e.message}`);process.exitCode=1;});
+  buildCoverage({api:process.argv[2]||undefined,dllDir:process.argv[3]||undefined,output:process.argv[4]||undefined,documentationUnionIndex:process.argv[5]||undefined}).then(x=>console.log(JSON.stringify(x))).catch(e=>{console.error(`Coverage build failed: ${e.message}`);process.exitCode=1;});
 }

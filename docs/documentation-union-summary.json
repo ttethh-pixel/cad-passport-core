@@ -1,0 +1,54 @@
+{
+  "schema_version": 1,
+  "policy": "Documentation accounting only. No capability, executable mapping, installed-member or live-verification claims are changed.",
+  "xml": {
+    "source_records": 17929,
+    "assembly_qualified_symbols": 17929,
+    "unqualified_ids": 15705
+  },
+  "chm": {
+    "pages": 19350,
+    "page_categories": {
+      "api_leaf": 15319,
+      "member_list": 3204,
+      "namespace": 25,
+      "overload_list": 662,
+      "root": 1,
+      "topic": 139
+    },
+    "api_leaf_pages": 15319,
+    "unique_leaf_keys": 15319,
+    "matched_xml_leaf_pages": 10035,
+    "matched_by_spelling_alias_pages": 0,
+    "additional_leaf_pages": 5284,
+    "additional_symbols": 5284,
+    "additional_by_kind": {
+      "E": 53,
+      "F": 68,
+      "M": 2528,
+      "P": 2018,
+      "T": 617
+    },
+    "additional_leaf_pages_by_visibility": {
+      "internal": 7,
+      "protected": 257,
+      "public": 4974,
+      "unspecified": 46
+    },
+    "leaf_versions": {
+      "17.1.30.0": 15319
+    },
+    "unresolved_leaf_pages": []
+  },
+  "union": {
+    "assembly_qualified_symbols": 23213
+  },
+  "canonicalization": "Assembly-qualified IDs; nested + becomes .; empty terminal () omitted; overload parameter lists retained.",
+  "provenance": {
+    "union_sha256": "ad68bf8e9948508f752dcaecaa7c1b2083df2d3544eded959bb9fde3998404ba",
+    "symbols_sha256": "d26b86f69bec354b90516f28960a4bfee5645d06a531acf73b3f34b10efa3559",
+    "html_manifest_sha256": "6685cdc456239d519b393ef9d7ead79bbc43b7de6d73b86486139cb44e2adbfa",
+    "html_manifest_format": "Sorted filename, space, raw-file SHA-256, joined by LF; no trailing LF.",
+    "generator_sha256": "2f404ec9fb118b181960906ee0fab7c6ea7930a127c3a047bfdf377a4d44c733"
+  }
+}
