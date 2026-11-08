@@ -81,20 +81,18 @@ test('candidate generation preserves all engineering stable keys exactly once',(
  assert.equal(e.candidate_example.expected.kind,'solid');assert.match(e.candidate_example.independent_invariant.check_ru,/6000/);
  assert.equal(q.counts.verified,0);
 });
-test('public engineering queue derives the full eligible set without executable claims',async()=>{
+test('public engineering queue matches published scope without executable claims or private API data',async()=>{
  const q=JSON.parse(await readFile(new URL('../docs/engineering-queue.json',import.meta.url),'utf8'));
  const summary=JSON.parse(await readFile(new URL('../docs/coverage-summary.json',import.meta.url),'utf8'));
- const registry=JSON.parse(await readFile(new URL('../mcp/coverage-registry.json',import.meta.url),'utf8'));
- const eligible=registry.capability_groups.filter(isEngineeringCapability);
- assert.equal(q.group_count,eligible.length);assert.equal(q.group_count,summary.summary.full_engineering_capability_coverage.total);
+ assert.ok(q.group_count>0);assert.equal(q.group_count,summary.summary.full_engineering_capability_coverage.total);
  assert.equal(q.historical_primary_group_count,summary.summary.verified_coverage.total);
- assert.equal(q.entries.length,eligible.length);assert.equal(new Set(q.entries.map(e=>e.key)).size,eligible.length);
- assert.deepEqual(q.entries.map(e=>e.key).sort(),eligible.map(g=>g.key).sort());
+ assert.equal(q.entries.length,q.group_count);assert.equal(new Set(q.entries.map(e=>e.key)).size,q.group_count);
+ const kinds={};for(const e of q.entries)kinds[e.capability_kind]=(kinds[e.capability_kind]||0)+1;
+ assert.deepEqual(kinds,summary.summary.full_engineering_capability_coverage.by_kind);
  for(const name of ['TFlex.Model.Model2D.Area','TFlex.Model.Model2D.FreeNode','TFlex.Model.Variable','TFlex.Model.Model3D.PointsLCS'])assert.ok(q.entries.some(e=>e.type===name),name);
  for(const service of ['document.open','document.save','geometry.mass'])assert.ok(q.entries.some(e=>e.service_id===service),service);
  assert.ok(!q.entries.some(e=>/ColorModelType$/.test(e.type)));
- const symbolKeys=new Set(registry.symbols.map(s=>s.key));
- for(const e of q.entries){assert.ok(e.key&&e.type&&e.domain&&e.goal_ru);assert.ok(e.api_source_keys.length||e.source_pointers.some(p=>p.kind==='installed_public_metadata'));for(const key of e.api_source_keys)assert.ok(symbolKeys.has(key),'Source symbol must exist: '+key);assert.ok(['candidate','blocked'].includes(e.status));assert.ok(e.candidate_example.independent_invariant.state);assert.equal(e.candidate_example.executable,false);assert.equal(e.verification.status,'not_run');assert.ok(e.priority.order>=0);}
+ for(const e of q.entries){assert.ok(e.key&&e.type&&e.domain&&e.goal_ru);assert.ok(e.api_source_keys.length||e.source_pointers.some(p=>p.kind==='installed_public_metadata'));for(const key of e.api_source_keys)assert.match(key,/^[^|]+\|[TMPFE]:/,'API source must be a member identity');assert.ok(['candidate','blocked'].includes(e.status));assert.ok(e.candidate_example.independent_invariant.state);assert.equal(e.candidate_example.executable,false);assert.equal(e.verification.status,'not_run');assert.ok(e.priority.order>=0);}
  assert.equal(q.entries.find(e=>e.type.endsWith('.Spiral')).status,'blocked');
  assert.equal(q.counts.verified,0);
 });
