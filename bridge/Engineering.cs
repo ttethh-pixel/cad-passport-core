@@ -224,7 +224,7 @@ namespace TflexCodexBridge {
       string name=S(a,"name",id+"_"+Guid.NewGuid().ToString("N").Substring(0,8));var center=Vec(a,"center_mm");string axis=S(a,"axis","Z");
       if(id=="create_block"){var o=new Block(d);o.Name=name;o.Cube=false;o.Symmetry=true;o.XSize=Positive(a,"x_mm");o.YSize=Positive(a,"y_mm");o.ZSize=Positive(a,"z_mm")/2;Place(o,center,"Z");return o;}
       if(id=="create_cylinder")return Cylinder(d,Positive(a,"diameter_mm"),Positive(a,"height_mm"),center,axis,name);
-      if(id=="extrude"){var p=Resolve(Obj(a,"profile_ref")) as AreaProfile;if(p==null)throw new ArgumentException("AreaProfile required");var o=new ThickenExtrusion(d);o.Name=name;o.Thickness1=0;o.LengthType=ThickenExtrusion.LengthValue.ValueNo;o.ForwardLength=Positive(a,"depth_mm");o.Profile.Add(p.Geometry.SheetContour);return o;}
+      if(id=="extrude"){var p=Resolve(Obj(a,"profile_ref")) as AreaProfile;if(p==null)throw new ArgumentException("AreaProfile required");var o=new ThickenExtrusion(d);o.Name=name;o.Thickness1=0;o.LengthType=ThickenExtrusion.LengthValue.ValueNo;o.ForwardLength=Positive(a,"depth_mm");o.Profile.Add(p.Geometry.SheetContour);if(a.ContainsKey("start_mm"))Place(o,new[]{0.0,0.0,Convert.ToDouble(a["start_mm"])},"Z");return o;}
       if(id=="boolean"||id=="hole") {
         var target=Resolve(Obj(a,"target_ref")) as Operation;if(target==null)throw new ArgumentException("Operation required");Operation tool;
         if(id=="hole") {
@@ -239,6 +239,15 @@ namespace TflexCodexBridge {
         var o=new BooleanOperation(d);o.Name=name;string type=id=="hole"?"Subtract":S(a,"type","Subtract");
         o.Function=(BooleanOperation.FunctionType)Enum.Parse(typeof(BooleanOperation.FunctionType),type,true);
         o.FirstOperands.Add(new BooleanOperation.OperandsArray.Operand(target,false));o.SecondOperands.Add(new BooleanOperation.OperandsArray.Operand(tool,false));return o;
+      }
+      if(id=="create_polygon_profile") {
+        var raw=a["points_mm"] as System.Collections.IEnumerable;if(raw==null)throw new ArgumentException("points_mm required");
+        var pts=new List<TFlex.Drawing.Point>();
+        foreach(var row in raw){var values=((System.Collections.IEnumerable)row).Cast<object>().Select(Convert.ToDouble).ToArray();if(values.Length!=2)throw new ArgumentException("Each point needs X,Y");pts.Add(new TFlex.Drawing.Point(values[0],values[1]));}
+        if(pts.Count<3)throw new ArgumentException("At least three points required");pts.Add(pts[0]);
+        var area=new TFlex.Model.Model2D.Area(d);var outline=new TFlex.Model.Model2D.PolylineOutline(d,new TFlex.Model.Model2D.PolylineGeometry(pts));outline.IsService=true;
+        var seg=new TFlex.Model.Model2D.OutlineContourSegment(area.AppendContour());seg.Outline=outline;seg.Direction=true;
+        var profile=new AreaProfile(d);profile.Name=name;profile.Area=area;profile.WorkSurface=new StandardWorkplane(d,StandardWorkplane.StandardType.Top);return profile;
       }
       if(id=="create_rectangle_profile") {
         double x=Positive(a,"x_mm")/2,y=Positive(a,"y_mm")/2;var pts=new List<TFlex.Drawing.Point>{new TFlex.Drawing.Point(-x,-y),new TFlex.Drawing.Point(x,-y),new TFlex.Drawing.Point(x,y),new TFlex.Drawing.Point(-x,y),new TFlex.Drawing.Point(-x,-y)};

@@ -1,0 +1,31 @@
+{
+  "operations": [
+    "create_block",
+    "create_cylinder",
+    "create_polygon_profile",
+    "extrude",
+    "boolean",
+    "save_document"
+  ],
+  "composition_patterns": [
+    "extrude_closed_polygon",
+    "exact_arc_flange",
+    "offset_bore",
+    "stepped_bore",
+    "internal_channel"
+  ],
+  "measurement": {
+    "body_count": 1,
+    "size_mm": [
+      117,
+      88,
+      80
+    ],
+    "volume_mm3": 159156.4929255021
+  },
+  "verification_scope": "Итоговые габариты и число тел подтверждены; независимая проверка всех элементов чертежа и произвольных параметров не проводилась.",
+  "source_hashes": {
+    "bridge\\Engineering.cs": "da338d5796bf7ef066a8ab89f8cbad048d35a60ebf17e19ea64da5f5d6f66215",
+    "scripts\\build-drawing-bracket.mjs": "d526de79fa508532f0bb3708d442655cf39b0abc2b0ed29e2da1430562faf6c0"
+  }
+}

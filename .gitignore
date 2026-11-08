@@ -45,3 +45,6 @@ __pycache__/
 *.pyc
 mcp/inventory.jsonl
 docs/inventory.json
+
+models/
+construction-logs/
