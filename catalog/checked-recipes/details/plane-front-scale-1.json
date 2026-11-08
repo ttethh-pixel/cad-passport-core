@@ -1,0 +1,182 @@
+{
+  "version": 1,
+  "id": "guide:plane-front:scale-1",
+  "title": "Базовая ориентированная плоскость Front — plane-front · масштаб 0.5",
+  "purpose": "Базовая ориентированная плоскость Front; вариант plane-front.",
+  "status": "observed_two_independent_runs",
+  "reviewed": false,
+  "direct_run_allowed": false,
+  "request_examples": [
+    "В собственном тестовом документе создай стандартную плоскость Front. Все линейные размеры исходного примера умножить на 0.5.",
+    "Нужен сценарий «Базовая ориентированная плоскость Front — plane-front». Последовательно: 1) создай стандартную плоскость Front. Все линейные размеры исходного примера умножить на 0.5."
+  ],
+  "parameters": [
+    {
+      "name": "result.plane",
+      "example": "Front",
+      "required": true,
+      "description": "Одна из шести стандартных ориентаций Workplane. В проверенном CAD17 нормали: Front +Y, Back -Y, Top +Z, Bottom -Z, Left +X, Right -X. Плоскость создаётся в системном начале, без произвольного переноса.",
+      "units": null
+    }
+  ],
+  "steps": [
+    {
+      "key": "result",
+      "id": "create_standard_plane",
+      "args": {
+        "plane": "Front"
+      },
+      "purpose_ru": "1. result / create_standard_plane: Создать ориентированную стандартную плоскость и проверить нормаль."
+    }
+  ],
+  "checks": {
+    "scope": "target:result; метрики узла/опоры/wire/surface,solid-объём неприменим",
+    "expected": {
+      "kind": "plane",
+      "normal": [
+        0,
+        1,
+        0
+      ],
+      "tolerance_direction": 0.000001
+    },
+    "oracle_formula": "Номинальные нормали именованной системы: Front=(0,1,0),Back=(0,−1,0),Top=(0,0,1),Bottom=(0,0,−1),Left=(1,0,0),Right=(−1,0,0). Сравнить n_measured·n_nominal≈1 и ||n_measured||≈1. Это опора, не материальная пластина.",
+    "observations": [
+      {
+        "pass": 1,
+        "before_save": {
+          "result_kind": "plane",
+          "body_count": null,
+          "volume_mm3": null,
+          "valid": true,
+          "normal": [
+            0,
+            1,
+            0
+          ],
+          "origin_mm": [
+            0,
+            0,
+            0
+          ],
+          "axis_x": [
+            0,
+            0,
+            1
+          ]
+        },
+        "after_open": {
+          "result_kind": "plane",
+          "body_count": null,
+          "volume_mm3": null,
+          "valid": true,
+          "normal": [
+            0,
+            1,
+            0
+          ],
+          "origin_mm": [
+            0,
+            0,
+            0
+          ],
+          "axis_x": [
+            0,
+            0,
+            1
+          ]
+        }
+      },
+      {
+        "pass": 2,
+        "before_save": {
+          "result_kind": "plane",
+          "body_count": null,
+          "volume_mm3": null,
+          "valid": true,
+          "normal": [
+            0,
+            1,
+            0
+          ],
+          "origin_mm": [
+            0,
+            0,
+            0
+          ],
+          "axis_x": [
+            0,
+            0,
+            1
+          ]
+        },
+        "after_open": {
+          "result_kind": "plane",
+          "body_count": null,
+          "volume_mm3": null,
+          "valid": true,
+          "normal": [
+            0,
+            1,
+            0
+          ],
+          "origin_mm": [
+            0,
+            0,
+            0
+          ],
+          "axis_x": [
+            0,
+            0,
+            1
+          ]
+        }
+      }
+    ]
+  },
+  "limitations": [
+    "Длины в мм, площади в мм², объёмы в мм³. Формула — математический эталон, не измерение CAD.",
+    "Только собственный изолированный документ. После каждой мутации обновлять revision всех ссылок из context; $step/$query — символические зависимости, а не рабочие CAD ID.",
+    "Исследовательский сценарий; успешность построения и геометрические проверки оцениваются отдельно. Только собственный изолированный документ и свежие ссылки после мутаций.",
+    "Два успешных эталонных прогона не подтверждают произвольные размеры и не устраняют ошибки длительного GUI-сеанса.",
+    "Это справочная карточка, а не одобренный исполняемый recipe:*; схемы операций перечитываются отдельно."
+  ],
+  "document_policy": "Продолжать закреплённый document_id. Исходный тест начинался в пустой детали; в рабочей модели адаптировать базовый шаг и учитывать существующие тела. Новый документ только по явной команде.",
+  "reference_policy": "$step/$query — символические зависимости. Подставлять реальные свежие refs из ответов. После каждой мутации обновлять revision; UUID не копировать из журналов.",
+  "source": {
+    "scene_id": "plane-front",
+    "matrix_scene_id": "matrix-6-2-scale-1",
+    "suite": "examples/coverage-0-construction.json",
+    "scale_factor": 0.5,
+    "operation_ids": [
+      "create_standard_plane"
+    ]
+  },
+  "evidence": {
+    "bridge_sha256": "639B231491582E400615263CA359F60DD69728EF4FFDC8D10D982A450759E367",
+    "tflex_version": "17.1.33.0",
+    "source_sha256": "48c0000d124b1f3bb8c44be9f672dfe61aa630dc58fe184280e67da087555501",
+    "artifact_sha256": [
+      "65b8f14d0bfa4b80ed49cd182f7a4301ec8fa6dbb4fc164c450849e8a8bbf8a6",
+      "9a98f5cc421357e497c5a3c2e321a62fb2c2a290ed075f0f9b36e2b16e4f4e46"
+    ],
+    "lifecycle_runs": 2,
+    "document_cycles": [
+      {
+        "pass": 1,
+        "created_document_id": "ed4da773-5306-4dfd-b43e-36ebd534c39b",
+        "reopened_document_id": "6c388e2d-f452-4eae-a841-3efa74bd6e36",
+        "source_closed": true,
+        "reopened_closed": true
+      },
+      {
+        "pass": 2,
+        "created_document_id": "a88976e7-7c0c-4a45-aa1a-cc7e29cd1c91",
+        "reopened_document_id": "fcbf2b84-92ff-47cd-8bc2-fe37d0bfa9f2",
+        "source_closed": true,
+        "reopened_closed": true
+      }
+    ],
+    "note": "Наблюдавшиеся успешные прогоны этой версии. Именованное принятие пакета не выполнено; ошибки остальных вариантов не удалены."
+  }
+}

@@ -1,0 +1,215 @@
+{
+  "version": 1,
+  "id": "guide:sphere-1:scale-1",
+  "title": "Шаровая деталь с контролем перенесённого центра — sphere-1 · масштаб 0.5",
+  "purpose": "Шаровая деталь с контролем перенесённого центра; вариант sphere-1.",
+  "status": "observed_two_independent_runs",
+  "reviewed": false,
+  "direct_run_allowed": false,
+  "request_examples": [
+    "В собственном тестовом документе создай шар диаметром 10 мм с центром [0,0,0]. Все линейные размеры исходного примера умножить на 0.5.",
+    "Нужен сценарий «Шаровая деталь с контролем перенесённого центра — sphere-1». Последовательно: 1) создай шар диаметром 10 мм с центром [0,0,0]. Все линейные размеры исходного примера умножить на 0.5."
+  ],
+  "parameters": [
+    {
+      "name": "result.diameter_mm",
+      "example": 5,
+      "required": true,
+      "description": "Полный диаметр сферы, мм; радиус равен diameter/2, объём π·diameter³/6.",
+      "units": "mm"
+    },
+    {
+      "name": "result.center_mm",
+      "example": [
+        0,
+        0,
+        0
+      ],
+      "required": true,
+      "description": "Мировой центр сферы [X,Y,Z], мм; границы по каждой оси center±diameter/2.",
+      "units": "mm"
+    }
+  ],
+  "steps": [
+    {
+      "key": "result",
+      "id": "create_sphere",
+      "args": {
+        "diameter_mm": 5,
+        "center_mm": [
+          0,
+          0,
+          0
+        ]
+      },
+      "purpose_ru": "1. result / create_sphere: Создать шар по полному диаметру и мировому центру."
+    }
+  ],
+  "checks": {
+    "scope": "target:result; итоговое solid-тело; также модель только при отсутствии других TopLevel-solid. Листовые профили/опоры не включать в solid-объём",
+    "expected": {
+      "kind": "solid",
+      "body_count": 1,
+      "volume_mm3": 65.44984694978736,
+      "min_mm": [
+        -2.5,
+        -2.5,
+        -2.5
+      ],
+      "max_mm": [
+        2.5,
+        2.5,
+        2.5
+      ],
+      "size_mm": [
+        5,
+        5,
+        5
+      ],
+      "tolerance_mm": 0.0005,
+      "tolerance_mm3": 0.00025
+    },
+    "oracle_formula": "D=diameter_mm,r=D/2,C=center_mm; V=4πr³/3=πD³/6; min/max=C∓[r,r,r],size=[D,D,D].",
+    "observations": [
+      {
+        "pass": 1,
+        "before_save": {
+          "result_kind": "solid",
+          "body_count": 1,
+          "volume_mm3": 65.44984694978737,
+          "valid": true,
+          "geometry_diagnostics": [],
+          "min_mm": [
+            -2.5,
+            -2.5,
+            -2.5
+          ],
+          "max_mm": [
+            2.5,
+            2.5,
+            2.5
+          ],
+          "size_mm": [
+            5,
+            5,
+            5
+          ]
+        },
+        "after_open": {
+          "result_kind": "solid",
+          "body_count": 1,
+          "volume_mm3": 65.44984694978737,
+          "valid": true,
+          "geometry_diagnostics": [],
+          "min_mm": [
+            -2.5,
+            -2.5,
+            -2.5
+          ],
+          "max_mm": [
+            2.5,
+            2.5,
+            2.5
+          ],
+          "size_mm": [
+            5,
+            5,
+            5
+          ]
+        }
+      },
+      {
+        "pass": 2,
+        "before_save": {
+          "result_kind": "solid",
+          "body_count": 1,
+          "volume_mm3": 65.44984694978737,
+          "valid": true,
+          "geometry_diagnostics": [],
+          "min_mm": [
+            -2.5,
+            -2.5,
+            -2.5
+          ],
+          "max_mm": [
+            2.5,
+            2.5,
+            2.5
+          ],
+          "size_mm": [
+            5,
+            5,
+            5
+          ]
+        },
+        "after_open": {
+          "result_kind": "solid",
+          "body_count": 1,
+          "volume_mm3": 65.44984694978737,
+          "valid": true,
+          "geometry_diagnostics": [],
+          "min_mm": [
+            -2.5,
+            -2.5,
+            -2.5
+          ],
+          "max_mm": [
+            2.5,
+            2.5,
+            2.5
+          ],
+          "size_mm": [
+            5,
+            5,
+            5
+          ]
+        }
+      }
+    ]
+  },
+  "limitations": [
+    "Длины в мм, площади в мм², объёмы в мм³. Формула — математический эталон, не измерение CAD.",
+    "Только собственный изолированный документ. После каждой мутации обновлять revision всех ссылок из context; $step/$query — символические зависимости, а не рабочие CAD ID.",
+    "Исследовательский сценарий; успешность построения и геометрические проверки оцениваются отдельно. Только собственный изолированный документ и свежие ссылки после мутаций.",
+    "Два успешных эталонных прогона не подтверждают произвольные размеры и не устраняют ошибки длительного GUI-сеанса.",
+    "Это справочная карточка, а не одобренный исполняемый recipe:*; схемы операций перечитываются отдельно."
+  ],
+  "document_policy": "Продолжать закреплённый document_id. Исходный тест начинался в пустой детали; в рабочей модели адаптировать базовый шаг и учитывать существующие тела. Новый документ только по явной команде.",
+  "reference_policy": "$step/$query — символические зависимости. Подставлять реальные свежие refs из ответов. После каждой мутации обновлять revision; UUID не копировать из журналов.",
+  "source": {
+    "scene_id": "sphere-1",
+    "matrix_scene_id": "matrix-1-0-scale-1",
+    "suite": "examples/coverage-4-family2.json",
+    "scale_factor": 0.5,
+    "operation_ids": [
+      "create_sphere"
+    ]
+  },
+  "evidence": {
+    "bridge_sha256": "639B231491582E400615263CA359F60DD69728EF4FFDC8D10D982A450759E367",
+    "tflex_version": "17.1.33.0",
+    "source_sha256": "c58ce9988bc923b0a8b60bc06782e7c6460f0ef639a1ac1654569c7cb1dafd8f",
+    "artifact_sha256": [
+      "14152fac4625295147f50d8b77cc9c49c34ee78df8a56339a60c828f3cba68db",
+      "8c844a871c03ed7d8ce3a6a4effc04fbf6885aac58262f71e43518bf21e3afd0"
+    ],
+    "lifecycle_runs": 2,
+    "document_cycles": [
+      {
+        "pass": 1,
+        "created_document_id": "702e59e0-88c8-42e9-8dc6-99c960ad2b53",
+        "reopened_document_id": "585fdfa2-4832-4ce5-80b8-5471dc41f161",
+        "source_closed": true,
+        "reopened_closed": true
+      },
+      {
+        "pass": 2,
+        "created_document_id": "74332222-ace8-4d7e-922f-866823f3a136",
+        "reopened_document_id": "3d66e94d-e85c-4f49-b9cd-72ddbe46a922",
+        "source_closed": true,
+        "reopened_closed": true
+      }
+    ],
+    "note": "Наблюдавшиеся успешные прогоны этой версии. Именованное принятие пакета не выполнено; ошибки остальных вариантов не удалены."
+  }
+}

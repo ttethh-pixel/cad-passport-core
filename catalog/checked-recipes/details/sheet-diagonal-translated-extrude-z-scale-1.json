@@ -1,0 +1,285 @@
+{
+  "version": 1,
+  "id": "guide:sheet-diagonal-translated-extrude-z:scale-1",
+  "title": "Листовая стенка выдавливанием диагонального отрезка — sheet-diagonal-translated-extrude-z · масштаб 0.5",
+  "purpose": "Листовая стенка выдавливанием диагонального отрезка; вариант sheet-diagonal-translated-extrude-z.",
+  "status": "observed_two_independent_runs",
+  "reviewed": false,
+  "direct_run_allowed": false,
+  "request_examples": [
+    "В собственном тестовом документе построй открытый путь по мировым точкам [[10,-20,30],[13,-16,30]] мм; протяни открытый путь в листовую поверхность на 2 мм по направлению от [10,-20,30] к [10,-20,31]. Все линейные размеры исходного примера умножить на 0.5.",
+    "Нужен сценарий «Листовая стенка выдавливанием диагонального отрезка — sheet-diagonal-translated-extrude-z». Последовательно: 1) построй открытый путь по мировым точкам [[10,-20,30],[13,-16,30]] мм; 2) протяни открытый путь в листовую поверхность на 2 мм по направлению от [10,-20,30] к [10,-20,31]. Все линейные размеры исходного примера умножить на 0.5."
+  ],
+  "parameters": [
+    {
+      "name": "path.points_mm",
+      "example": [
+        [
+          5,
+          -10,
+          15
+        ],
+        [
+          6.5,
+          -8,
+          15
+        ]
+      ],
+      "required": true,
+      "description": "Упорядоченные мировые точки [X,Y,Z], мм; минимум две. Между соседними точками строится прямой сегмент. Соседние точки и первая/последняя не должны совпадать: этот путь открыт. Фактическая длина читается из native wire, а не из числа точек.",
+      "units": "mm"
+    },
+    {
+      "name": "result.axis_start_mm",
+      "example": [
+        5,
+        -10,
+        15
+      ],
+      "required": true,
+      "description": "Первая мировая точка [X,Y,Z], мм. Вместе со второй задаёт ось/направление; точки должны различаться.",
+      "units": "mm"
+    },
+    {
+      "name": "result.axis_end_mm",
+      "example": [
+        5,
+        -10,
+        15.5
+      ],
+      "required": true,
+      "description": "Вторая мировая точка [X,Y,Z], мм. Разность end-start задаёт направление; расстояние между точками не задаёт глубину операции. Вектор задаёт направление выталкивания поверхности, но не переносит сам исходный путь.",
+      "units": "mm"
+    },
+    {
+      "name": "result.depth_mm",
+      "example": 1,
+      "required": true,
+      "description": "Положительная полная длина выталкивания, мм, отдельно от расстояния между точками направления. Thickness1=0: требуется настоящее листовое тело, а не тонкая твёрдая стенка. Площадь length·depth применима только при перпендикулярном направлении.",
+      "units": "mm"
+    }
+  ],
+  "steps": [
+    {
+      "key": "path",
+      "id": "create_polyline_path",
+      "args": {
+        "points_mm": [
+          [
+            5,
+            -10,
+            15
+          ],
+          [
+            6.5,
+            -8,
+            15
+          ]
+        ]
+      },
+      "purpose_ru": "1. path / create_polyline_path: Построить открытую цепь прямых сегментов по порядку мировых точек."
+    },
+    {
+      "key": "result",
+      "id": "extrude_curve_surface",
+      "args": {
+        "path_ref": {
+          "$step": "path"
+        },
+        "axis_start_mm": [
+          5,
+          -10,
+          15
+        ],
+        "axis_end_mm": [
+          5,
+          -10,
+          15.5
+        ],
+        "depth_mm": 1
+      },
+      "purpose_ru": "2. result / extrude_curve_surface: Протянуть открытую кривую вдоль явного направления и получить поверхность, а не тонкий solid."
+    }
+  ],
+  "checks": {
+    "scope": "target:result; метрики узла/опоры/wire/surface,solid-объём неприменим",
+    "expected": {
+      "kind": "surface",
+      "surface_count": 1,
+      "area_mm2": 2.5,
+      "min_mm": [
+        5,
+        -10,
+        15
+      ],
+      "max_mm": [
+        6.5,
+        -8,
+        16
+      ],
+      "size_mm": [
+        1.5,
+        2,
+        1
+      ],
+      "tolerance_mm": 0.0005,
+      "tolerance_mm2": 0.0005
+    },
+    "oracle_formula": "v=P1−P0 по points_mm пути,d=normalize(axis_end_mm−axis_start_mm),H=depth_mm; A=H·||v×d||. Здесь v⊥d,поэтому A=H·||v||. Bbox — экстремумы P0,P1,P0+Hd,P1+Hd. Solid-объём отсутствует.",
+    "observations": [
+      {
+        "pass": 1,
+        "before_save": {
+          "result_kind": "surface",
+          "body_count": null,
+          "volume_mm3": null,
+          "valid": true,
+          "surface_count": 1,
+          "wire_count": 0,
+          "min_mm": [
+            5,
+            -10,
+            15
+          ],
+          "max_mm": [
+            6.500000000000001,
+            -8,
+            16
+          ],
+          "size_mm": [
+            1.5000000000000009,
+            2,
+            1
+          ],
+          "area_mm2": 2.500000000000002,
+          "geometry_diagnostics": []
+        },
+        "after_open": {
+          "result_kind": "surface",
+          "body_count": null,
+          "volume_mm3": null,
+          "valid": true,
+          "surface_count": 1,
+          "wire_count": 0,
+          "min_mm": [
+            5,
+            -10,
+            15
+          ],
+          "max_mm": [
+            6.500000000000001,
+            -8,
+            16
+          ],
+          "size_mm": [
+            1.5000000000000009,
+            2,
+            1
+          ],
+          "area_mm2": 2.500000000000002,
+          "geometry_diagnostics": []
+        }
+      },
+      {
+        "pass": 2,
+        "before_save": {
+          "result_kind": "surface",
+          "body_count": null,
+          "volume_mm3": null,
+          "valid": true,
+          "surface_count": 1,
+          "wire_count": 0,
+          "min_mm": [
+            5,
+            -10,
+            15
+          ],
+          "max_mm": [
+            6.500000000000001,
+            -8,
+            16
+          ],
+          "size_mm": [
+            1.5000000000000009,
+            2,
+            1
+          ],
+          "area_mm2": 2.500000000000002,
+          "geometry_diagnostics": []
+        },
+        "after_open": {
+          "result_kind": "surface",
+          "body_count": null,
+          "volume_mm3": null,
+          "valid": true,
+          "surface_count": 1,
+          "wire_count": 0,
+          "min_mm": [
+            5,
+            -10,
+            15
+          ],
+          "max_mm": [
+            6.500000000000001,
+            -8,
+            16
+          ],
+          "size_mm": [
+            1.5000000000000009,
+            2,
+            1
+          ],
+          "area_mm2": 2.500000000000002,
+          "geometry_diagnostics": []
+        }
+      }
+    ]
+  },
+  "limitations": [
+    "Длины в мм, площади в мм², объёмы в мм³. Формула — математический эталон, не измерение CAD.",
+    "Только собственный изолированный документ. После каждой мутации обновлять revision всех ссылок из context; $step/$query — символические зависимости, а не рабочие CAD ID.",
+    "Четыре угла описывают только один прямой сегмент. Для ломаной суммировать площади по сегментам и проверять наложения.",
+    "Исследовательский сценарий; успешность построения и геометрические проверки оцениваются отдельно. Только собственный изолированный документ и свежие ссылки после мутаций.",
+    "Два успешных эталонных прогона не подтверждают произвольные размеры и не устраняют ошибки длительного GUI-сеанса.",
+    "Это справочная карточка, а не одобренный исполняемый recipe:*; схемы операций перечитываются отдельно."
+  ],
+  "document_policy": "Продолжать закреплённый document_id. Исходный тест начинался в пустой детали; в рабочей модели адаптировать базовый шаг и учитывать существующие тела. Новый документ только по явной команде.",
+  "reference_policy": "$step/$query — символические зависимости. Подставлять реальные свежие refs из ответов. После каждой мутации обновлять revision; UUID не копировать из журналов.",
+  "source": {
+    "scene_id": "sheet-diagonal-translated-extrude-z",
+    "matrix_scene_id": "matrix-5-5-scale-1",
+    "suite": "examples/coverage-5-family3.json",
+    "scale_factor": 0.5,
+    "operation_ids": [
+      "create_polyline_path",
+      "extrude_curve_surface"
+    ]
+  },
+  "evidence": {
+    "bridge_sha256": "639B231491582E400615263CA359F60DD69728EF4FFDC8D10D982A450759E367",
+    "tflex_version": "17.1.33.0",
+    "source_sha256": "48c0000d124b1f3bb8c44be9f672dfe61aa630dc58fe184280e67da087555501",
+    "artifact_sha256": [
+      "d48e9906c0573a2a7d3bfb474e503c2fc9e98fd42e0c2f8bf7eaea82db3424da",
+      "aa9757dd6d1412379753b528dbc070efed3023e5677072c6fe7afd79784b8a49"
+    ],
+    "lifecycle_runs": 2,
+    "document_cycles": [
+      {
+        "pass": 1,
+        "created_document_id": "0a328327-4b55-4922-b57a-00827aa2499e",
+        "reopened_document_id": "f5c6f865-3012-4503-82c4-85e1ab0058f6",
+        "source_closed": true,
+        "reopened_closed": true
+      },
+      {
+        "pass": 2,
+        "created_document_id": "60e2edb3-8d2e-41d2-97f1-fe196bbb4ae7",
+        "reopened_document_id": "78f0cf72-458c-4580-a218-2a9ed7779421",
+        "source_closed": true,
+        "reopened_closed": true
+      }
+    ],
+    "note": "Наблюдавшиеся успешные прогоны этой версии. Именованное принятие пакета не выполнено; ошибки остальных вариантов не удалены."
+  }
+}

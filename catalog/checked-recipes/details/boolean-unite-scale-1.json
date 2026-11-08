@@ -1,0 +1,324 @@
+{
+  "version": 1,
+  "id": "guide:boolean-unite:scale-1",
+  "title": "Соединение перекрывающихся прямоугольных заготовок — boolean-unite · масштаб 0.5",
+  "purpose": "Соединение перекрывающихся прямоугольных заготовок; вариант boolean-unite.",
+  "status": "observed_two_independent_runs",
+  "reviewed": false,
+  "direct_run_allowed": false,
+  "request_examples": [
+    "В собственном тестовом документе создай блок 4 × 4 × 4 мм, центр [0,0,0]; создай блок 4 × 4 × 4 мм, центр [2,0,0]; объедини построенные тела с учётом их фактического перекрытия. Все линейные размеры исходного примера умножить на 0.5.",
+    "Нужен сценарий «Соединение перекрывающихся прямоугольных заготовок — boolean-unite». Последовательно: 1) создай блок 4 × 4 × 4 мм, центр [0,0,0]; 2) создай блок 4 × 4 × 4 мм, центр [2,0,0]; 3) объедини построенные тела с учётом их фактического перекрытия. Все линейные размеры исходного примера умножить на 0.5."
+  ],
+  "parameters": [
+    {
+      "name": "a.x_mm",
+      "example": 2,
+      "required": true,
+      "description": "Полный размер блока вдоль мировой X, мм, не половина размера.",
+      "units": "mm"
+    },
+    {
+      "name": "a.y_mm",
+      "example": 2,
+      "required": true,
+      "description": "Полный размер блока вдоль мировой Y, мм.",
+      "units": "mm"
+    },
+    {
+      "name": "a.z_mm",
+      "example": 2,
+      "required": true,
+      "description": "Полный размер блока вдоль мировой Z, мм; внутреннее деление для симметричного API-параметра выполняет строитель.",
+      "units": "mm"
+    },
+    {
+      "name": "a.center_mm",
+      "example": [
+        0,
+        0,
+        0
+      ],
+      "required": false,
+      "description": "Мировой центр блока [X,Y,Z], мм; границы по каждой оси center±соответствующий полный размер/2. Без поля используется [0,0,0].",
+      "units": "mm"
+    },
+    {
+      "name": "a.name",
+      "example": "a",
+      "required": false,
+      "description": "Имя создаваемой операции/объекта в дереве CAD. Без значения строитель генерирует имя; это не путь файла и не стабильный идентификатор ссылки.",
+      "units": null
+    },
+    {
+      "name": "b.x_mm",
+      "example": 2,
+      "required": true,
+      "description": "Полный размер блока вдоль мировой X, мм, не половина размера.",
+      "units": "mm"
+    },
+    {
+      "name": "b.y_mm",
+      "example": 2,
+      "required": true,
+      "description": "Полный размер блока вдоль мировой Y, мм.",
+      "units": "mm"
+    },
+    {
+      "name": "b.z_mm",
+      "example": 2,
+      "required": true,
+      "description": "Полный размер блока вдоль мировой Z, мм; внутреннее деление для симметричного API-параметра выполняет строитель.",
+      "units": "mm"
+    },
+    {
+      "name": "b.center_mm",
+      "example": [
+        1,
+        0,
+        0
+      ],
+      "required": false,
+      "description": "Мировой центр блока [X,Y,Z], мм; границы по каждой оси center±соответствующий полный размер/2. Без поля используется [0,0,0].",
+      "units": "mm"
+    },
+    {
+      "name": "b.name",
+      "example": "b",
+      "required": false,
+      "description": "Имя создаваемой операции/объекта в дереве CAD. Без значения строитель генерирует имя; это не путь файла и не стабильный идентификатор ссылки.",
+      "units": null
+    },
+    {
+      "name": "result.type",
+      "example": "Unite",
+      "required": true,
+      "description": "Unite объединяет target и tool; Subtract вычитает tool из target; Intersect оставляет их пересечение. Непересекающиеся тела могут дать другой счёт тел или пустой результат — проверять native геометрию.",
+      "units": null
+    },
+    {
+      "name": "result.name",
+      "example": "result",
+      "required": false,
+      "description": "Имя создаваемой операции/объекта в дереве CAD. Без значения строитель генерирует имя; это не путь файла и не стабильный идентификатор ссылки.",
+      "units": null
+    }
+  ],
+  "steps": [
+    {
+      "key": "a",
+      "id": "create_block",
+      "args": {
+        "x_mm": 2,
+        "y_mm": 2,
+        "z_mm": 2,
+        "center_mm": [
+          0,
+          0,
+          0
+        ],
+        "name": "a"
+      },
+      "purpose_ru": "1. a / create_block: Создать материальную прямоугольную заготовку заданных полных размеров."
+    },
+    {
+      "key": "b",
+      "id": "create_block",
+      "args": {
+        "x_mm": 2,
+        "y_mm": 2,
+        "z_mm": 2,
+        "center_mm": [
+          1,
+          0,
+          0
+        ],
+        "name": "b"
+      },
+      "purpose_ru": "2. b / create_block: Создать материальную прямоугольную заготовку заданных полных размеров."
+    },
+    {
+      "key": "result",
+      "id": "boolean",
+      "args": {
+        "target_ref": {
+          "$step": "a"
+        },
+        "tool_ref": {
+          "$step": "b"
+        },
+        "type": "Unite",
+        "name": "result"
+      },
+      "purpose_ru": "3. result / boolean: Обработать именно пересечение заготовок, не прибавляя поглощённые инструменты повторно."
+    }
+  ],
+  "checks": {
+    "scope": "target:result; итоговое solid-тело; также модель только при отсутствии других TopLevel-solid. Листовые профили/опоры не включать в solid-объём",
+    "expected": {
+      "body_count": 1,
+      "size_mm": [
+        3,
+        2,
+        2
+      ],
+      "volume_mm3": 12,
+      "min_mm": [
+        -1,
+        -1,
+        -1
+      ],
+      "max_mm": [
+        2,
+        1,
+        1
+      ],
+      "tolerance_mm": 0.0005,
+      "tolerance_mm3": 0.000375
+    },
+    "oracle_formula": "Для каждого блока i: li=Ci−Si/2,ui=Ci+Si/2,Vi=SiX·SiY·SiZ. Пересечение: lI=max(lA,lB),uI=min(uA,uB),VI=∏j max(0,uIj−lIj). Unite: V=VA+VB−VI,bbox=[min(lA,lB),max(uA,uB)]. Intersect: V=VI,bbox=[lI,uI]. Subtract: V=VA−VI; здесь B перекрывает всю ширину YZ и правую часть A, поэтому bbox=[lA,(lBx,uAy,uAz)].",
+    "observations": [
+      {
+        "pass": 1,
+        "before_save": {
+          "body_count": 1,
+          "volume_mm3": 12,
+          "min_mm": [
+            -1,
+            -1,
+            -1
+          ],
+          "max_mm": [
+            2,
+            1,
+            1
+          ],
+          "size_mm": [
+            3,
+            2,
+            2
+          ],
+          "valid": true,
+          "geometry_diagnostics": [],
+          "result_kind": "solid"
+        },
+        "after_open": {
+          "body_count": 1,
+          "volume_mm3": 12,
+          "min_mm": [
+            -1,
+            -1,
+            -1
+          ],
+          "max_mm": [
+            2,
+            1,
+            1
+          ],
+          "size_mm": [
+            3,
+            2,
+            2
+          ],
+          "valid": true,
+          "geometry_diagnostics": [],
+          "result_kind": "solid"
+        }
+      },
+      {
+        "pass": 2,
+        "before_save": {
+          "body_count": 1,
+          "volume_mm3": 12,
+          "min_mm": [
+            -1,
+            -1,
+            -1
+          ],
+          "max_mm": [
+            2,
+            1,
+            1
+          ],
+          "size_mm": [
+            3,
+            2,
+            2
+          ],
+          "valid": true,
+          "geometry_diagnostics": [],
+          "result_kind": "solid"
+        },
+        "after_open": {
+          "body_count": 1,
+          "volume_mm3": 12,
+          "min_mm": [
+            -1,
+            -1,
+            -1
+          ],
+          "max_mm": [
+            2,
+            1,
+            1
+          ],
+          "size_mm": [
+            3,
+            2,
+            2
+          ],
+          "valid": true,
+          "geometry_diagnostics": [],
+          "result_kind": "solid"
+        }
+      }
+    ]
+  },
+  "limitations": [
+    "Длины в мм, площади в мм², объёмы в мм³. Формула — математический эталон, не измерение CAD.",
+    "Только собственный изолированный документ. После каждой мутации обновлять revision всех ссылок из context; $step/$query — символические зависимости, а не рабочие CAD ID.",
+    "Формула bbox вычитания относится к полному перекрытию YZ в этих входах. До Boolean два TopLevel-solid; после измерять result и не прибавлять поглощённые операнды.",
+    "Исследовательский сценарий; успешность построения и геометрические проверки оцениваются отдельно. Только собственный изолированный документ и свежие ссылки после мутаций.",
+    "Два успешных эталонных прогона не подтверждают произвольные размеры и не устраняют ошибки длительного GUI-сеанса.",
+    "Это справочная карточка, а не одобренный исполняемый recipe:*; схемы операций перечитываются отдельно."
+  ],
+  "document_policy": "Продолжать закреплённый document_id. Исходный тест начинался в пустой детали; в рабочей модели адаптировать базовый шаг и учитывать существующие тела. Новый документ только по явной команде.",
+  "reference_policy": "$step/$query — символические зависимости. Подставлять реальные свежие refs из ответов. После каждой мутации обновлять revision; UUID не копировать из журналов.",
+  "source": {
+    "scene_id": "boolean-unite",
+    "matrix_scene_id": "matrix-0-9-scale-1",
+    "suite": "examples/coverage-1-primitives.json",
+    "scale_factor": 0.5,
+    "operation_ids": [
+      "create_block",
+      "boolean"
+    ]
+  },
+  "evidence": {
+    "bridge_sha256": "639B231491582E400615263CA359F60DD69728EF4FFDC8D10D982A450759E367",
+    "tflex_version": "17.1.33.0",
+    "source_sha256": "48c0000d124b1f3bb8c44be9f672dfe61aa630dc58fe184280e67da087555501",
+    "artifact_sha256": [
+      "b64dd7ed4cb78e9e4187c4b7ea2dfc12f6a55fad71e53fcc36e58ce3e9695c51",
+      "7321cde0adf460c8139e4068e0950ae54624ad34a8a1ffdd57c98151dd7930b2"
+    ],
+    "lifecycle_runs": 2,
+    "document_cycles": [
+      {
+        "pass": 1,
+        "created_document_id": "5cd9f444-f3dc-42de-85fe-ff459ec4af25",
+        "reopened_document_id": "7b3bab77-ccdd-46a0-97b3-b19f77944d5b",
+        "source_closed": true,
+        "reopened_closed": true
+      },
+      {
+        "pass": 2,
+        "created_document_id": "d53e98c4-76bc-487e-9e4c-7bb093ac3734",
+        "reopened_document_id": "bbf658c2-ee59-46b0-8391-d193b3f55214",
+        "source_closed": true,
+        "reopened_closed": true
+      }
+    ],
+    "note": "Наблюдавшиеся успешные прогоны этой версии. Именованное принятие пакета не выполнено; ошибки остальных вариантов не удалены."
+  }
+}

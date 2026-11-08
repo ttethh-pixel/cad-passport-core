@@ -1,0 +1,149 @@
+{
+  "version": 1,
+  "id": "guide:node-1:scale-0",
+  "title": "Опорная точка для позиционирования детали — node-1 · масштаб 1",
+  "purpose": "Опорная точка для позиционирования детали; вариант node-1.",
+  "status": "observed_two_independent_runs",
+  "reviewed": false,
+  "direct_run_allowed": false,
+  "request_examples": [
+    "В собственном тестовом документе создай 3D-узел в точке [1,2,3] мм.",
+    "Нужен сценарий «Опорная точка для позиционирования детали — node-1». Последовательно: 1) создай 3D-узел в точке [1,2,3] мм."
+  ],
+  "parameters": [
+    {
+      "name": "result.position_mm",
+      "example": [
+        1,
+        2,
+        3
+      ],
+      "required": true,
+      "description": "Мировые координаты нового CoordinateNode3D [X,Y,Z], мм; это абсолютная точка модели, а не перенос от предыдущего узла.",
+      "units": "mm"
+    }
+  ],
+  "steps": [
+    {
+      "key": "result",
+      "id": "create_node",
+      "args": {
+        "position_mm": [
+          1,
+          2,
+          3
+        ]
+      },
+      "purpose_ru": "1. result / create_node: Задать абсолютную мировую опорную точку."
+    }
+  ],
+  "checks": {
+    "scope": "target:result; метрики узла/опоры/wire/surface,solid-объём неприменим",
+    "expected": {
+      "kind": "node",
+      "point_mm": [
+        1,
+        2,
+        3
+      ]
+    },
+    "oracle_formula": "P_world=position_mm; ошибка=||P_measured−P_world||. Solid-объём и площадь для узла неприменимы.",
+    "observations": [
+      {
+        "pass": 1,
+        "before_save": {
+          "result_kind": "node",
+          "body_count": null,
+          "volume_mm3": null,
+          "valid": true,
+          "point_mm": [
+            1,
+            2,
+            3
+          ]
+        },
+        "after_open": {
+          "result_kind": "node",
+          "body_count": null,
+          "volume_mm3": null,
+          "valid": true,
+          "point_mm": [
+            1,
+            2,
+            3
+          ]
+        }
+      },
+      {
+        "pass": 2,
+        "before_save": {
+          "result_kind": "node",
+          "body_count": null,
+          "volume_mm3": null,
+          "valid": true,
+          "point_mm": [
+            1,
+            2,
+            3
+          ]
+        },
+        "after_open": {
+          "result_kind": "node",
+          "body_count": null,
+          "volume_mm3": null,
+          "valid": true,
+          "point_mm": [
+            1,
+            2,
+            3
+          ]
+        }
+      }
+    ]
+  },
+  "limitations": [
+    "Длины в мм, площади в мм², объёмы в мм³. Формула — математический эталон, не измерение CAD.",
+    "Только собственный изолированный документ. После каждой мутации обновлять revision всех ссылок из context; $step/$query — символические зависимости, а не рабочие CAD ID.",
+    "Исследовательский сценарий; успешность построения и геометрические проверки оцениваются отдельно. Только собственный изолированный документ и свежие ссылки после мутаций.",
+    "Два успешных эталонных прогона не подтверждают произвольные размеры и не устраняют ошибки длительного GUI-сеанса.",
+    "Это справочная карточка, а не одобренный исполняемый recipe:*; схемы операций перечитываются отдельно."
+  ],
+  "document_policy": "Продолжать закреплённый document_id. Исходный тест начинался в пустой детали; в рабочей модели адаптировать базовый шаг и учитывать существующие тела. Новый документ только по явной команде.",
+  "reference_policy": "$step/$query — символические зависимости. Подставлять реальные свежие refs из ответов. После каждой мутации обновлять revision; UUID не копировать из журналов.",
+  "source": {
+    "scene_id": "node-1",
+    "matrix_scene_id": "matrix-6-0-scale-0",
+    "suite": "examples/coverage-0-construction.json",
+    "scale_factor": 1,
+    "operation_ids": [
+      "create_node"
+    ]
+  },
+  "evidence": {
+    "bridge_sha256": "639B231491582E400615263CA359F60DD69728EF4FFDC8D10D982A450759E367",
+    "tflex_version": "17.1.33.0",
+    "source_sha256": "c58ce9988bc923b0a8b60bc06782e7c6460f0ef639a1ac1654569c7cb1dafd8f",
+    "artifact_sha256": [
+      "ca8019c34993342a52bb61a624ca2d28a66c76bc429ae3fb12de42b014adf8f1",
+      "e6b3942abd698b1093f8bbda0daa9a351cb79c1d49cbed1e97a2337ff03c9ab8"
+    ],
+    "lifecycle_runs": 2,
+    "document_cycles": [
+      {
+        "pass": 1,
+        "created_document_id": "04a1308b-bde8-4bcd-a10b-554cc1252aa3",
+        "reopened_document_id": "9f96faca-540f-4394-91f1-7d6ce0a93827",
+        "source_closed": true,
+        "reopened_closed": true
+      },
+      {
+        "pass": 2,
+        "created_document_id": "734b20af-8190-4da8-82fc-8a7391520d69",
+        "reopened_document_id": "cf409d0a-a74a-4d27-805c-d41008bf5be2",
+        "source_closed": true,
+        "reopened_closed": true
+      }
+    ],
+    "note": "Наблюдавшиеся успешные прогоны этой версии. Именованное принятие пакета не выполнено; ошибки остальных вариантов не удалены."
+  }
+}

@@ -61,7 +61,12 @@ function Write-AssistantIni([string]$Path, [string]$Text, $Format) {
     [IO.File]::WriteAllBytes($Path, $body)
 }
 
-function Get-AssistantHash([string]$Path) { return (Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash }
+function Get-AssistantHash([string]$Path) {
+    $stream = [IO.File]::OpenRead($Path)
+    $provider = [Security.Cryptography.SHA256]::Create()
+    try { return [BitConverter]::ToString($provider.ComputeHash($stream)).Replace('-', '') }
+    finally { $provider.Dispose(); $stream.Dispose() }
+}
 
 function Save-AssistantManifest([string]$Path, $Value) {
     [IO.File]::WriteAllText($Path, ($Value | ConvertTo-Json -Depth 12), (New-Object Text.UTF8Encoding($false)))

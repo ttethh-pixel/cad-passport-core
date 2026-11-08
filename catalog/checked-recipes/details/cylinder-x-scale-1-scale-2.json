@@ -1,0 +1,238 @@
+{
+  "version": 1,
+  "id": "guide:cylinder-x-scale-1:scale-2",
+  "title": "Цилиндрическая заготовка с контролем осевой высоты — cylinder-x-scale-1 · масштаб 2",
+  "purpose": "Цилиндрическая заготовка с контролем осевой высоты; вариант cylinder-x-scale-1.",
+  "status": "observed_two_independent_runs",
+  "reviewed": false,
+  "direct_run_allowed": false,
+  "request_examples": [
+    "В собственном тестовом документе создай цилиндр диаметром 2 мм и полной высотой 3 мм по оси X, центр [10,20,30]. Все линейные размеры исходного примера умножить на 2.",
+    "Нужен сценарий «Цилиндрическая заготовка с контролем осевой высоты — cylinder-x-scale-1». Последовательно: 1) создай цилиндр диаметром 2 мм и полной высотой 3 мм по оси X, центр [10,20,30]. Все линейные размеры исходного примера умножить на 2."
+  ],
+  "parameters": [
+    {
+      "name": "body.diameter_mm",
+      "example": 4,
+      "required": true,
+      "description": "Полный наружный диаметр цилиндра, мм; радиус равен diameter/2.",
+      "units": "mm"
+    },
+    {
+      "name": "body.height_mm",
+      "example": 6,
+      "required": true,
+      "description": "Полная длина цилиндра вдоль выбранной оси, мм; строится симметрично относительно center.",
+      "units": "mm"
+    },
+    {
+      "name": "body.axis",
+      "example": "X",
+      "required": false,
+      "description": "Глобальная ось цилиндра X, Y или Z; по умолчанию Z. height задаёт размер вдоль этой оси, diameter — поперёк.",
+      "units": null
+    },
+    {
+      "name": "body.center_mm",
+      "example": [
+        20,
+        40,
+        60
+      ],
+      "required": false,
+      "description": "Мировой центр симметричного цилиндра [X,Y,Z], мм, не центр одного торца. Без поля [0,0,0].",
+      "units": "mm"
+    },
+    {
+      "name": "body.name",
+      "example": "body",
+      "required": false,
+      "description": "Имя создаваемой операции/объекта в дереве CAD. Без значения строитель генерирует имя; это не путь файла и не стабильный идентификатор ссылки.",
+      "units": null
+    }
+  ],
+  "steps": [
+    {
+      "key": "body",
+      "id": "create_cylinder",
+      "args": {
+        "diameter_mm": 4,
+        "height_mm": 6,
+        "axis": "X",
+        "center_mm": [
+          20,
+          40,
+          60
+        ],
+        "name": "body"
+      },
+      "purpose_ru": "1. body / create_cylinder: Создать цилиндр по диаметру, полной высоте, центру и мировой оси."
+    }
+  ],
+  "checks": {
+    "scope": "target:body; итоговое solid-тело; также модель только при отсутствии других TopLevel-solid. Листовые профили/опоры не включать в solid-объём",
+    "expected": {
+      "body_count": 1,
+      "size_mm": [
+        6,
+        4,
+        4
+      ],
+      "volume_mm3": 75.39822368615503,
+      "min_mm": [
+        17,
+        38,
+        58
+      ],
+      "max_mm": [
+        23,
+        42,
+        62
+      ],
+      "tolerance_mm": 0.002,
+      "tolerance_mm3": 0.024
+    },
+    "oracle_formula": "D=diameter_mm,H=height_mm,C=center_mm (при отсутствии [0,0,0]); V=πD²H/4; size: axis X→[H,D,D],Y→[D,H,D],Z→[D,D,H]; min/max=C∓size/2.",
+    "observations": [
+      {
+        "pass": 1,
+        "before_save": {
+          "body_count": 1,
+          "volume_mm3": 75.39822368615503,
+          "min_mm": [
+            17,
+            38,
+            57.99999999999999
+          ],
+          "max_mm": [
+            23,
+            42,
+            62
+          ],
+          "size_mm": [
+            6,
+            4,
+            4.000000000000007
+          ],
+          "valid": true,
+          "geometry_diagnostics": [],
+          "result_kind": "solid"
+        },
+        "after_open": {
+          "body_count": 1,
+          "volume_mm3": 75.39822368615503,
+          "min_mm": [
+            17,
+            38,
+            57.99999999999999
+          ],
+          "max_mm": [
+            23,
+            42,
+            62
+          ],
+          "size_mm": [
+            6,
+            4,
+            4.000000000000007
+          ],
+          "valid": true,
+          "geometry_diagnostics": [],
+          "result_kind": "solid"
+        }
+      },
+      {
+        "pass": 2,
+        "before_save": {
+          "body_count": 1,
+          "volume_mm3": 75.39822368615503,
+          "min_mm": [
+            17,
+            38,
+            57.99999999999999
+          ],
+          "max_mm": [
+            23,
+            42,
+            62
+          ],
+          "size_mm": [
+            6,
+            4,
+            4.000000000000007
+          ],
+          "valid": true,
+          "geometry_diagnostics": [],
+          "result_kind": "solid"
+        },
+        "after_open": {
+          "body_count": 1,
+          "volume_mm3": 75.39822368615503,
+          "min_mm": [
+            17,
+            38,
+            57.99999999999999
+          ],
+          "max_mm": [
+            23,
+            42,
+            62
+          ],
+          "size_mm": [
+            6,
+            4,
+            4.000000000000007
+          ],
+          "valid": true,
+          "geometry_diagnostics": [],
+          "result_kind": "solid"
+        }
+      }
+    ]
+  },
+  "limitations": [
+    "Длины в мм, площади в мм², объёмы в мм³. Формула — математический эталон, не измерение CAD.",
+    "Только собственный изолированный документ. После каждой мутации обновлять revision всех ссылок из context; $step/$query — символические зависимости, а не рабочие CAD ID.",
+    "Исследовательский сценарий; успешность построения и геометрические проверки оцениваются отдельно. Только собственный изолированный документ и свежие ссылки после мутаций.",
+    "Два успешных эталонных прогона не подтверждают произвольные размеры и не устраняют ошибки длительного GUI-сеанса.",
+    "Это справочная карточка, а не одобренный исполняемый recipe:*; схемы операций перечитываются отдельно."
+  ],
+  "document_policy": "Продолжать закреплённый document_id. Исходный тест начинался в пустой детали; в рабочей модели адаптировать базовый шаг и учитывать существующие тела. Новый документ только по явной команде.",
+  "reference_policy": "$step/$query — символические зависимости. Подставлять реальные свежие refs из ответов. После каждой мутации обновлять revision; UUID не копировать из журналов.",
+  "source": {
+    "scene_id": "cylinder-x-scale-1",
+    "matrix_scene_id": "matrix-0-3-scale-2",
+    "suite": "examples/coverage-1-primitives.json",
+    "scale_factor": 2,
+    "operation_ids": [
+      "create_cylinder"
+    ]
+  },
+  "evidence": {
+    "bridge_sha256": "639B231491582E400615263CA359F60DD69728EF4FFDC8D10D982A450759E367",
+    "tflex_version": "17.1.33.0",
+    "source_sha256": "48c0000d124b1f3bb8c44be9f672dfe61aa630dc58fe184280e67da087555501",
+    "artifact_sha256": [
+      "8949c463c0214dc42cc6b0f8ded1aa6ddd851f9d30776accad60fe442e9cf159",
+      "61624fd8dc5c52d63f2d591a5786a271dbb5214129e940dad47f418ba37987f3"
+    ],
+    "lifecycle_runs": 2,
+    "document_cycles": [
+      {
+        "pass": 1,
+        "created_document_id": "1162df44-b2e1-4e39-abbd-c20b91895302",
+        "reopened_document_id": "78d89379-e1ce-4df3-9a5e-7d714854f5ee",
+        "source_closed": true,
+        "reopened_closed": true
+      },
+      {
+        "pass": 2,
+        "created_document_id": "70b42e22-5256-4e95-9a2b-26f5141a9111",
+        "reopened_document_id": "1b37b1ad-6cff-425c-814c-4f55f387f86a",
+        "source_closed": true,
+        "reopened_closed": true
+      }
+    ],
+    "note": "Наблюдавшиеся успешные прогоны этой версии. Именованное принятие пакета не выполнено; ошибки остальных вариантов не удалены."
+  }
+}

@@ -1,0 +1,2 @@
+# Recipe detail digests must survive Windows/Linux checkout unchanged.
+catalog/checked-recipes/** text eol=lf

@@ -1,0 +1,990 @@
+{
+  "version": 1,
+  "synonym_groups": [
+    [
+      "выдавливание",
+      "выдавить",
+      "выдавить контур",
+      "экструзия",
+      "extrude",
+      "extrusion"
+    ],
+    [
+      "многоугольник",
+      "многоугольный профиль",
+      "polygon",
+      "polygon profile"
+    ],
+    [
+      "сложный контур",
+      "произвольный профиль",
+      "нестандартный профиль",
+      "custom profile",
+      "complex contour"
+    ],
+    [
+      "замкнутый контур",
+      "замкнутый профиль",
+      "closed contour",
+      "closed profile"
+    ],
+    [
+      "профиль из отрезков",
+      "прямолинейный контур",
+      "линейный контур",
+      "straight segments",
+      "line-segment profile"
+    ],
+    [
+      "вогнутый контур",
+      "вогнутый многоугольник",
+      "concave polygon",
+      "concave contour"
+    ],
+    [
+      "Г-образный",
+      "Г образный",
+      "L-образный",
+      "L образный",
+      "L-shaped",
+      "L section"
+    ],
+    [
+      "прямоугольник",
+      "прямоугольный профиль",
+      "rectangle",
+      "rectangular profile"
+    ],
+    [
+      "параллелепипед",
+      "прямоугольный блок",
+      "брусок",
+      "cuboid",
+      "rectangular block"
+    ],
+    [
+      "цилиндр",
+      "цилиндрическая заготовка",
+      "cylinder",
+      "cylindrical blank"
+    ],
+    [
+      "конус",
+      "усечённый конус",
+      "конический переход",
+      "cone",
+      "conical frustum"
+    ],
+    [
+      "сфера",
+      "шар",
+      "sphere",
+      "ball"
+    ],
+    [
+      "тор",
+      "тороид",
+      "кольцевая трубка",
+      "torus",
+      "toroid"
+    ],
+    [
+      "объединение тел",
+      "объединить тела",
+      "булево объединение",
+      "boolean union",
+      "unite"
+    ],
+    [
+      "вычитание тел",
+      "вычесть инструмент",
+      "булево вычитание",
+      "boolean difference",
+      "subtract"
+    ],
+    [
+      "пересечение тел",
+      "общая часть тел",
+      "boolean intersection",
+      "intersect"
+    ],
+    [
+      "сквозное отверстие",
+      "сквозной канал",
+      "through hole"
+    ],
+    [
+      "глухое отверстие",
+      "несквозное отверстие",
+      "blind hole"
+    ],
+    [
+      "скругление кромки",
+      "сопряжение ребра",
+      "галтель",
+      "fillet",
+      "edge rounding"
+    ],
+    [
+      "фаска",
+      "снять кромку",
+      "chamfer",
+      "bevel"
+    ],
+    [
+      "поворот",
+      "вращение тела",
+      "rotate body",
+      "rotation"
+    ],
+    [
+      "перенос",
+      "сдвиг",
+      "перемещение тела",
+      "translate body",
+      "translation"
+    ],
+    [
+      "тело вращения",
+      "вращение профиля",
+      "revolved solid",
+      "revolve profile"
+    ],
+    [
+      "по траектории",
+      "кинематическая протяжка",
+      "sweep",
+      "path sweep"
+    ],
+    [
+      "по сечениям",
+      "переход между сечениями",
+      "loft",
+      "lofted transition"
+    ],
+    [
+      "ломаная",
+      "открытый путь",
+      "полилиния",
+      "polyline",
+      "open path"
+    ],
+    [
+      "листовая поверхность",
+      "поверхность из кривой",
+      "sheet surface",
+      "curve extrusion"
+    ],
+    [
+      "оболочка",
+      "полый корпус",
+      "shell",
+      "hollow body"
+    ],
+    [
+      "стакан",
+      "открытый корпус",
+      "open-top cup",
+      "open shell"
+    ],
+    [
+      "обрезать плоскостью",
+      "срез плоскостью",
+      "plane cut",
+      "cut by plane"
+    ],
+    [
+      "уклон грани",
+      "литейный уклон",
+      "draft face",
+      "taper face"
+    ],
+    [
+      "локальная система координат",
+      "ЛСК",
+      "local coordinate system",
+      "LCS"
+    ],
+    [
+      "винтовой виток",
+      "винтовое тело",
+      "helical sweep",
+      "helical rib"
+    ]
+  ],
+  "by_operation": {
+    "create_polygon_profile": [
+      "сложный контур",
+      "произвольный профиль",
+      "многоугольник",
+      "вогнутый контур",
+      "замкнутый контур",
+      "профиль из отрезков",
+      "polygon profile",
+      "straight segments"
+    ],
+    "extrude": [
+      "выдавить контур",
+      "выдавливание замкнутого контура",
+      "выдавить произвольный профиль",
+      "призма из профиля",
+      "extrude profile",
+      "closed contour extrusion"
+    ],
+    "create_rectangle_profile": [
+      "прямоугольный профиль",
+      "эскиз прямоугольника",
+      "rectangle profile"
+    ],
+    "create_circle_profile": [
+      "круглый профиль",
+      "окружность профиля",
+      "circle profile"
+    ],
+    "create_block": [
+      "параллелепипед",
+      "брусок",
+      "куб",
+      "rectangular block",
+      "cuboid"
+    ],
+    "create_cylinder": [
+      "цилиндр",
+      "стержень",
+      "cylinder"
+    ],
+    "create_cone": [
+      "конус",
+      "усечённый конус",
+      "конический переход",
+      "cone",
+      "frustum"
+    ],
+    "create_sphere": [
+      "шар",
+      "сфера",
+      "sphere"
+    ],
+    "create_torus": [
+      "тор",
+      "тороид",
+      "кольцевая трубка",
+      "torus"
+    ],
+    "boolean": [
+      "объединить тела",
+      "вычесть инструмент",
+      "общая часть тел",
+      "boolean union",
+      "boolean difference",
+      "boolean intersection"
+    ],
+    "hole": [
+      "сквозное отверстие",
+      "глухое отверстие",
+      "центральный канал",
+      "through hole",
+      "blind hole"
+    ],
+    "fillet_edges": [
+      "скруглить ребро",
+      "радиус кромки",
+      "галтель",
+      "edge fillet"
+    ],
+    "chamfer_edges": [
+      "фаска",
+      "снять кромку",
+      "chamfer"
+    ],
+    "transform_operation": [
+      "повернуть тело",
+      "перенести тело",
+      "мировой перенос",
+      "rotate body",
+      "translate body"
+    ],
+    "revolve_profile": [
+      "тело вращения",
+      "вращение профиля",
+      "полный оборот",
+      "revolve profile"
+    ],
+    "sweep_profile": [
+      "протяжка по прямой",
+      "по траектории",
+      "стержень по пути",
+      "sweep profile"
+    ],
+    "loft_profiles": [
+      "переход по сечениям",
+      "соединить сечения",
+      "конический переход по кругам",
+      "loft"
+    ],
+    "create_polyline_path": [
+      "ломаная",
+      "открытая полилиния",
+      "пространственный путь",
+      "polyline path"
+    ],
+    "create_lcs_plane": [
+      "плоскость ЛСК",
+      "плоскость со смещением",
+      "offset workplane",
+      "LCS plane"
+    ],
+    "create_node": [
+      "3D узел",
+      "опорная точка",
+      "coordinate node"
+    ],
+    "create_standard_plane": [
+      "стандартная плоскость",
+      "рабочая плоскость",
+      "standard workplane"
+    ],
+    "create_points_lcs": [
+      "ЛСК по трём точкам",
+      "локальный базис",
+      "three-point LCS"
+    ],
+    "extrude_curve_surface": [
+      "лист из отрезка",
+      "поверхность из кривой",
+      "листовая стенка",
+      "extrude curve surface"
+    ],
+    "create_helical_sweep": [
+      "винтовой виток",
+      "винтовое тело",
+      "helical sweep"
+    ],
+    "shell_body": [
+      "оболочка",
+      "полый корпус",
+      "стакан",
+      "shell body",
+      "open-top cup"
+    ],
+    "cut_by_plane": [
+      "обрезать плоскостью",
+      "оставить полупространство",
+      "plane cut"
+    ],
+    "taper_face": [
+      "уклон грани",
+      "литейный уклон",
+      "taper face",
+      "draft face"
+    ],
+    "create_document": [
+      "новая деталь",
+      "новый документ",
+      "create document"
+    ],
+    "open_document": [
+      "открыть GRB",
+      "открыть документ",
+      "open document"
+    ],
+    "save_document": [
+      "сохранить деталь",
+      "save document"
+    ],
+    "activate_test_document": [
+      "активировать тестовый документ",
+      "activate test document"
+    ],
+    "close_test_document": [
+      "закрыть собственный тестовый документ",
+      "close test document"
+    ],
+    "create_spiral": [
+      "экспериментальная спираль",
+      "диагностика спирали",
+      "spiral research"
+    ]
+  },
+  "by_recipe": {
+    "guide:node-1": [
+      "Опорная точка для позиционирования детали — node-1",
+      "3D узел",
+      "опорная точка",
+      "coordinate node"
+    ],
+    "guide:node-2": [
+      "Опорная точка для позиционирования детали — node-2",
+      "3D узел",
+      "опорная точка",
+      "coordinate node"
+    ],
+    "guide:plane-front": [
+      "Базовая ориентированная плоскость Front — plane-front",
+      "стандартная плоскость",
+      "рабочая плоскость",
+      "standard workplane"
+    ],
+    "guide:plane-back": [
+      "Базовая ориентированная плоскость Back — plane-back",
+      "стандартная плоскость",
+      "рабочая плоскость",
+      "standard workplane"
+    ],
+    "guide:plane-top": [
+      "Базовая ориентированная плоскость Top — plane-top",
+      "стандартная плоскость",
+      "рабочая плоскость",
+      "standard workplane"
+    ],
+    "guide:plane-bottom": [
+      "Базовая ориентированная плоскость Bottom — plane-bottom",
+      "стандартная плоскость",
+      "рабочая плоскость",
+      "standard workplane"
+    ],
+    "guide:plane-left": [
+      "Базовая ориентированная плоскость Left — plane-left",
+      "стандартная плоскость",
+      "рабочая плоскость",
+      "standard workplane"
+    ],
+    "guide:plane-right": [
+      "Базовая ориентированная плоскость Right — plane-right",
+      "стандартная плоскость",
+      "рабочая плоскость",
+      "standard workplane"
+    ],
+    "guide:lcs-1": [
+      "Локальный базис для ориентированного размещения — lcs-1",
+      "ЛСК по трём точкам",
+      "локальный базис",
+      "three-point LCS"
+    ],
+    "guide:lcs-2": [
+      "Локальный базис для ориентированного размещения — lcs-2",
+      "ЛСК по трём точкам",
+      "локальный базис",
+      "three-point LCS"
+    ],
+    "guide:cone-1": [
+      "Конический переход между двумя круглыми торцами — cone-1",
+      "конус",
+      "усечённый конус",
+      "конический переход",
+      "cone",
+      "frustum"
+    ],
+    "guide:cone-2": [
+      "Конический переход между двумя круглыми торцами — cone-2",
+      "конус",
+      "усечённый конус",
+      "конический переход",
+      "cone",
+      "frustum"
+    ],
+    "guide:cone-3": [
+      "Конический переход с вершиной — cone-3",
+      "конус",
+      "усечённый конус",
+      "конический переход",
+      "cone",
+      "frustum"
+    ],
+    "guide:block-scale-1": [
+      "Прямоугольная заготовка для контроля масштаба и центра — block-scale-1",
+      "параллелепипед",
+      "брусок",
+      "куб",
+      "rectangular block",
+      "cuboid"
+    ],
+    "guide:block-scale-2": [
+      "Прямоугольная заготовка для контроля масштаба и центра — block-scale-2",
+      "параллелепипед",
+      "брусок",
+      "куб",
+      "rectangular block",
+      "cuboid"
+    ],
+    "guide:block-scale-3": [
+      "Прямоугольная заготовка для контроля масштаба и центра — block-scale-3",
+      "параллелепипед",
+      "брусок",
+      "куб",
+      "rectangular block",
+      "cuboid"
+    ],
+    "guide:cylinder-x-scale-1": [
+      "Цилиндрическая заготовка с контролем осевой высоты — cylinder-x-scale-1",
+      "цилиндр",
+      "стержень",
+      "cylinder"
+    ],
+    "guide:cylinder-x-scale-10": [
+      "Цилиндрическая заготовка с контролем осевой высоты — cylinder-x-scale-10",
+      "цилиндр",
+      "стержень",
+      "cylinder"
+    ],
+    "guide:cylinder-y-scale-1": [
+      "Цилиндрическая заготовка с контролем осевой высоты — cylinder-y-scale-1",
+      "цилиндр",
+      "стержень",
+      "cylinder"
+    ],
+    "guide:cylinder-y-scale-10": [
+      "Цилиндрическая заготовка с контролем осевой высоты — cylinder-y-scale-10",
+      "цилиндр",
+      "стержень",
+      "cylinder"
+    ],
+    "guide:cylinder-z-scale-1": [
+      "Цилиндрическая заготовка с контролем осевой высоты — cylinder-z-scale-1",
+      "цилиндр",
+      "стержень",
+      "cylinder"
+    ],
+    "guide:cylinder-z-scale-10": [
+      "Цилиндрическая заготовка с контролем осевой высоты — cylinder-z-scale-10",
+      "цилиндр",
+      "стержень",
+      "cylinder"
+    ],
+    "guide:boolean-unite": [
+      "Соединение перекрывающихся прямоугольных заготовок — boolean-unite",
+      "объединить тела",
+      "вычесть инструмент",
+      "общая часть тел",
+      "boolean union",
+      "boolean difference",
+      "boolean intersection",
+      "соединить перекрывающиеся блоки",
+      "union overlapping blocks"
+    ],
+    "guide:boolean-subtract": [
+      "Получение ступени отсечением перекрывающегося блока — boolean-subtract",
+      "объединить тела",
+      "вычесть инструмент",
+      "общая часть тел",
+      "boolean union",
+      "boolean difference",
+      "boolean intersection",
+      "ступень вычитанием блока",
+      "subtract overlapping block"
+    ],
+    "guide:boolean-intersect": [
+      "Выделение общей зоны контакта блоков — boolean-intersect",
+      "объединить тела",
+      "вычесть инструмент",
+      "общая часть тел",
+      "boolean union",
+      "boolean difference",
+      "boolean intersection",
+      "общая зона двух блоков",
+      "intersect blocks"
+    ],
+    "guide:transform-x-90": [
+      "Переориентация детали четвертью оборота с мировым переносом — transform-x-90",
+      "повернуть тело",
+      "перенести тело",
+      "мировой перенос",
+      "rotate body",
+      "translate body"
+    ],
+    "guide:transform-y-90": [
+      "Переориентация детали четвертью оборота с мировым переносом — transform-y-90",
+      "повернуть тело",
+      "перенести тело",
+      "мировой перенос",
+      "rotate body",
+      "translate body"
+    ],
+    "guide:transform-z-90": [
+      "Переориентация детали четвертью оборота с мировым переносом — transform-z-90",
+      "повернуть тело",
+      "перенести тело",
+      "мировой перенос",
+      "rotate body",
+      "translate body"
+    ],
+    "guide:rectangle-extrude-start-0": [
+      "Прямоугольная плита с заданным начальным уровнем — rectangle-extrude-start-0",
+      "выдавить контур",
+      "выдавливание замкнутого контура",
+      "выдавить произвольный профиль",
+      "призма из профиля",
+      "extrude profile",
+      "closed contour extrusion"
+    ],
+    "guide:rectangle-extrude-start-7": [
+      "Прямоугольная плита с заданным начальным уровнем — rectangle-extrude-start-7",
+      "выдавить контур",
+      "выдавливание замкнутого контура",
+      "выдавить произвольный профиль",
+      "призма из профиля",
+      "extrude profile",
+      "closed contour extrusion"
+    ],
+    "guide:circle-extrude-start-0": [
+      "Круглая бобышка из листового круга — circle-extrude-start-0",
+      "выдавить контур",
+      "выдавливание замкнутого контура",
+      "выдавить произвольный профиль",
+      "призма из профиля",
+      "extrude profile",
+      "closed contour extrusion"
+    ],
+    "guide:circle-extrude-start-11": [
+      "Круглая бобышка из листового круга — circle-extrude-start-11",
+      "выдавить контур",
+      "выдавливание замкнутого контура",
+      "выдавить произвольный профиль",
+      "призма из профиля",
+      "extrude profile",
+      "closed contour extrusion"
+    ],
+    "guide:triangle-extrude-start-0": [
+      "Треугольное ребро из замкнутого контура — triangle-extrude-start-0",
+      "выдавить контур",
+      "выдавливание замкнутого контура",
+      "выдавить произвольный профиль",
+      "призма из профиля",
+      "extrude profile",
+      "closed contour extrusion",
+      "выдавить сложный контур",
+      "выдавливание многоугольника",
+      "замкнутый контур из отрезков",
+      "треугольная призма",
+      "triangle extrusion"
+    ],
+    "guide:triangle-extrude-start-5": [
+      "Треугольное ребро из замкнутого контура — triangle-extrude-start-5",
+      "выдавить контур",
+      "выдавливание замкнутого контура",
+      "выдавить произвольный профиль",
+      "призма из профиля",
+      "extrude profile",
+      "closed contour extrusion",
+      "выдавить сложный контур",
+      "выдавливание многоугольника",
+      "замкнутый контур из отрезков",
+      "треугольная призма",
+      "triangle extrusion"
+    ],
+    "guide:concave-polygon-extrude": [
+      "Г-образная призма из вогнутого контура — concave-polygon-extrude",
+      "выдавить контур",
+      "выдавливание замкнутого контура",
+      "выдавить произвольный профиль",
+      "призма из профиля",
+      "extrude profile",
+      "closed contour extrusion",
+      "выдавить сложный контур",
+      "выдавливание многоугольника",
+      "замкнутый контур из отрезков",
+      "выдавить вогнутый L-образный контур",
+      "Г-образная призма",
+      "concave L-shaped extrusion"
+    ],
+    "guide:block-top-rim-fillet": [
+      "Обработка верхней рамки прямоугольного блока радиусом — block-top-rim-fillet",
+      "скруглить ребро",
+      "радиус кромки",
+      "галтель",
+      "edge fillet"
+    ],
+    "guide:block-top-rim-chamfer": [
+      "Обработка верхней рамки прямоугольного блока фаской — block-top-rim-chamfer",
+      "фаска",
+      "снять кромку",
+      "chamfer"
+    ],
+    "guide:cylinder-top-ring-fillet": [
+      "Обработка верхней круговой кромки цилиндра радиусом — cylinder-top-ring-fillet",
+      "скруглить ребро",
+      "радиус кромки",
+      "галтель",
+      "edge fillet"
+    ],
+    "guide:cylinder-top-ring-chamfer": [
+      "Обработка верхней круговой кромки цилиндра фаской — cylinder-top-ring-chamfer",
+      "фаска",
+      "снять кромку",
+      "chamfer"
+    ],
+    "guide:block-single-edge-fillet": [
+      "Обработка одного верхнего ребра радиусом — block-single-edge-fillet",
+      "скруглить ребро",
+      "радиус кромки",
+      "галтель",
+      "edge fillet"
+    ],
+    "guide:block-single-edge-chamfer": [
+      "Обработка одного верхнего ребра фаской — block-single-edge-chamfer",
+      "фаска",
+      "снять кромку",
+      "chamfer"
+    ],
+    "guide:sphere-1": [
+      "Шаровая деталь с контролем перенесённого центра — sphere-1",
+      "шар",
+      "сфера",
+      "sphere"
+    ],
+    "guide:sphere-2": [
+      "Шаровая деталь с контролем перенесённого центра — sphere-2",
+      "шар",
+      "сфера",
+      "sphere"
+    ],
+    "guide:torus-1": [
+      "Кольцевой элемент с круглым сечением трубки — torus-1",
+      "тор",
+      "тороид",
+      "кольцевая трубка",
+      "torus"
+    ],
+    "guide:torus-2": [
+      "Кольцевой элемент с круглым сечением трубки — torus-2",
+      "тор",
+      "тороид",
+      "кольцевая трубка",
+      "torus"
+    ],
+    "guide:revolve-front-z": [
+      "Осесимметричная заготовка из прямоугольного радиального сечения вокруг Z — revolve-front-z",
+      "тело вращения",
+      "вращение профиля",
+      "полный оборот",
+      "revolve profile"
+    ],
+    "guide:revolve-top-y": [
+      "Осесимметричная заготовка из прямоугольного радиального сечения вокруг Y — revolve-top-y",
+      "тело вращения",
+      "вращение профиля",
+      "полный оборот",
+      "revolve profile"
+    ],
+    "guide:sweep-z-1": [
+      "Прямой круглый стержень между заданными мировыми точками — sweep-z-1",
+      "протяжка по прямой",
+      "по траектории",
+      "стержень по пути",
+      "sweep profile"
+    ],
+    "guide:sweep-z-2": [
+      "Прямой круглый стержень между заданными мировыми точками — sweep-z-2",
+      "протяжка по прямой",
+      "по траектории",
+      "стержень по пути",
+      "sweep profile"
+    ],
+    "guide:loft-circles-1": [
+      "Прямой переход между соосными круглыми сечениями — loft-circles-1",
+      "переход по сечениям",
+      "соединить сечения",
+      "конический переход по кругам",
+      "loft"
+    ],
+    "guide:loft-circles-2": [
+      "Прямой переход между соосными круглыми сечениями — loft-circles-2",
+      "переход по сечениям",
+      "соединить сечения",
+      "конический переход по кругам",
+      "loft"
+    ],
+    "guide:path-straight-xy": [
+      "Прямая направляющая с независимым контролем длины — path-straight-xy",
+      "ломаная",
+      "открытая полилиния",
+      "пространственный путь",
+      "polyline path"
+    ],
+    "guide:path-bent-translated": [
+      "Ломаная направляющая с независимым контролем длины — path-bent-translated",
+      "ломаная",
+      "открытая полилиния",
+      "пространственный путь",
+      "polyline path"
+    ],
+    "guide:lcs-plane-offset-positive": [
+      "Рабочая плоскость с управляемым отступом от ЛСК — lcs-plane-offset-positive",
+      "плоскость ЛСК",
+      "плоскость со смещением",
+      "offset workplane",
+      "LCS plane"
+    ],
+    "guide:lcs-plane-rotated-offset-negative": [
+      "Рабочая плоскость с управляемым отступом от ЛСК — lcs-plane-rotated-offset-negative",
+      "плоскость ЛСК",
+      "плоскость со смещением",
+      "offset workplane",
+      "LCS plane"
+    ],
+    "guide:sheet-straight-x-extrude-z": [
+      "Листовая стенка выдавливанием прямого отрезка — sheet-straight-x-extrude-z",
+      "лист из отрезка",
+      "поверхность из кривой",
+      "листовая стенка",
+      "extrude curve surface"
+    ],
+    "guide:sheet-diagonal-translated-extrude-z": [
+      "Листовая стенка выдавливанием диагонального отрезка — sheet-diagonal-translated-extrude-z",
+      "лист из отрезка",
+      "поверхность из кривой",
+      "листовая стенка",
+      "extrude curve surface"
+    ],
+    "guide:helical-right-z-r4-p1-n5": [
+      "Самостоятельный физический винтовой виток с треугольным сечением — helical-right-z-r4-p1-n5",
+      "винтовой виток",
+      "винтовое тело",
+      "helical sweep"
+    ],
+    "guide:shell-inward-closed-l10": [
+      "Закрытый полый корпус с внутренней полостью — shell-inward-closed-l10",
+      "оболочка",
+      "полый корпус",
+      "стакан",
+      "shell body",
+      "open-top cup"
+    ],
+    "guide:shell-inward-top-open-l10": [
+      "Корпус-стакан с верхним входом с внутренней полостью — shell-inward-top-open-l10",
+      "оболочка",
+      "полый корпус",
+      "стакан",
+      "shell body",
+      "open-top cup",
+      "корпус с открытым верхом"
+    ],
+    "guide:shell-outward-closed-l10": [
+      "Закрытый полый корпус с наружным наращиванием стенок — shell-outward-closed-l10",
+      "оболочка",
+      "полый корпус",
+      "стакан",
+      "shell body",
+      "open-top cup"
+    ],
+    "guide:shell-outward-top-open-l10": [
+      "Корпус-стакан с верхним входом с наружным наращиванием стенок — shell-outward-top-open-l10",
+      "оболочка",
+      "полый корпус",
+      "стакан",
+      "shell body",
+      "open-top cup",
+      "корпус с открытым верхом"
+    ],
+    "guide:shell-inward-closed-l6-translated": [
+      "Закрытый полый корпус с внутренней полостью — shell-inward-closed-l6-translated",
+      "оболочка",
+      "полый корпус",
+      "стакан",
+      "shell body",
+      "open-top cup"
+    ],
+    "guide:shell-inward-top-open-l6-translated": [
+      "Корпус-стакан с верхним входом с внутренней полостью — shell-inward-top-open-l6-translated",
+      "оболочка",
+      "полый корпус",
+      "стакан",
+      "shell body",
+      "open-top cup",
+      "корпус с открытым верхом"
+    ],
+    "guide:shell-outward-closed-l6-translated": [
+      "Закрытый полый корпус с наружным наращиванием стенок — shell-outward-closed-l6-translated",
+      "оболочка",
+      "полый корпус",
+      "стакан",
+      "shell body",
+      "open-top cup"
+    ],
+    "guide:shell-outward-top-open-l6-translated": [
+      "Корпус-стакан с верхним входом с наружным наращиванием стенок — shell-outward-top-open-l6-translated",
+      "оболочка",
+      "полый корпус",
+      "стакан",
+      "shell body",
+      "open-top cup",
+      "корпус с открытым верхом"
+    ],
+    "guide:cut-z-positive-l10": [
+      "Обрезка кубической заготовки с сохранением верхнего слоя — cut-z-positive-l10",
+      "обрезать плоскостью",
+      "оставить полупространство",
+      "plane cut"
+    ],
+    "guide:cut-z-negative-l10": [
+      "Обрезка кубической заготовки с сохранением нижнего слоя — cut-z-negative-l10",
+      "обрезать плоскостью",
+      "оставить полупространство",
+      "plane cut"
+    ],
+    "guide:cut-z-positive-l6-translated": [
+      "Обрезка кубической заготовки с сохранением верхнего слоя — cut-z-positive-l6-translated",
+      "обрезать плоскостью",
+      "оставить полупространство",
+      "plane cut"
+    ],
+    "guide:cut-z-negative-l6-translated": [
+      "Обрезка кубической заготовки с сохранением нижнего слоя — cut-z-negative-l6-translated",
+      "обрезать плоскостью",
+      "оставить полупространство",
+      "plane cut"
+    ],
+    "guide:taper-inward-l10": [
+      "Технологический уклон единственной +X-стенки внутрь — taper-inward-l10",
+      "уклон грани",
+      "литейный уклон",
+      "taper face",
+      "draft face"
+    ],
+    "guide:taper-outward-l10": [
+      "Технологический уклон единственной +X-стенки наружу — taper-outward-l10",
+      "уклон грани",
+      "литейный уклон",
+      "taper face",
+      "draft face"
+    ],
+    "guide:taper-inward-l6-translated": [
+      "Технологический уклон единственной +X-стенки внутрь — taper-inward-l6-translated",
+      "уклон грани",
+      "литейный уклон",
+      "taper face",
+      "draft face"
+    ],
+    "guide:taper-outward-l6-translated": [
+      "Технологический уклон единственной +X-стенки наружу — taper-outward-l6-translated",
+      "уклон грани",
+      "литейный уклон",
+      "taper face",
+      "draft face"
+    ],
+    "guide:cube5-through-hole2": [
+      "Кубическая деталь с сквозным центральным отверстием — cube5-through-hole2",
+      "сквозное отверстие",
+      "глухое отверстие",
+      "центральный канал",
+      "through hole",
+      "blind hole",
+      "сквозной канал"
+    ],
+    "guide:cube5-blind-hole2": [
+      "Кубическая деталь с глухим центральным отверстием — cube5-blind-hole2",
+      "сквозное отверстие",
+      "глухое отверстие",
+      "центральный канал",
+      "through hole",
+      "blind hole",
+      "глухой канал"
+    ],
+    "guide:cylinder-d10-h6": [
+      "Цилиндрическая заготовка с контролем осевой высоты — cylinder-d10-h6",
+      "цилиндр",
+      "стержень",
+      "cylinder"
+    ]
+  }
+}
