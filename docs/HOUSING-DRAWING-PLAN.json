@@ -1,8 +1,8 @@
 {
   "drawing": "ТМ.0004.ХХ.101 Корпус",
   "units": "mm",
-  "status": "analysis_only_no_model_mutations",
-  "target_document_id": "4b73c313-c453-4e3f-960d-4b4b7d1a42bc",
+  "status": "partial_core_built_saved",
+  "target_document_id": "e621cc09-e4c2-4c4f-a096-de07a99370c3",
   "thread_geometry": "physical_helical_required_by_user",
   "dimensions": {
     "overall_height": 72,
@@ -101,7 +101,8 @@
     "documented_route": "TFlex.Model.Model3D.Spiral + closed profile, then boolean",
     "current_result": "Isolated API research returns EndChanges OK but zero Solid bodies with anchors; without anchors CompleteError. No physical thread operation enabled.",
     "probe": "work/ThreadSpiralProbe.cs",
-    "user_document_unchanged": true
+    "user_document_unchanged": true,
+    "inprocess_result": "Same zero physical solids inside installed CAD; verification_failed correctly returned."
   },
   "accepted_thread_assumptions": {
     "handedness": "right",
@@ -111,5 +112,21 @@
     "M4_pitch_mm": 0.7,
     "M45_extent": "remaining part of 10mm neck after relief Б and upper chamfer",
     "accepted_by_user": true
-  }
+  },
+  "measurement": {
+    "body_count": 1,
+    "size_mm": [
+      92,
+      56,
+      72
+    ],
+    "volume_mm3": 103937.59454331949
+  },
+  "remaining": [
+    "physical helical threads",
+    "drill-point cones",
+    "relief Б",
+    "final edge fillets and chamfers"
+  ],
+  "source": "scripts/build-housing-core.mjs"
 }
