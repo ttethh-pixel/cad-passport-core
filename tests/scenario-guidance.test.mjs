@@ -87,7 +87,7 @@ test('path lengths and sheet areas derive from actual world inputs; docs list77e
    near(Math.hypot(v[1]*d[2]-v[2]*d[1],v[2]*d[0]-v[0]*d[2],v[0]*d[1]-v[1]*d[0])*a.depth_mm,s.expected.area_mm2,s.id);
   }
  }
- const doc=fs.readFileSync(new URL('docs/SCENARIOS.md',base),'utf8');
+ const doc=fs.readFileSync(new URL('docs/SCENARIOS.md',base),'utf8').replaceAll('\r\n','\n');
  assert.equal((doc.match(/^## /gm)||[]).length,77);
  for(const {file,scene:s}of scenes){assert.ok(doc.includes('\n## '+s.id+'\n'));assert.ok(doc.includes('(../examples/'+file+')'));}
  assert.ok(doc.includes('412/462'));assert.ok(doc.includes('НЕ наблюдения'));

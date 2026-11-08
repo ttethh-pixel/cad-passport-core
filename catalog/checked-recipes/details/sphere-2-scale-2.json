@@ -1,0 +1,244 @@
+{
+  "version": 1,
+  "id": "guide:sphere-2:scale-2",
+  "title": "Шаровая деталь с контролем перенесённого центра — sphere-2 · масштаб 2",
+  "purpose": "Шаровая деталь с контролем перенесённого центра; вариант sphere-2.",
+  "status": "observed_two_independent_runs",
+  "reviewed": false,
+  "direct_run_allowed": false,
+  "request_examples": [
+    "В собственном тестовом документе создай шар диаметром 4 мм с центром [10,-20,30]. Все линейные размеры исходного примера умножить на 2.",
+    "Нужен сценарий «Шаровая деталь с контролем перенесённого центра — sphere-2». Последовательно: 1) создай шар диаметром 4 мм с центром [10,-20,30]. Все линейные размеры исходного примера умножить на 2."
+  ],
+  "parameters": [
+    {
+      "name": "result.diameter_mm",
+      "example": 8,
+      "required": true,
+      "description": "Полный диаметр сферы, мм; радиус равен diameter/2, объём π·diameter³/6.",
+      "units": "mm"
+    },
+    {
+      "name": "result.center_mm",
+      "example": [
+        20,
+        -40,
+        60
+      ],
+      "required": true,
+      "description": "Мировой центр сферы [X,Y,Z], мм; границы по каждой оси center±diameter/2.",
+      "units": "mm"
+    }
+  ],
+  "steps": [
+    {
+      "key": "result",
+      "id": "create_sphere",
+      "args": {
+        "diameter_mm": 8,
+        "center_mm": [
+          20,
+          -40,
+          60
+        ]
+      },
+      "purpose_ru": "1. result / create_sphere: Создать шар по полному диаметру и мировому центру."
+    }
+  ],
+  "checks": {
+    "scope": "target:result; итоговое solid-тело; также модель только при отсутствии других TopLevel-solid. Листовые профили/опоры не включать в solid-объём",
+    "expected": {
+      "kind": "solid",
+      "body_count": 1,
+      "volume_mm3": 268.082573106329,
+      "min_mm": [
+        16,
+        -44,
+        56
+      ],
+      "max_mm": [
+        24,
+        -36,
+        64
+      ],
+      "size_mm": [
+        8,
+        8,
+        8
+      ],
+      "tolerance_mm": 0.002,
+      "tolerance_mm3": 0.016
+    },
+    "oracle_formula": "D=diameter_mm,r=D/2,C=center_mm; V=4πr³/3=πD³/6; min/max=C∓[r,r,r],size=[D,D,D].",
+    "observations": [
+      {
+        "pass": 1,
+        "before_save": {
+          "result_kind": "solid",
+          "body_count": 1,
+          "volume_mm3": 268.082573106329,
+          "valid": true,
+          "geometry_diagnostics": [],
+          "min_mm": [
+            16,
+            -44,
+            55.99999999999999
+          ],
+          "max_mm": [
+            24,
+            -36.00000000000001,
+            64
+          ],
+          "size_mm": [
+            8,
+            7.999999999999993,
+            8.000000000000007
+          ]
+        },
+        "after_open": {
+          "result_kind": "solid",
+          "body_count": 1,
+          "volume_mm3": 268.082573106329,
+          "valid": true,
+          "geometry_diagnostics": [],
+          "min_mm": [
+            16,
+            -44,
+            55.99999999999999
+          ],
+          "max_mm": [
+            24,
+            -36.00000000000001,
+            64
+          ],
+          "size_mm": [
+            8,
+            7.999999999999993,
+            8.000000000000007
+          ]
+        }
+      },
+      {
+        "pass": 2,
+        "before_save": {
+          "result_kind": "solid",
+          "body_count": 1,
+          "volume_mm3": 268.082573106329,
+          "valid": true,
+          "geometry_diagnostics": [],
+          "min_mm": [
+            16,
+            -44,
+            55.99999999999999
+          ],
+          "max_mm": [
+            24,
+            -36.00000000000001,
+            64
+          ],
+          "size_mm": [
+            8,
+            7.999999999999993,
+            8.000000000000007
+          ]
+        },
+        "after_open": {
+          "result_kind": "solid",
+          "body_count": 1,
+          "volume_mm3": 268.082573106329,
+          "valid": true,
+          "geometry_diagnostics": [],
+          "min_mm": [
+            16,
+            -44,
+            55.99999999999999
+          ],
+          "max_mm": [
+            24,
+            -36.00000000000001,
+            64
+          ],
+          "size_mm": [
+            8,
+            7.999999999999993,
+            8.000000000000007
+          ]
+        }
+      }
+    ]
+  },
+  "limitations": [
+    "Длины в мм, площади в мм², объёмы в мм³. Формула — математический эталон, не измерение CAD.",
+    "Только собственный изолированный документ. После каждой мутации обновлять revision всех ссылок из context; $step/$query — символические зависимости, а не рабочие CAD ID.",
+    "Исследовательский сценарий; успешность построения и геометрические проверки оцениваются отдельно. Только собственный изолированный документ и свежие ссылки после мутаций.",
+    "Два успешных эталонных прогона не подтверждают произвольные размеры и не устраняют ошибки длительного GUI-сеанса.",
+    "Это справочная карточка, а не одобренный исполняемый recipe:*; схемы операций перечитываются отдельно."
+  ],
+  "document_policy": "Продолжать закреплённый document_id. Исходный тест начинался в пустой детали; в рабочей модели адаптировать базовый шаг и учитывать существующие тела. Новый документ только по явной команде.",
+  "reference_policy": "$step/$query — символические зависимости. Подставлять реальные свежие refs из ответов. После каждой мутации обновлять revision; UUID не копировать из журналов.",
+  "source": {
+    "scene_id": "sphere-2",
+    "matrix_scene_id": "matrix-1-1-scale-2",
+    "suite": "examples/coverage-4-family2.json",
+    "scale_factor": 2,
+    "operation_ids": [
+      "create_sphere"
+    ]
+  },
+  "evidence": {
+    "bridge_sha256": "639B231491582E400615263CA359F60DD69728EF4FFDC8D10D982A450759E367",
+    "tflex_version": "17.1.33.0",
+    "source_sha256": "ab69202f2f1749b7b503d63261d1dcf0178303e6406109d1ebe92bb834349467",
+    "artifact_sha256": [
+      "be99b16d3604f7323e6ccd445a9d627902d7701540ce00b2b8c528d686648421",
+      "4ae59564f817e584ba9ced1be9b433d78d534b2ba991cd3f084e0a57dd016a9f"
+    ],
+    "lifecycle_runs": 2,
+    "observations": [
+      {
+        "origin": "new_independent_attempt",
+        "evidence_file": "C:\\Users\\Vova\\Documents\\Codex\\2026-11-08\\yfq-2\\outputs\\TflexAssistant\\coverage-runs\\matrix-missing-transport-001\\task-002-run\\evidence.json",
+        "evidence_sha256": "0c558d8b2a9e767b2dc709d9b9f1f5b7e8039788a91a3d846523d8a679b04e39",
+        "plan_directory": "C:\\Users\\Vova\\Documents\\Codex\\2026-11-08\\yfq-2\\outputs\\TflexAssistant\\coverage-runs\\matrix-missing-transport-001",
+        "task": "task-002.json",
+        "source_sha256": "ab69202f2f1749b7b503d63261d1dcf0178303e6406109d1ebe92bb834349467",
+        "bridge_sha256": "639B231491582E400615263CA359F60DD69728EF4FFDC8D10D982A450759E367",
+        "run_id": "1458923e-8551-49b5-8dd5-e580bd9a98ff"
+      },
+      {
+        "origin": "new_independent_attempt",
+        "evidence_file": "C:\\Users\\Vova\\Documents\\Codex\\2026-11-08\\yfq-2\\outputs\\TflexAssistant\\coverage-runs\\matrix-missing-transport-001\\task-002-run\\evidence.json",
+        "evidence_sha256": "0c558d8b2a9e767b2dc709d9b9f1f5b7e8039788a91a3d846523d8a679b04e39",
+        "plan_directory": "C:\\Users\\Vova\\Documents\\Codex\\2026-11-08\\yfq-2\\outputs\\TflexAssistant\\coverage-runs\\matrix-missing-transport-001",
+        "task": "task-002.json",
+        "source_sha256": "ab69202f2f1749b7b503d63261d1dcf0178303e6406109d1ebe92bb834349467",
+        "bridge_sha256": "639B231491582E400615263CA359F60DD69728EF4FFDC8D10D982A450759E367",
+        "run_id": "1458923e-8551-49b5-8dd5-e580bd9a98ff"
+      }
+    ],
+    "historical_failure": {
+      "chunk": "chunk-006.json",
+      "status": "failed",
+      "error": "EPERM: operation not permitted, rename 'C:\\Users\\Vova\\Documents\\Codex\\2026-11-08\\yfq-2\\outputs\\TflexAssistant\\coverage-runs\\matrix-visible-001\\chunk-006-run\\state.json.41fa71f8-418a-4b7a-8154-252dd213674c.tmp' -> 'C:\\Users\\Vova\\Documents\\Codex\\2026-11-08\\yfq-2\\outputs\\TflexAssistant\\coverage-runs\\matrix-visible-001\\chunk-006-run\\state.json'",
+      "evidence_file": "C:\\Users\\Vova\\Documents\\Codex\\2026-11-08\\yfq-2\\outputs\\TflexAssistant\\coverage-runs\\matrix-visible-001\\chunk-006-run\\evidence.json",
+      "evidence_sha256": "4ec579b93b0d920b3a027b39a9b9c05ebc1d1c60ea83ae15cb194707cdd9baf6"
+    },
+    "document_cycles": [
+      {
+        "pass": 1,
+        "created_document_id": "c9e525bb-de3d-4327-b6dc-5d8e3256fc0d",
+        "reopened_document_id": "a5b9a44c-a532-40da-a756-c3bcd50939ab",
+        "source_closed": true,
+        "reopened_closed": true
+      },
+      {
+        "pass": 2,
+        "created_document_id": "2818bdd1-2844-4c2a-ab17-91b1fecb5cfc",
+        "reopened_document_id": "2f35f10a-cdde-4fb2-a03d-603ae64287f0",
+        "source_closed": true,
+        "reopened_closed": true
+      }
+    ],
+    "note": "Наблюдавшиеся успешные прогоны этой версии. Именованное принятие пакета не выполнено; ошибки остальных вариантов не удалены."
+  }
+}

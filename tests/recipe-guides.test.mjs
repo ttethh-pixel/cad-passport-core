@@ -2,7 +2,7 @@ import test from'node:test';import assert from'node:assert/strict';import{readFi
 import{findRecipeGuides,describeRecipeGuide}from'../mcp/recipe-guides.mjs';import{McpClient}from'./mcp-client.mjs';
 const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
 test('checked recipes contain only two full independent lifecycle observations and derived checks',async()=>{
- const index=JSON.parse(await readFile(path.join(root,'catalog/checked-recipes/index.json')));assert.ok(index.recipes.length>0);assert.equal(index.summary.completed_matrix_runs,412);
+ const index=JSON.parse(await readFile(path.join(root,'catalog/checked-recipes/index.json')));assert.ok(index.recipes.length>0);assert.equal(index.summary.original_completed_matrix_runs??index.summary.completed_matrix_runs,412);assert.equal(index.summary.completed_matrix_runs,(index.summary.original_completed_matrix_runs??412)+(index.summary.additional_confirmed_matrix_runs??0));
  for(const entry of index.recipes){const {result:r}=await describeRecipeGuide(entry.id);assert.equal(r.evidence.lifecycle_runs,2);assert.notEqual(r.evidence.document_cycles[0].created_document_id,r.evidence.document_cycles[1].created_document_id);for(const cycle of r.evidence.document_cycles){assert.equal(cycle.source_closed,true);assert.equal(cycle.reopened_closed,true);assert.notEqual(cycle.created_document_id,cycle.reopened_document_id);}assert.equal(r.direct_run_allowed,false);assert.equal(r.reviewed,false);assert.equal(r.checks.observations.length,2);assert.ok(r.checks.oracle_formula);assert.ok(r.parameters.length);assert.ok(r.steps.length);assert.ok(r.request_examples.length);assert.ok(r.limitations.length);for(const p of r.checks.observations){assert.equal(p.before_save.valid,true);assert.equal(p.after_open.valid,true);}}
 });
 test('complex-contour lookup ranks polygon construction and returns no detailed steps',async()=>{
@@ -17,3 +17,4 @@ test('summary search is independent of detail files; tampered detail fails close
 test('MCP exposes lazy recipe search and one-card details without CAD connection',async()=>{
  const c=new McpClient(path.join(root,'mcp/engineer-server.mjs'));try{await c.initialize();const found=await c.tool('tflex_find_recipes',{query:'сложный контур',limit:1});assert.equal(found.recipes.length,1);const detail=await c.tool('tflex_describe_recipe',{id:found.recipes[0].id});assert.equal(detail.result.id,found.recipes[0].id);assert.ok(detail.result.steps.length);}finally{c.close();}
 });
+

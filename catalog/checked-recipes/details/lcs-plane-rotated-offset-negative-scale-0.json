@@ -240,6 +240,25 @@
       "5973c3b04b087f4ac430f8d2e74ce4d3a942d57d1a29848e7def0f7a706fb6bf"
     ],
     "lifecycle_runs": 2,
+    "observations": [
+      {
+        "origin": "original_matrix",
+        "evidence_file": "C:\\Users\\Vova\\Documents\\Codex\\2026-11-08\\yfq-2\\outputs\\TflexAssistant\\coverage-runs\\matrix-visible-001\\chunk-016-run\\evidence.json",
+        "evidence_sha256": "1e3326617b230acd48b2df3f18b902f15f1b57795c47e904a6bfb29539e4f485",
+        "source_sha256": "48c0000d124b1f3bb8c44be9f672dfe61aa630dc58fe184280e67da087555501",
+        "bridge_sha256": "639B231491582E400615263CA359F60DD69728EF4FFDC8D10D982A450759E367",
+        "run_id": "eb844240-518a-4e8f-8015-cd3293f1e924"
+      },
+      {
+        "origin": "original_matrix",
+        "evidence_file": "C:\\Users\\Vova\\Documents\\Codex\\2026-11-08\\yfq-2\\outputs\\TflexAssistant\\coverage-runs\\matrix-visible-001\\chunk-016-run\\evidence.json",
+        "evidence_sha256": "1e3326617b230acd48b2df3f18b902f15f1b57795c47e904a6bfb29539e4f485",
+        "source_sha256": "48c0000d124b1f3bb8c44be9f672dfe61aa630dc58fe184280e67da087555501",
+        "bridge_sha256": "639B231491582E400615263CA359F60DD69728EF4FFDC8D10D982A450759E367",
+        "run_id": "eb844240-518a-4e8f-8015-cd3293f1e924"
+      }
+    ],
+    "historical_failure": null,
     "document_cycles": [
       {
         "pass": 1,

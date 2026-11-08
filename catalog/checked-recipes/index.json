@@ -22,7 +22,7 @@
         "coverage-1-primitives"
       ],
       "details_file": "details/block-scale-1-scale-0.json",
-      "sha256": "1e7bfe073245526612df1d85386262b225e9d1fbcf6ec52d6e44bb055ee8f887",
+      "sha256": "97875130a0f8679182e825331fe1561ee152c125876da9551819cda73bfe328e",
       "lifecycle_runs": 2
     },
     {
@@ -45,7 +45,7 @@
         "coverage-1-primitives"
       ],
       "details_file": "details/block-scale-1-scale-1.json",
-      "sha256": "3b706161fe8a4b4a44d62460065bfd8f12e957e9222ea0ed5a0a098ae1fc5901",
+      "sha256": "ccff68665a72964a3eaccba5805d79a7d40330794da9f0b96a2785cf8c31b27f",
       "lifecycle_runs": 2
     },
     {
@@ -68,7 +68,7 @@
         "coverage-1-primitives"
       ],
       "details_file": "details/block-scale-1-scale-2.json",
-      "sha256": "f8b0c49b80b84fc6272e2eda2713c2e14b441c19472f07b86ad5fbdbbf8c27d9",
+      "sha256": "dd12af83d9ce3fa37e74d2737a4c50984606cc7d5350514c227dd010c440a49c",
       "lifecycle_runs": 2
     },
     {
@@ -91,7 +91,7 @@
         "coverage-4-family2"
       ],
       "details_file": "details/sphere-1-scale-0.json",
-      "sha256": "bb63286d73119b220a518bd38819172872ba63db3b2a5f1ef0f9a624eeeddd49",
+      "sha256": "0c4b0fe5228103fbc0c04d0877ae90bb248dec7fb64f176d0d63ba06be9cc877",
       "lifecycle_runs": 2
     },
     {
@@ -114,7 +114,7 @@
         "coverage-4-family2"
       ],
       "details_file": "details/sphere-1-scale-1.json",
-      "sha256": "bef1e9be45fb35f45324ce11a1be91891d564b9436fe1e1c815399581c389c33",
+      "sha256": "5059bc23cda1f0b2bbb7bfd3e3c36c391e25c07e200f20b4ddf0ce7ea2b777b3",
       "lifecycle_runs": 2
     },
     {
@@ -137,7 +137,7 @@
         "coverage-4-family2"
       ],
       "details_file": "details/sphere-1-scale-2.json",
-      "sha256": "f09eca717d7b27d74f80a56f8fafc8a0def5bbcad7adb094e03bfc4dc9603d35",
+      "sha256": "7d6ce6a2154d1e9c71296c5b9c155962a0bf946be7c6affd77e1ee61315270c0",
       "lifecycle_runs": 2
     },
     {
@@ -162,7 +162,7 @@
         "coverage-7-family4"
       ],
       "details_file": "details/shell-inward-closed-l10-scale-0.json",
-      "sha256": "e7c5735861eb2bbf8f7e67b88e2d952145ad2279e10e21128df138493b6c8e9d",
+      "sha256": "39c09c33a45e4ed6ff3388db9dfc596619e238df90d98e0c8a642244438f23d4",
       "lifecycle_runs": 2
     },
     {
@@ -187,7 +187,7 @@
         "coverage-7-family4"
       ],
       "details_file": "details/shell-inward-closed-l10-scale-1.json",
-      "sha256": "192bd0fcdbfbc8817373de7a9dba647d28f0ef6ecea990b4dc28e5429e6ae5fc",
+      "sha256": "cfb105b31d64e820d971c0b3b1bb3df7dce0d2e5e01aec89f92ce59331f83506",
       "lifecycle_runs": 2
     },
     {
@@ -212,7 +212,7 @@
         "coverage-7-family4"
       ],
       "details_file": "details/shell-inward-closed-l10-scale-2.json",
-      "sha256": "93c3c8ee2ab2ecc9983d86f8656d1f80b7445e398127c0a79691e0512b8aa673",
+      "sha256": "771b3fa130fe05456502cfe293a12aaa7cd5145c5312415fd9a96e804eadc740",
       "lifecycle_runs": 2
     },
     {
@@ -235,7 +235,7 @@
         "coverage-5-family3"
       ],
       "details_file": "details/path-straight-xy-scale-0.json",
-      "sha256": "d285b0c3afd9b9cbe98d3615e030420d5a7115f1350c14150be273935b0e8020",
+      "sha256": "e048cca4642cebacbf46bc64509f9ea59a56c27a6da3fe542cc223097450b49a",
       "lifecycle_runs": 2
     },
     {
@@ -258,7 +258,7 @@
         "coverage-5-family3"
       ],
       "details_file": "details/path-straight-xy-scale-1.json",
-      "sha256": "cbaad1bacade1cfecbbd0d8f2051c790df22cb966c2d08b1272ca0e78e820870",
+      "sha256": "1d8e07f935a2e0ab8db3160c42a898ac26d218eb570d490a24a39afdbed766a9",
       "lifecycle_runs": 2
     },
     {
@@ -281,7 +281,7 @@
         "coverage-5-family3"
       ],
       "details_file": "details/path-straight-xy-scale-2.json",
-      "sha256": "4868b48919cce172f7bc19b4a71ff373e10b7ff80b840c1a656f2b81b39ce6a0",
+      "sha256": "cdc3db82b1a3a2aed6670414bb29aab165597e4a7a8966cbb659bca6e37d3b23",
       "lifecycle_runs": 2
     },
     {
@@ -304,7 +304,7 @@
         "coverage-0-construction"
       ],
       "details_file": "details/node-1-scale-0.json",
-      "sha256": "b02e3980e7863dcc5b2da8ea4d2916e173c862aa2c368c45391515cee7e40c94",
+      "sha256": "0bc9f62a195ab2b1b1372af4f07da47be828af7645df88891aa7274b330e73bf",
       "lifecycle_runs": 2
     },
     {
@@ -327,7 +327,7 @@
         "coverage-0-construction"
       ],
       "details_file": "details/node-1-scale-1.json",
-      "sha256": "97511cdb88b9b94abcabaedac0adf2a400f8aae4051bd6ea6af033ed13430f33",
+      "sha256": "4112934d9505bb4535a5c567073af53874bdc00d7a4a7fcee8e45ab16cea86d3",
       "lifecycle_runs": 2
     },
     {
@@ -350,7 +350,7 @@
         "coverage-0-construction"
       ],
       "details_file": "details/node-1-scale-2.json",
-      "sha256": "f1a8566cc5f5768d54bcf001dd66f60045ac8f9688f42f8d9c6fb4df063b003b",
+      "sha256": "a1f91fa9ee8638203cd12d19d8d580c7b879215f7fdd0f482c7bcd65c3ae38f3",
       "lifecycle_runs": 2
     },
     {
@@ -373,7 +373,7 @@
         "coverage-6-helical"
       ],
       "details_file": "details/helical-right-z-r4-p1-n5-scale-0.json",
-      "sha256": "75984e5a4299613d81c77b672866e6487a86fa5dbc5b4ecf3bee51a58fe57cd7",
+      "sha256": "0bcd35a355cca90a769da1b34f5d64ac0ef1e9da31250838b3220bac504be4f5",
       "lifecycle_runs": 2
     },
     {
@@ -396,7 +396,7 @@
         "coverage-6-helical"
       ],
       "details_file": "details/helical-right-z-r4-p1-n5-scale-1.json",
-      "sha256": "e3d78e59f4ae740a10b7ac17cffab3d27d3a4919f70223c0b5e5cfd24bde6fef",
+      "sha256": "44537bd70dfaa765be1031de6e57f67f77804e7d6dac2c119d3e3abab93d7035",
       "lifecycle_runs": 2
     },
     {
@@ -419,7 +419,7 @@
         "coverage-6-helical"
       ],
       "details_file": "details/helical-right-z-r4-p1-n5-scale-2.json",
-      "sha256": "131ba27fd1377bcceb053f8086c7de094e43413f0570a6e41f2a5f9a79b2f1de",
+      "sha256": "5d983d185f53269c063df5665289adf62ca7fba9b351e0b8368c686c5a88171b",
       "lifecycle_runs": 2
     },
     {
@@ -444,7 +444,7 @@
         "coverage-scenes"
       ],
       "details_file": "details/cube5-through-hole2-scale-0.json",
-      "sha256": "9a3bc1ab9bd987e59543b1407b18e74d4ab26fa7a6ef5d3bf3557c0947bd5ae7",
+      "sha256": "2e25381c6e66b9efd3d8462d08147472c418e1fb376450a910bf1bed0667ce53",
       "lifecycle_runs": 2
     },
     {
@@ -469,7 +469,7 @@
         "coverage-scenes"
       ],
       "details_file": "details/cube5-through-hole2-scale-1.json",
-      "sha256": "7dcdc46b429b2a338203cd20e10d5ae8e7ccb4c0965eda0bea8de9a0804e1bf4",
+      "sha256": "855a892502cdbfef938073145f96f95a7561b7b4a52027d2dbd6b76a7754f519",
       "lifecycle_runs": 2
     },
     {
@@ -494,7 +494,7 @@
         "coverage-scenes"
       ],
       "details_file": "details/cube5-through-hole2-scale-2.json",
-      "sha256": "b4b5b3cddef82c605c8d2f994aa898e77ea8fd4087af3b437e9b928d67849fe2",
+      "sha256": "85629d9baa6932c2bccb7e5276500c5fb3f0cd555d9964ea75cdecb8e10200c1",
       "lifecycle_runs": 2
     },
     {
@@ -517,7 +517,7 @@
         "coverage-1-primitives"
       ],
       "details_file": "details/block-scale-2-scale-0.json",
-      "sha256": "b18ac5d07f124b6868d974334cf854536bf03813439944f6e3d845489e1ee876",
+      "sha256": "89e87f7e6838f62cc3bd738202f57d230728434a092fe9d32eb607106bd2be12",
       "lifecycle_runs": 2
     },
     {
@@ -540,7 +540,7 @@
         "coverage-1-primitives"
       ],
       "details_file": "details/block-scale-2-scale-1.json",
-      "sha256": "7889641448090a06171aa6007ea11f97321a8d26d94cbcff5dead069d60f6f01",
+      "sha256": "4c07ec19fc72c36193cd87be577e19bbe0b6ed097c2f4ddbb639d43185fe1d0c",
       "lifecycle_runs": 2
     },
     {
@@ -563,7 +563,128 @@
         "coverage-1-primitives"
       ],
       "details_file": "details/block-scale-2-scale-2.json",
-      "sha256": "313f686f7eb413d7810a19082445eadc6d435499ae5288adb96750d45952cd62",
+      "sha256": "2bb12af977441fdd8ac9df9cbe6b8776bdec617bad43c3d5dfd3f17078d7d77f",
+      "lifecycle_runs": 2
+    },
+    {
+      "id": "guide:sphere-2:scale-1",
+      "title": "Шаровая деталь с контролем перенесённого центра — sphere-2 · масштаб 0.5",
+      "purpose": "Шаровая деталь с контролем перенесённого центра; вариант sphere-2.",
+      "status": "observed_two_independent_runs",
+      "reviewed": false,
+      "operation_ids": [
+        "create_sphere"
+      ],
+      "source_scene_id": "sphere-2",
+      "scale_factor": 0.5,
+      "request_examples": [
+        "В собственном тестовом документе создай шар диаметром 4 мм с центром [10,-20,30]. Все линейные размеры исходного примера умножить на 0.5.",
+        "Нужен сценарий «Шаровая деталь с контролем перенесённого центра — sphere-2». Последовательно: 1) создай шар диаметром 4 мм с центром [10,-20,30]. Все линейные размеры исходного примера умножить на 0.5."
+      ],
+      "tags": [
+        "create_sphere",
+        "coverage-4-family2"
+      ],
+      "details_file": "details/sphere-2-scale-1.json",
+      "sha256": "35d144ffaafbd982c10d914f1b464915c1e7f8be78aa46c188f966ae18f551cb",
+      "lifecycle_runs": 2
+    },
+    {
+      "id": "guide:sphere-2:scale-2",
+      "title": "Шаровая деталь с контролем перенесённого центра — sphere-2 · масштаб 2",
+      "purpose": "Шаровая деталь с контролем перенесённого центра; вариант sphere-2.",
+      "status": "observed_two_independent_runs",
+      "reviewed": false,
+      "operation_ids": [
+        "create_sphere"
+      ],
+      "source_scene_id": "sphere-2",
+      "scale_factor": 2,
+      "request_examples": [
+        "В собственном тестовом документе создай шар диаметром 4 мм с центром [10,-20,30]. Все линейные размеры исходного примера умножить на 2.",
+        "Нужен сценарий «Шаровая деталь с контролем перенесённого центра — sphere-2». Последовательно: 1) создай шар диаметром 4 мм с центром [10,-20,30]. Все линейные размеры исходного примера умножить на 2."
+      ],
+      "tags": [
+        "create_sphere",
+        "coverage-4-family2"
+      ],
+      "details_file": "details/sphere-2-scale-2.json",
+      "sha256": "45bcbd8f580d1f52a008f3a95ca06d745ebfc73782bb17f863b7e2273d13cbb8",
+      "lifecycle_runs": 2
+    },
+    {
+      "id": "guide:block-top-rim-chamfer:scale-0",
+      "title": "Обработка верхней рамки прямоугольного блока фаской — block-top-rim-chamfer · масштаб 1",
+      "purpose": "Обработка верхней рамки прямоугольного блока фаской; вариант block-top-rim-chamfer.",
+      "status": "observed_two_independent_runs",
+      "reviewed": false,
+      "operation_ids": [
+        "create_block",
+        "chamfer_edges"
+      ],
+      "source_scene_id": "block-top-rim-chamfer",
+      "scale_factor": 1,
+      "request_examples": [
+        "В собственном тестовом документе создай блок 10 × 8 × 6 мм, центр [0,0,0]; выбери рёбра по Z=max, ожидается 4; сними с выбранных рёбер фаску шириной 0.5 мм под углом 45 градусов; измерь итоговую целевую операцию отдельно от суммы всей модели.",
+        "Нужен сценарий «Обработка верхней рамки прямоугольного блока фаской — block-top-rim-chamfer». Последовательно: 1) создай блок 10 × 8 × 6 мм, центр [0,0,0]; 2) выбери рёбра по Z=max, ожидается 4; 3) сними с выбранных рёбер фаску шириной 0.5 мм под углом 45 градусов; 4) измерь итоговую целевую операцию отдельно от суммы всей модели."
+      ],
+      "tags": [
+        "chamfer_edges",
+        "create_block",
+        "coverage-3-edges"
+      ],
+      "details_file": "details/block-top-rim-chamfer-scale-0.json",
+      "sha256": "2f1d49326b639698c6535086841859c47d081d2c97f84180f0c2dae795cf5db3",
+      "lifecycle_runs": 2
+    },
+    {
+      "id": "guide:block-top-rim-chamfer:scale-1",
+      "title": "Обработка верхней рамки прямоугольного блока фаской — block-top-rim-chamfer · масштаб 0.5",
+      "purpose": "Обработка верхней рамки прямоугольного блока фаской; вариант block-top-rim-chamfer.",
+      "status": "observed_two_independent_runs",
+      "reviewed": false,
+      "operation_ids": [
+        "create_block",
+        "chamfer_edges"
+      ],
+      "source_scene_id": "block-top-rim-chamfer",
+      "scale_factor": 0.5,
+      "request_examples": [
+        "В собственном тестовом документе создай блок 10 × 8 × 6 мм, центр [0,0,0]; выбери рёбра по Z=max, ожидается 4; сними с выбранных рёбер фаску шириной 0.5 мм под углом 45 градусов; измерь итоговую целевую операцию отдельно от суммы всей модели. Все линейные размеры исходного примера умножить на 0.5.",
+        "Нужен сценарий «Обработка верхней рамки прямоугольного блока фаской — block-top-rim-chamfer». Последовательно: 1) создай блок 10 × 8 × 6 мм, центр [0,0,0]; 2) выбери рёбра по Z=max, ожидается 4; 3) сними с выбранных рёбер фаску шириной 0.5 мм под углом 45 градусов; 4) измерь итоговую целевую операцию отдельно от суммы всей модели. Все линейные размеры исходного примера умножить на 0.5."
+      ],
+      "tags": [
+        "chamfer_edges",
+        "create_block",
+        "coverage-3-edges"
+      ],
+      "details_file": "details/block-top-rim-chamfer-scale-1.json",
+      "sha256": "7b6c10f5bfe8a43347203879a2721e7d31b1fdc3ac16f0691a560109b1a59cc1",
+      "lifecycle_runs": 2
+    },
+    {
+      "id": "guide:block-top-rim-chamfer:scale-2",
+      "title": "Обработка верхней рамки прямоугольного блока фаской — block-top-rim-chamfer · масштаб 2",
+      "purpose": "Обработка верхней рамки прямоугольного блока фаской; вариант block-top-rim-chamfer.",
+      "status": "observed_two_independent_runs",
+      "reviewed": false,
+      "operation_ids": [
+        "create_block",
+        "chamfer_edges"
+      ],
+      "source_scene_id": "block-top-rim-chamfer",
+      "scale_factor": 2,
+      "request_examples": [
+        "В собственном тестовом документе создай блок 10 × 8 × 6 мм, центр [0,0,0]; выбери рёбра по Z=max, ожидается 4; сними с выбранных рёбер фаску шириной 0.5 мм под углом 45 градусов; измерь итоговую целевую операцию отдельно от суммы всей модели. Все линейные размеры исходного примера умножить на 2.",
+        "Нужен сценарий «Обработка верхней рамки прямоугольного блока фаской — block-top-rim-chamfer». Последовательно: 1) создай блок 10 × 8 × 6 мм, центр [0,0,0]; 2) выбери рёбра по Z=max, ожидается 4; 3) сними с выбранных рёбер фаску шириной 0.5 мм под углом 45 градусов; 4) измерь итоговую целевую операцию отдельно от суммы всей модели. Все линейные размеры исходного примера умножить на 2."
+      ],
+      "tags": [
+        "chamfer_edges",
+        "create_block",
+        "coverage-3-edges"
+      ],
+      "details_file": "details/block-top-rim-chamfer-scale-2.json",
+      "sha256": "e58cb59621a630d31cc0accb918c6ec4e960ade61b91a137e68271b3fab6b6e4",
       "lifecycle_runs": 2
     },
     {
@@ -588,7 +709,7 @@
         "coverage-2-profiles"
       ],
       "details_file": "details/rectangle-extrude-start-7-scale-0.json",
-      "sha256": "8e87b9894a4983627fd482dc12bc8b51def0e360eb0228fc4c8e48e1a94fcb74",
+      "sha256": "66f2d22822fc24b516792872e5892c75f02c49e53d07658caac7b073bfc2e3c2",
       "lifecycle_runs": 2
     },
     {
@@ -613,7 +734,7 @@
         "coverage-2-profiles"
       ],
       "details_file": "details/rectangle-extrude-start-7-scale-1.json",
-      "sha256": "43a7315758f97afec164d47aaf6ce9a0fac7e64eac252b49c18f7cc644797d2b",
+      "sha256": "052320daf781ba21a39be5cce4b41bc42256d73f023eb859d73975d9a3bcd6e8",
       "lifecycle_runs": 2
     },
     {
@@ -638,7 +759,7 @@
         "coverage-2-profiles"
       ],
       "details_file": "details/rectangle-extrude-start-7-scale-2.json",
-      "sha256": "4092279d6df76c1538a151c31c9218419e993671172435b9a2915dd4de84eb62",
+      "sha256": "19e462c76012c680ac647be191c9de9cfec0738123c1287c5a7dccb3819ede74",
       "lifecycle_runs": 2
     },
     {
@@ -663,7 +784,7 @@
         "coverage-7-family4"
       ],
       "details_file": "details/shell-inward-top-open-l10-scale-0.json",
-      "sha256": "7c038a67c7346a1d145cc0fa7557ce5748f8505b318ee77bc078cb317c95ce5e",
+      "sha256": "6327cc984285c99c67f66dc1ec517ba9a6253257b58c624f025ecceb47d321bc",
       "lifecycle_runs": 2
     },
     {
@@ -688,7 +809,7 @@
         "coverage-7-family4"
       ],
       "details_file": "details/shell-inward-top-open-l10-scale-1.json",
-      "sha256": "ad82613677b51c1b76bc484b69af1125e64ac55e4cd26761b3c6010b721c0ff3",
+      "sha256": "38b1eeae2642ed5ecaa883fedb2b98775ed5957ea7da79e6e77e171045dc65a6",
       "lifecycle_runs": 2
     },
     {
@@ -713,7 +834,7 @@
         "coverage-7-family4"
       ],
       "details_file": "details/shell-inward-top-open-l10-scale-2.json",
-      "sha256": "4b78626c03f4d9fcd17af9c727122bb00f6e92cd4fa1d805b0bfaf3f1ff06aed",
+      "sha256": "2677ccd40b60c6d2017015172ee447cf10f30cc6b6090fdc2eaa21335bbeb9d8",
       "lifecycle_runs": 2
     },
     {
@@ -736,7 +857,7 @@
         "coverage-5-family3"
       ],
       "details_file": "details/path-bent-translated-scale-0.json",
-      "sha256": "31441b3d542cdc4047e11c34aa8c1260f2d0bd4adf702b062cd88e5c942d04cf",
+      "sha256": "5640119b5b828a4b0f5158cdd5b24e7d0496b4b7bcfdd5a28c6848b6524223bf",
       "lifecycle_runs": 2
     },
     {
@@ -759,7 +880,7 @@
         "coverage-5-family3"
       ],
       "details_file": "details/path-bent-translated-scale-1.json",
-      "sha256": "25e829822209acacc3fc02ae1393815c1578691b487fa364e4dea9a8b6c27da7",
+      "sha256": "100b03a6456341b937e96ac7b61b58b42c7c34407b657fcd06eccb700ccf59b5",
       "lifecycle_runs": 2
     },
     {
@@ -782,7 +903,7 @@
         "coverage-5-family3"
       ],
       "details_file": "details/path-bent-translated-scale-2.json",
-      "sha256": "79bcc613aea001dfcecd3a286caef64bcb4586d628619d490cba984b680a2fe1",
+      "sha256": "80c771caa4577018700a60bf26bde1cf89bc50703ce7191b1e5199e32ad9fdac",
       "lifecycle_runs": 2
     },
     {
@@ -805,7 +926,7 @@
         "coverage-0-construction"
       ],
       "details_file": "details/node-2-scale-0.json",
-      "sha256": "b95e30e8a3166aac39be8c7a2cfd96b65a45f7fcad03267de3a5a74183d024d9",
+      "sha256": "4d2b8d4499d5829e30fb7837837873862e2530640fbab86f7a8e69d52441ab7d",
       "lifecycle_runs": 2
     },
     {
@@ -828,7 +949,7 @@
         "coverage-0-construction"
       ],
       "details_file": "details/node-2-scale-1.json",
-      "sha256": "34eaccdfc41acd664e766181354f5cf6a331e387d2de96a31c7df181b6158ee7",
+      "sha256": "dadc6fdeb22ead4130909dd459f74ed40d1e0d9f826e96bddd508aa830eaecd0",
       "lifecycle_runs": 2
     },
     {
@@ -851,7 +972,7 @@
         "coverage-0-construction"
       ],
       "details_file": "details/node-2-scale-2.json",
-      "sha256": "bf9347b1eb4c70ff960b8d57f8d176aab1e55dc8dea1c7f9b723f470f925fdbc",
+      "sha256": "160295bfbe1ae53c90efb1889e7d0a63bd46a4150b929e59cb5dc144e7e92f8e",
       "lifecycle_runs": 2
     },
     {
@@ -876,7 +997,7 @@
         "coverage-scenes"
       ],
       "details_file": "details/cube5-blind-hole2-scale-0.json",
-      "sha256": "de971a0b9aeccf1896f3bc7ab41c3b9470a1d5a8ae11d6968d4dfcd83547eb08",
+      "sha256": "76a79227e0cb964c6f875f4541295cc5ec2e417eb7828236367caffb683da946",
       "lifecycle_runs": 2
     },
     {
@@ -901,7 +1022,7 @@
         "coverage-scenes"
       ],
       "details_file": "details/cube5-blind-hole2-scale-1.json",
-      "sha256": "a1c658dc5b8f48c9fb6a9ec687b12b548c310e59f83d9d89cfd071ed34d72b5a",
+      "sha256": "b34c1bf5d9a6488f93b7fd228fcbedcce482fe1520ded0867e08f557b1367b78",
       "lifecycle_runs": 2
     },
     {
@@ -926,7 +1047,7 @@
         "coverage-scenes"
       ],
       "details_file": "details/cube5-blind-hole2-scale-2.json",
-      "sha256": "4c4c68229523f3bdbecc45e3cd3406061513a670884dc53cde92e69750b822ba",
+      "sha256": "f391a81be620795943b21505d5b06e1f144d7ece9ba87f2ebe4b4fbc48aa8fbc",
       "lifecycle_runs": 2
     },
     {
@@ -949,7 +1070,7 @@
         "coverage-1-primitives"
       ],
       "details_file": "details/block-scale-3-scale-0.json",
-      "sha256": "aec87c73c3b07b2fc6349f1f56e775971825a21c65db292588e5bfaad20fffe4",
+      "sha256": "3f51cdd2465e232479c711f78feacd1492c1629179692f29a9257ff895936168",
       "lifecycle_runs": 2
     },
     {
@@ -972,7 +1093,7 @@
         "coverage-1-primitives"
       ],
       "details_file": "details/block-scale-3-scale-1.json",
-      "sha256": "763e10700ce9dcba1fc077754cf1b63c8db37585c872c6bf33588062de0a0b03",
+      "sha256": "267383b2c8161aab19da9bf7283801b2c4a0038b385740b7f06f6202f700c333",
       "lifecycle_runs": 2
     },
     {
@@ -995,7 +1116,7 @@
         "coverage-1-primitives"
       ],
       "details_file": "details/block-scale-3-scale-2.json",
-      "sha256": "45c8cbdf6b9f9898785278ed43552249c9e021c1bedb3bbc79a38565c64039dd",
+      "sha256": "d55b2807c2574082b359d070a2b3c2a0012994052ca93999ea70c1efe5656909",
       "lifecycle_runs": 2
     },
     {
@@ -1018,7 +1139,7 @@
         "coverage-4-family2"
       ],
       "details_file": "details/torus-1-scale-0.json",
-      "sha256": "74c6ccc088bfbe6bd5f1c534161e95b3a68a40faebf2a7025603e2ee138a312a",
+      "sha256": "fb0032b6b23e67b4e61044ad5b4213bdc97e23e6d720e7d119757f27282176a2",
       "lifecycle_runs": 2
     },
     {
@@ -1041,7 +1162,7 @@
         "coverage-4-family2"
       ],
       "details_file": "details/torus-1-scale-1.json",
-      "sha256": "c1ebaba53854438949a9eb4a1c5058f7677ee068f7ebe5bc9940a71e2f63a818",
+      "sha256": "56c06bee9cc94afc63aadb51809f56a100cdf421250245f4984c03778974fbeb",
       "lifecycle_runs": 2
     },
     {
@@ -1064,7 +1185,7 @@
         "coverage-4-family2"
       ],
       "details_file": "details/torus-1-scale-2.json",
-      "sha256": "d412b882acb71e8324a4b76d9d78040fcd20311531ea250d731b7486cf068b9e",
+      "sha256": "1b84ccfbc647530b2c342f0efc14266b82f13908ea5ab323294fe1bfe51d297a",
       "lifecycle_runs": 2
     },
     {
@@ -1089,7 +1210,7 @@
         "coverage-3-edges"
       ],
       "details_file": "details/cylinder-top-ring-fillet-scale-0.json",
-      "sha256": "a4e3274b6d785c99cc3cb81515191174a0e9c5362b0e83908e933c75357f5782",
+      "sha256": "e6507ac3f8fb86a4b7bbb4ddfed7f0a397a4970a89ff6549812fc37677febe7d",
       "lifecycle_runs": 2
     },
     {
@@ -1114,7 +1235,7 @@
         "coverage-3-edges"
       ],
       "details_file": "details/cylinder-top-ring-fillet-scale-1.json",
-      "sha256": "ff089d91410e33195fa1c43eee451d746a4ff14dfc0f928616a7aa845187f9e2",
+      "sha256": "28b14c965315f4dc840ab32f76b2bb62df9fd93ae12a4682254022bf0cb1b366",
       "lifecycle_runs": 2
     },
     {
@@ -1139,7 +1260,7 @@
         "coverage-3-edges"
       ],
       "details_file": "details/cylinder-top-ring-fillet-scale-2.json",
-      "sha256": "a108a8911d8ed39bdde938c8adeeea2e702348e2dd597ea564b6a90d354772d0",
+      "sha256": "80698560097dd540a6dd10ea02673f5e5feee8d2206830a873a219ba5e7cf145",
       "lifecycle_runs": 2
     },
     {
@@ -1164,7 +1285,7 @@
         "coverage-2-profiles"
       ],
       "details_file": "details/circle-extrude-start-0-scale-0.json",
-      "sha256": "7026fedabb357f6a8974784aa4268826efdcd16af03046ee7ddf749fe81d6e6e",
+      "sha256": "473b03eacdb1cd78d99a6c9d50be2b4eaef3e95e4b3ea0ed3b9bee1cdcbfc12e",
       "lifecycle_runs": 2
     },
     {
@@ -1189,7 +1310,7 @@
         "coverage-2-profiles"
       ],
       "details_file": "details/circle-extrude-start-0-scale-1.json",
-      "sha256": "eba03e48c4da56598fc7dafc635115e85d57a230e57108c833018dc4796bc439",
+      "sha256": "1a4ce2e2d09c885c330ec5c43723dc358f56c2392d96eb6d11967202fbdbdfe9",
       "lifecycle_runs": 2
     },
     {
@@ -1214,7 +1335,7 @@
         "coverage-2-profiles"
       ],
       "details_file": "details/circle-extrude-start-0-scale-2.json",
-      "sha256": "369bf4bac235eaafd7aecc46350deb9346c0d6cb116a681f995f4529075c6d08",
+      "sha256": "2da5c6ceeb9efb6bc3d8a1a2f30b3dbcbfcda260ba8c66e93aa36f0106c1b681",
       "lifecycle_runs": 2
     },
     {
@@ -1239,7 +1360,7 @@
         "coverage-7-family4"
       ],
       "details_file": "details/shell-outward-closed-l10-scale-0.json",
-      "sha256": "48372e53e619b90420a50769cbc0fdc2108de04a5c60451c5394be9b75d93888",
+      "sha256": "61c8b5b94bfc5cd98971cab491dfed8a282d57e9206d57d4327eb78c0deddf1c",
       "lifecycle_runs": 2
     },
     {
@@ -1264,7 +1385,7 @@
         "coverage-7-family4"
       ],
       "details_file": "details/shell-outward-closed-l10-scale-1.json",
-      "sha256": "dde6ac4d53d7c4335f50d773ea17b93aeba5840882c667ce017951540d41f1f4",
+      "sha256": "79c71a81a7f795d98f0c2b196b5ae0c60aab9749081cc026a1034001f2ca91b4",
       "lifecycle_runs": 2
     },
     {
@@ -1289,7 +1410,7 @@
         "coverage-7-family4"
       ],
       "details_file": "details/shell-outward-closed-l10-scale-2.json",
-      "sha256": "0a178b52e9f3a4cd720ea8b2de61a14994660d5d12d4dffec6fdf77a08760777",
+      "sha256": "73316fa666ee0b034ee7b1cd6d838a483c619880935a115d07316d35321b3525",
       "lifecycle_runs": 2
     },
     {
@@ -1314,7 +1435,7 @@
         "coverage-5-family3"
       ],
       "details_file": "details/lcs-plane-offset-positive-scale-0.json",
-      "sha256": "8789aba2b5b7e80d2d2ccfedfef9f59405657a02bab48f1511de33a1a1120d28",
+      "sha256": "9fa7a141c8aa813549d23206b18b22b706d29e134a0712a18448a88fa811b500",
       "lifecycle_runs": 2
     },
     {
@@ -1339,7 +1460,7 @@
         "coverage-5-family3"
       ],
       "details_file": "details/lcs-plane-offset-positive-scale-1.json",
-      "sha256": "e7f83c768688024e32c787481731d2cb6c3a55cdb0e80af5d96d48c8da33eb1d",
+      "sha256": "74eef2bdd3533ea1958ad5c81b7de4ee81421425c261ed54d13f3d7acc17ec8b",
       "lifecycle_runs": 2
     },
     {
@@ -1364,7 +1485,7 @@
         "coverage-5-family3"
       ],
       "details_file": "details/lcs-plane-offset-positive-scale-2.json",
-      "sha256": "cafdda09480a29305a9b7064a08b3ff710fa963a69ef1a6494467ca8f6de65d0",
+      "sha256": "032ff14a1622f3369f898c670122130fbc3527f0f82cb56ab0ee8f7a7318f413",
       "lifecycle_runs": 2
     },
     {
@@ -1387,7 +1508,7 @@
         "coverage-0-construction"
       ],
       "details_file": "details/plane-front-scale-0.json",
-      "sha256": "3cdb3e4eb7bfab0236b888de9a78a04f8b244e79877cacaa6dad038f2dde2c37",
+      "sha256": "a74d546bf1ea802b69539832405d3ded2c39e84e958b93f8eb4adce9727d29b4",
       "lifecycle_runs": 2
     },
     {
@@ -1410,7 +1531,7 @@
         "coverage-0-construction"
       ],
       "details_file": "details/plane-front-scale-1.json",
-      "sha256": "4a2bceddee379fa19a502c53ba05d3be590507d9a8a8142dc8e95f81f27e3b1d",
+      "sha256": "d2ec8315ecf293316123fafbdff2559a5e86569306d662b520c53e1ad68d2ed7",
       "lifecycle_runs": 2
     },
     {
@@ -1433,7 +1554,7 @@
         "coverage-0-construction"
       ],
       "details_file": "details/plane-front-scale-2.json",
-      "sha256": "f45894ef6e1f4f814a8a55e87fd1ae128cc231b434d44af269192f9634208763",
+      "sha256": "9221a3d0cc0682159605b59be1b8f1f2bcca12f19d33f4820fad239e7baa4ef1",
       "lifecycle_runs": 2
     },
     {
@@ -1456,7 +1577,7 @@
         "coverage-scenes"
       ],
       "details_file": "details/cylinder-d10-h6-scale-0.json",
-      "sha256": "c9784ad87fc32b4e98acd8f26131f39f4b9e77be03a217d1e83ce894cf6aa12a",
+      "sha256": "5b9fbab84dc2bf78b3710b7c770d7d90807fd9b8ab281092b88296c02f589fa0",
       "lifecycle_runs": 2
     },
     {
@@ -1479,7 +1600,7 @@
         "coverage-scenes"
       ],
       "details_file": "details/cylinder-d10-h6-scale-1.json",
-      "sha256": "7f37fe79c1954a468a5aa5b784130c410b37094802d6ba48a7d728b5c6275198",
+      "sha256": "16e4abae80ddbffacd9d6e5f6846c68b18d10729df31bcd4bdf254f75c1728d0",
       "lifecycle_runs": 2
     },
     {
@@ -1502,7 +1623,7 @@
         "coverage-scenes"
       ],
       "details_file": "details/cylinder-d10-h6-scale-2.json",
-      "sha256": "eb35a3c0464972c225850ae16cfe6ec5470deb25575d4e4304cfb77e4d0ab62d",
+      "sha256": "6b77fd0db62fed430fd1b734bfa52480076a8997c699baebb7ad0e0197824177",
       "lifecycle_runs": 2
     },
     {
@@ -1525,7 +1646,7 @@
         "coverage-1-primitives"
       ],
       "details_file": "details/cylinder-x-scale-1-scale-0.json",
-      "sha256": "6c6ced9e66e4e7e79f04be1c871dba870a2b05a6769b97016d12492afd090ba9",
+      "sha256": "5b1dc79504ecf4a6e373432487327f0e232258d20439ee4e7582206a41260d6c",
       "lifecycle_runs": 2
     },
     {
@@ -1548,7 +1669,7 @@
         "coverage-1-primitives"
       ],
       "details_file": "details/cylinder-x-scale-1-scale-1.json",
-      "sha256": "574fccc2d72ce28974f289c9adea583ab27943fcd15779c672f9c3a882ea46d8",
+      "sha256": "601d9becc9b6f1163d68376afba930b3a0f36478ba7cb38b5f92655c7e53a81f",
       "lifecycle_runs": 2
     },
     {
@@ -1571,7 +1692,7 @@
         "coverage-1-primitives"
       ],
       "details_file": "details/cylinder-x-scale-1-scale-2.json",
-      "sha256": "c6b6ba15f2fe62559fa1a1f5e331c5514262ed7721c12fd8361f5616508b6cb0",
+      "sha256": "f7dc96e07438084410b79aa2b0d94445f00f1b35796d768930ba49335c569a9f",
       "lifecycle_runs": 2
     },
     {
@@ -1594,7 +1715,7 @@
         "coverage-4-family2"
       ],
       "details_file": "details/torus-2-scale-0.json",
-      "sha256": "488deb0cd3262443636320949cfa81642578f94e2b535752981718f17039f0c7",
+      "sha256": "d164b946ad3da5702b57b2753cf66be4416fa2db6442d2ac28eced1758a14720",
       "lifecycle_runs": 2
     },
     {
@@ -1617,7 +1738,7 @@
         "coverage-4-family2"
       ],
       "details_file": "details/torus-2-scale-1.json",
-      "sha256": "22bd5bf2db6cd9e009cca6056a8cc441d0b09f3dd083c7ddabc41bc3b40adaef",
+      "sha256": "6552bb1eda3fb6c5f52ba00dd2ccb513f8c832911e5a749dc94d16e4dc361b3a",
       "lifecycle_runs": 2
     },
     {
@@ -1640,7 +1761,7 @@
         "coverage-4-family2"
       ],
       "details_file": "details/torus-2-scale-2.json",
-      "sha256": "3ad8b1b4ab74b100dcb42fb497936a50722dadf0599be7e17327d8e80f100f1e",
+      "sha256": "697468e444b9f02a04bf42b86f6958333aefbd27ba5853b208b3e3d7b8098805",
       "lifecycle_runs": 2
     },
     {
@@ -1665,7 +1786,7 @@
         "coverage-3-edges"
       ],
       "details_file": "details/cylinder-top-ring-chamfer-scale-0.json",
-      "sha256": "0b6d84d016cfe3dacf14e38cee7a0a8e7a2c1253fee94b9aa99216330bcc3923",
+      "sha256": "654da7266a47d2b14f3978acc002a84f7a90985b291c6eba783763c265d79b48",
       "lifecycle_runs": 2
     },
     {
@@ -1690,7 +1811,7 @@
         "coverage-3-edges"
       ],
       "details_file": "details/cylinder-top-ring-chamfer-scale-1.json",
-      "sha256": "a65b6a9f458ee51a9b18c2f3f1177a63025f1ed82e80cebd82bbbaef378fb9d3",
+      "sha256": "5dcd3481941085e65a89fec5a8c4294ae5403ef12739c7bff2ccab70170c05aa",
       "lifecycle_runs": 2
     },
     {
@@ -1715,7 +1836,7 @@
         "coverage-3-edges"
       ],
       "details_file": "details/cylinder-top-ring-chamfer-scale-2.json",
-      "sha256": "c9e97a17b268a8a937a07d91dd93f1e3ed7fd1b863d8073bfc1bb224cfb85364",
+      "sha256": "c1df0833423de74624c2da0b7b90a1aca7710919530adcf736f5d7ac4f71f8e1",
       "lifecycle_runs": 2
     },
     {
@@ -1740,7 +1861,7 @@
         "coverage-2-profiles"
       ],
       "details_file": "details/circle-extrude-start-11-scale-0.json",
-      "sha256": "9fe107bca19267046201167c3ba9a4c9ad4eb721393ae4378556274048474a04",
+      "sha256": "98272bf5ba9838f131b059984fff1d3e8dd03d59e0caba4d5b709485bc1bc36a",
       "lifecycle_runs": 2
     },
     {
@@ -1765,7 +1886,7 @@
         "coverage-2-profiles"
       ],
       "details_file": "details/circle-extrude-start-11-scale-1.json",
-      "sha256": "c88de38f4e1ebf62c20632fd890b1353378fa25c3776f47384c2468f7d7e8be9",
+      "sha256": "8baae477b2f701d854de3329ff71081f5a7ccc4ca3da1a5fa2618fd144e12685",
       "lifecycle_runs": 2
     },
     {
@@ -1790,7 +1911,7 @@
         "coverage-2-profiles"
       ],
       "details_file": "details/circle-extrude-start-11-scale-2.json",
-      "sha256": "dc590d965f24efb861104138c08de26ad10889b0c95001829160bad190ab063e",
+      "sha256": "36eebd5b46ac40a44b2eece6b185cdf7fe5facd3455820fa801b083734172add",
       "lifecycle_runs": 2
     },
     {
@@ -1815,7 +1936,7 @@
         "coverage-7-family4"
       ],
       "details_file": "details/shell-outward-top-open-l10-scale-0.json",
-      "sha256": "96eb58fb2048c3304e0521cbde6d1e3d2e9835a7f92db9425c1e8d81b14a7d29",
+      "sha256": "37fc9dd6be43583f4ac55e05a3817c116cebc9936fcca9934a9c4c914ca46aa0",
       "lifecycle_runs": 2
     },
     {
@@ -1840,7 +1961,7 @@
         "coverage-7-family4"
       ],
       "details_file": "details/shell-outward-top-open-l10-scale-1.json",
-      "sha256": "3fbe7f80f03f035dfc23d4e96970ad9dace267e2e454c17744efa147ea292093",
+      "sha256": "fba462d72950bc888c47887ef266efde9868da9621bca1fd0f00b362170f13a8",
       "lifecycle_runs": 2
     },
     {
@@ -1865,7 +1986,7 @@
         "coverage-7-family4"
       ],
       "details_file": "details/shell-outward-top-open-l10-scale-2.json",
-      "sha256": "b5649f0b373522df0c8fa40e9985cf285aebc7315057eadb97f7e492d01f3a85",
+      "sha256": "62071a5a15577300f54cca70e055eef6134e267b4ece3233cda83040d8fd66c0",
       "lifecycle_runs": 2
     },
     {
@@ -1890,7 +2011,7 @@
         "coverage-5-family3"
       ],
       "details_file": "details/lcs-plane-rotated-offset-negative-scale-0.json",
-      "sha256": "585beaba3f0af94d352dad0c0c480f3fb5d418ed40b44f2bf8018e6041590fb2",
+      "sha256": "8eacf668ac4787c8a31821d37b87a63be5c7f4b280567e25bc3b862c57ae3ac6",
       "lifecycle_runs": 2
     },
     {
@@ -1915,7 +2036,7 @@
         "coverage-5-family3"
       ],
       "details_file": "details/lcs-plane-rotated-offset-negative-scale-1.json",
-      "sha256": "dfcaeecc826294955d6587295952135e3de0dd8fcaf934cb6c4934ec50c56049",
+      "sha256": "b7476fb963cd16635006a674b050151ab83cce3bf66ba138c2dea7b4f4ba16ed",
       "lifecycle_runs": 2
     },
     {
@@ -1940,7 +2061,7 @@
         "coverage-5-family3"
       ],
       "details_file": "details/lcs-plane-rotated-offset-negative-scale-2.json",
-      "sha256": "773f6a8ba8e772b186318f7b3fef1d4cc5b89dea00b9231a1f1f5e6871315308",
+      "sha256": "cec943453304252ae97bab051db57806261918090e5b6a694e1beacf3358d99a",
       "lifecycle_runs": 2
     },
     {
@@ -1963,7 +2084,7 @@
         "coverage-0-construction"
       ],
       "details_file": "details/plane-back-scale-0.json",
-      "sha256": "35bcddc36e2ee15f26becf3199bcd72bf9f872da06e67c43bf1bde56d175372e",
+      "sha256": "780a451be499b2dfc63ec6acefc75daedbdb61c8e3f89c40a42839eb5fda61ee",
       "lifecycle_runs": 2
     },
     {
@@ -1986,7 +2107,7 @@
         "coverage-0-construction"
       ],
       "details_file": "details/plane-back-scale-1.json",
-      "sha256": "65c1a6455648e1917b4e6d4a7036333e17b6c26d9e0f2432bd045ecb720aeed4",
+      "sha256": "36170d74fe82ab273e2dd984b992620f6846d54c37fced24c49769a4926a6594",
       "lifecycle_runs": 2
     },
     {
@@ -2009,7 +2130,7 @@
         "coverage-0-construction"
       ],
       "details_file": "details/plane-back-scale-2.json",
-      "sha256": "0178826ecce33c82d1e880d27862c3b03460438f73688fa9e5892cd3b7d1728f",
+      "sha256": "01d247e3e3e662884fa0ec03d547c60376948f0bac4b2803b08d40fd530bfc72",
       "lifecycle_runs": 2
     },
     {
@@ -2032,7 +2153,7 @@
         "coverage-1-primitives"
       ],
       "details_file": "details/cylinder-x-scale-10-scale-0.json",
-      "sha256": "5073c703cbae100bd3533a2d05f565f90f303e4203e24037b800f66d2790cc1f",
+      "sha256": "97fd9929c65c4ce5ef773625364bd5a73286d643aeb7aa28dd98b25440725c13",
       "lifecycle_runs": 2
     },
     {
@@ -2055,7 +2176,7 @@
         "coverage-1-primitives"
       ],
       "details_file": "details/cylinder-x-scale-10-scale-1.json",
-      "sha256": "983c2e957689de70ef24321ebacddb692e5a3f1c0825e343800b28b112bd4d51",
+      "sha256": "c938b6e1d670bb5ea06b18c444d2441de569d298ecb93954388ff08b44296027",
       "lifecycle_runs": 2
     },
     {
@@ -2078,7 +2199,7 @@
         "coverage-1-primitives"
       ],
       "details_file": "details/cylinder-x-scale-10-scale-2.json",
-      "sha256": "869d954ca775761a3c04c84e94a47f4b4afcbb54a8c66c4a227c3ad4ffade928",
+      "sha256": "707903d36452c92dd6af7037a50b8485e60166c9f97632691e6ebbd42bd409ba",
       "lifecycle_runs": 2
     },
     {
@@ -2103,7 +2224,7 @@
         "coverage-4-family2"
       ],
       "details_file": "details/revolve-front-z-scale-0.json",
-      "sha256": "cb7499853a32cb6d432731da5b71eeb9457bcb102d85838dcfccb8c5b15d0638",
+      "sha256": "2fe7955ab61c7aaff01bd6d3d432cae0a21783c2fc40241cdcb4a9f218bd5667",
       "lifecycle_runs": 2
     },
     {
@@ -2128,7 +2249,7 @@
         "coverage-4-family2"
       ],
       "details_file": "details/revolve-front-z-scale-1.json",
-      "sha256": "28533ab10f08fc4d814964fc33e4c825af5828d688f134a22c841a473b2621f5",
+      "sha256": "17abf1a80295beaecc32596b193bb435e517ae9f38d69e6a5e3e1ae7168a0e0e",
       "lifecycle_runs": 2
     },
     {
@@ -2153,7 +2274,7 @@
         "coverage-4-family2"
       ],
       "details_file": "details/revolve-front-z-scale-2.json",
-      "sha256": "7ce388ab19d7c073a715295d5b2773a0e8edaa21045294bbb6dc64288e9aa4ba",
+      "sha256": "882a2f96cd755e3558094ca85f62ba16d2e41352f5ba8610c33ed081f996841b",
       "lifecycle_runs": 2
     },
     {
@@ -2178,7 +2299,7 @@
         "coverage-3-edges"
       ],
       "details_file": "details/block-single-edge-fillet-scale-0.json",
-      "sha256": "44a64fa77895db738bb7f464a4540b7a7bc6092826c76e849047e570a65e031d",
+      "sha256": "9c8131a1acfd67e4bf6d0ea80bb1b57592fe7ec4fe985d68c4e761653f398e64",
       "lifecycle_runs": 2
     },
     {
@@ -2203,7 +2324,7 @@
         "coverage-3-edges"
       ],
       "details_file": "details/block-single-edge-fillet-scale-1.json",
-      "sha256": "7bd7d1350decb8123ac5774d0fb831c20850e4f5562c6bf371c50c1a005b7688",
+      "sha256": "48b96cfcf203bc3b52cd95df01a2f9a92ec18671f33a2c7c2f0d64afc909b660",
       "lifecycle_runs": 2
     },
     {
@@ -2228,7 +2349,7 @@
         "coverage-3-edges"
       ],
       "details_file": "details/block-single-edge-fillet-scale-2.json",
-      "sha256": "b7284bdd1dda1616507255fcabdbf6271f599a620711bf4b153feac8af286a4a",
+      "sha256": "c8532d65c41799d259a0400cbfd7b2c9f4bcbce701f8afbc648cfe112c296c9a",
       "lifecycle_runs": 2
     },
     {
@@ -2256,7 +2377,7 @@
         "треугольник"
       ],
       "details_file": "details/triangle-extrude-start-0-scale-0.json",
-      "sha256": "763bf1649b91a16759358bfb891a4c31fc284a5749c6f1dfc6c563882ff3cbf1",
+      "sha256": "9443b8d5a5e8038d5b3fabeea2d45bd8135a0f1a64fdbe9bffd61cd59776a3a5",
       "lifecycle_runs": 2
     },
     {
@@ -2284,7 +2405,7 @@
         "треугольник"
       ],
       "details_file": "details/triangle-extrude-start-0-scale-1.json",
-      "sha256": "3226e21f72694b21a5b1d9f8e2326f0f8aa4e4453512829de14dc5e0ca9dc8fe",
+      "sha256": "9c3a98445b8432e767b5d3fa45f3c17bf0e56526efc6d27dfc05d184e1b07586",
       "lifecycle_runs": 2
     },
     {
@@ -2309,7 +2430,7 @@
         "coverage-7-family4"
       ],
       "details_file": "details/shell-inward-closed-l6-translated-scale-0.json",
-      "sha256": "ca6b9389d667588dd948005cc11c29b177c40d3b7b2bdc7ea7dbc203d118507a",
+      "sha256": "8d5613b1c17ab1a201f71fd2ec8b86231ab1f0e125c8416d1ff75f38b5f95c2f",
       "lifecycle_runs": 2
     },
     {
@@ -2334,7 +2455,7 @@
         "coverage-7-family4"
       ],
       "details_file": "details/shell-inward-closed-l6-translated-scale-1.json",
-      "sha256": "57801d03d6565d1c4d41f4400a685349f3be15954702d68591e84f3ce4696305",
+      "sha256": "06f7ebf85ad9fc351e2f2f48faa99510b591056c95208a8a712b466817ea8222",
       "lifecycle_runs": 2
     },
     {
@@ -2359,7 +2480,7 @@
         "coverage-7-family4"
       ],
       "details_file": "details/shell-inward-closed-l6-translated-scale-2.json",
-      "sha256": "67ee16358e7cdf576715b22ea146909037ba502dbbe3d675f35f3ed542663940",
+      "sha256": "60385c063621471bca7adfb3801ed745adefa5e088661403c1109c10c8e98816",
       "lifecycle_runs": 2
     },
     {
@@ -2384,7 +2505,7 @@
         "coverage-5-family3"
       ],
       "details_file": "details/sheet-straight-x-extrude-z-scale-0.json",
-      "sha256": "dcb5fce965437f0a26e322af9f83f51bacd33907eb6497451eca330e23b0d701",
+      "sha256": "61c5039992dd140139b180b548d0d16977d08abf3da52aa2a79fd2263b98f218",
       "lifecycle_runs": 2
     },
     {
@@ -2409,7 +2530,7 @@
         "coverage-5-family3"
       ],
       "details_file": "details/sheet-straight-x-extrude-z-scale-1.json",
-      "sha256": "b0598f9d89a9161f942de09b24880874b943ae23f90bd8fb723e679cb09b907a",
+      "sha256": "0f70008611f69e73adc3935d3117d0ad69fdb7fdbdd546f43e730a7dd3be6703",
       "lifecycle_runs": 2
     },
     {
@@ -2434,7 +2555,7 @@
         "coverage-5-family3"
       ],
       "details_file": "details/sheet-straight-x-extrude-z-scale-2.json",
-      "sha256": "01c93b527a4189b22666570c2e9d9dee33a6a51eb4af19ef680fe423bff77f52",
+      "sha256": "7ef2e185d9aec33648f9c25ccd2cddab8a59f96fc0cd73502f2c56d431388981",
       "lifecycle_runs": 2
     },
     {
@@ -2457,7 +2578,7 @@
         "coverage-0-construction"
       ],
       "details_file": "details/plane-top-scale-0.json",
-      "sha256": "82e55f19374dca5af79cb2dec685ae799806ea3670adc79616d317c8670b61e5",
+      "sha256": "32bd57bcd76ee92be565da2b82da094555537de1770b48a0687cf144793b8f46",
       "lifecycle_runs": 2
     },
     {
@@ -2480,7 +2601,7 @@
         "coverage-0-construction"
       ],
       "details_file": "details/plane-top-scale-1.json",
-      "sha256": "89e301b615db68afd2eb54865538320a446108ecb7bc8d16021d10a7899b33b3",
+      "sha256": "32db6c08bed39f4258f82219332fc88c508257e357052f5b6b1ea6f436fcdee6",
       "lifecycle_runs": 2
     },
     {
@@ -2503,7 +2624,7 @@
         "coverage-0-construction"
       ],
       "details_file": "details/plane-top-scale-2.json",
-      "sha256": "ef062e6a3b3a67e378ee2b506bc43a1e729a8dac55969ab186e785ad95d814a6",
+      "sha256": "0c12dca59ff9323cd957fecf79509ce2acdb8742161b3a69d7a9e63122a416c6",
       "lifecycle_runs": 2
     },
     {
@@ -2526,7 +2647,7 @@
         "coverage-1-primitives"
       ],
       "details_file": "details/cylinder-y-scale-1-scale-0.json",
-      "sha256": "b0807aacb873a10b42f9bfc9ef83e32e5f759237947d13210269852b21d25c46",
+      "sha256": "5b56d71eea8431844c20080605b0ca97f808369ff075ecfb4a5bf77dd6352f6a",
       "lifecycle_runs": 2
     },
     {
@@ -2549,7 +2670,7 @@
         "coverage-1-primitives"
       ],
       "details_file": "details/cylinder-y-scale-1-scale-1.json",
-      "sha256": "ed371b17e7c1058c1c597403939f800c2450ab0306469b23819627b5a79cc8ef",
+      "sha256": "f6c9446bf51cf685ba1d0b3a514fe3617d414de5c66c3c4a3255ff38928f2473",
       "lifecycle_runs": 2
     },
     {
@@ -2572,7 +2693,7 @@
         "coverage-1-primitives"
       ],
       "details_file": "details/cylinder-y-scale-1-scale-2.json",
-      "sha256": "f25619e5cb8a7f50dfb07b7776bc1f285a2da018011a1df9baa1610067fd80d4",
+      "sha256": "b14e1934fe1a389b8c9a740f12747da7bc378100a3f659d41bab25174555327b",
       "lifecycle_runs": 2
     },
     {
@@ -2597,7 +2718,7 @@
         "coverage-4-family2"
       ],
       "details_file": "details/revolve-top-y-scale-0.json",
-      "sha256": "9c8cbd0adbc7d886dab0823b70184663f4384338b3e01ee14eae77264097fc9a",
+      "sha256": "a3bd1b506a202cc89c97bd290d125708c860284f0497ff4076ce44f069107ed8",
       "lifecycle_runs": 2
     },
     {
@@ -2622,7 +2743,7 @@
         "coverage-4-family2"
       ],
       "details_file": "details/revolve-top-y-scale-1.json",
-      "sha256": "67804f01738dc1fd5ec481eca81419369c7ebb30356c6b5108e16a30c8247575",
+      "sha256": "ec3c2c48acbda0ceeadeef30a3b5d8bc9e5c18aac3ce0b1dfa83f6d173bdf0d0",
       "lifecycle_runs": 2
     },
     {
@@ -2647,7 +2768,7 @@
         "coverage-4-family2"
       ],
       "details_file": "details/revolve-top-y-scale-2.json",
-      "sha256": "c64202a2d0507599ec0348710449a29f19f3da7abee9e666f3dc88396b3fe4e3",
+      "sha256": "74c52133b9f12cfa8250209d72fe60763be853bf6a70e2155140b633aeb16a6d",
       "lifecycle_runs": 2
     },
     {
@@ -2672,7 +2793,7 @@
         "coverage-3-edges"
       ],
       "details_file": "details/block-single-edge-chamfer-scale-0.json",
-      "sha256": "ff606cc172d77c4bf831d89f89cfdcda1e12fc4bd291480e5f68f93addcc6031",
+      "sha256": "791d4aa6108defb830873b4e749ff789c62be3ac8a5304880f9da4659de12a1b",
       "lifecycle_runs": 2
     },
     {
@@ -2697,7 +2818,7 @@
         "coverage-3-edges"
       ],
       "details_file": "details/block-single-edge-chamfer-scale-1.json",
-      "sha256": "3a98107f750b537d29cfd8ca99cf86fcadf6909c6f157fbf2ed6a2cc5c033186",
+      "sha256": "f776faf47d11c7844fdaeef9a145e276e0aca38f2ff8598bcb5390b292eb3591",
       "lifecycle_runs": 2
     },
     {
@@ -2722,7 +2843,7 @@
         "coverage-3-edges"
       ],
       "details_file": "details/block-single-edge-chamfer-scale-2.json",
-      "sha256": "6c15b621f0323d3734e6e66604ff217e9c5b1d02ed8e1e9d77b101fb58338e9a",
+      "sha256": "16c3256c1bd33c32e5ec01aa0792cf0417d092710980b787a215efdbbfd55274",
       "lifecycle_runs": 2
     },
     {
@@ -2750,7 +2871,7 @@
         "треугольник"
       ],
       "details_file": "details/triangle-extrude-start-5-scale-0.json",
-      "sha256": "79904d2a64ee6489d12bab528297566140f449c27672e1eb46586df2938a547a",
+      "sha256": "abe4e0a552a110779262536515b3cd6926fbe00239a14af3fd1d20f6e3354e5f",
       "lifecycle_runs": 2
     },
     {
@@ -2778,7 +2899,7 @@
         "треугольник"
       ],
       "details_file": "details/triangle-extrude-start-5-scale-1.json",
-      "sha256": "4057eb18955fb234d562666f51829c69b2af883183b020b0a8a6a34dd686d3a7",
+      "sha256": "fd5590242dd0ec9ff29fd97552c81557edc06bc03509fc18f6d6902b3e170a1a",
       "lifecycle_runs": 2
     },
     {
@@ -2806,7 +2927,7 @@
         "треугольник"
       ],
       "details_file": "details/triangle-extrude-start-5-scale-2.json",
-      "sha256": "dd1474df2b50ae271023782ad291ad1262a5f0699703ad83bfccfdac72bfc8c8",
+      "sha256": "64aea53bae4d11610085c6c676b596dac2188b1e4d415d432ddb5d791dae6815",
       "lifecycle_runs": 2
     },
     {
@@ -2831,7 +2952,7 @@
         "coverage-7-family4"
       ],
       "details_file": "details/shell-inward-top-open-l6-translated-scale-0.json",
-      "sha256": "199f0811d925ee4709b4d7d3d7986ee2801344bd48bc55423c1225bdcaab568f",
+      "sha256": "e2059c17c95ab2bc466525f362f7a7a47caf03229ae1fb1c38bc2e62f9915acd",
       "lifecycle_runs": 2
     },
     {
@@ -2856,7 +2977,7 @@
         "coverage-7-family4"
       ],
       "details_file": "details/shell-inward-top-open-l6-translated-scale-1.json",
-      "sha256": "9937e19dfea159c848b590e561c9fdc9840c25ae4fe22bef3a22125beb7ec955",
+      "sha256": "b73f041686a7457d1a1ec98de13bc9ac7bafd064f5bfefca0ad12c1745f6e26a",
       "lifecycle_runs": 2
     },
     {
@@ -2881,7 +3002,7 @@
         "coverage-7-family4"
       ],
       "details_file": "details/shell-inward-top-open-l6-translated-scale-2.json",
-      "sha256": "db0b0e64da5ca128c5f875dc6d05c34d45faea399c5486f258d40c10f84f8699",
+      "sha256": "1a6573fe038057fb7c0b823ae2bc765465656d053e50dcd610f027fb575c7dc4",
       "lifecycle_runs": 2
     },
     {
@@ -2906,7 +3027,7 @@
         "coverage-5-family3"
       ],
       "details_file": "details/sheet-diagonal-translated-extrude-z-scale-0.json",
-      "sha256": "6f3352357d794fd58a7b9a277311b0c8d9781438ffbb9a12ccc3ff38f407dab8",
+      "sha256": "b4d1925d8c6c54727cb0531d6890fc70c40b499433b1fc7c3e76251a87219521",
       "lifecycle_runs": 2
     },
     {
@@ -2931,7 +3052,7 @@
         "coverage-5-family3"
       ],
       "details_file": "details/sheet-diagonal-translated-extrude-z-scale-1.json",
-      "sha256": "a7af9cdf6f6186eed8a5206539d98687cfbda3cb3bcede41996b3d0cb00cb4b8",
+      "sha256": "f9005dcffbedd8f8341d2b94d2fe25671cfbe66b5c903ec3159164d109356208",
       "lifecycle_runs": 2
     },
     {
@@ -2956,7 +3077,7 @@
         "coverage-5-family3"
       ],
       "details_file": "details/sheet-diagonal-translated-extrude-z-scale-2.json",
-      "sha256": "9b2493e5045e0c2f48f4563a5b0df165c540e8e9d1d6de20549c2f5b3d509748",
+      "sha256": "0b486234957fc03a0ea92563a04f1d55b99eef011c889293992792b2e2bbdf5d",
       "lifecycle_runs": 2
     },
     {
@@ -2979,7 +3100,7 @@
         "coverage-0-construction"
       ],
       "details_file": "details/plane-bottom-scale-0.json",
-      "sha256": "a8fefcb6ff2ccc1d5346cb81a3948cd794eda44bfff1f9b7501999e4ec32accc",
+      "sha256": "471b7d24cbc0cfea158fd1c6bc68892ce3bfce5866670d13242d1f80c0e26fbc",
       "lifecycle_runs": 2
     },
     {
@@ -3002,7 +3123,7 @@
         "coverage-0-construction"
       ],
       "details_file": "details/plane-bottom-scale-1.json",
-      "sha256": "688755afec0fa7d2a136410e3bc4a1795a3cd475d4fbb1214b1dd708944dc63f",
+      "sha256": "a09cad8c51cb6a73698b9ec779bf56788b7783e9126a3976b4c2e59147483711",
       "lifecycle_runs": 2
     },
     {
@@ -3025,7 +3146,7 @@
         "coverage-0-construction"
       ],
       "details_file": "details/plane-bottom-scale-2.json",
-      "sha256": "013267bb3c26c8601f5ac71bb1d19dbf692abf0ca71f14ab4d2e96dd115bed1b",
+      "sha256": "99f18b0d5780174326ac6a0ec4480690fad6adec0b019a2a1c67963e569f67cf",
       "lifecycle_runs": 2
     },
     {
@@ -3048,7 +3169,7 @@
         "coverage-1-primitives"
       ],
       "details_file": "details/cylinder-y-scale-10-scale-0.json",
-      "sha256": "45dd114a64c6492a4294d44944f16356117f2b9235577a95685dd1c6203a7287",
+      "sha256": "332809766a9a471e1884f2da36a9a9336443f6041c9879fb692714ab83376ee9",
       "lifecycle_runs": 2
     },
     {
@@ -3071,7 +3192,7 @@
         "coverage-1-primitives"
       ],
       "details_file": "details/cylinder-y-scale-10-scale-1.json",
-      "sha256": "5ae9fd49799d39056ba2694174dc9e111e54b2c50c5866b568e913dc539d2588",
+      "sha256": "259dbfa89705a330061f49c2a6185bc9985e93b9856e97c2922107e7d2888ed1",
       "lifecycle_runs": 2
     },
     {
@@ -3094,7 +3215,7 @@
         "coverage-1-primitives"
       ],
       "details_file": "details/cylinder-y-scale-10-scale-2.json",
-      "sha256": "a4b920e04b8a7832b1f394b02b8875e69d465f78d64d42281459baef616b6830",
+      "sha256": "b870594df0e5a618f4d0d8220a4f440900bf7e5e1a7083c12ec6a17448b88cfd",
       "lifecycle_runs": 2
     },
     {
@@ -3119,7 +3240,7 @@
         "coverage-4-family2"
       ],
       "details_file": "details/sweep-z-1-scale-0.json",
-      "sha256": "0ea7d5ca3c6566732fd97898afd34a4f5210ef2194385ddc9a19f04e86a2067c",
+      "sha256": "9b702f3010d71aef7c10e5122810cf56357254ea018bccc628573f2172c24e83",
       "lifecycle_runs": 2
     },
     {
@@ -3144,7 +3265,7 @@
         "coverage-4-family2"
       ],
       "details_file": "details/sweep-z-1-scale-1.json",
-      "sha256": "46869bef0186a022c0099204a7678543c7258abcbd625ec364a2d12e7314f920",
+      "sha256": "9d2a50e7ff5412b82c8f017dc0d41df6eba335d5b7837edaa2da4ac18927e2fe",
       "lifecycle_runs": 2
     },
     {
@@ -3169,7 +3290,7 @@
         "coverage-4-family2"
       ],
       "details_file": "details/sweep-z-1-scale-2.json",
-      "sha256": "a2f0338907f1c59c62170298225b5378a341bcc7ff4a0246186788fa5d37fd45",
+      "sha256": "3918ce9496dbeda59f55a85b3fa2499dd3ffd56456632864157ecaf9af48664d",
       "lifecycle_runs": 2
     },
     {
@@ -3199,7 +3320,7 @@
         "L-shaped"
       ],
       "details_file": "details/concave-polygon-extrude-scale-0.json",
-      "sha256": "92930b668ae75954360329c45b825bca2ea5318d960366df2be6c159ce09e529",
+      "sha256": "62ae2bc86f1d0105fefd953bc3206a165db681a3d0a232e023a8fb9130cae4bc",
       "lifecycle_runs": 2
     },
     {
@@ -3229,7 +3350,7 @@
         "L-shaped"
       ],
       "details_file": "details/concave-polygon-extrude-scale-1.json",
-      "sha256": "65c9f50822dcc35eea757dd36d11c993f8b062d6d64fddaff0d3128aee1d2e6a",
+      "sha256": "4a206512f1de75dfcf0a1ad271ab79962e15956d4c242824ea1ff2e53a88f661",
       "lifecycle_runs": 2
     },
     {
@@ -3259,7 +3380,7 @@
         "L-shaped"
       ],
       "details_file": "details/concave-polygon-extrude-scale-2.json",
-      "sha256": "746c7c107e08cb1f174ac574381b119a32fe6e3025fbd5a0bac10cf39d9264dd",
+      "sha256": "7addf4daffc60516b2a1b09377268699869bc8e9c78626b8e4a72eb69edcbed2",
       "lifecycle_runs": 2
     },
     {
@@ -3284,7 +3405,7 @@
         "coverage-7-family4"
       ],
       "details_file": "details/shell-outward-closed-l6-translated-scale-0.json",
-      "sha256": "210c02ceea16e57cf6ac1766c611cd10dbb14accc6051926b77b27d89c95348d",
+      "sha256": "43856e55cd1e9eeb6c2b72567cf088f9df26c76a80482f7cf8c3194db3f1f815",
       "lifecycle_runs": 2
     },
     {
@@ -3309,7 +3430,7 @@
         "coverage-7-family4"
       ],
       "details_file": "details/shell-outward-closed-l6-translated-scale-1.json",
-      "sha256": "70c244195a7f724086bc4cea743d220bf33da5002e1c15fb80505f9509ffdab6",
+      "sha256": "1a97d1744f072fef222df1e68918b46ec4249b11d385909d16e3a7f8551ad9f0",
       "lifecycle_runs": 2
     },
     {
@@ -3332,7 +3453,7 @@
         "coverage-0-construction"
       ],
       "details_file": "details/plane-left-scale-0.json",
-      "sha256": "4d834e1dd18e4025375b87694a19ce7d4727c00c9a18d4022cfea7b0903a0dc8",
+      "sha256": "deb24c9f6300118bf015e34c7e968cccf067fd2d504d3a05606297a9a026d60f",
       "lifecycle_runs": 2
     },
     {
@@ -3355,7 +3476,7 @@
         "coverage-0-construction"
       ],
       "details_file": "details/plane-left-scale-1.json",
-      "sha256": "72f6636a6508a272370efcb9f89f6cc81ec11298a50992564bfcfb8bce6df76e",
+      "sha256": "98f8ac7e288e17870e155893d8ce93b9e34707e1e075b4e39ed214f6943c4d14",
       "lifecycle_runs": 2
     },
     {
@@ -3378,7 +3499,7 @@
         "coverage-0-construction"
       ],
       "details_file": "details/plane-left-scale-2.json",
-      "sha256": "13d7e0131a85a5deb86bb01ac17587ed5ea6452853fef26b837d9887ea66b390",
+      "sha256": "40731584683c325c9578c6137021a4cf52a4f8bb7ab3a53511e9bc8e996adaf4",
       "lifecycle_runs": 2
     },
     {
@@ -3403,7 +3524,7 @@
         "coverage-4-family2"
       ],
       "details_file": "details/sweep-z-2-scale-0.json",
-      "sha256": "e5aa0f8b7c4dadb884aaac22aeff4a57b88e4ad5de4f863600cf7b9121ae50ec",
+      "sha256": "ce934f07165b3b9ac8f5a0d569682da0ebf742b3aab496e8d08fe9bd514b6ac3",
       "lifecycle_runs": 2
     },
     {
@@ -3428,7 +3549,7 @@
         "coverage-4-family2"
       ],
       "details_file": "details/sweep-z-2-scale-1.json",
-      "sha256": "7c0449fdad339c6d36e8b3c5fdce5799e0742e57735e097c4d48fae490e1b84e",
+      "sha256": "d679f6b0781987338aa9a2f54805a02d14280bd93206962527141511c7a5e561",
       "lifecycle_runs": 2
     },
     {
@@ -3451,7 +3572,7 @@
         "coverage-0-construction"
       ],
       "details_file": "details/plane-right-scale-0.json",
-      "sha256": "8e46dbaa7493676c71f37fdd3c6e1487fbd7f86cb5ae69e030c3cdb505aa8a8c",
+      "sha256": "b34f1c4fed730c10ea7e48a39cc79fd7157a2fc77bb8b7dea986eaeac67ce5f7",
       "lifecycle_runs": 2
     },
     {
@@ -3474,7 +3595,7 @@
         "coverage-0-construction"
       ],
       "details_file": "details/plane-right-scale-1.json",
-      "sha256": "9d9da492479dc79c2adddd0559b5bfc6cc6b449882d30673aa4be5e28fffdae0",
+      "sha256": "da0a7d28c6deb1fcce6c9d54931578e368c7631bd3dcb6c880786eca89a5da7f",
       "lifecycle_runs": 2
     },
     {
@@ -3497,7 +3618,7 @@
         "coverage-0-construction"
       ],
       "details_file": "details/plane-right-scale-2.json",
-      "sha256": "557f282381afd5dde77b840f24ebce34223b8429f00744bc05f77c386b87d394",
+      "sha256": "2c12f110cd1f05e21d5e0788f77c9073ff5682d2cc2094f5693b0506c3df5c65",
       "lifecycle_runs": 2
     },
     {
@@ -3520,7 +3641,7 @@
         "coverage-1-primitives"
       ],
       "details_file": "details/cylinder-z-scale-10-scale-0.json",
-      "sha256": "b2612a02c355ae0c7051d218ca4485804db90f60512641e12fc169b1df45a058",
+      "sha256": "8a337fe5730177ff0f6f913a21389510fdb6bd2ac97535e33f2e1da060047527",
       "lifecycle_runs": 2
     },
     {
@@ -3543,7 +3664,7 @@
         "coverage-1-primitives"
       ],
       "details_file": "details/cylinder-z-scale-10-scale-1.json",
-      "sha256": "b215684f1e052775d76501f526c47ed2e36d2399fa5662c414cce80f21c2191e",
+      "sha256": "7d5ca25bd2d7876a3d1c9aef6f0afa8b3a9f35a293d2b8cfd7c38429f40d7217",
       "lifecycle_runs": 2
     },
     {
@@ -3566,7 +3687,7 @@
         "coverage-1-primitives"
       ],
       "details_file": "details/cylinder-z-scale-10-scale-2.json",
-      "sha256": "55a739e25d04580ccf91c58bb1e117dc7f08fa761b4daa9498d1efc80d210a38",
+      "sha256": "3df8180ba270d47a98c3e175eef7e23efaea8a13958bd054a321621772e6628c",
       "lifecycle_runs": 2
     },
     {
@@ -3591,7 +3712,7 @@
         "coverage-4-family2"
       ],
       "details_file": "details/loft-circles-1-scale-0.json",
-      "sha256": "611472903a651a0a6d4c1cc7917bb27df21103a0fc4201caea5028e811abff5a",
+      "sha256": "f78ab1285a39f39aacb003151a8cd0e7da08c766b4685c4b22459047b0ca14d4",
       "lifecycle_runs": 2
     },
     {
@@ -3616,7 +3737,7 @@
         "coverage-4-family2"
       ],
       "details_file": "details/loft-circles-1-scale-1.json",
-      "sha256": "2d0d8c822494852b219c7064ed94b6d0dc942107311648e09d8eaf26ab06dc8a",
+      "sha256": "9dd89f7756e089f2202133c375fb589659200b329bb8c7e682c0610e4659f233",
       "lifecycle_runs": 2
     },
     {
@@ -3641,7 +3762,7 @@
         "coverage-4-family2"
       ],
       "details_file": "details/loft-circles-1-scale-2.json",
-      "sha256": "ad4ca4c875133d7acaec507286512b5f0dd1f2d3f6b6d28fb2d7c6cc15006d9d",
+      "sha256": "11133187ddcbf85dcf9d2f5e200f15aebef00c4e34bb53465c4d5da5c426a5a5",
       "lifecycle_runs": 2
     },
     {
@@ -3670,7 +3791,7 @@
         "coverage-7-family4"
       ],
       "details_file": "details/cut-z-positive-l10-scale-0.json",
-      "sha256": "7c58ea0e0085c15831d7c853a07e1e37f5c00422f7130f47ea3c083b523212f5",
+      "sha256": "933bd633379a81155168c356603115d7c13b7837ce7097cda372f87a5f8e4f14",
       "lifecycle_runs": 2
     },
     {
@@ -3699,7 +3820,7 @@
         "coverage-7-family4"
       ],
       "details_file": "details/cut-z-positive-l10-scale-1.json",
-      "sha256": "3882f85c573ed5b4195a26067facf5e6832fe2160b4ef8c57a2595709e97a43e",
+      "sha256": "c98bb3dcd9c8efc611e11d3ce8d84de998726dcab549da611001e6027367ee1f",
       "lifecycle_runs": 2
     },
     {
@@ -3728,7 +3849,7 @@
         "coverage-7-family4"
       ],
       "details_file": "details/cut-z-positive-l10-scale-2.json",
-      "sha256": "c08d52a025beb8299125ad75747222b32b38bcbc0d585cdb3028ff658503edf0",
+      "sha256": "52a47139826ff9d4aeb9110ca09e20cdebd0782581a95e0efcfc5830aaa11d38",
       "lifecycle_runs": 2
     },
     {
@@ -3751,7 +3872,7 @@
         "coverage-0-construction"
       ],
       "details_file": "details/lcs-1-scale-0.json",
-      "sha256": "cd626aeb36b5e597126d034fc0107c06736e1ccb23b10891e2b2607c6d3cd04c",
+      "sha256": "5928ca7584dabb3491a66a5e63ba7e7966fcb9a3248c5f73de158419e99287a6",
       "lifecycle_runs": 2
     },
     {
@@ -3774,7 +3895,7 @@
         "coverage-0-construction"
       ],
       "details_file": "details/lcs-1-scale-1.json",
-      "sha256": "93a3eab1fac9ac8ea00b6481487656174afea7acdb1c3b6df0fc09fe009cc247",
+      "sha256": "4919e295d6ed5920232b212d93446d4a417a9c77fbdc62f1b2006fef665c609b",
       "lifecycle_runs": 2
     },
     {
@@ -3797,7 +3918,7 @@
         "coverage-0-construction"
       ],
       "details_file": "details/lcs-1-scale-2.json",
-      "sha256": "93d7b3b5d63b5c4e8f0b5c345a282019c30eee4448e78e6c5d8c14a738e43bf7",
+      "sha256": "3173ed317e80507095a73b11a1dbeeba4b9b5c833b009a88108c2203e63c056a",
       "lifecycle_runs": 2
     },
     {
@@ -3822,7 +3943,7 @@
         "coverage-1-primitives"
       ],
       "details_file": "details/boolean-unite-scale-0.json",
-      "sha256": "2d00065af339bdc1dbddaf1dd0014506e27db65183884903f04ee50bc1e86671",
+      "sha256": "a176cce4e4ed9ed893c560df2c8a37a12f18a11004967e5dda8cac86b5cff0d2",
       "lifecycle_runs": 2
     },
     {
@@ -3847,7 +3968,7 @@
         "coverage-1-primitives"
       ],
       "details_file": "details/boolean-unite-scale-1.json",
-      "sha256": "51a095deaef82480895c37b24244aeec3f32384b699a7014a1b4171358e642b8",
+      "sha256": "033d1927113c173ad507d7ac999596693744988d051a42f47df3c265fce36fe1",
       "lifecycle_runs": 2
     },
     {
@@ -3872,7 +3993,7 @@
         "coverage-1-primitives"
       ],
       "details_file": "details/boolean-unite-scale-2.json",
-      "sha256": "520e891cb5a2e5bd81be5bff80ab7b91d107b0040cea36bf320aa46313e2471f",
+      "sha256": "c1d5a2e793aefe102ea75c95f4cf1b83c36f0a90599c20bdba5ff87c752b196d",
       "lifecycle_runs": 2
     },
     {
@@ -3897,7 +4018,7 @@
         "coverage-4-family2"
       ],
       "details_file": "details/loft-circles-2-scale-0.json",
-      "sha256": "027dbcb2e312891a314f97837fca97bb9e3b2951623fb85ab77b939b041d495d",
+      "sha256": "2d4df4cd89f99d4c60e5bc7fe3e7d6a40bfba0b05b970b9e247af0259f040e69",
       "lifecycle_runs": 2
     },
     {
@@ -3922,7 +4043,7 @@
         "coverage-4-family2"
       ],
       "details_file": "details/loft-circles-2-scale-1.json",
-      "sha256": "8d85ed6720aec97ff7f5eaca436d0d913db06c6f54db3472796153239dc78113",
+      "sha256": "bcac19fa2d95226372f3ed4c82dc7ea7bb0230748144421cf8064fbc9d13004d",
       "lifecycle_runs": 2
     },
     {
@@ -3947,7 +4068,7 @@
         "coverage-4-family2"
       ],
       "details_file": "details/loft-circles-2-scale-2.json",
-      "sha256": "dadb5a7c89595c9284cbe671344a83a60c69b25d32405cb8c4d24dff2f9664b9",
+      "sha256": "98f84ea1ab6ffb8d67799273f089d5280ec9d44ddb0b5b38d51311b3a1fbf673",
       "lifecycle_runs": 2
     },
     {
@@ -3976,7 +4097,7 @@
         "coverage-7-family4"
       ],
       "details_file": "details/cut-z-negative-l10-scale-0.json",
-      "sha256": "f7533bb81c87172252419a76c38d234d7a80f0309bd1ecd1dd71bf273c8066f6",
+      "sha256": "6b5dbdb759b986a1bb0d51fb194b2108c64fea2e4532a78ec3fb9ffab6d96291",
       "lifecycle_runs": 2
     },
     {
@@ -4005,7 +4126,7 @@
         "coverage-7-family4"
       ],
       "details_file": "details/cut-z-negative-l10-scale-1.json",
-      "sha256": "98ae85a6ad5168e926c159df5f5da9300b29309d5bdd3e81e15d678481fda496",
+      "sha256": "0b19d9b77360d19791e671800e7abde33a33fec515d05f182b2c2e8f06447ab9",
       "lifecycle_runs": 2
     },
     {
@@ -4034,7 +4155,7 @@
         "coverage-7-family4"
       ],
       "details_file": "details/cut-z-negative-l10-scale-2.json",
-      "sha256": "5071ded45918fb8c6a850df7ad7159f3e4e5f959e522e323e21898a4e4eaba17",
+      "sha256": "1b34e2654fa6c23ee2da624c9bdb82cc0f75d1b479801be69d794a92b9eba617",
       "lifecycle_runs": 2
     },
     {
@@ -4057,7 +4178,7 @@
         "coverage-0-construction"
       ],
       "details_file": "details/lcs-2-scale-0.json",
-      "sha256": "1a8f532d5dc14861648fb4005daa4e0be941c72c29e4d2b72d5fd1056d0bd116",
+      "sha256": "470121fbf369173d238fc0199fcfc4243601d6ee1c87675de6a5ffbe79111348",
       "lifecycle_runs": 2
     },
     {
@@ -4080,7 +4201,7 @@
         "coverage-0-construction"
       ],
       "details_file": "details/lcs-2-scale-1.json",
-      "sha256": "b119dec5bcd347da101341f08394b1846a8d5a35b2d689c21f31c68a35fe8b36",
+      "sha256": "f8a3319bb12fb2c030a71db4665beb3e34d1bb2d969fc50456c6aedde35b1dd1",
       "lifecycle_runs": 2
     },
     {
@@ -4103,7 +4224,7 @@
         "coverage-0-construction"
       ],
       "details_file": "details/lcs-2-scale-2.json",
-      "sha256": "d08c90194afbbf5bd559528d18a42e7237aced73ea8abf37e28dab10709895c3",
+      "sha256": "1f2f0ff0e1b072aa8c8422e161fe96e310d8d5442945e7199e9980440482181d",
       "lifecycle_runs": 2
     },
     {
@@ -4128,7 +4249,7 @@
         "coverage-1-primitives"
       ],
       "details_file": "details/boolean-subtract-scale-0.json",
-      "sha256": "9888bcb193358a02c7be32626ec5d49e3164900eaebe29aaf3a0b715853927c8",
+      "sha256": "fd15c0d61966413d4d0fbf6c7cdfb2dee55b1d7946c1114a1b950fd6cab19287",
       "lifecycle_runs": 2
     },
     {
@@ -4153,7 +4274,7 @@
         "coverage-1-primitives"
       ],
       "details_file": "details/boolean-subtract-scale-1.json",
-      "sha256": "9b5fc593724f5bdd3fa9699aad5fb28b8263293cd972c7b6b0b342fa3fc2aa10",
+      "sha256": "aa2ca4d2ddb6c13405a702efa4ea84df4956c7cf4b204ec58120ed67e55ff76d",
       "lifecycle_runs": 2
     },
     {
@@ -4178,7 +4299,7 @@
         "coverage-1-primitives"
       ],
       "details_file": "details/boolean-subtract-scale-2.json",
-      "sha256": "b3cf0730b733098e721f0930e60f3b446fc2e612b33466183ff6945d07b46dc7",
+      "sha256": "aaf9cca37d5a662bd119faa3d296b1433b29a0c7273ac3d34c5ee2d090df6a77",
       "lifecycle_runs": 2
     },
     {
@@ -4207,7 +4328,7 @@
         "coverage-7-family4"
       ],
       "details_file": "details/cut-z-positive-l6-translated-scale-0.json",
-      "sha256": "b90efdf436647d95d448c96e53ea85795b31a65fd50b4f4e1c96ed802ce3119e",
+      "sha256": "054079f73d67ed953b0d872b3d21aeab729693dc7772f2563fa513629116e21a",
       "lifecycle_runs": 2
     },
     {
@@ -4230,7 +4351,7 @@
         "coverage-0-construction"
       ],
       "details_file": "details/cone-2-scale-0.json",
-      "sha256": "dda97440fede533383d874c6471972930e0922b7e0ab5fc6f24dca1f3a6aa41d",
+      "sha256": "e453c340e7e39d6ff0fcd3bab59aaecb1cda4c21d812e1cd3ebd805589228fb2",
       "lifecycle_runs": 2
     },
     {
@@ -4253,7 +4374,7 @@
         "coverage-0-construction"
       ],
       "details_file": "details/cone-2-scale-1.json",
-      "sha256": "6cd14ab92119b321c198965e58513e9431c5f8122c85d4449681347163c261c6",
+      "sha256": "dca83140f4d9c08f8a8728f0394b9ff96fd2cdb175924632ce09005cd4f3583a",
       "lifecycle_runs": 2
     },
     {
@@ -4276,13 +4397,13 @@
         "coverage-0-construction"
       ],
       "details_file": "details/cone-2-scale-2.json",
-      "sha256": "8b4c02e6458cb06c0afd68023dda04f17a4706915ee7901eb0476d7f71a3b873",
+      "sha256": "ec46d84af09ef348b3d7f7777792323d4f5888fe9a73418cab9b5dd53fbb823b",
       "lifecycle_runs": 2
     },
     {
       "id": "guide:transform-x-90:scale-0",
       "title": "Переориентация детали четвертью оборота с мировым переносом — transform-x-90 · масштаб 1",
-      "purpose": "Переориентация детали четвертью оборота с мировым переносом; вариант transform-x-90.",
+      "purpose": "Переориентация детали четвертью оборота с заданным переносом свежей заготовки; вариант transform-x-90.",
       "status": "observed_two_independent_runs",
       "reviewed": false,
       "operation_ids": [
@@ -4301,13 +4422,13 @@
         "coverage-1-primitives"
       ],
       "details_file": "details/transform-x-90-scale-0.json",
-      "sha256": "f1aefb7b4065b14c78dbbbb1e9e15e342daa75ea4a7ac50e9bf536a3ff5d9607",
+      "sha256": "5204f41f68b84b32a3647cbc877f02d1164a55f57c149d83449fc9684a415e31",
       "lifecycle_runs": 2
     },
     {
       "id": "guide:transform-x-90:scale-1",
       "title": "Переориентация детали четвертью оборота с мировым переносом — transform-x-90 · масштаб 0.5",
-      "purpose": "Переориентация детали четвертью оборота с мировым переносом; вариант transform-x-90.",
+      "purpose": "Переориентация детали четвертью оборота с заданным переносом свежей заготовки; вариант transform-x-90.",
       "status": "observed_two_independent_runs",
       "reviewed": false,
       "operation_ids": [
@@ -4326,13 +4447,13 @@
         "coverage-1-primitives"
       ],
       "details_file": "details/transform-x-90-scale-1.json",
-      "sha256": "b53923dd187cd1b8de559bdda6843778fd7083f12f42294ab50878b70937eaad",
+      "sha256": "c53596e7c9a7ec3fab4a1665c50dc9647d435bb6d6eecd1cde7ad2cd49eecf7b",
       "lifecycle_runs": 2
     },
     {
       "id": "guide:transform-x-90:scale-2",
       "title": "Переориентация детали четвертью оборота с мировым переносом — transform-x-90 · масштаб 2",
-      "purpose": "Переориентация детали четвертью оборота с мировым переносом; вариант transform-x-90.",
+      "purpose": "Переориентация детали четвертью оборота с заданным переносом свежей заготовки; вариант transform-x-90.",
       "status": "observed_two_independent_runs",
       "reviewed": false,
       "operation_ids": [
@@ -4351,13 +4472,13 @@
         "coverage-1-primitives"
       ],
       "details_file": "details/transform-x-90-scale-2.json",
-      "sha256": "ffb39adfeaf55bdfab0928eecb2689c572dc91c475c46dad72e6df76704c2ddd",
+      "sha256": "1f288d073b8b217506c4dbeec00e4c3717c33195a7ffb0fcc96b057028033f0d",
       "lifecycle_runs": 2
     },
     {
       "id": "guide:transform-y-90:scale-0",
       "title": "Переориентация детали четвертью оборота с мировым переносом — transform-y-90 · масштаб 1",
-      "purpose": "Переориентация детали четвертью оборота с мировым переносом; вариант transform-y-90.",
+      "purpose": "Переориентация детали четвертью оборота с заданным переносом свежей заготовки; вариант transform-y-90.",
       "status": "observed_two_independent_runs",
       "reviewed": false,
       "operation_ids": [
@@ -4376,13 +4497,13 @@
         "coverage-1-primitives"
       ],
       "details_file": "details/transform-y-90-scale-0.json",
-      "sha256": "20613da8a30116efe597826115fc5993908ed03bc0be125621313bd73920373c",
+      "sha256": "3ab9c583fa1a803b5a45f5ae0cc708e15399a9224fbcbaa3bfb9d1496b5ddb5c",
       "lifecycle_runs": 2
     },
     {
       "id": "guide:transform-y-90:scale-1",
       "title": "Переориентация детали четвертью оборота с мировым переносом — transform-y-90 · масштаб 0.5",
-      "purpose": "Переориентация детали четвертью оборота с мировым переносом; вариант transform-y-90.",
+      "purpose": "Переориентация детали четвертью оборота с заданным переносом свежей заготовки; вариант transform-y-90.",
       "status": "observed_two_independent_runs",
       "reviewed": false,
       "operation_ids": [
@@ -4401,13 +4522,13 @@
         "coverage-1-primitives"
       ],
       "details_file": "details/transform-y-90-scale-1.json",
-      "sha256": "287ce466b8b23a798ada7c342c1872c8db0f7808d902fb9e76c8c9ed2de0be81",
+      "sha256": "bd2eef87984a835c6684a6cddb6c82687929919837cdf5c6a215ee1a640ae954",
       "lifecycle_runs": 2
     },
     {
       "id": "guide:transform-y-90:scale-2",
       "title": "Переориентация детали четвертью оборота с мировым переносом — transform-y-90 · масштаб 2",
-      "purpose": "Переориентация детали четвертью оборота с мировым переносом; вариант transform-y-90.",
+      "purpose": "Переориентация детали четвертью оборота с заданным переносом свежей заготовки; вариант transform-y-90.",
       "status": "observed_two_independent_runs",
       "reviewed": false,
       "operation_ids": [
@@ -4426,13 +4547,13 @@
         "coverage-1-primitives"
       ],
       "details_file": "details/transform-y-90-scale-2.json",
-      "sha256": "d4ec8bd75034b6fc58c0a0d7039af85fcd443fbb918444bf46ee19ba00609f18",
+      "sha256": "60ed1005a7930e279cfb32b9571f109cbf219c7c9305b95dbb1eb2bc9ca440f1",
       "lifecycle_runs": 2
     },
     {
       "id": "guide:transform-z-90:scale-0",
       "title": "Переориентация детали четвертью оборота с мировым переносом — transform-z-90 · масштаб 1",
-      "purpose": "Переориентация детали четвертью оборота с мировым переносом; вариант transform-z-90.",
+      "purpose": "Переориентация детали четвертью оборота с заданным переносом свежей заготовки; вариант transform-z-90.",
       "status": "observed_two_independent_runs",
       "reviewed": false,
       "operation_ids": [
@@ -4451,13 +4572,13 @@
         "coverage-1-primitives"
       ],
       "details_file": "details/transform-z-90-scale-0.json",
-      "sha256": "377e0eb6701eba058c6f0fdde2b3c0047c985fda268bb7e1e53c39202d293fb0",
+      "sha256": "997acf8ae43d8510e71dd501e23f4e9215cc4e915b80d76013188bbe4164f7f2",
       "lifecycle_runs": 2
     },
     {
       "id": "guide:transform-z-90:scale-1",
       "title": "Переориентация детали четвертью оборота с мировым переносом — transform-z-90 · масштаб 0.5",
-      "purpose": "Переориентация детали четвертью оборота с мировым переносом; вариант transform-z-90.",
+      "purpose": "Переориентация детали четвертью оборота с заданным переносом свежей заготовки; вариант transform-z-90.",
       "status": "observed_two_independent_runs",
       "reviewed": false,
       "operation_ids": [
@@ -4476,13 +4597,13 @@
         "coverage-1-primitives"
       ],
       "details_file": "details/transform-z-90-scale-1.json",
-      "sha256": "eea70ddc66136fa53cfb458dc8fd635760a65020a0730b22fccd934ba3f22fff",
+      "sha256": "3ea1a35865004e6cab56143c424152c1d21634d55f66175e0cce5c7579b86061",
       "lifecycle_runs": 2
     },
     {
       "id": "guide:transform-z-90:scale-2",
       "title": "Переориентация детали четвертью оборота с мировым переносом — transform-z-90 · масштаб 2",
-      "purpose": "Переориентация детали четвертью оборота с мировым переносом; вариант transform-z-90.",
+      "purpose": "Переориентация детали четвертью оборота с заданным переносом свежей заготовки; вариант transform-z-90.",
       "status": "observed_two_independent_runs",
       "reviewed": false,
       "operation_ids": [
@@ -4501,7 +4622,7 @@
         "coverage-1-primitives"
       ],
       "details_file": "details/transform-z-90-scale-2.json",
-      "sha256": "225227ee0de082d7b7b0382f55a85aa0a5ff17d0d2104be94d905042ac0f2d33",
+      "sha256": "d55df0b9508f5e928514c61f4f8e088710ecb816572b1f2ada1e2acd33ef5c73",
       "lifecycle_runs": 2
     },
     {
@@ -4530,7 +4651,7 @@
         "coverage-7-family4"
       ],
       "details_file": "details/taper-inward-l6-translated-scale-0.json",
-      "sha256": "663e4f84b458cb3c20bcbdff442297562fe2ead469a55018407ccc3208de53ee",
+      "sha256": "eac4ab477cbd04d05dff4398b9d8488467da7d34dcc5771d58e6cf45647f2e93",
       "lifecycle_runs": 2
     },
     {
@@ -4559,7 +4680,7 @@
         "coverage-7-family4"
       ],
       "details_file": "details/taper-inward-l6-translated-scale-1.json",
-      "sha256": "f41c24a8aabe9e19f09f65d4f80c0fe0c9afe10d4f2012fbf34149f7eb5713f5",
+      "sha256": "edd1ef614521f06d0ef4a7fa23bd412260f064f21d7d1375eebaa4d14dd91bbc",
       "lifecycle_runs": 2
     },
     {
@@ -4588,16 +4709,422 @@
         "coverage-7-family4"
       ],
       "details_file": "details/taper-inward-l6-translated-scale-2.json",
-      "sha256": "2e1597bd706b85f8109783c0ba61462826b9cd7ffdd9d9992d5ad90fd3579eab",
+      "sha256": "2c9c38fd6eb7823c1a6d4850c1d395db8fe0dff71b8d2f621e2ebd6ff3ef2949",
+      "lifecycle_runs": 2
+    },
+    {
+      "id": "guide:taper-outward-l6-translated:scale-2",
+      "title": "Технологический уклон единственной +X-стенки наружу — taper-outward-l6-translated · масштаб 2",
+      "purpose": "Технологический уклон единственной +X-стенки наружу; вариант taper-outward-l6-translated.",
+      "status": "observed_two_independent_runs",
+      "reviewed": false,
+      "operation_ids": [
+        "create_block",
+        "create_points_lcs",
+        "create_lcs_plane",
+        "taper_face"
+      ],
+      "source_scene_id": "taper-outward-l6-translated",
+      "scale_factor": 2,
+      "request_examples": [
+        "В собственном тестовом документе создай блок 6 × 6 × 6 мм, центр [10,-20,30]; задай ЛСК: начало [10,-20,27], точка +X [20,-20,27], точка полуплоскости XY [10,-10,27] мм; построй плоскость XY этой ЛСК со смещением 0 мм вдоль нормали; выбери грани по Z=min, ожидается 1; выбери грани по X=max, ожидается 1; задай выбранной +X-грани уклон 5 градусов от нижней опоры, reverse_angle=true. Все линейные размеры исходного примера умножить на 2.",
+        "Нужен сценарий «Технологический уклон единственной +X-стенки наружу — taper-outward-l6-translated». Последовательно: 1) создай блок 6 × 6 × 6 мм, центр [10,-20,30]; 2) задай ЛСК: начало [10,-20,27], точка +X [20,-20,27], точка полуплоскости XY [10,-10,27] мм; 3) построй плоскость XY этой ЛСК со смещением 0 мм вдоль нормали; 4) выбери грани по Z=min, ожидается 1; 5) выбери грани по X=max, ожидается 1; 6) задай выбранной +X-грани уклон 5 градусов от нижней опоры, reverse_angle=true. Все линейные размеры исходного примера умножить на 2."
+      ],
+      "tags": [
+        "taper_face",
+        "create_block",
+        "create_points_lcs",
+        "create_lcs_plane",
+        "coverage-7-family4"
+      ],
+      "details_file": "details/taper-outward-l6-translated-scale-2.json",
+      "sha256": "39f7dc3dca3a18e126321837eda53c866f04713ece6baa58c8468aa7bbb7e8e7",
       "lifecycle_runs": 2
     }
   ],
   "summary": {
     "planned_matrix_runs": 462,
-    "completed_matrix_runs": 412,
-    "recipe_count": 187,
-    "definition": "Only exact variants with two complete independent saved/reopened/measured runs and a derived oracle.",
+    "completed_matrix_runs": 461,
+    "original_completed_matrix_runs": 412,
+    "additional_confirmed_matrix_runs": 49,
+    "incompatible_pair_count": 37,
+    "recipe_count": 193,
+    "definition": "Only exact variants with two complete independent saved/reopened/measured runs, matching recorded source/bridge/version, and a derived oracle.",
     "reviewed_packages": 0
+  },
+  "evidence": {
+    "new_attempts": [
+      {
+        "plan_directory": "C:\\Users\\Vova\\Documents\\Codex\\2026-11-08\\yfq-2\\outputs\\TflexAssistant\\coverage-runs\\matrix-missing-transport-001",
+        "plan_sha256": "4ad5a8d0d0fde301937a021b9acdff854f95e09cafd457f001f2e01e5e19eac7",
+        "task": "task-001.json",
+        "evidence_file": "C:\\Users\\Vova\\Documents\\Codex\\2026-11-08\\yfq-2\\outputs\\TflexAssistant\\coverage-runs\\matrix-missing-transport-001\\task-001-run\\evidence.json",
+        "evidence_sha256": "014217465380b83f821754fb3011ee2031d774dac2011237c7fe755e6b7afd56",
+        "confirmed_passes": 6
+      },
+      {
+        "plan_directory": "C:\\Users\\Vova\\Documents\\Codex\\2026-11-08\\yfq-2\\outputs\\TflexAssistant\\coverage-runs\\matrix-missing-transport-001",
+        "plan_sha256": "4ad5a8d0d0fde301937a021b9acdff854f95e09cafd457f001f2e01e5e19eac7",
+        "task": "task-002.json",
+        "evidence_file": "C:\\Users\\Vova\\Documents\\Codex\\2026-11-08\\yfq-2\\outputs\\TflexAssistant\\coverage-runs\\matrix-missing-transport-001\\task-002-run\\evidence.json",
+        "evidence_sha256": "0c558d8b2a9e767b2dc709d9b9f1f5b7e8039788a91a3d846523d8a679b04e39",
+        "confirmed_passes": 10
+      },
+      {
+        "plan_directory": "C:\\Users\\Vova\\Documents\\Codex\\2026-11-08\\yfq-2\\outputs\\TflexAssistant\\coverage-runs\\matrix-missing-transport-001",
+        "plan_sha256": "4ad5a8d0d0fde301937a021b9acdff854f95e09cafd457f001f2e01e5e19eac7",
+        "task": "task-003.json",
+        "evidence_file": "C:\\Users\\Vova\\Documents\\Codex\\2026-11-08\\yfq-2\\outputs\\TflexAssistant\\coverage-runs\\matrix-missing-transport-001\\task-003-run\\evidence.json",
+        "evidence_sha256": "60ffef0788d08b303ee0f32eec6c8d1d852f208305a7b4f0cd9d52344186eb52",
+        "confirmed_passes": 1
+      },
+      {
+        "plan_directory": "C:\\Users\\Vova\\Documents\\Codex\\2026-11-08\\yfq-2\\outputs\\TflexAssistant\\coverage-runs\\matrix-missing-transport-001",
+        "plan_sha256": "4ad5a8d0d0fde301937a021b9acdff854f95e09cafd457f001f2e01e5e19eac7",
+        "task": "task-004.json",
+        "evidence_file": "C:\\Users\\Vova\\Documents\\Codex\\2026-11-08\\yfq-2\\outputs\\TflexAssistant\\coverage-runs\\matrix-missing-transport-001\\task-004-run\\evidence.json",
+        "evidence_sha256": "b8ee67bad76cab1d803832925d3ea116d3b13f703c1f1c8f102dd80b6e5ef9dc",
+        "confirmed_passes": 1
+      },
+      {
+        "plan_directory": "C:\\Users\\Vova\\Documents\\Codex\\2026-11-08\\yfq-2\\outputs\\TflexAssistant\\coverage-runs\\matrix-missing-transport-001",
+        "plan_sha256": "4ad5a8d0d0fde301937a021b9acdff854f95e09cafd457f001f2e01e5e19eac7",
+        "task": "task-005.json",
+        "evidence_file": "C:\\Users\\Vova\\Documents\\Codex\\2026-11-08\\yfq-2\\outputs\\TflexAssistant\\coverage-runs\\matrix-missing-transport-001\\task-005-run\\evidence.json",
+        "evidence_sha256": "4f9669c1c9b3dc03a710e5baed7bdb600fa280bc490d35b6e395cf620dad2f07",
+        "confirmed_passes": 1
+      },
+      {
+        "plan_directory": "C:\\Users\\Vova\\Documents\\Codex\\2026-11-08\\yfq-2\\outputs\\TflexAssistant\\coverage-runs\\matrix-missing-transport-001",
+        "plan_sha256": "4ad5a8d0d0fde301937a021b9acdff854f95e09cafd457f001f2e01e5e19eac7",
+        "task": "task-006.json",
+        "evidence_file": "C:\\Users\\Vova\\Documents\\Codex\\2026-11-08\\yfq-2\\outputs\\TflexAssistant\\coverage-runs\\matrix-missing-transport-001\\task-006-run\\evidence.json",
+        "evidence_sha256": "f570e2ce883e5f8f30fa77a54910553950263c2147a589d2b8d66de9a70d615d",
+        "confirmed_passes": 3
+      },
+      {
+        "plan_directory": "C:\\Users\\Vova\\Documents\\Codex\\2026-11-08\\yfq-2\\outputs\\TflexAssistant\\coverage-runs\\matrix-missing-transport-001",
+        "plan_sha256": "4ad5a8d0d0fde301937a021b9acdff854f95e09cafd457f001f2e01e5e19eac7",
+        "task": "task-007.json",
+        "evidence_file": "C:\\Users\\Vova\\Documents\\Codex\\2026-11-08\\yfq-2\\outputs\\TflexAssistant\\coverage-runs\\matrix-missing-transport-001\\task-007-run\\evidence.json",
+        "evidence_sha256": "cb0e75a58299640976b8aca9a1bd25d0e6d5e785b134f018bdfffc403c1d98dc",
+        "confirmed_passes": 3
+      },
+      {
+        "plan_directory": "C:\\Users\\Vova\\Documents\\Codex\\2026-11-08\\yfq-2\\outputs\\TflexAssistant\\coverage-runs\\matrix-missing-reviewed-001",
+        "plan_sha256": "781185973ed4a859c32a4b9b87c089943c60b076365ead6f0791f85c83dfc785",
+        "task": "task-001.json",
+        "evidence_file": "C:\\Users\\Vova\\Documents\\Codex\\2026-11-08\\yfq-2\\outputs\\TflexAssistant\\coverage-runs\\matrix-missing-reviewed-001\\task-001-run\\evidence.json",
+        "evidence_sha256": "8659e14567327c2bce1bef653fbeb599aa9a7eeefccbadce7869b3038274e5ee",
+        "confirmed_passes": 3
+      },
+      {
+        "plan_directory": "C:\\Users\\Vova\\Documents\\Codex\\2026-11-08\\yfq-2\\outputs\\TflexAssistant\\coverage-runs\\matrix-missing-reviewed-001",
+        "plan_sha256": "781185973ed4a859c32a4b9b87c089943c60b076365ead6f0791f85c83dfc785",
+        "task": "task-002.json",
+        "evidence_file": "C:\\Users\\Vova\\Documents\\Codex\\2026-11-08\\yfq-2\\outputs\\TflexAssistant\\coverage-runs\\matrix-missing-reviewed-001\\task-002-run\\evidence.json",
+        "evidence_sha256": "7b19351136a69b20d8e43e0a271fc6a2ad9f08096810e0328cd0a0bf8ac60c64",
+        "confirmed_passes": 5
+      },
+      {
+        "plan_directory": "C:\\Users\\Vova\\Documents\\Codex\\2026-11-08\\yfq-2\\outputs\\TflexAssistant\\coverage-runs\\matrix-missing-reviewed-001",
+        "plan_sha256": "781185973ed4a859c32a4b9b87c089943c60b076365ead6f0791f85c83dfc785",
+        "task": "task-003.json",
+        "evidence_file": "C:\\Users\\Vova\\Documents\\Codex\\2026-11-08\\yfq-2\\outputs\\TflexAssistant\\coverage-runs\\matrix-missing-reviewed-001\\task-003-run\\evidence.json",
+        "evidence_sha256": "96103c489ddd9f86764942a0522701e8c4d3299929d5c9a16280eb9c21175ba0",
+        "confirmed_passes": 6
+      },
+      {
+        "plan_directory": "C:\\Users\\Vova\\Documents\\Codex\\2026-11-08\\yfq-2\\outputs\\TflexAssistant\\coverage-runs\\matrix-missing-reviewed-001",
+        "plan_sha256": "781185973ed4a859c32a4b9b87c089943c60b076365ead6f0791f85c83dfc785",
+        "task": "task-004.json",
+        "evidence_file": "C:\\Users\\Vova\\Documents\\Codex\\2026-11-08\\yfq-2\\outputs\\TflexAssistant\\coverage-runs\\matrix-missing-reviewed-001\\task-004-run\\evidence.json",
+        "evidence_sha256": "58263dfd21309ac0ae08178b94b166f0567b367a58c7eac2f7b286144fddc4ce",
+        "confirmed_passes": 6
+      },
+      {
+        "plan_directory": "C:\\Users\\Vova\\Documents\\Codex\\2026-11-08\\yfq-2\\outputs\\TflexAssistant\\coverage-runs\\matrix-missing-reviewed-001",
+        "plan_sha256": "781185973ed4a859c32a4b9b87c089943c60b076365ead6f0791f85c83dfc785",
+        "task": "task-005.json",
+        "evidence_file": "C:\\Users\\Vova\\Documents\\Codex\\2026-11-08\\yfq-2\\outputs\\TflexAssistant\\coverage-runs\\matrix-missing-reviewed-001\\task-005-run\\evidence.json",
+        "evidence_sha256": "f224b4deafca5a0b3152835bb5b5146a38f295bebc39d4a39ad024a5ac38ea12",
+        "confirmed_passes": 2
+      },
+      {
+        "plan_directory": "C:\\Users\\Vova\\Documents\\Codex\\2026-11-08\\yfq-2\\outputs\\TflexAssistant\\coverage-runs\\matrix-missing-reviewed-001",
+        "plan_sha256": "781185973ed4a859c32a4b9b87c089943c60b076365ead6f0791f85c83dfc785",
+        "task": "task-006.json",
+        "evidence_file": "C:\\Users\\Vova\\Documents\\Codex\\2026-11-08\\yfq-2\\outputs\\TflexAssistant\\coverage-runs\\matrix-missing-reviewed-001\\task-006-run\\evidence.json",
+        "evidence_sha256": "eb0fa830a0bf54b2dceb8b222e03506740343ebc66c8dafa758d2dfd7c5b0866",
+        "confirmed_passes": 2
+      }
+    ],
+    "historical_failures": [
+      {
+        "chunk": "chunk-002.json",
+        "status": "failed",
+        "error": "tflex_bind_document: {\"status\":\"failed\",\"error\":{\"message\":\"fetch failed\"}}",
+        "evidence_file": "C:\\Users\\Vova\\Documents\\Codex\\2026-11-08\\yfq-2\\outputs\\TflexAssistant\\coverage-runs\\matrix-visible-001\\chunk-002-run\\evidence.json",
+        "evidence_sha256": "4f04137fb944e0b5aa8ec0e33d220948fa0c470ca6d4a921aeec28f36cb234dd"
+      },
+      {
+        "chunk": "chunk-006.json",
+        "status": "failed",
+        "error": "EPERM: operation not permitted, rename 'C:\\Users\\Vova\\Documents\\Codex\\2026-11-08\\yfq-2\\outputs\\TflexAssistant\\coverage-runs\\matrix-visible-001\\chunk-006-run\\state.json.41fa71f8-418a-4b7a-8154-252dd213674c.tmp' -> 'C:\\Users\\Vova\\Documents\\Codex\\2026-11-08\\yfq-2\\outputs\\TflexAssistant\\coverage-runs\\matrix-visible-001\\chunk-006-run\\state.json'",
+        "evidence_file": "C:\\Users\\Vova\\Documents\\Codex\\2026-11-08\\yfq-2\\outputs\\TflexAssistant\\coverage-runs\\matrix-visible-001\\chunk-006-run\\evidence.json",
+        "evidence_sha256": "4ec579b93b0d920b3a027b39a9b9c05ebc1d1c60ea83ae15cb194707cdd9baf6"
+      },
+      {
+        "chunk": "chunk-018.json",
+        "status": "failed",
+        "error": "tflex_get_context: {\"status\":\"failed\",\"error\":{\"message\":\"fetch failed\"}}",
+        "evidence_file": "C:\\Users\\Vova\\Documents\\Codex\\2026-11-08\\yfq-2\\outputs\\TflexAssistant\\coverage-runs\\matrix-visible-001\\chunk-018-run\\evidence.json",
+        "evidence_sha256": "51d23f8d577c0886035d8fda766d51f19ca7313a6b0a6cdb3d5b6184bc90dc65"
+      },
+      {
+        "chunk": "chunk-025.json",
+        "status": "failed",
+        "error": "tflex_get_context: {\"status\":\"failed\",\"error\":{\"message\":\"fetch failed\"}}",
+        "evidence_file": "C:\\Users\\Vova\\Documents\\Codex\\2026-11-08\\yfq-2\\outputs\\TflexAssistant\\coverage-runs\\matrix-visible-001\\chunk-025-run\\evidence.json",
+        "evidence_sha256": "a776e2a575fe800864fb736fe81d33417db407eceb9bd81d44ee5c87294acfce"
+      },
+      {
+        "chunk": "chunk-026.json",
+        "status": "failed",
+        "error": "tflex_bind_document: {\"status\":\"failed\",\"error\":{\"message\":\"fetch failed\"}}",
+        "evidence_file": "C:\\Users\\Vova\\Documents\\Codex\\2026-11-08\\yfq-2\\outputs\\TflexAssistant\\coverage-runs\\matrix-visible-001\\chunk-026-run\\evidence.json",
+        "evidence_sha256": "363689539b52d2606c9343018bdbcd23f1f793732b9fd0e17ffa2da604ab444d"
+      },
+      {
+        "chunk": "chunk-027.json",
+        "status": "outcome_unknown",
+        "error": "OUTCOME_UNKNOWN: stop; do not repeat f1b95860-fdd9-41de-ad25-f88991c7b215",
+        "evidence_file": "C:\\Users\\Vova\\Documents\\Codex\\2026-11-08\\yfq-2\\outputs\\TflexAssistant\\coverage-runs\\matrix-visible-001\\chunk-027-run\\evidence.json",
+        "evidence_sha256": "73642a7a5a8636df6b1aba7659f651ba72006c6f42305c082077a463319c0368"
+      },
+      {
+        "chunk": "chunk-033.json",
+        "status": "failed",
+        "error": "2:matrix-4-10-scale-1:after-open: invalid measurement",
+        "evidence_file": "C:\\Users\\Vova\\Documents\\Codex\\2026-11-08\\yfq-2\\outputs\\TflexAssistant\\coverage-runs\\matrix-visible-001\\chunk-033-run\\evidence.json",
+        "evidence_sha256": "5f5fe713b96dbba8d88c8afde84f094cb44d7b95dc260a07135ace6b1812d12b"
+      },
+      {
+        "chunk": "chunk-034.json",
+        "status": "failed",
+        "error": "2:matrix-0-11-scale-0:before-save: invalid measurement",
+        "evidence_file": "C:\\Users\\Vova\\Documents\\Codex\\2026-11-08\\yfq-2\\outputs\\TflexAssistant\\coverage-runs\\matrix-visible-001\\chunk-034-run\\evidence.json",
+        "evidence_sha256": "252b4f72873c9d98ea706d275ef737661d5b17129dffd72071aa8d7200a455a6"
+      },
+      {
+        "chunk": "chunk-036.json",
+        "status": "failed",
+        "error": "2:matrix-4-12-scale-0:step:result: {\"operation_id\":\"c6665122-8f74-4ac6-b21d-f83677e9998c\",\"request_hash\":\"0fb9700d5c4309eabacd26c70dbf89e9ee432b177cde88907b933aec181c0334\",\"bridge_hash\":\"25D8803D8ACDD4FBEE6D83AA717CAC91693781E85C34144D14E517C45D7D128A\",\"id\":\"taper_face\",\"status\":\"verification_failed\",\"instance_id\":\"5320-639297558374024184\",\"time\":\"2026-11-08T17:31:26.5291141Z\",\"document_before\":{\"document_id\":\"9e14f067-bb53-4f48-ad7e-9b88410b2906\",\"title\":\"3D Деталь 7\",\"path\":\"\",\"revision\":18,\"active\":true},\"args\":{\"target_ref\":{\"document_id\":\"9e14f067-bb53-4f48-ad7e-9b88410b2906\",\"revision\":18,\"kind\":\"operation\",\"id\":3539992577},\"reference_face_ref\":{\"document_id\":\"9e14f067-bb53-4f48-ad7e-9b88410b2906\",\"revision\":18,\"kind\":\"face\",\"id\":3539992577,\"body_index\":0,\"face_index\":4},\"draft_face_ref\":{\"document_id\":\"9e14f067-bb53-4f48-ad7e-9b88410b2906\",\"revision\":18,\"kind\":\"face\",\"id\":3539992577,\"body_index\":0,\"face_index\":0},\"fixed_plane_ref\":{\"document_id\":\"9e14f067-bb53-4f48-ad7e-9b88410b2906\",\"revision\":18,\"kind\":\"plane\",\"id\":452984836},\"angle_deg\":10,\"reverse_angle\":false},\"expected_result_kind\":\"solid\",\"measurements\":{\"target\":{\"before\":{\"scope\":\"target\",\"ref\":{\"document_id\":\"9e14f067-bb53-4f48-ad7e-9b88410b2906\",\"revision\":18,\"kind\":\"operation\",\"id\":3539992577},\"result_kind\":\"solid\",\"units\":\"mm\",\"volume_units\":\"mm3\",\"body_count\":1,\"volume_mm3\":0,\"valid\":false,\"volume_applicable\":true,\"geometry_diagnostics\":[{\"state\":13803,\"caption\":\"Отсутствует геометрия\",\"description\":\"Отсутствующая геометрия\"}],\"min_mm\":[-5,-5,-5],\"max_mm\":[5,5,5],\"size_mm\":[10,10,10],\"bounds_valid\":true}},\"tool\":{\"before\":null},\"model\":{\"before\":{\"units\":\"mm\",\"volume_units\":\"mm3\",\"body_count\":1,\"volume_mm3\":0,\"min_mm\":[-5,-5,-5],\"max_mm\":[5,5,5],\"size_mm\":[10,10,10],\"valid\":false,\"geometry_diagnostics\":[{\"state\":13803,\"caption\":\"Отсутствует геометрия\",\"description\":\"Отсутствующая геометрия\"}],\"scope\":\"model\",\"result_kind\":\"solid\",\"selection\":\"top_level_operations\"},\"after\":{\"units\":\"mm\",\"volume_units\":\"mm3\",\"body_count\":0,\"volume_mm3\":0,\"min_mm\":[0,0,0],\"max_mm\":[0,0,0],\"size_mm\":[0,0,0],\"valid\":false,\"geometry_diagnostics\":[],\"scope\":\"model\",\"result_kind\":\"solid\",\"selection\":\"top_level_operations\"}},\"result\":{\"after\":{\"scope\":\"result\",\"ref\":{\"document_id\":\"9e14f067-bb53-4f48-ad7e-9b88410b2906\",\"revision\":24,\"kind\":\"operation\",\"id\":1224736769},\"result_kind\":\"empty\",\"units\":\"mm\",\"volume_units\":\"mm3\",\"body_count\":null,\"volume_mm3\":null,\"valid\":false,\"volume_applicable\":false,\"surface_count\":0,\"wire_count\":0}}},\"before_selected\":{\"target\":{\"scope\":\"target\",\"ref\":{\"document_id\":\"9e14f067-bb53-4f48-ad7e-9b88410b2906\",\"revision\":18,\"kind\":\"operation\",\"id\":3539992577},\"result_kind\":\"solid\",\"units\":\"mm\",\"volume_units\":\"mm3\",\"body_count\":1,\"volume_mm3\":0,\"valid\":false,\"volume_applicable\":true,\"geometry_diagnostics\":[{\"state\":13803,\"caption\":\"Отсутствует геометрия\",\"description\":\"Отсутствующая геометрия\"}],\"min_mm\":[-5,-5,-5],\"max_mm\":[5,5,5],\"size_mm\":[10,10,10],\"bounds_valid\":true},\"tool\":null},\"document_after\":{\"document_id\":\"9e14f067-bb53-4f48-ad7e-9b88410b2906\",\"title\":\"3D Деталь 7\",\"path\":\"\",\"revision\":24,\"active\":true},\"context\":{\"status\":\"succeeded\",\"instance_id\":\"5320-639297558374024184\",\"document\":{\"document_id\":\"9e14f067-bb53-4f48-ad7e-9b88410b2906\",\"title\":\"3D Деталь 7\",\"path\":\"\",\"revision\":24,\"active\":true},\"operations\":[{\"name\":\"source_cube\",\"type\":\"Block\",\"ref\":{\"document_id\":\"9e14f067-bb53-4f48-ad7e-9b88410b2906\",\"revision\":24,\"kind\":\"operation\",\"id\":3539992577},\"top_level\":false},{\"name\":\"taper_434d886fac9e4fe5858c0bfab3fa842d\",\"type\":\"Taper\",\"ref\":{\"document_id\":\"9e14f067-bb53-4f48-ad7e-9b88410b2906\",\"revision\":24,\"kind\":\"operation\",\"id\":1224736769},\"top_level\":false}],\"profiles\":[],\"sketches\":[],\"nodes\":[{\"name\":\"3D Узел_1\",\"type\":\"CoordinateNode3D\",\"ref\":{\"document_id\":\"9e14f067-bb53-4f48-ad7e-9b88410b2906\",\"revision\":24,\"kind\":\"node\",\"id\":1795162113}},{\"name\":\"3D Узел_2\",\"type\":\"CoordinateNode3D\",\"ref\":{\"document_id\":\"9e14f067-bb53-4f48-ad7e-9b88410b2906\",\"revision\":24,\"kind\":\"node\",\"id\":1795162114}},{\"name\":\"3D Узел_3\",\"type\":\"CoordinateNode3D\",\"ref\":{\"document_id\":\"9e14f067-bb53-4f48-ad7e-9b88410b2906\",\"revision\":24,\"kind\":\"node\",\"id\":1795162115}}],\"planes\":[{\"name\":\"Вид спереди\",\"type\":\"StandardWorkplane\",\"ref\":{\"document_id\":\"9e14f067-bb53-4f48-ad7e-9b88410b2906\",\"revision\":24,\"kind\":\"plane\",\"id\":452984834}},{\"name\":\"Вид сверху\",\"type\":\"StandardWorkplane\",\"ref\":{\"document_id\":\"9e14f067-bb53-4f48-ad7e-9b88410b2906\",\"revision\":24,\"kind\":\"plane\",\"id\":452984833}},{\"name\":\"Вид слева\",\"type\":\"StandardWorkplane\",\"ref\":{\"document_id\":\"9e14f067-bb53-4f48-ad7e-9b88410b2906\",\"revision\":24,\"kind\":\"plane\",\"id\":452984835}},{\"name\":\"create_lcs_plane_b46a8323\",\"type\":\"LCSWorkplane\",\"ref\":{\"document_id\":\"9e14f067-bb53-4f48-ad7e-9b88410b2906\",\"revision\":24,\"kind\":\"plane\",\"id\":452984836}}],\"paths\":[],\"lcss\":[{\"name\":\"create_points_lcs_cd79d1fd\",\"type\":\"PointsLCS\",\"ref\":{\"document_id\":\"9e14f067-bb53-4f48-ad7e-9b88410b2906\",\"revision\":24,\"kind\":\"lcs\",\"id\":1811939329}}]},\"before\":{\"units\":\"mm\",\"volume_units\":\"mm3\",\"body_count\":1,\"volume_mm3\":0,\"min_mm\":[-5,-5,-5],\"max_mm\":[5,5,5],\"size_mm\":[10,10,10],\"valid\":false,\"geometry_diagnostics\":[{\"state\":13803,\"caption\":\"Отсутствует геометрия\",\"description\":\"Отсутствующая геометрия\"}],\"scope\":\"model\",\"result_kind\":\"solid\",\"selection\":\"top_level_operations\"},\"measurement\":{\"units\":\"mm\",\"volume_units\":\"mm3\",\"body_count\":0,\"volume_mm3\":0,\"min_mm\":[0,0,0],\"max_mm\":[0,0,0],\"size_mm\":[0,0,0],\"valid\":false,\"geometry_diagnostics\":[],\"scope\":\"model\",\"result_kind\":\"solid\",\"selection\":\"top_level_operations\"},\"created_ref\":{\"document_id\":\"9e14f067-bb53-4f48-ad7e-9b88410b2906\",\"revision\":24,\"kind\":\"operation\",\"id\":1224736769},\"result_evidence\":{\"expected_kind\":\"solid\",\"actual_kind\":\"empty\",\"verified\":false,\"scope\":\"result\",\"verification\":\"Native geometry/bounds availability; this is not a general manifold-quality assertion. Solid volume is measured separately.\"},\"geometry_error\":\"Result does not satisfy its declared geometry kind; model may have changed. Do not repeat blindly.\",\"finished\":\"2026-11-08T17:31:26.6053213Z\"}",
+        "evidence_file": "C:\\Users\\Vova\\Documents\\Codex\\2026-11-08\\yfq-2\\outputs\\TflexAssistant\\coverage-runs\\matrix-visible-001\\chunk-036-run\\evidence.json",
+        "evidence_sha256": "573ad820e17aa888c717b6e0ce5b7242518ed4169bde862de30778c0c2ff9999"
+      },
+      {
+        "chunk": "chunk-037.json",
+        "status": "failed",
+        "error": "tflex_get_context: {\"status\":\"failed\",\"error\":{\"message\":\"fetch failed\"}}",
+        "evidence_file": "C:\\Users\\Vova\\Documents\\Codex\\2026-11-08\\yfq-2\\outputs\\TflexAssistant\\coverage-runs\\matrix-visible-001\\chunk-037-run\\evidence.json",
+        "evidence_sha256": "9f77f8e52330b4bc1d9608105575fe13fc8c099dfbba6a1ea99bf320cb9896f5"
+      },
+      {
+        "chunk": "chunk-039.json",
+        "status": "failed",
+        "error": "1:matrix-4-15-scale-2:after-open: invalid measurement",
+        "evidence_file": "C:\\Users\\Vova\\Documents\\Codex\\2026-11-08\\yfq-2\\outputs\\TflexAssistant\\coverage-runs\\matrix-visible-001\\chunk-039-run\\evidence.json",
+        "evidence_sha256": "365991d405ccea6fd3ca5600a6af6408f85133d6634cbc95f4010876a2fb3145"
+      }
+    ],
+    "incompatible_pairs": [
+      {
+        "chunk": "chunk-002.json",
+        "scene_id": "matrix-2-0-scale-0",
+        "reason": "Source, bridge or T-FLEX version differs between independent observations"
+      },
+      {
+        "chunk": "chunk-002.json",
+        "scene_id": "matrix-2-0-scale-1",
+        "reason": "Source, bridge or T-FLEX version differs between independent observations"
+      },
+      {
+        "chunk": "chunk-002.json",
+        "scene_id": "matrix-2-0-scale-2",
+        "reason": "Source, bridge or T-FLEX version differs between independent observations"
+      },
+      {
+        "chunk": "chunk-002.json",
+        "scene_id": "matrix-3-0-scale-0",
+        "reason": "Source, bridge or T-FLEX version differs between independent observations"
+      },
+      {
+        "chunk": "chunk-002.json",
+        "scene_id": "matrix-3-0-scale-1",
+        "reason": "Source, bridge or T-FLEX version differs between independent observations"
+      },
+      {
+        "chunk": "chunk-002.json",
+        "scene_id": "matrix-3-0-scale-2",
+        "reason": "Source, bridge or T-FLEX version differs between independent observations"
+      },
+      {
+        "chunk": "chunk-006.json",
+        "scene_id": "matrix-1-1-scale-0",
+        "reason": "Source, bridge or T-FLEX version differs between independent observations"
+      },
+      {
+        "chunk": "chunk-018.json",
+        "scene_id": "matrix-3-4-scale-2",
+        "reason": "Source, bridge or T-FLEX version differs between independent observations"
+      },
+      {
+        "chunk": "chunk-025.json",
+        "scene_id": "matrix-4-6-scale-2",
+        "reason": "Source, bridge or T-FLEX version differs between independent observations"
+      },
+      {
+        "chunk": "chunk-026.json",
+        "scene_id": "matrix-0-7-scale-0",
+        "reason": "Source, bridge or T-FLEX version differs between independent observations"
+      },
+      {
+        "chunk": "chunk-026.json",
+        "scene_id": "matrix-0-7-scale-1",
+        "reason": "Source, bridge or T-FLEX version differs between independent observations"
+      },
+      {
+        "chunk": "chunk-026.json",
+        "scene_id": "matrix-0-7-scale-2",
+        "reason": "Source, bridge or T-FLEX version differs between independent observations"
+      },
+      {
+        "chunk": "chunk-027.json",
+        "scene_id": "matrix-4-7-scale-0",
+        "reason": "Source, bridge or T-FLEX version differs between independent observations"
+      },
+      {
+        "chunk": "chunk-027.json",
+        "scene_id": "matrix-4-7-scale-1",
+        "reason": "Source, bridge or T-FLEX version differs between independent observations"
+      },
+      {
+        "chunk": "chunk-027.json",
+        "scene_id": "matrix-4-7-scale-2",
+        "reason": "Source, bridge or T-FLEX version differs between independent observations"
+      },
+      {
+        "chunk": "chunk-033.json",
+        "scene_id": "matrix-4-10-scale-1",
+        "reason": "Source, bridge or T-FLEX version differs between independent observations"
+      },
+      {
+        "chunk": "chunk-033.json",
+        "scene_id": "matrix-4-10-scale-2",
+        "reason": "Source, bridge or T-FLEX version differs between independent observations"
+      },
+      {
+        "chunk": "chunk-033.json",
+        "scene_id": "matrix-6-10-scale-0",
+        "reason": "Source, bridge or T-FLEX version differs between independent observations"
+      },
+      {
+        "chunk": "chunk-033.json",
+        "scene_id": "matrix-6-10-scale-1",
+        "reason": "Source, bridge or T-FLEX version differs between independent observations"
+      },
+      {
+        "chunk": "chunk-033.json",
+        "scene_id": "matrix-6-10-scale-2",
+        "reason": "Source, bridge or T-FLEX version differs between independent observations"
+      },
+      {
+        "chunk": "chunk-034.json",
+        "scene_id": "matrix-0-11-scale-0",
+        "reason": "Source, bridge or T-FLEX version differs between independent observations"
+      },
+      {
+        "chunk": "chunk-034.json",
+        "scene_id": "matrix-0-11-scale-1",
+        "reason": "Source, bridge or T-FLEX version differs between independent observations"
+      },
+      {
+        "chunk": "chunk-034.json",
+        "scene_id": "matrix-0-11-scale-2",
+        "reason": "Source, bridge or T-FLEX version differs between independent observations"
+      },
+      {
+        "chunk": "chunk-034.json",
+        "scene_id": "matrix-4-11-scale-0",
+        "reason": "Source, bridge or T-FLEX version differs between independent observations"
+      },
+      {
+        "chunk": "chunk-034.json",
+        "scene_id": "matrix-4-11-scale-1",
+        "reason": "Source, bridge or T-FLEX version differs between independent observations"
+      },
+      {
+        "chunk": "chunk-034.json",
+        "scene_id": "matrix-4-11-scale-2",
+        "reason": "Source, bridge or T-FLEX version differs between independent observations"
+      },
+      {
+        "chunk": "chunk-036.json",
+        "scene_id": "matrix-4-12-scale-0",
+        "reason": "Source, bridge or T-FLEX version differs between independent observations"
+      },
+      {
+        "chunk": "chunk-036.json",
+        "scene_id": "matrix-4-12-scale-1",
+        "reason": "Source, bridge or T-FLEX version differs between independent observations"
+      },
+      {
+        "chunk": "chunk-036.json",
+        "scene_id": "matrix-4-12-scale-2",
+        "reason": "Source, bridge or T-FLEX version differs between independent observations"
+      },
+      {
+        "chunk": "chunk-036.json",
+        "scene_id": "matrix-6-12-scale-0",
+        "reason": "Source, bridge or T-FLEX version differs between independent observations"
+      },
+      {
+        "chunk": "chunk-036.json",
+        "scene_id": "matrix-6-12-scale-1",
+        "reason": "Source, bridge or T-FLEX version differs between independent observations"
+      },
+      {
+        "chunk": "chunk-036.json",
+        "scene_id": "matrix-6-12-scale-2",
+        "reason": "Source, bridge or T-FLEX version differs between independent observations"
+      },
+      {
+        "chunk": "chunk-037.json",
+        "scene_id": "matrix-4-13-scale-0",
+        "reason": "Source, bridge or T-FLEX version differs between independent observations"
+      },
+      {
+        "chunk": "chunk-037.json",
+        "scene_id": "matrix-4-13-scale-1",
+        "reason": "Source, bridge or T-FLEX version differs between independent observations"
+      },
+      {
+        "chunk": "chunk-037.json",
+        "scene_id": "matrix-4-13-scale-2",
+        "reason": "Source, bridge or T-FLEX version differs between independent observations"
+      },
+      {
+        "chunk": "chunk-039.json",
+        "scene_id": "matrix-4-15-scale-0",
+        "reason": "Source, bridge or T-FLEX version differs between independent observations"
+      },
+      {
+        "chunk": "chunk-039.json",
+        "scene_id": "matrix-4-15-scale-1",
+        "reason": "Source, bridge or T-FLEX version differs between independent observations"
+      }
+    ]
   },
   "note": "Reference guides are not executable recipe:* approvals. Candidate/failed/single-pass variants are excluded."
 }

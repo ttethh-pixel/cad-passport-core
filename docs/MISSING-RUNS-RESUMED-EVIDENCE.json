@@ -1,0 +1,236 @@
+{
+  "version": 1,
+  "kind": "resumed_matrix_scenarios_report",
+  "status": "49_missing_keys_verified_old_unknown_preserved",
+  "generated_utc": "2026-11-08T20:22:47.890Z",
+  "original_matrix": {
+    "planned": 462,
+    "historical_completed": 412,
+    "historical_missing": 50
+  },
+  "additional_confirmed_missing_keys": 49,
+  "combined_completed_keys": 461,
+  "separate_sweep_scenario": {
+    "new_documents": 2,
+    "evidence_sha256": "1c94575d9667771bb48df1e39ad1c910cdae3a2bbd3d2556494508b3fabae0b6",
+    "old_unknown_reconciled": false,
+    "note": "Independent scene ID; these two cycles do not replace or resolve the historical create UUID."
+  },
+  "unknown": {
+    "operation_id": "f1b95860-fdd9-41de-ad25-f88991c7b215",
+    "instance_id": "9420-639297542823102424",
+    "original_key": "2:matrix-1-7-scale-2",
+    "status": "outcome_unknown",
+    "automatically_repeated": false
+  },
+  "recipe_catalog": {
+    "planned_matrix_runs": 462,
+    "completed_matrix_runs": 461,
+    "original_completed_matrix_runs": 412,
+    "additional_confirmed_matrix_runs": 49,
+    "incompatible_pair_count": 37,
+    "recipe_count": 193,
+    "definition": "Only exact variants with two complete independent saved/reopened/measured runs, matching recorded source/bridge/version, and a derived oracle.",
+    "reviewed_packages": 0
+  },
+  "packages": [
+    {
+      "plan": "matrix-missing-transport-001",
+      "plan_sha256": "4ad5a8d0d0fde301937a021b9acdff854f95e09cafd457f001f2e01e5e19eac7",
+      "task": "task-001.json",
+      "original_chunk": "chunk-002.json",
+      "status": "continued",
+      "keys": [
+        "2:matrix-2-0-scale-0",
+        "2:matrix-2-0-scale-1",
+        "2:matrix-2-0-scale-2",
+        "2:matrix-3-0-scale-0",
+        "2:matrix-3-0-scale-1",
+        "2:matrix-3-0-scale-2"
+      ],
+      "result_sha256": "84420fc6c94fb6531c948c11c975caf73a60bd684d997c5290338a73751cc4a0",
+      "evidence_sha256": "014217465380b83f821754fb3011ee2031d774dac2011237c7fe755e6b7afd56"
+    },
+    {
+      "plan": "matrix-missing-transport-001",
+      "plan_sha256": "4ad5a8d0d0fde301937a021b9acdff854f95e09cafd457f001f2e01e5e19eac7",
+      "task": "task-002.json",
+      "original_chunk": "chunk-006.json",
+      "status": "passed",
+      "keys": [
+        "1:matrix-1-1-scale-1",
+        "1:matrix-1-1-scale-2",
+        "1:matrix-2-1-scale-0",
+        "1:matrix-2-1-scale-1",
+        "1:matrix-2-1-scale-2",
+        "2:matrix-1-1-scale-1",
+        "2:matrix-1-1-scale-2",
+        "2:matrix-2-1-scale-0",
+        "2:matrix-2-1-scale-1",
+        "2:matrix-2-1-scale-2"
+      ],
+      "result_sha256": "222934c756edff8c7f17d141bcd4c45d6f3e8877182da475c572378e86d2fbb0",
+      "evidence_sha256": "0c558d8b2a9e767b2dc709d9b9f1f5b7e8039788a91a3d846523d8a679b04e39"
+    },
+    {
+      "plan": "matrix-missing-transport-001",
+      "plan_sha256": "4ad5a8d0d0fde301937a021b9acdff854f95e09cafd457f001f2e01e5e19eac7",
+      "task": "task-003.json",
+      "original_chunk": "chunk-006.json",
+      "status": "continued",
+      "keys": [
+        "2:matrix-1-1-scale-0"
+      ],
+      "result_sha256": "8af37acb6b6d87a0b5b5a2e91e398b45ae499490bf1307a2f3032c7edc519401",
+      "evidence_sha256": "60ffef0788d08b303ee0f32eec6c8d1d852f208305a7b4f0cd9d52344186eb52"
+    },
+    {
+      "plan": "matrix-missing-transport-001",
+      "plan_sha256": "4ad5a8d0d0fde301937a021b9acdff854f95e09cafd457f001f2e01e5e19eac7",
+      "task": "task-004.json",
+      "original_chunk": "chunk-018.json",
+      "status": "continued",
+      "keys": [
+        "2:matrix-3-4-scale-2"
+      ],
+      "result_sha256": "4c5bbc89ef5dacf6cdb63ae3d3a4571842eefbd2e13423ccd189bb6e5cafcd8e",
+      "evidence_sha256": "b8ee67bad76cab1d803832925d3ea116d3b13f703c1f1c8f102dd80b6e5ef9dc"
+    },
+    {
+      "plan": "matrix-missing-transport-001",
+      "plan_sha256": "4ad5a8d0d0fde301937a021b9acdff854f95e09cafd457f001f2e01e5e19eac7",
+      "task": "task-005.json",
+      "original_chunk": "chunk-025.json",
+      "status": "continued",
+      "keys": [
+        "2:matrix-4-6-scale-2"
+      ],
+      "result_sha256": "2c372847cb76af2d22854328894cc97456af6b96f57ea5781b278421ae329d55",
+      "evidence_sha256": "4f9669c1c9b3dc03a710e5baed7bdb600fa280bc490d35b6e395cf620dad2f07"
+    },
+    {
+      "plan": "matrix-missing-transport-001",
+      "plan_sha256": "4ad5a8d0d0fde301937a021b9acdff854f95e09cafd457f001f2e01e5e19eac7",
+      "task": "task-006.json",
+      "original_chunk": "chunk-026.json",
+      "status": "continued",
+      "keys": [
+        "2:matrix-0-7-scale-0",
+        "2:matrix-0-7-scale-1",
+        "2:matrix-0-7-scale-2"
+      ],
+      "result_sha256": "e1ae2945d46dca9be4cd0012d98f9190e8c303f48c8247a9507590436c277518",
+      "evidence_sha256": "f570e2ce883e5f8f30fa77a54910553950263c2147a589d2b8d66de9a70d615d"
+    },
+    {
+      "plan": "matrix-missing-transport-001",
+      "plan_sha256": "4ad5a8d0d0fde301937a021b9acdff854f95e09cafd457f001f2e01e5e19eac7",
+      "task": "task-007.json",
+      "original_chunk": "chunk-037.json",
+      "status": "continued",
+      "keys": [
+        "2:matrix-4-13-scale-0",
+        "2:matrix-4-13-scale-1",
+        "2:matrix-4-13-scale-2"
+      ],
+      "result_sha256": "33b248cc8620076044eec45a74c8e2ecb42f60f563fb9a47d484ae36ec272953",
+      "evidence_sha256": "cb0e75a58299640976b8aca9a1bd25d0e6d5e785b134f018bdfffc403c1d98dc"
+    },
+    {
+      "plan": "matrix-missing-reviewed-001",
+      "plan_sha256": "781185973ed4a859c32a4b9b87c089943c60b076365ead6f0791f85c83dfc785",
+      "task": "task-001.json",
+      "original_chunk": "chunk-027.json",
+      "status": "continued",
+      "keys": [
+        "2:matrix-4-7-scale-0",
+        "2:matrix-4-7-scale-1",
+        "2:matrix-4-7-scale-2"
+      ],
+      "result_sha256": "a4452a1601900e1f9edbe4a1cd3a9590388ebbf0c872fa9c0a86b70e0317d46d",
+      "evidence_sha256": "8659e14567327c2bce1bef653fbeb599aa9a7eeefccbadce7869b3038274e5ee"
+    },
+    {
+      "plan": "matrix-missing-reviewed-001",
+      "plan_sha256": "781185973ed4a859c32a4b9b87c089943c60b076365ead6f0791f85c83dfc785",
+      "task": "task-002.json",
+      "original_chunk": "chunk-033.json",
+      "status": "continued",
+      "keys": [
+        "2:matrix-4-10-scale-1",
+        "2:matrix-4-10-scale-2",
+        "2:matrix-6-10-scale-0",
+        "2:matrix-6-10-scale-1",
+        "2:matrix-6-10-scale-2"
+      ],
+      "result_sha256": "43f4281530b865cf89431e0f9c71668e418f4912d6269f8412052f4531daff51",
+      "evidence_sha256": "7b19351136a69b20d8e43e0a271fc6a2ad9f08096810e0328cd0a0bf8ac60c64"
+    },
+    {
+      "plan": "matrix-missing-reviewed-001",
+      "plan_sha256": "781185973ed4a859c32a4b9b87c089943c60b076365ead6f0791f85c83dfc785",
+      "task": "task-003.json",
+      "original_chunk": "chunk-034.json",
+      "status": "continued",
+      "keys": [
+        "2:matrix-0-11-scale-0",
+        "2:matrix-0-11-scale-1",
+        "2:matrix-0-11-scale-2",
+        "2:matrix-4-11-scale-0",
+        "2:matrix-4-11-scale-1",
+        "2:matrix-4-11-scale-2"
+      ],
+      "result_sha256": "f7a4ba3506ff819716d6eb3a3a9012b2439b06ffe9bbaaf2eb3df63ca8c39d42",
+      "evidence_sha256": "96103c489ddd9f86764942a0522701e8c4d3299929d5c9a16280eb9c21175ba0"
+    },
+    {
+      "plan": "matrix-missing-reviewed-001",
+      "plan_sha256": "781185973ed4a859c32a4b9b87c089943c60b076365ead6f0791f85c83dfc785",
+      "task": "task-004.json",
+      "original_chunk": "chunk-036.json",
+      "status": "continued",
+      "keys": [
+        "2:matrix-4-12-scale-0",
+        "2:matrix-4-12-scale-1",
+        "2:matrix-4-12-scale-2",
+        "2:matrix-6-12-scale-0",
+        "2:matrix-6-12-scale-1",
+        "2:matrix-6-12-scale-2"
+      ],
+      "result_sha256": "679616b65bc9db8284cbe255520417eef163dc051c24a8dc543e0730ea5a7816",
+      "evidence_sha256": "58263dfd21309ac0ae08178b94b166f0567b367a58c7eac2f7b286144fddc4ce"
+    },
+    {
+      "plan": "matrix-missing-reviewed-001",
+      "plan_sha256": "781185973ed4a859c32a4b9b87c089943c60b076365ead6f0791f85c83dfc785",
+      "task": "task-005.json",
+      "original_chunk": "chunk-039.json",
+      "status": "passed",
+      "keys": [
+        "1:matrix-4-15-scale-2",
+        "2:matrix-4-15-scale-2"
+      ],
+      "result_sha256": "6751d0fb4cd7710e73fed7c4763eae29ef04223b90ba744ee4b233aafd44d9d2",
+      "evidence_sha256": "f224b4deafca5a0b3152835bb5b5146a38f295bebc39d4a39ad024a5ac38ea12"
+    },
+    {
+      "plan": "matrix-missing-reviewed-001",
+      "plan_sha256": "781185973ed4a859c32a4b9b87c089943c60b076365ead6f0791f85c83dfc785",
+      "task": "task-006.json",
+      "original_chunk": "chunk-039.json",
+      "status": "continued",
+      "keys": [
+        "2:matrix-4-15-scale-0",
+        "2:matrix-4-15-scale-1"
+      ],
+      "result_sha256": "0cb2352d9bda688271ce0426c137c867a420d086561dbc9918cd85f8e9bf3ddf",
+      "evidence_sha256": "eb0fa830a0bf54b2dceb8b222e03506740343ebc66c8dafa758d2dfd7c5b0866"
+    }
+  ],
+  "limitations": [
+    "Fresh successful attempts do not establish the root cause of historical13803 failures.",
+    "No general API coverage or fit/tolerance certification is claimed.",
+    "37 cross-source recipe pairs excluded;193 exact paired reference variants only.",
+    "Package approvals remain separate from successful experiments."
+  ]
+}

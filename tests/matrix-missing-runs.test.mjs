@@ -25,3 +25,73 @@ test('unknown package is visibly deferred, never transformed into a replay task'
 test('geometry failures cannot be hidden by planning replacement passing runs',async t=>{
  const f=await fixture(t);f.state.error='2:a:after-open: invalid measurement';await writeFile(f.proof,JSON.stringify(f.state));const result=await prepareMissingRuns(f);assert.equal(result.tasks.length,0);assert.equal(result.deferred_packages.length,1);assert.match(result.deferred_packages[0].reason,/Geometry or semantic failure/);
 });
+
+test('reviewed semantic failure plans new documents while preserving the failing outcome and provenance',async t=>{
+ const f=await fixture(t);f.state.error='2:a:after-open: invalid measurement';const row=Object.values(f.state.mutations)[0];row.status=row.result.status='verification_failed';f.audit.checks[0].result.status='verification_failed';f.audit.checks[0].result.evidence[0].persisted_status='verification_failed';await writeFile(f.proof,JSON.stringify(f.state));
+ f.audit.independent_attempt_reviews=[{original_chunk:'chunk-001.json',source_evidence_sha256:sha(await readFile(f.proof)),preserve_historical_failure:true,reason:'Measured result investigated; independent repetition records a separate outcome.'}];await writeFile(f.auditFile,JSON.stringify(f.audit));
+ const original=await readFile(f.proof),r=await prepareMissingRuns(f);assert.equal(r.planned_passes,3);assert.equal(r.deferred_passes,0);assert.equal(r.tasks[0].failure_category,'geometry_or_semantic');assert.match(r.tasks[0].historical_error,/invalid measurement/);assert.deepEqual(await readFile(f.proof),original);
+});
+
+test('reviewed unknown scene stays excluded while unaffected missing scenarios get fresh tests',async t=>{
+ const f=await fixture(t),row=Object.values(f.state.mutations)[0];f.state.status='outcome_unknown';row.key='2:a:create';row.status=row.result.status='outcome_unknown';const native=f.audit.checks[0].result;native.status='outcome_unknown';native.evidence[0].persisted_status='running';await writeFile(f.proof,JSON.stringify(f.state));
+ f.audit.independent_attempt_reviews=[{original_chunk:'chunk-001.json',source_evidence_sha256:sha(await readFile(f.proof)),preserve_historical_failure:true,reason:'Unknown old model retained; only separate unaffected scenes authorized.'}];await writeFile(f.auditFile,JSON.stringify(f.audit));
+ const r=await prepareMissingRuns(f);assert.equal(r.missing_passes,3);assert.equal(r.planned_passes,2);assert.equal(r.deferred_passes,1);assert.deepEqual(r.tasks[0].missing_keys,['1:b','2:b']);assert.deepEqual(r.deferred_packages[0].missing_keys,['2:a']);assert.equal(JSON.parse(await readFile(f.proof)).status,'outcome_unknown');
+});
+
+test('stale review cannot authorize semantic replacement and duplicate lifetime audits are rejected',async t=>{
+ const f=await fixture(t);f.state.error='invalid measurement';await writeFile(f.proof,JSON.stringify(f.state));f.audit.independent_attempt_reviews=[{original_chunk:'chunk-001.json',source_evidence_sha256:'wrong',preserve_historical_failure:true,reason:'review'}];await writeFile(f.auditFile,JSON.stringify(f.audit));assert.equal((await prepareMissingRuns(f)).deferred_passes,3);
+ f.state.error='tflex_get_context: fetch failed';await writeFile(f.proof,JSON.stringify(f.state));f.audit.checks.push(f.audit.checks[0]);await writeFile(f.auditFile,JSON.stringify(f.audit));await assert.rejects(prepareMissingRuns({...f,outputDirectory:path.join(f.matrixDirectory,'another-plan')}),/exact lifetime audit/);
+});
+
+import {runMissingTask} from '../scripts/run-matrix-missing-task.mjs';
+test('new-task runner executes only one exact task and refuses replay even after failure',async t=>{
+ const f=await fixture(t),plan=await prepareMissingRuns(f);let calls=0;
+ const execute=async options=>{calls++;assert.equal(options.scenesFile,path.join(f.outputDirectory,plan.tasks[0].file));return {status:'failed',passes:[{key:'1:b',status:'passed'}]};};
+ const options={planDirectory:f.outputDirectory,taskFile:plan.tasks[0].file,registrationFile:path.join(f.matrixDirectory,'owned.json'),execute};
+ const r=await runMissingTask(options);assert.equal(r.status,'failed');assert.equal(r.historical_evidence_unchanged,true);assert.deepEqual(r.passed_missing_keys,['1:b']);assert.match(r.historical_error,/fetch failed/);
+ await assert.rejects(runMissingTask(options),/EEXIST/);assert.equal(calls,1);
+});
+
+test('new-task runner checks immutable audit, historical evidence and task before any CAD call',async t=>{
+ const f=await fixture(t),plan=await prepareMissingRuns(f);let calls=0;const options={planDirectory:f.outputDirectory,taskFile:plan.tasks[0].file,registrationFile:'owned.json',execute:async()=>{calls++;throw Error('must not execute');}};
+ const auditBytes=await readFile(f.auditFile);await writeFile(f.auditFile,'{}');await assert.rejects(runMissingTask(options),/native audit changed/);await writeFile(f.auditFile,auditBytes);
+ const proofBytes=await readFile(f.proof);await writeFile(f.proof,'{}');await assert.rejects(runMissingTask(options),/Historical evidence changed/);await writeFile(f.proof,proofBytes);
+ await writeFile(path.join(f.outputDirectory,plan.tasks[0].file),'{}');await assert.rejects(runMissingTask(options),/Planned task changed/);assert.equal(calls,0);
+});
+
+test('new-task runner will not label an incomplete passing result as completed missing coverage',async t=>{
+ const f=await fixture(t),plan=await prepareMissingRuns(f);
+ await assert.rejects(runMissingTask({planDirectory:f.outputDirectory,taskFile:plan.tasks[0].file,registrationFile:'owned.json',execute:async()=>({status:'passed',passes:[{key:'1:b',status:'passed'}]})}),/does not match/);
+});
+
+test('client-only unknown audit excludes its scene without claiming a native terminal result',async t=>{
+ const f=await fixture(t),row=Object.values(f.state.mutations)[0];f.state.status='outcome_unknown';row.key='2:a:create';row.status=row.result.status='outcome_unknown';const native=f.audit.checks[0].result;native.status='outcome_unknown';native.evidence[0].source='client-journal.jsonl';native.evidence[0].persisted_status='outcome_unknown';await writeFile(f.proof,JSON.stringify(f.state));
+ f.audit.independent_attempt_reviews=[{original_chunk:'chunk-001.json',source_evidence_sha256:sha(await readFile(f.proof)),preserve_historical_failure:true,reason:'Client-only uncertainty retained; unaffected scene is independent.'}];await writeFile(f.auditFile,JSON.stringify(f.audit));
+ const r=await prepareMissingRuns(f);assert.equal(r.planned_passes,2);assert.deepEqual(r.deferred_packages[0].missing_keys,['2:a']);
+});
+
+test('reviewed-failures-only scope keeps infrastructure keys outside the additional plan',async t=>{
+ const f=await fixture(t),r=await prepareMissingRuns({...f,scope:'reviewed_failures_only'});assert.equal(r.planned_passes,0);assert.equal(r.deferred_passes,0);assert.equal(r.out_of_scope_passes,3);assert.equal(r.missing_passes,3);
+ assert.equal(r.out_of_scope_packages[0].chunk,'chunk-001.json');
+});
+
+import {runOwnedMissingPackages} from '../scripts/run-owned-missing-packages.mjs';
+test('owned task orchestration accepts continued status and closes only completed empty owned process',async t=>{
+ const f=await fixture(t);await prepareMissingRuns(f);const calls=[];let pid=100;
+ const result=await runOwnedMissingPackages({planDirectory:f.outputDirectory,firstTask:1,executable:path.resolve('mock.exe'),processes:async()=>[],launch:async()=>{calls.push('launch');return {instance_id:String(++pid),process_id:pid,process_start_ticks:'123'};},execute:async()=>{calls.push('execute');return {status:'continued',passed_missing_keys:[]};},stopOwned:async()=>calls.push('stop')});
+ assert.equal(result.status,'completed');assert.deepEqual(calls,['launch','execute','stop','launch','execute','stop']);
+ // Package marker survives completion and blocks every replay even if a stub made no registration.
+ await assert.rejects(runOwnedMissingPackages({planDirectory:f.outputDirectory,firstTask:1,executable:path.resolve('mock.exe'),processes:async()=>[],launch:async()=>{throw Error('must not launch');}}),/EEXIST/);
+});
+
+test('owned task orchestration preserves failed live model and never launches the following task',async t=>{
+ const f=await fixture(t);await prepareMissingRuns(f);let launchCount=0,processCalls=0;
+ const result=await runOwnedMissingPackages({planDirectory:f.outputDirectory,firstTask:1,executable:path.resolve('mock.exe'),processes:async()=>++processCalls===1?[]:[{pid:100,start_ticks:'123'}],launch:async()=>{launchCount++;return {process_id:100,process_start_ticks:'123',instance_id:'100-123'};},execute:async()=>({status:'outcome_unknown',passed_missing_keys:[]}),stopOwned:async()=>{throw Error('must preserve failed live instance');}});
+ assert.equal(result.status,'stopped_live_failure');assert.equal(launchCount,1);assert.equal(result.attempts[0].cleanup,'failed_live_instance_preserved');
+});
+
+test('owned task orchestration advances from failed exited process to a separate unstarted task only',async t=>{
+ const f=await fixture(t);await prepareMissingRuns(f);let launches=0,executions=0,stops=0;
+ const result=await runOwnedMissingPackages({planDirectory:f.outputDirectory,firstTask:1,executable:path.resolve('mock.exe'),processes:async()=>[],launch:async()=>({process_id:++launches,process_start_ticks:'123',instance_id:launches+'-123'}),execute:async()=>({status:++executions===1?'failed':'continued',passed_missing_keys:[]}),stopOwned:async()=>stops++});
+ assert.equal(result.status,'queue_exhausted_with_failures');assert.equal(launches,2);assert.equal(stops,1);
+});

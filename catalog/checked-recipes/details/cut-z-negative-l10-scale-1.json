@@ -297,6 +297,7 @@
     "Длины в мм, площади в мм², объёмы в мм³. Формула — математический эталон, не измерение CAD.",
     "Только собственный изолированный документ. После каждой мутации обновлять revision всех ссылок из context; $step/$query — символические зависимости, а не рабочие CAD ID.",
     "Полупространство определяется знаком n·(P−q). Формула горизонтального слоя не переносится на произвольный наклонный срез.",
+    "Перед изменением измерить свежие target/tool и владельцев выбранных face/edge; после вспомогательных построений повторно проверить solid-модель. valid=false или Check13803 останавливает цепочку: совпадения bbox недостаточно. Это правило сценария; ранний native guard реализован только в изолированном family5-кандидате, не заявлен как установленный runtime.",
     "Исследовательский сценарий; успешность построения и геометрические проверки оцениваются отдельно. Только собственный изолированный документ и свежие ссылки после мутаций.",
     "Два успешных эталонных прогона не подтверждают произвольные размеры и не устраняют ошибки длительного GUI-сеанса.",
     "Это справочная карточка, а не одобренный исполняемый recipe:*; схемы операций перечитываются отдельно."
@@ -324,6 +325,25 @@
       "61351489c08ffb7e9f85461e61a56c9a1eb182d4c1bbc3ef611fcd135747c61d"
     ],
     "lifecycle_runs": 2,
+    "observations": [
+      {
+        "origin": "original_matrix",
+        "evidence_file": "C:\\Users\\Vova\\Documents\\Codex\\2026-11-08\\yfq-2\\outputs\\TflexAssistant\\coverage-runs\\matrix-visible-001\\chunk-031-run\\evidence.json",
+        "evidence_sha256": "b12f6883b5918a5923973e21b54834ebd0024a6877de2654bbf760af8ed1f92e",
+        "source_sha256": "48c0000d124b1f3bb8c44be9f672dfe61aa630dc58fe184280e67da087555501",
+        "bridge_sha256": "639B231491582E400615263CA359F60DD69728EF4FFDC8D10D982A450759E367",
+        "run_id": "99fc185e-57bd-4a3a-9a5c-5b7c8b739d8f"
+      },
+      {
+        "origin": "original_matrix",
+        "evidence_file": "C:\\Users\\Vova\\Documents\\Codex\\2026-11-08\\yfq-2\\outputs\\TflexAssistant\\coverage-runs\\matrix-visible-001\\chunk-031-run\\evidence.json",
+        "evidence_sha256": "b12f6883b5918a5923973e21b54834ebd0024a6877de2654bbf760af8ed1f92e",
+        "source_sha256": "48c0000d124b1f3bb8c44be9f672dfe61aa630dc58fe184280e67da087555501",
+        "bridge_sha256": "639B231491582E400615263CA359F60DD69728EF4FFDC8D10D982A450759E367",
+        "run_id": "99fc185e-57bd-4a3a-9a5c-5b7c8b739d8f"
+      }
+    ],
+    "historical_failure": null,
     "document_cycles": [
       {
         "pass": 1,
