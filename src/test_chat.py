@@ -146,6 +146,39 @@ class Tests(unittest.TestCase):
             report=app.read_journal_text(registry)
             self.assertIn('Последние записи: 200',report);self.assertNotIn('registry-secret',report);self.assertNotIn('hidden',report)
             self.assertIn('UUID: 204',report);self.assertIn('Пропущено неполных/повреждённых строк: 1',report)
+    def test_codex_mutation_prompt_reaches_tk_and_returns_dialog_decision(self):
+        import time
+        from unittest.mock import patch
+        import app
+        from codex_session import CodexSession
+        with patch.object(app,'load_settings',return_value=dict(app.DEFAULT)):
+            ui=app.App()
+        ui.withdraw()
+        try:
+            replies=[]
+            session=CodexSession({},object(),ui.approve,ui.emit)
+            session.active=True;session.thread_id='thread';session.turn_id='turn';session._write=replies.append
+            prompt={'method':'mcpServer/elicitation/request','id':1,'params':{
+                'threadId':'thread','turnId':'turn','serverName':'tflex','mode':'form',
+                'requestedSchema':{'type':'object','properties':{}},
+                '_meta':{'codex_approval_kind':'mcp_tool_call','tool_name':'tflex_run',
+                         'tool_params':{'id':'create_block','args':{'x_mm':5}}}}}
+            with patch.object(app.messagebox,'askyesno',side_effect=[False,True]) as dialog:
+                for action in ('decline','accept'):
+                    worker=threading.Thread(target=session._approval,args=(prompt,),daemon=True)
+                    worker.start()
+                    deadline=time.monotonic()+3
+                    while worker.is_alive() and time.monotonic()<deadline:
+                        ui.update()
+                        worker.join(.01)
+                    self.assertFalse(worker.is_alive())
+                    self.assertEqual(replies[-1]['result']['action'],action)
+                self.assertEqual(dialog.call_count,2)
+                self.assertIn('Создаю блок',dialog.call_args.args[1])
+                self.assertIn('"x_mm": 5',dialog.call_args.args[1])
+        finally:
+            ui.cancelled.set()
+            ui.destroy()
     def test_ui_and_attachment(self):
         from unittest.mock import patch
         import app
