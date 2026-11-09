@@ -75,7 +75,23 @@ export async function describeWorkflow(id,root) {
     instructions:'Execute serially in the already pinned document. Resolve {$step:key} to that step created_ref, refresh its revision from current context, and use a distinct child mutation UUID. Never replay an unknown child.'};
 }
 export async function loadWorkflow(id,args={},root) {
-  const described=await describeWorkflow(id,root);const parameters=validateValue(described.inputSchema,args);
+  return compileWorkflow(await describeWorkflow(id,root),args);
+}
+export async function previewWorkflowCandidate(id,args={},root){
+  identifier(id);
+  const record=(await eligible(root)).find(row=>row.name===id&&row.status==='candidate');
+  if(!record)throw Error('WORKFLOW_CANDIDATE_NOT_AVAILABLE: '+id);
+  const source=await readFile(path.join(record.folder,'source.cs'));
+  if(hash(source)!==record.source_sha256)throw Error('WORKFLOW_STALE');
+  const {steps}=parseWorkflow(source.toString('utf8'));
+  const compiled=compileWorkflow({steps,inputSchema:record.metadata.inputSchema},args);
+  return {status:'succeeded',candidate_id:id,source_sha256:record.source_sha256,
+    direct_run_allowed:false,parameters:compiled.parameters,steps:compiled.steps,
+    scope:'schema_preflight_only',note:'Шаги проверены по схемам. $step обозначает ссылку будущего результата; геометрия и ссылки документа здесь не проверяются.'};
+}
+function compileWorkflow(described,args){
+  if(described.inputSchema?.type!=='object')throw Error('Workflow inputSchema required');
+  const parameters=validateValue(described.inputSchema,args);
   const noPlaceholders=value=>{if(value&&typeof value==='object'){if(Object.keys(value).some(k=>k.startsWith('$')))throw new Error('Workflow parameter values cannot contain placeholders');Object.values(value).forEach(noPlaceholders);}};
   noPlaceholders(parameters);
   const substitute=value=>{
@@ -100,7 +116,10 @@ export async function loadWorkflow(id,args={},root) {
   };
   for(const step of steps){
     validateOperation(step.id,simulated(step.args));
-    if(step.id!=='save_document')outputs.set(step.key,{document_id:'preflight-document',revision:0,kind:step.id.endsWith('_profile')?'profile':'operation',id:outputs.size+1});
+    const resultKind=describeOperation(step.id).result_kind;
+    if(resultKind==='document')continue;
+    const kind={profile:'profile',node:'node',plane:'plane',lcs:'lcs',curve:'path'}[resultKind]||'operation';
+    outputs.set(step.key,{document_id:'preflight-document',revision:0,kind,id:outputs.size+1});
   }
   return {...described,parameters,steps};
 }

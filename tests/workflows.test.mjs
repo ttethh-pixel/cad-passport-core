@@ -4,7 +4,7 @@ import {mkdtemp,writeFile} from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
 import {saveCandidate,promoteCandidate} from '../mcp/recipes.mjs';
-import {listWorkflows,describeWorkflow,loadWorkflow,saveWorkflowCandidate} from '../mcp/workflows.mjs';
+import {listWorkflows,describeWorkflow,loadWorkflow,saveWorkflowCandidate,previewWorkflowCandidate} from '../mcp/workflows.mjs';
 
 const schema={type:'object',additionalProperties:false,required:['size'],properties:{size:{type:'number',exclusiveMinimum:0}}};
 const steps=[{key:'cube',id:'create_block',args:{x_mm:{$param:'size'},y_mm:{$param:'size'},z_mm:{$param:'size'}}},{key:'hole',id:'hole',args:{target_ref:{$step:'cube'},diameter_mm:2,mode:'through'}}];
@@ -42,8 +42,27 @@ test('a declarative candidate is validated on save and remains unavailable befor
   assert.equal(row.status,'candidate');
   assert.equal(row.promotable,false);
   assert.equal((await listWorkflows(root)).workflows[0].status,'unavailable');
+  const preview=await previewWorkflowCandidate(input.name,{size:5},root);
+  assert.equal(preview.direct_run_allowed,false);
+  assert.equal(preview.steps[0].args.x_mm,5);
+  assert.deepEqual(preview.steps[1].args.target_ref,{$step:'cube'});
+  await assert.rejects(previewWorkflowCandidate(input.name,{size:-1},root),/range/);
   await assert.rejects(loadWorkflow(input.name,{size:5},root),/NOT_VERIFIED/);
   await assert.rejects(saveWorkflowCandidate({...input,steps:[steps[1],steps[0]]},root),/earlier step/);
   await assert.rejects(saveWorkflowCandidate({...input,inputSchema:{...schema,properties:{}}},root),/Unknown workflow parameter/);
   await assert.rejects(saveWorkflowCandidate({...input,steps:[{key:'new_doc',id:'create_document',args:{}}]},root),/cannot create or switch/);
+});
+test('candidate preview keeps construction reference kinds and rejects changed source',async()=>{
+  const root=await mkdtemp(path.join(os.tmpdir(),'tflex-workflows-'));
+  const name='plane_profile';
+  await saveWorkflowCandidate({name,title:'Профиль на плоскости',
+    inputSchema:{type:'object',additionalProperties:false,properties:{}},
+    steps:[
+      {key:'plane',id:'create_standard_plane',args:{plane:'Top'}},
+      {key:'circle',id:'create_circle_profile',args:{diameter_mm:2,profile_workplane_ref:{$step:'plane'}}},
+    ]},root);
+  const preview=await previewWorkflowCandidate(name,{},root);
+  assert.deepEqual(preview.steps[1].args.profile_workplane_ref,{$step:'plane'});
+  await writeFile(path.join(root,'candidates',name,'source.cs'),'{}');
+  await assert.rejects(previewWorkflowCandidate(name,{},root),/NOT_AVAILABLE/);
 });

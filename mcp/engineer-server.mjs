@@ -16,7 +16,7 @@ import { operations, findOperations, describeOperation, validateOperation, toolD
 import { saveCandidate, listCandidates } from './recipes.mjs';
 import {findRecipeGuides,describeRecipeGuide} from './recipe-guides.mjs';
 import { searchInventory } from './inventory.mjs';
-import { listWorkflows, describeWorkflow, loadWorkflow, saveWorkflowCandidate } from './workflows.mjs';
+import { listWorkflows, describeWorkflow, loadWorkflow, saveWorkflowCandidate, previewWorkflowCandidate } from './workflows.mjs';
 import { docsTools, callDocsTool, configureDocsFromConnect } from './tflex-docs.js';
 
 const data=process.env.TFLEX_ASSISTANT_DATA || path.join(process.env.LOCALAPPDATA||os.tmpdir(),'TflexAssistant');
@@ -52,6 +52,7 @@ const tools=[
   tool('tflex_operation_cancel','Остановить workflow после текущей CAD-операции. Уже выполненные шаги сохраняются; текущая операция не прерывается.',{operation_id:text},['operation_id'],false),
   tool('tflex_save_candidate','Сохранить исходный код нового рецепта как непроверенного кандидата; не включает его в исполняемый каталог.',{name:text,code:text,metadata:{type:'object'},evidence:{type:'object'}},['name','code'],false),
   tool('tflex_save_workflow_candidate','Сохранить до 20 шагов из существующих операций как непроверенный рецепт. Параметры задаются через $param, ссылки на предшествующие шаги через $step. Кандидат требует живых испытаний и именного подтверждения.',{name:text,title:text,inputSchema:{type:'object'},steps:{type:'array',items:{type:'object'},minItems:1,maxItems:20}},['name','title','inputSchema','steps'],false),
+  tool('tflex_preview_workflow_candidate','Подставить параметры кандидата и проверить схемы всех шагов без CAD. Результат содержит последовательность для испытания и ссылки $step, но не разрешает запуск recipe:*.',{id:text,args:{type:'object'}},['id']),
   tool('tflex_list_candidates','Список кандидатов и результаты проверки их хешей.'),
   tool('tflex_search_inventory','Поиск по всем импортированным сведениям API, помощникам и рецептам. Documentation_only не является исполняемой операцией.',{query:text,limit:{type:'integer',minimum:1,maximum:50}},['query']),
   ...docsTools
@@ -203,6 +204,7 @@ async function call(name,a={}){
   if(name==='tflex_search_inventory')return searchInventory(a);
   if(name==='tflex_save_candidate')return saveCandidate(a);
   if(name==='tflex_save_workflow_candidate')return {status:'succeeded',candidate:await saveWorkflowCandidate(a)};
+  if(name==='tflex_preview_workflow_candidate')return previewWorkflowCandidate(a.id,a.args);
   if(name==='tflex_list_candidates')return listCandidates();
   const doc=await callDocsTool(name,a);if(doc)return doc;
   if(name==='tflex_run'){const next=mutationQueue.then(()=>a.id?.startsWith('recipe:')?workflowRun(a):run(a));mutationQueue=next.catch(()=>{});return next;}
