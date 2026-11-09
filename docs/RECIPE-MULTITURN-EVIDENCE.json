@@ -1,0 +1,128 @@
+{
+  "scope": "One persistent Codex thread and one owned CAD instance. Between turns the test harness activated a second owned document and explicitly kept the original as the pinned target. Both test documents were saved and closed.",
+  "bridge_sha256": "46585216B802C9B1105D0D023344D54762DBC4942EA1B4EDEFD0D35FF506305C",
+  "report_sha256": "6B85036DA8C331D4088A2B748508E63056F671CD251ED066DBDF1F96FBC32E6F",
+  "turns": [
+    {
+      "request": "В закреплённой пустой детали построй куб со стороной 5 мм. Пока никаких отверстий.",
+      "elapsed_s": 20.531,
+      "calls": [
+        {
+          "tool": "tflex_get_context",
+          "operation": null
+        },
+        {
+          "tool": "tflex_find_operations",
+          "operation": null
+        },
+        {
+          "tool": "tflex_find_operations",
+          "operation": null
+        },
+        {
+          "tool": "tflex_describe_operation",
+          "operation": "create_block"
+        },
+        {
+          "tool": "tflex_run",
+          "operation": "create_block"
+        }
+      ],
+      "metrics": {
+        "preparation_s": 4.312000000005355,
+        "model": "gpt-6.1-sol",
+        "effort": "medium"
+      }
+    },
+    {
+      "request": "Теперь в том же кубе сделай центральное сквозное отверстие диаметром 2 мм вдоль Z. Проверь результат.",
+      "elapsed_s": 12.078,
+      "calls": [
+        {
+          "tool": "tflex_describe_operation",
+          "operation": "hole"
+        },
+        {
+          "tool": "tflex_get_context",
+          "operation": null
+        },
+        {
+          "tool": "tflex_run",
+          "operation": "hole"
+        },
+        {
+          "tool": "tflex_measure",
+          "operation": null
+        },
+        {
+          "tool": "tflex_list_faces",
+          "operation": null
+        },
+        {
+          "tool": "tflex_list_edges",
+          "operation": null
+        }
+      ],
+      "metrics": {
+        "preparation_s": 0,
+        "model": "gpt-6.1-sol",
+        "effort": "medium"
+      }
+    }
+  ],
+  "original_document_id_preserved": true,
+  "decoy_active_before_second_turn": true,
+  "target_before": {
+    "units": "mm",
+    "volume_units": "mm3",
+    "body_count": 1,
+    "volume_mm3": 125.00000000000001,
+    "min_mm": [
+      -2.5,
+      -2.5,
+      -2.5
+    ],
+    "max_mm": [
+      2.5,
+      2.5,
+      2.5
+    ],
+    "size_mm": [
+      5,
+      5,
+      5
+    ],
+    "valid": true,
+    "geometry_diagnostics": [],
+    "scope": "model",
+    "result_kind": "solid",
+    "selection": "top_level_operations"
+  },
+  "target_after": {
+    "units": "mm",
+    "volume_units": "mm3",
+    "body_count": 1,
+    "volume_mm3": 109.29203673205105,
+    "min_mm": [
+      -2.5,
+      -2.5,
+      -2.5
+    ],
+    "max_mm": [
+      2.5,
+      2.5,
+      2.5
+    ],
+    "size_mm": [
+      5,
+      5,
+      5
+    ],
+    "valid": true,
+    "geometry_diagnostics": [],
+    "scope": "model",
+    "result_kind": "solid",
+    "selection": "top_level_operations"
+  },
+  "decoy_body_count_after": 0
+}
