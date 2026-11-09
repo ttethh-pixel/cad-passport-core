@@ -1,0 +1,258 @@
+{
+  "scope": "One Codex model turn from a dimensional text specification in an owned T-FLEX test document. Independent geometry oracle checks body count, global bounds, volume, and inclined and vertical rib faces.",
+  "model": "gpt-6.1-sol",
+  "effort": "medium",
+  "request": "В закреплённой пустой детали построй основание с мировыми границами X от -10 до 30, Y от -15 до 15, Z от 0 до 6 мм. Добавь треугольное ребро толщиной 4 мм симметрично относительно Y=0. В плоскости XZ его вершины (X,Z) равны (0,5), (24,5), (0,17). Объедини ребро с основанием в одно тело. Проверь габариты, объём и положение наклонной грани.",
+  "elapsed_s": 43.391,
+  "bridge_sha256": "46585216B802C9B1105D0D023344D54762DBC4942EA1B4EDEFD0D35FF506305C",
+  "report_sha256": "F897C911165C4FAAB7A59F4FB345342FD14926D807D8C61D569F185C351D5239",
+  "tool_calls": [
+    {
+      "tool": "tflex_get_context",
+      "operation": null
+    },
+    {
+      "tool": "tflex_find_recipes",
+      "operation": null
+    },
+    {
+      "tool": "tflex_describe_recipe",
+      "operation": "guide:triangle-extrude-start-0:scale-0"
+    },
+    {
+      "tool": "tflex_find_operations",
+      "operation": null
+    },
+    {
+      "tool": "tflex_find_operations",
+      "operation": null
+    },
+    {
+      "tool": "tflex_find_operations",
+      "operation": null
+    },
+    {
+      "tool": "tflex_describe_operations",
+      "operation": null
+    },
+    {
+      "tool": "tflex_run",
+      "operation": "create_block"
+    },
+    {
+      "tool": "tflex_run",
+      "operation": "create_polygon_profile"
+    },
+    {
+      "tool": "tflex_run",
+      "operation": "extrude"
+    },
+    {
+      "tool": "tflex_run",
+      "operation": "transform_operation"
+    },
+    {
+      "tool": "tflex_measure",
+      "operation": null
+    },
+    {
+      "tool": "tflex_run",
+      "operation": "boolean"
+    },
+    {
+      "tool": "tflex_list_faces",
+      "operation": null
+    },
+    {
+      "tool": "tflex_list_edges",
+      "operation": null
+    }
+  ],
+  "mutations": [
+    {
+      "id": "create_block",
+      "status": "succeeded",
+      "error": null
+    },
+    {
+      "id": "create_polygon_profile",
+      "status": "succeeded",
+      "error": null
+    },
+    {
+      "id": "extrude",
+      "status": "succeeded",
+      "error": null
+    },
+    {
+      "id": "transform_operation",
+      "status": "succeeded",
+      "error": null
+    },
+    {
+      "id": "boolean",
+      "status": "succeeded",
+      "error": null
+    }
+  ],
+  "expected_volume_mm3": 7684,
+  "overlap_mm3": 92,
+  "measurement": {
+    "units": "mm",
+    "volume_units": "mm3",
+    "body_count": 1,
+    "volume_mm3": 7683.999999999998,
+    "min_mm": [
+      -10,
+      -15,
+      0
+    ],
+    "max_mm": [
+      30,
+      15,
+      17
+    ],
+    "size_mm": [
+      40,
+      30,
+      17
+    ],
+    "valid": true,
+    "geometry_diagnostics": [],
+    "scope": "model",
+    "result_kind": "solid",
+    "selection": "top_level_operations"
+  },
+  "faces": [
+    {
+      "surface_type": "PlaneSurface",
+      "min_mm": [
+        -10,
+        -15,
+        6
+      ],
+      "max_mm": [
+        30,
+        15,
+        6
+      ]
+    },
+    {
+      "surface_type": "PlaneSurface",
+      "min_mm": [
+        30,
+        -15,
+        0
+      ],
+      "max_mm": [
+        30,
+        15,
+        6
+      ]
+    },
+    {
+      "surface_type": "PlaneSurface",
+      "min_mm": [
+        -10,
+        -15,
+        0
+      ],
+      "max_mm": [
+        30,
+        -15,
+        6
+      ]
+    },
+    {
+      "surface_type": "PlaneSurface",
+      "min_mm": [
+        -10,
+        -15,
+        0
+      ],
+      "max_mm": [
+        -10,
+        15,
+        6
+      ]
+    },
+    {
+      "surface_type": "PlaneSurface",
+      "min_mm": [
+        -10,
+        15,
+        0
+      ],
+      "max_mm": [
+        30,
+        15,
+        6
+      ]
+    },
+    {
+      "surface_type": "PlaneSurface",
+      "min_mm": [
+        -10,
+        -15,
+        0
+      ],
+      "max_mm": [
+        30,
+        15,
+        0
+      ]
+    },
+    {
+      "surface_type": "PlaneSurface",
+      "min_mm": [
+        0,
+        -2,
+        6
+      ],
+      "max_mm": [
+        0,
+        2.000000000000001,
+        17
+      ]
+    },
+    {
+      "surface_type": "PlaneSurface",
+      "min_mm": [
+        0,
+        -2,
+        6.000000000000001
+      ],
+      "max_mm": [
+        22,
+        2.000000000000001,
+        17
+      ]
+    },
+    {
+      "surface_type": "PlaneSurface",
+      "min_mm": [
+        0,
+        -2,
+        6
+      ],
+      "max_mm": [
+        22,
+        -1.9999999999999991,
+        17
+      ]
+    },
+    {
+      "surface_type": "PlaneSurface",
+      "min_mm": [
+        0,
+        2.0000000000000004,
+        6
+      ],
+      "max_mm": [
+        22,
+        2.000000000000001,
+        17
+      ]
+    }
+  ]
+}
