@@ -38,6 +38,7 @@ const tools=[
   tool('tflex_get_context','Получить закреплённый документ, актуальную ревизию, операции и профили.'),
   tool('tflex_ui_status','Проверить регистрацию вкладки и кнопки ассистента в активном главном окне T-FLEX.'),
   ...toolDefinitions,
+  tool('tflex_describe_operations','Получить схемы 2–8 уже выбранных операций одним запросом. Передайте уникальные ID из карточки или цепочки поиска. Ответ сохраняет порядок ID.',{ids:{type:'array',items:text,minItems:2,maxItems:8,uniqueItems:true}},['ids']),
   ...threadToolDefinitions,
   tool('tflex_run','Выполнить описанную операцию. Новый UUID v4 на мутацию. Повтор UUID не строит повторно. После timeout сначала status/reconcile.',{id:text,args:{type:'object'},operation_id:{type:'string',format:'uuid'},document_id:text,expected_revision:{type:'integer',minimum:0}},['id','args','operation_id'],false),
   tool('tflex_measure','Измерить реальные итоговые тела или выбранную операцию: мм, мм³, число тел, габариты.',{target_ref:{type:'object'}}),
@@ -189,6 +190,13 @@ async function call(name,a={}){
     return {...result,operations:[...ranked,...reviewed],total:result.total+reviewed.length,acceptance_note:'Рекомендованы только перечисленные режимы с актуальным пакетом приёмки. Остальные результаты — существующие реализации с ограничениями.'};
   }
   if(name==='tflex_describe_operation')return {status:'succeeded',result:a.id.startsWith('recipe:')?await describeWorkflow(a.id.slice(7)):annotateOperation(describeOperation(a.id),await catalogEvidence())};
+  if(name==='tflex_describe_operations'){
+    const {ids}=a;
+    if(!Array.isArray(ids)||ids.length<2||ids.length>8||ids.some(id=>typeof id!=='string'||!id.trim())||new Set(ids).size!==ids.length)throw Error('Expected 2–8 distinct operation IDs');
+    const evidence=ids.some(id=>!id.startsWith('recipe:'))?await catalogEvidence():null;
+    const results=await Promise.all(ids.map(async id=>id.startsWith('recipe:')?describeWorkflow(id.slice(7)):annotateOperation(describeOperation(id),evidence)));
+    return {status:'succeeded',operations:results};
+  }
   if(name==='tflex_search_inventory')return searchInventory(a);
   if(name==='tflex_save_candidate')return saveCandidate(a);
   if(name==='tflex_list_candidates')return listCandidates();
