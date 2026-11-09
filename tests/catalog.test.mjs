@@ -30,6 +30,21 @@ test('rejects ambiguous or physically invalid mutation input before CAD executio
   assert.throws(()=>validateOperation('extrude',{profile_ref:ref,depth_mm:5}),/profile reference/);
   assert.throws(()=>validateOperation('create_document',{surprise:true}),/unknown field/);
 });
+test('observed construction paths agree with native evidence and remain separate from general steps',async()=>{
+  for(const [operation,patternId,query] of [
+    ['boolean','stepped_bore','counterbore'],
+    ['transform_operation','vertical_triangular_rib','наклонное ребро'],
+  ]){
+    const pattern=describeOperation(operation).construction_patterns.find(p=>p.id===patternId);
+    const example=pattern.observed_example;
+    const report=JSON.parse(await readFile(new URL('../'+example.evidence,import.meta.url),'utf8'));
+    assert.ok(report.mutations.every(m=>m.status==='succeeded'));
+    assert.deepEqual(example.steps,report.mutations.map(m=>m.id));
+    assert.notDeepEqual(example.steps,pattern.steps);
+    const short=findOperations({query}).operations.find(o=>o.id===operation).matching_patterns.find(p=>p.id===patternId);
+    assert.deepEqual(short.observed_example,{scope:example.scope,steps:example.steps});
+  }
+});
 test('candidate promotion requires matching source, live evidence and named review; changed source becomes stale',async()=>{
   const root=await mkdtemp(path.join(os.tmpdir(),'tflex-recipes-'));
   const candidate=await saveCandidate({name:'block_test',code:'// visible C# source'},root);

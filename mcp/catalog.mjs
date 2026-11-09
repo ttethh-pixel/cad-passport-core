@@ -76,6 +76,19 @@ transform.construction_patterns=[{id:'vertical_triangular_rib',title:'Накло
 polygon.inputSchema.properties.points_mm.description='Локальные вершины Top [u,v], мм. На установленной CAD 17 в выполненных построениях глобальные X=-u, Y=-v; для XY используйте [-X,-Y]. Для другой плоскости/версии подтвердить ориентацию.';
 polygon.limitations.push('Ориентация обеих осей Top подтверждена построением несимметричного по Y профиля ребра; это не правило для остальных рабочих плоскостей.');
 
+booleanOp.construction_patterns.find(pattern=>pattern.id==='stepped_bore').observed_example={
+  evidence:'docs/RECIPE-STEPPED-BORE-EVIDENCE.json',
+  scope:'Один прогон T-FLEX CAD 17: втулка Ø40×20, соосный сквозной Ø10, расточка Ø20 на 6 мм от верхнего торца.',
+  steps:['create_cylinder','hole','create_cylinder','boolean'],
+  checks:['Одно тело, 40×40×20 мм и 7050π мм³.','Цилиндрические грани Ø10 при Z=0…14 и Ø20 при Z=14…20, плоский уступ при Z=14.']
+};
+transform.construction_patterns.find(pattern=>pattern.id==='vertical_triangular_rib').observed_example={
+  evidence:'docs/RECIPE-INCLINED-RIB-EVIDENCE.json',
+  scope:'Один прогон T-FLEX CAD 17: основание 40×30×6, ребро толщиной 4 мм, профиль XZ (0,5), (24,5), (0,17).',
+  steps:['create_block','create_polygon_profile','extrude','transform_operation','boolean'],
+  checks:['Одно тело, 40×30×17 мм и 7684 мм³ с учётом пересечения 92 мм³.','Границы наклонной грани (0,−2,6)…(22,2,17), вертикальная грань на X=0.']
+};
+
 operations.find(o=>o.id==='create_spiral').status='experimental_unverified';
 for(const definition of operations.filter(o=>['create_rectangle_profile','create_circle_profile','create_polygon_profile'].includes(o.id)))Object.assign(definition.inputSchema.properties,profilePlacementProperties);
 for(const definition of operations){definition.result=definition.result||{status:'succeeded | failed | verification_failed | committed_unverified | outcome_unknown',created_ref:'Свежая ссылка созданного объекта в закреплённом документе.',measurement:'Нативные измерения соответствующего типа геометрии.'};if(definition.inputSchema.properties.expected)Object.assign(definition.inputSchema.properties.expected.properties,expectedMetricProperties);}
@@ -93,7 +106,9 @@ export function findOperations({query='',group,status,limit=20}={}) {
       const label=(pattern.id+' '+pattern.title).toLocaleLowerCase('ru');
       return words.length>0&&words.every(word=>label.includes(word));
     });
-    if(patterns.length)summary.matching_patterns=patterns.map(({id,title,steps})=>({id,title,steps}));
+    if(patterns.length)summary.matching_patterns=patterns.map(({id,title,steps,observed_example})=>({
+      id,title,steps,...(observed_example?{observed_example:{scope:observed_example.scope,steps:observed_example.steps}}:{})
+    }));
     return summary;
   });
   return {status:'succeeded',total:matches.length,operations:summaries};
