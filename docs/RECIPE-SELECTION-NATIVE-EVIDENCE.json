@@ -1,0 +1,403 @@
+{
+  "version": 1,
+  "scope": "Recipe search and detail load followed by deterministic fixture execution through the installed MCP bridge. Timing excludes model inference. The installed DLL hash is the tested binary identity, not evidence of a source-matched bridge build.",
+  "search_revision": "4b73434",
+  "cases": [
+    {
+      "query": "сквозное отверстие",
+      "recipe": "guide:cube5-through-hole2:scale-0",
+      "mode": "all_terms",
+      "lookup_and_load_ms": 65,
+      "api_version": "17.1.33.0",
+      "bridge_sha256": "46585216B802C9B1105D0D023344D54762DBC4942EA1B4EDEFD0D35FF506305C",
+      "evidence_sha256": "1ccc53f2013139193abc05551b0cd35fdbca2f08ef8f7728ebd2d278279f76c7",
+      "fixture_sha256": "7bf796dffd6802c4ae18af8f900cc325a937da69f12384bb87c594811fdbe82f",
+      "geometry_checks": 25,
+      "run_ms": 6880,
+      "passes": [
+        {
+          "document_id": "0bc4e2ad-2982-4860-b705-5b27573117cd",
+          "reopened_document_id": "429c212e-0bdf-4c6d-9b9b-1dc238860081",
+          "source_closed": true,
+          "reopened_closed": true,
+          "artifact_sha256": "24a59e2367b3d08e3b421b6790cdfbde87a9e84d1937ff2e642e323a1cef22f0",
+          "before_save": {
+            "units": "mm",
+            "volume_units": "mm3",
+            "body_count": 1,
+            "volume_mm3": 109.29203673205106,
+            "min_mm": [
+              -2.5,
+              -2.5,
+              -2.5
+            ],
+            "max_mm": [
+              2.5,
+              2.5,
+              2.5
+            ],
+            "size_mm": [
+              5,
+              5,
+              5
+            ],
+            "valid": true,
+            "geometry_diagnostics": [],
+            "scope": "model",
+            "result_kind": "solid",
+            "selection": "top_level_operations"
+          },
+          "after_open": {
+            "units": "mm",
+            "volume_units": "mm3",
+            "body_count": 1,
+            "volume_mm3": 109.29203673205106,
+            "min_mm": [
+              -2.5,
+              -2.5,
+              -2.5
+            ],
+            "max_mm": [
+              2.5,
+              2.5,
+              2.5
+            ],
+            "size_mm": [
+              5,
+              5,
+              5
+            ],
+            "valid": true,
+            "geometry_diagnostics": [],
+            "scope": "model",
+            "result_kind": "solid",
+            "selection": "top_level_operations"
+          }
+        },
+        {
+          "document_id": "4cd1c4e7-6480-42a7-8bf7-f53a8fe61077",
+          "reopened_document_id": "9f2e99b4-d645-4cb6-bbc0-23ae5e72221d",
+          "source_closed": true,
+          "reopened_closed": true,
+          "artifact_sha256": "61ff0ba8b06dd452af82718296850e4c3422d718d84ba0cd9046f9337c026254",
+          "before_save": {
+            "units": "mm",
+            "volume_units": "mm3",
+            "body_count": 1,
+            "volume_mm3": 109.29203673205106,
+            "min_mm": [
+              -2.5,
+              -2.5,
+              -2.5
+            ],
+            "max_mm": [
+              2.5,
+              2.5,
+              2.5
+            ],
+            "size_mm": [
+              5,
+              5,
+              5
+            ],
+            "valid": true,
+            "geometry_diagnostics": [],
+            "scope": "model",
+            "result_kind": "solid",
+            "selection": "top_level_operations"
+          },
+          "after_open": {
+            "units": "mm",
+            "volume_units": "mm3",
+            "body_count": 1,
+            "volume_mm3": 109.29203673205105,
+            "min_mm": [
+              -2.5,
+              -2.5,
+              -2.5
+            ],
+            "max_mm": [
+              2.5,
+              2.5,
+              2.5
+            ],
+            "size_mm": [
+              5,
+              5,
+              5
+            ],
+            "valid": true,
+            "geometry_diagnostics": [],
+            "scope": "model",
+            "result_kind": "solid",
+            "selection": "top_level_operations"
+          }
+        }
+      ]
+    },
+    {
+      "query": "blind hole",
+      "recipe": "guide:cube5-blind-hole2:scale-0",
+      "mode": "all_terms",
+      "lookup_and_load_ms": 41,
+      "api_version": "17.1.33.0",
+      "bridge_sha256": "46585216B802C9B1105D0D023344D54762DBC4942EA1B4EDEFD0D35FF506305C",
+      "evidence_sha256": "6bb9df2cd3d887ce188b876013200cadbf526c8b25d591a2a5296ca7e3e810ae",
+      "fixture_sha256": "e3446c10ac0db1e49fac22db6668f92e8b172b435aa42a87a16f62ba170403a5",
+      "geometry_checks": 25,
+      "run_ms": 7629,
+      "passes": [
+        {
+          "document_id": "dd49bdb5-8476-4b3b-81de-ece1ab1c434e",
+          "reopened_document_id": "b5dfe28b-0bb7-49e6-aaf2-c9309351ecb2",
+          "source_closed": true,
+          "reopened_closed": true,
+          "artifact_sha256": "b9985f72fbaff31e898a72452fea0875acdf4f7e845eeeb88318651b37bcd56c",
+          "before_save": {
+            "units": "mm",
+            "volume_units": "mm3",
+            "body_count": 1,
+            "volume_mm3": 118.71681469282044,
+            "min_mm": [
+              -2.5,
+              -2.5,
+              -2.5
+            ],
+            "max_mm": [
+              2.5,
+              2.5,
+              2.5
+            ],
+            "size_mm": [
+              5,
+              5,
+              5
+            ],
+            "valid": true,
+            "geometry_diagnostics": [],
+            "scope": "model",
+            "result_kind": "solid",
+            "selection": "top_level_operations"
+          },
+          "after_open": {
+            "units": "mm",
+            "volume_units": "mm3",
+            "body_count": 1,
+            "volume_mm3": 118.71681469282044,
+            "min_mm": [
+              -2.5,
+              -2.5,
+              -2.5
+            ],
+            "max_mm": [
+              2.5,
+              2.5,
+              2.5
+            ],
+            "size_mm": [
+              5,
+              5,
+              5
+            ],
+            "valid": true,
+            "geometry_diagnostics": [],
+            "scope": "model",
+            "result_kind": "solid",
+            "selection": "top_level_operations"
+          }
+        },
+        {
+          "document_id": "d90ad816-44ac-4d7e-9cdf-f44c32973b8a",
+          "reopened_document_id": "29b853b6-b5bc-4fec-8f38-bc8ba48fddc6",
+          "source_closed": true,
+          "reopened_closed": true,
+          "artifact_sha256": "805ddeb256bdb81d56b9eae0f06850646845cc55ae612c62caf5644af58d6554",
+          "before_save": {
+            "units": "mm",
+            "volume_units": "mm3",
+            "body_count": 1,
+            "volume_mm3": 118.71681469282044,
+            "min_mm": [
+              -2.5,
+              -2.5,
+              -2.5
+            ],
+            "max_mm": [
+              2.5,
+              2.5,
+              2.5
+            ],
+            "size_mm": [
+              5,
+              5,
+              5
+            ],
+            "valid": true,
+            "geometry_diagnostics": [],
+            "scope": "model",
+            "result_kind": "solid",
+            "selection": "top_level_operations"
+          },
+          "after_open": {
+            "units": "mm",
+            "volume_units": "mm3",
+            "body_count": 1,
+            "volume_mm3": 118.71681469282045,
+            "min_mm": [
+              -2.5,
+              -2.5,
+              -2.5
+            ],
+            "max_mm": [
+              2.5,
+              2.5,
+              2.5
+            ],
+            "size_mm": [
+              5,
+              5,
+              5
+            ],
+            "valid": true,
+            "geometry_diagnostics": [],
+            "scope": "model",
+            "result_kind": "solid",
+            "selection": "top_level_operations"
+          }
+        }
+      ]
+    },
+    {
+      "query": "custom profile",
+      "recipe": "guide:concave-polygon-extrude:scale-0",
+      "mode": "all_terms",
+      "lookup_and_load_ms": 40,
+      "api_version": "17.1.33.0",
+      "bridge_sha256": "46585216B802C9B1105D0D023344D54762DBC4942EA1B4EDEFD0D35FF506305C",
+      "evidence_sha256": "34769640c5c20aac8a38bb89d491a9e14c52ad147adcfe92926842370f3851ee",
+      "fixture_sha256": "6f0242a2287f30d88206dfc8f9d7a91afd05fb7add3a688f9f89cfe7c412eb6d",
+      "geometry_checks": 55,
+      "run_ms": 7990,
+      "passes": [
+        {
+          "document_id": "06800724-19a1-4f14-a073-5d9600c8576e",
+          "reopened_document_id": "346a7f6d-8956-4b4d-be46-ce6832a627de",
+          "source_closed": true,
+          "reopened_closed": true,
+          "artifact_sha256": "58f7924c0cb70d484eda2bf6b30dcfebcc52d7efa37e95a0502f277b1e6a564a",
+          "before_save": {
+            "units": "mm",
+            "volume_units": "mm3",
+            "body_count": 1,
+            "volume_mm3": 12.000000000000002,
+            "min_mm": [
+              0,
+              0,
+              3
+            ],
+            "max_mm": [
+              4,
+              3,
+              5
+            ],
+            "size_mm": [
+              4,
+              3,
+              2
+            ],
+            "valid": true,
+            "geometry_diagnostics": [],
+            "scope": "model",
+            "result_kind": "solid",
+            "selection": "top_level_operations"
+          },
+          "after_open": {
+            "units": "mm",
+            "volume_units": "mm3",
+            "body_count": 1,
+            "volume_mm3": 12.000000000000002,
+            "min_mm": [
+              0,
+              0,
+              3
+            ],
+            "max_mm": [
+              4,
+              3,
+              5
+            ],
+            "size_mm": [
+              4,
+              3,
+              2
+            ],
+            "valid": true,
+            "geometry_diagnostics": [],
+            "scope": "model",
+            "result_kind": "solid",
+            "selection": "top_level_operations"
+          }
+        },
+        {
+          "document_id": "e5ae6d57-bdfb-4450-8921-e1e32c8f046d",
+          "reopened_document_id": "334815e7-5ac6-4a1f-912f-2671fad5057b",
+          "source_closed": true,
+          "reopened_closed": true,
+          "artifact_sha256": "593176baeb44dc87d0a616f207e00b3256a3a6d8f4a5715166bb96143e588431",
+          "before_save": {
+            "units": "mm",
+            "volume_units": "mm3",
+            "body_count": 1,
+            "volume_mm3": 12,
+            "min_mm": [
+              0,
+              0,
+              3
+            ],
+            "max_mm": [
+              4,
+              3,
+              5
+            ],
+            "size_mm": [
+              4,
+              3,
+              2
+            ],
+            "valid": true,
+            "geometry_diagnostics": [],
+            "scope": "model",
+            "result_kind": "solid",
+            "selection": "top_level_operations"
+          },
+          "after_open": {
+            "units": "mm",
+            "volume_units": "mm3",
+            "body_count": 1,
+            "volume_mm3": 12,
+            "min_mm": [
+              0,
+              0,
+              3
+            ],
+            "max_mm": [
+              4,
+              3,
+              5
+            ],
+            "size_mm": [
+              4,
+              3,
+              2
+            ],
+            "valid": true,
+            "geometry_diagnostics": [],
+            "scope": "model",
+            "result_kind": "solid",
+            "selection": "top_level_operations"
+          }
+        }
+      ]
+    }
+  ]
+}
