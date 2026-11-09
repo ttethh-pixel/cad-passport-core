@@ -86,7 +86,17 @@ operations.splice(0,operations.length,...enrichParameterGuidance(operations));
 export function findOperations({query='',group,status,limit=20}={}) {
   const words=String(query).toLocaleLowerCase('ru').split(/\s+/).filter(Boolean);
   const matches=operations.filter(x=>(!group||x.group===group)&&(!status||x.status===status)&&words.every(w=>JSON.stringify(x).toLocaleLowerCase('ru').includes(w)));
-  return {status:'succeeded',total:matches.length,operations:matches.slice(0,Math.max(1,Math.min(100,Number(limit)||20))).map(({id,title,group,purpose,status,mutates,guidance})=>({id,title,group,purpose,status,mutates,when_to_use:guidance?.when_to_use,next_actions:guidance?.next_actions}))};
+  const summaries=matches.slice(0,Math.max(1,Math.min(100,Number(limit)||20))).map(operation=>{
+    const {id,title,group,purpose,status,mutates,guidance}=operation;
+    const summary={id,title,group,purpose,status,mutates,when_to_use:guidance?.when_to_use,next_actions:guidance?.next_actions};
+    const patterns=(operation.construction_patterns||[]).filter(pattern=>{
+      const label=(pattern.id+' '+pattern.title).toLocaleLowerCase('ru');
+      return words.length>0&&words.every(word=>label.includes(word));
+    });
+    if(patterns.length)summary.matching_patterns=patterns.map(({id,title,steps})=>({id,title,steps}));
+    return summary;
+  });
+  return {status:'succeeded',total:matches.length,operations:summaries};
 }
 export function describeOperation(id) {
   const found=operations.find(o=>o.id===id);if(!found)throw new Error('UNKNOWN_OPERATION: '+id);return structuredClone(found);

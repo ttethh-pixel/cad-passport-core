@@ -12,6 +12,15 @@ test('one catalogue describes every runnable operation with strict schema and ve
   assert.ok(findOperations({query:'куб'}).operations.some(o=>o.id==='create_block'));
   assert.throws(()=>describeOperation('not-an-operation'),/UNKNOWN_OPERATION/);
 });
+test('task search returns the matching construction path without loading unrelated paths',()=>{
+  for(const query of ['counterbore','ступенчатая расточка']){
+    const row=findOperations({query}).operations.find(o=>o.id==='boolean');
+    assert.deepEqual(row.matching_patterns.map(p=>p.id),['stepped_bore']);
+    assert.deepEqual(row.matching_patterns[0].steps,['create_cylinder','boolean','create_cylinder','boolean']);
+    assert.equal(row.matching_patterns[0].rules,undefined);
+  }
+  assert.equal(findOperations({limit:100}).operations.find(o=>o.id==='boolean').matching_patterns,undefined);
+});
 test('rejects ambiguous or physically invalid mutation input before CAD execution',()=>{
   assert.throws(()=>validateOperation('create_block',{x_mm:5,y_mm:5,z_mm:NaN}),/finite/);
   assert.throws(()=>validateOperation('create_cylinder',{diameter_mm:-1,height_mm:5}),/range/);
