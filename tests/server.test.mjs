@@ -38,7 +38,8 @@ async function fixture(t, timeout = 1000) {
       result = { status: state.returned, operation_id: args.operation_id, request_hash: args.request_hash, context: { document: { document_id: 'doc-1', revision: state.mutations } } };
       rows.set(args.operation_id, result);
       if (state.delay) await new Promise(resolve => setTimeout(resolve, state.delay));
-    } else if (args.action === 'operation_status') result = rows.get(args.operation_id) || { status: 'not_found' };
+    } else if (args.action === 'edges') result = {status:'succeeded',edges:state.edges};
+    else if (args.action === 'operation_status') result = rows.get(args.operation_id) || { status: 'not_found' };
     else if (args.action === 'reconcile') result = { status: 'succeeded', operation: rows.get(args.operation_id), context: { document: { document_id: 'doc-1', revision: state.mutations } } };
     else result = { status: 'succeeded', documents: [], document: { document_id: 'doc-1', revision: state.mutations } };
     if (!res.destroyed) { res.writeHead(200, { 'content-type': 'application/json' }); res.end(JSON.stringify(result)); }
@@ -194,4 +195,28 @@ test('batch description returns the same schemas in caller order without a CAD s
     assert.equal(result.isError, true);
   }
   assert.equal(f.state.mutations, 0);
+});
+
+test('edge bounds preserve fresh references and return all matches without selecting an edge',async t=>{
+  const f=await fixture(t);const c=await f.create();
+  await c.tool('tflex_connect',{process_id:process.pid});
+  const ref={kind:'operation',id:1,document_id:'doc-1',revision:3};
+  const min_mm=[-10,6,4],max_mm=[10,6,4];
+  f.state.edges=[
+    {ref:{...ref,kind:'edge',edge_index:2},min_mm,max_mm},
+    {ref:{...ref,kind:'edge',edge_index:3},min_mm:[-10,6.0005,4],max_mm:[10,6.0005,4]},
+    {ref:{...ref,kind:'edge',edge_index:4},min_mm:[-10,-6,4],max_mm:[10,-6,4]},
+  ];
+  const result=await c.tool('tflex_list_edges',{target_ref:ref,bounds:{min_mm,max_mm}});
+  assert.equal(result.total_edges,3);
+  assert.equal(result.matched_count,2);
+  assert.deepEqual(result.edges,f.state.edges.slice(0,2));
+  assert.equal(f.state.requests.at(-1).bounds,undefined);
+  const unfiltered=await c.tool('tflex_list_edges',{target_ref:ref});
+  assert.deepEqual(unfiltered,{status:'succeeded',edges:f.state.edges});
+  assert.equal((await c.tool('tflex_list_edges',{target_ref:ref,bounds:{min_mm,max_mm,tolerance_mm:0}})).matched_count,1);
+  assert.equal((await c.tool('tflex_list_edges',{target_ref:ref,bounds:{min_mm:[0,0,0],max_mm:[1,1,1]}})).matched_count,0);
+  const before=f.state.requests.length;
+  await assert.rejects(c.tool('tflex_list_edges',{target_ref:ref,bounds:{min_mm:max_mm,max_mm:min_mm}}),/ordered finite/);
+  assert.equal(f.state.requests.length,before);
 });
