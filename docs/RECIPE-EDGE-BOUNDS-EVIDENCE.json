@@ -53,5 +53,69 @@
       4
     ]
   },
-  "scope": "Direct MCP test against an installed bridge in an owned CAD document. The selected edge reference was used for the physical fillet. No model inference was measured."
+  "scope": "Direct MCP test against an installed bridge in an owned CAD document. The selected edge reference was used for the physical fillet. No model inference was measured.",
+  "model_observation": {
+    "scope": "One real Codex turn; unchanged prompt and independent solid/face oracle. This comparison is descriptive, not a causal timing measurement.",
+    "model": "gpt-6.1-sol",
+    "effort": "medium",
+    "request": "В закреплённой пустой детали построй прямоугольный блок 20 × 12 × 8 мм с центром в начале координат, размеры вдоль X, Y и Z соответственно. Скругли радиусом 2 мм только одно ребро, параллельное X, на пересечении верхней грани Z=4 и боковой грани Y=6. Проверь, что остальные рёбра не скруглены.",
+    "elapsed_s": 27.328,
+    "baseline_elapsed_s": 30.797,
+    "tool_calls": 10,
+    "baseline_tool_calls": 10,
+    "edge_queries": [
+      {
+        "bounds": {
+          "min_mm": [
+            -10,
+            6,
+            4
+          ],
+          "max_mm": [
+            10,
+            6,
+            4
+          ],
+          "tolerance_mm": 0.001
+        },
+        "total_edges": 12,
+        "matched_count": 1,
+        "returned_edges": 1
+      },
+      {
+        "bounds": null,
+        "total_edges": null,
+        "matched_count": null,
+        "returned_edges": 15
+      }
+    ],
+    "measurement": {
+      "units": "mm",
+      "volume_units": "mm3",
+      "body_count": 1,
+      "volume_mm3": 1902.8318530717963,
+      "min_mm": [
+        -10,
+        -6,
+        -4
+      ],
+      "max_mm": [
+        10,
+        6,
+        4
+      ],
+      "size_mm": [
+        20,
+        12,
+        8
+      ],
+      "valid": true,
+      "geometry_diagnostics": [],
+      "scope": "model",
+      "result_kind": "solid",
+      "selection": "top_level_operations"
+    },
+    "bridge_sha256": "46585216B802C9B1105D0D023344D54762DBC4942EA1B4EDEFD0D35FF506305C",
+    "report_sha256": "D38CAB96638CEBCEEEB96028359199F24E30D131AB9AC0A1E3AE1FD71901A747"
+  }
 }
