@@ -42,8 +42,14 @@ export async function findRecipeGuides({query='',operation_id,limit=5}={},root=p
  const matches=match_kind==='all_terms'?result.filter(x=>x.score===1):result;
  return{status:'succeeded',total:matches.length,match_kind,recipes:matches.slice(0,limit).map(({r,score,matched})=>({id:r.id,title:r.title,purpose:r.purpose,status:r.status,reviewed:r.reviewed,operation_ids:r.operation_ids,scale_factor:r.scale_factor,match_score:score,matched_terms:matched,details_tool:'tflex_describe_recipe'})),note:'Краткий индекс. partial означает совпадение лишь части признаков: сверьте режим, а при отсутствии подходящего рецепта ищите операции. Карточка не одобряет запуск recipe:*.'};
 }
-export async function describeRecipeGuide(id,root=project){
+export async function describeRecipeGuide(id,root=project,view='full'){
+ if(!['planning','full'].includes(view))throw Error('Recipe view must be planning or full');
  const index=JSON.parse(await readFile(path.join(root,'catalog/checked-recipes/index.json'))),r=index.recipes.find(r=>r.id===id);if(!r)throw Error('UNKNOWN_RECIPE_GUIDE');
  if(!/^details\/[a-z0-9_-]+\.json$/.test(r.details_file))throw Error('Unsafe recipe path');const bytes=await readFile(path.join(root,'catalog/checked-recipes',r.details_file));if(hash(bytes)!==r.sha256)throw Error('RECIPE_CONTENT_CHANGED: rebuild index, do not trust stale description');
- const recipe=JSON.parse(bytes);if(recipe.id!==id||recipe.evidence.lifecycle_runs!==2||recipe.direct_run_allowed!==false)throw Error('Invalid reference guide');return{status:'succeeded',result:recipe};
+ const recipe=JSON.parse(bytes);if(recipe.id!==id||recipe.evidence.lifecycle_runs!==2||recipe.direct_run_allowed!==false)throw Error('Invalid reference guide');
+ if(view==='full')return{status:'succeeded',result:recipe};
+ const {request_examples,evidence,checks,...planning}=recipe;
+ const {observations,...expectedChecks}=checks;
+ const {lifecycle_runs,tflex_version,note}=evidence;
+ return{status:'succeeded',result:{...planning,checks:expectedChecks,evidence:{lifecycle_runs,tflex_version,note}}};
 }

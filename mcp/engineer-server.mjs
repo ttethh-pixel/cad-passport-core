@@ -24,8 +24,9 @@ const object={type:'object',additionalProperties:false};
 const text={type:'string'};
 const tool=(name,description,properties={},required=[],read=true)=>({name,description,inputSchema:{...object,properties,required},annotations:{readOnlyHint:read,destructiveHint:!read,idempotentHint:read}});
 const tools=[
+  tool('tflex_get_building_instructions','Получить правила построения T-FLEX для модели. Вызовите один раз за сеанс, если клиент не передал instructions при подключении. Включает выбор рецепта, ссылки и проверку результата.'),
   tool('tflex_find_recipes','Найти проверенный пример по инженерной задаче. Возвращает только короткие карточки; шаги и параметры получать отдельно через tflex_describe_recipe.',{query:text,operation_id:text,limit:{type:'integer',minimum:1,maximum:20}}),
-  tool('tflex_describe_recipe','Получить одну полную карточку: назначение, примеры запросов, параметры, шаги, проверки и ограничения. Карточка не одобряет автоматический recipe:*.',{id:text},['id']),
+  tool('tflex_describe_recipe','Получить карточку. planning — компактные шаги, параметры, проверки и ограничения для построения; full — полный отчёт испытаний. Карточка не одобряет автоматический recipe:*.',{id:text,view:{type:'string',enum:['planning','full']}},['id']),
   coverageToolDefinition,
   tool('tflex_inspect_instance_journal','Прочитать сохранённый исход UUID из журнала точного экземпляра PID-startticks, даже без подключения. Не сверяет текущую модель и никогда не разрешает автоматический повтор.',{instance_id:text,operation_id:text},['instance_id','operation_id']),
   tool('tflex_list_acceptance_batches','Проверить пакеты приёмки: актуальность кода, моста, испытаний и именованного подтверждения. Ничего не утверждает и не изменяет.'),
@@ -175,8 +176,9 @@ async function call(name,a={}){
   if(name==='tflex_inspect_instance_journal')return inspectInstanceJournal(data,a);
   if(name==='tflex_list_acceptance_batches')return {status:'succeeded',...await catalogEvidence()};
   if(name==='tflex_get_coverage')return getCoverage(a);
+  if(name==='tflex_get_building_instructions')return {status:'succeeded',instructions};
   if(name==='tflex_find_recipes')return findRecipeGuides(a);
-  if(name==='tflex_describe_recipe')return describeRecipeGuide(a.id);
+  if(name==='tflex_describe_recipe')return describeRecipeGuide(a.id,undefined,a.view);
   if(name==='tflex_discover_instances')return discoverInstances(a.process_id);
   if(name==='tflex_connect')return connect(a.process_id);
   if(name==='tflex_find_operations'){

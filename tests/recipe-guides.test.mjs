@@ -38,4 +38,22 @@ test('summary search is independent of detail files; tampered detail fails close
 test('MCP exposes lazy recipe search and one-card details without CAD connection',async()=>{
  const c=new McpClient(path.join(root,'mcp/engineer-server.mjs'));try{await c.initialize();const found=await c.tool('tflex_find_recipes',{query:'сложный контур',limit:1});assert.equal(found.recipes.length,1);const detail=await c.tool('tflex_describe_recipe',{id:found.recipes[0].id});assert.equal(detail.result.id,found.recipes[0].id);assert.ok(detail.result.steps.length);}finally{c.close();}
 });
+test('external MCP client can fetch the playbook and compact recipe without CAD',async()=>{
+ const c=new McpClient(path.join(root,'mcp/engineer-server.mjs'));
+ try{
+  const handshake=await c.initialize();
+  const playbook=await c.tool('tflex_get_building_instructions');
+  assert.equal(playbook.instructions,handshake.instructions);
+  const id='guide:cube5-through-hole2:scale-0';
+  const {result:full}=await c.tool('tflex_describe_recipe',{id});
+  const {result:compact}=await c.tool('tflex_describe_recipe',{id,view:'planning'});
+  for(const key of ['steps','parameters','limitations','reference_policy'])assert.deepEqual(compact[key],full[key]);
+  assert.deepEqual(compact.checks.expected,full.checks.expected);
+  assert.equal(compact.checks.oracle_formula,full.checks.oracle_formula);
+  assert.equal(compact.evidence.lifecycle_runs,2);
+  assert.equal(compact.evidence.document_cycles,undefined);
+  assert.equal(compact.direct_run_allowed,false);
+  await assert.rejects(c.tool('tflex_describe_recipe',{id,view:'invalid'}),/Recipe view/);
+ }finally{c.close();}
+});
 
