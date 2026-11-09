@@ -1,0 +1,203 @@
+{
+  "scope": "Three single model turns with the same synthetic drawing and independent geometric checks. These timings describe individual observations and cannot isolate a causal speed effect.",
+  "fixture": "RECIPE-DRAWING-FIXTURE.png",
+  "full_card_bytes": 10549,
+  "planning_card_bytes": 6841,
+  "runs": [
+    {
+      "variant": "full_card_baseline",
+      "model": "gpt-6.1-sol",
+      "effort": "medium",
+      "elapsed_s": 42.219,
+      "preparation_s": 4.469,
+      "bridge_sha256": "46585216B802C9B1105D0D023344D54762DBC4942EA1B4EDEFD0D35FF506305C",
+      "report_sha256": "D42AA4B35C9DD6475508D46D7137FDCC37A70E43A12E6D21738CE0B27CED0EE5",
+      "tool_calls": 17,
+      "search_calls": 3,
+      "recipe_views": null,
+      "mutations": [
+        {
+          "id": "create_polygon_profile",
+          "status": "succeeded",
+          "error": null
+        },
+        {
+          "id": "extrude",
+          "status": "succeeded",
+          "error": null
+        },
+        {
+          "id": "create_cylinder",
+          "status": "succeeded",
+          "error": null
+        },
+        {
+          "id": "boolean",
+          "status": "succeeded",
+          "error": null
+        }
+      ],
+      "measurement": {
+        "units": "mm",
+        "volume_units": "mm3",
+        "body_count": 1,
+        "volume_mm3": 5917.805328941535,
+        "min_mm": [
+          0,
+          0,
+          0
+        ],
+        "max_mm": [
+          40,
+          30,
+          8
+        ],
+        "size_mm": [
+          40,
+          30,
+          8
+        ],
+        "valid": true,
+        "geometry_diagnostics": [],
+        "scope": "model",
+        "result_kind": "solid",
+        "selection": "top_level_operations"
+      },
+      "topology_oracle": "Bore cylinder and both notch wall bounds passed"
+    },
+    {
+      "variant": "planning_card",
+      "model": "gpt-6.1-sol",
+      "effort": "medium",
+      "elapsed_s": 50.094,
+      "preparation_s": 4.5,
+      "bridge_sha256": "46585216B802C9B1105D0D023344D54762DBC4942EA1B4EDEFD0D35FF506305C",
+      "report_sha256": "637F8BA2D94BAE0CA4539E68DF7FE13A95266D56DCE23E9C9C31F55168F3D8AC",
+      "tool_calls": 19,
+      "search_calls": 6,
+      "recipe_views": [
+        {
+          "id": "guide:concave-polygon-extrude:scale-0",
+          "view": "planning",
+          "payload_bytes": 6841
+        }
+      ],
+      "mutations": [
+        {
+          "id": "create_polygon_profile",
+          "status": "succeeded",
+          "error": null
+        },
+        {
+          "id": "extrude",
+          "status": "succeeded",
+          "error": null
+        },
+        {
+          "id": "create_cylinder",
+          "status": "succeeded",
+          "error": null
+        },
+        {
+          "id": "boolean",
+          "status": "succeeded",
+          "error": null
+        }
+      ],
+      "measurement": {
+        "units": "mm",
+        "volume_units": "mm3",
+        "body_count": 1,
+        "volume_mm3": 5917.805328941535,
+        "min_mm": [
+          0,
+          0,
+          0
+        ],
+        "max_mm": [
+          40,
+          30,
+          8
+        ],
+        "size_mm": [
+          40,
+          30,
+          8
+        ],
+        "valid": true,
+        "geometry_diagnostics": [],
+        "scope": "model",
+        "result_kind": "solid",
+        "selection": "top_level_operations"
+      },
+      "topology_oracle": "Bore cylinder and both notch wall bounds passed"
+    },
+    {
+      "variant": "planning_card_with_search_stop_rule",
+      "model": "gpt-6.1-sol",
+      "effort": "medium",
+      "elapsed_s": 39.516,
+      "preparation_s": 4.735,
+      "bridge_sha256": "46585216B802C9B1105D0D023344D54762DBC4942EA1B4EDEFD0D35FF506305C",
+      "report_sha256": "44598110674109A2F87B0407ED709C030E6B549B7530A51FC919F9485A8134D1",
+      "tool_calls": 14,
+      "search_calls": 2,
+      "recipe_views": [
+        {
+          "id": "guide:concave-polygon-extrude:scale-0",
+          "view": "planning",
+          "payload_bytes": 6841
+        }
+      ],
+      "mutations": [
+        {
+          "id": "create_polygon_profile",
+          "status": "succeeded",
+          "error": null
+        },
+        {
+          "id": "extrude",
+          "status": "succeeded",
+          "error": null
+        },
+        {
+          "id": "create_cylinder",
+          "status": "succeeded",
+          "error": null
+        },
+        {
+          "id": "boolean",
+          "status": "succeeded",
+          "error": null
+        }
+      ],
+      "measurement": {
+        "units": "mm",
+        "volume_units": "mm3",
+        "body_count": 1,
+        "volume_mm3": 5917.805328941535,
+        "min_mm": [
+          0,
+          0,
+          0
+        ],
+        "max_mm": [
+          40,
+          30,
+          8
+        ],
+        "size_mm": [
+          40,
+          30,
+          8
+        ],
+        "valid": true,
+        "geometry_diagnostics": [],
+        "scope": "model",
+        "result_kind": "solid",
+        "selection": "top_level_operations"
+      },
+      "topology_oracle": "Bore cylinder and both notch wall bounds passed"
+    }
+  ]
+}
