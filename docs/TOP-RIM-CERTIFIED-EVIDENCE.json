@@ -1,0 +1,220 @@
+{
+  "version": 1,
+  "formula": "V = W·D·H − 2(W+D)(1−π/4)r² + 4(5/3−π/2)r³. Формула применима к четырём цилиндрическим сопряжениям с диагональными эллиптическими стыками.",
+  "scope": "Exact three scales, two fresh CAD process lifetimes each, before save and after reopen analytic B-rep certificate",
+  "construction_cycles": 6,
+  "measurement_checks": 132,
+  "topology_certificates": 12,
+  "scales": [
+    {
+      "scale": 1,
+      "expected": {
+        "body_count": 1,
+        "size_mm": [
+          10,
+          8,
+          6
+        ],
+        "min_mm": [
+          -5,
+          -4,
+          -3
+        ],
+        "max_mm": [
+          5,
+          4,
+          3
+        ],
+        "volume_mm3": 478.11651864051294,
+        "tolerance_mm": 0.001,
+        "tolerance_mm3": 0.003
+      },
+      "cycles": [
+        {
+          "pass": 1,
+          "source_sha256": "c993d2c15b142a41cf3a4903181a05cb5f632f84eb5d93b65dbe229c40f926ef",
+          "evidence_sha256": "03309784177571753b110322541c41b49ada3abd07e2fdb7f6681a7acf6f37dd",
+          "bridge_sha256": "4FF4921B3A2F6DC5AF1097EF426B9CE7423FC271EE2EEEA3A32865E5E6BC19E1",
+          "tflex_version": "17.1.33.0",
+          "artifact_sha256": "d9a7039e04145d1caadc72c21dd23ec98e5ba9bc533dd436aa746cfcf5d3c10b",
+          "before_save_mm3": 478.1164726012623,
+          "after_open_mm3": 478.11647260126216,
+          "certificates": [
+            {
+              "document_id": "f4ed77b2-1dd4-458c-b7d0-fe6c2ef228fa",
+              "sha256": "8881d2a4a5a6f7dcef1a4c671d12bdfb32c4d20c756fb6e5ca94a2eca4547fe4",
+              "mode": "four_circular_cylinders_trimmed_at_pairwise_mitres"
+            },
+            {
+              "document_id": "095d4387-2f85-4c14-981a-0a9160a28c5b",
+              "sha256": "5ba5453e4c57596f2ed271433a578e52da1da6d2576b0e7a4026f6e0c33af542",
+              "mode": "four_circular_cylinders_trimmed_at_pairwise_mitres"
+            }
+          ]
+        },
+        {
+          "pass": 2,
+          "source_sha256": "c993d2c15b142a41cf3a4903181a05cb5f632f84eb5d93b65dbe229c40f926ef",
+          "evidence_sha256": "47ca5047f06bf1d2e8abca7f4a5c3c7b1d1249903a05622942531735498dc9cd",
+          "bridge_sha256": "4FF4921B3A2F6DC5AF1097EF426B9CE7423FC271EE2EEEA3A32865E5E6BC19E1",
+          "tflex_version": "17.1.33.0",
+          "artifact_sha256": "63e53790858ae20df2f7dc136ad8b0f8185dbeacc983efdf1d6299923de67ba8",
+          "before_save_mm3": 478.11647260126216,
+          "after_open_mm3": 478.1164726012623,
+          "certificates": [
+            {
+              "document_id": "06809980-39ca-4260-bca8-6a56f7e7516d",
+              "sha256": "f544dcc67ea81a4016130aeba9582015daf0ec949c6188250d0c7716958f03ec",
+              "mode": "four_circular_cylinders_trimmed_at_pairwise_mitres"
+            },
+            {
+              "document_id": "cd265d6c-9e89-4f8c-8b83-a90d7ab5485c",
+              "sha256": "f6f6ff20d6c6ed74b77a4b332dde6282b22493e69a44fec03fcf91e09bc67106",
+              "mode": "four_circular_cylinders_trimmed_at_pairwise_mitres"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "scale": 0.5,
+      "expected": {
+        "body_count": 1,
+        "size_mm": [
+          5,
+          4,
+          3
+        ],
+        "min_mm": [
+          -2.5,
+          -2,
+          -1.5
+        ],
+        "max_mm": [
+          2.5,
+          2,
+          1.5
+        ],
+        "volume_mm3": 59.76456483006412,
+        "tolerance_mm": 0.0005,
+        "tolerance_mm3": 0.000375
+      },
+      "cycles": [
+        {
+          "pass": 1,
+          "source_sha256": "c993d2c15b142a41cf3a4903181a05cb5f632f84eb5d93b65dbe229c40f926ef",
+          "evidence_sha256": "f8baa867276446ec35cad00a2fff6439c43eeb53acf96c201955ca31a37034e6",
+          "bridge_sha256": "4FF4921B3A2F6DC5AF1097EF426B9CE7423FC271EE2EEEA3A32865E5E6BC19E1",
+          "tflex_version": "17.1.33.0",
+          "artifact_sha256": "c36ad59db2a4e99bdb770b079477fa79a7522574bb0d06bd3853740165c4dd6d",
+          "before_save_mm3": 59.764567874736414,
+          "after_open_mm3": 59.764567874736414,
+          "certificates": [
+            {
+              "document_id": "9c9a5a5c-c5f7-4eba-8a98-c9e3a17a4aca",
+              "sha256": "4d9d9e111b0a3325dfba6a6b998e6964342e1b853db598e36ec6a1062487e808",
+              "mode": "four_circular_cylinders_trimmed_at_pairwise_mitres"
+            },
+            {
+              "document_id": "3b724a6d-015c-4954-83d1-ba7cba268c58",
+              "sha256": "bde83c5a079181efacdfdee2e5be9526ad51c8bc0110df4d3280e25212d43856",
+              "mode": "four_circular_cylinders_trimmed_at_pairwise_mitres"
+            }
+          ]
+        },
+        {
+          "pass": 2,
+          "source_sha256": "c993d2c15b142a41cf3a4903181a05cb5f632f84eb5d93b65dbe229c40f926ef",
+          "evidence_sha256": "59d9849f4ed35fd83832fff8594d75993af5b332be6c82312bccc34009f09405",
+          "bridge_sha256": "4FF4921B3A2F6DC5AF1097EF426B9CE7423FC271EE2EEEA3A32865E5E6BC19E1",
+          "tflex_version": "17.1.33.0",
+          "artifact_sha256": "aa70b9247d2f2431365953073f17959bc08f2d58e278fd0d17c980105f166bd8",
+          "before_save_mm3": 59.764567874736414,
+          "after_open_mm3": 59.764567874736414,
+          "certificates": [
+            {
+              "document_id": "eaaffdb4-38e2-42c9-ae3b-79c4abcd6524",
+              "sha256": "97baf2336b7f891b123b77a94906e4f8beec3fb56a967fdb104e2f267cfae697",
+              "mode": "four_circular_cylinders_trimmed_at_pairwise_mitres"
+            },
+            {
+              "document_id": "b1ed2e6b-fb0f-4e6a-b212-d6e0be238389",
+              "sha256": "bfe1eb07cec282ddef46cdd0469f12f1880f73073778a3faa3058d8109fb18fe",
+              "mode": "four_circular_cylinders_trimmed_at_pairwise_mitres"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "scale": 2,
+      "expected": {
+        "body_count": 1,
+        "size_mm": [
+          20,
+          16,
+          12
+        ],
+        "min_mm": [
+          -10,
+          -8,
+          -6
+        ],
+        "max_mm": [
+          10,
+          8,
+          6
+        ],
+        "volume_mm3": 3824.9321491241035,
+        "tolerance_mm": 0.002,
+        "tolerance_mm3": 0.024
+      },
+      "cycles": [
+        {
+          "pass": 1,
+          "source_sha256": "c993d2c15b142a41cf3a4903181a05cb5f632f84eb5d93b65dbe229c40f926ef",
+          "evidence_sha256": "ab533d6bd80a1c93e9fb68a3a6aa7bbcb496afd9da31058ee8f384619a463d2f",
+          "bridge_sha256": "4FF4921B3A2F6DC5AF1097EF426B9CE7423FC271EE2EEEA3A32865E5E6BC19E1",
+          "tflex_version": "17.1.33.0",
+          "artifact_sha256": "68dd8a97effd48718391d3f489af59567b6f793801386aa8294c939fd6f4d0b0",
+          "before_save_mm3": 3824.931780810098,
+          "after_open_mm3": 3824.931780810098,
+          "certificates": [
+            {
+              "document_id": "bb8dabae-ffa3-480a-9b50-141d3728a7c4",
+              "sha256": "441c62c89b1587084e6660cf47814969c8a85028bc46b654840ea41ad487993f",
+              "mode": "four_circular_cylinders_trimmed_at_pairwise_mitres"
+            },
+            {
+              "document_id": "79c0157c-b6fc-48e7-a67c-4047922770b3",
+              "sha256": "a74cb90a3d5c3568af441a5234a30dd4864c7fd9f1bea853fd60a64907532d80",
+              "mode": "four_circular_cylinders_trimmed_at_pairwise_mitres"
+            }
+          ]
+        },
+        {
+          "pass": 2,
+          "source_sha256": "c993d2c15b142a41cf3a4903181a05cb5f632f84eb5d93b65dbe229c40f926ef",
+          "evidence_sha256": "dbcae1d3f9c62dd1b48c0b389ae07a0edb08838e810e69e729e1f7dc4a70c0d0",
+          "bridge_sha256": "4FF4921B3A2F6DC5AF1097EF426B9CE7423FC271EE2EEEA3A32865E5E6BC19E1",
+          "tflex_version": "17.1.33.0",
+          "artifact_sha256": "0c33da6d614a4a81ae846cd6a942fcb03f341eae99db531b1ceb22b718c09557",
+          "before_save_mm3": 3824.931780810098,
+          "after_open_mm3": 3824.9317808100973,
+          "certificates": [
+            {
+              "document_id": "fe83cd23-ecb8-4781-bd41-5011063b48ad",
+              "sha256": "ddeb409526ef8d368dd2ef49daedfeaaf5dd7556dad917346191620ea2f24013",
+              "mode": "four_circular_cylinders_trimmed_at_pairwise_mitres"
+            },
+            {
+              "document_id": "7b569974-7507-4f05-a41f-8e9c17227c7d",
+              "sha256": "a3c5fb10ea6295669f57dbad55af5dd5a4be3eb2bc40e1639f1df4f7b9c0dc31",
+              "mode": "four_circular_cylinders_trimmed_at_pairwise_mitres"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

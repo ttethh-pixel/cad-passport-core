@@ -141,6 +141,81 @@
       "lifecycle_runs": 2
     },
     {
+      "id": "guide:block-top-rim-fillet:scale-0",
+      "title": "Обработка верхней рамки прямоугольного блока радиусом — block-top-rim-fillet · масштаб 1",
+      "purpose": "Обработка верхней рамки прямоугольного блока радиусом; вариант block-top-rim-fillet.",
+      "status": "observed_two_independent_runs",
+      "reviewed": false,
+      "operation_ids": [
+        "create_block",
+        "fillet_edges"
+      ],
+      "source_scene_id": "block-top-rim-fillet",
+      "scale_factor": 1,
+      "request_examples": [
+        "В собственном тестовом документе создай блок 10 × 8 × 6 мм, центр [0,0,0]; выбери рёбра по Z=max, ожидается 4; скругли выбранные рёбра радиусом 0.5 мм; измерь итоговую целевую операцию отдельно от суммы всей модели.",
+        "Нужен сценарий «Обработка верхней рамки прямоугольного блока радиусом — block-top-rim-fillet». Последовательно: 1) создай блок 10 × 8 × 6 мм, центр [0,0,0]; 2) выбери рёбра по Z=max, ожидается 4; 3) скругли выбранные рёбра радиусом 0.5 мм; 4) измерь итоговую целевую операцию отдельно от суммы всей модели."
+      ],
+      "tags": [
+        "fillet_edges",
+        "create_block",
+        "coverage-3-edges"
+      ],
+      "details_file": "details/block-top-rim-fillet-scale-0.json",
+      "sha256": "e8ab6809dca6ffbefd537ceefd1031907694774de215f074c76b5ced0c6acb59",
+      "lifecycle_runs": 2
+    },
+    {
+      "id": "guide:block-top-rim-fillet:scale-1",
+      "title": "Обработка верхней рамки прямоугольного блока радиусом — block-top-rim-fillet · масштаб 0.5",
+      "purpose": "Обработка верхней рамки прямоугольного блока радиусом; вариант block-top-rim-fillet.",
+      "status": "observed_two_independent_runs",
+      "reviewed": false,
+      "operation_ids": [
+        "create_block",
+        "fillet_edges"
+      ],
+      "source_scene_id": "block-top-rim-fillet",
+      "scale_factor": 0.5,
+      "request_examples": [
+        "В собственном тестовом документе создай блок 10 × 8 × 6 мм, центр [0,0,0]; выбери рёбра по Z=max, ожидается 4; скругли выбранные рёбра радиусом 0.5 мм; измерь итоговую целевую операцию отдельно от суммы всей модели. Все линейные размеры исходного примера умножить на 0.5.",
+        "Нужен сценарий «Обработка верхней рамки прямоугольного блока радиусом — block-top-rim-fillet». Последовательно: 1) создай блок 10 × 8 × 6 мм, центр [0,0,0]; 2) выбери рёбра по Z=max, ожидается 4; 3) скругли выбранные рёбра радиусом 0.5 мм; 4) измерь итоговую целевую операцию отдельно от суммы всей модели. Все линейные размеры исходного примера умножить на 0.5."
+      ],
+      "tags": [
+        "fillet_edges",
+        "create_block",
+        "coverage-3-edges"
+      ],
+      "details_file": "details/block-top-rim-fillet-scale-1.json",
+      "sha256": "3c3389b616919b2bec832595781a7057582299567bcc9fcc39c13eb3ddada219",
+      "lifecycle_runs": 2
+    },
+    {
+      "id": "guide:block-top-rim-fillet:scale-2",
+      "title": "Обработка верхней рамки прямоугольного блока радиусом — block-top-rim-fillet · масштаб 2",
+      "purpose": "Обработка верхней рамки прямоугольного блока радиусом; вариант block-top-rim-fillet.",
+      "status": "observed_two_independent_runs",
+      "reviewed": false,
+      "operation_ids": [
+        "create_block",
+        "fillet_edges"
+      ],
+      "source_scene_id": "block-top-rim-fillet",
+      "scale_factor": 2,
+      "request_examples": [
+        "В собственном тестовом документе создай блок 10 × 8 × 6 мм, центр [0,0,0]; выбери рёбра по Z=max, ожидается 4; скругли выбранные рёбра радиусом 0.5 мм; измерь итоговую целевую операцию отдельно от суммы всей модели. Все линейные размеры исходного примера умножить на 2.",
+        "Нужен сценарий «Обработка верхней рамки прямоугольного блока радиусом — block-top-rim-fillet». Последовательно: 1) создай блок 10 × 8 × 6 мм, центр [0,0,0]; 2) выбери рёбра по Z=max, ожидается 4; 3) скругли выбранные рёбра радиусом 0.5 мм; 4) измерь итоговую целевую операцию отдельно от суммы всей модели. Все линейные размеры исходного примера умножить на 2."
+      ],
+      "tags": [
+        "fillet_edges",
+        "create_block",
+        "coverage-3-edges"
+      ],
+      "details_file": "details/block-top-rim-fillet-scale-2.json",
+      "sha256": "76a7fddd40e4759328edfa8411c8c010079e3273ee03b3718732aef279f79eb8",
+      "lifecycle_runs": 2
+    },
+    {
       "id": "guide:rectangle-extrude-start-0:scale-0",
       "title": "Прямоугольная плита с заданным начальным уровнем — rectangle-extrude-start-0 · масштаб 1",
       "purpose": "Прямоугольная плита с заданным начальным уровнем; вариант rectangle-extrude-start-0.",
@@ -5652,26 +5727,7 @@
       "lifecycle_runs": 2
     }
   ],
-  "exclusions": [
-    {
-      "scene_id": "matrix-2-0-scale-0",
-      "source_scene_id": "block-top-rim-fillet",
-      "reason": "independent_oracle_pending",
-      "detail": "Четыре радиусных сопряжения встречаются в углах рамки. Для итогового объёма нужна независимо установленная геометрия угловых patches; сумма четырёх призматических снятий неверно учитывает углы."
-    },
-    {
-      "scene_id": "matrix-2-0-scale-1",
-      "source_scene_id": "block-top-rim-fillet",
-      "reason": "independent_oracle_pending",
-      "detail": "Четыре радиусных сопряжения встречаются в углах рамки. Для итогового объёма нужна независимо установленная геометрия угловых patches; сумма четырёх призматических снятий неверно учитывает углы."
-    },
-    {
-      "scene_id": "matrix-2-0-scale-2",
-      "source_scene_id": "block-top-rim-fillet",
-      "reason": "independent_oracle_pending",
-      "detail": "Четыре радиусных сопряжения встречаются в углах рамки. Для итогового объёма нужна независимо установленная геометрия угловых patches; сумма четырёх призматических снятий неверно учитывает углы."
-    }
-  ],
+  "exclusions": [],
   "summary": {
     "planned_matrix_runs": 462,
     "completed_matrix_runs": 461,
@@ -5680,12 +5736,11 @@
     "incompatible_pair_count": 37,
     "fresh_pair_confirmed_runs": 76,
     "fresh_pair_selected_pairs": 38,
-    "recipe_count": 228,
+    "recipe_count": 231,
+    "certified_rim_variants": 3,
     "planned_recipe_variants": 231,
-    "excluded_recipe_variants": 3,
-    "exclusions_by_reason": {
-      "independent_oracle_pending": 3
-    },
+    "excluded_recipe_variants": 0,
+    "exclusions_by_reason": {},
     "definition": "Only exact variants with two complete independent saved/reopened/measured runs, matching recorded source/bridge/version, and a derived oracle.",
     "reviewed_packages": 0
   },

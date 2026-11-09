@@ -1,0 +1,338 @@
+{
+  "version": 1,
+  "id": "guide:block-top-rim-fillet:scale-2",
+  "title": "Обработка верхней рамки прямоугольного блока радиусом — block-top-rim-fillet · масштаб 2",
+  "purpose": "Обработка верхней рамки прямоугольного блока радиусом; вариант block-top-rim-fillet.",
+  "status": "observed_two_independent_runs",
+  "reviewed": false,
+  "direct_run_allowed": false,
+  "request_examples": [
+    "В собственном тестовом документе создай блок 10 × 8 × 6 мм, центр [0,0,0]; выбери рёбра по Z=max, ожидается 4; скругли выбранные рёбра радиусом 0.5 мм; измерь итоговую целевую операцию отдельно от суммы всей модели. Все линейные размеры исходного примера умножить на 2.",
+    "Нужен сценарий «Обработка верхней рамки прямоугольного блока радиусом — block-top-rim-fillet». Последовательно: 1) создай блок 10 × 8 × 6 мм, центр [0,0,0]; 2) выбери рёбра по Z=max, ожидается 4; 3) скругли выбранные рёбра радиусом 0.5 мм; 4) измерь итоговую целевую операцию отдельно от суммы всей модели. Все линейные размеры исходного примера умножить на 2."
+  ],
+  "parameters": [
+    {
+      "name": "source.x_mm",
+      "example": 20,
+      "required": true,
+      "description": "Полный размер блока вдоль мировой X, мм, не половина размера.",
+      "units": "mm"
+    },
+    {
+      "name": "source.y_mm",
+      "example": 16,
+      "required": true,
+      "description": "Полный размер блока вдоль мировой Y, мм.",
+      "units": "mm"
+    },
+    {
+      "name": "source.z_mm",
+      "example": 12,
+      "required": true,
+      "description": "Полный размер блока вдоль мировой Z, мм; внутреннее деление для симметричного API-параметра выполняет строитель.",
+      "units": "mm"
+    },
+    {
+      "name": "source.center_mm",
+      "example": [
+        0,
+        0,
+        0
+      ],
+      "required": false,
+      "description": "Мировой центр блока [X,Y,Z], мм; границы по каждой оси center±соответствующий полный размер/2. Без поля используется [0,0,0].",
+      "units": "mm"
+    },
+    {
+      "name": "source.name",
+      "example": "source",
+      "required": false,
+      "description": "Имя создаваемой операции/объекта в дереве CAD. Без значения строитель генерирует имя; это не путь файла и не стабильный идентификатор ссылки.",
+      "units": null
+    },
+    {
+      "name": "finish.radius_mm",
+      "example": 1,
+      "required": true,
+      "description": "Положительный радиус скругления, мм. Он должен помещаться на выбранных рёбрах; схема не гарантирует геометрическую допустимость любого радиуса.",
+      "units": "mm"
+    },
+    {
+      "name": "finish.name",
+      "example": "finished",
+      "required": false,
+      "description": "Имя создаваемой операции/объекта в дереве CAD. Без значения строитель генерирует имя; это не путь файла и не стабильный идентификатор ссылки.",
+      "units": null
+    }
+  ],
+  "steps": [
+    {
+      "key": "source",
+      "id": "create_block",
+      "args": {
+        "x_mm": 20,
+        "y_mm": 16,
+        "z_mm": 12,
+        "center_mm": [
+          0,
+          0,
+          0
+        ],
+        "name": "source"
+      },
+      "purpose_ru": "1. source / create_block: Создать материальную прямоугольную заготовку заданных полных размеров."
+    },
+    {
+      "key": "rim",
+      "tool": "tflex_list_edges",
+      "args": {
+        "target_ref": {
+          "$step": "source"
+        }
+      },
+      "selector": {
+        "planes": [
+          {
+            "axis": "Z",
+            "side": "max"
+          }
+        ],
+        "expected_count": 4,
+        "tolerance_mm": 0.002
+      },
+      "purpose_ru": "2. rim / tflex_list_edges: Найти актуальные реальные рёбра по геометрическому selector и проверить их количество.",
+      "selection_note": "selector — правило выбора из ответа инструмента, не аргумент MCP."
+    },
+    {
+      "key": "finish",
+      "id": "fillet_edges",
+      "args": {
+        "edge_refs": {
+          "$query": "rim"
+        },
+        "radius_mm": 1,
+        "name": "finished"
+      },
+      "purpose_ru": "3. finish / fillet_edges: Заменить выбранные острые кромки реальными радиусными сопряжениями."
+    }
+  ],
+  "checks": {
+    "scope": "target:finish; итоговое solid-тело; также модель только при отсутствии других TopLevel-solid. Листовые профили/опоры не включать в solid-объём",
+    "expected": {
+      "body_count": 1,
+      "size_mm": [
+        20,
+        16,
+        12
+      ],
+      "min_mm": [
+        -10,
+        -8,
+        -6
+      ],
+      "max_mm": [
+        10,
+        8,
+        6
+      ],
+      "volume_mm3": 3824.9321491241035,
+      "tolerance_mm": 0.002,
+      "tolerance_mm3": 0.024
+    },
+    "oracle_formula": "V = W·D·H − 2(W+D)(1−π/4)r² + 4(5/3−π/2)r³. Формула применима к четырём цилиндрическим сопряжениям с диагональными эллиптическими стыками.",
+    "observations": [
+      {
+        "pass": 1,
+        "before_save": {
+          "result_kind": "solid",
+          "body_count": 1,
+          "volume_mm3": 3824.931780810098,
+          "valid": true,
+          "geometry_diagnostics": [],
+          "min_mm": [
+            -10,
+            -8,
+            -6
+          ],
+          "max_mm": [
+            10,
+            8,
+            6
+          ],
+          "size_mm": [
+            20,
+            16,
+            12
+          ]
+        },
+        "after_open": {
+          "result_kind": "solid",
+          "body_count": 1,
+          "volume_mm3": 3824.931780810098,
+          "valid": true,
+          "geometry_diagnostics": [],
+          "min_mm": [
+            -10,
+            -8,
+            -6
+          ],
+          "max_mm": [
+            10,
+            8,
+            6
+          ],
+          "size_mm": [
+            20,
+            16,
+            12
+          ]
+        }
+      },
+      {
+        "pass": 2,
+        "before_save": {
+          "result_kind": "solid",
+          "body_count": 1,
+          "volume_mm3": 3824.931780810098,
+          "valid": true,
+          "geometry_diagnostics": [],
+          "min_mm": [
+            -10,
+            -8,
+            -6
+          ],
+          "max_mm": [
+            10,
+            8,
+            6
+          ],
+          "size_mm": [
+            20,
+            16,
+            12
+          ]
+        },
+        "after_open": {
+          "result_kind": "solid",
+          "body_count": 1,
+          "volume_mm3": 3824.9317808100973,
+          "valid": true,
+          "geometry_diagnostics": [],
+          "min_mm": [
+            -10,
+            -8,
+            -6
+          ],
+          "max_mm": [
+            10,
+            8,
+            6
+          ],
+          "size_mm": [
+            20,
+            16,
+            12
+          ]
+        }
+      }
+    ]
+  },
+  "limitations": [
+    "Длины в мм, площади в мм², объёмы в мм³. Формула — математический эталон, не измерение CAD.",
+    "Только собственный изолированный документ. После каждой мутации обновлять revision всех ссылок из context; $step/$query — символические зависимости, а не рабочие CAD ID.",
+    "Selector выбирает реальные внешние выпуклые кромки, не постоянные индексы. Формулы ограничены малыми обработками без самопересечений; фаски здесь45°.",
+    "Испытаны четыре цилиндрические поверхности с эллиптическими стыками. Применять формулу только после проверки этой формы углов.",
+    "Исследовательский сценарий; успешность построения и геометрические проверки оцениваются отдельно. Только собственный изолированный документ и свежие ссылки после мутаций.",
+    "Независимый oracle частично pending: Четыре радиусных сопряжения встречаются в углах рамки. Для итогового объёма нужна независимо установленная геометрия угловых patches; сумма четырёх призматических снятий неверно учитывает углы.",
+    "Два успешных эталонных прогона не подтверждают произвольные размеры и не устраняют ошибки длительного GUI-сеанса.",
+    "Это справочная карточка, а не одобренный исполняемый recipe:*; схемы операций перечитываются отдельно."
+  ],
+  "document_policy": "Продолжать закреплённый document_id. Исходный тест начинался в пустой детали; в рабочей модели адаптировать базовый шаг и учитывать существующие тела. Новый документ только по явной команде.",
+  "reference_policy": "$step/$query — символические зависимости. Подставлять реальные свежие refs из ответов. После каждой мутации обновлять revision; UUID не копировать из журналов.",
+  "source": {
+    "scene_id": "block-top-rim-fillet",
+    "matrix_scene_id": "matrix-2-0-scale-2",
+    "suite": "examples/coverage-3-edges.json",
+    "scale_factor": 2,
+    "operation_ids": [
+      "create_block",
+      "fillet_edges"
+    ]
+  },
+  "evidence": {
+    "bridge_sha256": "4FF4921B3A2F6DC5AF1097EF426B9CE7423FC271EE2EEEA3A32865E5E6BC19E1",
+    "tflex_version": "17.1.33.0",
+    "source_sha256": "c993d2c15b142a41cf3a4903181a05cb5f632f84eb5d93b65dbe229c40f926ef",
+    "artifact_sha256": [
+      "68dd8a97effd48718391d3f489af59567b6f793801386aa8294c939fd6f4d0b0",
+      "0c33da6d614a4a81ae846cd6a942fcb03f341eae99db531b1ceb22b718c09557"
+    ],
+    "lifecycle_runs": 2,
+    "observations": [
+      {
+        "origin": "certified_independent_rim",
+        "evidence_file": "C:\\Users\\Vova\\Documents\\Codex\\2026-11-08\\yfq-2\\outputs\\TflexAssistant\\work\\candidates\\family6-rim-certificate-v9\\coverage-runs\\top-rim-v9-001\\top-rim-v9-2-cycle-1\\run\\evidence.json",
+        "evidence_sha256": "ab533d6bd80a1c93e9fb68a3a6aa7bbcb496afd9da31058ee8f384619a463d2f",
+        "source_sha256": "c993d2c15b142a41cf3a4903181a05cb5f632f84eb5d93b65dbe229c40f926ef",
+        "bridge_sha256": "4FF4921B3A2F6DC5AF1097EF426B9CE7423FC271EE2EEEA3A32865E5E6BC19E1",
+        "run_id": "9c3a96ce-c382-460c-8a37-1c4f7d701db0",
+        "topology_certificates": [
+          {
+            "document_id": "bb8dabae-ffa3-480a-9b50-141d3728a7c4",
+            "sha256": "441c62c89b1587084e6660cf47814969c8a85028bc46b654840ea41ad487993f",
+            "mode": "four_circular_cylinders_trimmed_at_pairwise_mitres"
+          },
+          {
+            "document_id": "79c0157c-b6fc-48e7-a67c-4047922770b3",
+            "sha256": "a74cb90a3d5c3568af441a5234a30dd4864c7fd9f1bea853fd60a64907532d80",
+            "mode": "four_circular_cylinders_trimmed_at_pairwise_mitres"
+          }
+        ]
+      },
+      {
+        "origin": "certified_independent_rim",
+        "evidence_file": "C:\\Users\\Vova\\Documents\\Codex\\2026-11-08\\yfq-2\\outputs\\TflexAssistant\\work\\candidates\\family6-rim-certificate-v9\\coverage-runs\\top-rim-v9-001\\top-rim-v9-2-cycle-2\\run\\evidence.json",
+        "evidence_sha256": "dbcae1d3f9c62dd1b48c0b389ae07a0edb08838e810e69e729e1f7dc4a70c0d0",
+        "source_sha256": "c993d2c15b142a41cf3a4903181a05cb5f632f84eb5d93b65dbe229c40f926ef",
+        "bridge_sha256": "4FF4921B3A2F6DC5AF1097EF426B9CE7423FC271EE2EEEA3A32865E5E6BC19E1",
+        "run_id": "72d36599-81a1-414f-9da0-818e6dc6a794",
+        "topology_certificates": [
+          {
+            "document_id": "fe83cd23-ecb8-4781-bd41-5011063b48ad",
+            "sha256": "ddeb409526ef8d368dd2ef49daedfeaaf5dd7556dad917346191620ea2f24013",
+            "mode": "four_circular_cylinders_trimmed_at_pairwise_mitres"
+          },
+          {
+            "document_id": "7b569974-7507-4f05-a41f-8e9c17227c7d",
+            "sha256": "a3c5fb10ea6295669f57dbad55af5dd5a4be3eb2bc40e1639f1df4f7b9c0dc31",
+            "mode": "four_circular_cylinders_trimmed_at_pairwise_mitres"
+          }
+        ]
+      }
+    ],
+    "historical_failure": {
+      "chunk": "chunk-002.json",
+      "status": "failed",
+      "error": "tflex_bind_document: {\"status\":\"failed\",\"error\":{\"message\":\"fetch failed\"}}",
+      "evidence_file": "C:\\Users\\Vova\\Documents\\Codex\\2026-11-08\\yfq-2\\outputs\\TflexAssistant\\coverage-runs\\matrix-visible-001\\chunk-002-run\\evidence.json",
+      "evidence_sha256": "4f04137fb944e0b5aa8ec0e33d220948fa0c470ca6d4a921aeec28f36cb234dd"
+    },
+    "document_cycles": [
+      {
+        "pass": 1,
+        "created_document_id": "bb8dabae-ffa3-480a-9b50-141d3728a7c4",
+        "reopened_document_id": "79c0157c-b6fc-48e7-a67c-4047922770b3",
+        "source_closed": true,
+        "reopened_closed": true
+      },
+      {
+        "pass": 2,
+        "created_document_id": "fe83cd23-ecb8-4781-bd41-5011063b48ad",
+        "reopened_document_id": "7b569974-7507-4f05-a41f-8e9c17227c7d",
+        "source_closed": true,
+        "reopened_closed": true
+      }
+    ],
+    "note": "Наблюдавшиеся успешные прогоны этой версии. Именованное принятие пакета не выполнено; ошибки остальных вариантов не удалены."
+  }
+}
