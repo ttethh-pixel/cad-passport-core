@@ -8,6 +8,27 @@ test('checked recipes contain only two full independent lifecycle observations a
 test('complex-contour lookup ranks polygon construction and returns no detailed steps',async()=>{
  const r=await findRecipeGuides({query:'выдавливание сложного контура',limit:3});assert.ok(r.recipes.length);assert.ok(r.recipes[0].operation_ids.includes('create_polygon_profile'));for(const item of r.recipes){assert.equal(item.steps,undefined);assert.equal(item.parameters,undefined);}
 });
+test('engineering phrase aliases preserve the requested construction mode',async()=>{
+ for(const [query,scene] of [
+  ['сквозное отверстие','cube5-through-hole2'],
+  ['through hole','cube5-through-hole2'],
+  ['глухое отверстие','cube5-blind-hole2'],
+  ['blind hole','cube5-blind-hole2'],
+ ]){
+  const result=await findRecipeGuides({query,operation_id:'hole'});
+  assert.equal(result.match_kind,'all_terms');
+  assert.equal(result.recipes.length,3);
+  assert.ok(result.recipes.every(recipe=>recipe.id.startsWith(`guide:${scene}:`)));
+ }
+ const polygon=await findRecipeGuides({query:'custom profile',limit:1});
+ assert.equal(polygon.match_kind,'all_terms');
+ assert.ok(polygon.recipes[0].operation_ids.includes('create_polygon_profile'));
+});
+test('a shared term is flagged as a partial match for an absent recipe',async()=>{
+ const result=await findRecipeGuides({query:'круговой массив',limit:1});
+ assert.equal(result.match_kind,'partial');
+ assert.ok(result.recipes[0].match_score<1);
+});
 test('summary search is independent of detail files; tampered detail fails closed',async t=>{
  const temp=await mkdtemp(path.join(tmpdir(),'tflex-guides-'));t.after(()=>rm(temp,{recursive:true,force:true}));await mkdir(path.join(temp,'catalog/checked-recipes/details'),{recursive:true});
  for(const f of ['catalog/checked-recipes/index.json','catalog/recipe-search-phrases.json'])await copyFile(path.join(root,f),path.join(temp,f));
