@@ -7,6 +7,8 @@ from dataclasses import dataclass, field
 LABELS = {
  'tflex_connect':'Подключаю T-FLEX','tflex_get_context':'Проверяю состояние документа',
  'tflex_find_operations':'Подбираю операции','tflex_describe_operation':'Уточняю параметры операции',
+ 'tflex_find_recipes':'Подбираю рецепты','tflex_describe_recipe':'Читаю рецепт',
+ 'tflex_describe_operations':'Читаю схемы операций',
  'tflex_measure':'Проверяю геометрию','tflex_operation_status':'Проверяю исход изменения',
  'tflex_operation_reconcile':'Сверяю модель и журнал',
  'create_document':'Создаю документ','open_document':'Открываю документ','save_document':'Сохраняю файл',

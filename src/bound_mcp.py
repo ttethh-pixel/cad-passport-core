@@ -113,7 +113,7 @@ class BoundMcp:
             if method!='tools/call':raise ValueError('Неподдерживаемый метод '+method)
             name=params['name'];args=params.get('arguments',{})
             cache_key=args.get('id') if name=='tflex_describe_operation' else None
-            if cache_key and not cache_key.startswith('recipe:') and cache_key in self.schema_cache:
+            if isinstance(cache_key,str) and cache_key in self.schema_cache:
                 return copy.deepcopy(self.schema_cache[cache_key])
             if name in ('tflex_connect','tflex_disconnect','tflex_bind_document'):
                 raise ValueError('Подключением и выбором документа управляет окно чата.')
@@ -135,8 +135,16 @@ class BoundMcp:
                 if name=='tflex_describe_operation':
                     item=data.get('operation',data.get('result',data))
                     if item.get('id') and item.get('title'):self.operation_titles[item['id']]=item['title'][:100]
-                    if cache_key and not cache_key.startswith('recipe:') and not result.get('isError') and data.get('status')=='succeeded':
+                    if isinstance(cache_key,str) and not cache_key.startswith('recipe:') and not result.get('isError') and data.get('status')=='succeeded':
                         self.schema_cache[cache_key]=copy.deepcopy(result)
+                if name=='tflex_describe_operations' and not result.get('isError') and data.get('status')=='succeeded':
+                    for item in data.get('operations',[]):
+                        operation_id=item.get('id')
+                        if not isinstance(operation_id,str) or operation_id.startswith('recipe:'):continue
+                        if item.get('title'):self.operation_titles[operation_id]=item['title'][:100]
+                        entry={'status':'succeeded','result':copy.deepcopy(item)}
+                        self.schema_cache[operation_id]={'structuredContent':entry,'isError':False,
+                            'content':[{'type':'text','text':json.dumps(entry,ensure_ascii=False)}]}
                 document=data.get('document') or data.get('context',{}).get('document')
                 if document:self.document=document
             except (RuntimeError,ValueError,AttributeError):pass

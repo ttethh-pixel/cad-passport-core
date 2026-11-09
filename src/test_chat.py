@@ -30,6 +30,27 @@ class Tests(unittest.TestCase):
         self.assertEqual(m.document['revision'],2)
         with self.assertRaises(ValueError):m.call('tools/call',{'name':'tflex_bind_document','arguments':{'document_id':'doc2'}})
         m.close();self.assertTrue(t.alive())
+    def test_batch_schemas_are_reused_by_single_lookup(self):
+        class BatchMcp(FakeMcp):
+            def call(self,method,params):
+                if params['name']=='tflex_describe_operations':
+                    self.calls.append(params)
+                    return {'structuredContent':{'status':'succeeded','operations':[
+                        {'id':'extrude','title':'Выдавливание','inputSchema':{'type':'object'}},
+                        {'id':'boolean','title':'Булева операция','inputSchema':{'type':'object'}},
+                        {'id':'recipe:example','title':'Сценарий'}]}}
+                return super().call(method,params)
+        m=BoundMcp({'tflex_pid':'42'},lambda *x:None,target=Target(),factory=BatchMcp)
+        try:
+            m.call('tools/call',{'name':'tflex_describe_operations','arguments':{'ids':['extrude','boolean','recipe:example']}})
+            call={'name':'tflex_describe_operation','arguments':{'id':'extrude'}}
+            result=m.call('tools/call',call)
+            payload(result)['result']['inputSchema']['type']='changed'
+            self.assertEqual(payload(m.call('tools/call',call))['result']['inputSchema']['type'],'object')
+            self.assertEqual(m.stage_label('tflex_run',{'id':'extrude'}),'Выдавливание')
+            self.assertNotIn(call,m.mcp.calls)
+            self.assertNotIn('recipe:example',m.schema_cache)
+        finally:m.close()
     def test_target_death(self):
         t=Target();m=BoundMcp({'tflex_pid':'42'},lambda *x:None,target=t,factory=FakeMcp);t.live=False
         with self.assertRaises(RuntimeError):m.call('tools/list',{})
