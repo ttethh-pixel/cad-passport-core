@@ -38,6 +38,26 @@ test('summary search is independent of detail files; tampered detail fails close
 test('MCP exposes lazy recipe search and one-card details without CAD connection',async()=>{
  const c=new McpClient(path.join(root,'mcp/engineer-server.mjs'));try{await c.initialize();const found=await c.tool('tflex_find_recipes',{query:'сложный контур',limit:1});assert.equal(found.recipes.length,1);const detail=await c.tool('tflex_describe_recipe',{id:found.recipes[0].id});assert.equal(detail.result.id,found.recipes[0].id);assert.ok(detail.result.steps.length);}finally{c.close();}
 });
+test('MCP batch preserves stage order and single-query ranking, with an optional tool filter',async()=>{
+ const c=new McpClient(path.join(root,'mcp/engineer-server.mjs'));
+ try{
+  await c.initialize();
+  const stages=['вогнутый контур','сквозное отверстие','круговой массив','сквозное отверстие'];
+  const batch=await c.tool('tflex_find_recipe_stages',{stages,limit:2});
+  assert.deepEqual(batch.stages.map(row=>row.query),stages);
+  for(const row of batch.stages){
+   const single=await c.tool('tflex_find_recipes',{query:row.query,limit:2});
+   assert.deepEqual(row,{query:row.query,total:single.total,match_kind:single.match_kind,recipes:single.recipes});
+  }
+  const filtered=await c.tool('tflex_find_recipe_stages',{stages:stages.slice(0,2),operation_ids:['create_block','hole']});
+  assert.notEqual(filtered.stages[0].match_kind,'all_terms');
+  assert.equal(filtered.stages[1].match_kind,'all_terms');
+  assert.ok(filtered.stages[1].recipes.every(r=>r.operation_ids.every(id=>['create_block','hole'].includes(id))));
+  const empty=await c.tool('tflex_find_recipe_stages',{stages,operation_ids:[]});
+  assert.ok(empty.stages.every(row=>row.match_kind==='none'&&row.recipes.length===0));
+  await assert.rejects(c.tool('tflex_find_recipe_stages',{stages:Array(9).fill('отверстие')}),/1–8/);
+ }finally{c.close();}
+});
 test('external MCP client can fetch the playbook and compact recipe without CAD',async()=>{
  const c=new McpClient(path.join(root,'mcp/engineer-server.mjs'));
  try{

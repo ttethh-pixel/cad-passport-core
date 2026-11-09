@@ -1,0 +1,188 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {mkdtemp,mkdir,rm,writeFile} from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import {fileURLToPath} from 'node:url';
+import {findBuildRoutes} from '../mcp/build-routes.mjs';
+import {checkBuildPlan} from '../mcp/build-plan.mjs';
+import {findRecipeStages} from '../mcp/recipe-guides.mjs';
+import {McpClient} from './mcp-client.mjs';
+
+const server=fileURLToPath(new URL('../mcp/engineer-server.mjs',import.meta.url));
+const reference=(kind,id,overrides={})=>({document_id:'pinned',revision:4,kind,id,...overrides});
+const target=reference('operation',17);
+const edge=reference('edge',17,{body_index:0,edge_index:3});
+const context={status:'succeeded',document:{document_id:'pinned',revision:4},operations:[{ref:target}],profiles:[{ref:reference('profile',19)}]};
+const blank={key:'blank',id:'create_block',args:{x_mm:20,y_mm:10,z_mm:6}};
+const blind={key:'blind',id:'hole',args:{target_ref:target,diameter_mm:2,axis:'Z',mode:'blind',depth_mm:3}};
+const request=(steps,extra={})=>({document_id:'pinned',expected_revision:4,steps,...extra});
+const bounds={min_mm:[-1,-1,0],max_mm:[1,1,3]};
+
+test('derived through-tool dimensions are not treated as missing user inputs',async()=>{
+  const query='сквозное отверстие в заданной точке вдоль Z';
+  const [unmeasured,measured]= (await findBuildRoutes({stages:[
+    {query,params:{diameter_mm:2,transverse_center_mm:[4,1]}},
+    {query,params:{diameter_mm:2,transverse_center_mm:[4,1],target_bounds_mm:{min_mm:[-10,-5,-4],max_mm:[10,5,4]}}},
+  ]})).stages;
+  const [first]=unmeasured.candidates;
+  assert.equal(first.id,'offset_bore');
+  assert.deepEqual(first.missing_inputs,[]);
+  assert.deepEqual(first.required_measurements,['target_bounds_mm']);
+  assert.deepEqual(measured.candidates[0].suggested_tool_args,{axis:'Z',center_mm:[4,1,0],height_mm:8.02,diameter_mm:2});
+});
+
+test('engineered routes reject wrong placement and incompatible dimensions',async()=>{
+  const [angled,round,reversed,axial]= (await findBuildRoutes({stages:[
+    'сквозное отверстие Ø2 под углом 45°',
+    'выдавить круговой профиль',
+    {query:'соосная расточка',params:{diameter_mm:20,counterbore_diameter_mm:10,depth_mm:6}},
+    {query:'соосная расточка вдоль X',params:{diameter_mm:10,counterbore_diameter_mm:20,depth_mm:6}},
+  ]})).stages;
+  assert.equal(angled.decision,'unsupported');
+  assert.ok(round.candidates.some(candidate=>candidate.id==='extrude_circle'));
+  assert.ok(!round.candidates.some(candidate=>candidate.id==='extrude_closed_polygon'));
+  assert.equal(reversed.decision,'clarify');
+  assert.equal(axial.candidates[0].verification,'operation_only');
+});
+
+function dependencies(current=context,edges=[{ref:edge}]){
+  const reads=[];
+  return {reads,readContext:async()=>{reads.push('context');return current;},
+    listTopology:async(kind,source)=>{reads.push({kind,source});return edges;}};
+}
+
+test('MCP exposes read-only route search and preserves engineering modes and stage order',async t=>{
+  const c=new McpClient(server);
+  t.after(()=>c.close());
+  await c.initialize();
+  const listed=await c.request('tools/list');
+  for(const name of ['tflex_find_build_routes','tflex_check_build_plan']){
+    assert.equal(listed.tools.find(tool=>tool.name===name)?.annotations.readOnlyHint,true);
+  }
+  const stages=[
+    {query:'смещённое сквозное отверстие вдоль Z',params:{diameter_mm:2,center_mm:[4,0,0],height_mm:8}},
+    {query:'центральное сквозное отверстие вдоль Z',params:{diameter_mm:2}},
+    {query:'центральное глухое отверстие вдоль Z',params:{diameter_mm:2}},
+    {query:'соосная расточка',position:'center',axis:'Z',params:{diameter_mm:10,counterbore_diameter_mm:20,depth_mm:6}},
+    {query:'треугольное ребро через профиль Top',params:{points_mm:[[0,0],[2,0],[0,2]],thickness_mm:1}},
+    {query:'скругление одного ребра',params:{radius_mm:2}},
+    {query:'фаска',params:{width_mm:2,angle_deg:45}},
+    'круговой массив отверстий',
+  ];
+  const result=await c.tool('tflex_find_build_routes',{stages});
+  assert.deepEqual(result.stages.map(row=>row.query),stages.map(stage=>stage.query??stage));
+  assert.ok(result.stages.every(row=>row.candidates.length<=3));
+  const [offset,through,missing,counterbore,rib,fillet,chamfer,array]=result.stages;
+  assert.deepEqual(offset.candidates.map(row=>row.steps),[['create_cylinder','boolean']]);
+  assert.equal(offset.candidates[0].matched_features.position,'offset');
+  assert.deepEqual(through.candidates.map(row=>row.steps),[['hole']]);
+  assert.equal(through.candidates[0].matched_features.mode,'through');
+  assert.equal(missing.decision,'needs_inputs');
+  assert.deepEqual(missing.candidates[0].missing_inputs,['depth_mm']);
+  assert.deepEqual(counterbore.candidates[0].steps,['hole','create_cylinder','boolean']);
+  assert.deepEqual(counterbore.candidates[0].checks.filter(check=>check.scope==='face').map(check=>check.surface_type),[
+    'CylinderSurface','CylinderSurface','PlaneSurface',
+  ]);
+  assert.deepEqual(rib.candidates[0].steps,['create_polygon_profile','extrude','transform_operation','boolean']);
+  assert.equal(fillet.candidates[0].required_refs.edge_refs,'edge[]');
+  assert.deepEqual(chamfer.candidates[0].schema_ids,['chamfer_edges']);
+  assert.equal(array.decision,'unsupported');
+  assert.deepEqual(array.candidates,[]);
+  assert.ok(result.stages.flatMap(row=>row.candidates).every(candidate=>candidate.direct_run_allowed===false));
+  await assert.rejects(c.tool('tflex_check_build_plan',request([blind])),/NOT_CONNECTED/);
+});
+
+test('route search rejects contradictory modes and hides chains missing available operations',async()=>{
+  const stages=[
+    {query:'смещённое сквозное отверстие',position:'center'},
+    {query:'центральное глухое отверстие',mode:'through'},
+    {query:'смещённое сквозное отверстие'},
+    {query:'центральное сквозное отверстие'},
+  ];
+  const result=await findBuildRoutes({stages,operation_ids:['create_cylinder','hole']});
+  assert.deepEqual(result.stages.map(row=>row.decision),['clarify','clarify','unsupported','needs_inputs']);
+  assert.ok(result.stages.slice(0,3).every(row=>row.candidates.length===0));
+  assert.equal(result.stages[3].candidates[0].id,'center_through');
+  const [unsupported]= (await findBuildRoutes({stages:['внутренняя петля замкнутого профиля']})).stages;
+  assert.equal(unsupported.decision,'unsupported');
+});
+
+test('recipe cache reloads edited phrase and index files within the same process',async t=>{
+  const root=await mkdtemp(path.join(os.tmpdir(),'tflex-route-cache-'));
+  t.after(()=>rm(root,{recursive:true,force:true}));
+  const indexPath=path.join(root,'catalog','checked-recipes','index.json');
+  const phrasesPath=path.join(root,'catalog','recipe-search-phrases.json');
+  await mkdir(path.dirname(indexPath),{recursive:true});
+  const recipe={id:'guide:sample:scale-0',source_scene_id:'sample',title:'Sample',purpose:'Sample',
+    tags:[],request_examples:[],operation_ids:['hole']};
+  await writeFile(indexPath,JSON.stringify({recipes:[recipe]}));
+  await writeFile(phrasesPath,JSON.stringify({by_recipe:{'guide:sample':['aliasalpha']}}));
+  const stages=['aliasalpha','aliasbetamore'];
+  const search=()=>findRecipeStages({stages,limit:1},root);
+  assert.deepEqual((await search()).stages.map(row=>row.match_kind),['all_terms','none']);
+  await writeFile(phrasesPath,JSON.stringify({by_recipe:{'guide:sample':['aliasbetamore']}}));
+  assert.deepEqual((await search()).stages.map(row=>row.match_kind),['none','all_terms']);
+  await writeFile(indexPath,JSON.stringify({recipes:[]}));
+  assert.deepEqual((await search()).stages.map(row=>row.match_kind),['none','none']);
+});
+
+test('plan preflight validates every schema and reference before permitting sequential work',async()=>{
+  const deps=dependencies();
+  const result=await checkBuildPlan(request([blind]),deps);
+  assert.deepEqual(deps.reads,['context']);
+  assert.deepEqual(result.steps,[{key:'blind',id:'hole'}]);
+  assert.equal(result.direct_run_allowed,false);
+
+  for(const [patch,error] of [
+    [{document_id:'foreign'},/STALE_BUILD_PLAN_INPUT/],
+    [{revision:3},/STALE_BUILD_PLAN_INPUT/],
+    [{id:999},/BUILD_PLAN_OBJECT_MISSING/],
+    [{kind:'profile',id:19},/operation reference required/],
+  ]){
+    await assert.rejects(checkBuildPlan(request([{...blind,args:{...blind.args,target_ref:{...target,...patch}}}]),dependencies()),error);
+  }
+  await assert.rejects(checkBuildPlan(request([blind],{expected_revision:3}),dependencies()),/BUILD_PLAN_DOCUMENT_OR_REVISION_MISMATCH/);
+  await assert.rejects(checkBuildPlan(request([{...blind,args:{...blind.args,depth_mm:undefined}}]),dependencies()),/depth_mm/);
+  const forward={...blind,args:{...blind.args,target_ref:{$step:'blank'}}};
+  await assert.rejects(checkBuildPlan(request([forward,blank]),dependencies()),/earlier step/);
+  const wrongKind={key:'stretch',id:'extrude',args:{profile_ref:{$step:'blank'},depth_mm:2}};
+  await assert.rejects(checkBuildPlan(request([blank,wrongKind]),dependencies()),/profile reference required/);
+});
+
+test('plan preflight validates literal topology and never reuses it after a prior mutation',async()=>{
+  const fillet={key:'round',id:'fillet_edges',args:{edge_refs:[edge],radius_mm:1}};
+  const deps=dependencies();
+  await checkBuildPlan(request([fillet]),deps);
+  assert.deepEqual(deps.reads,['context',{kind:'edge',source:target},'context']);
+  await assert.rejects(checkBuildPlan(request([fillet]),dependencies(context,[])),/BUILD_PLAN_TOPOLOGY_MISSING/);
+  await assert.rejects(checkBuildPlan(request([blank,fillet]),dependencies()),/topology selector/i);
+
+  let reads=0;
+  await assert.rejects(checkBuildPlan(request([fillet]),{
+    readContext:async()=>++reads===1?context:{...context,document:{...context.document,revision:5}},
+    listTopology:async()=>[{ref:edge}],
+  }),/BUILD_PLAN_DOCUMENT_OR_REVISION_MISMATCH/);
+});
+
+test('plan preflight keeps deferred topology and validates scoped measurements separately',async()=>{
+  const fillet={key:'round',id:'fillet_edges',args:{edge_refs:[{$select:{kind:'edge',target:{$step:'blank'},bounds}}],radius_mm:1}};
+  const checks=[
+    {after:'round',scope:'result_body',expected:{volume_mm3:1190,size_mm:[20,10,6]}},
+    {after:'round',scope:'model',expected:{body_count:1,volume_delta_mm3:-10}},
+    {after:'round',scope:'face',selector:{kind:'face',target:{$step:'round'},bounds,surface_type:'CylinderSurface'}},
+  ];
+  const deps=dependencies();
+  const result=await checkBuildPlan(request([blank,fillet],{checks}),deps);
+  assert.deepEqual(deps.reads,['context']);
+  assert.deepEqual(result.checks,checks);
+  assert.equal(result.deferred_selectors,1);
+  assert.equal(result.direct_run_allowed,false);
+  await assert.rejects(checkBuildPlan(request([blank],{
+    checks:[{after:'blank',scope:'result_body',expected:{volume_delta_mm3:-10}}],
+  }),dependencies()),/volume_delta_mm3/);
+  await assert.rejects(checkBuildPlan(request([blank],{
+    checks:[{after:'blank',scope:'face',expected:{volume_mm3:1},selector:{kind:'face',target:{$step:'blank'},bounds}}],
+  }),dependencies()),/selector|volume/i);
+  await assert.rejects(checkBuildPlan(request([fillet,blank]),dependencies()),/earlier step/);
+});

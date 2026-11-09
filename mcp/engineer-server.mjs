@@ -14,7 +14,9 @@ import net from 'node:net';
 import { fileURLToPath } from 'node:url';
 import { operations, findOperations, describeOperation, validateOperation, toolDefinitions } from './catalog.mjs';
 import { saveCandidate, listCandidates } from './recipes.mjs';
-import {findRecipeGuides,describeRecipeGuide} from './recipe-guides.mjs';
+import {findRecipeGuides,findRecipeStages,describeRecipeGuide} from './recipe-guides.mjs';
+import {findBuildRoutes} from './build-routes.mjs';
+import {checkBuildPlan} from './build-plan.mjs';
 import { searchInventory } from './inventory.mjs';
 import { listWorkflows, describeWorkflow, loadWorkflow, saveWorkflowCandidate, previewWorkflowCandidate } from './workflows.mjs';
 import { docsTools, callDocsTool, configureDocsFromConnect } from './tflex-docs.js';
@@ -26,8 +28,19 @@ const xyz={type:'array',items:{type:'number'},minItems:3,maxItems:3};
 const worldBounds={...object,properties:{min_mm:xyz,max_mm:xyz,tolerance_mm:{type:'number',minimum:0,default:.001}},required:['min_mm','max_mm']};
 const tool=(name,description,properties={},required=[],read=true)=>({name,description,inputSchema:{...object,properties,required},annotations:{readOnlyHint:read,destructiveHint:!read,idempotentHint:read}});
 const tools=[
+  tool('tflex_find_build_routes','Подобрать карточки и цепочки операций по 1–8 этапам без CAD. Передавайте явно известные признаки и размеры. Ответ не разрешает запуск рецепта.',{
+    stages:{type:'array',minItems:1,maxItems:8,items:{anyOf:[text,{...object,required:['query'],properties:{
+      query:text,feature:{type:'string',enum:['hole','counterbore','profile','extrusion','fillet','chamfer','rib','circular_array','thread']},
+      mode:{type:'string',enum:['through','blind']},position:{type:'string',enum:['center','offset']},
+      axis:{type:'string',enum:['X','Y','Z']},result_kind:{type:'string',enum:['solid','profile','surface','curve']},params:{type:'object'}
+    }}]}},operation_ids:{type:'array',items:text,maxItems:256}},['stages']),
+  tool('tflex_check_build_plan','Без мутаций проверить 1–20 шагов, схемы и ссылки закреплённой детали. Используйте $step для созданного объекта и $select для отложенного выбора топологии. Проверки checks относятся к result_body, model, face или edge.',{
+    document_id:text,expected_revision:{type:'integer',minimum:0},steps:{type:'array',minItems:1,maxItems:20,items:{type:'object'}},
+    inputSchema:{type:'object'},args:{type:'object'},checks:{type:'array',maxItems:40,items:{type:'object'}}
+  },['document_id','expected_revision','steps']),
   tool('tflex_get_building_instructions','Получить правила построения T-FLEX для модели. Вызовите один раз за сеанс, если клиент не передал instructions при подключении. Включает выбор рецепта, ссылки и проверку результата.'),
   tool('tflex_find_recipes','Найти проверенный пример по инженерной задаче. Возвращает только короткие карточки; шаги и параметры получать отдельно через tflex_describe_recipe.',{query:text,operation_id:text,limit:{type:'integer',minimum:1,maximum:20}}),
+  tool('tflex_find_recipe_stages','Найти кандидатов отдельно для каждого из 1–8 этапов, сохраняя порядок. Если передан operation_ids, оставляет только карточки, все операции которых доступны. Полные карточки загружайте отдельно.',{stages:{type:'array',items:{...text,minLength:1,maxLength:500},minItems:1,maxItems:8},operation_ids:{type:'array',items:text,maxItems:256},limit:{type:'integer',minimum:1,maximum:20}},['stages']),
   tool('tflex_describe_recipe','Получить карточку. planning — компактные шаги, параметры, проверки и ограничения для построения; full — полный отчёт испытаний. Карточка не одобряет автоматический recipe:*.',{id:text,view:{type:'string',enum:['planning','full']}},['id']),
   coverageToolDefinition,
   tool('tflex_inspect_instance_journal','Прочитать сохранённый исход UUID из журнала точного экземпляра PID-startticks, даже без подключения. Не сверяет текущую модель и никогда не разрешает автоматический повтор.',{instance_id:text,operation_id:text},['instance_id','operation_id']),
@@ -183,6 +196,17 @@ async function call(name,a={}){
   if(name==='tflex_get_coverage')return getCoverage(a);
   if(name==='tflex_get_building_instructions')return {status:'succeeded',instructions};
   if(name==='tflex_find_recipes')return findRecipeGuides(a);
+  if(name==='tflex_find_recipe_stages')return findRecipeStages(a);
+  if(name==='tflex_find_build_routes')return findBuildRoutes(a);
+  if(name==='tflex_check_build_plan')return checkBuildPlan(a,{
+    readContext:()=>post({action:'context'}),
+    listTopology:async(kind,target_ref)=>{
+      const key=kind==='face'?'faces':'edges';
+      const result=await post({action:key,target_ref});
+      if(result.status!=='succeeded'||!Array.isArray(result[key]))throw Error('Cannot verify build plan topology');
+      return result[key];
+    },
+  });
   if(name==='tflex_describe_recipe')return describeRecipeGuide(a.id,undefined,a.view);
   if(name==='tflex_discover_instances')return discoverInstances(a.process_id);
   if(name==='tflex_connect')return connect(a.process_id);
@@ -190,7 +214,9 @@ async function call(name,a={}){
     const result=findOperations(a);const {workflows}=await listWorkflows();
     const reviewed=workflows.filter(w=>w.status==='verified'&&(!a.group||a.group==='recipe')&&(!a.status||a.status==='verified')&&(!a.query||JSON.stringify(w).toLowerCase().includes(a.query.toLowerCase()))).map(w=>({...w,id:'recipe:'+w.id,group:'recipe',mutates:true}));
     const evidence=await catalogEvidence();
-    const ranked=result.operations.map(operation=>annotateOperation(operation,evidence)).sort((x,y)=>Number(y.acceptance.recommended)-Number(x.acceptance.recommended));
+    const ranked=result.operations.map(operation=>annotateOperation(operation,evidence)).sort((x,y)=>
+      Number(Boolean(y.matching_patterns))-Number(Boolean(x.matching_patterns))||
+      Number(y.acceptance.recommended)-Number(x.acceptance.recommended));
     return {...result,operations:[...ranked,...reviewed],total:result.total+reviewed.length,acceptance_note:'Рекомендованы только перечисленные режимы с актуальным пакетом приёмки. Остальные результаты — существующие реализации с ограничениями.'};
   }
   if(name==='tflex_describe_operation')return {status:'succeeded',result:a.id.startsWith('recipe:')?await describeWorkflow(a.id.slice(7)):annotateOperation(describeOperation(a.id),await catalogEvidence())};

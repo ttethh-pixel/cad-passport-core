@@ -7,19 +7,28 @@ import {describeOperation,validateOperation,validateValue} from './catalog.mjs';
 
 const hash=bytes=>createHash('sha256').update(bytes).digest('hex');
 function identifier(id){if(!/^[a-z][a-z0-9_-]{0,63}$/.test(id||''))throw new Error('Invalid workflow identifier');return id;}
-function parseWorkflow(code) {
+function requireClosedInputSchema(inputSchema){
+  if(inputSchema?.type!=='object'||inputSchema.additionalProperties!==false||
+     !inputSchema.properties||typeof inputSchema.properties!=='object'||Array.isArray(inputSchema.properties))
+    throw Error('Workflow inputSchema must describe a closed object');
+}
+function parseWorkflow(code,allowSelectors=false) {
   let workflow;try{workflow=JSON.parse(code);}catch{throw new Error('Workflow source must be JSON data, not C# or executable code');}
-  if(!workflow||typeof workflow!=='object'||Array.isArray(workflow)||Object.keys(workflow).some(k=>!['version','steps'].includes(k))||workflow.version!==1||!Array.isArray(workflow.steps)||workflow.steps.length<1||workflow.steps.length>20)throw new Error('Workflow must have version:1 and 1..20 steps');
+  const fields=workflow?.version===2?['version','steps','inputSchema']:['version','steps'];
+  if(!workflow||typeof workflow!=='object'||Array.isArray(workflow)||Object.keys(workflow).some(k=>!fields.includes(k))||![1,2].includes(workflow.version)||!Array.isArray(workflow.steps)||workflow.steps.length<1||workflow.steps.length>20)throw new Error('Workflow must have version:1 or 2 and 1..20 steps');
+  if(workflow.version===2)requireClosedInputSchema(workflow.inputSchema);
   const keys=new Set();
   for(const step of workflow.steps){
     if(!step||typeof step!=='object'||Array.isArray(step)||Object.keys(step).some(k=>!['key','id','args'].includes(k))||!step.args||typeof step.args!=='object'||Array.isArray(step.args))throw new Error('Invalid workflow step');
     identifier(step.key);if(keys.has(step.key))throw new Error('Duplicate workflow step key');
-    describeOperation(step.id);if(['create_document','open_document','close_test_document','activate_test_document'].includes(step.id))throw new Error('Workflow cannot create or switch documents');
+    const operation=describeOperation(step.id);if(['create_document','open_document','close_test_document','activate_test_document'].includes(step.id))throw new Error('Workflow cannot create or switch documents');
+    if(allowSelectors&&(operation.result_kind==='document'||operation.status.startsWith('experimental')))throw Error('Operation unavailable for build plan: '+step.id);
     const scan=(value,depth=0)=>{
       if(depth>20)throw new Error('Workflow argument nesting exceeds limit');
       if(value&&typeof value==='object'){
         if('$step' in value){if(Object.keys(value).length!==1||typeof value.$step!=='string'||!keys.has(value.$step))throw new Error('Workflow step reference must point to an earlier step');return;}
         if('$param' in value){if(Object.keys(value).length!==1||typeof value.$param!=='string'||!value.$param)throw new Error('Invalid workflow parameter placeholder');return;}
+        if(allowSelectors&&'$select' in value){if(Object.keys(value).length!==1)throw Error('Invalid topology selector');scan(value.$select,depth+1);return;}
         if(Object.keys(value).some(k=>k.startsWith('$')))throw new Error('Unsupported workflow placeholder');
         Object.values(value).forEach(x=>scan(x,depth+1));
       }else if(typeof value==='number'&&!Number.isFinite(value))throw new Error('Workflow number must be finite');
@@ -34,10 +43,8 @@ async function eligible(root) {
 export async function saveWorkflowCandidate({name,title,inputSchema,steps},root){
   identifier(name);
   if(typeof title!=='string'||!title.trim()||title.length>200)throw Error('Workflow title required (max 200 characters)');
-  if(inputSchema?.type!=='object'||inputSchema.additionalProperties!==false||
-     !inputSchema.properties||typeof inputSchema.properties!=='object'||Array.isArray(inputSchema.properties))
-    throw Error('Workflow inputSchema must describe a closed object');
-  const code=JSON.stringify({version:1,steps},null,2);
+  requireClosedInputSchema(inputSchema);
+  const code=JSON.stringify({version:2,steps,inputSchema},null,2);
   const workflow=parseWorkflow(code);
   const verifyParameters=value=>{
     if(!value||typeof value!=='object')return;
@@ -45,7 +52,7 @@ export async function saveWorkflowCandidate({name,title,inputSchema,steps},root)
     for(const child of Object.values(value))verifyParameters(child);
   };
   for(const step of workflow.steps)verifyParameters(step.args);
-  return saveCandidate({name,code,metadata:{kind:'workflow',title,inputSchema}},root);
+  return saveCandidate({name,code,metadata:{kind:'workflow',title}},root);
 }
 async function readVerified(id,root) {
   identifier(id);const records=await eligible(root);const candidates=records.filter(r=>r.name===id);
@@ -69,9 +76,10 @@ export async function listWorkflows(root) {
 }
 export async function describeWorkflow(id,root) {
   const {record,workflow}=await readVerified(id,root);
+  const inputSchema=workflow.version===2?workflow.inputSchema:record.metadata.inputSchema;
   // Validate schema structure without assuming all parameters are optional.
-  if(!record.metadata.inputSchema||record.metadata.inputSchema.type!=='object')throw new Error('Workflow inputSchema required');
-  return {status:'succeeded',id:record.name,title:record.metadata.title||record.name,source_sha256:record.source_sha256,inputSchema:record.metadata.inputSchema,review:record.review,steps:workflow.steps,
+  if(inputSchema?.type!=='object')throw new Error('Workflow inputSchema required');
+  return {status:'succeeded',id:record.name,title:record.metadata.title||record.name,source_sha256:record.source_sha256,inputSchema,review:record.review,steps:workflow.steps,
     instructions:'Execute serially in the already pinned document. Resolve {$step:key} to that step created_ref, refresh its revision from current context, and use a distinct child mutation UUID. Never replay an unknown child.'};
 }
 export async function loadWorkflow(id,args={},root) {
@@ -83,13 +91,19 @@ export async function previewWorkflowCandidate(id,args={},root){
   if(!record)throw Error('WORKFLOW_CANDIDATE_NOT_AVAILABLE: '+id);
   const source=await readFile(path.join(record.folder,'source.cs'));
   if(hash(source)!==record.source_sha256)throw Error('WORKFLOW_STALE');
-  const {steps}=parseWorkflow(source.toString('utf8'));
-  const compiled=compileWorkflow({steps,inputSchema:record.metadata.inputSchema},args);
+  const workflow=parseWorkflow(source.toString('utf8'));
+  const inputSchema=workflow.version===2?workflow.inputSchema:record.metadata.inputSchema;
+  const compiled=compileWorkflow({steps:workflow.steps,inputSchema},args);
   return {status:'succeeded',candidate_id:id,source_sha256:record.source_sha256,
     direct_run_allowed:false,parameters:compiled.parameters,steps:compiled.steps,
     scope:'schema_preflight_only',note:'Шаги проверены по схемам. $step обозначает ссылку будущего результата; геометрия и ссылки документа здесь не проверяются.'};
 }
-function compileWorkflow(described,args){
+export function compileBuildPlan({steps,inputSchema={type:'object',additionalProperties:false,properties:{}},args={}},{resolveSelector}={}){
+  requireClosedInputSchema(inputSchema);
+  const workflow=parseWorkflow(JSON.stringify({version:2,steps,inputSchema}),true);
+  return compileWorkflow(workflow,args,resolveSelector);
+}
+function compileWorkflow(described,args,resolveSelector){
   if(described.inputSchema?.type!=='object')throw Error('Workflow inputSchema required');
   const parameters=validateValue(described.inputSchema,args);
   const noPlaceholders=value=>{if(value&&typeof value==='object'){if(Object.keys(value).some(k=>k.startsWith('$')))throw new Error('Workflow parameter values cannot contain placeholders');Object.values(value).forEach(noPlaceholders);}};
@@ -110,6 +124,7 @@ function compileWorkflow(described,args){
     if(Array.isArray(value))return value.map(simulated);
     if(value&&typeof value==='object'){
       if('$step' in value){const ref=outputs.get(value.$step);if(!ref)throw new Error('Referenced workflow step does not create an object');return structuredClone(ref);}
+      if('$select' in value&&resolveSelector)return resolveSelector(simulated(value.$select));
       return Object.fromEntries(Object.entries(value).map(([k,v])=>[k,simulated(v)]));
     }
     return value;

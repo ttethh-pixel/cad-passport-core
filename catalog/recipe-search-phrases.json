@@ -706,6 +706,8 @@
       "chamfer"
     ],
     "guide:block-single-edge-fillet": [
+      "скругление одного ребра",
+      "single edge fillet",
       "Обработка одного верхнего ребра радиусом — block-single-edge-fillet",
       "скруглить ребро",
       "радиус кромки",

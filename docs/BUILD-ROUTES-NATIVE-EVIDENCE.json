@@ -1,0 +1,514 @@
+{
+  "scope": "One independent owned T-FLEX CAD lifetime per fixture. New MCP route selection and read-only preflight followed by individual typed CAD operations. Script-selected routes, no model inference.",
+  "status": "passed",
+  "cad_version": "17.1.33.0",
+  "bridge_sha256": "46585216B802C9B1105D0D023344D54762DBC4942EA1B4EDEFD0D35FF506305C",
+  "raw_report_sha256": "841c26d44e767391de58016e735261a4dce1365bc59a551523224c0d10e2c672",
+  "cases": [
+    {
+      "id": "offset_bore",
+      "status": "passed",
+      "instance_id": "22220-639298570211898223",
+      "route": {
+        "id": "offset_bore",
+        "steps": [
+          "create_cylinder",
+          "boolean"
+        ],
+        "decision": "review_route"
+      },
+      "scoped_preflight": {
+        "scope": "schemas_and_pinned_inputs",
+        "document_revision_preserved": true,
+        "stale_revision_rejected": true,
+        "checks": [
+          {
+            "after": "final",
+            "scope": "result_body",
+            "expected": {
+              "volume_mm3": 1574.8672587712817
+            }
+          },
+          {
+            "after": "final",
+            "scope": "model",
+            "expected": {
+              "body_count": 1
+            }
+          },
+          {
+            "after": "final",
+            "scope": "face",
+            "selector": {
+              "kind": "face",
+              "target": {
+                "$step": "final"
+              },
+              "surface_type": "CylinderSurface",
+              "bounds": {
+                "min_mm": [
+                  3,
+                  -1,
+                  -4
+                ],
+                "max_mm": [
+                  5,
+                  1,
+                  4
+                ],
+                "tolerance_mm": 0.002
+              }
+            }
+          }
+        ]
+      },
+      "before_save": {
+        "volume_mm3": 1574.8672587712817,
+        "model_body_count": 1,
+        "min_mm": [
+          -10,
+          -5,
+          -4
+        ],
+        "max_mm": [
+          10,
+          5,
+          4
+        ],
+        "topology": [
+          {
+            "surface_type": "CylinderSurface",
+            "min_mm": [
+              3,
+              -1,
+              -4
+            ],
+            "max_mm": [
+              5,
+              1,
+              4
+            ]
+          }
+        ]
+      },
+      "after_reopen": {
+        "volume_mm3": 1574.8672587712817,
+        "model_body_count": 1,
+        "min_mm": [
+          -10,
+          -5,
+          -4
+        ],
+        "max_mm": [
+          10,
+          5,
+          4
+        ],
+        "topology": [
+          {
+            "surface_type": "CylinderSurface",
+            "min_mm": [
+              3,
+              -1,
+              -4
+            ],
+            "max_mm": [
+              5,
+              1,
+              4
+            ]
+          }
+        ]
+      },
+      "artifact_sha256": "37b25db9c6b314fad7e5ac3b0046d6c2fcb24c64ab1ceda89b50ede3941e1af8"
+    },
+    {
+      "id": "stepped_bore",
+      "status": "passed",
+      "instance_id": "27368-639298570339411854",
+      "route": {
+        "id": "stepped_bore",
+        "steps": [
+          "hole",
+          "create_cylinder",
+          "boolean"
+        ],
+        "decision": "review_route"
+      },
+      "scoped_preflight": {
+        "scope": "schemas_and_pinned_inputs",
+        "document_revision_preserved": true,
+        "stale_revision_rejected": true,
+        "checks": [
+          {
+            "after": "final",
+            "scope": "result_body",
+            "expected": {
+              "volume_mm3": 22148.228207808042
+            }
+          },
+          {
+            "after": "final",
+            "scope": "model",
+            "expected": {
+              "body_count": 1
+            }
+          },
+          {
+            "after": "final",
+            "scope": "face",
+            "selector": {
+              "kind": "face",
+              "target": {
+                "$step": "final"
+              },
+              "surface_type": "CylinderSurface",
+              "bounds": {
+                "min_mm": [
+                  -5,
+                  -5,
+                  0
+                ],
+                "max_mm": [
+                  5,
+                  5,
+                  14
+                ],
+                "tolerance_mm": 0.002
+              }
+            }
+          },
+          {
+            "after": "final",
+            "scope": "face",
+            "selector": {
+              "kind": "face",
+              "target": {
+                "$step": "final"
+              },
+              "surface_type": "CylinderSurface",
+              "bounds": {
+                "min_mm": [
+                  -10,
+                  -10,
+                  14
+                ],
+                "max_mm": [
+                  10,
+                  10,
+                  20
+                ],
+                "tolerance_mm": 0.002
+              }
+            }
+          },
+          {
+            "after": "final",
+            "scope": "face",
+            "selector": {
+              "kind": "face",
+              "target": {
+                "$step": "final"
+              },
+              "surface_type": "PlaneSurface",
+              "bounds": {
+                "min_mm": [
+                  -10,
+                  -10,
+                  14
+                ],
+                "max_mm": [
+                  10,
+                  10,
+                  14
+                ],
+                "tolerance_mm": 0.002
+              }
+            }
+          }
+        ]
+      },
+      "before_save": {
+        "volume_mm3": 22148.228207808042,
+        "model_body_count": 1,
+        "min_mm": [
+          -20,
+          -20,
+          0
+        ],
+        "max_mm": [
+          20,
+          20,
+          20
+        ],
+        "topology": [
+          {
+            "surface_type": "CylinderSurface",
+            "min_mm": [
+              -5,
+              -5,
+              0
+            ],
+            "max_mm": [
+              5,
+              5,
+              14.000000000000002
+            ]
+          },
+          {
+            "surface_type": "CylinderSurface",
+            "min_mm": [
+              -10,
+              -10,
+              14.000000000000002
+            ],
+            "max_mm": [
+              10,
+              10,
+              20
+            ]
+          },
+          {
+            "surface_type": "PlaneSurface",
+            "min_mm": [
+              -10,
+              -10,
+              14.000000000000002
+            ],
+            "max_mm": [
+              10,
+              10,
+              14.000000000000002
+            ]
+          }
+        ]
+      },
+      "after_reopen": {
+        "volume_mm3": 22148.228207808042,
+        "model_body_count": 1,
+        "min_mm": [
+          -20,
+          -20,
+          0
+        ],
+        "max_mm": [
+          20,
+          20,
+          20
+        ],
+        "topology": [
+          {
+            "surface_type": "CylinderSurface",
+            "min_mm": [
+              -5,
+              -5,
+              0
+            ],
+            "max_mm": [
+              5,
+              5,
+              14.000000000000002
+            ]
+          },
+          {
+            "surface_type": "CylinderSurface",
+            "min_mm": [
+              -10,
+              -10,
+              14.000000000000002
+            ],
+            "max_mm": [
+              10,
+              10,
+              20
+            ]
+          },
+          {
+            "surface_type": "PlaneSurface",
+            "min_mm": [
+              -10,
+              -10,
+              14.000000000000002
+            ],
+            "max_mm": [
+              10,
+              10,
+              14.000000000000002
+            ]
+          }
+        ]
+      },
+      "artifact_sha256": "1b83503f581c78873d79218ff120ed548e080f77759117248f6076f880f55e2d"
+    },
+    {
+      "id": "vertical_triangular_rib",
+      "status": "passed",
+      "instance_id": "23144-639298570449745471",
+      "route": {
+        "id": "vertical_triangular_rib",
+        "steps": [
+          "create_polygon_profile",
+          "extrude",
+          "transform_operation",
+          "boolean"
+        ],
+        "decision": "review_route"
+      },
+      "scoped_preflight": {
+        "scope": "schemas_and_pinned_inputs",
+        "document_revision_preserved": true,
+        "stale_revision_rejected": true,
+        "checks": [
+          {
+            "after": "final",
+            "scope": "result_body",
+            "expected": {
+              "volume_mm3": 7684
+            }
+          },
+          {
+            "after": "final",
+            "scope": "model",
+            "expected": {
+              "body_count": 1
+            }
+          },
+          {
+            "after": "final",
+            "scope": "face",
+            "selector": {
+              "kind": "face",
+              "target": {
+                "$step": "final"
+              },
+              "surface_type": "PlaneSurface",
+              "bounds": {
+                "min_mm": [
+                  0,
+                  -2,
+                  6
+                ],
+                "max_mm": [
+                  22,
+                  2,
+                  17
+                ],
+                "tolerance_mm": 0.002
+              }
+            }
+          },
+          {
+            "after": "final",
+            "scope": "face",
+            "selector": {
+              "kind": "face",
+              "target": {
+                "$step": "final"
+              },
+              "surface_type": "PlaneSurface",
+              "bounds": {
+                "min_mm": [
+                  0,
+                  -2,
+                  6
+                ],
+                "max_mm": [
+                  0,
+                  2,
+                  17
+                ],
+                "tolerance_mm": 0.002
+              }
+            }
+          }
+        ]
+      },
+      "before_save": {
+        "volume_mm3": 7683.999999999998,
+        "model_body_count": 1,
+        "min_mm": [
+          -10,
+          -15,
+          0
+        ],
+        "max_mm": [
+          30,
+          15,
+          17
+        ],
+        "topology": [
+          {
+            "surface_type": "PlaneSurface",
+            "min_mm": [
+              0,
+              -2,
+              6.000000000000001
+            ],
+            "max_mm": [
+              22,
+              2.000000000000001,
+              17
+            ]
+          },
+          {
+            "surface_type": "PlaneSurface",
+            "min_mm": [
+              0,
+              -2,
+              6
+            ],
+            "max_mm": [
+              0,
+              2.000000000000001,
+              17
+            ]
+          }
+        ]
+      },
+      "after_reopen": {
+        "volume_mm3": 7683.999999999998,
+        "model_body_count": 1,
+        "min_mm": [
+          -10,
+          -15,
+          0
+        ],
+        "max_mm": [
+          30,
+          15,
+          17
+        ],
+        "topology": [
+          {
+            "surface_type": "PlaneSurface",
+            "min_mm": [
+              0,
+              -2,
+              6
+            ],
+            "max_mm": [
+              22,
+              2.000000000000001,
+              17
+            ]
+          },
+          {
+            "surface_type": "PlaneSurface",
+            "min_mm": [
+              0,
+              -2,
+              6
+            ],
+            "max_mm": [
+              0,
+              2.000000000000001,
+              17
+            ]
+          }
+        ]
+      },
+      "artifact_sha256": "ebd84ae9ac1bca14df6c07ff1eeadeb08a2c4e6751a4b0832e217bd054e815ed"
+    }
+  ],
+  "cleanup": "All three owned CAD processes closed after the saved test documents were closed."
+}

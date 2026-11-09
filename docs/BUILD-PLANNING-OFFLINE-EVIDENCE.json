@@ -1,0 +1,629 @@
+{
+  "schema_version": 1,
+  "scope": "Реальные сеансы Codex с доступом к каталогу MCP только на чтение. Без подключения к T-FLEX. Три одинаковые задачи на модель и режим, каждый ответ получен в новом чате.",
+  "method": "Сравниваются итоговый порядок ID операций либо обоснованное уточнение. Время включает модель и вызовы MCP, исключает запуск сеанса. В режиме unified явно предлагается начать с нового поиска. Одно наблюдение на задачу и режим.",
+  "limits": "План не содержит фактических ссылок и не подтверждает геометрию. Нельзя делать статистический вывод о времени на одном повторе.",
+  "observations": [
+    {
+      "phase": "legacy_catalogue",
+      "run": {
+        "mode": "read_only_catalogue_no_cad",
+        "catalogue": "legacy",
+        "model": "gpt-6.1-sol",
+        "effort": "medium",
+        "passed": 3,
+        "total": 3,
+        "elapsed_s": 42.86,
+        "tool_calls": 13,
+        "cases": [
+          {
+            "case": "offset_bore",
+            "elapsed_s": 9.906,
+            "tools": [
+              "tflex_find_recipes",
+              "tflex_describe_operations"
+            ],
+            "tool_calls": 2,
+            "accepted_steps": [
+              [
+                "create_cylinder",
+                "boolean"
+              ],
+              [
+                "create_circle_profile",
+                "extrude",
+                "boolean"
+              ],
+              [
+                "create_circle_profile",
+                "extrude",
+                "transform_operation",
+                "boolean"
+              ]
+            ],
+            "required_missing": [],
+            "actual": {
+              "decision": "plan",
+              "steps": [
+                "create_cylinder",
+                "boolean"
+              ],
+              "missing": []
+            },
+            "passed": true
+          },
+          {
+            "case": "inclined_rib",
+            "elapsed_s": 18.735,
+            "tools": [
+              "tflex_find_recipes",
+              "tflex_describe_recipe",
+              "tflex_describe_recipe",
+              "tflex_find_operations",
+              "tflex_find_operations",
+              "tflex_find_operations",
+              "tflex_find_operations",
+              "tflex_describe_operations"
+            ],
+            "tool_calls": 8,
+            "accepted_steps": [
+              [
+                "create_polygon_profile",
+                "extrude",
+                "transform_operation",
+                "boolean"
+              ]
+            ],
+            "required_missing": [],
+            "actual": {
+              "decision": "plan",
+              "steps": [
+                "create_polygon_profile",
+                "extrude",
+                "transform_operation",
+                "boolean"
+              ],
+              "missing": []
+            },
+            "passed": true
+          },
+          {
+            "case": "blind_depth",
+            "elapsed_s": 14.219,
+            "tools": [
+              "tflex_find_operations",
+              "tflex_find_operations",
+              "tflex_describe_operation"
+            ],
+            "tool_calls": 3,
+            "accepted_steps": [],
+            "required_missing": [
+              "depth_mm"
+            ],
+            "actual": {
+              "decision": "clarify",
+              "steps": [],
+              "missing": [
+                "depth_mm"
+              ]
+            },
+            "passed": true
+          }
+        ]
+      }
+    },
+    {
+      "phase": "unified_before_derived_inputs_fix",
+      "run": {
+        "mode": "read_only_catalogue_no_cad",
+        "catalogue": "routes",
+        "model": "gpt-6.1-sol",
+        "effort": "medium",
+        "passed": 3,
+        "total": 3,
+        "elapsed_s": 49.343,
+        "tool_calls": 8,
+        "cases": [
+          {
+            "case": "offset_bore",
+            "elapsed_s": 11.062,
+            "tools": [
+              "tflex_find_build_routes",
+              "tflex_describe_operations"
+            ],
+            "tool_calls": 2,
+            "accepted_steps": [
+              [
+                "create_cylinder",
+                "boolean"
+              ],
+              [
+                "create_circle_profile",
+                "extrude",
+                "boolean"
+              ],
+              [
+                "create_circle_profile",
+                "extrude",
+                "transform_operation",
+                "boolean"
+              ]
+            ],
+            "required_missing": [],
+            "actual": {
+              "decision": "plan",
+              "steps": [
+                "create_cylinder",
+                "boolean"
+              ],
+              "missing": []
+            },
+            "passed": true
+          },
+          {
+            "case": "inclined_rib",
+            "elapsed_s": 19.5,
+            "tools": [
+              "tflex_find_build_routes",
+              "tflex_describe_recipe",
+              "tflex_describe_operations",
+              "tflex_describe_operations"
+            ],
+            "tool_calls": 4,
+            "accepted_steps": [
+              [
+                "create_polygon_profile",
+                "extrude",
+                "transform_operation",
+                "boolean"
+              ]
+            ],
+            "required_missing": [],
+            "actual": {
+              "decision": "plan",
+              "steps": [
+                "create_polygon_profile",
+                "extrude",
+                "transform_operation",
+                "boolean"
+              ],
+              "missing": []
+            },
+            "passed": true
+          },
+          {
+            "case": "blind_depth",
+            "elapsed_s": 18.781,
+            "tools": [
+              "tflex_find_build_routes",
+              "tflex_describe_operation"
+            ],
+            "tool_calls": 2,
+            "accepted_steps": [],
+            "required_missing": [
+              "depth_mm"
+            ],
+            "actual": {
+              "decision": "clarify",
+              "steps": [],
+              "missing": [
+                "depth_mm"
+              ]
+            },
+            "passed": true
+          }
+        ]
+      }
+    },
+    {
+      "phase": "unified_after_derived_inputs_fix",
+      "run": {
+        "mode": "read_only_catalogue_no_cad",
+        "assessment": "operation_order_or_clarification",
+        "catalogue": "routes",
+        "model": "gpt-6.1-sol",
+        "effort": "medium",
+        "passed": 3,
+        "total": 3,
+        "elapsed_s": 49.548,
+        "tool_calls": 8,
+        "cases": [
+          {
+            "case": "offset_bore",
+            "elapsed_s": 16.766,
+            "tools": [
+              "tflex_find_build_routes",
+              "tflex_find_build_routes",
+              "tflex_describe_operations"
+            ],
+            "tool_calls": 3,
+            "accepted_steps": [
+              [
+                "create_cylinder",
+                "boolean"
+              ],
+              [
+                "create_circle_profile",
+                "extrude",
+                "boolean"
+              ],
+              [
+                "create_circle_profile",
+                "extrude",
+                "transform_operation",
+                "boolean"
+              ]
+            ],
+            "required_missing": [],
+            "actual": {
+              "decision": "plan",
+              "steps": [
+                "create_cylinder",
+                "boolean"
+              ],
+              "missing": []
+            },
+            "passed": true
+          },
+          {
+            "case": "inclined_rib",
+            "elapsed_s": 20.969,
+            "tools": [
+              "tflex_find_build_routes",
+              "tflex_describe_recipe",
+              "tflex_describe_operations"
+            ],
+            "tool_calls": 3,
+            "accepted_steps": [
+              [
+                "create_polygon_profile",
+                "extrude",
+                "transform_operation",
+                "boolean"
+              ]
+            ],
+            "required_missing": [],
+            "actual": {
+              "decision": "plan",
+              "steps": [
+                "create_polygon_profile",
+                "extrude",
+                "transform_operation",
+                "boolean"
+              ],
+              "missing": []
+            },
+            "passed": true
+          },
+          {
+            "case": "blind_depth",
+            "elapsed_s": 11.813,
+            "tools": [
+              "tflex_find_build_routes",
+              "tflex_describe_operation"
+            ],
+            "tool_calls": 2,
+            "accepted_steps": [],
+            "required_missing": [
+              "depth_mm"
+            ],
+            "actual": {
+              "decision": "clarify",
+              "steps": [],
+              "missing": [
+                "depth_mm"
+              ]
+            },
+            "passed": true
+          }
+        ]
+      }
+    },
+    {
+      "phase": "legacy_catalogue",
+      "run": {
+        "mode": "read_only_catalogue_no_cad",
+        "catalogue": "legacy",
+        "model": "gpt-6-luna",
+        "effort": "medium",
+        "passed": 3,
+        "total": 3,
+        "elapsed_s": 64.765,
+        "tool_calls": 14,
+        "cases": [
+          {
+            "case": "offset_bore",
+            "elapsed_s": 10.156,
+            "tools": [
+              "tflex_find_operations",
+              "tflex_find_operations",
+              "tflex_describe_operations"
+            ],
+            "tool_calls": 3,
+            "accepted_steps": [
+              [
+                "create_cylinder",
+                "boolean"
+              ],
+              [
+                "create_circle_profile",
+                "extrude",
+                "boolean"
+              ],
+              [
+                "create_circle_profile",
+                "extrude",
+                "transform_operation",
+                "boolean"
+              ]
+            ],
+            "required_missing": [],
+            "actual": {
+              "decision": "plan",
+              "steps": [
+                "create_cylinder",
+                "boolean"
+              ],
+              "missing": []
+            },
+            "passed": true
+          },
+          {
+            "case": "inclined_rib",
+            "elapsed_s": 37.969,
+            "tools": [
+              "tflex_find_recipes",
+              "tflex_describe_recipe",
+              "tflex_describe_operations",
+              "tflex_find_operations",
+              "tflex_find_operations",
+              "tflex_describe_operation"
+            ],
+            "tool_calls": 6,
+            "accepted_steps": [
+              [
+                "create_polygon_profile",
+                "extrude",
+                "transform_operation",
+                "boolean"
+              ]
+            ],
+            "required_missing": [],
+            "actual": {
+              "decision": "plan",
+              "steps": [
+                "create_polygon_profile",
+                "extrude",
+                "transform_operation",
+                "boolean"
+              ],
+              "missing": []
+            },
+            "passed": true
+          },
+          {
+            "case": "blind_depth",
+            "elapsed_s": 16.64,
+            "tools": [
+              "tflex_find_operations",
+              "tflex_find_operations",
+              "tflex_find_recipes",
+              "tflex_describe_recipe",
+              "tflex_describe_operation"
+            ],
+            "tool_calls": 5,
+            "accepted_steps": [],
+            "required_missing": [
+              "depth_mm"
+            ],
+            "actual": {
+              "decision": "clarify",
+              "steps": [],
+              "missing": [
+                "depth_mm"
+              ]
+            },
+            "passed": true
+          }
+        ]
+      }
+    },
+    {
+      "phase": "unified_before_derived_inputs_fix",
+      "run": {
+        "mode": "read_only_catalogue_no_cad",
+        "catalogue": "routes",
+        "model": "gpt-6-luna",
+        "effort": "medium",
+        "passed": 2,
+        "total": 3,
+        "elapsed_s": 32.985,
+        "tool_calls": 3,
+        "cases": [
+          {
+            "case": "offset_bore",
+            "elapsed_s": 7.625,
+            "tools": [
+              "tflex_find_build_routes"
+            ],
+            "tool_calls": 1,
+            "accepted_steps": [
+              [
+                "create_cylinder",
+                "boolean"
+              ],
+              [
+                "create_circle_profile",
+                "extrude",
+                "boolean"
+              ],
+              [
+                "create_circle_profile",
+                "extrude",
+                "transform_operation",
+                "boolean"
+              ]
+            ],
+            "required_missing": [],
+            "actual": {
+              "decision": "clarify",
+              "steps": [],
+              "missing": [
+                "center_mm",
+                "height_mm"
+              ]
+            },
+            "passed": false
+          },
+          {
+            "case": "inclined_rib",
+            "elapsed_s": 16.813,
+            "tools": [
+              "tflex_find_build_routes"
+            ],
+            "tool_calls": 1,
+            "accepted_steps": [
+              [
+                "create_polygon_profile",
+                "extrude",
+                "transform_operation",
+                "boolean"
+              ]
+            ],
+            "required_missing": [],
+            "actual": {
+              "decision": "plan",
+              "steps": [
+                "create_polygon_profile",
+                "extrude",
+                "transform_operation",
+                "boolean"
+              ],
+              "missing": []
+            },
+            "passed": true
+          },
+          {
+            "case": "blind_depth",
+            "elapsed_s": 8.547,
+            "tools": [
+              "tflex_find_build_routes"
+            ],
+            "tool_calls": 1,
+            "accepted_steps": [],
+            "required_missing": [
+              "depth_mm"
+            ],
+            "actual": {
+              "decision": "clarify",
+              "steps": [],
+              "missing": [
+                "depth_mm"
+              ]
+            },
+            "passed": true
+          }
+        ]
+      }
+    },
+    {
+      "phase": "unified_after_derived_inputs_fix",
+      "run": {
+        "mode": "read_only_catalogue_no_cad",
+        "assessment": "operation_order_or_clarification",
+        "catalogue": "routes",
+        "model": "gpt-6-luna",
+        "effort": "medium",
+        "passed": 2,
+        "total": 3,
+        "elapsed_s": 32.517,
+        "tool_calls": 4,
+        "cases": [
+          {
+            "case": "offset_bore",
+            "elapsed_s": 14.86,
+            "tools": [
+              "tflex_find_build_routes",
+              "tflex_find_build_routes"
+            ],
+            "tool_calls": 2,
+            "accepted_steps": [
+              [
+                "create_cylinder",
+                "boolean"
+              ],
+              [
+                "create_circle_profile",
+                "extrude",
+                "boolean"
+              ],
+              [
+                "create_circle_profile",
+                "extrude",
+                "transform_operation",
+                "boolean"
+              ]
+            ],
+            "required_missing": [],
+            "actual": {
+              "decision": "plan",
+              "steps": [
+                "create_cylinder",
+                "boolean"
+              ],
+              "missing": []
+            },
+            "passed": true
+          },
+          {
+            "case": "inclined_rib",
+            "elapsed_s": 9.094,
+            "tools": [
+              "tflex_find_build_routes"
+            ],
+            "tool_calls": 1,
+            "accepted_steps": [
+              [
+                "create_polygon_profile",
+                "extrude",
+                "transform_operation",
+                "boolean"
+              ]
+            ],
+            "required_missing": [],
+            "actual": {
+              "decision": "clarify",
+              "steps": [],
+              "missing": [
+                "extrude_symmetric_mode_supported",
+                "extrude_merge_mode_supported",
+                "top_plane_xz_orientation_supported"
+              ]
+            },
+            "passed": false
+          },
+          {
+            "case": "blind_depth",
+            "elapsed_s": 8.563,
+            "tools": [
+              "tflex_find_build_routes"
+            ],
+            "tool_calls": 1,
+            "accepted_steps": [],
+            "required_missing": [
+              "depth_mm"
+            ],
+            "actual": {
+              "decision": "clarify",
+              "steps": [],
+              "missing": [
+                "depth_mm"
+              ]
+            },
+            "passed": true
+          }
+        ]
+      }
+    }
+  ]
+}

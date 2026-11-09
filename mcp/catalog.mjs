@@ -67,12 +67,12 @@ const booleanOp=operations.find(o=>o.id==='boolean');
 booleanOp.inputSchema.required=['target_ref','type'];
 booleanOp.inputSchema.properties.tool_refs={type:'array',minItems:1,maxItems:16,items:reference,description:'Один или несколько инструментов в едином Subtract, все в том же документе и ревизии. Передать только tool_ref ИЛИ tool_refs. Для внутренней физической резьбы: [винтовой резец, цилиндр отверстия] одновременно; последовательный вложенный Boolean в испытаниях вернул пустое тело.'};
 booleanOp.limitations.push('tool_refs поддерживается только для единого Subtract. Нативно испытана пара инструментов отверстие+винтовой резец; произвольные наборы не объявлены проверенными. measurements.tools.before описывает каждый инструмент отдельно; legacy expected.volume_delta_mm3 относится ко всей модели.');
-booleanOp.construction_patterns=[{id:'offset_bore',title:'Отверстие в заданной точке',steps:['create_cylinder','boolean'],rules:['Создать цилиндр-инструмент с нужным диаметром, центром и длиной.','Выполнить Subtract из выбранного тела; встроенная hole предназначена только для центра габаритов.']},{id:'stepped_bore',title:'Ступенчатое отверстие / ступенчатая расточка (counterbore)',steps:['create_cylinder','boolean','create_cylinder','boolean'],rules:['Вычесть сквозной цилиндр малого диаметра и соосный цилиндр расточки. Для центральной ступени вдоль мировой оси подходит hole с mode=blind, если центр габаритов совпадает с осью.','Для цилиндра, занимающего интервал от Ztop-h до Ztop, его центр равен Ztop-h/2. При добавлении запаса снаружи пересчитайте центр так, чтобы нижняя плоскость инструмента осталась на Ztop-h.','После вычитания проверьте границы обеих цилиндрических граней и плоскость уступа на Ztop-h. Проверьте итоговый объём с учётом пересечения двух вырезов.']},{id:'internal_channel',title:'Внутренний прямоугольный канал',steps:['create_block','boolean'],rules:['Создать блок-инструмент шириной b, высотой h и центром Z=отметка_дна+h/2.','Вычесть блок; пересечение с отверстиями задаёт открытые выходы канала.']}];
+booleanOp.construction_patterns=[{id:'offset_bore',title:'Отверстие в заданной точке / смещённое отверстие (offset hole)',steps:['create_cylinder','boolean'],rules:['Создать цилиндр-инструмент с нужным диаметром, центром и длиной.','Выполнить Subtract из выбранного тела; встроенная hole предназначена только для центра габаритов.']},{id:'stepped_bore',title:'Ступенчатое отверстие / ступенчатая расточка (counterbore)',steps:['create_cylinder','boolean','create_cylinder','boolean'],rules:['Вычесть сквозной цилиндр малого диаметра и соосный цилиндр расточки. Для центральной ступени вдоль мировой оси подходит hole с mode=blind, если центр габаритов совпадает с осью.','Для цилиндра, занимающего интервал от Ztop-h до Ztop, его центр равен Ztop-h/2. При добавлении запаса снаружи пересчитайте центр так, чтобы нижняя плоскость инструмента осталась на Ztop-h.','После вычитания проверьте границы обеих цилиндрических граней и плоскость уступа на Ztop-h. Проверьте итоговый объём с учётом пересечения двух вырезов.']},{id:'internal_channel',title:'Внутренний прямоугольный канал',steps:['create_block','boolean'],rules:['Создать блок-инструмент шириной b, высотой h и центром Z=отметка_дна+h/2.','Вычесть блок; пересечение с отверстиями задаёт открытые выходы канала.']}];
 
 const transform=operations.find(o=>o.id==='transform_operation');
 transform.status='implemented_partially_verified';
 transform.verification={evidence:'docs/SUPPORT-EVIDENCE.json',scope:'Поворот треугольного тела вокруг X на +90° и перенос [0,5,0] мм; два ребра опоры.',full_parameter_range_verified:false};
-transform.construction_patterns=[{id:'vertical_triangular_rib',title:'Наклонное треугольное ребро жёсткости',steps:['create_polygon_profile','extrude','transform_operation','boolean'],rules:['Задать треугольник в Top, выдавить на толщину ребра.','Для испытанной схемы points_mm=[[-X,-Z]]; затем поворот X=+90° и перенос Y=толщина/2.','Проверить физические min_mm/max_mm отдельного ребра до Unite: толщину, высоту и положение.','Объединить с корпусом, сохраняя закреплённый документ и свежие ссылки.']}];
+transform.construction_patterns=[{id:'vertical_triangular_rib',title:'Наклонное треугольное ребро жёсткости (inclined rib)',steps:['create_polygon_profile','extrude','transform_operation','boolean'],rules:['Задать треугольник в Top, выдавить на толщину ребра.','Для испытанной схемы points_mm=[[-X,-Z]]; затем поворот X=+90° и перенос Y=толщина/2.','Проверить физические min_mm/max_mm отдельного ребра до Unite: толщину, высоту и положение.','Объединить с корпусом, сохраняя закреплённый документ и свежие ссылки.']}];
 polygon.inputSchema.properties.points_mm.description='Локальные вершины Top [u,v], мм. На установленной CAD 17 в выполненных построениях глобальные X=-u, Y=-v; для XY используйте [-X,-Y]. Для другой плоскости/версии подтвердить ориентацию.';
 polygon.limitations.push('Ориентация обеих осей Top подтверждена построением несимметричного по Y профиля ребра; это не правило для остальных рабочих плоскостей.');
 
@@ -99,7 +99,7 @@ operations.splice(0,operations.length,...enrichParameterGuidance(operations));
 export function findOperations({query='',group,status,limit=20}={}) {
   const words=String(query).toLocaleLowerCase('ru').split(/\s+/).filter(Boolean);
   const matches=operations.filter(x=>(!group||x.group===group)&&(!status||x.status===status)&&words.every(w=>JSON.stringify(x).toLocaleLowerCase('ru').includes(w)));
-  const summaries=matches.slice(0,Math.max(1,Math.min(100,Number(limit)||20))).map(operation=>{
+  const summaries=matches.map(operation=>{
     const {id,title,group,purpose,status,mutates,guidance}=operation;
     const summary={id,title,group,purpose,status,mutates,when_to_use:guidance?.when_to_use,next_actions:guidance?.next_actions};
     const patterns=(operation.construction_patterns||[]).filter(pattern=>{
@@ -111,7 +111,8 @@ export function findOperations({query='',group,status,limit=20}={}) {
     }));
     return summary;
   });
-  return {status:'succeeded',total:matches.length,operations:summaries};
+  summaries.sort((a,b)=>Number(Boolean(b.matching_patterns))-Number(Boolean(a.matching_patterns)));
+  return {status:'succeeded',total:matches.length,operations:summaries.slice(0,Math.max(1,Math.min(100,Number(limit)||20)))};
 }
 export function describeOperation(id) {
   const found=operations.find(o=>o.id===id);if(!found)throw new Error('UNKNOWN_OPERATION: '+id);return structuredClone(found);

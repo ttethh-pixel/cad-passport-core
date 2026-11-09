@@ -1,0 +1,350 @@
+{
+  "scope": "Isolated candidate stored and previewed via MCP. Two parameter sets were executed as individual typed operations in independent owned CAD instances; native solid and bore bounds were checked before saving and after reopening. Direct recipe execution was rejected in both cases.",
+  "status": "passed",
+  "candidate": "cube_blind_bore",
+  "source_sha256": "cf1fc14fed1a480aaf0c7f21ab513644c012343b6741a790278f6195941ec6fa",
+  "direct_run_allowed": false,
+  "report_sha256": "8189F23DC880ADD17DD0AB7D645F924147263690866C52A74DF2EFF70E887E50",
+  "cases": [
+    {
+      "parameters": {
+        "size_mm": 5,
+        "diameter_mm": 2,
+        "depth_mm": 2,
+        "volume_mm3": 118.7168146928204
+      },
+      "bridge_sha256": "46585216B802C9B1105D0D023344D54762DBC4942EA1B4EDEFD0D35FF506305C",
+      "before": {
+        "measurement": {
+          "units": "mm",
+          "volume_units": "mm3",
+          "body_count": 1,
+          "volume_mm3": 118.71681469282045,
+          "min_mm": [
+            -2.5,
+            -2.5,
+            -2.5
+          ],
+          "max_mm": [
+            2.5,
+            2.5,
+            2.5
+          ],
+          "size_mm": [
+            5,
+            5,
+            5
+          ],
+          "valid": true,
+          "geometry_diagnostics": [],
+          "scope": "model",
+          "result_kind": "solid",
+          "selection": "top_level_operations"
+        },
+        "bore_bounds": {
+          "min_mm": [
+            -1,
+            -1,
+            0.5
+          ],
+          "max_mm": [
+            1,
+            1,
+            2.5
+          ]
+        }
+      },
+      "reopened": {
+        "measurement": {
+          "units": "mm",
+          "volume_units": "mm3",
+          "body_count": 1,
+          "volume_mm3": 118.71681469282045,
+          "min_mm": [
+            -2.5,
+            -2.5,
+            -2.5
+          ],
+          "max_mm": [
+            2.5,
+            2.5,
+            2.5
+          ],
+          "size_mm": [
+            5,
+            5,
+            5
+          ],
+          "valid": true,
+          "geometry_diagnostics": [],
+          "scope": "model",
+          "result_kind": "solid",
+          "selection": "top_level_operations"
+        },
+        "bore_bounds": {
+          "min_mm": [
+            -1,
+            -1,
+            0.5
+          ],
+          "max_mm": [
+            1,
+            1,
+            2.5
+          ]
+        }
+      },
+      "artifact_sha256": "ac26bf136dbb955313888eb8df83bdfb3c19c8461aaeb44df9af56b7c385e11a"
+    },
+    {
+      "parameters": {
+        "size_mm": 8,
+        "diameter_mm": 4,
+        "depth_mm": 3,
+        "volume_mm3": 474.3008881569225
+      },
+      "bridge_sha256": "46585216B802C9B1105D0D023344D54762DBC4942EA1B4EDEFD0D35FF506305C",
+      "before": {
+        "measurement": {
+          "units": "mm",
+          "volume_units": "mm3",
+          "body_count": 1,
+          "volume_mm3": 474.3008881569226,
+          "min_mm": [
+            -4,
+            -4,
+            -4
+          ],
+          "max_mm": [
+            4,
+            4,
+            4
+          ],
+          "size_mm": [
+            8,
+            8,
+            8
+          ],
+          "valid": true,
+          "geometry_diagnostics": [],
+          "scope": "model",
+          "result_kind": "solid",
+          "selection": "top_level_operations"
+        },
+        "bore_bounds": {
+          "min_mm": [
+            -2,
+            -2,
+            1
+          ],
+          "max_mm": [
+            2,
+            2,
+            4
+          ]
+        }
+      },
+      "reopened": {
+        "measurement": {
+          "units": "mm",
+          "volume_units": "mm3",
+          "body_count": 1,
+          "volume_mm3": 474.3008881569226,
+          "min_mm": [
+            -4,
+            -4,
+            -4
+          ],
+          "max_mm": [
+            4,
+            4,
+            4
+          ],
+          "size_mm": [
+            8,
+            8,
+            8
+          ],
+          "valid": true,
+          "geometry_diagnostics": [],
+          "scope": "model",
+          "result_kind": "solid",
+          "selection": "top_level_operations"
+        },
+        "bore_bounds": {
+          "min_mm": [
+            -2,
+            -2,
+            1
+          ],
+          "max_mm": [
+            2,
+            2,
+            4
+          ]
+        }
+      },
+      "artifact_sha256": "7ff262a4f30bfbd4334e0c010b78ecb4496429b8639001d18aee32b80b8fd5f6"
+    }
+  ],
+  "source_v2": {
+    "status": "passed",
+    "source_version": 2,
+    "source_sha256": "75c15fe27085bac243dd050e9a8fdc7d60717311944d8b0824070dd7b7e1e035",
+    "schema_bound_to_source": true,
+    "direct_run_allowed": false,
+    "report_sha256": "CD8A07F28DEE3FC74E7EF6B6BFB67985486CBA4D4878B6DCCD5D70226A595936",
+    "cases": [
+      {
+        "parameters": {
+          "size_mm": 5,
+          "diameter_mm": 2,
+          "depth_mm": 2,
+          "volume_mm3": 118.7168146928204
+        },
+        "instance_id": "25604-639298561441327118",
+        "bridge_sha256": "46585216B802C9B1105D0D023344D54762DBC4942EA1B4EDEFD0D35FF506305C",
+        "bounds": {
+          "min_mm": [
+            -1,
+            -1,
+            0.5
+          ],
+          "max_mm": [
+            1,
+            1,
+            2.5
+          ]
+        },
+        "before": {
+          "units": "mm",
+          "volume_units": "mm3",
+          "body_count": 1,
+          "volume_mm3": 118.71681469282045,
+          "min_mm": [
+            -2.5,
+            -2.5,
+            -2.5
+          ],
+          "max_mm": [
+            2.5,
+            2.5,
+            2.5
+          ],
+          "size_mm": [
+            5,
+            5,
+            5
+          ],
+          "valid": true,
+          "geometry_diagnostics": [],
+          "scope": "model",
+          "result_kind": "solid",
+          "selection": "top_level_operations"
+        },
+        "after": {
+          "units": "mm",
+          "volume_units": "mm3",
+          "body_count": 1,
+          "volume_mm3": 118.71681469282044,
+          "min_mm": [
+            -2.5,
+            -2.5,
+            -2.5
+          ],
+          "max_mm": [
+            2.5,
+            2.5,
+            2.5
+          ],
+          "size_mm": [
+            5,
+            5,
+            5
+          ],
+          "valid": true,
+          "geometry_diagnostics": [],
+          "scope": "model",
+          "result_kind": "solid",
+          "selection": "top_level_operations"
+        },
+        "artifact_sha256": "80952714a8cf3a39d8fdb15f6aef1bf64041504b640e340526c80d0d9815301f"
+      },
+      {
+        "parameters": {
+          "size_mm": 8,
+          "diameter_mm": 4,
+          "depth_mm": 3,
+          "volume_mm3": 474.3008881569225
+        },
+        "instance_id": "5824-639298561547665142",
+        "bridge_sha256": "46585216B802C9B1105D0D023344D54762DBC4942EA1B4EDEFD0D35FF506305C",
+        "bounds": {
+          "min_mm": [
+            -2,
+            -2,
+            1
+          ],
+          "max_mm": [
+            2,
+            2,
+            4
+          ]
+        },
+        "before": {
+          "units": "mm",
+          "volume_units": "mm3",
+          "body_count": 1,
+          "volume_mm3": 474.3008881569226,
+          "min_mm": [
+            -4,
+            -4,
+            -4
+          ],
+          "max_mm": [
+            4,
+            4,
+            4
+          ],
+          "size_mm": [
+            8,
+            8,
+            8
+          ],
+          "valid": true,
+          "geometry_diagnostics": [],
+          "scope": "model",
+          "result_kind": "solid",
+          "selection": "top_level_operations"
+        },
+        "after": {
+          "units": "mm",
+          "volume_units": "mm3",
+          "body_count": 1,
+          "volume_mm3": 474.3008881569226,
+          "min_mm": [
+            -4,
+            -4,
+            -4
+          ],
+          "max_mm": [
+            4,
+            4,
+            4
+          ],
+          "size_mm": [
+            8,
+            8,
+            8
+          ],
+          "valid": true,
+          "geometry_diagnostics": [],
+          "scope": "model",
+          "result_kind": "solid",
+          "selection": "top_level_operations"
+        },
+        "artifact_sha256": "92c78a8a7efa923a6297d9995a636433bd4d3026f1a51cafac1f819454da4c0b"
+      }
+    ]
+  }
+}

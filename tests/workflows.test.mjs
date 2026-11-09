@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {mkdtemp,writeFile} from 'node:fs/promises';
+import {mkdtemp,readFile,writeFile} from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
 import {saveCandidate,promoteCandidate} from '../mcp/recipes.mjs';
@@ -65,4 +65,30 @@ test('candidate preview keeps construction reference kinds and rejects changed s
   assert.deepEqual(preview.steps[1].args.profile_workplane_ref,{$step:'plane'});
   await writeFile(path.join(root,'candidates',name,'source.cs'),'{}');
   await assert.rejects(previewWorkflowCandidate(name,{},root),/NOT_AVAILABLE/);
+});
+test('new workflow schema is covered by the source hash used for preview and review',async()=>{
+  const root=await mkdtemp(path.join(os.tmpdir(),'tflex-workflows-'));
+  const name='schema_integrity';
+  const row=await saveWorkflowCandidate({name,title:'Куб и отверстие',inputSchema:schema,steps},root);
+  const folder=path.join(root,'candidates',name);
+  const sourcePath=path.join(folder,'source.cs');
+  const source=JSON.parse(await readFile(sourcePath,'utf8'));
+  assert.equal(source.version,2);
+  assert.deepEqual(source.inputSchema,schema);
+  const metadataPath=path.join(folder,'recipe.json');
+  const metadata=JSON.parse(await readFile(metadataPath,'utf8'));
+  metadata.metadata.inputSchema={type:'object',additionalProperties:true};
+  await writeFile(metadataPath,JSON.stringify(metadata));
+  await assert.rejects(previewWorkflowCandidate(name,{size:5,extra:1},root),/unknown field/);
+  assert.equal((await previewWorkflowCandidate(name,{size:5},root)).source_sha256,row.source_sha256);
+  const evidencePath=path.join(root,'proof.json');
+  await writeFile(evidencePath,JSON.stringify({status:'passed',source_sha256:row.source_sha256,
+    checks:[{passed:true}],tflex_version:'17.1.33',run_id:'unit-test'}));
+  await promoteCandidate(name,{reviewer:'test reviewer',evidencePath},root);
+  assert.equal((await loadWorkflow(name,{size:5},root)).steps[0].args.x_mm,5);
+  await assert.rejects(loadWorkflow(name,{size:5,extra:1},root),/unknown field/);
+  source.inputSchema.properties.size.exclusiveMinimum=1;
+  await writeFile(sourcePath,JSON.stringify(source));
+  await assert.rejects(previewWorkflowCandidate(name,{size:5},root),/NOT_AVAILABLE/);
+  await assert.rejects(promoteCandidate(name,{reviewer:'reviewer',evidencePath:'unused.json'},root),/Source changed/);
 });
