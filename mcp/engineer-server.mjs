@@ -23,6 +23,7 @@ const data=process.env.TFLEX_ASSISTANT_DATA || path.join(process.env.LOCALAPPDAT
 const object={type:'object',additionalProperties:false};
 const text={type:'string'};
 const xyz={type:'array',items:{type:'number'},minItems:3,maxItems:3};
+const worldBounds={...object,properties:{min_mm:xyz,max_mm:xyz,tolerance_mm:{type:'number',minimum:0,default:.001}},required:['min_mm','max_mm']};
 const tool=(name,description,properties={},required=[],read=true)=>({name,description,inputSchema:{...object,properties,required},annotations:{readOnlyHint:read,destructiveHint:!read,idempotentHint:read}});
 const tools=[
   tool('tflex_get_building_instructions','Получить правила построения T-FLEX для модели. Вызовите один раз за сеанс, если клиент не передал instructions при подключении. Включает выбор рецепта, ссылки и проверку результата.'),
@@ -43,9 +44,9 @@ const tools=[
   ...threadToolDefinitions,
   tool('tflex_run','Выполнить описанную операцию. Новый UUID v4 на мутацию. Повтор UUID не строит повторно. После timeout сначала status/reconcile.',{id:text,args:{type:'object'},operation_id:{type:'string',format:'uuid'},document_id:text,expected_revision:{type:'integer',minimum:0}},['id','args','operation_id'],false),
   tool('tflex_measure','Измерить реальные итоговые тела или выбранную операцию: мм, мм³, число тел, габариты.',{target_ref:{type:'object'}}),
-  tool('tflex_list_edges','Список рёбер для скруглений и фасок. Если известны мировые границы ребра, передайте bounds с min_mm и max_mm. Фильтр возвращает все совпадения в допуске; для одной кромки проверьте matched_count=1.',{target_ref:{type:'object'},bounds:{...object,properties:{min_mm:xyz,max_mm:xyz,tolerance_mm:{type:'number',minimum:0,default:.001}},required:['min_mm','max_mm']}},['target_ref']),
+  tool('tflex_list_edges','Список рёбер для скруглений и фасок. Если известны мировые границы ребра, передайте bounds с min_mm и max_mm. Фильтр возвращает все совпадения в допуске; для одной кромки проверьте matched_count=1.',{target_ref:{type:'object'},bounds:worldBounds},['target_ref']),
   tool('tflex_inspect_helix','Измерить фактические BRep-рёбра винтового тела, направление, шаг и отклонения от явно переданного профиля. Нужна свежая ссылка; документ и геометрия не изменяются. Выборочная проверка не является гарантией между отсчётами.',{target_ref:{type:'object'},construction:{type:'object'}},['target_ref','construction']),
-  tool('tflex_list_faces','Получить ссылки граней операции; ссылки действуют только в текущей ревизии.',{target_ref:{type:'object'}},['target_ref']),
+  tool('tflex_list_faces','Получить грани по свежей ссылке. Можно отфильтровать по мировым границам bounds и точному типу surface_type, например CylinderSurface или PlaneSurface. Фильтр возвращает все совпадения и matched_count.',{target_ref:{type:'object'},bounds:worldBounds,surface_type:text},['target_ref']),
   tool('tflex_operation_status','Узнать исход мутации по UUID, включая записи до разрыва связи.',{operation_id:text},['operation_id']),
   tool('tflex_operation_reconcile','Прочитать статус и актуальную модель после тайм-аута. Не повторяет изменение.',{operation_id:text},['operation_id']),
   tool('tflex_operation_cancel','Остановить workflow после текущей CAD-операции. Уже выполненные шаги сохраняются; текущая операция не прерывается.',{operation_id:text},['operation_id'],false),
@@ -209,20 +210,24 @@ async function call(name,a={}){
   if(name==='tflex_operation_status')return status(a.operation_id);
   if(name==='tflex_operation_reconcile')return status(a.operation_id,true);
   if(name==='tflex_operation_cancel'){if(!uuid.test(a.operation_id||''))throw Error('UUID v4 required');cancellations.add(a.operation_id);return {status:'succeeded',operation_id:a.operation_id,note:'Запрос принят. Текущая CAD-операция не прерывается; workflow остановится перед следующим шагом.'};}
-  if(name==='tflex_list_edges'){
+  if(name==='tflex_list_edges'||name==='tflex_list_faces'){
     const {target_ref,bounds}=a;
-    if(bounds===undefined)return post({action:'edges',target_ref});
+    const kind=name==='tflex_list_edges'?'edges':'faces';
+    const surfaceType=kind==='faces'?a.surface_type:undefined;
+    if(bounds===undefined&&surfaceType===undefined)return post({action:kind,target_ref});
     const validXYZ=value=>Array.isArray(value)&&value.length===3&&value.every(Number.isFinite);
     const {min_mm,max_mm,tolerance_mm=.001}=bounds||{};
-    if(!validXYZ(min_mm)||!validXYZ(max_mm)||min_mm.some((min,i)=>min>max_mm[i])||
-       !Number.isFinite(tolerance_mm)||tolerance_mm<0)throw Error('bounds requires ordered finite min_mm/max_mm and nonnegative tolerance_mm');
-    const result=await post({action:'edges',target_ref});
+    if(bounds!==undefined&&(!validXYZ(min_mm)||!validXYZ(max_mm)||min_mm.some((min,i)=>min>max_mm[i])||
+       !Number.isFinite(tolerance_mm)||tolerance_mm<0))throw Error('bounds requires ordered finite min_mm/max_mm and nonnegative tolerance_mm');
+    if(surfaceType!==undefined&&(typeof surfaceType!=='string'||!surfaceType.trim()))throw Error('surface_type must be a nonempty string');
+    const result=await post({action:kind,target_ref});
     if(result.status!=='succeeded')return result;
     const near=(actual,expected)=>validXYZ(actual)&&actual.every((value,i)=>Math.abs(value-expected[i])<=tolerance_mm);
-    const edges=result.edges.filter(edge=>near(edge.min_mm,min_mm)&&near(edge.max_mm,max_mm));
-    return {...result,edges,total_edges:result.edges.length,matched_count:edges.length};
+    const matches=result[kind].filter(item=>(surfaceType===undefined||item.surface_type===surfaceType)&&
+      (bounds===undefined||(near(item.min_mm,min_mm)&&near(item.max_mm,max_mm))));
+    return {...result,[kind]:matches,['total_'+kind]:result[kind].length,matched_count:matches.length};
   }
-  const actions={tflex_list_documents:'documents',tflex_bind_document:'bind',tflex_get_context:'context',tflex_measure:'measure',tflex_list_faces:'faces',tflex_ui_status:'ui_status'};
+  const actions={tflex_list_documents:'documents',tflex_bind_document:'bind',tflex_get_context:'context',tflex_measure:'measure',tflex_ui_status:'ui_status'};
   if(actions[name])return post({...a,action:actions[name]});
   throw Error('UNKNOWN_TOOL: '+name);
 }

@@ -1,0 +1,46 @@
+{
+  "status": "passed",
+  "bridge_sha256": "46585216B802C9B1105D0D023344D54762DBC4942EA1B4EDEFD0D35FF506305C",
+  "total_faces": 7,
+  "matched_count": 1,
+  "surface_type": "CylinderSurface",
+  "bounds": {
+    "min_mm": [
+      -1,
+      -1,
+      -2.5
+    ],
+    "max_mm": [
+      1,
+      1,
+      2.5
+    ]
+  },
+  "measurement": {
+    "units": "mm",
+    "volume_units": "mm3",
+    "body_count": 1,
+    "volume_mm3": 109.29203673205106,
+    "min_mm": [
+      -2.5,
+      -2.5,
+      -2.5
+    ],
+    "max_mm": [
+      2.5,
+      2.5,
+      2.5
+    ],
+    "size_mm": [
+      5,
+      5,
+      5
+    ],
+    "valid": true,
+    "geometry_diagnostics": [],
+    "scope": "model",
+    "result_kind": "solid",
+    "selection": "top_level_operations"
+  },
+  "scope": "Direct MCP query against the installed CAD bridge. The world bounds and exact native surface type located the cylindrical wall of a 2 mm through bore in a 5 mm cube. A deliberately incorrect axial bound matched no faces."
+}

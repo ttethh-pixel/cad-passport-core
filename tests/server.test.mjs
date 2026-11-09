@@ -39,6 +39,7 @@ async function fixture(t, timeout = 1000) {
       rows.set(args.operation_id, result);
       if (state.delay) await new Promise(resolve => setTimeout(resolve, state.delay));
     } else if (args.action === 'edges') result = {status:'succeeded',edges:state.edges};
+    else if (args.action === 'faces') result = {status:'succeeded',faces:state.faces};
     else if (args.action === 'operation_status') result = rows.get(args.operation_id) || { status: 'not_found' };
     else if (args.action === 'reconcile') result = { status: 'succeeded', operation: rows.get(args.operation_id), context: { document: { document_id: 'doc-1', revision: state.mutations } } };
     else result = { status: 'succeeded', documents: [], document: { document_id: 'doc-1', revision: state.mutations } };
@@ -219,4 +220,21 @@ test('edge bounds preserve fresh references and return all matches without selec
   const before=f.state.requests.length;
   await assert.rejects(c.tool('tflex_list_edges',{target_ref:ref,bounds:{min_mm:max_mm,max_mm:min_mm}}),/ordered finite/);
   assert.equal(f.state.requests.length,before);
+});
+
+test('face lookup combines world bounds and exact native surface type',async t=>{
+  const f=await fixture(t);const c=await f.create();
+  await c.tool('tflex_connect',{process_id:process.pid});
+  const target_ref={kind:'operation',id:1,document_id:'doc-1',revision:3};
+  const bounds={min_mm:[-1,-1,0],max_mm:[1,1,5]};
+  f.state.faces=[
+    {ref:{...target_ref,kind:'face',face_index:0},surface_type:'PlaneSurface',...bounds},
+    {ref:{...target_ref,kind:'face',face_index:1},surface_type:'CylinderSurface',...bounds},
+    {ref:{...target_ref,kind:'face',face_index:2},surface_type:'CylinderSurface',min_mm:[3,3,0],max_mm:[5,5,5]},
+  ];
+  const result=await c.tool('tflex_list_faces',{target_ref,bounds,surface_type:'CylinderSurface'});
+  assert.deepEqual(result,{status:'succeeded',faces:[f.state.faces[1]],total_faces:3,matched_count:1});
+  assert.equal((await c.tool('tflex_list_faces',{target_ref,surface_type:'CylinderSurface'})).matched_count,2);
+  assert.equal((await c.tool('tflex_list_faces',{target_ref,bounds})).matched_count,2);
+  assert.deepEqual(await c.tool('tflex_list_faces',{target_ref}),{status:'succeeded',faces:f.state.faces});
 });
