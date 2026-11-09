@@ -1,0 +1,104 @@
+{
+  "scope": "Real API chat client and installed T-FLEX MCP with a scripted loopback Chat Completions provider. The provider supplied predetermined operations and used live references. No language model inference or external API calls.",
+  "fixture": "RECIPE-DRAWING-FIXTURE.png",
+  "transport": "HTTP SSE with tool arguments split across two deltas",
+  "bridge_sha256": "46585216B802C9B1105D0D023344D54762DBC4942EA1B4EDEFD0D35FF506305C",
+  "report_sha256": "A82038DB6BF70833BB6EFD5EE41C9D493364C2773F45A5F4ECA61C33C8DEB9C3",
+  "image_bytes_verified": true,
+  "local_elapsed_s": 0.672,
+  "tool_calls": [
+    {
+      "tool": "tflex_get_context",
+      "operation": null
+    },
+    {
+      "tool": "tflex_find_recipes",
+      "operation": null
+    },
+    {
+      "tool": "tflex_describe_recipe",
+      "operation": "guide:concave-polygon-extrude:scale-0"
+    },
+    {
+      "tool": "tflex_describe_operation",
+      "operation": "create_polygon_profile"
+    },
+    {
+      "tool": "tflex_run",
+      "operation": "create_polygon_profile"
+    },
+    {
+      "tool": "tflex_run",
+      "operation": "extrude"
+    },
+    {
+      "tool": "tflex_run",
+      "operation": "create_cylinder"
+    },
+    {
+      "tool": "tflex_run",
+      "operation": "boolean"
+    },
+    {
+      "tool": "tflex_measure",
+      "operation": null
+    }
+  ],
+  "mutations": [
+    {
+      "id": "create_polygon_profile",
+      "status": "succeeded",
+      "error": null
+    },
+    {
+      "id": "extrude",
+      "status": "succeeded",
+      "error": null
+    },
+    {
+      "id": "create_cylinder",
+      "status": "succeeded",
+      "error": null
+    },
+    {
+      "id": "boolean",
+      "status": "succeeded",
+      "error": null
+    }
+  ],
+  "recipe_views": [
+    {
+      "id": "guide:concave-polygon-extrude:scale-0",
+      "view": "planning",
+      "payload_bytes": 6841
+    }
+  ],
+  "independent_measurement": {
+    "units": "mm",
+    "volume_units": "mm3",
+    "body_count": 1,
+    "volume_mm3": 5917.805328941536,
+    "min_mm": [
+      0,
+      0,
+      0
+    ],
+    "max_mm": [
+      40,
+      30,
+      8
+    ],
+    "size_mm": [
+      40,
+      30,
+      8
+    ],
+    "valid": true,
+    "geometry_diagnostics": [],
+    "scope": "model",
+    "result_kind": "solid",
+    "selection": "top_level_operations"
+  },
+  "face_oracle": "Expected cylinder and both notch walls matched world bounds",
+  "cleanup": "Saved fixture and closed the owned test document and process"
+}
