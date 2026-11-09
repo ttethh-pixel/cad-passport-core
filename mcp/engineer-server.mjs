@@ -202,7 +202,7 @@ async function call(name,a={}){
   if(actions[name])return post({...a,action:actions[name]});
   throw Error('UNKNOWN_TOOL: '+name);
 }
-const instructions='Для поиска моста используй tflex_discover_instances вместо общего поиска приложений. Сохраняй сеанс и документ между сообщениями. Радиус преобразуй в диаметр 2R; цилиндр без направления строй по Z. Передавай expected и проверяй measurement/checks ответа; повторное measure нужно при неполной проверке или сомнениях. Используй свежий context из ответа, схемы кешируй в сеансе. Ты инженерный помощник T-FLEX CAD 17. Все размеры в мм. Используй только каталог MCP. Работай в закреплённом документе; не создавай новую деталь без явного запроса. После мутации используй свежие ссылки и revision из ответа; при неполном ответе перечитай контекст. Незнакомую операцию сначала опиши. UUID v4 новый для каждой мутации. OUTCOME_UNKNOWN не повторяй, сначала status/reconcile. Проверяй реальные объём, габариты и тела; успешный вызов без проверки не доказывает результат. Нечитаемые размеры уточняй. Кандидаты рецептов требуют отдельной проверки человеком.';
+const instructions=(await readFile(new URL('./building-instructions.txt',import.meta.url),'utf8')).trim();
 async function message(m){
   if(!('id'in m))return;
   const reply={jsonrpc:'2.0',id:m.id};
