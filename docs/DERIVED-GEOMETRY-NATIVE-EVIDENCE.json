@@ -1,0 +1,310 @@
+{
+  "version": 1,
+  "scope": "Native observations in isolated candidate bridges",
+  "baseline_recipes": {
+    "ready": 228,
+    "total": 231
+  },
+  "packages": [
+    {
+      "scope": "mass_center_and_linear_edge_path",
+      "cycles": 8,
+      "checks": 160,
+      "manifest_sha256": "65d95f70dcb5fe9cb2c179de9516d784b914a60a335cec9b94b828194eb1fa24",
+      "chunks": [
+        {
+          "file": "chunk-001.json",
+          "evidence_sha256": "1d020c6b0c4bd89a02fbcec9e6c7a5e5206a15a394f68f8d497c49f96968243d",
+          "loaded_bridge_sha256": "00A18EC1D3DB9C9C6D0C7A93FF9511FA26AB073234C5FA09AA039E55B46F328E",
+          "tflex_version": "17.1.33.0",
+          "checks": 80,
+          "cycles": [
+            {
+              "scene_id": "mass-center-a-independent",
+              "pass": 1,
+              "artifact_sha256": "7f295eb93aef605d1524b8e8ded8d38a9de537f5e85c120b2cd716c9ca3311ee",
+              "source_closed": true,
+              "reopened_closed": true,
+              "before_save": {
+                "point_mm": [
+                  8.333333333333334,
+                  8.333333333333334,
+                  4
+                ]
+              },
+              "after_open": {
+                "point_mm": [
+                  8.333333333333334,
+                  8.333333333333334,
+                  4
+                ]
+              }
+            },
+            {
+              "scene_id": "edge-path-a-independent",
+              "pass": 1,
+              "artifact_sha256": "62d2faf81da02010f13b4e7e395e5e84120e059e7d41f4e209ed66cc698740cd",
+              "source_closed": true,
+              "reopened_closed": true,
+              "before_save": {
+                "length_mm": 13.000000000000002,
+                "wire_count": 1
+              },
+              "after_open": {
+                "length_mm": 13.000000000000002,
+                "wire_count": 1
+              }
+            },
+            {
+              "scene_id": "mass-center-a-independent",
+              "pass": 2,
+              "artifact_sha256": "ca336bf646061743b496e2d3acad365a7ee181da45f0584b34b04f7e0ad6470f",
+              "source_closed": true,
+              "reopened_closed": true,
+              "before_save": {
+                "point_mm": [
+                  8.333333333333334,
+                  8.333333333333334,
+                  4.000000000000001
+                ]
+              },
+              "after_open": {
+                "point_mm": [
+                  8.333333333333334,
+                  8.333333333333334,
+                  4.000000000000001
+                ]
+              }
+            },
+            {
+              "scene_id": "edge-path-a-independent",
+              "pass": 2,
+              "artifact_sha256": "648336d3eec4c2057448aabd984ece7b5896e5db67997b04ecf0c58e8388ad1b",
+              "source_closed": true,
+              "reopened_closed": true,
+              "before_save": {
+                "length_mm": 13.000000000000002,
+                "wire_count": 1
+              },
+              "after_open": {
+                "length_mm": 13.000000000000002,
+                "wire_count": 1
+              }
+            }
+          ]
+        },
+        {
+          "file": "chunk-002.json",
+          "evidence_sha256": "4d9e8e8a4544a0852e11708116625361a7150b265020a33ec19e39679fe8251c",
+          "loaded_bridge_sha256": "00A18EC1D3DB9C9C6D0C7A93FF9511FA26AB073234C5FA09AA039E55B46F328E",
+          "tflex_version": "17.1.33.0",
+          "checks": 80,
+          "cycles": [
+            {
+              "scene_id": "mass-center-b-independent",
+              "pass": 1,
+              "artifact_sha256": "72a7337fee4cca48965ea3ced4a76b7259b02c3e25c8b802d7e9e8b30c304446",
+              "source_closed": true,
+              "reopened_closed": true,
+              "before_save": {
+                "point_mm": [
+                  -0.49999999999999933,
+                  19.5,
+                  29
+                ]
+              },
+              "after_open": {
+                "point_mm": [
+                  -0.49999999999999933,
+                  19.5,
+                  29
+                ]
+              }
+            },
+            {
+              "scene_id": "edge-path-b-independent",
+              "pass": 1,
+              "artifact_sha256": "75b7d5e9903381eda0b78ae0335cd8f62cccfe007fd5523dfdca5c0ec2860f89",
+              "source_closed": true,
+              "reopened_closed": true,
+              "before_save": {
+                "length_mm": 19.500000000000004,
+                "wire_count": 1
+              },
+              "after_open": {
+                "length_mm": 19.500000000000004,
+                "wire_count": 1
+              }
+            },
+            {
+              "scene_id": "mass-center-b-independent",
+              "pass": 2,
+              "artifact_sha256": "d61fa3dfc8e871eba81c6561ece34eb667863439d9d663e368988abb9ea34942",
+              "source_closed": true,
+              "reopened_closed": true,
+              "before_save": {
+                "point_mm": [
+                  -0.49999999999999933,
+                  19.5,
+                  29
+                ]
+              },
+              "after_open": {
+                "point_mm": [
+                  -0.49999999999999933,
+                  19.5,
+                  29
+                ]
+              }
+            },
+            {
+              "scene_id": "edge-path-b-independent",
+              "pass": 2,
+              "artifact_sha256": "015911830b0e7219a90afdcaec76b911b0725fc1280025aefb09a3060ac21b3c",
+              "source_closed": true,
+              "reopened_closed": true,
+              "before_save": {
+                "length_mm": 19.500000000000004,
+                "wire_count": 1
+              },
+              "after_open": {
+                "length_mm": 19.500000000000004,
+                "wire_count": 1
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "scope": "circular_edge_path",
+      "cycles": 6,
+      "checks": 180,
+      "manifest_sha256": "817ab2d0d4fe84e91e24ae789bd8547ed4e76e7ba87b511a95bc92ef09e69f03",
+      "chunks": [
+        {
+          "file": "chunk-001.json",
+          "evidence_sha256": "e2bcdb897009c7ea6f5b7ecbb2832cc9706c439bb206e13ebc9b83a4b7f2f123",
+          "loaded_bridge_sha256": "78507BEFA2981097EE7977DC07EC49B89354847794070CF343352099ACD49232",
+          "tflex_version": "17.1.33.0",
+          "checks": 60,
+          "cycles": [
+            {
+              "scene_id": "edge-path-circular-x",
+              "pass": 1,
+              "artifact_sha256": "4deb1c2960d4a8eb92642fa7d9cc4470d67bc061a03c43850beabdfcc4cb6183",
+              "source_closed": true,
+              "reopened_closed": true,
+              "before_save": {
+                "length_mm": 12.566370614359172,
+                "wire_count": 1
+              },
+              "after_open": {
+                "length_mm": 12.566370614359172,
+                "wire_count": 1
+              }
+            },
+            {
+              "scene_id": "edge-path-circular-x",
+              "pass": 2,
+              "artifact_sha256": "da04a7971255b6c1747e095e4f4d720b4ea233f7e95ba1dfb44a790a0965f8ab",
+              "source_closed": true,
+              "reopened_closed": true,
+              "before_save": {
+                "length_mm": 12.566370614359172,
+                "wire_count": 1
+              },
+              "after_open": {
+                "length_mm": 12.566370614359172,
+                "wire_count": 1
+              }
+            }
+          ]
+        },
+        {
+          "file": "chunk-002.json",
+          "evidence_sha256": "26d0ea9c2b4c1f5cdf5c5726e6c716359aae066e0923ec0f866027707641bef1",
+          "loaded_bridge_sha256": "78507BEFA2981097EE7977DC07EC49B89354847794070CF343352099ACD49232",
+          "tflex_version": "17.1.33.0",
+          "checks": 60,
+          "cycles": [
+            {
+              "scene_id": "edge-path-circular-y",
+              "pass": 1,
+              "artifact_sha256": "ef345bcbb75ae8bbbac832adb468f925c214ebf1189d174162f4b8f150681e57",
+              "source_closed": true,
+              "reopened_closed": true,
+              "before_save": {
+                "length_mm": 18.84955592153876,
+                "wire_count": 1
+              },
+              "after_open": {
+                "length_mm": 18.84955592153876,
+                "wire_count": 1
+              }
+            },
+            {
+              "scene_id": "edge-path-circular-y",
+              "pass": 2,
+              "artifact_sha256": "b02b35abcfef4903eee80d91391b8d835bc8a6a5354bd13e60b85d0f55be21a8",
+              "source_closed": true,
+              "reopened_closed": true,
+              "before_save": {
+                "length_mm": 18.84955592153876,
+                "wire_count": 1
+              },
+              "after_open": {
+                "length_mm": 18.84955592153876,
+                "wire_count": 1
+              }
+            }
+          ]
+        },
+        {
+          "file": "chunk-003.json",
+          "evidence_sha256": "3d539c1acfad7f3a716ad2647e25b095ed0e521645d509d8af2ed2a3dc7cd715",
+          "loaded_bridge_sha256": "78507BEFA2981097EE7977DC07EC49B89354847794070CF343352099ACD49232",
+          "tflex_version": "17.1.33.0",
+          "checks": 60,
+          "cycles": [
+            {
+              "scene_id": "edge-path-circular-z",
+              "pass": 1,
+              "artifact_sha256": "a3a427d1db87bf48ca1434962c11aa45cc5216364022d04f7a9960812ba14158",
+              "source_closed": true,
+              "reopened_closed": true,
+              "before_save": {
+                "length_mm": 25.132741228718345,
+                "wire_count": 1
+              },
+              "after_open": {
+                "length_mm": 25.132741228718345,
+                "wire_count": 1
+              }
+            },
+            {
+              "scene_id": "edge-path-circular-z",
+              "pass": 2,
+              "artifact_sha256": "ebdf414a0175dfa6f7d3cee0ca0067084d7d3e58fb4ec44bb5ccf9cad092af03",
+              "source_closed": true,
+              "reopened_closed": true,
+              "before_save": {
+                "length_mm": 25.132741228718345,
+                "wire_count": 1
+              },
+              "after_open": {
+                "length_mm": 25.132741228718345,
+                "wire_count": 1
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "limitations": [
+    "Face profile area remains unverified.",
+    "Engineering catalog admission and review are separate.",
+    "Top-rim geometry mode remains pending."
+  ]
+}
