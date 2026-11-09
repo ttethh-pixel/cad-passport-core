@@ -237,7 +237,7 @@ class App(tk.Tk):
 
     def approve(self,name,args):
         self.emit(event('approval_required',text='Ожидаю подтверждения',technical={'action':name}))
-        answer=[];ready=threading.Event();self.events.put(('approve',stage_label(name) if name.startswith('tflex_') else name,args,answer,ready))
+        answer=[];ready=threading.Event();self.events.put(('approve',stage_label(name,args) if name.startswith('tflex_') else name,args,answer,ready))
         while not ready.wait(.2):
             if self.cancelled.is_set() or self.closing:return False
         return answer[0]

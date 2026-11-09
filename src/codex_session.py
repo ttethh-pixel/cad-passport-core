@@ -77,7 +77,21 @@ class CodexSession:
             elif method=='item/permissions/requestApproval':
                 ok=not self.stop_requested.is_set() and self.approve('Разрешения Codex',safe(params))
                 answer={'permissions':params.get('permissions',{}) if ok else {},'scope':'turn'}
-            elif method=='mcpServer/elicitation/request':answer={'action':'decline'}
+            elif method=='mcpServer/elicitation/request':
+                answer={'action':'decline'}
+                meta=params.get('_meta')
+                if not isinstance(meta,dict):meta={}
+                args=meta.get('tool_params')
+                if (self.mcp and self.active and not self.stop_requested.is_set()
+                    and params.get('threadId')==self.thread_id
+                    and (not self.turn_id or params.get('turnId') in (None,self.turn_id))
+                    and params.get('serverName')=='tflex' and params.get('mode')=='form'
+                    and params.get('requestedSchema')=={'type':'object','properties':{}}
+                    and meta.get('codex_approval_kind')=='mcp_tool_call'
+                    and meta.get('tool_name')=='tflex_run' and isinstance(args,dict)):
+                    ok=self.approve('tflex_run',safe(args))
+                    if ok and not self.stop_requested.is_set():
+                        answer={'action':'accept','content':{}}
             else:
                 self._write({'id':message['id'],'error':{'code':-32601,'message':'Unsupported interactive request'}});return
             self._write({'id':message['id'],'result':answer})

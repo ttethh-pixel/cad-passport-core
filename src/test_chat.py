@@ -66,6 +66,28 @@ class Tests(unittest.TestCase):
         m.call('tools/call',{'name':'tflex_run','arguments':{'id':'create_document','operation_id':'new-document'}})
         self.assertEqual(len(questions),1);self.assertIn('новую деталь',questions[0][0])
         self.assertEqual(m.mcp.calls[-1]['arguments']['id'],'create_document');m.close()
+    def test_codex_cad_approval_requires_current_turn_and_explicit_consent(self):
+        from codex_session import CodexSession
+        prompts=[];responses=[]
+        session=CodexSession({},object(),lambda name,args: prompts.append((name,args)) or True,lambda _:None)
+        session.active=True;session.thread_id='chat';session.turn_id='turn';session._write=responses.append
+        params={'serverName':'tflex','mode':'form','threadId':'chat','turnId':'turn',
+                'requestedSchema':{'type':'object','properties':{}},
+                '_meta':{'codex_approval_kind':'mcp_tool_call','tool_name':'tflex_run',
+                         'tool_params':{'id':'create_block'}}}
+        def ask(**overrides):
+            session._approval({'id':1,'method':'mcpServer/elicitation/request','params':{**params,**overrides}})
+            return responses[-1]['result']
+        self.assertEqual(ask(),{'action':'accept','content':{}})
+        self.assertEqual(prompts,[('tflex_run',{'id':'create_block'})])
+        for overrides in ({'serverName':'other'},{'mode':'url'},{'turnId':'old'},{'_meta':{}},{'threadId':'old'}):
+            self.assertEqual(ask(**overrides),{'action':'decline'})
+        self.assertEqual(len(prompts),1)
+        session.approve=lambda *_:False
+        self.assertEqual(ask(),{'action':'decline'})
+        session.stop_requested.set()
+        session.approve=lambda *_:self.fail('Stopped turn must not prompt')
+        self.assertEqual(ask(),{'action':'decline'})
     def test_model_list_failure_does_not_cache_empty(self):
         from codex_session import CodexSession
         session=CodexSession({},None,None,lambda *x:None)

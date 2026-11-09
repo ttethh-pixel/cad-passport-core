@@ -1,0 +1,97 @@
+{
+  "scope": "One live Codex model turn through the same application session and bound MCP proxy as the chat. An isolated fixture callback confirmed only the two allowed operations in the owned test document. Tk dialogs were not exercised.",
+  "prior_failure": "The previous session declined the MCP confirmation form; the mutation did not reach the bridge journal.",
+  "model": "gpt-6.1-sol",
+  "effort": "medium",
+  "request": "В закреплённой пустой детали построй куб 5 × 5 × 5 мм с центральным сквозным отверстием Ø2 мм вдоль оси Z. Проверь результат.",
+  "elapsed_s": 34.547,
+  "preparation_s": 10.016,
+  "bridge_sha256": "46585216B802C9B1105D0D023344D54762DBC4942EA1B4EDEFD0D35FF506305C",
+  "tool_calls": [
+    {
+      "tool": "tflex_get_context",
+      "operation": null
+    },
+    {
+      "tool": "tflex_find_recipes",
+      "operation": null
+    },
+    {
+      "tool": "tflex_find_operations",
+      "operation": null
+    },
+    {
+      "tool": "tflex_describe_recipe",
+      "operation": "guide:cube5-through-hole2:scale-0"
+    },
+    {
+      "tool": "tflex_describe_operation",
+      "operation": "create_block"
+    },
+    {
+      "tool": "tflex_describe_operation",
+      "operation": "hole"
+    },
+    {
+      "tool": "tflex_run",
+      "operation": "create_block"
+    },
+    {
+      "tool": "tflex_run",
+      "operation": "hole"
+    },
+    {
+      "tool": "tflex_measure",
+      "operation": null
+    },
+    {
+      "tool": "tflex_list_edges",
+      "operation": null
+    },
+    {
+      "tool": "tflex_list_faces",
+      "operation": null
+    }
+  ],
+  "fixture_confirmations": [
+    "create_block",
+    "hole"
+  ],
+  "independent_measurement": {
+    "units": "mm",
+    "volume_units": "mm3",
+    "body_count": 1,
+    "volume_mm3": 109.29203673205106,
+    "min_mm": [
+      -2.5,
+      -2.5,
+      -2.5
+    ],
+    "max_mm": [
+      2.5,
+      2.5,
+      2.5
+    ],
+    "size_mm": [
+      5,
+      5,
+      5
+    ],
+    "valid": true,
+    "geometry_diagnostics": [],
+    "scope": "model",
+    "result_kind": "solid",
+    "selection": "top_level_operations"
+  },
+  "expected": {
+    "body_count": 1,
+    "size_mm": [
+      5,
+      5,
+      5
+    ],
+    "volume_mm3": 109.29203673205103,
+    "size_tolerance_mm": 0.002,
+    "volume_tolerance_mm3": 0.002
+  }
+}
