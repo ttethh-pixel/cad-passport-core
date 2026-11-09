@@ -1,0 +1,210 @@
+{
+  "scope": "Two Codex models, one image fixture, fresh owned CAD for every turn. Timings are individual observations. API mode was not exercised.",
+  "fixture": "RECIPE-DRAWING-FIXTURE.png",
+  "first_luna_failure": {
+    "scope": "model",
+    "expected_volume_delta_mm3": -226.1946705612661,
+    "actual_volume_delta_mm3": -508.93800988154635,
+    "reason": "The expected delta was the removed target material; the bridge also counts disappearance of the separate tool body."
+  },
+  "runs": [
+    {
+      "run": "model-drawing-compact-002",
+      "model": "gpt-6.1-sol",
+      "effort": "medium",
+      "status": "passed",
+      "elapsed_s": 39.516,
+      "tool_calls": 14,
+      "recipe_views": [
+        {
+          "id": "guide:concave-polygon-extrude:scale-0",
+          "view": "planning",
+          "payload_bytes": 6841
+        }
+      ],
+      "mutations": [
+        {
+          "id": "create_polygon_profile",
+          "status": "succeeded",
+          "error": null
+        },
+        {
+          "id": "extrude",
+          "status": "succeeded",
+          "error": null
+        },
+        {
+          "id": "create_cylinder",
+          "status": "succeeded",
+          "error": null
+        },
+        {
+          "id": "boolean",
+          "status": "succeeded",
+          "error": null
+        }
+      ],
+      "measurement": {
+        "units": "mm",
+        "volume_units": "mm3",
+        "body_count": 1,
+        "volume_mm3": 5917.805328941535,
+        "min_mm": [
+          0,
+          0,
+          0
+        ],
+        "max_mm": [
+          40,
+          30,
+          8
+        ],
+        "size_mm": [
+          40,
+          30,
+          8
+        ],
+        "valid": true,
+        "geometry_diagnostics": [],
+        "scope": "model",
+        "result_kind": "solid",
+        "selection": "top_level_operations"
+      },
+      "face_oracle_passed": true,
+      "report_sha256": "44598110674109A2F87B0407ED709C030E6B549B7530A51FC919F9485A8134D1",
+      "bridge_sha256": "46585216B802C9B1105D0D023344D54762DBC4942EA1B4EDEFD0D35FF506305C"
+    },
+    {
+      "run": "model-drawing-luna-001",
+      "model": "gpt-6-luna",
+      "effort": "medium",
+      "status": "failed",
+      "elapsed_s": 53.625,
+      "tool_calls": 23,
+      "recipe_views": [
+        {
+          "id": "guide:concave-polygon-extrude:scale-0",
+          "view": "planning",
+          "payload_bytes": 6841
+        }
+      ],
+      "mutations": [
+        {
+          "id": "create_polygon_profile",
+          "status": "succeeded",
+          "error": null
+        },
+        {
+          "id": "extrude",
+          "status": "succeeded",
+          "error": null
+        },
+        {
+          "id": "create_cylinder",
+          "status": "succeeded",
+          "error": null
+        },
+        {
+          "id": "boolean",
+          "status": "verification_failed",
+          "error": null
+        }
+      ],
+      "measurement": {
+        "units": "mm",
+        "volume_units": "mm3",
+        "body_count": 1,
+        "volume_mm3": 5917.805328941535,
+        "min_mm": [
+          0,
+          0,
+          0
+        ],
+        "max_mm": [
+          40,
+          30,
+          8
+        ],
+        "size_mm": [
+          40,
+          30,
+          8
+        ],
+        "valid": true,
+        "geometry_diagnostics": [],
+        "scope": "model",
+        "result_kind": "solid",
+        "selection": "top_level_operations"
+      },
+      "face_oracle_passed": false,
+      "report_sha256": "39CE8F7DE8234E22B6924635A154069D5CA6AFDD36DF2EB0D995CFBE3C8CADBF",
+      "bridge_sha256": "46585216B802C9B1105D0D023344D54762DBC4942EA1B4EDEFD0D35FF506305C"
+    },
+    {
+      "run": "model-drawing-luna-002",
+      "model": "gpt-6-luna",
+      "effort": "medium",
+      "status": "passed",
+      "elapsed_s": 40.672,
+      "tool_calls": 14,
+      "recipe_views": [
+        {
+          "id": "guide:concave-polygon-extrude:scale-0",
+          "view": "planning",
+          "payload_bytes": 6841
+        }
+      ],
+      "mutations": [
+        {
+          "id": "create_polygon_profile",
+          "status": "succeeded",
+          "error": null
+        },
+        {
+          "id": "extrude",
+          "status": "succeeded",
+          "error": null
+        },
+        {
+          "id": "create_cylinder",
+          "status": "succeeded",
+          "error": null
+        },
+        {
+          "id": "boolean",
+          "status": "succeeded",
+          "error": null
+        }
+      ],
+      "measurement": {
+        "units": "mm",
+        "volume_units": "mm3",
+        "body_count": 1,
+        "volume_mm3": 5917.805328941536,
+        "min_mm": [
+          0,
+          0,
+          0
+        ],
+        "max_mm": [
+          40,
+          30,
+          8
+        ],
+        "size_mm": [
+          40,
+          30,
+          8
+        ],
+        "valid": true,
+        "geometry_diagnostics": [],
+        "scope": "model",
+        "result_kind": "solid",
+        "selection": "top_level_operations"
+      },
+      "face_oracle_passed": true,
+      "report_sha256": "78BF63B99B498B5C0107928470D17FC3BC5FB65F27690A66CECD0FEFDDEDCF5D",
+      "bridge_sha256": "46585216B802C9B1105D0D023344D54762DBC4942EA1B4EDEFD0D35FF506305C"
+    }
+  ]
+}
