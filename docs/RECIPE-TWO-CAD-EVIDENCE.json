@@ -1,0 +1,140 @@
+{
+  "scope": "Two simultaneously running, separately owned T-FLEX CAD instances, each with its own MCP session. CAD geometry measured independently before and after an authorised hole in the first instance.",
+  "report_sha256": "279902EDFA607CFBBB54402311C77A4BAED4BC6137533F1EBDBE4DD4D2241D7B",
+  "instances": [
+    {
+      "label": "a",
+      "instance_id": "23704-639298549525376108",
+      "bridge_sha256": "46585216B802C9B1105D0D023344D54762DBC4942EA1B4EDEFD0D35FF506305C",
+      "closed": true
+    },
+    {
+      "label": "b",
+      "instance_id": "21084-639298549582436061",
+      "bridge_sha256": "46585216B802C9B1105D0D023344D54762DBC4942EA1B4EDEFD0D35FF506305C",
+      "closed": true
+    }
+  ],
+  "rejected": [
+    {
+      "kind": "switch_existing_mcp_to_other_instance",
+      "reason": "INSTANCE_PINNED"
+    },
+    {
+      "kind": "foreign_reference",
+      "status": "failed",
+      "error": {
+        "type": "InvalidOperationException",
+        "message": "STALE_REFERENCE: refresh context"
+      }
+    }
+  ],
+  "initial": [
+    {
+      "units": "mm",
+      "volume_units": "mm3",
+      "body_count": 1,
+      "volume_mm3": 125.00000000000001,
+      "min_mm": [
+        -2.5,
+        -2.5,
+        -2.5
+      ],
+      "max_mm": [
+        2.5,
+        2.5,
+        2.5
+      ],
+      "size_mm": [
+        5,
+        5,
+        5
+      ],
+      "valid": true,
+      "geometry_diagnostics": [],
+      "scope": "model",
+      "result_kind": "solid",
+      "selection": "top_level_operations"
+    },
+    {
+      "units": "mm",
+      "volume_units": "mm3",
+      "body_count": 1,
+      "volume_mm3": 512,
+      "min_mm": [
+        -4,
+        -4,
+        -4
+      ],
+      "max_mm": [
+        4,
+        4,
+        4
+      ],
+      "size_mm": [
+        8,
+        8,
+        8
+      ],
+      "valid": true,
+      "geometry_diagnostics": [],
+      "scope": "model",
+      "result_kind": "solid",
+      "selection": "top_level_operations"
+    }
+  ],
+  "final": [
+    {
+      "units": "mm",
+      "volume_units": "mm3",
+      "body_count": 1,
+      "volume_mm3": 109.29203673205106,
+      "min_mm": [
+        -2.5,
+        -2.5,
+        -2.5
+      ],
+      "max_mm": [
+        2.5,
+        2.5,
+        2.5
+      ],
+      "size_mm": [
+        5,
+        5,
+        5
+      ],
+      "valid": true,
+      "geometry_diagnostics": [],
+      "scope": "model",
+      "result_kind": "solid",
+      "selection": "top_level_operations"
+    },
+    {
+      "units": "mm",
+      "volume_units": "mm3",
+      "body_count": 1,
+      "volume_mm3": 512,
+      "min_mm": [
+        -4,
+        -4,
+        -4
+      ],
+      "max_mm": [
+        4,
+        4,
+        4
+      ],
+      "size_mm": [
+        8,
+        8,
+        8
+      ],
+      "valid": true,
+      "geometry_diagnostics": [],
+      "scope": "model",
+      "result_kind": "solid",
+      "selection": "top_level_operations"
+    }
+  ]
+}
