@@ -4,7 +4,7 @@ import {mkdtemp,writeFile} from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
 import {saveCandidate,promoteCandidate} from '../mcp/recipes.mjs';
-import {listWorkflows,describeWorkflow,loadWorkflow} from '../mcp/workflows.mjs';
+import {listWorkflows,describeWorkflow,loadWorkflow,saveWorkflowCandidate} from '../mcp/workflows.mjs';
 
 const schema={type:'object',additionalProperties:false,required:['size'],properties:{size:{type:'number',exclusiveMinimum:0}}};
 const steps=[{key:'cube',id:'create_block',args:{x_mm:{$param:'size'},y_mm:{$param:'size'},z_mm:{$param:'size'}}},{key:'hole',id:'hole',args:{target_ref:{$step:'cube'},diameter_mm:2,mode:'through'}}];
@@ -34,4 +34,16 @@ test('preflights all operation arguments and rejects parameter placeholder injec
   await assert.rejects(()=>loadWorkflow(bad.name,{size:5},bad.root),/range/);
   const wrongKind=await fixture(JSON.stringify({version:1,steps:[steps[0],{key:'later',id:'extrude',args:{profile_ref:{$step:'cube'},depth_mm:5}}]}));
   await assert.rejects(()=>loadWorkflow(wrongKind.name,{size:5},wrongKind.root),/profile reference/);
+});
+test('a declarative candidate is validated on save and remains unavailable before review',async()=>{
+  const root=await mkdtemp(path.join(os.tmpdir(),'tflex-workflows-'));
+  const input={name:'cube_blind_candidate',title:'Куб и отверстие',inputSchema:schema,steps};
+  const row=await saveWorkflowCandidate(input,root);
+  assert.equal(row.status,'candidate');
+  assert.equal(row.promotable,false);
+  assert.equal((await listWorkflows(root)).workflows[0].status,'unavailable');
+  await assert.rejects(loadWorkflow(input.name,{size:5},root),/NOT_VERIFIED/);
+  await assert.rejects(saveWorkflowCandidate({...input,steps:[steps[1],steps[0]]},root),/earlier step/);
+  await assert.rejects(saveWorkflowCandidate({...input,inputSchema:{...schema,properties:{}}},root),/Unknown workflow parameter/);
+  await assert.rejects(saveWorkflowCandidate({...input,steps:[{key:'new_doc',id:'create_document',args:{}}]},root),/cannot create or switch/);
 });

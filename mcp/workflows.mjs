@@ -2,7 +2,7 @@
 import {readFile} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
 import path from 'node:path';
-import {listCandidates} from './recipes.mjs';
+import {listCandidates,saveCandidate} from './recipes.mjs';
 import {describeOperation,validateOperation,validateValue} from './catalog.mjs';
 
 const hash=bytes=>createHash('sha256').update(bytes).digest('hex');
@@ -30,6 +30,22 @@ function parseWorkflow(code) {
 }
 async function eligible(root) {
   const {recipes}=await listCandidates(root);return recipes.filter(r=>r.metadata?.kind==='workflow');
+}
+export async function saveWorkflowCandidate({name,title,inputSchema,steps},root){
+  identifier(name);
+  if(typeof title!=='string'||!title.trim()||title.length>200)throw Error('Workflow title required (max 200 characters)');
+  if(inputSchema?.type!=='object'||inputSchema.additionalProperties!==false||
+     !inputSchema.properties||typeof inputSchema.properties!=='object'||Array.isArray(inputSchema.properties))
+    throw Error('Workflow inputSchema must describe a closed object');
+  const code=JSON.stringify({version:1,steps},null,2);
+  const workflow=parseWorkflow(code);
+  const verifyParameters=value=>{
+    if(!value||typeof value!=='object')return;
+    if(Object.hasOwn(value,'$param')&&!Object.hasOwn(inputSchema.properties,value.$param))throw Error('Unknown workflow parameter: '+value.$param);
+    for(const child of Object.values(value))verifyParameters(child);
+  };
+  for(const step of workflow.steps)verifyParameters(step.args);
+  return saveCandidate({name,code,metadata:{kind:'workflow',title,inputSchema}},root);
 }
 async function readVerified(id,root) {
   identifier(id);const records=await eligible(root);const candidates=records.filter(r=>r.name===id);
