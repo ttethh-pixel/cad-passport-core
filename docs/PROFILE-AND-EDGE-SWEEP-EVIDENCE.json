@@ -1,0 +1,815 @@
+{
+  "version": 1,
+  "bridge_sha256": "F37CBB44F4EE3B740E86FC7CE4ACD82E6FBA249ECB57068B44641CE6C27F34A8",
+  "baseline_recipes": {
+    "ready": 228,
+    "total": 231
+  },
+  "packages": [
+    {
+      "folder": "profile-facet-compat-v2-001",
+      "cycles": 12,
+      "checks": 420,
+      "runs": [
+        {
+          "evidence_sha256": "0927a7a43a0d42872550f75246480208ffabcb9db691f6c5b956170ea7a88fb7",
+          "suite_sha256": "dd979487600213c54b1a85ecf4ed52caae6797af67e39657425a30fd212b8fda",
+          "source_sha256": "3ffd85cac6fa6f46ed22c4d0e0f86100bc6e844737120afe355c9f6366b8ad4b",
+          "tflex_version": "17.1.33.0",
+          "checks": 140,
+          "cycles": [
+            {
+              "scene": "face-profile-a-facet-z",
+              "pass": 1,
+              "artifact_sha256": "2ad181b113a86ddbeef3148c829e195ba173782682a7fc09eec956f94973cdfb",
+              "before_save": {
+                "result_kind": "profile",
+                "body_count": null,
+                "volume_mm3": null,
+                "area_source": "Profile.Geometry.Sheet.Facet",
+                "facet_area_coarse_mm2": 96,
+                "facet_area_fine_mm2": 96,
+                "min_mm": [
+                  0,
+                  0,
+                  0
+                ],
+                "max_mm": [
+                  12,
+                  8,
+                  0
+                ],
+                "size_mm": [
+                  12,
+                  8,
+                  0
+                ],
+                "area_mm2": 96,
+                "perimeter_mm": 40
+              },
+              "after_open": {
+                "result_kind": "profile",
+                "body_count": null,
+                "volume_mm3": null,
+                "area_source": "Profile.Geometry.Sheet.Facet",
+                "facet_area_coarse_mm2": 96,
+                "facet_area_fine_mm2": 96,
+                "min_mm": [
+                  0,
+                  0,
+                  0
+                ],
+                "max_mm": [
+                  12,
+                  8,
+                  0
+                ],
+                "size_mm": [
+                  12,
+                  8,
+                  0
+                ],
+                "area_mm2": 96,
+                "perimeter_mm": 40
+              }
+            },
+            {
+              "scene": "face-profile-b-facet-z",
+              "pass": 1,
+              "artifact_sha256": "51109291f86bf0a5250c007c9d583206e227ddc8b51ea6e9724d44c94af6240a",
+              "before_save": {
+                "result_kind": "profile",
+                "body_count": null,
+                "volume_mm3": null,
+                "area_source": "Profile.Geometry.Sheet.Facet",
+                "facet_area_coarse_mm2": 216.00000000000009,
+                "facet_area_fine_mm2": 216.00000000000009,
+                "min_mm": [
+                  -13.000000000000002,
+                  7.000000000000001,
+                  23.000000000000004
+                ],
+                "max_mm": [
+                  5.000000000000001,
+                  19.000000000000004,
+                  23.000000000000004
+                ],
+                "size_mm": [
+                  18.000000000000004,
+                  12.000000000000004,
+                  0
+                ],
+                "area_mm2": 216.00000000000009,
+                "perimeter_mm": 60.000000000000014
+              },
+              "after_open": {
+                "result_kind": "profile",
+                "body_count": null,
+                "volume_mm3": null,
+                "area_source": "Profile.Geometry.Sheet.Facet",
+                "facet_area_coarse_mm2": 216.00000000000009,
+                "facet_area_fine_mm2": 216.00000000000009,
+                "min_mm": [
+                  -13.000000000000002,
+                  7.000000000000001,
+                  23.000000000000004
+                ],
+                "max_mm": [
+                  5.000000000000001,
+                  19.000000000000004,
+                  23.000000000000004
+                ],
+                "size_mm": [
+                  18.000000000000004,
+                  12.000000000000004,
+                  0
+                ],
+                "area_mm2": 216.00000000000009,
+                "perimeter_mm": 60.000000000000014
+              }
+            },
+            {
+              "scene": "face-profile-a-facet-z",
+              "pass": 2,
+              "artifact_sha256": "5c337e59e2fb6544ca60306b65f447cbc9ed86c9dbd38b1465d5a3f928695a4b",
+              "before_save": {
+                "result_kind": "profile",
+                "body_count": null,
+                "volume_mm3": null,
+                "area_source": "Profile.Geometry.Sheet.Facet",
+                "facet_area_coarse_mm2": 96,
+                "facet_area_fine_mm2": 96,
+                "min_mm": [
+                  0,
+                  0,
+                  0
+                ],
+                "max_mm": [
+                  12,
+                  8,
+                  0
+                ],
+                "size_mm": [
+                  12,
+                  8,
+                  0
+                ],
+                "area_mm2": 96,
+                "perimeter_mm": 40
+              },
+              "after_open": {
+                "result_kind": "profile",
+                "body_count": null,
+                "volume_mm3": null,
+                "area_source": "Profile.Geometry.Sheet.Facet",
+                "facet_area_coarse_mm2": 96,
+                "facet_area_fine_mm2": 96,
+                "min_mm": [
+                  0,
+                  0,
+                  0
+                ],
+                "max_mm": [
+                  12,
+                  8,
+                  0
+                ],
+                "size_mm": [
+                  12,
+                  8,
+                  0
+                ],
+                "area_mm2": 96,
+                "perimeter_mm": 40
+              }
+            },
+            {
+              "scene": "face-profile-b-facet-z",
+              "pass": 2,
+              "artifact_sha256": "a4afc62d9831692cca43e5da188a4f67264b47667f617f599d739f25001875af",
+              "before_save": {
+                "result_kind": "profile",
+                "body_count": null,
+                "volume_mm3": null,
+                "area_source": "Profile.Geometry.Sheet.Facet",
+                "facet_area_coarse_mm2": 216.00000000000009,
+                "facet_area_fine_mm2": 216.00000000000009,
+                "min_mm": [
+                  -13.000000000000002,
+                  7.000000000000001,
+                  23.000000000000004
+                ],
+                "max_mm": [
+                  5.000000000000001,
+                  19.000000000000004,
+                  23.000000000000004
+                ],
+                "size_mm": [
+                  18.000000000000004,
+                  12.000000000000004,
+                  0
+                ],
+                "area_mm2": 216.00000000000009,
+                "perimeter_mm": 60.000000000000014
+              },
+              "after_open": {
+                "result_kind": "profile",
+                "body_count": null,
+                "volume_mm3": null,
+                "area_source": "Profile.Geometry.Sheet.Facet",
+                "facet_area_coarse_mm2": 216.00000000000009,
+                "facet_area_fine_mm2": 216.00000000000009,
+                "min_mm": [
+                  -13.000000000000002,
+                  7.000000000000001,
+                  23.000000000000004
+                ],
+                "max_mm": [
+                  5.000000000000001,
+                  19.000000000000004,
+                  23.000000000000004
+                ],
+                "size_mm": [
+                  18.000000000000004,
+                  12.000000000000004,
+                  0
+                ],
+                "area_mm2": 216.00000000000009,
+                "perimeter_mm": 60.000000000000014
+              }
+            }
+          ]
+        },
+        {
+          "evidence_sha256": "6f6699d437bc4df906b8d505cb928098c4ed291b2e670f68ba6b5f81e33121a8",
+          "suite_sha256": "7f9d04ca36750745a6e5d1e8814a04e575652aa28b442af48329f4d493c5d551",
+          "source_sha256": "3ffd85cac6fa6f46ed22c4d0e0f86100bc6e844737120afe355c9f6366b8ad4b",
+          "tflex_version": "17.1.33.0",
+          "checks": 140,
+          "cycles": [
+            {
+              "scene": "face-profile-a-facet-x",
+              "pass": 1,
+              "artifact_sha256": "3713394eade01be458009d92a5ab4901fc1f69249b5d5c73c25dcd5f39501bf5",
+              "before_save": {
+                "result_kind": "profile",
+                "body_count": null,
+                "volume_mm3": null,
+                "area_source": "Profile.Geometry.Sheet.Facet",
+                "facet_area_coarse_mm2": 96,
+                "facet_area_fine_mm2": 96,
+                "min_mm": [
+                  0,
+                  0,
+                  0
+                ],
+                "max_mm": [
+                  0,
+                  12,
+                  8
+                ],
+                "size_mm": [
+                  0,
+                  12,
+                  8
+                ],
+                "area_mm2": 96,
+                "perimeter_mm": 40
+              },
+              "after_open": {
+                "result_kind": "profile",
+                "body_count": null,
+                "volume_mm3": null,
+                "area_source": "Profile.Geometry.Sheet.Facet",
+                "facet_area_coarse_mm2": 96,
+                "facet_area_fine_mm2": 96,
+                "min_mm": [
+                  0,
+                  0,
+                  0
+                ],
+                "max_mm": [
+                  0,
+                  12,
+                  8
+                ],
+                "size_mm": [
+                  0,
+                  12,
+                  8
+                ],
+                "area_mm2": 96,
+                "perimeter_mm": 40
+              }
+            },
+            {
+              "scene": "face-profile-b-facet-x",
+              "pass": 1,
+              "artifact_sha256": "671efe537bd627b94aa6f91a0b24d397734a68c5d29eca3af71d9203686268ad",
+              "before_save": {
+                "result_kind": "profile",
+                "body_count": null,
+                "volume_mm3": null,
+                "area_source": "Profile.Geometry.Sheet.Facet",
+                "facet_area_coarse_mm2": 216.00000000000009,
+                "facet_area_fine_mm2": 216.00000000000009,
+                "min_mm": [
+                  23.000000000000004,
+                  -13.000000000000002,
+                  7.000000000000001
+                ],
+                "max_mm": [
+                  23.000000000000004,
+                  5.000000000000001,
+                  19.000000000000004
+                ],
+                "size_mm": [
+                  0,
+                  18.000000000000004,
+                  12.000000000000004
+                ],
+                "area_mm2": 216.00000000000009,
+                "perimeter_mm": 60.000000000000014
+              },
+              "after_open": {
+                "result_kind": "profile",
+                "body_count": null,
+                "volume_mm3": null,
+                "area_source": "Profile.Geometry.Sheet.Facet",
+                "facet_area_coarse_mm2": 216.00000000000009,
+                "facet_area_fine_mm2": 216.00000000000009,
+                "min_mm": [
+                  23.000000000000004,
+                  -13.000000000000002,
+                  7.000000000000001
+                ],
+                "max_mm": [
+                  23.000000000000004,
+                  5.000000000000001,
+                  19.000000000000004
+                ],
+                "size_mm": [
+                  0,
+                  18.000000000000004,
+                  12.000000000000004
+                ],
+                "area_mm2": 216.00000000000009,
+                "perimeter_mm": 60.000000000000014
+              }
+            },
+            {
+              "scene": "face-profile-a-facet-x",
+              "pass": 2,
+              "artifact_sha256": "6b18dcb460061d4f474e0e38f5b7e6f4c9dbe1b67dca85134c664e02d9eef382",
+              "before_save": {
+                "result_kind": "profile",
+                "body_count": null,
+                "volume_mm3": null,
+                "area_source": "Profile.Geometry.Sheet.Facet",
+                "facet_area_coarse_mm2": 96,
+                "facet_area_fine_mm2": 96,
+                "min_mm": [
+                  0,
+                  0,
+                  0
+                ],
+                "max_mm": [
+                  0,
+                  12,
+                  8
+                ],
+                "size_mm": [
+                  0,
+                  12,
+                  8
+                ],
+                "area_mm2": 96,
+                "perimeter_mm": 40
+              },
+              "after_open": {
+                "result_kind": "profile",
+                "body_count": null,
+                "volume_mm3": null,
+                "area_source": "Profile.Geometry.Sheet.Facet",
+                "facet_area_coarse_mm2": 96,
+                "facet_area_fine_mm2": 96,
+                "min_mm": [
+                  0,
+                  0,
+                  0
+                ],
+                "max_mm": [
+                  0,
+                  12,
+                  8
+                ],
+                "size_mm": [
+                  0,
+                  12,
+                  8
+                ],
+                "area_mm2": 96,
+                "perimeter_mm": 40
+              }
+            },
+            {
+              "scene": "face-profile-b-facet-x",
+              "pass": 2,
+              "artifact_sha256": "6bf8aaa87254927b5c606dfdff21bfb4245468b55235fe2f5d2097827cdb789a",
+              "before_save": {
+                "result_kind": "profile",
+                "body_count": null,
+                "volume_mm3": null,
+                "area_source": "Profile.Geometry.Sheet.Facet",
+                "facet_area_coarse_mm2": 216.00000000000009,
+                "facet_area_fine_mm2": 216.00000000000009,
+                "min_mm": [
+                  23.000000000000004,
+                  -13.000000000000002,
+                  7.000000000000001
+                ],
+                "max_mm": [
+                  23.000000000000004,
+                  5.000000000000001,
+                  19.000000000000004
+                ],
+                "size_mm": [
+                  0,
+                  18.000000000000004,
+                  12.000000000000004
+                ],
+                "area_mm2": 216.00000000000009,
+                "perimeter_mm": 60.000000000000014
+              },
+              "after_open": {
+                "result_kind": "profile",
+                "body_count": null,
+                "volume_mm3": null,
+                "area_source": "Profile.Geometry.Sheet.Facet",
+                "facet_area_coarse_mm2": 216.00000000000009,
+                "facet_area_fine_mm2": 216.00000000000009,
+                "min_mm": [
+                  23.000000000000004,
+                  -13.000000000000002,
+                  7.000000000000001
+                ],
+                "max_mm": [
+                  23.000000000000004,
+                  5.000000000000001,
+                  19.000000000000004
+                ],
+                "size_mm": [
+                  0,
+                  18.000000000000004,
+                  12.000000000000004
+                ],
+                "area_mm2": 216.00000000000009,
+                "perimeter_mm": 60.000000000000014
+              }
+            }
+          ]
+        },
+        {
+          "evidence_sha256": "2e2d24c23cfd6bc52f1f3d69b84a66888683280e56e226e75e1b5d2a0b5aab20",
+          "suite_sha256": "85f553eb32d16efb12b25ce6298f4f45ef92bd8448e9559091fe3a862e9bf550",
+          "source_sha256": "3ffd85cac6fa6f46ed22c4d0e0f86100bc6e844737120afe355c9f6366b8ad4b",
+          "tflex_version": "17.1.33.0",
+          "checks": 140,
+          "cycles": [
+            {
+              "scene": "face-profile-a-facet-y",
+              "pass": 1,
+              "artifact_sha256": "b98f9a2f932ee485dd12dcece268d588dccd0b4500e32bb5a372c9f91c77c9ab",
+              "before_save": {
+                "result_kind": "profile",
+                "body_count": null,
+                "volume_mm3": null,
+                "area_source": "Profile.Geometry.Sheet.Facet",
+                "facet_area_coarse_mm2": 96,
+                "facet_area_fine_mm2": 96,
+                "min_mm": [
+                  0,
+                  0,
+                  0
+                ],
+                "max_mm": [
+                  8,
+                  0,
+                  12
+                ],
+                "size_mm": [
+                  8,
+                  0,
+                  12
+                ],
+                "area_mm2": 96,
+                "perimeter_mm": 40
+              },
+              "after_open": {
+                "result_kind": "profile",
+                "body_count": null,
+                "volume_mm3": null,
+                "area_source": "Profile.Geometry.Sheet.Facet",
+                "facet_area_coarse_mm2": 96,
+                "facet_area_fine_mm2": 96,
+                "min_mm": [
+                  0,
+                  0,
+                  0
+                ],
+                "max_mm": [
+                  8,
+                  0,
+                  12
+                ],
+                "size_mm": [
+                  8,
+                  0,
+                  12
+                ],
+                "area_mm2": 96,
+                "perimeter_mm": 40
+              }
+            },
+            {
+              "scene": "face-profile-b-facet-y",
+              "pass": 1,
+              "artifact_sha256": "ef479436c97921d1d9a94e77e1c6127f68977704cacfec45222c027b6a7501b8",
+              "before_save": {
+                "result_kind": "profile",
+                "body_count": null,
+                "volume_mm3": null,
+                "area_source": "Profile.Geometry.Sheet.Facet",
+                "facet_area_coarse_mm2": 216.00000000000009,
+                "facet_area_fine_mm2": 216.00000000000009,
+                "min_mm": [
+                  7.000000000000001,
+                  23.000000000000004,
+                  -13.000000000000002
+                ],
+                "max_mm": [
+                  19.000000000000004,
+                  23.000000000000004,
+                  5.000000000000001
+                ],
+                "size_mm": [
+                  12.000000000000004,
+                  0,
+                  18.000000000000004
+                ],
+                "area_mm2": 216.00000000000009,
+                "perimeter_mm": 60.000000000000014
+              },
+              "after_open": {
+                "result_kind": "profile",
+                "body_count": null,
+                "volume_mm3": null,
+                "area_source": "Profile.Geometry.Sheet.Facet",
+                "facet_area_coarse_mm2": 216.00000000000009,
+                "facet_area_fine_mm2": 216.00000000000009,
+                "min_mm": [
+                  7.000000000000001,
+                  23.000000000000004,
+                  -13.000000000000002
+                ],
+                "max_mm": [
+                  19.000000000000004,
+                  23.000000000000004,
+                  5.000000000000001
+                ],
+                "size_mm": [
+                  12.000000000000004,
+                  0,
+                  18.000000000000004
+                ],
+                "area_mm2": 216.00000000000009,
+                "perimeter_mm": 60.000000000000014
+              }
+            },
+            {
+              "scene": "face-profile-a-facet-y",
+              "pass": 2,
+              "artifact_sha256": "8a35bace7959673911a57fc775d26c887bec9b2ade7969973f6226a13d59fcd7",
+              "before_save": {
+                "result_kind": "profile",
+                "body_count": null,
+                "volume_mm3": null,
+                "area_source": "Profile.Geometry.Sheet.Facet",
+                "facet_area_coarse_mm2": 96,
+                "facet_area_fine_mm2": 96,
+                "min_mm": [
+                  0,
+                  0,
+                  0
+                ],
+                "max_mm": [
+                  8,
+                  0,
+                  12
+                ],
+                "size_mm": [
+                  8,
+                  0,
+                  12
+                ],
+                "area_mm2": 96,
+                "perimeter_mm": 40
+              },
+              "after_open": {
+                "result_kind": "profile",
+                "body_count": null,
+                "volume_mm3": null,
+                "area_source": "Profile.Geometry.Sheet.Facet",
+                "facet_area_coarse_mm2": 96,
+                "facet_area_fine_mm2": 96,
+                "min_mm": [
+                  0,
+                  0,
+                  0
+                ],
+                "max_mm": [
+                  8,
+                  0,
+                  12
+                ],
+                "size_mm": [
+                  8,
+                  0,
+                  12
+                ],
+                "area_mm2": 96,
+                "perimeter_mm": 40
+              }
+            },
+            {
+              "scene": "face-profile-b-facet-y",
+              "pass": 2,
+              "artifact_sha256": "08f1e4562a320bc398b567d808fe41a0177d0df21678c63644ba880c5e5d2cf7",
+              "before_save": {
+                "result_kind": "profile",
+                "body_count": null,
+                "volume_mm3": null,
+                "area_source": "Profile.Geometry.Sheet.Facet",
+                "facet_area_coarse_mm2": 216.00000000000009,
+                "facet_area_fine_mm2": 216.00000000000009,
+                "min_mm": [
+                  7.000000000000001,
+                  23.000000000000004,
+                  -13.000000000000002
+                ],
+                "max_mm": [
+                  19.000000000000004,
+                  23.000000000000004,
+                  5.000000000000001
+                ],
+                "size_mm": [
+                  12.000000000000004,
+                  0,
+                  18.000000000000004
+                ],
+                "area_mm2": 216.00000000000009,
+                "perimeter_mm": 60.000000000000014
+              },
+              "after_open": {
+                "result_kind": "profile",
+                "body_count": null,
+                "volume_mm3": null,
+                "area_source": "Profile.Geometry.Sheet.Facet",
+                "facet_area_coarse_mm2": 216.00000000000009,
+                "facet_area_fine_mm2": 216.00000000000009,
+                "min_mm": [
+                  7.000000000000001,
+                  23.000000000000004,
+                  -13.000000000000002
+                ],
+                "max_mm": [
+                  19.000000000000004,
+                  23.000000000000004,
+                  5.000000000000001
+                ],
+                "size_mm": [
+                  12.000000000000004,
+                  0,
+                  18.000000000000004
+                ],
+                "area_mm2": 216.00000000000009,
+                "perimeter_mm": 60.000000000000014
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "folder": "edge-path-sweep-compat-v2-001",
+      "cycles": 2,
+      "checks": 55,
+      "runs": [
+        {
+          "evidence_sha256": "7ac9d6aba45de4d97bd3b6cb4e17cbc0f30aa228a3f0347fb0eb85cc49995586",
+          "suite_sha256": "ed02177152c45567443fc64397a688ef1738af19605c2d77659b57f2acb56296",
+          "source_sha256": "3ffd85cac6fa6f46ed22c4d0e0f86100bc6e844737120afe355c9f6366b8ad4b",
+          "tflex_version": "17.1.33.0",
+          "checks": 55,
+          "cycles": [
+            {
+              "scene": "edge-path-sweep-torus",
+              "pass": 1,
+              "artifact_sha256": "4d9e466ca4ebb64efc0003cab6511e9de81bce81361edbefc9420e991ad8a71b",
+              "before_save": {
+                "result_kind": "solid",
+                "body_count": 1,
+                "volume_mm3": 19.73920880217872,
+                "min_mm": [
+                  -1.5000000000000004,
+                  -11.5,
+                  14
+                ],
+                "max_mm": [
+                  7.500000000000001,
+                  -2.4999999999999996,
+                  15.000000000000002
+                ],
+                "size_mm": [
+                  9.000000000000002,
+                  9,
+                  1.0000000000000018
+                ]
+              },
+              "after_open": {
+                "result_kind": "solid",
+                "body_count": 1,
+                "volume_mm3": 19.73920880217872,
+                "min_mm": [
+                  -1.5000000000000004,
+                  -11.5,
+                  14
+                ],
+                "max_mm": [
+                  7.500000000000001,
+                  -2.4999999999999996,
+                  15.000000000000002
+                ],
+                "size_mm": [
+                  9.000000000000002,
+                  9,
+                  1.0000000000000018
+                ]
+              }
+            },
+            {
+              "scene": "edge-path-sweep-torus",
+              "pass": 2,
+              "artifact_sha256": "1359e793ec41bd34d2a9c188a61af52d58ca33fc42d8936eb007b8f69581a77e",
+              "before_save": {
+                "result_kind": "solid",
+                "body_count": 1,
+                "volume_mm3": 19.73920880217872,
+                "min_mm": [
+                  -1.5000000000000004,
+                  -11.5,
+                  14
+                ],
+                "max_mm": [
+                  7.500000000000001,
+                  -2.4999999999999996,
+                  15.000000000000002
+                ],
+                "size_mm": [
+                  9.000000000000002,
+                  9,
+                  1.0000000000000018
+                ]
+              },
+              "after_open": {
+                "result_kind": "solid",
+                "body_count": 1,
+                "volume_mm3": 19.73920880217872,
+                "min_mm": [
+                  -1.5000000000000004,
+                  -11.5,
+                  14
+                ],
+                "max_mm": [
+                  7.500000000000001,
+                  -2.4999999999999996,
+                  15.000000000000002
+                ],
+                "size_mm": [
+                  9.000000000000002,
+                  9,
+                  1.0000000000000018
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "limitations": [
+    "Face profile coverage is limited to single planar rectangular faces on three principal axes.",
+    "Sweep coverage is limited to one closed circular guide and circular cross section, at the recorded position.",
+    "Top-rim corner certificate and production catalog review remain pending."
+  ]
+}
