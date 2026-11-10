@@ -17,17 +17,48 @@ import { saveCandidate, listCandidates } from './recipes.mjs';
 import {findRecipeGuides,findRecipeStages,describeRecipeGuide} from './recipe-guides.mjs';
 import {findBuildRoutes} from './build-routes.mjs';
 import {checkBuildPlan} from './build-plan.mjs';
+import {analyzeDrawing, drawingFragment, reviewDrawing} from './drawing-review.mjs';
+import {DrawingPassports} from './drawing-passport.mjs';
 import { searchInventory } from './inventory.mjs';
 import { listWorkflows, describeWorkflow, loadWorkflow, saveWorkflowCandidate, previewWorkflowCandidate } from './workflows.mjs';
 import { docsTools, callDocsTool, configureDocsFromConnect } from './tflex-docs.js';
 
 const data=process.env.TFLEX_ASSISTANT_DATA || path.join(process.env.LOCALAPPDATA||os.tmpdir(),'TflexAssistant');
+const drawingPassports=new DrawingPassports(path.join(data,'drawing-passports'));
 const object={type:'object',additionalProperties:false};
 const text={type:'string'};
 const xyz={type:'array',items:{type:'number'},minItems:3,maxItems:3};
 const worldBounds={...object,properties:{min_mm:xyz,max_mm:xyz,tolerance_mm:{type:'number',minimum:0,default:.001}},required:['min_mm','max_mm']};
 const tool=(name,description,properties={},required=[],read=true)=>({name,description,inputSchema:{...object,properties,required},annotations:{readOnlyHint:read,destructiveHint:!read,idempotentHint:read}});
 const tools=[
+  tool('tflex_analyze_drawing','Разобрать локальный JPG/PNG/BMP без CAD. Возвращает фрагменты и кандидатов OCR в координатах исходного листа. Для проверки выноски вызовите tflex_drawing_fragment.',{
+    image_path:text,mode:{type:'string',enum:['sheet','tiles']},engine:{type:'string',enum:['auto','windows','tesseract']}
+  },['image_path']),
+  tool('tflex_drawing_fragment','Показать фрагмент исходного чертежа, включая стрелки и соседние контуры.',{
+    image_path:text,box:{type:'array',items:{type:'integer',minimum:0},minItems:4,maxItems:4}
+  },['image_path','box']),
+  tool('tflex_review_drawing','Проверить составленную моделью карту элементов. Привязывайте размеры по стрелкам и видам. Передайте все OCR ID и перечислите явно разобранные служебные надписи или ложные срабатывания в ignored_ids.',{
+    candidate_ids:{type:'array',items:text},ignored_ids:{type:'array',items:text},
+    features:{type:'array',items:{...object,required:['id','label','required','parameters'],properties:{
+      id:text,label:text,view_ids:{type:'array',items:text},required:{type:'array',items:text},parameters:{type:'object',additionalProperties:{
+        ...object,required:['status'],properties:{status:{type:'string',enum:['confirmed','derived','estimated','ambiguous']},
+          value:{anyOf:[text,{type:'number'}]},candidate_ids:{type:'array',items:text},
+          source_box:{type:'array',items:{type:'number'},minItems:4,maxItems:4},note:text}
+      }}
+    }}},
+    passport:{...object,required:['views','steps','gaps'],properties:{
+      views:{type:'array',items:{...object,required:['id','kind','label','reviewed','box'],properties:{
+        id:text,kind:{type:'string',enum:['view','section','detail','isometry','notes','title','frame']},
+        label:text,reviewed:{type:'boolean'},box:{type:'array',items:{type:'number'},minItems:4,maxItems:4}
+      }}},
+      steps:{type:'array',items:{...object,required:['id','operation','feature_ids','check'],properties:{
+        id:text,operation:text,feature_ids:{type:'array',items:text},check:text
+      }}},
+      gaps:{type:'array',items:{...object,required:['question','box'],properties:{
+        question:text,box:{type:'array',items:{type:'number'},minItems:4,maxItems:4}
+      }}}
+    }}
+  },['candidate_ids','features']),
   tool('tflex_find_build_routes','Подобрать карточки и цепочки операций по 1–8 этапам без CAD. Передавайте явно известные признаки и размеры. Ответ не разрешает запуск рецепта.',{
     stages:{type:'array',minItems:1,maxItems:8,items:{anyOf:[text,{...object,required:['query'],properties:{
       query:text,feature:{type:'string',enum:['hole','counterbore','profile','extrusion','fillet','chamfer','rib','circular_array','thread']},
@@ -70,6 +101,18 @@ const tools=[
   tool('tflex_search_inventory','Поиск по всем импортированным сведениям API, помощникам и рецептам. Documentation_only не является исполняемой операцией.',{query:text,limit:{type:'integer',minimum:1,maximum:50}},['query']),
   ...docsTools
 ];
+const drawingReviewSchema=tools.find(item=>item.name==='tflex_review_drawing').inputSchema;
+const passportRef={drawing_id:text,revision:{type:'integer',minimum:1}};
+tools.push(
+  tool('tflex_save_drawing_passport','Сохранить ревизию паспорта без CAD. Для первого сохранения укажите image_path. Для обновления передайте drawing_id и expected_revision, сохраняя ранее найденные записи. Вернёт области со штрихами вне разметки.',{
+    ...drawingReviewSchema.properties,image_path:text,drawing_id:text,expected_revision:passportRef.revision
+  },['candidate_ids','features','passport'],false),
+  tool('tflex_get_drawing_passport','Прочитать ревизию паспорта. Без revision возвращает последнюю ревизию и список сохранённых ревизий.',passportRef,['drawing_id']),
+  tool('tflex_drawing_passport_overlay','Показать исходный лист с оранжевой подсветкой областей со штрихами вне разметки паспорта.',passportRef,['drawing_id']),
+  tool('tflex_drawing_passport_fragments','Получить до трёх приоритетных фрагментов из автоматической проверки сохранённого паспорта. Для произвольного участка задайте box.',{
+    ...passportRef,box:{type:'array',items:{type:'integer',minimum:0},minItems:4,maxItems:4}
+  },['drawing_id'])
+);
 function canonical(x){if(Array.isArray(x))return x.map(canonical);if(x&&typeof x==='object')return Object.fromEntries(Object.keys(x).sort().map(k=>[k,canonical(x[k])]));return x;}
 export const requestHash=x=>createHash('sha256').update(JSON.stringify(canonical(x))).digest('hex');
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -194,6 +237,13 @@ async function call(name,a={}){
   if(name==='tflex_inspect_instance_journal')return inspectInstanceJournal(data,a);
   if(name==='tflex_list_acceptance_batches')return {status:'succeeded',...await catalogEvidence()};
   if(name==='tflex_get_coverage')return getCoverage(a);
+  if(name==='tflex_analyze_drawing')return analyzeDrawing(a.image_path,a.mode,a.engine);
+  if(name==='tflex_drawing_fragment')return drawingFragment(a.image_path,a.box);
+  if(name==='tflex_review_drawing')return reviewDrawing(a.candidate_ids,a.features,a.ignored_ids,a.passport);
+  if(name==='tflex_save_drawing_passport')return drawingPassports.save(a);
+  if(name==='tflex_get_drawing_passport')return drawingPassports.get(a.drawing_id,a.revision);
+  if(name==='tflex_drawing_passport_overlay')return drawingPassports.overlay(a.drawing_id,a.revision);
+  if(name==='tflex_drawing_passport_fragments')return drawingPassports.fragment(a.drawing_id,a.revision,a.box);
   if(name==='tflex_get_building_instructions')return {status:'succeeded',instructions};
   if(name==='tflex_find_recipes')return findRecipeGuides(a);
   if(name==='tflex_find_recipe_stages')return findRecipeStages(a);
@@ -272,7 +322,19 @@ async function message(m){
     else if(['resources/list','prompts/list'].includes(m.method))reply.result=m.method==='resources/list'?{resources:[]}:{prompts:[]};
     else if(m.method==='tools/call'){
       const result=await call(m.params.name,m.params.arguments||{});const failed=['failed','partial','verification_failed','committed_unverified','outcome_unknown'].includes(result?.status);
-      reply.result={structuredContent:result,content:[{type:'text',text:JSON.stringify(result)}],isError:failed};
+      if(m.params.name==='tflex_drawing_passport_fragments'){
+        const pictures=[];
+        const fragments=result.fragments.map(({png,...fragment})=>{
+          if(png)pictures.push({type:'image',mimeType:'image/png',data:png});
+          return {...fragment,...(png&&{image_number:pictures.length})};
+        });
+        const metadata={...result,fragments};
+        reply.result={structuredContent:metadata,content:[{type:'text',text:JSON.stringify(metadata)},...pictures],isError:false};
+      }else if(['tflex_drawing_fragment','tflex_drawing_passport_overlay'].includes(m.params.name)){
+        const {png,...metadata}=result;
+        reply.result={structuredContent:metadata,content:[{type:'text',text:JSON.stringify(metadata)},
+          {type:'image',mimeType:'image/png',data:png}],isError:false};
+      }else reply.result={structuredContent:result,content:[{type:'text',text:JSON.stringify(result)}],isError:failed};
     }else throw Error('UNKNOWN_METHOD');
   }catch(e){reply.result={isError:true,structuredContent:{status:'failed',error:{message:e.message}},content:[{type:'text',text:e.message}]};}
   process.stdout.write(JSON.stringify(reply)+'\n');

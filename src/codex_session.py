@@ -201,6 +201,8 @@ class CodexSession:
         # Caller clears cancellation before scheduling; do not clear a pending Stop here.
         metrics={'preparation_s':self.preparation_s,'model':self.model,'effort':'medium'};self.preparation_s=0
         try:
+            if images:
+                text += '\nЛокальные пути вложений по порядку для OCR:\n' + '\n'.join(str(p.resolve()) for p in images)
             content=[{'type':'text','text':text}]+[{'type':'localImage','path':str(p)} for p in images]
             result=self.request('turn/start',{'threadId':self.thread_id,'input':content,'effort':'medium'})
             self.turn_id=result['turn']['id']

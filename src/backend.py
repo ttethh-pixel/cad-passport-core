@@ -112,6 +112,9 @@ class ApiAgent:
         if not self.mcp:
             if not self.owns_mcp:raise RuntimeError('Связь с закреплённым MCP потеряна. Освободите MCP и подключитесь заново; исход операции нужно проверить.')
             self.mcp = Mcp(self.settings)
+        attachments = {f'attachment:{i}': path.resolve() for i, path in enumerate(images, 1)}
+        if attachments:
+            prompt += '\nЛокальные идентификаторы вложений по порядку: ' + ', '.join(attachments)
         parts = [{'type':'text','text':prompt}]
         for path in images:
             mime = 'image/jpeg' if path.suffix.lower() in ('.jpg','.jpeg') else 'image/png'
@@ -153,10 +156,19 @@ class ApiAgent:
                     self.log('Инструмент',name)
                     label=self.mcp.stage_label(name,args) if hasattr(self.mcp,'stage_label') else stage_label(name,args)
                     self.emit(event('stage_started',operation_id=call['id'],text=label,technical={'tool':name,'arguments':safe(args)}))
-                    try: result = self.mcp.call('tools/call',{'name':name,'arguments':args})
-                    except Exception:
-                        self.close()
-                        raise RuntimeError('Связь с MCP потеряна. Исход последнего вызова неизвестен; автоматического повтора нет.')
+                    drawing_tool = name in ('tflex_analyze_drawing', 'tflex_drawing_fragment') or (
+                        name == 'tflex_save_drawing_passport' and 'image_path' in args)
+                    image = attachments.get(args.get('image_path')) if drawing_tool else None
+                    if drawing_tool and image is None:
+                        result = {'isError':True,'content':[{'type':'text','text':
+                            'Укажите идентификатор изображения из текущего сообщения.'}]}
+                    else:
+                        if image is not None:
+                            args = dict(args, image_path=str(image))
+                        try: result = self.mcp.call('tools/call',{'name':name,'arguments':args})
+                        except Exception:
+                            self.close()
+                            raise RuntimeError('Связь с MCP потеряна. Исход последнего вызова неизвестен; автоматического повтора нет.')
                     # INVARIANT: return model screenshots as visual content, not giant base64 text.
                     text = tool_payload(result)
                     structured=result.get('structuredContent') or {}

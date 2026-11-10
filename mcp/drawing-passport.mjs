@@ -1,0 +1,179 @@
+import {mkdir, readdir, readFile, writeFile, link, unlink, copyFile, stat} from 'node:fs/promises';
+import {randomUUID} from 'node:crypto';
+import path from 'node:path';
+import {drawingFragment, reviewDrawing, runDrawingScript} from './drawing-review.mjs';
+
+const revisionFile = revision => `revision-${revision}.json`;
+const json = async file => JSON.parse(await readFile(file,'utf8'));
+
+function validBox(box, {width,height}) {
+  return Array.isArray(box) && box.length === 4 && box.every(Number.isFinite) &&
+    box[0]>=0 && box[1]>=0 && box[2]>0 && box[3]>0 && box[0]+box[2]<=width && box[1]+box[3]<=height;
+}
+
+export function unclassifiedRegions(sheet, boxes) {
+  const cells = new Map();
+  for (const point of sheet.points) {
+    const [x,y] = point;
+    const key = `${Math.floor(x*6/sheet.width)},${Math.floor(y*6/sheet.height)}`;
+    if (!cells.has(key)) cells.set(key,[]);
+    cells.get(key).push(point);
+  }
+  const regions = [];
+  for (const points of cells.values()) {
+    const outside = points.filter(([x,y]) => !boxes.some(([a,b,w,h]) =>
+      x>=a-4 && x<=a+w+4 && y>=b-4 && y<=b+h+4));
+    if (outside.length < 12 || outside.length < points.length*.12) continue;
+    const xs=outside.map(p=>p[0]), ys=outside.map(p=>p[1]);
+    const left=Math.max(0,Math.min(...xs)-12), top=Math.max(0,Math.min(...ys)-12);
+    const right=Math.min(sheet.width,Math.max(...xs)+12), bottom=Math.min(sheet.height,Math.max(...ys)+12);
+    regions.push({box:[left,top,right-left,bottom-top],ink_samples:outside.length});
+  }
+  return regions.sort((a,b)=>b.ink_samples-a.ink_samples);
+}
+
+export function auditPassport(sheet, {candidate_ids, features, ignored_ids, passport}) {
+  if (!passport) throw Error('Provide views, steps and gaps for the passport.');
+  const audit = reviewDrawing(candidate_ids,features,ignored_ids,passport);
+  const viewBoxes=passport.views.map(view=>view.box);
+  const evidence=features.flatMap(feature=>Object.values(feature.parameters).flatMap(value=>value.source_box?[value.source_box]:[]));
+  const gaps=passport.gaps.map(gap=>gap.box);
+  if ([...viewBoxes,...evidence,...gaps].some(box=>!validBox(box,sheet))) throw Error('A passport box is outside the source drawing.');
+  const coverage = passport.views.filter(view=>view.reviewed && view.kind!=='frame').map(view=>view.box);
+  const regions = unclassifiedRegions(sheet,[...coverage,...evidence]);
+  return {...audit,unclassified_regions:regions.slice(0,12),unclassified_count:regions.length,
+    automatic_review:planReview(sheet,audit,regions)};
+}
+
+function planReview(sheet,audit,regions) {
+  const {features,passport,issues,missing,uncertain}=audit;
+  const views=new Map(passport.views.map(view=>[view.id,view]));
+  const featureById=new Map(features.map(feature=>[feature.id,feature]));
+  const targets=[];
+  const add=(reason,box,details={})=>{
+    if (!box) return;
+    const [x,y,w,h]=box;
+    const pad=Math.max(16,Math.ceil(Math.min(sheet.width,sheet.height)*.025));
+    const left=Math.max(0,Math.floor(x-pad)), top=Math.max(0,Math.floor(y-pad));
+    const right=Math.min(sheet.width,Math.ceil(x+w+pad)), bottom=Math.min(sheet.height,Math.ceil(y+h+pad));
+    const existing=targets.find(target=>{
+      const [a,b,c,d]=target.box;
+      const intersection=Math.max(0,Math.min(right,a+c)-Math.max(left,a))*
+        Math.max(0,Math.min(bottom,b+d)-Math.max(top,b));
+      return intersection>=.75*Math.max((right-left)*(bottom-top),c*d);
+    });
+    if (existing) existing.reasons.push({reason,...details});
+    else targets.push({box:[left,top,right-left,bottom-top],reasons:[{reason,...details}]});
+  };
+  for (const gap of passport.gaps) add('declared_gap',gap.box,{question:gap.question});
+  const unresolved_without_region=[];
+  for (const item of [...missing,...uncertain]) {
+    const feature=featureById.get(item.feature_id);
+    const box=feature.parameters[item.parameter]?.source_box ??
+      feature.view_ids?.map(id=>views.get(id)?.box).find(Boolean);
+    if (box) add('parameter',box,item);
+    else unresolved_without_region.push(item);
+  }
+  for (const view of passport.views) if (!view.reviewed) add('unreviewed_view',view.box,{view_id:view.id});
+  for (const region of regions) add('unclassified_ink',region.box);
+  const hasReviewedGeometry=passport.views.some(view=>view.reviewed &&
+    ['view','section','detail','isometry'].includes(view.kind));
+  const affectedViews=new Set([...missing,...uncertain].flatMap(item=>featureById.get(item.feature_id).view_ids??[]));
+  const mode=!hasReviewedGeometry || affectedViews.size>=3 ? 'review_views' :
+    targets.length ? 'targeted' : unresolved_without_region.length ? 'clarify' :
+      audit.needs_review ? 'review_records' : 'ready';
+  return {mode,targets:targets.slice(0,3),remaining_regions:Math.max(0,targets.length-3),
+    unresolved_without_region, open_issues:issues.length};
+}
+
+export class DrawingPassports {
+  constructor(root) { this.root=root; }
+  directory(id) {
+    if (typeof id!=='string' || !/^[a-f0-9-]{36}$/u.test(id)) throw Error('Invalid drawing passport ID.');
+    return path.join(this.root,id);
+  }
+  async get(id,revision) {
+    const directory=this.directory(id);
+    const versions=(await readdir(directory)).flatMap(file=>{
+      const match=/^revision-(\d+)\.json$/u.exec(file);
+      return match?[Number(match[1])]:[];
+    }).sort((a,b)=>a-b);
+    const selected=revision??versions.at(-1);
+    if (!versions.includes(selected)) throw Error('Drawing passport revision not found.');
+    const record=await json(path.join(directory,revisionFile(selected)));
+    return {...record, revisions:versions};
+  }
+  async save({drawing_id:id, expected_revision:expected, image_path:imagePath, ...body}) {
+    let directory, sheet, previous, revision;
+    if (id === undefined) {
+      if (expected!==undefined || typeof imagePath!=='string' || !path.isAbsolute(imagePath) ||
+          imagePath.startsWith('\\\\') || !/\.(?:jpe?g|png|bmp)$/iu.test(imagePath)) throw Error('Supply the absolute local path to the first drawing.');
+      const info=await stat(imagePath);
+      if (!info.isFile() || info.size>32*1024*1024) throw Error('Drawing must be a file no larger than 32 MiB.');
+      id=randomUUID();
+      directory=this.directory(id);
+      revision=1;
+      await mkdir(directory,{recursive:true});
+      const sourceFile='source'+path.extname(imagePath).toLowerCase();
+      await copyFile(imagePath,path.join(directory,sourceFile));
+      const ink=JSON.parse(await runDrawingScript(path.join(directory,sourceFile),'ink'));
+      sheet={...ink,source_file:sourceFile,name:path.basename(imagePath)};
+    } else {
+      if (imagePath!==undefined) throw Error('An existing passport already has a source image.');
+      directory=this.directory(id);
+      previous=await this.get(id);
+      if (expected!==previous.revision) throw Error('Passport revision changed. Read the latest revision and retry.');
+      revision=previous.revision+1;
+      sheet=await json(path.join(directory,'sheet.json'));
+      const views=new Set((body.passport?.views??[]).map(view=>view.id));
+      const features=new Map(body.features.map(feature=>[feature.id,feature]));
+      const candidates=new Set(body.candidate_ids);
+      if (previous.body.passport.views.some(view=>!views.has(view.id)) ||
+          previous.body.candidate_ids.some(candidate=>!candidates.has(candidate)) ||
+          previous.body.features.some(feature=>{
+            const updated=features.get(feature.id);
+            if (!updated) return true;
+            const keys=new Set([...updated.required,...Object.keys(updated.parameters)]);
+            return [...feature.required,...Object.keys(feature.parameters)].some(key=>!keys.has(key));
+          })) throw Error('Preserve previously recorded views, features, parameters and OCR IDs.');
+    }
+    const audit=auditPassport(sheet,body);
+    if (revision===1) await writeFile(path.join(directory,'sheet.json'),JSON.stringify(sheet),{flag:'wx'});
+    const record={schema_version:1,drawing_id:id,revision,created_at:new Date().toISOString(),
+      source:{name:sheet.name,width:sheet.width,height:sheet.height},body,audit};
+    const pending=path.join(directory,`pending-${randomUUID()}.json`);
+    try {
+      await writeFile(pending,JSON.stringify(record,null,2),{flag:'wx'});
+      // A hard link publishes the complete revision atomically without replacing a concurrent write.
+      try { await link(pending,path.join(directory,revisionFile(revision))); }
+      catch (error) {
+        if (error.code==='EEXIST') throw Error('Passport revision changed. Read the latest revision and retry.');
+        throw error;
+      }
+    } finally { await unlink(pending).catch(error=>{if(error.code!=='ENOENT') throw error;}); }
+    return record;
+  }
+  async overlay(id,revision) {
+    const record=await this.get(id,revision);
+    const directory=this.directory(id);
+    const sheet=await json(path.join(directory,'sheet.json'));
+    const regions=record.audit.unclassified_regions;
+    const boxes=regions.map(region=>region.box.join(',')).join(';');
+    return {drawing_id:id,revision:record.revision,regions,
+      png:await runDrawingScript(path.join(directory,sheet.source_file),'overlay',['-Box',boxes || ';'])};
+  }
+  async fragment(id,revision,box) {
+    const record=await this.get(id,revision);
+    const directory=this.directory(id);
+    const sheet=await json(path.join(directory,'sheet.json'));
+    const source=path.join(directory,sheet.source_file);
+    const targets=box?[{box,reasons:[]}]:record.audit.automatic_review?.targets??[];
+    const fragments=await Promise.all(targets.map(async target=>{
+      const [x,y,w,h]=target.box;
+      if (w*h>4000000) return {...target,requires_smaller_box:true};
+      const image=await drawingFragment(source,[x,y,w,h]);
+      return {...target,png:image.png};
+    }));
+    return {drawing_id:id,revision:record.revision,fragments};
+  }
+}
