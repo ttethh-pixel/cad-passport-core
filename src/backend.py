@@ -156,7 +156,7 @@ class ApiAgent:
                     self.log('Инструмент',name)
                     label=self.mcp.stage_label(name,args) if hasattr(self.mcp,'stage_label') else stage_label(name,args)
                     self.emit(event('stage_started',operation_id=call['id'],text=label,technical={'tool':name,'arguments':safe(args)}))
-                    drawing_tool = name in ('tflex_analyze_drawing', 'tflex_drawing_fragment') or (
+                    drawing_tool = name in ('tflex_analyze_drawing', 'tflex_drawing_fragment', 'tflex_prepare_drawing_passport') or (
                         name == 'tflex_save_drawing_passport' and 'image_path' in args)
                     image = attachments.get(args.get('image_path')) if drawing_tool else None
                     if drawing_tool and image is None:
@@ -175,7 +175,8 @@ class ApiAgent:
                     ok=not result.get('isError') and structured.get('status','succeeded')=='succeeded'
                     self.emit(event('stage_completed',operation_id=call['id'],text=label,success=ok,
                         technical={'tool':name,'status':structured.get('status'),'error':safe(structured.get('error'))}))
-                    pictures = [b for b in result.get('content',[]) if b.get('type')=='image']
+                    pictures = [] if self.settings.get('drawing_text_only') else [
+                        b for b in result.get('content',[]) if b.get('type')=='image']
                 else: text, pictures = 'Пользователь отменил вызов. Не повторять.', []
                 self.messages.append({'role':'tool','tool_call_id':call['id'],'content':text})
                 if pictures:

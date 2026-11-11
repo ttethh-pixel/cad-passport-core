@@ -70,6 +70,7 @@ class BoundMcp:
         if not self.pid:raise RuntimeError('Запустите чат из нужного окна T-FLEX: PID не задан.')
         self.target=target or TargetProcess(self.pid);self.owns_target=target is None
         self.lock=threading.RLock();self.mcp=None;self.connected=False;self.log=log
+        self.drawing_text_only=bool(settings.get('drawing_text_only'))
         self.schema_cache={};self.operation_titles={};self.token=secrets.token_urlsafe(32);self.server=None;self.document=None
         self.operation_guard=threading.Lock();self.active_operation_id=None
         self.confirm_document=confirm_document
@@ -167,7 +168,11 @@ class BoundMcp:
                 try:
                     size=int(self.headers.get('Content-Length','0'))
                     if not 0<size<=16*1024*1024:raise ValueError('Размер запроса')
-                    message=json.loads(self.rfile.read(size));answer={'result':owner.call(message['method'],message.get('params',{}))}
+                    message=json.loads(self.rfile.read(size))
+                    result=owner.call(message['method'],message.get('params',{}))
+                    if owner.drawing_text_only and message['method']=='tools/call':
+                        result=dict(result,content=[block for block in result.get('content',[]) if block.get('type')!='image'])
+                    answer={'result':result}
                 except Exception as e:answer={'error':str(e)}
                 raw=json.dumps(answer,ensure_ascii=False).encode('utf-8')
                 self.send_response(200);self.send_header('Content-Type','application/json');self.send_header('Content-Length',str(len(raw)));self.end_headers();self.wfile.write(raw)

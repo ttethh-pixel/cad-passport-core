@@ -3,6 +3,7 @@ import os
 import queue
 import threading
 import shutil
+from tempfile import TemporaryDirectory
 import tkinter as tk
 from tkinter import ttk, filedialog, messagebox, scrolledtext
 from pathlib import Path
@@ -10,6 +11,7 @@ from PIL import ImageGrab
 from backend import ApiAgent, DATA, ROOT, secret
 from bound_mcp import BoundMcp, TargetProcess, checked
 from codex_session import CodexSession
+from drawing_input import prepare_drawing_input
 from progress import Task, event, stage_label, safe
 from chat_ui import RoundButton, Card, Transcript, apply_theme
 import time
@@ -17,7 +19,7 @@ import time
 DEFAULT = {
  'mode':'Codex','url':'https://api.openai.com/v1','model':'','api_key':'',
  'node':shutil.which('node.exe') or 'node','codex':shutil.which('codex.exe') or '',
- 'codex_model':'','tflex_pid':'','theme':'dark','confirm_mutations':False}
+ 'codex_model':'','tflex_pid':'','theme':'dark','confirm_mutations':False,'drawing_text_only':False}
 
 def load_settings():
     values = dict(DEFAULT)
@@ -331,10 +333,11 @@ class App(tk.Tk):
         def change():
             transport=any(before.get(k)!=self.settings.get(k) for k in ('codex','node','tflex_pid'))
             if transport:self.release_resources()
-            elif before.get('codex_model')!=self.settings.get('codex_model'):
+            elif any(before.get(k)!=self.settings.get(k) for k in ('codex_model','drawing_text_only')):
+                if self.mcp:self.mcp.drawing_text_only=self.settings['drawing_text_only']
                 if self.codex:
                     self.codex.settings=dict(self.settings);self.codex.new_chat()
-            if any(before.get(k)!=self.settings.get(k) for k in ('url','model','api_key')) and self.agent:
+            if any(before.get(k)!=self.settings.get(k) for k in ('url','model','api_key','drawing_text_only')) and self.agent:
                 self.agent.close();self.agent=None
             if self.settings['mode']=='Codex':self.ensure_codex()
         self.background(change,'Применяю настройки…')
@@ -354,12 +357,15 @@ class App(tk.Tk):
             self.emit(event('task_started'))
             try:
                 self.ensure_mcp()
-                if mode=='Codex':
-                    self.ensure_codex();self.codex.send(text,images,task_id=task.id)
-                else:
-                    if not self.agent:self.agent=ApiAgent(dict(self.settings),self.approve,self.log,mcp=self.mcp,emit=self.emit)
-                    self.agent.run(text,images,self.cancelled)
-                    self.emit(event('task_completed',interrupted=self.cancelled.is_set()))
+                with TemporaryDirectory(prefix='drawing-input-', dir=DATA) as folder:
+                    prompt, attachments=prepare_drawing_input(self.mcp,text,images,Path(folder),self.cancelled,
+                        text_only=self.settings['drawing_text_only'])
+                    if mode=='Codex':
+                        self.ensure_codex();self.codex.send(prompt,attachments,task_id=task.id)
+                    else:
+                        if not self.agent:self.agent=ApiAgent(dict(self.settings),self.approve,self.log,mcp=self.mcp,emit=self.emit)
+                        self.agent.run(prompt,attachments,self.cancelled)
+                        self.emit(event('task_completed',interrupted=self.cancelled.is_set()))
             except Exception as e:self.emit(event('task_failed',text=str(e)+' Выполненные изменения не отменены; проверьте состояние модели.'))
             finally:
                 if self.mcp:self.mcp.wait_idle()
@@ -476,10 +482,14 @@ class App(tk.Tk):
                 ttk.Entry(win,textvariable=value,show='•' if key=='api_key' else '',width=74,
                     state='readonly' if key=='tflex_pid' and self.bound_pid else 'normal').grid(row=row,column=1,sticky='ew',padx=8)
         ttk.Label(win,textvariable=note,wraplength=750).grid(row=9,columnspan=2,pady=4)
-        ttk.Label(win,text='API: Chat Completions + tools; для картинок нужна vision-модель.\nCodex использует свою авторизацию и MCP, закреплённый за этой панелью.\nУровень рассуждений Codex: medium. PID изменить нельзя.',wraplength=750).grid(row=10,columnspan=2,pady=10)
+        ttk.Label(win,text='API: Chat Completions + tools. Для визуальной проверки чертежа нужна модель с поддержкой изображений.\nCodex использует свою авторизацию и MCP, закреплённый за этой панелью.\nУровень рассуждений Codex: medium. PID изменить нельзя.',wraplength=750).grid(row=10,columnspan=2,pady=10)
+        text_only=tk.BooleanVar(value=self.settings['drawing_text_only'])
+        ttk.Checkbutton(win,text='Текстовый паспорт (для модели без поддержки изображений)',
+            variable=text_only).grid(row=11,columnspan=2,pady=4)
         def save():
             try:
                 values={k:v.get().strip() for k,v in fields.items()}
+                values['drawing_text_only']=text_only.get()
                 if self.bound_pid:values['tflex_pid']=self.bound_pid
                 data=dict(self.settings,**values);data['mode']=self.mode.get()
                 key=data.pop('api_key');data['protected_key']=secret(key) if key else ''
@@ -487,7 +497,7 @@ class App(tk.Tk):
                 self.apply_connection_settings(values)
                 win.destroy()
             except Exception as e:messagebox.showerror('Настройки не сохранены',str(e),parent=win)
-        ttk.Button(win,text='Сохранить',command=save).grid(row=11,columnspan=2,pady=8)
+        ttk.Button(win,text='Сохранить',command=save).grid(row=12,columnspan=2,pady=8)
         win.columnconfigure(1,weight=1)
         apply_theme(win,self.settings.get('theme','dark'))
 

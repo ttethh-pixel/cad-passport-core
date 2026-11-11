@@ -1,7 +1,7 @@
 import {mkdir, readdir, readFile, writeFile, link, unlink, copyFile, stat} from 'node:fs/promises';
 import {randomUUID} from 'node:crypto';
 import path from 'node:path';
-import {drawingFragment, reviewDrawing, runDrawingScript} from './drawing-review.mjs';
+import {analyzeDrawing, drawingFragment, reviewDrawing, runDrawingScript} from './drawing-review.mjs';
 
 const revisionFile = revision => `revision-${revision}.json`;
 const json = async file => JSON.parse(await readFile(file,'utf8'));
@@ -88,6 +88,19 @@ function planReview(sheet,audit,regions) {
 
 export class DrawingPassports {
   constructor(root) { this.root=root; }
+  async prepare(imagePath, includeFragments = true) {
+    let engine, candidates=[], warning;
+    try { ({engine,candidates}=await analyzeDrawing(imagePath,'sheet')); }
+    catch (error) {
+      if (!error.stderr?.match(/Windows OCR language is unavailable|Tesseract was not found/u)) throw error;
+      warning='OCR недоступен. Проверьте надписи по изображению или запросите размеры у пользователя.';
+    }
+    const record=await this.save({image_path:imagePath,candidate_ids:candidates.map(item=>item.id),
+      features:[],passport:{views:[],steps:[],gaps:[]}},{engine,candidates});
+    const fragments=includeFragments ? (await this.fragment(record.drawing_id,record.revision)).fragments : [];
+    return {status:'succeeded',drawing_id:record.drawing_id,revision:record.revision,source:record.source,
+      engine,candidates,fragments,ocr_warning:warning,unclassified_count:record.audit.unclassified_count};
+  }
   directory(id) {
     if (typeof id!=='string' || !/^[a-f0-9-]{36}$/u.test(id)) throw Error('Invalid drawing passport ID.');
     return path.join(this.root,id);
@@ -103,7 +116,7 @@ export class DrawingPassports {
     const record=await json(path.join(directory,revisionFile(selected)));
     return {...record, revisions:versions};
   }
-  async save({drawing_id:id, expected_revision:expected, image_path:imagePath, ...body}) {
+  async save({drawing_id:id, expected_revision:expected, image_path:imagePath, ...body},ocr) {
     let directory, sheet, previous, revision;
     if (id === undefined) {
       if (expected!==undefined || typeof imagePath!=='string' || !path.isAbsolute(imagePath) ||
@@ -140,7 +153,8 @@ export class DrawingPassports {
     const audit=auditPassport(sheet,body);
     if (revision===1) await writeFile(path.join(directory,'sheet.json'),JSON.stringify(sheet),{flag:'wx'});
     const record={schema_version:1,drawing_id:id,revision,created_at:new Date().toISOString(),
-      source:{name:sheet.name,width:sheet.width,height:sheet.height},body,audit};
+      source:{name:sheet.name,width:sheet.width,height:sheet.height},body,audit,
+      ocr:previous?.ocr??ocr};
     const pending=path.join(directory,`pending-${randomUUID()}.json`);
     try {
       await writeFile(pending,JSON.stringify(record,null,2),{flag:'wx'});

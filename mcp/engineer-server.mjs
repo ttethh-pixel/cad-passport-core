@@ -104,6 +104,9 @@ const tools=[
 const drawingReviewSchema=tools.find(item=>item.name==='tflex_review_drawing').inputSchema;
 const passportRef={drawing_id:text,revision:{type:'integer',minimum:1}};
 tools.push(
+  tool('tflex_prepare_drawing_passport','Создать начальную ревизию паспорта с OCR и до трёх исходных фрагментов. Работает без CAD и не зависит от модели.',{
+    image_path:text,include_fragments:{type:'boolean',default:true}
+  },['image_path'],false),
   tool('tflex_save_drawing_passport','Сохранить ревизию паспорта без CAD. Для первого сохранения укажите image_path. Для обновления передайте drawing_id и expected_revision, сохраняя ранее найденные записи. Вернёт области со штрихами вне разметки.',{
     ...drawingReviewSchema.properties,image_path:text,drawing_id:text,expected_revision:passportRef.revision
   },['candidate_ids','features','passport'],false),
@@ -241,6 +244,7 @@ async function call(name,a={}){
   if(name==='tflex_drawing_fragment')return drawingFragment(a.image_path,a.box);
   if(name==='tflex_review_drawing')return reviewDrawing(a.candidate_ids,a.features,a.ignored_ids,a.passport);
   if(name==='tflex_save_drawing_passport')return drawingPassports.save(a);
+  if(name==='tflex_prepare_drawing_passport')return drawingPassports.prepare(a.image_path,a.include_fragments);
   if(name==='tflex_get_drawing_passport')return drawingPassports.get(a.drawing_id,a.revision);
   if(name==='tflex_drawing_passport_overlay')return drawingPassports.overlay(a.drawing_id,a.revision);
   if(name==='tflex_drawing_passport_fragments')return drawingPassports.fragment(a.drawing_id,a.revision,a.box);
@@ -322,7 +326,7 @@ async function message(m){
     else if(['resources/list','prompts/list'].includes(m.method))reply.result=m.method==='resources/list'?{resources:[]}:{prompts:[]};
     else if(m.method==='tools/call'){
       const result=await call(m.params.name,m.params.arguments||{});const failed=['failed','partial','verification_failed','committed_unverified','outcome_unknown'].includes(result?.status);
-      if(m.params.name==='tflex_drawing_passport_fragments'){
+      if(['tflex_drawing_passport_fragments','tflex_prepare_drawing_passport'].includes(m.params.name)){
         const pictures=[];
         const fragments=result.fragments.map(({png,...fragment})=>{
           if(png)pictures.push({type:'image',mimeType:'image/png',data:png});
