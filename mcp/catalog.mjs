@@ -35,6 +35,9 @@ export const operations = [
   operation('save_document','Сохранить документ','document','Сохранить закреплённый документ; при указанном пути выполнить SaveAs.',{path:text('Полный путь GRB; без пути документ должен быть ранее сохранён.')},[],[{args:{path:'D:\\Models\\part.grb'}}],['TFlex.Model.Document.Save','TFlex.Model.Document.SaveAs(String)']),
   operation('create_flange_drawing','Создать лист фланца с разрезом','document','Создать лист А3 с нативным торцевым видом и разрезом А–А для закреплённой детали с осью Z.',{
     section_kind:{type:'string',enum:['simple','aligned'],description:'simple — диаметральный разрез, aligned — ломаный А–А фланца по лучам 90° и 225° (по умолчанию).'},
+    section_label:{type:'object',additionalProperties:false,required:['text','x_mm','y_mm'],properties:{
+      text:{type:'string',minLength:1,maxLength:20},x_mm:{type:'number'},y_mm:{type:'number'}
+    },description:'Исследовательская подпись на странице проекции разреза. Координаты задаются в локальных мм страницы. Текст сверять с секущей линией.'},
     frame_template_path:{type:'string',minLength:1,description:'Путь к установленной форматке первого листа конструкторского чертежа T-FLEX. Исследовательский режим.'},
     frame_fields:{type:'object',additionalProperties:false,properties:{
       designation:{type:'string',maxLength:120},title:{type:'string',maxLength:120},

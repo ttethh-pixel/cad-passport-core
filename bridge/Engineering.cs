@@ -100,7 +100,7 @@ namespace TflexCodexBridge {
         if(S(a,"secret")!=Secret||S(a,"instance_id")!=Instance)throw new InvalidOperationException("INSTANCE_MISMATCH");
         if(owner!=null&&owner!=S(a,"session_id"))throw new InvalidOperationException("SESSION_BUSY");
         owner=S(a,"session_id");if(String.IsNullOrEmpty(owner))throw new ArgumentException("session_id required");
-        return D("status","succeeded","instance_id",Instance,"session_id",owner,"pid",Process.GetCurrentProcess().Id,"documents",ListDocs(),"versions",VersionInfo(),"drawing_end_diameter_candidate",true,"drawing_view_position",true,"drawing_annotations_version",4);
+        return D("status","succeeded","instance_id",Instance,"session_id",owner,"pid",Process.GetCurrentProcess().Id,"documents",ListDocs(),"versions",VersionInfo(),"drawing_end_diameter_candidate",true,"drawing_view_position",true,"drawing_annotations_version",5);
       }
       Auth(a);
       if(rollbackTransaction!=null)throw new InvalidOperationException("NATIVE_TRANSACTION_REENTRANT_CALL");
@@ -121,6 +121,19 @@ namespace TflexCodexBridge {
         if(selected==null)throw new InvalidOperationException("DOCUMENT_NOT_FOUND");pinned=selected;return Context();
       }
       if(action=="context")return Context();
+      if(action=="export_drawing_png") {
+        var document=Require();
+        var page=document.GetPages().FirstOrDefault(item=>item.Name==S(a,"page_name"));
+        if(page==null)throw new InvalidOperationException("DRAWING_PAGE_NOT_FOUND");
+        string output=S(a,"path");
+        if(String.IsNullOrWhiteSpace(output)||!Path.IsPathRooted(output)||
+           !String.Equals(Path.GetExtension(output),".png",StringComparison.OrdinalIgnoreCase)||File.Exists(output))
+          throw new ArgumentException("A new absolute PNG output path is required");
+        var exporter=new TFlex.Model.ExportToBitmap(document){Page=page,PageRectangle=page.Rectangle,Resolution=200f};
+        if(!exporter.Export(output,TFlex.Model.ImageExport.Default,TFlex.Model.ImageExportFormat.Png)||!File.Exists(output))
+          throw new IOException("DRAWING_PNG_EXPORT_FAILED");
+        return D("status","succeeded","page_name",page.Name,"path",output,"bytes",new FileInfo(output).Length);
+      }
       if(action=="drawing_frame_info") {
         var document=Require();
         var frames=document.GetFragments().Cast<TFlex.Model.Model2D.Fragment>()
@@ -139,7 +152,10 @@ namespace TflexCodexBridge {
         var view=document.Open2DView();
         if(view==null)throw new InvalidOperationException("DRAWING_2D_VIEW_OPEN_FAILED: T-FLEX returned no view");
         view.Page=page;view.Activate();
-        return D("status","succeeded","page_name",page.Name,"context",Context());
+        var view2D=view as TFlex.Model.Model2D.View2D;
+        if(view2D!=null)view2D.ZoomRectangle=page.Rectangle;
+        return D("status","succeeded","page_name",page.Name,"view_type",view.GetType().FullName,
+          "zoom_applied",view2D!=null,"context",Context());
       }
       if(action=="inspect_helix") {
         var reference=Obj(a,"target_ref");var operation=Resolve(reference) as Operation;
@@ -544,6 +560,9 @@ namespace TflexCodexBridge {
               }).ToArray(),
               "body_ids",new ProjectionOutlineArray(view).Cast<ProjectionOutline>().Select(edge=>edge.GetBodyObjectID()).Distinct().ToArray(),
               "source_page",view.SourcePage==null?null:view.SourcePage.Name)).ToArray(),
+            "view_symbols",d.GetViewSymbols().OfType<TFlex.Model.Model2D.SimpleViewSymbol>().Select(symbol=>D(
+              "text",symbol.TopNote,"page",symbol.Page==null?null:symbol.Page.Name,
+              "point",new[]{symbol.Point.X,symbol.Point.Y})).ToArray(),
             "leaders",d.GetLeaderNotes().Cast<TFlex.Model.Model2D.LeaderNote>().Select(note=>D("text",note.TextOnLeader,
               "page",note.Page==null?null:note.Page.Name,"visible",note.Visible,
               "arrow_point",new[]{note.ArrowPoint.X,note.ArrowPoint.Y},
@@ -792,6 +811,12 @@ namespace TflexCodexBridge {
           AddSectionLinear(document,cut,sectionLinear);
         if(sectionBetween!=null)
           AddSectionBetween(document,cut,sectionBetween);
+        var labelSettings=Obj(args,"section_label");
+        if(labelSettings!=null) {
+          var label=new TFlex.Model.Model2D.LineText(document){Page=cut.SourcePage,TextValue=S(labelSettings,"text"),
+            X=new Parameter(N(labelSettings,"x_mm")),Y=new Parameter(N(labelSettings,"y_mm"))};
+          if(label.CreateObject()==null)throw new InvalidOperationException("SECTION_LABEL_CREATE_FAILED");
+        }
       }
       else foreach(var view in FlangeProjections(document))view.Regenerate(true);
     }
