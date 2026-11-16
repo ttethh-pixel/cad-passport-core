@@ -2,8 +2,11 @@ import test from 'node:test';import assert from 'node:assert/strict';import {rea
 const code=await readFile(new URL('../bridge/Engineering.cs',import.meta.url),'utf8');
 const plugin=await readFile(new URL('../bridge/BridgePlugin.cs',import.meta.url),'utf8');
 const {operations,validateOperation}=await import('../mcp/catalog.mjs');
-test('source safety merge retains 33 root catalog operations and rejects candidate-only dispatch',()=>{
- assert.equal(operations.length,33);
+test('catalog exposes the drawing commands and rejects candidate-only dispatch',()=>{
+ for(const id of ['create_flange_drawing','regenerate_flange_drawing']){
+  assert.equal(operations.find(operation=>operation.id===id)?.result_kind,'document');
+  assert.doesNotThrow(()=>validateOperation(id,{}));
+ }
  for(const id of ['linear_array','mirror_operation','regenerate_document']){
   assert.ok(!operations.some(operation=>operation.id===id));
   assert.throws(()=>validateOperation(id,{}),/UNKNOWN_OPERATION/);

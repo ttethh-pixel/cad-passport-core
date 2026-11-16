@@ -33,6 +33,40 @@ export const operations = [
   operation('create_document','Создать 3D-деталь','document','Создать новый документ по 3D-прототипу и закрепить его за текущим сеансом. Только по явной просьбе пользователя.',{},[],[{args:{}}],['TFlex.Application.NewDocument(Boolean,Boolean)'],['Создаёт новый документ; для продолжения работы в открытой детали используйте bind_document.']),
   operation('open_document','Открыть документ','document','Открыть существующий GRB и явно переключить закрепление на него.',{path:text('Полный путь к существующему GRB.')},['path'],[{args:{path:'D:\\Models\\part.grb'}}],['TFlex.Application.OpenDocument(String)']),
   operation('save_document','Сохранить документ','document','Сохранить закреплённый документ; при указанном пути выполнить SaveAs.',{path:text('Полный путь GRB; без пути документ должен быть ранее сохранён.')},[],[{args:{path:'D:\\Models\\part.grb'}}],['TFlex.Model.Document.Save','TFlex.Model.Document.SaveAs(String)']),
+  operation('create_flange_drawing','Создать лист фланца с разрезом','document','Создать лист А3 с нативным торцевым видом и разрезом А–А для закреплённой детали с осью Z.',{
+    section_kind:{type:'string',enum:['simple','aligned'],description:'simple — диаметральный разрез, aligned — ломаный А–А фланца по лучам 90° и 225° (по умолчанию).'},
+    frame_template_path:{type:'string',minLength:1,description:'Путь к установленной форматке первого листа конструкторского чертежа T-FLEX. Исследовательский режим.'},
+    frame_fields:{type:'object',additionalProperties:false,properties:{
+      designation:{type:'string',maxLength:120},title:{type:'string',maxLength:120},
+      material:{type:'string',maxLength:120},scale:{type:'string',maxLength:20},
+      format:{type:'string',maxLength:20}
+    },description:'Исследовательские текстовые поля штатной форматки ГОСТ 2.104-2006. Требуется frame_template_path.'},
+    view_scale:{type:'number',enum:[0.5,1,2],description:'Исследовательский масштаб обоих видов. 0.5 соответствует 1:2, 1 — 1:1, 2 — 2:1.'},
+    end_position_mm:{type:'array',items:{type:'number'},minItems:2,maxItems:2,description:'Точка привязки торцевого вида [X,Y] на листе A3 в мм. По умолчанию [280,155].'},
+    section_position_mm:{type:'array',items:{type:'number'},minItems:2,maxItems:2,description:'Точка привязки разреза [X,Y] на листе A3 в мм. По умолчанию [117,155].'},
+    end_leader:{type:'object',additionalProperties:false,required:['diameter_mm','center_x_mm','center_y_mm','text','angle_deg','offset_x_mm','offset_y_mm'],properties:{
+      diameter_mm:positive('Диаметр окружности для выбора контура, мм.'),center_x_mm:{type:'number'},center_y_mm:{type:'number'},
+      text:{type:'string',minLength:1,maxLength:120},angle_deg:{type:'number'},offset_x_mm:{type:'number'},offset_y_mm:{type:'number'}
+    },description:'Исследовательская выноска с привязкой стрелки к окружности торцевого вида.'},
+    section_linear:{type:'object',additionalProperties:false,required:['mid_x_mm','mid_y_mm','length_mm'],properties:{
+      mid_x_mm:{type:'number'},mid_y_mm:{type:'number'},length_mm:positive('Длина прямого контура в координатах разреза, мм.'),
+      offset_mm:{type:'number',description:'Смещение размерной линии от контура в мм.'}
+    },description:'Экспериментальный линейный размер на единственном отрезке разреза.'},
+    section_between:{type:'object',additionalProperties:false,required:['first','second','expected_mm'],properties:{
+      first:{type:'object',additionalProperties:false,required:['mid_x_mm','mid_y_mm','length_mm','end'],properties:{mid_x_mm:{type:'number'},mid_y_mm:{type:'number'},length_mm:positive('Длина отрезка в мм.'),end:{type:'boolean'}}},
+      second:{type:'object',additionalProperties:false,required:['mid_x_mm','mid_y_mm','length_mm','end'],properties:{mid_x_mm:{type:'number'},mid_y_mm:{type:'number'},length_mm:positive('Длина отрезка в мм.'),end:{type:'boolean'}}},
+      expected_mm:positive('Контрольное расстояние, рассчитанное независимо.'),offset_mm:{type:'number',description:'Смещение размерной линии в мм.'}
+    },description:'Исследовательский размер между двумя отрезками разреза.'},
+    end_diameter:{type:'object',additionalProperties:false,required:['diameter_mm','center_x_mm','center_y_mm','angle_deg','offset_mm'],properties:{
+      diameter_mm:positive('Номинал для выбора единственной окружности на торцевом виде 1:1. Значение размера вычисляет CAD.'),
+      center_x_mm:{type:'number',description:'Координата центра окружности относительно центра габаритов торцевого вида, по горизонтали листа.'},
+      center_y_mm:{type:'number',description:'Координата центра окружности относительно центра габаритов торцевого вида, по вертикали листа.'},
+      angle_deg:{type:'number',description:'Угол стрелки от горизонтали в плоскости листа.'},
+      offset_mm:positive('Расстояние между окружностью и размерным числом на листе.')
+    },description:'Экспериментальная привязка одного диаметра к контуру проекции, для учебных копий.'}
+  },[],[{args:{section_kind:'simple'}}],['TFlex.Model.Model3D.SimpleDrawingProjection.AddBody','TFlex.Model.Model3D.Section2DSection.Section2D','TFlex.Model.Model3D.ProjectionWithSection.ViewSection','TFlex.Model.Model2D.CircularDimension.SetDiametral'],['Режим end_diameter требует отдельной живой проверки на целевой версии T-FLEX.']),
+  operation('regenerate_flange_drawing','Перестроить виды фланца','document','Перестроить обе нативные проекции листа фланца и проверить наличие контуров.',{},[],[],['TFlex.Model.Model3D.Projection.Regenerate']),
+  operation('test_resize_cylinder','Изменить учебный цилиндр','test','Изменить диаметр и длину цилиндра в собственном учебном документе для проверки ассоциативности.',{target_ref:reference,diameter_mm:positive('Новый диаметр цилиндра в мм.'),height_mm:positive('Новая полная длина симметричного цилиндра в мм.')},['target_ref','diameter_mm'],[],['TFlex.Model.Model3D.Cylinder.Diameter','TFlex.Model.Model3D.Cylinder.Height'],['Только исследовательский режим и документ текущего сеанса.']),
   operation('create_block','Создать блок или куб','primitive','Создать точный прямоугольный параллелепипед. Для куба задать одинаковые размеры X, Y и Z.',{name,x_mm:positive('Полный размер по X, мм.'),y_mm:positive('Полный размер по Y, мм.'),z_mm:positive('Полный размер по Z, мм.'),center_mm:vector},['x_mm','y_mm','z_mm'],[{args:{x_mm:5,y_mm:5,z_mm:5,center_mm:[0,0,0],name:'Куб 5 мм'}}],['TFlex.Model.Model3D.Block','TFlex.Model.Model3D.Block.XSize','TFlex.Model.Model3D.Block.YSize','TFlex.Model.Model3D.Block.ZSize'],['Положение центра и поведение Symmetry необходимо подтвердить живыми измерениями на целевой версии.']),
   operation('create_cylinder','Создать цилиндр','primitive','Создать точный цилиндр с заданным диаметром, полной высотой, центром и осью.',{name,diameter_mm:positive('Диаметр, мм.'),height_mm:positive('Полная высота, мм.'),center_mm:vector,axis},['diameter_mm','height_mm'],[{args:{diameter_mm:2,height_mm:7,center_mm:[0,0,0],axis:'Z'}}],['TFlex.Model.Model3D.Cylinder','TFlex.Model.Model3D.Cylinder.Diameter','TFlex.Model.Model3D.Cylinder.Height','TFlex.Model.Model3D.TransformationGroup.AddMoveTransf','TFlex.Model.Model3D.TransformationGroup.AddRotateTransf']),
   operation('fillet_edges','Скруглить выбранные рёбра','feature','Построить физические скругления выбранных рёбер одного итогового тела.',{name,edge_refs:{type:'array',minItems:1,maxItems:100,items:reference},radius_mm:positive('Радиус, мм.')},['edge_refs','radius_mm'],[],['TFlex.Model.Model3D.EdgeBlending','TFlex.Model.Model3D.EdgeBlending.ConstantBlendAttribute'],['Ссылки рёбер получать через tflex_list_edges. Весь набор должен принадлежать одной актуальной TopLevel-операции. Большой радиус может быть недопустим.']),
@@ -90,9 +124,10 @@ transform.construction_patterns.find(pattern=>pattern.id==='vertical_triangular_
 };
 
 operations.find(o=>o.id==='create_spiral').status='experimental_unverified';
+operations.find(o=>o.id==='test_resize_cylinder').status='experimental_unverified';
 for(const definition of operations.filter(o=>['create_rectangle_profile','create_circle_profile','create_polygon_profile'].includes(o.id)))Object.assign(definition.inputSchema.properties,profilePlacementProperties);
 for(const definition of operations){definition.result=definition.result||{status:'succeeded | failed | verification_failed | committed_unverified | outcome_unknown',created_ref:'Свежая ссылка созданного объекта в закреплённом документе.',measurement:'Нативные измерения соответствующего типа геометрии.'};if(definition.inputSchema.properties.expected)Object.assign(definition.inputSchema.properties.expected.properties,expectedMetricProperties);}
-for(const definition of operations){definition.result_kind=definition.result_kind||(['create_document','open_document','save_document'].includes(definition.id)?'document':definition.id.endsWith('_profile')?'profile':definition.id==='transform_operation'?'preserve_selected':'solid');definition.result.measurements='Explicit model.before/after, target.before, tool.before, result.after; legacy measurement and expected use whole-model scope.';}
+for(const definition of operations){definition.result_kind=definition.result_kind||(['create_document','open_document','save_document','create_flange_drawing','regenerate_flange_drawing'].includes(definition.id)?'document':definition.id.endsWith('_profile')?'profile':definition.id==='transform_operation'?'preserve_selected':'solid');definition.result.measurements='Explicit model.before/after, target.before, tool.before, result.after; legacy measurement and expected use whole-model scope.';}
 for(const definition of operations){definition.guidance=definition.guidance||operationGuidance[definition.id];definition.common_guidance=commonGuidance;}
 operations.splice(0,operations.length,...enrichParameterGuidance(operations));
 

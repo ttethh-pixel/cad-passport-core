@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import {getCoverage,coverageToolDefinition} from './coverage.mjs';
+import {getEskdTraining,checkEskdFlange} from './eskd-training.mjs';
 import {inspectInstanceJournal} from './journal-inspection.mjs';
 import {catalogEvidence,annotateOperation} from './catalog-evidence.mjs';
 import {validateHelicalArgs} from './helical-definitions.mjs';
@@ -31,6 +32,8 @@ const xyz={type:'array',items:{type:'number'},minItems:3,maxItems:3};
 const worldBounds={...object,properties:{min_mm:xyz,max_mm:xyz,tolerance_mm:{type:'number',minimum:0,default:.001}},required:['min_mm','max_mm']};
 const tool=(name,description,properties={},required=[],read=true)=>({name,description,inputSchema:{...object,properties,required},annotations:{readOnlyHint:read,destructiveHint:!read,idempotentHint:read}});
 const tools=[
+  tool('tflex_get_eskd_training','Получить учебный эталон ЕСКД для фланца.',{topic:text}),
+  tool('tflex_check_eskd_flange','Проверить учёт требований учебного чертежа.',{reviews:{type:'array',maxItems:27,items:{...object,required:['id','state','evidence'],properties:{id:text,state:{type:'string',enum:['checked','unresolved','model_gap']},evidence:text}}}},['reviews']),
   tool('tflex_analyze_drawing','Разобрать локальный JPG/PNG/BMP без CAD. Возвращает фрагменты и кандидатов OCR в координатах исходного листа. Для проверки выноски вызовите tflex_drawing_fragment.',{
     image_path:text,mode:{type:'string',enum:['sheet','tiles']},engine:{type:'string',enum:['auto','windows','tesseract']}
   },['image_path']),
@@ -83,6 +86,8 @@ const tools=[
   tool('tflex_bind_document','Явно выбрать существующий документ; последующие операции закреплены за ним.',{document_id:text},['document_id'],false),
   tool('tflex_get_context','Получить закреплённый документ, актуальную ревизию, операции и профили.'),
   tool('tflex_ui_status','Проверить регистрацию вкладки и кнопки ассистента в активном главном окне T-FLEX.'),
+  tool('tflex_drawing_frame_info','Получить переменные форматки учебного листа закреплённого документа.'),
+  tool('tflex_open_drawing_view','Открыть указанную страницу закреплённого документа в окне T-FLEX.',{page_name:text},['page_name']),
   ...toolDefinitions,
   tool('tflex_describe_operations','Получить схемы 2–8 уже выбранных операций одним запросом. Передайте уникальные ID из карточки или цепочки поиска. Ответ сохраняет порядок ID.',{ids:{type:'array',items:text,minItems:2,maxItems:8,uniqueItems:true}},['ids']),
   ...threadToolDefinitions,
@@ -164,7 +169,7 @@ async function connect(pid){
     try{for(const line of (await readFile(path.join(folder,'client-journal.jsonl'),'utf8')).trim().split('\n')){if(line){const row=JSON.parse(line);records.set(row.operation_id,row);}}}catch(e){if(e.code!=='ENOENT')throw e;}
     for(const [id,row] of records)if(['running','outcome_unknown'].includes(row.status))unknown.add(id);
     const result=await post({action:'connect'},Number(process.env.TFLEX_CONNECT_TIMEOUT_MS||5000));
-    if(result?.status==='succeeded'){try{configureDocsFromConnect(result);}catch{/* Documentation setup cannot fail a native connect. */}}
+    if(result?.status==='succeeded'){connection.drawingEndDiameterCandidate=result.drawing_end_diameter_candidate===true;connection.drawingViewPosition=result.drawing_view_position===true;connection.drawingAnnotationsVersion=result.drawing_annotations_version||0;try{configureDocsFromConnect(result);}catch{/* Documentation setup cannot fail a native connect. */}}
     return result;
   }catch(e){await unlink(lockPath).catch(()=>{});connection=null;lockPath=null;throw e;}
 }
@@ -222,6 +227,26 @@ async function run(args){
   if(!uuid.test(args.operation_id||''))throw Error('operation_id must be UUID v4');
   const values=validateOperation(args.id,args.args||{});
   if(describeOperation(args.id).status.startsWith("experimental")&&process.env.TFLEX_RESEARCH_MODE!=="1")throw Error("RESEARCH_MODE_REQUIRED: enable only in owned isolated test process");
+  if(args.id==='create_flange_drawing'&&(values.end_position_mm||values.section_position_mm)&&!connection?.drawingViewPosition)
+    throw Error('BRIDGE_UPDATE_REQUIRED: installed bridge does not handle view positions');
+  if(args.id==='create_flange_drawing'&&values.view_scale!==undefined){
+    if(process.env.TFLEX_RESEARCH_MODE!=='1')throw Error('RESEARCH_MODE_REQUIRED: view scale awaits live validation');
+    if(connection?.drawingAnnotationsVersion<2)throw Error('BRIDGE_UPDATE_REQUIRED: installed bridge does not handle view scale');
+  }
+  if(args.id==='create_flange_drawing'&&values.frame_template_path){
+    if(process.env.TFLEX_RESEARCH_MODE!=='1')throw Error('RESEARCH_MODE_REQUIRED: frame template awaits live validation');
+    if(connection?.drawingAnnotationsVersion<3)throw Error('BRIDGE_UPDATE_REQUIRED: installed bridge does not handle frame templates');
+  }
+  if(args.id==='create_flange_drawing'&&values.frame_fields){
+    if(!values.frame_template_path)throw Error('FRAME_TEMPLATE_REQUIRED');
+    if(connection?.drawingAnnotationsVersion<4)throw Error('BRIDGE_UPDATE_REQUIRED: frame fields unsupported');
+  }
+  if(args.id==='create_flange_drawing'&&(values.end_diameter||values.section_linear||values.section_between||values.end_leader)){
+    if(process.env.TFLEX_RESEARCH_MODE!=='1')throw Error('RESEARCH_MODE_REQUIRED: end_diameter awaits live validation');
+    if(!connection?.drawingEndDiameterCandidate)throw Error('BRIDGE_UPDATE_REQUIRED: installed bridge does not handle end_diameter');
+    if((values.section_linear||values.section_between||values.end_leader)&&connection.drawingAnnotationsVersion<1)
+      throw Error('BRIDGE_UPDATE_REQUIRED: installed bridge does not handle requested drawing annotations');
+  }
   const hash=requestHash({id:args.id,args:values,document_id:args.document_id,expected_revision:args.expected_revision});
   const previous=records.get(args.operation_id);
   if(previous){if(previous.request_hash!==hash)throw Error('IDEMPOTENCY_CONFLICT');if(['running','outcome_unknown'].includes(previous.status))return status(args.operation_id);return previous;}
@@ -234,6 +259,10 @@ async function run(args){
 }
 let mutationQueue=Promise.resolve();
 async function call(name,a={}){
+  if(name==='tflex_drawing_frame_info')return post({action:'drawing_frame_info'});
+  if(name==='tflex_open_drawing_view')return post({action:'open_drawing_view',...a});
+  if(name==='tflex_get_eskd_training')return getEskdTraining(a.topic);
+  if(name==='tflex_check_eskd_flange')return checkEskdFlange(a);
   if(name==='tflex_prepare_basic_metric_thread')return {status:'succeeded',preparation:prepareBasicMetricThread(a)};
   if(name==='tflex_inspect_thread'){validateThreadInspectionSpec(a.spec);return post({action:'inspect_thread',...a});}
   if(name==='tflex_inspect_helix'){validateHelicalArgs(a.construction);return post({action:'inspect_helix',...a});}
