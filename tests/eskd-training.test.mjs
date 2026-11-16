@@ -1,6 +1,38 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {call,tools} from '../mcp/engineer-server.mjs';
+import {describeOperation,validateOperation,validateValue} from '../mcp/catalog.mjs';
+
+test('drawing layout preflight detects sheet, title zone and view conflicts without CAD',async()=>{
+  const base={sheet:[0,0,420,297],views:[{id:'section',bounds_mm:[50,100,150,220]},{id:'end',bounds_mm:[250,100,350,220]}],reserved:[{id:'title',bounds_mm:[235,5,415,60]}],clearance_mm:5};
+  assert.deepEqual((await call('tflex_check_drawing_layout',base)).issues,[]);
+  const bad={...base,views:[{id:'section',bounds_mm:[1,40,260,220]},{id:'end',bounds_mm:[250,40,400,220]}]};
+  const codes=(await call('tflex_check_drawing_layout',bad)).issues.map(x=>x.code);
+  assert.ok(codes.includes('OUTSIDE_USABLE_SHEET'));
+  assert.ok(codes.includes('RESERVED_ZONE_CONFLICT'));
+  assert.ok(codes.includes('VIEW_CONFLICT'));
+  await assert.rejects(call('tflex_check_drawing_layout',{...base,views:[{id:'bad',bounds_mm:[0,0,0,1]}]}),/positive area/);
+});
+
+test('workflow numeric schemas enforce inclusive and exclusive upper bounds',()=>{
+  assert.equal(validateValue({type:'number',maximum:5},5),5);
+  assert.throws(()=>validateValue({type:'number',maximum:5},5.01),/out of range/);
+  assert.throws(()=>validateValue({type:'number',exclusiveMaximum:5},5),/out of range/);
+  assert.equal(validateValue({type:'number',exclusiveMaximum:-1},-2),-2);
+});
+
+test('experimental angular offsets accept signed numeric values without changing existing calls',()=>{
+  const spec=describeOperation('add_section_angular_dimension');
+  assert.equal(spec.status,'experimental_unverified');
+  const line={mid_x_mm:0,mid_y_mm:0,length_mm:10,end:false};
+  const base={first:line,second:{...line,mid_x_mm:10},position:'BetweenHeadAndHead',expected_deg:90};
+  assert.doesNotThrow(()=>validateOperation('add_section_angular_dimension',{section_angular:base}));
+  assert.doesNotThrow(()=>validateOperation('add_section_angular_dimension',{section_angular:{...base,text_offset:-5,shelf_offset:2}}));
+  assert.throws(()=>validateOperation('add_section_angular_dimension',{section_angular:{...base,text_offset:'5'}}));
+  assert.throws(()=>validateOperation('add_section_angular_dimension',{section_angular:{...base,expected_deg:360}}),/out of range/);
+  assert.throws(()=>validateOperation('add_section_angular_dimension',{section_angular:{...base,expected_deg:0}}),/out of range/);
+  assert.doesNotThrow(()=>validateOperation('add_section_angular_dimension',{section_angular:{...base,expected_deg:359.9}}));
+});
 
 test('flange fixture preserves the two hole groups, cut direction and reference dimension',async()=>{
   const fixture=await call('tflex_get_eskd_training');

@@ -128,9 +128,39 @@ transform.construction_patterns.find(pattern=>pattern.id==='vertical_triangular_
 
 operations.find(o=>o.id==='create_spiral').status='experimental_unverified';
 operations.find(o=>o.id==='test_resize_cylinder').status='experimental_unverified';
+const sectionDimension=operation('add_section_linear_dimension','Добавить линейный размер разреза','drawing',
+  'Поставить размер на отрезке существующего разреза, используя координаты и длину контура страницы проекции.',
+  {section_linear:operations.find(o=>o.id==='create_flange_drawing').inputSchema.properties.section_linear},
+  ['section_linear'],[],['TFlex.Model.Model2D.LinearDimension.SetSegment'],['Только исследовательский режим. Проверены учебные цилиндры.']);
+sectionDimension.status='experimental_unverified';
+operations.push(sectionDimension);
+const betweenDimension=operation('add_section_between_dimension','Добавить размер между линиями разреза','drawing',
+  'Поставить размер между двумя прямыми контурами существующего разреза.',
+  {section_between:operations.find(o=>o.id==='create_flange_drawing').inputSchema.properties.section_between},
+  ['section_between'],[],['TFlex.Model.Model2D.LinearDimension.SetTwoOutlines'],['Только исследовательский режим. Проверены учебные цилиндры.']);
+betweenDimension.status='experimental_unverified';
+operations.push(betweenDimension);
+const diameterDimension=operation('add_end_diameter_dimension','Добавить диаметральный размер','drawing',
+  'Поставить размер на окружности существующего торцевого вида.',
+  {end_diameter:operations.find(o=>o.id==='create_flange_drawing').inputSchema.properties.end_diameter},
+  ['end_diameter'],[],['TFlex.Model.Model2D.CircularDimension.SetDiametral'],['Только исследовательский режим. Проверены учебные цилиндры.']);
+diameterDimension.status='experimental_unverified';
+operations.push(diameterDimension);
+const angularDimension=operation('add_section_angular_dimension','Добавить угловой размер разреза','drawing',
+  'Создать угловой размер между двумя прямыми контурами существующего разреза.',
+  {section_angular:{type:'object',additionalProperties:false,required:['first','second','position','expected_deg'],properties:{
+    first:operations.find(o=>o.id==='create_flange_drawing').inputSchema.properties.section_between.properties.first,
+    second:operations.find(o=>o.id==='create_flange_drawing').inputSchema.properties.section_between.properties.second,
+    position:{type:'string',enum:['BetweenHeadAndHead','BetweenHeadAndTail','BetweenTailAndHead','BetweenTailAndTail']},
+    expected_deg:{type:'number',exclusiveMinimum:0,exclusiveMaximum:360},offset_mm:{type:'number'},
+    text_offset:{type:'number',description:'Экспериментальное смещение размерного числа вдоль дуги; единицы и направление требуют проверки.'},
+    shelf_offset:{type:'number',description:'Экспериментальное смещение длины полки; единицы и направление требуют проверки.'}
+  }}},['section_angular'],[],['TFlex.Model.Model2D.AngularDimension.SetTwoOutlines'],['Только исследовательский режим. Углы и положение требуют живой проверки.']);
+angularDimension.status='experimental_unverified';
+operations.push(angularDimension);
 for(const definition of operations.filter(o=>['create_rectangle_profile','create_circle_profile','create_polygon_profile'].includes(o.id)))Object.assign(definition.inputSchema.properties,profilePlacementProperties);
 for(const definition of operations){definition.result=definition.result||{status:'succeeded | failed | verification_failed | committed_unverified | outcome_unknown',created_ref:'Свежая ссылка созданного объекта в закреплённом документе.',measurement:'Нативные измерения соответствующего типа геометрии.'};if(definition.inputSchema.properties.expected)Object.assign(definition.inputSchema.properties.expected.properties,expectedMetricProperties);}
-for(const definition of operations){definition.result_kind=definition.result_kind||(['create_document','open_document','save_document','create_flange_drawing','regenerate_flange_drawing'].includes(definition.id)?'document':definition.id.endsWith('_profile')?'profile':definition.id==='transform_operation'?'preserve_selected':'solid');definition.result.measurements='Explicit model.before/after, target.before, tool.before, result.after; legacy measurement and expected use whole-model scope.';}
+for(const definition of operations){definition.result_kind=definition.result_kind||(['create_document','open_document','save_document','create_flange_drawing','regenerate_flange_drawing','add_section_linear_dimension','add_section_between_dimension','add_end_diameter_dimension','add_section_angular_dimension'].includes(definition.id)?'document':definition.id.endsWith('_profile')?'profile':definition.id==='transform_operation'?'preserve_selected':'solid');definition.result.measurements='Explicit model.before/after, target.before, tool.before, result.after; legacy measurement and expected use whole-model scope.';}
 for(const definition of operations){definition.guidance=definition.guidance||operationGuidance[definition.id];definition.common_guidance=commonGuidance;}
 operations.splice(0,operations.length,...enrichParameterGuidance(operations));
 
@@ -166,7 +196,7 @@ function validate(schema,value,path='args') {
     value.forEach((v,i)=>validate(schema.items,v,path+'['+i+']'));
   } else if(schema.type==='number'||schema.type==='integer') {
     if(typeof value!=='number'||!Number.isFinite(value)||(schema.type==='integer'&&!Number.isInteger(value)))throw new Error(path+': finite '+schema.type+' required');
-    if(value<(schema.minimum??-Infinity)||value<=(schema.exclusiveMinimum??-Infinity))throw new Error(path+': number out of range');
+    if(value<(schema.minimum??-Infinity)||value<=(schema.exclusiveMinimum??-Infinity)||value>(schema.maximum??Infinity)||value>=(schema.exclusiveMaximum??Infinity))throw new Error(path+': number out of range');
   } else if(schema.type==='string'&&(typeof value!=='string'||value.length<(schema.minLength??0)))throw new Error(path+': string required');
   else if(schema.type==='boolean'&&typeof value!=='boolean')throw new Error(path+': boolean required');
   else if(schema.type==='null'&&value!==null)throw new Error(path+': null required');
@@ -176,7 +206,7 @@ function validate(schema,value,path='args') {
 export function validateValue(schema,value) {
   const visit=(s,depth=0)=>{
     if(!s||typeof s!=='object'||Array.isArray(s)||depth>12||!['object','array','string','number','integer','boolean','null'].includes(s.type))throw new Error('Unsupported workflow input schema');
-    const allowed=new Set(['type','description','title','default','enum','properties','required','additionalProperties','items','minItems','maxItems','minLength','minimum','exclusiveMinimum']);
+    const allowed=new Set(['type','description','title','default','enum','properties','required','additionalProperties','items','minItems','maxItems','minLength','minimum','exclusiveMinimum','maximum','exclusiveMaximum']);
     if(Object.keys(s).some(k=>!allowed.has(k)))throw new Error('Unsupported workflow schema keyword');
     if(s.enum&&(!Array.isArray(s.enum)||!s.enum.length))throw new Error('Invalid workflow enum');
     if(s.type==='object'){
@@ -185,7 +215,7 @@ export function validateValue(schema,value) {
       Object.values(s.properties).forEach(x=>visit(x,depth+1));
     }
     if(s.type==='array')visit(s.items,depth+1);
-    for(const k of ['minItems','maxItems','minLength','minimum','exclusiveMinimum'])if(s[k]!==undefined&&(!Number.isFinite(s[k])||(k!=='minimum'&&k!=='exclusiveMinimum'&&s[k]<0)))throw new Error('Invalid workflow schema bound');
+    for(const k of ['minItems','maxItems','minLength','minimum','exclusiveMinimum','maximum','exclusiveMaximum'])if(s[k]!==undefined&&(!Number.isFinite(s[k])||(['minItems','maxItems','minLength'].includes(k)&&s[k]<0)))throw new Error('Invalid workflow schema bound');
   };
   visit(schema);validate(schema,value,'parameters');return structuredClone(value);
 }
