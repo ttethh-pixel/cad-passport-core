@@ -100,7 +100,7 @@ namespace TflexCodexBridge {
         if(S(a,"secret")!=Secret||S(a,"instance_id")!=Instance)throw new InvalidOperationException("INSTANCE_MISMATCH");
         if(owner!=null&&owner!=S(a,"session_id"))throw new InvalidOperationException("SESSION_BUSY");
         owner=S(a,"session_id");if(String.IsNullOrEmpty(owner))throw new ArgumentException("session_id required");
-        return D("status","succeeded","instance_id",Instance,"session_id",owner,"pid",Process.GetCurrentProcess().Id,"documents",ListDocs(),"versions",VersionInfo(),"drawing_end_diameter_candidate",true,"drawing_view_position",true,"drawing_annotations_version",10);
+        return D("status","succeeded","instance_id",Instance,"session_id",owner,"pid",Process.GetCurrentProcess().Id,"documents",ListDocs(),"versions",VersionInfo(),"drawing_end_diameter_candidate",true,"drawing_view_position",true,"drawing_annotations_version",11);
       }
       Auth(a);
       if(rollbackTransaction!=null)throw new InvalidOperationException("NATIVE_TRANSACTION_REENTRANT_CALL");
@@ -263,7 +263,7 @@ namespace TflexCodexBridge {
     }
     static string ExpectedResultKind(string operation,ModelObject selected) {
       switch(operation) {
-        case "create_document":case "open_document":case "save_document":case "close_test_document":case "activate_test_document":case "regenerate_document":case "create_flange_drawing":case "regenerate_flange_drawing":case "add_section_linear_dimension":case "add_section_between_dimension":case "add_end_diameter_dimension":case "add_section_angular_dimension":return "document";
+        case "create_document":case "open_document":case "save_document":case "close_test_document":case "activate_test_document":case "regenerate_document":case "create_flange_drawing":case "regenerate_flange_drawing":case "add_section_linear_dimension":case "add_section_between_dimension":case "add_end_diameter_dimension":case "add_end_radial_dimension":case "add_section_angular_dimension":return "document";
         case "create_block":case "create_cylinder":case "test_resize_cylinder":case "create_cone":case "extrude":case "boolean":case "hole":
         case "fillet_edges":case "chamfer_edges":case "create_spiral":
         case "create_sphere":case "create_torus":case "revolve_profile":case "sweep_profile":case "loft_profiles":case "create_helical_sweep":
@@ -566,6 +566,17 @@ namespace TflexCodexBridge {
             if(d.GetDimensions().OfType<TFlex.Model.Model2D.CircularDimension>().Count()!=beforeCount+1)
               throw new InvalidOperationException("DIAMETER_DIMENSION_NOT_CREATED");
           }
+          else if(operation=="add_end_radial_dimension") {
+            var view=FlangeProjections(d).Single(item=>!(item is ProjectionWithSection));
+            var settings=Obj(args,"end_radial");var arc=FindEndArc(view,settings);
+            if(d.GetDimensions().OfType<TFlex.Model.Model2D.CircularDimension>().Any(dim=>dim.DependsOn(arc)))
+              throw new InvalidOperationException("DRAWING_DIMENSION_ALREADY_REFERENCES_ARC");
+            var dimension=new TFlex.Model.Model2D.CircularDimension(d){Page=view.Page};
+            dimension.SetRadial(arc,TFlex.Model.Model2D.RadialDimensionType.Normal,null,N(settings,"angle_deg"),N(settings,"offset_mm"));
+            dimension=dimension.CreateObject() as TFlex.Model.Model2D.CircularDimension;
+            if(dimension==null||d.ApplyChanges(true).ToString()!="OK"||!dimension.DependsOn(arc)||Math.Abs(dimension.Value.Value-Positive(settings,"radius_mm"))>=0.001)
+              throw new InvalidOperationException("RADIAL_ASSOCIATION_UNCONFIRMED");
+          }
           else if(operation=="add_section_angular_dimension") {
             var section=FlangeProjections(d).OfType<ProjectionWithSection>().Single();
             var settings=Obj(args,"section_angular");
@@ -589,15 +600,18 @@ namespace TflexCodexBridge {
           var end=d.EndChanges();started=false;if(end.ToString()!="OK")throw new InvalidOperationException("END_CHANGES_"+end);committed=true;Touch(d);transaction.NativePhase=null;
         }
         row["status"]="succeeded";row["document_after"]=DocInfo(d);row["context"]=Context();row["before"]=before;row["measurement"]=Measure(d,null);
-        if(operation=="create_flange_drawing"||operation=="regenerate_flange_drawing"||operation=="add_section_linear_dimension"||operation=="add_section_between_dimension"||operation=="add_end_diameter_dimension"||operation=="add_section_angular_dimension") {
+        if(operation=="create_flange_drawing"||operation=="regenerate_flange_drawing"||operation=="add_section_linear_dimension"||operation=="add_section_between_dimension"||operation=="add_end_diameter_dimension"||operation=="add_end_radial_dimension"||operation=="add_section_angular_dimension") {
           var views=FlangeProjections(d);
           row["drawing_evidence"]=D("regenerated",operation=="regenerate_flange_drawing","views",views.Select(view=>
             D("role",view is ProjectionWithSection?"section":"end_view","native_type",view.GetType().Name,"outlines",new ProjectionOutlineArray(view).Length,
               "areas",new ProjectionAreaArray(view).Length,
               "contours",new ProjectionOutlineArray(view).Cast<ProjectionOutline>().Select(outline=>{
                 var rect=outline.BoundRect;
+                var arc=outline.Geometry as TFlex.Model.Model2D.CircleArcGeometry;
                 return D("geometry_type",outline.GeometryType.ToString(),"service",outline.IsService,
-                  "bounds",new[]{rect.Left,rect.Bottom,rect.Right,rect.Top});
+                  "bounds",new[]{rect.Left,rect.Bottom,rect.Right,rect.Top},
+                  "arc_in_projection_page_mm",arc==null?null:D("center",new[]{arc.CenterX,arc.CenterY},"radius",arc.Radius,
+                    "start",new[]{arc.StartX,arc.StartY},"end",new[]{arc.EndX,arc.EndY},"view_scale",view.Scale.Value));
               }).ToArray(),
               "body_ids",new ProjectionOutlineArray(view).Cast<ProjectionOutline>().Select(edge=>edge.GetBodyObjectID()).Distinct().ToArray(),
               "source_page",view.SourcePage==null?null:view.SourcePage.Name)).ToArray(),
@@ -669,6 +683,13 @@ namespace TflexCodexBridge {
               Math.Abs(dim.Value.Value-expectedDiameter)<0.001&&
               new ProjectionOutlineArray(view).Cast<ProjectionOutline>().Any(outline=>dim.DependsOn(outline)))){
               row["status"]="verification_failed";row["error_code"]="DIAMETER_MISSING_AFTER_COMMIT";
+            }
+          }
+          if(operation=="add_end_radial_dimension") {
+            var view=views.Single(item=>!(item is ProjectionWithSection));var settings=Obj(args,"end_radial");
+            var arc=FindEndArc(view,settings);
+            if(!d.GetDimensions().OfType<TFlex.Model.Model2D.CircularDimension>().Any(dim=>dim.DependsOn(arc)&&Math.Abs(dim.Value.Value-Positive(settings,"radius_mm"))<0.001)){
+              row["status"]="verification_failed";row["error_code"]="RADIAL_MISSING_AFTER_COMMIT";
             }
           }
           if(operation=="add_section_angular_dimension") {
@@ -938,6 +959,18 @@ namespace TflexCodexBridge {
       note=note.CreateObject() as TFlex.Model.Model2D.LeaderNote;
       if(note==null||document.ApplyChanges(true).ToString()!="OK"||!note.DependsOn(matches[0]))
         throw new InvalidOperationException("LEADER_UNCONFIRMED");
+    }
+    static ProjectionOutline FindEndArc(Projection view,Dictionary<string,object> settings) {
+      double scale=view.Scale.Value;const double tolerance=0.001;
+      var matches=new ProjectionOutlineArray(view).Cast<ProjectionOutline>().Where(outline=>{
+        var arc=outline.Geometry as TFlex.Model.Model2D.CircleArcGeometry;
+        return !outline.IsService&&arc!=null&&Math.Abs(arc.CenterX-N(settings,"center_x_mm")*scale)<tolerance&&
+          Math.Abs(arc.CenterY-N(settings,"center_y_mm")*scale)<tolerance&&Math.Abs(arc.Radius-Positive(settings,"radius_mm")*scale)<tolerance&&
+          Math.Abs(arc.StartX-N(settings,"start_x_mm")*scale)<tolerance&&Math.Abs(arc.StartY-N(settings,"start_y_mm")*scale)<tolerance&&
+          Math.Abs(arc.EndX-N(settings,"end_x_mm")*scale)<tolerance&&Math.Abs(arc.EndY-N(settings,"end_y_mm")*scale)<tolerance;
+      }).Take(2).ToArray();
+      if(matches.Length!=1)throw new InvalidOperationException("DRAWING_RADIAL_ARC_NOT_UNIQUE");
+      return matches[0];
     }
     static ProjectionOutline FindSectionLine(Projection view,Dictionary<string,object> settings) {
       if(settings==null)throw new ArgumentException("Line selector required");

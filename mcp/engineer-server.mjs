@@ -241,6 +241,8 @@ async function run(args){
     throw Error('BRIDGE_UPDATE_REQUIRED: adding dimensions between outlines is unsupported');
   if(args.id==='add_end_diameter_dimension'&&connection?.drawingAnnotationsVersion<8)
     throw Error('BRIDGE_UPDATE_REQUIRED: adding diameter dimensions is unsupported');
+  if(args.id==='add_end_radial_dimension'&&connection?.drawingAnnotationsVersion<11)
+    throw Error('BRIDGE_UPDATE_REQUIRED: radial dimensions are unsupported');
   if(args.id==='add_section_angular_dimension'&&connection?.drawingAnnotationsVersion<9)
     throw Error('BRIDGE_UPDATE_REQUIRED: angular dimensions are unsupported');
   if(args.id==='add_section_angular_dimension'&&(values.section_angular?.text_offset!==undefined||values.section_angular?.shelf_offset!==undefined)&&connection?.drawingAnnotationsVersion<10)

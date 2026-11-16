@@ -146,6 +146,15 @@ const diameterDimension=operation('add_end_diameter_dimension','Добавить
   ['end_diameter'],[],['TFlex.Model.Model2D.CircularDimension.SetDiametral'],['Только исследовательский режим. Проверены учебные цилиндры.']);
 diameterDimension.status='experimental_unverified';
 operations.push(diameterDimension);
+const radialDimension=operation('add_end_radial_dimension','Добавить радиальный размер дуги','drawing',
+  'Исследовательский размер радиуса дуги торцевого вида; выбор по центру, радиусу и концам дуги.',
+  {end_radial:{type:'object',additionalProperties:false,required:['center_x_mm','center_y_mm','radius_mm','start_x_mm','start_y_mm','end_x_mm','end_y_mm','angle_deg','offset_mm'],properties:{
+    center_x_mm:{type:'number'},center_y_mm:{type:'number'},radius_mm:positive('Радиус дуги, мм.'),
+    start_x_mm:{type:'number'},start_y_mm:{type:'number'},end_x_mm:{type:'number'},end_y_mm:{type:'number'},
+    angle_deg:{type:'number',description:'Экспериментальный угол стрелки; единицы и направление параметра API ещё не подтверждены.'},offset_mm:{type:'number'}
+  }}},['end_radial'],[],['TFlex.Model.Model2D.CircularDimension.SetRadial'],['Кандидат: не проверен в CAD. Только исследовательский режим.']);
+radialDimension.status='experimental_unverified';
+operations.push(radialDimension);
 const angularDimension=operation('add_section_angular_dimension','Добавить угловой размер разреза','drawing',
   'Создать угловой размер между двумя прямыми контурами существующего разреза.',
   {section_angular:{type:'object',additionalProperties:false,required:['first','second','position','expected_deg'],properties:{
@@ -160,7 +169,7 @@ angularDimension.status='experimental_unverified';
 operations.push(angularDimension);
 for(const definition of operations.filter(o=>['create_rectangle_profile','create_circle_profile','create_polygon_profile'].includes(o.id)))Object.assign(definition.inputSchema.properties,profilePlacementProperties);
 for(const definition of operations){definition.result=definition.result||{status:'succeeded | failed | verification_failed | committed_unverified | outcome_unknown',created_ref:'Свежая ссылка созданного объекта в закреплённом документе.',measurement:'Нативные измерения соответствующего типа геометрии.'};if(definition.inputSchema.properties.expected)Object.assign(definition.inputSchema.properties.expected.properties,expectedMetricProperties);}
-for(const definition of operations){definition.result_kind=definition.result_kind||(['create_document','open_document','save_document','create_flange_drawing','regenerate_flange_drawing','add_section_linear_dimension','add_section_between_dimension','add_end_diameter_dimension','add_section_angular_dimension'].includes(definition.id)?'document':definition.id.endsWith('_profile')?'profile':definition.id==='transform_operation'?'preserve_selected':'solid');definition.result.measurements='Explicit model.before/after, target.before, tool.before, result.after; legacy measurement and expected use whole-model scope.';}
+for(const definition of operations){definition.result_kind=definition.result_kind||(['create_document','open_document','save_document','create_flange_drawing','regenerate_flange_drawing','add_section_linear_dimension','add_section_between_dimension','add_end_diameter_dimension','add_end_radial_dimension','add_section_angular_dimension'].includes(definition.id)?'document':definition.id.endsWith('_profile')?'profile':definition.id==='transform_operation'?'preserve_selected':'solid');definition.result.measurements='Explicit model.before/after, target.before, tool.before, result.after; legacy measurement and expected use whole-model scope.';}
 for(const definition of operations){definition.guidance=definition.guidance||operationGuidance[definition.id];definition.common_guidance=commonGuidance;}
 operations.splice(0,operations.length,...enrichParameterGuidance(operations));
 

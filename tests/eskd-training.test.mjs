@@ -21,6 +21,23 @@ test('workflow numeric schemas enforce inclusive and exclusive upper bounds',()=
   assert.equal(validateValue({type:'number',exclusiveMaximum:-1},-2),-2);
 });
 
+test('candidate radial dimension requires an arc selector and is experimental',()=>{
+  assert.equal(describeOperation('add_end_radial_dimension').status,'experimental_unverified');
+  assert.equal(describeOperation('add_end_radial_dimension').result_kind,'document');
+  const arc={center_x_mm:0,center_y_mm:0,radius_mm:8,start_x_mm:8,start_y_mm:0,end_x_mm:0,end_y_mm:8,angle_deg:45,offset_mm:5};
+  assert.doesNotThrow(()=>validateOperation('add_end_radial_dimension',{end_radial:arc}));
+  assert.throws(()=>validateOperation('add_end_radial_dimension',{end_radial:{...arc,radius_mm:0}}));
+  assert.throws(()=>validateOperation('add_end_radial_dimension',{end_radial:{...arc,end_x_mm:undefined}}));
+});
+
+test('radial dimension candidate cannot run in a regular MCP session',async()=>{
+  const previous=process.env.TFLEX_RESEARCH_MODE;
+  delete process.env.TFLEX_RESEARCH_MODE;
+  try {
+    await assert.rejects(call('tflex_run',{id:'add_end_radial_dimension',operation_id:'876e08bb-dbc2-4f8d-a150-d05d314cbec8',args:{end_radial:{center_x_mm:0,center_y_mm:0,radius_mm:8,start_x_mm:8,start_y_mm:0,end_x_mm:0,end_y_mm:8,angle_deg:45,offset_mm:5}}}),/RESEARCH_MODE_REQUIRED/);
+  } finally {if(previous!==undefined)process.env.TFLEX_RESEARCH_MODE=previous;}
+});
+
 test('experimental angular offsets accept signed numeric values without changing existing calls',()=>{
   const spec=describeOperation('add_section_angular_dimension');
   assert.equal(spec.status,'experimental_unverified');
