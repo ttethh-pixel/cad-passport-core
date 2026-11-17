@@ -27,28 +27,54 @@ export function checkDrawingLayout({sheet,views,reserved=[],clearance_mm=0}={}) 
 }
 
 // Plans rectangles supplied by the caller; it never changes the document or a required format.
-export function suggestDrawingLayout({views,formats,required_format,scales=[1,0.5,0.25],clearance_mm=3}={}) {
+export function suggestDrawingLayout({views,formats,required_format,scales=[1,0.5,0.25],clearance_mm=3,relations=[]}={}) {
   if(!Array.isArray(views)||views.length<1||views.length>8||!Array.isArray(formats)||formats.length<1||formats.length>8||!Array.isArray(scales)||!scales.length||scales.length>8||scales.some(x=>!Number.isFinite(x)||x<=0)||!Number.isFinite(clearance_mm)||clearance_mm<0)throw Error('Invalid layout inputs');
   if(views.some(v=>!v||typeof v.id!=='string'||!v.id.trim()||!Array.isArray(v.size_mm)||v.size_mm.length!==2||v.size_mm.some(n=>!Number.isFinite(n)||n<=0)||!Number.isFinite(v.padding_mm??0)||(v.padding_mm??0)<0)||new Set(views.map(v=>v.id)).size!==views.length)throw Error('Views require unique IDs, positive sizes and nonnegative padding');
+  if(views.some(v=>v.anchor_mm!==undefined&&(!Array.isArray(v.anchor_mm)||v.anchor_mm.length!==2||v.anchor_mm.some((n,i)=>!Number.isFinite(n)||n<0||n>v.size_mm[i]))))throw Error('Anchor must lie within its view bounds');
   if(formats.some(f=>!f||typeof f.id!=='string'||!f.id.trim())||new Set(formats.map(f=>f.id)).size!==formats.length)throw Error('Format IDs must be unique');
   if(required_format!==undefined&&!formats.some(f=>f.id===required_format))throw Error('Required format must be supplied');
+  const viewById=new Map(views.map(v=>[v.id,v]));
+  if(!Array.isArray(relations)||relations.length>16||relations.some(r=>!r||!viewById.has(r.view_id)||!viewById.has(r.relative_to)||r.view_id===r.relative_to||!['left','right','above','below'].includes(r.position)))throw Error('Invalid view relations');
+  for(const r of relations)for(const id of [r.view_id,r.relative_to]){
+    const v=viewById.get(id),a=v.anchor_mm;
+    if(!Array.isArray(a)||a.length!==2||a.some((n,i)=>!Number.isFinite(n)||n<0||n>v.size_mm[i]))throw Error('Related views require anchor_mm within each view bounds');
+  }
   const orderedScales=[...new Set(scales)].sort((a,b)=>b-a);
   function solve(format,scale){
     // Reuse the same strict validation as the diagnostic tool for each supplied frame.
     const reserved=format.reserved||[];checkDrawingLayout({sheet:format.usable_bounds_mm,views:[{id:'__validation_probe__',bounds_mm:[0,0,1,1]}],reserved,clearance_mm});
-    const area=format.usable_bounds_mm,items=views.map(v=>({id:v.id,w:v.size_mm[0]*scale+2*(v.padding_mm??0),h:v.size_mm[1]*scale+2*(v.padding_mm??0)})).sort((a,b)=>b.w*b.h-a.w*a.h);
+    const area=format.usable_bounds_mm,items=views.map(v=>({id:v.id,w:v.size_mm[0]*scale+2*(v.padding_mm??0),h:v.size_mm[1]*scale+2*(v.padding_mm??0),anchor:v.anchor_mm?[(v.padding_mm??0)+v.anchor_mm[0]*scale,(v.padding_mm??0)+v.anchor_mm[1]*scale]:null})).sort((a,b)=>b.w*b.h-a.w*a.h);
     const placed=[];let examined=0,truncated=false;
     const overlap=(a,b)=>a[0]<b[2]+clearance_mm&&a[2]>b[0]-clearance_mm&&a[1]<b[3]+clearance_mm&&a[3]>b[1]-clearance_mm;
     function search(i){
       if(i===items.length)return true;
       const obstacles=[...reserved.map(r=>r.bounds_mm),...placed.map(p=>p.bounds_mm)];
-      const xs=[area[0]+clearance_mm,...obstacles.map(r=>r[2]+clearance_mm)];
-      const ys=[area[1]+clearance_mm,...obstacles.map(r=>r[3]+clearance_mm)];
+      const item=items[i];
+      const xs=[area[0]+clearance_mm,...obstacles.flatMap(r=>[r[2]+clearance_mm,r[0]-clearance_mm-item.w])];
+      const ys=[area[1]+clearance_mm,...obstacles.flatMap(r=>[r[3]+clearance_mm,r[1]-clearance_mm-item.h])];
+      for(const rel of relations){
+        const otherId=rel.view_id===item.id?rel.relative_to:rel.relative_to===item.id?rel.view_id:null;
+        const other=placed.find(p=>p.id===otherId);if(!other)continue;
+        if(['left','right'].includes(rel.position))ys.push(other.anchor_mm[1]-item.anchor[1]);
+        else xs.push(other.anchor_mm[0]-item.anchor[0]);
+      }
       for(const y of [...new Set(ys)].sort((a,b)=>a-b))for(const x of [...new Set(xs)].sort((a,b)=>a-b)){
         if(++examined>20000){truncated=true;return false;}
-        const item=items[i],rect=[x,y,x+item.w,y+item.h];
-        if(rect[2]>area[2]-clearance_mm||rect[3]>area[3]-clearance_mm||obstacles.some(o=>overlap(rect,o)))continue;
-        placed.push({id:item.id,bounds_mm:rect});if(search(i+1))return true;placed.pop();if(truncated)return false;
+        const rect=[x,y,x+item.w,y+item.h];
+        if(rect[0]<area[0]+clearance_mm||rect[1]<area[1]+clearance_mm||rect[2]>area[2]-clearance_mm||rect[3]>area[3]-clearance_mm||obstacles.some(o=>overlap(rect,o)))continue;
+        const current={id:item.id,bounds_mm:rect,anchor_mm:item.anchor?[x+item.anchor[0],y+item.anchor[1]]:null};
+        const fits=relations.every(rel=>{
+          const first=rel.view_id===item.id?current:placed.find(p=>p.id===rel.view_id);
+          const second=rel.relative_to===item.id?current:placed.find(p=>p.id===rel.relative_to);
+          if(!first||!second)return true;
+          const a=first.bounds_mm,b=second.bounds_mm;
+          if(rel.position==='right')return a[0]>=b[2]+clearance_mm&&Math.abs(first.anchor_mm[1]-second.anchor_mm[1])<1e-7;
+          if(rel.position==='left')return a[2]+clearance_mm<=b[0]&&Math.abs(first.anchor_mm[1]-second.anchor_mm[1])<1e-7;
+          if(rel.position==='above')return a[1]>=b[3]+clearance_mm&&Math.abs(first.anchor_mm[0]-second.anchor_mm[0])<1e-7;
+          return a[3]+clearance_mm<=b[1]&&Math.abs(first.anchor_mm[0]-second.anchor_mm[0])<1e-7;
+        });
+        if(!fits)continue;
+        placed.push(current);if(search(i+1))return true;placed.pop();if(truncated)return false;
       }return false;
     }
     return {found:search(0),placed:[...placed],examined,truncated};
@@ -58,5 +84,5 @@ export function suggestDrawingLayout({views,formats,required_format,scales=[1,0.
   const chosen=required_format===undefined?results.find(x=>x.scale!==null)||null:(required.scale===null?null:required);
   return {status:'succeeded',required_format:required_format??null,chosen,alternatives:results.filter(x=>x.scale!==null&&x.format!==chosen?.format),
     outcome:chosen?'candidate_found':'candidate_not_found',
-    note:'Эвристический поиск по предоставленным рамкам и оценкам габаритов. Не доказывает невозможность и не проверяет CAD, точную рамку, проекционную связь, все обозначения или читаемость. Другой формат при обязательном формате только предложение для согласования.'};
+    note:'Эвристический поиск по предоставленным рамкам и оценкам габаритов. Выравниваются только явно заданные привязки; правильность видов и привязок, CAD, точная рамка, все обозначения и читаемость не проверяются. Отсутствие результата не доказывает невозможность. Другой формат при обязательном формате только предложение для согласования.'};
 }

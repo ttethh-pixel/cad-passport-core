@@ -34,9 +34,10 @@ const worldBounds={...object,properties:{min_mm:xyz,max_mm:xyz,tolerance_mm:{typ
 const tool=(name,description,properties={},required=[],read=true)=>({name,description,inputSchema:{...object,properties,required},annotations:{readOnlyHint:read,destructiveHint:!read,idempotentHint:read}});
 const tools=[
   tool('tflex_suggest_drawing_layout','Предложить компактную компоновку в заданных пользователем границах рамки; обязательный формат не меняет. Результат — предварительный поиск по оценкам, не проверка CAD.',{
-    views:{type:'array',minItems:1,maxItems:8,items:{...object,required:['id','size_mm'],properties:{id:text,size_mm:{type:'array',items:{type:'number',exclusiveMinimum:0},minItems:2,maxItems:2},padding_mm:{type:'number',minimum:0}}}},
+    views:{type:'array',minItems:1,maxItems:8,items:{...object,required:['id','size_mm'],properties:{id:text,size_mm:{type:'array',items:{type:'number',exclusiveMinimum:0},minItems:2,maxItems:2},padding_mm:{type:'number',minimum:0},anchor_mm:{type:'array',items:{type:'number',minimum:0},minItems:2,maxItems:2}}}},
     formats:{type:'array',minItems:1,maxItems:8,items:{...object,required:['id','usable_bounds_mm'],properties:{id:text,usable_bounds_mm:{type:'array',items:{type:'number'},minItems:4,maxItems:4},reserved:{type:'array',maxItems:20,items:{...object,required:['id','bounds_mm'],properties:{id:text,bounds_mm:{type:'array',items:{type:'number'},minItems:4,maxItems:4}}}}}}},
-    required_format:text,scales:{type:'array',items:{type:'number',exclusiveMinimum:0},minItems:1,maxItems:8},clearance_mm:{type:'number',minimum:0}
+    required_format:text,scales:{type:'array',items:{type:'number',exclusiveMinimum:0},minItems:1,maxItems:8},clearance_mm:{type:'number',minimum:0},
+    relations:{type:'array',maxItems:16,items:{...object,required:['view_id','relative_to','position'],properties:{view_id:text,relative_to:text,position:{type:'string',enum:['left','right','above','below']}}}}
   },['views','formats']),
   tool('tflex_check_drawing_layout','Предварительно проверить заданные прямоугольники видов и зарезервированных зон в единой системе координат листа, мм. Не читает CAD и не проверяет аннотации.',{
     sheet:{type:'array',items:{type:'number'},minItems:4,maxItems:4},

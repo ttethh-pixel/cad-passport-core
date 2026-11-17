@@ -25,6 +25,21 @@ test('layout search respects a required frame and offers larger formats only as 
   await assert.rejects(call('tflex_suggest_drawing_layout',{...input,required_format:'A2'}),/Required format/);
 });
 
+test('layout search respects declared projection anchors and relative view positions',async()=>{
+  const input={views:[{id:'front',size_mm:[80,60],anchor_mm:[32,25],padding_mm:3},{id:'end',size_mm:[45,35],anchor_mm:[20,10],padding_mm:4}],formats:[{id:'A4',usable_bounds_mm:[0,0,277,190]}],required_format:'A4',scales:[1],clearance_mm:5,relations:[{view_id:'end',relative_to:'front',position:'right'}]};
+  const result=await call('tflex_suggest_drawing_layout',input);
+  assert.equal(result.outcome,'candidate_found');
+  const front=result.chosen.views.find(v=>v.id==='front'),end=result.chosen.views.find(v=>v.id==='end');
+  assert.ok(end.bounds_mm[0]>=front.bounds_mm[2]+5);
+  assert.ok(Math.abs(end.anchor_mm[1]-front.anchor_mm[1])<1e-7);
+  await assert.rejects(call('tflex_suggest_drawing_layout',{...input,views:[{id:'front',size_mm:[80,60]},{id:'end',size_mm:[45,35]}]}),/anchor_mm/);
+  const upper=await call('tflex_suggest_drawing_layout',{...input,scales:[0.5],relations:[{view_id:'end',relative_to:'front',position:'above'}]});
+  const upperFront=upper.chosen.views.find(v=>v.id==='front'),upperEnd=upper.chosen.views.find(v=>v.id==='end');
+  assert.ok(upperEnd.bounds_mm[1]>=upperFront.bounds_mm[3]+5);
+  assert.ok(Math.abs(upperEnd.anchor_mm[0]-upperFront.anchor_mm[0])<1e-7);
+  await assert.rejects(call('tflex_suggest_drawing_layout',{...input,views:[input.views[0],{...input.views[1],anchor_mm:[100,10]}]}),/Anchor/);
+});
+
 test('workflow numeric schemas enforce inclusive and exclusive upper bounds',()=>{
   assert.equal(validateValue({type:'number',maximum:5},5),5);
   assert.throws(()=>validateValue({type:'number',maximum:5},5.01),/out of range/);
