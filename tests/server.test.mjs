@@ -70,6 +70,16 @@ test('drawing PDF export and frame inspection forward the selected sheet', async
   assert.ok(f.state.requests.some(x=>x.action==='drawing_frame_info'&&x.page_name==='Лист 1'));
 });
 
+test('drawing read tools cannot override their bridge action', async t => {
+  const f=await fixture(t), client=await f.create();
+  await client.tool('tflex_connect',{process_id:process.pid});
+  for(const [tool,expected] of [['tflex_export_drawing_png','export_drawing_png'],['tflex_export_drawing_pdf','export_drawing_pdf'],['tflex_drawing_frame_info','drawing_frame_info'],['tflex_open_drawing_view','open_drawing_view']]) {
+    await client.tool(tool,{action:'run',id:'create_document',operation_id:randomUUID(),page_name:'Лист 1',path:'C:/test/out.png'});
+    assert.equal(f.state.requests.at(-1).action,expected);
+  }
+  assert.equal(f.state.mutations,0);
+});
+
 test('authenticated connect configures local docs, reconnect clears unsupported metadata, search never connects', async t => {
   const f = await fixture(t);
   const api = path.join(f.folder, 'API');
@@ -129,6 +139,17 @@ test('explicit sheet numbering reaches only a bridge that supports it', async t 
     assert.equal(result.status, 'succeeded');
     assert.deepEqual(f.state.requests.find(row => row.operation_id === request.operation_id).args.frame_fields, frame_fields);
   }
+});
+
+test('either mass-suppression flag value is blocked on older bridges before mutation', async t => {
+  const f=await fixture(t), client=await f.create({TFLEX_RESEARCH_MODE:'1'});
+  f.state.drawingAnnotationsVersion=15;await client.tool('tflex_connect',{process_id:process.pid});
+  for(const suppress_auto_mass of [true,false]) {
+    const request={id:'create_shaft_drawing',operation_id:randomUUID(),document_id:'doc-1',expected_revision:0,args:{frame_template_path:'C:/Конструкторский чертеж. Первый лист. ГОСТ 2.104-2006.grb',frame_fields:{suppress_auto_mass}}};
+    await assert.rejects(client.tool('tflex_run',request),/BRIDGE_UPDATE_REQUIRED/);
+    assert.ok(!f.state.requests.some(row=>row.operation_id===request.operation_id));
+  }
+  assert.equal(f.state.mutations,0);
 });
 
 test('experimental A4 shaft sheets require drawing annotations version 15 before mutation', async t => {

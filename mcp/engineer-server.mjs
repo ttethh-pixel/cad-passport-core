@@ -258,7 +258,7 @@ async function run(args){
   }
   if((values.frame_fields?.sheet_number!==undefined||values.frame_fields?.sheet_count!==undefined)&&connection&&connection.drawingAnnotationsVersion<14)
     throw Error('BRIDGE_UPDATE_REQUIRED: explicit drawing sheet numbering is unsupported');
-  if(values.frame_fields?.suppress_auto_mass===true&&(!connection||connection.drawingAnnotationsVersion<16))
+  if(values.frame_fields?.suppress_auto_mass!==undefined&&(!connection||connection.drawingAnnotationsVersion<16))
     throw Error('BRIDGE_UPDATE_REQUIRED: suppressing the template auto mass requires version 16');
   if(args.id==='test_resize_fillet'&&connection?.drawingAnnotationsVersion<12)
     throw Error('BRIDGE_UPDATE_REQUIRED: test fillet resizing is unsupported');
@@ -314,15 +314,15 @@ async function run(args){
 }
 let mutationQueue=Promise.resolve();
 async function call(name,a={}){
-  if(name==='tflex_export_drawing_png')return post({action:'export_drawing_png',...a});
-  if(name==='tflex_export_drawing_pdf')return post({action:'export_drawing_pdf',...a});
-  if(name==='tflex_drawing_frame_info')return post({action:'drawing_frame_info',...a});
-  if(name==='tflex_open_drawing_view')return post({action:'open_drawing_view',...a});
+  if(name==='tflex_export_drawing_png')return post({...a,action:'export_drawing_png'});
+  if(name==='tflex_export_drawing_pdf')return post({...a,action:'export_drawing_pdf'});
+  if(name==='tflex_drawing_frame_info')return post({...a,action:'drawing_frame_info'});
+  if(name==='tflex_open_drawing_view')return post({...a,action:'open_drawing_view'});
   if(name==='tflex_get_eskd_training')return getEskdTraining(a.topic);
   if(name==='tflex_check_eskd_flange')return checkEskdFlange(a);
   if(name==='tflex_prepare_basic_metric_thread')return {status:'succeeded',preparation:prepareBasicMetricThread(a)};
-  if(name==='tflex_inspect_thread'){validateThreadInspectionSpec(a.spec);return post({action:'inspect_thread',...a});}
-  if(name==='tflex_inspect_helix'){validateHelicalArgs(a.construction);return post({action:'inspect_helix',...a});}
+  if(name==='tflex_inspect_thread'){validateThreadInspectionSpec(a.spec);return post({...a,action:'inspect_thread'});}
+  if(name==='tflex_inspect_helix'){validateHelicalArgs(a.construction);return post({...a,action:'inspect_helix'});}
   if(name==='tflex_inspect_instance_journal')return inspectInstanceJournal(data,a);
   if(name==='tflex_list_acceptance_batches')return {status:'succeeded',...await catalogEvidence()};
   if(name==='tflex_get_coverage')return getCoverage(a);

@@ -268,7 +268,9 @@ export function validateOperation(id,args={}) {
     const expectedScale=({'0.5':'1:2','1':'1:1','2':'2:1'})[String(args.view_scale??1)];
     if(args.frame_fields.scale!==undefined&&args.frame_fields.scale.trim()!==expectedScale)throw new Error('FRAME_SCALE_MISMATCH: frame scale must match the projection scale');
     const {sheet_number,sheet_count}=args.frame_fields;
-    if((sheet_number!==undefined||sheet_count!==undefined||args.frame_fields.suppress_auto_mass===true)&&!args.frame_template_path)throw new Error('FRAME_TEMPLATE_REQUIRED');
+    if(!args.frame_template_path)throw new Error('FRAME_TEMPLATE_REQUIRED');
+    if(args.frame_fields.suppress_auto_mass===true&&args.frame_template_path.split(/[\\/]/).at(-1).toLocaleLowerCase('ru')!=='конструкторский чертеж. первый лист. гост 2.104-2006.grb')
+      throw new Error('FRAME_MASS_POLICY_UNSUPPORTED');
     if(sheet_number!==undefined&&sheet_count!==undefined&&sheet_number>sheet_count)throw new Error('FRAME_SHEET_NUMBER_EXCEEDS_COUNT');
   }
   if(id==='taper_face'&&args.angle_deg>=89)throw new Error('taper_face requires angle_deg below89');

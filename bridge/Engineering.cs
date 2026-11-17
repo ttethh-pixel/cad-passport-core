@@ -462,6 +462,12 @@ namespace TflexCodexBridge {
       double newTestBoreDiameter=0;
       Dictionary<string,object> testBoreEvidence=null;
       try {
+      if(operation=="create_shaft_drawing"||operation=="create_flange_drawing") {
+        var frameFields=Obj(args,"frame_fields");
+        if(frameFields!=null&&frameFields.ContainsKey("suppress_auto_mass")&&Convert.ToBoolean(frameFields["suppress_auto_mass"],CultureInfo.InvariantCulture)&&
+          !String.Equals(Path.GetFileName(S(args,"frame_template_path")??""),"Конструкторский чертеж. Первый лист. ГОСТ 2.104-2006.grb",StringComparison.OrdinalIgnoreCase))
+          throw new ArgumentException("FRAME_MASS_POLICY_UNSUPPORTED");
+      }
       if(operation=="test_resize_through_bore") {
         string creator;
         if(!ownedDocuments.TryGetValue(d,out creator)||creator!=owner)throw new InvalidOperationException("TEST_DOCUMENT_NOT_OWNED");
@@ -656,6 +662,12 @@ namespace TflexCodexBridge {
           committed=true;endChangesUnconfirmed=false;Touch(d);transaction.NativePhase=null;
         }
         row["status"]="succeeded";row["document_after"]=DocInfo(d);row["context"]=Context();row["before"]=before;row["measurement"]=Measure(d,null);
+        if(operation=="create_shaft_drawing"||operation=="create_flange_drawing") {
+          string pageName=operation=="create_shaft_drawing"?ShaftSheetName:FlangeSheetName;
+          var drawingPage=d.GetPages().FirstOrDefault(page=>page.Name==pageName);
+          if(drawingPage==null)throw new InvalidOperationException("DRAWING_PAGE_NOT_FOUND");
+          VerifySuppressedFrameMass(d,drawingPage,args);
+        }
          if(testBore!=null) {
            VerifyTestBushingResize(d,testBore,testBoreStock,testBoreTool,newTestBoreDiameter,testBoreEvidence,"after_commit");
            scoped["tool"]=D("before",toolMeasurement,"after",testBoreEvidence["cutter_after_commit"],"origin","existing_boolean_cutter");
@@ -1035,6 +1047,16 @@ namespace TflexCodexBridge {
       if(variable==null||!variable.IsText||!variable.IsExternal)throw new InvalidOperationException("FRAME_MASS_POLICY_UNAVAILABLE");
       // This is the template's display sentinel, not a physical mass value.
       variable.TextValue="0";
+    }
+    static void VerifySuppressedFrameMass(Document document,Page page,Dictionary<string,object> args) {
+      var fields=Obj(args,"frame_fields");
+      if(fields==null||!fields.ContainsKey("suppress_auto_mass")||!Convert.ToBoolean(fields["suppress_auto_mass"],CultureInfo.InvariantCulture))return;
+      var frames=document.GetFragments().Cast<TFlex.Model.Model2D.Fragment>().Where(f=>f.Page!=null&&f.Page.ObjectId.Equals(page.ObjectId)).ToArray();
+      if(frames.Length!=1)throw new InvalidOperationException("FRAME_MASS_HIDDEN_UNCONFIRMED");
+      var variables=frames[0].GetVariables(true);
+      var manual=variables.FirstOrDefault(variable=>variable.Name=="$massa");var automatic=variables.FirstOrDefault(variable=>variable.Name=="$mass_auto");var visibility=variables.FirstOrDefault(variable=>variable.Name=="massa_autovis");
+      if(manual==null||!manual.IsText||manual.TextValue!=""||automatic==null||!automatic.IsText||automatic.TextValue!="0"||visibility==null||!visibility.IsReal||Math.Abs(visibility.RealValue.Value+10)>0.000001)
+        throw new InvalidOperationException("FRAME_MASS_HIDDEN_UNCONFIRMED");
     }
     static void CheckDrawingViewPlacement(Document document,Page page,Projection[] views) {
       var frames=document.GetFragments().Cast<TFlex.Model.Model2D.Fragment>().Where(fragment=>fragment.Page!=null&&fragment.Page.Name==page.Name).ToArray();

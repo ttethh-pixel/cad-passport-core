@@ -8,7 +8,8 @@ test('suppression of unconfirmed auto mass requires a frame and a boolean',()=>{
   for(const id of ['create_flange_drawing','create_shaft_drawing']) {
     assert.throws(()=>validateOperation(id,{frame_fields:{suppress_auto_mass:true}}),/FRAME_TEMPLATE_REQUIRED/);
     assert.throws(()=>validateOperation(id,{frame_template_path:'C:/frame.grb',frame_fields:{suppress_auto_mass:'true'}}),/boolean/i);
-    assert.doesNotThrow(()=>validateOperation(id,{frame_template_path:'C:/frame.grb',frame_fields:{suppress_auto_mass:true}}));
+    assert.throws(()=>validateOperation(id,{frame_template_path:'C:/frame.grb',frame_fields:{suppress_auto_mass:true}}),/FRAME_MASS_POLICY_UNSUPPORTED/);
+    assert.doesNotThrow(()=>validateOperation(id,{frame_template_path:'C:/Конструкторский чертеж. Первый лист. ГОСТ 2.104-2006.grb',frame_fields:{suppress_auto_mass:true}}));
   }
 });
 
@@ -145,12 +146,12 @@ test('shaft probe confirms alignment only from suitable sheet bounds',()=>{
 
 test('drawing routes validate title block format and scale against the requested sheet',()=>{
   for(const id of ['create_shaft_drawing','create_flange_drawing']){
-    assert.doesNotThrow(()=>validateOperation(id,{frame_fields:{format:'А3',scale:'1:2'},view_scale:0.5}));
+    assert.doesNotThrow(()=>validateOperation(id,{frame_template_path:'C:/frame.grb',frame_fields:{format:'А3',scale:'1:2'},view_scale:0.5}));
     assert.throws(()=>validateOperation(id,{frame_fields:{format:'A4'}}),/FRAME_FORMAT_MISMATCH/);
     assert.throws(()=>validateOperation(id,{frame_fields:{format:'A3',scale:'1:1'},view_scale:2}),/FRAME_SCALE_MISMATCH/);
   }
-  assert.doesNotThrow(()=>validateOperation('create_shaft_drawing',{sheet_format:'A3',frame_fields:{format:'A3'}}));
-  assert.doesNotThrow(()=>validateOperation('create_shaft_drawing',{sheet_format:'A4',frame_fields:{format:' а4 ',scale:'1:2'},view_scale:0.5}));
+  assert.doesNotThrow(()=>validateOperation('create_shaft_drawing',{sheet_format:'A3',frame_template_path:'C:/frame.grb',frame_fields:{format:'A3'}}));
+  assert.doesNotThrow(()=>validateOperation('create_shaft_drawing',{sheet_format:'A4',frame_template_path:'C:/frame.grb',frame_fields:{format:' а4 ',scale:'1:2'},view_scale:0.5}));
   assert.throws(()=>validateOperation('create_shaft_drawing',{sheet_format:'A4',frame_fields:{format:'A3'}}),/FRAME_FORMAT_MISMATCH/);
   assert.throws(()=>validateOperation('create_flange_drawing',{sheet_format:'A4'}),/sheet_format/);
 });
