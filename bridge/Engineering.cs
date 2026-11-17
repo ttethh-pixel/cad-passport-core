@@ -649,7 +649,7 @@ namespace TflexCodexBridge {
         }
         if(operation=="create_flange_drawing"||operation=="regenerate_flange_drawing"||operation=="add_section_linear_dimension"||operation=="add_section_between_dimension"||operation=="add_end_diameter_dimension"||operation=="add_end_radial_dimension"||operation=="add_section_angular_dimension") {
           var views=FlangeProjections(d);
-          row["drawing_evidence"]=D("regenerated",operation=="regenerate_flange_drawing","views",views.Select(view=>
+          row["drawing_evidence"]=D("regenerated",operation=="regenerate_flange_drawing","drawing_views",d.GetDrawingViews().Where(view=>view.Page!=null&&view.ShowPage!=null&&view.Page.ObjectId.Equals(views[0].Page.ObjectId)&&views.Any(projection=>projection.SourcePage!=null&&projection.SourcePage.ObjectId.Equals(view.ShowPage.ObjectId))).Select(view=>DrawingViewDiagnostic(view)).ToArray(),"views",views.Select(view=>
             D("role",view is ProjectionWithSection?"section":"end_view","native_type",view.GetType().Name,"outlines",new ProjectionOutlineArray(view).Length,
               "areas",new ProjectionAreaArray(view).Length,
               "contours",new ProjectionOutlineArray(view).Cast<ProjectionOutline>().Select(outline=>{
@@ -673,7 +673,7 @@ namespace TflexCodexBridge {
             "dimensions",d.GetDimensions().Cast<TFlex.Model.Model2D.Dimension>()
               .Select(dim=>{
                 var rect=dim.BoundRect;
-                return D("native_type",dim.GetType().Name,"page",dim.Page==null?null:dim.Page.Name,"value",dim.Value.Value,
+                return D("native_type",dim.GetType().Name,"page",dim.Page==null?null:dim.Page.Name,"value",dim.Value.Value,"prefix_symbol",dim is TFlex.Model.Model2D.CircularDimension?((TFlex.Model.Model2D.CircularDimension)dim).PrefixSymbol.ToString():null,"circular_type",dim is TFlex.Model.Model2D.CircularDimension?((TFlex.Model.Model2D.CircularDimension)dim).CircularDimType.ToString():null,
                   "bounds_in_page_mm",new[]{rect.Left,rect.Bottom,rect.Right,rect.Top},
                   "linked_outline_count",views.Sum(view=>new ProjectionOutlineArray(view).Cast<ProjectionOutline>().Count(outline=>dim.DependsOn(outline))),
                   "linked_to_view_outline",views.Any(view=>new ProjectionOutlineArray(view).Cast<ProjectionOutline>().Any(outline=>dim.DependsOn(outline))));
@@ -896,7 +896,7 @@ namespace TflexCodexBridge {
       // TFlexAPI.xml: DrawingView.Transformation and AffineMap.ToWCS; diagnostics only.
       double x0=0,y0=0,x1=1,y1=0,x2=0,y2=1;
       using(var map=view.Transformation){map.ToWCS(ref x0,ref y0);map.ToWCS(ref x1,ref y1);map.ToWCS(ref x2,ref y2);}
-      return D("page",view.Page==null?null:view.Page.Name,"shown_page",view.ShowPage==null?null:view.ShowPage.Name,"mapped_basis",new[]{new[]{x0,y0},new[]{x1,y1},new[]{x2,y2}});
+      return D("page",view.Page==null?null:view.Page.Name,"shown_page",view.ShowPage==null?null:view.ShowPage.Name,"visible",view.Visible,"clipping",view.Clipping,"mapped_basis",new[]{new[]{x0,y0},new[]{x1,y1},new[]{x2,y2}});
     }
     static object AnnotationBoundsCandidate(Document document,Page sheet,TFlex.Model.Model2D.Dimension dimension) {
       if(dimension.Page==null)return D("status","page_unknown");

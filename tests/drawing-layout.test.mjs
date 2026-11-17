@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {checkDrawingLayout} from '../mcp/drawing-layout.mjs';
+import {checkDrawingLayout, suggestDrawingLayout} from '../mcp/drawing-layout.mjs';
 
 const sheet = [-20, -20, 80, 80];
 const view = {id: 'front', bounds_mm: [0, 0, 10, 10]};
@@ -113,4 +113,73 @@ test('translation and uniform rescaling preserve conflicts at representable dist
       clearance_mm: input.clearance_mm * scale, views: transformItems(input.views),
       reserved: transformItems(input.reserved)}).issues, expected, `scale ${scale}, offset ${offset}`);
   }
+});
+
+test('suggested layouts meet preflight clearance at sheet and reserved edges', () => {
+  const cases = [
+    {sheet: [10, 10, 100, 100], clearance_mm: 0.2},
+    {sheet: [0, 0, 100, 100], clearance_mm: 0.2,
+      reserved: [{id: 'title', bounds_mm: [0, 0, 10, 100]}]},
+    {sheet: [1e16, 0, 1e16 + 100, 100], clearance_mm: 0.25},
+    {sheet: [0, 0, 100, 100], clearance_mm: 0.2,
+      views: [{id: 'front', size_mm: [80, 10]}, {id: 'end', size_mm: [80, 10]}]},
+  ];
+  for (const {sheet, clearance_mm, reserved = [], views = [{id: 'front', size_mm: [10, 10]}]} of cases) {
+    const {chosen} = suggestDrawingLayout({views, scales: [1], clearance_mm,
+      formats: [{id: 'test', usable_bounds_mm: sheet, reserved}]});
+    assert.ok(chosen);
+    assert.deepEqual(checkDrawingLayout({sheet, views: chosen.views, reserved, clearance_mm}).issues, []);
+  }
+});
+
+test('a larger view can be placed above or to the right of a smaller view', () => {
+  const sheet = [0, 0, 100, 100];
+  const clearance_mm = 5;
+  const views = [{id: 'large', size_mm: [60, 30], anchor_mm: [35, 0]},
+    {id: 'small', size_mm: [20, 20], anchor_mm: [15, 0]}];
+  for (const [position, axis] of [['above', 1], ['right', 0]]) {
+    const {chosen} = suggestDrawingLayout({views, scales: [1], clearance_mm,
+      formats: [{id: 'test', usable_bounds_mm: sheet}],
+      relations: [{view_id: 'large', relative_to: 'small', position}]});
+    assert.ok(chosen, position);
+    const [large, small] = chosen.views;
+    assert.ok(large.bounds_mm[axis] - small.bounds_mm[axis + 2] >= clearance_mm);
+    assert.equal(large.anchor_mm[1 - axis], small.anchor_mm[1 - axis]);
+    assert.deepEqual(checkDrawingLayout({sheet, views: chosen.views, clearance_mm}).issues, []);
+  }
+});
+
+test('projection anchor candidates include the bounds of every view in an alignment chain', () => {
+  const sheet = [0, 0, 125, 40];
+  const views = [[50, 20, 0], [40, 12, 0], [30, 10, 7], [5, 33, 0]]
+    .map(([width, height, anchorY], index) => ({
+      id: String(index), size_mm: [width, height], anchor_mm: [0, anchorY],
+    }));
+  const relations = views.slice(1).map(({id}, index) => ({
+    view_id: id, relative_to: views[index].id, position: 'right',
+  }));
+  const {chosen} = suggestDrawingLayout({views, relations, clearance_mm: 0, scales: [1],
+    formats: [{id: 'test', usable_bounds_mm: sheet}]});
+  assert.ok(chosen);
+  assert.deepEqual(chosen.views.map(({anchor_mm}) => anchor_mm[1]), [7, 7, 7, 7]);
+  assert.deepEqual(checkDrawingLayout({sheet, views: chosen.views}).issues, []);
+});
+
+test('layout search rejects sparse input arrays', () => {
+  const view = {id: 'front', size_mm: [10, 10], anchor_mm: [0, 0]};
+  const input = {views: [view], scales: [1], formats: [{id: 'test', usable_bounds_mm: [0, 0, 100, 100]}]};
+  assert.throws(() => suggestDrawingLayout({...input, scales: Array(1)}), /Invalid layout inputs/);
+  assert.throws(() => suggestDrawingLayout({...input, views: Array(1)}), /Views require/);
+  assert.throws(() => suggestDrawingLayout({...input, views: [{...view, size_mm: [10, ,]}]}), /positive sizes/);
+  assert.throws(() => suggestDrawingLayout({...input, views: [{...view, anchor_mm: [, 0]}]}), /Anchor/);
+  assert.throws(() => suggestDrawingLayout({...input, formats: Array(1)}), /Format IDs/);
+  assert.throws(() => suggestDrawingLayout({...input, relations: Array(1)}), /Invalid view relations/);
+});
+
+test('a truncated search reports the number of candidates actually examined', () => {
+  const views = Array.from({length: 8}, (_, index) => ({id: String(index), size_mm: [45, 45]}));
+  const {chosen, results} = suggestDrawingLayout({views, clearance_mm: 0, scales: [1],
+    formats: [{id: 'test', usable_bounds_mm: [0, 0, 135, 90]}]});
+  assert.equal(chosen, null);
+  assert.deepEqual(results[0].attempts, [{scale: 1, examined: 20000, truncated: true}]);
 });

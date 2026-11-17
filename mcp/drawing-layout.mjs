@@ -4,6 +4,9 @@ const rectangle=(r,label)=>{
     throw Error(label+': expected [left,bottom,right,top] with positive area in sheet mm');
   return r;
 };
+const intersects=(a,b,c)=>a[0]-b[2]<c&&b[0]-a[2]<c&&a[1]-b[3]<c&&b[1]-a[3]<c;
+const insideSheet=(b,s,c)=>b[0]-s[0]>=c&&b[1]-s[1]>=c&&s[2]-b[2]>=c&&s[3]-b[3]>=c;
+
 export function checkDrawingLayout({sheet,views,reserved=[],clearance_mm=0}={}) {
   rectangle(sheet,'sheet');
   if(!Number.isFinite(clearance_mm)||clearance_mm<0)throw Error('clearance_mm must be finite and nonnegative');
@@ -13,11 +16,10 @@ export function checkDrawingLayout({sheet,views,reserved=[],clearance_mm=0}={}) 
     if(!item||typeof item.id!=='string'||!item.id.trim()||ids.has(item.id))throw Error('Rectangle IDs must be nonempty and unique');
     ids.add(item.id);rectangle(item.bounds_mm,kind+'.'+item.id);
   }
-  const intersects=(a,b,c)=>a[0]-b[2]<c&&b[0]-a[2]<c&&a[1]-b[3]<c&&b[1]-a[3]<c;
   const issues=[];
   for(const view of views){
     const b=view.bounds_mm,c=clearance_mm;
-    if(b[0]-sheet[0]<c||b[1]-sheet[1]<c||sheet[2]-b[2]<c||sheet[3]-b[3]<c)
+    if(!insideSheet(b,sheet,c))
       issues.push({code:'OUTSIDE_USABLE_SHEET',view_id:view.id});
     for(const zone of reserved)if(intersects(b,zone.bounds_mm,c))issues.push({code:'RESERVED_ZONE_CONFLICT',view_id:view.id,zone_id:zone.id});
   }
@@ -26,71 +28,122 @@ export function checkDrawingLayout({sheet,views,reserved=[],clearance_mm=0}={}) 
   return {status:'succeeded',has_conflicts:issues.length>0,issues,scope:'Только переданные прямоугольники в координатах листа; положение размеров, выносок и фактическая геометрия CAD не проверяются.'};
 }
 
+const floatBits=new DataView(new ArrayBuffer(8));
+function adjacentFloat(value,direction){
+  if(!Number.isFinite(value))return value;
+  if(value===0)return direction*Number.MIN_VALUE;
+  floatBits.setFloat64(0,value);
+  const step=(value>0)===(direction>0)?1n:-1n;
+  floatBits.setBigUint64(0,floatBits.getBigUint64(0)+step);
+  return floatBits.getFloat64(0);
+}
+
+function clearanceBoundary(edge,offset){
+  const boundary=edge+offset;
+  // A rounded sum can leave less clearance than the input requires.
+  return Math.abs(boundary-edge)<Math.abs(offset)?adjacentFloat(boundary,Math.sign(offset)):boundary;
+}
+
+function originBefore(edge,size){
+  const origin=edge-size;
+  return origin+size>edge?adjacentFloat(origin,-1):origin;
+}
+
+function alignedViewIds(views,relations){
+  return views.map(({id})=>[0,1].map(axis=>{
+    const aligned=new Set([id]);
+    for(const member of aligned){
+      for(const relation of relations){
+        if(relation.anchorAxis!==axis)continue;
+        if(relation.before===member)aligned.add(relation.after);
+        if(relation.after===member)aligned.add(relation.before);
+      }
+    }
+    aligned.delete(id);
+    return [...aligned];
+  }));
+}
+
 // Plans rectangles supplied by the caller; it never changes the document or a required format.
 export function suggestDrawingLayout({views,formats,required_format,scales=[1,0.5,0.25],clearance_mm=3,relations=[]}={}) {
-  if(!Array.isArray(views)||views.length<1||views.length>8||!Array.isArray(formats)||formats.length<1||formats.length>8||!Array.isArray(scales)||!scales.length||scales.length>8||scales.some(x=>!Number.isFinite(x)||x<=0)||!Number.isFinite(clearance_mm)||clearance_mm<0)throw Error('Invalid layout inputs');
-  if(views.some(v=>!v||typeof v.id!=='string'||!v.id.trim()||!Array.isArray(v.size_mm)||v.size_mm.length!==2||v.size_mm.some(n=>!Number.isFinite(n)||n<=0)||!Number.isFinite(v.padding_mm??0)||(v.padding_mm??0)<0)||new Set(views.map(v=>v.id)).size!==views.length)throw Error('Views require unique IDs, positive sizes and nonnegative padding');
-  if(views.some(v=>v.anchor_mm!==undefined&&(!Array.isArray(v.anchor_mm)||v.anchor_mm.length!==2||v.anchor_mm.some((n,i)=>!Number.isFinite(n)||n<0||n>v.size_mm[i]))))throw Error('Anchor must lie within its view bounds');
-  if(formats.some(f=>!f||typeof f.id!=='string'||!f.id.trim())||new Set(formats.map(f=>f.id)).size!==formats.length)throw Error('Format IDs must be unique');
+  if(!Array.isArray(views)||views.length<1||views.length>8||!Array.isArray(formats)||formats.length<1||formats.length>8||!Array.isArray(scales)||!scales.length||scales.length>8||Array.from(scales).some(x=>!Number.isFinite(x)||x<=0)||!Number.isFinite(clearance_mm)||clearance_mm<0)throw Error('Invalid layout inputs');
+  if(Array.from(views).some(v=>!v||typeof v.id!=='string'||!v.id.trim()||!Array.isArray(v.size_mm)||v.size_mm.length!==2||Array.from(v.size_mm).some(n=>!Number.isFinite(n)||n<=0)||!Number.isFinite(v.padding_mm??0)||(v.padding_mm??0)<0)||new Set(views.map(v=>v.id)).size!==views.length)throw Error('Views require unique IDs, positive sizes and nonnegative padding');
+  if(views.some(v=>v.anchor_mm!==undefined&&(!Array.isArray(v.anchor_mm)||v.anchor_mm.length!==2||Array.from(v.anchor_mm).some((n,i)=>!Number.isFinite(n)||n<0||n>v.size_mm[i]))))throw Error('Anchor must lie within its view bounds');
+  if(Array.from(formats).some(f=>!f||typeof f.id!=='string'||!f.id.trim())||new Set(formats.map(f=>f.id)).size!==formats.length)throw Error('Format IDs must be unique');
   if(required_format!==undefined&&!formats.some(f=>f.id===required_format))throw Error('Required format must be supplied');
   const viewById=new Map(views.map(v=>[v.id,v]));
-  if(!Array.isArray(relations)||relations.length>16||relations.some(r=>!r||!viewById.has(r.view_id)||!viewById.has(r.relative_to)||r.view_id===r.relative_to||!['left','right','above','below'].includes(r.position)))throw Error('Invalid view relations');
+  if(!Array.isArray(relations)||relations.length>16||Array.from(relations).some(r=>!r||!viewById.has(r.view_id)||!viewById.has(r.relative_to)||r.view_id===r.relative_to||!['left','right','above','below'].includes(r.position)))throw Error('Invalid view relations');
   for(const r of relations)for(const id of [r.view_id,r.relative_to]){
-    const v=viewById.get(id),a=v.anchor_mm;
-    if(!Array.isArray(a)||a.length!==2||a.some((n,i)=>!Number.isFinite(n)||n<0||n>v.size_mm[i]))throw Error('Related views require anchor_mm within each view bounds');
+    if(viewById.get(id).anchor_mm===undefined)throw Error('Related views require anchor_mm within each view bounds');
   }
+  const orderedRelations=relations.map(({view_id,relative_to,position})=>{
+    const axis=position==='left'||position==='right'?0:1;
+    const relativeFirst=position==='right'||position==='above';
+    return {before:relativeFirst?relative_to:view_id,after:relativeFirst?view_id:relative_to,axis,anchorAxis:1-axis};
+  });
+  const aligned=alignedViewIds(views,orderedRelations);
   const orderedScales=[...new Set(scales)].sort((a,b)=>b-a);
   function solve(format,scale){
     const reserved=format.reserved??[];rectangle(format.usable_bounds_mm,'usable_bounds_mm');
-    if(clearance_mm>0&&format.usable_bounds_mm.some(value=>value+clearance_mm===value||value-clearance_mm===value))throw Error('Layout clearance is below numeric precision at the supplied coordinates');
     if(!Array.isArray(reserved)||reserved.length>20)throw Error('Invalid reserved zones');
     const ids=new Set(views.map(v=>v.id));for(const zone of reserved){
       if(!zone||typeof zone.id!=='string'||!zone.id.trim()||ids.has(zone.id))throw Error('Rectangle IDs must be nonempty and unique');
       ids.add(zone.id);rectangle(zone.bounds_mm,'reserved.'+zone.id);
     }
-    const area=format.usable_bounds_mm,items=views.map(v=>({id:v.id,w:v.size_mm[0]*scale+2*(v.padding_mm??0),h:v.size_mm[1]*scale+2*(v.padding_mm??0),anchor:v.anchor_mm?[(v.padding_mm??0)+v.anchor_mm[0]*scale,(v.padding_mm??0)+v.anchor_mm[1]*scale]:null})).sort((a,b)=>b.w*b.h-a.w*a.h);
+    const area=format.usable_bounds_mm;
+    const items=views.map((v,index)=>{
+      const padding=v.padding_mm??0;
+      return {
+        id:v.id,
+        size:v.size_mm.map(size=>size*scale+2*padding),
+        anchor:v.anchor_mm?.map(coordinate=>coordinate*scale+padding)??null,
+        aligned:aligned[index],
+      };
+    }).sort((a,b)=>b.size[0]*b.size[1]-a.size[0]*a.size[1]);
+    const itemById=new Map(items.map(item=>[item.id,item]));
     const placed=[];let examined=0,truncated=false;
-    const overlap=(a,b)=>a[0]<b[2]+clearance_mm&&a[2]>b[0]-clearance_mm&&a[1]<b[3]+clearance_mm&&a[3]>b[1]-clearance_mm;
+    function origins(axis,size,obstacles){
+      const lower=edge=>clearanceBoundary(edge,clearance_mm);
+      const upper=edge=>originBefore(clearanceBoundary(edge,-clearance_mm),size);
+      return [lower(area[axis]),upper(area[axis+2]),
+        ...obstacles.flatMap(rect=>[lower(rect[axis+2]),upper(rect[axis])])];
+    }
+
+    function candidates(item,axis,obstacles){
+      const values=origins(axis,item.size[axis],obstacles);
+      // Alignment can constrain the origin through any view in the same
+      // projection along this axis, including views that are not placed yet.
+      for(const id of item.aligned[axis]){
+        const other=placed.find(view=>view.id===id);
+        if(other){
+          values.push(other.anchor_mm[axis]-item.anchor[axis]);
+        }else{
+          const peer=itemById.get(id);
+          for(const origin of origins(axis,peer.size[axis],obstacles)){
+            values.push(origin+peer.anchor[axis]-item.anchor[axis]);
+          }
+        }
+      }
+      return [...new Set(values.filter(Number.isFinite))].sort((a,b)=>a-b);
+    }
+
     function search(i){
       if(i===items.length)return true;
       const obstacles=[...reserved.map(r=>r.bounds_mm),...placed.map(p=>p.bounds_mm)];
       const item=items[i];
-      const xs=[area[0]+clearance_mm,...obstacles.flatMap(r=>[r[2]+clearance_mm,r[0]-clearance_mm-item.w])];
-      const ys=[area[1]+clearance_mm,...obstacles.flatMap(r=>[r[3]+clearance_mm,r[1]-clearance_mm-item.h])];
-      for(const rel of relations){
-        const otherId=rel.view_id===item.id?rel.relative_to:rel.relative_to===item.id?rel.view_id:null;
-        const other=placed.find(p=>p.id===otherId);if(!other)continue;
-        if(['left','right'].includes(rel.position))ys.push(other.anchor_mm[1]-item.anchor[1]);
-        else xs.push(other.anchor_mm[0]-item.anchor[0]);
-      }
-      // An unplaced related view may need its projection anchor to start at a sheet
-      // or obstacle boundary. Seed corresponding positions for the current view too.
-      for(const rel of relations){
-        const otherId=rel.view_id===item.id?rel.relative_to:rel.relative_to===item.id?rel.view_id:null;
-        if(!otherId||placed.some(p=>p.id===otherId))continue;
-        const other=items.find(p=>p.id===otherId);if(!other)continue;
-        if(['left','right'].includes(rel.position)){
-          const candidates=[area[1]+clearance_mm,area[3]-clearance_mm-other.h,...obstacles.flatMap(r=>[r[3]+clearance_mm,r[1]-clearance_mm-other.h])];
-          ys.push(...candidates.map(y=>y+other.anchor[1]-item.anchor[1]));
-        }else{
-          const candidates=[area[0]+clearance_mm,area[2]-clearance_mm-other.w,...obstacles.flatMap(r=>[r[2]+clearance_mm,r[0]-clearance_mm-other.w])];
-          xs.push(...candidates.map(x=>x+other.anchor[0]-item.anchor[0]));
-        }
-      }
-      for(const y of [...new Set(ys)].sort((a,b)=>a-b))for(const x of [...new Set(xs)].sort((a,b)=>a-b)){
-        if(++examined>20000){truncated=true;return false;}
-        const rect=[x,y,x+item.w,y+item.h];
-        if(rect.some(n=>!Number.isFinite(n))||rect[0]>=rect[2]||rect[1]>=rect[3]||rect[0]<area[0]+clearance_mm||rect[1]<area[1]+clearance_mm||rect[2]>area[2]-clearance_mm||rect[3]>area[3]-clearance_mm||obstacles.some(o=>overlap(rect,o)))continue;
+      const xs=candidates(item,0,obstacles),ys=candidates(item,1,obstacles);
+      for(const y of ys)for(const x of xs){
+        if(examined===20000){truncated=true;return false;}
+        examined++;
+        const rect=[x,y,x+item.size[0],y+item.size[1]];
+        if(rect.some(n=>!Number.isFinite(n))||rect[0]>=rect[2]||rect[1]>=rect[3]||
+          !insideSheet(rect,area,clearance_mm)||obstacles.some(o=>intersects(rect,o,clearance_mm)))continue;
         const current={id:item.id,bounds_mm:rect,anchor_mm:item.anchor?[x+item.anchor[0],y+item.anchor[1]]:null};
-        const fits=relations.every(rel=>{
-          const first=rel.view_id===item.id?current:placed.find(p=>p.id===rel.view_id);
-          const second=rel.relative_to===item.id?current:placed.find(p=>p.id===rel.relative_to);
-          if(!first||!second)return true;
-          const a=first.bounds_mm,b=second.bounds_mm;
-          if(rel.position==='right')return a[0]>=b[2]+clearance_mm&&Math.abs(first.anchor_mm[1]-second.anchor_mm[1])<1e-7;
-          if(rel.position==='left')return a[2]+clearance_mm<=b[0]&&Math.abs(first.anchor_mm[1]-second.anchor_mm[1])<1e-7;
-          if(rel.position==='above')return a[1]>=b[3]+clearance_mm&&Math.abs(first.anchor_mm[0]-second.anchor_mm[0])<1e-7;
-          return a[3]+clearance_mm<=b[1]&&Math.abs(first.anchor_mm[0]-second.anchor_mm[0])<1e-7;
+        const fits=orderedRelations.every(({before,after,axis,anchorAxis})=>{
+          const first=before===item.id?current:placed.find(p=>p.id===before);
+          const second=after===item.id?current:placed.find(p=>p.id===after);
+          return !first||!second||(second.bounds_mm[axis]-first.bounds_mm[axis+2]>=clearance_mm&&
+            Math.abs(second.anchor_mm[anchorAxis]-first.anchor_mm[anchorAxis])<1e-7);
         });
         if(!fits)continue;
         placed.push(current);if(search(i+1))return true;placed.pop();if(truncated)return false;
