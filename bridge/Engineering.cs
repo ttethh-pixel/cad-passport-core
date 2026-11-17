@@ -900,7 +900,7 @@ namespace TflexCodexBridge {
       if(matches.Length!=1)return D("status","view_mapping_ambiguous","matches",matches.Length);
       double[] xs={rect.Left,rect.Left,rect.Right,rect.Right},ys={rect.Bottom,rect.Top,rect.Bottom,rect.Top};
       using(var map=matches[0].Transformation)for(int i=0;i<4;i++)map.ToWCS(ref xs[i],ref ys[i]);
-      if(xs.Concat(ys).Any(value=>Double.IsNaN(value)||Double.IsInfinity(value)))return D("status","transform_invalid");
+      if(xs.Concat(ys).Any(value=>Double.IsNaN(value)||Double.IsInfinity(value))||xs.Min()>=xs.Max()||ys.Min()>=ys.Max())return D("status","transform_invalid");
       return D("status","candidate_unverified","bounds_mm",new[]{xs.Min(),ys.Min(),xs.Max(),ys.Max()});
     }
     static void CheckFrameLabels(Dictionary<string,object> args,string sheetFormat) {
@@ -962,8 +962,21 @@ namespace TflexCodexBridge {
       if(Math.Abs((end.Left+end.Right-side.Left-side.Right)/2)>0.001||end.Bottom<side.Top+5)
         throw new InvalidOperationException("SHAFT_PROJECTION_ALIGNMENT_UNCONFIRMED");
     }
+    static void CheckShaftDimensionPlacement(Document document,Projection[] views) {
+      var sheet=views[0].Page;
+      bool frame=document.GetFragments().Cast<TFlex.Model.Model2D.Fragment>().Any(fragment=>fragment.Page!=null&&fragment.Page.ObjectId.Equals(sheet.ObjectId));
+      double left=sheet.Left.Value+(frame?20:5),bottom=sheet.Bottom.Value+5,right=sheet.Right.Value-5,top=sheet.Top.Value-5;
+      foreach(var dim in document.GetDimensions().Cast<TFlex.Model.Model2D.Dimension>().Where(d=>d.Page!=null&&views.Any(v=>v.SourcePage!=null&&v.SourcePage.ObjectId.Equals(d.Page.ObjectId)))) {
+        var candidate=AnnotationBoundsCandidate(document,sheet,dim) as Dictionary<string,object>;
+        string status=Convert.ToString(candidate["status"],CultureInfo.InvariantCulture);
+        if(status!="candidate_unverified"&&status!="sheet_page")throw new InvalidOperationException("DRAWING_DIMENSION_BOUNDS_UNKNOWN");
+        var rect=(double[])candidate["bounds_mm"];
+        if(rect[0]<left||rect[1]<bottom||rect[2]>right||rect[3]>top)throw new InvalidOperationException("DRAWING_DIMENSION_OUTSIDE_FRAME");
+        if(frame&&rect[2]>right-185&&rect[0]<right&&rect[3]>bottom&&rect[1]<bottom+55)throw new InvalidOperationException("DRAWING_DIMENSION_OVERLAPS_TITLE_BLOCK");
+      }
+    }
     void ShaftDrawing(Document document,bool create,Dictionary<string,object> args) {
-      if(!create) { var views=ShaftProjections(document);foreach(var view in views)view.Regenerate(true);if(document.ApplyChanges(true).ToString()!="OK")throw new InvalidOperationException("SHAFT_VIEWS_REGEN_FAILED");CheckDrawingViewPlacement(document,views[0].Page,views);CheckShaftProjectionLayout(views);return; }
+      if(!create) { var views=ShaftProjections(document);foreach(var view in views)view.Regenerate(true);if(document.ApplyChanges(true).ToString()!="OK")throw new InvalidOperationException("SHAFT_VIEWS_REGEN_FAILED");CheckDrawingViewPlacement(document,views[0].Page,views);CheckShaftProjectionLayout(views);CheckShaftDimensionPlacement(document,views);return; }
       string sheetFormat=S(args,"sheet_format")??"A3";
       if(sheetFormat!="A3"&&sheetFormat!="A4")throw new ArgumentException("DRAWING_FORMAT_UNSUPPORTED");
       CheckFrameLabels(args,sheetFormat);
@@ -990,6 +1003,7 @@ namespace TflexCodexBridge {
       CheckShaftProjectionLayout(new Projection[]{end,side});
       if(Obj(args,"end_diameter")!=null)AddEndDiameter(document,end,0,0,Obj(args,"end_diameter"));
       if(Obj(args,"side_linear")!=null)AddSectionLinear(document,side,Obj(args,"side_linear"));
+      CheckShaftDimensionPlacement(document,new Projection[]{end,side});
     }
     const string FlangeSheetName="ПС 28.00.009 — Торцевой вид и разрез";
     void FlangeDrawing(Document document,bool create,string sectionKind,Dictionary<string,object> endDiameter,Dictionary<string,object> sectionLinear,Dictionary<string,object> sectionBetween,Dictionary<string,object> endLeader,Dictionary<string,object> args) {

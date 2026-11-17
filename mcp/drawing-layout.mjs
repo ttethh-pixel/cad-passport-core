@@ -1,6 +1,6 @@
 // All rectangles are explicitly supplied in the same sheet coordinate system, in mm.
 const rectangle=(r,label)=>{
-  if(!Array.isArray(r)||r.length!==4||r.some(v=>typeof v!=='number'||!Number.isFinite(v))||r[0]>=r[2]||r[1]>=r[3])
+  if(!Array.isArray(r)||r.length!==4||Array.from(r).some(v=>typeof v!=='number'||!Number.isFinite(v))||r[0]>=r[2]||r[1]>=r[3])
     throw Error(label+': expected [left,bottom,right,top] with positive area in sheet mm');
   return r;
 };
@@ -13,11 +13,11 @@ export function checkDrawingLayout({sheet,views,reserved=[],clearance_mm=0}={}) 
     if(!item||typeof item.id!=='string'||!item.id.trim()||ids.has(item.id))throw Error('Rectangle IDs must be nonempty and unique');
     ids.add(item.id);rectangle(item.bounds_mm,kind+'.'+item.id);
   }
-  const intersects=(a,b,c)=>a[0]<b[2]+c&&a[2]>b[0]-c&&a[1]<b[3]+c&&a[3]>b[1]-c;
+  const intersects=(a,b,c)=>a[0]-b[2]<c&&b[0]-a[2]<c&&a[1]-b[3]<c&&b[1]-a[3]<c;
   const issues=[];
   for(const view of views){
     const b=view.bounds_mm,c=clearance_mm;
-    if(b[0]<sheet[0]+c||b[1]<sheet[1]+c||b[2]>sheet[2]-c||b[3]>sheet[3]-c)
+    if(b[0]-sheet[0]<c||b[1]-sheet[1]<c||sheet[2]-b[2]<c||sheet[3]-b[3]<c)
       issues.push({code:'OUTSIDE_USABLE_SHEET',view_id:view.id});
     for(const zone of reserved)if(intersects(b,zone.bounds_mm,c))issues.push({code:'RESERVED_ZONE_CONFLICT',view_id:view.id,zone_id:zone.id});
   }
@@ -42,6 +42,7 @@ export function suggestDrawingLayout({views,formats,required_format,scales=[1,0.
   const orderedScales=[...new Set(scales)].sort((a,b)=>b-a);
   function solve(format,scale){
     const reserved=format.reserved??[];rectangle(format.usable_bounds_mm,'usable_bounds_mm');
+    if(clearance_mm>0&&format.usable_bounds_mm.some(value=>value+clearance_mm===value||value-clearance_mm===value))throw Error('Layout clearance is below numeric precision at the supplied coordinates');
     if(!Array.isArray(reserved)||reserved.length>20)throw Error('Invalid reserved zones');
     const ids=new Set(views.map(v=>v.id));for(const zone of reserved){
       if(!zone||typeof zone.id!=='string'||!zone.id.trim()||ids.has(zone.id))throw Error('Rectangle IDs must be nonempty and unique');

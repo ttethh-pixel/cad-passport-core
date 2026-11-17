@@ -10,6 +10,8 @@ const sheetFormat=process.env.TFLEX_TEST_SHEET_FORMAT||'A3';
 if(!['A3','A4'].includes(sheetFormat))throw Error('TFLEX_TEST_SHEET_FORMAT must be A3 or A4');
 const viewScale=Number(process.env.TFLEX_TEST_SCALE||1);
 if(![0.5,1,2].includes(viewScale))throw Error('TFLEX_TEST_SCALE must be 0.5, 1 or 2');
+const diameterOffset=Number(process.env.TFLEX_TEST_DIAMETER_OFFSET||10);
+if(!Number.isFinite(diameterOffset)||diameterOffset<=0)throw Error('TFLEX_TEST_DIAMETER_OFFSET must be positive');
 const reopenPid=process.argv[5]===undefined?null:Number(process.argv[5]);
 if(!Number.isInteger(pid)||pid<=0||!outputDir||(reopenPid!==null&&(!Number.isInteger(reopenPid)||reopenPid<=0||reopenPid===pid)))throw Error('Usage: node scripts/probe-shaft-views.mjs <dedicated-pid> <output-directory> [side-selector-json] [other-dedicated-pid]');
 let sideLinear;
@@ -42,7 +44,7 @@ try{
   await client.initialize();const connection=await client.tool('tflex_connect',{process_id:pid});evidence.push({connection});await save();
   if(connection.status!=='succeeded'||connection.drawing_annotations_version<13)throw Error('Bridge version 13 required');
   await run('create_document');const cylinder=await run('create_cylinder',{diameter_mm:36,height_mm:20,axis:'Z',center_mm:[0,0,0]});
-  const args={view_scale:viewScale,sheet_format:sheetFormat,...shaftDrawingPositions({sheet_format:sheetFormat}),end_diameter:{diameter_mm:36,center_x_mm:0,center_y_mm:0,angle_deg:45,offset_mm:10}};
+  const args={view_scale:viewScale,sheet_format:sheetFormat,...shaftDrawingPositions({sheet_format:sheetFormat}),end_diameter:{diameter_mm:36,center_x_mm:0,center_y_mm:0,angle_deg:45,offset_mm:diameterOffset}};
   if(process.env.TFLEX_TEST_FRAME_PATH)Object.assign(args,{frame_template_path:path.resolve(process.env.TFLEX_TEST_FRAME_PATH),frame_fields:{designation:'УЧ.001',title:'Вал учебный',material:'Сталь 35',scale:({'0.5':'1:2','1':'1:1','2':'2:1'})[String(viewScale)],format:sheetFormat,sheet_number:1,sheet_count:1}});
   if(sideLinear)args.side_linear=sideLinear;
   const drawing=await run('create_shaft_drawing',args);
@@ -67,5 +69,5 @@ try{
     if(sideLinear&&!sizes.some(x=>x.native_type==='LinearDimension'&&Math.abs(x.value-30)<0.001&&x.linked_view_names?.includes(side.name)))throw Error('Reopened length association unconfirmed');
   }
   console.log(JSON.stringify({status:'diagnostic_only',file,journal,reopened:reopenPid!==null,sheet_layout_confirmed:sheetLayoutConfirmed,note:sideLinear?'Numerical associations checked; visually inspect and verify frame before acceptance.':'Inspect the initial side view and select its unique length contour for another trial.'}));
-}catch(error){evidence.push({status:'stopped',error:String(error?.message||error),note:'An unresolved mutation must be reconciled before retry.'});await save();throw error;}
+}catch(error){evidence.push({status:'stopped',error:String(error?.message||error),note:'An unresolved mutation must be reconciled before retry.'});await save();console.error(`Trial stopped; inspect ${journal}`);process.exitCode=1;}
 finally{await save();try{await client.tool('tflex_disconnect')}catch{}client.close();}
