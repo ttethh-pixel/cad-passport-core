@@ -101,6 +101,7 @@ const tools=[
   tool('tflex_ui_status','Проверить регистрацию вкладки и кнопки ассистента в активном главном окне T-FLEX.'),
   tool('tflex_drawing_frame_info','Получить переменные форматки выбранного учебного листа закреплённого документа.',{page_name:text}),
   tool('tflex_export_drawing_png','Экспортировать выбранный лист в новый PNG-файл.',{page_name:text,path:text},['page_name','path'],false),
+  tool('tflex_export_drawing_pdf','Экспортировать выбранный лист в новый PDF-файл для проверки формата и читаемости.',{page_name:text,path:text},['page_name','path'],false),
   tool('tflex_open_drawing_view','Открыть указанную страницу закреплённого документа в окне T-FLEX.',{page_name:text},['page_name']),
   ...toolDefinitions,
   tool('tflex_describe_operations','Получить схемы 2–8 уже выбранных операций одним запросом. Передайте уникальные ID из карточки или цепочки поиска. Ответ сохраняет порядок ID.',{ids:{type:'array',items:text,minItems:2,maxItems:8,uniqueItems:true}},['ids']),
@@ -241,6 +242,10 @@ async function run(args){
   if(!uuid.test(args.operation_id||''))throw Error('operation_id must be UUID v4');
   const values=validateOperation(args.id,args.args||{});
   if(describeOperation(args.id).status.startsWith("experimental")&&process.env.TFLEX_RESEARCH_MODE!=="1")throw Error("RESEARCH_MODE_REQUIRED: enable only in owned isolated test process");
+  if(args.id==='create_shaft_drawing'&&values.sheet_format==='A4'){
+    if(!connection)throw Error('NOT_CONNECTED');
+    if(!(connection.drawingAnnotationsVersion>=15))throw Error('BRIDGE_UPDATE_REQUIRED: A4 shaft sheets require drawing annotations version 15 or newer');
+  }
   if((values.frame_fields?.sheet_number!==undefined||values.frame_fields?.sheet_count!==undefined)&&connection&&connection.drawingAnnotationsVersion<14)
     throw Error('BRIDGE_UPDATE_REQUIRED: explicit drawing sheet numbering is unsupported');
   if(args.id==='test_resize_fillet'&&connection?.drawingAnnotationsVersion<12)
@@ -298,6 +303,7 @@ async function run(args){
 let mutationQueue=Promise.resolve();
 async function call(name,a={}){
   if(name==='tflex_export_drawing_png')return post({action:'export_drawing_png',...a});
+  if(name==='tflex_export_drawing_pdf')return post({action:'export_drawing_pdf',...a});
   if(name==='tflex_drawing_frame_info')return post({action:'drawing_frame_info',...a});
   if(name==='tflex_open_drawing_view')return post({action:'open_drawing_view',...a});
   if(name==='tflex_get_eskd_training')return getEskdTraining(a.topic);

@@ -103,13 +103,25 @@ test('ordinary shaft drawing is experimental and cannot run in a regular session
   finally{if(previous!==undefined)process.env.TFLEX_RESEARCH_MODE=previous;}
 });
 
-test('shaft drawing requests place the bottom view above the front view',()=>{
+test('shaft drawing requests place the bottom view above the front view on A3 and A4',()=>{
+  const schema=describeOperation('create_shaft_drawing').inputSchema;
+  assert.deepEqual(schema.properties.sheet_format.enum,['A3','A4']);
+  assert.equal(schema.properties.sheet_format.default,'A3');
+  assert.ok(!schema.required.includes('sheet_format'));
   const validate=args=>validateOperation('create_shaft_drawing',args);
   assert.deepEqual(validate({}),{side_position_mm:[210,110],end_position_mm:[210,205]});
   assert.deepEqual(validate({side_position_mm:[145,120]}),{side_position_mm:[145,120],end_position_mm:[145,215]});
   assert.deepEqual(validate({end_position_mm:[145,225]}),{side_position_mm:[145,130],end_position_mm:[145,225]});
   assert.throws(()=>validate({side_position_mm:[100,180],end_position_mm:[300,180]}),/SHAFT_VIEW_POSITION_MISMATCH/);
   assert.throws(()=>validate({side_position_mm:[210,205],end_position_mm:[210,110]}),/SHAFT_VIEW_POSITION_MISMATCH/);
+  const a4={sheet_format:'A4'};
+  assert.deepEqual(validate(a4),{...a4,side_position_mm:[105,110],end_position_mm:[105,205]});
+  assert.deepEqual(validate({...a4,side_position_mm:[90,100]}),{...a4,side_position_mm:[90,100],end_position_mm:[90,195]});
+  assert.deepEqual(validate({...a4,end_position_mm:[90,190]}),{...a4,side_position_mm:[90,95],end_position_mm:[90,190]});
+  const explicit={...a4,side_position_mm:[90,100],end_position_mm:[90,200]};
+  assert.deepEqual(validate(explicit),explicit);
+  assert.throws(()=>validate({...explicit,end_position_mm:[100,200]}),/SHAFT_VIEW_POSITION_MISMATCH/);
+  assert.throws(()=>validate({sheet_format:'A5'}),/sheet_format/);
 });
 
 test('shaft probe confirms alignment only from suitable sheet bounds',()=>{
@@ -123,12 +135,16 @@ test('shaft probe confirms alignment only from suitable sheet bounds',()=>{
   assert.throws(()=>checkShaftSheetBounds(bottom,front),/placement/);
 });
 
-test('A3 drawing routes reject incorrect frame format and scale labels before CAD',()=>{
+test('drawing routes validate title block format and scale against the requested sheet',()=>{
   for(const id of ['create_shaft_drawing','create_flange_drawing']){
     assert.doesNotThrow(()=>validateOperation(id,{frame_fields:{format:'А3',scale:'1:2'},view_scale:0.5}));
     assert.throws(()=>validateOperation(id,{frame_fields:{format:'A4'}}),/FRAME_FORMAT_MISMATCH/);
     assert.throws(()=>validateOperation(id,{frame_fields:{format:'A3',scale:'1:1'},view_scale:2}),/FRAME_SCALE_MISMATCH/);
   }
+  assert.doesNotThrow(()=>validateOperation('create_shaft_drawing',{sheet_format:'A3',frame_fields:{format:'A3'}}));
+  assert.doesNotThrow(()=>validateOperation('create_shaft_drawing',{sheet_format:'A4',frame_fields:{format:' а4 ',scale:'1:2'},view_scale:0.5}));
+  assert.throws(()=>validateOperation('create_shaft_drawing',{sheet_format:'A4',frame_fields:{format:'A3'}}),/FRAME_FORMAT_MISMATCH/);
+  assert.throws(()=>validateOperation('create_flange_drawing',{sheet_format:'A4'}),/sheet_format/);
 });
 
 test('MCP refuses a false A4 label on the A3 drawing route before connecting to CAD',async()=>{

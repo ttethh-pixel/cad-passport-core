@@ -61,6 +61,15 @@ async function fixture(t, timeout = 1000) {
   return { create, state, rows, folder };
 }
 
+test('drawing PDF export and frame inspection forward the selected sheet', async t => {
+  const f = await fixture(t), c = await f.create();
+  await c.tool('tflex_connect', {process_id: process.pid});
+  await c.tool('tflex_export_drawing_pdf', {page_name:'Лист 1',path:'C:/test/drawing.pdf'});
+  await c.tool('tflex_drawing_frame_info', {page_name:'Лист 1'});
+  assert.ok(f.state.requests.some(x=>x.action==='export_drawing_pdf'&&x.page_name==='Лист 1'&&x.path==='C:/test/drawing.pdf'));
+  assert.ok(f.state.requests.some(x=>x.action==='drawing_frame_info'&&x.page_name==='Лист 1'));
+});
+
 test('authenticated connect configures local docs, reconnect clears unsupported metadata, search never connects', async t => {
   const f = await fixture(t);
   const api = path.join(f.folder, 'API');
@@ -120,6 +129,28 @@ test('explicit sheet numbering reaches only a bridge that supports it', async t 
     assert.equal(result.status, 'succeeded');
     assert.deepEqual(f.state.requests.find(row => row.operation_id === request.operation_id).args.frame_fields, frame_fields);
   }
+});
+
+test('experimental A4 shaft sheets require drawing annotations version 15 before mutation', async t => {
+  const f = await fixture(t);
+  const client = await f.create({TFLEX_RESEARCH_MODE: '1'});
+  const args = {sheet_format: 'A4', frame_template_path: 'C:/templates/first-sheet.grb', frame_fields: {format: 'A4'}};
+  const request = {id: 'create_shaft_drawing', operation_id: randomUUID(), document_id: 'doc-1', expected_revision: 0, args};
+  await assert.rejects(client.tool('tflex_run', request), /NOT_CONNECTED/);
+
+  f.state.drawingAnnotationsVersion = 14;
+  await client.tool('tflex_connect', {process_id: process.pid});
+  await assert.rejects(client.tool('tflex_run', request), /BRIDGE_UPDATE_REQUIRED/);
+  assert.ok(!f.state.requests.some(row => row.operation_id === request.operation_id));
+  assert.equal(f.state.mutations, 0);
+  await client.tool('tflex_disconnect');
+
+  f.state.drawingAnnotationsVersion = 15;
+  await client.tool('tflex_connect', {process_id: process.pid});
+  assert.equal((await client.tool('tflex_run', request)).status, 'succeeded');
+  assert.deepEqual(f.state.requests.find(row => row.operation_id === request.operation_id).args,
+    {...args, side_position_mm: [105, 110], end_position_mm: [105, 205]});
+  assert.equal(f.state.mutations, 1);
 });
 
 test('same UUID replays once and conflicting request does not execute', async t => {

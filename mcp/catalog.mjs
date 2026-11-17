@@ -136,9 +136,12 @@ operations.find(o=>o.id==='test_resize_fillet').status='experimental_unverified'
 const shaftSource=operations.find(o=>o.id==='create_flange_drawing').inputSchema.properties;
 const shaftDrawing=operation('create_shaft_drawing','Создать учебный чертёж вала','drawing',
   'Создать главный продольный вид цилиндра вдоль Z и вид снизу над ним на общей вертикальной оси.',
-  {view_scale:shaftSource.view_scale,frame_template_path:shaftSource.frame_template_path,frame_fields:shaftSource.frame_fields,
-    end_position_mm:{...shaftSource.end_position_mm,description:'Точка привязки вида снизу [X,Y] на листе A3 в мм. По умолчанию [210,205], либо на 95 мм выше заданной точки главного вида.'},
-    side_position_mm:{...shaftSource.section_position_mm,description:'Точка привязки главного вида [X,Y] на листе A3 в мм. По умолчанию [210,110], либо на 95 мм ниже заданной точки вида снизу.'},
+  {sheet_format:{type:'string',enum:['A3','A4'],default:'A3',description:'Физический формат листа. По умолчанию горизонтальный A3 (420×297 мм). Вертикальный A4 (210×297 мм) экспериментальный и требует мост версии 15 или новее.'},
+    view_scale:shaftSource.view_scale,frame_template_path:shaftSource.frame_template_path,
+    frame_fields:{...shaftSource.frame_fields,properties:{...shaftSource.frame_fields.properties,
+      format:{...shaftSource.frame_fields.properties.format,description:'Обозначение физического формата листа, заданного в sheet_format (по умолчанию A3).'}}},
+    end_position_mm:{...shaftSource.end_position_mm,description:'Точка привязки вида снизу [X,Y] на листе в мм. По умолчанию [210,205] для A3 и [105,205] для A4, либо на 95 мм выше заданной точки главного вида.'},
+    side_position_mm:{...shaftSource.section_position_mm,description:'Точка привязки главного вида [X,Y] на листе в мм. По умолчанию [210,110] для A3 и [105,110] для A4, либо на 95 мм ниже заданной точки вида снизу.'},
     side_linear:{...shaftSource.section_linear,description:'Экспериментальный размер длины по прямому контуру главного вида. Координаты середины задаются в локальной странице проекции.'},end_diameter:shaftSource.end_diameter},
   [],[],['TFlex.Model.Model3D.SimpleDrawingProjection.SetViewType'],['Только исследовательский режим; вид и его размеры не проверены в CAD.']);
 shaftDrawing.status='experimental_unverified';operations.push(shaftDrawing);
@@ -248,7 +251,9 @@ export function validateValue(schema,value) {
 export function validateOperation(id,args={}) {
   const definition=describeOperation(id);validate(definition.inputSchema,args);
   if(['create_flange_drawing','create_shaft_drawing'].includes(id)&&args.frame_fields){
-    if(args.frame_fields.format!==undefined&&!/^[AА]3$/iu.test(args.frame_fields.format.trim()))throw new Error('FRAME_FORMAT_MISMATCH: these drawing routes create A3 only');
+    const sheetFormat=id==='create_shaft_drawing'?(args.sheet_format??'A3'):'A3';
+    if(args.frame_fields.format!==undefined&&args.frame_fields.format.trim().toUpperCase().replace('А','A')!==sheetFormat)
+      throw new Error(`FRAME_FORMAT_MISMATCH: frame format must match the ${sheetFormat} sheet`);
     const expectedScale=({'0.5':'1:2','1':'1:1','2':'2:1'})[String(args.view_scale??1)];
     if(args.frame_fields.scale!==undefined&&args.frame_fields.scale.trim()!==expectedScale)throw new Error('FRAME_SCALE_MISMATCH: frame scale must match the projection scale');
     const {sheet_number,sheet_count}=args.frame_fields;

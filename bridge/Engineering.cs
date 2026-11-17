@@ -100,7 +100,7 @@ namespace TflexCodexBridge {
         if(S(a,"secret")!=Secret||S(a,"instance_id")!=Instance)throw new InvalidOperationException("INSTANCE_MISMATCH");
         if(owner!=null&&owner!=S(a,"session_id"))throw new InvalidOperationException("SESSION_BUSY");
         owner=S(a,"session_id");if(String.IsNullOrEmpty(owner))throw new ArgumentException("session_id required");
-        return D("status","succeeded","instance_id",Instance,"session_id",owner,"pid",Process.GetCurrentProcess().Id,"documents",ListDocs(),"versions",VersionInfo(),"drawing_end_diameter_candidate",true,"drawing_view_position",true,"drawing_annotations_version",14);
+        return D("status","succeeded","instance_id",Instance,"session_id",owner,"pid",Process.GetCurrentProcess().Id,"documents",ListDocs(),"versions",VersionInfo(),"drawing_end_diameter_candidate",true,"drawing_view_position",true,"drawing_annotations_version",15);
       }
       Auth(a);
       if(rollbackTransaction!=null)throw new InvalidOperationException("NATIVE_TRANSACTION_REENTRANT_CALL");
@@ -132,6 +132,17 @@ namespace TflexCodexBridge {
         var exporter=new TFlex.Model.ExportToBitmap(document){Page=page,PageRectangle=page.Rectangle,Resolution=200f};
         if(!exporter.Export(output,TFlex.Model.ImageExport.Default,TFlex.Model.ImageExportFormat.Png)||!File.Exists(output))
           throw new IOException("DRAWING_PNG_EXPORT_FAILED");
+        return D("status","succeeded","page_name",page.Name,"path",output,"bytes",new FileInfo(output).Length);
+      }
+      if(action=="export_drawing_pdf") {
+        var document=Require();var page=document.GetPages().FirstOrDefault(item=>item.Name==S(a,"page_name"));
+        if(page==null)throw new InvalidOperationException("DRAWING_PAGE_NOT_FOUND");
+        string output=S(a,"path");
+        if(String.IsNullOrWhiteSpace(output)||!Path.IsPathRooted(output)||!String.Equals(Path.GetExtension(output),".pdf",StringComparison.OrdinalIgnoreCase)||File.Exists(output))
+          throw new ArgumentException("A new absolute PDF output path is required");
+        // TFlexAPI.xml: ExportToPDF.ExportPages and Export(string); explicitly select this sheet.
+        var exporter=new TFlex.Model.ExportToPDF(document){ExportPages=new List<Page>{page},IsSelectPagesDialogEnabled=false,OpenExportFile=false,Export3DModel=false,ConvertToRaster=false};
+        if(!exporter.Export(output)||!File.Exists(output))throw new IOException("DRAWING_PDF_EXPORT_FAILED");
         return D("status","succeeded","page_name",page.Name,"path",output,"bytes",new FileInfo(output).Length);
       }
       if(action=="drawing_frame_info") {
@@ -611,14 +622,14 @@ namespace TflexCodexBridge {
         row["status"]="succeeded";row["document_after"]=DocInfo(d);row["context"]=Context();row["before"]=before;row["measurement"]=Measure(d,null);
         if(operation=="create_shaft_drawing"||operation=="regenerate_shaft_drawing") {
           var shaftViews=ShaftProjections(d);
-          row["drawing_evidence"]=D("views",shaftViews.Select(view=>D("name",view.Name,"outlines",new ProjectionOutlineArray(view).Length,"global_z_projection_length",ShaftAxisSpan(view),"bounds_in_sheet_mm",new[]{view.BoundRect.Left,view.BoundRect.Bottom,view.BoundRect.Right,view.BoundRect.Top},
+          row["drawing_evidence"]=D("page_bounds_mm",new[]{shaftViews[0].Page.Left.Value,shaftViews[0].Page.Bottom.Value,shaftViews[0].Page.Right.Value,shaftViews[0].Page.Top.Value},"views",shaftViews.Select(view=>D("name",view.Name,"outlines",new ProjectionOutlineArray(view).Length,"global_z_projection_length",ShaftAxisSpan(view),"bounds_in_sheet_mm",new[]{view.BoundRect.Left,view.BoundRect.Bottom,view.BoundRect.Right,view.BoundRect.Top},
             "areas",new ProjectionAreaArray(view).Length,"source_page",view.SourcePage==null?null:view.SourcePage.Name,
             "contours",new ProjectionOutlineArray(view).Cast<ProjectionOutline>().Select(outline=>{
               var line=outline.Geometry as TFlex.Model.Model2D.LineGeometry;
               return D("geometry_type",outline.GeometryType.ToString(),"service",outline.IsService,
                 "line_in_projection_page_mm",line==null?null:D("start",new[]{line.X1,line.Y1},"end",new[]{line.X2,line.Y2},"view_scale",view.Scale.Value));
             }).ToArray())).ToArray(),
-            "dimensions",d.GetDimensions().Cast<TFlex.Model.Model2D.Dimension>().Select(dim=>D("native_type",dim.GetType().Name,
+            "dimensions",d.GetDimensions().Cast<TFlex.Model.Model2D.Dimension>().Select(dim=>D("native_type",dim.GetType().Name,"page",dim.Page==null?null:dim.Page.Name,"bounds_in_page_mm",new[]{dim.BoundRect.Left,dim.BoundRect.Bottom,dim.BoundRect.Right,dim.BoundRect.Top},
               "value",dim.Value.Value,"prefix_symbol",dim is TFlex.Model.Model2D.CircularDimension?((TFlex.Model.Model2D.CircularDimension)dim).PrefixSymbol.ToString():null,"circular_type",dim is TFlex.Model.Model2D.CircularDimension?((TFlex.Model.Model2D.CircularDimension)dim).CircularDimType.ToString():null,"linked_view_names",shaftViews.Where(view=>new ProjectionOutlineArray(view).Cast<ProjectionOutline>().Any(outline=>dim.DependsOn(outline))).Select(view=>view.Name).ToArray())).ToArray());
           if(shaftViews.Any(view=>new ProjectionOutlineArray(view).Length==0)){
             row["status"]="verification_failed";row["error_code"]="EMPTY_SHAFT_PROJECTION";
@@ -874,11 +885,11 @@ namespace TflexCodexBridge {
       return (ModelFace)bodies[bodyIndex].Faces[faceIndex];
     }
     const string ShaftSheetName="Учебный вал — обычные виды";
-    static void CheckFrameLabels(Dictionary<string,object> args) {
+    static void CheckFrameLabels(Dictionary<string,object> args,string sheetFormat) {
       var fields=Obj(args,"frame_fields");if(fields==null)return;
       if(fields.ContainsKey("format")) {
         var format=Convert.ToString(fields["format"],CultureInfo.InvariantCulture).Trim().ToUpperInvariant().Replace('А','A');
-        if(format!="A3")throw new ArgumentException("FRAME_FORMAT_MISMATCH: these drawing routes create A3 only");
+        if(format!=sheetFormat)throw new ArgumentException("FRAME_FORMAT_MISMATCH: label must match the physical sheet");
       }
       if(fields.ContainsKey("scale")) {
         double scale=N(args,"view_scale",1);string expected=scale==0.5?"1:2":scale==1?"1:1":scale==2?"2:1":null;
@@ -895,9 +906,10 @@ namespace TflexCodexBridge {
       if(frames.Length>1)throw new InvalidOperationException("DRAWING_FRAME_AMBIGUOUS");
       if(frames.Length==1&&!String.Equals(Path.GetFileName(frames[0].FilePath),"Конструкторский чертеж. Первый лист. ГОСТ 2.104-2006.grb",StringComparison.OrdinalIgnoreCase))
         throw new InvalidOperationException("DRAWING_FRAME_BOUNDS_UNKNOWN");
-      // Conservative A3 layout for the explicitly recognised T-FLEX first-sheet frame.
+      // Preliminary bounds for the recognised first-sheet frame; its actual geometry needs separate verification.
       double left=page.Left.Value+(frames.Length==1?20:5),bottom=page.Bottom.Value+5,right=page.Right.Value-5,top=page.Top.Value-5;
-      if(Math.Abs(page.Right.Value-page.Left.Value-420)>0.001||Math.Abs(page.Top.Value-page.Bottom.Value-297)>0.001)throw new InvalidOperationException("DRAWING_SHEET_BOUNDS_UNKNOWN");
+      double width=page.Right.Value-page.Left.Value,height=page.Top.Value-page.Bottom.Value;
+      if((Math.Abs(width-420)>0.001&&Math.Abs(width-210)>0.001)||Math.Abs(height-297)>0.001)throw new InvalidOperationException("DRAWING_SHEET_BOUNDS_UNKNOWN");
       foreach(var view in views) {
         var rect=view.BoundRect;
         if(new[]{rect.Left,rect.Bottom,rect.Right,rect.Top}.Any(value=>Double.IsNaN(value)||Double.IsInfinity(value))||rect.Left>=rect.Right||rect.Bottom>=rect.Top)
@@ -934,11 +946,13 @@ namespace TflexCodexBridge {
     }
     void ShaftDrawing(Document document,bool create,Dictionary<string,object> args) {
       if(!create) { var views=ShaftProjections(document);foreach(var view in views)view.Regenerate(true);if(document.ApplyChanges(true).ToString()!="OK")throw new InvalidOperationException("SHAFT_VIEWS_REGEN_FAILED");CheckDrawingViewPlacement(document,views[0].Page,views);CheckShaftProjectionLayout(views);return; }
-      CheckFrameLabels(args);
+      string sheetFormat=S(args,"sheet_format")??"A3";
+      if(sheetFormat!="A3"&&sheetFormat!="A4")throw new ArgumentException("DRAWING_FORMAT_UNSUPPORTED");
+      CheckFrameLabels(args,sheetFormat);
       if(document.GetPages().Cast<Page>().Any(existing=>existing.Name==ShaftSheetName))throw new InvalidOperationException("DRAWING_SHEET_ALREADY_EXISTS");
       var bodies=Document3D.GetOperations(document).Where(op=>op.TopLevel).ToArray();
       if(bodies.Length!=1||!(bodies[0] is Cylinder))throw new InvalidOperationException("SHAFT_REQUIRES_ONE_CYLINDER");
-      var page=new Page(document,PageType.Normal);page.Name=ShaftSheetName;page.Left=0;page.Bottom=0;page.Right=420;page.Top=297;
+      var page=new Page(document,PageType.Normal);page.Name=ShaftSheetName;page.Left=0;page.Bottom=0;page.Right=sheetFormat=="A4"?210:420;page.Top=297;
       string framePath=S(args,"frame_template_path");var fields=Obj(args,"frame_fields");
       if(framePath!=null) {
         if(!Path.IsPathRooted(framePath)||!File.Exists(framePath)||!String.Equals(Path.GetExtension(framePath),".grb",StringComparison.OrdinalIgnoreCase))throw new ArgumentException("Existing absolute GRB frame template path required");
@@ -950,7 +964,7 @@ namespace TflexCodexBridge {
       double scale=N(args,"view_scale",1);if(!new[]{0.5,1.0,2.0}.Contains(scale))throw new ArgumentException("Unsupported drawing scale");
       var end=new SimpleDrawingProjection(document,page);end.Name="Учебный вал — торец";end.SetViewType(ProjectionType.BottomProjection);
       var side=new SimpleDrawingProjection(document,page);side.Name="Учебный вал — продольный вид";side.SetViewType(ProjectionType.FrontProjection);
-      var sidePosition=DrawingPosition(args,"side_position_mm",210,110);var endPosition=DrawingPosition(args,"end_position_mm",sidePosition[0],sidePosition[1]+95);
+      var sidePosition=DrawingPosition(args,"side_position_mm",sheetFormat=="A4"?105:210,110);var endPosition=DrawingPosition(args,"end_position_mm",sidePosition[0],sidePosition[1]+95);
       if(Math.Abs(endPosition[0]-sidePosition[0])>0.001||endPosition[1]<=sidePosition[1])throw new ArgumentException("SHAFT_PROJECTION_ALIGNMENT_REQUIRED");
       foreach(var entry in new[]{new{View=end,Position=endPosition},new{View=side,Position=sidePosition}}){entry.View.Scale=new Parameter(scale);entry.View.SetTiePoint(entry.Position[0],entry.Position[1]);entry.View.AxisCreate=true;entry.View.AddBody(bodies[0]);if(!entry.View.Complete())throw new InvalidOperationException("SHAFT_VIEW_COMPLETE_FAILED");}
       if(document.ApplyChanges(true).ToString()!="OK")throw new InvalidOperationException("SHAFT_VIEWS_APPLY_FAILED");
@@ -962,7 +976,7 @@ namespace TflexCodexBridge {
     const string FlangeSheetName="ПС 28.00.009 — Торцевой вид и разрез";
     void FlangeDrawing(Document document,bool create,string sectionKind,Dictionary<string,object> endDiameter,Dictionary<string,object> sectionLinear,Dictionary<string,object> sectionBetween,Dictionary<string,object> endLeader,Dictionary<string,object> args) {
       if(create) {
-        CheckFrameLabels(args);
+        CheckFrameLabels(args,"A3");
         if(sectionKind!="simple"&&sectionKind!="aligned")throw new ArgumentException("Expected simple or aligned section.");
         if(document.GetPages().Cast<Page>().Any(existing=>existing.Name==FlangeSheetName))
           throw new InvalidOperationException("DRAWING_SHEET_ALREADY_EXISTS");

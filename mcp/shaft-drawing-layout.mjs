@@ -1,10 +1,10 @@
 const alignmentToleranceMm = 0.001;
 const viewSpacingMm = 95;
 
-export function shaftDrawingPositions({side_position_mm, end_position_mm} = {}) {
+export function shaftDrawingPositions({sheet_format = 'A3', side_position_mm, end_position_mm} = {}) {
   const side = side_position_mm ?? (end_position_mm
     ? [end_position_mm[0], end_position_mm[1] - viewSpacingMm]
-    : [210, 110]);
+    : [sheet_format === 'A4' ? 105 : 210, 110]);
   const end = end_position_mm ?? [side[0], side[1] + viewSpacingMm];
   if (Math.abs(end[0] - side[0]) > alignmentToleranceMm || end[1] <= side[1]) {
     throw Error('SHAFT_VIEW_POSITION_MISMATCH: the bottom view must be above the front view on the same vertical axis');
