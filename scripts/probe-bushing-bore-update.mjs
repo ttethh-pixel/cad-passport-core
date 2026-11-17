@@ -3,6 +3,7 @@ import { mkdir, open, readFile, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { McpClient, payload } from '../tests/mcp-client.mjs';
+import { checkBushingHatch } from './bushing-hatch-oracle.mjs';
 
 const sheet = 'ПС 28.00.009 — Торцевой вид и разрез';
 const boreName = 'Учебная втулка — сквозное отверстие';
@@ -64,6 +65,7 @@ function checkViews(evidence, diameter, staleDiameter) {
     display.shown_page === view.source_page && display.visible === true && display.clipping === false).length === 1),
   'Expected two visible, unclipped drawing views linked to the projection pages');
   check(section.areas > 0, 'The axial section has no hatch area');
+  const hatch=checkBushingHatch(section.area_geometry_candidate,diameter,1);
   for (const value of [diameter, outer]) {
     check(circles(end, value).length === 1, `Expected a unique Ø${value} end-view circle`);
   }
@@ -74,7 +76,7 @@ function checkViews(evidence, diameter, staleDiameter) {
     check(circles(end, staleDiameter).length === 0 && axialLines(section, -staleDiameter / 2).length === 0 &&
       axialLines(section, staleDiameter / 2).length === 0, 'The old bore contours survived regeneration');
   }
-  return {end, section};
+  return {end, section, hatch};
 }
 
 function checkDimensions(evidence, views, diameter) {
@@ -159,6 +161,7 @@ async function main([buildPidText, reopenPidText, outputDirectory, ...extra]) {
     instance = result.instance_id;
     check(result.drawing_annotations_version >= (hideMass ? 16 : 14) && result.drawing_end_diameter_candidate === true,
       'The installed bridge does not support the required drawing annotations');
+    check(result.drawing_area_geometry_candidate === true, 'The installed bridge does not provide hatch contour diagnostics');
     if (canResize) check(result.test_resize_through_bore_candidate === true, 'The build CAD bridge cannot resize the test bore');
   }
 
@@ -311,6 +314,7 @@ async function main([buildPidText, reopenPidText, outputDirectory, ...extra]) {
       volume_mm3: {before: originalVolume, after: afterResize.volume_mm3, reopened: finalMeasurement.volume_mm3},
       dimensions_mm: {bore: [original, updated, updated], outer, length},
       section_hatch_areas: {before: before.section.areas, after: after.section.areas, reopened: reopened.section.areas},
+      hatch_geometry: {before: before.hatch, after: after.hatch, reopened: reopened.hatch},
       visual_hatch_review: 'pending'};
     await record({phase: 'summary', ...summary});
     console.log(JSON.stringify(summary, null, 2));

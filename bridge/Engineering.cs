@@ -100,7 +100,7 @@ namespace TflexCodexBridge {
         if(S(a,"secret")!=Secret||S(a,"instance_id")!=Instance)throw new InvalidOperationException("INSTANCE_MISMATCH");
         if(owner!=null&&owner!=S(a,"session_id"))throw new InvalidOperationException("SESSION_BUSY");
         owner=S(a,"session_id");if(String.IsNullOrEmpty(owner))throw new ArgumentException("session_id required");
-        return D("status","succeeded","instance_id",Instance,"session_id",owner,"pid",Process.GetCurrentProcess().Id,"documents",ListDocs(),"versions",VersionInfo(),"drawing_end_diameter_candidate",true,"drawing_view_position",true,"drawing_annotations_version",16,"test_resize_through_bore_candidate",true);
+        return D("status","succeeded","instance_id",Instance,"session_id",owner,"pid",Process.GetCurrentProcess().Id,"documents",ListDocs(),"versions",VersionInfo(),"drawing_end_diameter_candidate",true,"drawing_view_position",true,"drawing_annotations_version",16,"test_resize_through_bore_candidate",true,"drawing_area_geometry_candidate",true);
       }
       Auth(a);
       if(rollbackTransaction!=null)throw new InvalidOperationException("NATIVE_TRANSACTION_REENTRANT_CALL");
@@ -703,7 +703,7 @@ namespace TflexCodexBridge {
           var views=FlangeProjections(d);
           row["drawing_evidence"]=D("regenerated",operation=="regenerate_flange_drawing","drawing_views",d.GetDrawingViews().Where(view=>view.Page!=null&&view.ShowPage!=null&&view.Page.ObjectId.Equals(views[0].Page.ObjectId)&&views.Any(projection=>projection.SourcePage!=null&&projection.SourcePage.ObjectId.Equals(view.ShowPage.ObjectId))).Select(view=>DrawingViewDiagnostic(view)).ToArray(),"views",views.Select(view=>
             D("role",view is ProjectionWithSection?"section":"end_view","native_type",view.GetType().Name,"outlines",new ProjectionOutlineArray(view).Length,
-              "areas",new ProjectionAreaArray(view).Length,
+              "areas",new ProjectionAreaArray(view).Length,"area_geometry_candidate",ProjectionAreaDiagnostic(view),
               "contours",new ProjectionOutlineArray(view).Cast<ProjectionOutline>().Select(outline=>{
                 var rect=outline.BoundRect;
                 var arc=outline.Geometry as TFlex.Model.Model2D.CircleArcGeometry;
@@ -1011,6 +1011,27 @@ namespace TflexCodexBridge {
       double x0=0,y0=0,x1=1,y1=0,x2=0,y2=1;
       using(var map=view.Transformation){map.ToWCS(ref x0,ref y0);map.ToWCS(ref x1,ref y1);map.ToWCS(ref x2,ref y2);}
       return D("page",view.Page==null?null:view.Page.Name,"shown_page",view.ShowPage==null?null:view.ShowPage.Name,"visible",view.Visible,"clipping",view.Clipping,"mapped_basis",new[]{new[]{x0,y0},new[]{x1,y1},new[]{x2,y2}});
+    }
+    static object ProjectionAreaDiagnostic(Projection view) {
+      // TFlexAPI.xml: Area.GetContour, Contour.GetSegment and ContourSegment.Geometry.
+      try {
+        var areas=new List<object>();
+        foreach(var item in new ProjectionAreaArray(view)) {
+          var area=item as TFlex.Model.Model2D.Area;
+          if(area==null)return D("status","unsupported_area_type");
+          var contours=new List<object>();
+          for(int i=0;i<area.ContourCount;i++) {
+            var contour=area.GetContour(i);var segments=new List<object>();
+            for(int j=0;j<contour.SegmentCount;j++) {
+              var segment=contour.GetSegment(j);var line=segment.Geometry as TFlex.Model.Model2D.LineGeometry;
+              segments.Add(D("type",segment.GeometryType.ToString(),"line",line==null?null:new[]{line.X1,line.Y1,line.X2,line.Y2}));
+            }
+            contours.Add(segments.ToArray());
+          }
+          areas.Add(contours.ToArray());
+        }
+        return D("status","candidate_unverified","areas",areas.ToArray());
+      } catch(Exception error) {return D("status","unavailable","error",error.Message);}
     }
     static object AnnotationBoundsCandidate(Document document,Page sheet,TFlex.Model.Model2D.Dimension dimension) {
       if(dimension.Page==null)return D("status","page_unknown");
