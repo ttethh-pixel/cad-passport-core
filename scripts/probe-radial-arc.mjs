@@ -39,6 +39,10 @@ try {
   await mutate('save_document',{path:path.join(out,`radial-arc-${runId}.grb`)});
   if(!arcs.length)throw Error('No arc reported; inspect the saved evidence and projection orientation');
   console.log(JSON.stringify({status:'diagnostic_only',arcs,evidence:logPath}));
+} catch(error) {
+  evidence.push({status:'stopped',error:String(error?.message||error),note:'Any mutation left running has an unknown outcome; inspect the MCP journal before retrying.'});
+  await record();
+  throw error;
 } finally {
   await record();
   try{await client.tool('tflex_disconnect');}catch{}
