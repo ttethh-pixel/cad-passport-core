@@ -622,14 +622,14 @@ namespace TflexCodexBridge {
         row["status"]="succeeded";row["document_after"]=DocInfo(d);row["context"]=Context();row["before"]=before;row["measurement"]=Measure(d,null);
         if(operation=="create_shaft_drawing"||operation=="regenerate_shaft_drawing") {
           var shaftViews=ShaftProjections(d);
-          row["drawing_evidence"]=D("page_bounds_mm",new[]{shaftViews[0].Page.Left.Value,shaftViews[0].Page.Bottom.Value,shaftViews[0].Page.Right.Value,shaftViews[0].Page.Top.Value},"views",shaftViews.Select(view=>D("name",view.Name,"outlines",new ProjectionOutlineArray(view).Length,"global_z_projection_length",ShaftAxisSpan(view),"bounds_in_sheet_mm",new[]{view.BoundRect.Left,view.BoundRect.Bottom,view.BoundRect.Right,view.BoundRect.Top},
+          row["drawing_evidence"]=D("page_bounds_mm",new[]{shaftViews[0].Page.Left.Value,shaftViews[0].Page.Bottom.Value,shaftViews[0].Page.Right.Value,shaftViews[0].Page.Top.Value},"drawing_views",d.GetDrawingViews().Where(view=>view.Page!=null&&view.ShowPage!=null&&view.Page.ObjectId.Equals(shaftViews[0].Page.ObjectId)&&shaftViews.Any(projection=>projection.SourcePage!=null&&projection.SourcePage.ObjectId.Equals(view.ShowPage.ObjectId))).Select(view=>DrawingViewDiagnostic(view)).ToArray(),"views",shaftViews.Select(view=>D("name",view.Name,"outlines",new ProjectionOutlineArray(view).Length,"global_z_projection_length",ShaftAxisSpan(view),"bounds_in_sheet_mm",new[]{view.BoundRect.Left,view.BoundRect.Bottom,view.BoundRect.Right,view.BoundRect.Top},
             "areas",new ProjectionAreaArray(view).Length,"source_page",view.SourcePage==null?null:view.SourcePage.Name,
             "contours",new ProjectionOutlineArray(view).Cast<ProjectionOutline>().Select(outline=>{
               var line=outline.Geometry as TFlex.Model.Model2D.LineGeometry;
               return D("geometry_type",outline.GeometryType.ToString(),"service",outline.IsService,
                 "line_in_projection_page_mm",line==null?null:D("start",new[]{line.X1,line.Y1},"end",new[]{line.X2,line.Y2},"view_scale",view.Scale.Value));
             }).ToArray())).ToArray(),
-            "dimensions",d.GetDimensions().Cast<TFlex.Model.Model2D.Dimension>().Select(dim=>D("native_type",dim.GetType().Name,"page",dim.Page==null?null:dim.Page.Name,"bounds_in_page_mm",new[]{dim.BoundRect.Left,dim.BoundRect.Bottom,dim.BoundRect.Right,dim.BoundRect.Top},
+            "dimensions",d.GetDimensions().Cast<TFlex.Model.Model2D.Dimension>().Select(dim=>D("native_type",dim.GetType().Name,"page",dim.Page==null?null:dim.Page.Name,"bounds_in_page_mm",new[]{dim.BoundRect.Left,dim.BoundRect.Bottom,dim.BoundRect.Right,dim.BoundRect.Top},"sheet_bounds_candidate",AnnotationBoundsCandidate(d,shaftViews[0].Page,dim),
               "value",dim.Value.Value,"prefix_symbol",dim is TFlex.Model.Model2D.CircularDimension?((TFlex.Model.Model2D.CircularDimension)dim).PrefixSymbol.ToString():null,"circular_type",dim is TFlex.Model.Model2D.CircularDimension?((TFlex.Model.Model2D.CircularDimension)dim).CircularDimType.ToString():null,"linked_view_names",shaftViews.Where(view=>new ProjectionOutlineArray(view).Cast<ProjectionOutline>().Any(outline=>dim.DependsOn(outline))).Select(view=>view.Name).ToArray())).ToArray());
           if(shaftViews.Any(view=>new ProjectionOutlineArray(view).Length==0)){
             row["status"]="verification_failed";row["error_code"]="EMPTY_SHAFT_PROJECTION";
@@ -885,6 +885,24 @@ namespace TflexCodexBridge {
       return (ModelFace)bodies[bodyIndex].Faces[faceIndex];
     }
     const string ShaftSheetName="Учебный вал — обычные виды";
+    static object DrawingViewDiagnostic(TFlex.Model.Model2D.DrawingView view) {
+      // TFlexAPI.xml: DrawingView.Transformation and AffineMap.ToWCS; diagnostics only.
+      double x0=0,y0=0,x1=1,y1=0,x2=0,y2=1;
+      using(var map=view.Transformation){map.ToWCS(ref x0,ref y0);map.ToWCS(ref x1,ref y1);map.ToWCS(ref x2,ref y2);}
+      return D("page",view.Page==null?null:view.Page.Name,"shown_page",view.ShowPage==null?null:view.ShowPage.Name,"mapped_basis",new[]{new[]{x0,y0},new[]{x1,y1},new[]{x2,y2}});
+    }
+    static object AnnotationBoundsCandidate(Document document,Page sheet,TFlex.Model.Model2D.Dimension dimension) {
+      if(dimension.Page==null)return D("status","page_unknown");
+      var rect=dimension.BoundRect;double[] values={rect.Left,rect.Bottom,rect.Right,rect.Top};
+      if(values.Any(value=>Double.IsNaN(value)||Double.IsInfinity(value))||rect.Left>=rect.Right||rect.Bottom>=rect.Top)return D("status","bounds_invalid");
+      if(dimension.Page.ObjectId.Equals(sheet.ObjectId))return D("status","sheet_page","bounds_mm",values);
+      var matches=document.GetDrawingViews().Where(view=>view.Page!=null&&view.ShowPage!=null&&view.Page.ObjectId.Equals(sheet.ObjectId)&&view.ShowPage.ObjectId.Equals(dimension.Page.ObjectId)).ToArray();
+      if(matches.Length!=1)return D("status","view_mapping_ambiguous","matches",matches.Length);
+      double[] xs={rect.Left,rect.Left,rect.Right,rect.Right},ys={rect.Bottom,rect.Top,rect.Bottom,rect.Top};
+      using(var map=matches[0].Transformation)for(int i=0;i<4;i++)map.ToWCS(ref xs[i],ref ys[i]);
+      if(xs.Concat(ys).Any(value=>Double.IsNaN(value)||Double.IsInfinity(value)))return D("status","transform_invalid");
+      return D("status","candidate_unverified","bounds_mm",new[]{xs.Min(),ys.Min(),xs.Max(),ys.Max()});
+    }
     static void CheckFrameLabels(Dictionary<string,object> args,string sheetFormat) {
       var fields=Obj(args,"frame_fields");if(fields==null)return;
       if(fields.ContainsKey("format")) {
