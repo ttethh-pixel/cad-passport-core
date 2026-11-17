@@ -14,6 +14,17 @@ test('drawing layout preflight detects sheet, title zone and view conflicts with
   await assert.rejects(call('tflex_check_drawing_layout',{...base,views:[{id:'bad',bounds_mm:[0,0,0,1]}]}),/positive area/);
 });
 
+test('layout search respects a required frame and offers larger formats only as alternatives',async()=>{
+  const input={views:[{id:'front',size_mm:[120,150],padding_mm:0},{id:'end',size_mm:[120,150],padding_mm:0}],formats:[{id:'A4',usable_bounds_mm:[0,0,190,277]},{id:'A3',usable_bounds_mm:[0,0,277,400]}],required_format:'A4',clearance_mm:0};
+  const compact=await call('tflex_suggest_drawing_layout',{...input,scales:[1,0.5]});
+  assert.equal(compact.chosen.format,'A4');assert.equal(compact.chosen.scale,0.5);
+  const rejected=await call('tflex_suggest_drawing_layout',{...input,scales:[1]});
+  assert.equal(rejected.chosen,null);assert.equal(rejected.outcome,'candidate_not_found');assert.equal(rejected.alternatives[0].format,'A3');
+  const withTitle=await call('tflex_suggest_drawing_layout',{views:[{id:'view',size_mm:[100,70]}],formats:[{id:'A4',usable_bounds_mm:[0,0,190,277],reserved:[{id:'title',bounds_mm:[0,0,190,55]}]}],required_format:'A4',clearance_mm:0,scales:[1]});
+  assert.ok(withTitle.chosen.views[0].bounds_mm[1]>=55);
+  await assert.rejects(call('tflex_suggest_drawing_layout',{...input,required_format:'A2'}),/Required format/);
+});
+
 test('workflow numeric schemas enforce inclusive and exclusive upper bounds',()=>{
   assert.equal(validateValue({type:'number',maximum:5},5),5);
   assert.throws(()=>validateValue({type:'number',maximum:5},5.01),/out of range/);
@@ -36,6 +47,31 @@ test('radial dimension candidate cannot run in a regular MCP session',async()=>{
   try {
     await assert.rejects(call('tflex_run',{id:'add_end_radial_dimension',operation_id:'876e08bb-dbc2-4f8d-a150-d05d314cbec8',args:{end_radial:{center_x_mm:0,center_y_mm:0,radius_mm:8,start_x_mm:8,start_y_mm:0,end_x_mm:0,end_y_mm:8,angle_deg:45,offset_mm:5}}}),/RESEARCH_MODE_REQUIRED/);
   } finally {if(previous!==undefined)process.env.TFLEX_RESEARCH_MODE=previous;}
+});
+
+test('fillet resize for drawing diagnostics is experimental and requires a positive radius',()=>{
+  const op=describeOperation('test_resize_fillet');
+  assert.equal(op.status,'experimental_unverified');
+  const target_ref={document_id:'test',revision:1,kind:'operation',id:1};
+  assert.doesNotThrow(()=>validateOperation('test_resize_fillet',{target_ref,radius_mm:0.8}));
+  assert.throws(()=>validateOperation('test_resize_fillet',{target_ref,radius_mm:0}));
+  assert.throws(()=>validateOperation('test_resize_fillet',{target_ref:{...target_ref,kind:'face'},radius_mm:0.8}),/operation reference required/);
+});
+
+test('fillet resize cannot run in a regular MCP session',async()=>{
+  const previous=process.env.TFLEX_RESEARCH_MODE;
+  delete process.env.TFLEX_RESEARCH_MODE;
+  try {
+    await assert.rejects(call('tflex_run',{id:'test_resize_fillet',operation_id:'876e08bb-dbc2-4f8d-a150-d05d314cbec8',args:{target_ref:{document_id:'test',revision:1,kind:'operation',id:1},radius_mm:0.8}}),/RESEARCH_MODE_REQUIRED/);
+  } finally {if(previous!==undefined)process.env.TFLEX_RESEARCH_MODE=previous;}
+});
+
+test('ordinary shaft drawing is experimental and cannot run in a regular session',async()=>{
+  assert.equal(describeOperation('create_shaft_drawing').status,'experimental_unverified');
+  assert.equal(describeOperation('regenerate_shaft_drawing').result_kind,'document');
+  const previous=process.env.TFLEX_RESEARCH_MODE;delete process.env.TFLEX_RESEARCH_MODE;
+  try{await assert.rejects(call('tflex_run',{id:'create_shaft_drawing',operation_id:'876e08bb-dbc2-4f8d-a150-d05d314cbec8',args:{}}),/RESEARCH_MODE_REQUIRED/);}
+  finally{if(previous!==undefined)process.env.TFLEX_RESEARCH_MODE=previous;}
 });
 
 test('experimental angular offsets accept signed numeric values without changing existing calls',()=>{

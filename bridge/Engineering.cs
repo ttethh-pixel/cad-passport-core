@@ -100,7 +100,7 @@ namespace TflexCodexBridge {
         if(S(a,"secret")!=Secret||S(a,"instance_id")!=Instance)throw new InvalidOperationException("INSTANCE_MISMATCH");
         if(owner!=null&&owner!=S(a,"session_id"))throw new InvalidOperationException("SESSION_BUSY");
         owner=S(a,"session_id");if(String.IsNullOrEmpty(owner))throw new ArgumentException("session_id required");
-        return D("status","succeeded","instance_id",Instance,"session_id",owner,"pid",Process.GetCurrentProcess().Id,"documents",ListDocs(),"versions",VersionInfo(),"drawing_end_diameter_candidate",true,"drawing_view_position",true,"drawing_annotations_version",11);
+        return D("status","succeeded","instance_id",Instance,"session_id",owner,"pid",Process.GetCurrentProcess().Id,"documents",ListDocs(),"versions",VersionInfo(),"drawing_end_diameter_candidate",true,"drawing_view_position",true,"drawing_annotations_version",13);
       }
       Auth(a);
       if(rollbackTransaction!=null)throw new InvalidOperationException("NATIVE_TRANSACTION_REENTRANT_CALL");
@@ -263,8 +263,8 @@ namespace TflexCodexBridge {
     }
     static string ExpectedResultKind(string operation,ModelObject selected) {
       switch(operation) {
-        case "create_document":case "open_document":case "save_document":case "close_test_document":case "activate_test_document":case "regenerate_document":case "create_flange_drawing":case "regenerate_flange_drawing":case "add_section_linear_dimension":case "add_section_between_dimension":case "add_end_diameter_dimension":case "add_end_radial_dimension":case "add_section_angular_dimension":return "document";
-        case "create_block":case "create_cylinder":case "test_resize_cylinder":case "create_cone":case "extrude":case "boolean":case "hole":
+        case "create_document":case "open_document":case "save_document":case "close_test_document":case "activate_test_document":case "regenerate_document":case "create_flange_drawing":case "regenerate_flange_drawing":case "create_shaft_drawing":case "regenerate_shaft_drawing":case "add_section_linear_dimension":case "add_section_between_dimension":case "add_end_diameter_dimension":case "add_end_radial_dimension":case "add_section_angular_dimension":return "document";
+        case "create_block":case "create_cylinder":case "test_resize_cylinder":case "test_resize_fillet":case "create_cone":case "extrude":case "boolean":case "hole":
         case "fillet_edges":case "chamfer_edges":case "create_spiral":
         case "create_sphere":case "create_torus":case "revolve_profile":case "sweep_profile":case "loft_profiles":case "create_helical_sweep":
         case "shell_body":case "cut_by_plane":case "taper_face":case "linear_array":case "mirror_operation":return "solid";
@@ -541,7 +541,9 @@ namespace TflexCodexBridge {
           if(d.IsDisposed||!Object.ReferenceEquals(pinned,d)||!GeometrySafety.RevisionMatches(preflightRevision,revisions[d])){row["error_code"]="REVISION_MISMATCH_AFTER_PREFLIGHT";throw new InvalidOperationException("REVISION_MISMATCH_AFTER_PREFLIGHT");}
           transaction.NativePhase="build";
           d.BeginChanges("Tflex Assistant: "+operation);started=true;
-          if(operation=="create_flange_drawing"||operation=="regenerate_flange_drawing")
+          if(operation=="create_shaft_drawing"||operation=="regenerate_shaft_drawing")
+            ShaftDrawing(d,operation=="create_shaft_drawing",args);
+          else if(operation=="create_flange_drawing"||operation=="regenerate_flange_drawing")
             FlangeDrawing(d,operation=="create_flange_drawing",S(args,"section_kind")??"aligned",Obj(args,"end_diameter"),Obj(args,"section_linear"),Obj(args,"section_between"),Obj(args,"end_leader"),args);
           else if(operation=="add_section_linear_dimension") {
             var section=FlangeProjections(d).OfType<ProjectionWithSection>().Single();
@@ -600,6 +602,33 @@ namespace TflexCodexBridge {
           var end=d.EndChanges();started=false;if(end.ToString()!="OK")throw new InvalidOperationException("END_CHANGES_"+end);committed=true;Touch(d);transaction.NativePhase=null;
         }
         row["status"]="succeeded";row["document_after"]=DocInfo(d);row["context"]=Context();row["before"]=before;row["measurement"]=Measure(d,null);
+        if(operation=="create_shaft_drawing"||operation=="regenerate_shaft_drawing") {
+          var shaftViews=ShaftProjections(d);
+          row["drawing_evidence"]=D("views",shaftViews.Select(view=>D("name",view.Name,"outlines",new ProjectionOutlineArray(view).Length,"global_z_projection_length",ShaftAxisSpan(view),
+            "areas",new ProjectionAreaArray(view).Length,"source_page",view.SourcePage==null?null:view.SourcePage.Name,
+            "contours",new ProjectionOutlineArray(view).Cast<ProjectionOutline>().Select(outline=>{
+              var line=outline.Geometry as TFlex.Model.Model2D.LineGeometry;
+              return D("geometry_type",outline.GeometryType.ToString(),"service",outline.IsService,
+                "line_in_projection_page_mm",line==null?null:D("start",new[]{line.X1,line.Y1},"end",new[]{line.X2,line.Y2},"view_scale",view.Scale.Value));
+            }).ToArray())).ToArray(),
+            "dimensions",d.GetDimensions().Cast<TFlex.Model.Model2D.Dimension>().Select(dim=>D("native_type",dim.GetType().Name,
+              "value",dim.Value.Value,"linked_view_names",shaftViews.Where(view=>new ProjectionOutlineArray(view).Cast<ProjectionOutline>().Any(outline=>dim.DependsOn(outline))).Select(view=>view.Name).ToArray())).ToArray());
+          if(shaftViews.Any(view=>new ProjectionOutlineArray(view).Length==0)){
+            row["status"]="verification_failed";row["error_code"]="EMPTY_SHAFT_PROJECTION";
+          }
+          if(operation=="create_shaft_drawing"&&Obj(args,"side_linear")!=null){
+            var side=shaftViews.Single(view=>view.Name=="Учебный вал — продольный вид");var settings=Obj(args,"side_linear");var edge=FindSectionLine(side,settings);
+            if(!d.GetDimensions().OfType<TFlex.Model.Model2D.LinearDimension>().Any(dim=>dim.DependsOn(edge)&&Math.Abs(dim.Value.Value-Positive(settings,"length_mm"))<0.001)){
+              row["status"]="verification_failed";row["error_code"]="SHAFT_LENGTH_UNCONFIRMED";
+            }
+          }
+          if(operation=="create_shaft_drawing"&&Obj(args,"end_diameter")!=null){
+            var end=shaftViews.Single(view=>view.Name=="Учебный вал — торец");double diameter=Positive(Obj(args,"end_diameter"),"diameter_mm");
+            if(!d.GetDimensions().OfType<TFlex.Model.Model2D.CircularDimension>().Any(dim=>Math.Abs(dim.Value.Value-diameter)<0.001&&new ProjectionOutlineArray(end).Cast<ProjectionOutline>().Any(edge=>dim.DependsOn(edge)))){
+              row["status"]="verification_failed";row["error_code"]="SHAFT_DIAMETER_UNCONFIRMED";
+            }
+          }
+        }
         if(operation=="create_flange_drawing"||operation=="regenerate_flange_drawing"||operation=="add_section_linear_dimension"||operation=="add_section_between_dimension"||operation=="add_end_diameter_dimension"||operation=="add_end_radial_dimension"||operation=="add_section_angular_dimension") {
           var views=FlangeProjections(d);
           row["drawing_evidence"]=D("regenerated",operation=="regenerate_flange_drawing","views",views.Select(view=>
@@ -827,6 +856,65 @@ namespace TflexCodexBridge {
       if(bodyIndex<0||bodyIndex>=bodies.Length||faceIndex<0||faceIndex>=bodies[bodyIndex].Faces.Length)throw new ArgumentException("Face index out of range");
       return (ModelFace)bodies[bodyIndex].Faces[faceIndex];
     }
+    const string ShaftSheetName="Учебный вал — обычные виды";
+    static void CheckDrawingViewPlacement(Document document,Page page,Projection[] views) {
+      var frames=document.GetFragments().Cast<TFlex.Model.Model2D.Fragment>().Where(fragment=>fragment.Page!=null&&fragment.Page.Name==page.Name).ToArray();
+      if(frames.Length>1)throw new InvalidOperationException("DRAWING_FRAME_AMBIGUOUS");
+      if(frames.Length==1&&!String.Equals(Path.GetFileName(frames[0].FilePath),"Конструкторский чертеж. Первый лист. ГОСТ 2.104-2006.grb",StringComparison.OrdinalIgnoreCase))
+        throw new InvalidOperationException("DRAWING_FRAME_BOUNDS_UNKNOWN");
+      // Conservative A3 layout for the explicitly recognised T-FLEX first-sheet frame.
+      double left=page.Left.Value+(frames.Length==1?20:5),bottom=page.Bottom.Value+5,right=page.Right.Value-5,top=page.Top.Value-5;
+      if(Math.Abs(page.Right.Value-page.Left.Value-420)>0.001||Math.Abs(page.Top.Value-page.Bottom.Value-297)>0.001)throw new InvalidOperationException("DRAWING_SHEET_BOUNDS_UNKNOWN");
+      foreach(var view in views) {
+        var rect=view.BoundRect;
+        if(rect.Left<left||rect.Right>right||rect.Bottom<bottom||rect.Top>top)throw new InvalidOperationException("DRAWING_VIEW_OUTSIDE_FRAME");
+        // Reserve the 185 x 55 mm title-block area of the recognised first-sheet format.
+        if(frames.Length==1&&rect.Right>right-185&&rect.Left<right&&rect.Top>bottom&&rect.Bottom<bottom+55)
+          throw new InvalidOperationException("DRAWING_VIEW_OVERLAPS_TITLE_BLOCK");
+      }
+      for(int i=0;i<views.Length;i++)for(int j=i+1;j<views.Length;j++){
+        var a=views[i].BoundRect;var b=views[j].BoundRect;const double margin=5;
+        if(a.Left<b.Right+margin&&a.Right>b.Left-margin&&a.Bottom<b.Top+margin&&a.Top>b.Bottom-margin)throw new InvalidOperationException("DRAWING_VIEWS_OVERLAP");
+      }
+    }
+    static double ShaftAxisSpan(Projection view) {
+      var first=view.ProjectPoint(new TFlex.Model.Model3D.Geometry.Point3D(0,0,0));
+      var second=view.ProjectPoint(new TFlex.Model.Model3D.Geometry.Point3D(0,0,1));
+      if(first==null||second==null)throw new InvalidOperationException("SHAFT_VIEW_TRANSFORM_UNAVAILABLE");
+      double x=second.X-first.X,y=second.Y-first.Y;return Math.Sqrt(x*x+y*y);
+    }
+    Projection[] ShaftProjections(Document document) {
+      var views=Document3D.GetProjections(document).Cast<Projection>().Where(view=>view.Page!=null&&view.Page.Name==ShaftSheetName).ToArray();
+      if(views.Length!=2||views.Any(view=>!(view is SimpleDrawingProjection))||views.Count(view=>view.Name=="Учебный вал — торец")!=1||views.Count(view=>view.Name=="Учебный вал — продольный вид")!=1)
+        throw new InvalidOperationException("EXPECTED_TWO_NAMED_SHAFT_PROJECTIONS");
+      if(ShaftAxisSpan(views.Single(view=>view.Name=="Учебный вал — торец"))>0.001||ShaftAxisSpan(views.Single(view=>view.Name=="Учебный вал — продольный вид"))<0.0001)
+        throw new InvalidOperationException("SHAFT_VIEW_ORIENTATION_UNCONFIRMED");
+      return views;
+    }
+    void ShaftDrawing(Document document,bool create,Dictionary<string,object> args) {
+      if(!create) { var views=ShaftProjections(document);foreach(var view in views)view.Regenerate(true);if(document.ApplyChanges(true).ToString()!="OK")throw new InvalidOperationException("SHAFT_VIEWS_REGEN_FAILED");CheckDrawingViewPlacement(document,views[0].Page,views);return; }
+      if(document.GetPages().Cast<Page>().Any(existing=>existing.Name==ShaftSheetName))throw new InvalidOperationException("DRAWING_SHEET_ALREADY_EXISTS");
+      var bodies=Document3D.GetOperations(document).Where(op=>op.TopLevel).ToArray();
+      if(bodies.Length!=1||!(bodies[0] is Cylinder))throw new InvalidOperationException("SHAFT_REQUIRES_ONE_CYLINDER");
+      var page=new Page(document,PageType.Normal);page.Name=ShaftSheetName;page.Left=0;page.Bottom=0;page.Right=420;page.Top=297;
+      string framePath=S(args,"frame_template_path");var fields=Obj(args,"frame_fields");
+      if(framePath!=null) {
+        if(!Path.IsPathRooted(framePath)||!File.Exists(framePath)||!String.Equals(Path.GetExtension(framePath),".grb",StringComparison.OrdinalIgnoreCase))throw new ArgumentException("Existing absolute GRB frame template path required");
+        var frame=new TFlex.Model.Model2D.Fragment(new FileLink(document,framePath,true)){Page=page};
+        frame=frame.CreateObject() as TFlex.Model.Model2D.Fragment;if(frame==null)throw new InvalidOperationException("DRAWING_FRAME_CREATION_FAILED");
+        var names=new Dictionary<string,string>{{"designation","$oboznach"},{"title","$naimen1"},{"material","$material1"},{"scale","$maschtab"},{"format","$format"}};
+        if(fields!=null)foreach(var field in fields){string name;if(!names.TryGetValue(field.Key,out name))throw new ArgumentException("Unknown frame field");var variable=frame.GetVariableValue(name,true);if(variable==null||!variable.IsText||!variable.IsExternal)throw new InvalidOperationException("FRAME_FIELD_NOT_AVAILABLE: "+field.Key);variable.TextValue=Convert.ToString(field.Value,CultureInfo.InvariantCulture);}
+      } else if(fields!=null)throw new ArgumentException("Frame template required");
+      double scale=N(args,"view_scale",1);if(!new[]{0.5,1.0,2.0}.Contains(scale))throw new ArgumentException("Unsupported drawing scale");
+      var end=new SimpleDrawingProjection(document,page);end.Name="Учебный вал — торец";end.SetViewType(ProjectionType.BottomProjection);
+      var side=new SimpleDrawingProjection(document,page);side.Name="Учебный вал — продольный вид";side.SetViewType(ProjectionType.FrontProjection);
+      var endPosition=DrawingPosition(args,"end_position_mm",280,155);var sidePosition=DrawingPosition(args,"side_position_mm",117,155);
+      foreach(var entry in new[]{new{View=end,Position=endPosition},new{View=side,Position=sidePosition}}){entry.View.Scale=new Parameter(scale);entry.View.SetTiePoint(entry.Position[0],entry.Position[1]);entry.View.AxisCreate=true;entry.View.AddBody(bodies[0]);if(!entry.View.Complete())throw new InvalidOperationException("SHAFT_VIEW_COMPLETE_FAILED");}
+      if(document.ApplyChanges(true).ToString()!="OK")throw new InvalidOperationException("SHAFT_VIEWS_APPLY_FAILED");
+      CheckDrawingViewPlacement(document,page,new Projection[]{end,side});
+      if(Obj(args,"end_diameter")!=null)AddEndDiameter(document,end,0,0,Obj(args,"end_diameter"));
+      if(Obj(args,"side_linear")!=null)AddSectionLinear(document,side,Obj(args,"side_linear"));
+    }
     const string FlangeSheetName="ПС 28.00.009 — Торцевой вид и разрез";
     void FlangeDrawing(Document document,bool create,string sectionKind,Dictionary<string,object> endDiameter,Dictionary<string,object> sectionLinear,Dictionary<string,object> sectionBetween,Dictionary<string,object> endLeader,Dictionary<string,object> args) {
       if(create) {
@@ -892,14 +980,7 @@ namespace TflexCodexBridge {
         cut.Scale=new Parameter(scale);cut.SetTiePoint(sectionPosition[0],sectionPosition[1]);cut.AddBody(bodies[0]);
         if(!cut.Complete())throw new InvalidOperationException("SECTION_VIEW_COMPLETE_FAILED");
         if(document.ApplyChanges(true).ToString()!="OK")throw new InvalidOperationException("SECTION_VIEW_APPLY_FAILED");
-        var endBounds=endView.BoundRect;var sectionBounds=cut.BoundRect;
-        const double margin=5;
-        if(new[]{endBounds,sectionBounds}.Any(rect=>rect.Left<page.Left.Value+margin||rect.Right>page.Right.Value-margin||
-            rect.Bottom<page.Bottom.Value+margin||rect.Top>page.Top.Value-margin))
-          throw new InvalidOperationException("DRAWING_VIEW_OUTSIDE_SHEET");
-        if(endBounds.Left<sectionBounds.Right+margin&&endBounds.Right>sectionBounds.Left-margin&&
-           endBounds.Bottom<sectionBounds.Top+margin&&endBounds.Top>sectionBounds.Bottom-margin)
-          throw new InvalidOperationException("DRAWING_VIEWS_OVERLAP");
+        CheckDrawingViewPlacement(document,page,new Projection[]{endView,cut});
         if(sectionLinear!=null&&sectionBetween!=null&&SameSectionSpan(cut,sectionLinear,sectionBetween))
           throw new InvalidOperationException("DUPLICATE_DIMENSION_FEATURE");
         if(endDiameter!=null)
@@ -917,7 +998,7 @@ namespace TflexCodexBridge {
           if(label.CreateObject()==null)throw new InvalidOperationException("SECTION_LABEL_CREATE_FAILED");
         }
       }
-      else foreach(var view in FlangeProjections(document))view.Regenerate(true);
+      else {var views=FlangeProjections(document);foreach(var view in views)view.Regenerate(true);if(document.ApplyChanges(true).ToString()!="OK")throw new InvalidOperationException("DRAWING_REGEN_FAILED");CheckDrawingViewPlacement(document,views[0].Page,views);}
     }
     static bool SamePoint(double ax,double ay,double bx,double by) {
       return Math.Abs(ax-bx)<0.001&&Math.Abs(ay-by)<0.001;
@@ -1063,6 +1144,14 @@ namespace TflexCodexBridge {
     }
     ModelObject Build(Document d,string id,Dictionary<string,object> a,out Operation generatedTool) {
       generatedTool=null;
+      if(id=="test_resize_fillet") {
+        string creator;
+        if(!ownedDocuments.TryGetValue(d,out creator)||creator!=owner)throw new InvalidOperationException("TEST_DOCUMENT_NOT_OWNED");
+        var blend=Resolve(Obj(a,"target_ref")) as EdgeBlending;
+        if(blend==null||!blend.TopLevel||!(blend.CommonAttrib is EdgeBlending.ConstantBlendAttribute))throw new ArgumentException("A top-level constant-radius fillet reference is required");
+        blend.CommonAttrib=new EdgeBlending.ConstantBlendAttribute(new Parameter(Positive(a,"radius_mm")));
+        return blend;
+      }
       if(id=="test_resize_cylinder") {
         string creator;
         if(!ownedDocuments.TryGetValue(d,out creator)||creator!=owner)throw new InvalidOperationException("TEST_DOCUMENT_NOT_OWNED");

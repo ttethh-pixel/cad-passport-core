@@ -25,3 +25,38 @@ export function checkDrawingLayout({sheet,views,reserved=[],clearance_mm=0}={}) 
     if(intersects(views[i].bounds_mm,views[j].bounds_mm,clearance_mm))issues.push({code:'VIEW_CONFLICT',view_ids:[views[i].id,views[j].id]});
   return {status:'succeeded',has_conflicts:issues.length>0,issues,scope:'Только переданные прямоугольники в координатах листа; положение размеров, выносок и фактическая геометрия CAD не проверяются.'};
 }
+
+// Plans rectangles supplied by the caller; it never changes the document or a required format.
+export function suggestDrawingLayout({views,formats,required_format,scales=[1,0.5,0.25],clearance_mm=3}={}) {
+  if(!Array.isArray(views)||views.length<1||views.length>8||!Array.isArray(formats)||formats.length<1||formats.length>8||!Array.isArray(scales)||!scales.length||scales.length>8||scales.some(x=>!Number.isFinite(x)||x<=0)||!Number.isFinite(clearance_mm)||clearance_mm<0)throw Error('Invalid layout inputs');
+  if(views.some(v=>!v||typeof v.id!=='string'||!v.id.trim()||!Array.isArray(v.size_mm)||v.size_mm.length!==2||v.size_mm.some(n=>!Number.isFinite(n)||n<=0)||!Number.isFinite(v.padding_mm??0)||(v.padding_mm??0)<0)||new Set(views.map(v=>v.id)).size!==views.length)throw Error('Views require unique IDs, positive sizes and nonnegative padding');
+  if(formats.some(f=>!f||typeof f.id!=='string'||!f.id.trim())||new Set(formats.map(f=>f.id)).size!==formats.length)throw Error('Format IDs must be unique');
+  if(required_format!==undefined&&!formats.some(f=>f.id===required_format))throw Error('Required format must be supplied');
+  const orderedScales=[...new Set(scales)].sort((a,b)=>b-a);
+  function solve(format,scale){
+    // Reuse the same strict validation as the diagnostic tool for each supplied frame.
+    const reserved=format.reserved||[];checkDrawingLayout({sheet:format.usable_bounds_mm,views:[{id:'__validation_probe__',bounds_mm:[0,0,1,1]}],reserved,clearance_mm});
+    const area=format.usable_bounds_mm,items=views.map(v=>({id:v.id,w:v.size_mm[0]*scale+2*(v.padding_mm??0),h:v.size_mm[1]*scale+2*(v.padding_mm??0)})).sort((a,b)=>b.w*b.h-a.w*a.h);
+    const placed=[];let examined=0,truncated=false;
+    const overlap=(a,b)=>a[0]<b[2]+clearance_mm&&a[2]>b[0]-clearance_mm&&a[1]<b[3]+clearance_mm&&a[3]>b[1]-clearance_mm;
+    function search(i){
+      if(i===items.length)return true;
+      const obstacles=[...reserved.map(r=>r.bounds_mm),...placed.map(p=>p.bounds_mm)];
+      const xs=[area[0]+clearance_mm,...obstacles.map(r=>r[2]+clearance_mm)];
+      const ys=[area[1]+clearance_mm,...obstacles.map(r=>r[3]+clearance_mm)];
+      for(const y of [...new Set(ys)].sort((a,b)=>a-b))for(const x of [...new Set(xs)].sort((a,b)=>a-b)){
+        if(++examined>20000){truncated=true;return false;}
+        const item=items[i],rect=[x,y,x+item.w,y+item.h];
+        if(rect[2]>area[2]-clearance_mm||rect[3]>area[3]-clearance_mm||obstacles.some(o=>overlap(rect,o)))continue;
+        placed.push({id:item.id,bounds_mm:rect});if(search(i+1))return true;placed.pop();if(truncated)return false;
+      }return false;
+    }
+    return {found:search(0),placed:[...placed],examined,truncated};
+  }
+  function options(format){const attempts=[];for(const scale of orderedScales){const r=solve(format,scale);attempts.push({scale,examined:r.examined,truncated:r.truncated});if(r.found)return {format:format.id,scale,views:views.map(v=>r.placed.find(p=>p.id===v.id)),attempts};}return {format:format.id,scale:null,views:[],attempts};}
+  const results=formats.map(options),required=required_format===undefined?null:results.find(x=>x.format===required_format);
+  const chosen=required_format===undefined?results.find(x=>x.scale!==null)||null:(required.scale===null?null:required);
+  return {status:'succeeded',required_format:required_format??null,chosen,alternatives:results.filter(x=>x.scale!==null&&x.format!==chosen?.format),
+    outcome:chosen?'candidate_found':'candidate_not_found',
+    note:'Эвристический поиск по предоставленным рамкам и оценкам габаритов. Не доказывает невозможность и не проверяет CAD, точную рамку, проекционную связь, все обозначения или читаемость. Другой формат при обязательном формате только предложение для согласования.'};
+}

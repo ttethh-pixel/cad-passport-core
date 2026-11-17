@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import {getCoverage,coverageToolDefinition} from './coverage.mjs';
 import {getEskdTraining,checkEskdFlange} from './eskd-training.mjs';
-import {checkDrawingLayout} from './drawing-layout.mjs';
+import {checkDrawingLayout,suggestDrawingLayout} from './drawing-layout.mjs';
 import {inspectInstanceJournal} from './journal-inspection.mjs';
 import {catalogEvidence,annotateOperation} from './catalog-evidence.mjs';
 import {validateHelicalArgs} from './helical-definitions.mjs';
@@ -33,6 +33,11 @@ const xyz={type:'array',items:{type:'number'},minItems:3,maxItems:3};
 const worldBounds={...object,properties:{min_mm:xyz,max_mm:xyz,tolerance_mm:{type:'number',minimum:0,default:.001}},required:['min_mm','max_mm']};
 const tool=(name,description,properties={},required=[],read=true)=>({name,description,inputSchema:{...object,properties,required},annotations:{readOnlyHint:read,destructiveHint:!read,idempotentHint:read}});
 const tools=[
+  tool('tflex_suggest_drawing_layout','Предложить компактную компоновку в заданных пользователем границах рамки; обязательный формат не меняет. Результат — предварительный поиск по оценкам, не проверка CAD.',{
+    views:{type:'array',minItems:1,maxItems:8,items:{...object,required:['id','size_mm'],properties:{id:text,size_mm:{type:'array',items:{type:'number',exclusiveMinimum:0},minItems:2,maxItems:2},padding_mm:{type:'number',minimum:0}}}},
+    formats:{type:'array',minItems:1,maxItems:8,items:{...object,required:['id','usable_bounds_mm'],properties:{id:text,usable_bounds_mm:{type:'array',items:{type:'number'},minItems:4,maxItems:4},reserved:{type:'array',maxItems:20,items:{...object,required:['id','bounds_mm'],properties:{id:text,bounds_mm:{type:'array',items:{type:'number'},minItems:4,maxItems:4}}}}}}},
+    required_format:text,scales:{type:'array',items:{type:'number',exclusiveMinimum:0},minItems:1,maxItems:8},clearance_mm:{type:'number',minimum:0}
+  },['views','formats']),
   tool('tflex_check_drawing_layout','Предварительно проверить заданные прямоугольники видов и зарезервированных зон в единой системе координат листа, мм. Не читает CAD и не проверяет аннотации.',{
     sheet:{type:'array',items:{type:'number'},minItems:4,maxItems:4},
     views:{type:'array',minItems:1,maxItems:20,items:{...object,required:['id','bounds_mm'],properties:{id:text,bounds_mm:{type:'array',items:{type:'number'},minItems:4,maxItems:4}}}},
@@ -235,6 +240,12 @@ async function run(args){
   if(!uuid.test(args.operation_id||''))throw Error('operation_id must be UUID v4');
   const values=validateOperation(args.id,args.args||{});
   if(describeOperation(args.id).status.startsWith("experimental")&&process.env.TFLEX_RESEARCH_MODE!=="1")throw Error("RESEARCH_MODE_REQUIRED: enable only in owned isolated test process");
+  if(args.id==='test_resize_fillet'&&connection?.drawingAnnotationsVersion<12)
+    throw Error('BRIDGE_UPDATE_REQUIRED: test fillet resizing is unsupported');
+  if(['create_flange_drawing','regenerate_flange_drawing'].includes(args.id)&&connection&&connection.drawingAnnotationsVersion<13)
+    throw Error('BRIDGE_UPDATE_REQUIRED: frame-bound view checks are unavailable in the installed bridge');
+  if(['create_shaft_drawing','regenerate_shaft_drawing'].includes(args.id)&&connection?.drawingAnnotationsVersion<13)
+    throw Error('BRIDGE_UPDATE_REQUIRED: ordinary shaft views are unsupported');
   if(args.id==='add_section_linear_dimension'&&connection?.drawingAnnotationsVersion<6)
     throw Error('BRIDGE_UPDATE_REQUIRED: adding dimensions is unsupported');
   if(args.id==='add_section_between_dimension'&&connection?.drawingAnnotationsVersion<7)
@@ -315,6 +326,7 @@ async function call(name,a={}){
       return result[key];
     },
   });
+  if(name==='tflex_suggest_drawing_layout')return suggestDrawingLayout(a);
   if(name==='tflex_check_drawing_layout')return checkDrawingLayout(a);
   if(name==='tflex_describe_recipe')return describeRecipeGuide(a.id,undefined,a.view);
   if(name==='tflex_discover_instances')return discoverInstances(a.process_id);
