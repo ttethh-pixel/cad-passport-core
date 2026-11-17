@@ -11,6 +11,19 @@ namespace TflexCodexBridge {
  // Proof is limited to actual measured invariants, not complete document equality.
  internal static class RollbackProof {
   public static bool BlocksMutation(string status){return status=="running"||status=="outcome_unknown";}
+  public static bool Requires2DEvidence(string operation,bool hasPagesOrProjections){
+   if(hasPagesOrProjections)return true;
+   // Only builders confined to 3D model objects qualify with the current snapshot.
+   switch(operation){
+    case "create_block":case "create_cylinder":case "create_cone":case "create_sphere":case "create_torus":
+    case "test_resize_cylinder":case "test_resize_fillet":case "transform_operation":
+    case "extrude":case "extrude_curve_surface":case "revolve_profile":case "sweep_profile":case "loft_profiles":case "create_spiral":
+    case "boolean":case "hole":case "fillet_edges":case "chamfer_edges":case "shell_body":case "cut_by_plane":case "taper_face":
+    case "linear_array":case "mirror_operation":case "create_polyline_path":case "create_node":case "create_points_lcs":
+     return false;
+    default:return true;
+   }
+  }
   internal sealed class Ownership {
    readonly object document;readonly string instance,session,operation;readonly int thread;
    public readonly string DocumentId;public readonly long InitialRevision;
@@ -82,8 +95,9 @@ namespace TflexCodexBridge {
    var json=new JavaScriptSerializer{MaxJsonLength=16*1024*1024};
    using(var sha=SHA256.Create())return BitConverter.ToString(sha.ComputeHash(Encoding.UTF8.GetBytes(json.Serialize(Semantic(facts))))).Replace("-","");
   }
-  public static Result Evaluate(bool nativeCancelReturned,Snapshot before,Snapshot after){
+  public static Result Evaluate(bool nativeCancelReturned,Snapshot before,Snapshot after,bool requires2DEvidence){
    if(!nativeCancelReturned)return new Result(false,"native_cancel_did_not_return");
+   if(requires2DEvidence)return new Result(false,"2d_state_not_measured");
    if(before==null||after==null)return new Result(false,"missing_snapshot");
    if(!before.Healthy||!after.Healthy)return new Result(false,"invalid_measured_geometry");
    var owner=before.Owner;

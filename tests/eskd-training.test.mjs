@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {call,tools} from '../mcp/engineer-server.mjs';
 import {describeOperation,validateOperation,validateValue} from '../mcp/catalog.mjs';
+import {checkShaftSheetBounds} from '../mcp/shaft-drawing-layout.mjs';
 
 test('drawing layout preflight detects sheet, title zone and view conflicts without CAD',async()=>{
   const base={sheet:[0,0,420,297],views:[{id:'section',bounds_mm:[50,100,150,220]},{id:'end',bounds_mm:[250,100,350,220]}],reserved:[{id:'title',bounds_mm:[235,5,415,60]}],clearance_mm:5};
@@ -38,6 +39,19 @@ test('layout search respects declared projection anchors and relative view posit
   assert.ok(upperEnd.bounds_mm[1]>=upperFront.bounds_mm[3]+5);
   assert.ok(Math.abs(upperEnd.anchor_mm[0]-upperFront.anchor_mm[0])<1e-7);
   await assert.rejects(call('tflex_suggest_drawing_layout',{...input,views:[input.views[0],{...input.views[1],anchor_mm:[100,10]}]}),/Anchor/);
+});
+
+test('layout search considers an unplaced view anchor and preserves honest diagnostics',async()=>{
+  const input={views:[{id:'front',size_mm:[40,30],anchor_mm:[20,0]},{id:'end',size_mm:[20,20],anchor_mm:[10,10]}],formats:[{id:'test',usable_bounds_mm:[0,0,100,100]}],required_format:'test',scales:[1],clearance_mm:5,relations:[{view_id:'end',relative_to:'front',position:'right'}]};
+  const result=await call('tflex_suggest_drawing_layout',input);assert.equal(result.outcome,'candidate_found');
+  const [front,end]=result.chosen.views;assert.ok(Math.abs(front.anchor_mm[1]-end.anchor_mm[1])<1e-7);
+  assert.equal((await call('tflex_check_drawing_layout',{sheet:[0,0,100,100],views:result.chosen.views.map(({id,bounds_mm})=>({id,bounds_mm})),clearance_mm:5})).has_conflicts,false);
+  const none=await call('tflex_suggest_drawing_layout',{...input,formats:[{id:'test',usable_bounds_mm:[0,0,10,10]}]});
+  assert.equal(none.outcome,'candidate_not_found');assert.ok(none.results[0].attempts.length);
+  await assert.rejects(call('tflex_suggest_drawing_layout',{...input,formats:[{id:'test',usable_bounds_mm:[0,0,100,100],reserved:[{id:'front',bounds_mm:[0,0,1,1]}]}]}),/unique/);
+  assert.equal((await call('tflex_suggest_drawing_layout',{...input,formats:[{id:'test',usable_bounds_mm:[0,0,100,100],reserved:[{id:'__validation_probe__',bounds_mm:[90,90,91,91]}]}]})).status,'succeeded');
+  const huge=await call('tflex_suggest_drawing_layout',{views:[{id:'v',size_mm:[0.1,0.2]}],formats:[{id:'huge',usable_bounds_mm:[1e17,1e17,1e17+1000,1e17+1000]}],scales:[1],clearance_mm:0});
+  assert.equal(huge.outcome,'candidate_not_found');
 });
 
 test('workflow numeric schemas enforce inclusive and exclusive upper bounds',()=>{
@@ -87,6 +101,56 @@ test('ordinary shaft drawing is experimental and cannot run in a regular session
   const previous=process.env.TFLEX_RESEARCH_MODE;delete process.env.TFLEX_RESEARCH_MODE;
   try{await assert.rejects(call('tflex_run',{id:'create_shaft_drawing',operation_id:'876e08bb-dbc2-4f8d-a150-d05d314cbec8',args:{}}),/RESEARCH_MODE_REQUIRED/);}
   finally{if(previous!==undefined)process.env.TFLEX_RESEARCH_MODE=previous;}
+});
+
+test('shaft drawing requests place the bottom view above the front view',()=>{
+  const validate=args=>validateOperation('create_shaft_drawing',args);
+  assert.deepEqual(validate({}),{side_position_mm:[210,110],end_position_mm:[210,205]});
+  assert.deepEqual(validate({side_position_mm:[145,120]}),{side_position_mm:[145,120],end_position_mm:[145,215]});
+  assert.deepEqual(validate({end_position_mm:[145,225]}),{side_position_mm:[145,130],end_position_mm:[145,225]});
+  assert.throws(()=>validate({side_position_mm:[100,180],end_position_mm:[300,180]}),/SHAFT_VIEW_POSITION_MISMATCH/);
+  assert.throws(()=>validate({side_position_mm:[210,205],end_position_mm:[210,110]}),/SHAFT_VIEW_POSITION_MISMATCH/);
+});
+
+test('shaft probe confirms alignment only from suitable sheet bounds',()=>{
+  const front=[192,100,228,120],bottom=[192,187,228,223];
+  assert.equal(checkShaftSheetBounds(front,bottom),true);
+  assert.equal(checkShaftSheetBounds(),false);
+  assert.throws(()=>checkShaftSheetBounds(front),/Invalid shaft view bounds/);
+  assert.throws(()=>checkShaftSheetBounds(front,[192,187,228,Infinity]),/Invalid shaft view bounds/);
+  assert.throws(()=>checkShaftSheetBounds(front,[193,187,229,223]),/placement/);
+  assert.throws(()=>checkShaftSheetBounds(front,[192,124,228,160]),/placement/);
+  assert.throws(()=>checkShaftSheetBounds(bottom,front),/placement/);
+});
+
+test('A3 drawing routes reject incorrect frame format and scale labels before CAD',()=>{
+  for(const id of ['create_shaft_drawing','create_flange_drawing']){
+    assert.doesNotThrow(()=>validateOperation(id,{frame_fields:{format:'А3',scale:'1:2'},view_scale:0.5}));
+    assert.throws(()=>validateOperation(id,{frame_fields:{format:'A4'}}),/FRAME_FORMAT_MISMATCH/);
+    assert.throws(()=>validateOperation(id,{frame_fields:{format:'A3',scale:'1:1'},view_scale:2}),/FRAME_SCALE_MISMATCH/);
+  }
+});
+
+test('MCP refuses a false A4 label on the A3 drawing route before connecting to CAD',async()=>{
+  await assert.rejects(call('tflex_run',{id:'create_flange_drawing',operation_id:'876e08bb-dbc2-4f8d-a150-d05d314cbec8',args:{frame_fields:{format:'A4'}}}),/FRAME_FORMAT_MISMATCH/);
+});
+
+test('drawing routes validate explicit title block sheet numbers',()=>{
+  const frame_template_path='C:/templates/first-sheet.grb';
+  for(const id of ['create_shaft_drawing','create_flange_drawing']){
+    const validate=frame_fields=>validateOperation(id,{frame_template_path,frame_fields}).frame_fields;
+    assert.deepEqual(validate({sheet_number:1,sheet_count:1}),{sheet_number:1,sheet_count:1});
+    assert.deepEqual(validate({sheet_number:2}),{sheet_number:2});
+    assert.deepEqual(validate({sheet_count:10000}),{sheet_count:10000});
+    assert.deepEqual(validate({title:'Учебная деталь'}),{title:'Учебная деталь'});
+    for(const key of ['sheet_number','sheet_count']){
+      for(const value of [0,-1,1.5,'1',null,10001]){
+        assert.throws(()=>validate({[key]:value}),new RegExp(`frame_fields\\.${key}`));
+      }
+      assert.throws(()=>validateOperation(id,{frame_fields:{[key]:1}}),/FRAME_TEMPLATE_REQUIRED/);
+    }
+    assert.throws(()=>validate({sheet_number:2,sheet_count:1}),/FRAME_SHEET_NUMBER_EXCEEDS_COUNT/);
+  }
 });
 
 test('experimental angular offsets accept signed numeric values without changing existing calls',()=>{

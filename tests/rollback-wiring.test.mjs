@@ -50,6 +50,16 @@ test('normal native cancel return precedes actual fresh snapshot and proof; fail
  assert.match(code,/finally \{if\(Object.ReferenceEquals\(rollbackTransaction,transaction\)\)rollbackTransaction=null;/);
  assert.match(code,/if\(rollbackTransaction!=null\)throw new InvalidOperationException\("NATIVE_TRANSACTION_REENTRANT_CALL"\)/);
 });
+test('mutations with 2D effects require separate proof and leave unconfirmed native end unknown',()=>{
+ assert.match(code,/requires2DEvidence=RollbackProof.Requires2DEvidence\(operation,\(bool\)rollbackBefore.Facts\["has_pages_or_projections"\]\)/);
+ assert.match(code,/d.GetPages\(\).Any\(\)\|\|Document3D.GetProjections\(d\).Any\(\)/);
+ assert.match(code,/RollbackProof.Evaluate\(nativeCancelReturned,rollbackBefore,rollbackAfter,\s+requires2DEvidence\|\|\(rollbackAfter!=null&&\(bool\)rollbackAfter.Facts\["has_pages_or_projections"\]\)\)/);
+ assert.match(code,/2D state is outside this snapshot/);
+ // EndChanges must return before started clears, so an exception still enters the cancel branch.
+ assert.match(code,/var end=d.EndChanges\(\);started=false;endChangesUnconfirmed=true;\s+if\(end.ToString\(\)!="OK"\)throw/);
+ assert.match(code,/if\(started\)\{\s+bool nativeCancelReturned=false;[\s\S]*?d.CancelChanges\(\)/);
+ assert.match(code,/else if\(requires2DEvidence&&endChangesUnconfirmed\)\{\s+row\["status"\]="outcome_unknown";row\["partial_changes_possible"\]=true;\s+row\["rollback"\]="unverified";row\["rollback_proof"\]=D\("verified",false,"reason","native_end_changes_not_confirmed"\)/);
+});
 test('all existing native revision event sources are explicitly retained and labelled',()=>{
  for(const event of ['ObjectCreated','ObjectChanged','DeletingObject','AfterUndoAction','DocumentRegenerated']){
   assert.ok(plugin.includes(`engineering.Touch(a.${['ObjectCreated','ObjectChanged','DeletingObject'].includes(event)?'Object.Document':'Document'},"${event}")`));

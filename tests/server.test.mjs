@@ -25,7 +25,7 @@ async function fixture(t, timeout = 1000) {
         res.writeHead(409); res.end(JSON.stringify({ error: 'SESSION_BUSY' })); return;
       }
       state.owner = args.session_id;
-      result = { status: 'succeeded', pid: process.pid, instance_id: 'test-instance', session_id: state.owner, documents: [], versions: state.versions };
+      result = { status: 'succeeded', pid: process.pid, instance_id: 'test-instance', session_id: state.owner, documents: [], versions: state.versions, drawing_annotations_version: state.drawingAnnotationsVersion };
     } else if (args.action === 'disconnect') {
       state.owner = null; result = { status: 'succeeded' };
     } else if (args.action === 'run' && args.id !== 'create_document' &&
@@ -94,6 +94,32 @@ test('MCP publishes catalog and validates UUID before reaching CAD', async t => 
   await c.tool('tflex_connect', { process_id: process.pid });
   const result = await c.request('tools/call', { name: 'tflex_run', arguments: { id: 'create_document', args: {}, operation_id: 'bad-id' } });
   assert.equal(result.isError, true); assert.equal(f.state.mutations, 0);
+});
+
+test('explicit sheet numbering reaches only a bridge that supports it', async t => {
+  const f = await fixture(t);
+  const client = await f.create({TFLEX_RESEARCH_MODE: '1'});
+  const template = {frame_template_path: 'C:/templates/first-sheet.grb'};
+  const frame_fields = {sheet_number: 1, sheet_count: 1};
+  f.state.drawingAnnotationsVersion = 13;
+  await client.tool('tflex_connect', {process_id: process.pid});
+  for (const id of ['create_shaft_drawing', 'create_flange_drawing']) {
+    const request = {id, operation_id: randomUUID(), document_id: 'doc-1', expected_revision: f.state.mutations};
+    await assert.rejects(client.tool('tflex_run', {...request, args: {...template, frame_fields}}), /BRIDGE_UPDATE_REQUIRED/);
+    assert.ok(!f.state.requests.some(row => row.operation_id === request.operation_id));
+    const legacy = await client.tool('tflex_run', {...request, args: {...template, frame_fields: {title: 'Учебная деталь'}}});
+    assert.equal(legacy.status, 'succeeded');
+  }
+  await client.tool('tflex_disconnect');
+
+  f.state.drawingAnnotationsVersion = 14;
+  await client.tool('tflex_connect', {process_id: process.pid});
+  for (const id of ['create_shaft_drawing', 'create_flange_drawing']) {
+    const request = {id, operation_id: randomUUID(), document_id: 'doc-1', expected_revision: f.state.mutations};
+    const result = await client.tool('tflex_run', {...request, args: {...template, frame_fields}});
+    assert.equal(result.status, 'succeeded');
+    assert.deepEqual(f.state.requests.find(row => row.operation_id === request.operation_id).args.frame_fields, frame_fields);
+  }
 });
 
 test('same UUID replays once and conflicting request does not execute', async t => {

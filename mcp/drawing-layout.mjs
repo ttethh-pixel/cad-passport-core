@@ -1,10 +1,10 @@
 // All rectangles are explicitly supplied in the same sheet coordinate system, in mm.
+const rectangle=(r,label)=>{
+  if(!Array.isArray(r)||r.length!==4||r.some(v=>typeof v!=='number'||!Number.isFinite(v))||r[0]>=r[2]||r[1]>=r[3])
+    throw Error(label+': expected [left,bottom,right,top] with positive area in sheet mm');
+  return r;
+};
 export function checkDrawingLayout({sheet,views,reserved=[],clearance_mm=0}={}) {
-  const rectangle=(r,label)=>{
-    if(!Array.isArray(r)||r.length!==4||r.some(v=>typeof v!=='number'||!Number.isFinite(v))||r[0]>=r[2]||r[1]>=r[3])
-      throw Error(label+': expected [left,bottom,right,top] with positive area in sheet mm');
-    return r;
-  };
   rectangle(sheet,'sheet');
   if(!Number.isFinite(clearance_mm)||clearance_mm<0)throw Error('clearance_mm must be finite and nonnegative');
   if(!Array.isArray(views)||views.length<1||views.length>20||!Array.isArray(reserved)||reserved.length>20)throw Error('Expected 1–20 views and at most 20 reserved zones');
@@ -41,8 +41,12 @@ export function suggestDrawingLayout({views,formats,required_format,scales=[1,0.
   }
   const orderedScales=[...new Set(scales)].sort((a,b)=>b-a);
   function solve(format,scale){
-    // Reuse the same strict validation as the diagnostic tool for each supplied frame.
-    const reserved=format.reserved||[];checkDrawingLayout({sheet:format.usable_bounds_mm,views:[{id:'__validation_probe__',bounds_mm:[0,0,1,1]}],reserved,clearance_mm});
+    const reserved=format.reserved??[];rectangle(format.usable_bounds_mm,'usable_bounds_mm');
+    if(!Array.isArray(reserved)||reserved.length>20)throw Error('Invalid reserved zones');
+    const ids=new Set(views.map(v=>v.id));for(const zone of reserved){
+      if(!zone||typeof zone.id!=='string'||!zone.id.trim()||ids.has(zone.id))throw Error('Rectangle IDs must be nonempty and unique');
+      ids.add(zone.id);rectangle(zone.bounds_mm,'reserved.'+zone.id);
+    }
     const area=format.usable_bounds_mm,items=views.map(v=>({id:v.id,w:v.size_mm[0]*scale+2*(v.padding_mm??0),h:v.size_mm[1]*scale+2*(v.padding_mm??0),anchor:v.anchor_mm?[(v.padding_mm??0)+v.anchor_mm[0]*scale,(v.padding_mm??0)+v.anchor_mm[1]*scale]:null})).sort((a,b)=>b.w*b.h-a.w*a.h);
     const placed=[];let examined=0,truncated=false;
     const overlap=(a,b)=>a[0]<b[2]+clearance_mm&&a[2]>b[0]-clearance_mm&&a[1]<b[3]+clearance_mm&&a[3]>b[1]-clearance_mm;
@@ -58,10 +62,24 @@ export function suggestDrawingLayout({views,formats,required_format,scales=[1,0.
         if(['left','right'].includes(rel.position))ys.push(other.anchor_mm[1]-item.anchor[1]);
         else xs.push(other.anchor_mm[0]-item.anchor[0]);
       }
+      // An unplaced related view may need its projection anchor to start at a sheet
+      // or obstacle boundary. Seed corresponding positions for the current view too.
+      for(const rel of relations){
+        const otherId=rel.view_id===item.id?rel.relative_to:rel.relative_to===item.id?rel.view_id:null;
+        if(!otherId||placed.some(p=>p.id===otherId))continue;
+        const other=items.find(p=>p.id===otherId);if(!other)continue;
+        if(['left','right'].includes(rel.position)){
+          const candidates=[area[1]+clearance_mm,area[3]-clearance_mm-other.h,...obstacles.flatMap(r=>[r[3]+clearance_mm,r[1]-clearance_mm-other.h])];
+          ys.push(...candidates.map(y=>y+other.anchor[1]-item.anchor[1]));
+        }else{
+          const candidates=[area[0]+clearance_mm,area[2]-clearance_mm-other.w,...obstacles.flatMap(r=>[r[2]+clearance_mm,r[0]-clearance_mm-other.w])];
+          xs.push(...candidates.map(x=>x+other.anchor[0]-item.anchor[0]));
+        }
+      }
       for(const y of [...new Set(ys)].sort((a,b)=>a-b))for(const x of [...new Set(xs)].sort((a,b)=>a-b)){
         if(++examined>20000){truncated=true;return false;}
         const rect=[x,y,x+item.w,y+item.h];
-        if(rect[0]<area[0]+clearance_mm||rect[1]<area[1]+clearance_mm||rect[2]>area[2]-clearance_mm||rect[3]>area[3]-clearance_mm||obstacles.some(o=>overlap(rect,o)))continue;
+        if(rect.some(n=>!Number.isFinite(n))||rect[0]>=rect[2]||rect[1]>=rect[3]||rect[0]<area[0]+clearance_mm||rect[1]<area[1]+clearance_mm||rect[2]>area[2]-clearance_mm||rect[3]>area[3]-clearance_mm||obstacles.some(o=>overlap(rect,o)))continue;
         const current={id:item.id,bounds_mm:rect,anchor_mm:item.anchor?[x+item.anchor[0],y+item.anchor[1]]:null};
         const fits=relations.every(rel=>{
           const first=rel.view_id===item.id?current:placed.find(p=>p.id===rel.view_id);
@@ -82,7 +100,7 @@ export function suggestDrawingLayout({views,formats,required_format,scales=[1,0.
   function options(format){const attempts=[];for(const scale of orderedScales){const r=solve(format,scale);attempts.push({scale,examined:r.examined,truncated:r.truncated});if(r.found)return {format:format.id,scale,views:views.map(v=>r.placed.find(p=>p.id===v.id)),attempts};}return {format:format.id,scale:null,views:[],attempts};}
   const results=formats.map(options),required=required_format===undefined?null:results.find(x=>x.format===required_format);
   const chosen=required_format===undefined?results.find(x=>x.scale!==null)||null:(required.scale===null?null:required);
-  return {status:'succeeded',required_format:required_format??null,chosen,alternatives:results.filter(x=>x.scale!==null&&x.format!==chosen?.format),
+  return {status:'succeeded',required_format:required_format??null,chosen,alternatives:results.filter(x=>x.scale!==null&&x.format!==chosen?.format),results,
     outcome:chosen?'candidate_found':'candidate_not_found',
     note:'Эвристический поиск по предоставленным рамкам и оценкам габаритов. Выравниваются только явно заданные привязки; правильность видов и привязок, CAD, точная рамка, все обозначения и читаемость не проверяются. Отсутствие результата не доказывает невозможность. Другой формат при обязательном формате только предложение для согласования.'};
 }

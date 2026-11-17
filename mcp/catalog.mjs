@@ -5,6 +5,7 @@ import {family4Definitions} from './family4-definitions.mjs';
 import {enrichParameterGuidance} from './parameter-guidance.mjs';
 import {core3dDefinitions} from './core3d-definitions.mjs';
 import {commonGuidance, operationGuidance} from './operation-guidance.mjs';
+import {shaftDrawingPositions} from './shaft-drawing-layout.mjs';
 /** One source for operation schemas, discovery, UI labels and execution validation. */
 const positive = (description) => ({type:'number',exclusiveMinimum:0,description});
 const text = (description) => ({type:'string',minLength:1,description});
@@ -42,8 +43,10 @@ export const operations = [
     frame_fields:{type:'object',additionalProperties:false,properties:{
       designation:{type:'string',maxLength:120},title:{type:'string',maxLength:120},
       material:{type:'string',maxLength:120},scale:{type:'string',maxLength:20},
-      format:{type:'string',maxLength:20}
-    },description:'Исследовательские текстовые поля штатной форматки ГОСТ 2.104-2006. Требуется frame_template_path.'},
+      format:{type:'string',maxLength:20,description:'Обозначение реального формата листа. Текущий маршрут создаёт только A3; A4 здесь задавать нельзя.'},
+      sheet_number:{type:'integer',minimum:1,maximum:10000,description:'Явный номер листа чертежа в основной надписи. При заданном количестве листов не должен его превышать. Требуется мост версии 14 или новее.'},
+      sheet_count:{type:'integer',minimum:1,maximum:10000,description:'Явное количество листов чертежа в основной надписи. Требуется мост версии 14 или новее.'}
+    },description:'Исследовательские поля штатной форматки ГОСТ 2.104-2006. Требуется frame_template_path.'},
     view_scale:{type:'number',enum:[0.5,1,2],description:'Исследовательский масштаб обоих видов. 0.5 соответствует 1:2, 1 — 1:1, 2 — 2:1.'},
     end_position_mm:{type:'array',items:{type:'number'},minItems:2,maxItems:2,description:'Точка привязки торцевого вида [X,Y] на листе A3 в мм. По умолчанию [280,155].'},
     section_position_mm:{type:'array',items:{type:'number'},minItems:2,maxItems:2,description:'Точка привязки разреза [X,Y] на листе A3 в мм. По умолчанию [117,155].'},
@@ -132,10 +135,11 @@ operations.find(o=>o.id==='test_resize_cylinder').status='experimental_unverifie
 operations.find(o=>o.id==='test_resize_fillet').status='experimental_unverified';
 const shaftSource=operations.find(o=>o.id==='create_flange_drawing').inputSchema.properties;
 const shaftDrawing=operation('create_shaft_drawing','Создать учебный чертёж вала','drawing',
-  'Создать обычный продольный и торцевой виды цилиндрической детали вдоль Z без разреза.',
+  'Создать главный продольный вид цилиндра вдоль Z и вид снизу над ним на общей вертикальной оси.',
   {view_scale:shaftSource.view_scale,frame_template_path:shaftSource.frame_template_path,frame_fields:shaftSource.frame_fields,
-    end_position_mm:shaftSource.end_position_mm,side_position_mm:{...shaftSource.section_position_mm,description:'Точка привязки обычного продольного вида на листе A3, мм.'},
-    side_linear:{...shaftSource.section_linear,description:'Экспериментальный размер длины по прямому контуру обычного продольного вида.'},end_diameter:shaftSource.end_diameter},
+    end_position_mm:{...shaftSource.end_position_mm,description:'Точка привязки вида снизу [X,Y] на листе A3 в мм. По умолчанию [210,205], либо на 95 мм выше заданной точки главного вида.'},
+    side_position_mm:{...shaftSource.section_position_mm,description:'Точка привязки главного вида [X,Y] на листе A3 в мм. По умолчанию [210,110], либо на 95 мм ниже заданной точки вида снизу.'},
+    side_linear:{...shaftSource.section_linear,description:'Экспериментальный размер длины по прямому контуру главного вида. Координаты середины задаются в локальной странице проекции.'},end_diameter:shaftSource.end_diameter},
   [],[],['TFlex.Model.Model3D.SimpleDrawingProjection.SetViewType'],['Только исследовательский режим; вид и его размеры не проверены в CAD.']);
 shaftDrawing.status='experimental_unverified';operations.push(shaftDrawing);
 const shaftRegenerate=operation('regenerate_shaft_drawing','Перестроить учебный чертёж вала','drawing',
@@ -243,6 +247,14 @@ export function validateValue(schema,value) {
 }
 export function validateOperation(id,args={}) {
   const definition=describeOperation(id);validate(definition.inputSchema,args);
+  if(['create_flange_drawing','create_shaft_drawing'].includes(id)&&args.frame_fields){
+    if(args.frame_fields.format!==undefined&&!/^[AА]3$/iu.test(args.frame_fields.format.trim()))throw new Error('FRAME_FORMAT_MISMATCH: these drawing routes create A3 only');
+    const expectedScale=({'0.5':'1:2','1':'1:1','2':'2:1'})[String(args.view_scale??1)];
+    if(args.frame_fields.scale!==undefined&&args.frame_fields.scale.trim()!==expectedScale)throw new Error('FRAME_SCALE_MISMATCH: frame scale must match the projection scale');
+    const {sheet_number,sheet_count}=args.frame_fields;
+    if((sheet_number!==undefined||sheet_count!==undefined)&&!args.frame_template_path)throw new Error('FRAME_TEMPLATE_REQUIRED');
+    if(sheet_number!==undefined&&sheet_count!==undefined&&sheet_number>sheet_count)throw new Error('FRAME_SHEET_NUMBER_EXCEEDS_COUNT');
+  }
   if(id==='taper_face'&&args.angle_deg>=89)throw new Error('taper_face requires angle_deg below89');
   if(id==='create_helical_sweep')validateHelicalArgs(args);
   if(args.expected?.size_mm?.some(x=>x<0))throw new Error('args.expected.size_mm: nonnegative dimensions required');
@@ -271,7 +283,7 @@ export function validateOperation(id,args={}) {
     if(k==='profile_ref'&&r.kind!=='profile')throw new Error(k+': profile reference required');
     if(!['profile_ref','profile_workplane_ref','path_ref','lcs_ref','plane_ref','fixed_plane_ref','reference_face_ref','draft_face_ref'].includes(k)&&r.kind!=='operation')throw new Error(k+': operation reference required');
   }
-  return structuredClone(args);
+  return structuredClone(id==='create_shaft_drawing'?{...args,...shaftDrawingPositions(args)}:args);
 }
 export const toolDefinitions = [
   {name:'tflex_find_operations',description:'Найти поддерживаемые инженерные операции. Неизвестную операцию сначала найти, затем получить её полное описание.',annotations:{readOnlyHint:true},inputSchema:{type:'object',properties:{query:{type:'string'},group:{type:'string'},status:{type:'string'},limit:{type:'integer',minimum:1,maximum:100}}}},
