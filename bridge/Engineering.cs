@@ -150,7 +150,7 @@ namespace TflexCodexBridge {
         string pageName=S(a,"page_name")??FlangeSheetName;
         var frames=document.GetFragments().Cast<TFlex.Model.Model2D.Fragment>()
           .Where(fragment=>fragment.Page!=null&&fragment.Page.Name==pageName)
-          .Select(fragment=>D("path",fragment.FilePath,"page",fragment.Page.Name,
+          .Select(fragment=>D("path",fragment.FilePath,"page",fragment.Page.Name,"source_diagnostic",FrameDiagnostic(fragment),
             "variables",fragment.GetVariables(true).Select(variable=>D("name",variable.Name,
               "is_text",variable.IsText,"is_real",variable.IsReal,"is_external",variable.IsExternal,
               "text",variable.IsText?variable.TextValue:null,"number",variable.IsReal?(object)variable.RealValue.Value:null)).ToArray())).ToArray();
@@ -885,6 +885,13 @@ namespace TflexCodexBridge {
       return (ModelFace)bodies[bodyIndex].Faces[faceIndex];
     }
     const string ShaftSheetName="Учебный вал — обычные виды";
+    static object FrameDiagnostic(TFlex.Model.Model2D.Fragment fragment) {
+      // TFlexAPI.xml: Fragment.Transformation, Fragment.FileLink, AffineMap.ToWCS.
+      double x0=0,y0=0,x1=1,y1=0,x2=0,y2=1;
+      using(var map=fragment.Transformation){map.ToWCS(ref x0,ref y0);map.ToWCS(ref x1,ref y1);map.ToWCS(ref x2,ref y2);}
+      var link=fragment.FileLink;
+      return D("visible",fragment.Visible,"link_is_empty",link==null?(object)null:link.IsEmpty,"link_is_embedded",link==null?(object)null:link.IsEmbedded,"link_is_original_format",link==null?(object)null:link.IsOriginalFormat,"mapped_basis",new[]{new[]{x0,y0},new[]{x1,y1},new[]{x2,y2}},"verification","diagnostic_only");
+    }
     static object DrawingViewDiagnostic(TFlex.Model.Model2D.DrawingView view) {
       // TFlexAPI.xml: DrawingView.Transformation and AffineMap.ToWCS; diagnostics only.
       double x0=0,y0=0,x1=1,y1=0,x2=0,y2=1;
@@ -924,6 +931,14 @@ namespace TflexCodexBridge {
       if(frames.Length>1)throw new InvalidOperationException("DRAWING_FRAME_AMBIGUOUS");
       if(frames.Length==1&&!String.Equals(Path.GetFileName(frames[0].FilePath),"Конструкторский чертеж. Первый лист. ГОСТ 2.104-2006.grb",StringComparison.OrdinalIgnoreCase))
         throw new InvalidOperationException("DRAWING_FRAME_BOUNDS_UNKNOWN");
+      if(frames.Length==1) {
+        var frame=frames[0];var link=frame.FileLink;
+        if(!frame.Visible||link==null||link.IsEmpty||!link.IsEmbedded||!link.IsOriginalFormat)throw new InvalidOperationException("DRAWING_FRAME_SOURCE_UNCONFIRMED");
+        double x0=0,y0=0,x1=1,y1=0,x2=0,y2=1;
+        using(var map=frame.Transformation){map.ToWCS(ref x0,ref y0);map.ToWCS(ref x1,ref y1);map.ToWCS(ref x2,ref y2);}
+        var basis=new[]{x0,y0,x1,y1,x2,y2};var identity=new[]{0.0,0.0,1.0,0.0,0.0,1.0};
+        if(basis.Where((value,index)=>Double.IsNaN(value)||Double.IsInfinity(value)||Math.Abs(value-identity[index])>0.000001).Any())throw new InvalidOperationException("DRAWING_FRAME_TRANSFORM_UNCONFIRMED");
+      }
       // Preliminary bounds for the recognised first-sheet frame; its actual geometry needs separate verification.
       double left=page.Left.Value+(frames.Length==1?20:5),bottom=page.Bottom.Value+5,right=page.Right.Value-5,top=page.Top.Value-5;
       double width=page.Right.Value-page.Left.Value,height=page.Top.Value-page.Bottom.Value;
