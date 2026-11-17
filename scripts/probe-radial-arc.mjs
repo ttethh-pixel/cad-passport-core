@@ -6,7 +6,8 @@ import path from 'node:path';
 
 const pid=Number(process.argv[2]);
 const out=process.argv[3]&&path.resolve(process.argv[3]);
-if(!Number.isInteger(pid)||pid<=0||!out)throw Error('Usage: node scripts/probe-radial-arc.mjs <dedicated-pid> <output-directory>');
+const scale=process.argv[4]===undefined?1:Number(process.argv[4]);
+if(!Number.isInteger(pid)||pid<=0||!out||![0.5,1,2].includes(scale))throw Error('Usage: node scripts/probe-radial-arc.mjs <dedicated-pid> <output-directory> [0.5|1|2]');
 process.env.TFLEX_RESEARCH_MODE='1';
 await mkdir(out,{recursive:true});
 const runId=randomUUID(),logPath=path.join(out,`radial-arc-${runId}.json`);
@@ -32,7 +33,7 @@ try {
   evidence.push({edges});await record();
   if(edges.matched_count!==1||edges.edges?.length!==1||!edges.edges[0].ref)throw Error('Vertical edge is not uniquely identified');
   await mutate('fillet_edges',{edge_refs:[edges.edges[0].ref],radius_mm:0.5});
-  const drawing=await mutate('create_flange_drawing',{section_kind:'simple',end_position_mm:[300,180],section_position_mm:[100,180]});
+  const drawing=await mutate('create_flange_drawing',{section_kind:'simple',view_scale:scale,end_position_mm:[300,180],section_position_mm:[100,180]});
   const end=drawing.drawing_evidence?.views?.find(v=>v.role==='end_view');
   const arcs=(end?.contours||[]).filter(c=>!c.service&&c.arc_in_projection_page_mm);
   evidence.push({diagnostic:'Inspect these arcs against the independently expected R0.5 before any radial dimension mutation.',arcs});await record();
