@@ -4,6 +4,14 @@ import {call,tools} from '../mcp/engineer-server.mjs';
 import {describeOperation,validateOperation,validateValue} from '../mcp/catalog.mjs';
 import {checkShaftSheetBounds} from '../mcp/shaft-drawing-layout.mjs';
 
+test('suppression of unconfirmed auto mass requires a frame and a boolean',()=>{
+  for(const id of ['create_flange_drawing','create_shaft_drawing']) {
+    assert.throws(()=>validateOperation(id,{frame_fields:{suppress_auto_mass:true}}),/FRAME_TEMPLATE_REQUIRED/);
+    assert.throws(()=>validateOperation(id,{frame_template_path:'C:/frame.grb',frame_fields:{suppress_auto_mass:'true'}}),/boolean/i);
+    assert.doesNotThrow(()=>validateOperation(id,{frame_template_path:'C:/frame.grb',frame_fields:{suppress_auto_mass:true}}));
+  }
+});
+
 test('drawing layout preflight detects sheet, title zone and view conflicts without CAD',async()=>{
   const base={sheet:[0,0,420,297],views:[{id:'section',bounds_mm:[50,100,150,220]},{id:'end',bounds_mm:[250,100,350,220]}],reserved:[{id:'title',bounds_mm:[235,5,415,60]}],clearance_mm:5};
   assert.deepEqual((await call('tflex_check_drawing_layout',base)).issues,[]);

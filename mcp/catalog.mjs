@@ -15,6 +15,10 @@ const reference = {type:'object',additionalProperties:false,required:['document_
   kind:{type:'string',enum:['operation','profile','face','edge','body','node','plane','path','sketch','lcs']},id:{type:'integer',minimum:0},
   body_index:{type:'integer',minimum:0},face_index:{type:'integer',minimum:0},edge_index:{type:'integer',minimum:0}
 }};
+const operationReference = {...reference,properties:{
+  document_id:reference.properties.document_id,revision:reference.properties.revision,
+  kind:{type:'string',enum:['operation']},id:reference.properties.id
+}};
 const expected = {type:'object',additionalProperties:false,properties:{volume_mm3:{type:'number',minimum:0},volume_delta_mm3:{type:'number',description:'Ожидаемое подписанное изменение объёма: после минус до, мм³. Вырезание даёт отрицательное значение.'},size_mm:{...vector,description:'Ожидаемые полные габариты [X,Y,Z], мм.'},body_count:{type:'integer',minimum:0},tolerance_mm3:positive('Абсолютный допуск объёма, мм³; по умолчанию 0.001.'),tolerance_mm:positive('Абсолютный допуск габарита, мм; по умолчанию 0.001.')}};
 const name = text('Название создаваемой операции; если не указано, генерируется уникальное имя.');
 const axis = {type:'string',enum:['X','Y','Z'],description:'Ось в глобальной системе координат; по умолчанию Z.'};
@@ -45,7 +49,8 @@ export const operations = [
       material:{type:'string',maxLength:120},scale:{type:'string',maxLength:20},
       format:{type:'string',maxLength:20,description:'Обозначение реального формата листа. Текущий маршрут создаёт только A3; A4 здесь задавать нельзя.'},
       sheet_number:{type:'integer',minimum:1,maximum:10000,description:'Явный номер листа чертежа в основной надписи. При заданном количестве листов не должен его превышать. Требуется мост версии 14 или новее.'},
-      sheet_count:{type:'integer',minimum:1,maximum:10000,description:'Явное количество листов чертежа в основной надписи. Требуется мост версии 14 или новее.'}
+      sheet_count:{type:'integer',minimum:1,maximum:10000,description:'Явное количество листов чертежа в основной надписи. Требуется мост версии 14 или новее.'},
+      suppress_auto_mass:{type:'boolean',description:'Экспериментально скрыть неподтверждённую автоматическую массу штатной форматки. Служебный 0 — признак отображения, не масса. Требуется мост версии 16 или новее.'}
     },description:'Исследовательские поля штатной форматки ГОСТ 2.104-2006. Требуется frame_template_path.'},
     view_scale:{type:'number',enum:[0.5,1,2],description:'Исследовательский масштаб обоих видов. 0.5 соответствует 1:2, 1 — 1:1, 2 — 2:1.'},
     end_position_mm:{type:'array',items:{type:'number'},minItems:2,maxItems:2,description:'Точка привязки торцевого вида [X,Y] на листе A3 в мм. По умолчанию [280,155].'},
@@ -73,6 +78,11 @@ export const operations = [
   },[],[{args:{section_kind:'simple'}}],['TFlex.Model.Model3D.SimpleDrawingProjection.AddBody','TFlex.Model.Model3D.Section2DSection.Section2D','TFlex.Model.Model3D.ProjectionWithSection.ViewSection','TFlex.Model.Model2D.CircularDimension.SetDiametral'],['Режим end_diameter требует отдельной живой проверки на целевой версии T-FLEX.']),
   operation('regenerate_flange_drawing','Перестроить виды фланца','document','Перестроить обе нативные проекции листа фланца и проверить наличие контуров.',{},[],[],['TFlex.Model.Model3D.Projection.Regenerate']),
   operation('test_resize_cylinder','Изменить учебный цилиндр','test','Изменить диаметр и длину цилиндра в собственном учебном документе для проверки ассоциативности.',{target_ref:{...reference,description:'Свежая ссылка на цилиндр в собственном учебном документе, полученная из текущей ревизии.'},diameter_mm:positive('Новый диаметр цилиндра в мм.'),height_mm:positive('Новая полная длина симметричного цилиндра в мм.')},['target_ref','diameter_mm'],[],['TFlex.Model.Model3D.Cylinder.Diameter','TFlex.Model.Model3D.Cylinder.Height'],['Только исследовательский режим и документ текущего сеанса.']),
+  operation('test_resize_through_bore','Изменить отверстие учебной втулки','test','Изменить диаметр существующего сквозного отверстия в собственной учебной втулке Ø40 × 20 для проверки ассоциативности чертежа.',{
+    target_ref:{...operationReference,description:'Свежая ссылка на итоговое вычитание, созданное операцией hole.'},
+    tool_ref:{...operationReference,description:'Свежая ссылка на зависимый цилиндр, который вычитает это отверстие.'},
+    diameter_mm:{...positive('Новый диаметр отверстия в мм. Разница с текущим диаметром должна превышать 0.001 мм.'),exclusiveMaximum:40}
+  },['target_ref','tool_ref','diameter_mm'],[],['TFlex.Model.Model3D.BooleanOperation.FirstOperands','TFlex.Model.Model3D.BooleanOperation.SecondOperands','TFlex.Model.Model3D.BooleanOperation.OperandsArray.Operand.Operation','TFlex.Model.Model3D.Cylinder.Diameter','TFlex.Model.Document.ApplyChanges(Boolean)'],['Только исследовательский режим и тестовый документ текущего сеанса.','Требуется втулка с осью Z, центром (0,0,0) и единственным вычитанием двух цилиндров. Возвращает ссылку на существующее вычитание.']),
   operation('test_resize_fillet','Изменить учебное скругление','test','Изменить постоянный радиус верхнеуровневого скругления в собственном учебном документе.',{target_ref:{...reference,description:'Свежая ссылка на верхнеуровневое скругление собственного учебного документа.'},radius_mm:positive('Новый радиус учебного скругления в миллиметрах.')},['target_ref','radius_mm'],[],['TFlex.Model.Model3D.EdgeBlending.CommonAttrib'],['Только исследовательский режим; не проверено в T-FLEX.']),
   operation('create_block','Создать блок или куб','primitive','Создать точный прямоугольный параллелепипед. Для куба задать одинаковые размеры X, Y и Z.',{name,x_mm:positive('Полный размер по X, мм.'),y_mm:positive('Полный размер по Y, мм.'),z_mm:positive('Полный размер по Z, мм.'),center_mm:vector},['x_mm','y_mm','z_mm'],[{args:{x_mm:5,y_mm:5,z_mm:5,center_mm:[0,0,0],name:'Куб 5 мм'}}],['TFlex.Model.Model3D.Block','TFlex.Model.Model3D.Block.XSize','TFlex.Model.Model3D.Block.YSize','TFlex.Model.Model3D.Block.ZSize'],['Положение центра и поведение Symmetry необходимо подтвердить живыми измерениями на целевой версии.']),
   operation('create_cylinder','Создать цилиндр','primitive','Создать точный цилиндр с заданным диаметром, полной высотой, центром и осью.',{name,diameter_mm:positive('Диаметр, мм.'),height_mm:positive('Полная высота, мм.'),center_mm:vector,axis},['diameter_mm','height_mm'],[{args:{diameter_mm:2,height_mm:7,center_mm:[0,0,0],axis:'Z'}}],['TFlex.Model.Model3D.Cylinder','TFlex.Model.Model3D.Cylinder.Diameter','TFlex.Model.Model3D.Cylinder.Height','TFlex.Model.Model3D.TransformationGroup.AddMoveTransf','TFlex.Model.Model3D.TransformationGroup.AddRotateTransf']),
@@ -132,6 +142,7 @@ transform.construction_patterns.find(pattern=>pattern.id==='vertical_triangular_
 
 operations.find(o=>o.id==='create_spiral').status='experimental_unverified';
 operations.find(o=>o.id==='test_resize_cylinder').status='experimental_unverified';
+operations.find(o=>o.id==='test_resize_through_bore').status='experimental_unverified';
 operations.find(o=>o.id==='test_resize_fillet').status='experimental_unverified';
 const shaftSource=operations.find(o=>o.id==='create_flange_drawing').inputSchema.properties;
 const shaftDrawing=operation('create_shaft_drawing','Создать учебный чертёж вала','drawing',
@@ -257,10 +268,13 @@ export function validateOperation(id,args={}) {
     const expectedScale=({'0.5':'1:2','1':'1:1','2':'2:1'})[String(args.view_scale??1)];
     if(args.frame_fields.scale!==undefined&&args.frame_fields.scale.trim()!==expectedScale)throw new Error('FRAME_SCALE_MISMATCH: frame scale must match the projection scale');
     const {sheet_number,sheet_count}=args.frame_fields;
-    if((sheet_number!==undefined||sheet_count!==undefined)&&!args.frame_template_path)throw new Error('FRAME_TEMPLATE_REQUIRED');
+    if((sheet_number!==undefined||sheet_count!==undefined||args.frame_fields.suppress_auto_mass===true)&&!args.frame_template_path)throw new Error('FRAME_TEMPLATE_REQUIRED');
     if(sheet_number!==undefined&&sheet_count!==undefined&&sheet_number>sheet_count)throw new Error('FRAME_SHEET_NUMBER_EXCEEDS_COUNT');
   }
   if(id==='taper_face'&&args.angle_deg>=89)throw new Error('taper_face requires angle_deg below89');
+  if(id==='test_resize_through_bore'&&(args.target_ref.document_id!==args.tool_ref.document_id||
+    args.target_ref.revision!==args.tool_ref.revision||args.target_ref.id===args.tool_ref.id))
+    throw new Error('Test bore and cutter require distinct references in the same document revision');
   if(id==='create_helical_sweep')validateHelicalArgs(args);
   if(args.expected?.size_mm?.some(x=>x<0))throw new Error('args.expected.size_mm: nonnegative dimensions required');
   if(args.plane&&args.profile_workplane_ref)throw new Error('Choose plane or profile_workplane_ref, not both');

@@ -12,6 +12,39 @@ test('catalog exposes the drawing commands and rejects candidate-only dispatch',
   assert.throws(()=>validateOperation(id,{}),/UNKNOWN_OPERATION/);
  }
 });
+test('test bore schema requires separate fresh operation references and a bounded diameter',()=>{
+ const id='test_resize_through_bore';
+ const target_ref={document_id:'test-doc',revision:1,kind:'operation',id:10};
+ const tool_ref={...target_ref,id:11};
+ const args={target_ref,tool_ref,diameter_mm:24};
+ const operation=operations.find(definition=>definition.id===id);
+ assert.equal(operation?.status,'experimental_unverified');
+ assert.equal(operation.result_kind,'solid');
+ assert.deepEqual(validateOperation(id,args),args);
+ for(const diameter_mm of [0,40,Infinity])assert.throws(()=>validateOperation(id,{...args,diameter_mm}));
+ for(const cutter of [undefined,target_ref,{...tool_ref,kind:'face'},{...tool_ref,face_index:0},
+  {...tool_ref,revision:0},{...tool_ref,document_id:'other-doc'}])
+  assert.throws(()=>validateOperation(id,{...args,tool_ref:cutter}));
+ assert.throws(()=>validateOperation(id,{...args,height_mm:22}));
+ assert.doesNotThrow(()=>validateOperation('test_resize_cylinder',{target_ref,diameter_mm:24,height_mm:22}));
+});
+test('test bore measures the existing Boolean and its linked cutter inside the journaled native transaction',()=>{
+ const guarded=code.indexOf('if(operation=="test_resize_through_bore")');
+ const owner=code.indexOf('if(!ownedDocuments.TryGetValue(d,out creator)||creator!=owner)',guarded);
+ const resolved=code.indexOf('targetBefore=Resolve(targetReference)',owner);
+ const baseline=code.indexOf('rollbackBefore=CaptureRollbackSnapshot(',resolved);
+ const begin=code.indexOf('d.BeginChanges(',baseline);
+ const edit=code.indexOf('testBoreTool.Diameter=newTestBoreDiameter',begin);
+ const verified=code.indexOf('newTestBoreDiameter,testBoreEvidence,"before_commit"',edit);
+ const persisted=code.indexOf('Record(row);',verified);
+ const commit=code.indexOf('var end=d.EndChanges()',persisted);
+ assert.ok(guarded>=0&&owner>guarded&&resolved>owner&&baseline>resolved&&begin>baseline&&edit>begin&&
+  verified>edit&&persisted>verified&&commit>persisted);
+ assert.match(code.slice(edit,commit),/d\.ApplyChanges\(true\)[\s\S]*created=testBore;/);
+ assert.match(code,/second\.Operation\.ObjectId\.Equals\(cutter\.ObjectId\)/);
+ assert.match(code,/"bore_walls"\]=matchingWalls/);
+ assert.match(code,/if\(cylinder==null\|\|!cylinder\.TopLevel\)/);
+});
 test('cancel return alone never publishes legacy completed rollback',()=>{
  assert.ok(!code.includes('row["rollback"]="completed"'));
  assert.match(code,/row\["rollback"\]=proof.Verified\?"verified_against_snapshot":"unverified"/);

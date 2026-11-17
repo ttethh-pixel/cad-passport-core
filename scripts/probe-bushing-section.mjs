@@ -187,6 +187,16 @@ async function main([buildPidText, reopenPidText, outputDirectory, ...extra]) {
     return { creation: result ? 'created' : 'rejected_without_committed_change', reopened: 'not_tested' };
   }
 
+  async function checkHiddenAutoMass() {
+    if (process.env.TFLEX_TEST_HIDE_MASS !== '1') return;
+    const info = await call('tflex_drawing_frame_info', {page_name: sheet});
+    check(info.frames?.length === 1, 'Expected one title block');
+    const vars=info.frames[0].variables;
+    const value=name=>vars.find(variable=>variable.name===name);
+    check(value('$massa')?.text==='' && value('$mass_auto')?.text==='0' && value('massa_autovis')?.number===-10,
+      'The unknown automatic mass is not confirmed hidden');
+  }
+
   try {
     await record({ runId, buildPid, reopenPid, output });
     await client.initialize();
@@ -212,7 +222,8 @@ async function main([buildPidText, reopenPidText, outputDirectory, ...extra]) {
     const drawingArgs = { section_kind: 'simple', section_label: {text:'А-А', x_mm:-5, y_mm:50} };
     if (process.env.TFLEX_TEST_FRAME_PATH) Object.assign(drawingArgs, {
       frame_template_path: path.resolve(process.env.TFLEX_TEST_FRAME_PATH),
-      frame_fields: {designation:'УЧ.002',title:'Втулка учебная',scale:'1:1',format:'A3',sheet_number:1,sheet_count:1}
+      frame_fields: {designation:'УЧ.002',title:'Втулка учебная',scale:'1:1',format:'A3',sheet_number:1,sheet_count:1,
+        ...(process.env.TFLEX_TEST_HIDE_MASS==='1'?{suppress_auto_mass:true}:{})}
     });
     const created = await run('create_flange_drawing', drawingArgs);
     const initial = drawingViews(created.drawing_evidence);
@@ -229,6 +240,7 @@ async function main([buildPidText, reopenPidText, outputDirectory, ...extra]) {
     }, axialLines(initial.section, 20, 20));
 
     const before = (await run('regenerate_flange_drawing')).drawing_evidence;
+    await checkHiddenAutoMass();
     const beforeViews = drawingViews(before);
     for (const [key, outcome, nativeType, expected] of [
       ['end', diameter, 'CircularDimension', 20], ['end', outerDiameter, 'CircularDimension', 40], ['section', length, 'LinearDimension', 20]
@@ -250,6 +262,7 @@ async function main([buildPidText, reopenPidText, outputDirectory, ...extra]) {
     await connect(reopen);
     await run('open_document', { path: file });
     const after = (await run('regenerate_flange_drawing')).drawing_evidence;
+    await checkHiddenAutoMass();
     check(after.regenerated === true, 'Native regeneration after reopening did not report completion');
     const afterViews = drawingViews(after);
     await inspectBushing();

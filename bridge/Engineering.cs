@@ -100,7 +100,7 @@ namespace TflexCodexBridge {
         if(S(a,"secret")!=Secret||S(a,"instance_id")!=Instance)throw new InvalidOperationException("INSTANCE_MISMATCH");
         if(owner!=null&&owner!=S(a,"session_id"))throw new InvalidOperationException("SESSION_BUSY");
         owner=S(a,"session_id");if(String.IsNullOrEmpty(owner))throw new ArgumentException("session_id required");
-        return D("status","succeeded","instance_id",Instance,"session_id",owner,"pid",Process.GetCurrentProcess().Id,"documents",ListDocs(),"versions",VersionInfo(),"drawing_end_diameter_candidate",true,"drawing_view_position",true,"drawing_annotations_version",15);
+        return D("status","succeeded","instance_id",Instance,"session_id",owner,"pid",Process.GetCurrentProcess().Id,"documents",ListDocs(),"versions",VersionInfo(),"drawing_end_diameter_candidate",true,"drawing_view_position",true,"drawing_annotations_version",16,"test_resize_through_bore_candidate",true);
       }
       Auth(a);
       if(rollbackTransaction!=null)throw new InvalidOperationException("NATIVE_TRANSACTION_REENTRANT_CALL");
@@ -276,7 +276,7 @@ namespace TflexCodexBridge {
     static string ExpectedResultKind(string operation,ModelObject selected) {
       switch(operation) {
         case "create_document":case "open_document":case "save_document":case "close_test_document":case "activate_test_document":case "regenerate_document":case "create_flange_drawing":case "regenerate_flange_drawing":case "create_shaft_drawing":case "regenerate_shaft_drawing":case "add_section_linear_dimension":case "add_section_between_dimension":case "add_end_diameter_dimension":case "add_end_radial_dimension":case "add_section_angular_dimension":return "document";
-        case "create_block":case "create_cylinder":case "test_resize_cylinder":case "test_resize_fillet":case "create_cone":case "extrude":case "boolean":case "hole":
+        case "create_block":case "create_cylinder":case "test_resize_cylinder":case "test_resize_fillet":case "test_resize_through_bore":case "create_cone":case "extrude":case "boolean":case "hole":
         case "fillet_edges":case "chamfer_edges":case "create_spiral":
         case "create_sphere":case "create_torus":case "revolve_profile":case "sweep_profile":case "loft_profiles":case "create_helical_sweep":
         case "shell_body":case "cut_by_plane":case "taper_face":case "linear_array":case "mirror_operation":return "solid";
@@ -457,7 +457,17 @@ namespace TflexCodexBridge {
       Record(row);bool started=false,committed=false,regenerateEntered=false,regenerateReturned=false;
       bool requires2DEvidence=true,endChangesUnconfirmed=false;
       RollbackProof.Snapshot rollbackBefore=null;RollbackProof.Ownership transaction=null;var rollbackBindings=new List<RollbackBinding>();
+      BooleanOperation testBore=null;
+      Cylinder testBoreTool=null, testBoreStock=null;
+      double newTestBoreDiameter=0;
+      Dictionary<string,object> testBoreEvidence=null;
       try {
+      if(operation=="test_resize_through_bore") {
+        string creator;
+        if(!ownedDocuments.TryGetValue(d,out creator)||creator!=owner)throw new InvalidOperationException("TEST_DOCUMENT_NOT_OWNED");
+        if(Obj(args,"target_ref")==null||toolReference==null||S(targetReference,"kind")!="operation"||S(toolReference,"kind")!="operation")
+          throw new ArgumentException("The test bushing Boolean and cutter require operation references");
+      }
       // This cache exists only for this preflight, and is cleared before any mutation.
       var inputCache=new Dictionary<string,Dictionary<string,object>>();
       Func<Dictionary<string,object>,string,Dictionary<string,object>> measureInput=(reference,scope)=>
@@ -470,6 +480,21 @@ namespace TflexCodexBridge {
       toolMeasurement=toolBefore==null?null:measureInput(toolReference,"tool");
       if(targetMeasurement!=null)initialInputs.Add(targetMeasurement);if(toolMeasurement!=null)initialInputs.Add(toolMeasurement);
       scoped["target"]=D("before",targetMeasurement);scoped["tool"]=D("before",toolMeasurement);
+      if(operation=="test_resize_through_bore") {
+        testBore=targetBefore as BooleanOperation;
+        testBoreTool=toolBefore as Cylinder;
+        testBoreStock=RequireTestBushingStock(d,testBore,testBoreTool);
+        double oldDiameter=testBoreTool.Diameter.Value;
+        newTestBoreDiameter=Positive(args,"diameter_mm");
+        if(!(oldDiameter>0&&oldDiameter<40&&newTestBoreDiameter>0&&newTestBoreDiameter<40)||
+          Math.Abs(newTestBoreDiameter-oldDiameter)<=TestBushingTolerance)
+          throw new ArgumentException("The test bore diameter must be below 40 mm and differ from the current diameter by more than 0.001 mm");
+        testBoreEvidence=D("diameter_before_mm",oldDiameter,"diameter_requested_mm",newTestBoreDiameter,
+          "stock",MeasureTestBushingSolid(d,testBoreStock,40,20,0),
+          "cutter_before",MeasureTestBushingSolid(d,testBoreTool,oldDiameter,22,0),
+          "before",MeasureTestBushingSolid(d,testBore,40,20,oldDiameter));
+        row["test_bore_evidence"]=testBoreEvidence;
+      }
       if(operation=="boolean"&&args.ContainsKey("tool_refs")) {
         var measuredTools=new List<object>();foreach(Dictionary<string,object> reference in (IEnumerable)args["tool_refs"])measuredTools.Add(measureInput(reference,"tool"));initialInputs.AddRange(measuredTools);
         scoped["tools"]=D("before",measuredTools.ToArray());
@@ -547,6 +572,8 @@ namespace TflexCodexBridge {
               rollbackBindings.Add(new RollbackBinding {Reference=ownerReference,Object=Resolve(ownerReference),Measure=true});
             }
           }
+          if(testBoreStock!=null)
+            rollbackBindings.Add(new RollbackBinding {Reference=Ref(testBoreStock,"operation"),Object=testBoreStock,Measure=true});
           // Preserve object identity even for unselected context entries; matching IDs alone cannot prove restoration.
           var contextObjects=Document3D.GetOperations(d).Cast<ModelObject>().Concat(Document3D.GetProfiles(d)).Concat(Document3D.GetNodes3D(d)).Concat(Document3D.GetWorkplanes(d)).Concat(Document3D.GetPaths3D(d)).Concat(Document3D.GetLCSs(d));
           foreach(var value in contextObjects)rollbackBindings.Add(new RollbackBinding {Reference=Ref(value,ReferenceKind(value)),Object=value,Measure=false});
@@ -612,7 +639,16 @@ namespace TflexCodexBridge {
             if(Math.Abs(dimension.Value.Value-N(settings,"expected_deg"))>=0.001)
               throw new InvalidOperationException("ANGLE_VALUE_MISMATCH");
           }
-          else
+           else if(testBore!=null) {
+             testBoreTool.Diameter=newTestBoreDiameter;
+             var applied=d.ApplyChanges(true);
+             testBoreEvidence["native_apply_result"]=applied.ToString();
+             if(applied.ToString()!="OK")throw new InvalidOperationException("TEST_BORE_REGENERATION_FAILED");
+             VerifyTestBushingResize(d,testBore,testBoreStock,testBoreTool,newTestBoreDiameter,testBoreEvidence,"before_commit");
+             Record(row);
+             created=testBore;
+           }
+           else
             created=Build(d,operation,args,out generatedTool);
           // TFlexAPI.xml: Document.EndChanges closes the change block and returns the apply result.
           var end=d.EndChanges();started=false;endChangesUnconfirmed=true;
@@ -620,6 +656,10 @@ namespace TflexCodexBridge {
           committed=true;endChangesUnconfirmed=false;Touch(d);transaction.NativePhase=null;
         }
         row["status"]="succeeded";row["document_after"]=DocInfo(d);row["context"]=Context();row["before"]=before;row["measurement"]=Measure(d,null);
+         if(testBore!=null) {
+           VerifyTestBushingResize(d,testBore,testBoreStock,testBoreTool,newTestBoreDiameter,testBoreEvidence,"after_commit");
+           scoped["tool"]=D("before",toolMeasurement,"after",testBoreEvidence["cutter_after_commit"],"origin","existing_boolean_cutter");
+         }
         if(operation=="create_shaft_drawing"||operation=="regenerate_shaft_drawing") {
           var shaftViews=ShaftProjections(d);
           row["drawing_evidence"]=D("page_bounds_mm",new[]{shaftViews[0].Page.Left.Value,shaftViews[0].Page.Bottom.Value,shaftViews[0].Page.Right.Value,shaftViews[0].Page.Top.Value},"drawing_views",d.GetDrawingViews().Where(view=>view.Page!=null&&view.ShowPage!=null&&view.Page.ObjectId.Equals(shaftViews[0].Page.ObjectId)&&shaftViews.Any(projection=>projection.SourcePage!=null&&projection.SourcePage.ObjectId.Equals(view.ShowPage.ObjectId))).Select(view=>DrawingViewDiagnostic(view)).ToArray(),"views",shaftViews.Select(view=>D("name",view.Name,"outlines",new ProjectionOutlineArray(view).Length,"global_z_projection_length",ShaftAxisSpan(view),"bounds_in_sheet_mm",new[]{view.BoundRect.Left,view.BoundRect.Bottom,view.BoundRect.Right,view.BoundRect.Top},
@@ -799,6 +839,7 @@ namespace TflexCodexBridge {
         }
       } catch(Exception e) {
         row["error"]=D("type",e.GetType().Name,"message",e.Message);row["status"]=committed?"committed_unverified":"failed";
+         if(e.Data.Contains("test_bushing_measurement"))row["test_bushing_failed_measurement"]=e.Data["test_bushing_measurement"];
         if(e.Data.Contains("source_after_internal_regeneration")){row["error_code"]="SOURCE_GEOMETRY_INVALID_AFTER_INTERNAL_REGENERATION";row["source_after_internal_regeneration"]=e.Data["source_after_internal_regeneration"];}
         if(committed&&row.ContainsKey("model_evidence"))row["status"]="verification_failed"; // Preserve already measured model failure if later result inspection throws.
         if(regenerateEntered&&!regenerateReturned){row["status"]=GeometrySafety.RegenerationStatus(false,null);row["native_call_returned"]=false;row["partial_changes_possible"]=true;try{Touch(d);}catch(Exception touch){row["revision_error"]=touch.Message;}}
@@ -863,6 +904,67 @@ namespace TflexCodexBridge {
     static Cylinder Cylinder(Document d,double dia,double length,double[] center,string axis,string name) {
       var c=new Cylinder(d);c.Name=name;c.Diameter=dia;c.Height=length/2;c.Symmetry=true;Place(c,center,axis);return c;
     }
+    const double TestBushingTolerance=0.001;
+
+    static Cylinder RequireTestBushingStock(Document document,BooleanOperation bore,Cylinder cutter) {
+      // TFlexAPI3D.xml: BooleanOperation.FirstOperands, SecondOperands, and OperandsArray.Operand.Operation.
+      if(bore==null||cutter==null||!bore.TopLevel||cutter.TopLevel||!cutter.Symmetry||
+        bore.Function!=BooleanOperation.FunctionType.Subtract||bore.FirstOperands.Count!=1||bore.SecondOperands.Count!=1)
+        throw new ArgumentException("The test bushing requires a sole top-level Subtract with one cylindrical cutter");
+      var first=bore.FirstOperands[0];
+      var second=bore.SecondOperands[0];
+      var stock=first.Operation as Cylinder;
+      if(stock==null||stock.TopLevel||!stock.Symmetry||stock.ObjectId.Equals(cutter.ObjectId)||
+        second.Operation==null||!second.Operation.ObjectId.Equals(cutter.ObjectId)||first.KeepVisible||second.KeepVisible||
+        !String.Equals(cutter.Name,bore.Name+"_tool",StringComparison.Ordinal)||Document3D.GetOperations(document).Count()!=3)
+        throw new ArgumentException("The test bushing must consist of the existing hole Boolean and its two hidden cylinder operands");
+      return stock;
+    }
+
+    static bool MatchesTestBushingBounds(Dictionary<string,object> measurement,double radius,double halfHeight) {
+      var limits=new[]{radius,radius,halfHeight};
+      var min=measurement["min_mm"] as double[];
+      var max=measurement["max_mm"] as double[];
+      return min!=null&&max!=null&&Enumerable.Range(0,3).All(i=>
+        Math.Abs(min[i]+limits[i])<=TestBushingTolerance&&Math.Abs(max[i]-limits[i])<=TestBushingTolerance);
+    }
+
+    Dictionary<string,object> MeasureTestBushingSolid(Document document,Operation operation,double diameter,double height,double boreDiameter) {
+      var measurement=MeasureSelected(document,operation,Ref(operation,"operation"),"test_bushing");
+      double expectedVolume=Math.PI/4*(diameter*diameter-boreDiameter*boreDiameter)*height;
+      measurement["expected_volume_mm3"]=expectedVolume;
+      bool valid=(bool)measurement["valid"]&&Convert.ToInt32(measurement["body_count"])==1&&
+        MatchesTestBushingBounds(measurement,diameter/2,height/2)&&
+        Math.Abs(Convert.ToDouble(measurement["volume_mm3"])-expectedVolume)<=TestBushingTolerance;
+      if(valid&&boreDiameter>0) {
+        // TFlexAPI3D.xml: ModelFace.Surface and BaseCylinderSurface.Radius.
+        var matchingWalls=operation.Geometry.Solid.Cast<ModelBody>().Single().Faces.Cast<ModelFace>().Where(face=>
+          face.Valid&&face.Surface is BaseCylinderSurface).Select(face=>{
+          var surface=(BaseCylinderSurface)face.Surface;
+          var bounds=D("min_mm",null,"max_mm",null);
+          AddBounds(bounds,face.FindBoundBox());
+          return D("diameter_mm",surface.Radius*2000,"bounds",bounds);
+        }).Where(wall=>Math.Abs((double)wall["diameter_mm"]-boreDiameter)<=TestBushingTolerance&&
+          MatchesTestBushingBounds((Dictionary<string,object>)wall["bounds"],boreDiameter/2,height/2)).ToArray();
+        measurement["bore_walls"]=matchingWalls;
+        valid=matchingWalls.Length==1;
+      }
+      if(!valid) {
+        var error=new InvalidOperationException("TEST_BUSHING_GEOMETRY_MISMATCH");
+        error.Data["test_bushing_measurement"]=measurement;
+        throw error;
+      }
+      return measurement;
+    }
+
+    void VerifyTestBushingResize(Document document,BooleanOperation bore,Cylinder stock,Cylinder cutter,double diameter,
+      Dictionary<string,object> evidence,string phase) {
+      if(!RequireTestBushingStock(document,bore,cutter).ObjectId.Equals(stock.ObjectId))
+        throw new InvalidOperationException("TEST_BUSHING_STOCK_CHANGED");
+      evidence["cutter_"+phase]=MeasureTestBushingSolid(document,cutter,diameter,22,0);
+      evidence[phase]=MeasureTestBushingSolid(document,bore,40,20,diameter);
+    }
+
     Workplane ProfilePlane(Document d,Dictionary<string,object> a) {
       if(a.ContainsKey("profile_workplane_ref")) {
         if(a.ContainsKey("plane"))throw new ArgumentException("Choose plane OR profile_workplane_ref");
@@ -925,6 +1027,14 @@ namespace TflexCodexBridge {
       }
       if(fields.ContainsKey("sheet_number")&&fields.ContainsKey("sheet_count")&&N(fields,"sheet_number")>N(fields,"sheet_count"))
         throw new ArgumentException("FRAME_SHEET_NUMBER_EXCEEDS_COUNT");
+    }
+    static void SuppressUnverifiedFrameMass(TFlex.Model.Model2D.Fragment frame,Dictionary<string,object> fields) {
+      if(fields==null||!fields.ContainsKey("suppress_auto_mass")||!Convert.ToBoolean(fields["suppress_auto_mass"],CultureInfo.InvariantCulture))return;
+      if(!String.Equals(Path.GetFileName(frame.FilePath),"Конструкторский чертеж. Первый лист. ГОСТ 2.104-2006.grb",StringComparison.OrdinalIgnoreCase))throw new ArgumentException("FRAME_MASS_POLICY_UNSUPPORTED");
+      var variable=frame.GetVariableValue("$mass_auto",true);
+      if(variable==null||!variable.IsText||!variable.IsExternal)throw new InvalidOperationException("FRAME_MASS_POLICY_UNAVAILABLE");
+      // This is the template's display sentinel, not a physical mass value.
+      variable.TextValue="0";
     }
     static void CheckDrawingViewPlacement(Document document,Page page,Projection[] views) {
       var frames=document.GetFragments().Cast<TFlex.Model.Model2D.Fragment>().Where(fragment=>fragment.Page!=null&&fragment.Page.Name==page.Name).ToArray();
@@ -1005,7 +1115,8 @@ namespace TflexCodexBridge {
         var frame=new TFlex.Model.Model2D.Fragment(new FileLink(document,framePath,true)){Page=page};
         frame=frame.CreateObject() as TFlex.Model.Model2D.Fragment;if(frame==null)throw new InvalidOperationException("DRAWING_FRAME_CREATION_FAILED");
         var names=new Dictionary<string,string>{{"designation","$oboznach"},{"title","$naimen1"},{"material","$material1"},{"scale","$maschtab"},{"format","$format"},{"sheet_number","$list"},{"sheet_count","$listov"}};
-        if(fields!=null)foreach(var field in fields){string name;if(!names.TryGetValue(field.Key,out name))throw new ArgumentException("Unknown frame field");var variable=frame.GetVariableValue(name,true);if(variable==null||!variable.IsText||!variable.IsExternal)throw new InvalidOperationException("FRAME_FIELD_NOT_AVAILABLE: "+field.Key);variable.TextValue=Convert.ToString(field.Value,CultureInfo.InvariantCulture);}
+        if(fields!=null)foreach(var field in fields){if(field.Key=="suppress_auto_mass")continue;string name;if(!names.TryGetValue(field.Key,out name))throw new ArgumentException("Unknown frame field");var variable=frame.GetVariableValue(name,true);if(variable==null||!variable.IsText||!variable.IsExternal)throw new InvalidOperationException("FRAME_FIELD_NOT_AVAILABLE: "+field.Key);variable.TextValue=Convert.ToString(field.Value,CultureInfo.InvariantCulture);}
+        SuppressUnverifiedFrameMass(frame,fields);
       } else if(fields!=null)throw new ArgumentException("Frame template required");
       double scale=N(args,"view_scale",1);if(!new[]{0.5,1.0,2.0}.Contains(scale))throw new ArgumentException("Unsupported drawing scale");
       var end=new SimpleDrawingProjection(document,page);end.Name="Учебный вал — торец";end.SetViewType(ProjectionType.BottomProjection);
@@ -1042,12 +1153,14 @@ namespace TflexCodexBridge {
           if(fields!=null) {
             var fieldNames=new Dictionary<string,string>{{"designation","$oboznach"},{"title","$naimen1"},{"material","$material1"},{"scale","$maschtab"},{"format","$format"},{"sheet_number","$list"},{"sheet_count","$listov"}};
             foreach(var field in fields) {
+              if(field.Key=="suppress_auto_mass")continue;
               string variableName;
               if(!fieldNames.TryGetValue(field.Key,out variableName))throw new ArgumentException("Unknown frame field");
               var variable=frame.GetVariableValue(variableName,true);
               if(variable==null||!variable.IsText||!variable.IsExternal)throw new InvalidOperationException("FRAME_FIELD_NOT_AVAILABLE: "+field.Key);
               variable.TextValue=Convert.ToString(field.Value,CultureInfo.InvariantCulture);
             }
+            SuppressUnverifiedFrameMass(frame,fields);
           }
         }
         else if(Obj(args,"frame_fields")!=null)throw new ArgumentException("Frame template required");

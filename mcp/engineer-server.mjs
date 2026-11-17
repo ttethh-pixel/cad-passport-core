@@ -184,7 +184,13 @@ async function connect(pid){
     try{for(const line of (await readFile(path.join(folder,'client-journal.jsonl'),'utf8')).trim().split('\n')){if(line){const row=JSON.parse(line);records.set(row.operation_id,row);}}}catch(e){if(e.code!=='ENOENT')throw e;}
     for(const [id,row] of records)if(['running','outcome_unknown'].includes(row.status))unknown.add(id);
     const result=await post({action:'connect'},Number(process.env.TFLEX_CONNECT_TIMEOUT_MS||5000));
-    if(result?.status==='succeeded'){connection.drawingEndDiameterCandidate=result.drawing_end_diameter_candidate===true;connection.drawingViewPosition=result.drawing_view_position===true;connection.drawingAnnotationsVersion=result.drawing_annotations_version||0;try{configureDocsFromConnect(result);}catch{/* Documentation setup cannot fail a native connect. */}}
+    if(result?.status==='succeeded'){
+      connection.drawingEndDiameterCandidate=result.drawing_end_diameter_candidate===true;
+      connection.drawingViewPosition=result.drawing_view_position===true;
+      connection.drawingAnnotationsVersion=result.drawing_annotations_version||0;
+      connection.testResizeThroughBoreCandidate=result.test_resize_through_bore_candidate===true;
+      try{configureDocsFromConnect(result);}catch{/* Documentation setup cannot fail a native connect. */}
+    }
     return result;
   }catch(e){await unlink(lockPath).catch(()=>{});connection=null;lockPath=null;throw e;}
 }
@@ -242,12 +248,18 @@ async function run(args){
   if(!uuid.test(args.operation_id||''))throw Error('operation_id must be UUID v4');
   const values=validateOperation(args.id,args.args||{});
   if(describeOperation(args.id).status.startsWith("experimental")&&process.env.TFLEX_RESEARCH_MODE!=="1")throw Error("RESEARCH_MODE_REQUIRED: enable only in owned isolated test process");
+  if(args.id==='test_resize_through_bore'){
+    if(!connection)throw Error('NOT_CONNECTED');
+    if(!connection.testResizeThroughBoreCandidate)throw Error('BRIDGE_UPDATE_REQUIRED: installed bridge does not support test bushing bore changes');
+  }
   if(args.id==='create_shaft_drawing'&&values.sheet_format==='A4'){
     if(!connection)throw Error('NOT_CONNECTED');
     if(!(connection.drawingAnnotationsVersion>=15))throw Error('BRIDGE_UPDATE_REQUIRED: A4 shaft sheets require drawing annotations version 15 or newer');
   }
   if((values.frame_fields?.sheet_number!==undefined||values.frame_fields?.sheet_count!==undefined)&&connection&&connection.drawingAnnotationsVersion<14)
     throw Error('BRIDGE_UPDATE_REQUIRED: explicit drawing sheet numbering is unsupported');
+  if(values.frame_fields?.suppress_auto_mass===true&&(!connection||connection.drawingAnnotationsVersion<16))
+    throw Error('BRIDGE_UPDATE_REQUIRED: suppressing the template auto mass requires version 16');
   if(args.id==='test_resize_fillet'&&connection?.drawingAnnotationsVersion<12)
     throw Error('BRIDGE_UPDATE_REQUIRED: test fillet resizing is unsupported');
   if(['create_flange_drawing','regenerate_flange_drawing'].includes(args.id)&&connection&&connection.drawingAnnotationsVersion<13)

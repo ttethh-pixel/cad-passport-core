@@ -25,7 +25,7 @@ async function fixture(t, timeout = 1000) {
         res.writeHead(409); res.end(JSON.stringify({ error: 'SESSION_BUSY' })); return;
       }
       state.owner = args.session_id;
-      result = { status: 'succeeded', pid: process.pid, instance_id: 'test-instance', session_id: state.owner, documents: [], versions: state.versions, drawing_annotations_version: state.drawingAnnotationsVersion };
+      result = { status: 'succeeded', pid: process.pid, instance_id: 'test-instance', session_id: state.owner, documents: [], versions: state.versions, drawing_annotations_version: state.drawingAnnotationsVersion, test_resize_through_bore_candidate: state.testResizeThroughBoreCandidate };
     } else if (args.action === 'disconnect') {
       state.owner = null; result = { status: 'succeeded' };
     } else if (args.action === 'run' && args.id !== 'create_document' &&
@@ -150,6 +150,37 @@ test('experimental A4 shaft sheets require drawing annotations version 15 before
   assert.equal((await client.tool('tflex_run', request)).status, 'succeeded');
   assert.deepEqual(f.state.requests.find(row => row.operation_id === request.operation_id).args,
     {...args, side_position_mm: [105, 110], end_position_mm: [105, 205]});
+  assert.equal(f.state.mutations, 1);
+});
+
+test('test bore mutation requires research mode and explicit support from the connected bridge', async t => {
+  const f = await fixture(t);
+  const request = {
+    id: 'test_resize_through_bore', operation_id: randomUUID(), document_id: 'doc-1', expected_revision: 0,
+    args: {
+      target_ref: {document_id: 'doc-1', revision: 0, kind: 'operation', id: 10},
+      tool_ref: {document_id: 'doc-1', revision: 0, kind: 'operation', id: 11},
+      diameter_mm: 24
+    }
+  };
+  f.state.testResizeThroughBoreCandidate = true;
+  const normal = await f.create({TFLEX_RESEARCH_MODE: '0'});
+  await normal.tool('tflex_connect', {process_id: process.pid});
+  await assert.rejects(normal.tool('tflex_run', request), /RESEARCH_MODE_REQUIRED/);
+  await normal.tool('tflex_disconnect');
+
+  const research = await f.create({TFLEX_RESEARCH_MODE: '1'});
+  await assert.rejects(research.tool('tflex_run', request), /NOT_CONNECTED/);
+  f.state.testResizeThroughBoreCandidate = undefined;
+  await research.tool('tflex_connect', {process_id: process.pid});
+  await assert.rejects(research.tool('tflex_run', request), /BRIDGE_UPDATE_REQUIRED/);
+  assert.equal(f.state.mutations, 0);
+  await research.tool('tflex_disconnect');
+
+  f.state.testResizeThroughBoreCandidate = true;
+  await research.tool('tflex_connect', {process_id: process.pid});
+  assert.equal((await research.tool('tflex_run', request)).status, 'succeeded');
+  assert.deepEqual(f.state.requests.find(row => row.operation_id === request.operation_id).args, request.args);
   assert.equal(f.state.mutations, 1);
 });
 
