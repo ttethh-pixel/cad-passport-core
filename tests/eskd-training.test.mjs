@@ -4,6 +4,11 @@ import {call,tools} from '../mcp/engineer-server.mjs';
 import {describeOperation,validateOperation,validateValue} from '../mcp/catalog.mjs';
 import {checkShaftSheetBounds} from '../mcp/shaft-drawing-layout.mjs';
 
+test('section operation explains hatch contour evidence and its limits',()=>{
+  for(const id of ['create_flange_drawing','regenerate_flange_drawing'])
+    assert.match(describeOperation(id).result.drawing_evidence,/area_geometry_candidate/);
+});
+
 test('suppression of unconfirmed auto mass requires a frame and a boolean',()=>{
   for(const id of ['create_flange_drawing','create_shaft_drawing']) {
     assert.throws(()=>validateOperation(id,{frame_fields:{suppress_auto_mass:true}}),/FRAME_TEMPLATE_REQUIRED/);
