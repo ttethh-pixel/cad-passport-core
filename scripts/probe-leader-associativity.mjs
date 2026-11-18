@@ -88,7 +88,7 @@ function matchesCircle(bounds, diameter) {
   });
 }
 
-export function inspectDrawing(evidence, diameter, previous, expectedArrowOwnSize) {
+export function inspectDrawing(evidence, diameter, previous, expectedArrowOwnSize, expectedArrowType) {
   const endViews = evidence?.views?.filter(view => view.role === 'end_view') ?? [];
   const end = endViews[0];
   const circles = end?.contours?.filter(item => item.geometry_type === 'Circle' && item.service === false) ?? [];
@@ -120,6 +120,7 @@ export function inspectDrawing(evidence, diameter, previous, expectedArrowOwnSiz
     ...(expectedArrowOwnSize !== undefined && {
       arrow_own_size: note?.arrow_own_size > 0 && near(note.arrow_own_size, expectedArrowOwnSize),
     }),
+    ...(expectedArrowType !== undefined && {arrow_type: note?.arrow_type === expectedArrowType}),
     shelf_offset_from_arrow: sameVector(shelfOffset, [leaderSettings.offset_x_mm, leaderSettings.offset_y_mm]),
     ...(previous && {
       arrow_direction_preserved: Boolean(arrowDirection && sameVector(previous.arrow_direction, arrowDirection)),
@@ -129,7 +130,7 @@ export function inspectDrawing(evidence, diameter, previous, expectedArrowOwnSiz
   };
   return {expected_diameter_mm: diameter, projection_page: end?.source_page, circle_bounds_in_projection_mm: circles.map(item => item.bounds),
     note, arrow_radius_mm: radius, arrow_radial_displacement_mm: radialDisplacement,
-    expected_arrow_own_size: expectedArrowOwnSize,
+    expected_arrow_own_size: expectedArrowOwnSize, expected_arrow_type: expectedArrowType,
     shelf_offset_from_arrow_mm: shelfOffset, shelf_displacement_mm: shelfDisplacement,
     arrow_direction: arrowDirection, mapped_basis: basis,
     arrow_point_on_sheet_candidate_mm: mapToSheet(arrow, basis), shelf_point_on_sheet_candidate_mm: mapToSheet(shelf, basis), checks};
@@ -153,7 +154,12 @@ async function main(args) {
   const pid = Number(pidText);
   check(args.length === 2 && Number.isSafeInteger(pid) && pid > 0 && output, usage);
   const endLeader = createLeaderSettings(process.env[arrowOwnSizeEnvironmentVariable]);
+  const summary = await runLeaderProbe(pid, output, endLeader);
+  console.log(JSON.stringify(summary, null, 2));
+  if (summary.failed_checks.length) process.exitCode = 1;
+}
 
+export async function runLeaderProbe(pid, output, endLeader, expectedInstance) {
   const runId = randomUUID();
   const directory = path.resolve(output, `leader-associativity-${runId}`);
   await mkdir(path.dirname(directory), {recursive: true});
@@ -239,6 +245,7 @@ async function main(args) {
     const {instances} = await call('tflex_discover_instances');
     const target = instances.find(item => item.pid === pid && item.reachable);
     check(target?.instance_id, `Dedicated CAD PID ${pid} is not reachable`);
+    check(!expectedInstance || target.instance_id === expectedInstance, 'CAD lifetime changed between test documents');
     const connection = await call('tflex_connect', {process_id: pid});
     instance = connection.instance_id;
     check(connection.pid === pid && instance === target.instance_id, 'CAD lifetime changed after discovery');
@@ -247,6 +254,8 @@ async function main(args) {
       connection.drawing_end_diameter_candidate === true, 'The installed bridge lacks the required drawing support');
     check(endLeader.arrow_own_size === undefined || connection.drawing_annotations_version >= 22,
       `${arrowOwnSizeEnvironmentVariable} requires bridge drawing annotations version 22 or newer`);
+    check(endLeader.arrow_type === undefined || connection.drawing_annotations_version >= 23,
+      'An explicit leader arrow type requires bridge drawing annotations version 23 or newer');
 
     await run('create_document');
     await run('activate_test_document');
@@ -258,7 +267,7 @@ async function main(args) {
 
     const drawing = await run('create_flange_drawing', {section_kind: 'simple', view_scale: 1,
       end_position_mm: endPosition, section_position_mm: sectionPosition, end_leader: endLeader});
-    const before = inspectDrawing(drawing.drawing_evidence, originalDiameter, undefined, endLeader.arrow_own_size);
+    const before = inspectDrawing(drawing.drawing_evidence, originalDiameter, undefined, endLeader.arrow_own_size, endLeader.arrow_type);
     await record({phase: 'before_resize', drawing: before, model: created.measurement});
     const baselinePdf = await exportPdf('baseline.pdf');
     const baseline = await save('baseline-38.grb');
@@ -274,7 +283,7 @@ async function main(args) {
     const rebuilt = await run('regenerate_flange_drawing');
     check(rebuilt.drawing_evidence?.regenerated === true, 'Drawing regeneration after resize was not confirmed');
     const rebuiltModel = verifyCylinder(rebuilt, updatedDiameter, 'Rebuilt model', targetRef.id);
-    const after = inspectDrawing(rebuilt.drawing_evidence, updatedDiameter, before, endLeader.arrow_own_size);
+    const after = inspectDrawing(rebuilt.drawing_evidence, updatedDiameter, before, endLeader.arrow_own_size, endLeader.arrow_type);
     await record({phase: 'after_rebuild', drawing: after, model: rebuiltModel.measurement});
     const updatedPdf = await exportPdf('updated.pdf');
     const updated = await save('updated-48.grb');
@@ -288,7 +297,7 @@ async function main(args) {
     const reopened = await run('regenerate_flange_drawing');
     check(reopened.drawing_evidence?.regenerated === true, 'Drawing regeneration after reopening was not confirmed');
     const reopenedModel = verifyCylinder(reopened, updatedDiameter, 'Reopened and rebuilt model');
-    const afterReopen = inspectDrawing(reopened.drawing_evidence, updatedDiameter, after, endLeader.arrow_own_size);
+    const afterReopen = inspectDrawing(reopened.drawing_evidence, updatedDiameter, after, endLeader.arrow_own_size, endLeader.arrow_type);
     await record({phase: 'after_reopen', drawing: afterReopen, model: reopenedModel.measurement});
     const reopenedPdf = await exportPdf('reopened.pdf');
 
@@ -309,8 +318,7 @@ async function main(args) {
       files: {baseline: baseline.artifact, updated: updated.artifact, reopenedCopy: reopenedCopy.artifact, baselinePdf, updatedPdf, reopenedPdf},
       printed_appearance: 'pending_visual_review', limitations};
     await record({phase: 'finished', ...summary});
-    console.log(JSON.stringify(summary, null, 2));
-    if (failedChecks.length) process.exitCode = 1;
+    return summary;
   } catch (error) {
     await record({phase: 'stopped', error: error.message, pending_request: pending, pinned_document: context?.document});
     throw new Error(`${error.message}. Journal: ${journalPath}${pending ? `. Inspect operation ${pending.operation_id} before retrying` : ''}`);

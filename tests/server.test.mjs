@@ -396,6 +396,40 @@ test('explicit leader arrow size requires the updated bridge while previous requ
     [end_leader, explicit]);
 });
 
+test('leader arrow type trials require research mode and bridge version 23', async t => {
+  const f = await fixture(t);
+  await installStockFrame(f, 'Program');
+  f.state.drawingEndDiameterCandidate = true;
+  f.state.drawingAnnotationsVersion = 23;
+  const endLeader = {diameter_mm: 38, center_x_mm: 0, center_y_mm: 0,
+    text: 'Контур', angle_deg: 45, offset_x_mm: 30, offset_y_mm: 20};
+  const run = (client, arrowType) => client.tool('tflex_run', {id: 'create_flange_drawing',
+    operation_id: randomUUID(), document_id: 'doc-1', expected_revision: f.state.mutations,
+    args: {end_leader: {...endLeader, arrow_type: arrowType}}});
+
+  const regular = await f.create({TFLEX_RESEARCH_MODE: '0'});
+  await regular.tool('tflex_connect', {process_id: process.pid});
+  await assert.rejects(run(regular, 3), /RESEARCH_MODE_REQUIRED/);
+  await regular.tool('tflex_disconnect');
+
+  const research = await f.create({TFLEX_RESEARCH_MODE: '1'});
+  f.state.drawingAnnotationsVersion = 22;
+  await research.tool('tflex_connect', {process_id: process.pid});
+  await assert.rejects(run(research, 3), /version 23/);
+  await research.tool('tflex_disconnect');
+
+  f.state.drawingAnnotationsVersion = 23;
+  await research.tool('tflex_connect', {process_id: process.pid});
+  for (const invalid of [-2, 1, 2, 4, 3.5, '3', null, true]) {
+    await assert.rejects(run(research, invalid), /arrow_type/);
+  }
+  assert.equal(f.state.requests.filter(row => row.action === 'run').length, 0);
+  for (const arrowType of [-1, 0, 3]) {
+    assert.equal((await run(research, arrowType)).status, 'succeeded');
+  }
+  assert.deepEqual(f.state.requests.filter(row => row.action === 'run').map(row => row.args.end_leader.arrow_type), [-1, 0, 3]);
+});
+
 test('end-view linear dimension with unknown 2D rollback blocks the next mutation',async t=>{
   const f=await fixture(t), client=await f.create({TFLEX_RESEARCH_MODE:'1'});
   f.state.drawingAnnotationsVersion=17;

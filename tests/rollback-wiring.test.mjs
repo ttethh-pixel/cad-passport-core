@@ -92,6 +92,17 @@ test('geometry guards preserve whole-model health and preflight revision before 
  assert.match(code,/inputCache.Clear\(\);measureInput=null/);
  assert.match(code,/REVISION_MISMATCH_AFTER_PREFLIGHT/);
 });
+test('drawing creation validates the template and duplicate sheet before native changes',()=>{
+ const mutation=code.slice(code.indexOf('Dictionary<string,object> Mutate('));
+ const begin=mutation.indexOf('d.BeginChanges(');
+ assert.ok(begin>=0);
+ const preflight=mutation.slice(0,begin);
+ assert.match(preflight,/pageName=isShaft\?ShaftSheetName:FlangeSheetName/);
+ assert.match(preflight,/drawingFramePath=DrawingFrameTemplate\.ValidateCreation\(S\(args,"frame_template_path"\),\s*d\.GetPages\(\)\.Any\(page=>page\.Name==pageName\)\)/);
+ const build=mutation.slice(begin,mutation.indexOf('d.EndChanges()',begin));
+ assert.match(build,/ShaftDrawing\([^;]+,drawingSheetFormat,drawingFramePath\)/);
+ assert.match(build,/FlangeDrawing\([^;]+,drawingFramePath\)/);
+});
 test('durable baseline precedes native transaction and rebind uses stored baseline only',()=>{
  const bind=code.indexOf('Object=Resolve(reference),Measure=true'),baseline=code.indexOf('rollbackBefore=CaptureRollbackSnapshot('),persist=code.indexOf('Record(row); // The actual restoration baseline',baseline),begin=code.indexOf('d.BeginChanges("Tflex Assistant:',persist);
  assert.ok(bind>=0&&baseline>bind&&persist>baseline&&begin>persist);

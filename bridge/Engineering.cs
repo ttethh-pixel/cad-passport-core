@@ -100,7 +100,7 @@ namespace TflexCodexBridge {
         if(S(a,"secret")!=Secret||S(a,"instance_id")!=Instance)throw new InvalidOperationException("INSTANCE_MISMATCH");
         if(owner!=null&&owner!=S(a,"session_id"))throw new InvalidOperationException("SESSION_BUSY");
         owner=S(a,"session_id");if(String.IsNullOrEmpty(owner))throw new ArgumentException("session_id required");
-        return D("status","succeeded","instance_id",Instance,"session_id",owner,"pid",Process.GetCurrentProcess().Id,"documents",ListDocs(),"versions",VersionInfo(),"drawing_end_diameter_candidate",true,"drawing_view_position",true,"drawing_annotations_version",22,"test_resize_through_bore_candidate",true,"drawing_area_geometry_candidate",true,"flange_dimension_layout_diagnostic",true);
+        return D("status","succeeded","instance_id",Instance,"session_id",owner,"pid",Process.GetCurrentProcess().Id,"documents",ListDocs(),"versions",VersionInfo(),"drawing_end_diameter_candidate",true,"drawing_view_position",true,"drawing_annotations_version",23,"test_resize_through_bore_candidate",true,"drawing_area_geometry_candidate",true,"flange_dimension_layout_diagnostic",true);
       }
       Auth(a);
       if(rollbackTransaction!=null)throw new InvalidOperationException("NATIVE_TRANSACTION_REENTRANT_CALL");
@@ -466,16 +466,34 @@ namespace TflexCodexBridge {
       ProjectionOutline endLinearOutline=null;
       TFlex.Model.Model2D.LinearDimension endLinearDimension=null;
       Dictionary<string,object> endLinearSettings=null,endLinearEvidence=null;
+      string drawingSheetFormat=null,drawingFramePath=null;
       try {
       if(operation=="create_shaft_drawing"||operation=="create_flange_drawing") {
         var frameFields=Obj(args,"frame_fields");
         if(frameFields!=null&&frameFields.ContainsKey("suppress_auto_mass")&&Convert.ToBoolean(frameFields["suppress_auto_mass"],CultureInfo.InvariantCulture)&&
           !DrawingFrameTemplate.IsStockFirstSheet(S(args,"frame_template_path")))
           throw new ArgumentException("FRAME_MASS_POLICY_UNSUPPORTED");
+        bool isShaft=operation=="create_shaft_drawing";
+        drawingSheetFormat=isShaft?(S(args,"sheet_format")??"A3"):"A3";
+        if(drawingSheetFormat!="A3"&&drawingSheetFormat!="A4")throw new ArgumentException("DRAWING_FORMAT_UNSUPPORTED");
+        CheckFrameLabels(args,drawingSheetFormat);
+        string pageName=isShaft?ShaftSheetName:FlangeSheetName;
+        // Invalid paths and existing sheets can be rejected without starting a 2D change block.
+        drawingFramePath=DrawingFrameTemplate.ValidateCreation(S(args,"frame_template_path"),
+          d.GetPages().Any(page=>page.Name==pageName));
       }
       if(operation=="create_flange_drawing") {
         var leaderSettings=Obj(args,"end_leader");
         if(leaderSettings!=null&&leaderSettings.ContainsKey("arrow_own_size"))Positive(leaderSettings,"arrow_own_size");
+        object arrowType;
+        if(leaderSettings!=null&&leaderSettings.TryGetValue("arrow_type",out arrowType)) {
+          if(!Object.Equals(arrowType,-1)&&!Object.Equals(arrowType,0)&&!Object.Equals(arrowType,3))
+            throw new ArgumentException("LEADER_ARROW_TYPE_UNSUPPORTED: expected a research value -1, 0 or 3");
+          string creator;
+          if(!ownedDocuments.TryGetValue(d,out creator)||creator!=owner||
+             !Object.ReferenceEquals(TFlex.Application.ActiveDocument,d)||TFlex.Application.Documents.Cast<Document>().Count()!=1)
+            throw new InvalidOperationException("LEADER_ARROW_TYPE_REQUIRES_ISOLATED_OWNED_DOCUMENT");
+        }
       }
       if(operation=="test_resize_through_bore") {
         string creator;
@@ -614,9 +632,9 @@ namespace TflexCodexBridge {
           transaction.NativePhase="build";
           d.BeginChanges("Tflex Assistant: "+operation);started=true;
           if(operation=="create_shaft_drawing"||operation=="regenerate_shaft_drawing")
-            ShaftDrawing(d,operation=="create_shaft_drawing",args);
+            ShaftDrawing(d,operation=="create_shaft_drawing",args,drawingSheetFormat,drawingFramePath);
           else if(operation=="create_flange_drawing"||operation=="regenerate_flange_drawing")
-            FlangeDrawing(d,operation=="create_flange_drawing",S(args,"section_kind")??"aligned",Obj(args,"end_diameter"),Obj(args,"section_linear"),Obj(args,"section_between"),Obj(args,"end_leader"),args);
+            FlangeDrawing(d,operation=="create_flange_drawing",S(args,"section_kind")??"aligned",Obj(args,"end_diameter"),Obj(args,"section_linear"),Obj(args,"section_between"),Obj(args,"end_leader"),args,drawingFramePath);
           else if(operation=="add_section_linear_dimension") {
             var section=FlangeProjections(d).OfType<ProjectionWithSection>().Single();
             var existing=FindSectionLine(section,Obj(args,"section_linear"));
@@ -1295,13 +1313,8 @@ namespace TflexCodexBridge {
         if(error!=null)throw new InvalidOperationException(error);
       }
     }
-    void ShaftDrawing(Document document,bool create,Dictionary<string,object> args) {
+    void ShaftDrawing(Document document,bool create,Dictionary<string,object> args,string sheetFormat,string framePath) {
       if(!create) { var views=ShaftProjections(document);foreach(var view in views)view.Regenerate(true);if(document.ApplyChanges(true).ToString()!="OK")throw new InvalidOperationException("SHAFT_VIEWS_REGEN_FAILED");CheckDrawingViewPlacement(document,views[0].Page,views);CheckShaftProjectionLayout(views);CheckShaftDimensionPlacement(document,views);return; }
-      string sheetFormat=S(args,"sheet_format")??"A3";
-      if(sheetFormat!="A3"&&sheetFormat!="A4")throw new ArgumentException("DRAWING_FORMAT_UNSUPPORTED");
-      CheckFrameLabels(args,sheetFormat);
-      string framePath=DrawingFrameTemplate.ValidatePath(S(args,"frame_template_path"));
-      if(document.GetPages().Cast<Page>().Any(existing=>existing.Name==ShaftSheetName))throw new InvalidOperationException("DRAWING_SHEET_ALREADY_EXISTS");
       var bodies=Document3D.GetOperations(document).Where(op=>op.TopLevel).ToArray();
       if(bodies.Length!=1||!(bodies[0] is Cylinder))throw new InvalidOperationException("SHAFT_REQUIRES_ONE_CYLINDER");
       var page=new Page(document,PageType.Normal);page.Name=ShaftSheetName;page.Left=0;page.Bottom=0;page.Right=sheetFormat=="A4"?210:420;page.Top=297;
@@ -1327,13 +1340,9 @@ namespace TflexCodexBridge {
       CheckShaftDimensionPlacement(document,new Projection[]{end,side});
     }
     const string FlangeSheetName="ПС 28.00.009 — Торцевой вид и разрез";
-    void FlangeDrawing(Document document,bool create,string sectionKind,Dictionary<string,object> endDiameter,Dictionary<string,object> sectionLinear,Dictionary<string,object> sectionBetween,Dictionary<string,object> endLeader,Dictionary<string,object> args) {
+    void FlangeDrawing(Document document,bool create,string sectionKind,Dictionary<string,object> endDiameter,Dictionary<string,object> sectionLinear,Dictionary<string,object> sectionBetween,Dictionary<string,object> endLeader,Dictionary<string,object> args,string framePath) {
       if(create) {
-        CheckFrameLabels(args,"A3");
-        string framePath=DrawingFrameTemplate.ValidatePath(S(args,"frame_template_path"));
         if(sectionKind!="simple"&&sectionKind!="aligned")throw new ArgumentException("Expected simple or aligned section.");
-        if(document.GetPages().Cast<Page>().Any(existing=>existing.Name==FlangeSheetName))
-          throw new InvalidOperationException("DRAWING_SHEET_ALREADY_EXISTS");
         var bodies=Document3D.GetOperations(document).Where(op=>op.TopLevel).ToArray();
         if(bodies.Length!=1)throw new InvalidOperationException("DRAWING_REQUIRES_ONE_TOP_LEVEL_OPERATION");
         var page=new Page(document,PageType.Normal);
@@ -1469,6 +1478,8 @@ namespace TflexCodexBridge {
       note.TextOnLeader=S(settings,"text");
       note.SetArrowCircle(matches[0],new Parameter(Math.Cos(angle)),new Parameter(Math.Sin(angle)));
       note.SetLeaderFirstPoint(new Parameter(N(settings,"offset_x_mm")),new Parameter(N(settings,"offset_y_mm")));
+      // TFlexAPI.xml: LeaderNote.ArrowType documents -1 for drawing without an arrow. Other trial values have no documented shape.
+      if(settings.ContainsKey("arrow_type"))note.ArrowType=(int)settings["arrow_type"];
       if(settings.ContainsKey("arrow_own_size"))note.ArrowOwnSize=N(settings,"arrow_own_size");
       note=note.CreateObject() as TFlex.Model.Model2D.LeaderNote;
       if(note==null||document.ApplyChanges(true).ToString()!="OK"||!note.DependsOn(matches[0]))

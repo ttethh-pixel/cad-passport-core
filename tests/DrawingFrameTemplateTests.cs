@@ -3,9 +3,9 @@ using System.IO;
 using TflexCodexBridge;
 
 static class DrawingFrameTemplateTests {
-  static void ExpectRejection<T>(string message,string path) where T:Exception {
+  static void ExpectRejection<T>(string message,string path,bool sheetExists=false) where T:Exception {
     try {
-      DrawingFrameTemplate.ValidatePath(path);
+      DrawingFrameTemplate.ValidateCreation(path,sheetExists);
     } catch(T error) {
       if(error.Message==message)return;
       throw;
@@ -20,7 +20,9 @@ static class DrawingFrameTemplateTests {
     const string currentEdition="Конструкторский чертеж. Первый лист. ГОСТ Р 2.104-2023.grb";
     const string invalidPath="Existing absolute GRB frame template path required";
     const string unknownTemplate="DRAWING_FRAME_BOUNDS_UNKNOWN";
-    if(DrawingFrameTemplate.ValidatePath(null)!=null)throw new InvalidOperationException("Omitted template should be accepted");
+    const string duplicateSheet="DRAWING_SHEET_ALREADY_EXISTS";
+    if(DrawingFrameTemplate.ValidateCreation(null,false)!=null)throw new InvalidOperationException("Omitted template should be accepted");
+    ExpectRejection<InvalidOperationException>(duplicateSheet,null,true);
     ExpectRejection<ArgumentException>(invalidPath,firstSheet);
     ExpectRejection<ArgumentException>(invalidPath,@"C:"+firstSheet);
     ExpectRejection<ArgumentException>(invalidPath,@"\"+firstSheet);
@@ -33,8 +35,10 @@ static class DrawingFrameTemplateTests {
       // Only the path and filename are validated before CAD opens the file.
       foreach(var name in names)File.WriteAllText(Path.Combine(directory,name),String.Empty);
       var validPath=Path.Combine(directory,names[0]);
-      if(DrawingFrameTemplate.ValidatePath(validPath)!=validPath)throw new InvalidOperationException("Expected the supplied template path");
+      if(DrawingFrameTemplate.ValidateCreation(validPath,false)!=validPath)throw new InvalidOperationException("Expected the supplied template path");
+      ExpectRejection<InvalidOperationException>(duplicateSheet,validPath,true);
       ExpectRejection<InvalidOperationException>(unknownTemplate,Path.Combine(directory,laterSheet));
+      ExpectRejection<InvalidOperationException>(unknownTemplate,Path.Combine(directory,laterSheet),true);
       ExpectRejection<InvalidOperationException>(unknownTemplate,Path.Combine(directory,previousEdition));
       ExpectRejection<InvalidOperationException>(unknownTemplate,Path.Combine(directory,currentEdition));
       ExpectRejection<ArgumentException>(invalidPath,Path.Combine(directory,"format.txt"));

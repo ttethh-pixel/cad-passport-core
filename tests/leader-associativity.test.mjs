@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createLeaderSettings, inspectDrawing } from '../scripts/probe-leader-associativity.mjs';
+import { getArrowTipCrop } from '../scripts/probe-leader-arrow-types.mjs';
 
 const page = 'Проекция_1';
 const sheet = 'ПС 28.00.009 — Торцевой вид и разрез';
@@ -79,4 +80,26 @@ test('a configured arrow size is checked against its own native value at each st
     const afterReopen = inspectDrawing(reopenedDrawing, 48, after, size);
     assert.equal(afterReopen.checks.arrow_own_size, false);
   }
+});
+
+test('an explicitly selected arrow type requires the matching numeric native value', () => {
+  const evidence = drawingEvidence(original);
+  assert.equal(Object.hasOwn(inspectDrawing(evidence, 38).checks, 'arrow_type'), false);
+  for (const value of [-1, 0, 3]) {
+    evidence.leaders[0].arrow_type = value;
+    assert.equal(inspectDrawing(evidence, 38, undefined, undefined, value).checks.arrow_type, true);
+  }
+  for (const value of [-1, 0, '3', 'unknown', undefined]) {
+    evidence.leaders[0].arrow_type = value;
+    assert.equal(inspectDrawing(evidence, 38, undefined, undefined, 3).checks.arrow_type, false);
+  }
+});
+
+test('the A3 PDF crop is centered at the reported arrow tip in page coordinates', () => {
+  const pdfInfo = 'Pages:           1\r\nPage rot:        0\r\nMediaBox:            0.00     0.00  1190.55   841.89\r\n';
+  const point = [313.765834472425, 199.659649062936];
+  assert.deepEqual(getArrowTipCrop(pdfInfo, point), {x: 7175, y: 2063, size: 473});
+  assert.throws(() => getArrowTipCrop(pdfInfo.replace('0\r\nMediaBox', '90\r\nMediaBox'), point), /unrotated/);
+  assert.throws(() => getArrowTipCrop(pdfInfo.replace('1190.55', '600.00'), point), /landscape A3/);
+  assert.throws(() => getArrowTipCrop(pdfInfo, [419, 199]), /room for a 20 mm crop/);
 });

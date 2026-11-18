@@ -9,7 +9,13 @@ namespace TflexCodexBridge {
       return String.Equals(Path.GetFileName(path),FirstSheetName,StringComparison.OrdinalIgnoreCase);
     }
 
-    internal static string ValidatePath(string path) {
+    internal static string ValidateCreation(string path,bool sheetExists) {
+      string framePath=ValidatePath(path);
+      if(sheetExists)throw new InvalidOperationException("DRAWING_SHEET_ALREADY_EXISTS");
+      return framePath;
+    }
+
+    static string ValidatePath(string path) {
       if(path==null)return null;
       // A path with only a drive or a leading separator still depends on the process directory or drive.
       var root=Path.GetPathRoot(path);
