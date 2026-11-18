@@ -50,6 +50,7 @@
   <ItemGroup>
     <Compile Include="BridgePlugin.cs" />
     <Compile Include="Engineering.cs" />
+    <Compile Include="DrawingLayoutGeometry.cs" />
     <Compile Include="GeometrySafety.cs" />
     <Compile Include="RollbackProof.cs" />
     <Compile Include="HelicalGeometry.cs" />

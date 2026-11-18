@@ -13,6 +13,7 @@ const size = [10.5, 8, 6];
 const selector = {mid_x_mm: 0, mid_y_mm: size[1] / 2, length_mm: size[0], offset_mm: -10};
 const expectedSheet = [0, 0, 420, 297];
 const expectedFrame = [20, 5, 415, 292];
+const expectedTitleBlock = [230, 5, 415, 60];
 const frameName = 'Конструкторский чертеж. Первый лист. ГОСТ 2.104-2006.grb';
 const frameFields = {designation: 'УЧ.004', title: 'Проба рамки А3', format: 'A3', scale: '1:1',
   sheet_number: 1, sheet_count: 1, suppress_auto_mass: true};
@@ -48,6 +49,24 @@ function verifyLayout(layout, dimensionId) {
   const [frameLeft, frameBottom, frameRight, frameTop] = expectedFrame;
   check(left >= frameLeft && bottom >= frameBottom && right <= frameRight && top <= frameTop,
     'The transformed candidate bounds extend beyond the nominal frame');
+
+  if (!Object.hasOwn(layout, 'title_block_bounds_candidate')) return 'bridge_fields_unavailable';
+  const titleBlock = layout.title_block_bounds_candidate;
+  check(titleBlock?.status === 'candidate_unverified' && titleBlock.basis === 'nominal_stock_a3_title_block' &&
+    usableRectangle(titleBlock.bounds_mm) &&
+    titleBlock.bounds_mm.every((value, index) => Math.abs(value - expectedTitleBlock[index]) < 0.001),
+  'Expected nominal A3 title block bounds');
+  check(dimension.title_block_placement === 'candidate_clear', 'Expected the dimension to clear the nominal title block');
+  check(layout.views?.length === 2 && layout.views.map(view => view.role).sort().join(',') === 'end_view,section',
+    'Expected the end view and section');
+  for (const view of layout.views) {
+    check(view.sheet_bounds_candidate?.status === 'candidate_unverified' &&
+      usableRectangle(view.sheet_bounds_candidate.bounds_mm) &&
+      view.sheet_placement === 'candidate_inside' && view.frame_placement === 'candidate_inside' &&
+      view.title_block_placement === 'candidate_clear',
+    'Unexpected nominal placement for ' + view.role);
+  }
+  return 'candidate_checks_passed';
 }
 
 async function fileEvidence(file) {
@@ -188,7 +207,7 @@ async function main(args) {
       'The diagnostic read a different CAD lifetime or document');
     check(diagnostic.revision_read_start === report.revision_before && diagnostic.revision_read_end === report.revision_before &&
       report.revision_after === report.revision_before, 'The document revision changed during the diagnostic');
-    verifyLayout(diagnostic, binding.dimension_id);
+    report.view_and_title_block_check = verifyLayout(diagnostic, binding.dimension_id);
 
     const pdf = path.join(directory, 'flange-frame-layout.pdf');
     report.pdf_export = requireSuccess('tflex_export_drawing_pdf',

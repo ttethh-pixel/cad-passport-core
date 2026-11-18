@@ -1077,14 +1077,15 @@ namespace TflexCodexBridge {
       } catch(Exception error) {return D("status","unavailable","error",error.Message);}
     }
     // TFlexAPI.xml: Object2D.Page, Object2D.BoundRect, DrawingView.Page, DrawingView.ShowPage,
-    // DrawingView.Transformation and AffineMap.ToWCS.
-    static Dictionary<string,object> AnnotationBoundsCandidate(Document document,Page sheet,TFlex.Model.Model2D.Dimension dimension) {
+    // DrawingView.Visible/Clipping/Transformation and AffineMap.ToWCS.
+    static Dictionary<string,object> AnnotationBoundsCandidate(Document document,Page sheet,TFlex.Model.Model2D.Dimension dimension,bool requireUnclippedView=false) {
       if(dimension.Page==null)return D("status","page_unknown");
       var rect=dimension.BoundRect;double[] values={rect.Left,rect.Bottom,rect.Right,rect.Top};
-      if(values.Any(value=>Double.IsNaN(value)||Double.IsInfinity(value))||rect.Left>=rect.Right||rect.Bottom>=rect.Top)return D("status","bounds_invalid");
+      if(!DrawingLayoutGeometry.IsUsableRectangle(values))return D("status","bounds_invalid");
       if(dimension.Page.ObjectId.Equals(sheet.ObjectId))return D("status","sheet_page","bounds_mm",values);
       var matches=document.GetDrawingViews().Where(view=>view.Page!=null&&view.ShowPage!=null&&view.Page.ObjectId.Equals(sheet.ObjectId)&&view.ShowPage.ObjectId.Equals(dimension.Page.ObjectId)).ToArray();
       if(matches.Length!=1)return D("status","view_mapping_ambiguous","matches",matches.Length);
+      if(requireUnclippedView&&(!matches[0].Visible||matches[0].Clipping))return D("status","view_hidden_or_clipped");
       double[] xs={rect.Left,rect.Left,rect.Right,rect.Right},ys={rect.Bottom,rect.Top,rect.Bottom,rect.Top};
       using(var map=matches[0].Transformation)for(int i=0;i<4;i++)map.ToWCS(ref xs[i],ref ys[i]);
       if(xs.Concat(ys).Any(value=>Double.IsNaN(value)||Double.IsInfinity(value))||xs.Min()>=xs.Max()||ys.Min()>=ys.Max())return D("status","transform_invalid");
@@ -1097,14 +1098,19 @@ namespace TflexCodexBridge {
       var pages=document.GetPages().Where(page=>page.Name==FlangeSheetName).ToArray();
       if(pages.Length!=1)throw new InvalidOperationException(pages.Length==0?"DRAWING_PAGE_NOT_FOUND":"DRAWING_PAGE_AMBIGUOUS");
       var sheet=pages[0];
-      var projectionPages=FlangeProjections(document).Select(view=>view.SourcePage)
+      var projections=FlangeProjections(document);
+      var projectionPages=projections.Select(view=>view.SourcePage)
         .Where(page=>page!=null).Select(page=>page.ObjectId).ToArray();
       var drawingViewPages=document.GetDrawingViews().Where(view=>view.Page!=null&&view.Page.ObjectId.Equals(sheet.ObjectId))
         .Select(view=>view.ShowPage).Where(page=>page!=null).Select(page=>page.ObjectId).ToArray();
       double[] sheetBounds={sheet.Left.Value,sheet.Bottom.Value,sheet.Right.Value,sheet.Top.Value};
-      if(sheetBounds.Any(value=>Double.IsNaN(value)||Double.IsInfinity(value))||sheetBounds[0]>=sheetBounds[2]||sheetBounds[1]>=sheetBounds[3])sheetBounds=null;
+      if(!DrawingLayoutGeometry.IsUsableRectangle(sheetBounds))sheetBounds=null;
       var frame=FlangeFrameBoundsCandidate(document,sheet,sheetBounds);
       var frameBounds=frame.ContainsKey("bounds_mm")?(double[])frame["bounds_mm"]:null;
+      var titleBlockBounds=DrawingLayoutGeometry.NominalTitleBlock(frameBounds);
+      var titleBlock=titleBlockBounds==null?D("status","unknown","reason","frame_bounds_unavailable"):
+        D("status","candidate_unverified","basis","nominal_stock_a3_title_block","bounds_mm",titleBlockBounds);
+      var views=projections.Select(view=>FlangeViewPlacement(view,sheetBounds,frameBounds,titleBlockBounds)).ToArray();
       var dimensions=new List<object>();
       int excluded=0;
       foreach(TFlex.Model.Model2D.Dimension dimension in document.GetDimensions()) {
@@ -1113,14 +1119,15 @@ namespace TflexCodexBridge {
         bool onProjection=page!=null&&projectionPages.Contains(page.ObjectId);
         if(page!=null&&!onSheet&&!onProjection&&!drawingViewPages.Contains(page.ObjectId)){excluded++;continue;}
         Dictionary<string,object> candidate;
-        try{candidate=AnnotationBoundsCandidate(document,sheet,dimension);}
+        try{candidate=AnnotationBoundsCandidate(document,sheet,dimension,true);}
         catch(Exception error){candidate=D("status","bounds_unavailable","error",error.GetType().Name);}
         var bounds=candidate.ContainsKey("bounds_mm")?(double[])candidate["bounds_mm"]:null;
         dimensions.Add(D("object_id",dimension.ObjectId.ToString(),"native_type",dimension.GetType().Name,"page",page==null?null:page.Name,
           "membership",onSheet?"sheet_page":page==null?"unknown":onProjection?"projection_page":"drawing_view_page",
           "sheet_bounds_candidate",candidate,
           "sheet_placement",RectanglePlacement(sheetBounds,bounds,onSheet),
-          "frame_placement",RectanglePlacement(frameBounds,bounds,false)));
+          "frame_placement",RectanglePlacement(frameBounds,bounds,false),
+          "title_block_placement",DrawingLayoutGeometry.TitleBlockPlacement(titleBlockBounds,bounds)));
       }
       string sheetName=sheet.Name;
       bool sameDocument=Object.ReferenceEquals(document,Require());
@@ -1128,8 +1135,23 @@ namespace TflexCodexBridge {
       if(!sameDocument||revisionStart!=revisionEnd)throw new InvalidOperationException("DRAWING_LAYOUT_DOCUMENT_CHANGED");
       return D("status","succeeded","instance_id",Instance,"document_id",documents[document],
         "revision_read_start",revisionStart,"revision_read_end",revisionEnd,"page_name",sheetName,
-        "sheet_bounds_mm",sheetBounds,"frame_bounds_candidate",frame,"dimensions",dimensions,"excluded_other_page_count",excluded,
+        "sheet_bounds_mm",sheetBounds,"frame_bounds_candidate",frame,"title_block_bounds_candidate",titleBlock,
+        "views",views,"dimensions",dimensions,"excluded_other_page_count",excluded,
         "leaders","not_checked","labels","not_checked","collisions","not_checked");
+    }
+    static Dictionary<string,object> FlangeViewPlacement(Projection view,double[] sheetBounds,double[] frameBounds,double[] titleBlockBounds) {
+      // TFlexAPI3D.xml: Projection.BoundRect and Projection.Page.
+      Dictionary<string,object> candidate;double[] bounds=null;
+      try {
+        var rect=view.BoundRect;var values=new[]{rect.Left,rect.Bottom,rect.Right,rect.Top};
+        if(DrawingLayoutGeometry.IsUsableRectangle(values)) {
+          bounds=values;candidate=D("status","candidate_unverified","bounds_mm",bounds);
+        } else candidate=D("status","bounds_invalid");
+      } catch(Exception error) {candidate=D("status","bounds_unavailable","error",error.GetType().Name);}
+      return D("object_id",view.ObjectId.ToString(),"native_type",view.GetType().Name,"role",view is ProjectionWithSection?"section":"end_view",
+        "sheet_bounds_candidate",candidate,"sheet_placement",RectanglePlacement(sheetBounds,bounds,false),
+        "frame_placement",RectanglePlacement(frameBounds,bounds,false),
+        "title_block_placement",DrawingLayoutGeometry.TitleBlockPlacement(titleBlockBounds,bounds));
     }
     static string RectanglePlacement(double[] container,double[] bounds,bool confirmed) {
       if(container==null||bounds==null)return "unknown";

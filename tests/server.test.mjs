@@ -81,7 +81,7 @@ test('drawing read tools cannot override their bridge action', async t => {
   assert.equal(f.state.mutations,0);
 });
 
-test('flange dimension layout uses the pinned read action and preserves provisional evidence', async t => {
+test('flange layout uses the pinned read action and preserves provisional evidence', async t => {
   const f = await fixture(t), client = await f.create();
   const name = 'tflex_inspect_flange_dimension_layout';
   const {tools} = await client.request('tools/list');
@@ -96,11 +96,16 @@ test('flange dimension layout uses the pinned read action and preserves provisio
   f.state.flangeDimensionLayoutDiagnostic = true;
   f.state.flangeLayout = {
     status: 'succeeded', document_id: 'doc-1', revision_read_start: 0, revision_read_end: 0,
-    frame_bounds_candidate: {status: 'unknown', reason: 'no_sheet_fragment'},
+    frame_bounds_candidate: {status: 'candidate_unverified', bounds_mm: [20, 5, 415, 292]},
+    title_block_bounds_candidate: {status: 'candidate_unverified', bounds_mm: [230, 5, 415, 60]},
+    views: [
+      {role: 'end_view', sheet_placement: 'candidate_inside', frame_placement: 'candidate_inside', title_block_placement: 'candidate_clear'},
+      {role: 'section', sheet_placement: 'candidate_inside', frame_placement: 'candidate_inside', title_block_placement: 'candidate_overlap'}
+    ],
     dimensions: [
-      {membership: 'sheet_page', sheet_placement: 'outside', frame_placement: 'unknown'},
-      {membership: 'projection_page', sheet_placement: 'candidate_outside', frame_placement: 'unknown'},
-      {membership: 'unknown', sheet_placement: 'unknown', frame_placement: 'unknown'}
+      {object_id:'d1',sheet_bounds_candidate:{status:'sheet_page',bounds_mm:[1,1,10,10]},membership: 'sheet_page', sheet_placement: 'outside', frame_placement: 'candidate_outside', title_block_placement: 'candidate_clear'},
+      {object_id:'d2',sheet_bounds_candidate:{status:'candidate_unverified',bounds_mm:[5,5,15,15]},membership: 'projection_page', sheet_placement: 'candidate_inside', frame_placement: 'candidate_inside', title_block_placement: 'candidate_overlap'},
+      {object_id:'d3',sheet_bounds_candidate:{status:'page_unknown'},membership: 'unknown', sheet_placement: 'unknown', frame_placement: 'unknown', title_block_placement: 'unknown'}
     ], leaders: 'not_checked'
   };
   await client.tool('tflex_connect', {process_id: process.pid});
@@ -108,7 +113,12 @@ test('flange dimension layout uses the pinned read action and preserves provisio
   const result = await client.tool(name, {
     action: 'run', id: 'create_document', operation_id: randomUUID(), document_id: 'doc-other', path: 'C:/test/out.grb'
   });
-  assert.deepEqual(result, f.state.flangeLayout);
+  const {dimension_bounds_overlap,...evidence}=result;
+  assert.deepEqual(evidence, f.state.flangeLayout);
+  assert.equal(dimension_bounds_overlap.status,'preliminary');
+  assert.equal(dimension_bounds_overlap.checked_pair_count,1);
+  assert.deepEqual(dimension_bounds_overlap.candidate_overlaps[0].object_ids,['d1','d2']);
+  assert.equal(dimension_bounds_overlap.unassessed_dimensions.length,1);
   const {instance_id, secret, session_id, ...request} = f.state.requests.at(-1);
   assert.equal(instance_id, 'test-instance');
   assert.equal(secret, 'test-secret');
