@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import {getCoverage,coverageToolDefinition} from './coverage.mjs';
 import {getEskdTraining,checkEskdFlange} from './eskd-training.mjs';
+import {checkDrawingRequirements} from './drawing-requirements.mjs';
 import {checkDrawingLayout,suggestDrawingLayout} from './drawing-layout.mjs';
 import {checkDimensionBoundsOverlaps} from './dimension-bounds-overlaps.mjs';
 import {inspectInstanceJournal} from './journal-inspection.mjs';
@@ -48,6 +49,10 @@ const tools=[
   },['sheet','views']),
   tool('tflex_get_eskd_training','Получить учебный эталон ЕСКД для фланца.',{topic:text}),
   tool('tflex_check_eskd_flange','Проверить учёт требований учебного чертежа.',{reviews:{type:'array',maxItems:27,items:{...object,required:['id','state','evidence'],properties:{id:text,state:{type:'string',enum:['checked','unresolved','model_gap']},evidence:text}}}},['reviews']),
+  tool('tflex_check_drawing_requirements','Сверить независимый перечень требований чертежа с источниками и проверками. Пустой перечень не подтверждает полноту; training_draft не означает соответствие ЕСКД или выпуск.',{
+    requirements:{type:'array',maxItems:500,items:{...object,required:['id','kind','description'],properties:{id:text,kind:{type:'string',enum:['geometry','manufacturing','sheet']},description:text,source:{...object,properties:{kind:{type:'string',enum:['user_instruction','approved_drawing','approved_specification','model_measurement']},reference:text,locator:text}}}}},
+    reviews:{type:'array',maxItems:500,items:{...object,required:['id','state'],properties:{id:text,state:{type:'string',enum:['checked','unresolved']},evidence:text}}}
+  }),
   tool('tflex_analyze_drawing','Разобрать локальный JPG/PNG/BMP без CAD. Возвращает фрагменты и кандидатов OCR в координатах исходного листа. Для проверки выноски вызовите tflex_drawing_fragment.',{
     image_path:text,mode:{type:'string',enum:['sheet','tiles']},engine:{type:'string',enum:['auto','windows','tesseract']}
   },['image_path']),
@@ -336,6 +341,7 @@ async function call(name,a={}){
   if(name==='tflex_open_drawing_view')return post({...a,action:'open_drawing_view'});
   if(name==='tflex_get_eskd_training')return getEskdTraining(a.topic);
   if(name==='tflex_check_eskd_flange')return checkEskdFlange(a);
+  if(name==='tflex_check_drawing_requirements')return checkDrawingRequirements(a);
   if(name==='tflex_prepare_basic_metric_thread')return {status:'succeeded',preparation:prepareBasicMetricThread(a)};
   if(name==='tflex_inspect_thread'){validateThreadInspectionSpec(a.spec);return post({...a,action:'inspect_thread'});}
   if(name==='tflex_inspect_helix'){validateHelicalArgs(a.construction);return post({...a,action:'inspect_helix'});}

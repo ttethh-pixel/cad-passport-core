@@ -27,7 +27,10 @@ test('automatic review skips crops for complete views and targets ambiguous dime
     diameter:{status:'confirmed',value:8,source_box:[65,60,6,9]}
   }};
   const request={...body,features:[hole],passport:{views,steps,gaps:[]}};
-  assert.equal(auditPassport(sheet,request).automatic_review.mode,'ready');
+  const ready=auditPassport(sheet,request).automatic_review;
+  assert.equal(ready.mode,'ready');
+  assert.equal(ready.independent_requirements_review,'required');
+  assert.match(ready.scope,/does not establish completeness/);
   hole.parameters.diameter.status='ambiguous';
   const report=auditPassport(sheet,request).automatic_review;
   assert.equal(report.mode,'targeted');

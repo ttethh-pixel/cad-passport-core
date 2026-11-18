@@ -71,6 +71,22 @@ test('drawing PDF export and frame inspection forward the selected sheet', async
   assert.ok(f.state.requests.some(x=>x.action==='drawing_frame_info'&&x.page_name==='Лист 1'));
 });
 
+test('independent drawing requirements remain open when a listed feature has no source or review', async t => {
+  const f=await fixture(t), client=await f.create();
+  const name='tflex_check_drawing_requirements';
+  const empty=await client.tool(name,{});
+  assert.equal(empty.disposition,'training_draft');
+  assert.equal(empty.complete_for_listed_requirements,false);
+  const result=await client.tool(name,{requirements:[
+    {id:'bore',kind:'geometry',description:'Сквозное отверстие'},
+    {id:'material',kind:'manufacturing',description:'Материал',source:{kind:'model_measurement',reference:'document revision 1',locator:'body'}}
+  ],reviews:[]});
+  assert.ok(result.issues.some(x=>x.id==='bore'&&x.reason==='missing_source'));
+  assert.ok(result.issues.some(x=>x.id==='bore'&&x.reason==='not_reviewed'));
+  assert.ok(result.issues.some(x=>x.id==='material'&&x.reason==='ineligible_source'));
+  assert.equal(f.state.requests.length,0);
+});
+
 test('drawing read tools cannot override their bridge action', async t => {
   const f=await fixture(t), client=await f.create();
   await client.tool('tflex_connect',{process_id:process.pid});

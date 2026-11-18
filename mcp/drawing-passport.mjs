@@ -83,7 +83,9 @@ function planReview(sheet,audit,regions) {
     targets.length ? 'targeted' : unresolved_without_region.length ? 'clarify' :
       audit.needs_review ? 'review_records' : 'ready';
   return {mode,targets:targets.slice(0,3),remaining_regions:Math.max(0,targets.length-3),
-    unresolved_without_region, open_issues:issues.length};
+    unresolved_without_region, open_issues:issues.length,
+    scope:'Only supplied features and detected marks; ready does not establish completeness of the drawing.',
+    independent_requirements_review:'required'};
 }
 
 export class DrawingPassports {
