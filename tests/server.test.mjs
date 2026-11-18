@@ -35,7 +35,7 @@ async function fixture(t, timeout = 1000) {
       rows.set(args.operation_id, result);
     } else if (args.action === 'run') {
       state.mutations++;
-      result = { status: state.returned, operation_id: args.operation_id, request_hash: args.request_hash, context: { document: { document_id: 'doc-1', revision: state.mutations } } };
+      result = { status: state.returned, operation_id: args.operation_id, request_hash: args.request_hash, context: { document: { document_id: 'doc-1', revision: state.mutations } }, ...state.runEvidence };
       rows.set(args.operation_id, result);
       if (state.delay) await new Promise(resolve => setTimeout(resolve, state.delay));
     } else if (args.action === 'edges') result = {status:'succeeded',edges:state.edges};
@@ -150,6 +150,59 @@ test('either mass-suppression flag value is blocked on older bridges before muta
     assert.ok(!f.state.requests.some(row=>row.operation_id===request.operation_id));
   }
   assert.equal(f.state.mutations,0);
+});
+
+test('end-view linear dimensions require research mode and version 17 and preserve native evidence', async t => {
+  const f=await fixture(t);
+  const args={end_linear:{mid_x_mm:0,mid_y_mm:20,length_mm:40,offset_mm:-8}};
+  const request={id:'add_end_linear_dimension',operation_id:randomUUID(),document_id:'doc-1',expected_revision:0,args};
+  const defaultClient=await f.create({TFLEX_RESEARCH_MODE:'0'});
+  await assert.rejects(defaultClient.tool('tflex_run',request),/RESEARCH_MODE_REQUIRED/);
+
+  const researchClient=await f.create({TFLEX_RESEARCH_MODE:'1'});
+  await assert.rejects(researchClient.tool('tflex_run',request),/NOT_CONNECTED/);
+  f.state.drawingAnnotationsVersion=16;
+  await researchClient.tool('tflex_connect',{process_id:process.pid});
+  await assert.rejects(researchClient.tool('tflex_run',request),/BRIDGE_UPDATE_REQUIRED/);
+  assert.equal(f.state.requests.some(row=>row.action==='run'),false);
+  await researchClient.tool('tflex_disconnect');
+
+  f.state.drawingAnnotationsVersion=17;
+  await researchClient.tool('tflex_connect',{process_id:process.pid});
+  for(const pin of [{document_id:'another-doc'},{expected_revision:1}]) {
+    const mismatched={...request,...pin,operation_id:randomUUID()};
+    const result=await researchClient.request('tools/call',{name:'tflex_run',arguments:mismatched});
+    assert.equal(result.isError,true);
+    assert.equal(payload(result).error.code,'REVISION_MISMATCH');
+  }
+  assert.equal(f.state.mutations,0);
+
+  const end_linear={view_role:'end_view',verified:true,value_mm:40,linked_to_outline:true};
+  f.state.runEvidence={drawing_evidence:{end_linear},result_evidence:{expected_kind:'document',verified:true,end_linear}};
+  const result=await researchClient.tool('tflex_run',request);
+  assert.equal(result.status,'succeeded');
+  assert.deepEqual(result.drawing_evidence.end_linear,end_linear);
+  assert.deepEqual(result.result_evidence.end_linear,end_linear);
+  const forwarded=f.state.requests.find(row=>row.operation_id===request.operation_id);
+  assert.equal(forwarded.document_id,request.document_id);
+  assert.equal(forwarded.expected_revision,request.expected_revision);
+  assert.deepEqual(forwarded.args,args);
+});
+
+test('end-view linear dimension with unknown 2D rollback blocks the next mutation',async t=>{
+  const f=await fixture(t), client=await f.create({TFLEX_RESEARCH_MODE:'1'});
+  f.state.drawingAnnotationsVersion=17;
+  f.state.returned='outcome_unknown';
+  f.state.runEvidence={partial_changes_possible:true,rollback_proof:{verified:false,reason:'2d_state_not_measured'}};
+  await client.tool('tflex_connect',{process_id:process.pid});
+  const request={id:'add_end_linear_dimension',operation_id:randomUUID(),document_id:'doc-1',expected_revision:0,
+    args:{end_linear:{mid_x_mm:0,mid_y_mm:20,length_mm:40}}};
+  const result=await client.request('tools/call',{name:'tflex_run',arguments:request});
+  assert.equal(result.isError,true);
+  assert.equal(payload(result).status,'outcome_unknown');
+  assert.deepEqual(payload(result).rollback_proof,f.state.runEvidence.rollback_proof);
+  await assert.rejects(client.tool('tflex_run',{...request,operation_id:randomUUID(),expected_revision:1}),/OUTCOME_UNKNOWN/);
+  assert.equal(f.state.mutations,1);
 });
 
 test('experimental A4 shaft sheets require drawing annotations version 15 before mutation', async t => {

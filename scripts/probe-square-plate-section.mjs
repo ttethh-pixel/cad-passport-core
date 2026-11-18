@@ -7,17 +7,17 @@ import { promisify } from 'node:util';
 import { McpClient, payload } from '../tests/mcp-client.mjs';
 import { checkBushingHatch } from './bushing-hatch-oracle.mjs';
 
-const usage = 'Usage: node scripts/probe-square-plate-section.mjs <build-pid> <reopen-pid> <output-directory> <A3-frame.grb> [--try-width]';
+const usage = 'Usage: node scripts/probe-square-plate-section.mjs <build-pid> <reopen-pid> <output-directory> <A3-frame.grb> [--try-width] [--try-end-width]';
 const plan = {
   body: 'Centered 40 × 40 × 20 mm block with a centered Ø20 through bore along world Z',
   end_view: 'BottomProjection along Z; four 40 mm edges and a centered Ø20 circle',
   section: 'Straight vertical cutting trace through the bore; the section local X is the 20 mm thickness, and local Y is the 40 mm width',
   hatch: 'Exactly two 20 × 10 mm rectangular contours in section coordinates, at y=-20…-10 and y=10…20, at scale 1:1',
-  dimensions: 'Native linked Ø20 on the end view and thickness 20 on the section. --try-width also attempts a linked section width of 40.',
+  dimensions: 'Native linked Ø20 on the end view and thickness 20 on the section. --try-width adds section width 40; --try-end-width adds the independent end-view width 40.',
   sheet: 'A3 landscape, 420 × 297 mm, first-sheet title block, scale 1:1, automatic mass hidden',
   persistence: 'Save the dimensioned baseline before testing width 40. Save the result to a separate GRB, close it in the build CAD, and independently reopen and regenerate in a second CAD lifetime',
   unknowns: [
-    'The supported dimension operations do not add a second independent 40 mm dimension to the end view. Both square sides are checked from projections.',
+    'The second independent 40 mm dimension on the end view is experimental and is only attempted with --try-end-width.',
     'Section endpoint ordering is determined by CAD. A width selector may be rejected even when both source outlines are unique. An unproven 2D rollback stops the run.',
     'The A–A label is explicit text. Readability, placement, drawing conventions, and frame/annotation collisions require visual review of the PDF and PNG.',
   ],
@@ -107,12 +107,13 @@ function checkSameContours(before, after) {
   }
 }
 
-function checkDimensions(evidence, views, widthCreated) {
+function checkDimensions(evidence, views, widthCreated, endWidthCreated) {
   const expected = [
     {label: 'Ø20', view: views.end, type: 'CircularDimension', value: 20, links: 1},
     {label: 'thickness 20', view: views.section, type: 'LinearDimension', value: 20, links: 1},
   ];
   if (widthCreated) expected.push({label: 'width 40', view: views.section, type: 'LinearDimension', value: 40, links: 2});
+  if (endWidthCreated) expected.push({label: 'end width 40', view: views.end, type: 'LinearDimension', value: 40, links: 1});
   check(evidence.dimensions?.length === expected.length, 'Unexpected count of native dimensions');
   return Object.fromEntries(expected.map(({label, view, type, value, links}) => {
     const matches = evidence.dimensions.filter(dimension => dimension.page === view.source_page &&
@@ -149,11 +150,11 @@ async function main(args) {
     console.log(JSON.stringify(plan, null, 2));
     return;
   }
-  const [buildPidText, reopenPidText, outputDirectory, frameArg, widthFlag] = args;
-  const tryWidth = widthFlag === '--try-width';
+  const [buildPidText, reopenPidText, outputDirectory, frameArg, ...flags] = args;
+  const tryWidth = flags.includes('--try-width'), tryEndWidth = flags.includes('--try-end-width');
   const buildPid = Number(buildPidText);
   const reopenPid = Number(reopenPidText);
-  check((args.length === 4 || args.length === 5 && tryWidth) && Number.isSafeInteger(buildPid) && buildPid > 0 && Number.isSafeInteger(reopenPid) &&
+  check(flags.every(flag=>['--try-width','--try-end-width'].includes(flag))&&new Set(flags).size===flags.length && Number.isSafeInteger(buildPid) && buildPid > 0 && Number.isSafeInteger(reopenPid) &&
     reopenPid > 0 && buildPid !== reopenPid && outputDirectory && frameArg, usage);
   const frame = path.resolve(frameArg);
   check(path.extname(frame).toLowerCase() === '.grb' && (await stat(frame)).isFile(), 'Expected an installed A3 GRB frame');
@@ -198,7 +199,7 @@ async function main(args) {
     instance = result.instance_id;
     check(Array.isArray(result.documents) && result.documents.length === 0,
       `Dedicated CAD PID ${identity.pid} must have no open documents at connection`);
-    check(result.drawing_annotations_version >= 16 && result.drawing_end_diameter_candidate === true &&
+    check(result.drawing_annotations_version >= (tryEndWidth?17:16) && result.drawing_end_diameter_candidate === true &&
       result.drawing_area_geometry_candidate === true, 'Installed bridge lacks the required drawing and hatch diagnostics');
   }
 
@@ -263,12 +264,12 @@ async function main(args) {
     return {...expected, $massa: mass, $mass_auto: automaticMass, massa_autovis: automaticMassVisibility};
   }
 
-  async function readDrawing(initial, widthCreated) {
+  async function readDrawing(initial, widthCreated, endWidthCreated=false) {
     const {drawing_evidence: evidence} = await run('regenerate_flange_drawing');
     check(evidence?.regenerated === true, 'Native regeneration was not confirmed');
     const views = checkViews(evidence);
     checkSameContours(initial, views);
-    const dimensions = checkDimensions(evidence, views, widthCreated);
+    const dimensions = checkDimensions(evidence, views, widthCreated, endWidthCreated);
     return {hatch: views.hatch, dimensions, frame: await checkFrame()};
   }
 
@@ -306,7 +307,7 @@ async function main(args) {
       section_label: {text: 'А-А', x_mm: -5, y_mm: 50}, frame_template_path: frame, frame_fields: frameFields});
     const initial = checkViews(created.drawing_evidence);
     await run('add_end_diameter_dimension', {end_diameter: {diameter_mm: 20, center_x_mm: 0, center_y_mm: 0,
-      angle_deg: 45, offset_mm: 10}});
+      angle_deg: 160, offset_mm: 30}});
     await run('add_section_linear_dimension', {section_linear: {mid_x_mm: 0, mid_y_mm: 20, length_mm: 20, offset_mm: -10}});
     await readDrawing(initial, false);
     await run('save_document', {path: baseline});
@@ -322,7 +323,12 @@ async function main(args) {
       }});
       widthAttempt = {first_end: false, second_end: false, operation_id: result.operation_id, status: 'created'};
     }
-    const before = await readDrawing(initial, tryWidth);
+    let endWidthAttempt;
+    if(tryEndWidth) {
+      const result=await run('add_end_linear_dimension',{end_linear:{mid_x_mm:0,mid_y_mm:20,length_mm:40,offset_mm:-40}});
+      endWidthAttempt={operation_id:result.operation_id,status:'created'};
+    }
+    const before = await readDrawing(initial, tryWidth, tryEndWidth);
     const createdExports = await exportSheet('created');
     await run('save_document', {path: file});
     const saved = await fileEvidence(file);
@@ -336,14 +342,14 @@ async function main(args) {
     await connect(reopen);
     await run('open_document', {path: file});
     const reopenedModel = await inspectPlate();
-    const after = await readDrawing(initial, tryWidth);
+    const after = await readDrawing(initial, tryWidth, tryEndWidth);
     const reopenedExports = await exportSheet('reopened');
     check((await fileEvidence(file)).sha256 === saved.sha256, 'Independent reopening changed the saved GRB');
 
     await summarize({status: 'native_checks_passed', saved, baseline: baselineSaved,
       build: {pid: buildPid, instance_id: build.instance_id, model: createdModel, drawing: before, exports: createdExports},
       reopen: {pid: reopenPid, instance_id: reopen.instance_id, model: reopenedModel, drawing: after, exports: reopenedExports},
-      width: widthAttempt ?? {status: 'not_tested'}, visual_review: 'pending'});
+      width: widthAttempt ?? {status: 'not_tested'}, end_width:endWidthAttempt ?? {status:'not_tested'}, visual_review: 'pending'});
   } catch (error) {
     await summarize({status: 'stopped', instance_id: instance, error: error.message, unresolved_request: activeMutation ?? null});
     throw new Error(`${error.message}; journal: ${journal}`);

@@ -165,6 +165,16 @@ const sectionDimension=operation('add_section_linear_dimension','Добавит�
   ['section_linear'],[],['TFlex.Model.Model2D.LinearDimension.SetSegment'],['Только исследовательский режим. Проверены учебные цилиндры.']);
 sectionDimension.status='experimental_unverified';
 operations.push(sectionDimension);
+const endLinearDimension=operation('add_end_linear_dimension','Добавить линейный размер торцевого вида','drawing',
+  'Поставить ассоциативный размер на единственном прямом контуре существующего торцевого вида учебного чертежа с разрезом.',
+  {end_linear:{...shaftSource.section_linear,description:'Середина и длина прямого контура в локальной системе торцевой проекции в масштабе 1:1. Мост учитывает масштаб вида.',properties:{...shaftSource.section_linear.properties,
+    length_mm:positive('Длина прямого контура и ожидаемое значение размера, мм.')}}},
+  ['end_linear'],[],['TFlex.Model.Model2D.LinearDimension.SetSegment','TFlex.Model.Model2D.LinearDimension.SetOffsets'],
+  ['Только исследовательский режим. Требуется версия аннотаций моста 17 или выше.']);
+endLinearDimension.status='experimental_unverified';
+endLinearDimension.result_kind='document';
+endLinearDimension.result.drawing_evidence='end_linear содержит выбранный контур, ожидаемое и измеренное значение, а также проверку привязки после фиксации транзакции.';
+operations.push(endLinearDimension);
 const betweenDimension=operation('add_section_between_dimension','Добавить размер между линиями разреза','drawing',
   'Поставить размер между двумя прямыми контурами существующего разреза.',
   {section_between:operations.find(o=>o.id==='create_flange_drawing').inputSchema.properties.section_between},

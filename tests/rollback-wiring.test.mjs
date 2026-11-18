@@ -28,6 +28,31 @@ test('test bore schema requires separate fresh operation references and a bounde
  assert.throws(()=>validateOperation(id,{...args,height_mm:22}));
  assert.doesNotThrow(()=>validateOperation('test_resize_cylinder',{target_ref,diameter_mm:24,height_mm:22}));
 });
+test('end-view linear dimension requires a typed local segment selector',()=>{
+ const id='add_end_linear_dimension';
+ const end_linear={mid_x_mm:0,mid_y_mm:20,length_mm:40,offset_mm:-8};
+ const operation=operations.find(definition=>definition.id===id);
+ assert.equal(operation?.status,'experimental_unverified');
+ assert.equal(operation.result_kind,'document');
+ assert.deepEqual(validateOperation(id,{end_linear}),{end_linear});
+ assert.doesNotThrow(()=>validateOperation(id,{end_linear:{mid_x_mm:0,mid_y_mm:20,length_mm:40}}));
+ for(const invalid of [{}, {section_linear:end_linear}, {end_linear:{...end_linear,mid_y_mm:undefined}},
+  {end_linear:{...end_linear,mid_x_mm:'0'}}, {end_linear:{...end_linear,length_mm:0}},
+  {end_linear:{...end_linear,length_mm:Infinity}}, {end_linear:{...end_linear,view_id:1}}])
+  assert.throws(()=>validateOperation(id,invalid));
+});
+test('end-view linear dimension preflights a unique local segment and verifies its binding after commit',()=>{
+ const preflight=code.indexOf('endLinearOutline=FindSectionLine(endLinearView,endLinearSettings');
+ const duplicate=code.indexOf('dim.DependsOn(endLinearOutline)',preflight);
+ const begin=code.indexOf('d.BeginChanges(',duplicate);
+ const create=code.indexOf('endLinearDimension=AddSectionLinear(d,endLinearView,endLinearSettings,endLinearOutline)',begin);
+ const commit=code.indexOf('d.EndChanges()',create);
+ const verify=code.indexOf('dim.ObjectId.Equals(endLinearDimension.ObjectId)',commit);
+ assert.ok(preflight>=0&&duplicate>preflight&&begin>duplicate&&create>begin&&commit>create&&verify>commit);
+ assert.match(code,/endLinearView=FlangeProjections\(d\)\.Single\(view=>!\(view is ProjectionWithSection\)\)/);
+ assert.match(code,/view.ObjectId.Equals\(endLinearView.ObjectId\)&&dimension.DependsOn\(target\)/);
+ assert.match(code,/dimension.SetSegment\(target,TFlex.Model.Model2D.DimensionAlignType.Distance\)/);
+});
 test('test bore measures the existing Boolean and its linked cutter inside the journaled native transaction',()=>{
  const guarded=code.indexOf('if(operation=="test_resize_through_bore")');
  const owner=code.indexOf('if(!ownedDocuments.TryGetValue(d,out creator)||creator!=owner)',guarded);

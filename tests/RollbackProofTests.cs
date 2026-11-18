@@ -42,7 +42,7 @@ class RollbackProofTests {
    Check(Convert.ToInt64(((Dictionary<string,object>)((Dictionary<string,object>)after.Facts["context"])["document"])["revision"])==6+delta,"raw fact revision must not be normalized in place");
   }
   foreach(string operationId in new[]{"create_shaft_drawing","regenerate_shaft_drawing","create_flange_drawing","regenerate_flange_drawing",
-   "add_section_linear_dimension","add_section_between_dimension","add_section_angular_dimension","add_end_diameter_dimension","add_end_radial_dimension",
+   "add_section_linear_dimension","add_section_between_dimension","add_section_angular_dimension","add_end_linear_dimension","add_end_diameter_dimension","add_end_radial_dimension",
    "create_polygon_profile","create_rectangle_profile","create_circle_profile","create_helical_sweep","create_standard_plane","create_lcs_plane","unclassified_builder"}){
    var doc=new object();var own=Own(doc);var before=Capture(own,6);Advance(own,doc,2);var after=Capture(own,8);
    Check(before.FactsSha256==after.FactsSha256,"matching 3D snapshots for "+operationId);

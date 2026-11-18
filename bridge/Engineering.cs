@@ -100,7 +100,7 @@ namespace TflexCodexBridge {
         if(S(a,"secret")!=Secret||S(a,"instance_id")!=Instance)throw new InvalidOperationException("INSTANCE_MISMATCH");
         if(owner!=null&&owner!=S(a,"session_id"))throw new InvalidOperationException("SESSION_BUSY");
         owner=S(a,"session_id");if(String.IsNullOrEmpty(owner))throw new ArgumentException("session_id required");
-        return D("status","succeeded","instance_id",Instance,"session_id",owner,"pid",Process.GetCurrentProcess().Id,"documents",ListDocs(),"versions",VersionInfo(),"drawing_end_diameter_candidate",true,"drawing_view_position",true,"drawing_annotations_version",16,"test_resize_through_bore_candidate",true,"drawing_area_geometry_candidate",true);
+        return D("status","succeeded","instance_id",Instance,"session_id",owner,"pid",Process.GetCurrentProcess().Id,"documents",ListDocs(),"versions",VersionInfo(),"drawing_end_diameter_candidate",true,"drawing_view_position",true,"drawing_annotations_version",17,"test_resize_through_bore_candidate",true,"drawing_area_geometry_candidate",true);
       }
       Auth(a);
       if(rollbackTransaction!=null)throw new InvalidOperationException("NATIVE_TRANSACTION_REENTRANT_CALL");
@@ -275,7 +275,7 @@ namespace TflexCodexBridge {
     }
     static string ExpectedResultKind(string operation,ModelObject selected) {
       switch(operation) {
-        case "create_document":case "open_document":case "save_document":case "close_test_document":case "activate_test_document":case "regenerate_document":case "create_flange_drawing":case "regenerate_flange_drawing":case "create_shaft_drawing":case "regenerate_shaft_drawing":case "add_section_linear_dimension":case "add_section_between_dimension":case "add_end_diameter_dimension":case "add_end_radial_dimension":case "add_section_angular_dimension":return "document";
+        case "create_document":case "open_document":case "save_document":case "close_test_document":case "activate_test_document":case "regenerate_document":case "create_flange_drawing":case "regenerate_flange_drawing":case "create_shaft_drawing":case "regenerate_shaft_drawing":case "add_section_linear_dimension":case "add_end_linear_dimension":case "add_section_between_dimension":case "add_end_diameter_dimension":case "add_end_radial_dimension":case "add_section_angular_dimension":return "document";
         case "create_block":case "create_cylinder":case "test_resize_cylinder":case "test_resize_fillet":case "test_resize_through_bore":case "create_cone":case "extrude":case "boolean":case "hole":
         case "fillet_edges":case "chamfer_edges":case "create_spiral":
         case "create_sphere":case "create_torus":case "revolve_profile":case "sweep_profile":case "loft_profiles":case "create_helical_sweep":
@@ -461,6 +461,10 @@ namespace TflexCodexBridge {
       Cylinder testBoreTool=null, testBoreStock=null;
       double newTestBoreDiameter=0;
       Dictionary<string,object> testBoreEvidence=null;
+      Projection endLinearView=null;
+      ProjectionOutline endLinearOutline=null;
+      TFlex.Model.Model2D.LinearDimension endLinearDimension=null;
+      Dictionary<string,object> endLinearSettings=null,endLinearEvidence=null;
       try {
       if(operation=="create_shaft_drawing"||operation=="create_flange_drawing") {
         var frameFields=Obj(args,"frame_fields");
@@ -521,6 +525,21 @@ namespace TflexCodexBridge {
             if(GeometrySafety.InvalidInput(ownerMeasurement)){row["error_code"]="SOURCE_GEOMETRY_INVALID";throw new InvalidOperationException("SOURCE_GEOMETRY_INVALID");}
           }
         }
+      }
+      if(operation=="add_end_linear_dimension") {
+        endLinearSettings=Obj(args,"end_linear");
+        if(endLinearSettings==null)throw new ArgumentException("end_linear is required");
+        double x=N(endLinearSettings,"mid_x_mm",double.NaN),y=N(endLinearSettings,"mid_y_mm",double.NaN);
+        double length=Positive(endLinearSettings,"length_mm"),offset=N(endLinearSettings,"offset_mm");
+        endLinearView=FlangeProjections(d).Single(view=>!(view is ProjectionWithSection));
+        endLinearOutline=FindSectionLine(endLinearView,endLinearSettings,"END_LINEAR_OUTLINE_NOT_UNIQUE");
+        if(d.GetDimensions().Any(dim=>dim.DependsOn(endLinearOutline)))
+          throw new InvalidOperationException("DRAWING_DIMENSION_ALREADY_REFERENCES_LINE");
+        var line=(TFlex.Model.Model2D.LineGeometry)endLinearOutline.Geometry;
+        endLinearEvidence=D("verified",false,"view_role","end_view","view_id",endLinearView.ObjectId.ToString(),
+          "view_scale",endLinearView.Scale.Value,"requested_midpoint_mm",new[]{x,y},"expected_mm",length,"offset_mm",offset,
+          "outline_endpoints_in_projection_mm",new[]{new[]{line.X1,line.Y1},new[]{line.X2,line.Y2}});
+        row["drawing_evidence"]=D("end_linear",endLinearEvidence);
       }
       Record(row); // Persist selected-input facts before any native mutation.
       inputCache.Clear();measureInput=null; // Never retain/reuse input facts across a mutation or dispatcher turn.
@@ -600,6 +619,8 @@ namespace TflexCodexBridge {
               throw new InvalidOperationException("DRAWING_DIMENSION_ALREADY_REFERENCES_LINE");
             AddSectionLinear(d,section,Obj(args,"section_linear"));
           }
+          else if(operation=="add_end_linear_dimension")
+            endLinearDimension=AddSectionLinear(d,endLinearView,endLinearSettings,endLinearOutline);
           else if(operation=="add_section_between_dimension") {
             var section=FlangeProjections(d).OfType<ProjectionWithSection>().Single();
             var settings=Obj(args,"section_between");
@@ -699,7 +720,7 @@ namespace TflexCodexBridge {
             }
           }
         }
-        if(operation=="create_flange_drawing"||operation=="regenerate_flange_drawing"||operation=="add_section_linear_dimension"||operation=="add_section_between_dimension"||operation=="add_end_diameter_dimension"||operation=="add_end_radial_dimension"||operation=="add_section_angular_dimension") {
+        if(operation=="create_flange_drawing"||operation=="regenerate_flange_drawing"||operation=="add_section_linear_dimension"||operation=="add_end_linear_dimension"||operation=="add_section_between_dimension"||operation=="add_end_diameter_dimension"||operation=="add_end_radial_dimension"||operation=="add_section_angular_dimension") {
           var views=FlangeProjections(d);
           row["drawing_evidence"]=D("regenerated",operation=="regenerate_flange_drawing","drawing_views",d.GetDrawingViews().Where(view=>view.Page!=null&&view.ShowPage!=null&&view.Page.ObjectId.Equals(views[0].Page.ObjectId)&&views.Any(projection=>projection.SourcePage!=null&&projection.SourcePage.ObjectId.Equals(view.ShowPage.ObjectId))).Select(view=>DrawingViewDiagnostic(view)).ToArray(),"views",views.Select(view=>
             D("role",view is ProjectionWithSection?"section":"end_view","native_type",view.GetType().Name,"outlines",new ProjectionOutlineArray(view).Length,
@@ -764,6 +785,21 @@ namespace TflexCodexBridge {
               row["status"]="verification_failed";row["error_code"]="SECTION_LINEAR_MISSING_AFTER_COMMIT";
             }
           }
+          if(endLinearEvidence!=null) {
+            ((Dictionary<string,object>)row["drawing_evidence"])["end_linear"]=endLinearEvidence;
+            var view=views.Single(item=>!(item is ProjectionWithSection));
+            var target=FindSectionLine(view,endLinearSettings,"END_LINEAR_OUTLINE_NOT_UNIQUE_AFTER_COMMIT");
+            var dimension=d.GetDimensions().OfType<TFlex.Model.Model2D.LinearDimension>()
+              .SingleOrDefault(dim=>dim.ObjectId.Equals(endLinearDimension.ObjectId));
+            double? actual=dimension==null?(double?)null:dimension.Value.Value;
+            bool linked=dimension!=null&&view.ObjectId.Equals(endLinearView.ObjectId)&&dimension.DependsOn(target);
+            bool verified=linked&&actual.HasValue&&Math.Abs(actual.Value-Positive(endLinearSettings,"length_mm"))<0.001;
+            endLinearEvidence["dimension_id"]=dimension==null?null:dimension.ObjectId.ToString();
+            endLinearEvidence["value_mm"]=actual;
+            endLinearEvidence["linked_to_outline"]=linked;
+            endLinearEvidence["verified"]=verified;
+            if(!verified){row["status"]="verification_failed";row["error_code"]="END_LINEAR_MISSING_AFTER_COMMIT";}
+          }
           if(operation=="add_section_between_dimension") {
             var section=views.OfType<ProjectionWithSection>().Single();
             var settings=Obj(args,"section_between");
@@ -823,6 +859,10 @@ namespace TflexCodexBridge {
         evidence["verified"]=(bool)evidence["verified"]&&(bool)resultMeasurement["valid"];
         if(!(bool)evidence["verified"]) {
           row["status"]="verification_failed";row["geometry_error"]="Result does not satisfy its declared geometry kind; model may have changed. Do not repeat blindly.";
+        }
+        if(endLinearEvidence!=null) {
+          evidence["end_linear"]=endLinearEvidence;
+          evidence["verified"]=(bool)evidence["verified"]&&(bool)endLinearEvidence["verified"];
         }
         if(operation=="regenerate_document"&&row.ContainsKey("native_regenerate3d_result")&&!Convert.ToBoolean(row["native_regenerate3d_result"])) {
           row["status"]=GeometrySafety.RegenerationStatus(true,false);evidence["verified"]=false;
@@ -1315,7 +1355,7 @@ namespace TflexCodexBridge {
       if(matches.Length!=1)throw new InvalidOperationException("DRAWING_RADIAL_ARC_NOT_UNIQUE");
       return matches[0];
     }
-    static ProjectionOutline FindSectionLine(Projection view,Dictionary<string,object> settings) {
+    static ProjectionOutline FindSectionLine(Projection view,Dictionary<string,object> settings,string error="SECTION_LINE_NOT_UNIQUE") {
       if(settings==null)throw new ArgumentException("Line selector required");
       double scale=view.Scale.Value;
       double x=N(settings,"mid_x_mm")*scale,y=N(settings,"mid_y_mm")*scale,length=Positive(settings,"length_mm")*scale;
@@ -1326,7 +1366,7 @@ namespace TflexCodexBridge {
         return Math.Abs((line.X1+line.X2)/2-x)<0.001&&Math.Abs((line.Y1+line.Y2)/2-y)<0.001&&
           Math.Abs(Math.Sqrt(dx*dx+dy*dy)-length)<0.001;
       }).Take(2).ToArray();
-      if(matches.Length!=1)throw new InvalidOperationException("SECTION_LINE_NOT_UNIQUE");
+      if(matches.Length!=1)throw new InvalidOperationException(error);
       return matches[0];
     }
     static void AddSectionBetween(Document document,Projection view,Dictionary<string,object> settings) {
@@ -1342,24 +1382,18 @@ namespace TflexCodexBridge {
          Math.Abs(dimension.Value.Value-Positive(settings,"expected_mm"))>=0.001)
         throw new InvalidOperationException("SECTION_BETWEEN_UNCONFIRMED");
     }
-    static void AddSectionLinear(Document document,Projection view,Dictionary<string,object> settings) {
-      double scale=view.Scale.Value;
-      double x=N(settings,"mid_x_mm")*scale,y=N(settings,"mid_y_mm")*scale,length=Positive(settings,"length_mm");
-      var matches=new ProjectionOutlineArray(view).Cast<ProjectionOutline>().Where(outline=>{
-        var line=outline.Geometry as TFlex.Model.Model2D.LineGeometry;
-        if(line==null||outline.IsService)return false;
-        double dx=line.X2-line.X1,dy=line.Y2-line.Y1;
-        return Math.Abs((line.X1+line.X2)/2-x)<0.001&&Math.Abs((line.Y1+line.Y2)/2-y)<0.001&&
-          Math.Abs(Math.Sqrt(dx*dx+dy*dy)-length*scale)<0.001;
-      }).Take(2).ToArray();
-      if(matches.Length!=1)throw new InvalidOperationException("SECTION_LINEAR_OUTLINE_NOT_UNIQUE");
+    static TFlex.Model.Model2D.LinearDimension AddSectionLinear(Document document,Projection view,Dictionary<string,object> settings,ProjectionOutline target=null) {
+      double length=Positive(settings,"length_mm");
+      if(target==null)target=FindSectionLine(view,settings,"SECTION_LINEAR_OUTLINE_NOT_UNIQUE");
       var dimension=new TFlex.Model.Model2D.LinearDimension(document){Page=view.Page};
-      dimension.SetSegment(matches[0],TFlex.Model.Model2D.DimensionAlignType.Distance);
+      // TFlexAPI.xml: LinearDimension.SetSegment(Outline,DimensionAlignType) and SetOffsets(Node,Double,Node,Double,Node,Double).
+      dimension.SetSegment(target,TFlex.Model.Model2D.DimensionAlignType.Distance);
       dimension.SetOffsets(null,N(settings,"offset_mm"),null,0,null,0);
       dimension=dimension.CreateObject() as TFlex.Model.Model2D.LinearDimension;
       if(dimension==null||document.ApplyChanges(true).ToString()!="OK"||
-         !dimension.DependsOn(matches[0])||Math.Abs(dimension.Value.Value-length)>=0.001)
+         !dimension.DependsOn(target)||Math.Abs(dimension.Value.Value-length)>=0.001)
         throw new InvalidOperationException("SECTION_LINEAR_UNCONFIRMED");
+      return dimension;
     }
     static void AddEndDiameter(Document document,Projection view,double viewCenterX,double viewCenterY,
       Dictionary<string,object> settings) {
@@ -1389,7 +1423,7 @@ namespace TflexCodexBridge {
         throw new InvalidOperationException("DRAWING_DIAMETER_ALREADY_REFERENCES_CIRCLE");
       var dimension=new TFlex.Model.Model2D.CircularDimension(document){Page=view.Page};
       dimension.SetDiametral(matches[0],TFlex.Model.Model2D.DiametralDimensionType.ExternalArrows,
-        null,N(settings,"angle_deg"),Positive(settings,"offset_mm"));
+        null,N(settings,"angle_deg")*Math.PI/180,Positive(settings,"offset_mm"));
       dimension.PrefixSymbol=TFlex.Model.Model2D.DimensionPrefixSymbol.Diameter;
       dimension=dimension.CreateObject() as TFlex.Model.Model2D.CircularDimension;
       if(dimension==null)throw new InvalidOperationException("DRAWING_DIAMETER_CREATION_FAILED");

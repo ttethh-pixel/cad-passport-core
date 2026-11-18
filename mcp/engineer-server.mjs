@@ -268,6 +268,10 @@ async function run(args){
     throw Error('BRIDGE_UPDATE_REQUIRED: ordinary shaft views are unsupported');
   if(args.id==='add_section_linear_dimension'&&connection?.drawingAnnotationsVersion<6)
     throw Error('BRIDGE_UPDATE_REQUIRED: adding dimensions is unsupported');
+  if(args.id==='add_end_linear_dimension'){
+    if(!connection)throw Error('NOT_CONNECTED');
+    if(!(connection.drawingAnnotationsVersion>=17))throw Error('BRIDGE_UPDATE_REQUIRED: end-view linear dimensions require drawing annotations version 17 or newer');
+  }
   if(args.id==='add_section_between_dimension'&&connection?.drawingAnnotationsVersion<7)
     throw Error('BRIDGE_UPDATE_REQUIRED: adding dimensions between outlines is unsupported');
   if(args.id==='add_end_diameter_dimension'&&connection?.drawingAnnotationsVersion<8)
