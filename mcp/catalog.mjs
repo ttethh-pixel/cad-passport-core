@@ -192,7 +192,7 @@ const radialDimension=operation('add_end_radial_dimension','Добавить р�
   {end_radial:{type:'object',description:'Параметры выбора дуги торцевого вида и расположения радиального размера; режим пока исследовательский.',additionalProperties:false,required:['center_x_mm','center_y_mm','radius_mm','start_x_mm','start_y_mm','end_x_mm','end_y_mm','angle_deg','offset_mm'],properties:{
     center_x_mm:{type:'number'},center_y_mm:{type:'number'},radius_mm:positive('Радиус дуги, мм.'),
     start_x_mm:{type:'number'},start_y_mm:{type:'number'},end_x_mm:{type:'number'},end_y_mm:{type:'number'},
-    angle_deg:{type:'number',description:'Угол стрелки в градусах; перевод подтверждён для одной учебной дуги. Требуется мост версии 19 или новее.'},offset_mm:{type:'number'}
+    angle_deg:{type:'number',description:'Угол стрелки в градусах; перевод подтверждён для одной учебной дуги. Требуется мост версии 20 или новее.'},offset_mm:{type:'number'}
   }}},['end_radial'],[],['TFlex.Model.Model2D.CircularDimension.SetRadial'],['Только исследовательский режим; угол и префикс сохранены после повторного открытия одной учебной дуги. Другие дуги и изменение радиуса требуют проверки.']);
 radialDimension.status='experimental_unverified';
 operations.push(radialDimension);

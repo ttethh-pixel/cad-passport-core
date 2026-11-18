@@ -90,7 +90,7 @@ async function main([pidText, output, ...extra]) {
     instance = connection.instance_id;
     check(connection.pid === pid && instance === target.instance_id, 'CAD lifetime changed after discovery');
     check(Array.isArray(connection.documents) && connection.documents.length === 0, 'Dedicated CAD must be empty');
-    check(connection.drawing_annotations_version >= 19, 'The corrected radial angle requires bridge version 19 or newer');
+    check(connection.drawing_annotations_version >= 20, 'The corrected radial angle requires bridge version 20 or newer');
 
     await run('create_document');
     await run('activate_test_document');
@@ -125,7 +125,7 @@ async function main([pidText, output, ...extra]) {
     }});
     const dimension = annotated?.dimensions?.[0];
     check(annotated?.dimensions?.length === 1 && dimension.native_type === 'CircularDimension' &&
-      dimension.circular_type === 'Radial' && dimension.prefix_symbol === 'Radius' && dimension.page === end.source_page &&
+      dimension.circular_type === 'Radial' && dimension.prefix_symbol === 'Radius' && dimension.circular_units === 'MetricComma' && dimension.value_text === 'R0,5' && dimension.page === end.source_page &&
       dimension.linked_outline_count === 1 && Math.abs(dimension.value - radius) < 0.001,
     'Expected the native R0.5 dimension associated with the end view');
     const dimensioned = await exportPdf('dimensioned.pdf');

@@ -167,7 +167,7 @@ test('all diameter-angle routes require the fixed bridge before mutation', async
 
 test('radial angle in degrees requires the fixed bridge before mutation', async t => {
   const f=await fixture(t), client=await f.create({TFLEX_RESEARCH_MODE:'1'});
-  f.state.drawingAnnotationsVersion=18;await client.tool('tflex_connect',{process_id:process.pid});
+  f.state.drawingAnnotationsVersion=19;await client.tool('tflex_connect',{process_id:process.pid});
   const request={id:'add_end_radial_dimension',operation_id:randomUUID(),document_id:'doc-1',expected_revision:0,args:{end_radial:{center_x_mm:4.5,center_y_mm:-3.5,radius_mm:0.5,start_x_mm:4.5,start_y_mm:-4,end_x_mm:5,end_y_mm:-3.5,angle_deg:295,offset_mm:10}}};
   await assert.rejects(client.tool('tflex_run',request),/BRIDGE_UPDATE_REQUIRED/);
   assert.ok(!f.state.requests.some(row=>row.operation_id===request.operation_id));assert.equal(f.state.mutations,0);

@@ -279,8 +279,8 @@ async function run(args){
   if((args.id==='add_end_diameter_dimension'||(['create_flange_drawing','create_shaft_drawing'].includes(args.id)&&values.end_diameter))&&
     (!connection||connection.drawingAnnotationsVersion<17))
     throw Error('BRIDGE_UPDATE_REQUIRED: diameter angle in degrees requires drawing annotations version 17 or newer');
-  if(args.id==='add_end_radial_dimension'&&(!connection||connection.drawingAnnotationsVersion<19))
-    throw Error('BRIDGE_UPDATE_REQUIRED: radial angle and radius symbol require drawing annotations version 19 or newer');
+  if(args.id==='add_end_radial_dimension'&&(!connection||connection.drawingAnnotationsVersion<20))
+    throw Error('BRIDGE_UPDATE_REQUIRED: radial angle, radius symbol and decimal comma require drawing annotations version 20 or newer');
   if(args.id==='add_section_angular_dimension'&&connection?.drawingAnnotationsVersion<9)
     throw Error('BRIDGE_UPDATE_REQUIRED: angular dimensions are unsupported');
   if(args.id==='add_section_angular_dimension'&&(values.section_angular?.text_offset!==undefined||values.section_angular?.shelf_offset!==undefined)&&connection?.drawingAnnotationsVersion<10)

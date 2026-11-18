@@ -100,7 +100,7 @@ namespace TflexCodexBridge {
         if(S(a,"secret")!=Secret||S(a,"instance_id")!=Instance)throw new InvalidOperationException("INSTANCE_MISMATCH");
         if(owner!=null&&owner!=S(a,"session_id"))throw new InvalidOperationException("SESSION_BUSY");
         owner=S(a,"session_id");if(String.IsNullOrEmpty(owner))throw new ArgumentException("session_id required");
-        return D("status","succeeded","instance_id",Instance,"session_id",owner,"pid",Process.GetCurrentProcess().Id,"documents",ListDocs(),"versions",VersionInfo(),"drawing_end_diameter_candidate",true,"drawing_view_position",true,"drawing_annotations_version",19,"test_resize_through_bore_candidate",true,"drawing_area_geometry_candidate",true);
+        return D("status","succeeded","instance_id",Instance,"session_id",owner,"pid",Process.GetCurrentProcess().Id,"documents",ListDocs(),"versions",VersionInfo(),"drawing_end_diameter_candidate",true,"drawing_view_position",true,"drawing_annotations_version",20,"test_resize_through_bore_candidate",true,"drawing_area_geometry_candidate",true);
       }
       Auth(a);
       if(rollbackTransaction!=null)throw new InvalidOperationException("NATIVE_TRANSACTION_REENTRANT_CALL");
@@ -645,6 +645,7 @@ namespace TflexCodexBridge {
             var dimension=new TFlex.Model.Model2D.CircularDimension(d){Page=view.Page};
             dimension.SetRadial(arc,TFlex.Model.Model2D.RadialDimensionType.Normal,null,N(settings,"angle_deg")*Math.PI/180,N(settings,"offset_mm"));
             dimension.PrefixSymbol=TFlex.Model.Model2D.DimensionPrefixSymbol.Radius;
+            dimension.Units=TFlex.Model.Model2D.DimensionLinearUnits.MetricComma;
             dimension=dimension.CreateObject() as TFlex.Model.Model2D.CircularDimension;
             if(dimension==null||d.ApplyChanges(true).ToString()!="OK"||dimension.PrefixSymbol!=TFlex.Model.Model2D.DimensionPrefixSymbol.Radius||!dimension.DependsOn(arc)||Math.Abs(dimension.Value.Value-Positive(settings,"radius_mm"))>=0.001)
               throw new InvalidOperationException("RADIAL_ASSOCIATION_UNCONFIRMED");
@@ -747,7 +748,7 @@ namespace TflexCodexBridge {
             "dimensions",d.GetDimensions().Cast<TFlex.Model.Model2D.Dimension>()
               .Select(dim=>{
                 var rect=dim.BoundRect;
-                return D("native_type",dim.GetType().Name,"page",dim.Page==null?null:dim.Page.Name,"value",dim.Value.Value,"prefix_symbol",dim is TFlex.Model.Model2D.CircularDimension?((TFlex.Model.Model2D.CircularDimension)dim).PrefixSymbol.ToString():null,"circular_type",dim is TFlex.Model.Model2D.CircularDimension?((TFlex.Model.Model2D.CircularDimension)dim).CircularDimType.ToString():null,
+                return D("native_type",dim.GetType().Name,"page",dim.Page==null?null:dim.Page.Name,"value",dim.Value.Value,"value_text",dim.ValueText,"prefix_symbol",dim is TFlex.Model.Model2D.CircularDimension?((TFlex.Model.Model2D.CircularDimension)dim).PrefixSymbol.ToString():null,"circular_units",dim is TFlex.Model.Model2D.CircularDimension?((TFlex.Model.Model2D.CircularDimension)dim).Units.ToString():null,"circular_type",dim is TFlex.Model.Model2D.CircularDimension?((TFlex.Model.Model2D.CircularDimension)dim).CircularDimType.ToString():null,
                   "bounds_in_page_mm",new[]{rect.Left,rect.Bottom,rect.Right,rect.Top},
                   "linked_outline_count",views.Sum(view=>new ProjectionOutlineArray(view).Cast<ProjectionOutline>().Count(outline=>dim.DependsOn(outline))),
                   "linked_to_view_outline",views.Any(view=>new ProjectionOutlineArray(view).Cast<ProjectionOutline>().Any(outline=>dim.DependsOn(outline))));
