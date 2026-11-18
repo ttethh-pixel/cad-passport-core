@@ -10,7 +10,7 @@ const sheet = 'ПС 28.00.009 — Торцевой вид и разрез';
 const size = [10.5, 8, 6];
 const length = size[0];
 const expectedText = '10,5';
-const selector = {mid_x_mm: 0, mid_y_mm: size[1] / 2, length_mm: length, offset_mm: -16};
+const selector = {mid_x_mm: 0, mid_y_mm: size[1] / 2, length_mm: length, offset_mm: -8};
 const endpoints = [[-length / 2, selector.mid_y_mm], [length / 2, selector.mid_y_mm]];
 const limitations = [
   'One horizontal 10.5 mm edge in a 1:1 end view, with the defaults of the installed CAD.',
