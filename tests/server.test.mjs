@@ -152,6 +152,27 @@ test('either mass-suppression flag value is blocked on older bridges before muta
   assert.equal(f.state.mutations,0);
 });
 
+test('all diameter-angle routes require the fixed bridge before mutation', async t => {
+  const f=await fixture(t), client=await f.create({TFLEX_RESEARCH_MODE:'1'});
+  f.state.drawingAnnotationsVersion=16; f.state.drawingEndDiameterCandidate=true;
+  await client.tool('tflex_connect',{process_id:process.pid});
+  const end_diameter={diameter_mm:20,center_x_mm:0,center_y_mm:0,angle_deg:45,offset_mm:10};
+  for(const id of ['add_end_diameter_dimension','create_flange_drawing','create_shaft_drawing']) {
+    const request={id,operation_id:randomUUID(),document_id:'doc-1',expected_revision:0,args:{end_diameter}};
+    await assert.rejects(client.tool('tflex_run',request),/BRIDGE_UPDATE_REQUIRED/);
+    assert.ok(!f.state.requests.some(row=>row.operation_id===request.operation_id));
+  }
+  assert.equal(f.state.mutations,0);
+});
+
+test('radial angle in degrees requires the fixed bridge before mutation', async t => {
+  const f=await fixture(t), client=await f.create({TFLEX_RESEARCH_MODE:'1'});
+  f.state.drawingAnnotationsVersion=17;await client.tool('tflex_connect',{process_id:process.pid});
+  const request={id:'add_end_radial_dimension',operation_id:randomUUID(),document_id:'doc-1',expected_revision:0,args:{end_radial:{center_x_mm:4.5,center_y_mm:-3.5,radius_mm:0.5,start_x_mm:4.5,start_y_mm:-4,end_x_mm:5,end_y_mm:-3.5,angle_deg:295,offset_mm:10}}};
+  await assert.rejects(client.tool('tflex_run',request),/BRIDGE_UPDATE_REQUIRED/);
+  assert.ok(!f.state.requests.some(row=>row.operation_id===request.operation_id));assert.equal(f.state.mutations,0);
+});
+
 test('end-view linear dimensions require research mode and version 17 and preserve native evidence', async t => {
   const f=await fixture(t);
   const args={end_linear:{mid_x_mm:0,mid_y_mm:20,length_mm:40,offset_mm:-8}};

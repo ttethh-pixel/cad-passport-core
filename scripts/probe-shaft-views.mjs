@@ -42,7 +42,7 @@ async function run(id,args={}){
 }
 try{
   await client.initialize();const connection=await client.tool('tflex_connect',{process_id:pid});evidence.push({connection});await save();
-  if(connection.status!=='succeeded'||connection.drawing_annotations_version<13)throw Error('Bridge version 13 required');
+  if(connection.status!=='succeeded'||connection.drawing_annotations_version<17)throw Error('Bridge version 17 required');
   await run('create_document');const cylinder=await run('create_cylinder',{diameter_mm:36,height_mm:20,axis:'Z',center_mm:[0,0,0]});
   const args={view_scale:viewScale,sheet_format:sheetFormat,...shaftDrawingPositions({sheet_format:sheetFormat}),end_diameter:{diameter_mm:36,center_x_mm:0,center_y_mm:0,angle_deg:45,offset_mm:diameterOffset}};
   if(process.env.TFLEX_TEST_FRAME_PATH)Object.assign(args,{frame_template_path:path.resolve(process.env.TFLEX_TEST_FRAME_PATH),frame_fields:{designation:'УЧ.001',title:'Вал учебный',material:'Сталь 35',scale:({'0.5':'1:2','1':'1:1','2':'2:1'})[String(viewScale)],format:sheetFormat,sheet_number:1,sheet_count:1}});
@@ -62,7 +62,7 @@ try{
   if(reopenPid!==null){
     await client.tool('tflex_disconnect');context=null;
     const reopenedConnection=await client.tool('tflex_connect',{process_id:reopenPid});evidence.push({reopenedConnection});await save();
-    if(reopenedConnection.status!=='succeeded'||reopenedConnection.drawing_annotations_version<13)throw Error('Reopening bridge version 13 required');
+    if(reopenedConnection.status!=='succeeded'||reopenedConnection.drawing_annotations_version<17)throw Error('Reopening bridge version 17 required');
     await run('open_document',{path:file});const again=await run('regenerate_shaft_drawing');const sizes=again.drawing_evidence?.dimensions||[];
     sheetLayoutConfirmed=inspectViews(again).sheetLayoutConfirmed&&sheetLayoutConfirmed;
     if(!sizes.some(x=>x.native_type==='CircularDimension'&&x.circular_type==='Diametral'&&x.prefix_symbol==='Diameter'&&Math.abs(x.value-46)<0.001&&x.linked_view_names?.includes(end.name)))throw Error('Reopened diameter association unconfirmed');

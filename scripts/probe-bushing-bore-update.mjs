@@ -159,7 +159,7 @@ async function main([buildPidText, reopenPidText, outputDirectory, ...extra]) {
     check(result.status === 'succeeded' && result.pid === identity.pid && result.instance_id === identity.instance_id,
       `CAD lifetime differs from discovery for PID ${identity.pid}`);
     instance = result.instance_id;
-    check(result.drawing_annotations_version >= (hideMass ? 16 : 14) && result.drawing_end_diameter_candidate === true,
+    check(result.drawing_annotations_version >= 17 && result.drawing_end_diameter_candidate === true,
       'The installed bridge does not support the required drawing annotations');
     check(result.drawing_area_geometry_candidate === true, 'The installed bridge does not provide hatch contour diagnostics');
     if (canResize) check(result.test_resize_through_bore_candidate === true, 'The build CAD bridge cannot resize the test bore');

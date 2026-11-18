@@ -126,7 +126,7 @@ async function main([buildPidText, reopenPidText, outputDirectory, ...extra]) {
     });
     check(result.status === 'succeeded' && result.pid === identity.pid && result.instance_id === identity.instance_id,
       `The connected CAD lifetime differs from discovery for PID ${identity.pid}`);
-    check(result.drawing_annotations_version >= 13 && result.drawing_end_diameter_candidate === true,
+    check(result.drawing_annotations_version >= 17 && result.drawing_end_diameter_candidate === true,
       'The installed bridge does not support the drawing probe');
     instance = result.instance_id;
   }

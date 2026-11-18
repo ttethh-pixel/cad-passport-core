@@ -199,7 +199,7 @@ async function main(args) {
     instance = result.instance_id;
     check(Array.isArray(result.documents) && result.documents.length === 0,
       `Dedicated CAD PID ${identity.pid} must have no open documents at connection`);
-    check(result.drawing_annotations_version >= (tryEndWidth?17:16) && result.drawing_end_diameter_candidate === true &&
+    check(result.drawing_annotations_version >= 17 && result.drawing_end_diameter_candidate === true &&
       result.drawing_area_geometry_candidate === true, 'Installed bridge lacks the required drawing and hatch diagnostics');
   }
 

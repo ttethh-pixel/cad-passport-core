@@ -72,7 +72,7 @@ export const operations = [
       diameter_mm:positive('Номинал для выбора единственной окружности на торцевом виде 1:1. Значение размера вычисляет CAD.'),
       center_x_mm:{type:'number',description:'Координата центра окружности относительно центра габаритов торцевого вида, по горизонтали листа.'},
       center_y_mm:{type:'number',description:'Координата центра окружности относительно центра габаритов торцевого вида, по вертикали листа.'},
-      angle_deg:{type:'number',description:'Угол стрелки от горизонтали в плоскости листа.'},
+      angle_deg:{type:'number',description:'Угол стрелки от горизонтали в градусах. Корректный перевод поддерживается мостом версии 17 или новее.'},
       offset_mm:positive('Расстояние между окружностью и размерным числом на листе.')
     },description:'Экспериментальная привязка одного диаметра к контуру проекции, для учебных копий.'}
   },[],[{args:{section_kind:'simple'}}],['TFlex.Model.Model3D.SimpleDrawingProjection.AddBody','TFlex.Model.Model3D.Section2DSection.Section2D','TFlex.Model.Model3D.ProjectionWithSection.ViewSection','TFlex.Model.Model2D.CircularDimension.SetDiametral'],['Режим end_diameter требует отдельной живой проверки на целевой версии T-FLEX.']),
@@ -192,8 +192,8 @@ const radialDimension=operation('add_end_radial_dimension','Добавить р�
   {end_radial:{type:'object',description:'Параметры выбора дуги торцевого вида и расположения радиального размера; режим пока исследовательский.',additionalProperties:false,required:['center_x_mm','center_y_mm','radius_mm','start_x_mm','start_y_mm','end_x_mm','end_y_mm','angle_deg','offset_mm'],properties:{
     center_x_mm:{type:'number'},center_y_mm:{type:'number'},radius_mm:positive('Радиус дуги, мм.'),
     start_x_mm:{type:'number'},start_y_mm:{type:'number'},end_x_mm:{type:'number'},end_y_mm:{type:'number'},
-    angle_deg:{type:'number',description:'Экспериментальный угол стрелки; единицы и направление параметра API ещё не подтверждены.'},offset_mm:{type:'number'}
-  }}},['end_radial'],[],['TFlex.Model.Model2D.CircularDimension.SetRadial'],['Кандидат: не проверен в CAD. Только исследовательский режим.']);
+    angle_deg:{type:'number',description:'Угол стрелки в градусах; перевод подтверждён для одной учебной дуги. Требуется мост версии 18 или новее.'},offset_mm:{type:'number'}
+  }}},['end_radial'],[],['TFlex.Model.Model2D.CircularDimension.SetRadial'],['Только исследовательский режим; после исправления угла повторное открытие и другие дуги требуют проверки.']);
 radialDimension.status='experimental_unverified';
 operations.push(radialDimension);
 const angularDimension=operation('add_section_angular_dimension','Добавить угловой размер разреза','drawing',

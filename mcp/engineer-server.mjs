@@ -274,10 +274,13 @@ async function run(args){
   }
   if(args.id==='add_section_between_dimension'&&connection?.drawingAnnotationsVersion<7)
     throw Error('BRIDGE_UPDATE_REQUIRED: adding dimensions between outlines is unsupported');
-  if(args.id==='add_end_diameter_dimension'&&connection?.drawingAnnotationsVersion<8)
-    throw Error('BRIDGE_UPDATE_REQUIRED: adding diameter dimensions is unsupported');
-  if(args.id==='add_end_radial_dimension'&&connection?.drawingAnnotationsVersion<11)
-    throw Error('BRIDGE_UPDATE_REQUIRED: radial dimensions are unsupported');
+  if(args.id==='create_flange_drawing'&&values.end_diameter&&process.env.TFLEX_RESEARCH_MODE!=='1')
+    throw Error('RESEARCH_MODE_REQUIRED: end_diameter awaits live validation');
+  if((args.id==='add_end_diameter_dimension'||(['create_flange_drawing','create_shaft_drawing'].includes(args.id)&&values.end_diameter))&&
+    (!connection||connection.drawingAnnotationsVersion<17))
+    throw Error('BRIDGE_UPDATE_REQUIRED: diameter angle in degrees requires drawing annotations version 17 or newer');
+  if(args.id==='add_end_radial_dimension'&&(!connection||connection.drawingAnnotationsVersion<18))
+    throw Error('BRIDGE_UPDATE_REQUIRED: radial angle in degrees requires drawing annotations version 18 or newer');
   if(args.id==='add_section_angular_dimension'&&connection?.drawingAnnotationsVersion<9)
     throw Error('BRIDGE_UPDATE_REQUIRED: angular dimensions are unsupported');
   if(args.id==='add_section_angular_dimension'&&(values.section_angular?.text_offset!==undefined||values.section_angular?.shelf_offset!==undefined)&&connection?.drawingAnnotationsVersion<10)
