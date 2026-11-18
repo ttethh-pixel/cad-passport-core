@@ -1,4 +1,4 @@
-const requirementKinds = new Set(['geometry', 'manufacturing', 'sheet']);
+const requirementKinds = new Set(['geometry', 'nominal_geometry', 'tolerance', 'manufacturing', 'sheet']);
 const sourceKinds = new Set(['user_instruction', 'approved_drawing', 'approved_specification', 'model_measurement']);
 const reviewStates = new Set(['checked', 'unresolved']);
 const maxItems = 500;
@@ -16,7 +16,10 @@ function getSourceIssue(requirement) {
       !hasText(source.reference) || !hasText(source.locator)) {
     return 'invalid_source';
   }
-  if (source.kind === 'model_measurement' && kind !== 'geometry') return 'ineligible_source';
+  if (source.kind === 'model_measurement') {
+    if (kind === 'geometry') return 'ambiguous_geometry_requirement';
+    if (kind !== 'nominal_geometry') return 'ineligible_source';
+  }
   return null;
 }
 
@@ -25,6 +28,8 @@ function getSourceIssue(requirement) {
  * Each source gives the origin of a requirement: reference identifies the
  * instruction, document or model revision, and locator points to the item.
  * Review evidence identifies where or how the resulting drawing was checked.
+ * Source eligibility uses the caller's declared requirement kind. The check
+ * does not classify descriptions or authenticate sources or review evidence.
  */
 export function checkDrawingRequirements(input = {}) {
   if (!hasOnlyKeys(input, ['requirements', 'reviews'])) {

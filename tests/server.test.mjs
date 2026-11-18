@@ -8,6 +8,7 @@ import os from 'node:os';
 import { randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { McpClient, payload } from './mcp-client.mjs';
+import { stockFirstSheetName } from '../mcp/drawing-frame-template.mjs';
 
 const serverPath = fileURLToPath(new URL('../mcp/engineer-server.mjs', import.meta.url));
 
@@ -62,6 +63,58 @@ async function fixture(t, timeout = 1000) {
   return { create, state, rows, folder };
 }
 
+async function installStockFrame(fixture, ...bridgeDirectory) {
+  const root = path.join(fixture.folder, 'installed CAD');
+  const directory = path.join(root, 'Библиотеки', 'Служебные', 'Форматки');
+  const frame = path.join(directory, stockFirstSheetName);
+  fixture.state.versions = {bridge_loaded_path: path.join(root, ...bridgeDirectory, 'TflexAssistantBridge.dll')};
+  await mkdir(directory, {recursive: true});
+  await writeFile(frame, 'test frame');
+  return frame;
+}
+
+test('drawing routes insert the stock first-sheet frame from the authenticated installation', async t => {
+  const f = await fixture(t);
+  f.state.drawingAnnotationsVersion = 22;
+  const frame = await installStockFrame(f, 'Program');
+  const regular = await f.create({TFLEX_RESEARCH_OMIT_DRAWING_FRAME: '1'});
+  await regular.tool('tflex_connect', {process_id: process.pid});
+  const frame_fields = {sheet_number: 1, sheet_count: 1, suppress_auto_mass: true};
+  const request = {id: 'create_flange_drawing', operation_id: randomUUID(), document_id: 'doc-1',
+    expected_revision: 0, args: {frame_fields}};
+  assert.equal((await regular.tool('tflex_run', request)).status, 'succeeded');
+  assert.deepEqual(f.state.requests.at(-1).args, {frame_fields, frame_template_path: frame});
+  await rm(frame);
+  assert.equal((await regular.tool('tflex_run', request)).status, 'succeeded');
+  assert.equal(f.state.mutations, 1);
+  await regular.tool('tflex_disconnect');
+
+  const apiFrame = await installStockFrame(f, 'API', 'TflexAssistantBridge');
+  const research = await f.create({TFLEX_RESEARCH_MODE: '1'});
+  await research.tool('tflex_connect', {process_id: process.pid});
+  const shaft = {...request, id: 'create_shaft_drawing', operation_id: randomUUID(), expected_revision: 1,
+    args: {sheet_format: 'A4', frame_fields: {format: 'A4'}}};
+  assert.equal((await research.tool('tflex_run', shaft)).status, 'succeeded');
+  assert.equal(f.state.requests.at(-1).args.frame_template_path, apiFrame);
+  assert.deepEqual(f.state.requests.at(-1).args.frame_fields, shaft.args.frame_fields);
+});
+
+test('no detected frame stops drawing creation before the bridge receives a mutation', async t => {
+  const f = await fixture(t);
+  f.state.drawingAnnotationsVersion = 22;
+  const frame = await installStockFrame(f, 'Program');
+  await rm(frame);
+  const client = await f.create({TFLEX_RESEARCH_MODE: '1'});
+  await client.tool('tflex_connect', {process_id: process.pid});
+  for (const id of ['create_flange_drawing', 'create_shaft_drawing']) {
+    const input = {id, operation_id: randomUUID(), document_id: 'doc-1', expected_revision: 0};
+    await assert.rejects(client.tool('tflex_run', input), /DRAWING_FRAME_TEMPLATE_UNAVAILABLE/);
+    await assert.rejects(client.tool('tflex_run', {...input, args: {omit_frame: true}}), /omit_frame/);
+  }
+  assert.equal(f.state.requests.filter(row => row.action === 'run').length, 0);
+  assert.equal(f.state.mutations, 0);
+});
+
 test('drawing PDF export and frame inspection forward the selected sheet', async t => {
   const f = await fixture(t), c = await f.create();
   await c.tool('tflex_connect', {process_id: process.pid});
@@ -84,6 +137,15 @@ test('independent drawing requirements remain open when a listed feature has no 
   assert.ok(result.issues.some(x=>x.id==='bore'&&x.reason==='missing_source'));
   assert.ok(result.issues.some(x=>x.id==='bore'&&x.reason==='not_reviewed'));
   assert.ok(result.issues.some(x=>x.id==='material'&&x.reason==='ineligible_source'));
+  const measured={kind:'model_measurement',reference:'document revision 1',locator:'body'};
+  const typed=await client.tool(name,{requirements:[
+    {id:'legacy',kind:'geometry',description:'Ø40 ±0,2',source:measured},
+    {id:'nominal',kind:'nominal_geometry',description:'Ø40',source:measured},
+    {id:'tol',kind:'tolerance',description:'±0,2',source:measured}
+  ],reviews:[{id:'legacy',state:'checked',evidence:'measurement'},{id:'nominal',state:'checked',evidence:'measurement'},{id:'tol',state:'checked',evidence:'measurement'}]});
+  assert.ok(typed.issues.some(x=>x.id==='legacy'&&x.reason==='ambiguous_geometry_requirement'));
+  assert.ok(typed.issues.some(x=>x.id==='tol'&&x.reason==='ineligible_source'));
+  assert.equal(typed.entries.find(x=>x.id==='nominal').confirmed,true);
   assert.equal(f.state.requests.length,0);
 });
 
@@ -289,8 +351,27 @@ test('flange drawing forwards leader arrow diagnostics and keeps unknown fields 
   assert.deepEqual(result.drawing_evidence.leaders, leaders);
 });
 
+test('drawing transport preserves circular dimension arrow types, sizes and unknown values', async t => {
+  const f = await fixture(t), client = await f.create({TFLEX_RESEARCH_MODE: '1'});
+  f.state.drawingAnnotationsVersion = 22;
+  const dimensions = [
+    {native_type: 'CircularDimension', start_arrow_type: 0, end_arrow_type: -1,
+      start_arrow_size: 3.25, end_arrow_size: 'unknown'},
+    {native_type: 'CircularDimension', start_arrow_type: 'unknown', end_arrow_type: 'unknown',
+      start_arrow_size: 'unknown', end_arrow_size: 0},
+    {native_type: 'LinearDimension'},
+  ];
+  f.state.runEvidence = {drawing_evidence: {dimensions}};
+  await client.tool('tflex_connect', {process_id: process.pid});
+  const result = await client.tool('tflex_run', {id: 'regenerate_flange_drawing',
+    operation_id: randomUUID(), document_id: 'doc-1', expected_revision: 0, args: {}});
+  assert.equal(result.status, 'succeeded');
+  assert.deepEqual(result.drawing_evidence.dimensions, dimensions);
+});
+
 test('explicit leader arrow size requires the updated bridge while previous requests remain supported', async t => {
   const f = await fixture(t), client = await f.create({TFLEX_RESEARCH_MODE: '1'});
+  await installStockFrame(f, 'Program');
   f.state.drawingEndDiameterCandidate = true;
   f.state.drawingAnnotationsVersion = 21;
   await client.tool('tflex_connect', {process_id: process.pid});

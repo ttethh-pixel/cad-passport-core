@@ -1,5 +1,6 @@
 import {family2Definitions,profilePlacementProperties} from './family2-definitions.mjs';
 import {family3Definitions,expectedMetricProperties} from './family3-definitions.mjs';
+import {stockFirstSheetName} from './drawing-frame-template.mjs';
 import {helicalDefinitions,validateHelicalArgs} from './helical-definitions.mjs';
 import {family4Definitions} from './family4-definitions.mjs';
 import {enrichParameterGuidance} from './parameter-guidance.mjs';
@@ -43,7 +44,7 @@ export const operations = [
     section_label:{type:'object',additionalProperties:false,required:['text','x_mm','y_mm'],properties:{
       text:{type:'string',minLength:1,maxLength:20},x_mm:{type:'number'},y_mm:{type:'number'}
     },description:'Исследовательская подпись на странице проекции разреза. Координаты задаются в локальных мм страницы. Текст сверять с секущей линией.'},
-    frame_template_path:{type:'string',minLength:1,description:'Путь к установленной форматке первого листа конструкторского чертежа T-FLEX. Исследовательский режим.'},
+    frame_template_path:{type:'string',minLength:1,description:'Абсолютный путь к штатной форматке первого листа. По умолчанию используется форматка подключённой установки T-FLEX.'},
     frame_fields:{type:'object',additionalProperties:false,properties:{
       designation:{type:'string',maxLength:120},title:{type:'string',maxLength:120},
       material:{type:'string',maxLength:120},scale:{type:'string',maxLength:20},
@@ -51,7 +52,7 @@ export const operations = [
       sheet_number:{type:'integer',minimum:1,maximum:10000,description:'Явный номер листа чертежа в основной надписи. При заданном количестве листов не должен его превышать. Требуется мост версии 14 или новее.'},
       sheet_count:{type:'integer',minimum:1,maximum:10000,description:'Явное количество листов чертежа в основной надписи. Требуется мост версии 14 или новее.'},
       suppress_auto_mass:{type:'boolean',description:'Экспериментально скрыть неподтверждённую автоматическую массу штатной форматки. Служебный 0 — признак отображения, не масса. Требуется мост версии 16 или новее.'}
-    },description:'Исследовательские поля штатной форматки ГОСТ 2.104-2006. Требуется frame_template_path.'},
+    },description:'Поля штатной форматки ГОСТ 2.104-2006. Можно использовать с автоматически выбранной форматкой.'},
     view_scale:{type:'number',enum:[0.5,1,2],description:'Исследовательский масштаб обоих видов. 0.5 соответствует 1:2, 1 — 1:1, 2 — 2:1.'},
     end_position_mm:{type:'array',items:{type:'number'},minItems:2,maxItems:2,description:'Точка привязки торцевого вида [X,Y] на листе A3 в мм. По умолчанию [280,155].'},
     section_position_mm:{type:'array',items:{type:'number'},minItems:2,maxItems:2,description:'Точка привязки разреза [X,Y] на листе A3 в мм. По умолчанию [117,155].'},
@@ -281,8 +282,8 @@ export function validateOperation(id,args={}) {
     const expectedScale=({'0.5':'1:2','1':'1:1','2':'2:1'})[String(args.view_scale??1)];
     if(args.frame_fields.scale!==undefined&&args.frame_fields.scale.trim()!==expectedScale)throw new Error('FRAME_SCALE_MISMATCH: frame scale must match the projection scale');
     const {sheet_number,sheet_count}=args.frame_fields;
-    if(!args.frame_template_path)throw new Error('FRAME_TEMPLATE_REQUIRED');
-    if(args.frame_fields.suppress_auto_mass===true&&args.frame_template_path.split(/[\\/]/).at(-1).toLocaleLowerCase('ru')!=='конструкторский чертеж. первый лист. гост 2.104-2006.grb')
+    if(args.frame_fields.suppress_auto_mass===true&&args.frame_template_path!==undefined&&
+        args.frame_template_path.split(/[\\/]/).at(-1).toLowerCase()!==stockFirstSheetName.toLowerCase())
       throw new Error('FRAME_MASS_POLICY_UNSUPPORTED');
     if(sheet_number!==undefined&&sheet_count!==undefined&&sheet_number>sheet_count)throw new Error('FRAME_SHEET_NUMBER_EXCEEDS_COUNT');
   }

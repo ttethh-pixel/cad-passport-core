@@ -9,9 +9,9 @@ test('section operation explains hatch contour evidence and its limits',()=>{
     assert.match(describeOperation(id).result.drawing_evidence,/area_geometry_candidate/);
 });
 
-test('suppression of unconfirmed auto mass requires a frame and a boolean',()=>{
+test('suppression of unconfirmed auto mass accepts the default stock frame and requires a boolean',()=>{
   for(const id of ['create_flange_drawing','create_shaft_drawing']) {
-    assert.throws(()=>validateOperation(id,{frame_fields:{suppress_auto_mass:true}}),/FRAME_TEMPLATE_REQUIRED/);
+    assert.doesNotThrow(()=>validateOperation(id,{frame_fields:{suppress_auto_mass:true}}));
     assert.throws(()=>validateOperation(id,{frame_template_path:'C:/frame.grb',frame_fields:{suppress_auto_mass:'true'}}),/boolean/i);
     assert.throws(()=>validateOperation(id,{frame_template_path:'C:/frame.grb',frame_fields:{suppress_auto_mass:true}}),/FRAME_MASS_POLICY_UNSUPPORTED/);
     assert.doesNotThrow(()=>validateOperation(id,{frame_template_path:'C:/Конструкторский чертеж. Первый лист. ГОСТ 2.104-2006.grb',frame_fields:{suppress_auto_mass:true}}));
@@ -177,7 +177,7 @@ test('drawing routes validate explicit title block sheet numbers',()=>{
       for(const value of [0,-1,1.5,'1',null,10001]){
         assert.throws(()=>validate({[key]:value}),new RegExp(`frame_fields\\.${key}`));
       }
-      assert.throws(()=>validateOperation(id,{frame_fields:{[key]:1}}),/FRAME_TEMPLATE_REQUIRED/);
+      assert.doesNotThrow(()=>validateOperation(id,{frame_fields:{[key]:1}}));
     }
     assert.throws(()=>validate({sheet_number:2,sheet_count:1}),/FRAME_SHEET_NUMBER_EXCEEDS_COUNT/);
   }

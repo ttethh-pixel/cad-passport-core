@@ -709,8 +709,8 @@ namespace TflexCodexBridge {
               return D("geometry_type",outline.GeometryType.ToString(),"service",outline.IsService,
                 "line_in_projection_page_mm",line==null?null:D("start",new[]{line.X1,line.Y1},"end",new[]{line.X2,line.Y2},"view_scale",view.Scale.Value));
             }).ToArray())).ToArray(),
-            "dimensions",d.GetDimensions().Cast<TFlex.Model.Model2D.Dimension>().Select(dim=>D("native_type",dim.GetType().Name,"page",dim.Page==null?null:dim.Page.Name,"bounds_in_page_mm",new[]{dim.BoundRect.Left,dim.BoundRect.Bottom,dim.BoundRect.Right,dim.BoundRect.Top},"sheet_bounds_candidate",AnnotationBoundsCandidate(d,shaftViews[0].Page,dim),
-              "value",dim.Value.Value,"prefix_symbol",dim is TFlex.Model.Model2D.CircularDimension?((TFlex.Model.Model2D.CircularDimension)dim).PrefixSymbol.ToString():null,"circular_type",dim is TFlex.Model.Model2D.CircularDimension?((TFlex.Model.Model2D.CircularDimension)dim).CircularDimType.ToString():null,"linked_view_names",shaftViews.Where(view=>new ProjectionOutlineArray(view).Cast<ProjectionOutline>().Any(outline=>dim.DependsOn(outline))).Select(view=>view.Name).ToArray())).ToArray());
+            "dimensions",d.GetDimensions().Cast<TFlex.Model.Model2D.Dimension>().Select(dim=>WithCircularArrowEvidence(dim,D("native_type",dim.GetType().Name,"page",dim.Page==null?null:dim.Page.Name,"bounds_in_page_mm",new[]{dim.BoundRect.Left,dim.BoundRect.Bottom,dim.BoundRect.Right,dim.BoundRect.Top},"sheet_bounds_candidate",AnnotationBoundsCandidate(d,shaftViews[0].Page,dim),
+              "value",dim.Value.Value,"prefix_symbol",dim is TFlex.Model.Model2D.CircularDimension?((TFlex.Model.Model2D.CircularDimension)dim).PrefixSymbol.ToString():null,"circular_type",dim is TFlex.Model.Model2D.CircularDimension?((TFlex.Model.Model2D.CircularDimension)dim).CircularDimType.ToString():null,"linked_view_names",shaftViews.Where(view=>new ProjectionOutlineArray(view).Cast<ProjectionOutline>().Any(outline=>dim.DependsOn(outline))).Select(view=>view.Name).ToArray()))).ToArray());
           if(shaftViews.Any(view=>new ProjectionOutlineArray(view).Length==0)){
             row["status"]="verification_failed";row["error_code"]="EMPTY_SHAFT_PROJECTION";
           }
@@ -748,19 +748,19 @@ namespace TflexCodexBridge {
             "leaders",d.GetLeaderNotes().Cast<TFlex.Model.Model2D.LeaderNote>().Select(note=>D("text",note.TextOnLeader,
               "page",note.Page==null?null:note.Page.Name,"visible",note.Visible,
               "arrow_point",new[]{note.ArrowPoint.X,note.ArrowPoint.Y},
-               "arrow_type",ReadLeaderArrowValue(()=>note.ArrowType),
-               "arrow_own_size",ReadLeaderArrowValue(()=>note.ArrowOwnSize),
-               "arrow_size",ReadLeaderArrowValue(()=>note.ArrowSize.Value),
-               "page_default_arrow_size",ReadLeaderArrowValue(()=>note.Page.DefaultArrowSize.Value),
+               "arrow_type",ReadArrowValue(()=>note.ArrowType),
+               "arrow_own_size",ReadArrowValue(()=>note.ArrowOwnSize),
+               "arrow_size",ReadArrowValue(()=>note.ArrowSize.Value),
+               "page_default_arrow_size",ReadArrowValue(()=>note.Page.DefaultArrowSize.Value),
               "leader_point",new[]{note.LeaderPoint.X,note.LeaderPoint.Y},
               "linked_outline_count",views.Sum(view=>new ProjectionOutlineArray(view).Cast<ProjectionOutline>().Count(outline=>note.DependsOn(outline)) ))).ToArray(),
             "dimensions",d.GetDimensions().Cast<TFlex.Model.Model2D.Dimension>()
               .Select(dim=>{
                 var rect=dim.BoundRect;
-                return D("native_type",dim.GetType().Name,"page",dim.Page==null?null:dim.Page.Name,"value",dim.Value.Value,"value_text",dim.ValueText,"prefix_symbol",dim is TFlex.Model.Model2D.CircularDimension?((TFlex.Model.Model2D.CircularDimension)dim).PrefixSymbol.ToString():null,"circular_units",dim is TFlex.Model.Model2D.CircularDimension?((TFlex.Model.Model2D.CircularDimension)dim).Units.ToString():null,"circular_type",dim is TFlex.Model.Model2D.CircularDimension?((TFlex.Model.Model2D.CircularDimension)dim).CircularDimType.ToString():null,
+                return WithCircularArrowEvidence(dim,D("native_type",dim.GetType().Name,"page",dim.Page==null?null:dim.Page.Name,"value",dim.Value.Value,"value_text",dim.ValueText,"prefix_symbol",dim is TFlex.Model.Model2D.CircularDimension?((TFlex.Model.Model2D.CircularDimension)dim).PrefixSymbol.ToString():null,"circular_units",dim is TFlex.Model.Model2D.CircularDimension?((TFlex.Model.Model2D.CircularDimension)dim).Units.ToString():null,"circular_type",dim is TFlex.Model.Model2D.CircularDimension?((TFlex.Model.Model2D.CircularDimension)dim).CircularDimType.ToString():null,
                   "bounds_in_page_mm",new[]{rect.Left,rect.Bottom,rect.Right,rect.Top},
                   "linked_outline_count",views.Sum(view=>new ProjectionOutlineArray(view).Cast<ProjectionOutline>().Count(outline=>dim.DependsOn(outline))),
-                  "linked_to_view_outline",views.Any(view=>new ProjectionOutlineArray(view).Cast<ProjectionOutline>().Any(outline=>dim.DependsOn(outline))));
+                  "linked_to_view_outline",views.Any(view=>new ProjectionOutlineArray(view).Cast<ProjectionOutline>().Any(outline=>dim.DependsOn(outline)))));
               }).ToArray());
           if(views.Any(view=>new ProjectionOutlineArray(view).Length==0||
              (view is ProjectionWithSection&&new ProjectionAreaArray(view).Length==0))){
@@ -1435,8 +1435,19 @@ namespace TflexCodexBridge {
         throw new ArgumentException(key+": two finite coordinates required");
       return coordinates;
     }
+    // TFlexAPI.xml: CircularDimensionBase.StartArrowType, EndArrowType, StartArrowSize and EndArrowSize.
+    static Dictionary<string,object> WithCircularArrowEvidence(TFlex.Model.Model2D.Dimension dimension,Dictionary<string,object> evidence) {
+      var circular=dimension as TFlex.Model.Model2D.CircularDimension;
+      if(circular==null)return evidence;
+      evidence["start_arrow_type"]=ReadArrowValue(()=>circular.StartArrowType);
+      evidence["end_arrow_type"]=ReadArrowValue(()=>circular.EndArrowType);
+      evidence["start_arrow_size"]=ReadArrowValue(()=>circular.StartArrowSize.Value);
+      evidence["end_arrow_size"]=ReadArrowValue(()=>circular.EndArrowSize.Value);
+      return evidence;
+    }
+
     // TFlexAPI.xml: LeaderNote.ArrowType, LeaderNote.ArrowOwnSize, LeaderNote.ArrowSize and Page.DefaultArrowSize.
-    static object ReadLeaderArrowValue(Func<double> getValue) {
+    static object ReadArrowValue(Func<double> getValue) {
       try {
         double value=getValue();
         return Double.IsNaN(value)||Double.IsInfinity(value)?"unknown":(object)value;

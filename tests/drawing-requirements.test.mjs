@@ -10,6 +10,9 @@ const bore = {id:'bore', kind:'geometry', description:'Сквозное отве
   source:{...sketch, locator:'Разрез А–А, выноска Ø20'}};
 const material = {id:'material', kind:'manufacturing', description:'Уточнить материал'};
 const outerReview = {id:'outer', state:'checked', evidence:'GRB rev. 5, торцевой вид, размер #42'};
+const measurement = {kind:'model_measurement', reference:'Втулка.grb, рев. 5', locator:'Операция #12'};
+const tolerance = {id:'tolerance', kind:'tolerance', description:'Допуск наружного диаметра ±0,2 мм'};
+const toleranceReview = {id:'tolerance', state:'checked', evidence:'GRB rev. 5, торцевой вид, допуск размера #42'};
 
 test('a ready passport can omit a bore and the separate requirements check catches it', () => {
   const sheet = {width:120, height:120, points:[[36,40],[69,40]]};
@@ -49,14 +52,38 @@ test('missing sources and unresolved reviews stay visible as independent issues'
   assert.equal(report.entries[2].source, null);
 });
 
-test('a model measurement can support a geometric requirement but cannot establish material', () => {
-  const source = {kind:'model_measurement', reference:'Втулка.grb, рев. 5', locator:'Операция #12'};
+test('a model measurement can support nominal geometry and is ineligible for material or tolerances', () => {
   const report = checkDrawingRequirements({
-    requirements:[{...outer, source}, {...material, source}],
-    reviews:[outerReview, {id:'material', state:'checked', evidence:'Надпись на листе'}]
+    requirements:[{...outer, kind:'nominal_geometry', source:measurement},
+      {...material, source:measurement}, {...tolerance, source:measurement}],
+    reviews:[outerReview, {id:'material', state:'checked', evidence:'Надпись на листе'}, toleranceReview]
   });
-  assert.deepEqual(report.issues, [{id:'material', reason:'ineligible_source'}]);
-  assert.deepEqual(report.entries.map(item => item.confirmed), [true,false]);
+  assert.deepEqual(report.issues, [
+    {id:'material', reason:'ineligible_source'}, {id:'tolerance', reason:'ineligible_source'}
+  ]);
+  assert.deepEqual(report.entries.map(item => item.confirmed), [true,false,false]);
+  assert.equal(report.complete_for_listed_requirements, false);
+});
+
+test('an unclassified geometry requirement stays open when sourced from a model measurement', () => {
+  const requirement = {...outer, description:'Наружный диаметр Ø40 ±0,2', source:measurement};
+  const report = checkDrawingRequirements({requirements:[requirement], reviews:[outerReview]});
+  assert.deepEqual(report.issues, [{id:'outer', reason:'ambiguous_geometry_requirement'}]);
+  assert.equal(report.complete_for_listed_requirements, false);
+  assert.deepEqual(report.entries[0], {
+    ...requirement, review_state:'checked', evidence:outerReview.evidence, confirmed:false
+  });
+});
+
+test('nominal geometry and a separately sourced tolerance can both be confirmed', () => {
+  const report = checkDrawingRequirements({
+    requirements:[{...outer, kind:'nominal_geometry', source:measurement},
+      {...tolerance, source:{...sketch, locator:'Торцевой вид, предельные отклонения для Ø40'}}],
+    reviews:[outerReview, toleranceReview]
+  });
+  assert.deepEqual(report.issues, []);
+  assert.deepEqual(report.entries.map(item => item.confirmed), [true,true]);
+  assert.equal(report.complete_for_listed_requirements, true);
 });
 
 test('all evidenced entries complete the supplied checklist while keeping the draft status', () => {

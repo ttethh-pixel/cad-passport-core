@@ -118,7 +118,7 @@ async function main(args) {
 
   try {
     await record({phase: 'start', runId, pid, size_mm: size, selector});
-    client = new McpClient(server, {env: {TFLEX_RESEARCH_MODE: '1'}});
+    client = new McpClient(server, {env: {TFLEX_RESEARCH_MODE: '1', TFLEX_RESEARCH_OMIT_DRAWING_FRAME: '1'}});
     await client.initialize();
     const {instances} = requireSuccess('tflex_discover_instances', await call('tflex_discover_instances', {process_id: pid}));
     const target = instances.find(item => item.pid === pid && item.reachable);

@@ -4,6 +4,7 @@ import {getEskdTraining,checkEskdFlange} from './eskd-training.mjs';
 import {checkDrawingRequirements} from './drawing-requirements.mjs';
 import {checkDrawingLayout,suggestDrawingLayout} from './drawing-layout.mjs';
 import {checkDimensionBoundsOverlaps} from './dimension-bounds-overlaps.mjs';
+import {requireStockFrame} from './drawing-frame-template.mjs';
 import {inspectInstanceJournal} from './journal-inspection.mjs';
 import {catalogEvidence,annotateOperation} from './catalog-evidence.mjs';
 import {validateHelicalArgs} from './helical-definitions.mjs';
@@ -50,7 +51,7 @@ const tools=[
   tool('tflex_get_eskd_training','Получить учебный эталон ЕСКД для фланца.',{topic:text}),
   tool('tflex_check_eskd_flange','Проверить учёт требований учебного чертежа.',{reviews:{type:'array',maxItems:27,items:{...object,required:['id','state','evidence'],properties:{id:text,state:{type:'string',enum:['checked','unresolved','model_gap']},evidence:text}}}},['reviews']),
   tool('tflex_check_drawing_requirements','Сверить независимый перечень требований чертежа с источниками и проверками. Пустой перечень не подтверждает полноту; training_draft не означает соответствие ЕСКД или выпуск.',{
-    requirements:{type:'array',maxItems:500,items:{...object,required:['id','kind','description'],properties:{id:text,kind:{type:'string',enum:['geometry','manufacturing','sheet']},description:text,source:{...object,properties:{kind:{type:'string',enum:['user_instruction','approved_drawing','approved_specification','model_measurement']},reference:text,locator:text}}}}},
+    requirements:{type:'array',maxItems:500,items:{...object,required:['id','kind','description'],properties:{id:text,kind:{type:'string',enum:['geometry','nominal_geometry','tolerance','manufacturing','sheet']},description:text,source:{...object,properties:{kind:{type:'string',enum:['user_instruction','approved_drawing','approved_specification','model_measurement']},reference:text,locator:text}}}}},
     reviews:{type:'array',maxItems:500,items:{...object,required:['id','state'],properties:{id:text,state:{type:'string',enum:['checked','unresolved']},evidence:text}}}
   }),
   tool('tflex_analyze_drawing','Разобрать локальный JPG/PNG/BMP без CAD. Возвращает фрагменты и кандидатов OCR в координатах исходного листа. Для проверки выноски вызовите tflex_drawing_fragment.',{
@@ -197,6 +198,7 @@ async function connect(pid){
       connection.drawingAnnotationsVersion=result.drawing_annotations_version||0;
       connection.flangeDimensionLayoutDiagnostic=result.flange_dimension_layout_diagnostic===true;
       connection.testResizeThroughBoreCandidate=result.test_resize_through_bore_candidate===true;
+      if(result.pid===pid&&result.instance_id===registry.instance_id)connection.bridgeLoadedPath=result.versions?.bridge_loaded_path;
       try{configureDocsFromConnect(result);}catch{/* Documentation setup cannot fail a native connect. */}
     }
     return result;
@@ -255,7 +257,11 @@ async function workflowRun(a){
 async function run(args){
   if(!uuid.test(args.operation_id||''))throw Error('operation_id must be UUID v4');
   const values=validateOperation(args.id,args.args||{});
+  const createsDrawing=['create_flange_drawing','create_shaft_drawing'].includes(args.id);
   if(describeOperation(args.id).status.startsWith("experimental")&&process.env.TFLEX_RESEARCH_MODE!=="1")throw Error("RESEARCH_MODE_REQUIRED: enable only in owned isolated test process");
+  const testWithoutFrame=createsDrawing&&values.frame_template_path===undefined&&
+    process.env.TFLEX_RESEARCH_MODE==='1'&&process.env.TFLEX_RESEARCH_OMIT_DRAWING_FRAME==='1';
+  if(testWithoutFrame&&values.frame_fields!==undefined)throw Error('FRAME_TEMPLATE_REQUIRED: frame fields require a frame');
   if(args.id==='test_resize_fillet')
     throw Error('TEST_FILLET_RESIZE_DISABLED: изменение радиуса скругления временно отключено до подтверждения безопасного нативного способа и результата BRep');
   if(args.id==='test_resize_through_bore'){
@@ -299,14 +305,6 @@ async function run(args){
     if(process.env.TFLEX_RESEARCH_MODE!=='1')throw Error('RESEARCH_MODE_REQUIRED: view scale awaits live validation');
     if(connection?.drawingAnnotationsVersion<2)throw Error('BRIDGE_UPDATE_REQUIRED: installed bridge does not handle view scale');
   }
-  if(args.id==='create_flange_drawing'&&values.frame_template_path){
-    if(process.env.TFLEX_RESEARCH_MODE!=='1')throw Error('RESEARCH_MODE_REQUIRED: frame template awaits live validation');
-    if(connection?.drawingAnnotationsVersion<3)throw Error('BRIDGE_UPDATE_REQUIRED: installed bridge does not handle frame templates');
-  }
-  if(args.id==='create_flange_drawing'&&values.frame_fields){
-    if(!values.frame_template_path)throw Error('FRAME_TEMPLATE_REQUIRED');
-    if(connection?.drawingAnnotationsVersion<4)throw Error('BRIDGE_UPDATE_REQUIRED: frame fields unsupported');
-  }
   if(args.id==='create_flange_drawing'&&values.section_label){
     if(process.env.TFLEX_RESEARCH_MODE!=='1')throw Error('RESEARCH_MODE_REQUIRED: section label awaits validation');
     if(connection?.drawingAnnotationsVersion<5)throw Error('BRIDGE_UPDATE_REQUIRED: section labels unsupported');
@@ -319,12 +317,19 @@ async function run(args){
     if((values.section_linear||values.section_between||values.end_leader)&&connection.drawingAnnotationsVersion<1)
       throw Error('BRIDGE_UPDATE_REQUIRED: installed bridge does not handle requested drawing annotations');
   }
-  const hash=requestHash({id:args.id,args:values,document_id:args.document_id,expected_revision:args.expected_revision});
+  const intent={id:args.id,args:values,document_id:args.document_id,expected_revision:args.expected_revision};
+  const hash=requestHash(testWithoutFrame?{...intent,test_without_frame:true}:intent);
   const previous=records.get(args.operation_id);
   if(previous){if(previous.request_hash!==hash)throw Error('IDEMPOTENCY_CONFLICT');if(['running','outcome_unknown'].includes(previous.status))return status(args.operation_id);return previous;}
   if(unknown.size)throw Error('OUTCOME_UNKNOWN: reconcile earlier operations before another mutation');
   if(!['create_document','open_document'].includes(args.id)&&(!args.document_id||!Number.isInteger(args.expected_revision)))throw Error('document_id and expected_revision required');
+  if(createsDrawing){
+    if(!connection)throw Error('NOT_CONNECTED');
+    if(!testWithoutFrame&&values.frame_template_path===undefined)
+      values.frame_template_path=await requireStockFrame(connection.bridgeLoadedPath);
+  }
   const row={operation_id:args.operation_id,request_hash:hash,id:args.id,status:'running',time:new Date().toISOString(),document_id:args.document_id};
+  if(createsDrawing)row.resolved_drawing_args=values;
   await record(row);unknown.add(args.operation_id);
   try{const result=await post({...args,args:values,request_hash:hash,action:'run'});await record(result);if(result.status!=='running'&&result.status!=='outcome_unknown')unknown.delete(args.operation_id);return result;}
   catch(e){const result={...row,status:'outcome_unknown',error:{message:e.message},note:'Не повторять мутацию; сначала operation_status и reconcile.'};await record(result);return result;}
