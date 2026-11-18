@@ -1,8 +1,23 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 
 namespace TflexCodexBridge {
   internal static class DrawingLayoutGeometry {
+    internal static bool IsDimensionPageInScope<T>(T pageId,T sheetId,IEnumerable<T> sourcePageIds) {
+      return EqualityComparer<T>.Default.Equals(pageId,sheetId)||sourcePageIds.Contains(pageId);
+    }
+
+    internal static string ShaftDimensionPlacementError(string status,double[] bounds,double[] nominalField,double[] nominalTitleBlock) {
+      if((status!="sheet_page"&&status!="candidate_unverified")||!IsUsableRectangle(bounds)||!IsUsableRectangle(nominalField))
+        return "DRAWING_DIMENSION_BOUNDS_UNKNOWN";
+      if(bounds[0]<nominalField[0]||bounds[1]<nominalField[1]||bounds[2]>nominalField[2]||bounds[3]>nominalField[3])
+        return "DRAWING_DIMENSION_OUTSIDE_FRAME";
+      if(TitleBlockPlacement(nominalTitleBlock,bounds)=="candidate_overlap")
+        return "DRAWING_DIMENSION_OVERLAPS_TITLE_BLOCK";
+      return null;
+    }
+
     internal static bool IsUsableRectangle(double[] bounds) {
       return bounds!=null&&bounds.Length==4&&bounds.All(value=>!Double.IsNaN(value)&&!Double.IsInfinity(value))&&
         bounds[0]<bounds[2]&&bounds[1]<bounds[3];

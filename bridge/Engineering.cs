@@ -100,7 +100,7 @@ namespace TflexCodexBridge {
         if(S(a,"secret")!=Secret||S(a,"instance_id")!=Instance)throw new InvalidOperationException("INSTANCE_MISMATCH");
         if(owner!=null&&owner!=S(a,"session_id"))throw new InvalidOperationException("SESSION_BUSY");
         owner=S(a,"session_id");if(String.IsNullOrEmpty(owner))throw new ArgumentException("session_id required");
-        return D("status","succeeded","instance_id",Instance,"session_id",owner,"pid",Process.GetCurrentProcess().Id,"documents",ListDocs(),"versions",VersionInfo(),"drawing_end_diameter_candidate",true,"drawing_view_position",true,"drawing_annotations_version",21,"test_resize_through_bore_candidate",true,"drawing_area_geometry_candidate",true,"flange_dimension_layout_diagnostic",true);
+        return D("status","succeeded","instance_id",Instance,"session_id",owner,"pid",Process.GetCurrentProcess().Id,"documents",ListDocs(),"versions",VersionInfo(),"drawing_end_diameter_candidate",true,"drawing_view_position",true,"drawing_annotations_version",22,"test_resize_through_bore_candidate",true,"drawing_area_geometry_candidate",true,"flange_dimension_layout_diagnostic",true);
       }
       Auth(a);
       if(rollbackTransaction!=null)throw new InvalidOperationException("NATIVE_TRANSACTION_REENTRANT_CALL");
@@ -473,6 +473,10 @@ namespace TflexCodexBridge {
           !DrawingFrameTemplate.IsStockFirstSheet(S(args,"frame_template_path")))
           throw new ArgumentException("FRAME_MASS_POLICY_UNSUPPORTED");
       }
+      if(operation=="create_flange_drawing") {
+        var leaderSettings=Obj(args,"end_leader");
+        if(leaderSettings!=null&&leaderSettings.ContainsKey("arrow_own_size"))Positive(leaderSettings,"arrow_own_size");
+      }
       if(operation=="test_resize_through_bore") {
         string creator;
         if(!ownedDocuments.TryGetValue(d,out creator)||creator!=owner)throw new InvalidOperationException("TEST_DOCUMENT_NOT_OWNED");
@@ -744,6 +748,10 @@ namespace TflexCodexBridge {
             "leaders",d.GetLeaderNotes().Cast<TFlex.Model.Model2D.LeaderNote>().Select(note=>D("text",note.TextOnLeader,
               "page",note.Page==null?null:note.Page.Name,"visible",note.Visible,
               "arrow_point",new[]{note.ArrowPoint.X,note.ArrowPoint.Y},
+               "arrow_type",ReadLeaderArrowValue(()=>note.ArrowType),
+               "arrow_own_size",ReadLeaderArrowValue(()=>note.ArrowOwnSize),
+               "arrow_size",ReadLeaderArrowValue(()=>note.ArrowSize.Value),
+               "page_default_arrow_size",ReadLeaderArrowValue(()=>note.Page.DefaultArrowSize.Value),
               "leader_point",new[]{note.LeaderPoint.X,note.LeaderPoint.Y},
               "linked_outline_count",views.Sum(view=>new ProjectionOutlineArray(view).Cast<ProjectionOutline>().Count(outline=>note.DependsOn(outline)) ))).ToArray(),
             "dimensions",d.GetDimensions().Cast<TFlex.Model.Model2D.Dimension>()
@@ -1270,14 +1278,21 @@ namespace TflexCodexBridge {
     static void CheckShaftDimensionPlacement(Document document,Projection[] views) {
       var sheet=views[0].Page;
       bool frame=document.GetFragments().Cast<TFlex.Model.Model2D.Fragment>().Any(fragment=>fragment.Page!=null&&fragment.Page.ObjectId.Equals(sheet.ObjectId));
-      double left=sheet.Left.Value+(frame?20:5),bottom=sheet.Bottom.Value+5,right=sheet.Right.Value-5,top=sheet.Top.Value-5;
-      foreach(var dim in document.GetDimensions().Cast<TFlex.Model.Model2D.Dimension>().Where(d=>d.Page!=null&&views.Any(v=>v.SourcePage!=null&&v.SourcePage.ObjectId.Equals(d.Page.ObjectId)))) {
-        var candidate=AnnotationBoundsCandidate(document,sheet,dim) as Dictionary<string,object>;
+      // BoundRect and the nominal frame geometry provide only preliminary placement bounds.
+      double[] nominalField={sheet.Left.Value+(frame?20:5),sheet.Bottom.Value+5,sheet.Right.Value-5,sheet.Top.Value-5};
+      var nominalTitleBlock=frame?DrawingLayoutGeometry.NominalTitleBlock(nominalField):null;
+      if(frame&&nominalTitleBlock==null)throw new InvalidOperationException("DRAWING_DIMENSION_BOUNDS_UNKNOWN");
+      var sourcePageIds=views.Where(view=>view.SourcePage!=null).Select(view=>view.SourcePage.ObjectId).ToArray();
+      if(sourcePageIds.Distinct().Count()!=views.Length)throw new InvalidOperationException("DRAWING_DIMENSION_BOUNDS_UNKNOWN");
+      foreach(var dim in document.GetDimensions().Cast<TFlex.Model.Model2D.Dimension>()) {
+        var page=dim.Page;
+        if(page==null)throw new InvalidOperationException("DRAWING_DIMENSION_BOUNDS_UNKNOWN");
+        if(!DrawingLayoutGeometry.IsDimensionPageInScope(page.ObjectId,sheet.ObjectId,sourcePageIds))continue;
+        var candidate=AnnotationBoundsCandidate(document,sheet,dim,true);
         string status=Convert.ToString(candidate["status"],CultureInfo.InvariantCulture);
-        if(status!="candidate_unverified"&&status!="sheet_page")throw new InvalidOperationException("DRAWING_DIMENSION_BOUNDS_UNKNOWN");
-        var rect=(double[])candidate["bounds_mm"];
-        if(rect[0]<left||rect[1]<bottom||rect[2]>right||rect[3]>top)throw new InvalidOperationException("DRAWING_DIMENSION_OUTSIDE_FRAME");
-        if(frame&&rect[2]>right-185&&rect[0]<right&&rect[3]>bottom&&rect[1]<bottom+55)throw new InvalidOperationException("DRAWING_DIMENSION_OVERLAPS_TITLE_BLOCK");
+        var bounds=candidate.ContainsKey("bounds_mm")?(double[])candidate["bounds_mm"]:null;
+        var error=DrawingLayoutGeometry.ShaftDimensionPlacementError(status,bounds,nominalField,nominalTitleBlock);
+        if(error!=null)throw new InvalidOperationException(error);
       }
     }
     void ShaftDrawing(Document document,bool create,Dictionary<string,object> args) {
@@ -1420,6 +1435,16 @@ namespace TflexCodexBridge {
         throw new ArgumentException(key+": two finite coordinates required");
       return coordinates;
     }
+    // TFlexAPI.xml: LeaderNote.ArrowType, LeaderNote.ArrowOwnSize, LeaderNote.ArrowSize and Page.DefaultArrowSize.
+    static object ReadLeaderArrowValue(Func<double> getValue) {
+      try {
+        double value=getValue();
+        return Double.IsNaN(value)||Double.IsInfinity(value)?"unknown":(object)value;
+      } catch(Exception) {
+        return "unknown";
+      }
+    }
+
     static void AddEndLeader(Document document,Projection view,Dictionary<string,object> settings) {
       double scale=view.Scale.Value;
       double x=N(settings,"center_x_mm")*scale,y=N(settings,"center_y_mm")*scale,diameter=Positive(settings,"diameter_mm")*scale;
@@ -1433,6 +1458,7 @@ namespace TflexCodexBridge {
       note.TextOnLeader=S(settings,"text");
       note.SetArrowCircle(matches[0],new Parameter(Math.Cos(angle)),new Parameter(Math.Sin(angle)));
       note.SetLeaderFirstPoint(new Parameter(N(settings,"offset_x_mm")),new Parameter(N(settings,"offset_y_mm")));
+      if(settings.ContainsKey("arrow_own_size"))note.ArrowOwnSize=N(settings,"arrow_own_size");
       note=note.CreateObject() as TFlex.Model.Model2D.LeaderNote;
       if(note==null||document.ApplyChanges(true).ToString()!="OK"||!note.DependsOn(matches[0]))
         throw new InvalidOperationException("LEADER_UNCONFIRMED");

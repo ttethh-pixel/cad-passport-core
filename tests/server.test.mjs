@@ -25,7 +25,7 @@ async function fixture(t, timeout = 1000) {
         res.writeHead(409); res.end(JSON.stringify({ error: 'SESSION_BUSY' })); return;
       }
       state.owner = args.session_id;
-      result = { status: 'succeeded', pid: process.pid, instance_id: 'test-instance', session_id: state.owner, documents: [], versions: state.versions, drawing_annotations_version: state.drawingAnnotationsVersion, test_resize_through_bore_candidate: state.testResizeThroughBoreCandidate, flange_dimension_layout_diagnostic: state.flangeDimensionLayoutDiagnostic };
+      result = { status: 'succeeded', pid: process.pid, instance_id: 'test-instance', session_id: state.owner, documents: [], versions: state.versions, drawing_annotations_version: state.drawingAnnotationsVersion, drawing_end_diameter_candidate: state.drawingEndDiameterCandidate, test_resize_through_bore_candidate: state.testResizeThroughBoreCandidate, flange_dimension_layout_diagnostic: state.flangeDimensionLayoutDiagnostic };
     } else if (args.action === 'disconnect') {
       state.owner = null; result = { status: 'succeeded' };
     } else if (args.action === 'run' && args.id !== 'create_document' &&
@@ -272,6 +272,47 @@ test('end-view linear dimensions require research mode and version 17 and preser
   assert.equal(forwarded.document_id,request.document_id);
   assert.equal(forwarded.expected_revision,request.expected_revision);
   assert.deepEqual(forwarded.args,args);
+});
+
+test('flange drawing forwards leader arrow diagnostics and keeps unknown fields on success', async t => {
+  const f = await fixture(t), client = await f.create({TFLEX_RESEARCH_MODE: '1'});
+  f.state.drawingAnnotationsVersion = 22;
+  const leaders = [
+    {text: 'Контур', arrow_type: -1, arrow_own_size: -1, arrow_size: 3, page_default_arrow_size: 3},
+    {text: 'Размер недоступен', arrow_type: -1, arrow_own_size: 'unknown', arrow_size: 'unknown', page_default_arrow_size: 'unknown'},
+  ];
+  f.state.runEvidence = {drawing_evidence: {leaders}};
+  await client.tool('tflex_connect', {process_id: process.pid});
+  const result = await client.tool('tflex_run', {id: 'regenerate_flange_drawing',
+    operation_id: randomUUID(), document_id: 'doc-1', expected_revision: 0, args: {}});
+  assert.equal(result.status, 'succeeded');
+  assert.deepEqual(result.drawing_evidence.leaders, leaders);
+});
+
+test('explicit leader arrow size requires the updated bridge while previous requests remain supported', async t => {
+  const f = await fixture(t), client = await f.create({TFLEX_RESEARCH_MODE: '1'});
+  f.state.drawingEndDiameterCandidate = true;
+  f.state.drawingAnnotationsVersion = 21;
+  await client.tool('tflex_connect', {process_id: process.pid});
+  const end_leader = {diameter_mm: 38, center_x_mm: 0, center_y_mm: 0,
+    text: 'Контур', angle_deg: 45, offset_x_mm: 30, offset_y_mm: 20};
+  const run = (leader, revision = 0) => client.tool('tflex_run', {id: 'create_flange_drawing',
+    operation_id: randomUUID(), document_id: 'doc-1', expected_revision: revision, args: {end_leader: leader}});
+  await assert.rejects(run({...end_leader, arrow_own_size: 3}), /version 22/);
+  assert.equal(f.state.mutations, 0);
+  assert.equal((await run(end_leader)).status, 'succeeded');
+  await client.tool('tflex_disconnect');
+
+  f.state.drawingAnnotationsVersion = 22;
+  await client.tool('tflex_connect', {process_id: process.pid});
+  for (const invalid of [0, -1, '3']) {
+    await assert.rejects(run({...end_leader, arrow_own_size: invalid}, 1), /arrow_own_size/);
+  }
+  assert.equal(f.state.mutations, 1);
+  const explicit = {...end_leader, arrow_own_size: 3};
+  assert.equal((await run(explicit, 1)).status, 'succeeded');
+  assert.deepEqual(f.state.requests.filter(row => row.action === 'run').map(row => row.args.end_leader),
+    [end_leader, explicit]);
 });
 
 test('end-view linear dimension with unknown 2D rollback blocks the next mutation',async t=>{

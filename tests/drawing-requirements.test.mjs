@@ -82,3 +82,30 @@ test('duplicates, unknown review IDs and checked entries without evidence fail c
   });
   assert.deepEqual(report.issues, [{id:'outer', reason:'invalid_source'}]);
 });
+
+test('runtime validates checklist and review types even with no listed requirements', () => {
+  assert.throws(() => checkDrawingRequirements([]), /checklist object/);
+  assert.throws(() => checkDrawingRequirements({requirements:null}), /Expected arrays/);
+  assert.throws(() => checkDrawingRequirements({reviews:null}), /Expected arrays/);
+  assert.throws(() => checkDrawingRequirements({reviews:[null]}), /unique requirement ID/);
+  assert.throws(() => checkDrawingRequirements({requirements:[], reviews:[{
+    id:'outer', state:'unresolved', evidence:{checked:true}
+  }]}), /unique requirement ID/);
+  assert.throws(() => checkDrawingRequirements({requirements:Array(501).fill(outer)}), /at most 500/);
+  assert.throws(() => checkDrawingRequirements({reviews:Array(501).fill(outerReview)}), /at most 500/);
+});
+
+test('caller-supplied confirmation flags cannot alter or appear in a report', () => {
+  assert.throws(() => checkDrawingRequirements({requirements:[outer], complete_for_listed_requirements:true}),
+    /checklist object/);
+  assert.throws(() => checkDrawingRequirements({requirements:[{...outer, confirmed:true}]}), /unique ID/);
+  assert.throws(() => checkDrawingRequirements({requirements:[outer], reviews:[{...outerReview, confirmed:true}]}),
+    /unique requirement ID/);
+  for (const source of [null, [], {...outer.source, confirmed:true}, {...outer.source, locator:42}]) {
+    const report = checkDrawingRequirements({requirements:[{...outer, source}], reviews:[outerReview]});
+    assert.deepEqual(report.issues, [{id:'outer', reason:'invalid_source'}]);
+    assert.equal(report.entries[0].source, null);
+    assert.equal(report.entries[0].confirmed, false);
+    assert.equal(report.complete_for_listed_requirements, false);
+  }
+});

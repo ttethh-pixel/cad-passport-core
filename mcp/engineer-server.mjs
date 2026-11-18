@@ -313,6 +313,8 @@ async function run(args){
   }
   if(args.id==='create_flange_drawing'&&(values.end_diameter||values.section_linear||values.section_between||values.end_leader)){
     if(process.env.TFLEX_RESEARCH_MODE!=='1')throw Error('RESEARCH_MODE_REQUIRED: end_diameter awaits live validation');
+    if(values.end_leader?.arrow_own_size!==undefined&&!(connection?.drawingAnnotationsVersion>=22))
+      throw Error('BRIDGE_UPDATE_REQUIRED: an explicit leader arrow size requires drawing annotations version 22 or newer');
     if(!connection?.drawingEndDiameterCandidate)throw Error('BRIDGE_UPDATE_REQUIRED: installed bridge does not handle end_diameter');
     if((values.section_linear||values.section_between||values.end_leader)&&connection.drawingAnnotationsVersion<1)
       throw Error('BRIDGE_UPDATE_REQUIRED: installed bridge does not handle requested drawing annotations');

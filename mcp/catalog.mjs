@@ -57,7 +57,8 @@ export const operations = [
     section_position_mm:{type:'array',items:{type:'number'},minItems:2,maxItems:2,description:'Точка привязки разреза [X,Y] на листе A3 в мм. По умолчанию [117,155].'},
     end_leader:{type:'object',additionalProperties:false,required:['diameter_mm','center_x_mm','center_y_mm','text','angle_deg','offset_x_mm','offset_y_mm'],properties:{
       diameter_mm:positive('Диаметр окружности для выбора контура, мм.'),center_x_mm:{type:'number'},center_y_mm:{type:'number'},
-      text:{type:'string',minLength:1,maxLength:120},angle_deg:{type:'number'},offset_x_mm:{type:'number'},offset_y_mm:{type:'number'}
+      text:{type:'string',minLength:1,maxLength:120},angle_deg:{type:'number'},offset_x_mm:{type:'number'},offset_y_mm:{type:'number'},
+      arrow_own_size:positive('Экспериментальное положительное значение LeaderNote.ArrowOwnSize. Физический размер в PDF и единицы ещё проверяются. Требуется мост версии 22 или новее.')
     },description:'Исследовательская выноска с привязкой стрелки к окружности торцевого вида.'},
     section_linear:{type:'object',additionalProperties:false,required:['mid_x_mm','mid_y_mm','length_mm'],properties:{
       mid_x_mm:{type:'number'},mid_y_mm:{type:'number'},length_mm:positive('Длина прямого контура в координатах разреза, мм.'),
