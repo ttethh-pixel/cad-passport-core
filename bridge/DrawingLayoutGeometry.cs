@@ -10,7 +10,9 @@ namespace TflexCodexBridge {
 
     internal static double[] NominalTitleBlock(double[] frame) {
       if(!IsUsableRectangle(frame))return null;
-      return new[]{frame[2]-185,frame[1],frame[2],frame[1]+55};
+      var titleBlock=new[]{frame[2]-185,frame[1],frame[2],frame[1]+55};
+      if(!IsUsableRectangle(titleBlock)||titleBlock[0]<frame[0]||titleBlock[3]>frame[3])return null;
+      return titleBlock;
     }
 
     internal static string TitleBlockPlacement(double[] titleBlock,double[] bounds) {

@@ -251,6 +251,8 @@ async function run(args){
   if(!uuid.test(args.operation_id||''))throw Error('operation_id must be UUID v4');
   const values=validateOperation(args.id,args.args||{});
   if(describeOperation(args.id).status.startsWith("experimental")&&process.env.TFLEX_RESEARCH_MODE!=="1")throw Error("RESEARCH_MODE_REQUIRED: enable only in owned isolated test process");
+  if(args.id==='test_resize_fillet')
+    throw Error('TEST_FILLET_RESIZE_DISABLED: изменение радиуса скругления временно отключено до подтверждения безопасного нативного способа и результата BRep');
   if(args.id==='test_resize_through_bore'){
     if(!connection)throw Error('NOT_CONNECTED');
     if(!connection.testResizeThroughBoreCandidate)throw Error('BRIDGE_UPDATE_REQUIRED: installed bridge does not support test bushing bore changes');
@@ -263,8 +265,6 @@ async function run(args){
     throw Error('BRIDGE_UPDATE_REQUIRED: explicit drawing sheet numbering is unsupported');
   if(values.frame_fields?.suppress_auto_mass!==undefined&&(!connection||connection.drawingAnnotationsVersion<16))
     throw Error('BRIDGE_UPDATE_REQUIRED: suppressing the template auto mass requires version 16');
-  if(args.id==='test_resize_fillet'&&connection?.drawingAnnotationsVersion<12)
-    throw Error('BRIDGE_UPDATE_REQUIRED: test fillet resizing is unsupported');
   if(['create_flange_drawing','regenerate_flange_drawing'].includes(args.id)&&connection&&connection.drawingAnnotationsVersion<13)
     throw Error('BRIDGE_UPDATE_REQUIRED: frame-bound view checks are unavailable in the installed bridge');
   if(['create_shaft_drawing','regenerate_shaft_drawing'].includes(args.id)&&connection?.drawingAnnotationsVersion<13)

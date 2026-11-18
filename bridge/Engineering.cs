@@ -470,7 +470,7 @@ namespace TflexCodexBridge {
       if(operation=="create_shaft_drawing"||operation=="create_flange_drawing") {
         var frameFields=Obj(args,"frame_fields");
         if(frameFields!=null&&frameFields.ContainsKey("suppress_auto_mass")&&Convert.ToBoolean(frameFields["suppress_auto_mass"],CultureInfo.InvariantCulture)&&
-          !String.Equals(Path.GetFileName(S(args,"frame_template_path")??""),"Конструкторский чертеж. Первый лист. ГОСТ 2.104-2006.grb",StringComparison.OrdinalIgnoreCase))
+          !DrawingFrameTemplate.IsStockFirstSheet(S(args,"frame_template_path")))
           throw new ArgumentException("FRAME_MASS_POLICY_UNSUPPORTED");
       }
       if(operation=="test_resize_through_bore") {
@@ -1163,7 +1163,7 @@ namespace TflexCodexBridge {
       if(fragments.Length==0)return D("status","unknown","reason","no_sheet_fragment");
       if(fragments.Length!=1)return D("status","unknown","reason","multiple_sheet_fragments");
       var frame=fragments[0];
-      if(!String.Equals(Path.GetFileName(frame.FilePath),"Конструкторский чертеж. Первый лист. ГОСТ 2.104-2006.grb",StringComparison.OrdinalIgnoreCase))
+      if(!DrawingFrameTemplate.IsStockFirstSheet(frame.FilePath))
         return D("status","unknown","reason","unrecognized_frame_template");
       if(sheetBounds==null||Math.Abs(sheetBounds[0])>0.001||Math.Abs(sheetBounds[1])>0.001||
          Math.Abs(sheetBounds[2]-420)>0.001||Math.Abs(sheetBounds[3]-297)>0.001)
@@ -1183,6 +1183,7 @@ namespace TflexCodexBridge {
     }
     static void CheckFrameLabels(Dictionary<string,object> args,string sheetFormat) {
       var fields=Obj(args,"frame_fields");if(fields==null)return;
+      if(S(args,"frame_template_path")==null)throw new ArgumentException("Frame template required");
       if(fields.ContainsKey("format")) {
         var format=Convert.ToString(fields["format"],CultureInfo.InvariantCulture).Trim().ToUpperInvariant().Replace('А','A');
         if(format!=sheetFormat)throw new ArgumentException("FRAME_FORMAT_MISMATCH: label must match the physical sheet");
@@ -1199,7 +1200,7 @@ namespace TflexCodexBridge {
     }
     static void SuppressUnverifiedFrameMass(TFlex.Model.Model2D.Fragment frame,Dictionary<string,object> fields) {
       if(fields==null||!fields.ContainsKey("suppress_auto_mass")||!Convert.ToBoolean(fields["suppress_auto_mass"],CultureInfo.InvariantCulture))return;
-      if(!String.Equals(Path.GetFileName(frame.FilePath),"Конструкторский чертеж. Первый лист. ГОСТ 2.104-2006.grb",StringComparison.OrdinalIgnoreCase))throw new ArgumentException("FRAME_MASS_POLICY_UNSUPPORTED");
+      if(!DrawingFrameTemplate.IsStockFirstSheet(frame.FilePath))throw new ArgumentException("FRAME_MASS_POLICY_UNSUPPORTED");
       var variable=frame.GetVariableValue("$mass_auto",true);
       if(variable==null||!variable.IsText||!variable.IsExternal)throw new InvalidOperationException("FRAME_MASS_POLICY_UNAVAILABLE");
       // This is the template's display sentinel, not a physical mass value.
@@ -1218,7 +1219,7 @@ namespace TflexCodexBridge {
     static void CheckDrawingViewPlacement(Document document,Page page,Projection[] views) {
       var frames=document.GetFragments().Cast<TFlex.Model.Model2D.Fragment>().Where(fragment=>fragment.Page!=null&&fragment.Page.Name==page.Name).ToArray();
       if(frames.Length>1)throw new InvalidOperationException("DRAWING_FRAME_AMBIGUOUS");
-      if(frames.Length==1&&!String.Equals(Path.GetFileName(frames[0].FilePath),"Конструкторский чертеж. Первый лист. ГОСТ 2.104-2006.grb",StringComparison.OrdinalIgnoreCase))
+      if(frames.Length==1&&!DrawingFrameTemplate.IsStockFirstSheet(frames[0].FilePath))
         throw new InvalidOperationException("DRAWING_FRAME_BOUNDS_UNKNOWN");
       if(frames.Length==1) {
         var frame=frames[0];var link=frame.FileLink;
@@ -1284,19 +1285,19 @@ namespace TflexCodexBridge {
       string sheetFormat=S(args,"sheet_format")??"A3";
       if(sheetFormat!="A3"&&sheetFormat!="A4")throw new ArgumentException("DRAWING_FORMAT_UNSUPPORTED");
       CheckFrameLabels(args,sheetFormat);
+      string framePath=DrawingFrameTemplate.ValidatePath(S(args,"frame_template_path"));
       if(document.GetPages().Cast<Page>().Any(existing=>existing.Name==ShaftSheetName))throw new InvalidOperationException("DRAWING_SHEET_ALREADY_EXISTS");
       var bodies=Document3D.GetOperations(document).Where(op=>op.TopLevel).ToArray();
       if(bodies.Length!=1||!(bodies[0] is Cylinder))throw new InvalidOperationException("SHAFT_REQUIRES_ONE_CYLINDER");
       var page=new Page(document,PageType.Normal);page.Name=ShaftSheetName;page.Left=0;page.Bottom=0;page.Right=sheetFormat=="A4"?210:420;page.Top=297;
-      string framePath=S(args,"frame_template_path");var fields=Obj(args,"frame_fields");
+      var fields=Obj(args,"frame_fields");
       if(framePath!=null) {
-        if(!Path.IsPathRooted(framePath)||!File.Exists(framePath)||!String.Equals(Path.GetExtension(framePath),".grb",StringComparison.OrdinalIgnoreCase))throw new ArgumentException("Existing absolute GRB frame template path required");
         var frame=new TFlex.Model.Model2D.Fragment(new FileLink(document,framePath,true)){Page=page};
         frame=frame.CreateObject() as TFlex.Model.Model2D.Fragment;if(frame==null)throw new InvalidOperationException("DRAWING_FRAME_CREATION_FAILED");
         var names=new Dictionary<string,string>{{"designation","$oboznach"},{"title","$naimen1"},{"material","$material1"},{"scale","$maschtab"},{"format","$format"},{"sheet_number","$list"},{"sheet_count","$listov"}};
         if(fields!=null)foreach(var field in fields){if(field.Key=="suppress_auto_mass")continue;string name;if(!names.TryGetValue(field.Key,out name))throw new ArgumentException("Unknown frame field");var variable=frame.GetVariableValue(name,true);if(variable==null||!variable.IsText||!variable.IsExternal)throw new InvalidOperationException("FRAME_FIELD_NOT_AVAILABLE: "+field.Key);variable.TextValue=Convert.ToString(field.Value,CultureInfo.InvariantCulture);}
         SuppressUnverifiedFrameMass(frame,fields);
-      } else if(fields!=null)throw new ArgumentException("Frame template required");
+      }
       double scale=N(args,"view_scale",1);if(!new[]{0.5,1.0,2.0}.Contains(scale))throw new ArgumentException("Unsupported drawing scale");
       var end=new SimpleDrawingProjection(document,page);end.Name="Учебный вал — торец";end.SetViewType(ProjectionType.BottomProjection);
       var side=new SimpleDrawingProjection(document,page);side.Name="Учебный вал — продольный вид";side.SetViewType(ProjectionType.FrontProjection);
@@ -1314,6 +1315,7 @@ namespace TflexCodexBridge {
     void FlangeDrawing(Document document,bool create,string sectionKind,Dictionary<string,object> endDiameter,Dictionary<string,object> sectionLinear,Dictionary<string,object> sectionBetween,Dictionary<string,object> endLeader,Dictionary<string,object> args) {
       if(create) {
         CheckFrameLabels(args,"A3");
+        string framePath=DrawingFrameTemplate.ValidatePath(S(args,"frame_template_path"));
         if(sectionKind!="simple"&&sectionKind!="aligned")throw new ArgumentException("Expected simple or aligned section.");
         if(document.GetPages().Cast<Page>().Any(existing=>existing.Name==FlangeSheetName))
           throw new InvalidOperationException("DRAWING_SHEET_ALREADY_EXISTS");
@@ -1321,10 +1323,7 @@ namespace TflexCodexBridge {
         if(bodies.Length!=1)throw new InvalidOperationException("DRAWING_REQUIRES_ONE_TOP_LEVEL_OPERATION");
         var page=new Page(document,PageType.Normal);
         page.Name=FlangeSheetName;page.Left=0;page.Bottom=0;page.Right=420;page.Top=297;
-        string framePath=S(args,"frame_template_path");
         if(framePath!=null) {
-          if(!Path.IsPathRooted(framePath)||!File.Exists(framePath)||!String.Equals(Path.GetExtension(framePath),".grb",StringComparison.OrdinalIgnoreCase))
-            throw new ArgumentException("Existing absolute GRB frame template path required");
           var frame=new TFlex.Model.Model2D.Fragment(new FileLink(document,framePath,true)){Page=page};
           frame=frame.CreateObject() as TFlex.Model.Model2D.Fragment;
           if(frame==null)throw new InvalidOperationException("DRAWING_FRAME_CREATION_FAILED");
@@ -1342,7 +1341,6 @@ namespace TflexCodexBridge {
             SuppressUnverifiedFrameMass(frame,fields);
           }
         }
-        else if(Obj(args,"frame_fields")!=null)throw new ArgumentException("Frame template required");
         var endView=new SimpleDrawingProjection(document,page);
         endView.SetViewType(ProjectionType.BottomProjection);
         var endPosition=DrawingPosition(args,"end_position_mm",280,155);
