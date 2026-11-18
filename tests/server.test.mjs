@@ -25,7 +25,7 @@ async function fixture(t, timeout = 1000) {
         res.writeHead(409); res.end(JSON.stringify({ error: 'SESSION_BUSY' })); return;
       }
       state.owner = args.session_id;
-      result = { status: 'succeeded', pid: process.pid, instance_id: 'test-instance', session_id: state.owner, documents: [], versions: state.versions, drawing_annotations_version: state.drawingAnnotationsVersion, test_resize_through_bore_candidate: state.testResizeThroughBoreCandidate };
+      result = { status: 'succeeded', pid: process.pid, instance_id: 'test-instance', session_id: state.owner, documents: [], versions: state.versions, drawing_annotations_version: state.drawingAnnotationsVersion, test_resize_through_bore_candidate: state.testResizeThroughBoreCandidate, flange_dimension_layout_diagnostic: state.flangeDimensionLayoutDiagnostic };
     } else if (args.action === 'disconnect') {
       state.owner = null; result = { status: 'succeeded' };
     } else if (args.action === 'run' && args.id !== 'create_document' &&
@@ -40,6 +40,7 @@ async function fixture(t, timeout = 1000) {
       if (state.delay) await new Promise(resolve => setTimeout(resolve, state.delay));
     } else if (args.action === 'edges') result = {status:'succeeded',edges:state.edges};
     else if (args.action === 'faces') result = {status:'succeeded',faces:state.faces};
+    else if (args.action === 'inspect_flange_dimension_layout') result = state.flangeLayout;
     else if (args.action === 'operation_status') result = rows.get(args.operation_id) || { status: 'not_found' };
     else if (args.action === 'reconcile') result = { status: 'succeeded', operation: rows.get(args.operation_id), context: { document: { document_id: 'doc-1', revision: state.mutations } } };
     else result = { status: 'succeeded', documents: [], document: { document_id: 'doc-1', revision: state.mutations } };
@@ -78,6 +79,43 @@ test('drawing read tools cannot override their bridge action', async t => {
     assert.equal(f.state.requests.at(-1).action,expected);
   }
   assert.equal(f.state.mutations,0);
+});
+
+test('flange dimension layout uses the pinned read action and preserves provisional evidence', async t => {
+  const f = await fixture(t), client = await f.create();
+  const name = 'tflex_inspect_flange_dimension_layout';
+  const {tools} = await client.request('tools/list');
+  assert.deepEqual(tools.find(tool => tool.name === name).annotations,
+    {readOnlyHint: true, destructiveHint: false, idempotentHint: true});
+  await assert.rejects(client.tool(name), /NOT_CONNECTED/);
+  await client.tool('tflex_connect', {process_id: process.pid});
+  await assert.rejects(client.tool(name), /BRIDGE_UPDATE_REQUIRED/);
+  assert.deepEqual(f.state.requests.map(request => request.action), ['connect']);
+  await client.tool('tflex_disconnect');
+
+  f.state.flangeDimensionLayoutDiagnostic = true;
+  f.state.flangeLayout = {
+    status: 'succeeded', document_id: 'doc-1', revision_read_start: 0, revision_read_end: 0,
+    frame_bounds_candidate: {status: 'unknown', reason: 'no_sheet_fragment'},
+    dimensions: [
+      {membership: 'sheet_page', sheet_placement: 'outside', frame_placement: 'unknown'},
+      {membership: 'projection_page', sheet_placement: 'candidate_outside', frame_placement: 'unknown'},
+      {membership: 'unknown', sheet_placement: 'unknown', frame_placement: 'unknown'}
+    ], leaders: 'not_checked'
+  };
+  await client.tool('tflex_connect', {process_id: process.pid});
+  await client.tool('tflex_bind_document', {document_id: 'doc-1'});
+  const result = await client.tool(name, {
+    action: 'run', id: 'create_document', operation_id: randomUUID(), document_id: 'doc-other', path: 'C:/test/out.grb'
+  });
+  assert.deepEqual(result, f.state.flangeLayout);
+  const {instance_id, secret, session_id, ...request} = f.state.requests.at(-1);
+  assert.equal(instance_id, 'test-instance');
+  assert.equal(secret, 'test-secret');
+  assert.equal(session_id, f.state.owner);
+  assert.deepEqual(request, {action: 'inspect_flange_dimension_layout'});
+  assert.equal(f.state.mutations, 0);
+  assert.equal(f.rows.size, 0);
 });
 
 test('authenticated connect configures local docs, reconnect clears unsupported metadata, search never connects', async t => {

@@ -100,6 +100,7 @@ const tools=[
   tool('tflex_get_context','Получить закреплённый документ, актуальную ревизию, операции и профили.'),
   tool('tflex_ui_status','Проверить регистрацию вкладки и кнопки ассистента в активном главном окне T-FLEX.'),
   tool('tflex_drawing_frame_info','Получить переменные форматки выбранного учебного листа закреплённого документа.',{page_name:text}),
+  tool('tflex_inspect_flange_dimension_layout','Прочитать размещение размеров на листе фланца закреплённого документа. Границы на страницах проекций и сравнение с рамкой предварительные. Выноски, подписи и пересечения не проверяются.'),
   tool('tflex_export_drawing_png','Экспортировать выбранный лист в новый PNG-файл.',{page_name:text,path:text},['page_name','path'],false),
   tool('tflex_export_drawing_pdf','Экспортировать выбранный лист в новый PDF-файл для проверки формата и читаемости.',{page_name:text,path:text},['page_name','path'],false),
   tool('tflex_open_drawing_view','Открыть указанную страницу закреплённого документа в окне T-FLEX.',{page_name:text},['page_name']),
@@ -188,6 +189,7 @@ async function connect(pid){
       connection.drawingEndDiameterCandidate=result.drawing_end_diameter_candidate===true;
       connection.drawingViewPosition=result.drawing_view_position===true;
       connection.drawingAnnotationsVersion=result.drawing_annotations_version||0;
+      connection.flangeDimensionLayoutDiagnostic=result.flange_dimension_layout_diagnostic===true;
       connection.testResizeThroughBoreCandidate=result.test_resize_through_bore_candidate===true;
       try{configureDocsFromConnect(result);}catch{/* Documentation setup cannot fail a native connect. */}
     }
@@ -324,6 +326,11 @@ async function call(name,a={}){
   if(name==='tflex_export_drawing_png')return post({...a,action:'export_drawing_png'});
   if(name==='tflex_export_drawing_pdf')return post({...a,action:'export_drawing_pdf'});
   if(name==='tflex_drawing_frame_info')return post({...a,action:'drawing_frame_info'});
+  if(name==='tflex_inspect_flange_dimension_layout'){
+    if(!connection)throw Error('NOT_CONNECTED');
+    if(!connection.flangeDimensionLayoutDiagnostic)throw Error('BRIDGE_UPDATE_REQUIRED: flange dimension layout diagnostic is unsupported');
+    return post({action:'inspect_flange_dimension_layout'});
+  }
   if(name==='tflex_open_drawing_view')return post({...a,action:'open_drawing_view'});
   if(name==='tflex_get_eskd_training')return getEskdTraining(a.topic);
   if(name==='tflex_check_eskd_flange')return checkEskdFlange(a);

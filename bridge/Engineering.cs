@@ -100,7 +100,7 @@ namespace TflexCodexBridge {
         if(S(a,"secret")!=Secret||S(a,"instance_id")!=Instance)throw new InvalidOperationException("INSTANCE_MISMATCH");
         if(owner!=null&&owner!=S(a,"session_id"))throw new InvalidOperationException("SESSION_BUSY");
         owner=S(a,"session_id");if(String.IsNullOrEmpty(owner))throw new ArgumentException("session_id required");
-        return D("status","succeeded","instance_id",Instance,"session_id",owner,"pid",Process.GetCurrentProcess().Id,"documents",ListDocs(),"versions",VersionInfo(),"drawing_end_diameter_candidate",true,"drawing_view_position",true,"drawing_annotations_version",21,"test_resize_through_bore_candidate",true,"drawing_area_geometry_candidate",true);
+        return D("status","succeeded","instance_id",Instance,"session_id",owner,"pid",Process.GetCurrentProcess().Id,"documents",ListDocs(),"versions",VersionInfo(),"drawing_end_diameter_candidate",true,"drawing_view_position",true,"drawing_annotations_version",21,"test_resize_through_bore_candidate",true,"drawing_area_geometry_candidate",true,"flange_dimension_layout_diagnostic",true);
       }
       Auth(a);
       if(rollbackTransaction!=null)throw new InvalidOperationException("NATIVE_TRANSACTION_REENTRANT_CALL");
@@ -121,6 +121,7 @@ namespace TflexCodexBridge {
         if(selected==null)throw new InvalidOperationException("DOCUMENT_NOT_FOUND");pinned=selected;return Context();
       }
       if(action=="context")return Context();
+      if(action=="inspect_flange_dimension_layout")return InspectFlangeDimensionLayout(Require());
       if(action=="export_drawing_png") {
         var document=Require();
         var page=document.GetPages().FirstOrDefault(item=>item.Name==S(a,"page_name"));
@@ -1041,7 +1042,7 @@ namespace TflexCodexBridge {
       return (ModelFace)bodies[bodyIndex].Faces[faceIndex];
     }
     const string ShaftSheetName="Учебный вал — обычные виды";
-    static object FrameDiagnostic(TFlex.Model.Model2D.Fragment fragment) {
+    static Dictionary<string,object> FrameDiagnostic(TFlex.Model.Model2D.Fragment fragment) {
       // TFlexAPI.xml: Fragment.Transformation, Fragment.FileLink, AffineMap.ToWCS.
       double x0=0,y0=0,x1=1,y1=0,x2=0,y2=1;
       using(var map=fragment.Transformation){map.ToWCS(ref x0,ref y0);map.ToWCS(ref x1,ref y1);map.ToWCS(ref x2,ref y2);}
@@ -1075,7 +1076,9 @@ namespace TflexCodexBridge {
         return D("status","candidate_unverified","areas",areas.ToArray());
       } catch(Exception error) {return D("status","unavailable","error",error.Message);}
     }
-    static object AnnotationBoundsCandidate(Document document,Page sheet,TFlex.Model.Model2D.Dimension dimension) {
+    // TFlexAPI.xml: Object2D.Page, Object2D.BoundRect, DrawingView.Page, DrawingView.ShowPage,
+    // DrawingView.Transformation and AffineMap.ToWCS.
+    static Dictionary<string,object> AnnotationBoundsCandidate(Document document,Page sheet,TFlex.Model.Model2D.Dimension dimension) {
       if(dimension.Page==null)return D("status","page_unknown");
       var rect=dimension.BoundRect;double[] values={rect.Left,rect.Bottom,rect.Right,rect.Top};
       if(values.Any(value=>Double.IsNaN(value)||Double.IsInfinity(value))||rect.Left>=rect.Right||rect.Bottom>=rect.Top)return D("status","bounds_invalid");
@@ -1086,6 +1089,75 @@ namespace TflexCodexBridge {
       using(var map=matches[0].Transformation)for(int i=0;i<4;i++)map.ToWCS(ref xs[i],ref ys[i]);
       if(xs.Concat(ys).Any(value=>Double.IsNaN(value)||Double.IsInfinity(value))||xs.Min()>=xs.Max()||ys.Min()>=ys.Max())return D("status","transform_invalid");
       return D("status","candidate_unverified","bounds_mm",new[]{xs.Min(),ys.Min(),xs.Max(),ys.Max()});
+    }
+    Dictionary<string,object> InspectFlangeDimensionLayout(Document document) {
+      long revisionStart=revisions[document];
+      // TFlexAPI.xml: Document.GetPages, Page.Left/Bottom/Right/Top, ModelObjectCollection`1.GetEnumeratorT.
+      // TFlexAPI3D.xml: Document3D.GetProjections, Projection.SourcePage.
+      var pages=document.GetPages().Where(page=>page.Name==FlangeSheetName).ToArray();
+      if(pages.Length!=1)throw new InvalidOperationException(pages.Length==0?"DRAWING_PAGE_NOT_FOUND":"DRAWING_PAGE_AMBIGUOUS");
+      var sheet=pages[0];
+      var projectionPages=FlangeProjections(document).Select(view=>view.SourcePage)
+        .Where(page=>page!=null).Select(page=>page.ObjectId).ToArray();
+      var drawingViewPages=document.GetDrawingViews().Where(view=>view.Page!=null&&view.Page.ObjectId.Equals(sheet.ObjectId))
+        .Select(view=>view.ShowPage).Where(page=>page!=null).Select(page=>page.ObjectId).ToArray();
+      double[] sheetBounds={sheet.Left.Value,sheet.Bottom.Value,sheet.Right.Value,sheet.Top.Value};
+      if(sheetBounds.Any(value=>Double.IsNaN(value)||Double.IsInfinity(value))||sheetBounds[0]>=sheetBounds[2]||sheetBounds[1]>=sheetBounds[3])sheetBounds=null;
+      var frame=FlangeFrameBoundsCandidate(document,sheet,sheetBounds);
+      var frameBounds=frame.ContainsKey("bounds_mm")?(double[])frame["bounds_mm"]:null;
+      var dimensions=new List<object>();
+      int excluded=0;
+      foreach(TFlex.Model.Model2D.Dimension dimension in document.GetDimensions()) {
+        var page=dimension.Page;
+        bool onSheet=page!=null&&page.ObjectId.Equals(sheet.ObjectId);
+        bool onProjection=page!=null&&projectionPages.Contains(page.ObjectId);
+        if(page!=null&&!onSheet&&!onProjection&&!drawingViewPages.Contains(page.ObjectId)){excluded++;continue;}
+        Dictionary<string,object> candidate;
+        try{candidate=AnnotationBoundsCandidate(document,sheet,dimension);}
+        catch(Exception error){candidate=D("status","bounds_unavailable","error",error.GetType().Name);}
+        var bounds=candidate.ContainsKey("bounds_mm")?(double[])candidate["bounds_mm"]:null;
+        dimensions.Add(D("object_id",dimension.ObjectId.ToString(),"native_type",dimension.GetType().Name,"page",page==null?null:page.Name,
+          "membership",onSheet?"sheet_page":page==null?"unknown":onProjection?"projection_page":"drawing_view_page",
+          "sheet_bounds_candidate",candidate,
+          "sheet_placement",RectanglePlacement(sheetBounds,bounds,onSheet),
+          "frame_placement",RectanglePlacement(frameBounds,bounds,false)));
+      }
+      string sheetName=sheet.Name;
+      bool sameDocument=Object.ReferenceEquals(document,Require());
+      long revisionEnd=revisions[document];
+      if(!sameDocument||revisionStart!=revisionEnd)throw new InvalidOperationException("DRAWING_LAYOUT_DOCUMENT_CHANGED");
+      return D("status","succeeded","instance_id",Instance,"document_id",documents[document],
+        "revision_read_start",revisionStart,"revision_read_end",revisionEnd,"page_name",sheetName,
+        "sheet_bounds_mm",sheetBounds,"frame_bounds_candidate",frame,"dimensions",dimensions,"excluded_other_page_count",excluded,
+        "leaders","not_checked","labels","not_checked","collisions","not_checked");
+    }
+    static string RectanglePlacement(double[] container,double[] bounds,bool confirmed) {
+      if(container==null||bounds==null)return "unknown";
+      bool outside=bounds[0]<container[0]||bounds[1]<container[1]||bounds[2]>container[2]||bounds[3]>container[3];
+      return (confirmed?"":"candidate_")+(outside?"outside":"inside");
+    }
+    static Dictionary<string,object> FlangeFrameBoundsCandidate(Document document,Page sheet,double[] sheetBounds) {
+      var fragments=document.GetFragments().Where(fragment=>fragment.Page!=null&&fragment.Page.ObjectId.Equals(sheet.ObjectId)).ToArray();
+      if(fragments.Length==0)return D("status","unknown","reason","no_sheet_fragment");
+      if(fragments.Length!=1)return D("status","unknown","reason","multiple_sheet_fragments");
+      var frame=fragments[0];
+      if(!String.Equals(Path.GetFileName(frame.FilePath),"Конструкторский чертеж. Первый лист. ГОСТ 2.104-2006.grb",StringComparison.OrdinalIgnoreCase))
+        return D("status","unknown","reason","unrecognized_frame_template");
+      if(sheetBounds==null||Math.Abs(sheetBounds[0])>0.001||Math.Abs(sheetBounds[1])>0.001||
+         Math.Abs(sheetBounds[2]-420)>0.001||Math.Abs(sheetBounds[3]-297)>0.001)
+        return D("status","unknown","reason","unexpected_sheet_bounds");
+      Dictionary<string,object> source;
+      try{source=FrameDiagnostic(frame);}
+      catch(Exception error){return D("status","unknown","reason","frame_diagnostic_unavailable","error",error.GetType().Name);}
+      if(!Equals(source["visible"],true)||!Equals(source["link_is_empty"],false)||!Equals(source["link_is_embedded"],true)||!Equals(source["link_is_original_format"],true))
+        return D("status","unknown","reason","frame_source_unconfirmed");
+      double[] identity={0,0,1,0,0,1};
+      var basis=((double[][])source["mapped_basis"]).SelectMany(point=>point).ToArray();
+      if(basis.Where((value,index)=>Double.IsNaN(value)||Double.IsInfinity(value)||Math.Abs(value-identity[index])>0.000001).Any())
+        return D("status","unknown","reason","frame_transform_unconfirmed");
+      // Same nominal margins as CheckDrawingViewPlacement; frame geometry has not been measured.
+      return D("status","candidate_unverified","basis","nominal_stock_a3_margins",
+        "bounds_mm",new[]{sheetBounds[0]+20,sheetBounds[1]+5,sheetBounds[2]-5,sheetBounds[3]-5});
     }
     static void CheckFrameLabels(Dictionary<string,object> args,string sheetFormat) {
       var fields=Obj(args,"frame_fields");if(fields==null)return;
