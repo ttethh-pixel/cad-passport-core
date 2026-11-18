@@ -100,7 +100,7 @@ namespace TflexCodexBridge {
         if(S(a,"secret")!=Secret||S(a,"instance_id")!=Instance)throw new InvalidOperationException("INSTANCE_MISMATCH");
         if(owner!=null&&owner!=S(a,"session_id"))throw new InvalidOperationException("SESSION_BUSY");
         owner=S(a,"session_id");if(String.IsNullOrEmpty(owner))throw new ArgumentException("session_id required");
-        return D("status","succeeded","instance_id",Instance,"session_id",owner,"pid",Process.GetCurrentProcess().Id,"documents",ListDocs(),"versions",VersionInfo(),"drawing_end_diameter_candidate",true,"drawing_view_position",true,"drawing_annotations_version",18,"test_resize_through_bore_candidate",true,"drawing_area_geometry_candidate",true);
+        return D("status","succeeded","instance_id",Instance,"session_id",owner,"pid",Process.GetCurrentProcess().Id,"documents",ListDocs(),"versions",VersionInfo(),"drawing_end_diameter_candidate",true,"drawing_view_position",true,"drawing_annotations_version",19,"test_resize_through_bore_candidate",true,"drawing_area_geometry_candidate",true);
       }
       Auth(a);
       if(rollbackTransaction!=null)throw new InvalidOperationException("NATIVE_TRANSACTION_REENTRANT_CALL");
@@ -644,8 +644,9 @@ namespace TflexCodexBridge {
               throw new InvalidOperationException("DRAWING_DIMENSION_ALREADY_REFERENCES_ARC");
             var dimension=new TFlex.Model.Model2D.CircularDimension(d){Page=view.Page};
             dimension.SetRadial(arc,TFlex.Model.Model2D.RadialDimensionType.Normal,null,N(settings,"angle_deg")*Math.PI/180,N(settings,"offset_mm"));
+            dimension.PrefixSymbol=TFlex.Model.Model2D.DimensionPrefixSymbol.Radius;
             dimension=dimension.CreateObject() as TFlex.Model.Model2D.CircularDimension;
-            if(dimension==null||d.ApplyChanges(true).ToString()!="OK"||!dimension.DependsOn(arc)||Math.Abs(dimension.Value.Value-Positive(settings,"radius_mm"))>=0.001)
+            if(dimension==null||d.ApplyChanges(true).ToString()!="OK"||dimension.PrefixSymbol!=TFlex.Model.Model2D.DimensionPrefixSymbol.Radius||!dimension.DependsOn(arc)||Math.Abs(dimension.Value.Value-Positive(settings,"radius_mm"))>=0.001)
               throw new InvalidOperationException("RADIAL_ASSOCIATION_UNCONFIRMED");
           }
           else if(operation=="add_section_angular_dimension") {
