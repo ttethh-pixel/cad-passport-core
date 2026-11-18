@@ -53,6 +53,15 @@ test('end-view linear dimension preflights a unique local segment and verifies i
  assert.match(code,/view.ObjectId.Equals\(endLinearView.ObjectId\)&&dimension.DependsOn\(target\)/);
  assert.match(code,/dimension.SetSegment\(target,TFlex.Model.Model2D.DimensionAlignType.Distance\)/);
 });
+test('both native linear dimension helpers set metric comma units before creation',()=>{
+ for(const method of ['AddSectionBetween','AddSectionLinear']){
+  const start=code.indexOf(` ${method}(Document document`);
+  assert.ok(start>=0);
+  const creation=code.indexOf('dimension=dimension.CreateObject()',start);
+  assert.ok(creation>start&&creation<code.indexOf('\n    }',start));
+  assert.match(code.slice(start,creation),/dimension\.Units=TFlex\.Model\.Model2D\.DimensionLinearUnits\.MetricComma;/);
+ }
+});
 test('test bore measures the existing Boolean and its linked cutter inside the journaled native transaction',()=>{
  const guarded=code.indexOf('if(operation=="test_resize_through_bore")');
  const owner=code.indexOf('if(!ownedDocuments.TryGetValue(d,out creator)||creator!=owner)',guarded);

@@ -100,7 +100,7 @@ namespace TflexCodexBridge {
         if(S(a,"secret")!=Secret||S(a,"instance_id")!=Instance)throw new InvalidOperationException("INSTANCE_MISMATCH");
         if(owner!=null&&owner!=S(a,"session_id"))throw new InvalidOperationException("SESSION_BUSY");
         owner=S(a,"session_id");if(String.IsNullOrEmpty(owner))throw new ArgumentException("session_id required");
-        return D("status","succeeded","instance_id",Instance,"session_id",owner,"pid",Process.GetCurrentProcess().Id,"documents",ListDocs(),"versions",VersionInfo(),"drawing_end_diameter_candidate",true,"drawing_view_position",true,"drawing_annotations_version",20,"test_resize_through_bore_candidate",true,"drawing_area_geometry_candidate",true);
+        return D("status","succeeded","instance_id",Instance,"session_id",owner,"pid",Process.GetCurrentProcess().Id,"documents",ListDocs(),"versions",VersionInfo(),"drawing_end_diameter_candidate",true,"drawing_view_position",true,"drawing_annotations_version",21,"test_resize_through_bore_candidate",true,"drawing_area_geometry_candidate",true);
       }
       Auth(a);
       if(rollbackTransaction!=null)throw new InvalidOperationException("NATIVE_TRANSACTION_REENTRANT_CALL");
@@ -1378,6 +1378,8 @@ namespace TflexCodexBridge {
       var dimension=new TFlex.Model.Model2D.LinearDimension(document){Page=view.Page};
       dimension.SetTwoOutlines(firstLine,Convert.ToBoolean(first["end"]),secondLine,Convert.ToBoolean(second["end"]),false);
       dimension.SetOffsets(null,N(settings,"offset_mm"),null,0,null,0);
+      // TFlexAPI.xml: DimensionLinearUnits.MetricComma selects a comma as the decimal separator.
+      dimension.Units=TFlex.Model.Model2D.DimensionLinearUnits.MetricComma;
       dimension=dimension.CreateObject() as TFlex.Model.Model2D.LinearDimension;
       if(dimension==null||document.ApplyChanges(true).ToString()!="OK"||
          !dimension.DependsOn(firstLine)||!dimension.DependsOn(secondLine)||
@@ -1391,6 +1393,7 @@ namespace TflexCodexBridge {
       // TFlexAPI.xml: LinearDimension.SetSegment(Outline,DimensionAlignType) and SetOffsets(Node,Double,Node,Double,Node,Double).
       dimension.SetSegment(target,TFlex.Model.Model2D.DimensionAlignType.Distance);
       dimension.SetOffsets(null,N(settings,"offset_mm"),null,0,null,0);
+      dimension.Units=TFlex.Model.Model2D.DimensionLinearUnits.MetricComma;
       dimension=dimension.CreateObject() as TFlex.Model.Model2D.LinearDimension;
       if(dimension==null||document.ApplyChanges(true).ToString()!="OK"||
          !dimension.DependsOn(target)||Math.Abs(dimension.Value.Value-length)>=0.001)
