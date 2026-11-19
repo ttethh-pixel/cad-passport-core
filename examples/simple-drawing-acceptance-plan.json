@@ -1,0 +1,62 @@
+{
+  "schema_version": 1,
+  "kind": "offline_acceptance_plan",
+  "status": "not_run",
+  "release_status": "draft",
+  "units": {"length": "mm", "angle": "deg", "volume": "mm3"},
+  "scope": "Three separate owned documents and GRB files; independently calculated nominal geometry, not CAD evidence.",
+  "common_preconditions": [
+    "Use the newly installed bridge in an explicitly owned visible CAD process. Pin its lifetime, explicitly activate the owned test document, and keep the same process and session through close/reopen so ownership survives verified reopening.",
+    "Select one confirmed standard profile and a verified suitable frame for the requested A3 sheet; the stock file named ГОСТ 2.104-2006 does not establish conformity to ГОСТ Р 2.104-2023.",
+    "Record source and review for each required field; material, density, mass, tolerances and finish are unconfirmed unless supported independently.",
+    "All geometry inputs and expected calculations below are test-fixture requirements, not measured observations. Derive current object references after each model change."
+  ],
+  "common_sequence": [
+    "create_owned_document_and_model",
+    "check_initial_body_count_bounds_volume_and_feature_geometry",
+    "create_sheet_frame_views_and_required_annotations",
+    "check_initial_dimensions_links_frame_and_hatch_if_applicable",
+    "save_initial_grb_and_export_initial_pdf",
+    "change_controlled_parameter_and_refresh_references",
+    "rebuild_and_check_changed_geometry_views_section_and_dimension_links",
+    "save_changed_grb_close_owned_document_and_reopen_same_changed_file",
+    "recheck_geometry_links_frame_and_hatch_export_pdf_and_inspect_print_scale",
+    "record_versions_pinned_processes_journals_sources_evidence_and_engineer_review"
+  ],
+  "common_evidence": {
+    "artifacts": ["initial_grb", "changed_grb", "initial_pdf", "reopened_pdf", "operation_journals", "measurements_and_checks", "review_and_open_requirements"],
+    "per_stage": ["expected_and_observed_values", "units_and_tolerance", "document_id_and_revision", "fresh_object_and_dimension_references", "operation_uuid_and_outcome"],
+    "pdf_checks": ["physical_A3_420x297_mm", "frame_and_title_block", "view_orientation_and_projection_relation", "visible_dimensions_symbols_and_decimal_separator", "print_scale_legibility_and_overlaps", "hatch_boundaries_if_applicable"],
+    "unknown_outcome": "Stop dependent mutations; a timeout does not cancel native work. Inspect the exact process journal and reconcile model state; never automatically repeat.",
+    "acceptance": "Not accepted until every applicable requirement, rebuilt and reopened links, actual PDF and named engineering review are confirmed."
+  },
+  "scenarios": [
+    {
+      "id": "cylinder", "file_role": "separate_cylinder_grb", "source": "fixture geometry specified here",
+      "model": "solid cylinder along Z", "required_views": ["longitudinal ordinary view", "end view"],
+      "required_dimensions": ["outside diameter", "length"], "required_section": false,
+      "initial": {"diameter": 36, "length": 20, "body_count": 1, "bounds_size": [36, 36, 20], "volume_formula": "pi*18^2*20", "volume_approx": 20357.520395261858},
+      "changed": {"diameter": 46, "length": 30, "body_count": 1, "bounds_size": [46, 46, 30], "volume_formula": "pi*23^2*30", "volume_approx": 49857.07541247002},
+      "existing_probe": "scripts/probe-shaft-views.mjs",
+      "probe_scope": "Research-mode candidate for these changes and both views; length dimension requires an explicit verified side selector and the optional reopen positional PID must equal the build PID for owned closure. It records initial, rebuilt and reopened PDF and GRB hashes, and supports an expected loaded bridge hash. Current plugin, profile, print review and evidence require live verification."
+    },
+    {
+      "id": "bushing", "file_role": "separate_bushing_grb", "source": "fixture geometry specified here",
+      "model": "annular cylinder along Z with centered through bore", "required_views": ["end view", "central axial section"],
+      "required_dimensions": ["outside diameter", "bore diameter", "length"], "required_section": true,
+      "initial": {"outside_diameter": 40, "bore_diameter": 20, "length": 20, "body_count": 1, "bounds_size": [40, 40, 20], "volume_formula": "pi*(20^2-10^2)*20", "volume_approx": 18849.55592153876, "section_material_area_mm2": 400},
+      "changed": {"outside_diameter": 40, "bore_diameter": 24, "length": 20, "body_count": 1, "bounds_size": [40, 40, 20], "volume_formula": "pi*(20^2-12^2)*20", "volume_approx": 16084.95438637974, "section_material_area_mm2": 320},
+      "existing_probe": "scripts/probe-bushing-bore-update.mjs",
+      "probe_scope": "Research-only bore change. Both positional PID arguments must be equal. Records initial, updated and reopened GRB and A3 PDF evidence. Confirm the trace, hatch material and open bore, all links, frame, PDF and independent review."
+    },
+    {
+      "id": "plate_with_hole", "file_role": "separate_plate_grb", "source": "fixture geometry specified here",
+      "model": "centered 40 by 40 by 20 block with centered through bore along Z", "required_views": ["end view", "central section"],
+      "required_dimensions": ["two independent side lengths", "thickness", "bore diameter"], "required_section": true,
+      "initial": {"width": 40, "height": 40, "thickness": 20, "bore_diameter": 20, "body_count": 1, "bounds_size": [40, 40, 20], "volume_formula": "40*40*20-pi*10^2*20", "volume_approx": 25716.814692820415, "section_material_area_mm2": 400},
+      "changed": {"width": 40, "height": 40, "thickness": 20, "bore_diameter": 24, "body_count": 1, "bounds_size": [40, 40, 20], "volume_formula": "40*40*20-pi*12^2*20", "volume_approx": 22952.213157661397, "section_material_area_mm2": 320},
+      "existing_probe": "scripts/probe-square-plate-section.mjs",
+      "probe_scope": "Use --resize-bore with identical build/reopen PIDs on a bridge reporting test_resize_plate_bore_candidate. The script requests stock_shape=plate once, checks Ø24 and changed hatch support before and after reopening. Optional side dimensions and persistent dimension identity require separate review. The new mode still requires a live run."
+    }
+  ]
+}
