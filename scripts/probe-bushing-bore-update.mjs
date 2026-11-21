@@ -125,6 +125,8 @@ async function main([buildPidText, reopenPidText, outputDirectory, ...extra]) {
   const frame = path.resolve(process.env.TFLEX_TEST_FRAME_PATH);
   check(path.extname(frame).toLowerCase() === '.grb' && (await stat(frame)).isFile(), 'Expected an existing A3 GRB frame');
   const hideMass = process.env.TFLEX_TEST_HIDE_MASS === '1';
+  const boreDimensionOffset = Number(process.env.TFLEX_TEST_BORE_DIMENSION_OFFSET ?? '10');
+  check(Number.isFinite(boreDimensionOffset) && boreDimensionOffset > 0, 'Expected a positive bore dimension offset in mm');
   const frameFields = {designation: 'УЧ.002', title: 'Втулка учебная', scale: '1:1', format: 'A3', sheet_number: 1, sheet_count: 1};
   if (hideMass) frameFields.suppress_auto_mass = true;
 
@@ -264,7 +266,7 @@ async function main([buildPidText, reopenPidText, outputDirectory, ...extra]) {
     check(axialLines(initial.section, outer / 2).length === 1, 'The section length selector is ambiguous');
     for (const [diameter, angle] of [[original, 45], [outer, 135]]) {
       await run('add_end_diameter_dimension', {end_diameter: {diameter_mm: diameter, center_x_mm: 0, center_y_mm: 0,
-        angle_deg: angle, offset_mm: 10}});
+        angle_deg: angle, offset_mm: diameter === original ? boreDimensionOffset : 10}});
     }
     await run('add_section_linear_dimension', {section_linear: {mid_x_mm: 0, mid_y_mm: outer / 2,
       length_mm: length, offset_mm: -10}});

@@ -1,0 +1,958 @@
+{
+  "schema_version": 1,
+  "date": "2026-11-21",
+  "status": "training_draft",
+  "cad": "T-FLEX CAD 17.1.33.0",
+  "bridge_sha256": "77d12b45937cf8faacc41da1404cc227f9e6d9fa0fcbfb388d70aac7eab2d973",
+  "fixture_source": "examples/simple-drawing-acceptance-plan.json",
+  "source_mode": "structured_text_fixture",
+  "native_run_id": "task10-b8e5cca4-aa92-4653-a120-ea13fdb9dfcb",
+  "corrected_bushing_directory": "bushing-bore-update-5a610520-82fd-43fb-bf47-b5a4364091a2",
+  "checks": {
+    "node_passed": 299,
+    "node_skipped": 1,
+    "python_passed": 17
+  },
+  "cases": [
+    {
+      "scenario": "cylinder",
+      "nominal_checks": 24,
+      "condition": "training_draft",
+      "geometry_after_reopen": {
+        "body_count": 1,
+        "bounds_mm": [
+          46,
+          46,
+          30
+        ],
+        "volume_mm3": 49857.07541247
+      },
+      "section_after_reopen": {
+        "status": "not_applicable",
+        "reason": "Сплошной цилиндр, разрез не требуется исходным паспортом."
+      },
+      "checks": {
+        "disposition": "training_draft",
+        "complete_for_listed_requirements": true,
+        "entries": [
+          {
+            "id": "initial.diameter",
+            "kind": "geometry",
+            "description": "diameter = 36",
+            "source": {
+              "kind": "user_instruction",
+              "reference": "Учебное задание examples/simple-drawing-acceptance-plan.json",
+              "locator": "scenarios[0].initial.diameter"
+            },
+            "review_state": "checked",
+            "evidence": "Нативные замеры, журнал закреплённого экземпляра и расчёт сценария.",
+            "confirmed": true
+          },
+          {
+            "id": "initial.length",
+            "kind": "geometry",
+            "description": "length = 20",
+            "source": {
+              "kind": "user_instruction",
+              "reference": "Учебное задание examples/simple-drawing-acceptance-plan.json",
+              "locator": "scenarios[0].initial.length"
+            },
+            "review_state": "checked",
+            "evidence": "Нативные замеры, журнал закреплённого экземпляра и расчёт сценария.",
+            "confirmed": true
+          },
+          {
+            "id": "initial.body_count",
+            "kind": "geometry",
+            "description": "body_count = 1",
+            "source": {
+              "kind": "user_instruction",
+              "reference": "Учебное задание examples/simple-drawing-acceptance-plan.json",
+              "locator": "scenarios[0].initial.body_count"
+            },
+            "review_state": "checked",
+            "evidence": "Нативные замеры, журнал закреплённого экземпляра и расчёт сценария.",
+            "confirmed": true
+          },
+          {
+            "id": "initial.bounds_size",
+            "kind": "geometry",
+            "description": "bounds_size = [36,36,20]",
+            "source": {
+              "kind": "user_instruction",
+              "reference": "Учебное задание examples/simple-drawing-acceptance-plan.json",
+              "locator": "scenarios[0].initial.bounds_size"
+            },
+            "review_state": "checked",
+            "evidence": "Нативные замеры, журнал закреплённого экземпляра и расчёт сценария.",
+            "confirmed": true
+          },
+          {
+            "id": "initial.volume_approx",
+            "kind": "geometry",
+            "description": "volume_approx = 20357.520395261858",
+            "source": {
+              "kind": "user_instruction",
+              "reference": "Учебное задание examples/simple-drawing-acceptance-plan.json",
+              "locator": "scenarios[0].initial.volume_approx"
+            },
+            "review_state": "checked",
+            "evidence": "Нативные замеры, журнал закреплённого экземпляра и расчёт сценария.",
+            "confirmed": true
+          },
+          {
+            "id": "changed.diameter",
+            "kind": "geometry",
+            "description": "diameter = 46",
+            "source": {
+              "kind": "user_instruction",
+              "reference": "Учебное задание examples/simple-drawing-acceptance-plan.json",
+              "locator": "scenarios[0].changed.diameter"
+            },
+            "review_state": "checked",
+            "evidence": "Нативные замеры, журнал закреплённого экземпляра и расчёт сценария.",
+            "confirmed": true
+          },
+          {
+            "id": "changed.length",
+            "kind": "geometry",
+            "description": "length = 30",
+            "source": {
+              "kind": "user_instruction",
+              "reference": "Учебное задание examples/simple-drawing-acceptance-plan.json",
+              "locator": "scenarios[0].changed.length"
+            },
+            "review_state": "checked",
+            "evidence": "Нативные замеры, журнал закреплённого экземпляра и расчёт сценария.",
+            "confirmed": true
+          },
+          {
+            "id": "changed.body_count",
+            "kind": "geometry",
+            "description": "body_count = 1",
+            "source": {
+              "kind": "user_instruction",
+              "reference": "Учебное задание examples/simple-drawing-acceptance-plan.json",
+              "locator": "scenarios[0].changed.body_count"
+            },
+            "review_state": "checked",
+            "evidence": "Нативные замеры, журнал закреплённого экземпляра и расчёт сценария.",
+            "confirmed": true
+          },
+          {
+            "id": "changed.bounds_size",
+            "kind": "geometry",
+            "description": "bounds_size = [46,46,30]",
+            "source": {
+              "kind": "user_instruction",
+              "reference": "Учебное задание examples/simple-drawing-acceptance-plan.json",
+              "locator": "scenarios[0].changed.bounds_size"
+            },
+            "review_state": "checked",
+            "evidence": "Нативные замеры, журнал закреплённого экземпляра и расчёт сценария.",
+            "confirmed": true
+          },
+          {
+            "id": "changed.volume_approx",
+            "kind": "geometry",
+            "description": "volume_approx = 49857.07541247002",
+            "source": {
+              "kind": "user_instruction",
+              "reference": "Учебное задание examples/simple-drawing-acceptance-plan.json",
+              "locator": "scenarios[0].changed.volume_approx"
+            },
+            "review_state": "checked",
+            "evidence": "Нативные замеры, журнал закреплённого экземпляра и расчёт сценария.",
+            "confirmed": true
+          },
+          {
+            "id": "view.0",
+            "kind": "sheet",
+            "description": "longitudinal ordinary view",
+            "source": {
+              "kind": "user_instruction",
+              "reference": "Учебное задание examples/simple-drawing-acceptance-plan.json",
+              "locator": "scenarios[0].required_views[0]"
+            },
+            "review_state": "checked",
+            "evidence": "Торцевой и продольный виды, размеры Ø46 и 30 привязаны к своим проекциям.",
+            "confirmed": true
+          },
+          {
+            "id": "view.1",
+            "kind": "sheet",
+            "description": "end view",
+            "source": {
+              "kind": "user_instruction",
+              "reference": "Учебное задание examples/simple-drawing-acceptance-plan.json",
+              "locator": "scenarios[0].required_views[1]"
+            },
+            "review_state": "checked",
+            "evidence": "Торцевой и продольный виды, размеры Ø46 и 30 привязаны к своим проекциям.",
+            "confirmed": true
+          },
+          {
+            "id": "dimension.0",
+            "kind": "nominal_geometry",
+            "description": "outside diameter",
+            "source": {
+              "kind": "user_instruction",
+              "reference": "Учебное задание examples/simple-drawing-acceptance-plan.json",
+              "locator": "scenarios[0].required_dimensions[0]"
+            },
+            "review_state": "checked",
+            "evidence": "Торцевой и продольный виды, размеры Ø46 и 30 привязаны к своим проекциям.",
+            "confirmed": true
+          },
+          {
+            "id": "dimension.1",
+            "kind": "nominal_geometry",
+            "description": "length",
+            "source": {
+              "kind": "user_instruction",
+              "reference": "Учебное задание examples/simple-drawing-acceptance-plan.json",
+              "locator": "scenarios[0].required_dimensions[1]"
+            },
+            "review_state": "checked",
+            "evidence": "Торцевой и продольный виды, размеры Ø46 и 30 привязаны к своим проекциям.",
+            "confirmed": true
+          },
+          {
+            "id": "frame",
+            "kind": "sheet",
+            "description": "Видимые рамка, штамп и формат A3",
+            "source": {
+              "kind": "user_instruction",
+              "reference": "Учебное задание examples/simple-drawing-acceptance-plan.json",
+              "locator": "scenarios[0].common_evidence.pdf_checks"
+            },
+            "review_state": "checked",
+            "evidence": "Нативная рамка и штамп УЧ.001 1/1, PDF A3 и сверка растра перед закрытием и после открытия.",
+            "confirmed": true
+          }
+        ],
+        "issues": [],
+        "context": {
+          "specification": "examples/simple-drawing-acceptance-plan.json",
+          "constraints": {
+            "format": "A3",
+            "scale": "1:1",
+            "sheet_count": 1
+          }
+        },
+        "clarification_request": null,
+        "completeness": "Only listed requirements were checked; source approval and drawing completeness require independent review."
+      },
+      "failed_items": [],
+      "omitted_items": [],
+      "not_verified": [
+        {
+          "item": "Нормативная пригодность штатной форматки ГОСТ 2.104-2006 для профиля ГОСТ Р 2.104-2023",
+          "deliverable": "drawing"
+        },
+        {
+          "item": "Именованное инженерное утверждение и оттиск на физическом принтере",
+          "deliverable": "drawing"
+        }
+      ],
+      "evidence": {
+        "pdf_page_mm": [
+          419.9995833333333,
+          297.0000833333333
+        ],
+        "pdf_sha256": "6f81d80e962556a2d6956d8edc726badf366cafe5b07a989d386e9cc35de4351",
+        "grb_sha256": "36713ab32ce2418072db40d083aebc9a4fa9afa8a63a1138766890e98b0f94cd",
+        "reopened_raster_equal": true,
+        "render_dpi": 130
+      }
+    },
+    {
+      "scenario": "bushing",
+      "nominal_checks": 8,
+      "condition": "training_draft",
+      "geometry_after_reopen": {
+        "body_count": 1,
+        "bounds_mm": [
+          40,
+          40,
+          20
+        ],
+        "volume_mm3": 16084.954386379744
+      },
+      "section_after_reopen": {
+        "status": "checked",
+        "material_area_mm2": 320,
+        "contours": 2
+      },
+      "checks": {
+        "disposition": "training_draft",
+        "complete_for_listed_requirements": true,
+        "entries": [
+          {
+            "id": "initial.outside_diameter",
+            "kind": "geometry",
+            "description": "outside_diameter = 40",
+            "source": {
+              "kind": "user_instruction",
+              "reference": "Учебное задание examples/simple-drawing-acceptance-plan.json",
+              "locator": "scenarios[1].initial.outside_diameter"
+            },
+            "review_state": "checked",
+            "evidence": "Нативные замеры, журнал закреплённого экземпляра и расчёт сценария.",
+            "confirmed": true
+          },
+          {
+            "id": "initial.bore_diameter",
+            "kind": "geometry",
+            "description": "bore_diameter = 20",
+            "source": {
+              "kind": "user_instruction",
+              "reference": "Учебное задание examples/simple-drawing-acceptance-plan.json",
+              "locator": "scenarios[1].initial.bore_diameter"
+            },
+            "review_state": "checked",
+            "evidence": "Нативные замеры, журнал закреплённого экземпляра и расчёт сценария.",
+            "confirmed": true
+          },
+          {
+            "id": "initial.length",
+            "kind": "geometry",
+            "description": "length = 20",
+            "source": {
+              "kind": "user_instruction",
+              "reference": "Учебное задание examples/simple-drawing-acceptance-plan.json",
+              "locator": "scenarios[1].initial.length"
+            },
+            "review_state": "checked",
+            "evidence": "Нативные замеры, журнал закреплённого экземпляра и расчёт сценария.",
+            "confirmed": true
+          },
+          {
+            "id": "initial.body_count",
+            "kind": "geometry",
+            "description": "body_count = 1",
+            "source": {
+              "kind": "user_instruction",
+              "reference": "Учебное задание examples/simple-drawing-acceptance-plan.json",
+              "locator": "scenarios[1].initial.body_count"
+            },
+            "review_state": "checked",
+            "evidence": "Нативные замеры, журнал закреплённого экземпляра и расчёт сценария.",
+            "confirmed": true
+          },
+          {
+            "id": "initial.bounds_size",
+            "kind": "geometry",
+            "description": "bounds_size = [40,40,20]",
+            "source": {
+              "kind": "user_instruction",
+              "reference": "Учебное задание examples/simple-drawing-acceptance-plan.json",
+              "locator": "scenarios[1].initial.bounds_size"
+            },
+            "review_state": "checked",
+            "evidence": "Нативные замеры, журнал закреплённого экземпляра и расчёт сценария.",
+            "confirmed": true
+          },
+          {
+            "id": "initial.volume_approx",
+            "kind": "geometry",
+            "description": "volume_approx = 18849.55592153876",
+            "source": {
+              "kind": "user_instruction",
+              "reference": "Учебное задание examples/simple-drawing-acceptance-plan.json",
+              "locator": "scenarios[1].initial.volume_approx"
+            },
+            "review_state": "checked",
+            "evidence": "Нативные замеры, журнал закреплённого экземпляра и расчёт сценария.",
+            "confirmed": true
+          },
+          {
+            "id": "initial.section_material_area_mm2",
+            "kind": "geometry",
+            "description": "section_material_area_mm2 = 400",
+            "source": {
+              "kind": "user_instruction",
+              "reference": "Учебное задание examples/simple-drawing-acceptance-plan.json",
+              "locator": "scenarios[1].initial.section_material_area_mm2"
+            },
+            "review_state": "checked",
+            "evidence": "Нативные замеры, журнал закреплённого экземпляра и расчёт сценария.",
+            "confirmed": true
+          },
+          {
+            "id": "changed.outside_diameter",
+            "kind": "geometry",
+            "description": "outside_diameter = 40",
+            "source": {
+              "kind": "user_instruction",
+              "reference": "Учебное задание examples/simple-drawing-acceptance-plan.json",
+              "locator": "scenarios[1].changed.outside_diameter"
+            },
+            "review_state": "checked",
+            "evidence": "Нативные замеры, журнал закреплённого экземпляра и расчёт сценария.",
+            "confirmed": true
+          },
+          {
+            "id": "changed.bore_diameter",
+            "kind": "geometry",
+            "description": "bore_diameter = 24",
+            "source": {
+              "kind": "user_instruction",
+              "reference": "Учебное задание examples/simple-drawing-acceptance-plan.json",
+              "locator": "scenarios[1].changed.bore_diameter"
+            },
+            "review_state": "checked",
+            "evidence": "Нативные замеры, журнал закреплённого экземпляра и расчёт сценария.",
+            "confirmed": true
+          },
+          {
+            "id": "changed.length",
+            "kind": "geometry",
+            "description": "length = 20",
+            "source": {
+              "kind": "user_instruction",
+              "reference": "Учебное задание examples/simple-drawing-acceptance-plan.json",
+              "locator": "scenarios[1].changed.length"
+            },
+            "review_state": "checked",
+            "evidence": "Нативные замеры, журнал закреплённого экземпляра и расчёт сценария.",
+            "confirmed": true
+          },
+          {
+            "id": "changed.body_count",
+            "kind": "geometry",
+            "description": "body_count = 1",
+            "source": {
+              "kind": "user_instruction",
+              "reference": "Учебное задание examples/simple-drawing-acceptance-plan.json",
+              "locator": "scenarios[1].changed.body_count"
+            },
+            "review_state": "checked",
+            "evidence": "Нативные замеры, журнал закреплённого экземпляра и расчёт сценария.",
+            "confirmed": true
+          },
+          {
+            "id": "changed.bounds_size",
+            "kind": "geometry",
+            "description": "bounds_size = [40,40,20]",
+            "source": {
+              "kind": "user_instruction",
+              "reference": "Учебное задание examples/simple-drawing-acceptance-plan.json",
+              "locator": "scenarios[1].changed.bounds_size"
+            },
+            "review_state": "checked",
+            "evidence": "Нативные замеры, журнал закреплённого экземпляра и расчёт сценария.",
+            "confirmed": true
+          },
+          {
+            "id": "changed.volume_approx",
+            "kind": "geometry",
+            "description": "volume_approx = 16084.95438637974",
+            "source": {
+              "kind": "user_instruction",
+              "reference": "Учебное задание examples/simple-drawing-acceptance-plan.json",
+              "locator": "scenarios[1].changed.volume_approx"
+            },
+            "review_state": "checked",
+            "evidence": "Нативные замеры, журнал закреплённого экземпляра и расчёт сценария.",
+            "confirmed": true
+          },
+          {
+            "id": "changed.section_material_area_mm2",
+            "kind": "geometry",
+            "description": "section_material_area_mm2 = 320",
+            "source": {
+              "kind": "user_instruction",
+              "reference": "Учебное задание examples/simple-drawing-acceptance-plan.json",
+              "locator": "scenarios[1].changed.section_material_area_mm2"
+            },
+            "review_state": "checked",
+            "evidence": "Нативные замеры, журнал закреплённого экземпляра и расчёт сценария.",
+            "confirmed": true
+          },
+          {
+            "id": "view.0",
+            "kind": "sheet",
+            "description": "end view",
+            "source": {
+              "kind": "user_instruction",
+              "reference": "Учебное задание examples/simple-drawing-acceptance-plan.json",
+              "locator": "scenarios[1].required_views[0]"
+            },
+            "review_state": "checked",
+            "evidence": "Торцевой вид и осевой разрез А–А, привязанные Ø40, Ø24 и 20. Подпись Ø24 вынесена за наружную окружность, поле массы пустое.",
+            "confirmed": true
+          },
+          {
+            "id": "view.1",
+            "kind": "sheet",
+            "description": "central axial section",
+            "source": {
+              "kind": "user_instruction",
+              "reference": "Учебное задание examples/simple-drawing-acceptance-plan.json",
+              "locator": "scenarios[1].required_views[1]"
+            },
+            "review_state": "checked",
+            "evidence": "Торцевой вид и осевой разрез А–А, привязанные Ø40, Ø24 и 20. Подпись Ø24 вынесена за наружную окружность, поле массы пустое.",
+            "confirmed": true
+          },
+          {
+            "id": "dimension.0",
+            "kind": "nominal_geometry",
+            "description": "outside diameter",
+            "source": {
+              "kind": "user_instruction",
+              "reference": "Учебное задание examples/simple-drawing-acceptance-plan.json",
+              "locator": "scenarios[1].required_dimensions[0]"
+            },
+            "review_state": "checked",
+            "evidence": "Торцевой вид и осевой разрез А–А, привязанные Ø40, Ø24 и 20. Подпись Ø24 вынесена за наружную окружность, поле массы пустое.",
+            "confirmed": true
+          },
+          {
+            "id": "dimension.1",
+            "kind": "nominal_geometry",
+            "description": "bore diameter",
+            "source": {
+              "kind": "user_instruction",
+              "reference": "Учебное задание examples/simple-drawing-acceptance-plan.json",
+              "locator": "scenarios[1].required_dimensions[1]"
+            },
+            "review_state": "checked",
+            "evidence": "Торцевой вид и осевой разрез А–А, привязанные Ø40, Ø24 и 20. Подпись Ø24 вынесена за наружную окружность, поле массы пустое.",
+            "confirmed": true
+          },
+          {
+            "id": "dimension.2",
+            "kind": "nominal_geometry",
+            "description": "length",
+            "source": {
+              "kind": "user_instruction",
+              "reference": "Учебное задание examples/simple-drawing-acceptance-plan.json",
+              "locator": "scenarios[1].required_dimensions[2]"
+            },
+            "review_state": "checked",
+            "evidence": "Торцевой вид и осевой разрез А–А, привязанные Ø40, Ø24 и 20. Подпись Ø24 вынесена за наружную окружность, поле массы пустое.",
+            "confirmed": true
+          },
+          {
+            "id": "section",
+            "kind": "sheet",
+            "description": "Осевой разрез, штриховка материала и пустота отверстия",
+            "source": {
+              "kind": "user_instruction",
+              "reference": "Учебное задание examples/simple-drawing-acceptance-plan.json",
+              "locator": "scenarios[1].required_section"
+            },
+            "review_state": "checked",
+            "evidence": "Нативные две петли на 320 мм² и PDF. Штриховка только по материалу.",
+            "confirmed": true
+          },
+          {
+            "id": "frame",
+            "kind": "sheet",
+            "description": "Видимые рамка, штамп и формат A3",
+            "source": {
+              "kind": "user_instruction",
+              "reference": "Учебное задание examples/simple-drawing-acceptance-plan.json",
+              "locator": "scenarios[1].common_evidence.pdf_checks"
+            },
+            "review_state": "checked",
+            "evidence": "Нативная рамка и штамп УЧ.002 1/1, PDF A3 и сверка растра перед закрытием и после открытия.",
+            "confirmed": true
+          }
+        ],
+        "issues": [],
+        "context": {
+          "specification": "examples/simple-drawing-acceptance-plan.json",
+          "constraints": {
+            "format": "A3",
+            "scale": "1:1",
+            "sheet_count": 1
+          }
+        },
+        "clarification_request": null,
+        "completeness": "Only listed requirements were checked; source approval and drawing completeness require independent review."
+      },
+      "failed_items": [],
+      "omitted_items": [],
+      "not_verified": [
+        {
+          "item": "Нормативная пригодность штатной форматки ГОСТ 2.104-2006 для профиля ГОСТ Р 2.104-2023",
+          "deliverable": "drawing"
+        },
+        {
+          "item": "Именованное инженерное утверждение и оттиск на физическом принтере",
+          "deliverable": "drawing"
+        }
+      ],
+      "evidence": {
+        "pdf_page_mm": [
+          419.9995833333333,
+          297.0000833333333
+        ],
+        "pdf_sha256": "8357411b5e12f4e2bfc0f352afef10ff360fcd0e9e99ff5d97e6a799f6859da6",
+        "grb_sha256": "c312b6938e2bc938b32a8ca237711e9f32248a99aea209c2a4fe5cfc5b41ebac",
+        "reopened_raster_equal": true,
+        "render_dpi": 130
+      }
+    },
+    {
+      "scenario": "plate_with_hole",
+      "nominal_checks": 20,
+      "condition": "training_draft",
+      "geometry_after_reopen": {
+        "body_count": 1,
+        "bounds_mm": [
+          40,
+          40,
+          20
+        ],
+        "volume_mm3": 22952.2131576614
+      },
+      "section_after_reopen": {
+        "status": "checked",
+        "material_area_mm2": 320,
+        "contours": 2
+      },
+      "checks": {
+        "disposition": "training_draft",
+        "complete_for_listed_requirements": true,
+        "entries": [
+          {
+            "id": "initial.width",
+            "kind": "geometry",
+            "description": "width = 40",
+            "source": {
+              "kind": "user_instruction",
+              "reference": "Учебное задание examples/simple-drawing-acceptance-plan.json",
+              "locator": "scenarios[2].initial.width"
+            },
+            "review_state": "checked",
+            "evidence": "Нативные замеры, журнал закреплённого экземпляра и расчёт сценария.",
+            "confirmed": true
+          },
+          {
+            "id": "initial.height",
+            "kind": "geometry",
+            "description": "height = 40",
+            "source": {
+              "kind": "user_instruction",
+              "reference": "Учебное задание examples/simple-drawing-acceptance-plan.json",
+              "locator": "scenarios[2].initial.height"
+            },
+            "review_state": "checked",
+            "evidence": "Нативные замеры, журнал закреплённого экземпляра и расчёт сценария.",
+            "confirmed": true
+          },
+          {
+            "id": "initial.thickness",
+            "kind": "geometry",
+            "description": "thickness = 20",
+            "source": {
+              "kind": "user_instruction",
+              "reference": "Учебное задание examples/simple-drawing-acceptance-plan.json",
+              "locator": "scenarios[2].initial.thickness"
+            },
+            "review_state": "checked",
+            "evidence": "Нативные замеры, журнал закреплённого экземпляра и расчёт сценария.",
+            "confirmed": true
+          },
+          {
+            "id": "initial.bore_diameter",
+            "kind": "geometry",
+            "description": "bore_diameter = 20",
+            "source": {
+              "kind": "user_instruction",
+              "reference": "Учебное задание examples/simple-drawing-acceptance-plan.json",
+              "locator": "scenarios[2].initial.bore_diameter"
+            },
+            "review_state": "checked",
+            "evidence": "Нативные замеры, журнал закреплённого экземпляра и расчёт сценария.",
+            "confirmed": true
+          },
+          {
+            "id": "initial.body_count",
+            "kind": "geometry",
+            "description": "body_count = 1",
+            "source": {
+              "kind": "user_instruction",
+              "reference": "Учебное задание examples/simple-drawing-acceptance-plan.json",
+              "locator": "scenarios[2].initial.body_count"
+            },
+            "review_state": "checked",
+            "evidence": "Нативные замеры, журнал закреплённого экземпляра и расчёт сценария.",
+            "confirmed": true
+          },
+          {
+            "id": "initial.bounds_size",
+            "kind": "geometry",
+            "description": "bounds_size = [40,40,20]",
+            "source": {
+              "kind": "user_instruction",
+              "reference": "Учебное задание examples/simple-drawing-acceptance-plan.json",
+              "locator": "scenarios[2].initial.bounds_size"
+            },
+            "review_state": "checked",
+            "evidence": "Нативные замеры, журнал закреплённого экземпляра и расчёт сценария.",
+            "confirmed": true
+          },
+          {
+            "id": "initial.volume_approx",
+            "kind": "geometry",
+            "description": "volume_approx = 25716.814692820415",
+            "source": {
+              "kind": "user_instruction",
+              "reference": "Учебное задание examples/simple-drawing-acceptance-plan.json",
+              "locator": "scenarios[2].initial.volume_approx"
+            },
+            "review_state": "checked",
+            "evidence": "Нативные замеры, журнал закреплённого экземпляра и расчёт сценария.",
+            "confirmed": true
+          },
+          {
+            "id": "initial.section_material_area_mm2",
+            "kind": "geometry",
+            "description": "section_material_area_mm2 = 400",
+            "source": {
+              "kind": "user_instruction",
+              "reference": "Учебное задание examples/simple-drawing-acceptance-plan.json",
+              "locator": "scenarios[2].initial.section_material_area_mm2"
+            },
+            "review_state": "checked",
+            "evidence": "Нативные замеры, журнал закреплённого экземпляра и расчёт сценария.",
+            "confirmed": true
+          },
+          {
+            "id": "changed.width",
+            "kind": "geometry",
+            "description": "width = 40",
+            "source": {
+              "kind": "user_instruction",
+              "reference": "Учебное задание examples/simple-drawing-acceptance-plan.json",
+              "locator": "scenarios[2].changed.width"
+            },
+            "review_state": "checked",
+            "evidence": "Нативные замеры, журнал закреплённого экземпляра и расчёт сценария.",
+            "confirmed": true
+          },
+          {
+            "id": "changed.height",
+            "kind": "geometry",
+            "description": "height = 40",
+            "source": {
+              "kind": "user_instruction",
+              "reference": "Учебное задание examples/simple-drawing-acceptance-plan.json",
+              "locator": "scenarios[2].changed.height"
+            },
+            "review_state": "checked",
+            "evidence": "Нативные замеры, журнал закреплённого экземпляра и расчёт сценария.",
+            "confirmed": true
+          },
+          {
+            "id": "changed.thickness",
+            "kind": "geometry",
+            "description": "thickness = 20",
+            "source": {
+              "kind": "user_instruction",
+              "reference": "Учебное задание examples/simple-drawing-acceptance-plan.json",
+              "locator": "scenarios[2].changed.thickness"
+            },
+            "review_state": "checked",
+            "evidence": "Нативные замеры, журнал закреплённого экземпляра и расчёт сценария.",
+            "confirmed": true
+          },
+          {
+            "id": "changed.bore_diameter",
+            "kind": "geometry",
+            "description": "bore_diameter = 24",
+            "source": {
+              "kind": "user_instruction",
+              "reference": "Учебное задание examples/simple-drawing-acceptance-plan.json",
+              "locator": "scenarios[2].changed.bore_diameter"
+            },
+            "review_state": "checked",
+            "evidence": "Нативные замеры, журнал закреплённого экземпляра и расчёт сценария.",
+            "confirmed": true
+          },
+          {
+            "id": "changed.body_count",
+            "kind": "geometry",
+            "description": "body_count = 1",
+            "source": {
+              "kind": "user_instruction",
+              "reference": "Учебное задание examples/simple-drawing-acceptance-plan.json",
+              "locator": "scenarios[2].changed.body_count"
+            },
+            "review_state": "checked",
+            "evidence": "Нативные замеры, журнал закреплённого экземпляра и расчёт сценария.",
+            "confirmed": true
+          },
+          {
+            "id": "changed.bounds_size",
+            "kind": "geometry",
+            "description": "bounds_size = [40,40,20]",
+            "source": {
+              "kind": "user_instruction",
+              "reference": "Учебное задание examples/simple-drawing-acceptance-plan.json",
+              "locator": "scenarios[2].changed.bounds_size"
+            },
+            "review_state": "checked",
+            "evidence": "Нативные замеры, журнал закреплённого экземпляра и расчёт сценария.",
+            "confirmed": true
+          },
+          {
+            "id": "changed.volume_approx",
+            "kind": "geometry",
+            "description": "volume_approx = 22952.213157661397",
+            "source": {
+              "kind": "user_instruction",
+              "reference": "Учебное задание examples/simple-drawing-acceptance-plan.json",
+              "locator": "scenarios[2].changed.volume_approx"
+            },
+            "review_state": "checked",
+            "evidence": "Нативные замеры, журнал закреплённого экземпляра и расчёт сценария.",
+            "confirmed": true
+          },
+          {
+            "id": "changed.section_material_area_mm2",
+            "kind": "geometry",
+            "description": "section_material_area_mm2 = 320",
+            "source": {
+              "kind": "user_instruction",
+              "reference": "Учебное задание examples/simple-drawing-acceptance-plan.json",
+              "locator": "scenarios[2].changed.section_material_area_mm2"
+            },
+            "review_state": "checked",
+            "evidence": "Нативные замеры, журнал закреплённого экземпляра и расчёт сценария.",
+            "confirmed": true
+          },
+          {
+            "id": "view.0",
+            "kind": "sheet",
+            "description": "end view",
+            "source": {
+              "kind": "user_instruction",
+              "reference": "Учебное задание examples/simple-drawing-acceptance-plan.json",
+              "locator": "scenarios[2].required_views[0]"
+            },
+            "review_state": "checked",
+            "evidence": "Торцевой вид и осевой разрез А–А, привязанные Ø24, 20 и два независимых размера 40.",
+            "confirmed": true
+          },
+          {
+            "id": "view.1",
+            "kind": "sheet",
+            "description": "central section",
+            "source": {
+              "kind": "user_instruction",
+              "reference": "Учебное задание examples/simple-drawing-acceptance-plan.json",
+              "locator": "scenarios[2].required_views[1]"
+            },
+            "review_state": "checked",
+            "evidence": "Торцевой вид и осевой разрез А–А, привязанные Ø24, 20 и два независимых размера 40.",
+            "confirmed": true
+          },
+          {
+            "id": "dimension.0",
+            "kind": "nominal_geometry",
+            "description": "two independent side lengths",
+            "source": {
+              "kind": "user_instruction",
+              "reference": "Учебное задание examples/simple-drawing-acceptance-plan.json",
+              "locator": "scenarios[2].required_dimensions[0]"
+            },
+            "review_state": "checked",
+            "evidence": "Торцевой вид и осевой разрез А–А, привязанные Ø24, 20 и два независимых размера 40.",
+            "confirmed": true
+          },
+          {
+            "id": "dimension.1",
+            "kind": "nominal_geometry",
+            "description": "thickness",
+            "source": {
+              "kind": "user_instruction",
+              "reference": "Учебное задание examples/simple-drawing-acceptance-plan.json",
+              "locator": "scenarios[2].required_dimensions[1]"
+            },
+            "review_state": "checked",
+            "evidence": "Торцевой вид и осевой разрез А–А, привязанные Ø24, 20 и два независимых размера 40.",
+            "confirmed": true
+          },
+          {
+            "id": "dimension.2",
+            "kind": "nominal_geometry",
+            "description": "bore diameter",
+            "source": {
+              "kind": "user_instruction",
+              "reference": "Учебное задание examples/simple-drawing-acceptance-plan.json",
+              "locator": "scenarios[2].required_dimensions[2]"
+            },
+            "review_state": "checked",
+            "evidence": "Торцевой вид и осевой разрез А–А, привязанные Ø24, 20 и два независимых размера 40.",
+            "confirmed": true
+          },
+          {
+            "id": "section",
+            "kind": "sheet",
+            "description": "Осевой разрез, штриховка материала и пустота отверстия",
+            "source": {
+              "kind": "user_instruction",
+              "reference": "Учебное задание examples/simple-drawing-acceptance-plan.json",
+              "locator": "scenarios[2].required_section"
+            },
+            "review_state": "checked",
+            "evidence": "Нативные две петли на 320 мм² и PDF. Штриховка только по материалу.",
+            "confirmed": true
+          },
+          {
+            "id": "frame",
+            "kind": "sheet",
+            "description": "Видимые рамка, штамп и формат A3",
+            "source": {
+              "kind": "user_instruction",
+              "reference": "Учебное задание examples/simple-drawing-acceptance-plan.json",
+              "locator": "scenarios[2].common_evidence.pdf_checks"
+            },
+            "review_state": "checked",
+            "evidence": "Нативная рамка и штамп УЧ.003 1/1, PDF A3 и сверка растра перед закрытием и после открытия.",
+            "confirmed": true
+          }
+        ],
+        "issues": [],
+        "context": {
+          "specification": "examples/simple-drawing-acceptance-plan.json",
+          "constraints": {
+            "format": "A3",
+            "scale": "1:1",
+            "sheet_count": 1
+          }
+        },
+        "clarification_request": null,
+        "completeness": "Only listed requirements were checked; source approval and drawing completeness require independent review."
+      },
+      "failed_items": [],
+      "omitted_items": [],
+      "not_verified": [
+        {
+          "item": "Нормативная пригодность штатной форматки ГОСТ 2.104-2006 для профиля ГОСТ Р 2.104-2023",
+          "deliverable": "drawing"
+        },
+        {
+          "item": "Именованное инженерное утверждение и оттиск на физическом принтере",
+          "deliverable": "drawing"
+        }
+      ],
+      "evidence": {
+        "pdf_page_mm": [
+          419.9995833333333,
+          297.0000833333333
+        ],
+        "pdf_sha256": "f13643ca1a4fb9f42819f95fced41f1a53ca311777be6839278f79aa23d7eb33",
+        "grb_sha256": "afc2c49fd183a8ad7843cd7e833bac6abf8fa8482addcd08d3ed91ac93993552",
+        "reopened_raster_equal": true,
+        "render_dpi": 130
+      }
+    }
+  ]
+}
