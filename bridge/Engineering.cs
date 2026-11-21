@@ -51,6 +51,7 @@ namespace TflexCodexBridge {
       object v;double n=a.TryGetValue(k,out v)?Convert.ToDouble(v,CultureInfo.InvariantCulture):fallback;
       if(double.IsNaN(n)||double.IsInfinity(n))throw new ArgumentException(k+": finite number required");return n;
     }
+    static bool IsJsonNumber(object value) {return value is int||value is long||value is double||value is decimal;}
     static double Positive(Dictionary<string,object> a,string k) {double n=N(a,k);if(n<=0)throw new ArgumentException(k+" must be positive");return n;}
     static Dictionary<string,object> Obj(Dictionary<string,object> a,string k) {object v;return a.TryGetValue(k,out v)?v as Dictionary<string,object>:null;}
     static object Sort(object value) {
@@ -100,7 +101,7 @@ namespace TflexCodexBridge {
         if(S(a,"secret")!=Secret||S(a,"instance_id")!=Instance)throw new InvalidOperationException("INSTANCE_MISMATCH");
         if(owner!=null&&owner!=S(a,"session_id"))throw new InvalidOperationException("SESSION_BUSY");
         owner=S(a,"session_id");if(String.IsNullOrEmpty(owner))throw new ArgumentException("session_id required");
-        return D("status","succeeded","instance_id",Instance,"session_id",owner,"pid",Process.GetCurrentProcess().Id,"documents",ListDocs(),"versions",VersionInfo(),"drawing_end_diameter_candidate",true,"drawing_view_position",true,"drawing_annotations_version",23,"test_resize_through_bore_candidate",true,"drawing_area_geometry_candidate",true,"flange_dimension_layout_diagnostic",true);
+        return D("status","succeeded","instance_id",Instance,"session_id",owner,"pid",Process.GetCurrentProcess().Id,"documents",ListDocs(),"versions",VersionInfo(),"drawing_end_diameter_candidate",true,"drawing_view_position",true,"drawing_annotations_version",27,"test_resize_through_bore_candidate",true,"test_resize_plate_bore_candidate",true,"drawing_area_geometry_candidate",true,"flange_dimension_layout_diagnostic",true,"technical_annotations_inspection_candidate",true,"roughness_absolute_candidate",true,"subsequent_drawing_sheet_candidate",true);
       }
       Auth(a);
       if(rollbackTransaction!=null)throw new InvalidOperationException("NATIVE_TRANSACTION_REENTRANT_CALL");
@@ -122,6 +123,7 @@ namespace TflexCodexBridge {
       }
       if(action=="context")return Context();
       if(action=="inspect_flange_dimension_layout")return InspectFlangeDimensionLayout(Require());
+      if(action=="inspect_technical_annotations")return InspectTechnicalAnnotations(Require(),S(a,"page_name"));
       if(action=="export_drawing_png") {
         var document=Require();
         var page=document.GetPages().FirstOrDefault(item=>item.Name==S(a,"page_name"));
@@ -201,6 +203,77 @@ namespace TflexCodexBridge {
       }
       throw new ArgumentException("Unknown engineering action: "+action);
     }
+    // Installed TFlexAPI.xml members used for this candidate:
+    // M:TFlex.Model.Document.GetPages
+    // M:TFlex.Model.Document.Get2DObjects
+    // P:TFlex.Model.Model2D.RoughnessSymbol.Page
+    // P:TFlex.Model.Model2D.RoughnessSymbol.AttachmentType
+    // P:TFlex.Model.Model2D.RoughnessSymbol.SymbolType
+    // P:TFlex.Model.Model2D.RoughnessSymbol.UnsetType
+    // P:TFlex.Model.Model2D.RoughnessSymbol.TextBefore
+    // P:TFlex.Model.Model2D.RoughnessSymbol.TextAfter
+    // P:TFlex.Model.Model2D.RoughnessSymbol.TextInstruction
+    // P:TFlex.Model.Model2D.RoughnessSymbol.TextDirection
+    // P:TFlex.Model.Model2D.RoughnessSymbol.HeightParameter
+    // F:TFlex.Model.Model2D.RoughnessSymbol.HeightParameters.ParameterType
+    // F:TFlex.Model.Model2D.RoughnessSymbol.HeightParameters.Minimum
+    // F:TFlex.Model.Model2D.RoughnessSymbol.HeightParameters.MaximumOrNominal
+    // F:TFlex.Model.Model2D.RoughnessSymbol.HeightParameters.Deviation
+    // F:TFlex.Model.Model2D.RoughnessSymbol.HeightParameters.BasicLength
+    // P:TFlex.Model.Model2D.Formlimits.Page
+    // P:TFlex.Model.Model2D.FormlimitsBase.Datum
+    // P:TFlex.Model.Model2D.FormlimitsSymbol.ToleranceType
+    // P:TFlex.Model.Model2D.FormlimitsSymbol.Value
+    // P:TFlex.Model.Model2D.FormlimitsSymbol.Datum1
+    // P:TFlex.Model.Model2D.FormlimitsSymbol.Datum2
+    // P:TFlex.Model.Model2D.FormlimitsSymbol.Datum3
+    // P:TFlex.Model.Model2D.FormlimitsSymbol.TextAfter
+    // TFlexAPI.xml: Object2D.BoundRect reports the native object rectangle.
+    static Dictionary<string,object> TechnicalAnnotationBounds(TFlex.Model.Model2D.Object2D annotation) {
+      var bounds=annotation.BoundRect;
+      var coordinates=new[]{bounds.Left,bounds.Bottom,bounds.Right,bounds.Top};
+      bool measured=coordinates.All(value=>!double.IsNaN(value)&&!double.IsInfinity(value))&&bounds.Left<bounds.Right&&bounds.Bottom<bounds.Top;
+      return D("id",annotation.ObjectId.ToString(),"status",measured?"measured":"unverified","bounds_mm",measured?coordinates:null);
+    }
+    // TFlexAPI.xml: Formlimits.Outline, Formlimits.Dimension and Formlimits.FormlimitsObj.
+    static Dictionary<string,object> FormlimitsAttachment(Func<TFlex.Model.Model2D.Object2D> read) {
+      TFlex.Model.Model2D.Object2D target;
+      try{target=read();}catch(NotSupportedException){return D("state","unavailable");}
+      if(target==null)return D("state","absent");
+      return D("state","reported","object_id",target.ObjectId.ToString(),"native_type",target.GetType().Name,
+        "page",target.Page==null?null:target.Page.Name);
+    }
+    static Dictionary<string,object> FormlimitsAttachments(TFlex.Model.Model2D.Formlimits annotation) {
+      return D("outline",FormlimitsAttachment(()=>annotation.Outline),"dimension",FormlimitsAttachment(()=>annotation.Dimension),
+        "formlimits_object",FormlimitsAttachment(()=>annotation.FormlimitsObj));
+    }
+    Dictionary<string,object> InspectTechnicalAnnotations(Document document,string pageName) {
+      string creator;if(!ownedDocuments.TryGetValue(document,out creator)||creator!=owner)throw new InvalidOperationException("TEST_DOCUMENT_NOT_OWNED");
+      if(String.IsNullOrWhiteSpace(pageName))throw new ArgumentException("page_name required");
+      var pages=document.GetPages().Where(p=>p.Name==pageName).ToArray();
+      if(pages.Length!=1)throw new InvalidOperationException(pages.Length==0?"DRAWING_PAGE_NOT_FOUND":"DRAWING_PAGE_AMBIGUOUS");
+      var page=pages[0];var objects=document.Get2DObjects().Cast<ModelObject>().ToArray();
+      var roughness=objects.OfType<TFlex.Model.Model2D.RoughnessSymbol>()
+        .Where(o=>o.Page!=null&&o.Page.ObjectId.Equals(page.ObjectId)).Select(o=> {
+          var h=o.HeightParameter;
+          return D("ref",Ref(o,"roughness_symbol"),"object_id",o.ObjectId.ToString(),
+            "layout_bounds",TechnicalAnnotationBounds(o),"attachment_type",o.AttachmentType.ToString(),"symbol_type",o.SymbolType.ToString(),"unset_type",o.UnsetType.ToString(),
+            "text_before",o.TextBefore,"text_after",o.TextAfter,"text_instruction",o.TextInstruction,"text_direction",o.TextDirection,
+            "height",D("parameter_type",h.ParameterType.ToString(),"minimum",h.Minimum,"maximum_or_nominal",h.MaximumOrNominal,"deviation",h.Deviation,"basic_length",h.BasicLength));
+        }).ToArray();
+      var bases=objects.OfType<TFlex.Model.Model2D.FormlimitsBase>()
+        .Where(o=>o.Page!=null&&o.Page.ObjectId.Equals(page.ObjectId))
+        .Select(o=>D("ref",Ref(o,"formlimits_base"),"object_id",o.ObjectId.ToString(),"datum",o.Datum,
+          "layout_bounds",TechnicalAnnotationBounds(o),"native_attachments",FormlimitsAttachments(o))).ToArray();
+      var tolerances=objects.OfType<TFlex.Model.Model2D.FormlimitsSymbol>()
+        .Where(o=>o.Page!=null&&o.Page.ObjectId.Equals(page.ObjectId))
+        .Select(o=>D("ref",Ref(o,"formlimits_symbol"),"object_id",o.ObjectId.ToString(),"tolerance_type",o.ToleranceType.ToString(),
+          "layout_bounds",TechnicalAnnotationBounds(o),"native_attachments",FormlimitsAttachments(o),
+          "value",Convert.ToString(o.Value,CultureInfo.InvariantCulture),"datum1",o.Datum1,"datum2",o.Datum2,"datum3",o.Datum3,"text_after",o.TextAfter)).ToArray();
+      return D("status","succeeded","verification_status","unverified","instance_id",Instance,"document",DocInfo(document),
+        "page",D("name",page.Name,"object_id",page.ObjectId.ToString()),"roughness",roughness,"datums",bases,"geometric_tolerances",tolerances,
+        "unverified",new[]{"approved_sources","normative_rules","attachment_targets_and_scope","technical_requirement_text","material","coating","dimensional_tolerances","embedded_annotations","completeness"});
+    }
     object[] ListDocs() {return TFlex.Application.Documents.Cast<Document>().Where(d=>!d.IsDisposed).Select(d=>(object)DocInfo(d)).ToArray();}
     Dictionary<string,object> DocInfo(Document d) {return D("document_id",Register(d),"title",d.Title,"path",d.FilePath,"revision",revisions[d],"active",Object.ReferenceEquals(d,TFlex.Application.ActiveDocument));}
     Dictionary<string,object> Ref(ModelObject o,string kind) {return D("document_id",Register(o.Document),"revision",revisions[o.Document],"kind",kind,"id",o.ID);}
@@ -276,7 +349,7 @@ namespace TflexCodexBridge {
     }
     static string ExpectedResultKind(string operation,ModelObject selected) {
       switch(operation) {
-        case "create_document":case "open_document":case "save_document":case "close_test_document":case "activate_test_document":case "regenerate_document":case "create_flange_drawing":case "regenerate_flange_drawing":case "create_shaft_drawing":case "regenerate_shaft_drawing":case "add_section_linear_dimension":case "add_end_linear_dimension":case "add_section_between_dimension":case "add_end_diameter_dimension":case "add_end_radial_dimension":case "add_section_angular_dimension":return "document";
+        case "create_document":case "open_document":case "save_document":case "save_test_document_copy":case "close_test_document":case "activate_test_document":case "regenerate_document":case "create_flange_drawing":case "regenerate_flange_drawing":case "create_shaft_drawing":case "regenerate_shaft_drawing":case "add_section_linear_dimension":case "add_end_linear_dimension":case "add_section_between_dimension":case "add_end_diameter_dimension":case "add_end_radial_dimension":case "add_end_leader":case "add_section_angular_dimension":case "add_roughness_absolute":case "add_subsequent_drawing_sheet":return "document";
         case "create_block":case "create_cylinder":case "test_resize_cylinder":case "test_resize_fillet":case "test_resize_through_bore":case "create_cone":case "extrude":case "boolean":case "hole":
         case "fillet_edges":case "chamfer_edges":case "create_spiral":
         case "create_sphere":case "create_torus":case "revolve_profile":case "sweep_profile":case "loft_profiles":case "create_helical_sweep":
@@ -456,18 +529,76 @@ namespace TflexCodexBridge {
       var scoped=D("target",D("before",null),"tool",D("before",null));
       row["measurements"]=scoped;
       Record(row);bool started=false,committed=false,regenerateEntered=false,regenerateReturned=false;
-      bool requires2DEvidence=true,endChangesUnconfirmed=false;
+      bool requires2DEvidence=true,endChangesUnconfirmed=false,saveCopyEntered=false,saveCopyVerified=false;
       RollbackProof.Snapshot rollbackBefore=null;RollbackProof.Ownership transaction=null;var rollbackBindings=new List<RollbackBinding>();
       BooleanOperation testBore=null;
-      Cylinder testBoreTool=null, testBoreStock=null;
+      Cylinder testBoreTool=null; Operation testBoreStock=null;
+      bool testPlateBore=false;
       double newTestBoreDiameter=0;
       Dictionary<string,object> testBoreEvidence=null;
-      Projection endLinearView=null;
-      ProjectionOutline endLinearOutline=null;
+      Projection endLinearView=null,sectionLinearView=null;
+      ProjectionOutline endLinearOutline=null,sectionLinearOutline=null;
       TFlex.Model.Model2D.LinearDimension endLinearDimension=null;
       Dictionary<string,object> endLinearSettings=null,endLinearEvidence=null;
+      Dictionary<string,object> endLeaderSettings=null;
+      Projection endLeaderView=null;
+      ProjectionOutline endLeaderOutline=null;
+      TFlex.Model.Model2D.LeaderNote endLeaderNote=null;
+      ProjectionWithSection sectionPairView=null;
+      ProjectionOutline firstSectionOutline=null,secondSectionOutline=null;
+      Dictionary<string,object> sectionPairSettings=null;
+      double[] angularTextAnchorPosition=null;
+      TFlex.Model.Model2D.FreeNode angularTextAnchor=null;
       string drawingSheetFormat=null,drawingFramePath=null;
+      Page subsequentFirstPage=null,subsequentCreatedPage=null;
+      TFlex.Model.Model2D.Fragment subsequentCreatedFrame=null;
+      string subsequentName=null,subsequentFormat=null,subsequentPath=null,firstFrameBefore=null;
+      int subsequentPageCount=0,subsequentFragmentCount=0;
+      Page roughnessPage=null; TFlex.Model.Model2D.RoughnessSymbol roughnessCreated=null;
+      string roughnessRa=null,roughnessSource=null; double roughnessX=0,roughnessY=0;
       try {
+      if(operation=="add_subsequent_drawing_sheet") {
+        string creator;
+        if(!args.ContainsKey("test_mode")||!(args["test_mode"] is bool)||(bool)args["test_mode"]!=true||!ownedDocuments.TryGetValue(d,out creator)||creator!=owner||!Object.ReferenceEquals(TFlex.Application.ActiveDocument,d)||TFlex.Application.Documents.Cast<Document>().Count()!=1)
+          throw new InvalidOperationException("SUBSEQUENT_SHEET_REQUIRES_ISOLATED_ACTIVE_OWNED_DOCUMENT");
+        if(args.Keys.Any(k=>!new[]{"test_mode","first_page_name","page_name","sheet_format","frame_template_path"}.Contains(k)))throw new ArgumentException("SUBSEQUENT_SHEET_ARGUMENT_UNSUPPORTED");
+        foreach(string key in new[]{"first_page_name","page_name","sheet_format","frame_template_path"})if(!args.ContainsKey(key)||!(args[key] is string)||String.IsNullOrWhiteSpace((string)args[key]))throw new ArgumentException("SUBSEQUENT_SHEET_TYPED_ARGUMENTS_REQUIRED");
+        row["subsequent_sheet_stage"]="validate_frame_template";
+        subsequentName=S(args,"page_name");subsequentFormat=S(args,"sheet_format");
+        if(subsequentFormat!="A4"&&subsequentFormat!="A3")throw new ArgumentException("DRAWING_FORMAT_UNSUPPORTED");
+        subsequentPath=DrawingFrameTemplate.ValidateSubsequent(S(args,"frame_template_path"));
+        row["subsequent_sheet_stage"]="enumerate_pages";
+        // TFlexAPI.xml: Document.GetPages and Document.GetFragments native containers.
+        // Use their enumerators and avoid ICollection.CopyTo on native containers.
+        var allPages=d.GetPages().Where(p=>p!=null).ToArray();var firstPages=allPages.Where(p=>p.Name==S(args,"first_page_name")).ToArray();
+        if(firstPages.Length!=1)throw new InvalidOperationException("FIRST_DRAWING_PAGE_NOT_UNIQUE");
+        if(allPages.Any(p=>p.Name==subsequentName))throw new InvalidOperationException("DRAWING_SHEET_ALREADY_EXISTS");
+        subsequentFirstPage=firstPages[0];
+        row["subsequent_sheet_stage"]="enumerate_frames";
+        var frames=d.GetFragments().OfType<TFlex.Model.Model2D.Fragment>().ToArray();
+        var firstFrames=frames.Where(f=>f.Page!=null&&f.Page.ObjectId.Equals(subsequentFirstPage.ObjectId)).ToArray();
+        if(firstFrames.Length!=1||!DrawingFrameTemplate.IsStockFirstSheet(firstFrames[0].FilePath))throw new InvalidOperationException("FIRST_DRAWING_FRAME_NOT_UNIQUE");
+        subsequentPageCount=allPages.Length;subsequentFragmentCount=frames.Length;
+        row["subsequent_sheet_stage"]="snapshot_first_frame";
+        firstFrameBefore=json.Serialize(FrameVerificationSnapshot(subsequentFirstPage,firstFrames[0]));
+        row["subsequent_sheet_preflight"]=D("first_frame",firstFrameBefore,"page_count",subsequentPageCount,"fragment_count",subsequentFragmentCount);
+      }
+      if(operation=="add_roughness_absolute") {
+        string creator;
+        if(!args.ContainsKey("test_mode")||!(args["test_mode"] is bool)||(bool)args["test_mode"]!=true||!ownedDocuments.TryGetValue(d,out creator)||creator!=owner||!Object.ReferenceEquals(TFlex.Application.ActiveDocument,d)||TFlex.Application.Documents.Cast<Document>().Count()!=1)throw new InvalidOperationException("ROUGHNESS_REQUIRES_ISOLATED_ACTIVE_OWNED_DOCUMENT");
+        object pageArg,sourceArg,xArg,yArg;
+        if(!args.TryGetValue("page_name",out pageArg)||!(pageArg is string)||!args.TryGetValue("source",out sourceArg)||!(sourceArg is string)||!args.TryGetValue("x_mm",out xArg)||!args.TryGetValue("y_mm",out yArg)||!IsJsonNumber(xArg)||!IsJsonNumber(yArg))throw new ArgumentException("ROUGHNESS_TYPED_ARGUMENTS_REQUIRED");
+        string pageName=(string)pageArg; roughnessSource=(string)sourceArg;
+        if(String.IsNullOrWhiteSpace(pageName)||String.IsNullOrWhiteSpace(roughnessSource))throw new ArgumentException("page_name and approved source identifier required");
+        var pages=d.GetPages().Where(page=>page.Name==pageName).ToArray();
+        if(pages.Length!=1)throw new InvalidOperationException(pages.Length==0?"DRAWING_PAGE_NOT_FOUND":"DRAWING_PAGE_AMBIGUOUS");
+        roughnessPage=pages[0]; roughnessX=N(args,"x_mm",double.NaN); roughnessY=N(args,"y_mm",double.NaN);
+        if(Double.IsNaN(roughnessX)||Double.IsInfinity(roughnessX)||Double.IsNaN(roughnessY)||Double.IsInfinity(roughnessY)||roughnessX<roughnessPage.Left.Value||roughnessX>roughnessPage.Right.Value||roughnessY<roughnessPage.Bottom.Value||roughnessY>roughnessPage.Top.Value)throw new ArgumentException("ROUGHNESS_POSITION_OUTSIDE_PAGE");
+        object rawRa;
+        if(!args.TryGetValue("ra",out rawRa)||!(rawRa is string)||!System.Text.RegularExpressions.Regex.IsMatch((string)rawRa,@"^[0-9]+([.,][0-9]+)?$"))throw new ArgumentException("RA_DECIMAL_STRING_REQUIRED");
+        roughnessRa=((string)rawRa).Replace(',','.'); decimal parsedRa;
+        if(!Decimal.TryParse(roughnessRa,NumberStyles.AllowDecimalPoint,CultureInfo.InvariantCulture,out parsedRa)||parsedRa<=0)throw new ArgumentException("RA_POSITIVE_DECIMAL_REQUIRED");
+      }
       if(operation=="create_shaft_drawing"||operation=="create_flange_drawing") {
         var frameFields=Obj(args,"frame_fields");
         if(frameFields!=null&&frameFields.ContainsKey("suppress_auto_mass")&&Convert.ToBoolean(frameFields["suppress_auto_mass"],CultureInfo.InvariantCulture)&&
@@ -482,7 +613,7 @@ namespace TflexCodexBridge {
         drawingFramePath=DrawingFrameTemplate.ValidateCreation(S(args,"frame_template_path"),
           d.GetPages().Any(page=>page.Name==pageName));
       }
-      if(operation=="create_flange_drawing") {
+      if(operation=="create_flange_drawing"||operation=="add_end_leader") {
         var leaderSettings=Obj(args,"end_leader");
         if(leaderSettings!=null&&leaderSettings.ContainsKey("arrow_own_size"))Positive(leaderSettings,"arrow_own_size");
         object arrowType;
@@ -501,12 +632,35 @@ namespace TflexCodexBridge {
         if(Obj(args,"target_ref")==null||toolReference==null||S(targetReference,"kind")!="operation"||S(toolReference,"kind")!="operation")
           throw new ArgumentException("The test bushing Boolean and cutter require operation references");
       }
+      if(operation=="add_section_angular_dimension") {
+        var settings=Obj(args,"section_angular");
+        if(settings!=null&&settings.ContainsKey("text_anchor_projection_mm")) {
+          if(settings.ContainsKey("text_offset"))throw new ArgumentException("Choose text_anchor_projection_mm or text_offset");
+          angularTextAnchorPosition=AngularTextAnchorPosition(settings);
+          string creator;
+          if(!ownedDocuments.TryGetValue(d,out creator)||creator!=owner||
+             !Object.ReferenceEquals(TFlex.Application.ActiveDocument,d)||TFlex.Application.Documents.Cast<Document>().Count()!=1)
+            throw new InvalidOperationException("ANGLE_TEXT_ANCHOR_REQUIRES_ISOLATED_OWNED_DOCUMENT");
+          var section=FlangeProjections(d).OfType<ProjectionWithSection>().Single();
+          if(section.SourcePage==null||section.Scale.Value!=1||section.SourcePage.Scale.Value!=1)
+            throw new InvalidOperationException("ANGLE_TEXT_ANCHOR_REQUIRES_UNIT_SCALE");
+        }
+      }
       // This cache exists only for this preflight, and is cleared before any mutation.
       var inputCache=new Dictionary<string,Dictionary<string,object>>();
       Func<Dictionary<string,object>,string,Dictionary<string,object>> measureInput=(reference,scope)=>
         GeometrySafety.CachedInputMeasurement(inputCache,reference,scope,r=>MeasureSelected(d,Resolve(r),r,"input"));
       if(d!=null&&targetReference!=null)targetBefore=Resolve(targetReference);
       if(d!=null&&toolReference!=null)toolBefore=Resolve(toolReference);
+      if(operation=="add_end_leader") {
+        endLeaderSettings=Obj(args,"end_leader");
+        if(endLeaderSettings==null||String.IsNullOrWhiteSpace(S(endLeaderSettings,"text")))
+          throw new ArgumentException("end_leader with a non-empty text is required");
+        endLeaderView=FlangeProjections(d).Single(view=>!(view is ProjectionWithSection));
+        endLeaderOutline=FindEndLeaderCircle(endLeaderView,endLeaderSettings,row);
+        if(d.GetLeaderNotes().OfType<TFlex.Model.Model2D.LeaderNote>().Any(note=>note.TextOnLeader==S(endLeaderSettings,"text")&&note.DependsOn(endLeaderOutline)))
+          throw new InvalidOperationException("DRAWING_LEADER_ALREADY_REFERENCES_CIRCLE");
+      }
       expectedResult=ExpectedResultKind(operation,targetBefore);
       row["expected_result_kind"]=expectedResult;
       targetMeasurement=targetBefore==null?null:measureInput(targetReference,"target");
@@ -516,16 +670,19 @@ namespace TflexCodexBridge {
       if(operation=="test_resize_through_bore") {
         testBore=targetBefore as BooleanOperation;
         testBoreTool=toolBefore as Cylinder;
-        testBoreStock=RequireTestBushingStock(d,testBore,testBoreTool);
+        testPlateBore=S(args,"stock_shape","bushing")=="plate";
+        if(!testPlateBore&&S(args,"stock_shape","bushing")!="bushing")throw new ArgumentException("Unsupported test stock shape");
+        testBoreStock=testPlateBore?RequireTestPlateStock(d,testBore,testBoreTool):(Operation)RequireTestBushingStock(d,testBore,testBoreTool);
         double oldDiameter=testBoreTool.Diameter.Value;
         newTestBoreDiameter=Positive(args,"diameter_mm");
         if(!(oldDiameter>0&&oldDiameter<40&&newTestBoreDiameter>0&&newTestBoreDiameter<40)||
           Math.Abs(newTestBoreDiameter-oldDiameter)<=TestBushingTolerance)
           throw new ArgumentException("The test bore diameter must be below 40 mm and differ from the current diameter by more than 0.001 mm");
         testBoreEvidence=D("diameter_before_mm",oldDiameter,"diameter_requested_mm",newTestBoreDiameter,
-          "stock",MeasureTestBushingSolid(d,testBoreStock,40,20,0),
+          "stock_shape",testPlateBore?"plate":"bushing",
+          "stock",testPlateBore?MeasureTestPlateSolid(d,testBoreStock,0):MeasureTestBushingSolid(d,testBoreStock,40,20,0),
           "cutter_before",MeasureTestBushingSolid(d,testBoreTool,oldDiameter,22,0),
-          "before",MeasureTestBushingSolid(d,testBore,40,20,oldDiameter));
+          "before",testPlateBore?MeasureTestPlateSolid(d,testBore,oldDiameter):MeasureTestBushingSolid(d,testBore,40,20,oldDiameter));
         row["test_bore_evidence"]=testBoreEvidence;
       }
       if(operation=="boolean"&&args.ContainsKey("tool_refs")) {
@@ -548,6 +705,24 @@ namespace TflexCodexBridge {
             if(GeometrySafety.InvalidInput(ownerMeasurement)){row["error_code"]="SOURCE_GEOMETRY_INVALID";throw new InvalidOperationException("SOURCE_GEOMETRY_INVALID");}
           }
         }
+      }
+      if(operation=="add_section_linear_dimension") {
+        sectionLinearView=FlangeProjections(d).OfType<ProjectionWithSection>().Single();
+        sectionLinearOutline=FindSectionLine(sectionLinearView,Obj(args,"section_linear"));
+        if(d.GetDimensions().Any(dim=>dim.DependsOn(sectionLinearOutline)))
+          throw new InvalidOperationException("DRAWING_DIMENSION_ALREADY_REFERENCES_LINE");
+      }
+      if(operation=="add_section_between_dimension"||operation=="add_section_angular_dimension") {
+        bool angular=operation=="add_section_angular_dimension";
+        sectionPairSettings=Obj(args,angular?"section_angular":"section_between");
+        if(sectionPairSettings==null)throw new ArgumentException("Two section line selectors are required");
+        sectionPairView=FlangeProjections(d).OfType<ProjectionWithSection>().Single();
+        firstSectionOutline=FindSectionLine(sectionPairView,Obj(sectionPairSettings,"first"));
+        secondSectionOutline=FindSectionLine(sectionPairView,Obj(sectionPairSettings,"second"));
+        if(firstSectionOutline.ID==secondSectionOutline.ID)throw new ArgumentException("Distinct lines required");
+        if(d.GetDimensions().Any(dim=>(!angular||dim is TFlex.Model.Model2D.AngularDimension)&&
+          dim.DependsOn(firstSectionOutline)&&dim.DependsOn(secondSectionOutline)))
+          throw new InvalidOperationException(angular?"DRAWING_ANGLE_ALREADY_REFERENCES_LINES":"DRAWING_DIMENSION_ALREADY_REFERENCES_LINES");
       }
       if(operation=="add_end_linear_dimension") {
         endLinearSettings=Obj(args,"end_linear");
@@ -587,7 +762,33 @@ namespace TflexCodexBridge {
         }
         else if(operation=="activate_test_document") {
           string creator;if(!ownedDocuments.TryGetValue(d,out creator)||creator!=owner)throw new InvalidOperationException("ACTIVATE_NOT_OWNED_BY_SESSION");
-          d.Activate();committed=true;Touch(d);
+          // TFlexAPI.xml: Document.Activate, Document.ActiveView, View.Document and View.Activate.
+          d.Activate();committed=true;
+          bool systemActive=Object.ReferenceEquals(TFlex.Application.ActiveDocument,d);
+          var view=d.ActiveView;
+          bool activatedView=false;
+          if(!systemActive&&view!=null&&Object.ReferenceEquals(view.Document,d)){view.Activate();activatedView=true;}
+          row["activation_evidence"]=D("system_active_after_document_activate",systemActive,"owned_view_activated",activatedView,
+            "system_active_document_matches",Object.ReferenceEquals(TFlex.Application.ActiveDocument,d),
+            "active_view_document_matches",Object.ReferenceEquals(TFlex.Application.ActiveViewDocument,d));
+          Touch(d);
+        }
+        else if(operation=="save_test_document_copy") {
+          string creator;
+          if(!ownedDocuments.TryGetValue(d,out creator)||creator!=owner)throw new InvalidOperationException("SAVE_COPY_NOT_OWNED_BY_SESSION");
+          string input=S(args,"path");var root=String.IsNullOrEmpty(input)?null:Path.GetPathRoot(input);
+          if(String.IsNullOrEmpty(root)||root.Length!=3||root[1]!=':'||!String.Equals(Path.GetExtension(input),".grb",StringComparison.OrdinalIgnoreCase))
+            throw new ArgumentException("SAVE_COPY_REQUIRES_ABSOLUTE_GRB_PATH");
+          string copyPath=Path.GetFullPath(input);
+          if(File.Exists(copyPath)||!Directory.Exists(Path.GetDirectoryName(copyPath)))throw new InvalidOperationException("SAVE_COPY_REQUIRES_NEW_FILE_IN_EXISTING_DIRECTORY");
+          string boundFile=d.FileName,boundDirectory=d.FilePath;bool wasChanged=d.Changed;
+          // TFlexAPI.xml: Document.SaveCopy(String) saves the current state to another file.
+          saveCopyEntered=true;
+          if(!d.SaveCopy(copyPath)||!File.Exists(copyPath)||d.FileName!=boundFile||d.FilePath!=boundDirectory||d.Changed!=wasChanged)
+            throw new IOException("SAVE_COPY_OR_PINNED_DOCUMENT_STATE_UNCONFIRMED");
+          row["saved_copy_evidence"]=D("verified",true,"path",copyPath,"sha256",FileSha256(copyPath),"bytes",new FileInfo(copyPath).Length,
+            "working_file_unchanged",true,"ownership_transferred",false);
+          saveCopyVerified=true;committed=true;
         }
         else if(operation=="save_document") {string p=S(args,"path");if(String.IsNullOrEmpty(p)&&String.IsNullOrEmpty(d.FileName))throw new ArgumentException("A path is required for an unsaved document");bool ok=String.IsNullOrEmpty(p)?d.Save():d.SaveAs(p);if(!ok)throw new IOException("Save returned false");committed=true;RememberOwnedSave(d);}
         else if(operation=="regenerate_document") {
@@ -631,28 +832,42 @@ namespace TflexCodexBridge {
           if(d.IsDisposed||!Object.ReferenceEquals(pinned,d)||!GeometrySafety.RevisionMatches(preflightRevision,revisions[d])){row["error_code"]="REVISION_MISMATCH_AFTER_PREFLIGHT";throw new InvalidOperationException("REVISION_MISMATCH_AFTER_PREFLIGHT");}
           transaction.NativePhase="build";
           d.BeginChanges("Tflex Assistant: "+operation);started=true;
-          if(operation=="create_shaft_drawing"||operation=="regenerate_shaft_drawing")
-            ShaftDrawing(d,operation=="create_shaft_drawing",args,drawingSheetFormat,drawingFramePath);
-          else if(operation=="create_flange_drawing"||operation=="regenerate_flange_drawing")
-            FlangeDrawing(d,operation=="create_flange_drawing",S(args,"section_kind")??"aligned",Obj(args,"end_diameter"),Obj(args,"section_linear"),Obj(args,"section_between"),Obj(args,"end_leader"),args,drawingFramePath);
-          else if(operation=="add_section_linear_dimension") {
-            var section=FlangeProjections(d).OfType<ProjectionWithSection>().Single();
-            var existing=FindSectionLine(section,Obj(args,"section_linear"));
-            if(d.GetDimensions().Any(dim=>dim.DependsOn(existing)))
-              throw new InvalidOperationException("DRAWING_DIMENSION_ALREADY_REFERENCES_LINE");
-            AddSectionLinear(d,section,Obj(args,"section_linear"));
+          // TFlexAPI.xml: Page.#ctor(Document,PageType), Page.Name/Left/Bottom/Right/Top,
+          // FileLink.#ctor(Document,String,Boolean), Fragment.#ctor(FileLink), Object2D.Page;
+          // TFlexAPI.chm: M_TFlex_Model_Model2D_Object2D_CreateObject.htm.
+          if(operation=="add_subsequent_drawing_sheet") {
+            row["subsequent_sheet_stage"]="create_page";
+            subsequentCreatedPage=new Page(d,PageType.Normal){Name=subsequentName,Left=0,Bottom=0,Right=subsequentFormat=="A4"?210:420,Top=297};
+            row["subsequent_sheet_stage"]="create_frame";
+            var frame=new TFlex.Model.Model2D.Fragment(new FileLink(d,subsequentPath,true)){Page=subsequentCreatedPage};
+            subsequentCreatedFrame=frame.CreateObject() as TFlex.Model.Model2D.Fragment;
+            if(subsequentCreatedFrame==null)throw new InvalidOperationException("DRAWING_FRAME_CREATION_FAILED");
           }
+          // XML: RoughnessSymbol.#ctor(Document), Page, SetAbsolute, SetHeightParameter.
+          // CHM T_TFlex_Model_Model2D_RoughnessHeightParameterType.htm documents RaNom;
+          // M_TFlex_Model_Model2D_Object2D_CreateObject.htm documents Object2D.CreateObject().
+          else if(operation=="add_roughness_absolute") {
+            var symbol=new TFlex.Model.Model2D.RoughnessSymbol(d){Page=roughnessPage};
+            symbol.SetAbsolute(new Parameter(roughnessX),new Parameter(roughnessY));
+            symbol.SetHeightParameter(TFlex.Model.Model2D.RoughnessHeightParameterType.RaNom,"",roughnessRa,"","");
+            roughnessCreated=symbol.CreateObject() as TFlex.Model.Model2D.RoughnessSymbol;
+            if(roughnessCreated==null)throw new InvalidOperationException("ROUGHNESS_CREATE_FAILED");
+          }
+          else if(operation=="create_shaft_drawing"||operation=="regenerate_shaft_drawing")
+            ShaftDrawing(d,operation=="create_shaft_drawing",args,drawingSheetFormat,drawingFramePath,row);
+          else if(operation=="create_flange_drawing"||operation=="regenerate_flange_drawing")
+            FlangeDrawing(d,operation=="create_flange_drawing",S(args,"section_kind")??"aligned",Obj(args,"end_diameter"),Obj(args,"section_linear"),Obj(args,"section_between"),Obj(args,"end_leader"),args,drawingFramePath,row);
+          else if(operation=="add_section_linear_dimension")
+            AddSectionLinear(d,sectionLinearView,Obj(args,"section_linear"),sectionLinearOutline);
           else if(operation=="add_end_linear_dimension")
             endLinearDimension=AddSectionLinear(d,endLinearView,endLinearSettings,endLinearOutline);
-          else if(operation=="add_section_between_dimension") {
-            var section=FlangeProjections(d).OfType<ProjectionWithSection>().Single();
-            var settings=Obj(args,"section_between");
-            var first=FindSectionLine(section,Obj(settings,"first"));
-            var second=FindSectionLine(section,Obj(settings,"second"));
-            if(d.GetDimensions().Any(dim=>dim.DependsOn(first)&&dim.DependsOn(second)))
-              throw new InvalidOperationException("DRAWING_DIMENSION_ALREADY_REFERENCES_LINES");
-            AddSectionBetween(d,section,settings);
+          else if(operation=="add_end_leader") {
+            var target=FindEndLeaderCircle(endLeaderView,endLeaderSettings,row);
+            if(!target.ObjectId.Equals(endLeaderOutline.ObjectId))throw new InvalidOperationException("LEADER_TARGET_CHANGED_AFTER_PREFLIGHT");
+            endLeaderNote=AddEndLeader(d,endLeaderView,endLeaderSettings,target);
           }
+          else if(operation=="add_section_between_dimension")
+            AddSectionBetween(d,sectionPairView,sectionPairSettings,firstSectionOutline,secondSectionOutline);
           else if(operation=="add_end_diameter_dimension") {
             var view=FlangeProjections(d).Single(item=>!(item is ProjectionWithSection));
             int beforeCount=d.GetDimensions().OfType<TFlex.Model.Model2D.CircularDimension>().Count();
@@ -674,29 +889,32 @@ namespace TflexCodexBridge {
               throw new InvalidOperationException("RADIAL_ASSOCIATION_UNCONFIRMED");
           }
           else if(operation=="add_section_angular_dimension") {
-            var section=FlangeProjections(d).OfType<ProjectionWithSection>().Single();
-            var settings=Obj(args,"section_angular");
+            var section=sectionPairView;var settings=sectionPairSettings;
             var firstSettings=Obj(settings,"first");var secondSettings=Obj(settings,"second");
-            var first=FindSectionLine(section,firstSettings);var second=FindSectionLine(section,secondSettings);
-            if(first.ID==second.ID)throw new ArgumentException("Distinct lines required");
-            if(d.GetDimensions().OfType<TFlex.Model.Model2D.AngularDimension>().Any(dim=>dim.DependsOn(first)&&dim.DependsOn(second)))
-              throw new InvalidOperationException("DRAWING_ANGLE_ALREADY_REFERENCES_LINES");
+            var first=firstSectionOutline;var second=secondSectionOutline;
             var position=(TFlex.Model.Model2D.AnglePosition)Enum.Parse(typeof(TFlex.Model.Model2D.AnglePosition),S(settings,"position"),false);
             var dimension=new TFlex.Model.Model2D.AngularDimension(d){Page=section.Page};
             dimension.SetTwoOutlines(first,Convert.ToBoolean(firstSettings["end"]),second,Convert.ToBoolean(secondSettings["end"]),position);
-            dimension.SetOffsets(null,N(settings,"offset_mm"),null,N(settings,"text_offset"),null,N(settings,"shelf_offset"));
+            if(angularTextAnchorPosition!=null) {
+              // TFlexAPI.chm: FreeNode(Document,Parameter,Parameter), Node.Page, AngularDimension.SetOffsets (fixNode2).
+              angularTextAnchor=new TFlex.Model.Model2D.FreeNode(d,new Parameter(angularTextAnchorPosition[0]),
+                new Parameter(angularTextAnchorPosition[1])){Page=section.SourcePage};
+            }
+            dimension.SetOffsets(null,N(settings,"offset_mm"),angularTextAnchor,N(settings,"text_offset"),null,N(settings,"shelf_offset"));
             dimension=dimension.CreateObject() as TFlex.Model.Model2D.AngularDimension;
             if(dimension==null||d.ApplyChanges(true).ToString()!="OK"||!dimension.DependsOn(first)||!dimension.DependsOn(second))
               throw new InvalidOperationException("ANGLE_ASSOCIATION_UNCONFIRMED");
             if(Math.Abs(dimension.Value.Value-N(settings,"expected_deg"))>=0.001)
               throw new InvalidOperationException("ANGLE_VALUE_MISMATCH");
+            if(angularTextAnchor!=null&&!VerifyAngularTextAnchor(d,section.SourcePage,dimension,angularTextAnchor,angularTextAnchorPosition))
+              throw new InvalidOperationException("ANGLE_TEXT_ANCHOR_UNCONFIRMED");
           }
            else if(testBore!=null) {
              testBoreTool.Diameter=newTestBoreDiameter;
              var applied=d.ApplyChanges(true);
              testBoreEvidence["native_apply_result"]=applied.ToString();
              if(applied.ToString()!="OK")throw new InvalidOperationException("TEST_BORE_REGENERATION_FAILED");
-             VerifyTestBushingResize(d,testBore,testBoreStock,testBoreTool,newTestBoreDiameter,testBoreEvidence,"before_commit");
+             VerifyTestBoreResize(d,testBore,testBoreStock,testBoreTool,testPlateBore,newTestBoreDiameter,testBoreEvidence,"before_commit");
              Record(row);
              created=testBore;
            }
@@ -708,6 +926,35 @@ namespace TflexCodexBridge {
           committed=true;endChangesUnconfirmed=false;Touch(d);transaction.NativePhase=null;
         }
         row["status"]="succeeded";row["document_after"]=DocInfo(d);row["context"]=Context();row["before"]=before;row["measurement"]=Measure(d,null);
+        if(operation=="add_subsequent_drawing_sheet") {
+          row["subsequent_sheet_stage"]="verify_after_commit";
+          var pages=d.GetPages().Where(p=>p!=null).ToArray();var frames=d.GetFragments().OfType<TFlex.Model.Model2D.Fragment>().ToArray();
+          var first=frames.Where(f=>f.Page!=null&&f.Page.ObjectId.Equals(subsequentFirstPage.ObjectId)).ToArray();
+          string firstAfter=first.Length==1?json.Serialize(FrameVerificationSnapshot(first[0].Page,first[0])):null;
+          bool firstUnchanged=firstAfter==firstFrameBefore;
+          var addedPages=pages.Where(p=>p.Name==subsequentName&&p.ObjectId.Equals(subsequentCreatedPage.ObjectId)).ToArray();
+          var addedFrames=frames.Where(f=>f.ObjectId.Equals(subsequentCreatedFrame.ObjectId)&&f.Page!=null&&f.Page.ObjectId.Equals(subsequentCreatedPage.ObjectId)).ToArray();
+          double right=subsequentFormat=="A4"?210:420;
+          var actualBounds=addedPages.Length==1?PageBounds(addedPages[0]):null;
+          bool boundsMatch=actualBounds!=null&&actualBounds.SequenceEqual(new[]{0.0,0.0,right,297.0});
+          bool verified=pages.Length==subsequentPageCount+1&&frames.Length==subsequentFragmentCount+1&&
+            addedFrames.Length==1&&firstUnchanged&&boundsMatch&&
+            String.Equals(Path.GetFullPath(addedFrames[0].FilePath),subsequentPath,StringComparison.OrdinalIgnoreCase);
+          row["subsequent_sheet_evidence"]=D("verified",verified,"page_name",subsequentName,"format",subsequentFormat,
+            "page_bounds_mm",actualBounds,"first_frame_unchanged",firstUnchanged,"page_count_before",subsequentPageCount,
+            "page_count_after",pages.Length,"fragment_count_before",subsequentFragmentCount,"fragment_count_after",frames.Length,
+            "numbering_verified",false,"frame_bounds_verified",false,"standard_edition_verified",false);
+          if(!verified){row["status"]="verification_failed";row["error_code"]="SUBSEQUENT_SHEET_AFTER_COMMIT_UNCONFIRMED";}
+          else row["subsequent_sheet_stage"]="verified";
+        }
+        if(operation=="add_roughness_absolute") {
+          var idAfter=roughnessCreated.ObjectId;
+          var matches=d.Get2DObjects().Cast<ModelObject>().OfType<TFlex.Model.Model2D.RoughnessSymbol>().Where(item=>item.ObjectId.Equals(idAfter)).ToArray();
+          var found=matches.Length==1?matches[0]:null;
+          bool verified=found!=null&&found.Page!=null&&found.Page.ObjectId.Equals(roughnessPage.ObjectId)&&found.AttachmentType==TFlex.Model.Model2D.RoughnessSymbolAttachmentType.Absolute&&found.HeightParameter.ParameterType==TFlex.Model.Model2D.RoughnessHeightParameterType.RaNom&&found.HeightParameter.MaximumOrNominal==roughnessRa;
+          row["roughness_evidence"]=D("verified",verified,"object_id",idAfter.ToString(),"ref",found==null?null:Ref(found,"roughness_symbol"),"page_object_id",roughnessPage.ObjectId.ToString(),"attachment_type",found==null?null:found.AttachmentType.ToString(),"height_parameter_type",found==null?null:found.HeightParameter.ParameterType.ToString(),"maximum_or_nominal",found==null?null:found.HeightParameter.MaximumOrNominal,"requested_position_mm",new[]{roughnessX,roughnessY},"position_verified",false,"source",roughnessSource,"source_approval_verified",false);
+          if(!verified){row["status"]="verification_failed";row["error_code"]="ROUGHNESS_AFTER_COMMIT_UNCONFIRMED";}
+        }
         if(operation=="create_shaft_drawing"||operation=="create_flange_drawing") {
           string pageName=operation=="create_shaft_drawing"?ShaftSheetName:FlangeSheetName;
           var drawingPage=d.GetPages().FirstOrDefault(page=>page.Name==pageName);
@@ -715,7 +962,7 @@ namespace TflexCodexBridge {
           VerifySuppressedFrameMass(d,drawingPage,args);
         }
          if(testBore!=null) {
-           VerifyTestBushingResize(d,testBore,testBoreStock,testBoreTool,newTestBoreDiameter,testBoreEvidence,"after_commit");
+           VerifyTestBoreResize(d,testBore,testBoreStock,testBoreTool,testPlateBore,newTestBoreDiameter,testBoreEvidence,"after_commit");
            scoped["tool"]=D("before",toolMeasurement,"after",testBoreEvidence["cutter_after_commit"],"origin","existing_boolean_cutter");
          }
         if(operation=="create_shaft_drawing"||operation=="regenerate_shaft_drawing") {
@@ -745,16 +992,21 @@ namespace TflexCodexBridge {
             }
           }
         }
-        if(operation=="create_flange_drawing"||operation=="regenerate_flange_drawing"||operation=="add_section_linear_dimension"||operation=="add_end_linear_dimension"||operation=="add_section_between_dimension"||operation=="add_end_diameter_dimension"||operation=="add_end_radial_dimension"||operation=="add_section_angular_dimension") {
+        if(operation=="create_flange_drawing"||operation=="regenerate_flange_drawing"||operation=="add_section_linear_dimension"||operation=="add_end_linear_dimension"||operation=="add_section_between_dimension"||operation=="add_end_diameter_dimension"||operation=="add_end_radial_dimension"||operation=="add_end_leader"||operation=="add_section_angular_dimension") {
           var views=FlangeProjections(d);
           row["drawing_evidence"]=D("regenerated",operation=="regenerate_flange_drawing","drawing_views",d.GetDrawingViews().Where(view=>view.Page!=null&&view.ShowPage!=null&&view.Page.ObjectId.Equals(views[0].Page.ObjectId)&&views.Any(projection=>projection.SourcePage!=null&&projection.SourcePage.ObjectId.Equals(view.ShowPage.ObjectId))).Select(view=>DrawingViewDiagnostic(view)).ToArray(),"views",views.Select(view=>
             D("role",view is ProjectionWithSection?"section":"end_view","native_type",view.GetType().Name,"outlines",new ProjectionOutlineArray(view).Length,
               "areas",new ProjectionAreaArray(view).Length,"area_geometry_candidate",ProjectionAreaDiagnostic(view),
               "contours",new ProjectionOutlineArray(view).Cast<ProjectionOutline>().Select(outline=>{
                 var rect=outline.BoundRect;
-                var arc=outline.Geometry as TFlex.Model.Model2D.CircleArcGeometry;
+                var geometry=outline.Geometry;
+                var arc=geometry as TFlex.Model.Model2D.CircleArcGeometry;
+                // TFlexAPI.xml: LineGeometry.X1, Y1, X2 and Y2 give directed endpoints in projection coordinates.
+                var line=geometry as TFlex.Model.Model2D.LineGeometry;
                 return D("geometry_type",outline.GeometryType.ToString(),"service",outline.IsService,
                   "bounds",new[]{rect.Left,rect.Bottom,rect.Right,rect.Top},
+                  "circle_in_projection_page_mm",LeaderCircleDiagnostic(geometry as TFlex.Model.Model2D.CircleGeometry),
+                  "line_in_projection_page_mm",line==null?null:D("start",new[]{line.X1,line.Y1},"end",new[]{line.X2,line.Y2},"view_scale",view.Scale.Value),
                   "arc_in_projection_page_mm",arc==null?null:D("center",new[]{arc.CenterX,arc.CenterY},"radius",arc.Radius,
                     "start",new[]{arc.StartX,arc.StartY},"end",new[]{arc.EndX,arc.EndY},"view_scale",view.Scale.Value));
               }).ToArray(),
@@ -763,7 +1015,7 @@ namespace TflexCodexBridge {
             "view_symbols",d.GetViewSymbols().OfType<TFlex.Model.Model2D.SimpleViewSymbol>().Select(symbol=>D(
               "text",symbol.TopNote,"page",symbol.Page==null?null:symbol.Page.Name,
               "point",new[]{symbol.Point.X,symbol.Point.Y})).ToArray(),
-            "leaders",d.GetLeaderNotes().Cast<TFlex.Model.Model2D.LeaderNote>().Select(note=>D("text",note.TextOnLeader,
+            "leaders",d.GetLeaderNotes().Cast<TFlex.Model.Model2D.LeaderNote>().Select(note=>D("object_id",note.ObjectId.ToString(),"text",note.TextOnLeader,
               "page",note.Page==null?null:note.Page.Name,"visible",note.Visible,
               "arrow_point",new[]{note.ArrowPoint.X,note.ArrowPoint.Y},
                "arrow_type",ReadArrowValue(()=>note.ArrowType),
@@ -771,14 +1023,29 @@ namespace TflexCodexBridge {
                "arrow_size",ReadArrowValue(()=>note.ArrowSize.Value),
                "page_default_arrow_size",ReadArrowValue(()=>note.Page.DefaultArrowSize.Value),
               "leader_point",new[]{note.LeaderPoint.X,note.LeaderPoint.Y},
-              "linked_outline_count",views.Sum(view=>new ProjectionOutlineArray(view).Cast<ProjectionOutline>().Count(outline=>note.DependsOn(outline)) ))).ToArray(),
+              "linked_outline_count",views.Sum(view=>new ProjectionOutlineArray(view).Cast<ProjectionOutline>().Count(outline=>note.DependsOn(outline))),
+              "linked_end_circles",new ProjectionOutlineArray(views.Single(view=>!(view is ProjectionWithSection))).Cast<ProjectionOutline>()
+                .Where(outline=>!outline.IsService&&note.DependsOn(outline)).Select(outline=>LeaderCircleDiagnostic(outline.Geometry as TFlex.Model.Model2D.CircleGeometry)).Where(circle=>circle!=null).ToArray())).ToArray(),
             "dimensions",d.GetDimensions().Cast<TFlex.Model.Model2D.Dimension>()
               .Select(dim=>{
                 var rect=dim.BoundRect;
-                return WithCircularArrowEvidence(dim,D("native_type",dim.GetType().Name,"page",dim.Page==null?null:dim.Page.Name,"value",dim.Value.Value,"value_text",dim.ValueText,"prefix_symbol",dim is TFlex.Model.Model2D.CircularDimension?((TFlex.Model.Model2D.CircularDimension)dim).PrefixSymbol.ToString():null,"circular_units",dim is TFlex.Model.Model2D.CircularDimension?((TFlex.Model.Model2D.CircularDimension)dim).Units.ToString():null,"circular_type",dim is TFlex.Model.Model2D.CircularDimension?((TFlex.Model.Model2D.CircularDimension)dim).CircularDimType.ToString():null,
+                var dimensionEvidence=WithCircularArrowEvidence(dim,D("native_type",dim.GetType().Name,"page",dim.Page==null?null:dim.Page.Name,"value",dim.Value.Value,"value_text",dim.ValueText,"prefix_symbol",dim is TFlex.Model.Model2D.CircularDimension?((TFlex.Model.Model2D.CircularDimension)dim).PrefixSymbol.ToString():null,"circular_units",dim is TFlex.Model.Model2D.CircularDimension?((TFlex.Model.Model2D.CircularDimension)dim).Units.ToString():null,"circular_type",dim is TFlex.Model.Model2D.CircularDimension?((TFlex.Model.Model2D.CircularDimension)dim).CircularDimType.ToString():null,
                   "bounds_in_page_mm",new[]{rect.Left,rect.Bottom,rect.Right,rect.Top},
                   "linked_outline_count",views.Sum(view=>new ProjectionOutlineArray(view).Cast<ProjectionOutline>().Count(outline=>dim.DependsOn(outline))),
                   "linked_to_view_outline",views.Any(view=>new ProjectionOutlineArray(view).Cast<ProjectionOutline>().Any(outline=>dim.DependsOn(outline)))));
+                if(dim is TFlex.Model.Model2D.AngularDimension) {
+                  dimensionEvidence["object_id"]=dim.ObjectId.ToString();
+                  var section=views.OfType<ProjectionWithSection>().Single();
+                  dimensionEvidence["linked_section_lines"]=new ProjectionOutlineArray(section).Cast<ProjectionOutline>()
+                    .Where(outline=>!outline.IsService&&dim.DependsOn(outline))
+                    .Select(outline=>outline.Geometry as TFlex.Model.Model2D.LineGeometry).Where(line=>line!=null)
+                    .Select(line=>D("start",new[]{line.X1,line.Y1},"end",new[]{line.X2,line.Y2})).ToArray();
+                }
+                if(dim is TFlex.Model.Model2D.AngularDimension&&dim.Page!=null)
+                  dimensionEvidence["linked_free_nodes_on_dimension_page"]=d.GetNodes().OfType<TFlex.Model.Model2D.FreeNode>()
+                    .Where(node=>node.Page!=null&&node.Page.ObjectId.Equals(dim.Page.ObjectId)&&dim.DependsOn(node))
+                    .Select(AngularTextAnchorEvidence).ToArray();
+                return dimensionEvidence;
               }).ToArray());
           if(views.Any(view=>new ProjectionOutlineArray(view).Length==0||
              (view is ProjectionWithSection&&new ProjectionAreaArray(view).Length==0))){
@@ -799,6 +1066,17 @@ namespace TflexCodexBridge {
                views.OfType<ProjectionWithSection>().Any(view=>
                  new ProjectionOutlineArray(view).Cast<ProjectionOutline>().Count(outline=>dim.DependsOn(outline))>=2))){
             row["status"]="verification_failed";row["error_code"]="SECTION_BETWEEN_MISSING_AFTER_COMMIT";
+          }
+          if(operation=="add_end_leader") {
+            var end=views.Single(view=>!(view is ProjectionWithSection));
+            var target=FindEndLeaderCircle(end,endLeaderSettings,row);
+            var note=d.GetLeaderNotes().OfType<TFlex.Model.Model2D.LeaderNote>().SingleOrDefault(item=>item.ObjectId.Equals(endLeaderNote.ObjectId));
+            bool verified=note!=null&&note.Page!=null&&end.SourcePage!=null&&note.Page.ObjectId.Equals(end.SourcePage.ObjectId)&&
+              note.TextOnLeader==S(endLeaderSettings,"text")&&note.DependsOn(target)&&
+              views.Sum(view=>new ProjectionOutlineArray(view).Cast<ProjectionOutline>().Count(outline=>note.DependsOn(outline)))==1;
+            row["end_leader_evidence"]=D("verified",verified,"object_id",note==null?null:note.ObjectId.ToString(),
+              "source_page",end.SourcePage==null?null:end.SourcePage.Name,"circle",LeaderCircleDiagnostic(target.Geometry as TFlex.Model.Model2D.CircleGeometry));
+            if(!verified){row["status"]="verification_failed";row["error_code"]="LEADER_CONTOUR_UNCONFIRMED_AFTER_COMMIT";}
           }
           if(operation=="create_flange_drawing"&&Obj(args,"end_leader")!=null&&
              !d.GetLeaderNotes().Cast<TFlex.Model.Model2D.LeaderNote>().Any(note=>
@@ -860,9 +1138,15 @@ namespace TflexCodexBridge {
             var section=views.OfType<ProjectionWithSection>().Single();
             var settings=Obj(args,"section_angular");
             var first=FindSectionLine(section,Obj(settings,"first"));var second=FindSectionLine(section,Obj(settings,"second"));
-            if(!d.GetDimensions().OfType<TFlex.Model.Model2D.AngularDimension>().Any(dim=>
-              dim.DependsOn(first)&&dim.DependsOn(second)&&Math.Abs(dim.Value.Value-N(settings,"expected_deg"))<0.001)){
+            var matching=d.GetDimensions().OfType<TFlex.Model.Model2D.AngularDimension>().FirstOrDefault(dim=>
+              dim.DependsOn(first)&&dim.DependsOn(second)&&Math.Abs(dim.Value.Value-N(settings,"expected_deg"))<0.001);
+            if(matching==null){
               row["status"]="verification_failed";row["error_code"]="ANGLE_MISSING_AFTER_COMMIT";
+            } else if(angularTextAnchor!=null) {
+              bool verified=VerifyAngularTextAnchor(d,section.SourcePage,matching,angularTextAnchor,angularTextAnchorPosition);
+              ((Dictionary<string,object>)row["drawing_evidence"])["section_angular_text_anchor"]=D(
+                "verified",verified,"dimension_id",matching.ObjectId.ToString(),"node",AngularTextAnchorEvidence(angularTextAnchor));
+              if(!verified){row["status"]="verification_failed";row["error_code"]="ANGLE_TEXT_ANCHOR_MISSING_AFTER_COMMIT";}
             }
           }
         }
@@ -923,6 +1207,7 @@ namespace TflexCodexBridge {
          if(e.Data.Contains("test_bushing_measurement"))row["test_bushing_failed_measurement"]=e.Data["test_bushing_measurement"];
         if(e.Data.Contains("source_after_internal_regeneration")){row["error_code"]="SOURCE_GEOMETRY_INVALID_AFTER_INTERNAL_REGENERATION";row["source_after_internal_regeneration"]=e.Data["source_after_internal_regeneration"];}
         if(committed&&row.ContainsKey("model_evidence"))row["status"]="verification_failed"; // Preserve already measured model failure if later result inspection throws.
+        if(saveCopyEntered&&!saveCopyVerified){row["status"]="outcome_unknown";row["partial_changes_possible"]=true;}
         if(regenerateEntered&&!regenerateReturned){row["status"]=GeometrySafety.RegenerationStatus(false,null);row["native_call_returned"]=false;row["partial_changes_possible"]=true;try{Touch(d);}catch(Exception touch){row["revision_error"]=touch.Message;}}
         if(started){
           bool nativeCancelReturned=false;RollbackProof.Snapshot rollbackAfter=null;
@@ -1002,6 +1287,40 @@ namespace TflexCodexBridge {
       return stock;
     }
 
+    // TFlexAPI3D.xml: BooleanOperation.FirstOperands/SecondOperands and Operand.Operation;
+    // Block.XSize/YSize/ZSize; ModelFace.Surface and BaseCylinderSurface.Radius.
+    static Operation RequireTestPlateStock(Document document,BooleanOperation bore,Cylinder cutter) {
+      if(bore==null||cutter==null||!bore.TopLevel||cutter.TopLevel||!cutter.Symmetry||
+        bore.Function!=BooleanOperation.FunctionType.Subtract||bore.FirstOperands.Count!=1||bore.SecondOperands.Count!=1)
+        throw new ArgumentException("The test plate requires a sole top-level Subtract with one cylindrical cutter");
+      var first=bore.FirstOperands[0];var second=bore.SecondOperands[0];var stock=first.Operation as Block;
+      if(stock==null||stock.TopLevel||stock.ObjectId.Equals(cutter.ObjectId)||
+        second.Operation==null||!second.Operation.ObjectId.Equals(cutter.ObjectId)||first.KeepVisible||second.KeepVisible||
+        !String.Equals(cutter.Name,bore.Name+"_tool",StringComparison.Ordinal)||Document3D.GetOperations(document).Count()!=3)
+        throw new ArgumentException("The test plate must consist of the existing hole Boolean and its hidden block and cylinder operands");
+      return stock;
+    }
+    Dictionary<string,object> MeasureTestPlateSolid(Document document,Operation operation,double boreDiameter) {
+      var measurement=MeasureSelected(document,operation,Ref(operation,"operation"),"test_plate");
+      double expectedVolume=(1600-Math.PI*boreDiameter*boreDiameter/4)*20;
+      measurement["expected_volume_mm3"]=expectedVolume;
+      bool valid=(bool)measurement["valid"]&&Convert.ToInt32(measurement["body_count"])==1&&
+        MatchesTestBushingBounds(measurement,20,10)&&
+        Math.Abs(Convert.ToDouble(measurement["volume_mm3"])-expectedVolume)<=TestBushingTolerance;
+      if(valid&&boreDiameter>0) {
+        var matchingWalls=operation.Geometry.Solid.Cast<ModelBody>().Single().Faces.Cast<ModelFace>().Where(face=>
+          face.Valid&&face.Surface is BaseCylinderSurface).Select(face=>{
+          var surface=(BaseCylinderSurface)face.Surface;var bounds=D("min_mm",null,"max_mm",null);
+          AddBounds(bounds,face.FindBoundBox());return D("diameter_mm",surface.Radius*2000,"bounds",bounds);
+        }).Where(wall=>Math.Abs((double)wall["diameter_mm"]-boreDiameter)<=TestBushingTolerance&&
+          MatchesTestBushingBounds((Dictionary<string,object>)wall["bounds"],boreDiameter/2,10)).ToArray();
+        measurement["bore_walls"]=matchingWalls;valid=matchingWalls.Length==1;
+      }
+      if(!valid) {var error=new InvalidOperationException("TEST_PLATE_GEOMETRY_MISMATCH");
+        error.Data["test_plate_measurement"]=measurement;throw error;}
+      return measurement;
+    }
+
     static bool MatchesTestBushingBounds(Dictionary<string,object> measurement,double radius,double halfHeight) {
       var limits=new[]{radius,radius,halfHeight};
       var min=measurement["min_mm"] as double[];
@@ -1038,12 +1357,13 @@ namespace TflexCodexBridge {
       return measurement;
     }
 
-    void VerifyTestBushingResize(Document document,BooleanOperation bore,Cylinder stock,Cylinder cutter,double diameter,
+    void VerifyTestBoreResize(Document document,BooleanOperation bore,Operation stock,Cylinder cutter,bool plate,double diameter,
       Dictionary<string,object> evidence,string phase) {
-      if(!RequireTestBushingStock(document,bore,cutter).ObjectId.Equals(stock.ObjectId))
+      if(!(plate?RequireTestPlateStock(document,bore,cutter):(Operation)RequireTestBushingStock(document,bore,cutter)).ObjectId.Equals(stock.ObjectId))
         throw new InvalidOperationException("TEST_BUSHING_STOCK_CHANGED");
       evidence["cutter_"+phase]=MeasureTestBushingSolid(document,cutter,diameter,22,0);
-      evidence[phase]=MeasureTestBushingSolid(document,bore,40,20,diameter);
+      if(plate)evidence["stock_"+phase]=MeasureTestPlateSolid(document,stock,0);
+      evidence[phase]=plate?MeasureTestPlateSolid(document,bore,diameter):MeasureTestBushingSolid(document,bore,40,20,diameter);
     }
 
     Workplane ProfilePlane(Document d,Dictionary<string,object> a) {
@@ -1068,6 +1388,17 @@ namespace TflexCodexBridge {
       return (ModelFace)bodies[bodyIndex].Faces[faceIndex];
     }
     const string ShaftSheetName="Учебный вал — обычные виды";
+    static double[] PageBounds(Page page) {
+      return new[]{page.Left.Value,page.Bottom.Value,page.Right.Value,page.Top.Value};
+    }
+    // TFlexAPI.xml: Fragment.GetVariables(Boolean) and FragmentVariableValue name/type/value properties.
+    static Dictionary<string,object> FrameVerificationSnapshot(Page page,TFlex.Model.Model2D.Fragment fragment) {
+      var variables=fragment.GetVariables(true).OrderBy(variable=>variable.Name,StringComparer.Ordinal)
+        .Select(variable=>D("name",variable.Name,"is_external",variable.IsExternal,
+          "text",variable.IsText?variable.TextValue:null,"number",variable.IsReal?(object)variable.RealValue.Value:null)).ToArray();
+      return D("id",fragment.ObjectId.ToString(),"path",fragment.FilePath,"page",page.Name,
+        "diagnostic",FrameDiagnostic(fragment),"page_bounds",PageBounds(page),"variables",variables);
+    }
     static Dictionary<string,object> FrameDiagnostic(TFlex.Model.Model2D.Fragment fragment) {
       // TFlexAPI.xml: Fragment.Transformation, Fragment.FileLink, AffineMap.ToWCS.
       double x0=0,y0=0,x1=1,y1=0,x2=0,y2=1;
@@ -1242,7 +1573,8 @@ namespace TflexCodexBridge {
       if(manual==null||!manual.IsText||manual.TextValue!=""||automatic==null||!automatic.IsText||automatic.TextValue!="0"||visibility==null||!visibility.IsReal||Math.Abs(visibility.RealValue.Value+10)>0.000001)
         throw new InvalidOperationException("FRAME_MASS_HIDDEN_UNCONFIRMED");
     }
-    static void CheckDrawingViewPlacement(Document document,Page page,Projection[] views) {
+    static object DrawingCoordinate(double value) { return double.IsNaN(value)||double.IsInfinity(value)?null:(object)value; }
+    static void CheckDrawingViewPlacement(Document document,Page page,Projection[] views,Dictionary<string,object> row) {
       var frames=document.GetFragments().Cast<TFlex.Model.Model2D.Fragment>().Where(fragment=>fragment.Page!=null&&fragment.Page.Name==page.Name).ToArray();
       if(frames.Length>1)throw new InvalidOperationException("DRAWING_FRAME_AMBIGUOUS");
       if(frames.Length==1&&!DrawingFrameTemplate.IsStockFirstSheet(frames[0].FilePath))
@@ -1258,20 +1590,31 @@ namespace TflexCodexBridge {
       // Preliminary bounds for the recognised first-sheet frame; its actual geometry needs separate verification.
       double left=page.Left.Value+(frames.Length==1?20:5),bottom=page.Bottom.Value+5,right=page.Right.Value-5,top=page.Top.Value-5;
       double width=page.Right.Value-page.Left.Value,height=page.Top.Value-page.Bottom.Value;
-      if((Math.Abs(width-420)>0.001&&Math.Abs(width-210)>0.001)||Math.Abs(height-297)>0.001)throw new InvalidOperationException("DRAWING_SHEET_BOUNDS_UNKNOWN");
-      foreach(var view in views) {
-        var rect=view.BoundRect;
+      // TFlexAPI3D.xml: Projection.BoundRect reports the rendered view rectangle on the sheet.
+      var rectangles=views.Select(view=>view.BoundRect).ToArray();
+      var placement=D("status","checking","page",page.Name,"sheet_size_mm",new[]{DrawingCoordinate(width),DrawingCoordinate(height)},
+        "frame_count",frames.Length,"candidate_frame_bounds_mm",new[]{left,bottom,right,top}.Select(DrawingCoordinate).ToArray(),
+        "views",views.Select((view,i)=>D("index",i,"type",view.GetType().Name,"scale",DrawingCoordinate(view.Scale.Value),
+          "bounds_in_sheet_mm",new[]{rectangles[i].Left,rectangles[i].Bottom,rectangles[i].Right,rectangles[i].Top}.Select(DrawingCoordinate).ToArray())).ToArray());
+      row["drawing_placement_diagnostic"]=placement;
+      if((Math.Abs(width-420)>0.001&&Math.Abs(width-210)>0.001)||Math.Abs(height-297)>0.001){placement["status"]="sheet_bounds_unknown";throw new InvalidOperationException("DRAWING_SHEET_BOUNDS_UNKNOWN");}
+      for(int i=0;i<rectangles.Length;i++){
+        var rect=rectangles[i];
         if(new[]{rect.Left,rect.Bottom,rect.Right,rect.Top}.Any(value=>Double.IsNaN(value)||Double.IsInfinity(value))||rect.Left>=rect.Right||rect.Bottom>=rect.Top)
-          throw new InvalidOperationException("DRAWING_VIEW_BOUNDS_INVALID");
-        if(rect.Left<left||rect.Right>right||rect.Bottom<bottom||rect.Top>top)throw new InvalidOperationException("DRAWING_VIEW_OUTSIDE_FRAME");
+          {placement["status"]="view_bounds_invalid";placement["view_index"]=i;throw new InvalidOperationException("DRAWING_VIEW_BOUNDS_INVALID");}
+        if(rect.Left<left||rect.Right>right||rect.Bottom<bottom||rect.Top>top){placement["status"]="outside_frame";placement["view_index"]=i;throw new InvalidOperationException("DRAWING_VIEW_OUTSIDE_FRAME");}
         // Reserve the 185 x 55 mm title-block area of the recognised first-sheet format.
         if(frames.Length==1&&rect.Right>right-185&&rect.Left<right&&rect.Top>bottom&&rect.Bottom<bottom+55)
-          throw new InvalidOperationException("DRAWING_VIEW_OVERLAPS_TITLE_BLOCK");
+          {placement["status"]="overlaps_title_block";placement["view_index"]=i;throw new InvalidOperationException("DRAWING_VIEW_OVERLAPS_TITLE_BLOCK");}
       }
       for(int i=0;i<views.Length;i++)for(int j=i+1;j<views.Length;j++){
-        var a=views[i].BoundRect;var b=views[j].BoundRect;const double margin=5;
-        if(a.Left<b.Right+margin&&a.Right>b.Left-margin&&a.Bottom<b.Top+margin&&a.Top>b.Bottom-margin)throw new InvalidOperationException("DRAWING_VIEWS_OVERLAP");
+        var a=rectangles[i];var b=rectangles[j];const double margin=5;
+        if(a.Left<b.Right+margin&&a.Right>b.Left-margin&&a.Bottom<b.Top+margin&&a.Top>b.Bottom-margin){
+          placement["status"]="views_overlap";placement["view_indices"]=new[]{i,j};
+          throw new InvalidOperationException("DRAWING_VIEWS_OVERLAP");
+        }
       }
+      placement["status"]="candidate_clear";
     }
     static double ShaftAxisSpan(Projection view) {
       var first=view.ProjectPoint(new TFlex.Model.Model3D.Geometry.Point3D(0,0,0));
@@ -1313,8 +1656,8 @@ namespace TflexCodexBridge {
         if(error!=null)throw new InvalidOperationException(error);
       }
     }
-    void ShaftDrawing(Document document,bool create,Dictionary<string,object> args,string sheetFormat,string framePath) {
-      if(!create) { var views=ShaftProjections(document);foreach(var view in views)view.Regenerate(true);if(document.ApplyChanges(true).ToString()!="OK")throw new InvalidOperationException("SHAFT_VIEWS_REGEN_FAILED");CheckDrawingViewPlacement(document,views[0].Page,views);CheckShaftProjectionLayout(views);CheckShaftDimensionPlacement(document,views);return; }
+    void ShaftDrawing(Document document,bool create,Dictionary<string,object> args,string sheetFormat,string framePath,Dictionary<string,object> row) {
+      if(!create) { var views=ShaftProjections(document);foreach(var view in views)view.Regenerate(true);if(document.ApplyChanges(true).ToString()!="OK")throw new InvalidOperationException("SHAFT_VIEWS_REGEN_FAILED");CheckDrawingViewPlacement(document,views[0].Page,views,row);CheckShaftProjectionLayout(views);CheckShaftDimensionPlacement(document,views);return; }
       var bodies=Document3D.GetOperations(document).Where(op=>op.TopLevel).ToArray();
       if(bodies.Length!=1||!(bodies[0] is Cylinder))throw new InvalidOperationException("SHAFT_REQUIRES_ONE_CYLINDER");
       var page=new Page(document,PageType.Normal);page.Name=ShaftSheetName;page.Left=0;page.Bottom=0;page.Right=sheetFormat=="A4"?210:420;page.Top=297;
@@ -1333,24 +1676,27 @@ namespace TflexCodexBridge {
       if(Math.Abs(endPosition[0]-sidePosition[0])>0.001||endPosition[1]<=sidePosition[1])throw new ArgumentException("SHAFT_PROJECTION_ALIGNMENT_REQUIRED");
       foreach(var entry in new[]{new{View=end,Position=endPosition},new{View=side,Position=sidePosition}}){entry.View.Scale=new Parameter(scale);entry.View.SetTiePoint(entry.Position[0],entry.Position[1]);entry.View.AxisCreate=true;entry.View.AddBody(bodies[0]);if(!entry.View.Complete())throw new InvalidOperationException("SHAFT_VIEW_COMPLETE_FAILED");}
       if(document.ApplyChanges(true).ToString()!="OK")throw new InvalidOperationException("SHAFT_VIEWS_APPLY_FAILED");
-      CheckDrawingViewPlacement(document,page,new Projection[]{end,side});
+      CheckDrawingViewPlacement(document,page,new Projection[]{end,side},row);
       CheckShaftProjectionLayout(new Projection[]{end,side});
       if(Obj(args,"end_diameter")!=null)AddEndDiameter(document,end,0,0,Obj(args,"end_diameter"));
       if(Obj(args,"side_linear")!=null)AddSectionLinear(document,side,Obj(args,"side_linear"));
       CheckShaftDimensionPlacement(document,new Projection[]{end,side});
     }
     const string FlangeSheetName="ПС 28.00.009 — Торцевой вид и разрез";
-    void FlangeDrawing(Document document,bool create,string sectionKind,Dictionary<string,object> endDiameter,Dictionary<string,object> sectionLinear,Dictionary<string,object> sectionBetween,Dictionary<string,object> endLeader,Dictionary<string,object> args,string framePath) {
+    void FlangeDrawing(Document document,bool create,string sectionKind,Dictionary<string,object> endDiameter,Dictionary<string,object> sectionLinear,Dictionary<string,object> sectionBetween,Dictionary<string,object> endLeader,Dictionary<string,object> args,string framePath,Dictionary<string,object> row) {
       if(create) {
         if(sectionKind!="simple"&&sectionKind!="aligned")throw new ArgumentException("Expected simple or aligned section.");
         var bodies=Document3D.GetOperations(document).Where(op=>op.TopLevel).ToArray();
         if(bodies.Length!=1)throw new InvalidOperationException("DRAWING_REQUIRES_ONE_TOP_LEVEL_OPERATION");
+        row["flange_drawing_stage"]="create_page";
         var page=new Page(document,PageType.Normal);
         page.Name=FlangeSheetName;page.Left=0;page.Bottom=0;page.Right=420;page.Top=297;
         if(framePath!=null) {
+          row["flange_drawing_stage"]="create_first_frame";
           var frame=new TFlex.Model.Model2D.Fragment(new FileLink(document,framePath,true)){Page=page};
           frame=frame.CreateObject() as TFlex.Model.Model2D.Fragment;
           if(frame==null)throw new InvalidOperationException("DRAWING_FRAME_CREATION_FAILED");
+          row["flange_drawing_stage"]="populate_first_frame";
           var fields=Obj(args,"frame_fields");
           if(fields!=null) {
             var fieldNames=new Dictionary<string,string>{{"designation","$oboznach"},{"title","$naimen1"},{"material","$material1"},{"scale","$maschtab"},{"format","$format"},{"sheet_number","$list"},{"sheet_count","$listov"}};
@@ -1362,9 +1708,11 @@ namespace TflexCodexBridge {
               if(variable==null||!variable.IsText||!variable.IsExternal)throw new InvalidOperationException("FRAME_FIELD_NOT_AVAILABLE: "+field.Key);
               variable.TextValue=Convert.ToString(field.Value,CultureInfo.InvariantCulture);
             }
+            row["flange_drawing_stage"]="verify_mass_policy";
             SuppressUnverifiedFrameMass(frame,fields);
           }
         }
+        row["flange_drawing_stage"]="create_end_projection";
         var endView=new SimpleDrawingProjection(document,page);
         endView.SetViewType(ProjectionType.BottomProjection);
         var endPosition=DrawingPosition(args,"end_position_mm",280,155);
@@ -1390,23 +1738,26 @@ namespace TflexCodexBridge {
           nodes.Add(new TFlex.Model.Model2D.FreeNode(document,new Parameter(cx+radius*Math.Cos(angle)),
             new Parameter(cy+radius*Math.Sin(angle))){Page=page});
         }
+        row["flange_drawing_stage"]="create_section_trace";
         var mark=new TFlex.Model.Model2D.SectionViewSymbol(document){Page=page,Nodes=nodes.ToArray(),Note="А",ViewDirection=true};
         var section=new Section2DSection(document,page){Section2D=mark,Projection=endView,ShowOn3D=false};
         if(document.ApplyChanges(true).ToString()!="OK")
           throw new InvalidOperationException("SECTION_TRACE_APPLY_FAILED");
+        row["flange_drawing_stage"]="create_section_projection";
         var cut=new ProjectionWithSection(document,page);
         cut.ViewSection=section;
         cut.TypeOfSection=sectionKind=="aligned"?SectionType.AlignedSecion:SectionType.Section;cut.UseHatch=true;
         cut.Scale=new Parameter(scale);cut.SetTiePoint(sectionPosition[0],sectionPosition[1]);cut.AddBody(bodies[0]);
         if(!cut.Complete())throw new InvalidOperationException("SECTION_VIEW_COMPLETE_FAILED");
         if(document.ApplyChanges(true).ToString()!="OK")throw new InvalidOperationException("SECTION_VIEW_APPLY_FAILED");
-        CheckDrawingViewPlacement(document,page,new Projection[]{endView,cut});
+        row["flange_drawing_stage"]="validate_view_placement";
+        CheckDrawingViewPlacement(document,page,new Projection[]{endView,cut},row);
         if(sectionLinear!=null&&sectionBetween!=null&&SameSectionSpan(cut,sectionLinear,sectionBetween))
           throw new InvalidOperationException("DUPLICATE_DIMENSION_FEATURE");
         if(endDiameter!=null)
           AddEndDiameter(document,endView,cx,cy,endDiameter);
         if(endLeader!=null)
-          AddEndLeader(document,endView,endLeader);
+          AddEndLeader(document,endView,endLeader,FindEndLeaderCircle(endView,endLeader,row));
         if(sectionLinear!=null)
           AddSectionLinear(document,cut,sectionLinear);
         if(sectionBetween!=null)
@@ -1418,7 +1769,7 @@ namespace TflexCodexBridge {
           if(label.CreateObject()==null)throw new InvalidOperationException("SECTION_LABEL_CREATE_FAILED");
         }
       }
-      else {var views=FlangeProjections(document);foreach(var view in views)view.Regenerate(true);if(document.ApplyChanges(true).ToString()!="OK")throw new InvalidOperationException("DRAWING_REGEN_FAILED");CheckDrawingViewPlacement(document,views[0].Page,views);}
+      else {var views=FlangeProjections(document);foreach(var view in views)view.Regenerate(true);if(document.ApplyChanges(true).ToString()!="OK")throw new InvalidOperationException("DRAWING_REGEN_FAILED");CheckDrawingViewPlacement(document,views[0].Page,views,row);}
     }
     static bool SamePoint(double ax,double ay,double bx,double by) {
       return Math.Abs(ax-bx)<0.001&&Math.Abs(ay-by)<0.001;
@@ -1444,6 +1795,29 @@ namespace TflexCodexBridge {
         throw new ArgumentException(key+": two finite coordinates required");
       return coordinates;
     }
+    static double[] AngularTextAnchorPosition(Dictionary<string,object> settings) {
+      const string key="text_anchor_projection_mm";
+      var enumerable=settings[key] as IEnumerable;
+      var input=enumerable==null?null:enumerable.Cast<object>().ToArray();
+      if(input==null||input.Length!=2||input.Any(item=>!(item is int||item is long||item is double||item is decimal)))
+        throw new ArgumentException(key+": two finite numeric coordinates required");
+      return DrawingPosition(settings,key,0,0);
+    }
+
+    // TFlexAPI.chm: Document.GetNodes, ModelObject.DependsOn, Node.AbsX and Node.AbsY.
+    static bool VerifyAngularTextAnchor(Document document,Page sourcePage,TFlex.Model.Model2D.AngularDimension dimension,
+      TFlex.Model.Model2D.FreeNode anchor,double[] position) {
+      if(sourcePage==null||dimension.Page==null||!dimension.Page.ObjectId.Equals(sourcePage.ObjectId))return false;
+      var node=document.GetNodes().OfType<TFlex.Model.Model2D.FreeNode>().SingleOrDefault(item=>item.ObjectId.Equals(anchor.ObjectId));
+      return node!=null&&node.Page!=null&&node.Page.ObjectId.Equals(sourcePage.ObjectId)&&
+        SamePoint(node.AbsX,node.AbsY,position[0],position[1])&&dimension.DependsOn(node);
+    }
+
+    static Dictionary<string,object> AngularTextAnchorEvidence(TFlex.Model.Model2D.FreeNode anchor) {
+      return D("node_id",anchor.ObjectId.ToString(),"page",anchor.Page==null?null:anchor.Page.Name,
+        "position_in_projection_mm",new[]{anchor.AbsX,anchor.AbsY});
+    }
+
     // TFlexAPI.xml: CircularDimensionBase.StartArrowType, EndArrowType, StartArrowSize and EndArrowSize.
     static Dictionary<string,object> WithCircularArrowEvidence(TFlex.Model.Model2D.Dimension dimension,Dictionary<string,object> evidence) {
       var circular=dimension as TFlex.Model.Model2D.CircularDimension;
@@ -1465,25 +1839,42 @@ namespace TflexCodexBridge {
       }
     }
 
-    static void AddEndLeader(Document document,Projection view,Dictionary<string,object> settings) {
+    // TFlexAPI.xml: Outline.Geometry; CircleGeometry.CenterX, CenterY and Radius.
+    static Dictionary<string,object> LeaderCircleDiagnostic(TFlex.Model.Model2D.CircleGeometry circle) {
+      return circle==null?null:D("center_mm",new[]{DrawingCoordinate(circle.CenterX),DrawingCoordinate(circle.CenterY)},
+        "diameter_mm",DrawingCoordinate(2*circle.Radius));
+    }
+    static ProjectionOutline FindEndLeaderCircle(Projection view,Dictionary<string,object> settings,Dictionary<string,object> row) {
+      if(view.SourcePage==null)throw new InvalidOperationException("LEADER_SOURCE_PAGE_UNAVAILABLE");
       double scale=view.Scale.Value;
       double x=N(settings,"center_x_mm")*scale,y=N(settings,"center_y_mm")*scale,diameter=Positive(settings,"diameter_mm")*scale;
-      var matches=new ProjectionOutlineArray(view).Cast<ProjectionOutline>().Where(outline=>{
-        var circle=outline.Geometry as TFlex.Model.Model2D.CircleGeometry;
-        return circle!=null&&!outline.IsService&&Math.Abs(circle.CenterX-x)<0.001&&Math.Abs(circle.CenterY-y)<0.001&&Math.Abs(2*circle.Radius-diameter)<0.001;
-      }).Take(2).ToArray();
+      const double tolerance=0.001;
+      var circles=new ProjectionOutlineArray(view).Cast<ProjectionOutline>().Where(outline=>!outline.IsService)
+        .Select(outline=>new{Outline=outline,Circle=outline.Geometry as TFlex.Model.Model2D.CircleGeometry}).Where(item=>item.Circle!=null).ToArray();
+      var matches=circles.Where(item=>Math.Abs(item.Circle.CenterX-x)<tolerance&&Math.Abs(item.Circle.CenterY-y)<tolerance&&
+        Math.Abs(2*item.Circle.Radius-diameter)<tolerance).ToArray();
+      row["leader_selector_diagnostic"]=D("source_page",view.SourcePage.Name,"view_scale",DrawingCoordinate(scale),
+        "requested_center_in_projection_mm",new[]{DrawingCoordinate(x),DrawingCoordinate(y)},"requested_diameter_in_projection_mm",DrawingCoordinate(diameter),
+        "candidate_circle_count",circles.Length,"match_count",matches.Length,
+        "same_center_circles",circles.Where(item=>Math.Abs(item.Circle.CenterX-x)<tolerance&&Math.Abs(item.Circle.CenterY-y)<tolerance)
+          .Select(item=>LeaderCircleDiagnostic(item.Circle)).ToArray());
       if(matches.Length!=1)throw new InvalidOperationException("LEADER_CIRCLE_NOT_UNIQUE");
+      return matches[0].Outline;
+    }
+    static TFlex.Model.Model2D.LeaderNote AddEndLeader(Document document,Projection view,Dictionary<string,object> settings,ProjectionOutline target) {
       double angle=N(settings,"angle_deg")*Math.PI/180;
+      // TFlexAPI.xml: LeaderNote.TextOnLeader, SetArrowCircle, SetLeaderFirstPoint and ModelObject.DependsOn.
       var note=new TFlex.Model.Model2D.LeaderNote(document){Page=view.SourcePage};
       note.TextOnLeader=S(settings,"text");
-      note.SetArrowCircle(matches[0],new Parameter(Math.Cos(angle)),new Parameter(Math.Sin(angle)));
+      note.SetArrowCircle(target,new Parameter(Math.Cos(angle)),new Parameter(Math.Sin(angle)));
       note.SetLeaderFirstPoint(new Parameter(N(settings,"offset_x_mm")),new Parameter(N(settings,"offset_y_mm")));
-      // TFlexAPI.xml: LeaderNote.ArrowType documents -1 for drawing without an arrow. Other trial values have no documented shape.
+      // LeaderNote.ArrowType documents -1 for drawing without an arrow. Other trial values have no documented shape.
       if(settings.ContainsKey("arrow_type"))note.ArrowType=(int)settings["arrow_type"];
       if(settings.ContainsKey("arrow_own_size"))note.ArrowOwnSize=N(settings,"arrow_own_size");
       note=note.CreateObject() as TFlex.Model.Model2D.LeaderNote;
-      if(note==null||document.ApplyChanges(true).ToString()!="OK"||!note.DependsOn(matches[0]))
+      if(note==null||document.ApplyChanges(true).ToString()!="OK"||!note.DependsOn(target))
         throw new InvalidOperationException("LEADER_UNCONFIRMED");
+      return note;
     }
     static ProjectionOutline FindEndArc(Projection view,Dictionary<string,object> settings) {
       double scale=view.Scale.Value;const double tolerance=0.001;
@@ -1511,9 +1902,9 @@ namespace TflexCodexBridge {
       if(matches.Length!=1)throw new InvalidOperationException(error);
       return matches[0];
     }
-    static void AddSectionBetween(Document document,Projection view,Dictionary<string,object> settings) {
+    static void AddSectionBetween(Document document,Projection view,Dictionary<string,object> settings,ProjectionOutline firstTarget=null,ProjectionOutline secondTarget=null) {
       var first=Obj(settings,"first");var second=Obj(settings,"second");
-      var firstLine=FindSectionLine(view,first);var secondLine=FindSectionLine(view,second);
+      var firstLine=firstTarget??FindSectionLine(view,first);var secondLine=secondTarget??FindSectionLine(view,second);
       if(firstLine.ID==secondLine.ID)throw new ArgumentException("Distinct lines required");
       var dimension=new TFlex.Model.Model2D.LinearDimension(document){Page=view.Page};
       dimension.SetTwoOutlines(firstLine,Convert.ToBoolean(first["end"]),secondLine,Convert.ToBoolean(second["end"]),false);

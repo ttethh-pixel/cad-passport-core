@@ -53,7 +53,7 @@ function cubeFaces(target) {
 
 async function fixture(t, { foreign = false } = {}) {
   const folder = await mkdtemp(path.join(os.tmpdir(), 'tflex-coverage-test-'));
-  t.after(async () => { assert.ok(path.resolve(folder).startsWith(path.resolve(os.tmpdir()) + path.sep)); await rm(folder, { recursive: true, force: true }); });
+  t.after(async () => { assert.ok(path.resolve(folder).startsWith(path.resolve(os.tmpdir()) + path.sep)); await rm(folder, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); });
   const registrationFile = path.join(folder, 'owned.json'); const scenesFile = path.join(folder, 'scenes.json'); const runDirectory = path.join(folder, 'run');
   const executable = path.join(folder, 'TFlexCad.exe'); const source = path.join(folder, 'source.cs');
   await writeFile(executable, 'unit fixture, never executable'); await writeFile(source, 'unit source');

@@ -27,3 +27,20 @@ test('offline lookup rejects traversal and does not invent an outcome for missin
   const result = await inspectInstanceJournal(os.tmpdir(), { instance_id, operation_id });
   assert.equal(result.status, 'not_found'); assert.equal(result.retry_allowed, false);
 });
+test('client-only terminal records and structurally invalid native records remain uncertain', async t => {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'tflex-journal-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const folder = path.join(root, 'instances', instance_id); await mkdir(folder, { recursive: true });
+  const row = JSON.stringify({ operation_id, status: 'succeeded' }) + '\n';
+  await writeFile(path.join(folder, 'client-journal.jsonl'), row);
+  let result = await inspectInstanceJournal(root, { instance_id, operation_id });
+  assert.equal(result.status, 'outcome_unknown'); assert.equal(result.retry_allowed, false);
+  await writeFile(path.join(folder, 'operations.jsonl'), row + 'null\n');
+  result = await inspectInstanceJournal(root, { instance_id, operation_id });
+  assert.equal(result.status, 'outcome_unknown');
+  assert.match(result.warnings.join(' '), /unreadable record at line 2/);
+  await writeFile(path.join(folder, 'operations.jsonl'), 'null\n');
+  await writeFile(path.join(folder, 'client-journal.jsonl'), '');
+  result = await inspectInstanceJournal(root, { instance_id, operation_id });
+  assert.equal(result.status, 'outcome_unknown');
+});

@@ -38,6 +38,9 @@ static class DrawingFrameTemplateTests {
       if(DrawingFrameTemplate.ValidateCreation(validPath,false)!=validPath)throw new InvalidOperationException("Expected the supplied template path");
       ExpectRejection<InvalidOperationException>(duplicateSheet,validPath,true);
       ExpectRejection<InvalidOperationException>(unknownTemplate,Path.Combine(directory,laterSheet));
+      if(DrawingFrameTemplate.ValidateSubsequent(Path.Combine(directory,laterSheet))!=Path.Combine(directory,laterSheet))throw new InvalidOperationException("Expected subsequent sheet template");
+      try { DrawingFrameTemplate.ValidateSubsequent(validPath); throw new InvalidOperationException("First sheet accepted as subsequent"); } catch(ArgumentException) { }
+      try { DrawingFrameTemplate.ValidateSubsequent(laterSheet); throw new InvalidOperationException("Relative template accepted"); } catch(ArgumentException) { }
       ExpectRejection<InvalidOperationException>(unknownTemplate,Path.Combine(directory,laterSheet),true);
       ExpectRejection<InvalidOperationException>(unknownTemplate,Path.Combine(directory,previousEdition));
       ExpectRejection<InvalidOperationException>(unknownTemplate,Path.Combine(directory,currentEdition));

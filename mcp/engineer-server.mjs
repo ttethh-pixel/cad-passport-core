@@ -1,10 +1,15 @@
 #!/usr/bin/env node
 import {getCoverage,coverageToolDefinition} from './coverage.mjs';
-import {getEskdTraining,checkEskdFlange} from './eskd-training.mjs';
+import {getEskdTraining,checkEskdFlange,getDrawingRecipes} from './eskd-training.mjs';
+import {inspectDimensionSpecifications} from './dimension-specification.mjs';
+import {assessLeaderText} from './drawing-leader-text.mjs';
+import {checkFlangeSectionTrace} from './flange-section-trace.mjs';
+import {selectEskdProfile} from './eskd-normative-profile.mjs';
 import {checkDrawingRequirements} from './drawing-requirements.mjs';
-import {checkDrawingLayout,suggestDrawingLayout} from './drawing-layout.mjs';
+import {checkDrawingLayout,suggestDrawingLayout,reconcileDrawingLayout} from './drawing-layout.mjs';
+import {planDrawingViews} from './drawing-view-plan.mjs';
 import {checkDimensionBoundsOverlaps} from './dimension-bounds-overlaps.mjs';
-import {requireStockFrame} from './drawing-frame-template.mjs';
+import {requireStockFrame,resolveStockFrame,inspectInstalledFrame} from './drawing-frame-template.mjs';
 import {inspectInstanceJournal} from './journal-inspection.mjs';
 import {catalogEvidence,annotateOperation} from './catalog-evidence.mjs';
 import {validateHelicalArgs} from './helical-definitions.mjs';
@@ -32,7 +37,31 @@ const data=process.env.TFLEX_ASSISTANT_DATA || path.join(process.env.LOCALAPPDAT
 const drawingPassports=new DrawingPassports(path.join(data,'drawing-passports'));
 const object={type:'object',additionalProperties:false};
 const text={type:'string'};
+const drawingRequirementValue={anyOf:[text,{type:'number'}]};
+const drawingQuantity={type:'string',enum:['length','angle','other']};
+const confidence={type:'number',minimum:0,maximum:1};
+const drawingSourceProperties={
+  kind:{type:'string',enum:['user_instruction','approved_drawing','approved_specification','approved_other','model_measurement','template_auto']},
+  reference:text,locator:text
+};
+const drawingRequirementCategories={type:'string',enum:[
+  'dimensional_tolerance','fit','geometric_tolerance','datum','modifier','roughness','material','coating','technical_requirement','mass'
+]};
+const drawingConstraint={anyOf:[text,{type:'number',exclusiveMinimum:0},{type:'array',items:text}]};
 const xyz={type:'array',items:{type:'number'},minItems:3,maxItems:3};
+const point2d={type:'array',items:{type:'number'},minItems:2,maxItems:2};
+const flangeAngularPattern=count=>({...object,required:['angles_deg','reference'],properties:{
+  angles_deg:{type:'array',minItems:count,maxItems:count,uniqueItems:true,items:{type:'number',minimum:0,exclusiveMaximum:360}},
+  reference:text,tolerance_deg:{type:'number',exclusiveMinimum:0,maximum:1}
+}});
+const dimensionStageEvidence={...object,properties:{
+  value_matches:{type:'boolean'},association_preserved:{type:'boolean'},source:text,
+  expected:{type:'number'},observed:{type:'number'},tolerance:{type:'number',minimum:0},dimension_ref:text
+}};
+const drawingBounds={type:'array',items:{type:'number'},minItems:4,maxItems:4};
+const drawingObjectBounds={...object,required:['id','status'],properties:{
+  id:text,status:{type:'string',enum:['measured','nominal','unverified']},bounds_mm:drawingBounds
+}};
 const worldBounds={...object,properties:{min_mm:xyz,max_mm:xyz,tolerance_mm:{type:'number',minimum:0,default:.001}},required:['min_mm','max_mm']};
 const tool=(name,description,properties={},required=[],read=true)=>({name,description,inputSchema:{...object,properties,required},annotations:{readOnlyHint:read,destructiveHint:!read,idempotentHint:read}});
 const tools=[
@@ -48,10 +77,68 @@ const tools=[
     reserved:{type:'array',maxItems:20,items:{...object,required:['id','bounds_mm'],properties:{id:text,bounds_mm:{type:'array',items:{type:'number'},minItems:4,maxItems:4}}}},
     clearance_mm:{type:'number',minimum:0}
   },['sheet','views']),
+  tool('tflex_reconcile_drawing_layout','Сопоставить переданные габариты листа и PDF. Результат показывает кандидатов пересечений и непроверенные объекты.',{
+    sheet:drawingBounds,frame:drawingObjectBounds,title_block:drawingObjectBounds,
+    views:{type:'array',maxItems:100,items:drawingObjectBounds},
+    annotations:{type:'array',maxItems:500,items:drawingObjectBounds},
+    pdf:{...object,required:['width_pt','height_pt','origin','rotation_degrees'],properties:{
+      width_pt:{type:'number',exclusiveMinimum:0},height_pt:{type:'number',exclusiveMinimum:0},
+      origin:{type:'string',enum:['bottom_left','top_left']},rotation_degrees:{type:'integer'},
+      coordinate_space:{type:'string',enum:['unrotated_page']},
+      objects:{type:'array',maxItems:602,items:{...object,required:['id','bounds_pt'],properties:{id:text,bounds_pt:drawingBounds}}}
+    }},tolerance_mm:{type:'number',minimum:0}
+  },['sheet']),
+  tool('tflex_plan_drawing_views','Предложить состав и направления видов простой детали по указанным признакам. Проверить достаточность, геометрию и проекционную связь предстоит в CAD.',{
+    part_class:{type:'string',enum:['cylinder','shaft','bushing','plate_with_hole','stepped_part']},
+    axis:{type:'string',enum:['X','Y','Z']},
+    features:{type:'array',uniqueItems:true,items:{type:'string',enum:['non_axisymmetric','internal_profile','additional_faces','required_end_view']}}
+  },['part_class','axis']),
+  tool('tflex_resolve_drawing_frame','Определить доступность штатной форматки у подключённой установки и вернуть её заявленную редакцию и статус проверки.',{
+    sheet_role:{type:'string',enum:['first','subsequent']},required_standard:text
+  }),
+  tool('tflex_check_drawing_dimensions','Проверить комплектность заявленных опор, номиналов и доказательств размерных связей, выделить кандидатов дубликатов. Не читает CAD.',{
+    specifications:{type:'array',maxItems:500,items:{...object,properties:{
+      id:text,kind:{type:'string',enum:['linear','diameter','radius','angle','chamfer','thread','hole']},
+      classification:{type:'string',enum:['actual','reference']},document_id:text,revision:{type:'integer',minimum:0},
+      model_element_ref:text,view_ref:text,supports:{type:'array',minItems:2,maxItems:2,items:text},
+      direction:xyz,nominal:{type:'number',exclusiveMinimum:0},unit:text,source:text,dimension_ref:text,
+      contour_refs:{type:'array',items:text},
+      evidence:{...object,properties:{initial:dimensionStageEvidence,rebuild:dimensionStageEvidence,reopen:dimensionStageEvidence}}
+    }}}
+  },['specifications']),
+  tool('tflex_check_drawing_leader_text','Проверить наличие заявленного источника текста выноски и отличить литерал от заявленной связи с параметром.',{
+    text,source:{...object,properties:drawingSourceProperties},update_mode:{type:'string',enum:['literal','model_parameter']},
+    model_binding_evidence:text
+  },['text','update_mode']),
+  tool('tflex_check_flange_section_trace','Предварительно сопоставить трассу А–А ПС 28.00.009 с центрами двух групп отверстий в одной системе координат, мм.',{
+    center_mm:point2d,trace_mm:{type:'array',items:point2d,minItems:3,maxItems:3},
+    outer_centers_mm:{type:'array',items:point2d,minItems:6,maxItems:6},
+    inner_centers_mm:{type:'array',items:point2d,minItems:4,maxItems:4},
+    tolerance_mm:{type:'number',exclusiveMinimum:0,maximum:1},
+    expected_patterns:{...object,properties:{outer:flangeAngularPattern(6),inner:flangeAngularPattern(4)}}
+  },['center_mm','trace_mm']),
+  tool('tflex_get_drawing_recipes','Прочитать список учебных кандидатов для оформления по ЕСКД или полную карточку по ID. Карточки содержат этапы, доказательства и ограничения.',{id:text}),
+  tool('tflex_select_eskd_profile','Выбрать предварительные редакции ЕСКД на дату выпуска. Соответствие чертежа и форматки требует отдельной проверки.',{
+    country:text,issueDate:{type:'string',format:'date'},early2026:{type:'boolean'},
+    template:{...object,required:['edition'],properties:{edition:text}}
+  },['country','issueDate']),
   tool('tflex_get_eskd_training','Получить учебный эталон ЕСКД для фланца.',{topic:text}),
   tool('tflex_check_eskd_flange','Проверить учёт требований учебного чертежа.',{reviews:{type:'array',maxItems:27,items:{...object,required:['id','state','evidence'],properties:{id:text,state:{type:'string',enum:['checked','unresolved','model_gap']},evidence:text}}}},['reviews']),
   tool('tflex_check_drawing_requirements','Сверить независимый перечень требований чертежа с источниками и проверками. Пустой перечень не подтверждает полноту; training_draft не означает соответствие ЕСКД или выпуск.',{
-    requirements:{type:'array',maxItems:500,items:{...object,required:['id','kind','description'],properties:{id:text,kind:{type:'string',enum:['geometry','nominal_geometry','tolerance','manufacturing','sheet']},description:text,source:{...object,properties:{kind:{type:'string',enum:['user_instruction','approved_drawing','approved_specification','model_measurement']},reference:text,locator:text}}}}},
+    requirements:{type:'array',maxItems:500,items:{...object,required:['id','kind','description'],properties:{
+      id:text,kind:{type:'string',enum:['geometry','nominal_geometry','tolerance','manufacturing','sheet']},description:text,
+      source:{...object,properties:drawingSourceProperties},
+      sources:{type:'array',maxItems:100,items:{...object,required:['value'],properties:{...drawingSourceProperties,value:drawingRequirementValue}}},
+      value:drawingRequirementValue,unit:text,quantity:drawingQuantity,feature_ids:{type:'array',items:text},
+      category:drawingRequirementCategories,
+      application:{...object,required:['scope'],properties:{scope:{type:'string',enum:['general','local']},target:text}},
+      standard:{...object,properties:{designation:text,edition:text,clause:text,source:text}},
+      status:{type:'string',enum:['confirmed','proposed','conflict']},confidence
+    }}},
+    context:{...object,properties:{
+      model:text,text,image:text,passport:text,specification:text,other_approved:text,
+      constraints:{...object,properties:{format:drawingConstraint,scale:drawingConstraint,sheet_count:drawingConstraint,required_content:drawingConstraint}}
+    }},
     reviews:{type:'array',maxItems:500,items:{...object,required:['id','state'],properties:{id:text,state:{type:'string',enum:['checked','unresolved']},evidence:text}}}
   }),
   tool('tflex_analyze_drawing','Разобрать локальный JPG/PNG/BMP без CAD. Возвращает фрагменты и кандидатов OCR в координатах исходного листа. Для проверки выноски вызовите tflex_drawing_fragment.',{
@@ -66,7 +153,8 @@ const tools=[
       id:text,label:text,view_ids:{type:'array',items:text},required:{type:'array',items:text},parameters:{type:'object',additionalProperties:{
         ...object,required:['status'],properties:{status:{type:'string',enum:['confirmed','derived','estimated','ambiguous']},
           value:{anyOf:[text,{type:'number'}]},candidate_ids:{type:'array',items:text},
-          source_box:{type:'array',items:{type:'number'},minItems:4,maxItems:4},note:text}
+          source_box:{type:'array',items:{type:'number'},minItems:4,maxItems:4},note:text,
+          unit:text,quantity:drawingQuantity,confidence,source:text,locator:text,requirement_ids:{type:'array',items:text}}
       }}
     }}},
     passport:{...object,required:['views','steps','gaps'],properties:{
@@ -107,6 +195,7 @@ const tools=[
   tool('tflex_get_context','Получить закреплённый документ, актуальную ревизию, операции и профили.'),
   tool('tflex_ui_status','Проверить регистрацию вкладки и кнопки ассистента в активном главном окне T-FLEX.'),
   tool('tflex_drawing_frame_info','Получить переменные форматки выбранного учебного листа закреплённого документа.',{page_name:text}),
+  tool('tflex_inspect_technical_annotations','Исследовательская инвентаризация видимых нативных технических обозначений на выбранном листе собственного тестового документа. Статус привязок и источников остаётся непроверенным.',{page_name:text},['page_name']),
   tool('tflex_inspect_flange_dimension_layout','Прочитать размещение видов и размеров на листе фланца закреплённого документа. Сравнение с номинальной рамкой и зоной основной надписи предварительное.'),
   tool('tflex_export_drawing_png','Экспортировать выбранный лист в новый PNG-файл.',{page_name:text,path:text},['page_name','path'],false),
   tool('tflex_export_drawing_pdf','Экспортировать выбранный лист в новый PDF-файл для проверки формата и читаемости.',{page_name:text,path:text},['page_name','path'],false),
@@ -192,24 +281,35 @@ async function connect(pid){
     try{for(const line of (await readFile(path.join(folder,'client-journal.jsonl'),'utf8')).trim().split('\n')){if(line){const row=JSON.parse(line);records.set(row.operation_id,row);}}}catch(e){if(e.code!=='ENOENT')throw e;}
     for(const [id,row] of records)if(['running','outcome_unknown'].includes(row.status))unknown.add(id);
     const result=await post({action:'connect'},Number(process.env.TFLEX_CONNECT_TIMEOUT_MS||5000));
-    if(result?.status==='succeeded'){
-      connection.drawingEndDiameterCandidate=result.drawing_end_diameter_candidate===true;
-      connection.drawingViewPosition=result.drawing_view_position===true;
-      connection.drawingAnnotationsVersion=result.drawing_annotations_version||0;
-      connection.flangeDimensionLayoutDiagnostic=result.flange_dimension_layout_diagnostic===true;
-      connection.testResizeThroughBoreCandidate=result.test_resize_through_bore_candidate===true;
-      if(result.pid===pid&&result.instance_id===registry.instance_id)connection.bridgeLoadedPath=result.versions?.bridge_loaded_path;
-      try{configureDocsFromConnect(result);}catch{/* Documentation setup cannot fail a native connect. */}
-    }
+    if(result?.status!=='succeeded'||result.pid!==pid||result.instance_id!==registry.instance_id)
+      throw Error('STALE_INSTANCE: native process identity does not match the registry');
+    connection.drawingEndDiameterCandidate=result.drawing_end_diameter_candidate===true;
+    connection.drawingViewPosition=result.drawing_view_position===true;
+    connection.drawingAnnotationsVersion=result.drawing_annotations_version||0;
+    connection.technicalAnnotationsInspectionCandidate=result.technical_annotations_inspection_candidate===true;
+    connection.roughnessAbsoluteCandidate=result.roughness_absolute_candidate===true;
+    connection.subsequentDrawingSheetCandidate=result.subsequent_drawing_sheet_candidate===true;
+    connection.flangeDimensionLayoutDiagnostic=result.flange_dimension_layout_diagnostic===true;
+    connection.testResizeThroughBoreCandidate=result.test_resize_through_bore_candidate===true;
+    connection.testResizePlateBoreCandidate=result.test_resize_plate_bore_candidate===true;
+    connection.bridgeLoadedPath=result.versions?.bridge_loaded_path;
+    try{configureDocsFromConnect(result);}catch{/* Documentation setup cannot fail a native connect. */}
     return result;
-  }catch(e){await unlink(lockPath).catch(()=>{});connection=null;lockPath=null;throw e;}
+  }catch(e){
+    await unlink(lockPath).catch(()=>{});connection=null;lockPath=null;records.clear();unknown.clear();throw e;
+  }
 }
 async function status(id,reconcile=false){
   const local=records.get(id);
   if(local?.id?.startsWith('recipe:')){
     if(!['running','outcome_unknown'].includes(local.status))return local;
-    const children=[];for(const child of local.children||[])children.push(await status(child));
-    if(children.length&&children.every(r=>r.operation_id&&!['running','outcome_unknown'].includes(r.status))){
+    if(!reconcile)return local;
+    const children=[];
+    for(const child of local.children||[]){
+      const childResult=await status(child,true);
+      children.push(childResult.operation??childResult);
+    }
+    if(children.length&&(local.children||[]).every(child=>!unknown.has(child))&&children.every(r=>r.operation_id&&!['running','outcome_unknown'].includes(r.status))){
       const succeeded=children.length===local.step_count&&children.every(r=>r.status==='succeeded');
       const result={...local,status:succeeded?'succeeded':'partial',child_statuses:children,context:await post({action:'context'}),note:'При частичном результате уже выполненные шаги не отменены.'};
       unknown.delete(id);await record(result);return result;
@@ -218,8 +318,22 @@ async function status(id,reconcile=false){
   }
   const remote=await post({action:reconcile?'reconcile':'operation_status',operation_id:id});
   const row=reconcile?remote.operation:remote;
-  if(row?.operation_id&&!['running','outcome_unknown'].includes(row.status)){unknown.delete(id);await record(row);}
-  return remote.status==='not_found'?(records.get(id)||remote):remote;
+  if(reconcile&&remote.status==='succeeded'&&local&&unknown.has(id)&&row?.operation_id===id&&row.request_hash===local.request_hash&&
+    !['running','outcome_unknown'].includes(row.status)){
+    const current=remote.context?.document;
+    const after=row.document_after??row.context?.document;
+    const expectedDocument=local.document_id??row.document_before?.document_id??after?.document_id;
+    const expectedRevision=after?.revision??local.expected_revision;
+    const matchingDocument=current?.document_id===expectedDocument&&typeof expectedDocument==='string'&&
+      Number.isInteger(current.revision)&&Number.isInteger(expectedRevision)&&current.revision>=expectedRevision;
+    const confirmedClose=local.id==='close_test_document'&&remote.context===null&&row.status==='succeeded'&&
+      row.closed_document?.document_id===expectedDocument&&row.result_evidence?.verified===true;
+    if(matchingDocument||confirmedClose){await record(row);unknown.delete(id);}
+    return {...remote,mutation_unblocked:!unknown.has(id)};
+  }
+  const result=remote.status==='not_found'?(local||remote):remote;
+  if(!reconcile&&unknown.has(id))return {...result,reconcile_required:true};
+  return result;
 }
 function childUuid(parent,key){const x=createHash('sha256').update(parent+':'+key).digest('hex').slice(0,32).split('');x[12]='4';x[16]='8';const s=x.join('');return `${s.slice(0,8)}-${s.slice(8,12)}-${s.slice(12,16)}-${s.slice(16,20)}-${s.slice(20)}`;}
 async function workflowRun(a){
@@ -259,14 +373,32 @@ async function run(args){
   const values=validateOperation(args.id,args.args||{});
   const createsDrawing=['create_flange_drawing','create_shaft_drawing'].includes(args.id);
   if(describeOperation(args.id).status.startsWith("experimental")&&process.env.TFLEX_RESEARCH_MODE!=="1")throw Error("RESEARCH_MODE_REQUIRED: enable only in owned isolated test process");
+  if(args.id==='save_test_document_copy'){
+    if(!connection)throw Error('NOT_CONNECTED');
+    if(!(connection.drawingAnnotationsVersion>=27))throw Error('BRIDGE_UPDATE_REQUIRED: saving a test document copy requires bridge version 27 or newer');
+    if(!/^(?:[a-zA-Z]:[\\/]|\\\\[^\\/]+[\\/][^\\/]+[\\/])/.test(values.path)||!values.path.toLowerCase().endsWith('.grb'))
+      throw Error('INVALID_PATH: an absolute path to a new GRB is required');
+  }
   const testWithoutFrame=createsDrawing&&values.frame_template_path===undefined&&
     process.env.TFLEX_RESEARCH_MODE==='1'&&process.env.TFLEX_RESEARCH_OMIT_DRAWING_FRAME==='1';
   if(testWithoutFrame&&values.frame_fields!==undefined)throw Error('FRAME_TEMPLATE_REQUIRED: frame fields require a frame');
   if(args.id==='test_resize_fillet')
     throw Error('TEST_FILLET_RESIZE_DISABLED: изменение радиуса скругления временно отключено до подтверждения безопасного нативного способа и результата BRep');
+  const createsSubsequentSheet=args.id==='add_subsequent_drawing_sheet';
+  if(createsSubsequentSheet){
+    if(!connection)throw Error('NOT_CONNECTED');
+    if(!connection.subsequentDrawingSheetCandidate)
+      throw Error('BRIDGE_UPDATE_REQUIRED: installed bridge does not support the subsequent sheet candidate');
+  }
+  if(args.id==='add_roughness_absolute'){
+    if(!connection)throw Error('NOT_CONNECTED');
+    if(!connection.roughnessAbsoluteCandidate)
+      throw Error('BRIDGE_UPDATE_REQUIRED: installed bridge does not support the absolute roughness candidate');
+  }
   if(args.id==='test_resize_through_bore'){
     if(!connection)throw Error('NOT_CONNECTED');
     if(!connection.testResizeThroughBoreCandidate)throw Error('BRIDGE_UPDATE_REQUIRED: installed bridge does not support test bushing bore changes');
+    if(values.stock_shape==='plate'&&!connection.testResizePlateBoreCandidate)throw Error('BRIDGE_UPDATE_REQUIRED: installed bridge does not support test plate bore changes');
   }
   if(args.id==='create_shaft_drawing'&&values.sheet_format==='A4'){
     if(!connection)throw Error('NOT_CONNECTED');
@@ -286,6 +418,10 @@ async function run(args){
     if(!connection)throw Error('NOT_CONNECTED');
     if(!(connection.drawingAnnotationsVersion>=17))throw Error('BRIDGE_UPDATE_REQUIRED: end-view linear dimensions require drawing annotations version 17 or newer');
   }
+  if(args.id==='add_end_leader'){
+    if(!connection)throw Error('NOT_CONNECTED');
+    if(!(connection.drawingAnnotationsVersion>=26))throw Error('BRIDGE_UPDATE_REQUIRED: end-view leaders require drawing annotations version 26 or newer');
+  }
   if(args.id==='add_section_between_dimension'&&connection?.drawingAnnotationsVersion<7)
     throw Error('BRIDGE_UPDATE_REQUIRED: adding dimensions between outlines is unsupported');
   if(args.id==='create_flange_drawing'&&values.end_diameter&&process.env.TFLEX_RESEARCH_MODE!=='1')
@@ -297,6 +433,8 @@ async function run(args){
     throw Error('BRIDGE_UPDATE_REQUIRED: radial angle, radius symbol and decimal comma require drawing annotations version 20 or newer');
   if(args.id==='add_section_angular_dimension'&&connection?.drawingAnnotationsVersion<9)
     throw Error('BRIDGE_UPDATE_REQUIRED: angular dimensions are unsupported');
+  if(args.id==='add_section_angular_dimension'&&values.section_angular.text_anchor_projection_mm!==undefined&&!(connection?.drawingAnnotationsVersion>=24))
+    throw Error('BRIDGE_UPDATE_REQUIRED: an angular text anchor requires drawing annotations version 24 or newer');
   if(args.id==='add_section_angular_dimension'&&(values.section_angular?.text_offset!==undefined||values.section_angular?.shelf_offset!==undefined)&&connection?.drawingAnnotationsVersion<10)
     throw Error('BRIDGE_UPDATE_REQUIRED: angular text and shelf offsets are unsupported');
   if(args.id==='create_flange_drawing'&&(values.end_position_mm||values.section_position_mm)&&!connection?.drawingViewPosition)
@@ -330,10 +468,21 @@ async function run(args){
     if(!testWithoutFrame&&values.frame_template_path===undefined)
       values.frame_template_path=await requireStockFrame(connection.bridgeLoadedPath);
   }
-  const row={operation_id:args.operation_id,request_hash:hash,id:args.id,status:'running',time:new Date().toISOString(),document_id:args.document_id};
-  if(createsDrawing)row.resolved_drawing_args=values;
+  if(createsSubsequentSheet){
+    const frame=await inspectInstalledFrame(connection.bridgeLoadedPath,'subsequent');
+    if(!frame)throw Error('DRAWING_FRAME_TEMPLATE_UNAVAILABLE: штатная форматка последующих листов отсутствует');
+    values.frame_template_path=frame.path;
+  }
+  const row={operation_id:args.operation_id,request_hash:hash,id:args.id,status:'running',time:new Date().toISOString(),document_id:args.document_id,expected_revision:args.expected_revision};
+  if(createsDrawing||createsSubsequentSheet)row.resolved_drawing_args=values;
   await record(row);unknown.add(args.operation_id);
-  try{const result=await post({...args,args:values,request_hash:hash,action:'run'});await record(result);if(result.status!=='running'&&result.status!=='outcome_unknown')unknown.delete(args.operation_id);return result;}
+  try{
+    const result=await post({...args,args:values,request_hash:hash,action:'run'});
+    const pending=['running','outcome_unknown'].includes(result.status);
+    await record(pending?{...row,...result}:result);
+    if(!pending)unknown.delete(args.operation_id);
+    return result;
+  }
   catch(e){const result={...row,status:'outcome_unknown',error:{message:e.message},note:'Не повторять мутацию; сначала operation_status и reconcile.'};await record(result);return result;}
 }
 let mutationQueue=Promise.resolve();
@@ -341,6 +490,14 @@ async function call(name,a={}){
   if(name==='tflex_export_drawing_png')return post({...a,action:'export_drawing_png'});
   if(name==='tflex_export_drawing_pdf')return post({...a,action:'export_drawing_pdf'});
   if(name==='tflex_drawing_frame_info')return post({...a,action:'drawing_frame_info'});
+  if(name==='tflex_inspect_technical_annotations'){
+    if(process.env.TFLEX_RESEARCH_MODE!=='1')throw Error('RESEARCH_MODE_REQUIRED');
+    if(!connection)throw Error('NOT_CONNECTED');
+    if(!connection.technicalAnnotationsInspectionCandidate)
+      throw Error('BRIDGE_UPDATE_REQUIRED: installed bridge does not support technical annotation inspection');
+    if(typeof a.page_name!=='string'||!a.page_name.trim())throw Error('page_name is required');
+    return post({action:'inspect_technical_annotations',page_name:a.page_name});
+  }
   if(name==='tflex_inspect_flange_dimension_layout'){
     if(!connection)throw Error('NOT_CONNECTED');
     if(!connection.flangeDimensionLayoutDiagnostic)throw Error('BRIDGE_UPDATE_REQUIRED: flange dimension layout diagnostic is unsupported');
@@ -350,6 +507,29 @@ async function call(name,a={}){
   if(name==='tflex_open_drawing_view')return post({...a,action:'open_drawing_view'});
   if(name==='tflex_get_eskd_training')return getEskdTraining(a.topic);
   if(name==='tflex_check_eskd_flange')return checkEskdFlange(a);
+  if(name==='tflex_reconcile_drawing_layout')return reconcileDrawingLayout(a);
+  if(name==='tflex_plan_drawing_views')return planDrawingViews(a);
+  if(name==='tflex_resolve_drawing_frame'){
+    if(!connection)throw Error('NOT_CONNECTED');
+    try{
+      return {...await resolveStockFrame(connection.bridgeLoadedPath,a),available:true};
+    }catch(error){
+      const code='DRAWING_FRAME_TEMPLATE_UNAVAILABLE';
+      if(!error.message.startsWith(code+':'))throw error;
+      const sheetRole=a.sheet_role??'first';
+      const installed=await inspectInstalledFrame(connection.bridgeLoadedPath,sheetRole);
+      const researchRoute=sheetRole==='subsequent'&&installed&&process.env.TFLEX_RESEARCH_MODE==='1'&&
+        connection.subsequentDrawingSheetCandidate&&(a.required_standard==null||a.required_standard===installed.stated_standard);
+      return {status:'draft',available:false,sheet_role:sheetRole,required_standard:a.required_standard??null,
+        reason:error.message,code,...(installed&&{installed_candidate:installed}),
+        ...(researchRoute&&{research_operation:'add_subsequent_drawing_sheet'})};
+    }
+  }
+  if(name==='tflex_check_drawing_dimensions')return inspectDimensionSpecifications(a.specifications);
+  if(name==='tflex_check_drawing_leader_text')return assessLeaderText(a);
+  if(name==='tflex_check_flange_section_trace')return checkFlangeSectionTrace(a);
+  if(name==='tflex_get_drawing_recipes')return getDrawingRecipes(a.id);
+  if(name==='tflex_select_eskd_profile')return selectEskdProfile(a);
   if(name==='tflex_check_drawing_requirements')return checkDrawingRequirements(a);
   if(name==='tflex_prepare_basic_metric_thread')return {status:'succeeded',preparation:prepareBasicMetricThread(a)};
   if(name==='tflex_inspect_thread'){validateThreadInspectionSpec(a.spec);return post({...a,action:'inspect_thread'});}

@@ -4,7 +4,9 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { McpClient, payload } from '../tests/mcp-client.mjs';
 import { checkBushingHatch } from './bushing-hatch-oracle.mjs';
+import {checkDrawingPdfInspector,measureDrawingPdfPage} from './drawing-pdf-page.mjs';
 
+const usage = 'Usage: node scripts/probe-bushing-bore-update.mjs <build-pid> <reopen-pid> <output-directory>';
 const sheet = 'ПС 28.00.009 — Торцевой вид и разрез';
 const boreName = 'Учебная втулка — сквозное отверстие';
 const original = 20;
@@ -115,15 +117,27 @@ async function fileEvidence(file) {
   return {file, bytes: data.length, sha256: createHash('sha256').update(data).digest('hex')};
 }
 
-async function main([buildPidText, reopenPidText, outputDirectory, ...extra]) {
+async function pdfEvidence(file) {
+  return {...await fileEvidence(file),...await measureDrawingPdfPage(file,'A3')};
+}
+
+async function main(args) {
+  if (args.length === 1 && args[0] === '--help') {
+    console.log(`${usage}\nBoth PID arguments must be equal: reopening retains the same CAD lifetime and session for document ownership.\nSet TFLEX_TEST_FRAME_PATH to an A3 GRB; optionally set TFLEX_EXPECTED_BRIDGE_SHA256. Requires pdfinfo.\nPDF print appearance and normative compliance require independent review.`);
+    return;
+  }
+  const [buildPidText, reopenPidText, outputDirectory, ...extra] = args;
+  const expectedBridgeSha256 = process.env.TFLEX_EXPECTED_BRIDGE_SHA256;
+  if (expectedBridgeSha256 !== undefined) check(/^[0-9a-fA-F]{64}$/.test(expectedBridgeSha256), 'TFLEX_EXPECTED_BRIDGE_SHA256 must be a SHA-256 hex digest');
   const buildPid = Number(buildPidText);
   const reopenPid = Number(reopenPidText);
   check(Number.isInteger(buildPid) && buildPid > 0 && Number.isInteger(reopenPid) && reopenPid > 0 &&
-    buildPid !== reopenPid && outputDirectory && extra.length === 0,
-  'Usage: node scripts/probe-bushing-bore-update.mjs <build-pid> <reopen-pid> <output-directory>');
+    outputDirectory && extra.length === 0, usage);
+  check(buildPid === reopenPid, 'build-pid and reopen-pid must match to retain document ownership in the same CAD session');
   check(process.env.TFLEX_TEST_FRAME_PATH, 'Set TFLEX_TEST_FRAME_PATH to the standard A3 GRB frame');
   const frame = path.resolve(process.env.TFLEX_TEST_FRAME_PATH);
   check(path.extname(frame).toLowerCase() === '.grb' && (await stat(frame)).isFile(), 'Expected an existing A3 GRB frame');
+  await checkDrawingPdfInspector();
   const hideMass = process.env.TFLEX_TEST_HIDE_MASS === '1';
   const boreDimensionOffset = Number(process.env.TFLEX_TEST_BORE_DIMENSION_OFFSET ?? '10');
   check(Number.isFinite(boreDimensionOffset) && boreDimensionOffset > 0, 'Expected a positive bore dimension offset in mm');
@@ -138,6 +152,8 @@ async function main([buildPidText, reopenPidText, outputDirectory, ...extra]) {
   const journalFile = await open(journal, 'ax');
   const baselineFile = path.join(directory, 'baseline-20.grb');
   const finalFile = path.join(directory, 'updated-24.grb');
+  const reopenedFile = path.join(directory, 'reopened-24.grb');
+  const pdf = Object.fromEntries(['baseline', 'updated', 'reopened'].map(phase => [phase, path.join(directory, `${phase}.pdf`)]));
   const png = Object.fromEntries(['baseline', 'updated', 'reopened'].map(phase => [phase, path.join(directory, `${phase}.png`)]));
   const client = new McpClient(server, {env: {TFLEX_RESEARCH_MODE: '1'}});
   let context, instance, activeMutation;
@@ -161,6 +177,11 @@ async function main([buildPidText, reopenPidText, outputDirectory, ...extra]) {
     check(result.status === 'succeeded' && result.pid === identity.pid && result.instance_id === identity.instance_id,
       `CAD lifetime differs from discovery for PID ${identity.pid}`);
     instance = result.instance_id;
+    if (expectedBridgeSha256 !== undefined) check(typeof result.versions?.bridge_sha256 === 'string' &&
+      result.versions.bridge_sha256.toLowerCase() === expectedBridgeSha256.toLowerCase(),
+    `Installed bridge hash differs from TFLEX_EXPECTED_BRIDGE_SHA256 for PID ${identity.pid}`);
+    check(Array.isArray(result.documents) && result.documents.length === 0,
+      `Dedicated CAD PID ${identity.pid} must have no open documents at connection`);
     check(result.drawing_annotations_version >= 17 && result.drawing_end_diameter_candidate === true,
       'The installed bridge does not support the required drawing annotations');
     check(result.drawing_area_geometry_candidate === true, 'The installed bridge does not provide hatch contour diagnostics');
@@ -241,14 +262,19 @@ async function main([buildPidText, reopenPidText, outputDirectory, ...extra]) {
     check((await stat(file)).size > 0, `The drawing image is empty: ${file}`);
   }
 
+  async function exportPdf(file) {
+    await call('tflex_export_drawing_pdf', {page_name: sheet, path: file});
+    return pdfEvidence(file);
+  }
+
   try {
     await record({runId, buildPid, reopenPid, frame, hideMass, directory});
     await client.initialize();
     const {instances} = await call('tflex_discover_instances');
     const build = instances.find(item => item.pid === buildPid && item.reachable);
-    const reopen = instances.find(item => item.pid === reopenPid && item.reachable);
-    check(build?.instance_id && reopen?.instance_id && build.instance_id !== reopen.instance_id,
-      'Both dedicated CAD lifetimes must be reachable');
+    const expectedInstance=process.env.TFLEX_EXPECTED_INSTANCE_ID;
+    if(expectedInstance)check(build?.instance_id===expectedInstance,'Expected CAD lifetime differs from discovery');
+    check(build?.instance_id, 'The dedicated CAD lifetime must be reachable');
 
     await connect(build, true);
     await run('create_document');
@@ -275,6 +301,7 @@ async function main([buildPidText, reopenPidText, outputDirectory, ...extra]) {
     const baseline = await fileEvidence(baselineFile);
     await record({phase: 'baseline_saved', ...baseline});
     await exportPng(png.baseline);
+    const baselinePdf = await exportPdf(pdf.baseline);
 
     const {target_ref, tool_ref, volume_mm3: originalVolume} = await inspectBushing(original);
     const resized = await run('test_resize_through_bore', {target_ref, tool_ref, diameter_mm: updated,
@@ -292,32 +319,40 @@ async function main([buildPidText, reopenPidText, outputDirectory, ...extra]) {
         `Resizing changed the ${role} outline or hatch counts`);
     }
     await exportPng(png.updated);
+    const updatedPdf = await exportPdf(pdf.updated);
     await run('save_document', {path: finalFile});
     const saved = await fileEvidence(finalFile);
     check(saved.sha256 !== baseline.sha256 && (await fileEvidence(baselineFile)).sha256 === baseline.sha256,
       'The baseline did not survive as a separate saved file');
     await record({phase: 'updated_saved', ...saved});
     await run('close_test_document');
-    await call('tflex_disconnect');
     context = null;
-    instance = null;
 
-    await connect(reopen, false);
     await run('open_document', {path: finalFile});
+    await run('activate_test_document');
+    check(context.document.active === true, 'The reopened owned test document is not active');
     check((await fileEvidence(finalFile)).sha256 === saved.sha256, 'Reopened file differs from the saved artifact');
     await inspectBushing(updated);
     const reopened = await checkDrawing(updated, original);
     for (const role of ['end', 'section']) checkSameProjection(after[role], reopened[role]);
     const finalMeasurement = await inspectBushing(updated);
     await exportPng(png.reopened);
+    const reopenedPdf = await exportPdf(pdf.reopened);
+    check((await fileEvidence(finalFile)).sha256 === saved.sha256, 'Reopening changed the saved GRB');
+    await run('save_document', {path: reopenedFile});
+    const reopenedSaved = await fileEvidence(reopenedFile);
+    await record({phase: 'reopened_saved', ...reopenedSaved});
+    await run('close_test_document');
 
-    const summary = {status: 'native_checks_passed', baseline, updated: saved, png, journal,
+    const summary = {status: 'native_checks_passed', baseline, updated: saved, reopened: reopenedSaved,
+      png, pdf: {baseline: baselinePdf, updated: updatedPdf, reopened: reopenedPdf}, journal,
       buildInstanceId: build.instance_id, reopenedInstanceId: instance,
       volume_mm3: {before: originalVolume, after: afterResize.volume_mm3, reopened: finalMeasurement.volume_mm3},
       dimensions_mm: {bore: [original, updated, updated], outer, length},
       section_hatch_areas: {before: before.section.areas, after: after.section.areas, reopened: reopened.section.areas},
       hatch_geometry: {before: before.hatch, after: after.hatch, reopened: reopened.hatch},
-      visual_hatch_review: 'pending'};
+      visual_hatch_review: 'pending', print_scale_review: 'not_verified', normative_compliance: 'not_verified',
+      acceptance: 'draft: independent print-scale and normative review required'};
     await record({phase: 'summary', ...summary});
     console.log(JSON.stringify(summary, null, 2));
   } catch (error) {

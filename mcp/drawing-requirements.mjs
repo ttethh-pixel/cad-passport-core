@@ -1,8 +1,11 @@
 const requirementKinds = new Set(['geometry', 'nominal_geometry', 'tolerance', 'manufacturing', 'sheet']);
-const sourceKinds = new Set(['user_instruction', 'approved_drawing', 'approved_specification', 'model_measurement']);
+const sourceKinds = new Set(['user_instruction', 'approved_drawing', 'approved_specification', 'approved_other', 'model_measurement', 'template_auto']);
 const reviewStates = new Set(['checked', 'unresolved']);
 const maxItems = 500;
 const hasText = value => typeof value === 'string' && value.trim().length > 0;
+const categories = {dimensional_tolerance:'tolerance', fit:'tolerance', geometric_tolerance:'tolerance',
+  datum:'tolerance', modifier:'tolerance', roughness:'manufacturing', material:'manufacturing',
+  coating:'manufacturing', technical_requirement:'manufacturing', mass:'manufacturing'};
 
 function hasOnlyKeys(value, keys) {
   return value !== null && typeof value === 'object' && !Array.isArray(value) &&
@@ -16,6 +19,7 @@ function getSourceIssue(requirement) {
       !hasText(source.reference) || !hasText(source.locator)) {
     return 'invalid_source';
   }
+  if (source.kind === 'template_auto') return 'unconfirmed_template_value';
   if (source.kind === 'model_measurement') {
     if (kind === 'geometry') return 'ambiguous_geometry_requirement';
     if (kind !== 'nominal_geometry') return 'ineligible_source';
@@ -32,10 +36,15 @@ function getSourceIssue(requirement) {
  * does not classify descriptions or authenticate sources or review evidence.
  */
 export function checkDrawingRequirements(input = {}) {
-  if (!hasOnlyKeys(input, ['requirements', 'reviews'])) {
+  if (!hasOnlyKeys(input, ['requirements', 'reviews', 'context'])) {
     throw Error('Expected a drawing checklist object with requirements and reviews.');
   }
-  const {requirements = [], reviews = []} = input;
+  const {requirements = [], reviews = [], context} = input;
+  if (context !== undefined && (!hasOnlyKeys(context, ['model', 'text', 'image', 'passport', 'specification', 'other_approved', 'constraints']) ||
+      Object.entries(context).some(([key, value]) => key === 'constraints'
+        ? !hasOnlyKeys(value, ['format', 'scale', 'sheet_count', 'required_content']) ||
+          Object.values(value).some(v => !(hasText(v) || (typeof v === 'number' && Number.isFinite(v) && v > 0) || (Array.isArray(v) && v.every(hasText))))
+        : !hasText(value)))) throw Error('Invalid drawing input context.');
   if (!Array.isArray(requirements) || !Array.isArray(reviews) ||
       requirements.length > maxItems || reviews.length > maxItems) {
     throw Error(`Expected arrays of drawing requirements and reviews with at most ${maxItems} entries each.`);
@@ -43,11 +52,25 @@ export function checkDrawingRequirements(input = {}) {
 
   const expectedIds = new Set();
   for (const item of requirements) {
-    if (!hasOnlyKeys(item, ['id', 'kind', 'description', 'source']) ||
+    if (!hasOnlyKeys(item, ['id', 'kind', 'description', 'source', 'sources', 'value', 'unit', 'quantity', 'feature_ids', 'status', 'confidence', 'category', 'application', 'standard']) ||
         !hasText(item.id) || expectedIds.has(item.id) || !requirementKinds.has(item.kind) ||
         !hasText(item.description)) {
       throw Error('Each drawing requirement needs a unique ID, kind and description.');
     }
+    if ((item.category !== undefined && (!Object.hasOwn(categories, item.category) || categories[item.category] !== item.kind)) ||
+        (item.application !== undefined && (!hasOnlyKeys(item.application, ['scope','target']) ||
+          !['general','local'].includes(item.application.scope) ||
+          (item.application.target !== undefined && !hasText(item.application.target)))) ||
+        (item.standard !== undefined && (!hasOnlyKeys(item.standard, ['designation','edition','clause','source']) ||
+          Object.values(item.standard).some(value => !hasText(value)))) ||
+        (item.status !== undefined && !['confirmed', 'proposed', 'conflict'].includes(item.status)) ||
+        (item.confidence !== undefined && (typeof item.confidence !== 'number' || !Number.isFinite(item.confidence) || item.confidence < 0 || item.confidence > 1)) ||
+        (item.value !== undefined && !(hasText(item.value) || (typeof item.value === 'number' && Number.isFinite(item.value)))) ||
+        (item.unit !== undefined && !hasText(item.unit)) ||
+        (item.quantity !== undefined && !['length', 'angle', 'other'].includes(item.quantity)) ||
+        (item.feature_ids !== undefined && (!Array.isArray(item.feature_ids) || !item.feature_ids.every(hasText))) ||
+        (item.sources !== undefined && (!Array.isArray(item.sources) || item.sources.length > 100 || item.sources.some(s => !hasOnlyKeys(s, ['kind','reference','locator','value']) || !('value' in s) || !(hasText(s.value) || (typeof s.value === 'number' && Number.isFinite(s.value)))))))
+      throw Error('Invalid requirement details.');
     expectedIds.add(item.id);
   }
   const reviewsById = new Map();
@@ -64,7 +87,9 @@ export function checkDrawingRequirements(input = {}) {
   const disposition = 'training_draft';
   if (requirements.length === 0) {
     return {disposition, complete_for_listed_requirements:false, entries:[],
-      issues:[{reason:'missing_requirements'}]};
+      issues:[{reason:'missing_requirements'}],
+      ...(context !== undefined ? {context, clarification_request:{questions:[{reason:'missing_requirements'}]},
+        completeness:'Only listed requirements were checked; source approval and drawing completeness require independent review.'} : {})};
   }
 
   const issues = [];
@@ -72,12 +97,28 @@ export function checkDrawingRequirements(input = {}) {
     const {id, kind, description, source = null} = requirement;
     const review = reviewsById.get(id);
     const sourceIssue = getSourceIssue(requirement);
+    const alternatives = requirement.sources ?? [];
+    const alternativeIssues = alternatives.map(({value, ...source}) => getSourceIssue({...requirement, source}));
+    const conflict = requirement.status === 'conflict' || new Set([...(requirement.value === undefined ? [] : [requirement.value]), ...alternatives.map(s => s.value)]).size > 1;
+    if (requirement.category) {
+      if (requirement.value === undefined) issues.push({id, reason:'missing_value'});
+      if (!requirement.application || (requirement.application.scope === 'local' && !hasText(requirement.application.target))) issues.push({id, reason:'missing_application'});
+      if (!hasText(requirement.standard?.designation) || !hasText(requirement.standard?.edition)) issues.push({id, reason:'missing_standard'});
+    }
+    if (requirement.status === 'proposed') issues.push({id, reason:'proposed'});
+    if (conflict) issues.push({id, reason:'source_conflict'});
+    if (alternativeIssues.some(Boolean)) issues.push({id, reason:'invalid_or_ineligible_alternative_source'});
     if (sourceIssue) issues.push({id, reason:sourceIssue});
     if (!review) issues.push({id, reason:'not_reviewed'});
     else if (review.state === 'unresolved') issues.push({id, reason:'unresolved'});
     return {id, kind, description, source:sourceIssue === 'invalid_source' ? null : source,
       review_state:review?.state ?? 'not_reviewed',
-      evidence:review?.evidence ?? null, confirmed:!sourceIssue && review?.state === 'checked'};
+      evidence:review?.evidence ?? null, confirmed:!issues.some(issue => issue.id === id),
+      ...Object.fromEntries(['value','unit','quantity','feature_ids','status','confidence','sources','category','application','standard'].filter(key => requirement[key] !== undefined).map(key => [key, requirement[key]])),
+      ...(requirement.unit === undefined && ['length','angle'].includes(requirement.quantity) ? {unit:requirement.quantity === 'angle' ? 'deg' : 'mm'} : {})};
   });
-  return {disposition, complete_for_listed_requirements:issues.length === 0, entries, issues};
+  return {disposition, complete_for_listed_requirements:issues.length === 0, entries, issues,
+    ...(context !== undefined || requirements.some(item => item.sources || item.status || item.feature_ids || item.quantity || item.category || item.source?.kind === 'template_auto') ?
+      {context:context ?? null, clarification_request:issues.length ? {questions:issues.map(issue => ({requirement_id:issue.id, reason:issue.reason}))} : null,
+        completeness:'Only listed requirements were checked; source approval and drawing completeness require independent review.'} : {})};
 }

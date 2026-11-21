@@ -100,8 +100,21 @@ test('drawing creation validates the template and duplicate sheet before native 
  assert.match(preflight,/pageName=isShaft\?ShaftSheetName:FlangeSheetName/);
  assert.match(preflight,/drawingFramePath=DrawingFrameTemplate\.ValidateCreation\(S\(args,"frame_template_path"\),\s*d\.GetPages\(\)\.Any\(page=>page\.Name==pageName\)\)/);
  const build=mutation.slice(begin,mutation.indexOf('d.EndChanges()',begin));
- assert.match(build,/ShaftDrawing\([^;]+,drawingSheetFormat,drawingFramePath\)/);
- assert.match(build,/FlangeDrawing\([^;]+,drawingFramePath\)/);
+ assert.match(build,/ShaftDrawing\([^;]+,drawingSheetFormat,drawingFramePath,row\)/);
+ assert.match(build,/FlangeDrawing\([^;]+,drawingFramePath,row\)/);
+});
+test('ambiguous standalone section dimensions are rejected before opening a native change block',()=>{
+ const mutation=code.slice(code.indexOf('Dictionary<string,object> Mutate('));
+ const begin=mutation.indexOf('d.BeginChanges(');
+ assert.ok(begin>=0);
+ const preflight=mutation.slice(0,begin);
+ assert.match(preflight,/sectionLinearOutline=FindSectionLine\(sectionLinearView,Obj\(args,"section_linear"\)\)/);
+ assert.match(preflight,/firstSectionOutline=FindSectionLine\(sectionPairView,Obj\(sectionPairSettings,"first"\)\)/);
+ assert.match(preflight,/secondSectionOutline=FindSectionLine\(sectionPairView,Obj\(sectionPairSettings,"second"\)\)/);
+ assert.match(preflight,/if\(firstSectionOutline\.ID==secondSectionOutline\.ID\)throw/);
+ const build=mutation.slice(begin,mutation.indexOf('d.EndChanges()',begin));
+ assert.match(build,/AddSectionBetween\(d,sectionPairView,sectionPairSettings,firstSectionOutline,secondSectionOutline\)/);
+ assert.match(build,/var first=firstSectionOutline;var second=secondSectionOutline/);
 });
 test('durable baseline precedes native transaction and rebind uses stored baseline only',()=>{
  const bind=code.indexOf('Object=Resolve(reference),Measure=true'),baseline=code.indexOf('rollbackBefore=CaptureRollbackSnapshot('),persist=code.indexOf('Record(row); // The actual restoration baseline',baseline),begin=code.indexOf('d.BeginChanges("Tflex Assistant:',persist);
@@ -145,4 +158,15 @@ test('all existing native revision event sources are explicitly retained and lab
  assert.match(code,/rollbackTransaction.Observe\(d,previous,revisions\[d\],source\)/);
  assert.match(code,/else if\(selected is Node3D\)contextPoints.Add/);
  assert.match(code,/Preserve object identity even for unselected context entries/);
+});
+
+test('plate bore is explicit and retains identity, geometric oracle and transaction checks',()=>{
+ const ref={document_id:'d',revision:1,kind:'operation',id:1};
+ const args={target_ref:ref,tool_ref:{...ref,id:2},diameter_mm:24};
+ assert.deepEqual(validateOperation('test_resize_through_bore',{...args,stock_shape:'plate'}),{...args,stock_shape:'plate'});
+ assert.throws(()=>validateOperation('test_resize_through_bore',{...args,stock_shape:'other'}));
+ assert.match(code,/RequireTestPlateStock[\s\S]*?first.Operation as Block/);
+ assert.match(code,/1600-Math.PI\*boreDiameter\*boreDiameter\/4/);
+ assert.match(code,/stock_"\+phase/);
+ assert.match(code,/test_resize_plate_bore_candidate",true/);
 });

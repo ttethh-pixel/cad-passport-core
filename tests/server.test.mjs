@@ -26,7 +26,7 @@ async function fixture(t, timeout = 1000) {
         res.writeHead(409); res.end(JSON.stringify({ error: 'SESSION_BUSY' })); return;
       }
       state.owner = args.session_id;
-      result = { status: 'succeeded', pid: process.pid, instance_id: 'test-instance', session_id: state.owner, documents: [], versions: state.versions, drawing_annotations_version: state.drawingAnnotationsVersion, drawing_end_diameter_candidate: state.drawingEndDiameterCandidate, test_resize_through_bore_candidate: state.testResizeThroughBoreCandidate, flange_dimension_layout_diagnostic: state.flangeDimensionLayoutDiagnostic };
+      result = { status: 'succeeded', pid: process.pid, instance_id: state.connectInstanceId ?? 'test-instance', session_id: state.owner, documents: [], versions: state.versions, drawing_annotations_version: state.drawingAnnotationsVersion, drawing_end_diameter_candidate: state.drawingEndDiameterCandidate, test_resize_through_bore_candidate: state.testResizeThroughBoreCandidate, test_resize_plate_bore_candidate: state.testResizePlateBoreCandidate, technical_annotations_inspection_candidate: state.technicalAnnotationsInspectionCandidate, roughness_absolute_candidate:state.roughnessAbsoluteCandidate, subsequent_drawing_sheet_candidate:state.subsequentDrawingSheetCandidate, flange_dimension_layout_diagnostic: state.flangeDimensionLayoutDiagnostic };
     } else if (args.action === 'disconnect') {
       state.owner = null; result = { status: 'succeeded' };
     } else if (args.action === 'run' && args.id !== 'create_document' &&
@@ -41,9 +41,10 @@ async function fixture(t, timeout = 1000) {
       if (state.delay) await new Promise(resolve => setTimeout(resolve, state.delay));
     } else if (args.action === 'edges') result = {status:'succeeded',edges:state.edges};
     else if (args.action === 'faces') result = {status:'succeeded',faces:state.faces};
+    else if (args.action === 'inspect_technical_annotations') result = {status:'succeeded',page:{name:args.page_name},verification_status:'unverified',unverified:['attachment_targets_and_scope']};
     else if (args.action === 'inspect_flange_dimension_layout') result = state.flangeLayout;
     else if (args.action === 'operation_status') result = rows.get(args.operation_id) || { status: 'not_found' };
-    else if (args.action === 'reconcile') result = { status: 'succeeded', operation: rows.get(args.operation_id), context: { document: { document_id: 'doc-1', revision: state.mutations } } };
+    else if (args.action === 'reconcile') result = { status: 'succeeded', operation: rows.get(args.operation_id), context: { document: { document_id: state.reconcileDocumentId ?? 'doc-1', revision: state.mutations } } };
     else result = { status: 'succeeded', documents: [], document: { document_id: 'doc-1', revision: state.mutations } };
     if (!res.destroyed) { res.writeHead(200, { 'content-type': 'application/json' }); res.end(JSON.stringify(result)); }
   });
@@ -79,6 +80,17 @@ test('drawing routes insert the stock first-sheet frame from the authenticated i
   const frame = await installStockFrame(f, 'Program');
   const regular = await f.create({TFLEX_RESEARCH_OMIT_DRAWING_FRAME: '1'});
   await regular.tool('tflex_connect', {process_id: process.pid});
+  const resolved = await regular.tool('tflex_resolve_drawing_frame', {});
+  assert.equal(resolved.path, frame);
+  assert.equal(resolved.status, 'draft');
+  assert.equal(resolved.available, true);
+  assert.equal(resolved.standard_conformity, 'unverified');
+  const unavailable = await regular.tool('tflex_resolve_drawing_frame', {required_standard:'ГОСТ Р 2.104-2023'});
+  assert.equal(unavailable.status, 'draft');
+  assert.equal(unavailable.available, false);
+  assert.equal(unavailable.code, 'DRAWING_FRAME_TEMPLATE_UNAVAILABLE');
+  assert.equal(unavailable.installed_candidate.path,frame);
+  assert.equal(unavailable.installed_candidate.standard_conformity,'unverified');
   const frame_fields = {sheet_number: 1, sheet_count: 1, suppress_auto_mass: true};
   const request = {id: 'create_flange_drawing', operation_id: randomUUID(), document_id: 'doc-1',
     expected_revision: 0, args: {frame_fields}};
@@ -115,6 +127,87 @@ test('no detected frame stops drawing creation before the bridge receives a muta
   assert.equal(f.state.mutations, 0);
 });
 
+test('subsequent sheet candidate resolves the installed role before entering CAD', async t => {
+  const f=await fixture(t);
+  const first=await installStockFrame(f,'Program');
+  const subsequent=path.join(path.dirname(first),'Конструкторский чертеж. Последующие листы. ГОСТ 2.104-2006.grb');
+  const parameters={first_page_name:'Лист 1',page_name:'Лист 2',sheet_format:'A4',test_mode:true};
+  const makeRequest=(args=parameters)=>({id:'add_subsequent_drawing_sheet',operation_id:randomUUID(),
+    document_id:'doc-1',expected_revision:0,args});
+  const regular=await f.create();
+  await assert.rejects(regular.tool('tflex_run',makeRequest()),/RESEARCH_MODE_REQUIRED/);
+  const older=await f.create({TFLEX_RESEARCH_MODE:'1'});
+  await older.tool('tflex_connect',{process_id:process.pid});
+  await assert.rejects(older.tool('tflex_run',makeRequest()),/BRIDGE_UPDATE_REQUIRED/);
+  await older.tool('tflex_disconnect');
+
+  f.state.subsequentDrawingSheetCandidate=true;
+  const research=await f.create({TFLEX_RESEARCH_MODE:'1'});
+  await research.tool('tflex_connect',{process_id:process.pid});
+  await assert.rejects(research.tool('tflex_run',makeRequest()),/DRAWING_FRAME_TEMPLATE_UNAVAILABLE/);
+  await assert.rejects(research.tool('tflex_run',makeRequest({...parameters,frame_template_path:first})),/unknown field/);
+  assert.equal(f.state.mutations,0);
+
+  await writeFile(subsequent,'subsequent template');
+  const resolved=await research.tool('tflex_resolve_drawing_frame',{sheet_role:'subsequent'});
+  assert.equal(resolved.available,false);
+  assert.equal(resolved.research_operation,'add_subsequent_drawing_sheet');
+  const conflict=await research.tool('tflex_resolve_drawing_frame',{sheet_role:'subsequent',required_standard:'ГОСТ Р 2.104-2023'});
+  assert.equal(conflict.research_operation,undefined);
+  const request=makeRequest();
+  assert.equal((await research.tool('tflex_run',request)).status,'succeeded');
+  assert.deepEqual(f.state.requests.find(row=>row.action==='run').args,{...parameters,frame_template_path:subsequent});
+  await rm(subsequent);
+  assert.equal((await research.tool('tflex_run',request)).status,'succeeded');
+  assert.equal(f.state.mutations,1);
+});
+
+test('absolute roughness mutation requires a source, test mode and a capable bridge', async t => {
+  const f=await fixture(t);
+  const createInput=(args={})=>({id:'add_roughness_absolute',operation_id:randomUUID(),document_id:'doc-1',expected_revision:0,
+    args:{page_name:'Лист 1',x_mm:20,y_mm:30,ra:'1,6',source:'учебный паспорт / поле Ra',test_mode:true,...args}});
+  const regular=await f.create();
+  await assert.rejects(regular.tool('tflex_run',createInput()),/RESEARCH_MODE_REQUIRED/);
+  const older=await f.create({TFLEX_RESEARCH_MODE:'1'});
+  await older.tool('tflex_connect',{process_id:process.pid});
+  await assert.rejects(older.tool('tflex_run',createInput()),/BRIDGE_UPDATE_REQUIRED/);
+  await older.tool('tflex_disconnect');
+
+  f.state.roughnessAbsoluteCandidate=true;
+  const research=await f.create({TFLEX_RESEARCH_MODE:'1'});
+  await research.tool('tflex_connect',{process_id:process.pid});
+  for(const input of [{test_mode:false},{ra:'0'},{ra:'1e-3'},{source:' '}])
+    await assert.rejects(research.tool('tflex_run',createInput(input)));
+  assert.equal(f.state.mutations,0);
+  const request=createInput();
+  assert.equal((await research.tool('tflex_run',request)).status,'succeeded');
+  assert.deepEqual(f.state.requests.find(row=>row.action==='run').args,request.args);
+  assert.equal(f.state.mutations,1);
+});
+
+test('technical annotation candidate requires research mode and an explicit capable sheet', async t => {
+  const f=await fixture(t);
+  const name='tflex_inspect_technical_annotations';
+  const regular=await f.create();
+  await assert.rejects(regular.tool(name,{page_name:'Лист 1'}),/RESEARCH_MODE_REQUIRED/);
+
+  const older=await f.create({TFLEX_RESEARCH_MODE:'1'});
+  await older.tool('tflex_connect',{process_id:process.pid});
+  await assert.rejects(older.tool(name,{page_name:'Лист 1'}),/BRIDGE_UPDATE_REQUIRED/);
+  await older.tool('tflex_disconnect');
+
+  f.state.technicalAnnotationsInspectionCandidate=true;
+  const research=await f.create({TFLEX_RESEARCH_MODE:'1'});
+  await research.tool('tflex_connect',{process_id:process.pid});
+  await assert.rejects(research.tool(name,{page_name:'  '}),/page_name is required/);
+  const result=await research.tool(name,{page_name:'Лист 1',action:'run'});
+  assert.equal(result.verification_status,'unverified');
+  assert.equal(result.page.name,'Лист 1');
+  assert.ok(result.unverified.includes('attachment_targets_and_scope'));
+  assert.equal(f.state.requests.filter(row=>row.action==='inspect_technical_annotations').length,1);
+  assert.equal(f.state.mutations,0);
+});
+
 test('drawing PDF export and frame inspection forward the selected sheet', async t => {
   const f = await fixture(t), c = await f.create();
   await c.tool('tflex_connect', {process_id: process.pid});
@@ -122,6 +215,31 @@ test('drawing PDF export and frame inspection forward the selected sheet', async
   await c.tool('tflex_drawing_frame_info', {page_name:'Лист 1'});
   assert.ok(f.state.requests.some(x=>x.action==='export_drawing_pdf'&&x.page_name==='Лист 1'&&x.path==='C:/test/drawing.pdf'));
   assert.ok(f.state.requests.some(x=>x.action==='drawing_frame_info'&&x.page_name==='Лист 1'));
+});
+
+test('offline drawing candidates and checks are available through MCP without a CAD session', async t => {
+  const f=await fixture(t), client=await f.create();
+  const {recipes}=await client.tool('tflex_get_drawing_recipes',{});
+  assert.equal(recipes.length,14);
+  assert.equal(new Set(recipes.map(row=>row.id)).size,14);
+  assert.deepEqual(recipes.flatMap(row=>row.tasks).sort((a,b)=>a-b),Array.from({length:14},(_,i)=>i+1));
+  const {recipe}=await client.tool('tflex_get_drawing_recipes',{id:'eskd-simple-drawing-acceptance'});
+  assert.equal(recipe.status,'candidate');
+  assert.equal(recipe.executable,false);
+  const profile=await client.tool('tflex_select_eskd_profile',{country:'RU',issueDate:'2026-11-19'});
+  assert.equal(profile.releaseReady,false);
+  const plan=await client.tool('tflex_plan_drawing_views',{part_class:'cylinder',axis:'Z',features:['required_end_view']});
+  assert.ok(plan.views.some(view=>view.role==='end'));
+  const layout=await client.tool('tflex_reconcile_drawing_layout',{sheet:[0,0,210,297]});
+  assert.equal(layout.status,'unverified');
+  assert.equal(layout.candidate_overlaps.length,0);
+  const dimensions=await client.tool('tflex_check_drawing_dimensions',{specifications:[]});
+  assert.equal(dimensions.cad_verified,false);
+  const leader=await client.tool('tflex_check_drawing_leader_text',{text:'2 отв.',update_mode:'literal'});
+  assert.equal(leader.automatic_update,'no');
+  const trace=await client.tool('tflex_check_flange_section_trace',{center_mm:[0,0],trace_mm:[[0,60],[0,0],[-30,-30]]});
+  assert.equal(trace.trace_candidate,'unverified');
+  assert.equal(f.state.requests.length,0);
 });
 
 test('independent drawing requirements remain open when a listed feature has no source or review', async t => {
@@ -336,6 +454,38 @@ test('end-view linear dimensions require research mode and version 17 and preser
   assert.deepEqual(forwarded.args,args);
 });
 
+test('adding an end leader requires research mode and version 26 with a pinned document', async t => {
+  const f=await fixture(t);
+  const end_leader={diameter_mm:38,center_x_mm:0,center_y_mm:0,text:'test',angle_deg:30,offset_x_mm:5,offset_y_mm:6};
+  const request={id:'add_end_leader',operation_id:randomUUID(),document_id:'doc-1',expected_revision:0,args:{end_leader}};
+  const normal=await f.create({TFLEX_RESEARCH_MODE:'0'});
+  await assert.rejects(normal.tool('tflex_run',request),/RESEARCH_MODE_REQUIRED/);
+  const research=await f.create({TFLEX_RESEARCH_MODE:'1'});
+  await assert.rejects(research.tool('tflex_run',request),/NOT_CONNECTED/);
+  f.state.drawingAnnotationsVersion=25;
+  await research.tool('tflex_connect',{process_id:process.pid});
+  await assert.rejects(research.tool('tflex_run',request),/BRIDGE_UPDATE_REQUIRED/);
+  assert.equal(f.state.requests.some(row=>row.action==='run'),false);
+  await research.tool('tflex_disconnect');
+  f.state.drawingAnnotationsVersion=26;
+  await research.tool('tflex_connect',{process_id:process.pid});
+  await assert.rejects(research.tool('tflex_run',{...request,operation_id:'bad'}),/UUID/);
+  await assert.rejects(research.tool('tflex_run',{...request,operation_id:randomUUID(),args:{end_leader:{...end_leader,extra:true}}}),/unknown field/);
+  for(const pin of [{document_id:'another-doc'},{expected_revision:1}]) {
+    const result=await research.request('tools/call',{name:'tflex_run',arguments:{...request,...pin,operation_id:randomUUID()}});
+    assert.equal(result.isError,true);
+    assert.equal(payload(result).error.code,'REVISION_MISMATCH');
+  }
+  assert.equal(f.state.mutations,0);
+  assert.equal((await research.tool('tflex_run',request)).status,'succeeded');
+  assert.equal((await research.tool('tflex_run',request)).status,'succeeded');
+  assert.equal(f.state.mutations,1);
+  const forwarded=f.state.requests.find(row=>row.operation_id===request.operation_id);
+  assert.equal(forwarded.document_id,request.document_id);
+  assert.equal(forwarded.expected_revision,request.expected_revision);
+  assert.deepEqual(forwarded.args,request.args);
+});
+
 test('flange drawing forwards leader arrow diagnostics and keeps unknown fields on success', async t => {
   const f = await fixture(t), client = await f.create({TFLEX_RESEARCH_MODE: '1'});
   f.state.drawingAnnotationsVersion = 22;
@@ -497,6 +647,14 @@ test('test bore mutation requires research mode and explicit support from the co
   assert.equal((await research.tool('tflex_run', request)).status, 'succeeded');
   assert.deepEqual(f.state.requests.find(row => row.operation_id === request.operation_id).args, request.args);
   assert.equal(f.state.mutations, 1);
+  const plate = {...request, operation_id: randomUUID(), expected_revision: 1, args: {...request.args, target_ref: {...request.args.target_ref, revision: 1}, tool_ref: {...request.args.tool_ref, revision: 1}, stock_shape: 'plate'}};
+  await assert.rejects(research.tool('tflex_run', plate), /BRIDGE_UPDATE_REQUIRED/);
+  assert.equal(f.state.mutations, 1);
+  await research.tool('tflex_disconnect');
+  f.state.testResizePlateBoreCandidate = true;
+  await research.tool('tflex_connect', {process_id: process.pid});
+  assert.equal((await research.tool('tflex_run', plate)).status, 'succeeded');
+  assert.equal(f.state.mutations, 2);
 });
 
 test('same UUID replays once and conflicting request does not execute', async t => {
@@ -518,7 +676,7 @@ test('ping remains available while a CAD mutation is in flight', async t => {
   assert.ok(Date.now() - begun < 200, 'ping waited for CAD'); await operation;
 });
 
-test('timeout blocks new mutations until status resolves original result', async t => {
+test('timeout blocks new mutations until reconcile confirms the journal and pinned document', async t => {
   const f = await fixture(t, 80); const c = await f.create();
   await c.tool('tflex_connect', { process_id: process.pid }); f.state.delay = 200;
   const original = { id: 'create_document', args: {}, operation_id: randomUUID() };
@@ -528,9 +686,36 @@ test('timeout blocks new mutations until status resolves original result', async
   assert.equal(next.isError, true); assert.equal(f.state.mutations, 1);
   const status = await c.tool('tflex_operation_status', { operation_id: original.operation_id });
   assert.equal(status.status, 'succeeded');
+  assert.equal(status.reconcile_required, true);
   f.state.delay = 0;
+  const checkNext = () => c.request('tools/call', {
+    name: 'tflex_run', arguments: { ...original, operation_id: randomUUID() }
+  });
+  assert.equal((await checkNext()).isError, true);
+  f.state.reconcileDocumentId = 'another-document';
+  const wrong = await c.tool('tflex_operation_reconcile', { operation_id: original.operation_id });
+  assert.equal(wrong.mutation_unblocked, false);
+  assert.equal((await checkNext()).isError, true);
+  f.state.reconcileDocumentId = 'doc-1';
+  const resolved = await c.tool('tflex_operation_reconcile', { operation_id: original.operation_id });
+  assert.equal(resolved.mutation_unblocked, true);
   await c.tool('tflex_run', { ...original, operation_id: randomUUID() });
   assert.equal(f.state.mutations, 2);
+});
+
+test('connect rejects different native process lifetime and releases local ownership', async t => {
+  const f = await fixture(t); const c = await f.create();
+  f.state.connectInstanceId = 'reused-pid-with-another-lifetime';
+  const bad = await c.request('tools/call', { name: 'tflex_connect', arguments: { process_id: process.pid } });
+  assert.equal(bad.isError, true);
+  assert.match(JSON.stringify(bad), /STALE_INSTANCE/);
+  const blocked = await c.request('tools/call', { name: 'tflex_run', arguments: {
+    id: 'create_document', args: {}, operation_id: randomUUID()
+  } });
+  assert.equal(blocked.isError, true);
+  assert.equal(f.state.mutations, 0);
+  f.state.connectInstanceId = undefined;
+  assert.equal((await c.tool('tflex_connect', { process_id: process.pid })).instance_id, 'test-instance');
 });
 
 test('Node restart reuses owned session and recorded result without rebuilding', async t => {

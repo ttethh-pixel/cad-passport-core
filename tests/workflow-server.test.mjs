@@ -117,7 +117,9 @@ test('unknown child recovery reports partial workflow without resuming remaining
   f.state.delay = 200;
   const initial = payload(await f.c.request('tools/call', { name: 'tflex_run', arguments: f.request }));
   assert.equal(initial.status, 'outcome_unknown');
-  const recovered = payload(await f.c.request('tools/call', { name: 'tflex_operation_status', arguments: { operation_id: f.request.operation_id } }));
+  const pending = payload(await f.c.request('tools/call', { name: 'tflex_operation_status', arguments: { operation_id: f.request.operation_id } }));
+  assert.equal(pending.status, 'outcome_unknown');
+  const recovered = payload(await f.c.request('tools/call', { name: 'tflex_operation_reconcile', arguments: { operation_id: f.request.operation_id } }));
   assert.equal(recovered.status, 'partial');
   assert.equal(f.state.mutations.length, 1, 'recovery must not execute remaining workflow steps');
   assert.ok(recovered.children.every(child => typeof child === 'string'), 'children must remain UUIDs after reconciliation');

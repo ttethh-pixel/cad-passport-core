@@ -136,3 +136,45 @@ test('caller-supplied confirmation flags cannot alter or appear in a report', ()
     assert.equal(report.complete_for_listed_requirements, false);
   }
 });
+
+test('input context, geometry links and explicit units survive a ready checklist', () => {
+  const context = {model:'session 8, document 3, revision 5', text:'Выполнить чертёж', image:'drawing.png',
+    passport:'passport revision 2', specification:'spec rev 1', constraints:{format:'A4', scale:'1:2', sheet_count:1, required_content:['вид', 'разрез']}};
+  const report = checkDrawingRequirements({context, requirements:[{...outer, value:40, quantity:'length', feature_ids:['outer'], confidence:0.95}], reviews:[outerReview]});
+  assert.deepEqual(report.context, context);
+  assert.equal(report.entries[0].unit, 'mm');
+  assert.deepEqual(report.entries[0].feature_ids, ['outer']);
+  assert.equal(report.complete_for_listed_requirements, true);
+  assert.match(report.completeness, /independent review/);
+  assert.equal(checkDrawingRequirements({requirements:[{...outer, quantity:'angle', unit:'rad'}], reviews:[outerReview]}).entries[0].unit, 'rad');
+});
+
+test('conflicts, proposals and template material are collected into one clarification request', () => {
+  const report = checkDrawingRequirements({requirements:[
+    {...outer, value:40, sources:[{...outer.source, value:42}]},
+    {...bore, status:'proposed'},
+    {...material, source:{kind:'template_auto', reference:'Шаблон', locator:'Материал'}}
+  ], reviews:[outerReview, {id:'bore', state:'checked', evidence:'Лист'}, {id:'material', state:'checked', evidence:'Поле'}]});
+  assert.deepEqual(report.entries.map(item => item.confirmed), [false,false,false]);
+  assert.deepEqual(report.issues.map(item => item.reason), ['source_conflict','proposed','unconfirmed_template_value']);
+  assert.equal(report.clarification_request.questions.length, 3);
+  assert.equal(report.complete_for_listed_requirements, false);
+});
+
+test('manufacturing records retain source, standard and general or local applicability', () => {
+  const standard = {designation:'ГОСТ пример', edition:'2023', clause:'1.2', source:'профиль'};
+  const source = {kind:'approved_specification', reference:'Спецификация 2', locator:'п. 4'};
+  const requirements = [
+    {id:'roughness',kind:'manufacturing',category:'roughness',description:'Общая шероховатость',value:'Ra 3,2',source,standard,application:{scope:'general'}},
+    {id:'datum',kind:'tolerance',category:'datum',description:'База А',value:'A',source,standard,application:{scope:'local',target:'face-7'}},
+    {id:'mass',kind:'manufacturing',category:'mass',description:'Масса',value:5,source:{kind:'template_auto',reference:'рамка',locator:'масса'},standard,application:{scope:'general'}},
+    {id:'material',kind:'manufacturing',category:'material',description:'Материал',application:{scope:'local'},standard:{designation:'ГОСТ пример'}}
+  ];
+  const reviews = requirements.map(item => ({id:item.id,state:'checked',evidence:'осмотр'}));
+  const report = checkDrawingRequirements({requirements,reviews});
+  assert.deepEqual(report.entries[1].application, {scope:'local',target:'face-7'});
+  assert.deepEqual(report.entries[0].standard, standard);
+  assert.deepEqual(report.entries.map(entry => entry.confirmed), [true,true,false,false]);
+  assert.deepEqual(report.issues.map(issue => issue.reason), ['unconfirmed_template_value','missing_value','missing_application','missing_standard','missing_source']);
+  assert.throws(() => checkDrawingRequirements({requirements:[{...requirements[0],kind:'nominal_geometry'}]}), /Invalid requirement details/);
+});

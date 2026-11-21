@@ -19,6 +19,10 @@ export async function inspectInstanceJournal(dataDirectory, { instance_id, opera
       let row;
       try { row = JSON.parse(lines[i]); }
       catch { warnings.push(filename + ': unreadable record at line ' + (i + 1)); continue; }
+      if (!row || typeof row !== 'object' || Array.isArray(row)) {
+        warnings.push(filename + ': unreadable record at line ' + (i + 1));
+        continue;
+      }
       if (row.operation_id === operation_id) latest = row;
     }
     if (latest) evidence.push({ source: filename, persisted_status: latest.status, time: latest.time,
@@ -29,7 +33,8 @@ export async function inspectInstanceJournal(dataDirectory, { instance_id, opera
   const native = evidence.find(row => row.source === 'operations.jsonl');
   const row = native || evidence[0];
   const terminal = new Set(['succeeded', 'failed', 'verification_failed', 'committed_unverified', 'cancelled']);
-  const status = !row ? 'not_found' : warnings.some(x => x.includes('unreadable')) || !terminal.has(row.persisted_status) ? 'outcome_unknown' : row.persisted_status;
+  const damaged = warnings.some(x => x.includes('unreadable'));
+  const status = damaged ? 'outcome_unknown' : !row ? 'not_found' : !native || !terminal.has(row.persisted_status) ? 'outcome_unknown' : row.persisted_status;
   return { status, instance_id, operation_id, evidence, warnings, observation: 'persisted_journal_only',
     process_lifetime_verified: false, model_reconciled: false, retry_allowed: false,
     next_action: status === 'outcome_unknown' ? 'Do not repeat. Reconcile the same process lifetime if available; otherwise retain unknown outcome and inspect saved artifacts.' : 'Persisted outcome only. Inspect the current model separately before continuing construction.' };

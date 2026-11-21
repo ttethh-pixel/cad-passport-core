@@ -1,13 +1,12 @@
-import { execFile } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
 import { mkdir, open, readFile, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { promisify } from 'node:util';
 import { McpClient, payload } from '../tests/mcp-client.mjs';
 import { checkBushingHatch } from './bushing-hatch-oracle.mjs';
+import {checkDrawingPdfInspector,measureDrawingPdfPage} from './drawing-pdf-page.mjs';
 
-const usage = 'Usage: node scripts/probe-square-plate-section.mjs <build-pid> <reopen-pid> <output-directory> <A3-frame.grb> [--try-width] [--try-end-width]';
+const usage = 'Usage: node scripts/probe-square-plate-section.mjs <build-pid> <reopen-pid> <output-directory> <A3-frame.grb> [--try-width] [--try-end-width] [--resize-bore]';
 const plan = {
   body: 'Centered 40 × 40 × 20 mm block with a centered Ø20 through bore along world Z',
   end_view: 'BottomProjection along Z; four 40 mm edges and a centered Ø20 circle',
@@ -15,7 +14,9 @@ const plan = {
   hatch: 'Exactly two 20 × 10 mm rectangular contours in section coordinates, at y=-20…-10 and y=10…20, at scale 1:1',
   dimensions: 'Native linked Ø20 on the end view and thickness 20 on the section. --try-width adds section width 40; --try-end-width adds the independent end-view width 40.',
   sheet: 'A3 landscape, 420 × 297 mm, first-sheet title block, scale 1:1, automatic mass hidden',
-  persistence: 'Save the dimensioned baseline before testing width 40. Save the result to a separate GRB, close it in the build CAD, and independently reopen and regenerate in a second CAD lifetime',
+  persistence: 'Save the dimensioned baseline before testing width 40. Save and close the result; the default mode independently reopens in a second CAD lifetime, while --resize-bore reopens within the same owned session.',
+  bridge_hash: 'When TFLEX_EXPECTED_BRIDGE_SHA256 is set, each connected CAD process must report this exact SHA-256 digest.',
+  resize: '--resize-bore requires equal build and reopen PIDs and keeps one CAD session for owned-document reopening after the Ø20 to Ø24 change. Without it, the PIDs must differ.',
   unknowns: [
     'The second independent 40 mm dimension on the end view is experimental and is only attempted with --try-end-width.',
     'Section endpoint ordering is determined by CAD. A width selector may be rejected even when both source outlines are unique. An unproven 2D rollback stops the run.',
@@ -28,11 +29,11 @@ const boreName = 'Учебная плита — сквозное отверст�
 const frameFields = {designation: 'УЧ.003', title: 'Плита учебная', scale: '1:1', format: 'A3',
   sheet_number: 1, sheet_count: 1, suppress_auto_mass: true};
 const size = [40, 40, 20];
-const volume = 40 * 40 * 20 - Math.PI * 10 ** 2 * 20;
+const plateVolume = diameter => 40 * 40 * 20 - Math.PI * (diameter / 2) ** 2 * 20;
+const volume = plateVolume(20);
 const tolerance = 0.001;
 const linePadding = 0.6;
 const server = fileURLToPath(new URL('../mcp/engineer-server.mjs', import.meta.url));
-const execute = promisify(execFile);
 
 function check(condition, message) {
   if (!condition) throw new Error(message);
@@ -59,7 +60,7 @@ function matchingContours(view, type, x, y, width, height) {
     spans(contour.bounds, 0, x, width) && spans(contour.bounds, 1, y, height));
 }
 
-function checkViews(evidence) {
+function checkViews(evidence, diameter = 20, staleDiameter) {
   const views = evidence?.views;
   check(views?.length === 2, 'Expected two native drawing projections');
   const end = views.find(view => view.role === 'end_view');
@@ -75,20 +76,22 @@ function checkViews(evidence) {
     `Missing visible drawing view for ${view.role}`);
   }
   check(evidence.drawing_views.length === 2, 'Expected exactly two displayed drawing views');
-  check(matchingContours(end, 'Circle', 0, 0, 20, 20).length === 1, 'Expected one centered Ø20 projected circle');
+  check(matchingContours(end, 'Circle', 0, 0, diameter, diameter).length === 1, `Expected one centered Ø${diameter} projected circle`);
+  if (staleDiameter !== undefined) check(matchingContours(end, 'Circle', 0, 0, staleDiameter, staleDiameter).length === 0, 'Old bore circle survived regeneration');
   for (const y of [-20, 20]) {
     check(matchingContours(end, 'Line', 0, y, 40, 0).length === 1, `Missing 40 mm end edge at y=${y}`);
   }
   for (const x of [-20, 20]) {
     check(matchingContours(end, 'Line', x, 0, 0, 40).length === 1, `Missing 40 mm end edge at x=${x}`);
   }
-  for (const y of [-20, -10, 10, 20]) {
+  for (const y of [-20, -diameter / 2, diameter / 2, 20]) {
     check(matchingContours(section, 'Line', 0, y, 20, 0).length === 1,
       `Missing unique 20 mm section edge at y=${y}`);
   }
-  // This centered cut has the same two material rectangles as the bore oracle's 1:1 case.
-  const hatch = checkBushingHatch(section.area_geometry_candidate, 20, 1);
-  check(hatch.area_count === section.areas && near(hatch.total_area_mm2, 400, 0.1), 'Section hatch area disagrees with the geometric check');
+  if (staleDiameter !== undefined) for (const y of [-staleDiameter / 2, staleDiameter / 2])
+    check(matchingContours(section, 'Line', 0, y, 20, 0).length === 0, 'Old bore section edge survived regeneration');
+  const hatch = checkBushingHatch(section.area_geometry_candidate, diameter, 1);
+  check(hatch.area_count === section.areas && near(hatch.total_area_mm2, 20 * (40 - diameter), 0.1), 'Section hatch area disagrees with the geometric check');
   return {end, section, hatch};
 }
 
@@ -107,9 +110,9 @@ function checkSameContours(before, after) {
   }
 }
 
-function checkDimensions(evidence, views, widthCreated, endWidthCreated) {
+function checkDimensions(evidence, views, widthCreated, endWidthCreated, diameter = 20) {
   const expected = [
-    {label: 'Ø20', view: views.end, type: 'CircularDimension', value: 20, links: 1},
+    {label: `Ø${diameter}`, view: views.end, type: 'CircularDimension', value: diameter, links: 1},
     {label: 'thickness 20', view: views.section, type: 'LinearDimension', value: 20, links: 1},
   ];
   if (widthCreated) expected.push({label: 'width 40', view: views.section, type: 'LinearDimension', value: 40, links: 2});
@@ -134,14 +137,7 @@ async function fileEvidence(file) {
 }
 
 async function pdfEvidence(file) {
-  const {stdout} = await execute('pdfinfo', ['-box', file], {timeout: 10000, windowsHide: true});
-  const pages = Number(stdout.match(/^Pages:\s+(\d+)/m)?.[1]);
-  const box = stdout.match(/^MediaBox:\s+(-?\d+(?:\.\d+)?)\s+(-?\d+(?:\.\d+)?)\s+(-?\d+(?:\.\d+)?)\s+(-?\d+(?:\.\d+)?)/m);
-  check(pages === 1 && box, 'Expected a single PDF page with a readable MediaBox');
-  const [left, bottom, right, top] = box.slice(1).map(Number);
-  const dimensions = [(right - left) * 25.4 / 72, (top - bottom) * 25.4 / 72];
-  check(near(dimensions[0], 420, 0.1) && near(dimensions[1], 297, 0.1), 'PDF page is not A3 landscape');
-  return {...await fileEvidence(file), pages, size_mm: dimensions};
+  return {...await fileEvidence(file),...await measureDrawingPdfPage(file,'A3')};
 }
 
 async function main(args) {
@@ -152,13 +148,16 @@ async function main(args) {
   }
   const [buildPidText, reopenPidText, outputDirectory, frameArg, ...flags] = args;
   const tryWidth = flags.includes('--try-width'), tryEndWidth = flags.includes('--try-end-width');
+  const resizeBore = flags.includes('--resize-bore');
+  const expectedBridgeSha256 = process.env.TFLEX_EXPECTED_BRIDGE_SHA256;
+  if (expectedBridgeSha256 !== undefined) check(/^[0-9a-fA-F]{64}$/.test(expectedBridgeSha256), 'TFLEX_EXPECTED_BRIDGE_SHA256 must be a SHA-256 hex digest');
   const buildPid = Number(buildPidText);
   const reopenPid = Number(reopenPidText);
-  check(flags.every(flag=>['--try-width','--try-end-width'].includes(flag))&&new Set(flags).size===flags.length && Number.isSafeInteger(buildPid) && buildPid > 0 && Number.isSafeInteger(reopenPid) &&
-    reopenPid > 0 && buildPid !== reopenPid && outputDirectory && frameArg, usage);
+  check(flags.every(flag=>['--try-width','--try-end-width','--resize-bore'].includes(flag))&&new Set(flags).size===flags.length && Number.isSafeInteger(buildPid) && buildPid > 0 && Number.isSafeInteger(reopenPid) &&
+    reopenPid > 0 && (resizeBore ? buildPid === reopenPid : buildPid !== reopenPid) && outputDirectory && frameArg, usage);
   const frame = path.resolve(frameArg);
   check(path.extname(frame).toLowerCase() === '.grb' && (await stat(frame)).isFile(), 'Expected an installed A3 GRB frame');
-  await execute('pdfinfo', ['-v'], {timeout: 10000, windowsHide: true});
+  await checkDrawingPdfInspector();
 
   const runId = randomUUID();
   const directory = path.resolve(outputDirectory, `square-plate-section-${runId}`);
@@ -166,6 +165,7 @@ async function main(args) {
   await mkdir(directory);
   const file = path.join(directory, 'plate.grb');
   const baseline = path.join(directory, 'plate-baseline.grb');
+  const reopenedFile = path.join(directory, 'plate-reopened.grb');
   const journal = path.join(directory, 'journal.jsonl');
   const summaryFile = path.join(directory, 'summary.json');
   const journalFile = await open(journal, 'ax');
@@ -192,15 +192,19 @@ async function main(args) {
     return result;
   }
 
-  async function connect(identity) {
+  async function connect(identity, requireResize = false) {
     const result = await call('tflex_connect', {process_id: identity.pid});
     check(result.pid === identity.pid && result.instance_id === identity.instance_id,
       `CAD lifetime differs from discovery for PID ${identity.pid}`);
     instance = result.instance_id;
+    if (expectedBridgeSha256 !== undefined) check(typeof result.versions?.bridge_sha256 === 'string' &&
+      result.versions.bridge_sha256.toLowerCase() === expectedBridgeSha256.toLowerCase(),
+    `Installed bridge hash differs from TFLEX_EXPECTED_BRIDGE_SHA256 for PID ${identity.pid}`);
     check(Array.isArray(result.documents) && result.documents.length === 0,
       `Dedicated CAD PID ${identity.pid} must have no open documents at connection`);
     check(result.drawing_annotations_version >= 17 && result.drawing_end_diameter_candidate === true &&
       result.drawing_area_geometry_candidate === true, 'Installed bridge lacks the required drawing and hatch diagnostics');
+    if (requireResize) check(result.test_resize_plate_bore_candidate === true, 'Installed bridge lacks the plate bore resize candidate');
   }
 
   function checkSnapshot(snapshot) {
@@ -232,19 +236,22 @@ async function main(args) {
     return result;
   }
 
-  async function inspectPlate() {
+  async function inspectPlate(diameter = 20) {
     const {measurement, context: snapshot} = await call('tflex_measure');
     checkSnapshot(snapshot);
-    check(measurement.valid && measurement.body_count === 1 && near(measurement.volume_mm3, volume) &&
+    check(measurement.valid && measurement.body_count === 1 && near(measurement.volume_mm3, plateVolume(diameter)) &&
       sameVector(measurement.size_mm, size) && sameVector(measurement.min_mm, [-20, -20, -10]) &&
       sameVector(measurement.max_mm, [20, 20, 10]), 'The single plate solid, volume or world bounds differ');
     const top = snapshot.operations.filter(operation => operation.top_level);
     check(top.length === 1 && top[0].name === boreName && top[0].type === 'BooleanOperation',
       'Expected a single top-level through-hole Boolean');
+    const cutters = snapshot.operations.filter(operation => !operation.top_level && operation.type === 'Cylinder' && operation.name === `${boreName}_tool`);
+    check(cutters.length === 1, 'Expected one dependent bore cutter');
+    const radius = diameter / 2;
     const {matched_count} = await call('tflex_list_faces', {target_ref: top[0].ref, surface_type: 'CylinderSurface',
-      bounds: {min_mm: [-10, -10, -10], max_mm: [10, 10, 10], tolerance_mm: tolerance}});
-    check(matched_count === 1, 'Expected one Ø20 cylindrical bore wall spanning the two faces');
-    return {measurement, cylindrical_face_count: matched_count};
+      bounds: {min_mm: [-radius, -radius, -10], max_mm: [radius, radius, 10], tolerance_mm: tolerance}});
+    check(matched_count === 1, `Expected one Ø${diameter} cylindrical bore wall spanning the two faces`);
+    return {measurement, cylindrical_face_count: matched_count, target_ref: top[0].ref, tool_ref: cutters[0].ref};
   }
 
   async function checkFrame() {
@@ -264,13 +271,13 @@ async function main(args) {
     return {...expected, $massa: mass, $mass_auto: automaticMass, massa_autovis: automaticMassVisibility};
   }
 
-  async function readDrawing(initial, widthCreated, endWidthCreated=false) {
+  async function readDrawing(initial, widthCreated, endWidthCreated=false, diameter=20, staleDiameter) {
     const {drawing_evidence: evidence} = await run('regenerate_flange_drawing');
     check(evidence?.regenerated === true, 'Native regeneration was not confirmed');
-    const views = checkViews(evidence);
-    checkSameContours(initial, views);
-    const dimensions = checkDimensions(evidence, views, widthCreated, endWidthCreated);
-    return {hatch: views.hatch, dimensions, frame: await checkFrame()};
+    const views = checkViews(evidence, diameter, staleDiameter);
+    if (initial) checkSameContours(initial, views);
+    const dimensions = checkDimensions(evidence, views, widthCreated, endWidthCreated, diameter);
+    return {views, hatch: views.hatch, dimensions, frame: await checkFrame()};
   }
 
   async function exportSheet(phase) {
@@ -282,18 +289,23 @@ async function main(args) {
   }
 
   try {
-    await record({phase: 'plan', runId, buildPid, reopenPid, frame, directory, tryWidth, plan});
+    await record({phase: 'plan', runId, buildPid, reopenPid, frame, directory, tryWidth, tryEndWidth, resizeBore, plan});
     client = new McpClient(server, {env: {TFLEX_RESEARCH_MODE: '1'}});
     await client.initialize();
     const {instances} = await call('tflex_discover_instances');
     const build = instances.find(item => item.pid === buildPid && item.reachable);
+    const expectedInstance=process.env.TFLEX_EXPECTED_INSTANCE_ID;
+    if(expectedInstance)check(build?.instance_id===expectedInstance,'Expected CAD lifetime differs from discovery');
     const reopen = instances.find(item => item.pid === reopenPid && item.reachable);
-    check(build?.instance_id && reopen?.instance_id && build.instance_id !== reopen.instance_id,
-      'Both dedicated CAD lifetimes must be reachable');
-    await connect(reopen);
-    await call('tflex_disconnect');
-    instance = null;
-    await connect(build);
+    check(build?.instance_id && reopen?.instance_id &&
+      (resizeBore ? build.instance_id === reopen.instance_id : build.instance_id !== reopen.instance_id),
+    resizeBore ? 'The dedicated CAD lifetime must be reachable for both phases' : 'Both dedicated CAD lifetimes must be reachable');
+    if (!resizeBore) {
+      await connect(reopen);
+      await call('tflex_disconnect');
+      instance = null;
+    }
+    await connect(build, resizeBore);
 
     await run('create_document');
     await run('activate_test_document');
@@ -329,27 +341,71 @@ async function main(args) {
       endWidthAttempt={operation_id:result.operation_id,status:'created'};
     }
     const before = await readDrawing(initial, tryWidth, tryEndWidth);
+    const initialFile=path.join(directory,'plate-initial-dimensioned.grb');
+    await run('save_document',{path:initialFile});
+    const initialSaved=await fileEvidence(initialFile);
+    await record({phase:'initial_saved',...initialSaved});
     const createdExports = await exportSheet('created');
+    let resize = {status: 'not_tested'};
+    let finalDrawing = before;
+    if (resizeBore) {
+      const beforeModel = await inspectPlate(20); // Fresh references at the current document revision.
+      const result = await run('test_resize_through_bore', {stock_shape: 'plate', target_ref: beforeModel.target_ref,
+        tool_ref: beforeModel.tool_ref, diameter_mm: 24, expected: {body_count: 1, size_mm: size,
+          volume_mm3: plateVolume(24), volume_delta_mm3: plateVolume(24) - plateVolume(20)}});
+      const evidence = result.test_bore_evidence;
+      check(evidence?.stock_shape === 'plate', 'Missing plate resize evidence');
+      for (const phase of ['before', 'before_commit', 'after_commit']) {
+        const expected = plateVolume(phase === 'before' ? 20 : 24);
+        const item = evidence[phase];
+        check(near(item?.volume_mm3, expected) && near(item?.expected_volume_mm3, expected) &&
+          Array.isArray(item?.bore_walls) && item.bore_walls.length === 1, `Incomplete bore evidence: ${phase}`);
+      }
+      for (const phase of ['stock', 'cutter_before', 'cutter_before_commit', 'stock_before_commit', 'cutter_after_commit', 'stock_after_commit'])
+        check(evidence[phase] && Number.isFinite(evidence[phase].expected_volume_mm3), `Missing resize evidence: ${phase}`);
+      check(result.created_ref?.id === beforeModel.target_ref.id && result.created_ref.document_id === beforeModel.target_ref.document_id,
+        'Resize did not confirm the original Boolean');
+      const afterModel = await inspectPlate(24);
+      check(afterModel.target_ref.id === beforeModel.target_ref.id && afterModel.tool_ref.id === beforeModel.tool_ref.id,
+        'Resize replaced the Boolean or cutter');
+      finalDrawing = await readDrawing(null, tryWidth, tryEndWidth, 24, 20);
+      const updatedExports = await exportSheet('updated');
+      resize = {status: 'checked', operation_id: result.operation_id, evidence, before_model: beforeModel, after_model: afterModel,
+        drawing: finalDrawing, exports: updatedExports, dimension_identity_associativity: 'unverified: evidence does not establish persistent dimension object identity'};
+      await record({phase: 'resize_checked', resize});
+    }
     await run('save_document', {path: file});
     const saved = await fileEvidence(file);
     check((await fileEvidence(baseline)).sha256 === baselineSaved.sha256, 'Width trial changed the baseline GRB');
     await record({phase: 'saved', ...saved});
     await run('close_test_document');
-    await call('tflex_disconnect');
-    instance = null;
-    context = null;
-
-    await connect(reopen);
+    if (!resizeBore) {
+      await call('tflex_disconnect');
+      instance = null;
+      context = null;
+      await connect(reopen);
+    }
     await run('open_document', {path: file});
-    const reopenedModel = await inspectPlate();
-    const after = await readDrawing(initial, tryWidth, tryEndWidth);
+    if (resizeBore) {
+      await run('activate_test_document');
+      check(context.document.active === true, 'The reopened owned test document is not active');
+    }
+    const reopenedModel = await inspectPlate(resizeBore ? 24 : 20);
+    const after = await readDrawing(resizeBore ? finalDrawing.views : initial, tryWidth, tryEndWidth, resizeBore ? 24 : 20, resizeBore ? 20 : undefined);
     const reopenedExports = await exportSheet('reopened');
     check((await fileEvidence(file)).sha256 === saved.sha256, 'Independent reopening changed the saved GRB');
+    let reopenedSaved;
+    if (resizeBore) {
+      await run('save_document', {path: reopenedFile});
+      reopenedSaved = await fileEvidence(reopenedFile);
+      await record({phase: 'reopened_saved', ...reopenedSaved});
+      await run('close_test_document');
+    }
 
     await summarize({status: 'native_checks_passed', saved, baseline: baselineSaved,
-      build: {pid: buildPid, instance_id: build.instance_id, model: createdModel, drawing: before, exports: createdExports},
-      reopen: {pid: reopenPid, instance_id: reopen.instance_id, model: reopenedModel, drawing: after, exports: reopenedExports},
-      width: widthAttempt ?? {status: 'not_tested'}, end_width:endWidthAttempt ?? {status:'not_tested'}, visual_review: 'pending'});
+      build: {pid: buildPid, instance_id: build.instance_id, model: createdModel, drawing: before, exports: createdExports, saved: initialSaved},
+      reopen: {pid: reopenPid, instance_id: reopen.instance_id, model: reopenedModel, drawing: after, exports: reopenedExports, saved: reopenedSaved},
+      width: widthAttempt ?? {status: 'not_tested'}, end_width:endWidthAttempt ?? {status:'not_tested'}, resize, visual_review: 'pending'});
   } catch (error) {
     await summarize({status: 'stopped', instance_id: instance, error: error.message, unresolved_request: activeMutation ?? null});
     throw new Error(`${error.message}; journal: ${journal}`);

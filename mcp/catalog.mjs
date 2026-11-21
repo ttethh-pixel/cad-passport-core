@@ -39,12 +39,13 @@ export const operations = [
   operation('create_document','Создать 3D-деталь','document','Создать новый документ по 3D-прототипу и закрепить его за текущим сеансом. Только по явной просьбе пользователя.',{},[],[{args:{}}],['TFlex.Application.NewDocument(Boolean,Boolean)'],['Создаёт новый документ; для продолжения работы в открытой детали используйте bind_document.']),
   operation('open_document','Открыть документ','document','Открыть существующий GRB и явно переключить закрепление на него.',{path:text('Полный путь к существующему GRB.')},['path'],[{args:{path:'D:\\Models\\part.grb'}}],['TFlex.Application.OpenDocument(String)']),
   operation('save_document','Сохранить документ','document','Сохранить закреплённый документ; при указанном пути выполнить SaveAs.',{path:text('Полный путь GRB; без пути документ должен быть ранее сохранён.')},[],[{args:{path:'D:\\Models\\part.grb'}}],['TFlex.Model.Document.Save','TFlex.Model.Document.SaveAs(String)']),
+  operation('save_test_document_copy','Сохранить копию учебного документа','test','Сохранить копию закреплённого учебного документа в новый GRB, не меняя закрепление.',{path:text('Полный путь к новому файлу GRB. Требуется мост версии 27 или новее.')},['path'],[{args:{path:'D:\\Models\\test-copy.grb'}}],['TFlex.Model.Document.SaveCopy(String)'],['Только исследовательский режим и собственный учебный документ текущего сеанса.']),
   operation('create_flange_drawing','Создать лист фланца с разрезом','document','Создать лист А3 с нативным торцевым видом и разрезом А–А для закреплённой детали с осью Z.',{
     section_kind:{type:'string',enum:['simple','aligned'],description:'simple — диаметральный разрез, aligned — ломаный А–А фланца по лучам 90° и 225° (по умолчанию).'},
     section_label:{type:'object',additionalProperties:false,required:['text','x_mm','y_mm'],properties:{
       text:{type:'string',minLength:1,maxLength:20},x_mm:{type:'number'},y_mm:{type:'number'}
     },description:'Исследовательская подпись на странице проекции разреза. Координаты задаются в локальных мм страницы. Текст сверять с секущей линией.'},
-    frame_template_path:{type:'string',minLength:1,description:'Абсолютный путь к штатной форматке первого листа. По умолчанию используется форматка подключённой установки T-FLEX.'},
+    frame_template_path:{type:'string',minLength:1,description:'По умолчанию без этого параметра используется штатная форматка из подключённой установки T-FLEX. Если поиск не удался, укажите абсолютный путь к существующему файлу «Конструкторский чертеж. Первый лист. ГОСТ 2.104-2006.grb». Другие имена отклоняются текущим маршрутом.'},
     frame_fields:{type:'object',additionalProperties:false,properties:{
       designation:{type:'string',maxLength:120},title:{type:'string',maxLength:120},
       material:{type:'string',maxLength:120},scale:{type:'string',maxLength:20},
@@ -59,9 +60,9 @@ export const operations = [
     end_leader:{type:'object',additionalProperties:false,required:['diameter_mm','center_x_mm','center_y_mm','text','angle_deg','offset_x_mm','offset_y_mm'],properties:{
       diameter_mm:positive('Диаметр окружности для выбора контура, мм.'),center_x_mm:{type:'number'},center_y_mm:{type:'number'},
       text:{type:'string',minLength:1,maxLength:120},angle_deg:{type:'number'},offset_x_mm:{type:'number'},offset_y_mm:{type:'number'},
-      arrow_own_size:positive('Экспериментальное положительное значение LeaderNote.ArrowOwnSize. Физический размер в PDF и единицы ещё проверяются. Требуется мост версии 22 или новее.'),
-      arrow_type:{type:'integer',enum:[-1,0,3],description:'Пробное значение LeaderNote.ArrowType для изолированного учебного документа. -1 документирован как вариант без стрелки. 0 и 3 проверяются по PDF. Требуется мост версии 23 или новее.'}
-    },description:'Исследовательская выноска с привязкой стрелки к окружности торцевого вида.'},
+      arrow_own_size:positive('Экспериментальное положительное значение LeaderNote.ArrowOwnSize. Сохранение значения 3 проверено при типе 0. Печатный размер видимого наконечника и единицы свойства не установлены. Требуется версия аннотаций моста 22 или новее.'),
+      arrow_type:{type:'integer',enum:[-1,0,3],description:'LeaderNote.ArrowType, версия аннотаций моста 23 или новее. Только в исследовательском режиме. Документ должен принадлежать текущему сеансу, быть активным и единственным открытым в экземпляре T-FLEX. В учебном PDF при 1:1 и размере из статуса документа: -1 даёт полку и текст без наклонной линии, 0 даёт линию без наконечника, 3 даёт залитый наконечник с выемкой и вершиной на окружности. Другие масштабы, привязки, собственный размер с видимым наконечником и соответствие ЕСКД требуют отдельной проверки.'}
+    },description:'Исследовательская выноска с привязкой к окружности торцевого вида.'},
     section_linear:{type:'object',additionalProperties:false,required:['mid_x_mm','mid_y_mm','length_mm'],properties:{
       mid_x_mm:{type:'number'},mid_y_mm:{type:'number'},length_mm:positive('Длина прямого контура в координатах разреза, мм.'),
       offset_mm:{type:'number',description:'Смещение размерной линии от контура в мм.'}
@@ -78,14 +79,15 @@ export const operations = [
       angle_deg:{type:'number',description:'Угол стрелки от горизонтали в градусах. Корректный перевод поддерживается мостом версии 17 или новее.'},
       offset_mm:positive('Расстояние между окружностью и размерным числом на листе.')
     },description:'Экспериментальная привязка одного диаметра к контуру проекции, для учебных копий.'}
-  },[],[{args:{section_kind:'simple'}}],['TFlex.Model.Model3D.SimpleDrawingProjection.AddBody','TFlex.Model.Model3D.Section2DSection.Section2D','TFlex.Model.Model3D.ProjectionWithSection.ViewSection','TFlex.Model.Model2D.CircularDimension.SetDiametral'],['Режим end_diameter требует отдельной живой проверки на целевой версии T-FLEX.']),
+  },[],[{args:{section_kind:'simple'}}],['TFlex.Model.Model3D.SimpleDrawingProjection.AddBody','TFlex.Model.Model3D.Section2DSection.Section2D','TFlex.Model.Model3D.ProjectionWithSection.ViewSection','TFlex.Model.Model2D.CircularDimension.SetDiametral'],['Автоматический выбор и сохранение встроенной рамки A3 с полями основной надписи и 1/1 подтверждены на учебном цилиндре после открытия GRB в другом процессе. Повторное создание того же листа отклоняется до изменения документа. Проверяйте фактическую рамку, компоновку листа и применимую редакцию стандарта отдельно.','Режим end_diameter требует отдельной живой проверки на целевой версии T-FLEX.']),
   operation('regenerate_flange_drawing','Перестроить виды фланца','document','Перестроить обе нативные проекции листа фланца и проверить наличие контуров.',{},[],[],['TFlex.Model.Model3D.Projection.Regenerate']),
   operation('test_resize_cylinder','Изменить учебный цилиндр','test','Изменить диаметр и длину цилиндра в собственном учебном документе для проверки ассоциативности.',{target_ref:{...reference,description:'Свежая ссылка на цилиндр в собственном учебном документе, полученная из текущей ревизии.'},diameter_mm:positive('Новый диаметр цилиндра в мм.'),height_mm:positive('Новая полная длина симметричного цилиндра в мм.')},['target_ref','diameter_mm'],[],['TFlex.Model.Model3D.Cylinder.Diameter','TFlex.Model.Model3D.Cylinder.Height'],['Только исследовательский режим и документ текущего сеанса.']),
-  operation('test_resize_through_bore','Изменить отверстие учебной втулки','test','Изменить диаметр существующего сквозного отверстия в собственной учебной втулке Ø40 × 20 для проверки ассоциативности чертежа.',{
+  operation('test_resize_through_bore','Изменить отверстие учебной детали','test','Изменить сквозное отверстие в собственной учебной втулке Ø40 × 20 или плите 40 × 40 × 20 для проверки ассоциативности чертежа.',{
     target_ref:{...operationReference,description:'Свежая ссылка на итоговое вычитание, созданное операцией hole.'},
     tool_ref:{...operationReference,description:'Свежая ссылка на зависимый цилиндр, который вычитает это отверстие.'},
-    diameter_mm:{...positive('Новый диаметр отверстия в мм. Разница с текущим диаметром должна превышать 0.001 мм.'),exclusiveMaximum:40}
-  },['target_ref','tool_ref','diameter_mm'],[],['TFlex.Model.Model3D.BooleanOperation.FirstOperands','TFlex.Model.Model3D.BooleanOperation.SecondOperands','TFlex.Model.Model3D.BooleanOperation.OperandsArray.Operand.Operation','TFlex.Model.Model3D.Cylinder.Diameter','TFlex.Model.Document.ApplyChanges(Boolean)'],['Только исследовательский режим и тестовый документ текущего сеанса.','Требуется втулка с осью Z, центром (0,0,0) и единственным вычитанием двух цилиндров. Возвращает ссылку на существующее вычитание.']),
+    diameter_mm:{...positive('Новый диаметр отверстия в мм. Разница с текущим диаметром должна превышать 0.001 мм.'),exclusiveMaximum:40},
+    stock_shape:{type:'string',enum:['bushing','plate'],description:'Форма исходной заготовки: bushing по умолчанию, plate — плита 40 × 40 × 20.'}
+  },['target_ref','tool_ref','diameter_mm'],[],['TFlex.Model.Model3D.BooleanOperation.FirstOperands','TFlex.Model.Model3D.BooleanOperation.SecondOperands','TFlex.Model.Model3D.BooleanOperation.OperandsArray.Operand.Operation','TFlex.Model.Model3D.Cylinder.Diameter','TFlex.Model.Document.ApplyChanges(Boolean)'],['Только исследовательский режим и тестовый документ текущего сеанса.','Требуется втулка Ø40 × 20 или явно выбранная плита 40 × 40 × 20 с осью Z, центром (0,0,0) и единственным вычитанием цилиндра. Плита — непроверенный кандидат. Возвращает ссылку на существующее вычитание.']),
   operation('test_resize_fillet','Изменить учебное скругление','test','Изменить постоянный радиус верхнеуровневого скругления в собственном учебном документе.',{target_ref:{...reference,description:'Свежая ссылка на верхнеуровневое скругление собственного учебного документа.'},radius_mm:positive('Новый радиус учебного скругления в миллиметрах.')},['target_ref','radius_mm'],[],['TFlex.Model.Model3D.EdgeBlending.CommonAttrib'],['Вызов MCP временно заблокирован до подтверждения безопасного нативного способа и результата BRep.']),
   operation('create_block','Создать блок или куб','primitive','Создать точный прямоугольный параллелепипед. Для куба задать одинаковые размеры X, Y и Z.',{name,x_mm:positive('Полный размер по X, мм.'),y_mm:positive('Полный размер по Y, мм.'),z_mm:positive('Полный размер по Z, мм.'),center_mm:vector},['x_mm','y_mm','z_mm'],[{args:{x_mm:5,y_mm:5,z_mm:5,center_mm:[0,0,0],name:'Куб 5 мм'}}],['TFlex.Model.Model3D.Block','TFlex.Model.Model3D.Block.XSize','TFlex.Model.Model3D.Block.YSize','TFlex.Model.Model3D.Block.ZSize'],['Положение центра и поведение Symmetry необходимо подтвердить живыми измерениями на целевой версии.']),
   operation('create_cylinder','Создать цилиндр','primitive','Создать точный цилиндр с заданным диаметром, полной высотой, центром и осью.',{name,diameter_mm:positive('Диаметр, мм.'),height_mm:positive('Полная высота, мм.'),center_mm:vector,axis},['diameter_mm','height_mm'],[{args:{diameter_mm:2,height_mm:7,center_mm:[0,0,0],axis:'Z'}}],['TFlex.Model.Model3D.Cylinder','TFlex.Model.Model3D.Cylinder.Diameter','TFlex.Model.Model3D.Cylinder.Height','TFlex.Model.Model3D.TransformationGroup.AddMoveTransf','TFlex.Model.Model3D.TransformationGroup.AddRotateTransf']),
@@ -103,6 +105,10 @@ export const operations = [
 
 // Scoped live evidence is distinct from validation of the complete parameter range.
 const cylinder=operations.find(o=>o.id==='create_cylinder');
+const saveTestCopy=operations.find(o=>o.id==='save_test_document_copy');
+saveTestCopy.status='experimental_unverified';
+saveTestCopy.result_kind='document';
+saveTestCopy.result.saved_copy_evidence='При подтверждённой копии: verified, path, sha256, bytes, working_file_unchanged и ownership_transferred.';
 cylinder.status='implemented_partially_verified';
 cylinder.verification={evidence:'docs/CYLINDER-R10-H40-EVIDENCE.json',scope:{diameter_mm:20,height_mm:40,axis:'Z',center_mm:[0,0,0]},full_parameter_range_verified:false};
 
@@ -147,6 +153,42 @@ operations.find(o=>o.id==='create_spiral').status='experimental_unverified';
 operations.find(o=>o.id==='test_resize_cylinder').status='experimental_unverified';
 operations.find(o=>o.id==='test_resize_through_bore').status='experimental_unverified';
 operations.find(o=>o.id==='test_resize_fillet').status='experimental_unverified';
+const subsequentSheet=operation('add_subsequent_drawing_sheet','Добавить учебный последующий лист','test',
+  'Создать один пустой лист со штатной форматкой последующих листов в текущем собственном тестовом документе.',
+  {first_page_name:text('Точное имя ранее оформленного первого листа.'),
+    page_name:text('Новое уникальное имя листа.'),
+    sheet_format:{type:'string',enum:['A4','A3'],description:'Вертикальный A4 (210×297 мм) или горизонтальный A3 (420×297 мм).'},
+    test_mode:{type:'boolean',enum:[true],description:'Явное подтверждение исследовательской мутации в собственном документе.'}},
+  ['first_page_name','page_name','sheet_format','test_mode'],[],
+  ['TFlex.Model.Page.#ctor(TFlex.Model.Document,TFlex.Model.PageType)','TFlex.Model.Model2D.Object2D.Page',
+    'TFlex.Model.Model2D.Fragment.#ctor(TFlex.Model.FileLink)','TFlex.Model.Model2D.Object2D.CreateObject()'],
+  ['Только исследовательский режим, активный единственный собственный тестовый документ и подходящий мост.',
+    'Штатный файл последующих листов берётся из подключённой установки. Нумерация в штампе, геометрия рамки и соответствие нормативному профилю требуют отдельной проверки.']);
+subsequentSheet.status='experimental_unverified';
+subsequentSheet.result_kind='document';
+delete subsequentSheet.inputSchema.properties.expected;
+subsequentSheet.result.subsequent_sheet_evidence='Формат и физические границы созданной страницы, новый нативный фрагмент и сохранность первой рамки.';
+operations.push(subsequentSheet);
+const roughnessAbsolute=operation('add_roughness_absolute','Поставить учебный знак шероховатости','test',
+  'Создать на выбранном собственном тестовом листе нативный знак Ra в абсолютных координатах.',
+  {page_name:text('Точное уникальное имя существующего листа.'),
+    x_mm:{type:'number',description:'Абсолютная позиция X на странице, мм.'},
+    y_mm:{type:'number',description:'Абсолютная позиция Y на странице, мм.'},
+    ra:text('Положительное номинальное значение Ra в мкм, десятичная строка.'),
+    source:text('Явная ссылка или идентификатор утверждённого источника значения.'),
+    test_mode:{type:'boolean',enum:[true],description:'Явное подтверждение исследовательской мутации в собственном документе.'}},
+  ['page_name','x_mm','y_mm','ra','source','test_mode'],[],
+  ['TFlex.Model.Model2D.RoughnessSymbol.#ctor(TFlex.Model.Document)','TFlex.Model.Model2D.RoughnessSymbol.Page',
+    'TFlex.Model.Model2D.RoughnessSymbol.SetAbsolute(TFlex.Model.Parameter,TFlex.Model.Parameter)',
+    'TFlex.Model.Model2D.RoughnessSymbol.SetHeightParameter(TFlex.Model.Model2D.RoughnessHeightParameterType,System.String,System.String,System.String,System.String)',
+    'TFlex.Model.Model2D.RoughnessHeightParameterType.RaNom','TFlex.Model.Model2D.Object2D.CreateObject()'],
+  ['Только исследовательский режим, собственный активный тестовый документ и подходящая версия моста.',
+    'Проверяется нативный объект, тип и значение. Координаты после записи, печатный вид, утверждение источника и ассоциативная привязка остаются непроверенными.']);
+roughnessAbsolute.status='experimental_unverified';
+roughnessAbsolute.result_kind='document';
+delete roughnessAbsolute.inputSchema.properties.expected;
+roughnessAbsolute.result.roughness_evidence='Идентичность, лист, значение и ссылка нативного знака. Позиция и утверждение источника требуют отдельных доказательств.';
+operations.push(roughnessAbsolute);
 const shaftSource=operations.find(o=>o.id==='create_flange_drawing').inputSchema.properties;
 const shaftDrawing=operation('create_shaft_drawing','Создать учебный чертёж вала','drawing',
   'Создать главный продольный вид цилиндра вдоль Z и вид снизу над ним на общей вертикальной оси.',
@@ -157,10 +199,10 @@ const shaftDrawing=operation('create_shaft_drawing','Создать учебны
     end_position_mm:{...shaftSource.end_position_mm,description:'Точка привязки вида снизу [X,Y] на листе в мм. По умолчанию [210,205] для A3 и [105,205] для A4, либо на 95 мм выше заданной точки главного вида.'},
     side_position_mm:{...shaftSource.section_position_mm,description:'Точка привязки главного вида [X,Y] на листе в мм. По умолчанию [210,110] для A3 и [105,110] для A4, либо на 95 мм ниже заданной точки вида снизу.'},
     side_linear:{...shaftSource.section_linear,description:'Экспериментальный размер длины по прямому контуру главного вида. Координаты середины задаются в локальной странице проекции.'},end_diameter:shaftSource.end_diameter},
-  [],[],['TFlex.Model.Model3D.SimpleDrawingProjection.SetViewType'],['Только исследовательский режим; вид и его размеры не проверены в CAD.']);
+  [],[],['TFlex.Model.Model3D.SimpleDrawingProjection.SetViewType'],['Только исследовательский режим. На учебном цилиндре A4 со штатной форматкой подтверждены два вида, перестроение размеров длины и диаметра и сохранение их связей после открытия GRB в другом процессе. Автоматический выбор форматки для этого маршрута проверен с имитацией моста. Компоновку конкретной детали проверяйте отдельно.']);
 shaftDrawing.status='experimental_unverified';operations.push(shaftDrawing);
 const shaftRegenerate=operation('regenerate_shaft_drawing','Перестроить учебный чертёж вала','drawing',
-  'Перестроить ранее созданные обычные виды учебного вала.',{},[],[],['TFlex.Model.Model3D.Projection.Regenerate'],['Только исследовательский режим; после повторного открытия ещё не проверено.']);
+  'Перестроить ранее созданные обычные виды учебного вала.',{},[],[],['TFlex.Model.Model3D.Projection.Regenerate'],['Только исследовательский режим. Проверены учебные цилиндры.']);
 shaftRegenerate.status='experimental_unverified';operations.push(shaftRegenerate);
 const sectionDimension=operation('add_section_linear_dimension','Добавить линейный размер разреза','drawing',
   'Поставить размер на отрезке существующего разреза, используя координаты и длину контура страницы проекции.',
@@ -190,6 +232,14 @@ const diameterDimension=operation('add_end_diameter_dimension','Добавить
   ['end_diameter'],[],['TFlex.Model.Model2D.CircularDimension.SetDiametral'],['Только исследовательский режим. Проверены учебные цилиндры.']);
 diameterDimension.status='experimental_unverified';
 operations.push(diameterDimension);
+const endLeader=operation('add_end_leader','Добавить выноску торцевого вида','drawing',
+  'Создать исследовательскую выноску на окружности существующего торцевого вида.',
+  {end_leader:operations.find(o=>o.id==='create_flange_drawing').inputSchema.properties.end_leader},
+  ['end_leader'],[],['TFlex.Model.Model2D.LeaderNote.SetArrowCircle','TFlex.Model.Model2D.LeaderNote.SetLeaderFirstPoint'],
+  ['Только исследовательский режим и версия аннотаций моста 26 или новее. Результат и текст требуют отдельной проверки.']);
+endLeader.status='experimental_unverified';
+endLeader.result_kind='document';
+operations.push(endLeader);
 const radialDimension=operation('add_end_radial_dimension','Добавить радиальный размер дуги','drawing',
   'Исследовательский размер радиуса дуги торцевого вида; выбор по центру, радиусу и концам дуги.',
   {end_radial:{type:'object',description:'Параметры выбора дуги торцевого вида и расположения радиального размера; режим пока исследовательский.',additionalProperties:false,required:['center_x_mm','center_y_mm','radius_mm','start_x_mm','start_y_mm','end_x_mm','end_y_mm','angle_deg','offset_mm'],properties:{
@@ -204,11 +254,12 @@ const angularDimension=operation('add_section_angular_dimension','Добавит
   {section_angular:{type:'object',description:'Два контура разреза, направления и ожидаемый угол для экспериментального ассоциативного размера.',additionalProperties:false,required:['first','second','position','expected_deg'],properties:{
     first:operations.find(o=>o.id==='create_flange_drawing').inputSchema.properties.section_between.properties.first,
     second:operations.find(o=>o.id==='create_flange_drawing').inputSchema.properties.section_between.properties.second,
-    position:{type:'string',enum:['BetweenHeadAndHead','BetweenHeadAndTail','BetweenTailAndHead','BetweenTailAndTail']},
-    expected_deg:{type:'number',exclusiveMinimum:0,exclusiveMaximum:360},offset_mm:{type:'number'},
-    text_offset:{type:'number',description:'Экспериментальное смещение размерного числа вдоль дуги; единицы и направление требуют проверки.'},
-    shelf_offset:{type:'number',description:'Экспериментальное смещение длины полки; единицы и направление требуют проверки.'}
-  }}},['section_angular'],[],['TFlex.Model.Model2D.AngularDimension.SetTwoOutlines'],['Только исследовательский режим. Углы и положение требуют живой проверки.']);
+    position:{type:'string',enum:['BetweenHeadAndHead','BetweenHeadAndTail','BetweenTailAndHead','BetweenTailAndTail'],description:'Направления измерения выбирают сектор между прямыми. Проверьте дугу и число в PDF.'},
+    expected_deg:{type:'number',exclusiveMinimum:0,exclusiveMaximum:360,description:'Независимо рассчитанное ожидаемое значение угла в градусах.'},offset_mm:{type:'number'},
+    text_offset:{type:'number',description:'Экспериментальное смещение размерного числа вдоль дуги. Требуется версия аннотаций моста 10 или новее. Единицы и направление требуют проверки.'},
+    text_anchor_projection_mm:{type:'array',minItems:2,maxItems:2,items:{type:'number'},description:'Экспериментальный узел [X,Y] в локальных мм страницы разреза 1:1. Только исследовательский режим и единственный активный учебный документ текущего сеанса. Требуется версия аннотаций моста 24 или новее. Исключает text_offset. Фактическое положение размерного числа требует проверки PDF.'},
+    shelf_offset:{type:'number',description:'Экспериментальная длина полки. Требуется версия аннотаций моста 10 или новее. Единицы и направление требуют проверки.'}
+  }}},['section_angular'],[],['TFlex.Model.Model2D.AngularDimension.SetTwoOutlines'],['Только исследовательский режим, версия аннотаций моста 9 или новее. На учебных разрезах подтверждены значение и две связи после открытия для 90° и для 45° на блоке с фаской 8×45°. Испытанные компоновки 45° не приняты: в одной линейный размер пересекал знак секущей, в другой дуга пересекала контур и штриховку, а число было вне сектора. Рабочее размещение и остальные варианты угла требуют отдельной проверки PDF.']);
 angularDimension.status='experimental_unverified';
 operations.push(angularDimension);
 for(const definition of operations.filter(o=>['create_rectangle_profile','create_circle_profile','create_polygon_profile'].includes(o.id)))Object.assign(definition.inputSchema.properties,profilePlacementProperties);
@@ -276,6 +327,18 @@ export function validateValue(schema,value) {
 }
 export function validateOperation(id,args={}) {
   const definition=describeOperation(id);validate(definition.inputSchema,args);
+  if(id==='add_subsequent_drawing_sheet'){
+    const first=args.first_page_name.trim(), next=args.page_name.trim();
+    if(!first||!next||first.toLowerCase()===next.toLowerCase())throw new Error('Expected an existing first sheet name and a distinct new page_name');
+  }
+  if(id==='add_roughness_absolute'){
+    if(!args.page_name.trim()||!args.source.trim())throw new Error('page_name and source must be nonempty');
+    const ra=Number(args.ra.replace(',','.'));
+    if(args.ra.trim()!==args.ra||!/^[0-9]+(?:[.,][0-9]+)?$/.test(args.ra)||!Number.isFinite(ra)||ra<=0)
+      throw new Error('Ra must be a positive decimal string');
+  }
+  if(id==='add_section_angular_dimension'&&args.section_angular.text_anchor_projection_mm!==undefined&&args.section_angular.text_offset!==undefined)
+    throw new Error('Choose text_anchor_projection_mm or text_offset');
   if(['create_flange_drawing','create_shaft_drawing'].includes(id)&&args.frame_fields){
     const sheetFormat=id==='create_shaft_drawing'?(args.sheet_format??'A3'):'A3';
     if(args.frame_fields.format!==undefined&&args.frame_fields.format.trim().toUpperCase().replace('А','A')!==sheetFormat)

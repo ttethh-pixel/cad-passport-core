@@ -158,3 +158,106 @@ export function suggestDrawingLayout({views,formats,required_format,scales=[1,0.
     outcome:chosen?'candidate_found':'candidate_not_found',
     note:'Эвристический поиск по предоставленным рамкам и оценкам габаритов. Выравниваются только явно заданные привязки; правильность видов и привязок, CAD, точная рамка, все обозначения и читаемость не проверяются. Отсутствие результата не доказывает невозможность. Другой формат при обязательном формате только предложение для согласования.'};
 }
+
+function pdfPageTransform(pdf){
+  const {width_pt:width,height_pt:height,origin,rotation_degrees:degrees,coordinate_space:space}=pdf;
+  if(!Number.isFinite(width)||width<=0||!Number.isFinite(height)||height<=0||
+    !['bottom_left','top_left'].includes(origin)||!Number.isSafeInteger(degrees)||degrees%90!==0||
+    (space!==undefined&&space!=='unrotated_page'))return null;
+  const rotation=((degrees%360)+360)%360;
+  if(rotation!==0&&space!=='unrotated_page')return null;
+  const dimensions=rotation===90||rotation===270?[height,width]:[width,height];
+  return {rotation,dimensions,transform([left,y1,right,y2]){
+    const [bottom,top]=origin==='top_left'?[height-y2,height-y1]:[y1,y2];
+    switch(rotation){
+      case 90: return [bottom,width-right,top,width-left];
+      case 180: return [width-right,height-top,width-left,height-bottom];
+      case 270: return [height-top,left,height-bottom,right];
+      default: return [left,bottom,right,top];
+    }
+  }};
+}
+
+// PDF measurements are in points, relative to the chosen page box at 100% print scale.
+// Rotated pages require explicit unrotated dimensions and boxes to avoid applying /Rotate twice.
+export function reconcileDrawingLayout({sheet, frame, title_block, views, annotations, pdf, tolerance_mm=0.1}={}) {
+  rectangle(sheet,'sheet');
+  if(!Number.isFinite(tolerance_mm)||tolerance_mm<0)throw Error('tolerance_mm must be finite and nonnegative');
+  const missing=[];
+  const issues=[];
+  const candidates=[];
+  const contacts=[];
+  const measured=[];
+  const ids=new Set();
+  function add(item,kind){
+    if(!item||typeof item.id!=='string'||!item.id.trim()) { missing.push({object:kind,reason:'object_unavailable'});return; }
+    if(ids.has(item.id))throw Error('Object IDs must be unique');
+    ids.add(item.id);
+    if(!['measured','nominal','unverified'].includes(item.status)) {missing.push({object:item.id,reason:'measurement_status_unavailable'});return;}
+    if(!Array.isArray(item.bounds_mm)) {missing.push({object:item.id,reason:'bounds_unavailable'});return;}
+    rectangle(item.bounds_mm,kind+'.'+item.id);
+    if(item.status!=='measured')missing.push({object:item.id,reason:item.status+'_bounds'});
+    measured.push({id:item.id,kind,bounds_mm:item.bounds_mm,status:item.status});
+  }
+  add(frame,'frame');add(title_block,'title_block');
+  if(!Array.isArray(views)||!views.length)missing.push({object:'views',reason:'objects_unavailable'});
+  else {if(views.length>100)throw Error('At most 100 views');for(const view of views)add(view,'view');}
+  if(!Array.isArray(annotations)||!annotations.length)missing.push({object:'annotations',reason:'objects_unavailable'});
+  else {if(annotations.length>500)throw Error('At most 500 annotations');for(const annotation of annotations)add(annotation,'annotation');}
+  const objects=measured.filter(o=>o.kind==='view'||o.kind==='annotation');
+  const field=measured.find(o=>o.kind==='frame');
+  const title=measured.find(o=>o.kind==='title_block');
+  for(const object of [field,title].filter(Boolean))if(!insideSheet(object.bounds_mm,sheet,0))
+    issues.push({code:'OUTSIDE_PAGE_CANDIDATE',object_id:object.id});
+  if(field&&title&&!insideSheet(title.bounds_mm,field.bounds_mm,0))
+    issues.push({code:'TITLE_OUTSIDE_FRAME_CANDIDATE',object_id:title.id,frame_status:field.status});
+  for(const object of objects){
+    if(!insideSheet(object.bounds_mm,sheet,0))issues.push({code:'OUTSIDE_PAGE_CANDIDATE',object_id:object.id});
+    if(field&&!insideSheet(object.bounds_mm,field.bounds_mm,0))issues.push({code:'OUTSIDE_FRAME_CANDIDATE',object_id:object.id,frame_status:field.status});
+  }
+  function compare(a,b){
+    const intersection=[Math.max(a.bounds_mm[0],b.bounds_mm[0]),Math.max(a.bounds_mm[1],b.bounds_mm[1]),Math.min(a.bounds_mm[2],b.bounds_mm[2]),Math.min(a.bounds_mm[3],b.bounds_mm[3])];
+    if(intersection[0]>intersection[2]||intersection[1]>intersection[3])return;
+    const entry={object_ids:[a.id,b.id],bounds_mm:intersection,bounds_statuses:[a.status,b.status]};
+    (intersection[0]===intersection[2]||intersection[1]===intersection[3]?contacts:candidates).push(entry);
+  }
+  for(let i=0;i<objects.length;i++){
+    if(title)compare(objects[i],title);
+    for(let j=i+1;j<objects.length;j++)compare(objects[i],objects[j]);
+  }
+  let pdf_comparison={status:'unverified',reason:'pdf_page_unavailable'};
+  if(pdf!=null){
+    const page=pdfPageTransform(pdf);
+    if(!page){
+      pdf_comparison={status:'unverified',reason:'pdf_page_or_transform_unavailable'};
+    }else{
+      const mm=25.4/72;
+      const actual=page.dimensions.map(size=>size*mm);
+      const expected=[sheet[2]-sheet[0],sheet[3]-sheet[1]];
+      const differences=actual.map((n,i)=>n-expected[i]);
+      const pageMatches=differences.every(n=>Math.abs(n)<=tolerance_mm);
+      if(!pageMatches)issues.push({code:'PDF_PAGE_SIZE_MISMATCH',difference_mm:differences});
+      const matches=[];
+      if(Array.isArray(pdf.objects)&&pdf.objects.length>602)throw Error('At most 602 PDF objects');
+      const pdfIds=new Set();
+      if(Array.isArray(pdf.objects))for(const object of pdf.objects){
+        if(!object||typeof object.id!=='string'||!object.id.trim()||pdfIds.has(object.id))throw Error('PDF objects require unique IDs');
+        pdfIds.add(object.id);
+        rectangle(object.bounds_pt,'pdf.'+object.id);
+        const bounds_mm=page.transform(object.bounds_pt).map((point,index)=>point*mm+sheet[index%2]);
+        const cad=measured.find(item=>item.id===object.id);
+        if(!cad){matches.push({id:object.id,status:'cad_object_unavailable'});continue;}
+        const delta=bounds_mm.map((n,i)=>n-cad.bounds_mm[i]);
+        const same=delta.every(n=>Math.abs(n)<=tolerance_mm);
+        if(!same)issues.push({code:'PDF_BOUNDS_DIFFER',object_id:object.id,difference_mm:delta});
+        matches.push({id:object.id,status:same?'bounds_match':'bounds_differ',pdf_bounds_mm:bounds_mm,difference_mm:delta});
+      }
+      pdf_comparison={status:'preliminary',page_matches:pageMatches,page_size_mm:actual,difference_mm:differences,rotation_degrees:page.rotation,objects:matches};
+      if(!Array.isArray(pdf.objects)||!pdf.objects.length)missing.push({object:'pdf_objects',reason:'objects_unavailable'});
+      else for(const item of measured)if(!pdf.objects.some(o=>o.id===item.id))missing.push({object:item.id,reason:'pdf_bounds_unavailable'});
+    }
+  }
+  if(pdf_comparison.status==='unverified')missing.push({object:'pdf',reason:pdf_comparison.reason});
+  missing.push({object:'visible_geometry_and_print_readability',reason:'requires_independent_visual_inspection'}, {object:'associativity_after_reopen',reason:'not_assessed'});
+  return {status:'unverified',issues,candidate_overlaps:candidates,candidate_contacts:contacts,unverified:missing,pdf_comparison,scope:'Сравнение переданных габаритов; пересечения — кандидаты, отсутствие кандидатов не подтверждает отсутствие видимых наложений. CAD, PDF и печатная читаемость не инспектируются.'};
+}
