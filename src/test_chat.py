@@ -12,7 +12,8 @@ class Target:
 class FakeMcp:
     def __init__(self,settings):
         self.calls=[];self.closed=False
-        self.tools=[{'name':n} for n in ('tflex_connect','tflex_disconnect','tflex_bind_document','tflex_get_context','tflex_run')]
+        self.tools=[{'name':n,'inputSchema':{'type':'object','properties':{}}}
+                    for n in ('tflex_connect','tflex_disconnect','tflex_bind_document','tflex_get_context','tflex_run')]
     def call(self,method,params):
         self.calls.append(params);name=params['name'];args=params.get('arguments',{})
         data={'status':'succeeded'}
@@ -22,6 +23,25 @@ class FakeMcp:
         return {'structuredContent':data}
     def close(self):self.closed=True
 class Tests(unittest.TestCase):
+    def test_codemode_uses_the_pinned_workflow_execution_path(self):
+        m=BoundMcp({'tflex_pid':'42'},lambda *args:None,target=Target(),factory=FakeMcp)
+        args={'id':'recipe:cube_bore','args':{'diameter_mm':2},'operation_id':'test',
+              'document_id':'doc1','expected_revision':1}
+        request={'name':'tflex_codemode_execute','arguments':args}
+        try:
+            self.assertNotIn(request['name'],[tool['name'] for tool in m.call('tools/list',{})['tools']])
+            with self.assertRaisesRegex(ValueError,'CODEMODE_DISABLED'):m.call('tools/call',request)
+            m.set_codemode(True)
+            self.assertIn(request['name'],[tool['name'] for tool in m.call('tools/list',{})['tools']])
+            for invalid in ({**args,'document_id':'doc2'},{**args,'id':'create_block'}):
+                with self.assertRaises(ValueError):m.call('tools/call',{**request,'arguments':invalid})
+            self.assertFalse(any(call['name']=='tflex_run' for call in m.mcp.calls))
+            m.call('tools/call',request)
+            self.assertEqual(m.mcp.calls[-1],{'name':'tflex_run','arguments':args})
+            m.set_codemode(False)
+            self.assertEqual(m.document['document_id'],'doc1')
+            with self.assertRaisesRegex(ValueError,'CODEMODE_DISABLED'):m.call('tools/call',request)
+        finally:m.close()
     def test_pinned_shared_transport(self):
         t=Target();m=BoundMcp({'tflex_pid':'42'},lambda *x:None,target=t,factory=FakeMcp)
         self.assertEqual(m.document['document_id'],'doc1')
@@ -86,7 +106,10 @@ class Tests(unittest.TestCase):
         m=BoundMcp({'tflex_pid':'42'},lambda *x:None,target=Target(),factory=FakeMcp,confirm_document=approve)
         m.call('tools/call',{'name':'tflex_run','arguments':{'id':'create_document','operation_id':'new-document'}})
         self.assertEqual(len(questions),1);self.assertIn('новую деталь',questions[0][0])
-        self.assertEqual(m.mcp.calls[-1]['arguments']['id'],'create_document');m.close()
+        m.create_task_document('task-document')
+        self.assertEqual(len(questions),1)
+        self.assertEqual(m.mcp.calls[-1]['arguments'],{'id':'create_document','args':{},'operation_id':'task-document'})
+        m.close()
     def test_codex_cad_approval_requires_current_turn_and_explicit_consent(self):
         from codex_session import CodexSession
         prompts=[];responses=[]
@@ -106,9 +129,15 @@ class Tests(unittest.TestCase):
         self.assertEqual(len(prompts),1)
         session.approve=lambda *_:False
         self.assertEqual(ask(),{'action':'decline'})
+        passport_meta={**params['_meta'],'tool_name':'tflex_save_drawing_passport',
+                       'tool_params':{'drawing_id':'drawing-1','expected_revision':1}}
+        session.approve=lambda *_:self.fail('Passport save must not prompt')
+        self.assertEqual(ask(_meta=passport_meta),{'action':'accept','content':{}})
+        self.assertEqual(ask(_meta=passport_meta,turnId='old'),{'action':'decline'})
         session.stop_requested.set()
         session.approve=lambda *_:self.fail('Stopped turn must not prompt')
         self.assertEqual(ask(),{'action':'decline'})
+        self.assertEqual(ask(_meta=passport_meta),{'action':'decline'})
     def test_model_list_failure_does_not_cache_empty(self):
         from codex_session import CodexSession
         session=CodexSession({},None,None,lambda *x:None)
@@ -119,6 +148,38 @@ class Tests(unittest.TestCase):
         self.assertIsNone(session.models)
         session.request=lambda *args:{'data':[{'id':'available-model'}]}
         self.assertEqual(session.list_models(),[{'id':'available-model'}])
+
+    def test_codex_clarification_turns_keep_thread_and_task_identity(self):
+        from unittest.mock import Mock
+        from codex_session import CodexSession
+        emitted=[]
+        requests=[]
+        transport=Mock()
+        session=CodexSession({},transport,lambda *_:False,emitted.append)
+        session.thread_id='fixed-thread'
+        session.model='fixture'
+
+        def request(method,params):
+            self.assertEqual(method,'turn/start')
+            self.assertEqual(params['threadId'],'fixed-thread')
+            requests.append(params['input'])
+            turn_id='turn-'+str(len(requests))
+            question='Подтверждаете шестигранное гнездо 26 мм?' if len(requests)==1 else 'Ответ принят.'
+            session.events.put({'method':'item/completed','params':{'turnId':turn_id,'item':{
+                'type':'agentMessage','id':'message-'+turn_id,'text':question,'phase':'final_answer'}}})
+            session.events.put({'method':'turn/completed','params':{'turn':{'id':turn_id,'status':'completed'}}})
+            return {'turn':{'id':turn_id}}
+
+        session.request=request
+        answer,interrupted,_=session.send('Построй модель по паспорту drawing-1',[Path('fixture.png')],task_id='same-task')
+        self.assertFalse(interrupted)
+        self.assertIn('26 мм?',answer[1])
+        reply,interrupted,_=session.send('да',[],task_id='same-task')
+        self.assertFalse(interrupted)
+        self.assertEqual(reply[1],'Ответ принят.')
+        self.assertEqual(requests[1],[{'type':'text','text':'да'}])
+        self.assertEqual(session.task_ids,{'turn-1':'same-task','turn-2':'same-task'})
+        self.assertEqual([event['type'] for event in emitted],['message_completed','message_completed'])
 
     def test_codex_inherited_servers_disabled(self):
         from codex_session import inherited_mcp_overrides
@@ -187,7 +248,7 @@ class Tests(unittest.TestCase):
             path=Path(folder)/'pic.png';Image.new('RGB',(140,90),'red').save(path)
             with patch.object(app,'load_settings',return_value=dict(app.DEFAULT)):
                 ui=app.App();ui.withdraw();ui.images=[path];ui.update_attachments();ui.update_idletasks()
-                self.assertEqual(len(ui.preview_images),1);ui.remove_image(path);self.assertEqual(len(ui.images),0)
+                self.assertEqual(len(ui.preview.winfo_children()),1);ui.remove_image(0);self.assertEqual(len(ui.images),0)
                 self.assertIn('T-FLEX',ui.title())
                 self.assertEqual(ui.measure_button.cget('text'),'Проверить геометрию')
                 self.assertEqual(ui.journal_button.cget('text'),'Журнал изменений')

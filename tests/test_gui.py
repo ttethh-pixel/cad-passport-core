@@ -1,17 +1,21 @@
 """Desktop-only GUI checks with no CAD, Codex or provider connection."""
 import sys
 import os
+import io
+import json
 import tempfile
+import threading
+import time
 import unittest
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 ROOT = Path(__file__).resolve().parents[1]
 os.environ['LOCALAPPDATA'] = str(ROOT / 'tests' / '.runtime')
 sys.path.insert(0, str(ROOT / 'src'))
 import app as module
 from progress import Task, event
-from PIL import Image
+from PIL import Image, ImageDraw
 
 
 class GuiTests(unittest.TestCase):
@@ -27,7 +31,7 @@ class GuiTests(unittest.TestCase):
 
     def tearDown(self):
         for callback in self.ui.tk.call('after', 'info'):
-            self.ui.after_cancel(callback)
+            self.ui.tk.call('after', 'cancel', callback)
         self.ui.destroy()
         self.settings.stop(); self.data.stop(); self.argv.stop()
         self.temp.cleanup()
@@ -42,8 +46,11 @@ class GuiTests(unittest.TestCase):
         self.ui.emit(event('task_completed')); self.ui.poll(); self.ui.update()
         self.assertEqual(len(self.ui.chat.rows), 1)
         row = self.ui.chat.rows[task.id]
-        self.assertNotIn('tflex_run', row['answer'].cget('text'))
-        self.assertIn('Создан куб', row['answer'].cget('text'))
+        card,reply,copy = row['messages']['a']
+        self.assertNotIn('tflex_run', reply.value())
+        self.assertIn('Создан куб', reply.value())
+        self.ui.toggle_task_details(task.id)
+        self.assertIn('tflex_run',row['details_text'].value())
         self.ui.show_details(task.id); self.ui.poll()
         self.assertIn('tflex_run', self.ui.detail_windows[task.id][1].get('1.0', 'end'))
         self.ui.toggle_theme(); self.ui.toggle_theme(); self.ui.update()
@@ -58,6 +65,67 @@ class GuiTests(unittest.TestCase):
         self.assertEqual(self.ui.images, [image])
         self.assertEqual(self.ui.entry.get('1.0', 'end').strip(), 'Куб с отверстием')
         self.ui.clear_images(); self.assertEqual(self.ui.images, [])
+        self.assertFalse(self.ui.preview.winfo_manager())
+        controls=self.ui.review_check.master.pack_slaves()
+        self.assertEqual([control.cget('text') for control in (controls[0],controls[-1])],
+                         ['+ Вложение','Отправить'])
+        self.assertIs(controls[1],self.ui.review_check)
+        self.assertEqual(self.ui.review_check.get(),'Авто')
+
+    def test_draft_tiles_wrap_and_only_hovered_cross_removes_its_item(self):
+        images=[Path(self.temp.name)/f'{i}.png' for i in range(5)]
+        for path in images:Image.new('RGB',(80,64),'blue').save(path)
+        self.ui.images=list(images)
+        self.ui.update_attachments()
+        self.ui.geometry('340x780')
+        self.ui.update()
+        tiles=self.ui.preview.winfo_children()
+        self.assertGreater(int(tiles[-1].grid_info()['row']),0)
+        self.assertEqual(self.ui.composer.pack_slaves()[:2],[self.ui.preview,self.ui.input_card])
+        first,first_open,first_remove=tiles[0].winfo_children()
+        second,second_open,second_remove=tiles[1].winfo_children()
+        self.assertFalse(first_remove.winfo_manager())
+        first.event_generate('<Enter>')
+        self.ui.update_idletasks()
+        self.assertTrue(first_remove.winfo_ismapped())
+        self.assertTrue(first_open.winfo_ismapped())
+        self.assertLess(first_open.winfo_x(),first_remove.winfo_x())
+        self.assertLessEqual(first_remove.winfo_x()+first_remove.winfo_width(),first.winfo_width())
+        self.assertLessEqual(first_remove.winfo_y()+first_remove.winfo_height(),first.winfo_height())
+        red,green,blue=first.tk.call(str(first_open.photo),'get',2,12)
+        self.assertTrue(red<blue<255)
+        from chat_ui import attachment_control_overlay
+        for remove in (False,True):
+            overlay=attachment_control_overlay(24,remove)
+            alpha=overlay.getchannel('A')
+            self.assertEqual(alpha.getpixel((0,0)),0)
+            self.assertTrue(any(0<alpha.getpixel((x,0))<175 for x in range(24)))
+            self.assertTrue(any(175<a<255 for a in alpha.tobytes()))
+        pixels=[tuple(first.tk.call(str(first_remove.photo),'get',x,y) for x in range(24)) for y in range(24)]
+        self.assertEqual(pixels,pixels[::-1])
+        self.assertEqual(pixels,[row[::-1] for row in pixels])
+        self.assertFalse(second_remove.winfo_manager())
+        for control,hint in ((first_open,'Открыть вложение'),(first_remove,'Убрать вложение')):
+            control.event_generate('<Enter>')
+            time.sleep(.38)
+            self.ui.update()
+            self.assertEqual(self.ui.button_tooltip.cget('text'),hint)
+            self.assertTrue(self.ui.button_tooltip.winfo_ismapped())
+            with patch.object(tiles[0],'winfo_pointerxy',return_value=(first.winfo_rootx(),first.winfo_rooty())):
+                control.event_generate('<Leave>')
+                self.ui.update_idletasks()
+        with patch.object(tiles[0],'winfo_pointerxy',return_value=(-100,-100)):
+            first.event_generate('<Leave>')
+            self.ui.update_idletasks()
+        self.assertFalse(first_remove.winfo_manager())
+        second.event_generate('<Enter>')
+        self.ui.update_idletasks()
+        with patch.object(module.os,'startfile') as opened:
+            second_open.invoke()
+            opened.assert_called_once_with(images[1])
+        second_remove.invoke()
+        self.assertEqual(self.ui.images,[images[0],*images[2:]])
+        self.assertTrue(images[1].exists())
 
     def test_paste_image_does_not_erase_text(self):
         self.ui.entry.insert('1.0', 'Отверстие Ø2')
@@ -66,6 +134,276 @@ class GuiTests(unittest.TestCase):
         self.assertEqual(len(self.ui.images), 1)
         self.assertTrue(self.ui.images[0].exists())
         self.assertEqual(self.ui.entry.get('1.0', 'end').strip(), 'Отверстие Ø2')
+
+    def test_sent_images_open_from_message_after_composer_is_cleared(self):
+        first=Path(self.temp.name)/'drawing.png'
+        second=Path(self.temp.name)/'detail.jpg'
+        for path in (first,second):Image.new('RGB',(150,80),'red').save(path)
+        for paths in ((first,),(first,second)):
+            with self.subTest(images=len(paths)):
+                self.ui.images=list(paths)
+                self.ui.entry.insert('1.0','Построй модель')
+                with patch.object(self.ui,'background'):self.ui.send()
+                task=self.ui.tasks[self.ui.active_task]
+                task.accept(event('task_completed'))
+                self.ui.poll();self.ui.update()
+                self.assertFalse(self.ui.images)
+                self.assertEqual(task.prompt,'Построй модель')
+                row=self.ui.chat.rows[task.id]
+                panel=row['usercard'].attachment_previews
+                self.assertEqual(row['usercard'].inner.pack_slaves(),[row['user'],panel])
+                thumbnails=panel.winfo_children()
+                self.assertEqual(len(thumbnails),len(paths))
+                self.assertTrue(all(tile.thumbnail.photo for tile in thumbnails))
+                tile=thumbnails[-1]
+                self.assertEqual(len(tile.controls),1)
+                eye=tile.controls[0]
+                self.assertFalse(eye.winfo_manager())
+                tile.thumbnail.event_generate('<Enter>')
+                self.ui.update_idletasks()
+                self.assertTrue(eye.winfo_ismapped())
+                self.assertEqual(eye.cget('text'),'Открыть вложение')
+                eye.event_generate('<Enter>')
+                time.sleep(.38)
+                self.ui.update()
+                self.assertTrue(self.ui.button_tooltip.winfo_ismapped())
+                self.assertEqual(self.ui.button_tooltip.cget('text'),'Открыть вложение')
+                with patch.object(module.os,'startfile') as opened:
+                    eye.invoke()
+                    opened.assert_called_once_with(paths[-1])
+
+    def test_passport_opens_inside_running_task_from_pinned_plan(self):
+        task=Task('Построй модель',drawing=True)
+        task.metrics['drawing_id']='drawing-1'
+        task.completed.add('passport')
+        self.ui.tasks[task.id]=task
+        self.ui.active_task=task.id
+        self.ui.mcp=Mock(document=None)
+        self.ui.mcp.call.return_value={'structuredContent':{'status':'succeeded','revision':2}}
+        self.ui.set_busy(True)
+        self.ui.poll()
+        self.ui.update()
+        row=self.ui.chat.rows[task.id]
+        link=self.ui.chat.pinned_progress['passport_link']
+        link.event_generate('<Button-1>')
+        self.wait_for(lambda:row['passport_preview'] is not None)
+        self.assertIn('"revision": 2',row['passport_text'].value())
+        self.assertFalse(self.ui.composer.winfo_manager())
+        self.ui.mcp.call.assert_called_once_with('tools/call',{
+            'name':'tflex_get_drawing_passport','arguments':{'drawing_id':'drawing-1'}})
+        link.event_generate('<Button-1>')
+        self.assertIsNone(row['passport_preview'])
+
+    def test_copy_icon_and_rounded_tooltip_in_both_themes(self):
+        task=Task('Проверь модель')
+        task.accept(event('message_completed',item_id='answer',text='Модель проверена.'))
+        task.accept(event('task_completed'))
+        self.ui.tasks[task.id]=task
+        self.ui.poll();self.ui.update()
+        card,reply,copy=self.ui.chat.rows[task.id]['messages']['answer']
+        for theme in ('dark','light'):
+            with self.subTest(theme=theme):
+                module.apply_theme(self.ui,theme)
+                reply.event_generate('<Enter>')
+                self.ui.update_idletasks()
+                self.assertLessEqual(copy.winfo_rootx()+copy.winfo_width(),card.winfo_rootx())
+                copy.event_generate('<Enter>')
+                time.sleep(.38)
+                self.ui.update()
+                tooltip=self.ui.button_tooltip
+                self.assertTrue(tooltip.winfo_ismapped())
+                self.assertEqual(tooltip.cget('text'),'Скопировать')
+                style=module.ttk.Style(self.ui)
+                self.assertEqual(style.layout('Tooltip.TLabel')[0][0],'Kompas.Tooltip.border')
+                copy.event_generate('<Leave>')
+                self.assertFalse(tooltip.winfo_ismapped())
+
+    def test_layout_and_tools_switch_independently(self):
+        self.assertEqual(self.ui.mode.get(),'Codex')
+        self.ui.toggle_connection_panel();self.ui.update()
+        self.assertTrue(self.ui.connection_panel.winfo_ismapped())
+        self.assertFalse(self.ui.chat_page.winfo_ismapped())
+        self.ui.toggle_connection_panel();self.ui.update()
+        self.assertTrue(self.ui.chat_page.winfo_ismapped())
+        self.ui.mcp_mode.set('Codemode')
+        self.ui.mcp_mode_changed()
+        self.assertEqual(self.ui.settings['mcp_mode'],'Codemode')
+        self.assertEqual(self.ui.mode.get(),'Codex')
+
+    def test_running_task_pins_progress_and_can_decline_inline(self):
+        task=Task('Проверь построение')
+        self.ui.tasks[task.id]=task
+        self.ui.active_task=task.id
+        self.ui.set_busy(True)
+        answer=[];ready=threading.Event()
+        self.ui.events.put(('approve','Создать документ',{},answer,ready))
+        self.ui.poll()
+        self.assertEqual(self.ui.chat.pinned_id,task.id)
+        self.assertFalse(self.ui.composer.winfo_manager())
+        self.assertIsNotNone(self.ui.chat.rows[task.id]['approval'])
+        self.ui.resolve_approval(ready,False)
+        self.assertTrue(ready.is_set())
+        self.assertEqual(answer,[False])
+
+    def wait_for(self,condition):
+        deadline=time.monotonic()+5
+        while not condition():
+            self.assertLess(time.monotonic(),deadline,self.ui.status.get())
+            self.ui.update()
+            time.sleep(.02)
+        self.ui.update()
+
+    def test_drawing_clarifications_in_mcp_and_codemode(self):
+        for mode in ('MCP','Codemode'):
+            for reject in (False,True):
+                with self.subTest(mode=mode,reject=reject):
+                    self.exercise_drawing_task(mode,reject)
+
+    def test_stop_restores_composer_while_waiting_for_clarification(self):
+        self.exercise_drawing_task('MCP',False,stop=True)
+
+    def exercise_drawing_task(self,mode,reject,*,stop=False):
+        from drawing_input import prepare_drawing_input
+        self.ui.tasks.clear()
+        self.ui.active_task=None
+        self.ui.chat.clear()
+        self.ui.mode.set('API')
+        self.ui.settings.update(model='local-test',mcp_mode=mode,confirm_mutations=True)
+        self.ui.agent=None
+        image=Path(self.temp.name)/'hex-socket.png'
+        sheet=Image.new('RGB',(220,160),'white')
+        ink=ImageDraw.Draw(sheet)
+        ink.rectangle((10,10,209,149),outline='black')
+        ink.ellipse((46,25,140,119),outline='black',width=2)
+        ink.regular_polygon((93,72,27),6,outline='black')
+        ink.line((112,59,156,45),fill='black')
+        ink.text((158,36),'AF 26',fill='black')
+        sheet.save(image)
+        self.ui.images=[image]
+        self.ui.entry.insert('1.0','Построй модель')
+        transport=Mock()
+        transport.stage_label.side_effect=lambda name,args:name
+        transport.mode_instructions=''
+        transport.application_id='test-instance'
+        self.ui.mcp=transport
+        transport.document={'document_id':'existing','revision':3}
+        new_doc={'document_id':'new-part','revision':0,'title':'3D Деталь'}
+
+        def envelope(**fields):
+            return {'structuredContent':fields}
+
+        def create(_):
+            transport.document=new_doc
+            return envelope(status='succeeded',context={'document':new_doc})
+
+        transport.create_task_document.side_effect=create
+        build='tflex_run' if mode=='MCP' else 'tflex_codemode_execute'
+        transport.tools=[{'name':name,'inputSchema':{'type':'object'},
+                          'annotations':{'readOnlyHint':name=='tflex_measure'}}
+                         for name in ('tflex_save_drawing_passport',build,'tflex_measure')]
+
+        def call(_,params):
+            name=params['name']
+            if name=='tflex_prepare_drawing_passport':
+                return envelope(status='succeeded',drawing_id='drawing-1',revision=1,
+                                fragments=[],source={},candidates=[])
+            if name=='tflex_save_drawing_passport' and reject:
+                reason=('Passport revision changed. Read the latest revision and retry.' if mode=='MCP'
+                        else 'user rejected MCP tool call')
+                return dict(envelope(status='failed',error={'message':reason}),isError=True)
+            return envelope(status='succeeded')
+
+        transport.call.side_effect=call
+
+        def question(text):
+            return {'role':'assistant','content':text}
+
+        def tool(name,args):
+            return {'role':'assistant','content':None,'tool_calls':[{'id':name,'type':'function',
+                    'function':{'name':name,'arguments':json.dumps(args)}}]}
+
+        turns=[question('[УТОЧНЕНИЕ] Подтверждаете размер шестигранного гнезда 26 мм под ключ?'),
+               question('Подтверждаете глубину 35 мм?'),
+               tool('tflex_save_drawing_passport',{'drawing_id':'drawing-1','expected_revision':1})]
+        if reject:
+            turns.append(question('Паспорт остался на ревизии 1.'))
+        else:
+            turns.extend([tool(build,{'id':'create_block' if mode=='MCP' else 'recipe:fixture',
+                                      'document_id':'new-part','expected_revision':0}),
+                          tool('tflex_measure',{}),question('Модель построена и проверена.')])
+        received=[]
+
+        def provider(request,**_):
+            received.append(json.loads(request.data)['messages'])
+            response=io.BytesIO(json.dumps({'choices':[{'message':turns.pop(0)}]}).encode())
+            response.headers={}
+            return response
+
+        with patch.object(self.ui,'ensure_mcp') as connect, \
+             patch.object(module,'prepare_drawing_input',wraps=prepare_drawing_input) as prepare, \
+             patch('backend.urllib.request.urlopen',side_effect=provider):
+            self.ui.send()
+            key=self.ui.active_task
+            task=self.ui.tasks[key]
+            row=self.ui.chat.rows[key]
+            progress=self.ui.chat.pinned_card
+            self.assertEqual([r[1] for r in task.stage_rows()],
+                             ['Разбор задания','Считывание геометрии','Составление паспорта',
+                              'Построение модели','Проверка геометрии'])
+            for index,answer in enumerate(('да','35 мм'),1):
+                self.wait_for(lambda:task.state=='Жду ответа')
+                self.assertFalse(self.ui.composer.winfo_manager())
+                self.assertIs(self.ui.chat.pinned_card,progress)
+                self.assertEqual(task.completed,{'analysis','geometry'})
+                self.assertEqual(task.metrics['drawing_id'],'drawing-1')
+                frozen=task.elapsed(time.monotonic())
+                time.sleep(.15)
+                self.assertEqual(frozen,task.elapsed(time.monotonic()))
+                form=row['clarification']
+                if stop:
+                    self.ui.stop()
+                    self.wait_for(lambda:task.finished is not None and not self.ui.busy)
+                    self.assertEqual(task.state,'Остановлено')
+                    self.assertFalse(form.winfo_manager())
+                    self.assertTrue(self.ui.composer.winfo_manager())
+                    self.assertAlmostEqual(task.metrics['total_s'],frozen,places=5)
+                    return
+                siblings=row['dialogue'].pack_slaves()
+                self.assertIs(siblings[siblings.index(form)-1],row['messages'][task.question_id][0])
+                entry,button=form.winfo_children()
+                entry.insert(0,answer)
+                self.assertEqual(button.cget('text'),'Ответить')
+                button.invoke()
+                self.assertFalse(form.winfo_manager())
+                self.assertEqual(task.dialogue_messages()[-1][1:],('user',answer))
+                self.assertEqual(task.state,'Выполняется')
+                message=row['messages'][task.dialogue_messages()[-1][0]][0]
+                self.assertEqual(message.fill_key,'user')
+                self.assertEqual(message.pack_info()['anchor'],'e')
+                self.assertEqual(task.metrics['turn_count'],index+1)
+                self.assertIs(self.ui.chat.rows[key],row)
+                self.assertEqual(len(self.ui.tasks),1)
+                self.assertFalse(self.ui.pending_approvals)
+            self.wait_for(lambda:task.finished is not None and not self.ui.busy)
+            connect.assert_called_once_with(choose_document=False)
+            prepare.assert_called_once()
+            transport.create_task_document.assert_called_once()
+            self.assertTrue(self.ui.composer.winfo_manager())
+            self.assertEqual(self.ui.active_task,key)
+            self.assertGreaterEqual(task.metrics['waiting_s'],.3)
+            self.assertIn('drawing-1',received[-1][1]['content'][0]['text'])
+            self.assertEqual(received[1][-1]['content'],[{'type':'text','text':'да'}])
+            self.assertEqual([key for key,_,state,_ in task.stage_rows() if state=='failed'],
+                             ['passport'] if reject else [])
+            self.assertEqual(task.state,'Ошибка' if reject else 'Завершено')
+            if reject:
+                self.assertIn('Не удалось сохранить паспорт чертежа',row['answer'].value())
+                hint=('Прочитайте последнюю ревизию' if mode=='MCP' else 'Codex отклонил разрешение')
+                self.assertIn(hint,row['answer'].value())
+                self.assertFalse(any(call.args[1]['name']==build for call in transport.call.call_args_list))
+            else:
+                self.assertEqual(task.completed,task.plan)
+                self.assertIn(build,task.detail_text())
 
 
 if __name__ == '__main__':

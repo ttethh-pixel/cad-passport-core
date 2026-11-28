@@ -8,7 +8,7 @@ import time
 import tomllib
 import re
 from pathlib import Path
-from progress import event, stage_label, safe
+from progress import PASSPORT_SAVE, event, stage_label, safe, tool_failure
 
 
 def inherited_mcp_overrides(config_home):
@@ -88,8 +88,8 @@ class CodexSession:
                     and params.get('serverName')=='tflex' and params.get('mode')=='form'
                     and params.get('requestedSchema')=={'type':'object','properties':{}}
                     and meta.get('codex_approval_kind')=='mcp_tool_call'
-                    and meta.get('tool_name')=='tflex_run' and isinstance(args,dict)):
-                    ok=self.approve('tflex_run',safe(args))
+                    and meta.get('tool_name') in ('tflex_run','tflex_codemode_execute',PASSPORT_SAVE) and isinstance(args,dict)):
+                    ok=meta['tool_name']==PASSPORT_SAVE or self.approve(meta['tool_name'],safe(args))
                     if ok and not self.stop_requested.is_set():
                         answer={'action':'accept','content':{}}
             else:
@@ -149,6 +149,12 @@ class CodexSession:
             self.models=models
         return self.models
 
+    def check_account(self):
+        if not self.proc:self._launch()
+        response=self.request('account/read',{'refreshToken':False},timeout=15)
+        if response.get('requiresOpenaiAuth') and not response.get('account'):
+            raise RuntimeError('Войдите в Codex, затем нажмите «Сохранить и проверить» или выберите API.')
+
     def start(self):
         if self.thread_id and not self.dead:return
         if self.dead:raise RuntimeError('Сеанс Codex потерян. Создайте новый сеанс следующим сообщением.')
@@ -166,7 +172,7 @@ class CodexSession:
                 'developerInstructions':SYSTEM+'\nMCP уже подключён программой к PID '+str(self.mcp.pid)+
                 ', instance_id='+self.mcp.application_id+'. Не переподключайся и не освобождай сеанс. '+
                 'Используй только MCP tflex для CAD. Известные схемы операций используй повторно. '+
-                'Пиши коротко о результате; технические вызовы отображает интерфейс.'}
+                'Пиши коротко о результате; технические вызовы отображает интерфейс.\n'+getattr(self.mcp,'mode_instructions','')}
             if self.model:params['model']=self.model
             result=self.request('thread/start',params)
             self.model=result.get('model') or self.model
@@ -175,8 +181,12 @@ class CodexSession:
             efforts={x['reasoningEffort'] for x in chosen.get('supportedReasoningEfforts',[])}
             if 'medium' not in efforts:raise RuntimeError('Выбранная модель не подтвердила поддержку medium. Выберите совместимую модель.')
             self.thread_id=result['thread']['id']
-            status=self.request('mcpServerStatus/list',{})
-            server=next((x for x in status.get('data',status.get('mcpServers',[])) if x.get('name')=='tflex'),None)
+            deadline=time.monotonic()+10
+            while True:
+                status=self.request('mcpServerStatus/list',{},timeout=5)
+                server=next((x for x in status.get('data',status.get('mcpServers',[])) if x.get('name')=='tflex'),None)
+                if (server and server.get('tools')) or time.monotonic()>=deadline:break
+                time.sleep(.25)
             if not server or not server.get('tools'):raise RuntimeError('Codex не опубликовал инструменты MCP tflex')
             self.preparation_s=time.monotonic()-begun
         except Exception:
@@ -209,6 +219,7 @@ class CodexSession:
             self.task_ids[self.turn_id]=task_id
             if self.stop_requested.is_set():self.interrupt()
             stop_at=None;warning_sent=False
+            answer=(None,'')
             while True:
                 if self.stop_requested.is_set():
                     if stop_at is None:stop_at=time.monotonic()
@@ -229,7 +240,10 @@ class CodexSession:
                     item=p.get('item',{});key=item.get('id','');kind=item.get('type')
                     if kind=='agentMessage':
                         self.phases[key]=item.get('phase')
-                        if method=='item/completed':self.emit(event('message_completed',item_id=key,text=item.get('text',''),phase=item.get('phase')))
+                        if method=='item/completed':
+                            body=item.get('text','')
+                            self.emit(event('message_completed',item_id=key,text=body,phase=item.get('phase')))
+                            if item.get('phase')!='commentary':answer=(key,body)
                     elif kind=='mcpToolCall':
                         args=item.get('arguments') or {}
                         if isinstance(args,str):
@@ -242,13 +256,14 @@ class CodexSession:
                             structured=result.get('structuredContent') or {}
                             if structured.get('status') and structured['status']!='succeeded':ok=False
                             self.emit(event('stage_completed',operation_id=key,text=label,success=ok,
-                                technical={'tool':item.get('tool'),'status':item.get('status'),'error':safe(item.get('error') or structured.get('error'))}))
+                                technical={'tool':item.get('tool'),'arguments':safe(args),'status':item.get('status'),
+                                           'error':safe(item.get('error') or tool_failure(result)) if not ok else None}))
                 elif method=='turn/completed':
                     turn=p['turn']
                     if turn['id']!=self.turn_id:continue
                     if turn['status']=='failed':raise RuntimeError((turn.get('error') or {}).get('message','Ошибка Codex'))
                     self.mcp.wait_idle()
-                    self.emit(event('task_completed',interrupted=turn['status']=='interrupted',metrics=metrics));return
+                    return answer,turn['status']=='interrupted',metrics
                 elif method=='error':
                     self.emit(event('warning',text=(p.get('error') or {}).get('message','Ошибка Codex')))
         finally:self.active=False;self.turn_id=None

@@ -1,22 +1,36 @@
 """Prepare the same drawing context for both model transports."""
 import base64
 import json
+from progress import event, stage_label, tool_failure
 
 
-def prepare_drawing_input(mcp, prompt, images, directory, cancelled, *, text_only=False):
+def prepare_drawing_input(mcp, prompt, images, directory, cancelled, *, text_only=False,
+                          review='Авто', on_passport=None, on_event=None):
     originals = list(images)
     fragments = []
     sheets = []
     for index, image in enumerate(originals, 1):
         if cancelled.is_set():
             raise RuntimeError('Подготовка паспорта остановлена.')
-        result = mcp.call('tools/call', {'name': 'tflex_prepare_drawing_passport', 'arguments': {
-            'image_path': str(image.resolve()), 'include_fragments': not text_only and len(fragments) < 3,
-        }})
+        name = 'tflex_prepare_drawing_passport'
+        args = {
+            'image_path': str(image.resolve()), 'include_fragments': not text_only and review!='Быстро' and len(fragments) < 3,
+        }
+        operation_id = f'prepare-drawing-{index}'
+        label = stage_label(name)
+        technical = {'tool':name,'arguments':args}
+        if on_event:on_event(event('stage_started',operation_id=operation_id,text=label,technical=technical))
+        result = mcp.call('tools/call', {'name':name,'arguments':args})
         data = result.get('structuredContent') or {}
-        if result.get('isError') or data.get('status') != 'succeeded':
+        ok = not result.get('isError') and data.get('status')=='succeeded'
+        if on_event:
+            on_event(event('stage_completed',operation_id=operation_id,text=label,success=ok,
+                           technical={**technical,'status':data.get('status'),
+                                      'error':None if ok else tool_failure(result)}))
+        if not ok:
             error = data.get('error') or {}
             raise RuntimeError('Не удалось подготовить паспорт чертежа. ' + error.get('message', 'Проверьте локальный MCP.'))
+        if on_passport:on_passport(data['drawing_id'])
         pictures = [block['data'] for block in result.get('content', []) if block.get('type') == 'image']
         regions = []
         for region in data['fragments']:
@@ -44,4 +58,8 @@ def prepare_drawing_input(mcp, prompt, images, directory, cancelled, *, text_onl
         prompt += ('\nВ этом сеансе изображения не передаются. OCR даёт кандидатов. '
                    'Запроси у пользователя подтверждение критичных размеров, привязок и вида детали перед построением. '
                    'Не запрашивай инструменты, которые возвращают изображения.')
+    if review=='Подробно':
+        prompt += ('\nСверь паспорт с полным листом и локальными фрагментами. Проверь каждый вид, '
+                   'допуски и пропущенные элементы через tflex_drawing_passport_fragments, '
+                   'запиши спорные пункты и запроси недостающие сведения до мутации.')
     return prompt, [] if text_only else originals + fragments

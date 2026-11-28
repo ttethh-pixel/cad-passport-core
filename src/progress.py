@@ -1,20 +1,41 @@
 """Presentation events contain no credentials or image payloads."""
 import json
+import re
 import time
 import uuid
 from dataclasses import dataclass, field
 
 LABELS = {
+ 'tflex_save_drawing_passport':'Сохраняю паспорт чертежа',
+ 'tflex_prepare_drawing_passport':'Считываю исходный чертёж',
  'tflex_connect':'Подключаю T-FLEX','tflex_get_context':'Проверяю состояние документа',
  'tflex_find_operations':'Подбираю операции','tflex_describe_operation':'Уточняю параметры операции',
  'tflex_find_recipes':'Подбираю рецепты','tflex_describe_recipe':'Читаю рецепт',
  'tflex_describe_operations':'Читаю схемы операций',
  'tflex_measure':'Проверяю геометрию','tflex_operation_status':'Проверяю исход изменения',
+ 'tflex_codemode_execute':'Выполняю проверенный workflow',
  'tflex_operation_reconcile':'Сверяю модель и журнал',
  'create_document':'Создаю документ','open_document':'Открываю документ','save_document':'Сохраняю файл',
  'create_block':'Создаю блок','create_cylinder':'Создаю цилиндр','create_rectangle_profile':'Создаю прямоугольный профиль',
  'create_circle_profile':'Создаю круговой профиль','extrude':'Выполняю выдавливание','boolean':'Обрабатываю тела','hole':'Создаю отверстие',
 }
+
+PASSPORT_SAVE = 'tflex_save_drawing_passport'
+PHASES = {'analysis':'Разбор задания','geometry':'Считывание геометрии',
+          'passport':'Составление паспорта','build':'Построение модели',
+          'verify':'Проверка геометрии','save':'Сохранение'}
+CLARIFICATION_TAG = '[УТОЧНЕНИЕ]'
+
+
+def clarification(text):
+    return bool(text.strip()) and (CLARIFICATION_TAG in text or
+                                   text.rstrip().rstrip('*_`»"').rstrip().endswith('?'))
+
+
+def tool_failure(result):
+    return ((result.get('structuredContent') or {}).get('error') or
+            '\n'.join(block.get('text','') for block in result.get('content',[])
+                      if block.get('type')=='text'))
 
 
 def stage_label(name, args=None):
@@ -40,52 +61,248 @@ class Task:
     prompt: str
     id: str = field(default_factory=lambda:uuid.uuid4().hex)
     started: float = field(default_factory=time.monotonic)
+    drawing: bool = False
     finished: float | None = None
     state: str = 'Выполняется'
-    current: str = 'Подготавливаю задание'
-    completed: list = field(default_factory=list)
+    current: str = ''
     messages: dict = field(default_factory=dict)
     phases: dict = field(default_factory=dict)
+    attachments: dict = field(default_factory=dict)
     details: list = field(default_factory=list)
     metrics: dict = field(default_factory=lambda:{'first_text_s':None,'first_mcp_s':None,
-        'tool_calls':0,'token_usage':None})
+        'tool_calls':0,'token_usage':None,'turn_count':1,'waiting_s':0.0})
     warning: str = ''
+    failure: bool = False
+    cad_write_started: bool = False
+    build_observed: bool = False
+    failed_phase: str | None = None
+    waiting_since: float | None = None
+    question_id: str | None = None
+    operations: dict = field(default_factory=dict)
+    errors: dict = field(default_factory=dict)
+    completed: set = field(default_factory=set)
+    pending_passports: set = field(default_factory=set)
+    phase_seconds: dict = field(default_factory=dict)
+    plan: set = field(init=False)
+    active_phase: str | None = 'analysis'
+    phase_started: float = field(init=False)
+
+    def __post_init__(self):
+        self.plan = self.plan_for(self.prompt,self.drawing)
+        self.phase_started = self.started
+
+    @staticmethod
+    def plan_for(prompt,drawing):
+        plan = {'analysis'}
+        if drawing:
+            plan.update(('geometry','passport'))
+        if re.search(r'постро|созда|смодел|сделай|добав|выреж|\bbuild\b|\bcreate\b',prompt,re.I):
+            plan.update(('build','verify'))
+        if re.search(r'провер|измер|\bmeasure\b|\bverify\b',prompt,re.I):
+            plan.add('verify')
+        output_request=re.sub(r'сохрани(?:ть)?\s+паспорт', '', prompt, flags=re.I)
+        if (re.search(r'сохран|экспорт|\.grb\b|\bsave\b|\bexport\b',output_request,re.I)
+                and not re.search(r'\bне\s+(?:сохраняй|сохранять|экспортируй)\b',output_request,re.I)):
+            plan.add('save')
+        return plan
+
+    def elapsed(self,now):
+        end = self.finished if self.finished is not None else self.waiting_since
+        return max(0,(now if end is None else end)-self.started-self.metrics['waiting_s'])
+
+    def move(self,phase,now):
+        if phase==self.active_phase:return
+        if self.active_phase:
+            previous=self.active_phase
+            self.phase_seconds[previous]=self.phase_seconds.get(previous,0)+max(0,now-self.phase_started)
+        self.active_phase=phase
+        self.phase_started=now
+        if phase:self.plan.add(phase)
+
+    def resume(self,text,now):
+        if self.waiting_since is None:return False
+        delay=max(0,now-self.waiting_since)
+        self.metrics['waiting_s']+=delay
+        self.metrics['turn_count']+=1
+        self.phase_started+=delay
+        self.waiting_since=None
+        self.question_id=None
+        key='user-'+str(self.metrics['turn_count'])
+        self.messages[key]=text
+        self.phases[key]='user'
+        self.state='Выполняется'
+        self.details.append(safe(event('clarification_answer',time=now,text=text)))
+        return True
+
+    @staticmethod
+    def tool_phase(technical):
+        tool=technical.get('tool')
+        args=technical.get('arguments')
+        operation=(args.get('id') or '') if isinstance(args,dict) else ''
+        if tool==PASSPORT_SAVE:return 'passport'
+        if tool=='tflex_measure':return 'verify'
+        if tool in ('tflex_run','tflex_codemode_execute'):
+            if not isinstance(operation,str):return None
+            if operation in ('create_document','open_document','activate_test_document','close_test_document'):
+                return None
+            return 'save' if operation.startswith(('save_','export_')) else 'build'
+        return None
 
     def accept(self,e):
-        kind=e['type']; now=e.get('time',time.monotonic())
+        kind=e['type']
+        now=e.get('time',time.monotonic())
         if kind not in ('message_delta','message_completed'):
             self.details.append(safe(e))
-        if kind=='stage_started':
-            self.current=e['text'];self.metrics['tool_calls']+=1
-            if self.metrics['first_mcp_s'] is None:self.metrics['first_mcp_s']=now-self.started
+        if kind=='drawing_read_started':
+            self.completed.add('analysis')
+            self.move('geometry',now)
+        elif kind=='drawing_read_completed':
+            self.completed.add('geometry')
+            self.move('passport',now)
+        elif kind=='stage_started':
+            self.metrics['tool_calls']+=1
+            if self.metrics['first_mcp_s'] is None:self.metrics['first_mcp_s']=self.elapsed(now)
+            tech=e.get('technical') or {}
+            self.cad_write_started |= tech.get('tool') in ('tflex_run','tflex_codemode_execute')
+            phase=self.tool_phase(tech)
+            if phase=='verify' and 'build' in self.plan:
+                if self.build_observed:self.completed.add('build')
+                else:phase=None
+            if phase=='build':
+                self.build_observed=False
+                self.completed.discard('build')
+                self.completed.discard('verify')
+                self.errors.pop(('verify',None),None)
+            self.operations[e.get('operation_id')]=(phase,tech)
+            if phase:
+                self.completed.add('analysis')
+                self.move(phase,now)
         elif kind=='stage_completed':
-            if e.get('success') and e['text'] not in self.completed:self.completed.append(e['text'])
-            if not e.get('success'):
-                self.warning='Операция не завершена успешно. Проверьте сообщение и подробности.'
-            self.current='Продолжаю обработку'
+            tracked=e.get('operation_id') in self.operations
+            phase,tech=self.operations.pop(e.get('operation_id'),(None,{}))
+            tech={**tech,**(e.get('technical') or {})}
+            if not tracked:phase=self.tool_phase(tech)
+            if phase:
+                self.plan.add(phase)
+                args=tech.get('arguments')
+                if not isinstance(args,dict):args={}
+                key=(phase,args.get('drawing_id') or self.metrics.get('drawing_id')) if phase=='passport' else (phase,None)
+                if e.get('success'):
+                    self.errors.pop(key,None)
+                    if phase=='build':self.build_observed=True
+                    if phase=='passport':self.pending_passports.discard(key[1])
+                    if phase!='build' and (phase!='passport' or not self.pending_passports):
+                        self.completed.add(phase)
+                    if phase==self.active_phase and phase in self.completed and phase in ('passport','verify','save'):
+                        self.move(None,now)
+                else:
+                    if phase=='build':self.build_observed=False
+                    self.errors[key]=tech.get('error') or 'MCP отклонил вызов.'
+                    self.completed.discard(phase)
         elif kind in ('message_delta','message_completed'):
-            key=e.get('item_id','answer');self.phases[key]=e.get('phase',self.phases.get(key))
+            key=e.get('item_id','answer')
+            self.phases[key]=e.get('phase',self.phases.get(key))
             if kind=='message_delta':self.messages[key]=self.messages.get(key,'')+e['text']
             else:self.messages[key]=e['text']
-            if self.metrics['first_text_s'] is None:self.metrics['first_text_s']=now-self.started
-        elif kind=='usage':self.metrics['token_usage']=e.get('usage')
-        elif kind=='warning':self.warning=e['text']
-        elif kind=='approval_required':self.current='Ожидаю подтверждения'
+            if self.metrics['first_text_s'] is None:self.metrics['first_text_s']=self.elapsed(now)
+        elif kind=='usage':
+            self.metrics['token_usage']=e.get('usage')
+        elif kind=='passport_prepared':
+            self.metrics.setdefault('drawing_id',e['drawing_id'])
+            self.pending_passports.add(e['drawing_id'])
+        elif kind=='warning':
+            self.warning=e['text']
+        elif kind=='clarification_requested':
+            self.waiting_since=now
+            self.question_id=e.get('item_id')
+            self.state='Жду ответа'
         elif kind in ('task_completed','task_failed'):
-            self.finished=now
-            self.state=('Остановлено' if e.get('interrupted') else 'Завершено') if kind=='task_completed' else 'Ошибка'
-            self.current=e.get('text','')
-            self.metrics['total_s']=now-self.started
-            self.metrics.update(e.get('metrics',{}))
+            self.finish(e,now)
 
-    def render(self):
-        elapsed=int((self.finished or time.monotonic())-self.started)
-        lines=[f'Вы: {self.prompt}',f'{self.state} · {elapsed//60:02}:{elapsed%60:02}']
-        if self.current:lines.append('Сейчас: '+self.current)
-        if self.completed:lines.append('Завершённые вызовы: '+', '.join(self.completed[-5:]))
+    def finish(self,e,now):
+        if self.waiting_since is not None:
+            delay=max(0,now-self.waiting_since)
+            self.metrics['waiting_s']+=delay
+            self.phase_started+=delay
+            self.waiting_since=None
+            self.question_id=None
+        interrupted=e.get('interrupted',False)
+        if e['type']=='task_completed' and not interrupted and self.build_observed:
+            self.completed.add('build')
+        running=any(event['type']=='task_started' for event in self.details)
+        missing=next((phase for phase in PHASES if phase!='analysis' and phase in self.plan
+                      and phase not in self.completed),None) if running else None
+        self.failure=not interrupted and (e['type']=='task_failed' or bool(self.errors) or missing is not None)
+        self.state='Остановлено' if interrupted else 'Ошибка' if self.failure else 'Завершено'
+        self.current=e.get('text','')
+        if self.failure and self.errors:
+            phase,key=next((key for key in self.errors if key[0]=='passport'),next(reversed(self.errors)))
+            error=self.errors[(phase,key)]
+            if isinstance(error,dict):
+                error=error.get('message') or error.get('code') or str(error)
+            error=str(error)
+            if 'user rejected mcp tool call' in error.lower():
+                error='Codex отклонил разрешение на вызов MCP.'
+                next_step='Откройте обновлённое окно T-FLEX Chat и проверьте доступ к MCP.'
+            elif 'revision changed' in error.lower():
+                error='Ревизия паспорта изменилась после чтения.'
+                next_step='Прочитайте последнюю ревизию паспорта перед новым сохранением.'
+            elif 'preserve previously recorded' in error.lower():
+                error='В новой версии пропущены ранее записанные данные.'
+                next_step='Прочитайте действующую ревизию и сохраните виды, элементы, параметры, требования и ID кандидатов OCR.'
+            else:
+                next_step='Проверьте параметры вызова в «Подробнее» и устраните указанную причину.'
+            if phase=='passport':
+                self.current=f'Не удалось сохранить паспорт чертежа. {error}\n{next_step}'
+            else:
+                self.current=f'Сбой на этапе «{PHASES[phase]}». {error}\n{next_step}'
+            self.failed_phase=phase
+        elif self.failure:
+            self.failed_phase=self.active_phase if e['type']=='task_failed' else missing
+            if not self.current and missing:
+                self.current=f'Завершение этапа «{PHASES[missing]}» не подтверждено. Проверьте ответ модели и журнал в «Подробнее».'
+        elif not interrupted:
+            self.completed.add('analysis')
+        self.move(None,now)
+        self.finished=now
+        self.metrics['total_s']=self.elapsed(now)
+        self.metrics.update(e.get('metrics',{}))
+
+    def can_resume_build(self):
+        return False
+
+    def dialogue_messages(self):
+        return [(key,'user' if self.phases.get(key)=='user' else 'assistant',
+                 text if self.phases.get(key)=='user' else text.replace(CLARIFICATION_TAG,'').lstrip())
+                for key,text in self.messages.items() if self.phases.get(key)!='commentary']
+
+    def stage_rows(self,now=None):
+        if now is None:
+            now=self.finished or self.waiting_since or time.monotonic()
+        for phase,label in PHASES.items():
+            if phase not in self.plan:continue
+            elapsed=self.phase_seconds.get(phase,0)
+            if phase==self.active_phase:
+                state='active'
+                elapsed+=max(0,now-self.phase_started)
+            elif phase==self.failed_phase:state='failed'
+            elif phase in self.completed:state='done'
+            else:state='waiting'
+            yield phase,label,state,f'{elapsed:.1f} с' if elapsed or state!='waiting' else '—'
+
+    def progress(self):
+        return 'determinate',len(self.plan),len(self.plan & self.completed - {self.active_phase}),''
+
+    def render(self,include_plan=True,include_reply=True,include_prompt=True):
+        elapsed=int(self.elapsed(time.monotonic()))
+        lines=[f'Вы: {self.prompt}'] if include_prompt else []
+        lines.append(f'{self.state} · {elapsed//60:02}:{elapsed%60:02}')
+        if self.current:lines.append(self.current)
+        if include_plan:lines.extend(f'{label} · {duration}' for _,label,_,duration in self.stage_rows())
         if self.warning:lines.append(self.warning)
-        replies=[text for k,text in self.messages.items() if self.phases.get(k)!='commentary']
-        if replies:lines.extend(['Ассистент:','\n'.join(replies)])
+        if include_reply:
+            lines.extend(('Вы: ' if role=='user' else 'Ассистент: ')+text
+                         for _,role,text in self.dialogue_messages())
         return '\n'.join(lines)+'\n'
 
     def detail_text(self):

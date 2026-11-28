@@ -1,5 +1,6 @@
 """One pinned MCP transport, shared by API and Codex turns. No lock-file bypass."""
 import copy
+import re
 import ctypes
 import json
 import os
@@ -62,6 +63,16 @@ def checked(value):
     return data
 
 
+CODEMODE_EXECUTE = 'tflex_codemode_execute'
+CODEMODE_GUIDANCE = (
+    'Режим Codemode. Найди подходящий исполняемый workflow через tflex_find_operations с group="recipe" '
+    'и status="verified". Открой схему через tflex_describe_operation. Если workflow точно подходит, '
+    'вызови tflex_codemode_execute с его ID recipe:…, аргументами, UUID и свежей ревизией закреплённого документа. '
+    'Если подходящего workflow нет, используй обычные типизированные операции MCP. '
+    'При неизвестном исходе сверяй первоначальный UUID. Не повторяй построение с новым UUID.'
+)
+
+
 class BoundMcp:
     """One owned Node MCP process, shared by API and Codex with a guarded proxy."""
     def __init__(self,settings,log,target=None,factory=None,confirm_document=None):
@@ -81,7 +92,8 @@ class BoundMcp:
             if int(data.get('pid',0))!=self.pid:raise RuntimeError('MCP не подтвердил целевой PID T-FLEX.')
             self.application_id=data['instance_id'];self.connected=True
             self.documents=data.get('documents',[])
-            self.tools=[t for t in self.mcp.tools if t['name'] not in ('tflex_connect','tflex_disconnect','tflex_bind_document')]
+            self.base_tools=[t for t in self.mcp.tools if t['name'] not in ('tflex_connect','tflex_disconnect','tflex_bind_document')]
+            self.set_codemode(settings.get('mcp_mode')=='Codemode')
             active=[d for d in self.documents if d.get('active')]
             if len(active)==1:self.bind_document(active[0]['document_id'])
             log('Подключение','T-FLEX PID '+str(self.pid))
@@ -103,9 +115,27 @@ class BoundMcp:
             return self.document
     def stage_label(self,name,args):
         from progress import stage_label
-        op=args.get('id',name) if name=='tflex_run' else name
+        op=args.get('id',name) if name in ('tflex_run',CODEMODE_EXECUTE) else name
         return self.operation_titles.get(op) or stage_label(name,args)
-    def call(self,method,params):
+
+    def set_codemode(self, enabled):
+        with self.lock:
+            self.tools=list(self.base_tools)
+            self.mode_instructions=CODEMODE_GUIDANCE if enabled else ''
+            if enabled:
+                execution=copy.deepcopy(next(tool for tool in self.base_tools if tool['name']=='tflex_run'))
+                execution['name']=CODEMODE_EXECUTE
+                execution['description']=CODEMODE_GUIDANCE
+                schema=execution['inputSchema']
+                schema['properties']['id']={'type':'string','pattern':r'^recipe:[a-z][a-z0-9_-]{0,63}$'}
+                schema['required']=['id','args','operation_id','document_id','expected_revision']
+                self.tools.append(execution)
+
+    def create_task_document(self,operation_id):
+        return self.call('tools/call',{'name':'tflex_run','arguments':{
+            'id':'create_document','args':{},'operation_id':operation_id}},new_task_document=True)
+
+    def call(self,method,params,*,new_task_document=False):
         with self.lock:
             self.check_alive()
             if method=='tools/list':return {'tools':self.tools}
@@ -113,6 +143,17 @@ class BoundMcp:
             if method=='prompts/list':return {'prompts':[]}
             if method!='tools/call':raise ValueError('Неподдерживаемый метод '+method)
             name=params['name'];args=params.get('arguments',{})
+            if name==CODEMODE_EXECUTE:
+                if not self.mode_instructions:
+                    raise ValueError('CODEMODE_DISABLED: выберите Codemode в окне чата.')
+                if not re.fullmatch(r'recipe:[a-z][a-z0-9_-]{0,63}',str(args.get('id',''))):
+                    raise ValueError('Codemode принимает ID проверенного workflow в формате recipe:имя.')
+                if not self.document or args.get('document_id')!=self.document['document_id']:
+                    raise ValueError('Codemode требует закреплённый документ.')
+                if type(args.get('expected_revision')) is not int:
+                    raise ValueError('Codemode требует ожидаемую ревизию документа.')
+                name='tflex_run'
+                params={**params,'name':name}
             cache_key=args.get('id') if name=='tflex_describe_operation' else None
             if isinstance(cache_key,str) and cache_key in self.schema_cache:
                 return copy.deepcopy(self.schema_cache[cache_key])
@@ -123,7 +164,8 @@ class BoundMcp:
             if name=='tflex_run' and args.get('id') in ('create_document','open_document'):
                 question=('Создать новую деталь и переключить закрепление?' if args['id']=='create_document' else
                     'Открыть другую деталь и переключить закрепление?')
-                if self.confirm_document is None or not self.confirm_document(question,args):
+                if not (new_task_document and args['id']=='create_document') and (
+                        self.confirm_document is None or not self.confirm_document(question,args)):
                     raise ValueError('Смена документа не подтверждена. Продолжайте работу в закреплённой модели.')
             if name=='tflex_run':
                 with self.operation_guard:self.active_operation_id=args.get('operation_id')

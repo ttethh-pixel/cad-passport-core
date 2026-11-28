@@ -1,0 +1,39 @@
+import json
+import unittest
+import urllib.error
+from unittest.mock import MagicMock, patch
+
+from backend import check_api_connection
+from codex_session import CodexSession
+
+
+class ConnectionCheckTests(unittest.TestCase):
+    def test_api_checks_selected_model_without_cad_tools_or_data(self):
+        with patch('backend.urllib.request.build_opener') as opener:
+            response = opener.return_value.open.return_value.__enter__.return_value
+            response.read.return_value = b'{"choices":[{"message":{"content":"OK"}}]}'
+            check_api_connection({'url': 'https://provider.example/v1', 'model': 'example', 'api_key': 'test-key'})
+            request = opener.return_value.open.call_args.args[0]
+        self.assertEqual(request.full_url, 'https://provider.example/v1/chat/completions')
+        payload = json.loads(request.data)
+        self.assertEqual(payload['model'], 'example')
+        self.assertEqual(payload['tool_choice'], 'none')
+        self.assertEqual([tool['function']['name'] for tool in payload['tools']], ['connection_check'])
+        self.assertNotIn('test-key', request.data.decode())
+
+    def test_api_error_does_not_report_provider_body(self):
+        with patch('backend.urllib.request.build_opener') as opener:
+            opener.return_value.open.side_effect = urllib.error.HTTPError(
+                'https://provider.example/v1', 401, 'private response', None, None)
+            with self.assertRaisesRegex(RuntimeError, '^API вернул HTTP 401'):
+                check_api_connection({'url': 'https://provider.example/v1', 'model': 'example'})
+
+    def test_codex_checks_required_account(self):
+        session = CodexSession({}, None, None, None)
+        session.proc = object()
+        session.request = MagicMock(return_value={'requiresOpenaiAuth': True, 'account': None})
+        with self.assertRaisesRegex(RuntimeError, 'Войдите в Codex'):
+            session.check_account()
+        session.request.assert_called_once_with('account/read', {'refreshToken': False}, timeout=15)
+        session.request.return_value['account'] = {'type': 'chatgpt'}
+        session.check_account()

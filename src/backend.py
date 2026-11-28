@@ -7,11 +7,69 @@ import subprocess
 import threading
 import time
 import urllib.request
+import urllib.error
+import winreg
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 DATA = Path(os.environ.get('LOCALAPPDATA', str(ROOT))) / 'TflexAssistant'
 DATA.mkdir(parents=True, exist_ok=True)
+
+
+def installed_node():
+    # The CAD process may have inherited PATH before Node.js was installed.
+    try:
+        with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, r'SOFTWARE\Node.js', 0,
+                            winreg.KEY_READ | winreg.KEY_WOW64_64KEY) as key:
+            directory, _ = winreg.QueryValueEx(key, 'InstallPath')
+            candidate = Path(os.path.expandvars(directory)) / 'node.exe'
+            if candidate.is_file():
+                return str(candidate)
+    except OSError:
+        pass
+    for name in ('ProgramW6432', 'ProgramFiles'):
+        if os.environ.get(name):
+            candidate = Path(os.environ[name]) / 'nodejs' / 'node.exe'
+            if candidate.is_file():
+                return str(candidate)
+    from shutil import which
+    return which('node.exe') or 'node'
+
+
+def completion_endpoint(settings):
+    endpoint = settings['url'].rstrip('/') + '/chat/completions'
+    if not endpoint.startswith(('https://', 'http://localhost:', 'http://127.0.0.1:')):
+        raise ValueError('Используйте HTTPS либо локальный адрес')
+    return endpoint
+
+
+class NoProbeRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+def check_api_connection(settings):
+    if not settings.get('model'):
+        raise RuntimeError('Укажите модель на вкладке «Подключение».')
+    endpoint = completion_endpoint(settings)
+    headers = {'Content-Type': 'application/json'}
+    if settings.get('api_key'):
+        headers['Authorization'] = 'Bearer ' + settings['api_key']
+    body = {'model': settings['model'], 'messages': [{'role': 'user', 'content': 'Reply with OK.'}],
+            'stream': False, 'tools': [{'type': 'function', 'function': {
+                'name': 'connection_check', 'description': 'Connection check.',
+                'parameters': {'type': 'object', 'properties': {}}}}], 'tool_choice': 'none'}
+    request = urllib.request.Request(endpoint, json.dumps(body).encode('utf-8'), headers)
+    try:
+        with urllib.request.build_opener(NoProbeRedirect()).open(request, timeout=20) as response:
+            data = json.loads(response.read(1024 * 1024))
+        message = data['choices'][0]['message']
+        if not isinstance(message, dict) or not message.get('content'):
+            raise ValueError
+    except urllib.error.HTTPError as error:
+        raise RuntimeError(f'API вернул HTTP {error.code}. Проверьте адрес, ключ и модель.') from None
+    except (OSError, ValueError, KeyError, TypeError, IndexError):
+        raise RuntimeError('API не подтвердил соединение. Проверьте адрес, сеть и модель.') from None
 
 def drain(stream):
     for _ in stream:
@@ -84,6 +142,12 @@ class Mcp:
 
 SYSTEM = (ROOT / "mcp" / "building-instructions.txt").read_text(encoding="utf-8").strip()
 SYSTEM += "\nВ этом чате экземпляр подключает интерфейс. При необходимости смены цели используй выбор документа в интерфейсе."
+SYSTEM += ("\nЕсли не хватает данных, закончи ответ одним конкретным вопросом с меткой [УТОЧНЕНИЕ]. "
+           "В следующем сообщении пользователь ответит на него в рамках того же задания. "
+           "Разрешения MCP обрабатывает интерфейс. Сохраняй паспорт перед построением по чертежу "
+           "и сообщай фактическую причину, если инструмент сохранения не сработал. "
+           "После последней операции построения измерь существенные размеры через tflex_measure. "
+           "Сохраняй модель по просьбе пользователя. После выполнения задания дай итог без вопроса.")
 
 def tool_payload(result):
     if 'structuredContent' in result:
@@ -100,7 +164,8 @@ class ApiAgent:
         self.owns_mcp = mcp is None
         target=('\nЦелевой T-FLEX process_id='+settings['tflex_pid']+
             '. Этот экземпляр закреплён программой.') if settings.get('tflex_pid') else ''
-        self.messages = [{'role':'system','content':SYSTEM+target}]
+        guidance=getattr(mcp,'mode_instructions','')
+        self.messages = [{'role':'system','content':SYSTEM+target+('\n'+guidance if guidance else '')}]
         if mcp and hasattr(mcp,'application_id'):
             self.messages[0]['content']+='\nПодключение уже выполнено. instance_id='+mcp.application_id
 
@@ -108,12 +173,14 @@ class ApiAgent:
         if self.mcp and self.owns_mcp: self.mcp.close()
         self.mcp = None
 
-    def run(self, prompt, images, cancelled):
+    def run(self, prompt, images, cancelled, *, source_images=None):
+        from progress import PASSPORT_SAVE, event, stage_label, safe, tool_failure
         if not self.mcp:
             if not self.owns_mcp:raise RuntimeError('Связь с закреплённым MCP потеряна. Освободите MCP и подключитесь заново; исход операции нужно проверить.')
             self.mcp = Mcp(self.settings)
-        attachments = {f'attachment:{i}': path.resolve() for i, path in enumerate(images, 1)}
-        if attachments:
+        attachments = {f'attachment:{i}': path.resolve()
+                       for i, path in enumerate(images if source_images is None else source_images, 1)}
+        if images:
             prompt += '\nЛокальные идентификаторы вложений по порядку: ' + ', '.join(attachments)
         parts = [{'type':'text','text':prompt}]
         for path in images:
@@ -126,9 +193,7 @@ class ApiAgent:
         for _ in range(80):
             if cancelled.is_set(): raise RuntimeError('Остановлено перед следующим вызовом')
             body = {'model':self.settings['model'],'messages':self.messages,'tools':tools,'stream':True}
-            endpoint = self.settings['url'].rstrip('/') + '/chat/completions'
-            if not endpoint.startswith(('https://','http://localhost:','http://127.0.0.1:')):
-                raise ValueError('Используйте HTTPS либо локальный адрес')
+            endpoint = completion_endpoint(self.settings)
             headers = {'Content-Type':'application/json'}
             key = self.settings.get('api_key','')
             if key: headers['Authorization'] = 'Bearer '+key
@@ -137,21 +202,21 @@ class ApiAgent:
             item_id='api-'+str(self.message_index)
             with urllib.request.urlopen(req, timeout=180) as res:
                 message,usage = api_response(res,self.emit,item_id)
-            from progress import event,stage_label,safe
             if usage is not None:self.emit(event('usage',usage=usage))
             self.messages.append(message)
             if message.get('content'):
                 self.log('Модель',message['content'])
                 self.emit(event('message_completed',item_id=item_id,text=message['content']))
             calls = message.get('tool_calls',[])
-            if not calls: return
+            if not calls:return item_id,message.get('content') or ''
             for call in calls:
                 name = call['function']['name']
                 args = json.loads(call['function']['arguments'])
                 tool = next((t for t in self.mcp.tools if t['name']==name),None)
                 if not tool: raise ValueError('Неизвестный инструмент '+name)
                 readonly = tool.get('annotations',{}).get('readOnlyHint',False)
-                allowed = not cancelled.is_set() and (readonly or not self.settings.get('confirm_mutations',False) or self.approve(name,args))
+                allowed = not cancelled.is_set() and (readonly or name==PASSPORT_SAVE or
+                    not self.settings.get('confirm_mutations',False) or self.approve(name,args))
                 if allowed:
                     self.log('Инструмент',name)
                     label=self.mcp.stage_label(name,args) if hasattr(self.mcp,'stage_label') else stage_label(name,args)
@@ -174,7 +239,7 @@ class ApiAgent:
                     structured=result.get('structuredContent') or {}
                     ok=not result.get('isError') and structured.get('status','succeeded')=='succeeded'
                     self.emit(event('stage_completed',operation_id=call['id'],text=label,success=ok,
-                        technical={'tool':name,'status':structured.get('status'),'error':safe(structured.get('error'))}))
+                        technical={'tool':name,'status':structured.get('status'),'error':safe(tool_failure(result)) if not ok else None}))
                     pictures = [] if self.settings.get('drawing_text_only') else [
                         b for b in result.get('content',[]) if b.get('type')=='image']
                 else: text, pictures = 'Пользователь отменил вызов. Не повторять.', []
