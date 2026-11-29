@@ -79,10 +79,19 @@ class Tests(unittest.TestCase):
 
     def test_drawing_request_keeps_model_from_drawing_distinct(self):
         from progress import Task
-        for prompt in ('построй чертеж по ней','Построить чертёж по модели','Оформи лист','Нанеси размеры'):
+        for prompt in ('построй чертеж по ней','Построить чертёж по модели','Оформи лист','Нанеси размеры',
+                       'сделай по ней чертеж','построй по открытой модели чертеж'):
             self.assertTrue(Task(prompt).requests_drawing(),prompt)
         for prompt in ('Построй модель по чертежу','не строй чертёж','Не нужно, не создавай чертёж','Проверь чертёж'):
             self.assertFalse(Task(prompt).requests_drawing(),prompt)
+
+    def test_document_choice_is_distinct_from_dimension_clarification(self):
+        from progress import Task, asks_for_document
+        self.assertTrue(asks_for_document('Можете выбрать bracket.grb в интерфейсе чата как целевой документ?'))
+        self.assertTrue(asks_for_document('[ВЫБОР_ДОКУМЕНТА] Укажите исходную модель.'))
+        self.assertFalse(asks_for_document('Подтвердите размер гнезда 26 мм?'))
+        self.assertTrue(Task('сделай по нему модель').references_open_document())
+        self.assertTrue(Task('построй модель по открытому чертежу').references_open_document())
     def test_batch_schemas_are_reused_by_single_lookup(self):
         class BatchMcp(FakeMcp):
             def call(self,method,params):

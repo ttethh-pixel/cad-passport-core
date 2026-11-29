@@ -15,7 +15,7 @@ from backend import ApiAgent, DATA, ROOT, check_api_connection, installed_node, 
 from bound_mcp import BoundMcp, TargetProcess, checked
 from codex_session import CodexSession
 from drawing_input import prepare_drawing_input
-from progress import Task, clarification, event, stage_label, safe, tool_failure
+from progress import Task, asks_for_document, clarification, event, stage_label, safe, tool_failure
 from chat_ui import (PALETTES, AttachmentPreview, RoundButton, Card, Transcript,
                      apply_theme, layout_attachments, with_hint)
 import time
@@ -46,6 +46,10 @@ class App(tk.Tk):
     def __init__(self):
         super().__init__()
         self.title('T-FLEX · ИИ-чат');self.geometry('560x800')
+        icon=Path(__file__).with_name('tflex-ai.ico')
+        if sys.platform=='win32' and icon.is_file():
+            self.iconbitmap(default=str(icon))
+            self.iconbitmap(str(icon))
         self.settings=load_settings()
         self.bound_pid=''
         if '--tflex-pid' in sys.argv:
@@ -101,14 +105,14 @@ class App(tk.Tk):
         self.document_status=tk.StringVar(value='Документ не закреплён')
         docrow=ttk.Frame(self.chat_page);docrow.pack(fill='x',pady=3)
         ttk.Label(docrow,textvariable=self.document_status,wraplength=370).pack(side='left')
-        self.document_button=RoundButton(docrow,text='Документ…',command=self.select_document);self.document_button.pack(side='right')
         inspectrow=ttk.Frame(self.chat_page);inspectrow.pack(fill='x',pady=3)
         self.measure_button=RoundButton(inspectrow,text='Проверить геометрию',command=self.check_geometry);self.measure_button.pack(side='left')
         self.journal_button=RoundButton(inspectrow,text='Журнал изменений',command=self.show_journal);self.journal_button.pack(side='right')
         self.status=tk.StringVar(value='Готово')
         ttk.Label(self.chat_page,textvariable=self.status,wraplength=510).pack(fill='x',pady=(4,8))
         self.chat=Transcript(self.chat_page,self.toggle_task_details,self.retry_task,self.submit_clarification,
-                             self.setup_paste,self.resolve_approval,self.show_task_passport,self.open_attachment)
+                             self.setup_paste,self.resolve_approval,self.show_task_passport,self.open_attachment,
+                             self.select_task_document)
         self.chat.pack(fill='both',expand=True)
         self.composer=ttk.Frame(self.chat_page);self.composer.pack(side='bottom',fill='x',before=self.chat)
         self.preview=ttk.Frame(self.composer)
@@ -133,7 +137,7 @@ class App(tk.Tk):
 
     def set_busy(self,busy):
         self.busy=busy;state='disabled' if busy else 'normal'
-        for button in (self.send_button,self.new_button,self.release_button,self.settings_button,self.document_button,self.measure_button,self.journal_button):button.configure(state=state)
+        for button in (self.send_button,self.new_button,self.release_button,self.settings_button,self.measure_button,self.journal_button):button.configure(state=state)
         self.selector.configure(state='disabled' if busy else 'readonly')
         self.mcp_selector.configure(state='disabled' if busy else 'readonly')
         self.review_check.configure(state='disabled' if busy else 'readonly')
@@ -235,8 +239,8 @@ class App(tk.Tk):
                     e=message[1];task=self.tasks.get(e.get('task_id'))
                     if task:
                         task.accept(e)
-                        if e['type']=='clarification_requested':
-                            self.status.set('Жду ответа')
+                        if e['type'] in ('clarification_requested','document_selected'):
+                            self.status.set(task.state)
                         elif e['type'] in ('task_completed','task_failed'):
                             self.status.set(task.state)
                             if task.id==self.active_task:self.clarification_answers=None
@@ -254,8 +258,11 @@ class App(tk.Tk):
                             json.dumps(safe(args),ensure_ascii=False,indent=2),parent=self))
                         ready.set()
                 elif kind=='choose_document':
-                    _,docs,answer,ready=message
-                    try:answer.append(self.document_dialog(docs))
+                    _,docs,answer,ready,*task_scope=message
+                    try:
+                        if not task_scope or (task_scope[0]==self.active_task and
+                                              not self.closing and not self.cancelled.is_set()):
+                            answer.append(self.document_dialog(docs))
                     finally:ready.set()
                 elif kind=='inspection':
                     _,title,content=message
@@ -342,13 +349,24 @@ class App(tk.Tk):
         if self.closing or self.cancelled.is_set() or not text.strip():return False
         task=self.tasks.get(key)
         answers=self.clarification_answers
-        if not task or key!=self.active_task or answers is None:return False
+        if not task or key!=self.active_task or answers is None or task.needs_document:return False
         answer=text.strip()
         if not task.resume(answer,time.monotonic()):return False
         self.status.set('Выполняется')
         self.chat.update_task(task,self.busy)
         answers.put(answer)
         return True
+
+    def select_task_document(self,key):
+        task=self.tasks.get(key)
+        if (key!=self.active_task or not task or not task.needs_document or task.waiting_since is None
+                or task.selecting_document or self.closing or self.cancelled.is_set()
+                or self.clarification_answers is None):
+            return
+        task.selecting_document=True
+        task.document_error=''
+        self.chat.update_task(task,self.busy)
+        self.clarification_answers.put(None)
 
     def show_task_passport(self,key):
         task=self.tasks.get(key)
@@ -387,7 +405,11 @@ class App(tk.Tk):
 
     def check_geometry(self):
         def work():
-            self.ensure_mcp()
+            self.ensure_mcp(choose_document=False)
+            if not self.mcp.document:
+                selected=self.ask_open_document(self.mcp.list_documents())
+                if not selected:return
+                self.mcp.bind_document(selected)
             data=checked(self.mcp.call('tools/call',{'name':'tflex_measure','arguments':{}}))
             self.events.put(('inspection','Проверка геометрии',measurement_text(data)))
         self.background(work,'Измеряю закреплённую модель…')
@@ -495,14 +517,14 @@ class App(tk.Tk):
             if chosen:answer.append(documents[chosen[0]]['document_id']);win.destroy()
         ttk.Button(win,text='Закрепить',command=select).pack(pady=10);apply_theme(win,self.settings.get('theme','dark'))
         self.wait_window(win);return answer[0] if answer else None
-    def select_document(self):
-        def work():
-            self.ensure_mcp();docs=self.mcp.list_documents();answer=[];ready=threading.Event()
-            self.events.put(('choose_document',docs,answer,ready))
-            while not ready.wait(.2):
-                if self.closing:return
-            if answer and answer[0]:self.mcp.bind_document(answer[0])
-        self.background(work,'Выбираю документ…')
+    def ask_open_document(self,documents,task_id=None):
+        answer=[];ready=threading.Event()
+        scope=(task_id,) if task_id else ()
+        self.events.put(('choose_document',documents,answer,ready,*scope))
+        while not ready.wait(.2):
+            if self.closing or (task_id and self.cancelled.is_set()):return None
+        if self.closing or (task_id and self.cancelled.is_set()):return None
+        return answer[0] if answer else None
 
     def save_settings(self):
         data=dict(self.settings);key=data.pop('api_key','');data.pop('protected_key',None)
@@ -621,9 +643,12 @@ class App(tk.Tk):
         metrics={}
         try:
             publish('task_started')
-            self.ensure_mcp(choose_document=not new_document)
-            if task.requests_drawing() and self.mcp.document:
-                self.task_drawing_document_id=self.mcp.document['document_id']
+            use_open_source=task.requests_drawing() or (not images and task.references_open_document())
+            self.ensure_mcp(choose_document=not (new_document or use_open_source))
+            target_context=''
+            if use_open_source:
+                target_context=self.choose_open_source(task,answers,publish)
+                if target_context is None:raise RuntimeError('Выбор исходного документа остановлен.')
             with TemporaryDirectory(prefix='drawing-input-', dir=DATA) as folder:
                 if images:publish('drawing_read_started')
                 prompt,attachments=prepare_drawing_input(self.mcp,task.prompt,images,Path(folder),self.cancelled,
@@ -631,6 +656,7 @@ class App(tk.Tk):
                     on_passport=lambda drawing_id:publish('passport_prepared',drawing_id=drawing_id),
                     on_event=lambda e:self.emit(dict(e,task_id=task.id)))
                 if images:publish('drawing_read_completed')
+                if target_context:prompt+='\n'+target_context
                 if new_document and not self.cancelled.is_set():
                     operation_id=str(uuid.uuid4())
                     technical={'tool':'tflex_run','arguments':{'id':'create_document'}}
@@ -672,14 +698,66 @@ class App(tk.Tk):
                 if not self.agent:self.agent=ApiAgent(dict(self.settings),self.approve,self.log,mcp=self.mcp,emit=self.emit)
                 answer=self.agent.run(prompt,images,self.cancelled,source_images=attachments)
             item_id,text=answer
-            if self.cancelled.is_set() or not clarification(text):return
-            publish('clarification_requested',item_id=item_id)
-            while not self.cancelled.is_set():
-                try:
-                    prompt=answers.get(timeout=.2)
-                    break
-                except queue.Empty:pass
+            needs_document=asks_for_document(text)
+            if self.cancelled.is_set() or not (needs_document or clarification(text)):return
+            publish('clarification_requested',item_id=item_id,document=needs_document)
+            prompt=self.wait_task_answer(task,answers,publish)
+            if prompt is None:return
             images=()
+
+    @staticmethod
+    def open_target_prompt(document):
+        return (f'Целевой открытый документ подтверждён MCP: '
+                f'document_id={document["document_id"]}, revision={document["revision"]}. '
+                'Проверь текущий контекст и продолжи исходное задание в этом документе.')
+
+    def choose_open_source(self,task,answers,publish):
+        documents=self.mcp.list_documents()
+        pinned=self.mcp.document
+        if len(documents)==1 and (not pinned or pinned['document_id']==documents[0]['document_id']):
+            if self.cancelled.is_set():return None
+            document=self.mcp.bind_document(documents[0]['document_id'])
+            if task.requests_drawing():self.task_drawing_document_id=document['document_id']
+            publish('document_auto_bound',document_id=document['document_id'])
+            return self.open_target_prompt(document)
+        item_id='drawing-source'
+        if len(documents)>1:text='В T-FLEX открыто несколько документов. Выберите модель или чертёж для этой задачи.'
+        elif documents:text='Выберите открытый документ для этой задачи.'
+        else:text='Откройте в T-FLEX исходную модель или чертёж и выберите документ.'
+        publish('message_completed',item_id=item_id,text=text)
+        publish('clarification_requested',item_id=item_id,document=True)
+        return self.wait_task_answer(task,answers,publish)
+
+    def wait_task_answer(self,task,answers,publish):
+        while not self.cancelled.is_set():
+            try:answer=answers.get(timeout=.2)
+            except queue.Empty:continue
+            if answer is None:answer=self.bind_task_document(task,publish)
+            if answer is not None:return answer
+        return None
+
+    def bind_task_document(self,task,publish):
+        transport=self.mcp
+        try:
+            documents=transport.list_documents()
+            if not documents:
+                publish('document_selection_finished',error='В T-FLEX нет открытых документов. Откройте модель или чертёж и повторите выбор.')
+                return None
+            selected=self.ask_open_document(documents,task.id)
+            if not selected:
+                publish('document_selection_finished')
+                return None
+            if not any(document['document_id']==selected for document in documents):
+                raise RuntimeError('Документ отсутствует в списке открытых.')
+            document=transport.bind_document(selected)
+            if document['document_id']!=selected:raise RuntimeError('MCP вернул другой документ.')
+        except Exception as exc:
+            publish('document_selection_finished',error=f'Не удалось закрепить документ. {exc}')
+            return None
+        if task.requests_drawing():self.task_drawing_document_id=selected
+        title=document.get('title') or selected
+        publish('document_selected',text=f'Выбран документ «{title}».')
+        return self.open_target_prompt(document)
 
     def stop(self):
         if not self.busy:return
@@ -977,7 +1055,9 @@ def single_instance(pid):
     return handle
 
 if __name__=='__main__':
-    import sys
+    if sys.platform=='win32':
+        from ctypes import windll
+        windll.shell32.SetCurrentProcessExplicitAppUserModelID('TflexAssistant.AiChat')
     pid=sys.argv[sys.argv.index('--tflex-pid')+1] if '--tflex-pid' in sys.argv else 'manual'
     mutex=single_instance(pid)
     if mutex:App().mainloop()

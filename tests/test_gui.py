@@ -311,6 +311,8 @@ class GuiTests(unittest.TestCase):
     def test_codex_drawing_approvals_use_the_existing_pinned_document(self):
         from codex_session import CodexSession
         transport=Mock(document={'document_id':'existing','revision':136})
+        transport.list_documents.return_value=[transport.document]
+        transport.bind_document.return_value=transport.document
         transport.is_drawing_operation.side_effect=lambda operation:operation in {
             'add_end_diameter_dimension','add_end_leader','recipe:drawing'}
         self.ui.mcp=transport
@@ -331,11 +333,12 @@ class GuiTests(unittest.TestCase):
                     '_meta':{'codex_approval_kind':'mcp_tool_call','tool_name':tool,
                              'tool_params':{'id':operation,'document_id':'existing','expected_revision':136}}}})
 
-        with patch.object(self.ui,'ensure_mcp'),patch.object(self.ui,'run_task_turns',side_effect=drawing_turn):
+        with patch.object(self.ui,'ensure_mcp'),patch.object(self.ui,'run_task_turns',side_effect=drawing_turn), \
+             patch.object(self.ui,'document_dialog',return_value='existing'):
             self.ui.entry.insert('1.0','построй чертеж по ней')
             self.ui.send()
-            self.wait_for(lambda:bool(self.ui.pending_approvals) or not self.ui.busy)
             task=self.ui.tasks[self.ui.active_task]
+            self.wait_for(lambda:bool(self.ui.pending_approvals) or not self.ui.busy)
             self.assertEqual([reply['result']['action'] for reply in replies],['accept']*3)
             ready,label,_=self.ui.pending_approvals[task.id]
             self.assertIn('save_document',label)
@@ -344,6 +347,64 @@ class GuiTests(unittest.TestCase):
             self.assertEqual(replies[-1]['result']['action'],'decline')
             self.assertIsNone(self.ui.task_drawing_document_id)
             transport.create_task_document.assert_not_called()
+
+    def test_task_document_button_chooses_from_open_documents_and_resumes_same_task(self):
+        for prompt in ('сделай по ней чертеж','сделай по нему модель'):
+            self.ui.tasks.clear()
+            self.ui.chat.clear()
+            document={'document_id':'target','title':'Исходный.grb','revision':7}
+            documents=[document,{'document_id':'active','title':'Другой.grb','revision':1,'active':True}]
+            transport=Mock(document=documents[-1])
+            transport.list_documents.return_value=documents
+            transport.bind_document.return_value=document
+            self.ui.mcp=transport
+            with patch.object(self.ui,'ensure_mcp') as connect, \
+                 patch.object(self.ui,'document_dialog',side_effect=[None,'target']) as chooser, \
+                 patch.object(self.ui,'run_task_turns') as turns:
+                self.ui.entry.insert('1.0',prompt)
+                self.ui.send()
+                task=self.ui.tasks[self.ui.active_task]
+                self.wait_for(lambda:task.needs_document)
+                row=self.ui.chat.rows[task.id]
+                form=row['clarification']
+                self.assertEqual(form.select_button.cget('text'),'Выбрать документ')
+                self.assertFalse(any(isinstance(child,module.ttk.Entry) for child in form.winfo_children()))
+                self.assertFalse(self.ui.submit_clarification(task.id,'да'))
+                turns.assert_not_called()
+                transport.bind_document.assert_not_called()
+                form.select_button.invoke()
+                self.wait_for(lambda:not task.selecting_document)
+                self.assertEqual(task.state,'Жду выбора документа')
+                transport.bind_document.assert_not_called()
+                form.select_button.invoke()
+                self.wait_for(lambda:not self.ui.busy)
+                transport.bind_document.assert_called_once_with('target')
+                chooser.assert_called_with(documents)
+                connect.assert_called_once_with(choose_document=False)
+                self.assertIs(turns.call_args.args[0],task)
+                self.assertIn(prompt,turns.call_args.args[1])
+                self.assertIn('document_id=target, revision=7',turns.call_args.args[1])
+                self.assertIs(self.ui.chat.rows[task.id],row)
+                self.assertIn('Выбран документ «Исходный.grb».',[text for _,_,text in task.dialogue_messages()])
+
+    def test_single_open_document_reaches_model_without_a_selection_dialog(self):
+        for prompt in ('сделай по ней чертеж','сделай по нему модель'):
+            document={'document_id':'single','title':'Открытый.grb','revision':7}
+            transport=Mock(document=None)
+            transport.list_documents.return_value=[document]
+            transport.bind_document.return_value=document
+            self.ui.mcp=transport
+            with patch.object(self.ui,'ensure_mcp'),patch.object(self.ui,'document_dialog') as chooser, \
+                 patch.object(self.ui,'run_task_turns') as turns:
+                self.ui.entry.insert('1.0',prompt)
+                self.ui.send()
+                task=self.ui.tasks[self.ui.active_task]
+                self.wait_for(lambda:not self.ui.busy)
+                transport.bind_document.assert_called_once_with('single')
+                chooser.assert_not_called()
+                self.assertFalse(task.needs_document)
+                self.assertIn('document_id=single, revision=7',turns.call_args.args[1])
+                self.assertTrue(any(e['type']=='document_auto_bound' for e in task.details))
 
     def exercise_drawing_task(self,mode,reject,*,stop=False):
         from drawing_input import prepare_drawing_input

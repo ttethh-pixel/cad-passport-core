@@ -25,11 +25,22 @@ PHASES = {'analysis':'Разбор задания','geometry':'Считыван�
           'passport':'Составление паспорта','build':'Построение модели',
           'verify':'Проверка геометрии','save':'Сохранение'}
 CLARIFICATION_TAG = '[УТОЧНЕНИЕ]'
+DOCUMENT_CHOICE_TAG = '[ВЫБОР_ДОКУМЕНТА]'
 
 
 def clarification(text):
     return bool(text.strip()) and (CLARIFICATION_TAG in text or
                                    text.rstrip().rstrip('*_`»"').rstrip().endswith('?'))
+
+
+def asks_for_document(text):
+    if DOCUMENT_CHOICE_TAG in text:return True
+    tail=text.strip().lower().splitlines()[-4:]
+    request=' '.join(tail)
+    return bool(re.search(r'\b(?:выбрать|выберите|закрепите|закрепить|укажите|указать)\b',request)
+                and re.search(r'\b(?:целев\w*|закрепл\w*)\s+документ\w*'
+                              r'|\b(?:выберите|закрепите|укажите)\s+(?:открыт\w*\s+)?документ\w*'
+                              r'|\bпривязк\w+\s+документ\w*',request))
 
 
 def tool_failure(result):
@@ -78,6 +89,9 @@ class Task:
     failed_phase: str | None = None
     waiting_since: float | None = None
     question_id: str | None = None
+    needs_document: bool = False
+    selecting_document: bool = False
+    document_error: str = ''
     operations: dict = field(default_factory=dict)
     errors: dict = field(default_factory=dict)
     completed: set = field(default_factory=set)
@@ -96,9 +110,17 @@ class Task:
         return bool(re.search(
             r'\b(?:построй(?:те)?|построить|создай(?:те)?|создать|сделай(?:те)?|сделать|'
             r'оформи(?:те)?|оформить|доработай|перестрой)\s+'
+            r'(?:по\s+(?:(?:этой|открытой|текущей|закрепл[её]нной)\s+)?(?:ней|нему|модели|детали)\s+)?'
             r'(?:(?:новый|новое|рабочий|технический|2d)\s+)*(?:черт[её]ж(?:и)?|лист(?:ы)?)\b'
             r'|\b(?:нанеси|расставь|поставь|добавь)\s+(?:размер[ыа]?|выноск[уи]|'
             r'обозначени[ея]|шероховатость|штриховку)\b',request))
+
+    def references_open_document(self):
+        return bool(re.search(
+            r'\bпо\s+(?:ней|нему|(?:открытому|текущему|этому|закрепл[её]нному)\s+черт[её]жу|'
+            r'(?:открытой|текущей|этой|закрепл[её]нной)\s+модели)\b'
+            r'|\b(?:открыт|текущ|закрепл[её]нн)\w*\s+(?:модел|детал|черт[её]ж|документ)\w*\b',
+            self.prompt,re.I))
 
     @staticmethod
     def plan_for(prompt,drawing):
@@ -136,6 +158,9 @@ class Task:
         self.phase_started+=delay
         self.waiting_since=None
         self.question_id=None
+        self.needs_document=False
+        self.selecting_document=False
+        self.document_error=''
         key='user-'+str(self.metrics['turn_count'])
         self.messages[key]=text
         self.phases[key]='user'
@@ -224,7 +249,13 @@ class Task:
         elif kind=='clarification_requested':
             self.waiting_since=now
             self.question_id=e.get('item_id')
-            self.state='Жду ответа'
+            self.needs_document=e.get('document',False)
+            self.state='Жду выбора документа' if self.needs_document else 'Жду ответа'
+        elif kind=='document_selection_finished':
+            self.selecting_document=False
+            self.document_error=e.get('error','')
+        elif kind=='document_selected':
+            self.resume(e['text'],now)
         elif kind in ('task_completed','task_failed'):
             self.finish(e,now)
 
@@ -235,6 +266,8 @@ class Task:
             self.phase_started+=delay
             self.waiting_since=None
             self.question_id=None
+            self.needs_document=False
+            self.selecting_document=False
         interrupted=e.get('interrupted',False)
         if e['type']=='task_completed' and not interrupted and self.build_observed:
             self.completed.add('build')
@@ -282,7 +315,8 @@ class Task:
 
     def dialogue_messages(self):
         return [(key,'user' if self.phases.get(key)=='user' else 'assistant',
-                 text if self.phases.get(key)=='user' else text.replace(CLARIFICATION_TAG,'').lstrip())
+                 text if self.phases.get(key)=='user' else
+                 text.replace(CLARIFICATION_TAG,'').replace(DOCUMENT_CHOICE_TAG,'').lstrip())
                 for key,text in self.messages.items() if self.phases.get(key)!='commentary']
 
     def stage_rows(self,now=None):

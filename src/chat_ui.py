@@ -376,7 +376,7 @@ class MessageText(tk.Text):
 
 
 class Transcript(tk.Frame):
-    def __init__(self,parent,details,retry,clarify,setup_paste,approve,passport,open_attachment):
+    def __init__(self,parent,details,retry,clarify,setup_paste,approve,passport,open_attachment,choose_document):
         super().__init__(parent)
         self.viewport=tk.Frame(self);self.viewport.pack(fill='both',expand=True)
         self.canvas=tk.Canvas(self.viewport,highlightthickness=0,yscrollincrement=24);self.canvas.pack(side='left',fill='both',expand=True)
@@ -389,6 +389,7 @@ class Transcript(tk.Frame):
         self.approve=approve
         self.passport=passport
         self.open_attachment=open_attachment
+        self.choose_document=choose_document
         self.stage_font=font.Font(root=self,font=('Segoe UI',9))
         self.message_font=font.Font(root=self,font=('Segoe UI',10))
         self.wheel_delta=0
@@ -672,21 +673,37 @@ class Transcript(tk.Frame):
         if task.waiting_since is None:
             if form is not None:form.pack_forget()
             return
+        if form is not None and form.document_mode!=task.needs_document:
+            form.destroy()
+            form=None
         if form is None:
             form=ttk.Frame(row['dialogue'])
-            entry=ttk.Entry(form)
-            self.setup_paste(entry)
-            def submit(event=None):
-                answer=entry.get().strip()
-                if answer and self.clarify(task.id,answer):
-                    entry.delete(0,'end')
-                return 'break'
-            entry.bind('<Return>',submit)
-            entry.pack(side='left',fill='x',expand=True)
-            with_hint(ttk.Button(form,text='Ответить',command=submit),
-                      'Ответить на уточнение').pack(side='right',padx=(6,0))
+            form.document_mode=task.needs_document
+            if task.needs_document:
+                form.select_button=with_hint(ttk.Button(form,text='Выбрать документ',
+                                                        command=lambda:self.choose_document(task.id)),
+                                             'Закрепить открытый документ за заданием')
+                form.select_button.pack(anchor='w')
+                form.error_label=ttk.Label(form,wraplength=370)
+            else:
+                entry=ttk.Entry(form)
+                self.setup_paste(entry)
+                def submit(event=None):
+                    answer=entry.get().strip()
+                    if answer and self.clarify(task.id,answer):entry.delete(0,'end')
+                    return 'break'
+                entry.bind('<Return>',submit)
+                entry.pack(side='left',fill='x',expand=True)
+                with_hint(ttk.Button(form,text='Ответить',command=submit),
+                          'Ответить на уточнение').pack(side='right',padx=(6,0))
             self.bind_wheel(form)
             row['clarification']=form
+        if task.needs_document:
+            form.select_button.configure(state='disabled' if task.selecting_document else 'normal')
+            if task.document_error:
+                form.error_label.configure(text=task.document_error)
+                if not form.error_label.winfo_manager():form.error_label.pack(anchor='w',pady=(4,0))
+            elif form.error_label.winfo_manager():form.error_label.pack_forget()
         if not form.winfo_manager():
             question=row['messages'].get(task.question_id)
             form.pack(fill='x',padx=(0,24),pady=(0,8),

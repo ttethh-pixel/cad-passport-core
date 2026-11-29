@@ -94,8 +94,8 @@ class BoundMcp:
             self.documents=data.get('documents',[])
             self.base_tools=[t for t in self.mcp.tools if t['name'] not in ('tflex_connect','tflex_disconnect','tflex_bind_document')]
             self.set_codemode(settings.get('mcp_mode')=='Codemode')
-            active=[d for d in self.documents if d.get('active')]
-            if len(active)==1:self.bind_document(active[0]['document_id'])
+            if len(self.documents)==1 and self.documents[0].get('active'):
+                self.bind_document(self.documents[0]['document_id'])
             log('Подключение','T-FLEX PID '+str(self.pid))
         except Exception:
             self.close();raise
@@ -110,9 +110,12 @@ class BoundMcp:
     def bind_document(self,document_id):
         with self.lock:
             data=checked(self.mcp.call('tools/call',{'name':'tflex_bind_document','arguments':{'document_id':document_id}}))
-            self.document=data.get('document') or data.get('context',{}).get('document')
-            if not self.document:raise RuntimeError('MCP не подтвердил закрепление документа.')
-            return self.document
+            document=data.get('document') or data.get('context',{}).get('document')
+            if not document or document.get('document_id')!=document_id or type(document.get('revision')) is not int:
+                self.document=None
+                raise RuntimeError('MCP не подтвердил выбранный документ и его ревизию.')
+            self.document=document
+            return document
     def stage_label(self,name,args):
         from progress import stage_label
         op=args.get('id',name) if name in ('tflex_run',CODEMODE_EXECUTE) else name
