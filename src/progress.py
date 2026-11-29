@@ -122,6 +122,19 @@ class Task:
             r'|\b(?:открыт|текущ|закрепл[её]нн)\w*\s+(?:модел|детал|черт[её]ж|документ)\w*\b',
             self.prompt,re.I))
 
+    def open_source_kind(self):
+        request=self.prompt.lower()
+        if re.search(r'\bпо\s+(?:(?:открытому|текущему|этому|закрепл[её]нному)\s+)?черт[её]жу\b',request):
+            return 'drawing'
+        if re.search(r'\bпо\s+(?:(?:открытой|текущей|этой|закрепл[её]нной)\s+)?(?:модели|детали)\b',request):
+            return 'model'
+        if re.search(r'\b(?:нанеси|расставь|поставь|добавь)\b',request) and self.requests_drawing():
+            return 'drawing'
+        if self.requests_drawing():return 'model'
+        if re.search(r'\b(?:по\s+нему|открыт\w*\s+черт[её]ж\w*)\b',request):return 'drawing'
+        if re.search(r'\b(?:по\s+ней|открыт\w*\s+модел\w*)\b',request):return 'model'
+        return None
+
     @staticmethod
     def plan_for(prompt,drawing):
         plan = {'analysis'}

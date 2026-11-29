@@ -274,7 +274,29 @@ namespace TflexCodexBridge {
         "page",D("name",page.Name,"object_id",page.ObjectId.ToString()),"roughness",roughness,"datums",bases,"geometric_tolerances",tolerances,
         "unverified",new[]{"approved_sources","normative_rules","attachment_targets_and_scope","technical_requirement_text","material","coating","dimensional_tolerances","embedded_annotations","completeness"});
     }
-    object[] ListDocs() {return TFlex.Application.Documents.Cast<Document>().Where(d=>!d.IsDisposed).Select(d=>(object)DocInfo(d)).ToArray();}
+    object[] ListDocs() {
+      return TFlex.Application.Documents.Cast<Document>().Where(d=>!d.IsDisposed).Select(d=>(object)DocumentSourceInfo(d)).ToArray();
+    }
+    Dictionary<string,object> DocumentSourceInfo(Document document) {
+      var info=DocInfo(document);
+      // TFlexAPI3D.xml: Document3D.GetOperations(Document), Document3D.GetProjections(Document), Projection.Page.
+      // TFlexAPI.xml: Document.Get2DObjects(), Object2D.Page, Page.PageType.
+      try {
+        info["has_model"]=Document3D.GetOperations(document).Any(operation=>operation.TopLevel);
+        var sheetPages=Document3D.GetProjections(document).Select(projection=>projection.Page)
+          .Concat(document.Get2DObjects().OfType<TFlex.Model.Model2D.Object2D>()
+            .Where(item=>item is TFlex.Model.Model2D.Outline || item is TFlex.Model.Model2D.DrawingView ||
+                         item is TFlex.Model.Model2D.Fragment).Select(item=>item.Page))
+          .Where(page=>page!=null&&page.PageType==PageType.Normal)
+          .Select(page=>page.Name).Distinct(StringComparer.Ordinal).ToArray();
+        info["has_drawing"]=sheetPages.Length>0;
+        info["drawing_pages"]=sheetPages;
+      } catch {
+        info.Remove("has_model");
+        info.Remove("has_drawing");
+      }
+      return info;
+    }
     Dictionary<string,object> DocInfo(Document d) {return D("document_id",Register(d),"title",d.Title,"path",d.FilePath,"revision",revisions[d],"active",Object.ReferenceEquals(d,TFlex.Application.ActiveDocument));}
     Dictionary<string,object> Ref(ModelObject o,string kind) {return D("document_id",Register(o.Document),"revision",revisions[o.Document],"kind",kind,"id",o.ID);}
     static string SavedPath(Document d) {

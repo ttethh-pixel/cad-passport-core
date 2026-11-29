@@ -71,3 +71,49 @@ function Get-AssistantHash([string]$Path) {
 function Save-AssistantManifest([string]$Path, $Value) {
     [IO.File]::WriteAllText($Path, ($Value | ConvertTo-Json -Depth 12), (New-Object Text.UTF8Encoding($false)))
 }
+
+function Test-AssistantX64([string]$Path) {
+    try {
+        $reader = New-Object IO.BinaryReader([IO.File]::OpenRead($Path))
+        try {
+            if ($reader.ReadUInt16() -ne 0x5a4d) { return $false }
+            $reader.BaseStream.Position = 0x3c
+            $reader.BaseStream.Position = $reader.ReadUInt32()
+            return ($reader.ReadUInt32() -eq 0x4550 -and $reader.ReadUInt16() -eq 0x8664)
+        } finally { $reader.Dispose() }
+    } catch { return $false }
+}
+
+function Assert-AssistantCadRoot([string]$Root) {
+    if (!$Root) { throw 'T-FLEX CAD path is required.' }
+    $exe = Get-Item -LiteralPath (Join-Path $Root 'Program\TFlexCad.exe') -ErrorAction SilentlyContinue
+    $ini = Join-Path $Root 'Program\Applications.ini'
+    if (!$exe -or $exe.VersionInfo.FileMajorPart -ne 17 -or !(Test-AssistantX64 $exe.FullName) -or
+        !(Test-Path -LiteralPath $ini -PathType Leaf)) {
+        throw "Select a T-FLEX CAD 17 x64 installation: $Root"
+    }
+}
+
+function Find-AssistantCadRoot {
+    $locations = @(
+        Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*',
+            'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*',
+            'HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*' -ErrorAction SilentlyContinue |
+            Where-Object DisplayName -Match 'T[- ]?FLEX.*CAD' | ForEach-Object { $_.InstallLocation }
+        Get-Process -Name TFlexCad -ErrorAction SilentlyContinue | ForEach-Object {
+            if ($_.Path) { Split-Path (Split-Path $_.Path -Parent) -Parent }
+        }
+        Get-PSDrive -PSProvider FileSystem | ForEach-Object {
+            Get-ChildItem -LiteralPath (Join-Path $_.Root 'Program Files') -Directory -Filter '*FLEX*' -ErrorAction SilentlyContinue |
+                Select-Object -ExpandProperty FullName
+        }
+    )
+    $valid = foreach ($raw in $locations) {
+        if (!$raw) { continue }
+        $candidate = [Environment]::ExpandEnvironmentVariables($raw.Trim().Trim('"'))
+        if (![IO.Path]::IsPathRooted($candidate)) { continue }
+        if ((Split-Path $candidate -Leaf) -ieq 'Program') { $candidate = Split-Path $candidate -Parent }
+        try { Assert-AssistantCadRoot $candidate; (Resolve-Path -LiteralPath $candidate).Path.TrimEnd('\') } catch { }
+    }
+    $valid | Sort-Object -Unique
+}

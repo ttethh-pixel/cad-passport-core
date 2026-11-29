@@ -46,10 +46,12 @@ class App(tk.Tk):
     def __init__(self):
         super().__init__()
         self.title('T-FLEX · ИИ-чат');self.geometry('560x800')
+        self.window_icons=[]
         icon=Path(__file__).with_name('tflex-ai.ico')
         if sys.platform=='win32' and icon.is_file():
             self.iconbitmap(default=str(icon))
             self.iconbitmap(str(icon))
+            self.after_idle(self.set_windows_icons,icon)
         self.settings=load_settings()
         self.bound_pid=''
         if '--tflex-pid' in sys.argv:
@@ -544,6 +546,40 @@ class App(tk.Tk):
         if event.widget is self:
             self.after(40,self.hide_titlebar)
 
+    def set_windows_icons(self,icon):
+        import ctypes
+        from ctypes import wintypes as w
+        user=ctypes.windll.user32
+        user.GetAncestor.argtypes=[w.HWND,w.UINT];user.GetAncestor.restype=w.HWND
+        user.LoadImageW.argtypes=[w.HINSTANCE,w.LPCWSTR,w.UINT,ctypes.c_int,ctypes.c_int,w.UINT]
+        user.LoadImageW.restype=w.HANDLE
+        user.SendMessageW.argtypes=[w.HWND,w.UINT,w.WPARAM,w.LPARAM]
+        user.SendMessageW.restype=ctypes.c_ssize_t
+        hwnd=user.GetAncestor(self.winfo_id(),2)
+        if not hwnd:return
+        if hasattr(user,'GetDpiForWindow') and hasattr(user,'GetSystemMetricsForDpi'):
+            user.GetDpiForWindow.argtypes=[w.HWND]
+            user.GetDpiForWindow.restype=w.UINT
+            dpi=user.GetDpiForWindow(hwnd)
+            metric=lambda index:user.GetSystemMetricsForDpi(index,dpi)
+        else:
+            metric=user.GetSystemMetrics
+        for slot,x_metric,y_metric in ((0,49,50),(1,11,12)):
+            width,height=metric(x_metric),metric(y_metric)
+            handle=user.LoadImageW(None,str(icon),1,width,height,0x10)
+            if handle:
+                self.window_icons.append(handle)
+                user.SendMessageW(hwnd,0x0080,slot,handle)
+
+    def destroy(self):
+        super().destroy()
+        if self.window_icons:
+            import ctypes
+            destroy_icon=ctypes.windll.user32.DestroyIcon
+            destroy_icon.argtypes=[ctypes.c_void_p]
+            for handle in self.window_icons:destroy_icon(handle)
+            self.window_icons.clear()
+
     def hide_titlebar(self):
         import ctypes
         from ctypes import wintypes
@@ -645,10 +681,10 @@ class App(tk.Tk):
             publish('task_started')
             use_open_source=task.requests_drawing() or (not images and task.references_open_document())
             self.ensure_mcp(choose_document=not (new_document or use_open_source))
-            target_context=''
+            source=None
             if use_open_source:
-                target_context=self.choose_open_source(task,answers,publish)
-                if target_context is None:raise RuntimeError('Выбор исходного документа остановлен.')
+                source=self.choose_open_source(task,answers,publish)
+                if source is None:raise RuntimeError('Выбор исходного документа остановлен.')
             with TemporaryDirectory(prefix='drawing-input-', dir=DATA) as folder:
                 if images:publish('drawing_read_started')
                 prompt,attachments=prepare_drawing_input(self.mcp,task.prompt,images,Path(folder),self.cancelled,
@@ -656,7 +692,13 @@ class App(tk.Tk):
                     on_passport=lambda drawing_id:publish('passport_prepared',drawing_id=drawing_id),
                     on_event=lambda e:self.emit(dict(e,task_id=task.id)))
                 if images:publish('drawing_read_completed')
-                if target_context:prompt+='\n'+target_context
+                if source:
+                    prompt+='\n'+self.open_target_prompt(source)
+                    if task.open_source_kind()=='drawing' and (mode!='API' or not self.settings['drawing_text_only']):
+                        rendered=self.open_drawing_images(source,Path(folder),publish)
+                        if rendered:
+                            attachments=[*attachments,*rendered]
+                            prompt+='\nЧертёж закреплённого документа передан изображениями последних вложений.'
                 if new_document and not self.cancelled.is_set():
                     operation_id=str(uuid.uuid4())
                     technical={'tool':'tflex_run','arguments':{'id':'create_document'}}
@@ -701,28 +743,59 @@ class App(tk.Tk):
             needs_document=asks_for_document(text)
             if self.cancelled.is_set() or not (needs_document or clarification(text)):return
             publish('clarification_requested',item_id=item_id,document=needs_document)
-            prompt=self.wait_task_answer(task,answers,publish)
-            if prompt is None:return
+            answer=self.wait_task_answer(task,answers,publish)
+            if answer is None:return
+            prompt=self.open_target_prompt(answer) if isinstance(answer,dict) else answer
             images=()
 
     @staticmethod
     def open_target_prompt(document):
+        pages=document.get('drawing_pages') or []
+        sheets=f' Доступные листы: {json.dumps(pages,ensure_ascii=False)}.' if pages else ''
         return (f'Целевой открытый документ подтверждён MCP: '
                 f'document_id={document["document_id"]}, revision={document["revision"]}. '
-                'Проверь текущий контекст и продолжи исходное задание в этом документе.')
+                'Проверь текущий контекст и продолжи исходное задание в этом документе.'+sheets)
+
+    @staticmethod
+    def source_candidates(documents,kind):
+        if kind is None:return documents,documents
+        key='has_'+kind
+        confirmed=[doc for doc in documents if doc.get(key) is True]
+        unknown=[doc for doc in documents if doc.get(key) is None]
+        return confirmed,confirmed+unknown
+
+    def open_drawing_images(self,document,folder,publish):
+        paths=[]
+        pages=document.get('drawing_pages') or []
+        for index,page in enumerate(pages[:3],1):
+            if self.cancelled.is_set():break
+            path=folder/f'open-drawing-{index}.png'
+            try:
+                if self.mcp.document.get('document_id')!=document['document_id']:
+                    raise RuntimeError('Закреплён другой документ.')
+                checked(self.mcp.call('tools/call',{'name':'tflex_export_drawing_png',
+                        'arguments':{'page_name':page,'path':str(path)}}))
+                if path.is_file():paths.append(path)
+            except Exception as exc:
+                publish('warning',text=f'Не удалось прочитать лист «{page}». {exc}')
+        return paths
 
     def choose_open_source(self,task,answers,publish):
         documents=self.mcp.list_documents()
+        kind=task.open_source_kind()
+        confirmed,candidates=self.source_candidates(documents,kind)
         pinned=self.mcp.document
-        if len(documents)==1 and (not pinned or pinned['document_id']==documents[0]['document_id']):
+        lost=pinned and not any(doc['document_id']==pinned['document_id'] for doc in documents)
+        if len(confirmed)==len(candidates)==1 and not lost:
             if self.cancelled.is_set():return None
-            document=self.mcp.bind_document(documents[0]['document_id'])
+            source=confirmed[0]
+            document={**source,**self.mcp.bind_document(source['document_id'])}
             if task.requests_drawing():self.task_drawing_document_id=document['document_id']
             publish('document_auto_bound',document_id=document['document_id'])
-            return self.open_target_prompt(document)
+            return document
         item_id='drawing-source'
-        if len(documents)>1:text='В T-FLEX открыто несколько документов. Выберите модель или чертёж для этой задачи.'
-        elif documents:text='Выберите открытый документ для этой задачи.'
+        if len(candidates)>1:text='Выберите исходный документ из подходящих открытых документов T-FLEX.'
+        elif candidates:text='Выберите открытый документ для этой задачи.'
         else:text='Откройте в T-FLEX исходную модель или чертёж и выберите документ.'
         publish('message_completed',item_id=item_id,text=text)
         publish('clarification_requested',item_id=item_id,document=True)
@@ -740,16 +813,18 @@ class App(tk.Tk):
         transport=self.mcp
         try:
             documents=transport.list_documents()
-            if not documents:
-                publish('document_selection_finished',error='В T-FLEX нет открытых документов. Откройте модель или чертёж и повторите выбор.')
+            _,candidates=self.source_candidates(documents,task.open_source_kind())
+            if not candidates:
+                publish('document_selection_finished',error='В T-FLEX нет подходящих открытых документов. Откройте нужную модель или чертёж и повторите выбор.')
                 return None
-            selected=self.ask_open_document(documents,task.id)
+            selected=self.ask_open_document(candidates,task.id)
             if not selected:
                 publish('document_selection_finished')
                 return None
-            if not any(document['document_id']==selected for document in documents):
+            source=next((document for document in candidates if document['document_id']==selected),None)
+            if source is None:
                 raise RuntimeError('Документ отсутствует в списке открытых.')
-            document=transport.bind_document(selected)
+            document={**source,**transport.bind_document(selected)}
             if document['document_id']!=selected:raise RuntimeError('MCP вернул другой документ.')
         except Exception as exc:
             publish('document_selection_finished',error=f'Не удалось закрепить документ. {exc}')
@@ -757,7 +832,7 @@ class App(tk.Tk):
         if task.requests_drawing():self.task_drawing_document_id=selected
         title=document.get('title') or selected
         publish('document_selected',text=f'Выбран документ «{title}».')
-        return self.open_target_prompt(document)
+        return document
 
     def stop(self):
         if not self.busy:return

@@ -310,7 +310,7 @@ class GuiTests(unittest.TestCase):
 
     def test_codex_drawing_approvals_use_the_existing_pinned_document(self):
         from codex_session import CodexSession
-        transport=Mock(document={'document_id':'existing','revision':136})
+        transport=Mock(document={'document_id':'existing','revision':136,'has_model':True})
         transport.list_documents.return_value=[transport.document]
         transport.bind_document.return_value=transport.document
         transport.is_drawing_operation.side_effect=lambda operation:operation in {
@@ -352,8 +352,9 @@ class GuiTests(unittest.TestCase):
         for prompt in ('сделай по ней чертеж','сделай по нему модель'):
             self.ui.tasks.clear()
             self.ui.chat.clear()
-            document={'document_id':'target','title':'Исходный.grb','revision':7}
-            documents=[document,{'document_id':'active','title':'Другой.grb','revision':1,'active':True}]
+            document={'document_id':'target','title':'Исходный.grb','revision':7,'has_model':True,'has_drawing':True}
+            documents=[document,{'document_id':'active','title':'Другой.grb','revision':1,'active':True,
+                                 'has_model':True,'has_drawing':True}]
             transport=Mock(document=documents[-1])
             transport.list_documents.return_value=documents
             transport.bind_document.return_value=document
@@ -389,10 +390,23 @@ class GuiTests(unittest.TestCase):
 
     def test_single_open_document_reaches_model_without_a_selection_dialog(self):
         for prompt in ('сделай по ней чертеж','сделай по нему модель'):
-            document={'document_id':'single','title':'Открытый.grb','revision':7}
-            transport=Mock(document=None)
-            transport.list_documents.return_value=[document]
-            transport.bind_document.return_value=document
+            wants_model='чертеж' in prompt
+            document={'document_id':'single','title':'Открытый.grb','revision':7,
+                      'has_model':wants_model,'has_drawing':not wants_model}
+            if not wants_model:document['drawing_pages']=['Лист 1']
+            other={'document_id':'other','revision':4,'has_model':not wants_model,'has_drawing':wants_model}
+            transport=Mock(document=other)
+            transport.list_documents.return_value=[other,document]
+            def bind(_):
+                transport.document=document
+                return document
+            transport.bind_document.side_effect=bind
+            def export(_,params):
+                self.assertEqual(params['name'],'tflex_export_drawing_png')
+                self.assertEqual(params['arguments']['page_name'],'Лист 1')
+                Image.new('RGB',(40,20),'white').save(params['arguments']['path'])
+                return {'structuredContent':{'status':'succeeded'}}
+            transport.call.side_effect=export
             self.ui.mcp=transport
             with patch.object(self.ui,'ensure_mcp'),patch.object(self.ui,'document_dialog') as chooser, \
                  patch.object(self.ui,'run_task_turns') as turns:
@@ -405,6 +419,11 @@ class GuiTests(unittest.TestCase):
                 self.assertFalse(task.needs_document)
                 self.assertIn('document_id=single, revision=7',turns.call_args.args[1])
                 self.assertTrue(any(e['type']=='document_auto_bound' for e in task.details))
+                if not wants_model:
+                    preview,=turns.call_args.args[2]
+                    self.assertEqual(preview.name,'open-drawing-1.png')
+                    self.assertFalse(preview.exists())
+                else:transport.call.assert_not_called()
 
     def exercise_drawing_task(self,mode,reject,*,stop=False):
         from drawing_input import prepare_drawing_input
