@@ -187,7 +187,7 @@ const tools=[
   },['candidate_ids','features']),
   tool('tflex_find_build_routes','Подобрать карточки и цепочки операций по 1–8 этапам без CAD. Передавайте явно известные признаки и размеры. Ответ не разрешает запуск рецепта.',{
     stages:{type:'array',minItems:1,maxItems:8,items:{anyOf:[text,{...object,required:['query'],properties:{
-      query:text,feature:{type:'string',enum:['hole','counterbore','profile','extrusion','fillet','chamfer','rib','circular_array','thread','internal_groove','external_groove','groove','axial_taper','circular_hole_array','rectangular_hole_array','chamfer_two_legs']},
+      query:text,feature:{type:'string',enum:['hole','counterbore','profile','extrusion','fillet','chamfer','rib','circular_array','thread','internal_groove','external_groove','groove','axial_taper','circular_hole_array','rectangular_hole_array','chamfer_two_legs','round_ended_prism','axial_taper_with_bands','native_metric_thread_group']},
       mode:{type:'string',enum:['through','blind']},position:{type:'string',enum:['center','offset']},
       axis:{type:'string',enum:['X','Y','Z']},result_kind:{type:'string',enum:['solid','profile','surface','curve']},params:{type:'object'}
     }}]}},operation_ids:{type:'array',items:text,maxItems:256}},['stages']),
@@ -909,7 +909,9 @@ async function call(name,a={}){
   if(name==='tflex_get_building_instructions')return {status:'succeeded',instructions};
   if(name==='tflex_find_recipes')return findRecipeGuides(a);
   if(name==='tflex_find_recipe_stages')return findRecipeStages(a);
-  if(name==='tflex_find_build_routes')return findBuildRoutes(a);
+  if(name==='tflex_find_build_routes')return findBuildRoutes(a,undefined,{
+    researchMode:process.env.TFLEX_RESEARCH_MODE==='1'&&connection?.drawingAnnotationsVersion>=38,
+  });
   if(name==='tflex_check_build_plan')return checkBuildPlan(a,{
     readContext:()=>post({action:'context'}),
     listTopology:async(kind,target_ref)=>{

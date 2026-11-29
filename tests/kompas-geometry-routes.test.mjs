@@ -41,6 +41,17 @@ test('unknown groove type, inverted ranges and unavailable Boolean are handled b
   assert.equal((await stage(external,['create_cylinder'])).candidates.length,0);
 });
 
+test('round-ended prism selects exact circular geometry and calculates expected volume',async ()=>{
+  const input={query:'Призма с круглыми концами',params:{
+    centers_mm:[[2,-5],[22,10]],radii_mm:[5,5],axial_start_mm:-3,axial_end_mm:5}};
+  const {candidates:[route]}=await stage(input);
+  assert.equal(route.id,'round_ended_prism');
+  assert.equal(route.suggested_tool_args.profile.plane,'Top');
+  assert.deepEqual(route.suggested_tool_args.extrusion,{depth_mm:8,start_mm:-3});
+  assert.ok(Math.abs(route.expected_geometry.volume_mm3-8*(25*Math.PI+250))<1e-9);
+  assert.equal((await stage({...input,params:{...input.params,radii_mm:[40,2]}})).decision,'needs_inputs');
+});
+
 test('taper derives end diameter from axial angle and validates the redundant diameter',async ()=>{
   const p={axial_start_mm:2,axial_end_mm:12,transverse_center_mm:[4,-6],diameter_start_mm:24,
     angle_deg:15,radial_direction:'expand'};
@@ -84,4 +95,33 @@ test('through-hole arrays derive distinct axes, use one Boolean and need measure
     rows:2,columns:2,row_pitch_mm:6,column_pitch_mm:8}});
   assert.deepEqual(grid.candidates[0].suggested_tool_args.cutters.map(c=>c.center_mm),
     [[0,-6,-3],[0,2,-3],[0,-6,3],[0,2,3]]);
+});
+
+test('short axial bands extend their own end diameters and one row has no row pitch',async ()=>{
+  const params={axial_start_mm:2,axial_end_mm:12,transverse_center_mm:[4,-6],diameter_start_mm:30,
+    diameter_end_mm:24,start_band_mm:1.5,end_band_mm:5};
+  const {candidates:[route]}=await stage({query:'Конический переход с поясками',axis:'Z',params});
+  assert.equal(route.id,'axial_taper_bands_contract');
+  assert.deepEqual(route.suggested_tool_args.bands,[
+    {diameter_mm:30,height_mm:1.5,center_mm:[4,-6,1.25],axis:'Z'},
+    {diameter_mm:24,height_mm:5,center_mm:[4,-6,14.5],axis:'Z'}
+  ]);
+  const {candidates:[grid]}=await stage({query:'Прямоугольный массив сквозных отверстий',axis:'Z',params:{
+    rows:1,columns:3,column_pitch_mm:10,diameter_mm:3,transverse_center_mm:[2,1],
+    target_bounds_mm:{min_mm:[-25,-20,-4],max_mm:[25,20,4]}
+  }});
+  assert.deepEqual(grid.missing_inputs,[]);
+  assert.deepEqual(grid.suggested_tool_args.cutters.map(tool=>tool.center_mm),[[-8,1,0],[2,1,0],[12,1,0]]);
+});
+
+test('native metric group is discoverable only in qualified research sessions',async ()=>{
+  const input={stages:[{query:'Группа условных резьб',axis:'Z',params:{count:6,diameter_mm:10,pitch_mm:1.5,bore_diameter_mm:8.5}}]};
+  assert.equal((await findBuildRoutes(input)).stages[0].reason,'research_mode_required');
+  const {stages:[{candidates:[route]}]}=await findBuildRoutes(input,undefined,{researchMode:true});
+  assert.equal(route.steps.length,6);
+  assert.equal(route.suggested_tool_args.pitch_mm,1.5);
+  assert.equal(route.preflight_supported,false);
+  assert.equal((await findBuildRoutes({stages:[{...input.stages[0],
+    params:{...input.stages[0].params,diameter_mm:12}}]},undefined,{researchMode:true})).stages[0].decision,'needs_inputs');
+  assert.equal(route.direct_run_allowed,false);
 });

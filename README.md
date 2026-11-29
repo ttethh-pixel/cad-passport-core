@@ -2,7 +2,7 @@
 
 Инженерный ИИ-чат для T‑FLEX CAD 17 x64. Чат работает с открытыми моделями и чертежами через локальный MCP, показывает ход построения и сохраняет контекст уточнений в одной карточке задачи.
 
-[Скачать EXE для Windows x64](https://github.com/ttethh-pixel/T-FLEX-mcp-chat/releases/download/windows-setup-2026-11-30-drawing-assumptions/T-FLEX-Assistant-Setup-2026-11-30-drawing-assumptions-Windows-x64.exe) · [SHA‑256](https://github.com/ttethh-pixel/T-FLEX-mcp-chat/releases/download/windows-setup-2026-11-30-drawing-assumptions/T-FLEX-Assistant-Setup-2026-11-30-drawing-assumptions-Windows-x64.exe.sha256) · [Страница релиза](https://github.com/ttethh-pixel/T-FLEX-mcp-chat/releases/tag/windows-setup-2026-11-30-drawing-assumptions)
+[Скачать EXE для Windows x64](https://github.com/ttethh-pixel/T-FLEX-mcp-chat/releases/download/windows-setup-2026-11-30-geometry-routes/T-FLEX-Assistant-Setup-2026-11-30-geometry-routes-Windows-x64.exe) · [SHA‑256](https://github.com/ttethh-pixel/T-FLEX-mcp-chat/releases/download/windows-setup-2026-11-30-geometry-routes/T-FLEX-Assistant-Setup-2026-11-30-geometry-routes-Windows-x64.exe.sha256) · [Страница релиза](https://github.com/ttethh-pixel/T-FLEX-mcp-chat/releases/tag/windows-setup-2026-11-30-geometry-routes)
 
 ## Интерфейс T‑FLEX Chat
 
@@ -11,6 +11,10 @@
 ![Окно T‑FLEX Chat с планом построения, миниатюрой чертежа и полем ответа на уточнение](docs/assets/tflex-chat-interface.png)
 
 Перед построением по изображению чат сверяет виды и пытается вывести недостающие размеры из размерных цепочек. Фраза «всё додумай» разрешает принять обоснованные значения и сохранить их в паспорте со статусом допущения.
+
+## Геометрические маршруты
+
+Планировщик MCP предлагает точные операции для проточек, конических переходов с поясками, круглых и прямоугольных групп отверстий, фасок по двум катетам и профилей с круглыми концами. В [матрице сопоставления](docs/KOMPAS-TFLEX-OPERATIONS.md) перечислены ограничения, варианты КОМПАС и критерии проверки для следующего этапа.
 
 ## Сравнение MCP и Codemode
 

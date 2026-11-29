@@ -42,7 +42,51 @@ function holeArraySteps(base,{cutters}){
   return [...cutters.map((args,i)=>step('bore'+i,'create_cylinder',args)),
     step('final','boolean',{target_ref:base,type:'Subtract',tool_refs:cutters.map((_,i)=>selected('bore'+i))})];
 }
+const unite=(target_ref,tool_ref)=>({target_ref,tool_ref,type:'Unite'});
+function roundEndedFixture(id,centers,radii,area){
+  const [r1,r2]=radii,[a,b]=centers,z0=-3,z1=5;
+  return {
+    id,stage:{query:'Призма с круглыми концами',feature:'round_ended_prism',
+      params:{centers_mm:centers,radii_mm:radii,axial_start_mm:z0,axial_end_mm:z1}},
+    route:'round_ended_prism',
+    steps:(_base,tools)=>[
+      step('end_a','create_cylinder',tools.cylinders[0]),step('end_b','create_cylinder',tools.cylinders[1]),
+      step('profile','create_polygon_profile',tools.profile),
+      step('web','extrude',{...tools.extrusion,profile_ref:selected('profile')}),
+      step('half','boolean',unite(selected('web'),selected('end_a'))),
+      step('final','boolean',unite(selected('half'),selected('end_b'))),
+    ],
+    volume:area*(z1-z0),min:[Math.min(a[0]-r1,b[0]-r2),Math.min(a[1]-r1,b[1]-r2),z0],
+    max:[Math.max(a[0]+r1,b[0]+r2),Math.max(a[1]+r1,b[1]+r2),z1],
+    faces:[],expectedCylindricalFaces:2,
+  };
+}
+const capArea=(r,q)=>r*r*Math.acos(q/r)-q*Math.sqrt(r*r-q*q);
+const tangentChordHeight=Math.sqrt(1-.16**2);
+const unequalArea=capArea(8,-8*.16)+capArea(4,4*.16)+
+  (8+4)*tangentChordHeight*(25+(4-8)*.16);
 const cases=[
+  {
+    id:'axial_taper_bands_contract',
+    stage:{query:'Конический переход с двумя поясками вдоль оси Z',params:{axial_start_mm:2,axial_end_mm:12,
+      transverse_center_mm:[4,-6],diameter_start_mm:large,angle_deg:15,radial_direction:'contract',
+      start_band_mm:1.5,end_band_mm:5}},
+    steps:(_base,tools)=>[
+      step('cone','create_cone',tools.cone),step('larger','create_cylinder',tools.bands[0]),
+      step('smaller','create_cylinder',tools.bands[1]),step('first_union','boolean',unite(selected('cone'),selected('larger'))),
+      step('final','boolean',unite(selected('first_union'),selected('smaller'))),
+    ],
+    volume:Math.PI*10*(small*small+small*large+large*large)/12+
+      Math.PI*(1.5*large*large+5*small*small)/4,
+    min:[4-taperRadius,-6-taperRadius,.5],max:[4+taperRadius,-6+taperRadius,17],
+    faces:[
+      face('CylinderSurface',[4-taperRadius,-6-taperRadius,.5],[4+taperRadius,-6+taperRadius,2]),
+      face('CylinderSurface',[-8,-18,12],[16,6,17]),
+      face('ConeSurface',[4-taperRadius,-6-taperRadius,2],[4+taperRadius,-6+taperRadius,12]),
+    ],
+  },
+  roundEndedFixture('round_ended_capsule',[[2,-5],[22,10]],[5,5],25*Math.PI+250),
+  roundEndedFixture('round_ended_unequal',[[2,-5],[22,10]],[8,4],unequalArea),
   {
     id:'chamfer_two_legs',
     stage:{query:'Фаска двумя катетами вдоль оси Z',params:{corner_mm:[20,15],leg_x_mm:8,leg_y_mm:4,
@@ -207,6 +251,12 @@ try{
         const [match]=faces;
         topology.push({surface_type:match.surface_type,min_mm:match.min_mm,max_mm:match.max_mm});
       }
+      if(fixture.expectedCylindricalFaces){
+        const {faces}=await client.tool('tflex_list_faces',{target_ref});
+        const curved=faces.filter(f=>f.surface_type==='CylinderSurface');
+        assert.equal(curved.length,fixture.expectedCylindricalFaces);
+        for(const f of curved)topology.push({surface_type:f.surface_type,min_mm:f.min_mm,max_mm:f.max_mm});
+      }
       return {volume_mm3:measurement.volume_mm3,model_body_count:model.body_count,min_mm:measurement.min_mm,max_mm:measurement.max_mm,topology};
     }
     try{
@@ -219,7 +269,7 @@ try{
         ['tflex_version','bridge_version','bridge_sha256','api_version','api3d_version'].includes(key)));
       const {stages:[selection]}=await client.tool('tflex_find_build_routes',{stages:[fixture.stage]});
       const chosen=selection.candidates[0];
-      assert.equal(chosen.id,fixture.id);
+      assert.equal(chosen.id,fixture.route||fixture.id);
       assert.equal(chosen.direct_run_allowed,false);
       await run('create_document',{prototype:'stock_3d_part'});
       await run('activate_test_document');
