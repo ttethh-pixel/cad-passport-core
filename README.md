@@ -2,13 +2,15 @@
 
 Инженерный ИИ-чат для T‑FLEX CAD 17 x64. Чат работает с открытыми моделями и чертежами через локальный MCP, показывает ход построения и сохраняет контекст уточнений в одной карточке задачи.
 
-[Скачать EXE для Windows x64](https://github.com/ttethh-pixel/T-FLEX-mcp-chat/releases/download/windows-setup-2026-11-30/T-FLEX-Assistant-Setup-2026-11-30-Windows-x64.exe) · [SHA‑256](https://github.com/ttethh-pixel/T-FLEX-mcp-chat/releases/download/windows-setup-2026-11-30/T-FLEX-Assistant-Setup-2026-11-30-Windows-x64.exe.sha256) · [Страница релиза](https://github.com/ttethh-pixel/T-FLEX-mcp-chat/releases/tag/windows-setup-2026-11-30)
+[Скачать EXE для Windows x64](https://github.com/ttethh-pixel/T-FLEX-mcp-chat/releases/download/windows-setup-2026-11-30-drawing-assumptions/T-FLEX-Assistant-Setup-2026-11-30-drawing-assumptions-Windows-x64.exe) · [SHA‑256](https://github.com/ttethh-pixel/T-FLEX-mcp-chat/releases/download/windows-setup-2026-11-30-drawing-assumptions/T-FLEX-Assistant-Setup-2026-11-30-drawing-assumptions-Windows-x64.exe.sha256) · [Страница релиза](https://github.com/ttethh-pixel/T-FLEX-mcp-chat/releases/tag/windows-setup-2026-11-30-drawing-assumptions)
 
 ## Интерфейс T‑FLEX Chat
 
 Рядом с «Авто» можно выбрать режим подтверждения операций построения. По умолчанию включено «Разрешить все». В режиме «Спрашивать подтверждение» кнопка «Разрешить все» в карточке действует до конца текущей задачи. После построения чат предлагает сохранить модель в GRB в выбранную папку и оставляет её открытой в T‑FLEX.
 
 ![Окно T‑FLEX Chat с планом построения, миниатюрой чертежа и полем ответа на уточнение](docs/assets/tflex-chat-interface.png)
+
+Перед построением по изображению чат сверяет виды и пытается вывести недостающие размеры из размерных цепочек. Фраза «всё додумай» разрешает принять обоснованные значения и сохранить их в паспорте со статусом допущения.
 
 ## Сравнение MCP и Codemode
 

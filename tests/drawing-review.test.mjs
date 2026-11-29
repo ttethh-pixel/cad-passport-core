@@ -16,6 +16,21 @@ test('drawing review preserves linked dimensions and reports omissions and ambig
   assert.throws(() => reviewDrawing(['d2'], features), /Unavailable OCR candidate: d1/);
 });
 
+test('derived and authorized assumptions are ready, but ambiguous and unexplained values are not', () => {
+  const features=[{id:'base',required:['length','width'],parameters:{
+    length:{value:40,status:'derived',unit:'mm',note:'20 + 20'},
+    width:{value:30,status:'assumed',unit:'mm',note:'Comparable stock width'}
+  }}];
+  assert.deepEqual(reviewDrawing([],features).uncertain,[{feature_id:'base',parameter:'width',status:'assumed'}]);
+  const report=reviewDrawing([],features,[],undefined,true);
+  assert.equal(report.complete_for_listed_features,true);
+  assert.equal(report.assumptions[0].value,30);
+  features[0].parameters.width.note=' ';
+  assert.equal(reviewDrawing([],features,[],undefined,true).complete_for_listed_features,false);
+  features[0].parameters.width={value:30,status:'ambiguous',note:'Ambiguous'};
+  assert.equal(reviewDrawing([],features,[],undefined,true).complete_for_listed_features,false);
+});
+
 test('manual reading with a source box survives OCR returning no candidates', () => {
   const report = reviewDrawing([], [{id:'rib',label:'Ребро',required:['thickness'],parameters:{
     thickness:{value:10,status:'confirmed',source_box:[400,450,35,30]}

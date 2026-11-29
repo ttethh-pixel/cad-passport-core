@@ -271,6 +271,9 @@ class Task:
                     if phase=='build':self.build_observed=False
                     self.errors[key]=tech.get('error') or 'MCP отклонил вызов.'
                     self.completed.discard(phase)
+        elif kind=='message_superseded':
+            self.messages.pop(e.get('item_id'),None)
+            self.phases.pop(e.get('item_id'),None)
         elif kind in ('message_delta','message_completed'):
             key=e.get('item_id','answer')
             self.phases[key]=e.get('phase',self.phases.get(key))

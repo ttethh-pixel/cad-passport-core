@@ -1,4 +1,5 @@
 """Desktop-only GUI checks with no CAD, Codex or provider connection."""
+import gc
 import sys
 import os
 import io
@@ -35,6 +36,8 @@ class GuiTests(unittest.TestCase):
         self.ui.destroy()
         self.settings.stop(); self.data.stop(); self.argv.stop()
         self.temp.cleanup()
+        del self.ui
+        gc.collect()  # Tk widgets must be finalized on the GUI thread.
 
     def test_themes_and_actual_progress_events(self):
         task = Task('Создай куб')
@@ -481,7 +484,7 @@ class GuiTests(unittest.TestCase):
                 transport.call.return_value={'structuredContent':{'status':'succeeded'}}
                 self.ui.mcp=transport
 
-                def model_turn(task,prompt,attachments,provider,answers,metrics,publish,passport_id):
+                def model_turn(task,prompt,attachments,provider,answers,metrics,publish,passport_id,source_passports=()):
                     args={'id':'create_block' if mode=='MCP' else 'recipe:test'}
                     tool='tflex_run' if mode=='MCP' else 'tflex_codemode_execute'
                     publish('stage_completed',success=True,technical={'tool':tool,'arguments':args})
@@ -520,6 +523,35 @@ class GuiTests(unittest.TestCase):
                 self.assertTrue(self.ui.winfo_exists())
                 self.assertEqual(transport.document,document)
                 transport.close.assert_not_called()
+
+    def test_assumptions_retry_without_waiting_then_build_in_both_modes(self):
+        from queue import Queue
+        for execution in ('MCP','Codemode'):
+            with self.subTest(execution=execution):
+                task=Task('Построй модель, всё додумай')
+                self.ui.settings['mcp_mode']=execution
+                transport=Mock(drawing_assumptions_allowed=True)
+                transport.call.return_value={'structuredContent':{'revision':2,'audit':{
+                    'complete_for_listed_features':True,'issues':[],
+                    'assumptions':[{'feature_id':'base','parameter':'width','value':30,
+                                    'unit':'mm','note':'Симметричная плита'}]}}}
+                self.ui.mcp=transport
+                self.ui.agent=Mock()
+                prompts=[]
+                def turn(prompt,*args,**kwargs):
+                    prompts.append((prompt,transport.passport_only))
+                    if len(prompts)==1:return 'answer','[УТОЧНЕНИЕ] Какая ширина?'
+                    if len(prompts)==2:return 'passport','Паспорт сохранён'
+                    return 'final','Модель построена'
+                self.ui.agent.run.side_effect=turn
+                with patch.object(self.ui,'wait_task_answer') as ask:
+                    self.ui.run_task_turns(task,task.prompt,[],'API',Queue(),{},lambda kind,**fields:
+                        task.accept(event(kind,**fields)),source_passports=('sheet',))
+                ask.assert_not_called()
+                self.assertEqual([phase for _,phase in prompts],[True,True,False])
+                self.assertTrue(all('status="assumed"' in text for text,_ in prompts))
+                self.assertIn('30 мм',task.messages['passport-assumptions'])
+                transport.call.assert_called_once()
 
     def test_model_save_offer_requires_success_and_current_revision(self):
         document={'document_id':'model','revision':1,'title':'Деталь'}

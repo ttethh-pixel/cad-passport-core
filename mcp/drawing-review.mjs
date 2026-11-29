@@ -74,7 +74,7 @@ export async function analyzeDrawing(imagePath, mode = 'tiles', engine = 'auto')
 }
 
 // Keep evidence links explicit. Proximity alone cannot assign a dimension to a CAD feature.
-export function reviewDrawing(candidateIds, features, ignoredIds = [], passport) {
+export function reviewDrawing(candidateIds, features, ignoredIds = [], passport, allowAssumptions = false) {
   if (![candidateIds, features, ignoredIds].every(Array.isArray)) throw Error('Expected arrays of candidates, features and ignored IDs.');
   const known = new Set(candidateIds);
   const used = new Set();
@@ -82,6 +82,7 @@ export function reviewDrawing(candidateIds, features, ignoredIds = [], passport)
   for (const id of excluded) if (!known.has(id)) throw Error(`Unknown ignored candidate: ${id}`);
   const missing = [];
   const uncertain = [];
+  const assumptions = [];
   const featureIds = new Set();
   for (const feature of features) {
     if (!feature.id || featureIds.has(feature.id)) throw Error('Feature IDs must be unique.');
@@ -100,7 +101,14 @@ export function reviewDrawing(candidateIds, features, ignoredIds = [], passport)
       const hasBox = Array.isArray(box) && box.length === 4 &&
         box.every((value, index) => Number.isFinite(value) && (index < 2 ? value >= 0 : value > 0));
       const hasEvidence = parameter.candidate_ids?.length || hasBox;
-      if (parameter.status !== 'confirmed' || !hasEvidence || parameter.value == null || parameter.value === '') {
+      const hasValue = Number.isFinite(parameter.value) ||
+        typeof parameter.value === 'string' && !!parameter.value.trim();
+      const explained = typeof parameter.note === 'string' && !!parameter.note.trim();
+      const assumed = parameter.status === 'assumed' && allowAssumptions === true && explained && hasValue;
+      if (assumed) assumptions.push({feature_id:feature.id,parameter:key,value:parameter.value,
+        unit:parameter.unit,note:parameter.note});
+      if (!hasValue || !(parameter.status === 'confirmed' && hasEvidence ||
+          parameter.status === 'derived' && explained || assumed)) {
         uncertain.push({feature_id: feature.id, parameter: key, status: parameter.status});
       }
     }
@@ -167,7 +175,7 @@ export function reviewDrawing(candidateIds, features, ignoredIds = [], passport)
       if (!planned.has(feature.id)) issues.push({code:'FEATURE_UNPLANNED',id:feature.id});
     }
   }
-  return {features, missing, uncertain, unassigned_candidate_ids: unassigned,
+  return {features, missing, uncertain, assumptions, unassigned_candidate_ids: unassigned,
     no_ocr_candidates: !known.size,
     ...(passport && {passport, issues}),
     complete_for_listed_features: features.length > 0 && !missing.length && !uncertain.length,

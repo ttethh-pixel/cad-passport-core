@@ -163,7 +163,7 @@ const tools=[
     candidate_ids:{type:'array',items:text},ignored_ids:{type:'array',items:text},
     features:{type:'array',items:{...object,required:['id','label','required','parameters'],properties:{
       id:text,label:text,view_ids:{type:'array',items:text},required:{type:'array',items:text},parameters:{type:'object',additionalProperties:{
-        ...object,required:['status'],properties:{status:{type:'string',enum:['confirmed','derived','estimated','ambiguous']},
+        ...object,required:['status'],properties:{status:{type:'string',enum:['confirmed','derived','assumed','estimated','ambiguous']},
           value:{anyOf:[text,{type:'number'}]},candidate_ids:{type:'array',items:text},
           source_box:{type:'array',items:{type:'number'},minItems:4,maxItems:4},note:text,
           unit:text,quantity:drawingQuantity,confidence,source:text,locator:text,requirement_ids:{type:'array',items:text}}
@@ -245,7 +245,8 @@ tools.push(
     image_path:text,include_fragments:{type:'boolean',default:true}
   },['image_path'],false),
   tool('tflex_save_drawing_passport','Сохранить ревизию паспорта без CAD. Для первого сохранения укажите image_path. Для обновления передайте drawing_id и expected_revision, сохраняя ранее найденные записи. Вернёт области со штрихами вне разметки.',{
-    ...drawingReviewSchema.properties,image_path:text,drawing_id:text,expected_revision:passportRef.revision
+    ...drawingReviewSchema.properties,image_path:text,drawing_id:text,expected_revision:passportRef.revision,
+    allow_assumptions:{type:'boolean',description:'Зафиксировано явное разрешение пользователя принять допущения для этой ревизии.'}
   },['candidate_ids','features','passport'],false),
   tool('tflex_get_drawing_passport','Прочитать ревизию паспорта. Без revision возвращает последнюю ревизию и список сохранённых ревизий.',passportRef,['drawing_id']),
   tool('tflex_drawing_passport_overlay','Показать исходный лист с оранжевой подсветкой областей со штрихами вне разметки паспорта.',passportRef,['drawing_id']),

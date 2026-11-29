@@ -14,7 +14,7 @@ from PIL import ImageGrab
 from backend import ApiAgent, DATA, ROOT, check_api_connection, installed_node, secret
 from bound_mcp import BoundMcp, TargetProcess, checked, payload, CODEMODE_DRAWING
 from codex_session import CodexSession
-from drawing_input import prepare_drawing_input
+from drawing_input import ASSUMPTION_GUIDANCE, permits_assumptions, prepare_drawing_input
 from passport_recipe import PASSPORT_GUIDANCE, run_passport_recipe
 from progress import Task, asks_for_document, clarification, event, stage_label, safe, tool_failure
 from chat_ui import (PALETTES, AttachmentPreview, RoundButton, Card, Transcript,
@@ -710,7 +710,7 @@ class App(tk.Tk):
         if self.busy or self.closing:return
         text=self.entry.get('1.0','end').strip()
         if not text and not self.images:return
-        if not text:text='Построй модель по приложенному изображению. При неясных размерах сначала уточни их.'
+        if not text:text='Построй модель по приложенному изображению. Сначала выведи недостающие размеры из видов.'
         mode=self.mode.get();self.settings['mode']=mode
         if mode=='API' and not self.settings['model']:messagebox.showerror('Настройки','Укажите модель API',parent=self);return
         images=list(self.images);self.clear_images();self.entry.delete('1.0','end')
@@ -787,6 +787,7 @@ class App(tk.Tk):
             use_open_source=task.requests_drawing() or (not images and task.references_open_document())
             self.ensure_mcp(choose_document=not (new_document or use_open_source))
             self.mcp.pdf_output_requested=task.requests_pdf(task.prompt)
+            self.mcp.drawing_assumptions_allowed=not task.requests_drawing() and permits_assumptions(task.prompt)
             if (not new_document and not use_open_source and not self.mcp.document
                     and re.fullmatch(r'\s*(?:построй|создай|смоделируй)\s+(?:3d[- ]?)?(?:модель|деталь)[.!]?\s*',task.prompt,re.I)
                     and not self.mcp.list_documents()):
@@ -815,9 +816,9 @@ class App(tk.Tk):
                               and self.settings['mcp_mode']=='Codemode'
                               and not self.settings.get('confirm_mutations',False)
                               and not (mode=='API' and self.settings['drawing_text_only'])
-                              and re.fullmatch(r'\s*(?:построй|создай|смоделируй)\s+(?:3d[- ]?)?(?:модель|деталь)'
+                              and (self.mcp.drawing_assumptions_allowed or re.fullmatch(r'\s*(?:построй|создай|смоделируй)\s+(?:3d[- ]?)?(?:модель|деталь)'
                                 r'(?:\s+по\s+(?:(?:этому|приложенному)\s+)?(?:черт[её]жу|изображению))?'
-                                r'(?:\s+и\s+сохрани)?[.!]?\s*',task.prompt,re.I))
+                                r'(?:\s+и\s+сохрани)?[.!]?\s*',task.prompt,re.I)))
             if automatic_recipe:
                 available=checked(self.mcp.call('tools/call',{'name':'tflex_match_passport_recipe','arguments':{}}))
                 automatic_recipe=available.get('available',False)
@@ -858,7 +859,8 @@ class App(tk.Tk):
                 passport_id=passport_ids[0] if automatic_recipe and len(passport_ids)==1 else None
                 if not task.requests_drawing() and 'save' not in task.plan_for(task.prompt,task.drawing):
                     prompt+='\nОставь модель и документ открытыми. Вызывай save_document только по прямой просьбе пользователя. Сохранение GRB предложит интерфейс после построения.'
-                self.run_task_turns(task,prompt,attachments,mode,answers,metrics,publish,passport_id)
+                self.run_task_turns(task,prompt,attachments,mode,answers,metrics,publish,passport_id,
+                                    tuple(passport_ids) if not task.requests_drawing() else ())
                 if not task.requests_drawing() and not self.cancelled.is_set() and self.mcp.document:
                     document=self.mcp.document
                     try:
@@ -876,6 +878,7 @@ class App(tk.Tk):
             self.task_drawing_document_id=None
             if self.mcp:
                 self.mcp.passport_only=False
+                self.mcp.drawing_assumptions_allowed=False
                 self.mcp.save_only=False
                 self.mcp.pdf_output_requested=None
                 self.mcp.wait_idle()
@@ -925,13 +928,32 @@ class App(tk.Tk):
             +(' Осталось оформить отдельно: '+', '.join(omitted)+'.' if omitted else '')))
         return True
 
-    def run_task_turns(self,task,prompt,attachments,mode,answers,metrics,publish,passport_id=None):
+    def check_assumption_passports(self,drawing_ids):
+        assumptions=[]
+        for drawing_id in drawing_ids:
+            result=self.mcp.call('tools/call',{'name':'tflex_get_drawing_passport',
+                                            'arguments':{'drawing_id':drawing_id}})
+            if result.get('isError'):checked(result)
+            record=payload(result)
+            audit=record['audit']
+            if record['revision']<2 or not audit['complete_for_listed_features'] or audit.get('issues'):
+                blockers=[audit.get(key,[])[:3] for key in ('missing','uncertain','issues')]
+                detail=json.dumps(blockers,ensure_ascii=False)
+                return f'Паспорт {drawing_id}, редакция {record["revision"]}, ещё не готов. {detail}',[]
+            assumptions.extend(audit.get('assumptions',[]))
+        return None,assumptions
+
+    def run_task_turns(self,task,prompt,attachments,mode,answers,metrics,publish,passport_id=None,source_passports=()):
         if mode=='Codex' and not self.cancelled.is_set():
             self.ensure_codex()
         images=attachments
-        if passport_id:
-            self.mcp.passport_only=True
-            prompt+=PASSPORT_GUIDANCE
+        allowed=self.mcp.drawing_assumptions_allowed is True
+        self.mcp.passport_only=bool(passport_id or allowed and source_passports)
+        if passport_id:prompt+=PASSPORT_GUIDANCE
+        if allowed:
+            prompt+=ASSUMPTION_GUIDANCE
+            if source_passports:prompt+='\nВ этом ходе только сохрани паспорта. CAD начнётся после проверки.'
+        retried_assumptions=False
         while not self.cancelled.is_set():
             started=time.monotonic()
             if mode=='Codex':
@@ -949,10 +971,34 @@ class App(tk.Tk):
                 metrics['passport_provider_turn_s']=metrics.get('passport_provider_turn_s',0)+time.monotonic()-started
             needs_document=asks_for_document(text)
             if self.cancelled.is_set():return
-            if not (needs_document or clarification(text)):
-                if not passport_id:return
+            question=clarification(text)
+            passport_problem=None
+            assumptions=[]
+            if allowed and not (needs_document or question) and self.mcp.passport_only and source_passports:
+                passport_problem,assumptions=self.check_assumption_passports(source_passports)
+            if allowed and not needs_document and (question or passport_problem):
+                if question:publish('message_superseded',item_id=item_id)
+                if retried_assumptions:
+                    raise RuntimeError(passport_problem or
+                        'Ассистенту не удалось завершить построение с разрешёнными допущениями.')
+                retried_assumptions=True
+                prompt=(passport_problem or 'Продолжи исходную задачу самостоятельно.')+ASSUMPTION_GUIDANCE
+                if self.mcp.passport_only:
+                    prompt+='\nВ этом ходе только сохрани паспорта.'
+                    images=attachments
+                continue
+            if not (needs_document or question):
+                if not self.mcp.passport_only:return
                 self.mcp.passport_only=False
-                summary=run_passport_recipe(self.mcp,passport_id,self.task_document_id,self.cancelled,publish,metrics)
+                retried_assumptions=False
+                if assumptions:
+                    units={'mm':'мм','deg':'°'}
+                    lines=[f'• {a["feature_id"]} / {a["parameter"]} = {a["value"]} {units.get(a.get('unit'), a.get('unit') or '')}. {a["note"]}'
+                           for a in assumptions]
+                    publish('message_completed',item_id='passport-assumptions',
+                            text='Допущения записаны в паспорт.\n'+'\n'.join(lines))
+                summary=(run_passport_recipe(self.mcp,passport_id,self.task_document_id,self.cancelled,publish,metrics)
+                         if passport_id else None)
                 passport_id=None
                 if self.cancelled.is_set():return
                 if summary:
@@ -961,8 +1007,10 @@ class App(tk.Tk):
                     self.mcp.save_only=True
                     prompt=summary+' Сохрани готовую модель по исходному заданию. Укажи путь сохранённого файла.'
                 else:
-                    prompt=('Подходящего проверенного рецепта не найдено. Продолжи исходное задание '
-                            'обычными командами MCP с последней ревизией того же паспорта.')
+                    prompt=('Продолжи исходное задание по последним ревизиям паспортов. Построй и проверь модель. '
+                            'Используй проверенный рецепт при точном соответствии или доступные операции MCP.\n'
+                            'Исходное задание: '+task.prompt)
+                    if allowed:prompt+=ASSUMPTION_GUIDANCE
                 images=()
                 continue
             publish('clarification_requested',item_id=item_id,document=needs_document)
@@ -970,7 +1018,13 @@ class App(tk.Tk):
             if answer is None:return
             if isinstance(answer,str) and task.requests_pdf(answer):self.mcp.pdf_output_requested=True
             prompt=self.open_target_prompt(answer) if isinstance(answer,dict) else answer
-            images=()
+            if isinstance(answer,str) and not task.requests_drawing() and permits_assumptions(answer):
+                allowed=self.mcp.drawing_assumptions_allowed=True
+                if source_passports:self.mcp.passport_only=True
+            if allowed:
+                prompt+=ASSUMPTION_GUIDANCE
+                if self.mcp.passport_only:prompt+='\nВ этом ходе только сохрани паспорта.'
+            images=attachments if self.mcp.passport_only and allowed else ()
 
     @staticmethod
     def open_target_prompt(document):

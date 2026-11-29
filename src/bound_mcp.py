@@ -87,6 +87,7 @@ class BoundMcp:
         self.operation_guard=threading.Lock();self.active_operation_id=None
         self.confirm_document=confirm_document
         self.passport_only=False
+        self.drawing_assumptions_allowed=False
         self.save_only=False
         self.pdf_output_requested=None
         try:
@@ -206,6 +207,9 @@ class BoundMcp:
                     raise ValueError('Codemode требует ожидаемую ревизию документа.')
                 name='tflex_run'
                 params={**params,'name':name}
+            if name=='tflex_save_drawing_passport':
+                args={**args,'allow_assumptions':self.drawing_assumptions_allowed}
+                params={**params,'arguments':args}
             cache_key=args.get('id') if name=='tflex_describe_operation' else None
             if isinstance(cache_key,str) and cache_key in self.schema_cache:
                 return copy.deepcopy(self.schema_cache[cache_key])

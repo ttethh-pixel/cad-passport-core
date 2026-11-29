@@ -44,6 +44,13 @@ test('passport selects only a reviewed workflow with exact declared source and p
     changed.body.features.at(-1).parameters.mode.value='blind';
     assert.equal((await matchPassportRecipe(changed,root)).reason,'no_supported_geometry');
   }
+  const assumed=passport();
+  assumed.body.features[0].parameters.width={value:30,unit:'mm',status:'assumed',note:'Comparable stock width'};
+  assert.equal((await matchPassportRecipe(assumed,root)).match,null);
+  assumed.body.allow_assumptions=true;
+  assert.equal((await matchPassportRecipe(assumed,root)).match.args.w,30);
+  assumed.body.features[0].parameters.width.value=19;
+  assert.equal((await matchPassportRecipe(assumed,root)).match,null);
   const extra=passport();
   extra.body.features[0].parameters.fillet=observed(2,'mm');
   assert.equal((await matchPassportRecipe(extra,root)).reason,'additional_geometry');

@@ -32,9 +32,9 @@ export function unclassifiedRegions(sheet, boxes) {
   return regions.sort((a,b)=>b.ink_samples-a.ink_samples);
 }
 
-export function auditPassport(sheet, {candidate_ids, features, ignored_ids, passport}) {
+export function auditPassport(sheet, {candidate_ids, features, ignored_ids, passport, allow_assumptions}) {
   if (!passport) throw Error('Provide views, steps and gaps for the passport.');
-  const audit = reviewDrawing(candidate_ids,features,ignored_ids,passport);
+  const audit = reviewDrawing(candidate_ids,features,ignored_ids,passport,allow_assumptions);
   const viewBoxes=passport.views.map(view=>view.box);
   const evidence=features.flatMap(feature=>Object.values(feature.parameters).flatMap(value=>value.source_box?[value.source_box]:[]));
   const gaps=passport.gaps.map(gap=>gap.box);
