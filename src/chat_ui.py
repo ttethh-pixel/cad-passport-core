@@ -377,7 +377,7 @@ class MessageText(tk.Text):
 
 
 class Transcript(tk.Frame):
-    def __init__(self,parent,details,retry,clarify,setup_paste,approve,passport,open_attachment,choose_document):
+    def __init__(self,parent,details,retry,clarify,setup_paste,approve,passport,open_attachment,choose_document,save_model):
         super().__init__(parent)
         self.palette=PALETTES['dark']
         self.viewport=tk.Frame(self);self.viewport.pack(fill='both',expand=True)
@@ -395,6 +395,7 @@ class Transcript(tk.Frame):
         self.passport=passport
         self.open_attachment=open_attachment
         self.choose_document=choose_document
+        self.save_model=save_model
         self.stage_font=font.Font(root=self,font=('Segoe UI',9))
         self.message_font=font.Font(root=self,font=('Segoe UI',10))
         self.wheel_delta=0
@@ -615,7 +616,7 @@ class Transcript(tk.Frame):
                                     progress_card=progress_card,dialogue=dialogue,messages={},link=link,
                                     retry=retry,footer=footer,user_copy=user_copy,answer_copy=answer_copy,
                                     details_frame=None,details_text=None,clarification=None,approval=None,
-                                    approval_key=None,passport_preview=None)
+                                    approval_key=None,passport_preview=None,save_panel=None,save_key=None)
             self.apply_theme(self.palette);self.resize()
         row=self.rows[task.id]
         card=row['progress_card']
@@ -640,6 +641,7 @@ class Transcript(tk.Frame):
         self.update_dialogue(row,task)
         self.update_clarification(row,task)
         self.update_approval(row,approval)
+        self.update_model_save(row,task,busy)
         if row['details_frame'] and row['details_frame'].winfo_manager():
             self.update_details(row,task)
         self.update_idletasks();self.changed()
@@ -664,7 +666,8 @@ class Transcript(tk.Frame):
                 self.place_message(card,role,**({'before':siblings[index]} if index<len(siblings) else {}))
 
     def update_approval(self,row,approval):
-        key,label=approval if approval else (None,None)
+        key,label,*options=approval if approval else (None,None)
+        allow_all=bool(options and options[0])
         if row['approval_key']==key:return
         if row['approval'] is not None:
             row['approval'].destroy()
@@ -676,11 +679,35 @@ class Transcript(tk.Frame):
         question.pack(fill='x',pady=(0,4))
         with_hint(ttk.Button(panel,text='Разрешить',command=lambda:self.approve(key,True)),
                   'Разрешить операцию').pack(side='left')
+        if allow_all:
+            with_hint(ttk.Button(panel,text='Разрешить все',command=lambda:self.approve(key,'all')),
+                      'Разрешить операции этой задачи в закреплённой детали').pack(side='left',padx=(6,0))
         with_hint(ttk.Button(panel,text='Отмена',command=lambda:self.approve(key,False)),
                   'Отклонить операцию').pack(side='left',padx=(6,0))
         panel.pack(fill='x',pady=(8,0),before=row['footer'])
         self.bind_wheel(panel)
         row['approval']=panel
+
+    def update_model_save(self,row,task,busy):
+        key=(bool(task.save_offer),task.save_notice,busy)
+        if row['save_key']==key:return
+        row['save_key']=key
+        if row['save_panel'] is not None:
+            row['save_panel'].destroy()
+            row['save_panel']=None
+        if not (task.save_offer or task.save_notice):return
+        panel=ttk.Frame(row['answercard'].inner)
+        if task.save_notice:ttk.Label(panel,text=task.save_notice,wraplength=370).pack(fill='x',pady=(0,4))
+        if task.save_offer:
+            ttk.Label(panel,text='Сохранить модель в GRB?').pack(anchor='w',pady=(0,4))
+            state='disabled' if busy else 'normal'
+            ttk.Button(panel,text='Сохранить…',state=state,
+                       command=lambda:self.save_model(task.id,True)).pack(side='left')
+            ttk.Button(panel,text='Оставить открытой',state=state,
+                       command=lambda:self.save_model(task.id,False)).pack(side='left',padx=(6,0))
+        panel.pack(fill='x',pady=(8,0),before=row['footer'])
+        self.bind_wheel(panel)
+        row['save_panel']=panel
 
     def update_clarification(self,row,task):
         form=row['clarification']

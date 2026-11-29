@@ -86,6 +86,9 @@ class Task:
     failure: bool = False
     cad_write_started: bool = False
     build_observed: bool = False
+    model_saved: bool = False
+    save_offer: dict | None = None
+    save_notice: str = ''
     failed_phase: str | None = None
     waiting_since: float | None = None
     question_id: str | None = None
@@ -255,6 +258,10 @@ class Task:
                             self.completed.add('verify')
                             self.move('verify',max(self.phase_started,now-verification_ms/1000))
                             self.move(None,now)
+                    if phase=='save' and args.get('id')=='save_document':
+                        self.model_saved=True
+                    elif phase=='build':
+                        self.model_saved=False
                     if phase=='passport':self.pending_passports.discard(key[1])
                     if phase!='build' and (phase!='passport' or not self.pending_passports):
                         self.completed.add(phase)
@@ -314,6 +321,9 @@ class Task:
                       and phase not in self.completed),None) if running else None
         self.failure=not interrupted and (e['type']=='task_failed' or bool(self.errors) or missing is not None)
         self.state='Остановлено' if interrupted else 'Ошибка' if self.failure else 'Завершено'
+        if (self.state=='Завершено' and self.build_observed and not self.model_saved
+                and not re.search(r'\bне\s+(?:сохраняй|сохранять)\b', self.prompt, re.I)):
+            self.save_offer=e.get('save_candidate')
         self.current=e.get('text','')
         if self.failure and self.errors:
             phase,key=next((key for key in self.errors if key[0]=='passport'),next(reversed(self.errors)))

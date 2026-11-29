@@ -71,6 +71,10 @@ class GuiTests(unittest.TestCase):
                          ['+ Вложение','Отправить'])
         self.assertIs(controls[1],self.ui.review_check)
         self.assertEqual(self.ui.review_check.get(),'Авто')
+        self.assertIs(controls[2],self.ui.approval_selector)
+        self.assertEqual(self.ui.approval_selector.get(),'Разрешить все')
+        header=self.ui.body.winfo_children()[0]
+        self.assertIn('ИИ-ассистент',[w.cget('text') for w in header.winfo_children()])
 
     def test_draft_tiles_wrap_and_only_hovered_cross_removes_its_item(self):
         images=[Path(self.temp.name)/f'{i}.png' for i in range(5)]
@@ -404,6 +408,155 @@ class GuiTests(unittest.TestCase):
     def test_stop_restores_composer_while_waiting_for_clarification(self):
         self.exercise_drawing_task('MCP',False,stop=True)
 
+    def test_codex_model_continuation_auto_approves_existing_pinned_document(self):
+        from codex_session import CodexSession
+        transport=Mock(document={'document_id':'model','revision':199,'has_model':True})
+        self.ui.mcp=transport
+        replies=[]
+        session=CodexSession({},transport,self.ui.approve,self.ui.emit)
+        session.thread_id='thread'
+        session.turn_id='turn'
+        session.active=True
+        session._write=replies.append
+
+        def model_turn(*_):
+            session._approval({'id':1,'method':'mcpServer/elicitation/request','params':{
+                'threadId':'thread','turnId':'turn','serverName':'tflex','mode':'form',
+                'requestedSchema':{'type':'object','properties':{}},
+                '_meta':{'codex_approval_kind':'mcp_tool_call','tool_name':'tflex_run',
+                         'tool_params':{'id':'create_cylinder','document_id':'model','expected_revision':199}}}})
+
+        with patch.object(self.ui,'ensure_mcp'),patch.object(self.ui,'run_task_turns',side_effect=model_turn):
+            self.ui.entry.insert('1.0','все додумай и построй')
+            self.ui.send()
+            self.wait_for(lambda:bool(self.ui.pending_approvals) or not self.ui.busy)
+            if self.ui.pending_approvals:
+                ready,_,_=next(iter(self.ui.pending_approvals.values()))
+                self.ui.resolve_approval(ready,False)
+                self.fail('The pinned model asked for approval')
+            self.assertEqual(replies[0]['result']['action'],'accept')
+            self.assertIsNone(self.ui.task_existing_document_id)
+            transport.create_task_document.assert_not_called()
+
+    def test_allow_all_button_is_scoped_to_the_current_model_task(self):
+        from tkinter import ttk
+        transport=Mock(document={'document_id':'model','revision':199,'has_model':True})
+        self.ui.mcp=transport
+        self.ui.approval_selector.set('Спрашивать подтверждение')
+        self.ui.approval_selector.event_generate('<<ComboboxSelected>>')
+        self.assertTrue(self.ui.settings['confirm_mutations'])
+        self.assertTrue(json.loads((Path(self.temp.name)/'settings.json').read_text('utf-8'))['confirm_mutations'])
+        answers=[]
+
+        def model_turn(*_):
+            for operation in ('create_cylinder','boolean','save_document'):
+                answers.append(self.ui.approve('tflex_run',{'id':operation,'document_id':'model','expected_revision':199}))
+
+        with patch.object(self.ui,'ensure_mcp'),patch.object(self.ui,'run_task_turns',side_effect=model_turn):
+            self.ui.entry.insert('1.0','Построй модель')
+            self.ui.send()
+            task=self.ui.tasks[self.ui.active_task]
+            self.wait_for(lambda:bool(self.ui.pending_approvals) or not self.ui.busy)
+            panel=self.ui.chat.rows[task.id]['approval']
+            buttons={widget.cget('text'):widget for widget in panel.winfo_children() if isinstance(widget,ttk.Button)}
+            buttons['Разрешить все'].invoke()
+            self.wait_for(lambda:len(answers)>=2 and bool(self.ui.pending_approvals))
+            ready,label,_=self.ui.pending_approvals[task.id]
+            self.assertIn('save_document',label)
+            self.assertNotIn(ready,self.ui.approval_all_scopes)
+            self.ui.resolve_approval(ready,False)
+            self.wait_for(lambda:not self.ui.busy)
+            self.assertEqual(answers,[True,True,False])
+            self.assertIsNone(self.ui.allowed_task_operations)
+            self.assertEqual(self.ui.approval_selector.get(),'Спрашивать подтверждение')
+
+    def test_model_save_picker_preserves_model_and_chat_in_both_modes(self):
+        from tkinter import ttk
+        for mode in ('MCP','Codemode'):
+            with self.subTest(mode=mode):
+                self.ui.settings['mcp_mode']=mode
+                document={'document_id':mode,'revision':13,'title':'Деталь','has_model':True}
+                transport=Mock(document=document)
+                transport.list_documents.return_value=[document]
+                transport.call.return_value={'structuredContent':{'status':'succeeded'}}
+                self.ui.mcp=transport
+
+                def model_turn(task,prompt,attachments,provider,answers,metrics,publish,passport_id):
+                    args={'id':'create_block' if mode=='MCP' else 'recipe:test'}
+                    tool='tflex_run' if mode=='MCP' else 'tflex_codemode_execute'
+                    publish('stage_completed',success=True,technical={'tool':tool,'arguments':args})
+                    publish('stage_completed',success=True,technical={'tool':'tflex_measure'})
+
+                with patch.object(self.ui,'ensure_mcp'),patch.object(self.ui,'run_task_turns',side_effect=model_turn):
+                    self.ui.entry.insert('1.0','Построй модель')
+                    self.ui.send()
+                    self.wait_for(lambda:not self.ui.busy)
+                task=self.ui.tasks[self.ui.active_task]
+                self.assertEqual(task.state,'Завершено')
+                panel=self.ui.chat.rows[task.id]['save_panel']
+                buttons={w.cget('text'):w for w in panel.winfo_children() if isinstance(w,ttk.Button)}
+                with patch.object(module.filedialog,'asksaveasfilename',return_value='') as picker:
+                    buttons['Сохранить…'].invoke()
+                    self.assertEqual(picker.call_args.kwargs['initialfile'],'Деталь.grb')
+                self.assertEqual(task.save_offer,document)
+                transport.call.assert_not_called()
+
+                if mode=='MCP':
+                    buttons['Оставить открытой'].invoke()
+                    self.assertIsNone(task.save_offer)
+                    transport.call.assert_not_called()
+                else:
+                    path=Path(self.temp.name)/'model.grb'
+                    with patch.object(module.filedialog,'asksaveasfilename',return_value=str(path)):
+                        buttons['Сохранить…'].invoke()
+                        self.wait_for(lambda:not self.ui.busy)
+                    method,request=transport.call.call_args.args
+                    self.assertEqual((method,request['name']),('tools/call','tflex_run'))
+                    args=request['arguments']
+                    self.assertEqual((args['id'],args['document_id'],args['expected_revision']),
+                                     ('save_document',mode,13))
+                    self.assertEqual(Path(args['args']['path']),path)
+                    self.assertTrue(task.model_saved)
+                self.assertTrue(self.ui.winfo_exists())
+                self.assertEqual(transport.document,document)
+                transport.close.assert_not_called()
+
+    def test_model_save_offer_requires_success_and_current_revision(self):
+        document={'document_id':'model','revision':1,'title':'Деталь'}
+        for stopped,saved in ((True,False),(False,True),(False,False)):
+            task=Task('Построй модель')
+            task.accept(event('stage_completed',success=True,
+                              technical={'tool':'tflex_run','arguments':{'id':'create_block'}}))
+            if saved:task.accept(event('stage_completed',success=True,
+                                       technical={'tool':'tflex_run','arguments':{'id':'save_document'}}))
+            task.accept(event('task_completed',interrupted=stopped,save_candidate=document))
+            if stopped or saved:self.assertIsNone(task.save_offer)
+            else:
+                self.assertEqual(task.save_offer,document)
+                self.ui.tasks[task.id]=task
+                self.ui.mcp=Mock(document=dict(document,revision=2))
+                with patch.object(module.filedialog,'asksaveasfilename') as picker:
+                    self.ui.resolve_save_offer(task.id,True)
+                picker.assert_not_called()
+                self.ui.mcp.call.assert_not_called()
+                self.assertIn('Модель изменилась',task.save_notice)
+
+    def test_short_model_command_creates_a_document_when_cad_is_empty(self):
+        document={'document_id':'created','revision':1,'has_model':False}
+        transport=Mock(document=None)
+        transport.list_documents.return_value=[]
+        def create(_):
+            transport.document=document
+            return {'structuredContent':{'status':'succeeded','context':{'document':document}}}
+        transport.create_task_document.side_effect=create
+        self.ui.mcp=transport
+        with patch.object(self.ui,'ensure_mcp'),patch.object(self.ui,'run_task_turns') as turn:
+            self.ui.entry.insert('1.0','Построй модель')
+            self.ui.send()
+            self.wait_for(lambda:not self.ui.busy)
+            transport.create_task_document.assert_called_once()
+            turn.assert_called_once()
+
     def test_codex_drawing_approvals_use_the_existing_pinned_document(self):
         from codex_session import CodexSession
         transport=Mock(document={'document_id':'existing','revision':136,'has_model':True})
@@ -667,6 +820,10 @@ class GuiTests(unittest.TestCase):
                 self.assertIs(self.ui.chat.rows[key],row)
                 self.assertEqual(len(self.ui.tasks),1)
                 self.assertFalse(self.ui.pending_approvals)
+            if not automatic and not reject:
+                self.wait_for(lambda:task.id in self.ui.pending_approvals or task.finished is not None)
+                ready,_,_=self.ui.pending_approvals[task.id]
+                self.ui.resolve_approval(ready,'all')
             self.wait_for(lambda:task.finished is not None and not self.ui.busy)
             connect.assert_called_once_with(choose_document=False)
             prepare.assert_called_once()

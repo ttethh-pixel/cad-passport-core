@@ -21,6 +21,8 @@ from chat_ui import (PALETTES, AttachmentPreview, RoundButton, Card, Transcript,
                      apply_theme, layout_attachments, with_hint)
 import time
 
+APPROVAL_MODES = ('Разрешить все','Спрашивать подтверждение')
+
 DEFAULT = {
  'mode':'Codex','url':'https://api.openai.com/v1','model':'','api_key':'',
  'node':installed_node(),'codex':which('codex.exe') or '',
@@ -66,18 +68,22 @@ class App(tk.Tk):
         self.busy=False;self.closing=False;self.cleanup_running=False;self.last_error=None
         self.images=[];self.tasks={};self.active_task=None;self.detail_windows={}
         self.pending_approvals={}
+        self.approval_all_scopes={}
+        self.allowed_task_operations=None
         self.pending_passports=set()
         self.clarification_answers=None
         self.task_document_id=None
+        self.task_existing_document_id=None
         self.task_drawing_document_id=None
         self.connection_panel=None
         self.pinned=False;self.drag_origin=None
         self.mode=tk.StringVar(value=self.settings['mode'])
         self.mcp_mode=tk.StringVar(value=self.settings['mcp_mode'])
         self.review_drawing=tk.StringVar(value='Авто')
+        self.approval_mode=tk.StringVar(value=APPROVAL_MODES[bool(self.settings['confirm_mutations'])])
         self.body=ttk.Frame(self,padding=8);self.body.pack(fill='both',expand=True)
         top=ttk.Frame(self.body);top.pack(fill='x',pady=(0,6))
-        title=ttk.Label(top,text='T-FLEX  /  Чат',font=('Segoe UI',13,'bold'));title.pack(side='left')
+        title=ttk.Label(top,text='ИИ-ассистент',font=('Segoe UI',13,'bold'));title.pack(side='left')
         for grip in (top,title):
             grip.bind('<ButtonPress-1>',self.begin_window_drag)
             grip.bind('<B1-Motion>',self.move_window)
@@ -115,7 +121,7 @@ class App(tk.Tk):
         ttk.Label(self.chat_page,textvariable=self.status,wraplength=510).pack(fill='x',pady=(4,8))
         self.chat=Transcript(self.chat_page,self.toggle_task_details,self.retry_task,self.submit_clarification,
                              self.setup_paste,self.resolve_approval,self.show_task_passport,self.open_attachment,
-                             self.select_task_document)
+                             self.select_task_document,self.resolve_save_offer)
         self.chat.pack(fill='both',expand=True)
         self.composer=ttk.Frame(self.chat_page);self.composer.pack(side='bottom',fill='x',before=self.chat)
         self.preview=ttk.Frame(self.composer)
@@ -130,6 +136,10 @@ class App(tk.Tk):
         self.review_check=ttk.Combobox(bottom,textvariable=self.review_drawing,
                                       values=('Быстро','Авто','Подробно'),state='readonly',width=12)
         with_hint(self.review_check,'Глубина сверки чертежа').pack(side='left',padx=(6,0))
+        self.approval_selector=ttk.Combobox(bottom,textvariable=self.approval_mode,
+                                            values=APPROVAL_MODES,state='readonly',width=24)
+        self.approval_selector.bind('<<ComboboxSelected>>',self.approval_mode_changed)
+        with_hint(self.approval_selector,'Подтверждение операций построения в целевом документе').pack(side='left',padx=(6,0))
         self.send_button=RoundButton(bottom,text='Отправить',command=self.send,primary=True);self.send_button.pack(side='right')
         apply_theme(self,self.settings.get('theme','dark'))
         self.toggle_topmost()
@@ -144,6 +154,7 @@ class App(tk.Tk):
         self.selector.configure(state='disabled' if busy else 'readonly')
         self.mcp_selector.configure(state='disabled' if busy else 'readonly')
         self.review_check.configure(state='disabled' if busy else 'readonly')
+        self.approval_selector.configure(state='disabled' if busy else 'readonly')
         self.update_composer()
 
     def update_composer(self):
@@ -250,12 +261,14 @@ class App(tk.Tk):
                             self.write_metrics(task)
                         elif e['type']=='usage' and task.finished is not None:self.write_metrics(task)
                 elif kind=='approve':
-                    _,name,args,answer,ready=message
+                    _,name,args,answer,ready,*scope=message
                     task=self.tasks.get(self.active_task)
                     if self.closing or self.cancelled.is_set():
                         answer.append(False);ready.set()
                     elif task and task.finished is None and not self.connection_panel:
                         self.pending_approvals[task.id]=(ready,name+'\n'+json.dumps(safe(args),ensure_ascii=False),answer)
+                        if scope and scope[0] and scope[0][0]==task.id:
+                            self.approval_all_scopes[ready]=scope[0]
                     else:
                         answer.append(messagebox.askyesno('Подтверждение действия',name+'\n\n'+
                             json.dumps(safe(args),ensure_ascii=False,indent=2),parent=self))
@@ -267,6 +280,12 @@ class App(tk.Tk):
                                               not self.closing and not self.cancelled.is_set()):
                             answer.append(self.document_dialog(docs))
                     finally:ready.set()
+                elif kind=='model_save_result':
+                    _,task_id,notice,saved=message
+                    task=self.tasks.get(task_id)
+                    if task:
+                        task.save_notice=notice
+                        task.model_saved=saved
                 elif kind=='inspection':
                     _,title,content=message
                     self.show_inspection(title,content)
@@ -309,7 +328,7 @@ class App(tk.Tk):
         self.chat.pin_task(active)
         for task in self.tasks.values():
             approval=self.pending_approvals.get(task.id)
-            self.chat.update_task(task,self.busy,approval[:2] if approval else None)
+            self.chat.update_task(task,self.busy,(*approval[:2],approval[0] in self.approval_all_scopes) if approval else None)
         for key,(window,text) in list(self.detail_windows.items()):
             if not window.winfo_exists():self.detail_windows.pop(key,None);continue
             task=self.tasks.get(key)
@@ -425,11 +444,30 @@ class App(tk.Tk):
             self.events.put(('inspection','Журнал изменений',read_journal_text(registry)))
         self.background(work,'Читаю журнал изменений…')
 
+    def task_operation_scope(self,name,args):
+        if name not in ('tflex_run','tflex_codemode_execute') or not self.mcp or not self.mcp.document:
+            return None
+        operation=args.get('id')
+        document_id=args.get('document_id')
+        revision=args.get('expected_revision')
+        task=self.tasks.get(self.active_task)
+        if (not task or task.finished is not None or not document_id
+                or self.mcp.document.get('document_id')!=document_id
+                or type(revision) is not int or revision<0
+                or not isinstance(operation,str) or not operation
+                or operation=='create_document'
+                or operation.startswith(('save_','export_','open_','close_','activate_','test_','delete_','remove_'))):
+            return None
+        return task.id,document_id
+
     def approve(self,name,args):
         if self.cancelled.is_set() or self.closing:return False
         if name=='tflex_export_drawing_pdf':
             return bool(self.mcp and self.mcp.document and self.mcp.pdf_output_requested)
-        if (self.task_drawing_document_id and self.mcp and self.mcp.document
+        scope=self.task_operation_scope(name,args)
+        if scope and scope==self.allowed_task_operations:return True
+        automatic=not self.settings.get('confirm_mutations',False)
+        if (automatic and self.task_drawing_document_id and self.mcp and self.mcp.document
                 and args.get('document_id')==self.task_drawing_document_id==self.mcp.document.get('document_id')
                 and name in ('tflex_run','tflex_codemode_execute')
                 and type(args.get('expected_revision')) is int and args['expected_revision']>=0
@@ -441,18 +479,20 @@ class App(tk.Tk):
             return False
         if self.task_document_id and name=='tflex_run' and args.get('id') in ('create_document','open_document'):
             return False
-        if (self.task_document_id and self.mcp and self.mcp.document
-                and args.get('document_id')==self.task_document_id==self.mcp.document.get('document_id')
-                and name in ('tflex_run','tflex_codemode_execute')):
+        model_document_id=self.task_document_id or self.task_existing_document_id
+        if (model_document_id and self.mcp and self.mcp.document
+                and args.get('document_id')==model_document_id==self.mcp.document.get('document_id')
+                and name in ('tflex_run','tflex_codemode_execute')
+                and type(args.get('expected_revision')) is int and args['expected_revision']>=0):
             operation=args.get('id','')
             task=self.tasks.get(self.active_task)
             if isinstance(operation,str):
                 if operation.startswith(('save_','export_')):
                     if task and 'save' in task.plan_for(task.prompt,task.drawing):return True
-                elif operation and not operation.startswith(('open_','close_','activate_','test_')) and operation!='create_document':
+                elif automatic and scope:
                     return True
         self.emit(event('approval_required',text='Ожидаю подтверждения',technical={'action':name}))
-        answer=[];ready=threading.Event();self.events.put(('approve',stage_label(name,args) if name.startswith('tflex_') else name,args,answer,ready))
+        answer=[];ready=threading.Event();self.events.put(('approve',stage_label(name,args) if name.startswith('tflex_') else name,args,answer,ready,scope))
         while not ready.wait(.2):
             if self.cancelled.is_set() or self.closing:return False
         return answer[0]
@@ -464,7 +504,13 @@ class App(tk.Tk):
         for task_id,(ready,_,answer) in list(self.pending_approvals.items()):
             if ready is key:
                 del self.pending_approvals[task_id]
-                answer.append(bool(accepted) and not self.closing and not self.cancelled.is_set())
+                scope=self.approval_all_scopes.pop(ready,None)
+                allowed=bool(accepted) and not self.closing and not self.cancelled.is_set()
+                if accepted=='all':
+                    allowed=bool(allowed and scope and scope[0]==self.active_task and self.mcp and self.mcp.document
+                                 and self.mcp.document.get('document_id')==scope[1])
+                    if allowed:self.allowed_task_operations=scope
+                answer.append(allowed)
                 ready.set()
                 return
 
@@ -530,6 +576,15 @@ class App(tk.Tk):
             if self.closing or (task_id and self.cancelled.is_set()):return None
         if self.closing or (task_id and self.cancelled.is_set()):return None
         return answer[0] if answer else None
+
+    def approval_mode_changed(self,event=None):
+        previous=bool(self.settings['confirm_mutations'])
+        self.settings['confirm_mutations']=self.approval_mode.get()==APPROVAL_MODES[1]
+        try:self.save_settings()
+        except Exception as exc:
+            self.settings['confirm_mutations']=previous
+            self.approval_mode.set(APPROVAL_MODES[previous])
+            self.status.set('Не удалось сохранить режим подтверждения. '+str(exc))
 
     def save_settings(self):
         data=dict(self.settings);key=data.pop('api_key','');data.pop('protected_key',None)
@@ -675,21 +730,73 @@ class App(tk.Tk):
         self.chat.pin_task(task)
         self.chat.update_task(task,True)
 
+    def resolve_save_offer(self,task_id,accepted):
+        task=self.tasks.get(task_id)
+        if self.busy or self.closing or not task or not task.save_offer:return
+        doc=task.save_offer
+        if not accepted:
+            task.save_offer=None
+            self.chat.update_task(task,self.busy)
+            return
+        mcp=self.mcp
+        if not mcp or not self.same_document_revision(mcp.document,doc):
+            task.save_offer=None
+            task.save_notice='Модель изменилась или переключён документ. Сохраните нужную модель из T-FLEX.'
+            self.chat.update_task(task,self.busy)
+            return
+        title=re.sub(r'[<>:"/\\|?*]','_',doc.get('title') or 'Модель').strip(' .') or 'Модель'
+        if not title.lower().endswith('.grb'):title+='.grb'
+        path=filedialog.asksaveasfilename(parent=self,title='Сохранить модель T-FLEX',
+            initialdir=doc.get('path') or str(Path.home()/'Documents'),
+            initialfile=title,defaultextension='.grb',filetypes=[('Модель T-FLEX','*.grb')])
+        if not path:return
+        target=Path(path)
+        if not target.is_absolute() or target.suffix.lower()!='.grb':
+            task.save_notice='Выберите папку и имя файла с расширением .grb.'
+            self.chat.update_task(task,self.busy)
+            return
+        if self.closing or self.busy:return
+        task.save_offer=None
+        task.save_notice='Сохраняю модель…'
+        def work():
+            try:
+                checked(mcp.call('tools/call',{'name':'tflex_run','arguments':{
+                    'id':'save_document','args':{'path':str(target)},'document_id':doc['document_id'],
+                    'expected_revision':doc['revision'],'operation_id':str(uuid.uuid4())}}))
+            except Exception as exc:
+                notice='T-FLEX не подтвердил сохранение. Проверьте файл и журнал изменений. '+str(exc)
+                self.events.put(('model_save_result',task_id,notice,False))
+            else:
+                self.events.put(('model_save_result',task_id,'Модель сохранена\n'+str(target),True))
+        self.background(work,'Сохраняю модель…')
+
+    @staticmethod
+    def same_document_revision(document, snapshot):
+        return (document and document.get('document_id')==snapshot['document_id']
+                and document.get('revision')==snapshot['revision'])
+
     def run_task(self,task,images,mode,review,new_document,answers):
         def publish(kind,**fields):
             self.emit(event(kind,task_id=task.id,**fields))
 
         metrics={}
         passport_ids=[]
+        save_candidate=None
         try:
             publish('task_started')
             use_open_source=task.requests_drawing() or (not images and task.references_open_document())
             self.ensure_mcp(choose_document=not (new_document or use_open_source))
             self.mcp.pdf_output_requested=task.requests_pdf(task.prompt)
+            if (not new_document and not use_open_source and not self.mcp.document
+                    and re.fullmatch(r'\s*(?:построй|создай|смоделируй)\s+(?:3d[- ]?)?(?:модель|деталь)[.!]?\s*',task.prompt,re.I)
+                    and not self.mcp.list_documents()):
+                new_document=True
             source=None
             if use_open_source:
                 source=self.choose_open_source(task,answers,publish)
                 if source is None:raise RuntimeError('Выбор исходного документа остановлен.')
+            if not new_document and not task.requests_drawing() and self.mcp.document:
+                self.task_existing_document_id=self.mcp.document['document_id']
             drawing_command=re.fullmatch(
                 r'\s*(?:сделай|создай|построй)\s+черт[её]ж\s+по\s+(?:открытой\s+)?модели'
                 r'(?:\s+на\s+(?:листе\s+)?[аa]([34]))?'
@@ -749,20 +856,30 @@ class App(tk.Tk):
                     prompt+=('\nИнтерфейс уже создал новую 3D-деталь для этого задания и закрепил '
                              'document_id='+self.task_document_id+'. Используй её до завершения задания.')
                 passport_id=passport_ids[0] if automatic_recipe and len(passport_ids)==1 else None
+                if not task.requests_drawing() and 'save' not in task.plan_for(task.prompt,task.drawing):
+                    prompt+='\nОставь модель и документ открытыми. Вызывай save_document только по прямой просьбе пользователя. Сохранение GRB предложит интерфейс после построения.'
                 self.run_task_turns(task,prompt,attachments,mode,answers,metrics,publish,passport_id)
+                if not task.requests_drawing() and not self.cancelled.is_set() and self.mcp.document:
+                    document=self.mcp.document
+                    try:
+                        save_candidate=next((doc for doc in self.mcp.list_documents()
+                            if doc.get('has_model') is True and self.same_document_revision(doc,document)),None)
+                    except Exception as exc:self.log('MCP','Не удалось проверить модель для сохранения. '+str(exc))
         except Exception as exc:
             if not self.cancelled.is_set():
                 publish('task_failed',text=str(exc)+'\nПроверьте состояние задачи и журнал перед повтором.',metrics=metrics)
                 return
         finally:
+            self.allowed_task_operations=None
             self.task_document_id=None
+            self.task_existing_document_id=None
             self.task_drawing_document_id=None
             if self.mcp:
                 self.mcp.passport_only=False
                 self.mcp.save_only=False
                 self.mcp.pdf_output_requested=None
                 self.mcp.wait_idle()
-        publish('task_completed',interrupted=self.cancelled.is_set(),metrics=metrics)
+        publish('task_completed',interrupted=self.cancelled.is_set(),metrics=metrics,save_candidate=save_candidate)
 
     def try_drawing_batch(self,source,metrics,publish,sheet_format=None,view_scale=None):
         if not any(tool['name']==CODEMODE_DRAWING for tool in self.mcp.tools):return False
