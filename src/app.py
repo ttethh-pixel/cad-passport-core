@@ -62,6 +62,7 @@ class App(tk.Tk):
         self.pending_passports=set()
         self.clarification_answers=None
         self.task_document_id=None
+        self.task_drawing_document_id=None
         self.connection_panel=None
         self.pinned=False;self.drag_origin=None
         self.mode=tk.StringVar(value=self.settings['mode'])
@@ -161,7 +162,8 @@ class App(tk.Tk):
 
     def ensure_mcp(self,*,choose_document=True):
         if self.mcp is None or self.mcp.mcp is None:
-            self.mcp=BoundMcp(dict(self.settings),self.log,target=self.target,confirm_document=self.approve_document_switch)
+            self.mcp=BoundMcp(dict(self.settings,drawing_text_only=False),self.log,target=self.target,
+                              confirm_document=self.approve_document_switch)
             if choose_document and self.mcp.document is None and self.mcp.documents:
                 answer=[];ready=threading.Event();self.events.put(('choose_document',self.mcp.documents,answer,ready))
                 while not ready.wait(.2):
@@ -400,6 +402,16 @@ class App(tk.Tk):
 
     def approve(self,name,args):
         if self.cancelled.is_set() or self.closing:return False
+        if (self.task_drawing_document_id and self.mcp and self.mcp.document
+                and args.get('document_id')==self.task_drawing_document_id==self.mcp.document.get('document_id')
+                and name in ('tflex_run','tflex_codemode_execute')
+                and type(args.get('expected_revision')) is int and args['expected_revision']>=0
+                and self.mcp.is_drawing_operation(args.get('id'))):
+            if not self.cancelled.is_set() and not self.closing:
+                self.emit(event('approval_granted',technical={'tool':name,'operation':args['id'],
+                                'document_id':self.task_drawing_document_id}))
+                return True
+            return False
         if self.task_document_id and name=='tflex_run' and args.get('id') in ('create_document','open_document'):
             return False
         if (self.task_document_id and self.mcp and self.mcp.document
@@ -571,10 +583,8 @@ class App(tk.Tk):
         def change():
             transport=any(before.get(k)!=self.settings.get(k) for k in ('codex','node','tflex_pid'))
             if transport:self.release_resources()
-            elif any(before.get(k)!=self.settings.get(k) for k in ('codex_model','drawing_text_only')):
-                if self.mcp:self.mcp.drawing_text_only=self.settings['drawing_text_only']
-                if self.codex:
-                    self.codex.settings=dict(self.settings);self.codex.new_chat()
+            elif before.get('codex_model')!=self.settings.get('codex_model') and self.codex:
+                self.codex.settings=dict(self.settings);self.codex.new_chat()
             if any(before.get(k)!=self.settings.get(k) for k in ('url','model','api_key','drawing_text_only')) and self.agent:
                 self.agent.close();self.agent=None
             self.prepare()
@@ -595,7 +605,8 @@ class App(tk.Tk):
         self.tasks[task.id]=task;self.active_task=task.id;self.cancelled.clear()
         if self.codex:self.codex.stop_requested.clear()
         answers=self.clarification_answers=queue.Queue()
-        new_document=bool(images and re.search(r'\b(?:построй|создай|смоделируй|build|create)\b',text,re.I)
+        new_document=bool(not task.requests_drawing() and images
+                          and re.search(r'\b(?:построй|создай|смоделируй|build|create)\b',text,re.I)
                           and re.search(r'модел|детал|\b3d\b|\bmodel\b|\bpart\b',text,re.I)
                           and not re.search(r'\b(?:в текущ|в закрепл|в открытой|in the current)',text,re.I))
         self.background(lambda:self.run_task(task,images,mode,review,new_document,answers),
@@ -611,10 +622,12 @@ class App(tk.Tk):
         try:
             publish('task_started')
             self.ensure_mcp(choose_document=not new_document)
+            if task.requests_drawing() and self.mcp.document:
+                self.task_drawing_document_id=self.mcp.document['document_id']
             with TemporaryDirectory(prefix='drawing-input-', dir=DATA) as folder:
                 if images:publish('drawing_read_started')
                 prompt,attachments=prepare_drawing_input(self.mcp,task.prompt,images,Path(folder),self.cancelled,
-                    text_only=self.settings['drawing_text_only'],review=review,
+                    text_only=mode=='API' and self.settings['drawing_text_only'],review=review,
                     on_passport=lambda drawing_id:publish('passport_prepared',drawing_id=drawing_id),
                     on_event=lambda e:self.emit(dict(e,task_id=task.id)))
                 if images:publish('drawing_read_completed')
@@ -639,6 +652,7 @@ class App(tk.Tk):
                 return
         finally:
             self.task_document_id=None
+            self.task_drawing_document_id=None
             if self.mcp:self.mcp.wait_idle()
         publish('task_completed',interrupted=self.cancelled.is_set(),metrics=metrics)
 
@@ -782,63 +796,119 @@ class App(tk.Tk):
         win.pack(fill='both',expand=True)
         self.connection_panel=win
         fields={}
+        entries={}
         connection_mode=tk.StringVar(value=self.mode.get())
-        ttk.Label(win,text='Режим подключения').grid(row=8,column=0,sticky='w',padx=8)
-        ttk.Combobox(win,textvariable=connection_mode,values=['Codex','API'],state='readonly').grid(row=8,column=1,sticky='w',padx=8)
-        labels={'url':'Адрес API (до /v1)','model':'Имя модели API','api_key':'API-ключ',
-            'codex':'Codex CLI, путь к exe','codex_model':'Модель Codex (пусто = из настроек)',
-            'node':'Node.js, путь к node.exe',
-            'tflex_pid':'PID T-FLEX (из библиотеки автоматически)'}
-        for row,(key,label) in enumerate(labels.items()):
-            ttk.Label(win,text=label).grid(row=row,column=0,sticky='w',padx=8,pady=6)
-            value=tk.StringVar(value=self.settings[key]);fields[key]=value
-            if key=='codex_model':
-                model_row=ttk.Frame(win);model_row.grid(row=row,column=1,sticky='ew',padx=8)
-                combo=ttk.Combobox(model_row,textvariable=value,values=[''],state='normal',width=13)
-                self.setup_paste(combo)
-                combo.pack(side='left',fill='x',expand=True)
-                note=tk.StringVar(value='Пустое значение — модель из настроек Codex.')
-                def refresh_models():
-                    button.configure(state='disabled');note.set('Загружаю модели из Codex…')
-                    executable=fields['codex'].get().strip()
-                    def fetch():
-                        try:
-                            if self.codex and not self.codex.dead and executable==self.codex.settings['codex']:
-                                models=[m.get('model') or m['id'] for m in self.codex.list_models()]
-                            else:
-                                temporary=CodexSession({'codex':executable},None,self.approve,self.emit)
-                                try:models=[m.get('model') or m['id'] for m in temporary.list_models()]
-                                finally:temporary.close()
-                            error='' 
-                        except Exception as e:models=[];error=str(e)
-                        self.events.put(('models',combo,button,note,models,error))
-                    threading.Thread(target=fetch,daemon=True).start()
-                button=ttk.Button(model_row,text='Загрузить модели',command=refresh_models);button.pack(side='right',padx=4)
-            else:
-                entry=ttk.Entry(win,textvariable=value,show='•' if key=='api_key' else '',width=25,
-                    state='readonly' if key=='tflex_pid' and self.bound_pid else 'normal')
-                entry.grid(row=row,column=1,sticky='ew',padx=8)
-                self.setup_paste(entry)
-        ttk.Label(win,textvariable=note,wraplength=490).grid(row=9,columnspan=2,pady=4)
-        ttk.Label(win,text='API: Chat Completions с инструментами. Для визуальной сверки нужна поддержка изображений.\nCodex использует собственную авторизацию. Уровень рассуждений: medium.',wraplength=490).grid(row=10,columnspan=2,pady=10)
+        ttk.Label(win,text='Подключение',font=('Segoe UI',15,'bold')).grid(row=0,sticky='w',pady=(0,12))
+        selector=ttk.Combobox(win,name='provider',textvariable=connection_mode,
+                              values=('Codex','API'),state='readonly',width=12)
+        with_hint(selector,'Выбрать способ подключения').grid(row=1,sticky='w',pady=(0,8))
+        groups={provider:ttk.Frame(win,name=provider.lower()) for provider in ('Codex','API')}
+        for group in groups.values():group.grid(row=2,sticky='ew')
+        advanced=ttk.Frame(win,name='advanced')
+        advanced.grid(row=4,sticky='ew')
+        labels={'url':'Адрес API (до /v1)','model':'Имя модели API','api_key':'API-ключ (если требуется)',
+                'codex':'Путь к Codex CLI','codex_model':'Модель Codex (необязательно)',
+                'node':'Путь к Node.js','tflex_pid':'PID T-FLEX'}
+        required={'API':('url','model'),'Codex':('codex',)}
+
+        def field(group,key):
+            row=ttk.Frame(group,name=key)
+            row.pack(fill='x',pady=(0,6))
+            mandatory=any(key in keys for keys in required.values())
+            ttk.Label(row,text=labels[key]+(' *' if mandatory else ''),
+                      style='RequiredField.TLabel' if mandatory else 'TLabel').pack(anchor='w',pady=(0,2))
+            fields[key]=tk.StringVar(value=self.settings[key])
+            return row
+
+        for group,keys in ((groups['API'],('url','model','api_key')),
+                           (groups['Codex'],('codex',)),(advanced,('node','tflex_pid'))):
+            for key in keys:
+                row=field(group,key)
+                entry=ttk.Entry(row,textvariable=fields[key],show='•' if key=='api_key' else '',
+                                state='readonly' if key=='tflex_pid' and self.bound_pid else 'normal')
+                entry.pack(fill='x')
+                if entry.cget('state')!='readonly':self.setup_paste(entry)
+                entries[key]=entry
+
+        codex_group=groups['Codex']
+        model_row=field(codex_group,'codex_model')
+        combo=ttk.Combobox(model_row,textvariable=fields['codex_model'],values=[''],state='normal',width=18)
+        self.setup_paste(combo)
+        combo.pack(side='left',fill='x',expand=True)
+        note=tk.StringVar(value='Пустое значение — модель из настроек Codex.')
+
+        def refresh_models():
+            button.configure(state='disabled');note.set('Загружаю модели из Codex…')
+            executable=fields['codex'].get().strip()
+
+            def fetch():
+                try:
+                    if self.codex and not self.codex.dead and executable==self.codex.settings['codex']:
+                        models=[model.get('model') or model['id'] for model in self.codex.list_models()]
+                    else:
+                        temporary=CodexSession({'codex':executable},None,self.approve,self.emit)
+                        try:models=[model.get('model') or model['id'] for model in temporary.list_models()]
+                        finally:temporary.close()
+                    error=''
+                except Exception as exc:models=[];error=str(exc)
+                self.events.put(('models',combo,button,note,models,error))
+
+            threading.Thread(target=fetch,daemon=True).start()
+
+        button=with_hint(ttk.Button(model_row,text='Загрузить модели',command=refresh_models),
+                         'Получить список моделей')
+        button.pack(side='right',padx=(4,0))
+        ttk.Label(codex_group,textvariable=note,wraplength=410).pack(anchor='w')
+        ttk.Label(codex_group,text='Используется вход в аккаунт Codex CLI.',wraplength=410).pack(anchor='w',pady=(0,6))
+
         text_only=tk.BooleanVar(value=self.settings['drawing_text_only'])
-        ttk.Checkbutton(win,text='Текстовый паспорт (для модели без поддержки изображений)',
-            variable=text_only).grid(row=11,columnspan=2,pady=4)
+        ttk.Checkbutton(groups['API'],text='Текстовый паспорт для модели без поддержки изображений',
+                        variable=text_only).pack(anchor='w',pady=(2,6))
+
+        show_advanced=tk.BooleanVar(value=False)
+
+        def refresh_visibility():
+            for provider,group in groups.items():
+                if provider==connection_mode.get():group.grid()
+                else:group.grid_remove()
+            if show_advanced.get():advanced.grid()
+            else:advanced.grid_remove()
+
+        ttk.Checkbutton(win,name='show_advanced',text='Дополнительные настройки MCP',
+                        variable=show_advanced,command=refresh_visibility).grid(row=3,sticky='w',pady=(6,8))
+        feedback=tk.StringVar(value='')
+        ttk.Label(win,textvariable=feedback,wraplength=410).grid(row=5,sticky='w')
+
+        def provider_changed(_event):
+            feedback.set('')
+            refresh_visibility()
+            entries[required[connection_mode.get()][0]].focus_set()
+
+        selector.bind('<<ComboboxSelected>>',provider_changed)
+
         def save():
+            provider=connection_mode.get()
+            values={key:value.get().strip() for key,value in fields.items()}
+            for key in required[provider]:
+                if not values[key]:
+                    feedback.set(f'Заполните поле «{labels[key]}».')
+                    entries[key].focus_set()
+                    return
             try:
-                values={k:v.get().strip() for k,v in fields.items()}
                 values['drawing_text_only']=text_only.get()
                 if self.bound_pid:values['tflex_pid']=self.bound_pid
-                data=dict(self.settings,**values);data['mode']=connection_mode.get()
+                data=dict(self.settings,**values);data['mode']=provider
                 key=data.pop('api_key');data['protected_key']=secret(key) if key else ''
                 (DATA/'settings.json').write_text(json.dumps(data,ensure_ascii=False,indent=2),'utf-8')
-                self.mode.set(connection_mode.get())
+                self.mode.set(provider)
                 self.close_settings()
                 self.apply_connection_settings(values)
-            except Exception as e:messagebox.showerror('Настройки не сохранены',str(e),parent=self)
-        RoundButton(win,text='Сохранить и проверить',command=save,color='save',
-                    hint='Сохранить параметры и проверить связь').grid(row=12,columnspan=2,pady=8)
-        win.columnconfigure(1,weight=1)
+            except Exception as exc:messagebox.showerror('Настройки не сохранены',str(exc),parent=self)
+
+        with_hint(RoundButton(win,text='Сохранить и проверить',command=save,color='save'),
+                  'Сохранить параметры и проверить выбранное подключение').grid(row=6,sticky='e',pady=8)
+        win.columnconfigure(0,weight=1)
+        refresh_visibility()
         apply_theme(self,self.settings.get('theme','dark'))
 
 

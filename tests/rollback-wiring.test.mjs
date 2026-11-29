@@ -32,7 +32,7 @@ test('end-view linear dimension requires a typed local segment selector',()=>{
  const id='add_end_linear_dimension';
  const end_linear={mid_x_mm:0,mid_y_mm:20,length_mm:40,offset_mm:-8};
  const operation=operations.find(definition=>definition.id===id);
- assert.equal(operation?.status,'experimental_unverified');
+ assert.equal(operation?.status,'implemented_partially_verified');
  assert.equal(operation.result_kind,'document');
  assert.deepEqual(validateOperation(id,{end_linear}),{end_linear});
  assert.doesNotThrow(()=>validateOperation(id,{end_linear:{mid_x_mm:0,mid_y_mm:20,length_mm:40}}));

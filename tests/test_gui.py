@@ -230,6 +230,52 @@ class GuiTests(unittest.TestCase):
         self.assertEqual(self.ui.settings['mcp_mode'],'Codemode')
         self.assertEqual(self.ui.mode.get(),'Codex')
 
+    def test_connection_settings_hide_other_provider_and_keep_its_values(self):
+        self.ui.settings.update(codex='codex-fixture.exe',codex_model='codex-fixture',
+                                api_key='fixture-key',drawing_text_only=True)
+        self.ui.open_settings()
+        self.ui.update()
+        panel=self.ui.connection_panel
+        codex=panel.nametowidget('codex')
+        api=panel.nametowidget('api')
+        advanced=panel.nametowidget('advanced')
+        selector=panel.nametowidget('provider')
+        self.assertTrue(codex.winfo_ismapped())
+        self.assertFalse(api.winfo_ismapped())
+        self.assertFalse(advanced.winfo_ismapped())
+        self.assertEqual([widget.winfo_name() for widget in codex.winfo_children()[:2]],
+                         ['codex','codex_model'])
+        selector.set('API')
+        selector.event_generate('<<ComboboxSelected>>')
+        self.ui.update()
+        self.assertTrue(api.winfo_ismapped())
+        self.assertFalse(codex.winfo_ismapped())
+        self.assertEqual([widget.winfo_name() for widget in api.winfo_children()[:3]],
+                         ['url','model','api_key'])
+        panel.nametowidget('show_advanced').invoke()
+        self.ui.update()
+        self.assertTrue(advanced.winfo_ismapped())
+        panel.nametowidget('show_advanced').invoke()
+        model=api.nametowidget('model').winfo_children()[-1]
+        model.insert(0,'api-fixture')
+        selector.set('Codex')
+        selector.event_generate('<<ComboboxSelected>>')
+        selector.set('API')
+        selector.event_generate('<<ComboboxSelected>>')
+        self.assertEqual(model.get(),'api-fixture')
+        save=next(widget for widget in panel.winfo_children() if isinstance(widget,module.RoundButton))
+        with patch.object(module,'secret',return_value='protected-fixture'), \
+             patch.object(self.ui,'apply_connection_settings') as apply:
+            save.invoke()
+        applied=apply.call_args.args[0]
+        self.assertEqual(applied['codex_model'],'codex-fixture')
+        self.assertEqual(applied['model'],'api-fixture')
+        self.assertTrue(applied['drawing_text_only'])
+        saved=json.loads((Path(self.temp.name)/'settings.json').read_text(encoding='utf-8'))
+        self.assertEqual(saved['mode'],'API')
+        self.assertEqual(saved['protected_key'],'protected-fixture')
+        self.assertNotIn('api_key',saved)
+
     def test_running_task_pins_progress_and_can_decline_inline(self):
         task=Task('Проверь построение')
         self.ui.tasks[task.id]=task
@@ -261,6 +307,43 @@ class GuiTests(unittest.TestCase):
 
     def test_stop_restores_composer_while_waiting_for_clarification(self):
         self.exercise_drawing_task('MCP',False,stop=True)
+
+    def test_codex_drawing_approvals_use_the_existing_pinned_document(self):
+        from codex_session import CodexSession
+        transport=Mock(document={'document_id':'existing','revision':136})
+        transport.is_drawing_operation.side_effect=lambda operation:operation in {
+            'add_end_diameter_dimension','add_end_leader','recipe:drawing'}
+        self.ui.mcp=transport
+        replies=[]
+        session=CodexSession({},transport,self.ui.approve,self.ui.emit)
+        session.thread_id='thread'
+        session.turn_id='turn'
+        session.active=True
+        session._write=replies.append
+
+        def drawing_turn(*_):
+            for index,(tool,operation) in enumerate((
+                    ('tflex_run','add_end_diameter_dimension'),('tflex_run','add_end_leader'),
+                    ('tflex_codemode_execute','recipe:drawing'),('tflex_run','save_document'))):
+                session._approval({'id':index,'method':'mcpServer/elicitation/request','params':{
+                    'threadId':'thread','turnId':'turn','serverName':'tflex','mode':'form',
+                    'requestedSchema':{'type':'object','properties':{}},
+                    '_meta':{'codex_approval_kind':'mcp_tool_call','tool_name':tool,
+                             'tool_params':{'id':operation,'document_id':'existing','expected_revision':136}}}})
+
+        with patch.object(self.ui,'ensure_mcp'),patch.object(self.ui,'run_task_turns',side_effect=drawing_turn):
+            self.ui.entry.insert('1.0','построй чертеж по ней')
+            self.ui.send()
+            self.wait_for(lambda:bool(self.ui.pending_approvals) or not self.ui.busy)
+            task=self.ui.tasks[self.ui.active_task]
+            self.assertEqual([reply['result']['action'] for reply in replies],['accept']*3)
+            ready,label,_=self.ui.pending_approvals[task.id]
+            self.assertIn('save_document',label)
+            self.ui.resolve_approval(ready,False)
+            self.wait_for(lambda:not self.ui.busy)
+            self.assertEqual(replies[-1]['result']['action'],'decline')
+            self.assertIsNone(self.ui.task_drawing_document_id)
+            transport.create_task_document.assert_not_called()
 
     def exercise_drawing_task(self,mode,reject,*,stop=False):
         from drawing_input import prepare_drawing_input

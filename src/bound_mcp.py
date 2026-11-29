@@ -118,6 +118,31 @@ class BoundMcp:
         op=args.get('id',name) if name in ('tflex_run',CODEMODE_EXECUTE) else name
         return self.operation_titles.get(op) or stage_label(name,args)
 
+    def is_drawing_operation(self,operation_id):
+        def describe(identifier):
+            result=self.call('tools/call',{'name':'tflex_describe_operation','arguments':{'id':identifier}})
+            return checked(result)['result']
+
+        def drawing(identifier):
+            if identifier.startswith(('save_','export_','open_','close_','delete_','remove_')):
+                return False
+            operation=describe(identifier)
+            return (operation['id']==identifier and operation.get('mutates') is True
+                    and operation.get('reachable_via')=='run'
+                    and (operation.get('group')=='drawing' or identifier in {
+                        'create_flange_drawing','regenerate_flange_drawing',
+                        'add_subsequent_drawing_sheet','add_roughness_absolute'}))
+
+        if not isinstance(operation_id,str) or not operation_id:return False
+        try:
+            if not operation_id.startswith('recipe:'):return drawing(operation_id)
+            workflow=describe(operation_id)
+            steps=workflow['steps']
+            return bool(workflow.get('source_sha256') and steps and
+                        all(drawing(step['id']) for step in steps))
+        except (RuntimeError,ValueError,KeyError,TypeError,AttributeError):
+            return False
+
     def set_codemode(self, enabled):
         with self.lock:
             self.tools=list(self.base_tools)

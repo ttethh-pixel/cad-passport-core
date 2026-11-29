@@ -417,6 +417,8 @@ async function run(args){
   if(args.id==='add_end_linear_dimension'){
     if(!connection)throw Error('NOT_CONNECTED');
     if(!(connection.drawingAnnotationsVersion>=17))throw Error('BRIDGE_UPDATE_REQUIRED: end-view linear dimensions require drawing annotations version 17 or newer');
+    if(!Number.isInteger(values.end_linear.length_mm)&&process.env.TFLEX_RESEARCH_MODE!=='1')
+      throw Error('RESEARCH_MODE_REQUIRED: fractional end-view linear dimensions await live validation');
   }
   if(args.id==='add_end_leader'){
     if(!connection)throw Error('NOT_CONNECTED');

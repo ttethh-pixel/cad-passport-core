@@ -50,6 +50,39 @@ class Tests(unittest.TestCase):
         self.assertEqual(m.document['revision'],2)
         with self.assertRaises(ValueError):m.call('tools/call',{'name':'tflex_bind_document','arguments':{'document_id':'doc2'}})
         m.close();self.assertTrue(t.alive())
+
+    def test_drawing_approval_checks_catalogue_and_every_reviewed_workflow_step(self):
+        class CatalogueMcp(FakeMcp):
+            def call(self,method,params):
+                if params['name']!='tflex_describe_operation':
+                    return super().call(method,params)
+                identifier=params['arguments']['id']
+                groups={'add_end_diameter_dimension':'drawing','create_flange_drawing':'document',
+                        'create_block':'primitive','save_document':'document'}
+                if identifier in groups:
+                    result={'id':identifier,'group':groups[identifier],'reachable_via':'run','mutates':True}
+                elif identifier in ('recipe:drawing','recipe:mixed'):
+                    other='create_flange_drawing' if identifier=='recipe:drawing' else 'create_block'
+                    result={'source_sha256':'fixture','steps':[
+                        {'id':other},{'id':'add_end_diameter_dimension'}]}
+                else:
+                    return {'isError':True,'structuredContent':{'status':'failed'}}
+                return {'structuredContent':{'status':'succeeded','result':result}}
+        bound=BoundMcp({'tflex_pid':'42'},lambda *_:None,target=Target(),factory=CatalogueMcp)
+        try:
+            for operation in ('create_flange_drawing','add_end_diameter_dimension','recipe:drawing'):
+                self.assertTrue(bound.is_drawing_operation(operation),operation)
+            for operation in ('create_block','save_document','recipe:mixed','recipe:unknown',None):
+                self.assertFalse(bound.is_drawing_operation(operation),operation)
+        finally:
+            bound.close()
+
+    def test_drawing_request_keeps_model_from_drawing_distinct(self):
+        from progress import Task
+        for prompt in ('построй чертеж по ней','Построить чертёж по модели','Оформи лист','Нанеси размеры'):
+            self.assertTrue(Task(prompt).requests_drawing(),prompt)
+        for prompt in ('Построй модель по чертежу','не строй чертёж','Не нужно, не создавай чертёж','Проверь чертёж'):
+            self.assertFalse(Task(prompt).requests_drawing(),prompt)
     def test_batch_schemas_are_reused_by_single_lookup(self):
         class BatchMcp(FakeMcp):
             def call(self,method,params):

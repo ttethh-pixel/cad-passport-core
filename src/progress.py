@@ -91,6 +91,15 @@ class Task:
         self.plan = self.plan_for(self.prompt,self.drawing)
         self.phase_started = self.started
 
+    def requests_drawing(self):
+        request=re.sub(r'\bне\s+\w+', '', self.prompt.lower())
+        return bool(re.search(
+            r'\b(?:построй(?:те)?|построить|создай(?:те)?|создать|сделай(?:те)?|сделать|'
+            r'оформи(?:те)?|оформить|доработай|перестрой)\s+'
+            r'(?:(?:новый|новое|рабочий|технический|2d)\s+)*(?:черт[её]ж(?:и)?|лист(?:ы)?)\b'
+            r'|\b(?:нанеси|расставь|поставь|добавь)\s+(?:размер[ыа]?|выноск[уи]|'
+            r'обозначени[ея]|шероховатость|штриховку)\b',request))
+
     @staticmethod
     def plan_for(prompt,drawing):
         plan = {'analysis'}

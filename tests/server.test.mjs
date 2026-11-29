@@ -417,26 +417,26 @@ test('radial angle in degrees requires the fixed bridge before mutation', async 
   assert.ok(!f.state.requests.some(row=>row.operation_id===request.operation_id));assert.equal(f.state.mutations,0);
 });
 
-test('end-view linear dimensions require research mode and version 17 and preserve native evidence', async t => {
+test('whole end-view linear dimensions work in ordinary mode and preserve native evidence', async t => {
   const f=await fixture(t);
   const args={end_linear:{mid_x_mm:0,mid_y_mm:20,length_mm:40,offset_mm:-8}};
   const request={id:'add_end_linear_dimension',operation_id:randomUUID(),document_id:'doc-1',expected_revision:0,args};
   const defaultClient=await f.create({TFLEX_RESEARCH_MODE:'0'});
-  await assert.rejects(defaultClient.tool('tflex_run',request),/RESEARCH_MODE_REQUIRED/);
-
-  const researchClient=await f.create({TFLEX_RESEARCH_MODE:'1'});
-  await assert.rejects(researchClient.tool('tflex_run',request),/NOT_CONNECTED/);
+  await assert.rejects(defaultClient.tool('tflex_run',request),/NOT_CONNECTED/);
   f.state.drawingAnnotationsVersion=16;
-  await researchClient.tool('tflex_connect',{process_id:process.pid});
-  await assert.rejects(researchClient.tool('tflex_run',request),/BRIDGE_UPDATE_REQUIRED/);
+  await defaultClient.tool('tflex_connect',{process_id:process.pid});
+  await assert.rejects(defaultClient.tool('tflex_run',request),/BRIDGE_UPDATE_REQUIRED/);
   assert.equal(f.state.requests.some(row=>row.action==='run'),false);
-  await researchClient.tool('tflex_disconnect');
+  await defaultClient.tool('tflex_disconnect');
 
   f.state.drawingAnnotationsVersion=17;
-  await researchClient.tool('tflex_connect',{process_id:process.pid});
+  await defaultClient.tool('tflex_connect',{process_id:process.pid});
+  await assert.rejects(defaultClient.tool('tflex_run',{
+    ...request,args:{end_linear:{...args.end_linear,length_mm:10.5}}
+  }),/RESEARCH_MODE_REQUIRED/);
   for(const pin of [{document_id:'another-doc'},{expected_revision:1}]) {
     const mismatched={...request,...pin,operation_id:randomUUID()};
-    const result=await researchClient.request('tools/call',{name:'tflex_run',arguments:mismatched});
+    const result=await defaultClient.request('tools/call',{name:'tflex_run',arguments:mismatched});
     assert.equal(result.isError,true);
     assert.equal(payload(result).error.code,'REVISION_MISMATCH');
   }
@@ -444,7 +444,7 @@ test('end-view linear dimensions require research mode and version 17 and preser
 
   const end_linear={view_role:'end_view',verified:true,value_mm:40,linked_to_outline:true};
   f.state.runEvidence={drawing_evidence:{end_linear},result_evidence:{expected_kind:'document',verified:true,end_linear}};
-  const result=await researchClient.tool('tflex_run',request);
+  const result=await defaultClient.tool('tflex_run',request);
   assert.equal(result.status,'succeeded');
   assert.deepEqual(result.drawing_evidence.end_linear,end_linear);
   assert.deepEqual(result.result_evidence.end_linear,end_linear);
@@ -452,6 +452,24 @@ test('end-view linear dimensions require research mode and version 17 and preser
   assert.equal(forwarded.document_id,request.document_id);
   assert.equal(forwarded.expected_revision,request.expected_revision);
   assert.deepEqual(forwarded.args,args);
+});
+
+test('standalone diameter and section dimensions reach the pinned bridge in ordinary mode', async t => {
+  const f=await fixture(t), client=await f.create({TFLEX_RESEARCH_MODE:'0'});
+  f.state.drawingAnnotationsVersion=27;
+  await client.tool('tflex_connect',{process_id:process.pid});
+  const size={mid_x_mm:0,mid_y_mm:-20,length_mm:20};
+  const cases=[
+    ['add_end_diameter_dimension',{end_diameter:{diameter_mm:40,center_x_mm:0,center_y_mm:0,angle_deg:135,offset_mm:38}}],
+    ['add_section_linear_dimension',{section_linear:size}],
+    ['add_section_between_dimension',{section_between:{first:{...size,end:false},second:{...size,mid_y_mm:20,end:false},expected_mm:40}}],
+  ];
+  for(const [index,[id,args]] of cases.entries()){
+    const operation_id=randomUUID();
+    const result=await client.tool('tflex_run',{id,args,operation_id,document_id:'doc-1',expected_revision:index});
+    assert.equal(result.status,'succeeded');
+    assert.ok(f.state.requests.some(row=>row.operation_id===operation_id&&row.id===id));
+  }
 });
 
 test('adding an end leader requires research mode and version 26 with a pinned document', async t => {
