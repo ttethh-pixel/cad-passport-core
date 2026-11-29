@@ -170,11 +170,27 @@ test('manufacturing records retain source, standard and general or local applica
     {id:'mass',kind:'manufacturing',category:'mass',description:'Масса',value:5,source:{kind:'template_auto',reference:'рамка',locator:'масса'},standard,application:{scope:'general'}},
     {id:'material',kind:'manufacturing',category:'material',description:'Материал',application:{scope:'local'},standard:{designation:'ГОСТ пример'}}
   ];
-  const reviews = requirements.map(item => ({id:item.id,state:'checked',evidence:'осмотр'}));
+  const reviews = requirements.map(item => ({id:item.id,state:'checked',evidence:'осмотр',
+    ...(item.id==='datum' && {observed_target:'face-7'})}));
   const report = checkDrawingRequirements({requirements,reviews});
   assert.deepEqual(report.entries[1].application, {scope:'local',target:'face-7'});
   assert.deepEqual(report.entries[0].standard, standard);
   assert.deepEqual(report.entries.map(entry => entry.confirmed), [true,true,false,false]);
   assert.deepEqual(report.issues.map(issue => issue.reason), ['unconfirmed_template_value','missing_value','missing_application','missing_standard','missing_source']);
   assert.throws(() => checkDrawingRequirements({requirements:[{...requirements[0],kind:'nominal_geometry'}]}), /Invalid requirement details/);
+});
+
+test('nominals with explicit fit or tolerance and unproved local attachments remain open',()=>{
+  for (const value of ['Ø40 ±0,2','Ø80 +0,07','Ø122−2','Ø55h9']) {
+    const nominal={...outer,kind:'nominal_geometry',value};
+    assert.ok(checkDrawingRequirements({requirements:[nominal],reviews:[outerReview]}).issues.some(i=>i.reason==='split_nominal_and_tolerance'));
+  }
+  for (const [category,kind] of [['roughness','manufacturing'],['datum','tolerance'],['geometric_tolerance','tolerance']]) {
+    const requirement={...outer,category,kind,value:'из исходного чертежа',application:{scope:'local',target:'уступ-А'},
+      standard:{designation:'Учебный профиль',edition:'1'}};
+    const check=review=>checkDrawingRequirements({requirements:[requirement],reviews:[review]});
+    assert.ok(check(outerReview).issues.some(i=>i.reason==='missing_observed_target'));
+    assert.ok(check({...outerReview,observed_target:'торец-Б'}).issues.some(i=>i.reason==='local_target_mismatch'));
+    assert.equal(check({...outerReview,observed_target:'уступ-А'}).entries[0].confirmed,true);
+  }
 });

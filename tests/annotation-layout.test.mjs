@@ -1,0 +1,55 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {placeDrawingAnnotations} from '../mcp/annotation-layout.mjs';
+
+const creation={end_position_mm:[100,100],additional_section:{name:'second-cut'}};
+const layout={sheet_bounds_mm:[0,0,200,200],views:[{name:'base-view',scale:1,contours:[]}]};
+const leader=(x,y)=>({id:'add_end_leader',args:{view:'base-view',end_leader:{
+  center_x_mm:x,center_y_mm:y,diameter_mm:10,angle_deg:0,offset_x_mm:20,offset_y_mm:10,
+  text:'2 × Ø10',arrow_style:'filled',
+}}});
+
+test('moves a colliding leader shelf while retaining the circle and arrow attachment',()=>{
+  const steps=[leader(0,0),leader(9,1)];
+  const {steps:moved,evidence}=placeDrawingAnnotations(steps,layout,creation);
+  assert.ok(evidence.before.some(pair=>pair.components.some(([a,b])=>a==='text'&&b==='text')));
+  assert.equal(evidence.after.length,0);
+  assert.ok(evidence.adjusted_operations.length);
+  for(const [i,{args:{end_leader:result}}] of moved.entries()){
+    const original=steps[i].args.end_leader;
+    assert.deepEqual({...result,offset_x_mm:original.offset_x_mm,offset_y_mm:original.offset_y_mm},original);
+  }
+  assert.equal(steps[0].args.end_leader.offset_y_mm,10);
+});
+
+test('counts an unresolved attachment and retains its original operation',()=>{
+  const unknown={id:'add_section_linear_dimension',args:{view:'base-view',section_linear:{
+    mid_x_mm:10,mid_y_mm:10,length_mm:10,offset_mm:9,
+  }}};
+  const {steps,evidence}=placeDrawingAnnotations([unknown],layout,creation);
+  assert.deepEqual(steps,[unknown]);
+  assert.equal(evidence.assessed,0);
+  assert.deepEqual(evidence.unassessed,[1]);
+});
+
+test('moves a callout whose text crosses a visible pitch centerline',()=>{
+  const circle={id:'add_pitch_circle_dimension',args:{view:'base-view',pitch_circle:{
+    center_x_mm:0,center_y_mm:0,diameter_mm:70,angle_deg:145,offset_mm:12,show_centerline:true,
+  }}};
+  const result=placeDrawingAnnotations([circle,leader(0,0)],layout,creation);
+  assert.ok(result.evidence.before.some(pair=>pair.components.some(([a,b])=>a==='text'&&b==='centerline')));
+  assert.ok(!result.evidence.after.some(pair=>pair.components.some(([a,b])=>a==='text'&&b==='centerline')));
+});
+
+test('keeps shared extension datums that only touch the tips of arrows',()=>{
+  const dimension=(x,offset)=>({id:'add_section_linear_dimension',args:{view:'base-view',section_linear:{
+    mid_x_mm:x,mid_y_mm:5,length_mm:10,direction:'vertical',offset_mm:offset,
+  }}});
+  const contours=[0,10].map(x=>({line_in_projection_page_mm:{start:[x,0],end:[x,10]}}));
+  const snapshot={...layout,views:[{...layout.views[0],contours}]};
+  const steps=[dimension(0,30),dimension(10,10)];
+  const result=placeDrawingAnnotations(steps,snapshot,creation);
+  assert.equal(result.evidence.assessed,2);
+  assert.deepEqual(result.evidence.before,[]);
+  assert.deepEqual(result.evidence.adjusted_operations,[]);
+});

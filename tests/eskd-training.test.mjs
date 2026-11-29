@@ -75,8 +75,8 @@ test('workflow numeric schemas enforce inclusive and exclusive upper bounds',()=
   assert.equal(validateValue({type:'number',exclusiveMaximum:-1},-2),-2);
 });
 
-test('candidate radial dimension requires an arc selector and is experimental',()=>{
-  assert.equal(describeOperation('add_end_radial_dimension').status,'experimental_unverified');
+test('partially verified radial dimension requires an arc selector',()=>{
+  assert.equal(describeOperation('add_end_radial_dimension').status,'implemented_partially_verified');
   assert.equal(describeOperation('add_end_radial_dimension').result_kind,'document');
   const arc={center_x_mm:0,center_y_mm:0,radius_mm:8,start_x_mm:8,start_y_mm:0,end_x_mm:0,end_y_mm:8,angle_deg:45,offset_mm:5};
   assert.doesNotThrow(()=>validateOperation('add_end_radial_dimension',{end_radial:arc}));
@@ -84,11 +84,11 @@ test('candidate radial dimension requires an arc selector and is experimental',(
   assert.throws(()=>validateOperation('add_end_radial_dimension',{end_radial:{...arc,end_x_mm:undefined}}));
 });
 
-test('radial dimension candidate cannot run in a regular MCP session',async()=>{
+test('normal MCP radial dimension requires the qualified bridge version',async()=>{
   const previous=process.env.TFLEX_RESEARCH_MODE;
   delete process.env.TFLEX_RESEARCH_MODE;
   try {
-    await assert.rejects(call('tflex_run',{id:'add_end_radial_dimension',operation_id:'876e08bb-dbc2-4f8d-a150-d05d314cbec8',args:{end_radial:{center_x_mm:0,center_y_mm:0,radius_mm:8,start_x_mm:8,start_y_mm:0,end_x_mm:0,end_y_mm:8,angle_deg:45,offset_mm:5}}}),/RESEARCH_MODE_REQUIRED/);
+    await assert.rejects(call('tflex_run',{id:'add_end_radial_dimension',operation_id:'876e08bb-dbc2-4f8d-a150-d05d314cbec8',args:{end_radial:{center_x_mm:0,center_y_mm:0,radius_mm:8,start_x_mm:8,start_y_mm:0,end_x_mm:0,end_y_mm:8,angle_deg:45,offset_mm:5}}}),/BRIDGE_UPDATE_REQUIRED/);
   } finally {if(previous!==undefined)process.env.TFLEX_RESEARCH_MODE=previous;}
 });
 
@@ -158,7 +158,8 @@ test('drawing routes validate title block format and scale against the requested
   assert.doesNotThrow(()=>validateOperation('create_shaft_drawing',{sheet_format:'A3',frame_template_path:'C:/frame.grb',frame_fields:{format:'A3'}}));
   assert.doesNotThrow(()=>validateOperation('create_shaft_drawing',{sheet_format:'A4',frame_template_path:'C:/frame.grb',frame_fields:{format:' а4 ',scale:'1:2'},view_scale:0.5}));
   assert.throws(()=>validateOperation('create_shaft_drawing',{sheet_format:'A4',frame_fields:{format:'A3'}}),/FRAME_FORMAT_MISMATCH/);
-  assert.throws(()=>validateOperation('create_flange_drawing',{sheet_format:'A4'}),/sheet_format/);
+  assert.doesNotThrow(()=>validateOperation('create_flange_drawing',{sheet_format:'A4',frame_fields:{format:'A4'}}));
+  assert.throws(()=>validateOperation('create_flange_drawing',{sheet_format:'A4',frame_fields:{format:'A3'}}),/FRAME_FORMAT_MISMATCH/);
 });
 
 test('MCP refuses a false A4 label on the A3 drawing route before connecting to CAD',async()=>{
@@ -211,6 +212,14 @@ test('flange fixture preserves the two hole groups, cut direction and reference 
   assert.equal(byId.get('overall-reference').qualifier,'reference');
   assert.match(byId.get('outer-pattern').value,/6.*M10–7H/);
   assert.match(byId.get('inner-pattern').value,/4.*Ø9.*Ø15/);
+  assert.match(byId.get('axial-inner').model_target,/1,5 и 16 мм/);
+  assert.match(byId.get('relief').value,/15°/);
+  const surfaceMarks=byId.get('roughness').source_marks;
+  assert.equal(surfaceMarks.filter(mark=>mark.scope==='local').length,8);
+  for(const mark of surfaceMarks){
+    const [x,y,w,h]=mark.box;
+    assert.ok(x>=0&&y>=0&&w>0&&h>0&&x+w<=fixture.source.width_px&&y+h<=fixture.source.height_px);
+  }
   const filtered=await call('tflex_get_eskd_training',{topic:'tolerance'});
   assert.ok(filtered.requirements.length&&filtered.requirements.every(item=>item.kind==='tolerance'));
   assert.equal(tools.find(tool=>tool.name==='tflex_check_eskd_flange').inputSchema.properties.reviews.maxItems,byId.size);
@@ -229,6 +238,27 @@ test('review cannot turn geometry gaps or missing checks into release approval',
   assert.ok(result.issues.some(item=>item.reason==='not_reviewed'));
   const entry={id:'material',state:'checked',evidence:'Read title block.'};
   await assert.rejects(call('tflex_check_eskd_flange',{reviews:[entry,entry]}),/unique/);
+});
+
+test('flange output passport tracks model and drawing independently across all 27 source items',async()=>{
+  const report=deliverable_reviews=>call('tflex_check_eskd_flange',{reviews:[{id:'outer-diameter',state:'checked',evidence:'Прочитано на исходном листе'}],deliverable_reviews});
+  const model={id:'outer-diameter',deliverable:'model',state:'checked',evidence:'Стенка Ø122, тестовая ревизия 9'};
+  const result=await report([model,
+    {id:'cut-trace',deliverable:'drawing',state:'outcome_unknown',evidence:'Неизвестный исход операции создания листа'},
+    {id:'datums',deliverable:'drawing',state:'omitted_missing_capability',missing_capability:'Проверенная операция постановки баз',evidence:'Поиск по каталогу учебного моста'},
+    {id:'pocket-r8',deliverable:'model',state:'failed',evidence:'Поддерживаемая операция вернула ошибку выбора ребра'}]);
+  const entries=result.deliverables.entries;
+  assert.equal(entries.filter(row=>row.deliverable==='drawing').length,27);
+  assert.equal(entries.filter(row=>row.deliverable==='model').length,18);
+  assert.equal(result.deliverables.reported_checked,1);
+  assert.equal(result.disposition,'training_draft');
+  assert.equal(entries.find(row=>row.id==='outer-diameter' && row.deliverable==='drawing').state,'not_verified');
+  assert.equal(entries.find(row=>row.id==='cut-trace').state,'outcome_unknown');
+  for(const invalid of [[model,model],[{...model,id:'datums'}],[{...model,state:'omitted_missing_capability'}],[{...model,state:'failed',missing_capability:'fake'}]]) {
+    await assert.rejects(report(invalid),/unique ID\/output pair/);
+  }
+  const empty=await call('tflex_check_eskd_flange',{deliverable_reviews:[]});
+  assert.equal(empty.deliverables.required,45);
 });
 
 test('unverified diameter markup is unavailable in a regular MCP session',async()=>{

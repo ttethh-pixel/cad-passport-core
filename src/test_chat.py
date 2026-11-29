@@ -92,6 +92,41 @@ class Tests(unittest.TestCase):
         self.assertFalse(asks_for_document('Подтвердите размер гнезда 26 мм?'))
         self.assertTrue(Task('сделай по нему модель').references_open_document())
         self.assertTrue(Task('построй модель по открытому чертежу').references_open_document())
+
+    def test_pdf_output_requires_an_explicit_request(self):
+        from progress import Task
+        self.assertFalse(Task.requests_pdf('Сделай чертёж по модели, выноски и размеры по ЕСКД.'))
+        self.assertFalse(Task.requests_pdf('Сделай чертёж по исходнику source.pdf.'))
+        self.assertFalse(Task.requests_pdf('Сохрани GRB, PDF не нужен.'))
+        self.assertTrue(Task.requests_pdf('Сохрани чертёж и экспортируй его в PDF.'))
+        self.assertTrue(Task.requests_pdf('Сохрани GRB и PDF.'))
+
+        bound=BoundMcp({'tflex_pid':'42'},lambda *_:None,target=Target(),factory=FakeMcp)
+        try:
+            params={'name':'tflex_export_drawing_pdf','arguments':{'page_name':'Лист','path':'drawing.pdf'}}
+            bound.pdf_output_requested=False
+            result=bound.call('tools/call',params)
+            self.assertEqual(payload(result)['error']['code'],'PDF_OUTPUT_NOT_REQUESTED')
+            self.assertNotIn(params,bound.mcp.calls)
+            bound.pdf_output_requested=True
+            bound.call('tools/call',params)
+            self.assertIn(params,bound.mcp.calls)
+        finally:bound.close()
+
+    def test_drawing_batch_verifies_the_task_in_one_mcp_call(self):
+        from progress import Task,event
+        task=Task('сделай чертёж по модели')
+        start=task.started
+        technical={'tool':'tflex_codemode_drawing','arguments':{}}
+        task.accept(event('task_started',time=start))
+        task.accept(event('stage_started',time=start+0.1,operation_id='batch',technical=technical))
+        task.accept(event('stage_completed',time=start+3,operation_id='batch',success=True,
+                          technical={**technical,'verification_ms':400}))
+        task.accept(event('task_completed',time=start+3))
+        self.assertEqual(task.state,'Завершено')
+        self.assertEqual(task.metrics['tool_calls'],1)
+        self.assertAlmostEqual(task.phase_seconds['verify'],.4,places=5)
+
     def test_batch_schemas_are_reused_by_single_lookup(self):
         class BatchMcp(FakeMcp):
             def call(self,method,params):

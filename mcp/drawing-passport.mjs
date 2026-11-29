@@ -38,7 +38,8 @@ export function auditPassport(sheet, {candidate_ids, features, ignored_ids, pass
   const viewBoxes=passport.views.map(view=>view.box);
   const evidence=features.flatMap(feature=>Object.values(feature.parameters).flatMap(value=>value.source_box?[value.source_box]:[]));
   const gaps=passport.gaps.map(gap=>gap.box);
-  if ([...viewBoxes,...evidence,...gaps].some(box=>!validBox(box,sheet))) throw Error('A passport box is outside the source drawing.');
+  const sourceBoxes=(passport.source_requirements ?? []).filter(item=>item.box).map(item=>item.box);
+  if ([...viewBoxes,...evidence,...gaps,...sourceBoxes].some(box=>!validBox(box,sheet))) throw Error('A passport box is outside the source drawing.');
   const coverage = passport.views.filter(view=>view.reviewed && view.kind!=='frame').map(view=>view.box);
   const regions = unclassifiedRegions(sheet,[...coverage,...evidence]);
   return {...audit,unclassified_regions:regions.slice(0,12),unclassified_count:regions.length,
@@ -67,6 +68,10 @@ function planReview(sheet,audit,regions) {
   };
   for (const gap of passport.gaps) add('declared_gap',gap.box,{question:gap.question});
   const unresolved_without_region=[];
+  for (const issue of issues.filter(item=>item.code==='SOURCE_REQUIREMENT_UNACCOUNTED' || item.code==='SOURCE_REQUIREMENT_VALUE_MISMATCH')) {
+    if (issue.box) add('source_requirement',issue.box,{requirement_id:issue.id,feature_id:issue.feature_id});
+    else unresolved_without_region.push({requirement_id:issue.id,feature_id:issue.feature_id});
+  }
   for (const item of [...missing,...uncertain]) {
     const feature=featureById.get(item.feature_id);
     const box=feature.parameters[item.parameter]?.source_box ??
@@ -143,14 +148,16 @@ export class DrawingPassports {
       const views=new Set((body.passport?.views??[]).map(view=>view.id));
       const features=new Map(body.features.map(feature=>[feature.id,feature]));
       const candidates=new Set(body.candidate_ids);
+      const sourceRequirements=new Set((body.passport?.source_requirements??[]).map(item=>item.id));
       if (previous.body.passport.views.some(view=>!views.has(view.id)) ||
+          (previous.body.passport.source_requirements??[]).some(item=>!sourceRequirements.has(item.id)) ||
           previous.body.candidate_ids.some(candidate=>!candidates.has(candidate)) ||
           previous.body.features.some(feature=>{
             const updated=features.get(feature.id);
             if (!updated) return true;
             const keys=new Set([...updated.required,...Object.keys(updated.parameters)]);
             return [...feature.required,...Object.keys(feature.parameters)].some(key=>!keys.has(key));
-          })) throw Error('Preserve previously recorded views, features, parameters and OCR IDs.');
+          })) throw Error('Preserve previously recorded views, features, parameters, source requirements and OCR IDs.');
     }
     const audit=auditPassport(sheet,body);
     if (revision===1) await writeFile(path.join(directory,'sheet.json'),JSON.stringify(sheet),{flag:'wx'});

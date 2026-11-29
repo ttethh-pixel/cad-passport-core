@@ -1,0 +1,273 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {compileDrawingAnnotations,prepareDrawingBatch,prepareChannelJunction} from '../mcp/drawing-batch.mjs';
+import {validateOperation} from '../mcp/catalog.mjs';
+
+const measure={valid:true,body_count:1,size_mm:[40,30,12],volume_mm3:13800};
+const edge=(start,end)=>({line_in_projection_page_mm:{start,end},from_model_operation:true});
+const sheet={views:[
+  {name:'base-view',contours:[edge([-20,-15],[-20,15]),edge([20,-15],[20,15]),edge([-20,-15],[20,-15]),
+    edge([-20,15],[20,15]),{circle_in_projection_page_mm:{center_mm:[0,0],diameter_mm:8}}]},
+  {name:'section-primary',contours:[edge([-6,-15],[-6,15])]},
+  {name:'second-cut',contours:[edge([-20,-6],[-20,6])]},
+]};
+
+test('reserves two separate lanes for parallel cuts and rejects nearby traces',()=>{
+  const plan=prepareDrawingBatch({...measure,size_mm:[76,58,28],min_mm:[-38,-29,0],max_mm:[38,29,28]});
+  plan.crossedChannels={x_interval_mm:[-5,5],y_interval_mm:[-4,4],z_mm:[8,14]};
+  assert.equal(prepareChannelJunction(plan),null);
+  plan.creation.additional_section.through_model_point_mm=[0,16.5,14];
+  const placement=prepareChannelJunction(plan);
+  assert.deepEqual(placement.junction.through_model_point_mm,[0,0,11]);
+  assert.equal(placement.additionalPosition[0],placement.junction.position_mm[0]);
+  assert.ok(placement.junction.position_mm[1]-placement.additionalPosition[1]>28);
+  assert.doesNotThrow(()=>validateOperation('create_flange_drawing',{...plan.creation,junction_section:placement.junction}));
+});
+
+test('batch checks the nominal sheet and reserves captions and the title block before constructing views',()=>{
+  assert.equal(prepareDrawingBatch({...measure,body_count:2}),null);
+  assert.equal(prepareDrawingBatch({...measure,size_mm:[600,400,20]}),null);
+  const plan=prepareDrawingBatch(measure);
+  assert.equal(plan.kind,'plate');
+  assert.equal(plan.creation.show_section_captions,true);
+  assert.equal(plan.creation.additional_section.angle_deg,0);
+  assert.doesNotThrow(()=>validateOperation('create_flange_drawing',plan.creation));
+  const smaller=prepareDrawingBatch(measure,{sheetFormat:'A4',viewScale:0.5});
+  assert.equal(smaller.creation.sheet_format,'A4');
+  assert.equal(smaller.creation.view_scale,0.5);
+  assert.equal(smaller.creation.frame_fields.scale,'1:2');
+  assert.doesNotThrow(()=>validateOperation('create_flange_drawing',smaller.creation));
+});
+
+test('scaled contours retain model dimensions and project only presentation offsets',()=>{
+  const layout=structuredClone(sheet);
+  for(const view of layout.views){
+    view.scale=0.5;
+    for(const contour of view.contours){
+      const line=contour.line_in_projection_page_mm;
+      if(line){line.start=line.start.map(n=>n/2);line.end=line.end.map(n=>n/2);}
+      const circle=contour.circle_in_projection_page_mm;
+      if(circle){circle.center_mm=circle.center_mm.map(n=>n/2);circle.diameter_mm/=2;}
+    }
+  }
+  const baseline=compileDrawingAnnotations(sheet,prepareDrawingBatch(measure));
+  const reduced=compileDrawingAnnotations(layout,prepareDrawingBatch(measure,{viewScale:0.5}));
+  assert.equal(reduced.steps.length,baseline.steps.length);
+  for(const [i,operation] of reduced.steps.entries()){
+    const expected=structuredClone(baseline.steps[i]);
+    const settings=Object.values(expected.args).find(value=>typeof value==='object');
+    settings.offset_mm/=2;
+    if(expected.args.end_diameter)settings.offset_mm=Math.max(14,settings.offset_mm);
+    assert.deepEqual(operation,expected);
+  }
+});
+
+test('uses opposed edges for the across-flats size of a regular hexagon',()=>{
+  const drawing=structuredClone(sheet);
+  const points=[[6,0],[3,3*Math.sqrt(3)],[-3,3*Math.sqrt(3)],[-6,0],
+    [-3,-3*Math.sqrt(3)],[3,-3*Math.sqrt(3)]];
+  const edges=points.map((start,i)=>edge(start,points[(i+1)%6]));
+  drawing.views[0].contours.push(...edges);
+  const rule=compileDrawingAnnotations(drawing,prepareDrawingBatch(measure));
+  assert.ok(rule.steps.some(({args})=>Math.abs(args.section_between?.expected_mm-6*Math.sqrt(3))<0.001));
+  drawing.views[0].contours.pop();
+  const open=compileDrawingAnnotations(drawing,prepareDrawingBatch(measure));
+  assert.ok(!open.steps.some(({args})=>Math.abs(args.section_between?.expected_mm-6*Math.sqrt(3))<0.001));
+});
+
+test('a 45-degree corner needs unique long outer supports and individual anchor IDs',()=>{
+  const drawing=structuredClone(sheet);
+  const segments=[
+    [[-18,-25],[12,-25]],[[12,-25],[12,25]],[[12,25],[-12,25]],
+    [[-12,25],[-18,19]],[[-18,19],[-18,-25]],
+  ];
+  drawing.views[1].contours=segments.map(([start,end],i)=>({
+    ...edge(start,end),outline_id:`edge-${i}`,
+    attachment_points:[{id:1,position:start},{id:2,position:end}],
+  }));
+  const plan={...prepareDrawingBatch({valid:true,body_count:1,size_mm:[36,50,30],volume_mm3:52000}),
+    useSectionChamfers:true};
+  const output=compileDrawingAnnotations(drawing,plan);
+  assert.deepEqual(output.chamferFeatures,[{kind:'outer_chamfer',view:'section-primary',width_mm:6,angle_deg:45,has_width_support:true}]);
+  const width=output.steps.find(({args})=>args.contour_extent?.expected_mm===6);
+  assert.notEqual(width.args.contour_extent.first.outline_id,width.args.contour_extent.second.outline_id);
+  const angle=output.steps.find(({args})=>args.section_angular);
+  assert.equal(angle.args.section_angular.expected_deg,45);
+  assert.doesNotThrow(()=>validateOperation(angle.id,angle.args));
+  drawing.views[1].contours.push(drawing.views[1].contours[3]);
+  assert.deepEqual(compileDrawingAnnotations(drawing,plan).chamferFeatures,[]);
+});
+
+test('a full bore pattern uses three projected centres and one quantity callout',()=>{
+  const drawing=structuredClone(sheet);
+  const centers=[[-10,0],[0,-10],[10,0],[0,10]];
+  const holes=centers.map((center,i)=>({
+    outline_id:`hole-${i}`,from_model_operation:true,
+    circle_in_projection_page_mm:{center_mm:center,diameter_mm:4},
+    attachment_points:[{id:1,position:center}],
+  }));
+  drawing.views[0].contours.push(...holes);
+  const plan={...prepareDrawingBatch({...measure,min_mm:[-20,-15,0],max_mm:[20,15,12]}),
+    usePitchCircles:true,usePitchSteps:true,showPitchCenterlines:true,modelFeatures:{
+      bores:centers.map(center_mm=>({center_mm,stages:[{diameter_mm:4}]})),
+      patterns:[{kind:'circular',pitch_circle_mm:20,count:4,step_deg:90,centers_mm:centers}],
+    }};
+  const output=compileDrawingAnnotations(drawing,plan);
+  const pitch=output.steps.find(step=>step.id==='add_pitch_circle_dimension');
+  assert.equal(pitch.args.pitch_circle.diameter_mm,20);
+  assert.equal(pitch.args.pitch_circle.show_centerline,true);
+  assert.equal(new Set(pitch.args.pitch_circle.outlines).size,3);
+  assert.doesNotThrow(()=>validateOperation(pitch.id,pitch.args));
+  const step=output.steps.find(step=>step.id==='add_pitch_step_dimension');
+  assert.equal(step.args.pitch_step.expected_deg,90);
+  assert.equal(new Set(step.args.pitch_step.outlines).size,3);
+  assert.doesNotThrow(()=>validateOperation(step.id,step.args));
+  assert.equal(compileDrawingAnnotations(drawing,{...plan,showPitchCenterlines:false}).steps
+    .find(step=>step.id==='add_pitch_circle_dimension').args.pitch_circle.show_centerline,undefined);
+  assert.equal(output.steps.find(step=>step.id==='add_end_leader').args.end_leader.text,'4 × Ø4');
+  assert.equal(output.steps.filter(step=>step.args.end_diameter?.diameter_mm===4).length,0);
+  holes[0].attachment_points=[];
+  assert.ok(!compileDrawingAnnotations(drawing,plan).steps.some(step=>step.id==='add_pitch_circle_dimension'));
+});
+
+test('a countersink callout requires a mouth and its depth requires two projected generators',()=>{
+  const drawing=structuredClone(sheet);
+  drawing.views[0].contours.push({circle_in_projection_page_mm:{center_mm:[0,0],diameter_mm:14}});
+  const generators=[[[-4,3],[-7,6]],[[7,6],[4,3]]];
+  drawing.views[2].contours.push(...generators.map(([start,end],i)=>({
+    ...edge(start,end),outline_id:`generator-${i}`,attachment_points:[{id:1,position:start},{id:2,position:end}],
+  })));
+  const plan={...prepareDrawingBatch({...measure,min_mm:[-20,-15,0],max_mm:[20,15,12]}),
+    useCountersinkDimensions:true,modelFeatures:{bores:[{center_mm:[0,0],countersinks:[
+      {end:'above',z_mm:[9,12],diameter_mm:14,angle_deg:90},
+    ]}]}};
+  const result=compileDrawingAnnotations(drawing,plan);
+  const depth=result.steps.find(step=>step.args.contour_extent?.expected_mm===3);
+  assert.equal(depth.args.view,'second-cut');
+  assert.doesNotThrow(()=>validateOperation(depth.id,depth.args));
+  assert.equal(result.steps.find(step=>step.args.end_leader).args.end_leader.text,'Ø14 × 90°');
+  assert.equal(result.steps.filter(step=>step.args.end_diameter?.diameter_mm===14).length,0);
+  drawing.views[2].contours.pop();
+  const partial=compileDrawingAnnotations(drawing,plan);
+  assert.ok(!partial.steps.some(step=>step.args.contour_extent?.expected_mm===3));
+  assert.ok(partial.omissions.some(text=>text.includes('Глубина зенковки Ø14')));
+});
+
+test('a complete keyway is dimensioned from its walls and an arc extremum',()=>{
+  const drawing=structuredClone(sheet);
+  const x=Math.sqrt(91);
+  const cap=edge([13,3],[13,-3]);
+  Object.assign(cap,{outline_id:'cap',attachment_points:[{id:1,position:[13,3]}]});
+  drawing.views[0].contours.push({
+    outline_id:'bore',arc_in_projection_page_mm:{center:[0,0],radius:10,start:[x,3],middle:[-10,0],end:[x,-3]},
+  },edge([x,3],[13,3]),edge([x,-3],[13,-3]),cap);
+  const plan={...prepareDrawingBatch(measure),useKeywayDimensions:true,useKeywayDiameter:true};
+  const result=compileDrawingAnnotations(drawing,plan);
+  assert.deepEqual(result.keywayFeatures,[{kind:'internal_keyway',view:'base-view',width_mm:6,
+    bore_diameter_mm:20,depth_from_bore_mm:3,opposite_wall_mm:23}]);
+  assert.ok(result.steps.some(step=>step.args.section_linear?.length_mm===6));
+  assert.ok(result.steps.some(step=>step.args.contour_extent?.expected_mm===23));
+  const diameter=result.steps.find(step=>step.args.contour_extent?.prefix==='diameter');
+  assert.equal(diameter.args.contour_extent.expected_mm,20);
+  assert.doesNotThrow(()=>validateOperation(diameter.id,diameter.args));
+  drawing.views[0].contours.pop();
+  assert.equal(compileDrawingAnnotations(drawing,plan).keywayFeatures,undefined);
+});
+
+test('draws the native metric thread callout only on its unique visible cylindrical wall',()=>{
+  const drawing=structuredClone(sheet);
+  drawing.views[0].contours.at(-1).circle_in_projection_page_mm.diameter_mm=6.8;
+  const plan={...prepareDrawingBatch({...measure,min_mm:[-20,-15,0],max_mm:[20,15,12]}),modelThreads:[{
+    object_id:'thread',standard:'Резьба метрическая ГОСТ 8724-2002',side:'Inner',direction:'RightHand',
+    diameter_mm:8,pitch_mm:1.25,start_limit_type:'FromStart',end_limit_type:'FromEnd',
+    start_limit_value:0,end_limit_value:0,walls:[{
+      center_mm:[0,0,12],axis:[0,0,1],diameter_mm:6.8,bounds_valid:true,min_mm:[-3.4,-3.4,2],max_mm:[3.4,3.4,12],
+    }],
+  }]};
+  const result=compileDrawingAnnotations(drawing,plan);
+  const leader=result.steps.find(({args})=>args.end_leader);
+  assert.equal(leader.args.end_leader.text,'M8 × 1,25');
+  assert.equal(leader.args.end_leader.diameter_mm,6.8);
+  assert.equal(result.threadFeatures[0].full_wall_length_mm,10);
+  assert.ok(!result.steps.some(({args})=>args.end_diameter?.diameter_mm===6.8));
+  drawing.views[0].contours.push(structuredClone(drawing.views[0].contours.at(-1)));
+  assert.equal(compileDrawingAnnotations(drawing,plan).threadFeatures.length,0);
+  assert.equal(compileDrawingAnnotations(drawing,{...plan,modelThreads:[]}).threadFeatures.length,0);
+});
+
+test('batch compiles all anchors at once and fails when the snapshot lacks a dimension support',()=>{
+  const plan=prepareDrawingBatch(measure);
+  const {steps,omissions}=compileDrawingAnnotations(sheet,plan);
+  assert.deepEqual(steps.map(step=>step.id),['add_section_linear_dimension','add_section_between_dimension',
+    'add_section_between_dimension','add_end_diameter_dimension']);
+  for(const step of steps)assert.doesNotThrow(()=>validateOperation(step.id,step.args));
+  assert.deepEqual(omissions,[]);
+  const incomplete=structuredClone(sheet);
+  incomplete.views[0].contours=incomplete.views[0].contours.filter((_,index)=>![0,2,3].includes(index));
+  const partial=compileDrawingAnnotations(incomplete,plan);
+  assert.ok(partial.omissions.includes('Ассоциативный габарит по X'));
+});
+
+test('an inner rectangle is measured at its own width and height and left open with three sides',()=>{
+  const drawing=structuredClone(sheet);
+  const enclosing=[edge([-10,-12],[10,-12]),edge([10,-12],[10,12]),edge([10,12],[-10,12]),edge([-10,12],[-10,-12])];
+  const internal=[edge([-7,-4],[7,-4]),edge([7,-4],[7,5]),edge([7,5],[-7,5]),edge([-7,5],[-7,-4])];
+  drawing.views[1].contours=[...enclosing,...internal];
+  const plan=prepareDrawingBatch(measure);
+  const internalSizes=out=>out.steps.filter(step=>step.args.view==='section-primary').map(step=>step.args.section_linear.length_mm);
+  assert.deepEqual(internalSizes(compileDrawingAnnotations(drawing,plan)),[14,9]);
+  drawing.views[1].contours.pop();
+  const partial=compileDrawingAnnotations(drawing,plan);
+  assert.deepEqual(internalSizes(partial),[]);
+  assert.ok(partial.omissions.some(item=>item.includes('отдельного обмера')));
+});
+
+test('a sectional diameter requires a cylinder face while flange and floor use measured outlines',()=>{
+  const arc=(start,end)=>({arc_in_projection_page_mm:{center:[-6,0],radius:8,start,end}});
+  const views=[
+    {name:'base-view',contours:[arc([-14,0],[-6,8]),arc([2,0],[-6,-8]),
+      {circle_in_projection_page_mm:{center_mm:[-6,0],diameter_mm:6}}]},
+    {name:'section-primary',contours:[edge([-10,-12],[10,-12]),edge([10,-12],[10,12]),edge([10,12],[-10,12]),
+      edge([-10,12],[-10,-12]),edge([-3,-2],[4,-2]),edge([4,-2],[4,2]),edge([4,2],[-3,2]),edge([-3,2],[-3,-2])]},
+    {name:'second-cut',contours:[edge([-14,15],[-14,20]),edge([2,20],[2,15]),edge([-12,-20],[-12,15]),edge([0,15],[0,-8]),
+      edge([5,-20],[22,-20]),edge([5,-18],[15,-18]),edge([15,-11],[5,-11])]},
+  ];
+  const plan={kind:'generic',size:[44,32,40],min:[-22,-16,-20],max:[22,16,20],
+    faces:[{cylinder_diameter_mm:12,min_mm:[0,-6,-20],max_mm:[12,6,15]}]};
+  const pairs=source=>compileDrawingAnnotations({views},source).steps.map(step=>step.args.section_between).filter(Boolean);
+  assert.ok(pairs(plan).some(p=>p.expected_mm===12&&p.prefix==='diameter'));
+  assert.ok(pairs(plan).some(p=>p.expected_mm===16&&p.prefix===undefined));
+  assert.ok(pairs(plan).some(p=>p.expected_mm===2&&p.prefix===undefined));
+  assert.ok(!pairs({...plan,faces:[]}).some(p=>p.prefix==='diameter'));
+});
+
+test('rounded outer ends are selected as associative anchors for an overall size',()=>{
+  const drawing=structuredClone(sheet);
+  const cap=(id,x,side)=>({outline_id:id,arc_in_projection_page_mm:{
+    center:[x,0],radius:15,start:[x,-15],end:[x,15],middle:[x+side*15,0]
+  }});
+  drawing.views[0].contours=[cap('left',-5,-1),cap('right',5,1),edge([-5,-15],[5,-15]),edge([-5,15],[5,15])];
+  const plan={...prepareDrawingBatch(measure),useContourExtents:true};
+  const result=compileDrawingAnnotations(drawing,plan);
+  const x=result.steps.find(step=>step.args.contour_extent?.axis==='x');
+  assert.equal(x.args.contour_extent.expected_mm,40);
+  assert.deepEqual(x.args.contour_extent.first,{outline_id:'left',kind:'arc',side:'min'});
+  assert.deepEqual(x.args.contour_extent.second,{outline_id:'right',kind:'arc',side:'max'});
+  assert.strictEqual(result.contourMeasurements.find(item=>item.outline_id==='left').arc_length_mm,15*Math.PI);
+  assert.doesNotThrow(()=>validateOperation(x.id,x.args));
+});
+
+test('split sides form a closed channel and outside lips identify an open slot',()=>{
+  const drawing=structuredClone(sheet);
+  const base=[edge([-20,-15],[20,-15]),edge([20,-15],[20,-4]),edge([20,-4],[14,-4]),
+    edge([14,-4],[14,4]),edge([14,4],[20,4]),edge([20,4],[20,15]),edge([20,15],[-20,15]),edge([-20,15],[-20,-15])];
+  drawing.views[0].contours=base;
+  drawing.views[1].contours=[edge([-10,-12],[10,-12]),edge([10,-12],[10,12]),edge([10,12],[-10,12]),edge([-10,12],[-10,-12]),
+    edge([-7,-4],[0,-4]),edge([0,-4],[7,-4]),edge([7,-4],[7,5]),edge([7,5],[0,5]),edge([0,5],[-7,5]),edge([-7,5],[-7,-4])];
+  const result=compileDrawingAnnotations(drawing,prepareDrawingBatch(measure));
+  assert.deepEqual(result.contourFeatures.map(f=>[f.kind,f.width_mm,f.depth_mm,f.segment_count]),[
+    ['closed_channel',14,9,6],['open_slot',8,6,3]]);
+  assert.ok(result.steps.some(s=>s.args.section_between?.expected_mm===14&&s.args.view==='section-primary'));
+  assert.ok(result.steps.some(s=>s.args.section_linear?.length_mm===8&&s.args.view==='base-view'));
+  assert.ok(result.steps.some(s=>s.args.section_linear?.length_mm===6&&s.args.view==='base-view'));
+});

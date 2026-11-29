@@ -8,27 +8,33 @@ import {selectEskdProfile} from './eskd-normative-profile.mjs';
 import {checkDrawingRequirements} from './drawing-requirements.mjs';
 import {checkDrawingLayout,suggestDrawingLayout,reconcileDrawingLayout} from './drawing-layout.mjs';
 import {planDrawingViews} from './drawing-view-plan.mjs';
+import {prepareDrawingBatch,compileDrawingAnnotations,prepareChannelJunction} from './drawing-batch.mjs';
 import {checkDimensionBoundsOverlaps} from './dimension-bounds-overlaps.mjs';
+import {placeDrawingAnnotations} from './annotation-layout.mjs';
+import {inspectBoreFamilies,chooseBoreSection,inspectRectangularChannels,chooseChannelSections,inspectSteppedChannels,
+  inspectCrossedChannels,chooseCrossedChannelSections} from './drawing-model-features.mjs';
 import {requireStockFrame,resolveStockFrame,inspectInstalledFrame} from './drawing-frame-template.mjs';
 import {inspectInstanceJournal} from './journal-inspection.mjs';
 import {catalogEvidence,annotateOperation} from './catalog-evidence.mjs';
 import {validateHelicalArgs} from './helical-definitions.mjs';
 import {threadToolDefinitions,validateThreadInspectionSpec,prepareBasicMetricThread} from './thread-definitions.mjs';
 import {captureInputRefs,resolveWorkflowRefs} from './workflow-refs.mjs';
-import { readFile, writeFile, mkdir, appendFile, unlink, open, readdir } from 'node:fs/promises';
+import { readFile, writeFile, mkdir, mkdtemp, appendFile, unlink, open, readdir, rmdir } from 'node:fs/promises';
 import { randomUUID, createHash } from 'node:crypto';
 import path from 'node:path';
 import os from 'node:os';
 import readline from 'node:readline';
 import net from 'node:net';
 import { fileURLToPath } from 'node:url';
-import { operations, findOperations, describeOperation, validateOperation, toolDefinitions } from './catalog.mjs';
+import { operations, findOperations, describeOperation, validateOperation, toolDefinitions, sampleFlangeSheet } from './catalog.mjs';
 import { saveCandidate, listCandidates } from './recipes.mjs';
 import {findRecipeGuides,findRecipeStages,describeRecipeGuide} from './recipe-guides.mjs';
 import {findBuildRoutes} from './build-routes.mjs';
 import {checkBuildPlan} from './build-plan.mjs';
 import {analyzeDrawing, drawingFragment, reviewDrawing} from './drawing-review.mjs';
 import {DrawingPassports} from './drawing-passport.mjs';
+import {matchPassportRecipe} from './passport-recipe.mjs';
+import {passportRecipes} from './passport-recipe-definitions.mjs';
 import { searchInventory } from './inventory.mjs';
 import { listWorkflows, describeWorkflow, loadWorkflow, saveWorkflowCandidate, previewWorkflowCandidate } from './workflows.mjs';
 import { docsTools, callDocsTool, configureDocsFromConnect } from './tflex-docs.js';
@@ -91,7 +97,7 @@ const tools=[
   tool('tflex_plan_drawing_views','Предложить состав и направления видов простой детали по указанным признакам. Проверить достаточность, геометрию и проекционную связь предстоит в CAD.',{
     part_class:{type:'string',enum:['cylinder','shaft','bushing','plate_with_hole','stepped_part']},
     axis:{type:'string',enum:['X','Y','Z']},
-    features:{type:'array',uniqueItems:true,items:{type:'string',enum:['non_axisymmetric','internal_profile','additional_faces','required_end_view']}}
+    features:{type:'array',uniqueItems:true,items:{type:'string',enum:['non_axisymmetric','internal_profile','additional_faces','required_end_view','internal_features_in_two_planes']}}
   },['part_class','axis']),
   tool('tflex_resolve_drawing_frame','Определить доступность штатной форматки у подключённой установки и вернуть её заявленную редакцию и статус проверки.',{
     sheet_role:{type:'string',enum:['first','subsequent']},required_standard:text
@@ -123,7 +129,12 @@ const tools=[
     template:{...object,required:['edition'],properties:{edition:text}}
   },['country','issueDate']),
   tool('tflex_get_eskd_training','Получить учебный эталон ЕСКД для фланца.',{topic:text}),
-  tool('tflex_check_eskd_flange','Проверить учёт требований учебного чертежа.',{reviews:{type:'array',maxItems:27,items:{...object,required:['id','state','evidence'],properties:{id:text,state:{type:'string',enum:['checked','unresolved','model_gap']},evidence:text}}}},['reviews']),
+  tool('tflex_check_eskd_flange','Проверить учёт 27 исходных требований фланца. Для паспорта результата передайте deliverable_reviews с отдельными наблюдениями модели и листа. Пустой массив покажет все ожидаемые позиции.',{
+    reviews:{type:'array',maxItems:27,items:{...object,required:['id','state','evidence'],properties:{id:text,state:{type:'string',enum:['checked','unresolved','model_gap']},evidence:text}}},
+    deliverable_reviews:{type:'array',maxItems:54,items:{...object,required:['id','deliverable','state','evidence'],properties:{
+      id:text,deliverable:{type:'string',enum:['model','drawing']},state:{type:'string',enum:['checked','omitted_missing_capability','failed','outcome_unknown','not_verified']},
+      evidence:{type:'string',minLength:1,maxLength:500},missing_capability:{type:'string',minLength:1,maxLength:500}}}}
+  }),
   tool('tflex_check_drawing_requirements','Сверить независимый перечень требований чертежа с источниками и проверками. Пустой перечень не подтверждает полноту; training_draft не означает соответствие ЕСКД или выпуск.',{
     requirements:{type:'array',maxItems:500,items:{...object,required:['id','kind','description'],properties:{
       id:text,kind:{type:'string',enum:['geometry','nominal_geometry','tolerance','manufacturing','sheet']},description:text,
@@ -139,7 +150,8 @@ const tools=[
       model:text,text,image:text,passport:text,specification:text,other_approved:text,
       constraints:{...object,properties:{format:drawingConstraint,scale:drawingConstraint,sheet_count:drawingConstraint,required_content:drawingConstraint}}
     }},
-    reviews:{type:'array',maxItems:500,items:{...object,required:['id','state'],properties:{id:text,state:{type:'string',enum:['checked','unresolved']},evidence:text}}}
+    reviews:{type:'array',maxItems:500,items:{...object,required:['id','state'],properties:{id:text,state:{type:'string',enum:['checked','unresolved']},evidence:text,
+      observed_target:{type:'string',description:'Для местного обозначения укажите фактически подтверждённую опору тем же идентификатором, что и application.target.'}}}}
   }),
   tool('tflex_analyze_drawing','Разобрать локальный JPG/PNG/BMP без CAD. Возвращает фрагменты и кандидатов OCR в координатах исходного листа. Для проверки выноски вызовите tflex_drawing_fragment.',{
     image_path:text,mode:{type:'string',enum:['sheet','tiles']},engine:{type:'string',enum:['auto','windows','tesseract']}
@@ -158,6 +170,9 @@ const tools=[
       }}
     }}},
     passport:{...object,required:['views','steps','gaps'],properties:{
+      source_requirements:{type:'array',maxItems:500,description:'Независимый перечень признаков по исходному изображению. Свяжите каждый с requirement_ids параметра ожидаемого элемента.',items:{
+        ...object,required:['id','feature_id','description'],properties:{id:text,feature_id:text,description:text,expected_value:drawingRequirementValue,
+          box:{type:'array',items:{type:'number'},minItems:4,maxItems:4}}}},
       views:{type:'array',items:{...object,required:['id','kind','label','reviewed','box'],properties:{
         id:text,kind:{type:'string',enum:['view','section','detail','isometry','notes','title','frame']},
         label:text,reviewed:{type:'boolean'},box:{type:'array',items:{type:'number'},minItems:4,maxItems:4}
@@ -176,7 +191,7 @@ const tools=[
       mode:{type:'string',enum:['through','blind']},position:{type:'string',enum:['center','offset']},
       axis:{type:'string',enum:['X','Y','Z']},result_kind:{type:'string',enum:['solid','profile','surface','curve']},params:{type:'object'}
     }}]}},operation_ids:{type:'array',items:text,maxItems:256}},['stages']),
-  tool('tflex_check_build_plan','Без мутаций проверить 1–20 шагов, схемы и ссылки закреплённой детали. Используйте $step для созданного объекта и $select для отложенного выбора топологии. Проверки checks относятся к result_body, model, face или edge.',{
+  tool('tflex_check_build_plan','Без мутаций проверить 1–20 шагов, схемы и ссылки закреплённой детали. Для предыдущего шага с key="blank" укажите "target_ref":{"$step":"blank"}. Для отложенного выбора топологии используйте $select. Проверки checks относятся к result_body, model, face или edge.',{
     document_id:text,expected_revision:{type:'integer',minimum:0},steps:{type:'array',minItems:1,maxItems:20,items:{type:'object'}},
     inputSchema:{type:'object'},args:{type:'object'},checks:{type:'array',maxItems:40,items:{type:'object'}}
   },['document_id','expected_revision','steps']),
@@ -191,23 +206,27 @@ const tools=[
   tool('tflex_connect','Подключиться к конкретному PID T-FLEX. Подключение не создаёт документы.',{process_id:{type:'integer',minimum:1}},['process_id'],false),
   tool('tflex_disconnect','Освободить свой сеанс, сохраняя открытые документы.',{},[],false),
   tool('tflex_list_documents','Список открытых документов выбранного экземпляра. Новый мост возвращает признаки 3D-модели и чертежа и имена найденных листов.'),
+  tool('tflex_inspect_model_threads','Прочитать нативные спецификации резьб и цилиндрические опоры закреплённой модели.'),
   tool('tflex_bind_document','Явно выбрать существующий документ; последующие операции закреплены за ним.',{document_id:text},['document_id'],false),
   tool('tflex_get_context','Получить закреплённый документ, актуальную ревизию, операции и профили.'),
   tool('tflex_ui_status','Проверить регистрацию вкладки и кнопки ассистента в активном главном окне T-FLEX.'),
   tool('tflex_drawing_frame_info','Получить переменные форматки выбранного учебного листа закреплённого документа.',{page_name:text}),
   tool('tflex_inspect_technical_annotations','Исследовательская инвентаризация видимых нативных технических обозначений на выбранном листе собственного тестового документа. Статус привязок и источников остаётся непроверенным.',{page_name:text},['page_name']),
-  tool('tflex_inspect_flange_dimension_layout','Прочитать размещение видов и размеров на листе фланца закреплённого документа. Сравнение с номинальной рамкой и зоной основной надписи предварительное.'),
+  tool('tflex_inspect_flange_dimension_layout','Прочитать размещение видов и размеров на листе закреплённого документа. include_contours возвращает локальную геометрию, include_rendered_annotations проверяет нативную отрисовку. pitch_centerlines[].quantity_check сообщает, согласуется ли однозначная групповая выноска с числом отверстий на делительной окружности.',{include_contours:{type:'boolean'},include_rendered_annotations:{type:'boolean'}}),
   tool('tflex_export_drawing_png','Экспортировать выбранный лист в новый PNG-файл.',{page_name:text,path:text},['page_name','path'],false),
   tool('tflex_export_drawing_pdf','Экспортировать выбранный лист в новый PDF-файл для проверки формата и читаемости.',{page_name:text,path:text},['page_name','path'],false),
+  tool('tflex_codemode_drawing','Встроенное пакетное оформление закреплённой модели. Предварительно проверяет размещение, за одно чтение подбирает опоры, выполняет и проверяет аннотации. Доступно для поддерживаемых семейств.',
+    {operation_id:text,document_id:text,expected_revision:{type:'integer',minimum:0},sheet_format:{type:'string',enum:['A3','A4']},view_scale:{type:'number',enum:[0.5,1,2]}},['operation_id','document_id','expected_revision'],false),
+  tool('tflex_preview_drawing','Получить изображение листа для визуальной проверки подписи, размеров и стрелок. Документ не изменяется. Файл создаётся только во временном каталоге сервера.',{page_name:text,document_id:text,expected_revision:{type:'integer',minimum:0}},['page_name','document_id','expected_revision']),
   tool('tflex_open_drawing_view','Открыть указанную страницу закреплённого документа в окне T-FLEX.',{page_name:text},['page_name']),
   ...toolDefinitions,
   tool('tflex_describe_operations','Получить схемы 2–8 уже выбранных операций одним запросом. Передайте уникальные ID из карточки или цепочки поиска. Ответ сохраняет порядок ID.',{ids:{type:'array',items:text,minItems:2,maxItems:8,uniqueItems:true}},['ids']),
   ...threadToolDefinitions,
-  tool('tflex_run','Выполнить описанную операцию. Новый UUID v4 на мутацию. Повтор UUID не строит повторно. После timeout сначала status/reconcile.',{id:text,args:{type:'object'},operation_id:{type:'string',format:'uuid'},document_id:text,expected_revision:{type:'integer',minimum:0}},['id','args','operation_id'],false),
+  tool('tflex_run','Выполнить описанную операцию. Новый UUID v4 на мутацию. Повтор UUID не строит повторно. После timeout сначала status/reconcile.',{id:text,args:{type:'object'},operation_id:{type:'string',format:'uuid'},document_id:text,expected_revision:{type:'integer',minimum:0},passport_source:{...object,required:['drawing_id','revision'],properties:{drawing_id:text,revision:{type:'integer',minimum:2}}}},['id','args','operation_id'],false),
   tool('tflex_measure','Измерить реальные итоговые тела или выбранную операцию: мм, мм³, число тел, габариты.',{target_ref:{type:'object'}}),
   tool('tflex_list_edges','Список рёбер для скруглений и фасок. Если известны мировые границы ребра, передайте bounds с min_mm и max_mm. Фильтр возвращает все совпадения в допуске; для одной кромки проверьте matched_count=1.',{target_ref:{type:'object'},bounds:worldBounds},['target_ref']),
   tool('tflex_inspect_helix','Измерить фактические BRep-рёбра винтового тела, направление, шаг и отклонения от явно переданного профиля. Нужна свежая ссылка; документ и геометрия не изменяются. Выборочная проверка не является гарантией между отсчётами.',{target_ref:{type:'object'},construction:{type:'object'}},['target_ref','construction']),
-  tool('tflex_list_faces','Получить грани по свежей ссылке. Можно отфильтровать по мировым границам bounds и точному типу surface_type, например CylinderSurface или PlaneSurface. Фильтр возвращает все совпадения и matched_count.',{target_ref:{type:'object'},bounds:worldBounds,surface_type:text},['target_ref']),
+  tool('tflex_list_faces','Получить грани по свежей ссылке. include_bore_evidence добавляет обмер отверстий. include_channel_evidence определяет сторону пустоты у плоских внутренних граней.',{target_ref:{type:'object'},bounds:worldBounds,surface_type:text,include_bore_evidence:{type:'boolean'},include_channel_evidence:{type:'boolean'}},['target_ref']),
   tool('tflex_operation_status','Узнать исход мутации по UUID, включая записи до разрыва связи.',{operation_id:text},['operation_id']),
   tool('tflex_operation_reconcile','Прочитать статус и актуальную модель после тайм-аута. Не повторяет изменение.',{operation_id:text},['operation_id']),
   tool('tflex_operation_cancel','Остановить workflow после текущей CAD-операции. Уже выполненные шаги сохраняются; текущая операция не прерывается.',{operation_id:text},['operation_id'],false),
@@ -221,6 +240,7 @@ const tools=[
 const drawingReviewSchema=tools.find(item=>item.name==='tflex_review_drawing').inputSchema;
 const passportRef={drawing_id:text,revision:{type:'integer',minimum:1}};
 tools.push(
+  tool('tflex_match_passport_recipe','Подобрать проверенный исполняемый рецепт по текущей ревизии паспорта без изменений документа. Без drawing_id проверяет наличие поддерживаемых рецептов.',{drawing_id:text}),
   tool('tflex_prepare_drawing_passport','Создать начальную ревизию паспорта с OCR и до трёх исходных фрагментов. Работает без CAD и не зависит от модели.',{
     image_path:text,include_fragments:{type:'boolean',default:true}
   },['image_path'],false),
@@ -301,7 +321,7 @@ async function connect(pid){
 }
 async function status(id,reconcile=false){
   const local=records.get(id);
-  if(local?.id?.startsWith('recipe:')){
+  if(local?.id?.startsWith('recipe:')||local?.id==='codemode:drawing'){
     if(!['running','outcome_unknown'].includes(local.status))return local;
     if(!reconcile)return local;
     const children=[];
@@ -310,7 +330,7 @@ async function status(id,reconcile=false){
       children.push(childResult.operation??childResult);
     }
     if(children.length&&(local.children||[]).every(child=>!unknown.has(child))&&children.every(r=>r.operation_id&&!['running','outcome_unknown'].includes(r.status))){
-      const succeeded=children.length===local.step_count&&children.every(r=>r.status==='succeeded');
+      const succeeded=local.id!=='codemode:drawing'&&children.length===local.step_count&&children.every(r=>r.status==='succeeded');
       const result={...local,status:succeeded?'succeeded':'partial',child_statuses:children,context:await post({action:'context'}),note:'При частичном результате уже выполненные шаги не отменены.'};
       unknown.delete(id);await record(result);return result;
     }
@@ -343,8 +363,20 @@ async function workflowRun(a){
   const previous=records.get(a.operation_id);
   if(previous){if(previous.request_hash!==hash)throw Error('IDEMPOTENCY_CONFLICT');return status(a.operation_id);}
   if(unknown.size)throw Error('OUTCOME_UNKNOWN: reconcile before workflow');
+  const requiresPassport=Object.values(passportRecipes).some(recipe=>'recipe:'+recipe.name===a.id);
+  if(requiresPassport&&!a.passport_source)throw Error('PASSPORT_SOURCE_REQUIRED');
+  if(a.passport_source){
+    const {drawing_id,revision}=a.passport_source;
+    const record=await drawingPassports.get(drawing_id);
+    if(record.revision!==revision)throw Error('PASSPORT_REVISION_MISMATCH');
+    const {match}=await matchPassportRecipe(record);
+    if(!match||match.id!==a.id||match.source_sha256!==workflow.source_sha256||
+       requestHash(match.args)!==requestHash(a.args||{}))throw Error('PASSPORT_RECIPE_MISMATCH');
+  }
   let context=await post({action:'context'});
   if(context.document.document_id!==a.document_id||context.document.revision!==a.expected_revision)throw Error('REVISION_MISMATCH');
+  if(a.passport_source&&(!Array.isArray(context.operations)||context.operations.length||
+    !Array.isArray(context.profiles)||context.profiles.length))throw Error('PASSPORT_RECIPE_REQUIRES_EMPTY_MODEL');
   const inputRefs=captureInputRefs(workflow.steps,context.document);
   const parent={operation_id:a.operation_id,request_hash:hash,id:a.id,status:'running',children:[],step_count:workflow.steps.length,source_sha256:workflow.source_sha256,results:[]};
   await record(parent);const refs={};let knownRevision=a.expected_revision;
@@ -368,11 +400,46 @@ async function workflowRun(a){
   if(parent.status==='outcome_unknown')unknown.add(a.operation_id);
   await record(parent);return parent;
 }
-async function run(args){
+async function run(args,{verifiedSectionChamfer=false}={}){
+  if(args.passport_source)throw Error('PASSPORT_SOURCE_REQUIRES_RECIPE');
   if(!uuid.test(args.operation_id||''))throw Error('operation_id must be UUID v4');
   const values=validateOperation(args.id,args.args||{});
+  if(args.id==='test_add_native_metric_thread'&&!(connection?.drawingAnnotationsVersion>=38))
+    throw Error('BRIDGE_UPDATE_REQUIRED: native thread fixture requires version 38');
+  if(args.id==='test_move_pattern_cutter'&&!(connection?.drawingAnnotationsVersion>=41))
+    throw Error('BRIDGE_UPDATE_REQUIRED: movable pattern fixture requires version 41');
+  if(args.id==='add_pitch_circle_dimension'&&!(connection?.drawingAnnotationsVersion>=35))
+    throw Error('BRIDGE_UPDATE_REQUIRED: pitch circles require drawing annotations version 35');
+  if(values.pitch_circle?.show_centerline&&!(connection?.drawingAnnotationsVersion>=40))
+    throw Error('BRIDGE_UPDATE_REQUIRED: visible pitch circles require drawing annotations version 40');
+  if(args.id==='add_pitch_step_dimension'&&!(connection?.drawingAnnotationsVersion>=39))
+    throw Error('BRIDGE_UPDATE_REQUIRED: pitch steps require drawing annotations version 39');
+  const drawingLineSelectors=[values.section_linear,values.end_linear,values.side_linear,values.section_between?.first,
+    values.section_between?.second,values.section_angular?.first,values.section_angular?.second];
+  if((values.additional_section||values.view||drawingLineSelectors.some(line=>line?.direction))&&!(connection?.drawingAnnotationsVersion>=29))
+    throw Error('BRIDGE_UPDATE_REQUIRED: named views and a second section require drawing annotations version 29');
+  if((values.show_section_captions||values.end_radial?.placement||values.end_leader?.arrow_style)&&!(connection?.drawingAnnotationsVersion>=30))
+    throw Error('BRIDGE_UPDATE_REQUIRED: section captions, opposite radii and filled leaders require drawing annotations version 30');
+  if(values.section_between?.prefix&&!(connection?.drawingAnnotationsVersion>=31))
+    throw Error('BRIDGE_UPDATE_REQUIRED: diameters on sectional generators require drawing annotations version 31');
+  if(values.contour_extent&&!(connection?.drawingAnnotationsVersion>=32))
+    throw Error('BRIDGE_UPDATE_REQUIRED: contour extents require drawing annotations version 32');
+  if(values.contour_extent?.prefix&&!(connection?.drawingAnnotationsVersion>=37))
+    throw Error('BRIDGE_UPDATE_REQUIRED: diameters on visible arcs require version 37');
   const createsDrawing=['create_flange_drawing','create_shaft_drawing'].includes(args.id);
-  if(describeOperation(args.id).status.startsWith("experimental")&&process.env.TFLEX_RESEARCH_MODE!=="1")throw Error("RESEARCH_MODE_REQUIRED: enable only in owned isolated test process");
+  if((args.id==='create_document'&&values.prototype!==undefined)||(args.id==='create_flange_drawing'&&values.end_view!==undefined)){
+    if(!connection)throw Error('NOT_CONNECTED');
+    if(connection.drawingAnnotationsVersion<28)throw Error('BRIDGE_UPDATE_REQUIRED: explicit part prototype and end view require bridge version 28');
+  }
+  if(describeOperation(args.id).status.startsWith("experimental")&&process.env.TFLEX_RESEARCH_MODE!=="1"&&
+    !(verifiedSectionChamfer&&args.id==='add_section_angular_dimension'&&connection?.drawingAnnotationsVersion>=34))
+    throw Error("RESEARCH_MODE_REQUIRED: enable only in owned isolated test process");
+  if(['add_end_radial_dimension','add_end_leader'].includes(args.id)&&process.env.TFLEX_RESEARCH_MODE!=='1'){
+    if(values.end_leader?.arrow_type!==undefined||values.end_leader?.arrow_own_size!==undefined)
+      throw Error('RESEARCH_MODE_REQUIRED: explicit leader arrow properties require an isolated test');
+    if(!(connection?.drawingAnnotationsVersion>=29))
+      throw Error('BRIDGE_UPDATE_REQUIRED: normal radial dimensions and leaders require drawing annotations version 29');
+  }
   if(args.id==='save_test_document_copy'){
     if(!connection)throw Error('NOT_CONNECTED');
     if(!(connection.drawingAnnotationsVersion>=27))throw Error('BRIDGE_UPDATE_REQUIRED: saving a test document copy requires bridge version 27 or newer');
@@ -410,10 +477,18 @@ async function run(args){
     throw Error('BRIDGE_UPDATE_REQUIRED: suppressing the template auto mass requires version 16');
   if(['create_flange_drawing','regenerate_flange_drawing'].includes(args.id)&&connection&&connection.drawingAnnotationsVersion<13)
     throw Error('BRIDGE_UPDATE_REQUIRED: frame-bound view checks are unavailable in the installed bridge');
+  if(args.id==='create_flange_drawing'&&values.sheet_format==='A4'&&!(connection?.drawingAnnotationsVersion>=34))
+    throw Error('BRIDGE_UPDATE_REQUIRED: A4 drawing batches require version 34');
   if(['create_shaft_drawing','regenerate_shaft_drawing'].includes(args.id)&&connection?.drawingAnnotationsVersion<13)
     throw Error('BRIDGE_UPDATE_REQUIRED: ordinary shaft views are unsupported');
   if(args.id==='add_section_linear_dimension'&&connection?.drawingAnnotationsVersion<6)
     throw Error('BRIDGE_UPDATE_REQUIRED: adding dimensions is unsupported');
+  if((args.id==='adjust_drawing_linear_offset'||values.additional_section?.through_model_point_mm)&&
+     !(connection?.drawingAnnotationsVersion>=33))throw Error('BRIDGE_UPDATE_REQUIRED: drawing annotations version 33 required');
+  if(values.primary_section_point_mm&&!(connection?.drawingAnnotationsVersion>=42))
+    throw Error('BRIDGE_UPDATE_REQUIRED: offset primary section requires drawing annotations version 42');
+  if(values.junction_section&&!(connection?.drawingAnnotationsVersion>=43))
+    throw Error('BRIDGE_UPDATE_REQUIRED: junction section requires drawing annotations version 43');
   if(args.id==='add_end_linear_dimension'){
     if(!connection)throw Error('NOT_CONNECTED');
     if(!(connection.drawingAnnotationsVersion>=17))throw Error('BRIDGE_UPDATE_REQUIRED: end-view linear dimensions require drawing annotations version 17 or newer');
@@ -442,7 +517,8 @@ async function run(args){
   if(args.id==='create_flange_drawing'&&(values.end_position_mm||values.section_position_mm)&&!connection?.drawingViewPosition)
     throw Error('BRIDGE_UPDATE_REQUIRED: installed bridge does not handle view positions');
   if(args.id==='create_flange_drawing'&&values.view_scale!==undefined){
-    if(process.env.TFLEX_RESEARCH_MODE!=='1')throw Error('RESEARCH_MODE_REQUIRED: view scale awaits live validation');
+    if(values.view_scale!==1&&process.env.TFLEX_RESEARCH_MODE!=='1'&&!(connection?.drawingAnnotationsVersion>=34))
+      throw Error('RESEARCH_MODE_REQUIRED: non-unit drawing view scales await live validation');
     if(connection?.drawingAnnotationsVersion<2)throw Error('BRIDGE_UPDATE_REQUIRED: installed bridge does not handle view scale');
   }
   if(args.id==='create_flange_drawing'&&values.section_label){
@@ -488,7 +564,279 @@ async function run(args){
   catch(e){const result={...row,status:'outcome_unknown',error:{message:e.message},note:'Не повторять мутацию; сначала operation_status и reconcile.'};await record(result);return result;}
 }
 let mutationQueue=Promise.resolve();
+async function drawingBatch({operation_id,document_id,expected_revision,sheet_format='A3',view_scale=1}) {
+  if(!uuid.test(operation_id||'')||typeof document_id!=='string'||!Number.isInteger(expected_revision)||expected_revision<0)
+    throw Error('Expected UUID v4, document_id and expected_revision');
+  if(!(connection?.drawingAnnotationsVersion>=30))return {status:'not_applicable',reason:'bridge_annotations_version'};
+  if(!['A3','A4'].includes(sheet_format))throw Error('DRAWING_FORMAT_UNSUPPORTED');
+  if(![0.5,1,2].includes(view_scale))throw Error('DRAWING_SCALE_UNSUPPORTED');
+  if((sheet_format==='A4'||view_scale!==1)&&connection.drawingAnnotationsVersion<34)return {status:'not_applicable',reason:'bridge_annotations_version'};
+  const id='codemode:drawing';
+  const hash=requestHash({id,document_id,expected_revision,...(sheet_format!=='A3'&&{sheet_format}),...(view_scale!==1&&{view_scale})});
+  const previous=records.get(operation_id);
+  if(previous){if(previous.request_hash!==hash)throw Error('IDEMPOTENCY_CONFLICT');return status(operation_id);}
+  if(unknown.size)throw Error('OUTCOME_UNKNOWN: reconcile before drawing batch');
+  const start=performance.now();
+  const before=await post({action:'measure'});
+  let document=before.context?.document;
+  if(document?.document_id!==document_id||document.revision!==expected_revision)throw Error('REVISION_MISMATCH');
+  const plan=prepareDrawingBatch(before.measurement,{sheetFormat:sheet_format,viewScale:view_scale});
+  if(!plan)return {status:'not_applicable',reason:'model_or_layout_not_supported'};
+  if(connection.drawingAnnotationsVersion>=38){
+    const threads=await post({action:'inspect_model_threads'});
+    if(threads.document_id!==document_id||threads.revision!==expected_revision)throw Error('DRAWING_THREAD_REVISION_MISMATCH');
+    plan.modelThreads=threads.threads;
+  }
+  plan.useContourExtents=connection.drawingAnnotationsVersion>=32;
+  plan.useSectionChamfers=connection.drawingAnnotationsVersion>=34&&view_scale===1;
+  plan.usePitchCircles=connection.drawingAnnotationsVersion>=35;
+  plan.usePitchSteps=connection.drawingAnnotationsVersion>=39;
+  plan.showPitchCenterlines=connection.drawingAnnotationsVersion>=40;
+  plan.useCountersinkDimensions=connection.drawingAnnotationsVersion>=36;
+  plan.useKeywayDimensions=connection.drawingAnnotationsVersion>=36;
+  plan.useKeywayDiameter=connection.drawingAnnotationsVersion>=37;
+  const listing=await post({action:'documents'});
+  const target=listing.documents?.find(item=>item.document_id===document_id);
+  if(!target||target.revision!==expected_revision)throw Error('REVISION_MISMATCH');
+  if(!Array.isArray(target.drawing_pages)||target.drawing_pages.includes(sampleFlangeSheet))
+    return {status:'not_applicable',reason:'drawing_absence_not_verified'};
+  if(plan.kind!=='ribbed_support'&&connection.drawingAnnotationsVersion>=31){
+    const solids=before.context.operations.filter(operation=>operation.top_level&&operation.ref?.kind==='operation');
+    if(solids.length===1)plan.faces=(await post({action:'faces',target_ref:solids[0].ref,
+      ...(connection.drawingAnnotationsVersion>=33&&{include_bore_evidence:true}),
+      ...(connection.drawingAnnotationsVersion>=42&&{include_channel_evidence:true})})).faces;
+  }
+  const modelFeatures=inspectBoreFamilies(plan.faces);
+  plan.modelFeatures=modelFeatures;
+  const boreSection=connection.drawingAnnotationsVersion>=33?chooseBoreSection(plan,modelFeatures):null;
+  const channels=inspectRectangularChannels(plan.faces,plan.min,plan.max);
+  plan.rectangularChannels=channels;
+  const channelSections=chooseChannelSections(plan,channels,boreSection);
+  const stepped=inspectSteppedChannels(plan.faces,plan.min,plan.max);
+  if(stepped.length===1){
+    plan.steppedChannel=stepped[0];
+    const {axis,across_mm:interval}=plan.steppedChannel;
+    const cut=plan.min.map((value,i)=>(value+plan.max[i])/2);
+    cut[1-axis]=(interval[0]+interval[1])/2;
+    if(axis===1)channelSections.primary=cut;
+    else if(!boreSection)channelSections.additional=cut;
+  }
+  const crossed=inspectCrossedChannels(plan.faces,plan.min,plan.max);
+  if(crossed.length===1&&!plan.steppedChannel&&!channels.length){
+    plan.crossedChannels=crossed[0];
+    Object.assign(channelSections,chooseCrossedChannelSections(plan,crossed[0],boreSection,
+      {reserveJunction:connection.drawingAnnotationsVersion>=43}));
+  }
+  const sectionPoint=boreSection??channelSections.additional;
+  if(sectionPoint)plan.creation.additional_section.through_model_point_mm=sectionPoint;
+  if(channelSections.primary)plan.creation.primary_section_point_mm=channelSections.primary;
+  if(plan.crossedChannels&&connection.drawingAnnotationsVersion>=43){
+    const layout=prepareChannelJunction(plan);
+    if(layout){
+      plan.creation.additional_section.position_mm=layout.additionalPosition;
+      plan.creation.junction_section=layout.junction;
+    }
+  }
+  const parent={operation_id,id,request_hash:hash,document_id,expected_revision,status:'running',
+    time:new Date().toISOString(),family:plan.kind,children:[],step_count:1,results:[],timings_ms:{layout:Math.round(performance.now()-start)}};
+  const step=async(operation,index)=>{
+    if(cancellations.has(operation_id)){
+      parent.status='partial';parent.error={message:'Остановлено между операциями оформления.'};return false;
+    }
+    const child=childUuid(operation_id,String(index));
+    parent.children.push(child);await record(parent);
+    const result=await run({...operation,operation_id:child,document_id,expected_revision:document.revision},
+      {verifiedSectionChamfer:plan.useSectionChamfers});
+    parent.results.push({id:operation.id,operation_id:child,status:result.status});
+    if(operation.id==='create_flange_drawing'&&plan.creation.junction_section)
+      plan.junctionVoidVerified=result.junction_void_verified===true;
+    if(result.status!=='succeeded'){
+      parent.status=result.status==='outcome_unknown'?'outcome_unknown':'partial';
+      parent.error=result.error??{message:result.error_code??result.status};
+      return false;
+    }
+    document=result.context.document;parent.context={document};
+    return true;
+  };
+  await record(parent);
+  try {
+    const viewsStart=performance.now();
+    if(await step({id:'create_flange_drawing',args:plan.creation},0)){
+      parent.timings_ms.views=Math.round(performance.now()-viewsStart);
+      const planning=performance.now();
+      const layout=await post({action:'inspect_flange_dimension_layout',include_contours:true});
+      if(layout.document_id!==document_id||layout.revision_read_end!==document.revision)throw Error('DRAWING_LAYOUT_REVISION_MISMATCH');
+      if(view_scale!==1&&layout.views.some(view=>view.scale!==view_scale))throw Error('DRAWING_PROJECTION_SCALE_MISMATCH');
+      const compiled=compileDrawingAnnotations(layout,plan);
+      if(!compiled?.steps.length)throw Error('DRAWING_ANNOTATION_SUPPORTS_NOT_VERIFIED');
+      const {omissions,contourMeasurements,contourFeatures,unresolvedContours,chamferFeatures,keywayFeatures,countersinkFeatures,threadFeatures,junctionEvidence}=compiled;
+      const {steps:annotations,evidence:annotationLayout}=placeDrawingAnnotations(compiled.steps,layout,plan.creation);
+      for(const annotation of annotations)validateOperation(annotation.id,annotation.args);
+      parent.step_count=1+annotations.length;
+      parent.timings_ms.contours_and_preflight=Math.round(performance.now()-planning);
+      const writing=performance.now();
+      for(const [index,annotation] of annotations.entries())if(!await step(annotation,index+1))break;
+      parent.timings_ms.annotations=Math.round(performance.now()-writing);
+      if(parent.status==='running'){
+        const verification=performance.now();
+        const inspect=()=>post({action:'inspect_flange_dimension_layout',include_rendered_annotations:true});
+        let result=await inspect();
+        const dimensionCount=annotations.filter(a=>a.id!=='add_end_leader').length;
+        const leaderCount=annotations.length-dimensionCount;
+        const wantedLeaderTexts=annotations.flatMap(({args})=>args.end_leader?[args.end_leader.text]:[]).sort();
+        const labels=(result.labels||[]).map(label=>label.text);
+        const leaderTexts=result.leader_bindings.map(leader=>leader.text).sort();
+        const sorted=items=>items.sort((a,b)=>a-b);
+        const wanted=sorted(annotations.filter(a=>!['add_end_leader','add_section_angular_dimension','add_pitch_step_dimension'].includes(a.id)).map(({args})=>
+          args.section_linear?.length_mm??args.section_between?.expected_mm??args.contour_extent?.expected_mm??args.end_diameter?.diameter_mm??args.pitch_circle?.diameter_mm??args.end_radial?.radius_mm));
+        const wantedAngles=sorted(annotations.filter(({args})=>args.section_angular||args.pitch_step)
+          .map(({args})=>(args.section_angular??args.pitch_step).expected_deg));
+        const values=sorted(result.dimensions.filter(d=>d.native_type!=='AngularDimension').map(d=>d.value));
+        const angles=sorted(result.dimensions.filter(d=>d.native_type==='AngularDimension').map(d=>d.value));
+        const matches=(expected,actual)=>expected.length===actual.length&&expected.every((value,i)=>Math.abs(value-actual[i])<0.001);
+        const pairs=annotations.filter(a=>['add_section_between_dimension','add_section_angular_dimension'].includes(a.id)&&
+          !a.args.contour_extent?.prefix).length;
+        const triples=annotations.filter(a=>['add_pitch_circle_dimension','add_pitch_step_dimension'].includes(a.id)).length;
+        const centerlines=annotations.filter(({args})=>args.pitch_circle?.show_centerline).map(({args})=>args.pitch_circle);
+        const seenCenterlines=result.pitch_centerlines??[];
+        const hasCenterline=expected=>seenCenterlines.some(line=>line.pattern==='DASHDOT'&&
+          Math.abs(line.diameter_mm-expected.diameter_mm)<0.001&&
+          Math.abs(line.center_mm[0]-expected.center_x_mm)<0.001&&Math.abs(line.center_mm[1]-expected.center_y_mm)<0.001&&
+          line.outline_ids.length===3&&expected.outlines.every(id=>line.outline_ids.includes(id))&&
+          result.rendered_annotation_ink?.assessed?.some(item=>item.object_id===line.object_id));
+        if(seenCenterlines.length!==centerlines.length||!centerlines.every(hasCenterline))
+          throw Error('DRAWING_PITCH_CENTERLINE_READBACK_UNCONFIRMED');
+        const linearDiameterCount=annotations.filter(a=>a.args.section_between?.prefix==='diameter'||a.args.contour_extent?.prefix==='diameter').length;
+        const sheetWidth=sheet_format==='A4'?210:420;
+        if(result.document_id!==document_id||result.revision_read_end!==document.revision||
+           (connection.drawingAnnotationsVersion>=34&&
+             (Math.abs((result.sheet_bounds_mm?.[2]??0)-(result.sheet_bounds_mm?.[0]??0)-sheetWidth)>=0.001||
+              Math.abs((result.sheet_bounds_mm?.[3]??0)-(result.sheet_bounds_mm?.[1]??0)-297)>=0.001||
+              result.views.some(view=>view.scale!==view_scale)))||
+           result.views.length!==(plan.creation.junction_section?4:3)||result.dimensions.length!==dimensionCount||
+           result.dimensions.some(d=>d.linked_outline_count<1)||result.leader_bindings.length!==leaderCount||
+           result.dimensions.filter(d=>d.linked_outline_count===2).length!==pairs||
+           result.dimensions.filter(d=>d.linked_outline_count===3).length!==triples||
+           result.dimensions.filter(d=>d.linear_prefix==='Diameter').length!==linearDiameterCount||
+           !matches(wanted,values)||!matches(wantedAngles,angles)||
+           wantedLeaderTexts.some((text,i)=>text!==leaderTexts[i])||
+           result.leader_bindings.some(l=>l.linked_outline_count!==1||l.arrow_type!==3)||
+           !['А–А','Б–Б',...(plan.creation.junction_section?['В–В']:[])].every(label=>labels.includes(label)))throw Error('DRAWING_BATCH_VERIFICATION_FAILED');
+        const repairs=[];
+        const conflicts=ink=>ink?.overlaps?.filter(pair=>pair.kind==='nonlinear_overlap')??[];
+        const commonInk=pairs=>pairs.reduce((total,item)=>total+item.shared_pixels,0);
+        const originalInk=result.rendered_annotation_ink;
+        for(const pair of conflicts(originalInk).slice(0,3)){
+          if(!conflicts(result.rendered_annotation_ink).some(current=>current.object_ids.join()===pair.object_ids.join()))continue;
+          const movable=pair.object_ids.map(id=>result.dimensions.find(d=>d.object_id===id&&d.native_type==='LinearDimension')).filter(Boolean);
+          for(const target of movable){
+            const matching=annotations.filter(({args})=>
+              Math.abs((args.section_linear?.length_mm??args.section_between?.expected_mm??args.contour_extent?.expected_mm??NaN)-target.value)<0.001);
+            if(matching.length!==1||result.dimensions.filter(d=>Math.abs(d.value-target.value)<0.001).length!==1)continue;
+            const {args}=matching[0];
+            const original=(args.section_linear??args.section_between??args.contour_extent).offset_mm??0;
+            const previous=conflicts(result.rendered_annotation_ink);
+            const previousPairs=new Set(previous.map(item=>item.object_ids.join()));
+            const move=async offset=>{
+              const index=parent.step_count++;
+              if(!await step({id:'adjust_drawing_linear_offset',args:{object_id:target.object_id,expected_mm:target.value,offset_mm:offset}},index))return null;
+              const observed=await inspect();
+              if(observed.document_id!==document_id||observed.revision_read_end!==document.revision)
+                throw Error('DRAWING_LAYOUT_REVISION_MISMATCH');
+              return observed;
+            };
+            let repaired=false;
+            // For nested dimensions, bringing the inner label closer can clear the
+            // outer extension line without putting either dimension on the other side.
+            const retract=Math.max(0,Math.abs(original)-3);
+            for(const delta of [...(retract>=4?[-Math.min(6,retract),-retract]:[]),6,12,20]){
+              const nextOffset=original+(Math.sign(original)||1)*delta;
+              if(Math.abs(nextOffset)>200)continue;
+              const observed=await move(nextOffset);
+              if(!observed)throw Error('DRAWING_ANNOTATION_ADJUSTMENT_INTERRUPTED');
+              const remaining=conflicts(observed.rendered_annotation_ink);
+              const placed=observed.dimensions.find(d=>d.object_id===target.object_id);
+              if(observed.rendered_annotation_ink?.status==='checked'&&placed?.linked_outline_count===target.linked_outline_count&&
+                 placed.frame_placement==='candidate_inside'&&placed.title_block_placement==='candidate_clear'&&
+                 commonInk(remaining)<commonInk(previous)&&
+                 remaining.every(item=>previousPairs.has(item.object_ids.join()))){
+                repairs.push({object_id:target.object_id,offset_mm:nextOffset});
+                result=observed;
+                repaired=true;
+                break;
+              }
+            }
+            if(repaired)break;
+            result=await move(original);
+            if(!result)throw Error('DRAWING_ANNOTATION_RESTORATION_INTERRUPTED');
+          }
+        }
+        parent.drawing={page_name:result.page_name,sheet_format,view_scale,views:result.views.length,dimensions:dimensionCount,leaders:leaderCount,
+          labels,values_mm:values,angles_deg:angles,
+          pitch_circles_mm:result.dimensions.filter(d=>d.native_type==='CircularDimension'&&d.linked_outline_count===3).map(d=>d.value),
+          ...(seenCenterlines.length&&{pitch_centerlines:seenCenterlines}),
+          pitch_steps_deg:result.dimensions.filter(d=>d.native_type==='AngularDimension'&&d.linked_outline_count===3).map(d=>d.value),
+          section_diameters_mm:result.dimensions.filter(d=>d.linear_prefix==='Diameter').map(d=>d.value),
+          leader_texts:leaderTexts,annotation_layout:annotationLayout,
+          rendered_annotation_ink:result.rendered_annotation_ink??{status:'unavailable',reason:'bridge_update_required'},
+          rendered_annotation_repairs:repairs,model_features:modelFeatures,
+          ...(sectionPoint&&{section_model_point_mm:sectionPoint})};
+        if(channels.length)parent.drawing.rectangular_channels=channels;
+        if(junctionEvidence)parent.drawing.channel_junction=junctionEvidence;
+        if(channelSections.primary)parent.drawing.primary_section_model_point_mm=channelSections.primary;
+        if(omissions.length)parent.drawing.omissions=omissions;
+        if(contourMeasurements)parent.drawing.contour_measurements=contourMeasurements;
+        if(contourFeatures)parent.drawing.contour_features=contourFeatures;
+        if(chamferFeatures?.length)parent.drawing.chamfer_features=chamferFeatures;
+        if(keywayFeatures?.length)parent.drawing.keyway_features=keywayFeatures;
+        if(countersinkFeatures?.length)parent.drawing.countersink_features=countersinkFeatures;
+        if(threadFeatures?.length)parent.drawing.thread_features=threadFeatures;
+        if(unresolvedContours?.length)parent.drawing.unresolved_contours=unresolvedContours;
+        const opened=await post({action:'open_drawing_view',page_name:result.page_name});
+        parent.drawing.visible=opened.status==='succeeded';
+        if(opened.context?.document?.document_id===document_id)parent.context={document:opened.context.document};
+        parent.timings_ms.verification=Math.round(performance.now()-verification);
+        parent.status='succeeded';
+      }
+    }
+  }catch(error){
+    if(parent.status==='running')parent.status='partial';
+    if(!parent.error)parent.error={message:error.message};
+  }
+  if(parent.status==='outcome_unknown')unknown.add(operation_id);
+  parent.timings_ms.total=Math.round(performance.now()-start);
+  parent.finished=new Date().toISOString();
+  await record(parent);
+  cancellations.delete(operation_id);
+  return parent;
+}
+async function previewDrawing({page_name,document_id,expected_revision}) {
+  if(typeof page_name!=='string'||!page_name.trim()||typeof document_id!=='string'||!document_id||
+     !Number.isInteger(expected_revision)||expected_revision<0)throw Error('Expected page_name, document_id and expected_revision');
+  const current=async()=>{
+    const {document}=await post({action:'context'});
+    if(document?.document_id!==document_id||document.revision!==expected_revision)
+      throw Error('DRAWING_PREVIEW_REVISION_MISMATCH');
+  };
+  await current();
+  const folder=await mkdtemp(path.join(os.tmpdir(),'tflex-drawing-preview-'));
+  const file=path.join(folder,'sheet.png');
+  try {
+    const result=await post({action:'export_drawing_png',page_name,path:file});
+    if(result.status!=='succeeded'||result.bytes>6*1024*1024)throw Error('DRAWING_PREVIEW_UNAVAILABLE');
+    await current();
+    const png=(await readFile(file)).toString('base64');
+    return {status:'succeeded',page_name,document_id,revision:expected_revision,png};
+  } finally {
+    await unlink(file).catch(error=>{if(error.code!=='ENOENT')throw error;});
+    await rmdir(folder);
+  }
+}
 async function call(name,a={}){
+  if(name==='tflex_codemode_drawing'){
+    const next=mutationQueue.then(()=>drawingBatch(a));mutationQueue=next.catch(()=>{});return next;
+  }
+  if(name==='tflex_preview_drawing')return previewDrawing(a);
   if(name==='tflex_export_drawing_png')return post({...a,action:'export_drawing_png'});
   if(name==='tflex_export_drawing_pdf')return post({...a,action:'export_drawing_pdf'});
   if(name==='tflex_drawing_frame_info')return post({...a,action:'drawing_frame_info'});
@@ -503,7 +851,10 @@ async function call(name,a={}){
   if(name==='tflex_inspect_flange_dimension_layout'){
     if(!connection)throw Error('NOT_CONNECTED');
     if(!connection.flangeDimensionLayoutDiagnostic)throw Error('BRIDGE_UPDATE_REQUIRED: flange dimension layout diagnostic is unsupported');
-    const result=await post({action:'inspect_flange_dimension_layout'});
+    if(a.include_contours&&connection.drawingAnnotationsVersion<29)
+      throw Error('BRIDGE_UPDATE_REQUIRED: drawing contours require drawing annotations version 29');
+    const result=await post({action:'inspect_flange_dimension_layout',...(a.include_contours&&{include_contours:true}),
+      ...(a.include_rendered_annotations&&{include_rendered_annotations:true})});
     return result.status==='succeeded'?{...result,dimension_bounds_overlap:checkDimensionBoundsOverlaps(result.dimensions)}:result;
   }
   if(name==='tflex_open_drawing_view')return post({...a,action:'open_drawing_view'});
@@ -543,6 +894,13 @@ async function call(name,a={}){
   if(name==='tflex_drawing_fragment')return drawingFragment(a.image_path,a.box);
   if(name==='tflex_review_drawing')return reviewDrawing(a.candidate_ids,a.features,a.ignored_ids,a.passport);
   if(name==='tflex_save_drawing_passport')return drawingPassports.save(a);
+  if(name==='tflex_match_passport_recipe'){
+    if(a.drawing_id!==undefined)return matchPassportRecipe(await drawingPassports.get(a.drawing_id));
+    const {workflows}=await listWorkflows();
+    const available=workflows.some(w=>w.status==='verified'&&Object.values(passportRecipes)
+      .some(r=>r.name===w.id&&r.source_sha256===w.source_sha256));
+    return {status:'succeeded',available};
+  }
   if(name==='tflex_prepare_drawing_passport')return drawingPassports.prepare(a.image_path,a.include_fragments);
   if(name==='tflex_get_drawing_passport')return drawingPassports.get(a.drawing_id,a.revision);
   if(name==='tflex_drawing_passport_overlay')return drawingPassports.overlay(a.drawing_id,a.revision);
@@ -599,20 +957,23 @@ async function call(name,a={}){
     const {target_ref,bounds}=a;
     const kind=name==='tflex_list_edges'?'edges':'faces';
     const surfaceType=kind==='faces'?a.surface_type:undefined;
-    if(bounds===undefined&&surfaceType===undefined)return post({action:kind,target_ref});
+    const request={action:kind,target_ref,...(kind==='faces'&&a.include_bore_evidence===true&&{include_bore_evidence:true}),
+      ...(kind==='faces'&&a.include_channel_evidence===true&&{include_channel_evidence:true})};
+    if(bounds===undefined&&surfaceType===undefined)return post(request);
     const validXYZ=value=>Array.isArray(value)&&value.length===3&&value.every(Number.isFinite);
     const {min_mm,max_mm,tolerance_mm=.001}=bounds||{};
     if(bounds!==undefined&&(!validXYZ(min_mm)||!validXYZ(max_mm)||min_mm.some((min,i)=>min>max_mm[i])||
        !Number.isFinite(tolerance_mm)||tolerance_mm<0))throw Error('bounds requires ordered finite min_mm/max_mm and nonnegative tolerance_mm');
     if(surfaceType!==undefined&&(typeof surfaceType!=='string'||!surfaceType.trim()))throw Error('surface_type must be a nonempty string');
-    const result=await post({action:kind,target_ref});
+    const result=await post(request);
     if(result.status!=='succeeded')return result;
     const near=(actual,expected)=>validXYZ(actual)&&actual.every((value,i)=>Math.abs(value-expected[i])<=tolerance_mm);
     const matches=result[kind].filter(item=>(surfaceType===undefined||item.surface_type===surfaceType)&&
       (bounds===undefined||(near(item.min_mm,min_mm)&&near(item.max_mm,max_mm))));
     return {...result,[kind]:matches,['total_'+kind]:result[kind].length,matched_count:matches.length};
   }
-  const actions={tflex_list_documents:'documents',tflex_bind_document:'bind',tflex_get_context:'context',tflex_measure:'measure',tflex_ui_status:'ui_status'};
+  const actions={tflex_list_documents:'documents',tflex_bind_document:'bind',tflex_get_context:'context',tflex_measure:'measure',tflex_ui_status:'ui_status',
+    tflex_inspect_model_threads:'inspect_model_threads'};
   if(actions[name])return post({...a,action:actions[name]});
   throw Error('UNKNOWN_TOOL: '+name);
 }
@@ -635,7 +996,7 @@ async function message(m){
         });
         const metadata={...result,fragments};
         reply.result={structuredContent:metadata,content:[{type:'text',text:JSON.stringify(metadata)},...pictures],isError:false};
-      }else if(['tflex_drawing_fragment','tflex_drawing_passport_overlay'].includes(m.params.name)){
+      }else if(['tflex_drawing_fragment','tflex_drawing_passport_overlay','tflex_preview_drawing'].includes(m.params.name)){
         const {png,...metadata}=result;
         reply.result={structuredContent:metadata,content:[{type:'text',text:JSON.stringify(metadata)},
           {type:'image',mimeType:'image/png',data:png}],isError:false};

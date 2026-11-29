@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {mkdtemp, mkdir, writeFile, rm, rmdir} from 'node:fs/promises';
+import {mkdtemp, mkdir, readFile, writeFile, rm, rmdir} from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import {DrawingPassports, auditPassport} from '../mcp/drawing-passport.mjs';
@@ -37,6 +37,39 @@ test('automatic review skips crops for complete views and targets ambiguous dime
   assert.deepEqual(report.targets[0].reasons,[{reason:'parameter',feature_id:'hole',
     parameter:'diameter',status:'ambiguous'}]);
   assert.equal(auditPassport(sheet,body).automatic_review.mode,'review_views');
+});
+
+test('an independent bore entry targets the omitted hole inside an already reviewed top view',async()=>{
+  const png=await readFile(new URL('../docs/RECIPE-DRAWING-FIXTURE.png',import.meta.url));
+  const image={width:png.readUInt32BE(16),height:png.readUInt32BE(20),points:[]};
+  const boreBox=[247,207,463,92];
+  const passport={
+    views:[{id:'top',kind:'view',reviewed:true,box:[110,110,650,430]}],
+    steps:[{id:'outline',operation:'profile',feature_ids:['plate'],check:'extent'}],gaps:[],
+    source_requirements:[{id:'bore-size',feature_id:'hole',description:'Диаметр отверстия Ø6',expected_value:6,box:boreBox}]
+  };
+  const plate={id:'plate',view_ids:['top'],required:['width'],parameters:{
+    width:{status:'confirmed',value:40,source_box:[676,506,63,28]}
+  }};
+  const audit=features=>auditPassport(image,{candidate_ids:[],ignored_ids:[],features,passport});
+  const partial=audit([plate]);
+  assert.equal(partial.complete_for_listed_features,true);
+  assert.equal(partial.automatic_review.mode,'targeted');
+  assert.deepEqual(partial.automatic_review.targets[0].reasons,[{reason:'source_requirement',requirement_id:'bore-size',feature_id:'hole'}]);
+  plate.parameters.width.requirement_ids=['bore-size'];
+  assert.ok(audit([plate]).issues.some(i=>i.code==='REQUIREMENT_LINK_MISMATCH'));
+  delete plate.parameters.width.requirement_ids;
+  passport.steps.push({id:'cut',operation:'hole',feature_ids:['hole'],check:'diameter and center'});
+  const hole={id:'hole',view_ids:['top'],required:['diameter'],parameters:{
+    diameter:{status:'confirmed',value:6,requirement_ids:['bore-size'],source_box:boreBox}
+  }};
+  assert.equal(audit([plate,hole]).automatic_review.mode,'ready');
+  hole.parameters.diameter.value=66;
+  const wrongValue=audit([plate,hole]);
+  assert.equal(wrongValue.automatic_review.mode,'targeted');
+  assert.equal(wrongValue.issues.find(i=>i.code==='SOURCE_REQUIREMENT_VALUE_MISMATCH').observed_value,66);
+  passport.source_requirements[0].box=[2000,0,10,10];
+  assert.throws(()=>audit([plate,hole]),/outside the source drawing/);
 });
 
 test('publishes one concurrent revision and retains history across store instances',async()=>{

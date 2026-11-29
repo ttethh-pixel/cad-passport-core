@@ -18,6 +18,7 @@ export async function getDrawingRecipes(id) {
 
 const requirements = new Map(fixture.requirements.map(item => [item.id, item]));
 const reviewStates = new Set(['checked', 'unresolved', 'model_gap']);
+const outputStates = ['checked', 'omitted_missing_capability', 'failed', 'outcome_unknown', 'not_verified'];
 
 export function getEskdTraining(topic) {
   const profile = fixture.profile;
@@ -33,7 +34,35 @@ export function getEskdTraining(topic) {
   };
 }
 
-export function checkEskdFlange({reviews}) {
+function compareFlangeDeliverables(observations) {
+  const rows = fixture.requirements.flatMap(item => [
+    ...(item.model_target ? [{id:item.id,deliverable:'model',target:item.model_target}] : []),
+    {id:item.id,deliverable:'drawing',target:item.target}
+  ]);
+  if (!Array.isArray(observations) || observations.length > rows.length) throw Error('Invalid flange deliverable reviews.');
+  const byKey = new Map(rows.map(row=>[row.id + '/' + row.deliverable,row]));
+  for (const review of observations) {
+    const row = byKey.get(review?.id + '/' + review?.deliverable);
+    if (!row || row.state || !outputStates.includes(review.state) ||
+        typeof review.evidence !== 'string' || !review.evidence.trim() || review.evidence.length > 500 ||
+        (review.state === 'omitted_missing_capability'
+          ? typeof review.missing_capability !== 'string' || !review.missing_capability.trim() || review.missing_capability.length > 500
+          : review.missing_capability !== undefined)) {
+      throw Error('Each deliverable review needs an applicable unique ID/output pair, state and evidence. An omission also needs the missing capability.');
+    }
+    row.state = review.state;
+    row.evidence = review.evidence;
+    if (review.state === 'omitted_missing_capability') row.missing_capability = review.missing_capability;
+  }
+  for (const row of rows) if (!row.state) {
+    row.state = 'not_verified';
+    row.evidence = null;
+  }
+  return {entries:rows,reported_checked:rows.filter(row=>row.state==='checked').length,required:rows.length};
+}
+
+export function checkEskdFlange({reviews,deliverable_reviews}) {
+  if (reviews === undefined && deliverable_reviews !== undefined) reviews = [];
   if (!Array.isArray(reviews) || reviews.length > requirements.size) throw Error('Invalid ESKD reviews');
   const entries = new Map();
   for (const review of reviews) {
@@ -57,6 +86,7 @@ export function checkEskdFlange({reviews}) {
     required:requirements.size,
     disposition:'training_draft',
     issues,
+    ...(deliverable_reviews !== undefined && {deliverables:compareFlangeDeliverables(deliverable_reviews)}),
     verification_scope:'Checklist of source requirements. CAD associations and ESKD conformity require separate evidence.'
   };
 }

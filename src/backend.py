@@ -205,9 +205,10 @@ class ApiAgent:
             req = urllib.request.Request(endpoint,json.dumps(body).encode(),headers)
             self.message_index += 1
             item_id='api-'+str(self.message_index)
+            self.emit(event('provider_request'))
             with urllib.request.urlopen(req, timeout=180) as res:
                 message,usage = api_response(res,self.emit,item_id)
-            if usage is not None:self.emit(event('usage',usage=usage))
+            if usage is not None:self.emit(event('usage',usage=usage,provider='API'))
             self.messages.append(message)
             if message.get('content'):
                 self.log('Модель',message['content'])
@@ -225,7 +226,9 @@ class ApiAgent:
                 if allowed:
                     self.log('Инструмент',name)
                     label=self.mcp.stage_label(name,args) if hasattr(self.mcp,'stage_label') else stage_label(name,args)
-                    self.emit(event('stage_started',operation_id=call['id'],text=label,technical={'tool':name,'arguments':safe(args)}))
+                    deferred=hasattr(self.mcp,'phase_error') and isinstance(self.mcp.phase_error(name,args),str)
+                    self.emit(event('stage_started',operation_id=call['id'],text=label,
+                                    technical={'tool':name,'arguments':safe(args),'deferred':deferred}))
                     drawing_tool = name in ('tflex_analyze_drawing', 'tflex_drawing_fragment', 'tflex_prepare_drawing_passport') or (
                         name == 'tflex_save_drawing_passport' and 'image_path' in args)
                     image = attachments.get(args.get('image_path')) if drawing_tool else None

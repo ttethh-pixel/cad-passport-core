@@ -521,13 +521,19 @@ class GuiTests(unittest.TestCase):
                     self.assertFalse(preview.exists())
                 else:transport.call.assert_not_called()
 
-    def exercise_drawing_task(self,mode,reject,*,stop=False):
+    def test_automatic_passport_recipe_runs_once_in_task_card(self):
+        self.exercise_drawing_task('Codemode',False,automatic=True)
+
+    def test_automatic_passport_recipe_falls_back_to_mcp(self):
+        self.exercise_drawing_task('Codemode',False,automatic=True,fallback=True)
+
+    def exercise_drawing_task(self,mode,reject,*,stop=False,automatic=False,fallback=False):
         from drawing_input import prepare_drawing_input
         self.ui.tasks.clear()
         self.ui.active_task=None
         self.ui.chat.clear()
         self.ui.mode.set('API')
-        self.ui.settings.update(model='local-test',mcp_mode=mode,confirm_mutations=True)
+        self.ui.settings.update(model='local-test',mcp_mode=mode,confirm_mutations=not automatic)
         self.ui.agent=None
         image=Path(self.temp.name)/'hex-socket.png'
         sheet=Image.new('RGB',(220,160),'white')
@@ -556,7 +562,7 @@ class GuiTests(unittest.TestCase):
             return envelope(status='succeeded',context={'document':new_doc})
 
         transport.create_task_document.side_effect=create
-        build='tflex_run' if mode=='MCP' else 'tflex_codemode_execute'
+        build='tflex_run' if mode=='MCP' or fallback else 'tflex_codemode_execute'
         transport.tools=[{'name':name,'inputSchema':{'type':'object'},
                           'annotations':{'readOnlyHint':name=='tflex_measure'}}
                          for name in ('tflex_save_drawing_passport',build,'tflex_measure')]
@@ -564,8 +570,24 @@ class GuiTests(unittest.TestCase):
         def call(_,params):
             name=params['name']
             if name=='tflex_prepare_drawing_passport':
+                if automatic:self.assertFalse(params['arguments']['include_fragments'])
                 return envelope(status='succeeded',drawing_id='drawing-1',revision=1,
                                 fragments=[],source={},candidates=[])
+            if name=='tflex_match_passport_recipe':
+                if not params['arguments']:return envelope(status='succeeded',available=True)
+                if fallback:return envelope(status='succeeded',match=None,reason='no_supported_geometry')
+                return envelope(status='succeeded',match={'id':'recipe:fixture','title':'Проверенный рецепт',
+                    'revision':2,'args':{},'source_sha256':'fixture-hash','size':[40,30,10],'volume':10000,
+                    'holes':[{'min_mm':[-3,-3,0],'max_mm':[3,3,10]}]})
+            if name==build and automatic and not fallback:
+                self.assertEqual(params['arguments']['passport_source'],{'drawing_id':'drawing-1','revision':2})
+                return envelope(status='succeeded',source_sha256='fixture-hash',
+                                context={'operations':[{'top_level':True,'ref':{'id':1}}]})
+            if name=='tflex_measure' and automatic:
+                return envelope(status='succeeded',measurement={'valid':True,'body_count':1,
+                    'size_mm':[40,30,10],'volume_mm3':10000})
+            if name=='tflex_list_faces' and automatic:
+                return envelope(status='succeeded',faces=[{'min_mm':[-3,-3,0],'max_mm':[3,3,10]}])
             if name=='tflex_save_drawing_passport' and reject:
                 reason=('Passport revision changed. Read the latest revision and retry.' if mode=='MCP'
                         else 'user rejected MCP tool call')
@@ -586,7 +608,9 @@ class GuiTests(unittest.TestCase):
                tool('tflex_save_drawing_passport',{'drawing_id':'drawing-1','expected_revision':1})]
         if reject:
             turns.append(question('Паспорт остался на ревизии 1.'))
-        else:
+        if automatic:
+            turns.append(question('Паспорт готов.'))
+        if not reject and (not automatic or fallback):
             turns.extend([tool(build,{'id':'create_block' if mode=='MCP' else 'recipe:fixture',
                                       'document_id':'new-part','expected_revision':0}),
                           tool('tflex_measure',{}),question('Модель построена и проверена.')])
@@ -663,6 +687,18 @@ class GuiTests(unittest.TestCase):
             else:
                 self.assertEqual(task.completed,task.plan)
                 self.assertIn(build,task.detail_text())
+            if automatic:
+                names=[c.args[1]['name'] for c in transport.call.call_args_list]
+                self.assertEqual(names.count(build),1)
+                self.assertEqual(len(turns),0)
+                self.assertIn('drawing_input_s',task.metrics)
+                self.assertIn('passport_provider_turn_s',task.metrics)
+                self.assertEqual(task.metrics['provider_requests'],len(received))
+                if fallback:
+                    self.assertEqual(task.metrics['recipe_fallback'],'no_supported_geometry')
+                else:
+                    self.assertEqual(task.metrics['selected_recipe'],'recipe:fixture')
+                    self.assertIn('recipe_verify_s',task.metrics)
 
 
 if __name__ == '__main__':

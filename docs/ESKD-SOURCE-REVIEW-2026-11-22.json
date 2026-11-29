@@ -1,0 +1,49 @@
+{
+  "date": "2026-11-22",
+  "status": "training_draft",
+  "image_passport": {
+    "scope": "Read and reconcile the hole diameter on a marked plate drawing.",
+    "source": "docs/RECIPE-DRAWING-FIXTURE.png",
+    "source_sha256": "5b59d19d2cf621066d1ea43a23f7746216f19ee5498b8631f461f6cac43850db",
+    "size_px": [1050, 750],
+    "label_box_px": [446, 212, 26, 15],
+    "windows_ocr": {"candidate_count": 14, "label": "66"},
+    "tesseract_ocr": {"candidate_count": 16, "label": "@6"},
+    "visually_read_label": "Ø6",
+    "crop_box_px": [247, 207, 463, 92],
+    "crop_sha256": "b27e4c5ecc3e8cfbb44dca34dbbeeab894296401ddcac0374e16d8e51e16c01c",
+    "drawing_id": "2b627057-675b-4d68-9bd1-5a5f97f31e79",
+    "revisions": [
+      {"revision": 1, "action": "OCR and source preparation"},
+      {"revision": 2, "mode": "targeted", "issue": "SOURCE_REQUIREMENT_UNACCOUNTED"},
+      {"revision": 3, "mode": "targeted", "issue": "SOURCE_REQUIREMENT_VALUE_MISMATCH", "observed": 66, "expected": 6},
+      {"revision": 4, "mode": "ready", "unassigned_candidate_count": 0, "issue_count": 0}
+    ],
+    "local_report": "test-artifacts/eskd-image-passport-20261122-235b151f-a372-4459-bd7b-f565128c18b6/report.json",
+    "local_report_sha256": "880588d2c6a426513166ebdc4951d11cf1e63c9ed8e6354d885d8056efde1d79"
+  },
+  "flange": {
+    "scope": "Visual source reading and offline comparison with the previous bridge-26 journal.",
+    "source": "pic3180202.jpg",
+    "source_sha256": "c5e546aec2717684420622bdfb32f60fa8e03d30f91bb6471e2969316a263e55",
+    "size_px": [1592, 1127],
+    "source_checklist": "catalog/eskd-flange.json",
+    "source_items_reviewed": 27,
+    "source_anchors_requiring_further_review": ["section-frames", "datums", "axial-inner"],
+    "axial_dimension_mm": 1.5,
+    "adjacent_angle_deg": 15,
+    "local_roughness_marks": 8,
+    "general_roughness_marks": 1,
+    "deliverables": {
+      "drawing_items": 27,
+      "model_items": 18,
+      "checked_model": ["overall-reference"],
+      "model_evidence": "Revision 231 before save, z bounds 0 and 41 mm.",
+      "outcome_unknown_drawing": ["cut-trace"],
+      "drawing_operation_uuid": "d394c2ae-f9d4-4061-ae4b-f8c52046dcbc",
+      "not_verified_in_this_report": 43
+    },
+    "local_report": "test-artifacts/eskd-flange-source-20261122/result-passport.json",
+    "local_report_sha256": "065cd94f631133cc85c90eaffda45a505e75577af3783df3181047a64ecd1db0"
+  }
+}

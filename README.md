@@ -2,7 +2,7 @@
 
 Инженерный ИИ-чат для T‑FLEX CAD 17 x64. Чат работает с открытыми моделями и чертежами через локальный MCP, показывает ход построения и сохраняет контекст уточнений в одной карточке задачи.
 
-[Скачать EXE для Windows x64](https://github.com/ttethh-pixel/T-FLEX-mcp-chat/releases/download/windows-setup-2026-11-29/T-FLEX-Assistant-Setup-2026-11-29-Windows-x64.exe) · [SHA‑256](https://github.com/ttethh-pixel/T-FLEX-mcp-chat/releases/download/windows-setup-2026-11-29/T-FLEX-Assistant-Setup-2026-11-29-Windows-x64.exe.sha256) · [Страница релиза](https://github.com/ttethh-pixel/T-FLEX-mcp-chat/releases/tag/windows-setup-2026-11-29)
+[Скачать EXE для Windows x64](https://github.com/ttethh-pixel/T-FLEX-mcp-chat/releases/download/windows-setup-2026-11-29-bridge43/T-FLEX-Assistant-Setup-bridge43-Windows-x64.exe) · [SHA‑256](https://github.com/ttethh-pixel/T-FLEX-mcp-chat/releases/download/windows-setup-2026-11-29-bridge43/T-FLEX-Assistant-Setup-bridge43-Windows-x64.exe.sha256) · [Страница релиза](https://github.com/ttethh-pixel/T-FLEX-mcp-chat/releases/tag/windows-setup-2026-11-29-bridge43)
 
 ## Интерфейс T‑FLEX Chat
 

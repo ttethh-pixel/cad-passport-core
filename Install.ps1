@@ -5,8 +5,20 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'InstallerCommon.ps1')
-if (Get-Process TFlexCad -ErrorAction SilentlyContinue) { throw 'Close T-FLEX normally and save your documents before installing/updating the plugin.' }
 $TflexRoot = (Resolve-Path -LiteralPath $TflexRoot).Path
+$installPrefix = $TflexRoot.TrimEnd('\') + '\'
+foreach ($cad in @(Get-Process TFlexCad -ErrorAction SilentlyContinue)) {
+    try {
+        $program = $cad.MainModule.FileName
+        $loadedBridge = @($cad.Modules | Where-Object { $_.ModuleName -ieq 'TflexAssistantBridge.dll' })
+        $usesInstallation = $program.StartsWith($installPrefix, [StringComparison]::OrdinalIgnoreCase) -or
+            @($loadedBridge | Where-Object { $_.FileName.StartsWith($installPrefix, [StringComparison]::OrdinalIgnoreCase) }).Count -gt 0
+    } catch {
+        if ($cad.HasExited) { continue }
+        throw "Could not verify the installation used by T-FLEX process $($cad.Id)."
+    }
+    if ($usesInstallation) { throw 'Close T-FLEX normally and save your documents before installing/updating this plugin.' }
+}
 if ([string]::IsNullOrWhiteSpace($BridgeBuildDir)) { $BridgeBuildDir = Join-Path $PSScriptRoot 'bridge\Bin\Release' }
 if ([string]::IsNullOrWhiteSpace($ApplicationRoot)) { $ApplicationRoot = $PSScriptRoot }
 $BridgeBuildDir = (Resolve-Path -LiteralPath $BridgeBuildDir).Path

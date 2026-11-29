@@ -1,0 +1,38 @@
+{
+  "version": 2,
+  "steps": [
+    {
+      "key": "blank",
+      "id": "create_block",
+      "args": {
+        "x_mm": {"$param": "size_mm"},
+        "y_mm": {"$param": "size_mm"},
+        "z_mm": {"$param": "size_mm"},
+        "center_mm": [0, 0, 0],
+        "expected": {"body_count": 1}
+      }
+    },
+    {
+      "key": "bore",
+      "id": "hole",
+      "args": {
+        "target_ref": {"$step": "blank"},
+        "axis": "Z",
+        "mode": "blind",
+        "diameter_mm": {"$param": "diameter_mm"},
+        "depth_mm": {"$param": "depth_mm"},
+        "expected": {"body_count": 1}
+      }
+    }
+  ],
+  "inputSchema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": ["size_mm", "diameter_mm", "depth_mm"],
+    "properties": {
+      "size_mm": {"type": "number", "enum": [5, 8], "description": "Сторона куба с центром в начале мировой системы координат, мм."},
+      "diameter_mm": {"type": "number", "enum": [2, 4], "description": "Диаметр центрального отверстия вдоль Z, мм."},
+      "depth_mm": {"type": "number", "enum": [2, 3], "description": "Глубина до плоского дна от положительного торца Z, мм."}
+    }
+  }
+}

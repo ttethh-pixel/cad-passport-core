@@ -1,5 +1,63 @@
-import{writeFile}from'node:fs/promises';import{operations}from'../mcp/catalog.mjs';
-const cell=s=>String(s??'—').replaceAll('|','/').replaceAll('\n',' '),list=value=>Array.isArray(value)?value.map(v=>`- ${v}`).join('\n'):String(value||'См. схему параметров.'),sections=[];
-for(const op of operations){const g=op.guidance||{},schema=op.inputSchema,required=new Set(schema.required||[]);sections.push(`## ${op.id} — ${op.title}\n\n${op.purpose}\n\nСостояние реализации: **${op.status}**. Тип результата: **${op.result_kind}**. Это не отметка общего одобрения.\n\n### Выбор и предварительные условия\n\n${g.when_to_use||op.purpose}\n\n${list(g.prerequisites)}\n\n### Параметры\n\n| Параметр | Тип / варианты | Обязателен | Значение |\n|---|---|---|---|\n${Object.entries(schema.properties).map(([name,p])=>`| ${name} | ${cell(p.enum?.join(', ')||p.type)} | ${required.has(name)?'да':'нет'} | ${cell(p.description||g.parameters?.[name])} |`).join('\n')}\n\n### Размещение и продолжение\n\n${g.coordinates||'Единицы и направление указаны в параметрах. Ссылки брать из закреплённого документа.'}\n\n${list(g.composition||g.next_actions)}\n\nПосле мутации сохранять document_id и использовать свежие refs/revision из context. Топологические индексы повторно выбирать после изменения геометрии.\n\n### Проверки\n\n${list(g.verification)}\n\nПроверять status, result/model scope и реальные метрики. Для кривой/поверхности/плоскости не требовать solid-объём. При valid=false, Check13803 или неизвестном исходе не продолжать следующую CAD-мутацию и не подменять деталь новым документом.\n\n### Примеры аргументов\n\n${(op.examples||[]).map(e=>'```json\n'+JSON.stringify(e.args||e,null,2)+'\n```').join('\n\n')||'Пример зависит от выбранного документа; схема выше обязательна.'}\n\nID и revision в примерах условные. Их нельзя копировать в рабочий вызов.\n\n### Ограничения и ошибки\n\n${list(op.limitations)}\n\n${list(g.typical_errors)}\n\nДля полного проверенного сценария: tflex_find_recipes с operation_id=${op.id}, затем tflex_describe_recipe только выбранной карточки.\n`);}
-await writeFile(new URL('../docs/OPERATIONS.md',import.meta.url),`# Подробные описания функций MCP\n\nИсточник схем — mcp/catalog.mjs. Вызов мутации: tflex_run(id,args,operation_id UUIDv4,document_id,expected_revision). Перед новой задачей подключиться к точному PID и закрепить существующий документ. Новый документ создавать только по явной команде.\n\nПоля expected у операции относятся к whole-model; target измеряется отдельно через tflex_measure(target_ref). В карточке тестового сценария expected относится к указанному scope. Перед bool вырезанием учитывать отдельные тела-инструменты: изменение whole-model объёма может отличаться от изменения целевого тела.\n\nОтдельные успешные наблюдения не означают, что все параметры и длительный GUI-сеанс подтверждены. Каталог рецептов содержит только точные варианты с двумя завершёнными прогонами; непроверенные/упавшие варианты исключены.\n\n${sections.join('\n')}`);
-console.log(`Rendered ${operations.length} detailed operation descriptions`);
+import {writeFile} from 'node:fs/promises';
+import {operations} from '../mcp/catalog.mjs';
+
+const cell = value => String(value ?? '—').replaceAll('|', '\\|').replaceAll('\n', ' ');
+const bullets = items => (items || []).map(item => '- ' + item).join('\n');
+
+function parameterRows(schema, prefix = '') {
+  const rows = [];
+  for (const [name, field] of Object.entries(schema.properties || {})) {
+    const fullName = prefix + name;
+    const type = field.enum?.join(', ') || field.type;
+    const required = schema.required?.includes(name) ? 'да' : 'нет';
+    rows.push('| ' + [fullName, type, required, field.description].map(cell).join(' | ') + ' |');
+    // expected and CAD reference contracts are shared across operations and are available from describe_operation.
+    if (field.properties && name !== 'expected' && !field.properties.document_id) {
+      rows.push(...parameterRows(field, fullName + '.'));
+    }
+  }
+  return rows;
+}
+
+function renderOperation(operation) {
+  const guidance = operation.guidance || {};
+  const sections = [
+    '## ' + operation.id + ' — ' + operation.title,
+    operation.purpose,
+    'Статус **' + operation.status + '**. Тип результата **' + operation.result_kind + '**.',
+  ];
+  function section(title, ...parts) {
+    const content = parts.filter(Boolean);
+    if (content.length) sections.push('### ' + title, ...content);
+  }
+  section('Выбор и предварительные условия',
+    guidance.when_to_use !== operation.purpose && guidance.when_to_use,
+    bullets(guidance.prerequisites || guidance.before), guidance.avoid_when);
+  const rows = parameterRows(operation.inputSchema);
+  section('Параметры', rows.length
+    ? ['| Параметр | Тип / варианты | Обязателен в объекте | Значение |', '|---|---|---|---|', ...rows].join('\n')
+    : 'Аргументы операции — пустой объект {}.');
+  section('Размещение и продолжение', guidance.coordinates, bullets(guidance.steps_and_hints),
+    bullets(guidance.composition || guidance.next_actions));
+  section('Проверки', bullets(guidance.verification || guidance.after));
+  section('Примеры аргументов', ...(operation.examples || []).map(example =>
+    [example.description, '```json\n' + JSON.stringify(example.args || example, null, 2) + '\n```'].filter(Boolean).join('\n\n')),
+    operation.example_unavailable_reason);
+  section('Ограничения и ошибки', bullets(operation.limitations), bullets(guidance.typical_errors));
+  section('Источники API', bullets(operation.sources.map(source => source.member)));
+  return sections.join('\n\n');
+}
+
+const introduction = `# Подробные описания функций MCP
+
+Справочник генерируется из [mcp/catalog.mjs](../mcp/catalog.mjs) командой \`node scripts/render-operation-details.mjs\`. Полную схему конкретной операции возвращает \`tflex_describe_operation\`. Параметры вложенного объекта обязательны в пределах этого объекта при его передаче. Координаты и ссылки в примерах иллюстрируют конкретную модель.
+
+Для работы в существующей детали закрепите её документ и экземпляр CAD. При вызове \`tflex_run\` передайте \`id\`, \`args\`, UUID v4 мутации и ожидаемые \`document_id\` и \`expected_revision\` закреплённой детали. Создание и открытие документа требуют явного действия пользователя. После изменения берите свежие ссылки из текущей ревизии и заново разрешайте топологию по измерениям. ID и индексы в примерах условны.
+
+Поля \`expected.volume_mm3\`, \`body_count\` и \`size_mm\` относятся к модели в целом. Объём одного выбранного тела можно проверить через \`tflex_measure(target_ref)\`. У вычитания отдельно учитывайте объём поглощённого инструмента. Результат операции проверяйте метрикой соответствующего типа геометрии. При неизвестном исходе сначала сверьте UUID в журнале. Для сохранённых точных вариантов используйте \`tflex_find_recipes\` с \`operation_id\`, затем \`tflex_describe_recipe\`. Допустимые режимы конкретной сборки проверяйте по \`acceptance.verified_modes\`.
+
+Источники API приведены по локальным CHM/XML T-FLEX CAD 17. Для режима с исследовательской пометкой отдельно требуется нативная проверка на установленном мосте.`;
+
+const sections = operations.map(renderOperation);
+await writeFile(new URL('../docs/OPERATIONS.md', import.meta.url), [introduction, ...sections].join('\n\n') + '\n');
+console.log('Rendered ' + operations.length + ' detailed operation descriptions');

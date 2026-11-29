@@ -108,6 +108,42 @@ export function reviewDrawing(candidateIds, features, ignoredIds = [], passport)
   const unassigned = [...known].filter(id => !used.has(id) && !excluded.has(id));
   const issues = [];
   if (passport) {
+    if (passport.source_requirements !== undefined) {
+      const expected = passport.source_requirements;
+      if (!Array.isArray(expected) || expected.length > 500) throw Error('Invalid independent source requirements.');
+      const byId = new Map();
+      for (const item of expected) {
+        if (!item || [item.id,item.feature_id,item.description].some(s => typeof s !== 'string' || !s.trim()) ||
+            (item.expected_value !== undefined && !(Number.isFinite(item.expected_value) ||
+              typeof item.expected_value === 'string' && item.expected_value.trim())) ||
+            byId.has(item.id) || (item.box !== undefined && !(Array.isArray(item.box) && item.box.length === 4 &&
+              item.box.every((n,i) => Number.isFinite(n) && (i < 2 ? n >= 0 : n > 0))))) {
+          throw Error('Independent source requirements need unique IDs, a feature, a description and valid optional bounds.');
+        }
+        byId.set(item.id,item);
+      }
+      const linked = new Set();
+      for (const feature of features) for (const [parameter,value] of Object.entries(feature.parameters)) {
+        const ids = value.requirement_ids ?? [];
+        if (!Array.isArray(ids)) throw Error('Expected an array of source requirement IDs.');
+        for (const id of ids) {
+          const item = byId.get(id);
+          if (item?.feature_id !== feature.id) {
+            issues.push({code:'REQUIREMENT_LINK_MISMATCH',id,feature_id:feature.id,parameter});
+            continue;
+          }
+          linked.add(id);
+          if (item.expected_value !== undefined && item.expected_value !== value.value) {
+            issues.push({code:'SOURCE_REQUIREMENT_VALUE_MISMATCH',id,feature_id:feature.id,parameter,
+              expected_value:item.expected_value,observed_value:value.value ?? null,...(item.box && {box:item.box})});
+          }
+        }
+      }
+      for (const item of expected) if (!linked.has(item.id)) {
+        issues.push({code:'SOURCE_REQUIREMENT_UNACCOUNTED',id:item.id,feature_id:item.feature_id,
+          description:item.description,...(item.box && {box:item.box})});
+      }
+    }
     const views = new Map(passport.views.map(view => [view.id, view]));
     if (views.size !== passport.views.length) throw Error('View IDs must be unique.');
     if (!passport.views.some(view => ['view','section','detail','isometry'].includes(view.kind))) {

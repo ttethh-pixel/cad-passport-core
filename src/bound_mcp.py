@@ -64,6 +64,7 @@ def checked(value):
 
 
 CODEMODE_EXECUTE = 'tflex_codemode_execute'
+CODEMODE_DRAWING = 'tflex_codemode_drawing'
 CODEMODE_GUIDANCE = (
     'Режим Codemode. Найди подходящий исполняемый workflow через tflex_find_operations с group="recipe" '
     'и status="verified". Открой схему через tflex_describe_operation. Если workflow точно подходит, '
@@ -85,6 +86,9 @@ class BoundMcp:
         self.schema_cache={};self.operation_titles={};self.token=secrets.token_urlsafe(32);self.server=None;self.document=None
         self.operation_guard=threading.Lock();self.active_operation_id=None
         self.confirm_document=confirm_document
+        self.passport_only=False
+        self.save_only=False
+        self.pdf_output_requested=None
         try:
             self.mcp=(factory or Mcp)(dict(settings));self.check_alive()
             self.connection=self.mcp.call('tools/call',{'name':'tflex_connect','arguments':{'process_id':self.pid}})
@@ -148,7 +152,7 @@ class BoundMcp:
 
     def set_codemode(self, enabled):
         with self.lock:
-            self.tools=list(self.base_tools)
+            self.tools=[tool for tool in self.base_tools if enabled or tool['name']!=CODEMODE_DRAWING]
             self.mode_instructions=CODEMODE_GUIDANCE if enabled else ''
             if enabled:
                 execution=copy.deepcopy(next(tool for tool in self.base_tools if tool['name']=='tflex_run'))
@@ -163,6 +167,15 @@ class BoundMcp:
         return self.call('tools/call',{'name':'tflex_run','arguments':{
             'id':'create_document','args':{},'operation_id':operation_id}},new_task_document=True)
 
+    def phase_error(self,name,args):
+        if not (self.passport_only or self.save_only):return None
+        tool=next((tool for tool in self.tools if tool['name']==name),{})
+        if tool.get('annotations',{}).get('readOnlyHint',False):return None
+        if self.passport_only and name=='tflex_save_drawing_passport':return None
+        if self.save_only and name=='tflex_run' and args.get('id')=='save_document':return None
+        return 'Текущий этап разрешает только '+(
+            'подготовку паспорта.' if self.passport_only else 'проверку и сохранение готовой модели.')
+
     def call(self,method,params,*,new_task_document=False):
         with self.lock:
             self.check_alive()
@@ -171,6 +184,17 @@ class BoundMcp:
             if method=='prompts/list':return {'prompts':[]}
             if method!='tools/call':raise ValueError('Неподдерживаемый метод '+method)
             name=params['name'];args=params.get('arguments',{})
+            if name==CODEMODE_DRAWING and (not self.mode_instructions or not self.document or
+                args.get('document_id')!=self.document['document_id']):
+                raise ValueError('Пакетное оформление требует Codemode и закреплённую исходную модель.')
+            if name=='tflex_export_drawing_pdf' and self.pdf_output_requested is False:
+                message='Для проверки листа используйте tflex_preview_drawing. Экспорт PDF выполняется по запросу пользователя.'
+                return {'isError':True,'content':[{'type':'text','text':message}],
+                        'structuredContent':{'status':'failed','error':{'code':'PDF_OUTPUT_NOT_REQUESTED','message':message}}}
+            message=self.phase_error(name,args)
+            if message:
+                return {'isError':True,'content':[{'type':'text','text':message}],
+                        'structuredContent':{'status':'deferred','error':{'code':'TASK_PHASE','message':message}}}
             if name==CODEMODE_EXECUTE:
                 if not self.mode_instructions:
                     raise ValueError('CODEMODE_DISABLED: выберите Codemode в окне чата.')
@@ -195,11 +219,11 @@ class BoundMcp:
                 if not (new_task_document and args['id']=='create_document') and (
                         self.confirm_document is None or not self.confirm_document(question,args)):
                     raise ValueError('Смена документа не подтверждена. Продолжайте работу в закреплённой модели.')
-            if name=='tflex_run':
+            if name in ('tflex_run',CODEMODE_DRAWING):
                 with self.operation_guard:self.active_operation_id=args.get('operation_id')
             try:result=self.mcp.call(method,params)
             finally:
-                if name=='tflex_run':
+                if name in ('tflex_run',CODEMODE_DRAWING):
                     with self.operation_guard:self.active_operation_id=None
             try:
                 data=payload(result)

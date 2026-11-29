@@ -1,0 +1,59 @@
+import assert from 'node:assert/strict';
+import {test} from 'node:test';
+import {mkdtemp, writeFile, rm} from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import {passportRecipes} from '../mcp/passport-recipe-definitions.mjs';
+import {matchPassportRecipe} from '../mcp/passport-recipe.mjs';
+import {saveWorkflowCandidate} from '../mcp/workflows.mjs';
+import {promoteCandidate} from '../mcp/recipes.mjs';
+
+const observed=(value,unit)=>({value,unit,status:'confirmed',source_box:[10,10,20,20]});
+const feature=(id,parameters)=>({id,required:Object.keys(parameters),parameters});
+const hole=(id,x,y,d)=>feature(id,{axis:observed('Z'),mode:observed('through'),
+  x:observed(x,'mm'),y:observed(y,'mm'),diameter:observed(d,'mm')});
+const record=features=>({revision:2,drawing_id:'unit-passport',audit:{issues:[],missing:[]},
+  body:{passport:{gaps:[],views:[{kind:'view',reviewed:true}],
+    source_requirements:features.map(f=>({feature_id:f.id}))},features}});
+const passport=()=>record([
+  feature('base',{shape:observed('rectangle'),length:observed(40,'mm'),width:observed(30,'mm'),thickness:observed(10,'mm')}),
+  hole('hole_1',-10,0,6),hole('hole_2',10,0,8)]);
+const flange=()=>record([
+  feature('flange',{shape:observed('circle'),diameter:observed(80,'mm'),thickness:observed(8,'mm')}),
+  feature('hub',{shape:observed('circle'),diameter:observed(40,'mm'),exposed_height:observed(12,'mm')}),
+  hole('center_bore',0,0,20),hole('hole_1',30,0,6),hole('hole_2',0,30,6),
+  hole('hole_3',-30,0,6),hole('hole_4',0,-30,6)
+]);
+
+test('passport selects only a reviewed workflow with exact declared source and parameter geometry',async t=>{
+  const root=await mkdtemp(path.join(os.tmpdir(),'tflex-passport-match-'));
+  t.after(()=>rm(root,{recursive:true,force:true}));
+  for(const [definition,make] of [[passportRecipes.plate,passport],[passportRecipes.flange,flange]]){
+    const candidate=await saveWorkflowCandidate(definition,root);
+    assert.equal(candidate.source_sha256,definition.source_sha256);
+    assert.equal((await matchPassportRecipe(make(),root)).reason,'workflow_not_verified');
+    const evidencePath=path.join(root,definition.name+'.json');
+    await writeFile(evidencePath,JSON.stringify({status:'passed',source_sha256:candidate.source_sha256,
+      tflex_version:'unit-fixture',run_id:'unit-fixture',checks:[{passed:true}]}));
+    await promoteCandidate(definition.name,{reviewer:'unit fixture',evidencePath},root);
+    const {match}=await matchPassportRecipe(make(),root);
+    assert.equal(match.id,'recipe:'+definition.name);
+    assert.equal(match.revision,2);
+    assert.ok(match.volume>0);
+    const changed=make();
+    changed.body.features.at(-1).parameters.mode.value='blind';
+    assert.equal((await matchPassportRecipe(changed,root)).reason,'no_supported_geometry');
+  }
+  const extra=passport();
+  extra.body.features[0].parameters.fillet=observed(2,'mm');
+  assert.equal((await matchPassportRecipe(extra,root)).reason,'additional_geometry');
+  const ambiguous=passport();
+  ambiguous.body.features[0].parameters.width.status='ambiguous';
+  assert.equal((await matchPassportRecipe(ambiguous,root)).match,null);
+  const incomplete=passport();
+  incomplete.body.passport.views.push({kind:'section',reviewed:false});
+  assert.equal((await matchPassportRecipe(incomplete,root)).reason,'passport_not_ready');
+  const contact=passport();
+  contact.body.features[2].parameters.x.value=-10;
+  assert.equal((await matchPassportRecipe(contact,root)).match,null);
+});

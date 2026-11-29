@@ -1,3 +1,5 @@
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { main } from './probe-acute-section-angle.mjs';
 
 const stockSize = [12, 40, 20];
@@ -51,8 +53,12 @@ async function verifyModel({call, snapshot, measurement, check, sameVector}) {
   }
 }
 
-main(process.argv.slice(2), {probe: 'acute-section-angle-chamfer', build, verifyModel,
-  allowAnalyticPolyline: true}).catch(error => {
-  console.error(error.message);
-  process.exitCode = 1;
-});
+export const chamferProbe = {probe: 'acute-section-angle-chamfer', build, verifyModel,
+  allowAnalyticPolyline: true};
+
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  main(process.argv.slice(2), chamferProbe).catch(error => {
+    console.error(error.message);
+    process.exitCode = 1;
+  });
+}

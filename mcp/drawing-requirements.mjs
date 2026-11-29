@@ -3,6 +3,8 @@ const sourceKinds = new Set(['user_instruction', 'approved_drawing', 'approved_s
 const reviewStates = new Set(['checked', 'unresolved']);
 const maxItems = 500;
 const hasText = value => typeof value === 'string' && value.trim().length > 0;
+// Recognize explicit deviations and common H/h and JS/js fits in a nominal value.
+const explicitTolerance = /±|\+\s*\/\s*[-−]|\d\s*\+\s*\d|[Ø⌀]\s*\d+(?:[.,]\d+)?\s*[-−]\s*\d|\d\s*(?:[Hh]|JS|js)\d{1,2}\b/u;
 const categories = {dimensional_tolerance:'tolerance', fit:'tolerance', geometric_tolerance:'tolerance',
   datum:'tolerance', modifier:'tolerance', roughness:'manufacturing', material:'manufacturing',
   coating:'manufacturing', technical_requirement:'manufacturing', mass:'manufacturing'};
@@ -75,9 +77,10 @@ export function checkDrawingRequirements(input = {}) {
   }
   const reviewsById = new Map();
   for (const review of reviews) {
-    if (!hasOnlyKeys(review, ['id', 'state', 'evidence']) || !hasText(review.id) ||
+    if (!hasOnlyKeys(review, ['id', 'state', 'evidence', 'observed_target']) || !hasText(review.id) ||
         (expectedIds.size > 0 && !expectedIds.has(review.id)) || reviewsById.has(review.id) ||
         !reviewStates.has(review.state) || (review.evidence !== undefined && typeof review.evidence !== 'string') ||
+        (review.observed_target !== undefined && !hasText(review.observed_target)) ||
         (review.state === 'checked' && !hasText(review.evidence))) {
       throw Error('Each review needs a unique requirement ID and state. Checked reviews need evidence.');
     }
@@ -97,12 +100,19 @@ export function checkDrawingRequirements(input = {}) {
     const {id, kind, description, source = null} = requirement;
     const review = reviewsById.get(id);
     const sourceIssue = getSourceIssue(requirement);
+    if (kind === 'nominal_geometry' && typeof requirement.value === 'string' && explicitTolerance.test(requirement.value)) {
+      issues.push({id, reason:'split_nominal_and_tolerance'});
+    }
     const alternatives = requirement.sources ?? [];
     const alternativeIssues = alternatives.map(({value, ...source}) => getSourceIssue({...requirement, source}));
     const conflict = requirement.status === 'conflict' || new Set([...(requirement.value === undefined ? [] : [requirement.value]), ...alternatives.map(s => s.value)]).size > 1;
     if (requirement.category) {
       if (requirement.value === undefined) issues.push({id, reason:'missing_value'});
       if (!requirement.application || (requirement.application.scope === 'local' && !hasText(requirement.application.target))) issues.push({id, reason:'missing_application'});
+      if (requirement.application?.scope === 'local' && hasText(requirement.application.target) && review?.state === 'checked' &&
+          review.observed_target !== requirement.application.target) {
+        issues.push({id,reason:review.observed_target ? 'local_target_mismatch' : 'missing_observed_target'});
+      }
       if (!hasText(requirement.standard?.designation) || !hasText(requirement.standard?.edition)) issues.push({id, reason:'missing_standard'});
     }
     if (requirement.status === 'proposed') issues.push({id, reason:'proposed'});
@@ -114,6 +124,7 @@ export function checkDrawingRequirements(input = {}) {
     return {id, kind, description, source:sourceIssue === 'invalid_source' ? null : source,
       review_state:review?.state ?? 'not_reviewed',
       evidence:review?.evidence ?? null, confirmed:!issues.some(issue => issue.id === id),
+      ...(review?.observed_target !== undefined && {observed_target:review.observed_target}),
       ...Object.fromEntries(['value','unit','quantity','feature_ids','status','confidence','sources','category','application','standard'].filter(key => requirement[key] !== undefined).map(key => [key, requirement[key]])),
       ...(requirement.unit === undefined && ['length','angle'].includes(requirement.quantity) ? {unit:requirement.quantity === 'angle' ? 'deg' : 'mm'} : {})};
   });

@@ -88,7 +88,7 @@ class CodexSession:
                     and params.get('serverName')=='tflex' and params.get('mode')=='form'
                     and params.get('requestedSchema')=={'type':'object','properties':{}}
                     and meta.get('codex_approval_kind')=='mcp_tool_call'
-                    and meta.get('tool_name') in ('tflex_run','tflex_codemode_execute',PASSPORT_SAVE) and isinstance(args,dict)):
+                    and meta.get('tool_name') in ('tflex_run','tflex_codemode_execute','tflex_export_drawing_pdf',PASSPORT_SAVE) and isinstance(args,dict)):
                     ok=meta['tool_name']==PASSPORT_SAVE or self.approve(meta['tool_name'],safe(args))
                     if ok and not self.stop_requested.is_set():
                         answer={'action':'accept','content':{}}
@@ -250,13 +250,14 @@ class CodexSession:
                             try:args=json.loads(args)
                             except ValueError:args={}
                         label=self.mcp.stage_label(item.get('tool',''),args) if hasattr(self.mcp,'stage_label') else stage_label(item.get('tool',''),args)
-                        if method=='item/started':self.emit(event('stage_started',operation_id=key,text=label,technical={'tool':item.get('tool'),'arguments':safe(args)}))
+                        deferred=hasattr(self.mcp,'phase_error') and isinstance(self.mcp.phase_error(item.get('tool',''),args),str)
+                        if method=='item/started':self.emit(event('stage_started',operation_id=key,text=label,technical={'tool':item.get('tool'),'arguments':safe(args),'deferred':deferred}))
                         else:
                             result=item.get('result') or {};ok=item.get('status')=='completed' and not item.get('error') and not result.get('isError')
                             structured=result.get('structuredContent') or {}
                             if structured.get('status') and structured['status']!='succeeded':ok=False
                             self.emit(event('stage_completed',operation_id=key,text=label,success=ok,
-                                technical={'tool':item.get('tool'),'arguments':safe(args),'status':item.get('status'),
+                                technical={'tool':item.get('tool'),'arguments':safe(args),'status':'deferred' if deferred else item.get('status'),
                                            'error':safe(item.get('error') or tool_failure(result)) if not ok else None}))
                 elif method=='turn/completed':
                     turn=p['turn']

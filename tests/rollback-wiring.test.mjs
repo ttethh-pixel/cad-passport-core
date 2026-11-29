@@ -49,7 +49,8 @@ test('end-view linear dimension preflights a unique local segment and verifies i
  const commit=code.indexOf('d.EndChanges()',create);
  const verify=code.indexOf('dim.ObjectId.Equals(endLinearDimension.ObjectId)',commit);
  assert.ok(preflight>=0&&duplicate>preflight&&begin>duplicate&&create>begin&&commit>create&&verify>commit);
- assert.match(code,/endLinearView=FlangeProjections\(d\)\.Single\(view=>!\(view is ProjectionWithSection\)\)/);
+ assert.match(code,/endLinearView=FindDrawingView\(d,args,false\)/);
+ assert.match(code,/\(view is ProjectionWithSection\)==sectionByDefault\s*: view.ObjectId.ToString\(\)==selector\|\|view.Name==selector/);
  assert.match(code,/view.ObjectId.Equals\(endLinearView.ObjectId\)&&dimension.DependsOn\(target\)/);
  assert.match(code,/dimension.SetSegment\(target,TFlex.Model.Model2D.DimensionAlignType.Distance\)/);
 });

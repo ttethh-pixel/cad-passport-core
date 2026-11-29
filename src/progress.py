@@ -115,6 +115,14 @@ class Task:
             r'|\b(?:нанеси|расставь|поставь|добавь)\s+(?:размер[ыа]?|выноск[уи]|'
             r'обозначени[ея]|шероховатость|штриховку)\b',request))
 
+    @staticmethod
+    def requests_pdf(text):
+        request=text.lower()
+        if re.search(r'\b(?:без\s+pdf|pdf\s+не\s+\w+|не\s+(?:нужно|надо|экспорт\w*|сохран\w*|выгруж\w*|делай)\s+(?:в\s+)?pdf)\b',request):
+            return False
+        return bool(re.search(r'\b(?:экспорт\w*|сохран\w*|выгруз\w*)\b[^!?\n]{0,100}\bpdf\b'
+            r'|\b(?:сделай|создай|дай)\s+pdf\b|\b(?:сделай|создай)\b[^.!?\n]{0,70}\bв\s+pdf\b',request))
+
     def references_open_document(self):
         return bool(re.search(
             r'\bпо\s+(?:ней|нему|(?:открытому|текущему|этому|закрепл[её]нному)\s+черт[её]жу|'
@@ -187,6 +195,7 @@ class Task:
         args=technical.get('arguments')
         operation=(args.get('id') or '') if isinstance(args,dict) else ''
         if tool==PASSPORT_SAVE:return 'passport'
+        if tool=='tflex_codemode_drawing':return 'build'
         if tool=='tflex_measure':return 'verify'
         if tool in ('tflex_run','tflex_codemode_execute'):
             if not isinstance(operation,str):return None
@@ -210,7 +219,8 @@ class Task:
             self.metrics['tool_calls']+=1
             if self.metrics['first_mcp_s'] is None:self.metrics['first_mcp_s']=self.elapsed(now)
             tech=e.get('technical') or {}
-            self.cad_write_started |= tech.get('tool') in ('tflex_run','tflex_codemode_execute')
+            if tech.get('deferred'):return
+            self.cad_write_started |= tech.get('tool') in ('tflex_run','tflex_codemode_execute','tflex_codemode_drawing')
             phase=self.tool_phase(tech)
             if phase=='verify' and 'build' in self.plan:
                 if self.build_observed:self.completed.add('build')
@@ -228,6 +238,8 @@ class Task:
             tracked=e.get('operation_id') in self.operations
             phase,tech=self.operations.pop(e.get('operation_id'),(None,{}))
             tech={**tech,**(e.get('technical') or {})}
+            if tech.get('status')=='deferred':
+                return
             if not tracked:phase=self.tool_phase(tech)
             if phase:
                 self.plan.add(phase)
@@ -236,7 +248,13 @@ class Task:
                 key=(phase,args.get('drawing_id') or self.metrics.get('drawing_id')) if phase=='passport' else (phase,None)
                 if e.get('success'):
                     self.errors.pop(key,None)
-                    if phase=='build':self.build_observed=True
+                    if phase=='build':
+                        self.build_observed=True
+                        verification_ms=tech.get('verification_ms')
+                        if tech.get('tool')=='tflex_codemode_drawing' and type(verification_ms) is int and verification_ms>=0:
+                            self.completed.add('verify')
+                            self.move('verify',max(self.phase_started,now-verification_ms/1000))
+                            self.move(None,now)
                     if phase=='passport':self.pending_passports.discard(key[1])
                     if phase!='build' and (phase!='passport' or not self.pending_passports):
                         self.completed.add(phase)
@@ -254,6 +272,13 @@ class Task:
             if self.metrics['first_text_s'] is None:self.metrics['first_text_s']=self.elapsed(now)
         elif kind=='usage':
             self.metrics['token_usage']=e.get('usage')
+            if e.get('provider')=='API' and isinstance(e.get('usage'),dict):
+                for key in ('prompt_tokens','completion_tokens'):
+                    value=e['usage'].get(key)
+                    if type(value) is int and value>=0:
+                        self.metrics[key]=self.metrics.get(key,0)+value
+        elif kind=='provider_request':
+            self.metrics['provider_requests']=self.metrics.get('provider_requests',0)+1
         elif kind=='passport_prepared':
             self.metrics.setdefault('drawing_id',e['drawing_id'])
             self.pending_passports.add(e['drawing_id'])

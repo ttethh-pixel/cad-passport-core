@@ -6,6 +6,8 @@ import {listCandidates,saveCandidate} from './recipes.mjs';
 import {describeOperation,validateOperation,validateValue} from './catalog.mjs';
 
 const hash=bytes=>createHash('sha256').update(bytes).digest('hex');
+const MAX_REVIEWED_STEPS=32;
+const MAX_BUILD_PLAN_STEPS=20;
 function identifier(id){if(!/^[a-z][a-z0-9_-]{0,63}$/.test(id||''))throw new Error('Invalid workflow identifier');return id;}
 function requireClosedInputSchema(inputSchema){
   if(inputSchema?.type!=='object'||inputSchema.additionalProperties!==false||
@@ -15,7 +17,8 @@ function requireClosedInputSchema(inputSchema){
 function parseWorkflow(code,allowSelectors=false) {
   let workflow;try{workflow=JSON.parse(code);}catch{throw new Error('Workflow source must be JSON data, not C# or executable code');}
   const fields=workflow?.version===2?['version','steps','inputSchema']:['version','steps'];
-  if(!workflow||typeof workflow!=='object'||Array.isArray(workflow)||Object.keys(workflow).some(k=>!fields.includes(k))||![1,2].includes(workflow.version)||!Array.isArray(workflow.steps)||workflow.steps.length<1||workflow.steps.length>20)throw new Error('Workflow must have version:1 or 2 and 1..20 steps');
+  const maxSteps=allowSelectors?MAX_BUILD_PLAN_STEPS:MAX_REVIEWED_STEPS;
+  if(!workflow||typeof workflow!=='object'||Array.isArray(workflow)||Object.keys(workflow).some(k=>!fields.includes(k))||![1,2].includes(workflow.version)||!Array.isArray(workflow.steps)||workflow.steps.length<1||workflow.steps.length>maxSteps)throw new Error('Workflow must have version:1 or 2 and 1..'+maxSteps+' steps');
   if(workflow.version===2)requireClosedInputSchema(workflow.inputSchema);
   const keys=new Set();
   for(const step of workflow.steps){
@@ -40,7 +43,7 @@ function parseWorkflow(code,allowSelectors=false) {
 async function eligible(root) {
   const {recipes}=await listCandidates(root);return recipes.filter(r=>r.metadata?.kind==='workflow');
 }
-export async function saveWorkflowCandidate({name,title,inputSchema,steps},root){
+export async function saveWorkflowCandidate({name,title,inputSchema,steps},root,helperPaths=[]){
   identifier(name);
   if(typeof title!=='string'||!title.trim()||title.length>200)throw Error('Workflow title required (max 200 characters)');
   requireClosedInputSchema(inputSchema);
@@ -52,7 +55,9 @@ export async function saveWorkflowCandidate({name,title,inputSchema,steps},root)
     for(const child of Object.values(value))verifyParameters(child);
   };
   for(const step of workflow.steps)verifyParameters(step.args);
-  return saveCandidate({name,code,metadata:{kind:'workflow',title}},root);
+  const metadata={kind:'workflow',title};
+  if(helperPaths.length)metadata.helper_paths=helperPaths;
+  return saveCandidate({name,code,metadata},root);
 }
 async function readVerified(id,root) {
   identifier(id);const records=await eligible(root);const candidates=records.filter(r=>r.name===id);

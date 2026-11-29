@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
 import { once } from 'node:events';
-import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises';
+import { access, mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
 import { randomUUID } from 'node:crypto';
@@ -43,6 +43,11 @@ async function fixture(t, timeout = 1000) {
     else if (args.action === 'faces') result = {status:'succeeded',faces:state.faces};
     else if (args.action === 'inspect_technical_annotations') result = {status:'succeeded',page:{name:args.page_name},verification_status:'unverified',unverified:['attachment_targets_and_scope']};
     else if (args.action === 'inspect_flange_dimension_layout') result = state.flangeLayout;
+    else if (args.action === 'export_drawing_png'&&state.previewPng) {
+      await writeFile(args.path,state.previewPng);
+      if(state.previewRevisionChange)state.mutations++;
+      result = {status:'succeeded',bytes:state.previewPng.length};
+    }
     else if (args.action === 'operation_status') result = rows.get(args.operation_id) || { status: 'not_found' };
     else if (args.action === 'reconcile') result = { status: 'succeeded', operation: rows.get(args.operation_id), context: { document: { document_id: state.reconcileDocumentId ?? 'doc-1', revision: state.mutations } } };
     else result = { status: 'succeeded', documents: [], document: { document_id: 'doc-1', revision: state.mutations } };
@@ -63,6 +68,24 @@ async function fixture(t, timeout = 1000) {
   });
   return { create, state, rows, folder };
 }
+
+test('preview returns the pinned sheet as an image and removes its temporary file', async t => {
+  const f=await fixture(t), client=await f.create();
+  f.state.previewPng=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aX1sAAAAASUVORK5CYII=','base64');
+  const args={page_name:'Лист',document_id:'doc-1',expected_revision:0};
+  const preview=await client.request('tools/call',{name:'tflex_preview_drawing',arguments:args});
+  assert.equal(preview.isError,true);
+  await client.tool('tflex_connect',{process_id:process.pid});
+  const view=await client.request('tools/call',{name:'tflex_preview_drawing',arguments:args});
+  assert.equal(view.isError,false);
+  assert.deepEqual(view.content[1],{type:'image',mimeType:'image/png',data:f.state.previewPng.toString('base64')});
+  assert.equal(view.structuredContent.revision,0);
+  assert.equal(f.state.mutations,0);
+  await assert.rejects(access(f.state.requests.at(-2).path),{code:'ENOENT'});
+  f.state.previewRevisionChange=true;
+  await assert.rejects(client.tool('tflex_preview_drawing',args),/DRAWING_PREVIEW_REVISION_MISMATCH/);
+  await assert.rejects(access(f.state.requests.at(-2).path),{code:'ENOENT'});
+});
 
 async function installStockFrame(fixture, ...bridgeDirectory) {
   const root = path.join(fixture.folder, 'installed CAD');
@@ -472,12 +495,15 @@ test('standalone diameter and section dimensions reach the pinned bridge in ordi
   }
 });
 
-test('adding an end leader requires research mode and version 26 with a pinned document', async t => {
+test('adding an end leader requires a pinned document and checks the mode-specific version', async t => {
   const f=await fixture(t);
   const end_leader={diameter_mm:38,center_x_mm:0,center_y_mm:0,text:'test',angle_deg:30,offset_x_mm:5,offset_y_mm:6};
   const request={id:'add_end_leader',operation_id:randomUUID(),document_id:'doc-1',expected_revision:0,args:{end_leader}};
   const normal=await f.create({TFLEX_RESEARCH_MODE:'0'});
-  await assert.rejects(normal.tool('tflex_run',request),/RESEARCH_MODE_REQUIRED/);
+  f.state.drawingAnnotationsVersion=28;
+  await normal.tool('tflex_connect',{process_id:process.pid});
+  await assert.rejects(normal.tool('tflex_run',request),/BRIDGE_UPDATE_REQUIRED/);
+  await normal.tool('tflex_disconnect');
   const research=await f.create({TFLEX_RESEARCH_MODE:'1'});
   await assert.rejects(research.tool('tflex_run',request),/NOT_CONNECTED/);
   f.state.drawingAnnotationsVersion=25;
@@ -502,6 +528,12 @@ test('adding an end leader requires research mode and version 26 with a pinned d
   assert.equal(forwarded.document_id,request.document_id);
   assert.equal(forwarded.expected_revision,request.expected_revision);
   assert.deepEqual(forwarded.args,request.args);
+  await research.tool('tflex_disconnect');
+  f.state.drawingAnnotationsVersion=29;
+  await normal.tool('tflex_connect',{process_id:process.pid});
+  await assert.rejects(normal.tool('tflex_run',{...request,operation_id:randomUUID(),expected_revision:1,
+    args:{end_leader:{...end_leader,arrow_type:3}}}),/RESEARCH_MODE_REQUIRED/);
+  assert.equal((await normal.tool('tflex_run',{...request,operation_id:randomUUID(),expected_revision:1})).status,'succeeded');
 });
 
 test('flange drawing forwards leader arrow diagnostics and keeps unknown fields on success', async t => {

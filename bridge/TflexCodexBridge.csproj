@@ -52,6 +52,7 @@
     <Compile Include="DrawingFrameTemplate.cs" />
     <Compile Include="Engineering.cs" />
     <Compile Include="DrawingLayoutGeometry.cs" />
+    <Compile Include="DrawingAnnotationInk.cs" />
     <Compile Include="GeometrySafety.cs" />
     <Compile Include="RollbackProof.cs" />
     <Compile Include="HelicalGeometry.cs" />

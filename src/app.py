@@ -12,9 +12,10 @@ from tkinter import ttk, filedialog, messagebox, scrolledtext
 from pathlib import Path
 from PIL import ImageGrab
 from backend import ApiAgent, DATA, ROOT, check_api_connection, installed_node, secret
-from bound_mcp import BoundMcp, TargetProcess, checked
+from bound_mcp import BoundMcp, TargetProcess, checked, payload, CODEMODE_DRAWING
 from codex_session import CodexSession
 from drawing_input import prepare_drawing_input
+from passport_recipe import PASSPORT_GUIDANCE, run_passport_recipe
 from progress import Task, asks_for_document, clarification, event, stage_label, safe, tool_failure
 from chat_ui import (PALETTES, AttachmentPreview, RoundButton, Card, Transcript,
                      apply_theme, layout_attachments, with_hint)
@@ -426,6 +427,8 @@ class App(tk.Tk):
 
     def approve(self,name,args):
         if self.cancelled.is_set() or self.closing:return False
+        if name=='tflex_export_drawing_pdf':
+            return bool(self.mcp and self.mcp.document and self.mcp.pdf_output_requested)
         if (self.task_drawing_document_id and self.mcp and self.mcp.document
                 and args.get('document_id')==self.task_drawing_document_id==self.mcp.document.get('document_id')
                 and name in ('tflex_run','tflex_codemode_execute')
@@ -677,21 +680,53 @@ class App(tk.Tk):
             self.emit(event(kind,task_id=task.id,**fields))
 
         metrics={}
+        passport_ids=[]
         try:
             publish('task_started')
             use_open_source=task.requests_drawing() or (not images and task.references_open_document())
             self.ensure_mcp(choose_document=not (new_document or use_open_source))
+            self.mcp.pdf_output_requested=task.requests_pdf(task.prompt)
             source=None
             if use_open_source:
                 source=self.choose_open_source(task,answers,publish)
                 if source is None:raise RuntimeError('Выбор исходного документа остановлен.')
+            drawing_command=re.fullmatch(
+                r'\s*(?:сделай|создай|построй)\s+черт[её]ж\s+по\s+(?:открытой\s+)?модели'
+                r'(?:\s+на\s+(?:листе\s+)?[аa]([34]))?'
+                r'(?:\s+в\s+масштабе\s+(1\s*:\s*[12]|2\s*:\s*1))?[.!]?\s*',task.prompt,re.I)
+            if (source and not images and review!='Подробно' and not self.settings.get('confirm_mutations') and
+                self.settings['mcp_mode']=='Codemode' and drawing_command):
+                format_number,scale_text=drawing_command.groups()
+                scale=None
+                if scale_text:
+                    numerator,denominator=map(int,scale_text.split(':'))
+                    scale=numerator/denominator
+                if self.try_drawing_batch(source,metrics,publish,'A'+format_number if format_number else None,scale):
+                    publish('task_completed',interrupted=self.cancelled.is_set(),metrics=metrics)
+                    return
+            automatic_recipe=(new_document and len(images)==1 and review!='Подробно'
+                              and self.settings['mcp_mode']=='Codemode'
+                              and not self.settings.get('confirm_mutations',False)
+                              and not (mode=='API' and self.settings['drawing_text_only'])
+                              and re.fullmatch(r'\s*(?:построй|создай|смоделируй)\s+(?:3d[- ]?)?(?:модель|деталь)'
+                                r'(?:\s+по\s+(?:(?:этому|приложенному)\s+)?(?:черт[её]жу|изображению))?'
+                                r'(?:\s+и\s+сохрани)?[.!]?\s*',task.prompt,re.I))
+            if automatic_recipe:
+                available=checked(self.mcp.call('tools/call',{'name':'tflex_match_passport_recipe','arguments':{}}))
+                automatic_recipe=available.get('available',False)
+            def prepared(drawing_id):
+                passport_ids.append(drawing_id)
+                publish('passport_prepared',drawing_id=drawing_id)
             with TemporaryDirectory(prefix='drawing-input-', dir=DATA) as folder:
+                ocr_start=time.monotonic()
                 if images:publish('drawing_read_started')
                 prompt,attachments=prepare_drawing_input(self.mcp,task.prompt,images,Path(folder),self.cancelled,
-                    text_only=mode=='API' and self.settings['drawing_text_only'],review=review,
-                    on_passport=lambda drawing_id:publish('passport_prepared',drawing_id=drawing_id),
+                    text_only=mode=='API' and self.settings['drawing_text_only'],
+                    review='Быстро' if automatic_recipe else review,on_passport=prepared,
                     on_event=lambda e:self.emit(dict(e,task_id=task.id)))
-                if images:publish('drawing_read_completed')
+                if images:
+                    metrics['drawing_input_s']=time.monotonic()-ocr_start
+                    publish('drawing_read_completed')
                 if source:
                     prompt+='\n'+self.open_target_prompt(source)
                     if task.open_source_kind()=='drawing' and (mode!='API' or not self.settings['drawing_text_only']):
@@ -713,7 +748,8 @@ class App(tk.Tk):
                     publish('stage_completed',operation_id=operation_id,text=label,success=True,technical=technical)
                     prompt+=('\nИнтерфейс уже создал новую 3D-деталь для этого задания и закрепил '
                              'document_id='+self.task_document_id+'. Используй её до завершения задания.')
-                self.run_task_turns(task,prompt,attachments,mode,answers,metrics,publish)
+                passport_id=passport_ids[0] if automatic_recipe and len(passport_ids)==1 else None
+                self.run_task_turns(task,prompt,attachments,mode,answers,metrics,publish,passport_id)
         except Exception as exc:
             if not self.cancelled.is_set():
                 publish('task_failed',text=str(exc)+'\nПроверьте состояние задачи и журнал перед повтором.',metrics=metrics)
@@ -721,14 +757,66 @@ class App(tk.Tk):
         finally:
             self.task_document_id=None
             self.task_drawing_document_id=None
-            if self.mcp:self.mcp.wait_idle()
+            if self.mcp:
+                self.mcp.passport_only=False
+                self.mcp.save_only=False
+                self.mcp.pdf_output_requested=None
+                self.mcp.wait_idle()
         publish('task_completed',interrupted=self.cancelled.is_set(),metrics=metrics)
 
-    def run_task_turns(self,task,prompt,attachments,mode,answers,metrics,publish):
+    def try_drawing_batch(self,source,metrics,publish,sheet_format=None,view_scale=None):
+        if not any(tool['name']==CODEMODE_DRAWING for tool in self.mcp.tools):return False
+        operation_id=str(uuid.uuid4())
+        request={'operation_id':operation_id,'document_id':source['document_id'],'expected_revision':source['revision']}
+        if sheet_format:request['sheet_format']=sheet_format
+        if view_scale is not None:request['view_scale']=view_scale
+        technical={'tool':CODEMODE_DRAWING,'arguments':request}
+        label='Пакетное оформление чертежа'
+        publish('stage_started',operation_id=operation_id,text=label,technical=technical)
+        result=payload(self.mcp.call('tools/call',{'name':CODEMODE_DRAWING,'arguments':request}))
+        status=result['status']
+        error=(result.get('error') or {}).get('message')
+        publish('stage_completed',operation_id=operation_id,text=label,success=status=='succeeded',
+            technical={**technical,'status':'deferred' if status=='not_applicable' else status,'error':error,
+                       'verification_ms':result.get('timings_ms',{}).get('verification')})
+        if status=='not_applicable':return False
+        metrics['drawing_batch_ms']=result.get('timings_ms',{})
+        metrics['drawing_batch_operations']=len(result.get('results',[]))
+        if status!='succeeded':
+            if self.cancelled.is_set():return True
+            raise RuntimeError(f'Пакет оформления остановлен ({operation_id}). {error or status}')
+        drawing=result['drawing']
+        scale_label={0.5:'1:2',1:'1:1',2:'2:1'}.get(drawing.get('view_scale',1),'')
+        omitted=drawing.get('omissions') or []
+        ink=drawing.get('rendered_annotation_ink') or {}
+        overlaps=[pair for pair in ink.get('overlaps',[]) if pair.get('kind')=='nonlinear_overlap']
+        ink_message=''
+        if ink:
+            if overlaps:
+                ids=set(overlap_id for pair in overlaps for overlap_id in pair.get('object_ids',[]))
+                ink_message=f' Пар с пересечением отрисовки — {len(overlaps)}.'
+                if ids:ink_message+=f' Объекты на листе — {", ".join(sorted(ids))}.'
+            elif ink.get('status')=='checked':
+                ink_message=' Проверка отрисовки не выявила наложений, требующих автоматического смещения.'
+            else:
+                ink_message=' Проверка отрисовки аннотаций получена частично или недоступна.'
+        publish('message_completed',item_id='drawing-batch-result',text=(
+            f'На листе {drawing.get("sheet_format","A3")} в масштабе {scale_label} построены вид сверху и два разреза. Проверено оформление '
+            f'({drawing["dimensions"]} разм., {drawing["leaders"]} вынос.). '
+            +('Лист открыт в T‑FLEX.' if drawing['visible'] else 'Лист создан. Не удалось открыть его в окне T‑FLEX.')
+            +ink_message
+            +(' Осталось оформить отдельно: '+', '.join(omitted)+'.' if omitted else '')))
+        return True
+
+    def run_task_turns(self,task,prompt,attachments,mode,answers,metrics,publish,passport_id=None):
         if mode=='Codex' and not self.cancelled.is_set():
             self.ensure_codex()
         images=attachments
+        if passport_id:
+            self.mcp.passport_only=True
+            prompt+=PASSPORT_GUIDANCE
         while not self.cancelled.is_set():
+            started=time.monotonic()
             if mode=='Codex':
                 answer,interrupted,turn_metrics=self.codex.send(prompt,images,task_id=task.id)
                 for key,value in turn_metrics.items():
@@ -740,11 +828,30 @@ class App(tk.Tk):
                 if not self.agent:self.agent=ApiAgent(dict(self.settings),self.approve,self.log,mcp=self.mcp,emit=self.emit)
                 answer=self.agent.run(prompt,images,self.cancelled,source_images=attachments)
             item_id,text=answer
+            if passport_id:
+                metrics['passport_provider_turn_s']=metrics.get('passport_provider_turn_s',0)+time.monotonic()-started
             needs_document=asks_for_document(text)
-            if self.cancelled.is_set() or not (needs_document or clarification(text)):return
+            if self.cancelled.is_set():return
+            if not (needs_document or clarification(text)):
+                if not passport_id:return
+                self.mcp.passport_only=False
+                summary=run_passport_recipe(self.mcp,passport_id,self.task_document_id,self.cancelled,publish,metrics)
+                passport_id=None
+                if self.cancelled.is_set():return
+                if summary:
+                    publish('message_completed',item_id='passport-recipe-result',text=summary)
+                    if 'save' not in task.plan:return
+                    self.mcp.save_only=True
+                    prompt=summary+' Сохрани готовую модель по исходному заданию. Укажи путь сохранённого файла.'
+                else:
+                    prompt=('Подходящего проверенного рецепта не найдено. Продолжи исходное задание '
+                            'обычными командами MCP с последней ревизией того же паспорта.')
+                images=()
+                continue
             publish('clarification_requested',item_id=item_id,document=needs_document)
             answer=self.wait_task_answer(task,answers,publish)
             if answer is None:return
+            if isinstance(answer,str) and task.requests_pdf(answer):self.mcp.pdf_output_requested=True
             prompt=self.open_target_prompt(answer) if isinstance(answer,dict) else answer
             images=()
 

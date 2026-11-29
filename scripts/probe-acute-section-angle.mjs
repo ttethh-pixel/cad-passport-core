@@ -193,7 +193,7 @@ async function buildExtrudedPrism({run}) {
 }
 
 export async function main(args, {probe = 'acute-section-angle', build = buildExtrudedPrism,
-  verifyModel = async () => {}, allowAnalyticPolyline = false} = {}) {
+  verifyModel = async () => {}, allowAnalyticPolyline = false, angularPlacement, expectedInstanceId} = {}) {
   const usage = `Usage: node scripts/probe-${probe}.mjs <dedicated-empty-cad-pid> <output-directory> [absolute-path-to-stock-first-sheet.grb]`;
   if (args.length === 1 && args[0] === '--help') {
     console.log(usage);
@@ -224,6 +224,7 @@ export async function main(args, {probe = 'acute-section-angle', build = buildEx
   const report = {pid, probe, frame_selection: frame ? 'explicit_stock_template' : 'automatic_stock_template',
     section_area_mm2: sectionArea, volume_mm3: volume,
     visual_review: 'pending', angle_update: 'not_tested', reopen_scope: 'same_cad_session', reopened_outline_identity: 'counts_only'};
+  const anchorPosition = angularPlacement?.text_anchor_projection_mm;
   const client = new McpClient(server, {env: {TFLEX_RESEARCH_MODE: '1', TFLEX_RESEARCH_OMIT_DRAWING_FRAME: '0'}, timeout: 90000});
   let connected, instance, context, pending;
 
@@ -255,9 +256,10 @@ export async function main(args, {probe = 'acute-section-angle', build = buildEx
     check(connection.pid === target.pid && connection.instance_id === target.instance_id, 'CAD lifetime changed after discovery');
     instance = connection.instance_id;
     check(Array.isArray(connection.documents) && connection.documents.length === 0, 'Dedicated CAD must be empty');
-    check(connection.drawing_annotations_version >= 22 && connection.flange_dimension_layout_diagnostic === true &&
+    const minimumAnnotationsVersion = anchorPosition ? 24 : 22;
+    check(connection.drawing_annotations_version >= minimumAnnotationsVersion && connection.flange_dimension_layout_diagnostic === true &&
       connection.drawing_view_position === true && connection.drawing_area_geometry_candidate === true,
-    'Current bridge drawing annotations, view positions and hatch/layout diagnostics are required');
+    `Bridge drawing annotations version ${minimumAnnotationsVersion} or newer, view positions and hatch/layout diagnostics are required`);
     report.versions = connection.versions;
     report.frame = frame ?? await requireStockFrame(connection.versions?.bridge_loaded_path);
     report.frame_template = await fileEvidence(report.frame);
@@ -315,11 +317,35 @@ export async function main(args, {probe = 'acute-section-angle', build = buildEx
     return measurement;
   }
 
-  async function inspectSheet(filename, linearId) {
-    const {drawing_evidence: evidence} = await run('regenerate_flange_drawing');
-    check(evidence?.regenerated === true, 'Native regeneration was not confirmed');
-    const views = checkSection(evidence, allowAnalyticPolyline);
-    const dimensions = checkDimensions(evidence, views);
+  async function exportSheet(filename) {
+    const pdfPath = path.join(runDirectory, filename);
+    const exported = await call('tflex_export_drawing_pdf', {page_name: sheet, path: pdfPath});
+    checkSnapshot(await call('tflex_get_context'));
+    const pdf = await fileEvidence(pdfPath);
+    check(exported.page_name === sheet && exported.path === pdfPath && exported.bytes === pdf.bytes,
+      'The bridge did not confirm the expected PDF path, drawing page and byte count');
+    const {stdout} = await execute('pdfinfo', ['-box', pdfPath], {timeout: 10000, windowsHide: true});
+    const box = stdout.match(/^MediaBox:\s+(-?[\d.]+)\s+(-?[\d.]+)\s+(-?[\d.]+)\s+(-?[\d.]+)/m);
+    check(/^Pages:\s+1\s*$/m.test(stdout) && box, 'Expected one PDF page with a readable MediaBox');
+    const [left, bottom, right, top] = box.slice(1).map(Number);
+    const pageSize = [(right - left) * 25.4 / 72, (top - bottom) * 25.4 / 72];
+    check(Math.abs(pageSize[0] - 420) < 0.1 && Math.abs(pageSize[1] - 297) < 0.1, 'PDF is not physical A3 landscape');
+    return {...pdf, size_mm: pageSize};
+  }
+
+  function checkTextAnchor(dimensions, sectionPage, expectedNodeId) {
+    const angular = dimensions.find(dimension => dimension.native_type === 'AngularDimension');
+    const nodes = angular?.linked_free_nodes_on_dimension_page;
+    check(Array.isArray(nodes) && nodes.length === 1, 'Expected one FreeNode dependency on the angular dimension page');
+    const [node] = nodes;
+    check(typeof node?.node_id === 'string' && node.node_id.length > 0 &&
+      (expectedNodeId === undefined || node.node_id === expectedNodeId) &&
+      node.page === sectionPage && sameVector(node.position_in_projection_mm, anchorPosition),
+    'Angular text node ID, page or coordinates were not confirmed');
+    return node;
+  }
+
+  async function inspectFrame() {
     const {frames, context: frameContext} = await call('tflex_drawing_frame_info', {page_name: sheet});
     checkSnapshot(frameContext);
     const installed = frames?.[0];
@@ -337,6 +363,16 @@ export async function main(args, {probe = 'acute-section-angle', build = buildEx
     }
     check(variables.get('$mass_auto')?.text === '0' && variables.get('massa_autovis')?.number === -10,
       'Automatic mass is not confirmed hidden');
+    return fields;
+  }
+
+  async function inspectSheet(filename, linearId, anchorBinding) {
+    const {drawing_evidence: evidence} = await run('regenerate_flange_drawing');
+    check(evidence?.regenerated === true, 'Native regeneration was not confirmed');
+    const views = checkSection(evidence, allowAnalyticPolyline);
+    const dimensions = checkDimensions(evidence, views);
+    const textAnchor = anchorPosition ? checkTextAnchor(dimensions, views.cut.source_page, anchorBinding?.node.node_id) : undefined;
+    const fields = await inspectFrame();
     const layout = await call('tflex_inspect_flange_dimension_layout');
     check(layout.instance_id === instance && layout.document_id === context.document.document_id &&
       layout.revision_read_start === context.document.revision && layout.revision_read_end === context.document.revision,
@@ -348,25 +384,17 @@ export async function main(args, {probe = 'acute-section-angle', build = buildEx
     if (linearId) {
       check(layout.dimensions.some(item => item.object_id === linearId), 'Linear dimension ID is absent from the diagnostic');
     }
+    if (anchorBinding) {
+      check(layout.dimensions.some(item => item.native_type === 'AngularDimension' && item.object_id === anchorBinding.dimension_id),
+        'Angular dimension ID is absent from the diagnostic after regeneration');
+    }
     const layoutItems = [...layout.views, ...layout.dimensions];
     const layoutCandidate = layoutItems.every(item => item.sheet_placement === 'candidate_inside' &&
       item.frame_placement === 'candidate_inside' && item.title_block_placement === 'candidate_clear')
       ? 'all_candidates_clear' : 'review_candidates';
-    const pdfPath = path.join(runDirectory, filename);
-    const exported = await call('tflex_export_drawing_pdf', {page_name: sheet, path: pdfPath});
-    checkSnapshot(await call('tflex_get_context'));
-    const pdf = await fileEvidence(pdfPath);
-    check(exported.page_name === sheet && exported.path === pdfPath && exported.bytes === pdf.bytes,
-      'The bridge did not confirm the expected PDF path, drawing page and byte count');
-    const {stdout} = await execute('pdfinfo', ['-box', pdfPath], {timeout: 10000, windowsHide: true});
-    const box = stdout.match(/^MediaBox:\s+(-?[\d.]+)\s+(-?[\d.]+)\s+(-?[\d.]+)\s+(-?[\d.]+)/m);
-    check(/^Pages:\s+1\s*$/m.test(stdout) && box, 'Expected one PDF page with a readable MediaBox');
-    const [left, bottom, right, top] = box.slice(1).map(Number);
-    const pageSize = [(right - left) * 25.4 / 72, (top - bottom) * 25.4 / 72];
-    check(Math.abs(pageSize[0] - 420) < 0.1 && Math.abs(pageSize[1] - 297) < 0.1, 'PDF is not physical A3 landscape');
     return {dimensions, section_lines: views.section_lines, section_geometry_source: views.section_geometry_source,
       frame_fields: fields, layout, layout_candidate: layoutCandidate,
-      pdf: {...pdf, size_mm: pageSize}};
+      text_anchor: textAnchor, pdf: await exportSheet(filename)};
   }
 
   try {
@@ -374,6 +402,7 @@ export async function main(args, {probe = 'acute-section-angle', build = buildEx
     const {instances} = await call('tflex_discover_instances', {process_id: pid});
     const target = instances.find(item => item.pid === pid && item.reachable);
     check(target?.instance_id, 'The dedicated CAD lifetime must be reachable');
+    check(!expectedInstanceId || target.instance_id === expectedInstanceId, 'The dedicated CAD lifetime changed between trials');
     await connect(target);
     report.instance_id = instance;
     await checkEmpty();
@@ -389,14 +418,25 @@ export async function main(args, {probe = 'acute-section-angle', build = buildEx
     check(baseline?.dimensions?.length === 0, 'Expected the initial sheet to have no dimensions');
     const views = checkSection(baseline, allowAnalyticPolyline);
     report.angular_direction_source = views.angular_direction_source;
-    report.angular_request = views.angular;
+    report.angular_request = angularPlacement ? {...views.angular, ...angularPlacement} : views.angular;
     report.linear_request = views.linear;
     const {drawing_evidence: linear} = await run('add_end_linear_dimension', {end_linear: views.linear});
     checkEndBinding(linear?.end_linear);
-    const {drawing_evidence: angular} = await run('add_section_angular_dimension', {section_angular: views.angular});
+    if (anchorPosition) report.baseline_frame_fields = await inspectFrame();
+    if (angularPlacement) report.baseline = await exportSheet('baseline.pdf');
+    const {drawing_evidence: angular} = await run('add_section_angular_dimension', {section_angular: report.angular_request});
     // Successful add also performs the bridge's post-commit DependsOn check for both selected lines.
-    checkDimensions(angular, views);
-    report.built = await inspectSheet('built.pdf', linear.end_linear.dimension_id);
+    const dimensions = checkDimensions(angular, views);
+    if (anchorPosition) {
+      const binding = angular?.section_angular_text_anchor;
+      check(binding?.verified === true && typeof binding.dimension_id === 'string',
+        'Angular text node binding was not verified after commit');
+      const node = checkTextAnchor(dimensions, views.cut.source_page, binding.node?.node_id);
+      check(binding.node?.node_id === node.node_id && binding.node.page === node.page &&
+        sameVector(binding.node.position_in_projection_mm, anchorPosition), 'Angular text node diagnostics disagree');
+      report.added_text_anchor = binding;
+    }
+    report.built = await inspectSheet('built.pdf', linear.end_linear.dimension_id, report.added_text_anchor);
     const file = path.join(runDirectory, 'acute-section-angle.grb');
     await run('save_document', {path: file});
     report.saved = await fileEvidence(file);
@@ -437,7 +477,9 @@ export async function main(args, {probe = 'acute-section-angle', build = buildEx
     }
     await writeFile(path.join(directory, 'report.json'), `${JSON.stringify(report, null, 2)}\n`, {flag: 'wx'});
   }
-  console.log(JSON.stringify({status: report.status, directory, visual_review: report.visual_review}, null, 2));
+  const summary = {status: report.status, directory, visual_review: report.visual_review, instance_id: report.instance_id};
+  console.log(JSON.stringify(summary, null, 2));
+  return summary;
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
