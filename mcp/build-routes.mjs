@@ -6,6 +6,15 @@ const modelCount = {scope:'model',metrics:['body_count']};
 const bore = {scope:'face', surface_type:'CylinderSurface', metrics:['min_mm','max_mm']};
 const shoulder = {scope:'face', surface_type:'PlaneSurface', metrics:['min_mm','max_mm']};
 const routes = [
+  {id:'internal_axial_groove',feature:'internal_groove',axes:['X','Y','Z'],steps:['create_cylinder','boolean'],
+    params:['groove_diameter_mm','axial_start_mm','axial_end_mm','transverse_center_mm'],
+    refs:{target_ref:'operation'},checks:[body,bore,shoulder,shoulder],derive:grooveTools,
+    limit:'Внутренняя расточка до заданного диаметра. Остаются две границы канавки, кроме случая открытого торца; у торца сохраняйте проектную отметку дна.'},
+  {id:'external_axial_groove',feature:'external_groove',axes:['X','Y','Z'],
+    steps:['create_cylinder','create_cylinder','boolean','boolean'],
+    params:['stock_diameter_mm','groove_diameter_mm','axial_start_mm','axial_end_mm','transverse_center_mm'],
+    refs:{target_ref:'operation'},checks:[body,bore,shoulder,shoulder],derive:grooveTools,
+    limit:'Наружная кольцевая проточка на соосном цилиндрическом участке. Из внешнего цилиндра вычтите сердечник, затем вычтите получившееся кольцо из детали.'},
   {id:'center_through',feature:'hole',mode:'through',position:'center',axes:['X','Y','Z'],steps:['hole'],
     params:['diameter_mm'],refs:{target_ref:'operation'},card:'cube5-through-hole2',checks:[body,bore]},
   {id:'center_blind',feature:'hole',mode:'blind',position:'center',axes:['X','Y','Z'],steps:['hole'],
@@ -38,6 +47,9 @@ const routes = [
 const features = [
   ['circular_array', /кругов[^\s]*\s+массив|(?:размнож|массив|повтор)[^.!?]*по окружности|circular (?:array|pattern)/u],
   ['thread', /резьб|thread/u],
+  ['internal_groove', /внутренн[^.!?]*(?:проточ|канав)|(?:internal|inside) (?:axial )?(?:groove|recess)/u],
+  ['external_groove', /(?:наружн|внешн)[^.!?]*(?:проточ|канав)|(?:external|outside) (?:axial )?groove/u],
+  ['groove', /проточ|канав|groove/u],
   ['counterbore', /расточ|counterbore|ступенчат/u],
   ['rib', /ребр[оа]\s+ж[её]сткости|(?:наклонн|треугольн)[^\s]*\s+(?:треугольн[^\s]*\s+)?ребр|(?:inclined|triangular) rib/u],
   ['chamfer', /фаск|chamfer/u],
@@ -51,6 +63,8 @@ const validObject = value=>value&&typeof value==='object'&&!Array.isArray(value)
 const number = value=>Number.isFinite(value)&&value>0;
 const vector = (value,length)=>Array.isArray(value)&&value.length===length&&value.every(Number.isFinite);
 function hasValue(key,value){
+  if(key==='transverse_center_mm')return vector(value,2);
+  if(['axial_start_mm','axial_end_mm'].includes(key))return Number.isFinite(value);
   if(key==='points_mm')return Array.isArray(value)&&value.length>=3&&value.every(point=>Array.isArray(point)&&point.length===2&&point.every(Number.isFinite));
   return number(value);
 }
@@ -79,6 +93,26 @@ function throughTool(stage,missing){
   return details;
 }
 
+function grooveTools(stage,missing){
+  if(!stage.axis)missing.push('axis');
+  if(missing.length)return {};
+  const {axial_start_mm:start,axial_end_mm:end,transverse_center_mm:transverse,
+    stock_diameter_mm:stock,groove_diameter_mm:diameter}=stage.params;
+  const height=end-start;
+  const axis=['X','Y','Z'].indexOf(stage.axis);
+  let j=0;
+  const center_mm=[0,1,2].map(i=>i===axis?start+height/2:transverse[j++]);
+  const args={axis:stage.axis,center_mm,height_mm:height,diameter_mm:diameter};
+  const tools=stage.feature==='external_groove'?
+    {outer:{...args,diameter_mm:stock+.02},core:{...args,height_mm:height+.02}}:{cutter:args};
+  if(!Object.values(tools).every(t=>vector(t.center_mm,3)&&number(t.height_mm)&&number(t.diameter_mm))||
+     tools.outer&&(!(tools.outer.diameter_mm>stock)||!(tools.core.height_mm>height))){
+    missing.push('representable_cutter_dimensions');
+    return {};
+  }
+  return {suggested_tool_args:tools};
+}
+
 function intent(stage){
   if(typeof stage==='string')stage={query:stage};
   if(!validObject(stage)||typeof stage.query!=='string'||!stage.query.trim()||stage.query.length>500||
@@ -103,7 +137,12 @@ function intent(stage){
     (stage.position&&detectedPosition&&stage.position!==detectedPosition)||(stage.axis&&detectedAxis&&stage.axis!==detectedAxis)||
     (stage.feature&&feature&&stage.feature!==feature&&['thread','circular_array','counterbore'].includes(feature))||
     (effectiveFeature==='counterbore'&&number(stage.params?.diameter_mm)&&number(stage.params?.counterbore_diameter_mm)&&
-      stage.params.counterbore_diameter_mm<=stage.params.diameter_mm);
+      stage.params.counterbore_diameter_mm<=stage.params.diameter_mm)||
+    (effectiveFeature?.endsWith('_groove')&&(
+      (Number.isFinite(stage.params?.axial_start_mm)&&Number.isFinite(stage.params?.axial_end_mm)&&
+        stage.params.axial_end_mm<=stage.params.axial_start_mm)||
+      (effectiveFeature==='external_groove'&&number(stage.params?.stock_diameter_mm)&&number(stage.params?.groove_diameter_mm)&&
+        stage.params.groove_diameter_mm>=stage.params.stock_diameter_mm)));
   return {...stage,feature:effectiveFeature,mode:stage.mode||detectedMode,position:stage.position||detectedPosition,
     axis:stage.axis||detectedAxis,params:stage.params||{},profile,conflict:Boolean(conflict),
     special:/наклонн[^\s]*\s+(?:оси|отверст)|\boblique\b|внутренн[^\s]*\s+петл|inner loop/u.test(query)||
@@ -137,7 +176,7 @@ export async function findBuildRoutes({stages,operation_ids}={},root){
         if(!stage.mode)missing.unshift('mode');
         if(!stage.position)missing.unshift('position');
       }
-      const derivation=route.id==='offset_bore'?throughTool(stage,missing):{};
+      const derivation=route.id==='offset_bore'?throughTool(stage,missing):route.derive?.(stage,missing)??{};
       return {id:route.id,steps:route.steps,schema_ids:[...new Set(route.steps)],result_kind:route.result||'solid',
         matched_features:Object.fromEntries(Object.entries({feature:stage.feature,mode:route.mode&&stage.mode,position:route.position&&stage.position,axis:route.axes&&stage.axis}).filter(([,v])=>v)),
         required_refs:route.refs,missing_inputs:missing,...derivation,checks:route.checks?.length?[...route.checks,modelCount]:[],
@@ -152,8 +191,9 @@ export async function findBuildRoutes({stages,operation_ids}={},root){
     }
     return {query:stage.query,match_kind:found.match_kind,candidates:candidates.slice(0,3),
       decision:stage.conflict?'clarify':eligible.length?(candidates[0].missing_inputs.length?'needs_inputs':'review_route'):
-        candidates.length?'review_reference':'unsupported',
+        stage.feature==='groove'?'needs_inputs':candidates.length?'review_reference':'unsupported',
       ...(stage.conflict?{reason:'conflicting_stage_features'}:stage.special?{reason:'unsupported_geometry_variant'}:
+        stage.feature==='groove'?{reason:'groove_type_required',missing_inputs:['feature']}:
         !candidates.length?{reason:'no_compatible_route_in_package'}:{}),
       ...(unclassified&&!candidates.length?{operation_hints:findOperations({query:stage.query,limit:20}).operations.filter(o=>enabled([o.id])).slice(0,3).map(o=>o.id)}:{})};
   });

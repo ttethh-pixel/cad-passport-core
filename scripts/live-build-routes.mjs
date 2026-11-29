@@ -10,9 +10,9 @@ import {launchOwned} from './coverage-runner.mjs';
 import {cadProcesses,stopEmptyOwned} from './run-owned-missing-packages.mjs';
 
 const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
-const [, , output, executable]=process.argv;
+const [, , output, executable, ...caseIds]=process.argv;
 if(!output||!path.isAbsolute(executable||'')||!executable.toLowerCase().endsWith('.exe'))
-  throw Error('Usage: node scripts/live-build-routes.mjs <new-report-directory> <absolute-TFlexCad.exe>');
+  throw Error('Usage: node scripts/live-build-routes.mjs <new-report-directory> <absolute-TFlexCad.exe> [case-id ...]');
 const folder=path.resolve(output);
 assert.equal((await cadProcesses()).length,0,'Close existing CAD instances before this owned-process test');
 await mkdir(folder);
@@ -24,6 +24,32 @@ const block=(x_mm,y_mm,z_mm,center_mm)=>({x_mm,y_mm,z_mm,center_mm});
 const step=(key,id,args)=>({key,id,args});
 const cut=(target_ref,tool_ref)=>({target_ref,tool_ref,type:'Subtract'});
 const cases=[
+  {
+    id:'external_axial_groove',
+    stage:{query:'Наружная кольцевая проточка вдоль оси Z',params:{
+      stock_diameter_mm:100,groove_diameter_mm:82,axial_start_mm:-4,axial_end_mm:2,transverse_center_mm:[0,0]}},
+    base:step('base','create_cylinder',cylinder(100,24,[0,0,0])),
+    steps:(base,tools)=>[
+      step('outer','create_cylinder',tools.outer),step('core','create_cylinder',tools.core),
+      step('ring','boolean',cut(selected('outer'),selected('core'))),
+      step('final','boolean',cut(base,selected('ring'))),
+    ],
+    volume:Math.PI*(2500*24-(2500-1681)*6),min:[-50,-50,-12],max:[50,50,12],
+    faces:[face('CylinderSurface',[-41,-41,-4],[41,41,2])],
+  },
+  {
+    id:'internal_axial_groove',
+    stage:{query:'Внутренняя кольцевая проточка вдоль оси Z',params:{
+      groove_diameter_mm:82,axial_start_mm:-1,axial_end_mm:3,transverse_center_mm:[0,0]}},
+    base:step('base','create_cylinder',cylinder(100,24,[0,0,0])),
+    prepare:base=>step('bored','hole',{target_ref:base,diameter_mm:40,axis:'Z',mode:'through'}),
+    steps:(base,tools)=>[
+      step('cutter','create_cylinder',tools.cutter),
+      step('final','boolean',cut(base,selected('cutter'))),
+    ],
+    volume:Math.PI*((2500-400)*24-(1681-400)*4),min:[-50,-50,-12],max:[50,50,12],
+    faces:[face('CylinderSurface',[-41,-41,-1],[41,41,3])],
+  },
   {
     id:'offset_bore',
     stage:{query:'Смещённое сквозное отверстие Ø2 вдоль оси Z',axis:'Z',params:{diameter_mm:2,height_mm:10,center_mm:[4,0,0]}},
@@ -66,6 +92,8 @@ const cases=[
   },
 ];
 
+const selectedCases=cases.filter(c=>!caseIds.length||caseIds.includes(c.id));
+if(caseIds.some(id=>!selectedCases.some(c=>c.id===id)))throw Error('Unknown case ID.');
 const evidence={status:'running',cases:[]};
 const reportFile=path.join(folder,'report.json');
 const writeReport=()=>writeFile(reportFile,JSON.stringify(evidence,null,2)+'\n');
@@ -77,7 +105,7 @@ const vectorNear=(actual,expected)=>{
 const server=path.join(root,'mcp','engineer-server.mjs');
 
 try{
-  for(const fixture of cases){
+  for(const fixture of selectedCases){
     assert.equal((await cadProcesses()).length,0,'Preserve any running CAD instance');
     const row={case:fixture.id,status:'running',steps:[]};
     evidence.cases.push(row);
@@ -135,10 +163,12 @@ try{
       const chosen=selection.candidates[0];
       assert.equal(chosen.id,fixture.id);
       assert.equal(chosen.direct_run_allowed,false);
-      await run('create_document');
+      await run('create_document',{prototype:'stock_3d_part'});
       await run('activate_test_document');
       const base=await run(fixture.base.id,fixture.base.args);
-      const steps=fixture.steps(base.created_ref);
+      const preparation=fixture.prepare?.(base.created_ref);
+      const start=preparation?await run(preparation.id,preparation.args):base;
+      const steps=fixture.steps(start.created_ref,chosen.suggested_tool_args);
       assert.deepEqual(chosen.steps,steps.map(s=>s.id));
       const before=await context();
       const checks=[
@@ -155,7 +185,7 @@ try{
       assert.deepEqual((await context()).document,before.document);
       row.route={id:chosen.id,steps:chosen.steps,decision:selection.decision};
       row.preflight={scope:preflight.scope,document_revision_preserved:true,stale_revision_rejected:true,checks:preflight.checks};
-      const outputs=new Map([['base',base.created_ref]]);
+      const outputs=new Map([['base',start.created_ref]]);
       for(const {key,id,args} of steps){
         const current=await context();
         function resolve(value){
