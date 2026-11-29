@@ -23,7 +23,65 @@ const cylinder=(diameter_mm,height_mm,center_mm)=>({diameter_mm,height_mm,center
 const block=(x_mm,y_mm,z_mm,center_mm)=>({x_mm,y_mm,z_mm,center_mm});
 const step=(key,id,args)=>({key,id,args});
 const cut=(target_ref,tool_ref)=>({target_ref,tool_ref,type:'Subtract'});
+const tangent=Math.tan(15*Math.PI/180);
+const small=24,large=small+20*tangent, taperRadius=large/2;
+const taperEnd=(diameter,z)=>face('PlaneSurface',[4-diameter/2,-6-diameter/2,z],[4+diameter/2,-6+diameter/2,z]);
+const taperCases=['expand','contract'].map(variant=>({
+  id:variant==='expand'?'expanding_axial_taper':'contracting_axial_taper',
+  stage:{query:'Конический переход вдоль оси Z',params:{axial_start_mm:2,axial_end_mm:12,transverse_center_mm:[4,-6],
+    diameter_start_mm:variant==='expand'?small:large,angle_deg:15,radial_direction:variant}},
+  steps:(_base,tools)=>variant==='contract'?[step('final','create_cone',tools.cone)]:[
+    step('cone','create_cone',tools.cone),step('final','transform_operation',{...tools.placement,target_ref:selected('cone')})],
+  volume:Math.PI*10*(small*small+small*large+large*large)/12,
+  min:[4-taperRadius,-6-taperRadius,2],max:[4+taperRadius,-6+taperRadius,12],
+  faces:[face('ConeSurface',[4-taperRadius,-6-taperRadius,2],[4+taperRadius,-6+taperRadius,12]),
+    taperEnd(variant==='expand'?small:large,2),taperEnd(variant==='expand'?large:small,12)],
+}));
+const throughFaces=(centers,z)=>centers.map(([x,y])=>face('CylinderSurface',[x-3,y-3,-z],[x+3,y+3,z]));
+function holeArraySteps(base,{cutters}){
+  return [...cutters.map((args,i)=>step('bore'+i,'create_cylinder',args)),
+    step('final','boolean',{target_ref:base,type:'Subtract',tool_refs:cutters.map((_,i)=>selected('bore'+i))})];
+}
 const cases=[
+  {
+    id:'chamfer_two_legs',
+    stage:{query:'Фаска двумя катетами вдоль оси Z',params:{corner_mm:[20,15],leg_x_mm:8,leg_y_mm:4,
+      inside_x_sign:-1,inside_y_sign:-1,axial_start_mm:-10.01,axial_end_mm:10.01}},
+    base:step('base','create_block',block(40,30,20,[0,0,0])),
+    steps:(base,tools)=>[step('profile','create_polygon_profile',tools.profile),
+      step('wedge','extrude',{...tools.extrusion,profile_ref:selected('profile')}),
+      step('final','boolean',cut(base,selected('wedge')))],
+    volume:24000-320,min:[-20,-15,-10],max:[20,15,10],faces:[face('PlaneSurface',[12,11,-10],[20,15,10])],
+  },
+  {
+    id:'fillet_edges',
+    stage:{query:'Сопряжение R8 на прямом ребре',params:{radius_mm:8}},
+    base:step('base','create_block',block(40,30,20,[0,0,0])),
+    selectEdge:{min_mm:[-20,15,10],max_mm:[20,15,10],tolerance_mm:.001},
+    steps:(_base,_tools,edge)=>[step('final','fillet_edges',{edge_refs:[edge],radius_mm:8})],
+    volume:24000-40*64*(1-Math.PI/4),min:[-20,-15,-10],max:[20,15,10],
+    faces:[face('CylinderSurface',[-20,7,2],[20,15,10])],
+  },
+  ...taperCases,
+  {
+    id:'circular_hole_array',
+    stage:{query:'Круговой массив сквозных отверстий вдоль оси Z',params:{
+      pitch_circle_diameter_mm:60,diameter_mm:6,count:6,start_angle_deg:0,transverse_center_mm:[0,0],
+      target_bounds_mm:{min_mm:[-40,-40,-6],max_mm:[40,40,6]}}},
+    base:step('base','create_cylinder',cylinder(80,12,[0,0,0])),
+    steps:holeArraySteps,volume:Math.PI*12*(1600-6*9),min:[-40,-40,-6],max:[40,40,6],
+    faces:throughFaces([[30,0],[-30,0],[15,15*Math.sqrt(3)],[15,-15*Math.sqrt(3)],
+      [-15,15*Math.sqrt(3)],[-15,-15*Math.sqrt(3)]],6),
+  },
+  {
+    id:'rectangular_hole_array',
+    stage:{query:'Прямоугольный массив сквозных отверстий вдоль оси Z',params:{
+      rows:2,columns:2,row_pitch_mm:12,column_pitch_mm:16,diameter_mm:6,transverse_center_mm:[2,-1],
+      target_bounds_mm:{min_mm:[-20,-15,-5],max_mm:[20,15,5]}}},
+    base:step('base','create_block',block(40,30,10,[0,0,0])),
+    steps:holeArraySteps,volume:12000-360*Math.PI,min:[-20,-15,-5],max:[20,15,5],
+    faces:throughFaces([[-6,-7],[10,-7],[-6,5],[10,5]],5),
+  },
   {
     id:'external_axial_groove',
     stage:{query:'Наружная кольцевая проточка вдоль оси Z',params:{
@@ -112,7 +170,7 @@ try{
     await writeReport();
     const reg=await launchOwned({executable,registrationFile:path.join(folder,fixture.id+'-owned.json')});
     const client=new McpClient(server,{env:{TFLEX_RESEARCH_MODE:'1'}});
-    let document, ownedId, completed=false;
+    let document, ownedId, removable=false;
     async function run(id,args={}){
       const operation_id=randomUUID();
       const request={id,args,operation_id};
@@ -165,10 +223,16 @@ try{
       assert.equal(chosen.direct_run_allowed,false);
       await run('create_document',{prototype:'stock_3d_part'});
       await run('activate_test_document');
-      const base=await run(fixture.base.id,fixture.base.args);
+      const base=fixture.base&&await run(fixture.base.id,fixture.base.args);
       const preparation=fixture.prepare?.(base.created_ref);
       const start=preparation?await run(preparation.id,preparation.args):base;
-      const steps=fixture.steps(start.created_ref,chosen.suggested_tool_args);
+      let edge;
+      if(fixture.selectEdge){
+        const {edges,matched_count}=await client.tool('tflex_list_edges',{target_ref:start.created_ref,bounds:fixture.selectEdge});
+        assert.equal(matched_count,1);
+        edge=edges[0].ref;
+      }
+      const steps=fixture.steps(start?.created_ref,chosen.suggested_tool_args,edge);
       assert.deepEqual(chosen.steps,steps.map(s=>s.id));
       const before=await context();
       const checks=[
@@ -185,7 +249,7 @@ try{
       assert.deepEqual((await context()).document,before.document);
       row.route={id:chosen.id,steps:chosen.steps,decision:selection.decision};
       row.preflight={scope:preflight.scope,document_revision_preserved:true,stale_revision_rejected:true,checks:preflight.checks};
-      const outputs=new Map([['base',start.created_ref]]);
+      const outputs=new Map(start?[['base',start.created_ref]]:[]);
       for(const {key,id,args} of steps){
         const current=await context();
         function resolve(value){
@@ -194,7 +258,7 @@ try{
           const old=value.$step?outputs.get(value.$step):value.document_id?value:undefined;
           if(value.$step||old){
             assert.ok(old);
-            const fresh=[...current.operations,...current.profiles].find(object=>object.ref.id===old.id&&object.ref.kind===old.kind)?.ref;
+            const fresh=old.kind==='edge'?old:[...current.operations,...current.profiles].find(object=>object.ref.id===old.id&&object.ref.kind===old.kind)?.ref;
             assert.ok(fresh);
             return fresh;
           }
@@ -216,18 +280,32 @@ try{
       row.artifact_sha256=hash(await readFile(modelFile));
       await run('close_test_document');
       await client.tool('tflex_disconnect');
-      completed=true;
+      row.status='passed';
+      removable=true;
+    }catch(error){
+      row.status='failed';
+      row.error=error.message;
+      try{
+        if(ownedId&&row.steps.at(-1)?.status==='succeeded'){
+          await context();
+          await run('save_document',{path:path.join(folder,fixture.id+'-diagnostic.grb')});
+          await run('close_test_document');
+        }
+        removable=(await client.tool('tflex_list_documents')).documents.length===0;
+        await client.tool('tflex_disconnect');
+      }catch(cleanupError){row.cleanup_error=cleanupError.message;}
     }finally{
       client.close();
-      if(completed){
+      if(removable){
         await stopEmptyOwned(reg);
-        row.status='passed';
-        await writeReport();
-        console.log(JSON.stringify({case:row.case,status:row.status,volume_mm3:row.reopened.volume_mm3}));
-      }
+        row.cleanup='closed';
+      }else row.cleanup='preserved_for_reconciliation';
+      await writeReport();
+      console.log(JSON.stringify({case:row.case,status:row.status,volume_mm3:row.reopened?.volume_mm3,error:row.error}));
     }
   }
-  evidence.status='passed';
+  evidence.status=evidence.cases.every(row=>row.status==='passed')?'passed':'failed';
+  if(evidence.status==='failed')process.exitCode=1;
 }catch(error){
   evidence.status='failed';
   evidence.error=error.message;

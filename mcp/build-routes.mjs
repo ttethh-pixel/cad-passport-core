@@ -4,8 +4,28 @@ import {findRecipeStages} from './recipe-guides.mjs';
 const body = {scope:'result_body', metrics:['volume_mm3','size_mm']};
 const modelCount = {scope:'model',metrics:['body_count']};
 const bore = {scope:'face', surface_type:'CylinderSurface', metrics:['min_mm','max_mm']};
+const cone = {scope:'face', surface_type:'ConeSurface', metrics:['min_mm','max_mm']};
 const shoulder = {scope:'face', surface_type:'PlaneSurface', metrics:['min_mm','max_mm']};
 const routes = [
+  {id:'chamfer_two_legs',feature:'chamfer_two_legs',axes:['Z'],steps:['create_polygon_profile','extrude','boolean'],
+    params:['corner_mm','leg_x_mm','leg_y_mm','inside_x_sign','inside_y_sign','axial_start_mm','axial_end_mm'],
+    refs:{target_ref:'operation'},checks:[body,shoulder],derive:chamferWedge,
+    limit:'Прямое ребро вдоль Z. Катеты отсчитываются от угла вдоль мировых X и Y внутрь материала. Вычтите треугольную призму и проверьте обе длины на торце.'},
+  {id:'expanding_axial_taper',feature:'axial_taper',variant:'expand',axes:['Z'],steps:['create_cone','transform_operation'],
+    params:['axial_start_mm','axial_end_mm','transverse_center_mm','diameter_start_mm'],refs:{},checks:[body,cone],derive:taperTools,
+    limit:'Расширение вдоль +Z. Поверните конус из начала мира вокруг X на 180° и поставьте больший торец на конечную отметку.'},
+  {id:'contracting_axial_taper',feature:'axial_taper',variant:'contract',axes:['Z'],
+    steps:['create_cone'],params:['axial_start_mm','axial_end_mm','transverse_center_mm','diameter_start_mm'],
+    refs:{},checks:[body,cone],derive:taperTools,
+    limit:'Сужение вдоль +Z. Нативный конус ставит больший торец на base_mm; угол задаётся от оси. Пояски добавляются соосными цилиндрами по отметкам.'},
+  {id:'circular_hole_array',feature:'circular_hole_array',axes:['X','Y','Z'],steps:['create_cylinder','boolean'],
+    params:['diameter_mm','pitch_circle_diameter_mm','count','start_angle_deg','transverse_center_mm'],
+    refs:{target_ref:'operation'},checks:[body,bore],derive:arrayTools,
+    limit:'Сквозные отверстия одной оси. Полная окружность не дублирует первую точку; на неполной дуге наружные точки входят в массив. Вычтите все цилиндры одним Subtract tool_refs.'},
+  {id:'rectangular_hole_array',feature:'rectangular_hole_array',axes:['X','Y','Z'],steps:['create_cylinder','boolean'],
+    params:['diameter_mm','rows','columns','row_pitch_mm','column_pitch_mm','transverse_center_mm'],
+    refs:{target_ref:'operation'},checks:[body,bore],derive:arrayTools,
+    limit:'Сетка сквозных отверстий симметрична относительно центра массива. Столбцы идут вдоль первой поперечной оси. Вычтите инструменты одним Subtract tool_refs.'},
   {id:'internal_axial_groove',feature:'internal_groove',axes:['X','Y','Z'],steps:['create_cylinder','boolean'],
     params:['groove_diameter_mm','axial_start_mm','axial_end_mm','transverse_center_mm'],
     refs:{target_ref:'operation'},checks:[body,bore,shoulder,shoulder],derive:grooveTools,
@@ -45,15 +65,19 @@ const routes = [
 ];
 
 const features = [
+  ['circular_hole_array', /кругов[^\s]*\s+массив[^.!?]*сквозн[^\s]*\s+отверст|circular (?:array|pattern) of through holes/u],
+  ['rectangular_hole_array', /прямоугольн[^\s]*\s+массив[^.!?]*сквозн[^\s]*\s+отверст|rectangular (?:array|pattern) of through holes/u],
   ['circular_array', /кругов[^\s]*\s+массив|(?:размнож|массив|повтор)[^.!?]*по окружности|circular (?:array|pattern)/u],
   ['thread', /резьб|thread/u],
   ['internal_groove', /внутренн[^.!?]*(?:проточ|канав)|(?:internal|inside) (?:axial )?(?:groove|recess)/u],
   ['external_groove', /(?:наружн|внешн)[^.!?]*(?:проточ|канав)|(?:external|outside) (?:axial )?groove/u],
   ['groove', /проточ|канав|groove/u],
+  ['axial_taper', /коническ[^\s]*\s+переход|переход[^.!?]*образующ|axial taper|conical transition/u],
   ['counterbore', /расточ|counterbore|ступенчат/u],
   ['rib', /ребр[оа]\s+ж[её]сткости|(?:наклонн|треугольн)[^\s]*\s+(?:треугольн[^\s]*\s+)?ребр|(?:inclined|triangular) rib/u],
+  ['chamfer_two_legs', /фаск[^.!?]*двумя\s+катет|фаск[^.!?]*двум\s+катет|chamfer with two legs/u],
   ['chamfer', /фаск|chamfer/u],
-  ['fillet', /скругл|галтел|fillet/u],
+  ['fillet', /скругл|галтел|сопряжен|fillet/u],
   ['hole', /отверст|hole|(?:through|blind|offset) bore/u],
   ['extrusion', /выдав|extrud|extrusion/u],
   ['profile', /профил|контур|profile|contour/u],
@@ -63,8 +87,11 @@ const validObject = value=>value&&typeof value==='object'&&!Array.isArray(value)
 const number = value=>Number.isFinite(value)&&value>0;
 const vector = (value,length)=>Array.isArray(value)&&value.length===length&&value.every(Number.isFinite);
 function hasValue(key,value){
-  if(key==='transverse_center_mm')return vector(value,2);
-  if(['axial_start_mm','axial_end_mm'].includes(key))return Number.isFinite(value);
+  if(key==='inside_x_sign'||key==='inside_y_sign')return value===1||value===-1;
+  if(key==='transverse_center_mm'||key==='corner_mm')return vector(value,2);
+  if(['axial_start_mm','axial_end_mm','start_angle_deg'].includes(key))return Number.isFinite(value);
+  if(key==='diameter_start_mm')return Number.isFinite(value)&&value>=0;
+  if(['count','rows','columns'].includes(key))return Number.isInteger(value)&&value>=1;
   if(key==='points_mm')return Array.isArray(value)&&value.length>=3&&value.every(point=>Array.isArray(point)&&point.length===2&&point.every(Number.isFinite));
   return number(value);
 }
@@ -113,6 +140,89 @@ function grooveTools(stage,missing){
   return {suggested_tool_args:tools};
 }
 
+function taperInputs({axial_start_mm:start,axial_end_mm:end,diameter_start_mm:first,
+                      diameter_end_mm:last,angle_deg:angle,radial_direction:direction}){
+  const height=end-start, angleGiven=angle!==undefined, lastGiven=last!==undefined;
+  const validAngle=number(angle)&&angle<90;
+  if((angleGiven&&!validAngle)||(direction!==undefined&&!['expand','contract'].includes(direction))||
+     (lastGiven&&(!Number.isFinite(last)||last<0)))return {conflict:true};
+  if(!Number.isFinite(height)||!Number.isFinite(first))return {};
+  if(height<=0)return {conflict:true};
+  const sign=direction==='expand'?1:direction==='contract'?-1:0;
+  if(!lastGiven&&(!validAngle||!sign))return {};
+  const delta=2*height*Math.tan((angle??0)*Math.PI/180);
+  const second=lastGiven?last:first+sign*delta;
+  if(!Number.isFinite(second)||second<0||second===first||(sign&&Math.sign(second-first)!==sign)||
+     (validAngle&&Math.abs(Math.abs(second-first)-delta)>1e-6*Math.max(1,Math.abs(second-first),delta)))
+    return {conflict:true};
+  return {first,second,height,start,end,variant:second>first?'expand':'contract'};
+}
+
+function taperTools(stage,missing){
+  if(!stage.axis)missing.push('axis');
+  if(!stage.taper.variant)missing.push('diameter_end_mm либо angle_deg и radial_direction');
+  if(missing.length)return {};
+  const {first,second,height,start,end,variant}=stage.taper;
+  const [x,y]=stage.params.transverse_center_mm;
+  const expands=variant==='expand';
+  return {suggested_tool_args:{cone:{diameter1_mm:Math.min(first,second),
+    diameter2_mm:Math.max(first,second),height_mm:height,base_mm:expands?[0,0,0]:[x,y,start]},
+    ...(expands&&{placement:{translation_mm:[x,y,end],rotation_deg:[180,0,0]}})},
+    derived_inputs:{diameter_start_mm:first,diameter_end_mm:second}};
+}
+
+function arrayTools(stage,missing){
+  const {diameter_mm:diameter,pitch_circle_diameter_mm:pcd,count,rows,columns,row_pitch_mm:dy,column_pitch_mm:dx,
+    start_angle_deg:angle,sweep_deg=360,transverse_center_mm:origin,target_bounds_mm:bounds}=stage.params;
+  const axis=['X','Y','Z'].indexOf(stage.axis);
+  if(axis<0)missing.push('axis');
+  const isBounds=vector(bounds?.min_mm,3)&&vector(bounds?.max_mm,3)&&
+    bounds.min_mm.every((x,i)=>bounds.max_mm[i]>x);
+  const details={required_measurements:isBounds?[]:['target_bounds_mm']};
+  if(missing.length||!isBounds)return details;
+  const circular=stage.feature==='circular_hole_array', total=circular?count:rows*columns;
+  if(total<2||total>16||circular&&(!number(sweep_deg)||sweep_deg>360)){
+    missing.push('допустимое число 2–16 и угол дуги в диапазоне (0, 360]');
+    return details;
+  }
+  const span=bounds.max_mm[axis]-bounds.min_mm[axis], axial=bounds.min_mm[axis]+span/2;
+  const height_mm=span+.02;
+  const centers=Array.from({length:total},(_,i)=>{
+    if(!circular)return [(i%columns-(columns-1)/2)*dx,(Math.floor(i/columns)-(rows-1)/2)*dy];
+    const a=((angle%360)+i*sweep_deg/(sweep_deg===360?total:total-1))*Math.PI/180;
+    return [pcd/2*Math.cos(a),pcd/2*Math.sin(a)];
+  }).map(offset=>offset.map((v,i)=>v+origin[i]));
+  const transverseAxes=[0,1,2].filter(i=>i!==axis);
+  const insideBounds=centers.every(p=>p.every((v,i)=>{
+    const dim=transverseAxes[i],r=diameter/2;
+    return v-r>bounds.min_mm[dim]&&v+r<bounds.max_mm[dim];
+  }));
+  if(!insideBounds||!number(height_mm)||!(height_mm>span)||
+     centers.some((p,i)=>!vector(p,2)||centers.slice(0,i).some(q=>Math.hypot(p[0]-q[0],p[1]-q[1])<=diameter))){
+    missing.push('непересекающиеся центры и размещение отверстий внутри габаритов');
+    return details;
+  }
+  const cutters=centers.map(transverse=>{
+    let j=0;
+    return {axis:stage.axis,center_mm:[0,1,2].map(i=>i===axis?axial:transverse[j++]),height_mm,diameter_mm:diameter};
+  });
+  return {...details,steps:[...cutters.map(()=> 'create_cylinder'),'boolean'],suggested_tool_args:{cutters}};
+}
+
+function chamferWedge(stage,missing){
+  if(!stage.axis)missing.push('axis');
+  if(missing.length)return {};
+  const {corner_mm:[x,y],leg_x_mm:dx,leg_y_mm:dy,inside_x_sign:sx,inside_y_sign:sy,
+    axial_start_mm:start,axial_end_mm:end}=stage.params;
+  const px=x+sx*dx,py=y+sy*dy,depth_mm=end-start;
+  if(!Number.isFinite(px)||!Number.isFinite(py)||px===x||py===y||!number(depth_mm)){
+    missing.push('конечные координаты двух катетов и положительная осевая длина');
+    return {};
+  }
+  return {suggested_tool_args:{profile:{plane:'Top',points_mm:[[-x,-y],[-px,-y],[-x,-py]]},
+    extrusion:{depth_mm,start_mm:start}}};
+}
+
 function intent(stage){
   if(typeof stage==='string')stage={query:stage};
   if(!validObject(stage)||typeof stage.query!=='string'||!stage.query.trim()||stage.query.length>500||
@@ -131,9 +241,10 @@ function intent(stage){
   const detectedAxis=query.match(/(?:ось|оси|вдоль|along|axis)\s*([xyz])\b/u)?.[1]?.toUpperCase();
   const feature=features.find(([,pattern])=>pattern.test(query))?.[0];
   const effectiveFeature=stage.feature||feature;
+  const taper=effectiveFeature==='axial_taper'?taperInputs(stage.params||{}):{};
   const profile=/кругов|окружност|circular|circle/u.test(query)?'circle':
     /вогнут|многоуголь|polygon|concave|из отрезков/u.test(query)||stage.params?.points_mm?'polygon':undefined;
-  const conflict=(through&&blind)||(stage.mode&&detectedMode&&stage.mode!==detectedMode)||
+  const conflict=taper.conflict||(through&&blind)||(stage.mode&&detectedMode&&stage.mode!==detectedMode)||
     (stage.position&&detectedPosition&&stage.position!==detectedPosition)||(stage.axis&&detectedAxis&&stage.axis!==detectedAxis)||
     (stage.feature&&feature&&stage.feature!==feature&&['thread','circular_array','counterbore'].includes(feature))||
     (effectiveFeature==='counterbore'&&number(stage.params?.diameter_mm)&&number(stage.params?.counterbore_diameter_mm)&&
@@ -144,13 +255,13 @@ function intent(stage){
       (effectiveFeature==='external_groove'&&number(stage.params?.stock_diameter_mm)&&number(stage.params?.groove_diameter_mm)&&
         stage.params.groove_diameter_mm>=stage.params.stock_diameter_mm)));
   return {...stage,feature:effectiveFeature,mode:stage.mode||detectedMode,position:stage.position||detectedPosition,
-    axis:stage.axis||detectedAxis,params:stage.params||{},profile,conflict:Boolean(conflict),
+    axis:stage.axis||detectedAxis,params:stage.params||{},profile,taper,conflict:Boolean(conflict),
     special:/наклонн[^\s]*\s+(?:оси|отверст)|\boblique\b|внутренн[^\s]*\s+петл|inner loop/u.test(query)||
       (['hole','counterbore'].includes(effectiveFeature)&&/под углом|at an angle/u.test(query))};
 }
 
 function compatible(route,stage){
-  return route.feature===stage.feature&&(!stage.mode||!route.mode||route.mode===stage.mode)&&
+  return route.feature===stage.feature&&(!route.variant||!stage.taper.variant||route.variant===stage.taper.variant)&&(!stage.mode||!route.mode||route.mode===stage.mode)&&
     (!stage.position||!route.position||route.position===stage.position)&&(!stage.axis||!route.axes||route.axes.includes(stage.axis))&&
     (!stage.result_kind||(route.result||'solid')===stage.result_kind)&&
     (!route.profile||route.profile===(stage.profile||'polygon'));
@@ -190,7 +301,7 @@ export async function findBuildRoutes({stages,operation_ids}={},root){
       for(const card of found.recipes)candidates.push({id:card.id,recipe_id:card.id,schema_ids:card.operation_ids,verification:'reference_only',direct_run_allowed:false});
     }
     return {query:stage.query,match_kind:found.match_kind,candidates:candidates.slice(0,3),
-      decision:stage.conflict?'clarify':eligible.length?(candidates[0].missing_inputs.length?'needs_inputs':'review_route'):
+      decision:stage.conflict?'clarify':eligible.length?(candidates[0].missing_inputs.length||candidates[0].required_measurements?.length?'needs_inputs':'review_route'):
         stage.feature==='groove'?'needs_inputs':candidates.length?'review_reference':'unsupported',
       ...(stage.conflict?{reason:'conflicting_stage_features'}:stage.special?{reason:'unsupported_geometry_variant'}:
         stage.feature==='groove'?{reason:'groove_type_required',missing_inputs:['feature']}:

@@ -40,3 +40,48 @@ test('unknown groove type, inverted ranges and unavailable Boolean are handled b
   assert.equal((await stage({...external,params:{...external.params,groove_diameter_mm:100}})).decision,'clarify');
   assert.equal((await stage(external,['create_cylinder'])).candidates.length,0);
 });
+
+test('taper derives end diameter from axial angle and validates the redundant diameter',async ()=>{
+  const p={axial_start_mm:2,axial_end_mm:12,transverse_center_mm:[4,-6],diameter_start_mm:24,
+    angle_deg:15,radial_direction:'expand'};
+  const taper={query:'Конический переход',axis:'Z',params:p};
+  const {candidates:[increasing]}=await stage(taper);
+  assert.equal(increasing.id,'expanding_axial_taper');
+  assert.deepEqual(increasing.suggested_tool_args.cone.base_mm,[0,0,0]);
+  assert.deepEqual(increasing.suggested_tool_args.placement,{translation_mm:[4,-6,12],rotation_deg:[180,0,0]});
+  const end=24+20*Math.tan(Math.PI/12);
+  assert.ok(Math.abs(increasing.suggested_tool_args.cone.diameter2_mm-end)<1e-9);
+  const {candidates:[decreasing]}=await stage({...taper,params:{...p,radial_direction:'contract',diameter_start_mm:end}});
+  assert.equal(decreasing.id,'contracting_axial_taper');
+  assert.deepEqual(decreasing.suggested_tool_args.cone.base_mm,[4,-6,2]);
+  assert.equal(decreasing.suggested_tool_args.placement,undefined);
+  assert.equal((await stage({...taper,params:{...p,diameter_end_mm:25}})).decision,'clarify');
+});
+
+test('through-hole arrays derive distinct axes, use one Boolean and need measured stock',async ()=>{
+  const params={diameter_mm:6,pitch_circle_diameter_mm:60,count:6,start_angle_deg:0,transverse_center_mm:[0,0]};
+  const circle={query:'Круговой массив сквозных отверстий',axis:'Z',params};
+  const bounds={min_mm:[-40,-40,-6],max_mm:[40,40,6]};
+  assert.deepEqual((await stage(circle)).candidates[0].required_measurements,['target_bounds_mm']);
+  assert.equal((await stage(circle)).decision,'needs_inputs');
+  const {candidates:[route]}=await stage({...circle,params:{...params,target_bounds_mm:bounds}});
+  assert.equal(route.steps.length,7);
+  assert.equal(route.steps.at(-1),'boolean');
+  const {cutters}=route.suggested_tool_args;
+  assert.equal(cutters.length,6);
+  assert.deepEqual(cutters[0].center_mm,[30,0,0]);
+  assert.ok(Math.abs(cutters[3].center_mm[0]+30)<1e-9);
+  assert.ok(Math.abs(cutters[3].center_mm[1])<1e-9);
+  assert.ok(cutters.every(c=>c.height_mm>12));
+  const invalid=await stage({...circle,params:{...params,count:17,target_bounds_mm:bounds}});
+  assert.equal(invalid.decision,'needs_inputs');
+  assert.equal(invalid.candidates[0].suggested_tool_args,undefined);
+  const misplaced=await stage({...circle,params:{...params,transverse_center_mm:[15,0],target_bounds_mm:bounds}});
+  assert.equal(misplaced.decision,'needs_inputs');
+  assert.equal(misplaced.candidates[0].suggested_tool_args,undefined);
+  const grid=await stage({query:'Прямоугольный массив сквозных отверстий',axis:'X',params:{
+    target_bounds_mm:bounds,transverse_center_mm:[-2,0],diameter_mm:3,
+    rows:2,columns:2,row_pitch_mm:6,column_pitch_mm:8}});
+  assert.deepEqual(grid.candidates[0].suggested_tool_args.cutters.map(c=>c.center_mm),
+    [[0,-6,-3],[0,2,-3],[0,-6,3],[0,2,3]]);
+});

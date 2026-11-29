@@ -159,6 +159,7 @@ export const operations = [
 ];
 
 // Scoped live evidence is distinct from validation of the complete parameter range.
+operations.find(o=>o.id==='create_cone').status='implemented_partially_verified';
 const cylinder=operations.find(o=>o.id==='create_cylinder');
 const saveTestCopy=operations.find(o=>o.id==='save_test_document_copy');
 const nativeTestThread=operation('test_add_native_metric_thread','Задать нативную резьбу на учебной грани','test',

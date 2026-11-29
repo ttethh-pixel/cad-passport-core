@@ -187,7 +187,7 @@ const tools=[
   },['candidate_ids','features']),
   tool('tflex_find_build_routes','Подобрать карточки и цепочки операций по 1–8 этапам без CAD. Передавайте явно известные признаки и размеры. Ответ не разрешает запуск рецепта.',{
     stages:{type:'array',minItems:1,maxItems:8,items:{anyOf:[text,{...object,required:['query'],properties:{
-      query:text,feature:{type:'string',enum:['hole','counterbore','profile','extrusion','fillet','chamfer','rib','circular_array','thread','internal_groove','external_groove','groove']},
+      query:text,feature:{type:'string',enum:['hole','counterbore','profile','extrusion','fillet','chamfer','rib','circular_array','thread','internal_groove','external_groove','groove','axial_taper','circular_hole_array','rectangular_hole_array','chamfer_two_legs']},
       mode:{type:'string',enum:['through','blind']},position:{type:'string',enum:['center','offset']},
       axis:{type:'string',enum:['X','Y','Z']},result_kind:{type:'string',enum:['solid','profile','surface','curve']},params:{type:'object'}
     }}]}},operation_ids:{type:'array',items:text,maxItems:256}},['stages']),

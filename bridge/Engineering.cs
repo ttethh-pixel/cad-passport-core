@@ -2899,7 +2899,7 @@ if(id=="extrude_curve_surface") {
       if(id=="create_cone") {
         if(!a.ContainsKey("diameter1_mm")||!a.ContainsKey("base_mm"))throw new ArgumentException("diameter1_mm and base_mm required");
         double first=N(a,"diameter1_mm"),second=Positive(a,"diameter2_mm"),height=Positive(a,"height_mm");
-        if(first<0||first>=second)throw new ArgumentException("Require 0 <= diameter1_mm < diameter2_mm; native positive-height cone expands toward +Z");
+        if(first<0||first>=second)throw new ArgumentException("Require 0 <= diameter1_mm < diameter2_mm; native positive-height cone narrows toward +Z");
         var cone=new Cone(d);cone.Name=name;cone.PrimaryParameters=ConePrimaryParameters.DiameterAndHeight;cone.Symmetry=false;
         // MEASURED: set the larger second diameter before the first; reversed constraints silently change values in CAD 17.
         cone.Diameter2=second;cone.Diameter=first;cone.Height=height;Place(cone,Vec(a,"base_mm"),"Z");return cone;
