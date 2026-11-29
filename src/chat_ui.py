@@ -6,6 +6,7 @@ from functools import lru_cache
 from math import pi, sin
 from tkinter import font, ttk
 from PIL import Image, ImageChops, ImageColor, ImageDraw, ImageOps, ImageTk
+from scroll_fade import ScrollFade
 
 PALETTES={
     'dark':dict(bg='#181818',surface='#242424',user='#303846',fg='#ececec',muted='#a5a5a5',
@@ -378,13 +379,17 @@ class MessageText(tk.Text):
 class Transcript(tk.Frame):
     def __init__(self,parent,details,retry,clarify,setup_paste,approve,passport,open_attachment,choose_document):
         super().__init__(parent)
+        self.palette=PALETTES['dark']
         self.viewport=tk.Frame(self);self.viewport.pack(fill='both',expand=True)
         self.canvas=tk.Canvas(self.viewport,highlightthickness=0,yscrollincrement=24);self.canvas.pack(side='left',fill='both',expand=True)
         self.scroll=ttk.Scrollbar(self.viewport,orient='vertical',command=self.scroll_to);self.scroll.pack(side='right',fill='y')
-        self.canvas.configure(yscrollcommand=self.scroll.set)
+        self.fade=ScrollFade(self.canvas)
+        self.canvas.configure(yscrollcommand=self.update_scrollbar)
+        self.canvas.bind('<Map>',self.refresh_fade)
+        self.canvas.bind('<Unmap>',self.refresh_fade)
         self.content=tk.Frame(self.canvas);self.window=self.canvas.create_window(0,0,window=self.content,anchor='nw')
         self.canvas.bind('<Configure>',self.resize);self.content.bind('<Configure>',self.changed)
-        self.rows={};self.details=details;self.retry=retry;self.palette=PALETTES['dark'];self.follow=True
+        self.rows={};self.details=details;self.retry=retry;self.follow=True
         self.clarify=clarify;self.setup_paste=setup_paste
         self.approve=approve
         self.passport=passport
@@ -396,7 +401,6 @@ class Transcript(tk.Frame):
         self.pinned_id=None
         self.pinned_card=None
         self.pinned_progress=None
-        self.keep_bottom=False
         self.clipboard_icons={}
         self.bind_wheel(self)
 
@@ -406,7 +410,14 @@ class Transcript(tk.Frame):
 
     def scroll_to(self,*args):
         self.canvas.yview(*args)
-        self.follow=self.canvas.yview()[1]==1
+        self.follow=self.canvas.yview()[1]>=1-1e-9
+
+    def update_scrollbar(self,first,last):
+        self.scroll.set(first,last)
+        self.refresh_fade()
+
+    def refresh_fade(self,_event=None):
+        self.fade.show(self.canvas.yview()[0]>0,ImageColor.getrgb(self.palette['bg']))
 
     def wheel(self,e):
         self.wheel_delta+=e.delta
@@ -416,9 +427,16 @@ class Transcript(tk.Frame):
             self.scroll_to('scroll',-steps*3,'units')
         return 'break'
     def changed(self,e=None):
-        self.canvas.configure(scrollregion=self.canvas.bbox('all'))
+        bounds=self.canvas.bbox(self.window)
+        if bounds is None:return
+        _,_,width,bottom=bounds
+        self.canvas.configure(scrollregion=(0,0,width,max(bottom,self.canvas.winfo_height())))
+        if self.follow:
+            self.canvas.yview_moveto(1)
     def resize(self,e=None):
         self.canvas.itemconfigure(self.window,width=self.canvas.winfo_width())
+        self.changed()
+        self.refresh_fade()
     def copy(self,text):
         if text:
             self.clipboard_clear()
@@ -487,7 +505,6 @@ class Transcript(tk.Frame):
     def pin_task(self,task):
         key=task.id if task is not None and task.finished is None else None
         if key==self.pinned_id:return
-        self.keep_bottom=self.follow and self.canvas.yview()[1]==1
         if self.pinned_card is not None:
             self.pinned_progress['progress'].stop()
             self.pinned_card.destroy()
@@ -570,8 +587,6 @@ class Transcript(tk.Frame):
         self.bind_wheel(panel)
 
     def update_task(self,task,busy=False,approval=None):
-        follow=self.follow and (self.keep_bottom or self.canvas.yview()[1]==1)
-        self.keep_bottom=False
         if task.id not in self.rows:
             frame=tk.Frame(self.content);frame.pack(fill='x',padx=12,pady=(8,12))
             user,ulabel,user_copy=self.message_card(frame,'user')
@@ -628,7 +643,6 @@ class Transcript(tk.Frame):
         if row['details_frame'] and row['details_frame'].winfo_manager():
             self.update_details(row,task)
         self.update_idletasks();self.changed()
-        if follow:self.canvas.yview_moveto(1)
 
     def update_dialogue(self,row,task):
         messages=row['messages']
@@ -892,6 +906,7 @@ class Transcript(tk.Frame):
     def apply_theme(self,palette):
         self.palette=palette;self.configure(bg=palette['bg']);self.canvas.configure(bg=palette['bg']);self.content.configure(bg=palette['bg'])
         self.viewport.configure(bg=palette['bg'])
+        self.refresh_fade()
         if self.pinned_card is not None:
             self.pinned_card.palette=palette;self.pinned_card.layout()
             self.style_progress(self.pinned_progress,palette)
@@ -1025,8 +1040,9 @@ def apply_theme(root,name):
     for widget,backdrop in (('Copy.TButton','surface'),('Plain.Copy.TButton','bg')):
         style.configure(widget,background=p[backdrop],borderwidth=0,padding=2,relief='flat')
     style.configure('TCombobox',fieldbackground=p['surface'],background=p['bg'],foreground=p['fg'],
-                    arrowcolor=p['fg'],padding=(8,3,5,5))
-    style.map('TCombobox',fieldbackground=[('readonly',p['surface'])],foreground=[('readonly',p['fg'])])
+                    arrowcolor=p['fg'],padding=(8,3,5,5),selectbackground=p['pressed'],selectforeground=p['fg'])
+    style.map('TCombobox',fieldbackground=[('readonly',p['surface'])],foreground=[('readonly',p['fg'])],
+              selectbackground=[('readonly',p['surface'])],selectforeground=[('readonly',p['fg'])])
     for widget in ('TEntry','TCombobox','TButton','TCheckbutton','Save.TButton'):
         style.configure(widget,bordercolor=p['border'],lightcolor=p['border'],darkcolor=p['border'],focuscolor=p['focus'])
         for key in ('bordercolor','lightcolor','darkcolor'):

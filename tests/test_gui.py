@@ -291,6 +291,102 @@ class GuiTests(unittest.TestCase):
         self.assertTrue(ready.is_set())
         self.assertEqual(answer,[False])
 
+    def test_progress_stays_above_scrolling_dialogue_through_clarification(self):
+        task=Task('Построй модель по чертежу',drawing=True)
+        self.ui.tasks[task.id]=task
+        self.ui.active_task=task.id
+        self.ui.set_busy(True)
+        for index in range(36):
+            self.ui.emit(event('message_completed',item_id=f'msg-{index}',text=f'Результат проверки {index}.'))
+        self.ui.poll();self.ui.update()
+        chat=self.ui.chat
+        progress=chat.pinned_card
+        self.assertIs(progress.master,chat)
+        self.assertLess(progress.winfo_rooty(),chat.viewport.winfo_rooty())
+        self.assertFalse(chat.rows[task.id]['progress_card'].winfo_ismapped())
+        self.assertAlmostEqual(chat.canvas.yview()[1],1)
+        fixed_y=progress.winfo_rooty()
+
+        chat.scroll_to('moveto',0)
+        self.ui.update()
+        self.assertLess(chat.canvas.yview()[1],1)
+        self.assertEqual(progress.winfo_rooty(),fixed_y)
+        self.ui.emit(event('clarification_requested',item_id='msg-35'))
+        self.ui.poll();self.ui.update()
+        self.assertIs(chat.pinned_card,progress)
+        self.assertFalse(chat.follow)
+        self.assertLess(chat.canvas.yview()[1],1)
+        self.assertFalse(self.ui.composer.winfo_manager())
+
+        chat.scroll_to('moveto',1)
+        self.ui.geometry('560x650')
+        self.ui.update()
+        self.assertIs(chat.pinned_card,progress)
+        self.assertAlmostEqual(chat.canvas.yview()[1],1)
+
+        self.ui.emit(event('task_completed',interrupted=True))
+        self.ui.poll();self.ui.update()
+        self.assertIsNone(chat.pinned_card)
+        self.assertTrue(chat.rows[task.id]['progress_card'].winfo_ismapped())
+        self.assertTrue(self.ui.composer.winfo_manager())
+
+    def test_short_dialogue_does_not_move_or_fade_on_wheel(self):
+        chat=self.ui.chat
+        task=Task('Проверь модель')
+        task.accept(event('message_completed',item_id='answer',text='Модель проверена.'))
+        task.accept(event('task_completed'))
+        chat.update_task(task)
+        self.ui.update()
+        position=chat.content.winfo_rooty()
+        self.assertEqual(position,chat.canvas.winfo_rooty())
+        self.assertLess(chat.content.winfo_height(),chat.canvas.winfo_height())
+        for delta in (-120,120,-120,120):
+            chat.canvas.event_generate('<MouseWheel>',delta=delta)
+            self.ui.update()
+            self.assertEqual(chat.content.winfo_rooty(),position)
+            self.assertEqual(chat.canvas.yview(),(0.0,1.0))
+            self.assertFalse(chat.fade.visible)
+
+    @unittest.skipUnless(sys.platform=='win32','native fade runs on Windows')
+    def test_fade_tracks_only_the_hidden_top_of_the_dialogue(self):
+        chat=self.ui.chat
+        task=Task('Построй модель')
+        self.ui.tasks[task.id]=task
+        self.ui.active_task=task.id
+        chat.pin_task(task)
+        for index in range(22):
+            task.accept(event('message_completed',item_id=str(index),text='Проверяю геометрию.'))
+        chat.update_task(task)
+        self.ui.update()
+        self.assertGreater(chat.canvas.yview()[0],0)
+        self.assertTrue(chat.fade.visible)
+        self.assertLess(chat.pinned_card.winfo_rooty(),chat.canvas.winfo_rooty())
+        self.ui.toggle_theme()
+        self.ui.update()
+        from PIL import ImageColor
+        self.assertEqual(chat.fade.raster[2],ImageColor.getrgb(chat.palette['bg']))
+        chat.scroll_to('moveto',0)
+        self.ui.update()
+        self.assertFalse(chat.fade.visible)
+
+    def test_codex_selector_selection_blends_with_readonly_field(self):
+        selector=self.ui.selector
+        selector.focus_force()
+        with patch.object(self.ui,'background'):
+            selector.tk.call('ttk::combobox::SelectEntry',selector._w,1)
+            selector.tk.call('ttk::combobox::SelectEntry',selector._w,0)
+            self.ui.update()
+        self.assertEqual(selector.get(),'Codex')
+        self.assertTrue(selector.selection_present())
+        style=module.ttk.Style(self.ui)
+        for state in ('dark','light'):
+            module.apply_theme(self.ui,state)
+            self.ui.update_idletasks()
+            self.assertEqual(style.lookup('TCombobox','selectbackground',selector.state()),
+                             style.lookup('TCombobox','fieldbackground',selector.state()))
+            self.assertEqual(style.lookup('TCombobox','selectforeground',selector.state()),
+                             style.lookup('TCombobox','foreground',selector.state()))
+
     def wait_for(self,condition):
         deadline=time.monotonic()+5
         while not condition():
