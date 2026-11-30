@@ -303,6 +303,13 @@ class App(tk.Tk):
                 elif kind=='clear':
                     self.tasks.clear();self.active_task=None;self.chat.clear()
                 elif kind=='done':
+                    task=self.tasks.get(self.active_task)
+                    if task and task.finished is None:
+                        task.accept(event('task_failed',text='Задача прервалась до подтверждения результата. '
+                                          'Проверьте текущую модель и продолжите командой в чате.'))
+                        self.clarification_answers=None
+                        self.status.set(task.state)
+                        self.write_metrics(task)
                     self.set_busy(False)
                     if self.closing:self.finish_shutdown()
                     elif self.last_error:self.status.set('Ошибка: '+self.last_error)
@@ -837,11 +844,15 @@ class App(tk.Tk):
                     publish('drawing_read_completed')
                 if source:
                     prompt+='\n'+self.open_target_prompt(source)
-                    if task.open_source_kind()=='drawing' and (mode!='API' or not self.settings['drawing_text_only']):
+                    if task.edits_drawing():
+                        prompt+='\nДоработай существующий лист в этом документе. Сначала прочитай текущие виды и аннотации.'
+                    elif task.open_source_kind()=='drawing' and (mode!='API' or not self.settings['drawing_text_only']):
                         rendered=self.open_drawing_images(source,Path(folder),publish)
                         if rendered:
                             attachments=[*attachments,*rendered]
                             prompt+='\nЧертёж закреплённого документа передан изображениями последних вложений.'
+                if not source and self.task_existing_document_id:
+                    prompt+='\n'+self.open_target_prompt(self.mcp.document)
                 if new_document and not self.cancelled.is_set():
                     operation_id=str(uuid.uuid4())
                     technical={'tool':'tflex_run','arguments':{'id':'create_document'}}
@@ -930,6 +941,7 @@ class App(tk.Tk):
 
     def check_assumption_passports(self,drawing_ids):
         assumptions=[]
+        verified=[]
         for drawing_id in drawing_ids:
             result=self.mcp.call('tools/call',{'name':'tflex_get_drawing_passport',
                                             'arguments':{'drawing_id':drawing_id}})
@@ -939,9 +951,10 @@ class App(tk.Tk):
             if record['revision']<2 or not audit['complete_for_listed_features'] or audit.get('issues'):
                 blockers=[audit.get(key,[])[:3] for key in ('missing','uncertain','issues')]
                 detail=json.dumps(blockers,ensure_ascii=False)
-                return f'Паспорт {drawing_id}, редакция {record["revision"]}, ещё не готов. {detail}',[]
+                return f'Паспорт {drawing_id}, редакция {record["revision"]}, ещё не готов. {detail}',[],[]
             assumptions.extend(audit.get('assumptions',[]))
-        return None,assumptions
+            verified.append(f'Паспорт {drawing_id}, редакция {record["revision"]}')
+        return None,assumptions,verified
 
     def run_task_turns(self,task,prompt,attachments,mode,answers,metrics,publish,passport_id=None,source_passports=()):
         if mode=='Codex' and not self.cancelled.is_set():
@@ -974,8 +987,9 @@ class App(tk.Tk):
             question=clarification(text)
             passport_problem=None
             assumptions=[]
+            verified=[]
             if allowed and not (needs_document or question) and self.mcp.passport_only and source_passports:
-                passport_problem,assumptions=self.check_assumption_passports(source_passports)
+                passport_problem,assumptions,verified=self.check_assumption_passports(source_passports)
             if allowed and not needs_document and (question or passport_problem):
                 if question:publish('message_superseded',item_id=item_id)
                 if retried_assumptions:
@@ -991,6 +1005,9 @@ class App(tk.Tk):
                 if not self.mcp.passport_only:return
                 self.mcp.passport_only=False
                 retried_assumptions=False
+                if verified:
+                    if item_id:publish('message_superseded',item_id=item_id)
+                    publish('construction_preparing')
                 if assumptions:
                     units={'mm':'мм','deg':'°'}
                     lines=[f'• {a["feature_id"]} / {a["parameter"]} = {a["value"]} {units.get(a.get('unit'), a.get('unit') or '')}. {a["note"]}'
@@ -1010,7 +1027,14 @@ class App(tk.Tk):
                     prompt=('Продолжи исходное задание по последним ревизиям паспортов. Построй и проверь модель. '
                             'Используй проверенный рецепт при точном соответствии или доступные операции MCP.\n'
                             'Исходное задание: '+task.prompt)
-                    if allowed:prompt+=ASSUMPTION_GUIDANCE
+                    if verified:
+                        prompt+='\nЧат проверил актуальные ревизии: '+'; '.join(verified)+'.'
+                    if self.mcp.document:
+                        prompt+='\n'+self.open_target_prompt(self.mcp.document)
+                    if allowed:
+                        prompt+=('\nПользователь разрешил допущения. Используй значения, уже записанные в паспорте. '
+                                 'Подготовка паспорта закончена. Теперь выполни операции построения и проверки в CAD. '
+                                 'Если сделать это невозможно, назови конкретную причину и следующий шаг.')
                 images=()
                 continue
             publish('clarification_requested',item_id=item_id,document=needs_document)
@@ -1064,9 +1088,12 @@ class App(tk.Tk):
         confirmed,candidates=self.source_candidates(documents,kind)
         pinned=self.mcp.document
         lost=pinned and not any(doc['document_id']==pinned['document_id'] for doc in documents)
-        if len(confirmed)==len(candidates)==1 and not lost:
-            if self.cancelled.is_set():return None
+        source=next((doc for doc in confirmed if task.edits_drawing() and pinned
+                     and doc['document_id']==pinned['document_id']),None)
+        if source is None and len(confirmed)==len(candidates)==1 and not lost:
             source=confirmed[0]
+        if source is not None:
+            if self.cancelled.is_set():return None
             document={**source,**self.mcp.bind_document(source['document_id'])}
             if task.requests_drawing():self.task_drawing_document_id=document['document_id']
             publish('document_auto_bound',document_id=document['document_id'])

@@ -108,15 +108,27 @@ class Task:
         self.plan = self.plan_for(self.prompt,self.drawing)
         self.phase_started = self.started
 
+    def edits_drawing(self):
+        request=re.sub(r'\bне\s+\w+', '', self.prompt.lower())
+        if re.search(r'\b(?:построй|создай|сделай)\s+(?:(?:новый|рабочий|технический|2d)\s+)*'
+                     r'(?:черт[её]ж|лист)\b',request):
+            return False
+        return bool(re.search(
+            r'\b(?:нанеси|расставь|поставь|добавь)\s+(?:\w+\s+){0,2}(?:размер\w*|выноск\w*|'
+            r'обозначени\w*|шероховатость|штриховк\w*|вид(?:ы|а)?|разрез\w*|сечени\w*)\b'
+            r'|\b(?:сдвинь|подвинь|передвинь|перемести|переставь)\s+(?:\w+\s+){0,2}'
+            r'(?:вид(?:ы|а)?|разрез\w*|сечени\w*)\b'
+            r'|\b(?:доработай|перестрой|исправь|измени)\s+(?:\w+\s+)?черт[её]ж\b'
+            r'|\b(?:измени|исправь|удали|перенеси|перемести)\b[^.!?\n]*\bна\s+черт[её]ж[её]\b',request))
+
     def requests_drawing(self):
+        if self.edits_drawing():return True
         request=re.sub(r'\bне\s+\w+', '', self.prompt.lower())
         return bool(re.search(
             r'\b(?:построй(?:те)?|построить|создай(?:те)?|создать|сделай(?:те)?|сделать|'
             r'оформи(?:те)?|оформить|доработай|перестрой)\s+'
             r'(?:по\s+(?:(?:этой|открытой|текущей|закрепл[её]нной)\s+)?(?:ней|нему|модели|детали)\s+)?'
-            r'(?:(?:новый|новое|рабочий|технический|2d)\s+)*(?:черт[её]ж(?:и)?|лист(?:ы)?)\b'
-            r'|\b(?:нанеси|расставь|поставь|добавь)\s+(?:размер[ыа]?|выноск[уи]|'
-            r'обозначени[ея]|шероховатость|штриховку)\b',request))
+            r'(?:(?:новый|новое|рабочий|технический|2d)\s+)*(?:черт[её]ж(?:и)?|лист(?:ы)?)\b',request))
 
     @staticmethod
     def requests_pdf(text):
@@ -139,8 +151,7 @@ class Task:
             return 'drawing'
         if re.search(r'\bпо\s+(?:(?:открытой|текущей|этой|закрепл[её]нной)\s+)?(?:модели|детали)\b',request):
             return 'model'
-        if re.search(r'\b(?:нанеси|расставь|поставь|добавь)\b',request) and self.requests_drawing():
-            return 'drawing'
+        if self.edits_drawing():return 'drawing'
         if self.requests_drawing():return 'model'
         if re.search(r'\b(?:по\s+нему|открыт\w*\s+черт[её]ж\w*)\b',request):return 'drawing'
         if re.search(r'\b(?:по\s+ней|открыт\w*\s+модел\w*)\b',request):return 'model'
@@ -218,6 +229,10 @@ class Task:
         elif kind=='drawing_read_completed':
             self.completed.add('geometry')
             self.move('passport',now)
+        elif kind=='construction_preparing':
+            self.completed.add('passport')
+            self.current='Паспорт проверен. Подбираю операции для построения.'
+            self.move('build',now)
         elif kind=='stage_started':
             self.metrics['tool_calls']+=1
             if self.metrics['first_mcp_s'] is None:self.metrics['first_mcp_s']=self.elapsed(now)
@@ -229,6 +244,7 @@ class Task:
                 if self.build_observed:self.completed.add('build')
                 else:phase=None
             if phase=='build':
+                self.current=''
                 self.build_observed=False
                 self.completed.discard('build')
                 self.completed.discard('verify')

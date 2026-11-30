@@ -19,14 +19,13 @@ namespace TflexCodexBridge
         {
             new Topic("1. Первый запуск",
 @"1. В T-FLEX откройте вкладку «ИИ-ассистент» и нажмите «Открыть чат».
-2. В «Подключении» выберите Codex или совместимый API. Укажите настройки и дождитесь проверки соединения.
+2. Откройте «Подключение», выберите API, заполните настройки и нажмите «Сохранить и проверить».
 3. Выберите MCP для пошаговых операций или Codemode для запуска подходящего проверенного рецепта.
 4. Напишите задание. Когда построение закончится, чат предложит сохранить GRB.
 
-Слева в справке находятся главы. Введите слово в поле поиска, чтобы найти нужную кнопку или сценарий. Нажмите на скриншот для увеличения. Команду из примера можно скопировать и вставить в чат.
+Слева в справке находятся главы. Введите слово в поле поиска, чтобы найти нужную кнопку или сценарий. Иллюстрации открываются прямо в статье. Команду из примера можно скопировать и вставить в чат.
 
-Короткие задания удобнее начинать с «Построй модель», «Сделай чертёж по модели» или точного описания геометрии.",
-                screenshot: "chat"),
+Короткие задания удобнее начинать с «Построй модель», «Сделай чертёж по модели» или точного описания геометрии."),
             new Topic("2. Подключение через API",
 @"В «Подключении» выберите API. Введите базовый URL, точный идентификатор модели и API-ключ. URL и имя модели выдаёт поставщик или администратор сети. Например, https://api.example.org/v1 и vision-model на скриншоте — демонстрационные значения. Ключ вводите в поле настроек.
 
@@ -34,15 +33,7 @@ namespace TflexCodexBridge
 
 «Дополнительные настройки MCP» показывают пути и целевой процесс. При запуске из CAD процесс подставляется автоматически. Сохраните настройки и дождитесь результата проверки подключения.",
                 screenshot: "api"),
-            new Topic("3. Подключение через Codex",
-@"1. Убедитесь, что Codex установлен на этом ПК и вы вошли в аккаунт Codex CLI.
-2. В «Подключении» выберите Codex и укажите путь к codex.exe.
-3. «Загрузить модели» запрашивает доступный список. Пустое поле использует модель из настроек Codex.
-4. Сохраните настройки и дождитесь проверки.
-
-Способ подключения определяет, как чат обращается к ИИ. MCP и Codemode определяют способ выполнения операций в T-FLEX. Например, можно использовать Codex с пошаговым MCP или API с Codemode.",
-                screenshot: "codex"),
-            new Topic("4. Кнопки чата и карточка задачи",
+            new Topic("3. Кнопки чата и карточка задачи",
 @"Подключение — открывает настройки провайдера. Назад возвращает к чату.
 Тема — переключает светлое и тёмное оформление. Поверх окон закрепляет чат на экране. Минус сворачивает, крестик закрывает окно.
 Новый чат — начинает новый диалог. Освободить MCP — завершает подключение к текущему сеансу. Стоп — запрашивает остановку. Дождитесь результата текущей операции и проверьте состояние детали.
@@ -54,7 +45,7 @@ namespace TflexCodexBridge
 Подробнее открывает вызовы и ошибки. Кнопка паспорта показывает записанные размеры, источники и допущения.
 Сохранить… открывает выбор имени GRB и папки. Оставить открытой завершает задачу без записи файла.",
                 screenshot: "chat"),
-            new Topic("5. Модель по изображению чертежа",
+            new Topic("4. Модель по изображению чертежа",
 @"1. В чате нажмите «Вложение» и добавьте читаемое изображение листа, включая нужные виды и разрезы.
 2. Отправьте команду ниже. Чат сверит размеры, сохранит паспорт и начнёт строить модель.
 3. При уточнении ответьте под вопросом в карточке. Фраза «всё додумай» разрешает обоснованные допущения; они записываются в паспорт.
@@ -62,19 +53,19 @@ namespace TflexCodexBridge
 
 Для проверенного рецепта Codemode может сгруппировать операции. Если подходящего рецепта нет, чат может построить доступные элементы пошагово.",
                 "Построй модель по приложенному чертежу. Проверь габариты, отверстия и глубины."),
-            new Topic("6. Чертёж из открытой модели",
+            new Topic("5. Чертёж из открытой модели",
 @"1. Откройте нужную 3D-модель в T-FLEX.
 2. Отправьте пример команды. Если подходящая модель одна, чат подхватит её автоматически. При нескольких нажмите «Выбрать документ».
 3. Проверьте состав видов, разрезов, размеры и выноски. Перечень операций и результаты проверки доступны в карточке.
 4. Если нужен PDF, явно добавьте к заданию просьбу об экспорте. Для рабочего выпуска проверьте оформление и записи, которые чат перечислит отдельно.",
                 "Сделай чертёж по модели. Поставь основные размеры и выноски по ЕСКД."),
-            new Topic("7. Модель по текстовому заданию",
+            new Topic("6. Модель по текстовому заданию",
 @"Для текстового построения задайте форму, размеры, базы и координаты. В примере центр плиты — начало координат X/Y, толщину откладывают вдоль Z.
 
 После построения сверьте, что получено одно тело 40 × 30 × 10 мм с двумя сквозными каналами. При необходимости попросите проверить координаты центров, диаметры и объём. Чат предложит сохранить деталь в GRB.",
                 "Построй плиту 40 × 30 × 10 мм. Центр плиты по X/Y в начале координат, толщина вдоль Z. Два сквозных отверстия Ø6 и Ø8 с центрами (−10; 0) и (10; 0). Проверь результат."),
-            new Topic("8. Если что-то остановилось",
-@"Ошибка соединения с ИИ — проверьте режим, URL и модель API либо путь и вход в Codex. Сетевая политика может требовать разрешённый адрес API.
+            new Topic("7. Если что-то остановилось",
+@"Ошибка соединения с ИИ — проверьте, что выбран API, адрес и идентификатор модели указаны верно, а ключ действителен, если его требует поставщик. В корпоративной сети уточните у администратора, разрешён ли адрес API.
 Ошибка подготовки паспорта — проверьте формат и читаемость изображения. Для листа подходят локальные PNG, JPG и BMP.
 Жду ответа — ответьте под вопросом в текущей карточке. Для выбора источника используйте кнопку «Выбрать документ».
 Ошибка операции CAD — откройте «Подробнее» и журнал. Если исход операции неизвестен, сначала проверьте состояние модели. Затем продолжите по её актуальному состоянию.
@@ -83,7 +74,10 @@ namespace TflexCodexBridge
 
         private readonly TextBox search = new TextBox();
         private readonly ListBox topics = new ListBox();
-        private readonly RichTextBox article = new RichTextBox();
+        private readonly FlowLayoutPanel article = new FlowLayoutPanel();
+        private readonly Label heading = new Label { AutoSize = true, UseMnemonic = false };
+        private readonly Label articleText = new Label { AutoSize = true, UseMnemonic = false };
+        private readonly Label remainingText = new Label { AutoSize = true, UseMnemonic = false };
         private readonly PictureBox screenshot = new PictureBox();
         private readonly Button previous = new Button { Text = "Назад", AutoSize = true };
         private readonly Button next = new Button { Text = "Далее", AutoSize = true };
@@ -94,7 +88,7 @@ namespace TflexCodexBridge
         {
             Text = "Инструкции · ИИ-ассистент T-FLEX";
             ClientSize = new Size(1040, 710);
-            MinimumSize = new Size(820, 580);
+            MinimumSize = new Size(980, 580);
             StartPosition = FormStartPosition.CenterScreen;
             AutoScaleMode = AutoScaleMode.Dpi;
             Font = new Font("Segoe UI", 10);
@@ -108,20 +102,28 @@ namespace TflexCodexBridge
             navigation.Controls.Add(label);
             var content = new Panel { Dock = DockStyle.Fill, Padding = new Padding(12) };
             article.Dock = DockStyle.Fill;
-            article.ReadOnly = true;
+            article.AutoScroll = true;
+            article.FlowDirection = FlowDirection.TopDown;
+            article.WrapContents = false;
             article.BackColor = SystemColors.Window;
-            article.BorderStyle = BorderStyle.None;
-            screenshot.Dock = DockStyle.Bottom;
-            screenshot.Height = 232;
-            screenshot.SizeMode = PictureBoxSizeMode.Zoom;
-            screenshot.Cursor = Cursors.Hand;
+            article.Padding = new Padding(12);
+            heading.Font = new Font(Font.FontFamily, 16, FontStyle.Bold);
+            heading.Margin = new Padding(0, 0, 0, 12);
+            articleText.Margin = new Padding(0);
+            screenshot.SizeMode = PictureBoxSizeMode.AutoSize;
+            screenshot.Margin = new Padding(0, 16, 0, 16);
+            remainingText.Margin = new Padding(0);
+            article.Controls.Add(heading);
+            article.Controls.Add(articleText);
+            article.Controls.Add(screenshot);
+            article.Controls.Add(remainingText);
+            article.ClientSizeChanged += delegate { FitArticleText(); };
             var controls = new FlowLayoutPanel { Dock = DockStyle.Bottom, Height = 47, Padding = new Padding(0, 5, 0, 0) };
             controls.Controls.Add(previous);
             controls.Controls.Add(next);
             controls.Controls.Add(copy);
             controls.Controls.Add(feedback);
             content.Controls.Add(article);
-            content.Controls.Add(screenshot);
             content.Controls.Add(controls);
             Controls.Add(content);
             Controls.Add(navigation);
@@ -135,15 +137,6 @@ namespace TflexCodexBridge
                 if (topic == null || topic.Example.Length == 0) return;
                 try { Clipboard.SetText(topic.Example); feedback.Text = "Команда скопирована"; }
                 catch (System.Runtime.InteropServices.ExternalException) { feedback.Text = "Буфер обмена занят"; }
-            };
-            screenshot.Click += delegate
-            {
-                if (screenshot.Image == null) return;
-                using (var zoom = new Form { Text = "Скриншот интерфейса", ClientSize = new Size(770, 720), StartPosition = FormStartPosition.CenterParent })
-                {
-                    zoom.Controls.Add(new PictureBox { Dock = DockStyle.Fill, Image = screenshot.Image, SizeMode = PictureBoxSizeMode.Zoom });
-                    zoom.ShowDialog(this);
-                }
             };
             Filter();
         }
@@ -166,15 +159,11 @@ namespace TflexCodexBridge
         {
             var topic = topics.SelectedItem as Topic;
             feedback.Text = "";
-            article.Text = topic == null ? "По этому запросу главы не найдены." :
-                topic.Title + "\n\n" + topic.Text + (topic.Example.Length == 0 ? "" : "\n\nПример команды\n" + topic.Example);
-            if (topic != null)
-            {
-                article.Select(0, topic.Title.Length);
-                using (var title = new Font(Font.FontFamily, 16, FontStyle.Bold)) article.SelectionFont = title;
-                article.Select(0, 0);
-                article.ScrollToCaret();
-            }
+            article.SuspendLayout();
+            heading.Text = topic == null ? "" : topic.Title;
+            heading.Visible = topic != null;
+            string text = topic == null ? "По этому запросу главы не найдены." :
+                topic.Text + (topic.Example.Length == 0 ? "" : "\n\nПример команды\n" + topic.Example);
             if (screenshot.Image != null) { screenshot.Image.Dispose(); screenshot.Image = null; }
             if (topic != null && topic.Screenshot.Length > 0)
             using (var stream = typeof(AssistantGuide).Assembly.GetManifestResourceStream("AssistantGuide." + topic.Screenshot + ".png"))
@@ -183,9 +172,24 @@ namespace TflexCodexBridge
                 using (var original = Image.FromStream(stream)) screenshot.Image = new Bitmap(original);
             }
             screenshot.Visible = screenshot.Image != null;
+            int paragraphEnd = screenshot.Image != null ? text.IndexOf('\n') : -1;
+            articleText.Text = paragraphEnd < 0 ? text : text.Substring(0, paragraphEnd).TrimEnd();
+            remainingText.Text = paragraphEnd < 0 ? "" : text.Substring(paragraphEnd + 1).TrimStart('\r', '\n');
+            remainingText.Visible = remainingText.Text.Length > 0;
+            FitArticleText();
+            article.ResumeLayout(true);
+            article.AutoScrollPosition = Point.Empty;
             previous.Enabled = topics.SelectedIndex > 0;
             next.Enabled = topic != null && topics.SelectedIndex + 1 < topics.Items.Count;
             copy.Visible = topic != null && topic.Example.Length > 0;
+        }
+
+        private void FitArticleText()
+        {
+            int width = Math.Max(1, article.ClientSize.Width - article.Padding.Horizontal - SystemInformation.VerticalScrollBarWidth);
+            heading.MaximumSize = new Size(width, 0);
+            articleText.MaximumSize = new Size(width, 0);
+            remainingText.MaximumSize = new Size(width, 0);
         }
 
         protected override void Dispose(bool disposing)

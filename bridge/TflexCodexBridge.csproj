@@ -63,9 +63,8 @@
     <Compile Include="Properties\AssemblyInfo.cs" />
   </ItemGroup>
   <ItemGroup>
-    <EmbeddedResource Include="..\docs\assets\tflex-chat-interface.png"><LogicalName>AssistantGuide.chat.png</LogicalName></EmbeddedResource>
     <EmbeddedResource Include="..\docs\assets\tflex-help-api.png"><LogicalName>AssistantGuide.api.png</LogicalName></EmbeddedResource>
-    <EmbeddedResource Include="..\docs\assets\tflex-help-codex.png"><LogicalName>AssistantGuide.codex.png</LogicalName></EmbeddedResource>
+    <EmbeddedResource Include="..\docs\assets\tflex-help-chat-api.png"><LogicalName>AssistantGuide.chat.png</LogicalName></EmbeddedResource>
     <None Include="TflexCodexBridge.tfa">
       <CopyToOutputDirectory>Always</CopyToOutputDirectory>
     </None>

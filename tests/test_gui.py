@@ -411,6 +411,39 @@ class GuiTests(unittest.TestCase):
     def test_stop_restores_composer_while_waiting_for_clarification(self):
         self.exercise_drawing_task('MCP',False,stop=True)
 
+    def test_drawing_edits_reuse_pinned_sheet_with_multiple_open_drawings(self):
+        pinned={'document_id':'sheet','revision':13,'has_drawing':True}
+        other={'document_id':'other','revision':4,'has_drawing':True}
+        self.ui.mcp=Mock(document=pinned)
+        self.ui.mcp.list_documents.return_value=[pinned,other]
+        self.ui.mcp.bind_document.return_value=pinned
+        for prompt in ('Добавь размеры на чертёж','Перемести главный вид вправо','Доработай чертёж'):
+            with self.subTest(prompt=prompt):
+                task=Task(prompt)
+                self.assertTrue(task.requests_drawing())
+                self.assertEqual(task.open_source_kind(),'drawing')
+                source=self.ui.choose_open_source(task,None,Mock())
+                self.assertEqual(source,pinned)
+                self.assertEqual(self.ui.task_drawing_document_id,'sheet')
+        self.assertFalse(Task('Измени размер отверстия в модели').requests_drawing())
+        self.assertFalse(Task('Сделай чертёж по модели и добавь размеры').edits_drawing())
+
+    def test_worker_exit_without_result_restores_dialogue(self):
+        task=Task('Построй модель')
+        self.ui.tasks[task.id]=task
+        self.ui.active_task=task.id
+        task.accept(event('task_started'))
+        task.accept(event('construction_preparing'))
+        self.ui.set_busy(True)
+        self.assertFalse(self.ui.composer.winfo_manager())
+        self.ui.events.put(('done',))
+        self.ui.poll()
+        self.assertEqual(task.state,'Ошибка')
+        self.assertTrue(self.ui.composer.winfo_manager())
+        self.assertFalse(self.ui.busy)
+        self.assertEqual(str(self.ui.send_button.cget('state')),'normal')
+        self.assertEqual(self.ui.active_task,task.id)
+
     def test_codex_model_continuation_auto_approves_existing_pinned_document(self):
         from codex_session import CodexSession
         transport=Mock(document={'document_id':'model','revision':199,'has_model':True})
@@ -530,7 +563,7 @@ class GuiTests(unittest.TestCase):
             with self.subTest(execution=execution):
                 task=Task('Построй модель, всё додумай')
                 self.ui.settings['mcp_mode']=execution
-                transport=Mock(drawing_assumptions_allowed=True)
+                transport=Mock(drawing_assumptions_allowed=True,document={"document_id":"model","revision":13})
                 transport.call.return_value={'structuredContent':{'revision':2,'audit':{
                     'complete_for_listed_features':True,'issues':[],
                     'assumptions':[{'feature_id':'base','parameter':'width','value':30,
@@ -549,7 +582,11 @@ class GuiTests(unittest.TestCase):
                         task.accept(event(kind,**fields)),source_passports=('sheet',))
                 ask.assert_not_called()
                 self.assertEqual([phase for _,phase in prompts],[True,True,False])
-                self.assertTrue(all('status="assumed"' in text for text,_ in prompts))
+                self.assertTrue(all('status="assumed"' in text for text,_ in prompts[:2]))
+                self.assertNotIn('Сохрани паспорт с тем же ID',prompts[2][0])
+                self.assertIn('Паспорт sheet, редакция 2',prompts[2][0])
+                self.assertIn('document_id=model, revision=13',prompts[2][0])
+                self.assertIn('Паспорт проверен. Подбираю операции',task.current)
                 self.assertIn('30 мм',task.messages['passport-assumptions'])
                 transport.call.assert_called_once()
 
