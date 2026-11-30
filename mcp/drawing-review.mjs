@@ -5,28 +5,33 @@ import {fileURLToPath} from 'node:url';
 import path from 'node:path';
 
 const run = promisify(execFile);
-const ocrScript = fileURLToPath(new URL('./drawing-ocr.ps1', import.meta.url));
+const ocrWorker = fileURLToPath(new URL('./TflexDrawingOcr.exe', import.meta.url));
 const dimensionLike = /[0-9]/u;
 
-export async function runDrawingScript(imagePath, mode, extra = []) {
+export async function runDrawingWorker(imagePath, mode, {box='',engine='windows'}={}) {
   if (process.platform !== 'win32') throw Error('Drawing OCR requires Windows.');
   if (typeof imagePath !== 'string' || !path.isAbsolute(imagePath) || imagePath.startsWith('\\\\') ||
       !/\.(?:png|jpe?g|bmp)$/iu.test(imagePath)) throw Error('Supply an absolute local JPG, PNG or BMP path.');
   const file = await stat(imagePath);
   if (!file.isFile() || file.size > 32 * 1024 * 1024) throw Error('Drawing must be a file no larger than 32 MiB.');
-  const {stdout} = await run('powershell.exe', [
-    '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', ocrScript,
-    '-ImagePath', imagePath, '-Mode', mode, ...extra
-  ], {windowsHide: true, timeout: 45000, maxBuffer: 12 * 1024 * 1024,
-    env: {...process.env, OMP_THREAD_LIMIT: '1'}});
-  return stdout.trim();
+  try {
+    const {stdout} = await run(ocrWorker,[imagePath,mode,box,engine],
+      {windowsHide:true,timeout:65000,maxBuffer:12*1024*1024,encoding:'utf8'});
+    return stdout.trim();
+  } catch (error) {
+    let diagnostic;
+    try { diagnostic=JSON.parse(error.stderr); } catch { }
+    const failure=Error(diagnostic?.message??'Не удалось запустить модуль обработки чертежа.');
+    failure.code=diagnostic?.code??'drawing_worker_failed';
+    throw failure;
+  }
 }
 
 export async function drawingFragment(imagePath, box) {
   if (!Array.isArray(box) || box.length !== 4 || !box.every(n => Number.isSafeInteger(n) && n >= 0)) {
     throw Error('Use an integer box [x,y,width,height].');
   }
-  return {box, png: await runDrawingScript(imagePath, 'fragment', ['-Box', box.join(',')])};
+  return {box, png: await runDrawingWorker(imagePath, 'fragment', {box:box.join(',')})};
 }
 
 export async function analyzeDrawing(imagePath, mode = 'tiles', engine = 'auto') {
@@ -37,7 +42,7 @@ export async function analyzeDrawing(imagePath, mode = 'tiles', engine = 'auto')
     let primary;
     try { primary = await analyzeDrawing(imagePath, mode, 'windows'); }
     catch (error) {
-      if (!error.stderr?.includes('Windows OCR language is unavailable')) throw error;
+      if (!['ocr_unavailable','ocr_timeout'].includes(error.code)) throw error;
     }
     if (primary?.candidates.length > 2) return primary;
     try {
@@ -46,12 +51,12 @@ export async function analyzeDrawing(imagePath, mode = 'tiles', engine = 'auto')
         return {...alternative, elapsed_ms:Math.round(performance.now()-started), fallback_from:'windows'};
       }
     } catch (error) {
-      if (!primary || !error.stderr?.includes('Tesseract was not found')) throw error;
+      if (!primary || !['ocr_unavailable','ocr_timeout'].includes(error.code)) throw error;
     }
     return {...primary, elapsed_ms:Math.round(performance.now()-started)};
   }
   const started = performance.now();
-  const stdout = await runDrawingScript(imagePath, mode, ['-Engine', engine]);
+  const stdout = await runDrawingWorker(imagePath, mode, {engine});
   const result = JSON.parse(stdout);
   const {width, height, language, regions} = result;
   const fragments = regions.map(({id, box}) => ({id, box}));

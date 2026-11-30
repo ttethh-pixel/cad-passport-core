@@ -2,7 +2,7 @@
 
 Инженерный ИИ-чат для T‑FLEX CAD 17 x64. Чат работает с открытыми моделями и чертежами через локальный MCP, показывает ход построения и сохраняет контекст уточнений в одной карточке задачи.
 
-[Скачать EXE для Windows x64](https://github.com/ttethh-pixel/T-FLEX-mcp-chat/releases/download/windows-setup-2026-11-30-geometry-routes/T-FLEX-Assistant-Setup-2026-11-30-geometry-routes-Windows-x64.exe) · [SHA‑256](https://github.com/ttethh-pixel/T-FLEX-mcp-chat/releases/download/windows-setup-2026-11-30-geometry-routes/T-FLEX-Assistant-Setup-2026-11-30-geometry-routes-Windows-x64.exe.sha256) · [Страница релиза](https://github.com/ttethh-pixel/T-FLEX-mcp-chat/releases/tag/windows-setup-2026-11-30-geometry-routes)
+[Скачать EXE для Windows x64](https://github.com/ttethh-pixel/T-FLEX-mcp-chat/releases/download/windows-setup-2026-12-01-native-ocr/T-FLEX-Assistant-Setup-2026-12-01-native-ocr-Windows-x64.exe) · [SHA‑256](https://github.com/ttethh-pixel/T-FLEX-mcp-chat/releases/download/windows-setup-2026-12-01-native-ocr/T-FLEX-Assistant-Setup-2026-12-01-native-ocr-Windows-x64.exe.sha256) · [Страница релиза](https://github.com/ttethh-pixel/T-FLEX-mcp-chat/releases/tag/windows-setup-2026-12-01-native-ocr)
 
 ## Интерфейс T‑FLEX Chat
 
@@ -112,31 +112,15 @@ EXE хранит установленные файлы чата в собств�
 
 Кнопка «Новый чат» сбрасывает разговор, а не создаёт новую CAD-модель. Переключение Codex/API сохраняет закреплённый сеанс MCP. При закрытии документа или потере целевого процесса работу необходимо остановить и явно выбрать цель заново.
 
-### Сборка и установка из исходников
+### Установка из EXE
 
-Из PowerShell в папке проекта выполните:
+Сохраните документы и закройте целевой T-FLEX. Запустите EXE, подтвердите UAC и проверьте найденную папку CAD. В списке приложений можно отметить распознанные старые мосты. Установщик убирает только выбранные записи и обновляет текущий мост под одним GUID. Файлы старых приложений остаются на диске. Резервная копия исходного INI и заменённых файлов сохраняется по пути, показанному после установки.
 
-```powershell
-.\Build.ps1 -TflexRoot 'D:\Program Files\T-FLEX CAD'
-```
+После перезапуска CAD во вкладке **ИИ‑ассистент** доступны **Открыть чат** и **Инструкции**. Справка содержит поиск, скриншоты, примеры настроек и копируемые команды для реальных сценариев. Подготовка паспорта использует скомпилированный модуль распознавания, обрезки и анализа изображения. Штатный установщик и этот модуль не запускают PowerShell или CMD.
 
-Закройте T‑FLEX штатно, сохранив нужные документы. Затем в PowerShell **от имени администратора**, из той же папки:
+### Сборка из исходников
 
-```powershell
-.\Install.ps1 -TflexRoot 'D:\Program Files\T-FLEX CAD'
-```
-
-После установки перезапустите T‑FLEX. `Install.ps1` копирует DLL нового плагина, записывает путь к комплекту и добавляет запись в `Applications.ini`; резервная копия находится в `backups/<время>/`. Отмена запроса UAC означает, что установка не завершена. Сборка исходников сама по себе не подтверждает загрузку плагина.
-
-Установщик размещает согласованные копии в `Program` и `API\TflexAssistantBridge`, сохраняет все пять прежних файлов и состояние собственной INI-секции в `backups/install-…/manifest.json`. Чужие секции `Applications.ini` сохраняются. Состояние старого GUID `76E1DCB8-4336-4B3A-B775-FD4E67F54A21`, отключённого из-за конфликта порта старого моста, не меняется.
-
-Для отката закройте T‑FLEX и выполните от администратора:
-
-```powershell
-.\Rollback.ps1 -TflexRoot 'D:\Program Files\T-FLEX CAD' -BackupPath '.\backups\install-<нужная-версия>'
-```
-
-Откат восстанавливает прежние файлы в обоих местах либо удаляет только те файлы, которых до установки не было. В INI восстанавливается только секция нового плагина; чужие изменения остаются. Если файлы нового плагина изменились после установки, скрипт откажется перезаписывать их без разбора. Старый мост автоматически не включается; его резервные копии из `scripts/Disable-LegacyBridge.ps1` находятся отдельно в `backups/legacy-…`.
+На машине разработчика выполните `Build.ps1 -TflexRoot '<путь к T-FLEX CAD 17>'`. Затем соберите пакет через `scripts/build-install-package.ps1` с подписанным MSI Node.js x64 и EXE через `scripts/build-install-exe.ps1`. Для установки используйте полученный EXE. Прежние скрипты установки и отката предназначены для пакетов старого формата и разработки.
 
 ## Что доступно
 

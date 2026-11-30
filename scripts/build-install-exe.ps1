@@ -11,8 +11,8 @@ $compiler = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
 $source = Join-Path $PSScriptRoot 'InstallBootstrap.cs'
 $icon = Join-Path (Split-Path -Parent $PSScriptRoot) 'src\tflex-ai.ico'
 $compilerArgs = @('/nologo','/target:winexe','/platform:x64','/optimize+',
-    '/reference:System.Windows.Forms.dll','/reference:System.IO.Compression.dll',
-    "/win32icon:$icon","/resource:$zip,TflexSetup.zip","/out:$output",$source)
+    '/reference:System.Windows.Forms.dll','/reference:System.IO.Compression.dll','/reference:System.Drawing.dll','/reference:System.Web.Extensions.dll',
+    "/win32icon:$icon","/resource:$zip,TflexSetup.zip","/out:$output",$source,(Join-Path $PSScriptRoot 'NativeSetup.cs'),(Join-Path $PSScriptRoot 'CadApplications.cs'))
 & $compiler @compilerArgs
 if ($LASTEXITCODE -ne 0) { throw "Could not build EXE setup ($LASTEXITCODE)." }
 $hash = (Get-FileHash -LiteralPath $output -Algorithm SHA256).Hash.ToLowerInvariant()

@@ -15,42 +15,67 @@ internal static class InstallBootstrap
         {
             if (args.Length != 0 && !extractOnly)
                 throw new ArgumentException("Invalid setup arguments.");
-            string destination = extractOnly ? Path.GetFullPath(args[1]) :
-                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                    "TflexAssistant", "packages", Guid.NewGuid().ToString("N"));
-            if (Directory.Exists(destination) || File.Exists(destination))
-                throw new IOException("Setup requires a new destination directory.");
-            Directory.CreateDirectory(destination);
-            Extract(destination);
             if (extractOnly)
+            {
+                string output = Path.GetFullPath(args[1]);
+                CreatePayload(output);
                 return 0;
-
-            string powershell = Path.Combine(Environment.SystemDirectory, "WindowsPowerShell", "v1.0", "powershell.exe");
-            var start = new ProcessStartInfo(powershell,
-                "-NoProfile -ExecutionPolicy Bypass -File \"" +
-                Path.Combine(destination, "Install-Package.ps1") + "\"")
-            {
-                UseShellExecute = false,
-                WorkingDirectory = destination
-            };
-            using (var process = Process.Start(start))
-            {
-                if (process == null)
-                    throw new InvalidOperationException("Could not start setup.");
-                process.WaitForExit();
-                if (process.ExitCode != 0)
-                    throw new InvalidOperationException("Setup failed. The extracted package is in " + destination);
             }
+            if (!NativeSetup.IsElevated())
+            {
+                var elevated = new ProcessStartInfo(Assembly.GetExecutingAssembly().Location)
+                    { UseShellExecute = true, Verb = "runas" };
+                using (var child = Process.Start(elevated))
+                {
+                    if (child == null) throw new IOException("Не удалось запросить права установки.");
+                    child.WaitForExit();
+                    return child.ExitCode;
+                }
+            }
+            Application.EnableVisualStyles();
+            string root = NativeSetup.ChooseCad();
+            if (root == null) return 0;
+            NativeSetup.EnsureClosed(root);
+            var applications = new CadApplications(File.ReadAllBytes(NativeSetup.IniPath(root)));
+            var selected = applications.Confirm(root);
+            if (selected == null) return 0;
 
-            MessageBox.Show("Setup is complete. Open T-FLEX CAD and select the AI Assistant chat.",
-                            "T-FLEX Chat", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            string destination =
+                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
+                    "TflexAssistant", "packages", NativeSetup.Hash(Assembly.GetExecutingAssembly().Location));
+            if (!Directory.Exists(destination)) CreatePayload(destination);
+            NativeSetup.VerifyPackage(destination);
+            NativeSetup.EnsureNode(destination);
+            string backup = NativeSetup.Install(root, destination, applications, selected);
+            MessageBox.Show("ИИ-ассистент установлен. В T-FLEX откройте вкладку «ИИ-ассистент»." +
+                Environment.NewLine + "Резервная копия: " + backup, "T-FLEX Assistant",
+                MessageBoxButtons.OK, MessageBoxIcon.Information);
             return 0;
         }
         catch (Exception error)
         {
             if (!extractOnly)
-                MessageBox.Show(error.Message, "T-FLEX Chat", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                MessageBox.Show(error.Message, "T-FLEX Assistant", MessageBoxButtons.OK, MessageBoxIcon.Error);
             return 1;
+        }
+    }
+
+    private static void CreatePayload(string destination)
+    {
+        if (Directory.Exists(destination) || File.Exists(destination))
+            throw new IOException("Укажите новый каталог.");
+        Directory.CreateDirectory(Path.GetDirectoryName(destination));
+        string staging = destination + ".staging-" + Guid.NewGuid().ToString("N");
+        Directory.CreateDirectory(staging);
+        try
+        {
+            Extract(staging);
+            Directory.Move(staging, destination);
+        }
+        catch
+        {
+            Directory.Delete(staging, true);
+            throw;
         }
     }
 

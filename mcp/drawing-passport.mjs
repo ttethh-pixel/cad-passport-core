@@ -1,7 +1,7 @@
 import {mkdir, readdir, readFile, writeFile, link, unlink, copyFile, stat} from 'node:fs/promises';
 import {randomUUID} from 'node:crypto';
 import path from 'node:path';
-import {analyzeDrawing, drawingFragment, reviewDrawing, runDrawingScript} from './drawing-review.mjs';
+import {analyzeDrawing, drawingFragment, reviewDrawing, runDrawingWorker} from './drawing-review.mjs';
 
 const revisionFile = revision => `revision-${revision}.json`;
 const json = async file => JSON.parse(await readFile(file,'utf8'));
@@ -99,7 +99,7 @@ export class DrawingPassports {
     let engine, candidates=[], warning;
     try { ({engine,candidates}=await analyzeDrawing(imagePath,'sheet')); }
     catch (error) {
-      if (!error.stderr?.match(/Windows OCR language is unavailable|Tesseract was not found/u)) throw error;
+      if (!['ocr_unavailable','ocr_timeout'].includes(error.code)) throw error;
       warning='OCR недоступен. Проверьте надписи по изображению или запросите размеры у пользователя.';
     }
     const record=await this.save({image_path:imagePath,candidate_ids:candidates.map(item=>item.id),
@@ -136,7 +136,7 @@ export class DrawingPassports {
       await mkdir(directory,{recursive:true});
       const sourceFile='source'+path.extname(imagePath).toLowerCase();
       await copyFile(imagePath,path.join(directory,sourceFile));
-      const ink=JSON.parse(await runDrawingScript(path.join(directory,sourceFile),'ink'));
+      const ink=JSON.parse(await runDrawingWorker(path.join(directory,sourceFile),'ink'));
       sheet={...ink,source_file:sourceFile,name:path.basename(imagePath)};
     } else {
       if (imagePath!==undefined) throw Error('An existing passport already has a source image.');
@@ -183,7 +183,7 @@ export class DrawingPassports {
     const regions=record.audit.unclassified_regions;
     const boxes=regions.map(region=>region.box.join(',')).join(';');
     return {drawing_id:id,revision:record.revision,regions,
-      png:await runDrawingScript(path.join(directory,sheet.source_file),'overlay',['-Box',boxes || ';'])};
+      png:await runDrawingWorker(path.join(directory,sheet.source_file),'overlay',{box:boxes})};
   }
   async fragment(id,revision,box) {
     const record=await this.get(id,revision);

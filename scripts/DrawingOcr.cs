@@ -1,0 +1,316 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Drawing;
+using System.Drawing.Drawing2D;
+using System.Drawing.Imaging;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Text;
+using System.Threading.Tasks;
+using System.Web.Script.Serialization;
+using Windows.Globalization;
+using Windows.Graphics.Imaging;
+using Windows.Media.Ocr;
+using Windows.Storage;
+using Windows.Storage.Streams;
+
+internal static class DrawingOcr
+{
+    private sealed class Failure : Exception
+    {
+        internal readonly string Code;
+        internal Failure(string code, string message) : base(message) { Code = code; }
+    }
+    private sealed class Word
+    {
+        internal string Text;
+        internal double[] Box;
+    }
+    private static readonly Stopwatch Clock = Stopwatch.StartNew();
+    private static readonly JavaScriptSerializer Json = new JavaScriptSerializer { MaxJsonLength = 12 * 1024 * 1024 };
+    private static readonly CultureInfo Number = CultureInfo.InvariantCulture;
+
+    private static int Main(string[] args)
+    {
+        Console.OutputEncoding = new UTF8Encoding(false);
+        try
+        {
+            if (args.Length != 4) throw new Failure("invalid_input", "Expected an image path, mode, box list and engine.");
+            string file = args[0], mode = args[1];
+            if (!Path.IsPathRooted(file) || file.StartsWith(@"\\") || !File.Exists(file) ||
+                !new[] { ".png", ".jpg", ".jpeg", ".bmp" }.Contains(Path.GetExtension(file).ToLowerInvariant()) ||
+                new FileInfo(file).Length > 32 * 1024 * 1024)
+                throw new Failure("invalid_image", "Supply a local JPG, PNG or BMP no larger than 32 MiB.");
+            using (var image = new Bitmap(file))
+            {
+                if ((long)image.Width * image.Height > 25000000)
+                    throw new Failure("invalid_image", "Drawing exceeds 25 megapixels.");
+                switch (mode)
+                {
+                    case "fragment":
+                        var box = ParseBox(args[2], image);
+                        if ((long)box.Width * box.Height > 4000000)
+                            throw new Failure("invalid_box", "Fragment exceeds 4 megapixels.");
+                        using (var cropped = image.Clone(box, PixelFormat.Format24bppRgb))
+                            Console.Write(Png(cropped));
+                        break;
+                    case "ink": Console.Write(Json.Serialize(Ink(image))); break;
+                    case "overlay":
+                        using (var preview = Preview(image, 1400))
+                        using (var graphics = Graphics.FromImage(preview))
+                        using (var fill = new SolidBrush(Color.FromArgb(65, 255, 120, 0)))
+                        using (var pen = new Pen(Color.DarkOrange, 3))
+                        {
+                            foreach (var item in args[2].Split(new[] { ';' }, StringSplitOptions.RemoveEmptyEntries))
+                            {
+                                var rect = ParseBox(item, image);
+                                float sx = (float)preview.Width / image.Width, sy = (float)preview.Height / image.Height;
+                                graphics.FillRectangle(fill, rect.X * sx, rect.Y * sy, rect.Width * sx, rect.Height * sy);
+                                graphics.DrawRectangle(pen, rect.X * sx, rect.Y * sy, rect.Width * sx, rect.Height * sy);
+                            }
+                            Console.Write(Png(preview));
+                        }
+                        break;
+                    case "sheet": case "tiles": Console.Write(Json.Serialize(Recognize(image, mode == "tiles", args[3]))); break;
+                    default: throw new Failure("invalid_mode", "Unknown image processing mode.");
+                }
+            }
+            return 0;
+        }
+        catch (Exception error)
+        {
+            var failure = error as Failure;
+            Console.Error.WriteLine(Json.Serialize(new { code = failure == null ? "image_processing_failed" : failure.Code,
+                message = error.Message }));
+            return 1;
+        }
+    }
+
+    private static Rectangle ParseBox(string input, Bitmap image)
+    {
+        var parts = input.Split(',');
+        var values = new int[4];
+        if (parts.Length != 4 || !parts.Select((value, i) => Int32.TryParse(value, NumberStyles.Integer, Number, out values[i])).All(ok => ok))
+            throw new Failure("invalid_box", "Supply integral [x,y,width,height].");
+        int x = values[0], y = values[1], w = values[2], h = values[3];
+        if (x < 0 || y < 0 || w <= 0 || h <= 0 || (long)x + w > image.Width || (long)y + h > image.Height)
+            throw new Failure("invalid_box", "Region is outside the drawing.");
+        return new Rectangle(x, y, w, h);
+    }
+
+    private static string Png(Bitmap image)
+    {
+        using (var stream = new MemoryStream())
+        {
+            image.Save(stream, ImageFormat.Png);
+            return Convert.ToBase64String(stream.ToArray());
+        }
+    }
+
+    private static Bitmap Preview(Bitmap original, int limit)
+    {
+        double scale = Math.Min(1.0, (double)limit / Math.Max(original.Width, original.Height));
+        var preview = new Bitmap(Math.Max(1, (int)Math.Round(original.Width * scale)),
+                                 Math.Max(1, (int)Math.Round(original.Height * scale)));
+        using (var graphics = Graphics.FromImage(preview))
+        {
+            graphics.Clear(Color.White);
+            graphics.DrawImage(original, 0, 0, preview.Width, preview.Height);
+        }
+        return preview;
+    }
+
+    private static object Ink(Bitmap image)
+    {
+        using (var preview = Preview(image, 220))
+        {
+            var rows = new int[preview.Height];
+            var columns = new int[preview.Width];
+            var dark = new List<Point>();
+            for (int y = 0; y < preview.Height; y++)
+                for (int x = 0; x < preview.Width; x++)
+                {
+                    var pixel = preview.GetPixel(x, y);
+                    if (pixel.R + pixel.G + pixel.B < 500)
+                    {
+                        rows[y]++;
+                        columns[x]++;
+                        dark.Add(new Point(x, y));
+                    }
+                }
+            var points = new List<int[]>();
+            foreach (var pixel in dark)
+            {
+                double x = (pixel.X + .5) / preview.Width, y = (pixel.Y + .5) / preview.Height;
+                double dx = Math.Min(x, 1 - x), dy = Math.Min(y, 1 - y);
+                if (dx < .015 || dy < .015 || dx < .08 && columns[pixel.X] > .75 * preview.Height ||
+                    dy < .08 && rows[pixel.Y] > .75 * preview.Width) continue;
+                points.Add(new[] { (int)Math.Round(x * image.Width), (int)Math.Round(y * image.Height) });
+            }
+            return new { width = image.Width, height = image.Height, points };
+        }
+    }
+
+    private static int TimeLeft()
+    {
+        return Math.Max(0, 55000 - (int)Math.Min(55000, Clock.ElapsedMilliseconds));
+    }
+
+    private static T Wait<T>(Task<T> task)
+    {
+        if (!task.Wait(TimeLeft())) throw new Failure("ocr_timeout", "Image recognition timed out.");
+        return task.GetAwaiter().GetResult();
+    }
+
+    private static T WinResult<T>(object operation)
+    {
+        // Desktop .NET Framework projects the WinRT storage and OCR types from system metadata.
+        // Bind the generic AsTask overload at runtime so the build needs no Windows SDK aggregate.
+        var extensions = Type.GetType("System.WindowsRuntimeSystemExtensions, System.Runtime.WindowsRuntime, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089", true);
+        var asTask = extensions.GetMethods().Single(method => method.Name == "AsTask" &&
+            method.IsGenericMethod && method.GetParameters().Length == 1 &&
+            method.GetParameters()[0].ParameterType.Name == "IAsyncOperation`1");
+        return Wait((Task<T>)asTask.MakeGenericMethod(typeof(T)).Invoke(null, new[] { operation }));
+    }
+
+    private static IEnumerable<Word> WindowsWords(OcrEngine engine, string file)
+    {
+        var image = WinResult<StorageFile>(StorageFile.GetFileFromPathAsync(file));
+        using (IRandomAccessStream stream = WinResult<IRandomAccessStream>(image.OpenAsync(FileAccessMode.Read)))
+        {
+            var decoder = WinResult<BitmapDecoder>(BitmapDecoder.CreateAsync(stream));
+            using (var software = WinResult<SoftwareBitmap>(decoder.GetSoftwareBitmapAsync(BitmapPixelFormat.Bgra8, BitmapAlphaMode.Ignore)))
+            {
+                var result = WinResult<OcrResult>(engine.RecognizeAsync(software));
+                foreach (var line in result.Lines)
+                foreach (var word in line.Words)
+                {
+                    var box = word.BoundingRect;
+                    yield return new Word { Text = word.Text, Box = new[] { box.X, box.Y, box.Width, box.Height } };
+                }
+            }
+        }
+    }
+
+    private static IEnumerable<Word> TesseractWords(string exe, string language, string file)
+    {
+        string data = Path.Combine(Path.GetDirectoryName(exe), "tessdata");
+        var info = new ProcessStartInfo(exe, "\"" + file + "\" stdout --tessdata-dir \"" +
+            data + "\" -l " + language + " --psm 11 -c tessedit_create_tsv=1 -c tessedit_create_txt=0")
+        {
+            UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true,
+            StandardOutputEncoding = new UTF8Encoding(false), StandardErrorEncoding = new UTF8Encoding(false)
+        };
+        info.EnvironmentVariables["OMP_THREAD_LIMIT"] = "1";
+        string tsv;
+        using (var process = Process.Start(info))
+        {
+            if (process == null) throw new Failure("ocr_unavailable", "Could not start bundled Tesseract.");
+            var output = process.StandardOutput.ReadToEndAsync();
+            var errors = process.StandardError.ReadToEndAsync();
+            if (!process.WaitForExit(TimeLeft()))
+            {
+                if (!process.HasExited) process.Kill();
+                throw new Failure("ocr_timeout", "Tesseract recognition timed out.");
+            }
+            if (process.ExitCode != 0)
+                throw new Failure("ocr_unavailable", "Tesseract returned code " + process.ExitCode + ". " + Wait(errors).Trim());
+            tsv = Wait(output);
+        }
+        foreach (string row in tsv.Split('\n'))
+        {
+            var cells = row.TrimEnd('\r').Split(new[] { '\t' }, 12);
+            if (cells.Length != 12 || cells[0] != "5" || String.IsNullOrWhiteSpace(cells[11])) continue;
+            var box = cells.Skip(6).Take(4).Select(cell => Double.Parse(cell, Number)).ToArray();
+            yield return new Word { Text = cells[11], Box = box };
+        }
+    }
+
+    private static object Recognize(Bitmap image, bool tiled, string requested)
+    {
+        string exe = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "ocr-runtime", "tesseract.exe");
+        OcrEngine windows = null;
+        string language = null;
+        if (requested == "windows")
+        {
+            try
+            {
+                var russian = new Language("ru-RU");
+                if (OcrEngine.IsLanguageSupported(russian)) windows = OcrEngine.TryCreateFromLanguage(russian);
+                if (windows == null) windows = OcrEngine.TryCreateFromUserProfileLanguages();
+            }
+            catch (Exception error) { throw new Failure("ocr_unavailable", "Windows OCR is unavailable. " + error.Message); }
+            if (windows == null) throw new Failure("ocr_unavailable", "No Windows OCR language is installed.");
+            language = windows.RecognizerLanguage.LanguageTag;
+        }
+        else if (requested == "tesseract")
+        {
+            var languages = new[] { "rus", "eng" }.Where(lang =>
+                File.Exists(Path.Combine(Path.GetDirectoryName(exe), "tessdata", lang + ".traineddata"))).ToArray();
+            if (!File.Exists(exe) || languages.Length == 0)
+                throw new Failure("ocr_unavailable", "Bundled Tesseract or its recognition languages are missing.");
+            language = String.Join("+", languages);
+        }
+        else throw new Failure("invalid_engine", "Unknown OCR engine.");
+
+        string folder = Path.Combine(Path.GetTempPath(), "tflex-ocr-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(folder);
+        string file = Path.Combine(folder, "tile.png");
+        try
+        {
+            var regions = new List<object>();
+            int grid = tiled ? 3 : 1;
+            for (int row = 0; row < grid; row++)
+            for (int col = 0; col < grid; col++)
+            {
+                int x = (int)Math.Floor(Math.Max(0, col - .24) * image.Width / grid);
+                int y = (int)Math.Floor(Math.Max(0, row - .24) * image.Height / grid);
+                int w = (int)Math.Ceiling(Math.Min(grid, col + 1.24) * image.Width / grid) - x;
+                int h = (int)Math.Ceiling(Math.Min(grid, row + 1.24) * image.Height / grid) - y;
+                if (w <= 0 || h <= 0) continue;
+                double scale = Math.Min(tiled ? 2.5 : 1, (windows == null ? 2600 : (double)OcrEngine.MaxImageDimension) / Math.Max(w, h));
+                int pw = Math.Max(1, (int)Math.Floor(w * scale)), ph = Math.Max(1, (int)Math.Floor(h * scale));
+                var words = new List<object>();
+                using (var baseTile = new Bitmap(pw, ph, PixelFormat.Format24bppRgb))
+                {
+                    using (var graphics = Graphics.FromImage(baseTile))
+                    using (var attributes = new ImageAttributes())
+                    {
+                        graphics.Clear(Color.White);
+                        graphics.InterpolationMode = InterpolationMode.HighQualityBicubic;
+                        if (tiled) attributes.SetColorMatrix(new ColorMatrix { Matrix00 = 1.6f, Matrix11 = 1.6f,
+                            Matrix22 = 1.6f, Matrix40 = -.35f, Matrix41 = -.35f, Matrix42 = -.35f });
+                        graphics.DrawImage(image, new Rectangle(0, 0, pw, ph), x, y, w, h, GraphicsUnit.Pixel, attributes);
+                    }
+                    foreach (int angle in tiled ? new[] { 0, 90, 270 } : new[] { 0 })
+                    {
+                        using (var rotated = new Bitmap(baseTile))
+                        {
+                            if (angle == 90) rotated.RotateFlip(RotateFlipType.Rotate90FlipNone);
+                            if (angle == 270) rotated.RotateFlip(RotateFlipType.Rotate270FlipNone);
+                            rotated.Save(file, ImageFormat.Png);
+                        }
+                        var observed = windows == null ? TesseractWords(exe, language, file) : WindowsWords(windows, file);
+                        foreach (var word in observed)
+                        {
+                            double a = word.Box[0], b = word.Box[1], ww = word.Box[2], hh = word.Box[3];
+                            if (angle == 90) { double v = a; a = b; b = ph - v - ww; double t = ww; ww = hh; hh = t; }
+                            if (angle == 270) { double v = a; a = pw - b - hh; b = v; double t = ww; ww = hh; hh = t; }
+                            words.Add(new { text = word.Text, angle,
+                                box = new[] { x + a * w / pw, y + b * h / ph, ww * w / pw, hh * h / ph } });
+                        }
+                    }
+                }
+                regions.Add(new { id = "r" + row + "-" + col, box = new[] { x, y, w, h }, words });
+            }
+            return new { width = image.Width, height = image.Height, language, engine = requested, regions };
+        }
+        finally
+        {
+            if (File.Exists(file)) File.Delete(file);
+            Directory.Delete(folder);
+        }
+    }
+}
