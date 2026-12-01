@@ -4,6 +4,8 @@
 
 [Скачать EXE для Windows x64](https://github.com/ttethh-pixel/T-FLEX-mcp-chat/releases/download/windows-setup-2026-12-01-native-ocr/T-FLEX-Assistant-Setup-2026-12-01-native-ocr-Windows-x64.exe) · [SHA‑256](https://github.com/ttethh-pixel/T-FLEX-mcp-chat/releases/download/windows-setup-2026-12-01-native-ocr/T-FLEX-Assistant-Setup-2026-12-01-native-ocr-Windows-x64.exe.sha256) · [Страница релиза](https://github.com/ttethh-pixel/T-FLEX-mcp-chat/releases/tag/windows-setup-2026-12-01-native-ocr)
 
+[Хроника разработки по неделям](docs/DEVELOPMENT-LOG.md)
+
 ## Интерфейс T‑FLEX Chat
 
 Рядом с «Авто» можно выбрать режим подтверждения операций построения. По умолчанию включено «Разрешить все». В режиме «Спрашивать подтверждение» кнопка «Разрешить все» в карточке действует до конца текущей задачи. После построения чат предлагает сохранить модель в GRB в выбранную папку и оставляет её открытой в T‑FLEX.
