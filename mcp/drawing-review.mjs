@@ -27,26 +27,46 @@ export async function runDrawingWorker(imagePath, mode, {box='',engine='windows'
   }
 }
 
-export async function drawingFragment(imagePath, box) {
-  if (!Array.isArray(box) || box.length !== 4 || !box.every(n => Number.isSafeInteger(n) && n >= 0)) {
-    throw Error('Use an integer box [x,y,width,height].');
+function validateFragmentBox(box) {
+  if (!Array.isArray(box) || box.length !== 4 || !box.every(n => Number.isSafeInteger(n) && n >= 0) ||
+      box[2] === 0 || box[3] === 0) {
+    throw Error('Use an integer box [x,y,width,height] with positive dimensions.');
   }
+}
+
+export async function drawingFragment(imagePath, box) {
+  validateFragmentBox(box);
   return {box, png: await runDrawingWorker(imagePath, 'fragment', {box:box.join(',')})};
 }
 
-export async function analyzeDrawing(imagePath, mode = 'tiles', engine = 'auto') {
-  if (!['sheet', 'tiles'].includes(mode)) throw Error('Unknown OCR mode.');
+export async function readDrawingRegion(imagePath, box) {
+  const read = await analyzeDrawing(imagePath,'region','auto',box);
+  const [left, top, regionWidth, regionHeight] = box;
+  const candidates = read.candidates.flatMap(({text,angle,box:[x,y,width,height]}) => {
+    const x0 = Math.max(0, Math.floor(x));
+    const y0 = Math.max(0, Math.floor(y));
+    const x1 = Math.min(regionWidth, Math.ceil(x+width));
+    const y1 = Math.min(regionHeight, Math.ceil(y+height));
+    if (x1 <= x0 || y1 <= y0) return [];
+    return [{text,angle,box:[left+x0,top+y0,x1-x0,y1-y0]}];
+  });
+  return {engine:read.engine, elapsed_ms:read.elapsed_ms, verification_required:true, candidates};
+}
+
+export async function analyzeDrawing(imagePath, mode = 'tiles', engine = 'auto', box) {
+  if (!['sheet', 'tiles', 'region'].includes(mode)) throw Error('Unknown OCR mode.');
+  if (mode === 'region') validateFragmentBox(box);
   if (!['auto', 'windows', 'tesseract'].includes(engine)) throw Error('Unknown OCR engine.');
   if (engine === 'auto') {
     const started = performance.now();
     let primary;
-    try { primary = await analyzeDrawing(imagePath, mode, 'windows'); }
+    try { primary = await analyzeDrawing(imagePath, mode, 'windows', box); }
     catch (error) {
       if (!['ocr_unavailable','ocr_timeout'].includes(error.code)) throw error;
     }
     if (primary?.candidates.length > 2) return primary;
     try {
-      const alternative = await analyzeDrawing(imagePath, mode, 'tesseract');
+      const alternative = await analyzeDrawing(imagePath, mode, 'tesseract', box);
       if (!primary || alternative.candidates.length > primary.candidates.length) {
         return {...alternative, elapsed_ms:Math.round(performance.now()-started), fallback_from:'windows'};
       }
@@ -56,7 +76,7 @@ export async function analyzeDrawing(imagePath, mode = 'tiles', engine = 'auto')
     return {...primary, elapsed_ms:Math.round(performance.now()-started)};
   }
   const started = performance.now();
-  const stdout = await runDrawingWorker(imagePath, mode, {engine});
+  const stdout = await runDrawingWorker(imagePath, mode, {engine, ...(box && {box:box.join(',')})});
   const result = JSON.parse(stdout);
   const {width, height, language, regions} = result;
   const fragments = regions.map(({id, box}) => ({id, box}));

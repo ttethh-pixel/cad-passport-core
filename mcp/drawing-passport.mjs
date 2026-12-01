@@ -1,7 +1,7 @@
 import {mkdir, readdir, readFile, writeFile, link, unlink, copyFile, stat} from 'node:fs/promises';
 import {randomUUID} from 'node:crypto';
 import path from 'node:path';
-import {analyzeDrawing, drawingFragment, reviewDrawing, runDrawingWorker} from './drawing-review.mjs';
+import {analyzeDrawing, drawingFragment, readDrawingRegion, reviewDrawing, runDrawingWorker} from './drawing-review.mjs';
 
 const revisionFile = revision => `revision-${revision}.json`;
 const json = async file => JSON.parse(await readFile(file,'utf8'));
@@ -195,7 +195,13 @@ export class DrawingPassports {
       const [x,y,w,h]=target.box;
       if (w*h>4000000) return {...target,requires_smaller_box:true};
       const image=await drawingFragment(source,[x,y,w,h]);
-      return {...target,png:image.png};
+      if (!box) return {...target,png:image.png};
+      const ocr=await readDrawingRegion(source,target.box).catch(error=>{
+        // An older or unavailable OCR module must not suppress an otherwise valid crop.
+        if (!['ocr_unavailable','ocr_timeout','invalid_mode','drawing_worker_failed'].includes(error.code)) throw error;
+        return {verification_required:true,candidates:[],warning:error.message};
+      });
+      return {...target,png:image.png,ocr};
     }));
     return {drawing_id:id,revision:record.revision,fragments};
   }

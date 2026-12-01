@@ -50,11 +50,12 @@ internal static class DrawingOcr
                 switch (mode)
                 {
                     case "fragment":
-                        var box = ParseBox(args[2], image);
-                        if ((long)box.Width * box.Height > 4000000)
-                            throw new Failure("invalid_box", "Fragment exceeds 4 megapixels.");
-                        using (var cropped = image.Clone(box, PixelFormat.Format24bppRgb))
+                        using (var cropped = image.Clone(ParseFragmentBox(args[2], image), PixelFormat.Format24bppRgb))
                             Console.Write(Png(cropped));
+                        break;
+                    case "region":
+                        using (var cropped = image.Clone(ParseFragmentBox(args[2], image), PixelFormat.Format24bppRgb))
+                            Console.Write(Json.Serialize(Recognize(cropped, false, args[3], focused: true)));
                         break;
                     case "ink": Console.Write(Json.Serialize(Ink(image))); break;
                     case "overlay":
@@ -86,6 +87,14 @@ internal static class DrawingOcr
                 message = error.Message }));
             return 1;
         }
+    }
+
+    private static Rectangle ParseFragmentBox(string input, Bitmap image)
+    {
+        var box = ParseBox(input, image);
+        if ((long)box.Width * box.Height > 4000000)
+            throw new Failure("invalid_box", "Fragment exceeds 4 megapixels.");
+        return box;
     }
 
     private static Rectangle ParseBox(string input, Bitmap image)
@@ -194,11 +203,11 @@ internal static class DrawingOcr
         }
     }
 
-    private static IEnumerable<Word> TesseractWords(string exe, string language, string file)
+    private static IEnumerable<Word> TesseractWords(string exe, string language, string file, bool singleLine)
     {
         string data = Path.Combine(Path.GetDirectoryName(exe), "tessdata");
         var info = new ProcessStartInfo(exe, "\"" + file + "\" stdout --tessdata-dir \"" +
-            data + "\" -l " + language + " --psm 11 -c tessedit_create_tsv=1 -c tessedit_create_txt=0")
+            data + "\" -l " + language + " --psm " + (singleLine ? "7" : "11") + " -c tessedit_create_tsv=1 -c tessedit_create_txt=0")
         {
             UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true,
             StandardOutputEncoding = new UTF8Encoding(false), StandardErrorEncoding = new UTF8Encoding(false)
@@ -228,7 +237,7 @@ internal static class DrawingOcr
         }
     }
 
-    private static object Recognize(Bitmap image, bool tiled, string requested)
+    private static object Recognize(Bitmap image, bool tiled, string requested, bool focused = false)
     {
         string exe = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "ocr-runtime", "tesseract.exe");
         OcrEngine windows = null;
@@ -270,7 +279,7 @@ internal static class DrawingOcr
                 int w = (int)Math.Ceiling(Math.Min(grid, col + 1.24) * image.Width / grid) - x;
                 int h = (int)Math.Ceiling(Math.Min(grid, row + 1.24) * image.Height / grid) - y;
                 if (w <= 0 || h <= 0) continue;
-                double scale = Math.Min(tiled ? 2.5 : 1, (windows == null ? 2600 : (double)OcrEngine.MaxImageDimension) / Math.Max(w, h));
+                double scale = Math.Min(focused ? 4 : tiled ? 2.5 : 1, (windows == null ? 2600 : (double)OcrEngine.MaxImageDimension) / Math.Max(w, h));
                 int pw = Math.Max(1, (int)Math.Floor(w * scale)), ph = Math.Max(1, (int)Math.Floor(h * scale));
                 var words = new List<object>();
                 using (var baseTile = new Bitmap(pw, ph, PixelFormat.Format24bppRgb))
@@ -280,11 +289,11 @@ internal static class DrawingOcr
                     {
                         graphics.Clear(Color.White);
                         graphics.InterpolationMode = InterpolationMode.HighQualityBicubic;
-                        if (tiled) attributes.SetColorMatrix(new ColorMatrix { Matrix00 = 1.6f, Matrix11 = 1.6f,
+                        if (tiled || focused) attributes.SetColorMatrix(new ColorMatrix { Matrix00 = 1.6f, Matrix11 = 1.6f,
                             Matrix22 = 1.6f, Matrix40 = -.35f, Matrix41 = -.35f, Matrix42 = -.35f });
                         graphics.DrawImage(image, new Rectangle(0, 0, pw, ph), x, y, w, h, GraphicsUnit.Pixel, attributes);
                     }
-                    foreach (int angle in tiled ? new[] { 0, 90, 270 } : new[] { 0 })
+                    foreach (int angle in tiled || focused ? new[] { 0, 90, 270 } : new[] { 0 })
                     {
                         using (var rotated = new Bitmap(baseTile))
                         {
@@ -292,7 +301,7 @@ internal static class DrawingOcr
                             if (angle == 270) rotated.RotateFlip(RotateFlipType.Rotate270FlipNone);
                             rotated.Save(file, ImageFormat.Png);
                         }
-                        var observed = windows == null ? TesseractWords(exe, language, file) : WindowsWords(windows, file);
+                        var observed = windows == null ? TesseractWords(exe, language, file, focused && Math.Max(w,h) <= 96) : WindowsWords(windows, file);
                         foreach (var word in observed)
                         {
                             double a = word.Box[0], b = word.Box[1], ww = word.Box[2], hh = word.Box[3];
