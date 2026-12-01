@@ -152,6 +152,39 @@ class CompactToolsTests(unittest.TestCase):
                          [tool['name'] for tool in completion_tools(self.tools, True)])
         mcp.call.assert_called_once_with('tools/call', {'name': function['name'], 'arguments': args})
 
+    def test_compact_plate_uses_exact_schema_and_fresh_bound_revision(self):
+        from uuid import UUID
+        mcp = Mock(tools=self.tools, application_id='fixture', mode_instructions='',
+                   document={'document_id':'plate-doc','revision':3})
+        block={'x_mm':80,'y_mm':60,'z_mm':12,'center_mm':[0,0,6]}
+        def call(method, request):
+            if request['name']=='tflex_describe_operations':
+                return {'structuredContent':{'operations':[{
+                    'id':'create_block','purpose':'Создать блок','inputSchema':{'type':'object',
+                    'properties':{'x_mm':{'type':'number'}},'required':['x_mm','y_mm','z_mm']}
+                }]}}
+            args=request['arguments']
+            self.assertEqual((method,request['name'],args['id'],args['args']),
+                             ('tools/call','tflex_run','create_block',block))
+            self.assertEqual(args['document_id'],'plate-doc')
+            self.assertEqual(args['expected_revision'],3)
+            self.assertEqual(UUID(args['operation_id']).version,4)
+            return {'structuredContent':{'status':'succeeded','created_ref':{'id':42}}}
+        mcp.call.side_effect=call
+        agent=ApiAgent({'url':'http://127.0.0.1:11434/v1','model':'qwen2.5-coder:latest'},
+                       Mock(),Mock(),mcp=mcp)
+        function={'name':'tflex_create_block','arguments':json.dumps(block)}
+        turns=[reply({'role':'assistant','tool_calls':[{'id':'step','function':function}]}),
+               reply({'role':'assistant','content':'Готово'})]
+        with patch('backend.urllib.request.urlopen',side_effect=turns) as provider:
+            agent.run('Построй плиту',[],threading.Event())
+        first,second=(json.loads(call.args[0].data) for call in provider.call_args_list)
+        initial={tool['function']['name']:tool['function']['parameters'] for tool in first['tools']}
+        self.assertEqual(initial['tflex_create_block']['required'],['x_mm','y_mm','z_mm'])
+        self.assertNotIn('tflex_verify_model_features',initial)
+        self.assertIn('tflex_verify_model_features',[tool['function']['name'] for tool in second['tools']])
+        self.assertEqual(json.loads(second['messages'][-1]['content'])['created_ref']['id'],42)
+
     def test_provider_duration_is_emitted_when_the_request_fails(self):
         events = []
         mcp = Mock(tools=self.tools, application_id='fixture', mode_instructions='')

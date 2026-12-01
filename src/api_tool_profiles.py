@@ -44,6 +44,13 @@ DRAWING_OUTPUT_TOOLS = frozenset((
 ))
 DRAWING_TASK = re.compile(r'\b(?:черт[её]ж\w*|паспорт\w*|drawing|passport|sheet)\b', re.I)
 
+PLATE_BUILD = re.compile(r'\b(?:построй\w*|создай\w*|build|create|make)\b[^.!?\n]{0,90}\b(?:плит\w*|plate)\b', re.I)
+PLATE_OPERATIONS = ('create_block', 'create_cylinder', 'boolean')
+PLATE_DEFERRED_TOOLS = frozenset((
+    'tflex_verify_model_features', 'tflex_measure', 'tflex_list_faces', 'tflex_list_edges',
+    'tflex_operation_status', 'tflex_operation_reconcile',
+))
+
 ROUND_ENDED_ROUTE_EXAMPLE = {
     'query': 'Призма с круглыми концами и общими касательными вдоль оси Z',
     'feature': 'round_ended_prism',

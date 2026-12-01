@@ -72,6 +72,27 @@ function compare({kind,expected},measurement,faces) {
     match_count:matches.length,...(matches.length===1&&{ref:matches[0].ref})};
 }
 
+function requireBoreExpectationsFromPassport(feature,checks) {
+  const params=feature.parameters??{};
+  const isBore=params.mode?.value==='through'||params.mode?.value==='blind';
+  if (!isBore||params.axis?.value!=='Z') return;
+  const verified=checks?.filter(row=>row.kind==='bore_z')??[];
+  if (checks?.length&&!verified.length) throw Error('MODEL_CHECK_BORE_REQUIRES_AXIS_EVIDENCE: '+feature.id);
+  const dim=key=>params[key]?.unit==='mm'&&Number.isFinite(params[key].value)?params[key].value:undefined;
+  const diameter=dim('diameter'),depth=dim('depth');
+  const worldCoordinates=params.coordinate_basis?.value==='world_xy';
+  const x=worldCoordinates?dim('x'):undefined,y=worldCoordinates?dim('y'):undefined;
+  for (const {expected:e} of verified) {
+    const exact=(value,specified)=>specified===undefined||near(value,specified,1e-6);
+    const through=e.void_below&&e.void_above;
+    const blind=e.void_below!==e.void_above;
+    if (!exact(e.diameter_mm,diameter)||!exact(e.center_xy_mm[0],x)||!exact(e.center_xy_mm[1],y)||
+        !exact(e.z_span_mm[1]-e.z_span_mm[0],depth)||
+        (params.mode.value==='through'?!through:!blind))
+      throw Error('MODEL_CHECK_EXPECTATION_CONFLICTS_WITH_PASSPORT: '+feature.id);
+  }
+}
+
 export async function verifyModelFeatures(args,{readContext,measure,listFaces,readPassport}) {
   const {document_id,expected_revision,drawing_id,passport_revision,required_features,features}=args;
   validateValue(object({document_id:text,expected_revision:{type:'integer',minimum:0}},['document_id','expected_revision']),
@@ -93,6 +114,7 @@ export async function verifyModelFeatures(args,{readContext,measure,listFaces,re
     if (!items.length||!audit.complete_for_listed_features||audit.issues.length||
         record.body.features.some(feature=>!byFeature.has(feature.id)))
       throw Error('MODEL_CHECK_PASSPORT_REQUIREMENTS_INCOMPLETE');
+    for (const feature of record.body.features) requireBoreExpectationsFromPassport(feature,checksById.get(feature.id));
     requirements=Array.from(byFeature,([feature_id,requirement_ids])=>({feature_id,requirement_ids}));
   } else {
     requirements=validateValue(modelVerificationTool.required_features,required_features);

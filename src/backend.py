@@ -11,7 +11,10 @@ import urllib.error
 import winreg
 from pathlib import Path
 
-from api_tool_profiles import COMPACT_SYSTEM, completion_tools, use_compact_api_profile
+from uuid import uuid4
+
+from api_tool_profiles import (COMPACT_SYSTEM, PLATE_BUILD, PLATE_DEFERRED_TOOLS, PLATE_OPERATIONS,
+                               completion_tools, use_compact_api_profile)
 
 ROOT = Path(__file__).resolve().parents[1]
 DATA = Path(os.environ.get('LOCALAPPDATA', str(ROOT))) / 'TflexAssistant'
@@ -172,6 +175,7 @@ class ApiAgent:
         target=('\nЦелевой T-FLEX process_id='+settings['tflex_pid']+
             '. Этот экземпляр закреплён программой.') if settings.get('tflex_pid') else ''
         self.compact_tools = use_compact_api_profile(settings)
+        self.plate_tool_definitions = None
         guidance=getattr(mcp,'mode_instructions','')
         system = COMPACT_SYSTEM if self.compact_tools else SYSTEM
         self.messages = [{'role':'system','content':system+target+('\n'+guidance if guidance else '')}]
@@ -181,6 +185,24 @@ class ApiAgent:
     def close(self):
         if self.mcp and self.owns_mcp: self.mcp.close()
         self.mcp = None
+
+    def plate_tools(self):
+        if self.plate_tool_definitions is not None:
+            return self.plate_tool_definitions
+        result=self.mcp.call('tools/call',{'name':'tflex_describe_operations',
+            'arguments':{'ids':list(PLATE_OPERATIONS)}})
+        descriptions=(result.get('structuredContent') or {}).get('operations',[])
+        definitions={}
+        for item in descriptions:
+            operation=item.get('id')
+            if operation in PLATE_OPERATIONS:
+                definitions['tflex_'+operation]={
+                    'name':'tflex_'+operation,
+                    'description':item['purpose'],
+                    'inputSchema':item['inputSchema'],
+                }
+        self.plate_tool_definitions=definitions
+        return definitions
 
     def run(self, prompt, images, cancelled, *, source_images=None):
         from progress import PASSPORT_SAVE, event, stage_label, safe, tool_failure
@@ -196,14 +218,32 @@ class ApiAgent:
             mime = 'image/jpeg' if path.suffix.lower() in ('.jpg','.jpeg') else 'image/png'
             parts.append({'type':'image_url','image_url':{'url':'data:'+mime+';base64,'+
                 base64.b64encode(path.read_bytes()).decode()}})
+        document=getattr(self.mcp,'document',None)
+        plate_build=(self.compact_tools and not attachments and isinstance(document,dict)
+                     and getattr(self.mcp,'passport_only',False) is not True and bool(PLATE_BUILD.search(prompt)))
+        direct=self.plate_tools() if plate_build else {}
+        if direct:
+            parts[0]['text']+=('\nДля этой плиты начни с tflex_create_block. Используй tflex_create_cylinder '
+                              'и tflex_boolean с type=Subtract для смещённых отверстий. Для кармана вычти '
+                              'прямоугольный резец, нижняя грань которого на отметке дна. '
+                              'Документ, ревизию и UUID для этих трёх вызовов подставляет чат. '
+                              'Ссылки на тела возьми из created_ref и актуального контекста. '
+                              'Проверь геометрию после построения.')
         self.messages.append({'role':'user','content':parts})
         selected_tools = completion_tools(self.mcp.tools, self.compact_tools, prompt=prompt,
             has_attachments=bool(attachments), passport_only=getattr(self.mcp, 'passport_only', False) is True)
-        tools = [{'type':'function','function':{'name':t['name'],
-            'description':t.get('description',''), 'parameters':t['inputSchema']}} for t in selected_tools]
+        plate_mutated=False
         for _ in range(80):
+            offered=selected_tools
+            if direct and not plate_mutated:
+                offered=[entry for entry in offered if entry['name'] not in PLATE_DEFERRED_TOOLS]
+            tools=[{'type':'function','function':{'name':t['name'],
+                'description':t.get('description',''),'parameters':t['inputSchema']}}
+                for t in [*direct.values(),*offered]]
             if cancelled.is_set(): raise RuntimeError('Остановлено перед следующим вызовом')
             body = {'model':self.settings['model'],'messages':self.messages,'tools':tools,'stream':True}
+            if self.settings.get('include_stream_usage') is True:
+                body['stream_options']={'include_usage':True}
             endpoint = completion_endpoint(self.settings)
             headers = {'Content-Type':'application/json'}
             key = self.settings.get('api_key','')
@@ -228,6 +268,18 @@ class ApiAgent:
             for call in calls:
                 name = call['function']['name']
                 args = json.loads(call['function']['arguments'])
+                if direct and not plate_mutated and name in PLATE_DEFERRED_TOOLS:
+                    self.messages.append({'role':'tool','tool_call_id':call['id'],
+                                          'content':'Сначала создай или измени геометрию плиты.'})
+                    continue
+                alias=name in direct
+                if alias:
+                    document=self.mcp.document
+                    if not document or type(document.get('revision')) is not int:
+                        raise RuntimeError('Перед построением выберите целевой документ.')
+                    args={'id':name.removeprefix('tflex_'),'args':args,'operation_id':str(uuid4()),
+                          'document_id':document['document_id'],'expected_revision':document['revision']}
+                    name='tflex_run'
                 tool = next((t for t in self.mcp.tools if t['name']==name),None)
                 if not tool: raise ValueError('Неизвестный инструмент '+name)
                 readonly = tool.get('annotations',{}).get('readOnlyHint',False)
@@ -256,6 +308,12 @@ class ApiAgent:
                     text = tool_payload(result)
                     structured=result.get('structuredContent') or {}
                     ok=not result.get('isError') and structured.get('status','succeeded')=='succeeded'
+                    if direct and name in ('tflex_run','tflex_codemode_execute'):
+                        plate_mutated=True
+                    if alias and ok:
+                        context=structured.get('context') or {}
+                        text=json.dumps({'status':'succeeded','created_ref':structured.get('created_ref'),
+                                         'document':context.get('document')},ensure_ascii=False)
                     self.emit(event('stage_completed',operation_id=call['id'],text=label,success=ok,
                         technical={'tool':name,'status':structured.get('status'),'error':safe(tool_failure(result)) if not ok else None}))
                     pictures = [] if self.settings.get('drawing_text_only') else [

@@ -428,6 +428,23 @@ class GuiTests(unittest.TestCase):
         self.assertFalse(Task('Измени размер отверстия в модели').requests_drawing())
         self.assertFalse(Task('Сделай чертёж по модели и добавь размеры').edits_drawing())
 
+    def test_model_followups_pin_existing_model_without_using_an_open_drawing(self):
+        prior={'document_id':'older-model','revision':2,'has_model':True}
+        updated={**prior,'revision':5}
+        other={'document_id':'other-model','revision':8,'has_model':True}
+        sheet={'document_id':'drawing-only','revision':1,'has_drawing':True,'has_model':False}
+        transport=Mock(document=prior)
+        transport.list_documents.return_value=[updated,sheet,other]
+        transport.bind_document.return_value=updated
+        self.ui.mcp=transport
+        for prompt in ('Углуби карман','Перенеси правое отверстие','Перестрой модель'):
+            with self.subTest(prompt=prompt):
+                task=Task(prompt)
+                self.assertTrue(task.edits_model())
+                self.assertEqual(task.open_source_kind(),'model')
+                self.assertEqual(self.ui.choose_open_source(task,None,Mock()),updated)
+        self.assertFalse(Task('Сделай чертёж по модели и добавь размеры').edits_model())
+
     def test_worker_exit_without_result_restores_dialogue(self):
         task=Task('Построй модель')
         self.ui.tasks[task.id]=task

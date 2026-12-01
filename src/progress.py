@@ -121,6 +121,15 @@ class Task:
             r'|\b(?:доработай|перестрой|исправь|измени)\s+(?:\w+\s+)?черт[её]ж\b'
             r'|\b(?:измени|исправь|удали|перенеси|перемести)\b[^.!?\n]*\bна\s+черт[её]ж[её]\b',request))
 
+    def edits_model(self):
+        if self.requests_drawing():return False
+        request=re.sub(r'\bне\s+\w+', '', self.prompt.lower())
+        return bool(re.search(
+            r'\b(?:переделай|перестрой|доработай|исправь|измени)\s+(?:\w+\s+){0,2}(?:модел[ьи]|детал[ьи])\b'
+            r'|\b(?:углуби|перенеси|сдвинь|перемести|расточи|расширь|измени|исправь|добавь)\s+'
+            r'(?:\w+\s+){0,3}(?:отверсти\w*|карман\w*|паз\w*|расточк\w*|ребр\w*|бобышк\w*|'
+            r'скруглени\w*|фаск\w*|ступен\w*|эскиз\w*|массив\w*)\b',request))
+
     def requests_drawing(self):
         if self.edits_drawing():return True
         request=re.sub(r'\bне\s+\w+', '', self.prompt.lower())
@@ -152,7 +161,7 @@ class Task:
         if re.search(r'\bпо\s+(?:(?:открытой|текущей|этой|закрепл[её]нной)\s+)?(?:модели|детали)\b',request):
             return 'model'
         if self.edits_drawing():return 'drawing'
-        if self.requests_drawing():return 'model'
+        if self.requests_drawing() or self.edits_model():return 'model'
         if re.search(r'\b(?:по\s+нему|открыт\w*\s+черт[её]ж\w*)\b',request):return 'drawing'
         if re.search(r'\b(?:по\s+ней|открыт\w*\s+модел\w*)\b',request):return 'model'
         return None

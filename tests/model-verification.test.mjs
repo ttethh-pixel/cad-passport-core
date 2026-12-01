@@ -63,3 +63,20 @@ test('saved requirements remain visible when the model passes no checks for one 
   await assert.rejects(verifyModelFeatures({...arg,drawing_id:'sheet',passport_revision:3},{...fixture,readPassport:async()=>record}),
     /PASSPORT_REVISION_CHANGED/);
 });
+
+test('saved bore mode and dimensions cannot be replaced by a convenient measured value',async()=>{
+  const {required_features:_,...arg}=request;
+  const record={revision:2,body:{passport:{source_requirements:[{feature_id:'right',id:'bore'}]},
+    features:[{id:'right',parameters:{axis:{value:'Z'},mode:{value:'blind'},diameter:{value:8,unit:'mm'},
+      depth:{value:7,unit:'mm'},coordinate_basis:{value:'world_xy'},x:{value:10,unit:'mm'}}}]},
+    audit:{complete_for_listed_features:true,issues:[]}};
+  const reads={...fixture,readPassport:async()=>record};
+  const report=await verifyModelFeatures({...arg,drawing_id:'sheet',passport_revision:2,features:[features[2]]},
+    {...reads,listFaces:async()=>({status:'succeeded',faces:[bore(10,8,[3,10],false,0)]})});
+  assert.equal(report.all_checks_passed,true);
+  const changeExpected=expected=>({feature_id:'right',checks:[{kind:'bore_z',expected}]});
+  for(const wrong of [hole(10,10,[3,10],false),hole(9,8,[3,10],false),hole(10,8,[2,10],false),hole(10,8,[0,10],true)]){
+    await assert.rejects(verifyModelFeatures({...arg,drawing_id:'sheet',passport_revision:2,
+      features:[changeExpected(wrong)]},reads),/EXPECTATION_CONFLICTS_WITH_PASSPORT/);
+  }
+});

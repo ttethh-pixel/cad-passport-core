@@ -791,7 +791,8 @@ class App(tk.Tk):
         save_candidate=None
         try:
             publish('task_started')
-            use_open_source=task.requests_drawing() or (not images and task.references_open_document())
+            use_open_source=(task.requests_drawing() or (not new_document and task.edits_model())
+                             or (not images and task.references_open_document()))
             self.ensure_mcp(choose_document=not (new_document or use_open_source))
             self.mcp.pdf_output_requested=task.requests_pdf(task.prompt)
             self.mcp.model_feature_reports={}
@@ -848,6 +849,10 @@ class App(tk.Tk):
                     prompt+='\n'+self.open_target_prompt(source)
                     if task.edits_drawing():
                         prompt+='\nДоработай существующий лист в этом документе. Сначала прочитай текущие виды и аннотации.'
+                    elif task.edits_model():
+                        prompt+=('\nИзмени существующую модель в этом документе. Перечитай контекст и проверь принадлежность '
+                                 'геометрии перед правкой. После правки сверяй изменённые и соседние элементы. '
+                                 'Если нет операции, сохраняющей нужные зависимости, сообщи ограничение.')
                     elif task.open_source_kind()=='drawing' and (mode!='API' or not self.settings['drawing_text_only']):
                         rendered=self.open_drawing_images(source,Path(folder),publish)
                         if rendered:
@@ -1112,7 +1117,8 @@ class App(tk.Tk):
         confirmed,candidates=self.source_candidates(documents,kind)
         pinned=self.mcp.document
         lost=pinned and not any(doc['document_id']==pinned['document_id'] for doc in documents)
-        source=next((doc for doc in confirmed if task.edits_drawing() and pinned
+        editing=task.edits_model() or task.edits_drawing()
+        source=next((doc for doc in confirmed if editing and pinned
                      and doc['document_id']==pinned['document_id']),None)
         if source is None and len(confirmed)==len(candidates)==1 and not lost:
             source=confirmed[0]
