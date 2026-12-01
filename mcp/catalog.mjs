@@ -143,6 +143,21 @@ export const operations = [
     diameter_mm:{...positive('Новый диаметр отверстия в мм. Разница с текущим диаметром должна превышать 0.001 мм.'),exclusiveMaximum:40},
     stock_shape:{type:'string',enum:['bushing','plate'],description:'Форма исходной заготовки: bushing по умолчанию, plate — плита 40 × 40 × 20.'}
   },['target_ref','tool_ref','diameter_mm'],[],['TFlex.Model.Model3D.BooleanOperation.FirstOperands','TFlex.Model.Model3D.BooleanOperation.SecondOperands','TFlex.Model.Model3D.BooleanOperation.OperandsArray.Operand.Operation','TFlex.Model.Model3D.Cylinder.Diameter','TFlex.Model.Document.ApplyChanges(Boolean)'],['Только исследовательский режим и тестовый документ текущего сеанса.','Требуется втулка Ø40 × 20 или явно выбранная плита 40 × 40 × 20 с осью Z, центром (0,0,0) и единственным вычитанием цилиндра. Изменение Ø20 → Ø24 у обеих заготовок проверено на T-FLEX 17.1.33.0 в паспортах от 21.11.2026. Возвращает ссылку на существующее вычитание.']),
+  operation('test_resize_pocket_depth','Изменить глубину глухого кармана','test',
+    'Отредактировать глубину существующего прямоугольного кармана в плите с мировой осью Z, сохранив вычитание и соседние отверстия.',
+    {target_ref:{...operationReference,description:'Свежая ссылка на единственный итоговый Subtract.'},
+      tool_ref:{...operationReference,description:'Свежая ссылка на подчинённый блок, вычитающий карман.'},
+      expected_floor_z_mm:{type:'number',description:'Измеренная текущая координата дна по мировой оси Z, мм.'},
+      depth_mm:positive('Новая глубина от верхней плоскости плиты, мм. Дно должно остаться внутри плиты.')},
+    ['target_ref','tool_ref','expected_floor_z_mm','depth_mm'],[{args:{
+      target_ref:{document_id:'fixture',revision:7,kind:'operation',id:7},
+      tool_ref:{document_id:'fixture',revision:7,kind:'operation',id:6},expected_floor_z_mm:7,depth_mm:5}}],
+    ['TFlex.Model.Model3D.Block.ZSize','TFlex.Model.Model3D.Primitive.Symmetry',
+      'TFlex.Model.Model3D.Object3D.Transformations','TFlex.Model.Model3D.TransformationGroupBase.AddMoveTransf'],
+    ['Только собственный тестовый документ в исследовательском режиме.',
+      'Поддерживается цепочка вычитаний, состоящая из прямоугольной заготовки, одного глухого кармана и непересекающихся сквозных отверстий по Z.',
+      'Передайте текущую координату дна и новую глубину. Например, при верхе Z=10 глубина 5 даёт дно Z=5.',
+      'Чертежи, резьбы, параметрические размеры резца и пересекающиеся вырезы требуют отдельного маршрута.']),
   operation('test_resize_fillet','Изменить учебное скругление','test','Изменить постоянный радиус верхнеуровневого скругления в собственном учебном документе.',{target_ref:{...reference,description:'Свежая ссылка на верхнеуровневое скругление собственного учебного документа.'},radius_mm:positive('Новый радиус учебного скругления в миллиметрах.')},['target_ref','radius_mm'],[],['TFlex.Model.Model3D.EdgeBlending.CommonAttrib'],['Вызов MCP временно заблокирован до подтверждения безопасного нативного способа и результата BRep.']),
   operation('create_block','Создать блок или куб','primitive','Создать точный прямоугольный параллелепипед. Для куба задать одинаковые размеры X, Y и Z.',{name,x_mm:positive('Полный размер по X, мм.'),y_mm:positive('Полный размер по Y, мм.'),z_mm:positive('Полный размер по Z, мм.'),center_mm:vector},['x_mm','y_mm','z_mm'],[{args:{x_mm:5,y_mm:5,z_mm:5,center_mm:[0,0,0],name:'Куб 5 мм'}}],['TFlex.Model.Model3D.Block','TFlex.Model.Model3D.Block.XSize','TFlex.Model.Model3D.Block.YSize','TFlex.Model.Model3D.Block.ZSize'],['Положение центра и поведение Symmetry необходимо подтвердить живыми измерениями на целевой версии.']),
   operation('create_cylinder','Создать цилиндр','primitive','Создать точный цилиндр с заданным диаметром, полной высотой, центром и осью.',{name,diameter_mm:positive('Диаметр, мм.'),height_mm:positive('Полная высота, мм.'),center_mm:vector,axis},['diameter_mm','height_mm'],[{args:{diameter_mm:2,height_mm:7,center_mm:[0,0,0],axis:'Z'}}],['TFlex.Model.Model3D.Cylinder','TFlex.Model.Model3D.Cylinder.Diameter','TFlex.Model.Model3D.Cylinder.Height','TFlex.Model.Model3D.TransformationGroup.AddMoveTransf','TFlex.Model.Model3D.TransformationGroup.AddRotateTransf']),
@@ -223,6 +238,7 @@ operations.find(o=>o.id==='create_spiral').status='experimental_unverified';
 operations.find(o=>o.id==='test_resize_cylinder').status='experimental_unverified';
 operations.find(o=>o.id==='test_move_pattern_cutter').status='experimental_unverified';
 operations.find(o=>o.id==='test_resize_through_bore').status='experimental_unverified';
+operations.find(o=>o.id==='test_resize_pocket_depth').status='experimental_unverified';
 operations.find(o=>o.id==='test_resize_fillet').status='experimental_unverified';
 const subsequentSheet=operation('add_subsequent_drawing_sheet','Добавить учебный последующий лист','test',
   'Создать один пустой лист со штатной форматкой последующих листов в текущем собственном тестовом документе.',

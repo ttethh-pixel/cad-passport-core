@@ -316,6 +316,7 @@ async function connect(pid){
     connection.flangeDimensionLayoutDiagnostic=result.flange_dimension_layout_diagnostic===true;
     connection.testResizeThroughBoreCandidate=result.test_resize_through_bore_candidate===true;
     connection.testResizePlateBoreCandidate=result.test_resize_plate_bore_candidate===true;
+    connection.testResizePocketDepthCandidate=result.test_resize_pocket_depth_candidate===true;
     connection.bridgeLoadedPath=result.versions?.bridge_loaded_path;
     try{configureDocsFromConnect(result);}catch{/* Documentation setup cannot fail a native connect. */}
     return result;
@@ -503,6 +504,8 @@ async function run(args,{verifiedSectionChamfer=false}={}){
     if(!connection.roughnessAbsoluteCandidate)
       throw Error('BRIDGE_UPDATE_REQUIRED: installed bridge does not support the absolute roughness candidate');
   }
+  if(args.id==='test_resize_pocket_depth'&&!connection?.testResizePocketDepthCandidate)
+    throw Error('BRIDGE_UPDATE_REQUIRED: installed bridge does not support existing pocket depth edits');
   if(args.id==='test_resize_through_bore'){
     if(!connection)throw Error('NOT_CONNECTED');
     if(!connection.testResizeThroughBoreCandidate)throw Error('BRIDGE_UPDATE_REQUIRED: installed bridge does not support test bushing bore changes');

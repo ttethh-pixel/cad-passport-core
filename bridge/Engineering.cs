@@ -102,7 +102,7 @@ namespace TflexCodexBridge {
         if(S(a,"secret")!=Secret||S(a,"instance_id")!=Instance)throw new InvalidOperationException("INSTANCE_MISMATCH");
         if(owner!=null&&owner!=S(a,"session_id"))throw new InvalidOperationException("SESSION_BUSY");
         owner=S(a,"session_id");if(String.IsNullOrEmpty(owner))throw new ArgumentException("session_id required");
-        return D("status","succeeded","instance_id",Instance,"session_id",owner,"pid",Process.GetCurrentProcess().Id,"documents",ListDocs(),"versions",VersionInfo(),"drawing_end_diameter_candidate",true,"drawing_view_position",true,"drawing_annotations_version",44,"test_resize_through_bore_candidate",true,"test_resize_plate_bore_candidate",true,"drawing_area_geometry_candidate",true,"flange_dimension_layout_diagnostic",true,"technical_annotations_inspection_candidate",true,"roughness_absolute_candidate",true,"subsequent_drawing_sheet_candidate",true);
+        return D("status","succeeded","instance_id",Instance,"session_id",owner,"pid",Process.GetCurrentProcess().Id,"documents",ListDocs(),"versions",VersionInfo(),"drawing_end_diameter_candidate",true,"drawing_view_position",true,"drawing_annotations_version",44,"test_resize_through_bore_candidate",true,"test_resize_plate_bore_candidate",true,"test_resize_pocket_depth_candidate",true,"drawing_area_geometry_candidate",true,"flange_dimension_layout_diagnostic",true,"technical_annotations_inspection_candidate",true,"roughness_absolute_candidate",true,"subsequent_drawing_sheet_candidate",true);
       }
       Auth(a);
       if(rollbackTransaction!=null)throw new InvalidOperationException("NATIVE_TRANSACTION_REENTRANT_CALL");
@@ -378,7 +378,7 @@ namespace TflexCodexBridge {
         case "add_pitch_circle_dimension":case "add_pitch_step_dimension":return "document";
         case "adjust_drawing_linear_offset":case "move_drawing_view":return "document";
         case "create_document":case "open_document":case "save_document":case "save_test_document_copy":case "close_test_document":case "activate_test_document":case "regenerate_document":case "create_flange_drawing":case "regenerate_flange_drawing":case "create_shaft_drawing":case "regenerate_shaft_drawing":case "add_section_linear_dimension":case "add_end_linear_dimension":case "add_section_between_dimension":case "add_end_diameter_dimension":case "add_end_radial_dimension":case "add_end_leader":case "add_section_angular_dimension":case "add_roughness_absolute":case "add_subsequent_drawing_sheet":return "document";
-        case "create_block":case "create_cylinder":case "test_resize_cylinder":case "test_resize_fillet":case "test_resize_through_bore":case "test_move_pattern_cutter":case "create_cone":case "extrude":case "boolean":case "hole":
+        case "create_block":case "create_cylinder":case "test_resize_cylinder":case "test_resize_fillet":case "test_resize_through_bore":case "test_resize_pocket_depth":case "test_move_pattern_cutter":case "create_cone":case "extrude":case "boolean":case "hole":
         case "fillet_edges":case "chamfer_edges":case "create_spiral":
         case "create_sphere":case "create_torus":case "revolve_profile":case "sweep_profile":case "loft_profiles":case "create_helical_sweep":
         case "shell_body":case "cut_by_plane":case "taper_face":case "linear_array":case "mirror_operation":return "solid";
@@ -972,6 +972,7 @@ namespace TflexCodexBridge {
       }
       var adjustment=operation=="adjust_drawing_linear_offset"?DrawingLinearAdjustmentTarget(d,args):null;
       var viewMove=operation=="move_drawing_view"?PrepareDrawingViewMove(d,args,row):null;
+      var pocketDepth=operation=="test_resize_pocket_depth"?PreparePocketDepth(d,args,row):null;
       ModelFace nativeThreadFace=null;
       if(operation=="test_add_native_metric_thread") {
         string creator;
@@ -1089,6 +1090,8 @@ namespace TflexCodexBridge {
           }
           if(testBoreStock!=null)
             rollbackBindings.Add(new RollbackBinding {Reference=Ref(testBoreStock,"operation"),Object=testBoreStock,Measure=true});
+          if(pocketDepth!=null)
+            rollbackBindings.Add(new RollbackBinding {Reference=Ref(pocketDepth.Stock,"operation"),Object=pocketDepth.Stock,Measure=true});
           // Preserve object identity even for unselected context entries; matching IDs alone cannot prove restoration.
           var contextObjects=Document3D.GetOperations(d).Cast<ModelObject>().Concat(Document3D.GetProfiles(d)).Concat(Document3D.GetNodes3D(d)).Concat(Document3D.GetWorkplanes(d)).Concat(Document3D.GetPaths3D(d)).Concat(Document3D.GetLCSs(d));
           foreach(var value in contextObjects)rollbackBindings.Add(new RollbackBinding {Reference=Ref(value,ReferenceKind(value)),Object=value,Measure=false});
@@ -1198,6 +1201,8 @@ namespace TflexCodexBridge {
              Record(row);
              created=testBore;
            }
+           else if(pocketDepth!=null)
+            created=ApplyPocketDepth(pocketDepth,row);
            else
             created=Build(d,operation,args,out generatedTool);
           // TFlexAPI.xml: Document.EndChanges closes the change block and returns the apply result.
@@ -1206,6 +1211,14 @@ namespace TflexCodexBridge {
           committed=true;endChangesUnconfirmed=false;Touch(d);transaction.NativePhase=null;
         }
         row["status"]="succeeded";row["document_after"]=DocInfo(d);row["context"]=Context();row["before"]=before;row["measurement"]=Measure(d,null);
+        if(pocketDepth!=null) {
+          try {VerifyPocketDepth(pocketDepth,row,true);}
+          catch(Exception error) {
+            ((Dictionary<string,object>)row["pocket_depth_evidence"])["verified"]=false;
+            row["status"]="verification_failed";row["error_code"]="POCKET_DEPTH_AFTER_COMMIT_UNCONFIRMED";
+            row["pocket_depth_error"]=error.Message;
+          }
+        }
         if(viewMove!=null) {
           try {VerifyDrawingViewMove(viewMove,row,true);}
           catch(Exception error) {
@@ -1500,6 +1513,11 @@ namespace TflexCodexBridge {
         evidence["verified"]=(bool)evidence["verified"]&&(bool)resultMeasurement["valid"];
         if(!(bool)evidence["verified"]) {
           row["status"]="verification_failed";row["geometry_error"]="Result does not satisfy its declared geometry kind; model may have changed. Do not repeat blindly.";
+        }
+        if(pocketDepth!=null) {
+          var depthEvidence=(Dictionary<string,object>)row["pocket_depth_evidence"];
+          evidence["pocket_depth"]=depthEvidence;
+          evidence["verified"]=(bool)evidence["verified"]&&(bool)depthEvidence["verified"];
         }
         if(viewMove!=null) {
           var moveEvidence=(Dictionary<string,object>)row["drawing_view_move_evidence"];
