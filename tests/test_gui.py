@@ -237,6 +237,47 @@ class GuiTests(unittest.TestCase):
         self.assertEqual(self.ui.settings['mcp_mode'],'Codemode')
         self.assertEqual(self.ui.mode.get(),'Codex')
 
+    def test_local_qwen_api_preset_uses_text_only_and_keeps_protected_manual_values(self):
+        self.ui.mode.set('API')
+        self.ui.settings.update(url='https://provider.example/v1',model='vision',api_key='manual-secret')
+        self.ui.open_settings()
+        self.ui.update()
+        panel=self.ui.connection_panel
+        api=panel.nametowidget('api')
+        profile=api.nametowidget('api_profile').winfo_children()[-1]
+        key=api.nametowidget('api_key').winfo_children()[-1]
+        profile.set(module.API_LOCAL_QWEN)
+        profile.event_generate('<<ComboboxSelected>>')
+        self.assertEqual(api.nametowidget('url').winfo_children()[-1].get(),'http://127.0.0.1:11434/v1')
+        self.assertEqual(api.nametowidget('model').winfo_children()[-1].get(),'qwen2.5-coder:latest')
+        self.assertEqual(key.get(),'')
+        profile.set(module.API_CUSTOM)
+        profile.event_generate('<<ComboboxSelected>>')
+        self.assertEqual(key.get(),'manual-secret')
+        profile.set(module.API_LOCAL_QWEN)
+        profile.event_generate('<<ComboboxSelected>>')
+        save=next(widget for widget in panel.winfo_children() if isinstance(widget,module.RoundButton))
+        with patch.object(module,'secret',return_value='protected-manual') as protect, \
+             patch.object(self.ui,'apply_connection_settings',side_effect=self.ui.settings.update):
+            save.invoke()
+        protect.assert_called_once_with('manual-secret')
+        saved=json.loads((Path(self.temp.name)/'settings.json').read_text(encoding='utf-8'))
+        self.assertTrue(saved['drawing_text_only'])
+        self.assertTrue(saved['include_stream_usage'])
+        self.assertEqual(saved['protected_key'],'')
+        self.assertEqual(saved['api_manual']['protected_key'],'protected-manual')
+        self.assertNotIn('manual-secret',json.dumps(saved))
+        self.ui.open_settings()
+        self.ui.update()
+        api=self.ui.connection_panel.nametowidget('api')
+        profile=api.nametowidget('api_profile').winfo_children()[-1]
+        self.assertEqual(profile.get(),module.API_LOCAL_QWEN)
+        with patch.object(module,'secret',return_value='manual-secret') as unprotect:
+            profile.set(module.API_CUSTOM)
+            profile.event_generate('<<ComboboxSelected>>')
+        unprotect.assert_called_once_with('protected-manual',True)
+        self.assertEqual(api.nametowidget('model').winfo_children()[-1].get(),'vision')
+
     def test_connection_settings_hide_other_provider_and_keep_its_values(self):
         self.ui.settings.update(codex='codex-fixture.exe',codex_model='codex-fixture',
                                 api_key='fixture-key',drawing_text_only=True)
@@ -257,8 +298,8 @@ class GuiTests(unittest.TestCase):
         self.ui.update()
         self.assertTrue(api.winfo_ismapped())
         self.assertFalse(codex.winfo_ismapped())
-        self.assertEqual([widget.winfo_name() for widget in api.winfo_children()[:3]],
-                         ['url','model','api_key'])
+        self.assertEqual([widget.winfo_name() for widget in api.winfo_children()[:4]],
+                         ['api_profile','url','model','api_key'])
         panel.nametowidget('show_advanced').invoke()
         self.ui.update()
         self.assertTrue(advanced.winfo_ismapped())

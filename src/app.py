@@ -22,6 +22,9 @@ from chat_ui import (PALETTES, AttachmentPreview, RoundButton, Card, Transcript,
 import time
 
 APPROVAL_MODES = ('Разрешить все','Спрашивать подтверждение')
+API_CUSTOM = 'Вручную'
+API_LOCAL_QWEN = 'Локальный Qwen 2.5 (Ollama)'
+LOCAL_QWEN_SETTINGS = {'url':'http://127.0.0.1:11434/v1','model':'qwen2.5-coder:latest','api_key':''}
 
 DEFAULT = {
  'mode':'Codex','url':'https://api.openai.com/v1','model':'','api_key':'',
@@ -707,7 +710,7 @@ class App(tk.Tk):
             if transport:self.release_resources()
             elif before.get('codex_model')!=self.settings.get('codex_model') and self.codex:
                 self.codex.settings=dict(self.settings);self.codex.new_chat()
-            if any(before.get(k)!=self.settings.get(k) for k in ('url','model','api_key','drawing_text_only')) and self.agent:
+            if any(before.get(k)!=self.settings.get(k) for k in ('url','model','api_key','drawing_text_only','include_stream_usage')) and self.agent:
                 self.agent.close();self.agent=None
             self.prepare()
         self.background(change,'Проверяю сохранённое подключение…')
@@ -1307,6 +1310,18 @@ class App(tk.Tk):
             fields[key]=tk.StringVar(value=self.settings[key])
             return row
 
+        api_group=groups['API']
+        is_local_qwen=self.settings.get('api_profile')=='ollama_qwen25'
+        profile=tk.StringVar(value=API_LOCAL_QWEN if is_local_qwen else API_CUSTOM)
+        profile_row=ttk.Frame(api_group,name='api_profile')
+        profile_row.pack(fill='x',pady=(0,8))
+        ttk.Label(profile_row,text='Подключение API').pack(anchor='w',pady=(0,2))
+        profile_box=ttk.Combobox(profile_row,textvariable=profile,values=(API_CUSTOM,API_LOCAL_QWEN),
+                                 state='readonly',width=28)
+        profile_box.pack(anchor='w')
+        manual_api=None
+        selected_profile=profile.get()
+
         for group,keys in ((groups['API'],('url','model','api_key')),
                            (groups['Codex'],('codex',)),(advanced,('node','tflex_pid'))):
             for key in keys:
@@ -1349,8 +1364,41 @@ class App(tk.Tk):
         ttk.Label(codex_group,text='Используется вход в аккаунт Codex CLI.',wraplength=410).pack(anchor='w',pady=(0,6))
 
         text_only=tk.BooleanVar(value=self.settings['drawing_text_only'])
-        ttk.Checkbutton(groups['API'],text='Текстовый паспорт для модели без поддержки изображений',
-                        variable=text_only).pack(anchor='w',pady=(2,6))
+        text_only_check=ttk.Checkbutton(api_group,text='Текстовый паспорт для модели без поддержки изображений',
+                                        variable=text_only)
+        text_only_check.pack(anchor='w',pady=(2,6))
+
+        def refresh_api_profile():
+            local=profile.get()==API_LOCAL_QWEN
+            for key in LOCAL_QWEN_SETTINGS:
+                entries[key].configure(state='readonly' if local else 'normal')
+            text_only_check.configure(state='disabled' if local else 'normal')
+
+        def api_profile_changed(_event):
+            nonlocal manual_api,selected_profile
+            choice=profile.get()
+            if choice==selected_profile:return
+            if choice==API_LOCAL_QWEN:
+                manual_api={key:fields[key].get() for key in LOCAL_QWEN_SETTINGS}
+                manual_api['drawing_text_only']=text_only.get()
+                for key,value in LOCAL_QWEN_SETTINGS.items():fields[key].set(value)
+                text_only.set(True)
+            else:
+                if manual_api is None:
+                    saved=self.settings.get('api_manual') or {}
+                    manual_api={key:saved.get(key,DEFAULT[key]) for key in LOCAL_QWEN_SETTINGS}
+                    manual_api['drawing_text_only']=saved.get('drawing_text_only',False)
+                    if saved.get('protected_key'):
+                        try:manual_api['api_key']=secret(saved['protected_key'],True)
+                        except Exception:
+                            messagebox.showerror('Подключение','Введите ключ ручного подключения заново.',parent=self)
+                for key in LOCAL_QWEN_SETTINGS:fields[key].set(manual_api[key])
+                text_only.set(manual_api['drawing_text_only'])
+            selected_profile=choice
+            refresh_api_profile()
+
+        profile_box.bind('<<ComboboxSelected>>',api_profile_changed)
+        refresh_api_profile()
 
         show_advanced=tk.BooleanVar(value=False)
 
@@ -1385,6 +1433,14 @@ class App(tk.Tk):
                 values['node']=resolve_node_executable(values['node'])
                 if provider=='Codex':values['codex']=resolve_codex_executable(values['codex'])
                 values['drawing_text_only']=text_only.get()
+                local=profile.get()==API_LOCAL_QWEN
+                values['api_profile']='ollama_qwen25' if local else 'manual'
+                values['include_stream_usage']=local
+                if local and manual_api is not None:
+                    backup=dict(manual_api)
+                    key=backup.pop('api_key')
+                    backup['protected_key']=secret(key) if key else ''
+                    values['api_manual']=backup
                 if self.bound_pid:values['tflex_pid']=self.bound_pid
                 data=dict(self.settings,**values);data['mode']=provider
                 key=data.pop('api_key');data['protected_key']=secret(key) if key else ''
