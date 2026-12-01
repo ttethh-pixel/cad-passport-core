@@ -27,6 +27,10 @@ internal static class NativeSetupTests
         string root = Path.GetFullPath(args[0]), package = Path.GetFullPath(args[1]);
         Require(root.IndexOf(@"\test-artifacts\", StringComparison.OrdinalIgnoreCase) >= 0, "Isolated CAD only.");
         Require(NativeSetup.ValidCad(root), "T-FLEX 17 x64 was not detected.");
+        string nodeArgs = NativeSetup.NodeInstallArguments(package);
+        Require(nodeArgs.Contains("/quiet /norestart ADDLOCAL=NodeRuntime NATIVETOOLSCHECKBOX=0"), "Node MSI would permit optional tool installation.");
+        Require(nodeArgs.StartsWith("/i \"" + Path.Combine(package, @"runtime\node-x64.msi") + "\" ", StringComparison.Ordinal),
+            "The Node MSI path is not passed as one quoted argument.");
         NativeSetup.VerifyPackage(package);
         NativeSetup.EnsureNode(package);
         string ini = NativeSetup.IniPath(root);

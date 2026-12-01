@@ -8,8 +8,9 @@ import threading
 import time
 import urllib.request
 import urllib.error
-import winreg
 from pathlib import Path
+
+from runtime_executables import installed_node, resolve_node_executable
 
 from uuid import uuid4
 
@@ -19,26 +20,6 @@ from api_tool_profiles import (COMPACT_SYSTEM, PLATE_BUILD, PLATE_DEFERRED_TOOLS
 ROOT = Path(__file__).resolve().parents[1]
 DATA = Path(os.environ.get('LOCALAPPDATA', str(ROOT))) / 'TflexAssistant'
 DATA.mkdir(parents=True, exist_ok=True)
-
-
-def installed_node():
-    # The CAD process may have inherited PATH before Node.js was installed.
-    try:
-        with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, r'SOFTWARE\Node.js', 0,
-                            winreg.KEY_READ | winreg.KEY_WOW64_64KEY) as key:
-            directory, _ = winreg.QueryValueEx(key, 'InstallPath')
-            candidate = Path(os.path.expandvars(directory)) / 'node.exe'
-            if candidate.is_file():
-                return str(candidate)
-    except OSError:
-        pass
-    for name in ('ProgramW6432', 'ProgramFiles'):
-        if os.environ.get(name):
-            candidate = Path(os.environ[name]) / 'nodejs' / 'node.exe'
-            if candidate.is_file():
-                return str(candidate)
-    from shutil import which
-    return which('node.exe') or 'node'
 
 
 def completion_endpoint(settings):
@@ -102,9 +83,10 @@ class Mcp:
     def __init__(self, settings):
         env=dict(os.environ)
         env['TFLEX_PID']=str(settings['tflex_pid'])
-        self.proc=subprocess.Popen([settings.get('node') or settings.get('host') or 'node',str(ROOT/'mcp'/'engineer-server.mjs')],
+        executable = resolve_node_executable(settings.get('node') or settings.get('host'))
+        self.proc=subprocess.Popen([executable,str(ROOT/'mcp'/'engineer-server.mjs')],
             stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.PIPE,
-            encoding='utf-8',env=env,creationflags=subprocess.CREATE_NO_WINDOW)
+            encoding='utf-8',env=env,shell=False,creationflags=subprocess.CREATE_NO_WINDOW)
         self.counter=0;self.pending={};self.guard=threading.RLock();self.writer=threading.Lock();self.dead=False
         threading.Thread(target=self.read,daemon=True).start()
         threading.Thread(target=drain,args=(self.proc.stderr,),daemon=True).start()

@@ -95,6 +95,12 @@ internal static class InstallBootstrap
                     string target = Path.GetFullPath(Path.Combine(prefix, entry.FullName));
                     if (!target.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
                         throw new IOException("Setup contains a path outside its destination.");
+                    string extension = Path.GetExtension(entry.Name);
+                    if (String.Equals(extension, ".cmd", StringComparison.OrdinalIgnoreCase) ||
+                        String.Equals(extension, ".bat", StringComparison.OrdinalIgnoreCase) ||
+                        String.Equals(extension, ".ps1", StringComparison.OrdinalIgnoreCase) ||
+                        String.Equals(extension, ".psm1", StringComparison.OrdinalIgnoreCase))
+                        throw new IOException("Пакет содержит командный скрипт: " + entry.Name);
                     if (entry.Name.Length == 0)
                     {
                         Directory.CreateDirectory(target);

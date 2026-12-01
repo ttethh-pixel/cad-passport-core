@@ -8,6 +8,7 @@ import time
 import tomllib
 import re
 from pathlib import Path
+from runtime_executables import resolve_codex_executable
 from progress import PASSPORT_SAVE, event, stage_label, safe, tool_failure
 
 
@@ -116,7 +117,7 @@ class CodexSession:
         from backend import ROOT,DATA,drain
         env=dict(os.environ)
         env.setdefault('CODEX_HOME',str(Path.home()/'.codex'))
-        command=[self.settings['codex'],'app-server','--listen','stdio://']
+        command=[resolve_codex_executable(self.settings.get('codex')),'app-server','--listen','stdio://']
         overrides={'model_reasoning_effort':'medium',**inherited_mcp_overrides(env['CODEX_HOME'])}
         if self.mcp:
             port=str(self.mcp.start_bridge())
@@ -130,7 +131,7 @@ class CodexSession:
         for key,value in overrides.items():command+=['-c',key+'='+json.dumps(value)]
         self.dead=False
         self.proc=self.factory(command,stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.PIPE,
-            text=True,encoding='utf-8',env=env,creationflags=subprocess.CREATE_NO_WINDOW)
+            text=True,encoding='utf-8',env=env,shell=False,creationflags=subprocess.CREATE_NO_WINDOW)
         threading.Thread(target=self._reader,daemon=True).start()
         # Do not persist raw stderr: it may contain provider URLs, keys or payloads.
         threading.Thread(target=drain,args=(self.proc.stderr,),daemon=True).start()

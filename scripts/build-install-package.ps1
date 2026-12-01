@@ -16,14 +16,14 @@ if ((Test-Path -LiteralPath $zip) -or (Test-Path -LiteralPath "$zip.sha256")) { 
 $stage = Join-Path $parent ('package-' + [guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $stage | Out-Null
 foreach ($entry in @('src','mcp','catalog','docs','examples','tasks','scripts','tests','python')) {
-    robocopy.exe (Join-Path $root $entry) (Join-Path $stage $entry) /E /XD __pycache__ node_modules .runtime .git /XF *.pyc *.ps1 *.cmd *.bat /NJH /NJS /NFL /NDL /NP | Out-Null
+    robocopy.exe (Join-Path $root $entry) (Join-Path $stage $entry) /E /XD __pycache__ node_modules .runtime .git /XF *.pyc *.ps1 *.psm1 *.cmd *.bat /NJH /NJS /NFL /NDL /NP | Out-Null
     if ($LASTEXITCODE -ge 8) { throw "Cannot stage $entry (robocopy $LASTEXITCODE)." }
 }
 foreach ($entry in @('LICENSE','README.md','START-HERE.md','AGENTS.md')) {
     Copy-Item -LiteralPath (Join-Path $root $entry) -Destination $stage
 }
 $bridgeStage = Join-Path $stage 'bridge'
-robocopy.exe (Join-Path $root 'bridge') $bridgeStage /E /XD bin obj /NJH /NJS /NFL /NDL /NP | Out-Null
+robocopy.exe (Join-Path $root 'bridge') $bridgeStage /E /XD bin obj /XF *.ps1 *.psm1 *.cmd *.bat /NJH /NJS /NFL /NDL /NP | Out-Null
 if ($LASTEXITCODE -ge 8) { throw "Cannot stage bridge source (robocopy $LASTEXITCODE)." }
 $release = Join-Path $bridgeStage 'Bin\Release'
 $runtime = Join-Path $stage 'runtime'

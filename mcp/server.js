@@ -1,14 +1,11 @@
 #!/usr/bin/env node
 import { spawn } from "node:child_process";
-import { randomUUID } from "node:crypto";
-import { mkdir, writeFile } from "node:fs/promises";
+import { once } from "node:events";
 import path from "node:path";
-import os from "node:os";
 import { recipeTools, buildRecipeBridgeCall } from "./tflex-recipes.js";
 import { docsTools, callDocsTool } from "./tflex-docs.js";
 
 const BRIDGE_URL = process.env.TFLEX_BRIDGE_URL || "http://127.0.0.1:38517/command";
-const TMP_DIR = process.env.TFLEX_MCP_TMP || path.join(os.tmpdir(), "tflex-codex");
 
 const tools = [
   {
@@ -153,76 +150,6 @@ const tools = [
       required: ["format", "path"]
     }
   },
-  {
-    name: "gui_list_windows",
-    description: "List visible Windows desktop windows, including T-FLEX windows.",
-    inputSchema: { type: "object", properties: {} }
-  },
-  {
-    name: "gui_focus_window",
-    description: "Bring a window to foreground by title substring or process name.",
-    inputSchema: {
-      type: "object",
-      properties: {
-        title: { type: "string" },
-        process: { type: "string" }
-      }
-    }
-  },
-  {
-    name: "gui_screenshot_window",
-    description: "Save a screenshot of a window and return the PNG path.",
-    inputSchema: {
-      type: "object",
-      properties: {
-        title: { type: "string" },
-        process: { type: "string" },
-        outputPath: { type: "string" }
-      }
-    }
-  },
-  {
-    name: "gui_click",
-    description: "Click at absolute screen coordinates or relative coordinates inside a matched window.",
-    inputSchema: {
-      type: "object",
-      properties: {
-        title: { type: "string" },
-        process: { type: "string" },
-        x: { type: "number" },
-        y: { type: "number" },
-        relative: { type: "boolean", default: true },
-        button: { type: "string", enum: ["left", "right"], default: "left" }
-      },
-      required: ["x", "y"]
-    }
-  },
-  {
-    name: "gui_hotkey",
-    description: "Send a Windows Forms SendKeys chord to a matched window, for example ^o, ^s, {ENTER}.",
-    inputSchema: {
-      type: "object",
-      properties: {
-        title: { type: "string" },
-        process: { type: "string" },
-        keys: { type: "string" }
-      },
-      required: ["keys"]
-    }
-  },
-  {
-    name: "gui_type_text",
-    description: "Type plain text into a matched window.",
-    inputSchema: {
-      type: "object",
-      properties: {
-        title: { type: "string" },
-        process: { type: "string" },
-        text: { type: "string" }
-      },
-      required: ["text"]
-    }
-  },
   ...docsTools,
   ...recipeTools
 ];
@@ -332,18 +259,6 @@ async function callTool(name, args) {
       return callBridge("save_as", args);
     case "tflex_export":
       return callBridge("export", args);
-    case "gui_list_windows":
-      return runGuiScript("list_windows", args);
-    case "gui_focus_window":
-      return runGuiScript("focus_window", args);
-    case "gui_screenshot_window":
-      return runGuiScript("screenshot_window", args);
-    case "gui_click":
-      return runGuiScript("click", args);
-    case "gui_hotkey":
-      return runGuiScript("hotkey", args);
-    case "gui_type_text":
-      return runGuiScript("type_text", args);
     default:
       {
         const recipe = buildRecipeBridgeCall(name, args);
@@ -379,58 +294,22 @@ async function callBridge(command, args) {
   }
 }
 
-function launchTflex(args) {
+async function launchTflex(args) {
   const exePath = args.exePath || process.env.TFLEX_EXE_PATH || "C:\\Program Files\\T-FLEX CAD 17\\Program\\TFlexCad.exe";
+  if (typeof exePath !== "string" || !/^[a-z]:[\\/]/i.test(exePath) ||
+      path.win32.basename(exePath).toLowerCase() !== "tflexcad.exe") {
+    throw new Error("Provide an absolute local path to TFlexCad.exe.");
+  }
   const launchArgs = args.documentPath ? [args.documentPath] : [];
   const child = spawn(exePath, launchArgs, {
     detached: true,
     stdio: "ignore",
-    windowsHide: false
+    windowsHide: false,
+    shell: false
   });
+  await once(child, "spawn");
   child.unref();
   return { ok: true, exePath, args: launchArgs, pid: child.pid };
-}
-
-async function runGuiScript(action, args) {
-  await mkdir(TMP_DIR, { recursive: true });
-  if (action === "screenshot_window" && !args.outputPath) {
-    args.outputPath = path.join(TMP_DIR, `window-${Date.now()}-${randomUUID()}.png`);
-  }
-  const encodedArgs = Buffer.from(JSON.stringify({ action, args }), "utf8").toString("base64");
-  const script = guiPowerShellScript(encodedArgs);
-  const encodedCommand = Buffer.from(script, "utf16le").toString("base64");
-  const output = await runProcess("powershell.exe", [
-    "-NoProfile",
-    "-ExecutionPolicy",
-    "Bypass",
-    "-EncodedCommand",
-    encodedCommand
-  ]);
-  try {
-    return JSON.parse(output.stdout.trim());
-  } catch {
-    return { stdout: output.stdout, stderr: output.stderr, exitCode: output.exitCode };
-  }
-}
-
-function runProcess(command, args) {
-  return new Promise((resolve, reject) => {
-    const child = spawn(command, args, { windowsHide: true });
-    let stdout = "";
-    let stderr = "";
-    const timer = setTimeout(() => { child.kill(); reject(new Error(`${command} timed out`)); }, 15000);
-    child.stdout.on("data", (chunk) => (stdout += chunk));
-    child.stderr.on("data", (chunk) => (stderr += chunk));
-    child.on("error", (error) => { clearTimeout(timer); reject(error); });
-    child.on("close", (exitCode) => {
-      clearTimeout(timer);
-      if (exitCode !== 0) {
-        reject(new Error(`${command} exited ${exitCode}\n${stderr}\n${stdout}`));
-      } else {
-        resolve({ stdout, stderr, exitCode });
-      }
-    });
-  });
 }
 
 function sendResult(id, result) {
@@ -454,153 +333,4 @@ function send(payload) {
 
 function stringify(value) {
   return JSON.stringify(value, null, 2);
-}
-
-function guiPowerShellScript(encodedArgs) {
-  return `
-$ErrorActionPreference = "Stop"
-[Console]::OutputEncoding = [Text.Encoding]::UTF8
-$payload = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String("${encodedArgs}")) | ConvertFrom-Json
-Add-Type -AssemblyName System.Windows.Forms
-Add-Type -AssemblyName System.Drawing
-Add-Type @"
-using System;
-using System.Text;
-using System.Runtime.InteropServices;
-public static class Win32 {
-  public delegate bool EnumWindowsProc(IntPtr hWnd, IntPtr lParam);
-  [StructLayout(LayoutKind.Sequential)] public struct RECT { public int Left; public int Top; public int Right; public int Bottom; }
-  [DllImport("user32.dll")] public static extern bool EnumWindows(EnumWindowsProc lpEnumFunc, IntPtr lParam);
-  [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr hWnd);
-  [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern int GetWindowText(IntPtr hWnd, StringBuilder text, int count);
-  [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint processId);
-  [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr hWnd, out RECT rect);
-  [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr hWnd);
-  [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
-  [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
-  [DllImport("user32.dll")] public static extern void mouse_event(uint dwFlags, uint dx, uint dy, uint dwData, UIntPtr dwExtraInfo);
-}
-"@
-function Get-Windows {
-  $items = New-Object System.Collections.ArrayList
-  $callback = [Win32+EnumWindowsProc]{
-    param([IntPtr]$hWnd, [IntPtr]$lParam)
-    if ([Win32]::IsWindowVisible($hWnd)) {
-      $sb = New-Object System.Text.StringBuilder 1024
-      [void][Win32]::GetWindowText($hWnd, $sb, $sb.Capacity)
-      $title = $sb.ToString()
-      if ($title.Length -gt 0) {
-        $pidValue = [uint32]0
-        [void][Win32]::GetWindowThreadProcessId($hWnd, [ref]$pidValue)
-        $procName = ""
-        try { $procName = (Get-Process -Id $pidValue -ErrorAction Stop).ProcessName } catch {}
-        $rect = New-Object Win32+RECT
-        [void][Win32]::GetWindowRect($hWnd, [ref]$rect)
-        [void]$items.Add([pscustomobject]@{
-          hwnd = $hWnd.ToInt64()
-          title = $title
-          process = $procName
-          pid = $pidValue
-          left = $rect.Left
-          top = $rect.Top
-          right = $rect.Right
-          bottom = $rect.Bottom
-          width = $rect.Right - $rect.Left
-          height = $rect.Bottom - $rect.Top
-        })
-      }
-    }
-    return $true
-  }
-  [void][Win32]::EnumWindows($callback, [IntPtr]::Zero)
-  return $items
-}
-function Find-Window($args) {
-  $windows = Get-Windows
-  if ($args.title) {
-    $match = $windows | Where-Object { $_.title -like "*$($args.title)*" } | Select-Object -First 1
-    if ($match) { return $match }
-  }
-  if ($args.process) {
-    $match = $windows | Where-Object { $_.process -like "*$($args.process)*" } | Select-Object -First 1
-    if ($match) { return $match }
-  }
-  $match = $windows | Where-Object { $_.title -like "*T-FLEX*" -or $_.process -like "*TFlex*" -or $_.process -like "*T-FLEX*" } | Select-Object -First 1
-  if ($match) { return $match }
-  throw "Window not found"
-}
-function Focus-Window($window) {
-  $hwnd = [IntPtr]::new([int64]$window.hwnd)
-  [void][Win32]::ShowWindow($hwnd, 5)
-  Start-Sleep -Milliseconds 100
-  [void][Win32]::SetForegroundWindow($hwnd)
-  Start-Sleep -Milliseconds 150
-}
-try {
-  $action = [string]$payload.action
-  $args = $payload.args
-  switch ($action) {
-    "list_windows" {
-      $result = @{ ok = $true; windows = @(Get-Windows) }
-    }
-    "focus_window" {
-      $w = Find-Window $args
-      Focus-Window $w
-      $result = @{ ok = $true; window = $w }
-    }
-    "screenshot_window" {
-      $w = Find-Window $args
-      $bmp = New-Object Drawing.Bitmap $w.width, $w.height
-      $graphics = [Drawing.Graphics]::FromImage($bmp)
-      $graphics.CopyFromScreen($w.left, $w.top, 0, 0, [Drawing.Size]::new($w.width, $w.height))
-      $out = [string]$args.outputPath
-      $dir = [IO.Path]::GetDirectoryName($out)
-      if ($dir) { [IO.Directory]::CreateDirectory($dir) | Out-Null }
-      $bmp.Save($out, [Drawing.Imaging.ImageFormat]::Png)
-      $graphics.Dispose()
-      $bmp.Dispose()
-      $result = @{ ok = $true; path = $out; window = $w }
-    }
-    "click" {
-      $x = [int]$args.x
-      $y = [int]$args.y
-      $w = $null
-      if ($args.title -or $args.process -or $args.relative -ne $false) {
-        $w = Find-Window $args
-        Focus-Window $w
-        if ($args.relative -ne $false) {
-          $x = $w.left + $x
-          $y = $w.top + $y
-        }
-      }
-      [void][Win32]::SetCursorPos($x, $y)
-      Start-Sleep -Milliseconds 50
-      if ([string]$args.button -eq "right") {
-        [Win32]::mouse_event(0x0008, 0, 0, 0, [UIntPtr]::Zero)
-        [Win32]::mouse_event(0x0010, 0, 0, 0, [UIntPtr]::Zero)
-      } else {
-        [Win32]::mouse_event(0x0002, 0, 0, 0, [UIntPtr]::Zero)
-        [Win32]::mouse_event(0x0004, 0, 0, 0, [UIntPtr]::Zero)
-      }
-      $result = @{ ok = $true; x = $x; y = $y; window = $w }
-    }
-    "hotkey" {
-      $w = Find-Window $args
-      Focus-Window $w
-      [System.Windows.Forms.SendKeys]::SendWait([string]$args.keys)
-      $result = @{ ok = $true; window = $w; keys = [string]$args.keys }
-    }
-    "type_text" {
-      $w = Find-Window $args
-      Focus-Window $w
-      [System.Windows.Forms.SendKeys]::SendWait([string]$args.text)
-      $result = @{ ok = $true; window = $w; textLength = ([string]$args.text).Length }
-    }
-    default { throw "Unknown GUI action: $action" }
-  }
-  $result | ConvertTo-Json -Depth 8 -Compress
-} catch {
-  @{ ok = $false; error = $_.Exception.Message } | ConvertTo-Json -Depth 4 -Compress
-}
-`;
 }

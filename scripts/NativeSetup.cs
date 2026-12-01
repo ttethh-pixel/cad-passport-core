@@ -166,12 +166,20 @@ internal static class NativeSetup
         return false;
     }
 
+    internal static string NodeInstallArguments(string package)
+    {
+        // The signed Node MSI exposes NodeRuntime and launches InstallToolsBat
+        // only through the optional NativeTools UI action.
+        return "/i \"" + Path.Combine(package, @"runtime\node-x64.msi") +
+            "\" /quiet /norestart ADDLOCAL=NodeRuntime NATIVETOOLSCHECKBOX=0";
+    }
+
     internal static void EnsureNode(string package)
     {
         if (FindNode()) return;
         // The signed MSI is verified at package build; VerifyPackage checks its embedded manifest hash before use.
         var info = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "msiexec.exe"),
-            "/i \"" + Path.Combine(package, @"runtime\node-x64.msi") + "\" /quiet /norestart")
+            NodeInstallArguments(package))
             { UseShellExecute = false, CreateNoWindow = true };
         using (var process = Process.Start(info))
         {

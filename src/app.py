@@ -4,7 +4,6 @@ import queue
 import re
 import sys
 import uuid
-from shutil import which
 import threading
 from tempfile import TemporaryDirectory
 import tkinter as tk
@@ -14,6 +13,7 @@ from PIL import ImageGrab
 from backend import ApiAgent, DATA, ROOT, check_api_connection, installed_node, secret
 from bound_mcp import BoundMcp, TargetProcess, checked, payload, CODEMODE_DRAWING
 from codex_session import CodexSession
+from runtime_executables import installed_codex, resolve_codex_executable, resolve_node_executable
 from drawing_input import ASSUMPTION_GUIDANCE, permits_assumptions, prepare_drawing_input
 from passport_recipe import PASSPORT_GUIDANCE, run_passport_recipe
 from progress import Task, asks_for_document, clarification, event, stage_label, safe, tool_failure
@@ -25,15 +25,12 @@ APPROVAL_MODES = ('Разрешить все','Спрашивать подтве
 
 DEFAULT = {
  'mode':'Codex','url':'https://api.openai.com/v1','model':'','api_key':'',
- 'node':installed_node(),'codex':which('codex.exe') or '',
+ 'node':installed_node(),'codex':'',
  'codex_model':'','tflex_pid':'','theme':'dark','mcp_mode':'MCP',
  'confirm_mutations':False,'drawing_text_only':False}
 
 def load_settings():
     values = dict(DEFAULT)
-    if not values['codex']:
-        candidates=list((Path(os.environ.get('LOCALAPPDATA',''))/'OpenAI'/'Codex'/'bin').glob('*/codex.exe'))
-        if candidates: values['codex']=str(max(candidates,key=lambda p:p.stat().st_mtime))
     for folder in ('models','export','logs','journal','attachments'): (DATA/folder).mkdir(exist_ok=True)
     path = DATA/'settings.json'
     if path.exists():
@@ -43,6 +40,8 @@ def load_settings():
             values['node'] = installed_node()
         if values['mcp_mode'] not in ('MCP','Codemode'):
             values['mcp_mode']='MCP'
+    if not values['codex']:
+        values['codex']=installed_codex()
     return values
 
 class App(tk.Tk):
@@ -1295,8 +1294,8 @@ class App(tk.Tk):
         advanced=ttk.Frame(win,name='advanced')
         advanced.grid(row=4,sticky='ew')
         labels={'url':'Адрес API (до /v1)','model':'Имя модели API','api_key':'API-ключ (если требуется)',
-                'codex':'Путь к Codex CLI','codex_model':'Модель Codex (необязательно)',
-                'node':'Путь к Node.js','tflex_pid':'PID T-FLEX'}
+                'codex':'Путь к codex.exe','codex_model':'Модель Codex (необязательно)',
+                'node':'Путь к node.exe','tflex_pid':'PID T-FLEX'}
         required={'API':('url','model'),'Codex':('codex',)}
 
         def field(group,key):
@@ -1383,6 +1382,8 @@ class App(tk.Tk):
                     entries[key].focus_set()
                     return
             try:
+                values['node']=resolve_node_executable(values['node'])
+                if provider=='Codex':values['codex']=resolve_codex_executable(values['codex'])
                 values['drawing_text_only']=text_only.get()
                 if self.bound_pid:values['tflex_pid']=self.bound_pid
                 data=dict(self.settings,**values);data['mode']=provider
