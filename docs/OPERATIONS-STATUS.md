@@ -2,7 +2,7 @@
 
 Этот файл сформирован из [mcp/catalog.mjs](../mcp/catalog.mjs) командой `node scripts/render-operation-catalog.mjs`.
 
-В каталоге **55 операций** для `tflex_run`, включая управление документами, аннотации и экспериментальные действия. У каждой операции свои условия доступа. Ограничения, допустимые аргументы и диагностические отказы приведены в [подробном справочнике](OPERATIONS.md).
+В каталоге **56 операций** для `tflex_run`, включая управление документами, аннотации и экспериментальные действия. У каждой операции свои условия доступа. Ограничения, допустимые аргументы и диагностические отказы приведены в [подробном справочнике](OPERATIONS.md).
 
 Статус разработки указан в таблице. Испытанные режимы с именной приёмкой на текущей сборке возвращаются в `acceptance.verified_modes`. Для `experimental_unverified` требуется явно включённый исследовательский режим.
 
@@ -11,7 +11,7 @@
 | create_node | Создать координатный 3D-узел | node | experimental_unverified |
 | create_standard_plane | Создать стандартную рабочую плоскость | plane | experimental_unverified |
 | create_points_lcs | Создать ЛСК по трём точкам | lcs | experimental_unverified |
-| create_cone | Создать конус или усечённый конус | solid | experimental_unverified |
+| create_cone | Создать конус или усечённый конус | solid | implemented_partially_verified |
 | close_test_document | Закрыть собственный сохранённый тестовый документ | document | experimental_unverified |
 | create_sphere | Создать сферу | solid | experimental_unverified |
 | create_torus | Создать тор | solid | experimental_unverified |
@@ -55,6 +55,7 @@
 | regenerate_shaft_drawing | Перестроить учебный чертёж вала | document | experimental_unverified |
 | add_section_linear_dimension | Добавить линейный размер разреза | document | implemented_partially_verified |
 | adjust_drawing_linear_offset | Сместить линейный размер | document | implemented_partially_verified |
+| move_drawing_view | Сместить существующий торцевой вид | document | experimental_unverified |
 | add_end_linear_dimension | Добавить линейный размер торцевого вида | document | implemented_partially_verified |
 | add_section_between_dimension | Добавить размер между линиями разреза | document | implemented_partially_verified |
 | add_end_diameter_dimension | Добавить диаметральный размер | document | implemented_partially_verified |

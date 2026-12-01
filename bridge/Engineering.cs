@@ -16,7 +16,7 @@ using TFlex.Model.Model3D.Geometry;
 
 namespace TflexCodexBridge {
   // All CAD access is dispatched on the host UI thread. Journal I/O precedes mutations.
-  public sealed class Engineering {
+  public sealed partial class Engineering {
     public readonly string Instance = Process.GetCurrentProcess().Id + "-" + Process.GetCurrentProcess().StartTime.ToUniversalTime().Ticks;
     public readonly string Secret = Guid.NewGuid().ToString("N") + Guid.NewGuid().ToString("N");
     readonly Plugin plugin;
@@ -102,7 +102,7 @@ namespace TflexCodexBridge {
         if(S(a,"secret")!=Secret||S(a,"instance_id")!=Instance)throw new InvalidOperationException("INSTANCE_MISMATCH");
         if(owner!=null&&owner!=S(a,"session_id"))throw new InvalidOperationException("SESSION_BUSY");
         owner=S(a,"session_id");if(String.IsNullOrEmpty(owner))throw new ArgumentException("session_id required");
-        return D("status","succeeded","instance_id",Instance,"session_id",owner,"pid",Process.GetCurrentProcess().Id,"documents",ListDocs(),"versions",VersionInfo(),"drawing_end_diameter_candidate",true,"drawing_view_position",true,"drawing_annotations_version",43,"test_resize_through_bore_candidate",true,"test_resize_plate_bore_candidate",true,"drawing_area_geometry_candidate",true,"flange_dimension_layout_diagnostic",true,"technical_annotations_inspection_candidate",true,"roughness_absolute_candidate",true,"subsequent_drawing_sheet_candidate",true);
+        return D("status","succeeded","instance_id",Instance,"session_id",owner,"pid",Process.GetCurrentProcess().Id,"documents",ListDocs(),"versions",VersionInfo(),"drawing_end_diameter_candidate",true,"drawing_view_position",true,"drawing_annotations_version",44,"test_resize_through_bore_candidate",true,"test_resize_plate_bore_candidate",true,"drawing_area_geometry_candidate",true,"flange_dimension_layout_diagnostic",true,"technical_annotations_inspection_candidate",true,"roughness_absolute_candidate",true,"subsequent_drawing_sheet_candidate",true);
       }
       Auth(a);
       if(rollbackTransaction!=null)throw new InvalidOperationException("NATIVE_TRANSACTION_REENTRANT_CALL");
@@ -376,7 +376,7 @@ namespace TflexCodexBridge {
       switch(operation) {
         case "test_add_native_metric_thread":return "document";
         case "add_pitch_circle_dimension":case "add_pitch_step_dimension":return "document";
-        case "adjust_drawing_linear_offset":return "document";
+        case "adjust_drawing_linear_offset":case "move_drawing_view":return "document";
         case "create_document":case "open_document":case "save_document":case "save_test_document_copy":case "close_test_document":case "activate_test_document":case "regenerate_document":case "create_flange_drawing":case "regenerate_flange_drawing":case "create_shaft_drawing":case "regenerate_shaft_drawing":case "add_section_linear_dimension":case "add_end_linear_dimension":case "add_section_between_dimension":case "add_end_diameter_dimension":case "add_end_radial_dimension":case "add_end_leader":case "add_section_angular_dimension":case "add_roughness_absolute":case "add_subsequent_drawing_sheet":return "document";
         case "create_block":case "create_cylinder":case "test_resize_cylinder":case "test_resize_fillet":case "test_resize_through_bore":case "test_move_pattern_cutter":case "create_cone":case "extrude":case "boolean":case "hole":
         case "fillet_edges":case "chamfer_edges":case "create_spiral":
@@ -971,6 +971,7 @@ namespace TflexCodexBridge {
         row["drawing_evidence"]=D("end_linear",endLinearEvidence);
       }
       var adjustment=operation=="adjust_drawing_linear_offset"?DrawingLinearAdjustmentTarget(d,args):null;
+      var viewMove=operation=="move_drawing_view"?PrepareDrawingViewMove(d,args,row):null;
       ModelFace nativeThreadFace=null;
       if(operation=="test_add_native_metric_thread") {
         string creator;
@@ -1122,6 +1123,8 @@ namespace TflexCodexBridge {
             ShaftDrawing(d,operation=="create_shaft_drawing",args,drawingSheetFormat,drawingFramePath,row);
           else if(operation=="create_flange_drawing"||operation=="regenerate_flange_drawing")
             FlangeDrawing(d,operation=="create_flange_drawing",S(args,"section_kind")??"aligned",Obj(args,"end_diameter"),Obj(args,"section_linear"),Obj(args,"section_between"),Obj(args,"end_leader"),args,drawingFramePath,row);
+          else if(viewMove!=null)
+            ApplyDrawingViewMove(viewMove,row);
           else if(operation=="adjust_drawing_linear_offset")
             AdjustDrawingLinearOffset(d,adjustment,args,row);
           else if(operation=="add_pitch_circle_dimension")
@@ -1203,6 +1206,14 @@ namespace TflexCodexBridge {
           committed=true;endChangesUnconfirmed=false;Touch(d);transaction.NativePhase=null;
         }
         row["status"]="succeeded";row["document_after"]=DocInfo(d);row["context"]=Context();row["before"]=before;row["measurement"]=Measure(d,null);
+        if(viewMove!=null) {
+          try {VerifyDrawingViewMove(viewMove,row,true);}
+          catch(Exception error) {
+            ((Dictionary<string,object>)row["drawing_view_move_evidence"])["verified"]=false;
+            row["status"]="verification_failed";row["error_code"]="DRAWING_MOVE_AFTER_COMMIT_UNCONFIRMED";
+            row["drawing_view_move_error"]=error.Message;
+          }
+        }
         if(operation=="test_add_native_metric_thread") {
           var thread=Document3D.GetThreads(d).Cast<TFlex.Model.Model3D.Thread>()
             .SingleOrDefault(item=>item.ObjectId.ToString()==S(row,"native_thread_id"));
@@ -1489,6 +1500,11 @@ namespace TflexCodexBridge {
         evidence["verified"]=(bool)evidence["verified"]&&(bool)resultMeasurement["valid"];
         if(!(bool)evidence["verified"]) {
           row["status"]="verification_failed";row["geometry_error"]="Result does not satisfy its declared geometry kind; model may have changed. Do not repeat blindly.";
+        }
+        if(viewMove!=null) {
+          var moveEvidence=(Dictionary<string,object>)row["drawing_view_move_evidence"];
+          evidence["drawing_view_move"]=moveEvidence;
+          evidence["verified"]=(bool)evidence["verified"]&&(bool)moveEvidence["verified"];
         }
         if(endLinearEvidence!=null) {
           evidence["end_linear"]=endLinearEvidence;
@@ -1982,7 +1998,8 @@ namespace TflexCodexBridge {
         throw new InvalidOperationException("FRAME_MASS_HIDDEN_UNCONFIRMED");
     }
     static object DrawingCoordinate(double value) { return double.IsNaN(value)||double.IsInfinity(value)?null:(object)value; }
-    static void CheckDrawingViewPlacement(Document document,Page page,Projection[] views,Dictionary<string,object> row) {
+    static void CheckDrawingViewPlacement(Document document,Page page,Projection[] views,Dictionary<string,object> row,
+      Func<Projection,TFlex.Drawing.Rectangle> predictedBounds=null) {
       var frames=document.GetFragments().Cast<TFlex.Model.Model2D.Fragment>().Where(fragment=>fragment.Page!=null&&fragment.Page.Name==page.Name).ToArray();
       if(frames.Length>1)throw new InvalidOperationException("DRAWING_FRAME_AMBIGUOUS");
       if(frames.Length==1&&!DrawingFrameTemplate.IsStockFirstSheet(PhysicalFramePath(frames[0])))
@@ -1999,7 +2016,7 @@ namespace TflexCodexBridge {
       double left=page.Left.Value+(frames.Length==1?20:5),bottom=page.Bottom.Value+5,right=page.Right.Value-5,top=page.Top.Value-5;
       double width=page.Right.Value-page.Left.Value,height=page.Top.Value-page.Bottom.Value;
       // TFlexAPI3D.xml: Projection.BoundRect reports the rendered view rectangle on the sheet.
-      var rectangles=views.Select(view=>view.BoundRect).ToArray();
+      var rectangles=views.Select(view=>predictedBounds==null?view.BoundRect:predictedBounds(view)).ToArray();
       var placement=D("status","checking","page",page.Name,"sheet_size_mm",new[]{DrawingCoordinate(width),DrawingCoordinate(height)},
         "frame_count",frames.Length,"candidate_frame_bounds_mm",new[]{left,bottom,right,top}.Select(DrawingCoordinate).ToArray(),
         "views",views.Select((view,i)=>D("index",i,"type",view.GetType().Name,"scale",DrawingCoordinate(view.Scale.Value),

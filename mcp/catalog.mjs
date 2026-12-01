@@ -290,6 +290,21 @@ const moveLinearAnnotation=operation('adjust_drawing_linear_offset','Смест�
 moveLinearAnnotation.result_kind='document';
 moveLinearAnnotation.status='implemented_partially_verified';
 operations.push(moveLinearAnnotation);
+const moveDrawingView=operation('move_drawing_view','Сместить существующий торцевой вид','drawing',
+  'Сместить нативный торцевой вид и его секущую на существующем листе, сохранив идентичность проекций и опоры размеров.',
+  {view_id:text('Нативный object_id торцевой проекции из инспекции листа текущей ревизии.'),
+    delta_mm:{type:'array',items:{type:'number',minimum:-100,maximum:100},minItems:2,maxItems:2,
+      description:'Смещение [X, Y] в миллиметрах листа.'}},['view_id','delta_mm'],
+  [{args:{view_id:'0x27000001',delta_mm:[15,-10]}}],
+  ['TFlex.Model.Model3D.Projection.SetTiePoint(System.Double,System.Double)','TFlex.Model.Model3D.Projection.Bind',
+    'TFlex.Model.Model3D.ProjectionWithSection.ViewSection','TFlex.Model.Model3D.Model2DSection.Projection',
+    'TFlex.Model.Model2D.SectionViewSymbol.Nodes','TFlex.Model.Model2D.FreeNode.X','TFlex.Model.Model2D.FreeNode.Y',
+    'TFlex.Model.Model2D.DrawingView.Transformation','TFlex.Model.ModelObject.DependsOn'],
+  ['Исследовательский режим, тестовый документ сеанса и один выровненный осевой разрез с вертикальной секущей на двух свободных точках.',
+    'Секущая сдвигается вместе с торцевым видом. Разрез нативно следует по Y, сохраняя координату X и выравнивание с торцевым видом. Читаемость размеров проверяют в PDF.']);
+moveDrawingView.result_kind='document';
+moveDrawingView.status='experimental_unverified';
+operations.push(moveDrawingView);
 const endLinearDimension=operation('add_end_linear_dimension','Добавить линейный размер торцевого вида','drawing',
   'Поставить ассоциативный размер на единственном прямом контуре существующего торцевого вида учебного чертежа с разрезом.',
   {end_linear:{...shaftSource.section_linear,description:'Середина и длина прямого контура в локальной системе торцевой проекции в масштабе 1:1. Мост учитывает масштаб вида.',properties:{...shaftSource.section_linear.properties,
@@ -523,6 +538,10 @@ export function validateValue(schema,value) {
 }
 export function validateOperation(id,args={}) {
   const definition=describeOperation(id);validate(definition.inputSchema,args);
+  if(id==='move_drawing_view'&&!/^0x[0-9a-f]+$/i.test(args.view_id))
+    throw Error('DRAWING_MOVE_REQUIRES_NATIVE_VIEW_ID');
+  if(id==='move_drawing_view'&&args.delta_mm.every(value=>Math.abs(value)<=0.001))
+    throw Error('DRAWING_MOVE_REQUIRES_NONZERO_DELTA_WITHIN_100_MM');
   if(id==='create_flange_drawing'&&args.end_view==='top'&&args.section_kind!=='simple')
     throw new Error('TOP_END_VIEW_REQUIRES_SIMPLE_SECTION');
   if(id==='create_flange_drawing'&&args.additional_section&&

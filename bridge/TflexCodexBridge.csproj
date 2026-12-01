@@ -52,6 +52,7 @@
     <Compile Include="AssistantGuide.cs" />
     <Compile Include="DrawingFrameTemplate.cs" />
     <Compile Include="Engineering.cs" />
+    <Compile Include="Engineering.DrawingViewMove.cs" />
     <Compile Include="DrawingLayoutGeometry.cs" />
     <Compile Include="DrawingAnnotationInk.cs" />
     <Compile Include="GeometrySafety.cs" />

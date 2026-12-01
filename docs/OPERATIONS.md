@@ -206,7 +206,7 @@
 
 Создать точный Cone по двум диаметрам и высоте. Подтверждённый маршрут сужается вдоль +Z от большего диаметра к меньшему.
 
-Статус **experimental_unverified**. Тип результата **solid**.
+Статус **implemented_partially_verified**. Тип результата **solid**.
 
 ### Выбор и предварительные условия
 
@@ -262,7 +262,7 @@
 ### Ограничения и ошибки
 
 - Обязательно 0 <= diameter1_mm < diameter2_mm.
-- Ось пока только +Z; base_mm — центр большего основания.
+- Ось пока только +Z; base_mm — центр большего основания, а не центр габарита.
 - Порядок Diameter2→Diameter→Height существенен в CAD17; builder задаёт его сам.
 
 ### Источники API
@@ -2853,6 +2853,49 @@ Direction берётся из fixed plane.Geometry.Direction; угол в гра
 ### Источники API
 
 - TFlex.Model.Model2D.LinearDimension.SetOffsets
+- TFlex.Model.ModelObject.DependsOn
+
+## move_drawing_view — Сместить существующий торцевой вид
+
+Сместить нативный торцевой вид и его секущую на существующем листе, сохранив идентичность проекций и опоры размеров.
+
+Статус **experimental_unverified**. Тип результата **document**.
+
+### Параметры
+
+| Параметр | Тип / варианты | Обязателен в объекте | Значение |
+|---|---|---|---|
+| view_id | string | да | Нативный object_id торцевой проекции из инспекции листа текущей ревизии. |
+| delta_mm | array | да | Смещение [X, Y] в миллиметрах листа. |
+| expected | object | нет | Независимые ожидаемые метрики и абсолютные допуски. Объём/число solid-тел/size относятся к модели; length/area/min/max/origin — к явно измеренному результату. Пустой объект не подтверждает размеры. |
+
+### Примеры аргументов
+
+```json
+{
+  "view_id": "0x27000001",
+  "delta_mm": [
+    15,
+    -10
+  ]
+}
+```
+
+### Ограничения и ошибки
+
+- Исследовательский режим, тестовый документ сеанса и один выровненный осевой разрез с вертикальной секущей на двух свободных точках.
+- Секущая сдвигается вместе с торцевым видом. Разрез нативно следует по Y, сохраняя координату X и выравнивание с торцевым видом. Читаемость размеров проверяют в PDF.
+
+### Источники API
+
+- TFlex.Model.Model3D.Projection.SetTiePoint(System.Double,System.Double)
+- TFlex.Model.Model3D.Projection.Bind
+- TFlex.Model.Model3D.ProjectionWithSection.ViewSection
+- TFlex.Model.Model3D.Model2DSection.Projection
+- TFlex.Model.Model2D.SectionViewSymbol.Nodes
+- TFlex.Model.Model2D.FreeNode.X
+- TFlex.Model.Model2D.FreeNode.Y
+- TFlex.Model.Model2D.DrawingView.Transformation
 - TFlex.Model.ModelObject.DependsOn
 
 ## add_end_linear_dimension — Добавить линейный размер торцевого вида
