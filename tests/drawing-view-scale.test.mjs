@@ -34,3 +34,13 @@ test('scale transaction writes only the native projection scale and checks assoc
   assert.match(scale,/scale_label_verified",false/);
   assert.match(mcp,/args\.id==='scale_drawing_view'&&!\(connection\?\.drawingAnnotationsVersion>=45\)/);
 });
+
+test('scaled sheet reflow requires its exact view identifier and keeps research status',()=>{
+  const command='reflow_scaled_drawing';
+  const schema=describeOperation(command);
+  assert.equal(schema.status,'experimental_unverified');
+  assert.equal(schema.result_kind,'document');
+  const args={view_id:'0x77000001'};
+  assert.deepEqual(validateOperation(command,args),args);
+  assert.throws(()=>validateOperation(command,{view_id:'Конец'}));
+});

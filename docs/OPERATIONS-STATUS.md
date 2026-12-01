@@ -2,7 +2,7 @@
 
 Этот файл сформирован из [mcp/catalog.mjs](../mcp/catalog.mjs) командой `node scripts/render-operation-catalog.mjs`.
 
-В каталоге **59 операций** для `tflex_run`, включая управление документами, аннотации и экспериментальные действия. У каждой операции свои условия доступа. Ограничения, допустимые аргументы и диагностические отказы приведены в [подробном справочнике](OPERATIONS.md).
+В каталоге **60 операций** для `tflex_run`, включая управление документами, аннотации и экспериментальные действия. У каждой операции свои условия доступа. Ограничения, допустимые аргументы и диагностические отказы приведены в [подробном справочнике](OPERATIONS.md).
 
 Статус разработки указан в таблице. Испытанные режимы с именной приёмкой на текущей сборке возвращаются в `acceptance.verified_modes`. Для `experimental_unverified` требуется явно включённый исследовательский режим.
 
@@ -59,6 +59,7 @@
 | adjust_drawing_linear_offset | Сместить линейный размер | document | implemented_partially_verified |
 | move_drawing_view | Сместить существующий торцевой вид | document | experimental_unverified |
 | scale_drawing_view | Изменить масштаб торцевого вида и связанного разреза | document | experimental_unverified |
+| reflow_scaled_drawing | Оформить лист после смены масштаба | document | experimental_unverified |
 | add_end_linear_dimension | Добавить линейный размер торцевого вида | document | implemented_partially_verified |
 | add_section_between_dimension | Добавить размер между линиями разреза | document | implemented_partially_verified |
 | add_end_diameter_dimension | Добавить диаметральный размер | document | implemented_partially_verified |

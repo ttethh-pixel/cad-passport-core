@@ -351,6 +351,17 @@ const scaleDrawingView=operation('scale_drawing_view','Изменить масш
 scaleDrawingView.result_kind='document';
 scaleDrawingView.status='experimental_unverified';
 operations.push(scaleDrawingView);
+const scaledDrawingReflow=operation('reflow_scaled_drawing','Оформить лист после смены масштаба','drawing',
+  'Обновить поле масштаба штатного штампа и разнести существующую подпись прямого разреза с соседними размерами.',
+  {view_id:text('Нативный object_id торцевой проекции из текущей инспекции листа. Обе проекции уже должны иметь 1:2.')},
+  ['view_id'],[{args:{view_id:'0x77000001'}}],
+  ['TFlex.Model.Model2D.Fragment.GetVariableValue(System.String,System.Boolean)',
+    'TFlex.Model.FragmentVariableValue.TextValue','TFlex.Model.Model2D.LineText.Y','TFlex.Model.ModelObject.Regenerate'],
+  ['Исследовательский режим, собственная тестовая втулка Ø40/Ø20 × 20 с одним связанным разрезом и штатной рамкой первого листа.',
+    'Обновляются существующие штамп и подпись. CAD сверяет исходные опоры, номиналы и отсутствие контактов подписи с аннотациями. PDF проверяйте отдельно.']);
+scaledDrawingReflow.result_kind='document';
+scaledDrawingReflow.status='experimental_unverified';
+operations.push(scaledDrawingReflow);
 const endLinearDimension=operation('add_end_linear_dimension','Добавить линейный размер торцевого вида','drawing',
   'Поставить ассоциативный размер на единственном прямом контуре существующего торцевого вида учебного чертежа с разрезом.',
   {end_linear:{...shaftSource.section_linear,description:'Середина и длина прямого контура в локальной системе торцевой проекции в масштабе 1:1. Мост учитывает масштаб вида.',properties:{...shaftSource.section_linear.properties,
@@ -584,7 +595,7 @@ export function validateValue(schema,value) {
 }
 export function validateOperation(id,args={}) {
   const definition=describeOperation(id);validate(definition.inputSchema,args);
-  if(id==='scale_drawing_view'&&!/^0x[0-9a-f]+$/i.test(args.view_id))
+  if(['scale_drawing_view','reflow_scaled_drawing'].includes(id)&&!/^0x[0-9a-f]+$/i.test(args.view_id))
     throw Error('DRAWING_SCALE_REQUIRES_NATIVE_VIEW_ID');
   if(id==='move_drawing_view'&&!/^0x[0-9a-f]+$/i.test(args.view_id))
     throw Error('DRAWING_MOVE_REQUIRES_NATIVE_VIEW_ID');
