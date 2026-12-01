@@ -772,7 +772,7 @@ namespace TflexCodexBridge {
         row["subsequent_sheet_stage"]="enumerate_frames";
         var frames=d.GetFragments().OfType<TFlex.Model.Model2D.Fragment>().ToArray();
         var firstFrames=frames.Where(f=>f.Page!=null&&f.Page.ObjectId.Equals(subsequentFirstPage.ObjectId)).ToArray();
-        if(firstFrames.Length!=1||!DrawingFrameTemplate.IsStockFirstSheet(firstFrames[0].FilePath))throw new InvalidOperationException("FIRST_DRAWING_FRAME_NOT_UNIQUE");
+        if(firstFrames.Length!=1||!DrawingFrameTemplate.IsStockFirstSheet(PhysicalFramePath(firstFrames[0])))throw new InvalidOperationException("FIRST_DRAWING_FRAME_NOT_UNIQUE");
         subsequentPageCount=allPages.Length;subsequentFragmentCount=frames.Length;
         row["subsequent_sheet_stage"]="snapshot_first_frame";
         firstFrameBefore=json.Serialize(FrameVerificationSnapshot(subsequentFirstPage,firstFrames[0]));
@@ -1248,7 +1248,7 @@ namespace TflexCodexBridge {
           bool boundsMatch=actualBounds!=null&&actualBounds.SequenceEqual(new[]{0.0,0.0,right,297.0});
           bool verified=pages.Length==subsequentPageCount+1&&frames.Length==subsequentFragmentCount+1&&
             addedFrames.Length==1&&firstUnchanged&&boundsMatch&&
-            String.Equals(Path.GetFullPath(addedFrames[0].FilePath),subsequentPath,StringComparison.OrdinalIgnoreCase);
+            String.Equals(PhysicalFramePath(addedFrames[0]),subsequentPath,StringComparison.OrdinalIgnoreCase);
           row["subsequent_sheet_evidence"]=D("verified",verified,"page_name",subsequentName,"format",subsequentFormat,
             "page_bounds_mm",actualBounds,"first_frame_unchanged",firstUnchanged,"page_count_before",subsequentPageCount,
             "page_count_after",pages.Length,"fragment_count_before",subsequentFragmentCount,"fragment_count_after",frames.Length,
@@ -1719,6 +1719,11 @@ namespace TflexCodexBridge {
       return D("id",fragment.ObjectId.ToString(),"path",fragment.FilePath,"page",page.Name,
         "diagnostic",FrameDiagnostic(fragment),"page_bounds",PageBounds(page),"variables",variables);
     }
+    static string PhysicalFramePath(TFlex.Model.Model2D.Fragment fragment) {
+      // TFlexAPI.xml: FileLink.FullFilePath resolves logical library references on other drives.
+      var link=fragment.FileLink;
+      return link==null||link.IsEmpty?null:link.FullFilePath;
+    }
     static Dictionary<string,object> FrameDiagnostic(TFlex.Model.Model2D.Fragment fragment) {
       // TFlexAPI.xml: Fragment.Transformation, Fragment.FileLink, AffineMap.ToWCS.
       double x0=0,y0=0,x1=1,y1=0,x2=0,y2=1;
@@ -1923,7 +1928,7 @@ namespace TflexCodexBridge {
       if(fragments.Length==0)return D("status","unknown","reason","no_sheet_fragment");
       if(fragments.Length!=1)return D("status","unknown","reason","multiple_sheet_fragments");
       var frame=fragments[0];
-      if(!DrawingFrameTemplate.IsStockFirstSheet(frame.FilePath))
+      if(!DrawingFrameTemplate.IsStockFirstSheet(PhysicalFramePath(frame)))
         return D("status","unknown","reason","unrecognized_frame_template");
       if(sheetBounds==null||Math.Abs(sheetBounds[0])>0.001||Math.Abs(sheetBounds[1])>0.001||
          Math.Abs(sheetBounds[2]-420)>0.001||Math.Abs(sheetBounds[3]-297)>0.001)
@@ -1958,9 +1963,9 @@ namespace TflexCodexBridge {
       if(fields.ContainsKey("sheet_number")&&fields.ContainsKey("sheet_count")&&N(fields,"sheet_number")>N(fields,"sheet_count"))
         throw new ArgumentException("FRAME_SHEET_NUMBER_EXCEEDS_COUNT");
     }
-    static void SuppressUnverifiedFrameMass(TFlex.Model.Model2D.Fragment frame,Dictionary<string,object> fields) {
+    static void SuppressUnverifiedFrameMass(TFlex.Model.Model2D.Fragment frame,string validatedTemplatePath,Dictionary<string,object> fields) {
       if(fields==null||!fields.ContainsKey("suppress_auto_mass")||!Convert.ToBoolean(fields["suppress_auto_mass"],CultureInfo.InvariantCulture))return;
-      if(!DrawingFrameTemplate.IsStockFirstSheet(frame.FilePath))throw new ArgumentException("FRAME_MASS_POLICY_UNSUPPORTED");
+      if(!DrawingFrameTemplate.IsStockFirstSheet(validatedTemplatePath))throw new ArgumentException("FRAME_MASS_POLICY_UNSUPPORTED");
       var variable=frame.GetVariableValue("$mass_auto",true);
       if(variable==null||!variable.IsText||!variable.IsExternal)throw new InvalidOperationException("FRAME_MASS_POLICY_UNAVAILABLE");
       // This is the template's display sentinel, not a physical mass value.
@@ -1980,7 +1985,7 @@ namespace TflexCodexBridge {
     static void CheckDrawingViewPlacement(Document document,Page page,Projection[] views,Dictionary<string,object> row) {
       var frames=document.GetFragments().Cast<TFlex.Model.Model2D.Fragment>().Where(fragment=>fragment.Page!=null&&fragment.Page.Name==page.Name).ToArray();
       if(frames.Length>1)throw new InvalidOperationException("DRAWING_FRAME_AMBIGUOUS");
-      if(frames.Length==1&&!DrawingFrameTemplate.IsStockFirstSheet(frames[0].FilePath))
+      if(frames.Length==1&&!DrawingFrameTemplate.IsStockFirstSheet(PhysicalFramePath(frames[0])))
         throw new InvalidOperationException("DRAWING_FRAME_BOUNDS_UNKNOWN");
       if(frames.Length==1) {
         var frame=frames[0];var link=frame.FileLink;
@@ -2070,7 +2075,7 @@ namespace TflexCodexBridge {
         frame=frame.CreateObject() as TFlex.Model.Model2D.Fragment;if(frame==null)throw new InvalidOperationException("DRAWING_FRAME_CREATION_FAILED");
         var names=new Dictionary<string,string>{{"designation","$oboznach"},{"title","$naimen1"},{"material","$material1"},{"scale","$maschtab"},{"format","$format"},{"sheet_number","$list"},{"sheet_count","$listov"}};
         if(fields!=null)foreach(var field in fields){if(field.Key=="suppress_auto_mass")continue;string name;if(!names.TryGetValue(field.Key,out name))throw new ArgumentException("Unknown frame field");var variable=frame.GetVariableValue(name,true);if(variable==null||!variable.IsText||!variable.IsExternal)throw new InvalidOperationException("FRAME_FIELD_NOT_AVAILABLE: "+field.Key);variable.TextValue=Convert.ToString(field.Value,CultureInfo.InvariantCulture);}
-        SuppressUnverifiedFrameMass(frame,fields);
+        SuppressUnverifiedFrameMass(frame,framePath,fields);
       }
       double scale=N(args,"view_scale",1);if(!new[]{0.5,1.0,2.0}.Contains(scale))throw new ArgumentException("Unsupported drawing scale");
       var end=new SimpleDrawingProjection(document,page);end.Name="Учебный вал — торец";end.SetViewType(ProjectionType.BottomProjection);
@@ -2112,7 +2117,7 @@ namespace TflexCodexBridge {
               variable.TextValue=Convert.ToString(field.Value,CultureInfo.InvariantCulture);
             }
             row["flange_drawing_stage"]="verify_mass_policy";
-            SuppressUnverifiedFrameMass(frame,fields);
+            SuppressUnverifiedFrameMass(frame,framePath,fields);
           }
         }
         row["flange_drawing_stage"]="create_end_projection";

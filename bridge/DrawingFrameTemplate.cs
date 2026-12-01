@@ -16,6 +16,9 @@ namespace TflexCodexBridge {
     }
 
     internal static bool IsStockFirstSheet(string path) {
+      // T-FLEX library references can start with a logical alias in angle brackets.
+      // A raw alias is not a Windows file path or evidence of a recognized template.
+      if(String.IsNullOrWhiteSpace(path)||path.IndexOfAny(Path.GetInvalidPathChars())>=0)return false;
       return String.Equals(Path.GetFileName(path),FirstSheetName,StringComparison.OrdinalIgnoreCase);
     }
 

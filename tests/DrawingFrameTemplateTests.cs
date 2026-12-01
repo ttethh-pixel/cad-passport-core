@@ -21,6 +21,10 @@ static class DrawingFrameTemplateTests {
     const string invalidPath="Existing absolute GRB frame template path required";
     const string unknownTemplate="DRAWING_FRAME_BOUNDS_UNKNOWN";
     const string duplicateSheet="DRAWING_SHEET_ALREADY_EXISTS";
+    if(DrawingFrameTemplate.IsStockFirstSheet("<Форматки>"+firstSheet))
+      throw new InvalidOperationException("A logical T-FLEX alias is not a physical path");
+    if(!DrawingFrameTemplate.IsStockFirstSheet(@"C:\TFlex Libraries\Formats\"+firstSheet))
+      throw new InvalidOperationException("The resolved physical frame path must be recognized");
     if(DrawingFrameTemplate.ValidateCreation(null,false)!=null)throw new InvalidOperationException("Omitted template should be accepted");
     ExpectRejection<InvalidOperationException>(duplicateSheet,null,true);
     ExpectRejection<ArgumentException>(invalidPath,firstSheet);
