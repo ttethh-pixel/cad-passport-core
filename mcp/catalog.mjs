@@ -336,6 +336,21 @@ const moveDrawingView=operation('move_drawing_view','Сместить сущес
 moveDrawingView.result_kind='document';
 moveDrawingView.status='experimental_unverified';
 operations.push(moveDrawingView);
+const scaleDrawingView=operation('scale_drawing_view','Изменить масштаб торцевого вида и связанного разреза','drawing',
+  'Проверить нативное изменение масштаба существующего торцевого вида и связанного разреза учебной втулки с 1:1 на 1:2.',
+  {view_id:text('Нативный object_id торцевой проекции из инспекции листа текущей ревизии.'),
+    scale:{type:'number',enum:[0.5],description:'Масштаб двух связанных проекций. 0,5 соответствует 1:2.'},
+    scale_linked_section:{type:'boolean',enum:[true],description:'Явное согласие на изменение масштаба связанного разреза.'}},['view_id','scale','scale_linked_section'],
+  [{args:{view_id:'0x77000001',scale:0.5,scale_linked_section:true}}],
+  ['TFlex.Model.Model3D.Projection.Scale','TFlex.Model.Document.ApplyChanges(System.Boolean)',
+    'TFlex.Model.Model3D.Projection.Regenerate(System.Boolean)',
+    'TFlex.Model.Model3D.ProjectionWithSection.ViewSection','TFlex.Model.ModelObject.DependsOn',
+    'TFlex.Model.Model2D.Dimension.Value','TFlex.Model.Model2D.DrawingView.Transformation'],
+  ['Исследовательский режим, тестовая втулка Ø40/Ø20 × 20, торцевой вид и центрированный вертикальный осевой разрез в 1:1.',
+    'Требуются три ассоциативных размера. Точки привязки проекций и секущая сохраняют положение. Штамп и другие обозначения масштаба требуют отдельного обновления и проверки.']);
+scaleDrawingView.result_kind='document';
+scaleDrawingView.status='experimental_unverified';
+operations.push(scaleDrawingView);
 const endLinearDimension=operation('add_end_linear_dimension','Добавить линейный размер торцевого вида','drawing',
   'Поставить ассоциативный размер на единственном прямом контуре существующего торцевого вида учебного чертежа с разрезом.',
   {end_linear:{...shaftSource.section_linear,description:'Середина и длина прямого контура в локальной системе торцевой проекции в масштабе 1:1. Мост учитывает масштаб вида.',properties:{...shaftSource.section_linear.properties,
@@ -569,6 +584,8 @@ export function validateValue(schema,value) {
 }
 export function validateOperation(id,args={}) {
   const definition=describeOperation(id);validate(definition.inputSchema,args);
+  if(id==='scale_drawing_view'&&!/^0x[0-9a-f]+$/i.test(args.view_id))
+    throw Error('DRAWING_SCALE_REQUIRES_NATIVE_VIEW_ID');
   if(id==='move_drawing_view'&&!/^0x[0-9a-f]+$/i.test(args.view_id))
     throw Error('DRAWING_MOVE_REQUIRES_NATIVE_VIEW_ID');
   if(id==='move_drawing_view'&&args.delta_mm.every(value=>Math.abs(value)<=0.001))

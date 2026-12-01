@@ -3005,6 +3005,46 @@ Direction берётся из fixed plane.Geometry.Direction; угол в гра
 - TFlex.Model.Model2D.DrawingView.Transformation
 - TFlex.Model.ModelObject.DependsOn
 
+## scale_drawing_view — Изменить масштаб торцевого вида и связанного разреза
+
+Проверить нативное изменение масштаба существующего торцевого вида и связанного разреза учебной втулки с 1:1 на 1:2.
+
+Статус **experimental_unverified**. Тип результата **document**.
+
+### Параметры
+
+| Параметр | Тип / варианты | Обязателен в объекте | Значение |
+|---|---|---|---|
+| view_id | string | да | Нативный object_id торцевой проекции из инспекции листа текущей ревизии. |
+| scale | 0.5 | да | Масштаб двух связанных проекций. 0,5 соответствует 1:2. |
+| scale_linked_section | true | да | Явное согласие на изменение масштаба связанного разреза. |
+| expected | object | нет | Независимые ожидаемые метрики и абсолютные допуски. Объём/число solid-тел/size относятся к модели; length/area/min/max/origin — к явно измеренному результату. Пустой объект не подтверждает размеры. |
+
+### Примеры аргументов
+
+```json
+{
+  "view_id": "0x77000001",
+  "scale": 0.5,
+  "scale_linked_section": true
+}
+```
+
+### Ограничения и ошибки
+
+- Исследовательский режим, тестовая втулка Ø40/Ø20 × 20, торцевой вид и центрированный вертикальный осевой разрез в 1:1.
+- Требуются три ассоциативных размера. Точки привязки проекций и секущая сохраняют положение. Штамп и другие обозначения масштаба требуют отдельного обновления и проверки.
+
+### Источники API
+
+- TFlex.Model.Model3D.Projection.Scale
+- TFlex.Model.Document.ApplyChanges(System.Boolean)
+- TFlex.Model.Model3D.Projection.Regenerate(System.Boolean)
+- TFlex.Model.Model3D.ProjectionWithSection.ViewSection
+- TFlex.Model.ModelObject.DependsOn
+- TFlex.Model.Model2D.Dimension.Value
+- TFlex.Model.Model2D.DrawingView.Transformation
+
 ## add_end_linear_dimension — Добавить линейный размер торцевого вида
 
 Поставить ассоциативный размер на единственном прямом контуре существующего торцевого вида учебного чертежа с разрезом.

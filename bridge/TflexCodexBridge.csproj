@@ -53,6 +53,7 @@
     <Compile Include="DrawingFrameTemplate.cs" />
     <Compile Include="Engineering.cs" />
     <Compile Include="Engineering.DrawingViewMove.cs" />
+    <Compile Include="Engineering.DrawingViewScale.cs" />
     <Compile Include="Engineering.PocketDepth.cs" />
     <Compile Include="DrawingLayoutGeometry.cs" />
     <Compile Include="DrawingAnnotationInk.cs" />

@@ -536,6 +536,8 @@ async function run(args,{verifiedSectionChamfer=false}={}){
     throw Error('BRIDGE_UPDATE_REQUIRED: offset primary section requires drawing annotations version 42');
   if(args.id==='move_drawing_view'&&!(connection?.drawingAnnotationsVersion>=44))
     throw Error('BRIDGE_UPDATE_REQUIRED: existing drawing view move requires drawing annotations version 44');
+  if(args.id==='scale_drawing_view'&&!(connection?.drawingAnnotationsVersion>=45))
+    throw Error('BRIDGE_UPDATE_REQUIRED: existing drawing view scale requires drawing annotations version 45');
   if(values.junction_section&&!(connection?.drawingAnnotationsVersion>=43))
     throw Error('BRIDGE_UPDATE_REQUIRED: junction section requires drawing annotations version 43');
   if(args.id==='add_end_linear_dimension'){
