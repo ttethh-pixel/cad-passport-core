@@ -7,7 +7,7 @@ test('catalog exposes the drawing commands and rejects candidate-only dispatch',
   assert.equal(operations.find(operation=>operation.id===id)?.result_kind,'document');
   assert.doesNotThrow(()=>validateOperation(id,{}));
  }
- for(const id of ['linear_array','mirror_operation','regenerate_document']){
+ for(const id of ['mirror_operation','regenerate_document']){
   assert.ok(!operations.some(operation=>operation.id===id));
   assert.throws(()=>validateOperation(id,{}),/UNKNOWN_OPERATION/);
  }

@@ -2,7 +2,7 @@
 
 Этот файл сформирован из [mcp/catalog.mjs](../mcp/catalog.mjs) командой `node scripts/render-operation-catalog.mjs`.
 
-В каталоге **60 операций** для `tflex_run`, включая управление документами, аннотации и экспериментальные действия. У каждой операции свои условия доступа. Ограничения, допустимые аргументы и диагностические отказы приведены в [подробном справочнике](OPERATIONS.md).
+В каталоге **62 операций** для `tflex_run`, включая управление документами, аннотации и экспериментальные действия. У каждой операции свои условия доступа. Ограничения, допустимые аргументы и диагностические отказы приведены в [подробном справочнике](OPERATIONS.md).
 
 Статус разработки указан в таблице. Испытанные режимы с именной приёмкой на текущей сборке возвращаются в `acceptance.verified_modes`. Для `experimental_unverified` требуется явно включённый исследовательский режим.
 
@@ -33,6 +33,8 @@
 | create_flange_drawing | Создать лист фланца с разрезом | document | implemented_unverified |
 | regenerate_flange_drawing | Перестроить виды фланца | document | implemented_unverified |
 | test_resize_cylinder | Изменить учебный цилиндр | solid | experimental_unverified |
+| linear_array | Создать линейный массив тел | solid | experimental_unverified |
+| test_edit_linear_bore_array | Изменить шаг и количество отверстий массива | solid | experimental_unverified |
 | test_move_pattern_cutter | Переместить резец учебного массива | solid | experimental_unverified |
 | test_resize_through_bore | Изменить отверстие учебной детали | solid | experimental_unverified |
 | test_move_plate_bore | Переместить сквозное отверстие в плите | solid | experimental_unverified |

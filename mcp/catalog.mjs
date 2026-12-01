@@ -129,6 +129,35 @@ export const operations = [
   },[],[{args:{section_kind:'simple'}},{description:'Вид со стороны верхней расточки. До нанесения размера проверьте видимость окружности и направление секущей линии.',args:{section_kind:'simple',end_view:'top'}}],['TFlex.Model.Model3D.SimpleDrawingProjection','TFlex.Model.Model3D.Projection.SetViewType(TFlex.Model.Model3D.ProjectionType)','TFlex.Model.Model3D.ProjectionType.TopProjection','TFlex.Model.Model3D.SimpleDrawingProjection.AddBody','TFlex.Model.Model3D.Section2DSection.Section2D','TFlex.Model.Model3D.ProjectionWithSection.ViewSection','TFlex.Model.Model2D.CircularDimension.SetDiametral'],['Автоматический выбор и сохранение встроенной рамки A3 с полями основной надписи и 1/1 подтверждены на учебном цилиндре после открытия GRB в другом процессе. Повторное создание того же листа отклоняется до изменения документа. Проверяйте фактическую рамку, компоновку листа и применимую редакцию стандарта отдельно.','Для втулки и квадратной плиты в паспортах от 21.11.2026 проверен диаметр сквозного отверстия до и после изменения Ø20 → Ø24 и открытия GRB. Для другого вида, окружности и топологии проверьте связь заново.']),
   operation('regenerate_flange_drawing','Перестроить виды фланца','document','Перестроить обе нативные проекции листа фланца и проверить наличие контуров.',{},[],[],['TFlex.Model.Model3D.Projection.Regenerate']),
   operation('test_resize_cylinder','Изменить учебный цилиндр','test','Изменить диаметр и длину цилиндра в собственном учебном документе для проверки ассоциативности.',{target_ref:{...reference,description:'Свежая ссылка на цилиндр в собственном учебном документе, полученная из текущей ревизии.'},diameter_mm:positive('Новый диаметр цилиндра в мм.'),height_mm:positive('Новая полная длина симметричного цилиндра в мм.')},['target_ref','diameter_mm'],[],['TFlex.Model.Model3D.Cylinder.Diameter','TFlex.Model.Model3D.Cylinder.Height'],['Только исследовательский режим и документ текущего сеанса.']),
+  operation('linear_array','Создать линейный массив тел','feature',
+    'Создать нативный одномерный массив раздельных экземпляров одного тела по мировой оси.',
+    {target_ref:{...operationReference,description:'Свежая ссылка на отдельное итоговое тело источника.'},
+      name,axis:{type:'string',enum:['X','Y','Z'],description:'Мировая ось массива, положительное направление.'},
+      count:{type:'integer',minimum:2,maximum:128,description:'Параметр количества позиций первого направления CAD.'},
+      step_mm:positive('Шаг между позициями в мм.'),include_source:{type:'boolean',description:'Сохранить экземпляр в начальной позиции.'},
+      separated:{type:'boolean',description:'По умолчанию отдельные дочерние операции. false оставляет экземпляры в одном операнде массива.'}},
+    ['target_ref','axis','count','step_mm','include_source'],[{args:{
+      target_ref:{document_id:'fixture',revision:1,kind:'operation',id:1},
+      axis:'X',count:4,step_mm:12,include_source:true}}],
+    ['TFlex.Model.Model3D.LinearArrayOperation.Direction1Number','TFlex.Model.Model3D.LinearArrayOperation.Direction1Step',
+      'TFlex.Model.Model3D.ArrayOperation.Operations','TFlex.Model.Model3D.ArrayOperation.IncludeBase','TFlex.Model.Model3D.ArrayOperation.Separated'],
+    ['Исследовательский режим. После построения отдельно проверьте число тел и положения экземпляров.']),
+  operation('test_edit_linear_bore_array','Изменить шаг и количество отверстий массива','test',
+    'Изменить постоянные параметры исходного нераздельного линейного массива резцов. Нативное вычитание и исходный цилиндр сохраняются.',
+    {target_ref:{...operationReference,description:'Свежая ссылка на единственное итоговое вычитание массива из плиты.'},
+      tool_ref:{...operationReference,description:'Свежая ссылка на исходный нераздельный LinearArrayOperation.'},
+      expected_count:{type:'integer',minimum:2,maximum:32,description:'Текущее измеренное число отверстий, включая исходное.'},
+      expected_step_mm:positive('Текущий шаг массива вдоль X в мм.'),
+      count:{type:'integer',minimum:2,maximum:32,description:'Новое число отверстий, включая исходное.'},
+      step_mm:positive('Новый шаг между центрами вдоль мировой X в мм.')},
+    ['target_ref','tool_ref','expected_count','expected_step_mm','count','step_mm'],[{args:{
+      target_ref:{document_id:'fixture',revision:12,kind:'operation',id:4},
+      tool_ref:{document_id:'fixture',revision:12,kind:'operation',id:3},
+      expected_count:4,expected_step_mm:12,count:5,step_mm:10}}],
+    ['TFlex.Model.Model3D.LinearArrayOperation.Direction1Number','TFlex.Model.Model3D.LinearArrayOperation.Direction1Step',
+      'TFlex.Model.Model3D.ArrayOperation.Operations','TFlex.Model.Model3D.BooleanOperation.SecondOperands'],
+    ['Исследовательская операция для собственной плиты с единственным вычитанием нераздельного массива сквозных цилиндров по мировой X.',
+      'Пересекающиеся отверстия, выход за пределы заготовки, параметры от переменных и привязки чертежа требуют отдельной проверки.']),
   operation('test_move_pattern_cutter','Переместить резец учебного массива','test','Переместить существующий цилиндрический резец для проверки пересчёта проекций и размеров.',
     {target_ref:{...reference,description:'Свежая ссылка на единственный верхнеуровневый Subtract учебной плиты.'},
       tool_ref:{...reference,description:'Свежая ссылка на один из четырёх подчинённых цилиндрических резцов Subtract.'},
@@ -250,6 +279,8 @@ transform.construction_patterns.find(pattern=>pattern.id==='vertical_triangular_
 
 operations.find(o=>o.id==='create_spiral').status='experimental_unverified';
 operations.find(o=>o.id==='test_resize_cylinder').status='experimental_unverified';
+operations.find(o=>o.id==='linear_array').status='experimental_unverified';
+operations.find(o=>o.id==='test_edit_linear_bore_array').status='experimental_unverified';
 operations.find(o=>o.id==='test_move_pattern_cutter').status='experimental_unverified';
 operations.find(o=>o.id==='test_resize_through_bore').status='experimental_unverified';
 operations.find(o=>o.id==='test_move_plate_bore').status='experimental_unverified';

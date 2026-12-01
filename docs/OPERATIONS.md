@@ -1699,6 +1699,107 @@ Direction берётся из fixed plane.Geometry.Direction; угол в гра
 - TFlex.Model.Model3D.Cylinder.Diameter
 - TFlex.Model.Model3D.Cylinder.Height
 
+## linear_array — Создать линейный массив тел
+
+Создать нативный одномерный массив раздельных экземпляров одного тела по мировой оси.
+
+Статус **experimental_unverified**. Тип результата **solid**.
+
+### Параметры
+
+| Параметр | Тип / варианты | Обязателен в объекте | Значение |
+|---|---|---|---|
+| target_ref | object | да | Свежая ссылка на отдельное итоговое тело источника. |
+| name | string | нет | Имя создаваемой операции/объекта в дереве CAD. Без значения строитель генерирует имя; это не путь файла и не стабильный идентификатор ссылки. |
+| axis | X, Y, Z | да | Мировая ось массива, положительное направление. |
+| count | integer | да | Параметр количества позиций первого направления CAD. |
+| step_mm | number | да | Шаг между позициями в мм. |
+| include_source | boolean | да | Сохранить экземпляр в начальной позиции. |
+| separated | boolean | нет | По умолчанию отдельные дочерние операции. false оставляет экземпляры в одном операнде массива. |
+| expected | object | нет | Независимые ожидаемые метрики и абсолютные допуски. Объём/число solid-тел/size относятся к модели; length/area/min/max/origin — к явно измеренному результату. Пустой объект не подтверждает размеры. |
+
+### Примеры аргументов
+
+```json
+{
+  "target_ref": {
+    "document_id": "fixture",
+    "revision": 1,
+    "kind": "operation",
+    "id": 1
+  },
+  "axis": "X",
+  "count": 4,
+  "step_mm": 12,
+  "include_source": true
+}
+```
+
+### Ограничения и ошибки
+
+- Исследовательский режим. После построения отдельно проверьте число тел и положения экземпляров.
+
+### Источники API
+
+- TFlex.Model.Model3D.LinearArrayOperation.Direction1Number
+- TFlex.Model.Model3D.LinearArrayOperation.Direction1Step
+- TFlex.Model.Model3D.ArrayOperation.Operations
+- TFlex.Model.Model3D.ArrayOperation.IncludeBase
+- TFlex.Model.Model3D.ArrayOperation.Separated
+
+## test_edit_linear_bore_array — Изменить шаг и количество отверстий массива
+
+Изменить постоянные параметры исходного нераздельного линейного массива резцов. Нативное вычитание и исходный цилиндр сохраняются.
+
+Статус **experimental_unverified**. Тип результата **solid**.
+
+### Параметры
+
+| Параметр | Тип / варианты | Обязателен в объекте | Значение |
+|---|---|---|---|
+| target_ref | object | да | Свежая ссылка на единственное итоговое вычитание массива из плиты. |
+| tool_ref | object | да | Свежая ссылка на исходный нераздельный LinearArrayOperation. |
+| expected_count | integer | да | Текущее измеренное число отверстий, включая исходное. |
+| expected_step_mm | number | да | Текущий шаг массива вдоль X в мм. |
+| count | integer | да | Новое число отверстий, включая исходное. |
+| step_mm | number | да | Новый шаг между центрами вдоль мировой X в мм. |
+| expected | object | нет | Независимые ожидаемые метрики и абсолютные допуски. Объём/число solid-тел/size относятся к модели; length/area/min/max/origin — к явно измеренному результату. Пустой объект не подтверждает размеры. |
+
+### Примеры аргументов
+
+```json
+{
+  "target_ref": {
+    "document_id": "fixture",
+    "revision": 12,
+    "kind": "operation",
+    "id": 4
+  },
+  "tool_ref": {
+    "document_id": "fixture",
+    "revision": 12,
+    "kind": "operation",
+    "id": 3
+  },
+  "expected_count": 4,
+  "expected_step_mm": 12,
+  "count": 5,
+  "step_mm": 10
+}
+```
+
+### Ограничения и ошибки
+
+- Исследовательская операция для собственной плиты с единственным вычитанием нераздельного массива сквозных цилиндров по мировой X.
+- Пересекающиеся отверстия, выход за пределы заготовки, параметры от переменных и привязки чертежа требуют отдельной проверки.
+
+### Источники API
+
+- TFlex.Model.Model3D.LinearArrayOperation.Direction1Number
+- TFlex.Model.Model3D.LinearArrayOperation.Direction1Step
+- TFlex.Model.Model3D.ArrayOperation.Operations
+- TFlex.Model.Model3D.BooleanOperation.SecondOperands
+
 ## test_move_pattern_cutter — Переместить резец учебного массива
 
 Переместить существующий цилиндрический резец для проверки пересчёта проекций и размеров.
