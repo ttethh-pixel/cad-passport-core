@@ -127,3 +127,57 @@ test('unknown child recovery reports partial workflow without resuming remaining
   const replay = payload(await f.c.request('tools/call', { name: 'tflex_run', arguments: f.request }));
   assert.equal(replay.status, 'partial'); assert.equal(f.state.mutations.length, 1);
 });
+
+test('explicit resume runs only the remaining steps using confirmed output refs', async t => {
+  const cut = { key:'cut', id:'boolean', args:{ target_ref:{ $step:'base' },tool_ref:{ $step:'tool' },type:'Subtract' } };
+  const f = await fixture(t,[block('base'),block('tool',2),cut]);
+  const started = new Promise(resolve => { f.state.firstStarted = resolve; });
+  f.state.delay = 100;
+  const running = f.c.request('tools/call',{name:'tflex_run',arguments:f.request});
+  await started;
+  await f.c.tool('tflex_operation_cancel',{operation_id:f.request.operation_id});
+  assert.equal(payload(await running).status,'partial');
+  f.state.delay = 0;
+  const firstAlreadyApplied=f.state.mutations[0].operation_id;
+  const resumed={...f.request,operation_id:randomUUID(),expected_revision:1,resume_from:f.request.operation_id};
+  const response=await f.c.tool('tflex_run',resumed);
+  assert.equal(response.status,'succeeded');
+  assert.equal(response.children[0],firstAlreadyApplied);
+  assert.deepEqual(f.state.mutations.map(row=>row.id),['create_block','create_block','boolean']);
+  assert.equal(f.state.mutations.at(-1).args.target_ref.id,1);
+  assert.equal(f.state.mutations.at(-1).args.target_ref.revision,2);
+  await f.c.tool('tflex_run',resumed);
+  await assert.rejects(f.c.tool('tflex_run',{...resumed,operation_id:randomUUID(),expected_revision:3}),
+    /WORKFLOW_RESUME_ALREADY_STARTED/);
+  assert.equal(f.state.mutations.length,3);
+});
+
+test('resume rejects an intervening revision, even if the original completed object still exists', async t => {
+  const f=await fixture(t,[block('first'),block('second')]);
+  const started=new Promise(resolve=>{f.state.firstStarted=resolve;});
+  f.state.delay=100;
+  const running=f.c.request('tools/call',{name:'tflex_run',arguments:f.request});
+  await started;
+  await f.c.tool('tflex_operation_cancel',{operation_id:f.request.operation_id});
+  assert.equal(payload(await running).status,'partial');
+  f.state.revision++;
+  const resume={...f.request,operation_id:randomUUID(),expected_revision:2,resume_from:f.request.operation_id};
+  await assert.rejects(f.c.tool('tflex_run',resume),/WORKFLOW_RESUME_REVISION_CHANGED/);
+  assert.equal(f.state.mutations.length,1);
+});
+
+test('a timed-out step must reconcile before an explicit resume', async t => {
+  const f=await fixture(t,[block('first'),block('second')],{timeout:80});
+  f.state.delay=200;
+  const initial=payload(await f.c.request('tools/call',{name:'tflex_run',arguments:f.request}));
+  assert.equal(initial.status,'outcome_unknown');
+  const resume={...f.request,operation_id:randomUUID(),expected_revision:1,resume_from:f.request.operation_id};
+  await assert.rejects(f.c.tool('tflex_run',resume),/OUTCOME_UNKNOWN/);
+  assert.equal(f.state.mutations.length,1);
+  const reconciled=payload(await f.c.request('tools/call',{name:'tflex_operation_reconcile',
+    arguments:{operation_id:f.request.operation_id}}));
+  assert.equal(reconciled.status,'partial');
+  f.state.delay=0;
+  assert.equal((await f.c.tool('tflex_run',resume)).status,'succeeded');
+  assert.deepEqual(f.state.mutations.map(row=>row.args.name),['first','second']);
+});
