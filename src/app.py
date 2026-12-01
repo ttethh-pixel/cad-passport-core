@@ -997,6 +997,7 @@ class App(tk.Tk):
             prompt+=ASSUMPTION_GUIDANCE
             if source_passports:prompt+='\nВ этом ходе только сохрани паспорта. CAD начнётся после проверки.'
         retried_assumptions=False
+        plate_prompt=task.prompt
         while not self.cancelled.is_set():
             started=time.monotonic()
             if mode=='Codex':
@@ -1008,7 +1009,8 @@ class App(tk.Tk):
                     return
             else:
                 if not self.agent:self.agent=ApiAgent(dict(self.settings),self.approve,self.log,mcp=self.mcp,emit=self.emit)
-                answer=self.agent.run(prompt,images,self.cancelled,source_images=attachments)
+                answer=self.agent.run(prompt,images,self.cancelled,source_images=attachments,plate_prompt=plate_prompt)
+                plate_prompt=''
             item_id,text=answer
             if passport_id:
                 metrics['passport_provider_turn_s']=metrics.get('passport_provider_turn_s',0)+time.monotonic()-started

@@ -1,0 +1,301 @@
+"""Typed, stepwise MCP construction for an explicitly dimensioned rectangular plate."""
+from dataclasses import dataclass
+import math
+from pathlib import PureWindowsPath
+import re
+from uuid import uuid4
+
+
+PLATE_TOOL = 'tflex_build_rectangular_plate'
+PLATE_SYSTEM = (
+    'Вызови tflex_build_rectangular_plate один раз через tool_calls. Перенеси точные мировые размеры '
+    'из задания в мм. Для заготовки укажи нижнюю и верхнюю XYZ-границы, для каждого отверстия '
+    'его отдельный центр XY и диаметр в порядке задания, для кармана границы XY и отметку дна Z. '
+    'Проверку, сохранение и ссылки CAD обрабатывает чат.'
+)
+PLATE_RETRY = (
+    'Вызов не принят. Верни один структурированный вызов tflex_build_rectangular_plate '
+    'со всеми полями схемы и точными числами из исходного задания. Используй JSON tool_calls.'
+)
+
+_NUMBER = r'[+-]?(?:\d+(?:[.,]\d+)?|[.,]\d+)'
+_START = re.compile(
+    r'\s*(?:построй|создай|сделай)\s+(?:в\s+(?:(?:текущем|открытом|пустом|закрепл[её]нном|3d[- ]?)\s*)+'
+    r'документе\s+)?(?:одну\s+)?(?:прямоугольную\s+)?плиту\s*'
+    rf'(?:(?P<width>{_NUMBER})\s*[×xх]\s*(?P<length>{_NUMBER})\s*[×xх]\s*(?P<height>{_NUMBER})\s*мм\s*)?[.!]',
+    re.I,
+)
+_WORLD = re.compile(r'\s*Все координаты мировые,?\s+в миллиметрах[.!]', re.I)
+
+
+def _axis(axis, prefix):
+    return (rf'{axis}\s*(?:от\s+|=\s*)?(?P<{prefix}_min>{_NUMBER})\s*(?:до\s+|…|\.\.)'
+            rf'\s*(?P<{prefix}_max>{_NUMBER})')
+
+
+_BOUNDS = re.compile(
+    rf'\s*(?:Плита\s+занимает\s+)?{_axis("X", "x")}\s*[,;]\s*'
+    rf'{_axis("Y", "y")}\s*[,;]\s*{_axis("Z", "z")}\s*(?:мм)?[.!]',
+    re.I,
+)
+
+
+def _hole(prefix):
+    return (rf'(?:[Ø⌀∅]|диаметром\s+)(?P<{prefix}_d>{_NUMBER})\s*(?:мм\s*)?'
+            rf'(?:с\s+)?центром\s+X\s*=\s*(?P<{prefix}_x>{_NUMBER})\s*,\s*'
+            rf'Y\s*=\s*(?P<{prefix}_y>{_NUMBER})')
+
+
+_HOLES = re.compile(
+    r'\s*(?:сделай|выполни|построй|создай)\s+два\s+сквозных\s+отверстия\s+по\s+(?:оси\s+)?Z'
+    rf'(?:\s+на всю толщину)?\s*:\s*{_hole("a")}\s+и\s+{_hole("b")}[.!]',
+    re.I,
+)
+_POCKET = re.compile(
+    r'\s*(?:сверху\s+)?(?:выполни|сделай|вырежи|создай)\s+глухой\s+прямоугольный\s+карман\s*'
+    rf'(?:(?P<width>{_NUMBER})\s*[×xх]\s*(?P<length>{_NUMBER})\s*мм\s*)?'
+    rf'(?:глубиной\s+(?P<depth>{_NUMBER})\s*мм\s*)?:\s*'
+    rf'{_axis("X", "x")}\s*[,;]\s*{_axis("Y", "y")}'
+    rf'(?:\s*[,;]\s*(?:верхняя\s+поверхность|верх)\s+Z\s*=\s*(?P<top>{_NUMBER}))?'
+    rf'(?:\s*[,;]\s*дно\s+Z\s*=\s*(?P<floor>{_NUMBER}))?[.!]',
+    re.I,
+)
+_VERIFY = re.compile(r'\s*Проверь\s+оба\s+отверстия\s+и\s+карман\s+отдельно[.!]', re.I)
+_SAVE = re.compile(r'\s*Сохрани\s+(?:готовую\s+)?(?:деталь|модель)\s+в\s+[«"](?P<path>[^«»"\r\n]+)[»"][.!]?', re.I)
+_PINNED = re.compile(r'\s*Выполни\s+все\s+действия\s+в\s+текущем\s+закрепл[её]нном\s+документе[.!]', re.I)
+
+_FIELDS = {
+    'stock_min_mm': (3, 'Нижние границы заготовки X,Y,Z.'),
+    'stock_max_mm': (3, 'Верхние границы заготовки X,Y,Z.'),
+    'first_hole_center_xy_mm': (2, 'Центр первого сквозного отверстия X,Y.'),
+    'first_hole_diameter_mm': (0, 'Диаметр первого отверстия в мм.'),
+    'second_hole_center_xy_mm': (2, 'Центр второго сквозного отверстия X,Y.'),
+    'second_hole_diameter_mm': (0, 'Диаметр второго отверстия в мм.'),
+    'pocket_min_xy_mm': (2, 'Минимум кармана по X,Y.'),
+    'pocket_max_xy_mm': (2, 'Максимум кармана по X,Y.'),
+    'pocket_floor_z_mm': (-1, 'Мировая отметка дна кармана Z в мм.'),
+}
+
+
+def plate_tool_definition():
+    properties = {}
+    for key, (size, description) in _FIELDS.items():
+        shape = {'type': 'array', 'minItems': size, 'maxItems': size,
+                 'items': {'type': 'number'}} if size > 0 else {'type': 'number'}
+        if size == 0:
+            shape['exclusiveMinimum'] = 0
+        properties[key] = {**shape, 'description': description}
+    return {'type': 'function', 'function': {
+        'name': PLATE_TOOL, 'strict': True, 'description': 'Передать точную геометрию заданной плиты.',
+        'parameters': {'type': 'object', 'additionalProperties': False, 'properties': properties,
+                       'required': list(properties)},
+    }}
+
+
+@dataclass(frozen=True)
+class PlateSpec:
+    geometry: dict
+    sources: tuple[str, ...]
+    save_path: str | None
+
+
+def _numbers(match, keys):
+    return [float(match[key].replace(',', '.')) for key in keys]
+
+
+def _agrees(match, key, expected):
+    return match[key] is None or math.isclose(_numbers(match, [key])[0], expected, rel_tol=1e-12, abs_tol=1e-10)
+
+
+def parse_plate_prompt(prompt):
+    """Recognize complete specifications in the supported syntax, leaving other turns to MCP."""
+    # Normalize axis spelling inside dimension clauses while preserving the original Russian text and save path.
+    remaining = re.sub(r'(?<!\w)[Хх](?=\s*(?:от\b|=))', 'X', prompt).replace('−', '-')
+    matches = []
+    for pattern, required in ((_START, True), (_WORLD, False), (_BOUNDS, True), (_HOLES, True),
+                              (_POCKET, True), (_VERIFY, False), (_SAVE, False), (_PINNED, False)):
+        match = pattern.match(remaining)
+        if not match and required:
+            return None
+        matches.append(match)
+        if match:
+            remaining = remaining[match.end():]
+    if remaining.strip():
+        return None
+    header, _, stock, holes, pocket, _, save, _ = matches
+    lo = _numbers(stock, ('x_min','y_min','z_min'))
+    hi = _numbers(stock, ('x_max','y_max','z_max'))
+    first = _numbers(holes, ('a_x','a_y','a_d'))
+    second = _numbers(holes, ('b_x','b_y','b_d'))
+    p_lo = _numbers(pocket, ('x_min','y_min'))
+    p_hi = _numbers(pocket, ('x_max','y_max'))
+    depth = _numbers(pocket, ('depth',))[0] if pocket['depth'] is not None else None
+    if pocket['floor'] is None and depth is None:
+        return None
+    floor = _numbers(pocket, ('floor',))[0] if pocket['floor'] is not None else hi[2] - depth
+    if not all(math.isfinite(value) for value in [*lo,*hi,*first,*second,*p_lo,*p_hi,floor]):
+        return None
+    if not all(a < b for a,b in zip(lo,hi)) or not lo[2] < floor < hi[2]:
+        return None
+    if not all(_agrees(header,key,hi[i]-lo[i]) for i,key in enumerate(('width','length','height'))):
+        return None
+    if not (_agrees(pocket,'depth',hi[2]-floor) and _agrees(pocket,'top',hi[2])
+            and _agrees(pocket,'width',p_hi[0]-p_lo[0]) and _agrees(pocket,'length',p_hi[1]-p_lo[1])
+            and all(lo[i] < p_lo[i] < p_hi[i] < hi[i] for i in range(2))):
+        return None
+    for x,y,diameter in (first,second):
+        radius = diameter / 2
+        near_x = min(max(x,p_lo[0]),p_hi[0])
+        near_y = min(max(y,p_lo[1]),p_hi[1])
+        if (radius <= 0 or not (lo[0] < x-radius < x+radius < hi[0]
+                                and lo[1] < y-radius < y+radius < hi[1])
+                or math.hypot(x-near_x,y-near_y) <= radius):
+            return None
+    if math.dist(first[:2],second[:2]) <= (first[2]+second[2])/2:
+        return None
+    path = save['path'] if save else None
+    if path:
+        # Re-read the original path, which can contain a Unicode minus.
+        path = _SAVE.search(prompt)['path']
+        file = PureWindowsPath(path)
+        if not file.is_absolute() or file.suffix.lower() != '.grb':
+            return None
+    geometry = dict(zip(_FIELDS, (lo,hi,first[:2],first[2],second[:2],second[2],p_lo,p_hi,floor)))
+    hole_sources = tuple(f'Сквозное отверстие по Z: Ø{diameter:g}, X={x:g}, Y={y:g}.'
+                         for x,y,diameter in (first,second))
+    return PlateSpec(geometry, (stock[0].strip(), *hole_sources, pocket[0].strip()), path)
+
+
+def matches_plate_arguments(args, expected):
+    if not isinstance(args, dict) or args.keys() != expected.keys():
+        return False
+    def number(actual, wanted):
+        return type(actual) in (int, float) and actual == wanted
+    return all(
+        (isinstance(args[key], list) and len(args[key]) == len(value)
+         and all(number(actual,wanted) for actual,wanted in zip(args[key],value)))
+        if isinstance(value, list) else number(args[key],value)
+        for key,value in expected.items()
+    )
+
+
+def _block(lo, hi):
+    size = [b-a for a,b in zip(lo,hi)]
+    return {'x_mm':size[0], 'y_mm':size[1], 'z_mm':size[2],
+            'center_mm':[a+length/2 for a,length in zip(lo,size)]}
+
+
+def _feature_checks(spec):
+    g = spec.geometry
+    lo, hi = g['stock_min_mm'], g['stock_max_mm']
+    a,b = g['pocket_min_xy_mm'], g['pocket_max_xy_mm']
+    floor, top = g['pocket_floor_z_mm'], hi[2]
+
+    def face(min_mm,max_mm,axis,side):
+        return {'kind':'face', 'expected':{'surface_type':'PlaneSurface', 'min_mm':min_mm,
+                 'max_mm':max_mm, 'void_axis':axis, 'void_side':side}}
+
+    ids = ('stock','first_through_hole','second_through_hole','blind_pocket')
+    checks = [[{'kind':'bounds','expected':{'min_mm':lo,'max_mm':hi}}]]
+    for label in ('first','second'):
+        checks.append([{'kind':'bore_z','expected':{'center_xy_mm':g[label+'_hole_center_xy_mm'],
+                        'diameter_mm':g[label+'_hole_diameter_mm'], 'z_span_mm':[lo[2],top],
+                        'void_below':True, 'void_above':True}}])
+    checks.append([
+        face([*a,floor],[*b,floor],2,1),
+        face([*a,floor],[a[0],b[1],top],0,1),
+        face([b[0],a[1],floor],[*b,top],0,-1),
+        face([*a,floor],[b[0],a[1],top],1,1),
+        face([a[0],b[1],floor],[*b,top],1,-1),
+    ])
+    verify = [{'feature_id':name,'checks':tests} for name,tests in zip(ids,checks)]
+    sources = [{'feature_id':name,'source':source} for name,source in zip(ids,spec.sources)]
+    return sources, verify
+
+
+def execute_plate(spec, document, invoke):
+    """Execute seven ordinary mutations against one pinned document, then verify and optionally save."""
+    def stamp(value):
+        if not isinstance(value, dict) or not value.get('document_id') or type(value.get('revision')) is not int:
+            raise RuntimeError('MCP не подтвердил закреплённый документ и его ревизию.')
+        return value['document_id'],value['revision']
+
+    pinned_id,revision = stamp(document())
+
+    def check_pinned():
+        if stamp(document()) != (pinned_id,revision):
+            raise RuntimeError('Закреплённый документ или ревизия изменились. Построение остановлено.')
+
+    def context():
+        check_pinned()
+        data = invoke('tflex_get_context', {})
+        if stamp(data.get('document')) != (pinned_id,revision):
+            raise RuntimeError('Контекст CAD изменился. Построение остановлено.')
+        check_pinned()
+        return data
+
+    def mutate(operation,args):
+        nonlocal revision
+        check_pinned()
+        data = invoke('tflex_run', {'id':operation,'args':args,'operation_id':str(uuid4()),
+                      'document_id':pinned_id,'expected_revision':revision})
+        after = (data.get('context') or {}).get('document') or data.get('document_after')
+        next_id,next_revision = stamp(after)
+        if next_id != pinned_id or next_revision < revision or (operation != 'save_document' and next_revision == revision):
+            raise RuntimeError('MCP не подтвердил новую ревизию из того же документа.')
+        revision = next_revision
+        check_pinned()
+        if operation == 'save_document':
+            return None
+        ref = data.get('created_ref') or {}
+        if ref.get('kind') != 'operation' or type(ref.get('id')) is not int or stamp(ref) != (pinned_id,revision):
+            raise RuntimeError('MCP не подтвердил ссылку на результат построения.')
+        return ref['id']
+
+    listing = invoke('tflex_list_documents', {}).get('documents', [])
+    selected = [item for item in listing if item.get('document_id') == pinned_id]
+    if (len(selected) != 1 or stamp(selected[0]) != (pinned_id,revision)
+            or selected[0].get('has_model') is not False or selected[0].get('has_drawing') is not False):
+        raise RuntimeError('Для построения плиты нужен пустой закреплённый 3D-документ.')
+    snapshot = context()
+    if not isinstance(snapshot.get('operations'), list) or any(snapshot.get(key) for key in (
+            'operations','profiles','sketches','nodes','paths','lcss')):
+        raise RuntimeError('Для построения плиты нужен пустой закреплённый 3D-документ.')
+
+    g = spec.geometry
+    lo, hi = g['stock_min_mm'], g['stock_max_mm']
+    floor = g['pocket_floor_z_mm']
+    stock = mutate('create_block',_block(lo,hi))
+
+    def subtract(stock_id,tool_id):
+        operations = context()['operations']
+        top = [item['ref'] for item in operations if item.get('top_level') is True]
+        refs = {ref.get('id'):ref for ref in top}
+        if len(top) != 2 or set(refs) != {stock_id,tool_id} or any(
+                ref.get('kind') != 'operation' or stamp(ref) != (pinned_id,revision) for ref in top):
+            raise RuntimeError('MCP не подтвердил две свежие ссылки на заготовку и резец.')
+        return mutate('boolean',{'type':'Subtract','target_ref':refs[stock_id],'tool_ref':refs[tool_id]})
+
+    for hole in ('first','second'):
+        cutter = mutate('create_cylinder', {
+            'axis':'Z', 'center_mm':[*g[hole+'_hole_center_xy_mm'],lo[2]+(hi[2]-lo[2])/2],
+            'height_mm':hi[2]-lo[2]+2, 'diameter_mm':g[hole+'_hole_diameter_mm'],
+        })
+        stock = subtract(stock,cutter)
+    cutter = mutate('create_block',_block([*g['pocket_min_xy_mm'],floor],[*g['pocket_max_xy_mm'],hi[2]+1]))
+    subtract(stock,cutter)
+
+    check_pinned()
+    sources,checks = _feature_checks(spec)
+    report = invoke('tflex_verify_model_features', {
+        'document_id':pinned_id, 'expected_revision':revision, 'required_features':sources, 'features':checks,
+    })
+    check_pinned()
+    if (stamp(report) != (pinned_id,revision) or report.get('all_checks_passed') is not True
+            or report.get('body_count') != 1 or report.get('geometry_valid') is not True
+            or {item.get('feature_id') for item in report.get('features', []) if item.get('status')=='checks_passed'}
+               != {item['feature_id'] for item in sources}):
+        raise RuntimeError('Геометрия плиты, двух отверстий или кармана не подтверждена. Сохранение остановлено.')
+    if spec.save_path:
+        mutate('save_document',{'path':spec.save_path})
+    return report
