@@ -95,13 +95,16 @@ function Assert-AssistantCadRoot([string]$Root) {
 }
 
 function Find-AssistantCadRoot {
+    param([switch]$InstalledOnly)
     $locations = @(
         Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*',
             'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*',
             'HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*' -ErrorAction SilentlyContinue |
             Where-Object DisplayName -Match 'T[- ]?FLEX.*CAD' | ForEach-Object { $_.InstallLocation }
-        Get-Process -Name TFlexCad -ErrorAction SilentlyContinue | ForEach-Object {
-            if ($_.Path) { Split-Path (Split-Path $_.Path -Parent) -Parent }
+        if (!$InstalledOnly) {
+            Get-Process -Name TFlexCad -ErrorAction SilentlyContinue | ForEach-Object {
+                if ($_.Path) { Split-Path (Split-Path $_.Path -Parent) -Parent }
+            }
         }
         Get-PSDrive -PSProvider FileSystem | ForEach-Object {
             Get-ChildItem -LiteralPath (Join-Path $_.Root 'Program Files') -Directory -Filter '*FLEX*' -ErrorAction SilentlyContinue |
@@ -116,4 +119,17 @@ function Find-AssistantCadRoot {
         try { Assert-AssistantCadRoot $candidate; (Resolve-Path -LiteralPath $candidate).Path.TrimEnd('\') } catch { }
     }
     $valid | Sort-Object -Unique
+}
+
+function Resolve-AssistantCadRoot([string]$Root) {
+    if ($Root) {
+        $resolved = (Resolve-Path -LiteralPath $Root).Path
+        Assert-AssistantCadRoot $resolved
+        return $resolved
+    }
+    $found = @(Find-AssistantCadRoot -InstalledOnly)
+    if ($found.Count -ne 1) {
+        throw 'Expected exactly one T-FLEX CAD 17 x64 installation. Specify -TflexRoot.'
+    }
+    return $found[0]
 }

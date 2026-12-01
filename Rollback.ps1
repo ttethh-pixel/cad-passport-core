@@ -1,8 +1,8 @@
-param([string]$TflexRoot = 'D:\Program Files\T-FLEX CAD', [string]$BackupPath)
+param([string]$TflexRoot, [string]$BackupPath)
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'InstallerCommon.ps1')
 if (Get-Process TFlexCad -ErrorAction SilentlyContinue) { throw 'Close T-FLEX normally before rolling back the plugin.' }
-$TflexRoot = (Resolve-Path -LiteralPath $TflexRoot).Path
+$TflexRoot = Resolve-AssistantCadRoot $TflexRoot
 if (-not $BackupPath) {
     $choice = Get-ChildItem -LiteralPath (Join-Path $PSScriptRoot 'backups') -Directory | Where-Object { $_.Name -like 'install-*' -and (Test-Path -LiteralPath (Join-Path $_.FullName 'manifest.json')) } | Sort-Object Name -Descending | Select-Object -First 1
     if (-not $choice) { throw 'No installer manifest found. Supply -BackupPath for a backup made by this installer.' }

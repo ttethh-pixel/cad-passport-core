@@ -1,11 +1,11 @@
 param(
-    [string]$TflexRoot = 'D:\Program Files\T-FLEX CAD',
+    [string]$TflexRoot,
     [string]$BridgeBuildDir = '',
     [string]$ApplicationRoot = ''
 )
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'InstallerCommon.ps1')
-$TflexRoot = (Resolve-Path -LiteralPath $TflexRoot).Path
+$TflexRoot = Resolve-AssistantCadRoot $TflexRoot
 $installPrefix = $TflexRoot.TrimEnd('\') + '\'
 foreach ($cad in @(Get-Process TFlexCad -ErrorAction SilentlyContinue)) {
     try {
