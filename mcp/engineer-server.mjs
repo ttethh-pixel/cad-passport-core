@@ -29,7 +29,8 @@ import { fileURLToPath } from 'node:url';
 import { operations, findOperations, describeOperation, validateOperation, toolDefinitions, sampleFlangeSheet } from './catalog.mjs';
 import { saveCandidate, listCandidates } from './recipes.mjs';
 import {findRecipeGuides,findRecipeStages,describeRecipeGuide} from './recipe-guides.mjs';
-import {findBuildRoutes} from './build-routes.mjs';
+import {buildRouteFeatures,findBuildRoutes} from './build-routes.mjs';
+import {modelVerificationTool,verifyModelFeatures} from './model-verification.mjs';
 import {checkBuildPlan} from './build-plan.mjs';
 import {analyzeDrawing, drawingFragment, reviewDrawing} from './drawing-review.mjs';
 import {DrawingPassports} from './drawing-passport.mjs';
@@ -187,7 +188,7 @@ const tools=[
   },['candidate_ids','features']),
   tool('tflex_find_build_routes','Подобрать карточки и цепочки операций по 1–8 этапам без CAD. Передавайте явно известные признаки и размеры. Ответ не разрешает запуск рецепта.',{
     stages:{type:'array',minItems:1,maxItems:8,items:{anyOf:[text,{...object,required:['query'],properties:{
-      query:text,feature:{type:'string',enum:['hole','counterbore','profile','extrusion','fillet','chamfer','rib','circular_array','thread','internal_groove','external_groove','groove','axial_taper','circular_hole_array','rectangular_hole_array','chamfer_two_legs','round_ended_prism','axial_taper_with_bands','native_metric_thread_group']},
+      query:text,feature:{type:'string',enum:buildRouteFeatures},
       mode:{type:'string',enum:['through','blind']},position:{type:'string',enum:['center','offset']},
       axis:{type:'string',enum:['X','Y','Z']},result_kind:{type:'string',enum:['solid','profile','surface','curve']},params:{type:'object'}
     }}]}},operation_ids:{type:'array',items:text,maxItems:256}},['stages']),
@@ -223,6 +224,8 @@ const tools=[
   tool('tflex_describe_operations','Получить схемы 2–8 уже выбранных операций одним запросом. Передайте уникальные ID из карточки или цепочки поиска. Ответ сохраняет порядок ID.',{ids:{type:'array',items:text,minItems:2,maxItems:8,uniqueItems:true}},['ids']),
   ...threadToolDefinitions,
   tool('tflex_run','Выполнить описанную операцию. Новый UUID v4 на мутацию. Повтор UUID не строит повторно. После timeout сначала status/reconcile.',{id:text,args:{type:'object'},operation_id:{type:'string',format:'uuid'},document_id:text,expected_revision:{type:'integer',minimum:0},passport_source:{...object,required:['drawing_id','revision'],properties:{drawing_id:text,revision:{type:'integer',minimum:2}}}},['id','args','operation_id'],false),
+  tool('tflex_verify_model_features','Проверить элементы текущей 3D-модели на одной ревизии. Для чертежа укажите drawing_id и passport_revision, для текста — required_features с исходными фразами. В features задайте мировые габариты, уникальные грани или цилиндрические отверстия Z с выходами. Непроверенные элементы будут перечислены.',modelVerificationTool,
+    ['document_id','expected_revision','features']),
   tool('tflex_measure','Измерить реальные итоговые тела или выбранную операцию: мм, мм³, число тел, габариты.',{target_ref:{type:'object'}}),
   tool('tflex_list_edges','Список рёбер для скруглений и фасок. Если известны мировые границы ребра, передайте bounds с min_mm и max_mm. Фильтр возвращает все совпадения в допуске; для одной кромки проверьте matched_count=1.',{target_ref:{type:'object'},bounds:worldBounds},['target_ref']),
   tool('tflex_inspect_helix','Измерить фактические BRep-рёбра винтового тела, направление, шаг и отклонения от явно переданного профиля. Нужна свежая ссылка; документ и геометрия не изменяются. Выборочная проверка не является гарантией между отсчётами.',{target_ref:{type:'object'},construction:{type:'object'}},['target_ref','construction']),
@@ -911,6 +914,14 @@ async function call(name,a={}){
   if(name==='tflex_find_recipe_stages')return findRecipeStages(a);
   if(name==='tflex_find_build_routes')return findBuildRoutes(a,undefined,{
     researchMode:process.env.TFLEX_RESEARCH_MODE==='1'&&connection?.drawingAnnotationsVersion>=38,
+  });
+  if(name==='tflex_verify_model_features')return verifyModelFeatures(a,{
+    readContext:()=>post({action:'context'}),
+    measure:()=>post({action:'measure'}),
+    listFaces:(target_ref,include_bore_evidence,include_channel_evidence)=>post({
+      action:'faces',target_ref,include_bore_evidence,include_channel_evidence,
+    }),
+    readPassport:id=>drawingPassports.get(id),
   });
   if(name==='tflex_check_build_plan')return checkBuildPlan(a,{
     readContext:()=>post({action:'context'}),

@@ -11,6 +11,8 @@ import urllib.error
 import winreg
 from pathlib import Path
 
+from api_tool_profiles import COMPACT_SYSTEM, completion_tools, use_compact_api_profile
+
 ROOT = Path(__file__).resolve().parents[1]
 DATA = Path(os.environ.get('LOCALAPPDATA', str(ROOT))) / 'TflexAssistant'
 DATA.mkdir(parents=True, exist_ok=True)
@@ -169,8 +171,10 @@ class ApiAgent:
         self.owns_mcp = mcp is None
         target=('\nЦелевой T-FLEX process_id='+settings['tflex_pid']+
             '. Этот экземпляр закреплён программой.') if settings.get('tflex_pid') else ''
+        self.compact_tools = use_compact_api_profile(settings)
         guidance=getattr(mcp,'mode_instructions','')
-        self.messages = [{'role':'system','content':SYSTEM+target+('\n'+guidance if guidance else '')}]
+        system = COMPACT_SYSTEM if self.compact_tools else SYSTEM
+        self.messages = [{'role':'system','content':system+target+('\n'+guidance if guidance else '')}]
         if mcp and hasattr(mcp,'application_id'):
             self.messages[0]['content']+='\nПодключение уже выполнено. instance_id='+mcp.application_id
 
@@ -193,8 +197,10 @@ class ApiAgent:
             parts.append({'type':'image_url','image_url':{'url':'data:'+mime+';base64,'+
                 base64.b64encode(path.read_bytes()).decode()}})
         self.messages.append({'role':'user','content':parts})
+        selected_tools = completion_tools(self.mcp.tools, self.compact_tools, prompt=prompt,
+            has_attachments=bool(attachments), passport_only=getattr(self.mcp, 'passport_only', False) is True)
         tools = [{'type':'function','function':{'name':t['name'],
-            'description':t.get('description',''), 'parameters':t['inputSchema']}} for t in self.mcp.tools]
+            'description':t.get('description',''), 'parameters':t['inputSchema']}} for t in selected_tools]
         for _ in range(80):
             if cancelled.is_set(): raise RuntimeError('Остановлено перед следующим вызовом')
             body = {'model':self.settings['model'],'messages':self.messages,'tools':tools,'stream':True}
@@ -206,8 +212,12 @@ class ApiAgent:
             self.message_index += 1
             item_id='api-'+str(self.message_index)
             self.emit(event('provider_request'))
-            with urllib.request.urlopen(req, timeout=180) as res:
-                message,usage = api_response(res,self.emit,item_id)
+            started = time.perf_counter()
+            try:
+                with urllib.request.urlopen(req, timeout=180) as res:
+                    message,usage = api_response(res,self.emit,item_id)
+            finally:
+                self.emit(event('provider_response', duration_s=time.perf_counter() - started))
             if usage is not None:self.emit(event('usage',usage=usage,provider='API'))
             self.messages.append(message)
             if message.get('content'):

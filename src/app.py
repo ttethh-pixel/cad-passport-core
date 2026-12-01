@@ -794,6 +794,8 @@ class App(tk.Tk):
             use_open_source=task.requests_drawing() or (not images and task.references_open_document())
             self.ensure_mcp(choose_document=not (new_document or use_open_source))
             self.mcp.pdf_output_requested=task.requests_pdf(task.prompt)
+            self.mcp.model_feature_reports={}
+            self.mcp.task_metrics=metrics
             self.mcp.drawing_assumptions_allowed=not task.requests_drawing() and permits_assumptions(task.prompt)
             if (not new_document and not use_open_source and not self.mcp.document
                     and re.fullmatch(r'\s*(?:построй|создай|смоделируй)\s+(?:3d[- ]?)?(?:модель|деталь)[.!]?\s*',task.prompt,re.I)
@@ -868,10 +870,17 @@ class App(tk.Tk):
                     prompt+=('\nИнтерфейс уже создал новую 3D-деталь для этого задания и закрепил '
                              'document_id='+self.task_document_id+'. Используй её до завершения задания.')
                 passport_id=passport_ids[0] if automatic_recipe and len(passport_ids)==1 else None
+                if passport_ids and self.task_document_id:
+                    prompt+=('\nПосле построения проверь каждый обязательный элемент через tflex_verify_model_features '
+                             'по последней ревизии каждого паспорта. Проверь уникальные опоры и признаки геометрии. '
+                             'Для элементов без подходящей проверки не выдумывай результат.')
                 if not task.requests_drawing() and 'save' not in task.plan_for(task.prompt,task.drawing):
                     prompt+='\nОставь модель и документ открытыми. Вызывай save_document только по прямой просьбе пользователя. Сохранение GRB предложит интерфейс после построения.'
                 self.run_task_turns(task,prompt,attachments,mode,answers,metrics,publish,passport_id,
                                     tuple(passport_ids) if not task.requests_drawing() else ())
+                if (passport_ids and self.task_document_id and not self.cancelled.is_set()
+                        and not metrics.get('selected_recipe')):
+                    self.require_feature_reports(passport_ids)
                 if not task.requests_drawing() and not self.cancelled.is_set() and self.mcp.document:
                     document=self.mcp.document
                     try:
@@ -893,6 +902,7 @@ class App(tk.Tk):
                 self.mcp.save_only=False
                 self.mcp.pdf_output_requested=None
                 self.mcp.wait_idle()
+                self.mcp.task_metrics=None
         publish('task_completed',interrupted=self.cancelled.is_set(),metrics=metrics,save_candidate=save_candidate)
 
     def try_drawing_batch(self,source,metrics,publish,sheet_format=None,view_scale=None):
@@ -938,6 +948,19 @@ class App(tk.Tk):
             +ink_message
             +(' Осталось оформить отдельно: '+', '.join(omitted)+'.' if omitted else '')))
         return True
+
+    def require_feature_reports(self,drawing_ids):
+        missing=[]
+        for drawing_id in drawing_ids:
+            report=self.mcp.model_feature_reports.get(drawing_id)
+            if not report or not self.mcp.document or not self.same_document_revision(report,self.mcp.document):
+                missing.append(drawing_id+': нет проверки на текущей ревизии модели')
+                continue
+            missing.extend(row['feature_id'] for row in report['features'] if row['status']!='checks_passed')
+            if not report['geometry_valid']:missing.append('геометрия модели не прошла проверку')
+        if missing:
+            raise RuntimeError('Полнота модели не подтверждена. Нужно проверить: '+', '.join(missing)+
+                               '. Продолжите работу в текущем документе.')
 
     def check_assumption_passports(self,drawing_ids):
         assumptions=[]
@@ -1028,7 +1051,8 @@ class App(tk.Tk):
                             'Используй проверенный рецепт при точном соответствии или доступные операции MCP.\n'
                             'Исходное задание: '+task.prompt)
                     if verified:
-                        prompt+='\nЧат проверил актуальные ревизии: '+'; '.join(verified)+'.'
+                        prompt+='\nЧат проверил актуальные ревизии: '+'; '.join(verified)+'. '
+                        prompt+='Затем вызови tflex_verify_model_features по каждому паспорту и актуальной ревизии детали.'
                     if self.mcp.document:
                         prompt+='\n'+self.open_target_prompt(self.mcp.document)
                     if allowed:

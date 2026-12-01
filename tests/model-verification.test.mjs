@@ -1,0 +1,65 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {verifyModelFeatures} from '../mcp/model-verification.mjs';
+
+const doc={document_id:'plate',revision:4};
+const ref={...doc,kind:'operation',id:1};
+const contexts=revision=>({status:'succeeded',document:{...doc,revision},operations:[{top_level:true,ref}]});
+const whole={min_mm:[-20,-15,0],max_mm:[20,15,10]};
+const hole=(x,diameter,span,below)=>({center_xy_mm:[x,0],diameter_mm:diameter,z_span_mm:span,void_below:below,void_above:true});
+const bore=(x,diameter,span,below,index)=>({ref:{...ref,kind:'face',face_index:index},surface_type:'CylinderSurface',
+  cylinder_axis:[0,0,-1],cylinder_axis_origin_mm:[x,0,99],cylinder_diameter_mm:diameter,
+  bore_axial_span_mm:span,bore_axis_void_below:below,bore_axis_void_above:true});
+const required_features=['base','left','right','pocket'].map(feature_id=>({feature_id,source:feature_id+' in text'}));
+const features=[
+  {feature_id:'base',checks:[{kind:'bounds',expected:whole}]},
+  {feature_id:'left',checks:[{kind:'bore_z',expected:hole(-10,6,[0,10],true)}]},
+  {feature_id:'right',checks:[{kind:'bore_z',expected:hole(10,8,[3,10],false)}]},
+  {feature_id:'pocket',checks:[{kind:'face',expected:{surface_type:'PlaneSurface',min_mm:[-4,-6,7],max_mm:[4,-1,7],void_axis:2,void_side:1}}]},
+];
+const fixture={
+  readContext:async()=>contexts(4),
+  measure:async()=>({status:'succeeded',measurement:{valid:true,body_count:1,...whole}}),
+  listFaces:async(target,needBore,needChannel)=>{
+    assert.deepEqual(target,ref);
+    assert.equal(needBore,true);
+    assert.equal(needChannel,true);
+    return {status:'succeeded',faces:[
+      bore(-10,6,[0,10],true,0),bore(10,8,[3,10],false,1),
+      {ref:{...ref,kind:'face',face_index:2},surface_type:'PlaneSurface',min_mm:[-4,-6,7],max_mm:[4,-1,7],planar_void_axis:2,planar_void_side:1},
+    ]};
+  },
+};
+const request={document_id:'plate',expected_revision:4,required_features,features};
+
+test('checks each offset hole with its own center, diameter, depth and exits, and checks the separate pocket floor',async()=>{
+  const result=await verifyModelFeatures(request,fixture);
+  assert.equal(result.all_checks_passed,true);
+  assert.deepEqual(result.features.map(row=>row.checks[0].ref?.face_index),[undefined,0,1,2]);
+});
+
+test('matching overall bounds cannot cover a missing pocket or a through bore in place of a blind one',async()=>{
+  const result=await verifyModelFeatures({...request,features:features.slice(0,3)},
+    {...fixture,listFaces:async()=>({status:'succeeded',faces:[bore(-10,6,[0,10],true,0),bore(10,8,[0,10],true,1)]})});
+  assert.equal(result.all_checks_passed,false);
+  assert.deepEqual(result.features.map(row=>row.status),['checks_passed','checks_passed','mismatch','unverified']);
+});
+
+test('rejects document drift and duplicate whole body checks instead of labeling them geometric evidence',async()=>{
+  let count=0;
+  await assert.rejects(verifyModelFeatures(request,{...fixture,readContext:async()=>contexts(count++?5:4)}),/REVISION_MISMATCH/);
+  await assert.rejects(verifyModelFeatures({...request,features:[...features.slice(0,3),{...features[0],feature_id:'pocket'}]},fixture),
+    /BOUNDS_CAN_ONLY_VERIFY_ONE_FEATURE/);
+});
+
+test('saved requirements remain visible when the model passes no checks for one feature',async()=>{
+  const {required_features:_,...arg}=request;
+  const source_requirements=required_features.map(({feature_id})=>({feature_id,id:feature_id+'-source'}));
+  const record={revision:2,body:{passport:{source_requirements},features:required_features.map(({feature_id:id})=>({id}))},
+    audit:{complete_for_listed_features:true,issues:[]}};
+  const result=await verifyModelFeatures({...arg,drawing_id:'sheet',passport_revision:2,features:features.slice(0,3)},
+    {...fixture,listFaces:async()=>({status:'succeeded',faces:[]}),readPassport:async()=>record});
+  assert.deepEqual(result.features.at(-1),{feature_id:'pocket',requirement_ids:['pocket-source'],checks:[],status:'unverified'});
+  await assert.rejects(verifyModelFeatures({...arg,drawing_id:'sheet',passport_revision:3},{...fixture,readPassport:async()=>record}),
+    /PASSPORT_REVISION_CHANGED/);
+});

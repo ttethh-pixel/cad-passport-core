@@ -743,6 +743,22 @@ class GuiTests(unittest.TestCase):
                     self.assertFalse(preview.exists())
                 else:transport.call.assert_not_called()
 
+    def test_feature_reports_require_current_cad_revision_and_all_listed_features(self):
+        transport=Mock(document={'document_id':'owned','revision':14},model_feature_reports={})
+        self.ui.mcp=transport
+        with self.assertRaisesRegex(RuntimeError,'нет проверки'):
+            self.ui.require_feature_reports(['sheet'])
+        report={'document_id':'owned','revision':13,'geometry_valid':True,
+                'features':[{'feature_id':'pocket','status':'unverified'}]}
+        transport.model_feature_reports={'sheet':report}
+        with self.assertRaisesRegex(RuntimeError,'нет проверки'):
+            self.ui.require_feature_reports(['sheet'])
+        report['revision']=14
+        with self.assertRaisesRegex(RuntimeError,'pocket'):
+            self.ui.require_feature_reports(['sheet'])
+        report['features'][0]['status']='checks_passed'
+        self.ui.require_feature_reports(['sheet'])
+
     def test_automatic_passport_recipe_runs_once_in_task_card(self):
         self.exercise_drawing_task('Codemode',False,automatic=True)
 
@@ -786,8 +802,8 @@ class GuiTests(unittest.TestCase):
         transport.create_task_document.side_effect=create
         build='tflex_run' if mode=='MCP' or fallback else 'tflex_codemode_execute'
         transport.tools=[{'name':name,'inputSchema':{'type':'object'},
-                          'annotations':{'readOnlyHint':name=='tflex_measure'}}
-                         for name in ('tflex_save_drawing_passport',build,'tflex_measure')]
+                          'annotations':{'readOnlyHint':name in ('tflex_measure','tflex_verify_model_features')}}
+                         for name in ('tflex_save_drawing_passport',build,'tflex_measure','tflex_verify_model_features')]
 
         def call(_,params):
             name=params['name']
@@ -805,6 +821,11 @@ class GuiTests(unittest.TestCase):
                 self.assertEqual(params['arguments']['passport_source'],{'drawing_id':'drawing-1','revision':2})
                 return envelope(status='succeeded',source_sha256='fixture-hash',
                                 context={'operations':[{'top_level':True,'ref':{'id':1}}]})
+            if name=='tflex_verify_model_features':
+                report={'drawing_id':'drawing-1','document_id':'new-part','revision':0,
+                        'geometry_valid':True,'features':[{'feature_id':'fixture','status':'checks_passed'}]}
+                transport.model_feature_reports['drawing-1']=report
+                return envelope(status='succeeded',**report)
             if name=='tflex_measure' and automatic:
                 return envelope(status='succeeded',measurement={'valid':True,'body_count':1,
                     'size_mm':[40,30,10],'volume_mm3':10000})
@@ -835,7 +856,9 @@ class GuiTests(unittest.TestCase):
         if not reject and (not automatic or fallback):
             turns.extend([tool(build,{'id':'create_block' if mode=='MCP' else 'recipe:fixture',
                                       'document_id':'new-part','expected_revision':0}),
-                          tool('tflex_measure',{}),question('Модель построена и проверена.')])
+                          tool('tflex_measure',{}),
+                          tool('tflex_verify_model_features',{'drawing_id':'drawing-1','passport_revision':2}),
+                          question('Модель построена и проверена.')])
         received=[]
 
         def provider(request,**_):

@@ -6,6 +6,7 @@ import json
 import os
 import secrets
 import threading
+import time
 import tomllib
 import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -89,6 +90,8 @@ class BoundMcp:
         self.passport_only=False
         self.drawing_assumptions_allowed=False
         self.save_only=False
+        self.model_feature_reports={}
+        self.task_metrics=None
         self.pdf_output_requested=None
         try:
             self.mcp=(factory or Mcp)(dict(settings));self.check_alive()
@@ -225,8 +228,16 @@ class BoundMcp:
                     raise ValueError('Смена документа не подтверждена. Продолжайте работу в закреплённой модели.')
             if name in ('tflex_run',CODEMODE_DRAWING):
                 with self.operation_guard:self.active_operation_id=args.get('operation_id')
+            track=(self.task_metrics is not None and name in (
+                'tflex_run',CODEMODE_DRAWING,'tflex_measure','tflex_list_faces','tflex_list_edges',
+                'tflex_verify_model_features','tflex_get_context'))
+            started=time.monotonic() if track else None
             try:result=self.mcp.call(method,params)
             finally:
+                if track:
+                    metrics=self.task_metrics
+                    metrics['cad_tool_calls']=metrics.get('cad_tool_calls',0)+1
+                    metrics['cad_tool_wall_s']=metrics.get('cad_tool_wall_s',0)+time.monotonic()-started
                 if name in ('tflex_run',CODEMODE_DRAWING):
                     with self.operation_guard:self.active_operation_id=None
             try:
@@ -244,6 +255,11 @@ class BoundMcp:
                         entry={'status':'succeeded','result':copy.deepcopy(item)}
                         self.schema_cache[operation_id]={'structuredContent':entry,'isError':False,
                             'content':[{'type':'text','text':json.dumps(entry,ensure_ascii=False)}]}
+                if (name=='tflex_verify_model_features' and data.get('status')=='succeeded'
+                        and not result.get('isError') and data.get('drawing_id')):
+                    self.model_feature_reports[data['drawing_id']]=data
+                if name=='tflex_save_drawing_passport' and data.get('drawing_id'):
+                    self.model_feature_reports.pop(data['drawing_id'],None)
                 document=data.get('document') or data.get('context',{}).get('document')
                 if document:self.document=document
             except (RuntimeError,ValueError,AttributeError):pass

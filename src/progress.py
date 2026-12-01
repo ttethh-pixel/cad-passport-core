@@ -305,6 +305,10 @@ class Task:
                         self.metrics[key]=self.metrics.get(key,0)+value
         elif kind=='provider_request':
             self.metrics['provider_requests']=self.metrics.get('provider_requests',0)+1
+        elif kind=='provider_response':
+            seconds=e.get('duration_s')
+            if type(seconds) in (int,float) and seconds>=0:
+                self.metrics['provider_wall_s']=self.metrics.get('provider_wall_s',0)+seconds
         elif kind=='passport_prepared':
             self.metrics.setdefault('drawing_id',e['drawing_id'])
             self.pending_passports.add(e['drawing_id'])

@@ -7,7 +7,17 @@ const modelCount = {scope:'model',metrics:['body_count']};
 const bore = {scope:'face', surface_type:'CylinderSurface', metrics:['min_mm','max_mm']};
 const cone = {scope:'face', surface_type:'ConeSurface', metrics:['min_mm','max_mm']};
 const shoulder = {scope:'face', surface_type:'PlaneSurface', metrics:['min_mm','max_mm']};
+const rectCutChecks=[body,shoulder];
 const routes = [
+  {id:'rectangular_stock',feature:'rectangular_stock',axes:['Z'],steps:['create_block'],
+    params:['x_mm','y_mm','z_mm','center_mm'],refs:{},checks:[body],derive:stockTool,
+    limit:'Габариты полные. center_mm — мировые [X,Y,Z] центра заготовки, а не угол или отметка нижнего торца.'},
+  ...['pocket','window'].map(variant=>({
+    id:'rectangular_'+variant,feature:'rectangular_'+variant,axes:['Z'],steps:['create_block','boolean'],
+    params:['x_mm','y_mm','center_xy_mm',...(variant==='pocket'?['depth_mm']:[])],
+    refs:{target_ref:'operation'},checks:rectCutChecks,derive:rectangularCut,
+    limit:'Прямоугольный контур по мировым X/Y. Применимо на плоской верхней грани. Сверьте фактическую грань входа и отсутствие внутреннего пересечения с соседними вырезами.',
+  })),
   ...['expand','contract'].map(variant=>({
     id:'axial_taper_bands_'+variant,feature:'axial_taper_with_bands',variant,axes:['Z'],
     steps:['create_cone',...(variant==='expand'?['transform_operation']:[]),'create_cylinder','create_cylinder','boolean','boolean'],
@@ -90,6 +100,9 @@ const features = [
   ['groove', /проточ|канав|groove/u],
   ['axial_taper_with_bands', /коническ[^.!?]*пояск|axial taper with bands/u],
   ['axial_taper', /коническ[^\s]*\s+переход|переход[^.!?]*образующ|axial taper|conical transition/u],
+  ['rectangular_pocket', /прямоугольн[^\s]*\s+карман|rectangular pocket/u],
+  ['rectangular_window', /прямоугольн[^\s]*\s+(?:сквозн[^\s]*\s+)?окн|rectangular (?:through )?window/u],
+  ['rectangular_stock', /прямоугольн[^\s]*\s+(?:плит|заготовк)|rectangular (?:plate|stock)/u],
   ['counterbore', /расточ|counterbore|ступенчат/u],
   ['rib', /ребр[оа]\s+ж[её]сткости|(?:наклонн|треугольн)[^\s]*\s+(?:треугольн[^\s]*\s+)?ребр|(?:inclined|triangular) rib/u],
   ['chamfer_two_legs', /фаск[^.!?]*двумя\s+катет|фаск[^.!?]*двум\s+катет|chamfer with two legs/u],
@@ -100,6 +113,8 @@ const features = [
   ['extrusion', /выдав|extrud|extrusion/u],
   ['profile', /профил|контур|profile|contour/u],
 ];
+
+export const buildRouteFeatures=features.map(([name])=>name);
 const patternOwners = {offset_bore:'boolean',stepped_bore:'boolean',extrude_closed_polygon:'extrude',vertical_triangular_rib:'transform_operation'};
 const validObject = value=>value&&typeof value==='object'&&!Array.isArray(value);
 const number = value=>Number.isFinite(value)&&value>0;
@@ -107,6 +122,8 @@ const vector = (value,length)=>Array.isArray(value)&&value.length===length&&valu
 function hasValue(key,value){
   if(key==='centers_mm')return Array.isArray(value)&&value.length===2&&value.every(point=>vector(point,2));
   if(key==='radii_mm')return vector(value,2)&&value.every(number);
+  if(key==='center_xy_mm')return vector(value,2);
+  if(key==='center_mm')return vector(value,3);
   if(key==='inside_x_sign'||key==='inside_y_sign')return value===1||value===-1;
   if(key==='transverse_center_mm'||key==='corner_mm')return vector(value,2);
   if(['axial_start_mm','axial_end_mm','start_angle_deg'].includes(key))return Number.isFinite(value);
@@ -114,6 +131,39 @@ function hasValue(key,value){
   if(['count','rows','columns'].includes(key))return Number.isInteger(value)&&value>=1;
   if(key==='points_mm')return Array.isArray(value)&&value.length>=3&&value.every(point=>Array.isArray(point)&&point.length===2&&point.every(Number.isFinite));
   return number(value);
+}
+
+function stockTool(stage,missing) {
+  if (missing.length) return {};
+  const {x_mm,y_mm,z_mm,center_mm}=stage.params;
+  const dimensions=[x_mm,y_mm,z_mm];
+  return {suggested_tool_args:{x_mm,y_mm,z_mm,center_mm},
+    expected_feature_checks:[{kind:'bounds',expected:{
+      min_mm:center_mm.map((v,i)=>v-dimensions[i]/2),max_mm:center_mm.map((v,i)=>v+dimensions[i]/2),
+    }}]};
+}
+
+function rectangularCut(stage,missing) {
+  const {x_mm,y_mm,depth_mm,center_xy_mm,target_bounds_mm}=stage.params;
+  if (!stage.axis) missing.push('axis');
+  const {min_mm:min,max_mm:max}=target_bounds_mm??{};
+  if (!vector(min,3)||!vector(max,3)||min.some((value,i)=>value>=max[i]))
+    return {required_measurements:['target_bounds_mm']};
+  if (missing.length) return {};
+  const [x,y]=center_xy_mm;
+  const left=x-x_mm/2,right=x+x_mm/2,bottom=y-y_mm/2,top=y+y_mm/2;
+  const blind=stage.feature==='rectangular_pocket';
+  const floor=blind?max[2]-depth_mm:min[2]-.02;
+  if (left<=min[0]||right>=max[0]||bottom<=min[1]||top>=max[1]||
+      blind&&(floor<=min[2]||floor>=max[2])) {
+    missing.push('rectangular_cut_inside_stock');
+    return {};
+  }
+  const toolTop=max[2]+.02;
+  return {suggested_tool_args:{x_mm,y_mm,z_mm:toolTop-floor,center_mm:[x,y,(floor+toolTop)/2]},
+    ...(blind&&{expected_feature_checks:[{kind:'face',expected:{
+      surface_type:'PlaneSurface',min_mm:[left,bottom,floor],max_mm:[right,top,floor],void_axis:2,void_side:1,
+    }}]})};
 }
 
 function throughTool(stage,missing){
