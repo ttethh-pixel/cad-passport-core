@@ -14,7 +14,12 @@ namespace TflexCodexBridge {
     sealed class PocketDepthEdit {
       public Document Document;
       public BooleanOperation Target;
-      public Block Cutter;
+      public Operation SelectedTool;
+      public Block Pocket;
+      public int SelectedBore = -1;
+      public double[] MovedBoreBounds;
+      public double[] MoveDelta;
+      public string EvidenceKey { get { return SelectedBore < 0 ? "pocket_depth_evidence" : "bore_move_evidence"; } }
       public Block Stock;
       public string[] OperationIds;
       public string[] OperandLinks;
@@ -26,7 +31,7 @@ namespace TflexCodexBridge {
       public double StockVolume;
     }
 
-    PocketDepthEdit PreparePocketDepth(Document document, Dictionary<string,object> args, Dictionary<string,object> row) {
+    PocketDepthEdit PreparePlateCutEdit(Document document, Dictionary<string,object> args, Dictionary<string,object> row, bool moveBore) {
       row["pocket_depth_stage"]="ownership";
       string creator;
       PocketDepthRequire(ownedDocuments.TryGetValue(document,out creator) && creator == owner &&
@@ -35,13 +40,17 @@ namespace TflexCodexBridge {
       row["pocket_depth_stage"]="references";
       var targetRef = Obj(args,"target_ref");
       var toolRef = Obj(args,"tool_ref");
-      object oldFloor, requestedDepth;
-      PocketDepthRequire(targetRef != null && toolRef != null && S(targetRef,"kind") == "operation" && S(toolRef,"kind") == "operation" &&
-        args.TryGetValue("expected_floor_z_mm",out oldFloor) && IsJsonNumber(oldFloor) &&
-        args.TryGetValue("depth_mm",out requestedDepth) && IsJsonNumber(requestedDepth),"INPUT_REQUIRED");
+      PocketDepthRequire(targetRef != null && toolRef != null && S(targetRef,"kind") == "operation" &&
+        S(toolRef,"kind") == "operation","INPUT_REQUIRED");
       var target = Resolve(targetRef) as BooleanOperation;
-      var cutter = Resolve(toolRef) as Block;
-      PocketDepthRequire(target != null && target.TopLevel && cutter != null && !cutter.TopLevel,"OPERAND_TYPES_REQUIRED");
+      var cutter = Resolve(toolRef) as Operation;
+      PocketDepthRequire(target != null && target.TopLevel && cutter != null && !cutter.TopLevel &&
+        (moveBore ? cutter is Cylinder : cutter is Block),"OPERAND_TYPES_REQUIRED");
+      if (!moveBore) {
+        object oldFloor, requestedDepth;
+        PocketDepthRequire(args.TryGetValue("expected_floor_z_mm",out oldFloor) && IsJsonNumber(oldFloor) &&
+          args.TryGetValue("depth_mm",out requestedDepth) && IsJsonNumber(requestedDepth),"INPUT_REQUIRED");
+      }
       row["pocket_depth_stage"]="dependencies";
       PocketDepthRequire(!Document3D.GetProjections(document).Any() && !Document3D.GetThreads(document).Any(),
         "DRAWING_OR_THREAD_DEPENDENCIES_UNSUPPORTED");
@@ -49,21 +58,31 @@ namespace TflexCodexBridge {
       // itself requires a native change block on this build.
       PocketDepthRequire(!Document3D.GetLCSs(document).Any(),"LOCAL_COORDINATE_SYSTEM_UNSUPPORTED");
 
-      var edit = new PocketDepthEdit {Document = document, Target = target, Cutter = cutter};
+      var edit = new PocketDepthEdit {Document = document, Target = target, SelectedTool = cutter};
       row["pocket_depth_stage"]="boolean_chain";
       var tools = PocketDepthReadChain(edit,row,out edit.Stock,out edit.OperationIds,out edit.OperandLinks);
       var bores = tools.OfType<Cylinder>().ToArray();
-      PocketDepthRequire(bores.Length == tools.Length - 1 && bores.Length <= PocketDepthMaxBores,"OTHER_CUTTER_UNSUPPORTED");
+      var blocks = tools.OfType<Block>().ToArray();
+      PocketDepthRequire(blocks.Length == 1 && bores.Length == tools.Length - 1 &&
+        bores.Length <= PocketDepthMaxBores,"OTHER_CUTTER_UNSUPPORTED");
+      edit.Pocket = blocks[0];
+      if (moveBore) {
+        edit.SelectedBore = Array.FindIndex(bores,bore=>bore.ObjectId.Equals(cutter.ObjectId));
+        PocketDepthRequire(edit.SelectedBore >= 0,"SELECTED_BORE_NOT_IN_CHAIN");
+      }
       edit.StockBounds = PocketDepthBlock(document,edit.Stock,row,"stock",out edit.StockVolume);
       double cutterVolume;
-      edit.CutterBounds = PocketDepthBlock(document,cutter,row,"cutter",out cutterVolume);
+      edit.CutterBounds = PocketDepthBlock(document,edit.Pocket,row,"cutter",out cutterVolume);
       row["pocket_depth_stage"]="floor";
       var stock = edit.StockBounds;
       var pocket = edit.CutterBounds;
-      var depth = Positive(args,"depth_mm");
-      edit.NewFloor = stock[5] - depth;
-      PocketDepthRequire(PocketDepthNear(pocket[2],N(args,"expected_floor_z_mm")),"EXPECTED_FLOOR_MISMATCH");
-      PocketDepthRequire(!PocketDepthNear(pocket[2],edit.NewFloor) && pocket[2] > stock[2] + PocketDepthClearance &&
+      var depth = moveBore ? stock[5]-pocket[2] : Positive(args,"depth_mm");
+      edit.NewFloor = moveBore ? pocket[2] : stock[5] - depth;
+      if (!moveBore) {
+        PocketDepthRequire(PocketDepthNear(pocket[2],N(args,"expected_floor_z_mm")),"EXPECTED_FLOOR_MISMATCH");
+        PocketDepthRequire(!PocketDepthNear(pocket[2],edit.NewFloor),"UNCHANGED_FLOOR");
+      }
+      PocketDepthRequire(pocket[2] > stock[2] + PocketDepthClearance &&
         pocket[2] < stock[5] - PocketDepthClearance && edit.NewFloor > stock[2] + PocketDepthClearance &&
         edit.NewFloor < stock[5] - PocketDepthClearance && pocket[5] > stock[5] + PocketDepthClearance &&
         PocketDepthFitsXY(pocket,stock),"BLIND_POCKET_BOUNDS_UNSUPPORTED");
@@ -87,47 +106,106 @@ namespace TflexCodexBridge {
           !edit.BoreBounds.Take(i).Any(previous=>PocketDepthOverlapsXY(bounds,previous)),"CUTTERS_TOUCH_OR_OVERLAP");
       }
 
-      row["pocket_depth_stage"]="before_geometry";
-      row["pocket_depth_evidence"] = D("verified",false,"stock_id",edit.Stock.ObjectId.ToString(),
+      var evidence = D("verified",false,"stock_id",edit.Stock.ObjectId.ToString(),
         "target_id",target.ObjectId.ToString(),"cutter_id",cutter.ObjectId.ToString(),"operation_ids",edit.OperationIds,
         "operand_links",edit.OperandLinks,"floor_before_z_mm",pocket[2],"requested_floor_z_mm",edit.NewFloor,
         "depth_before_mm",stock[5]-pocket[2],"requested_depth_mm",depth);
-      ((Dictionary<string,object>)row["pocket_depth_evidence"])["before"] = PocketDepthMeasureResult(edit,pocket[2]);
+      row[edit.EvidenceKey] = evidence;
+      if (moveBore) {
+        row["pocket_depth_stage"]="bore_destination";
+        var current = edit.BoreBounds[edit.SelectedBore];
+        var center = new[]{(current[0]+current[3])/2,(current[1]+current[4])/2};
+        var requestedCenter = ReadPlateCenter(args,"center_xy_mm");
+        if (!PocketDepthSame(center,ReadPlateCenter(args,"expected_center_xy_mm")))
+          throw new InvalidOperationException("BORE_MOVE_EXPECTED_CENTER_MISMATCH");
+        if (PocketDepthSame(center,requestedCenter))
+          throw new InvalidOperationException("BORE_MOVE_CENTER_UNCHANGED");
+        edit.MoveDelta = new[]{requestedCenter[0]-center[0],requestedCenter[1]-center[1],0.0};
+        edit.MovedBoreBounds = current.Select((value,index)=>value+edit.MoveDelta[index%3]).ToArray();
+        if (!PocketDepthFitsXY(edit.MovedBoreBounds,stock) || PocketDepthOverlapsXY(edit.MovedBoreBounds,pocket) ||
+          edit.BoreBounds.Where((_,index)=>index!=edit.SelectedBore).Any(other=>PocketDepthOverlapsXY(edit.MovedBoreBounds,other)))
+          throw new InvalidOperationException("BORE_MOVE_DESTINATION_OUTSIDE_OR_OVERLAPPING");
+        evidence["center_before_xy_mm"]=center;
+        evidence["requested_center_xy_mm"]=requestedCenter;
+        evidence["translation_mm"]=edit.MoveDelta;
+      }
+      row["pocket_depth_stage"]="before_geometry";
+      evidence["before"] = PocketDepthMeasureResult(edit,pocket[2]);
       return edit;
     }
 
     // TFlexAPI3D.xml: Block.ZSize, Primitive.Symmetry, Object3D.Transformations,
     // TransformationGroupContainer.AddBaseTransfGroup and TransformationGroupBase.AddMoveTransf.
     // The caller owns the dispatcher-thread document change block and its journal and rollback.
-    Operation ApplyPocketDepth(PocketDepthEdit edit, Dictionary<string,object> row) {
-      var cutter = edit.Cutter;
-      var oldBounds = edit.CutterBounds;
-      cutter.ZSize = new Parameter((oldBounds[5]-edit.NewFloor)/2);
-      cutter.Transformations.AddBaseTransfGroup().AddMoveTransf(TransformationCoordinate.Z,
-        new Parameter((edit.NewFloor-oldBounds[2])/2));
+    Operation ApplyPlateCutEdit(PocketDepthEdit edit, Dictionary<string,object> row) {
+      if (edit.SelectedBore >= 0) {
+        Place(edit.SelectedTool,edit.MoveDelta,"Z");
+      } else {
+        var cutter = edit.Pocket;
+        var oldBounds = edit.CutterBounds;
+        cutter.ZSize = new Parameter((oldBounds[5]-edit.NewFloor)/2);
+        cutter.Transformations.AddBaseTransfGroup().AddMoveTransf(TransformationCoordinate.Z,
+          new Parameter((edit.NewFloor-oldBounds[2])/2));
+      }
       var result = edit.Document.ApplyChanges(true).ToString();
-      var evidence = (Dictionary<string,object>)row["pocket_depth_evidence"];
+      var evidence = (Dictionary<string,object>)row[edit.EvidenceKey];
       evidence["native_apply_result"] = result;
       PocketDepthRequire(result == "OK","REGENERATION_FAILED");
-      VerifyPocketDepth(edit,row,false);
+      VerifyPlateCutEdit(edit,row,false);
       return edit.Target;
     }
 
-    void VerifyPocketDepth(PocketDepthEdit edit, Dictionary<string,object> row, bool committed) {
+    void VerifyPlateCutEdit(PocketDepthEdit edit, Dictionary<string,object> row, bool committed) {
       Block stock;
       string[] ids, links;
       PocketDepthReadChain(edit,row,out stock,out ids,out links);
       PocketDepthRequire(stock.ObjectId.Equals(edit.Stock.ObjectId) &&
         ids.SequenceEqual(edit.OperationIds) && links.SequenceEqual(edit.OperandLinks),"OPERAND_IDENTITY_CHANGED");
       double volume;
-      var bounds = PocketDepthSolid(edit.Document,edit.Cutter,out volume);
+      var bounds = PocketDepthSolid(edit.Document,edit.Pocket,out volume);
       var expected = (double[])edit.CutterBounds.Clone();
       expected[2] = edit.NewFloor;
       PocketDepthRequire(PocketDepthSame(bounds,expected) &&
-        PocketDepthNear(edit.Cutter.ZSize.Value,(expected[5]-expected[2])/2),"CUTTER_BOUNDS_MISMATCH");
-      var evidence = (Dictionary<string,object>)row["pocket_depth_evidence"];
-      evidence[committed ? "after_commit" : "before_commit"] = PocketDepthMeasureResult(edit,edit.NewFloor);
+        PocketDepthNear(edit.Pocket.ZSize.Value,(expected[5]-expected[2])/2),"CUTTER_BOUNDS_MISMATCH");
+      var evidence = (Dictionary<string,object>)row[edit.EvidenceKey];
+      if (edit.SelectedBore >= 0) {
+        var moved = PocketDepthSolid(edit.Document,edit.SelectedTool,out volume);
+        if (!PocketDepthSame(moved,edit.MovedBoreBounds) ||
+          !PocketDepthNear(((Cylinder)edit.SelectedTool).Diameter.Value,edit.BoreDiameters[edit.SelectedBore]))
+          throw new InvalidOperationException("BORE_MOVE_CUTTER_BOUNDS_MISMATCH");
+        VerifyFormerBoreCenter(edit,evidence);
+      }
+      evidence[committed ? "after_commit" : "before_commit"] = PocketDepthMeasureResult(edit,edit.NewFloor,
+        edit.MovedBoreBounds);
       evidence["verified"] = committed;
+    }
+
+    static double[] ReadPlateCenter(Dictionary<string,object> args, string key) {
+      var values = args.ContainsKey(key) ? args[key] as System.Collections.IList : null;
+      if (values == null || values.Count != 2 || values.Cast<object>().Any(value=>!IsJsonNumber(value)))
+        throw new ArgumentException("BORE_MOVE_CENTER_REQUIRED: "+key);
+      var center = values.Cast<object>().Select(value=>Convert.ToDouble(value,
+        System.Globalization.CultureInfo.InvariantCulture)).ToArray();
+      if (center.Any(value=>Double.IsNaN(value) || Double.IsInfinity(value)))
+        throw new ArgumentException("BORE_MOVE_CENTER_REQUIRED: "+key);
+      return center;
+    }
+
+    static void VerifyFormerBoreCenter(PocketDepthEdit edit, Dictionary<string,object> evidence) {
+      var delta = edit.MoveDelta;
+      var radius = edit.BoreDiameters[edit.SelectedBore]/2;
+      if (delta[0]*delta[0]+delta[1]*delta[1] <= Math.Pow(radius+PocketDepthClearance,2)) return;
+      // TFlexAPI3D.xml: BaseBody.ContainsPoint and Operation.Geometry.Solid.
+      var center = (double[])evidence["center_before_xy_mm"];
+      var stock = edit.StockBounds;
+      var body = edit.Target.Geometry.Solid.Cast<BaseBody>().Single();
+      var outside = body.ContainsPoint(new Point3D(stock[3]/1000+0.01,stock[4]/1000+0.01,stock[5]/1000+0.01));
+      foreach (var fraction in new[]{0.2,0.5,0.8}) {
+        var z = stock[2]+(stock[5]-stock[2])*fraction;
+        if (body.ContainsPoint(new Point3D(center[0]/1000,center[1]/1000,z/1000)).Equals(outside))
+          throw new InvalidOperationException("BORE_MOVE_OLD_CENTER_NOT_FILLED");
+      }
+      evidence["former_center_is_material"]=true;
     }
 
     // TFlexAPI3D.xml: BooleanOperation.Function/FirstOperands/SecondOperands,
@@ -163,7 +241,7 @@ namespace TflexCodexBridge {
       row["pocket_depth_stage"]="boolean_chain_stock";
       stock = current as Block;
       PocketDepthRequire(stock != null && seen.Add(stock.ObjectId.ToString()) && seen.SetEquals(ids) &&
-        tools.Count(tool=>tool.ObjectId.Equals(edit.Cutter.ObjectId)) == 1,"STOCK_OR_CUTTER_NOT_IN_CHAIN");
+        tools.Count(tool=>tool.ObjectId.Equals(edit.SelectedTool.ObjectId)) == 1,"STOCK_OR_CUTTER_NOT_IN_CHAIN");
       links = linkList.ToArray();
       return tools.ToArray();
     }
@@ -202,7 +280,7 @@ namespace TflexCodexBridge {
       return ((double[])measurement["min_mm"]).Concat((double[])measurement["max_mm"]).ToArray();
     }
 
-    Dictionary<string,object> PocketDepthMeasureResult(PocketDepthEdit edit, double floor) {
+    Dictionary<string,object> PocketDepthMeasureResult(PocketDepthEdit edit, double floor, double[] movedBore = null) {
       double volume;
       var bounds = PocketDepthSolid(edit.Document,edit.Target,out volume);
       var pocket = edit.CutterBounds;
@@ -226,7 +304,7 @@ namespace TflexCodexBridge {
       };
       var measuredBores = new List<Dictionary<string,object>>();
       for(int i = 0; i < edit.BoreBounds.Length; i++) {
-        var bore = edit.BoreBounds[i];
+        var bore = i == edit.SelectedBore && movedBore != null ? movedBore : edit.BoreBounds[i];
         var center = new[]{(bore[0]+bore[3])/2,(bore[1]+bore[4])/2};
         var diameter = edit.BoreDiameters[i];
         var span = new[]{stock[2],stock[5]};
@@ -238,7 +316,7 @@ namespace TflexCodexBridge {
         PocketDepthRequire(matches.Length == 1,"NEIGHBOR_BORE_MISMATCH");
         measuredBores.Add(matches[0]);
       }
-      return D("target_ref",Ref(edit.Target,"operation"),"cutter_ref",Ref(edit.Cutter,"operation"),
+      return D("target_ref",Ref(edit.Target,"operation"),"cutter_ref",Ref(edit.SelectedTool,"operation"),
         "bounds_mm",bounds,"expected_volume_mm3",expectedVolume,"volume_mm3",volume,"floor_z_mm",floor,
         "pocket_faces",measuredPocket,"neighbor_bores",measuredBores.ToArray());
     }

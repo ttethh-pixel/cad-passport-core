@@ -143,6 +143,20 @@ export const operations = [
     diameter_mm:{...positive('Новый диаметр отверстия в мм. Разница с текущим диаметром должна превышать 0.001 мм.'),exclusiveMaximum:40},
     stock_shape:{type:'string',enum:['bushing','plate'],description:'Форма исходной заготовки: bushing по умолчанию, plate — плита 40 × 40 × 20.'}
   },['target_ref','tool_ref','diameter_mm'],[],['TFlex.Model.Model3D.BooleanOperation.FirstOperands','TFlex.Model.Model3D.BooleanOperation.SecondOperands','TFlex.Model.Model3D.BooleanOperation.OperandsArray.Operand.Operation','TFlex.Model.Model3D.Cylinder.Diameter','TFlex.Model.Document.ApplyChanges(Boolean)'],['Только исследовательский режим и тестовый документ текущего сеанса.','Требуется втулка Ø40 × 20 или явно выбранная плита 40 × 40 × 20 с осью Z, центром (0,0,0) и единственным вычитанием цилиндра. Изменение Ø20 → Ø24 у обеих заготовок проверено на T-FLEX 17.1.33.0 в паспортах от 21.11.2026. Возвращает ссылку на существующее вычитание.']),
+  operation('test_move_plate_bore','Переместить сквозное отверстие в плите','test',
+    'Изменить центр существующего цилиндрического резца по XY, сохранив его нативное вычитание, диаметр, глубину и соседние элементы.',
+    {target_ref:{...operationReference,description:'Свежая ссылка на единственный итоговый Subtract.'},
+      tool_ref:{...operationReference,description:'Свежая ссылка на подчинённый цилиндр выбранного сквозного отверстия.'},
+      expected_center_xy_mm:{type:'array',minItems:2,maxItems:2,items:{type:'number'},description:'Измеренный текущий центр отверстия [X,Y] в мировой системе, мм.'},
+      center_xy_mm:{type:'array',minItems:2,maxItems:2,items:{type:'number'},description:'Новый центр [X,Y] в той же мировой системе, мм.'}},
+    ['target_ref','tool_ref','expected_center_xy_mm','center_xy_mm'],[{args:{
+      target_ref:{document_id:'fixture',revision:33,kind:'operation',id:7},
+      tool_ref:{document_id:'fixture',revision:33,kind:'operation',id:4},expected_center_xy_mm:[48,10],center_xy_mm:[53,14]}}],
+    ['TFlex.Model.Model3D.BooleanOperation.SecondOperands','TFlex.Model.Model3D.Object3D.Transformations',
+      'TFlex.Model.Model3D.TransformationGroupBase.AddMoveTransf','TFlex.Model.Model3D.Geometry.BaseBody.ContainsPoint'],
+    ['Собственная тестовая деталь и исследовательский режим. Заготовка — прямоугольная плита с одним глухим карманом и раздельными сквозными отверстиями по мировой Z.',
+      'Новый контур должен целиком помещаться в плите с зазором от соседних вырезов. Пример ошибки: передать координаты на виде вместо измеренного центра модели.',
+      'Размерные привязки к параметрическому эскизу, локальной системе, резьбе или чертежу требуют отдельной проверки.']),
   operation('test_resize_pocket_depth','Изменить глубину глухого кармана','test',
     'Отредактировать глубину существующего прямоугольного кармана в плите с мировой осью Z, сохранив вычитание и соседние отверстия.',
     {target_ref:{...operationReference,description:'Свежая ссылка на единственный итоговый Subtract.'},
@@ -238,6 +252,7 @@ operations.find(o=>o.id==='create_spiral').status='experimental_unverified';
 operations.find(o=>o.id==='test_resize_cylinder').status='experimental_unverified';
 operations.find(o=>o.id==='test_move_pattern_cutter').status='experimental_unverified';
 operations.find(o=>o.id==='test_resize_through_bore').status='experimental_unverified';
+operations.find(o=>o.id==='test_move_plate_bore').status='experimental_unverified';
 operations.find(o=>o.id==='test_resize_pocket_depth').status='experimental_unverified';
 operations.find(o=>o.id==='test_resize_fillet').status='experimental_unverified';
 const subsequentSheet=operation('add_subsequent_drawing_sheet','Добавить учебный последующий лист','test',
