@@ -123,9 +123,7 @@ function Find-AssistantCadRoot {
 
 function Resolve-AssistantCadRoot([string]$Root) {
     if ($Root) {
-        $resolved = (Resolve-Path -LiteralPath $Root).Path
-        Assert-AssistantCadRoot $resolved
-        return $resolved
+        return (Resolve-Path -LiteralPath $Root).Path
     }
     $found = @(Find-AssistantCadRoot -InstalledOnly)
     if ($found.Count -ne 1) {
