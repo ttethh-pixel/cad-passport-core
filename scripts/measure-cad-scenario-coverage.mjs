@@ -9,6 +9,9 @@ const modes = ['codemode', 'stepwise'];
 const outcomes = ['codemode_completed', 'fallback_completed', 'stepwise_completed',
   'partial', 'failed', 'blocked', 'outcome_unknown', 'unsupported_input'];
 const completed = new Set(outcomes.slice(0, 3));
+const timingMetrics = ['time_to_save_s', 'provider_wall_s', 'cad_tool_wall_s'];
+const tokenMetrics = ['input_tokens', 'output_tokens'];
+const pairedMetrics = ['model_requests', ...timingMetrics, ...tokenMetrics, 'total_tokens'];
 
 export const sha256 = bytes => createHash('sha256').update(bytes).digest('hex');
 
@@ -104,6 +107,14 @@ function readRunEvidence(evidence, task, outcome, mode, label) {
   const minimumRequests = completed.has(outcome) ? 1 : 0;
   requireValue(Number.isSafeInteger(evidence.model_requests) && evidence.model_requests >= minimumRequests,
     label + ' needs valid real model request count');
+  if (evidence.metrics !== undefined) {
+    requireObject(evidence.metrics, label + ' metrics');
+    for (const [name, value] of Object.entries(evidence.metrics)) {
+      requireValue(timingMetrics.includes(name) || tokenMetrics.includes(name), label + ' unknown metric ' + name);
+      const valid = timingMetrics.includes(name) ? Number.isFinite(value) : Number.isSafeInteger(value);
+      requireValue(value === null || (valid && value >= 0), label + ' invalid metric ' + name);
+    }
+  }
   for (const key of ['codemode_calls', 'stepwise_calls']) {
     requireValue(Number.isInteger(evidence[key]) && evidence[key] >= 0, label + ' invalid ' + key);
   }
@@ -236,7 +247,20 @@ function countOutcomes(runs) {
   return {counts, stages, missing_case_ids: missing, exceptions};
 }
 
+function metricValue(evidence, metric) {
+  if (metric === 'model_requests') return evidence.model_requests;
+  if (metric === 'total_tokens') {
+    const input = evidence.metrics?.input_tokens;
+    const output = evidence.metrics?.output_tokens;
+    return input == null || output == null ? null : input + output;
+  }
+  return evidence.metrics?.[metric] ?? null;
+}
+
 function summarizeCheckpoint(records, taskIds, modelId, checkpoint, build) {
+  const comparisons = Object.fromEntries(pairedMetrics.map(metric => [metric, {
+    pairs: 0, codemode_sum: 0, stepwise_sum: 0
+  }]));
   const lookup = (caseId, mode) => records.get(runKey(modelId, checkpoint, caseId, mode));
   const codemode = countOutcomes(taskIds.map(caseId => ({caseId, run: lookup(caseId, 'codemode')})));
   const stepwise = countOutcomes(taskIds.map(caseId => ({caseId, run: lookup(caseId, 'stepwise')})));
@@ -249,8 +273,18 @@ function summarizeCheckpoint(records, taskIds, modelId, checkpoint, build) {
     pairedRecords++;
     const pure = code.outcome === 'codemode_completed';
     const manual = step.outcome === 'stepwise_completed';
-    if (pure && manual) pairs.both_completed++;
-    else if (pure) pairs.codemode_only++;
+    if (pure && manual) {
+      pairs.both_completed++;
+      for (const metric of pairedMetrics) {
+        const codeValue = metricValue(code.evidence, metric);
+        const stepValue = metricValue(step.evidence, metric);
+        if (codeValue === null || stepValue === null) continue;
+        const comparison = comparisons[metric];
+        comparison.pairs++;
+        comparison.codemode_sum += codeValue;
+        comparison.stepwise_sum += stepValue;
+      }
+    } else if (pure) pairs.codemode_only++;
     else if (manual) pairs.stepwise_only++;
     else pairs.neither_completed++;
   }
@@ -263,6 +297,15 @@ function summarizeCheckpoint(records, taskIds, modelId, checkpoint, build) {
   return {
     scenario_count: checkpoint, build: build ?? null, status: measured ? 'measured' : 'unmeasured',
     blockers, paired_records: pairedRecords, codemode, stepwise, paired_outcomes: pairs,
+    paired_metrics: Object.fromEntries(Object.entries(comparisons).map(([metric, comparison]) => {
+      const {pairs, codemode_sum, stepwise_sum} = comparison;
+      return [metric, {...comparison,
+        codemode_mean: pairs > 0 ? codemode_sum / pairs : null,
+        stepwise_mean: pairs > 0 ? stepwise_sum / pairs : null,
+        stepwise_over_codemode: codemode_sum > 0 ? stepwise_sum / codemode_sum : null,
+        reduction_fraction: stepwise_sum > 0 ? 1 - codemode_sum / stepwise_sum : null
+      }];
+    })),
     coverage: measured ? {
       codemode: coverage(codemode.counts.codemode_completed, total),
       fallback: coverage(codemode.counts.fallback_completed, total),

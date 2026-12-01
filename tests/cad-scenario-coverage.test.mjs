@@ -95,6 +95,29 @@ test('paired 100-case checkpoints separate pure success, fallback, partial and u
   assert.equal(model.minimum_checkpoint_at_target, 12);
 });
 
+test('performance uses matched measurements from successful pure pairs only', () => {
+  const data = fixture();
+  const [code, step, secondCode, secondStep] = data.records;
+  code.evidence.metrics = {time_to_save_s: 2, input_tokens: 100, output_tokens: 20};
+  step.evidence.metrics = {time_to_save_s: 8, input_tokens: 200, output_tokens: 40};
+  secondCode.evidence.metrics = {time_to_save_s: 6, input_tokens: null, output_tokens: 10};
+  secondStep.evidence.metrics = {time_to_save_s: 10, input_tokens: 1000, output_tokens: 30};
+  const fallback = data.records[160];
+  fallback.evidence.metrics = {time_to_save_s: 1000, input_tokens: 1000, output_tokens: 1000};
+  data.records[161].evidence.metrics = {time_to_save_s: 1000, input_tokens: 1000, output_tokens: 1000};
+  const result = data.measure().models[0].checkpoints[0].paired_metrics;
+  assert.deepEqual(result.time_to_save_s, {pairs: 2, codemode_sum: 8, stepwise_sum: 18,
+    codemode_mean: 4, stepwise_mean: 9, stepwise_over_codemode: 2.25, reduction_fraction: 1 - 8 / 18});
+  assert.equal(result.model_requests.pairs, 80);
+  assert.equal(result.total_tokens.pairs, 1);
+  assert.equal(result.total_tokens.reduction_fraction, 0.5);
+  assert.equal(result.input_tokens.pairs, 1);
+  assert.equal(result.output_tokens.pairs, 2);
+  assert.equal(result.provider_wall_s.reduction_fraction, null);
+  code.evidence.metrics.input_tokens = -1;
+  assert.throws(data.measure, /invalid metric input_tokens/);
+});
+
 test('small or unpaired samples suppress coverage and earlier unmeasured checkpoints leave the minimum unknown', () => {
   const [below] = fixture(99).measure().models[0].checkpoints;
   assert.equal(below.coverage, null);
