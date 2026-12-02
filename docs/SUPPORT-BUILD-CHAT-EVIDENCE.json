@@ -366,5 +366,70 @@
       "saved": false
     },
     "unmeasured_scope": "Remaining rectangular contours on sections, PDF and full drawing completeness."
+  },
+  "counterbore_drawing_followup": {
+    "bridge_sha256": "2062bf8c100b60a160db2aae6a673c71ec27011ddadea68db1eb2ce8a5b297ec",
+    "before_dimensions": 15,
+    "after_dimensions": 17,
+    "native_counterbore_anchors_after_reopen": {
+      "diameter": {
+        "id": "0x4000009",
+        "value": 30,
+        "prefix": "Diameter",
+        "support_ids": [
+          "0x300006F",
+          "0x3000069"
+        ]
+      },
+      "depth": {
+        "id": "0x4000008",
+        "value": 50,
+        "prefix": "None",
+        "support_ids": [
+          "0x300006F"
+        ]
+      },
+      "wallIds": [
+        "0x3000069",
+        "0x300006F"
+      ]
+    },
+    "before_unresolved_contours_count": 6,
+    "after_unresolved_contours": [
+      {
+        "view": "section-primary",
+        "profile_axis": "y",
+        "floor_interval_mm": [
+          -15.000000000000028,
+          14.999999999999972
+        ],
+        "floor_level_mm": -2.842170943040401e-14,
+        "wall_end_level_mm": -20.00000000000003,
+        "outline_ids": [
+          "0x3000051",
+          "0x3000041",
+          "0x300003B",
+          "0x3000052",
+          "0x3000045"
+        ],
+        "missing": "roof_or_opening"
+      }
+    ],
+    "ink_after_reopen": {
+      "status": "checked",
+      "nonlinear_overlaps": []
+    },
+    "chat_seconds": 3.312,
+    "seconds_through_harness_grb_save": 3.687,
+    "cad_batch_timings_ms": {
+      "layout": 190,
+      "views": 268,
+      "contours_and_preflight": 127,
+      "annotations": 1486,
+      "verification": 844,
+      "total": 2917
+    },
+    "artifact_sha256": "736ae5019b9e1c114ddb294904fac2a752de504e3baac8ab53aadf42e9699b9b",
+    "separate_test_processes_closed": true
   }
 }

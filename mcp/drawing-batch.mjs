@@ -530,7 +530,15 @@ function rectangularContours(view){
     for(const left of walls.filter(r=>close(r.level,start))){
       const mouth=close(left.start,level)?left.end:left.start;
       const right=distinct(walls,r=>close(r.level,end)&&close(r.start,left.start)&&close(r.end,left.end));
-      if(!right){record(floor,left,right,mouth,'opposite_wall');continue;}
+      if(!right){
+        const opposite=walls.filter(r=>close(r.level,end));
+        const oppositeEnd=opposite.length===1&&(close(opposite[0].start,level)?opposite[0].end:opposite[0].start);
+        // The only connected run on this side turns outwards. This trace is
+        // a solid step, not an open rectangle with a missing measured wall.
+        if(opposite.length!==1||(oppositeEnd-level)*(mouth-level)>=0)
+          record(floor,left,right,mouth,'opposite_wall');
+        continue;
+      }
       const roof=distinct(runs,r=>r.axis===axis&&close(r.level,mouth)&&close(r.start,start)&&close(r.end,end));
       const outside=bounds[1-axis].some(value=>close(value,mouth));
       const lips=outside&&runs.some(r=>r.axis===axis&&close(r.level,mouth)&&close(r.end,start))&&
@@ -789,9 +797,42 @@ function genericAnnotations(top,primary,second,plan,baseView){
       addLine(second,wall,Math.sign(wall.end[1]-wall.start[1])*offset);
     }
   }
+  // A coaxial upper bore stage can look like an open rectangle at an interior
+  // shoulder. Require matching solid-side evidence and both full section walls.
+  const boreDepths=[];
+  if(plan.min&&plan.max){
+    const center=plan.min.map((value,i)=>(value+plan.max[i])/2);
+    const sectionY=plan.creation?.additional_section?.through_model_point_mm?.[1]??center[1];
+    for(const bore of plan.modelFeatures?.bores??[]){
+      if((bore.stages?.length??0)<2)continue;
+      const upper=bore.stages.at(-1),previous=bore.stages.at(-2);
+      if(!previous||!upper.void_above||!(upper.diameter_mm>previous.diameter_mm)||
+         !close(upper.z_mm[0],previous.z_mm[1])||!close(bore.center_mm[1],sectionY))continue;
+      const x=center[0]-bore.center_mm[0];
+      const radius=upper.diameter_mm/2;
+      const low=upper.z_mm[0]-center[2],high=upper.z_mm[1]-center[2];
+      const find=side=>uniqueLine(second,[x+side*radius,(low+high)/2],high-low,1);
+      const left=find(-1),right=find(1);
+      if(!left||!right)continue;
+      addLine(second,left,Math.sign(left.end[1]-left.start[1])*-15);
+      const offsetY=bore.center_mm[1]-center[1];
+      const hasTopDiameter=displayed.some(circle=>close(circle.diameter_mm,upper.diameter_mm)&&
+        close(circle.center_mm[0],x)&&close(Math.abs(circle.center_mm[1]),Math.abs(offsetY)));
+      if(!hasTopDiameter){
+        const diameter=between(second,left,right,endAt(left,1,high),endAt(right,1,high),upper.diameter_mm,12);
+        if(diameter){
+          diameter.args.section_between.prefix='diameter';
+          addCheck(diameter);
+        }
+      }
+      boreDepths.push({view:second.name,kind:'counterbore_depth',diameter_mm:upper.diameter_mm,
+        depth_mm:high-low,floor_interval_mm:[x-radius,x+radius],floor_level_mm:low,wall_end_level_mm:high,
+        outline_ids:[left.outlineId,right.outlineId]});
+    }
+  }
   const channels=[rectangularContours(primary),rectangularContours(second)];
   const features=[...channels.flatMap(channel=>channel.features),...rectangularContours(top).features.filter(feature=>!feature.roof)];
-  const contourFeatures=[];
+  const contourFeatures=[...boreDepths];
   const closed=features.filter(feature=>feature.roof);
   const transverse=closed.filter(feature=>feature.view===primary);
   const longitudinal=closed.filter(feature=>feature.view===second);
@@ -851,7 +892,11 @@ function genericAnnotations(top,primary,second,plan,baseView){
     const section=matched?transverse[0]:closed[0];
     addCheck(channelFloor(second,section.floor.end-section.floor.start),'Толщина дна канала требует отдельного обмера');
   }
-  let unresolvedContours=channels.flatMap(channel=>channel.unresolved);
+  let unresolvedContours=channels.flatMap(channel=>channel.unresolved).filter(candidate=>
+    !boreDepths.some(bore=>candidate.view===bore.view&&candidate.profile_axis==='x'&&
+      candidate.missing==='roof_or_opening'&&at(candidate.floor_interval_mm,bore.floor_interval_mm)&&
+      close(candidate.floor_level_mm,bore.floor_level_mm)&&close(candidate.wall_end_level_mm,bore.wall_end_level_mm)&&
+      bore.outline_ids.every(id=>id&&candidate.outline_ids.includes(id))));
   if(plan.steppedChannel){
     const profile=plan.steppedChannel;
     const axis=profile.axis;

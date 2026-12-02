@@ -271,3 +271,51 @@ test('split sides form a closed channel and outside lips identify an open slot',
   assert.ok(result.steps.some(s=>s.args.section_linear?.length_mm===8&&s.args.view==='base-view'));
   assert.ok(result.steps.some(s=>s.args.section_linear?.length_mm===6&&s.args.view==='base-view'));
 });
+test('a turn away from a candidate mouth identifies an opposing solid step',()=>{
+  const drawing=structuredClone(sheet);
+  const lines=drawing.views[1].contours=[
+    edge([-10,-12],[10,-12]),edge([10,-12],[10,12]),edge([10,12],[-10,12]),edge([-10,12],[-10,-12]),
+    edge([-7,-4],[7,-4]),edge([-7,-4],[-7,5]),
+  ];
+  const plan=prepareDrawingBatch(measure);
+  const unresolved=()=>compileDrawingAnnotations(drawing,plan).unresolvedContours.some(
+    item=>item.view==='section-primary'&&item.profile_axis==='x'&&item.missing==='opposite_wall');
+  assert.equal(unresolved(),true);
+  lines.push(edge([7,-4],[7,-8]));
+  assert.equal(unresolved(),false);
+  lines.push(edge([7,-4],[7,2]));
+  assert.equal(unresolved(),true);
+});
+
+test('dimensions the upper bore depth only from both matching section walls',()=>{
+  const drawing=structuredClone(sheet);
+  drawing.views[0].contours=drawing.views[0].contours.filter(c=>!c.circle_in_projection_page_mm);
+  const lines=drawing.views[2].contours=[
+    edge([-20,-6],[20,-6]),edge([-20,-6],[-20,6]),edge([20,-6],[20,6]),
+    {...edge([-4,1],[-4,6]),outline_id:'upper-left'},
+    {...edge([4,6],[4,1]),outline_id:'upper-right'},
+    edge([-4,1],[4,1]),
+  ];
+  const plan=prepareDrawingBatch({...measure,min_mm:[-20,-15,0],max_mm:[20,15,12]});
+  const bore={center_mm:[0,0],stages:[
+    {diameter_mm:4,z_mm:[0,7]},
+    {diameter_mm:8,z_mm:[7,12],void_above:true},
+  ]};
+  plan.modelFeatures={bores:[bore]};
+  const result=compileDrawingAnnotations(drawing,plan);
+  assert.equal(result.contourFeatures.find(f=>f.kind==='counterbore_depth')?.depth_mm,5);
+  assert.ok(result.steps.some(s=>s.args.view==='second-cut'&&s.args.section_linear?.mid_x_mm===-4&&
+    s.args.section_linear?.length_mm===5));
+  assert.ok(result.steps.some(s=>s.args.view==='second-cut'&&s.args.section_between?.prefix==='diameter'&&
+    s.args.section_between?.expected_mm===8));
+  for(const step of result.steps)assert.doesNotThrow(()=>validateOperation(step.id,step.args));
+  drawing.views[0].contours.push({circle_in_projection_page_mm:{center_mm:[0,0],diameter_mm:8}});
+  const deduplicated=compileDrawingAnnotations(drawing,plan).steps;
+  assert.ok(deduplicated.some(s=>s.args.end_diameter?.diameter_mm===8));
+  assert.ok(!deduplicated.some(s=>s.args.section_between?.prefix==='diameter'));
+  assert.equal(result.unresolvedContours.some(c=>c.view==='second-cut'&&c.missing==='roof_or_opening'),false);
+  const shifted={...plan,creation:{...plan.creation,additional_section:{through_model_point_mm:[0,3,6]}}};
+  assert.equal(compileDrawingAnnotations(drawing,shifted).contourFeatures.some(f=>f.kind==='counterbore_depth'),false);
+  lines.splice(4,1);
+  assert.equal(compileDrawingAnnotations(drawing,plan).contourFeatures.some(f=>f.kind==='counterbore_depth'),false);
+});
