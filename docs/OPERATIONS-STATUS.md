@@ -2,7 +2,7 @@
 
 Этот файл сформирован из [mcp/catalog.mjs](../mcp/catalog.mjs) командой `node scripts/render-operation-catalog.mjs`.
 
-В каталоге **64 операций** для `tflex_run`, включая управление документами, аннотации и экспериментальные действия. У каждой операции свои условия доступа. Ограничения, допустимые аргументы и диагностические отказы приведены в [подробном справочнике](OPERATIONS.md).
+В каталоге **65 операций** для `tflex_run`, включая управление документами, аннотации и экспериментальные действия. У каждой операции свои условия доступа. Ограничения, допустимые аргументы и диагностические отказы приведены в [подробном справочнике](OPERATIONS.md).
 
 Статус разработки указан в таблице. Испытанные режимы с именной приёмкой на текущей сборке возвращаются в `acceptance.verified_modes`. Для `experimental_unverified` требуется явно включённый исследовательский режим.
 
@@ -27,6 +27,7 @@
 | cut_by_plane | Отсечь тело рабочей плоскостью | solid | experimental_unverified |
 | taper_face | Создать уклон грани | solid | experimental_unverified |
 | create_document | Создать 3D-деталь | document | implemented_unverified |
+| import_step | Импортировать одно тело STEP | solid | implemented_unverified |
 | open_document | Открыть документ | document | implemented_unverified |
 | save_document | Сохранить документ | document | implemented_unverified |
 | save_test_document_copy | Сохранить копию учебного документа | document | experimental_unverified |

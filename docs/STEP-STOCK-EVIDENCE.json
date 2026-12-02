@@ -1,0 +1,317 @@
+{
+  "version": 1,
+  "checked_utc": "2026-12-02T00:13:49.512Z",
+  "tflex_version": "17.1.33.0",
+  "bridge_sha256": "8329801136d6b7a29f9dd6a36946a71e580abd2493816c5a74484cdac39f450c",
+  "fixture": "tests/fixtures/stock-50x30x10.step",
+  "source_sha256": "bfd273b451a75e0a54c7d0e7122de72b514d026e6980d3ee0b19bb187f9a0262",
+  "output_grb_sha256": "a84efe4e206fe03b1a54055c21a05c271f60f117ff655ee8ad177a25784269cf",
+  "imported_operation": {
+    "id": "0x74000001",
+    "type": "ImportedOperation",
+    "native_result": true
+  },
+  "before": {
+    "bounds_mm": [
+      [
+        0,
+        0,
+        0
+      ],
+      [
+        50,
+        30,
+        10
+      ]
+    ],
+    "bodies": 1,
+    "volume_mm3": 14999.999999999998,
+    "planes": [
+      {
+        "plane_normal": [
+          1,
+          0,
+          0
+        ],
+        "plane_origin_mm": [
+          50,
+          0,
+          0
+        ]
+      },
+      {
+        "plane_normal": [
+          0,
+          -1,
+          0
+        ],
+        "plane_origin_mm": [
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "plane_normal": [
+          -1,
+          0,
+          0
+        ],
+        "plane_origin_mm": [
+          0,
+          30,
+          0
+        ]
+      },
+      {
+        "plane_normal": [
+          0,
+          1,
+          0
+        ],
+        "plane_origin_mm": [
+          50,
+          30,
+          0
+        ]
+      },
+      {
+        "plane_normal": [
+          0,
+          0,
+          -1
+        ],
+        "plane_origin_mm": [
+          25,
+          15,
+          0
+        ]
+      },
+      {
+        "plane_normal": [
+          0,
+          0,
+          1
+        ],
+        "plane_origin_mm": [
+          25,
+          15,
+          10
+        ]
+      }
+    ],
+    "holes": []
+  },
+  "after": {
+    "bounds_mm": [
+      [
+        0,
+        0,
+        0
+      ],
+      [
+        50,
+        30,
+        10
+      ]
+    ],
+    "bodies": 1,
+    "volume_mm3": 14497.345175425631,
+    "planes": [
+      {
+        "plane_normal": [
+          1,
+          0,
+          0
+        ],
+        "plane_origin_mm": [
+          50,
+          0,
+          0
+        ]
+      },
+      {
+        "plane_normal": [
+          0,
+          -1,
+          0
+        ],
+        "plane_origin_mm": [
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "plane_normal": [
+          -1,
+          0,
+          0
+        ],
+        "plane_origin_mm": [
+          0,
+          30,
+          0
+        ]
+      },
+      {
+        "plane_normal": [
+          0,
+          1,
+          0
+        ],
+        "plane_origin_mm": [
+          50,
+          30,
+          0
+        ]
+      },
+      {
+        "plane_normal": [
+          0,
+          0,
+          -1
+        ],
+        "plane_origin_mm": [
+          25,
+          15,
+          0
+        ]
+      },
+      {
+        "plane_normal": [
+          0,
+          0,
+          1
+        ],
+        "plane_origin_mm": [
+          25,
+          15,
+          10
+        ]
+      }
+    ],
+    "holes": [
+      {
+        "diameter_mm": 8,
+        "center_xy_mm": [
+          20,
+          15
+        ],
+        "through_z_mm": [
+          0,
+          10
+        ],
+        "void_above": true,
+        "void_below": true
+      }
+    ]
+  },
+  "reopened": {
+    "bounds_mm": [
+      [
+        0,
+        0,
+        0
+      ],
+      [
+        50,
+        30,
+        10
+      ]
+    ],
+    "bodies": 1,
+    "volume_mm3": 14497.345175425631,
+    "planes": [
+      {
+        "plane_normal": [
+          1,
+          0,
+          0
+        ],
+        "plane_origin_mm": [
+          50,
+          0,
+          0
+        ]
+      },
+      {
+        "plane_normal": [
+          0,
+          -1,
+          0
+        ],
+        "plane_origin_mm": [
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "plane_normal": [
+          -1,
+          0,
+          0
+        ],
+        "plane_origin_mm": [
+          0,
+          30,
+          0
+        ]
+      },
+      {
+        "plane_normal": [
+          0,
+          1,
+          0
+        ],
+        "plane_origin_mm": [
+          50,
+          30,
+          0
+        ]
+      },
+      {
+        "plane_normal": [
+          0,
+          0,
+          -1
+        ],
+        "plane_origin_mm": [
+          25,
+          15,
+          0
+        ]
+      },
+      {
+        "plane_normal": [
+          0,
+          0,
+          1
+        ],
+        "plane_origin_mm": [
+          25,
+          15,
+          10
+        ]
+      }
+    ],
+    "holes": [
+      {
+        "diameter_mm": 8,
+        "center_xy_mm": [
+          20,
+          15
+        ],
+        "through_z_mm": [
+          0,
+          10
+        ],
+        "void_above": true,
+        "void_below": true
+      }
+    ]
+  },
+  "attempt_to_reimport_in_nonempty_document": "STEP_IMPORT_REQUIRES_NEW_EMPTY_DOCUMENT",
+  "documents_closed": true
+}

@@ -1,2 +1,5 @@
 # Recipe detail digests must survive Windows/Linux checkout unchanged.
 catalog/checked-recipes/** text eol=lf
+
+# The native STEP fixture is checked by its original byte digest.
+tests/fixtures/stock-50x30x10.step -text
