@@ -615,6 +615,35 @@ class GuiTests(unittest.TestCase):
                 self.assertEqual(transport.document,document)
                 transport.close.assert_not_called()
 
+    def test_update_existing_sheet_verifies_native_bindings(self):
+        source={'document_id':'drawing','revision':4}
+        updated={**source,'revision':5}
+        before={'status':'succeeded','document_id':'drawing','revision_read_end':4,'page_name':'Лист',
+                'views':[{'object_id':'view','name':'Разрез','role':'section','scale':1}],
+                'dimensions':[{'object_id':'depth','page':'Лист','native_type':'LinearDimension',
+                               'linear_prefix':'None','linked_outline_ids':['wall'],'value':30}],
+                'leader_bindings':[],'rendered_annotation_ink':{'status':'checked','overlaps':[]}}
+        for support in ('wall','other-wall'):
+            with self.subTest(support=support):
+                after={**before,'revision_read_end':5,'dimensions':[
+                    {**before['dimensions'][0],'linked_outline_ids':[support],'value':25}]}
+                self.ui.mcp=Mock(document=updated)
+                self.ui.mcp.call.side_effect=[{'structuredContent':value} for value in
+                    (before,{'status':'succeeded'},after)]
+                events=[]
+                def run():
+                    return self.ui.try_drawing_regeneration(source,lambda kind,**fields:events.append((kind,fields)))
+                if support=='wall':
+                    self.assertTrue(run())
+                    self.assertEqual(events[-1][0],'message_completed')
+                else:
+                    with self.assertRaisesRegex(RuntimeError,'привязки не подтверждены'):
+                        run()
+                    self.assertFalse(events[-1][1]['success'])
+                request=self.ui.mcp.call.call_args_list[1].args[1]
+                self.assertEqual(request['arguments']['id'],'regenerate_flange_drawing')
+                self.assertEqual(request['arguments']['document_id'],'drawing')
+
     def test_passport_only_requires_new_revision_and_does_not_start_cad(self):
         from queue import Queue
         for revision in (1,2):

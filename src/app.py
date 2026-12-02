@@ -809,6 +809,15 @@ class App(tk.Tk):
                 if source is None:raise RuntimeError('Выбор исходного документа остановлен.')
             if not new_document and not task.requests_drawing() and self.mcp.document:
                 self.task_existing_document_id=self.mcp.document['document_id']
+            update_only=re.fullmatch(
+                r'\s*(?:обнови|перестрой|пересчитай|регенерируй)\s+'
+                r'(?:тот\s+же\s+|этот\s+же\s+|текущий\s+|существующий\s+)?(?:лист|черт[её]ж)[.!]?\s*',
+                task.prompt,re.I)
+            if (source and not images and update_only and self.settings['mcp_mode']=='Codemode'
+                    and not self.settings.get('confirm_mutations',False)):
+                if self.try_drawing_regeneration(source,publish):
+                    publish('task_completed',interrupted=self.cancelled.is_set(),metrics=metrics)
+                    return
             drawing_command=re.fullmatch(
                 r'\s*(?:сделай|создай|построй)\s+черт[её]ж\s+по\s+(?:открытой\s+)?модели'
                 r'(?:\s+на\s+(?:листе\s+)?[аa]([34]))?'
@@ -850,10 +859,15 @@ class App(tk.Tk):
                     prompt+='\n'+self.open_target_prompt(source)
                     if task.edits_drawing():
                         prompt+='\nДоработай существующий лист в этом документе. Сначала прочитай текущие виды и аннотации.'
+                        if task.updates_existing_drawing():
+                            prompt+='\nПерестрой имеющиеся виды и проверь сохранение нативных привязок размеров.'
                     elif task.edits_model():
                         prompt+=('\nИзмени существующую модель в этом документе. Перечитай контекст и проверь принадлежность '
                                  'геометрии перед правкой. После правки сверяй изменённые и соседние элементы. '
                                  'Если нет операции, сохраняющей нужные зависимости, сообщи ограничение.')
+                        if task.updates_existing_drawing():
+                            prompt+=('\nПеред правкой прочитай виды и размеры существующего листа. После подтверждённой правки '
+                                     'перестрой этот же лист и проверь сохранение видов, размеров и их нативных привязок.')
                     elif task.open_source_kind()=='drawing' and (mode!='API' or not self.settings['drawing_text_only']):
                         rendered=self.open_drawing_images(source,Path(folder),publish)
                         if rendered:
@@ -910,6 +924,66 @@ class App(tk.Tk):
                 self.mcp.wait_idle()
                 self.mcp.task_metrics=None
         publish('task_completed',interrupted=self.cancelled.is_set(),metrics=metrics,save_candidate=save_candidate)
+
+    def try_drawing_regeneration(self,source,publish):
+        tool='tflex_inspect_flange_dimension_layout'
+        def layout():
+            return self.mcp.call('tools/call',{'name':tool,'arguments':{
+                'include_contours':True,'include_rendered_annotations':True}})
+        before=layout()
+        if before.get('isError'):return False
+        before=checked(before)
+        if before['document_id']!=source['document_id'] or before['revision_read_end']!=source['revision']:
+            raise RuntimeError('Чертёж изменился перед перестроением. Проверьте текущий лист.')
+        if self.cancelled.is_set():return True
+        def bindings(data):
+            return {row['object_id']:(row['page'],row['native_type'],row['linear_prefix'],
+                                     tuple(sorted(row['linked_outline_ids']))) for row in data['dimensions']}
+        def views(data):
+            return {row['object_id']:(row['name'],row['role'],row['scale']) for row in data['views']}
+        def overlaps(data):
+            ink=data.get('rendered_annotation_ink') or {}
+            if ink.get('status')!='checked':return None
+            return {tuple(sorted(row['object_ids'])) for row in ink.get('overlaps',[])
+                    if row['kind']=='nonlinear_overlap'}
+        identifier=str(uuid.uuid4())
+        technical={'tool':'tflex_run','arguments':{'id':'regenerate_flange_drawing','args':{},
+                   'document_id':source['document_id'],'expected_revision':source['revision'],'operation_id':identifier}}
+        label='Перестраиваю существующий лист'
+        publish('stage_started',operation_id=identifier,text=label,technical=technical)
+        result=self.mcp.call('tools/call',{'name':technical['tool'],'arguments':technical['arguments']})
+        try:checked(result)
+        except RuntimeError:
+            publish('stage_completed',operation_id=identifier,text=label,success=False,technical=technical)
+            raise
+        publish('stage_completed',operation_id=identifier,text=label,success=True,technical=technical)
+        if self.cancelled.is_set():return True
+        verification=str(uuid.uuid4())
+        verify_label='Проверяю виды и нативные привязки'
+        publish('stage_started',operation_id=verification,text=verify_label,technical={'tool':tool})
+        try:
+            after=checked(layout())
+            document=self.mcp.document
+            if (not document or after['document_id']!=source['document_id'] or
+                    after['revision_read_end']!=document['revision'] or
+                    after['page_name']!=before['page_name'] or views(after)!=views(before) or
+                    bindings(after)!=bindings(before) or after['leader_bindings']!=before['leader_bindings']):
+                raise RuntimeError('Лист перестроен, но прежние виды или привязки не подтверждены. Проверьте журнал.')
+        except RuntimeError:
+            publish('stage_completed',operation_id=verification,text=verify_label,success=False,technical={'tool':tool})
+            raise
+        publish('stage_completed',operation_id=verification,text=verify_label,success=True,technical={'tool':tool})
+        previous,current=overlaps(before),overlaps(after)
+        note=' Проверка пересечений недоступна.'
+        if previous is not None and current is not None:
+            new_pairs=current-previous
+            note=(f' Новых пересечений аннотаций — {len(new_pairs)}.' if new_pairs else
+                  ' Новых пересечений аннотаций нет.')
+            if current:note+=f' Всего на листе пересечений — {len(current)}.'
+        bound=sum(bool(row[3]) for row in bindings(after).values())
+        publish('message_completed',item_id='drawing-regeneration-result',
+                text=f'Обновлён существующий лист. Сохранены виды ({len(views(after))}) и нативные привязки размеров ({bound}).'+note)
+        return True
 
     def try_drawing_batch(self,source,metrics,publish,sheet_format=None,view_scale=None):
         if not any(tool['name']==CODEMODE_DRAWING for tool in self.mcp.tools):return False

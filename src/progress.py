@@ -113,24 +113,37 @@ class Task:
         if re.search(r'\b(?:построй|создай|сделай)\s+(?:(?:новый|рабочий|технический|2d)\s+)*'
                      r'(?:черт[её]ж|лист)\b',request):
             return False
-        return bool(re.search(
+        drawing_edit=bool(re.search(
             r'\b(?:нанеси|расставь|поставь|добавь)\s+(?:\w+\s+){0,2}(?:размер\w*|выноск\w*|'
             r'обозначени\w*|шероховатость|штриховк\w*|вид(?:ы|а)?|разрез\w*|сечени\w*)\b'
             r'|\b(?:сдвинь|подвинь|передвинь|перемести|переставь)\s+(?:\w+\s+){0,2}'
             r'(?:вид(?:ы|а)?|разрез\w*|сечени\w*)\b'
-            r'|\b(?:доработай|перестрой|исправь|измени)\s+(?:\w+\s+)?черт[её]ж\b'
+            r'|\b(?:доработай|исправь|измени)\s+(?:\w+\s+)?черт[её]ж\b'
             r'|\b(?:измени|исправь|удали|перенеси|перемести)\b[^.!?\n]*\bна\s+черт[её]ж[её]\b',request))
+        return drawing_edit or self._drawing_update_request(request) and not self._model_edit_request(request)
+
+    @staticmethod
+    def _drawing_update_request(request):
+        return bool(re.search(r'\b(?:обнови|перестрой|пересчитай|регенерируй)\s+(?:\w+\s+){0,3}'
+                              r'(?:черт[её]ж|лист)\b',request,re.I))
+
+    def updates_existing_drawing(self):
+        return self._drawing_update_request(re.sub(r'\bне\s+\w+', '', self.prompt.lower()))
 
     def edits_model(self):
-        if self.requests_drawing():return False
-        request=re.sub(r'\bне\s+\w+', '', self.prompt.lower())
+        return not self.requests_drawing() and self._model_edit_request(re.sub(r'\bне\s+\w+', '', self.prompt.lower()))
+
+    @staticmethod
+    def _model_edit_request(request):
         return bool(re.search(
             r'\b(?:переделай|перестрой|доработай|исправь|измени)\s+(?:\w+\s+){0,2}(?:модел[ьи]|детал[ьи])\b'
-            r'|\b(?:углуби|перенеси|сдвинь|перемести|расточи|расширь|измени|исправь|добавь)\s+'
+            r'|\b(?:углуби|перенеси|сдвинь|перемести|расточи|расширь|измени|исправь|добавь|уменьши|увеличь)\s+'
             r'(?:\w+\s+){0,3}(?:отверсти\w*|карман\w*|паз\w*|расточк\w*|ребр\w*|бобышк\w*|'
             r'скруглени\w*|фаск\w*|ступен\w*|эскиз\w*|массив\w*)\b',request))
 
     def requests_drawing(self):
+        if self.updates_existing_drawing():
+            return self.edits_drawing()
         if self.edits_drawing():return True
         request=re.sub(r'\bне\s+\w+', '', self.prompt.lower())
         return bool(re.search(
@@ -183,7 +196,8 @@ class Task:
             return bool(re.search(r'\.(?:grb|pdf|step|stp)\b|\b(?:модел|детал|черт[её]ж|эскиз|разрез|'
                                   r'отверсти|паз|файл|3d|cad)\w*\b',subjects,re.I))
         cad_clauses=[clause for clause in clauses if concerns_cad(clause)]
-        if any(re.search(r'\b'+cad_verbs+r'\b',clause,re.I) for clause in cad_clauses):
+        if any(re.search(r'\b'+cad_verbs+r'\b',clause,re.I) or Task._model_edit_request(clause.lower())
+               or Task._drawing_update_request(clause) for clause in cad_clauses):
             plan.update(('build','verify'))
         if any(re.search(r'провер|измер|\bmeasure\b|\bverify\b',clause,re.I) for clause in cad_clauses):
             plan.add('verify')
@@ -232,7 +246,7 @@ class Task:
         operation=(args.get('id') or '') if isinstance(args,dict) else ''
         if tool==PASSPORT_SAVE:return 'passport'
         if tool=='tflex_codemode_drawing':return 'build'
-        if tool in ('tflex_measure','tflex_verify_model_features'):return 'verify'
+        if tool in ('tflex_measure','tflex_verify_model_features','tflex_inspect_flange_dimension_layout'):return 'verify'
         if tool in ('tflex_run','tflex_codemode_execute'):
             if not isinstance(operation,str):return None
             if operation in ('create_document','open_document','activate_test_document','close_test_document'):

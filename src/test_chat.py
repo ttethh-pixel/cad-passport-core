@@ -38,6 +38,23 @@ class PassportProgressTests(unittest.TestCase):
         self.assertEqual(Task.plan_for(prompt,False),{'analysis','build','verify'})
         self.assertIn('save',Task.plan_for(prompt+' И сохрани в result.grb.',False))
 
+    def test_existing_sheet_update_keeps_the_appropriate_source(self):
+        drawing=Task('Обнови тот же лист.')
+        self.assertTrue(drawing.edits_drawing())
+        self.assertEqual(drawing.open_source_kind(),'drawing')
+        self.assertEqual(drawing.plan,{'analysis','build','verify'})
+        combined=Task('Уменьши глубину паза до 25 мм и обнови этот же лист.')
+        self.assertTrue(combined.edits_model())
+        self.assertTrue(combined.updates_existing_drawing())
+        self.assertEqual(combined.open_source_kind(),'model')
+        self.assertEqual(combined.plan,{'analysis','build','verify'})
+        rebuild=Task('Измени глубину паза и перестрой чертёж.')
+        self.assertTrue(rebuild.edits_model())
+        self.assertFalse(rebuild.requests_drawing())
+        drawing_edit=Task('Измени размер паза на чертеже и обнови лист.')
+        self.assertTrue(drawing_edit.edits_drawing())
+        self.assertFalse(drawing_edit.edits_model())
+
     def test_passport_and_geometry_still_get_build_and_save_stages(self):
         self.assertEqual(Task.plan_for('Построй модель, сохрани паспорт и модель в result.grb.',True),
                          {'analysis','geometry','passport','build','verify','save'})
