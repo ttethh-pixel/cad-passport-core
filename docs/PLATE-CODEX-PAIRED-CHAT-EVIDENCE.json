@@ -1,0 +1,79 @@
+{
+  "status": "paired_chat_verified_with_stepwise_fallback",
+  "source_commit": "2a1f3376691d63c6a9439757597e7e1c04866ce0",
+  "cad_version": "17.1.33.0",
+  "bridge_sha256": "494a423e357214acff3dfd48984e3b0a0a1126a875fd7c940ca70bc79d65fbd9",
+  "model": "gpt-6.1-terra",
+  "reasoning_effort": "medium",
+  "prompt_sha256": "966c7a6c0f4f997233ae5798b84fbb9e6779a3bc3598d8a4a988d8ef8029f37b",
+  "same_source_hashes": {
+    "src/app.py": "e082c244801b0e345e51eec8c74da8742cdb9650cdcebde81872ba1b9f728557",
+    "src/backend.py": "4d8669f3c2054fb69ce6d358bfcc9dff960351315d2c421859d836b4030113f6",
+    "src/api_tool_profiles.py": "682aa34a64af5065517369a847a03e5da98c23686ae81657e2f2a889bc7535dd",
+    "mcp/engineer-server.mjs": "9df1216fc441e0e7813bdb481ad9e416b06fe241bc193653a7745e8a62813e0b"
+  },
+  "conditions": "Same frozen request, same provider settings and bridge, separate new empty stock 3D documents. Both files saved by chat and reopened.",
+  "inspected_geometry": {
+    "body_count": 1,
+    "size_mm": [
+      80,
+      60,
+      12
+    ],
+    "volume_mm3": 54139.64618416,
+    "through_holes_mm": [
+      8,
+      12
+    ],
+    "pocket_floor_z_mm": 7,
+    "all_pocket_walls_verified": true
+  },
+  "measurement_note": "Time to chat save is from task submit to final modification time of the file actually saved by chat. In MCP the harness originally reopened a second copy; the actual chat-saved GRB was then verified through MCP in a separate owned T-FLEX process.",
+  "metrics_note": "CAD tool wall time includes transport and verification. Native CAD-only total and individual provider request count were not reported. Cached input is included in input tokens. Both branches used stepwise MCP; the pair does not measure packet execution speed.",
+  "stepwise_actual_chat_file_reopen_report_sha256": "33e9e91d62029790b50f19b25ddfaa0fb2fb8ba7e9c6e58c63f542f0d4f8f5c1",
+  "verification_process_closed": true,
+  "runs": [
+    {
+      "mode": "MCP",
+      "outcome": "stepwise_completed",
+      "task_id": "31f82a2b991a451bb54a5e153ad2949a",
+      "instance": "12120-639318508226503890",
+      "source_report_sha256": "e3114249df8a6748685dba0010e8c938dd1ec04851ab7db2d9efbb825a92a108",
+      "time_to_chat_save_s": 74.818,
+      "chat_elapsed_s": 78.833,
+      "cad_tool_calls": 11,
+      "cad_tool_wall_s": 0.891,
+      "stepwise_calls": 8,
+      "codemode_calls": 0,
+      "model_requests": null,
+      "provider_turns": 1,
+      "input_tokens": 914844,
+      "cached_input_tokens": 857216,
+      "output_tokens": 2966,
+      "model_saved_grb_sha256": "d969b4c9f1212f34cbb86676b5e3809659c9fe72f071f3adaac64dbb02ceafa4",
+      "verified_after_reopen": true,
+      "cad_process_closed": true
+    },
+    {
+      "mode": "Codemode",
+      "outcome": "fallback_completed",
+      "task_id": "c0d811267fd54c7eaef9cebb42e92388",
+      "instance": "27928-639318509519636408",
+      "source_report_sha256": "8b46dd8c665b769cfadd67271d89e52909c89d9c50d48717f752984e12eda953",
+      "time_to_chat_save_s": 56.615,
+      "chat_elapsed_s": 60.132,
+      "cad_tool_calls": 11,
+      "cad_tool_wall_s": 0.594,
+      "stepwise_calls": 8,
+      "codemode_calls": 0,
+      "model_requests": null,
+      "provider_turns": 1,
+      "input_tokens": 538783,
+      "cached_input_tokens": 492800,
+      "output_tokens": 2434,
+      "model_saved_grb_sha256": "f5177ad3077dba03306bc7483f624724aed96ae4b6b8b03d52a217de3e693956",
+      "verified_after_reopen": true,
+      "cad_process_closed": true
+    }
+  ]
+}
