@@ -3,6 +3,7 @@ import ctypes
 import json
 import os
 import queue
+import re
 import subprocess
 import threading
 import time
@@ -16,6 +17,7 @@ from uuid import uuid4
 
 from api_tool_profiles import (COMPACT_SYSTEM, PASSPORT_SYSTEM, SLOT_EDIT_DEFINITION, SLOT_EDIT_ID,
     SLOT_EDIT_REQUEST, SLOT_EDIT_SYSTEM, SLOT_EDIT_TOOL, completion_tools, use_compact_api_profile)
+from support_build import SUPPORT_FIELDS, execute_support, parse_support_prompt
 from plate_build import (PLATE_RETRY, PLATE_SYSTEM, PLATE_TOOL, execute_plate, matches_plate_arguments,
                          parse_plate_prompt, plate_tool_definition)
 
@@ -178,13 +180,16 @@ class ApiAgent:
         if self.mcp and self.owns_mcp: self.mcp.close()
         self.mcp = None
 
-    def request_completion(self, messages, tools, cancelled):
+    def request_completion(self, messages, tools, cancelled, *, response_schema=None):
         from progress import event
 
         if cancelled.is_set():
             raise RuntimeError('Остановлено перед следующим вызовом')
         body = {'model':self.settings['model'], 'messages':messages, 'tools':tools, 'stream':True}
-        if self.settings.get('include_stream_usage') is True:
+        if response_schema is not None:
+            body.update(stream=False, temperature=0, response_format={
+                'type': 'json_schema', 'json_schema': response_schema})
+        elif self.settings.get('include_stream_usage') is True:
             body['stream_options']={'include_usage':True}
         headers = {'Content-Type':'application/json'}
         key = self.settings.get('api_key','')
@@ -204,8 +209,48 @@ class ApiAgent:
             self.emit(event('usage',usage=usage,provider='API'))
         return item_id,message
 
-    def run_plate(self, spec, parts, cancelled):
+    def build_invoker(self, cancelled, route):
         from progress import event, stage_label, safe, tool_failure
+
+        def invoke(name,args):
+            if cancelled.is_set():
+                raise RuntimeError('Построение остановлено перед следующей операцией.')
+            mutation = name == 'tflex_run'
+            if mutation and self.settings.get('confirm_mutations') and not self.approve(name,args):
+                raise RuntimeError('Пользователь отменил операцию '+args['id']+'. Построение остановлено.')
+            if cancelled.is_set():
+                raise RuntimeError('Построение остановлено перед следующей операцией.')
+            operation_id = args.get('operation_id') or str(uuid4())
+            label = ('Проверяю признаки по паспорту' if name=='tflex_verify_model_features'
+                     else self.mcp.stage_label(name,args) if hasattr(self.mcp,'stage_label') else stage_label(name,args))
+            technical = {'tool':name,'arguments':safe(args),'execution_route':route}
+            self.emit(event('stage_started',operation_id=operation_id,text=label,technical=technical))
+            try:
+                result = self.mcp.call('tools/call',{'name':name,'arguments':args})
+            except Exception as error:
+                self.emit(event('stage_completed',operation_id=operation_id,text=label,success=False,
+                                technical={**technical,'error':safe(str(error))}))
+                if mutation:
+                    raise RuntimeError('MCP не подтвердил исход операции '+operation_id+'; автоматического повтора нет.') from None
+                raise RuntimeError('MCP не подтвердил чтение '+name+'. Построение остановлено.') from None
+            data = result.get('structuredContent') or {}
+            ok = not result.get('isError') and data.get('status') == 'succeeded'
+            failure = tool_failure(result) if not ok else None
+            if name=='tflex_verify_model_features' and ok:
+                ok = data.get('all_checks_passed') is True and data.get('geometry_valid') is True and data.get('body_count')==1
+                if not ok:
+                    failure = 'Нативная проверка не подтвердила все элементы одного тела.'
+            self.emit(event('stage_completed',operation_id=operation_id,text=label,success=ok,
+                            technical={**technical,'status':data.get('status'),'error':safe(failure)}))
+            if not ok:
+                suffix = (' UUID '+operation_id+'.') if mutation else ''
+                raise RuntimeError(str(failure or 'MCP отклонил '+name)+suffix)
+            return data
+
+        return invoke
+
+    def run_plate(self, spec, parts, cancelled):
+        from progress import event
 
         required = {'tflex_run','tflex_list_documents','tflex_get_context','tflex_verify_model_features'}
         if required - {tool['name'] for tool in self.mcp.tools}:
@@ -243,40 +288,7 @@ class ApiAgent:
             self.mcp.task_metrics['execution_route'] = route
         self.log('Построение','Пошаговый MCP в режиме Codemode' if codemode else 'Пошаговый MCP')
 
-        def invoke(name,args):
-            if cancelled.is_set():
-                raise RuntimeError('Построение остановлено перед следующей операцией.')
-            mutation = name == 'tflex_run'
-            if mutation and self.settings.get('confirm_mutations') and not self.approve(name,args):
-                raise RuntimeError('Пользователь отменил операцию '+args['id']+'. Построение остановлено.')
-            if cancelled.is_set():
-                raise RuntimeError('Построение остановлено перед следующей операцией.')
-            operation_id = args.get('operation_id') or str(uuid4())
-            label = ('Проверяю плиту, оба отверстия и карман' if name=='tflex_verify_model_features'
-                     else self.mcp.stage_label(name,args) if hasattr(self.mcp,'stage_label') else stage_label(name,args))
-            technical = {'tool':name,'arguments':safe(args),'execution_route':route}
-            self.emit(event('stage_started',operation_id=operation_id,text=label,technical=technical))
-            try:
-                result = self.mcp.call('tools/call',{'name':name,'arguments':args})
-            except Exception as error:
-                self.emit(event('stage_completed',operation_id=operation_id,text=label,success=False,
-                                technical={**technical,'error':safe(str(error))}))
-                if mutation:
-                    raise RuntimeError('MCP не подтвердил исход операции '+operation_id+'; автоматического повтора нет.') from None
-                raise RuntimeError('MCP не подтвердил чтение '+name+'. Построение остановлено.') from None
-            data = result.get('structuredContent') or {}
-            ok = not result.get('isError') and data.get('status') == 'succeeded'
-            failure = tool_failure(result) if not ok else None
-            if name=='tflex_verify_model_features' and ok:
-                ok = data.get('all_checks_passed') is True and data.get('geometry_valid') is True and data.get('body_count')==1
-                if not ok:
-                    failure = 'Нативная проверка не подтвердила все элементы одного тела.'
-            self.emit(event('stage_completed',operation_id=operation_id,text=label,success=ok,
-                            technical={**technical,'status':data.get('status'),'error':safe(failure)}))
-            if not ok:
-                suffix = (' UUID '+operation_id+'.') if mutation else ''
-                raise RuntimeError(str(failure or 'MCP отклонил '+name)+suffix)
-            return data
+        invoke = self.build_invoker(cancelled, route)
 
         self.messages.append(message)
         try:
@@ -295,6 +307,72 @@ class ApiAgent:
         self.log('Модель',summary)
         self.emit(event('message_completed',item_id=item_id,text=summary))
         return item_id,summary
+
+    def run_support(self, spec, prompt, cancelled):
+        from progress import event
+
+        required = {'tflex_run', 'tflex_list_documents', 'tflex_get_context', 'tflex_measure', 'tflex_list_faces'}
+        if required - {tool['name'] for tool in self.mcp.tools}:
+            raise RuntimeError('Подключённый MCP не поддерживает все операции построения и проверки опоры.')
+        geometry = spec.geometry
+        context_result = self.mcp.call('tools/call', {'name': 'tflex_get_context', 'arguments': {}})
+        context = context_result.get('structuredContent') or {}
+        document = context.get('document')
+        if (context_result.get('isError') or context.get('status') != 'succeeded' or not document
+                or context.get('operations') or context.get('profiles')):
+            raise RuntimeError('Для построения опоры по паспорту требуется закреплённая пустая деталь.')
+
+        properties = {}
+        for key, value in geometry.items():
+            description = SUPPORT_FIELDS[key]
+            properties[key] = {'type': 'number', 'description': description}
+            if isinstance(value, list):
+                properties[key].update(type='array', items={'type': 'number'},
+                                       minItems=len(value), maxItems=len(value))
+        schema = {'name': 'support_passport', 'strict': True, 'schema': {
+            'type': 'object', 'properties': properties,
+            'required': list(properties), 'additionalProperties': False}}
+        fields = json.dumps(SUPPORT_FIELDS, ensure_ascii=False)
+        system = 'Перепиши явно указанные размеры опоры в JSON. Поля: '+fields
+        # The parser already checked that the cutouts lie on both end faces.
+        model_prompt = re.sub(r'X=\s*[−-][\d.,]+\s+и\s+\+[\d.,]+\s+(?=прямоугольный сквозной вырез)',
+                              '', prompt)
+        messages = [{'role': 'system', 'content': system}, {'role': 'user', 'content': model_prompt}]
+        for _ in range(2):
+            try:
+                item_id, message = self.request_completion(messages, [], cancelled, response_schema=schema)
+            except urllib.error.HTTPError as error:
+                if error.code not in (400, 422):
+                    raise
+                return None
+            try:
+                decoded = json.loads(message.get('content') or '')
+            except (TypeError, ValueError):
+                decoded = None
+            # JSON booleans compare equal to some numbers in Python.
+            if (isinstance(decoded, dict) and decoded.keys() == geometry.keys()
+                    and all((type(value) in (int, float) if not isinstance(geometry[key], list)
+                             else isinstance(value, list) and all(type(x) in (int, float) for x in value))
+                            and value == geometry[key] for key, value in decoded.items())):
+                break
+            messages.append({'role': 'user', 'content': 'Сверь все числа с паспортом. Нужна глубина выреза внутрь, без координат X торцов.'})
+        else:
+            raise RuntimeError('Локальная модель не подтвердила номиналы паспорта. Геометрия не изменена.')
+
+        if cancelled.is_set() or self.mcp.document != document:
+            raise RuntimeError('Сеанс или ревизия пустой детали изменились. Построение не начато.')
+        route = 'stepwise_native_support'
+        if getattr(self.mcp, 'task_metrics', None) is not None:
+            self.mcp.task_metrics['execution_route'] = route
+        self.log('Построение', 'Пошаговый MCP по проверенному паспорту опоры')
+        execute_support(spec, lambda: self.mcp.document, self.build_invoker(cancelled, route))
+        summary = ('Опора построена одним телом. Проверены габариты, два торцевых выреза, стойка, оба ребра, '
+                   'сквозное отверстие, расточка и верхний паз. Модель открыта для сохранения.')
+        if self.settings.get('mcp_mode') == 'Codemode':
+            summary += '\nВ режиме Codemode использованы пошаговые операции MCP.'
+        self.messages.append({'role': 'assistant', 'content': summary})
+        self.emit(event('message_completed', item_id=item_id, text=summary))
+        return item_id, summary
 
     def try_slot_edit(self, prompt, cancelled):
         from progress import event, safe, tool_failure
@@ -432,6 +510,11 @@ class ApiAgent:
             edited = self.try_slot_edit(original_prompt, cancelled)
             if edited:
                 return edited
+            support = parse_support_prompt(original_prompt)
+            if support:
+                built = self.run_support(support, original_prompt, cancelled)
+                if built is not None:
+                    return built
             spec = parse_plate_prompt(original_prompt)
             if spec:
                 return self.run_plate(spec,parts,cancelled)

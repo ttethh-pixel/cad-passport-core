@@ -100,6 +100,30 @@
       "body_count": 1,
       "artifact_sha256": "fe5cb68a6a30b2c5a532f561b9e1bb776900236f8fc6db1eec290f2d17e94c1d",
       "save_origin": "chat_save_offer"
+    },
+    {
+      "model": "qwen2.5-coder:latest",
+      "mode": "Codemode",
+      "outcome": "completed typed stepwise fallback from reviewed text passport",
+      "execution_route": "stepwise_native_support",
+      "prompt_sha256": "33d526189e4ebc4502d7d792ac68b05786df08131d8a66f15d28ca1957ca51e9",
+      "card_state": "Завершено",
+      "bridge_sha256": "494a423e357214acff3dfd48984e3b0a0a1126a875fd7c940ca70bc79d65fbd9",
+      "cad_version": "17.1.33.0",
+      "chat_build_seconds": 3.734,
+      "chat_to_save_seconds": 5.172,
+      "cad_natively_committed_model_operations": 21,
+      "native_model_mutation_seconds": 0.708,
+      "cad_tool_calls": 30,
+      "cad_tools_wall_seconds": 1.094,
+      "recorded_all_tool_calls": 30,
+      "provider_requests": 1,
+      "provider_wall_seconds": 2.346,
+      "input_tokens": 868,
+      "output_tokens": 146,
+      "body_count": 1,
+      "artifact_sha256": "755dd08f153252fd9c4202978a0cb65cbe2c92e2bbfd5cd28ff568f9bcd72a2d",
+      "save_origin": "chat_save_offer"
     }
   ],
   "independent_reopen": {
@@ -469,6 +493,126 @@
       "annotations": 1376,
       "verification": 708,
       "total": 2635
+    }
+  },
+  "independent_reopen_qwen": {
+    "artifact_sha256": "755dd08f153252fd9c4202978a0cb65cbe2c92e2bbfd5cd28ff568f9bcd72a2d",
+    "status": "passed",
+    "verified": true,
+    "cleanup_safe": true,
+    "measurement": {
+      "units": "mm",
+      "volume_units": "mm3",
+      "body_count": 1,
+      "volume_mm3": 367618.35112110875,
+      "min_mm": [
+        -60,
+        -35,
+        0
+      ],
+      "max_mm": [
+        60,
+        35,
+        100
+      ],
+      "size_mm": [
+        120,
+        70,
+        100
+      ],
+      "valid": true,
+      "geometry_diagnostics": [],
+      "scope": "model",
+      "result_kind": "solid",
+      "selection": "top_level_operations"
+    },
+    "criteria": {
+      "bounds": true,
+      "base_end_notches": true,
+      "two_ribs": true,
+      "slot": true,
+      "through_bore": true,
+      "counterbore": true,
+      "tower": true,
+      "volume": true
+    }
+  },
+  "parameter_variant": {
+    "note": "Changed dimensions of the supported family. Synthetic control, excluded from independent routine-task coverage.",
+    "input_changes": {
+      "base_xyz_mm": [
+        124,
+        76,
+        30
+      ],
+      "notch_depth_mm": 17,
+      "slot_width_mm": 22
+    },
+    "run": {
+      "model": "qwen2.5-coder:latest",
+      "mode": "Codemode",
+      "outcome": "completed typed stepwise fallback from reviewed text passport",
+      "execution_route": "stepwise_native_support",
+      "prompt_sha256": "8f3289867aafe2d59f4205b0774cba52342fe9893200b07fe85ab7ccf850c9c9",
+      "card_state": "Завершено",
+      "bridge_sha256": "494a423e357214acff3dfd48984e3b0a0a1126a875fd7c940ca70bc79d65fbd9",
+      "cad_version": "17.1.33.0",
+      "chat_build_seconds": 3.719,
+      "chat_to_save_seconds": 5.172,
+      "cad_natively_committed_model_operations": 21,
+      "native_model_mutation_seconds": 0.717,
+      "cad_tool_calls": 30,
+      "cad_tools_wall_seconds": 1.125,
+      "recorded_all_tool_calls": 30,
+      "provider_requests": 1,
+      "provider_wall_seconds": 2.368,
+      "input_tokens": 868,
+      "output_tokens": 146,
+      "body_count": 1,
+      "artifact_sha256": "8bcced18c8d1506a10ef1bc411ebc8d2a5002f2342599ada57878de14512c6ac",
+      "save_origin": "chat_save_offer"
+    },
+    "independent_reopen": {
+      "artifact_sha256": "8bcced18c8d1506a10ef1bc411ebc8d2a5002f2342599ada57878de14512c6ac",
+      "status": "passed",
+      "verified": true,
+      "cleanup_safe": true,
+      "measurement": {
+        "units": "mm",
+        "volume_units": "mm3",
+        "body_count": 1,
+        "volume_mm3": 392650.79513393267,
+        "min_mm": [
+          -62,
+          -38,
+          0
+        ],
+        "max_mm": [
+          62,
+          38,
+          100
+        ],
+        "size_mm": [
+          124,
+          76,
+          100
+        ],
+        "valid": true,
+        "geometry_diagnostics": [],
+        "scope": "model",
+        "result_kind": "solid",
+        "selection": "top_level_operations"
+      },
+      "criteria": {
+        "bounds": true,
+        "base_end_notches": true,
+        "two_ribs": true,
+        "slot": true,
+        "through_bore": true,
+        "counterbore": true,
+        "tower": true,
+        "volume": true
+      }
     }
   }
 }
