@@ -559,6 +559,8 @@ async function run(args,{verifiedSectionChamfer=false}={}){
     throw Error('DRAWING_DIAMETER_PLACEMENT_REQUIRES_RESEARCH_MODE_AND_UPDATED_BRIDGE');
   if(args.id==='reflow_scaled_drawing'&&!(connection?.drawingAnnotationsVersion>=46))
     throw Error('BRIDGE_UPDATE_REQUIRED: scaled drawing reflow requires drawing annotations version 46');
+  if(args.id==='test_add_perpendicular_drawing_section'&&!(connection?.drawingAnnotationsVersion>=49))
+    throw Error('BRIDGE_UPDATE_REQUIRED: adding a perpendicular section to an existing drawing requires drawing annotations version 49');
   if(args.id==='scale_drawing_view'&&!(connection?.drawingAnnotationsVersion>=45))
     throw Error('BRIDGE_UPDATE_REQUIRED: existing drawing view scale requires drawing annotations version 45');
   if(values.junction_section&&!(connection?.drawingAnnotationsVersion>=43))

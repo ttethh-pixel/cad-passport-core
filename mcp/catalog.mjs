@@ -449,6 +449,20 @@ const scaleDrawingView=operation('scale_drawing_view','Изменить масш
 scaleDrawingView.result_kind='document';
 scaleDrawingView.status='experimental_unverified';
 operations.push(scaleDrawingView);
+const addPerpendicularDrawingSection=operation('test_add_perpendicular_drawing_section','Добавить второй осевой разрез втулки','drawing',
+  'Добавить перпендикулярный нативный разрез на существующем учебном листе втулки Ø40/Ø20 × 20 в масштабе 1:1.',
+  {position_mm:{type:'array',items:{type:'number'},minItems:2,maxItems:2,description:'Точка размещения нового вида [X, Y] в миллиметрах листа.'},
+    label:{type:'string',enum:['Б'],default:'Б',description:'Буква новой секущей и подписи вида.'}},
+  ['position_mm'],[{args:{position_mm:[280,220],label:'Б'}}],
+  ['TFlex.Model.Model3D.ProjectionWithSection.ViewSection','TFlex.Model.Model3D.ProjectionWithSection.UseHatch',
+    'TFlex.Model.Model3D.Model2DSection.Projection','TFlex.Model.Model3D.Section2DSection.Section2D',
+    'TFlex.Model.Model2D.SectionViewSymbol.Nodes','TFlex.Model.Model3D.ProjectionAreaArray',
+    'TFlex.Model.Model2D.Area.GetContour','TFlex.Model.ModelObject.DependsOn'],
+  ['Исследовательский режим, один открытый активный документ сеанса, существующий прямой разрез А–А и три нативных размера втулки.',
+    'Мост проверяет неизменность существующих видов, секущей и опор размеров, угол 90°, связь нового вида с торцевым и границы штриховки по обеим стенкам.']);
+addPerpendicularDrawingSection.result_kind='document';
+addPerpendicularDrawingSection.status='experimental_unverified';
+operations.push(addPerpendicularDrawingSection);
 const drawingDiameterPlacement=operation('adjust_drawing_outer_diameter','Перенести существующий Ø40','drawing',
   'Изменить размещение выбранного ассоциативного диаметра на торцевом виде контрольной втулки.',
   {view_id:text('Нативный ID торцевого вида из обмера документа.'),object_id:text('Нативный ID диаметрального размера Ø40.'),

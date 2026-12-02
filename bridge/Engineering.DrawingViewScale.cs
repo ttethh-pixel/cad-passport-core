@@ -252,5 +252,237 @@ namespace TflexCodexBridge {
       row["drawing_view_scale_stage"] = "verify_"+phase;
       if (!verified) throw new InvalidOperationException("DRAWING_SCALE_IDENTITY_GEOMETRY_OR_PLACEMENT_UNCONFIRMED");
     }
+
+    const string AddedSectionName = "section-perpendicular";
+
+    sealed class PerpendicularDrawingSection {
+      internal DrawingViewScale Baseline;
+      internal Operation Body;
+      internal double[] Position;
+      internal string Label, OriginalLabel, AddedViewId;
+      internal bool OriginalDirection;
+    }
+
+    PerpendicularDrawingSection PreparePerpendicularDrawingSection(Document document,Dictionary<string,object> args,Dictionary<string,object> row) {
+      string creator;
+      if(!ownedDocuments.TryGetValue(document,out creator)||creator!=owner||
+        !Object.ReferenceEquals(TFlex.Application.ActiveDocument,document)||TFlex.Application.Documents.Cast<Document>().Count()!=1)
+        throw new InvalidOperationException("DRAWING_SECTION_ADD_REQUIRES_ISOLATED_OWNED_DOCUMENT");
+      var raw=args.ContainsKey("position_mm")?args["position_mm"] as System.Collections.IList:null;
+      if(raw==null||raw.Count!=2||raw.Cast<object>().Any(value=>!IsJsonNumber(value)))
+        throw new ArgumentException("DRAWING_SECTION_ADD_REQUIRES_NUMERIC_POSITION");
+      var position=DrawingPosition(args,"position_mm",0,0);
+      string label=args.ContainsKey("label")?S(args,"label"):"Б";
+      if(label!="Б")throw new ArgumentException("DRAWING_SECTION_ADD_REQUIRES_LABEL_BE");
+
+      row["drawing_section_add_stage"]="preflight_fixture";
+      var views=FlangeProjections(document);
+      var sections=views.OfType<ProjectionWithSection>().ToArray();
+      if(sections.Length!=1)
+        throw new InvalidOperationException("DRAWING_SECTION_ADD_REQUIRES_EXACTLY_ONE_EXISTING_SECTION");
+      var source=views.Single(view=>!(view is ProjectionWithSection));
+      var baseline=ReadBushingDrawingScale(document,source.ObjectId.ToString(),1,row);
+      row.Remove("drawing_view_scale_stage");
+      row.Remove("drawing_view_scale_readback");
+      var fixture=baseline.Fixture;
+      var traces=DrawingSectionTraces(document,source.Page);
+      if(traces.Length!=1||!traces[0].ObjectId.Equals(fixture.Trace.ObjectId)||fixture.Trace.Note!="А"||
+        views.Any(view=>view.Name==AddedSectionName))
+        throw new InvalidOperationException("DRAWING_SECTION_ADD_REQUIRES_ONE_DISTINCT_PRIMARY_TRACE");
+      var bodies=Document3D.GetOperations(document).Where(operation=>operation.TopLevel).ToArray();
+      if(bodies.Length!=1||ShaftAxisSpan(source)>0.001)
+        throw new InvalidOperationException("DRAWING_SECTION_ADD_REQUIRES_END_VIEW_OF_ONE_BODY");
+      ReadBushingMaterialHatch(fixture.SectionView);
+
+      var evidence=D("verified",false,"requested_position_mm",position,"base_view_id",source.ObjectId.ToString(),
+        "original_section_view_id",fixture.SectionView.ObjectId.ToString(),"original_trace_id",fixture.Trace.ObjectId.ToString(),
+        "original_trace_points_mm",fixture.NodePositions,"original_label",fixture.Trace.Note,"requested_label",label,
+        "before_bindings",baseline.Bindings,"before_view_count",views.Length);
+      row["drawing_section_add_evidence"]=evidence;
+      row["drawing_section_add_stage"]="preflight_layout";
+      // Both possible in-plane orientations of this 20 x 40 mm section fit in
+      // the candidate envelope. Reserve additional space for the new caption.
+      var predicted=new[]{position[0]-20,position[1]-20,position[0]+20,position[1]+32};
+      CheckPerpendicularSectionClearance(document,source.Page,views,predicted,row);
+      return new PerpendicularDrawingSection {Baseline=baseline,Body=bodies[0],Position=position,Label=label,
+        OriginalLabel=fixture.Trace.Note,OriginalDirection=fixture.Trace.ViewDirection};
+    }
+
+    static SectionViewSymbol[] DrawingSectionTraces(Document document,Page page) {
+      return document.GetViewSymbols().OfType<SectionViewSymbol>().Where(trace=>
+        trace.Page!=null&&trace.Page.ObjectId.Equals(page.ObjectId)).ToArray();
+    }
+
+    static void CheckPerpendicularSectionClearance(Document document,Page sheet,Projection[] existing,double[] candidate,
+      Dictionary<string,object> row,LineText ignoredCaption=null) {
+      var placement=(Dictionary<string,object>)row["drawing_placement_diagnostic"];
+      var field=((object[])placement["candidate_frame_bounds_mm"]).Select(Convert.ToDouble).ToArray();
+      var titleBlock=(int)placement["frame_count"]==0?null:DrawingLayoutGeometry.NominalTitleBlock(field);
+      row["drawing_section_candidate_bounds_mm"]=candidate;
+      if(DrawingLayoutGeometry.ShaftDimensionPlacementError("sheet_page",candidate,field,titleBlock)!=null||
+        existing.Any(view=>SectionPlacementOverlaps(MoveViewBounds(view),candidate,5)))
+        throw new InvalidOperationException("DRAWING_SECTION_ADD_POSITION_NOT_CLEAR");
+      var pageIds=existing.Select(view=>view.SourcePage.ObjectId).ToArray();
+      foreach(var dimension in document.GetDimensions().Where(dimension=>dimension.Page!=null&&
+        DrawingLayoutGeometry.IsDimensionPageInScope(dimension.Page.ObjectId,sheet.ObjectId,pageIds))) {
+        var bounds=AnnotationBoundsCandidate(document,sheet,dimension,true);
+        if(!bounds.ContainsKey("bounds_mm")||SectionPlacementOverlaps((double[])bounds["bounds_mm"],candidate,1))
+          throw new InvalidOperationException("DRAWING_SECTION_ADD_POSITION_CONFLICTS_WITH_DIMENSION");
+      }
+      // TFlexAPI.xml: Object2D.BoundRect and LineText.Page.
+      foreach(var text in document.GetObjects().OfType<LineText>().Where(text=>text.Page!=null&&text.Page.ObjectId.Equals(sheet.ObjectId)&&
+        (ignoredCaption==null||!text.ObjectId.Equals(ignoredCaption.ObjectId)))) {
+        if(text.TextValue=="Б–Б")throw new InvalidOperationException("DRAWING_SECTION_ADD_DUPLICATE_CAPTION");
+        var rect=text.BoundRect;
+        if(SectionPlacementOverlaps(new[]{rect.Left,rect.Bottom,rect.Right,rect.Top},candidate,1))
+          throw new InvalidOperationException("DRAWING_SECTION_ADD_POSITION_CONFLICTS_WITH_TEXT");
+      }
+    }
+
+    static bool SectionPlacementOverlaps(double[] a,double[] b,double margin) {
+      return a[0]<b[2]+margin&&a[2]>b[0]-margin&&a[1]<b[3]+margin&&a[3]>b[1]-margin;
+    }
+
+    void ApplyPerpendicularDrawingSection(PerpendicularDrawingSection edit,Dictionary<string,object> row) {
+      var fixture=edit.Baseline.Fixture;
+      var source=fixture.BaseView;
+      var center=fixture.BasePosition;
+      row["drawing_section_add_stage"]="create";
+      var cut=BuildDrawingSection(fixture.Document,source.Page,source,edit.Body,edit.Position,center[0],center[1],
+        SectionTraceRadius(fixture.BaseBounds[2]-fixture.BaseBounds[0],fixture.BaseBounds[3]-fixture.BaseBounds[1],0),
+        1,0,false,edit.Label,AddedSectionName,row);
+      edit.AddedViewId=cut.ObjectId.ToString();
+      AddSectionCaption(fixture.Document,cut,edit.Label,4);
+      VerifyPerpendicularDrawingSection(edit,row,false);
+      Record(row);
+    }
+
+    void VerifyPerpendicularDrawingSection(PerpendicularDrawingSection edit,Dictionary<string,object> row,bool committed) {
+      row["drawing_section_add_stage"]=committed?"verify_after_commit":"verify_before_commit";
+      var before=edit.Baseline.Fixture;
+      var document=before.Document;
+      var views=FlangeProjections(document);
+      var source=views.Single(view=>view.ObjectId.Equals(before.BaseView.ObjectId)) as SimpleDrawingProjection;
+      var original=views.OfType<ProjectionWithSection>().Single(view=>view.ObjectId.Equals(before.SectionView.ObjectId));
+      var added=views.OfType<ProjectionWithSection>().Single(view=>view.Name==AddedSectionName&&view.ObjectId.ToString()==edit.AddedViewId);
+      var section=original.ViewSection as Section2DSection;
+      var addedSection=added.ViewSection as Section2DSection;
+      var originalTrace=section==null?null:section.Section2D;
+      var trace=addedSection==null?null:addedSection.Section2D;
+      var evidence=(Dictionary<string,object>)row["drawing_section_add_evidence"];
+      if(views.Length!=3||source==null||section==null||addedSection==null||originalTrace==null||trace==null||
+        section.Projection==null||!section.Projection.ObjectId.Equals(source.ObjectId)||
+        addedSection.Projection==null||!addedSection.Projection.ObjectId.Equals(source.ObjectId)||
+        trace.ObjectId.Equals(originalTrace.ObjectId)||trace.Page==null||!trace.Page.ObjectId.Equals(source.Page.ObjectId)||
+        original.TypeOfSection!=SectionType.Section||added.TypeOfSection!=SectionType.Section||
+        !original.UseHatch||!added.UseHatch||added.Scale.Variable!=null||!SameMoveCoordinates(new[]{added.Scale.Value},new[]{1.0})||
+        added.SourcePage==null||added.SourcePage.ObjectId.Equals(original.SourcePage.ObjectId)||added.SourcePage.ObjectId.Equals(source.SourcePage.ObjectId))
+        throw new InvalidOperationException("DRAWING_SECTION_ADD_NATIVE_ASSOCIATION_UNCONFIRMED");
+
+      var oldNodes=originalTrace.Nodes.OfType<FreeNode>().ToArray();
+      var newNodes=trace.Nodes.OfType<FreeNode>().ToArray();
+      if(oldNodes.Length!=2||newNodes.Length!=2||trace.Nodes.Length!=2||
+        newNodes.Any(node=>node.Page==null||!node.Page.ObjectId.Equals(source.Page.ObjectId)||
+          oldNodes.Any(oldNode=>oldNode.ObjectId.Equals(node.ObjectId)))||
+        DrawingSectionTraces(document,source.Page).Length!=2||
+        originalTrace.Note!=edit.OriginalLabel||originalTrace.ViewDirection!=edit.OriginalDirection||
+        trace.Note!=edit.Label||!trace.ViewDirection)
+        throw new InvalidOperationException("DRAWING_SECTION_ADD_TRACE_IDENTITIES_UNCONFIRMED");
+      var current=new DrawingViewMove {Document=document,Section=section,Trace=originalTrace,Nodes=oldNodes};
+      var bindings=MoveViewBindings(current,new Projection[]{source,original},row);
+      row.Remove("drawing_view_move_snapshot_stage");
+      evidence["after_bindings"]=json.DeserializeObject(bindings);
+      if(json.Serialize(Sort(edit.Baseline.Bindings))!=json.Serialize(Sort(evidence["after_bindings"]))||
+        !SameMoveCoordinates(before.BaseBounds,MoveViewBounds(source))||
+        !SameMoveCoordinates(before.SectionBounds,MoveViewBounds(original))||
+        !SameMoveCoordinates(before.NodePositions.SelectMany(point=>point).ToArray(),
+          oldNodes.SelectMany(node=>new[]{node.X.Value,node.Y.Value}).ToArray()))
+        throw new InvalidOperationException("DRAWING_SECTION_ADD_EXISTING_VIEW_OR_DIMENSION_CHANGED");
+
+      var points=newNodes.Select(node=>new[]{node.X.Value,node.Y.Value}).ToArray();
+      double oldX=before.NodePositions[1][0]-before.NodePositions[0][0],oldY=before.NodePositions[1][1]-before.NodePositions[0][1];
+      double newX=points[1][0]-points[0][0],newY=points[1][1]-points[0][1];
+      double angle=Math.Atan2(Math.Abs(oldX*newY-oldY*newX),Math.Abs(oldX*newX+oldY*newY))*180/Math.PI;
+      double centerY=before.BasePosition[1];
+      if(Math.Abs(angle-90)>0.001||points.Any(point=>Math.Abs(point[1]-centerY)>0.001)||
+        points.Min(point=>point[0])>=before.BaseBounds[0]||points.Max(point=>point[0])<=before.BaseBounds[2])
+        throw new InvalidOperationException("DRAWING_SECTION_ADD_NOT_PERPENDICULAR_AND_AXIAL");
+      var actual=ScaleViewSheetCenter(document,added);
+      if(!SameMoveCoordinates(actual,edit.Position))
+        throw new InvalidOperationException("DRAWING_SECTION_ADD_REQUESTED_POSITION_UNCONFIRMED");
+      CheckDrawingViewPlacement(document,source.Page,views,row);
+      // TFlexAPI3D.xml: ProjectionOutline.GetBodyObjectID identifies the operation
+      // that produced an outline. Section-generated edges can identify their own projection.
+      var bodyIds=SectionProjectionBodyIds(added);
+      var lineage=Document3D.GetOperations(document).Where(operation=>
+        operation.ObjectId.Equals(edit.Body.ObjectId)||edit.Body.DependsOn(operation))
+        .Select(operation=>operation.ObjectId.ToString()).ToArray();
+      string sourceId=edit.Body.ObjectId.ToString(),addedId=added.ObjectId.ToString();
+      bool nativeBodyDependency=added.DependsOn(edit.Body);
+      evidence["new_contour_body_ids"]=bodyIds;
+      evidence["selected_body_operation_id"]=sourceId;
+      evidence["model_lineage_ids"]=lineage;
+      evidence["projection_depends_on_selected_body"]=nativeBodyDependency;
+      if(!bodyIds.Any(lineage.Contains)||bodyIds.Any(id=>id!=addedId&&!lineage.Contains(id)))
+        throw new InvalidOperationException("DRAWING_SECTION_ADD_MODEL_OUTLINE_LINK_UNCONFIRMED");
+      var hatch=ReadBushingMaterialHatch(added);
+      var caption=document.GetObjects().OfType<LineText>().Single(text=>text.Page!=null&&
+        text.Page.ObjectId.Equals(source.Page.ObjectId)&&text.TextValue==edit.Label+"–"+edit.Label);
+      var captionRect=caption.BoundRect;
+      var cutBounds=MoveViewBounds(added);
+      var actualEnvelope=new[]{Math.Min(cutBounds[0],captionRect.Left),Math.Min(cutBounds[1],captionRect.Bottom),
+        Math.Max(cutBounds[2],captionRect.Right),Math.Max(cutBounds[3],captionRect.Top)};
+      CheckPerpendicularSectionClearance(document,source.Page,new Projection[]{source,original},actualEnvelope,row,caption);
+      evidence["added_view_id"]=added.ObjectId.ToString();
+      evidence["added_section_id"]=addedSection.ObjectId.ToString();
+      evidence["added_trace_id"]=trace.ObjectId.ToString();
+      evidence["added_trace_node_ids"]=newNodes.Select(node=>node.ObjectId.ToString()).ToArray();
+      evidence["added_trace_points_mm"]=points;
+      evidence["added_caption_id"]=caption.ObjectId.ToString();
+      evidence["angle_between_traces_deg"]=angle;
+      evidence["after_view_count"]=views.Length;
+      evidence["actual_position_mm"]=actual;
+      evidence["hatch"]=hatch;
+      evidence["checks"]=D("existing_views_and_dimensions_preserved",true,"same_native_source_projection",true,
+        "perpendicular_axial_trace",true,"new_view_clear_of_existing_views_and_dimensions",true,"open_bore_in_hatch",true);
+      evidence[committed?"verified":"verified_before_commit"]=true;
+    }
+
+    static string[] SectionProjectionBodyIds(Projection view) {
+      return new ProjectionOutlineArray(view).Cast<ProjectionOutline>().Where(outline=>!outline.IsService)
+        .Select(outline=>outline.GetBodyObjectID()).Where(id=>id.IsValid).Select(id=>id.ToString())
+        .Distinct().OrderBy(id=>id,StringComparer.Ordinal).ToArray();
+    }
+
+    static Dictionary<string,object> ReadBushingMaterialHatch(ProjectionWithSection cut) {
+      // TFlexAPI3D.xml: ProjectionAreaArray and ProjectionWithSection.UseHatch.
+      // TFlexAPI.xml: Area.GetContour, Contour.GetSegment and ContourSegment.Geometry.
+      var contours=new List<double[][]>();
+      foreach(var item in new ProjectionAreaArray(cut)) {
+        var area=item as Area;
+        if(area==null||area.ContourCount==0)throw new InvalidOperationException("DRAWING_SECTION_ADD_HATCH_CONTOUR_UNAVAILABLE");
+        for(int i=0;i<area.ContourCount;i++) {
+          var contour=area.GetContour(i);
+          contours.Add(Enumerable.Range(0,contour.SegmentCount).Select(j=>
+            ScaleLineSignature(contour.GetSegment(j).Geometry as LineGeometry)).ToArray());
+        }
+      }
+      var walls=new[]{new[]{-10.0,-20.0,10.0,-10.0},new[]{-10.0,10.0,10.0,20.0}};
+      if(contours.Count!=2||contours.Any(edges=>edges.Length!=4||edges.Any(edge=>edge==null)))
+        throw new InvalidOperationException("DRAWING_SECTION_ADD_EXPECTED_TWO_RECTANGULAR_HATCH_WALLS");
+      if(!walls.All(wall=>contours.Count(edges=>MatchesBushingHatchWall(edges,wall))==1)) {
+        walls=walls.Select(rect=>new[]{rect[1],rect[0],rect[3],rect[2]}).ToArray();
+        if(!walls.All(wall=>contours.Count(edges=>MatchesBushingHatchWall(edges,wall))==1))
+          throw new InvalidOperationException("DRAWING_SECTION_ADD_HATCH_CONTOUR_COVERS_BORE_OR_MISSES_MATERIAL");
+      }
+      return D("verified",true,"material_area_mm2",walls.Sum(rect=>(rect[2]-rect[0])*(rect[3]-rect[1])),
+        "material_wall_bounds_mm",walls,"open_bore_width_mm",20,"native_hatch_enabled",cut.UseHatch,"contour_segments_mm",contours.ToArray());
+    }
+
+    static bool MatchesBushingHatchWall(double[][] edges,double[] r) {
+      var sides=new[]{new[]{r[0],r[1],r[2],r[1]},new[]{r[2],r[1],r[2],r[3]},
+        new[]{r[0],r[3],r[2],r[3]},new[]{r[0],r[1],r[0],r[3]}};
+      return sides.All(side=>edges.Count(edge=>SameMoveCoordinates(edge,side))==1);
+    }
   }
 }

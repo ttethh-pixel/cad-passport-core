@@ -1,0 +1,573 @@
+{
+  "version": 1,
+  "diameter_case": {
+    "status": "passed",
+    "mode": "diameter",
+    "instance_id": "25192-639317827175908467",
+    "cleanup": "document_saved_closed",
+    "bridge": {
+      "tflex_version": "17.1.33.0",
+      "bridge_version": "0.2.0.0",
+      "bridge_sha256": "9FB75A52BDD28B829026D5656A56BDA2B1276145FEC7B45B336D1E214EA0E735",
+      "bridge_loaded_path": "G:\\ai\\tflex-chat\\test-artifacts\\drawing-general-20261129\\cad-layout32\\Program\\TflexAssistantBridge.dll",
+      "api_version": "17.1.33.0",
+      "api3d_version": "17.1.33.0",
+      "diagnostic_events_enabled": false
+    },
+    "original_sha256": "64855d30acec07e50dca8888c1373bdecebcb775c178278f976c4bcc694295cd",
+    "diameter": {
+      "added_uuid": "5652bee4-3424-4b2a-b3ba-7695d33a7b4b",
+      "rejected_duplicate_uuid": "969361e2-84c6-458e-b876-c08f62c248b5",
+      "diameter_mm": 20,
+      "native_dimension_id": "0x4000003",
+      "circle_id": "0x3000005",
+      "new_dimensions": 1,
+      "repeat_revision": 44,
+      "same_uuid_replayed": true,
+      "error": "DRAWING_DIAMETER_ALREADY_REFERENCES_CIRCLE"
+    },
+    "updated_sha256": "b0f2f6c736faf7519397383fad80c71c1e17413ee380e0ad89e670760f6ab747",
+    "reopened": {
+      "views": 2,
+      "dimensions": [
+        [
+          "0x4000001",
+          40,
+          "CircularDimension",
+          [
+            "0x3000006"
+          ]
+        ],
+        [
+          "0x4000002",
+          20,
+          "LinearDimension",
+          [
+            "0x3000012"
+          ]
+        ],
+        [
+          "0x4000003",
+          20,
+          "CircularDimension",
+          [
+            "0x3000005"
+          ]
+        ]
+      ],
+      "nonlinear_overlaps": []
+    },
+    "pending_uuid": null,
+    "scope": "Owned visible T-FLEX. Existing A3 of a Ø40/Ø20 × 20 bushing. Native MCP test without an AI request."
+  },
+  "second_section_case": {
+    "status": "passed",
+    "mode": "section",
+    "instance_id": "26984-639317829115431752",
+    "cleanup": "document_saved_closed",
+    "bridge": {
+      "tflex_version": "17.1.33.0",
+      "bridge_version": "0.2.0.0",
+      "bridge_sha256": "8CCAD49D88FA14BC0B534EF9E182831006AE9A612825B67660B961F78FDB85BD",
+      "bridge_loaded_path": "G:\\ai\\tflex-chat\\test-artifacts\\drawing-general-20261129\\cad-layout32\\Program\\TflexAssistantBridge.dll",
+      "api_version": "17.1.33.0",
+      "api3d_version": "17.1.33.0",
+      "diagnostic_events_enabled": false
+    },
+    "original_sha256": "03e23347e7a3d8bcc02b063e4844bbd21934e5fe58b80d477eb2448b8caa74d1",
+    "diameter": {
+      "added_uuid": "21e00001-957b-4946-8a54-9f1a1e2f3404",
+      "rejected_duplicate_uuid": "da15f7f8-3f0b-4294-9bfa-0ff8d1a265fd",
+      "diameter_mm": 20,
+      "native_dimension_id": "0x4000003",
+      "circle_id": "0x3000005",
+      "new_dimensions": 1,
+      "repeat_revision": 44,
+      "same_uuid_replayed": true
+    },
+    "section": {
+      "uuid": "8d8bd640-38d5-43b3-9816-a9407c92ca11",
+      "rejected_duplicate_uuid": "d1f0c3f3-770b-4bff-a5e3-bb56ed46226c",
+      "new_view_id": "0x77000003",
+      "new_trace_id": "0x4A000002",
+      "native_result": {
+        "verified": true,
+        "requested_position_mm": [
+          280,
+          220
+        ],
+        "base_view_id": "0x77000001",
+        "original_section_view_id": "0x77000002",
+        "original_trace_id": "0x4A000001",
+        "original_trace_points_mm": [
+          [
+            280,
+            187
+          ],
+          [
+            280,
+            123
+          ]
+        ],
+        "original_label": "А",
+        "requested_label": "Б",
+        "before_bindings": {
+          "projections": [
+            {
+              "id": "0x77000001",
+              "page": "0x21000014",
+              "source_page": "0x21000015",
+              "scale": 1
+            },
+            {
+              "id": "0x77000002",
+              "page": "0x21000014",
+              "source_page": "0x21000016",
+              "scale": 1
+            }
+          ],
+          "section": "0x35000001",
+          "trace": "0x4A000001",
+          "nodes": [
+            "0x2000001",
+            "0x2000002"
+          ],
+          "dimensions": [
+            {
+              "id": "0x4000001",
+              "value": 40,
+              "supports": [
+                "0x3000006"
+              ]
+            },
+            {
+              "id": "0x4000002",
+              "value": 20,
+              "supports": [
+                "0x3000012"
+              ]
+            },
+            {
+              "id": "0x4000003",
+              "value": 20,
+              "supports": [
+                "0x3000005"
+              ]
+            }
+          ],
+          "outlines": [
+            {
+              "id": "0x3000001",
+              "body": "0xD3000002",
+              "type": "Line"
+            },
+            {
+              "id": "0x3000002",
+              "body": "0xD3000002",
+              "type": "Line"
+            },
+            {
+              "id": "0x3000003",
+              "body": "0xD3000001",
+              "type": "Line"
+            },
+            {
+              "id": "0x3000004",
+              "body": "0xD3000001",
+              "type": "Line"
+            },
+            {
+              "id": "0x3000005",
+              "body": "0x30000001",
+              "type": "Circle"
+            },
+            {
+              "id": "0x3000006",
+              "body": "0xD3000001",
+              "type": "Circle"
+            },
+            {
+              "id": "0x3000007",
+              "body": "0xD3000001",
+              "type": "Line"
+            },
+            {
+              "id": "0x3000008",
+              "body": "0xD3000002",
+              "type": "Line"
+            },
+            {
+              "id": "0x3000009",
+              "body": "0x77000002",
+              "type": "Line"
+            },
+            {
+              "id": "0x300000A",
+              "body": "0x77000002",
+              "type": "Line"
+            },
+            {
+              "id": "0x300000B",
+              "body": "0x30000001",
+              "type": "Line"
+            },
+            {
+              "id": "0x300000C",
+              "body": "0x30000001",
+              "type": "Line"
+            },
+            {
+              "id": "0x300000D",
+              "body": "0x77000002",
+              "type": "Line"
+            },
+            {
+              "id": "0x300000E",
+              "body": "0x77000002",
+              "type": "Line"
+            },
+            {
+              "id": "0x300000F",
+              "body": "0x77000002",
+              "type": "Line"
+            },
+            {
+              "id": "0x3000010",
+              "body": "0x77000002",
+              "type": "Line"
+            },
+            {
+              "id": "0x3000011",
+              "body": "0x77000002",
+              "type": "Line"
+            },
+            {
+              "id": "0x3000012",
+              "body": "0x77000002",
+              "type": "Line"
+            }
+          ]
+        },
+        "before_view_count": 2,
+        "after_bindings": {
+          "projections": [
+            {
+              "id": "0x77000001",
+              "page": "0x21000014",
+              "source_page": "0x21000015",
+              "scale": 1
+            },
+            {
+              "id": "0x77000002",
+              "page": "0x21000014",
+              "source_page": "0x21000016",
+              "scale": 1
+            }
+          ],
+          "section": "0x35000001",
+          "trace": "0x4A000001",
+          "nodes": [
+            "0x2000001",
+            "0x2000002"
+          ],
+          "dimensions": [
+            {
+              "id": "0x4000001",
+              "value": 40,
+              "supports": [
+                "0x3000006"
+              ]
+            },
+            {
+              "id": "0x4000002",
+              "value": 20,
+              "supports": [
+                "0x3000012"
+              ]
+            },
+            {
+              "id": "0x4000003",
+              "value": 20,
+              "supports": [
+                "0x3000005"
+              ]
+            }
+          ],
+          "outlines": [
+            {
+              "id": "0x3000001",
+              "body": "0xD3000002",
+              "type": "Line"
+            },
+            {
+              "id": "0x3000002",
+              "body": "0xD3000002",
+              "type": "Line"
+            },
+            {
+              "id": "0x3000003",
+              "body": "0xD3000001",
+              "type": "Line"
+            },
+            {
+              "id": "0x3000004",
+              "body": "0xD3000001",
+              "type": "Line"
+            },
+            {
+              "id": "0x3000005",
+              "body": "0x30000001",
+              "type": "Circle"
+            },
+            {
+              "id": "0x3000006",
+              "body": "0xD3000001",
+              "type": "Circle"
+            },
+            {
+              "id": "0x3000007",
+              "body": "0xD3000001",
+              "type": "Line"
+            },
+            {
+              "id": "0x3000008",
+              "body": "0xD3000002",
+              "type": "Line"
+            },
+            {
+              "id": "0x3000009",
+              "body": "0x77000002",
+              "type": "Line"
+            },
+            {
+              "id": "0x300000A",
+              "body": "0x77000002",
+              "type": "Line"
+            },
+            {
+              "id": "0x300000B",
+              "body": "0x30000001",
+              "type": "Line"
+            },
+            {
+              "id": "0x300000C",
+              "body": "0x30000001",
+              "type": "Line"
+            },
+            {
+              "id": "0x300000D",
+              "body": "0x77000002",
+              "type": "Line"
+            },
+            {
+              "id": "0x300000E",
+              "body": "0x77000002",
+              "type": "Line"
+            },
+            {
+              "id": "0x300000F",
+              "body": "0x77000002",
+              "type": "Line"
+            },
+            {
+              "id": "0x3000010",
+              "body": "0x77000002",
+              "type": "Line"
+            },
+            {
+              "id": "0x3000011",
+              "body": "0x77000002",
+              "type": "Line"
+            },
+            {
+              "id": "0x3000012",
+              "body": "0x77000002",
+              "type": "Line"
+            }
+          ]
+        },
+        "new_contour_body_ids": [
+          "0x30000001",
+          "0x77000003",
+          "0xD3000001",
+          "0xD3000002"
+        ],
+        "selected_body_operation_id": "0x30000001",
+        "model_lineage_ids": [
+          "0xD3000001",
+          "0xD3000002",
+          "0x30000001"
+        ],
+        "projection_depends_on_selected_body": true,
+        "added_view_id": "0x77000003",
+        "added_section_id": "0x35000002",
+        "added_trace_id": "0x4A000002",
+        "added_trace_node_ids": [
+          "0x2000003",
+          "0x2000004"
+        ],
+        "added_trace_points_mm": [
+          [
+            312,
+            155
+          ],
+          [
+            248,
+            155
+          ]
+        ],
+        "added_caption_id": "0x5000001",
+        "angle_between_traces_deg": 90,
+        "after_view_count": 3,
+        "actual_position_mm": [
+          280,
+          219.99999999999994
+        ],
+        "hatch": {
+          "verified": true,
+          "material_area_mm2": 400,
+          "material_wall_bounds_mm": [
+            [
+              -10,
+              -20,
+              10,
+              -10
+            ],
+            [
+              -10,
+              10,
+              10,
+              20
+            ]
+          ],
+          "open_bore_width_mm": 20,
+          "native_hatch_enabled": true,
+          "contour_segments_mm": [
+            [
+              [
+                -10,
+                10,
+                10,
+                10
+              ],
+              [
+                -10,
+                10,
+                -10,
+                20
+              ],
+              [
+                -10,
+                20,
+                10,
+                20
+              ],
+              [
+                10,
+                10,
+                10,
+                20
+              ]
+            ],
+            [
+              [
+                -10,
+                -20,
+                10,
+                -20
+              ],
+              [
+                -10,
+                -20,
+                -10,
+                -10
+              ],
+              [
+                -10,
+                -10,
+                10,
+                -10
+              ],
+              [
+                10,
+                -20,
+                10,
+                -10
+              ]
+            ]
+          ]
+        },
+        "checks": {
+          "existing_views_and_dimensions_preserved": true,
+          "same_native_source_projection": true,
+          "perpendicular_axial_trace": true,
+          "new_view_clear_of_existing_views_and_dimensions": true,
+          "open_bore_in_hatch": true
+        },
+        "verified_before_commit": true
+      },
+      "perpendicular_trace": true,
+      "native_dimensions_preserved": [
+        [
+          "0x4000001",
+          40,
+          "CircularDimension",
+          [
+            "0x3000006"
+          ]
+        ],
+        [
+          "0x4000002",
+          20,
+          "LinearDimension",
+          [
+            "0x3000012"
+          ]
+        ],
+        [
+          "0x4000003",
+          20,
+          "CircularDimension",
+          [
+            "0x3000005"
+          ]
+        ]
+      ],
+      "safe_duplicate_rejection": "DRAWING_SECTION_ADD_REQUIRES_EXACTLY_ONE_EXISTING_SECTION",
+      "native_duration_s": 0.101
+    },
+    "updated_sha256": "886ec7925f7de8e772210af2d235fdd0195e5ceee60b84490ae79b28e06eaf92",
+    "reopened": {
+      "views": 3,
+      "dimensions": [
+        [
+          "0x4000001",
+          40,
+          "CircularDimension",
+          [
+            "0x3000006"
+          ]
+        ],
+        [
+          "0x4000002",
+          20,
+          "LinearDimension",
+          [
+            "0x3000012"
+          ]
+        ],
+        [
+          "0x4000003",
+          20,
+          "CircularDimension",
+          [
+            "0x3000005"
+          ]
+        ]
+      ],
+      "nonlinear_overlaps": []
+    },
+    "pending_uuid": null,
+    "scope": "Owned test document, existing A3 of a tubular bushing at scale 1:1, native MCP only, research mode, no PDF."
+  }
+}
