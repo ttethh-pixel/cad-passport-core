@@ -536,5 +536,90 @@
       "rollback": "unverified"
     }
   ],
-  "documents_closed": true
+  "documents_closed": true,
+  "automatic_nlf_trials": [
+    {
+      "auto_nlf": true,
+      "explicit_nlf_set": false,
+      "selected_inner_bend_count": 2,
+      "phase": "precommit_verifier",
+      "bridge_sha256": "9ddc16841a1f1b20f37e466e6da8894dc258f86b5da75db186f3505e9a462cc9",
+      "folded_grb_sha256": "0624c41a48c9d710e295f39d355bbcfc3a7080443e786cd6dbea274b595321f1",
+      "operation_id": "5d478f39-710f-443b-b491-ddf76d06b3b1",
+      "native_observations": {
+        "apply": "OK",
+        "regeneration": "True",
+        "top_level": true,
+        "source_dependency": true,
+        "measurement": {
+          "scope": "unbend_auto",
+          "ref": {
+            "document_id": "4345d5ed-1c97-4e7f-a3b5-1c342e7a9b44",
+            "revision": 7,
+            "kind": "operation",
+            "id": 3875536897
+          },
+          "result_kind": "empty",
+          "units": "mm",
+          "volume_units": "mm3",
+          "body_count": null,
+          "volume_mm3": null,
+          "valid": false,
+          "volume_applicable": false,
+          "surface_count": 0,
+          "wire_count": 0
+        }
+      },
+      "native_error": {
+        "type": "KeyNotFoundException",
+        "message": "Данный ключ отсутствует в словаре."
+      },
+      "journal_status": "outcome_unknown",
+      "rollback_reason": "2d_state_not_measured",
+      "persisted_unbend_observed": false,
+      "owned_cad_closed": true
+    },
+    {
+      "auto_nlf": true,
+      "explicit_nlf_set": false,
+      "selected_inner_bend_count": 2,
+      "phase": "end_changes",
+      "bridge_sha256": "087e73f15ff9d9317fc7fbc2e19be935fa9afbe1dfbee5a8e47bb9457cdd6e19",
+      "folded_grb_sha256": "c28910aef6d06782686a549c69d669fb22ed81558136a48d46ad0796a5f7cb2d",
+      "operation_id": "fbfb4d49-9354-48fb-9915-fd4faa7ec30b",
+      "native_observations": {
+        "apply": "OK",
+        "regeneration": "True",
+        "top_level": true,
+        "source_dependency": true,
+        "measurement": {
+          "scope": "unbend_auto",
+          "ref": {
+            "document_id": "9282a075-9359-4288-ba0b-163e85ee4adf",
+            "revision": 7,
+            "kind": "operation",
+            "id": 3875536897
+          },
+          "result_kind": "empty",
+          "units": "mm",
+          "volume_units": "mm3",
+          "body_count": null,
+          "volume_mm3": null,
+          "valid": false,
+          "volume_applicable": false,
+          "surface_count": 0,
+          "wire_count": 0
+        },
+        "body_generated_before_commit": false
+      },
+      "native_error": {
+        "type": "InvalidOperationException",
+        "message": "END_CHANGES_CompleteError"
+      },
+      "journal_status": "outcome_unknown",
+      "rollback_reason": "native_end_changes_not_confirmed",
+      "persisted_unbend_observed": false,
+      "owned_cad_closed": true
+    }
+  ]
 }
