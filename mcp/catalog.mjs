@@ -63,8 +63,8 @@ export const operations = [
   ...helicalDefinitions,
   ...family4Definitions,
   operation('create_document','Создать 3D-деталь','document','Создать новый документ по 3D-прототипу и закрепить его за текущим сеансом. Только по явной просьбе пользователя.',{
-    prototype:{type:'string',enum:['stock_3d_part'],description:'Кандидат stock_3d_part явно выбирает установленный штатный прототип детали. Требуется поддержка режима загруженным мостом. Без поля выполняется прежний вызов создания документа.'},
-  },[],[{args:{}},{description:'Для отдельной новой учебной детали на мосте с поддержкой штатного 3D-прототипа.',args:{prototype:'stock_3d_part'}}],
+    prototype:{type:'string',enum:['stock_3d_part'],description:'Штатный прототип 3D-детали. В актуальном мосте этот прототип используется и без поля. Он берётся из каталога запущенного T-FLEX.'},
+  },[],[{args:{}},{description:'Явно указать штатный прототип 3D-детали на совместимом мосте.',args:{prototype:'stock_3d_part'}}],
   ['TFlex.Application.NewDocument(Boolean,Boolean)','TFlex.Application.NewDocument(System.String,System.Boolean)'],['Создаёт новый документ; для продолжения работы в открытой детали используйте bind_document.']),
   operation('import_step','Импортировать одно тело STEP','document',
     'Импортировать STEP как нативную операцию внешней модели в новый пустой закреплённый документ.',

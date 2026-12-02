@@ -1005,15 +1005,14 @@ namespace TflexCodexBridge {
       inputCache.Clear();measureInput=null; // Never retain/reuse input facts across a mutation or dispatcher turn.
         ModelObject created=null;Operation generatedTool=null;object before=null;
         if(operation=="create_document") {
-          if(args.ContainsKey("prototype")) {
-            if(S(args,"prototype")!="stock_3d_part")throw new ArgumentException("UNKNOWN_DOCUMENT_PROTOTYPE");
-            string program=Path.GetDirectoryName(Process.GetCurrentProcess().MainModule.FileName);
-            string prototype=Path.Combine(program,"Прототипы","3D Деталь.grb");
-            if(!File.Exists(prototype))throw new FileNotFoundException("STOCK_3D_PART_PROTOTYPE_MISSING",prototype);
-            row["prototype_file"]=prototype;
-            // TFlexAPI.xml M:TFlex.Application.NewDocument(System.String,System.Boolean)
-            d=TFlex.Application.NewDocument(prototype,true);
-          } else d=TFlex.Application.NewDocument(true,true);
+          if(args.ContainsKey("prototype")&&S(args,"prototype")!="stock_3d_part")
+            throw new ArgumentException("UNKNOWN_DOCUMENT_PROTOTYPE");
+          string program=Path.GetDirectoryName(Process.GetCurrentProcess().MainModule.FileName);
+          string prototype=Path.Combine(program,"Прототипы","3D Деталь.grb");
+          if(!File.Exists(prototype))throw new FileNotFoundException("STOCK_3D_PART_PROTOTYPE_MISSING",prototype);
+          row["prototype_file"]=prototype;
+          // TFlexAPI.xml M:TFlex.Application.NewDocument(System.String,System.Boolean)
+          d=TFlex.Application.NewDocument(prototype,true);
           if(d==null)throw new InvalidOperationException("NEW_DOCUMENT_FAILED");
           Register(d);ownedDocuments[d]=owner;pinned=d;committed=true;
         }
