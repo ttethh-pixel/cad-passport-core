@@ -1,18 +1,18 @@
 {
   "status": "passed",
-  "instance_id": "23208-639318481288080934",
+  "instance_id": "28000-639318485836760209",
   "cleanup": "document_saved_closed",
   "bridge": {
     "tflex_version": "17.1.33.0",
     "bridge_version": "0.2.0.0",
-    "bridge_sha256": "8B8E884C058BB5204FB6D3A760BF6250E3606CD860567F1BB4A356525FD97641",
+    "bridge_sha256": "4601A87A37FD67E3E133FE29FB8BD52CF17F00D48E28F8763636187F5EF1F7B5",
     "api_version": "17.1.33.0",
     "api3d_version": "17.1.33.0",
     "diagnostic_events_enabled": false
   },
   "original": {
     "status": "succeeded",
-    "document_id": "8aaca1b2-75c6-43b6-9ec7-cae8bcbeaf8a",
+    "document_id": "152f8dd8-0640-49fa-ade3-80172225b337",
     "revision": 41,
     "geometry_valid": true,
     "body_count": 1,
@@ -37,7 +37,7 @@
             "status": "matched",
             "match_count": 1,
             "ref": {
-              "document_id": "8aaca1b2-75c6-43b6-9ec7-cae8bcbeaf8a",
+              "document_id": "152f8dd8-0640-49fa-ade3-80172225b337",
               "revision": 41,
               "kind": "face",
               "id": 805306371,
@@ -57,7 +57,7 @@
             "status": "matched",
             "match_count": 1,
             "ref": {
-              "document_id": "8aaca1b2-75c6-43b6-9ec7-cae8bcbeaf8a",
+              "document_id": "152f8dd8-0640-49fa-ade3-80172225b337",
               "revision": 41,
               "kind": "face",
               "id": 805306371,
@@ -77,7 +77,7 @@
             "status": "matched",
             "match_count": 1,
             "ref": {
-              "document_id": "8aaca1b2-75c6-43b6-9ec7-cae8bcbeaf8a",
+              "document_id": "152f8dd8-0640-49fa-ade3-80172225b337",
               "revision": 41,
               "kind": "face",
               "id": 805306371,
@@ -90,7 +90,7 @@
             "status": "matched",
             "match_count": 1,
             "ref": {
-              "document_id": "8aaca1b2-75c6-43b6-9ec7-cae8bcbeaf8a",
+              "document_id": "152f8dd8-0640-49fa-ade3-80172225b337",
               "revision": 41,
               "kind": "face",
               "id": 805306371,
@@ -103,7 +103,7 @@
             "status": "matched",
             "match_count": 1,
             "ref": {
-              "document_id": "8aaca1b2-75c6-43b6-9ec7-cae8bcbeaf8a",
+              "document_id": "152f8dd8-0640-49fa-ade3-80172225b337",
               "revision": 41,
               "kind": "face",
               "id": 805306371,
@@ -116,7 +116,7 @@
             "status": "matched",
             "match_count": 1,
             "ref": {
-              "document_id": "8aaca1b2-75c6-43b6-9ec7-cae8bcbeaf8a",
+              "document_id": "152f8dd8-0640-49fa-ade3-80172225b337",
               "revision": 41,
               "kind": "face",
               "id": 805306371,
@@ -129,7 +129,7 @@
             "status": "matched",
             "match_count": 1,
             "ref": {
-              "document_id": "8aaca1b2-75c6-43b6-9ec7-cae8bcbeaf8a",
+              "document_id": "152f8dd8-0640-49fa-ade3-80172225b337",
               "revision": 41,
               "kind": "face",
               "id": 805306371,
@@ -144,7 +144,7 @@
     "all_checks_passed": true,
     "scope": "Проверены только перечисленные признаки. Габариты модели не подтверждают внутренние элементы."
   },
-  "initial_sha256": "c150220ae3c5e0d3f5c8afecb211089debbf90b9f009c73e2612ee2774be37f8",
+  "initial_sha256": "9e4c06faf316897d58753c3b14122b7cdbd513af0aa908fbb5f8eecf0da3e233",
   "datum_before": {
     "stock_id": "0xD3000001",
     "cutter_id": "0xD3000003",
@@ -160,11 +160,11 @@
     ]
   },
   "rejected_depth": {
-    "uuid": "2501026c-45c2-4e78-8d32-aee634f13396",
+    "uuid": "ee15df01-0535-489f-887a-d6a4249124dd",
     "message": "POCKET_DEPTH_EXPECTED_FLOOR_MISMATCH"
   },
   "depth_edit": {
-    "uuid": "dbbc7402-601f-44ab-964d-5c6442e11e1c",
+    "uuid": "0112d8d8-4a14-48de-a94e-d869abb39cae",
     "evidence": {
       "verified": true,
       "stock_id": "0xD3000001",
@@ -190,13 +190,13 @@
       "requested_depth_mm": 5,
       "before": {
         "target_ref": {
-          "document_id": "8aaca1b2-75c6-43b6-9ec7-cae8bcbeaf8a",
+          "document_id": "152f8dd8-0640-49fa-ade3-80172225b337",
           "revision": 42,
           "kind": "operation",
           "id": 805306371
         },
         "cutter_ref": {
-          "document_id": "8aaca1b2-75c6-43b6-9ec7-cae8bcbeaf8a",
+          "document_id": "152f8dd8-0640-49fa-ade3-80172225b337",
           "revision": 42,
           "kind": "operation",
           "id": 3539992580
@@ -215,7 +215,7 @@
         "pocket_faces": [
           {
             "ref": {
-              "document_id": "8aaca1b2-75c6-43b6-9ec7-cae8bcbeaf8a",
+              "document_id": "152f8dd8-0640-49fa-ade3-80172225b337",
               "revision": 42,
               "kind": "face",
               "id": 805306371,
@@ -254,7 +254,7 @@
           },
           {
             "ref": {
-              "document_id": "8aaca1b2-75c6-43b6-9ec7-cae8bcbeaf8a",
+              "document_id": "152f8dd8-0640-49fa-ade3-80172225b337",
               "revision": 42,
               "kind": "face",
               "id": 805306371,
@@ -293,7 +293,7 @@
           },
           {
             "ref": {
-              "document_id": "8aaca1b2-75c6-43b6-9ec7-cae8bcbeaf8a",
+              "document_id": "152f8dd8-0640-49fa-ade3-80172225b337",
               "revision": 42,
               "kind": "face",
               "id": 805306371,
@@ -332,7 +332,7 @@
           },
           {
             "ref": {
-              "document_id": "8aaca1b2-75c6-43b6-9ec7-cae8bcbeaf8a",
+              "document_id": "152f8dd8-0640-49fa-ade3-80172225b337",
               "revision": 42,
               "kind": "face",
               "id": 805306371,
@@ -371,7 +371,7 @@
           },
           {
             "ref": {
-              "document_id": "8aaca1b2-75c6-43b6-9ec7-cae8bcbeaf8a",
+              "document_id": "152f8dd8-0640-49fa-ade3-80172225b337",
               "revision": 42,
               "kind": "face",
               "id": 805306371,
@@ -412,7 +412,7 @@
         "neighbor_bores": [
           {
             "ref": {
-              "document_id": "8aaca1b2-75c6-43b6-9ec7-cae8bcbeaf8a",
+              "document_id": "152f8dd8-0640-49fa-ade3-80172225b337",
               "revision": 42,
               "kind": "face",
               "id": 805306371,
@@ -456,7 +456,7 @@
           },
           {
             "ref": {
-              "document_id": "8aaca1b2-75c6-43b6-9ec7-cae8bcbeaf8a",
+              "document_id": "152f8dd8-0640-49fa-ade3-80172225b337",
               "revision": 42,
               "kind": "face",
               "id": 805306371,
@@ -503,13 +503,13 @@
       "native_apply_result": "OK",
       "before_commit": {
         "target_ref": {
-          "document_id": "8aaca1b2-75c6-43b6-9ec7-cae8bcbeaf8a",
+          "document_id": "152f8dd8-0640-49fa-ade3-80172225b337",
           "revision": 43,
           "kind": "operation",
           "id": 805306371
         },
         "cutter_ref": {
-          "document_id": "8aaca1b2-75c6-43b6-9ec7-cae8bcbeaf8a",
+          "document_id": "152f8dd8-0640-49fa-ade3-80172225b337",
           "revision": 43,
           "kind": "operation",
           "id": 3539992580
@@ -528,7 +528,7 @@
         "pocket_faces": [
           {
             "ref": {
-              "document_id": "8aaca1b2-75c6-43b6-9ec7-cae8bcbeaf8a",
+              "document_id": "152f8dd8-0640-49fa-ade3-80172225b337",
               "revision": 43,
               "kind": "face",
               "id": 805306371,
@@ -567,7 +567,7 @@
           },
           {
             "ref": {
-              "document_id": "8aaca1b2-75c6-43b6-9ec7-cae8bcbeaf8a",
+              "document_id": "152f8dd8-0640-49fa-ade3-80172225b337",
               "revision": 43,
               "kind": "face",
               "id": 805306371,
@@ -606,7 +606,7 @@
           },
           {
             "ref": {
-              "document_id": "8aaca1b2-75c6-43b6-9ec7-cae8bcbeaf8a",
+              "document_id": "152f8dd8-0640-49fa-ade3-80172225b337",
               "revision": 43,
               "kind": "face",
               "id": 805306371,
@@ -645,7 +645,7 @@
           },
           {
             "ref": {
-              "document_id": "8aaca1b2-75c6-43b6-9ec7-cae8bcbeaf8a",
+              "document_id": "152f8dd8-0640-49fa-ade3-80172225b337",
               "revision": 43,
               "kind": "face",
               "id": 805306371,
@@ -684,7 +684,7 @@
           },
           {
             "ref": {
-              "document_id": "8aaca1b2-75c6-43b6-9ec7-cae8bcbeaf8a",
+              "document_id": "152f8dd8-0640-49fa-ade3-80172225b337",
               "revision": 43,
               "kind": "face",
               "id": 805306371,
@@ -725,7 +725,7 @@
         "neighbor_bores": [
           {
             "ref": {
-              "document_id": "8aaca1b2-75c6-43b6-9ec7-cae8bcbeaf8a",
+              "document_id": "152f8dd8-0640-49fa-ade3-80172225b337",
               "revision": 43,
               "kind": "face",
               "id": 805306371,
@@ -769,7 +769,7 @@
           },
           {
             "ref": {
-              "document_id": "8aaca1b2-75c6-43b6-9ec7-cae8bcbeaf8a",
+              "document_id": "152f8dd8-0640-49fa-ade3-80172225b337",
               "revision": 43,
               "kind": "face",
               "id": 805306371,
@@ -815,13 +815,13 @@
       },
       "after_commit": {
         "target_ref": {
-          "document_id": "8aaca1b2-75c6-43b6-9ec7-cae8bcbeaf8a",
+          "document_id": "152f8dd8-0640-49fa-ade3-80172225b337",
           "revision": 46,
           "kind": "operation",
           "id": 805306371
         },
         "cutter_ref": {
-          "document_id": "8aaca1b2-75c6-43b6-9ec7-cae8bcbeaf8a",
+          "document_id": "152f8dd8-0640-49fa-ade3-80172225b337",
           "revision": 46,
           "kind": "operation",
           "id": 3539992580
@@ -840,7 +840,7 @@
         "pocket_faces": [
           {
             "ref": {
-              "document_id": "8aaca1b2-75c6-43b6-9ec7-cae8bcbeaf8a",
+              "document_id": "152f8dd8-0640-49fa-ade3-80172225b337",
               "revision": 46,
               "kind": "face",
               "id": 805306371,
@@ -879,7 +879,7 @@
           },
           {
             "ref": {
-              "document_id": "8aaca1b2-75c6-43b6-9ec7-cae8bcbeaf8a",
+              "document_id": "152f8dd8-0640-49fa-ade3-80172225b337",
               "revision": 46,
               "kind": "face",
               "id": 805306371,
@@ -918,7 +918,7 @@
           },
           {
             "ref": {
-              "document_id": "8aaca1b2-75c6-43b6-9ec7-cae8bcbeaf8a",
+              "document_id": "152f8dd8-0640-49fa-ade3-80172225b337",
               "revision": 46,
               "kind": "face",
               "id": 805306371,
@@ -957,7 +957,7 @@
           },
           {
             "ref": {
-              "document_id": "8aaca1b2-75c6-43b6-9ec7-cae8bcbeaf8a",
+              "document_id": "152f8dd8-0640-49fa-ade3-80172225b337",
               "revision": 46,
               "kind": "face",
               "id": 805306371,
@@ -996,7 +996,7 @@
           },
           {
             "ref": {
-              "document_id": "8aaca1b2-75c6-43b6-9ec7-cae8bcbeaf8a",
+              "document_id": "152f8dd8-0640-49fa-ade3-80172225b337",
               "revision": 46,
               "kind": "face",
               "id": 805306371,
@@ -1037,7 +1037,7 @@
         "neighbor_bores": [
           {
             "ref": {
-              "document_id": "8aaca1b2-75c6-43b6-9ec7-cae8bcbeaf8a",
+              "document_id": "152f8dd8-0640-49fa-ade3-80172225b337",
               "revision": 46,
               "kind": "face",
               "id": 805306371,
@@ -1081,7 +1081,7 @@
           },
           {
             "ref": {
-              "document_id": "8aaca1b2-75c6-43b6-9ec7-cae8bcbeaf8a",
+              "document_id": "152f8dd8-0640-49fa-ade3-80172225b337",
               "revision": 46,
               "kind": "face",
               "id": 805306371,
@@ -1128,7 +1128,7 @@
     },
     "geometry": {
       "status": "succeeded",
-      "document_id": "8aaca1b2-75c6-43b6-9ec7-cae8bcbeaf8a",
+      "document_id": "152f8dd8-0640-49fa-ade3-80172225b337",
       "revision": 46,
       "geometry_valid": true,
       "body_count": 1,
@@ -1153,7 +1153,7 @@
               "status": "matched",
               "match_count": 1,
               "ref": {
-                "document_id": "8aaca1b2-75c6-43b6-9ec7-cae8bcbeaf8a",
+                "document_id": "152f8dd8-0640-49fa-ade3-80172225b337",
                 "revision": 46,
                 "kind": "face",
                 "id": 805306371,
@@ -1173,7 +1173,7 @@
               "status": "matched",
               "match_count": 1,
               "ref": {
-                "document_id": "8aaca1b2-75c6-43b6-9ec7-cae8bcbeaf8a",
+                "document_id": "152f8dd8-0640-49fa-ade3-80172225b337",
                 "revision": 46,
                 "kind": "face",
                 "id": 805306371,
@@ -1193,7 +1193,7 @@
               "status": "matched",
               "match_count": 1,
               "ref": {
-                "document_id": "8aaca1b2-75c6-43b6-9ec7-cae8bcbeaf8a",
+                "document_id": "152f8dd8-0640-49fa-ade3-80172225b337",
                 "revision": 46,
                 "kind": "face",
                 "id": 805306371,
@@ -1206,7 +1206,7 @@
               "status": "matched",
               "match_count": 1,
               "ref": {
-                "document_id": "8aaca1b2-75c6-43b6-9ec7-cae8bcbeaf8a",
+                "document_id": "152f8dd8-0640-49fa-ade3-80172225b337",
                 "revision": 46,
                 "kind": "face",
                 "id": 805306371,
@@ -1219,7 +1219,7 @@
               "status": "matched",
               "match_count": 1,
               "ref": {
-                "document_id": "8aaca1b2-75c6-43b6-9ec7-cae8bcbeaf8a",
+                "document_id": "152f8dd8-0640-49fa-ade3-80172225b337",
                 "revision": 46,
                 "kind": "face",
                 "id": 805306371,
@@ -1232,7 +1232,7 @@
               "status": "matched",
               "match_count": 1,
               "ref": {
-                "document_id": "8aaca1b2-75c6-43b6-9ec7-cae8bcbeaf8a",
+                "document_id": "152f8dd8-0640-49fa-ade3-80172225b337",
                 "revision": 46,
                 "kind": "face",
                 "id": 805306371,
@@ -1245,8 +1245,146 @@
               "status": "matched",
               "match_count": 1,
               "ref": {
-                "document_id": "8aaca1b2-75c6-43b6-9ec7-cae8bcbeaf8a",
+                "document_id": "152f8dd8-0640-49fa-ade3-80172225b337",
                 "revision": 46,
+                "kind": "face",
+                "id": 805306371,
+                "body_index": 0,
+                "face_index": 11
+              }
+            }
+          ],
+          "status": "checks_passed"
+        }
+      ],
+      "all_checks_passed": true,
+      "scope": "Проверены только перечисленные признаки. Габариты модели не подтверждают внутренние элементы."
+    }
+  },
+  "before_move_reopened": {
+    "sha256": "0048158407e0c3b1fe1dfe951a62422a14f5806579bdf88b72e76aa1d2867142",
+    "document_id": "f3e0622e-c651-4d69-8f28-3153847d090e",
+    "geometry": {
+      "status": "succeeded",
+      "document_id": "f3e0622e-c651-4d69-8f28-3153847d090e",
+      "revision": 1,
+      "geometry_valid": true,
+      "body_count": 1,
+      "features": [
+        {
+          "feature_id": "stock",
+          "source": "Immutable dimensions of test fixture",
+          "checks": [
+            {
+              "kind": "bounds",
+              "status": "matched"
+            }
+          ],
+          "status": "checks_passed"
+        },
+        {
+          "feature_id": "bore0",
+          "source": "Immutable dimensions of test fixture",
+          "checks": [
+            {
+              "kind": "bore_z",
+              "status": "matched",
+              "match_count": 1,
+              "ref": {
+                "document_id": "f3e0622e-c651-4d69-8f28-3153847d090e",
+                "revision": 1,
+                "kind": "face",
+                "id": 805306371,
+                "body_index": 0,
+                "face_index": 6
+              }
+            }
+          ],
+          "status": "checks_passed"
+        },
+        {
+          "feature_id": "bore1",
+          "source": "Immutable dimensions of test fixture",
+          "checks": [
+            {
+              "kind": "bore_z",
+              "status": "matched",
+              "match_count": 1,
+              "ref": {
+                "document_id": "f3e0622e-c651-4d69-8f28-3153847d090e",
+                "revision": 1,
+                "kind": "face",
+                "id": 805306371,
+                "body_index": 0,
+                "face_index": 7
+              }
+            }
+          ],
+          "status": "checks_passed"
+        },
+        {
+          "feature_id": "pocket",
+          "source": "Immutable dimensions of test fixture",
+          "checks": [
+            {
+              "kind": "face",
+              "status": "matched",
+              "match_count": 1,
+              "ref": {
+                "document_id": "f3e0622e-c651-4d69-8f28-3153847d090e",
+                "revision": 1,
+                "kind": "face",
+                "id": 805306371,
+                "body_index": 0,
+                "face_index": 12
+              }
+            },
+            {
+              "kind": "face",
+              "status": "matched",
+              "match_count": 1,
+              "ref": {
+                "document_id": "f3e0622e-c651-4d69-8f28-3153847d090e",
+                "revision": 1,
+                "kind": "face",
+                "id": 805306371,
+                "body_index": 0,
+                "face_index": 10
+              }
+            },
+            {
+              "kind": "face",
+              "status": "matched",
+              "match_count": 1,
+              "ref": {
+                "document_id": "f3e0622e-c651-4d69-8f28-3153847d090e",
+                "revision": 1,
+                "kind": "face",
+                "id": 805306371,
+                "body_index": 0,
+                "face_index": 8
+              }
+            },
+            {
+              "kind": "face",
+              "status": "matched",
+              "match_count": 1,
+              "ref": {
+                "document_id": "f3e0622e-c651-4d69-8f28-3153847d090e",
+                "revision": 1,
+                "kind": "face",
+                "id": 805306371,
+                "body_index": 0,
+                "face_index": 9
+              }
+            },
+            {
+              "kind": "face",
+              "status": "matched",
+              "match_count": 1,
+              "ref": {
+                "document_id": "f3e0622e-c651-4d69-8f28-3153847d090e",
+                "revision": 1,
                 "kind": "face",
                 "id": 805306371,
                 "body_index": 0,
@@ -1263,16 +1401,16 @@
   },
   "rejected_moves": [
     {
-      "uuid": "ba3f0823-91c7-45fd-95f6-97a339dc2444",
+      "uuid": "4d5e0e85-ad92-4708-9b9f-d66594ad3ddc",
       "message": "BORE_MOVE_EXPECTED_CENTER_MISMATCH"
     },
     {
-      "uuid": "3b472d3b-6957-4c21-bbe7-29b73396ebff",
+      "uuid": "604bbfcd-4668-4e96-80d3-4b9231a9c959",
       "message": "BORE_MOVE_DESTINATION_OUTSIDE_OR_OVERLAPPING"
     }
   ],
   "move_edit": {
-    "uuid": "f158d8db-3838-457f-acb6-5c26c913c4d6",
+    "uuid": "8ba0abd2-56a5-4af5-a45c-7e09c28cf38f",
     "evidence": {
       "verified": true,
       "stock_id": "0xD3000001",
@@ -1296,11 +1434,12 @@
       "requested_floor_z_mm": 4.999999999999999,
       "depth_before_mm": 5.000000000000001,
       "requested_depth_mm": 5.000000000000001,
+      "operand_geometry_source": "native_primitive_parameters_and_terminal_faces",
       "datum_binding_before": {
         "verified": true,
         "stock_id": "0xD3000001",
         "cutter_id": "0xD3000003",
-        "geometry_source": "cutter_solid",
+        "geometry_source": "terminal_bore_wall",
         "plane_ids": [
           "0x1B000004",
           "0x1B000005",
@@ -1337,14 +1476,14 @@
       ],
       "before": {
         "target_ref": {
-          "document_id": "8aaca1b2-75c6-43b6-9ec7-cae8bcbeaf8a",
-          "revision": 46,
+          "document_id": "f3e0622e-c651-4d69-8f28-3153847d090e",
+          "revision": 1,
           "kind": "operation",
           "id": 805306371
         },
         "cutter_ref": {
-          "document_id": "8aaca1b2-75c6-43b6-9ec7-cae8bcbeaf8a",
-          "revision": 46,
+          "document_id": "f3e0622e-c651-4d69-8f28-3153847d090e",
+          "revision": 1,
           "kind": "operation",
           "id": 3539992579
         },
@@ -1356,14 +1495,14 @@
           40,
           10
         ],
-        "expected_volume_mm3": 21971.858497779467,
+        "expected_volume_mm3": 21971.85849777947,
         "volume_mm3": 21971.85849777947,
         "floor_z_mm": 4.999999999999999,
         "pocket_faces": [
           {
             "ref": {
-              "document_id": "8aaca1b2-75c6-43b6-9ec7-cae8bcbeaf8a",
-              "revision": 46,
+              "document_id": "f3e0622e-c651-4d69-8f28-3153847d090e",
+              "revision": 1,
               "kind": "face",
               "id": 805306371,
               "body_index": 0,
@@ -1401,8 +1540,8 @@
           },
           {
             "ref": {
-              "document_id": "8aaca1b2-75c6-43b6-9ec7-cae8bcbeaf8a",
-              "revision": 46,
+              "document_id": "f3e0622e-c651-4d69-8f28-3153847d090e",
+              "revision": 1,
               "kind": "face",
               "id": 805306371,
               "body_index": 0,
@@ -1440,8 +1579,8 @@
           },
           {
             "ref": {
-              "document_id": "8aaca1b2-75c6-43b6-9ec7-cae8bcbeaf8a",
-              "revision": 46,
+              "document_id": "f3e0622e-c651-4d69-8f28-3153847d090e",
+              "revision": 1,
               "kind": "face",
               "id": 805306371,
               "body_index": 0,
@@ -1479,8 +1618,8 @@
           },
           {
             "ref": {
-              "document_id": "8aaca1b2-75c6-43b6-9ec7-cae8bcbeaf8a",
-              "revision": 46,
+              "document_id": "f3e0622e-c651-4d69-8f28-3153847d090e",
+              "revision": 1,
               "kind": "face",
               "id": 805306371,
               "body_index": 0,
@@ -1518,8 +1657,8 @@
           },
           {
             "ref": {
-              "document_id": "8aaca1b2-75c6-43b6-9ec7-cae8bcbeaf8a",
-              "revision": 46,
+              "document_id": "f3e0622e-c651-4d69-8f28-3153847d090e",
+              "revision": 1,
               "kind": "face",
               "id": 805306371,
               "body_index": 0,
@@ -1559,8 +1698,8 @@
         "neighbor_bores": [
           {
             "ref": {
-              "document_id": "8aaca1b2-75c6-43b6-9ec7-cae8bcbeaf8a",
-              "revision": 46,
+              "document_id": "f3e0622e-c651-4d69-8f28-3153847d090e",
+              "revision": 1,
               "kind": "face",
               "id": 805306371,
               "body_index": 0,
@@ -1603,8 +1742,8 @@
           },
           {
             "ref": {
-              "document_id": "8aaca1b2-75c6-43b6-9ec7-cae8bcbeaf8a",
-              "revision": 46,
+              "document_id": "f3e0622e-c651-4d69-8f28-3153847d090e",
+              "revision": 1,
               "kind": "face",
               "id": 805306371,
               "body_index": 0,
@@ -1677,14 +1816,14 @@
       "former_center_is_material": true,
       "before_commit": {
         "target_ref": {
-          "document_id": "8aaca1b2-75c6-43b6-9ec7-cae8bcbeaf8a",
-          "revision": 47,
+          "document_id": "f3e0622e-c651-4d69-8f28-3153847d090e",
+          "revision": 2,
           "kind": "operation",
           "id": 805306371
         },
         "cutter_ref": {
-          "document_id": "8aaca1b2-75c6-43b6-9ec7-cae8bcbeaf8a",
-          "revision": 47,
+          "document_id": "f3e0622e-c651-4d69-8f28-3153847d090e",
+          "revision": 2,
           "kind": "operation",
           "id": 3539992579
         },
@@ -1696,14 +1835,14 @@
           40,
           10
         ],
-        "expected_volume_mm3": 21971.858497779467,
+        "expected_volume_mm3": 21971.85849777947,
         "volume_mm3": 21971.85849777947,
         "floor_z_mm": 4.999999999999999,
         "pocket_faces": [
           {
             "ref": {
-              "document_id": "8aaca1b2-75c6-43b6-9ec7-cae8bcbeaf8a",
-              "revision": 47,
+              "document_id": "f3e0622e-c651-4d69-8f28-3153847d090e",
+              "revision": 2,
               "kind": "face",
               "id": 805306371,
               "body_index": 0,
@@ -1741,8 +1880,8 @@
           },
           {
             "ref": {
-              "document_id": "8aaca1b2-75c6-43b6-9ec7-cae8bcbeaf8a",
-              "revision": 47,
+              "document_id": "f3e0622e-c651-4d69-8f28-3153847d090e",
+              "revision": 2,
               "kind": "face",
               "id": 805306371,
               "body_index": 0,
@@ -1780,8 +1919,8 @@
           },
           {
             "ref": {
-              "document_id": "8aaca1b2-75c6-43b6-9ec7-cae8bcbeaf8a",
-              "revision": 47,
+              "document_id": "f3e0622e-c651-4d69-8f28-3153847d090e",
+              "revision": 2,
               "kind": "face",
               "id": 805306371,
               "body_index": 0,
@@ -1819,8 +1958,8 @@
           },
           {
             "ref": {
-              "document_id": "8aaca1b2-75c6-43b6-9ec7-cae8bcbeaf8a",
-              "revision": 47,
+              "document_id": "f3e0622e-c651-4d69-8f28-3153847d090e",
+              "revision": 2,
               "kind": "face",
               "id": 805306371,
               "body_index": 0,
@@ -1858,8 +1997,8 @@
           },
           {
             "ref": {
-              "document_id": "8aaca1b2-75c6-43b6-9ec7-cae8bcbeaf8a",
-              "revision": 47,
+              "document_id": "f3e0622e-c651-4d69-8f28-3153847d090e",
+              "revision": 2,
               "kind": "face",
               "id": 805306371,
               "body_index": 0,
@@ -1899,8 +2038,8 @@
         "neighbor_bores": [
           {
             "ref": {
-              "document_id": "8aaca1b2-75c6-43b6-9ec7-cae8bcbeaf8a",
-              "revision": 47,
+              "document_id": "f3e0622e-c651-4d69-8f28-3153847d090e",
+              "revision": 2,
               "kind": "face",
               "id": 805306371,
               "body_index": 0,
@@ -1943,8 +2082,8 @@
           },
           {
             "ref": {
-              "document_id": "8aaca1b2-75c6-43b6-9ec7-cae8bcbeaf8a",
-              "revision": 47,
+              "document_id": "f3e0622e-c651-4d69-8f28-3153847d090e",
+              "revision": 2,
               "kind": "face",
               "id": 805306371,
               "body_index": 0,
@@ -1989,14 +2128,14 @@
       },
       "after_commit": {
         "target_ref": {
-          "document_id": "8aaca1b2-75c6-43b6-9ec7-cae8bcbeaf8a",
-          "revision": 50,
+          "document_id": "f3e0622e-c651-4d69-8f28-3153847d090e",
+          "revision": 5,
           "kind": "operation",
           "id": 805306371
         },
         "cutter_ref": {
-          "document_id": "8aaca1b2-75c6-43b6-9ec7-cae8bcbeaf8a",
-          "revision": 50,
+          "document_id": "f3e0622e-c651-4d69-8f28-3153847d090e",
+          "revision": 5,
           "kind": "operation",
           "id": 3539992579
         },
@@ -2008,14 +2147,14 @@
           40,
           10
         ],
-        "expected_volume_mm3": 21971.858497779467,
+        "expected_volume_mm3": 21971.85849777947,
         "volume_mm3": 21971.85849777947,
         "floor_z_mm": 4.999999999999999,
         "pocket_faces": [
           {
             "ref": {
-              "document_id": "8aaca1b2-75c6-43b6-9ec7-cae8bcbeaf8a",
-              "revision": 50,
+              "document_id": "f3e0622e-c651-4d69-8f28-3153847d090e",
+              "revision": 5,
               "kind": "face",
               "id": 805306371,
               "body_index": 0,
@@ -2053,8 +2192,8 @@
           },
           {
             "ref": {
-              "document_id": "8aaca1b2-75c6-43b6-9ec7-cae8bcbeaf8a",
-              "revision": 50,
+              "document_id": "f3e0622e-c651-4d69-8f28-3153847d090e",
+              "revision": 5,
               "kind": "face",
               "id": 805306371,
               "body_index": 0,
@@ -2092,8 +2231,8 @@
           },
           {
             "ref": {
-              "document_id": "8aaca1b2-75c6-43b6-9ec7-cae8bcbeaf8a",
-              "revision": 50,
+              "document_id": "f3e0622e-c651-4d69-8f28-3153847d090e",
+              "revision": 5,
               "kind": "face",
               "id": 805306371,
               "body_index": 0,
@@ -2131,8 +2270,8 @@
           },
           {
             "ref": {
-              "document_id": "8aaca1b2-75c6-43b6-9ec7-cae8bcbeaf8a",
-              "revision": 50,
+              "document_id": "f3e0622e-c651-4d69-8f28-3153847d090e",
+              "revision": 5,
               "kind": "face",
               "id": 805306371,
               "body_index": 0,
@@ -2170,8 +2309,8 @@
           },
           {
             "ref": {
-              "document_id": "8aaca1b2-75c6-43b6-9ec7-cae8bcbeaf8a",
-              "revision": 50,
+              "document_id": "f3e0622e-c651-4d69-8f28-3153847d090e",
+              "revision": 5,
               "kind": "face",
               "id": 805306371,
               "body_index": 0,
@@ -2211,8 +2350,8 @@
         "neighbor_bores": [
           {
             "ref": {
-              "document_id": "8aaca1b2-75c6-43b6-9ec7-cae8bcbeaf8a",
-              "revision": 50,
+              "document_id": "f3e0622e-c651-4d69-8f28-3153847d090e",
+              "revision": 5,
               "kind": "face",
               "id": 805306371,
               "body_index": 0,
@@ -2255,8 +2394,8 @@
           },
           {
             "ref": {
-              "document_id": "8aaca1b2-75c6-43b6-9ec7-cae8bcbeaf8a",
-              "revision": 50,
+              "document_id": "f3e0622e-c651-4d69-8f28-3153847d090e",
+              "revision": 5,
               "kind": "face",
               "id": 805306371,
               "body_index": 0,
@@ -2302,8 +2441,8 @@
     },
     "geometry": {
       "status": "succeeded",
-      "document_id": "8aaca1b2-75c6-43b6-9ec7-cae8bcbeaf8a",
-      "revision": 50,
+      "document_id": "f3e0622e-c651-4d69-8f28-3153847d090e",
+      "revision": 5,
       "geometry_valid": true,
       "body_count": 1,
       "features": [
@@ -2327,8 +2466,8 @@
               "status": "matched",
               "match_count": 1,
               "ref": {
-                "document_id": "8aaca1b2-75c6-43b6-9ec7-cae8bcbeaf8a",
-                "revision": 50,
+                "document_id": "f3e0622e-c651-4d69-8f28-3153847d090e",
+                "revision": 5,
                 "kind": "face",
                 "id": 805306371,
                 "body_index": 0,
@@ -2347,8 +2486,8 @@
               "status": "matched",
               "match_count": 1,
               "ref": {
-                "document_id": "8aaca1b2-75c6-43b6-9ec7-cae8bcbeaf8a",
-                "revision": 50,
+                "document_id": "f3e0622e-c651-4d69-8f28-3153847d090e",
+                "revision": 5,
                 "kind": "face",
                 "id": 805306371,
                 "body_index": 0,
@@ -2367,8 +2506,8 @@
               "status": "matched",
               "match_count": 1,
               "ref": {
-                "document_id": "8aaca1b2-75c6-43b6-9ec7-cae8bcbeaf8a",
-                "revision": 50,
+                "document_id": "f3e0622e-c651-4d69-8f28-3153847d090e",
+                "revision": 5,
                 "kind": "face",
                 "id": 805306371,
                 "body_index": 0,
@@ -2380,8 +2519,8 @@
               "status": "matched",
               "match_count": 1,
               "ref": {
-                "document_id": "8aaca1b2-75c6-43b6-9ec7-cae8bcbeaf8a",
-                "revision": 50,
+                "document_id": "f3e0622e-c651-4d69-8f28-3153847d090e",
+                "revision": 5,
                 "kind": "face",
                 "id": 805306371,
                 "body_index": 0,
@@ -2393,8 +2532,8 @@
               "status": "matched",
               "match_count": 1,
               "ref": {
-                "document_id": "8aaca1b2-75c6-43b6-9ec7-cae8bcbeaf8a",
-                "revision": 50,
+                "document_id": "f3e0622e-c651-4d69-8f28-3153847d090e",
+                "revision": 5,
                 "kind": "face",
                 "id": 805306371,
                 "body_index": 0,
@@ -2406,8 +2545,8 @@
               "status": "matched",
               "match_count": 1,
               "ref": {
-                "document_id": "8aaca1b2-75c6-43b6-9ec7-cae8bcbeaf8a",
-                "revision": 50,
+                "document_id": "f3e0622e-c651-4d69-8f28-3153847d090e",
+                "revision": 5,
                 "kind": "face",
                 "id": 805306371,
                 "body_index": 0,
@@ -2419,8 +2558,8 @@
               "status": "matched",
               "match_count": 1,
               "ref": {
-                "document_id": "8aaca1b2-75c6-43b6-9ec7-cae8bcbeaf8a",
-                "revision": 50,
+                "document_id": "f3e0622e-c651-4d69-8f28-3153847d090e",
+                "revision": 5,
                 "kind": "face",
                 "id": 805306371,
                 "body_index": 0,
@@ -2437,7 +2576,7 @@
   },
   "reopened": {
     "status": "succeeded",
-    "document_id": "2dd41eb4-ca55-43bd-ba39-ecb02292f2c3",
+    "document_id": "4049a714-8fd4-4f85-9821-b577c6464a70",
     "revision": 0,
     "geometry_valid": true,
     "body_count": 1,
@@ -2462,7 +2601,7 @@
             "status": "matched",
             "match_count": 1,
             "ref": {
-              "document_id": "2dd41eb4-ca55-43bd-ba39-ecb02292f2c3",
+              "document_id": "4049a714-8fd4-4f85-9821-b577c6464a70",
               "revision": 0,
               "kind": "face",
               "id": 805306371,
@@ -2482,7 +2621,7 @@
             "status": "matched",
             "match_count": 1,
             "ref": {
-              "document_id": "2dd41eb4-ca55-43bd-ba39-ecb02292f2c3",
+              "document_id": "4049a714-8fd4-4f85-9821-b577c6464a70",
               "revision": 0,
               "kind": "face",
               "id": 805306371,
@@ -2502,7 +2641,7 @@
             "status": "matched",
             "match_count": 1,
             "ref": {
-              "document_id": "2dd41eb4-ca55-43bd-ba39-ecb02292f2c3",
+              "document_id": "4049a714-8fd4-4f85-9821-b577c6464a70",
               "revision": 0,
               "kind": "face",
               "id": 805306371,
@@ -2515,7 +2654,7 @@
             "status": "matched",
             "match_count": 1,
             "ref": {
-              "document_id": "2dd41eb4-ca55-43bd-ba39-ecb02292f2c3",
+              "document_id": "4049a714-8fd4-4f85-9821-b577c6464a70",
               "revision": 0,
               "kind": "face",
               "id": 805306371,
@@ -2528,7 +2667,7 @@
             "status": "matched",
             "match_count": 1,
             "ref": {
-              "document_id": "2dd41eb4-ca55-43bd-ba39-ecb02292f2c3",
+              "document_id": "4049a714-8fd4-4f85-9821-b577c6464a70",
               "revision": 0,
               "kind": "face",
               "id": 805306371,
@@ -2541,7 +2680,7 @@
             "status": "matched",
             "match_count": 1,
             "ref": {
-              "document_id": "2dd41eb4-ca55-43bd-ba39-ecb02292f2c3",
+              "document_id": "4049a714-8fd4-4f85-9821-b577c6464a70",
               "revision": 0,
               "kind": "face",
               "id": 805306371,
@@ -2554,7 +2693,7 @@
             "status": "matched",
             "match_count": 1,
             "ref": {
-              "document_id": "2dd41eb4-ca55-43bd-ba39-ecb02292f2c3",
+              "document_id": "4049a714-8fd4-4f85-9821-b577c6464a70",
               "revision": 0,
               "kind": "face",
               "id": 805306371,
@@ -2620,8 +2759,8 @@
       "0xAE000003"
     ]
   },
-  "grb_sha256": "9c0d4afffd1ce4ebe82fc34e270ae7245225701240a75d7e42f5cc476a5b25f7",
-  "scope": "Matrix scenario 9 controlled fixture, typed MCP with research-mode edit. Construction and edit in the same live document, readback after reopen. Zero model requests.",
+  "grb_sha256": "7e72cb53f322ab0231d32e0fed6ea938614040ee6ebae211c59e378e6d0844c3",
+  "scope": "Matrix scenario 9. Save, close and reopen the named isolated GRB before editing, keep native datum links, then repeat BRep verification after reopening the edited GRB. Direct typed MCP, zero model requests.",
   "script": "scripts/probe-datum-bore-edit.mjs",
   "process_cleanup": "Owned document closed through MCP; owned process exited and fixture bridge hashes restored."
 }

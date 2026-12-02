@@ -1001,6 +1001,8 @@ namespace TflexCodexBridge {
       }
       // This cache exists only for this preflight, and is cleared before any mutation.
       var threadedBore=operation=="test_edit_threaded_bore_depth"?PrepareThreadedBore(d,args,row):null;
+      bool movePlateBore=operation=="test_move_plate_bore";
+      PocketDepthEdit pocketDepth=null;
       var inputCache=new Dictionary<string,Dictionary<string,object>>();
       Func<Dictionary<string,object>,string,Dictionary<string,object>> measureInput=(reference,scope)=>
         GeometrySafety.CachedInputMeasurement(inputCache,reference,scope,r=>threadedBore==null?MeasureSelected(d,Resolve(r),r,"input"):ThreadedBoreInput(threadedBore,Resolve(r)));
@@ -1019,6 +1021,13 @@ namespace TflexCodexBridge {
       row["expected_result_kind"]=expectedResult;
       targetMeasurement=targetBefore==null?null:measureInput(targetReference,"target");
       toolMeasurement=toolBefore==null?null:measureInput(toolReference,"tool");
+      if(movePlateBore && Object.Equals(args.ContainsKey("require_stock_datums")?args["require_stock_datums"]:null,true) &&
+          toolMeasurement!=null && S((Dictionary<string,object>)toolMeasurement,"result_kind")=="empty" &&
+          !GeometrySafety.HasDiagnostics((Dictionary<string,object>)toolMeasurement)) {
+        pocketDepth=PreparePlateCutEdit(d,args,row,true,true);
+        inputCache[GeometrySafety.ReferenceKey(toolReference)]=MeasureConsumedPlateInput(pocketDepth,pocketDepth.SelectedTool);
+        toolMeasurement=measureInput(toolReference,"tool");
+      }
       if(targetMeasurement!=null)initialInputs.Add(targetMeasurement);if(toolMeasurement!=null)initialInputs.Add(toolMeasurement);
       scoped["target"]=D("before",targetMeasurement);scoped["tool"]=D("before",toolMeasurement);
       if(operation=="test_resize_through_bore") {
@@ -1124,8 +1133,8 @@ namespace TflexCodexBridge {
       var perpendicularSection=operation=="test_add_perpendicular_drawing_section"?PreparePerpendicularDrawingSection(d,args,row):null;
       var diameterPlacement=operation=="adjust_drawing_outer_diameter"?PrepareDrawingDiameterPlacement(d,args,row):null;
       var scaledReflow=operation=="reflow_scaled_drawing"?PrepareScaledDrawingReflow(d,args,row):null;
-      bool movePlateBore=operation=="test_move_plate_bore";
-      var pocketDepth=operation=="test_resize_pocket_depth"||movePlateBore?PreparePlateCutEdit(d,args,row,movePlateBore):null;
+      if(pocketDepth==null && (operation=="test_resize_pocket_depth"||movePlateBore))
+        pocketDepth=PreparePlateCutEdit(d,args,row,movePlateBore);
 
       var towerSlot=operation=="test_resize_tower_slot"?PrepareTowerSlotEdit(d,args,row):null;
       var parametricPlate=operation=="test_edit_parametric_plate_width"?PrepareParametricPlateEdit(d,args):null;
@@ -1304,6 +1313,8 @@ namespace TflexCodexBridge {
             var binding=new RollbackBinding {Reference=new Dictionary<string,object>(reference),Object=Resolve(reference),Measure=true,ThreadedBore=threadedBore};
             if(measureConsumedCutter!=null&&binding.Object.ObjectId.Equals(testBoreTool.ObjectId))
               binding.MeasureConsumedBoreOperand=measureConsumedCutter;
+            if(pocketDepth!=null && pocketDepth.UseTerminalFaces && binding.Object.ObjectId.Equals(pocketDepth.SelectedTool.ObjectId))
+              binding.MeasureConsumedBoreOperand=selected=>MeasureConsumedPlateInput(pocketDepth,selected);
             rollbackBindings.Add(binding);
             if(S(reference,"kind")=="face"||S(reference,"kind")=="edge"){
               var ownerReference=GeometrySafety.OwnerReference(reference);
@@ -1314,7 +1325,8 @@ namespace TflexCodexBridge {
             rollbackBindings.Add(new RollbackBinding {Reference=Ref(testBoreStock,"operation"),Object=testBoreStock,Measure=true,
               MeasureConsumedBoreOperand=measureConsumedStock});
           if(pocketDepth!=null)
-            rollbackBindings.Add(new RollbackBinding {Reference=Ref(pocketDepth.Stock,"operation"),Object=pocketDepth.Stock,Measure=true});
+            rollbackBindings.Add(new RollbackBinding {Reference=Ref(pocketDepth.Stock,"operation"),Object=pocketDepth.Stock,Measure=true,
+              MeasureConsumedBoreOperand=pocketDepth.UseTerminalFaces?(Func<ModelObject,Dictionary<string,object>>)(selected=>MeasureConsumedPlateInput(pocketDepth,selected)):null});
           if(linearBoreArray!=null) {
             rollbackBindings.Add(new RollbackBinding {Reference=Ref(linearBoreArray.Stock,"operation"),Object=linearBoreArray.Stock,Measure=true});
             rollbackBindings.Add(new RollbackBinding {Reference=Ref(linearBoreArray.Seed,"operation"),Object=linearBoreArray.Seed,Measure=true});

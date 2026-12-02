@@ -141,6 +141,21 @@ try {
   assert.equal(depth.created_ref.id,target.id);
   assert.equal(depth.pocket_depth_evidence.verified,true);
   report.depth_edit={uuid:depth.operation_id,evidence:depth.pocket_depth_evidence,geometry:await verify(5)};
+  const beforeMove=path.join(directory,'plate-before-move.grb');
+  await run('save_document',{path:beforeMove});
+  const beforeMoveSha=await sha(beforeMove);
+  const builtDocument=doc.document_id;
+  await run('close_test_document');
+  doc=null;
+  await run('open_document',{path:beforeMove});
+  await run('activate_test_document');
+  assert.notEqual(doc.document_id,builtDocument,'saved GRB must have been reopened');
+  const opened=await call('tflex_get_context');
+  assert.deepEqual(identity(opened),priorIdentity);
+  assert.deepEqual(binding(opened,[48,10,5]),sourceBinding);
+  target=opened.operations.find(op=>op.ref.id===target.id).ref;
+  movedTool=opened.operations.find(op=>op.ref.id===movedTool.id).ref;
+  report.before_move_reopened={sha256:beforeMoveSha,document_id:doc.document_id,geometry:await verify(5)};
   const moveArgs=(expected,requested)=>({
     target_ref:fresh(target),tool_ref:fresh(movedTool),expected_center_xy_mm:expected,center_xy_mm:requested,require_stock_datums:true
   });
@@ -149,7 +164,9 @@ try {
   const overlap=await run('test_move_plate_bore',moveArgs([48,10],[30,26]),/DESTINATION_OUTSIDE_OR_OVERLAPPING/);
   assert.equal((await call('tflex_get_context')).document.revision,preMove);
   report.rejected_moves=[wrong,overlap].map(value=>({uuid:value.operation_id,message:value.error.message}));
+  const previousDocument=doc.document_id;
   const move=await run('test_move_plate_bore',moveArgs([48,10],[53,14]));
+  assert.equal(doc.document_id,previousDocument,'edit must stay in the opened document');
   assert.equal(move.created_ref.id,target.id);
   assert.equal(move.bore_move_evidence.verified,true);
   assert.equal(move.bore_move_evidence.former_center_is_material,true);
@@ -171,6 +188,7 @@ try {
   assert.deepEqual(report.reopened_native_ids,priorIdentity);
   report.grb_sha256=await sha(saved);
   assert.equal(await sha(initial),report.initial_sha256);
+  assert.equal(await sha(beforeMove),beforeMoveSha);
   await run('close_test_document');
   doc=null;
   assert.deepEqual((await call('tflex_list_documents')).documents,[]);

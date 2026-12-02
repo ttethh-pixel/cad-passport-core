@@ -1,0 +1,1471 @@
+{
+  "status": "passed",
+  "scenario": 16,
+  "instance_id": "27500-639318485186661154",
+  "cleanup": "document_saved_closed",
+  "source": "examples/coverage-3-edges.json",
+  "tolerance_mm": 0.001,
+  "tolerance_mm3": 0.003,
+  "provider_requests": 0,
+  "cases": [
+    {
+      "id": "block-single-edge-chamfer",
+      "expected_volume_mm3": 479,
+      "source_sha256": "f69a1f9e2a0111e3995dd97c1b1a2fc7ccb6804a93e9ca21a85e33d6b871bc9b",
+      "stock": {
+        "scope": "target",
+        "ref": {
+          "document_id": "1941ea30-c008-4826-9d67-8793db18ccd8",
+          "revision": 1,
+          "kind": "operation",
+          "id": 3539992577
+        },
+        "result_kind": "solid",
+        "units": "mm",
+        "volume_units": "mm3",
+        "body_count": 1,
+        "volume_mm3": 480.00000000000006,
+        "valid": true,
+        "volume_applicable": true,
+        "geometry_diagnostics": [],
+        "min_mm": [
+          -5,
+          -4,
+          -3
+        ],
+        "max_mm": [
+          5,
+          4,
+          3
+        ],
+        "size_mm": [
+          10,
+          8,
+          6
+        ],
+        "bounds_valid": true
+      },
+      "selected_edge": {
+        "ref": {
+          "document_id": "1941ea30-c008-4826-9d67-8793db18ccd8",
+          "revision": 1,
+          "kind": "edge",
+          "id": 3539992577,
+          "body_index": 0,
+          "edge_index": 8
+        },
+        "min_mm": [
+          5,
+          -4,
+          3
+        ],
+        "max_mm": [
+          5,
+          4,
+          3
+        ]
+      },
+      "edge_operation_wall_ms": 60.65549999999985,
+      "artifact_sha256": "f5f6cda44305282e15644ac13b427446b1dee9982350c025266e401fd0ca7834",
+      "reopened": {
+        "measured": {
+          "angle_deg": 45,
+          "setbacks_mm": {
+            "from_top_on_side": 0.5000000000000004,
+            "from_side_on_top": 0.5
+          }
+        },
+        "finish_face": {
+          "ref": {
+            "document_id": "3e5c62c8-cd76-40b0-a5b8-0f1140f37e23",
+            "revision": 0,
+            "kind": "face",
+            "id": 822083585,
+            "body_index": 0,
+            "face_index": 6
+          },
+          "surface_type": "PlaneSurface",
+          "min_mm": [
+            4.5,
+            -4,
+            2.4999999999999996
+          ],
+          "max_mm": [
+            5,
+            4,
+            3
+          ],
+          "size_mm": [
+            0.5,
+            8,
+            0.5000000000000004
+          ],
+          "bounds_valid": true,
+          "plane_normal": [
+            -0.7071067811865475,
+            0,
+            -0.7071067811865475
+          ],
+          "plane_origin_mm": [
+            4.5,
+            0,
+            3
+          ]
+        },
+        "stock_faces": {
+          "left": {
+            "ref": {
+              "document_id": "3e5c62c8-cd76-40b0-a5b8-0f1140f37e23",
+              "revision": 0,
+              "kind": "face",
+              "id": 822083585,
+              "body_index": 0,
+              "face_index": 2
+            },
+            "surface_type": "PlaneSurface",
+            "min_mm": [
+              -5,
+              -4,
+              -3
+            ],
+            "max_mm": [
+              -5,
+              4,
+              3
+            ],
+            "size_mm": [
+              0,
+              8,
+              6
+            ],
+            "bounds_valid": true,
+            "plane_normal": [
+              -1,
+              0,
+              0
+            ],
+            "plane_origin_mm": [
+              -5,
+              4,
+              -3
+            ]
+          },
+          "bottom": {
+            "ref": {
+              "document_id": "3e5c62c8-cd76-40b0-a5b8-0f1140f37e23",
+              "revision": 0,
+              "kind": "face",
+              "id": 822083585,
+              "body_index": 0,
+              "face_index": 4
+            },
+            "surface_type": "PlaneSurface",
+            "min_mm": [
+              -5,
+              -4,
+              -3
+            ],
+            "max_mm": [
+              5,
+              4,
+              -3
+            ],
+            "size_mm": [
+              10,
+              8,
+              0
+            ],
+            "bounds_valid": true,
+            "plane_normal": [
+              0,
+              0,
+              -1
+            ],
+            "plane_origin_mm": [
+              0,
+              0,
+              -3
+            ]
+          },
+          "front": {
+            "ref": {
+              "document_id": "3e5c62c8-cd76-40b0-a5b8-0f1140f37e23",
+              "revision": 0,
+              "kind": "face",
+              "id": 822083585,
+              "body_index": 0,
+              "face_index": 1
+            },
+            "surface_type": "PlaneSurface",
+            "min_mm": [
+              -5,
+              -4,
+              -3
+            ],
+            "max_mm": [
+              5,
+              -4,
+              3
+            ],
+            "size_mm": [
+              10,
+              0,
+              6
+            ],
+            "bounds_valid": true,
+            "plane_normal": [
+              0,
+              -1,
+              0
+            ],
+            "plane_origin_mm": [
+              -5,
+              -4,
+              -3
+            ]
+          },
+          "back": {
+            "ref": {
+              "document_id": "3e5c62c8-cd76-40b0-a5b8-0f1140f37e23",
+              "revision": 0,
+              "kind": "face",
+              "id": 822083585,
+              "body_index": 0,
+              "face_index": 3
+            },
+            "surface_type": "PlaneSurface",
+            "min_mm": [
+              -5,
+              4,
+              -3
+            ],
+            "max_mm": [
+              5,
+              4,
+              3
+            ],
+            "size_mm": [
+              10,
+              0,
+              6
+            ],
+            "bounds_valid": true,
+            "plane_normal": [
+              0,
+              1,
+              0
+            ],
+            "plane_origin_mm": [
+              5,
+              4,
+              -3
+            ]
+          },
+          "right": {
+            "ref": {
+              "document_id": "3e5c62c8-cd76-40b0-a5b8-0f1140f37e23",
+              "revision": 0,
+              "kind": "face",
+              "id": 822083585,
+              "body_index": 0,
+              "face_index": 0
+            },
+            "surface_type": "PlaneSurface",
+            "min_mm": [
+              5,
+              -4,
+              -3
+            ],
+            "max_mm": [
+              5,
+              4,
+              2.4999999999999996
+            ],
+            "size_mm": [
+              0,
+              8,
+              5.5
+            ],
+            "bounds_valid": true,
+            "plane_normal": [
+              1,
+              0,
+              0
+            ],
+            "plane_origin_mm": [
+              5,
+              -4,
+              -3
+            ]
+          },
+          "top": {
+            "ref": {
+              "document_id": "3e5c62c8-cd76-40b0-a5b8-0f1140f37e23",
+              "revision": 0,
+              "kind": "face",
+              "id": 822083585,
+              "body_index": 0,
+              "face_index": 5
+            },
+            "surface_type": "PlaneSurface",
+            "min_mm": [
+              -5,
+              -4,
+              3
+            ],
+            "max_mm": [
+              4.5,
+              4,
+              3
+            ],
+            "size_mm": [
+              9.5,
+              8,
+              0
+            ],
+            "bounds_valid": true,
+            "plane_normal": [
+              0,
+              0,
+              1
+            ],
+            "plane_origin_mm": [
+              0,
+              0,
+              3
+            ]
+          }
+        },
+        "side_boundary": {
+          "ref": {
+            "document_id": "3e5c62c8-cd76-40b0-a5b8-0f1140f37e23",
+            "revision": 0,
+            "kind": "edge",
+            "id": 822083585,
+            "body_index": 0,
+            "edge_index": 1
+          },
+          "min_mm": [
+            5,
+            -4,
+            2.4999999999999996
+          ],
+          "max_mm": [
+            5,
+            4,
+            2.4999999999999996
+          ]
+        },
+        "top_boundary": {
+          "ref": {
+            "document_id": "3e5c62c8-cd76-40b0-a5b8-0f1140f37e23",
+            "revision": 0,
+            "kind": "edge",
+            "id": 822083585,
+            "body_index": 0,
+            "edge_index": 3
+          },
+          "min_mm": [
+            4.5,
+            -4,
+            3
+          ],
+          "max_mm": [
+            4.5,
+            4,
+            3
+          ]
+        },
+        "end_edges": [
+          {
+            "side_edge": {
+              "ref": {
+                "document_id": "3e5c62c8-cd76-40b0-a5b8-0f1140f37e23",
+                "revision": 0,
+                "kind": "edge",
+                "id": 822083585,
+                "body_index": 0,
+                "edge_index": 4
+              },
+              "min_mm": [
+                5,
+                -4,
+                -3
+              ],
+              "max_mm": [
+                5,
+                -4,
+                2.4999999999999996
+              ]
+            },
+            "top_edge": {
+              "ref": {
+                "document_id": "3e5c62c8-cd76-40b0-a5b8-0f1140f37e23",
+                "revision": 0,
+                "kind": "edge",
+                "id": 822083585,
+                "body_index": 0,
+                "edge_index": 12
+              },
+              "min_mm": [
+                -5,
+                -4,
+                3
+              ],
+              "max_mm": [
+                4.5,
+                -4,
+                3
+              ]
+            },
+            "finish_edge": {
+              "ref": {
+                "document_id": "3e5c62c8-cd76-40b0-a5b8-0f1140f37e23",
+                "revision": 0,
+                "kind": "edge",
+                "id": 822083585,
+                "body_index": 0,
+                "edge_index": 0
+              },
+              "min_mm": [
+                4.5,
+                -4,
+                2.4999999999999996
+              ],
+              "max_mm": [
+                5,
+                -4,
+                3
+              ]
+            }
+          },
+          {
+            "side_edge": {
+              "ref": {
+                "document_id": "3e5c62c8-cd76-40b0-a5b8-0f1140f37e23",
+                "revision": 0,
+                "kind": "edge",
+                "id": 822083585,
+                "body_index": 0,
+                "edge_index": 6
+              },
+              "min_mm": [
+                5,
+                4,
+                -3
+              ],
+              "max_mm": [
+                5,
+                4,
+                2.4999999999999996
+              ]
+            },
+            "top_edge": {
+              "ref": {
+                "document_id": "3e5c62c8-cd76-40b0-a5b8-0f1140f37e23",
+                "revision": 0,
+                "kind": "edge",
+                "id": 822083585,
+                "body_index": 0,
+                "edge_index": 14
+              },
+              "min_mm": [
+                -5,
+                4,
+                3
+              ],
+              "max_mm": [
+                4.5,
+                4,
+                3
+              ]
+            },
+            "finish_edge": {
+              "ref": {
+                "document_id": "3e5c62c8-cd76-40b0-a5b8-0f1140f37e23",
+                "revision": 0,
+                "kind": "edge",
+                "id": 822083585,
+                "body_index": 0,
+                "edge_index": 2
+              },
+              "min_mm": [
+                4.5,
+                4,
+                2.4999999999999996
+              ],
+              "max_mm": [
+                5,
+                4,
+                3
+              ]
+            }
+          }
+        ],
+        "unaffected_edges": [
+          {
+            "ref": {
+              "document_id": "3e5c62c8-cd76-40b0-a5b8-0f1140f37e23",
+              "revision": 0,
+              "kind": "edge",
+              "id": 822083585,
+              "body_index": 0,
+              "edge_index": 10
+            },
+            "min_mm": [
+              -5,
+              -4,
+              -3
+            ],
+            "max_mm": [
+              5,
+              -4,
+              -3
+            ]
+          },
+          {
+            "ref": {
+              "document_id": "3e5c62c8-cd76-40b0-a5b8-0f1140f37e23",
+              "revision": 0,
+              "kind": "edge",
+              "id": 822083585,
+              "body_index": 0,
+              "edge_index": 8
+            },
+            "min_mm": [
+              -5,
+              4,
+              -3
+            ],
+            "max_mm": [
+              5,
+              4,
+              -3
+            ]
+          },
+          {
+            "ref": {
+              "document_id": "3e5c62c8-cd76-40b0-a5b8-0f1140f37e23",
+              "revision": 0,
+              "kind": "edge",
+              "id": 822083585,
+              "body_index": 0,
+              "edge_index": 9
+            },
+            "min_mm": [
+              -5,
+              -4,
+              -3
+            ],
+            "max_mm": [
+              -5,
+              4,
+              -3
+            ]
+          },
+          {
+            "ref": {
+              "document_id": "3e5c62c8-cd76-40b0-a5b8-0f1140f37e23",
+              "revision": 0,
+              "kind": "edge",
+              "id": 822083585,
+              "body_index": 0,
+              "edge_index": 11
+            },
+            "min_mm": [
+              5,
+              -4,
+              -3
+            ],
+            "max_mm": [
+              5,
+              4,
+              -3
+            ]
+          },
+          {
+            "ref": {
+              "document_id": "3e5c62c8-cd76-40b0-a5b8-0f1140f37e23",
+              "revision": 0,
+              "kind": "edge",
+              "id": 822083585,
+              "body_index": 0,
+              "edge_index": 13
+            },
+            "min_mm": [
+              -5,
+              -4,
+              3
+            ],
+            "max_mm": [
+              -5,
+              4,
+              3
+            ]
+          },
+          {
+            "ref": {
+              "document_id": "3e5c62c8-cd76-40b0-a5b8-0f1140f37e23",
+              "revision": 0,
+              "kind": "edge",
+              "id": 822083585,
+              "body_index": 0,
+              "edge_index": 5
+            },
+            "min_mm": [
+              -5,
+              -4,
+              -3
+            ],
+            "max_mm": [
+              -5,
+              -4,
+              3
+            ]
+          },
+          {
+            "ref": {
+              "document_id": "3e5c62c8-cd76-40b0-a5b8-0f1140f37e23",
+              "revision": 0,
+              "kind": "edge",
+              "id": 822083585,
+              "body_index": 0,
+              "edge_index": 7
+            },
+            "min_mm": [
+              -5,
+              4,
+              -3
+            ],
+            "max_mm": [
+              -5,
+              4,
+              3
+            ]
+          }
+        ],
+        "measurement": {
+          "scope": "target",
+          "ref": {
+            "document_id": "3e5c62c8-cd76-40b0-a5b8-0f1140f37e23",
+            "revision": 0,
+            "kind": "operation",
+            "id": 822083585
+          },
+          "result_kind": "solid",
+          "units": "mm",
+          "volume_units": "mm3",
+          "body_count": 1,
+          "volume_mm3": 479,
+          "valid": true,
+          "volume_applicable": true,
+          "geometry_diagnostics": [],
+          "min_mm": [
+            -5,
+            -4,
+            -3
+          ],
+          "max_mm": [
+            5,
+            4,
+            3
+          ],
+          "size_mm": [
+            10,
+            8,
+            6
+          ],
+          "bounds_valid": true
+        },
+        "top_operation_id": 822083585,
+        "operation_ids": [
+          3539992577,
+          822083585
+        ]
+      },
+      "before_save": {
+        "measured": {
+          "angle_deg": 45,
+          "setbacks_mm": {
+            "from_top_on_side": 0.5000000000000004,
+            "from_side_on_top": 0.5
+          }
+        },
+        "measurement": {
+          "scope": "target",
+          "ref": {
+            "document_id": "1941ea30-c008-4826-9d67-8793db18ccd8",
+            "revision": 6,
+            "kind": "operation",
+            "id": 822083585
+          },
+          "result_kind": "solid",
+          "units": "mm",
+          "volume_units": "mm3",
+          "body_count": 1,
+          "volume_mm3": 479.0000000000001,
+          "valid": true,
+          "volume_applicable": true,
+          "geometry_diagnostics": [],
+          "min_mm": [
+            -5,
+            -4,
+            -3
+          ],
+          "max_mm": [
+            5,
+            4,
+            3
+          ],
+          "size_mm": [
+            10,
+            8,
+            6
+          ],
+          "bounds_valid": true
+        },
+        "top_operation_id": 822083585,
+        "operation_ids": [
+          3539992577,
+          822083585
+        ]
+      }
+    },
+    {
+      "id": "block-single-edge-fillet",
+      "expected_volume_mm3": 479.5707963267949,
+      "source_sha256": "822ad633727487d3f9752b0ccba9373dd26cc838f554b5b737821f2233385585",
+      "stock": {
+        "scope": "target",
+        "ref": {
+          "document_id": "b91e8d87-a5bb-4489-8b1d-4eb877b041db",
+          "revision": 1,
+          "kind": "operation",
+          "id": 3539992577
+        },
+        "result_kind": "solid",
+        "units": "mm",
+        "volume_units": "mm3",
+        "body_count": 1,
+        "volume_mm3": 480.00000000000006,
+        "valid": true,
+        "volume_applicable": true,
+        "geometry_diagnostics": [],
+        "min_mm": [
+          -5,
+          -4,
+          -3
+        ],
+        "max_mm": [
+          5,
+          4,
+          3
+        ],
+        "size_mm": [
+          10,
+          8,
+          6
+        ],
+        "bounds_valid": true
+      },
+      "selected_edge": {
+        "ref": {
+          "document_id": "b91e8d87-a5bb-4489-8b1d-4eb877b041db",
+          "revision": 1,
+          "kind": "edge",
+          "id": 3539992577,
+          "body_index": 0,
+          "edge_index": 8
+        },
+        "min_mm": [
+          5,
+          -4,
+          3
+        ],
+        "max_mm": [
+          5,
+          4,
+          3
+        ]
+      },
+      "edge_operation_wall_ms": 33.032500000000255,
+      "artifact_sha256": "dc3258efd9a8df263dac59549f7245faa198134377d131b18ccac7de17f80a98",
+      "reopened": {
+        "measured": {
+          "radius_mm": 0.5,
+          "setbacks_mm": {
+            "from_top_on_side": 0.5000000000000004,
+            "from_side_on_top": 0.4999999999999982
+          }
+        },
+        "finish_face": {
+          "ref": {
+            "document_id": "671ad694-1373-4c36-9ee4-f880d204a93b",
+            "revision": 0,
+            "kind": "face",
+            "id": 822083585,
+            "body_index": 0,
+            "face_index": 6
+          },
+          "surface_type": "CylinderSurface",
+          "min_mm": [
+            4.500000000000001,
+            -4,
+            2.4999999999999996
+          ],
+          "max_mm": [
+            5.000000000000001,
+            4,
+            3
+          ],
+          "size_mm": [
+            0.5,
+            8,
+            0.5000000000000004
+          ],
+          "bounds_valid": true,
+          "cylinder_diameter_mm": 1,
+          "cylinder_axis": [
+            0,
+            1,
+            0
+          ],
+          "cylinder_axis_origin_mm": [
+            4.500000000000001,
+            0,
+            2.5
+          ]
+        },
+        "stock_faces": {
+          "left": {
+            "ref": {
+              "document_id": "671ad694-1373-4c36-9ee4-f880d204a93b",
+              "revision": 0,
+              "kind": "face",
+              "id": 822083585,
+              "body_index": 0,
+              "face_index": 2
+            },
+            "surface_type": "PlaneSurface",
+            "min_mm": [
+              -5,
+              -4,
+              -3
+            ],
+            "max_mm": [
+              -5,
+              4,
+              3
+            ],
+            "size_mm": [
+              0,
+              8,
+              6
+            ],
+            "bounds_valid": true,
+            "plane_normal": [
+              -1,
+              0,
+              0
+            ],
+            "plane_origin_mm": [
+              -5,
+              4,
+              -3
+            ]
+          },
+          "bottom": {
+            "ref": {
+              "document_id": "671ad694-1373-4c36-9ee4-f880d204a93b",
+              "revision": 0,
+              "kind": "face",
+              "id": 822083585,
+              "body_index": 0,
+              "face_index": 4
+            },
+            "surface_type": "PlaneSurface",
+            "min_mm": [
+              -5,
+              -4,
+              -3
+            ],
+            "max_mm": [
+              5,
+              4,
+              -3
+            ],
+            "size_mm": [
+              10,
+              8,
+              0
+            ],
+            "bounds_valid": true,
+            "plane_normal": [
+              0,
+              0,
+              -1
+            ],
+            "plane_origin_mm": [
+              0,
+              0,
+              -3
+            ]
+          },
+          "front": {
+            "ref": {
+              "document_id": "671ad694-1373-4c36-9ee4-f880d204a93b",
+              "revision": 0,
+              "kind": "face",
+              "id": 822083585,
+              "body_index": 0,
+              "face_index": 1
+            },
+            "surface_type": "PlaneSurface",
+            "min_mm": [
+              -5,
+              -4,
+              -3
+            ],
+            "max_mm": [
+              5.000000000000001,
+              -4,
+              3
+            ],
+            "size_mm": [
+              10,
+              0,
+              6
+            ],
+            "bounds_valid": true,
+            "plane_normal": [
+              0,
+              -1,
+              0
+            ],
+            "plane_origin_mm": [
+              -5,
+              -4,
+              -3
+            ]
+          },
+          "back": {
+            "ref": {
+              "document_id": "671ad694-1373-4c36-9ee4-f880d204a93b",
+              "revision": 0,
+              "kind": "face",
+              "id": 822083585,
+              "body_index": 0,
+              "face_index": 3
+            },
+            "surface_type": "PlaneSurface",
+            "min_mm": [
+              -5,
+              4,
+              -3
+            ],
+            "max_mm": [
+              5.000000000000001,
+              4,
+              3
+            ],
+            "size_mm": [
+              10,
+              0,
+              6
+            ],
+            "bounds_valid": true,
+            "plane_normal": [
+              0,
+              1,
+              0
+            ],
+            "plane_origin_mm": [
+              5,
+              4,
+              -3
+            ]
+          },
+          "right": {
+            "ref": {
+              "document_id": "671ad694-1373-4c36-9ee4-f880d204a93b",
+              "revision": 0,
+              "kind": "face",
+              "id": 822083585,
+              "body_index": 0,
+              "face_index": 0
+            },
+            "surface_type": "PlaneSurface",
+            "min_mm": [
+              5,
+              -4,
+              -3
+            ],
+            "max_mm": [
+              5,
+              4,
+              2.4999999999999996
+            ],
+            "size_mm": [
+              0,
+              8,
+              5.5
+            ],
+            "bounds_valid": true,
+            "plane_normal": [
+              1,
+              0,
+              0
+            ],
+            "plane_origin_mm": [
+              5,
+              -4,
+              -3
+            ]
+          },
+          "top": {
+            "ref": {
+              "document_id": "671ad694-1373-4c36-9ee4-f880d204a93b",
+              "revision": 0,
+              "kind": "face",
+              "id": 822083585,
+              "body_index": 0,
+              "face_index": 5
+            },
+            "surface_type": "PlaneSurface",
+            "min_mm": [
+              -5,
+              -4,
+              3
+            ],
+            "max_mm": [
+              4.500000000000002,
+              4,
+              3
+            ],
+            "size_mm": [
+              9.500000000000002,
+              8,
+              0
+            ],
+            "bounds_valid": true,
+            "plane_normal": [
+              0,
+              0,
+              1
+            ],
+            "plane_origin_mm": [
+              0,
+              0,
+              3
+            ]
+          }
+        },
+        "side_boundary": {
+          "ref": {
+            "document_id": "671ad694-1373-4c36-9ee4-f880d204a93b",
+            "revision": 0,
+            "kind": "edge",
+            "id": 822083585,
+            "body_index": 0,
+            "edge_index": 1
+          },
+          "min_mm": [
+            5,
+            -4,
+            2.4999999999999996
+          ],
+          "max_mm": [
+            5,
+            4,
+            2.4999999999999996
+          ]
+        },
+        "top_boundary": {
+          "ref": {
+            "document_id": "671ad694-1373-4c36-9ee4-f880d204a93b",
+            "revision": 0,
+            "kind": "edge",
+            "id": 822083585,
+            "body_index": 0,
+            "edge_index": 3
+          },
+          "min_mm": [
+            4.500000000000001,
+            -4,
+            3
+          ],
+          "max_mm": [
+            4.500000000000002,
+            4,
+            3
+          ]
+        },
+        "end_edges": [
+          {
+            "side_edge": {
+              "ref": {
+                "document_id": "671ad694-1373-4c36-9ee4-f880d204a93b",
+                "revision": 0,
+                "kind": "edge",
+                "id": 822083585,
+                "body_index": 0,
+                "edge_index": 4
+              },
+              "min_mm": [
+                5,
+                -4,
+                -3
+              ],
+              "max_mm": [
+                5,
+                -4,
+                2.4999999999999996
+              ]
+            },
+            "top_edge": {
+              "ref": {
+                "document_id": "671ad694-1373-4c36-9ee4-f880d204a93b",
+                "revision": 0,
+                "kind": "edge",
+                "id": 822083585,
+                "body_index": 0,
+                "edge_index": 12
+              },
+              "min_mm": [
+                -5,
+                -4,
+                3
+              ],
+              "max_mm": [
+                4.500000000000002,
+                -4,
+                3
+              ]
+            },
+            "finish_edge": {
+              "ref": {
+                "document_id": "671ad694-1373-4c36-9ee4-f880d204a93b",
+                "revision": 0,
+                "kind": "edge",
+                "id": 822083585,
+                "body_index": 0,
+                "edge_index": 0
+              },
+              "min_mm": [
+                4.500000000000002,
+                -4,
+                2.4999999999999996
+              ],
+              "max_mm": [
+                5.000000000000001,
+                -4,
+                3
+              ]
+            }
+          },
+          {
+            "side_edge": {
+              "ref": {
+                "document_id": "671ad694-1373-4c36-9ee4-f880d204a93b",
+                "revision": 0,
+                "kind": "edge",
+                "id": 822083585,
+                "body_index": 0,
+                "edge_index": 6
+              },
+              "min_mm": [
+                5,
+                4,
+                -3
+              ],
+              "max_mm": [
+                5,
+                4,
+                2.4999999999999996
+              ]
+            },
+            "top_edge": {
+              "ref": {
+                "document_id": "671ad694-1373-4c36-9ee4-f880d204a93b",
+                "revision": 0,
+                "kind": "edge",
+                "id": 822083585,
+                "body_index": 0,
+                "edge_index": 14
+              },
+              "min_mm": [
+                -5,
+                4,
+                3
+              ],
+              "max_mm": [
+                4.500000000000001,
+                4,
+                3
+              ]
+            },
+            "finish_edge": {
+              "ref": {
+                "document_id": "671ad694-1373-4c36-9ee4-f880d204a93b",
+                "revision": 0,
+                "kind": "edge",
+                "id": 822083585,
+                "body_index": 0,
+                "edge_index": 2
+              },
+              "min_mm": [
+                4.500000000000001,
+                4,
+                2.4999999999999996
+              ],
+              "max_mm": [
+                5.000000000000001,
+                4,
+                3
+              ]
+            }
+          }
+        ],
+        "unaffected_edges": [
+          {
+            "ref": {
+              "document_id": "671ad694-1373-4c36-9ee4-f880d204a93b",
+              "revision": 0,
+              "kind": "edge",
+              "id": 822083585,
+              "body_index": 0,
+              "edge_index": 10
+            },
+            "min_mm": [
+              -5,
+              -4,
+              -3
+            ],
+            "max_mm": [
+              5,
+              -4,
+              -3
+            ]
+          },
+          {
+            "ref": {
+              "document_id": "671ad694-1373-4c36-9ee4-f880d204a93b",
+              "revision": 0,
+              "kind": "edge",
+              "id": 822083585,
+              "body_index": 0,
+              "edge_index": 8
+            },
+            "min_mm": [
+              -5,
+              4,
+              -3
+            ],
+            "max_mm": [
+              5,
+              4,
+              -3
+            ]
+          },
+          {
+            "ref": {
+              "document_id": "671ad694-1373-4c36-9ee4-f880d204a93b",
+              "revision": 0,
+              "kind": "edge",
+              "id": 822083585,
+              "body_index": 0,
+              "edge_index": 9
+            },
+            "min_mm": [
+              -5,
+              -4,
+              -3
+            ],
+            "max_mm": [
+              -5,
+              4,
+              -3
+            ]
+          },
+          {
+            "ref": {
+              "document_id": "671ad694-1373-4c36-9ee4-f880d204a93b",
+              "revision": 0,
+              "kind": "edge",
+              "id": 822083585,
+              "body_index": 0,
+              "edge_index": 11
+            },
+            "min_mm": [
+              5,
+              -4,
+              -3
+            ],
+            "max_mm": [
+              5,
+              4,
+              -3
+            ]
+          },
+          {
+            "ref": {
+              "document_id": "671ad694-1373-4c36-9ee4-f880d204a93b",
+              "revision": 0,
+              "kind": "edge",
+              "id": 822083585,
+              "body_index": 0,
+              "edge_index": 13
+            },
+            "min_mm": [
+              -5,
+              -4,
+              3
+            ],
+            "max_mm": [
+              -5,
+              4,
+              3
+            ]
+          },
+          {
+            "ref": {
+              "document_id": "671ad694-1373-4c36-9ee4-f880d204a93b",
+              "revision": 0,
+              "kind": "edge",
+              "id": 822083585,
+              "body_index": 0,
+              "edge_index": 5
+            },
+            "min_mm": [
+              -5,
+              -4,
+              -3
+            ],
+            "max_mm": [
+              -5,
+              -4,
+              3
+            ]
+          },
+          {
+            "ref": {
+              "document_id": "671ad694-1373-4c36-9ee4-f880d204a93b",
+              "revision": 0,
+              "kind": "edge",
+              "id": 822083585,
+              "body_index": 0,
+              "edge_index": 7
+            },
+            "min_mm": [
+              -5,
+              4,
+              -3
+            ],
+            "max_mm": [
+              -5,
+              4,
+              3
+            ]
+          }
+        ],
+        "measurement": {
+          "scope": "target",
+          "ref": {
+            "document_id": "671ad694-1373-4c36-9ee4-f880d204a93b",
+            "revision": 0,
+            "kind": "operation",
+            "id": 822083585
+          },
+          "result_kind": "solid",
+          "units": "mm",
+          "volume_units": "mm3",
+          "body_count": 1,
+          "volume_mm3": 479.570796326795,
+          "valid": true,
+          "volume_applicable": true,
+          "geometry_diagnostics": [],
+          "min_mm": [
+            -5,
+            -4,
+            -3
+          ],
+          "max_mm": [
+            5.000000000000001,
+            4,
+            3
+          ],
+          "size_mm": [
+            10,
+            8,
+            6
+          ],
+          "bounds_valid": true
+        },
+        "top_operation_id": 822083585,
+        "operation_ids": [
+          3539992577,
+          822083585
+        ]
+      },
+      "before_save": {
+        "measured": {
+          "radius_mm": 0.5,
+          "setbacks_mm": {
+            "from_top_on_side": 0.5000000000000004,
+            "from_side_on_top": 0.4999999999999982
+          }
+        },
+        "measurement": {
+          "scope": "target",
+          "ref": {
+            "document_id": "b91e8d87-a5bb-4489-8b1d-4eb877b041db",
+            "revision": 6,
+            "kind": "operation",
+            "id": 822083585
+          },
+          "result_kind": "solid",
+          "units": "mm",
+          "volume_units": "mm3",
+          "body_count": 1,
+          "volume_mm3": 479.570796326795,
+          "valid": true,
+          "volume_applicable": true,
+          "geometry_diagnostics": [],
+          "min_mm": [
+            -5,
+            -4,
+            -3
+          ],
+          "max_mm": [
+            5.000000000000001,
+            4,
+            3
+          ],
+          "size_mm": [
+            10,
+            8,
+            6
+          ],
+          "bounds_valid": true
+        },
+        "top_operation_id": 822083585,
+        "operation_ids": [
+          3539992577,
+          822083585
+        ]
+      }
+    }
+  ],
+  "bridge": {
+    "tflex_version": "17.1.33.0",
+    "bridge_version": "0.2.0.0",
+    "bridge_sha256": "6D55CF690F351D1425FEB94D909397C8CC99C6C867D2A3632B8DD82CA4CEB166",
+    "api_version": "17.1.33.0",
+    "api3d_version": "17.1.33.0",
+    "diagnostic_events_enabled": false
+  },
+  "pending_uuid": null,
+  "scope": "Matrix scenario 16, two independently built and reopened stock GRBs. Direct typed MCP, zero model requests.",
+  "script": "scripts/probe-matrix-single-edge.mjs",
+  "process_cleanup": "Both owned documents closed through MCP; owned process exited and fixture bridge hashes restored."
+}
