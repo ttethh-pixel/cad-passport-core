@@ -355,6 +355,24 @@ booleanOp.construction_patterns.find(pattern=>pattern.id==='stepped_bore').obser
   steps:['create_cylinder','hole','create_cylinder','boolean'],
   checks:['Одно тело, 40×40×20 мм и 7050π мм³.','Цилиндрические грани Ø10 при Z=0…14 и Ø20 при Z=14…20, плоский уступ при Z=14.']
 };
+booleanOp.construction_patterns.push(
+  {id:'rectangular_housing_with_bosses',title:'Прямоугольный корпус с полостью и бобышками',
+    steps:['create_block','create_block','boolean','create_cylinder','boolean'],
+    rules:['Вычти прямоугольный резец полости, выступающий за верхний торец. Его нижняя плоскость задаёт толщину дна.',
+      'Создай каждый цилиндр с небольшим заглублением в дно. Верхняя отметка задаёт высоту бобышки над дном.',
+      'Применяй Unite к свежей ссылке на корпус и новый цилиндр. Проверь четыре стенки, дно и каждый отдельный цилиндр.'],
+    observed_example:{evidence:'docs/HOUSING-FORK-EVIDENCE.json',scope:'Корпус 80×60×30, полость 72×52, дно 5, две бобышки Ø10×12.',
+      steps:['create_block','create_block','boolean','create_cylinder','boolean','create_cylinder','boolean'],
+      checks:['Одно тело, дно Z=5, четыре стенки по 4 мм.','Бобышки в (15,15) и (65,45), от Z=5 до Z=17.']}},
+  {id:'fork_with_coaxial_bores',title:'Вилка с зазором и двумя соосными отверстиями',
+    steps:['create_block','create_block','boolean','create_cylinder','boolean'],
+    rules:['Вычти паз за пределы открытого торца и сквозь всю высоту, оставив перемычку.',
+      'Пропусти один цилиндр через обе губки вдоль общей оси. Проверь два отдельных цилиндрических участка и пустоту между ними.',
+      'При расчёте объёма вычти только материал губок: зазор удалён предыдущим шагом.'],
+    observed_example:{evidence:'docs/HOUSING-FORK-EVIDENCE.json',scope:'Вилка 50×30×30, зазор 10, перемычка 15, два Ø8 по Y.',
+      steps:['create_block','create_block','boolean','create_cylinder','boolean'],
+      checks:['Одно тело, две губки по 10 мм, ось (X=40,Z=15).','Участки отверстий Y=0…10 и Y=20…30.']}}
+);
 transform.construction_patterns.find(pattern=>pattern.id==='vertical_triangular_rib').observed_example={
   evidence:'docs/RECIPE-INCLINED-RIB-EVIDENCE.json',
   scope:'Один прогон T-FLEX CAD 17: основание 40×30×6, ребро толщиной 4 мм, профиль XZ (0,5), (24,5), (0,17).',
