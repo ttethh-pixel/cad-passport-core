@@ -1,0 +1,102 @@
+{
+  "version": 1,
+  "status": "passed",
+  "checked_utc": "2026-12-02T00:35:10.209Z",
+  "tflex_version": "17.1.33.0",
+  "bridge_sha256": "5db4d6b214ca62cab9602ec2a8bf093bf1ee929b94b98805bf7a9662ca6a227c",
+  "move_uuid": "c29d0ca1-86d9-4dcd-b4d5-ba5a6a2d2b39",
+  "scale_uuid": "2ed6098f-eced-41ed-8407-3fe8ed1ffff5",
+  "placement_uuid": "ee9aa911-6433-44e5-843c-ddc7a37021e0",
+  "original_end_position_mm": [
+    280,
+    155
+  ],
+  "end_position_mm": [
+    295,
+    145
+  ],
+  "view_scales": {
+    "end": 0.5,
+    "section": 0.5
+  },
+  "title_block_scale_before": "1:1",
+  "title_block_scale_after": "1:2",
+  "placement": {
+    "verified": true,
+    "object_id": "0x4000002",
+    "support_id": "0x3000006",
+    "before_bounds_mm": [
+      277.17520031199433,
+      142.82867966908861,
+      297.1713203562079,
+      167.90132367021235
+    ],
+    "requested_angle_deg": 135,
+    "requested_offset_mm": 36,
+    "after_bounds_mm": [
+      275.0538800744159,
+      142.82867965644036,
+      297.1713203435596,
+      170.0226440891866
+    ],
+    "value_mm": 40,
+    "contacts": [],
+    "placement_anchor_id": "0x2000003",
+    "placement_anchor_local_mm": [
+      -32.526911934581186,
+      32.526911934581186
+    ],
+    "contour_ink_check": {
+      "verified": true,
+      "pixels_per_mm": 10,
+      "contours": [
+        {
+          "outline_id": "0x3000005",
+          "ink_pixels": 1568,
+          "radial_corridor_mm": 1.5,
+          "radial_contacts": 7,
+          "unexpected_contacts": 0
+        },
+        {
+          "outline_id": "0x3000006",
+          "ink_pixels": 3160,
+          "radial_corridor_mm": 0.8,
+          "radial_contacts": 5,
+          "unexpected_contacts": 0
+        }
+      ]
+    },
+    "shared_center_strokes": 1,
+    "ink_status": "checked",
+    "verified_before_commit": true
+  },
+  "native_after_reopen": {
+    "object_id": "0x4000002",
+    "nominal_mm": 40,
+    "linked_outline_ids": [
+      "0x3000006"
+    ],
+    "placement_node_ids": [
+      "0x2000003"
+    ],
+    "views": [
+      {
+        "role": "end_view",
+        "id": "0x77000001",
+        "scale": 0.5
+      },
+      {
+        "role": "section",
+        "id": "0x77000002",
+        "scale": 0.5
+      }
+    ]
+  },
+  "finalized_grb_sha256": "b745be258575f999758bafa2663759884242534a5d6040ba6e286c8943007416",
+  "finalized_pdf_sha256": "01314945b79236ae8332e3755366417182d855a409825e7583ebc541a43f80e9",
+  "reopened_pdf_sha256": "cf79da1d09ce13ac4183354bc5c32015e8335382ddfa385ed3c2aae40e510981",
+  "raster_dpi": 144,
+  "matching_sheet_raster_sha256": "3f239b7d350b0a6a9ad4ac1d0e594aaa766fd6a041a1aaef8186aa529b794319",
+  "documents_closed": true,
+  "pdf_visual_check": "Ø40 legend outside the outer circle, with intended radial line and arrow; Ø20 and section text readable; scale 1:2 printed."
+}

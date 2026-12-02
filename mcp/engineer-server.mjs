@@ -549,6 +549,9 @@ async function run(args,{verifiedSectionChamfer=false}={}){
     throw Error('BRIDGE_UPDATE_REQUIRED: offset primary section requires drawing annotations version 42');
   if(args.id==='move_drawing_view'&&!(connection?.drawingAnnotationsVersion>=44))
     throw Error('BRIDGE_UPDATE_REQUIRED: existing drawing view move requires drawing annotations version 44');
+  if(args.id==='adjust_drawing_outer_diameter'&&
+    (process.env.TFLEX_RESEARCH_MODE!=='1'||!(connection?.drawingAnnotationsVersion>=47)))
+    throw Error('DRAWING_DIAMETER_PLACEMENT_REQUIRES_RESEARCH_MODE_AND_UPDATED_BRIDGE');
   if(args.id==='reflow_scaled_drawing'&&!(connection?.drawingAnnotationsVersion>=46))
     throw Error('BRIDGE_UPDATE_REQUIRED: scaled drawing reflow requires drawing annotations version 46');
   if(args.id==='scale_drawing_view'&&!(connection?.drawingAnnotationsVersion>=45))

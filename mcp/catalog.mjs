@@ -438,6 +438,18 @@ const scaleDrawingView=operation('scale_drawing_view','Изменить масш
 scaleDrawingView.result_kind='document';
 scaleDrawingView.status='experimental_unverified';
 operations.push(scaleDrawingView);
+const drawingDiameterPlacement=operation('adjust_drawing_outer_diameter','Перенести существующий Ø40','drawing',
+  'Изменить размещение выбранного ассоциативного диаметра на торцевом виде контрольной втулки.',
+  {view_id:text('Нативный ID торцевого вида из обмера документа.'),object_id:text('Нативный ID диаметрального размера Ø40.'),
+    angle_deg:{type:'number',minimum:0,exclusiveMaximum:360,description:'Угол новой позиции номинала в локальной системе вида, градусы.'},
+    offset_mm:{type:'number',minimum:5,maximum:60,description:'Радиальный отступ вспомогательного узла от проекционной окружности, мм в координатах страницы вида.'}},
+  ['view_id','object_id','angle_deg','offset_mm'],[{args:{view_id:'0x1',object_id:'0x2',angle_deg:210,offset_mm:24}}],
+  ['TFlex.Model.Model2D.Dimension.SetArrowNodeAttachObject','TFlex.Model.Model2D.DimensionNodeType.ToNominal'],
+  ['Узкий исследовательский маршрут для переноса Ø40 на собственной втулке после масштабирования и обновления штампа. Создаёт единственный вспомогательный узел положения номинала.']);
+drawingDiameterPlacement.result_kind='document';
+drawingDiameterPlacement.status='experimental_unverified';
+operations.push(drawingDiameterPlacement);
+
 const scaledDrawingReflow=operation('reflow_scaled_drawing','Оформить лист после смены масштаба','drawing',
   'Обновить поле масштаба штатного штампа и разнести существующую подпись прямого разреза с соседними размерами.',
   {view_id:text('Нативный object_id торцевой проекции из текущей инспекции листа. Обе проекции уже должны иметь 1:2.')},
@@ -684,6 +696,8 @@ export function validateOperation(id,args={}) {
   const definition=describeOperation(id);validate(definition.inputSchema,args);
   if(['scale_drawing_view','reflow_scaled_drawing'].includes(id)&&!/^0x[0-9a-f]+$/i.test(args.view_id))
     throw Error('DRAWING_SCALE_REQUIRES_NATIVE_VIEW_ID');
+  if(id==='adjust_drawing_outer_diameter'&&![args.view_id,args.object_id].every(value=>/^0x[0-9a-f]+$/i.test(value)))
+    throw Error('DRAWING_DIAMETER_REQUIRES_NATIVE_IDS');
   if(id==='move_drawing_view'&&!/^0x[0-9a-f]+$/i.test(args.view_id))
     throw Error('DRAWING_MOVE_REQUIRES_NATIVE_VIEW_ID');
   if(id==='move_drawing_view'&&args.delta_mm.every(value=>Math.abs(value)<=0.001))

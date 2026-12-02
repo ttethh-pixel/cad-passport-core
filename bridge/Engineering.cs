@@ -102,7 +102,7 @@ namespace TflexCodexBridge {
         if(S(a,"secret")!=Secret||S(a,"instance_id")!=Instance)throw new InvalidOperationException("INSTANCE_MISMATCH");
         if(owner!=null&&owner!=S(a,"session_id"))throw new InvalidOperationException("SESSION_BUSY");
         owner=S(a,"session_id");if(String.IsNullOrEmpty(owner))throw new ArgumentException("session_id required");
-        return D("status","succeeded","instance_id",Instance,"session_id",owner,"pid",Process.GetCurrentProcess().Id,"documents",ListDocs(),"versions",VersionInfo(),"drawing_end_diameter_candidate",true,"drawing_view_position",true,"drawing_annotations_version",46,"test_resize_through_bore_candidate",true,"test_resize_plate_bore_candidate",true,"test_resize_pocket_depth_candidate",true,"test_move_plate_bore_candidate",true,"test_edit_linear_bore_array_candidate",true,"parametric_plate_candidate",true,"step_exchange_candidate",true,"sheet_metal_candidate",true,"drawing_area_geometry_candidate",true,"flange_dimension_layout_diagnostic",true,"technical_annotations_inspection_candidate",true,"roughness_absolute_candidate",true,"subsequent_drawing_sheet_candidate",true);
+        return D("status","succeeded","instance_id",Instance,"session_id",owner,"pid",Process.GetCurrentProcess().Id,"documents",ListDocs(),"versions",VersionInfo(),"drawing_end_diameter_candidate",true,"drawing_view_position",true,"drawing_annotations_version",47,"test_resize_through_bore_candidate",true,"test_resize_plate_bore_candidate",true,"test_resize_pocket_depth_candidate",true,"test_move_plate_bore_candidate",true,"test_edit_linear_bore_array_candidate",true,"parametric_plate_candidate",true,"step_exchange_candidate",true,"sheet_metal_candidate",true,"drawing_area_geometry_candidate",true,"flange_dimension_layout_diagnostic",true,"technical_annotations_inspection_candidate",true,"roughness_absolute_candidate",true,"subsequent_drawing_sheet_candidate",true);
       }
       Auth(a);
       if(rollbackTransaction!=null)throw new InvalidOperationException("NATIVE_TRANSACTION_REENTRANT_CALL");
@@ -376,7 +376,7 @@ namespace TflexCodexBridge {
       switch(operation) {
         case "test_add_native_metric_thread":return "document";
         case "add_pitch_circle_dimension":case "add_pitch_step_dimension":return "document";
-        case "adjust_drawing_linear_offset":case "move_drawing_view":case "scale_drawing_view":case "reflow_scaled_drawing":return "document";
+        case "adjust_drawing_linear_offset":case "move_drawing_view":case "scale_drawing_view":case "reflow_scaled_drawing":case "adjust_drawing_outer_diameter":return "document";
         case "create_document":case "open_document":case "save_document":case "save_test_document_copy":case "close_test_document":case "activate_test_document":case "regenerate_document":case "create_flange_drawing":case "regenerate_flange_drawing":case "create_shaft_drawing":case "regenerate_shaft_drawing":case "add_section_linear_dimension":case "add_end_linear_dimension":case "add_section_between_dimension":case "add_end_diameter_dimension":case "add_end_radial_dimension":case "add_end_leader":case "add_section_angular_dimension":case "add_roughness_absolute":case "add_subsequent_drawing_sheet":return "document";
         case "create_block":case "import_step":case "create_sheet_metal_stock":case "bend_sheet_metal":case "create_cylinder":case "test_resize_cylinder":case "test_resize_fillet":case "test_resize_through_bore":case "test_resize_pocket_depth":case "test_move_plate_bore":case "test_edit_linear_bore_array":case "test_edit_parametric_plate_width":case "test_move_pattern_cutter":case "create_cone":case "extrude":case "boolean":case "hole":
         case "fillet_edges":case "chamfer_edges":case "create_spiral":
@@ -973,6 +973,7 @@ namespace TflexCodexBridge {
       var adjustment=operation=="adjust_drawing_linear_offset"?DrawingLinearAdjustmentTarget(d,args):null;
       var viewMove=operation=="move_drawing_view"?PrepareDrawingViewMove(d,args,row):null;
       var viewScale=operation=="scale_drawing_view"?PrepareDrawingViewScale(d,args,row):null;
+      var diameterPlacement=operation=="adjust_drawing_outer_diameter"?PrepareDrawingDiameterPlacement(d,args,row):null;
       var scaledReflow=operation=="reflow_scaled_drawing"?PrepareScaledDrawingReflow(d,args,row):null;
       bool movePlateBore=operation=="test_move_plate_bore";
       var pocketDepth=operation=="test_resize_pocket_depth"||movePlateBore?PreparePlateCutEdit(d,args,row,movePlateBore):null;
@@ -1180,6 +1181,8 @@ namespace TflexCodexBridge {
             ApplyDrawingViewMove(viewMove,row);
           else if(viewScale!=null)
             ApplyDrawingViewScale(viewScale,row);
+          else if(diameterPlacement!=null)
+            ApplyDrawingDiameterPlacement(diameterPlacement,row);
           else if(scaledReflow!=null)
             ApplyScaledDrawingReflow(scaledReflow,row);
           else if(operation=="adjust_drawing_linear_offset")
@@ -1308,6 +1311,15 @@ namespace TflexCodexBridge {
             ((Dictionary<string,object>)row["drawing_view_move_evidence"])["verified"]=false;
             row["status"]="verification_failed";row["error_code"]="DRAWING_MOVE_AFTER_COMMIT_UNCONFIRMED";
             row["drawing_view_move_error"]=error.Message;
+          }
+        }
+        if(diameterPlacement!=null) {
+          try {VerifyDrawingDiameterPlacement(diameterPlacement,row,true);}
+          catch(Exception error) {
+            ((Dictionary<string,object>)row["drawing_diameter_placement_evidence"])["verified"]=false;
+            row["status"]="verification_failed";
+            row["error_code"]="DRAWING_DIAMETER_PLACEMENT_AFTER_COMMIT_UNCONFIRMED";
+            row["drawing_diameter_placement_error"]=error.Message;
           }
         }
         if(scaledReflow!=null) {
@@ -1628,6 +1640,11 @@ namespace TflexCodexBridge {
           var moveEvidence=(Dictionary<string,object>)row["drawing_view_move_evidence"];
           evidence["drawing_view_move"]=moveEvidence;
           evidence["verified"]=(bool)evidence["verified"]&&(bool)moveEvidence["verified"];
+        }
+        if(diameterPlacement!=null) {
+          var placementEvidence=(Dictionary<string,object>)row["drawing_diameter_placement_evidence"];
+          evidence["drawing_diameter_placement"]=placementEvidence;
+          evidence["verified"]=(bool)evidence["verified"]&&(bool)placementEvidence["verified"];
         }
         if(scaledReflow!=null) {
           var reflowEvidence=(Dictionary<string,object>)row["scaled_drawing_reflow_evidence"];
@@ -1959,6 +1976,7 @@ namespace TflexCodexBridge {
           View=projections.Single(view=>view.SourcePage!=null&&view.SourcePage.ObjectId.Equals(outline.Page.ObjectId)),
           Supports=outlines.Where(support=>outline.DependsOn(support)).ToArray()
         }).Where(line=>line.Supports.Length==3).ToArray();
+      var placementNodes=includeContours?document.GetObjects().OfType<TFlex.Model.Model2D.FreeNode>().ToArray():new TFlex.Model.Model2D.FreeNode[0];
       var dimensions=new List<object>();
       var renderable=new List<TFlex.Model.Model2D.Object2D>();
       int excluded=0;
@@ -1977,6 +1995,9 @@ namespace TflexCodexBridge {
         dimensions.Add(D("object_id",dimension.ObjectId.ToString(),"native_type",dimension.GetType().Name,"page",page==null?null:page.Name,
           "linear_prefix",linear==null?null:linear.PrefixSymbol.ToString(),
           "value",dimension.Value.Value,"linked_outline_count",supports.Length,"linked_outline_ids",supports,
+          "placement_node_ids",dimension is TFlex.Model.Model2D.CircularDimension&&includeContours?
+            placementNodes.Where(node=>node.Page!=null&&page!=null&&node.Page.ObjectId.Equals(page.ObjectId)&&
+              dimension.DependsOn(node)).Select(node=>node.ObjectId.ToString()).ToArray():new string[0],
           "membership",onSheet?"sheet_page":page==null?"unknown":onProjection?"projection_page":"drawing_view_page",
           "sheet_bounds_candidate",candidate,
           "sheet_placement",RectanglePlacement(sheetBounds,bounds,onSheet),
