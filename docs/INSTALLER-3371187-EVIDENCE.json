@@ -1,0 +1,185 @@
+{
+  "commit": "337118729efc896fce644f4c740aee4ce875c1c6",
+  "exe": "TFlexAssistant-3371187-x64.exe",
+  "exe_sha256": "654f47c2f7f4c0da98ecbba116268957123fc1b98bed91a87375bb1141013c0b",
+  "exe_bytes": 98691072,
+  "zip_sha256": "d697c2edc8cb1ee74a6a9ea0c09e76e792b774d9e466e8d29d201ff91338026f",
+  "extraction_exit_code": 0,
+  "runtime_shell_scripts": 0,
+  "manifest": {
+    "version": 3,
+    "architecture": "x64",
+    "cad_major": 17,
+    "bridge_sha256": "959047AFE154E340FFA2A59F89A28BB83DA2238211F24350FEF15B16B0801F5B",
+    "ocr_sha256": "0D0DD50A61338638A8489D8B0765E3E18526A9D0F9EA4ECEC63F7DA6B9B30284",
+    "node_sha256": "4A1AB5BDEC5434BAE58EFAE6C3E5077A011F6F1E76D2B47B7B10AF043F7DB545",
+    "node_payload": "node-x64.msi"
+  },
+  "scope": "Interim native x64 EXE built from clean Git archive. Extraction, isolated native registration/update, and live OCR/CAD smoke in T-FLEX CAD 17.1.33.0. No release publication.",
+  "native_install_test": {
+    "policy": "AllSigned",
+    "negativeControlExit": 1,
+    "node": "v24.22.3",
+    "missingNodePathExercised": false,
+    "nativeSetupTrace": {
+      "root_pid": 13236,
+      "images": [
+        {
+          "pid": 13236,
+          "image": "native-setup-regression.exe"
+        }
+      ],
+      "blocked": false,
+      "exit_code": 0
+    }
+  },
+  "live_cad": {
+    "status": "passed",
+    "steps": [
+      {
+        "id": "create_document",
+        "operation_id": "d2aa715d-e896-4ed1-8742-ca1cd6e09bb5",
+        "status": "succeeded"
+      },
+      {
+        "id": "activate_test_document",
+        "operation_id": "f49c918c-e9f1-4bf8-b9eb-1724ffacd8ee",
+        "status": "succeeded"
+      },
+      {
+        "id": "create_block",
+        "operation_id": "13f86aed-0982-49c3-adce-ffb41e4159a9",
+        "status": "succeeded"
+      },
+      {
+        "id": "create_cylinder",
+        "operation_id": "4ca1dae4-0724-4482-b5eb-ee3ed7343b1e",
+        "status": "succeeded"
+      },
+      {
+        "id": "create_cylinder",
+        "operation_id": "2ab4ffab-326e-46cc-b1a2-a8edfc02b6bb",
+        "status": "succeeded"
+      },
+      {
+        "id": "boolean",
+        "operation_id": "fb2d8728-df95-4de4-88c0-5695e1ef6a7e",
+        "status": "succeeded"
+      },
+      {
+        "id": "save_document",
+        "operation_id": "5634a68f-59a2-4a39-b9ee-90a5eea0ce39",
+        "status": "succeeded"
+      },
+      {
+        "id": "close_test_document",
+        "operation_id": "6b0f2050-980a-415c-8fb4-72389e68b598",
+        "status": "succeeded"
+      },
+      {
+        "id": "open_document",
+        "operation_id": "f7bb2e17-09fe-463b-87e1-4f9413612f5d",
+        "status": "succeeded"
+      },
+      {
+        "id": "close_test_document",
+        "operation_id": "435b73eb-d420-42a3-b6e6-66e80205748a",
+        "status": "succeeded"
+      }
+    ],
+    "pid": 17504,
+    "bridge_sha256": "959047AFE154E340FFA2A59F89A28BB83DA2238211F24350FEF15B16B0801F5B",
+    "ocr": {
+      "engine": "windows",
+      "candidates": 9,
+      "fragments": 3,
+      "supplemental": "tesseract"
+    },
+    "passport": {
+      "id": "df4399d7-89d0-426a-a82a-093adfcfd003",
+      "revision": 2
+    },
+    "volume_mm3": 11214.601836602551,
+    "reopened_volume_mm3": 11214.601836602551,
+    "grb_sha256": "4c7642a1e08a887c0a248fd46c5c56e53675748dd949804db5bc66bbe9ed1463"
+  },
+  "live_cad_process_trace": {
+    "root_pid": 12180,
+    "images": [
+      {
+        "pid": 12180,
+        "image": "node.exe"
+      },
+      {
+        "pid": 17504,
+        "image": "TFlexCad.exe"
+      },
+      {
+        "pid": 15460,
+        "image": "node.exe"
+      },
+      {
+        "pid": 13000,
+        "image": "conhost.exe"
+      },
+      {
+        "pid": 17576,
+        "image": "TflexDrawingOcr.exe"
+      },
+      {
+        "pid": 14196,
+        "image": "conhost.exe"
+      },
+      {
+        "pid": 13468,
+        "image": "TflexDrawingOcr.exe"
+      },
+      {
+        "pid": 23460,
+        "image": "conhost.exe"
+      },
+      {
+        "pid": 15960,
+        "image": "TflexDrawingOcr.exe"
+      },
+      {
+        "pid": 20608,
+        "image": "conhost.exe"
+      },
+      {
+        "pid": 23144,
+        "image": "TflexDrawingOcr.exe"
+      },
+      {
+        "pid": 16836,
+        "image": "conhost.exe"
+      },
+      {
+        "pid": 27356,
+        "image": "TflexDrawingOcr.exe"
+      },
+      {
+        "pid": 25892,
+        "image": "conhost.exe"
+      },
+      {
+        "pid": 25944,
+        "image": "TflexDrawingOcr.exe"
+      },
+      {
+        "pid": 7164,
+        "image": "conhost.exe"
+      },
+      {
+        "pid": 5524,
+        "image": "tesseract.exe"
+      },
+      {
+        "pid": 12320,
+        "image": "conhost.exe"
+      }
+    ],
+    "blocked": false,
+    "exit_code": 0
+  }
+}
