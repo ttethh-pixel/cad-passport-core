@@ -1,0 +1,127 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using TFlex.Model;
+using TFlex.Model.Model3D;
+using TFlex.Model.Model3D.Geometry;
+
+namespace TflexCodexBridge {
+  public sealed partial class Engineering {
+    sealed class TowerSlotEdit {
+      public Document Document;
+      public BooleanOperation Cut;
+      public Operation Source;
+      public Block Tool;
+      public double[] ToolBounds, Bounds, Center;
+      public double Floor, Radius, BoreRadius, SourceVolume, BeforeVolume;
+      public string[] OperationIds;
+    }
+
+    static void RequireTowerSlot(bool condition,string reason) {
+      if(!condition)throw new InvalidOperationException("TOWER_SLOT_"+reason);
+    }
+
+    // A single rectangular tool cuts the top of a coaxial annulus. No approximation
+    // of the removed material as a rectangular box through the central hole.
+    TowerSlotEdit PrepareTowerSlotEdit(Document document,Dictionary<string,object> args,Dictionary<string,object> row) {
+      string creator;
+      RequireTowerSlot(ownedDocuments.TryGetValue(document,out creator)&&creator==owner&&
+        Object.ReferenceEquals(TFlex.Application.ActiveDocument,document)&&
+        TFlex.Application.Documents.Cast<Document>().Count()==1,"REQUIRES_ISOLATED_OWNED_DOCUMENT");
+      RequireTowerSlot(!Document3D.GetProjections(document).Any()&&!Document3D.GetThreads(document).Any(),"UNSUPPORTED_DEPENDENCIES");
+      var cut=Resolve(Obj(args,"target_ref")) as BooleanOperation;
+      var tool=Resolve(Obj(args,"tool_ref")) as Block;
+      RequireTowerSlot(cut!=null&&tool!=null&&cut.TopLevel&&!tool.TopLevel&&
+        cut.Function==BooleanOperation.FunctionType.Subtract&&cut.FirstOperands.Count==1&&cut.SecondOperands.Count==1&&
+        cut.SecondOperands[0].Operation.ObjectId.Equals(tool.ObjectId),"FINAL_SUBTRACT_AND_ITS_RECTANGULAR_CUTTER_REQUIRED");
+      var source=cut.FirstOperands[0].Operation;
+      var edit=new TowerSlotEdit{Document=document,Cut=cut,Source=source,Tool=tool};
+      double cutterVolume;
+      edit.ToolBounds=PocketDepthBlock(document,tool,row,"slot_tool",out cutterVolume);
+      edit.Bounds=PocketDepthSolid(document,source,out edit.SourceVolume);
+      var old=edit.ToolBounds;
+      double top=edit.Bounds[5];
+      edit.Floor=top-Positive(args,"depth_mm");
+      RequireTowerSlot(PocketDepthNear(N(args,"expected_floor_z_mm"),old[2])&&
+        !PocketDepthNear(edit.Floor,old[2])&&old[5]>top&&Math.Max(edit.Floor,old[2])<top,"FLOOR_OR_TOP_MISMATCH");
+      var walls=((IEnumerable<object>)Faces(Ref(source,"operation"),true)["faces"]).Cast<Dictionary<string,object>>()
+        .Where(face=>face.ContainsKey("cylinder_axis")&&Math.Abs(((double[])face["cylinder_axis"])[2])>0.999999&&
+          ((double[])face["min_mm"])[2]<Math.Min(edit.Floor,old[2])-0.05&&
+          PocketDepthNear(((double[])face["max_mm"])[2],top))
+        .OrderBy(face=>N(face,"cylinder_diameter_mm")).ToArray();
+      RequireTowerSlot(walls.Length==2,"EXPECTED_TWO_CYLINDRICAL_WALLS_AROUND_SLOT");
+      edit.Center=((double[])walls[0]["cylinder_axis_origin_mm"]).Take(2).ToArray();
+      edit.BoreRadius=N(walls[0],"cylinder_diameter_mm")/2;
+      edit.Radius=N(walls[1],"cylinder_diameter_mm")/2;
+      RequireTowerSlot(PocketDepthSame(edit.Center,((double[])walls[1]["cylinder_axis_origin_mm"]).Take(2).ToArray())&&
+        PocketDepthNear((old[0]+old[3])/2,edit.Center[0])&&edit.BoreRadius>(old[3]-old[0])/2+0.05&&
+        edit.Radius>edit.BoreRadius+0.05&&old[1]<edit.Center[1]-edit.Radius&&old[4]>edit.Center[1]+edit.Radius,
+        "EXPECTED_CENTERED_SLOT_ACROSS_ANNULUS");
+      edit.OperationIds=TowerSlotOperationIds(document);
+      var before=VerifyTowerSlot(edit,old[2]);
+      edit.BeforeVolume=N(before,"volume_mm3");
+      row["tower_slot_evidence"]=D("before",before,"verified",false,"source_operation_id",source.ObjectId.ToString(),
+        "cutter_operation_id",tool.ObjectId.ToString(),"result_operation_id",cut.ObjectId.ToString(),"operation_ids",edit.OperationIds);
+      return edit;
+    }
+
+    static string[] TowerSlotOperationIds(Document document) {
+      return Document3D.GetOperations(document).Select(item=>item.ObjectId.ToString()).OrderBy(id=>id,StringComparer.Ordinal).ToArray();
+    }
+
+    static double TowerSlotStrip(double radius,double halfWidth) {
+      return 2*(halfWidth*Math.Sqrt(radius*radius-halfWidth*halfWidth)+radius*radius*Math.Asin(halfWidth/radius));
+    }
+
+    Dictionary<string,object> VerifyTowerSlot(TowerSlotEdit edit,double floor) {
+      double volume;
+      var bounds=PocketDepthSolid(edit.Document,edit.Cut,out volume);
+      double halfWidth=(edit.ToolBounds[3]-edit.ToolBounds[0])/2;
+      double area=TowerSlotStrip(edit.Radius,halfWidth)-TowerSlotStrip(edit.BoreRadius,halfWidth);
+      double expected=edit.SourceVolume-(edit.Bounds[5]-floor)*area;
+      RequireTowerSlot(PocketDepthSame(bounds,edit.Bounds)&&Math.Abs(volume-expected)<=0.02,"VOLUME_OR_BOUNDS_MISMATCH");
+      var body=edit.Cut.Geometry.Solid.Cast<ModelBody>().Single();
+      var outside=body.ContainsPoint(new Point3D((bounds[3]+10)/1000,0,0));
+      double middle=(edit.Radius+edit.BoreRadius)/2;
+      foreach(double sign in new[]{-1.0,1.0}) {
+        double x=edit.Center[0]/1000,y=(edit.Center[1]+sign*middle)/1000;
+        RequireTowerSlot(body.ContainsPoint(new Point3D(x,y,(floor+0.02)/1000)).Equals(outside)&&
+          !body.ContainsPoint(new Point3D(x,y,(floor-0.02)/1000)).Equals(outside),"FLOOR_MATERIAL_OR_VOID_UNCONFIRMED");
+      }
+      var faces=((IEnumerable<object>)Faces(Ref(edit.Cut,"operation"))["faces"]).Cast<Dictionary<string,object>>();
+      int floors=faces.Count(face=>face.ContainsKey("plane_normal")&&Math.Abs(((double[])face["plane_normal"])[2])>0.999999&&
+        PocketDepthNear(((double[])face["min_mm"])[2],floor)&&PocketDepthNear(((double[])face["max_mm"])[2],floor));
+      RequireTowerSlot(floors==2,"EXPECTED_TWO_SLOT_FLOOR_FACES");
+      return D("floor_z_mm",floor,"floor_faces",floors,"volume_mm3",volume,"expected_volume_mm3",expected,
+        "outer_diameter_mm",edit.Radius*2,"counterbore_diameter_mm",edit.BoreRadius*2,"bounds_mm",bounds);
+    }
+
+    Operation ApplyTowerSlot(TowerSlotEdit edit,Dictionary<string,object> row) {
+      var before=edit.ToolBounds;
+      // TFlexAPI3D.xml: Block.ZSize, TransformationGroupBase.AddMoveTransf.
+      // Symmetric Z dimension is a half-length. Keep the top of the cutter stationary.
+      edit.Tool.ZSize=new Parameter((before[5]-edit.Floor)/2);
+      edit.Tool.Transformations.AddBaseTransfGroup().AddMoveTransf(TransformationCoordinate.Z,
+        new Parameter((edit.Floor-before[2])/2));
+      RequireTowerSlot(edit.Document.ApplyChanges(true).ToString()=="OK","REGENERATION_FAILED");
+      VerifyTowerSlotEdit(edit,row,false);
+      Record(row);
+      return edit.Cut;
+    }
+
+    void VerifyTowerSlotEdit(TowerSlotEdit edit,Dictionary<string,object> row,bool committed) {
+      double sourceVolume,toolVolume;
+      var moved=PocketDepthSolid(edit.Document,edit.Tool,out toolVolume);
+      var expected=(double[])edit.ToolBounds.Clone();
+      expected[2]=edit.Floor;
+      RequireTowerSlot(edit.OperationIds.SequenceEqual(TowerSlotOperationIds(edit.Document))&&
+        edit.Cut.FirstOperands[0].Operation.ObjectId.Equals(edit.Source.ObjectId)&&
+        edit.Cut.SecondOperands[0].Operation.ObjectId.Equals(edit.Tool.ObjectId)&&
+        PocketDepthSame(PocketDepthSolid(edit.Document,edit.Source,out sourceVolume),edit.Bounds)&&
+        PocketDepthNear(sourceVolume,edit.SourceVolume)&&PocketDepthSame(moved,expected),"SOURCE_OR_CUTTER_IDENTITY_CHANGED");
+      var evidence=(Dictionary<string,object>)row["tower_slot_evidence"];
+      evidence["after"]=VerifyTowerSlot(edit,edit.Floor);
+      evidence[committed?"verified":"verified_before_commit"]=true;
+    }
+  }
+}

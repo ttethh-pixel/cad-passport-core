@@ -200,6 +200,17 @@ export const operations = [
     ['Собственная тестовая деталь и исследовательский режим. Заготовка — прямоугольная плита с одним глухим карманом и раздельными сквозными отверстиями по мировой Z.',
       'Новый контур должен целиком помещаться в плите с зазором от соседних вырезов. Пример ошибки: передать координаты на виде вместо измеренного центра модели.',
       'Размерные привязки к параметрическому эскизу, локальной системе, резьбе или чертежу требуют отдельной проверки.']),
+  operation('test_resize_tower_slot','Изменить глубину паза на цилиндрической стойке','test',
+    'Поднять или опустить дно поперечного паза вокруг соосной расточки, изменив исходный блочный резец в последнем вычитании.',
+    {target_ref:{...operationReference,description:'Свежая ссылка на последнее вычитание паза в закреплённой детали.'},
+      tool_ref:{...operationReference,description:'Свежая ссылка на прямоугольный блочный резец этого вычитания.'},
+      expected_floor_z_mm:{type:'number',description:'Измеренная текущая мировая координата Z дна, мм.'},
+      depth_mm:positive('Новая глубина паза от верхнего торца вдоль мировой Z, мм.')},
+    ['target_ref','tool_ref','expected_floor_z_mm','depth_mm'],[{args:{
+      target_ref:{document_id:'fixture',revision:9,kind:'operation',id:4},
+      tool_ref:{document_id:'fixture',revision:9,kind:'operation',id:3},expected_floor_z_mm:70,depth_mm:25}}],
+    ['TFlex.Model.Model3D.Block.ZSize','TFlex.Model.Model3D.BooleanOperation.SecondOperands','TFlex.Model.Document.ApplyChanges(Boolean)'],
+    ['Исследовательский режим. Паз по центру X пересекает обе стороны кольцевого участка вдоль Y. Дно остаётся выше ступени расточки.']),
   operation('test_resize_pocket_depth','Изменить глубину глухого кармана','test',
     'Отредактировать глубину существующего прямоугольного кармана в плите с мировой осью Z, сохранив вычитание и соседние отверстия.',
     {target_ref:{...operationReference,description:'Свежая ссылка на единственный итоговый Subtract.'},
@@ -340,7 +351,7 @@ for(const id of ['create_sheet_metal_stock','bend_sheet_metal','create_parametri
 operations.find(o=>o.id==='test_move_pattern_cutter').status='experimental_unverified';
 operations.find(o=>o.id==='test_resize_through_bore').status='experimental_unverified';
 operations.find(o=>o.id==='test_move_plate_bore').status='experimental_unverified';
-operations.find(o=>o.id==='test_resize_pocket_depth').status='experimental_unverified';
+for(const id of ['test_resize_pocket_depth','test_resize_tower_slot'])operations.find(o=>o.id===id).status='experimental_unverified';
 operations.find(o=>o.id==='test_resize_fillet').status='experimental_unverified';
 const subsequentSheet=operation('add_subsequent_drawing_sheet','Добавить учебный последующий лист','test',
   'Создать один пустой лист со штатной форматкой последующих листов в текущем собственном тестовом документе.',

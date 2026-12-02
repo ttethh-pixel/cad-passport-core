@@ -57,6 +57,7 @@
     <Compile Include="Engineering.DrawingDiameterPlacement.cs" />
     <Compile Include="Engineering.ScaledDrawingReflow.cs" />
     <Compile Include="Engineering.PocketDepth.cs" />
+    <Compile Include="Engineering.TowerSlot.cs" />
     <Compile Include="Engineering.LinearBoreArray.cs" />
     <Compile Include="Engineering.ParametricPlate.cs" />
     <Compile Include="Engineering.SheetMetal.cs" />

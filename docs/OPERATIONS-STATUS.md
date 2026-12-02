@@ -2,7 +2,7 @@
 
 Этот файл сформирован из [mcp/catalog.mjs](../mcp/catalog.mjs) командой `node scripts/render-operation-catalog.mjs`.
 
-В каталоге **68 операций** для `tflex_run`, включая управление документами, аннотации и экспериментальные действия. У каждой операции свои условия доступа. Ограничения, допустимые аргументы и диагностические отказы приведены в [подробном справочнике](OPERATIONS.md).
+В каталоге **69 операций** для `tflex_run`, включая управление документами, аннотации и экспериментальные действия. У каждой операции свои условия доступа. Ограничения, допустимые аргументы и диагностические отказы приведены в [подробном справочнике](OPERATIONS.md).
 
 Статус разработки указан в таблице. Испытанные режимы с именной приёмкой на текущей сборке возвращаются в `acceptance.verified_modes`. Для `experimental_unverified` требуется явно включённый исследовательский режим.
 
@@ -39,6 +39,7 @@
 | test_move_pattern_cutter | Переместить резец учебного массива | solid | experimental_unverified |
 | test_resize_through_bore | Изменить отверстие учебной детали | solid | experimental_unverified |
 | test_move_plate_bore | Переместить сквозное отверстие в плите | solid | experimental_unverified |
+| test_resize_tower_slot | Изменить глубину паза на цилиндрической стойке | solid | experimental_unverified |
 | test_resize_pocket_depth | Изменить глубину глухого кармана | solid | experimental_unverified |
 | test_resize_fillet | Изменить учебное скругление | solid | experimental_unverified |
 | create_block | Создать блок или куб | solid | implemented_unverified |

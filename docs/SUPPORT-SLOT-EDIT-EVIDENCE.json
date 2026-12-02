@@ -1,0 +1,474 @@
+{
+  "version": 1,
+  "status": "passed_native_edit_and_drawing",
+  "checked_utc": "2026-12-02T00:46:06.083Z",
+  "tflex_version": "17.1.33.0",
+  "bridge_sha256": "7e636a5c78adf53607e165af1a7a558e6f55f18d017a9773ed48bb0322e25a5c",
+  "archival_source": {
+    "drawing_id": "787ac86e-d177-4df8-bd02-e551de889675",
+    "sha256": "167229616d34c92a5bbaefbc0fd84db6065ca93937c58b4a8cd92e9bce123fbb",
+    "reference": "The archival raster and historical construction dimensions were used as the reference; no new end-to-end model call."
+  },
+  "native": {
+    "before": {
+      "floor_z_mm": 70,
+      "floor_faces": 2,
+      "volume_mm3": 367618.3511211087,
+      "expected_volume_mm3": 367618.35112110863,
+      "outer_diameter_mm": 60,
+      "counterbore_diameter_mm": 30,
+      "bounds_mm": [
+        -60,
+        -35,
+        0,
+        60,
+        35,
+        100
+      ]
+    },
+    "verified": true,
+    "source_operation_id": "0x30000007",
+    "cutter_operation_id": "0xD3000007",
+    "result_operation_id": "0x30000008",
+    "operation_ids": [
+      "0x2A000001",
+      "0x2A000002",
+      "0x30000001",
+      "0x30000002",
+      "0x30000003",
+      "0x30000004",
+      "0x30000005",
+      "0x30000006",
+      "0x30000007",
+      "0x30000008",
+      "0xD3000001",
+      "0xD3000002",
+      "0xD3000003",
+      "0xD3000004",
+      "0xD3000005",
+      "0xD3000006",
+      "0xD3000007"
+    ],
+    "after": {
+      "floor_z_mm": 75,
+      "floor_faces": 2,
+      "volume_mm3": 370745.3892156815,
+      "expected_volume_mm3": 370745.38921568135,
+      "outer_diameter_mm": 60,
+      "counterbore_diameter_mm": 30,
+      "bounds_mm": [
+        -60,
+        -35,
+        0,
+        60,
+        35,
+        100
+      ]
+    },
+    "verified_before_commit": true
+  },
+  "wrong_floor_rejected": "TOWER_SLOT_FLOOR_OR_TOP_MISMATCH",
+  "before": {
+    "bounds_mm": [
+      [
+        -60,
+        -35,
+        0
+      ],
+      [
+        60,
+        35,
+        100
+      ]
+    ],
+    "body_count": 1,
+    "volume_mm3": 367618.35112110875,
+    "floor_bounds_mm": [
+      [
+        [
+          -10,
+          11.180339887498949,
+          70
+        ],
+        [
+          10,
+          30,
+          70
+        ]
+      ],
+      [
+        [
+          -10,
+          -30,
+          70
+        ],
+        [
+          10,
+          -11.180339887498949,
+          70
+        ]
+      ]
+    ],
+    "ribs": [
+      {
+        "normal": [
+          -0.957826,
+          0,
+          0.287348
+        ],
+        "min_mm": [
+          -45,
+          -5,
+          30
+        ],
+        "max_mm": [
+          -30,
+          5,
+          80
+        ]
+      },
+      {
+        "normal": [
+          0.957826,
+          0,
+          0.287348
+        ],
+        "min_mm": [
+          30,
+          -5,
+          30
+        ],
+        "max_mm": [
+          45,
+          5,
+          80
+        ]
+      }
+    ],
+    "cylinders": [
+      {
+        "diameter_mm": 15,
+        "axis_mm": [
+          0,
+          0,
+          50
+        ],
+        "z_mm": [
+          0,
+          49.99999999999999
+        ]
+      },
+      {
+        "diameter_mm": 30,
+        "axis_mm": [
+          0,
+          0,
+          75.5
+        ],
+        "z_mm": [
+          49.99999999999999,
+          100
+        ]
+      }
+    ],
+    "grb_sha256": "f25c3ac388bb3c30736007abe7c8ede8ecb5d1beeaa97a9b8c75d5395fc191a9"
+  },
+  "after": {
+    "bounds_mm": [
+      [
+        -60,
+        -35,
+        0
+      ],
+      [
+        60,
+        35,
+        100
+      ]
+    ],
+    "body_count": 1,
+    "volume_mm3": 370745.38921568147,
+    "floor_bounds_mm": [
+      [
+        [
+          -10,
+          11.180339887498949,
+          75
+        ],
+        [
+          10,
+          30,
+          75
+        ]
+      ],
+      [
+        [
+          -10,
+          -30,
+          75
+        ],
+        [
+          10,
+          -11.180339887498949,
+          75
+        ]
+      ]
+    ],
+    "ribs": [
+      {
+        "normal": [
+          -0.957826,
+          0,
+          0.287348
+        ],
+        "min_mm": [
+          -45,
+          -5,
+          30
+        ],
+        "max_mm": [
+          -30,
+          5,
+          80
+        ]
+      },
+      {
+        "normal": [
+          0.957826,
+          0,
+          0.287348
+        ],
+        "min_mm": [
+          30,
+          -5,
+          30
+        ],
+        "max_mm": [
+          45,
+          5,
+          80
+        ]
+      }
+    ],
+    "cylinders": [
+      {
+        "diameter_mm": 15,
+        "axis_mm": [
+          0,
+          0,
+          50
+        ],
+        "z_mm": [
+          0,
+          49.99999999999999
+        ]
+      },
+      {
+        "diameter_mm": 30,
+        "axis_mm": [
+          0,
+          0,
+          75.5
+        ],
+        "z_mm": [
+          49.99999999999999,
+          100
+        ]
+      }
+    ],
+    "grb_sha256": "b436ab6c02b875a8dc31cd822d2c0e6479b53486b3105e0390535fbbcc27d14d"
+  },
+  "reopened": {
+    "bounds_mm": [
+      [
+        -60,
+        -35,
+        0
+      ],
+      [
+        60,
+        35,
+        100
+      ]
+    ],
+    "body_count": 1,
+    "volume_mm3": 370745.38921568147,
+    "floor_bounds_mm": [
+      [
+        [
+          -10,
+          11.180339887498949,
+          75
+        ],
+        [
+          10,
+          30,
+          75
+        ]
+      ],
+      [
+        [
+          -10,
+          -30,
+          75
+        ],
+        [
+          10,
+          -11.180339887498949,
+          75
+        ]
+      ]
+    ],
+    "ribs": [
+      {
+        "normal": [
+          -0.957826,
+          0,
+          0.287348
+        ],
+        "min_mm": [
+          -45,
+          -5,
+          30
+        ],
+        "max_mm": [
+          -30,
+          5,
+          80
+        ]
+      },
+      {
+        "normal": [
+          0.957826,
+          0,
+          0.287348
+        ],
+        "min_mm": [
+          30,
+          -5,
+          30
+        ],
+        "max_mm": [
+          45,
+          5,
+          80
+        ]
+      }
+    ],
+    "cylinders": [
+      {
+        "diameter_mm": 15,
+        "axis_mm": [
+          0,
+          0,
+          50
+        ],
+        "z_mm": [
+          0,
+          49.99999999999999
+        ]
+      },
+      {
+        "diameter_mm": 30,
+        "axis_mm": [
+          0,
+          0,
+          75.5
+        ],
+        "z_mm": [
+          49.99999999999999,
+          100
+        ]
+      }
+    ]
+  },
+  "drawing": {
+    "scale": "1:2",
+    "views": [
+      {
+        "id": "0x77000001",
+        "role": "end_view",
+        "scale": 0.5
+      },
+      {
+        "id": "0x77000002",
+        "role": "section",
+        "scale": 0.5
+      },
+      {
+        "id": "0x77000003",
+        "role": "section",
+        "scale": 0.5
+      }
+    ],
+    "model_linked_contours": [
+      [
+        "section-primary",
+        "0x77000002",
+        32
+      ],
+      [
+        "slot-offset",
+        "0x77000003",
+        29
+      ]
+    ],
+    "dimensions_after_reopen": [
+      {
+        "id": "0x4000001",
+        "value": 20,
+        "prefix": "None",
+        "outline_ids": [
+          "0x300006B"
+        ]
+      },
+      {
+        "id": "0x4000002",
+        "value": 25,
+        "prefix": "None",
+        "outline_ids": [
+          "0x300006A"
+        ]
+      },
+      {
+        "id": "0x4000003",
+        "value": 15,
+        "prefix": "Diameter",
+        "outline_ids": [
+          "0x3000043",
+          "0x3000050"
+        ]
+      },
+      {
+        "id": "0x4000004",
+        "value": 30,
+        "prefix": "Diameter",
+        "outline_ids": [
+          "0x3000045",
+          "0x3000052"
+        ]
+      }
+    ],
+    "raster_sha256_before_and_after_reopen": "4f6c030e349a34d7a26f548b29192670e9a5808de3030f1f73619cf6402cb321",
+    "grb_sha256": "d9da10befe9a343461ad53e8ee3ab3b614bebcbdaf17caebafb212dc014b2854",
+    "reopened_pdf_sha256": "5e15a6e14587c4a803a84bb7e677ec43d2b6f1f951548c203371c764cfbbda20",
+    "contacts_after_reopen": [
+      {
+        "object_ids": [
+          "0x4000001",
+          "0x4000002"
+        ],
+        "shared_pixels": 4,
+        "kind": "nonlinear_overlap",
+        "bounds_mm": [
+          323,
+          109.6,
+          333,
+          122
+        ]
+      }
+    ],
+    "visual_check": "Both cuts show material hatching and empty cavities; Ø15, Ø30, 20, 25 and both cut labels remain readable."
+  },
+  "documents_closed": true
+}

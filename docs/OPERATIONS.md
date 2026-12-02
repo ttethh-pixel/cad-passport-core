@@ -2004,6 +2004,53 @@ Direction берётся из fixed plane.Geometry.Direction; угол в гра
 - TFlex.Model.Model3D.TransformationGroupBase.AddMoveTransf
 - TFlex.Model.Model3D.Geometry.BaseBody.ContainsPoint
 
+## test_resize_tower_slot — Изменить глубину паза на цилиндрической стойке
+
+Поднять или опустить дно поперечного паза вокруг соосной расточки, изменив исходный блочный резец в последнем вычитании.
+
+Статус **experimental_unverified**. Тип результата **solid**.
+
+### Параметры
+
+| Параметр | Тип / варианты | Обязателен в объекте | Значение |
+|---|---|---|---|
+| target_ref | object | да | Свежая ссылка на последнее вычитание паза в закреплённой детали. |
+| tool_ref | object | да | Свежая ссылка на прямоугольный блочный резец этого вычитания. |
+| expected_floor_z_mm | number | да | Измеренная текущая мировая координата Z дна, мм. |
+| depth_mm | number | да | Новая глубина паза от верхнего торца вдоль мировой Z, мм. |
+| expected | object | нет | Независимые ожидаемые метрики и абсолютные допуски. Объём/число solid-тел/size относятся к модели; length/area/min/max/origin — к явно измеренному результату. Пустой объект не подтверждает размеры. |
+
+### Примеры аргументов
+
+```json
+{
+  "target_ref": {
+    "document_id": "fixture",
+    "revision": 9,
+    "kind": "operation",
+    "id": 4
+  },
+  "tool_ref": {
+    "document_id": "fixture",
+    "revision": 9,
+    "kind": "operation",
+    "id": 3
+  },
+  "expected_floor_z_mm": 70,
+  "depth_mm": 25
+}
+```
+
+### Ограничения и ошибки
+
+- Исследовательский режим. Паз по центру X пересекает обе стороны кольцевого участка вдоль Y. Дно остаётся выше ступени расточки.
+
+### Источники API
+
+- TFlex.Model.Model3D.Block.ZSize
+- TFlex.Model.Model3D.BooleanOperation.SecondOperands
+- TFlex.Model.Document.ApplyChanges(Boolean)
+
 ## test_resize_pocket_depth — Изменить глубину глухого кармана
 
 Отредактировать глубину существующего прямоугольного кармана в плите с мировой осью Z, сохранив вычитание и соседние отверстия.

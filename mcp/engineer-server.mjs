@@ -316,6 +316,7 @@ async function connect(pid){
     connection.flangeDimensionLayoutDiagnostic=result.flange_dimension_layout_diagnostic===true;
     connection.testResizeThroughBoreCandidate=result.test_resize_through_bore_candidate===true;
     connection.testResizePlateBoreCandidate=result.test_resize_plate_bore_candidate===true;
+    connection.towerSlotCandidate=result.tower_slot_candidate===true;
     connection.testResizePocketDepthCandidate=result.test_resize_pocket_depth_candidate===true;
     connection.testMovePlateBoreCandidate=result.test_move_plate_bore_candidate===true;
     connection.sheetMetalCandidate=result.sheet_metal_candidate===true;
@@ -520,6 +521,8 @@ async function run(args,{verifiedSectionChamfer=false}={}){
     throw Error('BRIDGE_UPDATE_REQUIRED: installed bridge does not support changing an existing bore array');
   if(args.id==='test_move_plate_bore'&&!connection?.testMovePlateBoreCandidate)
     throw Error('BRIDGE_UPDATE_REQUIRED: installed bridge does not support existing bore moves');
+  if(args.id==='test_resize_tower_slot'&&(process.env.TFLEX_RESEARCH_MODE!=='1'||!connection?.towerSlotCandidate))
+    throw Error('TOWER_SLOT_REQUIRES_RESEARCH_MODE_AND_UPDATED_BRIDGE');
   if(args.id==='test_resize_pocket_depth'&&!connection?.testResizePocketDepthCandidate)
     throw Error('BRIDGE_UPDATE_REQUIRED: installed bridge does not support existing pocket depth edits');
   if(args.id==='test_resize_through_bore'){
