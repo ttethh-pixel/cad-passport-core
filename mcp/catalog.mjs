@@ -20,7 +20,7 @@ const operationReference = {...reference,properties:{
   document_id:reference.properties.document_id,revision:reference.properties.revision,
   kind:{type:'string',enum:['operation']},id:reference.properties.id
 }};
-const sheetReference = (kind, description) => ({
+const typedObjectReference = (kind, description) => ({
   ...operationReference,description,
   required:[...operationReference.required,...(kind==='face'?['body_index','face_index']:[])],
   properties:{...operationReference.properties,kind:{type:'string',enum:[kind]},
@@ -156,6 +156,25 @@ export const operations = [
     ['TFlex.Model.Model3D.LinearArrayOperation.Direction1Number','TFlex.Model.Model3D.LinearArrayOperation.Direction1Step',
       'TFlex.Model.Model3D.ArrayOperation.Operations','TFlex.Model.Model3D.ArrayOperation.IncludeBase','TFlex.Model.Model3D.ArrayOperation.Separated'],
     ['Исследовательский режим. После построения отдельно проверьте число тел и положения экземпляров.']),
+  operation('drill_side_blind_bore','Вырезать глухое отверстие от выбранной грани','test',
+    'Вырезать цилиндрическое глухое отверстие в существующем прямоугольном блоке по свежей ссылке на грань и мировому центру входа.',
+    {target_ref:{...operationReference,description:'Свежая ссылка на единственный итоговый Block.'},
+      face_ref:typedObjectReference('face','Свежая ссылка на плоскую наружную грань этого Block из tflex_list_faces.'),
+      entry_center_mm:{...vector,description:'Мировые координаты [X,Y,Z] центра входа на выбранной грани, мм.'},
+      diameter_mm:{type:'number',minimum:0.02,description:'Диаметр отверстия в мм, минимум 0.02 мм.'},
+      depth_mm:{type:'number',minimum:0.01,description:'Глубина от выбранной грани внутрь материала в мм, минимум 0.01 мм.'}},
+    ['target_ref','face_ref','entry_center_mm','diameter_mm','depth_mm'],[{args:{
+      target_ref:{document_id:'fixture',revision:12,kind:'operation',id:1},
+      face_ref:{document_id:'fixture',revision:12,kind:'face',id:1,body_index:0,face_index:0},
+      entry_center_mm:[20,0,6],diameter_mm:5,depth_mm:8}}],
+    ['TFlex.Model.Model3D.Cylinder.Diameter','TFlex.Model.Model3D.Cylinder.Height',
+      'TFlex.Model.Model3D.BooleanOperation.Function','TFlex.Model.Model3D.BooleanOperation.FirstOperands',
+      'TFlex.Model.Model3D.BooleanOperation.SecondOperands','TFlex.Model.Model3D.Geometry.ModelFace.Surface',
+      'TFlex.Model.Model3D.Geometry.BaseCylinderSurface.Axis','TFlex.Model.Model3D.Geometry.BasePlaneSurface.Plane',
+      'TFlex.Model.Model3D.Geometry.BaseBody.ContainsPoint'],
+    ['Исследовательская операция для единственного собственного активного документа с прямоугольным блоком вдоль глобальных осей.',
+      'Оставьте более 0.01 мм до края входной грани и противоположной стенки. Центр привязывается к отметке плоскости с допуском 0.001 мм.',
+      'Типичная ошибка — передать координаты проекции или противоположную грань. Для блока 60×40×10 от начала координат пример использует грань Y=0 и сверлит на 8 мм внутрь +Y. Вход, стенка и дно проверяются после вычитания.']),
   operation('test_edit_linear_bore_array','Изменить шаг и количество отверстий массива','test',
     'Изменить постоянные параметры исходного нераздельного линейного массива резцов. Нативное вычитание и исходный цилиндр сохраняются.',
     {target_ref:{...operationReference,description:'Свежая ссылка на единственное итоговое вычитание массива из плиты.'},
@@ -236,17 +255,17 @@ export const operations = [
   operation('create_polygon_profile','Создать многоугольный профиль','sketch','Создать замкнутый профиль из прямых отрезков на Top.',{name,points_mm:{type:'array',minItems:3,maxItems:200,items:{type:'array',minItems:2,maxItems:2,items:{type:'number'}},description:'Последовательные вершины [X,Y], мм; последняя соединяется с первой.'}},['points_mm'],[{args:{points_mm:[[0,0],[10,0],[0,10]]}}],['TFlex.Model.Model2D.PolylineOutline','TFlex.Model.Model2D.PolylineGeometry','TFlex.Model.Model3D.AreaProfile'],['Простой контур без самопересечений; только прямые отрезки.']),
   operation('create_sheet_metal_stock','Создать листовую заготовку','test',
     'Построить нативное тело SheetMetalPart из замкнутого плоского профиля.',
-    {name,profile_ref:sheetReference('profile','Свежая ссылка на профиль замкнутого контура заготовки.'),
+    {name,profile_ref:typedObjectReference('profile','Свежая ссылка на профиль замкнутого контура заготовки.'),
       thickness_mm:positive('Постоянная толщина плоского листа, мм.')},
     ['profile_ref','thickness_mm'],[{args:{profile_ref:sheetExample('profile',5),thickness_mm:1.5}}],
     ['TFlex.Model.Model3D.SheetMetalPart.Profiles','TFlex.Model.Model3D.SheetMetalPart.Thickness'],
     ['Исследовательский режим и отдельная собственная модель.']),
   operation('bend_sheet_metal','Согнуть лист по двум точкам','test',
     'Нативная гибка по оси из двух узлов на выбранной плоской грани.',
-    {name,target_ref:sheetReference('operation','Свежая ссылка на единственное листовое тело.'),
-      face_ref:sheetReference('face','Свежая ссылка на плоскую грань того же листового тела.'),
-      first_node_ref:sheetReference('node','Первый нативный 3D-узел на оси гиба.'),
-      second_node_ref:sheetReference('node','Второй нативный 3D-узел на оси гиба.'),
+    {name,target_ref:typedObjectReference('operation','Свежая ссылка на единственное листовое тело.'),
+      face_ref:typedObjectReference('face','Свежая ссылка на плоскую грань того же листового тела.'),
+      first_node_ref:typedObjectReference('node','Первый нативный 3D-узел на оси гиба.'),
+      second_node_ref:typedObjectReference('node','Второй нативный 3D-узел на оси гиба.'),
       angle_deg:{...positive('Величина угла гиба в градусах, строго меньше 180.'),exclusiveMaximum:180},
       radius_mm:positive('Внутренний радиус сгиба, мм.'),k_factor:sheetFactor,
       reverse_angle:{type:'boolean',description:'Инвертировать направление гиба относительно выбранной грани.'}},
@@ -346,8 +365,10 @@ transform.construction_patterns.find(pattern=>pattern.id==='vertical_triangular_
 operations.find(o=>o.id==='create_spiral').status='experimental_unverified';
 operations.find(o=>o.id==='test_resize_cylinder').status='experimental_unverified';
 operations.find(o=>o.id==='linear_array').status='experimental_unverified';
-for(const id of ['create_sheet_metal_stock','bend_sheet_metal','create_parametric_plate_profile','test_edit_parametric_plate_width','test_edit_linear_bore_array'])
+for(const id of ['create_sheet_metal_stock','bend_sheet_metal','create_parametric_plate_profile','test_edit_parametric_plate_width','test_edit_linear_bore_array','drill_side_blind_bore'])
   operations.find(o=>o.id===id).status='experimental_unverified';
+operations.find(o=>o.id==='drill_side_blind_bore').result.side_blind_bore_evidence=
+  'До и после фиксации: ось и диаметр стенки, положение плоского дна, точки пустоты и материала, габариты, число тел и измеренный съём объёма.';
 operations.find(o=>o.id==='test_move_pattern_cutter').status='experimental_unverified';
 operations.find(o=>o.id==='test_resize_through_bore').status='experimental_unverified';
 operations.find(o=>o.id==='test_move_plate_bore').status='experimental_unverified';

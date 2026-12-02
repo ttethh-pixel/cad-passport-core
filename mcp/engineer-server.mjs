@@ -323,6 +323,7 @@ async function connect(pid){
     connection.stepExchangeCandidate=result.step_exchange_candidate===true;
     connection.parametricPlateCandidate=result.parametric_plate_candidate===true;
     connection.testEditLinearBoreArrayCandidate=result.test_edit_linear_bore_array_candidate===true;
+    connection.drillSideBlindBoreCandidate=result.drill_side_blind_bore_candidate===true;
     connection.bridgeLoadedPath=result.versions?.bridge_loaded_path;
     try{configureDocsFromConnect(result);}catch{/* Documentation setup cannot fail a native connect. */}
     return result;
@@ -519,6 +520,8 @@ async function run(args,{verifiedSectionChamfer=false}={}){
     throw Error('PARAMETRIC_PLATE_REQUIRES_RESEARCH_MODE_AND_UPDATED_BRIDGE');
   if(args.id==='test_edit_linear_bore_array'&&!connection?.testEditLinearBoreArrayCandidate)
     throw Error('BRIDGE_UPDATE_REQUIRED: installed bridge does not support changing an existing bore array');
+  if(args.id==='drill_side_blind_bore'&&!connection?.drillSideBlindBoreCandidate)
+    throw Error('BRIDGE_UPDATE_REQUIRED: installed bridge does not support side blind bores');
   if(args.id==='test_move_plate_bore'&&!connection?.testMovePlateBoreCandidate)
     throw Error('BRIDGE_UPDATE_REQUIRED: installed bridge does not support existing bore moves');
   if(args.id==='test_resize_tower_slot'&&(process.env.TFLEX_RESEARCH_MODE!=='1'||!connection?.towerSlotCandidate))

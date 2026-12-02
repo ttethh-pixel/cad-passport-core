@@ -1794,6 +1794,69 @@ Direction берётся из fixed plane.Geometry.Direction; угол в гра
 - TFlex.Model.Model3D.ArrayOperation.IncludeBase
 - TFlex.Model.Model3D.ArrayOperation.Separated
 
+## drill_side_blind_bore — Вырезать глухое отверстие от выбранной грани
+
+Вырезать цилиндрическое глухое отверстие в существующем прямоугольном блоке по свежей ссылке на грань и мировому центру входа.
+
+Статус **experimental_unverified**. Тип результата **solid**.
+
+### Параметры
+
+| Параметр | Тип / варианты | Обязателен в объекте | Значение |
+|---|---|---|---|
+| target_ref | object | да | Свежая ссылка на единственный итоговый Block. |
+| face_ref | object | да | Свежая ссылка на плоскую наружную грань этого Block из tflex_list_faces. |
+| entry_center_mm | array | да | Мировые координаты [X,Y,Z] центра входа на выбранной грани, мм. |
+| diameter_mm | number | да | Диаметр отверстия в мм, минимум 0.02 мм. |
+| depth_mm | number | да | Глубина от выбранной грани внутрь материала в мм, минимум 0.01 мм. |
+| expected | object | нет | Независимые ожидаемые метрики и абсолютные допуски. Объём/число solid-тел/size относятся к модели; length/area/min/max/origin — к явно измеренному результату. Пустой объект не подтверждает размеры. |
+
+### Примеры аргументов
+
+```json
+{
+  "target_ref": {
+    "document_id": "fixture",
+    "revision": 12,
+    "kind": "operation",
+    "id": 1
+  },
+  "face_ref": {
+    "document_id": "fixture",
+    "revision": 12,
+    "kind": "face",
+    "id": 1,
+    "body_index": 0,
+    "face_index": 0
+  },
+  "entry_center_mm": [
+    20,
+    0,
+    6
+  ],
+  "diameter_mm": 5,
+  "depth_mm": 8
+}
+```
+
+### Ограничения и ошибки
+
+- Исследовательская операция для единственного собственного активного документа с прямоугольным блоком вдоль глобальных осей.
+- Оставьте более 0.01 мм до края входной грани и противоположной стенки. Центр привязывается к отметке плоскости с допуском 0.001 мм.
+- Типичная ошибка — передать координаты проекции или противоположную грань. Для блока 60×40×10 от начала координат пример использует грань Y=0 и сверлит на 8 мм внутрь +Y. Вход, стенка и дно проверяются после вычитания.
+
+### Источники API
+
+- TFlex.Model.Model3D.Cylinder.Diameter
+- TFlex.Model.Model3D.Cylinder.Height
+- TFlex.Model.Model3D.BooleanOperation.Function
+- TFlex.Model.Model3D.BooleanOperation.FirstOperands
+- TFlex.Model.Model3D.BooleanOperation.SecondOperands
+- TFlex.Model.Model3D.Geometry.ModelFace.Surface
+- TFlex.Model.Model3D.Geometry.BaseCylinderSurface.Axis
+- TFlex.Model.Model3D.Geometry.BasePlaneSurface.Plane
+- TFlex.Model.Model3D.Geometry.BaseBody.ContainsPoint
+
 ## test_edit_linear_bore_array — Изменить шаг и количество отверстий массива
 
 Изменить постоянные параметры исходного нераздельного линейного массива резцов. Нативное вычитание и исходный цилиндр сохраняются.

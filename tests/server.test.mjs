@@ -26,7 +26,7 @@ async function fixture(t, timeout = 1000) {
         res.writeHead(409); res.end(JSON.stringify({ error: 'SESSION_BUSY' })); return;
       }
       state.owner = args.session_id;
-      result = { status: 'succeeded', pid: process.pid, instance_id: state.connectInstanceId ?? 'test-instance', session_id: state.owner, documents: [], versions: state.versions, drawing_annotations_version: state.drawingAnnotationsVersion, drawing_end_diameter_candidate: state.drawingEndDiameterCandidate, test_resize_through_bore_candidate: state.testResizeThroughBoreCandidate, test_resize_plate_bore_candidate: state.testResizePlateBoreCandidate, technical_annotations_inspection_candidate: state.technicalAnnotationsInspectionCandidate, roughness_absolute_candidate:state.roughnessAbsoluteCandidate, subsequent_drawing_sheet_candidate:state.subsequentDrawingSheetCandidate, flange_dimension_layout_diagnostic: state.flangeDimensionLayoutDiagnostic };
+      result = { status: 'succeeded', pid: process.pid, instance_id: state.connectInstanceId ?? 'test-instance', session_id: state.owner, documents: [], versions: state.versions, drawing_annotations_version: state.drawingAnnotationsVersion, drawing_end_diameter_candidate: state.drawingEndDiameterCandidate, test_resize_through_bore_candidate: state.testResizeThroughBoreCandidate, test_resize_plate_bore_candidate: state.testResizePlateBoreCandidate, drill_side_blind_bore_candidate: state.drillSideBlindBoreCandidate, technical_annotations_inspection_candidate: state.technicalAnnotationsInspectionCandidate, roughness_absolute_candidate:state.roughnessAbsoluteCandidate, subsequent_drawing_sheet_candidate:state.subsequentDrawingSheetCandidate, flange_dimension_layout_diagnostic: state.flangeDimensionLayoutDiagnostic };
     } else if (args.action === 'disconnect') {
       state.owner = null; result = { status: 'succeeded' };
     } else if (args.action === 'run' && args.id !== 'create_document' &&
@@ -665,6 +665,37 @@ test('experimental A4 shaft sheets require drawing annotations version 15 before
   assert.equal((await client.tool('tflex_run', request)).status, 'succeeded');
   assert.deepEqual(f.state.requests.find(row => row.operation_id === request.operation_id).args,
     {...args, side_position_mm: [105, 110], end_position_mm: [105, 205]});
+  assert.equal(f.state.mutations, 1);
+});
+
+test('side blind bore requires a fresh typed face, research mode and bridge support', async t => {
+  const f = await fixture(t);
+  const target_ref = { document_id: 'doc-1', revision: 0, kind: 'operation', id: 10 };
+  const face_ref = { ...target_ref, kind: 'face', body_index: 0, face_index: 1 };
+  const request = { id: 'drill_side_blind_bore', operation_id: randomUUID(),
+    document_id: 'doc-1', expected_revision: 0,
+    args: { target_ref, face_ref, entry_center_mm: [20, 0, 6], diameter_mm: 5, depth_mm: 8 } };
+
+  const normal = await f.create({ TFLEX_RESEARCH_MODE: '0' });
+  f.state.drillSideBlindBoreCandidate = true;
+  await normal.tool('tflex_connect', { process_id: process.pid });
+  await assert.rejects(normal.tool('tflex_run', request), /RESEARCH_MODE_REQUIRED/);
+  await normal.tool('tflex_disconnect');
+
+  const research = await f.create({ TFLEX_RESEARCH_MODE: '1' });
+  f.state.drillSideBlindBoreCandidate = false;
+  await research.tool('tflex_connect', { process_id: process.pid });
+  await assert.rejects(research.tool('tflex_run', request), /BRIDGE_UPDATE_REQUIRED/);
+  await research.tool('tflex_disconnect');
+
+  f.state.drillSideBlindBoreCandidate = true;
+  await research.tool('tflex_connect', { process_id: process.pid });
+  await assert.rejects(research.tool('tflex_run', {
+    ...request, args: { ...request.args, face_ref: { ...face_ref, kind: 'edge' } },
+  }), /face_ref.kind/);
+  assert.equal(f.state.mutations, 0);
+  assert.equal((await research.tool('tflex_run', request)).status, 'succeeded');
+  assert.deepEqual(f.state.requests.find(row => row.operation_id === request.operation_id).args, request.args);
   assert.equal(f.state.mutations, 1);
 });
 

@@ -18,7 +18,7 @@ namespace TflexCodexBridge {
     case "create_block":case "create_cylinder":case "create_cone":case "create_sphere":case "create_torus":
     case "test_resize_cylinder":case "test_resize_fillet":case "transform_operation":
     case "extrude":case "extrude_curve_surface":case "revolve_profile":case "sweep_profile":case "loft_profiles":case "create_spiral":
-    case "boolean":case "hole":case "fillet_edges":case "chamfer_edges":case "shell_body":case "cut_by_plane":case "taper_face":
+    case "boolean":case "hole":case "drill_side_blind_bore":case "fillet_edges":case "chamfer_edges":case "shell_body":case "cut_by_plane":case "taper_face":
     case "linear_array":case "mirror_operation":case "create_polyline_path":case "create_node":case "create_points_lcs":
      return false;
     default:return true;

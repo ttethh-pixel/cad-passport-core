@@ -1,0 +1,325 @@
+{
+  "version": 1,
+  "scope": "Two owned rectangular blocks, visible T-FLEX 17 through native MCP, no model requests. No parametric attachment or skewed faces.",
+  "lifecycle": {
+    "status": "passed",
+    "instances": [
+      {
+        "spec": {
+          "name": "side-y",
+          "axis": 1,
+          "sign": 1,
+          "min": [
+            0,
+            0,
+            0
+          ],
+          "max": [
+            60,
+            40,
+            10
+          ],
+          "entry": [
+            20,
+            0,
+            6
+          ],
+          "diameter": 5,
+          "depth": 8
+        },
+        "rejected": [
+          {
+            "uuid": "8bd206f9-cfdc-4aa9-a4c7-d5ca124df0cf",
+            "error": "SIDE_BLIND_BORE_CENTER_NOT_ON_SELECTED_FACE"
+          },
+          {
+            "uuid": "704aef03-aa73-4a49-bdb1-d236bbd03e2e",
+            "error": "STALE_REFERENCE: refresh context"
+          },
+          {
+            "uuid": "cefbdc54-df90-4d39-978f-26e303855bdf",
+            "error": "SIDE_BLIND_BORE_BORE_EXCEEDS_FACE_OR_BLIND_CLEARANCE"
+          }
+        ],
+        "uuid": "36dc62f9-a19f-42fb-85c7-91eeb43c9883",
+        "native_ms": 68,
+        "artifact_sha256": "cf29905148b1015ddbef3288a28e40878d86925d6d9536399c2375e689cd25ee",
+        "floor_center_mm": [
+          20,
+          8,
+          6
+        ],
+        "reopened": {
+          "measurement": {
+            "units": "mm",
+            "volume_units": "mm3",
+            "body_count": 1,
+            "volume_mm3": 23842.92036732051,
+            "min_mm": [
+              0,
+              0,
+              0
+            ],
+            "max_mm": [
+              60,
+              40,
+              10
+            ],
+            "size_mm": [
+              60,
+              40,
+              10
+            ],
+            "valid": true,
+            "geometry_diagnostics": [],
+            "scope": "model",
+            "result_kind": "solid",
+            "selection": "top_level_operations"
+          },
+          "floor": {
+            "ref": {
+              "document_id": "37ade4cf-9c1a-49a2-b070-7991815718df",
+              "revision": 0,
+              "kind": "face",
+              "id": 805306369,
+              "body_index": 0,
+              "face_index": 6
+            },
+            "surface_type": "PlaneSurface",
+            "min_mm": [
+              17.5,
+              8,
+              3.5
+            ],
+            "max_mm": [
+              22.5,
+              8,
+              8.5
+            ],
+            "size_mm": [
+              5,
+              0,
+              5
+            ],
+            "bounds_valid": true,
+            "plane_normal": [
+              0,
+              1,
+              -6.123233995736766e-17
+            ],
+            "plane_origin_mm": [
+              20,
+              8,
+              6
+            ],
+            "planar_void_axis": 1,
+            "planar_void_side": -1
+          },
+          "cylinder": {
+            "ref": {
+              "document_id": "37ade4cf-9c1a-49a2-b070-7991815718df",
+              "revision": 0,
+              "kind": "face",
+              "id": 805306369,
+              "body_index": 0,
+              "face_index": 7
+            },
+            "surface_type": "CylinderSurface",
+            "min_mm": [
+              17.5,
+              0,
+              3.5
+            ],
+            "max_mm": [
+              22.5,
+              8,
+              8.5
+            ],
+            "size_mm": [
+              5,
+              8,
+              5
+            ],
+            "bounds_valid": true,
+            "cylinder_diameter_mm": 5,
+            "cylinder_axis": [
+              0,
+              -1,
+              6.123233995736766e-17
+            ],
+            "cylinder_axis_origin_mm": [
+              20,
+              3.5,
+              6
+            ]
+          },
+          "operation_id": 805306369
+        }
+      },
+      {
+        "spec": {
+          "name": "side-x",
+          "axis": 0,
+          "sign": -1,
+          "min": [
+            -20,
+            -13,
+            5
+          ],
+          "max": [
+            42,
+            27,
+            17
+          ],
+          "entry": [
+            42,
+            8,
+            11
+          ],
+          "diameter": 6,
+          "depth": 11
+        },
+        "rejected": [
+          {
+            "uuid": "35125e21-ebd3-4e85-a322-9e8483ce664c",
+            "error": "SIDE_BLIND_BORE_CENTER_NOT_ON_SELECTED_FACE"
+          },
+          {
+            "uuid": "ea0c3d04-af81-4f33-8392-8bbc9752edc9",
+            "error": "STALE_REFERENCE: refresh context"
+          },
+          {
+            "uuid": "861fe255-2aa9-43dd-9b3c-142812394187",
+            "error": "SIDE_BLIND_BORE_BORE_EXCEEDS_FACE_OR_BLIND_CLEARANCE"
+          }
+        ],
+        "uuid": "24e63fa7-e82f-4165-9d46-77c5eed3ef37",
+        "native_ms": 42,
+        "artifact_sha256": "23b9c8acec758776faa6dc108272da20467276eb0d72da8d6898e649220198c9",
+        "floor_center_mm": [
+          30.999999999999993,
+          8,
+          11
+        ],
+        "reopened": {
+          "measurement": {
+            "units": "mm",
+            "volume_units": "mm3",
+            "body_count": 1,
+            "volume_mm3": 29448.982327294612,
+            "min_mm": [
+              -20,
+              -13.000000000000002,
+              4.999999999999999
+            ],
+            "max_mm": [
+              41.99999999999999,
+              27,
+              17
+            ],
+            "size_mm": [
+              61.99999999999999,
+              40,
+              12
+            ],
+            "valid": true,
+            "geometry_diagnostics": [],
+            "scope": "model",
+            "result_kind": "solid",
+            "selection": "top_level_operations"
+          },
+          "floor": {
+            "ref": {
+              "document_id": "feaab011-f9db-473d-9d93-d9475cd01ae4",
+              "revision": 0,
+              "kind": "face",
+              "id": 805306369,
+              "body_index": 0,
+              "face_index": 6
+            },
+            "surface_type": "PlaneSurface",
+            "min_mm": [
+              30.999999999999993,
+              5,
+              8
+            ],
+            "max_mm": [
+              30.999999999999993,
+              11,
+              13.999999999999998
+            ],
+            "size_mm": [
+              0,
+              6,
+              5.999999999999998
+            ],
+            "bounds_valid": true,
+            "plane_normal": [
+              -1,
+              0,
+              -6.123233995736766e-17
+            ],
+            "plane_origin_mm": [
+              30.999999999999993,
+              8,
+              11
+            ],
+            "planar_void_axis": 0,
+            "planar_void_side": 1
+          },
+          "cylinder": {
+            "ref": {
+              "document_id": "feaab011-f9db-473d-9d93-d9475cd01ae4",
+              "revision": 0,
+              "kind": "face",
+              "id": 805306369,
+              "body_index": 0,
+              "face_index": 7
+            },
+            "surface_type": "CylinderSurface",
+            "min_mm": [
+              30.999999999999993,
+              5,
+              8
+            ],
+            "max_mm": [
+              41.99999999999999,
+              11,
+              13.999999999999998
+            ],
+            "size_mm": [
+              11,
+              6,
+              5.999999999999998
+            ],
+            "bounds_valid": true,
+            "cylinder_diameter_mm": 6,
+            "cylinder_axis": [
+              1,
+              0,
+              6.123233995736766e-17
+            ],
+            "cylinder_axis_origin_mm": [
+              36.99999999999999,
+              8,
+              11
+            ]
+          },
+          "operation_id": 805306369
+        }
+      }
+    ],
+    "instance_id": "8820-639317834584951604",
+    "cleanup": "document_saved_closed",
+    "bridge": {
+      "tflex_version": "17.1.33.0",
+      "bridge_version": "0.2.0.0",
+      "bridge_sha256": "998AB6E17A1053EB491F6128BA7CF035645E7A1A8F457D04F1B67DBB3B043CE7",
+      "bridge_loaded_path": "G:\\ai\\tflex-chat\\test-artifacts\\drawing-general-20261129\\cad-layout32\\Program\\TflexAssistantBridge.dll",
+      "api_version": "17.1.33.0",
+      "api3d_version": "17.1.33.0",
+      "diagnostic_events_enabled": false
+    },
+    "pending_uuid": null
+  }
+}

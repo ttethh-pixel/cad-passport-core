@@ -102,7 +102,7 @@ namespace TflexCodexBridge {
         if(S(a,"secret")!=Secret||S(a,"instance_id")!=Instance)throw new InvalidOperationException("INSTANCE_MISMATCH");
         if(owner!=null&&owner!=S(a,"session_id"))throw new InvalidOperationException("SESSION_BUSY");
         owner=S(a,"session_id");if(String.IsNullOrEmpty(owner))throw new ArgumentException("session_id required");
-        return D("status","succeeded","instance_id",Instance,"session_id",owner,"pid",Process.GetCurrentProcess().Id,"documents",ListDocs(),"versions",VersionInfo(),"drawing_end_diameter_candidate",true,"drawing_view_position",true,"drawing_annotations_version",49,"test_resize_through_bore_candidate",true,"test_resize_plate_bore_candidate",true,"test_resize_pocket_depth_candidate",true,"tower_slot_candidate",true,"test_move_plate_bore_candidate",true,"test_edit_linear_bore_array_candidate",true,"parametric_plate_candidate",true,"step_exchange_candidate",true,"sheet_metal_candidate",true,"drawing_area_geometry_candidate",true,"flange_dimension_layout_diagnostic",true,"technical_annotations_inspection_candidate",true,"roughness_absolute_candidate",true,"subsequent_drawing_sheet_candidate",true);
+        return D("status","succeeded","instance_id",Instance,"session_id",owner,"pid",Process.GetCurrentProcess().Id,"documents",ListDocs(),"versions",VersionInfo(),"drawing_end_diameter_candidate",true,"drawing_view_position",true,"drawing_annotations_version",49,"test_resize_through_bore_candidate",true,"test_resize_plate_bore_candidate",true,"test_resize_pocket_depth_candidate",true,"tower_slot_candidate",true,"test_move_plate_bore_candidate",true,"test_edit_linear_bore_array_candidate",true,"drill_side_blind_bore_candidate",true,"parametric_plate_candidate",true,"step_exchange_candidate",true,"sheet_metal_candidate",true,"drawing_area_geometry_candidate",true,"flange_dimension_layout_diagnostic",true,"technical_annotations_inspection_candidate",true,"roughness_absolute_candidate",true,"subsequent_drawing_sheet_candidate",true);
       }
       Auth(a);
       if(rollbackTransaction!=null)throw new InvalidOperationException("NATIVE_TRANSACTION_REENTRANT_CALL");
@@ -385,7 +385,7 @@ namespace TflexCodexBridge {
         case "test_add_perpendicular_drawing_section":case "add_pitch_circle_dimension":case "add_pitch_step_dimension":return "document";
         case "adjust_drawing_linear_offset":case "move_drawing_view":case "scale_drawing_view":case "reflow_scaled_drawing":case "adjust_drawing_outer_diameter":return "document";
         case "create_document":case "open_document":case "save_document":case "save_test_document_copy":case "close_test_document":case "activate_test_document":case "regenerate_document":case "create_flange_drawing":case "regenerate_flange_drawing":case "create_shaft_drawing":case "regenerate_shaft_drawing":case "add_section_linear_dimension":case "add_end_linear_dimension":case "add_section_between_dimension":case "add_end_diameter_dimension":case "add_end_radial_dimension":case "add_end_leader":case "add_section_angular_dimension":case "add_roughness_absolute":case "add_subsequent_drawing_sheet":return "document";
-        case "create_block":case "import_step":case "create_sheet_metal_stock":case "bend_sheet_metal":case "create_cylinder":case "test_resize_cylinder":case "test_resize_fillet":case "test_resize_through_bore":case "test_resize_pocket_depth":case "test_resize_tower_slot":case "test_move_plate_bore":case "test_edit_linear_bore_array":case "test_edit_parametric_plate_width":case "test_move_pattern_cutter":case "create_cone":case "extrude":case "boolean":case "hole":
+        case "create_block":case "import_step":case "create_sheet_metal_stock":case "bend_sheet_metal":case "create_cylinder":case "test_resize_cylinder":case "test_resize_fillet":case "test_resize_through_bore":case "test_resize_pocket_depth":case "test_resize_tower_slot":case "test_move_plate_bore":case "test_edit_linear_bore_array":case "test_edit_parametric_plate_width":case "test_move_pattern_cutter":case "create_cone":case "extrude":case "boolean":case "hole":case "drill_side_blind_bore":
         case "fillet_edges":case "chamfer_edges":case "create_spiral":
         case "create_sphere":case "create_torus":case "revolve_profile":case "sweep_profile":case "loft_profiles":case "create_helical_sweep":
         case "shell_body":case "cut_by_plane":case "taper_face":case "linear_array":case "mirror_operation":return "solid";
@@ -990,6 +990,7 @@ namespace TflexCodexBridge {
       var towerSlot=operation=="test_resize_tower_slot"?PrepareTowerSlotEdit(d,args,row):null;
       var parametricPlate=operation=="test_edit_parametric_plate_width"?PrepareParametricPlateEdit(d,args):null;
       var linearBoreArray=operation=="test_edit_linear_bore_array"?PrepareLinearBoreArrayEdit(d,args,row):null;
+      var sideBore=operation=="drill_side_blind_bore"?PrepareSideBlindBore(d,args,row):null;
       ModelFace nativeThreadFace=null;
       if(operation=="test_add_native_metric_thread") {
         string creator;
@@ -1284,6 +1285,10 @@ namespace TflexCodexBridge {
            }
            else if(linearBoreArray!=null)
             created=ApplyLinearBoreArrayEdit(linearBoreArray,row);
+           else if(sideBore!=null) {
+            created=ApplySideBlindBore(sideBore,row);
+            generatedTool=sideBore.Cutter;
+           }
            else
             created=Build(d,operation,args,out generatedTool);
           // TFlexAPI.xml: Document.EndChanges closes the change block and returns the apply result.
@@ -1292,6 +1297,13 @@ namespace TflexCodexBridge {
           committed=true;endChangesUnconfirmed=false;Touch(d);transaction.NativePhase=null;
         }
         row["status"]="succeeded";row["document_after"]=DocInfo(d);row["context"]=Context();row["before"]=before;row["measurement"]=Measure(d,null);
+        if(sideBore!=null) {
+          try {VerifySideBlindBore(sideBore,row,true);}
+          catch(Exception error) {
+            row["status"]="verification_failed";row["error_code"]="SIDE_BLIND_BORE_AFTER_COMMIT_UNCONFIRMED";
+            row["side_blind_bore_error"]=error.Message;
+          }
+        }
         if(towerSlot!=null) {
           try{VerifyTowerSlotEdit(towerSlot,row,true);}
           catch(Exception error){
@@ -1655,6 +1667,11 @@ namespace TflexCodexBridge {
         evidence["verified"]=(bool)evidence["verified"]&&(bool)resultMeasurement["valid"];
         if(!(bool)evidence["verified"]) {
           row["status"]="verification_failed";row["geometry_error"]="Result does not satisfy its declared geometry kind; model may have changed. Do not repeat blindly.";
+        }
+        if(sideBore!=null) {
+          var sideBoreEvidence=(Dictionary<string,object>)row[SideBoreEvidenceKey];
+          evidence["side_blind_bore"]=sideBoreEvidence;
+          evidence["verified"]=(bool)evidence["verified"]&&(bool)sideBoreEvidence["verified"];
         }
         if(linearBoreArray!=null) {
           var arrayEvidence=(Dictionary<string,object>)row["linear_bore_array_evidence"];
