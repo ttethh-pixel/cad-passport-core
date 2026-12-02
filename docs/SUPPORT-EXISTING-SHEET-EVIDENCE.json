@@ -242,5 +242,55 @@
     "stable_associative_dimensions_after_reopen": 17,
     "nonlinear_overlaps_after_reopen": [],
     "test_document_saved_and_closed": true
+  },
+  "combined_chat": {
+    "prompt": "Уменьши глубину верхнего паза на стойке до 25 мм и обнови тот же лист.",
+    "scope": "Owned active test document, visible stock chat in Codemode with research mode enabled",
+    "codex": {
+      "model": "gpt-6.1-terra",
+      "bridge_sha256": "121b9b1d91b00966e75b76ad98ca460e6434dd8cabc8ffc7601b99117cd1b8cf",
+      "approved_operation_uuid": "50376e39-f8d5-42a8-929b-1e96ee38fa62",
+      "approval": "Only this operation, through the task approval UI",
+      "completed_seconds": 29.64,
+      "saved_seconds": 29.875,
+      "save_route": "owned_harness_after_chat",
+      "saved_sha256": "87c2435ca74b76653542171b89766edb091d875e680e7086917da73f958d7691",
+      "reopened_views": [
+        [
+          "0x77000001",
+          "base-view",
+          "end_view",
+          1
+        ],
+        [
+          "0x77000002",
+          "section-primary",
+          "section",
+          1
+        ],
+        [
+          "0x77000003",
+          "second-cut",
+          "section",
+          1
+        ]
+      ],
+      "associative_dimension_count": 17,
+      "dimension_depth_mm": 25,
+      "depth_dimension_id": "0x400000B",
+      "horizontal_floor_faces_at_z75": 2,
+      "nonlinear_overlap_count": 0,
+      "same_native_view_and_outline_ids": true,
+      "test_document_closed": true
+    },
+    "qwen": {
+      "model": "qwen2.5-coder:latest",
+      "status": "stopped_after_context_length_clarification",
+      "first_attempt_seconds": 28.421,
+      "compact_attempt_seconds": 7.781,
+      "last_prompt_tokens": 4096,
+      "mutation_executed": false,
+      "test_document_closed": true
+    }
   }
 }

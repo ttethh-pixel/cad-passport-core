@@ -1056,7 +1056,9 @@ async function call(name,a={}){
       (bounds===undefined||(near(item.min_mm,min_mm)&&near(item.max_mm,max_mm))));
     return {...result,[kind]:matches,['total_'+kind]:result[kind].length,matched_count:matches.length};
   }
-  const actions={tflex_list_documents:'documents',tflex_bind_document:'bind',tflex_get_context:'context',tflex_measure:'measure',tflex_ui_status:'ui_status',
+  if(name==='tflex_get_context')return post({action:'context',include_research_editing:
+    process.env.TFLEX_RESEARCH_MODE==='1'&&connection?.towerSlotCandidate===true&&connection.drawingAnnotationsVersion>=48});
+  const actions={tflex_list_documents:'documents',tflex_bind_document:'bind',tflex_measure:'measure',tflex_ui_status:'ui_status',
     tflex_inspect_model_threads:'inspect_model_threads'};
   if(actions[name])return post({...a,action:actions[name]});
   throw Error('UNKNOWN_TOOL: '+name);

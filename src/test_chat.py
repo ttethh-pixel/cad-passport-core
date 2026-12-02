@@ -5,6 +5,23 @@ sys.path.insert(0,str(ROOT))
 from bound_mcp import BoundMcp,payload
 from progress import Task,event,stage_label,safe
 
+class CompactApiResultTests(unittest.TestCase):
+    def test_owned_slot_edit_context_discards_unrelated_geometry_only_for_compact_api(self):
+        from backend import tool_payload
+
+        document = {'document_id': 'test', 'revision': 42}
+        candidate = {'target_ref': {'id': 1}, 'tool_ref': {'id': 2}, 'update_existing_drawing': True}
+        data = {'status': 'succeeded', 'document': document, 'tower_slot_research_editing': candidate,
+                'operations': [{'name': 'Unrelated profile'}]}
+        result = {'structuredContent': data}
+        compact = json.loads(tool_payload(result, compact=True, name='tflex_get_context'))
+        self.assertEqual(compact, {'status': 'succeeded', 'document': document,
+                                   'tower_slot_research_editing': candidate})
+        self.assertEqual(json.loads(tool_payload(result)), data)
+        del data['tower_slot_research_editing']
+        self.assertEqual(json.loads(tool_payload(result, compact=True, name='tflex_get_context')), data)
+
+
 class PassportProgressTests(unittest.TestCase):
     def test_saved_passport_without_geometry_completes(self):
         text = ('Разбери приложенный чертёж опоры. Сохрани перечень в текущую ревизию паспорта. '

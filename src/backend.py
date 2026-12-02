@@ -142,9 +142,18 @@ SYSTEM += ("\nСначала попробуй вывести недостающ�
            "После последней операции построения измерь существенные размеры через tflex_measure. "
            "Сохраняй модель по просьбе пользователя. После выполнения задания дай итог без вопроса.")
 
-def tool_payload(result):
+def tool_payload(result, *, compact=False, name='', args=None):
     if 'structuredContent' in result:
-        return json.dumps(result['structuredContent'], ensure_ascii=False)
+        data = result['structuredContent']
+        if compact and isinstance(data, dict) and not result.get('isError') and data.get('status') == 'succeeded':
+            if name == 'tflex_get_context' and data.get('tower_slot_research_editing'):
+                data = {key: data[key] for key in ('status', 'document', 'tower_slot_research_editing')}
+            elif name == 'tflex_measure' and data.get('context'):
+                data = {**data, 'context': {'document': data['context'].get('document')}}
+            elif name == 'tflex_run' and (args or {}).get('id') == 'test_resize_tower_slot':
+                keys = ('status', 'operation_id', 'measurement', 'tower_slot_drawing_evidence', 'document_after')
+                data = {key: data[key] for key in keys if key in data}
+        return json.dumps(data, ensure_ascii=False, separators=(',', ':') if compact else None)
     blocks = [b.get('text','') for b in result.get('content',[]) if b.get('type') == 'text']
     return '\n'.join(blocks)
 
@@ -362,7 +371,7 @@ class ApiAgent:
                             self.close()
                             raise RuntimeError('Связь с MCP потеряна. Исход последнего вызова неизвестен; автоматического повтора нет.')
                     # INVARIANT: return model screenshots as visual content, not giant base64 text.
-                    text = tool_payload(result)
+                    text = tool_payload(result, compact=self.compact_tools, name=name, args=args)
                     structured=result.get('structuredContent') or {}
                     ok=not result.get('isError') and structured.get('status','succeeded')=='succeeded'
                     self.emit(event('stage_completed',operation_id=call['id'],text=label,success=ok,

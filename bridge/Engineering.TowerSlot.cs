@@ -24,13 +24,30 @@ namespace TflexCodexBridge {
       if(!condition)throw new InvalidOperationException("TOWER_SLOT_"+reason);
     }
 
+    bool IsIsolatedOwnedTowerSlotDocument(Document document) {
+      string creator;
+      return ownedDocuments.TryGetValue(document,out creator)&&creator==owner&&
+        Object.ReferenceEquals(TFlex.Application.ActiveDocument,document)&&
+        TFlex.Application.Documents.Cast<Document>().Count()==1;
+    }
+
+    Dictionary<string,object> TowerSlotEditingContext(Document document) {
+      if(!IsIsolatedOwnedTowerSlotDocument(document)||Document3D.GetThreads(document).Any())return null;
+      var top=Document3D.GetOperations(document).Where(operation=>operation.TopLevel).Take(2).ToArray();
+      if(top.Length!=1||!(top[0] is BooleanOperation))return null;
+      var cut=(BooleanOperation)top[0];
+      if(cut.Function!=BooleanOperation.FunctionType.Subtract||cut.FirstOperands.Count!=1||cut.SecondOperands.Count!=1)
+        return null;
+      var tool=cut.SecondOperands[0].Operation as Block;
+      if(tool==null||tool.TopLevel)return null;
+      return D("target_ref",Ref(cut,"operation"),"tool_ref",Ref(tool,"operation"),
+        "update_existing_drawing",Document3D.GetProjections(document).Any());
+    }
+
     // A single rectangular tool cuts the top of a coaxial annulus. No approximation
     // of the removed material as a rectangular box through the central hole.
     TowerSlotEdit PrepareTowerSlotEdit(Document document,Dictionary<string,object> args,Dictionary<string,object> row) {
-      string creator;
-      RequireTowerSlot(ownedDocuments.TryGetValue(document,out creator)&&creator==owner&&
-        Object.ReferenceEquals(TFlex.Application.ActiveDocument,document)&&
-        TFlex.Application.Documents.Cast<Document>().Count()==1,"REQUIRES_ISOLATED_OWNED_DOCUMENT");
+      RequireTowerSlot(IsIsolatedOwnedTowerSlotDocument(document),"REQUIRES_ISOLATED_OWNED_DOCUMENT");
       bool updateDrawing=args.ContainsKey("update_existing_drawing")&&Equals(args["update_existing_drawing"],true);
       RequireTowerSlot(!Document3D.GetThreads(document).Any()&&
         (Document3D.GetProjections(document).Any()==updateDrawing),"UNSUPPORTED_DEPENDENCIES");

@@ -122,7 +122,14 @@ namespace TflexCodexBridge {
         var selected=TFlex.Application.Documents.Cast<Document>().FirstOrDefault(d=>Register(d)==id);
         if(selected==null)throw new InvalidOperationException("DOCUMENT_NOT_FOUND");pinned=selected;return Context();
       }
-      if(action=="context")return Context();
+      if(action=="context") {
+        var context=Context();
+        if(a.ContainsKey("include_research_editing")&&Equals(a["include_research_editing"],true)) {
+          var candidate=TowerSlotEditingContext(Require());
+          if(candidate!=null)context["tower_slot_research_editing"]=candidate;
+        }
+        return context;
+      }
       if(action=="inspect_model_threads")return InspectModelThreads(Require());
       if(action=="inspect_flange_dimension_layout")return InspectFlangeDimensionLayout(Require(),a.ContainsKey("include_contours")&&Object.Equals(a["include_contours"],true),a.ContainsKey("include_rendered_annotations")&&Object.Equals(a["include_rendered_annotations"],true));
       if(action=="inspect_technical_annotations")return InspectTechnicalAnnotations(Require(),S(a,"page_name"));
