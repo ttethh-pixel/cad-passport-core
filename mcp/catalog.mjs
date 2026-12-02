@@ -20,6 +20,14 @@ const operationReference = {...reference,properties:{
   document_id:reference.properties.document_id,revision:reference.properties.revision,
   kind:{type:'string',enum:['operation']},id:reference.properties.id
 }};
+const sheetReference = (kind, description) => ({
+  ...operationReference,description,
+  required:[...operationReference.required,...(kind==='face'?['body_index','face_index']:[])],
+  properties:{...operationReference.properties,kind:{type:'string',enum:[kind]},
+    ...(kind==='face'?{body_index:reference.properties.body_index,face_index:reference.properties.face_index}:{})}
+});
+const sheetExample = (kind,id,extra={}) => ({document_id:'fixture',revision:11,kind,id,...extra});
+const sheetFactor = {type:'number',minimum:0,maximum:1,description:'Коэффициент нейтрального слоя K в диапазоне 0…1, без размерности.'};
 const expected = {type:'object',additionalProperties:false,properties:{volume_mm3:{type:'number',minimum:0},volume_delta_mm3:{type:'number',description:'Ожидаемое подписанное изменение объёма: после минус до, мм³. Вырезание даёт отрицательное значение.'},size_mm:{...vector,description:'Ожидаемые полные габариты [X,Y,Z], мм.'},body_count:{type:'integer',minimum:0},tolerance_mm3:positive('Абсолютный допуск объёма, мм³; по умолчанию 0.001.'),tolerance_mm:positive('Абсолютный допуск габарита, мм; по умолчанию 0.001.')}};
 const name = text('Название создаваемой операции; если не указано, генерируется уникальное имя.');
 const axis = {type:'string',enum:['X','Y','Z'],description:'Ось в глобальной системе координат; по умолчанию Z.'};
@@ -215,6 +223,27 @@ export const operations = [
   operation('create_spiral','Построить винтовое тело по профилю','advanced','Переместить замкнутый профиль по винтовой траектории. Исследовательский маршрут для реальных витков; ещё не подтверждён как рабочий.',{name,profile_ref:reference,axis_start_mm:vector,axis_end_mm:vector,anchor_start_mm:vector,anchor_end_mm:vector,radius_mm:positive('Радиус винтовой линии, мм.'),pitch_mm:positive('Осевой шаг, мм.'),turns:positive('Количество витков.'),handedness:{type:'string',enum:['right','left']}},['profile_ref','axis_start_mm','axis_end_mm','anchor_start_mm','anchor_end_mm','radius_mm','pitch_mm','turns'],[],['TFlex.Model.Model3D.Spiral'],['Не считать готовой метрической резьбой: сечение, диаметр, длину и направление необходимо задать и независимо проверить.','Изолированная проба API пока вернула ноль твёрдых тел. Команда нужна для диагностики в загруженном CAD, а не для обычного построения.','Пустой результат возвращает verification_failed, даже если EndChanges=OK.']),
   operation('transform_operation','Повернуть и переместить тело','feature','Повернуть отдельное итоговое тело вокруг глобального начала координат и затем перенести его. Изменяет существующую операцию; последующее Unite присоединяет ребро к корпусу.',{name,target_ref:reference,translation_mm:vector,rotation_deg:{...vector,description:'Углы вокруг глобальных X,Y,Z, градусы; порядок X затем Y затем Z.'}},['target_ref','translation_mm','rotation_deg'],[{args:{target_ref:{document_id:'document-id',revision:1,kind:'operation',id:1},translation_mm:[0,5,0],rotation_deg:[90,0,0]}}],['TFlex.Model.Model3D.TransformationGroup.AddMoveTransf','TFlex.Model.Model3D.TransformationGroup.AddRotateTransf'],['Только TopLevel; не изменять поглощённый исторический операнд.','Параметры задают дополнительное преобразование, не абсолютную позу. Повтор новой мутацией добавит преобразование ещё раз.','Составные вращения требуют геометрической проверки; подтверждённые случаи перечислены в карточке операции.']),
   operation('create_polygon_profile','Создать многоугольный профиль','sketch','Создать замкнутый профиль из прямых отрезков на Top.',{name,points_mm:{type:'array',minItems:3,maxItems:200,items:{type:'array',minItems:2,maxItems:2,items:{type:'number'}},description:'Последовательные вершины [X,Y], мм; последняя соединяется с первой.'}},['points_mm'],[{args:{points_mm:[[0,0],[10,0],[0,10]]}}],['TFlex.Model.Model2D.PolylineOutline','TFlex.Model.Model2D.PolylineGeometry','TFlex.Model.Model3D.AreaProfile'],['Простой контур без самопересечений; только прямые отрезки.']),
+  operation('create_sheet_metal_stock','Создать листовую заготовку','test',
+    'Построить нативное тело SheetMetalPart из замкнутого плоского профиля.',
+    {name,profile_ref:sheetReference('profile','Свежая ссылка на профиль замкнутого контура заготовки.'),
+      thickness_mm:positive('Постоянная толщина плоского листа, мм.')},
+    ['profile_ref','thickness_mm'],[{args:{profile_ref:sheetExample('profile',5),thickness_mm:1.5}}],
+    ['TFlex.Model.Model3D.SheetMetalPart.Profiles','TFlex.Model.Model3D.SheetMetalPart.Thickness'],
+    ['Исследовательский режим и отдельная собственная модель.']),
+  operation('bend_sheet_metal','Согнуть лист по двум точкам','test',
+    'Нативная гибка по оси из двух узлов на выбранной плоской грани.',
+    {name,target_ref:sheetReference('operation','Свежая ссылка на единственное листовое тело.'),
+      face_ref:sheetReference('face','Свежая ссылка на плоскую грань того же листового тела.'),
+      first_node_ref:sheetReference('node','Первый нативный 3D-узел на оси гиба.'),
+      second_node_ref:sheetReference('node','Второй нативный 3D-узел на оси гиба.'),
+      angle_deg:{...positive('Величина угла гиба в градусах, строго меньше 180.'),exclusiveMaximum:180},
+      radius_mm:positive('Внутренний радиус сгиба, мм.'),k_factor:sheetFactor,
+      reverse_angle:{type:'boolean',description:'Инвертировать направление гиба относительно выбранной грани.'}},
+    ['target_ref','face_ref','first_node_ref','second_node_ref','angle_deg','radius_mm','k_factor','reverse_angle'],
+    [{args:{target_ref:sheetExample('operation',10),face_ref:sheetExample('face',10,{body_index:0,face_index:1}),
+      first_node_ref:sheetExample('node',1),second_node_ref:sheetExample('node',2),angle_deg:90,radius_mm:2,k_factor:.4,reverse_angle:false}}],
+    ['TFlex.Model.Model3D.Bend.Face','TFlex.Model.Model3D.Bend.BendAxisPoint1','TFlex.Model.Model3D.Bend.BendAxisPoint2','TFlex.Model.Model3D.Bend.NLF'],
+    ['Исследовательский режим. Один сгиб полной ширины на выбранной плоской грани, без вырезов ослабления. В эталоне Baseline совпала с касательной неподвижного участка при Position=Center. Для другой геометрии проверяйте сторону сгиба и фактические касательные.']),
   operation('create_parametric_plate_profile','Создать параметрический профиль плиты','test',
     'Создать прямоугольник с переменной шириной и круглым отверстием, которое отстоит от правого края на заданную величину.',
     {name,width_mm:positive('Исходная ширина прямоугольника вдоль мировой X, мм.'),length_mm:positive('Постоянная длина прямоугольника вдоль мировой Y, мм.'),
@@ -306,7 +335,7 @@ transform.construction_patterns.find(pattern=>pattern.id==='vertical_triangular_
 operations.find(o=>o.id==='create_spiral').status='experimental_unverified';
 operations.find(o=>o.id==='test_resize_cylinder').status='experimental_unverified';
 operations.find(o=>o.id==='linear_array').status='experimental_unverified';
-for(const id of ['create_parametric_plate_profile','test_edit_parametric_plate_width','test_edit_linear_bore_array'])
+for(const id of ['create_sheet_metal_stock','bend_sheet_metal','create_parametric_plate_profile','test_edit_parametric_plate_width','test_edit_linear_bore_array'])
   operations.find(o=>o.id===id).status='experimental_unverified';
 operations.find(o=>o.id==='test_move_pattern_cutter').status='experimental_unverified';
 operations.find(o=>o.id==='test_resize_through_bore').status='experimental_unverified';
@@ -742,8 +771,9 @@ export function validateOperation(id,args={}) {
     if(k==='lcs_ref'&&r.kind!=='lcs')throw new Error('lcs_ref requires lcs kind');
     if(k==='profile_workplane_ref'&&r.kind!=='plane')throw new Error('profile_workplane_ref requires plane kind');
     if(k==='path_ref'&&r.kind!=='path')throw new Error('path_ref requires path kind');
+    if(['first_node_ref','second_node_ref'].includes(k)&&r.kind!=='node')throw new Error(k+': node reference required');
     if(k==='profile_ref'&&r.kind!=='profile')throw new Error(k+': profile reference required');
-    if(!['profile_ref','profile_workplane_ref','path_ref','lcs_ref','plane_ref','fixed_plane_ref','reference_face_ref','draft_face_ref','face_ref'].includes(k)&&r.kind!=='operation')throw new Error(k+': operation reference required');
+    if(!['profile_ref','profile_workplane_ref','path_ref','lcs_ref','plane_ref','fixed_plane_ref','reference_face_ref','draft_face_ref','face_ref','first_node_ref','second_node_ref'].includes(k)&&r.kind!=='operation')throw new Error(k+': operation reference required');
   }
   return structuredClone(id==='create_shaft_drawing'?{...args,...shaftDrawingPositions(args)}:args);
 }

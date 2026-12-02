@@ -318,6 +318,7 @@ async function connect(pid){
     connection.testResizePlateBoreCandidate=result.test_resize_plate_bore_candidate===true;
     connection.testResizePocketDepthCandidate=result.test_resize_pocket_depth_candidate===true;
     connection.testMovePlateBoreCandidate=result.test_move_plate_bore_candidate===true;
+    connection.sheetMetalCandidate=result.sheet_metal_candidate===true;
     connection.stepExchangeCandidate=result.step_exchange_candidate===true;
     connection.parametricPlateCandidate=result.parametric_plate_candidate===true;
     connection.testEditLinearBoreArrayCandidate=result.test_edit_linear_bore_array_candidate===true;
@@ -508,6 +509,9 @@ async function run(args,{verifiedSectionChamfer=false}={}){
     if(!connection.roughnessAbsoluteCandidate)
       throw Error('BRIDGE_UPDATE_REQUIRED: installed bridge does not support the absolute roughness candidate');
   }
+  if(['create_sheet_metal_stock','bend_sheet_metal'].includes(args.id)&&
+    (process.env.TFLEX_RESEARCH_MODE!=='1'||!connection?.sheetMetalCandidate))
+    throw Error('SHEET_METAL_REQUIRES_RESEARCH_MODE_AND_UPDATED_BRIDGE');
   if(args.id==='import_step'&&!connection?.stepExchangeCandidate)
     throw Error('BRIDGE_UPDATE_REQUIRED: STEP import');
   if(['create_parametric_plate_profile','test_edit_parametric_plate_width'].includes(args.id)&&(process.env.TFLEX_RESEARCH_MODE!=='1'||!connection?.parametricPlateCandidate))

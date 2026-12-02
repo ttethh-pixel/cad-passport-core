@@ -58,6 +58,7 @@
     <Compile Include="Engineering.PocketDepth.cs" />
     <Compile Include="Engineering.LinearBoreArray.cs" />
     <Compile Include="Engineering.ParametricPlate.cs" />
+    <Compile Include="Engineering.SheetMetal.cs" />
     <Compile Include="DrawingLayoutGeometry.cs" />
     <Compile Include="DrawingAnnotationInk.cs" />
     <Compile Include="GeometrySafety.cs" />

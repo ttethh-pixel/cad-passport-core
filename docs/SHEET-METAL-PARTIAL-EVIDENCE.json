@@ -1,0 +1,540 @@
+{
+  "version": 1,
+  "status": "partial",
+  "checked_utc": "2026-12-02T00:24:00.814Z",
+  "tflex_version": "17.1.33.0",
+  "bridge_sha256": "83ecf1e1b1f1c63c25f00afe3010893a457e9c0f153dc5c00ae469bd048dc03b",
+  "source_flat_grb_sha256": "d46ef6d68b6522e14bc3f2695fbc8daa16d41e88a47f3029e3599e08b59cb965",
+  "folded_grb_sha256": "f4f2feccfff0af8f2832ce516adc3f7042f946bfc690079c36687e361dcdffde",
+  "source_flat_before_save": {
+    "size_mm": [
+      84.16814089933347,
+      60,
+      1.5
+    ],
+    "min_mm": [
+      0,
+      0,
+      -1.5
+    ],
+    "max_mm": [
+      84.16814089933347,
+      60,
+      0
+    ],
+    "body_count": 1,
+    "volume_mm3": 7516.227818685204,
+    "valid": true,
+    "cylindrical_faces": [
+      {
+        "diameter_mm": 5,
+        "axis": [
+          0,
+          0,
+          1
+        ],
+        "axis_origin_mm": [
+          34.08407044966673,
+          15,
+          -0.75
+        ],
+        "min_mm": [
+          31.584070449666733,
+          12.499999999999998,
+          -1.5
+        ],
+        "max_mm": [
+          36.58407044966674,
+          17.499999999999996,
+          0
+        ],
+        "axial_span_mm": [
+          -1.5,
+          0
+        ],
+        "through_above": true,
+        "through_below": true
+      },
+      {
+        "diameter_mm": 5,
+        "axis": [
+          0,
+          0,
+          1
+        ],
+        "axis_origin_mm": [
+          34.08407044966673,
+          45,
+          -0.75
+        ],
+        "min_mm": [
+          31.584070449666733,
+          42.49999999999999,
+          -1.5
+        ],
+        "max_mm": [
+          36.58407044966674,
+          47.5,
+          0
+        ],
+        "axial_span_mm": [
+          -1.5,
+          0
+        ],
+        "through_above": true,
+        "through_below": true
+      }
+    ]
+  },
+  "source_flat_after_reopen": {
+    "size_mm": [
+      84.16814089933347,
+      60,
+      1.5
+    ],
+    "min_mm": [
+      0,
+      0,
+      -1.5
+    ],
+    "max_mm": [
+      84.16814089933347,
+      60,
+      0
+    ],
+    "body_count": 1,
+    "volume_mm3": 7516.227818685203,
+    "valid": true,
+    "cylindrical_faces": [
+      {
+        "diameter_mm": 5,
+        "axis": [
+          0,
+          0,
+          1
+        ],
+        "axis_origin_mm": [
+          34.08407044966673,
+          15,
+          -0.75
+        ],
+        "min_mm": [
+          31.584070449666733,
+          12.499999999999998,
+          -1.5
+        ],
+        "max_mm": [
+          36.58407044966674,
+          17.499999999999996,
+          0
+        ],
+        "axial_span_mm": [
+          -1.5,
+          0
+        ],
+        "through_above": true,
+        "through_below": true
+      },
+      {
+        "diameter_mm": 5,
+        "axis": [
+          0,
+          0,
+          1
+        ],
+        "axis_origin_mm": [
+          34.08407044966673,
+          45,
+          -0.75
+        ],
+        "min_mm": [
+          31.584070449666733,
+          42.49999999999999,
+          -1.5
+        ],
+        "max_mm": [
+          36.58407044966674,
+          47.5,
+          0
+        ],
+        "axial_span_mm": [
+          -1.5,
+          0
+        ],
+        "through_above": true,
+        "through_below": true
+      }
+    ]
+  },
+  "folded_before_save": {
+    "size_mm": [
+      40,
+      60,
+      25.000000000000007
+    ],
+    "min_mm": [
+      22.084070449666736,
+      0,
+      -1.5
+    ],
+    "max_mm": [
+      62.08407044966674,
+      60,
+      23.500000000000007
+    ],
+    "body_count": 1,
+    "volume_mm3": 7558.639319508668,
+    "valid": true,
+    "cylindrical_faces": [
+      {
+        "diameter_mm": 4,
+        "axis": [
+          0,
+          -1,
+          0
+        ],
+        "axis_origin_mm": [
+          58.58407044966674,
+          -9.99999999392329e-10,
+          2
+        ],
+        "min_mm": [
+          58.58407044966674,
+          0,
+          0
+        ],
+        "max_mm": [
+          60.58407044966674,
+          60,
+          1.9999999999999967
+        ]
+      },
+      {
+        "diameter_mm": 7,
+        "axis": [
+          0,
+          -1,
+          0
+        ],
+        "axis_origin_mm": [
+          58.58407044966674,
+          -9.99999999392329e-10,
+          2
+        ],
+        "min_mm": [
+          58.58407044966674,
+          0,
+          -1.5
+        ],
+        "max_mm": [
+          62.08407044966674,
+          60,
+          1.9999999999999936
+        ]
+      },
+      {
+        "diameter_mm": 4,
+        "axis": [
+          0,
+          1,
+          0
+        ],
+        "axis_origin_mm": [
+          25.584070449666736,
+          60.000000001,
+          2
+        ],
+        "min_mm": [
+          23.584070449666733,
+          0,
+          0
+        ],
+        "max_mm": [
+          25.584070449666736,
+          60,
+          2
+        ]
+      },
+      {
+        "diameter_mm": 7,
+        "axis": [
+          0,
+          1,
+          0
+        ],
+        "axis_origin_mm": [
+          25.584070449666736,
+          60.000000001,
+          2
+        ],
+        "min_mm": [
+          22.084070449666736,
+          0,
+          -1.5
+        ],
+        "max_mm": [
+          25.584070449666736,
+          60,
+          2
+        ]
+      },
+      {
+        "diameter_mm": 5,
+        "axis": [
+          0,
+          0,
+          1
+        ],
+        "axis_origin_mm": [
+          34.08407044966673,
+          15,
+          -0.75
+        ],
+        "min_mm": [
+          31.584070449666733,
+          12.499999999999998,
+          -1.5
+        ],
+        "max_mm": [
+          36.58407044966674,
+          17.499999999999996,
+          0
+        ],
+        "axial_span_mm": [
+          -1.5,
+          0
+        ],
+        "through_above": true,
+        "through_below": true
+      },
+      {
+        "diameter_mm": 5,
+        "axis": [
+          0,
+          0,
+          1
+        ],
+        "axis_origin_mm": [
+          34.08407044966673,
+          45,
+          -0.75
+        ],
+        "min_mm": [
+          31.584070449666733,
+          42.49999999999999,
+          -1.5
+        ],
+        "max_mm": [
+          36.58407044966674,
+          47.5,
+          0
+        ],
+        "axial_span_mm": [
+          -1.5,
+          0
+        ],
+        "through_above": true,
+        "through_below": true
+      }
+    ]
+  },
+  "folded_after_reopen": {
+    "size_mm": [
+      40,
+      60,
+      25.000000000000007
+    ],
+    "min_mm": [
+      22.084070449666736,
+      0,
+      -1.5
+    ],
+    "max_mm": [
+      62.08407044966674,
+      60,
+      23.500000000000007
+    ],
+    "body_count": 1,
+    "volume_mm3": 7558.63931950867,
+    "valid": true,
+    "cylindrical_faces": [
+      {
+        "diameter_mm": 4,
+        "axis": [
+          0,
+          -1,
+          0
+        ],
+        "axis_origin_mm": [
+          58.58407044966674,
+          -9.99999999392329e-10,
+          2
+        ],
+        "min_mm": [
+          58.58407044966674,
+          0,
+          0
+        ],
+        "max_mm": [
+          60.58407044966674,
+          60,
+          1.9999999999999967
+        ]
+      },
+      {
+        "diameter_mm": 7,
+        "axis": [
+          0,
+          -1,
+          0
+        ],
+        "axis_origin_mm": [
+          58.58407044966674,
+          -9.99999999392329e-10,
+          2
+        ],
+        "min_mm": [
+          58.58407044966674,
+          0,
+          -1.5
+        ],
+        "max_mm": [
+          62.08407044966674,
+          60,
+          2.0000000000000018
+        ]
+      },
+      {
+        "diameter_mm": 4,
+        "axis": [
+          0,
+          1,
+          0
+        ],
+        "axis_origin_mm": [
+          25.584070449666736,
+          60.000000001,
+          2
+        ],
+        "min_mm": [
+          23.584070449666733,
+          0,
+          0
+        ],
+        "max_mm": [
+          25.584070449666736,
+          60,
+          2
+        ]
+      },
+      {
+        "diameter_mm": 7,
+        "axis": [
+          0,
+          1,
+          0
+        ],
+        "axis_origin_mm": [
+          25.584070449666736,
+          60.000000001,
+          2
+        ],
+        "min_mm": [
+          22.084070449666736,
+          0,
+          -1.5
+        ],
+        "max_mm": [
+          25.584070449666736,
+          60,
+          2.0000000000000018
+        ]
+      },
+      {
+        "diameter_mm": 5,
+        "axis": [
+          0,
+          0,
+          1
+        ],
+        "axis_origin_mm": [
+          34.08407044966673,
+          15,
+          -0.75
+        ],
+        "min_mm": [
+          31.584070449666733,
+          12.499999999999998,
+          -1.5
+        ],
+        "max_mm": [
+          36.58407044966674,
+          17.499999999999996,
+          0
+        ],
+        "axial_span_mm": [
+          -1.5,
+          0
+        ],
+        "through_above": true,
+        "through_below": true
+      },
+      {
+        "diameter_mm": 5,
+        "axis": [
+          0,
+          0,
+          1
+        ],
+        "axis_origin_mm": [
+          34.08407044966673,
+          45,
+          -0.75
+        ],
+        "min_mm": [
+          31.584070449666733,
+          42.49999999999999,
+          -1.5
+        ],
+        "max_mm": [
+          36.58407044966674,
+          47.5,
+          0
+        ],
+        "axial_span_mm": [
+          -1.5,
+          0
+        ],
+        "through_above": true,
+        "through_below": true
+      }
+    ]
+  },
+  "failed_native_unbend_attempts": [
+    {
+      "operation_id": "9fc636f9-c0e2-4317-b4c0-f52a9e2ac23b",
+      "selected_bend_count": 2,
+      "k_factor": 0.4,
+      "native_error": "END_CHANGES_CompleteError",
+      "journal_status": "outcome_unknown",
+      "rollback": "unverified"
+    },
+    {
+      "operation_id": "3da34d58-f0e5-4a08-8d11-b51d47d0e07a",
+      "selected_bend_count": 2,
+      "k_factor": 0.6,
+      "native_error": "END_CHANGES_CompleteError",
+      "journal_status": "outcome_unknown",
+      "rollback": "unverified"
+    },
+    {
+      "operation_id": "b301a71b-0af5-46ff-8d4e-04b8bdde648f",
+      "selected_bend_count": 1,
+      "k_factor": 0.4,
+      "native_error": "END_CHANGES_CompleteError",
+      "journal_status": "outcome_unknown",
+      "rollback": "unverified"
+    }
+  ],
+  "documents_closed": true
+}
