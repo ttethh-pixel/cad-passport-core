@@ -186,7 +186,7 @@ class GuiTests(unittest.TestCase):
         self.ui.tasks[task.id]=task
         self.ui.active_task=task.id
         self.ui.mcp=Mock(document=None)
-        self.ui.mcp.call.return_value={'structuredContent':{'status':'succeeded','revision':2}}
+        self.ui.mcp.call.return_value={'structuredContent':{'drawing_id':'drawing-1','revision':2}}
         self.ui.set_busy(True)
         self.ui.poll()
         self.ui.update()
@@ -614,6 +614,36 @@ class GuiTests(unittest.TestCase):
                 self.assertTrue(self.ui.winfo_exists())
                 self.assertEqual(transport.document,document)
                 transport.close.assert_not_called()
+
+    def test_passport_only_requires_new_revision_and_does_not_start_cad(self):
+        from queue import Queue
+        for revision in (1,2):
+            with self.subTest(revision=revision):
+                task=Task('Проверь и сохрани паспорт чертежа.',drawing=True)
+                transport=Mock(drawing_assumptions_allowed=False)
+                transport.call.return_value={'structuredContent':{'revision':revision}}
+                self.ui.mcp=transport
+                self.ui.agent=Mock()
+                phases=[]
+                def turn(*args,**kwargs):
+                    phases.append(transport.passport_only)
+                    return 'reply','Паспорт сохранён'
+                self.ui.agent.run.side_effect=turn
+                events=[]
+                def run():
+                    self.ui.run_task_turns(task,task.prompt,[],'API',Queue(),{},
+                                            lambda kind,**fields:events.append((kind,fields)),
+                                            source_passports=('sheet',))
+                if revision==1:
+                    with self.assertRaisesRegex(RuntimeError,'новую редакцию паспорта'):
+                        run()
+                    self.assertEqual(events,[('message_superseded',{'item_id':'reply'})])
+                else:
+                    run()
+                    self.assertEqual(events,[])
+                self.assertEqual(phases,[True])
+                transport.call.assert_called_once_with('tools/call',{'name':'tflex_get_drawing_passport',
+                                                                     'arguments':{'drawing_id':'sheet'}})
 
     def test_assumptions_retry_without_waiting_then_build_in_both_modes(self):
         from queue import Queue

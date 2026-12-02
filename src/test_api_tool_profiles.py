@@ -133,6 +133,22 @@ class CompactToolsTests(unittest.TestCase):
         self.assertIn('tflex_preview_drawing', drawing)
         self.assertIn('tflex_run', drawing)
 
+    def test_text_only_passport_sends_no_cad_or_image_tools(self):
+        mcp = Mock(tools=self.tools, application_id='fixture',
+                   mode_instructions='Full CAD and recipe guidance',
+                   passport_only=True, save_only=False)
+        agent = ApiAgent({'url':'http://127.0.0.1:11434/v1','model':'qwen2.5-coder:latest',
+                          'drawing_text_only':True}, Mock(), Mock(), mcp=mcp)
+        with patch('backend.urllib.request.urlopen', return_value=reply(
+                {'role':'assistant','content':'Не хватает данных о видах'})) as provider:
+            agent.run('Проверь паспорт', [], threading.Event())
+        request = json.loads(provider.call_args.args[0].data)
+        self.assertEqual({tool['function']['name'] for tool in request['tools']},
+                         {'tflex_get_drawing_passport','tflex_save_drawing_passport'})
+        system = request['messages'][0]['content']
+        self.assertIn('Кандидат OCR сам по себе не подтверждает размер', system)
+        self.assertNotIn('Full CAD and recipe guidance', system)
+
     def test_api_request_and_compact_route_dispatch(self):
         mcp = Mock(tools=self.tools, application_id='fixture', mode_instructions='')
         mcp.call.return_value = self.route_result

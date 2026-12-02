@@ -25,6 +25,12 @@ tflex_operation_reconcile. Не повторяй операцию с новым 
 если пользователь не разрешил допущения. Для выбора открытого документа закончи
 запросом с меткой [ВЫБОР_ДОКУМЕНТА]. После выполнения дай итог без вопроса."""
 
+PASSPORT_SYSTEM = """Задача — прочитать чертёж и сохранить следующую ревизию существующего паспорта.
+Сопоставь размеры с видами и элементами. Подтверждённые значения отмечай confirmed, однозначные
+вычисления — derived с формулой. При нехватке данных оставь ambiguous и поясни причину.
+Сохрани результат вызовом tflex_save_drawing_passport с указанными drawing_id, expected_revision
+и candidate_ids. Кандидат OCR сам по себе не подтверждает размер. CAD на этом этапе не меняется."""
+
 MODEL_TOOLS = frozenset((
     'tflex_find_build_routes', 'tflex_get_context', 'tflex_check_build_plan',
     'tflex_find_operations', 'tflex_describe_operation', 'tflex_describe_operations',
@@ -37,7 +43,7 @@ MODEL_TOOLS = frozenset((
 PASSPORT_READ_TOOLS = frozenset((
     'tflex_get_drawing_passport', 'tflex_drawing_passport_fragments', 'tflex_match_passport_recipe',
 ))
-PASSPORT_TOOLS = PASSPORT_READ_TOOLS | {'tflex_save_drawing_passport'}
+PASSPORT_TOOLS = (PASSPORT_READ_TOOLS - {'tflex_match_passport_recipe'}) | {'tflex_save_drawing_passport'}
 DRAWING_OUTPUT_TOOLS = frozenset((
     'tflex_codemode_drawing', 'tflex_preview_drawing', 'tflex_export_drawing_pdf',
     'tflex_open_drawing_view', 'tflex_export_drawing_png',
@@ -90,11 +96,13 @@ def _compact_routes(tool):
     return tool
 
 
-def completion_tools(tools, compact, *, prompt='', has_attachments=False, passport_only=False):
+def completion_tools(tools, compact, *, prompt='', has_attachments=False, passport_only=False, text_only=False):
     """Project relevant tools from the live MCP registry for the completion request."""
     if not compact:
         return tools
     allowed = PASSPORT_TOOLS if passport_only else MODEL_TOOLS
+    if passport_only and text_only:
+        allowed -= {'tflex_drawing_passport_fragments'}
     if not passport_only and (has_attachments or DRAWING_TASK.search(prompt)):
         allowed |= PASSPORT_READ_TOOLS | DRAWING_OUTPUT_TOOLS
         if has_attachments:

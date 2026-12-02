@@ -415,8 +415,7 @@ class App(tk.Tk):
                 if target is None:
                     self.ensure_mcp(choose_document=False)
                     target=self.mcp
-                value=checked(target.call('tools/call',{'name':'tflex_get_drawing_passport',
-                                                      'arguments':{'drawing_id':drawing_id}}))
+                value=self.read_drawing_passport(target,drawing_id)
                 content=json.dumps(value,ensure_ascii=False,indent=2)
             except Exception as error:
                 content=f'Не удалось прочитать паспорт чертежа. {error}'
@@ -969,14 +968,18 @@ class App(tk.Tk):
             raise RuntimeError('Полнота модели не подтверждена. Нужно проверить: '+', '.join(missing)+
                                '. Продолжите работу в текущем документе.')
 
+    @staticmethod
+    def read_drawing_passport(transport,drawing_id):
+        result=transport.call('tools/call',{'name':'tflex_get_drawing_passport',
+                                           'arguments':{'drawing_id':drawing_id}})
+        if result.get('isError'):checked(result)
+        return payload(result)
+
     def check_assumption_passports(self,drawing_ids):
         assumptions=[]
         verified=[]
         for drawing_id in drawing_ids:
-            result=self.mcp.call('tools/call',{'name':'tflex_get_drawing_passport',
-                                            'arguments':{'drawing_id':drawing_id}})
-            if result.get('isError'):checked(result)
-            record=payload(result)
+            record=self.read_drawing_passport(self.mcp,drawing_id)
             audit=record['audit']
             if record['revision']<2 or not audit['complete_for_listed_features'] or audit.get('issues'):
                 blockers=[audit.get(key,[])[:3] for key in ('missing','uncertain','issues')]
@@ -991,7 +994,9 @@ class App(tk.Tk):
             self.ensure_codex()
         images=attachments
         allowed=self.mcp.drawing_assumptions_allowed is True
-        self.mcp.passport_only=bool(passport_id or allowed and source_passports)
+        passport_report=bool(source_passports and task.plan <= {'analysis','geometry','passport'})
+        self.mcp.passport_only=bool(passport_report or passport_id or allowed and source_passports)
+        if passport_report:prompt+='\nСохрани только паспорт чертежа. Заверши задачу после записи паспорта.'
         if passport_id:prompt+=PASSPORT_GUIDANCE
         if allowed:
             prompt+=ASSUMPTION_GUIDANCE
@@ -1020,7 +1025,7 @@ class App(tk.Tk):
             passport_problem=None
             assumptions=[]
             verified=[]
-            if allowed and not (needs_document or question) and self.mcp.passport_only and source_passports:
+            if allowed and not passport_report and not (needs_document or question) and self.mcp.passport_only and source_passports:
                 passport_problem,assumptions,verified=self.check_assumption_passports(source_passports)
             if allowed and not needs_document and (question or passport_problem):
                 if question:publish('message_superseded',item_id=item_id)
@@ -1034,6 +1039,16 @@ class App(tk.Tk):
                     images=attachments
                 continue
             if not (needs_document or question):
+                if passport_report:
+                    for drawing_id in source_passports:
+                        record=self.read_drawing_passport(self.mcp,drawing_id)
+                        if record['revision']<2:
+                            if item_id:publish('message_superseded',item_id=item_id)
+                            detail=(' Для чтения листа подойдёт модель с поддержкой изображений. '
+                                    'Если паспорт уже проверен, его можно использовать для построения.'
+                                    if mode=='API' and self.settings['drawing_text_only'] else '')
+                            raise RuntimeError('Модель не сохранила новую редакцию паспорта.'+detail)
+                    return
                 if not self.mcp.passport_only:return
                 self.mcp.passport_only=False
                 retried_assumptions=False
@@ -1081,7 +1096,7 @@ class App(tk.Tk):
             if allowed:
                 prompt+=ASSUMPTION_GUIDANCE
                 if self.mcp.passport_only:prompt+='\nВ этом ходе только сохрани паспорта.'
-            images=attachments if self.mcp.passport_only and allowed else ()
+            images=attachments if self.mcp.passport_only and (allowed or passport_report) else ()
 
     @staticmethod
     def open_target_prompt(document):

@@ -14,7 +14,7 @@ from runtime_executables import installed_node, resolve_node_executable
 
 from uuid import uuid4
 
-from api_tool_profiles import COMPACT_SYSTEM, completion_tools, use_compact_api_profile
+from api_tool_profiles import COMPACT_SYSTEM, PASSPORT_SYSTEM, completion_tools, use_compact_api_profile
 from plate_build import (PLATE_RETRY, PLATE_SYSTEM, PLATE_TOOL, execute_plate, matches_plate_arguments,
                          parse_plate_prompt, plate_tool_definition)
 
@@ -307,12 +307,16 @@ class ApiAgent:
             spec = parse_plate_prompt(plate_prompt if plate_prompt is not None else prompt)
             if spec:
                 return self.run_plate(spec,parts,cancelled)
+        passport_only = getattr(self.mcp,'passport_only',False) is True
         selected = completion_tools(self.mcp.tools, self.compact_tools, prompt=prompt,
-            has_attachments=bool(attachments), passport_only=getattr(self.mcp,'passport_only',False) is True)
+            has_attachments=bool(attachments), passport_only=passport_only,
+            text_only=self.settings.get('drawing_text_only') is True)
+        passport_system = {'role':'system','content':PASSPORT_SYSTEM} if self.compact_tools and passport_only else None
         tools = [{'type':'function','function':{'name':t['name'],
                  'description':t.get('description',''),'parameters':t['inputSchema']}} for t in selected]
         for _ in range(80):
-            item_id,message = self.request_completion(self.messages,tools,cancelled)
+            history = [passport_system,*self.messages[1:]] if passport_system else self.messages
+            item_id,message = self.request_completion(history,tools,cancelled)
             self.messages.append(message)
             if message.get('content'):
                 self.log('Модель',message['content'])
