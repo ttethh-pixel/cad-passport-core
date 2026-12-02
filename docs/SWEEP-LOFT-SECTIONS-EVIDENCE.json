@@ -1,0 +1,505 @@
+{
+  "version": 1,
+  "status": "passed",
+  "checked_utc": "2026-12-02T00:00:04.314Z",
+  "tflex_version": "17.1.33.0",
+  "bridge_sha256": "494a423e357214acff3dfd48984e3b0a0a1126a875fd7c940ca70bc79d65fbd9",
+  "fixture": "examples/coverage-4-family2.json",
+  "fixture_sha256": "acbd400a208c855d418ba5b1139e916fd5af8178e935772733ff91a6c8b0c0ad",
+  "method": "MCP on visible CAD; planar faces and edge bounds at Z=0 and Z=12 before and after reopening; native CutOperation on reopened SaveAs copy at Z=6; whole and lower-half volume checks.",
+  "limitations": [
+    "Curves are checked by edge bounds, not by querying their analytic type.",
+    "No AI model was called."
+  ],
+  "documents_closed": true,
+  "cases": [
+    {
+      "fixture": "sweep-z-1",
+      "before_save": {
+        "body_count": 1,
+        "valid": true,
+        "min_mm": [
+          -2,
+          -2,
+          0
+        ],
+        "max_mm": [
+          2,
+          2,
+          12
+        ],
+        "volume_mm3": 150.79644737231007,
+        "caps": [
+          {
+            "z_mm": 0,
+            "surface_type": "PlaneSurface",
+            "normal": [
+              0,
+              0,
+              -1
+            ],
+            "origin_mm": [
+              0,
+              0,
+              0
+            ],
+            "min_mm": [
+              -2,
+              -2,
+              0
+            ],
+            "max_mm": [
+              2,
+              2,
+              0
+            ],
+            "matching_edge_bounds_mm": [
+              {
+                "min_mm": [
+                  -2,
+                  -2,
+                  0
+                ],
+                "max_mm": [
+                  2,
+                  2,
+                  0
+                ]
+              }
+            ]
+          },
+          {
+            "z_mm": 12,
+            "surface_type": "PlaneSurface",
+            "normal": [
+              0,
+              0,
+              -1
+            ],
+            "origin_mm": [
+              0,
+              0,
+              12
+            ],
+            "min_mm": [
+              -2,
+              -2,
+              12
+            ],
+            "max_mm": [
+              2,
+              2,
+              12
+            ],
+            "matching_edge_bounds_mm": [
+              {
+                "min_mm": [
+                  -2,
+                  -2,
+                  12
+                ],
+                "max_mm": [
+                  2,
+                  2,
+                  12
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "after_reopen": {
+        "body_count": 1,
+        "valid": true,
+        "min_mm": [
+          -2,
+          -2,
+          0
+        ],
+        "max_mm": [
+          2,
+          2,
+          12
+        ],
+        "volume_mm3": 150.79644737231007,
+        "caps": [
+          {
+            "z_mm": 0,
+            "surface_type": "PlaneSurface",
+            "normal": [
+              0,
+              0,
+              -1
+            ],
+            "origin_mm": [
+              0,
+              0,
+              0
+            ],
+            "min_mm": [
+              -2,
+              -2,
+              0
+            ],
+            "max_mm": [
+              2,
+              2,
+              0
+            ],
+            "matching_edge_bounds_mm": [
+              {
+                "min_mm": [
+                  -2,
+                  -2,
+                  0
+                ],
+                "max_mm": [
+                  2,
+                  2,
+                  0
+                ]
+              }
+            ]
+          },
+          {
+            "z_mm": 12,
+            "surface_type": "PlaneSurface",
+            "normal": [
+              0,
+              0,
+              -1
+            ],
+            "origin_mm": [
+              0,
+              0,
+              12
+            ],
+            "min_mm": [
+              -2,
+              -2,
+              12
+            ],
+            "max_mm": [
+              2,
+              2,
+              12
+            ],
+            "matching_edge_bounds_mm": [
+              {
+                "min_mm": [
+                  -2,
+                  -2,
+                  12
+                ],
+                "max_mm": [
+                  2,
+                  2,
+                  12
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "section_on_reopened_copy": {
+        "body_count": 1,
+        "valid": true,
+        "min_mm": [
+          -2,
+          -2,
+          0
+        ],
+        "max_mm": [
+          2,
+          2,
+          6
+        ],
+        "volume_mm3": 75.39822368615503,
+        "cap": {
+          "z_mm": 6,
+          "surface_type": "PlaneSurface",
+          "normal": [
+            0,
+            0,
+            1
+          ],
+          "origin_mm": [
+            0,
+            0,
+            6
+          ],
+          "min_mm": [
+            -2,
+            -2,
+            6
+          ],
+          "max_mm": [
+            2,
+            2,
+            6
+          ],
+          "matching_edge_bounds_mm": [
+            {
+              "min_mm": [
+                -2,
+                -2,
+                6
+              ],
+              "max_mm": [
+                2,
+                2,
+                6
+              ]
+            }
+          ]
+        }
+      },
+      "original_grb_sha256": "f7833e701f6cb6def1bc7db21001db25caf1290f43670ae48919ab5841af25b0",
+      "section_grb_sha256": "e5962a681aee4f34e2057cb73d978ec112ea7fd5bb047a4883cecebeb0c8206c"
+    },
+    {
+      "fixture": "loft-circles-1",
+      "before_save": {
+        "body_count": 1,
+        "valid": true,
+        "min_mm": [
+          -5,
+          -5,
+          0
+        ],
+        "max_mm": [
+          5,
+          5,
+          12
+        ],
+        "volume_mm3": 490.08845396000777,
+        "caps": [
+          {
+            "z_mm": 0,
+            "surface_type": "PlaneSurface",
+            "normal": [
+              0,
+              0,
+              -1
+            ],
+            "origin_mm": [
+              0,
+              0,
+              0
+            ],
+            "min_mm": [
+              -2,
+              -2,
+              0
+            ],
+            "max_mm": [
+              2,
+              2,
+              0
+            ],
+            "matching_edge_bounds_mm": [
+              {
+                "min_mm": [
+                  -2,
+                  -2,
+                  0
+                ],
+                "max_mm": [
+                  2,
+                  2,
+                  0
+                ]
+              }
+            ]
+          },
+          {
+            "z_mm": 12,
+            "surface_type": "PlaneSurface",
+            "normal": [
+              0,
+              0,
+              -1
+            ],
+            "origin_mm": [
+              0,
+              0,
+              12
+            ],
+            "min_mm": [
+              -5,
+              -5,
+              12
+            ],
+            "max_mm": [
+              5,
+              5,
+              12
+            ],
+            "matching_edge_bounds_mm": [
+              {
+                "min_mm": [
+                  -5,
+                  -5,
+                  12
+                ],
+                "max_mm": [
+                  5,
+                  5,
+                  12
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "after_reopen": {
+        "body_count": 1,
+        "valid": true,
+        "min_mm": [
+          -5,
+          -5,
+          0
+        ],
+        "max_mm": [
+          5,
+          5,
+          12
+        ],
+        "volume_mm3": 490.08845396000777,
+        "caps": [
+          {
+            "z_mm": 0,
+            "surface_type": "PlaneSurface",
+            "normal": [
+              0,
+              0,
+              -1
+            ],
+            "origin_mm": [
+              0,
+              0,
+              0
+            ],
+            "min_mm": [
+              -2,
+              -2,
+              0
+            ],
+            "max_mm": [
+              2,
+              2,
+              0
+            ],
+            "matching_edge_bounds_mm": [
+              {
+                "min_mm": [
+                  -2,
+                  -2,
+                  0
+                ],
+                "max_mm": [
+                  2,
+                  2,
+                  0
+                ]
+              }
+            ]
+          },
+          {
+            "z_mm": 12,
+            "surface_type": "PlaneSurface",
+            "normal": [
+              0,
+              0,
+              -1
+            ],
+            "origin_mm": [
+              0,
+              0,
+              12
+            ],
+            "min_mm": [
+              -5,
+              -5,
+              12
+            ],
+            "max_mm": [
+              5,
+              5,
+              12
+            ],
+            "matching_edge_bounds_mm": [
+              {
+                "min_mm": [
+                  -5,
+                  -5,
+                  12
+                ],
+                "max_mm": [
+                  5,
+                  5,
+                  12
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "section_on_reopened_copy": {
+        "body_count": 1,
+        "valid": true,
+        "min_mm": [
+          -3.4999999999999996,
+          -3.4999999999999996,
+          0
+        ],
+        "max_mm": [
+          3.4999999999999996,
+          3.4999999999999996,
+          6
+        ],
+        "volume_mm3": 146.08405839192537,
+        "cap": {
+          "z_mm": 6,
+          "surface_type": "PlaneSurface",
+          "normal": [
+            0,
+            0,
+            1
+          ],
+          "origin_mm": [
+            0,
+            0,
+            6
+          ],
+          "min_mm": [
+            -3.4999999999999996,
+            -3.4999999999999996,
+            6
+          ],
+          "max_mm": [
+            3.4999999999999996,
+            3.4999999999999996,
+            6
+          ],
+          "matching_edge_bounds_mm": [
+            {
+              "min_mm": [
+                -3.4999999999999996,
+                -3.4999999999999996,
+                6
+              ],
+              "max_mm": [
+                3.4999999999999996,
+                3.4999999999999996,
+                6
+              ]
+            }
+          ]
+        }
+      },
+      "original_grb_sha256": "aef53439244282d7e6ab7d7f3b856a50d1fcfe66ceacf7cbf2008418c6681e64",
+      "section_grb_sha256": "42803b561a1ad39f3af964168b8964c0740a11950d9d70267416de79f107633d"
+    }
+  ]
+}
