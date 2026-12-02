@@ -1,0 +1,783 @@
+{
+  "version": 1,
+  "scope": "Scenario 3 in T-FLEX CAD 17.1.33.0, isolated instance, typed native MCP operations, no model requests.",
+  "acceptance": "Three machined holes and native M6 x 1 with 6 mm length passed after reopening the GRB in the same process and an independent process. Direct MCP native route. It does not measure model or Codemode coverage.",
+  "script": "scripts/probe-three-hole-plate.mjs",
+  "full_wall_control": {
+    "status": "passed",
+    "instances": [
+      {
+        "operation_uuid": "ed3d1f06-d762-4b4d-b8d3-059f571f61f4",
+        "artifact_sha256": "8ba8bd5b1b862ec58d0f281d55a3126e5dc977c5dd59747b2a9e37bd4d0f6b06",
+        "thread": {
+          "start_limit_type": "FromStart",
+          "end_limit_type": "FromEnd",
+          "start_limit_measure": "Units",
+          "end_limit_measure": "Units",
+          "start_limit_value": 0,
+          "end_limit_value": 0,
+          "start_limit_point_present": false,
+          "end_limit_point_present": false,
+          "start_limit_point_mm": null,
+          "end_limit_point_mm": null,
+          "object_id": "0xF7000001",
+          "notation": null,
+          "side": "Inner",
+          "direction": "RightHand",
+          "standard": "Резьба метрическая ISO 261:1998",
+          "standard_id": 11,
+          "diameter_mm": 6,
+          "pitch_mm": 1,
+          "walls": [
+            {
+              "center_mm": [
+                65,
+                15,
+                8
+              ],
+              "axis": [
+                0,
+                0,
+                1
+              ],
+              "diameter_mm": 5,
+              "min_mm": [
+                62.5,
+                12.499999999999998,
+                3
+              ],
+              "max_mm": [
+                67.5,
+                17.499999999999996,
+                12
+              ],
+              "size_mm": [
+                5,
+                4.999999999999998,
+                9
+              ],
+              "bounds_valid": true
+            }
+          ]
+        },
+        "measurement": {
+          "scope": "target",
+          "ref": {
+            "document_id": "d3e97c77-5495-4126-931b-2f826869b396",
+            "revision": 0,
+            "kind": "operation",
+            "id": 4143972353
+          },
+          "result_kind": "solid",
+          "units": "mm",
+          "volume_units": "mm3",
+          "body_count": 1,
+          "volume_mm3": 46880.807617158636,
+          "valid": true,
+          "volume_applicable": true,
+          "geometry_diagnostics": [],
+          "min_mm": [
+            0,
+            0,
+            0
+          ],
+          "max_mm": [
+            80,
+            50,
+            12
+          ],
+          "size_mm": [
+            80,
+            50,
+            12
+          ],
+          "bounds_valid": true
+        }
+      }
+    ],
+    "instance_id": "9136-639318461480833015",
+    "cleanup": "document_saved_closed",
+    "bridge": {
+      "tflex_version": "17.1.33.0",
+      "bridge_version": "0.2.0.0",
+      "bridge_sha256": "0BD153526DD12680150F91E9A20B45B2F57E9C620FF0ABB95C8D62C831BE641D",
+      "api_version": "17.1.33.0",
+      "api3d_version": "17.1.33.0",
+      "diagnostic_events_enabled": false
+    },
+    "baseline_sha256": "a8d2e851d9005d03070fd422324eb839552e82ee9f50564d105d3d210e2719d7",
+    "pending_uuid": null,
+    "mode": "full-wall"
+  },
+  "length_attempt": {
+    "case": "M6 x 1 length 6 mm with 9 mm bore, Z=12 to Z=6",
+    "report": "attempt-aa9df55c/report.json",
+    "operation_uuid": "a8bfb7b4-161d-4d98-8fff-e57abb6fdf9b",
+    "error": "NATIVE_THREAD_LIMITS_UNCONFIRMED",
+    "target_nodes_mm": [
+      [
+        65,
+        15,
+        12
+      ],
+      [
+        65,
+        15,
+        6
+      ]
+    ],
+    "dependencies_present": [
+      true,
+      true
+    ],
+    "native_point_coordinates_mm": [
+      null,
+      null
+    ],
+    "rollback_check": "MCP readback found no native threads. Owned process closed and fixture DLLs restored."
+  },
+  "threaded": {
+    "mode": "threaded",
+    "status": "passed",
+    "instances": [
+      {
+        "operation_uuid": "76096dc9-1148-4c7a-917b-bf0f3acd766a",
+        "artifact_sha256": "c456e1ebda968549e383626a8bd31b25b4ff3ed69a2f98f125c914046e48d70e",
+        "reopened": {
+          "measurement": {
+            "scope": "target",
+            "ref": {
+              "document_id": "aa6ff01b-fa79-4667-9eda-5f4f9e0961da",
+              "revision": 0,
+              "kind": "operation",
+              "id": 4143972353
+            },
+            "result_kind": "solid",
+            "units": "mm",
+            "volume_units": "mm3",
+            "body_count": 1,
+            "volume_mm3": 46880.807617158636,
+            "valid": true,
+            "volume_applicable": true,
+            "geometry_diagnostics": [],
+            "min_mm": [
+              0,
+              0,
+              0
+            ],
+            "max_mm": [
+              80,
+              50,
+              12
+            ],
+            "size_mm": [
+              80,
+              50,
+              12
+            ],
+            "bounds_valid": true
+          },
+          "operation_id": 4143972353,
+          "counterThrough": {
+            "ref": {
+              "document_id": "aa6ff01b-fa79-4667-9eda-5f4f9e0961da",
+              "revision": 0,
+              "kind": "face",
+              "id": 4143972353,
+              "body_index": 0,
+              "face_index": 6
+            },
+            "surface_type": "CylinderSurface",
+            "min_mm": [
+              12,
+              12,
+              0
+            ],
+            "max_mm": [
+              18,
+              18,
+              9
+            ],
+            "size_mm": [
+              6,
+              6,
+              9
+            ],
+            "bounds_valid": true,
+            "cylinder_diameter_mm": 6,
+            "cylinder_axis": [
+              0,
+              0,
+              1
+            ],
+            "cylinder_axis_origin_mm": [
+              15,
+              15,
+              6
+            ],
+            "bore_axial_span_mm": [
+              0,
+              9
+            ],
+            "bore_axis_void_below": true,
+            "bore_axis_void_above": true
+          },
+          "counterbore": {
+            "ref": {
+              "document_id": "aa6ff01b-fa79-4667-9eda-5f4f9e0961da",
+              "revision": 0,
+              "kind": "face",
+              "id": 4143972353,
+              "body_index": 0,
+              "face_index": 9
+            },
+            "surface_type": "CylinderSurface",
+            "min_mm": [
+              9.999999999999998,
+              9.999999999999998,
+              9
+            ],
+            "max_mm": [
+              20,
+              20,
+              12
+            ],
+            "size_mm": [
+              10.000000000000002,
+              10.000000000000002,
+              3
+            ],
+            "bounds_valid": true,
+            "cylinder_diameter_mm": 10,
+            "cylinder_axis": [
+              0,
+              0,
+              1
+            ],
+            "cylinder_axis_origin_mm": [
+              15,
+              15,
+              11
+            ],
+            "bore_axial_span_mm": [
+              9,
+              12
+            ],
+            "bore_axis_void_below": true,
+            "bore_axis_void_above": true
+          },
+          "ledge": {
+            "ref": {
+              "document_id": "aa6ff01b-fa79-4667-9eda-5f4f9e0961da",
+              "revision": 0,
+              "kind": "face",
+              "id": 4143972353,
+              "body_index": 0,
+              "face_index": 8
+            },
+            "surface_type": "PlaneSurface",
+            "min_mm": [
+              9.999999999999998,
+              9.999999999999998,
+              9
+            ],
+            "max_mm": [
+              20,
+              20,
+              9
+            ],
+            "size_mm": [
+              10.000000000000002,
+              10.000000000000002,
+              0
+            ],
+            "bounds_valid": true,
+            "plane_normal": [
+              0,
+              0,
+              -1
+            ],
+            "plane_origin_mm": [
+              15,
+              15,
+              9
+            ],
+            "planar_void_axis": 2,
+            "planar_void_side": 1
+          },
+          "countersinkThrough": {
+            "ref": {
+              "document_id": "aa6ff01b-fa79-4667-9eda-5f4f9e0961da",
+              "revision": 0,
+              "kind": "face",
+              "id": 4143972353,
+              "body_index": 0,
+              "face_index": 7
+            },
+            "surface_type": "CylinderSurface",
+            "min_mm": [
+              37,
+              12,
+              0
+            ],
+            "max_mm": [
+              43,
+              18,
+              9.000000000000002
+            ],
+            "size_mm": [
+              6,
+              6,
+              9.000000000000002
+            ],
+            "bounds_valid": true,
+            "cylinder_diameter_mm": 6,
+            "cylinder_axis": [
+              0,
+              0,
+              1
+            ],
+            "cylinder_axis_origin_mm": [
+              40,
+              15,
+              6
+            ],
+            "bore_axial_span_mm": [
+              0,
+              9.000000000000002
+            ],
+            "bore_axis_void_below": true,
+            "bore_axis_void_above": true
+          },
+          "countersink": {
+            "ref": {
+              "document_id": "aa6ff01b-fa79-4667-9eda-5f4f9e0961da",
+              "revision": 0,
+              "kind": "face",
+              "id": 4143972353,
+              "body_index": 0,
+              "face_index": 10
+            },
+            "surface_type": "ConeSurface",
+            "min_mm": [
+              34,
+              9.000000000000002,
+              9.000000000000002
+            ],
+            "max_mm": [
+              46,
+              20.999999999999996,
+              12
+            ],
+            "size_mm": [
+              12,
+              11.999999999999995,
+              2.9999999999999982
+            ],
+            "bounds_valid": true,
+            "countersink_axis_origin_mm": [
+              40,
+              15,
+              8.5
+            ],
+            "countersink_axial_span_mm": [
+              9.000000000000002,
+              12
+            ],
+            "countersink_signed_diameters_mm": [
+              5.999999999999999,
+              11.999999999999996
+            ],
+            "countersink_angle_deg": 90
+          },
+          "blind": {
+            "ref": {
+              "document_id": "aa6ff01b-fa79-4667-9eda-5f4f9e0961da",
+              "revision": 0,
+              "kind": "face",
+              "id": 4143972353,
+              "body_index": 0,
+              "face_index": 12
+            },
+            "surface_type": "CylinderSurface",
+            "min_mm": [
+              62.5,
+              12.499999999999998,
+              3
+            ],
+            "max_mm": [
+              67.5,
+              17.499999999999996,
+              12
+            ],
+            "size_mm": [
+              5,
+              4.999999999999998,
+              9
+            ],
+            "bounds_valid": true,
+            "cylinder_diameter_mm": 5,
+            "cylinder_axis": [
+              0,
+              0,
+              1
+            ],
+            "cylinder_axis_origin_mm": [
+              65,
+              15,
+              8
+            ],
+            "bore_axial_span_mm": [
+              3,
+              12
+            ],
+            "bore_axis_void_below": false,
+            "bore_axis_void_above": true
+          },
+          "floor": {
+            "ref": {
+              "document_id": "aa6ff01b-fa79-4667-9eda-5f4f9e0961da",
+              "revision": 0,
+              "kind": "face",
+              "id": 4143972353,
+              "body_index": 0,
+              "face_index": 11
+            },
+            "surface_type": "PlaneSurface",
+            "min_mm": [
+              62.5,
+              12.499999999999998,
+              3
+            ],
+            "max_mm": [
+              67.5,
+              17.499999999999996,
+              3
+            ],
+            "size_mm": [
+              5,
+              4.999999999999998,
+              0
+            ],
+            "bounds_valid": true,
+            "plane_normal": [
+              0,
+              0,
+              -1
+            ],
+            "plane_origin_mm": [
+              65,
+              15,
+              3
+            ],
+            "planar_void_axis": 2,
+            "planar_void_side": 1
+          },
+          "operation_ids": [
+            "805306369",
+            "805306370",
+            "805306371",
+            "805306372",
+            "805306373"
+          ],
+          "target_ref": {
+            "document_id": "aa6ff01b-fa79-4667-9eda-5f4f9e0961da",
+            "revision": 0,
+            "kind": "operation",
+            "id": 4143972353
+          }
+        },
+        "thread": {
+          "start_limit_type": "FromObject",
+          "end_limit_type": "FromObject",
+          "start_limit_measure": "Units",
+          "end_limit_measure": "Units",
+          "start_limit_value": 0,
+          "end_limit_value": 0,
+          "start_limit_point_present": true,
+          "end_limit_point_present": true,
+          "start_limit_point_mm": [
+            65,
+            15,
+            12
+          ],
+          "end_limit_point_mm": [
+            65,
+            15,
+            6
+          ],
+          "start_limit_point_source": "thread_parent_node",
+          "end_limit_point_source": "thread_parent_node",
+          "start_limit_node_id": "0x6B000001",
+          "end_limit_node_id": "0x6B000002",
+          "object_id": "0xF7000001",
+          "notation": null,
+          "side": "Inner",
+          "direction": "RightHand",
+          "standard": "Резьба метрическая ISO 261:1998",
+          "standard_id": 11,
+          "diameter_mm": 6,
+          "pitch_mm": 1,
+          "walls": [
+            {
+              "center_mm": [
+                65,
+                15,
+                8
+              ],
+              "axis": [
+                0,
+                0,
+                1
+              ],
+              "diameter_mm": 5,
+              "min_mm": [
+                62.5,
+                12.499999999999998,
+                3
+              ],
+              "max_mm": [
+                67.5,
+                17.499999999999996,
+                12
+              ],
+              "size_mm": [
+                5,
+                4.999999999999998,
+                9
+              ],
+              "bounds_valid": true
+            }
+          ]
+        }
+      }
+    ],
+    "instance_id": "376-639318463104899162",
+    "cleanup": "document_saved_closed",
+    "bridge": {
+      "tflex_version": "17.1.33.0",
+      "bridge_version": "0.2.0.0",
+      "bridge_sha256": "D3F90D6EFF72EA4115044E427C6D846D7532DB228A08472BC6FB457E1FE6B945",
+      "api_version": "17.1.33.0",
+      "api3d_version": "17.1.33.0",
+      "diagnostic_events_enabled": false
+    },
+    "baseline_sha256": "732397d8407271e1f3b78415621946d69f85c35642c0bfa3326163ad4ff21add",
+    "oversize_thread_rejection": {
+      "uuid": "310f9cad-5c0c-40bd-bf03-e1b50a2310f2",
+      "error": "NATIVE_THREAD_LENGTH_MUST_BE_SHORTER_THAN_BORE"
+    },
+    "pending_uuid": null
+  },
+  "independent_readback": {
+    "mode": "readback",
+    "status": "passed",
+    "instances": [
+      {
+        "artifact_sha256": "c456e1ebda968549e383626a8bd31b25b4ff3ed69a2f98f125c914046e48d70e",
+        "thread": {
+          "start_limit_type": "FromObject",
+          "end_limit_type": "FromObject",
+          "start_limit_measure": "Units",
+          "end_limit_measure": "Units",
+          "start_limit_value": 0,
+          "end_limit_value": 0,
+          "start_limit_point_present": true,
+          "end_limit_point_present": true,
+          "start_limit_point_mm": [
+            65,
+            15,
+            12
+          ],
+          "end_limit_point_mm": [
+            65,
+            15,
+            6
+          ],
+          "start_limit_point_source": "thread_parent_node",
+          "end_limit_point_source": "thread_parent_node",
+          "start_limit_node_id": "0x6B000001",
+          "end_limit_node_id": "0x6B000002",
+          "object_id": "0xF7000001",
+          "notation": null,
+          "side": "Inner",
+          "direction": "RightHand",
+          "standard": "Резьба метрическая ISO 261:1998",
+          "standard_id": 11,
+          "diameter_mm": 6,
+          "pitch_mm": 1,
+          "walls": [
+            {
+              "center_mm": [
+                65,
+                15,
+                8
+              ],
+              "axis": [
+                0,
+                0,
+                1
+              ],
+              "diameter_mm": 5,
+              "min_mm": [
+                62.5,
+                12.499999999999998,
+                3
+              ],
+              "max_mm": [
+                67.5,
+                17.499999999999996,
+                12
+              ],
+              "size_mm": [
+                5,
+                4.999999999999998,
+                9
+              ],
+              "bounds_valid": true
+            }
+          ]
+        }
+      }
+    ],
+    "instance_id": "19352-639318463290643584",
+    "cleanup": "verified_read_only_copy",
+    "bridge": {
+      "tflex_version": "17.1.33.0",
+      "bridge_version": "0.2.0.0",
+      "bridge_sha256": "D3F90D6EFF72EA4115044E427C6D846D7532DB228A08472BC6FB457E1FE6B945",
+      "api_version": "17.1.33.0",
+      "api3d_version": "17.1.33.0",
+      "diagnostic_events_enabled": false
+    },
+    "pending_uuid": null
+  },
+  "process_cleanup": "Both owned T-FLEX processes exited after successful MCP readback. Fixture bridge DLLs restored and their SHA-256 verified.",
+  "native_thread_limit_evidence": {
+    "requested_length_mm": 6,
+    "bore_axial_span_mm": [
+      3,
+      12
+    ],
+    "bore_diameter_mm": 5,
+    "requested_start_mm": [
+      65,
+      15,
+      12
+    ],
+    "requested_end_mm": [
+      65,
+      15,
+      6
+    ],
+    "unbound_point_parents": [],
+    "start_point_parents": [
+      {
+        "type": 6509,
+        "object_id": "0x6B000001"
+      }
+    ],
+    "both_point_parents": [
+      {
+        "type": 6509,
+        "object_id": "0x6B000001"
+      },
+      {
+        "type": 6512,
+        "object_id": "0x6B000002"
+      }
+    ],
+    "start_parent_type": 6509,
+    "end_parent_type": 6512,
+    "after_binding": {
+      "start_limit_type": "FromObject",
+      "end_limit_type": "FromObject",
+      "start_limit_measure": "Units",
+      "end_limit_measure": "Units",
+      "start_limit_value": 0,
+      "end_limit_value": 0,
+      "start_limit_point_present": true,
+      "end_limit_point_present": true,
+      "start_limit_point_mm": [
+        65,
+        15,
+        12
+      ],
+      "end_limit_point_mm": [
+        65,
+        15,
+        6
+      ],
+      "start_limit_point_source": "thread_parent_node",
+      "end_limit_point_source": "thread_parent_node",
+      "start_limit_node_id": "0x6B000001",
+      "end_limit_node_id": "0x6B000002"
+    },
+    "start_node_id": "0x6B000001",
+    "end_node_id": "0x6B000002",
+    "requested_points_resolved_mm": [
+      [
+        65,
+        15,
+        12
+      ],
+      [
+        65,
+        15,
+        6
+      ]
+    ],
+    "depends_on_start_node": true,
+    "depends_on_end_node": true,
+    "before_commit": {
+      "start_limit_type": "FromObject",
+      "end_limit_type": "FromObject",
+      "start_limit_measure": "Units",
+      "end_limit_measure": "Units",
+      "start_limit_value": 0,
+      "end_limit_value": 0,
+      "start_limit_point_present": true,
+      "end_limit_point_present": true,
+      "start_limit_point_mm": [
+        65,
+        15,
+        12
+      ],
+      "end_limit_point_mm": [
+        65,
+        15,
+        6
+      ],
+      "start_limit_point_source": "thread_parent_node",
+      "end_limit_point_source": "thread_parent_node",
+      "start_limit_node_id": "0x6B000001",
+      "end_limit_node_id": "0x6B000002",
+      "verified": true
+    },
+    "after_commit": {
+      "start_limit_type": "FromObject",
+      "end_limit_type": "FromObject",
+      "start_limit_measure": "Units",
+      "end_limit_measure": "Units",
+      "start_limit_value": 0,
+      "end_limit_value": 0,
+      "start_limit_point_present": true,
+      "end_limit_point_present": true,
+      "start_limit_point_mm": [
+        65,
+        15,
+        12
+      ],
+      "end_limit_point_mm": [
+        65,
+        15,
+        6
+      ],
+      "start_limit_point_source": "thread_parent_node",
+      "end_limit_point_source": "thread_parent_node",
+      "start_limit_node_id": "0x6B000001",
+      "end_limit_node_id": "0x6B000002",
+      "verified": true
+    }
+  }
+}

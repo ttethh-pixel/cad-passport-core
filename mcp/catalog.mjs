@@ -309,13 +309,20 @@ const nativeTestThread=operation('test_add_native_metric_thread','Задать �
   'Добавить штатную внутреннюю резьбу на цилиндрическую стенку одного собственного тестового документа.',
   {target_ref:{...operationReference,description:'Свежая ссылка единственного итогового тела тестовой детали.'},
     face_ref:{...reference,description:'Свежая ссылка на цилиндрическую грань внутреннего отверстия.'},standard:text('Точное имя стандарта из базы T-FLEX.'),
-    diameter_mm:positive('Номинальный диаметр нативной резьбы в миллиметрах.'),pitch_mm:positive('Нативный шаг резьбы в миллиметрах.')},
+    diameter_mm:positive('Номинальный диаметр нативной резьбы в миллиметрах.'),pitch_mm:positive('Нативный шаг резьбы в миллиметрах.'),
+    length_mm:positive('Длина от входа глухого отверстия сверху по мировой оси Z, строго меньше глубины, мм. Без поля резьба занимает всю стенку.')},
   ['target_ref','face_ref','standard','diameter_mm','pitch_mm'],
   [{description:'Используйте уточнённый стандарт из базы подходящего T-FLEX и свежие ссылки тестового документа.',args:{
     target_ref:{document_id:'test-document',revision:1,kind:'operation',id:1},
     face_ref:{document_id:'test-document',revision:1,kind:'face',id:1,body_index:0,face_index:0},
     standard:'Резьба метрическая',diameter_mm:8,pitch_mm:1.25}}],
-  ['TFlex.Model.Model3D.Thread','TFlex.Model.Model3D.Thread.Faces','TFlex.Model.Model3D.ThreadSpecification']);
+  ['TFlex.Model.Model3D.Thread','TFlex.Model.Model3D.Thread.Faces','TFlex.Model.Model3D.ThreadSpecification',
+    'TFlex.Model.Model3D.Thread.StartLimitType','TFlex.Model.Model3D.Thread.EndLimitType',
+    'TFlex.Model.Model3D.Thread.StartLimitPoint','TFlex.Model.Model3D.Thread.EndLimitPoint',
+    'TFlex.Model.Model3D.Node3D.GeometryData.Point','TFlex.Model.ModelObject.Parents',
+    'TFlex.Model.ParentObject.Type','TFlex.Model.ParentObject.Object'],
+  ['Длина требует T-FLEX CAD 17.1.33.0, мост версии 50 и глухую цилиндрическую стенку с входом на верхней границе тела. Для границ создаются два служебных 3D-узла.']);
+nativeTestThread.result.native_thread_limit_evidence='При заданной длине результат содержит запрошенные координаты и прочитанные до и после фиксации нативные границы.';
 nativeTestThread.status='experimental_unverified';
 nativeTestThread.result_kind='document';
 operations.push(nativeTestThread);

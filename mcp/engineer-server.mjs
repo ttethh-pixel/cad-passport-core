@@ -453,6 +453,8 @@ async function run(args,{verifiedSectionChamfer=false}={}){
   if(args.resume_from!==undefined)throw Error('WORKFLOW_RESUME_REQUIRES_RECIPE');
   if(!uuid.test(args.operation_id||''))throw Error('operation_id must be UUID v4');
   const values=validateOperation(args.id,args.args||{});
+  if(args.id==='test_add_native_metric_thread'&&values.length_mm!==undefined&&!(connection?.drawingAnnotationsVersion>=50))
+    throw Error('BRIDGE_UPDATE_REQUIRED: native thread fixture with length requires version 50');
   if(args.id==='test_add_native_metric_thread'&&!(connection?.drawingAnnotationsVersion>=38))
     throw Error('BRIDGE_UPDATE_REQUIRED: native thread fixture requires version 38');
   if(args.id==='test_move_pattern_cutter'&&!(connection?.drawingAnnotationsVersion>=41))

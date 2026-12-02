@@ -3146,6 +3146,7 @@ Direction берётся из fixed plane.Geometry.Direction; угол в гра
 | standard | string | да | Точное имя стандарта из базы T-FLEX. |
 | diameter_mm | number | да | Номинальный диаметр нативной резьбы в миллиметрах. |
 | pitch_mm | number | да | Нативный шаг резьбы в миллиметрах. |
+| length_mm | number | нет | Длина от входа глухого отверстия сверху по мировой оси Z, строго меньше глубины, мм. Без поля резьба занимает всю стенку. |
 | expected | object | нет | Независимые ожидаемые метрики и абсолютные допуски. Объём/число solid-тел/size относятся к модели; length/area/min/max/origin — к явно измеренному результату. Пустой объект не подтверждает размеры. |
 
 ### Примеры аргументов
@@ -3174,11 +3175,23 @@ Direction берётся из fixed plane.Geometry.Direction; угол в гра
 }
 ```
 
+### Ограничения и ошибки
+
+- Длина требует T-FLEX CAD 17.1.33.0, мост версии 50 и глухую цилиндрическую стенку с входом на верхней границе тела. Для границ создаются два служебных 3D-узла.
+
 ### Источники API
 
 - TFlex.Model.Model3D.Thread
 - TFlex.Model.Model3D.Thread.Faces
 - TFlex.Model.Model3D.ThreadSpecification
+- TFlex.Model.Model3D.Thread.StartLimitType
+- TFlex.Model.Model3D.Thread.EndLimitType
+- TFlex.Model.Model3D.Thread.StartLimitPoint
+- TFlex.Model.Model3D.Thread.EndLimitPoint
+- TFlex.Model.Model3D.Node3D.GeometryData.Point
+- TFlex.Model.ModelObject.Parents
+- TFlex.Model.ParentObject.Type
+- TFlex.Model.ParentObject.Object
 
 ## add_subsequent_drawing_sheet — Добавить учебный последующий лист
 

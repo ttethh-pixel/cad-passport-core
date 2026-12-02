@@ -26,6 +26,12 @@ namespace TflexCodexBridge {
     sealed class SavedOwnedFile {public string Session;public string Sha256;}
     readonly Dictionary<string,SavedOwnedFile> savedOwnedFiles = new Dictionary<string,SavedOwnedFile>(StringComparer.OrdinalIgnoreCase);
     readonly Dictionary<string,Dictionary<string,object>> journal = new Dictionary<string,Dictionary<string,object>>();
+    // Verified by setting the two references separately on T-FLEX CAD 17.1.33.0
+    // and reading TFlexAPI.xml ModelObject.Parents / ParentObject.Type.
+    const int NativeThreadStartParentType=6509,NativeThreadEndParentType=6512;
+    static readonly bool NativeThreadParentLayoutVerified=
+      typeof(TFlex.Model.Model3D.Thread).Assembly.GetName().Version.Equals(new Version(17,1,33,0))&&
+      Process.GetCurrentProcess().MainModule.FileVersionInfo.FileVersion=="17.1.33.0";
     readonly JavaScriptSerializer json = new JavaScriptSerializer { MaxJsonLength = 16*1024*1024 };
     Document pinned;
     string owner;
@@ -102,7 +108,7 @@ namespace TflexCodexBridge {
         if(S(a,"secret")!=Secret||S(a,"instance_id")!=Instance)throw new InvalidOperationException("INSTANCE_MISMATCH");
         if(owner!=null&&owner!=S(a,"session_id"))throw new InvalidOperationException("SESSION_BUSY");
         owner=S(a,"session_id");if(String.IsNullOrEmpty(owner))throw new ArgumentException("session_id required");
-        return D("status","succeeded","instance_id",Instance,"session_id",owner,"pid",Process.GetCurrentProcess().Id,"documents",ListDocs(),"versions",VersionInfo(),"drawing_end_diameter_candidate",true,"drawing_view_position",true,"drawing_annotations_version",49,"test_resize_through_bore_candidate",true,"test_resize_plate_bore_candidate",true,"test_resize_pocket_depth_candidate",true,"tower_slot_candidate",true,"test_move_plate_bore_candidate",true,"test_edit_linear_bore_array_candidate",true,"drill_side_blind_bore_candidate",true,"parametric_plate_candidate",true,"step_exchange_candidate",true,"sheet_metal_candidate",true,"drawing_area_geometry_candidate",true,"flange_dimension_layout_diagnostic",true,"technical_annotations_inspection_candidate",true,"roughness_absolute_candidate",true,"subsequent_drawing_sheet_candidate",true);
+        return D("status","succeeded","instance_id",Instance,"session_id",owner,"pid",Process.GetCurrentProcess().Id,"documents",ListDocs(),"versions",VersionInfo(),"drawing_end_diameter_candidate",true,"drawing_view_position",true,"drawing_annotations_version",50,"test_resize_through_bore_candidate",true,"test_resize_plate_bore_candidate",true,"test_resize_pocket_depth_candidate",true,"tower_slot_candidate",true,"test_move_plate_bore_candidate",true,"test_edit_linear_bore_array_candidate",true,"drill_side_blind_bore_candidate",true,"parametric_plate_candidate",true,"step_exchange_candidate",true,"sheet_metal_candidate",true,"drawing_area_geometry_candidate",true,"flange_dimension_layout_diagnostic",true,"technical_annotations_inspection_candidate",true,"roughness_absolute_candidate",true,"subsequent_drawing_sheet_candidate",true);
       }
       Auth(a);
       if(rollbackTransaction!=null)throw new InvalidOperationException("NATIVE_TRANSACTION_REENTRANT_CALL");
@@ -524,7 +530,20 @@ namespace TflexCodexBridge {
       if(lcs!=null){var g=lcs.Geometry;result["valid"]=LcsValid(lcs);result["bounds_applicable"]=false;result["origin_mm"]=new[]{g.Origin.X*1000,g.Origin.Y*1000,g.Origin.Z*1000};result["axis_x"]=DirectionValues(g.DirectionX);result["axis_y"]=DirectionValues(g.DirectionY);result["axis_z"]=DirectionValues(g.DirectionZ);return result;}
       throw new ArgumentException("Measurement unsupported for "+selected.GetType().FullName);
     }
-    static void AddNativeTestThread(Document document,ModelFace wall,Dictionary<string,object> args,Dictionary<string,object> row) {
+    static void AddNativeTestThread(Document document,ModelFace wall,Dictionary<string,object> args,
+      Dictionary<string,object> limits,Dictionary<string,object> row) {
+      CoordinateNode3D start=null,end=null;
+      if(limits!=null) {
+        // TFlexAPI3D.xml: CoordinateNode3D(Document), Node3D.GeometryData.Point and
+        // Thread.StartLimitPoint/EndLimitPoint. Zero offset projects each point onto the bore axis.
+        // https://tflexcad.ru/help/cad/17/3at_par.htm
+        start=PointNode(document,(double[])limits["requested_start_mm"]);
+        end=PointNode(document,(double[])limits["requested_end_mm"]);
+        start.Name="Thread start limit";
+        end.Name="Thread end limit";
+        if(document.ApplyChanges(true).ToString()!="OK"||!start.Geometry.Point.Valid||!end.Geometry.Point.Valid)
+          throw new InvalidOperationException("NATIVE_THREAD_LIMIT_POINTS_UNCONFIRMED");
+      }
       // TFlexAPI3D.xml: Thread(Document), Thread.Standard/Diameter/Step/Faces and ThreadSpecification.Side/Direction.
       var thread=new TFlex.Model.Model3D.Thread(document);
       var standards=thread.Standards.Cast<ThreadStandard>().ToArray();
@@ -549,12 +568,113 @@ namespace TflexCodexBridge {
           row["native_thread_fixture_standard_id_adjustment"]=true;
         }
       }
+      if(limits!=null) {
+        thread.StartLimitType=ThreadStartLimit.FromObject;
+        thread.EndLimitType=ThreadEndLimit.FromObject;
+        thread.StartLimitMeasure=ThreadLimitsMeasure.Units;
+        thread.EndLimitMeasure=ThreadLimitsMeasure.Units;
+        thread.StartLimitValue=new Parameter(0.0);
+        thread.EndLimitValue=new Parameter(0.0);
+        // TFlexAPI.xml: ModelObject.Parents; ParentObject.Type/Object.
+        // Discover the link type for each setter from the native object's own parents.
+        var unbound=thread.Parents.Where(parent=>parent.Object is CoordinateNode3D).ToArray();
+        thread.StartLimitPoint=start.Geometry.Point;
+        var startLinks=thread.Parents.Where(parent=>parent.Object is CoordinateNode3D).ToArray();
+        thread.EndLimitPoint=end.Geometry.Point;
+        var bothLinks=thread.Parents.Where(parent=>parent.Object is CoordinateNode3D).ToArray();
+        limits["unbound_point_parents"]=NativeThreadParentEvidence(unbound);
+        limits["start_point_parents"]=NativeThreadParentEvidence(startLinks);
+        limits["both_point_parents"]=NativeThreadParentEvidence(bothLinks);
+        bool linksVerified=unbound.Length==0&&startLinks.Length==1&&bothLinks.Length==2&&
+          startLinks[0].Type==NativeThreadStartParentType&&startLinks[0].Object.ObjectId.Equals(start.ObjectId)&&
+          bothLinks.Any(parent=>parent.Type==NativeThreadStartParentType&&parent.Object.ObjectId.Equals(start.ObjectId))&&
+          bothLinks.Any(parent=>parent.Type==NativeThreadEndParentType&&parent.Object.ObjectId.Equals(end.ObjectId));
+        if(!linksVerified)throw new InvalidOperationException("NATIVE_THREAD_LIMIT_PARENT_LINKS_UNCONFIRMED");
+        limits["start_parent_type"]=NativeThreadStartParentType;
+        limits["end_parent_type"]=NativeThreadEndParentType;
+        limits["after_binding"]=NativeThreadLimits(thread);
+        limits["start_node_id"]=start.ObjectId.ToString();
+        limits["end_node_id"]=end.ObjectId.ToString();
+        limits["requested_points_resolved_mm"]=new[]{ThreadLimitPointMm(start.Geometry.Point),ThreadLimitPointMm(end.Geometry.Point)};
+      }
       row["native_thread_standard_before_apply"]=D("name",thread.Standard.Name,"id",thread.Standard.Id);
       if(thread.Standard.Id!=standard.Id||document.ApplyChanges(true).ToString()!="OK"||thread.Faces.Count!=1||
         Math.Abs(thread.Diameter.Value-Positive(args,"diameter_mm"))>=0.001||
         Math.Abs(thread.Step.Value-Positive(args,"pitch_mm"))>=0.001||thread.Spec.Side!=ThreadSide.Inner)
         throw new InvalidOperationException("NATIVE_THREAD_CREATE_UNCONFIRMED");
+      if(limits!=null) {
+        limits["depends_on_start_node"]=thread.DependsOn(start);
+        limits["depends_on_end_node"]=thread.DependsOn(end);
+        if(!VerifyNativeThreadLimits(thread,limits,"before_commit"))
+          throw new InvalidOperationException("NATIVE_THREAD_LIMITS_UNCONFIRMED");
+      }
       row["native_thread_id"]=thread.ObjectId.ToString();
+    }
+    static double[] ThreadLimitPointMm(ModelPoint3D point) {
+      return point!=null&&point.Valid?new[]{point.X*1000,point.Y*1000,point.Z*1000}:null;
+    }
+    static object[] NativeThreadParentEvidence(ParentObject[] parents) {
+      return parents.Select(parent=>(object)D("type",parent.Type,"object_id",parent.Object.ObjectId.ToString())).ToArray();
+    }
+    static double[] ReadNativeThreadLimitPoint(TFlex.Model.Model3D.Thread thread,ModelPoint3D point,int parentType,
+      out string source,out string nodeId) {
+      source=null;nodeId=null;
+      if(point==null)return null;
+      var direct=ThreadLimitPointMm(point);
+      if(direct!=null){source="thread_point";return direct;}
+      if(!NativeThreadParentLayoutVerified)return null;
+      // A present ModelPoint3D wrapper may have no coordinates in CAD 17. Resolve
+      // its proven public parent link and read the referenced node's native geometry.
+      var matches=thread.Parents.Where(parent=>parent.Type==parentType&&parent.Object is CoordinateNode3D).ToArray();
+      if(matches.Length!=1)return null;
+      var node=(CoordinateNode3D)matches[0].Object;
+      var resolved=ThreadLimitPointMm(node.Geometry.Point);
+      if(resolved!=null){source="thread_parent_node";nodeId=node.ObjectId.ToString();}
+      return resolved;
+    }
+    static Dictionary<string,object> NativeThreadLimits(TFlex.Model.Model3D.Thread thread) {
+      var start=thread.StartLimitType;var end=thread.EndLimitType;
+      var startPoint=start==ThreadStartLimit.FromObject?thread.StartLimitPoint:null;
+      var endPoint=end==ThreadEndLimit.FromObject?thread.EndLimitPoint:null;
+      string startSource,endSource,startNodeId,endNodeId;
+      var startCoordinates=ReadNativeThreadLimitPoint(thread,startPoint,NativeThreadStartParentType,out startSource,out startNodeId);
+      var endCoordinates=ReadNativeThreadLimitPoint(thread,endPoint,NativeThreadEndParentType,out endSource,out endNodeId);
+      return D("start_limit_type",start.ToString(),"end_limit_type",end.ToString(),
+        "start_limit_measure",thread.StartLimitMeasure.ToString(),"end_limit_measure",thread.EndLimitMeasure.ToString(),
+        "start_limit_value",thread.StartLimitValue.Value,"end_limit_value",thread.EndLimitValue.Value,
+        "start_limit_point_present",startPoint!=null,"end_limit_point_present",endPoint!=null,
+        "start_limit_point_mm",startCoordinates,"end_limit_point_mm",endCoordinates,
+        "start_limit_point_source",startSource,"end_limit_point_source",endSource,
+        "start_limit_node_id",startNodeId,"end_limit_node_id",endNodeId);
+    }
+    static bool NativeThreadCoordinatesMatch(double[] actual,double[] expected) {
+      return actual!=null&&Enumerable.Range(0,3).All(i=>Math.Abs(actual[i]-expected[i])<0.001);
+    }
+    static bool VerifyNativeThreadLimits(TFlex.Model.Model3D.Thread thread,Dictionary<string,object> limits,string stage) {
+      if(thread==null)return false;
+      var actual=NativeThreadLimits(thread);
+      limits[stage]=actual;
+      if(thread.Faces.Count!=1)return false;
+      var wall=thread.Faces.Cast<ModelFace>().Single();
+      var cylinder=wall.Surface as BaseCylinderSurface;
+      var bounds=wall.FindBoundBox();
+      var expectedStart=(double[])limits["requested_start_mm"];
+      var expectedEnd=(double[])limits["requested_end_mm"];
+      bool verified=S(actual,"start_limit_type")=="FromObject"&&S(actual,"end_limit_type")=="FromObject"&&
+        S(actual,"start_limit_measure")=="Units"&&S(actual,"end_limit_measure")=="Units"&&
+        Math.Abs(N(actual,"start_limit_value"))<1e-9&&Math.Abs(N(actual,"end_limit_value"))<1e-9&&
+        NativeThreadCoordinatesMatch((double[])actual["start_limit_point_mm"],expectedStart)&&
+        NativeThreadCoordinatesMatch((double[])actual["end_limit_point_mm"],expectedEnd)&&
+        (S(actual,"start_limit_point_source")=="thread_point"||S(actual,"start_limit_node_id")==S(limits,"start_node_id"))&&
+        (S(actual,"end_limit_point_source")=="thread_point"||S(actual,"end_limit_node_id")==S(limits,"end_node_id"))&&
+        cylinder!=null&&cylinder.Axis.Origin.Valid&&cylinder.Axis.Direction.Valid&&bounds.Valid&&
+        Math.Abs(cylinder.Axis.Direction.Z)>0.999999&&Math.Abs(cylinder.Axis.Origin.X*1000-expectedStart[0])<0.001&&
+        Math.Abs(cylinder.Axis.Origin.Y*1000-expectedStart[1])<0.001&&
+        Math.Abs(cylinder.Radius*2000-N(limits,"bore_diameter_mm"))<0.001&&
+        Math.Abs(bounds.Minimum.Z*1000-((double[])limits["bore_axial_span_mm"])[0])<0.001&&
+        Math.Abs(bounds.Maximum.Z*1000-expectedStart[2])<0.001;
+      actual["verified"]=verified;
+      return verified;
     }
     Dictionary<string,object> InspectModelThreads(Document document) {
       long revision=revisions[document];
@@ -573,12 +693,17 @@ namespace TflexCodexBridge {
             AddBounds(wall,face.FindBoundBox());
             return wall;
           }).ToArray();
-          result.Add(D("object_id",thread.ObjectId.ToString(),"notation",spec.Notation,
-            "side",spec.Side.ToString(),"direction",spec.Direction.ToString(),"standard",standard.Name,
-            "standard_id",standard.Id,
-            "diameter_mm",diameter.Value,"pitch_mm",step.Value,"walls",walls,
-            "start_limit_type",thread.StartLimitType.ToString(),"end_limit_type",thread.EndLimitType.ToString(),
-            "start_limit_value",thread.StartLimitValue.Value,"end_limit_value",thread.EndLimitValue.Value));
+          var details=NativeThreadLimits(thread);
+          details["object_id"]=thread.ObjectId.ToString();
+          details["notation"]=spec.Notation;
+          details["side"]=spec.Side.ToString();
+          details["direction"]=spec.Direction.ToString();
+          details["standard"]=standard.Name;
+          details["standard_id"]=standard.Id;
+          details["diameter_mm"]=diameter.Value;
+          details["pitch_mm"]=step.Value;
+          details["walls"]=walls;
+          result.Add(details);
         } catch(Exception error) {
           result.Add(D("object_id",thread.ObjectId.ToString(),"reason","thread_parameters_unavailable","error",error.GetType().Name));
         }
@@ -992,6 +1117,7 @@ namespace TflexCodexBridge {
       var linearBoreArray=operation=="test_edit_linear_bore_array"?PrepareLinearBoreArrayEdit(d,args,row):null;
       var sideBore=operation=="drill_side_blind_bore"?PrepareSideBlindBore(d,args,row):null;
       ModelFace nativeThreadFace=null;
+      Dictionary<string,object> nativeThreadLimits=null;
       if(operation=="test_add_native_metric_thread") {
         string creator;
         if(!ownedDocuments.TryGetValue(d,out creator)||creator!=owner||!Object.ReferenceEquals(TFlex.Application.ActiveDocument,d)||
@@ -1001,9 +1127,29 @@ namespace TflexCodexBridge {
         nativeThreadFace=ResolveFaceForFamily4(Obj(args,"face_ref"),source);
         var cylinder=nativeThreadFace.Surface as BaseCylinderSurface;
         var boreEvidence=D();
-        if(cylinder!=null&&Math.Abs(cylinder.Axis.Direction.Z)>0.999999)
-          InspectVerticalBore(source.Geometry.Solid.Cast<ModelBody>().Single(),nativeThreadFace,cylinder,boreEvidence);
+        var body=source.Geometry.Solid.Cast<ModelBody>().Single();
+        if(cylinder!=null&&cylinder.Axis.Origin.Valid&&cylinder.Axis.Direction.Valid&&Math.Abs(cylinder.Axis.Direction.Z)>0.999999)
+          InspectVerticalBore(body,nativeThreadFace,cylinder,boreEvidence);
         if(!boreEvidence.ContainsKey("bore_axial_span_mm"))throw new InvalidOperationException("NATIVE_THREAD_REQUIRES_VERIFIED_BORE");
+        if(args.ContainsKey("length_mm")) {
+          if(!NativeThreadParentLayoutVerified)throw new InvalidOperationException("NATIVE_THREAD_LENGTH_REQUIRES_CAD_17_1_33");
+          if(!IsJsonNumber(args["length_mm"]))throw new ArgumentException("length_mm must be a number");
+          double length=Positive(args,"length_mm");
+          var span=(double[])boreEvidence["bore_axial_span_mm"];
+          // Require the open end to lie on the actual top of the stock. An open
+          // transition into a larger bore above the cylinder is not this fixture.
+          if(!Object.Equals(boreEvidence["bore_axis_void_above"],true)||
+            !Object.Equals(boreEvidence["bore_axis_void_below"],false)||
+            Math.Abs(body.FindBoundBox().Maximum.Z*1000-span[1])>=0.001)
+            throw new InvalidOperationException("NATIVE_THREAD_LENGTH_REQUIRES_TOP_ENTRY_BLIND_BORE");
+          if(length>=span[1]-span[0]-1e-9)
+            throw new ArgumentException("NATIVE_THREAD_LENGTH_MUST_BE_SHORTER_THAN_BORE");
+          var origin=cylinder.Axis.Origin;
+          nativeThreadLimits=D("requested_length_mm",length,"bore_axial_span_mm",span,"bore_diameter_mm",cylinder.Radius*2000,
+            "requested_start_mm",new[]{origin.X*1000,origin.Y*1000,span[1]},
+            "requested_end_mm",new[]{origin.X*1000,origin.Y*1000,span[1]-length});
+          row["native_thread_limit_evidence"]=nativeThreadLimits;
+        }
       }
       bool isPitchStep=operation=="add_pitch_step_dimension";
       var pitchSettings=isPitchStep?Obj(args,"pitch_step"):operation=="add_pitch_circle_dimension"?Obj(args,"pitch_circle"):null;
@@ -1205,7 +1351,7 @@ namespace TflexCodexBridge {
           else if(isPitchStep)
             pitchDimension=AddPitchStepDimension(d,pitchView,pitchSettings,pitchOutlines);
           else if(operation=="test_add_native_metric_thread")
-            AddNativeTestThread(d,nativeThreadFace,args,row);
+            AddNativeTestThread(d,nativeThreadFace,args,nativeThreadLimits,row);
           else if(operation=="add_section_linear_dimension")
             AddSectionLinear(d,sectionLinearView,Obj(args,"section_linear"),sectionLinearOutline);
           else if(operation=="add_end_linear_dimension")
@@ -1390,6 +1536,9 @@ namespace TflexCodexBridge {
             Math.Abs(thread.Diameter.Value-Positive(args,"diameter_mm"))>=0.001||
             Math.Abs(thread.Step.Value-Positive(args,"pitch_mm"))>=0.001) {
             row["status"]="verification_failed";row["error_code"]="NATIVE_THREAD_AFTER_COMMIT_UNCONFIRMED";
+          }
+          else if(nativeThreadLimits!=null&&!VerifyNativeThreadLimits(thread,nativeThreadLimits,"after_commit")) {
+            row["status"]="verification_failed";row["error_code"]="NATIVE_THREAD_LIMITS_AFTER_COMMIT_UNCONFIRMED";
           }
         }
         if(pitchDimension!=null) {
