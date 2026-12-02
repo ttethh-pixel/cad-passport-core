@@ -61,7 +61,7 @@ function flange(features,allowAssumptions){
     volume:Math.PI*((d*d-bore.d*bore.d-4*mount*mount)*t+(hd*hd-bore.d*bore.d)*ht)/4};
 }
 
-export async function matchPassportRecipe(record, root){
+export async function matchPassportRecipe(record, root, environment){
   const {body,audit,revision,drawing_id}=record;
   const p=body?.passport;
   const views=p?.views?.filter(v=>['view','section','detail','isometry'].includes(v.kind));
@@ -86,7 +86,7 @@ export async function matchPassportRecipe(record, root){
       (f.required||[]).some(k=>!keys.includes(k));
   }))return {status:'succeeded',match:null,reason:'additional_geometry'};
   try {
-    const workflow=await loadWorkflow(match.id,match.args,root);
+    const workflow=await loadWorkflow(match.id,match.args,root,environment);
     if(workflow.source_sha256!==match.source_sha256)return {status:'succeeded',match:null,reason:'workflow_not_verified'};
     return {status:'succeeded',match:{...match,id:'recipe:'+match.id,title:workflow.title,
       source_sha256:workflow.source_sha256,drawing_id,revision}};

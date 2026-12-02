@@ -40,8 +40,8 @@ function parseWorkflow(code,allowSelectors=false) {
   }
   return workflow;
 }
-async function eligible(root) {
-  const {recipes}=await listCandidates(root);return recipes.filter(r=>r.metadata?.kind==='workflow');
+async function eligible(root,runtime) {
+  const {recipes}=await listCandidates(root,runtime);return recipes.filter(r=>r.metadata?.kind==='workflow');
 }
 export async function saveWorkflowCandidate({name,title,inputSchema,steps},root,helperPaths=[]){
   identifier(name);
@@ -59,8 +59,8 @@ export async function saveWorkflowCandidate({name,title,inputSchema,steps},root,
   if(helperPaths.length)metadata.helper_paths=helperPaths;
   return saveCandidate({name,code,metadata},root);
 }
-async function readVerified(id,root) {
-  identifier(id);const records=await eligible(root);const candidates=records.filter(r=>r.name===id);
+async function readVerified(id,root,runtime) {
+  identifier(id);const records=await eligible(root,runtime);const candidates=records.filter(r=>r.name===id);
   // Prefer the published version, but never silently run its unreviewed replacement.
   const record=candidates.find(r=>r.status==='verified'&&r.review?.reviewer&&r.review?.evidence_sha256);
   if(!record)throw new Error('WORKFLOW_NOT_VERIFIED: '+id);
@@ -68,31 +68,37 @@ async function readVerified(id,root) {
   if(hash(source)!==record.source_sha256)throw new Error('WORKFLOW_STALE');
   const evidence=await readFile(path.join(record.folder,'evidence.json'));
   if(hash(evidence)!==record.review.evidence_sha256)throw new Error('WORKFLOW_EVIDENCE_CHANGED');
+  const proof=JSON.parse(evidence);
+  if(proof.source_sha256!==record.source_sha256||proof.status!=='passed'||
+     proof.run_id!==record.review.run_id||proof.tflex_version!==record.review.tflex_version||
+     !Array.isArray(proof.checks)||!proof.checks.length||proof.checks.some(check=>check?.passed!==true)||
+     ((record.dependencies?.length||proof.dependency_digest)&&(proof.dependency_digest!==record.dependency_digest||
+       hash(JSON.stringify(record.dependencies??[]))!==record.dependency_digest)))throw Error('WORKFLOW_EVIDENCE_CHANGED');
   const workflow=parseWorkflow(source.toString('utf8'));
   return {record,workflow};
 }
-export async function listWorkflows(root) {
-  const records=await eligible(root);const names=[...new Set(records.map(r=>r.name))];const workflows=[];
+export async function listWorkflows(root,runtime) {
+  const records=await eligible(root,runtime);const names=[...new Set(records.map(r=>r.name))];const workflows=[];
   for(const name of names){
-    try{const {record,workflow}=await readVerified(name,root);workflows.push({id:name,title:record.metadata.title||name,status:'verified',step_count:workflow.steps.length,source_sha256:record.source_sha256});}
+    try{const {record,workflow}=await readVerified(name,root,runtime);workflows.push({id:name,title:record.metadata.title||name,status:'verified',step_count:workflow.steps.length,source_sha256:record.source_sha256});}
     catch(e){workflows.push({id:name,status:'unavailable',reason:e.message});}
   }
   return {status:'succeeded',workflows};
 }
-export async function describeWorkflow(id,root) {
-  const {record,workflow}=await readVerified(id,root);
+export async function describeWorkflow(id,root,runtime) {
+  const {record,workflow}=await readVerified(id,root,runtime);
   const inputSchema=workflow.version===2?workflow.inputSchema:record.metadata.inputSchema;
   // Validate schema structure without assuming all parameters are optional.
   if(inputSchema?.type!=='object')throw new Error('Workflow inputSchema required');
   return {status:'succeeded',id:record.name,title:record.metadata.title||record.name,source_sha256:record.source_sha256,inputSchema,review:record.review,steps:workflow.steps,
     instructions:'Execute serially in the already pinned document. Resolve {$step:key} to that step created_ref, refresh its revision from current context, and use a distinct child mutation UUID. Never replay an unknown child.'};
 }
-export async function loadWorkflow(id,args={},root) {
-  return compileWorkflow(await describeWorkflow(id,root),args);
+export async function loadWorkflow(id,args={},root,runtime) {
+  return compileWorkflow(await describeWorkflow(id,root,runtime),args);
 }
-export async function previewWorkflowCandidate(id,args={},root){
+export async function previewWorkflowCandidate(id,args={},root,runtime){
   identifier(id);
-  const record=(await eligible(root)).find(row=>row.name===id&&row.status==='candidate');
+  const record=(await eligible(root,runtime)).find(row=>row.name===id&&row.status==='candidate');
   if(!record)throw Error('WORKFLOW_CANDIDATE_NOT_AVAILABLE: '+id);
   const source=await readFile(path.join(record.folder,'source.cs'));
   if(hash(source)!==record.source_sha256)throw Error('WORKFLOW_STALE');

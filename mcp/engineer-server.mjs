@@ -326,6 +326,8 @@ async function connect(pid){
     connection.testEditLinearBoreArrayCandidate=result.test_edit_linear_bore_array_candidate===true;
     connection.drillSideBlindBoreCandidate=result.drill_side_blind_bore_candidate===true;
     connection.bridgeLoadedPath=result.versions?.bridge_loaded_path;
+    connection.bridgeSha256=result.versions?.bridge_sha256;
+    connection.tflexVersion=result.versions?.tflex_version;
     try{configureDocsFromConnect(result);}catch{/* Documentation setup cannot fail a native connect. */}
     return result;
   }catch(e){
@@ -395,11 +397,19 @@ function workflowCheckpoint(resumeFrom,contract,context,steps){
   return {initialRevision:prior.initial_revision,children:[...prior.children],results,refs};
 }
 
+function workflowEnvironment() {
+  return {
+    bridgeSha256: connection?.bridgeSha256 ?? null,
+    bridgeLoadedPath: connection?.bridgeLoadedPath ?? null,
+    tflexVersion: connection?.tflexVersion ?? null,
+  };
+}
+
 async function workflowRun(a){
   if(!uuid.test(a.operation_id||''))throw Error('operation_id must be UUID v4');
   if(a.resume_from!==undefined&&(!uuid.test(a.resume_from)||a.resume_from===a.operation_id))
     throw Error('Distinct resume_from UUID v4 required');
-  const workflow=await loadWorkflow(a.id.slice(7),a.args||{});
+  const workflow=await loadWorkflow(a.id.slice(7),a.args||{},undefined,workflowEnvironment());
   const hash=requestHash({...a,source_sha256:workflow.source_sha256});
   const contract=requestHash({id:a.id,args:a.args||{},document_id:a.document_id,
     passport_source:a.passport_source??null,source_sha256:workflow.source_sha256});
@@ -412,7 +422,7 @@ async function workflowRun(a){
     const {drawing_id,revision}=a.passport_source;
     const record=await drawingPassports.get(drawing_id);
     if(record.revision!==revision)throw Error('PASSPORT_REVISION_MISMATCH');
-    const {match}=await matchPassportRecipe(record);
+    const {match}=await matchPassportRecipe(record,undefined,workflowEnvironment());
     if(!match||match.id!==a.id||match.source_sha256!==workflow.source_sha256||
        requestHash(match.args)!==requestHash(a.args||{}))throw Error('PASSPORT_RECIPE_MISMATCH');
   }
@@ -982,8 +992,8 @@ async function call(name,a={}){
   if(name==='tflex_review_drawing')return reviewDrawing(a.candidate_ids,a.features,a.ignored_ids,a.passport);
   if(name==='tflex_save_drawing_passport')return drawingPassports.save(a);
   if(name==='tflex_match_passport_recipe'){
-    if(a.drawing_id!==undefined)return matchPassportRecipe(await drawingPassports.get(a.drawing_id));
-    const {workflows}=await listWorkflows();
+    if(a.drawing_id!==undefined)return matchPassportRecipe(await drawingPassports.get(a.drawing_id),undefined,workflowEnvironment());
+    const {workflows}=await listWorkflows(undefined,workflowEnvironment());
     const available=workflows.some(w=>w.status==='verified'&&Object.values(passportRecipes)
       .some(r=>r.name===w.id&&r.source_sha256===w.source_sha256));
     return {status:'succeeded',available};
@@ -1021,7 +1031,7 @@ async function call(name,a={}){
   if(name==='tflex_discover_instances')return discoverInstances(a.process_id);
   if(name==='tflex_connect')return connect(a.process_id);
   if(name==='tflex_find_operations'){
-    const result=findOperations(a);const {workflows}=await listWorkflows();
+    const result=findOperations(a);const {workflows}=await listWorkflows(undefined,workflowEnvironment());
     const reviewed=workflows.filter(w=>w.status==='verified'&&(!a.group||a.group==='recipe')&&(!a.status||a.status==='verified')&&(!a.query||JSON.stringify(w).toLowerCase().includes(a.query.toLowerCase()))).map(w=>({...w,id:'recipe:'+w.id,group:'recipe',mutates:true}));
     const evidence=await catalogEvidence();
     const ranked=result.operations.map(operation=>annotateOperation(operation,evidence)).sort((x,y)=>
@@ -1029,19 +1039,19 @@ async function call(name,a={}){
       Number(y.acceptance.recommended)-Number(x.acceptance.recommended));
     return {...result,operations:[...ranked,...reviewed],total:result.total+reviewed.length,acceptance_note:'Рекомендованы только перечисленные режимы с актуальным пакетом приёмки. Остальные результаты — существующие реализации с ограничениями.'};
   }
-  if(name==='tflex_describe_operation')return {status:'succeeded',result:a.id.startsWith('recipe:')?await describeWorkflow(a.id.slice(7)):annotateOperation(describeOperation(a.id),await catalogEvidence())};
+  if(name==='tflex_describe_operation')return {status:'succeeded',result:a.id.startsWith('recipe:')?await describeWorkflow(a.id.slice(7),undefined,workflowEnvironment()):annotateOperation(describeOperation(a.id),await catalogEvidence())};
   if(name==='tflex_describe_operations'){
     const {ids}=a;
     if(!Array.isArray(ids)||ids.length<2||ids.length>8||ids.some(id=>typeof id!=='string'||!id.trim())||new Set(ids).size!==ids.length)throw Error('Expected 2–8 distinct operation IDs');
     const evidence=ids.some(id=>!id.startsWith('recipe:'))?await catalogEvidence():null;
-    const results=await Promise.all(ids.map(async id=>id.startsWith('recipe:')?describeWorkflow(id.slice(7)):annotateOperation(describeOperation(id),evidence)));
+    const results=await Promise.all(ids.map(async id=>id.startsWith('recipe:')?describeWorkflow(id.slice(7),undefined,workflowEnvironment()):annotateOperation(describeOperation(id),evidence)));
     return {status:'succeeded',operations:results};
   }
   if(name==='tflex_search_inventory')return searchInventory(a);
   if(name==='tflex_save_candidate')return saveCandidate(a);
   if(name==='tflex_save_workflow_candidate')return {status:'succeeded',candidate:await saveWorkflowCandidate(a)};
   if(name==='tflex_preview_workflow_candidate')return previewWorkflowCandidate(a.id,a.args);
-  if(name==='tflex_list_candidates')return listCandidates();
+  if(name==='tflex_list_candidates')return listCandidates(undefined,workflowEnvironment());
   const doc=await callDocsTool(name,a);if(doc)return doc;
   if(name==='tflex_run'){const next=mutationQueue.then(()=>a.id?.startsWith('recipe:')?workflowRun(a):run(a));mutationQueue=next.catch(()=>{});return next;}
   if(name==='tflex_disconnect'){

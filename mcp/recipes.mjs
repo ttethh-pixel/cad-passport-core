@@ -1,9 +1,21 @@
 import {mkdir,readFile,writeFile,readdir,rename} from 'node:fs/promises';
+import {readFileSync} from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import {createHash,randomUUID} from 'node:crypto';
 import {fileURLToPath} from 'node:url';
 
+import {passportRecipes} from './passport-recipe-definitions.mjs';
+
+const passportModules=new Set([
+  'catalog.mjs','engineer-server.mjs','workflows.mjs','workflow-refs.mjs',
+  'passport-recipe-definitions.mjs','passport-recipe.mjs'
+]);
+const moduleDirectory=path.dirname(fileURLToPath(import.meta.url));
+const startupModuleHashes=new Map([...passportModules].map(name=>{
+  try{return [name,createHash('sha256').update(readFileSync(path.join(moduleDirectory,name))).digest('hex')];}
+  catch{return [name,null];}
+}));
 const sha = content => createHash('sha256').update(content).digest('hex');
 const defaultRoot = () => path.join(process.env.LOCALAPPDATA||os.tmpdir(),'TflexAssistant','recipes');
 function safeName(name){if(!/^[a-z][a-z0-9_-]{0,63}$/.test(name||''))throw new Error('Recipe name must be a safe lowercase identifier');return name;}
@@ -11,6 +23,38 @@ async function atomic(file,value){await mkdir(path.dirname(file),{recursive:true
 async function dependenciesMatch(dependencies=[]) {
   for(const d of dependencies){try{if(sha(await readFile(d.path))!==d.sha256)return false;}catch{return false;}}
   return true;
+}
+// Qualification records bind the original path strings (including their separators) in the digest.
+// Resolve only known passport roles, leaving the reviewed manifest intact.
+async function passportDependenciesMatch(meta,runtime) {
+  const dependencies=meta.dependencies;
+  if(!Array.isArray(dependencies)||dependencies.length!==passportModules.size+1||
+     sha(JSON.stringify(dependencies))!==meta.dependency_digest)return false;
+  const seen=new Set();
+  let bridge=false,originalModuleDirectory;
+  for(const dep of dependencies){
+    if(typeof dep?.path!=='string'||!path.isAbsolute(dep.path)||!/^[a-f0-9]{64}$/.test(dep.sha256))return false;
+    const directory=path.dirname(dep.path),name=path.basename(dep.path);
+    let actualPath;
+    if(passportModules.has(name)&&path.basename(directory)==='mcp'){
+      if(startupModuleHashes.get(name)!==dep.sha256||seen.has(name)||(originalModuleDirectory&&directory!==originalModuleDirectory))return false;
+      seen.add(name);originalModuleDirectory=directory;
+      actualPath=path.join(moduleDirectory,name);
+    }else if(/\/(?:Program|bridge\/Bin\/Release)\/TflexAssistantBridge\.dll$/i.test(dep.path.replaceAll('\\','/'))){
+      if(bridge||typeof runtime.bridgeSha256!=='string'||runtime.bridgeSha256.toLowerCase()!==dep.sha256||
+         typeof runtime.bridgeLoadedPath!=='string'||!path.isAbsolute(runtime.bridgeLoadedPath))return false;
+      bridge=true;actualPath=runtime.bridgeLoadedPath;
+    }else return false;
+    try{if(sha(await readFile(actualPath))!==dep.sha256)return false;}catch{return false;}
+  }
+  return bridge&&seen.size===passportModules.size;
+}
+async function recordDependenciesMatch(meta,runtime){
+  const definition=Object.values(passportRecipes).find(recipe=>recipe.name===meta.name);
+  if(runtime===undefined||!definition)return dependenciesMatch(meta.dependencies);
+  return runtime!=null&&meta.metadata?.kind==='workflow'&&definition.source_sha256===meta.source_sha256&&
+    (meta.status!=='verified'||(typeof runtime.tflexVersion==='string'&&runtime.tflexVersion===meta.review?.tflex_version))&&
+    await passportDependenciesMatch(meta,runtime);
 }
 export async function saveCandidate({name,code,metadata={},evidence=[]},root=defaultRoot()) {
   safeName(name);if(typeof code!=='string'||!code.trim()||code.length>1024*1024)throw new Error('Visible source code required (max 1 MiB)');
@@ -22,12 +66,12 @@ export async function saveCandidate({name,code,metadata={},evidence=[]},root=def
   const record={name,status:'candidate',source_sha256:sha(code),dependencies,dependency_digest:sha(JSON.stringify(dependencies)),created_utc:new Date().toISOString(),metadata,evidence,promotable:false};
   await atomic(path.join(folder,'recipe.json'),record);return record;
 }
-export async function listCandidates(root=defaultRoot()) {
+export async function listCandidates(root=defaultRoot(),runtime) {
   const result=[];
   for(const stage of ['candidates','verified']) {
     const base=path.join(root,stage);let entries;try{entries=await readdir(base,{withFileTypes:true});}catch(e){if(e.code==='ENOENT')continue;throw e;}
     for(const entry of entries.filter(e=>e.isDirectory())){
-      try{const folder=path.join(base,entry.name);const meta=JSON.parse(await readFile(path.join(folder,'recipe.json'),'utf8'));const actual=sha(await readFile(path.join(folder,'source.cs')));const dependencies_current=await dependenciesMatch(meta.dependencies);result.push({...meta,status:actual===meta.source_sha256&&dependencies_current?meta.status:'stale',source_sha256_actual:actual,dependencies_current,folder});}
+      try{const folder=path.join(base,entry.name);const meta=JSON.parse(await readFile(path.join(folder,'recipe.json'),'utf8'));const actual=sha(await readFile(path.join(folder,'source.cs')));const dependencies_current=await recordDependenciesMatch(meta,runtime);result.push({...meta,status:actual===meta.source_sha256&&dependencies_current&&meta.status===(stage==='verified'?'verified':'candidate')?meta.status:'stale',source_sha256_actual:actual,dependencies_current,folder});}
       catch(e){result.push({name:entry.name,status:'invalid',error:e.message});}
     }
   }

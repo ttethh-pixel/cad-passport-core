@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {mkdtemp, writeFile, rm} from 'node:fs/promises';
+import {mkdir, mkdtemp, readFile, writeFile, unlink, rm} from 'node:fs/promises';
+import {createHash} from 'node:crypto';
 import os from 'node:os';
 import path from 'node:path';
 import {passportRecipes} from '../mcp/passport-recipe-definitions.mjs';
 import {matchPassportRecipe} from '../mcp/passport-recipe.mjs';
-import {saveWorkflowCandidate} from '../mcp/workflows.mjs';
+import {listWorkflows, saveWorkflowCandidate} from '../mcp/workflows.mjs';
 import {promoteCandidate} from '../mcp/recipes.mjs';
 
 const observed=(value,unit)=>({value,unit,status:'confirmed',source_box:[10,10,20,20]});
@@ -63,4 +64,64 @@ test('passport selects only a reviewed workflow with exact declared source and p
   const contact=passport();
   contact.body.features[2].parameters.x.value=-10;
   assert.equal((await matchPassportRecipe(contact,root)).match,null);
+});
+
+
+test('moving the reviewed passport installation preserves only byte-identical dependencies', async t => {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'tflex-passport-relocation-'));
+  t.after(() => rm(root, {recursive: true, force: true}));
+  const archived = path.join(root, 'previous', 'mcp');
+  await mkdir(archived, {recursive: true});
+  const files = ['catalog', 'engineer-server', 'workflows', 'workflow-refs',
+    'passport-recipe-definitions', 'passport-recipe'];
+  const dependencies = [];
+  for (const file of files) {
+    const name = file + '.mjs';
+    const entry = path.join(archived, name);
+    await writeFile(entry, await readFile(new URL('../mcp/' + name, import.meta.url)));
+    dependencies.push(entry);
+  }
+  const recordedDll = path.join(root, 'previous', 'Program', 'TflexAssistantBridge.dll');
+  const loadedDll = path.join(root, 'TflexAssistantBridge.dll');
+  const recordedBytes = Buffer.from('bridge bytes for this unit test');
+  const digest = bytes => createHash('sha256').update(bytes).digest('hex');
+  await mkdir(path.dirname(recordedDll), {recursive: true});
+  await writeFile(recordedDll, recordedBytes);
+  await writeFile(loadedDll, recordedBytes);
+  dependencies.unshift(recordedDll);
+  const selected = passportRecipes.plate;
+  const saved = await saveWorkflowCandidate(selected, root, dependencies);
+  const detached = path.join(root, 'evidence.json');
+  await writeFile(detached, JSON.stringify({status:'passed', source_sha256:saved.source_sha256,
+    dependency_digest:saved.dependency_digest, tflex_version:'unit-fixture',
+    run_id:'relocation-fixture', checks:[{passed:true}]}));
+  await promoteCandidate(selected.name, {reviewer:'unit fixture', evidencePath:detached}, root);
+  const verified = path.join(root, 'verified', selected.name, 'recipe.json');
+  const reviewedBytes = await readFile(verified);
+  const running = {bridgeSha256:digest(recordedBytes), bridgeLoadedPath:loadedDll, tflexVersion:'unit-fixture'};
+
+  assert.equal((await matchPassportRecipe(passport(), root, running)).match?.id, 'recipe:' + selected.name);
+  await writeFile(loadedDll, 'different binary');
+  const different = {...running, bridgeSha256:digest('different binary')};
+  assert.equal((await matchPassportRecipe(passport(), root, different)).match, null);
+  assert.equal((await matchPassportRecipe(passport(), root, running)).match, null);
+  await writeFile(loadedDll, recordedBytes);
+  for (const dependency of dependencies) await unlink(dependency);
+
+  const {workflows} = await listWorkflows(root, running);
+  assert.equal(workflows.find(item => item.id === selected.name)?.status, 'verified');
+  assert.equal((await matchPassportRecipe(passport(), root, running)).match?.id, 'recipe:' + selected.name);
+  assert.equal((await matchPassportRecipe(passport(), root, {
+    bridgeSha256:null, bridgeLoadedPath:null,
+  })).match, null);
+  assert.equal((await matchPassportRecipe(passport(), root, {
+    ...running, tflexVersion:'other CAD version',
+  })).match, null);
+  assert.deepEqual(await readFile(verified), reviewedBytes, 'relocation must not rewrite the reviewed record');
+
+  const tampered = JSON.parse(reviewedBytes);
+  tampered.dependencies[0].path = path.join(root, 'altered-record', 'Program', 'TflexAssistantBridge.dll');
+  tampered.dependency_digest = digest(JSON.stringify(tampered.dependencies));
+  await writeFile(verified, JSON.stringify(tampered));
+  assert.equal((await matchPassportRecipe(passport(), root, running)).match, null);
 });
