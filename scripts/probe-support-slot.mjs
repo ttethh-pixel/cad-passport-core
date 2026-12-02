@@ -7,9 +7,9 @@ import {validateOwnership} from './coverage-runner.mjs';
 
 const [registration,hash,mode='draw']=process.argv.slice(2);
 if(!registration||!hash||!path.isAbsolute(registration)||!/^[a-f0-9]{64}$/i.test(hash))
-  throw Error('Usage: node scripts/probe-support-slot.mjs <absolute-owned.json> <loaded bridge SHA-256> [draw|model]');
+  throw Error('Usage: node scripts/probe-support-slot.mjs <absolute-owned.json> <loaded bridge SHA-256> [draw|model|existing]');
 const pin=validateOwnership(JSON.parse(await readFile(registration,'utf8')));
-assert.ok(['model','draw'].includes(mode),'Use model or draw');
+assert.ok(['model','draw','existing'].includes(mode),'Use model, draw or existing');
 const directory=path.dirname(registration);
 const journal=await open(path.join(directory,'mcp.jsonl'),'wx');
 const client=new McpClient(path.resolve('mcp/engineer-server.mjs'),{env:{TFLEX_RESEARCH_MODE:'1'},timeout:90000});
@@ -112,11 +112,35 @@ try {
     operation_ids:context.operations.map(op=>op.ref.id).sort((a,b)=>a-b)};
  }
  report.before=await verify(70,367618.350807);
+ const inspectExisting=async()=>{
+   const layout=await call('tflex_inspect_flange_dimension_layout',{include_contours:true,include_rendered_annotations:true});
+   assert.equal(layout.rendered_annotation_ink.status,'checked');
+   return {views:layout.views.map(v=>[v.object_id,v.name,v.scale,v.contours.filter(c=>c.from_model_operation).length]),
+     dimensions:layout.dimensions.map(d=>({id:d.object_id,value:d.value,prefix:d.linear_prefix,support:d.linked_outline_ids})),
+     overlaps:layout.rendered_annotation_ink.overlaps.filter(pair=>pair.kind==='nonlinear_overlap').map(pair=>pair.object_ids)};
+ };
+ if(mode==='existing'){
+   const drawing=await call('tflex_codemode_drawing',{document_id:doc.document_id,expected_revision:doc.revision,operation_id:randomUUID()});
+   assert.equal(drawing.status,'succeeded');
+   doc=(await call('tflex_get_context')).document;
+   report.existing_before=await inspectExisting();
+   assert.equal(report.existing_before.views.length,3);
+   assert.equal(report.existing_before.dimensions.length,17);
+ }
  await run('save_document',{path:beforeFile});report.before_sha256=await sha(beforeFile);
  const edit=floor=>({target_ref:fresh(target),tool_ref:fresh(cutter.created_ref),expected_floor_z_mm:floor,depth_mm:25});
- const rejected=await run('test_resize_tower_slot',edit(69),/FLOOR_OR_TOP_MISMATCH/);
+ const requestedEdit=floor=>({...edit(floor),...(mode==='existing'&&{update_existing_drawing:true})});
+ const rejected=await run('test_resize_tower_slot',requestedEdit(69),/FLOOR_OR_TOP_MISMATCH/);
  report.wrong_floor_rejected=rejected.error.message;
- const change=await run('test_resize_tower_slot',edit(70));
+ if(mode==='existing')await run('test_resize_tower_slot',edit(70),/UNSUPPORTED_DEPENDENCIES/);
+ const change=await run('test_resize_tower_slot',requestedEdit(70));
+ if(mode==='existing'){
+   report.existing_transaction=change.tower_slot_drawing_evidence;
+   assert.equal(report.existing_transaction.before_commit_verified,true);
+   assert.equal(report.existing_transaction.after_commit_verified,true);
+   assert.equal(report.existing_transaction.depth_mm,25);
+   assert.deepEqual(report.existing_transaction.remaining_overlap_pairs,[]);
+ }
  assert.equal(change.created_ref.id,target.id);report.native=change.tower_slot_evidence;
  assert.equal(report.native.verified,true);assert.equal(report.native.verified_before_commit,true);
  report.after=await verify(75,report.before.measurement.volume_mm3+volumeDelta);
@@ -127,6 +151,16 @@ try {
  report.reopened=await verify(75,report.after.measurement.volume_mm3);
  assert.deepEqual(report.reopened.operation_ids,report.after.operation_ids);
  assert.deepEqual(report.reopened.ribFacts,report.before.ribFacts);
+ if(mode==='existing'){
+   report.existing_reopened=await inspectExisting();
+   assert.deepEqual(report.existing_reopened.views,report.existing_before.views);
+   const identities=rows=>rows.map(d=>[d.id,d.prefix,d.support]);
+   assert.deepEqual(identities(report.existing_reopened.dimensions),identities(report.existing_before.dimensions));
+   const depth=report.existing_transaction.depth_dimension_id;
+   assert.equal(report.existing_before.dimensions.find(d=>d.id===depth).value,30);
+   assert.equal(report.existing_reopened.dimensions.find(d=>d.id===depth).value,25);
+   assert.deepEqual(report.existing_reopened.overlaps,[]);
+ }
  if(mode==='draw'){
   await run('activate_test_document');
   await run('create_flange_drawing',{section_kind:'simple',end_view:'top',view_scale:.5,

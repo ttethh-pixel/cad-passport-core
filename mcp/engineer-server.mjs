@@ -523,6 +523,8 @@ async function run(args,{verifiedSectionChamfer=false}={}){
     throw Error('BRIDGE_UPDATE_REQUIRED: installed bridge does not support existing bore moves');
   if(args.id==='test_resize_tower_slot'&&(process.env.TFLEX_RESEARCH_MODE!=='1'||!connection?.towerSlotCandidate))
     throw Error('TOWER_SLOT_REQUIRES_RESEARCH_MODE_AND_UPDATED_BRIDGE');
+  if(args.id==='test_resize_tower_slot'&&values.update_existing_drawing&&!(connection?.drawingAnnotationsVersion>=48))
+    throw Error('BRIDGE_UPDATE_REQUIRED: slot edit with an existing drawing requires version 48');
   if(args.id==='test_resize_pocket_depth'&&!connection?.testResizePocketDepthCandidate)
     throw Error('BRIDGE_UPDATE_REQUIRED: installed bridge does not support existing pocket depth edits');
   if(args.id==='test_resize_through_bore'){

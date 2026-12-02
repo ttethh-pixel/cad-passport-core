@@ -204,5 +204,43 @@
       "nonlinear_overlap_pairs_after_reopen": [],
       "scope": "Experimental geometry edit on an isolated bridge. No production route for geometry edit with projections."
     }
+  },
+  "transactional_research_route": {
+    "bridge_sha256": "08655ede7de5998a4834dd00a89f6088c88e57871f98a791279d7887ca1bfa62",
+    "tflex_version": "17.1.33.0",
+    "operation_count": 1,
+    "operation_id": "7824b12f-699e-4cde-b76e-d106f2bd9447",
+    "native_seconds": 0.715,
+    "expected_floor_mismatch_rejected": "TOWER_SLOT_FLOOR_OR_TOP_MISMATCH",
+    "explicit_sheet_update": true,
+    "source_grb_sha256": "f54765dc6a5b03ae00e0a7e9a6f5e8f7316583a6aa0b3990e1568a4babe2500b",
+    "reopened_grb_sha256": "e01e01953a1293c0cccc1ee58a08788233d4c390c82fe98aa9a054968fc63fc8",
+    "before_depth_mm": 30,
+    "after_depth_mm": 25,
+    "after_floor_z_mm": 75,
+    "evidence": {
+      "before_commit_verified": true,
+      "after_commit_verified": true,
+      "page_name": "ПС 28.00.009 — Торцевой вид и разрез",
+      "view_count": 3,
+      "dimension_count": 17,
+      "depth_dimension_id": "0x400000B",
+      "depth_mm": 25,
+      "width_dimension_id": "0x400000A",
+      "remaining_overlap_pairs": []
+    },
+    "relocated_annotation": {
+      "object_id": "0x400000A",
+      "value": 20,
+      "linked_outline_count": 1,
+      "offset_mm": -9,
+      "offset_before": 15,
+      "offset_after": -9,
+      "bounds_changed": true
+    },
+    "views_after_reopen": 3,
+    "stable_associative_dimensions_after_reopen": 17,
+    "nonlinear_overlaps_after_reopen": [],
+    "test_document_saved_and_closed": true
   }
 }
