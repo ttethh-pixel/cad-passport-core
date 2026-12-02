@@ -7,6 +7,8 @@ import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {McpClient} from '../tests/mcp-client.mjs';
 import {launchOwned} from './coverage-runner.mjs';
+import {saveWorkflowCandidate, previewWorkflowCandidate} from '../mcp/workflows.mjs';
+import {resolveWorkflowRefs} from '../mcp/workflow-refs.mjs';
 import {cadProcesses, stopEmptyOwned} from './run-owned-missing-packages.mjs';
 
 const [, , outputDir, executable] = process.argv;
@@ -33,9 +35,7 @@ const evidence = {
   },
 };
 
-const stock = {x_mm:80, y_mm:60, z_mm:12, center_mm:[0,0,6]};
 const holes = [{x:-26, y:-12, r:4}, {x:23, y:11, r:6}];
-const pocket = {x_mm:20, y_mm:15, z_mm:6, center_mm:[-2,-1.5,10]};
 const expectedVolume = 80 * 60 * 12 - Math.PI * 12 * (4**2 + 6**2) - 20 * 15 * 5;
 const closeEnough = (actual, expected) => assert.ok(Math.abs(actual - expected) <= .002, '' + actual + ' != ' + expected);
 const compareVector = (actual, expected) => expected.forEach((value, index) => closeEnough(actual[index], value));
@@ -195,23 +195,37 @@ try {
   evidence.versions = connection.versions;
   assert.equal((await client.tool('tflex_list_documents')).documents.length, 0);
 
+  const example = JSON.parse(await readFile(new URL('../examples/plate-two-bores-blind-pocket.candidate.json', import.meta.url)));
+  const bridge = connection.versions.bridge_loaded_path;
+  assert.ok(path.isAbsolute(bridge));
+  assert.equal(createHash('sha256').update(await readFile(bridge)).digest('hex'), connection.versions.bridge_sha256.toLowerCase());
+  const dependencies = ['catalog.mjs', 'engineer-server.mjs', 'recipes.mjs', 'workflows.mjs', 'workflow-refs.mjs']
+    .map(file => fileURLToPath(new URL('../mcp/' + file, import.meta.url)));
+  const registry = path.join(folder, 'recipe-registry');
+  const candidate = await saveWorkflowCandidate(example.candidate, registry, [...dependencies, bridge]);
+  const preview = await previewWorkflowCandidate(candidate.name, example.example_parameters, registry);
+  assert.equal(preview.source_sha256, candidate.source_sha256);
+  assert.equal(preview.direct_run_allowed, false);
+  evidence.workflow_candidate = {name:candidate.name, source_sha256:candidate.source_sha256,
+    dependency_digest:candidate.dependency_digest, steps:preview.steps.map(({key,id})=>({key,id}))};
+  await persist();
+
   startedAt = performance.now();
   await mutate('create_document', {prototype:'stock_3d_part'});
   await mutate('activate_test_document');
   assert.equal(document.active, true);
   evidence.owned_document_activated = true;
-  let final = (await mutate('create_block', stock)).created_ref;
-  for (const {x,y,r} of holes) {
-    const tool = (await mutate('create_cylinder', {diameter_mm:2*r, height_mm:14, center_mm:[x,y,6], axis:'Z'})).created_ref;
-    const fresh = (await context()).operations.find(operation => operation.ref.id === final.id)?.ref;
-    assert.ok(fresh);
-    final = (await mutate('boolean', {target_ref:fresh, tool_ref:tool, type:'Subtract'})).created_ref;
+  const stepRefs = {};
+  const inputRefs = new Map();
+  let final;
+  for (const step of preview.steps) {
+    if (step.key === 'pocket_tool') await verifyFeatures({pocketBuilt:false});
+    const args = resolveWorkflowRefs(step.args, await context(), stepRefs, inputRefs);
+    const result = await mutate(step.id, args);
+    assert.ok(result.created_ref, step.key);
+    stepRefs[step.key] = result.created_ref;
+    final = result.created_ref;
   }
-  await verifyFeatures({pocketBuilt:false});
-  const tool = (await mutate('create_block', pocket)).created_ref;
-  const fresh = (await context()).operations.find(operation => operation.ref.id === final.id)?.ref;
-  assert.ok(fresh);
-  final = (await mutate('boolean', {target_ref:fresh, tool_ref:tool, type:'Subtract'})).created_ref;
   evidence.checks.before_save = await verify(final.id);
   await mutate('save_document', {path:artifact});
   evidence.time_to_save_ms = performance.now() - startedAt;
@@ -264,6 +278,18 @@ try {
   if (registration && !evidence.cleanup) evidence.cleanup = 'preserved_owned_process_for_reconciliation';
   if (evidence.cleanup_error && evidence.status === 'passed') evidence.status = 'cleanup_failed';
   await persist();
+  if (evidence.status === 'passed') {
+    const reviewEvidence = {
+      status:'passed', run_id:registration.instance_id, tflex_version:evidence.versions.tflex_version,
+      source_sha256:evidence.workflow_candidate.source_sha256,
+      dependency_digest:evidence.workflow_candidate.dependency_digest,
+      grb_sha256:evidence.sha256,
+      scope:'scripted_native_mcp_candidate_qualification',
+      checks:['candidate_source_and_dependencies', 'all_seven_linked_steps', 'features_and_volume_before_save',
+        'features_and_volume_after_reopen', 'saved_grb_sha256', 'owned_process_cleanup'].map(id=>({id,passed:true})),
+    };
+    await writeFile(path.join(folder, 'workflow-review-evidence.json'), JSON.stringify(reviewEvidence, null, 2) + '\n');
+  }
   console.log(JSON.stringify({status:evidence.status, report:reportFile, error:evidence.error, cleanup:evidence.cleanup}));
   if (evidence.status !== 'passed') process.exitCode = 1;
 }

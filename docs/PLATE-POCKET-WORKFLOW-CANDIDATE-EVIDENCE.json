@@ -1,0 +1,108 @@
+{
+  "status": "candidate_two_native_passes",
+  "candidate": "plate_two_bores_blind_pocket",
+  "named_review": "pending",
+  "scope": "Exact preview steps executed individually through MCP. Candidate was not promoted or executed as a reviewed package.",
+  "tflex_version": "17.1.33.0",
+  "bridge_sha256": "494a423e357214acff3dfd48984e3b0a0a1126a875fd7c940ca70bc79d65fbd9",
+  "source_sha256": "c9cdc4d4abfd3444f3667a81143de6f0756597f7b567f0b581aa664ab738187a",
+  "dependency_digest": "46a1652479d18198ea888da6c058baeec8e46c0bcab38a384e238e3907d6bf62",
+  "dependency_sha256": [
+    {
+      "file": "catalog.mjs",
+      "sha256": "3cff900bce45410e1d0d5cbae354b055ee210e93fc469ca51c25d37fcffa3914"
+    },
+    {
+      "file": "engineer-server.mjs",
+      "sha256": "9df1216fc441e0e7813bdb481ad9e416b06fe241bc193653a7745e8a62813e0b"
+    },
+    {
+      "file": "recipes.mjs",
+      "sha256": "3fc07bffdd00bb2fb3a4510b8577cbd12e72bc0430431f02a68be67b24a3891f"
+    },
+    {
+      "file": "workflows.mjs",
+      "sha256": "7d1e97a59ccafea1e03f589c2181b3d640fd2eb95cac5f696241370529548ca6"
+    },
+    {
+      "file": "workflow-refs.mjs",
+      "sha256": "51455a80ddc397f1561313270e84c378fd0c4aa81969972b14b52885d5dd9249"
+    },
+    {
+      "file": "TflexAssistantBridge.dll",
+      "sha256": "494a423e357214acff3dfd48984e3b0a0a1126a875fd7c940ca70bc79d65fbd9"
+    }
+  ],
+  "steps": [
+    {
+      "key": "plate",
+      "id": "create_block"
+    },
+    {
+      "key": "first_bore_tool",
+      "id": "create_cylinder"
+    },
+    {
+      "key": "first_bore",
+      "id": "boolean"
+    },
+    {
+      "key": "second_bore_tool",
+      "id": "create_cylinder"
+    },
+    {
+      "key": "second_bore",
+      "id": "boolean"
+    },
+    {
+      "key": "pocket_tool",
+      "id": "create_block"
+    },
+    {
+      "key": "final_plate",
+      "id": "boolean"
+    }
+  ],
+  "geometry": {
+    "size_mm": [
+      80,
+      60,
+      12
+    ],
+    "through_bores_xy_and_diameter_mm": [
+      [
+        -26,
+        -12,
+        8
+      ],
+      [
+        23,
+        11,
+        12
+      ]
+    ],
+    "blind_pocket_floor_z_mm": 7
+  },
+  "runs": [
+    {
+      "pass": "first",
+      "run_id": "26216-639318513392278982",
+      "sha256": "b9604350272d360a87a0aa1150702e52daf28b0efbed4da9c12e97846def24f1",
+      "review_evidence_sha256": "9fd109b06d6ce9601fd824fc8d5a2431df5ad474b1f70a2d0509ef777a3b43e8",
+      "report_sha256": "93df8e3f4e7752ba3a78f0f46a529704e7d823f6eeee2364c9e8180fcf2812c4",
+      "reopened_volume_mm3": 54139.646184159974,
+      "all_required_features_verified": true,
+      "cad_process_closed": true
+    },
+    {
+      "pass": "second",
+      "run_id": "28064-639318513448782994",
+      "sha256": "9e5b6c539df1b32b52470ca751ceda48860bec0cd82220212d1b3a7827874ab1",
+      "review_evidence_sha256": "78fffb185b438ceb560d81fe5c9a88d4ae256ac76cf67b224c33d45133d41143",
+      "report_sha256": "69866744b1fcae61a166ee2001b3717e20eb833321e3206c7f1edf95d6fd7615",
+      "reopened_volume_mm3": 54139.646184159974,
+      "all_required_features_verified": true,
+      "cad_process_closed": true
+    }
+  ]
+}
