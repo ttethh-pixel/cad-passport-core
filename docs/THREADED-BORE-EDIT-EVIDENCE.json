@@ -1,0 +1,1453 @@
+{
+  "version": 1,
+  "scope": "Matrix scenario 8 depth and through conversion, both on fresh baselines, direct typed MCP with research-mode edit and zero model requests.",
+  "script": "scripts/probe-three-hole-plate.mjs",
+  "scenarios": [
+    {
+      "mode": "deeper",
+      "instance_id": "7240-639318471738165418",
+      "bridge": {
+        "tflex_version": "17.1.33.0",
+        "bridge_version": "0.2.0.0",
+        "bridge_sha256": "E10740C5D2D3DF09511CB3C6BFBDC008A0D5FED11EBA4A61EE7063D4E4DDE3AD",
+        "api_version": "17.1.33.0",
+        "api3d_version": "17.1.33.0",
+        "diagnostic_events_enabled": false
+      },
+      "operation_uuid": "24047a79-2ba0-4431-a3d0-580d87252a8b",
+      "document_id": "2fd3b51c-2bc8-48c6-b076-077c90b98a64",
+      "revisions": [
+        1,
+        5
+      ],
+      "requested_depth_mm": 10,
+      "source_sha256": "c0cff482493851e3a648a74e4fac75e75a717cf694d9f47f65d4d04c5cc277bd",
+      "artifact_sha256": "98ab5c0c812563a045a31b225f17dbe368edb2554659279b2c7ff68b06207345",
+      "wrong_cutter_rejection": {
+        "operation_uuid": "e611165e-8e35-4fe9-9019-c54fc9b1c0fe",
+        "code": "THREADED_BORE_CUTTER_MISMATCH",
+        "revision": 1
+      },
+      "stage_measurements": {
+        "before": {
+          "solid": {
+            "scope": "threaded_bore",
+            "ref": {
+              "document_id": "2fd3b51c-2bc8-48c6-b076-077c90b98a64",
+              "revision": 1,
+              "kind": "operation",
+              "id": 4143972353
+            },
+            "result_kind": "solid",
+            "units": "mm",
+            "volume_units": "mm3",
+            "body_count": 1,
+            "volume_mm3": 46880.80761715863,
+            "valid": true,
+            "volume_applicable": true,
+            "geometry_diagnostics": [],
+            "min_mm": [
+              0,
+              0,
+              0
+            ],
+            "max_mm": [
+              80,
+              50,
+              12
+            ],
+            "size_mm": [
+              80,
+              50,
+              12
+            ],
+            "bounds_valid": true
+          },
+          "boolean_source": {
+            "result_kind": "thread_source_boolean",
+            "object_id": "0x30000005",
+            "thread_id": "0xF7000001",
+            "thread_operation_parents": [
+              "0x30000005",
+              "0x30000005"
+            ],
+            "thread_wall_owner": "0x30000005",
+            "valid": true
+          },
+          "cutter": {
+            "result_kind": "cutter_parameters",
+            "object_id": "0xD3000006",
+            "operand_of": "0x30000005",
+            "diameter_mm": 5,
+            "half_height_mm": 5,
+            "symmetry": true,
+            "valid": true
+          },
+          "floor_count": 1,
+          "native_limits": {
+            "start_limit_type": "FromObject",
+            "end_limit_type": "FromObject",
+            "start_limit_measure": "Units",
+            "end_limit_measure": "Units",
+            "start_limit_value": 0,
+            "end_limit_value": 0,
+            "start_limit_point_present": true,
+            "end_limit_point_present": true,
+            "start_limit_point_mm": [
+              65,
+              15,
+              12
+            ],
+            "end_limit_point_mm": [
+              65,
+              15,
+              6
+            ],
+            "start_limit_point_source": "thread_parent_node",
+            "end_limit_point_source": "thread_parent_node",
+            "start_limit_node_id": "0x6B000001",
+            "end_limit_node_id": "0x6B000002",
+            "verified": true
+          },
+          "thread_id": "0xF7000001",
+          "wall": {
+            "ref": {
+              "document_id": "2fd3b51c-2bc8-48c6-b076-077c90b98a64",
+              "revision": 1,
+              "kind": "face",
+              "id": 4143972353,
+              "body_index": 0,
+              "face_index": 12
+            },
+            "cylinder_diameter_mm": 5,
+            "cylinder_axis_origin_mm": [
+              65,
+              15,
+              8
+            ],
+            "bore_axial_span_mm": [
+              3,
+              12
+            ],
+            "bore_axis_void_below": false,
+            "bore_axis_void_above": true
+          }
+        },
+        "before_commit": {
+          "solid": {
+            "scope": "threaded_bore",
+            "ref": {
+              "document_id": "2fd3b51c-2bc8-48c6-b076-077c90b98a64",
+              "revision": 2,
+              "kind": "operation",
+              "id": 4143972353
+            },
+            "result_kind": "solid",
+            "units": "mm",
+            "volume_units": "mm3",
+            "body_count": 1,
+            "volume_mm3": 46861.172663073696,
+            "valid": true,
+            "volume_applicable": true,
+            "geometry_diagnostics": [],
+            "min_mm": [
+              0,
+              0,
+              0
+            ],
+            "max_mm": [
+              80,
+              50,
+              12
+            ],
+            "size_mm": [
+              80,
+              50,
+              12
+            ],
+            "bounds_valid": true
+          },
+          "boolean_source": {
+            "result_kind": "thread_source_boolean",
+            "object_id": "0x30000005",
+            "thread_id": "0xF7000001",
+            "thread_operation_parents": [
+              "0x30000005",
+              "0x30000005"
+            ],
+            "thread_wall_owner": "0x30000005",
+            "valid": true
+          },
+          "cutter": {
+            "result_kind": "cutter_parameters",
+            "object_id": "0xD3000006",
+            "operand_of": "0x30000005",
+            "diameter_mm": 5,
+            "half_height_mm": 6,
+            "symmetry": true,
+            "valid": true
+          },
+          "floor_count": 1,
+          "native_limits": {
+            "start_limit_type": "FromObject",
+            "end_limit_type": "FromObject",
+            "start_limit_measure": "Units",
+            "end_limit_measure": "Units",
+            "start_limit_value": 0,
+            "end_limit_value": 0,
+            "start_limit_point_present": true,
+            "end_limit_point_present": true,
+            "start_limit_point_mm": [
+              65,
+              15,
+              12
+            ],
+            "end_limit_point_mm": [
+              65,
+              15,
+              6
+            ],
+            "start_limit_point_source": "thread_parent_node",
+            "end_limit_point_source": "thread_parent_node",
+            "start_limit_node_id": "0x6B000001",
+            "end_limit_node_id": "0x6B000002",
+            "verified": true
+          },
+          "thread_id": "0xF7000001",
+          "wall": {
+            "ref": {
+              "document_id": "2fd3b51c-2bc8-48c6-b076-077c90b98a64",
+              "revision": 2,
+              "kind": "face",
+              "id": 4143972353,
+              "body_index": 0,
+              "face_index": 12
+            },
+            "cylinder_diameter_mm": 5,
+            "cylinder_axis_origin_mm": [
+              65,
+              15,
+              8
+            ],
+            "bore_axial_span_mm": [
+              2,
+              12
+            ],
+            "bore_axis_void_below": false,
+            "bore_axis_void_above": true
+          }
+        },
+        "after_commit": {
+          "solid": {
+            "scope": "threaded_bore",
+            "ref": {
+              "document_id": "2fd3b51c-2bc8-48c6-b076-077c90b98a64",
+              "revision": 5,
+              "kind": "operation",
+              "id": 4143972353
+            },
+            "result_kind": "solid",
+            "units": "mm",
+            "volume_units": "mm3",
+            "body_count": 1,
+            "volume_mm3": 46861.172663073696,
+            "valid": true,
+            "volume_applicable": true,
+            "geometry_diagnostics": [],
+            "min_mm": [
+              0,
+              0,
+              0
+            ],
+            "max_mm": [
+              80,
+              50,
+              12
+            ],
+            "size_mm": [
+              80,
+              50,
+              12
+            ],
+            "bounds_valid": true
+          },
+          "boolean_source": {
+            "result_kind": "thread_source_boolean",
+            "object_id": "0x30000005",
+            "thread_id": "0xF7000001",
+            "thread_operation_parents": [
+              "0x30000005",
+              "0x30000005"
+            ],
+            "thread_wall_owner": "0x30000005",
+            "valid": true
+          },
+          "cutter": {
+            "result_kind": "cutter_parameters",
+            "object_id": "0xD3000006",
+            "operand_of": "0x30000005",
+            "diameter_mm": 5,
+            "half_height_mm": 6,
+            "symmetry": true,
+            "valid": true
+          },
+          "floor_count": 1,
+          "native_limits": {
+            "start_limit_type": "FromObject",
+            "end_limit_type": "FromObject",
+            "start_limit_measure": "Units",
+            "end_limit_measure": "Units",
+            "start_limit_value": 0,
+            "end_limit_value": 0,
+            "start_limit_point_present": true,
+            "end_limit_point_present": true,
+            "start_limit_point_mm": [
+              65,
+              15,
+              12
+            ],
+            "end_limit_point_mm": [
+              65,
+              15,
+              6
+            ],
+            "start_limit_point_source": "thread_parent_node",
+            "end_limit_point_source": "thread_parent_node",
+            "start_limit_node_id": "0x6B000001",
+            "end_limit_node_id": "0x6B000002",
+            "verified": true
+          },
+          "thread_id": "0xF7000001",
+          "wall": {
+            "ref": {
+              "document_id": "2fd3b51c-2bc8-48c6-b076-077c90b98a64",
+              "revision": 5,
+              "kind": "face",
+              "id": 4143972353,
+              "body_index": 0,
+              "face_index": 12
+            },
+            "cylinder_diameter_mm": 5,
+            "cylinder_axis_origin_mm": [
+              65,
+              15,
+              8
+            ],
+            "bore_axial_span_mm": [
+              2,
+              12
+            ],
+            "bore_axis_void_below": false,
+            "bore_axis_void_above": true
+          }
+        }
+      },
+      "reopened": {
+        "measurement": {
+          "scope": "target",
+          "ref": {
+            "document_id": "11d17852-4162-49e5-a17f-ce59695eb285",
+            "revision": 0,
+            "kind": "operation",
+            "id": 4143972353
+          },
+          "result_kind": "solid",
+          "units": "mm",
+          "volume_units": "mm3",
+          "body_count": 1,
+          "volume_mm3": 46861.17266307369,
+          "valid": true,
+          "volume_applicable": true,
+          "geometry_diagnostics": [],
+          "min_mm": [
+            0,
+            0,
+            0
+          ],
+          "max_mm": [
+            80,
+            50,
+            12
+          ],
+          "size_mm": [
+            80,
+            50,
+            12
+          ],
+          "bounds_valid": true
+        },
+        "operation_id": 4143972353,
+        "counterThrough": {
+          "ref": {
+            "document_id": "11d17852-4162-49e5-a17f-ce59695eb285",
+            "revision": 0,
+            "kind": "face",
+            "id": 4143972353,
+            "body_index": 0,
+            "face_index": 6
+          },
+          "surface_type": "CylinderSurface",
+          "min_mm": [
+            12,
+            12,
+            0
+          ],
+          "max_mm": [
+            18,
+            18,
+            9
+          ],
+          "size_mm": [
+            6,
+            6,
+            9
+          ],
+          "bounds_valid": true,
+          "cylinder_diameter_mm": 6,
+          "cylinder_axis": [
+            0,
+            0,
+            1
+          ],
+          "cylinder_axis_origin_mm": [
+            15,
+            15,
+            6
+          ],
+          "bore_axial_span_mm": [
+            0,
+            9
+          ],
+          "bore_axis_void_below": true,
+          "bore_axis_void_above": true
+        },
+        "counterbore": {
+          "ref": {
+            "document_id": "11d17852-4162-49e5-a17f-ce59695eb285",
+            "revision": 0,
+            "kind": "face",
+            "id": 4143972353,
+            "body_index": 0,
+            "face_index": 9
+          },
+          "surface_type": "CylinderSurface",
+          "min_mm": [
+            9.999999999999998,
+            9.999999999999998,
+            9
+          ],
+          "max_mm": [
+            20,
+            20,
+            12
+          ],
+          "size_mm": [
+            10.000000000000002,
+            10.000000000000002,
+            3
+          ],
+          "bounds_valid": true,
+          "cylinder_diameter_mm": 10,
+          "cylinder_axis": [
+            0,
+            0,
+            1
+          ],
+          "cylinder_axis_origin_mm": [
+            15,
+            15,
+            11
+          ],
+          "bore_axial_span_mm": [
+            9,
+            12
+          ],
+          "bore_axis_void_below": true,
+          "bore_axis_void_above": true
+        },
+        "ledge": {
+          "ref": {
+            "document_id": "11d17852-4162-49e5-a17f-ce59695eb285",
+            "revision": 0,
+            "kind": "face",
+            "id": 4143972353,
+            "body_index": 0,
+            "face_index": 8
+          },
+          "surface_type": "PlaneSurface",
+          "min_mm": [
+            9.999999999999998,
+            9.999999999999998,
+            9
+          ],
+          "max_mm": [
+            20,
+            20,
+            9
+          ],
+          "size_mm": [
+            10.000000000000002,
+            10.000000000000002,
+            0
+          ],
+          "bounds_valid": true,
+          "plane_normal": [
+            0,
+            0,
+            -1
+          ],
+          "plane_origin_mm": [
+            15,
+            15,
+            9
+          ],
+          "planar_void_axis": 2,
+          "planar_void_side": 1
+        },
+        "countersinkThrough": {
+          "ref": {
+            "document_id": "11d17852-4162-49e5-a17f-ce59695eb285",
+            "revision": 0,
+            "kind": "face",
+            "id": 4143972353,
+            "body_index": 0,
+            "face_index": 7
+          },
+          "surface_type": "CylinderSurface",
+          "min_mm": [
+            37,
+            12,
+            0
+          ],
+          "max_mm": [
+            43,
+            18,
+            9.000000000000002
+          ],
+          "size_mm": [
+            6,
+            6,
+            9.000000000000002
+          ],
+          "bounds_valid": true,
+          "cylinder_diameter_mm": 6,
+          "cylinder_axis": [
+            0,
+            0,
+            1
+          ],
+          "cylinder_axis_origin_mm": [
+            40,
+            15,
+            6
+          ],
+          "bore_axial_span_mm": [
+            0,
+            9.000000000000002
+          ],
+          "bore_axis_void_below": true,
+          "bore_axis_void_above": true
+        },
+        "countersink": {
+          "ref": {
+            "document_id": "11d17852-4162-49e5-a17f-ce59695eb285",
+            "revision": 0,
+            "kind": "face",
+            "id": 4143972353,
+            "body_index": 0,
+            "face_index": 10
+          },
+          "surface_type": "ConeSurface",
+          "min_mm": [
+            34,
+            9.000000000000002,
+            9.000000000000002
+          ],
+          "max_mm": [
+            46,
+            20.999999999999996,
+            12
+          ],
+          "size_mm": [
+            12,
+            11.999999999999995,
+            2.9999999999999982
+          ],
+          "bounds_valid": true,
+          "countersink_axis_origin_mm": [
+            40,
+            15,
+            8.5
+          ],
+          "countersink_axial_span_mm": [
+            9.000000000000002,
+            12
+          ],
+          "countersink_signed_diameters_mm": [
+            5.999999999999999,
+            11.999999999999996
+          ],
+          "countersink_angle_deg": 90
+        },
+        "blind": {
+          "ref": {
+            "document_id": "11d17852-4162-49e5-a17f-ce59695eb285",
+            "revision": 0,
+            "kind": "face",
+            "id": 4143972353,
+            "body_index": 0,
+            "face_index": 12
+          },
+          "surface_type": "CylinderSurface",
+          "min_mm": [
+            62.5,
+            12.499999999999998,
+            2
+          ],
+          "max_mm": [
+            67.5,
+            17.499999999999996,
+            12
+          ],
+          "size_mm": [
+            5,
+            4.999999999999998,
+            10
+          ],
+          "bounds_valid": true,
+          "cylinder_diameter_mm": 5,
+          "cylinder_axis": [
+            0,
+            0,
+            1
+          ],
+          "cylinder_axis_origin_mm": [
+            65,
+            15,
+            8
+          ],
+          "bore_axial_span_mm": [
+            2,
+            12
+          ],
+          "bore_axis_void_below": false,
+          "bore_axis_void_above": true
+        },
+        "floor": {
+          "ref": {
+            "document_id": "11d17852-4162-49e5-a17f-ce59695eb285",
+            "revision": 0,
+            "kind": "face",
+            "id": 4143972353,
+            "body_index": 0,
+            "face_index": 11
+          },
+          "surface_type": "PlaneSurface",
+          "min_mm": [
+            62.5,
+            12.499999999999998,
+            2
+          ],
+          "max_mm": [
+            67.5,
+            17.499999999999996,
+            2
+          ],
+          "size_mm": [
+            5,
+            4.999999999999998,
+            0
+          ],
+          "bounds_valid": true,
+          "plane_normal": [
+            0,
+            0,
+            -1
+          ],
+          "plane_origin_mm": [
+            65,
+            15,
+            2
+          ],
+          "planar_void_axis": 2,
+          "planar_void_side": 1
+        },
+        "operation_ids": [
+          "805306369",
+          "805306370",
+          "805306371",
+          "805306372",
+          "805306373"
+        ]
+      },
+      "reopened_thread": {
+        "start_limit_type": "FromObject",
+        "end_limit_type": "FromObject",
+        "start_limit_measure": "Units",
+        "end_limit_measure": "Units",
+        "start_limit_value": 0,
+        "end_limit_value": 0,
+        "start_limit_point_present": true,
+        "end_limit_point_present": true,
+        "start_limit_point_mm": [
+          65,
+          15,
+          12
+        ],
+        "end_limit_point_mm": [
+          65,
+          15,
+          6
+        ],
+        "start_limit_point_source": "thread_parent_node",
+        "end_limit_point_source": "thread_parent_node",
+        "start_limit_node_id": "0x6B000001",
+        "end_limit_node_id": "0x6B000002",
+        "object_id": "0xF7000001",
+        "notation": null,
+        "side": "Inner",
+        "direction": "RightHand",
+        "standard": "Резьба метрическая ISO 261:1998",
+        "standard_id": 11,
+        "diameter_mm": 6,
+        "pitch_mm": 1,
+        "walls": [
+          {
+            "center_mm": [
+              65,
+              15,
+              8
+            ],
+            "axis": [
+              0,
+              0,
+              1
+            ],
+            "diameter_mm": 5,
+            "min_mm": [
+              62.5,
+              12.499999999999998,
+              2
+            ],
+            "max_mm": [
+              67.5,
+              17.499999999999996,
+              12
+            ],
+            "size_mm": [
+              5,
+              4.999999999999998,
+              10
+            ],
+            "bounds_valid": true
+          }
+        ]
+      },
+      "cleanup": "Owned document closed through MCP; owned CAD exited and fixture bridge DLLs restored and verified."
+    },
+    {
+      "mode": "through",
+      "instance_id": "13132-639318471973146212",
+      "bridge": {
+        "tflex_version": "17.1.33.0",
+        "bridge_version": "0.2.0.0",
+        "bridge_sha256": "E10740C5D2D3DF09511CB3C6BFBDC008A0D5FED11EBA4A61EE7063D4E4DDE3AD",
+        "api_version": "17.1.33.0",
+        "api3d_version": "17.1.33.0",
+        "diagnostic_events_enabled": false
+      },
+      "operation_uuid": "734f1519-c600-4d2f-ae80-b07251f9e205",
+      "document_id": "a3c5a4f6-6c5e-4f77-b9ea-7ff24833ceae",
+      "revisions": [
+        1,
+        5
+      ],
+      "requested_depth_mm": 12,
+      "source_sha256": "82cbae62509fa16f26ae45188533bad6dc45588a40c9b1643c736658e7b9668d",
+      "artifact_sha256": "bfc9201afcb42c08ced1c1d1af5d96cd683af6eddefdc0039b536484e1fcf934",
+      "wrong_cutter_rejection": {
+        "operation_uuid": "ef0d2e9c-366b-4efd-925f-74cfc0f253db",
+        "code": "THREADED_BORE_CUTTER_MISMATCH",
+        "revision": 1
+      },
+      "stage_measurements": {
+        "before": {
+          "solid": {
+            "scope": "threaded_bore",
+            "ref": {
+              "document_id": "a3c5a4f6-6c5e-4f77-b9ea-7ff24833ceae",
+              "revision": 1,
+              "kind": "operation",
+              "id": 4143972353
+            },
+            "result_kind": "solid",
+            "units": "mm",
+            "volume_units": "mm3",
+            "body_count": 1,
+            "volume_mm3": 46880.80761715863,
+            "valid": true,
+            "volume_applicable": true,
+            "geometry_diagnostics": [],
+            "min_mm": [
+              0,
+              0,
+              0
+            ],
+            "max_mm": [
+              80,
+              50,
+              12
+            ],
+            "size_mm": [
+              80,
+              50,
+              12
+            ],
+            "bounds_valid": true
+          },
+          "boolean_source": {
+            "result_kind": "thread_source_boolean",
+            "object_id": "0x30000005",
+            "thread_id": "0xF7000001",
+            "thread_operation_parents": [
+              "0x30000005",
+              "0x30000005"
+            ],
+            "thread_wall_owner": "0x30000005",
+            "valid": true
+          },
+          "cutter": {
+            "result_kind": "cutter_parameters",
+            "object_id": "0xD3000006",
+            "operand_of": "0x30000005",
+            "diameter_mm": 5,
+            "half_height_mm": 5,
+            "symmetry": true,
+            "valid": true
+          },
+          "floor_count": 1,
+          "native_limits": {
+            "start_limit_type": "FromObject",
+            "end_limit_type": "FromObject",
+            "start_limit_measure": "Units",
+            "end_limit_measure": "Units",
+            "start_limit_value": 0,
+            "end_limit_value": 0,
+            "start_limit_point_present": true,
+            "end_limit_point_present": true,
+            "start_limit_point_mm": [
+              65,
+              15,
+              12
+            ],
+            "end_limit_point_mm": [
+              65,
+              15,
+              6
+            ],
+            "start_limit_point_source": "thread_parent_node",
+            "end_limit_point_source": "thread_parent_node",
+            "start_limit_node_id": "0x6B000001",
+            "end_limit_node_id": "0x6B000002",
+            "verified": true
+          },
+          "thread_id": "0xF7000001",
+          "wall": {
+            "ref": {
+              "document_id": "a3c5a4f6-6c5e-4f77-b9ea-7ff24833ceae",
+              "revision": 1,
+              "kind": "face",
+              "id": 4143972353,
+              "body_index": 0,
+              "face_index": 12
+            },
+            "cylinder_diameter_mm": 5,
+            "cylinder_axis_origin_mm": [
+              65,
+              15,
+              8
+            ],
+            "bore_axial_span_mm": [
+              3,
+              12
+            ],
+            "bore_axis_void_below": false,
+            "bore_axis_void_above": true
+          }
+        },
+        "before_commit": {
+          "solid": {
+            "scope": "threaded_bore",
+            "ref": {
+              "document_id": "a3c5a4f6-6c5e-4f77-b9ea-7ff24833ceae",
+              "revision": 2,
+              "kind": "operation",
+              "id": 4143972353
+            },
+            "result_kind": "solid",
+            "units": "mm",
+            "volume_units": "mm3",
+            "body_count": 1,
+            "volume_mm3": 46821.90275490383,
+            "valid": true,
+            "volume_applicable": true,
+            "geometry_diagnostics": [],
+            "min_mm": [
+              0,
+              0,
+              0
+            ],
+            "max_mm": [
+              80,
+              50,
+              12
+            ],
+            "size_mm": [
+              80,
+              50,
+              12
+            ],
+            "bounds_valid": true
+          },
+          "boolean_source": {
+            "result_kind": "thread_source_boolean",
+            "object_id": "0x30000005",
+            "thread_id": "0xF7000001",
+            "thread_operation_parents": [
+              "0x30000005",
+              "0x30000005"
+            ],
+            "thread_wall_owner": "0x30000005",
+            "valid": true
+          },
+          "cutter": {
+            "result_kind": "cutter_parameters",
+            "object_id": "0xD3000006",
+            "operand_of": "0x30000005",
+            "diameter_mm": 5,
+            "half_height_mm": 9,
+            "symmetry": true,
+            "valid": true
+          },
+          "floor_count": 0,
+          "native_limits": {
+            "start_limit_type": "FromObject",
+            "end_limit_type": "FromObject",
+            "start_limit_measure": "Units",
+            "end_limit_measure": "Units",
+            "start_limit_value": 0,
+            "end_limit_value": 0,
+            "start_limit_point_present": true,
+            "end_limit_point_present": true,
+            "start_limit_point_mm": [
+              65,
+              15,
+              12
+            ],
+            "end_limit_point_mm": [
+              65,
+              15,
+              6
+            ],
+            "start_limit_point_source": "thread_parent_node",
+            "end_limit_point_source": "thread_parent_node",
+            "start_limit_node_id": "0x6B000001",
+            "end_limit_node_id": "0x6B000002",
+            "verified": true
+          },
+          "thread_id": "0xF7000001",
+          "wall": {
+            "ref": {
+              "document_id": "a3c5a4f6-6c5e-4f77-b9ea-7ff24833ceae",
+              "revision": 2,
+              "kind": "face",
+              "id": 4143972353,
+              "body_index": 0,
+              "face_index": 11
+            },
+            "cylinder_diameter_mm": 5,
+            "cylinder_axis_origin_mm": [
+              65,
+              15,
+              8
+            ],
+            "bore_axial_span_mm": [
+              0,
+              12
+            ],
+            "bore_axis_void_below": true,
+            "bore_axis_void_above": true
+          }
+        },
+        "after_commit": {
+          "solid": {
+            "scope": "threaded_bore",
+            "ref": {
+              "document_id": "a3c5a4f6-6c5e-4f77-b9ea-7ff24833ceae",
+              "revision": 5,
+              "kind": "operation",
+              "id": 4143972353
+            },
+            "result_kind": "solid",
+            "units": "mm",
+            "volume_units": "mm3",
+            "body_count": 1,
+            "volume_mm3": 46821.90275490382,
+            "valid": true,
+            "volume_applicable": true,
+            "geometry_diagnostics": [],
+            "min_mm": [
+              0,
+              0,
+              0
+            ],
+            "max_mm": [
+              80,
+              50,
+              12
+            ],
+            "size_mm": [
+              80,
+              50,
+              12
+            ],
+            "bounds_valid": true
+          },
+          "boolean_source": {
+            "result_kind": "thread_source_boolean",
+            "object_id": "0x30000005",
+            "thread_id": "0xF7000001",
+            "thread_operation_parents": [
+              "0x30000005",
+              "0x30000005"
+            ],
+            "thread_wall_owner": "0x30000005",
+            "valid": true
+          },
+          "cutter": {
+            "result_kind": "cutter_parameters",
+            "object_id": "0xD3000006",
+            "operand_of": "0x30000005",
+            "diameter_mm": 5,
+            "half_height_mm": 9,
+            "symmetry": true,
+            "valid": true
+          },
+          "floor_count": 0,
+          "native_limits": {
+            "start_limit_type": "FromObject",
+            "end_limit_type": "FromObject",
+            "start_limit_measure": "Units",
+            "end_limit_measure": "Units",
+            "start_limit_value": 0,
+            "end_limit_value": 0,
+            "start_limit_point_present": true,
+            "end_limit_point_present": true,
+            "start_limit_point_mm": [
+              65,
+              15,
+              12
+            ],
+            "end_limit_point_mm": [
+              65,
+              15,
+              6
+            ],
+            "start_limit_point_source": "thread_parent_node",
+            "end_limit_point_source": "thread_parent_node",
+            "start_limit_node_id": "0x6B000001",
+            "end_limit_node_id": "0x6B000002",
+            "verified": true
+          },
+          "thread_id": "0xF7000001",
+          "wall": {
+            "ref": {
+              "document_id": "a3c5a4f6-6c5e-4f77-b9ea-7ff24833ceae",
+              "revision": 5,
+              "kind": "face",
+              "id": 4143972353,
+              "body_index": 0,
+              "face_index": 11
+            },
+            "cylinder_diameter_mm": 5,
+            "cylinder_axis_origin_mm": [
+              65,
+              15,
+              8
+            ],
+            "bore_axial_span_mm": [
+              0,
+              12
+            ],
+            "bore_axis_void_below": true,
+            "bore_axis_void_above": true
+          }
+        }
+      },
+      "reopened": {
+        "measurement": {
+          "scope": "target",
+          "ref": {
+            "document_id": "fddb6dcf-81d0-474b-8fe1-dc33c70996b1",
+            "revision": 0,
+            "kind": "operation",
+            "id": 4143972353
+          },
+          "result_kind": "solid",
+          "units": "mm",
+          "volume_units": "mm3",
+          "body_count": 1,
+          "volume_mm3": 46821.90275490382,
+          "valid": true,
+          "volume_applicable": true,
+          "geometry_diagnostics": [],
+          "min_mm": [
+            0,
+            0,
+            0
+          ],
+          "max_mm": [
+            80,
+            50,
+            12
+          ],
+          "size_mm": [
+            80,
+            50,
+            12
+          ],
+          "bounds_valid": true
+        },
+        "operation_id": 4143972353,
+        "counterThrough": {
+          "ref": {
+            "document_id": "fddb6dcf-81d0-474b-8fe1-dc33c70996b1",
+            "revision": 0,
+            "kind": "face",
+            "id": 4143972353,
+            "body_index": 0,
+            "face_index": 6
+          },
+          "surface_type": "CylinderSurface",
+          "min_mm": [
+            12,
+            12,
+            0
+          ],
+          "max_mm": [
+            18,
+            18,
+            9
+          ],
+          "size_mm": [
+            6,
+            6,
+            9
+          ],
+          "bounds_valid": true,
+          "cylinder_diameter_mm": 6,
+          "cylinder_axis": [
+            0,
+            0,
+            1
+          ],
+          "cylinder_axis_origin_mm": [
+            15,
+            15,
+            6
+          ],
+          "bore_axial_span_mm": [
+            0,
+            9
+          ],
+          "bore_axis_void_below": true,
+          "bore_axis_void_above": true
+        },
+        "counterbore": {
+          "ref": {
+            "document_id": "fddb6dcf-81d0-474b-8fe1-dc33c70996b1",
+            "revision": 0,
+            "kind": "face",
+            "id": 4143972353,
+            "body_index": 0,
+            "face_index": 9
+          },
+          "surface_type": "CylinderSurface",
+          "min_mm": [
+            9.999999999999998,
+            9.999999999999998,
+            9
+          ],
+          "max_mm": [
+            20,
+            20,
+            12
+          ],
+          "size_mm": [
+            10.000000000000002,
+            10.000000000000002,
+            3
+          ],
+          "bounds_valid": true,
+          "cylinder_diameter_mm": 10,
+          "cylinder_axis": [
+            0,
+            0,
+            1
+          ],
+          "cylinder_axis_origin_mm": [
+            15,
+            15,
+            11
+          ],
+          "bore_axial_span_mm": [
+            9,
+            12
+          ],
+          "bore_axis_void_below": true,
+          "bore_axis_void_above": true
+        },
+        "ledge": {
+          "ref": {
+            "document_id": "fddb6dcf-81d0-474b-8fe1-dc33c70996b1",
+            "revision": 0,
+            "kind": "face",
+            "id": 4143972353,
+            "body_index": 0,
+            "face_index": 8
+          },
+          "surface_type": "PlaneSurface",
+          "min_mm": [
+            9.999999999999998,
+            9.999999999999998,
+            9
+          ],
+          "max_mm": [
+            20,
+            20,
+            9
+          ],
+          "size_mm": [
+            10.000000000000002,
+            10.000000000000002,
+            0
+          ],
+          "bounds_valid": true,
+          "plane_normal": [
+            0,
+            0,
+            -1
+          ],
+          "plane_origin_mm": [
+            15,
+            15,
+            9
+          ],
+          "planar_void_axis": 2,
+          "planar_void_side": 1
+        },
+        "countersinkThrough": {
+          "ref": {
+            "document_id": "fddb6dcf-81d0-474b-8fe1-dc33c70996b1",
+            "revision": 0,
+            "kind": "face",
+            "id": 4143972353,
+            "body_index": 0,
+            "face_index": 7
+          },
+          "surface_type": "CylinderSurface",
+          "min_mm": [
+            37,
+            12,
+            0
+          ],
+          "max_mm": [
+            43,
+            18,
+            9.000000000000002
+          ],
+          "size_mm": [
+            6,
+            6,
+            9.000000000000002
+          ],
+          "bounds_valid": true,
+          "cylinder_diameter_mm": 6,
+          "cylinder_axis": [
+            0,
+            0,
+            1
+          ],
+          "cylinder_axis_origin_mm": [
+            40,
+            15,
+            6
+          ],
+          "bore_axial_span_mm": [
+            0,
+            9.000000000000002
+          ],
+          "bore_axis_void_below": true,
+          "bore_axis_void_above": true
+        },
+        "countersink": {
+          "ref": {
+            "document_id": "fddb6dcf-81d0-474b-8fe1-dc33c70996b1",
+            "revision": 0,
+            "kind": "face",
+            "id": 4143972353,
+            "body_index": 0,
+            "face_index": 10
+          },
+          "surface_type": "ConeSurface",
+          "min_mm": [
+            34,
+            9.000000000000002,
+            9.000000000000002
+          ],
+          "max_mm": [
+            46,
+            20.999999999999996,
+            12
+          ],
+          "size_mm": [
+            12,
+            11.999999999999995,
+            2.9999999999999982
+          ],
+          "bounds_valid": true,
+          "countersink_axis_origin_mm": [
+            40,
+            15,
+            8.5
+          ],
+          "countersink_axial_span_mm": [
+            9.000000000000002,
+            12
+          ],
+          "countersink_signed_diameters_mm": [
+            5.999999999999999,
+            11.999999999999996
+          ],
+          "countersink_angle_deg": 90
+        },
+        "blind": {
+          "ref": {
+            "document_id": "fddb6dcf-81d0-474b-8fe1-dc33c70996b1",
+            "revision": 0,
+            "kind": "face",
+            "id": 4143972353,
+            "body_index": 0,
+            "face_index": 11
+          },
+          "surface_type": "CylinderSurface",
+          "min_mm": [
+            62.5,
+            12.499999999999998,
+            0
+          ],
+          "max_mm": [
+            67.5,
+            17.499999999999996,
+            12
+          ],
+          "size_mm": [
+            5,
+            4.999999999999998,
+            12
+          ],
+          "bounds_valid": true,
+          "cylinder_diameter_mm": 5,
+          "cylinder_axis": [
+            0,
+            0,
+            1
+          ],
+          "cylinder_axis_origin_mm": [
+            65,
+            15,
+            8
+          ],
+          "bore_axial_span_mm": [
+            0,
+            12
+          ],
+          "bore_axis_void_below": true,
+          "bore_axis_void_above": true
+        },
+        "floor": null,
+        "operation_ids": [
+          "805306369",
+          "805306370",
+          "805306371",
+          "805306372",
+          "805306373"
+        ]
+      },
+      "reopened_thread": {
+        "start_limit_type": "FromObject",
+        "end_limit_type": "FromObject",
+        "start_limit_measure": "Units",
+        "end_limit_measure": "Units",
+        "start_limit_value": 0,
+        "end_limit_value": 0,
+        "start_limit_point_present": true,
+        "end_limit_point_present": true,
+        "start_limit_point_mm": [
+          65,
+          15,
+          12
+        ],
+        "end_limit_point_mm": [
+          65,
+          15,
+          6
+        ],
+        "start_limit_point_source": "thread_parent_node",
+        "end_limit_point_source": "thread_parent_node",
+        "start_limit_node_id": "0x6B000001",
+        "end_limit_node_id": "0x6B000002",
+        "object_id": "0xF7000001",
+        "notation": null,
+        "side": "Inner",
+        "direction": "RightHand",
+        "standard": "Резьба метрическая ISO 261:1998",
+        "standard_id": 11,
+        "diameter_mm": 6,
+        "pitch_mm": 1,
+        "walls": [
+          {
+            "center_mm": [
+              65,
+              15,
+              8
+            ],
+            "axis": [
+              0,
+              0,
+              1
+            ],
+            "diameter_mm": 5,
+            "min_mm": [
+              62.5,
+              12.499999999999998,
+              0
+            ],
+            "max_mm": [
+              67.5,
+              17.499999999999996,
+              12
+            ],
+            "size_mm": [
+              5,
+              4.999999999999998,
+              12
+            ],
+            "bounds_valid": true
+          }
+        ]
+      },
+      "cleanup": "Owned document closed through MCP; owned CAD exited and fixture bridge DLLs restored and verified."
+    }
+  ]
+}

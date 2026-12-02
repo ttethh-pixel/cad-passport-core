@@ -453,6 +453,8 @@ async function run(args,{verifiedSectionChamfer=false}={}){
   if(args.resume_from!==undefined)throw Error('WORKFLOW_RESUME_REQUIRES_RECIPE');
   if(!uuid.test(args.operation_id||''))throw Error('operation_id must be UUID v4');
   const values=validateOperation(args.id,args.args||{});
+  if(args.id==='test_edit_threaded_bore_depth'&&!(connection?.drawingAnnotationsVersion>=51))
+    throw Error('BRIDGE_UPDATE_REQUIRED: threaded bore depth fixture requires version 51');
   if(args.id==='test_add_native_metric_thread'&&values.length_mm!==undefined&&!(connection?.drawingAnnotationsVersion>=50))
     throw Error('BRIDGE_UPDATE_REQUIRED: native thread fixture with length requires version 50');
   if(args.id==='test_add_native_metric_thread'&&!(connection?.drawingAnnotationsVersion>=38))

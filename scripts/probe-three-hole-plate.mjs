@@ -7,8 +7,8 @@ import { validateOwnership } from './coverage-runner.mjs';
 
 const [registration, expectedSha, mode = 'threaded'] = process.argv.slice(2);
 if (!path.isAbsolute(registration ?? '') || !/^[a-f0-9]{64}$/i.test(expectedSha ?? '') ||
-    !['geometry', 'full-wall', 'threaded', 'readback'].includes(mode))
-    throw Error('Usage: probe-three-hole-plate.mjs <absolute owned.json> <bridge SHA-256> [geometry|full-wall|threaded|readback]');
+    !['geometry', 'full-wall', 'threaded', 'readback', 'deeper', 'through'].includes(mode))
+    throw Error('Usage: probe-three-hole-plate.mjs <absolute owned.json> <bridge SHA-256> [geometry|full-wall|threaded|readback|deeper|through]');
 const owned = validateOwnership(JSON.parse(await readFile(registration, 'utf8')));
 const directory = path.dirname(registration);
 const client = new McpClient(path.resolve('mcp/engineer-server.mjs'), { env: { TFLEX_RESEARCH_MODE: '1' }, timeout: 30000 });
@@ -107,8 +107,10 @@ async function build() {
   const blind = await cylinder('Blind metric bore cutter', 5, 10, [65,15,8], 'Z');
   await combine('Subtract', plate, blind);
 }
-async function verifyGeometry() {
-  const check = await observe([80,50,12], 48000 - Math.PI * (216+48+36+56.25));
+async function verifyGeometry(depth = 9) {
+  const bottom = 12 - depth;
+  const through = bottom === 0;
+  const check = await observe([80,50,12], 48000 - Math.PI * (216 + 48 + 36 + 6.25 * depth));
   const { operations } = await call('tflex_get_context');
   const native = operations.find(op=>op.top_level);
   const faceAt = (x, dia, z0, z1) => expectFace(check.faces, face =>
@@ -127,25 +129,28 @@ async function verifyGeometry() {
     equal(f.countersink_axial_span_mm,[9,12]) &&
     equal(f.countersink_signed_diameters_mm,[6,12]) &&
     same(f.countersink_angle_deg,90), 'countersink cone');
-  const blind = faceAt(65,5,3,12);
-  assert.equal(blind.bore_axis_void_below,false);
+  const blind = faceAt(65,5,bottom,12);
+  assert.equal(blind.bore_axis_void_below,through);
   assert.equal(blind.bore_axis_void_above,true);
-  const floor = expectFace(check.faces, f => along(f.plane_normal,2) &&
-    bounds(f,[62.5,12.5,3],[67.5,17.5,3]), 'blind floor');
+  const floors = check.faces.filter(f => along(f.plane_normal,2) &&
+    bounds(f,[62.5,12.5,bottom],[67.5,17.5,bottom]));
+  assert.equal(floors.length, through ? 0 : 1, 'subject hole floor count');
+  const floor = floors[0] ?? null;
   return { measurement:check.measured, operation_id:check.top,
     counterThrough,counterbore,ledge,countersinkThrough,countersink,blind,floor,
     operation_ids:operations.filter(op=>op.type === 'BooleanOperation').map(op=>String(op.ref.id)),target_ref:native.ref };
 }
-async function verifyThread() {
+async function verifyThread(depth = 9) {
   const { threads } = await call('tflex_inspect_model_threads');
   assert.equal(threads.length,1);
   const [thread] = threads;
   assert.equal(thread.side,'Inner');
+  assert.equal(thread.standard,'Резьба метрическая ISO 261:1998');
   assert(same(thread.diameter_mm,6) && same(thread.pitch_mm,1));
   assert.equal(thread.walls.length,1);
   assert(equal(thread.walls[0].center_mm.slice(0,2),[65,15]));
   assert(same(thread.walls[0].diameter_mm,5));
-  assert(same(thread.walls[0].min_mm[2],3) && same(thread.walls[0].max_mm[2],12));
+  assert(same(thread.walls[0].min_mm[2],12-depth) && same(thread.walls[0].max_mm[2],12));
   if (mode!=='full-wall') {
     assert.equal(thread.start_limit_type,'FromObject');
     assert.equal(thread.end_limit_type,'FromObject');
@@ -224,6 +229,51 @@ try {
       assert.equal(await sha(before),report.baseline_sha256);
       report.instances.push({ operation_uuid:annotation.request.operation_id,
         artifact_sha256:hash,reopened,thread:reopenedThread });
+      if (mode === 'deeper' || mode === 'through') {
+        const depth = mode === 'deeper' ? 10 : 12;
+        await run('activate_test_document');
+        const { operations } = await call('tflex_get_context');
+        const target = operations.find(op => op.ref.id === baseline.operation_id);
+        const tool = operations.find(op => op.type === 'Cylinder' && op.name === 'Blind metric bore cutter');
+        assert(target && tool && !target.top_level && !tool.top_level);
+        const oldDocumentId = document.document_id;
+        const previousRevision = document.revision;
+        const neighborTool = operations.find(op => op.type === 'Cylinder' && op.name === 'Through bore 15');
+        assert(neighborTool);
+        const refused = await run('test_edit_threaded_bore_depth', {
+          target_ref: target.ref, tool_ref: neighborTool.ref, depth_mm: depth,
+        }, /THREADED_BORE_CUTTER_MISMATCH/);
+        assert.equal((await call('tflex_get_context')).document.revision, previousRevision);
+        assert.deepEqual(await verifyThread(), reopenedThread);
+        await verifyGeometry();
+        report.wrong_cutter_rejection = {operation_uuid: refused.request.operation_id,
+          code: refused.result.error?.message, revision: previousRevision};
+        const edit = await run('test_edit_threaded_bore_depth', {
+          target_ref: target.ref, tool_ref: tool.ref, depth_mm: depth,
+        });
+        assert.equal(document.document_id, oldDocumentId);
+        assert(document.revision > previousRevision);
+        const observed = await verifyGeometry(depth);
+        const observedThread = await verifyThread(depth);
+        assert.equal(observed.operation_id, reopened.operation_id);
+        assert.deepEqual(observed.operation_ids, reopened.operation_ids);
+        for (const key of ['object_id', 'start_limit_node_id', 'end_limit_node_id'])
+          assert.equal(observedThread[key], reopenedThread[key], key);
+        const updatedFile = path.join(directory, 'three-hole-plate-' + mode + '.grb');
+        await run('save_document', { path: updatedFile });
+        const updatedHash = await sha(updatedFile);
+        await run('close_test_document');
+        await run('open_document', { path: updatedFile });
+        const saved = await verifyGeometry(depth);
+        const savedThread = await verifyThread(depth);
+        assert.equal(saved.operation_id, observed.operation_id);
+        assert.deepEqual(saved.operation_ids, observed.operation_ids);
+        assert.deepEqual(savedThread, observedThread);
+        assert.equal(await sha(file), hash);
+        assert.equal(await sha(updatedFile), updatedHash);
+        report.edit = { operation_uuid: edit.request.operation_id, requested_depth_mm: depth,
+          artifact_sha256: updatedHash, reopened: saved, thread: savedThread };
+      }
       await run('close_test_document');
       assert.deepEqual((await call('tflex_list_documents')).documents,[]);
       report.cleanup='document_saved_closed';
@@ -231,7 +281,7 @@ try {
     }
   }
 } catch (error) {
-  report.error = String(error);
+  report.error = error.stack ?? String(error);
   process.exitCode = 1;
   if (connected && !pending && mode !== 'readback') {
     try {

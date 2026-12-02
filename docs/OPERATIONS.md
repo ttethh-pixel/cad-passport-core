@@ -3193,6 +3193,50 @@ Direction берётся из fixed plane.Geometry.Direction; угол в гра
 - TFlex.Model.ParentObject.Type
 - TFlex.Model.ParentObject.Object
 
+## test_edit_threaded_bore_depth — Изменить глубину отверстия под резьбой M6
+
+Изменить существующий резец отверстия Ø5 глубиной 9 мм в учебной плите с тремя отверстиями. Проверяет сохранение резьбы M6×1 длиной 6 мм.
+
+Статус **experimental_unverified**. Тип результата **solid**.
+
+### Параметры
+
+| Параметр | Тип / варианты | Обязателен в объекте | Значение |
+|---|---|---|---|
+| target_ref | object | да | Итоговое вычитание в учебной плите. |
+| tool_ref | object | да | Существующий цилиндр-резец Ø5 этого вычитания. |
+| depth_mm | 10, 12 | да | 10 мм для глухого отверстия, 12 мм для сквозного в плите толщиной 12 мм. |
+| expected | object | нет | Независимые ожидаемые метрики и абсолютные допуски. Объём/число solid-тел/size относятся к модели; length/area/min/max/origin — к явно измеренному результату. Пустой объект не подтверждает размеры. |
+
+### Примеры аргументов
+
+```json
+{
+  "target_ref": {
+    "document_id": "fixture",
+    "revision": 11,
+    "kind": "operation",
+    "id": 12
+  },
+  "tool_ref": {
+    "document_id": "fixture",
+    "revision": 11,
+    "kind": "operation",
+    "id": 11
+  },
+  "depth_mm": 10
+}
+```
+
+### Источники API
+
+- TFlex.Model.Model3D.Cylinder.Height
+- TFlex.Model.Model3D.Primitive.Symmetry
+- TFlex.Model.Model3D.BooleanOperation.SecondOperands
+- TFlex.Model.Model3D.Thread.Faces
+- TFlex.Model.Model3D.Thread.StartLimitPoint
+- TFlex.Model.Model3D.Thread.EndLimitPoint
+
 ## add_subsequent_drawing_sheet — Добавить учебный последующий лист
 
 Создать один пустой лист со штатной форматкой последующих листов в текущем собственном тестовом документе.

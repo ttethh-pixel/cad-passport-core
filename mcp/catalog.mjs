@@ -326,6 +326,16 @@ nativeTestThread.result.native_thread_limit_evidence='При заданной д
 nativeTestThread.status='experimental_unverified';
 nativeTestThread.result_kind='document';
 operations.push(nativeTestThread);
+const threadedBore=operation('test_edit_threaded_bore_depth','Изменить глубину отверстия под резьбой M6','test',
+  'Изменить существующий резец отверстия Ø5 глубиной 9 мм в учебной плите с тремя отверстиями. Проверяет сохранение резьбы M6×1 длиной 6 мм.',
+  {target_ref:{...operationReference,description:'Итоговое вычитание в учебной плите.'},
+    tool_ref:{...operationReference,description:'Существующий цилиндр-резец Ø5 этого вычитания.'},
+    depth_mm:{type:'number',enum:[10,12],description:'10 мм для глухого отверстия, 12 мм для сквозного в плите толщиной 12 мм.'}},
+  ['target_ref','tool_ref','depth_mm'],[{args:{target_ref:sheetExample('operation',12),tool_ref:sheetExample('operation',11),depth_mm:10}}],
+  ['TFlex.Model.Model3D.Cylinder.Height','TFlex.Model.Model3D.Primitive.Symmetry','TFlex.Model.Model3D.BooleanOperation.SecondOperands',
+    'TFlex.Model.Model3D.Thread.Faces','TFlex.Model.Model3D.Thread.StartLimitPoint','TFlex.Model.Model3D.Thread.EndLimitPoint']);
+threadedBore.status='experimental_unverified';
+operations.push(threadedBore);
 saveTestCopy.status='experimental_unverified';
 saveTestCopy.result_kind='document';
 saveTestCopy.result.saved_copy_evidence='При подтверждённой копии: verified, path, sha256, bytes, working_file_unchanged и ownership_transferred.';

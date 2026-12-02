@@ -74,7 +74,7 @@ namespace TflexCodexBridge {
     }
     RollbackProof.Ownership rollbackTransaction;
     sealed class RollbackBinding {
-      public Dictionary<string,object> Reference;public ModelObject Object;public bool Measure;
+      public Dictionary<string,object> Reference;public ModelObject Object;public bool Measure;public ThreadedBoreEdit ThreadedBore;
     }
     public void Touch(Document d,string source="bridge") {
       if(d!=null&&revisions.ContainsKey(d)){
@@ -108,7 +108,7 @@ namespace TflexCodexBridge {
         if(S(a,"secret")!=Secret||S(a,"instance_id")!=Instance)throw new InvalidOperationException("INSTANCE_MISMATCH");
         if(owner!=null&&owner!=S(a,"session_id"))throw new InvalidOperationException("SESSION_BUSY");
         owner=S(a,"session_id");if(String.IsNullOrEmpty(owner))throw new ArgumentException("session_id required");
-        return D("status","succeeded","instance_id",Instance,"session_id",owner,"pid",Process.GetCurrentProcess().Id,"documents",ListDocs(),"versions",VersionInfo(),"drawing_end_diameter_candidate",true,"drawing_view_position",true,"drawing_annotations_version",50,"test_resize_through_bore_candidate",true,"test_resize_plate_bore_candidate",true,"test_resize_pocket_depth_candidate",true,"tower_slot_candidate",true,"test_move_plate_bore_candidate",true,"test_edit_linear_bore_array_candidate",true,"drill_side_blind_bore_candidate",true,"parametric_plate_candidate",true,"step_exchange_candidate",true,"sheet_metal_candidate",true,"drawing_area_geometry_candidate",true,"flange_dimension_layout_diagnostic",true,"technical_annotations_inspection_candidate",true,"roughness_absolute_candidate",true,"subsequent_drawing_sheet_candidate",true);
+        return D("status","succeeded","instance_id",Instance,"session_id",owner,"pid",Process.GetCurrentProcess().Id,"documents",ListDocs(),"versions",VersionInfo(),"drawing_end_diameter_candidate",true,"drawing_view_position",true,"drawing_annotations_version",51,"test_resize_through_bore_candidate",true,"test_resize_plate_bore_candidate",true,"test_resize_pocket_depth_candidate",true,"tower_slot_candidate",true,"test_move_plate_bore_candidate",true,"test_edit_linear_bore_array_candidate",true,"drill_side_blind_bore_candidate",true,"parametric_plate_candidate",true,"step_exchange_candidate",true,"sheet_metal_candidate",true,"drawing_area_geometry_candidate",true,"flange_dimension_layout_diagnostic",true,"technical_annotations_inspection_candidate",true,"roughness_absolute_candidate",true,"subsequent_drawing_sheet_candidate",true);
       }
       Auth(a);
       if(rollbackTransaction!=null)throw new InvalidOperationException("NATIVE_TRANSACTION_REENTRANT_CALL");
@@ -391,7 +391,7 @@ namespace TflexCodexBridge {
         case "test_add_perpendicular_drawing_section":case "add_pitch_circle_dimension":case "add_pitch_step_dimension":return "document";
         case "adjust_drawing_linear_offset":case "move_drawing_view":case "scale_drawing_view":case "reflow_scaled_drawing":case "adjust_drawing_outer_diameter":return "document";
         case "create_document":case "open_document":case "save_document":case "save_test_document_copy":case "close_test_document":case "activate_test_document":case "regenerate_document":case "create_flange_drawing":case "regenerate_flange_drawing":case "create_shaft_drawing":case "regenerate_shaft_drawing":case "add_section_linear_dimension":case "add_end_linear_dimension":case "add_section_between_dimension":case "add_end_diameter_dimension":case "add_end_radial_dimension":case "add_end_leader":case "add_section_angular_dimension":case "add_roughness_absolute":case "add_subsequent_drawing_sheet":return "document";
-        case "create_block":case "import_step":case "create_sheet_metal_stock":case "bend_sheet_metal":case "create_cylinder":case "test_resize_cylinder":case "test_resize_fillet":case "test_resize_through_bore":case "test_resize_pocket_depth":case "test_resize_tower_slot":case "test_move_plate_bore":case "test_edit_linear_bore_array":case "test_edit_parametric_plate_width":case "test_move_pattern_cutter":case "create_cone":case "extrude":case "boolean":case "hole":case "drill_side_blind_bore":
+        case "create_block":case "import_step":case "create_sheet_metal_stock":case "bend_sheet_metal":case "create_cylinder":case "test_resize_cylinder":case "test_resize_fillet":case "test_resize_through_bore":case "test_edit_threaded_bore_depth":case "test_resize_pocket_depth":case "test_resize_tower_slot":case "test_move_plate_bore":case "test_edit_linear_bore_array":case "test_edit_parametric_plate_width":case "test_move_pattern_cutter":case "create_cone":case "extrude":case "boolean":case "hole":case "drill_side_blind_bore":
         case "fillet_edges":case "chamfer_edges":case "create_spiral":
         case "create_sphere":case "create_torus":case "revolve_profile":case "sweep_profile":case "loft_profiles":case "create_helical_sweep":
         case "shell_body":case "cut_by_plane":case "taper_face":case "linear_array":case "mirror_operation":return "solid";
@@ -998,9 +998,10 @@ namespace TflexCodexBridge {
         }
       }
       // This cache exists only for this preflight, and is cleared before any mutation.
+      var threadedBore=operation=="test_edit_threaded_bore_depth"?PrepareThreadedBore(d,args,row):null;
       var inputCache=new Dictionary<string,Dictionary<string,object>>();
       Func<Dictionary<string,object>,string,Dictionary<string,object>> measureInput=(reference,scope)=>
-        GeometrySafety.CachedInputMeasurement(inputCache,reference,scope,r=>MeasureSelected(d,Resolve(r),r,"input"));
+        GeometrySafety.CachedInputMeasurement(inputCache,reference,scope,r=>threadedBore==null?MeasureSelected(d,Resolve(r),r,"input"):ThreadedBoreInput(threadedBore,Resolve(r)));
       if(d!=null&&targetReference!=null)targetBefore=Resolve(targetReference);
       if(d!=null&&toolReference!=null)toolBefore=Resolve(toolReference);
       if(operation=="add_end_leader") {
@@ -1112,6 +1113,7 @@ namespace TflexCodexBridge {
       var scaledReflow=operation=="reflow_scaled_drawing"?PrepareScaledDrawingReflow(d,args,row):null;
       bool movePlateBore=operation=="test_move_plate_bore";
       var pocketDepth=operation=="test_resize_pocket_depth"||movePlateBore?PreparePlateCutEdit(d,args,row,movePlateBore):null;
+
       var towerSlot=operation=="test_resize_tower_slot"?PrepareTowerSlotEdit(d,args,row):null;
       var parametricPlate=operation=="test_edit_parametric_plate_width"?PrepareParametricPlateEdit(d,args):null;
       var linearBoreArray=operation=="test_edit_linear_bore_array"?PrepareLinearBoreArrayEdit(d,args,row):null;
@@ -1286,7 +1288,7 @@ namespace TflexCodexBridge {
           if(rollbackTransaction!=null)throw new InvalidOperationException("NATIVE_TRANSACTION_ALREADY_RUNNING");
           rollbackTransaction=transaction;
           foreach(var reference in GeometrySafety.InputReferences(args)) {
-            rollbackBindings.Add(new RollbackBinding {Reference=new Dictionary<string,object>(reference),Object=Resolve(reference),Measure=true});
+            rollbackBindings.Add(new RollbackBinding {Reference=new Dictionary<string,object>(reference),Object=Resolve(reference),Measure=true,ThreadedBore=threadedBore});
             if(S(reference,"kind")=="face"||S(reference,"kind")=="edge"){
               var ownerReference=GeometrySafety.OwnerReference(reference);
               rollbackBindings.Add(new RollbackBinding {Reference=ownerReference,Object=Resolve(ownerReference),Measure=true});
@@ -1417,6 +1419,12 @@ namespace TflexCodexBridge {
              Record(row);
              created=testBore;
            }
+           else if(threadedBore!=null) {
+             threadedBore.Cutter.Height=threadedBore.Depth==12?9.0:6.0;
+             if(d.ApplyChanges(true).ToString()!="OK")throw new InvalidOperationException("THREADED_BORE_REGENERATION_FAILED");
+             VerifyThreadedBore(d,threadedBore,threadedBore.Depth,"before_commit");
+             created=threadedBore.Thread;
+           }
            else if(towerSlot!=null)
             created=ApplyTowerSlot(towerSlot,row);
            else if(pocketDepth!=null)
@@ -1448,6 +1456,13 @@ namespace TflexCodexBridge {
           catch(Exception error) {
             row["status"]="verification_failed";row["error_code"]="SIDE_BLIND_BORE_AFTER_COMMIT_UNCONFIRMED";
             row["side_blind_bore_error"]=error.Message;
+          }
+        }
+        if(threadedBore!=null) {
+          try {VerifyThreadedBore(d,threadedBore,threadedBore.Depth,"after_commit");}
+          catch(Exception error) {
+            row["status"]="verification_failed";row["error_code"]="THREADED_BORE_AFTER_COMMIT_UNCONFIRMED";
+            row["threaded_bore_error"]=error.Message;
           }
         }
         if(towerSlot!=null) {
@@ -1603,15 +1618,16 @@ namespace TflexCodexBridge {
          }
         if(operation=="create_shaft_drawing"||operation=="regenerate_shaft_drawing") {
           var shaftViews=ShaftProjections(d);
-          row["drawing_evidence"]=D("page_bounds_mm",new[]{shaftViews[0].Page.Left.Value,shaftViews[0].Page.Bottom.Value,shaftViews[0].Page.Right.Value,shaftViews[0].Page.Top.Value},"drawing_views",d.GetDrawingViews().Where(view=>view.Page!=null&&view.ShowPage!=null&&view.Page.ObjectId.Equals(shaftViews[0].Page.ObjectId)&&shaftViews.Any(projection=>projection.SourcePage!=null&&projection.SourcePage.ObjectId.Equals(view.ShowPage.ObjectId))).Select(view=>DrawingViewDiagnostic(view)).ToArray(),"views",shaftViews.Select(view=>D("name",view.Name,"outlines",new ProjectionOutlineArray(view).Length,"global_z_projection_length",ShaftAxisSpan(view),"bounds_in_sheet_mm",new[]{view.BoundRect.Left,view.BoundRect.Bottom,view.BoundRect.Right,view.BoundRect.Top},
+          row["drawing_evidence"]=D("page_bounds_mm",new[]{shaftViews[0].Page.Left.Value,shaftViews[0].Page.Bottom.Value,shaftViews[0].Page.Right.Value,shaftViews[0].Page.Top.Value},"drawing_views",d.GetDrawingViews().Where(view=>view.Page!=null&&view.ShowPage!=null&&view.Page.ObjectId.Equals(shaftViews[0].Page.ObjectId)&&shaftViews.Any(projection=>projection.SourcePage!=null&&projection.SourcePage.ObjectId.Equals(view.ShowPage.ObjectId))).Select(view=>DrawingViewDiagnostic(view)).ToArray(),"views",shaftViews.Select(view=>D("object_id",view.ObjectId.ToString(),"name",view.Name,"outlines",new ProjectionOutlineArray(view).Length,"global_z_projection_length",ShaftAxisSpan(view),"bounds_in_sheet_mm",new[]{view.BoundRect.Left,view.BoundRect.Bottom,view.BoundRect.Right,view.BoundRect.Top},
             "areas",new ProjectionAreaArray(view).Length,"source_page",view.SourcePage==null?null:view.SourcePage.Name,
             "contours",new ProjectionOutlineArray(view).Cast<ProjectionOutline>().Select(outline=>{
               var line=outline.Geometry as TFlex.Model.Model2D.LineGeometry;
               return D("geometry_type",outline.GeometryType.ToString(),"service",outline.IsService,
                 "line_in_projection_page_mm",line==null?null:D("start",new[]{line.X1,line.Y1},"end",new[]{line.X2,line.Y2},"view_scale",view.Scale.Value));
             }).ToArray())).ToArray(),
-            "dimensions",d.GetDimensions().Cast<TFlex.Model.Model2D.Dimension>().Select(dim=>WithCircularArrowEvidence(dim,D("native_type",dim.GetType().Name,"page",dim.Page==null?null:dim.Page.Name,"bounds_in_page_mm",new[]{dim.BoundRect.Left,dim.BoundRect.Bottom,dim.BoundRect.Right,dim.BoundRect.Top},"sheet_bounds_candidate",AnnotationBoundsCandidate(d,shaftViews[0].Page,dim),
-              "value",dim.Value.Value,"prefix_symbol",dim is TFlex.Model.Model2D.CircularDimension?((TFlex.Model.Model2D.CircularDimension)dim).PrefixSymbol.ToString():null,"circular_type",dim is TFlex.Model.Model2D.CircularDimension?((TFlex.Model.Model2D.CircularDimension)dim).CircularDimType.ToString():null,"linked_view_names",shaftViews.Where(view=>new ProjectionOutlineArray(view).Cast<ProjectionOutline>().Any(outline=>dim.DependsOn(outline))).Select(view=>view.Name).ToArray()))).ToArray());
+            "dimensions",d.GetDimensions().Cast<TFlex.Model.Model2D.Dimension>().Select(dim=>WithCircularArrowEvidence(dim,D("object_id",dim.ObjectId.ToString(),"native_type",dim.GetType().Name,"page",dim.Page==null?null:dim.Page.Name,"bounds_in_page_mm",new[]{dim.BoundRect.Left,dim.BoundRect.Bottom,dim.BoundRect.Right,dim.BoundRect.Top},"sheet_bounds_candidate",AnnotationBoundsCandidate(d,shaftViews[0].Page,dim),
+              "value",dim.Value.Value,"prefix_symbol",dim is TFlex.Model.Model2D.CircularDimension?((TFlex.Model.Model2D.CircularDimension)dim).PrefixSymbol.ToString():null,"circular_type",dim is TFlex.Model.Model2D.CircularDimension?((TFlex.Model.Model2D.CircularDimension)dim).CircularDimType.ToString():null,"linked_view_names",shaftViews.Where(view=>new ProjectionOutlineArray(view).Cast<ProjectionOutline>().Any(outline=>dim.DependsOn(outline))).Select(view=>view.Name).ToArray(),
+              "linked_outline_ids",shaftViews.SelectMany(view=>new ProjectionOutlineArray(view).Cast<ProjectionOutline>()).Where(outline=>dim.DependsOn(outline)).Select(outline=>outline.ObjectId.ToString()).ToArray()))).ToArray());
           if(shaftViews.Any(view=>new ProjectionOutlineArray(view).Length==0)){
             row["status"]="verification_failed";row["error_code"]="EMPTY_SHAFT_PROJECTION";
           }
@@ -1935,7 +1951,7 @@ namespace TflexCodexBridge {
           var reference=rebind?RollbackProof.Rebind(binding.Reference,transaction,revisions[d]):new Dictionary<string,object>(binding.Reference);
           var selected=Resolve(reference);
           RollbackProof.RequireSameObject(binding.Object,selected); // ID reuse is not restoration.
-          if(binding.Measure)inputs.Add(MeasureSelected(d,selected,reference,"rollback_input"));
+          if(binding.Measure)inputs.Add(binding.ThreadedBore==null?MeasureSelected(d,selected,reference,"rollback_input"):ThreadedBoreInput(binding.ThreadedBore,selected));
           else if(selected is Node3D)contextPoints.Add(MeasureSelected(d,selected,reference,"rollback_context_point"));
         }
         // TFlexAPI.xml: Document.GetPages. TFlexAPI3D.xml: Document3D.GetProjections.

@@ -1,0 +1,1994 @@
+{
+  "status": "passed",
+  "scenario": 6,
+  "instance_id": "19068-639318472792054056",
+  "cleanup": "document_saved_closed",
+  "source": "docs/SUPPORT-CONSTRUCTION.md",
+  "provider_requests": 0,
+  "tolerance_mm": 0.01,
+  "volume_tolerance_mm3": 0.2,
+  "expected_volume_mm3": 367618.350806503,
+  "bridge": {
+    "tflex_version": "17.1.33.0",
+    "bridge_version": "0.2.0.0",
+    "bridge_sha256": "E10740C5D2D3DF09511CB3C6BFBDC008A0D5FED11EBA4A61EE7063D4E4DDE3AD",
+    "api_version": "17.1.33.0",
+    "api3d_version": "17.1.33.0",
+    "diagnostic_events_enabled": false
+  },
+  "native_build_wall_ms": 1128.1742,
+  "before_save": {
+    "document_id": "5167af58-df98-409f-b66d-212f972136ec",
+    "revision": 98,
+    "measurement": {
+      "scope": "target",
+      "ref": {
+        "document_id": "5167af58-df98-409f-b66d-212f972136ec",
+        "revision": 98,
+        "kind": "operation",
+        "id": 805306376
+      },
+      "result_kind": "solid",
+      "units": "mm",
+      "volume_units": "mm3",
+      "body_count": 1,
+      "volume_mm3": 367618.35112110875,
+      "valid": true,
+      "volume_applicable": true,
+      "geometry_diagnostics": [],
+      "min_mm": [
+        -60,
+        -35,
+        0
+      ],
+      "max_mm": [
+        60,
+        35,
+        100
+      ],
+      "size_mm": [
+        120,
+        70,
+        100
+      ],
+      "bounds_valid": true
+    },
+    "top_operation_id": 805306376,
+    "operation_ids": [
+      3539992577,
+      3539992578,
+      3539992579,
+      3539992580,
+      3539992581,
+      3539992582,
+      3539992583,
+      704643073,
+      704643074,
+      805306369,
+      805306370,
+      805306371,
+      805306372,
+      805306373,
+      805306374,
+      805306375,
+      805306376
+    ],
+    "features": {
+      "base": {
+        "bottom": {
+          "ref": {
+            "document_id": "5167af58-df98-409f-b66d-212f972136ec",
+            "revision": 98,
+            "kind": "face",
+            "id": 805306376,
+            "body_index": 0,
+            "face_index": 9
+          },
+          "surface_type": "PlaneSurface",
+          "min_mm": [
+            -60,
+            -35,
+            0
+          ],
+          "max_mm": [
+            60,
+            35,
+            0
+          ],
+          "size_mm": [
+            120,
+            70,
+            0
+          ],
+          "bounds_valid": true,
+          "plane_normal": [
+            0,
+            0,
+            -1
+          ],
+          "plane_origin_mm": [
+            0,
+            0,
+            0
+          ]
+        },
+        "top": [
+          {
+            "ref": {
+              "document_id": "5167af58-df98-409f-b66d-212f972136ec",
+              "revision": 98,
+              "kind": "face",
+              "id": 805306376,
+              "body_index": 0,
+              "face_index": 2
+            },
+            "surface_type": "PlaneSurface",
+            "min_mm": [
+              -60,
+              -35,
+              30
+            ],
+            "max_mm": [
+              60,
+              -4.999999999999996,
+              30
+            ],
+            "size_mm": [
+              120,
+              30.000000000000004,
+              0
+            ],
+            "bounds_valid": true,
+            "plane_normal": [
+              0,
+              0,
+              1
+            ],
+            "plane_origin_mm": [
+              0,
+              0,
+              30
+            ],
+            "planar_void_axis": 2,
+            "planar_void_side": 1
+          },
+          {
+            "ref": {
+              "document_id": "5167af58-df98-409f-b66d-212f972136ec",
+              "revision": 98,
+              "kind": "face",
+              "id": 805306376,
+              "body_index": 0,
+              "face_index": 10
+            },
+            "surface_type": "PlaneSurface",
+            "min_mm": [
+              -60,
+              5.000000000000002,
+              30
+            ],
+            "max_mm": [
+              60,
+              35,
+              30
+            ],
+            "size_mm": [
+              120,
+              30,
+              0
+            ],
+            "bounds_valid": true,
+            "plane_normal": [
+              0,
+              0,
+              1
+            ],
+            "plane_origin_mm": [
+              0,
+              0,
+              30
+            ],
+            "planar_void_axis": 2,
+            "planar_void_side": 1
+          }
+        ],
+        "outer_y": [
+          {
+            "ref": {
+              "document_id": "5167af58-df98-409f-b66d-212f972136ec",
+              "revision": 98,
+              "kind": "face",
+              "id": 805306376,
+              "body_index": 0,
+              "face_index": 6
+            },
+            "surface_type": "PlaneSurface",
+            "min_mm": [
+              -60,
+              -35,
+              0
+            ],
+            "max_mm": [
+              60,
+              -35,
+              30
+            ],
+            "size_mm": [
+              120,
+              0,
+              30
+            ],
+            "bounds_valid": true,
+            "plane_normal": [
+              0,
+              -1,
+              0
+            ],
+            "plane_origin_mm": [
+              -60,
+              -35,
+              0
+            ]
+          },
+          {
+            "ref": {
+              "document_id": "5167af58-df98-409f-b66d-212f972136ec",
+              "revision": 98,
+              "kind": "face",
+              "id": 805306376,
+              "body_index": 0,
+              "face_index": 8
+            },
+            "surface_type": "PlaneSurface",
+            "min_mm": [
+              -60,
+              35,
+              0
+            ],
+            "max_mm": [
+              60,
+              35,
+              30
+            ],
+            "size_mm": [
+              120,
+              0,
+              30
+            ],
+            "bounds_valid": true,
+            "plane_normal": [
+              0,
+              1,
+              0
+            ],
+            "plane_origin_mm": [
+              60,
+              35,
+              0
+            ]
+          }
+        ]
+      },
+      "notches": [
+        {
+          "back": {
+            "ref": {
+              "document_id": "5167af58-df98-409f-b66d-212f972136ec",
+              "revision": 98,
+              "kind": "face",
+              "id": 805306376,
+              "body_index": 0,
+              "face_index": 14
+            },
+            "surface_type": "PlaneSurface",
+            "min_mm": [
+              -45,
+              -15,
+              0
+            ],
+            "max_mm": [
+              -45,
+              15,
+              30
+            ],
+            "size_mm": [
+              0,
+              30,
+              30
+            ],
+            "bounds_valid": true,
+            "plane_normal": [
+              1,
+              0,
+              0
+            ],
+            "plane_origin_mm": [
+              -45,
+              -15,
+              -1.0000000000000009
+            ],
+            "planar_void_axis": 0,
+            "planar_void_side": -1
+          },
+          "walls": [
+            {
+              "ref": {
+                "document_id": "5167af58-df98-409f-b66d-212f972136ec",
+                "revision": 98,
+                "kind": "face",
+                "id": 805306376,
+                "body_index": 0,
+                "face_index": 15
+              },
+              "surface_type": "PlaneSurface",
+              "min_mm": [
+                -60,
+                -15,
+                0
+              ],
+              "max_mm": [
+                -45,
+                -15,
+                30
+              ],
+              "size_mm": [
+                15,
+                0,
+                30
+              ],
+              "bounds_valid": true,
+              "plane_normal": [
+                0,
+                -1,
+                0
+              ],
+              "plane_origin_mm": [
+                -61,
+                -15,
+                -1.0000000000000009
+              ],
+              "planar_void_axis": 1,
+              "planar_void_side": 1
+            },
+            {
+              "ref": {
+                "document_id": "5167af58-df98-409f-b66d-212f972136ec",
+                "revision": 98,
+                "kind": "face",
+                "id": 805306376,
+                "body_index": 0,
+                "face_index": 16
+              },
+              "surface_type": "PlaneSurface",
+              "min_mm": [
+                -60,
+                15,
+                0
+              ],
+              "max_mm": [
+                -45,
+                15,
+                30
+              ],
+              "size_mm": [
+                15,
+                0,
+                30
+              ],
+              "bounds_valid": true,
+              "plane_normal": [
+                0,
+                1,
+                0
+              ],
+              "plane_origin_mm": [
+                -45,
+                15,
+                -1.0000000000000009
+              ],
+              "planar_void_axis": 1,
+              "planar_void_side": -1
+            }
+          ]
+        },
+        {
+          "back": {
+            "ref": {
+              "document_id": "5167af58-df98-409f-b66d-212f972136ec",
+              "revision": 98,
+              "kind": "face",
+              "id": 805306376,
+              "body_index": 0,
+              "face_index": 12
+            },
+            "surface_type": "PlaneSurface",
+            "min_mm": [
+              45,
+              -15,
+              0
+            ],
+            "max_mm": [
+              45,
+              15,
+              30
+            ],
+            "size_mm": [
+              0,
+              30,
+              30
+            ],
+            "bounds_valid": true,
+            "plane_normal": [
+              -1,
+              0,
+              0
+            ],
+            "plane_origin_mm": [
+              45,
+              15,
+              -1.0000000000000009
+            ],
+            "planar_void_axis": 0,
+            "planar_void_side": 1
+          },
+          "walls": [
+            {
+              "ref": {
+                "document_id": "5167af58-df98-409f-b66d-212f972136ec",
+                "revision": 98,
+                "kind": "face",
+                "id": 805306376,
+                "body_index": 0,
+                "face_index": 11
+              },
+              "surface_type": "PlaneSurface",
+              "min_mm": [
+                45,
+                -15,
+                0
+              ],
+              "max_mm": [
+                60,
+                -15,
+                30
+              ],
+              "size_mm": [
+                15,
+                0,
+                30
+              ],
+              "bounds_valid": true,
+              "plane_normal": [
+                0,
+                -1,
+                0
+              ],
+              "plane_origin_mm": [
+                45,
+                -15,
+                -1.0000000000000009
+              ],
+              "planar_void_axis": 1,
+              "planar_void_side": 1
+            },
+            {
+              "ref": {
+                "document_id": "5167af58-df98-409f-b66d-212f972136ec",
+                "revision": 98,
+                "kind": "face",
+                "id": 805306376,
+                "body_index": 0,
+                "face_index": 13
+              },
+              "surface_type": "PlaneSurface",
+              "min_mm": [
+                45,
+                15,
+                0
+              ],
+              "max_mm": [
+                60,
+                15,
+                30
+              ],
+              "size_mm": [
+                15,
+                0,
+                30
+              ],
+              "bounds_valid": true,
+              "plane_normal": [
+                0,
+                1,
+                0
+              ],
+              "plane_origin_mm": [
+                61,
+                15,
+                -1.0000000000000009
+              ],
+              "planar_void_axis": 1,
+              "planar_void_side": -1
+            }
+          ]
+        }
+      ],
+      "tower": {
+        "ref": {
+          "document_id": "5167af58-df98-409f-b66d-212f972136ec",
+          "revision": 98,
+          "kind": "face",
+          "id": 805306376,
+          "body_index": 0,
+          "face_index": 1
+        },
+        "surface_type": "CylinderSurface",
+        "min_mm": [
+          -30,
+          -30,
+          30
+        ],
+        "max_mm": [
+          30,
+          30,
+          100
+        ],
+        "size_mm": [
+          60,
+          60,
+          70
+        ],
+        "bounds_valid": true,
+        "cylinder_diameter_mm": 60,
+        "cylinder_axis": [
+          0,
+          0,
+          1
+        ],
+        "cylinder_axis_origin_mm": [
+          0,
+          0,
+          65
+        ]
+      },
+      "ribs": [
+        {
+          "ref": {
+            "document_id": "5167af58-df98-409f-b66d-212f972136ec",
+            "revision": 98,
+            "kind": "face",
+            "id": 805306376,
+            "body_index": 0,
+            "face_index": 25
+          },
+          "surface_type": "PlaneSurface",
+          "min_mm": [
+            -45,
+            -4.999999999999998,
+            30
+          ],
+          "max_mm": [
+            -30,
+            5.000000000000005,
+            80
+          ],
+          "size_mm": [
+            15,
+            10.000000000000004,
+            50
+          ],
+          "bounds_valid": true,
+          "plane_normal": [
+            -0.9578262852211514,
+            1.759498341502924e-17,
+            0.2873478855663454
+          ],
+          "plane_origin_mm": [
+            -30,
+            -4.999999999999995,
+            80
+          ]
+        },
+        {
+          "ref": {
+            "document_id": "5167af58-df98-409f-b66d-212f972136ec",
+            "revision": 98,
+            "kind": "face",
+            "id": 805306376,
+            "body_index": 0,
+            "face_index": 20
+          },
+          "surface_type": "PlaneSurface",
+          "min_mm": [
+            30,
+            -4.999999999999998,
+            30
+          ],
+          "max_mm": [
+            45,
+            5.000000000000005,
+            80
+          ],
+          "size_mm": [
+            15,
+            10.000000000000004,
+            50
+          ],
+          "bounds_valid": true,
+          "plane_normal": [
+            0.9578262852211514,
+            1.759498341502924e-17,
+            0.2873478855663454
+          ],
+          "plane_origin_mm": [
+            45,
+            -4.999999999999998,
+            30
+          ]
+        }
+      ],
+      "slot": [
+        {
+          "floor": {
+            "ref": {
+              "document_id": "5167af58-df98-409f-b66d-212f972136ec",
+              "revision": 98,
+              "kind": "face",
+              "id": 805306376,
+              "body_index": 0,
+              "face_index": 35
+            },
+            "surface_type": "PlaneSurface",
+            "min_mm": [
+              -10,
+              -30,
+              70
+            ],
+            "max_mm": [
+              10,
+              -11.180339887498949,
+              70
+            ],
+            "size_mm": [
+              20,
+              18.81966011250105,
+              0
+            ],
+            "bounds_valid": true,
+            "plane_normal": [
+              0,
+              0,
+              -1
+            ],
+            "plane_origin_mm": [
+              0,
+              0,
+              70
+            ],
+            "planar_void_axis": 2,
+            "planar_void_side": 1
+          },
+          "walls": [
+            {
+              "ref": {
+                "document_id": "5167af58-df98-409f-b66d-212f972136ec",
+                "revision": 98,
+                "kind": "face",
+                "id": 805306376,
+                "body_index": 0,
+                "face_index": 34
+              },
+              "surface_type": "PlaneSurface",
+              "min_mm": [
+                -10,
+                -28.284271247461902,
+                70
+              ],
+              "max_mm": [
+                -10,
+                -11.180339887498949,
+                100
+              ],
+              "size_mm": [
+                0,
+                17.103931359962953,
+                30
+              ],
+              "bounds_valid": true,
+              "plane_normal": [
+                -1,
+                0,
+                0
+              ],
+              "plane_origin_mm": [
+                -10,
+                31,
+                70
+              ],
+              "planar_void_axis": 0,
+              "planar_void_side": 1
+            },
+            {
+              "ref": {
+                "document_id": "5167af58-df98-409f-b66d-212f972136ec",
+                "revision": 98,
+                "kind": "face",
+                "id": 805306376,
+                "body_index": 0,
+                "face_index": 36
+              },
+              "surface_type": "PlaneSurface",
+              "min_mm": [
+                10,
+                -28.284271247461902,
+                70
+              ],
+              "max_mm": [
+                10,
+                -11.180339887498949,
+                100
+              ],
+              "size_mm": [
+                0,
+                17.103931359962953,
+                30
+              ],
+              "bounds_valid": true,
+              "plane_normal": [
+                1,
+                0,
+                0
+              ],
+              "plane_origin_mm": [
+                10,
+                -31,
+                70
+              ],
+              "planar_void_axis": 0,
+              "planar_void_side": -1
+            }
+          ]
+        },
+        {
+          "floor": {
+            "ref": {
+              "document_id": "5167af58-df98-409f-b66d-212f972136ec",
+              "revision": 98,
+              "kind": "face",
+              "id": 805306376,
+              "body_index": 0,
+              "face_index": 31
+            },
+            "surface_type": "PlaneSurface",
+            "min_mm": [
+              -10,
+              11.180339887498949,
+              70
+            ],
+            "max_mm": [
+              10,
+              30,
+              70
+            ],
+            "size_mm": [
+              20,
+              18.81966011250105,
+              0
+            ],
+            "bounds_valid": true,
+            "plane_normal": [
+              0,
+              0,
+              -1
+            ],
+            "plane_origin_mm": [
+              0,
+              0,
+              70
+            ],
+            "planar_void_axis": 2,
+            "planar_void_side": 1
+          },
+          "walls": [
+            {
+              "ref": {
+                "document_id": "5167af58-df98-409f-b66d-212f972136ec",
+                "revision": 98,
+                "kind": "face",
+                "id": 805306376,
+                "body_index": 0,
+                "face_index": 32
+              },
+              "surface_type": "PlaneSurface",
+              "min_mm": [
+                -10,
+                11.180339887498949,
+                70
+              ],
+              "max_mm": [
+                -10,
+                28.284271247461902,
+                100
+              ],
+              "size_mm": [
+                0,
+                17.103931359962953,
+                30
+              ],
+              "bounds_valid": true,
+              "plane_normal": [
+                -1,
+                0,
+                0
+              ],
+              "plane_origin_mm": [
+                -10,
+                31,
+                70
+              ],
+              "planar_void_axis": 0,
+              "planar_void_side": 1
+            },
+            {
+              "ref": {
+                "document_id": "5167af58-df98-409f-b66d-212f972136ec",
+                "revision": 98,
+                "kind": "face",
+                "id": 805306376,
+                "body_index": 0,
+                "face_index": 33
+              },
+              "surface_type": "PlaneSurface",
+              "min_mm": [
+                10,
+                11.180339887498949,
+                70
+              ],
+              "max_mm": [
+                10,
+                28.284271247461902,
+                100
+              ],
+              "size_mm": [
+                0,
+                17.103931359962953,
+                30
+              ],
+              "bounds_valid": true,
+              "plane_normal": [
+                1,
+                0,
+                0
+              ],
+              "plane_origin_mm": [
+                10,
+                -31,
+                70
+              ],
+              "planar_void_axis": 0,
+              "planar_void_side": -1
+            }
+          ]
+        }
+      ],
+      "channel": {
+        "lower": {
+          "ref": {
+            "document_id": "5167af58-df98-409f-b66d-212f972136ec",
+            "revision": 98,
+            "kind": "face",
+            "id": 805306376,
+            "body_index": 0,
+            "face_index": 28
+          },
+          "surface_type": "CylinderSurface",
+          "min_mm": [
+            -7.5,
+            -7.5,
+            0
+          ],
+          "max_mm": [
+            7.5,
+            7.5,
+            49.99999999999999
+          ],
+          "size_mm": [
+            15,
+            15,
+            49.99999999999999
+          ],
+          "bounds_valid": true,
+          "cylinder_diameter_mm": 15,
+          "cylinder_axis": [
+            0,
+            0,
+            1
+          ],
+          "cylinder_axis_origin_mm": [
+            0,
+            0,
+            50
+          ],
+          "bore_axial_span_mm": [
+            0,
+            49.99999999999999
+          ],
+          "bore_axis_void_below": true,
+          "bore_axis_void_above": true
+        },
+        "counterbore": {
+          "ref": {
+            "document_id": "5167af58-df98-409f-b66d-212f972136ec",
+            "revision": 98,
+            "kind": "face",
+            "id": 805306376,
+            "body_index": 0,
+            "face_index": 30
+          },
+          "surface_type": "CylinderSurface",
+          "min_mm": [
+            -15,
+            -15,
+            49.99999999999999
+          ],
+          "max_mm": [
+            15,
+            15,
+            100
+          ],
+          "size_mm": [
+            30,
+            30,
+            50.00000000000001
+          ],
+          "bounds_valid": true,
+          "cylinder_diameter_mm": 30,
+          "cylinder_axis": [
+            0,
+            0,
+            1
+          ],
+          "cylinder_axis_origin_mm": [
+            0,
+            0,
+            75.5
+          ],
+          "bore_axial_span_mm": [
+            49.99999999999999,
+            100
+          ],
+          "bore_axis_void_below": true,
+          "bore_axis_void_above": true
+        },
+        "shoulder": {
+          "ref": {
+            "document_id": "5167af58-df98-409f-b66d-212f972136ec",
+            "revision": 98,
+            "kind": "face",
+            "id": 805306376,
+            "body_index": 0,
+            "face_index": 29
+          },
+          "surface_type": "PlaneSurface",
+          "min_mm": [
+            -15,
+            -15,
+            49.99999999999999
+          ],
+          "max_mm": [
+            15,
+            15,
+            49.99999999999999
+          ],
+          "size_mm": [
+            30,
+            30,
+            0
+          ],
+          "bounds_valid": true,
+          "plane_normal": [
+            0,
+            0,
+            -1
+          ],
+          "plane_origin_mm": [
+            0,
+            0,
+            49.99999999999999
+          ],
+          "planar_void_axis": 2,
+          "planar_void_side": 1
+        }
+      }
+    }
+  },
+  "artifact_sha256": "4d9c30127bbe63af0ed0e94256219f04f986ca8a00626a9025acc2b948e752d5",
+  "reopened": {
+    "document_id": "ce3e3005-448e-442d-b9f9-523d8a049f0e",
+    "revision": 0,
+    "measurement": {
+      "scope": "target",
+      "ref": {
+        "document_id": "ce3e3005-448e-442d-b9f9-523d8a049f0e",
+        "revision": 0,
+        "kind": "operation",
+        "id": 805306376
+      },
+      "result_kind": "solid",
+      "units": "mm",
+      "volume_units": "mm3",
+      "body_count": 1,
+      "volume_mm3": 367618.3511211087,
+      "valid": true,
+      "volume_applicable": true,
+      "geometry_diagnostics": [],
+      "min_mm": [
+        -60,
+        -35,
+        0
+      ],
+      "max_mm": [
+        60,
+        35,
+        100
+      ],
+      "size_mm": [
+        120,
+        70,
+        100
+      ],
+      "bounds_valid": true
+    },
+    "top_operation_id": 805306376,
+    "operation_ids": [
+      3539992577,
+      3539992578,
+      3539992579,
+      3539992580,
+      3539992581,
+      3539992582,
+      3539992583,
+      704643073,
+      704643074,
+      805306369,
+      805306370,
+      805306371,
+      805306372,
+      805306373,
+      805306374,
+      805306375,
+      805306376
+    ],
+    "features": {
+      "base": {
+        "bottom": {
+          "ref": {
+            "document_id": "ce3e3005-448e-442d-b9f9-523d8a049f0e",
+            "revision": 0,
+            "kind": "face",
+            "id": 805306376,
+            "body_index": 0,
+            "face_index": 9
+          },
+          "surface_type": "PlaneSurface",
+          "min_mm": [
+            -60,
+            -35,
+            0
+          ],
+          "max_mm": [
+            60,
+            35,
+            0
+          ],
+          "size_mm": [
+            120,
+            70,
+            0
+          ],
+          "bounds_valid": true,
+          "plane_normal": [
+            0,
+            0,
+            -1
+          ],
+          "plane_origin_mm": [
+            0,
+            0,
+            0
+          ]
+        },
+        "top": [
+          {
+            "ref": {
+              "document_id": "ce3e3005-448e-442d-b9f9-523d8a049f0e",
+              "revision": 0,
+              "kind": "face",
+              "id": 805306376,
+              "body_index": 0,
+              "face_index": 2
+            },
+            "surface_type": "PlaneSurface",
+            "min_mm": [
+              -60,
+              -35,
+              30
+            ],
+            "max_mm": [
+              60,
+              -4.999999999999996,
+              30
+            ],
+            "size_mm": [
+              120,
+              30.000000000000004,
+              0
+            ],
+            "bounds_valid": true,
+            "plane_normal": [
+              0,
+              0,
+              1
+            ],
+            "plane_origin_mm": [
+              0,
+              0,
+              30
+            ],
+            "planar_void_axis": 2,
+            "planar_void_side": 1
+          },
+          {
+            "ref": {
+              "document_id": "ce3e3005-448e-442d-b9f9-523d8a049f0e",
+              "revision": 0,
+              "kind": "face",
+              "id": 805306376,
+              "body_index": 0,
+              "face_index": 10
+            },
+            "surface_type": "PlaneSurface",
+            "min_mm": [
+              -60,
+              5.000000000000002,
+              30
+            ],
+            "max_mm": [
+              60,
+              35,
+              30
+            ],
+            "size_mm": [
+              120,
+              30,
+              0
+            ],
+            "bounds_valid": true,
+            "plane_normal": [
+              0,
+              0,
+              1
+            ],
+            "plane_origin_mm": [
+              0,
+              0,
+              30
+            ],
+            "planar_void_axis": 2,
+            "planar_void_side": 1
+          }
+        ],
+        "outer_y": [
+          {
+            "ref": {
+              "document_id": "ce3e3005-448e-442d-b9f9-523d8a049f0e",
+              "revision": 0,
+              "kind": "face",
+              "id": 805306376,
+              "body_index": 0,
+              "face_index": 6
+            },
+            "surface_type": "PlaneSurface",
+            "min_mm": [
+              -60,
+              -35,
+              0
+            ],
+            "max_mm": [
+              60,
+              -35,
+              30
+            ],
+            "size_mm": [
+              120,
+              0,
+              30
+            ],
+            "bounds_valid": true,
+            "plane_normal": [
+              0,
+              -1,
+              0
+            ],
+            "plane_origin_mm": [
+              -60,
+              -35,
+              0
+            ]
+          },
+          {
+            "ref": {
+              "document_id": "ce3e3005-448e-442d-b9f9-523d8a049f0e",
+              "revision": 0,
+              "kind": "face",
+              "id": 805306376,
+              "body_index": 0,
+              "face_index": 8
+            },
+            "surface_type": "PlaneSurface",
+            "min_mm": [
+              -60,
+              35,
+              0
+            ],
+            "max_mm": [
+              60,
+              35,
+              30
+            ],
+            "size_mm": [
+              120,
+              0,
+              30
+            ],
+            "bounds_valid": true,
+            "plane_normal": [
+              0,
+              1,
+              0
+            ],
+            "plane_origin_mm": [
+              60,
+              35,
+              0
+            ]
+          }
+        ]
+      },
+      "notches": [
+        {
+          "back": {
+            "ref": {
+              "document_id": "ce3e3005-448e-442d-b9f9-523d8a049f0e",
+              "revision": 0,
+              "kind": "face",
+              "id": 805306376,
+              "body_index": 0,
+              "face_index": 14
+            },
+            "surface_type": "PlaneSurface",
+            "min_mm": [
+              -45,
+              -15,
+              0
+            ],
+            "max_mm": [
+              -45,
+              15,
+              30
+            ],
+            "size_mm": [
+              0,
+              30,
+              30
+            ],
+            "bounds_valid": true,
+            "plane_normal": [
+              1,
+              0,
+              0
+            ],
+            "plane_origin_mm": [
+              -45,
+              -15,
+              -1.0000000000000009
+            ],
+            "planar_void_axis": 0,
+            "planar_void_side": -1
+          },
+          "walls": [
+            {
+              "ref": {
+                "document_id": "ce3e3005-448e-442d-b9f9-523d8a049f0e",
+                "revision": 0,
+                "kind": "face",
+                "id": 805306376,
+                "body_index": 0,
+                "face_index": 15
+              },
+              "surface_type": "PlaneSurface",
+              "min_mm": [
+                -60,
+                -15,
+                0
+              ],
+              "max_mm": [
+                -45,
+                -15,
+                30
+              ],
+              "size_mm": [
+                15,
+                0,
+                30
+              ],
+              "bounds_valid": true,
+              "plane_normal": [
+                0,
+                -1,
+                0
+              ],
+              "plane_origin_mm": [
+                -61,
+                -15,
+                -1.0000000000000009
+              ],
+              "planar_void_axis": 1,
+              "planar_void_side": 1
+            },
+            {
+              "ref": {
+                "document_id": "ce3e3005-448e-442d-b9f9-523d8a049f0e",
+                "revision": 0,
+                "kind": "face",
+                "id": 805306376,
+                "body_index": 0,
+                "face_index": 16
+              },
+              "surface_type": "PlaneSurface",
+              "min_mm": [
+                -60,
+                15,
+                0
+              ],
+              "max_mm": [
+                -45,
+                15,
+                30
+              ],
+              "size_mm": [
+                15,
+                0,
+                30
+              ],
+              "bounds_valid": true,
+              "plane_normal": [
+                0,
+                1,
+                0
+              ],
+              "plane_origin_mm": [
+                -45,
+                15,
+                -1.0000000000000009
+              ],
+              "planar_void_axis": 1,
+              "planar_void_side": -1
+            }
+          ]
+        },
+        {
+          "back": {
+            "ref": {
+              "document_id": "ce3e3005-448e-442d-b9f9-523d8a049f0e",
+              "revision": 0,
+              "kind": "face",
+              "id": 805306376,
+              "body_index": 0,
+              "face_index": 12
+            },
+            "surface_type": "PlaneSurface",
+            "min_mm": [
+              45,
+              -15,
+              0
+            ],
+            "max_mm": [
+              45,
+              15,
+              30
+            ],
+            "size_mm": [
+              0,
+              30,
+              30
+            ],
+            "bounds_valid": true,
+            "plane_normal": [
+              -1,
+              0,
+              0
+            ],
+            "plane_origin_mm": [
+              45,
+              15,
+              -1.0000000000000009
+            ],
+            "planar_void_axis": 0,
+            "planar_void_side": 1
+          },
+          "walls": [
+            {
+              "ref": {
+                "document_id": "ce3e3005-448e-442d-b9f9-523d8a049f0e",
+                "revision": 0,
+                "kind": "face",
+                "id": 805306376,
+                "body_index": 0,
+                "face_index": 11
+              },
+              "surface_type": "PlaneSurface",
+              "min_mm": [
+                45,
+                -15,
+                0
+              ],
+              "max_mm": [
+                60,
+                -15,
+                30
+              ],
+              "size_mm": [
+                15,
+                0,
+                30
+              ],
+              "bounds_valid": true,
+              "plane_normal": [
+                0,
+                -1,
+                0
+              ],
+              "plane_origin_mm": [
+                45,
+                -15,
+                -1.0000000000000009
+              ],
+              "planar_void_axis": 1,
+              "planar_void_side": 1
+            },
+            {
+              "ref": {
+                "document_id": "ce3e3005-448e-442d-b9f9-523d8a049f0e",
+                "revision": 0,
+                "kind": "face",
+                "id": 805306376,
+                "body_index": 0,
+                "face_index": 13
+              },
+              "surface_type": "PlaneSurface",
+              "min_mm": [
+                45,
+                15,
+                0
+              ],
+              "max_mm": [
+                60,
+                15,
+                30
+              ],
+              "size_mm": [
+                15,
+                0,
+                30
+              ],
+              "bounds_valid": true,
+              "plane_normal": [
+                0,
+                1,
+                0
+              ],
+              "plane_origin_mm": [
+                61,
+                15,
+                -1.0000000000000009
+              ],
+              "planar_void_axis": 1,
+              "planar_void_side": -1
+            }
+          ]
+        }
+      ],
+      "tower": {
+        "ref": {
+          "document_id": "ce3e3005-448e-442d-b9f9-523d8a049f0e",
+          "revision": 0,
+          "kind": "face",
+          "id": 805306376,
+          "body_index": 0,
+          "face_index": 1
+        },
+        "surface_type": "CylinderSurface",
+        "min_mm": [
+          -30,
+          -30,
+          30
+        ],
+        "max_mm": [
+          30,
+          30,
+          100
+        ],
+        "size_mm": [
+          60,
+          60,
+          70
+        ],
+        "bounds_valid": true,
+        "cylinder_diameter_mm": 60,
+        "cylinder_axis": [
+          0,
+          0,
+          1
+        ],
+        "cylinder_axis_origin_mm": [
+          0,
+          0,
+          65
+        ]
+      },
+      "ribs": [
+        {
+          "ref": {
+            "document_id": "ce3e3005-448e-442d-b9f9-523d8a049f0e",
+            "revision": 0,
+            "kind": "face",
+            "id": 805306376,
+            "body_index": 0,
+            "face_index": 25
+          },
+          "surface_type": "PlaneSurface",
+          "min_mm": [
+            -45,
+            -4.9999999999999964,
+            30
+          ],
+          "max_mm": [
+            -30,
+            5.000000000000005,
+            80.00000000000001
+          ],
+          "size_mm": [
+            15,
+            10.000000000000002,
+            50.000000000000014
+          ],
+          "bounds_valid": true,
+          "plane_normal": [
+            -0.9578262852211514,
+            1.759498341502924e-17,
+            0.2873478855663454
+          ],
+          "plane_origin_mm": [
+            -30,
+            -4.999999999999995,
+            80
+          ]
+        },
+        {
+          "ref": {
+            "document_id": "ce3e3005-448e-442d-b9f9-523d8a049f0e",
+            "revision": 0,
+            "kind": "face",
+            "id": 805306376,
+            "body_index": 0,
+            "face_index": 20
+          },
+          "surface_type": "PlaneSurface",
+          "min_mm": [
+            30,
+            -4.9999999999999964,
+            30
+          ],
+          "max_mm": [
+            45,
+            5.000000000000005,
+            80
+          ],
+          "size_mm": [
+            15,
+            10.000000000000002,
+            50
+          ],
+          "bounds_valid": true,
+          "plane_normal": [
+            0.9578262852211514,
+            1.759498341502924e-17,
+            0.2873478855663454
+          ],
+          "plane_origin_mm": [
+            45,
+            -4.999999999999998,
+            30
+          ]
+        }
+      ],
+      "slot": [
+        {
+          "floor": {
+            "ref": {
+              "document_id": "ce3e3005-448e-442d-b9f9-523d8a049f0e",
+              "revision": 0,
+              "kind": "face",
+              "id": 805306376,
+              "body_index": 0,
+              "face_index": 35
+            },
+            "surface_type": "PlaneSurface",
+            "min_mm": [
+              -10,
+              -30,
+              70
+            ],
+            "max_mm": [
+              10,
+              -11.180339887498949,
+              70
+            ],
+            "size_mm": [
+              20,
+              18.81966011250105,
+              0
+            ],
+            "bounds_valid": true,
+            "plane_normal": [
+              0,
+              0,
+              -1
+            ],
+            "plane_origin_mm": [
+              0,
+              0,
+              70
+            ],
+            "planar_void_axis": 2,
+            "planar_void_side": 1
+          },
+          "walls": [
+            {
+              "ref": {
+                "document_id": "ce3e3005-448e-442d-b9f9-523d8a049f0e",
+                "revision": 0,
+                "kind": "face",
+                "id": 805306376,
+                "body_index": 0,
+                "face_index": 34
+              },
+              "surface_type": "PlaneSurface",
+              "min_mm": [
+                -10,
+                -28.284271247461902,
+                70
+              ],
+              "max_mm": [
+                -10,
+                -11.180339887498949,
+                100
+              ],
+              "size_mm": [
+                0,
+                17.103931359962953,
+                30
+              ],
+              "bounds_valid": true,
+              "plane_normal": [
+                -1,
+                0,
+                0
+              ],
+              "plane_origin_mm": [
+                -10,
+                31,
+                70
+              ],
+              "planar_void_axis": 0,
+              "planar_void_side": 1
+            },
+            {
+              "ref": {
+                "document_id": "ce3e3005-448e-442d-b9f9-523d8a049f0e",
+                "revision": 0,
+                "kind": "face",
+                "id": 805306376,
+                "body_index": 0,
+                "face_index": 36
+              },
+              "surface_type": "PlaneSurface",
+              "min_mm": [
+                10,
+                -28.284271247461902,
+                70
+              ],
+              "max_mm": [
+                10,
+                -11.180339887498949,
+                100
+              ],
+              "size_mm": [
+                0,
+                17.103931359962953,
+                30
+              ],
+              "bounds_valid": true,
+              "plane_normal": [
+                1,
+                0,
+                0
+              ],
+              "plane_origin_mm": [
+                10,
+                -31,
+                70
+              ],
+              "planar_void_axis": 0,
+              "planar_void_side": -1
+            }
+          ]
+        },
+        {
+          "floor": {
+            "ref": {
+              "document_id": "ce3e3005-448e-442d-b9f9-523d8a049f0e",
+              "revision": 0,
+              "kind": "face",
+              "id": 805306376,
+              "body_index": 0,
+              "face_index": 31
+            },
+            "surface_type": "PlaneSurface",
+            "min_mm": [
+              -10,
+              11.180339887498949,
+              70
+            ],
+            "max_mm": [
+              10,
+              30,
+              70
+            ],
+            "size_mm": [
+              20,
+              18.81966011250105,
+              0
+            ],
+            "bounds_valid": true,
+            "plane_normal": [
+              0,
+              0,
+              -1
+            ],
+            "plane_origin_mm": [
+              0,
+              0,
+              70
+            ],
+            "planar_void_axis": 2,
+            "planar_void_side": 1
+          },
+          "walls": [
+            {
+              "ref": {
+                "document_id": "ce3e3005-448e-442d-b9f9-523d8a049f0e",
+                "revision": 0,
+                "kind": "face",
+                "id": 805306376,
+                "body_index": 0,
+                "face_index": 32
+              },
+              "surface_type": "PlaneSurface",
+              "min_mm": [
+                -10,
+                11.180339887498949,
+                70
+              ],
+              "max_mm": [
+                -10,
+                28.284271247461902,
+                100
+              ],
+              "size_mm": [
+                0,
+                17.103931359962953,
+                30
+              ],
+              "bounds_valid": true,
+              "plane_normal": [
+                -1,
+                0,
+                0
+              ],
+              "plane_origin_mm": [
+                -10,
+                31,
+                70
+              ],
+              "planar_void_axis": 0,
+              "planar_void_side": 1
+            },
+            {
+              "ref": {
+                "document_id": "ce3e3005-448e-442d-b9f9-523d8a049f0e",
+                "revision": 0,
+                "kind": "face",
+                "id": 805306376,
+                "body_index": 0,
+                "face_index": 33
+              },
+              "surface_type": "PlaneSurface",
+              "min_mm": [
+                10,
+                11.180339887498949,
+                70
+              ],
+              "max_mm": [
+                10,
+                28.284271247461902,
+                100
+              ],
+              "size_mm": [
+                0,
+                17.103931359962953,
+                30
+              ],
+              "bounds_valid": true,
+              "plane_normal": [
+                1,
+                0,
+                0
+              ],
+              "plane_origin_mm": [
+                10,
+                -31,
+                70
+              ],
+              "planar_void_axis": 0,
+              "planar_void_side": -1
+            }
+          ]
+        }
+      ],
+      "channel": {
+        "lower": {
+          "ref": {
+            "document_id": "ce3e3005-448e-442d-b9f9-523d8a049f0e",
+            "revision": 0,
+            "kind": "face",
+            "id": 805306376,
+            "body_index": 0,
+            "face_index": 28
+          },
+          "surface_type": "CylinderSurface",
+          "min_mm": [
+            -7.5,
+            -7.5,
+            0
+          ],
+          "max_mm": [
+            7.5,
+            7.5,
+            49.99999999999999
+          ],
+          "size_mm": [
+            15,
+            15,
+            49.99999999999999
+          ],
+          "bounds_valid": true,
+          "cylinder_diameter_mm": 15,
+          "cylinder_axis": [
+            0,
+            0,
+            1
+          ],
+          "cylinder_axis_origin_mm": [
+            0,
+            0,
+            50
+          ],
+          "bore_axial_span_mm": [
+            0,
+            49.99999999999999
+          ],
+          "bore_axis_void_below": true,
+          "bore_axis_void_above": true
+        },
+        "counterbore": {
+          "ref": {
+            "document_id": "ce3e3005-448e-442d-b9f9-523d8a049f0e",
+            "revision": 0,
+            "kind": "face",
+            "id": 805306376,
+            "body_index": 0,
+            "face_index": 30
+          },
+          "surface_type": "CylinderSurface",
+          "min_mm": [
+            -15,
+            -15,
+            49.99999999999999
+          ],
+          "max_mm": [
+            15,
+            15,
+            100
+          ],
+          "size_mm": [
+            30,
+            30,
+            50.00000000000001
+          ],
+          "bounds_valid": true,
+          "cylinder_diameter_mm": 30,
+          "cylinder_axis": [
+            0,
+            0,
+            1
+          ],
+          "cylinder_axis_origin_mm": [
+            0,
+            0,
+            75.5
+          ],
+          "bore_axial_span_mm": [
+            49.99999999999999,
+            100
+          ],
+          "bore_axis_void_below": true,
+          "bore_axis_void_above": true
+        },
+        "shoulder": {
+          "ref": {
+            "document_id": "ce3e3005-448e-442d-b9f9-523d8a049f0e",
+            "revision": 0,
+            "kind": "face",
+            "id": 805306376,
+            "body_index": 0,
+            "face_index": 29
+          },
+          "surface_type": "PlaneSurface",
+          "min_mm": [
+            -15,
+            -15,
+            49.99999999999999
+          ],
+          "max_mm": [
+            15,
+            15,
+            49.99999999999999
+          ],
+          "size_mm": [
+            30,
+            30,
+            0
+          ],
+          "bounds_valid": true,
+          "plane_normal": [
+            0,
+            0,
+            -1
+          ],
+          "plane_origin_mm": [
+            0,
+            0,
+            49.99999999999999
+          ],
+          "planar_void_axis": 2,
+          "planar_void_side": 1
+        }
+      }
+    }
+  },
+  "pending_uuid": null,
+  "script": "scripts/probe-matrix-support.mjs",
+  "process_cleanup": "Owned CAD process exited after the saved GRB was closed through MCP; fixture DLLs restored and verified."
+}

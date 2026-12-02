@@ -2,7 +2,7 @@
 
 Этот файл сформирован из [mcp/catalog.mjs](../mcp/catalog.mjs) командой `node scripts/render-operation-catalog.mjs`.
 
-В каталоге **71 операций** для `tflex_run`, включая управление документами, аннотации и экспериментальные действия. У каждой операции свои условия доступа. Ограничения, допустимые аргументы и диагностические отказы приведены в [подробном справочнике](OPERATIONS.md).
+В каталоге **72 операций** для `tflex_run`, включая управление документами, аннотации и экспериментальные действия. У каждой операции свои условия доступа. Ограничения, допустимые аргументы и диагностические отказы приведены в [подробном справочнике](OPERATIONS.md).
 
 Статус разработки указан в таблице. Испытанные режимы с именной приёмкой на текущей сборке возвращаются в `acceptance.verified_modes`. Для `experimental_unverified` требуется явно включённый исследовательский режим.
 
@@ -60,6 +60,7 @@
 | boolean | Объединить, вычесть или пересечь | solid | implemented_unverified |
 | hole | Сделать центральное отверстие | solid | implemented_unverified |
 | test_add_native_metric_thread | Задать нативную резьбу на учебной грани | document | experimental_unverified |
+| test_edit_threaded_bore_depth | Изменить глубину отверстия под резьбой M6 | solid | experimental_unverified |
 | add_subsequent_drawing_sheet | Добавить учебный последующий лист | document | experimental_unverified |
 | add_roughness_absolute | Поставить учебный знак шероховатости | document | experimental_unverified |
 | create_shaft_drawing | Создать учебный чертёж вала | document | experimental_unverified |

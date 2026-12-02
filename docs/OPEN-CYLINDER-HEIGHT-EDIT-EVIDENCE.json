@@ -1,0 +1,383 @@
+{
+  "status": "passed",
+  "instance_id": "25140-639318469081494262",
+  "cleanup": "document_saved_closed",
+  "bridge": {
+    "tflex_version": "17.1.33.0",
+    "bridge_version": "0.2.0.0",
+    "bridge_sha256": "AC8E7779D4EDB9EEF4259E53DA79294BAB414E89E63C6F86742C83051CE5053E",
+    "api_version": "17.1.33.0",
+    "api3d_version": "17.1.33.0",
+    "diagnostic_events_enabled": false
+  },
+  "initial": {
+    "ref": {
+      "document_id": "5305f3db-7cf9-4daa-bb0f-9251132f819f",
+      "revision": 22,
+      "kind": "operation",
+      "id": 3539992577
+    },
+    "measurement": {
+      "scope": "target",
+      "result_kind": "solid",
+      "units": "mm",
+      "volume_units": "mm3",
+      "body_count": 1,
+      "volume_mm3": 20357.520395261865,
+      "valid": true,
+      "volume_applicable": true,
+      "geometry_diagnostics": [],
+      "min_mm": [
+        -18.000000000000004,
+        -18.000000000000004,
+        -10
+      ],
+      "max_mm": [
+        18.000000000000004,
+        18.000000000000004,
+        10
+      ],
+      "size_mm": [
+        36.00000000000001,
+        36.00000000000001,
+        20
+      ],
+      "bounds_valid": true
+    },
+    "wall": {
+      "ref": {
+        "document_id": "5305f3db-7cf9-4daa-bb0f-9251132f819f",
+        "revision": 22,
+        "kind": "face",
+        "id": 3539992577,
+        "body_index": 0,
+        "face_index": 1
+      },
+      "min_mm": [
+        -18.000000000000004,
+        -18.000000000000004,
+        -10
+      ],
+      "max_mm": [
+        18.000000000000004,
+        18.000000000000004,
+        10
+      ],
+      "cylinder_diameter_mm": 36.00000000000001,
+      "cylinder_axis": [
+        0,
+        0,
+        1
+      ],
+      "cylinder_axis_origin_mm": [
+        0,
+        0,
+        0
+      ]
+    },
+    "views": [
+      {
+        "object_id": "0x77000001",
+        "name": "Учебный вал — торец",
+        "source_page": "Проекция_1",
+        "axial_projection_direction_length": 0,
+        "outlines": 3
+      },
+      {
+        "object_id": "0x77000002",
+        "name": "Учебный вал — продольный вид",
+        "source_page": "Проекция_2",
+        "axial_projection_direction_length": 1,
+        "outlines": 5
+      }
+    ],
+    "diameter_object_id": "0x4000001",
+    "diameter_linked_outline_ids": [
+      "0x3000008"
+    ],
+    "length_object_id": "0x4000002",
+    "length_linked_outline_ids": [
+      "0x3000004"
+    ],
+    "measured_projected_length_mm": 20
+  },
+  "initial_sha256": "95eac0574667118f052fd0f35c3ffb8cf51ab387b495998e87cb32c5ce739857",
+  "before_edit": {
+    "ref": {
+      "document_id": "4a319645-8dc9-4177-bfad-b78a32f85e10",
+      "revision": 4,
+      "kind": "operation",
+      "id": 3539992577
+    },
+    "measurement": {
+      "scope": "target",
+      "result_kind": "solid",
+      "units": "mm",
+      "volume_units": "mm3",
+      "body_count": 1,
+      "volume_mm3": 20357.520395261865,
+      "valid": true,
+      "volume_applicable": true,
+      "geometry_diagnostics": [],
+      "min_mm": [
+        -18.000000000000004,
+        -18.000000000000004,
+        -10
+      ],
+      "max_mm": [
+        18.000000000000004,
+        18.000000000000004,
+        10
+      ],
+      "size_mm": [
+        36.00000000000001,
+        36.00000000000001,
+        20
+      ],
+      "bounds_valid": true
+    },
+    "wall": {
+      "ref": {
+        "document_id": "4a319645-8dc9-4177-bfad-b78a32f85e10",
+        "revision": 4,
+        "kind": "face",
+        "id": 3539992577,
+        "body_index": 0,
+        "face_index": 1
+      },
+      "min_mm": [
+        -18.000000000000004,
+        -18.000000000000004,
+        -10
+      ],
+      "max_mm": [
+        18.000000000000004,
+        18.000000000000004,
+        10
+      ],
+      "cylinder_diameter_mm": 36.00000000000001,
+      "cylinder_axis": [
+        0,
+        0,
+        1
+      ],
+      "cylinder_axis_origin_mm": [
+        0,
+        0,
+        0
+      ]
+    },
+    "views": [
+      {
+        "object_id": "0x77000001",
+        "name": "Учебный вал — торец",
+        "source_page": "Проекция_1",
+        "axial_projection_direction_length": 0,
+        "outlines": 3
+      },
+      {
+        "object_id": "0x77000002",
+        "name": "Учебный вал — продольный вид",
+        "source_page": "Проекция_2",
+        "axial_projection_direction_length": 1,
+        "outlines": 5
+      }
+    ],
+    "diameter_object_id": "0x4000001",
+    "diameter_linked_outline_ids": [
+      "0x3000008"
+    ],
+    "length_object_id": "0x4000002",
+    "length_linked_outline_ids": [
+      "0x3000004"
+    ],
+    "measured_projected_length_mm": 20
+  },
+  "after_edit": {
+    "ref": {
+      "document_id": "4a319645-8dc9-4177-bfad-b78a32f85e10",
+      "revision": 10,
+      "kind": "operation",
+      "id": 3539992577
+    },
+    "measurement": {
+      "scope": "target",
+      "result_kind": "solid",
+      "units": "mm",
+      "volume_units": "mm3",
+      "body_count": 1,
+      "volume_mm3": 30536.280592892792,
+      "valid": true,
+      "volume_applicable": true,
+      "geometry_diagnostics": [],
+      "min_mm": [
+        -18.000000000000004,
+        -18.000000000000004,
+        -15
+      ],
+      "max_mm": [
+        18.000000000000004,
+        18.000000000000004,
+        15
+      ],
+      "size_mm": [
+        36.00000000000001,
+        36.00000000000001,
+        30
+      ],
+      "bounds_valid": true
+    },
+    "wall": {
+      "ref": {
+        "document_id": "4a319645-8dc9-4177-bfad-b78a32f85e10",
+        "revision": 10,
+        "kind": "face",
+        "id": 3539992577,
+        "body_index": 0,
+        "face_index": 1
+      },
+      "min_mm": [
+        -18.000000000000004,
+        -18.000000000000004,
+        -15
+      ],
+      "max_mm": [
+        18.000000000000004,
+        18.000000000000004,
+        15
+      ],
+      "cylinder_diameter_mm": 36.00000000000001,
+      "cylinder_axis": [
+        0,
+        0,
+        1
+      ],
+      "cylinder_axis_origin_mm": [
+        0,
+        0,
+        0
+      ]
+    },
+    "views": [
+      {
+        "object_id": "0x77000001",
+        "name": "Учебный вал — торец",
+        "source_page": "Проекция_1",
+        "axial_projection_direction_length": 0,
+        "outlines": 3
+      },
+      {
+        "object_id": "0x77000002",
+        "name": "Учебный вал — продольный вид",
+        "source_page": "Проекция_2",
+        "axial_projection_direction_length": 1,
+        "outlines": 5
+      }
+    ],
+    "diameter_object_id": "0x4000001",
+    "diameter_linked_outline_ids": [
+      "0x3000008"
+    ],
+    "length_object_id": "0x4000002",
+    "length_linked_outline_ids": [
+      "0x3000004"
+    ],
+    "measured_projected_length_mm": 30
+  },
+  "artifact_sha256": "361ebe5b945647f03260623d3de181dfa202440a8b0681fc71b734be75460f11",
+  "reopened": {
+    "ref": {
+      "document_id": "78596b6e-d130-4126-9048-e3466cd8529b",
+      "revision": 3,
+      "kind": "operation",
+      "id": 3539992577
+    },
+    "measurement": {
+      "scope": "target",
+      "result_kind": "solid",
+      "units": "mm",
+      "volume_units": "mm3",
+      "body_count": 1,
+      "volume_mm3": 30536.280592892792,
+      "valid": true,
+      "volume_applicable": true,
+      "geometry_diagnostics": [],
+      "min_mm": [
+        -18.000000000000004,
+        -18.000000000000004,
+        -15
+      ],
+      "max_mm": [
+        18.000000000000004,
+        18.000000000000004,
+        15
+      ],
+      "size_mm": [
+        36.00000000000001,
+        36.00000000000001,
+        30
+      ],
+      "bounds_valid": true
+    },
+    "wall": {
+      "ref": {
+        "document_id": "78596b6e-d130-4126-9048-e3466cd8529b",
+        "revision": 3,
+        "kind": "face",
+        "id": 3539992577,
+        "body_index": 0,
+        "face_index": 1
+      },
+      "min_mm": [
+        -18.000000000000004,
+        -18.000000000000004,
+        -15
+      ],
+      "max_mm": [
+        18.000000000000004,
+        18.000000000000004,
+        15
+      ],
+      "cylinder_diameter_mm": 36.00000000000001,
+      "cylinder_axis": [
+        0,
+        0,
+        1
+      ],
+      "cylinder_axis_origin_mm": [
+        0,
+        0,
+        0
+      ]
+    },
+    "views": [
+      {
+        "object_id": "0x77000001",
+        "name": "Учебный вал — торец",
+        "source_page": "Проекция_1",
+        "axial_projection_direction_length": 0,
+        "outlines": 3
+      },
+      {
+        "object_id": "0x77000002",
+        "name": "Учебный вал — продольный вид",
+        "source_page": "Проекция_2",
+        "axial_projection_direction_length": 1,
+        "outlines": 5
+      }
+    ],
+    "diameter_object_id": "0x4000001",
+    "diameter_linked_outline_ids": [
+      "0x3000008"
+    ],
+    "length_object_id": "0x4000002",
+    "length_linked_outline_ids": [
+      "0x3000004"
+    ],
+    "measured_projected_length_mm": 30
+  },
+  "pending_uuid": null,
+  "scope": "Matrix scenario 7. Live typed MCP with research-mode edit, no model requests. Drawing views were explicitly regenerated after edit and after reopen.",
+  "script": "scripts/probe-open-cylinder-height-edit.mjs",
+  "process_cleanup": "Owned CAD process exited after document was saved and closed through MCP; fixture bridge DLLs restored and hashes checked."
+}
