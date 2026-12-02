@@ -314,7 +314,10 @@ class ApiAgent:
         passport_system = {'role':'system','content':PASSPORT_SYSTEM} if self.compact_tools and passport_only else None
         tools = [{'type':'function','function':{'name':t['name'],
                  'description':t.get('description',''),'parameters':t['inputSchema']}} for t in selected]
+        offered = {tool['name']:tool for tool in selected}
+        retried_unknown_tool = False
         for _ in range(80):
+            unknown_in_response = False
             history = [passport_system,*self.messages[1:]] if passport_system else self.messages
             item_id,message = self.request_completion(history,tools,cancelled)
             self.messages.append(message)
@@ -325,9 +328,17 @@ class ApiAgent:
             if not calls:return item_id,message.get('content') or ''
             for call in calls:
                 name = call['function']['name']
+                tool = offered.get(name)
+                if not tool:
+                    if not self.compact_tools or retried_unknown_tool:
+                        raise ValueError('Недоступный на текущем этапе инструмент '+name)
+                    unknown_in_response = True
+                    self.log('Инструмент','Вызов не выполнен: '+name)
+                    self.messages.append({'role':'tool','tool_call_id':call['id'],'content':
+                        'Вызов не выполнен. Выбери точное имя и аргументы из tools текущего запроса. '
+                        'Доступны: '+', '.join(offered)+'.'})
+                    continue
                 args = json.loads(call['function']['arguments'])
-                tool = next((t for t in self.mcp.tools if t['name']==name),None)
-                if not tool: raise ValueError('Неизвестный инструмент '+name)
                 readonly = tool.get('annotations',{}).get('readOnlyHint',False)
                 allowed = not cancelled.is_set() and (readonly or name==PASSPORT_SAVE or
                     not self.settings.get('confirm_mutations',False) or self.approve(name,args))
@@ -366,6 +377,7 @@ class ApiAgent:
                         content.append({'type':'image_url','image_url':{'url':
                             'data:'+b['mimeType']+';base64,'+b['data']}})
                     self.messages.append({'role':'user','content':content})
+            retried_unknown_tool |= unknown_in_response
         raise RuntimeError('Достигнут предел 80 циклов. Продолжите новым сообщением.')
 
 

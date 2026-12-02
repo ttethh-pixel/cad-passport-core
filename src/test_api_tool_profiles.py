@@ -168,6 +168,21 @@ class CompactToolsTests(unittest.TestCase):
                          [tool['name'] for tool in completion_tools(self.tools, True)])
         mcp.call.assert_called_once_with('tools/call', {'name': function['name'], 'arguments': args})
 
+    def test_compact_unknown_tool_gets_one_correction_without_mcp_dispatch(self):
+        mcp = Mock(tools=self.tools, application_id='fixture', mode_instructions='')
+        agent = ApiAgent({'url':'http://127.0.0.1:11434/v1','model':'qwen2.5-coder:latest'},
+                         Mock(), Mock(), mcp=mcp)
+        invented = {'role':'assistant','tool_calls':[{'id':'wrong','function':{
+            'name':'tflex_drawing_passport','arguments':'{}'}}]}
+        with patch('backend.urllib.request.urlopen', side_effect=[reply(invented),reply(invented)]) as provider:
+            with self.assertRaisesRegex(ValueError,'tflex_drawing_passport'):
+                agent.run('Построй модель по приведённому паспорту', [], threading.Event())
+        corrected = json.loads(provider.call_args_list[1].args[0].data)['messages'][-1]
+        self.assertEqual((corrected['role'],corrected['tool_call_id']),('tool','wrong'))
+        self.assertIn('tflex_find_build_routes',corrected['content'])
+        self.assertEqual(provider.call_count,2)
+        mcp.call.assert_not_called()
+
     def test_provider_duration_is_emitted_when_the_request_fails(self):
         events = []
         mcp = Mock(tools=self.tools, application_id='fixture', mode_instructions='')

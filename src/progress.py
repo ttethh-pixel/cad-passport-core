@@ -187,7 +187,8 @@ class Task:
             plan.update(('build','verify'))
         if any(re.search(r'провер|измер|\bmeasure\b|\bverify\b',clause,re.I) for clause in cad_clauses):
             plan.add('verify')
-        output_request=' '.join(cad_clauses)
+        output_request=re.sub(r'\bдля\s+(?:последующ\w*\s+)?сохранени\w*\b','',
+                              ' '.join(cad_clauses),flags=re.I)
         if (re.search(r'сохран|экспорт|\.grb\b|\bsave\b|\bexport\b',output_request,re.I)
                 and not re.search(r'\bне\s+(?:сохраняй|сохранять|экспортируй)\b',output_request,re.I)):
             plan.add('save')

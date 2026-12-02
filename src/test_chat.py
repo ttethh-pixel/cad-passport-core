@@ -33,6 +33,11 @@ class PassportProgressTests(unittest.TestCase):
         self.assertEqual(Task.plan_for('Построй по паспорту.', False),
                          {'analysis','build','verify'})
 
+    def test_leave_open_for_saving_does_not_require_immediate_grb(self):
+        prompt='Построй модель по паспорту. Модель оставь открытой для сохранения.'
+        self.assertEqual(Task.plan_for(prompt,False),{'analysis','build','verify'})
+        self.assertIn('save',Task.plan_for(prompt+' И сохрани в result.grb.',False))
+
     def test_passport_and_geometry_still_get_build_and_save_stages(self):
         self.assertEqual(Task.plan_for('Построй модель, сохрани паспорт и модель в result.grb.',True),
                          {'analysis','geometry','passport','build','verify','save'})

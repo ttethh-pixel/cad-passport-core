@@ -1,0 +1,370 @@
+{
+  "version": 1,
+  "scope": "Production chat, identical reviewed textual passport, fresh empty document for each run.",
+  "source_reference": "SUPPORT-DRAWING-REFERENCE.json",
+  "prompt": "Построй модель по проверенному паспорту опоры. Работай в уже подготовленной пустой детали. Построй все элементы и проверь геометрию через MCP. Модель оставь открытой для сохранения. Единицы мм. Начало X=Y=0 в центре основания, Z=0 на нижней плоскости.\n\nПаспорт полностью приведён ниже. Размеры сверены по главному и боковому полуразрезам и виду сверху.\n- Основание 120 × 70 × 30. По центру каждого торца X=−60 и +60 прямоугольный сквозной вырез, глубина 15 внутрь, ширина вдоль Y 30.\n- Стойка по оси Z, центр (0,0), наружный Ø60. Нижний торец Z=30, верхний торец Z=100.\n- Два симметричных треугольных ребра вдоль ±X, толщина 10 по Y, от Y=−5 до +5. Наружные наклонные стороны идут от X=±45, Z=30 к X=±30, Z=80. Внутри стойки продолжи ребро до X=0 для надёжного объединения.\n- Ступенчатый канал по оси стойки. Нижнее сквозное отверстие Ø15. Верхняя расточка Ø30 глубиной 50 от Z=100.\n- Верхний паз проходит поперёк стойки вдоль Y от одной наружной стороны до другой. Ширина 20 по X, симметрично от −10 до +10, дно Z=70.\nДля контрольного образца положение наружных концов рёбер, сквозное исполнение нижнего отверстия и выход паза с двух сторон зафиксированы по проверенной инженерной реконструкции. Проверь одно тело и все перечисленные элементы. Не заменяй проверку сравнением одного объёма.",
+  "prompt_sha256": "33d526189e4ebc4502d7d792ac68b05786df08131d8a66f15d28ca1957ca51e9",
+  "runs": [
+    {
+      "model": "qwen2.5-coder:latest",
+      "mode": "Codemode",
+      "outcome": "unknown tool proposed before any model construction",
+      "card_state": "Ошибка",
+      "bridge_sha256": "494a423e357214acff3dfd48984e3b0a0a1126a875fd7c940ca70bc79d65fbd9",
+      "cad_version": "17.1.33.0",
+      "chat_build_seconds": 5.234,
+      "chat_to_save_seconds": null,
+      "cad_natively_committed_model_operations": 0,
+      "native_model_mutation_seconds": 0,
+      "cad_tool_calls": 0,
+      "cad_tools_wall_seconds": 0,
+      "recorded_all_tool_calls": 0,
+      "provider_requests": 1,
+      "provider_wall_seconds": 4.912,
+      "codex_turns": null,
+      "input_tokens": 4096,
+      "cached_input_tokens_included": null,
+      "output_tokens": 287,
+      "body_count": 0,
+      "artifact_sha256": null,
+      "save_origin": "owned_diagnostic_cleanup"
+    },
+    {
+      "model": "qwen2.5-coder:latest",
+      "mode": "Codemode",
+      "outcome": "reached tools, wrong passport identifier and stale reference, no construction",
+      "card_state": "Ошибка",
+      "bridge_sha256": "494a423e357214acff3dfd48984e3b0a0a1126a875fd7c940ca70bc79d65fbd9",
+      "cad_version": "17.1.33.0",
+      "chat_build_seconds": 9.156,
+      "chat_to_save_seconds": null,
+      "cad_natively_committed_model_operations": 0,
+      "native_model_mutation_seconds": 0,
+      "cad_tool_calls": 1,
+      "cad_tools_wall_seconds": 0.0,
+      "recorded_all_tool_calls": 5,
+      "provider_requests": 6,
+      "provider_wall_seconds": 8.894,
+      "codex_turns": null,
+      "input_tokens": 24576,
+      "cached_input_tokens_included": null,
+      "output_tokens": 171,
+      "body_count": 0,
+      "artifact_sha256": null,
+      "save_origin": "owned_diagnostic_cleanup"
+    },
+    {
+      "model": "gpt-6.1-terra",
+      "mode": "Codemode",
+      "outcome": "model built through typed stepwise fallback; chat interrupted at test deadline; diagnostic save",
+      "card_state": "Остановлено",
+      "bridge_sha256": "494a423e357214acff3dfd48984e3b0a0a1126a875fd7c940ca70bc79d65fbd9",
+      "cad_version": "17.1.33.0",
+      "chat_build_seconds": 175.671,
+      "chat_to_save_seconds": null,
+      "cad_natively_committed_model_operations": 19,
+      "native_model_mutation_seconds": 0.783,
+      "cad_tool_calls": 22,
+      "cad_tools_wall_seconds": 1.284,
+      "recorded_all_tool_calls": 33,
+      "provider_requests": null,
+      "provider_wall_seconds": null,
+      "codex_turns": 1,
+      "input_tokens": 1948879,
+      "cached_input_tokens_included": 1888128,
+      "output_tokens": 5747,
+      "body_count": 1,
+      "artifact_sha256": "270f8342c55f0439c3dbb47afae39a22292500e88be95f62c89fa69576e8069e",
+      "save_origin": "owned_diagnostic_cleanup"
+    },
+    {
+      "model": "gpt-6.1-terra",
+      "mode": "Codemode",
+      "outcome": "typed stepwise fallback after save plan fix; chat_save_offer",
+      "card_state": "Завершено",
+      "bridge_sha256": "494a423e357214acff3dfd48984e3b0a0a1126a875fd7c940ca70bc79d65fbd9",
+      "cad_version": "17.1.33.0",
+      "chat_build_seconds": 155.188,
+      "chat_to_save_seconds": 155.422,
+      "cad_natively_committed_model_operations": 18,
+      "native_model_mutation_seconds": 0.74,
+      "cad_tool_calls": 23,
+      "cad_tools_wall_seconds": 1.046,
+      "recorded_all_tool_calls": 32,
+      "provider_requests": null,
+      "provider_wall_seconds": null,
+      "codex_turns": 1,
+      "input_tokens": 1451459,
+      "cached_input_tokens_included": 1386752,
+      "output_tokens": 5346,
+      "body_count": 1,
+      "artifact_sha256": "fe5cb68a6a30b2c5a532f561b9e1bb776900236f8fc6db1eec290f2d17e94c1d",
+      "save_origin": "chat_save_offer"
+    }
+  ],
+  "independent_reopen": {
+    "artifact_sha256": "270f8342c55f0439c3dbb47afae39a22292500e88be95f62c89fa69576e8069e",
+    "status": "passed",
+    "verified": true,
+    "cleanup_safe": true,
+    "measurement": {
+      "units": "mm",
+      "volume_units": "mm3",
+      "body_count": 1,
+      "volume_mm3": 367618.35112110886,
+      "min_mm": [
+        -60,
+        -35,
+        0
+      ],
+      "max_mm": [
+        60,
+        35,
+        100
+      ],
+      "size_mm": [
+        120,
+        70,
+        100
+      ],
+      "valid": true,
+      "geometry_diagnostics": [],
+      "scope": "model",
+      "result_kind": "solid",
+      "selection": "top_level_operations"
+    },
+    "criteria": {
+      "bounds": true,
+      "base_end_notches": true,
+      "two_ribs": true,
+      "slot": true,
+      "through_bore": true,
+      "counterbore": true,
+      "tower": true,
+      "volume": true
+    }
+  },
+  "independent_reopen_after_save_plan": {
+    "artifact_sha256": "fe5cb68a6a30b2c5a532f561b9e1bb776900236f8fc6db1eec290f2d17e94c1d",
+    "status": "passed",
+    "verified": true,
+    "cleanup_safe": true,
+    "measurement": {
+      "units": "mm",
+      "volume_units": "mm3",
+      "body_count": 1,
+      "volume_mm3": 367618.3511211087,
+      "min_mm": [
+        -60,
+        -35,
+        0
+      ],
+      "max_mm": [
+        60,
+        35,
+        100
+      ],
+      "size_mm": [
+        120,
+        70,
+        100
+      ],
+      "valid": true,
+      "geometry_diagnostics": [],
+      "scope": "model",
+      "result_kind": "solid",
+      "selection": "top_level_operations"
+    },
+    "criteria": {
+      "bounds": true,
+      "base_end_notches": true,
+      "two_ribs": true,
+      "slot": true,
+      "through_bore": true,
+      "counterbore": true,
+      "tower": true,
+      "volume": true
+    }
+  },
+  "drawing_from_saved_chat_model": {
+    "prompt": "сделай чертёж по модели",
+    "source_grb_sha256": "fe5cb68a6a30b2c5a532f561b9e1bb776900236f8fc6db1eec290f2d17e94c1d",
+    "execution": "one deterministic Codemode drawing call, no model request",
+    "chat_seconds": 2.859,
+    "seconds_through_harness_grb_save": 3.063,
+    "batch_timings_ms": {
+      "layout": 180,
+      "views": 280,
+      "contours_and_preflight": 108,
+      "annotations": 1245,
+      "verification": 720,
+      "total": 2535
+    },
+    "batch_operations": 16,
+    "reopened": {
+      "artifact_sha256": "cdcbf5e195267f00a98a042d034e009cd2075a24076561a5286ac3737adc8d4b",
+      "status": "passed",
+      "cleanup_safe": true,
+      "bridge_sha256": "2062bf8c100b60a160db2aae6a673c71ec27011ddadea68db1eb2ce8a5b297ec",
+      "views": [
+        {
+          "id": "0x77000001",
+          "name": "base-view",
+          "role": "end_view",
+          "linked_contours": 51
+        },
+        {
+          "id": "0x77000002",
+          "name": "section-primary",
+          "role": "section",
+          "linked_contours": 32
+        },
+        {
+          "id": "0x77000003",
+          "name": "second-cut",
+          "role": "section",
+          "linked_contours": 32
+        }
+      ],
+      "dimensions": [
+        {
+          "id": "0x4000001",
+          "value": 99.99999999999997,
+          "prefix": "None",
+          "support_ids": [
+            "0x300006E",
+            "0x3000059"
+          ]
+        },
+        {
+          "id": "0x4000002",
+          "value": 120,
+          "prefix": "None",
+          "support_ids": [
+            "0x3000016",
+            "0x3000014"
+          ]
+        },
+        {
+          "id": "0x4000003",
+          "value": 70,
+          "prefix": "None",
+          "support_ids": [
+            "0x3000015",
+            "0x300000F"
+          ]
+        },
+        {
+          "id": "0x4000004",
+          "value": 15,
+          "prefix": null,
+          "support_ids": [
+            "0x300001B"
+          ]
+        },
+        {
+          "id": "0x4000005",
+          "value": 29.999999999999996,
+          "prefix": "None",
+          "support_ids": [
+            "0x300005E"
+          ]
+        },
+        {
+          "id": "0x4000006",
+          "value": 30.000000000000004,
+          "prefix": "None",
+          "support_ids": [
+            "0x300005B"
+          ]
+        },
+        {
+          "id": "0x4000007",
+          "value": 49.99999999999999,
+          "prefix": "None",
+          "support_ids": [
+            "0x3000071"
+          ]
+        },
+        {
+          "id": "0x4000008",
+          "value": 20,
+          "prefix": "None",
+          "support_ids": [
+            "0x300006C"
+          ]
+        },
+        {
+          "id": "0x4000009",
+          "value": 30,
+          "prefix": "None",
+          "support_ids": [
+            "0x300006B"
+          ]
+        },
+        {
+          "id": "0x400000A",
+          "value": 30,
+          "prefix": "None",
+          "support_ids": [
+            "0x3000018",
+            "0x3000012"
+          ]
+        },
+        {
+          "id": "0x400000B",
+          "value": 15,
+          "prefix": "None",
+          "support_ids": [
+            "0x3000018",
+            "0x3000012"
+          ]
+        },
+        {
+          "id": "0x400000C",
+          "value": 30,
+          "prefix": "None",
+          "support_ids": [
+            "0x3000019",
+            "0x3000011"
+          ]
+        },
+        {
+          "id": "0x400000D",
+          "value": 15,
+          "prefix": "None",
+          "support_ids": [
+            "0x3000019",
+            "0x3000011"
+          ]
+        },
+        {
+          "id": "0x400000E",
+          "value": 29.999999999999996,
+          "prefix": null,
+          "support_ids": [
+            "0x3000033"
+          ]
+        },
+        {
+          "id": "0x400000F",
+          "value": 15.000000000000002,
+          "prefix": null,
+          "support_ids": [
+            "0x3000035"
+          ]
+        }
+      ],
+      "leader_entities": [],
+      "rendered_ink_status": "checked",
+      "nonlinear_overlaps": []
+    },
+    "old_installed_bridge": {
+      "sha256": "494a423e357214acff3dfd48984e3b0a0a1126a875fd7c940ca70bc79d65fbd9",
+      "status": "outcome_unknown",
+      "error": "Путь содержит недопустимые знаки.",
+      "saved": false
+    },
+    "unmeasured_scope": "Remaining rectangular contours on sections, PDF and full drawing completeness."
+  }
+}
