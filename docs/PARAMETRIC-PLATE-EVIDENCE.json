@@ -1,0 +1,157 @@
+{
+  "version": 1,
+  "checked_utc": "2026-12-02T00:06:55.709Z",
+  "tflex_version": "17.1.33.0",
+  "bridge_sha256": "e98f0a95852e69fd8aa04cf209dbd1de9a860cb70f3adcecf316a56eb11e985c",
+  "before": {
+    "native": {
+      "profile_id": "0x1C000001",
+      "extrusion_id": "0x2A000001",
+      "width_variable_id": "0x800003E",
+      "center_variable_id": "0x8000040",
+      "width_variable": "tflexplate0cdb9a26f38dw",
+      "width_mm": 60,
+      "right_offset_mm": 10,
+      "hole_center_x_mm": 50,
+      "hole_center_expression": "tflexplate0cdb9a26f38dr+10"
+    },
+    "geometry": {
+      "bounds_mm": [
+        [
+          0,
+          0,
+          0
+        ],
+        [
+          60,
+          30,
+          10
+        ]
+      ],
+      "volume_mm3": 17717.256661176918,
+      "bodies": 1,
+      "diameter_mm": 6.000000000000005,
+      "center_xy_mm": [
+        50,
+        15
+      ],
+      "through_z_mm": [
+        0,
+        10
+      ],
+      "void_above": true,
+      "void_below": true
+    },
+    "sha256": "ba31e5a5c98a4e2b8e0523894fb2734b2f9d366d5fe41063a999d174e85aa440"
+  },
+  "after": {
+    "native": {
+      "profile_id": "0x1C000001",
+      "extrusion_id": "0x2A000001",
+      "width_variable_id": "0x800003E",
+      "center_variable_id": "0x8000040",
+      "width_variable": "tflexplate0cdb9a26f38dw",
+      "width_mm": 75,
+      "right_offset_mm": 10,
+      "hole_center_x_mm": 65,
+      "hole_center_expression": "tflexplate0cdb9a26f38dr+10"
+    },
+    "geometry": {
+      "bounds_mm": [
+        [
+          0,
+          0,
+          0
+        ],
+        [
+          75,
+          30,
+          10
+        ]
+      ],
+      "volume_mm3": 22217.256661176918,
+      "bodies": 1,
+      "diameter_mm": 6.000000000000005,
+      "center_xy_mm": [
+        65,
+        15
+      ],
+      "through_z_mm": [
+        0,
+        10
+      ],
+      "void_above": true,
+      "void_below": true
+    },
+    "sha256": "b7d79d66be6aaba9f5eeba568992ab487883237b1d56acfa46084d53392b3e21"
+  },
+  "geometry_after_reopen": {
+    "bounds_mm": [
+      [
+        0,
+        0,
+        0
+      ],
+      [
+        75,
+        30,
+        10
+      ]
+    ],
+    "volume_mm3": 22217.256661176914,
+    "bodies": 1,
+    "diameter_mm": 6.000000000000005,
+    "center_xy_mm": [
+      65,
+      15
+    ],
+    "through_z_mm": [
+      0,
+      10
+    ],
+    "void_above": true,
+    "void_below": true
+  },
+  "dependency_proof_on_separate_copy": {
+    "native": {
+      "profile_id": "0x1C000001",
+      "extrusion_id": "0x2A000001",
+      "width_variable_id": "0x800003E",
+      "center_variable_id": "0x8000040",
+      "width_variable": "tflexplate0cdb9a26f38dw",
+      "width_mm": 80,
+      "right_offset_mm": 10,
+      "hole_center_x_mm": 70,
+      "hole_center_expression": "tflexplate0cdb9a26f38dr+10"
+    },
+    "geometry": {
+      "bounds_mm": [
+        [
+          0,
+          0,
+          0
+        ],
+        [
+          80,
+          30,
+          10
+        ]
+      ],
+      "volume_mm3": 23717.256661176918,
+      "bodies": 1,
+      "diameter_mm": 6.000000000000005,
+      "center_xy_mm": [
+        70,
+        15
+      ],
+      "through_z_mm": [
+        0,
+        10
+      ],
+      "void_above": true,
+      "void_below": true
+    }
+  },
+  "rejected_wrong_expected_width": "PARAMETRIC_SKETCH_EXPECTED_WIDTH_MISMATCH",
+  "documents_closed": true
+}

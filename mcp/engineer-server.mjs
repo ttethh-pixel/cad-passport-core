@@ -318,6 +318,7 @@ async function connect(pid){
     connection.testResizePlateBoreCandidate=result.test_resize_plate_bore_candidate===true;
     connection.testResizePocketDepthCandidate=result.test_resize_pocket_depth_candidate===true;
     connection.testMovePlateBoreCandidate=result.test_move_plate_bore_candidate===true;
+    connection.parametricPlateCandidate=result.parametric_plate_candidate===true;
     connection.testEditLinearBoreArrayCandidate=result.test_edit_linear_bore_array_candidate===true;
     connection.bridgeLoadedPath=result.versions?.bridge_loaded_path;
     try{configureDocsFromConnect(result);}catch{/* Documentation setup cannot fail a native connect. */}
@@ -506,6 +507,8 @@ async function run(args,{verifiedSectionChamfer=false}={}){
     if(!connection.roughnessAbsoluteCandidate)
       throw Error('BRIDGE_UPDATE_REQUIRED: installed bridge does not support the absolute roughness candidate');
   }
+  if(['create_parametric_plate_profile','test_edit_parametric_plate_width'].includes(args.id)&&(process.env.TFLEX_RESEARCH_MODE!=='1'||!connection?.parametricPlateCandidate))
+    throw Error('PARAMETRIC_PLATE_REQUIRES_RESEARCH_MODE_AND_UPDATED_BRIDGE');
   if(args.id==='test_edit_linear_bore_array'&&!connection?.testEditLinearBoreArrayCandidate)
     throw Error('BRIDGE_UPDATE_REQUIRED: installed bridge does not support changing an existing bore array');
   if(args.id==='test_move_plate_bore'&&!connection?.testMovePlateBoreCandidate)

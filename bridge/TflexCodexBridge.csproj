@@ -57,6 +57,7 @@
     <Compile Include="Engineering.ScaledDrawingReflow.cs" />
     <Compile Include="Engineering.PocketDepth.cs" />
     <Compile Include="Engineering.LinearBoreArray.cs" />
+    <Compile Include="Engineering.ParametricPlate.cs" />
     <Compile Include="DrawingLayoutGeometry.cs" />
     <Compile Include="DrawingAnnotationInk.cs" />
     <Compile Include="GeometrySafety.cs" />
