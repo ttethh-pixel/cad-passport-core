@@ -411,11 +411,11 @@ const sectionDimension=operation('add_section_linear_dimension','Добавит�
 sectionDimension.status='implemented_partially_verified';
 operations.push(sectionDimension);
 const moveLinearAnnotation=operation('adjust_drawing_linear_offset','Сместить линейный размер','drawing',
-  'Изменить вынос линейного размера на листе текущей ревизии и сохранить его номинал и привязки.',
+  'Изменить смещение размерной линии существующего линейного размера. Мост сверяет новое смещение, номинал и нативные опоры. Признак bounds_changed показывает, изменились ли измеренные границы размера.',
   {object_id:text('ID линейного размера из инспекции листа.'),expected_mm:positive('Текущее значение размера.'),
-    offset_mm:{type:'number',minimum:-200,maximum:200,description:'Подписанное смещение размерной линии в миллиметрах.'}},['object_id','expected_mm','offset_mm'],
+    offset_mm:{type:'number',minimum:-200,maximum:200,description:'Знаковое смещение размерной линии в миллиметрах, не координата на листе.'}},['object_id','expected_mm','offset_mm'],
   [{description:'Подставьте ID линейного размера текущей ревизии из инспекции листа.',args:{object_id:'0x400000A',expected_mm:30,offset_mm:-15}}],
-  ['TFlex.Model.Model2D.LinearDimension.SetOffsets','TFlex.Model.ModelObject.DependsOn']);
+  ['TFlex.Model.Model2D.Dimension.Offset1','TFlex.Model.ModelObject.DependsOn']);
 moveLinearAnnotation.result_kind='document';
 moveLinearAnnotation.status='implemented_partially_verified';
 operations.push(moveLinearAnnotation);

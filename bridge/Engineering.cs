@@ -2722,17 +2722,20 @@ namespace TflexCodexBridge {
       var outlines=FlangeProjections(document).SelectMany(view=>new ProjectionOutlineArray(view).Cast<ProjectionOutline>()).ToArray();
       var attached=outlines.Where(outline=>dimension.DependsOn(outline)).ToArray();
       if(attached.Length==0)throw new InvalidOperationException("DRAWING_OFFSET_SUPPORT_UNKNOWN");
-      // TFlexAPI.xml: LinearDimension.SetOffsets, ModelObject.MarkChanged, Regenerate and DependsOn.
+      // TFlexAPI.xml: P:TFlex.Model.Model2D.Dimension.Offset1, ModelObject.MarkChanged and Regenerate.
       var before=dimension.BoundRect;
-      dimension.SetOffsets(null,offset,null,0,null,0);
+      var originalOffset=dimension.Offset1;
+      dimension.Offset1=offset;
       dimension.MarkChanged();
       dimension.Regenerate(false);
       if(document.ApplyChanges(true).ToString()!="OK"||Math.Abs(dimension.Value.Value-expected)>=0.001||
-        attached.Any(outline=>!dimension.DependsOn(outline)))throw new InvalidOperationException("DRAWING_OFFSET_UNCONFIRMED");
+        Math.Abs(dimension.Offset1-offset)>=0.001||attached.Any(outline=>!dimension.DependsOn(outline)))
+        throw new InvalidOperationException("DRAWING_OFFSET_UNCONFIRMED");
       var after=dimension.BoundRect;
       var changed=Math.Abs(before.Left-after.Left)+Math.Abs(before.Bottom-after.Bottom)+
         Math.Abs(before.Right-after.Right)+Math.Abs(before.Top-after.Top)>0.001;
-      row["drawing_offset_evidence"]=D("object_id",dimension.ObjectId.ToString(),"value",dimension.Value.Value,"linked_outline_count",attached.Length,"offset_mm",offset,"bounds_changed",changed);
+      row["drawing_offset_evidence"]=D("object_id",dimension.ObjectId.ToString(),"value",dimension.Value.Value,"linked_outline_count",attached.Length,"offset_mm",offset,"offset_before",originalOffset,
+        "offset_after",dimension.Offset1,"bounds_changed",changed);
     }
     static void AddSectionBetween(Document document,Projection view,Dictionary<string,object> settings,ProjectionOutline firstTarget=null,ProjectionOutline secondTarget=null) {
       var first=Obj(settings,"first");var second=Obj(settings,"second");

@@ -138,5 +138,71 @@
       ]
     },
     "artifact_sha256": "1224d0f658919750f655f6bfbea00e255671acc4705bd50f16ddc9375c574a1a"
+  },
+  "native_offset_followup": {
+    "api_member": "TFlex.Model.Model2D.Dimension.Offset1",
+    "bridge_sha256": "f0f06a7de35cfa618aff0d683f637cd43cddbfa225536fa13e3ec42b23213ec3",
+    "input_grb_sha256": "279a28c4dbf0b0e82dd5a57e02bcae1ecbd16e88af45e6a956bf754ef4462003",
+    "reopened_grb_sha256": "bcaeabdc0913b55782326ea011b8b74d714407d6e32deb289be5f602bd9611bd",
+    "moved_dimensions": [
+      {
+        "object_id": "0x400000A",
+        "value": 20,
+        "linked_outline_count": 1,
+        "offset_mm": -9,
+        "offset_before": 15,
+        "offset_after": -9,
+        "bounds_changed": true
+      },
+      {
+        "object_id": "0x4000001",
+        "value": 100.00000000000001,
+        "linked_outline_count": 2,
+        "offset_mm": -78,
+        "offset_before": -84,
+        "offset_after": -78,
+        "bounds_changed": true
+      }
+    ],
+    "slot_width_bounds_before_mm": [
+      284.95,
+      244.95,
+      305.05,
+      267.25
+    ],
+    "slot_width_bounds_after_reopen_mm": [
+      284.95,
+      244.95,
+      305.05,
+      261.25
+    ],
+    "stable_view_count": 3,
+    "stable_dimension_count": 17,
+    "nonlinear_overlap_pairs_before": [
+      [
+        "0x4000001",
+        "0x4000007"
+      ],
+      [
+        "0x4000009",
+        "0x400000A"
+      ],
+      [
+        "0x4000001",
+        "0x400000B"
+      ]
+    ],
+    "nonlinear_overlap_pairs_after_reopen": [],
+    "isolated_combined_edit_and_repair": {
+      "added_overlap_pairs_after_regeneration": [
+        [
+          "0x4000009",
+          "0x400000A"
+        ]
+      ],
+      "accepted_slot_offset_mm": -9,
+      "nonlinear_overlap_pairs_after_reopen": [],
+      "scope": "Experimental geometry edit on an isolated bridge. No production route for geometry edit with projections."
+    }
   }
 }
