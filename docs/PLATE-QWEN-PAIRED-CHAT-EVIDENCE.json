@@ -1,0 +1,471 @@
+{
+  "version": 1,
+  "scope": "Production Tk chat with real local Ollama qwen2.5-coder:latest; two separate owned visible T-FLEX sessions; same prompt and compiled bridge; no scripted model responses.",
+  "chat_source_commit": "db18560475bc75776d62bf7fad4d4a9e79055c5a",
+  "bridge_source_state": "Both runs used the same verified SHA-256 of a development build.",
+  "prompt": "Построй прямоугольную плиту 60×40×10 мм. Все координаты мировые, в миллиметрах. X=0…60, Y=0…40, Z=0…10. Сделай два сквозных отверстия по Z: Ø6 с центром X=12, Y=10 и Ø10 с центром X=48, Y=10. Сверху выполни глухой прямоугольный карман глубиной 3 мм: X=22…38, Y=20…32, дно Z=7. Проверь оба отверстия и карман отдельно.",
+  "counted_for_coverage": false,
+  "measurement_note": "Only one paired controlled fixture; no verified Codemode package was used. Native bridge timings sum mutation journal timestamps; CAD tool wall timings include transport and checks.",
+  "runs": [
+    {
+      "mode": "MCP",
+      "observed_route": "stepwise_native",
+      "outcome": "stepwise_completed",
+      "instance_id": "14520-639318478548330144",
+      "prompt_sha256": "c17a936f071388a0007a15f258bf02b36bea18b654680cbea92b870673adc576",
+      "chat_transcript_sha256": "16f2d554912377295b4d93790ea643a5d88e9caac6543000a74ecdeebdc1cf03",
+      "bridge_sha256": "72D2AAF8420901256E389CCFD82BB6826763241A9C01FCDAF435E1DD4CBF91C7",
+      "tflex_version": "17.1.33.0",
+      "time_to_save_s": 3.2660000000032596,
+      "time_to_task_completion_s": 3.0310000000026776,
+      "native_bridge_construction_s": 0.245017,
+      "native_bridge_save_s": 0.056406,
+      "metrics": {
+        "first_text_s": 2.7660000000032596,
+        "first_mcp_s": 2.3439999999973224,
+        "tool_calls": 13,
+        "token_usage": {
+          "prompt_tokens": 844,
+          "completion_tokens": 171,
+          "total_tokens": 1015
+        },
+        "turn_count": 1,
+        "waiting_s": 0.0,
+        "provider": "API",
+        "mcp_mode": "MCP",
+        "attachments": 0,
+        "provider_requests": 1,
+        "provider_wall_s": 2.3393644000025233,
+        "prompt_tokens": 844,
+        "completion_tokens": 171,
+        "total_s": 2.7660000000032596,
+        "execution_route": "stepwise_native",
+        "cad_tool_calls": 12,
+        "cad_tool_wall_s": 0.40600000000267755
+      },
+      "operation_ids": [
+        {
+          "id": "create_block",
+          "uuid": "24313a22-4333-403e-82f8-19aa3cfc19e3"
+        },
+        {
+          "id": "create_cylinder",
+          "uuid": "075d601b-ebe3-4543-93b1-56186a1fb053"
+        },
+        {
+          "id": "boolean",
+          "uuid": "058748b0-f17a-4ce8-bd88-faff77d56c8e"
+        },
+        {
+          "id": "create_cylinder",
+          "uuid": "da52c1e6-9548-46cb-9f03-3b9e64d32359"
+        },
+        {
+          "id": "boolean",
+          "uuid": "b605bc65-8e10-42e7-83a4-75fb09f5bde2"
+        },
+        {
+          "id": "create_block",
+          "uuid": "851dedcd-9ca3-442a-9a01-367467ff4a13"
+        },
+        {
+          "id": "boolean",
+          "uuid": "3333f14d-ec5d-41c3-afc5-e873621adc73"
+        }
+      ],
+      "native_journal_sha256": "59558aaf0e65a6ac9b9c2a7608f77ec2add828f50c6a050123002fc927ebf4a0",
+      "saved_grb_sha256": "c67ef4242ac870822d895b92a071a721157d993cdfc9870ac5492a58af0c3e1a",
+      "model": {
+        "units": "mm",
+        "volume_units": "mm3",
+        "body_count": 1,
+        "volume_mm3": 22355.858497779467,
+        "min_mm": [
+          0,
+          0,
+          0
+        ],
+        "max_mm": [
+          60,
+          40,
+          10
+        ],
+        "size_mm": [
+          60,
+          40,
+          10
+        ],
+        "valid": true,
+        "geometry_diagnostics": [],
+        "scope": "model",
+        "result_kind": "solid",
+        "selection": "top_level_operations"
+      },
+      "reopened_verification": {
+        "status": "succeeded",
+        "document_id": "4f84b53c-6ae4-4d2d-b494-ea195cb04253",
+        "revision": 0,
+        "geometry_valid": true,
+        "body_count": 1,
+        "features": [
+          {
+            "feature_id": "plate",
+            "source": "Габариты плиты",
+            "checks": [
+              {
+                "kind": "bounds",
+                "status": "matched"
+              }
+            ],
+            "status": "checks_passed"
+          },
+          {
+            "feature_id": "first",
+            "source": "Первое отверстие",
+            "checks": [
+              {
+                "kind": "bore_z",
+                "status": "matched",
+                "match_count": 1,
+                "ref": {
+                  "document_id": "4f84b53c-6ae4-4d2d-b494-ea195cb04253",
+                  "revision": 0,
+                  "kind": "face",
+                  "id": 805306371,
+                  "body_index": 0,
+                  "face_index": 6
+                }
+              }
+            ],
+            "status": "checks_passed"
+          },
+          {
+            "feature_id": "second",
+            "source": "Второе отверстие",
+            "checks": [
+              {
+                "kind": "bore_z",
+                "status": "matched",
+                "match_count": 1,
+                "ref": {
+                  "document_id": "4f84b53c-6ae4-4d2d-b494-ea195cb04253",
+                  "revision": 0,
+                  "kind": "face",
+                  "id": 805306371,
+                  "body_index": 0,
+                  "face_index": 7
+                }
+              }
+            ],
+            "status": "checks_passed"
+          },
+          {
+            "feature_id": "pocket",
+            "source": "Четыре стенки и дно кармана",
+            "checks": [
+              {
+                "kind": "face",
+                "status": "matched",
+                "match_count": 1,
+                "ref": {
+                  "document_id": "4f84b53c-6ae4-4d2d-b494-ea195cb04253",
+                  "revision": 0,
+                  "kind": "face",
+                  "id": 805306371,
+                  "body_index": 0,
+                  "face_index": 12
+                }
+              },
+              {
+                "kind": "face",
+                "status": "matched",
+                "match_count": 1,
+                "ref": {
+                  "document_id": "4f84b53c-6ae4-4d2d-b494-ea195cb04253",
+                  "revision": 0,
+                  "kind": "face",
+                  "id": 805306371,
+                  "body_index": 0,
+                  "face_index": 10
+                }
+              },
+              {
+                "kind": "face",
+                "status": "matched",
+                "match_count": 1,
+                "ref": {
+                  "document_id": "4f84b53c-6ae4-4d2d-b494-ea195cb04253",
+                  "revision": 0,
+                  "kind": "face",
+                  "id": 805306371,
+                  "body_index": 0,
+                  "face_index": 8
+                }
+              },
+              {
+                "kind": "face",
+                "status": "matched",
+                "match_count": 1,
+                "ref": {
+                  "document_id": "4f84b53c-6ae4-4d2d-b494-ea195cb04253",
+                  "revision": 0,
+                  "kind": "face",
+                  "id": 805306371,
+                  "body_index": 0,
+                  "face_index": 9
+                }
+              },
+              {
+                "kind": "face",
+                "status": "matched",
+                "match_count": 1,
+                "ref": {
+                  "document_id": "4f84b53c-6ae4-4d2d-b494-ea195cb04253",
+                  "revision": 0,
+                  "kind": "face",
+                  "id": 805306371,
+                  "body_index": 0,
+                  "face_index": 11
+                }
+              }
+            ],
+            "status": "checks_passed"
+          }
+        ],
+        "all_checks_passed": true,
+        "scope": "Проверены только перечисленные признаки. Габариты модели не подтверждают внутренние элементы."
+      },
+      "cleanup": "document_saved_closed"
+    },
+    {
+      "mode": "Codemode",
+      "observed_route": "stepwise_native",
+      "outcome": "fallback_completed",
+      "instance_id": "12112-639318478658815818",
+      "prompt_sha256": "c17a936f071388a0007a15f258bf02b36bea18b654680cbea92b870673adc576",
+      "chat_transcript_sha256": "f503ee407bb062f03c112af805bf75b34da59d7524532ff332a4c4e868f93f99",
+      "bridge_sha256": "72D2AAF8420901256E389CCFD82BB6826763241A9C01FCDAF435E1DD4CBF91C7",
+      "tflex_version": "17.1.33.0",
+      "time_to_save_s": 7.797000000005937,
+      "time_to_task_completion_s": 7.563000000009197,
+      "native_bridge_construction_s": 0.282605,
+      "native_bridge_save_s": 0.051045,
+      "metrics": {
+        "first_text_s": 7.14100000000326,
+        "first_mcp_s": 6.672000000005937,
+        "tool_calls": 13,
+        "token_usage": {
+          "prompt_tokens": 844,
+          "completion_tokens": 463,
+          "total_tokens": 1307
+        },
+        "turn_count": 1,
+        "waiting_s": 0.0,
+        "provider": "API",
+        "mcp_mode": "Codemode",
+        "attachments": 0,
+        "provider_requests": 1,
+        "provider_wall_s": 6.657309600006556,
+        "prompt_tokens": 844,
+        "completion_tokens": 463,
+        "total_s": 7.157000000006519,
+        "execution_route": "stepwise_native",
+        "cad_tool_calls": 12,
+        "cad_tool_wall_s": 0.46899999999732245
+      },
+      "operation_ids": [
+        {
+          "id": "create_block",
+          "uuid": "f46f028b-5e9c-4e25-9ad6-7499cf971370"
+        },
+        {
+          "id": "create_cylinder",
+          "uuid": "c7852e1f-8065-44f3-91c2-800a62d9f3ef"
+        },
+        {
+          "id": "boolean",
+          "uuid": "1bd43dce-7fe7-401c-b397-dea8b3250f9d"
+        },
+        {
+          "id": "create_cylinder",
+          "uuid": "380b6c9d-14c5-4e53-8249-5e08c110ad2f"
+        },
+        {
+          "id": "boolean",
+          "uuid": "26540da0-34c9-462a-9d51-7e3dc1599599"
+        },
+        {
+          "id": "create_block",
+          "uuid": "4da7b3bd-8ab1-4617-85e7-a278cd9b8e10"
+        },
+        {
+          "id": "boolean",
+          "uuid": "1afd77e0-d9be-4d09-8773-e8fd0931ef36"
+        }
+      ],
+      "native_journal_sha256": "301e648616c3ab408b7d522ae2ce272f9129b14532ce9a7bd62e67496f8d04ff",
+      "saved_grb_sha256": "cae6f6079af94f76813b53924b73f93fc335683495c08f31fc3d81aabbfa9502",
+      "model": {
+        "units": "mm",
+        "volume_units": "mm3",
+        "body_count": 1,
+        "volume_mm3": 22355.858497779467,
+        "min_mm": [
+          0,
+          0,
+          0
+        ],
+        "max_mm": [
+          60,
+          40,
+          10
+        ],
+        "size_mm": [
+          60,
+          40,
+          10
+        ],
+        "valid": true,
+        "geometry_diagnostics": [],
+        "scope": "model",
+        "result_kind": "solid",
+        "selection": "top_level_operations"
+      },
+      "reopened_verification": {
+        "status": "succeeded",
+        "document_id": "9a76f4ff-7288-4983-b14f-950a9cc071b4",
+        "revision": 0,
+        "geometry_valid": true,
+        "body_count": 1,
+        "features": [
+          {
+            "feature_id": "plate",
+            "source": "Габариты плиты",
+            "checks": [
+              {
+                "kind": "bounds",
+                "status": "matched"
+              }
+            ],
+            "status": "checks_passed"
+          },
+          {
+            "feature_id": "first",
+            "source": "Первое отверстие",
+            "checks": [
+              {
+                "kind": "bore_z",
+                "status": "matched",
+                "match_count": 1,
+                "ref": {
+                  "document_id": "9a76f4ff-7288-4983-b14f-950a9cc071b4",
+                  "revision": 0,
+                  "kind": "face",
+                  "id": 805306371,
+                  "body_index": 0,
+                  "face_index": 6
+                }
+              }
+            ],
+            "status": "checks_passed"
+          },
+          {
+            "feature_id": "second",
+            "source": "Второе отверстие",
+            "checks": [
+              {
+                "kind": "bore_z",
+                "status": "matched",
+                "match_count": 1,
+                "ref": {
+                  "document_id": "9a76f4ff-7288-4983-b14f-950a9cc071b4",
+                  "revision": 0,
+                  "kind": "face",
+                  "id": 805306371,
+                  "body_index": 0,
+                  "face_index": 7
+                }
+              }
+            ],
+            "status": "checks_passed"
+          },
+          {
+            "feature_id": "pocket",
+            "source": "Четыре стенки и дно кармана",
+            "checks": [
+              {
+                "kind": "face",
+                "status": "matched",
+                "match_count": 1,
+                "ref": {
+                  "document_id": "9a76f4ff-7288-4983-b14f-950a9cc071b4",
+                  "revision": 0,
+                  "kind": "face",
+                  "id": 805306371,
+                  "body_index": 0,
+                  "face_index": 12
+                }
+              },
+              {
+                "kind": "face",
+                "status": "matched",
+                "match_count": 1,
+                "ref": {
+                  "document_id": "9a76f4ff-7288-4983-b14f-950a9cc071b4",
+                  "revision": 0,
+                  "kind": "face",
+                  "id": 805306371,
+                  "body_index": 0,
+                  "face_index": 10
+                }
+              },
+              {
+                "kind": "face",
+                "status": "matched",
+                "match_count": 1,
+                "ref": {
+                  "document_id": "9a76f4ff-7288-4983-b14f-950a9cc071b4",
+                  "revision": 0,
+                  "kind": "face",
+                  "id": 805306371,
+                  "body_index": 0,
+                  "face_index": 8
+                }
+              },
+              {
+                "kind": "face",
+                "status": "matched",
+                "match_count": 1,
+                "ref": {
+                  "document_id": "9a76f4ff-7288-4983-b14f-950a9cc071b4",
+                  "revision": 0,
+                  "kind": "face",
+                  "id": 805306371,
+                  "body_index": 0,
+                  "face_index": 9
+                }
+              },
+              {
+                "kind": "face",
+                "status": "matched",
+                "match_count": 1,
+                "ref": {
+                  "document_id": "9a76f4ff-7288-4983-b14f-950a9cc071b4",
+                  "revision": 0,
+                  "kind": "face",
+                  "id": 805306371,
+                  "body_index": 0,
+                  "face_index": 11
+                }
+              }
+            ],
+            "status": "checks_passed"
+          }
+        ],
+        "all_checks_passed": true,
+        "scope": "Проверены только перечисленные признаки. Габариты модели не подтверждают внутренние элементы."
+      },
+      "cleanup": "document_saved_closed"
+    }
+  ]
+}

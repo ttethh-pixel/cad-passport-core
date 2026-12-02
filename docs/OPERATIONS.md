@@ -2023,6 +2023,7 @@ Direction берётся из fixed plane.Geometry.Direction; угол в гра
 |---|---|---|---|
 | target_ref | object | да | Свежая ссылка на единственный итоговый Subtract. |
 | tool_ref | object | да | Свежая ссылка на подчинённый цилиндр выбранного сквозного отверстия. |
+| require_stock_datums | boolean | нет | Требовать сохранённых привязок цилиндра к трём граням исходной плиты. |
 | expected_center_xy_mm | array | да | Измеренный текущий центр отверстия [X,Y] в мировой системе, мм. |
 | center_xy_mm | array | да | Новый центр [X,Y] в той же мировой системе, мм. |
 | expected | object | нет | Независимые ожидаемые метрики и абсолютные допуски. Объём/число solid-тел/size относятся к модели; length/area/min/max/origin — к явно измеренному результату. Пустой объект не подтверждает размеры. |
@@ -2272,6 +2273,10 @@ Direction берётся из fixed plane.Geometry.Direction; угол в гра
 | center_mm | array | нет | Мировой центр симметричного цилиндра [X,Y,Z], мм, не центр одного торца. Без поля [0,0,0]. |
 | axis | X, Y, Z | нет | Глобальная ось цилиндра X, Y или Z; по умолчанию Z. height задаёт размер вдоль этой оси, diameter — поперёк. |
 | expected | object | нет | Независимые ожидаемые метрики и абсолютные допуски. Объём/число solid-тел/size относятся к модели; length/area/min/max/origin — к явно измеренному результату. Пустой объект не подтверждает размеры. |
+| datum_x_face_ref | object | нет | Грань исходного блока с минимальной мировой координатой X. |
+| datum_y_face_ref | object | нет | Грань исходного блока с минимальной мировой координатой Y. |
+| datum_z_face_ref | object | нет | Грань исходного блока с минимальной мировой координатой Z. |
+| datum_offsets_mm | array | нет | Смещения центра цилиндра по мировым осям от выбранных трёх граней, мм. Только собственная тестовая деталь и ось Z. |
 
 ### Размещение и продолжение
 
@@ -2304,6 +2309,9 @@ Direction берётся из fixed plane.Geometry.Direction; угол в гра
 - TFlex.Model.Model3D.Cylinder.Height
 - TFlex.Model.Model3D.TransformationGroup.AddMoveTransf
 - TFlex.Model.Model3D.TransformationGroup.AddRotateTransf
+- TFlex.Model.Model3D.ParallelPlaneWorkplane.BasePlane
+- TFlex.Model.Model3D.ParallelPlaneWorkplane.Offset
+- TFlex.Model.Model3D.TransformationGroupBase.AddMoveToSurfaceTransf
 
 ## fillet_edges — Скруглить выбранные рёбра
 

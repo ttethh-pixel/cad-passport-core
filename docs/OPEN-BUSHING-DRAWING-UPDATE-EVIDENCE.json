@@ -1,0 +1,785 @@
+{
+  "status": "passed",
+  "instance_id": "25476-639318480391211227",
+  "cleanup": "document_saved_closed",
+  "scenarios": {
+    "11": {
+      "status": "passed",
+      "source": {
+        "file": "G:\\ai\\tflex-chat\\test-artifacts\\open-bushing-drawing-live-20261203\\attempt-5b3bdc17\\bushing-source-20.grb",
+        "sha256": "22616c4c23512f0f6949e6aaaac2ae85ffe53f68470b55ab71ce9abd461e6617"
+      },
+      "source_model": {
+        "target_ref": {
+          "document_id": "c5085893-709c-4c30-a800-3b66d4f708ad",
+          "revision": 1,
+          "kind": "operation",
+          "id": 805306369
+        },
+        "tool_ref": {
+          "document_id": "c5085893-709c-4c30-a800-3b66d4f708ad",
+          "revision": 1,
+          "kind": "operation",
+          "id": 3539992578
+        },
+        "measurement": {
+          "scope": "target",
+          "ref": {
+            "document_id": "c5085893-709c-4c30-a800-3b66d4f708ad",
+            "revision": 1,
+            "kind": "operation",
+            "id": 805306369
+          },
+          "result_kind": "solid",
+          "units": "mm",
+          "volume_units": "mm3",
+          "body_count": 1,
+          "volume_mm3": 18849.555921538762,
+          "valid": true,
+          "volume_applicable": true,
+          "geometry_diagnostics": [],
+          "min_mm": [
+            -20,
+            -20,
+            -10
+          ],
+          "max_mm": [
+            20,
+            20,
+            10
+          ],
+          "size_mm": [
+            40,
+            40,
+            20
+          ],
+          "bounds_valid": true
+        },
+        "wall": {
+          "ref": {
+            "document_id": "c5085893-709c-4c30-a800-3b66d4f708ad",
+            "revision": 1,
+            "kind": "face",
+            "id": 805306369,
+            "body_index": 0,
+            "face_index": 3
+          },
+          "surface_type": "CylinderSurface",
+          "min_mm": [
+            -10,
+            -10,
+            -10
+          ],
+          "max_mm": [
+            10,
+            10,
+            10
+          ],
+          "size_mm": [
+            20,
+            20,
+            20
+          ],
+          "bounds_valid": true,
+          "cylinder_diameter_mm": 20,
+          "cylinder_axis": [
+            0,
+            0,
+            1
+          ],
+          "cylinder_axis_origin_mm": [
+            0,
+            0,
+            0
+          ],
+          "bore_axial_span_mm": [
+            -10,
+            10
+          ],
+          "bore_axis_void_below": true,
+          "bore_axis_void_above": true
+        }
+      },
+      "source_no_sheet": true,
+      "drawing": {
+        "views": [
+          {
+            "id": "0x77000001",
+            "name": "Проекция_1",
+            "role": "end_view",
+            "source_page": "Проекция_1",
+            "mapped_basis": [
+              [
+                280,
+                155
+              ],
+              [
+                281,
+                155
+              ],
+              [
+                280,
+                156
+              ]
+            ]
+          },
+          {
+            "id": "0x77000002",
+            "name": "Проекция_2",
+            "role": "section",
+            "source_page": "Проекция_2",
+            "mapped_basis": [
+              [
+                117.00000000000003,
+                155
+              ],
+              [
+                118.00000000000003,
+                155
+              ],
+              [
+                117.00000000000003,
+                156
+              ]
+            ]
+          }
+        ],
+        "trace": {
+          "object_id": "0x4A000001",
+          "points_mm": [
+            [
+              280,
+              187
+            ],
+            [
+              280,
+              123
+            ]
+          ]
+        },
+        "dimensions": {
+          "bore": {
+            "id": "0x4000001",
+            "support_id": "0x3000005",
+            "value": 20,
+            "page": "Проекция_1"
+          },
+          "outer": {
+            "id": "0x4000002",
+            "support_id": "0x3000006",
+            "value": 40,
+            "page": "Проекция_1"
+          },
+          "length": {
+            "id": "0x4000003",
+            "support_id": "0x3000012",
+            "value": 20,
+            "page": "Проекция_2"
+          }
+        },
+        "hatch": {
+          "area_count": 1,
+          "contour_count": 2,
+          "total_area_mm2": 400,
+          "contours": [
+            {
+              "bounds_mm": [
+                -10.000000000000039,
+                -20.000000000000057,
+                9.999999999999963,
+                -10.000000000000057
+              ],
+              "area_mm2": 200,
+              "segment_count": 4
+            },
+            {
+              "bounds_mm": [
+                -10.000000000000034,
+                9.999999999999943,
+                9.999999999999968,
+                19.999999999999943
+              ],
+              "area_mm2": 200,
+              "segment_count": 4
+            }
+          ]
+        }
+      },
+      "artifact": {
+        "file": "G:\\ai\\tflex-chat\\test-artifacts\\open-bushing-drawing-live-20261203\\attempt-5b3bdc17\\bushing-a3-20.grb",
+        "sha256": "12b1b93e67d4cf4859bc2133f83f17ab75581a47a22d98e2271451b444b83058"
+      },
+      "pdf": {
+        "file": "G:\\ai\\tflex-chat\\test-artifacts\\open-bushing-drawing-live-20261203\\attempt-5b3bdc17\\bushing-a3-20.pdf",
+        "sha256": "9f26b8213703eaee5831d24c61d34495c937f3748ebb7dbfa301e85dbf41f98b",
+        "pages": 1,
+        "size_mm": [
+          419.9995833333333,
+          297.0000833333333
+        ],
+        "media_box_pt": [
+          0,
+          0,
+          1190.55,
+          841.89
+        ],
+        "rotation_degrees": 0
+      }
+    },
+    "18": {
+      "status": "passed",
+      "model": {
+        "target_ref": {
+          "document_id": "b867afdb-1e72-4c33-9e57-ccb723347e47",
+          "revision": 8,
+          "kind": "operation",
+          "id": 805306369
+        },
+        "tool_ref": {
+          "document_id": "b867afdb-1e72-4c33-9e57-ccb723347e47",
+          "revision": 8,
+          "kind": "operation",
+          "id": 3539992578
+        },
+        "measurement": {
+          "scope": "target",
+          "ref": {
+            "document_id": "b867afdb-1e72-4c33-9e57-ccb723347e47",
+            "revision": 8,
+            "kind": "operation",
+            "id": 805306369
+          },
+          "result_kind": "solid",
+          "units": "mm",
+          "volume_units": "mm3",
+          "body_count": 1,
+          "volume_mm3": 16084.954386379744,
+          "valid": true,
+          "volume_applicable": true,
+          "geometry_diagnostics": [],
+          "min_mm": [
+            -20,
+            -20,
+            -10
+          ],
+          "max_mm": [
+            20,
+            20,
+            10
+          ],
+          "size_mm": [
+            40,
+            40,
+            20
+          ],
+          "bounds_valid": true
+        },
+        "wall": {
+          "ref": {
+            "document_id": "b867afdb-1e72-4c33-9e57-ccb723347e47",
+            "revision": 8,
+            "kind": "face",
+            "id": 805306369,
+            "body_index": 0,
+            "face_index": 3
+          },
+          "surface_type": "CylinderSurface",
+          "min_mm": [
+            -12,
+            -12,
+            -10
+          ],
+          "max_mm": [
+            12,
+            12,
+            10
+          ],
+          "size_mm": [
+            24,
+            24,
+            20
+          ],
+          "bounds_valid": true,
+          "cylinder_diameter_mm": 24,
+          "cylinder_axis": [
+            0,
+            0,
+            1
+          ],
+          "cylinder_axis_origin_mm": [
+            0,
+            0,
+            0
+          ],
+          "bore_axial_span_mm": [
+            -10,
+            10
+          ],
+          "bore_axis_void_below": true,
+          "bore_axis_void_above": true
+        }
+      },
+      "reopened_model": {
+        "target_ref": {
+          "document_id": "939233a5-703b-477a-99ac-1b2c4ba8492e",
+          "revision": 1,
+          "kind": "operation",
+          "id": 805306369
+        },
+        "tool_ref": {
+          "document_id": "939233a5-703b-477a-99ac-1b2c4ba8492e",
+          "revision": 1,
+          "kind": "operation",
+          "id": 3539992578
+        },
+        "measurement": {
+          "scope": "target",
+          "ref": {
+            "document_id": "939233a5-703b-477a-99ac-1b2c4ba8492e",
+            "revision": 1,
+            "kind": "operation",
+            "id": 805306369
+          },
+          "result_kind": "solid",
+          "units": "mm",
+          "volume_units": "mm3",
+          "body_count": 1,
+          "volume_mm3": 16084.95438637974,
+          "valid": true,
+          "volume_applicable": true,
+          "geometry_diagnostics": [],
+          "min_mm": [
+            -20,
+            -20,
+            -10
+          ],
+          "max_mm": [
+            20,
+            20,
+            10
+          ],
+          "size_mm": [
+            40,
+            40,
+            20
+          ],
+          "bounds_valid": true
+        },
+        "wall": {
+          "ref": {
+            "document_id": "939233a5-703b-477a-99ac-1b2c4ba8492e",
+            "revision": 1,
+            "kind": "face",
+            "id": 805306369,
+            "body_index": 0,
+            "face_index": 3
+          },
+          "surface_type": "CylinderSurface",
+          "min_mm": [
+            -12,
+            -12,
+            -10
+          ],
+          "max_mm": [
+            12,
+            12,
+            10
+          ],
+          "size_mm": [
+            24,
+            24,
+            20
+          ],
+          "bounds_valid": true,
+          "cylinder_diameter_mm": 24,
+          "cylinder_axis": [
+            0,
+            0,
+            1
+          ],
+          "cylinder_axis_origin_mm": [
+            0,
+            0,
+            0
+          ],
+          "bore_axial_span_mm": [
+            -10,
+            10
+          ],
+          "bore_axis_void_below": true,
+          "bore_axis_void_above": true
+        }
+      },
+      "artifact": {
+        "file": "G:\\ai\\tflex-chat\\test-artifacts\\open-bushing-drawing-live-20261203\\attempt-5b3bdc17\\bushing-a3-24.grb",
+        "sha256": "5c03b7db39d634aff3ca99776352c582112a9986f1b824e54a46059998e5e29a"
+      },
+      "reopened_artifact": {
+        "file": "G:\\ai\\tflex-chat\\test-artifacts\\open-bushing-drawing-live-20261203\\attempt-5b3bdc17\\bushing-a3-24-reopened.grb",
+        "sha256": "a7cfd446f3013812872c1a15c13c33b62391d3e9584c2b9791434f6e53fce9a7"
+      },
+      "pdf": {
+        "file": "G:\\ai\\tflex-chat\\test-artifacts\\open-bushing-drawing-live-20261203\\attempt-5b3bdc17\\bushing-a3-24.pdf",
+        "sha256": "e5e498bec4917c4bb544daaa7a0b9df37581c650fdbef31d0b0aee6ebc65056e",
+        "pages": 1,
+        "size_mm": [
+          419.9995833333333,
+          297.0000833333333
+        ],
+        "media_box_pt": [
+          0,
+          0,
+          1190.55,
+          841.89
+        ],
+        "rotation_degrees": 0
+      },
+      "reopened_pdf": {
+        "file": "G:\\ai\\tflex-chat\\test-artifacts\\open-bushing-drawing-live-20261203\\attempt-5b3bdc17\\bushing-a3-24-reopened.pdf",
+        "sha256": "6189ea69730fe062e5a655b4b768277776da1914f28c284aba441433625d2d0a",
+        "pages": 1,
+        "size_mm": [
+          419.9995833333333,
+          297.0000833333333
+        ],
+        "media_box_pt": [
+          0,
+          0,
+          1190.55,
+          841.89
+        ],
+        "rotation_degrees": 0
+      }
+    }
+  },
+  "bridge": {
+    "tflex_version": "17.1.33.0",
+    "bridge_version": "0.2.0.0",
+    "bridge_sha256": "A1CB71E399DAB5D888311A4427BABD655995FEAF7121173D9F2959961D7E280F",
+    "api_version": "17.1.33.0",
+    "api3d_version": "17.1.33.0",
+    "diagnostic_events_enabled": false
+  },
+  "before_edit": {
+    "views": [
+      {
+        "id": "0x77000001",
+        "name": "Проекция_1",
+        "role": "end_view",
+        "source_page": "Проекция_1",
+        "mapped_basis": [
+          [
+            280,
+            155
+          ],
+          [
+            281,
+            155
+          ],
+          [
+            280,
+            156
+          ]
+        ]
+      },
+      {
+        "id": "0x77000002",
+        "name": "Проекция_2",
+        "role": "section",
+        "source_page": "Проекция_2",
+        "mapped_basis": [
+          [
+            117.00000000000003,
+            155
+          ],
+          [
+            118.00000000000003,
+            155
+          ],
+          [
+            117.00000000000003,
+            156
+          ]
+        ]
+      }
+    ],
+    "trace": {
+      "object_id": "0x4A000001",
+      "points_mm": [
+        [
+          280,
+          187
+        ],
+        [
+          280,
+          123
+        ]
+      ]
+    },
+    "dimensions": {
+      "bore": {
+        "id": "0x4000001",
+        "support_id": "0x3000005",
+        "value": 20,
+        "page": "Проекция_1"
+      },
+      "outer": {
+        "id": "0x4000002",
+        "support_id": "0x3000006",
+        "value": 40,
+        "page": "Проекция_1"
+      },
+      "length": {
+        "id": "0x4000003",
+        "support_id": "0x3000012",
+        "value": 20,
+        "page": "Проекция_2"
+      }
+    },
+    "hatch": {
+      "area_count": 1,
+      "contour_count": 2,
+      "total_area_mm2": 400,
+      "contours": [
+        {
+          "bounds_mm": [
+            -10.000000000000039,
+            -20.000000000000057,
+            9.999999999999963,
+            -10.000000000000057
+          ],
+          "area_mm2": 200,
+          "segment_count": 4
+        },
+        {
+          "bounds_mm": [
+            -10.000000000000034,
+            9.999999999999943,
+            9.999999999999968,
+            19.999999999999943
+          ],
+          "area_mm2": 200,
+          "segment_count": 4
+        }
+      ]
+    }
+  },
+  "after_edit": {
+    "views": [
+      {
+        "id": "0x77000001",
+        "name": "Проекция_1",
+        "role": "end_view",
+        "source_page": "Проекция_1",
+        "mapped_basis": [
+          [
+            280,
+            155
+          ],
+          [
+            281,
+            155
+          ],
+          [
+            280,
+            156
+          ]
+        ]
+      },
+      {
+        "id": "0x77000002",
+        "name": "Проекция_2",
+        "role": "section",
+        "source_page": "Проекция_2",
+        "mapped_basis": [
+          [
+            117.00000000000003,
+            155
+          ],
+          [
+            118.00000000000003,
+            155
+          ],
+          [
+            117.00000000000003,
+            156
+          ]
+        ]
+      }
+    ],
+    "trace": {
+      "object_id": "0x4A000001",
+      "points_mm": [
+        [
+          280,
+          187
+        ],
+        [
+          280,
+          123
+        ]
+      ]
+    },
+    "dimensions": {
+      "bore": {
+        "id": "0x4000001",
+        "support_id": "0x3000005",
+        "value": 24,
+        "page": "Проекция_1"
+      },
+      "outer": {
+        "id": "0x4000002",
+        "support_id": "0x3000006",
+        "value": 40,
+        "page": "Проекция_1"
+      },
+      "length": {
+        "id": "0x4000003",
+        "support_id": "0x3000012",
+        "value": 20,
+        "page": "Проекция_2"
+      }
+    },
+    "hatch": {
+      "area_count": 1,
+      "contour_count": 2,
+      "total_area_mm2": 320,
+      "contours": [
+        {
+          "bounds_mm": [
+            -10.000000000000039,
+            -20.000000000000057,
+            9.999999999999961,
+            -12.000000000000057
+          ],
+          "area_mm2": 160,
+          "segment_count": 4
+        },
+        {
+          "bounds_mm": [
+            -10.000000000000034,
+            11.999999999999943,
+            9.999999999999968,
+            19.999999999999943
+          ],
+          "area_mm2": 160,
+          "segment_count": 4
+        }
+      ]
+    }
+  },
+  "reopened": {
+    "views": [
+      {
+        "id": "0x77000001",
+        "name": "Проекция_1",
+        "role": "end_view",
+        "source_page": "Проекция_1",
+        "mapped_basis": [
+          [
+            280,
+            155
+          ],
+          [
+            281,
+            155
+          ],
+          [
+            280,
+            156
+          ]
+        ]
+      },
+      {
+        "id": "0x77000002",
+        "name": "Проекция_2",
+        "role": "section",
+        "source_page": "Проекция_2",
+        "mapped_basis": [
+          [
+            117.00000000000003,
+            155
+          ],
+          [
+            118.00000000000003,
+            155
+          ],
+          [
+            117.00000000000003,
+            156
+          ]
+        ]
+      }
+    ],
+    "trace": {
+      "object_id": "0x4A000001",
+      "points_mm": [
+        [
+          280,
+          187
+        ],
+        [
+          280,
+          123
+        ]
+      ]
+    },
+    "dimensions": {
+      "bore": {
+        "id": "0x4000001",
+        "support_id": "0x3000005",
+        "value": 24,
+        "page": "Проекция_1"
+      },
+      "outer": {
+        "id": "0x4000002",
+        "support_id": "0x3000006",
+        "value": 40,
+        "page": "Проекция_1"
+      },
+      "length": {
+        "id": "0x4000003",
+        "support_id": "0x3000012",
+        "value": 20,
+        "page": "Проекция_2"
+      }
+    },
+    "hatch": {
+      "area_count": 1,
+      "contour_count": 2,
+      "total_area_mm2": 320,
+      "contours": [
+        {
+          "bounds_mm": [
+            -10.000000000000039,
+            -20.000000000000057,
+            9.999999999999961,
+            -12.000000000000057
+          ],
+          "area_mm2": 160,
+          "segment_count": 4
+        },
+        {
+          "bounds_mm": [
+            -10.000000000000034,
+            11.999999999999943,
+            9.999999999999968,
+            19.999999999999943
+          ],
+          "area_mm2": 160,
+          "segment_count": 4
+        }
+      ]
+    }
+  },
+  "pending_uuid": null,
+  "scope": "Matrix scenarios 11 and 18. Exact open/save/reopen sequence in owned T-FLEX CAD using typed MCP. Zero model requests.",
+  "script": "scripts/probe-open-bushing-drawing-update.mjs",
+  "pdf_print_readback": {
+    "bushing-a3-20": "88a40d5afeb3b4be4a07d9421f5bcaaf4d70cd1f7008f4697d8968da5e24ee49",
+    "bushing-a3-24": "308416ade7e27e5b89cce3b632c474a14f7da5c7f4579a1c67d45ad210923a0b",
+    "bushing-a3-24-reopened": "308416ade7e27e5b89cce3b632c474a14f7da5c7f4579a1c67d45ad210923a0b"
+  },
+  "pdf_review": "Poppler at 1320 px. Readable A3 frame, A–A, 20 mm length, Ø40 and Ø20 or Ø24. Hatch confined to material. Visual check only.",
+  "process_cleanup": "Owned drawings closed through MCP; owned process exited and fixture bridge hashes restored."
+}

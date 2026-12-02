@@ -209,6 +209,7 @@ export const operations = [
     'Изменить центр существующего цилиндрического резца по XY, сохранив его нативное вычитание, диаметр, глубину и соседние элементы.',
     {target_ref:{...operationReference,description:'Свежая ссылка на единственный итоговый Subtract.'},
       tool_ref:{...operationReference,description:'Свежая ссылка на подчинённый цилиндр выбранного сквозного отверстия.'},
+      require_stock_datums:{type:'boolean',description:'Требовать сохранённых привязок цилиндра к трём граням исходной плиты.'},
       expected_center_xy_mm:{type:'array',minItems:2,maxItems:2,items:{type:'number'},description:'Измеренный текущий центр отверстия [X,Y] в мировой системе, мм.'},
       center_xy_mm:{type:'array',minItems:2,maxItems:2,items:{type:'number'},description:'Новый центр [X,Y] в той же мировой системе, мм.'}},
     ['target_ref','tool_ref','expected_center_xy_mm','center_xy_mm'],[{args:{
@@ -304,6 +305,11 @@ export const operations = [
 // Scoped live evidence is distinct from validation of the complete parameter range.
 operations.find(o=>o.id==='create_cone').status='implemented_partially_verified';
 const cylinder=operations.find(o=>o.id==='create_cylinder');
+const datumFaceKeys=['datum_x_face_ref','datum_y_face_ref','datum_z_face_ref'];
+for(const [index,key] of datumFaceKeys.entries())
+  cylinder.inputSchema.properties[key]=typedObjectReference('face','Грань исходного блока с минимальной мировой координатой '+['X','Y','Z'][index]+'.');
+cylinder.inputSchema.properties.datum_offsets_mm={...vector,description:'Смещения центра цилиндра по мировым осям от выбранных трёх граней, мм. Только собственная тестовая деталь и ось Z.'};
+cylinder.sources.push(...sources(['TFlex.Model.Model3D.ParallelPlaneWorkplane.BasePlane','TFlex.Model.Model3D.ParallelPlaneWorkplane.Offset','TFlex.Model.Model3D.TransformationGroupBase.AddMoveToSurfaceTransf']));
 const saveTestCopy=operations.find(o=>o.id==='save_test_document_copy');
 const nativeTestThread=operation('test_add_native_metric_thread','Задать нативную резьбу на учебной грани','test',
   'Добавить штатную внутреннюю резьбу на цилиндрическую стенку одного собственного тестового документа.',
@@ -842,6 +848,9 @@ export function validateOperation(id,args={}) {
   if(id==='test_resize_through_bore'&&(args.target_ref.document_id!==args.tool_ref.document_id||
     args.target_ref.revision!==args.tool_ref.revision||args.target_ref.id===args.tool_ref.id))
     throw new Error('Test bore and cutter require distinct references in the same document revision');
+  if(id==='create_cylinder' && [...datumFaceKeys,'datum_offsets_mm'].some(key=>key in args) &&
+      (!datumFaceKeys.every(key=>args[key]) || !args.datum_offsets_mm || args.center_mm || (args.axis && args.axis!=='Z')))
+    throw Error('DATUM_BORE_REQUIRES_THREE_FACES_OFFSETS_AND_Z_AXIS');
   if(id==='create_helical_sweep')validateHelicalArgs(args);
   if(args.expected?.size_mm?.some(x=>x<0))throw new Error('args.expected.size_mm: nonnegative dimensions required');
   if(args.plane&&args.profile_workplane_ref)throw new Error('Choose plane or profile_workplane_ref, not both');
@@ -862,13 +871,13 @@ export function validateOperation(id,args={}) {
   }
   for(const [k,r] of Object.entries(args))if(k.endsWith('_ref')){
     if(['plane_ref','fixed_plane_ref'].includes(k)&&r.kind!=='plane')throw new Error(k+': plane reference required');
-    if(['reference_face_ref','draft_face_ref','face_ref'].includes(k)&&r.kind!=='face')throw new Error(k+': face reference required');
+    if([...datumFaceKeys,'reference_face_ref','draft_face_ref','face_ref'].includes(k)&&r.kind!=='face')throw new Error(k+': face reference required');
     if(k==='lcs_ref'&&r.kind!=='lcs')throw new Error('lcs_ref requires lcs kind');
     if(k==='profile_workplane_ref'&&r.kind!=='plane')throw new Error('profile_workplane_ref requires plane kind');
     if(k==='path_ref'&&r.kind!=='path')throw new Error('path_ref requires path kind');
     if(['first_node_ref','second_node_ref'].includes(k)&&r.kind!=='node')throw new Error(k+': node reference required');
     if(k==='profile_ref'&&r.kind!=='profile')throw new Error(k+': profile reference required');
-    if(!['profile_ref','profile_workplane_ref','path_ref','lcs_ref','plane_ref','fixed_plane_ref','reference_face_ref','draft_face_ref','face_ref','first_node_ref','second_node_ref'].includes(k)&&r.kind!=='operation')throw new Error(k+': operation reference required');
+    if(![...datumFaceKeys,'profile_ref','profile_workplane_ref','path_ref','lcs_ref','plane_ref','fixed_plane_ref','reference_face_ref','draft_face_ref','face_ref','first_node_ref','second_node_ref'].includes(k)&&r.kind!=='operation')throw new Error(k+': operation reference required');
   }
   return structuredClone(id==='create_shaft_drawing'?{...args,...shaftDrawingPositions(args)}:args);
 }

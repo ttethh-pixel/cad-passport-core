@@ -75,6 +75,7 @@ namespace TflexCodexBridge {
     RollbackProof.Ownership rollbackTransaction;
     sealed class RollbackBinding {
       public Dictionary<string,object> Reference;public ModelObject Object;public bool Measure;public ThreadedBoreEdit ThreadedBore;
+      public Func<ModelObject,Dictionary<string,object>> MeasureConsumedBoreOperand;
     }
     public void Touch(Document d,string source="bridge") {
       if(d!=null&&revisions.ContainsKey(d)){
@@ -108,7 +109,7 @@ namespace TflexCodexBridge {
         if(S(a,"secret")!=Secret||S(a,"instance_id")!=Instance)throw new InvalidOperationException("INSTANCE_MISMATCH");
         if(owner!=null&&owner!=S(a,"session_id"))throw new InvalidOperationException("SESSION_BUSY");
         owner=S(a,"session_id");if(String.IsNullOrEmpty(owner))throw new ArgumentException("session_id required");
-        return D("status","succeeded","instance_id",Instance,"session_id",owner,"pid",Process.GetCurrentProcess().Id,"documents",ListDocs(),"versions",VersionInfo(),"drawing_end_diameter_candidate",true,"drawing_view_position",true,"drawing_annotations_version",51,"test_resize_through_bore_candidate",true,"test_resize_plate_bore_candidate",true,"test_resize_pocket_depth_candidate",true,"tower_slot_candidate",true,"test_move_plate_bore_candidate",true,"test_edit_linear_bore_array_candidate",true,"drill_side_blind_bore_candidate",true,"parametric_plate_candidate",true,"step_exchange_candidate",true,"sheet_metal_candidate",true,"drawing_area_geometry_candidate",true,"flange_dimension_layout_diagnostic",true,"technical_annotations_inspection_candidate",true,"roughness_absolute_candidate",true,"subsequent_drawing_sheet_candidate",true);
+        return D("status","succeeded","instance_id",Instance,"session_id",owner,"pid",Process.GetCurrentProcess().Id,"documents",ListDocs(),"versions",VersionInfo(),"drawing_end_diameter_candidate",true,"drawing_view_position",true,"drawing_annotations_version",51,"test_resize_through_bore_candidate",true,"test_resize_plate_bore_candidate",true,"test_resize_pocket_depth_candidate",true,"tower_slot_candidate",true,"test_move_plate_bore_candidate",true,"plate_bore_datums_candidate",true,"test_edit_linear_bore_array_candidate",true,"drill_side_blind_bore_candidate",true,"parametric_plate_candidate",true,"step_exchange_candidate",true,"sheet_metal_candidate",true,"drawing_area_geometry_candidate",true,"flange_dimension_layout_diagnostic",true,"technical_annotations_inspection_candidate",true,"roughness_absolute_candidate",true,"subsequent_drawing_sheet_candidate",true);
       }
       Auth(a);
       if(rollbackTransaction!=null)throw new InvalidOperationException("NATIVE_TRANSACTION_REENTRANT_CALL");
@@ -362,7 +363,7 @@ namespace TflexCodexBridge {
     Dictionary<string,object> Context() {
       var d=Require();var ops=Document3D.GetOperations(d);var profiles=Document3D.GetProfiles(d);
       return D("status","succeeded","instance_id",Instance,"document",DocInfo(d),
-        "operations",ops.Select(o=>D("name",o.Name,"type",o.GetType().Name,"ref",Ref(o,"operation"),"top_level",o.TopLevel)).ToArray(),
+        "operations",ops.Select(o=>DatumOperationInfo(o)).ToArray(),
         "profiles",profiles.Select(p=>ObjectInfo(p,"profile")).ToArray(),
         "sketches",profiles.OfType<SketchProfile>().Select(p=>ObjectInfo(p,"sketch")).ToArray(),
         "nodes",Document3D.GetNodes3D(d).Select(n=>ObjectInfo(n,"node")).ToArray(),
@@ -862,6 +863,7 @@ namespace TflexCodexBridge {
       bool testPlateBore=false;
       double newTestBoreDiameter=0;
       Dictionary<string,object> testBoreEvidence=null;
+      Func<ModelObject,Dictionary<string,object>> measureConsumedStock=null,measureConsumedCutter=null;
       Projection endLinearView=null,sectionLinearView=null;
       ProjectionOutline endLinearOutline=null,sectionLinearOutline=null;
       TFlex.Model.Model2D.LinearDimension endLinearDimension=null;
@@ -1030,12 +1032,23 @@ namespace TflexCodexBridge {
         if(!(oldDiameter>0&&oldDiameter<40&&newTestBoreDiameter>0&&newTestBoreDiameter<40)||
           Math.Abs(newTestBoreDiameter-oldDiameter)<=TestBushingTolerance)
           throw new ArgumentException("The test bore diameter must be below 40 mm and differ from the current diameter by more than 0.001 mm");
+        var stockEvidence=MeasureTestBoreOperand(d,testBore,testBoreStock,true,testPlateBore,40,20);
+        var cutterEvidence=MeasureTestBoreOperand(d,testBore,testBoreTool,false,false,oldDiameter,22);
         testBoreEvidence=D("diameter_before_mm",oldDiameter,"diameter_requested_mm",newTestBoreDiameter,
-          "stock_shape",testPlateBore?"plate":"bushing",
-          "stock",testPlateBore?MeasureTestPlateSolid(d,testBoreStock,0):MeasureTestBushingSolid(d,testBoreStock,40,20,0),
-          "cutter_before",MeasureTestBushingSolid(d,testBoreTool,oldDiameter,22,0),
+          "stock_shape",testPlateBore?"plate":"bushing","stock",stockEvidence,"cutter_before",cutterEvidence,
           "before",testPlateBore?MeasureTestPlateSolid(d,testBore,oldDiameter):MeasureTestBushingSolid(d,testBore,40,20,oldDiameter));
         row["test_bore_evidence"]=testBoreEvidence;
+        if(S(stockEvidence,"result_kind")=="consumed_primitive_parameters")
+          measureConsumedStock=selected=>ReadTestBoreOperandParameters(testBore,(Operation)selected,true,testPlateBore,40,20);
+        if(S(cutterEvidence,"result_kind")=="consumed_primitive_parameters") {
+          measureConsumedCutter=selected=>ReadTestBoreOperandParameters(testBore,(Operation)selected,false,false,oldDiameter,22);
+          // Reuse the checked native parameters for generic preflight only for the exact cutter reference.
+          initialInputs.Remove(toolMeasurement);
+          inputCache[GeometrySafety.ReferenceKey(toolReference)]=cutterEvidence;
+          toolMeasurement=measureInput(toolReference,"tool");
+          initialInputs.Add(toolMeasurement);
+          scoped["tool"]=D("before",toolMeasurement);
+        }
       }
       if(operation=="boolean"&&args.ContainsKey("tool_refs")) {
         var measuredTools=new List<object>();foreach(Dictionary<string,object> reference in (IEnumerable)args["tool_refs"])measuredTools.Add(measureInput(reference,"tool"));initialInputs.AddRange(measuredTools);
@@ -1288,14 +1301,18 @@ namespace TflexCodexBridge {
           if(rollbackTransaction!=null)throw new InvalidOperationException("NATIVE_TRANSACTION_ALREADY_RUNNING");
           rollbackTransaction=transaction;
           foreach(var reference in GeometrySafety.InputReferences(args)) {
-            rollbackBindings.Add(new RollbackBinding {Reference=new Dictionary<string,object>(reference),Object=Resolve(reference),Measure=true,ThreadedBore=threadedBore});
+            var binding=new RollbackBinding {Reference=new Dictionary<string,object>(reference),Object=Resolve(reference),Measure=true,ThreadedBore=threadedBore};
+            if(measureConsumedCutter!=null&&binding.Object.ObjectId.Equals(testBoreTool.ObjectId))
+              binding.MeasureConsumedBoreOperand=measureConsumedCutter;
+            rollbackBindings.Add(binding);
             if(S(reference,"kind")=="face"||S(reference,"kind")=="edge"){
               var ownerReference=GeometrySafety.OwnerReference(reference);
               rollbackBindings.Add(new RollbackBinding {Reference=ownerReference,Object=Resolve(ownerReference),Measure=true});
             }
           }
           if(testBoreStock!=null)
-            rollbackBindings.Add(new RollbackBinding {Reference=Ref(testBoreStock,"operation"),Object=testBoreStock,Measure=true});
+            rollbackBindings.Add(new RollbackBinding {Reference=Ref(testBoreStock,"operation"),Object=testBoreStock,Measure=true,
+              MeasureConsumedBoreOperand=measureConsumedStock});
           if(pocketDepth!=null)
             rollbackBindings.Add(new RollbackBinding {Reference=Ref(pocketDepth.Stock,"operation"),Object=pocketDepth.Stock,Measure=true});
           if(linearBoreArray!=null) {
@@ -1951,7 +1968,8 @@ namespace TflexCodexBridge {
           var reference=rebind?RollbackProof.Rebind(binding.Reference,transaction,revisions[d]):new Dictionary<string,object>(binding.Reference);
           var selected=Resolve(reference);
           RollbackProof.RequireSameObject(binding.Object,selected); // ID reuse is not restoration.
-          if(binding.Measure)inputs.Add(binding.ThreadedBore==null?MeasureSelected(d,selected,reference,"rollback_input"):ThreadedBoreInput(binding.ThreadedBore,selected));
+          if(binding.MeasureConsumedBoreOperand!=null)inputs.Add(binding.MeasureConsumedBoreOperand(selected));
+          else if(binding.Measure)inputs.Add(binding.ThreadedBore==null?MeasureSelected(d,selected,reference,"rollback_input"):ThreadedBoreInput(binding.ThreadedBore,selected));
           else if(selected is Node3D)contextPoints.Add(MeasureSelected(d,selected,reference,"rollback_context_point"));
         }
         // TFlexAPI.xml: Document.GetPages. TFlexAPI3D.xml: Document3D.GetProjections.
@@ -2004,8 +2022,9 @@ namespace TflexCodexBridge {
         throw new ArgumentException("The test plate must consist of the existing hole Boolean and its hidden block and cylinder operands");
       return stock;
     }
-    Dictionary<string,object> MeasureTestPlateSolid(Document document,Operation operation,double boreDiameter) {
-      var measurement=MeasureSelected(document,operation,Ref(operation,"operation"),"test_plate");
+    Dictionary<string,object> MeasureTestPlateSolid(Document document,Operation operation,double boreDiameter,
+      Dictionary<string,object> measurement=null) {
+      if(measurement==null)measurement=MeasureSelected(document,operation,Ref(operation,"operation"),"test_plate");
       double expectedVolume=(1600-Math.PI*boreDiameter*boreDiameter/4)*20;
       measurement["expected_volume_mm3"]=expectedVolume;
       bool valid=(bool)measurement["valid"]&&Convert.ToInt32(measurement["body_count"])==1&&
@@ -2033,8 +2052,9 @@ namespace TflexCodexBridge {
         Math.Abs(min[i]+limits[i])<=TestBushingTolerance&&Math.Abs(max[i]-limits[i])<=TestBushingTolerance);
     }
 
-    Dictionary<string,object> MeasureTestBushingSolid(Document document,Operation operation,double diameter,double height,double boreDiameter) {
-      var measurement=MeasureSelected(document,operation,Ref(operation,"operation"),"test_bushing");
+    Dictionary<string,object> MeasureTestBushingSolid(Document document,Operation operation,double diameter,double height,double boreDiameter,
+      Dictionary<string,object> measurement=null) {
+      if(measurement==null)measurement=MeasureSelected(document,operation,Ref(operation,"operation"),"test_bushing");
       double expectedVolume=Math.PI/4*(diameter*diameter-boreDiameter*boreDiameter)*height;
       measurement["expected_volume_mm3"]=expectedVolume;
       bool valid=(bool)measurement["valid"]&&Convert.ToInt32(measurement["body_count"])==1&&
@@ -2061,12 +2081,50 @@ namespace TflexCodexBridge {
       return measurement;
     }
 
+    Dictionary<string,object> MeasureTestBoreOperand(Document document,BooleanOperation bore,Operation operand,bool stock,
+      bool plate,double width,double height) {
+      var measurement=MeasureSelected(document,operand,Ref(operand,"operation"),plate?"test_plate":"test_bushing");
+      // Consumed primitives can lack their own BRep after opening GRB. Verify their native
+      // parameters and operand link, and still require the live terminal Boolean BRep.
+      if(S(measurement,"result_kind")=="empty"&&!GeometrySafety.HasDiagnostics(measurement))
+        return ReadTestBoreOperandParameters(bore,operand,stock,plate,width,height);
+      return plate?MeasureTestPlateSolid(document,operand,0,measurement):MeasureTestBushingSolid(document,operand,width,height,0,measurement);
+    }
+
+    // TFlexAPI3D.xml: BooleanOperation.FirstOperands/SecondOperands and Operand.Operation;
+    // Cylinder.Diameter/Height, Block.XSize/YSize/ZSize and Primitive.Symmetry.
+    static Dictionary<string,object> ReadTestBoreOperandParameters(BooleanOperation bore,Operation operand,bool stock,
+      bool plate,double width,double height) {
+      var operands=stock?bore.FirstOperands:bore.SecondOperands;
+      var primitive=operand as Primitive;
+      bool symmetric=primitive!=null&&primitive.Symmetry;
+      var cylinder=operand as Cylinder;
+      var block=operand as Block;
+      var dimensions=plate&&block!=null?new[]{block.XSize.Value,block.YSize.Value,block.ZSize.Value}:
+        !plate&&cylinder!=null?new[]{cylinder.Diameter.Value,cylinder.Height.Value}:new double[0];
+      var expected=plate?new[]{width,width,height/2}:new[]{width,height/2};
+      bool valid=!operand.TopLevel&&symmetric&&operands.Count==1&&operands[0].Operation!=null&&
+        operands[0].Operation.ObjectId.Equals(operand.ObjectId)&&!operands[0].KeepVisible&&
+        dimensions.Length==expected.Length&&expected.Select((value,index)=>Math.Abs(value-dimensions[index])<=TestBushingTolerance).All(match=>match);
+      var evidence=D("result_kind","consumed_primitive_parameters","object_id",operand.ObjectId.ToString(),
+        "operand_of",bore.ObjectId.ToString(),"operand_role",stock?"stock":"cutter","primitive_type",operand.GetType().Name,
+        "symmetry",symmetric,"parameters_mm",dimensions,"expected_parameters_mm",expected,"valid",valid,
+        "expected_volume_mm3",plate?width*width*height:Math.PI*width*width*height/4);
+      if(!valid) {
+        var error=new InvalidOperationException(plate?"TEST_PLATE_GEOMETRY_MISMATCH":"TEST_BUSHING_GEOMETRY_MISMATCH");
+        error.Data[plate?"test_plate_measurement":"test_bushing_measurement"]=evidence;
+        throw error;
+      }
+      return evidence;
+    }
+
     void VerifyTestBoreResize(Document document,BooleanOperation bore,Operation stock,Cylinder cutter,bool plate,double diameter,
       Dictionary<string,object> evidence,string phase) {
       if(!(plate?RequireTestPlateStock(document,bore,cutter):(Operation)RequireTestBushingStock(document,bore,cutter)).ObjectId.Equals(stock.ObjectId))
         throw new InvalidOperationException("TEST_BUSHING_STOCK_CHANGED");
-      evidence["cutter_"+phase]=MeasureTestBushingSolid(document,cutter,diameter,22,0);
-      if(plate)evidence["stock_"+phase]=MeasureTestPlateSolid(document,stock,0);
+      evidence["cutter_"+phase]=MeasureTestBoreOperand(document,bore,cutter,false,false,diameter,22);
+      if(plate||S((Dictionary<string,object>)evidence["stock"],"result_kind")=="consumed_primitive_parameters")
+        evidence["stock_"+phase]=MeasureTestBoreOperand(document,bore,stock,true,plate,40,20);
       evidence[phase]=plate?MeasureTestPlateSolid(document,bore,diameter):MeasureTestBushingSolid(document,bore,40,20,diameter);
     }
 
@@ -3364,6 +3422,7 @@ if(id=="extrude_curve_surface") {
         return source;
       }
       if(id=="create_block"){var o=new Block(d);o.Name=name;o.Cube=false;o.Symmetry=true;o.XSize=Positive(a,"x_mm");o.YSize=Positive(a,"y_mm");o.ZSize=Positive(a,"z_mm")/2;Place(o,center,"Z");return o;}
+      if(id=="create_cylinder" && (DatumFaceKeys.Any(a.ContainsKey)||a.ContainsKey("datum_offsets_mm"))) return CreateDatumCylinder(d,a,name);
       if(id=="create_cylinder")return Cylinder(d,Positive(a,"diameter_mm"),Positive(a,"height_mm"),center,axis,name);
       if(id=="extrude"){var p=Resolve(Obj(a,"profile_ref")) as AreaProfile;if(p==null)throw new ArgumentException("AreaProfile required");var o=new ThickenExtrusion(d);o.Name=name;o.Thickness1=0;o.LengthType=ThickenExtrusion.LengthValue.ValueNo;o.ForwardLength=Positive(a,"depth_mm");o.Profile.Add(p.Geometry.SheetContour);if(a.ContainsKey("start_mm"))Place(o,new[]{0.0,0.0,Convert.ToDouble(a["start_mm"])},"Z");return o;}
       if(id=="boolean"||id=="hole") {

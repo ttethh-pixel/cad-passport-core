@@ -56,6 +56,7 @@
     <Compile Include="Engineering.DrawingViewScale.cs" />
     <Compile Include="Engineering.DrawingDiameterPlacement.cs" />
     <Compile Include="Engineering.ScaledDrawingReflow.cs" />
+    <Compile Include="Engineering.BoreDatums.cs" />
     <Compile Include="Engineering.PocketDepth.cs" />
     <Compile Include="Engineering.TowerSlot.cs" />
     <Compile Include="Engineering.ThreadedBore.cs" />

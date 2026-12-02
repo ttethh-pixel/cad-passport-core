@@ -318,6 +318,7 @@ async function connect(pid){
     connection.testResizePlateBoreCandidate=result.test_resize_plate_bore_candidate===true;
     connection.towerSlotCandidate=result.tower_slot_candidate===true;
     connection.testResizePocketDepthCandidate=result.test_resize_pocket_depth_candidate===true;
+    connection.plateBoreDatumsCandidate=result.plate_bore_datums_candidate===true;
     connection.testMovePlateBoreCandidate=result.test_move_plate_bore_candidate===true;
     connection.sheetMetalCandidate=result.sheet_metal_candidate===true;
     connection.stepExchangeCandidate=result.step_exchange_candidate===true;
@@ -526,6 +527,9 @@ async function run(args,{verifiedSectionChamfer=false}={}){
     throw Error('BRIDGE_UPDATE_REQUIRED: installed bridge does not support changing an existing bore array');
   if(args.id==='drill_side_blind_bore'&&!connection?.drillSideBlindBoreCandidate)
     throw Error('BRIDGE_UPDATE_REQUIRED: installed bridge does not support side blind bores');
+  if(((args.id==='create_cylinder' && values.datum_offsets_mm) || (args.id==='test_move_plate_bore' && values.require_stock_datums)) &&
+      (process.env.TFLEX_RESEARCH_MODE!=='1'||!connection?.plateBoreDatumsCandidate))
+    throw Error('DATUM_BORE_REQUIRES_RESEARCH_MODE_AND_UPDATED_BRIDGE');
   if(args.id==='test_move_plate_bore'&&!connection?.testMovePlateBoreCandidate)
     throw Error('BRIDGE_UPDATE_REQUIRED: installed bridge does not support existing bore moves');
   if(args.id==='test_resize_tower_slot'&&(process.env.TFLEX_RESEARCH_MODE!=='1'||!connection?.towerSlotCandidate))

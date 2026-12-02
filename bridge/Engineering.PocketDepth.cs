@@ -19,6 +19,7 @@ namespace TflexCodexBridge {
       public int SelectedBore = -1;
       public double[] MovedBoreBounds;
       public double[] MoveDelta;
+      public BoreDatums Datums;
       public string EvidenceKey { get { return SelectedBore < 0 ? "pocket_depth_evidence" : "bore_move_evidence"; } }
       public Block Stock;
       public string[] OperationIds;
@@ -125,6 +126,12 @@ namespace TflexCodexBridge {
         if (!PocketDepthFitsXY(edit.MovedBoreBounds,stock) || PocketDepthOverlapsXY(edit.MovedBoreBounds,pocket) ||
           edit.BoreBounds.Where((_,index)=>index!=edit.SelectedBore).Any(other=>PocketDepthOverlapsXY(edit.MovedBoreBounds,other)))
           throw new InvalidOperationException("BORE_MOVE_DESTINATION_OUTSIDE_OR_OVERLAPPING");
+        edit.Datums=ReadBoreDatums((Cylinder)cutter);
+        if (edit.Datums!=null && !edit.Datums.Stock.ObjectId.Equals(edit.Stock.ObjectId))
+          throw new InvalidOperationException("DATUM_BORE_FOREIGN_STOCK");
+        if (edit.Datums==null && args.ContainsKey("require_stock_datums") && Object.Equals(args["require_stock_datums"],true))
+          throw new InvalidOperationException("DATUM_BORE_NATIVE_LINKS_REQUIRED");
+        if (edit.Datums!=null) evidence["datum_binding_before"]=edit.Datums.Facts();
         evidence["center_before_xy_mm"]=center;
         evidence["requested_center_xy_mm"]=requestedCenter;
         evidence["translation_mm"]=edit.MoveDelta;
@@ -139,7 +146,9 @@ namespace TflexCodexBridge {
     // The caller owns the dispatcher-thread document change block and its journal and rollback.
     Operation ApplyPlateCutEdit(PocketDepthEdit edit, Dictionary<string,object> row) {
       if (edit.SelectedBore >= 0) {
-        Place(edit.SelectedTool,edit.MoveDelta,"Z");
+        if (edit.Datums==null) Place(edit.SelectedTool,edit.MoveDelta,"Z");
+        else for (int axis=0;axis<2;axis++)
+          edit.Datums.Planes[axis].Offset=new Parameter((edit.Datums.Offsets[axis]+edit.MoveDelta[axis])*edit.Datums.Signs[axis]);
       } else {
         var cutter = edit.Pocket;
         var oldBounds = edit.CutterBounds;
@@ -173,6 +182,15 @@ namespace TflexCodexBridge {
         if (!PocketDepthSame(moved,edit.MovedBoreBounds) ||
           !PocketDepthNear(((Cylinder)edit.SelectedTool).Diameter.Value,edit.BoreDiameters[edit.SelectedBore]))
           throw new InvalidOperationException("BORE_MOVE_CUTTER_BOUNDS_MISMATCH");
+        if (edit.Datums!=null) {
+          var updated=ReadBoreDatums((Cylinder)edit.SelectedTool);
+          if (updated==null || !updated.Stock.ObjectId.Equals(edit.Stock.ObjectId) ||
+              !updated.FaceIds.SequenceEqual(edit.Datums.FaceIds) ||
+              !updated.Planes.Select(p=>p.ObjectId).SequenceEqual(edit.Datums.Planes.Select(p=>p.ObjectId)) ||
+              !PocketDepthSame(updated.Offsets,edit.Datums.Offsets.Zip(edit.MoveDelta,(v,d)=>v+d).ToArray()))
+            throw new InvalidOperationException("DATUM_BORE_LINKS_CHANGED");
+          evidence["datum_binding"]=updated.Facts();
+        }
         VerifyFormerBoreCenter(edit,evidence);
       }
       evidence[committed ? "after_commit" : "before_commit"] = PocketDepthMeasureResult(edit,edit.NewFloor,
