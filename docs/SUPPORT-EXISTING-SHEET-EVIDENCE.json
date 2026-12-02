@@ -285,6 +285,47 @@
     },
     "qwen": {
       "model": "qwen2.5-coder:latest",
+      "status": "succeeded",
+      "bridge_sha256": "121b9b1d91b00966e75b76ad98ca460e6434dd8cabc8ffc7601b99117cd1b8cf",
+      "approval": "Reduced model call proposes only the requested depth; UI approves the specific native edit",
+      "approved_operation_uuid": "bb26ce86-51ca-47d3-8df7-61ba3f963dab",
+      "completed_seconds": 1.937,
+      "saved_seconds": 2.172,
+      "provider_requests": 1,
+      "prompt_tokens": 235,
+      "completion_tokens": 34,
+      "save_route": "owned_harness_after_chat",
+      "saved_sha256": "34925c7ecbdb21028d7e4ff471977a7edf9b61811dd597f30b0599e5f807845c",
+      "reopened_views": [
+        [
+          "0x77000001",
+          "base-view",
+          "end_view",
+          1
+        ],
+        [
+          "0x77000002",
+          "section-primary",
+          "section",
+          1
+        ],
+        [
+          "0x77000003",
+          "second-cut",
+          "section",
+          1
+        ]
+      ],
+      "associative_dimension_count": 17,
+      "dimension_depth_mm": 25,
+      "depth_dimension_id": "0x400000B",
+      "horizontal_floor_faces_at_z75": 2,
+      "nonlinear_overlap_count": 0,
+      "same_native_view_and_outline_ids": true,
+      "test_document_closed": true
+    },
+    "qwen_prior_context_limited": {
+      "model": "qwen2.5-coder:latest",
       "status": "stopped_after_context_length_clarification",
       "first_attempt_seconds": 28.421,
       "compact_attempt_seconds": 7.781,

@@ -22,6 +22,41 @@ class CompactApiResultTests(unittest.TestCase):
         self.assertEqual(json.loads(tool_payload(result, compact=True, name='tflex_get_context')), data)
 
 
+class CompactSlotEditTests(unittest.TestCase):
+    def test_rejects_model_depth_different_from_the_requested_absolute_depth(self):
+        from backend import ApiAgent
+        from unittest.mock import Mock, patch
+
+        document = {'document_id': 'own', 'revision': 4}
+        native_ref = {'document_id': 'own', 'revision': 4, 'kind': 'operation'}
+        def succeeded(**data):
+            return {'structuredContent': {'status': 'succeeded', **data}}
+
+        mcp = Mock(application_id='test-instance', mode_instructions='', document=document)
+        mcp.call.side_effect = [
+            succeeded(document=document, tower_slot_research_editing={
+                'target_ref': {**native_ref, 'id': 10}, 'tool_ref': {**native_ref, 'id': 11},
+                'update_existing_drawing': True}),
+            succeeded(context={'document': document}, measurement={'min_mm': [0, 0, 70]}),
+            succeeded(context={'document': document}, measurement={'max_mm': [0, 0, 100]}),
+        ]
+        approval = Mock()
+        agent = ApiAgent({'url': 'http://127.0.0.1:11434/v1', 'model': 'qwen2.5-coder',
+                          'mcp_mode': 'Codemode'}, approval, Mock(), mcp=mcp)
+        agent.request_completion = Mock(return_value=('api-1', {'tool_calls': [
+            {'id': 'call-1', 'function': {'name': 'edit_tower_slot_depth', 'arguments': '{"depth_mm": 24}'}},
+        ]}))
+        with patch.dict(os.environ, {'TFLEX_RESEARCH_MODE': '1'}):
+            self.assertIsNone(agent.try_slot_edit('Уменьши глубину паза на 25 мм и обнови лист.', threading.Event()))
+            mcp.call.assert_not_called()
+            with self.assertRaisesRegex(RuntimeError, 'Геометрия не изменена'):
+                agent.try_slot_edit('Уменьши глубину паза до 25 мм и обнови лист.', threading.Event())
+        approval.assert_not_called()
+        self.assertEqual([call.args[1]['name'] for call in mcp.call.call_args_list],
+                         ['tflex_get_context', 'tflex_measure', 'tflex_measure'])
+        self.assertEqual(agent.request_completion.call_count, 2)
+
+
 class PassportProgressTests(unittest.TestCase):
     def test_saved_passport_without_geometry_completes(self):
         text = ('Разбери приложенный чертёж опоры. Сохрани перечень в текущую ревизию паспорта. '

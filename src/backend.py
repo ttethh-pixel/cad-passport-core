@@ -14,7 +14,8 @@ from runtime_executables import installed_node, resolve_node_executable
 
 from uuid import uuid4
 
-from api_tool_profiles import COMPACT_SYSTEM, PASSPORT_SYSTEM, completion_tools, use_compact_api_profile
+from api_tool_profiles import (COMPACT_SYSTEM, PASSPORT_SYSTEM, SLOT_EDIT_DEFINITION, SLOT_EDIT_ID,
+    SLOT_EDIT_REQUEST, SLOT_EDIT_SYSTEM, SLOT_EDIT_TOOL, completion_tools, use_compact_api_profile)
 from plate_build import (PLATE_RETRY, PLATE_SYSTEM, PLATE_TOOL, execute_plate, matches_plate_arguments,
                          parse_plate_prompt, plate_tool_definition)
 
@@ -295,6 +296,120 @@ class ApiAgent:
         self.emit(event('message_completed',item_id=item_id,text=summary))
         return item_id,summary
 
+    def try_slot_edit(self, prompt, cancelled):
+        from progress import event, safe, tool_failure
+
+        requested = SLOT_EDIT_REQUEST.fullmatch(prompt)
+        if not requested or self.settings.get('mcp_mode') != 'Codemode' or os.environ.get('TFLEX_RESEARCH_MODE') != '1':
+            return None
+        depth = float(requested['depth'].replace(',', '.'))
+        if not 0 < depth < float('inf') or cancelled.is_set():
+            return None
+
+        def call(name, args):
+            return self.mcp.call('tools/call', {'name': name, 'arguments': args})
+
+        context_result = call('tflex_get_context', {})
+        context = context_result.get('structuredContent') or {}
+        candidate = context.get('tower_slot_research_editing') or {}
+        document = context.get('document') or {}
+        if (context_result.get('isError') or context.get('status') != 'succeeded'
+                or not candidate.get('update_existing_drawing')):
+            return None
+        measurement_result = call('tflex_measure', {'target_ref': candidate['tool_ref']})
+        measured = measurement_result.get('structuredContent') or {}
+        floor = measured.get('measurement', {}).get('min_mm')
+        if (measurement_result.get('isError') or measured.get('status') != 'succeeded'
+                or measured.get('context', {}).get('document') != document
+                or not isinstance(floor, list) or len(floor) != 3):
+            return None
+
+        if requested['verb'].casefold() != 'измени':
+            model_result = call('tflex_measure', {})
+            model = model_result.get('structuredContent') or {}
+            top = model.get('measurement', {}).get('max_mm')
+            if (model_result.get('isError') or model.get('status') != 'succeeded'
+                    or model.get('context', {}).get('document') != document
+                    or not isinstance(top, list) or len(top) != 3):
+                return None
+            current_depth = top[2] - floor[2]
+            shrinking = requested['verb'].casefold() == 'уменьши'
+            if (depth >= current_depth if shrinking else depth <= current_depth):
+                raise RuntimeError(f'Сейчас глубина паза {current_depth:g} мм. Новая глубина противоречит направлению правки.')
+
+        messages = [{'role': 'system', 'content': SLOT_EDIT_SYSTEM}, {'role': 'user', 'content': prompt}]
+        for _ in range(2):
+            item_id, message = self.request_completion(messages, [SLOT_EDIT_DEFINITION], cancelled)
+            calls = message.get('tool_calls') or []
+            if len(calls) == 1 and calls[0].get('id') and calls[0].get('function', {}).get('name') == SLOT_EDIT_TOOL:
+                try:
+                    arguments = json.loads(calls[0]['function']['arguments'])
+                except (KeyError, TypeError, ValueError):
+                    arguments = None
+                if (isinstance(arguments, dict) and set(arguments) == {'depth_mm'}
+                        and type(arguments['depth_mm']) in (int, float) and arguments['depth_mm'] == depth):
+                    break
+            messages.append({'role': 'user', 'content': 'Передай только глубину из запроса вызовом инструмента.'})
+        else:
+            raise RuntimeError('Модель не передала запрошенную глубину паза. Геометрия не изменена.')
+
+        if cancelled.is_set() or self.mcp.document != document:
+            raise RuntimeError('Сеанс или ревизия детали изменились до правки паза.')
+        request = {'id': SLOT_EDIT_ID, 'operation_id': str(uuid4()),
+                   'document_id': document['document_id'], 'expected_revision': document['revision'],
+                   'args': {'target_ref': candidate['target_ref'], 'tool_ref': candidate['tool_ref'],
+                            'expected_floor_z_mm': floor[2], 'depth_mm': depth, 'update_existing_drawing': True}}
+        if not self.approve('tflex_run', request) or cancelled.is_set():
+            raise RuntimeError('Правка паза остановлена до вызова CAD.')
+
+        identifier, label = request['operation_id'], 'Изменяю глубину паза и обновляю существующий лист'
+        technical = {'tool': 'tflex_run', 'arguments': safe(request)}
+        self.emit(event('stage_started', operation_id=identifier, text=label, technical=technical))
+        try:
+            result = call('tflex_run', request)
+        except Exception:
+            self.emit(event('stage_completed', operation_id=identifier, text=label, success=False, technical=technical))
+            raise RuntimeError('Исход правки неизвестен. Проверьте UUID '+identifier+' в журнале MCP.') from None
+        data = result.get('structuredContent') or {}
+        evidence = data.get('tower_slot_drawing_evidence') or {}
+        ok = (not result.get('isError') and data.get('status') == 'succeeded'
+              and evidence.get('after_commit_verified') is True and evidence.get('depth_mm') == depth)
+        self.emit(event('stage_completed', operation_id=identifier, text=label, success=ok,
+                        technical={**technical, 'status': data.get('status'),
+                                   'error': safe(tool_failure(result)) if not ok else None}))
+        if not ok:
+            raise RuntimeError(str(tool_failure(result) or 'Мост не подтвердил правку и привязки.')+' UUID '+identifier+'.')
+        review_tool = 'tflex_inspect_flange_dimension_layout'
+        review_id, review_label = str(uuid4()), 'Проверяю размер паза и привязки на листе'
+        self.emit(event('stage_started', operation_id=review_id, text=review_label, technical={'tool': review_tool}))
+        try:
+            inspection = call(review_tool, {'include_contours': True, 'include_rendered_annotations': True})
+            layout = inspection.get('structuredContent') or {}
+            dimensions = layout.get('dimensions', [])
+            slot = next((item for item in dimensions if item['object_id'] == evidence['depth_dimension_id']), {})
+            ink = layout.get('rendered_annotation_ink') or {}
+            verified = (not inspection.get('isError') and layout.get('status') == 'succeeded'
+                        and layout.get('document_id') == document['document_id']
+                        and layout.get('revision_read_end') == (self.mcp.document or {}).get('revision')
+                        and layout.get('page_name') == evidence['page_name']
+                        and len(layout.get('views', [])) == evidence['view_count']
+                        and len(dimensions) == evidence['dimension_count']
+                        and all(item.get('linked_outline_ids') for item in dimensions)
+                        and slot.get('value') == depth and ink.get('status') == 'checked')
+        except Exception:
+            verified = False
+        self.emit(event('stage_completed', operation_id=review_id, text=review_label, success=verified,
+                        technical={'tool': review_tool}))
+        if not verified:
+            raise RuntimeError('Правка применена, но итоговый лист не подтверждён. Проверьте UUID '+identifier+'.')
+
+        summary = (f'Глубина паза {depth:g} мм. Обновлён тот же лист, сохранены '
+                   f'виды ({evidence["view_count"]}) и привязки размеров ({evidence["dimension_count"]}).')
+        self.messages.append({'role': 'assistant', 'content': summary})
+        self.log('Модель', summary)
+        self.emit(event('message_completed', item_id=item_id, text=summary))
+        return item_id, summary
+
     def run(self, prompt, images, cancelled, *, source_images=None, plate_prompt=None):
         from progress import PASSPORT_SAVE, event, stage_label, safe, tool_failure
         if not self.mcp:
@@ -313,7 +428,11 @@ class ApiAgent:
         if (self.compact_tools and not attachments and not images
                 and getattr(self.mcp,'passport_only',False) is not True
                 and getattr(self.mcp,'save_only',False) is not True):
-            spec = parse_plate_prompt(plate_prompt if plate_prompt is not None else prompt)
+            original_prompt = plate_prompt if plate_prompt is not None else prompt
+            edited = self.try_slot_edit(original_prompt, cancelled)
+            if edited:
+                return edited
+            spec = parse_plate_prompt(original_prompt)
             if spec:
                 return self.run_plate(spec,parts,cancelled)
         passport_only = getattr(self.mcp,'passport_only',False) is True

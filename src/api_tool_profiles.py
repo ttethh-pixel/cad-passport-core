@@ -29,6 +29,30 @@ tflex_operation_reconcile. Не повторяй операцию с новым 
 если пользователь не разрешил допущения. Для выбора открытого документа закончи
 запросом с меткой [ВЫБОР_ДОКУМЕНТА]. После выполнения дай итог без вопроса."""
 
+SLOT_EDIT_SYSTEM = (
+    'Вызови инструмент edit_tower_slot_depth ровно один раз. '
+    'Передай в depth_mm запрошенную новую глубину паза в миллиметрах.'
+)
+SLOT_EDIT_ID = 'test_resize_tower_slot'
+SLOT_EDIT_TOOL = 'edit_tower_slot_depth'
+SLOT_EDIT_DEFINITION = {
+    'type': 'function',
+    'function': {
+        'name': SLOT_EDIT_TOOL,
+        'description': 'Задать новую глубину верхнего паза и обновить существующий лист.',
+        'parameters': {'type': 'object', 'additionalProperties': False,
+                       'properties': {'depth_mm': {'type': 'number', 'exclusiveMinimum': 0}},
+                       'required': ['depth_mm']},
+    },
+}
+SLOT_EDIT_REQUEST = re.compile(
+    r'\s*(?P<verb>измени|уменьши|увеличь) глубину (?:(?:верхнего|поперечного) )?паза(?: на стойке)?'
+    r' до (?P<depth>\d+(?:[.,]\d+)?)\s*мм'
+    r'\s*,?\s+и\s+(?:обнови|перестрой|пересчитай) '
+    r'(?:(?:тот|этот) же |существующий |текущий )?(?:лист|черт[её]ж)[.!]?\s*', re.I,
+)
+
+
 PASSPORT_SYSTEM = """Задача — прочитать чертёж и сохранить следующую ревизию существующего паспорта.
 Сопоставь размеры с видами и элементами. Подтверждённые значения отмечай confirmed, однозначные
 вычисления — derived с формулой. При нехватке данных оставь ambiguous и поясни причину.
