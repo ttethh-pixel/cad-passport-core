@@ -201,7 +201,7 @@ namespace TflexCodexBridge {
       if(action=="measure")return D("status","succeeded","context",Context(),"measurement",Measure(Require(),Obj(a,"target_ref")));
       if(action=="faces")return Faces(Obj(a,"target_ref"),a.ContainsKey("include_bore_evidence")&&Object.Equals(a["include_bore_evidence"],true),
         a.ContainsKey("include_channel_evidence")&&Object.Equals(a["include_channel_evidence"],true));
-      if(action=="edges")return Edges(Obj(a,"target_ref"));
+      if(action=="edges")return Edges(Obj(a,"target_ref"),Object.Equals(a.ContainsKey("include_curve_evidence")?a["include_curve_evidence"]:null,true));
       if(action=="operation_status") {
         Dictionary<string,object> row;return journal.TryGetValue(S(a,"operation_id"),out row)?row:D("status","not_found");
       }
@@ -360,10 +360,21 @@ namespace TflexCodexBridge {
     Dictionary<string,object> ObjectInfo(ModelObject o,string kind=null) {
       return D("name",o.Name,"type",o.GetType().Name,"ref",Ref(o,kind??ReferenceKind(o)));
     }
+    Dictionary<string,object> ContextOperationInfo(Operation operation) {
+      var info=DatumOperationInfo(operation);
+      var loft=operation as LoftOperation;
+      if(loft!=null) {
+        info["loft_section_count"]=loft.CountSections();
+        info["loft_tolerance"]=loft.Tolerance.Value;
+        info["loft_simplify"]=loft.Simplify;
+        info["loft_faces"]=loft.Faces.ToString();
+      }
+      return info;
+    }
     Dictionary<string,object> Context() {
       var d=Require();var ops=Document3D.GetOperations(d);var profiles=Document3D.GetProfiles(d);
       return D("status","succeeded","instance_id",Instance,"document",DocInfo(d),
-        "operations",ops.Select(o=>DatumOperationInfo(o)).ToArray(),
+        "operations",ops.Select(ContextOperationInfo).ToArray(),
         "profiles",profiles.Select(p=>ObjectInfo(p,"profile")).ToArray(),
         "sketches",profiles.OfType<SketchProfile>().Select(p=>ObjectInfo(p,"sketch")).ToArray(),
         "nodes",Document3D.GetNodes3D(d).Select(n=>ObjectInfo(n,"node")).ToArray(),
@@ -824,10 +835,51 @@ namespace TflexCodexBridge {
       info["countersink_signed_diameters_mm"]=orientations[0]?new[]{narrow*2000,rx*2000}:new[]{rx*2000,narrow*2000};
       info["countersink_angle_deg"]=angle*2;
     }
-    Dictionary<string,object> Edges(Dictionary<string,object> r) {
-      var source=Resolve(r) as Operation;if(source==null)throw new ArgumentException("Operation required");var result=new List<object>();int bi=0;
-      foreach(ModelBody b in source.Geometry.Solid){int ei=0;foreach(ModelEdge edge in b.Edges){var rr=Ref(source,"edge");rr["body_index"]=bi;rr["edge_index"]=ei++;var box=edge.FindBoundBox();result.Add(D("ref",rr,"min_mm",new[]{box.Minimum.X*1000,box.Minimum.Y*1000,box.Minimum.Z*1000},"max_mm",new[]{box.Maximum.X*1000,box.Maximum.Y*1000,box.Maximum.Z*1000}));}bi++;}
+    Dictionary<string,object> Edges(Dictionary<string,object> r,bool includeCurveEvidence=false) {
+      var source=Resolve(r) as Operation;
+      if(source==null)throw new ArgumentException("Operation required");
+      var result=new List<object>();
+      int bi=0;
+      foreach(ModelBody body in source.Geometry.Solid) {
+        int ei=0;
+        foreach(ModelEdge edge in body.Edges) {
+          var edgeRef=Ref(source,"edge");
+          edgeRef["body_index"]=bi;
+          edgeRef["edge_index"]=ei++;
+          var box=edge.FindBoundBox();
+          var info=D("ref",edgeRef,"min_mm",new[]{box.Minimum.X*1000,box.Minimum.Y*1000,box.Minimum.Z*1000},
+            "max_mm",new[]{box.Maximum.X*1000,box.Maximum.Y*1000,box.Maximum.Z*1000});
+          if(includeCurveEvidence) {
+            if(result.Count>=128)throw new InvalidOperationException("EDGE_CURVE_EVIDENCE_LIMIT");
+            AddEdgeCurveEvidence(info,edge);
+          }
+          result.Add(info);
+        }
+        bi++;
+      }
       return D("status","succeeded","edges",result);
+    }
+
+    static void AddEdgeCurveEvidence(Dictionary<string,object> info,ModelEdge edge) {
+      // TFlexAPI3D.xml: ModelEdge.Curve, ModelEdge.Interval, BaseCurve.Eval,
+      // BaseCircleCurve.Radius and BaseCircleCurve.Center.
+      var curve=edge.Curve;
+      var interval=edge.Interval;
+      const int segments=64;
+      var samples=new double[segments+1][];
+      info["curve_type"]=curve.GetType().Name;
+      for(int i=0;i<=segments;i++) {
+        var point=curve.Eval(interval.Start+(interval.End-interval.Start)*i/segments);
+        if(!point.Valid)throw new InvalidOperationException("EDGE_CURVE_SAMPLE_INVALID");
+        samples[i]=new[]{point.X*1000,point.Y*1000,point.Z*1000};
+      }
+      info["curve_samples_mm"]=samples;
+      var circle=curve as BaseCircleCurve;
+      if(circle!=null&&circle.Center.Valid) {
+        var center=circle.Center;
+        info["circle_center_mm"]=new[]{center.X*1000,center.Y*1000,center.Z*1000};
+        info["circle_radius_mm"]=circle.Radius*1000;
+      }
     }
     static CoordinateNode3D PointNode(Document d,double[] xyz) {var node=new CoordinateNode3D(d);node.X=xyz[0];node.Y=xyz[1];node.Z=xyz[2];return node;}
     void Record(Dictionary<string,object> row) {
@@ -3369,9 +3421,22 @@ if(id=="extrude_curve_surface") {
         var wire=path.Geometry.Wire;var swept=new Swept(d);swept.Name=name;swept.Thickness1=0;swept.Profile.Add(contour);swept.GuidePath.Add(wire);return swept;
       }
       if(id=="loft_profiles") {
-        var refs=((System.Collections.IEnumerable)a["profile_refs"]).Cast<object>().Select(x=>(Dictionary<string,object>)x).ToArray();if(refs.Length!=2)throw new ArgumentException("Two profiles required");
+        var refs=((System.Collections.IEnumerable)a["profile_refs"]).Cast<object>().Select(x=>(Dictionary<string,object>)x).ToArray();if(refs.Length<2||refs.Length>3)throw new ArgumentException("Two or three profiles required");
         var contours=refs.Select(r=>{var p=Resolve(r) as AreaProfile;if(p==null)throw new ArgumentException("AreaProfile required");return p.Geometry.SheetContour;}).ToArray();
-        var loft=new LoftOperation(d);loft.Name=name;loft.Linear=true;loft.ThinWall=false;foreach(var contour in contours)loft.AddSection(contour);return loft;
+        var loft=new LoftOperation(d);
+        loft.Name=name;
+        loft.Linear=true;
+        loft.ThinWall=false;
+        if(contours.Length==3) {
+          // TFlexAPI3D.xml: LoftOperation.Tolerance and Simplify.
+          // Additional Parameters of Loft documents 1e-8 as the lower tolerance limit.
+          loft.Tolerance=new Parameter(1e-8);
+          loft.Simplify=true;
+          // TFlexAPI3D.xml: LoftOperation.Faces and LoftOperation.FacesType.Grid.
+          loft.Faces=LoftOperation.FacesType.Grid;
+        }
+        foreach(var contour in contours)loft.AddSection(contour);
+        return loft;
       }
       if(id=="create_cone") {
         if(!a.ContainsKey("diameter1_mm")||!a.ContainsKey("base_mm"))throw new ArgumentException("diameter1_mm and base_mm required");

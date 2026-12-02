@@ -621,5 +621,434 @@
       "persisted_unbend_observed": false,
       "owned_cad_closed": true
     }
-  ]
+  ],
+  "native_contour_trials": [
+    {
+      "mode": "inner_circle_profile_explicit_faces",
+      "operation_id": "d1c42d94-a8d3-4bcd-86b2-f41f44b0ddc4",
+      "instance_id": "11388-639318490926960047",
+      "bridge_sha256": "26AC001BFBFCE63AD4E8AB8F60AE122F06E3FBD6B30ECD31798D281E6EB69B94",
+      "folded_grb_sha256": "c977c46313014270e4dbd63fd6364a4b7d8694472e479636f48e9db1fce58303",
+      "folded_measurement": {
+        "units": "mm",
+        "volume_units": "mm3",
+        "body_count": 1,
+        "volume_mm3": 7558.639319508668,
+        "min_mm": [
+          22.084070449666736,
+          0,
+          -1.5
+        ],
+        "max_mm": [
+          62.08407044966674,
+          60,
+          23.500000000000007
+        ],
+        "size_mm": [
+          40,
+          60,
+          25.000000000000007
+        ],
+        "valid": true,
+        "geometry_diagnostics": [],
+        "scope": "model",
+        "result_kind": "solid",
+        "selection": "top_level_operations"
+      },
+      "native_result": "END_CHANGES_CompleteError",
+      "native_observations": {
+        "apply": "OK",
+        "regeneration": "True",
+        "top_level": true,
+        "source_dependency": true,
+        "source_id": "0xCE000002",
+        "k_factor": 0.4,
+        "automatic_k": false,
+        "fixed_face": null,
+        "bend_face_count": 2,
+        "bend_faces": [
+          {
+            "name": "Грань_4",
+            "entity": 1262,
+            "owner": "0xCE000002",
+            "valid": true,
+            "surface_type": "CylinderSurface",
+            "radius_mm": 2
+          },
+          {
+            "name": "Грань_5",
+            "entity": 1255,
+            "owner": "0xCE000002",
+            "valid": true,
+            "surface_type": "CylinderSurface",
+            "radius_mm": 2
+          }
+        ],
+        "bend_lengths_raw": [],
+        "measurement": {
+          "scope": "unbend_auto",
+          "ref": {
+            "document_id": "5ca9a696-2e88-4bdf-89ec-c65ca86ba7ca",
+            "revision": 7,
+            "kind": "operation",
+            "id": 3875536897
+          },
+          "result_kind": "empty",
+          "units": "mm",
+          "volume_units": "mm3",
+          "body_count": null,
+          "volume_mm3": null,
+          "valid": false,
+          "volume_applicable": false,
+          "surface_count": 0,
+          "wire_count": 0
+        },
+        "body_generated_before_commit": false
+      },
+      "fixed_selection": null,
+      "outcome": "outcome_unknown",
+      "persistent_unbend_found": false,
+      "reconciled": true,
+      "owned_process_closed": true
+    },
+    {
+      "mode": "first_setter_last_stale_reference",
+      "operation_id": "2d807a82-e069-45ab-83d5-47efebbe3634",
+      "instance_id": "17900-639318492353638129",
+      "bridge_sha256": "2A5837F17AE36D5E6083CE6FA7A71B98F073BC3FAB8BF61472554040D674CEC7",
+      "folded_grb_sha256": "411ea05198736c3e9bcada0f513aaa7ede6ab668eabcc95b5a6b1fe41a0b61ec",
+      "folded_measurement": {
+        "units": "mm",
+        "volume_units": "mm3",
+        "body_count": 1,
+        "volume_mm3": 7558.6393195086675,
+        "min_mm": [
+          22.084070449666736,
+          0,
+          -1.5
+        ],
+        "max_mm": [
+          62.08407044966674,
+          60,
+          23.500000000000007
+        ],
+        "size_mm": [
+          40,
+          60,
+          25.000000000000007
+        ],
+        "valid": true,
+        "geometry_diagnostics": [],
+        "scope": "model",
+        "result_kind": "solid",
+        "selection": "top_level_operations"
+      },
+      "native_result": "STALE_REFERENCE: refresh context",
+      "native_observations": {},
+      "fixed_selection": null,
+      "outcome": "outcome_unknown",
+      "persistent_unbend_found": false,
+      "reconciled": true,
+      "owned_process_closed": true
+    },
+    {
+      "mode": "whole_body_extension_reference",
+      "operation_id": "2c29fe69-bf0d-455e-b17f-e00f80e93d43",
+      "instance_id": "19468-639318494327121930",
+      "bridge_sha256": "7AB38D946646A283C3616DBB964799BD0F9035732BCA9715A05CEBBCFEF14857",
+      "folded_grb_sha256": "63d9bd4e852c8602d7f686938a4a925944b4511e1e0b03a4bdd3444d3e98092a",
+      "folded_measurement": {
+        "units": "mm",
+        "volume_units": "mm3",
+        "body_count": 1,
+        "volume_mm3": 7558.639319508665,
+        "min_mm": [
+          22.084070449666736,
+          0,
+          -1.5
+        ],
+        "max_mm": [
+          62.08407044966674,
+          60,
+          23.500000000000007
+        ],
+        "size_mm": [
+          40,
+          60,
+          25.000000000000007
+        ],
+        "valid": true,
+        "geometry_diagnostics": [],
+        "scope": "model",
+        "result_kind": "solid",
+        "selection": "top_level_operations"
+      },
+      "native_result": "END_CHANGES_CompleteError",
+      "native_observations": {
+        "apply": "OK",
+        "regeneration": "True",
+        "top_level": true,
+        "source_dependency": true,
+        "source_id": "0xCE000002",
+        "whole_body_parent_id": "0xCE000002",
+        "whole_body_ref_geometry_type": null,
+        "k_factor": 0.4,
+        "automatic_k": false,
+        "fixed_face": null,
+        "bend_face_count": 0,
+        "bend_faces": [],
+        "bend_lengths_raw": [],
+        "measurement": {
+          "scope": "unbend_auto",
+          "ref": {
+            "document_id": "2034dd31-c0cf-4698-9d8a-691bd281bdb9",
+            "revision": 4,
+            "kind": "operation",
+            "id": 3875536897
+          },
+          "result_kind": "empty",
+          "units": "mm",
+          "volume_units": "mm3",
+          "body_count": null,
+          "volume_mm3": null,
+          "valid": false,
+          "volume_applicable": false,
+          "surface_count": 0,
+          "wire_count": 0
+        },
+        "body_generated_before_commit": false
+      },
+      "fixed_selection": {
+        "requested_entity": 1290,
+        "requested_owner": "0xCE000002",
+        "fixed_reference_id": null,
+        "parents_before_apply": [
+          {
+            "type": 1007532,
+            "id": "0xCE000002",
+            "class": "Bend",
+            "matches_requested_fixed": false,
+            "entity": null,
+            "owner": null,
+            "surface": null
+          }
+        ],
+        "getter_entity_before_apply": null,
+        "parents_after_apply": [
+          {
+            "type": 1007532,
+            "id": "0xCE000002",
+            "class": "Bend",
+            "matches_requested_fixed": false,
+            "entity": null,
+            "owner": null,
+            "surface": null
+          }
+        ]
+      },
+      "outcome": "outcome_unknown",
+      "persistent_unbend_found": false,
+      "reconciled": true,
+      "owned_process_closed": true
+    },
+    {
+      "mode": "cached_faces_setter_last",
+      "operation_id": "61a23240-e7e6-4f01-ac2d-66a6db8d1001",
+      "instance_id": "13568-639318495051316703",
+      "bridge_sha256": "7AB38D946646A283C3616DBB964799BD0F9035732BCA9715A05CEBBCFEF14857",
+      "folded_grb_sha256": "460d1845a1cc9c522fedfdf214a2c3c57c34a13f9f2586a809ff4aa7f0f7dd76",
+      "folded_measurement": {
+        "units": "mm",
+        "volume_units": "mm3",
+        "body_count": 1,
+        "volume_mm3": 7558.63931950867,
+        "min_mm": [
+          22.084070449666736,
+          0,
+          -1.5
+        ],
+        "max_mm": [
+          62.08407044966674,
+          60,
+          23.500000000000007
+        ],
+        "size_mm": [
+          40,
+          60,
+          25.000000000000007
+        ],
+        "valid": true,
+        "geometry_diagnostics": [],
+        "scope": "model",
+        "result_kind": "solid",
+        "selection": "top_level_operations"
+      },
+      "native_result": "END_CHANGES_CompleteError",
+      "native_observations": {
+        "apply": "OK",
+        "regeneration": "True",
+        "top_level": true,
+        "source_dependency": true,
+        "source_id": "0xCE000002",
+        "whole_body_parent_id": null,
+        "whole_body_ref_geometry_type": null,
+        "k_factor": 0.4,
+        "automatic_k": false,
+        "fixed_face": null,
+        "bend_face_count": 2,
+        "bend_faces": [
+          {
+            "name": "Грань_3",
+            "entity": 1262,
+            "owner": "0xCE000002",
+            "valid": true,
+            "surface_type": "CylinderSurface",
+            "radius_mm": 2
+          },
+          {
+            "name": "Грань_4",
+            "entity": 1255,
+            "owner": "0xCE000002",
+            "valid": true,
+            "surface_type": "CylinderSurface",
+            "radius_mm": 2
+          }
+        ],
+        "bend_lengths_raw": [],
+        "measurement": {
+          "scope": "unbend_auto",
+          "ref": {
+            "document_id": "3b531e8e-7a74-4c5b-918c-466419f13ecb",
+            "revision": 7,
+            "kind": "operation",
+            "id": 3875536897
+          },
+          "result_kind": "empty",
+          "units": "mm",
+          "volume_units": "mm3",
+          "body_count": null,
+          "volume_mm3": null,
+          "valid": false,
+          "volume_applicable": false,
+          "surface_count": 0,
+          "wire_count": 0
+        },
+        "body_generated_before_commit": false
+      },
+      "fixed_selection": {
+        "requested_entity": 1290,
+        "requested_owner": "0xCE000002",
+        "fixed_reference_id": null,
+        "parents_before_apply": [
+          {
+            "type": 7530,
+            "id": "0xCE000002",
+            "class": "Bend",
+            "matches_requested_fixed": false,
+            "entity": null,
+            "owner": null,
+            "surface": null
+          },
+          {
+            "type": 7531,
+            "id": "0xCE000002",
+            "class": "Bend",
+            "matches_requested_fixed": false,
+            "entity": null,
+            "owner": null,
+            "surface": null
+          },
+          {
+            "type": 7530,
+            "id": "0xCE000002",
+            "class": "Bend",
+            "matches_requested_fixed": false,
+            "entity": null,
+            "owner": null,
+            "surface": null
+          }
+        ],
+        "getter_entity_before_apply": null,
+        "parents_after_apply": [
+          {
+            "type": 7530,
+            "id": "0xCE000002",
+            "class": "Bend",
+            "matches_requested_fixed": false,
+            "entity": null,
+            "owner": null,
+            "surface": null
+          },
+          {
+            "type": 7531,
+            "id": "0xCE000002",
+            "class": "Bend",
+            "matches_requested_fixed": false,
+            "entity": null,
+            "owner": null,
+            "surface": null
+          },
+          {
+            "type": 7530,
+            "id": "0xCE000002",
+            "class": "Bend",
+            "matches_requested_fixed": false,
+            "entity": null,
+            "owner": null,
+            "surface": null
+          }
+        ]
+      },
+      "outcome": "outcome_unknown",
+      "persistent_unbend_found": false,
+      "reconciled": true,
+      "owned_process_closed": true
+    }
+  ],
+  "native_vendor_structure": {
+    "drawing": "Листовая деталь.grb (vendor tutorial installed with T-FLEX CAD 17)",
+    "source_copy_sha256": "255d1bf188519929b4a794796f8ae810a75092b56cfa5042538fcfc2d3ecccaa",
+    "operations": [
+      {
+        "id": "0xE7000001",
+        "name": "Разгибание_1",
+        "top_level": false,
+        "regenerated": true,
+        "auto_nlf": false,
+        "k": 0,
+        "fixed_face": null,
+        "lengths_raw": [],
+        "cylinders": [],
+        "parents": [
+          {
+            "link_type": 7532,
+            "object_type": "SymmetryOperation2",
+            "name": "Симметрия_1",
+            "id": "0x9F000001",
+            "face": null
+          }
+        ],
+        "measurement": {
+          "scope": "vendor_training_unbend",
+          "ref": {
+            "document_id": "8fc2e30a-b4e2-410e-97c2-dfaabe5c17cb",
+            "revision": 0,
+            "kind": "operation",
+            "id": 3875536897
+          },
+          "result_kind": "empty",
+          "units": "mm",
+          "volume_units": "mm3",
+          "body_count": null,
+          "volume_mm3": null,
+          "valid": false,
+          "volume_applicable": false,
+          "surface_count": 0,
+          "wire_count": 0
+        }
+      }
+    ],
+    "scope": "Observed reference structure of a historical Unbend below Rebend. Used an owned copy. No new flat BRep was verified.",
+    "owned_process_closed": true
+  }
 }

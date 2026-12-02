@@ -1,0 +1,3044 @@
+{
+  "version": 1,
+  "scope": "Matrix scenario 23 and independent nonlinear middle-section variant. Typed MCP, no model requests.",
+  "script": "scripts/probe-matrix-three-section-loft.mjs",
+  "runs": [
+    {
+      "status": "passed",
+      "scenario": 23,
+      "instance_id": "2304-639318494665855532",
+      "cleanup": "document_saved_closed",
+      "fixture": "loft-circles-1",
+      "variant": "matrix_nominal",
+      "source": "examples/coverage-4-family2.json",
+      "source_sha256": "acbd400a208c855d418ba5b1139e916fd5af8178e935772733ff91a6c8b0c0ad",
+      "specification": "docs/CAD-SCENARIO-MATRIX.md",
+      "expected_sections": [
+        {
+          "z_mm": 0,
+          "diameter_mm": 4
+        },
+        {
+          "z_mm": 6,
+          "diameter_mm": 7
+        },
+        {
+          "z_mm": 12,
+          "diameter_mm": 10
+        }
+      ],
+      "volume_method": "Sum of two frustum volumes calculated from the three nominal circles.",
+      "rim_measurement": "The native edge evaluator supplies 65 points. Radial distance, planarity, closure and winding are checked.",
+      "bounds_measurement": "Native bounding boxes can extend past the evaluated spline. A separate envelope allowance applies to the boxes.",
+      "expected_volume_mm3": 490.08845396000777,
+      "expected_cut_gap_volume_mm3": 9.793956003720524,
+      "tolerance_mm": 0.001,
+      "envelope_allowance_mm": 0.005,
+      "tolerance_mm3": 0.01,
+      "artifact": "loft-circles-1-three-sections.grb",
+      "cuts": [
+        {
+          "side": "negative_normal",
+          "measured_plane": {
+            "scope": "target",
+            "ref": {
+              "document_id": "2ab3153c-de17-49a1-91db-f68cd0bf9fc8",
+              "revision": 13,
+              "kind": "plane",
+              "id": 452984839
+            },
+            "result_kind": "plane",
+            "units": "mm",
+            "volume_units": "mm3",
+            "body_count": null,
+            "volume_mm3": null,
+            "valid": true,
+            "volume_applicable": false,
+            "bounds_applicable": false,
+            "normal": [
+              0,
+              0,
+              1
+            ],
+            "origin_mm": [
+              0,
+              0,
+              6
+            ],
+            "axis_x": [
+              1,
+              0,
+              0
+            ]
+          },
+          "expected_volume_mm3": 146.08405839192537,
+          "measurement": {
+            "scope": "target",
+            "ref": {
+              "document_id": "2ab3153c-de17-49a1-91db-f68cd0bf9fc8",
+              "revision": 17,
+              "kind": "operation",
+              "id": 1006632961
+            },
+            "result_kind": "solid",
+            "units": "mm",
+            "volume_units": "mm3",
+            "body_count": 1,
+            "volume_mm3": 146.08343279654954,
+            "valid": true,
+            "volume_applicable": true,
+            "geometry_diagnostics": [],
+            "min_mm": [
+              -3.500125000000005,
+              -3.500025,
+              -0.0012539936203984968
+            ],
+            "max_mm": [
+              3.500025,
+              3.500025,
+              6.000125000000004
+            ],
+            "size_mm": [
+              7.000150000000005,
+              7.00005,
+              6.001378993620403
+            ],
+            "bounds_valid": true
+          },
+          "min_padding_mm": [
+            0.00012500000000503775,
+            2.4999999999941735e-05,
+            0.0012539936203984968
+          ],
+          "max_padding_mm": [
+            2.4999999999941735e-05,
+            2.4999999999941735e-05,
+            0.00012500000000414957
+          ],
+          "caps": [
+            {
+              "face": {
+                "ref": {
+                  "document_id": "2ab3153c-de17-49a1-91db-f68cd0bf9fc8",
+                  "revision": 17,
+                  "kind": "face",
+                  "id": 1006632961,
+                  "body_index": 0,
+                  "face_index": 1
+                },
+                "surface_type": "PlaneSurface",
+                "min_mm": [
+                  -2.0012539936203986,
+                  -2.0012770095095713,
+                  -0.0012539936203984968
+                ],
+                "max_mm": [
+                  2.0012770095095713,
+                  2.001277009509571,
+                  0.0012539936203986703
+                ],
+                "size_mm": [
+                  4.00253100312997,
+                  4.002554019019142,
+                  0.002507987240797167
+                ],
+                "bounds_valid": true,
+                "plane_normal": [
+                  0,
+                  0,
+                  -1
+                ],
+                "plane_origin_mm": [
+                  0,
+                  0,
+                  0
+                ]
+              },
+              "rim": {
+                "edge_ref": {
+                  "document_id": "2ab3153c-de17-49a1-91db-f68cd0bf9fc8",
+                  "revision": 17,
+                  "kind": "edge",
+                  "id": 1006632961,
+                  "body_index": 0,
+                  "edge_index": 0
+                },
+                "z_mm": 0,
+                "nominal_radius_mm": 2,
+                "samples": 65,
+                "curve_type": "ParametricCurve",
+                "signed_turns": -1,
+                "max_radial_error_mm": 3.6893115207714544e-05
+              }
+            },
+            {
+              "face": {
+                "ref": {
+                  "document_id": "2ab3153c-de17-49a1-91db-f68cd0bf9fc8",
+                  "revision": 17,
+                  "kind": "face",
+                  "id": 1006632961,
+                  "body_index": 0,
+                  "face_index": 2
+                },
+                "surface_type": "PlaneSurface",
+                "min_mm": [
+                  -3.500125000000005,
+                  -3.500025,
+                  5.999874999999996
+                ],
+                "max_mm": [
+                  3.500025,
+                  3.500025,
+                  6.000125000000004
+                ],
+                "size_mm": [
+                  7.000150000000005,
+                  7.00005,
+                  0.00025000000000829914
+                ],
+                "bounds_valid": true,
+                "plane_normal": [
+                  0,
+                  0,
+                  1
+                ],
+                "plane_origin_mm": [
+                  1.533060888241132e-21,
+                  0,
+                  6
+                ]
+              },
+              "rim": {
+                "edge_ref": {
+                  "document_id": "2ab3153c-de17-49a1-91db-f68cd0bf9fc8",
+                  "revision": 17,
+                  "kind": "edge",
+                  "id": 1006632961,
+                  "body_index": 0,
+                  "edge_index": 1
+                },
+                "z_mm": 6,
+                "nominal_radius_mm": 3.5,
+                "samples": 65,
+                "curve_type": "CircleCurve",
+                "signed_turns": 1.0000000000000004,
+                "max_radial_error_mm": 8.881784197001252e-16
+              }
+            }
+          ],
+          "artifact": "section-lower.grb",
+          "artifact_sha256": "43507c161b023ef32ab9ce82fe116789a10cb9ba4eb4f64826c28ea12d062785",
+          "surface_types": [
+            "SplineSurface",
+            "PlaneSurface",
+            "PlaneSurface"
+          ]
+        },
+        {
+          "side": "positive_normal",
+          "measured_plane": {
+            "scope": "target",
+            "ref": {
+              "document_id": "0ce0d30c-6187-4f36-9ee5-2ef6ff00fdbf",
+              "revision": 13,
+              "kind": "plane",
+              "id": 452984839
+            },
+            "result_kind": "plane",
+            "units": "mm",
+            "volume_units": "mm3",
+            "body_count": null,
+            "volume_mm3": null,
+            "valid": true,
+            "volume_applicable": false,
+            "bounds_applicable": false,
+            "normal": [
+              0,
+              0,
+              1
+            ],
+            "origin_mm": [
+              0,
+              0,
+              6.25
+            ],
+            "axis_x": [
+              1,
+              0,
+              0
+            ]
+          },
+          "expected_volume_mm3": 334.2104395643618,
+          "measurement": {
+            "scope": "target",
+            "ref": {
+              "document_id": "0ce0d30c-6187-4f36-9ee5-2ef6ff00fdbf",
+              "revision": 17,
+              "kind": "operation",
+              "id": 1006632961
+            },
+            "result_kind": "solid",
+            "units": "mm",
+            "volume_units": "mm3",
+            "body_count": 1,
+            "volume_mm3": 334.2069631205963,
+            "valid": true,
+            "volume_applicable": true,
+            "geometry_diagnostics": [],
+            "min_mm": [
+              -5.001253993620399,
+              -5.001277054885609,
+              6.249975
+            ],
+            "max_mm": [
+              5.001277054885609,
+              5.001277054885609,
+              12.001253993620399
+            ],
+            "size_mm": [
+              10.002531048506007,
+              10.002554109771218,
+              5.7512789936203985
+            ],
+            "bounds_valid": true
+          },
+          "min_padding_mm": [
+            0.0012539936203985746,
+            0.0012770548856089192,
+            2.4999999999941735e-05
+          ],
+          "max_padding_mm": [
+            0.0012770548856089192,
+            0.0012770548856089192,
+            0.0012539936203985746
+          ],
+          "caps": [
+            {
+              "face": {
+                "ref": {
+                  "document_id": "0ce0d30c-6187-4f36-9ee5-2ef6ff00fdbf",
+                  "revision": 17,
+                  "kind": "face",
+                  "id": 1006632961,
+                  "body_index": 0,
+                  "face_index": 2
+                },
+                "surface_type": "PlaneSurface",
+                "min_mm": [
+                  -3.7633485807786164,
+                  -3.7393840844061494,
+                  6.25
+                ],
+                "max_mm": [
+                  3.7436259693846083,
+                  3.7631413789498533,
+                  6.25
+                ],
+                "size_mm": [
+                  7.506974550163225,
+                  7.502525463356003,
+                  0
+                ],
+                "bounds_valid": true,
+                "plane_normal": [
+                  0,
+                  0,
+                  -1
+                ],
+                "plane_origin_mm": [
+                  1.533060888241132e-21,
+                  0,
+                  6.25
+                ]
+              },
+              "rim": {
+                "edge_ref": {
+                  "document_id": "0ce0d30c-6187-4f36-9ee5-2ef6ff00fdbf",
+                  "revision": 17,
+                  "kind": "edge",
+                  "id": 1006632961,
+                  "body_index": 0,
+                  "edge_index": 2
+                },
+                "z_mm": 6.25,
+                "nominal_radius_mm": 3.5625,
+                "samples": 65,
+                "curve_type": "Curve",
+                "signed_turns": 1,
+                "max_radial_error_mm": 2.992263326007105e-09
+              }
+            },
+            {
+              "face": {
+                "ref": {
+                  "document_id": "0ce0d30c-6187-4f36-9ee5-2ef6ff00fdbf",
+                  "revision": 17,
+                  "kind": "face",
+                  "id": 1006632961,
+                  "body_index": 0,
+                  "face_index": 0
+                },
+                "surface_type": "PlaneSurface",
+                "min_mm": [
+                  -5.001253993620399,
+                  -5.001277054885609,
+                  11.998746006379601
+                ],
+                "max_mm": [
+                  5.001277054885609,
+                  5.001277054885609,
+                  12.001253993620399
+                ],
+                "size_mm": [
+                  10.002531048506007,
+                  10.002554109771218,
+                  0.0025079872407971493
+                ],
+                "bounds_valid": true,
+                "plane_normal": [
+                  0,
+                  0,
+                  -1
+                ],
+                "plane_origin_mm": [
+                  0,
+                  0,
+                  12
+                ]
+              },
+              "rim": {
+                "edge_ref": {
+                  "document_id": "0ce0d30c-6187-4f36-9ee5-2ef6ff00fdbf",
+                  "revision": 17,
+                  "kind": "edge",
+                  "id": 1006632961,
+                  "body_index": 0,
+                  "edge_index": 0
+                },
+                "z_mm": 12,
+                "nominal_radius_mm": 5,
+                "samples": 65,
+                "curve_type": "ParametricCurve",
+                "signed_turns": 0.9999999999999999,
+                "max_radial_error_mm": 7.185010159371785e-05
+              }
+            }
+          ],
+          "artifact": "section-upper.grb",
+          "artifact_sha256": "60bdfbec6980db61e688e3ecb62baa50ee51b7cc064ea6acb3dda81994f717d3",
+          "surface_types": [
+            "PlaneSurface",
+            "SplineSurface",
+            "PlaneSurface"
+          ]
+        }
+      ],
+      "geometry_failures": [],
+      "provider_requests": 0,
+      "bridge": {
+        "tflex_version": "17.1.33.0",
+        "bridge_version": "0.2.0.0",
+        "bridge_sha256": "A0C05020CE24F252EF61598B7F82FDDA0D4156EA720A82677FA94F97E977837B",
+        "api_version": "17.1.33.0",
+        "api3d_version": "17.1.33.0",
+        "diagnostic_events_enabled": false
+      },
+      "native_build_wall_ms": 299.5462,
+      "before_save": {
+        "operation": {
+          "name": "loft_profiles_8ce84682",
+          "type": "LoftOperation",
+          "ref": {
+            "document_id": "e9b674f0-2fcd-47d2-a8c8-39c3f3822a80",
+            "revision": 30,
+            "kind": "operation",
+            "id": 788529153
+          },
+          "top_level": true,
+          "loft_section_count": 3,
+          "loft_tolerance": 1e-08,
+          "loft_simplify": true,
+          "loft_faces": "Grid"
+        },
+        "profiles": [
+          {
+            "profile": {
+              "name": "create_circle_profile_e4368866",
+              "type": "AreaProfile",
+              "ref": {
+                "document_id": "e9b674f0-2fcd-47d2-a8c8-39c3f3822a80",
+                "revision": 30,
+                "kind": "profile",
+                "id": 469762049
+              }
+            },
+            "measurement": {
+              "scope": "target",
+              "ref": {
+                "document_id": "e9b674f0-2fcd-47d2-a8c8-39c3f3822a80",
+                "revision": 30,
+                "kind": "profile",
+                "id": 469762049
+              },
+              "result_kind": "profile",
+              "units": "mm",
+              "volume_units": "mm3",
+              "body_count": null,
+              "volume_mm3": null,
+              "valid": true,
+              "volume_applicable": false,
+              "min_mm": [
+                -2,
+                -2,
+                0
+              ],
+              "max_mm": [
+                2,
+                2,
+                0
+              ],
+              "size_mm": [
+                4,
+                4,
+                0
+              ],
+              "bounds_valid": true
+            }
+          },
+          {
+            "profile": {
+              "name": "create_circle_profile_16368e0d",
+              "type": "AreaProfile",
+              "ref": {
+                "document_id": "e9b674f0-2fcd-47d2-a8c8-39c3f3822a80",
+                "revision": 30,
+                "kind": "profile",
+                "id": 469762050
+              }
+            },
+            "measurement": {
+              "scope": "target",
+              "ref": {
+                "document_id": "e9b674f0-2fcd-47d2-a8c8-39c3f3822a80",
+                "revision": 30,
+                "kind": "profile",
+                "id": 469762050
+              },
+              "result_kind": "profile",
+              "units": "mm",
+              "volume_units": "mm3",
+              "body_count": null,
+              "volume_mm3": null,
+              "valid": true,
+              "volume_applicable": false,
+              "min_mm": [
+                -3.5,
+                -3.5,
+                6
+              ],
+              "max_mm": [
+                3.5,
+                3.5,
+                6
+              ],
+              "size_mm": [
+                7,
+                7,
+                0
+              ],
+              "bounds_valid": true
+            }
+          },
+          {
+            "profile": {
+              "name": "create_circle_profile_04ce6709",
+              "type": "AreaProfile",
+              "ref": {
+                "document_id": "e9b674f0-2fcd-47d2-a8c8-39c3f3822a80",
+                "revision": 30,
+                "kind": "profile",
+                "id": 469762051
+              }
+            },
+            "measurement": {
+              "scope": "target",
+              "ref": {
+                "document_id": "e9b674f0-2fcd-47d2-a8c8-39c3f3822a80",
+                "revision": 30,
+                "kind": "profile",
+                "id": 469762051
+              },
+              "result_kind": "profile",
+              "units": "mm",
+              "volume_units": "mm3",
+              "body_count": null,
+              "volume_mm3": null,
+              "valid": true,
+              "volume_applicable": false,
+              "min_mm": [
+                -5,
+                -5,
+                12
+              ],
+              "max_mm": [
+                5,
+                5,
+                12
+              ],
+              "size_mm": [
+                10,
+                10,
+                0
+              ],
+              "bounds_valid": true
+            }
+          }
+        ],
+        "measurement": {
+          "scope": "target",
+          "ref": {
+            "document_id": "e9b674f0-2fcd-47d2-a8c8-39c3f3822a80",
+            "revision": 30,
+            "kind": "operation",
+            "id": 788529153
+          },
+          "result_kind": "solid",
+          "units": "mm",
+          "volume_units": "mm3",
+          "body_count": 1,
+          "volume_mm3": 490.0826439557435,
+          "valid": true,
+          "volume_applicable": true,
+          "geometry_diagnostics": [],
+          "min_mm": [
+            -5.001253993620399,
+            -5.001277054885609,
+            -0.0012539936203984968
+          ],
+          "max_mm": [
+            5.001277054885609,
+            5.001277054885609,
+            12.001253993620399
+          ],
+          "size_mm": [
+            10.002531048506007,
+            10.002554109771218,
+            12.002507987240797
+          ],
+          "bounds_valid": true
+        },
+        "min_padding_mm": [
+          0.0012539936203985746,
+          0.0012770548856089192,
+          0.0012539936203984968
+        ],
+        "max_padding_mm": [
+          0.0012770548856089192,
+          0.0012770548856089192,
+          0.0012539936203985746
+        ],
+        "caps": [
+          {
+            "face": {
+              "ref": {
+                "document_id": "e9b674f0-2fcd-47d2-a8c8-39c3f3822a80",
+                "revision": 30,
+                "kind": "face",
+                "id": 788529153,
+                "body_index": 0,
+                "face_index": 3
+              },
+              "surface_type": "PlaneSurface",
+              "min_mm": [
+                -2.0012539936203986,
+                -2.0012770095095713,
+                -0.0012539936203984968
+              ],
+              "max_mm": [
+                2.0012770095095713,
+                2.001277009509571,
+                0.0012539936203986703
+              ],
+              "size_mm": [
+                4.00253100312997,
+                4.002554019019142,
+                0.002507987240797167
+              ],
+              "bounds_valid": true,
+              "plane_normal": [
+                0,
+                0,
+                -1
+              ],
+              "plane_origin_mm": [
+                0,
+                0,
+                0
+              ]
+            },
+            "rim": {
+              "edge_ref": {
+                "document_id": "e9b674f0-2fcd-47d2-a8c8-39c3f3822a80",
+                "revision": 30,
+                "kind": "edge",
+                "id": 788529153,
+                "body_index": 0,
+                "edge_index": 0
+              },
+              "z_mm": 0,
+              "nominal_radius_mm": 2,
+              "samples": 65,
+              "curve_type": "ParametricCurve",
+              "signed_turns": -1,
+              "max_radial_error_mm": 3.6893115207714544e-05
+            }
+          },
+          {
+            "face": {
+              "ref": {
+                "document_id": "e9b674f0-2fcd-47d2-a8c8-39c3f3822a80",
+                "revision": 30,
+                "kind": "face",
+                "id": 788529153,
+                "body_index": 0,
+                "face_index": 0
+              },
+              "surface_type": "PlaneSurface",
+              "min_mm": [
+                -5.001253993620399,
+                -5.001277054885609,
+                11.998746006379601
+              ],
+              "max_mm": [
+                5.001277054885609,
+                5.001277054885609,
+                12.001253993620399
+              ],
+              "size_mm": [
+                10.002531048506007,
+                10.002554109771218,
+                0.0025079872407971493
+              ],
+              "bounds_valid": true,
+              "plane_normal": [
+                0,
+                0,
+                -1
+              ],
+              "plane_origin_mm": [
+                0,
+                0,
+                12
+              ]
+            },
+            "rim": {
+              "edge_ref": {
+                "document_id": "e9b674f0-2fcd-47d2-a8c8-39c3f3822a80",
+                "revision": 30,
+                "kind": "edge",
+                "id": 788529153,
+                "body_index": 0,
+                "edge_index": 1
+              },
+              "z_mm": 12,
+              "nominal_radius_mm": 5,
+              "samples": 65,
+              "curve_type": "ParametricCurve",
+              "signed_turns": 0.9999999999999999,
+              "max_radial_error_mm": 7.185010159371785e-05
+            }
+          }
+        ],
+        "intermediate_rim": {
+          "edge_ref": {
+            "document_id": "e9b674f0-2fcd-47d2-a8c8-39c3f3822a80",
+            "revision": 30,
+            "kind": "edge",
+            "id": 788529153,
+            "body_index": 0,
+            "edge_index": 3
+          },
+          "z_mm": 6,
+          "nominal_radius_mm": 3.5,
+          "samples": 65,
+          "curve_type": "ParametricCurve",
+          "signed_turns": 1.0000000000000002,
+          "max_radial_error_mm": 8.881784197001252e-16
+        },
+        "surface_types": [
+          "PlaneSurface",
+          "SplineSurface",
+          "SplineSurface",
+          "PlaneSurface"
+        ]
+      },
+      "artifact_sha256": "37f0a8bffc9c580fbb5ac120bb0e7cb37940733b15884e117790629dd6347e47",
+      "reopened": {
+        "operation": {
+          "name": "loft_profiles_8ce84682",
+          "type": "LoftOperation",
+          "ref": {
+            "document_id": "2ab3153c-de17-49a1-91db-f68cd0bf9fc8",
+            "revision": 1,
+            "kind": "operation",
+            "id": 788529153
+          },
+          "top_level": true,
+          "loft_section_count": 3,
+          "loft_tolerance": 1e-08,
+          "loft_simplify": true,
+          "loft_faces": "Grid"
+        },
+        "profiles": [
+          {
+            "profile": {
+              "name": "create_circle_profile_e4368866",
+              "type": "AreaProfile",
+              "ref": {
+                "document_id": "2ab3153c-de17-49a1-91db-f68cd0bf9fc8",
+                "revision": 1,
+                "kind": "profile",
+                "id": 469762049
+              }
+            },
+            "measurement": {
+              "scope": "target",
+              "ref": {
+                "document_id": "2ab3153c-de17-49a1-91db-f68cd0bf9fc8",
+                "revision": 1,
+                "kind": "profile",
+                "id": 469762049
+              },
+              "result_kind": "profile",
+              "units": "mm",
+              "volume_units": "mm3",
+              "body_count": null,
+              "volume_mm3": null,
+              "valid": true,
+              "volume_applicable": false,
+              "min_mm": [
+                -2,
+                -2,
+                0
+              ],
+              "max_mm": [
+                2,
+                2,
+                0
+              ],
+              "size_mm": [
+                4,
+                4,
+                0
+              ],
+              "bounds_valid": true
+            }
+          },
+          {
+            "profile": {
+              "name": "create_circle_profile_16368e0d",
+              "type": "AreaProfile",
+              "ref": {
+                "document_id": "2ab3153c-de17-49a1-91db-f68cd0bf9fc8",
+                "revision": 1,
+                "kind": "profile",
+                "id": 469762050
+              }
+            },
+            "measurement": {
+              "scope": "target",
+              "ref": {
+                "document_id": "2ab3153c-de17-49a1-91db-f68cd0bf9fc8",
+                "revision": 1,
+                "kind": "profile",
+                "id": 469762050
+              },
+              "result_kind": "profile",
+              "units": "mm",
+              "volume_units": "mm3",
+              "body_count": null,
+              "volume_mm3": null,
+              "valid": true,
+              "volume_applicable": false,
+              "min_mm": [
+                -3.5,
+                -3.5,
+                6
+              ],
+              "max_mm": [
+                3.5,
+                3.5,
+                6
+              ],
+              "size_mm": [
+                7,
+                7,
+                0
+              ],
+              "bounds_valid": true
+            }
+          },
+          {
+            "profile": {
+              "name": "create_circle_profile_04ce6709",
+              "type": "AreaProfile",
+              "ref": {
+                "document_id": "2ab3153c-de17-49a1-91db-f68cd0bf9fc8",
+                "revision": 1,
+                "kind": "profile",
+                "id": 469762051
+              }
+            },
+            "measurement": {
+              "scope": "target",
+              "ref": {
+                "document_id": "2ab3153c-de17-49a1-91db-f68cd0bf9fc8",
+                "revision": 1,
+                "kind": "profile",
+                "id": 469762051
+              },
+              "result_kind": "profile",
+              "units": "mm",
+              "volume_units": "mm3",
+              "body_count": null,
+              "volume_mm3": null,
+              "valid": true,
+              "volume_applicable": false,
+              "min_mm": [
+                -5,
+                -5,
+                12
+              ],
+              "max_mm": [
+                5,
+                5,
+                12
+              ],
+              "size_mm": [
+                10,
+                10,
+                0
+              ],
+              "bounds_valid": true
+            }
+          }
+        ],
+        "measurement": {
+          "scope": "target",
+          "ref": {
+            "document_id": "2ab3153c-de17-49a1-91db-f68cd0bf9fc8",
+            "revision": 1,
+            "kind": "operation",
+            "id": 788529153
+          },
+          "result_kind": "solid",
+          "units": "mm",
+          "volume_units": "mm3",
+          "body_count": 1,
+          "volume_mm3": 490.0826439557435,
+          "valid": true,
+          "volume_applicable": true,
+          "geometry_diagnostics": [],
+          "min_mm": [
+            -5.001253993620399,
+            -5.001277054885609,
+            -0.0012539936203984968
+          ],
+          "max_mm": [
+            5.001277054885609,
+            5.001277054885609,
+            12.001253993620399
+          ],
+          "size_mm": [
+            10.002531048506007,
+            10.002554109771218,
+            12.002507987240797
+          ],
+          "bounds_valid": true
+        },
+        "min_padding_mm": [
+          0.0012539936203985746,
+          0.0012770548856089192,
+          0.0012539936203984968
+        ],
+        "max_padding_mm": [
+          0.0012770548856089192,
+          0.0012770548856089192,
+          0.0012539936203985746
+        ],
+        "caps": [
+          {
+            "face": {
+              "ref": {
+                "document_id": "2ab3153c-de17-49a1-91db-f68cd0bf9fc8",
+                "revision": 1,
+                "kind": "face",
+                "id": 788529153,
+                "body_index": 0,
+                "face_index": 3
+              },
+              "surface_type": "PlaneSurface",
+              "min_mm": [
+                -2.0012539936203986,
+                -2.0012770095095713,
+                -0.0012539936203984968
+              ],
+              "max_mm": [
+                2.0012770095095713,
+                2.001277009509571,
+                0.0012539936203986703
+              ],
+              "size_mm": [
+                4.00253100312997,
+                4.002554019019142,
+                0.002507987240797167
+              ],
+              "bounds_valid": true,
+              "plane_normal": [
+                0,
+                0,
+                -1
+              ],
+              "plane_origin_mm": [
+                0,
+                0,
+                0
+              ]
+            },
+            "rim": {
+              "edge_ref": {
+                "document_id": "2ab3153c-de17-49a1-91db-f68cd0bf9fc8",
+                "revision": 1,
+                "kind": "edge",
+                "id": 788529153,
+                "body_index": 0,
+                "edge_index": 0
+              },
+              "z_mm": 0,
+              "nominal_radius_mm": 2,
+              "samples": 65,
+              "curve_type": "ParametricCurve",
+              "signed_turns": -1,
+              "max_radial_error_mm": 3.6893115207714544e-05
+            }
+          },
+          {
+            "face": {
+              "ref": {
+                "document_id": "2ab3153c-de17-49a1-91db-f68cd0bf9fc8",
+                "revision": 1,
+                "kind": "face",
+                "id": 788529153,
+                "body_index": 0,
+                "face_index": 0
+              },
+              "surface_type": "PlaneSurface",
+              "min_mm": [
+                -5.001253993620399,
+                -5.001277054885609,
+                11.998746006379601
+              ],
+              "max_mm": [
+                5.001277054885609,
+                5.001277054885609,
+                12.001253993620399
+              ],
+              "size_mm": [
+                10.002531048506007,
+                10.002554109771218,
+                0.0025079872407971493
+              ],
+              "bounds_valid": true,
+              "plane_normal": [
+                0,
+                0,
+                -1
+              ],
+              "plane_origin_mm": [
+                0,
+                0,
+                12
+              ]
+            },
+            "rim": {
+              "edge_ref": {
+                "document_id": "2ab3153c-de17-49a1-91db-f68cd0bf9fc8",
+                "revision": 1,
+                "kind": "edge",
+                "id": 788529153,
+                "body_index": 0,
+                "edge_index": 1
+              },
+              "z_mm": 12,
+              "nominal_radius_mm": 5,
+              "samples": 65,
+              "curve_type": "ParametricCurve",
+              "signed_turns": 0.9999999999999999,
+              "max_radial_error_mm": 7.185010159371785e-05
+            }
+          }
+        ],
+        "intermediate_rim": {
+          "edge_ref": {
+            "document_id": "2ab3153c-de17-49a1-91db-f68cd0bf9fc8",
+            "revision": 1,
+            "kind": "edge",
+            "id": 788529153,
+            "body_index": 0,
+            "edge_index": 3
+          },
+          "z_mm": 6,
+          "nominal_radius_mm": 3.5,
+          "samples": 65,
+          "curve_type": "ParametricCurve",
+          "signed_turns": 1.0000000000000002,
+          "max_radial_error_mm": 8.881784197001252e-16
+        },
+        "surface_types": [
+          "PlaneSurface",
+          "SplineSurface",
+          "SplineSurface",
+          "PlaneSurface"
+        ]
+      },
+      "pending_uuid": null,
+      "mcp_journal_sha256": "2a707f08989de138386a57c1df217189b3c833bf8edbb4115dc7339d9f7b5e66"
+    },
+    {
+      "status": "passed",
+      "scenario": 23,
+      "instance_id": "19644-639318494913386564",
+      "cleanup": "document_saved_closed",
+      "fixture": "loft-circles-1",
+      "variant": "supplemental_nonlinear_middle_diameter",
+      "source": "examples/coverage-4-family2.json",
+      "source_sha256": "acbd400a208c855d418ba5b1139e916fd5af8178e935772733ff91a6c8b0c0ad",
+      "specification": "docs/CAD-SCENARIO-MATRIX.md",
+      "expected_sections": [
+        {
+          "z_mm": 0,
+          "diameter_mm": 4
+        },
+        {
+          "z_mm": 6,
+          "diameter_mm": 8
+        },
+        {
+          "z_mm": 12,
+          "diameter_mm": 10
+        }
+      ],
+      "volume_method": "Sum of two frustum volumes calculated from the three nominal circles.",
+      "rim_measurement": "The native edge evaluator supplies 65 points. Radial distance, planarity, closure and winding are checked.",
+      "bounds_measurement": "Native bounding boxes can extend past the evaluated spline. A separate envelope allowance applies to the boxes.",
+      "expected_volume_mm3": 559.2034923389832,
+      "expected_cut_gap_volume_mm3": 12.697724821084789,
+      "tolerance_mm": 0.001,
+      "envelope_allowance_mm": 0.005,
+      "tolerance_mm3": 0.01,
+      "artifact": "loft-three-sections-nonlinear.grb",
+      "cuts": [
+        {
+          "side": "negative_normal",
+          "measured_plane": {
+            "scope": "target",
+            "ref": {
+              "document_id": "4fd87af2-9c69-4c24-aebb-55179d316176",
+              "revision": 13,
+              "kind": "plane",
+              "id": 452984839
+            },
+            "result_kind": "plane",
+            "units": "mm",
+            "volume_units": "mm3",
+            "body_count": null,
+            "volume_mm3": null,
+            "valid": true,
+            "volume_applicable": false,
+            "bounds_applicable": false,
+            "normal": [
+              0,
+              0,
+              1
+            ],
+            "origin_mm": [
+              0,
+              0,
+              6
+            ],
+            "axis_x": [
+              1,
+              0,
+              0
+            ]
+          },
+          "expected_volume_mm3": 175.92918860102841,
+          "measurement": {
+            "scope": "target",
+            "ref": {
+              "document_id": "4fd87af2-9c69-4c24-aebb-55179d316176",
+              "revision": 17,
+              "kind": "operation",
+              "id": 1006632961
+            },
+            "result_kind": "solid",
+            "units": "mm",
+            "volume_units": "mm3",
+            "body_count": 1,
+            "volume_mm3": 175.9285104998285,
+            "valid": true,
+            "volume_applicable": true,
+            "geometry_diagnostics": [],
+            "min_mm": [
+              -4.000125000000004,
+              -4.000025,
+              -0.001253993620398598
+            ],
+            "max_mm": [
+              4.000025,
+              4.000025,
+              6.000125000000004
+            ],
+            "size_mm": [
+              8.000150000000005,
+              8.00005,
+              6.001378993620403
+            ],
+            "bounds_valid": true
+          },
+          "min_padding_mm": [
+            0.00012500000000414957,
+            2.4999999999941735e-05,
+            0.001253993620398598
+          ],
+          "max_padding_mm": [
+            2.4999999999941735e-05,
+            2.4999999999941735e-05,
+            0.00012500000000414957
+          ],
+          "caps": [
+            {
+              "face": {
+                "ref": {
+                  "document_id": "4fd87af2-9c69-4c24-aebb-55179d316176",
+                  "revision": 17,
+                  "kind": "face",
+                  "id": 1006632961,
+                  "body_index": 0,
+                  "face_index": 1
+                },
+                "surface_type": "PlaneSurface",
+                "min_mm": [
+                  -2.0012539936203986,
+                  -2.0012770095095713,
+                  -0.001253993620398598
+                ],
+                "max_mm": [
+                  2.0012770095095713,
+                  2.001277009509571,
+                  0.001253993620398945
+                ],
+                "size_mm": [
+                  4.00253100312997,
+                  4.002554019019142,
+                  0.002507987240797543
+                ],
+                "bounds_valid": true,
+                "plane_normal": [
+                  0,
+                  0,
+                  -1
+                ],
+                "plane_origin_mm": [
+                  0,
+                  0,
+                  0
+                ]
+              },
+              "rim": {
+                "edge_ref": {
+                  "document_id": "4fd87af2-9c69-4c24-aebb-55179d316176",
+                  "revision": 17,
+                  "kind": "edge",
+                  "id": 1006632961,
+                  "body_index": 0,
+                  "edge_index": 0
+                },
+                "z_mm": 0,
+                "nominal_radius_mm": 2,
+                "samples": 65,
+                "curve_type": "ParametricCurve",
+                "signed_turns": -1,
+                "max_radial_error_mm": 3.6893115207714544e-05
+              }
+            },
+            {
+              "face": {
+                "ref": {
+                  "document_id": "4fd87af2-9c69-4c24-aebb-55179d316176",
+                  "revision": 17,
+                  "kind": "face",
+                  "id": 1006632961,
+                  "body_index": 0,
+                  "face_index": 2
+                },
+                "surface_type": "PlaneSurface",
+                "min_mm": [
+                  -4.000125000000004,
+                  -4.000025,
+                  5.999874999999996
+                ],
+                "max_mm": [
+                  4.000025,
+                  4.000025,
+                  6.000125000000004
+                ],
+                "size_mm": [
+                  8.000150000000005,
+                  8.00005,
+                  0.00025000000000829914
+                ],
+                "bounds_valid": true,
+                "plane_normal": [
+                  0,
+                  0,
+                  1
+                ],
+                "plane_origin_mm": [
+                  1.533060888241132e-21,
+                  0,
+                  6
+                ]
+              },
+              "rim": {
+                "edge_ref": {
+                  "document_id": "4fd87af2-9c69-4c24-aebb-55179d316176",
+                  "revision": 17,
+                  "kind": "edge",
+                  "id": 1006632961,
+                  "body_index": 0,
+                  "edge_index": 1
+                },
+                "z_mm": 6,
+                "nominal_radius_mm": 4,
+                "samples": 65,
+                "curve_type": "CircleCurve",
+                "signed_turns": 1.0000000000000002,
+                "max_radial_error_mm": 8.881784197001252e-16
+              }
+            }
+          ],
+          "artifact": "section-lower.grb",
+          "artifact_sha256": "cebf0cea36e46f4069d874233f282d5d25a168e9c2f33278316c5340f6d7375d",
+          "surface_types": [
+            "SplineSurface",
+            "PlaneSurface",
+            "PlaneSurface"
+          ]
+        },
+        {
+          "side": "positive_normal",
+          "measured_plane": {
+            "scope": "target",
+            "ref": {
+              "document_id": "dbe50e99-38a2-4676-8da2-569ce26cf785",
+              "revision": 13,
+              "kind": "plane",
+              "id": 452984839
+            },
+            "result_kind": "plane",
+            "units": "mm",
+            "volume_units": "mm3",
+            "body_count": null,
+            "volume_mm3": null,
+            "valid": true,
+            "volume_applicable": false,
+            "bounds_applicable": false,
+            "normal": [
+              0,
+              0,
+              1
+            ],
+            "origin_mm": [
+              0,
+              0,
+              6.25
+            ],
+            "axis_x": [
+              1,
+              0,
+              0
+            ]
+          },
+          "expected_volume_mm3": 370.57657891687,
+          "measurement": {
+            "scope": "target",
+            "ref": {
+              "document_id": "dbe50e99-38a2-4676-8da2-569ce26cf785",
+              "revision": 17,
+              "kind": "operation",
+              "id": 1006632961
+            },
+            "result_kind": "solid",
+            "units": "mm",
+            "volume_units": "mm3",
+            "body_count": 1,
+            "volume_mm3": 370.57279661441027,
+            "valid": true,
+            "volume_applicable": true,
+            "geometry_diagnostics": [],
+            "min_mm": [
+              -5.001253993620399,
+              -5.001277054885609,
+              6.249975
+            ],
+            "max_mm": [
+              5.001277054885609,
+              5.001277054885609,
+              12.001253993620399
+            ],
+            "size_mm": [
+              10.002531048506007,
+              10.002554109771218,
+              5.7512789936203985
+            ],
+            "bounds_valid": true
+          },
+          "min_padding_mm": [
+            0.0012539936203985746,
+            0.0012770548856089192,
+            2.4999999999941735e-05
+          ],
+          "max_padding_mm": [
+            0.0012770548856089192,
+            0.0012770548856089192,
+            0.0012539936203985746
+          ],
+          "caps": [
+            {
+              "face": {
+                "ref": {
+                  "document_id": "dbe50e99-38a2-4676-8da2-569ce26cf785",
+                  "revision": 17,
+                  "kind": "face",
+                  "id": 1006632961,
+                  "body_index": 0,
+                  "face_index": 2
+                },
+                "surface_type": "PlaneSurface",
+                "min_mm": [
+                  -4.269529969054139,
+                  -4.242343194536225,
+                  6.25
+                ],
+                "max_mm": [
+                  4.247153685871728,
+                  4.269294992691442,
+                  6.25
+                ],
+                "size_mm": [
+                  8.516683654925867,
+                  8.511638187227668,
+                  0
+                ],
+                "bounds_valid": true,
+                "plane_normal": [
+                  0,
+                  0,
+                  -1
+                ],
+                "plane_origin_mm": [
+                  1.533060888241132e-21,
+                  0,
+                  6.25
+                ]
+              },
+              "rim": {
+                "edge_ref": {
+                  "document_id": "dbe50e99-38a2-4676-8da2-569ce26cf785",
+                  "revision": 17,
+                  "kind": "edge",
+                  "id": 1006632961,
+                  "body_index": 0,
+                  "edge_index": 2
+                },
+                "z_mm": 6.25,
+                "nominal_radius_mm": 4.041666666666667,
+                "samples": 65,
+                "curve_type": "Curve",
+                "signed_turns": 1,
+                "max_radial_error_mm": 3.394720060612144e-09
+              }
+            },
+            {
+              "face": {
+                "ref": {
+                  "document_id": "dbe50e99-38a2-4676-8da2-569ce26cf785",
+                  "revision": 17,
+                  "kind": "face",
+                  "id": 1006632961,
+                  "body_index": 0,
+                  "face_index": 0
+                },
+                "surface_type": "PlaneSurface",
+                "min_mm": [
+                  -5.001253993620399,
+                  -5.001277054885609,
+                  11.998746006379601
+                ],
+                "max_mm": [
+                  5.001277054885609,
+                  5.001277054885609,
+                  12.001253993620399
+                ],
+                "size_mm": [
+                  10.002531048506007,
+                  10.002554109771218,
+                  0.0025079872407971493
+                ],
+                "bounds_valid": true,
+                "plane_normal": [
+                  0,
+                  0,
+                  -1
+                ],
+                "plane_origin_mm": [
+                  0,
+                  0,
+                  12
+                ]
+              },
+              "rim": {
+                "edge_ref": {
+                  "document_id": "dbe50e99-38a2-4676-8da2-569ce26cf785",
+                  "revision": 17,
+                  "kind": "edge",
+                  "id": 1006632961,
+                  "body_index": 0,
+                  "edge_index": 0
+                },
+                "z_mm": 12,
+                "nominal_radius_mm": 5,
+                "samples": 65,
+                "curve_type": "ParametricCurve",
+                "signed_turns": 0.9999999999999999,
+                "max_radial_error_mm": 7.185010159371785e-05
+              }
+            }
+          ],
+          "artifact": "section-upper.grb",
+          "artifact_sha256": "19c94811feecc7c0fd67115735af55732fb593301487c35062156853f955cabd",
+          "surface_types": [
+            "PlaneSurface",
+            "SplineSurface",
+            "PlaneSurface"
+          ]
+        }
+      ],
+      "geometry_failures": [],
+      "provider_requests": 0,
+      "bridge": {
+        "tflex_version": "17.1.33.0",
+        "bridge_version": "0.2.0.0",
+        "bridge_sha256": "A0C05020CE24F252EF61598B7F82FDDA0D4156EA720A82677FA94F97E977837B",
+        "api_version": "17.1.33.0",
+        "api3d_version": "17.1.33.0",
+        "diagnostic_events_enabled": false
+      },
+      "native_build_wall_ms": 308.43600000000015,
+      "before_save": {
+        "operation": {
+          "name": "loft_profiles_d743fd8f",
+          "type": "LoftOperation",
+          "ref": {
+            "document_id": "6ddece60-5f77-43f5-97b1-bab58d365f9c",
+            "revision": 30,
+            "kind": "operation",
+            "id": 788529153
+          },
+          "top_level": true,
+          "loft_section_count": 3,
+          "loft_tolerance": 1e-08,
+          "loft_simplify": true,
+          "loft_faces": "Grid"
+        },
+        "profiles": [
+          {
+            "profile": {
+              "name": "create_circle_profile_2136f9cb",
+              "type": "AreaProfile",
+              "ref": {
+                "document_id": "6ddece60-5f77-43f5-97b1-bab58d365f9c",
+                "revision": 30,
+                "kind": "profile",
+                "id": 469762049
+              }
+            },
+            "measurement": {
+              "scope": "target",
+              "ref": {
+                "document_id": "6ddece60-5f77-43f5-97b1-bab58d365f9c",
+                "revision": 30,
+                "kind": "profile",
+                "id": 469762049
+              },
+              "result_kind": "profile",
+              "units": "mm",
+              "volume_units": "mm3",
+              "body_count": null,
+              "volume_mm3": null,
+              "valid": true,
+              "volume_applicable": false,
+              "min_mm": [
+                -2,
+                -2,
+                0
+              ],
+              "max_mm": [
+                2,
+                2,
+                0
+              ],
+              "size_mm": [
+                4,
+                4,
+                0
+              ],
+              "bounds_valid": true
+            }
+          },
+          {
+            "profile": {
+              "name": "create_circle_profile_084ab062",
+              "type": "AreaProfile",
+              "ref": {
+                "document_id": "6ddece60-5f77-43f5-97b1-bab58d365f9c",
+                "revision": 30,
+                "kind": "profile",
+                "id": 469762050
+              }
+            },
+            "measurement": {
+              "scope": "target",
+              "ref": {
+                "document_id": "6ddece60-5f77-43f5-97b1-bab58d365f9c",
+                "revision": 30,
+                "kind": "profile",
+                "id": 469762050
+              },
+              "result_kind": "profile",
+              "units": "mm",
+              "volume_units": "mm3",
+              "body_count": null,
+              "volume_mm3": null,
+              "valid": true,
+              "volume_applicable": false,
+              "min_mm": [
+                -4,
+                -4,
+                6
+              ],
+              "max_mm": [
+                4,
+                4,
+                6
+              ],
+              "size_mm": [
+                8,
+                8,
+                0
+              ],
+              "bounds_valid": true
+            }
+          },
+          {
+            "profile": {
+              "name": "create_circle_profile_d59f0225",
+              "type": "AreaProfile",
+              "ref": {
+                "document_id": "6ddece60-5f77-43f5-97b1-bab58d365f9c",
+                "revision": 30,
+                "kind": "profile",
+                "id": 469762051
+              }
+            },
+            "measurement": {
+              "scope": "target",
+              "ref": {
+                "document_id": "6ddece60-5f77-43f5-97b1-bab58d365f9c",
+                "revision": 30,
+                "kind": "profile",
+                "id": 469762051
+              },
+              "result_kind": "profile",
+              "units": "mm",
+              "volume_units": "mm3",
+              "body_count": null,
+              "volume_mm3": null,
+              "valid": true,
+              "volume_applicable": false,
+              "min_mm": [
+                -5,
+                -5,
+                12
+              ],
+              "max_mm": [
+                5,
+                5,
+                12
+              ],
+              "size_mm": [
+                10,
+                10,
+                0
+              ],
+              "bounds_valid": true
+            }
+          }
+        ],
+        "measurement": {
+          "scope": "target",
+          "ref": {
+            "document_id": "6ddece60-5f77-43f5-97b1-bab58d365f9c",
+            "revision": 30,
+            "kind": "operation",
+            "id": 788529153
+          },
+          "result_kind": "solid",
+          "units": "mm",
+          "volume_units": "mm3",
+          "body_count": 1,
+          "volume_mm3": 559.1975116576455,
+          "valid": true,
+          "volume_applicable": true,
+          "geometry_diagnostics": [],
+          "min_mm": [
+            -5.001253993620399,
+            -5.001277054885609,
+            -0.001253993620398598
+          ],
+          "max_mm": [
+            5.001277054885609,
+            5.001277054885609,
+            12.001253993620399
+          ],
+          "size_mm": [
+            10.002531048506007,
+            10.002554109771218,
+            12.002507987240797
+          ],
+          "bounds_valid": true
+        },
+        "min_padding_mm": [
+          0.0012539936203985746,
+          0.0012770548856089192,
+          0.001253993620398598
+        ],
+        "max_padding_mm": [
+          0.0012770548856089192,
+          0.0012770548856089192,
+          0.0012539936203985746
+        ],
+        "caps": [
+          {
+            "face": {
+              "ref": {
+                "document_id": "6ddece60-5f77-43f5-97b1-bab58d365f9c",
+                "revision": 30,
+                "kind": "face",
+                "id": 788529153,
+                "body_index": 0,
+                "face_index": 3
+              },
+              "surface_type": "PlaneSurface",
+              "min_mm": [
+                -2.0012539936203986,
+                -2.0012770095095713,
+                -0.001253993620398598
+              ],
+              "max_mm": [
+                2.0012770095095713,
+                2.001277009509571,
+                0.001253993620398945
+              ],
+              "size_mm": [
+                4.00253100312997,
+                4.002554019019142,
+                0.002507987240797543
+              ],
+              "bounds_valid": true,
+              "plane_normal": [
+                0,
+                0,
+                -1
+              ],
+              "plane_origin_mm": [
+                0,
+                0,
+                0
+              ]
+            },
+            "rim": {
+              "edge_ref": {
+                "document_id": "6ddece60-5f77-43f5-97b1-bab58d365f9c",
+                "revision": 30,
+                "kind": "edge",
+                "id": 788529153,
+                "body_index": 0,
+                "edge_index": 0
+              },
+              "z_mm": 0,
+              "nominal_radius_mm": 2,
+              "samples": 65,
+              "curve_type": "ParametricCurve",
+              "signed_turns": -1,
+              "max_radial_error_mm": 3.6893115207714544e-05
+            }
+          },
+          {
+            "face": {
+              "ref": {
+                "document_id": "6ddece60-5f77-43f5-97b1-bab58d365f9c",
+                "revision": 30,
+                "kind": "face",
+                "id": 788529153,
+                "body_index": 0,
+                "face_index": 0
+              },
+              "surface_type": "PlaneSurface",
+              "min_mm": [
+                -5.001253993620399,
+                -5.001277054885609,
+                11.998746006379601
+              ],
+              "max_mm": [
+                5.001277054885609,
+                5.001277054885609,
+                12.001253993620399
+              ],
+              "size_mm": [
+                10.002531048506007,
+                10.002554109771218,
+                0.0025079872407971493
+              ],
+              "bounds_valid": true,
+              "plane_normal": [
+                0,
+                0,
+                -1
+              ],
+              "plane_origin_mm": [
+                0,
+                0,
+                12
+              ]
+            },
+            "rim": {
+              "edge_ref": {
+                "document_id": "6ddece60-5f77-43f5-97b1-bab58d365f9c",
+                "revision": 30,
+                "kind": "edge",
+                "id": 788529153,
+                "body_index": 0,
+                "edge_index": 1
+              },
+              "z_mm": 12,
+              "nominal_radius_mm": 5,
+              "samples": 65,
+              "curve_type": "ParametricCurve",
+              "signed_turns": 0.9999999999999999,
+              "max_radial_error_mm": 7.185010159371785e-05
+            }
+          }
+        ],
+        "intermediate_rim": {
+          "edge_ref": {
+            "document_id": "6ddece60-5f77-43f5-97b1-bab58d365f9c",
+            "revision": 30,
+            "kind": "edge",
+            "id": 788529153,
+            "body_index": 0,
+            "edge_index": 3
+          },
+          "z_mm": 6,
+          "nominal_radius_mm": 4,
+          "samples": 65,
+          "curve_type": "ParametricCurve",
+          "signed_turns": 1.0000000000000004,
+          "max_radial_error_mm": 8.881784197001252e-16
+        },
+        "surface_types": [
+          "PlaneSurface",
+          "SplineSurface",
+          "SplineSurface",
+          "PlaneSurface"
+        ]
+      },
+      "artifact_sha256": "2bae396ae752114a8ddacbda5b5bc0417d16c43c028cafe776f2c1bf5ee6a6ba",
+      "reopened": {
+        "operation": {
+          "name": "loft_profiles_d743fd8f",
+          "type": "LoftOperation",
+          "ref": {
+            "document_id": "4fd87af2-9c69-4c24-aebb-55179d316176",
+            "revision": 1,
+            "kind": "operation",
+            "id": 788529153
+          },
+          "top_level": true,
+          "loft_section_count": 3,
+          "loft_tolerance": 1e-08,
+          "loft_simplify": true,
+          "loft_faces": "Grid"
+        },
+        "profiles": [
+          {
+            "profile": {
+              "name": "create_circle_profile_2136f9cb",
+              "type": "AreaProfile",
+              "ref": {
+                "document_id": "4fd87af2-9c69-4c24-aebb-55179d316176",
+                "revision": 1,
+                "kind": "profile",
+                "id": 469762049
+              }
+            },
+            "measurement": {
+              "scope": "target",
+              "ref": {
+                "document_id": "4fd87af2-9c69-4c24-aebb-55179d316176",
+                "revision": 1,
+                "kind": "profile",
+                "id": 469762049
+              },
+              "result_kind": "profile",
+              "units": "mm",
+              "volume_units": "mm3",
+              "body_count": null,
+              "volume_mm3": null,
+              "valid": true,
+              "volume_applicable": false,
+              "min_mm": [
+                -2,
+                -2,
+                0
+              ],
+              "max_mm": [
+                2,
+                2,
+                0
+              ],
+              "size_mm": [
+                4,
+                4,
+                0
+              ],
+              "bounds_valid": true
+            }
+          },
+          {
+            "profile": {
+              "name": "create_circle_profile_084ab062",
+              "type": "AreaProfile",
+              "ref": {
+                "document_id": "4fd87af2-9c69-4c24-aebb-55179d316176",
+                "revision": 1,
+                "kind": "profile",
+                "id": 469762050
+              }
+            },
+            "measurement": {
+              "scope": "target",
+              "ref": {
+                "document_id": "4fd87af2-9c69-4c24-aebb-55179d316176",
+                "revision": 1,
+                "kind": "profile",
+                "id": 469762050
+              },
+              "result_kind": "profile",
+              "units": "mm",
+              "volume_units": "mm3",
+              "body_count": null,
+              "volume_mm3": null,
+              "valid": true,
+              "volume_applicable": false,
+              "min_mm": [
+                -4,
+                -4,
+                6
+              ],
+              "max_mm": [
+                4,
+                4,
+                6
+              ],
+              "size_mm": [
+                8,
+                8,
+                0
+              ],
+              "bounds_valid": true
+            }
+          },
+          {
+            "profile": {
+              "name": "create_circle_profile_d59f0225",
+              "type": "AreaProfile",
+              "ref": {
+                "document_id": "4fd87af2-9c69-4c24-aebb-55179d316176",
+                "revision": 1,
+                "kind": "profile",
+                "id": 469762051
+              }
+            },
+            "measurement": {
+              "scope": "target",
+              "ref": {
+                "document_id": "4fd87af2-9c69-4c24-aebb-55179d316176",
+                "revision": 1,
+                "kind": "profile",
+                "id": 469762051
+              },
+              "result_kind": "profile",
+              "units": "mm",
+              "volume_units": "mm3",
+              "body_count": null,
+              "volume_mm3": null,
+              "valid": true,
+              "volume_applicable": false,
+              "min_mm": [
+                -5,
+                -5,
+                12
+              ],
+              "max_mm": [
+                5,
+                5,
+                12
+              ],
+              "size_mm": [
+                10,
+                10,
+                0
+              ],
+              "bounds_valid": true
+            }
+          }
+        ],
+        "measurement": {
+          "scope": "target",
+          "ref": {
+            "document_id": "4fd87af2-9c69-4c24-aebb-55179d316176",
+            "revision": 1,
+            "kind": "operation",
+            "id": 788529153
+          },
+          "result_kind": "solid",
+          "units": "mm",
+          "volume_units": "mm3",
+          "body_count": 1,
+          "volume_mm3": 559.1975116576455,
+          "valid": true,
+          "volume_applicable": true,
+          "geometry_diagnostics": [],
+          "min_mm": [
+            -5.001253993620399,
+            -5.001277054885609,
+            -0.001253993620398598
+          ],
+          "max_mm": [
+            5.001277054885609,
+            5.001277054885609,
+            12.001253993620399
+          ],
+          "size_mm": [
+            10.002531048506007,
+            10.002554109771218,
+            12.002507987240797
+          ],
+          "bounds_valid": true
+        },
+        "min_padding_mm": [
+          0.0012539936203985746,
+          0.0012770548856089192,
+          0.001253993620398598
+        ],
+        "max_padding_mm": [
+          0.0012770548856089192,
+          0.0012770548856089192,
+          0.0012539936203985746
+        ],
+        "caps": [
+          {
+            "face": {
+              "ref": {
+                "document_id": "4fd87af2-9c69-4c24-aebb-55179d316176",
+                "revision": 1,
+                "kind": "face",
+                "id": 788529153,
+                "body_index": 0,
+                "face_index": 3
+              },
+              "surface_type": "PlaneSurface",
+              "min_mm": [
+                -2.0012539936203986,
+                -2.0012770095095713,
+                -0.001253993620398598
+              ],
+              "max_mm": [
+                2.0012770095095713,
+                2.001277009509571,
+                0.001253993620398945
+              ],
+              "size_mm": [
+                4.00253100312997,
+                4.002554019019142,
+                0.002507987240797543
+              ],
+              "bounds_valid": true,
+              "plane_normal": [
+                0,
+                0,
+                -1
+              ],
+              "plane_origin_mm": [
+                0,
+                0,
+                0
+              ]
+            },
+            "rim": {
+              "edge_ref": {
+                "document_id": "4fd87af2-9c69-4c24-aebb-55179d316176",
+                "revision": 1,
+                "kind": "edge",
+                "id": 788529153,
+                "body_index": 0,
+                "edge_index": 0
+              },
+              "z_mm": 0,
+              "nominal_radius_mm": 2,
+              "samples": 65,
+              "curve_type": "ParametricCurve",
+              "signed_turns": -1,
+              "max_radial_error_mm": 3.6893115207714544e-05
+            }
+          },
+          {
+            "face": {
+              "ref": {
+                "document_id": "4fd87af2-9c69-4c24-aebb-55179d316176",
+                "revision": 1,
+                "kind": "face",
+                "id": 788529153,
+                "body_index": 0,
+                "face_index": 0
+              },
+              "surface_type": "PlaneSurface",
+              "min_mm": [
+                -5.001253993620399,
+                -5.001277054885609,
+                11.998746006379601
+              ],
+              "max_mm": [
+                5.001277054885609,
+                5.001277054885609,
+                12.001253993620399
+              ],
+              "size_mm": [
+                10.002531048506007,
+                10.002554109771218,
+                0.0025079872407971493
+              ],
+              "bounds_valid": true,
+              "plane_normal": [
+                0,
+                0,
+                -1
+              ],
+              "plane_origin_mm": [
+                0,
+                0,
+                12
+              ]
+            },
+            "rim": {
+              "edge_ref": {
+                "document_id": "4fd87af2-9c69-4c24-aebb-55179d316176",
+                "revision": 1,
+                "kind": "edge",
+                "id": 788529153,
+                "body_index": 0,
+                "edge_index": 1
+              },
+              "z_mm": 12,
+              "nominal_radius_mm": 5,
+              "samples": 65,
+              "curve_type": "ParametricCurve",
+              "signed_turns": 0.9999999999999999,
+              "max_radial_error_mm": 7.185010159371785e-05
+            }
+          }
+        ],
+        "intermediate_rim": {
+          "edge_ref": {
+            "document_id": "4fd87af2-9c69-4c24-aebb-55179d316176",
+            "revision": 1,
+            "kind": "edge",
+            "id": 788529153,
+            "body_index": 0,
+            "edge_index": 3
+          },
+          "z_mm": 6,
+          "nominal_radius_mm": 4,
+          "samples": 65,
+          "curve_type": "ParametricCurve",
+          "signed_turns": 1.0000000000000004,
+          "max_radial_error_mm": 8.881784197001252e-16
+        },
+        "surface_types": [
+          "PlaneSurface",
+          "SplineSurface",
+          "SplineSurface",
+          "PlaneSurface"
+        ]
+      },
+      "pending_uuid": null,
+      "mcp_journal_sha256": "0d5fc21218bfad656d3ef0bda62a81a1a97626cc657c12ea2414c5d33d4b1693"
+    }
+  ],
+  "two_section_and_sweep_regression": {
+    "status": "passed",
+    "instance_id": "2468-639318496069184689",
+    "mode": "create",
+    "cleanup": "document_saved_closed",
+    "scenes": [
+      {
+        "id": "sweep-z-1",
+        "before": {
+          "measurement": {
+            "units": "mm",
+            "volume_units": "mm3",
+            "body_count": 1,
+            "volume_mm3": 150.79644737231007,
+            "min_mm": [
+              -2,
+              -2,
+              0
+            ],
+            "max_mm": [
+              2,
+              2,
+              12
+            ],
+            "size_mm": [
+              4,
+              4,
+              12
+            ],
+            "valid": true,
+            "geometry_diagnostics": [],
+            "scope": "model",
+            "result_kind": "solid",
+            "selection": "top_level_operations"
+          },
+          "caps": [
+            {
+              "z": 0,
+              "diameter": 4,
+              "face": {
+                "ref": {
+                  "document_id": "c51906e8-e5f3-4aa3-974c-be25b8fa9506",
+                  "revision": 19,
+                  "kind": "face",
+                  "id": 754974721,
+                  "body_index": 0,
+                  "face_index": 0
+                },
+                "surface_type": "PlaneSurface",
+                "min_mm": [
+                  -2,
+                  -2,
+                  0
+                ],
+                "max_mm": [
+                  2,
+                  2,
+                  0
+                ],
+                "size_mm": [
+                  4,
+                  4,
+                  0
+                ],
+                "bounds_valid": true,
+                "plane_normal": [
+                  0,
+                  0,
+                  -1
+                ],
+                "plane_origin_mm": [
+                  0,
+                  0,
+                  0
+                ]
+              },
+              "edges": [
+                {
+                  "ref": {
+                    "document_id": "c51906e8-e5f3-4aa3-974c-be25b8fa9506",
+                    "revision": 19,
+                    "kind": "edge",
+                    "id": 754974721,
+                    "body_index": 0,
+                    "edge_index": 2
+                  },
+                  "min_mm": [
+                    -2,
+                    -2,
+                    0
+                  ],
+                  "max_mm": [
+                    2,
+                    2,
+                    0
+                  ]
+                }
+              ]
+            },
+            {
+              "z": 12,
+              "diameter": 4,
+              "face": {
+                "ref": {
+                  "document_id": "c51906e8-e5f3-4aa3-974c-be25b8fa9506",
+                  "revision": 19,
+                  "kind": "face",
+                  "id": 754974721,
+                  "body_index": 0,
+                  "face_index": 1
+                },
+                "surface_type": "PlaneSurface",
+                "min_mm": [
+                  -2,
+                  -2,
+                  12
+                ],
+                "max_mm": [
+                  2,
+                  2,
+                  12
+                ],
+                "size_mm": [
+                  4,
+                  4,
+                  0
+                ],
+                "bounds_valid": true,
+                "plane_normal": [
+                  0,
+                  0,
+                  -1
+                ],
+                "plane_origin_mm": [
+                  0,
+                  0,
+                  12
+                ]
+              },
+              "edges": [
+                {
+                  "ref": {
+                    "document_id": "c51906e8-e5f3-4aa3-974c-be25b8fa9506",
+                    "revision": 19,
+                    "kind": "edge",
+                    "id": 754974721,
+                    "body_index": 0,
+                    "edge_index": 0
+                  },
+                  "min_mm": [
+                    -2,
+                    -2,
+                    12
+                  ],
+                  "max_mm": [
+                    2,
+                    2,
+                    12
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        "original_sha256": "29436f478216bdb18d5fbd32d39d800a192411f32cdeced419fe70b936325d59",
+        "reopened": {
+          "measurement": {
+            "units": "mm",
+            "volume_units": "mm3",
+            "body_count": 1,
+            "volume_mm3": 150.79644737231007,
+            "min_mm": [
+              -2,
+              -2,
+              0
+            ],
+            "max_mm": [
+              2,
+              2,
+              12
+            ],
+            "size_mm": [
+              4,
+              4,
+              12
+            ],
+            "valid": true,
+            "geometry_diagnostics": [],
+            "scope": "model",
+            "result_kind": "solid",
+            "selection": "top_level_operations"
+          },
+          "caps": [
+            {
+              "z": 0,
+              "diameter": 4,
+              "face": {
+                "ref": {
+                  "document_id": "105dd447-c2db-486e-8b1a-3c84eb21147b",
+                  "revision": 0,
+                  "kind": "face",
+                  "id": 754974721,
+                  "body_index": 0,
+                  "face_index": 0
+                },
+                "surface_type": "PlaneSurface",
+                "min_mm": [
+                  -2,
+                  -2,
+                  0
+                ],
+                "max_mm": [
+                  2,
+                  2,
+                  0
+                ],
+                "size_mm": [
+                  4,
+                  4,
+                  0
+                ],
+                "bounds_valid": true,
+                "plane_normal": [
+                  0,
+                  0,
+                  -1
+                ],
+                "plane_origin_mm": [
+                  0,
+                  0,
+                  0
+                ]
+              },
+              "edges": [
+                {
+                  "ref": {
+                    "document_id": "105dd447-c2db-486e-8b1a-3c84eb21147b",
+                    "revision": 0,
+                    "kind": "edge",
+                    "id": 754974721,
+                    "body_index": 0,
+                    "edge_index": 2
+                  },
+                  "min_mm": [
+                    -2,
+                    -2,
+                    0
+                  ],
+                  "max_mm": [
+                    2,
+                    2,
+                    0
+                  ]
+                }
+              ]
+            },
+            {
+              "z": 12,
+              "diameter": 4,
+              "face": {
+                "ref": {
+                  "document_id": "105dd447-c2db-486e-8b1a-3c84eb21147b",
+                  "revision": 0,
+                  "kind": "face",
+                  "id": 754974721,
+                  "body_index": 0,
+                  "face_index": 1
+                },
+                "surface_type": "PlaneSurface",
+                "min_mm": [
+                  -2,
+                  -2,
+                  12
+                ],
+                "max_mm": [
+                  2,
+                  2,
+                  12
+                ],
+                "size_mm": [
+                  4,
+                  4,
+                  0
+                ],
+                "bounds_valid": true,
+                "plane_normal": [
+                  0,
+                  0,
+                  -1
+                ],
+                "plane_origin_mm": [
+                  0,
+                  0,
+                  12
+                ]
+              },
+              "edges": [
+                {
+                  "ref": {
+                    "document_id": "105dd447-c2db-486e-8b1a-3c84eb21147b",
+                    "revision": 0,
+                    "kind": "edge",
+                    "id": 754974721,
+                    "body_index": 0,
+                    "edge_index": 0
+                  },
+                  "min_mm": [
+                    -2,
+                    -2,
+                    12
+                  ],
+                  "max_mm": [
+                    2,
+                    2,
+                    12
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        "section": {
+          "measurement": {
+            "units": "mm",
+            "volume_units": "mm3",
+            "body_count": 1,
+            "volume_mm3": 75.39822368615503,
+            "min_mm": [
+              -2,
+              -2,
+              0
+            ],
+            "max_mm": [
+              2,
+              2,
+              6
+            ],
+            "size_mm": [
+              4,
+              4,
+              6
+            ],
+            "valid": true,
+            "geometry_diagnostics": [],
+            "scope": "model",
+            "result_kind": "solid",
+            "selection": "top_level_operations"
+          },
+          "cap": {
+            "z": 6,
+            "diameter": 4,
+            "face": {
+              "ref": {
+                "document_id": "84b46149-1eda-423c-8513-f880c8e97fd9",
+                "revision": 16,
+                "kind": "face",
+                "id": 1006632961,
+                "body_index": 0,
+                "face_index": 2
+              },
+              "surface_type": "PlaneSurface",
+              "min_mm": [
+                -2,
+                -2,
+                6
+              ],
+              "max_mm": [
+                2,
+                2,
+                6
+              ],
+              "size_mm": [
+                4,
+                4,
+                0
+              ],
+              "bounds_valid": true,
+              "plane_normal": [
+                0,
+                0,
+                1
+              ],
+              "plane_origin_mm": [
+                0,
+                0,
+                6
+              ]
+            },
+            "edges": [
+              {
+                "ref": {
+                  "document_id": "84b46149-1eda-423c-8513-f880c8e97fd9",
+                  "revision": 16,
+                  "kind": "edge",
+                  "id": 1006632961,
+                  "body_index": 0,
+                  "edge_index": 0
+                },
+                "min_mm": [
+                  -2,
+                  -2,
+                  6
+                ],
+                "max_mm": [
+                  2,
+                  2,
+                  6
+                ]
+              }
+            ]
+          }
+        },
+        "section_sha256": "0d68a77f7fecbc5af5df6389cb3eed2ed2f21b8ae62229088cd5ad75325ada60"
+      },
+      {
+        "id": "loft-circles-1",
+        "before": {
+          "measurement": {
+            "units": "mm",
+            "volume_units": "mm3",
+            "body_count": 1,
+            "volume_mm3": 490.08845396000777,
+            "min_mm": [
+              -5,
+              -5,
+              0
+            ],
+            "max_mm": [
+              5,
+              5,
+              12
+            ],
+            "size_mm": [
+              10,
+              10,
+              12
+            ],
+            "valid": true,
+            "geometry_diagnostics": [],
+            "scope": "model",
+            "result_kind": "solid",
+            "selection": "top_level_operations"
+          },
+          "caps": [
+            {
+              "z": 0,
+              "diameter": 4,
+              "face": {
+                "ref": {
+                  "document_id": "24ba5b16-6c20-4928-9f3b-c3a70a1a81bc",
+                  "revision": 22,
+                  "kind": "face",
+                  "id": 788529153,
+                  "body_index": 0,
+                  "face_index": 2
+                },
+                "surface_type": "PlaneSurface",
+                "min_mm": [
+                  -2,
+                  -2,
+                  0
+                ],
+                "max_mm": [
+                  2,
+                  2,
+                  0
+                ],
+                "size_mm": [
+                  4,
+                  4,
+                  0
+                ],
+                "bounds_valid": true,
+                "plane_normal": [
+                  0,
+                  0,
+                  -1
+                ],
+                "plane_origin_mm": [
+                  0,
+                  0,
+                  0
+                ]
+              },
+              "edges": [
+                {
+                  "ref": {
+                    "document_id": "24ba5b16-6c20-4928-9f3b-c3a70a1a81bc",
+                    "revision": 22,
+                    "kind": "edge",
+                    "id": 788529153,
+                    "body_index": 0,
+                    "edge_index": 0
+                  },
+                  "min_mm": [
+                    -2,
+                    -2,
+                    0
+                  ],
+                  "max_mm": [
+                    2,
+                    2,
+                    0
+                  ]
+                }
+              ]
+            },
+            {
+              "z": 12,
+              "diameter": 10,
+              "face": {
+                "ref": {
+                  "document_id": "24ba5b16-6c20-4928-9f3b-c3a70a1a81bc",
+                  "revision": 22,
+                  "kind": "face",
+                  "id": 788529153,
+                  "body_index": 0,
+                  "face_index": 0
+                },
+                "surface_type": "PlaneSurface",
+                "min_mm": [
+                  -5,
+                  -5,
+                  12
+                ],
+                "max_mm": [
+                  5,
+                  5,
+                  12
+                ],
+                "size_mm": [
+                  10,
+                  10,
+                  0
+                ],
+                "bounds_valid": true,
+                "plane_normal": [
+                  0,
+                  0,
+                  -1
+                ],
+                "plane_origin_mm": [
+                  0,
+                  0,
+                  12
+                ]
+              },
+              "edges": [
+                {
+                  "ref": {
+                    "document_id": "24ba5b16-6c20-4928-9f3b-c3a70a1a81bc",
+                    "revision": 22,
+                    "kind": "edge",
+                    "id": 788529153,
+                    "body_index": 0,
+                    "edge_index": 1
+                  },
+                  "min_mm": [
+                    -5,
+                    -5,
+                    12
+                  ],
+                  "max_mm": [
+                    5,
+                    5,
+                    12
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        "original_sha256": "7a852067ac422ef9212f588a63eb7d7e114b8a054fdb5dda56aefc508df09091",
+        "reopened": {
+          "measurement": {
+            "units": "mm",
+            "volume_units": "mm3",
+            "body_count": 1,
+            "volume_mm3": 490.08845396000777,
+            "min_mm": [
+              -5,
+              -5,
+              0
+            ],
+            "max_mm": [
+              5,
+              5,
+              12
+            ],
+            "size_mm": [
+              10,
+              10,
+              12
+            ],
+            "valid": true,
+            "geometry_diagnostics": [],
+            "scope": "model",
+            "result_kind": "solid",
+            "selection": "top_level_operations"
+          },
+          "caps": [
+            {
+              "z": 0,
+              "diameter": 4,
+              "face": {
+                "ref": {
+                  "document_id": "3182db55-4f0d-4c0d-9acd-1e3692414198",
+                  "revision": 0,
+                  "kind": "face",
+                  "id": 788529153,
+                  "body_index": 0,
+                  "face_index": 2
+                },
+                "surface_type": "PlaneSurface",
+                "min_mm": [
+                  -2,
+                  -2,
+                  0
+                ],
+                "max_mm": [
+                  2,
+                  2,
+                  0
+                ],
+                "size_mm": [
+                  4,
+                  4,
+                  0
+                ],
+                "bounds_valid": true,
+                "plane_normal": [
+                  0,
+                  0,
+                  -1
+                ],
+                "plane_origin_mm": [
+                  0,
+                  0,
+                  0
+                ]
+              },
+              "edges": [
+                {
+                  "ref": {
+                    "document_id": "3182db55-4f0d-4c0d-9acd-1e3692414198",
+                    "revision": 0,
+                    "kind": "edge",
+                    "id": 788529153,
+                    "body_index": 0,
+                    "edge_index": 0
+                  },
+                  "min_mm": [
+                    -2,
+                    -2,
+                    0
+                  ],
+                  "max_mm": [
+                    2,
+                    2,
+                    0
+                  ]
+                }
+              ]
+            },
+            {
+              "z": 12,
+              "diameter": 10,
+              "face": {
+                "ref": {
+                  "document_id": "3182db55-4f0d-4c0d-9acd-1e3692414198",
+                  "revision": 0,
+                  "kind": "face",
+                  "id": 788529153,
+                  "body_index": 0,
+                  "face_index": 0
+                },
+                "surface_type": "PlaneSurface",
+                "min_mm": [
+                  -5,
+                  -5,
+                  12
+                ],
+                "max_mm": [
+                  5,
+                  5,
+                  12
+                ],
+                "size_mm": [
+                  10,
+                  10,
+                  0
+                ],
+                "bounds_valid": true,
+                "plane_normal": [
+                  0,
+                  0,
+                  -1
+                ],
+                "plane_origin_mm": [
+                  0,
+                  0,
+                  12
+                ]
+              },
+              "edges": [
+                {
+                  "ref": {
+                    "document_id": "3182db55-4f0d-4c0d-9acd-1e3692414198",
+                    "revision": 0,
+                    "kind": "edge",
+                    "id": 788529153,
+                    "body_index": 0,
+                    "edge_index": 1
+                  },
+                  "min_mm": [
+                    -5,
+                    -5,
+                    12
+                  ],
+                  "max_mm": [
+                    5,
+                    5,
+                    12
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        "section": {
+          "measurement": {
+            "units": "mm",
+            "volume_units": "mm3",
+            "body_count": 1,
+            "volume_mm3": 146.08405839192537,
+            "min_mm": [
+              -3.4999999999999996,
+              -3.4999999999999996,
+              0
+            ],
+            "max_mm": [
+              3.4999999999999996,
+              3.4999999999999996,
+              6
+            ],
+            "size_mm": [
+              6.999999999999999,
+              6.999999999999999,
+              6
+            ],
+            "valid": true,
+            "geometry_diagnostics": [],
+            "scope": "model",
+            "result_kind": "solid",
+            "selection": "top_level_operations"
+          },
+          "cap": {
+            "z": 6,
+            "diameter": 7,
+            "face": {
+              "ref": {
+                "document_id": "2a4bf262-e7ac-4395-ac81-cc95051932cd",
+                "revision": 16,
+                "kind": "face",
+                "id": 1006632961,
+                "body_index": 0,
+                "face_index": 2
+              },
+              "surface_type": "PlaneSurface",
+              "min_mm": [
+                -3.4999999999999996,
+                -3.4999999999999996,
+                6
+              ],
+              "max_mm": [
+                3.4999999999999996,
+                3.4999999999999996,
+                6
+              ],
+              "size_mm": [
+                6.999999999999999,
+                6.999999999999999,
+                0
+              ],
+              "bounds_valid": true,
+              "plane_normal": [
+                0,
+                0,
+                1
+              ],
+              "plane_origin_mm": [
+                0,
+                0,
+                6
+              ]
+            },
+            "edges": [
+              {
+                "ref": {
+                  "document_id": "2a4bf262-e7ac-4395-ac81-cc95051932cd",
+                  "revision": 16,
+                  "kind": "edge",
+                  "id": 1006632961,
+                  "body_index": 0,
+                  "edge_index": 1
+                },
+                "min_mm": [
+                  -3.4999999999999996,
+                  -3.4999999999999996,
+                  6
+                ],
+                "max_mm": [
+                  3.4999999999999996,
+                  3.4999999999999996,
+                  6
+                ]
+              }
+            ]
+          }
+        },
+        "section_sha256": "1abed2d01894bc8dafee22860c29a0e51b502a806e1850cea1b87c28c68013ed"
+      }
+    ],
+    "bridge": {
+      "tflex_version": "17.1.33.0",
+      "bridge_version": "0.2.0.0",
+      "bridge_sha256": "A0C05020CE24F252EF61598B7F82FDDA0D4156EA720A82677FA94F97E977837B",
+      "api_version": "17.1.33.0",
+      "api3d_version": "17.1.33.0",
+      "diagnostic_events_enabled": false
+    }
+  },
+  "process_cleanup": "All operated documents saved and closed through MCP. Owned T-FLEX processes exited and fixture bridge DLLs restored and verified."
+}

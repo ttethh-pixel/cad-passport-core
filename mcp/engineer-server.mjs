@@ -227,7 +227,7 @@ const tools=[
   tool('tflex_verify_model_features','Проверить элементы текущей 3D-модели на одной ревизии. Для чертежа укажите drawing_id и passport_revision, для текста — required_features с исходными фразами. В features задайте мировые габариты, уникальные грани или цилиндрические отверстия Z с выходами. Непроверенные элементы будут перечислены.',modelVerificationTool,
     ['document_id','expected_revision','features']),
   tool('tflex_measure','Измерить реальные итоговые тела или выбранную операцию: мм, мм³, число тел, габариты.',{target_ref:{type:'object'}}),
-  tool('tflex_list_edges','Список рёбер для скруглений и фасок. Если известны мировые границы ребра, передайте bounds с min_mm и max_mm. Фильтр возвращает все совпадения в допуске; для одной кромки проверьте matched_count=1.',{target_ref:{type:'object'},bounds:worldBounds},['target_ref']),
+  tool('tflex_list_edges','Список рёбер для скруглений и фасок. Если известны мировые границы ребра, передайте bounds с min_mm и max_mm. Фильтр возвращает все совпадения в допуске; для одной кромки проверьте matched_count=1.',{target_ref:{type:'object'},bounds:worldBounds,include_curve_evidence:{type:'boolean',description:'Возвращает тип кривой и 65 нативных точек на каждом ребре. До 128 рёбер.'}},['target_ref']),
   tool('tflex_inspect_helix','Измерить фактические BRep-рёбра винтового тела, направление, шаг и отклонения от явно переданного профиля. Нужна свежая ссылка; документ и геометрия не изменяются. Выборочная проверка не является гарантией между отсчётами.',{target_ref:{type:'object'},construction:{type:'object'}},['target_ref','construction']),
   tool('tflex_list_faces','Получить грани по свежей ссылке. include_bore_evidence добавляет обмер отверстий. include_channel_evidence определяет сторону пустоты у плоских внутренних граней.',{target_ref:{type:'object'},bounds:worldBounds,surface_type:text,include_bore_evidence:{type:'boolean'},include_channel_evidence:{type:'boolean'}},['target_ref']),
   tool('tflex_operation_status','Узнать исход мутации по UUID, включая записи до разрыва связи.',{operation_id:text},['operation_id']),
@@ -1055,7 +1055,8 @@ async function call(name,a={}){
     const kind=name==='tflex_list_edges'?'edges':'faces';
     const surfaceType=kind==='faces'?a.surface_type:undefined;
     const request={action:kind,target_ref,...(kind==='faces'&&a.include_bore_evidence===true&&{include_bore_evidence:true}),
-      ...(kind==='faces'&&a.include_channel_evidence===true&&{include_channel_evidence:true})};
+      ...(kind==='faces'&&a.include_channel_evidence===true&&{include_channel_evidence:true}),
+      ...(kind==='edges'&&a.include_curve_evidence===true&&{include_curve_evidence:true})};
     if(bounds===undefined&&surfaceType===undefined)return post(request);
     const validXYZ=value=>Array.isArray(value)&&value.length===3&&value.every(Number.isFinite);
     const {min_mm,max_mm,tolerance_mm=.001}=bounds||{};
