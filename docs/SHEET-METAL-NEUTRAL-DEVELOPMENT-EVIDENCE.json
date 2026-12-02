@@ -1,0 +1,138 @@
+{
+  "status": "research_probe_verified",
+  "scope": "Owned copied U-shaped sheet. Native OffsetSurf, associative SurfaceSetDevelopmentProfile and test Extrusion; production MCP operation pending.",
+  "instance": "2736-639318522190401223",
+  "tflex_version": "17.1.33.0",
+  "research_bridge_sha256": "07bb75a2007a707d3538a610285d0e5cb5dab87e714be9d84845c579d13db662",
+  "fixture_sha256": "460d1845a1cc9c522fedfdf214a2c3c57c34a13f9f2586a809ff4aa7f0f7dd76",
+  "baseline_grb_sha256": "1b6f3b10ca127bffc03113462f3bb8b464d70033487b954f861ba789bea6bc59",
+  "edited_grb_sha256": "6bd97f3df349b060a19af9ed497243935ba7337d64422a3d7c5ced7a2ee05804",
+  "source_report_sha256": "a71055ab3f961f98e11e77754c0b141353e67c3833a3760746e06d0fa1e8de5f",
+  "mcp_journal_sha256": "ecdab37d1e8d0e5301cf252a56a81627125fcac6d141371e0d757862fc42cb2a",
+  "thickness_mm": 1.5,
+  "k_factor": 0.4,
+  "hole_diameter_mm": 5,
+  "neutral_offset_mm": -0.6,
+  "neutral_face_count": 5,
+  "neutral_faces_connected": true,
+  "neutral_radii_mm": [
+    2.6,
+    2.6
+  ],
+  "native_regenerations": [
+    {
+      "operation_id": "011ac177-a412-44b2-895b-c9aaa55faad7",
+      "returned": true,
+      "native_result": true
+    },
+    {
+      "operation_id": "b7c28f35-0ae3-4cfd-a06a-5106b7b7d3f7",
+      "returned": true,
+      "native_result": true
+    }
+  ],
+  "states": {
+    "initial": {
+      "profile_extents_mm": [
+        84.16819089933337,
+        60.000209390650355,
+        0.00020939065072977936
+      ],
+      "flat_solid_extents_mm": [
+        84.16819089933337,
+        60.000209390650355,
+        1.50020939065073
+      ],
+      "flat_solid_volume_mm3": 7516.227803685194,
+      "circle_centers_mm": [
+        [
+          34.08407044966673,
+          15,
+          -0.6
+        ],
+        [
+          34.08407044966673,
+          45,
+          -0.6
+        ]
+      ]
+    },
+    "reopened": {
+      "profile_extents_mm": [
+        84.16819089933337,
+        60.000209390650355,
+        0.00020939065072977936
+      ],
+      "flat_solid_extents_mm": [
+        84.16819089933337,
+        60.000209390650355,
+        1.50020939065073
+      ],
+      "flat_solid_volume_mm3": 7516.227803685194,
+      "circle_centers_mm": [
+        [
+          34.08407044966673,
+          15,
+          -0.6
+        ],
+        [
+          34.08407044966673,
+          45,
+          -0.6
+        ]
+      ]
+    },
+    "edited": {
+      "profile_extents_mm": [
+        84.16819089933337,
+        60.000209390650355,
+        0.00020939065072977936
+      ],
+      "flat_solid_extents_mm": [
+        84.16819089933337,
+        60.000209390650355,
+        1.50020939065073
+      ],
+      "flat_solid_volume_mm3": 7516.227803685194,
+      "circle_centers_mm": [
+        [
+          34.08407044966673,
+          16,
+          -0.6
+        ],
+        [
+          34.08407044966673,
+          45,
+          -0.6
+        ]
+      ]
+    },
+    "editedReopened": {
+      "profile_extents_mm": [
+        84.16819089933337,
+        60.000209390650355,
+        0.00020939065072977936
+      ],
+      "flat_solid_extents_mm": [
+        84.16819089933337,
+        60.000209390650355,
+        1.50020939065073
+      ],
+      "flat_solid_volume_mm3": 7516.227803685194,
+      "circle_centers_mm": [
+        [
+          34.08407044966673,
+          16,
+          -0.6
+        ],
+        [
+          34.08407044966673,
+          45,
+          -0.6
+        ]
+      ]
+    }
+  },
+  "cleanup": "document_saved_closed",
+  "fixture_dlls_restored": true
+}
