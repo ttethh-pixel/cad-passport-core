@@ -431,5 +431,44 @@
     },
     "artifact_sha256": "736ae5019b9e1c114ddb294904fac2a752de504e3baac8ab53aadf42e9699b9b",
     "separate_test_processes_closed": true
+  },
+  "counterbore_slot_intersection_followup": {
+    "intersection": {
+      "kind": "counterbore_interrupted_by_slot",
+      "views": [
+        "section-primary",
+        "second-cut"
+      ],
+      "diameter_mm": 30,
+      "visible_wall_mm": 20,
+      "slot_depth_mm": 30,
+      "outline_ids": [
+        "0x3000052",
+        "0x3000045"
+      ],
+      "slot_floor_outline_ids": [
+        "0x300006C"
+      ]
+    },
+    "dimensions_after_reopen": 17,
+    "dimensions_with_native_support": 17,
+    "unresolved_contours_after": [],
+    "batch_omissions": [],
+    "ink_after_reopen": {
+      "status": "checked",
+      "nonlinear_overlaps": []
+    },
+    "chat_seconds": 3.063,
+    "seconds_through_harness_grb_save": 3.266,
+    "artifact_sha256": "a23ad116aa437c14e4a282aa05eb20d098c15d1e87a63591de8ec31a46c79775",
+    "bridge_sha256": "2062bf8c100b60a160db2aae6a673c71ec27011ddadea68db1eb2ce8a5b297ec",
+    "cad_batch_timings_ms": {
+      "layout": 178,
+      "views": 250,
+      "contours_and_preflight": 122,
+      "annotations": 1376,
+      "verification": 708,
+      "total": 2635
+    }
   }
 }

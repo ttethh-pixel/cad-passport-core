@@ -319,3 +319,38 @@ test('dimensions the upper bore depth only from both matching section walls',()=
   lines.splice(4,1);
   assert.equal(compileDrawingAnnotations(drawing,plan).contourFeatures.some(f=>f.kind==='counterbore_depth'),false);
 });
+
+test('matches a slot-interrupted bore across both axial sections without a duplicate size',()=>{
+  const drawing=structuredClone(sheet);
+  const tagged=(id,start,end)=>({...edge(start,end),outline_id:id});
+  drawing.views[1].contours=[
+    edge([-6,-15],[6,-15]),edge([6,-15],[6,15]),edge([6,15],[-6,15]),edge([-6,15],[-6,-15]),
+    tagged('shoulder',[-1,-4],[-1,4]),
+    tagged('near-wall',[-3,-4],[-1,-4]),tagged('far-wall',[-3,4],[-1,4]),
+  ];
+  drawing.views[2].contours=[
+    edge([-20,-6],[20,-6]),edge([-20,-6],[-20,6]),edge([20,-6],[20,6]),
+    tagged('bore-left',[-4,1],[-4,6]),tagged('bore-right',[4,6],[4,1]),
+    edge([-4,1],[4,1]),
+    edge([-20,6],[-2,6]),edge([-2,6],[-2,3]),
+    tagged('slot-floor',[-2,3],[2,3]),edge([2,3],[2,6]),edge([2,6],[20,6]),
+  ];
+  const plan=prepareDrawingBatch({...measure,min_mm:[-20,-15,0],max_mm:[20,15,12]});
+  plan.modelFeatures={bores:[{center_mm:[0,0],stages:[
+    {diameter_mm:4,z_mm:[0,7]},
+    {diameter_mm:8,z_mm:[7,12],void_above:true},
+  ]}]};
+  const unresolved=result=>result.unresolvedContours.some(c=>c.view==='section-primary'&&c.floor_level_mm===-1);
+  const result=compileDrawingAnnotations(drawing,plan);
+  assert.deepEqual(result.contourFeatures.find(f=>f.kind==='counterbore_interrupted_by_slot'),{
+    kind:'counterbore_interrupted_by_slot',views:['section-primary','second-cut'],diameter_mm:8,
+    visible_wall_mm:2,slot_depth_mm:3,outline_ids:['near-wall','far-wall'],slot_floor_outline_ids:['slot-floor'],
+  });
+  assert.equal(unresolved(result),false);
+  const displaced={...plan,creation:{...plan.creation,primary_section_point_mm:[1,0,6]}};
+  const unproven=compileDrawingAnnotations(drawing,displaced);
+  assert.equal(unresolved(unproven),true);
+  assert.deepEqual(result.steps,unproven.steps);
+  drawing.views[2].contours=drawing.views[2].contours.filter(line=>line.outline_id!=='slot-floor');
+  assert.equal(unresolved(compileDrawingAnnotations(drawing,plan)),true);
+});

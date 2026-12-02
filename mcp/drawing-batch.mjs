@@ -655,6 +655,31 @@ function steppedOutside(top,view,plan){
   return {width,diameter,center,radius};
 }
 
+function interruptedCounterbore(candidate,primary,second,plan,bores,slots){
+  if(candidate.view!==primary.name||candidate.profile_axis!=='y'||candidate.missing!=='roof_or_opening'||
+     !bores.length)return null;
+  const center=plan.min.map((value,i)=>(value+plan.max[i])/2);
+  const cutX=plan.creation?.primary_section_point_mm?.[0]??center[0];
+  const bore=distinct(bores,item=>{
+    const y=center[1]-item.center_mm[1],radius=item.diameter_mm/2;
+    return close(item.center_mm[0],cutX)&&close(candidate.floor_level_mm,-item.floor_level_mm)&&
+      at(candidate.floor_interval_mm,[y-radius,y+radius]);
+  });
+  if(!bore)return null;
+  const x=center[0]-cutX;
+  const slot=distinct(slots,feature=>!feature.roof&&feature.floor.axis===0&&
+    feature.floor.start<x-0.001&&feature.floor.end>x+0.001&&
+    feature.floor.level>bore.floor_level_mm+0.001&&close(feature.mouth,bore.wall_end_level_mm)&&
+    close(candidate.wall_end_level_mm,-feature.floor.level));
+  if(!slot)return null;
+  const {floor_level_mm:shoulder,wall_end_level_mm:cut,floor_interval_mm:width}=candidate;
+  const walls=width.map(y=>uniqueLine(primary,[(cut+shoulder)/2,y],shoulder-cut,0)?.outlineId);
+  if(!walls.every(id=>id&&candidate.outline_ids.includes(id)))return null;
+  return {kind:'counterbore_interrupted_by_slot',views:[primary.name,second.name],
+    diameter_mm:bore.diameter_mm,visible_wall_mm:shoulder-cut,slot_depth_mm:slot.mouth-slot.floor.level,
+    outline_ids:walls,slot_floor_outline_ids:slot.floor.parts.map(line=>line.outlineId).filter(Boolean)};
+}
+
 function genericAnnotations(top,primary,second,plan,baseView){
   const [w,d,h]=plan.size;
   const steps=[],omissions=[],countersinkFeatures=[];
@@ -825,7 +850,7 @@ function genericAnnotations(top,primary,second,plan,baseView){
           addCheck(diameter);
         }
       }
-      boreDepths.push({view:second.name,kind:'counterbore_depth',diameter_mm:upper.diameter_mm,
+      boreDepths.push({view:second.name,kind:'counterbore_depth',center_mm:bore.center_mm,diameter_mm:upper.diameter_mm,
         depth_mm:high-low,floor_interval_mm:[x-radius,x+radius],floor_level_mm:low,wall_end_level_mm:high,
         outline_ids:[left.outlineId,right.outlineId]});
     }
@@ -897,6 +922,11 @@ function genericAnnotations(top,primary,second,plan,baseView){
       candidate.missing==='roof_or_opening'&&at(candidate.floor_interval_mm,bore.floor_interval_mm)&&
       close(candidate.floor_level_mm,bore.floor_level_mm)&&close(candidate.wall_end_level_mm,bore.wall_end_level_mm)&&
       bore.outline_ids.every(id=>id&&candidate.outline_ids.includes(id))));
+  unresolvedContours=unresolvedContours.filter(candidate=>{
+    const intersection=interruptedCounterbore(candidate,primary,second,plan,boreDepths,channels[1].features);
+    if(intersection)contourFeatures.push(intersection);
+    return !intersection;
+  });
   if(plan.steppedChannel){
     const profile=plan.steppedChannel;
     const axis=profile.axis;
