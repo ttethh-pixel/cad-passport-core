@@ -171,11 +171,23 @@ class Task:
         plan = {'analysis'}
         if drawing:
             plan.update(('geometry','passport'))
-        if re.search(r'постро|созда|смодел|сделай|добав|выреж|\bbuild\b|\bcreate\b',prompt,re.I):
+        cad_verbs=r'(?:постро\w*|созда\w*|смодел\w*|сделай\w*|добав\w*|выреж\w*|build|create)'
+        build_request=re.sub(r'\b(?:не\s+(?:(?:нужно|надо)\s+)?'+cad_verbs+
+                             r'|'+cad_verbs+r'\s+не\s+(?:нужно|надо|требуется))\b','',prompt,flags=re.I)
+        clauses=re.split(r'(?<=\.)\s+|[!?;\n]+',build_request)
+        def concerns_cad(clause):
+            if not re.search(r'\bпаспорт\w*\b',clause,re.I) or re.search(r'\bпо\s+паспорт\w*\b',clause,re.I):
+                return True
+            subjects=re.sub(r'\b(?:паспорт\w*\s+(?:черт[её]жа|модели|детали)|файл\w*\s+паспорт\w*)\b',
+                            '',clause,flags=re.I)
+            return bool(re.search(r'\.(?:grb|pdf|step|stp)\b|\b(?:модел|детал|черт[её]ж|эскиз|разрез|'
+                                  r'отверсти|паз|файл|3d|cad)\w*\b',subjects,re.I))
+        cad_clauses=[clause for clause in clauses if concerns_cad(clause)]
+        if any(re.search(r'\b'+cad_verbs+r'\b',clause,re.I) for clause in cad_clauses):
             plan.update(('build','verify'))
-        if re.search(r'провер|измер|\bmeasure\b|\bverify\b',prompt,re.I):
+        if any(re.search(r'провер|измер|\bmeasure\b|\bverify\b',clause,re.I) for clause in cad_clauses):
             plan.add('verify')
-        output_request=re.sub(r'сохрани(?:ть)?\s+паспорт', '', prompt, flags=re.I)
+        output_request=' '.join(cad_clauses)
         if (re.search(r'сохран|экспорт|\.grb\b|\bsave\b|\bexport\b',output_request,re.I)
                 and not re.search(r'\bне\s+(?:сохраняй|сохранять|экспортируй)\b',output_request,re.I)):
             plan.add('save')

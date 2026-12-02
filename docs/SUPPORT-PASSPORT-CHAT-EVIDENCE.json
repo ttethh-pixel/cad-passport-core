@@ -1,0 +1,396 @@
+{
+  "version": 1,
+  "scope": "Production chat, original image with no numeric hints, read and save passport only.",
+  "reference": "SUPPORT-DRAWING-REFERENCE.json",
+  "source_sha256": "167229616d34c92a5bbaefbc0fd84db6065ca93937c58b4a8cd92e9bce123fbb",
+  "prompt": "Разбери приложенный чертёж опоры. Определи виды и разрезы, габариты, форму основания и стойки, оба ребра, отверстия и паз. Для каждого размера укажи, на каком виде он прочитан или как вычислен. Сохрани перечень в текущую ревизию паспорта. Неразборчивые размеры отметь как пробелы без допущений. Модель и чертёж в CAD создавать не надо.",
+  "prompt_sha256": "2e38640b558615b1d55ba465f27897039ef16b1dc47e69332dc3023497a49d1e",
+  "checks": "Reference nominal and semantic field match; confirmed source box overlaps the manually marked dimension label.",
+  "runs": [
+    {
+      "run": "before_progress_fix",
+      "model": "gpt-6.1-terra",
+      "reasoning_effort": "medium",
+      "mode": "Codemode",
+      "final_state": "Ошибка",
+      "wall_seconds": 90.39,
+      "codex_turns": 1,
+      "tool_calls_recorded": 8,
+      "reported_input_tokens": 374042,
+      "cached_input_tokens_included": 333440,
+      "reported_output_tokens": 4000,
+      "passport_revision": 3,
+      "passport_sha256": "3fb050ce3914912ccddeb8380d8f15fbacb19518d5526691a151c59103658158",
+      "view_labels": [
+        "Главный вид с местным продольным разрезом справа",
+        "Боковой вид с местным продольным разрезом",
+        "Вид сверху"
+      ],
+      "requirements": 26,
+      "features": 5,
+      "printed_dimensions_checked": [
+        {
+          "dimension": "slot-width",
+          "field": "slot.width",
+          "value_mm": 20,
+          "source_box": [
+            236,
+            30,
+            29,
+            19
+          ]
+        },
+        {
+          "dimension": "slot-depth",
+          "field": "slot.depth",
+          "value_mm": 30,
+          "source_box": [
+            136,
+            89,
+            25,
+            30
+          ]
+        },
+        {
+          "dimension": "rib-top-from-top",
+          "field": "ribs.top_offset",
+          "value_mm": 20,
+          "source_box": [
+            322,
+            84,
+            21,
+            27
+          ]
+        },
+        {
+          "dimension": "counterbore-depth",
+          "field": "bore.large_depth",
+          "value_mm": 50,
+          "source_box": [
+            350,
+            109,
+            25,
+            31
+          ]
+        },
+        {
+          "dimension": "counterbore-diameter",
+          "field": "bore.large_diameter",
+          "value_mm": 30,
+          "source_box": [
+            215,
+            185,
+            36,
+            23
+          ]
+        },
+        {
+          "dimension": "through-diameter",
+          "field": "bore.small_diameter",
+          "value_mm": 15,
+          "source_box": [
+            222,
+            294,
+            31,
+            20
+          ]
+        },
+        {
+          "dimension": "total-height",
+          "field": "post.height_overall",
+          "value_mm": 100,
+          "source_box": [
+            440,
+            160,
+            22,
+            39
+          ]
+        },
+        {
+          "dimension": "base-thickness",
+          "field": "base.thickness",
+          "value_mm": 30,
+          "source_box": [
+            469,
+            242,
+            23,
+            28
+          ]
+        },
+        {
+          "dimension": "base-length",
+          "field": "base.length",
+          "value_mm": 120,
+          "source_box": [
+            237,
+            334,
+            30,
+            20
+          ]
+        },
+        {
+          "dimension": "side-notch-depth",
+          "field": "base.notch_depth",
+          "value_mm": 15,
+          "source_box": [
+            129,
+            357,
+            24,
+            20
+          ]
+        },
+        {
+          "dimension": "base-width",
+          "field": "base.width",
+          "value_mm": 70,
+          "source_box": [
+            45,
+            449,
+            23,
+            42
+          ]
+        },
+        {
+          "dimension": "side-notch-width",
+          "field": "base.notch_width",
+          "value_mm": 30,
+          "source_box": [
+            75,
+            448,
+            22,
+            43
+          ]
+        },
+        {
+          "dimension": "rib-thickness",
+          "field": "ribs.thickness",
+          "value_mm": 10,
+          "source_box": [
+            383,
+            445,
+            26,
+            39
+          ]
+        },
+        {
+          "dimension": "tower-diameter",
+          "field": "post.diameter",
+          "value_mm": 60,
+          "source_box": [
+            227,
+            553,
+            37,
+            22
+          ]
+        }
+      ],
+      "ambiguous_fields": [],
+      "cad_session_empty_before_close": true
+    },
+    {
+      "run": "after_progress_fix",
+      "model": "gpt-6.1-terra",
+      "reasoning_effort": "medium",
+      "mode": "Codemode",
+      "final_state": "Завершено",
+      "plan": [
+        "analysis",
+        "geometry",
+        "passport"
+      ],
+      "completed_phases": [
+        "analysis",
+        "geometry",
+        "passport"
+      ],
+      "wall_seconds": 62.891,
+      "codex_turns": 1,
+      "tool_calls_recorded": 4,
+      "reported_input_tokens": 217288,
+      "cached_input_tokens_included": 178944,
+      "reported_output_tokens": 2422,
+      "passport_revision": 2,
+      "passport_sha256": "c67bdeab7aa768066c1a7a278e717285001bbd96f285fd6a2414056bd4045aca",
+      "view_labels": [
+        "Главный вид: соединение половины вида и половины продольного разреза",
+        "Боковой вид: соединение половины вида и половины продольного разреза",
+        "Вид сверху"
+      ],
+      "requirements": 23,
+      "features": 5,
+      "printed_dimensions_checked": [
+        {
+          "dimension": "slot-width",
+          "field": "slot.width",
+          "value_mm": 20,
+          "source_box": [
+            226,
+            32,
+            48,
+            28
+          ]
+        },
+        {
+          "dimension": "slot-depth",
+          "field": "slot.depth",
+          "value_mm": 30,
+          "source_box": [
+            137,
+            69,
+            29,
+            71
+          ]
+        },
+        {
+          "dimension": "rib-top-from-top",
+          "field": "ribs.top_offset",
+          "value_mm": 20,
+          "source_box": [
+            326,
+            71,
+            29,
+            48
+          ]
+        },
+        {
+          "dimension": "counterbore-depth",
+          "field": "bore.large_depth",
+          "value_mm": 50,
+          "source_box": [
+            353,
+            71,
+            25,
+            112
+          ]
+        },
+        {
+          "dimension": "counterbore-diameter",
+          "field": "bore.large_diameter",
+          "value_mm": 30,
+          "source_box": [
+            211,
+            187,
+            71,
+            27
+          ]
+        },
+        {
+          "dimension": "through-diameter",
+          "field": "bore.small_diameter",
+          "value_mm": 15,
+          "source_box": [
+            211,
+            293,
+            57,
+            25
+          ]
+        },
+        {
+          "dimension": "total-height",
+          "field": "column.total_height",
+          "value_mm": 100,
+          "source_box": [
+            438,
+            69,
+            27,
+            221
+          ]
+        },
+        {
+          "dimension": "base-thickness",
+          "field": "base.thickness",
+          "value_mm": 30,
+          "source_box": [
+            468,
+            221,
+            28,
+            68
+          ]
+        },
+        {
+          "dimension": "base-length",
+          "field": "base.length",
+          "value_mm": 120,
+          "source_box": [
+            119,
+            337,
+            260,
+            29
+          ]
+        },
+        {
+          "dimension": "side-notch-depth",
+          "field": "base.notch_depth",
+          "value_mm": 15,
+          "source_box": [
+            119,
+            357,
+            37,
+            27
+          ]
+        },
+        {
+          "dimension": "base-width",
+          "field": "base.width",
+          "value_mm": 70,
+          "source_box": [
+            46,
+            392,
+            28,
+            159
+          ]
+        },
+        {
+          "dimension": "side-notch-width",
+          "field": "base.notch_width",
+          "value_mm": 30,
+          "source_box": [
+            76,
+            437,
+            27,
+            70
+          ]
+        },
+        {
+          "dimension": "rib-thickness",
+          "field": "ribs.thickness",
+          "value_mm": 10,
+          "source_box": [
+            381,
+            444,
+            27,
+            54
+          ]
+        },
+        {
+          "dimension": "tower-diameter",
+          "field": "column.diameter",
+          "value_mm": 60,
+          "source_box": [
+            182,
+            553,
+            136,
+            27
+          ]
+        }
+      ],
+      "ambiguous_fields": [
+        "ribs.end_position",
+        "bore.small_interval",
+        "slot.extent"
+      ],
+      "cad_session_empty_before_close": true
+    }
+  ],
+  "exploratory_local_vision_probe": {
+    "model": "gemma3:latest",
+    "transport": "local OpenAI-compatible completion, no tools",
+    "elapsed_s": 12.296,
+    "usage": {
+      "prompt_tokens": 388,
+      "completion_tokens": 1041,
+      "total_tokens": 1429
+    },
+    "scope": "Separate image-only probe with a different prompt. Missing 100, 70 and 50 mm and view-to-feature associations."
+  }
+}

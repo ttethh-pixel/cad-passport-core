@@ -1,0 +1,286 @@
+{
+  "version": 1,
+  "source": {
+    "id": "787ac86e-d177-4df8-bd02-e551de889675",
+    "sha256": "167229616d34c92a5bbaefbc0fd84db6065ca93937c58b4a8cd92e9bce123fbb",
+    "width_px": 855,
+    "height_px": 622
+  },
+  "method": "Независимая визуальная сверка исходного растра. Прямоугольники локализуют печатные надписи, X и Y отсчитываются от верхнего левого угла. Метки служат проверке ответа и не подаются модели как исходные размеры.",
+  "views": [
+    {
+      "id": "front-half-section",
+      "description": "Главный вид совмещён с половиной продольного разреза; слева читается ширина и глубина паза, справа размеры канала и уступа.",
+      "box": [
+        113,
+        27,
+        273,
+        302
+      ]
+    },
+    {
+      "id": "side-half-section",
+      "description": "Боковой вид совмещён с половиной разреза; показаны полная высота и высота основания.",
+      "box": [
+        438,
+        64,
+        232,
+        232
+      ]
+    },
+    {
+      "id": "top",
+      "description": "Вид сверху. На нём даны длина и ширина основания, симметричные боковые вырезы, диаметр стойки и толщина ребра.",
+      "box": [
+        42,
+        330,
+        368,
+        257
+      ]
+    }
+  ],
+  "printed": [
+    {
+      "id": "slot-width",
+      "view_id": "front-half-section",
+      "value": 20,
+      "unit": "mm",
+      "kind": "linear",
+      "source_box": [
+        241,
+        33,
+        18,
+        14
+      ],
+      "note": "Между вертикальными стенками верхнего паза.",
+      "orientation": "horizontal"
+    },
+    {
+      "id": "slot-depth",
+      "view_id": "front-half-section",
+      "value": 30,
+      "unit": "mm",
+      "kind": "linear",
+      "source_box": [
+        141,
+        96,
+        14,
+        18
+      ],
+      "note": "От верхнего торца до дна первого состояния паза.",
+      "orientation": "vertical"
+    },
+    {
+      "id": "rib-top-from-top",
+      "view_id": "front-half-section",
+      "value": 20,
+      "unit": "mm",
+      "kind": "linear",
+      "source_box": [
+        327,
+        86,
+        14,
+        17
+      ],
+      "note": "От торца до верхней точки наклонной поверхности ребра.",
+      "orientation": "vertical"
+    },
+    {
+      "id": "counterbore-depth",
+      "view_id": "front-half-section",
+      "value": 50,
+      "unit": "mm",
+      "kind": "linear",
+      "source_box": [
+        355,
+        118,
+        13,
+        17
+      ],
+      "note": "От верхнего торца до уступа канала.",
+      "orientation": "vertical"
+    },
+    {
+      "id": "counterbore-diameter",
+      "view_id": "front-half-section",
+      "value": 30,
+      "unit": "mm",
+      "kind": "diameter",
+      "source_box": [
+        223,
+        191,
+        25,
+        14
+      ],
+      "note": "Верхняя расточка ступенчатого канала.",
+      "orientation": "horizontal"
+    },
+    {
+      "id": "through-diameter",
+      "view_id": "front-half-section",
+      "value": 15,
+      "unit": "mm",
+      "kind": "diameter",
+      "source_box": [
+        229,
+        296,
+        20,
+        15
+      ],
+      "note": "Нижняя сквозная часть канала.",
+      "orientation": "horizontal"
+    },
+    {
+      "id": "total-height",
+      "view_id": "side-half-section",
+      "value": 100,
+      "unit": "mm",
+      "kind": "linear",
+      "source_box": [
+        442,
+        168,
+        13,
+        20
+      ],
+      "note": "От низа основания до верхнего торца.",
+      "orientation": "vertical"
+    },
+    {
+      "id": "base-thickness",
+      "view_id": "side-half-section",
+      "value": 30,
+      "unit": "mm",
+      "kind": "linear",
+      "source_box": [
+        466,
+        245,
+        14,
+        18
+      ],
+      "note": "От низа основания до верхней плоскости основания.",
+      "orientation": "vertical"
+    },
+    {
+      "id": "base-length",
+      "view_id": "top",
+      "value": 120,
+      "unit": "mm",
+      "kind": "linear",
+      "source_box": [
+        242,
+        336,
+        19,
+        14
+      ],
+      "note": "Полная длина основания по горизонтали.",
+      "orientation": "horizontal"
+    },
+    {
+      "id": "side-notch-depth",
+      "view_id": "top",
+      "value": 15,
+      "unit": "mm",
+      "kind": "linear",
+      "source_box": [
+        134,
+        358,
+        13,
+        14
+      ],
+      "note": "Глубина левого выреза от боковой торцевой кромки.",
+      "orientation": "horizontal"
+    },
+    {
+      "id": "base-width",
+      "view_id": "top",
+      "value": 70,
+      "unit": "mm",
+      "kind": "linear",
+      "source_box": [
+        49,
+        462,
+        14,
+        17
+      ],
+      "note": "Полная ширина основания по вертикали вида.",
+      "orientation": "vertical"
+    },
+    {
+      "id": "side-notch-width",
+      "view_id": "top",
+      "value": 30,
+      "unit": "mm",
+      "kind": "linear",
+      "source_box": [
+        78,
+        462,
+        13,
+        17
+      ],
+      "note": "Высота выреза по вертикали вида сверху.",
+      "orientation": "vertical"
+    },
+    {
+      "id": "rib-thickness",
+      "view_id": "top",
+      "value": 10,
+      "unit": "mm",
+      "kind": "linear",
+      "source_box": [
+        385,
+        463,
+        15,
+        15
+      ],
+      "note": "Между параллельными кромками правого ребра.",
+      "orientation": "vertical"
+    },
+    {
+      "id": "tower-diameter",
+      "view_id": "top",
+      "value": 60,
+      "unit": "mm",
+      "kind": "diameter",
+      "source_box": [
+        234,
+        556,
+        24,
+        14
+      ],
+      "note": "Диаметр внешней окружности стойки.",
+      "orientation": "horizontal"
+    }
+  ],
+  "derived": [
+    {
+      "id": "slot-floor",
+      "value": 70,
+      "unit": "mm",
+      "expression": "total-height - slot-depth",
+      "uses": [
+        "total-height",
+        "slot-depth"
+      ]
+    },
+    {
+      "id": "rib-tip-height",
+      "value": 80,
+      "unit": "mm",
+      "expression": "total-height - rib-top-from-top",
+      "uses": [
+        "total-height",
+        "rib-top-from-top"
+      ]
+    },
+    {
+      "id": "counterbore-step-z",
+      "value": 50,
+      "unit": "mm",
+      "expression": "total-height - counterbore-depth",
+      "uses": [
+        "total-height",
+        "counterbore-depth"
+      ]
+    }
+  ]
+}

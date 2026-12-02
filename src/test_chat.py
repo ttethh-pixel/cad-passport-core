@@ -3,7 +3,40 @@ from pathlib import Path
 ROOT=Path(__file__).resolve().parent
 sys.path.insert(0,str(ROOT))
 from bound_mcp import BoundMcp,payload
-from progress import stage_label,safe
+from progress import Task,event,stage_label,safe
+
+class PassportProgressTests(unittest.TestCase):
+    def test_saved_passport_without_geometry_completes(self):
+        text = ('Разбери приложенный чертёж опоры. Сохрани перечень в текущую ревизию паспорта. '
+                'Модель и чертёж в CAD создавать не надо.')
+        task = Task(text, drawing=True)
+        self.assertEqual(task.plan, {'analysis', 'geometry', 'passport'})
+        for event_type, fields in (
+            ('task_started', {}),
+            ('drawing_read_started', {}),
+            ('passport_prepared', {'drawing_id':'drawing-1'}),
+            ('drawing_read_completed', {}),
+            ('stage_completed', {'operation_id':'save-passport','success':True,
+                                 'technical':{'tool':'tflex_save_drawing_passport',
+                                              'arguments':{'drawing_id':'drawing-1'}}}),
+            ('task_completed', {}),
+        ):
+            task.accept(event(event_type, **fields))
+        self.assertEqual(task.state, 'Завершено')
+        self.assertIsNone(task.save_offer)
+
+    def test_check_and_save_drawing_passport_without_cad_stages(self):
+        self.assertEqual(Task.plan_for('Проверь и сохрани паспорт чертежа.', True),
+                         {'analysis','geometry','passport'})
+
+    def test_build_from_existing_passport_keeps_build_and_verify(self):
+        self.assertEqual(Task.plan_for('Построй по паспорту.', False),
+                         {'analysis','build','verify'})
+
+    def test_passport_and_geometry_still_get_build_and_save_stages(self):
+        self.assertEqual(Task.plan_for('Построй модель, сохрани паспорт и модель в result.grb.',True),
+                         {'analysis','geometry','passport','build','verify','save'})
+
 
 class Target:
     def __init__(self):self.live=True
