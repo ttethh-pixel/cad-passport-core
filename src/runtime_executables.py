@@ -9,6 +9,7 @@ from shutil import which
 
 _CODEX_NATIVE = re.compile(r'codex(?:-(?:x86_64|aarch64)-pc-windows-msvc)?\.exe', re.I)
 _CODEX_SHIMS = {'codex.cmd', 'codex.bat', 'codex.ps1'}
+_PACKAGE_ROOT = Path(__file__).resolve().parents[1]
 
 
 def _existing_executable(path, valid_name):
@@ -30,7 +31,10 @@ def _is_node(name):
 
 
 def installed_node():
-    # The CAD process may have inherited PATH before Node.js was installed.
+    bundled = _existing_executable(_PACKAGE_ROOT / 'runtime' / 'node.exe', _is_node)
+    if bundled:
+        return bundled
+    # Older packages and source checkouts may use an external Node installation.
     try:
         with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, r'SOFTWARE\Node.js', 0,
                             winreg.KEY_READ | winreg.KEY_WOW64_64KEY) as key:

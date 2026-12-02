@@ -3,6 +3,7 @@ $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'InstallerCommon.ps1')
 
 $manifest = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'PACKAGE.json') -Raw | ConvertFrom-Json
+if ($manifest.version -ge 4) { throw 'This package uses bundled Node.js. Run the setup EXE for this package.' }
 $dll = Join-Path $PSScriptRoot 'bridge\Bin\Release\TflexAssistantBridge.dll'
 $nodeMsi = Join-Path $PSScriptRoot 'runtime\node-x64.msi'
 foreach ($payload in @(@{Path=$dll; Hash=$manifest.bridge_sha256}, @{Path=$nodeMsi; Hash=$manifest.node_sha256})) {

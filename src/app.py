@@ -10,7 +10,7 @@ import tkinter as tk
 from tkinter import ttk, filedialog, messagebox, scrolledtext
 from pathlib import Path
 from PIL import ImageGrab
-from backend import ApiAgent, DATA, ROOT, check_api_connection, installed_node, secret
+from backend import ApiAgent, DATA, ROOT, check_api_connection, secret
 from bound_mcp import BoundMcp, TargetProcess, checked, payload, CODEMODE_DRAWING
 from codex_session import CodexSession
 from runtime_executables import installed_codex, resolve_codex_executable, resolve_node_executable
@@ -28,7 +28,7 @@ LOCAL_QWEN_SETTINGS = {'url':'http://127.0.0.1:11434/v1','model':'qwen2.5-coder:
 
 DEFAULT = {
  'mode':'Codex','url':'https://api.openai.com/v1','model':'','api_key':'',
- 'node':installed_node(),'codex':'',
+ 'node':'','codex':'',
  'codex_model':'','tflex_pid':'','theme':'dark','mcp_mode':'MCP',
  'confirm_mutations':False,'drawing_text_only':False}
 
@@ -40,7 +40,7 @@ def load_settings():
         values.update(json.loads(path.read_text('utf-8')))
         values['api_key'] = secret(values.pop('protected_key'),True) if values.get('protected_key') else ''
         if values.get('node') in (None,'','node','node.exe') or (Path(values['node']).is_absolute() and not Path(values['node']).is_file()):
-            values['node'] = installed_node()
+            values['node'] = ''
         if values['mcp_mode'] not in ('MCP','Codemode'):
             values['mcp_mode']='MCP'
     if not values['codex']:
@@ -1389,7 +1389,7 @@ class App(tk.Tk):
         advanced.grid(row=4,sticky='ew')
         labels={'url':'Адрес API (до /v1)','model':'Имя модели API','api_key':'API-ключ (если требуется)',
                 'codex':'Путь к codex.exe','codex_model':'Модель Codex (необязательно)',
-                'node':'Путь к node.exe','tflex_pid':'PID T-FLEX'}
+                'node':'Путь к node.exe (пусто — автоматически)','tflex_pid':'PID T-FLEX'}
         required={'API':('url','model'),'Codex':('codex',)}
 
         def field(group,key):
@@ -1521,7 +1521,7 @@ class App(tk.Tk):
                     entries[key].focus_set()
                     return
             try:
-                values['node']=resolve_node_executable(values['node'])
+                resolve_node_executable(values['node'])
                 if provider=='Codex':values['codex']=resolve_codex_executable(values['codex'])
                 values['drawing_text_only']=text_only.get()
                 local=profile.get()==API_LOCAL_QWEN

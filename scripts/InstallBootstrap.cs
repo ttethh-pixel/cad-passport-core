@@ -45,7 +45,6 @@ internal static class InstallBootstrap
                     "TflexAssistant", "packages", NativeSetup.Hash(Assembly.GetExecutingAssembly().Location));
             if (!Directory.Exists(destination)) CreatePayload(destination);
             NativeSetup.VerifyPackage(destination);
-            NativeSetup.EnsureNode(destination);
             string backup = NativeSetup.Install(root, destination, applications, selected);
             MessageBox.Show("ИИ-ассистент установлен. В T-FLEX откройте вкладку «ИИ-ассистент»." +
                 Environment.NewLine + "Резервная копия: " + backup, "T-FLEX Assistant",

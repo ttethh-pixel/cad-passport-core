@@ -1,0 +1,96 @@
+{
+  "status": "isolated_validation_passed",
+  "scope": "Release candidate with private Node.js. Native installer core tested on isolated clean registration and update, not interactive UAC flow.",
+  "exe": "TflexAssistant-private-node-final.exe",
+  "exe_sha256": "e26a14b6485fb087a511573c2d67f6d9779ef802f1b91c03719ea66d30ebf2f6",
+  "exe_bytes": 101638144,
+  "zip_sha256": "ffb19aa703ebdc40740da5e9693553591bbbf40ea05fbfc36c6995b3f4361e3d",
+  "build_source_sha256": {
+    "scripts/InstallBootstrap.cs": "b571b1ccdd298487217e1ea6bd61e319703433d8c1969264b348b518de3ca66b",
+    "scripts/NativeSetup.cs": "cfe4861af00b33c8b00740ede9d576e35d821156b4a7aff52444d7453812b921",
+    "scripts/build-install-package.ps1": "7d2e5ea981f693a1e5c917cab932e456f87ad6e38f6588b186e8a8868d371983",
+    "scripts/build-install-exe.ps1": "8f19a8c4b4cc9cb6f9da64d9a94fb212657b9b5761150daee7e6e4b99eca65f1",
+    "src/runtime_executables.py": "82dd794bf303488ffec24ad4b1ddfc2167b6a9e3facf0a3a7e47793b84bc6c38",
+    "src/backend.py": "c76a21c06c4fcc72a240cbe332196833449574eb51fe9f58f5f6dcf1dba467f8",
+    "src/app.py": "2450398339695b679e93631082b7eef288c68586063e24c61ca389bf6a87ef8c",
+    "tests/NativeSetupTests.cs": "40ad4cef3c41baa7f3e9c4f398e18a97d3975d6a5dc30bff420eb43e5f04bb13"
+  },
+  "manifest": {
+    "version": 4,
+    "architecture": "x64",
+    "cad_major": 17,
+    "bridge_sha256": "4AF8904C3CDE69B6501CE16E596A99244C39DD3B21FA10E39E7CB9FF5C8EB711",
+    "ocr_sha256": "6D10DB446D451CF6072D30AA861ED7C4B0DB7C087338D494495C62D1F1E881F3",
+    "node_sha256": "86FC4785327DB5F5C7558DC6156C543B433C313E813A222E088086222AB4AFA6",
+    "node_license_sha256": "ED34DD8E3F0A78DBAF00D0444CE8E285B015B765379C2E17880455F70370F8E9",
+    "node_payload": "runtime/node.exe"
+  },
+  "node": {
+    "version": "24.22.3",
+    "architecture": "x64",
+    "publisher": "OpenJS Foundation",
+    "authenticode": "Valid",
+    "source": "https://nodejs.org/dist/v24.22.3/",
+    "runtime_files": [
+      "LICENSE.txt",
+      "node.exe"
+    ],
+    "external_path_empty_for_live_test": true,
+    "chat_mcp_started_private_node_when_registry_and_path_lookup_forbidden": true
+  },
+  "policy": "AllSigned",
+  "shell_or_msi_payload_files": 0,
+  "traces": {
+    "extract-processes.json": {
+      "sha256": "ff15437221641f9e2a218e64c5ea617f3fd0db0385f037b363c1372251f9c2b6",
+      "exit_code": 0,
+      "images": [
+        "TflexAssistant-private-node-final.exe"
+      ]
+    },
+    "setup-processes.json": {
+      "sha256": "6de652b647a64c4108fc5efc05066dba8903daeb1baf62b2820ac6e91cc68a4d",
+      "exit_code": 0,
+      "images": [
+        "native-setup-tests.exe"
+      ]
+    },
+    "live-private-node-processes.json": {
+      "sha256": "2f3a3b36fd7358acbee7ad37d23802de05dace8319618a0d02be8157bfba3f6c",
+      "exit_code": 0,
+      "images": [
+        "conhost.exe",
+        "node.exe",
+        "tesseract.exe",
+        "TFlexCad.exe",
+        "TflexDrawingOcr.exe"
+      ]
+    }
+  },
+  "native_setup": {
+    "clean_registration": true,
+    "update_from_legacy_pointer": true,
+    "selected_legacy_removal": true,
+    "backup_and_protection": true,
+    "node_tamper_rejected": true
+  },
+  "live_cad": {
+    "tflex_version": "17.1.33.0",
+    "ocr": {
+      "engine": "windows",
+      "candidates": 9,
+      "fragments": 3,
+      "supplemental": "tesseract"
+    },
+    "passport_revision": 2,
+    "reopened_volume_mm3": 11214.601836602551,
+    "grb_sha256": "53aacbafca9fc7e6fea67dc8f5c8663e684bfdc01a7ba9fd2e4d8fc41a9df9f1",
+    "closed": true
+  },
+  "suites": {
+    "node_passed": 478,
+    "node_skipped": 2,
+    "python_passed": 99,
+    "build_passed": true
+  }
+}

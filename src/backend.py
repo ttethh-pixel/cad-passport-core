@@ -87,7 +87,7 @@ class Mcp:
     def __init__(self, settings):
         env=dict(os.environ)
         env['TFLEX_PID']=str(settings['tflex_pid'])
-        executable = resolve_node_executable(settings.get('node') or settings.get('host'))
+        executable = resolve_node_executable(settings.get('node', settings.get('host')))
         self.proc=subprocess.Popen([executable,str(ROOT/'mcp'/'engineer-server.mjs')],
             stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.PIPE,
             encoding='utf-8',env=env,shell=False,creationflags=subprocess.CREATE_NO_WINDOW)

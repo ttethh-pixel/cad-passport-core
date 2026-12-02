@@ -14,6 +14,8 @@ using Microsoft.Win32;
 internal static class NativeSetup
 {
     private const string Bridge = "TflexAssistantBridge.dll";
+    private const string NodePayload = "runtime/node.exe";
+    private const string NodeLicense = "runtime/LICENSE.txt";
     private static readonly string[] PluginFiles = {
         @"Program\TflexAssistantBridge.dll", @"Program\TflexAssistant.root",
         @"API\TflexAssistantBridge\TflexAssistantBridge.dll", @"API\TflexAssistantBridge\TflexAssistantBridge.tfa",
@@ -138,7 +140,17 @@ internal static class NativeSetup
         var manifest = new JavaScriptSerializer().Deserialize<Dictionary<string, object>>(
             File.ReadAllText(Path.Combine(package, "PACKAGE.json")));
         VerifyHash(Path.Combine(package, @"bridge\Bin\Release\" + Bridge), manifest["bridge_sha256"] as string);
-        VerifyHash(Path.Combine(package, @"runtime\node-x64.msi"), manifest["node_sha256"] as string);
+        if (!Object.Equals(manifest["version"], 4) || !Object.Equals(manifest["node_payload"], NodePayload))
+            throw new IOException("Комплект не содержит поддерживаемую частную среду Node.js.");
+        string node = Path.Combine(package, NodePayload);
+        VerifyHash(node, manifest["node_sha256"] as string);
+        VerifyHash(Path.Combine(package, NodeLicense), manifest["node_license_sha256"] as string);
+        if (!X64(node))
+            throw new IOException("Комплект ожидает исполняемый файл Node.js x64.");
+        var nodeVersion = FileVersionInfo.GetVersionInfo(node);
+        if (nodeVersion.FileMajorPart != 24 ||
+            !String.Equals(nodeVersion.OriginalFilename, "node.exe", StringComparison.OrdinalIgnoreCase))
+            throw new IOException("Комплект ожидает исполняемый файл Node.js 24.");
         VerifyHash(Path.Combine(package, @"mcp\TflexDrawingOcr.exe"), manifest["ocr_sha256"] as string);
         foreach (string file in new[] { @"bridge\TflexCodexBridge.tfa", @"python\pythonw.exe",
                                        @"src\app.py", @"mcp\engineer-server.mjs" })
@@ -149,46 +161,6 @@ internal static class NativeSetup
     {
         if (expected == null || expected.Length != 64 || !String.Equals(Hash(file), expected, StringComparison.OrdinalIgnoreCase))
             throw new IOException("Контрольная сумма не совпала: " + Path.GetFileName(file));
-    }
-
-    private static bool FindNode()
-    {
-        using (var key = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Node.js"))
-        {
-            foreach (var directory in new[] { key == null ? null : key.GetValue("InstallPath") as string,
-                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "nodejs") })
-            {
-                if (String.IsNullOrEmpty(directory)) continue;
-                string exe = Path.Combine(directory, "node.exe");
-                if (File.Exists(exe) && X64(exe) && FileVersionInfo.GetVersionInfo(exe).FileMajorPart >= 24) return true;
-            }
-        }
-        return false;
-    }
-
-    internal static string NodeInstallArguments(string package)
-    {
-        // The signed Node MSI exposes NodeRuntime and launches InstallToolsBat
-        // only through the optional NativeTools UI action.
-        return "/i \"" + Path.Combine(package, @"runtime\node-x64.msi") +
-            "\" /quiet /norestart ADDLOCAL=NodeRuntime NATIVETOOLSCHECKBOX=0";
-    }
-
-    internal static void EnsureNode(string package)
-    {
-        if (FindNode()) return;
-        // The signed MSI is verified at package build; VerifyPackage checks its embedded manifest hash before use.
-        var info = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "msiexec.exe"),
-            NodeInstallArguments(package))
-            { UseShellExecute = false, CreateNoWindow = true };
-        using (var process = Process.Start(info))
-        {
-            if (process == null) throw new IOException("Не удалось запустить установку Node.js.");
-            process.WaitForExit();
-            if (process.ExitCode != 0 && process.ExitCode != 3010)
-                throw new IOException("Windows Installer не установил Node.js. Код " + process.ExitCode);
-        }
-        if (!FindNode()) throw new IOException("После установки Node.js 24 x64 не найден.");
     }
 
     private static void OrdinaryDirectories(string path)

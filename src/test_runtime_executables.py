@@ -27,6 +27,26 @@ class RuntimeExecutableTests(unittest.TestCase):
             with self.subTest(name=name), self.assertRaisesRegex(RuntimeError, r'node\.exe'):
                 resolve_node_executable(str(self.executable(name)))
 
+    def test_default_node_prefers_package_to_registry_and_path(self):
+        node = self.executable('runtime/node.exe')
+        custom = self.executable('custom/node.exe')
+        with patch('runtime_executables._PACKAGE_ROOT', self.prefix), \
+             patch('runtime_executables.winreg.OpenKey') as registry, \
+             patch('runtime_executables.which') as path_search:
+            for setting in (None, '', 'node', 'node.exe'):
+                self.assertEqual(resolve_node_executable(setting), str(node))
+            self.assertEqual(resolve_node_executable(str(custom)), str(custom))
+        registry.assert_not_called()
+        path_search.assert_not_called()
+
+    def test_older_package_falls_back_to_external_node(self):
+        node = self.executable('external/node.exe')
+        with patch('runtime_executables._PACKAGE_ROOT', self.prefix), \
+             patch('runtime_executables.winreg.OpenKey', side_effect=FileNotFoundError), \
+             patch.dict('runtime_executables.os.environ', {'ProgramW6432': '', 'ProgramFiles': ''}), \
+             patch('runtime_executables.which', return_value=str(node)):
+            self.assertEqual(resolve_node_executable(''), str(node))
+
     def test_npm_codex_resolves_only_documented_native_install_layouts(self):
         shim = self.executable('codex.ps1')
         shim.write_text('Test shim must never be opened or executed.', encoding='utf-8')

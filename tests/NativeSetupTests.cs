@@ -27,12 +27,8 @@ internal static class NativeSetupTests
         string root = Path.GetFullPath(args[0]), package = Path.GetFullPath(args[1]);
         Require(root.IndexOf(@"\test-artifacts\", StringComparison.OrdinalIgnoreCase) >= 0, "Isolated CAD only.");
         Require(NativeSetup.ValidCad(root), "T-FLEX 17 x64 was not detected.");
-        string nodeArgs = NativeSetup.NodeInstallArguments(package);
-        Require(nodeArgs.Contains("/quiet /norestart ADDLOCAL=NodeRuntime NATIVETOOLSCHECKBOX=0"), "Node MSI would permit optional tool installation.");
-        Require(nodeArgs.StartsWith("/i \"" + Path.Combine(package, @"runtime\node-x64.msi") + "\" ", StringComparison.Ordinal),
-            "The Node MSI path is not passed as one quoted argument.");
         NativeSetup.VerifyPackage(package);
-        NativeSetup.EnsureNode(package);
+        VerifyNodeRejection(package);
         string ini = NativeSetup.IniPath(root);
         string installed = File.ReadAllText(ini);
         var known = new[] { CadApplications.AssistantId, Legacy, OldCopy };
@@ -61,9 +57,14 @@ internal static class NativeSetupTests
         catch (InvalidOperationException) { }
         string bridge = Path.Combine(root, @"Program\TflexAssistantBridge.dll");
         string priorHash = NativeSetup.Hash(bridge);
+        string packagePointer = Path.Combine(root, @"Program\TflexAssistant.root");
+        string previousPackage = Path.Combine(Path.GetDirectoryName(package), "previous-msi-package");
+        File.WriteAllText(packagePointer, previousPackage);
         backup = NativeSetup.Install(root, package, snapshot, snapshot.Entries.Where(entry => entry.Id == Legacy));
         Require(File.ReadAllBytes(Path.Combine(backup, "Applications.ini")).SequenceEqual(snapshot.Original), "Update backup differs.");
         Require(NativeSetup.Hash(Path.Combine(backup, "0.bak")) == priorHash, "Previous bridge was not backed up.");
+        Require(File.ReadAllText(Path.Combine(backup, "1.bak")) == previousPackage, "Previous package pointer was not backed up.");
+        Require(File.ReadAllText(packagePointer) == package, "Update did not switch to the private Node package.");
         var result = Read(ini);
         Require(result.Entries.Count(entry => entry.Current) == 1, "Update duplicated assistant.");
         Require(result.Entries.Any(entry => entry.Id == OldCopy) && !result.Entries.Any(entry => entry.Id == Legacy),
@@ -82,7 +83,43 @@ internal static class NativeSetupTests
         }
         Require(NativeSetup.Hash(bridge) == NativeSetup.Hash(Path.Combine(package, @"bridge\Bin\Release\TflexAssistantBridge.dll")),
             "Installed bridge hash differs.");
-        Console.WriteLine("PASS clean install, update, selected legacy, protected entries, unchanged Cyrillic, backups, stale snapshot");
+        Console.WriteLine("PASS bundled Node verification, clean install, update, selected legacy, protected entries, unchanged Cyrillic, backups, stale snapshot");
+    }
+
+    private static void VerifyNodeRejection(string package)
+    {
+        string fixture = Path.Combine(Path.GetTempPath(), "tflex-native-node-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(Path.Combine(fixture, "runtime"));
+        Directory.CreateDirectory(Path.Combine(fixture, @"bridge\Bin\Release"));
+        try
+        {
+            string manifestPath = Path.Combine(fixture, "PACKAGE.json");
+            string manifest = File.ReadAllText(Path.Combine(package, "PACKAGE.json"));
+            File.WriteAllText(manifestPath, manifest);
+            string bridge = @"bridge\Bin\Release\TflexAssistantBridge.dll";
+            File.Copy(Path.Combine(package, bridge), Path.Combine(fixture, bridge));
+            string node = Path.Combine(fixture, @"runtime\node.exe");
+            File.WriteAllText(node, "invalid executable");
+            RejectPackage(fixture, "Контрольная сумма не совпала: node.exe");
+
+            string officialNode = Path.Combine(package, @"runtime\node.exe");
+            File.WriteAllText(manifestPath, Regex.Replace(manifest, NativeSetup.Hash(officialNode), NativeSetup.Hash(node), RegexOptions.IgnoreCase));
+            string license = @"runtime\LICENSE.txt";
+            File.Copy(Path.Combine(package, license), Path.Combine(fixture, license));
+            RejectPackage(fixture, "Node.js x64");
+        }
+        finally { Directory.Delete(fixture, true); }
+    }
+
+    private static void RejectPackage(string package, string message)
+    {
+        try { NativeSetup.VerifyPackage(package); }
+        catch (IOException error)
+        {
+            Require(error.Message.Contains(message), "Unexpected verification error: " + error.Message);
+            return;
+        }
+        throw new InvalidOperationException("Invalid bundled Node was accepted.");
     }
 
     private static CadApplications Read(string file) { return new CadApplications(File.ReadAllBytes(file)); }

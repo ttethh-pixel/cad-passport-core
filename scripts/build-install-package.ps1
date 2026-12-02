@@ -1,15 +1,14 @@
 param(
-    [Parameter(Mandatory=$true)][string]$NodeMsi,
+    [Parameter(Mandatory=$true)][string]$NodeExe,
+    [string]$NodeLicense,
     [Parameter(Mandatory=$true)][string]$OutputZip
 )
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
 . (Join-Path $root 'InstallerCommon.ps1')
-$msi = (Resolve-Path -LiteralPath $NodeMsi).Path
-$signature = Get-AuthenticodeSignature -LiteralPath $msi
-if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Subject -notmatch '(?:^|,\s*)O=OpenJS Foundation(?:,|$)') {
-    throw 'Expected the signed OpenJS Foundation Node.js MSI.'
-}
+$nodeSource = (Resolve-Path -LiteralPath $NodeExe).Path
+if (!$NodeLicense) { $NodeLicense = Join-Path (Split-Path $nodeSource -Parent) 'LICENSE' }
+$licenseSource = (Resolve-Path -LiteralPath $NodeLicense).Path
 $zip = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($OutputZip)
 $parent = Split-Path $zip -Parent
 if ((Test-Path -LiteralPath $zip) -or (Test-Path -LiteralPath "$zip.sha256")) { throw 'Choose a new output archive.' }
@@ -29,18 +28,41 @@ $release = Join-Path $bridgeStage 'Bin\Release'
 $runtime = Join-Path $stage 'runtime'
 New-Item -ItemType Directory -Path $release,$runtime | Out-Null
 Copy-Item -LiteralPath (Join-Path $root 'bridge\Bin\Release\TflexAssistantBridge.dll') -Destination $release
-Copy-Item -LiteralPath $msi -Destination (Join-Path $runtime 'node-x64.msi')
+$node = Join-Path $runtime 'node.exe'
+$license = Join-Path $runtime 'LICENSE.txt'
+Copy-Item -LiteralPath $nodeSource -Destination $node
+Copy-Item -LiteralPath $licenseSource -Destination $license
+if ((Get-Item -LiteralPath $license).Length -eq 0) { throw 'Expected the official Node.js LICENSE file.' }
+$signature = Get-AuthenticodeSignature -LiteralPath $node
+if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Subject -notmatch '(?:^|,\s*)O=OpenJS Foundation(?:,|$)') {
+    throw 'Expected the signed OpenJS Foundation Node.js executable.'
+}
+$nodeReader = [IO.BinaryReader]::new([IO.File]::OpenRead($node))
+try {
+    if ($nodeReader.ReadUInt16() -ne 0x5a4d) { throw 'Expected a Node.js x64 PE executable.' }
+    $nodeReader.BaseStream.Position = 0x3c
+    $nodeReader.BaseStream.Position = $nodeReader.ReadUInt32()
+    if ($nodeReader.ReadUInt32() -ne 0x4550 -or $nodeReader.ReadUInt16() -ne 0x8664) {
+        throw 'Expected a Node.js x64 PE executable.'
+    }
+}
+finally { $nodeReader.Dispose() }
+$nodeVersion = [Diagnostics.FileVersionInfo]::GetVersionInfo($node)
+if ($nodeVersion.FileMajorPart -ne 24 -or $nodeVersion.OriginalFilename -ne 'node.exe') {
+    throw 'Expected the official Node.js 24 executable.'
+}
 foreach ($required in @('python\pythonw.exe','python\Lib\site-packages\PIL','mcp\ocr-runtime\tesseract.exe','mcp\TflexDrawingOcr.exe')) {
     if (!(Test-Path -LiteralPath (Join-Path $stage $required))) { throw "Missing bundled dependency: $required" }
 }
 & (Join-Path $stage 'python\python.exe') -I -B -c 'import ssl; assert ssl.create_default_context().verify_mode == ssl.CERT_REQUIRED'
 if ($LASTEXITCODE -ne 0) { throw 'The bundled Python cannot initialize verified TLS.' }
 Save-AssistantManifest (Join-Path $stage 'PACKAGE.json') ([ordered]@{
-    version=3; architecture='x64'; cad_major=17
+    version=4; architecture='x64'; cad_major=17
     bridge_sha256=Get-AssistantHash (Join-Path $release 'TflexAssistantBridge.dll')
     ocr_sha256=Get-AssistantHash (Join-Path $stage 'mcp/TflexDrawingOcr.exe')
-    node_sha256=Get-AssistantHash (Join-Path $runtime 'node-x64.msi')
-    node_payload=(Split-Path $msi -Leaf)
+    node_sha256=Get-AssistantHash $node
+    node_license_sha256=Get-AssistantHash $license
+    node_payload='runtime/node.exe'
 })
 tar.exe -a -cf $zip -C $stage .
 if ($LASTEXITCODE -ne 0) { throw 'Creating the installation archive failed.' }
