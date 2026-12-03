@@ -2,7 +2,7 @@
 
 Этот файл сформирован из [mcp/catalog.mjs](../mcp/catalog.mjs) командой `node scripts/render-operation-catalog.mjs`.
 
-В каталоге **72 операций** для `tflex_run`, включая управление документами, аннотации и экспериментальные действия. У каждой операции свои условия доступа. Ограничения, допустимые аргументы и диагностические отказы приведены в [подробном справочнике](OPERATIONS.md).
+В каталоге **75 операций** для `tflex_run`, включая управление документами, аннотации и экспериментальные действия. У каждой операции свои условия доступа. Ограничения, допустимые аргументы и диагностические отказы приведены в [подробном справочнике](OPERATIONS.md).
 
 Статус разработки указан в таблице. Испытанные режимы с именной приёмкой на текущей сборке возвращаются в `acceptance.verified_modes`. Для `experimental_unverified` требуется явно включённый исследовательский режим.
 
@@ -52,6 +52,9 @@
 | create_polygon_profile | Создать замкнутый многоугольный профиль | profile | implemented_unverified |
 | create_sheet_metal_stock | Создать листовую заготовку | solid | experimental_unverified |
 | bend_sheet_metal | Согнуть лист по двум точкам | solid | experimental_unverified |
+| create_sheet_neutral_surface | Построить нейтральную поверхность листа | surface | implemented_partially_verified |
+| create_sheet_development_profile | Развернуть профиль листа | profile | implemented_partially_verified |
+| create_sheet_flat_body | Создать плоское тело развёртки | solid | implemented_partially_verified |
 | create_parametric_plate_profile | Создать параметрический профиль плиты | profile | experimental_unverified |
 | test_edit_parametric_plate_width | Изменить ширину эскиза плиты | solid | experimental_unverified |
 | create_rectangle_profile | Создать прямоугольный профиль | profile | implemented_unverified |

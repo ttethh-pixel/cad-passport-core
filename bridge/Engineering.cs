@@ -109,7 +109,7 @@ namespace TflexCodexBridge {
         if(S(a,"secret")!=Secret||S(a,"instance_id")!=Instance)throw new InvalidOperationException("INSTANCE_MISMATCH");
         if(owner!=null&&owner!=S(a,"session_id"))throw new InvalidOperationException("SESSION_BUSY");
         owner=S(a,"session_id");if(String.IsNullOrEmpty(owner))throw new ArgumentException("session_id required");
-        return D("status","succeeded","instance_id",Instance,"session_id",owner,"pid",Process.GetCurrentProcess().Id,"documents",ListDocs(),"versions",VersionInfo(),"drawing_end_diameter_candidate",true,"drawing_view_position",true,"drawing_annotations_version",51,"test_resize_through_bore_candidate",true,"test_resize_plate_bore_candidate",true,"test_resize_pocket_depth_candidate",true,"tower_slot_candidate",true,"test_move_plate_bore_candidate",true,"plate_bore_datums_candidate",true,"test_edit_linear_bore_array_candidate",true,"drill_side_blind_bore_candidate",true,"parametric_plate_candidate",true,"step_exchange_candidate",true,"sheet_metal_candidate",true,"drawing_area_geometry_candidate",true,"flange_dimension_layout_diagnostic",true,"technical_annotations_inspection_candidate",true,"roughness_absolute_candidate",true,"subsequent_drawing_sheet_candidate",true);
+        return D("status","succeeded","instance_id",Instance,"session_id",owner,"pid",Process.GetCurrentProcess().Id,"documents",ListDocs(),"versions",VersionInfo(),"drawing_end_diameter_candidate",true,"drawing_view_position",true,"drawing_annotations_version",51,"test_resize_through_bore_candidate",true,"test_resize_plate_bore_candidate",true,"test_resize_pocket_depth_candidate",true,"tower_slot_candidate",true,"test_move_plate_bore_candidate",true,"plate_bore_datums_candidate",true,"test_edit_linear_bore_array_candidate",true,"drill_side_blind_bore_candidate",true,"parametric_plate_candidate",true,"step_exchange_candidate",true,"sheet_metal_candidate",true,"sheet_development",true,"drawing_area_geometry_candidate",true,"flange_dimension_layout_diagnostic",true,"technical_annotations_inspection_candidate",true,"roughness_absolute_candidate",true,"subsequent_drawing_sheet_candidate",true);
       }
       Auth(a);
       if(rollbackTransaction!=null)throw new InvalidOperationException("NATIVE_TRANSACTION_REENTRANT_CALL");
@@ -397,6 +397,9 @@ namespace TflexCodexBridge {
       else throw new ArgumentException("REFERENCE_KIND_UNSUPPORTED: "+kind);
       if(found==null)throw new InvalidOperationException("OBJECT_NOT_FOUND_OR_KIND_MISMATCH");return found;
     }
+    static bool IsSheetDevelopment(string operation) {
+      return operation=="create_sheet_neutral_surface"||operation=="create_sheet_development_profile"||operation=="create_sheet_flat_body";
+    }
     static string ExpectedResultKind(string operation,ModelObject selected) {
       switch(operation) {
         case "test_add_native_metric_thread":return "document";
@@ -410,7 +413,9 @@ namespace TflexCodexBridge {
         case "create_polygon_profile":case "create_rectangle_profile":case "create_parametric_plate_profile":case "create_circle_profile":return "profile";
         case "create_polyline_path":return "curve";
         case "create_lcs_plane":return "plane";
-        case "extrude_curve_surface":return "surface";
+        case "extrude_curve_surface":case "create_sheet_neutral_surface":return "surface";
+        case "create_sheet_development_profile":return "profile";
+        case "create_sheet_flat_body":return "solid";
         case "create_node":return "node";
         case "create_standard_plane":return "plane";
         case "create_points_lcs":return "lcs";
@@ -1234,6 +1239,8 @@ namespace TflexCodexBridge {
       if(isPitchStep)VerifyPitchStep(pitchView,pitchSettings,pitchOutlines);
       TFlex.Model.Model2D.Dimension pitchDimension=null;
       TFlex.Model.Model2D.ConstructionOutline pitchCenterline=null;
+      var sheetDevelopment=IsSheetDevelopment(operation)?PrepareSheetDevelopment(d,operation,args,
+        S(args,"name")??("MCP_"+operation+"_"+S(row,"operation_id").Substring(0,8)),row):null;
       Record(row); // Persist selected-input facts before any native mutation.
       inputCache.Clear();measureInput=null; // Never retain/reuse input facts across a mutation or dispatcher turn.
         ModelObject created=null;Operation generatedTool=null;object before=null;
@@ -1524,14 +1531,28 @@ namespace TflexCodexBridge {
             created=ApplySideBlindBore(sideBore,row);
             generatedTool=sideBore.Cutter;
            }
+           else if(sheetDevelopment!=null)
+            created=sheetDevelopment();
            else
             created=Build(d,operation,args,out generatedTool);
+          if(sheetDevelopment!=null) {
+            var applied=d.ApplyChanges(true);
+            if(applied.ToString()!="OK")throw new InvalidOperationException("SHEET_DEVELOPMENT_APPLY_"+applied);
+            VerifySheetDevelopment(d,operation,created,args,row);
+          }
           // TFlexAPI.xml: Document.EndChanges closes the change block and returns the apply result.
           var end=d.EndChanges();started=false;endChangesUnconfirmed=true;
           if(end.ToString()!="OK")throw new InvalidOperationException("END_CHANGES_"+end);
           committed=true;endChangesUnconfirmed=false;Touch(d);transaction.NativePhase=null;
         }
         row["status"]="succeeded";row["document_after"]=DocInfo(d);row["context"]=Context();row["before"]=before;row["measurement"]=Measure(d,null);
+        if(IsSheetDevelopment(operation)) {
+          try {VerifySheetDevelopment(d,operation,created,args,row);}
+          catch(Exception error) {
+            row["status"]="verification_failed";row["error_code"]="SHEET_DEVELOPMENT_AFTER_COMMIT_UNCONFIRMED";
+            row["sheet_development_error"]=error.Message;
+          }
+        }
         if(sideBore!=null) {
           try {VerifySideBlindBore(sideBore,row,true);}
           catch(Exception error) {

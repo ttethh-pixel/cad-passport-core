@@ -64,6 +64,7 @@
     <Compile Include="Engineering.SideBlindBore.cs" />
     <Compile Include="Engineering.ParametricPlate.cs" />
     <Compile Include="Engineering.SheetMetal.cs" />
+    <Compile Include="Engineering.SheetDevelopment.cs" />
     <Compile Include="DrawingLayoutGeometry.cs" />
     <Compile Include="DrawingAnnotationInk.cs" />
     <Compile Include="GeometrySafety.cs" />

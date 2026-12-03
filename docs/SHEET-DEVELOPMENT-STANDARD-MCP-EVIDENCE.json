@@ -1,0 +1,241 @@
+{
+  "status": "passed",
+  "scope": "Production C# bridge through direct ordinary MCP. Separate owned CAD lifetimes, fixed U-shaped folded fixture. Research mode not used.",
+  "tflex_version": "17.1.33.0",
+  "bridge_sha256": "03863b0327567c5b5ae7186ba9b025e711fc4b20c4ebe3a5152028dc90f37910",
+  "source_sha256": "460d1845a1cc9c522fedfdf214a2c3c57c34a13f9f2586a809ff4aa7f0f7dd76",
+  "saved_grb_sha256": "1ea6b95bd4cbdea63cb064a7c38bd756b9389658181044f90143f43c3030beba",
+  "build_report_sha256": "a810dad0ca304c17df57c423c1d5cc5b99a6d1746a36bf834125f3c6054fb9c9",
+  "reopen_report_sha256": "cccf079ace53b96b4ed0e9638e9f046bc93c08f9bf0daad9c1ac7c7c1ed4dc9b",
+  "build_instance": "6608-639318530701738277",
+  "reopen_instance": "7096-639318530749036748",
+  "steps": [
+    {
+      "id": "open_document",
+      "operation_id": "39eb19ac-9593-477c-8319-fe263ba46463",
+      "status": "succeeded",
+      "error": null,
+      "result_verified": true
+    },
+    {
+      "id": "create_sheet_neutral_surface",
+      "operation_id": "8209233f-ac04-40e0-8796-b7402adabcb6",
+      "status": "failed",
+      "error": "SHEET_DEVELOPMENT_INVALID_THICKNESS_OR_K_FACTOR",
+      "result_verified": null
+    },
+    {
+      "id": "create_sheet_neutral_surface",
+      "operation_id": "71817705-4a5b-4d36-86c8-f90193570900",
+      "status": "succeeded",
+      "error": null,
+      "result_verified": true
+    },
+    {
+      "id": "create_sheet_development_profile",
+      "operation_id": "a1460c65-f3c9-43c3-bc6f-cc11bdab79cf",
+      "status": "succeeded",
+      "error": null,
+      "result_verified": true
+    },
+    {
+      "id": "create_sheet_flat_body",
+      "operation_id": "a8afea2f-b7d1-4003-9181-246719adc527",
+      "status": "succeeded",
+      "error": null,
+      "result_verified": true
+    },
+    {
+      "id": "save_document",
+      "operation_id": "88758718-3864-4e30-acfb-e84b603b2512",
+      "status": "succeeded",
+      "error": null,
+      "result_verified": true
+    }
+  ],
+  "before_save": {
+    "folded": {
+      "scope": "target",
+      "ref": {
+        "document_id": "fd5dc7d7-391e-480d-afba-7a562b543467",
+        "revision": 29,
+        "kind": "operation",
+        "id": 3456106498
+      },
+      "result_kind": "solid",
+      "units": "mm",
+      "volume_units": "mm3",
+      "body_count": 1,
+      "volume_mm3": 7558.639319508672,
+      "valid": true,
+      "volume_applicable": true,
+      "geometry_diagnostics": [],
+      "min_mm": [
+        22.084070449666736,
+        0,
+        -1.5
+      ],
+      "max_mm": [
+        62.08407044966674,
+        60,
+        23.500000000000007
+      ],
+      "size_mm": [
+        40,
+        60,
+        25.000000000000007
+      ],
+      "bounds_valid": true
+    },
+    "result": {
+      "scope": "target",
+      "ref": {
+        "document_id": "fd5dc7d7-391e-480d-afba-7a562b543467",
+        "revision": 29,
+        "kind": "operation",
+        "id": 704643073
+      },
+      "result_kind": "solid",
+      "units": "mm",
+      "volume_units": "mm3",
+      "body_count": 1,
+      "volume_mm3": 7516.227803685194,
+      "valid": true,
+      "volume_applicable": true,
+      "geometry_diagnostics": [],
+      "min_mm": [
+        -2.4999999954897187E-05,
+        -0.00010469532536488908,
+        -0.6001046953253649
+      ],
+      "max_mm": [
+        84.16816589933342,
+        60.00010469532499,
+        0.900104695325365
+      ],
+      "size_mm": [
+        84.16819089933337,
+        60.000209390650355,
+        1.50020939065073
+      ],
+      "bounds_valid": true
+    },
+    "holes": [
+      {
+        "diameter_mm": 5.000000000000004,
+        "center_mm": [
+          34.08407044966673,
+          15,
+          0.9
+        ]
+      },
+      {
+        "diameter_mm": 5.000000000000004,
+        "center_mm": [
+          34.08407044966673,
+          45,
+          0.9
+        ]
+      }
+    ],
+    "profile": {
+      "document_id": "fd5dc7d7-391e-480d-afba-7a562b543467",
+      "revision": 29,
+      "kind": "profile",
+      "id": 469762050
+    }
+  },
+  "after_reopen": {
+    "folded": {
+      "scope": "target",
+      "ref": {
+        "document_id": "7410c0bb-ee5d-48c7-a5e2-b0c62e1023a5",
+        "revision": 0,
+        "kind": "operation",
+        "id": 3456106498
+      },
+      "result_kind": "solid",
+      "units": "mm",
+      "volume_units": "mm3",
+      "body_count": 1,
+      "volume_mm3": 7558.639319508668,
+      "valid": true,
+      "volume_applicable": true,
+      "geometry_diagnostics": [],
+      "min_mm": [
+        22.084070449666736,
+        0,
+        -1.5
+      ],
+      "max_mm": [
+        62.08407044966674,
+        60,
+        23.500000000000007
+      ],
+      "size_mm": [
+        40,
+        60,
+        25.000000000000007
+      ],
+      "bounds_valid": true
+    },
+    "result": {
+      "scope": "target",
+      "ref": {
+        "document_id": "7410c0bb-ee5d-48c7-a5e2-b0c62e1023a5",
+        "revision": 0,
+        "kind": "operation",
+        "id": 704643073
+      },
+      "result_kind": "solid",
+      "units": "mm",
+      "volume_units": "mm3",
+      "body_count": 1,
+      "volume_mm3": 7516.227803685195,
+      "valid": true,
+      "volume_applicable": true,
+      "geometry_diagnostics": [],
+      "min_mm": [
+        -2.4999999954897187E-05,
+        -0.00010469532536488908,
+        -0.6001046953253649
+      ],
+      "max_mm": [
+        84.16816589933342,
+        60.00010469532499,
+        0.900104695325365
+      ],
+      "size_mm": [
+        84.16819089933337,
+        60.000209390650355,
+        1.50020939065073
+      ],
+      "bounds_valid": true
+    },
+    "holes": [
+      {
+        "diameter_mm": 5.000000000000004,
+        "center_mm": [
+          34.08407044966673,
+          15,
+          0.9
+        ]
+      },
+      {
+        "diameter_mm": 5.000000000000004,
+        "center_mm": [
+          34.08407044966673,
+          45,
+          0.9
+        ]
+      }
+    ],
+    "profile": {
+      "document_id": "7410c0bb-ee5d-48c7-a5e2-b0c62e1023a5",
+      "revision": 0,
+      "kind": "profile",
+      "id": 469762050
+    }
+  },
+  "processes_closed": true
+}

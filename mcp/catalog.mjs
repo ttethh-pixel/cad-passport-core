@@ -276,6 +276,31 @@ export const operations = [
       first_node_ref:sheetExample('node',1),second_node_ref:sheetExample('node',2),angle_deg:90,radius_mm:2,k_factor:.4,reverse_angle:false}}],
     ['TFlex.Model.Model3D.Bend.Face','TFlex.Model.Model3D.Bend.BendAxisPoint1','TFlex.Model.Model3D.Bend.BendAxisPoint2','TFlex.Model.Model3D.Bend.NLF'],
     ['Исследовательский режим. Один сгиб полной ширины на выбранной плоской грани, без вырезов ослабления. В эталоне Baseline совпала с касательной неподвижного участка при Position=Center. Для другой геометрии проверяйте сторону сгиба и фактические касательные.']),
+  operation('create_sheet_neutral_surface','Построить нейтральную поверхность листа','feature',
+    'Подготовить ассоциативную развёртку U-образной листовой детали с двумя прямыми гибами по 90°.',
+    {name,target_ref:typedObjectReference('operation','Свежая ссылка на гнутое тело.'),
+      face_refs:{type:'array',minItems:5,maxItems:5,uniqueItems:true,
+        items:typedObjectReference('face','Свежая грань внутренней стороны гнутого тела.'),
+        description:'Три внутренние плоские грани и две внутренние цилиндрические поверхности гибов.'},
+      thickness_mm:positive('Положительная толщина исходного листа в миллиметрах.'),k_factor:sheetFactor},
+    ['target_ref','face_refs','thickness_mm','k_factor'],[{args:{target_ref:sheetExample('operation',10),
+      face_refs:[1,2,3,4,5].map(face_index=>sheetExample('face',10,{body_index:0,face_index})),thickness_mm:1.5,k_factor:.4}}],
+    ['TFlex.Model.Model3D.OffsetSurf.AddOffsetFace','TFlex.Model.Model3D.OffsetSurf.StoreSourceBody','TFlex.Model.Model3D.OffsetSurf.SourceOperation'],
+    ['Поддержаны детали с двумя 90° гибами в одну сторону и двумя круглыми сквозными отверстиями в центральной стенке. Гнутый исходник сохраняется.']),
+  operation('create_sheet_development_profile','Развернуть профиль листа','feature',
+    'Построить нативный плоский 3D-профиль по связанной нейтральной поверхности.',
+    {name,target_ref:typedObjectReference('operation','Свежая ссылка на результат create_sheet_neutral_surface.'),
+      node_ref:typedObjectReference('node','Нативный 3D-узел в центральной нейтральной грани вне отверстий. Если не задан, мост сам выбирает и создаёт узел.')},
+    ['target_ref'],[{args:{target_ref:sheetExample('operation',10)}},{args:{target_ref:sheetExample('operation',10),node_ref:sheetExample('node',20)}}],
+    ['TFlex.Model.Model3D.SurfaceSetDevelopmentProfile.DevelopmentFaces','TFlex.Model.Model3D.SurfaceSetDevelopmentProfile.PointOnFace'],
+    ['Профиль сохраняет нативные связи с нейтральной поверхностью и отверстиями.']),
+  operation('create_sheet_flat_body','Создать плоское тело развёртки','feature',
+    'Выдавить ассоциативный профиль развёртки на толщину листа.',
+    {name,profile_ref:typedObjectReference('profile','Свежая ссылка на профиль create_sheet_development_profile.'),
+      thickness_mm:positive('Та же толщина листа, что использовалась для нейтральной поверхности.')},
+    ['profile_ref','thickness_mm'],[{args:{profile_ref:sheetExample('profile',30),thickness_mm:1.5}}],
+    ['TFlex.Model.Model3D.ThickenExtrusion','TFlex.Model.Model3D.ThickenExtrusion.ForwardLength'],
+    ['Проверяйте габариты, толщину и вырезы на созданном теле через created_ref. Гнутое и плоское тела сосуществуют в документе.']),
   operation('create_parametric_plate_profile','Создать параметрический профиль плиты','test',
     'Создать прямоугольник с переменной шириной и круглым отверстием, которое отстоит от правого края на заданную величину.',
     {name,width_mm:positive('Исходная ширина прямоугольника вдоль мировой X, мм.'),length_mm:positive('Постоянная длина прямоугольника вдоль мировой Y, мм.'),
@@ -404,6 +429,9 @@ transform.construction_patterns.find(pattern=>pattern.id==='vertical_triangular_
   checks:['Одно тело, 40×30×17 мм и 7684 мм³ с учётом пересечения 92 мм³.','Границы наклонной грани (0,−2,6)…(22,2,17), вертикальная грань на X=0.']
 };
 
+operations.find(o=>o.id==='create_sheet_neutral_surface').result_kind='surface';
+for(const id of ['create_sheet_neutral_surface','create_sheet_development_profile','create_sheet_flat_body'])
+  operations.find(o=>o.id===id).status='implemented_partially_verified';
 operations.find(o=>o.id==='create_spiral').status='experimental_unverified';
 operations.find(o=>o.id==='test_resize_cylinder').status='experimental_unverified';
 operations.find(o=>o.id==='linear_array').status='experimental_unverified';
@@ -864,6 +892,17 @@ export function validateOperation(id,args={}) {
   if(id==='hole'&&args.mode==='through'&&args.depth_mm!==undefined)throw new Error('args.depth_mm: forbidden for through hole');
   if(id==='chamfer_edges'&&args.angle_deg>=90)throw new Error('angle_deg must be below90');
   if(args.edge_refs?.some(r=>r.kind!=='edge'||!Number.isInteger(r.body_index)||!Number.isInteger(r.edge_index)))throw new Error('Fresh edge refs with indices required');
+  if(id==='create_sheet_neutral_surface'){
+    const target=args.target_ref;
+    const keys=new Set();
+    for(const face of args.face_refs){
+      if(face.document_id!==target.document_id||face.revision!==target.revision||face.id!==target.id)
+        throw Error('Fresh inner face references must belong to the folded source');
+      const key=face.body_index+':'+face.face_index;
+      if(keys.has(key))throw Error('Duplicate sheet face reference');
+      keys.add(key);
+    }
+  }
   if(id==='boolean'){
     if(Boolean(args.tool_ref)===Boolean(args.tool_refs))throw new Error('Choose exactly one tool_ref or tool_refs');
     if(args.tool_refs&&args.type!=='Subtract')throw new Error('Multiple tools currently require Subtract');
@@ -876,9 +915,9 @@ export function validateOperation(id,args={}) {
     if(k==='lcs_ref'&&r.kind!=='lcs')throw new Error('lcs_ref requires lcs kind');
     if(k==='profile_workplane_ref'&&r.kind!=='plane')throw new Error('profile_workplane_ref requires plane kind');
     if(k==='path_ref'&&r.kind!=='path')throw new Error('path_ref requires path kind');
-    if(['first_node_ref','second_node_ref'].includes(k)&&r.kind!=='node')throw new Error(k+': node reference required');
+    if(['first_node_ref','second_node_ref','node_ref'].includes(k)&&r.kind!=='node')throw new Error(k+': node reference required');
     if(k==='profile_ref'&&r.kind!=='profile')throw new Error(k+': profile reference required');
-    if(![...datumFaceKeys,'profile_ref','profile_workplane_ref','path_ref','lcs_ref','plane_ref','fixed_plane_ref','reference_face_ref','draft_face_ref','face_ref','first_node_ref','second_node_ref'].includes(k)&&r.kind!=='operation')throw new Error(k+': operation reference required');
+    if(![...datumFaceKeys,'profile_ref','profile_workplane_ref','path_ref','lcs_ref','plane_ref','fixed_plane_ref','reference_face_ref','draft_face_ref','face_ref','first_node_ref','second_node_ref','node_ref'].includes(k)&&r.kind!=='operation')throw new Error(k+': operation reference required');
   }
   return structuredClone(id==='create_shaft_drawing'?{...args,...shaftDrawingPositions(args)}:args);
 }
