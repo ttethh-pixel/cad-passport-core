@@ -320,5 +320,29 @@
     ],
     "edit_started": false,
     "test_document_closed": true
+  },
+  "codemode_chat_exact_build": {
+    "status": "build_passed_edit_rejected",
+    "source_sha256": "167229616d34c92a5bbaefbc0fd84db6065ca93937c58b4a8cd92e9bce123fbb",
+    "model": "gpt-6.1-terra",
+    "mode": "Codemode",
+    "build_route": "stepwise_fallback",
+    "prompt_profile": "three_vertex_ribs_and_cutter_overtravel",
+    "saved_from_card": true,
+    "grb_sha256": "8ebe1c3b602a9d7f06efbe69aef16a07c09e977710efd98abd78919c61bc53ed",
+    "verification": {
+      "bounds": true,
+      "base_end_notches": true,
+      "two_ribs": true,
+      "slot": true,
+      "through_bore": true,
+      "counterbore": true,
+      "tower": true,
+      "volume": true
+    },
+    "volume_mm3": 367618.3511211087,
+    "document_id": "38a7c1f5-7984-476c-82fe-ce5ff53c4d8d",
+    "edit_error": "TOWER_SLOT_FINAL_SUBTRACT_AND_ITS_RECTANGULAR_CUTTER_REQUIRED",
+    "test_document_closed": true
   }
 }
