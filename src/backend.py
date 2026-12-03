@@ -476,8 +476,10 @@ class ApiAgent:
             raise RuntimeError('Исход правки неизвестен. Проверьте UUID '+identifier+' в журнале MCP.') from None
         data = result.get('structuredContent') or {}
         evidence = data.get('tower_slot_drawing_evidence') or {}
+        def matches_depth(value):
+            return type(value) in (int, float) and math.isclose(value, depth, rel_tol=0, abs_tol=.002)
         ok = (not result.get('isError') and data.get('status') == 'succeeded'
-              and evidence.get('after_commit_verified') is True and evidence.get('depth_mm') == depth)
+              and evidence.get('after_commit_verified') is True and matches_depth(evidence.get('depth_mm')))
         self.emit(event('stage_completed', operation_id=identifier, text=label, success=ok,
                         technical={**technical, 'status': data.get('status'),
                                    'error': safe(tool_failure(result)) if not ok else None}))
@@ -499,7 +501,7 @@ class ApiAgent:
                         and len(layout.get('views', [])) == evidence['view_count']
                         and len(dimensions) == evidence['dimension_count']
                         and all(item.get('linked_outline_ids') for item in dimensions)
-                        and slot.get('value') == depth and ink.get('status') == 'checked')
+                        and matches_depth(slot.get('value')) and ink.get('status') == 'checked')
         except Exception:
             verified = False
         self.emit(event('stage_completed', operation_id=review_id, text=review_label, success=verified,

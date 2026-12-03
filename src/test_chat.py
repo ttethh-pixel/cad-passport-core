@@ -52,6 +52,33 @@ class CompactSlotEditTests(unittest.TestCase):
         self.assertEqual(approve.call_args.args[1]['args']['input_grb_sha256'],source_hash)
         self.assertEqual(approve.call_args.args[1]['expected_revision'], 0)
 
+    def test_accepts_native_rounding_in_dimension_readback(self):
+        from backend import ApiAgent
+        from unittest.mock import Mock, patch
+
+        doc = {'document_id':'reopened', 'revision':4}
+        ref = {**doc, 'kind':'operation'}
+        mcp = Mock(application_id='test-instance', mode_instructions='', document=doc)
+        raw_depth = 26.999999999999986
+        candidate = {'target_ref':{**ref,'id':10}, 'tool_ref':{**ref,'id':11},
+                     'floor_z_mm':75, 'top_z_mm':100, 'update_existing_drawing':True,
+                     'input_grb_sha256':'a'*64}
+        drawing = {'after_commit_verified':True, 'depth_mm':raw_depth,
+                   'depth_dimension_id':'depth', 'page_name':'A3', 'view_count':1, 'dimension_count':1}
+        replies = [{'document':doc, 'tower_slot_research_editing':candidate},
+                   {'tower_slot_drawing_evidence':drawing},
+                   {'document_id':doc['document_id'], 'revision_read_end':4, 'page_name':'A3',
+                    'views':[{}], 'dimensions':[{'object_id':'depth','value':raw_depth,'linked_outline_ids':['edge']}],
+                    'rendered_annotation_ink':{'status':'checked'}}]
+        mcp.call.side_effect = [{'structuredContent':{'status':'succeeded', **reply}} for reply in replies]
+        agent = ApiAgent({'url':'http://127.0.0.1:11434/v1','model':'qwen2.5-coder','mcp_mode':'Codemode'},
+                         Mock(return_value=True), Mock(), mcp=mcp)
+        agent.request_completion = Mock(return_value=('api-1', {'tool_calls':[
+            {'id':'slot','function':{'name':'edit_tower_slot_depth','arguments':'{"depth_mm": 27}'}}]}))
+        with patch.dict(os.environ, {'TFLEX_RESEARCH_MODE':'1'}):
+            _, summary = agent.try_slot_edit('Увеличь глубину паза до 27 мм и обнови лист.', threading.Event())
+        self.assertIn('27 мм',summary)
+
     def test_rejects_model_depth_different_from_the_requested_absolute_depth(self):
         from backend import ApiAgent
         from unittest.mock import Mock, patch

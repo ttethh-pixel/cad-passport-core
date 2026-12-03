@@ -139,8 +139,8 @@
         "review_evidence_sha256": "f3b957f938f0800559a5a97840cbffa16bde285bb10966152ca05f425285d10d",
         "reopened_volume_mm3": 54139.64618415997,
         "time_to_save_ms": 1280.8976000000002,
-      "cad_native_mutation_s": 0.896,
-      "native_journal_sha256": "7099e75c57d613c896bdaf5aa95d44b8cbd23518bd473a98a214f283461fd33d",
+        "cad_native_mutation_s": 0.896,
+        "native_journal_sha256": "7099e75c57d613c896bdaf5aa95d44b8cbd23518bd473a98a214f283461fd33d",
         "cad_closed": true
       },
       {
@@ -149,8 +149,8 @@
         "review_evidence_sha256": "612ca8ea3502a052751f6db6421fb23ccaa668ca41c7baeccb9766583dbe5399",
         "reopened_volume_mm3": 54139.646184159974,
         "time_to_save_ms": 1243.2093,
-      "cad_native_mutation_s": 0.888,
-      "native_journal_sha256": "152aef8ff668982497f651db0512eb9a215c0d7765673c826bff50aefa7a52bb",
+        "cad_native_mutation_s": 0.888,
+        "native_journal_sha256": "152aef8ff668982497f651db0512eb9a215c0d7765673c826bff50aefa7a52bb",
         "cad_closed": true
       }
     ]
@@ -200,6 +200,29 @@
         "review_evidence_sha256": "432011e29872b4d7bb8fa14cb79393ccd020dea41120e5112eb8ab09b1e629a6",
         "reopened_volume_mm3": 54139.64618415997,
         "cad_closed": true
+      }
+    ]
+  },
+  "tower_slot_research_bridge_requalification": {
+    "base_commit": "4cf7dbe0ad6d68736daf22e97dd6a8747738e22e",
+    "bridge_sha256": "85b99c087f2f03175a21fa8f5676cd535b3290b8836618b42afd688a058b28be",
+    "dependency_digest": "33bfc6d59923d1e34ad43332c26b982d42c5cf26c9c5c80d4ac071d8f3c902b2",
+    "artifact_directory": "test-artifacts/release-4cf7dbe-0cc11997/plate-requalification",
+    "review": "pending",
+    "runs": [
+      {
+        "run_id": "26756-639319313896334576",
+        "grb_sha256": "dd1b8fc710476ff1ff2c76da0aae26401a81ff7412ef77ce6aff253f65e2f6ca",
+        "reopened_volume_mm3": 54139.646184159974,
+        "report_sha256": "95e68ec37dab43c929f479c1d13dda6b0ef323328c9784739d940729682d0d74",
+        "review_evidence_sha256": "fb307c0a85ff75771fa597b92b5bf0dd12eb7b7d87e0f519579907a25fe5ac6e"
+      },
+      {
+        "run_id": "12596-639319313954537754",
+        "grb_sha256": "f5534313ef09a41a3cd10f455a832d3e6abeadf747c48b61bf62b01dff5dfde3",
+        "reopened_volume_mm3": 54139.64618415997,
+        "report_sha256": "847a0b2a84868a3550bbaf4961dd894e100b8a6246f118afe4da01ed4057056c",
+        "review_evidence_sha256": "56ed48b4579fa4e2adda05a86846013a7c4e978deab6e9f1f86b5575d489deaa"
       }
     ]
   }
