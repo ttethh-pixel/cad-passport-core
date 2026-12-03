@@ -101,5 +101,196 @@
       "BooleanOperation"
     ]
   ],
-  "cleanup": "document_saved_closed"
+  "cleanup": "document_saved_closed",
+  "reopened_plate_chat_regression": {
+    "bridge_sha256": "d3f0ee279ddc8ca2fef9203fe278c81c0f95d4cb84c904c82d9a512fca226add",
+    "tflex_version": "17.1.33.0",
+    "model": "qwen2.5-coder:latest",
+    "scope": "Two independent visible CAD sessions per comparison, equivalent measured plate geometry and operations, reopened before the identical edit prompt. The status of an available feature is distinct from a successful modification after reopening.",
+    "prompt_sha256": "f09dab8e50df83152c032c0c7be9bcc348f829b7d07b3c4a003963d49231bf50",
+    "baseline_chat_commit": "1982f9377d34907d1d870b856ddaf987269cd92d",
+    "outcomes": [
+      {
+        "scope": "released_chat",
+        "mode": "MCP",
+        "report_sha256": "49dab59ade8fd08d35a955a9e7486e5f92aba716d66b60775772d1eea50722e5",
+        "instance_id": "21028-639318629147212282",
+        "outcome": "failed",
+        "provider_requests": 8,
+        "provider_wall_s": 28.739318400039338,
+        "input_tokens": 31467,
+        "output_tokens": 1345,
+        "cad_tool_wall_s": 0.01600000000325963,
+        "time_to_save_s": null,
+        "operations": [
+          {
+            "tool": "tflex_get_context",
+            "status": "succeeded",
+            "error": null
+          },
+          {
+            "tool": "tflex_list_faces",
+            "status": "failed",
+            "error": "Входная строка имела неверный формат."
+          },
+          {
+            "tool": "tflex_verify_model_features",
+            "status": "failed",
+            "error": "Each feature needs a unique feature_id and 1–8 checks."
+          },
+          {
+            "tool": "tflex_verify_model_features",
+            "status": "failed",
+            "error": "Each feature needs a unique feature_id and 1–8 checks."
+          },
+          {
+            "tool": "tflex_get_context",
+            "status": "succeeded",
+            "error": null
+          },
+          {
+            "tool": "tflex_measure",
+            "status": "succeeded",
+            "error": null
+          },
+          {
+            "tool": "tflex_verify_model_features",
+            "status": "failed",
+            "error": "Each feature needs a unique feature_id and 1–8 checks."
+          },
+          {
+            "tool": "tflex_verify_model_features",
+            "status": "failed",
+            "error": "parameters.tolerance_mm: number out of range"
+          },
+          {
+            "tool": "tflex_verify_model_features",
+            "status": "failed",
+            "error": "parameters.tolerance_mm: number out of range"
+          }
+        ],
+        "document_closed": true
+      },
+      {
+        "scope": "released_chat",
+        "mode": "Codemode",
+        "report_sha256": "b0c2d4915a020c830c7add553e58f7c448efd878d3a547d3117abfa85f85dc41",
+        "instance_id": "26612-639318629549828265",
+        "outcome": "failed",
+        "provider_requests": 2,
+        "provider_wall_s": 12.422259500002838,
+        "input_tokens": 7579,
+        "output_tokens": 648,
+        "cad_tool_wall_s": 0.01600000000325963,
+        "time_to_save_s": null,
+        "operations": [
+          {
+            "tool": "tflex_verify_model_features",
+            "status": "failed",
+            "error": "Unknown feature check"
+          },
+          {
+            "tool": "tflex_run",
+            "status": "failed",
+            "error": "operation_id must be UUID v4"
+          },
+          {
+            "tool": "tflex_verify_model_features",
+            "status": "failed",
+            "error": "Unknown feature check"
+          }
+        ],
+        "document_closed": true
+      },
+      {
+        "scope": "focused_prompt_experiment",
+        "mode": "MCP",
+        "report_sha256": "41c6aa1c8168474ae1cc340c06df9bb7ce97c28bac6ece3365c82834a064c65a",
+        "instance_id": "26756-639318632743452055",
+        "outcome": "failed",
+        "provider_requests": 3,
+        "provider_wall_s": 15.944749600021169,
+        "input_tokens": 4724,
+        "output_tokens": 1121,
+        "cad_tool_wall_s": 0.014999999999417923,
+        "time_to_save_s": null,
+        "operations": [
+          {
+            "tool": "tflex_get_context",
+            "status": "succeeded",
+            "error": null
+          },
+          {
+            "tool": "tflex_describe_operations",
+            "status": "failed",
+            "error": "UNKNOWN_OPERATION: 805306371"
+          }
+        ],
+        "document_closed": true
+      },
+      {
+        "scope": "focused_prompt_experiment",
+        "mode": "Codemode",
+        "report_sha256": "d6a013070854ce6fbb16cd40da7ce85f97f961851554f11e62a490fbb8d78605",
+        "instance_id": "8920-639318632988586112",
+        "outcome": "failed",
+        "provider_requests": 2,
+        "provider_wall_s": 21.12248589999217,
+        "input_tokens": 3765,
+        "output_tokens": 961,
+        "cad_tool_wall_s": 0.014999999999417923,
+        "time_to_save_s": null,
+        "operations": [
+          {
+            "tool": "tflex_get_context",
+            "status": "succeeded",
+            "error": null
+          },
+          {
+            "tool": "tflex_describe_operations",
+            "status": "failed",
+            "error": "Expected 2–8 distinct operation IDs"
+          },
+          {
+            "tool": "tflex_describe_operations",
+            "status": "failed",
+            "error": "Expected 2–8 distinct operation IDs"
+          },
+          {
+            "tool": "tflex_run",
+            "status": "failed",
+            "error": "UNKNOWN_OPERATION: <operation_id_for_bore_operation>"
+          },
+          {
+            "tool": "tflex_measure",
+            "status": "succeeded",
+            "error": null
+          },
+          {
+            "tool": "tflex_run",
+            "status": "failed",
+            "error": "UNKNOWN_OPERATION: <operation_id_for_reservoir_operation>"
+          },
+          {
+            "tool": "tflex_get_context",
+            "status": "succeeded",
+            "error": null
+          }
+        ],
+        "document_closed": true
+      }
+    ],
+    "native_reopened_control": {
+      "instance_id": "3736-639318633539868176",
+      "operation_id": "bbc4acf0-cf8d-48ba-b1c3-dca9e130a189",
+      "operation": "test_resize_pocket_depth",
+      "status": "failed",
+      "error": "SOURCE_GEOMETRY_INVALID",
+      "revision_before": 1,
+      "initial_features_verified": true,
+      "report_sha256": "3fc7493225d4c1c7f0d8526e2af8b09b6f203480167916b817a0f900d63c1469",
+      "journal_sha256": "3265d0d3516d5dea27d3e90997174a54cd663e8f6dbfcccf5398438cf9c715ce",
+      "document_closed": true
+    }
+  }
 }
