@@ -207,5 +207,53 @@
     ],
     "edit_started": false,
     "test_document_closed": true
+  },
+  "reopened_operand_fix": {
+    "bridge_sha256": "f740c5fd4a7aa78f26691d9ade43b8f61eb69cba03d944d2383e680367619f06",
+    "arguments_validation": "The native edit remains restricted to one owned active document and an exact final block subtraction.",
+    "trials": [
+      {
+        "drawing_action": "create_drawing",
+        "original_sha256": "008699829caa64b65241f00ca20e70be55e9dd689ae454533eda3de0cae973db",
+        "edited_sha256": "aa3e3e68177a70daa859a27408c6f6063baf973e23af4d2e8f999e15f097eedd",
+        "document_id": "b23255db-f14e-49e2-83ec-8a284d065df2",
+        "within_original_mcp_session": true,
+        "cutter_was_unloaded": true,
+        "operands_restored": true,
+        "floor_z_before_mm": 70,
+        "floor_z_after_mm": 75,
+        "reopened_volume_mm3": 370745.3892156815,
+        "reopened_floor_faces": 2,
+        "reopened_bore_diameters_mm": [
+          15,
+          30
+        ],
+        "reopened_views": 3,
+        "reopened_native_dimensions": 17,
+        "drawing_associations_verified_in_edit": null,
+        "test_document_closed": true
+      },
+      {
+        "drawing_action": "update_existing_drawing",
+        "original_sha256": "ef524b0eab39447cbebcc68a9852d4a2c803ce64e821f7992f18e6abce5e2747",
+        "edited_sha256": "488fba72f54e4c5c7a33f1a7a88d3b299066341c4ac8e61ebd20d8ab6be7dd9c",
+        "document_id": "171032d0-69a3-4a3e-8dce-9a2c539468e7",
+        "within_original_mcp_session": true,
+        "cutter_was_unloaded": true,
+        "operands_restored": true,
+        "floor_z_before_mm": 70,
+        "floor_z_after_mm": 75,
+        "reopened_volume_mm3": 370745.3892156815,
+        "reopened_floor_faces": 2,
+        "reopened_bore_diameters_mm": [
+          15,
+          30
+        ],
+        "reopened_views": 3,
+        "reopened_native_dimensions": 17,
+        "drawing_associations_verified_in_edit": true,
+        "test_document_closed": true
+      }
+    ]
   }
 }

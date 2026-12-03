@@ -40,8 +40,60 @@ namespace TflexCodexBridge {
         return null;
       var tool=cut.SecondOperands[0].Operation as Block;
       if(tool==null||tool.TopLevel)return null;
-      return D("target_ref",Ref(cut,"operation"),"tool_ref",Ref(tool,"operation"),
+      var candidate=D("target_ref",Ref(cut,"operation"),"tool_ref",Ref(tool,"operation"),
         "update_existing_drawing",Document3D.GetProjections(document).Any());
+      var measurement=MeasureSelected(document,cut,Ref(cut,"operation"),"slot_result");
+      if(!GeometrySafety.InvalidInput(measurement)&&N(measurement,"body_count")==1&&tool.Symmetry&&!tool.Cube) {
+        var floors=((IEnumerable<object>)Faces(Ref(cut,"operation"),false,true)["faces"]).Cast<Dictionary<string,object>>()
+          .Where(face=>N(face,"planar_void_axis",-1)==2&&N(face,"planar_void_side")==1&&
+            PocketDepthNear(((double[])face["max_mm"])[0]-((double[])face["min_mm"])[0],tool.XSize.Value))
+          .OrderBy(face=>((double[])face["min_mm"])[1]).ToArray();
+        if(floors.Length==2) {
+          var first=(double[])floors[0]["min_mm"];
+          var second=(double[])floors[1]["min_mm"];
+          if(PocketDepthNear(first[0],second[0])&&PocketDepthNear(first[2],second[2])&&
+            ((double[])floors[0]["max_mm"])[1]<second[1]) {
+            candidate["floor_z_mm"]=first[2];
+            candidate["top_z_mm"]=((double[])measurement["max_mm"])[2];
+          }
+        }
+      }
+      return candidate;
+    }
+
+    void MaterializeTowerSlotOperands(Document document, ModelObject target, ModelObject operand,
+      Dictionary<string,object> row) {
+      var cut=target as BooleanOperation;
+      var tool=operand as Block;
+      if(!IsIsolatedOwnedTowerSlotDocument(document)||cut==null||tool==null||!cut.TopLevel||tool.TopLevel||
+        cut.Function!=BooleanOperation.FunctionType.Subtract||cut.FirstOperands.Count!=1||cut.SecondOperands.Count!=1||
+        !cut.SecondOperands[0].Operation.ObjectId.Equals(tool.ObjectId)||Document3D.GetThreads(document).Any())return;
+      var source=cut.FirstOperands[0].Operation;
+      var toolMeasurement=MeasureSelected(document,tool,Ref(tool,"operation"),"slot_tool");
+      var sourceMeasurement=MeasureSelected(document,source,Ref(source,"operation"),"slot_source");
+      if(GeometrySafety.HasDiagnostics(toolMeasurement)||GeometrySafety.HasDiagnostics(sourceMeasurement)||
+        (S(toolMeasurement,"result_kind")!="empty"&&S(sourceMeasurement,"result_kind")!="empty"))return;
+
+      double beforeVolume;
+      var bounds=PocketDepthSolid(document,cut,out beforeVolume);
+      var ids=TowerSlotOperationIds(document);
+      var views=Document3D.GetProjections(document).Select(view=>view.ObjectId.ToString()).ToArray();
+      long revision=revisions[document];
+      bool changed=document.Changed;
+      row["tower_slot_operand_restore"]="entered";
+      Record(row);
+      // TFlexAPI3D.xml: Object3D.RollbackToParents temporarily loads the parents in the scene.
+      // CancelRollback restores the terminal result without a document edit transaction.
+      try {cut.RollbackToParents();}
+      finally {cut.CancelRollback();}
+      double afterVolume;
+      RequireTowerSlot(IsIsolatedOwnedTowerSlotDocument(document)&&revisions[document]==revision&&
+        document.Changed==changed&&cut.TopLevel&&ids.SequenceEqual(TowerSlotOperationIds(document))&&
+        views.SequenceEqual(Document3D.GetProjections(document).Select(view=>view.ObjectId.ToString()))&&
+        PocketDepthSame(PocketDepthSolid(document,cut,out afterVolume),bounds)&&PocketDepthNear(afterVolume,beforeVolume),
+        "RESULT_NOT_RESTORED_AFTER_OPERAND_LOAD");
+      row["tower_slot_operand_restore"]="restored";
+      Record(row);
     }
 
     // A single rectangular tool cuts the top of a coaxial annulus. No approximation

@@ -1,6 +1,7 @@
 import base64
 import ctypes
 import json
+import math
 import os
 import queue
 import re
@@ -395,23 +396,31 @@ class ApiAgent:
         if (context_result.get('isError') or context.get('status') != 'succeeded'
                 or not candidate.get('update_existing_drawing')):
             return None
-        measurement_result = call('tflex_measure', {'target_ref': candidate['tool_ref']})
-        measured = measurement_result.get('structuredContent') or {}
-        floor = measured.get('measurement', {}).get('min_mm')
-        if (measurement_result.get('isError') or measured.get('status') != 'succeeded'
-                or measured.get('context', {}).get('document') != document
-                or not isinstance(floor, list) or len(floor) != 3):
-            return None
+        floor = candidate.get('floor_z_mm')
+        if type(floor) not in (int, float) or not math.isfinite(floor):
+            measurement_result = call('tflex_measure', {'target_ref': candidate['tool_ref']})
+            measured = measurement_result.get('structuredContent') or {}
+            minimum = measured.get('measurement', {}).get('min_mm')
+            if (measurement_result.get('isError') or measured.get('status') != 'succeeded'
+                    or measured.get('context', {}).get('document') != document
+                    or not isinstance(minimum, list) or len(minimum) != 3
+                    or type(minimum[2]) not in (int, float) or not math.isfinite(minimum[2])):
+                return None
+            floor = minimum[2]
 
         if requested['verb'].casefold() != 'измени':
-            model_result = call('tflex_measure', {})
-            model = model_result.get('structuredContent') or {}
-            top = model.get('measurement', {}).get('max_mm')
-            if (model_result.get('isError') or model.get('status') != 'succeeded'
-                    or model.get('context', {}).get('document') != document
-                    or not isinstance(top, list) or len(top) != 3):
-                return None
-            current_depth = top[2] - floor[2]
+            top = candidate.get('top_z_mm')
+            if type(top) not in (int, float) or not math.isfinite(top):
+                model_result = call('tflex_measure', {})
+                model = model_result.get('structuredContent') or {}
+                maximum = model.get('measurement', {}).get('max_mm')
+                if (model_result.get('isError') or model.get('status') != 'succeeded'
+                        or model.get('context', {}).get('document') != document
+                        or not isinstance(maximum, list) or len(maximum) != 3
+                        or type(maximum[2]) not in (int, float) or not math.isfinite(maximum[2])):
+                    return None
+                top = maximum[2]
+            current_depth = top - floor
             shrinking = requested['verb'].casefold() == 'уменьши'
             if (depth >= current_depth if shrinking else depth <= current_depth):
                 raise RuntimeError(f'Сейчас глубина паза {current_depth:g} мм. Новая глубина противоречит направлению правки.')
@@ -437,7 +446,7 @@ class ApiAgent:
         request = {'id': SLOT_EDIT_ID, 'operation_id': str(uuid4()),
                    'document_id': document['document_id'], 'expected_revision': document['revision'],
                    'args': {'target_ref': candidate['target_ref'], 'tool_ref': candidate['tool_ref'],
-                            'expected_floor_z_mm': floor[2], 'depth_mm': depth, 'update_existing_drawing': True}}
+                            'expected_floor_z_mm': floor, 'depth_mm': depth, 'update_existing_drawing': True}}
         if not self.approve('tflex_run', request) or cancelled.is_set():
             raise RuntimeError('Правка паза остановлена до вызова CAD.')
 

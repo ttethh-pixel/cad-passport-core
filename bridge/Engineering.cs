@@ -1074,6 +1074,7 @@ namespace TflexCodexBridge {
         if(d.GetLeaderNotes().OfType<TFlex.Model.Model2D.LeaderNote>().Any(note=>note.TextOnLeader==S(endLeaderSettings,"text")&&note.DependsOn(endLeaderOutline)))
           throw new InvalidOperationException("DRAWING_LEADER_ALREADY_REFERENCES_CIRCLE");
       }
+      if(operation=="test_resize_tower_slot")MaterializeTowerSlotOperands(d,targetBefore,toolBefore,row);
       expectedResult=ExpectedResultKind(operation,targetBefore);
       row["expected_result_kind"]=expectedResult;
       targetMeasurement=targetBefore==null?null:measureInput(targetReference,"target");
@@ -2010,6 +2011,10 @@ namespace TflexCodexBridge {
         if(e.Data.Contains("source_after_internal_regeneration")){row["error_code"]="SOURCE_GEOMETRY_INVALID_AFTER_INTERNAL_REGENERATION";row["source_after_internal_regeneration"]=e.Data["source_after_internal_regeneration"];}
         if(committed&&row.ContainsKey("model_evidence"))row["status"]="verification_failed"; // Preserve already measured model failure if later result inspection throws.
         if(stepExchangeEntered&&!stepExchangeReturned){
+          row["status"]="outcome_unknown";row["partial_changes_possible"]=true;
+          try{Touch(d);}catch(Exception touch){row["revision_error"]=touch.Message;}
+        }
+        if(S(row,"tower_slot_operand_restore")=="entered"){
           row["status"]="outcome_unknown";row["partial_changes_possible"]=true;
           try{Touch(d);}catch(Exception touch){row["revision_error"]=touch.Message;}
         }

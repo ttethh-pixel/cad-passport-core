@@ -23,6 +23,32 @@ class CompactApiResultTests(unittest.TestCase):
 
 
 class CompactSlotEditTests(unittest.TestCase):
+    def test_uses_verified_terminal_floor_when_hidden_cutter_cannot_be_measured(self):
+        from backend import ApiAgent
+        from unittest.mock import Mock, patch
+
+        doc = {'document_id': 'owned', 'revision': 0}
+        ref = {**doc, 'kind': 'operation'}
+        mcp = Mock(application_id='test-instance', mode_instructions='', document=doc)
+        mcp.call.return_value = {'structuredContent': {
+            'status': 'succeeded', 'document': doc, 'tower_slot_research_editing': {
+                'target_ref': {**ref, 'id': 10}, 'tool_ref': {**ref, 'id': 11},
+                'floor_z_mm': 70, 'top_z_mm': 100, 'update_existing_drawing': True,
+            },
+        }}
+        approve = Mock(return_value=False)
+        agent = ApiAgent({'url': 'http://127.0.0.1:11434/v1', 'model': 'qwen2.5-coder',
+                          'mcp_mode': 'Codemode'}, approve, Mock(), mcp=mcp)
+        agent.request_completion = Mock(return_value=('api-1', {'tool_calls': [
+            {'id': 'slot', 'function': {'name': 'edit_tower_slot_depth', 'arguments': '{"depth_mm": 25}'}},
+        ]}))
+        with patch.dict(os.environ, {'TFLEX_RESEARCH_MODE': '1'}):
+            with self.assertRaisesRegex(RuntimeError, 'до вызова CAD'):
+                agent.try_slot_edit('Уменьши глубину паза до 25 мм и обнови лист.', threading.Event())
+        mcp.call.assert_called_once_with('tools/call', {'name': 'tflex_get_context', 'arguments': {}})
+        self.assertEqual(approve.call_args.args[1]['args']['expected_floor_z_mm'], 70)
+        self.assertEqual(approve.call_args.args[1]['expected_revision'], 0)
+
     def test_rejects_model_depth_different_from_the_requested_absolute_depth(self):
         from backend import ApiAgent
         from unittest.mock import Mock, patch

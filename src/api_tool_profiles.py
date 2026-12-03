@@ -19,8 +19,8 @@ tflex_operation_reconcile. Не повторяй операцию с новым 
 Подтверди геометрию измерениями. Проверяй заданные элементы через tflex_verify_model_features.
 Сохрани модель по просьбе пользователя.
 Для изменения глубины паза стойки прочитай tower_slot_research_editing в tflex_get_context.
-Если поле есть, измерь указанный tool_ref через tflex_measure. Вызови tflex_run с id test_resize_tower_slot,
-передай обе ссылки из контекста, min_mm[2] резца как expected_floor_z_mm и новую глубину как depth_mm.
+Возьми floor_z_mm из контекста или измерь указанный tool_ref через tflex_measure. Вызови tflex_run с id test_resize_tower_slot,
+передай обе ссылки из контекста, отметку дна как expected_floor_z_mm и новую глубину как depth_mm.
 При обновлении того же листа передай update_existing_drawing=true. Мост проверит правку и привязки.
 Для построения по чертежу сверяй размеры с видами, сохрани паспорт перед CAD, построй
 и проверь все применимые элементы в модели и на листе. Добавь рамку и основную надпись.
