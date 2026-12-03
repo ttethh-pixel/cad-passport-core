@@ -320,6 +320,7 @@ async function connect(pid){
     connection.testResizePocketDepthCandidate=result.test_resize_pocket_depth_candidate===true;
     connection.plateBoreDatumsCandidate=result.plate_bore_datums_candidate===true;
     connection.testMovePlateBoreCandidate=result.test_move_plate_bore_candidate===true;
+    connection.plateCutRefreshCandidate=result.plate_cut_refresh_candidate===true;
     connection.sheetMetalCandidate=result.sheet_metal_candidate===true;
     connection.sheetDevelopment=result.sheet_development===true;
     connection.stepExchangeCandidate=result.step_exchange_candidate===true;
@@ -543,6 +544,8 @@ async function run(args,{verifiedSectionChamfer=false}={}){
   if(((args.id==='create_cylinder' && values.datum_offsets_mm) || (args.id==='test_move_plate_bore' && values.require_stock_datums)) &&
       (process.env.TFLEX_RESEARCH_MODE!=='1'||!connection?.plateBoreDatumsCandidate))
     throw Error('DATUM_BORE_REQUIRES_RESEARCH_MODE_AND_UPDATED_BRIDGE');
+  if(args.id==='test_regenerate_plate_for_bore_move'&&!connection?.plateCutRefreshCandidate)
+    throw Error('BRIDGE_UPDATE_REQUIRED: isolated plate refresh');
   if(args.id==='test_move_plate_bore'&&!connection?.testMovePlateBoreCandidate)
     throw Error('BRIDGE_UPDATE_REQUIRED: installed bridge does not support existing bore moves');
   if(args.id==='test_resize_tower_slot'&&(process.env.TFLEX_RESEARCH_MODE!=='1'||!connection?.towerSlotCandidate))
@@ -1152,7 +1155,9 @@ async function call(name,a={}){
       (bounds===undefined||(near(item.min_mm,min_mm)&&near(item.max_mm,max_mm))));
     return {...result,[kind]:matches,['total_'+kind]:result[kind].length,matched_count:matches.length};
   }
-  if(name==='tflex_get_context')return post({action:'context',include_research_editing:
+  if(name==='tflex_get_context')return post({action:'context',
+    include_plate_cut_chain:process.env.TFLEX_RESEARCH_MODE==='1'&&connection?.plateCutRefreshCandidate===true,
+    include_research_editing:
     process.env.TFLEX_RESEARCH_MODE==='1'&&connection?.towerSlotCandidate===true&&connection.drawingAnnotationsVersion>=48});
   const actions={tflex_list_documents:'documents',tflex_bind_document:'bind',tflex_measure:'measure',tflex_ui_status:'ui_status',
     tflex_inspect_model_threads:'inspect_model_threads'};

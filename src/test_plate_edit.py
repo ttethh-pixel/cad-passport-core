@@ -3,11 +3,11 @@ import threading
 import unittest
 from unittest.mock import Mock
 
-from plate_edit import edit_anchored_plate
+from plate_edit import edit_plate_pocket_and_bore
 
 
 class AnchoredPlateEditTests(unittest.TestCase):
-    def setup_agent(self, mode, *, bore_count=1):
+    def setup_agent(self, mode, *, bore_count=1, unanchored=False):
         doc = {'document_id':'plate', 'active':True, 'revision':7}
         updated = dict(doc, revision=8)
         final = dict(doc, revision=9)
@@ -16,10 +16,16 @@ class AnchoredPlateEditTests(unittest.TestCase):
             'id':index,'kind':'operation','document_id':'plate','revision':7}, **extra}
             for index,kind,extra in [(1,'BooleanOperation',{}),(2,'Block',{}),(3,'Block',{}),
                                      (4,'Cylinder',{'datum_binding':datum})]]
+        context = {'document':doc,'operations':operations}
+        if unanchored:
+            operations[-1].pop('datum_binding')
+            context['plate_cut_chain'] = {'target_ref':operations[0]['ref'],'pocket_ref':operations[2]['ref'],
+                'bores':[{'tool_ref':operations[3]['ref'],'diameter_mm':10}]}
+            final['revision'] = 10
         bore = {'bore_axis_void_below':True,'bore_axis_void_above':True,
                 'cylinder_diameter_mm':10,'cylinder_axis_origin_mm':[48,10,0]}
         data = {
-            'tflex_get_context':{'document':doc,'operations':operations},
+            'tflex_get_context':context,
             'tflex_verify_model_features':{'all_checks_passed':True},
             'tflex_list_documents':{'documents':[dict(doc,has_model=True,has_drawing=False)]},
             'tflex_measure':{'measurement':{'valid':True,'body_count':1,'min_mm':[0,0,0],'max_mm':[60,40,10]}},
@@ -34,13 +40,15 @@ class AnchoredPlateEditTests(unittest.TestCase):
                     {**bore,'bore_axial_span_mm':[0,10]}],'pocket_faces':[{'min_mm':[22,20,7],
                         'max_mm':[38,32,7],'planar_void_axis':2,'planar_void_side':1}]}
                 return {'context':{'document':updated},'pocket_depth_evidence':{**proof,'before':before}}
-            return {'context':{'document':final},'bore_move_evidence':{**proof,'datum_binding':datum}}
+            if args['id']=='test_regenerate_plate_for_bore_move':
+                return {'context':{'document':dict(doc,revision=9)},'plate_refresh_after':{'floor_z_mm':5}}
+            return {'context':{'document':final},'bore_move_evidence':{**proof,'datum_binding':datum if not unanchored else None}}
         agent=Mock(settings={'mcp_mode':mode},messages=[])
         agent.mcp.document=doc
         agent.mcp.task_metrics={}
         agent.build_invoker.return_value=Mock(side_effect=invoke)
         agent.request_completion.return_value=('answer',{'tool_calls':[{'id':'edit','function':{
-            'name':'edit_anchored_plate','arguments':json.dumps({
+            'name':'edit_plate_pocket_and_bore','arguments':json.dumps({
                 'depth_mm':5,'diameter_mm':10,'x_mm':53,'y_mm':14})}}]})
         return agent
 
@@ -48,7 +56,7 @@ class AnchoredPlateEditTests(unittest.TestCase):
         for mode, route in [('MCP','stepwise_native'),('Codemode','stepwise_fallback')]:
             with self.subTest(mode=mode):
                 agent=self.setup_agent(mode)
-                answer=edit_anchored_plate(agent,'Углуби карман до 5 мм и перенеси отверстие Ø10 в X53 Y14.',
+                answer=edit_plate_pocket_and_bore(agent,'Углуби карман до 5 мм и перенеси отверстие Ø10 в X53 Y14.',
                                            threading.Event())
                 self.assertEqual(answer[0],'answer')
                 self.assertEqual(agent.mcp.task_metrics['execution_route'],route)
@@ -60,9 +68,30 @@ class AnchoredPlateEditTests(unittest.TestCase):
                 self.assertEqual(calls[1]['args']['tool_ref']['revision'],8)
                 self.assertTrue(calls[1]['args']['require_stock_datums'])
 
+    def test_unanchored_bore_refreshes_plate_without_switching_document(self):
+        agent=self.setup_agent('Codemode',unanchored=True)
+        answer=edit_plate_pocket_and_bore(agent,'Углуби карман до 5 мм и перенеси отверстие Ø10 в X53 Y14.',
+                                   threading.Event())
+        self.assertEqual(answer[0],'answer')
+        calls=[call.args[1] for call in agent.build_invoker.return_value.call_args_list if call.args[0]=='tflex_run']
+        self.assertEqual([call['id'] for call in calls],
+            ['test_resize_pocket_depth','test_regenerate_plate_for_bore_move','test_move_plate_bore'])
+        self.assertEqual([call['expected_revision'] for call in calls],[7,8,9])
+        self.assertTrue(all(call['document_id']=='plate' for call in calls))
+        self.assertFalse(calls[-1]['args']['require_stock_datums'])
+        self.assertEqual(calls[-1]['args']['tool_ref']['revision'],9)
+    def test_retries_invalid_model_parameters_before_mutating_the_plate(self):
+        agent=self.setup_agent('MCP',unanchored=True)
+        accepted=agent.request_completion.return_value
+        agent.request_completion.side_effect=[('invalid',{'content':'Готово'}),accepted]
+        answer=edit_plate_pocket_and_bore(agent,'Углуби карман до 5 мм и перенеси отверстие Ø10 в X53 Y14.',
+                                          threading.Event())
+        self.assertEqual(answer[0],'answer')
+        self.assertEqual(agent.request_completion.call_count,2)
+        self.assertEqual(sum(call.args[0]=='tflex_run' for call in agent.build_invoker.return_value.call_args_list),3)
     def test_ambiguous_diameter_leaves_plate_unchanged(self):
         agent=self.setup_agent('MCP',bore_count=2)
-        result=edit_anchored_plate(agent,'Углуби карман до 5 мм и перенеси отверстие Ø10 в X53 Y14.',threading.Event())
+        result=edit_plate_pocket_and_bore(agent,'Углуби карман до 5 мм и перенеси отверстие Ø10 в X53 Y14.',threading.Event())
         self.assertIsNone(result)
         agent.request_completion.assert_not_called()
         self.assertFalse(any(call.args[0]=='tflex_run' for call in agent.build_invoker.return_value.call_args_list))

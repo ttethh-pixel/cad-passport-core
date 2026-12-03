@@ -6,9 +6,10 @@ import {McpClient,payload} from '../tests/mcp-client.mjs';
 import {validateOwnership} from './coverage-runner.mjs';
 
 const [registration,expectedBridgeHash,mode]=process.argv.slice(2);
-const sameReopenedDocument=mode==='--same-reopened-doc';
+const unanchored=mode==='--unanchored-refresh';
+const sameReopenedDocument=unanchored||mode==='--same-reopened-doc';
 if (!path.isAbsolute(registration ?? '') || (!/^[a-f0-9]{64}$/i.test(expectedBridgeHash ?? '')||(mode!==undefined&&!sameReopenedDocument)))
-  throw Error('Usage: probe-datum-bore-edit.mjs <absolute owned.json> <bridge SHA-256> [--same-reopened-doc]');
+  throw Error('Usage: probe-datum-bore-edit.mjs <absolute owned.json> <bridge SHA-256> [--same-reopened-doc|--unanchored-refresh]');
 const pin=validateOwnership(JSON.parse(await readFile(registration,'utf8')));
 const directory=path.dirname(registration);
 const journal=await open(path.join(directory,'mcp.jsonl'),'wx');
@@ -84,8 +85,8 @@ try {
   await run('create_document',{prototype:'stock_3d_part'});
   await run('activate_test_document');
   const stock=await run('create_block',{x_mm:60,y_mm:40,z_mm:10,center_mm:[30,20,5],name:'Stock'});
-  const {faces}=await call('tflex_list_faces',{target_ref:stock.created_ref});
-  const datumRefs = [0,1,2].map(axis => {
+  const {faces}=unanchored?{faces:[]}:await call('tflex_list_faces',{target_ref:stock.created_ref});
+  const datumRefs = unanchored?[]:[0,1,2].map(axis => {
     const total = [60,40,10];
     const expectedMax = total.map((value, index) => index === axis ? 0 : value);
     const matches=faces.filter(face=>face.surface_type==='PlaneSurface' &&
@@ -98,8 +99,8 @@ try {
   let target=stock.created_ref;
   let movedTool;
   for(const [x,y,diameter] of [[12,10,6],[48,10,10]]){
-    if(diameter===10) await run('save_document',{path:path.join(directory,'first-bore-baseline.grb')});
-    const placement=diameter===10 ? {
+    if(diameter===10&&!unanchored) await run('save_document',{path:path.join(directory,'first-bore-baseline.grb')});
+    const placement=diameter===10&&!unanchored ? {
       datum_x_face_ref:fresh(datumRefs[0]),datum_y_face_ref:fresh(datumRefs[1]),datum_z_face_ref:fresh(datumRefs[2]),
       datum_offsets_mm:[x,y,5]
     } : {center_mm:[x,y,5]};
@@ -134,7 +135,7 @@ try {
       plane_ids:data.plane_ids,face_reference_ids:data.face_reference_ids};
   }
   const context=await call('tflex_get_context');
-  const sourceBinding=binding(context,[48,10,5]);
+  const sourceBinding=unanchored?null:binding(context,[48,10,5]);
   report.datum_before=sourceBinding;
   const identity=state=>state.operations.map(op=>[op.name,op.ref.id,op.type]).sort();
   const priorIdentity=identity(context);
@@ -156,6 +157,12 @@ try {
   let beforeMoveSha;
   if(sameReopenedDocument){
     assert.equal(doc.document_id,report.edits_document_id);
+    if(unanchored){
+      const refresh=await run('test_regenerate_plate_for_bore_move',{target_ref:fresh(target)});
+      assert.equal(doc.document_id,report.edits_document_id);
+      assert.ok(Math.abs(refresh.plate_refresh_after.floor_z_mm-5)<.002);
+      report.regenerate={uuid:refresh.operation_id,mode:refresh.native_regeneration_mode};
+    }
     report.before_move_same_document={document_id:doc.document_id,geometry:await verify(5)};
   }else{
     await run('save_document',{path:beforeMove});
@@ -174,7 +181,7 @@ try {
     report.before_move_reopened={sha256:beforeMoveSha,document_id:doc.document_id,geometry:await verify(5)};
   }
   const moveArgs=(expected,requested)=>({
-    target_ref:fresh(target),tool_ref:fresh(movedTool),expected_center_xy_mm:expected,center_xy_mm:requested,require_stock_datums:true
+    target_ref:fresh(target),tool_ref:fresh(movedTool),expected_center_xy_mm:expected,center_xy_mm:requested,...(!unanchored&&{require_stock_datums:true})
   });
   if(!sameReopenedDocument){
     const preMove=doc.revision;
@@ -194,7 +201,7 @@ try {
   report.move_edit={uuid:move.operation_id,evidence:move.bore_move_evidence,geometry:await verify(5,[53,14])};
   const afterMove=await call('tflex_get_context');
   assert.deepEqual(identity(afterMove), priorIdentity);
-  assert.deepEqual(binding(afterMove,[53,14,5]),sourceBinding);
+  if(!unanchored)assert.deepEqual(binding(afterMove,[53,14,5]),sourceBinding);
   await run('save_document',{path:saved});
   await run('close_test_document');
   doc=null;
@@ -202,7 +209,7 @@ try {
   report.reopened=await verify(5,[53,14]);
   const reopenedContext=await call('tflex_get_context');
   report.reopened_native_ids=identity(reopenedContext);
-  report.datum_reopened=binding(reopenedContext,[53,14,5]);
+  report.datum_reopened=unanchored?null:binding(reopenedContext,[53,14,5]);
   assert.deepEqual(report.datum_reopened,sourceBinding);
   assert.deepEqual(report.reopened_native_ids,priorIdentity);
   report.grb_sha256=await sha(saved);

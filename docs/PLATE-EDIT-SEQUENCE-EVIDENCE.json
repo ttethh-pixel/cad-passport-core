@@ -512,5 +512,136 @@
         "document_closed": true
       }
     ]
+  },
+  "unanchored_sequence_with_verified_refresh": {
+    "status": "same_open_document_verified",
+    "scope": "Research mode, owned rectangular plates with an unanchored through-bore. Full native refresh preserves the verified deepened pocket and operands. No intermediate save or reopen. The Codemode chat branch uses stepwise fallback.",
+    "prompt": "Углуби карман до 5 мм и перенеси отверстие Ø10 в X53 Y14.",
+    "model": "qwen2.5-coder:latest",
+    "counted_for_coverage": false,
+    "native_probe": "scripts/probe-datum-bore-edit.mjs --unanchored-refresh",
+    "live_native": [
+      {
+        "scope": "verified-refresh-59e5b0ab",
+        "report_sha256": "c663631eae985f87e90ebd542dff6de5f5be86e5500dae2e7ac56bb7b677a188",
+        "session": "28204-639318660047188849",
+        "bridge_sha256": "a0272f030e8e1e2fa791af98228ac48d980086d764e89df2d0968cad2bc63b46",
+        "depth_uuid": "149e6b3d-4e27-45ae-8e63-09477a7a4420",
+        "refresh_uuid": "80f0d076-1f2a-4601-95a1-5ac56ae0154a",
+        "move_uuid": "eb579732-e926-44c0-b942-fa9a85d1123a",
+        "source_grb_sha256": "e257a0dcbbb053540d3ed26fabd82d43c8e070df77216fa7d238cfcfb24a261b",
+        "final_grb_sha256": "999033d274f8ce7a8750d663d973ea28b67666275111df10237393c1c6f9975e",
+        "early_refresh_rejection": null,
+        "document_closed": true
+      },
+      {
+        "scope": "verified-reordered-2b6c9a2a",
+        "report_sha256": "9c802db7e1aa7bcf83b2c88abe439e14ee9ac61b47b25227e7f6e5de48330142",
+        "session": "16336-639318660558831138",
+        "bridge_sha256": "a0272f030e8e1e2fa791af98228ac48d980086d764e89df2d0968cad2bc63b46",
+        "depth_uuid": "793e5ce0-a668-4174-beb1-dff675e4fb30",
+        "refresh_uuid": "30e3959c-c80d-49ac-a8e2-ab07684ac8ce",
+        "move_uuid": "591cb275-3ada-4c71-926b-32ec4e78aa26",
+        "source_grb_sha256": "f50ef15e0f4f7264c30eda4c103f35436f3d6a26505900b5a65cf317e0137764",
+        "final_grb_sha256": "d63f20d1c31da6c7767e0f6adffb3c109cd7f8906eb020906125f468ebad1061",
+        "early_refresh_rejection": {
+          "uuid": "9884fa2c-afc1-40bb-b30d-e45f150deb04",
+          "reason": "POCKET_DEPTH_CURRENT_POCKET_EDIT_EVIDENCE_REQUIRED",
+          "revision": 1
+        },
+        "document_closed": true
+      },
+      {
+        "scope": "tracked-refresh-91d9410f",
+        "report_sha256": "891b1a536a05ef5305ba7275b4aec11bf13744d5958aabfffe5a696599e0cf4f",
+        "session": "24116-639318661841635313",
+        "bridge_sha256": "a0272f030e8e1e2fa791af98228ac48d980086d764e89df2d0968cad2bc63b46",
+        "depth_uuid": "07957122-5d35-4768-aca0-5d2605b1a233",
+        "refresh_uuid": "1edf5238-ebc0-4ab9-9e54-b746a9521a11",
+        "move_uuid": "db58cbf3-1643-477c-a0dd-a6d2933f9213",
+        "source_grb_sha256": "9695a1684482f367b75ba4b2e40b3be585396a76bdf349897d8548ebb73aa65f",
+        "final_grb_sha256": "ee062eaf0c3c8bb1b6eb6975344b987f712eb4c3dec08d8e4acaee076d97f3df",
+        "early_refresh_rejection": null,
+        "document_closed": true
+      }
+    ],
+    "chat_branches": [
+      {
+        "mode": "MCP",
+        "execution_route": "stepwise_native",
+        "session": "11172-639318663656778480",
+        "bridge_sha256": "07aa3c9c6c6339179ef101886a299a2b23fc9a1c5e99414565a2eeecdd53834f",
+        "prompt_sha256": "e8b373b2950b5f1eca0aad9ffbfdefe2b87550254688f8718041740030350264",
+        "report_sha256": "55d07e283ebf48c753a08a8b8ad4bc5fec3df90c47e916eb97a14eda75bee248",
+        "native_journal_sha256": "c49ed491ae7e27ddac615a07fffba626e599e49067acc271e1ab737f4f70c58b",
+        "grb_sha256": "130ec5b3666e47d050e96f030b16263ea27b65fb86f3b894ef443fcf5bd8c6fd",
+        "time_to_save_s": 1.7030000000086147,
+        "provider_wall_s": 0.7667672000097809,
+        "cad_native_mutation_s": 0.214,
+        "cad_tool_wall_s": 0.34399999999732245,
+        "model_requests": 1,
+        "input_tokens": 314,
+        "output_tokens": 52,
+        "native_operations": [
+          {
+            "operation_id": "d89f1de6-34b5-4a59-ae02-2d5572a3cd4d",
+            "id": "test_resize_pocket_depth"
+          },
+          {
+            "operation_id": "912dd9ad-b1ee-4dc4-b0e5-c8bf6760b2d2",
+            "id": "test_regenerate_plate_for_bore_move"
+          },
+          {
+            "operation_id": "dcb8ee2a-5fda-40cb-b73c-e36ba82dce5b",
+            "id": "test_move_plate_bore"
+          },
+          {
+            "operation_id": "a810548d-12b9-47bf-8637-6fbbb0f5a040",
+            "id": "save_document"
+          }
+        ],
+        "saved_by_chat": true,
+        "reopened_verified": true,
+        "document_closed": true
+      },
+      {
+        "mode": "Codemode",
+        "execution_route": "stepwise_fallback",
+        "session": "18484-639318663759190835",
+        "bridge_sha256": "07aa3c9c6c6339179ef101886a299a2b23fc9a1c5e99414565a2eeecdd53834f",
+        "prompt_sha256": "e8b373b2950b5f1eca0aad9ffbfdefe2b87550254688f8718041740030350264",
+        "report_sha256": "0fca22ef26c7e0d6ec3d0b5f1c19c552be691cc140dfa13070b602ddb58d2bf4",
+        "native_journal_sha256": "6406f6e23257c269c197c444df6d80829ca65f8c4bc2ffc433450eca84a3e891",
+        "grb_sha256": "24d3a0d69356b8d28af2c5f9fe38a3d5b6d9ab3980513800747275dfbf0be31f",
+        "time_to_save_s": 2.1570000000065193,
+        "provider_wall_s": 1.1968712999951094,
+        "cad_native_mutation_s": 0.217,
+        "cad_tool_wall_s": 0.3740000000107102,
+        "model_requests": 1,
+        "input_tokens": 314,
+        "output_tokens": 63,
+        "native_operations": [
+          {
+            "operation_id": "97eedcef-26eb-4786-8949-1c3950f807cf",
+            "id": "test_resize_pocket_depth"
+          },
+          {
+            "operation_id": "533df1cc-27c4-4243-a229-5f6e95b502f7",
+            "id": "test_regenerate_plate_for_bore_move"
+          },
+          {
+            "operation_id": "7d55163a-a276-4028-8204-cd24c02bd4b3",
+            "id": "test_move_plate_bore"
+          },
+          {
+            "operation_id": "6b00fb41-1401-4cfa-b811-686c4f3fc236",
+            "id": "save_document"
+          }
+        ],
+        "saved_by_chat": true,
+        "reopened_verified": true,
+        "document_closed": true
+      }
+    ]
   }
 }

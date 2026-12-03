@@ -1,4 +1,4 @@
-"""Typed edits for an existing rectangular plate with an anchored through bore."""
+"""Typed edits for an existing rectangular plate with a measured through bore."""
 import json
 import math
 import re
@@ -13,7 +13,7 @@ _REQUEST = re.compile(
     rf'Y\s*=?\s*(?P<y>{_NUMBER})(?:\s*мм)?[.!]?\s*',
     re.I,
 )
-_TOOL = 'edit_anchored_plate'
+_TOOL = 'edit_plate_pocket_and_bore'
 _FIELDS = ('depth_mm', 'diameter_mm', 'x_mm', 'y_mm')
 _TOOL_DEFINITION = {'type': 'function', 'function': {
     'name': _TOOL,
@@ -65,14 +65,23 @@ def _current_plate(invoke, diameter):
         offsets = datum['offsets_mm'][:2]
         if all(_near(base + offset, axis) for base, offset, axis in zip(measurement['min_mm'], offsets, center)):
             anchored.append(op)
-    if len(anchored) != 1:
+    if len(anchored) == 1:
+        bore = anchored[0]
+        stock = int(bore['datum_binding']['stock_id'], 16)
+        pockets = [op['ref'] for op in operations if op['type'] == 'Block' and op['ref']['id'] != stock]
+        if len(pockets) != 1:
+            return None
+        pocket, tool, has_datums = pockets[0], bore['ref'], True
+    elif not anchored:
+        chain = context.get('plate_cut_chain') or {}
+        cutters = [entry['tool_ref'] for entry in chain.get('bores', [])
+                   if _near(entry['diameter_mm'], diameter)]
+        if chain.get('target_ref') != target or not chain.get('pocket_ref') or len(cutters) != 1:
+            return None
+        pocket, tool, has_datums = chain['pocket_ref'], cutters[0], False
+    else:
         return None
-    bore = anchored[0]
-    stock = int(bore['datum_binding']['stock_id'], 16)
-    pockets = [op for op in operations if op['type'] == 'Block' and op['ref']['id'] != stock]
-    if len(pockets) != 1:
-        return None
-    return doc, target, pockets[0]['ref'], bore['ref'], floors[0]['min_mm'][2], center, measurement['max_mm'][2]
+    return doc, target, pocket, tool, floors[0]['min_mm'][2], center, measurement['max_mm'][2], has_datums
 
 
 def _verification_features(before, diameter, old_center, new_center, new_floor):
@@ -98,7 +107,7 @@ def _verification_features(before, diameter, old_center, new_center, new_floor):
     features.append({'feature_id': 'pocket', 'checks': pocket_checks})
     return features
 
-def edit_anchored_plate(agent, prompt, cancelled):
+def edit_plate_pocket_and_bore(agent, prompt, cancelled):
     """Confirm the numeric request once and execute verified native edits on the pinned document."""
     from progress import event
 
@@ -115,22 +124,27 @@ def edit_anchored_plate(agent, prompt, cancelled):
     pinned = _current_plate(invoke, diameter)
     if pinned is None:
         return None
-    doc, target, pocket, bore, floor, center, top = pinned
+    doc, target, pocket, bore, floor, center, top, has_datums = pinned
     if depth <= top - floor or all(_near(before, new) for before, new in zip(center, [x, y])):
         raise RuntimeError('Новая глубина должна быть больше текущей, а центр отверстия должен измениться.')
     messages = [{'role': 'system', 'content':
-        'Вызови edit_anchored_plate один раз. Передай depth_mm, diameter_mm, x_mm и y_mm точно из задания.'},
+        'Вызови edit_plate_pocket_and_bore один раз. Передай depth_mm, diameter_mm, x_mm и y_mm точно из задания.'},
         {'role': 'user', 'content': prompt}]
-    item_id, message = agent.request_completion(messages, [_TOOL_DEFINITION], cancelled)
-    calls = message.get('tool_calls') or []
-    function = calls[0].get('function', {}) if len(calls) == 1 else {}
-    try:
-        parameters = json.loads(function.get('arguments', ''))
-    except (TypeError, ValueError):
-        parameters = None
-    if (function.get('name') != _TOOL or not isinstance(parameters, dict) or set(parameters) != set(_FIELDS)
-            or any(type(parameters[key]) not in (int, float) or parameters[key] != value
-                   for key, value in zip(_FIELDS, values))):
+    for _ in range(2):
+        item_id, message = agent.request_completion(messages, [_TOOL_DEFINITION], cancelled)
+        calls = message.get('tool_calls') or []
+        function = calls[0].get('function', {}) if len(calls) == 1 and calls[0].get('id') else {}
+        try:
+            parameters = json.loads(function.get('arguments', ''))
+        except (TypeError, ValueError):
+            parameters = None
+        if (function.get('name') == _TOOL and isinstance(parameters, dict) and set(parameters) == set(_FIELDS)
+                and all(type(parameters[key]) in (int, float) and parameters[key] == value
+                        for key, value in zip(_FIELDS, values))):
+            break
+        messages.append({'role': 'user', 'content':
+            'Повтори структурированный вызов. Передай четыре числа из исходного запроса без единиц и округления.'})
+    else:
         raise RuntimeError('Модель не передала точные параметры обеих правок. Геометрия ещё не изменена.')
     if agent.mcp.document != doc:
         raise RuntimeError('Документ или ревизия изменились перед правкой плиты.')
@@ -149,12 +163,20 @@ def edit_anchored_plate(agent, prompt, cancelled):
             updated.get('revision', -1) <= doc['revision'] or not _near(proof['after_commit']['floor_z_mm'], top - depth)):
         raise RuntimeError('Мост не подтвердил дно кармана. Перенос отверстия остановлен.')
     before = proof['before']
+    if not has_datums:
+        refresh = mutate('test_regenerate_plate_for_bore_move', updated,
+                         target_ref=dict(target, revision=updated['revision']))
+        refreshed = refresh.get('context', {}).get('document', {})
+        if (refreshed.get('document_id') != doc['document_id'] or refreshed.get('revision', -1) <= updated['revision']
+                or not _near(refresh['plate_refresh_after']['floor_z_mm'], top - depth)):
+            raise RuntimeError('Мост не подтвердил перестройку перед переносом отверстия.')
+        updated = refreshed
     result = mutate('test_move_plate_bore', updated, target_ref=dict(target, revision=updated['revision']),
                     tool_ref=dict(bore, revision=updated['revision']), expected_center_xy_mm=center,
-                    center_xy_mm=[x, y], require_stock_datums=True)
+                    center_xy_mm=[x, y], require_stock_datums=has_datums)
     proof = result.get('bore_move_evidence') or {}
     final = result.get('context', {}).get('document', {})
-    if (not proof.get('verified') or not (proof.get('datum_binding') or {}).get('verified')
+    if (not proof.get('verified') or (has_datums and not (proof.get('datum_binding') or {}).get('verified'))
             or final.get('document_id') != doc['document_id'] or not _near(proof['after_commit']['floor_z_mm'], top - depth)):
         raise RuntimeError('Мост не подтвердил перенос, сохранение баз и глубину кармана.')
     features = _verification_features(before, diameter, center, [x, y], top - depth)
@@ -163,7 +185,8 @@ def edit_anchored_plate(agent, prompt, cancelled):
         'required_features': [{'feature_id': feature['feature_id'], 'source': 'Правка открытой плиты'}
                               for feature in features],
     })
-    summary = f'Карман углублён до {depth:g} мм. Отверстие Ø{diameter:g} перенесено в X{x:g} Y{y:g} мм с сохранением баз. Модель открыта.'
+    bases = ' с сохранением баз' if has_datums else ''
+    summary = f'Карман углублён до {depth:g} мм. Отверстие Ø{diameter:g} перенесено в X{x:g} Y{y:g} мм{bases}. Модель открыта.'
     if mode == 'Codemode':
         summary += ' Правки выполнены пошагово через MCP.'
     agent.messages.append({'role': 'assistant', 'content': summary})

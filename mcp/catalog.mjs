@@ -57,6 +57,13 @@ function operation(id,title,group,purpose,properties,required,examples,members,l
     examples,sources:sources(members),limitations};
 }
 export const operations = [
+  {...operation('test_regenerate_plate_for_bore_move','Подготовить открытую плиту к переносу отверстия','test',
+    'Полностью перестроить текущую 3D-плиту после подтверждённого углубления кармана. Проверяет геометрию и нативные связи резцов до и после. Не сохраняет и не открывает файл.',
+    {target_ref:{...operationReference,description:'Свежая ссылка на итоговое вычитание текущей плиты.'}},['target_ref'],
+    [{args:{target_ref:{document_id:'fixture',revision:5,kind:'operation',id:7}}}],
+    ['TFlex.Model.Document.Regenerate(TFlex.Model.RegenerateOptions)'],
+    ['Исследовательский режим. Собственная открытая плита без видов и внешних связей. Нужна та же ревизия, на которой мост подтвердил правку кармана.']),
+    status:'experimental_unverified'},
   ...core3dDefinitions,
   ...family2Definitions,
   ...family3Definitions,

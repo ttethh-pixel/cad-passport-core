@@ -109,7 +109,7 @@ namespace TflexCodexBridge {
         if(S(a,"secret")!=Secret||S(a,"instance_id")!=Instance)throw new InvalidOperationException("INSTANCE_MISMATCH");
         if(owner!=null&&owner!=S(a,"session_id"))throw new InvalidOperationException("SESSION_BUSY");
         owner=S(a,"session_id");if(String.IsNullOrEmpty(owner))throw new ArgumentException("session_id required");
-        return D("status","succeeded","instance_id",Instance,"session_id",owner,"pid",Process.GetCurrentProcess().Id,"documents",ListDocs(),"versions",VersionInfo(),"drawing_end_diameter_candidate",true,"drawing_view_position",true,"drawing_annotations_version",51,"test_resize_through_bore_candidate",true,"test_resize_plate_bore_candidate",true,"test_resize_pocket_depth_candidate",true,"tower_slot_candidate",true,"test_move_plate_bore_candidate",true,"plate_bore_datums_candidate",true,"test_edit_linear_bore_array_candidate",true,"drill_side_blind_bore_candidate",true,"parametric_plate_candidate",true,"step_exchange_candidate",true,"sheet_metal_candidate",true,"sheet_development",true,"drawing_area_geometry_candidate",true,"flange_dimension_layout_diagnostic",true,"technical_annotations_inspection_candidate",true,"roughness_absolute_candidate",true,"subsequent_drawing_sheet_candidate",true);
+        return D("status","succeeded","instance_id",Instance,"session_id",owner,"pid",Process.GetCurrentProcess().Id,"documents",ListDocs(),"versions",VersionInfo(),"drawing_end_diameter_candidate",true,"drawing_view_position",true,"drawing_annotations_version",51,"test_resize_through_bore_candidate",true,"test_resize_plate_bore_candidate",true,"test_resize_pocket_depth_candidate",true,"tower_slot_candidate",true,"test_move_plate_bore_candidate",true,"plate_cut_refresh_candidate",true,"plate_bore_datums_candidate",true,"test_edit_linear_bore_array_candidate",true,"drill_side_blind_bore_candidate",true,"parametric_plate_candidate",true,"step_exchange_candidate",true,"sheet_metal_candidate",true,"sheet_development",true,"drawing_area_geometry_candidate",true,"flange_dimension_layout_diagnostic",true,"technical_annotations_inspection_candidate",true,"roughness_absolute_candidate",true,"subsequent_drawing_sheet_candidate",true);
       }
       Auth(a);
       if(rollbackTransaction!=null)throw new InvalidOperationException("NATIVE_TRANSACTION_REENTRANT_CALL");
@@ -134,6 +134,10 @@ namespace TflexCodexBridge {
         if(a.ContainsKey("include_research_editing")&&Equals(a["include_research_editing"],true)) {
           var candidate=TowerSlotEditingContext(Require());
           if(candidate!=null)context["tower_slot_research_editing"]=candidate;
+        }
+        if(a.ContainsKey("include_plate_cut_chain")&&Equals(a["include_plate_cut_chain"],true)) {
+          var chain=PlateCutChainContext(Require());
+          if(chain!=null)context["plate_cut_chain"]=chain;
         }
         return context;
       }
@@ -405,7 +409,7 @@ namespace TflexCodexBridge {
         case "test_add_native_metric_thread":return "document";
         case "test_add_perpendicular_drawing_section":case "add_pitch_circle_dimension":case "add_pitch_step_dimension":return "document";
         case "adjust_drawing_linear_offset":case "move_drawing_view":case "scale_drawing_view":case "reflow_scaled_drawing":case "adjust_drawing_outer_diameter":return "document";
-        case "create_document":case "open_document":case "save_document":case "save_test_document_copy":case "close_test_document":case "activate_test_document":case "regenerate_document":case "create_flange_drawing":case "regenerate_flange_drawing":case "create_shaft_drawing":case "regenerate_shaft_drawing":case "add_section_linear_dimension":case "add_end_linear_dimension":case "add_section_between_dimension":case "add_end_diameter_dimension":case "add_end_radial_dimension":case "add_end_leader":case "add_section_angular_dimension":case "add_roughness_absolute":case "add_subsequent_drawing_sheet":return "document";
+        case "create_document":case "open_document":case "save_document":case "save_test_document_copy":case "close_test_document":case "activate_test_document":case "regenerate_document":case "test_regenerate_plate_for_bore_move":case "create_flange_drawing":case "regenerate_flange_drawing":case "create_shaft_drawing":case "regenerate_shaft_drawing":case "add_section_linear_dimension":case "add_end_linear_dimension":case "add_section_between_dimension":case "add_end_diameter_dimension":case "add_end_radial_dimension":case "add_end_leader":case "add_section_angular_dimension":case "add_roughness_absolute":case "add_subsequent_drawing_sheet":return "document";
         case "create_block":case "import_step":case "create_sheet_metal_stock":case "bend_sheet_metal":case "create_cylinder":case "test_resize_cylinder":case "test_resize_fillet":case "test_resize_through_bore":case "test_edit_threaded_bore_depth":case "test_resize_pocket_depth":case "test_resize_tower_slot":case "test_move_plate_bore":case "test_edit_linear_bore_array":case "test_edit_parametric_plate_width":case "test_move_pattern_cutter":case "create_cone":case "extrude":case "boolean":case "hole":case "drill_side_blind_bore":
         case "fillet_edges":case "chamfer_edges":case "create_spiral":
         case "create_sphere":case "create_torus":case "revolve_profile":case "sweep_profile":case "loft_profiles":case "create_helical_sweep":
@@ -1346,9 +1350,11 @@ namespace TflexCodexBridge {
           exchange["imported_operation_id"]=created.ObjectId.ToString();
         }
         else if(operation=="save_document") {string p=S(args,"path");if(String.IsNullOrEmpty(p)&&String.IsNullOrEmpty(d.FileName))throw new ArgumentException("A path is required for an unsaved document");bool ok=String.IsNullOrEmpty(p)?d.Save():d.SaveAs(p);if(!ok)throw new IOException("Save returned false");committed=true;RememberOwnedSave(d);}
-        else if(operation=="regenerate_document") {
+        else if(operation=="regenerate_document"||operation=="test_regenerate_plate_for_bore_move") {
           // Installed TFlexAPI.xml: Regenerate3D (33199), Regenerate(RegenerateOptions) (33147).
-          string mode=GeometrySafety.RegenerationMode(args);
+          var refresh=operation=="test_regenerate_plate_for_bore_move"?PrepareVerifiedPlateRefresh(d,targetBefore):null;
+          string mode=refresh==null?GeometrySafety.RegenerationMode(args):"full";
+          if(refresh!=null)row["plate_refresh_before"]=VerifyRefreshedPlate(refresh,row);
           row["native_regeneration_mode"]=mode;row["native_call_returned"]=false;
           try{before=Measure(d,null);}catch(Exception measurement){before=D("valid",false,"measurement_error",measurement.Message,"scope","model");}
           row["before"]=before;row["partial_changes_possible"]=true;
@@ -1360,6 +1366,7 @@ namespace TflexCodexBridge {
           else d.Regenerate(fullOptions); // void: normal return is not a native boolean success claim.
           regenerateReturned=true;row["native_call_returned"]=true;
           Touch(d); // Revisions and context must describe the post-call document, even on false.
+          if(refresh!=null)row["plate_refresh_after"]=VerifyRefreshedPlate(refresh,row);
         }
         else {
           before=Measure(d,null);row["before"]=before;scoped["model"]=D("before",before);

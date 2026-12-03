@@ -108,6 +108,77 @@ namespace TflexCodexBridge {
       catch(InvalidOperationException){/* The mutation returns its normal model validation result. */}
     }
 
+    Dictionary<string,object> PlateCutChainContext(Document document) {
+      if(!IsIsolatedOwnedTowerSlotDocument(document)||Document3D.GetThreads(document).Any()||
+        Document3D.GetProjections(document).Any()||Document3D.GetLCSs(document).Any())return null;
+      var roots=Document3D.GetOperations(document).Where(op=>op.TopLevel).Take(2).ToArray();
+      var target=roots.Length==1?roots[0] as BooleanOperation:null;
+      if(target==null||target.SecondOperands.Count!=1||target.SecondOperands[0].Operation==null)return null;
+      Operation[] tools;
+      Block stock;
+      string[] ids,links;
+      try{
+        tools=PocketDepthReadChain(new PocketDepthEdit {Document=document,Target=target,
+          SelectedTool=target.SecondOperands[0].Operation},D(),out stock,out ids,out links);
+      }catch(InvalidOperationException){return null;}
+      var pockets=tools.OfType<Block>().ToArray();
+      var bores=tools.OfType<Cylinder>().ToArray();
+      if(pockets.Length!=1||bores.Length==0||bores.Length>PocketDepthMaxBores||tools.Length!=bores.Length+1)return null;
+      return D("target_ref",Ref(target,"operation"),"pocket_ref",Ref(pockets[0],"operation"),
+        "bores",bores.Select(bore=>D("tool_ref",Ref(bore,"operation"),"diameter_mm",bore.Diameter.Value)).ToArray());
+    }
+    PocketDepthEdit PrepareVerifiedPlateRefresh(Document document, ModelObject terminal) {
+      string creator;
+      var target=terminal as BooleanOperation;
+      PocketDepthRequire(target!=null&&target.TopLevel&&ownedDocuments.TryGetValue(document,out creator)&&
+        creator==owner&&Object.ReferenceEquals(TFlex.Application.ActiveDocument,document)&&
+        TFlex.Application.Documents.Cast<Document>().Count()==1&&!Document3D.GetProjections(document).Any()&&
+        !Document3D.GetThreads(document).Any()&&!Document3D.GetLCSs(document).Any(),"OWNED_ISOLATED_PLATE_REQUIRED");
+
+      var previous=journal.Values.SingleOrDefault(row=>{
+        var after=Obj(row,"document_after");
+        var proof=Obj(row,"pocket_depth_evidence");
+        return S(row,"id")=="test_resize_pocket_depth"&&S(row,"status")=="succeeded"&&
+          after!=null&&S(after,"document_id")==Register(document)&&N(after,"revision",-1)==revisions[document]&&
+          proof!=null&&Equals(proof["verified"],true)&&S(proof,"target_id")==target.ObjectId.ToString();
+      });
+      PocketDepthRequire(previous!=null,"CURRENT_POCKET_EDIT_EVIDENCE_REQUIRED");
+      var evidence=Obj(previous,"pocket_depth_evidence");
+      var geometry=Obj(evidence,"after_commit");
+      var floor=GeometryRows(geometry,"pocket_faces").Single(face=>N(face,"planar_void_axis")==2&&N(face,"planar_void_side")==1);
+      var bores=GeometryRows(geometry,"neighbor_bores");
+      var stockBounds=GeometryNumbers(geometry,"bounds_mm");
+      var pocketBounds=GeometryNumbers(floor,"min_mm").Concat(GeometryNumbers(floor,"max_mm")).ToArray();
+      var stockSize=Enumerable.Range(0,3).Select(axis=>stockBounds[axis+3]-stockBounds[axis]).ToArray();
+      var stock=Document3D.GetOperations(document).OfType<Block>().Single(op=>op.ObjectId.ToString()==S(evidence,"stock_id"));
+      var cutter=Document3D.GetOperations(document).OfType<Block>().Single(op=>op.ObjectId.ToString()==S(evidence,"cutter_id"));
+      return new PocketDepthEdit {Document=document,Target=target,Stock=stock,SelectedTool=cutter,
+        StockBounds=stockBounds,StockVolume=stockSize[0]*stockSize[1]*stockSize[2],
+        CutterBounds=pocketBounds,NewFloor=pocketBounds[2],
+        OperationIds=GeometryStrings(evidence,"operation_ids"),OperandLinks=GeometryStrings(evidence,"operand_links"),
+        BoreDiameters=bores.Select(bore=>N(bore,"cylinder_diameter_mm")).ToArray(),
+        BoreBounds=bores.Select(bore=>GeometryNumbers(bore,"min_mm").Concat(GeometryNumbers(bore,"max_mm")).ToArray()).ToArray()};
+    }
+
+    // The journal deserializes arrays as non-generic collections.
+    static Dictionary<string,object>[] GeometryRows(Dictionary<string,object> source,string key) {
+      return ((System.Collections.IEnumerable)source[key]).Cast<Dictionary<string,object>>().ToArray();
+    }
+    static double[] GeometryNumbers(Dictionary<string,object> source,string key) {
+      return ((System.Collections.IEnumerable)source[key]).Cast<object>().Select(Convert.ToDouble).ToArray();
+    }
+    static string[] GeometryStrings(Dictionary<string,object> source,string key) {
+      return ((System.Collections.IEnumerable)source[key]).Cast<string>().ToArray();
+    }
+
+    Dictionary<string,object> VerifyRefreshedPlate(PocketDepthEdit state, Dictionary<string,object> row) {
+      Block stock;
+      string[] ids,links;
+      PocketDepthReadChain(state,row,out stock,out ids,out links);
+      PocketDepthRequire(stock.ObjectId.Equals(state.Stock.ObjectId)&&ids.SequenceEqual(state.OperationIds)&&
+        links.SequenceEqual(state.OperandLinks),"OPERAND_IDENTITY_CHANGED");
+      return PocketDepthMeasureResult(state,state.NewFloor);
+    }
     PocketDepthEdit PreparePlateCutEdit(Document document, Dictionary<string,object> args, Dictionary<string,object> row, bool moveBore, bool useTerminalFaces=false) {
       row["pocket_depth_stage"]="ownership";
       string creator;
