@@ -7,7 +7,7 @@ import {measureNativeMutations, sha256} from './measure-cad-scenario-coverage.mj
 
 const batchTools = new Set(['tflex_codemode_execute', 'tflex_codemode_drawing']);
 const observedCadTools = new Set(['tflex_run', ...batchTools, 'tflex_measure', 'tflex_list_faces',
-  'tflex_list_edges', 'tflex_verify_model_features', 'tflex_get_context']);
+  'tflex_list_edges', 'tflex_verify_model_features', 'tflex_get_context', 'tflex_inspect_flange_dimension_layout']);
 const documentOperations = new Set(['create_document', 'open_document', 'close_test_document',
   'activate_test_document', 'save_document']);
 

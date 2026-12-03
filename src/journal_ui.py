@@ -9,7 +9,7 @@ from task_journal import TaskJournal, journal_entries, summarize
 
 
 STATES = {'started': 'Начато', 'completed': 'Завершено', 'failed': 'Ошибка',
-          'stopped': 'Остановлено', 'session': 'Сеанс подключения'}
+          'stopped': 'Остановлено', 'draft': 'Черновик', 'session': 'Сеанс подключения'}
 
 
 def show_journals(parent, root, native_journal, warning=None):

@@ -284,7 +284,7 @@ class BoundMcp:
                 with self.operation_guard:self.active_operation_id=args.get('operation_id')
             track=(self.task_metrics is not None and name in (
                 'tflex_run',CODEMODE_DRAWING,'tflex_measure','tflex_list_faces','tflex_list_edges',
-                'tflex_verify_model_features','tflex_get_context'))
+                'tflex_verify_model_features','tflex_get_context','tflex_inspect_flange_dimension_layout'))
             started=time.monotonic() if track else None
             try:result=self.mcp.call(method,params)
             finally:

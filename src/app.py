@@ -12,6 +12,7 @@ from pathlib import Path
 from PIL import ImageGrab
 from task_journal import TaskJournal, summarize
 from journal_ui import show_journals
+from drawing_layout_review import assess_layout, describe_layout, read_layout, unavailable
 from backend import ApiAgent, DATA, ROOT, check_api_connection, secret
 from bound_mcp import BoundMcp, TargetProcess, checked, payload, CODEMODE_DRAWING
 from codex_session import CodexSession
@@ -969,6 +970,9 @@ class App(tk.Tk):
                 if (passport_ids and self.task_document_id and not self.cancelled.is_set()
                         and not metrics.get('selected_recipe')):
                     self.require_feature_reports(passport_ids)
+                if (task.requests_drawing() or task.updates_existing_drawing()) and not self.cancelled.is_set():
+                    result=self.review_drawing_layout(publish)
+                    publish('message_completed',item_id='drawing-layout-review-result',text=result)
                 if not task.requests_drawing() and not self.cancelled.is_set() and self.mcp.document:
                     document=self.mcp.document
                     try:
@@ -992,6 +996,21 @@ class App(tk.Tk):
                 self.mcp.wait_idle()
                 self.mcp.task_metrics=None
         publish('task_completed',interrupted=self.cancelled.is_set(),metrics=metrics,save_candidate=save_candidate)
+
+    def review_drawing_layout(self,publish,*,page=None,layout=None,rendered=None,omissions=()):
+        document=dict(self.mcp.document or {})
+        try:
+            if layout is None:
+                layout=read_layout(self.mcp,rendered=rendered is None)
+            report=assess_layout(layout,document,expected_page=page,rendered=rendered)
+        except (RuntimeError, OSError, KeyError, ValueError, TypeError) as error:
+            report=unavailable('Проверка размещения через MCP не завершилась. '+str(error))
+        if omissions:
+            report['status']='draft'
+            report['omissions']=list(omissions)
+        message=describe_layout(report)
+        publish('drawing_layout_review',review=report,text=message)
+        return message
 
     def try_drawing_regeneration(self,source,publish):
         tool='tflex_inspect_flange_dimension_layout'
@@ -1042,12 +1061,10 @@ class App(tk.Tk):
             raise
         publish('stage_completed',operation_id=verification,text=verify_label,success=True,technical={'tool':tool})
         previous,current=overlaps(before),overlaps(after)
-        note=' Проверка пересечений недоступна.'
-        if previous is not None and current is not None:
-            new_pairs=current-previous
-            note=(f' Новых пересечений аннотаций — {len(new_pairs)}.' if new_pairs else
-                  ' Новых пересечений аннотаций нет.')
-            if current:note+=f' Всего на листе пересечений — {len(current)}.'
+        note=''
+        if previous is not None and current is not None and current-previous:
+            note=f' Новых пересечений аннотаций — {len(current-previous)}.'
+        note+=' '+self.review_drawing_layout(publish,layout=after)
         bound=sum(bool(row[3]) for row in bindings(after).values())
         publish('message_completed',item_id='drawing-regeneration-result',
                 text=f'Обновлён существующий лист. Сохранены виды ({len(views(after))}) и нативные привязки размеров ({bound}).'+note)
@@ -1077,24 +1094,14 @@ class App(tk.Tk):
         drawing=result['drawing']
         scale_label={0.5:'1:2',1:'1:1',2:'2:1'}.get(drawing.get('view_scale',1),'')
         omitted=drawing.get('omissions') or []
-        ink=drawing.get('rendered_annotation_ink') or {}
-        overlaps=[pair for pair in ink.get('overlaps',[]) if pair.get('kind')=='nonlinear_overlap']
-        ink_message=''
-        if ink:
-            if overlaps:
-                ids=set(overlap_id for pair in overlaps for overlap_id in pair.get('object_ids',[]))
-                ink_message=f' Пар с пересечением отрисовки — {len(overlaps)}.'
-                if ids:ink_message+=f' Объекты на листе — {", ".join(sorted(ids))}.'
-            elif ink.get('status')=='checked':
-                ink_message=' Проверка отрисовки не выявила наложений, требующих автоматического смещения.'
-            else:
-                ink_message=' Проверка отрисовки аннотаций получена частично или недоступна.'
+        if self.cancelled.is_set():return True
+        layout_message=self.review_drawing_layout(publish,page=drawing.get('page_name'),
+                                                  rendered=drawing.get('rendered_annotation_ink'),omissions=omitted)
         publish('message_completed',item_id='drawing-batch-result',text=(
-            f'На листе {drawing.get("sheet_format","A3")} в масштабе {scale_label} построены вид сверху и два разреза. Проверено оформление '
-            f'({drawing["dimensions"]} разм., {drawing["leaders"]} вынос.). '
+            f'Лист {drawing.get("sheet_format","A3")} в масштабе {scale_label}. Видов — {drawing["views"]}. '
+            f'Мост подтвердил привязки. Размеров — {drawing["dimensions"]}, выносок — {drawing["leaders"]}. '
             +('Лист открыт в T‑FLEX.' if drawing['visible'] else 'Лист создан. Не удалось открыть его в окне T‑FLEX.')
-            +ink_message
-            +(' Осталось оформить отдельно: '+', '.join(omitted)+'.' if omitted else '')))
+            +' '+layout_message))
         return True
 
     def require_feature_reports(self,drawing_ids):

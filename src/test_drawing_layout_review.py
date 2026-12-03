@@ -1,0 +1,68 @@
+from copy import deepcopy
+import threading
+from types import SimpleNamespace
+from unittest import TestCase
+from unittest.mock import Mock
+
+from app import App
+from drawing_layout_review import LAYOUT_TOOL, assess_layout, describe_layout
+from progress import Task, event
+
+
+DOCUMENT={'document_id':'model', 'revision':8}
+CLEAN={'status':'succeeded', 'document_id':'model', 'page_name':'Лист', 'revision_read_start':8,
+       'revision_read_end':8, 'views':[
+           {'object_id':'view','name':'Вид сверху','frame_placement':'candidate_inside',
+            'title_block_placement':'candidate_clear'}],
+       'dimensions':[{'object_id':'dim','value':120,'frame_placement':'candidate_inside',
+                      'title_block_placement':'candidate_clear'}],
+       'rendered_annotation_ink':{'status':'checked','overlaps':[]}}
+
+
+class DrawingLayoutReviewTests(TestCase):
+    def test_flags_actual_sheet_violations_separately(self):
+        layout=deepcopy(CLEAN)
+        layout['views'][0]['frame_placement']='candidate_outside'
+        layout['dimensions'][0]['title_block_placement']='candidate_overlap'
+        layout['rendered_annotation_ink']['overlaps']=[
+            {'kind':'nonlinear_overlap','object_ids':['dim','note']},
+            {'kind':'linear_overlap','object_ids':['dim','other']},
+        ]
+        result=assess_layout(layout,DOCUMENT)
+        self.assertEqual(result['status'],'draft')
+        self.assertEqual(result['outside_frame'][0]['object_id'],'view')
+        self.assertEqual(result['title_block'][0]['label'],'120')
+        self.assertEqual(result['nonlinear_overlaps'],[['dim','note']])
+        self.assertIn('120 [ID dim]',describe_layout(result))
+
+    def test_requires_the_same_page_revision_and_complete_readback(self):
+        self.assertEqual(assess_layout(CLEAN,DOCUMENT)['status'],'checked')
+        for document,expected in [({**DOCUMENT,'revision':9},None),(DOCUMENT,'Другой лист')]:
+            self.assertEqual(assess_layout(CLEAN,document,expected_page=expected)['status'],'draft')
+        incomplete=deepcopy(CLEAN)
+        incomplete['dimensions'][0]['frame_placement']='unknown'
+        self.assertEqual(assess_layout(incomplete,DOCUMENT)['status'],'draft')
+        self.assertEqual(assess_layout(CLEAN,DOCUMENT,rendered={'status':'partial'})['status'],'draft')
+
+    def test_packet_keeps_one_mutation_and_uses_its_ink_for_the_final_read(self):
+        batch={'status':'succeeded','timings_ms':{'verification':150},'drawing':{
+            'page_name':'Лист','views':1,'dimensions':1,'leaders':0,'visible':True,
+            'rendered_annotation_ink':{'status':'checked','overlaps':[]},
+            'omissions':['Дополнительный размер'],
+        }}
+        transport=SimpleNamespace(tools=[{'name':'tflex_codemode_drawing'}],document=DOCUMENT,
+            call=Mock(side_effect=[{'structuredContent':batch},{'structuredContent':CLEAN}]))
+        app=SimpleNamespace(mcp=transport,cancelled=threading.Event())
+        app.review_drawing_layout=lambda publish,**kw: App.review_drawing_layout(app,publish,**kw)
+        task=Task('сделай чертёж по модели')
+        def publish(kind,**params):
+            task.accept(event(kind,**params))
+        publish('task_started')
+        self.assertTrue(App.try_drawing_batch(app,DOCUMENT,{},publish))
+        publish('task_completed')
+        self.assertEqual(task.state,'Черновик')
+        self.assertFalse(task.failure)
+        self.assertIn('Дополнительный размер',task.current)
+        calls=[call.args[1] for call in transport.call.call_args_list]
+        self.assertEqual([call['name'] for call in calls],['tflex_codemode_drawing',LAYOUT_TOOL])
+        self.assertFalse(calls[1]['arguments']['include_rendered_annotations'])

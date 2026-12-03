@@ -83,6 +83,7 @@ class Task:
     metrics: dict = field(default_factory=lambda:{'first_text_s':None,'first_mcp_s':None,
         'tool_calls':0,'token_usage':None,'turn_count':1,'waiting_s':0.0})
     warning: str = ''
+    drawing_review: str = ''
     failure: bool = False
     cad_write_started: bool = False
     build_observed: bool = False
@@ -148,9 +149,9 @@ class Task:
         request=re.sub(r'\bне\s+\w+', '', self.prompt.lower())
         return bool(re.search(
             r'\b(?:построй(?:те)?|построить|создай(?:те)?|создать|сделай(?:те)?|сделать|'
-            r'оформи(?:те)?|оформить|доработай|перестрой)\s+'
+            r'оформи(?:те)?|оформить|выпусти(?:те)?|выпустить|доработай|перестрой)\s+'
             r'(?:по\s+(?:(?:этой|открытой|текущей|закрепл[её]нной)\s+)?(?:ней|нему|модели|детали)\s+)?'
-            r'(?:(?:новый|новое|рабочий|технический|2d)\s+)*(?:черт[её]ж(?:и)?|лист(?:ы)?)\b',request))
+            r'(?:(?:новый|новое|рабочий|технический|ассоциативный|2d)\s+)*(?:черт[её]ж(?:и)?|лист(?:ы)?)\b',request))
 
     @staticmethod
     def requests_pdf(text):
@@ -355,6 +356,11 @@ class Task:
         elif kind=='passport_prepared':
             self.metrics.setdefault('drawing_id',e['drawing_id'])
             self.pending_passports.add(e['drawing_id'])
+        elif kind=='drawing_layout_review':
+            self.drawing_review=e['text'] if e.get('review',{}).get('status')=='draft' else ''
+            if not self.drawing_review:
+                self.completed.add('verify')
+                if self.active_phase=='verify':self.move(None,now)
         elif kind=='warning':
             self.warning=e['text']
         elif kind=='clarification_requested':
@@ -384,13 +390,14 @@ class Task:
             self.completed.add('build')
         running=any(event['type']=='task_started' for event in self.details)
         missing=next((phase for phase in PHASES if phase!='analysis' and phase in self.plan
-                      and phase not in self.completed),None) if running else None
+                      and phase not in self.completed and (phase!='verify' or not self.drawing_review)),None) if running else None
         self.failure=not interrupted and (e['type']=='task_failed' or bool(self.errors) or missing is not None)
-        self.state='Остановлено' if interrupted else 'Ошибка' if self.failure else 'Завершено'
+        self.state=('Остановлено' if interrupted else 'Ошибка' if self.failure else
+                    'Черновик' if self.drawing_review else 'Завершено')
         if (self.state=='Завершено' and self.build_observed and not self.model_saved
                 and not re.search(r'\bне\s+(?:сохраняй|сохранять)\b', self.prompt, re.I)):
             self.save_offer=e.get('save_candidate')
-        self.current=e.get('text','')
+        self.current=e.get('text','') or (self.drawing_review if self.state=='Черновик' else '')
         if self.failure and self.errors:
             phase,key=next((key for key in self.errors if key[0]=='passport'),next(reversed(self.errors)))
             error=self.errors[(phase,key)]

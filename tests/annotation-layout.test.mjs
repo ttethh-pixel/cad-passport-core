@@ -66,3 +66,24 @@ test('uses a narrow gap for an external dimension before its lines enter the tit
   assert.deepEqual(result.evidence.after,[]);
   assert.deepEqual(result.steps[0].args.section_linear,{...source.args.section_linear,offset_mm:19});
 });
+
+test('allows for native ink on a vertical size drawn close to the A3 frame',()=>{
+  const snapshot={...layout,sheet_bounds_mm:[0,0,420,297],
+    frame_bounds_candidate:{bounds_mm:[20,5,415,292]},
+    views:[{name:'second-cut',scale:1,contours:[
+      {line_in_projection_page_mm:{start:[45,-50],end:[60,-50]}},
+      {line_in_projection_page_mm:{start:[10,50],end:[15,50]}},
+    ]}]};
+  const plan={...creation,additional_section:{name:'second-cut',position_mm:[295,220]}};
+  const original={view:'second-cut',section_between:{
+    first:{mid_x_mm:52.5,mid_y_mm:-50,length_mm:15,direction:'horizontal',end:false},
+    second:{mid_x_mm:12.5,mid_y_mm:50,length_mm:5,direction:'horizontal',end:false},
+    expected_mm:100,offset_mm:-74,
+  }};
+  const result=placeDrawingAnnotations([{id:'add_section_between_dimension',args:original}],snapshot,plan);
+  assert.ok(result.evidence.before.some(conflict=>conflict.annotations.includes('sheet-frame')));
+  assert.deepEqual(result.evidence.after,[]);
+  const {offset_mm,...other}=result.steps[0].args.section_between;
+  assert.ok(offset_mm > -74);
+  assert.deepEqual(other,{first:original.section_between.first,second:original.section_between.second,expected_mm:100});
+});

@@ -8,6 +8,7 @@ const normal=([x,y])=>[-y,x];
 const magnitude=([x,y])=>Math.hypot(x,y);
 const mid=(a,b)=>mul(add(a,b),0.5);
 const clearance=0.55;
+const frameInkAllowance=3;
 const unit=degrees=>[Math.cos(degrees*Math.PI/180),Math.sin(degrees*Math.PI/180)];
 const lengthText=n=>String(Number(n.toFixed(2))).replace('.',',');
 const box=(point,x,y,halfWidth,halfHeight)=>[
@@ -202,6 +203,15 @@ function candidates(kind,args,refineClearance){
   return options;
 }
 
+function frameContacts(parts,frame){
+  return parts.filter(part=>{
+    // T-FLEX rendered ink can extend beyond the predicted critical strokes.
+    const margin=critical(part)?frameInkAllowance:0;
+    return part.points.some(([x,y])=>x<frame[0]+margin||x>frame[2]-margin||
+      y<frame[1]+margin||y>frame[3]-margin);
+  });
+}
+
 function report(items,obstacles,frame){
   const intersections=[];
   for(const [index,item] of items.entries()){
@@ -209,10 +219,8 @@ function report(items,obstacles,frame){
       const components=conflicts(item.parts,other.parts);
       if(components.length)intersections.push({annotations:[item.id,other.id],components});
     }
-    for(const part of item.parts.filter(critical)){
-      if(part.points.some(([x,y])=>x<frame[0]||x>frame[2]||y<frame[1]||y>frame[3]))
-        intersections.push({annotations:[item.id,'sheet-frame'],components:[[part.type,'frame']]});
-    }
+    for(const part of frameContacts(item.parts,frame))
+      intersections.push({annotations:[item.id,'sheet-frame'],components:[[part.type,'frame']]});
   }
   return intersections;
 }
@@ -295,7 +303,8 @@ export function placeDrawingAnnotations(steps,layout,creation){
       kind==='pitch_step'?pitchStepGeometry(candidate,modelView,origin[view]):linearGeometry(kind,candidate,modelView,origin[view]);
     const original=geometry(args);
     const keepout=obstacles.find(item=>item.id==='title-block');
-    const refineClearance=original&&keepout&&conflicts(original,keepout.parts).length>0;
+    const refineClearance=original&&(frameContacts(original,frame).length>0||
+      keepout&&conflicts(original,keepout.parts).length>0);
     const variants=candidates(geometryKind,args,refineClearance).flatMap(candidate=>{
       const parts=candidate===args?original:geometry(candidate);
       return parts?[{id:index+1,parts,step:{...step,args:{view,[kind]:candidate}}}]:[];
@@ -315,7 +324,7 @@ export function placeDrawingAnnotations(steps,layout,creation){
     for(const [index,group] of groups.entries()){
       const others=[...obstacles,...selected.filter((_,i)=>i!==index)];
       const score=item=>report([item],others,frame).reduce((cost,conflict)=>
-        cost+(conflict.annotations.includes('title-block')||conflict.annotations.includes('frame')?100:1),0);
+        cost+(conflict.annotations.includes('title-block')||conflict.annotations.includes('sheet-frame')?100:1),0);
       const current=selected[index];
       let best=current,bestScore=score(current);
       if(bestScore===0)continue;

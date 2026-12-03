@@ -110,9 +110,13 @@ class TaskJournal:
                     index['provider'] = event['provider']
                     index['mode'] = event['mode']
                     dirty = True
+                if kind == 'drawing_layout_review':
+                    index['drawing_review'] = event['review']['status']
+                    dirty = True
                 if kind in ('task_failed', 'task_completed'):
                     index['state'] = ('failed' if kind == 'task_failed' else
-                                      'stopped' if event.get('interrupted') else 'completed')
+                                      'stopped' if event.get('interrupted') else
+                                      'draft' if index.get('drawing_review') == 'draft' else 'completed')
                     dirty = True
                 for doc in event['documents']:
                     if not isinstance(doc, dict) or not doc.get('document_id'):
