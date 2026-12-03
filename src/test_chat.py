@@ -27,13 +27,15 @@ class CompactSlotEditTests(unittest.TestCase):
         from backend import ApiAgent
         from unittest.mock import Mock, patch
 
-        doc = {'document_id': 'owned', 'revision': 0}
+        doc = {'document_id': 'reopened', 'revision': 0}
         ref = {**doc, 'kind': 'operation'}
+        source_hash='a'*64
         mcp = Mock(application_id='test-instance', mode_instructions='', document=doc)
         mcp.call.return_value = {'structuredContent': {
             'status': 'succeeded', 'document': doc, 'tower_slot_research_editing': {
                 'target_ref': {**ref, 'id': 10}, 'tool_ref': {**ref, 'id': 11},
                 'floor_z_mm': 70, 'top_z_mm': 100, 'update_existing_drawing': True,
+                'input_grb_sha256':source_hash,
             },
         }}
         approve = Mock(return_value=False)
@@ -47,6 +49,7 @@ class CompactSlotEditTests(unittest.TestCase):
                 agent.try_slot_edit('Уменьши глубину паза до 25 мм и обнови лист.', threading.Event())
         mcp.call.assert_called_once_with('tools/call', {'name': 'tflex_get_context', 'arguments': {}})
         self.assertEqual(approve.call_args.args[1]['args']['expected_floor_z_mm'], 70)
+        self.assertEqual(approve.call_args.args[1]['args']['input_grb_sha256'],source_hash)
         self.assertEqual(approve.call_args.args[1]['expected_revision'], 0)
 
     def test_rejects_model_depth_different_from_the_requested_absolute_depth(self):

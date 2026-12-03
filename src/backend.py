@@ -461,6 +461,8 @@ class ApiAgent:
                    'document_id': document['document_id'], 'expected_revision': document['revision'],
                    'args': {'target_ref': candidate['target_ref'], 'tool_ref': candidate['tool_ref'],
                             'expected_floor_z_mm': floor, 'depth_mm': depth, 'update_existing_drawing': True}}
+        if candidate.get('input_grb_sha256'):
+            request['args']['input_grb_sha256'] = candidate['input_grb_sha256']
         if not self.approve('tflex_run', request) or cancelled.is_set():
             raise RuntimeError('Правка паза остановлена до вызова CAD.')
 

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.IO;
 using TFlex.Model;
 using TFlex.Model.Model2D;
 using TFlex.Model.Model3D;
@@ -24,15 +25,39 @@ namespace TflexCodexBridge {
       if(!condition)throw new InvalidOperationException("TOWER_SLOT_"+reason);
     }
 
-    bool IsIsolatedOwnedTowerSlotDocument(Document document) {
-      string creator;
-      return ownedDocuments.TryGetValue(document,out creator)&&creator==owner&&
+    bool IsIsolatedTowerSlotDocument(Document document) {
+      return document!=null&&Object.ReferenceEquals(pinned,document)&&
         Object.ReferenceEquals(TFlex.Application.ActiveDocument,document)&&
         TFlex.Application.Documents.Cast<Document>().Count()==1;
     }
 
+    bool IsIsolatedOwnedTowerSlotDocument(Document document) {
+      string creator;
+      return IsIsolatedTowerSlotDocument(document)&&ownedDocuments.TryGetValue(document,out creator)&&creator==owner;
+    }
+
+    // TFlexAPI.xml: Document.Changed, Document.FilePath and Document.FileName.
+    string TowerSlotSavedInputHash(Document document) {
+      if(document.Changed)return null;
+      string file=SavedPath(document);
+      if(String.IsNullOrEmpty(file)||!String.Equals(Path.GetExtension(file),".grb",StringComparison.OrdinalIgnoreCase))
+        return null;
+      try { return FileSha256(file).ToLowerInvariant(); }
+      catch(IOException) { return null; }
+      catch(UnauthorizedAccessException) { return null; }
+    }
+
+    void RequireTowerSlotEditSource(Document document,Dictionary<string,object> args) {
+      RequireTowerSlot(IsIsolatedTowerSlotDocument(document),"REQUIRES_ISOLATED_PINNED_DOCUMENT");
+      string supplied=S(args,"input_grb_sha256");
+      if(String.IsNullOrEmpty(supplied)&&IsIsolatedOwnedTowerSlotDocument(document))return;
+      RequireTowerSlot(!String.IsNullOrEmpty(supplied),"REOPENED_SOURCE_HASH_REQUIRED");
+      RequireTowerSlot(String.Equals(TowerSlotSavedInputHash(document),supplied,StringComparison.OrdinalIgnoreCase),
+        "REOPENED_SOURCE_HASH_MISMATCH");
+    }
+
     Dictionary<string,object> TowerSlotEditingContext(Document document) {
-      if(!IsIsolatedOwnedTowerSlotDocument(document)||Document3D.GetThreads(document).Any())return null;
+      if(!IsIsolatedTowerSlotDocument(document)||Document3D.GetThreads(document).Any())return null;
       var top=Document3D.GetOperations(document).Where(operation=>operation.TopLevel).Take(2).ToArray();
       if(top.Length!=1||!(top[0] is BooleanOperation))return null;
       var cut=(BooleanOperation)top[0];
@@ -42,6 +67,11 @@ namespace TflexCodexBridge {
       if(tool==null||tool.TopLevel)return null;
       var candidate=D("target_ref",Ref(cut,"operation"),"tool_ref",Ref(tool,"operation"),
         "update_existing_drawing",Document3D.GetProjections(document).Any());
+      if(!IsIsolatedOwnedTowerSlotDocument(document)) {
+        string inputHash=TowerSlotSavedInputHash(document);
+        if(inputHash==null)return null;
+        candidate["input_grb_sha256"]=inputHash;
+      }
       var measurement=MeasureSelected(document,cut,Ref(cut,"operation"),"slot_result");
       if(!GeometrySafety.InvalidInput(measurement)&&N(measurement,"body_count")==1&&tool.Symmetry&&!tool.Cube) {
         var floors=((IEnumerable<object>)Faces(Ref(cut,"operation"),false,true)["faces"]).Cast<Dictionary<string,object>>()
@@ -65,7 +95,7 @@ namespace TflexCodexBridge {
       Dictionary<string,object> row) {
       var cut=target as BooleanOperation;
       var tool=operand as Block;
-      if(!IsIsolatedOwnedTowerSlotDocument(document)||cut==null||tool==null||!cut.TopLevel||tool.TopLevel||
+      if(cut==null||tool==null||!cut.TopLevel||tool.TopLevel||
         cut.Function!=BooleanOperation.FunctionType.Subtract||cut.FirstOperands.Count!=1||cut.SecondOperands.Count!=1||
         !cut.SecondOperands[0].Operation.ObjectId.Equals(tool.ObjectId)||Document3D.GetThreads(document).Any())return;
       var source=cut.FirstOperands[0].Operation;
@@ -87,7 +117,7 @@ namespace TflexCodexBridge {
       try {cut.RollbackToParents();}
       finally {cut.CancelRollback();}
       double afterVolume;
-      RequireTowerSlot(IsIsolatedOwnedTowerSlotDocument(document)&&revisions[document]==revision&&
+      RequireTowerSlot(IsIsolatedTowerSlotDocument(document)&&revisions[document]==revision&&
         document.Changed==changed&&cut.TopLevel&&ids.SequenceEqual(TowerSlotOperationIds(document))&&
         views.SequenceEqual(Document3D.GetProjections(document).Select(view=>view.ObjectId.ToString()))&&
         PocketDepthSame(PocketDepthSolid(document,cut,out afterVolume),bounds)&&PocketDepthNear(afterVolume,beforeVolume),
@@ -99,7 +129,7 @@ namespace TflexCodexBridge {
     // A single rectangular tool cuts the top of a coaxial annulus. No approximation
     // of the removed material as a rectangular box through the central hole.
     TowerSlotEdit PrepareTowerSlotEdit(Document document,Dictionary<string,object> args,Dictionary<string,object> row) {
-      RequireTowerSlot(IsIsolatedOwnedTowerSlotDocument(document),"REQUIRES_ISOLATED_OWNED_DOCUMENT");
+      RequireTowerSlotEditSource(document,args);
       bool updateDrawing=args.ContainsKey("update_existing_drawing")&&Equals(args["update_existing_drawing"],true);
       RequireTowerSlot(!Document3D.GetThreads(document).Any()&&
         (Document3D.GetProjections(document).Any()==updateDrawing),"UNSUPPORTED_DEPENDENCIES");

@@ -1078,7 +1078,10 @@ namespace TflexCodexBridge {
         if(d.GetLeaderNotes().OfType<TFlex.Model.Model2D.LeaderNote>().Any(note=>note.TextOnLeader==S(endLeaderSettings,"text")&&note.DependsOn(endLeaderOutline)))
           throw new InvalidOperationException("DRAWING_LEADER_ALREADY_REFERENCES_CIRCLE");
       }
-      if(operation=="test_resize_tower_slot")MaterializeTowerSlotOperands(d,targetBefore,toolBefore,row);
+      if(operation=="test_resize_tower_slot") {
+        RequireTowerSlotEditSource(d,args);
+        MaterializeTowerSlotOperands(d,targetBefore,toolBefore,row);
+      }
       expectedResult=ExpectedResultKind(operation,targetBefore);
       row["expected_result_kind"]=expectedResult;
       targetMeasurement=targetBefore==null?null:measureInput(targetReference,"target");
