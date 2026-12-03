@@ -4,7 +4,7 @@
 
 [Скачать EXE для Windows x64 и SHA‑256](https://github.com/ttethh-pixel/T-FLEX-mcp-chat/releases/latest)
 
-[Предварительный EXE с правкой открытой плиты и разносом аннотаций на A3 и A4](https://github.com/ttethh-pixel/T-FLEX-mcp-chat/releases/tag/windows-setup-2026-12-03-391d14d)
+[Предварительный EXE с правкой открытой плиты и разносом аннотаций на A3 и A4](https://github.com/ttethh-pixel/T-FLEX-mcp-chat/releases/tag/windows-setup-2026-12-03-ef1f8ce)
 
 [Хроника разработки по неделям](docs/DEVELOPMENT-LOG.md)
 
