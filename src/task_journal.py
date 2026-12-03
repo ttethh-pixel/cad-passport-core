@@ -8,6 +8,7 @@ import os
 from pathlib import Path, PureWindowsPath
 import re
 import threading
+import time
 import uuid
 
 
@@ -98,7 +99,7 @@ class TaskJournal:
                 self.path.mkdir(parents=True, exist_ok=True)
                 self.sequence += 1
                 event = sanitize({'sequence': self.sequence, 'utc': timestamp(), 'kind': kind,
-                                  'task_id': self.id, 'instance_id': instance_id,
+                                  'task_id': self.id, 'instance_id': instance_id, 'monotonic_s': time.monotonic(),
                                   'documents': documents, **details}, self.secrets)
                 with (self.path / 'events.jsonl').open('a', encoding='utf-8') as stream:
                     stream.write(json.dumps(event, ensure_ascii=False) + '\n')

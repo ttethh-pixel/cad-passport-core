@@ -854,7 +854,7 @@ class App(tk.Tk):
         passport_ids=[]
         save_candidate=None
         try:
-            self.emit(event('task_input',task_id=task.id,text=task.prompt,provider=mode,
+            self.emit(event('task_input',task_id=task.id,text=task.prompt,provider=mode,submitted_s=task.started,
                             mode=self.settings['mcp_mode'],review=review,
                             model=self.settings.get('model' if mode=='API' else 'codex_model')))
             journal=self.task_journals[task.id]

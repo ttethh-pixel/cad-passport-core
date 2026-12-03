@@ -204,13 +204,16 @@ class ApiAgent:
         self.emit(event('provider_request',item_id=item_id,model=self.settings['model'],
                        offered_tools=[tool['function']['name'] for tool in tools]))
         started = time.perf_counter()
+        completed=False
         try:
             with urllib.request.urlopen(request, timeout=180) as response:
                 message,usage = api_response(response,self.emit,item_id)
+                completed=True
         finally:
-            self.emit(event('provider_response', duration_s=time.perf_counter() - started))
+            self.emit(event('provider_response',item_id=item_id,completed=completed,
+                            duration_s=time.perf_counter()-started))
         if usage is not None:
-            self.emit(event('usage',usage=usage,provider='API'))
+            self.emit(event('usage',item_id=item_id,usage=usage,provider='API'))
         calls=[]
         for call in message.get('tool_calls') or ():
             function=call.get('function') or {}
