@@ -65,5 +65,91 @@
       ]
     },
     "associative_drawing_verified": false
+  },
+  "native_control": {
+    "scope": "Контрольное построение с теми же номиналами прямыми вызовами MCP, затем пакетный лист Codemode.",
+    "status": "passed",
+    "document_id_during_edit_and_drawing": "5d509375-6980-4af2-a5ae-b4ab768c5e95",
+    "initial_grb_sha256": "ad0df0a5896380394bd783d04d2aa08de0dbd1628199f369b41568b72f59068f",
+    "edited_grb_sha256": "dbf6e41dd26d5a722bd62ff4f982fa0ebd5dc888f16d864c032d0da6862cd7f7",
+    "floor_before_z_mm": 70,
+    "floor_after_z_mm": 75,
+    "reopened_floor_face_count": 2,
+    "reopened_volume_mm3": 370745.38921568147,
+    "unchanged_bores_mm": [
+      15,
+      30
+    ],
+    "reopened_views": [
+      {
+        "role": "end_view",
+        "native_model_contours": 51
+      },
+      {
+        "role": "section",
+        "native_model_contours": 32
+      },
+      {
+        "role": "section",
+        "native_model_contours": 32
+      }
+    ],
+    "reopened_native_dimension_count": 17,
+    "reopened_native_dimension_values_mm": [
+      100.0,
+      120.0,
+      70.0,
+      15.0,
+      30.0,
+      30.0,
+      50.0,
+      50.0,
+      30.0,
+      20.0,
+      25.0,
+      30.0,
+      15.0,
+      30.0,
+      15.0,
+      30.0,
+      15.0
+    ],
+    "annotation_contact_counts": [
+      {
+        "kind": "point_contact",
+        "count": 11
+      },
+      {
+        "kind": "straight_contact",
+        "count": 6
+      }
+    ],
+    "drawing_timings_ms": {
+      "layout": 40,
+      "views": 213,
+      "contours_and_preflight": 79,
+      "annotations": 1316,
+      "verification": 869,
+      "total": 2519
+    },
+    "test_document_closed": true
+  },
+  "reopened_operand_diagnostic": {
+    "scope": "Контрольный GRB сохранён и повторно открыт в одном процессе с одним MCP-сеансом.",
+    "owner_recognized": true,
+    "cutter_ref_recognized": true,
+    "cutter_bounds_before_mm": [
+      [
+        -10,
+        -31,
+        70
+      ],
+      [
+        10,
+        31,
+        101
+      ]
+    ],
+    "cutter_bounds_after_available": false
   }
 }
