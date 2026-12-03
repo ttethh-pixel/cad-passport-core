@@ -4,7 +4,7 @@
 
 [Скачать EXE для Windows x64 и SHA‑256](https://github.com/ttethh-pixel/T-FLEX-mcp-chat/releases/latest)
 
-[Предварительный EXE с комплектным Node.js и развёрткой листа](https://github.com/ttethh-pixel/T-FLEX-mcp-chat/releases/tag/windows-setup-2026-12-03-83c1d68)
+[Предварительный EXE с комплектным Node.js, развёрткой листа и исправлением сохранения паспорта](https://github.com/ttethh-pixel/T-FLEX-mcp-chat/releases/tag/windows-setup-2026-12-03-2b1bf2d)
 
 [Хроника разработки по неделям](docs/DEVELOPMENT-LOG.md)
 

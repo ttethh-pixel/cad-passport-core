@@ -1,0 +1,49 @@
+{
+  "source_sha256": "167229616d34c92a5bbaefbc0fd84db6065ca93937c58b4a8cd92e9bce123fbb",
+  "scenario": 6,
+  "mode": "MCP",
+  "provider": "Codex",
+  "model": "gpt-6.1-terra",
+  "tflex_version": "17.1.33.0",
+  "bridge_sha256": "192e88572867fef2d0d2bbef8eb120cd75942365cd1878491b360610a666c293",
+  "build": {
+    "status": "passed",
+    "task_id": "f38ce0a60f8145fc8d888124a360cda4",
+    "passport_id": "bd01f135-1f75-48a3-8d78-b7bba2e8ca9a",
+    "passport_revision": 3,
+    "passport_source_verified": true,
+    "document_id": "0982ad8a-faaf-46f6-923b-3836e99ff3f8",
+    "saved_revision": 90,
+    "saved_from_card": true,
+    "grb_sha256": "e0da5689389f0d7b62d5ae421b52e2df033e0a7ab2934c201aa8bae029c624a0",
+    "task_s_before_save_offer": 277.563,
+    "cad_tool_calls": 24,
+    "cad_tool_wall_s": 1.188,
+    "reopened_in_independent_cad": true,
+    "verification": {
+      "bounds": true,
+      "base_end_notches": true,
+      "two_ribs": true,
+      "slot": true,
+      "through_bore": true,
+      "counterbore": true,
+      "tower": true,
+      "volume": true
+    },
+    "measured": {
+      "valid": true,
+      "body_count": 1,
+      "min_mm": [
+        -60,
+        -35,
+        0
+      ],
+      "max_mm": [
+        60,
+        35,
+        100
+      ],
+      "volume_mm3": 367618.35112110875
+    }
+  }
+}
