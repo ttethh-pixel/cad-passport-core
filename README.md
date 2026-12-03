@@ -4,7 +4,7 @@
 
 [Скачать EXE для Windows x64 и SHA‑256](https://github.com/ttethh-pixel/T-FLEX-mcp-chat/releases/latest)
 
-[Выпуск с журналами, замерами и проверенным рецептом плиты](https://github.com/ttethh-pixel/T-FLEX-mcp-chat/releases/tag/windows-setup-2026-12-04-cf1abff)
+[Выпуск с журналами и проверенным резервом для развёртки листа](https://github.com/ttethh-pixel/T-FLEX-mcp-chat/releases/tag/windows-setup-2026-12-04-bad95ac)
 
 [Хроника разработки по неделям](docs/DEVELOPMENT-LOG.md)
 
