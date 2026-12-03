@@ -1,0 +1,171 @@
+"""Typed edits for an existing rectangular plate with an anchored through bore."""
+import json
+import math
+import re
+from uuid import uuid4
+
+
+_NUMBER = r'[+-]?(?:\d+(?:[.,]\d+)?|[.,]\d+)'
+_REQUEST = re.compile(
+    rf'\s*(?:в открытой плите\s+)?углуби\s+(?:существующий\s+)?карман\s+до\s+(?P<depth>{_NUMBER})\s*мм'
+    rf'(?:\s+и\s+|[.!]\s*(?:затем\s+)?)перенеси\s+(?:существующее\s+)?(?:сквозное\s+)?отверстие\s*'
+    rf'[Ø⌀]\s*(?P<diameter>{_NUMBER})\s*(?:мм\s+)?в\s+X\s*=?\s*(?P<x>{_NUMBER})\s*[,;]?\s*'
+    rf'Y\s*=?\s*(?P<y>{_NUMBER})(?:\s*мм)?[.!]?\s*',
+    re.I,
+)
+_TOOL = 'edit_anchored_plate'
+_FIELDS = ('depth_mm', 'diameter_mm', 'x_mm', 'y_mm')
+_TOOL_DEFINITION = {'type': 'function', 'function': {
+    'name': _TOOL,
+    'description': 'Углубить существующий карман и перенести сквозное отверстие в открытой плите.',
+    'parameters': {'type': 'object', 'additionalProperties': False,
+                   'required': list(_FIELDS), 'properties': {
+                       field: {'type': 'number', 'description': label} for field, label in zip(_FIELDS, (
+                           'Новая глубина от верха плиты, мм', 'Диаметр выбранного отверстия, мм',
+                           'Новая мировая координата X, мм', 'Новая мировая координата Y, мм',
+                       ))}},
+}}
+
+
+def _near(first, second):
+    return abs(first - second) < .002
+
+
+def _current_plate(invoke, diameter):
+    context = invoke('tflex_get_context', {})
+    doc = context['document']
+    if not doc.get('active'):
+        return None
+    documents = invoke('tflex_list_documents', {})['documents']
+    if (len(documents) != 1 or documents[0]['document_id'] != doc['document_id']
+            or documents[0]['revision'] != doc['revision'] or not documents[0].get('has_model')
+            or documents[0].get('has_drawing')):
+        return None
+    operations = context['operations']
+    top = [op for op in operations if op['top_level']]
+    if len(top) != 1 or top[0]['type'] != 'BooleanOperation':
+        return None
+    target = top[0]['ref']
+    measurement = invoke('tflex_measure', {'target_ref': target})['measurement']
+    if not measurement['valid'] or measurement['body_count'] != 1:
+        return None
+    faces = invoke('tflex_list_faces', {'target_ref': target,
+        'include_bore_evidence': True, 'include_channel_evidence': True})['faces']
+    floors = [face for face in faces if face.get('planar_void_axis') == 2 and face.get('planar_void_side') == 1]
+    bores = [face for face in faces if face.get('bore_axis_void_below') is True and
+             face.get('bore_axis_void_above') is True and _near(face['cylinder_diameter_mm'], diameter)]
+    if len(floors) != 1 or len(bores) != 1:
+        return None
+    center = bores[0]['cylinder_axis_origin_mm'][:2]
+    anchored = []
+    for op in operations:
+        datum = op.get('datum_binding') or {}
+        if op['type'] != 'Cylinder' or datum.get('verified') is not True:
+            continue
+        offsets = datum['offsets_mm'][:2]
+        if all(_near(base + offset, axis) for base, offset, axis in zip(measurement['min_mm'], offsets, center)):
+            anchored.append(op)
+    if len(anchored) != 1:
+        return None
+    bore = anchored[0]
+    stock = int(bore['datum_binding']['stock_id'], 16)
+    pockets = [op for op in operations if op['type'] == 'Block' and op['ref']['id'] != stock]
+    if len(pockets) != 1:
+        return None
+    return doc, target, pockets[0]['ref'], bore['ref'], floors[0]['min_mm'][2], center, measurement['max_mm'][2]
+
+
+def _verification_features(before, diameter, old_center, new_center, new_floor):
+    bounds = before['bounds_mm']
+    features = [{'feature_id': 'stock', 'checks': [
+        {'kind': 'bounds', 'expected': {'min_mm': bounds[:3], 'max_mm': bounds[3:]}}]}]
+    for index, bore in enumerate(before['neighbor_bores']):
+        center = bore['cylinder_axis_origin_mm'][:2]
+        size = bore['cylinder_diameter_mm']
+        if _near(size, diameter) and all(_near(a, b) for a, b in zip(center, old_center)):
+            center = new_center
+        features.append({'feature_id': f'bore_{index}', 'checks': [
+            {'kind': 'bore_z', 'expected': {'center_xy_mm': center, 'diameter_mm': size,
+                'z_span_mm': bore['bore_axial_span_mm'], 'void_below': True, 'void_above': True}}]})
+    old_floor = before['floor_z_mm']
+    pocket_checks = []
+    for face in before['pocket_faces']:
+        limits = {key: [*face[key][:2], new_floor if _near(face[key][2], old_floor) else face[key][2]]
+                  for key in ('min_mm', 'max_mm')}
+        pocket_checks.append({'kind': 'face', 'expected': {
+            'surface_type': 'PlaneSurface', **limits,
+            'void_axis': face['planar_void_axis'], 'void_side': face['planar_void_side']}})
+    features.append({'feature_id': 'pocket', 'checks': pocket_checks})
+    return features
+
+def edit_anchored_plate(agent, prompt, cancelled):
+    """Confirm the numeric request once and execute verified native edits on the pinned document."""
+    from progress import event
+
+    match = _REQUEST.fullmatch(prompt)
+    if not match or cancelled.is_set():
+        return None
+    values = [float(value.replace(',', '.')) for value in match.groups()]
+    depth, diameter, x, y = values
+    if not all(map(math.isfinite, values)) or min(depth, diameter) <= 0:
+        return None
+    mode = agent.settings.get('mcp_mode')
+    route = 'stepwise_fallback' if mode == 'Codemode' else 'stepwise_native'
+    invoke = agent.build_invoker(cancelled, route)
+    pinned = _current_plate(invoke, diameter)
+    if pinned is None:
+        return None
+    doc, target, pocket, bore, floor, center, top = pinned
+    if depth <= top - floor or all(_near(before, new) for before, new in zip(center, [x, y])):
+        raise RuntimeError('Новая глубина должна быть больше текущей, а центр отверстия должен измениться.')
+    messages = [{'role': 'system', 'content':
+        'Вызови edit_anchored_plate один раз. Передай depth_mm, diameter_mm, x_mm и y_mm точно из задания.'},
+        {'role': 'user', 'content': prompt}]
+    item_id, message = agent.request_completion(messages, [_TOOL_DEFINITION], cancelled)
+    calls = message.get('tool_calls') or []
+    function = calls[0].get('function', {}) if len(calls) == 1 else {}
+    try:
+        parameters = json.loads(function.get('arguments', ''))
+    except (TypeError, ValueError):
+        parameters = None
+    if (function.get('name') != _TOOL or not isinstance(parameters, dict) or set(parameters) != set(_FIELDS)
+            or any(type(parameters[key]) not in (int, float) or parameters[key] != value
+                   for key, value in zip(_FIELDS, values))):
+        raise RuntimeError('Модель не передала точные параметры обеих правок. Геометрия ещё не изменена.')
+    if agent.mcp.document != doc:
+        raise RuntimeError('Документ или ревизия изменились перед правкой плиты.')
+    if agent.mcp.task_metrics is not None:
+        agent.mcp.task_metrics['execution_route'] = route
+
+    def mutate(name, state, **args):
+        return invoke('tflex_run', {'id': name, 'args': args, 'operation_id': str(uuid4()),
+                                  'document_id': state['document_id'], 'expected_revision': state['revision']})
+
+    result = mutate('test_resize_pocket_depth', doc, target_ref=target, tool_ref=pocket,
+                    expected_floor_z_mm=floor, depth_mm=depth)
+    proof = result.get('pocket_depth_evidence') or {}
+    updated = result.get('context', {}).get('document', {})
+    if (not proof.get('verified') or updated.get('document_id') != doc['document_id'] or
+            updated.get('revision', -1) <= doc['revision'] or not _near(proof['after_commit']['floor_z_mm'], top - depth)):
+        raise RuntimeError('Мост не подтвердил дно кармана. Перенос отверстия остановлен.')
+    before = proof['before']
+    result = mutate('test_move_plate_bore', updated, target_ref=dict(target, revision=updated['revision']),
+                    tool_ref=dict(bore, revision=updated['revision']), expected_center_xy_mm=center,
+                    center_xy_mm=[x, y], require_stock_datums=True)
+    proof = result.get('bore_move_evidence') or {}
+    final = result.get('context', {}).get('document', {})
+    if (not proof.get('verified') or not (proof.get('datum_binding') or {}).get('verified')
+            or final.get('document_id') != doc['document_id'] or not _near(proof['after_commit']['floor_z_mm'], top - depth)):
+        raise RuntimeError('Мост не подтвердил перенос, сохранение баз и глубину кармана.')
+    features = _verification_features(before, diameter, center, [x, y], top - depth)
+    invoke('tflex_verify_model_features', {
+        'document_id': final['document_id'], 'expected_revision': final['revision'], 'features': features,
+        'required_features': [{'feature_id': feature['feature_id'], 'source': 'Правка открытой плиты'}
+                              for feature in features],
+    })
+    summary = f'Карман углублён до {depth:g} мм. Отверстие Ø{diameter:g} перенесено в X{x:g} Y{y:g} мм с сохранением баз. Модель открыта.'
+    if mode == 'Codemode':
+        summary += ' Правки выполнены пошагово через MCP.'
+    agent.messages.append({'role': 'assistant', 'content': summary})
+    agent.emit(event('message_completed', item_id=item_id, text=summary))
+    return item_id, summary

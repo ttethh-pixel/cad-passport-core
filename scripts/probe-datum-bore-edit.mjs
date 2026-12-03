@@ -5,9 +5,10 @@ import path from 'node:path';
 import {McpClient,payload} from '../tests/mcp-client.mjs';
 import {validateOwnership} from './coverage-runner.mjs';
 
-const [registration,expectedBridgeHash]=process.argv.slice(2);
-if (!path.isAbsolute(registration ?? '') || !/^[a-f0-9]{64}$/i.test(expectedBridgeHash ?? ''))
-  throw Error('Usage: probe-datum-bore-edit.mjs <absolute owned.json> <bridge SHA-256>');
+const [registration,expectedBridgeHash,mode]=process.argv.slice(2);
+const sameReopenedDocument=mode==='--same-reopened-doc';
+if (!path.isAbsolute(registration ?? '') || (!/^[a-f0-9]{64}$/i.test(expectedBridgeHash ?? '')||(mode!==undefined&&!sameReopenedDocument)))
+  throw Error('Usage: probe-datum-bore-edit.mjs <absolute owned.json> <bridge SHA-256> [--same-reopened-doc]');
 const pin=validateOwnership(JSON.parse(await readFile(registration,'utf8')));
 const directory=path.dirname(registration);
 const journal=await open(path.join(directory,'mcp.jsonl'),'wx');
@@ -113,6 +114,14 @@ try {
   report.original=await verify(7);
   await run('save_document',{path:initial});
   report.initial_sha256=await sha(initial);
+  if(sameReopenedDocument){
+    await run('close_test_document');
+    doc=null;
+    await run('open_document',{path:initial});
+    await run('activate_test_document');
+    report.initial_reopened=await verify(7);
+    report.edits_document_id=doc.document_id;
+  }
   function binding(state,offsets) {
     const operation=state.operations.find(op=>op.ref.id===movedTool.id);
     assert(operation && operation.datum_binding, 'datum links must be visible on the original cutter');
@@ -129,12 +138,14 @@ try {
   report.datum_before=sourceBinding;
   const identity=state=>state.operations.map(op=>[op.name,op.ref.id,op.type]).sort();
   const priorIdentity=identity(context);
-  const baseRevision=doc.revision;
-  const rejected=await run('test_resize_pocket_depth',{
-    target_ref:fresh(target),tool_ref:fresh(pocket.created_ref),expected_floor_z_mm:6,depth_mm:5
-  },/EXPECTED_FLOOR_MISMATCH/);
-  assert.equal((await call('tflex_get_context')).document.revision,baseRevision);
-  report.rejected_depth={uuid:rejected.operation_id,message:rejected.error.message};
+  if(!sameReopenedDocument){
+    const baseRevision=doc.revision;
+    const rejected=await run('test_resize_pocket_depth',{
+      target_ref:fresh(target),tool_ref:fresh(pocket.created_ref),expected_floor_z_mm:6,depth_mm:5
+    },/EXPECTED_FLOOR_MISMATCH/);
+    assert.equal((await call('tflex_get_context')).document.revision,baseRevision);
+    report.rejected_depth={uuid:rejected.operation_id,message:rejected.error.message};
+  }
   const depth=await run('test_resize_pocket_depth',{
     target_ref:fresh(target),tool_ref:fresh(pocket.created_ref),expected_floor_z_mm:7,depth_mm:5
   });
@@ -142,28 +153,36 @@ try {
   assert.equal(depth.pocket_depth_evidence.verified,true);
   report.depth_edit={uuid:depth.operation_id,evidence:depth.pocket_depth_evidence,geometry:await verify(5)};
   const beforeMove=path.join(directory,'plate-before-move.grb');
-  await run('save_document',{path:beforeMove});
-  const beforeMoveSha=await sha(beforeMove);
-  const builtDocument=doc.document_id;
-  await run('close_test_document');
-  doc=null;
-  await run('open_document',{path:beforeMove});
-  await run('activate_test_document');
-  assert.notEqual(doc.document_id,builtDocument,'saved GRB must have been reopened');
-  const opened=await call('tflex_get_context');
-  assert.deepEqual(identity(opened),priorIdentity);
-  assert.deepEqual(binding(opened,[48,10,5]),sourceBinding);
-  target=opened.operations.find(op=>op.ref.id===target.id).ref;
-  movedTool=opened.operations.find(op=>op.ref.id===movedTool.id).ref;
-  report.before_move_reopened={sha256:beforeMoveSha,document_id:doc.document_id,geometry:await verify(5)};
+  let beforeMoveSha;
+  if(sameReopenedDocument){
+    assert.equal(doc.document_id,report.edits_document_id);
+    report.before_move_same_document={document_id:doc.document_id,geometry:await verify(5)};
+  }else{
+    await run('save_document',{path:beforeMove});
+    beforeMoveSha=await sha(beforeMove);
+    const builtDocument=doc.document_id;
+    await run('close_test_document');
+    doc=null;
+    await run('open_document',{path:beforeMove});
+    await run('activate_test_document');
+    assert.notEqual(doc.document_id,builtDocument,'saved GRB must have been reopened');
+    const opened=await call('tflex_get_context');
+    assert.deepEqual(identity(opened),priorIdentity);
+    assert.deepEqual(binding(opened,[48,10,5]),sourceBinding);
+    target=opened.operations.find(op=>op.ref.id===target.id).ref;
+    movedTool=opened.operations.find(op=>op.ref.id===movedTool.id).ref;
+    report.before_move_reopened={sha256:beforeMoveSha,document_id:doc.document_id,geometry:await verify(5)};
+  }
   const moveArgs=(expected,requested)=>({
     target_ref:fresh(target),tool_ref:fresh(movedTool),expected_center_xy_mm:expected,center_xy_mm:requested,require_stock_datums:true
   });
-  const preMove=doc.revision;
-  const wrong=await run('test_move_plate_bore',moveArgs([47,10],[53,14]),/EXPECTED_CENTER_MISMATCH/);
-  const overlap=await run('test_move_plate_bore',moveArgs([48,10],[30,26]),/DESTINATION_OUTSIDE_OR_OVERLAPPING/);
-  assert.equal((await call('tflex_get_context')).document.revision,preMove);
-  report.rejected_moves=[wrong,overlap].map(value=>({uuid:value.operation_id,message:value.error.message}));
+  if(!sameReopenedDocument){
+    const preMove=doc.revision;
+    const wrong=await run('test_move_plate_bore',moveArgs([47,10],[53,14]),/EXPECTED_CENTER_MISMATCH/);
+    const overlap=await run('test_move_plate_bore',moveArgs([48,10],[30,26]),/DESTINATION_OUTSIDE_OR_OVERLAPPING/);
+    assert.equal((await call('tflex_get_context')).document.revision,preMove);
+    report.rejected_moves=[wrong,overlap].map(value=>({uuid:value.operation_id,message:value.error.message}));
+  }
   const previousDocument=doc.document_id;
   const move=await run('test_move_plate_bore',moveArgs([48,10],[53,14]));
   assert.equal(doc.document_id,previousDocument,'edit must stay in the opened document');
@@ -188,7 +207,7 @@ try {
   assert.deepEqual(report.reopened_native_ids,priorIdentity);
   report.grb_sha256=await sha(saved);
   assert.equal(await sha(initial),report.initial_sha256);
-  assert.equal(await sha(beforeMove),beforeMoveSha);
+  if(beforeMoveSha)assert.equal(await sha(beforeMove),beforeMoveSha);
   await run('close_test_document');
   doc=null;
   assert.deepEqual((await call('tflex_list_documents')).documents,[]);

@@ -20,6 +20,7 @@ from api_tool_profiles import (COMPACT_SYSTEM, PASSPORT_SYSTEM, SLOT_EDIT_DEFINI
     SLOT_EDIT_REQUEST, SLOT_EDIT_SYSTEM, SLOT_EDIT_TOOL, completion_tools, use_compact_api_profile)
 from support_build import SUPPORT_FIELDS, execute_support, parse_support_prompt
 from sheet_development import sheet_development
+from plate_edit import edit_anchored_plate
 from plate_build import (PLATE_RETRY, PLATE_SYSTEM, PLATE_TOOL, execute_plate, matches_plate_arguments,
                          parse_plate_prompt, plate_tool_definition)
 
@@ -523,6 +524,10 @@ class ApiAgent:
             edited = self.try_slot_edit(original_prompt, cancelled)
             if edited:
                 return edited
+            if os.environ.get('TFLEX_RESEARCH_MODE') == '1':
+                edited_plate = edit_anchored_plate(self, original_prompt, cancelled)
+                if edited_plate:
+                    return edited_plate
             support = parse_support_prompt(original_prompt)
             if support:
                 built = self.run_support(support, original_prompt, cancelled)

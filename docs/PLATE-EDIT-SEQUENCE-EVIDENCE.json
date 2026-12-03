@@ -331,5 +331,124 @@
         "document_closed": true
       }
     ]
+  },
+  "anchored_plate_chat_acceptance": {
+    "status": "passed_with_anchored_bore",
+    "scope": "Two real Qwen runs on independently prepared plates with identical geometry and three native datum links. The intermediate edits stayed in one reopened document. The Codemode run dispatched stepwise MCP fallback. Both final files were saved in the chat and reopened. Research mode and owned test documents.",
+    "prompt": "Углуби карман до 5 мм и перенеси отверстие Ø10 в X53 Y14.",
+    "model": "qwen2.5-coder:latest",
+    "counted_for_coverage": false,
+    "artifact_directory": "test-artifacts/plate-open-edit-chat-d5eb8b1c",
+    "branches": [
+      {
+        "mode": "MCP",
+        "execution_route": "stepwise_native",
+        "session": "11852-639318651570195049",
+        "bridge_sha256": "9325f37495549b1c1e9279ab20b80e69225bc8faf6e6f20de577e5c4b477e26d",
+        "prompt_sha256": "e8b373b2950b5f1eca0aad9ffbfdefe2b87550254688f8718041740030350264",
+        "report_sha256": "97ec21bdd3d84f5330b82d984acf900786856cca95feedb88ba8c50a099b5def",
+        "native_journal_sha256": "bc95841bf57aef949a392bd4062801a25716240439829fadc2fa8ebde763384e",
+        "grb_sha256": "18b62368bc26e8c40cd2cfdaf6270bfae2405a3e45f0a35bc51932efc6888628",
+        "time_to_save_s": 1.6869999999908032,
+        "provider_wall_s": 0.85314059999655,
+        "cad_tool_wall_s": 0.35999999998603016,
+        "cad_native_mutation_s": 0.2,
+        "model_requests": 1,
+        "input_tokens": 310,
+        "output_tokens": 61,
+        "native_operations": [
+          {
+            "operation_id": "ddeb78af-b899-406d-ba76-06a55134b4c6",
+            "id": "test_resize_pocket_depth"
+          },
+          {
+            "operation_id": "e373abf3-0c81-49a6-a3d2-404b851ae2c0",
+            "id": "test_move_plate_bore"
+          },
+          {
+            "operation_id": "75b8cbf0-72a7-4299-8d37-2bf3c909ba1e",
+            "id": "save_document"
+          }
+        ],
+        "saved_by_chat": true,
+        "reopened_verified": true,
+        "document_closed": true
+      },
+      {
+        "mode": "Codemode",
+        "execution_route": "stepwise_fallback",
+        "session": "9368-639318651675293599",
+        "bridge_sha256": "9325f37495549b1c1e9279ab20b80e69225bc8faf6e6f20de577e5c4b477e26d",
+        "prompt_sha256": "e8b373b2950b5f1eca0aad9ffbfdefe2b87550254688f8718041740030350264",
+        "report_sha256": "61281fb8e03790dc379371f7a56b64761e0265a0861862fed8b810ff8d32a13a",
+        "native_journal_sha256": "95f194d5eb393fbeff72d62e9bfdc0bbb93c3d718c67d8f3a2bb9fe33e169980",
+        "grb_sha256": "27c1e7ea1ae57ee8e6aca1e784d80e332b9cb5023593e7ad7e348be557648816",
+        "time_to_save_s": 1.75,
+        "provider_wall_s": 0.7423181000049226,
+        "cad_tool_wall_s": 0.375,
+        "cad_native_mutation_s": 0.206,
+        "model_requests": 1,
+        "input_tokens": 310,
+        "output_tokens": 50,
+        "native_operations": [
+          {
+            "operation_id": "09fec631-0ed1-466b-9860-ed1cd4c700dc",
+            "id": "test_resize_pocket_depth"
+          },
+          {
+            "operation_id": "d68e0537-a86b-418a-9653-eb1f1d3df511",
+            "id": "test_move_plate_bore"
+          },
+          {
+            "operation_id": "5406c65b-6f2b-4bcf-a53a-7a203a7e6f47",
+            "id": "save_document"
+          }
+        ],
+        "saved_by_chat": true,
+        "reopened_verified": true,
+        "document_closed": true
+      }
+    ],
+    "independent_native": {
+      "script": "scripts/probe-datum-bore-edit.mjs --same-reopened-doc",
+      "session": "24504-639318648451147569",
+      "report_sha256": "402e962476aef3cbfb0b0a9c7627760abf113ba820a23ba6727a2967c835cfec",
+      "initial_grb_sha256": "044ca0f60e0d5288624c16c220c11ff651b1429b657a67530deebe6f26c343d9",
+      "final_grb_sha256": "23232d6aa1c794fca4ededb03d022d2d4ba2497901ae1af220c0fc72a101d7da",
+      "source_datums": {
+        "stock_id": "0xD3000001",
+        "cutter_id": "0xD3000003",
+        "plane_ids": [
+          "0x1B000004",
+          "0x1B000005",
+          "0x1B000006"
+        ],
+        "face_reference_ids": [
+          "0xAE000001",
+          "0xAE000002",
+          "0xAE000003"
+        ]
+      },
+      "reopened_datums": {
+        "stock_id": "0xD3000001",
+        "cutter_id": "0xD3000003",
+        "plane_ids": [
+          "0x1B000004",
+          "0x1B000005",
+          "0x1B000006"
+        ],
+        "face_reference_ids": [
+          "0xAE000001",
+          "0xAE000002",
+          "0xAE000003"
+        ]
+      },
+      "depth_edit_uuid": "5a26d9c1-13cd-477b-bf89-61041c281d40",
+      "move_edit_uuid": "b0fc5001-b20e-40de-a5b7-9f1b41340574",
+      "same_document": true,
+      "intermediate_save": false,
+      "reopened_verified": true,
+      "document_closed": true
+    }
   }
 }
