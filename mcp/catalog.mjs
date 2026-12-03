@@ -62,8 +62,8 @@ export const operations = [
     {target_ref:{...operationReference,description:'Свежая ссылка на итоговое вычитание текущей плиты.'}},['target_ref'],
     [{args:{target_ref:{document_id:'fixture',revision:5,kind:'operation',id:7}}}],
     ['TFlex.Model.Document.Regenerate(TFlex.Model.RegenerateOptions)'],
-    ['Исследовательский режим. Собственная открытая плита без видов и внешних связей. Нужна та же ревизия, на которой мост подтвердил правку кармана.']),
-    status:'experimental_unverified'},
+    ['Исследовательский режим. Собственная открытая плита без видов, резьб и локальных систем координат. Нужна та же ревизия, на которой мост подтвердил правку кармана.']),
+    status:'experimental_unverified',result_kind:'document'},
   ...core3dDefinitions,
   ...family2Definitions,
   ...family3Definitions,
@@ -448,6 +448,7 @@ operations.find(o=>o.id==='drill_side_blind_bore').result.side_blind_bore_eviden
   'До и после фиксации: ось и диаметр стенки, положение плоского дна, точки пустоты и материала, габариты, число тел и измеренный съём объёма.';
 operations.find(o=>o.id==='test_move_pattern_cutter').status='experimental_unverified';
 operations.find(o=>o.id==='test_resize_through_bore').status='experimental_unverified';
+delete operations.find(o=>o.id==='test_regenerate_plate_for_bore_move').inputSchema.properties.expected;
 operations.find(o=>o.id==='test_move_plate_bore').status='experimental_unverified';
 for(const id of ['test_resize_pocket_depth','test_resize_tower_slot'])operations.find(o=>o.id===id).status='experimental_unverified';
 operations.find(o=>o.id==='test_resize_fillet').status='experimental_unverified';
