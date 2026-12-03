@@ -208,6 +208,8 @@ class Task:
             r'(?:(?:[а-яё-]+(?:ый|ий|ой|ого|ому|ым|ом))\s+){0,2}(?:файл\s+)?паспорт\w*\b'
             r'(?!\s+(?:и|а\s+также)\s+(?:модел|черт[её]ж|детал|файл)\w*)',
             '',output_request,flags=re.I)
+        output_request=re.sub(r'\bсохрани(?:те|ть)?\s+(?:в|по)\s+паспорт\w*\b','',
+                              output_request,flags=re.I)
         if (re.search(r'сохран|экспорт|\.grb\b|\bsave\b|\bexport\b',output_request,re.I)
                 and not re.search(r'\bне\s+(?:сохраняй|сохранять|экспортируй)\b',output_request,re.I)):
             plan.add('save')

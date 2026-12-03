@@ -124,6 +124,12 @@ class PassportProgressTests(unittest.TestCase):
         self.assertIn('save',Task.plan_for(
             'Построй модель и сохрани фактический паспорт и модель.',True))
 
+    def test_preserving_dimensions_from_passport_does_not_require_file_save(self):
+        prompt=('Построй модель по чертежу. Для сквозных вырезов дай резцам припуск; '
+                'отметки дна и уступа сохрани по паспорту. Оставь деталь открытой.')
+        self.assertNotIn('save',Task.plan_for(prompt,True))
+        self.assertIn('save',Task.plan_for(prompt+' Сохрани модель в GRB.',True))
+
     def test_existing_sheet_update_keeps_the_appropriate_source(self):
         drawing=Task('Обнови тот же лист.')
         self.assertTrue(drawing.edits_drawing())
