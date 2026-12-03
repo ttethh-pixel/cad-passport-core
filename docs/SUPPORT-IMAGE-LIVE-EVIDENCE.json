@@ -344,5 +344,39 @@
     "document_id": "38a7c1f5-7984-476c-82fe-ce5ff53c4d8d",
     "edit_error": "TOWER_SLOT_FINAL_SUBTRACT_AND_ITS_RECTANGULAR_CUTTER_REQUIRED",
     "test_document_closed": true
+  },
+  "codemode_chat_linked": {
+    "status": "build_saved_and_reopened_edit_verified_drawing_blocked",
+    "source_sha256": "167229616d34c92a5bbaefbc0fd84db6065ca93937c58b4a8cd92e9bce123fbb",
+    "mode": "Codemode",
+    "model": "gpt-6.1-terra",
+    "build_route": "stepwise_fallback",
+    "build_task_id": "a3b419defcc044fd899e5219ba289faa",
+    "passport_revision": 4,
+    "document_id_during_build_and_edit": "6fd651c7-4546-4d7a-a9f1-372dd097db49",
+    "initial_grb_sha256": "1d571361229e821f6ce383da6e9c825861207c99f119695565bd076d2b9f156e",
+    "initial_grb_reopened": true,
+    "initial_verification": {
+      "bounds": true,
+      "base_end_notches": true,
+      "two_ribs": true,
+      "slot": true,
+      "through_bore": true,
+      "counterbore": true,
+      "tower": true,
+      "volume": true
+    },
+    "initial_volume_mm3": 367618.3511211087,
+    "edit_task_id": "fd90b1729dfa4d24ba6f8dc6f5bd936e",
+    "edit_operation_id": "e1295411-9aab-49fa-a25c-7720ef2a95ee",
+    "edited_floor_z_mm": 75,
+    "edited_volume_mm3": 370745.3892156814,
+    "drawing_operation_id": "ed8df0d3-ebff-4381-a8cd-5a607fd65ea7",
+    "drawing_operation": "create_flange_drawing",
+    "drawing_error": "DRAWING_VIEWS_OVERLAP",
+    "rollback_reason": "2d_state_not_measured",
+    "edited_grb_saved": false,
+    "original_grb_sha256_unchanged": true,
+    "test_process_closed": true
   }
 }

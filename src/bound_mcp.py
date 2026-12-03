@@ -67,7 +67,10 @@ def checked(value):
 CODEMODE_EXECUTE = 'tflex_codemode_execute'
 CODEMODE_DRAWING = 'tflex_codemode_drawing'
 CODEMODE_GUIDANCE = (
-    'Режим Codemode. Найди подходящий исполняемый workflow через tflex_find_operations с group="recipe" '
+    'Режим Codemode. Для выпуска нового листа по готовой закреплённой модели сначала вызови '
+    'tflex_codemode_drawing, если инструмент доступен. Он запускает встроенное оформление самостоятельно. '
+    'Если он вернул not_applicable, выбери типизированные операции для компоновки и выпуска листа. '
+    'Для построения 3D найди подходящий исполняемый workflow через tflex_find_operations с group="recipe" '
     'и status="verified". Открой схему через tflex_describe_operation. Если workflow точно подходит, '
     'вызови tflex_codemode_execute с его ID recipe:…, аргументами, UUID и свежей ревизией закреплённого документа. '
     'Если подходящего workflow нет, используй обычные типизированные операции MCP. '
