@@ -1785,12 +1785,11 @@ namespace TflexCodexBridge {
             "dimensions",d.GetDimensions().Cast<TFlex.Model.Model2D.Dimension>()
               .Select(dim=>{
                 var rect=dim.BoundRect;
-                var dimensionEvidence=WithCircularArrowEvidence(dim,D("native_type",dim.GetType().Name,"page",dim.Page==null?null:dim.Page.Name,"value",dim.Value.Value,"value_text",dim.ValueText,"prefix_symbol",dim is TFlex.Model.Model2D.CircularDimension?((TFlex.Model.Model2D.CircularDimension)dim).PrefixSymbol.ToString():null,"circular_units",dim is TFlex.Model.Model2D.CircularDimension?((TFlex.Model.Model2D.CircularDimension)dim).Units.ToString():null,"circular_type",dim is TFlex.Model.Model2D.CircularDimension?((TFlex.Model.Model2D.CircularDimension)dim).CircularDimType.ToString():null,
+                var dimensionEvidence=WithCircularArrowEvidence(dim,D("object_id",dim.ObjectId.ToString(),"native_type",dim.GetType().Name,"page",dim.Page==null?null:dim.Page.Name,"value",dim.Value.Value,"value_text",dim.ValueText,"prefix_symbol",dim is TFlex.Model.Model2D.CircularDimension?((TFlex.Model.Model2D.CircularDimension)dim).PrefixSymbol.ToString():null,"circular_units",dim is TFlex.Model.Model2D.CircularDimension?((TFlex.Model.Model2D.CircularDimension)dim).Units.ToString():null,"circular_type",dim is TFlex.Model.Model2D.CircularDimension?((TFlex.Model.Model2D.CircularDimension)dim).CircularDimType.ToString():null,
                   "bounds_in_page_mm",new[]{rect.Left,rect.Bottom,rect.Right,rect.Top},
                   "linked_outline_count",views.Sum(view=>new ProjectionOutlineArray(view).Cast<ProjectionOutline>().Count(outline=>dim.DependsOn(outline))),
                   "linked_to_view_outline",views.Any(view=>new ProjectionOutlineArray(view).Cast<ProjectionOutline>().Any(outline=>dim.DependsOn(outline)))));
                 if(dim is TFlex.Model.Model2D.AngularDimension) {
-                  dimensionEvidence["object_id"]=dim.ObjectId.ToString();
                   dimensionEvidence["linked_section_lines"]=views.OfType<ProjectionWithSection>()
                     .SelectMany(section=>new ProjectionOutlineArray(section).Cast<ProjectionOutline>())
                     .Where(outline=>dim.DependsOn(outline))

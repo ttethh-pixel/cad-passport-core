@@ -478,5 +478,113 @@
       "outside_frame_values_mm": [],
       "remaining_rendered_nonlinear_overlaps": 2
     }
+  },
+  "native_annotation_collision_regression": {
+    "bridge_sha256": "dc047f57d17ca182ef4763032266b658a374e0405d14b83d7b2150640c7e8e2e",
+    "trials": [
+      {
+        "case": "ribbed_support",
+        "grb_sha256": "c14168b3a58c1ba3cb12a76722cf5b57079fcf479b89eeaa2e0189baa1cdcba2",
+        "saved_and_reopened": true,
+        "volume_mm3": 370745.3892156815,
+        "views": 3,
+        "native_dimensions": 17,
+        "nonlinear_overlaps": 0,
+        "title_block_overlaps": 0,
+        "dimensions_outside_frame": 0,
+        "timings_ms": {
+          "layout": 48,
+          "views": 275,
+          "contours_and_preflight": 113,
+          "annotations": 1677,
+          "verification": 3401,
+          "total": 5516
+        },
+        "adjustments": [
+          {
+            "object_id": "0x4000001",
+            "offset_mm": -78,
+            "linked_outline_ids": [
+              "0x300005C",
+              "0x300006A"
+            ]
+          },
+          {
+            "object_id": "0x400000A",
+            "offset_mm": -3,
+            "linked_outline_ids": [
+              "0x300006C"
+            ]
+          },
+          {
+            "object_id": "0x400000D",
+            "offset_mm": 3,
+            "linked_outline_ids": [
+              "0x3000010",
+              "0x3000019"
+            ]
+          },
+          {
+            "object_id": "0x400000F",
+            "offset_mm": 3,
+            "linked_outline_ids": [
+              "0x3000012",
+              "0x3000015"
+            ]
+          }
+        ],
+        "test_document_closed": true
+      },
+      {
+        "case": "bracket",
+        "grb_sha256": "b35db18ed132e8bad0368a5151fded9480f0e59896a982ed788fdffa6b00da9f",
+        "saved_and_reopened": true,
+        "volume_mm3": 159156.49292550213,
+        "views": 3,
+        "native_dimensions": 20,
+        "nonlinear_overlaps": 0,
+        "title_block_overlaps": 0,
+        "dimensions_outside_frame": 0,
+        "timings_ms": {
+          "layout": 50,
+          "views": 273,
+          "contours_and_preflight": 120,
+          "annotations": 2037,
+          "verification": 4210,
+          "total": 6691
+        },
+        "adjustments": [
+          {
+            "object_id": "0x4000009",
+            "offset_mm": -3,
+            "linked_outline_ids": [
+              "0x300004D"
+            ]
+          },
+          {
+            "object_id": "0x400000D",
+            "offset_mm": -9,
+            "linked_outline_ids": [
+              "0x300005F"
+            ]
+          },
+          {
+            "object_id": "0x4000009",
+            "offset_mm": -9,
+            "linked_outline_ids": [
+              "0x300004D"
+            ]
+          },
+          {
+            "object_id": "0x400000D",
+            "offset_mm": -3,
+            "linked_outline_ids": [
+              "0x300005F"
+            ]
+          }
+        ],
+        "test_document_closed": true
+      }
+    ]
   }
 }

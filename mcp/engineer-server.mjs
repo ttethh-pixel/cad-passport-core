@@ -739,6 +739,8 @@ async function drawingBatch({operation_id,document_id,expected_revision,sheet_fo
   }
   const parent={operation_id,id,request_hash:hash,document_id,expected_revision,status:'running',
     time:new Date().toISOString(),family:plan.kind,children:[],step_count:1,results:[],timings_ms:{layout:Math.round(performance.now()-start)}};
+  const dimensionIds=new Set(),dimensionOffsets=new Map();
+  const linearSettings=args=>args.section_linear??args.section_between??args.contour_extent;
   const step=async(operation,index)=>{
     if(cancellations.has(operation_id)){
       parent.status='partial';parent.error={message:'Остановлено между операциями оформления.'};return false;
@@ -755,6 +757,14 @@ async function drawingBatch({operation_id,document_id,expected_revision,sheet_fo
       parent.error=result.error??{message:result.error_code??result.status};
       return false;
     }
+    const dimensions=result.drawing_evidence?.dimensions;
+    if(Array.isArray(dimensions)&&dimensions.every(d=>typeof d.object_id==='string')){
+      const added=dimensions.filter(d=>!dimensionIds.has(d.object_id));
+      for(const dimension of dimensions)dimensionIds.add(dimension.object_id);
+      const settings=linearSettings(operation.args);
+      if(settings&&added.length===1&&added[0].native_type==='LinearDimension')
+        dimensionOffsets.set(added[0].object_id,settings.offset_mm??0);
+    }
     document=result.context.document;parent.context={document};
     return true;
   };
@@ -766,6 +776,7 @@ async function drawingBatch({operation_id,document_id,expected_revision,sheet_fo
       const planning=performance.now();
       const layout=await post({action:'inspect_flange_dimension_layout',include_contours:true});
       if(layout.document_id!==document_id||layout.revision_read_end!==document.revision)throw Error('DRAWING_LAYOUT_REVISION_MISMATCH');
+      for(const dimension of layout.dimensions??[])if(dimension.object_id)dimensionIds.add(dimension.object_id);
       if(view_scale!==1&&layout.views.some(view=>view.scale!==view_scale))throw Error('DRAWING_PROJECTION_SCALE_MISMATCH');
       const compiled=compileDrawingAnnotations(layout,plan);
       if(!compiled?.steps.length)throw Error('DRAWING_ANNOTATION_SUPPORTS_NOT_VERIFIED');
@@ -826,15 +837,23 @@ async function drawingBatch({operation_id,document_id,expected_revision,sheet_fo
         const conflicts=ink=>ink?.overlaps?.filter(pair=>pair.kind==='nonlinear_overlap')??[];
         const commonInk=pairs=>pairs.reduce((total,item)=>total+item.shared_pixels,0);
         const originalInk=result.rendered_annotation_ink;
-        for(const pair of conflicts(originalInk).slice(0,3)){
-          if(!conflicts(result.rendered_annotation_ink).some(current=>current.object_ids.join()===pair.object_ids.join()))continue;
-          const movable=pair.object_ids.map(id=>result.dimensions.find(d=>d.object_id===id&&d.native_type==='LinearDimension')).filter(Boolean);
+        const attemptedPairs=new Set();
+        for(let attempt=0;attempt<6;attempt++){
+          const pair=conflicts(result.rendered_annotation_ink).find(current=>!attemptedPairs.has(current.object_ids.join()));
+          if(!pair)break;
+          let pairImproved=false;
+          const movable=pair.object_ids.map(id=>result.dimensions.find(d=>d.object_id===id&&d.native_type==='LinearDimension'))
+            .filter(Boolean).sort((a,b)=>a.value-b.value);
           for(const target of movable){
-            const matching=annotations.filter(({args})=>
-              Math.abs((args.section_linear?.length_mm??args.section_between?.expected_mm??args.contour_extent?.expected_mm??NaN)-target.value)<0.001);
-            if(matching.length!==1||result.dimensions.filter(d=>Math.abs(d.value-target.value)<0.001).length!==1)continue;
-            const {args}=matching[0];
-            const original=(args.section_linear??args.section_between??args.contour_extent).offset_mm??0;
+            let original=dimensionOffsets.get(target.object_id);
+            if(original===undefined){
+              const matching=annotations.filter(({args})=>{
+                const settings=linearSettings(args);
+                return Math.abs((settings?.length_mm??settings?.expected_mm??NaN)-target.value)<0.001;
+              });
+              if(matching.length!==1||result.dimensions.filter(d=>Math.abs(d.value-target.value)<0.001).length!==1)continue;
+              original=linearSettings(matching[0].args).offset_mm??0;
+            }
             const previous=conflicts(result.rendered_annotation_ink);
             const previousPairs=new Set(previous.map(item=>item.object_ids.join()));
             const move=async offset=>{
@@ -856,20 +875,25 @@ async function drawingBatch({operation_id,document_id,expected_revision,sheet_fo
               if(!observed)throw Error('DRAWING_ANNOTATION_ADJUSTMENT_INTERRUPTED');
               const remaining=conflicts(observed.rendered_annotation_ink);
               const placed=observed.dimensions.find(d=>d.object_id===target.object_id);
-              if(observed.rendered_annotation_ink?.status==='checked'&&placed?.linked_outline_count===target.linked_outline_count&&
+              const sameSupports=Array.isArray(placed?.linked_outline_ids)&&Array.isArray(target.linked_outline_ids)&&
+                placed.linked_outline_ids.length>0&&JSON.stringify([...placed.linked_outline_ids].sort())===
+                  JSON.stringify([...target.linked_outline_ids].sort());
+              if(observed.rendered_annotation_ink?.status==='checked'&&sameSupports&&
                  placed.frame_placement==='candidate_inside'&&placed.title_block_placement==='candidate_clear'&&
                  commonInk(remaining)<commonInk(previous)&&
                  remaining.every(item=>previousPairs.has(item.object_ids.join()))){
                 repairs.push({object_id:target.object_id,offset_mm:nextOffset});
+                dimensionOffsets.set(target.object_id,nextOffset);
                 result=observed;
                 repaired=true;
                 break;
               }
             }
-            if(repaired)break;
+            if(repaired){pairImproved=true;break;}
             result=await move(original);
             if(!result)throw Error('DRAWING_ANNOTATION_RESTORATION_INTERRUPTED');
           }
+          if(!pairImproved)attemptedPairs.add(pair.object_ids.join());
         }
         parent.drawing={page_name:result.page_name,sheet_format,view_scale,views:result.views.length,dimensions:dimensionCount,leaders:leaderCount,
           labels,values_mm:values,angles_deg:angles,
