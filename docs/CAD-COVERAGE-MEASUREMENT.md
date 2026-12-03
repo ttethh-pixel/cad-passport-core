@@ -116,3 +116,12 @@ node scripts/measure-cad-scenario-coverage.mjs real-cases.json <зафиксир
 | [№3688, сдвоенное колесо](https://www.cadcrowd.com/contest/3688-premium-luggage-wheel-design-contest-cnc) | Диаметр 50–60 мм и высота узла до 60 мм. Проверяются сборка, ступица и документация. | Полная приёмка требует нативного файла указанной CAD-системы и проверки нагрузки. |
 
 Для воспроизводимости сохранены ссылки на постановки. Исходные вложения в репозиторий не переносились.
+
+### Первичные заявки на соединители пылеудаления
+
+| Задание | Критерий проверки | Исходник или испытание |
+| --- | --- | --- |
+| [Тройник для настольной пилы](https://github.com/ostat/vacuum-hose-adapter-openscad/issues/21#issuecomment-2708790877) | Конический вход 63 мм, противоположное магнитное соединение 63 мм и боковой вход 40 мм. Три прохода сообщаются, габарит укладывается в куб 100 мм. | [Исходный JSON](https://github.com/user-attachments/files/19148934/vacuum-hose-adapter-openscad.json), конфигурация Table saw 3 way connector, SHA‑256 b4733b5d20f870aaa34d30181ba8476f96f30ef3d8fe35650950222dabaeb645. [Заявка №23](https://github.com/ostat/vacuum-hose-adapter-openscad/issues/23) относится к тому же заданию. |
+| [Посадка соединителя рейсмуса DW735](https://github.com/ostat/vacuum-hose-adapter-openscad/issues/8) | Кольцо должно доходить до положения, в котором защёлкивается фиксатор. | [Правка параметров](https://github.com/ostat/vacuum-hose-adapter-openscad/pull/9/files) и [примерка автора](https://github.com/ostat/vacuum-hose-adapter-openscad/issues/8#issuecomment-1975015491) относятся к одному заданию. Параметры принятой правки относятся к контрольным данным. |
+
+Обе постановки входят в одно семейство изделий из OpenSCAD и пока учитываются как кандидаты внешнего испытания. Их пригодность для оценки покрытия рабочего потока T-FLEX требует подтверждения.
