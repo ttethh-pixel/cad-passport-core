@@ -1,0 +1,59 @@
+{
+  "status": "passed",
+  "scope": "Two live suitable 3D models. Real Tk document selector and authenticated Codex through ordinary MCP. Test harness confirmed the explicit Save GRB request.",
+  "tflex_version": "17.1.33.0",
+  "bridge_sha256": "192e88572867fef2d0d2bbef8eb120cd75942365cd1878491b360610a666c293",
+  "source_report_sha256": "19b2a248c286e35144cc9be93e2a2d5361a5635ce244dcd4a3a8670b0f6eb3de",
+  "model": "gpt-6.1-terra",
+  "waiting_state": "Жду выбора документа",
+  "provider_started_before_selection": false,
+  "same_task_id": "acc0a524f568488b94ca1f8dd7a9d34b",
+  "displayed_candidates": 2,
+  "selected_document_id": "0fad464a-6136-4d20-b021-1dd51589f7c4",
+  "nonselected_active_document_id": "cb6f6d06-2c04-456a-93b1-190a3977a371",
+  "selected_source_grb_sha256": "5ebe80309d5d45410186fe11833707e6a1429e168b9860ff2c380151927976e1",
+  "nonselected_grb_sha256": "280da164f6126ed458ff07a40931fe84bd35bb8c2603e355b336ff9087437250",
+  "nonselected_unchanged": true,
+  "saved_grb_sha256": "ca69ba02bc112a26aa4d69046fea2e8422d32a013c4a01b263e3afd37125620c",
+  "completed_in_chat": true,
+  "mutations": [
+    {
+      "operation": "create_flange_drawing",
+      "uuid": "d733cdfa-1e2d-4944-91bb-053c3f45f328",
+      "document_id": "0fad464a-6136-4d20-b021-1dd51589f7c4",
+      "revision": 14
+    },
+    {
+      "operation": "add_end_diameter_dimension",
+      "uuid": "41fa15f8-1d31-4ec7-b2e5-286ed3161f75",
+      "document_id": "0fad464a-6136-4d20-b021-1dd51589f7c4",
+      "revision": 34
+    },
+    {
+      "operation": "save_document",
+      "uuid": "f71f7de3-00b1-4402-8e3b-a515684e2936",
+      "document_id": "0fad464a-6136-4d20-b021-1dd51589f7c4",
+      "revision": 38
+    }
+  ],
+  "before_reopen": {
+    "views": 2,
+    "native_diameter_mm": 20,
+    "linked_outline_ids": [
+      "0x3000007"
+    ]
+  },
+  "after_reopen": {
+    "views": 2,
+    "native_diameter_mm": 20,
+    "linked_outline_ids": [
+      "0x3000007"
+    ],
+    "model_size_mm": [
+      40,
+      40,
+      20
+    ]
+  },
+  "cad_closed": true
+}

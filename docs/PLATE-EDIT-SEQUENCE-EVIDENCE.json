@@ -1,0 +1,105 @@
+{
+  "status": "native_sequence_verified",
+  "scope": "Scripted MCP in one owned CAD document through both edits. Final GRB opened and verified. Model provider not used.",
+  "tflex_version": "17.1.33.0",
+  "bridge_sha256": "1d00b030a36efb655357cdbb20fba57a25f3f9930ecec5a5ed66e10e5e3d2762",
+  "source_report_sha256": "6fb42908740933f47bcd943a6a55b59756a7826bfcfc902abe355e3311cd3835",
+  "mcp_journal_sha256": "485426020ed5ef9e5946fa4228aeb569159c63eabe0c3a4132568c1aec80b0f2",
+  "initial_grb_sha256": "5d6d233b9bc4bca3a35d85b39aea3a6b8e783d7e089fc31b75b75e0ef54a5cc1",
+  "final_grb_sha256": "8bbcdfbaea865bc7aa6f6fdb945a47a51fd45d950d9d06a1be6546af6b79c20c",
+  "initial_document": "cbe53e9c-3f6b-4158-94c5-d275ae1ff06a",
+  "final_reopened_document": "243170d0-1a82-4478-98a6-f451fb354fe8",
+  "initial_checks": [
+    {
+      "feature_id": "stock",
+      "status": "checks_passed"
+    },
+    {
+      "feature_id": "bore0",
+      "status": "checks_passed"
+    },
+    {
+      "feature_id": "bore1",
+      "status": "checks_passed"
+    },
+    {
+      "feature_id": "pocket",
+      "status": "checks_passed"
+    }
+  ],
+  "reopened_checks": [
+    {
+      "feature_id": "stock",
+      "status": "checks_passed"
+    },
+    {
+      "feature_id": "bore0",
+      "status": "checks_passed"
+    },
+    {
+      "feature_id": "bore1",
+      "status": "checks_passed"
+    },
+    {
+      "feature_id": "pocket",
+      "status": "checks_passed"
+    }
+  ],
+  "pocket_edit": {
+    "uuid": "8dbb1c17-83bc-43d8-997b-13bb1cc284c7",
+    "floor_before_z_mm": 7.000000000000001,
+    "floor_after_z_mm": 5,
+    "depth_before_mm": 2.999999999999999,
+    "depth_after_mm": 5
+  },
+  "bore_edit": {
+    "uuid": "76c24713-545f-4f78-9c55-4ee935a740ef",
+    "center_before_xy_mm": [
+      48,
+      10
+    ],
+    "center_after_xy_mm": [
+      53,
+      14
+    ],
+    "former_center_is_material": true
+  },
+  "retained_operation_ids": [
+    [
+      "Bore 10",
+      3539992579,
+      "Cylinder"
+    ],
+    [
+      "Bore 6",
+      3539992578,
+      "Cylinder"
+    ],
+    [
+      "Pocket cutter",
+      3539992580,
+      "Block"
+    ],
+    [
+      "Stock",
+      3539992577,
+      "Block"
+    ],
+    [
+      "Subtract 10",
+      805306370,
+      "BooleanOperation"
+    ],
+    [
+      "Subtract 6",
+      805306369,
+      "BooleanOperation"
+    ],
+    [
+      "Subtract pocket",
+      805306371,
+      "BooleanOperation"
+    ]
+  ],
+  "cleanup": "document_saved_closed"
+}
