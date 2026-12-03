@@ -450,5 +450,67 @@
       "reopened_verified": true,
       "document_closed": true
     }
+  },
+  "unanchored_bore_after_reopen": {
+    "status": "verified_independent_move_without_datums",
+    "tflex_version": "17.1.33.0",
+    "bridge_sha256": "97d0415890354f56ce7d914a45c94fc59e28a31a00bf52183944e04d80a56678",
+    "model_requests": 0,
+    "scope": "First valid native move after opening an owned rectangular plate. The prior pocket edit plus move in the same document remains guarded. An explicit intermediate save and reopen was separately verified. The bridge does not save or swap the user document during preparation.",
+    "runs": [
+      {
+        "scope": "first_edit_in_reopened_plate",
+        "session": "23632-639318655599857624",
+        "report_sha256": "34715eb91ee404f3ac5d24b41aad36734622c7ad7a4a2db29caf79f06f875f96",
+        "journal_sha256": "10601d24fcc53702b370248adf05800771a4238d242812282f7d85d7b4fb8583",
+        "source_grb_sha256": "92f7b81622fbbb54aa8ae41c0c0d5fa9182efa888b748a9a71843fbe43d4ff0d",
+        "final_grb_sha256": "7557632d78022f312106c428720b80f2c3f468835d9cfb866af440f48e9007de",
+        "verified_move_uuid": "4da08cb6-a93d-4c71-b187-1eb494f48ded",
+        "blocked_move": null,
+        "final_reopen_verified": true,
+        "document_closed": true
+      },
+      {
+        "scope": "first_edit_with_alternate_subtraction_order",
+        "session": "24284-639318655987270130",
+        "report_sha256": "c0bb389ae9b2dfbb1b0f6da0a26d72fa6ef211d22d98f178dd1789a9e8d25b41",
+        "journal_sha256": "829abcce39216b957a97cab1fc1a791b42e667f439a5a61c835d100da43f192c",
+        "source_grb_sha256": "a9332c598c0984ae2885e4515aac7cfca092ae644f02729980af919cadd0b0d9",
+        "final_grb_sha256": "400356006793e1fb800cff3d32de860da659ec2abe2f448a644c79dbd224ca52",
+        "verified_move_uuid": "bc5f2f3b-5f18-49f5-bc09-71e68d6a5b6c",
+        "blocked_move": null,
+        "final_reopen_verified": true,
+        "document_closed": true
+      },
+      {
+        "scope": "safe_rejection_after_pocket_edit_in_same_document",
+        "session": "14204-639318656230792787",
+        "report_sha256": "3347bbebe23aee00ef7ea8b1359a767b452f147594651da7660acb1ebbe222b2",
+        "journal_sha256": "1b197ba17d6e231e6cb2555988ce5301af7c4af047ed631ceceb22afc675a13d",
+        "source_grb_sha256": "5b16672781dedc3d9547d7384de2c4f7307ea3e3f8b5e35a37a3e4ee2ec73b63",
+        "final_grb_sha256": "984c36aef2f2ee36c69cd53cc96fd9c37f2d20dbfa9b09ced9eb65b8ef25b1b2",
+        "verified_move_uuid": null,
+        "blocked_move": {
+          "uuid": "b654f11d-932d-4837-b778-8cdcc47c13e3",
+          "stage": "cutter_geometry",
+          "reason": "POCKET_DEPTH_HEALTHY_SINGLE_BODY_REQUIRED",
+          "revision": 5
+        },
+        "final_reopen_verified": true,
+        "document_closed": true
+      },
+      {
+        "scope": "both_edits_with_an_explicit_reopen_between_them",
+        "session": "14064-639318656482807701",
+        "report_sha256": "1673497ddbf5c6c72d9a671b6525b8aae87106656ae6a0358cdb3ac401b7c64f",
+        "journal_sha256": "8f4e65adc72c9c58b21e4b8ffd675d1e748f3a8ff351024c60873c974b1c7b68",
+        "source_grb_sha256": "5578b8cf793ae1a2043110f0538749c629865513e14c88fb8c9cb46eb414eccf",
+        "final_grb_sha256": "6dd1fa61f15b39a0e0ac670cbeb2e9303f0dc3b0270155a3f8f38ce8ea3109e0",
+        "verified_move_uuid": "d49b44fe-a4f5-4a8a-9066-045e49589fa9",
+        "blocked_move": null,
+        "final_reopen_verified": true,
+        "document_closed": true
+      }
+    ]
   }
 }

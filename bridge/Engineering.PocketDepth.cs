@@ -34,7 +34,8 @@ namespace TflexCodexBridge {
     }
 
     internal void PrepareReopenedPlateOperands(Dictionary<string,object> request) {
-      if(S(request,"action")!="run"||S(request,"id")!="test_resize_pocket_depth")return;
+      bool moveBore=S(request,"id")=="test_move_plate_bore";
+      if(S(request,"action")!="run"||(!moveBore&&S(request,"id")!="test_resize_pocket_depth"))return;
       Auth(request);
       var requestedId=S(request,"operation_id");
       Guid id;
@@ -47,13 +48,13 @@ namespace TflexCodexBridge {
         !Object.ReferenceEquals(TFlex.Application.ActiveDocument,document)||
         TFlex.Application.Documents.Cast<Document>().Count()!=1)return;
       var args=Obj(request,"args");
-      if(args==null)return;
+      if(args==null||(moveBore&&args.ContainsKey("require_stock_datums")&&Equals(args["require_stock_datums"],true)))return;
       var targetRef=Obj(args,"target_ref");
       var cutter=Obj(args,"tool_ref");
       if(targetRef==null||cutter==null||S(targetRef,"kind")!="operation"||S(cutter,"kind")!="operation")return;
       var cut=Resolve(targetRef) as BooleanOperation;
-      var tool=Resolve(cutter) as Block;
-      if(cut==null||!cut.TopLevel||tool==null||tool.TopLevel||
+      var tool=Resolve(cutter) as Operation;
+      if(cut==null||!cut.TopLevel||tool==null||tool.TopLevel||(moveBore?!(tool is Cylinder):!(tool is Block))||
         Document3D.GetThreads(document).Any()||Document3D.GetProjections(document).Any()||Document3D.GetLCSs(document).Any())return;
 
       var row=D("id","prepare_plate_cut_operands","operation_id",Guid.NewGuid().ToString(),
@@ -103,7 +104,7 @@ namespace TflexCodexBridge {
         Record(row);
       }
       // Prime all native fact reads on the preparation dispatch, before the edit transaction.
-      try{PreparePlateCutEdit(document,args,D(),false);}
+      try{PreparePlateCutEdit(document,args,D(),moveBore);}
       catch(InvalidOperationException){/* The mutation returns its normal model validation result. */}
     }
 

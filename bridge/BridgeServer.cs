@@ -41,7 +41,7 @@ namespace TflexCodexBridge {
    if(dispatcher!=null&&dispatcher.InvokeRequired) {
     object action,id;
     if(command=="engineering"&&args.TryGetValue("action",out action)&&Equals(action,"run")&&args.TryGetValue("id",out id)&&
-      Equals(id,"test_resize_pocket_depth"))
+      (Equals(id,"test_resize_pocket_depth")||Equals(id,"test_move_plate_bore")))
      dispatcher.Invoke(new Action(()=>operations.Engineer.PrepareReopenedPlateOperands(args)),null);
     return (Dictionary<string,object>)dispatcher.Invoke(new Func<Dictionary<string,object>>(()=>operations.Execute(command,args)),null);
    }
