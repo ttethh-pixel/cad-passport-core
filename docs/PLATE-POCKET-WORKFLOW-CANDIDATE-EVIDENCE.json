@@ -104,5 +104,26 @@
       "all_required_features_verified": true,
       "cad_process_closed": true
     }
-  ]
+  ],
+  "current_bridge_revalidation": {
+    "bridge_sha256": "192e88572867fef2d0d2bbef8eb120cd75942365cd1878491b360610a666c293",
+    "dependency_digest": "f5eb0178091b87cee190db8150fcb4e87118710474c5d9187e01b4ee6e8cb20e",
+    "review": "pending",
+    "runs": [
+      {
+        "run_id": "13668-639318543130277249",
+        "grb_sha256": "7ece73f6a892443485a4fdec7610ea62a625fbc086a09cf129fad1af584391cb",
+        "review_evidence_sha256": "7de4a703e394ab9ee272ae149848530cccd6415e7ae61079fa85cfa85e783d35",
+        "checked_after_reopen": true,
+        "cad_closed": true
+      },
+      {
+        "run_id": "13176-639318543194714919",
+        "grb_sha256": "5bea9dfafaa748b7a94caa3d42edcc71f25d3b9cfa95c8b4a1a219db283edae5",
+        "review_evidence_sha256": "b58a7cc135753ef1d04d99920cd1250f6e3c70c2a13d07a251623f612467d920",
+        "checked_after_reopen": true,
+        "cad_closed": true
+      }
+    ]
+  }
 }

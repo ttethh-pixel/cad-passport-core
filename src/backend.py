@@ -18,6 +18,7 @@ from uuid import uuid4
 from api_tool_profiles import (COMPACT_SYSTEM, PASSPORT_SYSTEM, SLOT_EDIT_DEFINITION, SLOT_EDIT_ID,
     SLOT_EDIT_REQUEST, SLOT_EDIT_SYSTEM, SLOT_EDIT_TOOL, completion_tools, use_compact_api_profile)
 from support_build import SUPPORT_FIELDS, execute_support, parse_support_prompt
+from sheet_development import sheet_development
 from plate_build import (PLATE_RETRY, PLATE_SYSTEM, PLATE_TOOL, execute_plate, matches_plate_arguments,
                          parse_plate_prompt, plate_tool_definition)
 
@@ -507,6 +508,9 @@ class ApiAgent:
                 and getattr(self.mcp,'passport_only',False) is not True
                 and getattr(self.mcp,'save_only',False) is not True):
             original_prompt = plate_prompt if plate_prompt is not None else prompt
+            developed = sheet_development(self, original_prompt, cancelled)
+            if developed:
+                return developed
             edited = self.try_slot_edit(original_prompt, cancelled)
             if edited:
                 return edited

@@ -219,10 +219,13 @@ namespace TflexCodexBridge {
     Func<ModelObject> PrepareSheetDevelopment(Document d,string id,Dictionary<string,object> args,string name,Dictionary<string,object> row) {
       if(id=="create_sheet_neutral_surface"){
         var folded=ReadDevelopmentSource(d,Resolve(Obj(args,"target_ref")) as Bend);
-        var references=(IEnumerable)args["face_refs"];
-        var faces=references.Cast<Dictionary<string,object>>().Select(r=>ResolveFaceForFamily4(r,folded.Source)).ToList();
-        var selectedIds=new HashSet<int>(faces.Select(f=>f.Entity));
-        RequireDevelopment(faces.Count==5&&selectedIds.SetEquals(folded.Chain.Faces.Select(f=>f.Entity)),"EXACT_INNER_FACE_CHAIN_REQUIRED");
+        var faces=folded.Chain.Faces.ToList();
+        if(args.ContainsKey("face_refs")) {
+          var references=(IEnumerable)args["face_refs"];
+          faces=references.Cast<Dictionary<string,object>>().Select(r=>ResolveFaceForFamily4(r,folded.Source)).ToList();
+          var selectedIds=new HashSet<int>(faces.Select(f=>f.Entity));
+          RequireDevelopment(faces.Count==5&&selectedIds.SetEquals(folded.Chain.Faces.Select(f=>f.Entity)),"EXACT_INNER_FACE_CHAIN_REQUIRED");
+        }
         double t=Positive(args,"thickness_mm"),k=N(args,"k_factor",-1);
         RequireDevelopment(DevelopmentNear(t,folded.Thickness)&&k>=0&&k<=1,"INVALID_THICKNESS_OR_K_FACTOR");
         double signedOffset=-t*k;

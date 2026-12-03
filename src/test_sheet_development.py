@@ -1,0 +1,92 @@
+import json
+import threading
+import unittest
+from types import SimpleNamespace
+from unittest.mock import Mock
+
+from sheet_development import sheet_development, sheet_request
+
+
+PROMPT = r'Сделай развёртку открытой листовой детали. Толщина 1,5 мм, K=0,4. Сохрани в «C:\Owned\sheet.grb».'
+OPS = ('create_sheet_neutral_surface', 'create_sheet_development_profile', 'create_sheet_flat_body', 'save_document')
+
+
+class SheetDevelopmentTests(unittest.TestCase):
+    def agent(self, fail=None):
+        calls = []
+        mcp = SimpleNamespace(
+            document={'document_id':'fixture','revision':0},
+            connection={'structuredContent':{'sheet_development':True}},
+        )
+
+        def call(_method, params):
+            if params['name'] == 'tflex_get_context':
+                return {'structuredContent':{'status':'succeeded','document':mcp.document,'operations':[
+                    {'type':'Bend','top_level':True,'ref':{**mcp.document,'kind':'operation','id':1}}]}}
+            if params['name'] == 'tflex_measure':
+                return {'structuredContent':{'status':'succeeded','measurement':{
+                    'size_mm':[84.168,60,1.5],'volume_mm3':7516.2200001,'valid':True,'body_count':1}}}
+            args = params['arguments']
+            calls.append(args)
+            if args['id'] == fail:
+                return {'isError':True,'structuredContent':{'status':'outcome_unknown'}}
+            assert args['expected_revision'] == mcp.document['revision']
+            mcp.document = {**mcp.document, 'revision':mcp.document['revision']+1}
+            return {'structuredContent':{
+                'status':'succeeded','result_evidence':{'verified':True},
+                'created_ref':{**mcp.document,'id':1+mcp.document['revision'],
+                               'kind':'profile' if args['id']==OPS[1] else 'operation'},
+                'sheet_flat_measurement':{'size_mm':[84.168,60,1.5],'volume_mm3':7516.22},
+            }}
+
+        def completion(_history, tools, _cancelled):
+            name = tools[0]['function']['name']
+            args = {
+                OPS[0]:{'thickness_mm':1.5,'k_factor':.4}, OPS[1]:{},
+                OPS[2]:{'thickness_mm':1.5}, OPS[3]:{'path':r'C:\Owned\sheet.grb'},
+            }
+            return 'answer', {'tool_calls':[{'function':{'name':name,'arguments':json.dumps(args[name])}}]}
+
+        mcp.call = call
+        return SimpleNamespace(mcp=mcp, settings={}, approve=Mock(), log=Mock(),
+            messages=[], emit=Mock(), request_completion=Mock(side_effect=completion)), calls
+
+    def test_each_model_turn_can_confirm_only_one_bound_operation(self):
+        agent, calls = self.agent()
+        sheet_development(agent,PROMPT,threading.Event())
+        self.assertEqual([c['id'] for c in calls], list(OPS))
+        self.assertEqual(len({c['operation_id'] for c in calls}),4)
+        self.assertEqual([c['expected_revision'] for c in calls],[0,1,2,3])
+        self.assertEqual(calls[1]['args']['target_ref']['id'],2)
+        self.assertEqual(calls[2]['args']['profile_ref']['id'],3)
+        self.assertEqual([len(args[1]) for args, _ in agent.request_completion.call_args_list],[1,1,1,1])
+
+    def test_refuses_revision_change_before_mutation(self):
+        agent, calls = self.agent()
+        original = agent.request_completion.side_effect
+
+        def stale(*args):
+            agent.mcp.document = {**agent.mcp.document,'revision':1}
+            return original(*args)
+
+        agent.request_completion.side_effect = stale
+        with self.assertRaisesRegex(RuntimeError, 'ревизия'):
+            sheet_development(agent,PROMPT,threading.Event())
+        self.assertEqual(calls,[])
+
+    def test_unknown_outcome_stops_at_original_uuid(self):
+        agent, calls = self.agent(fail=OPS[1])
+        with self.assertRaisesRegex(RuntimeError, 'UUID') as error:
+            sheet_development(agent,PROMPT,threading.Event())
+        self.assertEqual([call['id'] for call in calls], list(OPS[:2]))
+        self.assertIn(calls[-1]['operation_id'], str(error.exception))
+
+    def test_missing_required_input_uses_normal_route(self):
+        self.assertIsNone(sheet_request('Сделай развёртку детали. K=0,4.'))
+        self.assertIsNone(sheet_request(PROMPT + ' Затем создай чертёж.'))
+
+    def test_codemode_stays_on_normal_route(self):
+        agent, calls = self.agent()
+        agent.settings['mcp_mode']='Codemode'
+        self.assertIsNone(sheet_development(agent,PROMPT,threading.Event()))
+        self.assertEqual(calls,[])

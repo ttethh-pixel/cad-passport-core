@@ -1,0 +1,82 @@
+{
+  "status": "stepwise_completed",
+  "scope": "Real local Qwen in normal API chat, one isolated U-sheet fixture. One typed operation per turn. No Codemode comparison.",
+  "provider": "Ollama",
+  "model": "qwen2.5-coder:latest",
+  "tflex_version": "17.1.33.0",
+  "bridge_sha256": "192e88572867fef2d0d2bbef8eb120cd75942365cd1878491b360610a666c293",
+  "input_sha256": "460d1845a1cc9c522fedfdf214a2c3c57c34a13f9f2586a809ff4aa7f0f7dd76",
+  "prompt_sha256": "b0724afe392978dd162d2a707b3a9681764650376f856d6a50b14a382cb15abb",
+  "saved_grb_sha256": "4452ef05ffada73cedea097e10e33d94bd1fcd5e0a61cc490fb20302eaddfb55",
+  "source_report_sha256": "a5437188239fcd0455338073627a745f8cb5b8dbeba41d2261d45bfa8cffeeba",
+  "reopen_report_sha256": "c83fff196b39abb34781dcf7728de0fe2b24cbf5b845b6194698bd149f9eb9d7",
+  "reopened_instance": "7640-639318541909934903",
+  "time_to_save_s": 3.633,
+  "provider_requests": 5,
+  "input_tokens": 1032,
+  "output_tokens": 227,
+  "cad_tool_calls": 6,
+  "cad_tool_wall_s": 0.516,
+  "steps": [
+    {
+      "tool": "tflex_run",
+      "operation": "create_sheet_neutral_surface",
+      "uuid": "21af78b9-ccff-4ee2-a56e-62dabcbb4984",
+      "verified": true
+    },
+    {
+      "tool": "tflex_run",
+      "operation": "create_sheet_development_profile",
+      "uuid": "8634e45b-906f-493b-9e80-848fa1131ee3",
+      "verified": true
+    },
+    {
+      "tool": "tflex_run",
+      "operation": "create_sheet_flat_body",
+      "uuid": "3752e2b0-0594-4e9d-bfe9-d8f8b61dc1d6",
+      "verified": true
+    },
+    {
+      "tool": "tflex_measure",
+      "operation": null,
+      "uuid": "ba14fd91-bf6d-448b-8d68-939bd50b5aed",
+      "verified": true
+    },
+    {
+      "tool": "tflex_run",
+      "operation": "save_document",
+      "uuid": "63a68fdc-2527-471a-a988-ea769f52de79",
+      "verified": true
+    }
+  ],
+  "folded_size_mm": [
+    40,
+    60,
+    25.000000000000007
+  ],
+  "flat_size_mm": [
+    84.16819089933337,
+    60.000209390650355,
+    1.50020939065073
+  ],
+  "flat_volume_mm3": 7516.227803685195,
+  "flat_holes": [
+    {
+      "diameter_mm": 5.000000000000004,
+      "center_mm": [
+        34.08407044966673,
+        15,
+        0.9
+      ]
+    },
+    {
+      "diameter_mm": 5.000000000000004,
+      "center_mm": [
+        34.08407044966673,
+        45,
+        0.9
+      ]
+    }
+  ],
+  "cad_processes_closed": true
+}

@@ -24,6 +24,8 @@ test('sheet development binds five distinct inner faces, a 3D node and a develop
   const face_refs=[0,1,2,3,4].map(face_index=>({...ref('face',4),body_index:0,face_index}));
   const neutral={target_ref,face_refs,thickness_mm:1.5,k_factor:.4};
   assert.deepEqual(validateOperation('create_sheet_neutral_surface',neutral),neutral);
+  const automatic={target_ref,thickness_mm:1.5,k_factor:.4};
+  assert.deepEqual(validateOperation('create_sheet_neutral_surface',automatic),automatic);
   assert.throws(()=>validateOperation('create_sheet_neutral_surface',{...neutral,face_refs:face_refs.slice(1)}));
   assert.throws(()=>validateOperation('create_sheet_neutral_surface',{...neutral,face_refs:[face_refs[1],...face_refs.slice(1)]}),/Duplicate sheet face/);
   assert.throws(()=>validateOperation('create_sheet_neutral_surface',{...neutral,face_refs:[{...face_refs[0],revision:11},...face_refs.slice(1)]}),/Fresh inner face/);

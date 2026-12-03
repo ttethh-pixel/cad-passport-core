@@ -281,9 +281,9 @@ export const operations = [
     {name,target_ref:typedObjectReference('operation','Свежая ссылка на гнутое тело.'),
       face_refs:{type:'array',minItems:5,maxItems:5,uniqueItems:true,
         items:typedObjectReference('face','Свежая грань внутренней стороны гнутого тела.'),
-        description:'Три внутренние плоские грани и две внутренние цилиндрические поверхности гибов.'},
+        description:'Три внутренние плоские грани и две внутренние цилиндрические поверхности гибов. Если поле не задано, мост определяет этот набор по геометрии Bend.'},
       thickness_mm:positive('Положительная толщина исходного листа в миллиметрах.'),k_factor:sheetFactor},
-    ['target_ref','face_refs','thickness_mm','k_factor'],[{args:{target_ref:sheetExample('operation',10),
+    ['target_ref','thickness_mm','k_factor'],[{args:{target_ref:sheetExample('operation',10),
       face_refs:[1,2,3,4,5].map(face_index=>sheetExample('face',10,{body_index:0,face_index})),thickness_mm:1.5,k_factor:.4}}],
     ['TFlex.Model.Model3D.OffsetSurf.AddOffsetFace','TFlex.Model.Model3D.OffsetSurf.StoreSourceBody','TFlex.Model.Model3D.OffsetSurf.SourceOperation'],
     ['Поддержаны детали с двумя 90° гибами в одну сторону и двумя круглыми сквозными отверстиями в центральной стенке. Гнутый исходник сохраняется.']),
@@ -892,7 +892,7 @@ export function validateOperation(id,args={}) {
   if(id==='hole'&&args.mode==='through'&&args.depth_mm!==undefined)throw new Error('args.depth_mm: forbidden for through hole');
   if(id==='chamfer_edges'&&args.angle_deg>=90)throw new Error('angle_deg must be below90');
   if(args.edge_refs?.some(r=>r.kind!=='edge'||!Number.isInteger(r.body_index)||!Number.isInteger(r.edge_index)))throw new Error('Fresh edge refs with indices required');
-  if(id==='create_sheet_neutral_surface'){
+  if(id==='create_sheet_neutral_surface'&&args.face_refs){
     const target=args.target_ref;
     const keys=new Set();
     for(const face of args.face_refs){
