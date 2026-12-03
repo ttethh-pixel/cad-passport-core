@@ -255,5 +255,70 @@
         "test_document_closed": true
       }
     ]
+  },
+  "codemode_chat_retest": {
+    "status": "failed_independent_volume_check",
+    "mode": "Codemode",
+    "model": "gpt-6.1-terra",
+    "bridge_sha256": "f740c5fd4a7aa78f26691d9ade43b8f61eb69cba03d944d2383e680367619f06",
+    "grb_sha256": "60e5be1a8cbd725f74afa7d5a7d6573cfe198a315e65653a8857d72a3f54dbbd",
+    "saved_from_card": true,
+    "volume_mm3": 367618.93533009314,
+    "expected_volume_mm3": 367618.350807,
+    "allowed_delta_mm3": 0.2,
+    "verification": {
+      "bounds": true,
+      "base_end_notches": true,
+      "two_ribs": true,
+      "slot": true,
+      "through_bore": true,
+      "counterbore": true,
+      "tower": true,
+      "volume": false
+    },
+    "rib_profile_local_points_mm": [
+      {
+        "points_mm": [
+          [
+            -29,
+            -30
+          ],
+          [
+            -45,
+            -30
+          ],
+          [
+            -30,
+            -80
+          ],
+          [
+            -29,
+            -80
+          ]
+        ]
+      },
+      {
+        "points_mm": [
+          [
+            29,
+            -30
+          ],
+          [
+            45,
+            -30
+          ],
+          [
+            30,
+            -80
+          ],
+          [
+            29,
+            -80
+          ]
+        ]
+      }
+    ],
+    "edit_started": false,
+    "test_document_closed": true
   }
 }
