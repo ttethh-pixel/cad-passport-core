@@ -85,7 +85,7 @@ const routes = [
   {id:'chamfer_edges',feature:'chamfer',steps:['chamfer_edges'],params:['width_mm','angle_deg'],refs:{edge_refs:'edge[]'},
     card:'block-single-edge-chamfer',checks:[body,shoulder],limit:'Выберите кромки по координатам. Угол меньше 90°.'},
   {id:'vertical_triangular_rib',feature:'rib',steps:['create_polygon_profile','extrude','transform_operation','boolean'],
-    params:['points_mm','thickness_mm'],refs:{target_ref:'operation'},pattern:'vertical_triangular_rib',checks:[body,shoulder],
+    params:['points_mm','thickness_mm'],refs:{target_ref:'operation'},pattern:'vertical_triangular_rib',derive:ribTools,checks:[body,shoulder],
     limit:'Треугольник через Top, поворот и перенос. Подтвердите пересечение ребра с основанием перед Unite.'},
 ];
 
@@ -329,6 +329,44 @@ function threadGroup(stage,missing){
   return {research_only:true,preflight_supported:false,
     ...(!missing.length&&{steps:Array(6).fill('test_add_native_metric_thread'),
       suggested_tool_args:{standard:qualifiedStandard,diameter_mm,pitch_mm}})};
+}
+
+function ribTools(stage,missing) {
+  const {world_xz_points_mm:world,thickness_mm:thickness,y_center_mm:center=0}=stage.params;
+  if(world===undefined)return {};
+  const localKey=missing.indexOf('points_mm');
+  if(localKey!==-1)missing.splice(localKey,1);
+  if(!Array.isArray(world)||world.length!==3||!world.every(point=>vector(point,2))){
+    missing.push('world_xz_points_mm');
+    return {};
+  }
+  if(!Number.isFinite(center)){
+    missing.push('y_center_mm');
+    return {};
+  }
+  const [[x0,z0],[x1,z1],[x2,z2]]=world;
+  const area=Math.abs((x1-x0)*(z2-z0)-(x2-x0)*(z1-z0))/2;
+  if(!Number.isFinite(area)||area<=1e-6){
+    missing.push('non_collinear_world_xz_points_mm');
+    return {};
+  }
+  if(missing.length)return {};
+  const xs=world.map(([x])=>x),zs=world.map(([,z])=>z);
+  const bounds={min_mm:[Math.min(...xs),center-thickness/2,Math.min(...zs)],
+    max_mm:[Math.max(...xs),center+thickness/2,Math.max(...zs)]};
+  const volume=area*thickness;
+  if(!Number.isFinite(volume)||!Object.values(bounds).flat().every(Number.isFinite)){
+    missing.push('finite_rib_volume_and_bounds');
+    return {};
+  }
+  return {
+    suggested_tool_args:{create_polygon_profile:{plane:'Top',points_mm:world.map(([x,z])=>[0-x,0-z])},
+      extrude:{depth_mm:thickness}},
+    expected_extrusion_volume_mm3:volume,
+    expected_placed_rib_bounds_mm:bounds,
+    required_pre_unite_checks:['Измерьте положение и толщину выдавленного тела перед выбором поворота и переноса.',
+      'Сверьте мировые границы отдельного ребра после преобразования и его пересечение с корпусом.'],
+  };
 }
 
 function intent(stage){

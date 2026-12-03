@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {findRecipeGuides,describeRecipeGuide} from '../mcp/recipe-guides.mjs';
 import {findOperations} from '../mcp/catalog.mjs';
+import {findBuildRoutes} from '../mcp/build-routes.mjs';
 
 for(const [query,scenario,feature] of [
   ['сквозное отверстие','cube5-through-hole2','hole'],
@@ -44,3 +45,21 @@ for(const query of ['физическая резьба','круговой мас
     assert.ok(['partial','none'].includes(result.match_kind));
   });
 }
+
+
+test('vertical rib derives local points and independent checks from the exact world triangle', async()=>{
+  const result=await findBuildRoutes({stages:[
+    {query:'наклонное треугольное ребро',params:{world_xz_points_mm:[[0,30],[45,30],[30,80]],thickness_mm:10}},
+    {query:'наклонное треугольное ребро',params:{world_xz_points_mm:[[0,30],[-45,30],[-30,80]],thickness_mm:10,y_center_mm:3}},
+    {query:'наклонное треугольное ребро',params:{world_xz_points_mm:[[0,30],[45,30],[30,80],[0,80]],thickness_mm:10}},
+    {query:'наклонное треугольное ребро',params:{world_xz_points_mm:[[0,30],[45,30],[30,30]],thickness_mm:10}},
+  ]});
+  const [right,left,extra,flat]=result.stages.map(stage=>stage.candidates[0]);
+  assert.deepEqual(right.suggested_tool_args.create_polygon_profile.points_mm,[[0,-30],[-45,-30],[-30,-80]]);
+  assert.deepEqual(right.expected_placed_rib_bounds_mm,{min_mm:[0,-5,30],max_mm:[45,5,80]});
+  assert.deepEqual(left.expected_placed_rib_bounds_mm,{min_mm:[-45,-2,30],max_mm:[0,8,80]});
+  assert.equal(left.expected_extrusion_volume_mm3,11250);
+  assert.equal(right.direct_run_allowed,false);
+  assert.deepEqual(extra.missing_inputs,['world_xz_points_mm']);
+  assert.deepEqual(flat.missing_inputs,['non_collinear_world_xz_points_mm']);
+});
