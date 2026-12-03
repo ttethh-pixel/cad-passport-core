@@ -53,6 +53,7 @@ class TaskJournalTests(TestCase):
 
             events = list(records(journal.path / 'events.jsonl'))
             attachment = next(row for row in events if row['kind'] == 'attachment')
+            self.assertEqual(attachment['slot'],'attachment:1')
             self.assertEqual((journal.path / attachment['file']).read_bytes(), picture)
             self.assertEqual(len(list((journal.path / 'attachments').iterdir())), 1)
             raw = (journal.path / 'events.jsonl').read_text(encoding='utf-8')

@@ -150,7 +150,7 @@ class TaskJournal:
         return {'file': target.relative_to(self.path).as_posix(), 'sha256': digest, 'bytes': len(content)}
 
     def inputs(self, paths, source):
-        for number, path in enumerate(paths):
+        for number, path in enumerate(paths, start=1):
             path = Path(path)
             origin = {'path': str(path), 'slot': f'attachment:{number}', 'source': source}
             try:

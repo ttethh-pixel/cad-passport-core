@@ -29,7 +29,7 @@ def sheet_request(prompt):
 def sheet_development(agent, prompt, cancelled):
     selection = sheet_request(prompt)
     mcp = agent.mcp
-    if not selection or agent.settings.get('mcp_mode') == 'Codemode' or not getattr(mcp, 'document', None):
+    if not selection or not getattr(mcp, 'document', None):
         return None
     connection = getattr(mcp, 'connection', {}).get('structuredContent', {})
     if connection.get('sheet_development') is not True:
@@ -39,6 +39,17 @@ def sheet_development(agent, prompt, cancelled):
     def call(name, arguments):
         return mcp.call('tools/call', {'name': name, 'arguments': arguments})
 
+    codemode = agent.settings.get('mcp_mode') == 'Codemode'
+    if codemode:
+        lookup = call('tflex_find_operations', {'group':'recipe', 'status':'verified',
+                                                 'query':'u_sheet_development'})
+        catalogue = lookup.get('structuredContent', {})
+        if lookup.get('isError') or catalogue.get('status') != 'succeeded':
+            return None
+        if any(entry.get('id') == 'recipe:u_sheet_development' and entry.get('status') == 'verified'
+               for entry in catalogue.get('operations', [])):
+            return None
+
     context = call('tflex_get_context', {}).get('structuredContent', {})
     if context.get('status') != 'succeeded' or context.get('document', {}).get('document_id') != document_id:
         return None
@@ -46,6 +57,9 @@ def sheet_development(agent, prompt, cancelled):
     if len(folds) != 1:
         return None
 
+    metrics = getattr(mcp, 'task_metrics', None)
+    if metrics is not None:
+        metrics['execution_route'] = 'sheet_development_fallback' if codemode else 'sheet_development_stepwise'
     thickness, factor, path = selection
     steps = [
         ('create_sheet_neutral_surface', 'Построить нейтральную поверхность', {'thickness_mm': thickness, 'k_factor': factor}, 'target_ref'),
@@ -136,6 +150,8 @@ def sheet_development(agent, prompt, cancelled):
     summary = f'Развёртка построена. Габариты плоского тела {size} мм. Гнутая модель сохранена в документе.'
     if path:
         summary += f' GRB сохранён в «{path}».'
+    if codemode:
+        summary += ' Развёртка выполнена пошагово через MCP.'
     agent.messages.append({'role': 'assistant', 'content': summary})
     agent.log('Модель', summary)
     agent.emit(event('message_completed', item_id=item_id, text=summary))

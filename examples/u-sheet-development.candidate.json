@@ -1,0 +1,54 @@
+{
+  "status": "candidate",
+  "candidate": {
+    "name": "u_sheet_development",
+    "title": "Развёртка U-образного листа с двумя гибами и отверстиями",
+    "inputSchema": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "target_ref": {
+          "type": "object",
+          "description": "Свежая ссылка на подтверждённую гнутую операцию Bend из текущего документа.",
+          "additionalProperties": false,
+          "properties": {
+            "document_id": {"type": "string", "minLength": 1},
+            "revision": {"type": "integer", "minimum": 0},
+            "kind": {"type": "string", "enum": ["operation"]},
+            "id": {"type": "integer", "minimum": 0}
+          },
+          "required": ["document_id", "revision", "kind", "id"]
+        },
+        "thickness_mm": {"type": "number", "exclusiveMinimum": 0},
+        "k_factor": {"type": "number", "minimum": 0, "maximum": 1}
+      },
+      "required": ["target_ref", "thickness_mm", "k_factor"]
+    },
+    "steps": [
+      {
+        "key": "neutral",
+        "id": "create_sheet_neutral_surface",
+        "args": {
+          "target_ref": {"$param": "target_ref"},
+          "thickness_mm": {"$param": "thickness_mm"},
+          "k_factor": {"$param": "k_factor"}
+        }
+      },
+      {
+        "key": "profile",
+        "id": "create_sheet_development_profile",
+        "args": {"target_ref": {"$step": "neutral"}}
+      },
+      {
+        "key": "flat_body",
+        "id": "create_sheet_flat_body",
+        "args": {
+          "profile_ref": {"$step": "profile"},
+          "thickness_mm": {"$param": "thickness_mm"}
+        }
+      }
+    ]
+  },
+  "scope": "U-образная деталь с двумя гибами 90° в одну сторону, с двумя круглыми сквозными отверстиями в центральной стенке. Гнутое и плоское тела остаются в одном документе.",
+  "qualification": "Сравнить габариты, толщину, оба отверстия и сохранность гнутого тела до и после открытия GRB. До именного допуска доступна только проверка схемы кандидата."
+}

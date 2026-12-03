@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {mkdtemp,readFile,writeFile} from 'node:fs/promises';
+import {mkdtemp,readFile,rm,writeFile} from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
 import {saveCandidate,promoteCandidate} from '../mcp/recipes.mjs';
@@ -91,4 +91,25 @@ test('new workflow schema is covered by the source hash used for preview and rev
   await writeFile(sourcePath,JSON.stringify(source));
   await assert.rejects(previewWorkflowCandidate(name,{size:5},root),/NOT_AVAILABLE/);
   await assert.rejects(promoteCandidate(name,{reviewer:'reviewer',evidencePath:'unused.json'},root),/Source changed/);
+});
+
+test('unreviewed U-sheet candidate retains typed references and validates parameters',async()=>{
+  const root=await mkdtemp(path.join(os.tmpdir(),'tflex-sheet-candidate-'));
+  try {
+    const {candidate}=JSON.parse(await readFile(new URL('../examples/u-sheet-development.candidate.json',import.meta.url)));
+    await saveWorkflowCandidate(candidate,root);
+    const target_ref={document_id:'fixture',revision:7,kind:'operation',id:18};
+    const args={target_ref,k_factor:.4,thickness_mm:1.5};
+    const preview=await previewWorkflowCandidate(candidate.name,args,root);
+    assert.equal(preview.direct_run_allowed,false);
+    assert.deepEqual(preview.steps.map(step=>step.id),[
+      'create_sheet_neutral_surface','create_sheet_development_profile','create_sheet_flat_body']);
+    assert.deepEqual(preview.steps[0].args.target_ref,target_ref);
+    assert.deepEqual(preview.steps[1].args.target_ref,{$step:'neutral'});
+    assert.deepEqual(preview.steps[2].args.profile_ref,{$step:'profile'});
+    await assert.rejects(previewWorkflowCandidate(candidate.name,{...args,k_factor:2},root),/range/);
+    await assert.rejects(loadWorkflow(candidate.name,args,root),/WORKFLOW_NOT_VERIFIED/);
+  } finally {
+    await rm(root,{recursive:true,force:true});
+  }
 });

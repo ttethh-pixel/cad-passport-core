@@ -12,7 +12,7 @@ OPS = ('create_sheet_neutral_surface', 'create_sheet_development_profile', 'crea
 
 
 class SheetDevelopmentTests(unittest.TestCase):
-    def agent(self, fail=None):
+    def agent(self, fail=None, verified=False):
         calls = []
         mcp = SimpleNamespace(
             document={'document_id':'fixture','revision':0},
@@ -20,6 +20,9 @@ class SheetDevelopmentTests(unittest.TestCase):
         )
 
         def call(_method, params):
+            if params['name'] == 'tflex_find_operations':
+                return {'structuredContent': {'status':'succeeded', 'operations':[
+                    {'id':'recipe:u_sheet_development','status':'verified'}] if verified else []}}
             if params['name'] == 'tflex_get_context':
                 return {'structuredContent':{'status':'succeeded','document':mcp.document,'operations':[
                     {'type':'Bend','top_level':True,'ref':{**mcp.document,'kind':'operation','id':1}}]}}
@@ -85,8 +88,17 @@ class SheetDevelopmentTests(unittest.TestCase):
         self.assertIsNone(sheet_request('Сделай развёртку детали. K=0,4.'))
         self.assertIsNone(sheet_request(PROMPT + ' Затем создай чертёж.'))
 
-    def test_codemode_stays_on_normal_route(self):
+    def test_codemode_falls_back_only_without_verified_recipe(self):
         agent, calls = self.agent()
+        agent.settings['mcp_mode']='Codemode'
+        agent.mcp.task_metrics={}
+        _, summary = sheet_development(agent,PROMPT,threading.Event())
+        self.assertIn('пошагово через MCP',summary)
+        self.assertEqual(agent.mcp.task_metrics['execution_route'],'sheet_development_fallback')
+        self.assertEqual([call['id'] for call in calls],list(OPS))
+
+        agent, calls = self.agent(verified=True)
         agent.settings['mcp_mode']='Codemode'
         self.assertIsNone(sheet_development(agent,PROMPT,threading.Event()))
         self.assertEqual(calls,[])
+        agent.request_completion.assert_not_called()
