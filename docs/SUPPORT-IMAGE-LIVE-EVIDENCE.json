@@ -151,5 +151,61 @@
       ]
     ],
     "cutter_bounds_after_available": false
+  },
+  "codemode_chat": {
+    "status": "failed_independent_verification",
+    "execution_route": "stepwise_fallback",
+    "model": "gpt-6.1-terra",
+    "task_id": "5c757decaad84a3b96ea18f1f4d1b863",
+    "saved_from_card": true,
+    "grb_sha256": "5c92a4ca8dcf36e4cf4dcb66d877ee321f9315d73d7c850057ee0b5fe81c0c13",
+    "body_count": 1,
+    "volume_mm3": 367620.1139163694,
+    "verification": {
+      "bounds": true,
+      "base_end_notches": true,
+      "two_ribs": false,
+      "slot": true,
+      "through_bore": true,
+      "counterbore": true,
+      "tower": true,
+      "volume": false
+    },
+    "rib_profile_local_points_mm": [
+      {
+        "points_mm": [
+          [
+            -29,
+            -30
+          ],
+          [
+            -45,
+            -30
+          ],
+          [
+            -29,
+            -83.3333333333
+          ]
+        ]
+      },
+      {
+        "points_mm": [
+          [
+            29,
+            -30
+          ],
+          [
+            45,
+            -30
+          ],
+          [
+            29,
+            -83.3333333333
+          ]
+        ]
+      }
+    ],
+    "edit_started": false,
+    "test_document_closed": true
   }
 }
