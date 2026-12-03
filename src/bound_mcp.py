@@ -82,7 +82,7 @@ CODEMODE_GUIDANCE = (
 
 class BoundMcp:
     """One owned Node MCP process, shared by API and Codex with a guarded proxy."""
-    def __init__(self,settings,log,target=None,factory=None,confirm_document=None):
+    def __init__(self,settings,log,target=None,factory=None,confirm_document=None,get_journal=None):
         from backend import Mcp
         self.pid=int(settings.get('tflex_pid') or 0)
         if not self.pid:raise RuntimeError('Запустите чат из нужного окна T-FLEX: PID не задан.')
@@ -92,6 +92,7 @@ class BoundMcp:
         self.schema_cache={};self.operation_titles={};self.token=secrets.token_urlsafe(32);self.server=None;self.document=None
         self.operation_guard=threading.Lock();self.active_operation_id=None
         self.confirm_document=confirm_document
+        self.get_journal=get_journal
         self.passport_only=False
         self.drawing_assumptions_allowed=False
         self.save_only=False
@@ -100,7 +101,7 @@ class BoundMcp:
         self.pdf_output_requested=None
         try:
             self.mcp=(factory or Mcp)(dict(settings));self.check_alive()
-            self.connection=self.mcp.call('tools/call',{'name':'tflex_connect','arguments':{'process_id':self.pid}})
+            self.connection=self.audit_transport('tflex_connect',{'process_id':self.pid})
             data=checked(self.connection)
             if int(data.get('pid',0))!=self.pid:raise RuntimeError('MCP не подтвердил целевой PID T-FLEX.')
             self.application_id=data['instance_id'];self.connected=True
@@ -118,11 +119,11 @@ class BoundMcp:
         with self.lock:pass
     def list_documents(self):
         with self.lock:
-            data=checked(self.mcp.call('tools/call',{'name':'tflex_list_documents','arguments':{}}))
+            data=checked(self.audit_transport('tflex_list_documents',{}))
             self.documents=data.get('documents',[]);return self.documents
     def bind_document(self,document_id):
         with self.lock:
-            data=checked(self.mcp.call('tools/call',{'name':'tflex_bind_document','arguments':{'document_id':document_id}}))
+            data=checked(self.audit_transport('tflex_bind_document',{'document_id':document_id}))
             document=data.get('document') or data.get('context',{}).get('document')
             if not document or document.get('document_id')!=document_id or type(document.get('revision')) is not int:
                 self.document=None
@@ -185,7 +186,55 @@ class BoundMcp:
         return 'Текущий этап разрешает только '+(
             'подготовку паспорта.' if self.passport_only else 'проверку и сохранение готовой модели.')
 
-    def call(self,method,params,*,new_task_document=False):
+    def audit_transport(self, name, arguments, transport=None):
+        endpoint = transport or self.mcp
+        return self.audit_call(name, arguments, lambda: endpoint.call(
+            'tools/call', {'name': name, 'arguments': arguments}))
+
+    def audit_call(self, name, arguments, execute, journal=None):
+        resolver = getattr(self, 'get_journal', None)
+        journal = journal or (resolver() if resolver else None)
+        if journal is None:
+            return execute()
+        call_id = uuid.uuid4().hex
+        instance_id = getattr(self, 'application_id', None)
+        previous = self.document
+        started = time.monotonic()
+        operation_id = arguments.get('operation_id')
+        journal.record('mcp_request', instance_id=instance_id, documents=[previous] if previous else [],
+                       call_id=call_id, operation_id=operation_id, tool=name, arguments=arguments)
+        try:
+            result = execute()
+        except Exception as error:
+            journal.record('mcp_response', instance_id=instance_id, call_id=call_id, tool=name,
+                           operation_id=operation_id, status='exception', error=str(error),
+                           duration_s=time.monotonic()-started)
+            raise
+        try:
+            data = payload(result)
+        except (RuntimeError, AttributeError, TypeError):
+            data = {}
+        if not isinstance(data, dict):
+            data = {}
+        context = data.get('context')
+        after = data.get('document') or (context.get('document') if isinstance(context, dict) else None)
+        documents = [doc for doc in (previous, after or self.document) if doc]
+        is_error = isinstance(result, dict) and result.get('isError', False)
+        journal.record('mcp_response', instance_id=data.get('instance_id') or instance_id,
+                       documents=documents, call_id=call_id, tool=name, operation_id=operation_id,
+                       status=data.get('status', 'failed' if is_error else 'ok'), is_error=is_error,
+                       error=data.get('error'), duration_s=time.monotonic()-started,
+                       result=journal.mcp_response(result))
+        return result
+
+    def call(self, method, params, *, new_task_document=False, journal=None):
+        if method != 'tools/call':
+            return self._call(method, params, new_task_document=new_task_document)
+        with self.lock:
+            return self.audit_call(params.get('name'), params.get('arguments') or {},
+                lambda: self._call(method, params, new_task_document=new_task_document), journal=journal)
+
+    def _call(self,method,params,*,new_task_document=False):
         with self.lock:
             self.check_alive()
             if method=='tools/list':return {'tools':self.tools}
@@ -275,7 +324,7 @@ class BoundMcp:
         transport=self.mcp
         if not operation_id or transport is None:return None
         self.check_alive()
-        return transport.call('tools/call',{'name':'tflex_operation_cancel','arguments':{'operation_id':operation_id}})
+        return self.audit_transport('tflex_operation_cancel',{'operation_id':operation_id},transport)
     def start_bridge(self):
         if self.server:return self.server.server_port
         owner=self
@@ -301,6 +350,6 @@ class BoundMcp:
         if self.server:self.server.shutdown();self.server.server_close();self.server=None
         if self.mcp:
             if self.connected and self.target.alive():
-                checked(self.mcp.call('tools/call',{'name':'tflex_disconnect','arguments':{}}))
+                checked(self.audit_transport('tflex_disconnect',{}))
             self.mcp.close();self.mcp=None;self.connected=False
         if self.owns_target:self.target.close()

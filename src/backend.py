@@ -201,7 +201,8 @@ class ApiAgent:
         request = urllib.request.Request(completion_endpoint(self.settings),json.dumps(body).encode(),headers)
         self.message_index += 1
         item_id = 'api-'+str(self.message_index)
-        self.emit(event('provider_request'))
+        self.emit(event('provider_request',item_id=item_id,model=self.settings['model'],
+                       offered_tools=[tool['function']['name'] for tool in tools]))
         started = time.perf_counter()
         try:
             with urllib.request.urlopen(request, timeout=180) as response:
@@ -210,6 +211,15 @@ class ApiAgent:
             self.emit(event('provider_response', duration_s=time.perf_counter() - started))
         if usage is not None:
             self.emit(event('usage',usage=usage,provider='API'))
+        calls=[]
+        for call in message.get('tool_calls') or ():
+            function=call.get('function') or {}
+            arguments=function.get('arguments')
+            if isinstance(arguments,str):
+                try:arguments=json.loads(arguments)
+                except ValueError:pass
+            calls.append({'id':call.get('id'),'tool':function.get('name'),'arguments':arguments})
+        self.emit(event('model_choice',item_id=item_id,text=message.get('content'),tool_calls=calls))
         return item_id,message
 
     def build_invoker(self, cancelled, route):
@@ -559,6 +569,7 @@ class ApiAgent:
                 name = call['function']['name']
                 tool = offered.get(name)
                 if not tool:
+                    self.emit(event('model_tool_rejected',tool=name,error='Не предложен на текущем этапе'))
                     if not self.compact_tools or retried_unknown_tool:
                         raise ValueError('Недоступный на текущем этапе инструмент '+name)
                     unknown_in_response = True
@@ -581,6 +592,7 @@ class ApiAgent:
                         name == 'tflex_save_drawing_passport' and 'image_path' in args)
                     image = attachments.get(args.get('image_path')) if drawing_tool else None
                     if drawing_tool and image is None:
+                        self.emit(event('model_tool_rejected',tool=name,error='Вложение не найдено',arguments=args))
                         result = {'isError':True,'content':[{'type':'text','text':
                             'Укажите идентификатор изображения из текущего сообщения.'}]}
                     else:
@@ -598,7 +610,9 @@ class ApiAgent:
                         technical={'tool':name,'status':structured.get('status'),'error':safe(tool_failure(result)) if not ok else None}))
                     pictures = [] if self.settings.get('drawing_text_only') else [
                         b for b in result.get('content',[]) if b.get('type')=='image']
-                else: text, pictures = 'Пользователь отменил вызов. Не повторять.', []
+                else:
+                    text, pictures = 'Пользователь отменил вызов. Не повторять.', []
+                    self.emit(event('model_tool_rejected',tool=name,arguments=args,error=text))
                 self.messages.append({'role':'tool','tool_call_id':call['id'],'content':text})
                 if pictures:
                     content = [{'type':'text','text':'Снимок, возвращённый инструментом '+name}]

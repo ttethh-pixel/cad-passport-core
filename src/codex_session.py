@@ -236,6 +236,9 @@ class CodexSession:
                 if p.get('turnId') and p['turnId']!=self.turn_id:continue
                 if method=='thread/tokenUsage/updated':
                     self.emit(event('usage',usage=p.get('tokenUsage')))
+                elif method=='turn/plan/updated':
+                    self.emit(event('model_decision_summary',turn_id=self.turn_id,
+                                    explanation=p.get('explanation'),plan=p.get('plan')))
                 elif method=='item/agentMessage/delta':
                     self.emit(event('message_delta',item_id=p['itemId'],text=p['delta'],phase=self.phases.get(p['itemId'])))
                 elif method in ('item/started','item/completed'):
@@ -246,6 +249,11 @@ class CodexSession:
                             body=item.get('text','')
                             self.emit(event('message_completed',item_id=key,text=body,phase=item.get('phase')))
                             if item.get('phase')!='commentary':answer=(key,body)
+                    elif kind=='reasoning' and method=='item/completed':
+                        summary=item.get('summary')
+                        if isinstance(summary,list):
+                            visible=[value for value in summary if isinstance(value,str)]
+                            if visible:self.emit(event('model_decision_summary',item_id=key,summary=visible))
                     elif kind=='mcpToolCall':
                         args=item.get('arguments') or {}
                         if isinstance(args,str):

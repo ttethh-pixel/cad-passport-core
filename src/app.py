@@ -10,6 +10,8 @@ import tkinter as tk
 from tkinter import ttk, filedialog, messagebox, scrolledtext
 from pathlib import Path
 from PIL import ImageGrab
+from task_journal import TaskJournal, summarize
+from journal_ui import show_journals
 from backend import ApiAgent, DATA, ROOT, check_api_connection, secret
 from bound_mcp import BoundMcp, TargetProcess, checked, payload, CODEMODE_DRAWING
 from codex_session import CodexSession
@@ -69,6 +71,10 @@ class App(tk.Tk):
         self.events=queue.Queue();self.cancelled=threading.Event()
         self.busy=False;self.closing=False;self.cleanup_running=False;self.last_error=None
         self.images=[];self.tasks={};self.active_task=None;self.detail_windows={}
+        self.journal_root=DATA/'logs'/'construction'
+        self.task_journals={}
+        self.session_journal=TaskJournal(self.journal_root, 'session-'+uuid.uuid4().hex,
+                                         api_key=self.settings.get('api_key',''))
         self.pending_approvals={}
         self.approval_all_scopes={}
         self.allowed_task_operations=None
@@ -118,7 +124,7 @@ class App(tk.Tk):
         ttk.Label(docrow,textvariable=self.document_status,wraplength=370).pack(side='left')
         inspectrow=ttk.Frame(self.chat_page);inspectrow.pack(fill='x',pady=3)
         self.measure_button=RoundButton(inspectrow,text='Проверить геометрию',command=self.check_geometry);self.measure_button.pack(side='left')
-        self.journal_button=RoundButton(inspectrow,text='Журнал изменений',command=self.show_journal);self.journal_button.pack(side='right')
+        self.journal_button=RoundButton(inspectrow,text='Журналы',command=self.show_journals);self.journal_button.pack(side='right')
         self.status=tk.StringVar(value='Готово')
         ttk.Label(self.chat_page,textvariable=self.status,wraplength=510).pack(fill='x',pady=(4,8))
         self.chat=Transcript(self.chat_page,self.toggle_task_details,self.retry_task,self.submit_clarification,
@@ -152,7 +158,7 @@ class App(tk.Tk):
 
     def set_busy(self,busy):
         self.busy=busy;state='disabled' if busy else 'normal'
-        for button in (self.send_button,self.new_button,self.release_button,self.settings_button,self.measure_button,self.journal_button):button.configure(state=state)
+        for button in (self.send_button,self.new_button,self.release_button,self.settings_button,self.measure_button):button.configure(state=state)
         self.selector.configure(state='disabled' if busy else 'readonly')
         self.mcp_selector.configure(state='disabled' if busy else 'readonly')
         self.review_check.configure(state='disabled' if busy else 'readonly')
@@ -183,7 +189,7 @@ class App(tk.Tk):
     def ensure_mcp(self,*,choose_document=True):
         if self.mcp is None or self.mcp.mcp is None:
             self.mcp=BoundMcp(dict(self.settings,drawing_text_only=False),self.log,target=self.target,
-                              confirm_document=self.approve_document_switch)
+                              confirm_document=self.approve_document_switch,get_journal=self.current_journal)
             if choose_document and self.mcp.document is None and self.mcp.documents:
                 answer=[];ready=threading.Event();self.events.put(('choose_document',self.mcp.documents,answer,ready))
                 while not ready.wait(.2):
@@ -237,13 +243,36 @@ class App(tk.Tk):
             if self.mcp:self.mcp.set_codemode(mode=='Codemode')
         self.background(switch,'Переключаю режим работы…')
 
+    def current_journal(self):
+        task=self.tasks.get(self.active_task)
+        if task and task.finished is None:
+            return self.task_journals.get(task.id,self.session_journal)
+        return self.session_journal
+
     def emit(self,e):
         e=dict(e);e.setdefault('task_id',self.active_task)
-        self.events.put(('progress',e))
+        journals=getattr(self,'task_journals',{})
+        journal=journals.get(e.get('task_id'))
+        if journal:
+            transport=getattr(self,'mcp',None)
+            doc=getattr(transport,'document',None)
+            fields={key:value for key,value in e.items() if key not in ('type','task_id')}
+            journal.record(e['type'],instance_id=getattr(transport,'application_id',None),
+                           documents=[doc] if doc else [],**fields)
+            if e['type'] in ('task_completed','task_failed'):
+                try:
+                    journal.export_native(DATA/'instances')
+                    journal.write_atomic(journal.path/'summary.txt',summarize(journal.path,journal.index))
+                except OSError as error:
+                    journal.record('journal_export_error',error=str(error))
+        if e['type'] not in ('model_turn_input','model_choice','model_tool_rejected','model_decision_summary'):
+            self.events.put(('progress',e))
 
     def log(self,role,text):
         # Legacy adapters must not duplicate model messages or tool calls.
         if role not in ('Модель','Codex','Инструмент'):
+            if hasattr(self,'session_journal'):
+                self.current_journal().record('diagnostic',role=role,text=str(text))
             self.events.put(('diagnostic',role,str(text)))
 
     def poll(self):
@@ -307,8 +336,10 @@ class App(tk.Tk):
                 elif kind=='done':
                     task=self.tasks.get(self.active_task)
                     if task and task.finished is None:
-                        task.accept(event('task_failed',text='Задача прервалась до подтверждения результата. '
-                                          'Проверьте текущую модель и продолжите командой в чате.'))
+                        failure='Задача прервалась до подтверждения результата. Проверьте текущую модель и продолжите командой в чате.'
+                        task.accept(event('task_failed',text=failure))
+                        journal=self.task_journals.get(task.id)
+                        if journal:journal.record('task_failed',text=failure)
                         self.clarification_answers=None
                         self.status.set(task.state)
                         self.write_metrics(task)
@@ -385,6 +416,7 @@ class App(tk.Tk):
         if not task.resume(answer,time.monotonic()):return False
         self.status.set('Выполняется')
         self.chat.update_task(task,self.busy)
+        self.emit(event('clarification_answer',task_id=key,text=answer))
         answers.put(answer)
         return True
 
@@ -444,6 +476,10 @@ class App(tk.Tk):
             self.events.put(('inspection','Проверка геометрии',measurement_text(data)))
         self.background(work,'Измеряю закреплённую модель…')
 
+    def show_journals(self):
+        return show_journals(self,self.journal_root,self.show_journal,
+                             warning=self.current_journal().failure)
+
     def show_journal(self):
         def work():
             pid=self.bound_pid or self.settings.get('tflex_pid')
@@ -469,6 +505,12 @@ class App(tk.Tk):
         return task.id,document_id
 
     def approve(self,name,args):
+        allowed=self.approval_decision(name,args)
+        if hasattr(self,'session_journal'):
+            self.current_journal().record('approval_decision', tool=name, arguments=args, allowed=allowed)
+        return allowed
+
+    def approval_decision(self,name,args):
         if self.cancelled.is_set() or self.closing:return False
         if name=='tflex_export_drawing_pdf':
             return bool(self.mcp and self.mcp.document and self.mcp.pdf_output_requested)
@@ -714,6 +756,7 @@ class App(tk.Tk):
 
     def apply_connection_settings(self,values):
         before=dict(self.settings);self.settings.update(values);self.settings['mode']=self.mode.get()
+        self.session_journal.secrets=(self.settings.get('api_key',''),)
         def change():
             transport=any(before.get(k)!=self.settings.get(k) for k in ('codex','node','tflex_pid'))
             if transport:self.release_resources()
@@ -737,6 +780,7 @@ class App(tk.Tk):
         if images:task.attachments[None]=tuple(images)
         task.metrics.update(provider=mode,mcp_mode=self.settings['mcp_mode'],attachments=len(images))
         self.tasks[task.id]=task;self.active_task=task.id;self.cancelled.clear()
+        self.task_journals[task.id]=TaskJournal(self.journal_root,task.id,api_key=self.settings.get('api_key',''))
         if self.codex:self.codex.stop_requested.clear()
         answers=self.clarification_answers=queue.Queue()
         new_document=bool(not task.requests_drawing() and images
@@ -752,6 +796,8 @@ class App(tk.Tk):
         task=self.tasks.get(task_id)
         if self.busy or self.closing or not task or not task.save_offer:return
         doc=task.save_offer
+        journal=self.task_journals.get(task_id)
+        if journal:journal.record('save_offer_decision',accepted=bool(accepted))
         if not accepted:
             task.save_offer=None
             self.chat.update_task(task,self.busy)
@@ -780,12 +826,19 @@ class App(tk.Tk):
             try:
                 checked(mcp.call('tools/call',{'name':'tflex_run','arguments':{
                     'id':'save_document','args':{'path':str(target)},'document_id':doc['document_id'],
-                    'expected_revision':doc['revision'],'operation_id':str(uuid.uuid4())}}))
+                    'expected_revision':doc['revision'],'operation_id':str(uuid.uuid4())}},journal=journal))
             except Exception as exc:
                 notice='T-FLEX не подтвердил сохранение. Проверьте файл и журнал изменений. '+str(exc)
                 self.events.put(('model_save_result',task_id,notice,False))
             else:
                 self.events.put(('model_save_result',task_id,'Модель сохранена\n'+str(target),True))
+            finally:
+                if journal:
+                    try:
+                        journal.export_native(DATA/'instances')
+                        journal.write_atomic(journal.path/'summary.txt',summarize(journal.path,journal.index))
+                    except OSError as error:
+                        journal.record('journal_export_error',error=str(error))
         self.background(work,'Сохраняю модель…')
 
     @staticmethod
@@ -801,6 +854,11 @@ class App(tk.Tk):
         passport_ids=[]
         save_candidate=None
         try:
+            self.emit(event('task_input',task_id=task.id,text=task.prompt,provider=mode,
+                            mode=self.settings['mcp_mode'],review=review,
+                            model=self.settings.get('model' if mode=='API' else 'codex_model')))
+            journal=self.task_journals[task.id]
+            journal.inputs(images,'Вложение пользователя')
             publish('task_started')
             use_open_source=(task.requests_drawing() or (not new_document and task.edits_model())
                              or (not images and task.references_open_document()))
@@ -1085,10 +1143,16 @@ class App(tk.Tk):
         if allowed:
             prompt+=ASSUMPTION_GUIDANCE
             if source_passports:prompt+='\nВ этом ходе только сохрани паспорта. CAD начнётся после проверки.'
+        prompt+=('\nКратко поясняй в обычном ответе, почему выбрал рецепт, заменил операцию '
+                 'или принял допущение, если это повлияло на результат.')
         retried_assumptions=False
         plate_prompt=task.prompt
         while not self.cancelled.is_set():
             started=time.monotonic()
+            journal=self.task_journals[task.id]
+            journal.inputs(images,'Вложения хода модели')
+            publish('model_turn_input',text=prompt,provider=mode,
+                    model=self.codex.model if mode=='Codex' else self.settings.get('model'))
             if mode=='Codex':
                 answer,interrupted,turn_metrics=self.codex.send(prompt,images,task_id=task.id)
                 for key,value in turn_metrics.items():
@@ -1274,6 +1338,7 @@ class App(tk.Tk):
 
     def stop(self):
         if not self.busy:return
+        self.emit(event('stop_requested'))
         self.cancelled.set();self.status.set('Останавливаю; ожидаю завершения текущей операции…')
         task=self.tasks.get(self.active_task)
         if task and task.waiting_since is not None:return
