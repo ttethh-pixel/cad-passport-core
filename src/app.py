@@ -472,6 +472,16 @@ class App(tk.Tk):
         if self.cancelled.is_set() or self.closing:return False
         if name=='tflex_export_drawing_pdf':
             return bool(self.mcp and self.mcp.document and self.mcp.pdf_output_requested)
+        if name==CODEMODE_DRAWING:
+            task=self.tasks.get(self.active_task)
+            document=self.mcp.document if self.mcp else None
+            if (not task or task.finished is not None or not document
+                    or not (task.requests_drawing() or task.updates_existing_drawing())
+                    or args.get('document_id')!=document.get('document_id')
+                    or type(args.get('expected_revision')) is not int
+                    or args['expected_revision']!=document.get('revision')):
+                return False
+            if not self.settings.get('confirm_mutations',False):return True
         scope=self.task_operation_scope(name,args)
         if scope and scope==self.allowed_task_operations:return True
         automatic=not self.settings.get('confirm_mutations',False)

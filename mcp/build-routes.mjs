@@ -438,6 +438,7 @@ export async function findBuildRoutes({stages,operation_ids}={},root,{researchMo
         matched_features:Object.fromEntries(Object.entries({feature:stage.feature,mode:route.mode&&stage.mode,position:route.position&&stage.position,axis:route.axes&&stage.axis}).filter(([,v])=>v)),
         required_refs:route.refs,missing_inputs:missing,...derivation,checks:route.checks?.length?[...route.checks,modelCount]:[],
         limitations:route.limit?[route.limit]:[],verification:example?'observed_example':recipe?'checked_reference':'operation_only',
+        ...(pattern?{details_call:{tool:'tflex_describe_operation',arguments:{id:op}}}:{}),
         ...(example?{observed_scope:example.scope}:recipe?{recipe_id:recipe.id}:{}),
         direct_run_allowed:false};
     });
@@ -456,5 +457,5 @@ export async function findBuildRoutes({stages,operation_ids}={},root,{researchMo
       ...(unclassified&&!candidates.length?{operation_hints:findOperations({query:stage.query,limit:20}).operations.filter(o=>enabled([o.id])).slice(0,3).map(o=>o.id)}:{})};
   });
   return {status:'succeeded',stages:structuredClone(results),
-    note:'missing_inputs проверяет переданные params. Перенесите явно заданные числовые значения из запроса в params перед уточнением у пользователя.'};
+    note:'Перенесите известные числа в params. Для схем вызовите details_call или используйте schema_ids. В tflex_describe_recipe передавайте поле recipe_id.'};
 }

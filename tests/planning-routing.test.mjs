@@ -59,6 +59,8 @@ test('vertical rib derives local points and independent checks from the exact wo
   assert.deepEqual(right.expected_placed_rib_bounds_mm,{min_mm:[0,-5,30],max_mm:[45,5,80]});
   assert.deepEqual(left.expected_placed_rib_bounds_mm,{min_mm:[-45,-2,30],max_mm:[0,8,80]});
   assert.equal(left.expected_extrusion_volume_mm3,11250);
+  assert.deepEqual(left.details_call,{tool:'tflex_describe_operation',arguments:{id:'transform_operation'}});
+  assert.equal(left.recipe_id,undefined);
   assert.equal(right.direct_run_allowed,false);
   assert.deepEqual(extra.missing_inputs,['world_xz_points_mm']);
   assert.deepEqual(flat.missing_inputs,['non_collinear_world_xz_points_mm']);

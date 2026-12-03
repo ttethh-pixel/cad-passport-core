@@ -8,6 +8,7 @@ import time
 import tomllib
 import re
 from pathlib import Path
+from bound_mcp import CODEMODE_DRAWING
 from runtime_executables import resolve_codex_executable
 from progress import PASSPORT_SAVE, event, stage_label, safe, tool_failure
 
@@ -89,7 +90,7 @@ class CodexSession:
                     and params.get('serverName')=='tflex' and params.get('mode')=='form'
                     and params.get('requestedSchema')=={'type':'object','properties':{}}
                     and meta.get('codex_approval_kind')=='mcp_tool_call'
-                    and meta.get('tool_name') in ('tflex_run','tflex_codemode_execute','tflex_export_drawing_pdf',PASSPORT_SAVE) and isinstance(args,dict)):
+                    and meta.get('tool_name') in ('tflex_run','tflex_codemode_execute',CODEMODE_DRAWING,'tflex_export_drawing_pdf',PASSPORT_SAVE) and isinstance(args,dict)):
                     ok=meta['tool_name']==PASSPORT_SAVE or self.approve(meta['tool_name'],safe(args))
                     if ok and not self.stop_requested.is_set():
                         answer={'action':'accept','content':{}}

@@ -351,8 +351,13 @@ class Tests(unittest.TestCase):
         for overrides in ({'serverName':'other'},{'mode':'url'},{'turnId':'old'},{'_meta':{}},{'threadId':'old'}):
             self.assertEqual(ask(**overrides),{'action':'decline'})
         self.assertEqual(len(prompts),1)
+        batch_meta={**params['_meta'],'tool_name':'tflex_codemode_drawing',
+                    'tool_params':{'document_id':'model','expected_revision':5}}
+        self.assertEqual(ask(_meta=batch_meta),{'action':'accept','content':{}})
+        self.assertEqual(prompts[-1],('tflex_codemode_drawing',batch_meta['tool_params']))
         session.approve=lambda *_:False
         self.assertEqual(ask(),{'action':'decline'})
+        self.assertEqual(ask(_meta=batch_meta),{'action':'decline'})
         passport_meta={**params['_meta'],'tool_name':'tflex_save_drawing_passport',
                        'tool_params':{'drawing_id':'drawing-1','expected_revision':1}}
         session.approve=lambda *_:self.fail('Passport save must not prompt')

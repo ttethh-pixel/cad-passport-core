@@ -532,6 +532,21 @@ class GuiTests(unittest.TestCase):
             self.assertIsNone(self.ui.task_existing_document_id)
             transport.create_task_document.assert_not_called()
 
+    def test_batch_drawing_approval_is_bound_to_current_drawing_request_and_revision(self):
+        self.ui.settings['confirm_mutations']=False
+        self.ui.mcp=Mock(document={'document_id':'model','revision':19,'has_model':True})
+        task=Task('Измени глубину паза и обнови лист.')
+        self.ui.tasks[task.id]=task
+        self.ui.active_task=task.id
+        request={'document_id':'model','expected_revision':19,'operation_id':'drawing-run'}
+        self.assertTrue(self.ui.approve('tflex_codemode_drawing',request))
+        self.assertFalse(self.ui.approve('tflex_codemode_drawing',{**request,'document_id':'other'}))
+        self.assertFalse(self.ui.approve('tflex_codemode_drawing',{**request,'expected_revision':18}))
+        modeling=Task('Построй модель по чертежу.')
+        self.ui.tasks[modeling.id]=modeling
+        self.ui.active_task=modeling.id
+        self.assertFalse(self.ui.approve('tflex_codemode_drawing',request))
+
     def test_allow_all_button_is_scoped_to_the_current_model_task(self):
         from tkinter import ttk
         transport=Mock(document={'document_id':'model','revision':199,'has_model':True})
