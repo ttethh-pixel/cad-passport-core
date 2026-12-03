@@ -38,7 +38,13 @@ namespace TflexCodexBridge {
    }
   }
   Dictionary<string,object> ExecuteOnDispatcher(string command,Dictionary<string,object> args) {
-   if(dispatcher!=null&&dispatcher.InvokeRequired)return (Dictionary<string,object>)dispatcher.Invoke(new Func<Dictionary<string,object>>(()=>operations.Execute(command,args)),null);
+   if(dispatcher!=null&&dispatcher.InvokeRequired) {
+    object action,id;
+    if(command=="engineering"&&args.TryGetValue("action",out action)&&Equals(action,"run")&&args.TryGetValue("id",out id)&&
+      Equals(id,"test_resize_pocket_depth"))
+     dispatcher.Invoke(new Action(()=>operations.Engineer.PrepareReopenedPlateOperands(args)),null);
+    return (Dictionary<string,object>)dispatcher.Invoke(new Func<Dictionary<string,object>>(()=>operations.Execute(command,args)),null);
+   }
    return operations.Execute(command,args);
   }
   void Write(Stream stream,int status,object value) {

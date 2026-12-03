@@ -33,6 +33,80 @@ namespace TflexCodexBridge {
       public double StockVolume;
     }
 
+    internal void PrepareReopenedPlateOperands(Dictionary<string,object> request) {
+      if(S(request,"action")!="run"||S(request,"id")!="test_resize_pocket_depth")return;
+      Auth(request);
+      var requestedId=S(request,"operation_id");
+      Guid id;
+      if(!Guid.TryParse(requestedId,out id)||id.ToString()!=requestedId||requestedId[14]!='4'||
+        journal.ContainsKey(requestedId)||journal.Values.Any(value=>RollbackProof.BlocksMutation(S(value,"status"))))return;
+      var document=Require();
+      string creator;
+      if(S(request,"document_id")!=Register(document)||N(request,"expected_revision",-1)!=revisions[document]||
+        !ownedDocuments.TryGetValue(document,out creator)||creator!=owner||
+        !Object.ReferenceEquals(TFlex.Application.ActiveDocument,document)||
+        TFlex.Application.Documents.Cast<Document>().Count()!=1)return;
+      var args=Obj(request,"args");
+      if(args==null)return;
+      var targetRef=Obj(args,"target_ref");
+      var cutter=Obj(args,"tool_ref");
+      if(targetRef==null||cutter==null||S(targetRef,"kind")!="operation"||S(cutter,"kind")!="operation")return;
+      var cut=Resolve(targetRef) as BooleanOperation;
+      var tool=Resolve(cutter) as Block;
+      if(cut==null||!cut.TopLevel||tool==null||tool.TopLevel||
+        Document3D.GetThreads(document).Any()||Document3D.GetProjections(document).Any()||Document3D.GetLCSs(document).Any())return;
+
+      var row=D("id","prepare_plate_cut_operands","operation_id",Guid.NewGuid().ToString(),
+        "requested_operation_id",requestedId,"instance_id",Instance,"status","running",
+        "time",DateTime.UtcNow.ToString("o"),"document_before",DocInfo(document));
+      Operation[] tools;
+      Block stock;
+      string[] ids,links;
+      try{
+        tools=PocketDepthReadChain(new PocketDepthEdit {Document=document,Target=cut,SelectedTool=tool},
+          row,out stock,out ids,out links);
+      }catch(InvalidOperationException){return;}
+      if(tools.OfType<Block>().Count()!=1||tools.OfType<Cylinder>().Count()!=tools.Length-1||
+        tools.Length-1>PocketDepthMaxBores)return;
+      var measurements=tools.Concat(new Operation[]{stock})
+        .Select(value=>MeasureSelected(document,value,Ref(value,"operation"),"plate_operand")).ToArray();
+      var diagnostics=measurements.SelectMany(value=>
+        (value.ContainsKey("geometry_diagnostics")?(System.Collections.IEnumerable)value["geometry_diagnostics"]:new object[0])
+        .Cast<Dictionary<string,object>>()).ToArray();
+      if(diagnostics.Any(item=>S(item,"state")!="13803")||
+        !measurements.Any(value=>GeometrySafety.InvalidInput(value)||N(value,"body_count")!=1))return;
+
+      double beforeVolume;
+      var bounds=PocketDepthSolid(document,cut,out beforeVolume);
+      long revision=revisions[document];
+      bool changed=document.Changed;
+      Record(row);
+      try{
+        // TFlexAPI3D.xml: Object3D.RollbackToParents loads this level's parents.
+        // Return to the UI dispatcher before applying the separate edit transaction.
+        for(var subtraction=cut;subtraction!=null;subtraction=subtraction.FirstOperands[0].Operation as BooleanOperation){
+          try{subtraction.RollbackToParents();}
+          finally{subtraction.CancelRollback();}
+          double volume;
+          PocketDepthRequire(revisions[document]==revision&&document.Changed==changed&&cut.TopLevel&&
+            ids.SequenceEqual(TowerSlotOperationIds(document))&&PocketDepthSame(PocketDepthSolid(document,cut,out volume),bounds)&&
+            PocketDepthNear(volume,beforeVolume),"RESULT_NOT_RESTORED_AFTER_OPERAND_LOAD");
+        }
+
+        row["status"]="succeeded";
+      }catch(Exception error){
+        row["status"]="outcome_unknown";
+        row["error"]=D("message",error.Message);
+        throw;
+      }finally{
+        row["finished"]=DateTime.UtcNow.ToString("o");
+        Record(row);
+      }
+      // Prime all native fact reads on the preparation dispatch, before the edit transaction.
+      try{PreparePlateCutEdit(document,args,D(),false);}
+      catch(InvalidOperationException){/* The mutation returns its normal model validation result. */}
+    }
+
     PocketDepthEdit PreparePlateCutEdit(Document document, Dictionary<string,object> args, Dictionary<string,object> row, bool moveBore, bool useTerminalFaces=false) {
       row["pocket_depth_stage"]="ownership";
       string creator;

@@ -292,5 +292,44 @@
       "journal_sha256": "3265d0d3516d5dea27d3e90997174a54cd663e8f6dbfcccf5398438cf9c715ce",
       "document_closed": true
     }
+  },
+  "pocket_after_reopen_fix": {
+    "status": "cold_native_pocket_edit_verified",
+    "scope": "Two different subtraction orders. The first mutation after reopening changes the pocket depth from 3 to 5 mm. Independent MCP geometry verification passed before mutation, after mutation and after final reopen. Subsequent move of an unanchored bore in the same reopened plate is not covered.",
+    "model_requests": 0,
+    "runs": [
+      {
+        "artifact_directory": "test-artifacts/plate-edit-sequence-live-20261202/pocket-only-4f27a048",
+        "session": "19568-639318644595693715",
+        "report_sha256": "ed16d2d55627fdb972bee6a2899a5b6cd326bbdc4f679e6c81520e5d1db35c86",
+        "native_journal_sha256": "d4e4b02ec2dfa24dfd46f128600d8486fdc25ff24f416032395dc0d44cbb1b59",
+        "bridge_sha256": "9325f37495549b1c1e9279ab20b80e69225bc8faf6e6f20de577e5c4b477e26d",
+        "preparation_uuid": "43bd5058-b897-4b46-a741-b034d2945efd",
+        "depth_edit_uuid": "e0d278b8-57af-470f-890d-2e36b4e5f367",
+        "input_grb_sha256": "20f5f4b27976305d6d8344b013c187a907c8eccb4d0289016ef38ddfae636284",
+        "final_grb_sha256": "6bcaa9295125eb02b7ece255f00aaf04e90f361292a765860c9721b3266ba999",
+        "before_floor_z_mm": 7.000000000000001,
+        "after_floor_z_mm": 5,
+        "reopened_verified": true,
+        "native_operation_ids_unchanged": true,
+        "document_closed": true
+      },
+      {
+        "artifact_directory": "test-artifacts/plate-edit-sequence-live-20261202/pocket-reordered-9eb80405",
+        "session": "13468-639318644413134899",
+        "report_sha256": "1ea3df8e1220f07b158b3b28dd44cf3a83156c3dc7beda221ddf191ada6cc167",
+        "native_journal_sha256": "9af9b731ee00b5263ea2ee46dfefb64f21a7f7f44a37fc728e7dcf4913c17df7",
+        "bridge_sha256": "9325f37495549b1c1e9279ab20b80e69225bc8faf6e6f20de577e5c4b477e26d",
+        "preparation_uuid": "16ca058a-90be-4409-8d8b-cf7db8c8a392",
+        "depth_edit_uuid": "99d1187b-46f1-47a7-af54-0be44d502667",
+        "input_grb_sha256": "4b369c79acbceb7f369bef6049919d8f1c7a58023575566d13713bc40ed9710c",
+        "final_grb_sha256": "394b40eed9a994efb6d73827703664c0bcff088b5f27e0fb3ce4f5cf7c61edd9",
+        "before_floor_z_mm": 7.000000000000001,
+        "after_floor_z_mm": 5,
+        "reopened_verified": true,
+        "native_operation_ids_unchanged": true,
+        "document_closed": true
+      }
+    ]
   }
 }
