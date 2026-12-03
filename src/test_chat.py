@@ -90,6 +90,14 @@ class PassportProgressTests(unittest.TestCase):
         self.assertEqual(Task.plan_for(prompt,False),{'analysis','build','verify'})
         self.assertIn('save',Task.plan_for(prompt+' И сохрани в result.grb.',False))
 
+    def test_save_passport_during_model_build_keeps_optional_grb(self):
+        prompt=('Разбери приложенный чертёж опоры и сохрани фактический паспорт. '
+                'По паспорту построй модель. Оставь её открытой для последующего сохранения.')
+        self.assertEqual(Task.plan_for(prompt,True),
+                         {'analysis','geometry','passport','build','verify'})
+        self.assertIn('save',Task.plan_for(
+            'Построй модель и сохрани фактический паспорт и модель.',True))
+
     def test_existing_sheet_update_keeps_the_appropriate_source(self):
         drawing=Task('Обнови тот же лист.')
         self.assertTrue(drawing.edits_drawing())
