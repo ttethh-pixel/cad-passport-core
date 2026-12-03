@@ -110,6 +110,6 @@ test('unreviewed U-sheet candidate retains typed references and validates parame
     await assert.rejects(previewWorkflowCandidate(candidate.name,{...args,k_factor:2},root),/range/);
     await assert.rejects(loadWorkflow(candidate.name,args,root),/WORKFLOW_NOT_VERIFIED/);
   } finally {
-    await rm(root,{recursive:true,force:true});
+    await rm(root,{recursive:true,force:true,maxRetries:3,retryDelay:50});
   }
 });

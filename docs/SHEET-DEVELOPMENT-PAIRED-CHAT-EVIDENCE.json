@@ -1,0 +1,148 @@
+{
+  "scope": "Контрольный сценарий 24. Развёртка готовой гнутой детали в штатном API-чате.",
+  "source_package_commit": "cf1abff887d76794f9cdf2b86cf8ecfaae503959",
+  "routing_patch_commit": "258f88cae0d5778d5d561bb8ced02df4d6d75145",
+  "t_flex_version": "17.1.33.0",
+  "bridge_sha256": "07aa3c9c6c6339179ef101886a299a2b23fc9a1c5e99414565a2eeecdd53834f",
+  "provider": "Ollama",
+  "model": "qwen2.5-coder:latest",
+  "model_digest": "2b0496514337a3d5901f1d253d01726c890b721e891335a56d6e08cedf3e2cb0",
+  "ollama_version": "0.7.1",
+  "context_tokens": 4096,
+  "baseline": {
+    "outcome": "failed",
+    "codemode_calls": 0,
+    "stepwise_calls": 0,
+    "observed": "Модель сослалась на отсутствующий рецепт. Развёртка не создана."
+  },
+  "artifact_directory": "test-artifacts/sheet-pair-20261204",
+  "source_proof_sha256": "e8ec7f420c392717d62134a1195722732893954e92d9c5e0623ce4bd9fef05b2",
+  "runs": [
+    {
+      "mode": "MCP",
+      "outcome": "stepwise_completed",
+      "route": "sheet_development_stepwise",
+      "chat_instance": "16988-639319295634893520",
+      "reopen_instance": "3904-639319296143557696",
+      "source_sha256": "460d1845a1cc9c522fedfdf214a2c3c57c34a13f9f2586a809ff4aa7f0f7dd76",
+      "prompt_sha256": "c16458a26b302bfa9ff9b27ab890ee2503a0f3f4a4661738092f7be94031e4d6",
+      "output_sha256": "b17d12eefcc3ef4446e7548ec9279db959fde6931d7a2fcdd800650efa23b5b1",
+      "chat_report_sha256": "de59af0df0b219dc452523cb7bcf5596fb13cd6fa3f3435937645735dee215f7",
+      "reopen_report_sha256": "fd542eff68aaf8454bcbbdc7debc4edc7c4fb83540dfb06532a449a6cdc0bc27",
+      "measurement_report_sha256": "14d0726df88e6f55aea4b182e8fedadae689d770de4096bb4dd6b93b09797384",
+      "events_sha256": "cb4490cfe34deb28931a9aaa0d0b021b8c8a5822c36f3f82850fc13127bbfb6e",
+      "native_journal_sha256": "8afda0f431845a665a47af0fc113f2cceba1246376acb59e07e3d7c2632c201d",
+      "successful_construction_calls": {
+        "codemode": 0,
+        "stepwise": 3
+      },
+      "metrics": {
+        "model_requests": 6,
+        "provider_wall_s": 3.6616442000085954,
+        "input_tokens": 1219,
+        "output_tokens": 227,
+        "time_to_save_s": 4.062999999994645,
+        "cad_tool_wall_s": 0.37599999996018596,
+        "cad_native_mutation_s": 0.3
+      },
+      "geometry": {
+        "flat_size_mm": [
+          84.16819089933337,
+          60.000209390650355,
+          1.50020939065073
+        ],
+        "flat_volume_mm3": 7516.227803685194,
+        "flat_holes": [
+          {
+            "diameter_mm": 5.000000000000004,
+            "center_mm": [
+              34.08407044966673,
+              15,
+              0.9
+            ]
+          },
+          {
+            "diameter_mm": 5.000000000000004,
+            "center_mm": [
+              34.08407044966673,
+              45,
+              0.9
+            ]
+          }
+        ],
+        "folded_size_mm": [
+          40,
+          60,
+          25.000000000000007
+        ],
+        "bend_radii_mm": [
+          2,
+          2
+        ]
+      }
+    },
+    {
+      "mode": "Codemode",
+      "outcome": "fallback_completed",
+      "route": "sheet_development_fallback",
+      "chat_instance": "25936-639319295288357967",
+      "reopen_instance": "26320-639319296033078563",
+      "source_sha256": "460d1845a1cc9c522fedfdf214a2c3c57c34a13f9f2586a809ff4aa7f0f7dd76",
+      "prompt_sha256": "c16458a26b302bfa9ff9b27ab890ee2503a0f3f4a4661738092f7be94031e4d6",
+      "output_sha256": "767bbe754d771119b838d16df1b2d47cf0653bee76f03b01fe7afd0f62f31f6e",
+      "chat_report_sha256": "bc2be39e456f21040e7640226d73bcc8841739c1746248957e798d7356de579f",
+      "reopen_report_sha256": "651d7ae67f48190fc6b5175ac11a3ac36a563321fa5fe5cd326666383f6bd022",
+      "measurement_report_sha256": "d0bb4666598155de7ffeea9fa5a5bf350d42b801d09cfd998da5e63b62ad3daf",
+      "events_sha256": "45f73d3b1c4372137375a543b3b9bfed73e318a9d7766f854650a4b0ed571864",
+      "native_journal_sha256": "eedcd5e8833815b1c5b6183353fcab7ee331840be0d2ba151ada8ac2ff5bc9ee",
+      "successful_construction_calls": {
+        "codemode": 0,
+        "stepwise": 3
+      },
+      "metrics": {
+        "model_requests": 4,
+        "provider_wall_s": 2.626971199992113,
+        "input_tokens": 794,
+        "output_tokens": 147,
+        "time_to_save_s": 3.0469999999913853,
+        "cad_tool_wall_s": 0.34599999999045394,
+        "cad_native_mutation_s": 0.311
+      },
+      "geometry": {
+        "flat_size_mm": [
+          84.16819089933337,
+          60.000209390650355,
+          1.50020939065073
+        ],
+        "flat_volume_mm3": 7516.227803685195,
+        "flat_holes": [
+          {
+            "diameter_mm": 5.000000000000004,
+            "center_mm": [
+              34.08407044966673,
+              15,
+              0.9
+            ]
+          },
+          {
+            "diameter_mm": 5.000000000000004,
+            "center_mm": [
+              34.08407044966673,
+              45,
+              0.9
+            ]
+          }
+        ],
+        "folded_size_mm": [
+          40,
+          60,
+          25.000000000000007
+        ],
+        "bend_radii_mm": [
+          2,
+          2
+        ]
+      }
+    }
+  ]
+}
