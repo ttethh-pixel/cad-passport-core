@@ -378,5 +378,105 @@
     "edited_grb_saved": false,
     "original_grb_sha256_unchanged": true,
     "test_process_closed": true
+  },
+  "codemode_chat_end_to_end": {
+    "status": "geometry_and_associativity_passed_layout_needs_correction",
+    "model": "gpt-6.1-terra",
+    "source_sha256": "167229616d34c92a5bbaefbc0fd84db6065ca93937c58b4a8cd92e9bce123fbb",
+    "build_route": "stepwise_fallback",
+    "drawing_tool": "tflex_codemode_drawing",
+    "build_task_id": "970bae32038c4f5ca9bd35aaa6f79934",
+    "edit_task_id": "4f3cee2cbd1841a799a41eb12bc04722",
+    "document_id": "29de2c41-3f59-46c7-9ea2-3086c6fe2142",
+    "passport_revision": 3,
+    "build": {
+      "artifact_sha256": "8d6ee630f8e3e5cac90b4bb8d9f23975ba0b2afc14d538885ea93e089d480192",
+      "criteria": {
+        "bounds": true,
+        "base_end_notches": true,
+        "two_ribs": true,
+        "slot": true,
+        "through_bore": true,
+        "counterbore": true,
+        "tower": true,
+        "volume": true
+      }
+    },
+    "edited": {
+      "artifact_sha256": "aa8e1d12d63ca9cc6c24dd1a7e74ae3c37a8a4c2cfb7c1998f81e2b7eaed75e4",
+      "preview_sha256": "24448d38d1af478f06c695e54021f41c92ad9b6e226fe9973ee8b34311c8cbfb",
+      "volume_mm3": 370745.3892156814,
+      "verification": {
+        "bounds": true,
+        "base_end_notches": true,
+        "two_ribs": true,
+        "slot": true,
+        "through_bore": true,
+        "counterbore": true,
+        "tower": true,
+        "volume": true,
+        "views": true,
+        "sections": true,
+        "section_contours": true,
+        "dimension_anchors": true,
+        "sheet_preview": true
+      },
+      "views": 3,
+      "sections": 2,
+      "dimensions": 17,
+      "title_block_overlapping_values_mm": [
+        120
+      ],
+      "outside_frame_values_mm": [
+        100.0
+      ],
+      "remaining_rendered_nonlinear_overlaps": 0
+    },
+    "visible_preview_two_hatched_sections": true,
+    "test_processes_closed": true,
+    "metrics": {
+      "build": {
+        "task_s": 291.327,
+        "cad_tool_calls": 30,
+        "cad_tool_wall_s": 1.457,
+        "provider_requests": null
+      },
+      "edit": {
+        "task_s": 84.579,
+        "cad_tool_calls": 5,
+        "cad_tool_wall_s": 3.673,
+        "provider_requests": null
+      }
+    }
+  },
+  "annotation_keepout_control": {
+    "status": "title_block_and_frame_clear_on_native_control_sheet",
+    "scope": "Штатный пакет Codemode на контрольной опоре после изменения глубины. Проверка при повторном открытии GRB.",
+    "reopened": {
+      "artifact_sha256": "7d29452b3632f4e3128b6dc2b61d8bb32eb9e96d07ca839eb9b72ab401171892",
+      "preview_sha256": "78c51213f26951b18f8d5f82d14a0be1868a855f43c4df9cff38da1fd0acb72a",
+      "volume_mm3": 370745.3892156815,
+      "verification": {
+        "bounds": true,
+        "base_end_notches": true,
+        "two_ribs": true,
+        "slot": true,
+        "through_bore": true,
+        "counterbore": true,
+        "tower": true,
+        "volume": true,
+        "views": true,
+        "sections": true,
+        "section_contours": true,
+        "dimension_anchors": true,
+        "sheet_preview": true
+      },
+      "views": 3,
+      "sections": 2,
+      "dimensions": 17,
+      "title_block_overlapping_values_mm": [],
+      "outside_frame_values_mm": [],
+      "remaining_rendered_nonlinear_overlaps": 2
+    }
   }
 }

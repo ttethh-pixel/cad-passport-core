@@ -54,7 +54,7 @@ function sharedDatum(head,line,ownParts){
 
 function conflicts(first,second){
   return first.flatMap(a=>second.flatMap(b=>{
-    const relevant=b.type==='centerline'?a.type==='text':critical(a)||critical(b);
+    const relevant=b.type==='keepout'||(b.type==='centerline'?a.type==='text':critical(a)||critical(b));
     return relevant&&contacts(a,b)&&!sharedDatum(a,b,first)&&!sharedDatum(b,a,second)?
       [[a.type,b.type]]:[];
   }));
@@ -171,7 +171,7 @@ function pitchStepGeometry(args,view,origin){
     ...angles.slice(1).map((angle,i)=>stroke('dimension',point(angles[i]),point(angle)))];
 }
 
-function candidates(kind,args){
+function candidates(kind,args,refineClearance){
   const options=[args];
   if(kind==='end_leader'){
     for(const distance of [7,14,21,28]){
@@ -189,6 +189,14 @@ function candidates(kind,args){
       const sign=Math.sign(offset)||1;
       options.push({...args,offset_mm:offset+sign*distance});
       if(distance<Math.abs(offset)-3)options.push({...args,offset_mm:offset-sign*distance});
+    }
+    if(refineClearance){
+      const seen=new Set(options.map(option=>option.offset_mm));
+      const sign=Math.sign(offset)||1;
+      for(let distance=1;distance<=42&&distance<Math.abs(offset)-3;distance++){
+        const nearer=offset-sign*distance;
+        if(!seen.has(nearer))options.push({...args,offset_mm:nearer});
+      }
     }
   }
   return options;
@@ -260,7 +268,7 @@ export function placeDrawingAnnotations(steps,layout,creation){
   const title=layout.title_block_bounds_candidate?.bounds_mm;
   if(title?.length===4){
     const [x,y,r,t]=title;
-    obstacles.push({id:'title-block',parts:[{type:'reserved',points:[[x,y],[r,y],[r,t],[x,t]]}]});
+    obstacles.push({id:'title-block',parts:[{type:'keepout',points:[[x,y],[r,y],[r,t],[x,t]]}]});
   }
   for(const [index,{args:{view,pitch_circle:circle}}] of steps.entries()){
     if(!circle?.show_centerline||!origin[view])continue;
@@ -283,9 +291,13 @@ export function placeDrawingAnnotations(steps,layout,creation){
     }
     const modelView=modelSpaceView(source);
     const geometryKind=kind==='pitch_circle'?'end_diameter':kind;
-    const variants=candidates(geometryKind,args).flatMap(candidate=>{
-      const parts=geometryKind.startsWith('end_')?curvedGeometry(geometryKind,candidate,origin[view],source.scale):
-        kind==='pitch_step'?pitchStepGeometry(candidate,modelView,origin[view]):linearGeometry(kind,candidate,modelView,origin[view]);
+    const geometry=candidate=>geometryKind.startsWith('end_')?curvedGeometry(geometryKind,candidate,origin[view],source.scale):
+      kind==='pitch_step'?pitchStepGeometry(candidate,modelView,origin[view]):linearGeometry(kind,candidate,modelView,origin[view]);
+    const original=geometry(args);
+    const keepout=obstacles.find(item=>item.id==='title-block');
+    const refineClearance=original&&keepout&&conflicts(original,keepout.parts).length>0;
+    const variants=candidates(geometryKind,args,refineClearance).flatMap(candidate=>{
+      const parts=candidate===args?original:geometry(candidate);
       return parts?[{id:index+1,parts,step:{...step,args:{view,[kind]:candidate}}}]:[];
     });
     if(!variants.length){
@@ -302,7 +314,8 @@ export function placeDrawingAnnotations(steps,layout,creation){
     let changed=false;
     for(const [index,group] of groups.entries()){
       const others=[...obstacles,...selected.filter((_,i)=>i!==index)];
-      const score=item=>report([item],others,frame).length;
+      const score=item=>report([item],others,frame).reduce((cost,conflict)=>
+        cost+(conflict.annotations.includes('title-block')||conflict.annotations.includes('frame')?100:1),0);
       const current=selected[index];
       let best=current,bestScore=score(current);
       if(bestScore===0)continue;

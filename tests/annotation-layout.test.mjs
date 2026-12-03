@@ -53,3 +53,16 @@ test('keeps shared extension datums that only touch the tips of arrows',()=>{
   assert.deepEqual(result.evidence.before,[]);
   assert.deepEqual(result.evidence.adjusted_operations,[]);
 });
+
+test('uses a narrow gap for an external dimension before its lines enter the title block',()=>{
+  const contours=[0,-17].map(y=>({line_in_projection_page_mm:{start:[-10,y],end:[10,y]}}));
+  const snapshot={...layout,title_block_bounds_candidate:{bounds_mm:[50,10,150,79.5]},
+    views:[{...layout.views[0],contours}]};
+  const source={id:'add_section_linear_dimension',args:{view:'base-view',section_linear:{
+    mid_x_mm:0,mid_y_mm:0,length_mm:20,direction:'horizontal',offset_mm:25,
+  }}};
+  const result=placeDrawingAnnotations([source],snapshot,creation);
+  assert.ok(result.evidence.before.some(conflict=>conflict.annotations.includes('title-block')));
+  assert.deepEqual(result.evidence.after,[]);
+  assert.deepEqual(result.steps[0].args.section_linear,{...source.args.section_linear,offset_mm:19});
+});
