@@ -45,5 +45,25 @@
       ],
       "volume_mm3": 367618.35112110875
     }
+  },
+  "edit": {
+    "status": "incomplete",
+    "original_document": {
+      "task_id": "3fc9b186edd442489b634a0122427ed7",
+      "same_document_id": "0982ad8a-faaf-46f6-923b-3836e99ff3f8",
+      "reached_operation": "test_resize_tower_slot",
+      "outcome": "stopped_while_waiting_for_approval"
+    },
+    "reopened_copy": {
+      "task_id": "75cd5fbcd1d646239e0996155bb64fd5",
+      "started_from_build_grb_sha256": "e0da5689389f0d7b62d5ae421b52e2df033e0a7ab2934c201aa8bae029c624a0",
+      "document_id": "ed7489dd-4909-441f-8f3b-746c321c1f6c",
+      "outcome": "no_edit_grb",
+      "details": [
+        "DRAWING_PAGE_NOT_FOUND",
+        "Диагностика скрытого резца не подтвердила дно паза после открытия GRB."
+      ]
+    },
+    "associative_drawing_verified": false
   }
 }
