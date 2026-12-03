@@ -125,5 +125,30 @@
         "cad_closed": true
       }
     ]
+  },
+  "preview_1982f93_revalidation": {
+    "release": "windows-setup-2026-12-03-1982f93",
+    "bridge_sha256": "d3f0ee279ddc8ca2fef9203fe278c81c0f95d4cb84c904c82d9a512fca226add",
+    "dependency_digest": "328a6e263fc9adbffff909f00e2eae4341c313734177c95a7006e511dbfef594",
+    "review": "pending",
+    "artifact_directory": "test-artifacts/plate-workflow-qualification-ef62be7c",
+    "runs": [
+      {
+        "run_id": "18872-639318623475875876",
+        "grb_sha256": "dfd0a3a42902cd6edff682dfd3dba45075889fb39ef7de5a1e615e38b655b723",
+        "review_evidence_sha256": "f3b957f938f0800559a5a97840cbffa16bde285bb10966152ca05f425285d10d",
+        "reopened_volume_mm3": 54139.64618415997,
+        "time_to_save_ms": 1280.8976000000002,
+        "cad_closed": true
+      },
+      {
+        "run_id": "23532-639318623536562695",
+        "grb_sha256": "410721f1c197a861d19efcaee09dd515b4b377827c20bb6d563873b84c49e050",
+        "review_evidence_sha256": "612ca8ea3502a052751f6db6421fb23ccaa668ca41c7baeccb9766583dbe5399",
+        "reopened_volume_mm3": 54139.646184159974,
+        "time_to_save_ms": 1243.2093,
+        "cad_closed": true
+      }
+    ]
   }
 }
