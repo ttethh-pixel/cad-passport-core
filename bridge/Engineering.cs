@@ -2325,7 +2325,7 @@ namespace TflexCodexBridge {
       var frameBounds=frame.ContainsKey("bounds_mm")?(double[])frame["bounds_mm"]:null;
       var titleBlockBounds=DrawingLayoutGeometry.NominalTitleBlock(frameBounds);
       var titleBlock=titleBlockBounds==null?D("status","unknown","reason","frame_bounds_unavailable"):
-        D("status","candidate_unverified","basis","nominal_stock_a3_title_block","bounds_mm",titleBlockBounds);
+        D("status","candidate_unverified","basis",frameBounds[2]<300?"nominal_stock_a4_title_block":"nominal_stock_a3_title_block","bounds_mm",titleBlockBounds);
       var views=projections.Select(view=>FlangeViewPlacement(view,sheetBounds,frameBounds,titleBlockBounds)).ToArray();
       if(includeContours)for(int i=0;i<views.Length;i++) {
         var view=projections[i];
@@ -2469,8 +2469,10 @@ namespace TflexCodexBridge {
       var frame=fragments[0];
       if(!DrawingFrameTemplate.IsStockFirstSheet(PhysicalFramePath(frame)))
         return D("status","unknown","reason","unrecognized_frame_template");
-      if(sheetBounds==null||Math.Abs(sheetBounds[0])>0.001||Math.Abs(sheetBounds[1])>0.001||
-         Math.Abs(sheetBounds[2]-420)>0.001||Math.Abs(sheetBounds[3]-297)>0.001)
+      if(sheetBounds==null||Math.Abs(sheetBounds[0])>0.001||Math.Abs(sheetBounds[1])>0.001||Math.Abs(sheetBounds[3]-297)>0.001)
+        return D("status","unknown","reason","unexpected_sheet_bounds");
+      bool a4=Math.Abs(sheetBounds[2]-210)<=0.001;
+      if(!a4&&Math.Abs(sheetBounds[2]-420)>0.001)
         return D("status","unknown","reason","unexpected_sheet_bounds");
       Dictionary<string,object> source;
       try{source=FrameDiagnostic(frame);}
@@ -2482,7 +2484,7 @@ namespace TflexCodexBridge {
       if(basis.Where((value,index)=>Double.IsNaN(value)||Double.IsInfinity(value)||Math.Abs(value-identity[index])>0.000001).Any())
         return D("status","unknown","reason","frame_transform_unconfirmed");
       // Same nominal margins as CheckDrawingViewPlacement; frame geometry has not been measured.
-      return D("status","candidate_unverified","basis","nominal_stock_a3_margins",
+      return D("status","candidate_unverified","basis",a4?"nominal_stock_a4_margins":"nominal_stock_a3_margins",
         "bounds_mm",new[]{sheetBounds[0]+20,sheetBounds[1]+5,sheetBounds[2]-5,sheetBounds[3]-5});
     }
     static void CheckFrameLabels(Dictionary<string,object> args,string sheetFormat) {

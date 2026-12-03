@@ -868,7 +868,8 @@ async function drawingBatch({operation_id,document_id,expected_revision,sheet_fo
             // For nested dimensions, bringing the inner label closer can clear the
             // outer extension line without putting either dimension on the other side.
             const retract=Math.max(0,Math.abs(original)-3);
-            for(const delta of [...(retract>=4?[-Math.min(6,retract),-retract]:[]),6,12,20]){
+            const candidates=new Set([...(retract>=4?[-Math.min(6,retract),-retract]:[]),6,12,20]);
+            for(const delta of candidates){
               const nextOffset=original+(Math.sign(original)||1)*delta;
               if(Math.abs(nextOffset)>200)continue;
               const observed=await move(nextOffset);
