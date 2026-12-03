@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {caseInputSha256, measureCadScenarioCoverage, sha256} from '../scripts/measure-cad-scenario-coverage.mjs';
+import {caseInputSha256, measureCadScenarioCoverage, measureNativeMutations, sha256} from '../scripts/measure-cad-scenario-coverage.mjs';
 
 // These deterministic records are synthetic and the production CLI rejects their sample kind.
 function fixture(taskCount = 100, checkpointCounts = [12]) {
@@ -98,8 +98,8 @@ test('paired 100-case checkpoints separate pure success, fallback, partial and u
 test('performance uses matched measurements from successful pure pairs only', () => {
   const data = fixture();
   const [code, step, secondCode, secondStep] = data.records;
-  code.evidence.metrics = {time_to_save_s: 2, input_tokens: 100, output_tokens: 20};
-  step.evidence.metrics = {time_to_save_s: 8, input_tokens: 200, output_tokens: 40};
+  code.evidence.metrics = {time_to_save_s: 2, cad_native_mutation_s: 0.8, input_tokens: 100, output_tokens: 20};
+  step.evidence.metrics = {time_to_save_s: 8, cad_native_mutation_s: 1.6, input_tokens: 200, output_tokens: 40};
   secondCode.evidence.metrics = {time_to_save_s: 6, input_tokens: null, output_tokens: 10};
   secondStep.evidence.metrics = {time_to_save_s: 10, input_tokens: 1000, output_tokens: 30};
   const fallback = data.records[160];
@@ -109,6 +109,8 @@ test('performance uses matched measurements from successful pure pairs only', ()
   assert.deepEqual(result.time_to_save_s, {pairs: 2, codemode_sum: 8, stepwise_sum: 18,
     codemode_mean: 4, stepwise_mean: 9, stepwise_over_codemode: 2.25, reduction_fraction: 1 - 8 / 18});
   assert.equal(result.model_requests.pairs, 80);
+  assert.equal(result.cad_native_mutation_s.pairs, 1);
+  assert.equal(result.cad_native_mutation_s.stepwise_over_codemode, 2);
   assert.equal(result.total_tokens.pairs, 1);
   assert.equal(result.total_tokens.reduction_fraction, 0.5);
   assert.equal(result.input_tokens.pairs, 1);
@@ -163,4 +165,27 @@ test('duplicate records, changed inputs and unchecked claimed successes fail val
   const unsaved = fixture(1);
   delete unsaved.records[0].evidence.reopened_verification_sha256;
   assert.throws(unsaved.measure, /reopened_verification_sha256/);
+});
+
+test('native mutation time uses final UUID records and remains unknown for unfinished work', () => {
+  const instance_id = '8-123456';
+  const first = '00000000-0000-4000-8000-000000000001';
+  const second = '00000000-0000-4000-8000-000000000002';
+  const initial = {operation_id: first, id: 'create_block', instance_id, status: 'running', time: '2026-12-03T01:00:00.1000000Z'};
+  const finished = {...initial, status: 'succeeded', finished: '2026-12-03T01:00:00.3500000Z'};
+  const other = {...initial, operation_id: second, id: 'save_document', time: '2026-12-03T01:00:03.0000000Z'};
+  const saved = {...other, status: 'succeeded', finished: '2026-12-03T01:00:03.0500000Z'};
+  const journal = (...rows) => Buffer.from(rows.map(row => JSON.stringify(row)).join('\n'));
+  const ids = {instance_id, operation_ids: [first, second]};
+  const complete = journal(initial, initial, finished, other, saved);
+  const result = measureNativeMutations(complete, ids);
+  assert.equal(result.cad_native_mutation_s, 0.3);
+  assert.equal(result.native_journal_sha256, sha256(complete));
+  assert.equal(measureNativeMutations(journal(initial, finished, other), ids).cad_native_mutation_s, null);
+  assert.equal(measureNativeMutations(journal(initial, finished), ids).operations[1].status, 'missing');
+  assert.throws(() => measureNativeMutations(journal(initial, finished, {...saved, instance_id: '9-123456'}), ids),
+    /different CAD instance/);
+  assert.throws(() => measureNativeMutations(journal(initial, finished, {...finished, finished: initial.time}), ids),
+    /Conflicting native journal rows/);
+  assert.throws(() => measureNativeMutations(complete, {...ids, operation_ids: [first, first]}), /Duplicate native/);
 });

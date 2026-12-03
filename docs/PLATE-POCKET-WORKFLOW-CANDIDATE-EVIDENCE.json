@@ -139,6 +139,8 @@
         "review_evidence_sha256": "f3b957f938f0800559a5a97840cbffa16bde285bb10966152ca05f425285d10d",
         "reopened_volume_mm3": 54139.64618415997,
         "time_to_save_ms": 1280.8976000000002,
+      "cad_native_mutation_s": 0.896,
+      "native_journal_sha256": "7099e75c57d613c896bdaf5aa95d44b8cbd23518bd473a98a214f283461fd33d",
         "cad_closed": true
       },
       {
@@ -147,6 +149,8 @@
         "review_evidence_sha256": "612ca8ea3502a052751f6db6421fb23ccaa668ca41c7baeccb9766583dbe5399",
         "reopened_volume_mm3": 54139.646184159974,
         "time_to_save_ms": 1243.2093,
+      "cad_native_mutation_s": 0.888,
+      "native_journal_sha256": "152aef8ff668982497f651db0512eb9a215c0d7765673c826bff50aefa7a52bb",
         "cad_closed": true
       }
     ]

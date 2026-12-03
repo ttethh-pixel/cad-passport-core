@@ -9,11 +9,51 @@ const modes = ['codemode', 'stepwise'];
 const outcomes = ['codemode_completed', 'fallback_completed', 'stepwise_completed',
   'partial', 'failed', 'blocked', 'outcome_unknown', 'unsupported_input'];
 const completed = new Set(outcomes.slice(0, 3));
-const timingMetrics = ['time_to_save_s', 'provider_wall_s', 'cad_tool_wall_s'];
+const timingMetrics = ['time_to_save_s', 'provider_wall_s', 'cad_tool_wall_s', 'cad_native_mutation_s'];
 const tokenMetrics = ['input_tokens', 'output_tokens'];
 const pairedMetrics = ['model_requests', ...timingMetrics, ...tokenMetrics, 'total_tokens'];
 
 export const sha256 = bytes => createHash('sha256').update(bytes).digest('hex');
+
+const mutationOutcomes = new Set(['succeeded', 'failed', 'verification_failed', 'committed_unverified']);
+
+export function measureNativeMutations(journal, {instance_id: instance, operation_ids: ids}) {
+  requireValue(typeof instance === 'string' && /^\d+-\d+$/.test(instance), 'Invalid CAD instance ID');
+  requireArray(ids, 'Native operation IDs');
+  requireValue(ids.length > 0 && ids.every(id => typeof id === 'string' &&
+    /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(id)), 'Invalid native operation UUID');
+  const selected = new Set(ids);
+  requireValue(selected.size === ids.length, 'Duplicate native operation UUID');
+  const seen = new Map();
+  for (const line of journal.toString('utf8').replace(/^\uFEFF/, '').split(/\r?\n/)) {
+    if (!line.trim()) continue;
+    const row = JSON.parse(line);
+    requireObject(row, 'Native journal row');
+    requireValue(row.instance_id === instance, 'Native journal contains a different CAD instance');
+    const id = row.operation_id;
+    if (!selected.has(id)) continue;
+    const previous = seen.get(id);
+    requireValue(!previous || (row.id === previous.id && row.time === previous.time &&
+      (!mutationOutcomes.has(previous.status) ||
+        (row.status === previous.status && row.finished === previous.finished))),
+    'Conflicting native journal rows for ' + id);
+    seen.set(id, row);
+  }
+  const operations = ids.map(operation_id => {
+    const row = seen.get(operation_id);
+    if (!row) return {operation_id, status: 'missing', duration_s: null};
+    if (!mutationOutcomes.has(row.status)) return {operation_id, id: row.id, status: row.status, duration_s: null};
+    const start = Date.parse(row.time);
+    const finish = Date.parse(row.finished);
+    requireValue(Number.isFinite(start) && Number.isFinite(finish) && finish >= start,
+      'Invalid native timestamps for ' + operation_id);
+    return {operation_id, id: row.id, status: row.status, duration_s: (finish - start) / 1000};
+  });
+  const complete = operations.every(operation => operation.duration_s !== null);
+  return {instance_id: instance, native_journal_sha256: sha256(journal),
+    cad_native_mutation_s: complete ? operations.reduce((sum, operation) => sum + operation.duration_s, 0) : null,
+    operations};
+}
 
 function requireValue(condition, message) {
   if (!condition) throw Error(message);
@@ -335,6 +375,14 @@ export function measureCadScenarioCoverage(manifestBytes, expectedSha, runs, {al
 }
 
 async function main(args) {
+  if (args[0] === '--native-time') {
+    requireValue(args.length === 3, 'Usage: node scripts/measure-cad-scenario-coverage.mjs --native-time JOURNAL SELECTION');
+    const [journal, selectionBytes] = await Promise.all([readFile(args[1]), readFile(args[2])]);
+    const selection = JSON.parse(selectionBytes.toString('utf8').replace(/^\uFEFF/, ''));
+    requireObject(selection, 'Native journal selection');
+    console.log(JSON.stringify(measureNativeMutations(journal, selection), null, 2));
+    return;
+  }
   requireValue(args.length === 3, 'Usage: node scripts/measure-cad-scenario-coverage.mjs MANIFEST SHA256 RUNS');
   const [manifestPath, hash, runsPath] = args;
   const [manifest, runBytes] = await Promise.all([readFile(manifestPath), readFile(runsPath)]);
