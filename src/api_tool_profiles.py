@@ -40,7 +40,7 @@ SLOT_EDIT_DEFINITION = {
     'type': 'function',
     'function': {
         'name': SLOT_EDIT_TOOL,
-        'description': 'Задать новую глубину верхнего паза и обновить существующий лист.',
+        'description': 'Задать новую глубину верхнего паза.',
         'parameters': {'type': 'object', 'additionalProperties': False,
                        'properties': {'depth_mm': {'type': 'number', 'exclusiveMinimum': 0}},
                        'required': ['depth_mm']},
@@ -49,8 +49,10 @@ SLOT_EDIT_DEFINITION = {
 SLOT_EDIT_REQUEST = re.compile(
     r'\s*(?P<verb>измени|уменьши|увеличь) глубину (?:(?:верхнего|поперечного) )?паза(?: на стойке)?'
     r' до (?P<depth>\d+(?:[.,]\d+)?)\s*мм'
-    r'\s*,?\s+и\s+(?:обнови|перестрой|пересчитай) '
-    r'(?:(?:тот|этот) же |существующий |текущий )?(?:лист|черт[её]ж)[.!]?\s*', re.I,
+    r'(?P<sheet>\s*,?\s+и\s+(?:обнови|перестрой|пересчитай) '
+    r'(?:(?:тот|этот) же |существующий |текущий )?(?:лист|черт[её]ж))?'
+    r'(?:[.!]?\s+(?:и\s+)?сохрани(?: результат)?\s+в\s+[«"](?P<path>[^»"\r\n]+\.grb)[»"])?'
+    r'[.!]?\s*', re.I,
 )
 
 

@@ -397,8 +397,12 @@ class ApiAgent:
         if not requested or self.settings.get('mcp_mode') != 'Codemode' or os.environ.get('TFLEX_RESEARCH_MODE') != '1':
             return None
         depth = float(requested['depth'].replace(',', '.'))
+        sheet = requested['sheet'] is not None
+        output = Path(requested['path']) if requested['path'] else None
         if not 0 < depth < float('inf') or cancelled.is_set():
             return None
+        if output is not None and (not output.is_absolute() or not output.parent.is_dir() or output.exists()):
+            raise RuntimeError('Укажите путь нового GRB в существующей папке.')
 
         def call(name, args):
             return self.mcp.call('tools/call', {'name': name, 'arguments': args})
@@ -407,8 +411,8 @@ class ApiAgent:
         context = context_result.get('structuredContent') or {}
         candidate = context.get('tower_slot_research_editing') or {}
         document = context.get('document') or {}
-        if (context_result.get('isError') or context.get('status') != 'succeeded'
-                or not candidate.get('update_existing_drawing')):
+        if (context_result.get('isError') or context.get('status') != 'succeeded' or not candidate
+                or bool(candidate.get('update_existing_drawing')) != sheet):
             return None
         floor = candidate.get('floor_z_mm')
         if type(floor) not in (int, float) or not math.isfinite(floor):
@@ -422,7 +426,7 @@ class ApiAgent:
                 return None
             floor = minimum[2]
 
-        if requested['verb'].casefold() != 'измени':
+        if not sheet or requested['verb'].casefold() != 'измени':
             top = candidate.get('top_z_mm')
             if type(top) not in (int, float) or not math.isfinite(top):
                 model_result = call('tflex_measure', {})
@@ -436,10 +440,11 @@ class ApiAgent:
                 top = maximum[2]
             current_depth = top - floor
             shrinking = requested['verb'].casefold() == 'уменьши'
-            if (depth >= current_depth if shrinking else depth <= current_depth):
+            if requested['verb'].casefold() != 'измени' and (depth >= current_depth if shrinking else depth <= current_depth):
                 raise RuntimeError(f'Сейчас глубина паза {current_depth:g} мм. Новая глубина противоречит направлению правки.')
 
-        messages = [{'role': 'system', 'content': SLOT_EDIT_SYSTEM}, {'role': 'user', 'content': prompt}]
+        depth_request=f'{requested["verb"]} глубину паза до {requested["depth"]} мм.'
+        messages = [{'role': 'system', 'content': SLOT_EDIT_SYSTEM}, {'role': 'user', 'content': depth_request}]
         for _ in range(2):
             item_id, message = self.request_completion(messages, [SLOT_EDIT_DEFINITION], cancelled)
             calls = message.get('tool_calls') or []
@@ -460,13 +465,14 @@ class ApiAgent:
         request = {'id': SLOT_EDIT_ID, 'operation_id': str(uuid4()),
                    'document_id': document['document_id'], 'expected_revision': document['revision'],
                    'args': {'target_ref': candidate['target_ref'], 'tool_ref': candidate['tool_ref'],
-                            'expected_floor_z_mm': floor, 'depth_mm': depth, 'update_existing_drawing': True}}
+                            'expected_floor_z_mm': floor, 'depth_mm': depth, 'update_existing_drawing': sheet}}
         if candidate.get('input_grb_sha256'):
             request['args']['input_grb_sha256'] = candidate['input_grb_sha256']
         if not self.approve('tflex_run', request) or cancelled.is_set():
             raise RuntimeError('Правка паза остановлена до вызова CAD.')
 
-        identifier, label = request['operation_id'], 'Изменяю глубину паза и обновляю существующий лист'
+        identifier = request['operation_id']
+        label = 'Изменяю глубину паза и обновляю существующий лист' if sheet else 'Изменяю глубину паза'
         technical = {'tool': 'tflex_run', 'arguments': safe(request)}
         self.emit(event('stage_started', operation_id=identifier, text=label, technical=technical))
         try:
@@ -475,16 +481,61 @@ class ApiAgent:
             self.emit(event('stage_completed', operation_id=identifier, text=label, success=False, technical=technical))
             raise RuntimeError('Исход правки неизвестен. Проверьте UUID '+identifier+' в журнале MCP.') from None
         data = result.get('structuredContent') or {}
-        evidence = data.get('tower_slot_drawing_evidence') or {}
+        drawing = data.get('tower_slot_drawing_evidence') or {}
+        geometry = data.get('tower_slot_evidence') or {}
         def matches_depth(value):
             return type(value) in (int, float) and math.isclose(value, depth, rel_tol=0, abs_tol=.002)
-        ok = (not result.get('isError') and data.get('status') == 'succeeded'
-              and evidence.get('after_commit_verified') is True and matches_depth(evidence.get('depth_mm')))
+        if sheet:
+            confirmed = drawing.get('after_commit_verified') is True and matches_depth(drawing.get('depth_mm'))
+        else:
+            after = geometry.get('after') or {}
+            level = after.get('floor_z_mm')
+            confirmed = (geometry.get('verified') is True and geometry.get('verified_before_commit') is True
+                         and type(level) in (int,float) and matches_depth(top-level)
+                         and after.get('floor_faces') == 2)
+        ok = not result.get('isError') and data.get('status') == 'succeeded' and confirmed
         self.emit(event('stage_completed', operation_id=identifier, text=label, success=ok,
-                        technical={**technical, 'status': data.get('status'),
-                                   'error': safe(tool_failure(result)) if not ok else None}))
+                        technical={**technical, 'status':data.get('status'),
+                                   'error':safe(tool_failure(result)) if not ok else None}))
         if not ok:
-            raise RuntimeError(str(tool_failure(result) or 'Мост не подтвердил правку и привязки.')+' UUID '+identifier+'.')
+            raise RuntimeError(str(tool_failure(result) or 'Мост не подтвердил правку паза.')+' UUID '+identifier+'.')
+        route = 'tower_slot_with_drawing' if sheet else 'tower_slot_geometry'
+        metrics = getattr(self.mcp,'task_metrics',None)
+        if isinstance(metrics,dict):
+            metrics['execution_route'] = route
+        verified_document = dict(self.mcp.document or {})
+        invoke = self.build_invoker(cancelled,route)
+        summary = f'Глубина паза {depth:g} мм.'
+        if sheet:
+            self.verify_slot_drawing(call,drawing,document['document_id'],matches_depth,identifier)
+            summary += (f' Обновлён тот же лист, сохранены виды ({drawing["view_count"]}) '
+                        f'и привязки размеров ({drawing["dimension_count"]}).')
+        else:
+            readback = invoke('tflex_measure', {})
+            measured = readback.get('measurement') or {}
+            expected, volume = after.get('volume_mm3'), measured.get('volume_mm3')
+            if ((readback.get('context') or {}).get('document') != verified_document or
+                    measured.get('valid') is not True or measured.get('body_count') != 1 or
+                    type(expected) not in (int,float) or expected <= 0 or type(volume) not in (int,float) or
+                    not math.isclose(volume,expected,rel_tol=0,abs_tol=.02)):
+                raise RuntimeError('Правка применена, но повторный обмер не подтвердил модель. UUID '+identifier+'.')
+            summary += f' Два участка дна подтверждены на Z={level:g} мм.'
+        if output is not None:
+            current = self.mcp.document or {}
+            if output.exists() or current != verified_document or current.get('document_id') != document['document_id']:
+                raise RuntimeError('Правка выполнена. Для сохранения выберите новый GRB в том же документе.')
+            saved=invoke('tflex_run',{'id':'save_document','args':{'path':str(output)},'operation_id':str(uuid4()),
+                                       'document_id':current['document_id'],'expected_revision':current['revision']})
+            if not output.is_file() or (saved.get('context',{}).get('document') or {}).get('document_id')!=document['document_id']:
+                raise RuntimeError('Мост не подтвердил путь сохранённого GRB.')
+            summary += f' Сохранено в «{output}».'
+        self.messages.append({'role': 'assistant', 'content': summary})
+        self.log('Модель', summary)
+        self.emit(event('message_completed', item_id=item_id, text=summary))
+        return item_id, summary
+
+    def verify_slot_drawing(self,call,evidence,document_id,matches_depth,identifier):
+        from progress import event
         review_tool = 'tflex_inspect_flange_dimension_layout'
         review_id, review_label = str(uuid4()), 'Проверяю размер паза и привязки на листе'
         self.emit(event('stage_started', operation_id=review_id, text=review_label, technical={'tool': review_tool}))
@@ -495,7 +546,7 @@ class ApiAgent:
             slot = next((item for item in dimensions if item['object_id'] == evidence['depth_dimension_id']), {})
             ink = layout.get('rendered_annotation_ink') or {}
             verified = (not inspection.get('isError') and layout.get('status') == 'succeeded'
-                        and layout.get('document_id') == document['document_id']
+                        and layout.get('document_id') == document_id
                         and layout.get('revision_read_end') == (self.mcp.document or {}).get('revision')
                         and layout.get('page_name') == evidence['page_name']
                         and len(layout.get('views', [])) == evidence['view_count']
@@ -509,12 +560,6 @@ class ApiAgent:
         if not verified:
             raise RuntimeError('Правка применена, но итоговый лист не подтверждён. Проверьте UUID '+identifier+'.')
 
-        summary = (f'Глубина паза {depth:g} мм. Обновлён тот же лист, сохранены '
-                   f'виды ({evidence["view_count"]}) и привязки размеров ({evidence["dimension_count"]}).')
-        self.messages.append({'role': 'assistant', 'content': summary})
-        self.log('Модель', summary)
-        self.emit(event('message_completed', item_id=item_id, text=summary))
-        return item_id, summary
 
     def run(self, prompt, images, cancelled, *, source_images=None, plate_prompt=None):
         from progress import PASSPORT_SAVE, event, stage_label, safe, tool_failure

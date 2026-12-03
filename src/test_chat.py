@@ -79,6 +79,62 @@ class CompactSlotEditTests(unittest.TestCase):
             _, summary = agent.try_slot_edit('Увеличь глубину паза до 27 мм и обнови лист.', threading.Event())
         self.assertIn('27 мм',summary)
 
+    def test_sheetless_edit_saves_explicit_new_grb_after_native_measurement(self):
+        from backend import ApiAgent
+        from unittest.mock import Mock, patch
+
+        before = {'document_id':'part', 'revision':4}
+        after = {**before,'revision':5}
+        ref = {**before,'kind':'operation'}
+        candidate = {'target_ref':{**ref,'id':10}, 'tool_ref':{**ref,'id':11},
+                     'floor_z_mm':70, 'top_z_mm':100, 'update_existing_drawing':False,
+                     'input_grb_sha256':'f'*64}
+        with tempfile.TemporaryDirectory() as folder:
+            target = Path(folder) / 'edited.grb'
+            mcp = Mock(application_id='test-instance', mode_instructions='', document=before, task_metrics={})
+            trace = []
+            def call(method, params):
+                self.assertEqual(method,'tools/call')
+                name,args = params['name'], params['arguments']
+                trace.append(args.get('id',name))
+                if name == 'tflex_get_context':
+                    data={'document':before,'tower_slot_research_editing':candidate}
+                elif args.get('id')=='test_resize_tower_slot':
+                    self.assertEqual(args['expected_revision'],4)
+                    self.assertFalse(args['args']['update_existing_drawing'])
+                    self.assertEqual(args['args']['input_grb_sha256'],'f'*64)
+                    self.assertFalse(target.exists())
+                    mcp.document=after
+                    data={'tower_slot_evidence':{'verified':True,'verified_before_commit':True,
+                          'after':{'floor_faces':2,'floor_z_mm':75,'volume_mm3':370745.3892}}}
+                elif name == 'tflex_measure':
+                    data={'context':{'document':after},
+                          'measurement':{'valid':True,'body_count':1,'volume_mm3':370745.3892}}
+                elif args.get('id')=='save_document':
+                    self.assertEqual(args['expected_revision'],5)
+                    self.assertEqual(args['args']['path'],str(target))
+                    target.write_bytes(b'test')
+                    data={'context':{'document':after}}
+                else:
+                    self.fail(f'Unexpected tool {name}')
+                return {'structuredContent':{'status':'succeeded',**data}}
+            mcp.call.side_effect=call
+            agent=ApiAgent({'url':'http://127.0.0.1:11434/v1','model':'qwen2.5-coder','mcp_mode':'Codemode'},
+                           Mock(return_value=True),Mock(),mcp=mcp)
+            agent.request_completion=Mock(return_value=('api-1',{'tool_calls':[
+                {'id':'slot','function':{'name':'edit_tower_slot_depth','arguments':'{"depth_mm":25}'}}]}))
+            prompt=f'Уменьши глубину паза до 25 мм. Сохрани в «{target}».'
+            with patch.dict(os.environ,{'TFLEX_RESEARCH_MODE':'1'}):
+                _, summary=agent.try_slot_edit(prompt,threading.Event())
+                self.assertIn('Z=75', summary)
+                self.assertIn(str(target), summary)
+                with self.assertRaisesRegex(RuntimeError,'нового GRB'):
+                    agent.try_slot_edit(prompt,threading.Event())
+            self.assertEqual(trace,['tflex_get_context','test_resize_tower_slot','tflex_measure','save_document'])
+            self.assertEqual(mcp.task_metrics['execution_route'],'tower_slot_geometry')
+            agent.request_completion.assert_called_once()
+            self.assertNotIn(str(target),str(agent.request_completion.call_args.args[0]))
+
     def test_rejects_model_depth_different_from_the_requested_absolute_depth(self):
         from backend import ApiAgent
         from unittest.mock import Mock, patch
