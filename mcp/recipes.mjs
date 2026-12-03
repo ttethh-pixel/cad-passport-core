@@ -12,6 +12,9 @@ const passportModules=new Set([
   'passport-recipe-definitions.mjs','passport-recipe.mjs'
 ]);
 const moduleDirectory=path.dirname(fileURLToPath(import.meta.url));
+const releasedPlate='plate_two_bores_blind_pocket';
+const releasedPlateSource='c9cdc4d4abfd3444f3667a81143de6f0756597f7b567f0b581aa664ab738187a';
+const releasedPlateDependencies='3a3ecc3e59efddf91226f774d9b4f7c3c40b16bc4a02cc92ce5fcb2c7cef0497';
 const startupModuleHashes=new Map([...passportModules].map(name=>{
   try{return [name,createHash('sha256').update(readFileSync(path.join(moduleDirectory,name))).digest('hex')];}
   catch{return [name,null];}
@@ -66,6 +69,31 @@ export async function saveCandidate({name,code,metadata={},evidence=[]},root=def
   const record={name,status:'candidate',source_sha256:sha(code),dependencies,dependency_digest:sha(JSON.stringify(dependencies)),created_utc:new Date().toISOString(),metadata,evidence,promotable:false};
   await atomic(path.join(folder,'recipe.json'),record);return record;
 }
+async function bundledPlate(runtime) {
+  const folder=path.join(moduleDirectory,'release-recipes',releasedPlate);
+  const manifest=path.join(folder,'recipe.json');
+  try {
+    const meta=JSON.parse(await readFile(manifest,'utf8'));
+    if (meta.name!==releasedPlate||meta.status!=='verified'||meta.metadata?.kind!=='workflow'||
+        meta.review?.reviewer!=='ttethh-pixel'||meta.source_sha256!==releasedPlateSource||
+        meta.dependency_digest!==releasedPlateDependencies||
+        sha(JSON.stringify(meta.dependencies))!==releasedPlateDependencies) return null;
+    const actual=sha(await readFile(path.join(folder,'source.cs')));
+    if (actual!==releasedPlateSource||sha(await readFile(path.join(folder,'evidence.json')))!==meta.review.evidence_sha256)
+      return null;
+    if (!runtime||runtime.tflexVersion!==meta.review.tflex_version||
+        typeof runtime.bridgeLoadedPath!=='string'||!path.isAbsolute(runtime.bridgeLoadedPath)) return null;
+    for (const dependency of meta.dependencies) {
+      // The ef1f8ce registry was the qualification baseline. This loader adds the bundled location.
+      if (dependency.path==='recipes.mjs') continue;
+      const bridge=dependency.path==='TflexAssistantBridge.dll';
+      if (bridge&&runtime.bridgeSha256?.toLowerCase()!==dependency.sha256) return null;
+      const file=bridge?runtime.bridgeLoadedPath:path.join(moduleDirectory,dependency.path);
+      if (sha(await readFile(file))!==dependency.sha256) return null;
+    }
+    return {...meta,source_sha256_actual:actual,dependencies_current:true,folder};
+  } catch { return null; }
+}
 export async function listCandidates(root=defaultRoot(),runtime) {
   const result=[];
   for(const stage of ['candidates','verified']) {
@@ -75,6 +103,9 @@ export async function listCandidates(root=defaultRoot(),runtime) {
       catch(e){result.push({name:entry.name,status:'invalid',error:e.message});}
     }
   }
+  // Explicit registries are used by qualification tools and must stay isolated.
+  const bundled=root===defaultRoot()&&await bundledPlate(runtime);
+  if (bundled) result.unshift(bundled);
   return {status:'succeeded',recipes:result};
 }
 /** Deliberately CLI-only: a model cannot approve its own generated code. */

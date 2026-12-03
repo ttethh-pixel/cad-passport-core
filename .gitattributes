@@ -3,3 +3,10 @@ catalog/checked-recipes/** text eol=lf
 
 # The native STEP fixture is checked by its original byte digest.
 tests/fixtures/stock-50x30x10.step -text
+
+# Preserve the exact review bytes in both Windows checkouts and Git archives.
+mcp/release-recipes/** text eol=lf
+mcp/catalog.mjs text eol=lf
+mcp/engineer-server.mjs text eol=lf
+mcp/workflows.mjs text eol=lf
+mcp/workflow-refs.mjs text eol=lf

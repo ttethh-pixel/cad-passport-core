@@ -1,0 +1,46 @@
+{
+  "name": "plate_two_bores_blind_pocket",
+  "status": "verified",
+  "source_sha256": "c9cdc4d4abfd3444f3667a81143de6f0756597f7b567f0b581aa664ab738187a",
+  "dependencies": [
+    {
+      "path": "catalog.mjs",
+      "sha256": "d9e39f115edfa9a719ccfa12ae2c399759a12dd072baaded31aae18ee6027709"
+    },
+    {
+      "path": "engineer-server.mjs",
+      "sha256": "12ec2c27d8f4c39ec9ab3b78acd8a37fd05d7c485d822422ecac2accf7b0d305"
+    },
+    {
+      "path": "recipes.mjs",
+      "sha256": "b469d21ed65e38b62d1de10e0ed42ae806b23ced16aff2072a049973eae17698"
+    },
+    {
+      "path": "workflows.mjs",
+      "sha256": "7d1e97a59ccafea1e03f589c2181b3d640fd2eb95cac5f696241370529548ca6"
+    },
+    {
+      "path": "workflow-refs.mjs",
+      "sha256": "51455a80ddc397f1561313270e84c378fd0c4aa81969972b14b52885d5dd9249"
+    },
+    {
+      "path": "TflexAssistantBridge.dll",
+      "sha256": "07aa3c9c6c6339179ef101886a299a2b23fc9a1c5e99414565a2eeecdd53834f"
+    }
+  ],
+  "dependency_digest": "3a3ecc3e59efddf91226f774d9b4f7c3c40b16bc4a02cc92ce5fcb2c7cef0497",
+  "created_utc": "2026-12-03T03:50:45.680Z",
+  "metadata": {
+    "kind": "workflow",
+    "title": "Прямоугольная плита, два отверстия Z, глухой карман"
+  },
+  "evidence": [],
+  "promotable": true,
+  "review": {
+    "reviewer": "ttethh-pixel",
+    "reviewed_utc": "2026-12-03T03:58:34.300Z",
+    "evidence_sha256": "ca1a6745fada4f0a7e5162f37aebcbb861c1cfdb46b24af392cbb2ec7947215b",
+    "tflex_version": "17.1.33.0",
+    "run_id": "16852-639318666427365637"
+  }
+}

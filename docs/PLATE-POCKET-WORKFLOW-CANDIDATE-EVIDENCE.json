@@ -182,7 +182,9 @@
     "release": "windows-setup-2026-12-03-ef1f8ce",
     "bridge_sha256": "07aa3c9c6c6339179ef101886a299a2b23fc9a1c5e99414565a2eeecdd53834f",
     "dependency_digest": "09b20936b37fb5367dac6b0f8a0078b47d45b2b6962e82a03b0bc27dd2ae1d0a",
-    "review": "pending",
+    "review": "approved",
+    "reviewer": "ttethh-pixel",
+    "bundled_record": "../mcp/release-recipes/plate_two_bores_blind_pocket/recipe.json",
     "artifact_directory": "test-artifacts/plate-release-qualification-94ca8a84",
     "runs": [
       {
