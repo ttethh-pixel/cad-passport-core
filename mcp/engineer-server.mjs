@@ -837,13 +837,41 @@ async function drawingBatch({operation_id,document_id,expected_revision,sheet_fo
         const conflicts=ink=>ink?.overlaps?.filter(pair=>pair.kind==='nonlinear_overlap')??[];
         const commonInk=pairs=>pairs.reduce((total,item)=>total+item.shared_pixels,0);
         const originalInk=result.rendered_annotation_ink;
+        const pairKey=pair=>pair.object_ids.join();
+        const linear=(layout,id)=>layout.dimensions.find(d=>d.object_id===id&&d.native_type==='LinearDimension');
+        const geometryClear=(layout,target)=>{
+          const placed=linear(layout,target.object_id);
+          return layout.rendered_annotation_ink?.status==='checked'&&
+            placed?.frame_placement==='candidate_inside'&&placed.title_block_placement==='candidate_clear'&&
+            Array.isArray(placed.linked_outline_ids)&&Array.isArray(target.linked_outline_ids)&&
+            placed.linked_outline_ids.length>0&&JSON.stringify([...placed.linked_outline_ids].sort())===
+              JSON.stringify([...target.linked_outline_ids].sort());
+        };
+        const move=async(target,offset)=>{
+          const index=parent.step_count++;
+          if(!await step({id:'adjust_drawing_linear_offset',args:{object_id:target.object_id,expected_mm:target.value,offset_mm:offset}},index))
+            throw Error('DRAWING_ANNOTATION_ADJUSTMENT_INTERRUPTED');
+          const observed=await inspect();
+          if(observed.document_id!==document_id||observed.revision_read_end!==document.revision)
+            throw Error('DRAWING_LAYOUT_REVISION_MISMATCH');
+          return observed;
+        };
+        const accept=(target,offset)=>{
+          repairs.push({object_id:target.object_id,offset_mm:offset});
+          dimensionOffsets.set(target.object_id,offset);
+        };
         const attemptedPairs=new Set();
         for(let attempt=0;attempt<6;attempt++){
-          const pair=conflicts(result.rendered_annotation_ink).find(current=>!attemptedPairs.has(current.object_ids.join()));
+          const pair=conflicts(result.rendered_annotation_ink).find(current=>!attemptedPairs.has(pairKey(current)));
           if(!pair)break;
+          const previous=conflicts(result.rendered_annotation_ink);
+          const previousPairs=new Set(previous.map(pairKey));
+          const improvement=layout=>{
+            const remaining=conflicts(layout.rendered_annotation_ink);
+            return commonInk(remaining)<commonInk(previous)&&remaining.every(item=>previousPairs.has(pairKey(item)));
+          };
           let pairImproved=false;
-          const movable=pair.object_ids.map(id=>result.dimensions.find(d=>d.object_id===id&&d.native_type==='LinearDimension'))
-            .filter(Boolean).sort((a,b)=>a.value-b.value);
+          const movable=pair.object_ids.map(id=>linear(result,id)).filter(Boolean).sort((a,b)=>a.value-b.value);
           for(const target of movable){
             let original=dimensionOffsets.get(target.object_id);
             if(original===undefined){
@@ -854,47 +882,63 @@ async function drawingBatch({operation_id,document_id,expected_revision,sheet_fo
               if(matching.length!==1||result.dimensions.filter(d=>Math.abs(d.value-target.value)<0.001).length!==1)continue;
               original=linearSettings(matching[0].args).offset_mm??0;
             }
-            const previous=conflicts(result.rendered_annotation_ink);
-            const previousPairs=new Set(previous.map(item=>item.object_ids.join()));
-            const move=async offset=>{
-              const index=parent.step_count++;
-              if(!await step({id:'adjust_drawing_linear_offset',args:{object_id:target.object_id,expected_mm:target.value,offset_mm:offset}},index))return null;
-              const observed=await inspect();
-              if(observed.document_id!==document_id||observed.revision_read_end!==document.revision)
-                throw Error('DRAWING_LAYOUT_REVISION_MISMATCH');
-              return observed;
-            };
-            let repaired=false;
-            // For nested dimensions, bringing the inner label closer can clear the
-            // outer extension line without putting either dimension on the other side.
+            const sign=Math.sign(original)||1;
             const retract=Math.max(0,Math.abs(original)-3);
             const candidates=new Set([...(retract>=4?[-Math.min(6,retract),-retract]:[]),6,12,20]);
             for(const delta of candidates){
-              const nextOffset=original+(Math.sign(original)||1)*delta;
+              const nextOffset=original+sign*delta;
               if(Math.abs(nextOffset)>200)continue;
-              const observed=await move(nextOffset);
-              if(!observed)throw Error('DRAWING_ANNOTATION_ADJUSTMENT_INTERRUPTED');
-              const remaining=conflicts(observed.rendered_annotation_ink);
-              const placed=observed.dimensions.find(d=>d.object_id===target.object_id);
-              const sameSupports=Array.isArray(placed?.linked_outline_ids)&&Array.isArray(target.linked_outline_ids)&&
-                placed.linked_outline_ids.length>0&&JSON.stringify([...placed.linked_outline_ids].sort())===
-                  JSON.stringify([...target.linked_outline_ids].sort());
-              if(observed.rendered_annotation_ink?.status==='checked'&&sameSupports&&
-                 placed.frame_placement==='candidate_inside'&&placed.title_block_placement==='candidate_clear'&&
-                 commonInk(remaining)<commonInk(previous)&&
-                 remaining.every(item=>previousPairs.has(item.object_ids.join()))){
-                repairs.push({object_id:target.object_id,offset_mm:nextOffset});
-                dimensionOffsets.set(target.object_id,nextOffset);
+              const observed=await move(target,nextOffset);
+              if(geometryClear(observed,target)&&improvement(observed)){
+                accept(target,nextOffset);
                 result=observed;
-                repaired=true;
+                pairImproved=true;
                 break;
               }
             }
-            if(repaired){pairImproved=true;break;}
-            result=await move(original);
-            if(!result)throw Error('DRAWING_ANNOTATION_RESTORATION_INTERRUPTED');
+            if(pairImproved)break;
+            result=await move(target,original);
+            if(view_scale>=1||!dimensionOffsets.has(target.object_id))continue;
+            // A narrow gap can require a paired move. Accept it only when the final
+            // drawing introduces no new conflicts and both native supports survive.
+            for(const opposite of [-sign*6,-sign*12,-sign*18]){
+              let observed=await move(target,opposite);
+              if(geometryClear(observed,target)){
+                if(improvement(observed)){
+                  accept(target,opposite);
+                  result=observed;
+                  pairImproved=true;
+                  break;
+                }
+                const remaining=conflicts(observed.rendered_annotation_ink);
+                const introduced=remaining.filter(item=>!previousPairs.has(pairKey(item)));
+                if(introduced.length===1&&commonInk(remaining)<commonInk(previous)){
+                  const neighbourId=introduced[0].object_ids.find(id=>id!==target.object_id);
+                  const neighbour=introduced[0].object_ids.includes(target.object_id)&&linear(observed,neighbourId);
+                  const neighbourOffset=neighbour&&dimensionOffsets.get(neighbourId);
+                  if(neighbour&&Number.isFinite(neighbourOffset)){
+                    for(const delta of [3,6,12]){
+                      const nextOffset=neighbourOffset+(Math.sign(neighbourOffset)||1)*delta;
+                      if(Math.abs(nextOffset)>200)continue;
+                      observed=await move(neighbour,nextOffset);
+                      if(geometryClear(observed,target)&&geometryClear(observed,neighbour)&&improvement(observed)){
+                        accept(target,opposite);
+                        accept(neighbour,nextOffset);
+                        result=observed;
+                        pairImproved=true;
+                        break;
+                      }
+                    }
+                    if(!pairImproved)await move(neighbour,neighbourOffset);
+                  }
+                }
+              }
+              if(pairImproved)break;
+              result=await move(target,original);
+            }
+            if(pairImproved)break;
           }
-          if(!pairImproved)attemptedPairs.add(pair.object_ids.join());
+          if(!pairImproved)attemptedPairs.add(pairKey(pair));
         }
         parent.drawing={page_name:result.page_name,sheet_format,view_scale,views:result.views.length,dimensions:dimensionCount,leaders:leaderCount,
           labels,values_mm:values,angles_deg:angles,

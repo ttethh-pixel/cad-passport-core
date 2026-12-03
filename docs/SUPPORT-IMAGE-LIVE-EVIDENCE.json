@@ -658,5 +658,131 @@
       18,
       23
     ]
+  },
+  "a4_paired_annotation_repair": {
+    "status": "checked_in_live_cad_after_reopen",
+    "tool": "tflex_codemode_drawing",
+    "tflex_version": "17.1.33.0",
+    "bridge_sha256": "d3f0ee279ddc8ca2fef9203fe278c81c0f95d4cb84c904c82d9a512fca226add",
+    "checks": [
+      {
+        "sheet": "A4",
+        "view_scale": 0.5,
+        "artifact_directory": "test-artifacts/tower-slot-reopen-00160b57",
+        "grb_sha256": "811d95b28e9e34f1b4809bd4f03ba54672f8993cd53dfce313c20bba7483364c",
+        "reopened": {
+          "frame": {
+            "status": "candidate_unverified",
+            "basis": "nominal_stock_a4_margins",
+            "bounds_mm": [
+              20,
+              5,
+              205,
+              292
+            ]
+          },
+          "stamp": {
+            "status": "candidate_unverified",
+            "basis": "nominal_stock_a4_title_block",
+            "bounds_mm": [
+              20,
+              5,
+              205,
+              60
+            ]
+          },
+          "size": [
+            117,
+            88.00000000000001,
+            80.00000000000001
+          ],
+          "volume": 159156.4929255021,
+          "views": 3,
+          "linkedDimensions": 20,
+          "nonlinear": 0,
+          "stampConflicts": 0,
+          "repairs": [
+            {
+              "object_id": "0x4000009",
+              "offset_mm": -10.5
+            },
+            {
+              "object_id": "0x4000009",
+              "offset_mm": 6
+            },
+            {
+              "object_id": "0x4000011",
+              "offset_mm": -8
+            },
+            {
+              "object_id": "0x4000002",
+              "offset_mm": 36.50000000000001
+            },
+            {
+              "object_id": "0x400000F",
+              "offset_mm": -8
+            }
+          ],
+          "closed": true
+        }
+      },
+      {
+        "sheet": "A3",
+        "view_scale": 1,
+        "artifact_directory": "test-artifacts/tower-slot-reopen-db8c1335",
+        "grb_sha256": "f949d794cb21ab94cd970119041e1b2683e47c0783ef7e01d85677e132402c7d",
+        "reopened": {
+          "frame": {
+            "status": "candidate_unverified",
+            "basis": "nominal_stock_a3_margins",
+            "bounds_mm": [
+              20,
+              5,
+              415,
+              292
+            ]
+          },
+          "stamp": {
+            "status": "candidate_unverified",
+            "basis": "nominal_stock_a3_title_block",
+            "bounds_mm": [
+              230,
+              5,
+              415,
+              60
+            ]
+          },
+          "size": [
+            117,
+            88.00000000000001,
+            80.00000000000001
+          ],
+          "volume": 159156.4929255021,
+          "views": 3,
+          "linkedDimensions": 20,
+          "nonlinear": 0,
+          "stampConflicts": 0,
+          "repairs": [
+            {
+              "object_id": "0x4000009",
+              "offset_mm": -3
+            },
+            {
+              "object_id": "0x400000D",
+              "offset_mm": -9
+            },
+            {
+              "object_id": "0x4000009",
+              "offset_mm": -9
+            },
+            {
+              "object_id": "0x400000D",
+              "offset_mm": -3
+            }
+          ],
+          "closed": true
+        }
+      }
+    ]
   }
 }
