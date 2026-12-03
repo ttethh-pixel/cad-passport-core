@@ -1,0 +1,99 @@
+{
+  "status": "baseline_reproduced_and_a3_layout_regression_passed",
+  "t_flex_version": "17.1.33.0",
+  "bridge_sha256": "07aa3c9c6c6339179ef101886a299a2b23fc9a1c5e99414565a2eeecdd53834f",
+  "baseline_release": "bad95ac",
+  "layout_fix_release": "2a04505",
+  "baseline": {
+    "source_sha256": "167229616d34c92a5bbaefbc0fd84db6065ca93937c58b4a8cd92e9bce123fbb",
+    "mode": "Codemode",
+    "provider": "Codex",
+    "model": "gpt-6.1-terra",
+    "scope": "Fresh JPG to model, edit and drawing in the same original open document, then independent reopen.",
+    "build_grb_sha256": "00c5903b1d6573335998e22f19027981f77b6b5c97b5f101f7a4be68e0d6c81e",
+    "build_report_sha256": "4cd98d75b22076b13ff432961139a3c4f355c5cf9b755de3f2272aba9e8a1dce",
+    "edited_grb_sha256": "0f35c6c8c2dc68048f5d696ca191088e9d880f77691a94c4335cdd9247e503a7",
+    "edited_report_sha256": "690650910fa3893692ab292ef7bc7f262c7c8c7c13403fe8def99e6dda219965",
+    "nominal_frame_bounds_mm": [
+      20,
+      5,
+      415,
+      292
+    ],
+    "height_annotation": {
+      "id": "0x4000001",
+      "value_mm": 99.99999999999999,
+      "bounds_mm": [
+        304.95,
+        169.95,
+        416.55,
+        270.04999999999995
+      ],
+      "placement": "candidate_outside"
+    },
+    "layout_verified": false
+  },
+  "corrected_a3": {
+    "scope": "Short chat command from an independently verified sheetless Z75 support. Saved by separate pinned MCP at the checked revision, then reopened in a different CAD instance.",
+    "command": "сделай чертёж по модели",
+    "model_requests": 0,
+    "chat_elapsed_s": 5.092999999993481,
+    "chat_report_sha256": "149155f4adbe028a626fae4b96d19283dee2f6ba7689e3979919adc9699ca947",
+    "cad_calls": 2,
+    "source_grb_sha256": "b436ab6c02b875a8dc31cd822d2c0e6479b53486b3105e0390535fbbcc27d14d",
+    "result_grb_sha256": "bdd22c4ac32a7b432037d988099be6b942beb255eae89289f1e416a70a169fc6",
+    "save_report_sha256": "25e44d5ed8d2d28cac09144ac436bc5accb53e5060c41f0d1d09d4b6bfa8ae29",
+    "reopen_report_sha256": "2deae915e39149784eac6336be2d112b75cd343deadd9600454779f8ede767c8",
+    "preview_sha256": "704bb03d4c7cda830cf4d05a9ee8c10486b4e27f643585f4b8bea1a1ef159ac8",
+    "view_count": 3,
+    "sections": 2,
+    "dimensions_with_native_anchors": 17,
+    "outside_frame": 0,
+    "title_block_intersections": 0,
+    "nonlinear_overlaps": 0,
+    "ink_unassessed": 0,
+    "height_annotation": {
+      "id": "0x4000001",
+      "value_mm": 100.00000000000001,
+      "bounds_mm": [
+        149.75,
+        169.95,
+        305.05,
+        270.05
+      ],
+      "anchors": [
+        "0x300005C",
+        "0x300006A"
+      ]
+    },
+    "checks": {
+      "bounds": true,
+      "base_end_notches": true,
+      "two_ribs": true,
+      "slot": true,
+      "through_bore": true,
+      "counterbore": true,
+      "tower": true,
+      "volume": true,
+      "views": true,
+      "sections": true,
+      "section_contours": true,
+      "dimension_anchors": true,
+      "sheet_preview": true,
+      "all_dimensions_native": true
+    },
+    "cleanup_sha256": "b4e14c03923bb4201a2a07274e40287b68d0cd00469d07d7b37f39d30aa14dba"
+  },
+  "open_followup": {
+    "scope": "Experimental slot edit in a newly reopened JPG-derived file from another process.",
+    "operation_id": "1b9b3b8c-5a86-43fd-9aad-093b13a43904",
+    "code": "SOURCE_GEOMETRY_INVALID",
+    "terminal_solid_valid": true,
+    "hidden_tool_result_kind": "empty",
+    "evidence_sha256": "bef34f8ca4f4ea912872ceff00f4b9b6dfa68d2055ba826660a2fb6eee6b5d3f"
+  },
+  "artifact_directories": [
+    "test-artifacts/support-bad95ac-acceptance",
+    "test-artifacts/support-layout-regression"
+  ]
+}
