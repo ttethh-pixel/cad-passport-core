@@ -154,5 +154,28 @@
         "cad_closed": true
       }
     ]
+  },
+  "preview_391d14d_revalidation": {
+    "release": "windows-setup-2026-12-03-391d14d",
+    "bridge_sha256": "9325f37495549b1c1e9279ab20b80e69225bc8faf6e6f20de577e5c4b477e26d",
+    "dependency_digest": "c0c851205c46811a46705cbdf3da3166842053ce6f917f50d7c190e033667181",
+    "review": "pending",
+    "artifact_directory": "test-artifacts/plate-release-qualification-7165efa7",
+    "runs": [
+      {
+        "run_id": "27364-639318653711152342",
+        "grb_sha256": "44b9a7acb7d0803580a556dafcc59feb277d7555202b5c2c0fbc89a18b57afc5",
+        "review_evidence_sha256": "206315fed626d29b92cbdcffb0fe3256c102f17f5d0ae551c572bb67f755ef81",
+        "reopened_volume_mm3": 54139.646184159974,
+        "cad_closed": true
+      },
+      {
+        "run_id": "15352-639318653769597394",
+        "grb_sha256": "0247b321a9e216e796c3dbbc112e7c0bd359622c786291771a212bf199d09357",
+        "review_evidence_sha256": "076ce43ae1750b5ec3a75432b2f30f5fe800194dbd2b7bb685c7ff94adf2fccd",
+        "reopened_volume_mm3": 54139.646184159974,
+        "cad_closed": true
+      }
+    ]
   }
 }
