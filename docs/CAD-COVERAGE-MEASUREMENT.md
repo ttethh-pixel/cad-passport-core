@@ -89,3 +89,18 @@ node scripts/measure-cad-scenario-coverage.mjs real-cases.json <зафиксир
 | [Корпус батареи, 3D Printing Stack Exchange](https://3dprinting.stackexchange.com/questions/21703/how-to-add-a-2x2-mm-hole-to-a-scad-file) | Сквозной квадратный проход 2 × 2 мм в короткой стенке существующего корпуса. | Положение прохода в исходной постановке не указано. Редакции одного поста относятся к одному заданию. [Первичные редакции](https://api.stackexchange.com/2.3/posts/21703/revisions?site=3dprinting) |
 | [Проставка фокусёра, Cloudy Nights](https://www.cloudynights.com/forums/topic/962737-good-source-for-custom-3d-printed-adapters/) | Посадка под трубу Ø181 мм, отверстие Ø70, четыре крепёжных отверстия и толщина 5 мм. | Проверять последнюю согласованную толщину. Варианты одного заказа относятся к одному заданию. Право перепубликовать рисунок и файл не подтверждено. |
 | [Габаритная модель CAN Pal 5708, Adafruit](https://github.com/adafruit/Adafruit_CAD_Parts/issues/198) | Контур платы 20,32 × 20,32 мм с R2,54 из закреплённого исходника. | Для полной приёмки зафиксировать критерии высоты и состава компонентов. [Исходный PCB-файл](https://github.com/adafruit/Adafruit-CAN-Pal-PCB/blob/56618b3a53162ce48872514be044eab033ed33ef/Adafruit%20CAN%20Pal%20Breakout.brd) |
+
+### Срез первичных заявок на модели компонентов
+
+В первых 40 закрытых обращениях Adafruit с №3 по №81, без pull request, проверены 28 запросов на создание модели от 22 аккаунтов. Для 23 запросов найден хотя бы один соответствующий номер изделия в зафиксированном CAD-каталоге. У шести разных заявителей сверены исходный запрос, размерная спецификация и наличие STEP. Совпадение артикула ещё требует проверки редакции изделия и родства семейств. [Каталог на проверенном коммите](https://github.com/adafruit/Adafruit_CAD_Parts/tree/9f2a89f3d5c3491886d58cb7fe83385417563cf4)
+
+| Заявка | Геометрический признак | Размерный источник |
+| --- | --- | --- |
+| [№12](https://github.com/adafruit/Adafruit_CAD_Parts/issues/12) | Корпус мотора без вала 69,5 × 22 × 20,7 мм | [PID3802](https://www.adafruit.com/product/3802) |
+| [№18](https://github.com/adafruit/Adafruit_CAD_Parts/issues/18) | Корпус кнопки 12 × 12 × 6 мм | [PID1119](https://www.adafruit.com/product/1119) |
+| [№21](https://github.com/adafruit/Adafruit_CAD_Parts/issues/21) | Габариты модуля 59,2 × 22,8 × 17,5 мм | [PID3201](https://www.adafruit.com/product/3201) |
+| [№58](https://github.com/adafruit/Adafruit_CAD_Parts/issues/58) | Плата 54 × 33 мм, крепёж 45,5 × 25,4 мм по центрам | [PID1214](https://www.adafruit.com/product/1214) |
+| [№60](https://github.com/adafruit/Adafruit_CAD_Parts/issues/60) | Габариты адаптера 25,3 × 17,7 × 5 мм | [PID4836](https://www.adafruit.com/product/4836) |
+| [№75](https://github.com/adafruit/Adafruit_CAD_Parts/issues/75) | Зарядный модуль 24 × 19 × 7,2 мм | [PID4410](https://www.adafruit.com/product/4410) |
+
+Эти шесть заявок описывают компоновочное моделирование электроники. Проверка источников не подтверждает их долю в повседневных задачах T-FLEX.
