@@ -6,7 +6,7 @@
 
 [Выпуск с проверкой рамки, штампа и аннотаций](https://github.com/ttethh-pixel/T-FLEX-mcp-chat/releases/tag/windows-setup-2026-12-04-2a04505)
 
-[Исследовательский выпуск с правкой паза после открытия GRB](https://github.com/ttethh-pixel/T-FLEX-mcp-chat/releases/tag/windows-setup-2026-12-04-6a556f8-research)
+[Исследовательский выпуск с правкой паза после открытия GRB](https://github.com/ttethh-pixel/T-FLEX-mcp-chat/releases/tag/windows-setup-2026-12-04-8c5c668-research)
 
 [Хроника разработки по неделям](docs/DEVELOPMENT-LOG.md)
 
