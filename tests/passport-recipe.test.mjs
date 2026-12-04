@@ -39,7 +39,14 @@ test('passport selects only a reviewed workflow with exact declared source and p
       assert.equal(fallback.stepwise.revision,2);
       assert.equal(fallback.stepwise.kind,'rectangular_plate_two_through_holes');
       assert.deepEqual([fallback.stepwise.args.a_d,fallback.stepwise.args.b_d],[6,8]);
-    }else assert.equal(fallback.stepwise,undefined);
+    }else{
+      assert.equal(fallback.stepwise.kind,'flanged_bushing_four_through_holes');
+      assert.equal(fallback.stepwise.bores.length,5);
+      assert.deepEqual(fallback.stepwise.bores.map(({feature_id,x,y,top})=>[feature_id,x,y,top]),[
+        ['center_bore',0,0,20],['hole_1',30,0,8],['hole_2',0,30,8],
+        ['hole_3',-30,0,8],['hole_4',0,-30,8],
+      ]);
+    }
     const evidencePath=path.join(root,definition.name+'.json');
     await writeFile(evidencePath,JSON.stringify({status:'passed',source_sha256:candidate.source_sha256,
       tflex_version:'unit-fixture',run_id:'unit-fixture',checks:[{passed:true}]}));
@@ -69,7 +76,9 @@ test('passport selects only a reviewed workflow with exact declared source and p
   assert.equal((await matchPassportRecipe(ambiguous,root)).match,null);
   const incomplete=passport();
   incomplete.body.passport.views.push({kind:'section',reviewed:false});
-  assert.equal((await matchPassportRecipe(incomplete,root)).reason,'passport_not_ready');
+  const incompleteResult=await matchPassportRecipe(incomplete,root);
+  assert.equal(incompleteResult.reason,'passport_not_ready');
+  assert.equal(incompleteResult.stepwise,undefined);
   const contact=passport();
   contact.body.features[2].parameters.x.value=-10;
   assert.equal((await matchPassportRecipe(contact,root)).match,null);

@@ -3,7 +3,7 @@ from math import isclose
 from time import monotonic
 from uuid import uuid4
 from bound_mcp import checked, payload, CODEMODE_EXECUTE
-from plate_build import PlateSpec, execute_plate
+from plate_build import PlateSpec, execute_plate, execute_solid
 from progress import stage_label
 
 PASSPORT_GUIDANCE = """
@@ -20,16 +20,9 @@ thickness и shape="rectangle". Для соосной фланцевой вту�
 запиши со status="derived" и пояснением note. Передай дополнительные признаки отдельными элементами.
 """
 
-def build_passport_plate(mcp, route, drawing_id, revision, cancelled, publish, metrics):
+def build_passport_stepwise(mcp, route, drawing_id, revision, cancelled, publish, metrics):
     if route.get('drawing_id')!=drawing_id or route.get('revision')!=revision:
         raise RuntimeError('Ревизия паспорта изменилась перед построением. Запустите задачу по проверенному паспорту.')
-    dimension=route['args']
-    length,width,thickness=(dimension[key] for key in ('l','w','t'))
-    geometry={'stock_min_mm':[-length/2,-width/2,0], 'stock_max_mm':[length/2,width/2,thickness]}
-    for hole,prefix in (('first','a'),('second','b')):
-        geometry[hole+'_hole_center_xy_mm']=[dimension[prefix+'_x'],dimension[prefix+'_y']]
-        geometry[hole+'_hole_diameter_mm']=dimension[prefix+'_d']
-
     def invoke(name,args):
         if cancelled.is_set():raise RuntimeError('Построение остановлено перед следующей операцией.')
         operation_id=args.get('operation_id') or str(uuid4())
@@ -50,10 +43,54 @@ def build_passport_plate(mcp, route, drawing_id, revision, cancelled, publish, m
         return checked(response)
 
     metrics['execution_route']='passport_stepwise'
-    execute_plate(PlateSpec(geometry,(),None),lambda:mcp.document,invoke,
-                  passport={'drawing_id':drawing_id,'passport_revision':revision})
-    return (f'Плита {length:g} × {width:g} × {thickness:g} мм построена через MCP. '
-            'Габариты, положения и диаметры двух сквозных отверстий проверены по паспорту.')
+    document=lambda:mcp.document
+    passport={'drawing_id':drawing_id,'passport_revision':revision}
+    if route['kind']=='rectangular_plate_two_through_holes':
+        dimension=route['args']
+        length,width,thickness=(dimension[key] for key in ('l','w','t'))
+        geometry={'stock_min_mm':[-length/2,-width/2,0], 'stock_max_mm':[length/2,width/2,thickness]}
+        for hole,prefix in (('first','a'),('second','b')):
+            geometry[hole+'_hole_center_xy_mm']=[dimension[prefix+'_x'],dimension[prefix+'_y']]
+            geometry[hole+'_hole_diameter_mm']=dimension[prefix+'_d']
+        execute_plate(PlateSpec(geometry,(),None),document,invoke,passport=passport)
+        return (f'Плита {length:g} × {width:g} × {thickness:g} мм построена через MCP. '
+                'Габариты, положения и диаметры двух сквозных отверстий проверены по паспорту.')
+    execute_flanged_bushing(route,document,invoke,passport)
+    return ('Фланцевая втулка построена через MCP. Подтверждены диаметры и высоты фланца и ступицы, '
+            'центральный канал и четыре сквозных крепёжных отверстия.')
+
+
+def execute_flanged_bushing(route, document, invoke, passport):
+    dimensions=route['args']
+    flange_diameter,thickness,hub_diameter=(dimensions[key] for key in ('d','t','hd'))
+    height=thickness+dimensions['hub_h']-1
+    bores=route['bores']
+
+    def cylinder(mutate,d,lo,hi,x=0,y=0):
+        return mutate('create_cylinder',{'axis':'Z','diameter_mm':d,'height_mm':hi-lo,
+                                        'center_mm':[x,y,(lo+hi)/2]})
+
+    def construct(mutate,combine):
+        flange=cylinder(mutate,flange_diameter,0,thickness)
+        hub=cylinder(mutate,hub_diameter,thickness-1,height)
+        solid=combine('Unite',flange,hub)
+        for bore in bores:
+            tool=cylinder(mutate,bore['d'],-1,bore['top']+1,bore['x'],bore['y'])
+            solid=combine('Subtract',solid,tool)
+
+    def cylinder_face(feature_id,diameter,lo,hi):
+        radius=diameter/2
+        return {'feature_id':feature_id,'checks':[{'kind':'face','expected':{
+            'surface_type':'CylinderSurface','min_mm':[-radius,-radius,lo],'max_mm':[radius,radius,hi],
+        }}]}
+
+    checks=[cylinder_face('flange',flange_diameter,0,thickness),
+            cylinder_face('hub',hub_diameter,thickness,height)]
+    checks.extend({'feature_id':bore['feature_id'],'checks':[{'kind':'bore_z','expected':{
+        'center_xy_mm':[bore['x'],bore['y']],'diameter_mm':bore['d'],'z_span_mm':[0,bore['top']],
+        'void_below':True,'void_above':True,
+    }}]} for bore in bores)
+    return execute_solid(document,invoke,construct,checks,passport)
 
 
 def run_passport_recipe(mcp, drawing_id, document_id, cancelled, publish, metrics,
@@ -74,8 +111,9 @@ def run_passport_recipe(mcp, drawing_id, document_id, cancelled, publish, metric
         metrics['recipe_fallback']=match.get('reason')
         publish('recipe_selection', reason=match.get('reason'))
         route=match.get('stepwise') or {}
-        if route.get('kind')=='rectangular_plate_two_through_holes' and not cancelled.is_set():
-            return build_passport_plate(mcp,route,drawing_id,expected_passport_revision,cancelled,publish,metrics)
+        if (route.get('kind') in ('rectangular_plate_two_through_holes','flanged_bushing_four_through_holes')
+                and not cancelled.is_set()):
+            return build_passport_stepwise(mcp,route,drawing_id,expected_passport_revision,cancelled,publish,metrics)
         return None
     if cancelled.is_set():
         return None

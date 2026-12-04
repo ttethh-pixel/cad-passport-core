@@ -217,8 +217,8 @@ def _feature_checks(spec):
     return sources, verify
 
 
-def execute_plate(spec, document, invoke, *, passport=None):
-    """Execute ordinary plate mutations against one pinned document, then verify and optionally save."""
+def execute_solid(document, invoke, construct, checks, origin, *, save_path=None):
+    """Build one solid in an empty pinned document and verify before saving."""
     def stamp(value):
         if not isinstance(value, dict) or not value.get('document_id') or type(value.get('revision')) is not int:
             raise RuntimeError('MCP не подтвердил закреплённый документ и его ревизию.')
@@ -260,39 +260,23 @@ def execute_plate(spec, document, invoke, *, passport=None):
     selected = [item for item in listing if item.get('document_id') == pinned_id]
     if (len(selected) != 1 or stamp(selected[0]) != (pinned_id,revision)
             or selected[0].get('has_model') is not False or selected[0].get('has_drawing') is not False):
-        raise RuntimeError('Для построения плиты нужен пустой закреплённый 3D-документ.')
+        raise RuntimeError('Для построения нужен пустой закреплённый 3D-документ.')
     snapshot = context()
     if not isinstance(snapshot.get('operations'), list) or any(snapshot.get(key) for key in (
             'operations','profiles','sketches','nodes','paths','lcss')):
-        raise RuntimeError('Для построения плиты нужен пустой закреплённый 3D-документ.')
+        raise RuntimeError('Для построения нужен пустой закреплённый 3D-документ.')
 
-    g = spec.geometry
-    lo, hi = g['stock_min_mm'], g['stock_max_mm']
-    floor = g.get('pocket_floor_z_mm')
-    stock = mutate('create_block',_block(lo,hi))
-
-    def subtract(stock_id,tool_id):
+    def combine(operation,stock_id,tool_id):
         operations = context()['operations']
         top = [item['ref'] for item in operations if item.get('top_level') is True]
         refs = {ref.get('id'):ref for ref in top}
         if len(top) != 2 or set(refs) != {stock_id,tool_id} or any(
                 ref.get('kind') != 'operation' or stamp(ref) != (pinned_id,revision) for ref in top):
-            raise RuntimeError('MCP не подтвердил две свежие ссылки на заготовку и резец.')
-        return mutate('boolean',{'type':'Subtract','target_ref':refs[stock_id],'tool_ref':refs[tool_id]})
+            raise RuntimeError('MCP не подтвердил две свежие ссылки на тела для булевой операции.')
+        return mutate('boolean',{'type':operation,'target_ref':refs[stock_id],'tool_ref':refs[tool_id]})
 
-    for hole in ('first','second'):
-        cutter = mutate('create_cylinder', {
-            'axis':'Z', 'center_mm':[*g[hole+'_hole_center_xy_mm'],lo[2]+(hi[2]-lo[2])/2],
-            'height_mm':hi[2]-lo[2]+2, 'diameter_mm':g[hole+'_hole_diameter_mm'],
-        })
-        stock = subtract(stock,cutter)
-    if floor is not None:
-        cutter = mutate('create_block',_block([*g['pocket_min_xy_mm'],floor],[*g['pocket_max_xy_mm'],hi[2]+1]))
-        subtract(stock,cutter)
-
+    construct(mutate,combine)
     check_pinned()
-    sources,checks = _feature_checks(spec)
-    origin = passport if passport is not None else {'required_features':sources}
     report = invoke('tflex_verify_model_features', {
         'document_id':pinned_id, 'expected_revision':revision, **origin, 'features':checks,
     })
@@ -301,7 +285,29 @@ def execute_plate(spec, document, invoke, *, passport=None):
             or report.get('body_count') != 1 or report.get('geometry_valid') is not True
             or {item.get('feature_id') for item in report.get('features', []) if item.get('status')=='checks_passed'}
                != {item['feature_id'] for item in checks}):
-        raise RuntimeError('Геометрия плиты или одного из её элементов не подтверждена. Сохранение остановлено.')
-    if spec.save_path:
-        mutate('save_document',{'path':spec.save_path})
+        raise RuntimeError('Геометрия модели или одного из её элементов не подтверждена. Сохранение остановлено.')
+    if save_path:
+        mutate('save_document',{'path':save_path})
     return report
+
+
+def execute_plate(spec, document, invoke, *, passport=None):
+    def construct(mutate,combine):
+        g = spec.geometry
+        lo, hi = g['stock_min_mm'], g['stock_max_mm']
+        floor = g.get('pocket_floor_z_mm')
+        stock = mutate('create_block',_block(lo,hi))
+
+        for hole in ('first','second'):
+            cutter = mutate('create_cylinder', {
+                'axis':'Z', 'center_mm':[*g[hole+'_hole_center_xy_mm'],lo[2]+(hi[2]-lo[2])/2],
+                'height_mm':hi[2]-lo[2]+2, 'diameter_mm':g[hole+'_hole_diameter_mm'],
+            })
+            stock = combine('Subtract',stock,cutter)
+        if floor is not None:
+            cutter = mutate('create_block',_block([*g['pocket_min_xy_mm'],floor],[*g['pocket_max_xy_mm'],hi[2]+1]))
+            combine('Subtract',stock,cutter)
+
+    sources,checks = _feature_checks(spec)
+    origin = passport if passport is not None else {'required_features':sources}
+    return execute_solid(document,invoke,construct,checks,origin,save_path=spec.save_path)

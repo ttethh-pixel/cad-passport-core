@@ -47,7 +47,10 @@ function flange(features,allowAssumptions){
   if(!base||!hub||!observed(base,'shape','circle')||!observed(hub,'shape','circle')||features.length!==7)return null;
   const center=features.find(f=>f.id==='center_bore');
   const bore=center&&hole(center,allowAssumptions);
-  const holes=features.filter(f=>/^hole_[1-4]$/.test(f.id)).map(f=>hole(f,allowAssumptions));
+  const holes=features.filter(f=>/^hole_[1-4]$/.test(f.id)).map(f=>{
+    const values=hole(f,allowAssumptions);
+    return values&&{feature_id:f.id,...values};
+  });
   if(!bore||!near(bore.x,0)||!near(bore.y,0)||holes.length!==4||holes.some(h=>!h))return null;
   const d=mm(base,'diameter',allowAssumptions),t=mm(base,'thickness',allowAssumptions),
     hd=mm(hub,'diameter',allowAssumptions),ht=mm(hub,'exposed_height',allowAssumptions);
@@ -58,6 +61,7 @@ function flange(features,allowAssumptions){
   return {id:passportRecipes.flange.name,source_sha256:passportRecipes.flange.source_sha256,args:{d,t,hd,hub_h:ht+1,hub_z:t+(ht-1)/2,stock_z:t/2,
     bore:bore.d,mount,drill_h:t+2,radius,negative_radius:-radius},size:[d,d,t+ht],
     holes:[holeBounds(bore,t+ht),...holes.map(h=>holeBounds(h,t))],
+    bores:[{feature_id:center.id,...bore,top:t+ht},...holes.map(h=>({...h,top:t}))],
     volume:Math.PI*((d*d-bore.d*bore.d-4*mount*mount)*t+(hd*hd-bore.d*bore.d)*ht)/4};
 }
 
@@ -86,9 +90,9 @@ export async function matchPassportRecipe(record, root, environment){
       (f.required||[]).some(k=>!keys.includes(k));
   }))return {status:'succeeded',match:null,reason:'additional_geometry'};
   const unavailable=()=>({status:'succeeded',match:null,reason:'workflow_not_verified',
-    ...(match.id===passportRecipes.plate.name&&{
-      stepwise:{kind:'rectangular_plate_two_through_holes',args:match.args,drawing_id,revision},
-    }),
+    stepwise:{kind:match.id===passportRecipes.plate.name?'rectangular_plate_two_through_holes':
+      'flanged_bushing_four_through_holes',args:match.args,drawing_id,revision,
+      ...(match.bores&&{bores:match.bores})},
   });
   try {
     const workflow=await loadWorkflow(match.id,match.args,root,environment);
