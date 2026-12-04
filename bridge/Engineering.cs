@@ -863,6 +863,8 @@ namespace TflexCodexBridge {
       info["countersink_axial_span_mm"]=new[]{low*1000,high*1000};
       info["countersink_signed_diameters_mm"]=orientations[0]?new[]{narrow*2000,rx*2000}:new[]{rx*2000,narrow*2000};
       info["countersink_angle_deg"]=angle*2;
+      info["countersink_axis_void_below"]=body.ContainsPoint(new Point3D(o.X,o.Y,low-epsilon)).Equals(outside);
+      info["countersink_axis_void_above"]=body.ContainsPoint(new Point3D(o.X,o.Y,high+epsilon)).Equals(outside);
     }
     Dictionary<string,object> Edges(Dictionary<string,object> r,bool includeCurveEvidence=false) {
       var source=Resolve(r) as Operation;

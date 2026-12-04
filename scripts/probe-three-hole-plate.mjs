@@ -111,7 +111,7 @@ async function verifyGeometry(depth = 9) {
   const bottom = 12 - depth;
   const through = bottom === 0;
   const check = await observe([80,50,12], 48000 - Math.PI * (216 + 48 + 36 + 6.25 * depth));
-  const { operations } = await call('tflex_get_context');
+  const { operations, document:current } = await call('tflex_get_context');
   const native = operations.find(op=>op.top_level);
   const faceAt = (x, dia, z0, z1) => expectFace(check.faces, face =>
     same(face.cylinder_diameter_mm,dia) && along(face.cylinder_axis,2) &&
@@ -136,8 +136,21 @@ async function verifyGeometry(depth = 9) {
     bounds(f,[62.5,12.5,bottom],[67.5,17.5,bottom]));
   assert.equal(floors.length, through ? 0 : 1, 'subject hole floor count');
   const floor = floors[0] ?? null;
+  const boreCheck=(x,diameter,lo,hi,voidBelow=true)=>({kind:'bore_z',expected:{
+    center_xy_mm:[x,15],diameter_mm:diameter,z_span_mm:[lo,hi],void_below:voidBelow,void_above:true}});
+  const features=[
+    {feature_id:'counterbore',checks:[boreCheck(15,6,0,9),boreCheck(15,10,9,12),{kind:'face',
+      expected:{surface_type:'PlaneSurface',min_mm:[10,10,9],max_mm:[20,20,9]}}]},
+    {feature_id:'countersink',checks:[boreCheck(40,6,0,9),{kind:'countersink_z',
+      expected:{center_xy_mm:[40,15],z_span_mm:[9,12],diameters_mm:[6,12],angle_deg:90}}]},
+    {feature_id:'third_bore',checks:[boreCheck(65,5,bottom,12,through)]},
+  ];
+  const verified=await call('tflex_verify_model_features',{document_id:current.document_id,
+    expected_revision:current.revision,features,required_features:features.map(({feature_id})=>
+      ({feature_id,source:'Three-hole plate fixture'}))});
+  assert.equal(verified.all_checks_passed,true,JSON.stringify(verified.features));
   return { measurement:check.measured, operation_id:check.top,
-    counterThrough,counterbore,ledge,countersinkThrough,countersink,blind,floor,
+    counterThrough,counterbore,ledge,countersinkThrough,countersink,blind,floor,verified,
     operation_ids:operations.filter(op=>op.type === 'BooleanOperation').map(op=>String(op.ref.id)),target_ref:native.ref };
 }
 async function verifyThread(depth = 9) {

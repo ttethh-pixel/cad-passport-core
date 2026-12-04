@@ -129,3 +129,51 @@ test('one native bore cannot satisfy two independently listed holes',async()=>{
   assert.equal(report.features.find(r=>r.feature_id==='left').checks[0].status,'reused_evidence');
   assert.equal(report.features.find(r=>r.feature_id==='right').status,'mismatch');
 });
+
+
+test('passport requires the cylindrical step and shoulder of a counterbore',async()=>{
+  const saved={document_id:'plate',expected_revision:4,drawing_id:'sheet',passport_revision:2};
+  const mm=value=>({value,unit:'mm'});
+  const params={axis:{value:'Z'},mode:{value:'through'},diameter:mm(6),depth:mm(10),
+    coordinate_basis:{value:'world_xy'},x:mm(-10),y:mm(0),
+    counterbore_diameter:mm(10),counterbore_depth:mm(3),counterbore_side:{value:'high'}};
+  const record={revision:2,body:{passport:{source_requirements:[{feature_id:'left',id:'counterbore'}]},
+    features:[{id:'left',parameters:params}]},audit:{complete_for_listed_features:true,issues:[]}};
+  const cb=[{kind:'bore_z',expected:hole(-10,6,[0,7],true)},
+    {kind:'bore_z',expected:hole(-10,10,[7,10],true)},
+    {kind:'face',expected:{surface_type:'PlaneSurface',min_mm:[-15,-5,7],max_mm:[-5,5,7]}}];
+  const faces=[bore(-10,6,[0,7],true,0),bore(-10,10,[7,10],true,1),
+     {ref:{...ref,kind:'face',face_index:2},surface_type:'PlaneSurface',min_mm:[-15,-5,7],max_mm:[-5,5,7]}];
+  const run=(checks,actual=faces)=>verifyModelFeatures({...saved,features:[{feature_id:'left',checks}]},
+    {...fixture,readPassport:async()=>record,listFaces:async()=>({status:'succeeded',faces:actual})});
+  assert.equal((await run(cb)).all_checks_passed,true);
+  const shifted={kind:'bore_z',expected:hole(-9,10,[7,10],true)};
+  for(const wrong of [cb.slice(0,1),cb.slice(0,2),[cb[0],shifted,cb[2]]]){
+    await assert.rejects(run(wrong),/ENTRANCE_NOT_SUPPORTED_OR_INCOMPLETE/);
+  }
+  assert.equal((await run(cb,faces.slice(0,2))).all_checks_passed,false);
+  params.counterbore_side.value='low';
+  await assert.rejects(run(cb),/ENTRANCE_NOT_SUPPORTED_OR_INCOMPLETE/);
+});
+
+test('passport requires the coaxial countersink with the prescribed angle, exit and orientation',async()=>{
+  const saved={document_id:'plate',expected_revision:4,drawing_id:'sheet',passport_revision:2};
+  const mm=value=>({value,unit:'mm'});
+  const record={revision:2,body:{passport:{source_requirements:[{feature_id:'left',id:'countersink'}]},
+    features:[{id:'left',parameters:{axis:{value:'Z'},mode:{value:'through'},diameter:mm(6),
+      countersink_diameter:mm(12),countersink_angle:{value:90,unit:'deg'}}}]},
+    audit:{complete_for_listed_features:true,issues:[]}};
+  const main={kind:'bore_z',expected:hole(-10,6,[0,7],true)};
+  const cone={kind:'countersink_z',expected:{center_xy_mm:[-10,0],z_span_mm:[7,10],diameters_mm:[6,12],angle_deg:90}};
+  const face={ref:{...ref,kind:'face',face_index:1},surface_type:'ConeSurface',
+    countersink_axis_origin_mm:[-10,0,7],countersink_axial_span_mm:[7,10],countersink_signed_diameters_mm:[6,12],
+    countersink_angle_deg:90,countersink_axis_void_below:true,countersink_axis_void_above:true};
+  const run=(checks,finish=face)=>verifyModelFeatures({...saved,features:[{feature_id:'left',checks}]},
+    {...fixture,readPassport:async()=>record,listFaces:async()=>({status:'succeeded',faces:[bore(-10,6,[0,7],true,0),finish]})});
+  assert.equal((await run([main,cone])).all_checks_passed,true);
+  await assert.rejects(run([main]),/ENTRANCE_NOT_SUPPORTED_OR_INCOMPLETE/);
+  for(const change of [{angle_deg:82},{diameters_mm:[12,6]},{center_xy_mm:[-9,0]}]){
+    await assert.rejects(run([main,{...cone,expected:{...cone.expected,...change}}]),/ENTRANCE_NOT_SUPPORTED_OR_INCOMPLETE/);
+  }
+  assert.equal((await run([main,cone],{...face,countersink_axis_void_above:false})).all_checks_passed,false);
+});

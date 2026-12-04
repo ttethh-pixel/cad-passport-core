@@ -18,6 +18,11 @@ const checkTypes={
     diameter_mm:{type:'number',exclusiveMinimum:0},axial_span_mm:tuple(number,2),tolerance_mm:tolerance,
     void_below:{type:'boolean'},void_above:{type:'boolean'},
   },['axis','center_uv_mm','diameter_mm','axial_span_mm','void_below','void_above']),
+  countersink_z:object({
+    center_xy_mm:tuple(number,2),z_span_mm:tuple(number,2),
+    diameters_mm:tuple({type:'number',exclusiveMinimum:0},2),
+    angle_deg:{type:'number',exclusiveMinimum:0,exclusiveMaximum:180},tolerance_mm:tolerance,
+  },['center_xy_mm','z_span_mm','diameters_mm','angle_deg']),
   bore_z:object({
     center_xy_mm:tuple(number,2),diameter_mm:{type:'number',exclusiveMinimum:0},z_span_mm:tuple(number,2),tolerance_mm:tolerance,
     void_below:{type:'boolean'},void_above:{type:'boolean'},
@@ -58,7 +63,7 @@ function parseChecks(features) {
       if (!raw||Object.keys(raw).length!==2||!own(checkTypes,raw.kind)||!own(raw,'expected'))
         throw Error('Unknown feature check');
       const expected=validateValue(checkTypes[raw.kind],raw.expected);
-      const span=isBoreCheck(raw.kind)?boreExpectation({kind:raw.kind,expected}).span:null;
+      const span=isBoreCheck(raw.kind)?boreExpectation({kind:raw.kind,expected}).span:expected.z_span_mm;
       if (expected.min_mm?.some((n,i)=>n>expected.max_mm[i])||span&&span[0]>=span[1])
         throw Error('Check bounds must be ordered');
       if (own(expected,'void_side')!==own(expected,'void_axis'))
@@ -78,6 +83,13 @@ function compare({kind,expected},measurement,faces) {
   const matches=faces.filter(row=>{
     if (kind==='face') return row.surface_type===expected.surface_type&&bounds(row)&&
       (expected.void_axis===undefined||(row.planar_void_axis===expected.void_axis&&row.planar_void_side===expected.void_side));
+    if(kind==='countersink_z')return Number.isInteger(row.ref?.face_index)&&
+      validNumbers(row.countersink_axis_origin_mm,3)&&
+      same(row.countersink_axis_origin_mm.slice(0,2),expected.center_xy_mm,tolerance)&&
+      same(row.countersink_axial_span_mm,expected.z_span_mm,tolerance)&&
+      same(row.countersink_signed_diameters_mm,expected.diameters_mm,tolerance)&&
+      near(row.countersink_angle_deg,expected.angle_deg,tolerance)&&
+      row.countersink_axis_void_below===true&&row.countersink_axis_void_above===true;
     const e=bore;
     if(!validNumbers(row.cylinder_axis,3)||Math.abs(row.cylinder_axis[e.axis])<=.999999||
        !validNumbers(row.cylinder_axis_origin_mm,3)||!Number.isInteger(row.ref?.face_index))return false;
@@ -92,6 +104,58 @@ function compare({kind,expected},measurement,faces) {
     match_count:matches.length,...(matches.length===1&&{ref:matches[0].ref})};
 }
 
+function passportEntrance(feature,checks,verified,dim){
+  const params=feature.parameters;
+  const counterbore=Object.keys(params).some(key=>key.startsWith('counterbore_'));
+  const countersink=Object.keys(params).some(key=>key.startsWith('countersink_'));
+  if(!counterbore&&!countersink)return null;
+  const fail=()=>{throw Error('MODEL_CHECK_ENTRANCE_NOT_SUPPORTED_OR_INCOMPLETE: '+feature.id);};
+  const axis='XYZ'.indexOf(params.axis.value);
+  const matches=verified.filter(check=>{
+    const bore=boreExpectation(check);
+    return bore.axis===axis&&near(bore.diameter_mm,dim('diameter'),1e-6);
+  });
+  if((counterbore&&countersink)||matches.length!==1)fail();
+  const [main]=matches;
+  const bore=boreExpectation(main);
+  const side=params[counterbore?'counterbore_side':'countersink_side']?.value;
+  if(side!==undefined&&!['low','high'].includes(side))fail();
+  const related=(span,center)=>same(center,bore.center,1e-6)&&
+    ((side!=='low'&&near(span[0],bore.span[1],1e-6))||(side!=='high'&&near(span[1],bore.span[0],1e-6)));
+  let other;
+  if(counterbore){
+    const width=dim('counterbore_diameter'),length=dim('counterbore_depth');
+    if(!(width>bore.diameter_mm&&length>0))fail();
+    const steps=verified.map(boreExpectation).filter(step=>step.axis===axis&&
+      near(step.diameter_mm,width,1e-6)&&near(step.span[1]-step.span[0],length,1e-6)&&
+      step.void_below&&step.void_above&&related(step.span,step.center));
+    if(steps.length!==1)fail();
+    other=steps[0].span;
+    const shoulder=near(other[0],bore.span[1],1e-6)?other[0]:other[1];
+    const min=[],max=[];
+    min[axis]=max[axis]=shoulder;
+    for(const [i,coordinate] of transverseAxes(axis).entries()){
+      min[coordinate]=bore.center[i]-width/2;
+      max[coordinate]=bore.center[i]+width/2;
+    }
+    if(!checks.some(({kind,expected:e})=>kind==='face'&&e.surface_type==='PlaneSurface'&&
+         same(e.min_mm,min,1e-6)&&same(e.max_mm,max,1e-6)))fail();
+  }else{
+    const width=dim('countersink_diameter');
+    const angle=params.countersink_angle?.unit==='deg'?params.countersink_angle.value:undefined;
+    const length=dim('countersink_depth');
+    if(axis!==2||!(width>bore.diameter_mm&&Number.isFinite(angle)&&angle>0&&angle<180))fail();
+    const cones=checks.filter(({kind,expected:e})=>kind==='countersink_z'&&
+      related(e.z_span_mm,e.center_xy_mm)&&near(e.angle_deg,angle,1e-6)&&
+      (length===undefined||near(e.z_span_mm[1]-e.z_span_mm[0],length,1e-6))&&
+      same(e.diameters_mm,near(e.z_span_mm[0],bore.span[1],1e-6)?
+        [bore.diameter_mm,width]:[width,bore.diameter_mm],1e-6));
+    if(cones.length!==1)fail();
+    other=cones[0].expected.z_span_mm;
+  }
+  return {main,depth:Math.max(bore.span[1],other[1])-Math.min(bore.span[0],other[0])};
+}
+
 function checkExpectationsAgainstPassport(feature,checks) {
   if(!checks?.length)return;
   const params=feature.parameters??{};
@@ -101,9 +165,11 @@ function checkExpectationsAgainstPassport(feature,checks) {
     const axis=params.axis?.value;
     if(!['X','Y','Z'].includes(axis))throw Error('MODEL_CHECK_BORE_AXIS_UNSPECIFIED: '+feature.id);
     const verified=checks.filter(row=>isBoreCheck(row.kind));
-    if(!verified.length)throw Error('MODEL_CHECK_BORE_REQUIRES_AXIS_EVIDENCE: '+feature.id);
+    const entrance=passportEntrance(feature,checks,verified,dim);
+    const main=entrance?[entrance.main]:verified;
+    if(!main.length)throw Error('MODEL_CHECK_BORE_REQUIRES_AXIS_EVIDENCE: '+feature.id);
     const basis=params.coordinate_basis?.value;
-    for(const check of verified){
+    for(const check of main){
       const e=boreExpectation(check);
       const axes=transverseAxes(e.axis);
       const world=basis==='world_xyz'||basis==='world_'+axes.map(i=>coordinates[i]).join('');
@@ -111,12 +177,15 @@ function checkExpectationsAgainstPassport(feature,checks) {
       const through=e.void_below&&e.void_above;
       const blind=e.void_below!==e.void_above;
       if ('XYZ'[e.axis]!==axis||!exact(e.diameter_mm,dim('diameter'))||
-          !exact(e.span[1]-e.span[0],dim('depth'))||
+          !exact(entrance?.depth??e.span[1]-e.span[0],dim('depth'))||
           (world&&axes.some((coordinate,index)=>!exact(e.center[index],dim(coordinates[coordinate]))))||
           (mode==='through'?!through:!blind))
         throw Error('MODEL_CHECK_EXPECTATION_CONFLICTS_WITH_PASSPORT: '+feature.id);
     }
   }
+  if(Object.keys(params).some(key=>/^(counterbore|countersink)_/.test(key))&&
+     (!['through','blind'].includes(mode)||!params.diameter))
+    throw Error('MODEL_CHECK_ENTRANCE_PARAMETERS_INCOMPLETE: '+feature.id);
   const modelBounds=checks.find(row=>row.kind==='bounds');
   if(!modelBounds)return;
   const size=[dim('length'),dim('width'),dim('thickness')??dim('height')];
@@ -136,7 +205,7 @@ function markReusedBoreEvidence(features){
   const claims=new Map();
   for(const row of features){
     for(const check of row.checks){
-      if(!isBoreCheck(check.kind)||check.status!=='matched')continue;
+      if(!(isBoreCheck(check.kind)||check.kind==='countersink_z')||check.status!=='matched')continue;
       const key=JSON.stringify([check.ref.id,check.ref.body_index??0,check.ref.face_index]);
       if(!claims.has(key))claims.set(key,[]);
       claims.get(key).push({row,check});
@@ -196,7 +265,7 @@ export async function verifyModelFeatures(args,{readContext,measure,listFaces,re
   if (measured.status!=='succeeded'||!measured.measurement) throw Error('MODEL_CHECK_MEASUREMENT_UNAVAILABLE');
   let faces=[];
   if (target) {
-    const result=await listFaces(target[0].ref,allChecks.some(row=>isBoreCheck(row.kind)),
+    const result=await listFaces(target[0].ref,allChecks.some(row=>isBoreCheck(row.kind)||row.kind==='countersink_z'),
       allChecks.some(row=>row.kind==='face'&&row.expected.void_axis!==undefined));
     if (result.status!=='succeeded'||!Array.isArray(result.faces)) throw Error('MODEL_CHECK_FACES_UNAVAILABLE');
     faces=result.faces;
