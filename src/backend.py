@@ -22,6 +22,8 @@ from api_tool_profiles import (COMPACT_SYSTEM, PASSPORT_SYSTEM, PASSPORT_UPDATE_
     completion_tools, described_operation_tools, is_flash_next, operation_argument_issue, operation_guidance_for_model, single_primitive_bounds, starting_primitive,
     use_compact_api_profile)
 from support_build import SUPPORT_FIELDS, execute_support, parse_support_prompt
+from drawing_diameter import add_end_diameter, requested_end_diameter
+from drawing_layout_review import LAYOUT_TOOL
 from stepped_bushing import build_flange_pattern, build_stepped_bushing, parse_flange_pattern, parse_stepped_bushing
 from sheet_development import sheet_development
 from plate_edit import edit_plate_pocket_and_bore
@@ -731,6 +733,15 @@ class ApiAgent:
                 and getattr(self.mcp,'passport_only',False) is not True
                 and getattr(self.mcp,'save_only',False) is not True):
             original_prompt = plate_prompt if plate_prompt is not None else prompt
+            diameter = requested_end_diameter(original_prompt)
+            if (diameter is not None and getattr(self.mcp,'document',None)
+                    and {LAYOUT_TOOL,'tflex_run'} <= {tool['name'] for tool in self.mcp.tools}):
+                summary = add_end_diameter(diameter, lambda:self.mcp.document,
+                                           self.build_invoker(cancelled,'drawing_diameter'))
+                item_id = 'native-'+str(uuid4())
+                self.messages.append({'role':'assistant','content':summary})
+                self.emit(event('message_completed',item_id=item_id,text=summary))
+                return item_id,summary
             developed = sheet_development(self, original_prompt, cancelled)
             if developed:
                 return developed

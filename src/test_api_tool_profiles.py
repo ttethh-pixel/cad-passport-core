@@ -426,6 +426,32 @@ class CompactToolsTests(unittest.TestCase):
                       request+' Добавь крепёжные отверстия.'):
             self.assertIsNone(parse_stepped_bushing(wrong))
 
+    def test_drawing_diameter_repeat_uses_native_link_and_does_not_write(self):
+        from drawing_diameter import add_end_diameter, requested_end_diameter
+
+        request = 'Добавь Ø20 к окружности внутреннего канала торцевого вида.'
+        self.assertEqual(requested_end_diameter(request),20)
+        self.assertIsNone(requested_end_diameter(request+' И сохрани.'))
+        doc = {'document_id':'fixture','revision':8}
+        layout = {'document_id':'fixture','revision_read_start':8,'revision_read_end':8,
+                  'views':[{'role':'end_view','scale':.5,'contours':[{
+                      'geometry_type':'Circle','from_model_operation':True,'outline_id':'circle',
+                      'circle_in_projection_page_mm':{'diameter_mm':10,'center_mm':[0,0]},
+                  }]}],
+                  'dimensions':[{'object_id':'dim','native_type':'CircularDimension',
+                                 'value':20,'linked_outline_ids':['circle']}]}
+        invoke = Mock(return_value=layout)
+        result = add_end_diameter(20,lambda:doc,invoke)
+        self.assertIn('уже есть',result)
+        invoke.assert_called_once_with('tflex_inspect_flange_dimension_layout', {
+            'include_contours':True,'include_rendered_annotations':True,
+        })
+        del layout['dimensions'][0]['linked_outline_ids']
+        invoke.reset_mock()
+        with self.assertRaisesRegex(RuntimeError,'не вернул нативные привязки'):
+            add_end_diameter(20,lambda:doc,invoke)
+        invoke.assert_called_once()
+
     def test_flange_pattern_preserves_starting_centre_and_requires_clearance(self):
         from stepped_bushing import parse_flange_pattern
 
