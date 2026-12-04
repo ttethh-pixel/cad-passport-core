@@ -749,9 +749,11 @@ namespace TflexCodexBridge {
           if(includeBoreEvidence) {
             var axis=cylinder.Axis;var origin=axis.Origin;var direction=axis.Direction;
             if(origin.Valid&&direction.Valid) {
-              info["cylinder_axis"]=DirectionValues(direction);
+              var components=DirectionValues(direction);
+              info["cylinder_axis"]=components;
               info["cylinder_axis_origin_mm"]=new[]{origin.X*1000,origin.Y*1000,origin.Z*1000};
-              if(Math.Abs(direction.Z)>0.999999)InspectVerticalBore(b,f,cylinder,info);
+              int coordinate=Array.FindIndex(components,value=>Math.Abs(value)>0.999999);
+              if(coordinate>=0)InspectAxisBore(b,f,cylinder,info,coordinate);
             }
           }
         }
@@ -796,31 +798,43 @@ namespace TflexCodexBridge {
       face["planar_void_side"]=side;
     }
     static void InspectVerticalBore(ModelBody body,ModelFace face,BaseCylinderSurface cylinder,Dictionary<string,object> info) {
-      var z=face.FindBoundBox();var bodyBox=body.FindBoundBox();var o=cylinder.Axis.Origin;
-      if(!z.Valid||!bodyBox.Valid||cylinder.Radius<=0)return;
-      double low=z.Minimum.Z,high=z.Maximum.Z,r=cylinder.Radius;
-      double epsilon=Math.Min(0.00005,Math.Min(r,high-low)/20);
+      InspectAxisBore(body,face,cylinder,info,2);
+    }
+    static void InspectAxisBore(ModelBody body,ModelFace face,BaseCylinderSurface cylinder,Dictionary<string,object> info,int axis) {
+      var wallBox=face.FindBoundBox();var bodyBox=body.FindBoundBox();var origin=cylinder.Axis.Origin;
+      if(!wallBox.Valid||!bodyBox.Valid||cylinder.Radius<=0)return;
+      var minimum=new[]{wallBox.Minimum.X,wallBox.Minimum.Y,wallBox.Minimum.Z};
+      var maximum=new[]{wallBox.Maximum.X,wallBox.Maximum.Y,wallBox.Maximum.Z};
+      var bodyMaximum=new[]{bodyBox.Maximum.X,bodyBox.Maximum.Y,bodyBox.Maximum.Z};
+      double low=minimum[axis],high=maximum[axis],radius=cylinder.Radius;
+      double epsilon=Math.Min(0.00005,Math.Min(radius,high-low)/20);
       if(epsilon<0.000001)return;
-      // Compare against a point known to be outside the body. Require material around
-      // the entire cylinder and void just inside it to reject bosses and open arcs.
-      var outside=body.ContainsPoint(new Point3D(o.X,o.Y,bodyBox.Maximum.Z+0.01));
-      if(!new[]{0.2,0.5,0.8}.All(fraction=>body.ContainsPoint(new Point3D(o.X,o.Y,low+(high-low)*fraction)).Equals(outside)))return;
+      int u=(axis+1)%3,v=(axis+2)%3;
+      Func<double,double,double,Point3D> sample=(level,du,dv)=>{
+        var point=new[]{origin.X,origin.Y,origin.Z};
+        point[axis]=level;
+        point[u]+=du;
+        point[v]+=dv;
+        return new Point3D(point[0],point[1],point[2]);
+      };
+      // The axis must be void and the full circumference must have material outside the bore.
+      var outside=body.ContainsPoint(sample(bodyMaximum[axis]+0.01,0,0));
+      if(!new[]{0.2,0.5,0.8}.All(fraction=>body.ContainsPoint(sample(low+(high-low)*fraction,0,0)).Equals(outside)))return;
       bool circularWall=false;
       foreach(double fraction in new[]{0.5,0.2,0.8}) {
         double level=low+(high-low)*fraction;
         circularWall=Enumerable.Range(0,8).All(i=>{
           double angle=i*Math.PI/4,x=Math.Cos(angle),y=Math.Sin(angle);
-          return !body.ContainsPoint(new Point3D(o.X+x*(r+epsilon),o.Y+y*(r+epsilon),level)).Equals(outside)&&
-             body.ContainsPoint(new Point3D(o.X+x*(r-epsilon),o.Y+y*(r-epsilon),level)).Equals(outside);
+          return !body.ContainsPoint(sample(level,x*(radius+epsilon),y*(radius+epsilon))).Equals(outside)&&
+             body.ContainsPoint(sample(level,x*(radius-epsilon),y*(radius-epsilon))).Equals(outside);
         });
         if(circularWall)break;
       }
       if(!circularWall)return;
-      var below=body.ContainsPoint(new Point3D(o.X,o.Y,low-epsilon));
-      var above=body.ContainsPoint(new Point3D(o.X,o.Y,high+epsilon));
+      info["bore_axial_axis"]="XYZ"[axis].ToString();
       info["bore_axial_span_mm"]=new[]{low*1000,high*1000};
-      info["bore_axis_void_below"]=below.Equals(outside);
-      info["bore_axis_void_above"]=above.Equals(outside);
+      info["bore_axis_void_below"]=body.ContainsPoint(sample(low-epsilon,0,0)).Equals(outside);
+      info["bore_axis_void_above"]=body.ContainsPoint(sample(high+epsilon,0,0)).Equals(outside);
     }
     static void InspectVerticalCountersink(ModelBody body,ModelFace face,BaseConeSurface cone,Dictionary<string,object> info) {
       // TFlexAPI3D.xml: BaseConeSurface.Axis and SemiAngle (degrees).

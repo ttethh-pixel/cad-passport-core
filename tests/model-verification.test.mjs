@@ -55,7 +55,9 @@ test('rejects document drift and duplicate whole body checks instead of labeling
 test('saved requirements remain visible when the model passes no checks for one feature',async()=>{
   const {required_features:_,...arg}=request;
   const source_requirements=required_features.map(({feature_id})=>({feature_id,id:feature_id+'-source'}));
-  const record={revision:2,body:{passport:{source_requirements},features:required_features.map(({feature_id:id})=>({id}))},
+  const base={shape:{value:'rectangle'},length:{value:40,unit:'mm'},width:{value:30,unit:'mm'},thickness:{value:10,unit:'mm'}};
+  const record={revision:2,body:{passport:{source_requirements},
+    features:required_features.map(({feature_id:id})=>({id,...(id==='base'&&{parameters:base})}))},
     audit:{complete_for_listed_features:true,issues:[]}};
   const result=await verifyModelFeatures({...arg,drawing_id:'sheet',passport_revision:2,features:features.slice(0,3)},
     {...fixture,listFaces:async()=>({status:'succeeded',faces:[]}),readPassport:async()=>record});
@@ -79,4 +81,51 @@ test('saved bore mode and dimensions cannot be replaced by a convenient measured
     await assert.rejects(verifyModelFeatures({...arg,drawing_id:'sheet',passport_revision:2,
       features:[changeExpected(wrong)]},reads),/EXPECTATION_CONFLICTS_WITH_PASSPORT/);
   }
+});
+
+test('passport rejects overall bounds for a pocket and verifies sourced stock size',async()=>{
+  const make=(id,parameters)=>({revision:2,body:{passport:{source_requirements:[{feature_id:id,id:'source'}]},
+    features:[{id,parameters}]},audit:{complete_for_listed_features:true,issues:[]}});
+  const saved={document_id:'plate',expected_revision:4,drawing_id:'sheet',passport_revision:2};
+  const mm=value=>({value,unit:'mm'});
+  const base={shape:{value:'rectangle'},length:mm(40),width:mm(30),thickness:mm(10)};
+  await assert.rejects(verifyModelFeatures({...saved,features:[{...features[0],feature_id:'pocket'}]},
+    {...fixture,readPassport:async()=>make('pocket',{depth:mm(3)})}),/BOUNDS_NEED_OVERALL_FEATURE/);
+  await assert.rejects(verifyModelFeatures({...saved,features:[features[0]]},
+    {...fixture,readPassport:async()=>make('base',{...base,corner_radius:mm(3)})}),/BOUNDS_CANNOT_PROVE_DETAIL/);
+  await assert.rejects(verifyModelFeatures({...saved,features:[features[0]]},
+    {...fixture,readPassport:async()=>make('base',{...base,length:mm(42)})}),/EXPECTATION_CONFLICTS_WITH_PASSPORT/);
+  const report=await verifyModelFeatures({...saved,features:[features[0]]},
+    {...fixture,readPassport:async()=>make('base',base)});
+  assert.equal(report.all_checks_passed,true);
+});
+
+test('verifies a side bore by its own axis, transverse coordinates, depth and open end',async()=>{
+  const request={document_id:'plate',expected_revision:4,drawing_id:'sheet',passport_revision:2};
+  const mm=value=>({value,unit:'mm'});
+  const feature={feature_id:'side',checks:[{kind:'bore_axis',expected:{axis:'Y',center_uv_mm:[20,6],
+    diameter_mm:5,axial_span_mm:[0,8],void_below:true,void_above:false}}]};
+  const reads={...fixture,readPassport:async()=>({revision:2,body:{
+     passport:{source_requirements:[{id:'side-spec',feature_id:'side'}]},
+     features:[{id:'side',parameters:{mode:{value:'blind'},axis:{value:'Y'},diameter:mm(5),depth:mm(8),
+       x:mm(20),z:mm(6),coordinate_basis:{value:'world_xz'}}}],
+   },audit:{complete_for_listed_features:true,issues:[]}}),
+   listFaces:async()=>({status:'succeeded',faces:[{...bore(20,5,[0,8],true,0),bore_axis_void_above:false,
+     bore_axial_axis:'Y',cylinder_axis:[0,1,0],cylinder_axis_origin_mm:[20,99,6]}]})};
+  assert.equal((await verifyModelFeatures({...request,features:[feature]},reads)).all_checks_passed,true);
+  await assert.rejects(verifyModelFeatures({...request,features:[{...feature,checks:features[1].checks}]},reads),
+    /EXPECTATION_CONFLICTS_WITH_PASSPORT/);
+  for(const change of [{axis:'X'},{center_uv_mm:[20,7]},{axial_span_mm:[0,7]},{void_above:true}]){
+    const falsified={...feature,checks:[{kind:'bore_axis',expected:{...feature.checks[0].expected,...change}}]};
+    await assert.rejects(verifyModelFeatures({...request,features:[falsified]},reads),/EXPECTATION_CONFLICTS_WITH_PASSPORT/);
+  }
+});
+
+test('one native bore cannot satisfy two independently listed holes',async()=>{
+  const featuresToCheck=[features[1],{...features[1],feature_id:'right'}];
+  const report=await verifyModelFeatures({...request,features:featuresToCheck},
+    {...fixture,listFaces:async()=>({status:'succeeded',faces:[bore(-10,6,[0,10],true,0)]})});
+  assert.equal(report.all_checks_passed,false);
+  assert.equal(report.features.find(r=>r.feature_id==='left').checks[0].status,'reused_evidence');
+  assert.equal(report.features.find(r=>r.feature_id==='right').status,'mismatch');
 });

@@ -91,7 +91,17 @@ async function verify(spec) {
     for (const bound of [spec.min[index], spec.max[index]])
       assert.equal(faces.filter(face => onPlane(face, index, bound) && [0, 1, 2].filter(i => i !== index)
         .every(i => same(face.min_mm[i], spec.min[i]) && same(face.max_mm[i], spec.max[i]))).length, 1);
-  return { measurement, floor: floors[0], cylinder: wall, operation_id: operations[0].ref.id };
+  const verified=await call('tflex_verify_model_features',{
+    document_id:context.document.document_id,expected_revision:context.document.revision,
+    required_features:[{feature_id:'side-bore',source:'Side bore fixture'}],
+    features:[{feature_id:'side-bore',checks:[{kind:'bore_axis',expected:{
+      axis:'XYZ'[axis],center_uv_mm:tangent.map(i=>entry[i]),diameter_mm:diameter,
+      axial_span_mm:[Math.min(entry[axis],floorAt),Math.max(entry[axis],floorAt)],
+      void_below:sign===1,void_above:sign===-1,
+    }}]}],
+  });
+  assert.equal(verified.all_checks_passed,true);
+  return { measurement, floor: floors[0], cylinder: wall, operation_id: operations[0].ref.id, verified };
 }
 
 try {

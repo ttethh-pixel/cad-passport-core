@@ -13,6 +13,11 @@ const checkTypes={
   bounds:object(boundsFields,boundsRequired),
   face:object({...boundsFields,surface_type:text,void_side:{type:'integer',enum:[-1,1]},void_axis:{type:'integer',enum:[0,1,2]}},
     [...boundsRequired,'surface_type']),
+  bore_axis:object({
+    axis:{type:'string',enum:['X','Y','Z']},center_uv_mm:tuple(number,2),
+    diameter_mm:{type:'number',exclusiveMinimum:0},axial_span_mm:tuple(number,2),tolerance_mm:tolerance,
+    void_below:{type:'boolean'},void_above:{type:'boolean'},
+  },['axis','center_uv_mm','diameter_mm','axial_span_mm','void_below','void_above']),
   bore_z:object({
     center_xy_mm:tuple(number,2),diameter_mm:{type:'number',exclusiveMinimum:0},z_span_mm:tuple(number,2),tolerance_mm:tolerance,
     void_below:{type:'boolean'},void_above:{type:'boolean'},
@@ -32,6 +37,14 @@ const own=(value,key)=>Object.hasOwn(value,key);
 const validNumbers=(value,length)=>Array.isArray(value)&&value.length===length&&value.every(Number.isFinite);
 const near=(actual,expected,tolerance)=>Number.isFinite(actual)&&Math.abs(actual-expected)<=tolerance;
 const same=(actual,expected,tolerance)=>validNumbers(actual,expected.length)&&expected.every((n,i)=>near(actual[i],n,tolerance));
+const isBoreCheck=kind=>kind==='bore_axis'||kind==='bore_z';
+const transverseAxes=axis=>[0,1,2].filter(i=>i!==axis);
+const coordinates=['x','y','z'];
+const boreExpectation=({kind,expected:e})=>kind==='bore_z'
+  ? {axis:2,center:e.center_xy_mm,span:e.z_span_mm,...e}
+  : {axis:'XYZ'.indexOf(e.axis),center:e.center_uv_mm,span:e.axial_span_mm,
+     diameter_mm:e.diameter_mm,void_below:e.void_below,void_above:e.void_above};
+
 
 function parseChecks(features) {
   if (!Array.isArray(features)||features.length>100) throw Error('Expected up to 100 feature entries');
@@ -45,8 +58,8 @@ function parseChecks(features) {
       if (!raw||Object.keys(raw).length!==2||!own(checkTypes,raw.kind)||!own(raw,'expected'))
         throw Error('Unknown feature check');
       const expected=validateValue(checkTypes[raw.kind],raw.expected);
-      if (expected.min_mm?.some((n,i)=>n>expected.max_mm[i])||
-          expected.z_span_mm&&expected.z_span_mm[0]>=expected.z_span_mm[1])
+      const span=isBoreCheck(raw.kind)?boreExpectation({kind:raw.kind,expected}).span:null;
+      if (expected.min_mm?.some((n,i)=>n>expected.max_mm[i])||span&&span[0]>=span[1])
         throw Error('Check bounds must be ordered');
       if (own(expected,'void_side')!==own(expected,'void_axis'))
         throw Error('Planar void evidence requires both void_axis and void_side');
@@ -60,36 +73,81 @@ function compare({kind,expected},measurement,faces) {
   const tolerance=expected.tolerance_mm??.01;
   const bounds=row=>row.bounds_valid!==false&&same(row.min_mm,expected.min_mm,tolerance)&&same(row.max_mm,expected.max_mm,tolerance);
   if (kind==='bounds') return {kind,status:measurement.valid&&bounds(measurement)?'matched':'missing'};
+  const bore=isBoreCheck(kind)?boreExpectation({kind,expected}):null;
+  const transverse=bore?transverseAxes(bore.axis):null;
   const matches=faces.filter(row=>{
     if (kind==='face') return row.surface_type===expected.surface_type&&bounds(row)&&
       (expected.void_axis===undefined||(row.planar_void_axis===expected.void_axis&&row.planar_void_side===expected.void_side));
-    return validNumbers(row.cylinder_axis,3)&&Math.abs(row.cylinder_axis[2])>.999999&&
-      validNumbers(row.cylinder_axis_origin_mm,3)&&same(row.cylinder_axis_origin_mm.slice(0,2),expected.center_xy_mm,tolerance)&&
-      near(row.cylinder_diameter_mm,expected.diameter_mm,tolerance)&&same(row.bore_axial_span_mm,expected.z_span_mm,tolerance)&&
-      row.bore_axis_void_below===expected.void_below&&row.bore_axis_void_above===expected.void_above;
+    const e=bore;
+    if(!validNumbers(row.cylinder_axis,3)||Math.abs(row.cylinder_axis[e.axis])<=.999999||
+       !validNumbers(row.cylinder_axis_origin_mm,3)||!Number.isInteger(row.ref?.face_index))return false;
+    // Older bridges only supplied axial evidence for Z.
+    if((row.bore_axial_axis??'Z')!=='XYZ'[e.axis])return false;
+    const center=transverse.map(i=>row.cylinder_axis_origin_mm[i]);
+    return same(center,e.center,tolerance)&&near(row.cylinder_diameter_mm,e.diameter_mm,tolerance)&&
+      same(row.bore_axial_span_mm,e.span,tolerance)&&
+      row.bore_axis_void_below===e.void_below&&row.bore_axis_void_above===e.void_above;
   });
   return {kind,status:matches.length===1?'matched':matches.length?'ambiguous':'missing',
     match_count:matches.length,...(matches.length===1&&{ref:matches[0].ref})};
 }
 
-function requireBoreExpectationsFromPassport(feature,checks) {
+function checkExpectationsAgainstPassport(feature,checks) {
+  if(!checks?.length)return;
   const params=feature.parameters??{};
-  const isBore=params.mode?.value==='through'||params.mode?.value==='blind';
-  if (!isBore||params.axis?.value!=='Z') return;
-  const verified=checks?.filter(row=>row.kind==='bore_z')??[];
-  if (checks?.length&&!verified.length) throw Error('MODEL_CHECK_BORE_REQUIRES_AXIS_EVIDENCE: '+feature.id);
   const dim=key=>params[key]?.unit==='mm'&&Number.isFinite(params[key].value)?params[key].value:undefined;
-  const diameter=dim('diameter'),depth=dim('depth');
-  const worldCoordinates=params.coordinate_basis?.value==='world_xy';
-  const x=worldCoordinates?dim('x'):undefined,y=worldCoordinates?dim('y'):undefined;
-  for (const {expected:e} of verified) {
-    const exact=(value,specified)=>specified===undefined||near(value,specified,1e-6);
-    const through=e.void_below&&e.void_above;
-    const blind=e.void_below!==e.void_above;
-    if (!exact(e.diameter_mm,diameter)||!exact(e.center_xy_mm[0],x)||!exact(e.center_xy_mm[1],y)||
-        !exact(e.z_span_mm[1]-e.z_span_mm[0],depth)||
-        (params.mode.value==='through'?!through:!blind))
-      throw Error('MODEL_CHECK_EXPECTATION_CONFLICTS_WITH_PASSPORT: '+feature.id);
+  const mode=params.mode?.value;
+  if((mode==='through'||mode==='blind')&&params.diameter){
+    const axis=params.axis?.value;
+    if(!['X','Y','Z'].includes(axis))throw Error('MODEL_CHECK_BORE_AXIS_UNSPECIFIED: '+feature.id);
+    const verified=checks.filter(row=>isBoreCheck(row.kind));
+    if(!verified.length)throw Error('MODEL_CHECK_BORE_REQUIRES_AXIS_EVIDENCE: '+feature.id);
+    const basis=params.coordinate_basis?.value;
+    for(const check of verified){
+      const e=boreExpectation(check);
+      const axes=transverseAxes(e.axis);
+      const world=basis==='world_xyz'||basis==='world_'+axes.map(i=>coordinates[i]).join('');
+      const exact=(value,specified)=>specified===undefined||near(value,specified,1e-6);
+      const through=e.void_below&&e.void_above;
+      const blind=e.void_below!==e.void_above;
+      if ('XYZ'[e.axis]!==axis||!exact(e.diameter_mm,dim('diameter'))||
+          !exact(e.span[1]-e.span[0],dim('depth'))||
+          (world&&axes.some((coordinate,index)=>!exact(e.center[index],dim(coordinates[coordinate]))))||
+          (mode==='through'?!through:!blind))
+        throw Error('MODEL_CHECK_EXPECTATION_CONFLICTS_WITH_PASSPORT: '+feature.id);
+    }
+  }
+  const modelBounds=checks.find(row=>row.kind==='bounds');
+  if(!modelBounds)return;
+  const size=[dim('length'),dim('width'),dim('thickness')??dim('height')];
+  const explicitOverall=feature.id==='overall_bounds';
+  const rectangularStock=['base','stock','blank'].includes(feature.id)&&params.shape?.value==='rectangle';
+  if(!(explicitOverall||rectangularStock)||!size.every(value=>Number.isFinite(value)&&value>0))
+    throw Error('MODEL_CHECK_BOUNDS_NEED_OVERALL_FEATURE: '+feature.id);
+  const allowed=new Set(['shape','length','width','thickness','height','coordinate_basis']);
+  if(checks.length===1&&Object.keys(params).some(key=>!allowed.has(key)))
+    throw Error('MODEL_CHECK_BOUNDS_CANNOT_PROVE_DETAIL: '+feature.id);
+  const {min_mm,max_mm}=modelBounds.expected;
+  if(!same(max_mm.map((value,i)=>value-min_mm[i]),size,1e-6))
+    throw Error('MODEL_CHECK_EXPECTATION_CONFLICTS_WITH_PASSPORT: '+feature.id);
+}
+
+function markReusedBoreEvidence(features){
+  const claims=new Map();
+  for(const row of features){
+    for(const check of row.checks){
+      if(!isBoreCheck(check.kind)||check.status!=='matched')continue;
+      const key=JSON.stringify([check.ref.id,check.ref.body_index??0,check.ref.face_index]);
+      if(!claims.has(key))claims.set(key,[]);
+      claims.get(key).push({row,check});
+    }
+  }
+  for(const matches of claims.values()){
+    if(new Set(matches.map(({row})=>row.feature_id)).size<=1)continue;
+    for(const {row,check} of matches){
+      check.status='reused_evidence';
+      row.status='mismatch';
+    }
   }
 }
 
@@ -114,7 +172,7 @@ export async function verifyModelFeatures(args,{readContext,measure,listFaces,re
     if (!items.length||!audit.complete_for_listed_features||audit.issues.length||
         record.body.features.some(feature=>!byFeature.has(feature.id)))
       throw Error('MODEL_CHECK_PASSPORT_REQUIREMENTS_INCOMPLETE');
-    for (const feature of record.body.features) requireBoreExpectationsFromPassport(feature,checksById.get(feature.id));
+    for (const feature of record.body.features) checkExpectationsAgainstPassport(feature,checksById.get(feature.id));
     requirements=Array.from(byFeature,([feature_id,requirement_ids])=>({feature_id,requirement_ids}));
   } else {
     requirements=validateValue(modelVerificationTool.required_features,required_features);
@@ -138,7 +196,7 @@ export async function verifyModelFeatures(args,{readContext,measure,listFaces,re
   if (measured.status!=='succeeded'||!measured.measurement) throw Error('MODEL_CHECK_MEASUREMENT_UNAVAILABLE');
   let faces=[];
   if (target) {
-    const result=await listFaces(target[0].ref,allChecks.some(row=>row.kind==='bore_z'),
+    const result=await listFaces(target[0].ref,allChecks.some(row=>isBoreCheck(row.kind)),
       allChecks.some(row=>row.kind==='face'&&row.expected.void_axis!==undefined));
     if (result.status!=='succeeded'||!Array.isArray(result.faces)) throw Error('MODEL_CHECK_FACES_UNAVAILABLE');
     faces=result.faces;
@@ -150,6 +208,7 @@ export async function verifyModelFeatures(args,{readContext,measure,listFaces,re
     const checks=(checksById.get(row.feature_id)??[]).map(spec=>compare(spec,measured.measurement,faces));
     return {...row,checks,status:!checks.length?'unverified':checks.every(item=>item.status==='matched')?'checks_passed':'mismatch'};
   });
+  markReusedBoreEvidence(features_result);
   return {status:'succeeded',document_id,revision:expected_revision,
     ...(drawing_id!==undefined&&{drawing_id,passport_revision}),
     geometry_valid:measured.measurement.valid===true,body_count:measured.measurement.body_count,
