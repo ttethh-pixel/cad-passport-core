@@ -78,6 +78,12 @@ def execute_flanged_bushing(route, document, invoke, passport):
             tool=cylinder(mutate,bore['d'],-1,bore['top']+1,bore['x'],bore['y'])
             solid=combine('Subtract',solid,tool)
 
+    return execute_solid(document,invoke,construct,flange_passport_checks(dimensions,bores),passport)
+
+
+def flange_passport_checks(dimensions,bores):
+    flange_diameter,thickness,hub_diameter=(dimensions[key] for key in ('d','t','hd'))
+    height=thickness+dimensions['hub_h']-1
     def cylinder_face(feature_id,diameter,lo,hi):
         radius=diameter/2
         return {'feature_id':feature_id,'checks':[{'kind':'face','expected':{
@@ -86,11 +92,24 @@ def execute_flanged_bushing(route, document, invoke, passport):
 
     checks=[cylinder_face('flange',flange_diameter,0,thickness),
             cylinder_face('hub',hub_diameter,thickness,height)]
-    checks.extend({'feature_id':bore['feature_id'],'checks':[{'kind':'bore_z','expected':{
+    return checks + bore_passport_checks(bores)
+
+
+def bore_passport_checks(bores):
+    return [{'feature_id':bore['feature_id'],'checks':[{'kind':'bore_z','expected':{
         'center_xy_mm':[bore['x'],bore['y']],'diameter_mm':bore['d'],'z_span_mm':[0,bore['top']],
         'void_below':True,'void_above':True,
-    }}]} for bore in bores)
-    return execute_solid(document,invoke,construct,checks,passport)
+    }}]} for bore in bores]
+
+
+def recipe_passport_checks(recipe):
+    if recipe['id']=='recipe:passport_flange_four_holes':
+        return flange_passport_checks(recipe['args'],recipe['bores'])
+    length,width,thickness=recipe['size']
+    base={'feature_id':'base','checks':[{'kind':'bounds','expected':{
+        'min_mm':[-length/2,-width/2,0],'max_mm':[length/2,width/2,thickness],
+    }}]}
+    return [base]+bore_passport_checks(recipe['bores'])
 
 
 def recover_recipe_timeout(mcp, args, source_hash, cancelled):
@@ -195,7 +214,7 @@ def run_passport_recipe(mcp, drawing_id, document_id, cancelled, publish, metric
     publish('stage_completed',operation_id=operation_id,text=label,success=True,technical=technical)
 
     verify_id=operation_id+'-verify'
-    verify={'tool':'tflex_measure'}
+    verify={'tool':'tflex_verify_model_features'}
     publish('stage_started',operation_id=verify_id,text='Проверяю геометрию',technical=verify)
     start=monotonic()
     try:
@@ -205,16 +224,20 @@ def run_passport_recipe(mcp, drawing_id, document_id, cancelled, publish, metric
             not all(isclose(a,b,rel_tol=0,abs_tol=.01) for a,b in zip(bounds,recipe['size'])) or
             not isclose(m['volume_mm3'],recipe['volume'],rel_tol=0,abs_tol=.02)):
             raise RuntimeError('Габариты, объём или количество тел расходятся с паспортом.')
-        top=[o['ref'] for o in result.get('context',{}).get('operations',[]) if o.get('top_level')]
-        if len(top)!=1:
-            raise RuntimeError('Рецепт не подтвердил единственную итоговую операцию.')
-        faces=call('tflex_list_faces',{'target_ref':top[0],'surface_type':'CylinderSurface'})['faces']
-        def same_bounds(face,hole):
-            return all(isinstance(face.get(k),list) and len(face[k])==3 and
-                       all(isclose(a,b,rel_tol=0,abs_tol=.01) for a,b in zip(face[k],hole[k]))
-                       for k in ('min_mm','max_mm'))
-        if any(sum(same_bounds(face,hole) for face in faces)!=1 for hole in recipe['holes']):
-            raise RuntimeError('Не подтверждены диаметры, положение или глубина сквозных отверстий.')
+        current=mcp.document or {}
+        if current.get('document_id')!=document_id or type(current.get('revision')) is not int:
+            raise RuntimeError('Целевой документ изменился перед проверкой.')
+        checks=recipe_passport_checks(recipe)
+        verified=call('tflex_verify_model_features',{
+            'document_id':document_id,'expected_revision':current['revision'],'drawing_id':drawing_id,
+            'passport_revision':recipe['revision'],'features':checks,
+        })
+        if (verified.get('document_id')!=document_id or verified.get('revision')!=current['revision']
+                or verified.get('drawing_id')!=drawing_id or verified.get('passport_revision')!=recipe['revision']
+                or verified.get('body_count')!=1 or verified.get('all_checks_passed') is not True
+                or {row['feature_id'] for row in verified.get('features',[]) if row['status']=='checks_passed'}
+                   != {row['feature_id'] for row in checks}):
+            raise RuntimeError('Мост не подтвердил все признаки актуальной редакции паспорта.')
     except Exception as error:
         publish('stage_completed',operation_id=verify_id,success=False,technical={**verify,'error':str(error)})
         raise

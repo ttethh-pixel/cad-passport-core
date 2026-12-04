@@ -97,6 +97,8 @@ class BoundMcp:
         self.drawing_assumptions_allowed=False
         self.save_only=False
         self.model_feature_reports={}
+        self.construction_document_id=None
+        self.construction_passports={}
         self.task_metrics=None
         self.pdf_output_requested=None
         try:
@@ -177,7 +179,50 @@ class BoundMcp:
         return self.call('tools/call',{'name':'tflex_run','arguments':{
             'id':'create_document','args':{},'operation_id':operation_id}},new_task_document=True)
 
+    def feature_report_problems(self,drawing_ids):
+        document=self.document or {}
+        problems=[]
+        for drawing_id in drawing_ids:
+            report=self.model_feature_reports.get(drawing_id) or {}
+            expected=self.construction_passports.get(drawing_id)
+            if (not document or report.get('document_id')!=document.get('document_id')
+                    or report.get('revision')!=document.get('revision')
+                    or (expected is not None and report.get('passport_revision')!=expected)):
+                problems.append(drawing_id+': нет проверки для актуального документа и редакции паспорта')
+                continue
+            features=report.get('features') or []
+            missing=[row['feature_id'] for row in features if row['status']!='checks_passed']
+            if report.get('geometry_valid') is not True:
+                missing.append('геометрия модели не прошла проверку')
+            if not missing and (not features or report.get('all_checks_passed') is not True
+                                or type(report.get('body_count')) is not int or report['body_count']<1):
+                missing.append(drawing_id+': проверка признаков или числа тел не завершена')
+            problems.extend(missing)
+        return problems
+
+    def passport_save_error(self,name,args):
+        if (not self.construction_passports or name!='tflex_run'
+                or args.get('id') not in ('save_document','save_test_document_copy')):
+            return None
+        document=self.document or {}
+        if (self.construction_document_id!=document.get('document_id')
+                or args.get('document_id')!=self.construction_document_id
+                or args.get('expected_revision')!=document.get('revision')):
+            return 'Перед сохранением перечитайте закреплённый документ и его ревизию.'
+        problems=self.feature_report_problems(self.construction_passports)
+        if problems:
+            return 'Сохранение ждёт проверки паспорта. Вызовите tflex_verify_model_features. '+', '.join(problems)
+        return None
+
+    def check_current_passport_revisions(self,revisions):
+        for drawing_id,revision in revisions.items():
+            record=payload(self.audit_transport('tflex_get_drawing_passport',{'drawing_id':drawing_id}))
+            if record.get('revision')!=revision:
+                raise RuntimeError('Паспорт изменился после проверки. Сохранение остановлено. Проверьте новую редакцию.')
+
     def phase_error(self,name,args):
+        save_error=self.passport_save_error(name,args)
+        if save_error:return save_error
         if not (self.passport_only or self.save_only):return None
         tool=next((tool for tool in self.tools if tool['name']==name),{})
         if tool.get('annotations',{}).get('readOnlyHint',False):return None
@@ -253,6 +298,15 @@ class BoundMcp:
             if message:
                 return {'isError':True,'content':[{'type':'text','text':message}],
                         'structuredContent':{'status':'deferred','error':{'code':'TASK_PHASE','message':message}}}
+            if (self.construction_passports and name=='tflex_run'
+                    and args.get('id') in ('save_document','save_test_document_copy')):
+                try:
+                    self.check_current_passport_revisions(self.construction_passports)
+                except RuntimeError as error:
+                    message=str(error)
+                    return {'isError':True,'content':[{'type':'text','text':message}],
+                            'structuredContent':{'status':'failed','error':{
+                                'code':'PASSPORT_REVISION_MISMATCH','message':message}}}
             if name==CODEMODE_EXECUTE:
                 if not self.mode_instructions:
                     raise ValueError('CODEMODE_DISABLED: выберите Codemode в окне чата.')

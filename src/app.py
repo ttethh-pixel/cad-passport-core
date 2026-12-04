@@ -825,6 +825,7 @@ class App(tk.Tk):
         task.save_notice='Сохраняю модель…'
         def work():
             try:
+                mcp.check_current_passport_revisions(doc.get('passport_revisions') or {})
                 checked(mcp.call('tools/call',{'name':'tflex_run','arguments':{
                     'id':'save_document','args':{'path':str(target)},'document_id':doc['document_id'],
                     'expected_revision':doc['revision'],'operation_id':str(uuid.uuid4())}},journal=journal))
@@ -963,8 +964,7 @@ class App(tk.Tk):
                 self.run_task_turns(task,prompt,attachments,mode,answers,metrics,publish,passport_id,
                                     tuple(passport_ids) if not task.requests_drawing() else (),
                                     prepare_first=staged_passport, use_ready_passport=bool(saved_passport))
-                if (passport_ids and self.task_document_id and not self.cancelled.is_set()
-                        and not metrics.get('selected_recipe')):
+                if passport_ids and self.task_document_id and not self.cancelled.is_set():
                     self.require_feature_reports(passport_ids)
                 if (task.requests_drawing() or task.updates_existing_drawing()) and not self.cancelled.is_set():
                     result=self.review_drawing_layout(publish)
@@ -974,6 +974,8 @@ class App(tk.Tk):
                     try:
                         save_candidate=next((doc for doc in self.mcp.list_documents()
                             if doc.get('has_model') is True and self.same_document_revision(doc,document)),None)
+                        if save_candidate and self.mcp.construction_passports:
+                            save_candidate={**save_candidate,'passport_revisions':dict(self.mcp.construction_passports)}
                     except Exception as exc:self.log('MCP','Не удалось проверить модель для сохранения. '+str(exc))
         except Exception as exc:
             if not self.cancelled.is_set():
@@ -988,6 +990,8 @@ class App(tk.Tk):
                 self.mcp.passport_only=False
                 self.mcp.drawing_assumptions_allowed=False
                 self.mcp.save_only=False
+                self.mcp.construction_passports={}
+                self.mcp.construction_document_id=None
                 self.mcp.pdf_output_requested=None
                 self.mcp.wait_idle()
                 self.mcp.task_metrics=None
@@ -1101,14 +1105,7 @@ class App(tk.Tk):
         return True
 
     def require_feature_reports(self,drawing_ids):
-        missing=[]
-        for drawing_id in drawing_ids:
-            report=self.mcp.model_feature_reports.get(drawing_id)
-            if not report or not self.mcp.document or not self.same_document_revision(report,self.mcp.document):
-                missing.append(drawing_id+': нет проверки на текущей ревизии модели')
-                continue
-            missing.extend(row['feature_id'] for row in report['features'] if row['status']!='checks_passed')
-            if not report['geometry_valid']:missing.append('геометрия модели не прошла проверку')
+        missing=self.mcp.feature_report_problems(drawing_ids)
         if missing:
             raise RuntimeError('Полнота модели не подтверждена. Нужно проверить: '+', '.join(missing)+
                                '. Продолжите работу в текущем документе.')
@@ -1166,6 +1163,8 @@ class App(tk.Tk):
                     text='Допущения записаны в паспорт.\n'+'\n'.join(lines))
         if self.cancelled.is_set():return None
         if create_document:self.create_construction_document(publish)
+        self.mcp.construction_passports=dict(verified)
+        self.mcp.construction_document_id=self.task_document_id
         summary=(run_passport_recipe(self.mcp,passport_id,self.task_document_id,self.cancelled,publish,metrics,
                                      expected_passport_revision=verified[passport_id])
                  if passport_id else None)

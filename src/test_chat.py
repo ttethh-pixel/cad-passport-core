@@ -308,6 +308,61 @@ class Tests(unittest.TestCase):
         finally:
             bound.close()
 
+    def test_save_offer_rechecks_passport_after_user_chooses_path(self):
+        from app import App
+        from types import SimpleNamespace
+        from unittest.mock import Mock, patch
+        snapshot={'document_id':'doc1','revision':7,'passport_revisions':{'passport':2}}
+        task=SimpleNamespace(save_offer=snapshot,save_notice=None)
+        bridge=Mock(document={'document_id':'doc1','revision':7})
+        bridge.check_current_passport_revisions.side_effect=RuntimeError('Паспорт изменился после проверки.')
+        fake=SimpleNamespace(tasks={'task':task},task_journals={},busy=False,closing=False,
+                             mcp=bridge,events=Mock(),same_document_revision=App.same_document_revision,
+                             background=lambda work,_label:work())
+        with tempfile.TemporaryDirectory() as folder, patch('app.filedialog.asksaveasfilename',
+                return_value=str(Path(folder)/'tested.grb')):
+            App.resolve_save_offer(fake,'task',True)
+        bridge.check_current_passport_revisions.assert_called_once_with({'passport':2})
+        bridge.call.assert_not_called()
+        self.assertIn('Паспорт изменился',fake.events.put.call_args.args[0][2])
+
+    def test_passport_save_waits_for_current_feature_report(self):
+        class PassportMcp(FakeMcp):
+            passport_revision=2
+
+            def call(self,method,params):
+                if params['name']=='tflex_get_drawing_passport':
+                    self.calls.append(params)
+                    return {'structuredContent':{'status':'ok','revision':self.passport_revision}}
+                return super().call(method,params)
+
+        bound=BoundMcp({'tflex_pid':'42'},lambda *_:None,target=Target(),factory=PassportMcp)
+        args={'id':'save_document','args':{'path':r'C:\test\model.grb'},
+              'document_id':'doc1','expected_revision':1,'operation_id':'save'}
+        request={'name':'tflex_run','arguments':args}
+        try:
+            bound.construction_document_id='doc1'
+            bound.construction_passports={'p':2}
+            self.assertEqual(payload(bound.call('tools/call',request))['status'],'deferred')
+            report={'document_id':'doc1','revision':1,'passport_revision':2,
+                    'geometry_valid':True,'body_count':1,'all_checks_passed':True,
+                    'features':[{'feature_id':'bore','status':'checks_passed'}]}
+            for key,value in [('revision',0),('passport_revision',1),('geometry_valid',False),('all_checks_passed',False)]:
+                with self.subTest(key=key):
+                    bound.model_feature_reports['p']={**report,key:value}
+                    self.assertEqual(payload(bound.call('tools/call',request))['status'],'deferred')
+            self.assertFalse(any(call['name']=='tflex_run' for call in bound.mcp.calls))
+            bound.model_feature_reports['p']=report
+            bound.mcp.passport_revision=3
+            rejected=payload(bound.call('tools/call',request))
+            self.assertEqual(rejected['error']['code'],'PASSPORT_REVISION_MISMATCH')
+            self.assertFalse(any(call['name']=='tflex_run' for call in bound.mcp.calls))
+            bound.mcp.passport_revision=2
+            self.assertEqual(payload(bound.call('tools/call',request))['status'],'succeeded')
+            self.assertEqual(bound.mcp.calls[-1],request)
+        finally:
+            bound.close()
+
     def test_drawing_approval_checks_catalogue_and_every_reviewed_workflow_step(self):
         class CatalogueMcp(FakeMcp):
             def call(self,method,params):

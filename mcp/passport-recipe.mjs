@@ -39,6 +39,7 @@ function plate(features,allowAssumptions){
   return {id:passportRecipes.plate.name,source_sha256:passportRecipes.plate.source_sha256,args:{l,w,t,stock_z:t/2,drill_h:t+2,
     a_x:a.x,a_y:a.y,a_d:a.d,b_x:b.x,b_y:b.y,b_d:b.d},size:[l,w,t],
     holes:holes.map(h=>holeBounds(h,t)),
+    bores:holes.map((h,i)=>({feature_id:'hole_'+(i+1),...h,top:t})),
     volume:t*(l*w-Math.PI*(a.d*a.d+b.d*b.d)/4)};
 }
 

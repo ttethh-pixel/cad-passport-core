@@ -14,9 +14,16 @@ class PassportRecipeTests(unittest.TestCase):
         self.mcp.document={'document_id':'new-doc','revision':4}
         self.recipe={'id':'recipe:plate','source_sha256':'reviewed-hash','revision':2,
                      'title':'Плита','args':{'x':40},'size':[40,30,10],'volume':10000,
-                     'holes':[{'min_mm':[-3,-3,0],'max_mm':[3,3,10]}]}
+                     'bores':[{'feature_id':'hole_1','x':-10,'y':0,'d':6,'top':10},
+                              {'feature_id':'hole_2','x':10,'y':0,'d':8,'top':10}]}
         self.publish=Mock()
         self.metrics={}
+
+    @staticmethod
+    def verified_features():
+        return response(document_id='new-doc',revision=4,drawing_id='passport',passport_revision=2,
+                        body_count=1,all_checks_passed=True,geometry_valid=True,
+                        features=[{'feature_id':name,'status':'checks_passed'} for name in ('base','hole_1','hole_2')])
 
     def run_recipe(self):
         return run_passport_recipe(self.mcp,'passport','new-doc',Event(),self.publish,self.metrics)
@@ -26,11 +33,11 @@ class PassportRecipeTests(unittest.TestCase):
             response(match=self.recipe),response(source_sha256='reviewed-hash',
                 context={'operations':[{'top_level':True,'ref':{'id':1}}]}),
             response(measurement={'valid':True,'body_count':1,'size_mm':[40,30,10],'volume_mm3':10000}),
-            response(faces=self.recipe['holes'])]
+            self.verified_features()]
         self.assertIn('Построена модель',self.run_recipe())
         requests=[args.args[1] for args in self.mcp.call.call_args_list]
         self.assertEqual([request['name'] for request in requests],
-                         ['tflex_match_passport_recipe','tflex_codemode_execute','tflex_measure','tflex_list_faces'])
+                         ['tflex_match_passport_recipe','tflex_codemode_execute','tflex_measure','tflex_verify_model_features'])
         args=requests[1]['arguments']
         self.assertEqual((args['document_id'],args['expected_revision']),('new-doc',4))
         self.assertEqual(args['passport_source'],{'drawing_id':'passport','revision':2})
@@ -100,8 +107,10 @@ class PassportRecipeTests(unittest.TestCase):
                     context={'operations':[{'top_level':True,'ref':{'id':1}}]})
             if name=='tflex_measure':
                 return response(measurement={'valid':True,'body_count':1,'size_mm':[40,30,10],'volume_mm3':10000})
-            self.assertEqual(name,'tflex_list_faces')
-            return response(faces=self.recipe['holes'])
+            self.assertEqual(name,'tflex_verify_model_features')
+            report=self.verified_features()
+            report['structuredContent']['revision']=self.mcp.document['revision']
+            return report
 
         self.mcp.call.side_effect=transport
         self.assertIn('Построена модель',self.run_recipe())
