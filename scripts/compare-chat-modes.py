@@ -160,30 +160,25 @@ def verify_saved_run(directory, mode, pin_path, build_report_path, bridge_sha, r
         def call(name, args=None):
             return checked(mcp.call('tools/call', {'name':name,'arguments':args or {}}))
 
-        def run(operation, args=None):
-            request = {'id':operation, 'args':args or {}, 'operation_id':str(uuid4())}
-            if document:
-                request.update(document_id=document['document_id'], expected_revision=document['revision'])
-            report['pending_uuid'] = request['operation_id']
-            response = call('tflex_run', request)
-            report.pop('pending_uuid')
-            return response
-
         connection = call('tflex_connect', {'process_id':pin['process_id']})
         connected = True
         check_connection(connection, pin, bridge_sha)
         if call('tflex_list_documents')['documents']:
             raise RuntimeError('The owned verifier must start with no documents.')
-        document = run('open_document', {'path':str(copy)})['context']['document']
-        document = run('activate_test_document')['context']['document']
-        if document.get('active') is not True:
-            raise RuntimeError('Verification copy did not activate.')
+        request = {'id':'open_document', 'args':{'path':str(copy)}, 'operation_id':str(uuid4())}
+        report['pending_uuid'] = request['operation_id']
+        document = call('tflex_run', request)['context']['document']
+        report.pop('pending_uuid')
         report['reopened'] = read_bracket(call)
-        run('close_test_document')
-        document = None
-        report['closed_documents'] = not call('tflex_list_documents')['documents']
-        if not report['closed_documents'] or digest(copy) != build['model_sha256']:
-            raise RuntimeError('Verification copy was not cleanly closed.')
+        documents = call('tflex_list_documents')['documents']
+        if (len(documents) != 1 or documents[0]['document_id'] != document['document_id'] or
+                documents[0]['revision'] != document['revision'] or
+                Path(documents[0]['title']).resolve() != copy.resolve() or
+                digest(copy) != build['model_sha256']):
+            raise RuntimeError('Verification copy or selected document changed.')
+        # OpenWithOwnership never marks a foreign-session GRB as created in this session.
+        # The caller can now close the exact owned CAD process without saving this copy.
+        report['controlled_exit_allowed'] = True
         expected_volume = build['before']['target']['volume_mm3']
         actual_volume = report['reopened']['target']['volume_mm3']
         if ((expected_volume is None) != (actual_volume is None) or
@@ -195,12 +190,6 @@ def verify_saved_run(directory, mode, pin_path, build_report_path, bridge_sha, r
     finally:
         try:
             if mcp and connected:
-                if document and not report.get('pending_uuid'):
-                    try:
-                        run('close_test_document')
-                        report['closed_documents'] = not call('tflex_list_documents')['documents']
-                    except Exception as error:
-                        report['cleanup_error'] = str(error)
                 call('tflex_disconnect')
         finally:
             if mcp:
