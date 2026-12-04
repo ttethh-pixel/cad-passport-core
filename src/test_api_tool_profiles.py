@@ -147,6 +147,9 @@ class CompactToolsTests(unittest.TestCase):
             {'jsonrpc': '2.0', 'id': 2, 'method': 'tools/call', 'params': {
                 'name': 'tflex_find_build_routes', 'arguments': {'stages': [ROUND_ENDED_ROUTE_EXAMPLE]},
             }},
+            {'jsonrpc': '2.0', 'id': 3, 'method': 'tools/call', 'params': {
+                'name': 'tflex_describe_operations', 'arguments': {'ids': ['create_cylinder', 'boolean']},
+            }},
         ]
         result = subprocess.run([installed_node(), str(ROOT / 'mcp' / 'engineer-server.mjs')],
                                 input=''.join(json.dumps(call) + '\n' for call in calls),
@@ -154,6 +157,7 @@ class CompactToolsTests(unittest.TestCase):
         replies = {value['id']: value['result'] for value in map(json.loads, result.stdout.splitlines())}
         cls.tools = replies[1]['tools']
         cls.route_result = replies[2]
+        cls.described_operations = replies[3]
 
     def test_round_ended_prism_compact_schema_and_real_mcp_route(self):
         full = next(tool for tool in self.tools if tool['name'] == 'tflex_find_build_routes')
@@ -251,6 +255,46 @@ class CompactToolsTests(unittest.TestCase):
         self.assertEqual([tool['function']['name'] for tool in request['tools']],
                          [tool['name'] for tool in completion_tools(self.tools, True)])
         mcp.call.assert_called_once_with('tools/call', {'name': function['name'], 'arguments': args})
+
+    def test_compact_discovers_native_schema_and_dispatches_through_approval(self):
+        mcp = Mock(tools=self.tools, application_id='fixture', mode_instructions='')
+        mcp.call.side_effect = [self.described_operations, {'structuredContent':{'status':'succeeded'}}]
+        approve = Mock(return_value=True)
+        agent = ApiAgent({'url':'https://provider.example/v1','model':'Shokin','confirm_mutations':True},
+                         approve, Mock(), mcp=mcp)
+        requested = {'ids':['create_cylinder','boolean']}
+        cylinder = {'args':{'diameter_mm':10,'height_mm':8}, 'document_id':'fixture',
+                    'expected_revision':4, 'operation_id':'8a270026-d8ad-4cf3-a038-c8a07b69e006'}
+
+        def call(name, args):
+            return reply({'role':'assistant','tool_calls':[{'id':name,'function':{
+                'name':name,'arguments':json.dumps(args)}}]})
+
+        with patch('backend.urllib.request.urlopen', side_effect=[
+                call('tflex_describe_operations', requested), call('tflex_op_create_cylinder', cylinder),
+                reply({'role':'assistant','content':'Готово'}),
+        ]) as provider:
+            agent.run('Построй цилиндр', [], threading.Event())
+        first, second = [json.loads(request.args[0].data) for request in provider.call_args_list[:2]]
+        initial_names = {tool['function']['name'] for tool in first['tools']}
+        next_schemas = {tool['function']['name']:tool['function']['parameters'] for tool in second['tools']}
+        self.assertNotIn('tflex_op_create_cylinder', initial_names)
+        self.assertIn('tflex_op_boolean', next_schemas)
+        self.assertNotIn('tflex_run', next_schemas)
+        self.assertIn('tflex_operation_reconcile', next_schemas)
+        guidance = json.loads(second['messages'][-1]['content'])['operations'][0]
+        self.assertEqual(guidance['tool_name'], 'tflex_op_create_cylinder')
+        self.assertNotIn('inputSchema', guidance)
+        native_cylinder, _ = self.described_operations['structuredContent']['operations']
+        parameters = next_schemas['tflex_op_create_cylinder']
+        self.assertNotIn('id', parameters['properties'])
+        self.assertEqual(parameters['properties']['args'], native_cylinder['inputSchema'])
+        sent = dict(cylinder, id='create_cylinder')
+        approve.assert_called_once_with('tflex_run', sent)
+        self.assertEqual([request.args[1] for request in mcp.call.call_args_list], [
+            {'name':'tflex_describe_operations','arguments':requested},
+            {'name':'tflex_run','arguments':sent},
+        ])
 
     def test_compact_unknown_tool_gets_one_correction_without_mcp_dispatch(self):
         mcp = Mock(tools=self.tools, application_id='fixture', mode_instructions='')

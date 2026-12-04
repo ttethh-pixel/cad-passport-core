@@ -18,7 +18,8 @@ from runtime_executables import installed_node, resolve_node_executable
 from uuid import uuid4
 
 from api_tool_profiles import (COMPACT_SYSTEM, PASSPORT_SYSTEM, PASSPORT_UPDATE_FIELDS, SLOT_EDIT_DEFINITION, SLOT_EDIT_ID,
-    SLOT_EDIT_REQUEST, SLOT_EDIT_SYSTEM, SLOT_EDIT_TOOL, completion_tools, is_flash_next, use_compact_api_profile)
+    SLOT_EDIT_REQUEST, SLOT_EDIT_SYSTEM, SLOT_EDIT_TOOL, DISCOVERY_FOLLOWUP_TOOLS,
+    completion_tools, described_operation_tools, is_flash_next, operation_guidance_for_model, use_compact_api_profile)
 from support_build import SUPPORT_FIELDS, execute_support, parse_support_prompt
 from sheet_development import sheet_development
 from plate_edit import edit_plate_pocket_and_bore
@@ -166,12 +167,14 @@ SYSTEM += ("\nСначала попробуй вывести недостающ�
            "После последней операции построения измерь существенные размеры через tflex_measure. "
            "Сохраняй модель по просьбе пользователя. После выполнения задания дай итог без вопроса.")
 
-def tool_payload(result, *, compact=False, name='', args=None):
+def tool_payload(result, *, compact=False, name='', args=None, published_operations=None):
     from recovery import recovery
     if 'structuredContent' in result:
         data = result['structuredContent']
         if compact and isinstance(data, dict) and not result.get('isError') and data.get('status') == 'succeeded':
-            if name == 'tflex_get_context' and data.get('tower_slot_research_editing'):
+            if published_operations:
+                data = operation_guidance_for_model(name, data, published_operations)
+            elif name == 'tflex_get_context' and data.get('tower_slot_research_editing'):
                 keys = ('status', 'document', 'tower_slot_research_editing', 'native_mass_properties')
                 data = {key: data[key] for key in keys if key in data}
             elif name == 'tflex_measure' and data.get('context'):
@@ -689,9 +692,10 @@ class ApiAgent:
             has_attachments=bool(attachments), passport_only=passport_only,
             text_only=self.settings.get('drawing_text_only') is True)
         passport_system = {'role':'system','content':PASSPORT_SYSTEM} if self.compact_tools and passport_only else None
-        tools = [{'type':'function','function':{'name':t['name'],
-                 'description':t.get('description',''),'parameters':t['inputSchema']}} for t in selected]
-        offered = {tool['name']:tool for tool in selected}
+        base_tools = {tool['name']:tool for tool in selected}
+        discovered = {}
+        focus_on_discovered = False
+        run_tool = base_tools.get('tflex_run') if self.compact_tools else None
         retried_unknown_tool = False
         invalid_arguments = 0
         retried_text_tool = False
@@ -700,6 +704,14 @@ class ApiAgent:
                 raise ValueError("Модель трижды передала неполные или неверные аргументы JSON. Уточните следующую операцию.")
             unknown_in_response = False
             history = [passport_system,*self.messages[1:]] if passport_system else self.messages
+            base = ({name:tool for name, tool in base_tools.items() if name in DISCOVERY_FOLLOWUP_TOOLS}
+                    if focus_on_discovered else base_tools)
+            offered = {**base, **discovered} if focus_on_discovered else base
+            focused_request = focus_on_discovered
+            focus_on_discovered = False
+            tools = [{'type':'function','function':{'name':tool['name'],
+                      'description':tool.get('description',''),'parameters':tool['inputSchema']}}
+                     for tool in offered.values()]
             item_id,message = self.request_completion(history,tools,cancelled)
             calls = message.get('tool_calls') or []
             call_ids = [call.get('id') for call in calls]
@@ -747,6 +759,9 @@ class ApiAgent:
                     self.messages.append({'role':'tool','tool_call_id':call['id'],'content':
                         'Вызов не выполнен. Передай один полный объект JSON по схеме инструмента.'})
                     continue
+                if name not in base_tools:
+                    name = 'tflex_run'
+                    args['id'] = tool['operation_id']
                 if passport_only and name==PASSPORT_SAVE:
                     missing = [key for key in PASSPORT_UPDATE_FIELDS if key not in args]
                     if missing:
@@ -783,11 +798,27 @@ class ApiAgent:
                         except Exception:
                             self.close()
                             raise RuntimeError('Связь с MCP потеряна. Исход последнего вызова неизвестен; автоматического повтора нет.')
+                    # Keep the catalog guidance in history and offer the schema only in tools.
+                    published_operations = {}
+                    if run_tool:
+                        for operation_tool in described_operation_tools(name, result, run_tool):
+                            operation_name = operation_tool['name']
+                            discovered.pop(operation_name, None)
+                            discovered[operation_name] = operation_tool
+                            published_operations[operation_tool['operation_id']] = operation_name
+                            focus_on_discovered = True
+                            if len(discovered) > 8:
+                                del discovered[next(iter(discovered))]
                     # INVARIANT: return model screenshots as visual content, not giant base64 text.
-                    text = tool_payload(result, compact=self.compact_tools, name=name, args=args)
+                    text = tool_payload(result, compact=self.compact_tools, name=name, args=args,
+                                        published_operations=published_operations)
                     structured=result.get('structuredContent') or {}
                     ok=not result.get('isError') and structured.get('status','succeeded')=='succeeded'
                     mutation_blocked |= not ok and structured.get('status') != 'deferred'
+                    if focused_request and readonly and name in {
+                            'tflex_get_context', 'tflex_measure', 'tflex_list_faces', 'tflex_list_edges',
+                            'tflex_operation_status', 'tflex_operation_reconcile'}:
+                        focus_on_discovered = True
                     self.emit(event('stage_completed',operation_id=call['id'],text=label,success=ok,
                         technical={'tool':name,'status':structured.get('status'),'rollback':structured.get('rollback'),
                                    'error':safe(tool_failure(result)) if not ok else None}))
@@ -804,6 +835,8 @@ class ApiAgent:
                         content.append({'type':'image_url','image_url':{'url':
                             'data:'+b['mimeType']+';base64,'+b['data']}})
                     visual_messages.append({'role':'user','content':content})
+            if not focus_on_discovered:
+                discovered.clear()
             self.messages.extend(visual_messages)
             retried_unknown_tool |= unknown_in_response
         raise RuntimeError('Достигнут предел 80 циклов. Продолжите новым сообщением.')
