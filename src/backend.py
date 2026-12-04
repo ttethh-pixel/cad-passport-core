@@ -164,7 +164,9 @@ def tool_payload(result, *, compact=False, name='', args=None):
         if isinstance(data, dict) and (result.get('isError') or data.get('status') in
                 ('failed','partial','outcome_unknown','committed_unverified','verification_failed')):
             kind, summary, action = recovery(data.get('error'), status=data.get('status'),
-                operation_id=data.get('operation_id') or (args or {}).get('operation_id'),
+                operation_id=(data.get('failed_operation_id') if data.get('status') in
+                              ('committed_unverified','verification_failed') else None)
+                or data.get('operation_id') or (args or {}).get('operation_id'),
                 rollback=data.get('rollback'))
             if kind != 'unknown':
                 data = {**data, 'recovery': {'kind':kind, 'summary':summary, 'action':action}}

@@ -39,7 +39,7 @@ async function fixture(t, steps, { timeout = 1000, versions } = {}) {
       state.mutations.push(args); state.revision++;
       const id = state.operations.length + 1;
       state.operations.push({ id, name: args.args.name || args.id });
-      value = { status: 'succeeded', operation_id: args.operation_id, request_hash: args.request_hash, created_ref: { document_id: 'pinned-doc', revision: state.revision, kind: 'operation', id }, context: context() };
+      value = { status: state.childStatus || 'succeeded', operation_id: args.operation_id, request_hash: args.request_hash, created_ref: { document_id: 'pinned-doc', revision: state.revision, kind: 'operation', id }, context: context() };
       rows.set(args.operation_id, value);
       state.firstStarted?.();
       if (state.delay) await new Promise(resolve => setTimeout(resolve, state.delay));
@@ -201,4 +201,13 @@ test('a timed-out step must reconcile before an explicit resume', async t => {
   f.state.delay=0;
   assert.equal((await f.c.tool('tflex_run',resume)).status,'succeeded');
   assert.deepEqual(f.state.mutations.map(row=>row.args.name),['first','second']);
+});
+
+test('committed but unverified child is not reported as a safely resumable checkpoint', async t => {
+  const f = await fixture(t, [block('first'), block('second')]);
+  f.state.childStatus = 'committed_unverified';
+  const failed = payload(await f.c.request('tools/call', { name: 'tflex_run', arguments: f.request }));
+  assert.equal(failed.status, 'committed_unverified');
+  assert.equal(failed.failed_operation_id, f.state.mutations[0].operation_id);
+  assert.equal(f.state.mutations.length, 1);
 });

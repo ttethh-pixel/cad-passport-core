@@ -338,6 +338,14 @@ async function connect(pid){
     await unlink(lockPath).catch(()=>{});connection=null;lockPath=null;records.clear();unknown.clear();throw e;
   }
 }
+function failedBatchStep(parent, result, childId){
+  const {status}=result;
+  parent.status=['running','outcome_unknown'].includes(status)?'outcome_unknown':
+    ['committed_unverified','verification_failed'].includes(status)?status:'partial';
+  parent.error=result.error??{message:result.error_code??status};
+  parent.failed_operation_id=childId;
+}
+
 async function status(id,reconcile=false){
   const local=records.get(id);
   if(local?.id?.startsWith('recipe:')||local?.id==='codemode:drawing'){
@@ -351,6 +359,8 @@ async function status(id,reconcile=false){
     if(children.length&&(local.children||[]).every(child=>!unknown.has(child))&&children.every(r=>r.operation_id&&!['running','outcome_unknown'].includes(r.status))){
       const succeeded=local.id!=='codemode:drawing'&&children.length===local.step_count&&children.every(r=>r.status==='succeeded');
       const result={...local,status:succeeded?'succeeded':'partial',child_statuses:children,context:await post({action:'context'}),note:'При частичном результате уже выполненные шаги не отменены.'};
+      const unverified=children.find(row=>['committed_unverified','verification_failed'].includes(row.status));
+      if(unverified)failedBatchStep(result,unverified,unverified.operation_id);
       unknown.delete(id);await record(result);return result;
     }
     return {...local,status:'outcome_unknown',child_statuses:children};
@@ -461,7 +471,7 @@ async function workflowRun(a){
       const child=childUuid(a.operation_id,step.key);parent.children.push(child);await record(parent);
       const result=await run({id:step.id,args:resolve(step.args),operation_id:child,document_id:a.document_id,expected_revision:context.document.revision});
       parent.results.push({key:step.key,operation_id:child,status:result.status});
-      if(result.status!=='succeeded'){parent.status=result.status==='outcome_unknown'?'outcome_unknown':'partial';parent.error=result.error;break;}
+      if(result.status!=='succeeded'){failedBatchStep(parent,result,child);break;}
       knownRevision=result.context.document.revision;
       refs[step.key]=result.created_ref;
     }
@@ -766,8 +776,7 @@ async function drawingBatch({operation_id,document_id,expected_revision,sheet_fo
     if(operation.id==='create_flange_drawing'&&plan.creation.junction_section)
       plan.junctionVoidVerified=result.junction_void_verified===true;
     if(result.status!=='succeeded'){
-      parent.status=result.status==='outcome_unknown'?'outcome_unknown':'partial';
-      parent.error=result.error??{message:result.error_code??result.status};
+      failedBatchStep(parent,result,child);
       return false;
     }
     const dimensions=result.drawing_evidence?.dimensions;
