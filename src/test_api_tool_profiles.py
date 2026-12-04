@@ -412,6 +412,20 @@ class CompactToolsTests(unittest.TestCase):
         self.assertIn('18 × 18 × 7 мм',text)
         self.assertEqual(mcp.call.call_args.args[1],{'name':'tflex_measure','arguments':{'target_ref':ref}})
 
+    def test_stepped_bushing_uses_only_explicit_consistent_axial_geometry(self):
+        from stepped_bushing import parse_stepped_bushing
+
+        request = ('Сделай втулку высотой 32 мм. Наружный Ø50 на Z=0…12, Ø36 на Z=12…32. '
+                   'Канал Ø18 насквозь, расточка Ø24 на Z=25…32.')
+        self.assertEqual(parse_stepped_bushing(request),(50,36,0,12,32,18,24,25))
+        expanded = ('Сделай ступенчатую втулку высотой 30 мм. Наружные Ø36 на Z=5…15, Ø50 на Z=15…35. '
+                    'Канал Ø16 насквозь, расточка Ø22 на Z=27…35.')
+        self.assertEqual(parse_stepped_bushing(expanded),(36,50,5,15,35,16,22,27))
+        for wrong in (request.replace('Ø36 на Z=12','Ø36 на Z=13'),
+                      request.replace('Ø24','Ø40'), request.replace('32 мм','30 мм'),
+                      request+' Добавь крепёжные отверстия.'):
+            self.assertIsNone(parse_stepped_bushing(wrong))
+
     def test_primitive_bounds_check_detects_correct_size_in_wrong_position(self):
         from backend import verified_primitive_text
 
@@ -469,7 +483,7 @@ class CompactToolsTests(unittest.TestCase):
         agent = ApiAgent({'url':'https://provider.example/v1','model':'Shokin'}, Mock(), Mock(), mcp=mcp)
         raw = '```json\n{"function_name":"tflex_find_operations","arguments":{"group":"recipe"}}\n```'
         agent.request_completion = Mock(return_value=('api-1',{'role':'assistant','content':raw}))
-        with self.assertRaisesRegex(RuntimeError, 'дважды вернул JSON'):
+        with self.assertRaisesRegex(RuntimeError, 'дважды вернул команду'):
             agent.run('Построй модель', [], threading.Event())
         self.assertEqual(agent.request_completion.call_count,2)
         mcp.call.assert_not_called()
@@ -483,6 +497,18 @@ class CompactToolsTests(unittest.TestCase):
         issue = operation_argument_issue(dict(geometry, expected={'size_mm':{'min_mm':[0,0,0]}}),
                                          cylinder['inputSchema'])
         self.assertIn('args.expected.size_mm', issue)
+
+    def test_xml_tool_plan_is_retried_without_dispatching_text(self):
+        mcp = Mock(tools=self.tools, application_id='fixture', mode_instructions='')
+        agent = ApiAgent({'url':'https://provider.example/v1','model':'Shokin'}, Mock(), Mock(), mcp=mcp)
+        pseudo = '<xml><function name="tflex_find_build_routes"></function></xml>'
+        with patch('backend.urllib.request.urlopen',side_effect=[
+                reply({'role':'assistant','content':pseudo}),reply({'role':'assistant','content':'Уточните профиль.'})
+        ]) as provider:
+            agent.run('Сделай втулку',[],threading.Event())
+        retry = json.loads(provider.call_args_list[1].args[0].data)
+        self.assertIn('tool_calls',retry['messages'][-1]['content'])
+        mcp.call.assert_not_called()
 
     def test_text_lists_of_tools_are_detected_for_retry(self):
         from backend import text_tool_name

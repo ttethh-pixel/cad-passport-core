@@ -22,6 +22,7 @@ from api_tool_profiles import (COMPACT_SYSTEM, PASSPORT_SYSTEM, PASSPORT_UPDATE_
     completion_tools, described_operation_tools, is_flash_next, operation_argument_issue, operation_guidance_for_model, single_primitive_bounds, starting_primitive,
     use_compact_api_profile)
 from support_build import SUPPORT_FIELDS, execute_support, parse_support_prompt
+from stepped_bushing import build_stepped_bushing, parse_stepped_bushing
 from sheet_development import sheet_development
 from plate_edit import edit_plate_pocket_and_bore
 from plate_build import (PLATE_RETRY, PLATE_SYSTEM, PLATE_TOOL, execute_plate, matches_plate_arguments,
@@ -243,6 +244,14 @@ def text_tool_name(content, *, embedded=False):
     if not isinstance(content, str):
         return None
     raw = content.strip()
+    if raw.startswith('```xml') and raw.endswith('```'):
+        xml_text = raw[6:-3].strip()
+    else:
+        xml_text = raw
+    if re.match(r'<(?:xml|call|tool_call)>', xml_text):
+        name = re.search(r'(?:<function_name>\s*|<function\s+name=[\x22\x27])(tflex_[a-z0-9_]+)\b', xml_text)
+        if name:
+            return name[1]
     blocks = re.findall(r'```(?:json)?[ \t]*\r?\n(.*?)\r?\n```',raw,re.S) if embedded else []
     if raw.startswith(('```json\n', '```\n')) and raw.endswith('\n```'):
         blocks.append(raw.split('\n', 1)[1].rsplit('\n', 1)[0])
@@ -740,6 +749,19 @@ class ApiAgent:
             spec = parse_plate_prompt(original_prompt)
             if spec:
                 return self.run_plate(spec,parts,cancelled)
+            bushing = parse_stepped_bushing(original_prompt)
+            if bushing and getattr(self.mcp,'document',None):
+                required = {'tflex_run','tflex_get_context','tflex_list_documents','tflex_verify_model_features'}
+                if required <= {tool['name'] for tool in self.mcp.tools}:
+                    build_stepped_bushing(bushing, lambda:self.mcp.document,
+                                          self.build_invoker(cancelled,'stepped_bushing'))
+                    item_id = 'native-'+str(uuid4())
+                    summary = ('Втулка построена. T-FLEX подтвердил обе наружные ступени, '
+                               'сквозной канал и расточку с уступом.')
+                    self.messages.append({'role':'assistant','content':summary})
+                    self.emit(event('message_completed',item_id=item_id,text=summary))
+                    return item_id,summary
+
         passport_only = getattr(self.mcp,'passport_only',False) is True
         selected = completion_tools(self.mcp.tools, self.compact_tools, prompt=prompt,
             has_attachments=bool(attachments), passport_only=passport_only,
@@ -824,10 +846,10 @@ class ApiAgent:
                     and text_tool_name(message.get('content'), embedded=passport_only)):
                 self.emit(event('message_superseded',item_id=item_id))
                 if retried_text_tool:
-                    raise RuntimeError('API дважды вернул JSON в тексте ответа. Проверьте поддержку tool_calls на сервере.')
+                    raise RuntimeError('API дважды вернул команду в тексте ответа. Проверьте поддержку tool_calls на сервере.')
                 retried_text_tool = True
                 self.messages.append({'role':'user','content':
-                    'Текст с JSON не выполнил операцию. Вызови нужную функцию через tool_calls из списка tools.'})
+                    'Текстовая команда не выполнила операцию. Вызови нужную функцию через tool_calls из списка tools.'})
                 continue
             if message.get('content'):
                 self.log('Модель',message['content'])
