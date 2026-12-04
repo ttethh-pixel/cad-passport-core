@@ -19,6 +19,7 @@ namespace TflexCodexBridge {
 
     DrawingDiameterPlacement PrepareDrawingDiameterPlacement(Document document,Dictionary<string,object> args,
       Dictionary<string,object> row) {
+      CadApiCompatibility.RequireDiameterArrowAttachment();
       string creator;
       if (!ownedDocuments.TryGetValue(document,out creator) || creator!=owner)
         throw new InvalidOperationException("DRAWING_DIAMETER_PLACEMENT_REQUIRES_OWNED_DOCUMENT");
@@ -75,7 +76,7 @@ namespace TflexCodexBridge {
       edit.Anchor=new FreeNode(edit.Document,new Parameter(nominalX),new Parameter(nominalY)){Page=edit.Dimension.Page};
       if(edit.Document.ApplyChanges(false).ToString()!="OK")
         throw new InvalidOperationException("DRAWING_DIAMETER_ANCHOR_APPLY_FAILED");
-      edit.Dimension.SetArrowNodeAttachObject(DimensionNodeType.ToNominal,edit.Anchor);
+      CadApiCompatibility.AttachDiameterArrow(edit.Dimension,edit.Anchor);
       edit.Dimension.MarkChanged();
       edit.Dimension.Regenerate(false);
       if (edit.Document.ApplyChanges(true).ToString()!="OK")

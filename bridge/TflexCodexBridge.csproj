@@ -49,6 +49,7 @@
   </ItemGroup>
   <ItemGroup>
     <Compile Include="BridgePlugin.cs" />
+    <Compile Include="CadApiCompatibility.cs" />
     <Compile Include="AssistantGuide.cs" />
     <Compile Include="DrawingFrameTemplate.cs" />
     <Compile Include="Engineering.cs" />

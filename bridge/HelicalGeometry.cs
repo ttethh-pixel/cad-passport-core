@@ -95,7 +95,7 @@ internal static class HelicalGeometry {
  // merely from positive volume; continuous vertex helices and signed advance are required.
  internal static Dictionary<string,object> Inspect(Operation op,Prepared p){
   var bodies=op.Geometry.Solid.Cast<BaseBody>().ToList();if(bodies.Count!=1)throw new InvalidOperationException("Expected exactly one physical solid");
-  var body=bodies[0];double volume=BaseBody.EvalMassProperty(bodies,null).Volume*1e9;
+  var body=bodies[0];double volume=CadApiCompatibility.RequireVolumeMm3(bodies);
   if(Double.IsNaN(volume)||Double.IsInfinity(volume)||volume<=0)throw new InvalidOperationException("Nonpositive/nonfinite volume");
   // CAD17 returns null when Check has no diagnostics, as with the bridge's other body checks.
   var checks=new List<object>();foreach(var check in body.Check()??new List<BaseBody.CheckResult>())checks.Add(new {state=check.State.ToString(),caption=check.StateCaption,description=check.StateDescription});

@@ -175,7 +175,7 @@ namespace TflexCodexBridge {
           .Where(fragment=>fragment.Page!=null&&fragment.Page.Name==pageName)
           .Select(fragment=>D("path",fragment.FilePath,"page",fragment.Page.Name,"source_diagnostic",FrameDiagnostic(fragment),
             "variables",fragment.GetVariables(true).Select(variable=>D("name",variable.Name,
-              "is_text",variable.IsText,"is_real",variable.IsReal,"is_external",variable.IsExternal,
+              "is_text",variable.IsText,"is_real",variable.IsReal,"is_external",CadApiCompatibility.IsExternal(fragment,variable),
               "text",variable.IsText?variable.TextValue:null,"number",variable.IsReal?(object)variable.RealValue.Value:null)).ToArray())).ToArray();
         return D("status","succeeded","frames",frames,"context",Context());
       }
@@ -349,6 +349,7 @@ namespace TflexCodexBridge {
         "bridge_loaded_path",typeof(Engineering).Assembly.Location,
         "api_version",typeof(Document).Assembly.GetName().Version.ToString(),
         "api3d_version",typeof(Operation).Assembly.GetName().Version.ToString(),
+        "native_mass_properties",CadApiCompatibility.HasMassProperties,
         "diagnostic_events_enabled",Environment.GetEnvironmentVariable("TFLEX_DIAGNOSTIC_EVENTS")=="1");
     }
     static string ReferenceKind(ModelObject o) {
@@ -378,6 +379,7 @@ namespace TflexCodexBridge {
     Dictionary<string,object> Context() {
       var d=Require();var ops=Document3D.GetOperations(d);var profiles=Document3D.GetProfiles(d);
       return D("status","succeeded","instance_id",Instance,"document",DocInfo(d),
+        "native_mass_properties",CadApiCompatibility.HasMassProperties,
         "operations",ops.Select(ContextOperationInfo).ToArray(),
         "profiles",profiles.Select(p=>ObjectInfo(p,"profile")).ToArray(),
         "sketches",profiles.OfType<SketchProfile>().Select(p=>ObjectInfo(p,"sketch")).ToArray(),
@@ -480,11 +482,11 @@ namespace TflexCodexBridge {
       var ops=target==null?Document3D.GetOperations(d).Where(o=>o.TopLevel).ToArray():new[]{Resolve(target) as Operation};
       var bodies=new List<BaseBody>();var boxes=new List<double[]>();
       foreach(var o in ops){if(o==null)throw new ArgumentException("Operation required");foreach(BaseBody b in o.Geometry.Solid)bodies.Add(b);if(o.Geometry.Solid.Cast<object>().Any())boxes.Add(Box(o));}
-      double volume=bodies.Count==0?0:BaseBody.EvalMassProperty(bodies,null).Volume*1e9;
-      if(double.IsNaN(volume)||double.IsInfinity(volume)||volume<0)throw new InvalidOperationException("INVALID_VOLUME");
+      double? volume=bodies.Count==0?0:CadApiCompatibility.VolumeMm3(bodies);
+      if(volume.HasValue&&(double.IsNaN(volume.Value)||double.IsInfinity(volume.Value)||volume.Value<0))throw new InvalidOperationException("INVALID_VOLUME");
       var min=new double[3];var max=new double[3];if(boxes.Count>0)for(int i=0;i<3;i++){min[i]=boxes.Min(b=>b[i]);max[i]=boxes.Max(b=>b[i+3]);}
       var diagnostics=BodyDiagnostics(bodies);
-      return D("units","mm","volume_units","mm3","body_count",bodies.Count,"volume_mm3",volume,"min_mm",min,"max_mm",max,"size_mm",Enumerable.Range(0,3).Select(i=>max[i]-min[i]).ToArray(),"valid",boxes.Count>0&&volume>0&&diagnostics.Length==0,"geometry_diagnostics",diagnostics,"scope",scope??"model","result_kind","solid","selection","top_level_operations");
+      return D("units","mm","volume_units","mm3","body_count",bodies.Count,"volume_mm3",volume,"min_mm",min,"max_mm",max,"size_mm",Enumerable.Range(0,3).Select(i=>max[i]-min[i]).ToArray(),"volume_applicable",volume.HasValue,"valid",boxes.Count>0&&(!volume.HasValue||volume.Value>0)&&diagnostics.Length==0,"geometry_diagnostics",diagnostics,"scope",scope??"model","result_kind","solid","selection","top_level_operations");
     }
     static void AddBounds(Dictionary<string,object> result,BaseBox box) {
       if(box==null||!box.Valid){result["bounds_valid"]=false;return;}
@@ -515,11 +517,11 @@ namespace TflexCodexBridge {
         var bodies=op.Geometry.Solid.Cast<BaseBody>().ToList();
         if(kind=="body")bodies=new List<BaseBody>{bodies.ElementAt((int)N(reference,"body_index",-1))};
         if(bodies.Count>0) {
-          double volume=BaseBody.EvalMassProperty(bodies,null).Volume*1e9;
-          if(double.IsNaN(volume)||double.IsInfinity(volume)||volume<0)throw new InvalidOperationException("INVALID_VOLUME");
-          result["body_count"]=bodies.Count;result["volume_mm3"]=volume;result["volume_applicable"]=true;
+          double? volume=CadApiCompatibility.VolumeMm3(bodies);
+          if(volume.HasValue&&(double.IsNaN(volume.Value)||double.IsInfinity(volume.Value)||volume.Value<0))throw new InvalidOperationException("INVALID_VOLUME");
+          result["body_count"]=bodies.Count;result["volume_mm3"]=volume;result["volume_applicable"]=volume.HasValue;
           var diagnostics=BodyDiagnostics(bodies);result["geometry_diagnostics"]=diagnostics;
-          result["valid"]=bodies.All(b=>b.FindBoundBox().Valid)&&volume>0&&diagnostics.Length==0;
+          result["valid"]=bodies.All(b=>b.FindBoundBox().Valid)&&(!volume.HasValue||volume.Value>0)&&diagnostics.Length==0;
           var boxes=bodies.Select(b=>b.FindBoundBox()).ToArray();
           var min=new double[3];var max=new double[3];
           if(boxes.All(b=>b.Valid)) {
@@ -530,9 +532,9 @@ namespace TflexCodexBridge {
         }
         var sheets=op.Geometry.Sheet.Cast<BaseBody>().ToList();var wires=op.Geometry.Wire.Cast<BaseBody>().ToList();result["surface_count"]=sheets.Count;result["wire_count"]=wires.Count;
         if(sheets.Count>0) {
-          double area=BaseBody.EvalMassProperty(sheets,null).Area*1e6;var errors=BodyDiagnostics(sheets);AddBodyBounds(result,sheets);
+          double? area=CadApiCompatibility.AreaMm2(sheets);var errors=BodyDiagnostics(sheets);AddBodyBounds(result,sheets);
           result["area_mm2"]=area;result["area_units"]="mm2";result["result_kind"]="surface";result["geometry_diagnostics"]=errors;
-          result["valid"]=area>0&&!double.IsInfinity(area)&&!double.IsNaN(area)&&(bool)result["bounds_valid"]&&errors.Length==0;
+          result["valid"]=(!area.HasValue||(area.Value>0&&!double.IsInfinity(area.Value)&&!double.IsNaN(area.Value)))&&(bool)result["bounds_valid"]&&errors.Length==0;
         } else if(wires.Count>0) {
           double length=wires.Sum(b=>b.LengthIfWire)*1000;var errors=BodyDiagnostics(wires);AddBodyBounds(result,wires);
           result["length_mm"]=length;result["result_kind"]="curve";result["geometry_diagnostics"]=errors;result["valid"]=length>0&&!double.IsInfinity(length)&&!double.IsNaN(length)&&(bool)result["bounds_valid"]&&errors.Length==0;
@@ -896,6 +898,16 @@ namespace TflexCodexBridge {
       using(var file=new FileStream(JournalPath,FileMode.Append,FileAccess.Write,FileShare.Read)){var bytes=Encoding.UTF8.GetBytes(line);file.Write(bytes,0,bytes.Length);file.Flush(true);}
       journal[(string)row["operation_id"]]=json.Deserialize<Dictionary<string,object>>(line);
     }
+    static void ValidateMassPropertyRequirements(string operation,Dictionary<string,object> expected) {
+      if(CadApiCompatibility.HasMassProperties)return;
+      if((expected!=null&&(expected.ContainsKey("volume_mm3")||expected.ContainsKey("volume_delta_mm3")||expected.ContainsKey("area_mm2")))||
+        IsSheetDevelopment(operation)||new[]{"create_helical_sweep","test_resize_through_bore","test_edit_threaded_bore_depth",
+          "test_resize_pocket_depth","test_resize_tower_slot","test_move_plate_bore","test_edit_linear_bore_array",
+          "test_regenerate_plate_for_bore_move","drill_side_blind_bore","scale_drawing_view",
+          "adjust_drawing_outer_diameter","reflow_scaled_drawing"}.Contains(operation))
+        throw new NotSupportedException(CadApiCompatibility.MassPropertiesUnavailable);
+    }
+
     Dictionary<string,object> Mutate(Dictionary<string,object> a) {
       string id=S(a,"operation_id"),hash=S(a,"request_hash"),operation=S(a,"id");Guid guid;
       var payload=D("id",operation,"args",Obj(a,"args"),"document_id",S(a,"document_id"),"expected_revision",S(a,"expected_revision"));
@@ -906,6 +918,7 @@ namespace TflexCodexBridge {
       if(journal.TryGetValue(id,out previous)){if(S(previous,"bridge_hash")!=bridgeHash)throw new InvalidOperationException("IDEMPOTENCY_CONFLICT");return previous;}
       if(journal.Values.Any(r=>RollbackProof.BlocksMutation((string)r["status"])))throw new InvalidOperationException("OUTCOME_UNKNOWN: unresolved mutation blocks further changes");
       var args=Obj(a,"args")??new Dictionary<string,object>();
+      ValidateMassPropertyRequirements(operation,Obj(args,"expected"));
       var preparedHelix=operation=="create_helical_sweep"?HelicalGeometry.PrepareArguments(args):null;
       Document d=operation=="create_document"||operation=="open_document"?null:Require();
       if(d!=null&&(S(a,"document_id")!=Register(d)||N(a,"expected_revision",-1)!=revisions[d]))throw new InvalidOperationException("REVISION_MISMATCH");
@@ -2257,7 +2270,7 @@ namespace TflexCodexBridge {
       // Enumerate native values before sorting. The vendor collection can be enumerated,
       // but sorting it directly may call its unsupported ICollection.CopyTo.
       var variables=fragment.GetVariables(true)
-        .Select(variable=>D("name",variable.Name,"is_external",variable.IsExternal,
+        .Select(variable=>D("name",variable.Name,"is_external",CadApiCompatibility.IsExternal(fragment,variable),
           "text",variable.IsText?variable.TextValue:null,"number",variable.IsReal?(object)variable.RealValue.Value:null))
         .OrderBy(variable=>S(variable,"name"),StringComparer.Ordinal).ToArray();
       return D("id",fragment.ObjectId.ToString(),"path",fragment.FilePath,"page",page.Name,
@@ -2518,7 +2531,7 @@ namespace TflexCodexBridge {
       if(fields==null||!fields.ContainsKey("suppress_auto_mass")||!Convert.ToBoolean(fields["suppress_auto_mass"],CultureInfo.InvariantCulture))return;
       if(!DrawingFrameTemplate.IsStockFirstSheet(validatedTemplatePath))throw new ArgumentException("FRAME_MASS_POLICY_UNSUPPORTED");
       var variable=frame.GetVariableValue("$mass_auto",true);
-      if(variable==null||!variable.IsText||!variable.IsExternal)throw new InvalidOperationException("FRAME_MASS_POLICY_UNAVAILABLE");
+      if(variable==null||!variable.IsText||!CadApiCompatibility.IsExternal(frame,variable))throw new InvalidOperationException("FRAME_MASS_POLICY_UNAVAILABLE");
       // This is the template's display sentinel, not a physical mass value.
       variable.TextValue="0";
     }
@@ -2626,7 +2639,7 @@ namespace TflexCodexBridge {
         var frame=new TFlex.Model.Model2D.Fragment(new FileLink(document,framePath,true)){Page=page};
         frame=frame.CreateObject() as TFlex.Model.Model2D.Fragment;if(frame==null)throw new InvalidOperationException("DRAWING_FRAME_CREATION_FAILED");
         var names=new Dictionary<string,string>{{"designation","$oboznach"},{"title","$naimen1"},{"material","$material1"},{"scale","$maschtab"},{"format","$format"},{"sheet_number","$list"},{"sheet_count","$listov"}};
-        if(fields!=null)foreach(var field in fields){if(field.Key=="suppress_auto_mass")continue;string name;if(!names.TryGetValue(field.Key,out name))throw new ArgumentException("Unknown frame field");var variable=frame.GetVariableValue(name,true);if(variable==null||!variable.IsText||!variable.IsExternal)throw new InvalidOperationException("FRAME_FIELD_NOT_AVAILABLE: "+field.Key);variable.TextValue=Convert.ToString(field.Value,CultureInfo.InvariantCulture);}
+        if(fields!=null)foreach(var field in fields){if(field.Key=="suppress_auto_mass")continue;string name;if(!names.TryGetValue(field.Key,out name))throw new ArgumentException("Unknown frame field");var variable=frame.GetVariableValue(name,true);if(variable==null||!variable.IsText||!CadApiCompatibility.IsExternal(frame,variable))throw new InvalidOperationException("FRAME_FIELD_NOT_AVAILABLE: "+field.Key);variable.TextValue=Convert.ToString(field.Value,CultureInfo.InvariantCulture);}
         SuppressUnverifiedFrameMass(frame,framePath,fields);
       }
       double scale=N(args,"view_scale",1);if(!new[]{0.5,1.0,2.0}.Contains(scale))throw new ArgumentException("Unsupported drawing scale");
@@ -2665,7 +2678,7 @@ namespace TflexCodexBridge {
               string variableName;
               if(!fieldNames.TryGetValue(field.Key,out variableName))throw new ArgumentException("Unknown frame field");
               var variable=frame.GetVariableValue(variableName,true);
-              if(variable==null||!variable.IsText||!variable.IsExternal)throw new InvalidOperationException("FRAME_FIELD_NOT_AVAILABLE: "+field.Key);
+              if(variable==null||!variable.IsText||!CadApiCompatibility.IsExternal(frame,variable))throw new InvalidOperationException("FRAME_FIELD_NOT_AVAILABLE: "+field.Key);
               variable.TextValue=Convert.ToString(field.Value,CultureInfo.InvariantCulture);
             }
             row["flange_drawing_stage"]="verify_mass_policy";

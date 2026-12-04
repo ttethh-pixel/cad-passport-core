@@ -41,7 +41,7 @@ namespace TflexCodexBridge {
     result["actual_operation_type"]=operation.GetType().FullName;result["actual_operation_id"]=operation.ID;result["top_level"]=operation.TopLevel;
     var bodies=operation.Geometry.Solid.Cast<BaseBody>().ToList();result["body_count"]=bodies.Count;if(bodies.Count!=1)throw new InvalidOperationException("Exactly one actual solid required");
     var body=bodies[0];var check=body.Check();var diagnostics=new List<object>();if(check!=null)foreach(var row in check)diagnostics.Add(D("state",row.State.ToString(),"caption",row.StateCaption,"description",row.StateDescription));result["body_check_diagnostics"]=diagnostics;if(diagnostics.Count>0)failures.Add("Native body Check has diagnostics");
-    double volume=BaseBody.EvalMassProperty(bodies,null).Volume*1e9;result["volume_mm3"]=volume;result["volume_delta_from_declared_native_baseline_mm3"]=volume-baseline;
+    double volume=CadApiCompatibility.RequireVolumeMm3(bodies);result["volume_mm3"]=volume;result["volume_delta_from_declared_native_baseline_mm3"]=volume-baseline;
     bool reduced=!Double.IsNaN(volume)&&!Double.IsInfinity(volume)&&volume>0&&volume<baseline;result["volume_comparison_to_caller_baseline_passed"]=reduced;if(!reduced)failures.Add("Native final volume is not positive and smaller than caller-declared target baseline");
     var box=body.FindBoundBox();result["conservative_bbox_mm"]=D("min_mm",Point(box.Minimum),"max_mm",Point(box.Maximum),"used_as_exact_clipping_oracle",false);
     var caps=new List<object>();var capPositions=new List<double>();var faceTypes=new Dictionary<string,int>();

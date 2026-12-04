@@ -60,7 +60,7 @@ namespace TflexCodexBridge {
     // TFlexAPI.xml: Fragment.GetVariableValue(String,Boolean), Variable.IsText/IsExternal/TextValue.
     static FragmentVariableValue ReadReflowScaleVariable(Fragment frame) {
       var variable=frame.GetVariables(true).SingleOrDefault(item=>item.Name=="$maschtab");
-      if (variable==null || !variable.IsText || !variable.IsExternal)
+      if (variable==null || !variable.IsText || !CadApiCompatibility.IsExternal(frame,variable))
         throw new InvalidOperationException("DRAWING_REFLOW_STOCK_SCALE_VARIABLE_UNAVAILABLE");
       return variable;
     }
