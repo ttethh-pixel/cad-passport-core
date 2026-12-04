@@ -1,4 +1,7 @@
+import hashlib
+import json
 import runpy
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -24,6 +27,25 @@ class BracketBenchmarkTests(unittest.TestCase):
         self.assertFalse(check(solid, [dict(left_bore, bore_axis_void_below=True)])['left_blind'])
         with self.assertRaisesRegex(ValueError, 'position and bounds'):
             check(dict(solid, min_mm=[0, 0, 0]), [left_bore])
+
+    def test_independent_reopen_requires_a_new_lifetime_and_exact_saved_bytes(self):
+        with tempfile.TemporaryDirectory() as folder:
+            parent = Path(folder)
+            grb = parent / 'MCP-bracket.grb'
+            grb.write_bytes(b'saved result')
+            run = parent / 'MCP-result.json'
+            run.write_text(json.dumps({'status': 'passed', 'mode': 'MCP',
+                'image_sha256': BENCHMARK['BRACKET_IMAGE_SHA'], 'instance_id': '111-222',
+                'model_sha256': hashlib.sha256(b'saved result').hexdigest()}), encoding='utf-8')
+            verify = BENCHMARK['saved_run']
+            self.assertEqual(verify(run, 'MCP', {'instance_id': '111-333'})[1], grb)
+            with self.assertRaisesRegex(RuntimeError, 'different CAD lifetime'):
+                verify(run, 'MCP', {'instance_id': '111-222'})
+            with self.assertRaisesRegex(RuntimeError, 'drawing and mode'):
+                verify(run, 'Codemode', {'instance_id': '111-333'})
+            grb.write_bytes(b'altered result')
+            with self.assertRaisesRegex(RuntimeError, 'differs from its run report'):
+                verify(run, 'MCP', {'instance_id': '111-333'})
 
     def test_execution_uses_successful_model_calls_excluding_save(self):
         events = [{'kind': 'provider_request'}]

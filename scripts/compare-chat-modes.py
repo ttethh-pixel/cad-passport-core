@@ -4,6 +4,7 @@ import hashlib
 import math
 import json
 import os
+import shutil
 from pathlib import Path
 import sys
 import threading
@@ -84,6 +85,127 @@ def check_bracket(solid, faces):
             near(row['min_mm'][span_axis], limits[0]) and near(row['max_mm'][span_axis], limits[1]) and
             row['min_mm'][0] <= 18 and row['max_mm'][0] >= 60 for row in faces)
     return checks
+
+
+def read_bracket(call):
+    ctx = call('tflex_get_context')
+    refs = [op['ref'] for op in ctx['operations'] if op.get('top_level') is True]
+    solids = []
+    for target in refs:
+        solid = call('tflex_measure', {'target_ref': target})['measurement']
+        if solid.get('body_count') == 1:
+            solids.append((target, solid))
+    model = call('tflex_measure')['measurement']
+    if len(solids) != 1 or model.get('body_count') != 1:
+        raise RuntimeError('Expected one result body in the owned document.')
+    target, solid = solids[0]
+    faces = call('tflex_list_faces', {'target_ref': target, 'include_bore_evidence': True,
+                                    'include_channel_evidence': True})['faces']
+    return {'target': solid, 'feature_checks': check_bracket(solid, faces)}
+
+
+def owned_pin(path):
+    pin = json.loads(path.read_text(encoding='utf-8-sig'))
+    if pin.get('owned') is not True or pin.get('registered_by') != 'coverage-runner':
+        raise RuntimeError('Owned instance registration required')
+    return pin
+
+
+def check_connection(connection, pin, bridge_sha):
+    if (connection['instance_id'] != pin['instance_id'] or
+            connection['versions']['bridge_sha256'].lower() != bridge_sha or
+            connection['versions']['tflex_version'] != pin['tflex_version']):
+        raise RuntimeError('Owned CAD identity or bridge hash did not verify')
+
+
+def saved_run(path, mode, pin):
+    report = json.loads(path.read_text(encoding='utf-8-sig'))
+    if (report.get('status') != 'passed' or report.get('mode') != mode or
+            report.get('image_sha256') != BRACKET_IMAGE_SHA):
+        raise RuntimeError('Expected a passed run for this drawing and mode.')
+    if not report.get('instance_id') or report['instance_id'] == pin['instance_id']:
+        raise RuntimeError('Independent verification requires a different CAD lifetime.')
+    source = path.parent / (mode + '-bracket.grb')
+    if report.get('model_sha256') != digest(source):
+        raise RuntimeError('Saved GRB differs from its run report.')
+    return report, source
+
+
+def verify_saved_run(directory, mode, pin_path, build_report_path, bridge_sha, report):
+    from backend import Mcp
+    from bound_mcp import TargetProcess, checked
+
+    pin = owned_pin(pin_path)
+    build, source = saved_run(build_report_path, mode, pin)
+    if build.get('bridge_sha256') != bridge_sha or build.get('tflex_version') != pin['tflex_version']:
+        raise RuntimeError('Verification must use the same CAD version and bridge bytes as construction.')
+    copy = directory / (mode + '-verification-input.grb')
+    with source.open('rb') as original, copy.open('xb') as target:
+        shutil.copyfileobj(original, target)
+    if digest(copy) != build['model_sha256']:
+        raise RuntimeError('GRB changed while copying for verification.')
+    report.update(instance_id=pin['instance_id'], built_in_instance=build['instance_id'],
+                  bridge_sha256=bridge_sha, tflex_version=pin['tflex_version'],
+                  model_sha256=build['model_sha256'], build_report_sha256=digest(build_report_path),
+                  fixture_provider=build['fixture_provider'])
+    target = TargetProcess(pin['process_id'])
+    mcp = None
+    connected = False
+    document = None
+    try:
+        if not target.alive() or target.instance_key != pin['instance_id']:
+            raise RuntimeError('Owned verifier process no longer matches its registration.')
+        mcp = Mcp({'tflex_pid':pin['process_id']})
+
+        def call(name, args=None):
+            return checked(mcp.call('tools/call', {'name':name,'arguments':args or {}}))
+
+        def run(operation, args=None):
+            request = {'id':operation, 'args':args or {}, 'operation_id':str(uuid4())}
+            if document:
+                request.update(document_id=document['document_id'], expected_revision=document['revision'])
+            report['pending_uuid'] = request['operation_id']
+            response = call('tflex_run', request)
+            report.pop('pending_uuid')
+            return response
+
+        connection = call('tflex_connect', {'process_id':pin['process_id']})
+        connected = True
+        check_connection(connection, pin, bridge_sha)
+        if call('tflex_list_documents')['documents']:
+            raise RuntimeError('The owned verifier must start with no documents.')
+        document = run('open_document', {'path':str(copy)})['context']['document']
+        document = run('activate_test_document')['context']['document']
+        if document.get('active') is not True:
+            raise RuntimeError('Verification copy did not activate.')
+        report['reopened'] = read_bracket(call)
+        run('close_test_document')
+        document = None
+        report['closed_documents'] = not call('tflex_list_documents')['documents']
+        if not report['closed_documents'] or digest(copy) != build['model_sha256']:
+            raise RuntimeError('Verification copy was not cleanly closed.')
+        expected_volume = build['before']['target']['volume_mm3']
+        actual_volume = report['reopened']['target']['volume_mm3']
+        if ((expected_volume is None) != (actual_volume is None) or
+                expected_volume is not None and not near(actual_volume, expected_volume, .001)):
+            raise RuntimeError('Independent readback volume differs.')
+        if not all(report['reopened']['feature_checks'].values()):
+            raise RuntimeError('Independent readback missed required bracket features.')
+        report['status'] = 'passed'
+    finally:
+        try:
+            if mcp and connected:
+                if document and not report.get('pending_uuid'):
+                    try:
+                        run('close_test_document')
+                        report['closed_documents'] = not call('tflex_list_documents')['documents']
+                    except Exception as error:
+                        report['cleanup_error'] = str(error)
+                call('tflex_disconnect')
+        finally:
+            if mcp:
+                mcp.close()
+            target.close()
 
 
 def summarize_live_events(events, mode):
@@ -200,9 +322,7 @@ def compare(directory, image, mode, pin_path, report, *, live=None, bridge_sha=B
     import app
     from bound_mcp import checked, payload
 
-    pin = json.loads(pin_path.read_text(encoding='utf-8-sig'))
-    if pin.get('owned') is not True or pin.get('registered_by') != 'coverage-runner':
-        raise RuntimeError('Owned instance registration required')
+    pin = owned_pin(pin_path)
     workflow = None if live else json.loads((directory / 'workflow.json').read_text(encoding='utf-8'))
     state = {}
     provider = None if live else make_provider(state)
@@ -257,20 +377,9 @@ def compare(directory, image, mode, pin_path, report, *, live=None, bridge_sha=B
             return result
 
         def verify():
-            ctx = call('tflex_get_context')
             if live:
-                candidates = [op['ref'] for op in ctx['operations'] if op.get('top_level') is True]
-                measurements = [(target, call('tflex_measure', {'target_ref': target})['measurement'])
-                                for target in candidates]
-                valid = [(target, solid) for target, solid in measurements if solid.get('body_count') == 1]
-                model = call('tflex_measure')['measurement']
-                if len(valid) != 1 or model.get('body_count') != 1:
-                    raise RuntimeError('Expected one result body in the owned document.')
-                target, solid = valid[0]
-                faces = call('tflex_list_faces', {'target_ref': target, 'include_bore_evidence': True,
-                                                'include_channel_evidence': True})['faces']
-                checks = check_bracket(solid, faces)
-                return {'target': solid, 'feature_checks': checks}
+                return read_bracket(call)
+            ctx = call('tflex_get_context')
             objects = [op['ref'] for op in ctx['operations'] if op['name'] == 'bracket']
             if len(objects) != 1:
                 raise RuntimeError('Final bracket reference must be unique')
@@ -288,11 +397,9 @@ def compare(directory, image, mode, pin_path, report, *, live=None, bridge_sha=B
             ui.update()
             wait_for_ui(30)
             connection = payload(ui.mcp.connection)
-            if (connection['instance_id'] != pin['instance_id'] or
-                    connection['versions']['bridge_sha256'].lower() != bridge_sha or
-                    connection['versions']['tflex_version'] != pin['tflex_version'] or
-                    ui.mcp.list_documents()):
-                raise RuntimeError('Owned CAD identity, bridge hash or empty state did not verify')
+            check_connection(connection, pin, bridge_sha)
+            if ui.mcp.list_documents():
+                raise RuntimeError('The owned benchmark CAD must start with no documents.')
             report.update(instance_id=pin['instance_id'], bridge_sha256=bridge_sha,
                           tflex_version=pin['tflex_version'], image_sha256=digest(image),
                           fixture_provider=not live, model=api['model'])
@@ -392,20 +499,22 @@ def main():
     parser.add_argument('image', type=Path)
     parser.add_argument('mode', choices=('MCP', 'Codemode'))
     parser.add_argument('pin', type=Path)
-    parser.add_argument('--api-settings', type=Path, help='Saved T-FLEX API profile from this Windows account')
-    parser.add_argument('--bridge-sha256', help='Exact expected installed bridge hash for the real API run')
+    phase = parser.add_mutually_exclusive_group()
+    phase.add_argument('--api-settings', type=Path, help='Saved T-FLEX API profile from this Windows account')
+    phase.add_argument('--verify-saved-report', type=Path, help='Verify a saved run in a second owned CAD')
+    parser.add_argument('--bridge-sha256', help='Exact expected installed bridge hash for the benchmark or verifier')
     options = parser.parse_args()
     directory, image, pin = (value.resolve(strict=True) for value in (options.directory, options.image, options.pin))
     mode = options.mode
     bridge_sha = (options.bridge_sha256 or BRIDGE_SHA).lower()
     live = None
-    if options.api_settings:
+    if options.api_settings or options.verify_saved_report:
         if not options.bridge_sha256 or len(bridge_sha) != 64 or any(c not in '0123456789abcdef' for c in bridge_sha):
-            raise ValueError('A real API run requires the exact --bridge-sha256.')
+            raise ValueError('This phase requires the exact --bridge-sha256.')
         if digest(image) != BRACKET_IMAGE_SHA:
             raise ValueError('The original bracket image SHA-256 did not match.')
     elif options.bridge_sha256:
-        raise ValueError('Use --bridge-sha256 together with --api-settings.')
+        raise ValueError('Use --bridge-sha256 with --api-settings or --verify-saved-report.')
     if not os.environ.get('TFLEX_ASSISTANT_DATA'):
         raise RuntimeError('Set TFLEX_ASSISTANT_DATA to the CAD discovery directory')
     os.environ['LOCALAPPDATA'] = str(directory / 'profile')
@@ -414,10 +523,14 @@ def main():
     if options.api_settings:
         live = api_settings(options.api_settings.resolve(strict=True))
     report = {'mode': mode, 'status': 'stopped'}
-    result = directory / (mode + '-result.json')
+    suffix = '-independent-reopen.json' if options.verify_saved_report else '-result.json'
+    result = directory / (mode + suffix)
     with result.open('x', encoding='utf-8') as file:
         try:
-            compare(directory, image, mode, pin, report, live=live, bridge_sha=bridge_sha)
+            if options.verify_saved_report:
+                verify_saved_run(directory, mode, pin, options.verify_saved_report.resolve(strict=True), bridge_sha, report)
+            else:
+                compare(directory, image, mode, pin, report, live=live, bridge_sha=bridge_sha)
         except Exception as error:
             message = str(error)
             key = live.get('api_key') if live else None
