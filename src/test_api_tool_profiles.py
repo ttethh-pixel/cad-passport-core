@@ -277,6 +277,13 @@ class CompactToolsTests(unittest.TestCase):
         self.assertEqual(agent.request_completion.call_count,2)
         mcp.call.assert_not_called()
 
+    def test_embedded_json_tool_example_is_detected_only_in_passport_phase(self):
+        from backend import text_tool_name
+        text = ('Я выполнил следующие действия:\n```json\n'
+                '{"function":"tflex_save_drawing_passport","arguments":{}}\n```')
+        self.assertIsNone(text_tool_name(text))
+        self.assertEqual(text_tool_name(text,embedded=True),'tflex_save_drawing_passport')
+
     def test_provider_duration_is_emitted_when_the_request_fails(self):
         events = []
         mcp = Mock(tools=self.tools, application_id='fixture', mode_instructions='')

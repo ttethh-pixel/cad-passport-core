@@ -417,7 +417,7 @@ def compare(directory, image, mode, pin_path, report, *, live=None, bridge_sha=B
                 state['fixture'] = fixture = Fixture(mode, workflow, context['document'])
             ui.images = [image]
             ui.update_attachments()
-            ui.entry.insert('1.0', LIVE_PROMPT if live else PROMPT)
+            ui.entry.insert('1.0', LIVE_PROMPT if live else PROMPT+' Работай в текущей детали.')
             start = time.perf_counter()
             ui.send_button.invoke()
             wait_for_ui(600 if live else 180)

@@ -192,23 +192,25 @@ def tool_payload(result, *, compact=False, name='', args=None):
     return '\n'.join(blocks)
 
 
-def text_tool_name(content):
+def text_tool_name(content, *, embedded=False):
     """Recognize a tool-shaped reply without interpreting its arguments."""
     if not isinstance(content, str):
         return None
     raw = content.strip()
+    blocks = re.findall(r'```(?:json)?[ \t]*\r?\n(.*?)\r?\n```',raw,re.S) if embedded else []
     if raw.startswith(('```json\n', '```\n')) and raw.endswith('\n```'):
-        raw = raw.split('\n', 1)[1].rsplit('\n', 1)[0]
-    if not raw.startswith('{'):
-        return None
-    try:
-        command = json.loads(raw)
-    except ValueError:
-        return None
-    if isinstance(command, dict) and 'arguments' in command:
-        name = command.get('function_name') or command.get('name')
-        if isinstance(name, str) and name.startswith('tflex_'):
-            return name
+        blocks.append(raw.split('\n', 1)[1].rsplit('\n', 1)[0])
+    elif raw.startswith('{'):
+        blocks.append(raw)
+    for block in blocks:
+        try:
+            command = json.loads(block)
+        except ValueError:
+            continue
+        if isinstance(command, dict) and 'arguments' in command:
+            name = command.get('function_name') or command.get('function') or command.get('name')
+            if isinstance(name, str) and name.startswith('tflex_'):
+                return name
     return None
 
 
@@ -686,7 +688,8 @@ class ApiAgent:
             if len(set(call_ids)) != len(call_ids):
                 raise ValueError('API вернул повторяющиеся идентификаторы. Вызовы из этого ответа не выполнены.')
             self.messages.append(message)
-            if not calls and self.compact_tools and text_tool_name(message.get('content')):
+            if (not calls and self.compact_tools
+                    and text_tool_name(message.get('content'), embedded=passport_only)):
                 self.emit(event('message_superseded',item_id=item_id))
                 if retried_text_tool:
                     raise RuntimeError('API дважды вернул JSON в тексте ответа. Проверьте поддержку tool_calls на сервере.')
