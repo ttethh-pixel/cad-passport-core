@@ -651,6 +651,8 @@ class ApiAgent:
                 self.log('Модель',message['content'])
                 self.emit(event('message_completed',item_id=item_id,text=message['content']))
             if not calls:return item_id,message.get('content') or ''
+            mutation_blocked = False
+            visual_messages = []
             for call in calls:
                 name = call['function']['name']
                 tool = offered.get(name)
@@ -670,11 +672,17 @@ class ApiAgent:
                         raise ValueError('Expected a JSON object')
                 except (KeyError, TypeError, ValueError):
                     invalid_arguments += 1
+                    mutation_blocked = True
                     self.emit(event('model_tool_rejected',tool=name,error='Аргументы должны быть объектом JSON'))
                     self.messages.append({'role':'tool','tool_call_id':call['id'],'content':
                         'Вызов не выполнен. Передай один полный объект JSON по схеме инструмента.'})
                     continue
                 readonly = tool.get('annotations',{}).get('readOnlyHint',False)
+                if mutation_blocked and not readonly:
+                    detail = 'Вызов не выполнен после ошибки в этом ответе. Сначала проверь исход предыдущего шага.'
+                    self.messages.append({'role':'tool','tool_call_id':call['id'],'content':detail})
+                    self.emit(event('model_tool_rejected',tool=name,error=detail))
+                    continue
                 allowed = not cancelled.is_set() and (readonly or name==PASSPORT_SAVE or
                     not self.settings.get('confirm_mutations',False) or self.approve(name,args))
                 if allowed:
@@ -701,6 +709,7 @@ class ApiAgent:
                     text = tool_payload(result, compact=self.compact_tools, name=name, args=args)
                     structured=result.get('structuredContent') or {}
                     ok=not result.get('isError') and structured.get('status','succeeded')=='succeeded'
+                    mutation_blocked |= not ok and structured.get('status') != 'deferred'
                     self.emit(event('stage_completed',operation_id=call['id'],text=label,success=ok,
                         technical={'tool':name,'status':structured.get('status'),'rollback':structured.get('rollback'),
                                    'error':safe(tool_failure(result)) if not ok else None}))
@@ -708,6 +717,7 @@ class ApiAgent:
                         b for b in result.get('content',[]) if b.get('type')=='image']
                 else:
                     text, pictures = 'Пользователь отменил вызов. Не повторять.', []
+                    mutation_blocked = True
                     self.emit(event('model_tool_rejected',tool=name,arguments=args,error=text))
                 self.messages.append({'role':'tool','tool_call_id':call['id'],'content':text})
                 if pictures:
@@ -715,7 +725,8 @@ class ApiAgent:
                     for b in pictures:
                         content.append({'type':'image_url','image_url':{'url':
                             'data:'+b['mimeType']+';base64,'+b['data']}})
-                    self.messages.append({'role':'user','content':content})
+                    visual_messages.append({'role':'user','content':content})
+            self.messages.extend(visual_messages)
             retried_unknown_tool |= unknown_in_response
         raise RuntimeError('Достигнут предел 80 циклов. Продолжите новым сообщением.')
 

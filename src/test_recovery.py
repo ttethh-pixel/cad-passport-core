@@ -15,3 +15,29 @@ class RecoveryTests(unittest.TestCase):
     def test_partial_and_stale_document_have_different_actions(self):
         self.assertEqual(recovery('', status='partial')[0], 'partial')
         self.assertEqual(recovery('reference_stale')[0], 'document')
+
+    def test_known_recovery_paths_return_an_action(self):
+        cases = [
+            ('PASSPORT_REVISION_MISMATCH', 'passport_conflict'),
+            ('SOURCE_REQUIREMENTS_MISSING', 'passport_contents'),
+            ('user rejected MCP tool call', 'permission'),
+            ('CAD_PROCESS_EXIT', 'process_exit'),
+            ('ATTACHMENT_NOT_FOUND', 'input'),
+            ('STALE_INSTANCE', 'connection'),
+            ('REFERENCE_STALE', 'document'),
+            ('Метод не найден: BaseBody.EvalMassProperty', 'compatibility'),
+            ('WORKFLOW_NOT_VERIFIED', 'recipe'),
+            ('Ошибка открытия файла прототипа', 'file'),
+            ('HTTP Error 401: Unauthorized', 'auth'),
+            ('HTTP Error 429: Too Many Requests', 'provider'),
+            ('Ответ API оборвался.', 'provider'),
+            ('SECTION_BETWEEN_UNCONFIRMED', 'geometry'),
+            ('Неверные аргументы JSON.', 'arguments'),
+            ('Сбой без кода', 'unknown'),
+        ]
+        for error, expected in cases:
+            with self.subTest(error=error):
+                kind, reason, action = recovery(error)
+                self.assertEqual(kind, expected)
+                self.assertTrue(reason)
+                self.assertTrue(action)

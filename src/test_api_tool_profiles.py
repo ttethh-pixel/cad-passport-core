@@ -245,6 +245,28 @@ class CompactToolsTests(unittest.TestCase):
         self.assertEqual(provider.call_count,2)
         mcp.call.assert_not_called()
 
+    def test_failed_mutation_suppresses_sibling_write_but_allows_readback(self):
+        names = ['tflex_run', 'tflex_get_context']
+        tools = [{'name':name, 'inputSchema':{'type':'object'},
+                  'annotations':{'readOnlyHint':index == 1}} for index,name in enumerate(names)]
+        mcp = Mock(tools=tools, application_id='fixture', mode_instructions='')
+        mcp.call.side_effect = [
+            {'isError':True,'structuredContent':{'status':'committed_unverified'}},
+            {'structuredContent':{'status':'succeeded'}},
+        ]
+        agent = ApiAgent({'url':'https://provider.example/v1','model':'fixture'}, Mock(), Mock(), mcp=mcp)
+        calls = [{'id':str(index),'function':{'name':name,'arguments':'{}'}}
+                 for index,name in enumerate(['tflex_run','tflex_run','tflex_get_context'])]
+        agent.request_completion = Mock(side_effect=[
+            ('first',{'role':'assistant','tool_calls':calls}),
+            ('last',{'role':'assistant','content':'Проверено состояние'}),
+        ])
+        agent.run('Задача', [], threading.Event())
+        self.assertEqual([request.args[1]['name'] for request in mcp.call.call_args_list], names)
+        outputs = [message for message in agent.messages if message.get('role') == 'tool']
+        self.assertEqual([message['tool_call_id'] for message in outputs], ['0','1','2'])
+        self.assertIn('Вызов не выполнен', outputs[1]['content'])
+
     def test_provider_duration_is_emitted_when_the_request_fails(self):
         events = []
         mcp = Mock(tools=self.tools, application_id='fixture', mode_instructions='')
