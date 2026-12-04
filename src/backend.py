@@ -1,5 +1,6 @@
 import base64
 import ctypes
+import http.client
 import json
 import math
 import os
@@ -214,6 +215,26 @@ def text_tool_name(content, *, embedded=False):
     return None
 
 
+class ProviderStreamInterrupted(ValueError):
+    """A model reply ended before the tool envelope was complete."""
+
+
+def provider_retry_delay(error, retry):
+    if retry>=2:return None
+    if isinstance(error,urllib.error.HTTPError):
+        if error.code not in (429,502,503,504):return None
+        hint=error.headers.get('Retry-After','').strip() if error.headers else ''
+        if not hint:return 1 << retry
+        if not hint.isascii() or not hint.isdecimal() or len(hint)>2 or int(hint)>10:return None
+        return int(hint)
+    if isinstance(error,urllib.error.URLError):
+        error=error.reason
+    if isinstance(error,(ProviderStreamInterrupted,TimeoutError,ConnectionResetError,
+                         http.client.IncompleteRead,http.client.RemoteDisconnected)):
+        return 1 << retry
+    return None
+
+
 class ApiAgent:
     def __init__(self, settings, approve, log, mcp=None, emit=None):
         self.settings, self.approve, self.log = settings, approve, log
@@ -262,15 +283,14 @@ class ApiAgent:
                 with urllib.request.urlopen(request, timeout=180) as response:
                     message, usage = api_response(response,self.emit,item_id)
                     completed = True
-            except urllib.error.HTTPError as error:
-                if error.code not in (429, 502, 503, 504) or retry == 2:
+            except (urllib.error.URLError,ProviderStreamInterrupted,TimeoutError,ConnectionResetError,
+                    http.client.IncompleteRead,http.client.RemoteDisconnected) as error:
+                delay=provider_retry_delay(error,retry)
+                if delay is None:
                     raise
-                retry_after = error.headers.get('Retry-After', '').strip() if error.headers else ''
-                if retry_after and (not retry_after.isascii() or not retry_after.isdecimal()
-                                    or len(retry_after) > 2 or int(retry_after) > 10):
-                    raise
-                delay = int(retry_after) if retry_after else 1 << retry
-                error.close()
+                if isinstance(error,urllib.error.HTTPError):
+                    error.close()
+                self.emit(event('message_superseded',item_id=item_id))
             finally:
                 self.emit(event('provider_response',item_id=item_id,completed=completed,
                                 duration_s=time.perf_counter()-started))
@@ -789,14 +809,26 @@ class ApiAgent:
         raise RuntimeError('Достигнут предел 80 циклов. Продолжите новым сообщением.')
 
 
+def rejected_completion(reason):
+    cause={'length':'лимит длины ответа','content_filter':'фильтр содержимого'}[reason]
+    return ValueError(f'Ответ API остановлен сервером. Причина — {cause}. Инструменты из ответа не выполнены.')
+
+
 def api_response(response, emit, item_id):
     from progress import event
     if 'text/event-stream' not in response.headers.get('Content-Type',''):
         data=json.load(response)
-        return data['choices'][0]['message'],data.get('usage')
+        choices=data['choices']
+        if len(choices)!=1:
+            raise ValueError('API вернул неожидаемое число вариантов ответа. Вызовы инструментов не выполнены.')
+        choice=choices[0]
+        if choice.get('finish_reason') in ('length','content_filter'):
+            raise rejected_completion(choice['finish_reason'])
+        return choice['message'],data.get('usage')
     content=[];calls={};usage=None
     finished = False
-    truncated = False
+    rejected_reason = None
+    choice_index = None
     for line in response:
         line=line.decode('utf-8').strip()
         if not line.startswith('data:'):continue
@@ -807,9 +839,13 @@ def api_response(response, emit, item_id):
         data=json.loads(raw)
         if data.get('usage'):usage=data['usage']
         for choice in data.get('choices',[]):
+            index=choice.get('index',0)
+            if choice_index is not None and choice_index!=index:
+                raise ValueError('API вернул неожидаемое число вариантов ответа. Вызовы инструментов не выполнены.')
+            choice_index=index
             reason = choice.get('finish_reason')
             finished |= reason in ('stop', 'tool_calls')
-            truncated |= reason in ('length', 'content_filter')
+            if reason in ('length','content_filter'):rejected_reason=reason
             delta=choice.get('delta',{})
             if delta.get('content'):
                 content.append(delta['content']);emit(event('message_delta',item_id=item_id,text=delta['content']))
@@ -819,8 +855,10 @@ def api_response(response, emit, item_id):
                 fn=tool.get('function',{})
                 entry['function']['name']+=fn.get('name','')
                 entry['function']['arguments']+=fn.get('arguments','')
-    if truncated or not finished:
-        raise ValueError('Ответ API оборвался. Вызовы инструментов из этого ответа не выполнены.')
+    if rejected_reason:
+        raise rejected_completion(rejected_reason)
+    if not finished:
+        raise ProviderStreamInterrupted('Ответ API оборвался. Вызовы инструментов из этого ответа не выполнены.')
     message={'role':'assistant','content':''.join(content) or None}
     if calls:message['tool_calls']=[calls[k] for k in sorted(calls)]
     return message,usage
