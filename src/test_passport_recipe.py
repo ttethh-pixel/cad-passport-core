@@ -47,3 +47,18 @@ class PassportRecipeTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError,'Проверьте исход операции'):
             self.run_recipe()
         self.assertEqual(self.mcp.call.call_count,2)
+
+    def test_only_explicit_preflight_failure_allows_fallback(self):
+        for started in (False, None, True):
+            with self.subTest(started=started):
+                self.mcp.reset_mock()
+                self.mcp.call.side_effect=[response(match=self.recipe), {
+                    'isError': True, 'structuredContent': {
+                        'status': 'failed', 'mutation_started': started,
+                        'error': {'code': 'CAD_API_MASS_PROPERTIES_UNAVAILABLE'}}}]
+                if started is False:
+                    self.assertIsNone(self.run_recipe())
+                else:
+                    with self.assertRaisesRegex(RuntimeError, 'Проверьте исход операции'):
+                        self.run_recipe()
+                self.assertEqual(self.mcp.call.call_count, 2)

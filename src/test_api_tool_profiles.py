@@ -3,6 +3,7 @@ import json
 import subprocess
 import threading
 import unittest
+from urllib.error import HTTPError
 from unittest.mock import Mock, patch
 
 from api_tool_profiles import COMPACT_SYSTEM, ROUND_ENDED_ROUTE_EXAMPLE, completion_tools, use_compact_api_profile
@@ -57,6 +58,20 @@ class ApiProfileTests(unittest.TestCase):
         self.assertTrue(use_compact_api_profile({
             'model': 'Qwen/Qwen3.8-Flash-Next', 'url': 'https://example.com/v1',
         }))
+
+    def test_transient_http_failure_retries_only_provider_request(self):
+        agent = ApiAgent({'model': 'Shokin', 'url': 'https://example.com/v1'}, Mock(), Mock())
+        cancelled = Mock()
+        cancelled.is_set.return_value = False
+        cancelled.wait.return_value = False
+        limited = HTTPError('https://example.com/v1', 429, 'Rate limited', {'Retry-After': '2'}, None)
+        with patch('backend.urllib.request.urlopen', side_effect=[
+                limited, reply({'role': 'assistant', 'content': 'Продолжаю'})]) as provider:
+            item, message = agent.request_completion([], [], cancelled)
+        self.assertEqual(item, 'api-2')
+        self.assertEqual(message['content'], 'Продолжаю')
+        cancelled.wait.assert_called_once_with(2)
+        self.assertEqual(provider.call_count, 2)
 
     def test_remote_and_known_local_families(self):
         profiles = (

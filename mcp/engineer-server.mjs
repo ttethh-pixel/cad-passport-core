@@ -423,8 +423,10 @@ async function workflowRun(a){
   if(connection?.nativeMassProperties===false){
     const unsupported=workflow.steps.find(step=>connection.massPropertyOperations.has(step.id)||
       ['volume_mm3','volume_delta_mm3','area_mm2'].some(key=>Object.hasOwn(step.args.expected||{},key)));
-    if(unsupported)throw Error('CAD_API_MASS_PROPERTIES_UNAVAILABLE: шаг '+unsupported.key+
-      ' требует точного объёма или площади. Операции рецепта не запускались.');
+    if(unsupported)return {status:'failed',mutation_started:false,error:{
+      code:'CAD_API_MASS_PROPERTIES_UNAVAILABLE',
+      message:'CAD_API_MASS_PROPERTIES_UNAVAILABLE: шаг '+unsupported.key+
+        ' требует точного объёма или площади. Операции рецепта не запускались.'}};
   }
   const requiresPassport=Object.values(passportRecipes).some(recipe=>'recipe:'+recipe.name===a.id);
   if(requiresPassport&&!a.passport_source)throw Error('PASSPORT_SOURCE_REQUIRED');

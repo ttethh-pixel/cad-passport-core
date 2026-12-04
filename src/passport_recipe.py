@@ -2,7 +2,7 @@
 from math import isclose
 from time import monotonic
 from uuid import uuid4
-from bound_mcp import checked, CODEMODE_EXECUTE
+from bound_mcp import checked, payload, CODEMODE_EXECUTE
 
 PASSPORT_GUIDANCE = """
 Сначала заверши паспорт и верни краткий ответ без CAD-команд. Чат сам подберёт проверенный рецепт.
@@ -32,7 +32,7 @@ def run_passport_recipe(mcp, drawing_id, document_id, cancelled, publish, metric
         return None
     if cancelled.is_set():
         return None
-    document=mcp.document
+    document=dict(mcp.document or {})
     if not document or document['document_id']!=document_id:
         raise RuntimeError('Целевой документ изменился перед запуском рецепта.')
     operation_id=str(uuid4())
@@ -44,7 +44,18 @@ def run_passport_recipe(mcp, drawing_id, document_id, cancelled, publish, metric
     publish('stage_started',operation_id=operation_id,text=label,technical=technical)
     start=monotonic()
     try:
-        result=call(CODEMODE_EXECUTE,args)
+        envelope=mcp.call('tools/call', {'name':CODEMODE_EXECUTE, 'arguments':args})
+        result=payload(envelope)
+        if (result.get('status')=='failed' and result.get('mutation_started') is False
+                and (result.get('error') or {}).get('code')=='CAD_API_MASS_PROPERTIES_UNAVAILABLE'
+                and mcp.document==document):
+            reason='cad_api_mass_properties_unavailable'
+            metrics['recipe_fallback']=reason
+            publish('stage_completed',operation_id=operation_id,text=label,success=False,
+                    technical={**technical,'status':'deferred','error':result['error']})
+            publish('recipe_selection',reason=reason)
+            return None
+        result=checked(envelope)
         if result.get('source_sha256')!=recipe['source_sha256']:
             raise RuntimeError('Не совпал хеш исполненного рецепта.')
     except Exception as error:

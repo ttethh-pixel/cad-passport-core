@@ -208,19 +208,34 @@ class ApiAgent:
         if key:
             headers['Authorization'] = 'Bearer '+key
         request = urllib.request.Request(completion_endpoint(self.settings),json.dumps(body).encode(),headers)
-        self.message_index += 1
-        item_id = 'api-'+str(self.message_index)
-        self.emit(event('provider_request',item_id=item_id,model=self.settings['model'],
-                       offered_tools=[tool['function']['name'] for tool in tools]))
-        started = time.perf_counter()
-        completed=False
-        try:
-            with urllib.request.urlopen(request, timeout=180) as response:
-                message,usage = api_response(response,self.emit,item_id)
-                completed=True
-        finally:
-            self.emit(event('provider_response',item_id=item_id,completed=completed,
-                            duration_s=time.perf_counter()-started))
+        for retry in range(3):
+            self.message_index += 1
+            item_id = 'api-'+str(self.message_index)
+            self.emit(event('provider_request',item_id=item_id,model=self.settings['model'],
+                           offered_tools=[tool['function']['name'] for tool in tools]))
+            started = time.perf_counter()
+            completed = False
+            delay = 0
+            try:
+                with urllib.request.urlopen(request, timeout=180) as response:
+                    message, usage = api_response(response,self.emit,item_id)
+                    completed = True
+            except urllib.error.HTTPError as error:
+                if error.code not in (429, 502, 503, 504) or retry == 2:
+                    raise
+                retry_after = error.headers.get('Retry-After', '').strip() if error.headers else ''
+                if retry_after and (not retry_after.isascii() or not retry_after.isdecimal()
+                                    or len(retry_after) > 2 or int(retry_after) > 10):
+                    raise
+                delay = int(retry_after) if retry_after else 1 << retry
+                error.close()
+            finally:
+                self.emit(event('provider_response',item_id=item_id,completed=completed,
+                                duration_s=time.perf_counter()-started))
+            if completed:
+                break
+            if cancelled.wait(delay):
+                raise RuntimeError('Остановлено перед повторным запросом к API.')
         if usage is not None:
             self.emit(event('usage',item_id=item_id,usage=usage,provider='API'))
         calls=[]

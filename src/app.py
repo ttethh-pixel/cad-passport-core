@@ -1232,6 +1232,9 @@ class App(tk.Tk):
                     if verified:
                         prompt+='\nЧат проверил актуальные ревизии: '+'; '.join(verified)+'. '
                         prompt+='Затем вызови tflex_verify_model_features по каждому паспорту и актуальной ревизии детали.'
+                    if metrics.get('recipe_fallback')=='cad_api_mass_properties_unavailable':
+                        prompt+=(' Мониторинг объёма и площади в этом CAD недоступен. Продолжи обычными операциями MCP. '
+                                 'Подтверди признаки по геометрии и явно назови свойства, которые невозможно измерить.')
                     if self.mcp.document:
                         prompt+='\n'+self.open_target_prompt(self.mcp.document)
                     if allowed:
