@@ -409,11 +409,11 @@ def compare(directory, image, mode, pin_path, report, *, live=None, bridge_sha=B
                     if proof['source_sha256'] != workflow['source_sha256']:
                         raise RuntimeError('Reviewed workflow differs from fixture')
                     report['reviewer'] = proof['review']['reviewer']
-            run('create_document', {'prototype': 'stock_3d_part'}, switch=True)
-            context = run('activate_test_document')['context']
-            if context['document']['active'] is not True or context['operations'] or context['profiles']:
-                raise RuntimeError('The owned empty CAD document was not explicitly activated')
             if workflow:
+                run('create_document', {'prototype': 'stock_3d_part'}, switch=True)
+                context = run('activate_test_document')['context']
+                if context['document']['active'] is not True or context['operations'] or context['profiles']:
+                    raise RuntimeError('The owned empty CAD document was not explicitly activated')
                 state['fixture'] = fixture = Fixture(mode, workflow, context['document'])
             ui.images = [image]
             ui.update_attachments()

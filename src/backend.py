@@ -191,6 +191,27 @@ def tool_payload(result, *, compact=False, name='', args=None):
     blocks = [b.get('text','') for b in result.get('content',[]) if b.get('type') == 'text']
     return '\n'.join(blocks)
 
+
+def text_tool_name(content):
+    """Recognize a tool-shaped reply without interpreting its arguments."""
+    if not isinstance(content, str):
+        return None
+    raw = content.strip()
+    if raw.startswith(('```json\n', '```\n')) and raw.endswith('\n```'):
+        raw = raw.split('\n', 1)[1].rsplit('\n', 1)[0]
+    if not raw.startswith('{'):
+        return None
+    try:
+        command = json.loads(raw)
+    except ValueError:
+        return None
+    if isinstance(command, dict) and 'arguments' in command:
+        name = command.get('function_name') or command.get('name')
+        if isinstance(name, str) and name.startswith('tflex_'):
+            return name
+    return None
+
+
 class ApiAgent:
     def __init__(self, settings, approve, log, mcp=None, emit=None):
         self.settings, self.approve, self.log = settings, approve, log
@@ -651,6 +672,7 @@ class ApiAgent:
         offered = {tool['name']:tool for tool in selected}
         retried_unknown_tool = False
         invalid_arguments = 0
+        retried_text_tool = False
         for _ in range(80):
             if invalid_arguments >= 3:
                 raise ValueError("Модель трижды передала неполные или неверные аргументы JSON. Уточните следующую операцию.")
@@ -664,6 +686,14 @@ class ApiAgent:
             if len(set(call_ids)) != len(call_ids):
                 raise ValueError('API вернул повторяющиеся идентификаторы. Вызовы из этого ответа не выполнены.')
             self.messages.append(message)
+            if not calls and self.compact_tools and text_tool_name(message.get('content')):
+                self.emit(event('message_superseded',item_id=item_id))
+                if retried_text_tool:
+                    raise RuntimeError('API дважды вернул JSON в тексте ответа. Проверьте поддержку tool_calls на сервере.')
+                retried_text_tool = True
+                self.messages.append({'role':'user','content':
+                    'Текст с JSON не выполнил операцию. Вызови нужную функцию через tool_calls из списка tools.'})
+                continue
             if message.get('content'):
                 self.log('Модель',message['content'])
                 self.emit(event('message_completed',item_id=item_id,text=message['content']))

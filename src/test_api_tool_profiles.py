@@ -267,6 +267,16 @@ class CompactToolsTests(unittest.TestCase):
         self.assertEqual([message['tool_call_id'] for message in outputs], ['0','1','2'])
         self.assertIn('Вызов не выполнен', outputs[1]['content'])
 
+    def test_json_printed_as_prose_is_not_dispatched(self):
+        mcp = Mock(tools=[], application_id='fixture', mode_instructions='')
+        agent = ApiAgent({'url':'https://provider.example/v1','model':'Shokin'}, Mock(), Mock(), mcp=mcp)
+        raw = '```json\n{"function_name":"tflex_find_operations","arguments":{"group":"recipe"}}\n```'
+        agent.request_completion = Mock(return_value=('api-1',{'role':'assistant','content':raw}))
+        with self.assertRaisesRegex(RuntimeError, 'дважды вернул JSON'):
+            agent.run('Построй модель', [], threading.Event())
+        self.assertEqual(agent.request_completion.call_count,2)
+        mcp.call.assert_not_called()
+
     def test_provider_duration_is_emitted_when_the_request_fails(self):
         events = []
         mcp = Mock(tools=self.tools, application_id='fixture', mode_instructions='')
