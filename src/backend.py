@@ -153,7 +153,8 @@ def tool_payload(result, *, compact=False, name='', args=None):
         data = result['structuredContent']
         if compact and isinstance(data, dict) and not result.get('isError') and data.get('status') == 'succeeded':
             if name == 'tflex_get_context' and data.get('tower_slot_research_editing'):
-                data = {key: data[key] for key in ('status', 'document', 'tower_slot_research_editing')}
+                keys = ('status', 'document', 'tower_slot_research_editing', 'native_mass_properties')
+                data = {key: data[key] for key in keys if key in data}
             elif name == 'tflex_measure' and data.get('context'):
                 data = {**data, 'context': {'document': data['context'].get('document')}}
             elif name == 'tflex_run' and (args or {}).get('id') == 'test_resize_tower_slot':
@@ -693,7 +694,7 @@ def api_response(response, emit, item_id):
             delta=choice.get('delta',{})
             if delta.get('content'):
                 content.append(delta['content']);emit(event('message_delta',item_id=item_id,text=delta['content']))
-            for tool in delta.get('tool_calls',[]):
+            for tool in delta.get('tool_calls') or ():
                 entry=calls.setdefault(tool['index'],{'id':'','type':'function','function':{'name':'','arguments':''}})
                 if tool.get('id'):entry['id']+=tool['id']
                 fn=tool.get('function',{})

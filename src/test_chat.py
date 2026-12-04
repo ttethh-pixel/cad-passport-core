@@ -12,11 +12,11 @@ class CompactApiResultTests(unittest.TestCase):
         document = {'document_id': 'test', 'revision': 42}
         candidate = {'target_ref': {'id': 1}, 'tool_ref': {'id': 2}, 'update_existing_drawing': True}
         data = {'status': 'succeeded', 'document': document, 'tower_slot_research_editing': candidate,
-                'operations': [{'name': 'Unrelated profile'}]}
+                'operations': [{'name': 'Unrelated profile'}], 'native_mass_properties': False}
         result = {'structuredContent': data}
         compact = json.loads(tool_payload(result, compact=True, name='tflex_get_context'))
         self.assertEqual(compact, {'status': 'succeeded', 'document': document,
-                                   'tower_slot_research_editing': candidate})
+                                   'tower_slot_research_editing': candidate, 'native_mass_properties': False})
         self.assertEqual(json.loads(tool_payload(result)), data)
         del data['tower_slot_research_editing']
         self.assertEqual(json.loads(tool_payload(result, compact=True, name='tflex_get_context')), data)

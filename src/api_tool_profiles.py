@@ -16,6 +16,8 @@ created_ref или перечитай грани и рёбра. Для декл�
 {"target_ref":{"$step":"blank"}} и проверь шаги через tflex_check_build_plan.
 После тайм-аута проверь исход того же UUID через tflex_operation_status и
 tflex_operation_reconcile. Не повторяй операцию с новым UUID при неизвестном исходе.
+В expected.body_count и expected.size_mm укажи число итоговых тел и общий габарит модели после шага. Отдельный резец входит в этот габарит до вычитания. expected.min_mm и expected.max_mm, если доступны в схеме, относятся к результату самой операции. Если общий габарит промежуточного шага неизвестен, измерь его после вызова.
+Если native_mass_properties=false, проверяй реальные грани, число тел и габариты. Исключи из expected объём, изменение объёма и площадь.
 Подтверди геометрию измерениями. Проверяй заданные элементы через tflex_verify_model_features.
 Сохрани модель по просьбе пользователя.
 Для изменения глубины паза стойки прочитай tower_slot_research_editing в tflex_get_context.
@@ -234,11 +236,15 @@ def _local_metadata(settings, endpoint):
 
 
 def use_compact_api_profile(settings):
-    """Use compact tools for loopback Qwen and for local models without family metadata."""
+    """Use compact tools with the Shokin deployment and supported loopback models."""
+    model = settings.get('model')
+    if isinstance(model, str):
+        identity = re.sub(r"[-_. ]+", "", model.strip().casefold())
+        if identity in ("shokin", "qwen38flashnext"):
+            return True
     endpoint = urlsplit(settings.get('url', ''))
     if endpoint.hostname not in ('localhost', '127.0.0.1', '::1'):
         return False
-    model = settings.get('model')
     if model:
         named = _named_profile(model)
         if named is not None:

@@ -6,7 +6,7 @@ import unittest
 from unittest.mock import Mock, patch
 
 from api_tool_profiles import COMPACT_SYSTEM, ROUND_ENDED_ROUTE_EXAMPLE, completion_tools, use_compact_api_profile
-from backend import ApiAgent, ROOT, SYSTEM, installed_node
+from backend import ApiAgent, ROOT, SYSTEM, api_response, installed_node
 
 
 def reply(message):
@@ -16,9 +16,34 @@ def reply(message):
 
 
 class ApiProfileTests(unittest.TestCase):
+    def test_qwen_stream_accepts_null_tool_calls_before_split_native_call(self):
+        chunks = [
+            {'choices': [{'delta': {'reasoning_content': 'hidden', 'tool_calls': None}}]},
+            {'choices': [{'delta': {'content': 'Проверяю', 'tool_calls': None}}]},
+            {'choices': [{'delta': {'tool_calls': [{'index': 0, 'id': 'call-1',
+                'function': {'name': 'tflex_get_context', 'arguments': '{'}}]}}]},
+            {'choices': [{'delta': {'tool_calls': [{'index': 0,
+                'function': {'arguments': '}'}}]}}]},
+            {'choices': [], 'usage': {'prompt_tokens': 18, 'completion_tokens': 7}},
+        ]
+        stream = ''.join('data: '+json.dumps(chunk)+'\n\n' for chunk in chunks) + 'data: [DONE]\n\n'
+        response = io.BytesIO(stream.encode('utf-8'))
+        response.headers = {'Content-Type': 'text/event-stream'}
+        emit = Mock()
+        message, usage = api_response(response, emit, 'api-1')
+        self.assertEqual(message['content'], 'Проверяю')
+        self.assertEqual(message['tool_calls'], [{'id': 'call-1', 'type': 'function',
+            'function': {'name': 'tflex_get_context', 'arguments': '{}'}}])
+        self.assertEqual(usage, {'prompt_tokens': 18, 'completion_tokens': 7})
+        self.assertEqual(emit.call_count, 1)
+        self.assertEqual(emit.call_args.args[0]['text'], 'Проверяю')
+
     def test_remote_and_known_local_families(self):
         profiles = (
             ('https://provider.example/v1', 'qwen3.5:9b', False),
+            ('https://provider.example/v1', 'Shokin', True),
+            ('https://provider.example/v1', 'Qwen3.8 Flash Next', True),
+            ('https://provider.example/v1', 'other-shokin', False),
             ('https://localhost.example/v1', 'qwen3.5:9b', False),
             ('http://127.0.0.1:11434/v1', 'qwen2.5-coder:latest', True),
             ('http://localhost:1234/v1', 'lmstudio-community/Qwen3.5-9B-GGUF', True),
@@ -152,7 +177,7 @@ class CompactToolsTests(unittest.TestCase):
     def test_api_request_and_compact_route_dispatch(self):
         mcp = Mock(tools=self.tools, application_id='fixture', mode_instructions='')
         mcp.call.return_value = self.route_result
-        agent = ApiAgent({'url': 'http://127.0.0.1:11434/v1', 'model': 'qwen3.5:9b'},
+        agent = ApiAgent({'url': 'https://provider.example/v1', 'model': 'Shokin'},
                          Mock(), Mock(), mcp=mcp)
         args = {'stages': [ROUND_ENDED_ROUTE_EXAMPLE]}
         function = {'name': 'tflex_find_build_routes', 'arguments': json.dumps(args)}
@@ -162,7 +187,9 @@ class CompactToolsTests(unittest.TestCase):
         ]) as provider:
             self.assertEqual(agent.run('Построй призму', [], threading.Event()), ('api-2', 'Готово'))
         request = json.loads(provider.call_args_list[0].args[0].data)
+        self.assertEqual(request['model'], 'Shokin')
         self.assertIn(COMPACT_SYSTEM, request['messages'][0]['content'])
+        self.assertIn('native_mass_properties=false', request['messages'][0]['content'])
         self.assertLess(len(COMPACT_SYSTEM), len(SYSTEM) / 2)
         self.assertEqual([tool['function']['name'] for tool in request['tools']],
                          [tool['name'] for tool in completion_tools(self.tools, True)])
