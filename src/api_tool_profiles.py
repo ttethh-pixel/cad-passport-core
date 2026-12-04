@@ -235,13 +235,18 @@ def _local_metadata(settings, endpoint):
     return None
 
 
+def is_flash_next(model):
+    if not isinstance(model, str):
+        return False
+    identity = re.sub(r"[-_. ]+", "", model.strip().casefold().rsplit("/", 1)[-1])
+    return identity in ("shokin", "qwen38flashnext")
+
+
 def use_compact_api_profile(settings):
     """Use compact tools with the Shokin deployment and supported loopback models."""
     model = settings.get('model')
-    if isinstance(model, str):
-        identity = re.sub(r"[-_. ]+", "", model.strip().casefold().rsplit("/", 1)[-1])
-        if identity in ("shokin", "qwen38flashnext"):
-            return True
+    if is_flash_next(model):
+        return True
     endpoint = urlsplit(settings.get('url', ''))
     if endpoint.hostname not in ('localhost', '127.0.0.1', '::1'):
         return False

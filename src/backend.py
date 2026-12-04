@@ -17,7 +17,7 @@ from runtime_executables import installed_node, resolve_node_executable
 from uuid import uuid4
 
 from api_tool_profiles import (COMPACT_SYSTEM, PASSPORT_SYSTEM, SLOT_EDIT_DEFINITION, SLOT_EDIT_ID,
-    SLOT_EDIT_REQUEST, SLOT_EDIT_SYSTEM, SLOT_EDIT_TOOL, completion_tools, use_compact_api_profile)
+    SLOT_EDIT_REQUEST, SLOT_EDIT_SYSTEM, SLOT_EDIT_TOOL, completion_tools, is_flash_next, use_compact_api_profile)
 from support_build import SUPPORT_FIELDS, execute_support, parse_support_prompt
 from sheet_development import sheet_development
 from plate_edit import edit_plate_pocket_and_bore
@@ -52,12 +52,29 @@ def check_api_connection(settings):
             'stream': False, 'tools': [{'type': 'function', 'function': {
                 'name': 'connection_check', 'description': 'Connection check.',
                 'parameters': {'type': 'object', 'properties': {}}}}], 'tool_choice': 'none'}
+    check_tools = is_flash_next(settings['model'])
+    if check_tools:
+        body['messages'][0]['content'] = 'Call connection_check with an empty JSON object. Use the tool call, with no prose.'
+        body['tool_choice'] = 'auto'
     request = urllib.request.Request(endpoint, json.dumps(body).encode('utf-8'), headers)
     try:
-        with urllib.request.build_opener(NoProbeRedirect()).open(request, timeout=20) as response:
+        with urllib.request.build_opener(NoProbeRedirect()).open(request, timeout=45 if check_tools else 20) as response:
             data = json.loads(response.read(1024 * 1024))
         message = data['choices'][0]['message']
-        if not isinstance(message, dict) or not message.get('content'):
+        if not isinstance(message, dict):
+            raise ValueError
+        if check_tools:
+            calls = message.get('tool_calls')
+            try:
+                if not isinstance(calls,list) or len(calls)!=1 or not calls[0].get('id'):
+                    raise ValueError
+                function = calls[0]['function']
+                if function['name']!='connection_check' or json.loads(function['arguments'])!={}:
+                    raise ValueError
+            except (AttributeError, KeyError, TypeError, ValueError):
+                raise RuntimeError('API отвечает, но не вернул структурированный вызов инструмента. '
+                                   'Проверьте поддержку tool_calls и настройку разбора вызовов на сервере.') from None
+        elif not message.get('content'):
             raise ValueError
     except urllib.error.HTTPError as error:
         raise RuntimeError(f'API вернул HTTP {error.code}. Проверьте адрес, ключ и модель.') from None

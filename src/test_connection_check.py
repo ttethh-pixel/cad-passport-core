@@ -21,6 +21,21 @@ class ConnectionCheckTests(unittest.TestCase):
         self.assertEqual([tool['function']['name'] for tool in payload['tools']], ['connection_check'])
         self.assertNotIn('test-key', request.data.decode())
 
+    def test_flash_next_probe_exercises_structured_tool_calls(self):
+        with patch('backend.urllib.request.build_opener') as opener:
+            response = opener.return_value.open.return_value.__enter__.return_value
+            response.read.return_value = json.dumps({'choices':[{'message':{
+                'content':None,
+                'tool_calls':[{'id':'probe','function':{'name':'connection_check','arguments':'{}'}}],
+            }}]}).encode()
+            settings={'url':'https://provider.example/v1','model':'Qwen/Qwen3.8-Flash-Next'}
+            check_api_connection(settings)
+            payload = json.loads(opener.return_value.open.call_args.args[0].data)
+            self.assertEqual(payload['tool_choice'], 'auto')
+            response.read.return_value = b'{"choices":[{"message":{"content":"OK","tool_calls":null}}]}'
+            with self.assertRaisesRegex(RuntimeError, 'не вернул структурированный вызов'):
+                check_api_connection(settings)
+
     def test_api_error_does_not_report_provider_body(self):
         with patch('backend.urllib.request.build_opener') as opener:
             opener.return_value.open.side_effect = urllib.error.HTTPError(
