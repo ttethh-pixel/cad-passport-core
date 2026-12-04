@@ -284,6 +284,30 @@ class Tests(unittest.TestCase):
         with self.assertRaises(ValueError):m.call('tools/call',{'name':'tflex_bind_document','arguments':{'document_id':'doc2'}})
         m.close();self.assertTrue(t.alive())
 
+    def test_operation_history_cannot_move_pinned_document_or_revision(self):
+        class HistoryMcp(FakeMcp):
+            def call(self,method,params):
+                name=params['name']
+                history=params.get('arguments',{}).get('operation_id')
+                if name in ('tflex_operation_status','tflex_operation_reconcile'):
+                    document={'foreign':{'document_id':'other','revision':7},
+                              'stale':{'document_id':'doc1','revision':1},
+                              'current':{'document_id':'doc1','revision':3}}[history]
+                    return {'structuredContent':{'status':'succeeded','context':{'document':document}}}
+                return super().call(method,params)
+
+        bound=BoundMcp({'tflex_pid':'42'},lambda *_:None,target=Target(),factory=HistoryMcp)
+        try:
+            bound.call('tools/call',{'name':'tflex_get_context','arguments':{}})
+            for name,identifier in [('tflex_operation_status','foreign'),('tflex_operation_status','current'),
+                                    ('tflex_operation_reconcile','foreign'),('tflex_operation_reconcile','stale')]:
+                bound.call('tools/call',{'name':name,'arguments':{'operation_id':identifier}})
+                self.assertEqual((bound.document['document_id'],bound.document['revision']),('doc1',2))
+            bound.call('tools/call',{'name':'tflex_operation_reconcile','arguments':{'operation_id':'current'}})
+            self.assertEqual((bound.document['document_id'],bound.document['revision']),('doc1',3))
+        finally:
+            bound.close()
+
     def test_drawing_approval_checks_catalogue_and_every_reviewed_workflow_step(self):
         class CatalogueMcp(FakeMcp):
             def call(self,method,params):

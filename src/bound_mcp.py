@@ -314,8 +314,18 @@ class BoundMcp:
                     self.model_feature_reports[data['drawing_id']]=data
                 if name=='tflex_save_drawing_passport' and data.get('drawing_id'):
                     self.model_feature_reports.pop(data['drawing_id'],None)
-                document=data.get('document') or data.get('context',{}).get('document')
-                if document:self.document=document
+                document=data.get('document') or (data.get('context') or {}).get('document')
+                if document and name!='tflex_operation_status':
+                    current=self.document or {}
+                    switch=(name=='tflex_run' and args.get('id') in ('create_document','open_document')
+                            and not result.get('isError') and data.get('status')=='succeeded')
+                    known_revision=current.get('revision')
+                    revision=document.get('revision')
+                    same_document=(document.get('document_id')==current.get('document_id')
+                                   and type(revision) is int
+                                   and (type(known_revision) is not int or revision>=known_revision))
+                    if switch or same_document or (not current and name=='tflex_get_context'):
+                        self.document=document
             except (RuntimeError,ValueError,AttributeError):pass
             return result
     def cancel_current(self):
