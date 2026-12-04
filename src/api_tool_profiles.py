@@ -217,9 +217,10 @@ def described_operation_tools(name, result, run_tool):
                 or schema.get('type') != 'object'):
             continue
         parameters = copy.deepcopy(envelope)
-        parameters['properties'].pop('id')
+        for key in ('id', 'passport_source', 'resume_from'):
+            parameters['properties'].pop(key, None)
         parameters['properties']['args'] = copy.deepcopy(schema)
-        parameters['required'] = [key for key in parameters['required'] if key != 'id']
+        parameters['required'] = [key for key in parameters['required'] if key in parameters['properties']]
         yield {
             'name': 'tflex_op_' + identifier,
             'description': operation.get('purpose') or operation.get('title') or identifier,

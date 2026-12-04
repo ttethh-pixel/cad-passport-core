@@ -204,17 +204,23 @@ def text_tool_name(content, *, embedded=False):
     blocks = re.findall(r'```(?:json)?[ \t]*\r?\n(.*?)\r?\n```',raw,re.S) if embedded else []
     if raw.startswith(('```json\n', '```\n')) and raw.endswith('\n```'):
         blocks.append(raw.split('\n', 1)[1].rsplit('\n', 1)[0])
-    elif raw.startswith('{'):
+    elif raw.startswith(('{','[')):
         blocks.append(raw)
     for block in blocks:
         try:
             command = json.loads(block)
         except ValueError:
+            # Some providers print an array of commands with unquoted example values.
+            match = re.match(r'\s*\[\s*\{\s*"(?:name|function_name|function)"\s*:\s*'
+                             r'"(tflex_[a-z0-9_]+)"\s*,\s*"arguments"\s*:', block)
+            if match:
+                return match[1]
             continue
-        if isinstance(command, dict) and 'arguments' in command:
-            name = command.get('function_name') or command.get('function') or command.get('name')
-            if isinstance(name, str) and name.startswith('tflex_'):
-                return name
+        for item in command if isinstance(command,list) else [command]:
+            if isinstance(item, dict) and 'arguments' in item:
+                name = item.get('function_name') or item.get('function') or item.get('name')
+                if isinstance(name, str) and name.startswith('tflex_'):
+                    return name
     return None
 
 
@@ -695,6 +701,7 @@ class ApiAgent:
         base_tools = {tool['name']:tool for tool in selected}
         discovered = {}
         focus_on_discovered = False
+        confirmed_context = None
         run_tool = base_tools.get('tflex_run') if self.compact_tools else None
         retried_unknown_tool = False
         invalid_arguments = 0
@@ -707,6 +714,16 @@ class ApiAgent:
             base = ({name:tool for name, tool in base_tools.items() if name in DISCOVERY_FOLLOWUP_TOOLS}
                     if focus_on_discovered else base_tools)
             offered = {**base, **discovered} if focus_on_discovered else base
+            context_at_request = confirmed_context
+            if context_at_request:
+                for name in discovered.keys() & offered.keys():
+                    tool = offered[name]
+                    schema = tool['inputSchema']
+                    offered[name] = {**tool, 'inputSchema': {
+                        **schema,
+                        'properties':{'args':schema['properties']['args']},
+                        'required':['args'],
+                    }}
             focused_request = focus_on_discovered
             focus_on_discovered = False
             tools = [{'type':'function','function':{'name':tool['name'],
@@ -762,6 +779,26 @@ class ApiAgent:
                 if name not in base_tools:
                     name = 'tflex_run'
                     args['id'] = tool['operation_id']
+                    if args.get('passport_source') == {}:
+                        del args['passport_source']
+                    if args.get('resume_from') == '':
+                        del args['resume_from']
+                    if context_at_request:
+                        current = getattr(self.mcp, 'document', None)
+                        anchor_matches = (confirmed_context==context_at_request and isinstance(current, dict) and
+                            (current.get('document_id'), current.get('revision'))==context_at_request)
+                        binding = dict(zip(('document_id', 'expected_revision'), context_at_request))
+                        if not anchor_matches or any(args.get(key, value)!=value for key,value in binding.items()):
+                            detail = ('Закреплённый документ или ревизия изменились либо не совпадают с вызовом. '
+                                      'Прочитай tflex_get_context и проверь ссылки перед продолжением.')
+                            self.messages.append({'role':'tool','tool_call_id':call['id'],'content':detail})
+                            self.emit(event('model_tool_rejected',tool=name,error=detail))
+                            confirmed_context = None
+                            mutation_blocked = True
+                            continue
+                        args.update(binding)
+                        if args.get('operation_id') in (None, ''):
+                            args['operation_id'] = str(uuid4())
                 if passport_only and name==PASSPORT_SAVE:
                     missing = [key for key in PASSPORT_UPDATE_FIELDS if key not in args]
                     if missing:
@@ -814,6 +851,14 @@ class ApiAgent:
                                         published_operations=published_operations)
                     structured=result.get('structuredContent') or {}
                     ok=not result.get('isError') and structured.get('status','succeeded')=='succeeded'
+                    if name=='tflex_get_context':
+                        document = structured.get('document') or {}
+                        identifier = document.get('document_id')
+                        revision = document.get('revision')
+                        confirmed_context = ((identifier,revision) if
+                            ok and isinstance(identifier,str) and identifier and type(revision) is int else None)
+                    elif not readonly:
+                        confirmed_context = None
                     mutation_blocked |= not ok and structured.get('status') != 'deferred'
                     if focused_request and readonly and name in {
                             'tflex_get_context', 'tflex_measure', 'tflex_list_faces', 'tflex_list_edges',

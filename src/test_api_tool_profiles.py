@@ -296,6 +296,61 @@ class CompactToolsTests(unittest.TestCase):
             {'name':'tflex_run','arguments':sent},
         ])
 
+    def test_compact_alias_uses_only_current_confirmed_document(self):
+        from uuid import UUID
+
+        context = {'document_id':'fixture','revision':4}
+        for mode in ('current', 'stale', 'different'):
+            with self.subTest(mode=mode):
+                mcp = Mock(tools=self.tools, document=dict(context), application_id='fixture', mode_instructions='')
+                mcp.call.side_effect = [
+                    {'structuredContent':{'status':'succeeded','document':context}},
+                    self.described_operations,
+                    {'structuredContent':{'status':'succeeded'}},
+                ]
+                approve = Mock(return_value=True)
+                agent = ApiAgent({'url':'https://provider.example/v1','model':'Shokin','confirm_mutations':True},
+                                 approve, Mock(), mcp=mcp)
+                args = {'args':{'diameter_mm':10,'height_mm':8},
+                        'operation_id':'', 'passport_source':{}, 'resume_from':''}
+                if mode=='different':
+                    args['document_id'] = 'other'
+
+                def command(name, arguments):
+                    return reply({'role':'assistant','tool_calls':[{'id':name,'function':{
+                        'name':name,'arguments':json.dumps(arguments)}}]})
+
+                responses = iter([
+                    command('tflex_get_context', {}),
+                    command('tflex_describe_operations', {'ids':['create_cylinder','boolean']}),
+                    command('tflex_op_create_cylinder', args),
+                    reply({'role':'assistant','content':'Готово'}),
+                ])
+
+                def from_provider(request, **_):
+                    names = {tool['function']['name']:tool['function']['parameters']
+                             for tool in json.loads(request.data)['tools']}
+                    if 'tflex_op_create_cylinder' in names:
+                        self.assertEqual(set(names['tflex_op_create_cylinder']['properties']), {'args'})
+                        if mode=='stale':
+                            mcp.document = dict(context, revision=5)
+                    return next(responses)
+
+                with patch('backend.urllib.request.urlopen', side_effect=from_provider):
+                    agent.run('Построй цилиндр', [], threading.Event())
+                if mode!='current':
+                    self.assertEqual(mcp.call.call_count, 2)
+                    approve.assert_not_called()
+                    self.assertIn('не совпадают', agent.messages[-2]['content'])
+                    continue
+                sent = mcp.call.call_args.args[1]['arguments']
+                self.assertEqual((sent['id'],sent['document_id'],sent['expected_revision']),
+                                 ('create_cylinder','fixture',4))
+                self.assertEqual(UUID(sent['operation_id']).version, 4)
+                self.assertNotIn('passport_source', sent)
+                self.assertNotIn('resume_from', sent)
+                approve.assert_called_once_with('tflex_run', sent)
+
     def test_compact_unknown_tool_gets_one_correction_without_mcp_dispatch(self):
         mcp = Mock(tools=self.tools, application_id='fixture', mode_instructions='')
         agent = ApiAgent({'url':'http://127.0.0.1:11434/v1','model':'qwen2.5-coder:latest'},
@@ -342,6 +397,15 @@ class CompactToolsTests(unittest.TestCase):
             agent.run('Построй модель', [], threading.Event())
         self.assertEqual(agent.request_completion.call_count,2)
         mcp.call.assert_not_called()
+
+    def test_text_lists_of_tools_are_detected_for_retry(self):
+        from backend import text_tool_name
+
+        valid = '[{"name":"tflex_get_context","arguments":{}}]'
+        invalid = '[{"name":"tflex_run","arguments":{"expected_revision":{{revision}}}}]'
+        self.assertEqual(text_tool_name(valid), 'tflex_get_context')
+        self.assertEqual(text_tool_name('```json\n'+invalid+'\n```'), 'tflex_run')
+        self.assertIsNone(text_tool_name('Пример ответа\n```json\n'+valid+'\n```'))
 
     def test_embedded_json_tool_example_is_detected_only_in_passport_phase(self):
         from backend import text_tool_name
