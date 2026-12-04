@@ -22,6 +22,30 @@ class CompactApiResultTests(unittest.TestCase):
         self.assertEqual(json.loads(tool_payload(result, compact=True, name='tflex_get_context')), data)
 
 
+    def test_compact_mutation_keeps_geometry_and_failure_evidence(self):
+        from backend import tool_payload
+
+        before = {'body_count':0}
+        after = {'body_count':1,'size_mm':[24,16,8]}
+        ref = {'document_id':'test','revision':9,'kind':'operation','id':7}
+        data = {'status':'succeeded','operation_id':'uuid','measurement':after,'before':before,
+                'created_ref':ref,'context':{'document':{'document_id':'test','revision':9}},
+                'measurements':{'model':{'before':before,'after':after},'result':{'after':{**after,'ref':ref}}},
+                'before_selected':{'target':None,'tool':None},
+                'rollback_before':{'snapshot':'full'},'ownership':{'native':'full'},
+                'checks':[{'passed':True,'expected':1}],'drawing_evidence':{'layout':'native'}}
+        result = {'structuredContent':data}
+        projected = json.loads(tool_payload(result,compact=True,name='tflex_run',args={'id':'create_block'}))
+        hidden = {'rollback_before','ownership','before','before_selected'}
+        self.assertEqual(projected,{key:value for key,value in data.items() if key not in hidden})
+        self.assertEqual(json.loads(tool_payload(result,name='tflex_run')),data)
+        self.assertEqual(json.loads(tool_payload(result,compact=True,name='tflex_run',args={'id':'recipe:block'})),data)
+        data['status']='verification_failed'
+        failed = json.loads(tool_payload(result,compact=True,name='tflex_run',args={'id':'create_block'}))
+        self.assertEqual(failed['rollback_before'],data['rollback_before'])
+        self.assertEqual(failed['ownership'],data['ownership'])
+
+
 class CompactSlotEditTests(unittest.TestCase):
     def test_uses_verified_terminal_floor_when_hidden_cutter_cannot_be_measured(self):
         from backend import ApiAgent

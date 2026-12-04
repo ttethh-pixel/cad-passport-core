@@ -387,6 +387,46 @@ class CompactToolsTests(unittest.TestCase):
         self.assertEqual(trace[-1]['arguments']['document_id'],'fixture')
         self.assertEqual(trace[-1]['arguments']['expected_revision'],4)
 
+    def test_single_primitive_reports_measured_geometry_without_second_model_call(self):
+        document = {'document_id':'fixture','revision':4}
+        cylinder, _ = self.described_operations['structuredContent']['operations']
+        mcp = Mock(tools=self.tools,document=document,application_id='fixture',
+                   mode_instructions='',stage_label=Mock(return_value='Проверяю'))
+        ref = {'document_id':'fixture','revision':9,'id':17,'kind':'operation'}
+        measured = {'valid':True,'body_count':1,'size_mm':[18,18,7],
+                    'min_mm':[-9,-9,0],'max_mm':[9,9,7]}
+        mcp.call.side_effect = [
+            {'structuredContent':{'status':'succeeded','document':document}},
+            {'structuredContent':{'status':'succeeded','result':cylinder}},
+            {'structuredContent':{'status':'succeeded','created_ref':ref}},
+            {'structuredContent':{'status':'succeeded','measurement':measured}},
+        ]
+        agent = ApiAgent({'url':'https://provider.example/v1','model':'Shokin'},Mock(),Mock(),mcp=mcp)
+        create = {'role':'assistant','tool_calls':[{'id':'create','function':{
+            'name':'tflex_op_create_cylinder',
+            'arguments':'{"diameter_mm":18,"height_mm":7,"center_mm":[0,0,3.5],"axis":"Z"}'}}]}
+        with patch('backend.urllib.request.urlopen',return_value=reply(create)) as provider:
+            _, text = agent.run('Добавь цилиндр Ø18 мм высотой 7 мм, центр [0,0,3.5], ось Z. Проверь размеры.',
+                                [],threading.Event())
+        provider.assert_called_once()
+        self.assertIn('18 × 18 × 7 мм',text)
+        self.assertEqual(mcp.call.call_args.args[1],{'name':'tflex_measure','arguments':{'target_ref':ref}})
+
+    def test_primitive_bounds_check_detects_correct_size_in_wrong_position(self):
+        from backend import verified_primitive_text
+
+        shifted = {'valid':True,'body_count':1,'size_mm':[24,16,8],
+                   'min_mm':[-12,-8,0],'max_mm':[12,8,8]}
+        self.assertIsNone(verified_primitive_text(shifted,[24,16,8],[0,0,0]))
+
+    def test_compound_primitive_request_does_not_finish_after_one_body(self):
+        from api_tool_profiles import single_primitive_bounds
+
+        self.assertEqual(single_primitive_bounds('Добавь блок 24 × 16 × 8 мм по X, Y и Z, центр в начале координат. Проверь размеры.'),
+                         ('create_block',[24,16,8],[0,0,0]))
+        self.assertIsNone(single_primitive_bounds('Добавь блок 24 × 16 × 8 мм. Сделай отверстие.'))
+        self.assertIsNone(single_primitive_bounds('Добавь блок 24 × 16 × 8 мм и сохрани его.'))
+
     def test_compact_unknown_tool_gets_one_correction_without_mcp_dispatch(self):
         mcp = Mock(tools=self.tools, application_id='fixture', mode_instructions='')
         agent = ApiAgent({'url':'http://127.0.0.1:11434/v1','model':'qwen2.5-coder:latest'},

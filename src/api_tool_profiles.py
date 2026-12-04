@@ -41,7 +41,7 @@ thread_diameter, thread_pitch и thread_length в мм, ось, тип пред�
 Запиши в паспорт результата отсутствующие возможности, сбои и непроверенные элементы.
 Для недостающего обязательного размера задай один вопрос с меткой [УТОЧНЕНИЕ],
 если пользователь не разрешил допущения. Для выбора открытого документа закончи
-запросом с меткой [ВЫБОР_ДОКУМЕНТА]. После выполнения дай итог без вопроса."""
+запросом с меткой [ВЫБОР_ДОКУМЕНТА]. После выполнения кратко сообщи результат обычным текстом. JSON и журнал оставь инструментам."""
 
 SLOT_EDIT_SYSTEM = (
     'Вызови инструмент edit_tower_slot_depth ровно один раз. '
@@ -203,6 +203,34 @@ def starting_primitive(prompt):
         if re.match(r'\s*(?:добавь|построй|создай|сделай)\s+(?:'+object_name+r')\b', prompt, re.I):
             return operation
     return None
+
+
+_DIMENSION = r'(\d+(?:[.,]\d+)?)'
+_CENTER = r'(-?\d+(?:[.,]\d+)?)'
+_PRIMITIVE_START = r'\s*(?:добавь|построй|создай|сделай)\s+'
+_PRIMITIVE_END = r'\s*[.!]?(?:\s*проверь\s+(?:размеры|габариты)[.!]?)?\s*'
+_BLOCK_REQUEST = re.compile(
+    _PRIMITIVE_START+r'(?:блок|параллелепипед)\s+'+r'\s*[x×х]\s*'.join([_DIMENSION]*3)
+    +r'\s*мм(?:\s+по\s+X,\s*Y\s+и\s+Z)?'
+    +r'(?:,\s*центр\s+(?:в начале координат|в нуле))?'+_PRIMITIVE_END, re.I,
+)
+_CYLINDER_REQUEST = re.compile(
+    _PRIMITIVE_START+r'цилиндр\s*[Ø⌀]\s*'+_DIMENSION+r'\s*мм\s+высотой\s+'
+    +_DIMENSION+r'\s*мм,\s*центр\s*\[\s*'+r'\s*,\s*'.join([_CENTER]*3)
+    +r'\s*\],\s*ось\s*([XYZ])'+_PRIMITIVE_END, re.I,
+)
+
+
+def single_primitive_bounds(prompt):
+    block = _BLOCK_REQUEST.fullmatch(prompt)
+    if block:
+        return 'create_block', [float(n.replace(',','.')) for n in block.groups()], [0,0,0]
+    cylinder = _CYLINDER_REQUEST.fullmatch(prompt)
+    if cylinder:
+        diameter,height,*center = (float(n.replace(',','.')) for n in cylinder.groups()[:-1])
+        size = [diameter]*3
+        size['XYZ'.index(cylinder[6].upper())] = height
+        return 'create_cylinder', size, center
 
 
 DESCRIBE_TOOLS = {

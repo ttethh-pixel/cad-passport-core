@@ -19,7 +19,7 @@ from uuid import uuid4
 
 from api_tool_profiles import (COMPACT_SYSTEM, PASSPORT_SYSTEM, PASSPORT_UPDATE_FIELDS, SLOT_EDIT_DEFINITION, SLOT_EDIT_ID,
     SLOT_EDIT_REQUEST, SLOT_EDIT_SYSTEM, SLOT_EDIT_TOOL, DISCOVERY_FOLLOWUP_TOOLS,
-    completion_tools, described_operation_tools, is_flash_next, operation_argument_issue, operation_guidance_for_model, starting_primitive,
+    completion_tools, described_operation_tools, is_flash_next, operation_argument_issue, operation_guidance_for_model, single_primitive_bounds, starting_primitive,
     use_compact_api_profile)
 from support_build import SUPPORT_FIELDS, execute_support, parse_support_prompt
 from sheet_development import sheet_development
@@ -168,6 +168,20 @@ SYSTEM += ("\nСначала попробуй вывести недостающ�
            "После последней операции построения измерь существенные размеры через tflex_measure. "
            "Сохраняй модель по просьбе пользователя. После выполнения задания дай итог без вопроса.")
 
+def compact_mutation_result(data):
+    # Full rollback snapshots and ownership are retained by the bound MCP journal.
+    result = {key:value for key,value in data.items() if key not in ('rollback_before', 'ownership')}
+    measurements = data.get('measurements')
+    if not isinstance(measurements,dict):
+        return result
+    model = measurements.get('model')
+    if isinstance(model,dict) and model.get('before') is not None and result.get('before')==model['before']:
+        result.pop('before',None)
+    if result.get('before_selected') == {key:(measurements.get(key) or {}).get('before') for key in ('target','tool')}:
+        result.pop('before_selected',None)
+    return result
+
+
 def tool_payload(result, *, compact=False, name='', args=None, published_operations=None):
     from recovery import recovery
     if 'structuredContent' in result:
@@ -183,6 +197,8 @@ def tool_payload(result, *, compact=False, name='', args=None, published_operati
             elif name == 'tflex_run' and (args or {}).get('id') == 'test_resize_tower_slot':
                 keys = ('status', 'operation_id', 'measurement', 'tower_slot_drawing_evidence', 'document_after')
                 data = {key: data[key] for key in keys if key in data}
+            elif name == 'tflex_run' and not str((args or {}).get('id','')).startswith('recipe:'):
+                data = compact_mutation_result(data)
         if isinstance(data, dict) and (result.get('isError') or data.get('status') in
                 ('failed','partial','outcome_unknown','committed_unverified','verification_failed')):
             kind, summary, action = recovery(data.get('error'), status=data.get('status'),
@@ -195,6 +211,21 @@ def tool_payload(result, *, compact=False, name='', args=None, published_operati
         return json.dumps(data, ensure_ascii=False, separators=(',', ':') if compact else None)
     blocks = [b.get('text','') for b in result.get('content',[]) if b.get('type') == 'text']
     return '\n'.join(blocks)
+
+
+def verified_primitive_text(measurement, size, center):
+    if measurement.get('valid') is not True or measurement.get('body_count')!=1:
+        return None
+    for key,expected in (
+            ('size_mm',size), ('min_mm',[x-l/2 for x,l in zip(center,size)]),
+            ('max_mm',[x+l/2 for x,l in zip(center,size)])):
+        values = measurement.get(key)
+        if (not isinstance(values,list) or len(values)!=3 or
+                any(type(value) not in (int,float) or not math.isclose(value,want,abs_tol=.001,rel_tol=0)
+                    for value,want in zip(values,expected))):
+            return None
+    dimensions = ' × '.join(format(n,'.8g').replace('.',',') for n in size)
+    return 'Построено одно тело. T-FLEX подтвердил габариты '+dimensions+' мм.'
 
 
 def confirmed_document(data):
@@ -334,7 +365,7 @@ class ApiAgent:
     def build_invoker(self, cancelled, route):
         from progress import event, stage_label, safe, tool_failure
 
-        def invoke(name,args):
+        def invoke(name,args,*,validate=None):
             if cancelled.is_set():
                 raise RuntimeError('Построение остановлено перед следующей операцией.')
             mutation = name == 'tflex_run'
@@ -362,8 +393,13 @@ class ApiAgent:
                 ok = data.get('all_checks_passed') is True and data.get('geometry_valid') is True and data.get('body_count')==1
                 if not ok:
                     failure = 'Нативная проверка не подтвердила все элементы одного тела.'
+            status = data.get('status')
+            if ok and validate:
+                failure = validate(data)
+                if failure is not None:
+                    ok, status = False, 'verification_failed'
             self.emit(event('stage_completed',operation_id=operation_id,text=label,success=ok,
-                            technical={**technical,'status':data.get('status'),'rollback':data.get('rollback'),'error':safe(failure)}))
+                            technical={**technical,'status':status,'rollback':data.get('rollback'),'error':safe(failure)}))
             if not ok:
                 suffix = (' UUID '+operation_id+'.') if mutation else ''
                 raise RuntimeError(str(failure or 'MCP отклонил '+name)+suffix)
@@ -715,6 +751,7 @@ class ApiAgent:
         confirmed_context = None
         native_mass_properties = None
         starter_notes = ''
+        single_primitive = None
         run_tool = base_tools.get('tflex_run') if self.compact_tools else None
         current = getattr(self.mcp,'document',None)
         if (run_tool and isinstance(current,dict) and current.get('document_id')
@@ -742,6 +779,8 @@ class ApiAgent:
                     if operation.get('limitations'):
                         starter_notes = ' Ограничения '+tool['name']+': '+' '.join(operation['limitations'])
             focus_on_discovered = bool(discovered)
+            if focus_on_discovered and 'tflex_measure' in base_tools:
+                single_primitive = single_primitive_bounds(plate_prompt if plate_prompt is not None else prompt)
         retried_unknown_tool = False
         invalid_arguments = 0
         retried_text_tool = False
@@ -929,6 +968,23 @@ class ApiAgent:
                     mutation_blocked = True
                     self.emit(event('model_tool_rejected',tool=name,arguments=args,error=text))
                 self.messages.append({'role':'tool','tool_call_id':call['id'],'content':text})
+                if (allowed and single_primitive and len(calls)==1 and ok and not cancelled.is_set()
+                        and name=='tflex_run' and args.get('id')==single_primitive[0]):
+                    ref = structured.get('created_ref')
+                    if isinstance(ref,dict) and ref.get('kind')=='operation':
+                        def check_bounds(review):
+                            nonlocal summary
+                            summary = verified_primitive_text(review.get('measurement') or {}, *single_primitive[1:])
+                            if summary is None:
+                                return ('T-FLEX построил тело, но обмер не подтвердил запрошенные размеры '
+                                        'или положение. Проверьте модель перед продолжением.')
+
+                        summary = None
+                        self.build_invoker(cancelled,'compact_primitive_verify')(
+                            'tflex_measure',{'target_ref':ref},validate=check_bounds)
+                        self.messages.append({'role':'assistant','content':summary})
+                        self.emit(event('message_completed',item_id=item_id,text=summary))
+                        return item_id,summary
                 if pictures:
                     content = [{'type':'text','text':'Снимок, возвращённый инструментом '+name}]
                     for b in pictures:
