@@ -22,7 +22,7 @@ from api_tool_profiles import (COMPACT_SYSTEM, PASSPORT_SYSTEM, PASSPORT_UPDATE_
     completion_tools, described_operation_tools, is_flash_next, operation_argument_issue, operation_guidance_for_model, single_primitive_bounds, starting_primitive,
     use_compact_api_profile)
 from support_build import SUPPORT_FIELDS, execute_support, parse_support_prompt
-from stepped_bushing import build_stepped_bushing, parse_stepped_bushing
+from stepped_bushing import build_flange_pattern, build_stepped_bushing, parse_flange_pattern, parse_stepped_bushing
 from sheet_development import sheet_development
 from plate_edit import edit_plate_pocket_and_bore
 from plate_build import (PLATE_RETRY, PLATE_SYSTEM, PLATE_TOOL, execute_plate, matches_plate_arguments,
@@ -749,19 +749,22 @@ class ApiAgent:
             spec = parse_plate_prompt(original_prompt)
             if spec:
                 return self.run_plate(spec,parts,cancelled)
-            bushing = parse_stepped_bushing(original_prompt)
-            if bushing and getattr(self.mcp,'document',None):
-                required = {'tflex_run','tflex_get_context','tflex_list_documents','tflex_verify_model_features'}
-                if required <= {tool['name'] for tool in self.mcp.tools}:
-                    build_stepped_bushing(bushing, lambda:self.mcp.document,
-                                          self.build_invoker(cancelled,'stepped_bushing'))
-                    item_id = 'native-'+str(uuid4())
-                    summary = ('Втулка построена. T-FLEX подтвердил обе наружные ступени, '
-                               'сквозной канал и расточку с уступом.')
-                    self.messages.append({'role':'assistant','content':summary})
-                    self.emit(event('message_completed',item_id=item_id,text=summary))
-                    return item_id,summary
-
+            required = {'tflex_run','tflex_get_context','tflex_list_documents','tflex_verify_model_features'}
+            if getattr(self.mcp,'document',None) and required <= {tool['name'] for tool in self.mcp.tools}:
+                routes = (
+                    ('stepped_bushing', parse_stepped_bushing, build_stepped_bushing,
+                     'Втулка построена. T-FLEX подтвердил обе наружные ступени, сквозной канал и расточку с уступом.'),
+                    ('flange_pattern', parse_flange_pattern, build_flange_pattern,
+                     'Фланец построен. T-FLEX подтвердил ступицу, сквозной канал и все крепёжные отверстия.'),
+                )
+                for route, parse, build, summary in routes:
+                    geometry = parse(original_prompt)
+                    if geometry is not None:
+                        build(geometry, lambda:self.mcp.document,self.build_invoker(cancelled,route))
+                        item_id = 'native-'+str(uuid4())
+                        self.messages.append({'role':'assistant','content':summary})
+                        self.emit(event('message_completed',item_id=item_id,text=summary))
+                        return item_id,summary
         passport_only = getattr(self.mcp,'passport_only',False) is True
         selected = completion_tools(self.mcp.tools, self.compact_tools, prompt=prompt,
             has_attachments=bool(attachments), passport_only=passport_only,

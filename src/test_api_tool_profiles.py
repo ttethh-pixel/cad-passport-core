@@ -426,6 +426,22 @@ class CompactToolsTests(unittest.TestCase):
                       request+' Добавь крепёжные отверстия.'):
             self.assertIsNone(parse_stepped_bushing(wrong))
 
+    def test_flange_pattern_preserves_starting_centre_and_requires_clearance(self):
+        from stepped_bushing import parse_flange_pattern
+
+        request = ('Фланец Ø80×10, ступица Ø32 на Z=10…22, канал Ø18 насквозь; '
+                   'шесть сквозных Ø6 на Ø60, первый центр (30,0), шаг 60°')
+        result = parse_flange_pattern(request)
+        self.assertEqual(result[:6], (80,10,32,22,18,6))
+        centres = result[-1]
+        self.assertEqual(len(centres), 6)
+        self.assertEqual(centres[0], (30,0))
+        self.assertAlmostEqual(centres[1][0],15)
+        self.assertAlmostEqual(centres[3][0],-30)
+        for wrong in (request.replace('60°','59°'),request.replace('(30,0)','(29,0)'),
+                      request.replace('Ø60','Ø30'),request+' и добавь паз'):
+            self.assertIsNone(parse_flange_pattern(wrong))
+
     def test_primitive_bounds_check_detects_correct_size_in_wrong_position(self):
         from backend import verified_primitive_text
 
