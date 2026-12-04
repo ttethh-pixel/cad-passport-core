@@ -330,6 +330,8 @@ async function connect(pid){
     connection.bridgeLoadedPath=result.versions?.bridge_loaded_path;
     connection.bridgeSha256=result.versions?.bridge_sha256;
     connection.tflexVersion=result.versions?.tflex_version;
+    connection.nativeMassProperties=result.versions?.native_mass_properties;
+    connection.massPropertyOperations=new Set(result.versions?.mass_properties_required_operations||[]);
     try{configureDocsFromConnect(result);}catch{/* Documentation setup cannot fail a native connect. */}
     return result;
   }catch(e){
@@ -418,6 +420,12 @@ async function workflowRun(a){
   const previous=records.get(a.operation_id);
   if(previous){if(previous.request_hash!==hash)throw Error('IDEMPOTENCY_CONFLICT');return status(a.operation_id);}
   if(unknown.size)throw Error('OUTCOME_UNKNOWN: reconcile before workflow');
+  if(connection?.nativeMassProperties===false){
+    const unsupported=workflow.steps.find(step=>connection.massPropertyOperations.has(step.id)||
+      ['volume_mm3','volume_delta_mm3','area_mm2'].some(key=>Object.hasOwn(step.args.expected||{},key)));
+    if(unsupported)throw Error('CAD_API_MASS_PROPERTIES_UNAVAILABLE: шаг '+unsupported.key+
+      ' требует точного объёма или площади. Операции рецепта не запускались.');
+  }
   const requiresPassport=Object.values(passportRecipes).some(recipe=>'recipe:'+recipe.name===a.id);
   if(requiresPassport&&!a.passport_source)throw Error('PASSPORT_SOURCE_REQUIRED');
   if(a.passport_source){
@@ -1067,6 +1075,11 @@ async function call(name,a={}){
   if(name==='tflex_review_drawing')return reviewDrawing(a.candidate_ids,a.features,a.ignored_ids,a.passport);
   if(name==='tflex_save_drawing_passport')return drawingPassports.save(a);
   if(name==='tflex_match_passport_recipe'){
+    if(connection?.nativeMassProperties===false){
+      const reason='cad_api_mass_properties_unavailable';
+      return a.drawing_id===undefined?{status:'succeeded',available:false,reason}:
+        {status:'succeeded',match:null,reason};
+    }
     if(a.drawing_id!==undefined)return matchPassportRecipe(await drawingPassports.get(a.drawing_id),undefined,workflowEnvironment());
     const {workflows}=await listWorkflows(undefined,workflowEnvironment());
     const available=workflows.some(w=>w.status==='verified'&&Object.values(passportRecipes)

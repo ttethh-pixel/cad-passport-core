@@ -1,0 +1,88 @@
+"""Recovery guidance for failures reported by the provider, MCP or T-FLEX."""
+import re
+
+
+CHECK_ORIGINAL = (
+    'Сверьте исход прежнего вызова в журнале по UUID. Сначала прочитайте '
+    'tflex_operation_status, затем tflex_operation_reconcile для того же документа. '
+    'Продолжайте после подтверждения результата или отката.'
+)
+
+UNCERTAIN_STATUSES = {'running', 'outcome_unknown', 'committed_unverified', 'verification_failed'}
+RECOVERY_RULES = (
+    ('partial', r'\bpartial\b|остановлено между шагами|checkpoint_not_confirmed|resume_child_not_confirmed',
+     'Выполнена часть пакета.',
+     'Сверьте исходы дочерних UUID и ревизию. При подтверждённом контрольном состоянии продолжите через resume_from. При изменении документа спланируйте только оставшиеся шаги.'),
+    ('passport_conflict', r'passport_revision_mismatch|revision changed|ревизи[^\n]{0,50}паспорта[^\n]{0,30}изменилась',
+     'Ревизия паспорта изменилась после чтения.',
+     'Прочитайте последнюю ревизию паспорта перед новым сохранением.'),
+    ('passport_contents', r'preserve previously recorded|passport_source_required|source_requirements_missing|ocr_candidate',
+     'Паспорт требует сверки с исходными данными.',
+     'Прочитайте текущую ревизию. Сохраните установленные ранее виды, элементы, размеры и ссылки на кандидаты OCR.'),
+    ('permission', r'user rejected mcp tool call|research_mode|required.*approval|permission denied|access is denied|отказано в доступе|пользователь отменил',
+     'Для операции сейчас нет разрешения.',
+     'Проверьте разрешение для конкретной операции. Ответ на вопрос о размере подтверждает только размер.'),
+    ('process_exit', r'process_exited|instance_exited|cad_process_exit|экземпляр[^\n]{0,40}завершился',
+     'Исходный процесс CAD завершился.',
+     'Откройте журнал исходного экземпляра и прежнего UUID. Для продолжения выберите проверенный сохранённый GRB, откройте его и получите новые ссылки.'),
+    ('input', r'attachment_not_found|вложение не найдено|insufficient_(?:data|geometry)|missing_source|ambiguous_dimension|данных недостаточно',
+     'Не хватает проверяемых исходных данных.',
+     'Перечитайте доступные виды и размеры. Запросите одно уточнение или запишите допущение, если оно разрешено.'),
+    ('connection', r'not_connected|session_busy|stale_instance|instance_pinned|mcp.*завершился|закреплённ[^\n]{0,30}закрыт',
+     'Подключение к выбранному экземпляру CAD требует проверки.',
+     'Проверьте окно CAD и освободите занятое подключение штатной кнопкой. При незавершённой записи сначала сверьте её UUID.'),
+    ('document', r'document_mismatch|document_not_found|no_document|rev(?:ision)?_mismatch|reference_stale|object_not_found_or_kind_mismatch|документ изменился|привязка документа',
+     'Документ, ревизия или ссылка изменились.',
+     'Выберите нужный документ. Перечитайте его ревизию и ссылки на геометрию, затем пересчитайте только оставшиеся шаги.'),
+    ('compatibility', r'cad_api_[a-z_]+_unavailable|bridge_update_required|missingmethodexception|метод не найден|requires.*updated_bridge',
+     'В установленном API или мосте отсутствует нужная возможность.',
+     'Проверьте версии CAD и моста. Выберите поддерживаемый маршрут с доступными проверками или обновите мост.'),
+    ('recipe', r'workflow_(?:not_verified|stale|evidence_changed)|passport_recipe_mismatch|no_supported_geometry|not_applicable',
+     'Проверенный рецепт для этого случая недоступен.',
+     'Сохраните паспорт, подберите типизированные операции и проверьте обязательные признаки по отдельности.'),
+    ('file', r'invalid_path|file_exists|file_not_found|filenotfoundexception|save returned false|close_requires_saved|путь содержит|ошибка открытия файла прототипа|файл прототипа',
+     'T-FLEX не принял путь или не нашёл файл.',
+     'Проверьте путь, доступность штатного шаблона и право на запись. Для сохранения выберите новый путь GRB.'),
+    ('auth', r'\b(?:http(?: error)?\s+)?(?:401|403)\b|invalid api key|unauthorized|forbidden',
+     'Провайдер отклонил доступ.',
+     'В разделе «Подключение» проверьте адрес API, название модели и ключ. Затем проверьте подключение.'),
+    ('provider', r'\b429\b|rate.limit|\b(?:http(?: error)?\s+)(?:502|503|504)\b|provider timeout|api.*тайм.аут',
+     'Провайдер временно недоступен или ограничил запросы.',
+     'Проверьте подключение и повторите запрос после паузы. Если CAD уже начал построение, сначала перечитайте состояние документа.'),
+    ('geometry', r'model_geometry_invalid|source_geometry_invalid|invalid_geometry|invalid_volume|not_unique|mismatch|unconfirmed|collision|intersect',
+     'Геометрия или привязки не прошли проверку.',
+     'Перечитайте обмер, опоры и результат операции. Уточните размер или перестройте следующий шаг на подтверждённых ссылках.'),
+    ('arguments', r'invalid argument|argumentexception|validation|schema|required|additional properties|expected a number|unknown_tool',
+     'Инструмент отклонил входные данные.',
+     'Откройте схему инструмента и исправьте аргументы, единицы или способ выбора геометрии. Перед повтором проверьте статус записи.'),
+)
+_RULES = tuple((key, re.compile(pattern, re.I), summary, action) for key, pattern, summary, action in RECOVERY_RULES)
+
+
+def recovery(error, *, status=None, operation_id=None, rollback=None):
+    if isinstance(error, dict):
+        parts = [str(error[key]) for key in ('code', 'type', 'message') if error.get(key)]
+        text = ': '.join(dict.fromkeys(parts))
+    else:
+        text = str(error or '').strip()
+    if status in UNCERTAIN_STATUSES or re.search(
+            r'outcome_unknown|committed_unverified|verification_failed|исход[^\n]{0,70}неизвестен', text, re.I):
+        label = {
+            'running': 'CAD ещё выполняет операцию.',
+            'committed_unverified': 'Изменение записано, результат ещё не подтверждён.',
+            'verification_failed': 'Проверка результата не пройдена. Изменение могло примениться.',
+        }.get(status, 'Исход последней операции требует сверки.')
+        uuid = str(operation_id or '')
+        action = CHECK_ORIGINAL.replace('по UUID', 'по UUID '+uuid, 1) if re.fullmatch(
+            r'[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}', uuid, re.I) else CHECK_ORIGINAL
+        return 'reconcile', label, action
+    if rollback == 'verified_against_snapshot':
+        return ('rollback', 'Мост подтвердил откат по снимку геометрии.',
+                'Перечитайте ревизию и обмер после отката. После исправления причины отправьте новую команду с новым UUID.')
+    if status == 'partial':
+        return RECOVERY_RULES[0][0], RECOVERY_RULES[0][2], RECOVERY_RULES[0][3]
+    for key, pattern, summary, action in _RULES:
+        if pattern.search(text):
+            return key, summary, action
+    return 'unknown', text, 'Откройте «Подробнее» и проверьте журнал и состояние документа перед следующим изменением.'
+

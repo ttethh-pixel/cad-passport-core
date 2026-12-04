@@ -149,6 +149,7 @@ SYSTEM += ("\nСначала попробуй вывести недостающ�
            "Сохраняй модель по просьбе пользователя. После выполнения задания дай итог без вопроса.")
 
 def tool_payload(result, *, compact=False, name='', args=None):
+    from recovery import recovery
     if 'structuredContent' in result:
         data = result['structuredContent']
         if compact and isinstance(data, dict) and not result.get('isError') and data.get('status') == 'succeeded':
@@ -160,6 +161,13 @@ def tool_payload(result, *, compact=False, name='', args=None):
             elif name == 'tflex_run' and (args or {}).get('id') == 'test_resize_tower_slot':
                 keys = ('status', 'operation_id', 'measurement', 'tower_slot_drawing_evidence', 'document_after')
                 data = {key: data[key] for key in keys if key in data}
+        if isinstance(data, dict) and (result.get('isError') or data.get('status') in
+                ('failed','partial','outcome_unknown','committed_unverified','verification_failed')):
+            kind, summary, action = recovery(data.get('error'), status=data.get('status'),
+                operation_id=data.get('operation_id') or (args or {}).get('operation_id'),
+                rollback=data.get('rollback'))
+            if kind != 'unknown':
+                data = {**data, 'recovery': {'kind':kind, 'summary':summary, 'action':action}}
         return json.dumps(data, ensure_ascii=False, separators=(',', ':') if compact else None)
     blocks = [b.get('text','') for b in result.get('content',[]) if b.get('type') == 'text']
     return '\n'.join(blocks)
@@ -258,7 +266,7 @@ class ApiAgent:
                 if not ok:
                     failure = 'Нативная проверка не подтвердила все элементы одного тела.'
             self.emit(event('stage_completed',operation_id=operation_id,text=label,success=ok,
-                            technical={**technical,'status':data.get('status'),'error':safe(failure)}))
+                            technical={**technical,'status':data.get('status'),'rollback':data.get('rollback'),'error':safe(failure)}))
             if not ok:
                 suffix = (' UUID '+operation_id+'.') if mutation else ''
                 raise RuntimeError(str(failure or 'MCP отклонил '+name)+suffix)
@@ -608,15 +616,23 @@ class ApiAgent:
                  'description':t.get('description',''),'parameters':t['inputSchema']}} for t in selected]
         offered = {tool['name']:tool for tool in selected}
         retried_unknown_tool = False
+        invalid_arguments = 0
         for _ in range(80):
+            if invalid_arguments >= 3:
+                raise ValueError("Модель трижды передала неполные или неверные аргументы JSON. Уточните следующую операцию.")
             unknown_in_response = False
             history = [passport_system,*self.messages[1:]] if passport_system else self.messages
             item_id,message = self.request_completion(history,tools,cancelled)
+            calls = message.get('tool_calls') or []
+            call_ids = [call.get('id') for call in calls]
+            if any(not isinstance(identifier, str) or not identifier for identifier in call_ids):
+                raise ValueError('API вернул вызов без идентификатора. Вызовы из этого ответа не выполнены.')
+            if len(set(call_ids)) != len(call_ids):
+                raise ValueError('API вернул повторяющиеся идентификаторы. Вызовы из этого ответа не выполнены.')
             self.messages.append(message)
             if message.get('content'):
                 self.log('Модель',message['content'])
                 self.emit(event('message_completed',item_id=item_id,text=message['content']))
-            calls = message.get('tool_calls',[])
             if not calls:return item_id,message.get('content') or ''
             for call in calls:
                 name = call['function']['name']
@@ -631,7 +647,16 @@ class ApiAgent:
                         'Вызов не выполнен. Выбери точное имя и аргументы из tools текущего запроса. '
                         'Доступны: '+', '.join(offered)+'.'})
                     continue
-                args = json.loads(call['function']['arguments'])
+                try:
+                    args = json.loads(call['function']['arguments'])
+                    if not isinstance(args, dict):
+                        raise ValueError('Expected a JSON object')
+                except (KeyError, TypeError, ValueError):
+                    invalid_arguments += 1
+                    self.emit(event('model_tool_rejected',tool=name,error='Аргументы должны быть объектом JSON'))
+                    self.messages.append({'role':'tool','tool_call_id':call['id'],'content':
+                        'Вызов не выполнен. Передай один полный объект JSON по схеме инструмента.'})
+                    continue
                 readonly = tool.get('annotations',{}).get('readOnlyHint',False)
                 allowed = not cancelled.is_set() and (readonly or name==PASSPORT_SAVE or
                     not self.settings.get('confirm_mutations',False) or self.approve(name,args))
@@ -660,7 +685,8 @@ class ApiAgent:
                     structured=result.get('structuredContent') or {}
                     ok=not result.get('isError') and structured.get('status','succeeded')=='succeeded'
                     self.emit(event('stage_completed',operation_id=call['id'],text=label,success=ok,
-                        technical={'tool':name,'status':structured.get('status'),'error':safe(tool_failure(result)) if not ok else None}))
+                        technical={'tool':name,'status':structured.get('status'),'rollback':structured.get('rollback'),
+                                   'error':safe(tool_failure(result)) if not ok else None}))
                     pictures = [] if self.settings.get('drawing_text_only') else [
                         b for b in result.get('content',[]) if b.get('type')=='image']
                 else:
@@ -683,14 +709,21 @@ def api_response(response, emit, item_id):
         data=json.load(response)
         return data['choices'][0]['message'],data.get('usage')
     content=[];calls={};usage=None
+    finished = False
+    truncated = False
     for line in response:
         line=line.decode('utf-8').strip()
         if not line.startswith('data:'):continue
         raw=line[5:].strip()
-        if raw=='[DONE]':break
+        if raw=='[DONE]':
+            finished = True
+            break
         data=json.loads(raw)
         if data.get('usage'):usage=data['usage']
         for choice in data.get('choices',[]):
+            reason = choice.get('finish_reason')
+            finished |= reason in ('stop', 'tool_calls')
+            truncated |= reason in ('length', 'content_filter')
             delta=choice.get('delta',{})
             if delta.get('content'):
                 content.append(delta['content']);emit(event('message_delta',item_id=item_id,text=delta['content']))
@@ -700,6 +733,8 @@ def api_response(response, emit, item_id):
                 fn=tool.get('function',{})
                 entry['function']['name']+=fn.get('name','')
                 entry['function']['arguments']+=fn.get('arguments','')
+    if truncated or not finished:
+        raise ValueError('Ответ API оборвался. Вызовы инструментов из этого ответа не выполнены.')
     message={'role':'assistant','content':''.join(content) or None}
     if calls:message['tool_calls']=[calls[k] for k in sorted(calls)]
     return message,usage

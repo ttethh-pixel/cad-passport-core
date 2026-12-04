@@ -13,7 +13,7 @@ import { saveCandidate, promoteCandidate } from '../mcp/recipes.mjs';
 const serverPath = fileURLToPath(new URL('../mcp/engineer-server.mjs', import.meta.url));
 const block = (key, value = 5) => ({ key, id: 'create_block', args: { x_mm: value, y_mm: value, z_mm: value, name: key } });
 
-async function fixture(t, steps, { timeout = 1000 } = {}) {
+async function fixture(t, steps, { timeout = 1000, versions } = {}) {
   const folder = await mkdtemp(path.join(os.tmpdir(), 'tflex-workflow-test-'));
   const data = path.join(folder, 'data');
   const recipeRoot = path.join(folder, 'TflexAssistant', 'recipes');
@@ -27,7 +27,7 @@ async function fixture(t, steps, { timeout = 1000 } = {}) {
     let value;
     if (args.action === 'connect') {
       state.owner = args.session_id;
-      value = { status: 'succeeded', pid: process.pid, instance_id: 'workflow-instance', session_id: state.owner, documents: [{ document_id: 'pinned-doc', revision: state.revision, active: true }] };
+      value = { status: 'succeeded', pid: process.pid, instance_id: 'workflow-instance', session_id: state.owner, versions, documents: [{ document_id: 'pinned-doc', revision: state.revision, active: true }] };
     } else if (args.action === 'bind' || args.action === 'context') value = context();
     else if (args.action === 'disconnect') value = { status: 'succeeded' };
     else if (args.action === 'operation_status') value = rows.get(args.operation_id) || { status: 'not_found' };
@@ -88,6 +88,27 @@ test('workflow validates every later step before the first CAD mutation', async 
   const result = await f.c.request('tools/call', { name: 'tflex_run', arguments: f.request });
   assert.equal(result.isError, true); assert.equal(payload(result).status, 'failed');
   assert.equal(f.state.mutations.length, 0);
+});
+
+test('missing CAD mass properties reject a later numeric or native metric step before any mutation', async t => {
+  const later = block('needs_volume');
+  later.args.expected={volume_mm3:125};
+  for(const [step, requirements] of [[later, []], [block('native_metric'), ['create_block']]]){
+    const f=await fixture(t,[block('first'),step],{versions:{native_mass_properties:false,mass_properties_required_operations:requirements}});
+    const result=await f.c.request('tools/call',{name:'tflex_run',arguments:f.request});
+    assert.equal(result.isError,true);
+    assert.match(payload(result).error.message,/CAD_API_MASS_PROPERTIES_UNAVAILABLE/);
+    assert.equal(f.state.mutations.length,0);
+    assert.equal(f.state.revision,0);
+    assert.deepEqual(await f.c.tool('tflex_match_passport_recipe'),
+      {status:'succeeded',available:false,reason:'cad_api_mass_properties_unavailable'});
+  }
+});
+
+test('a workflow using only dimensions can run without native mass properties',async t=>{
+  const f=await fixture(t,[block('first'),block('second')],{versions:{native_mass_properties:false}});
+  assert.equal((await f.c.tool('tflex_run',f.request)).status,'succeeded');
+  assert.equal(f.state.mutations.length,2);
 });
 
 test('workflow cancellation waits for current CAD step and preserves completed step', async t => {

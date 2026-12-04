@@ -5,6 +5,8 @@ import time
 import uuid
 from dataclasses import dataclass, field
 
+from recovery import recovery
+
 LABELS = {
  'tflex_save_drawing_passport':'Сохраняю паспорт чертежа',
  'tflex_prepare_drawing_passport':'Считываю исходный чертёж',
@@ -329,7 +331,9 @@ class Task:
                         self.move(None,now)
                 else:
                     if phase=='build':self.build_observed=False
-                    self.errors[key]=tech.get('error') or 'MCP отклонил вызов.'
+                    self.errors[key]=recovery(tech.get('error') or 'MCP отклонил вызов.',
+                        status=tech.get('status'), operation_id=args.get('operation_id') or e.get('operation_id'),
+                        rollback=tech.get('rollback'))
                     self.completed.discard(phase)
         elif kind=='message_superseded':
             self.messages.pop(e.get('item_id'),None)
@@ -399,22 +403,9 @@ class Task:
             self.save_offer=e.get('save_candidate')
         self.current=e.get('text','') or (self.drawing_review if self.state=='Черновик' else '')
         if self.failure and self.errors:
-            phase,key=next((key for key in self.errors if key[0]=='passport'),next(reversed(self.errors)))
-            error=self.errors[(phase,key)]
-            if isinstance(error,dict):
-                error=error.get('message') or error.get('code') or str(error)
-            error=str(error)
-            if 'user rejected mcp tool call' in error.lower():
-                error='Codex отклонил разрешение на вызов MCP.'
-                next_step='Откройте обновлённое окно T-FLEX Chat и проверьте доступ к MCP.'
-            elif 'revision changed' in error.lower():
-                error='Ревизия паспорта изменилась после чтения.'
-                next_step='Прочитайте последнюю ревизию паспорта перед новым сохранением.'
-            elif 'preserve previously recorded' in error.lower():
-                error='В новой версии пропущены ранее записанные данные.'
-                next_step='Прочитайте действующую ревизию и сохраните виды, элементы, параметры, требования и ID кандидатов OCR.'
-            else:
-                next_step='Проверьте параметры вызова в «Подробнее» и устраните указанную причину.'
+            phase,key=next((key for key,value in reversed(self.errors.items()) if value[0]=='reconcile'),
+                           next((key for key in self.errors if key[0]=='passport'),next(reversed(self.errors))))
+            _,error,next_step=self.errors[(phase,key)]
             if phase=='passport':
                 self.current=f'Не удалось сохранить паспорт чертежа. {error}\n{next_step}'
             else:
@@ -424,7 +415,13 @@ class Task:
             self.failed_phase=self.active_phase if e['type']=='task_failed' else missing
             if not self.current and missing:
                 self.current=f'Завершение этапа «{PHASES[missing]}» не подтверждено. Проверьте ответ модели и журнал в «Подробнее».'
-        elif not interrupted:
+            elif e['type']=='task_failed' and self.current:
+                kind, _, action=recovery(self.current)
+                if kind!='unknown':self.current+='\n'+action
+        elif interrupted:
+            if not self.current:
+                self.current='Остановка запрошена. Проверьте исход последней CAD-операции и ревизию документа перед продолжением.'
+        else:
             self.completed.add('analysis')
         self.move(None,now)
         self.finished=now

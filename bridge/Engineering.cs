@@ -350,6 +350,7 @@ namespace TflexCodexBridge {
         "api_version",typeof(Document).Assembly.GetName().Version.ToString(),
         "api3d_version",typeof(Operation).Assembly.GetName().Version.ToString(),
         "native_mass_properties",CadApiCompatibility.HasMassProperties,
+        "mass_properties_required_operations",MassPropertyOperations,
         "diagnostic_events_enabled",Environment.GetEnvironmentVariable("TFLEX_DIAGNOSTIC_EVENTS")=="1");
     }
     static string ReferenceKind(ModelObject o) {
@@ -403,8 +404,11 @@ namespace TflexCodexBridge {
       else throw new ArgumentException("REFERENCE_KIND_UNSUPPORTED: "+kind);
       if(found==null)throw new InvalidOperationException("OBJECT_NOT_FOUND_OR_KIND_MISMATCH");return found;
     }
+    static readonly string[] SheetDevelopmentOperations={
+      "create_sheet_neutral_surface","create_sheet_development_profile","create_sheet_flat_body"
+    };
     static bool IsSheetDevelopment(string operation) {
-      return operation=="create_sheet_neutral_surface"||operation=="create_sheet_development_profile"||operation=="create_sheet_flat_body";
+      return SheetDevelopmentOperations.Contains(operation);
     }
     static string ExpectedResultKind(string operation,ModelObject selected) {
       switch(operation) {
@@ -898,13 +902,17 @@ namespace TflexCodexBridge {
       using(var file=new FileStream(JournalPath,FileMode.Append,FileAccess.Write,FileShare.Read)){var bytes=Encoding.UTF8.GetBytes(line);file.Write(bytes,0,bytes.Length);file.Flush(true);}
       journal[(string)row["operation_id"]]=json.Deserialize<Dictionary<string,object>>(line);
     }
+    static readonly string[] MassPropertyOperations=SheetDevelopmentOperations.Concat(new[]{
+      "create_helical_sweep","test_resize_through_bore","test_edit_threaded_bore_depth",
+      "test_resize_pocket_depth","test_resize_tower_slot","test_move_plate_bore","test_edit_linear_bore_array",
+      "test_regenerate_plate_for_bore_move","drill_side_blind_bore","scale_drawing_view",
+      "adjust_drawing_outer_diameter","reflow_scaled_drawing"
+    }).ToArray();
+
     static void ValidateMassPropertyRequirements(string operation,Dictionary<string,object> expected) {
       if(CadApiCompatibility.HasMassProperties)return;
       if((expected!=null&&(expected.ContainsKey("volume_mm3")||expected.ContainsKey("volume_delta_mm3")||expected.ContainsKey("area_mm2")))||
-        IsSheetDevelopment(operation)||new[]{"create_helical_sweep","test_resize_through_bore","test_edit_threaded_bore_depth",
-          "test_resize_pocket_depth","test_resize_tower_slot","test_move_plate_bore","test_edit_linear_bore_array",
-          "test_regenerate_plate_for_bore_move","drill_side_blind_bore","scale_drawing_view",
-          "adjust_drawing_outer_diameter","reflow_scaled_drawing"}.Contains(operation))
+        MassPropertyOperations.Contains(operation))
         throw new NotSupportedException(CadApiCompatibility.MassPropertiesUnavailable);
     }
 

@@ -239,7 +239,7 @@ def use_compact_api_profile(settings):
     """Use compact tools with the Shokin deployment and supported loopback models."""
     model = settings.get('model')
     if isinstance(model, str):
-        identity = re.sub(r"[-_. ]+", "", model.strip().casefold())
+        identity = re.sub(r"[-_. ]+", "", model.strip().casefold().rsplit("/", 1)[-1])
         if identity in ("shokin", "qwen38flashnext"):
             return True
     endpoint = urlsplit(settings.get('url', ''))

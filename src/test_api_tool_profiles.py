@@ -38,6 +38,26 @@ class ApiProfileTests(unittest.TestCase):
         self.assertEqual(emit.call_count, 1)
         self.assertEqual(emit.call_args.args[0]['text'], 'Проверяю')
 
+    def test_unterminated_stream_cannot_dispatch_even_valid_json(self):
+        chunk = {'choices': [{'delta': {'tool_calls': [{'index': 0, 'id': 'call-1',
+            'function': {'name': 'tflex_run', 'arguments': '{}'}}]}}]}
+        response = io.BytesIO(('data: '+json.dumps(chunk)+'\n\n').encode())
+        response.headers = {'Content-Type': 'text/event-stream'}
+        with self.assertRaisesRegex(ValueError, 'оборвался'):
+            api_response(response, Mock(), 'api-1')
+
+    def test_completed_stream_accepts_finish_reason_without_done_marker(self):
+        chunk = {'choices': [{'delta': {'content': 'Готово'}, 'finish_reason': 'stop'}]}
+        response = io.BytesIO(('data: '+json.dumps(chunk)+'\n\n').encode())
+        response.headers = {'Content-Type': 'text/event-stream'}
+        message, _ = api_response(response, Mock(), 'api-1')
+        self.assertEqual(message['content'], 'Готово')
+
+    def test_canonical_qwen_flash_next_id_uses_compact_profile(self):
+        self.assertTrue(use_compact_api_profile({
+            'model': 'Qwen/Qwen3.8-Flash-Next', 'url': 'https://example.com/v1',
+        }))
+
     def test_remote_and_known_local_families(self):
         profiles = (
             ('https://provider.example/v1', 'qwen3.5:9b', False),
