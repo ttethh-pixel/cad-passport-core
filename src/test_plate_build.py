@@ -162,7 +162,7 @@ class PlateAdapterTests(unittest.TestCase):
         mcp = PlateMcp()
         with patch('backend.urllib.request.urlopen',return_value=completion()) as provider:
             self.agent(mcp).run('Построй плиту',[],threading.Event())
-        self.assertEqual(mcp.calls,[])
+        self.assertEqual(mcp.calls,[('tflex_get_context', {})])
         self.assertNotIn(PLATE_TOOL, [t['function']['name'] for t in json.loads(provider.call_args.args[0].data)['tools']])
 
     def test_bad_model_arguments_have_one_correction_and_cannot_mutate(self):

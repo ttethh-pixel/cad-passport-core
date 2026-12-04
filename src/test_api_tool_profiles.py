@@ -302,12 +302,17 @@ class CompactToolsTests(unittest.TestCase):
         context = {'document_id':'fixture','revision':4}
         for mode in ('current', 'stale', 'different'):
             with self.subTest(mode=mode):
-                mcp = Mock(tools=self.tools, document=dict(context), application_id='fixture', mode_instructions='')
-                mcp.call.side_effect = [
-                    {'structuredContent':{'status':'succeeded','document':context}},
-                    self.described_operations,
-                    {'structuredContent':{'status':'succeeded'}},
-                ]
+                mcp = Mock(tools=self.tools, document=None, application_id='fixture', mode_instructions='')
+
+                def dispatch(method, params):
+                    if params['name']=='tflex_get_context':
+                        mcp.document = dict(context)
+                        return {'structuredContent':{'status':'succeeded','document':context}}
+                    if params['name']=='tflex_describe_operations':
+                        return self.described_operations
+                    return {'structuredContent':{'status':'succeeded'}}
+
+                mcp.call.side_effect = dispatch
                 approve = Mock(return_value=True)
                 agent = ApiAgent({'url':'https://provider.example/v1','model':'Shokin','confirm_mutations':True},
                                  approve, Mock(), mcp=mcp)
@@ -331,7 +336,7 @@ class CompactToolsTests(unittest.TestCase):
                     names = {tool['function']['name']:tool['function']['parameters']
                              for tool in json.loads(request.data)['tools']}
                     if 'tflex_op_create_cylinder' in names:
-                        self.assertEqual(set(names['tflex_op_create_cylinder']['properties']), {'args'})
+                        self.assertIn('diameter_mm', names['tflex_op_create_cylinder']['properties'])
                         if mode=='stale':
                             mcp.document = dict(context, revision=5)
                     return next(responses)
@@ -350,6 +355,37 @@ class CompactToolsTests(unittest.TestCase):
                 self.assertNotIn('passport_source', sent)
                 self.assertNotIn('resume_from', sent)
                 approve.assert_called_once_with('tflex_run', sent)
+
+    def test_compact_primitive_starts_with_confirmed_context_and_catalogue_schema(self):
+        document = {'document_id':'fixture','revision':4}
+        cylinder, _ = self.described_operations['structuredContent']['operations']
+        mcp = Mock(tools=self.tools, document=document, application_id='fixture',
+                   mode_instructions='', stage_label=Mock(return_value='Читаю'))
+        mcp.call.side_effect = [
+            {'structuredContent':{'status':'succeeded','document':document}},
+            {'structuredContent':{'status':'succeeded','result':cylinder}},
+            {'structuredContent':{'status':'succeeded'}},
+        ]
+        agent = ApiAgent({'url':'https://provider.example/v1','model':'Shokin'}, Mock(), Mock(), mcp=mcp)
+        create = {'role':'assistant','tool_calls':[{'id':'create','function':{
+            'name':'tflex_op_create_cylinder','arguments':'{"diameter_mm":18,"height_mm":7}'}}]}
+        wrong = json.loads(json.dumps(create))
+        wrong['tool_calls'][0]['function']['arguments'] = (
+            '{"diameter_mm":18,"height_mm":7,"center_xyz_mm":[0,0,3.5]}')
+        with patch('backend.urllib.request.urlopen', side_effect=[
+                reply(wrong),reply(create),reply({'role':'assistant','content':'Готово'})]) as provider:
+            agent.run('Добавь цилиндр Ø18 высотой 7 мм', [], threading.Event())
+        request, correction = [json.loads(call.args[0].data) for call in provider.call_args_list[:2]]
+        self.assertIn('нет в схеме: center_xyz_mm', correction['messages'][-1]['content'])
+        offered = {tool['function']['name']:tool['function']['parameters'] for tool in request['tools']}
+        self.assertIn('document_id=fixture, revision=4', request['messages'][0]['content'])
+        self.assertEqual(offered['tflex_op_create_cylinder'], cylinder['inputSchema'])
+        self.assertNotIn('tflex_run', offered)
+        trace = [call.args[1] for call in mcp.call.call_args_list]
+        self.assertEqual([item['name'] for item in trace],
+                         ['tflex_get_context','tflex_describe_operation','tflex_run'])
+        self.assertEqual(trace[-1]['arguments']['document_id'],'fixture')
+        self.assertEqual(trace[-1]['arguments']['expected_revision'],4)
 
     def test_compact_unknown_tool_gets_one_correction_without_mcp_dispatch(self):
         mcp = Mock(tools=self.tools, application_id='fixture', mode_instructions='')
@@ -397,6 +433,16 @@ class CompactToolsTests(unittest.TestCase):
             agent.run('Построй модель', [], threading.Event())
         self.assertEqual(agent.request_completion.call_count,2)
         mcp.call.assert_not_called()
+
+    def test_operation_schema_checks_malformed_nested_geometry(self):
+        from api_tool_profiles import operation_argument_issue
+
+        cylinder, _ = self.described_operations['structuredContent']['operations']
+        geometry = {'diameter_mm':18,'height_mm':7,'center_mm':[0,0,3.5]}
+        self.assertIsNone(operation_argument_issue(geometry, cylinder['inputSchema']))
+        issue = operation_argument_issue(dict(geometry, expected={'size_mm':{'min_mm':[0,0,0]}}),
+                                         cylinder['inputSchema'])
+        self.assertIn('args.expected.size_mm', issue)
 
     def test_text_lists_of_tools_are_detected_for_retry(self):
         from backend import text_tool_name

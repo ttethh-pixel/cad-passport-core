@@ -19,7 +19,8 @@ from uuid import uuid4
 
 from api_tool_profiles import (COMPACT_SYSTEM, PASSPORT_SYSTEM, PASSPORT_UPDATE_FIELDS, SLOT_EDIT_DEFINITION, SLOT_EDIT_ID,
     SLOT_EDIT_REQUEST, SLOT_EDIT_SYSTEM, SLOT_EDIT_TOOL, DISCOVERY_FOLLOWUP_TOOLS,
-    completion_tools, described_operation_tools, is_flash_next, operation_guidance_for_model, use_compact_api_profile)
+    completion_tools, described_operation_tools, is_flash_next, operation_argument_issue, operation_guidance_for_model, starting_primitive,
+    use_compact_api_profile)
 from support_build import SUPPORT_FIELDS, execute_support, parse_support_prompt
 from sheet_development import sheet_development
 from plate_edit import edit_plate_pocket_and_bore
@@ -194,6 +195,16 @@ def tool_payload(result, *, compact=False, name='', args=None, published_operati
         return json.dumps(data, ensure_ascii=False, separators=(',', ':') if compact else None)
     blocks = [b.get('text','') for b in result.get('content',[]) if b.get('type') == 'text']
     return '\n'.join(blocks)
+
+
+def confirmed_document(data):
+    document = data.get('document') or {}
+    if not isinstance(document,dict):
+        return None
+    identifier = document.get('document_id')
+    revision = document.get('revision')
+    if isinstance(identifier,str) and identifier and type(revision) is int and revision >= 0:
+        return identifier, revision
 
 
 def text_tool_name(content, *, embedded=False):
@@ -702,7 +713,35 @@ class ApiAgent:
         discovered = {}
         focus_on_discovered = False
         confirmed_context = None
+        native_mass_properties = None
+        starter_notes = ''
         run_tool = base_tools.get('tflex_run') if self.compact_tools else None
+        current = getattr(self.mcp,'document',None)
+        if (run_tool and isinstance(current,dict) and current.get('document_id')
+                and 'tflex_get_context' in base_tools and not attachments
+                and getattr(self.mcp,'save_only',False) is not True):
+            read = self.build_invoker(cancelled, 'compact_context')
+            try:
+                snapshot = read('tflex_get_context', {})
+            except RuntimeError:
+                snapshot = {}
+            confirmed_context = confirmed_document(snapshot)
+            native_mass_properties = snapshot.get('native_mass_properties')
+            if confirmed_context and confirmed_context[0] != current['document_id']:
+                confirmed_context = None
+            primitive = starting_primitive(plate_prompt if plate_prompt is not None else prompt)
+            if confirmed_context and primitive and 'tflex_describe_operation' in base_tools:
+                try:
+                    description = read('tflex_describe_operation', {'id':primitive})
+                except RuntimeError:
+                    description = {}
+                for tool in described_operation_tools(
+                        'tflex_describe_operation', {'structuredContent':description}, run_tool):
+                    discovered[tool['name']] = tool
+                    operation = description['result']
+                    if operation.get('limitations'):
+                        starter_notes = ' Ограничения '+tool['name']+': '+' '.join(operation['limitations'])
+            focus_on_discovered = bool(discovered)
         retried_unknown_tool = False
         invalid_arguments = 0
         retried_text_tool = False
@@ -716,14 +755,19 @@ class ApiAgent:
             offered = {**base, **discovered} if focus_on_discovered else base
             context_at_request = confirmed_context
             if context_at_request:
+                identifier, revision = context_at_request
+                context_hint = 'Подтверждено MCP: document_id='+identifier+', revision='+str(revision)+'.'
+                if native_mass_properties is False:
+                    context_hint += ' native_mass_properties=false.'
+                if focus_on_discovered:
+                    context_hint += ' Передай параметры tflex_op_* прямо по её схеме. Документ и UUID добавит чат.'
+                    if starter_notes:
+                        context_hint += starter_notes
+                    context_hint += ' Передай параметры геометрии из задания. Для проверки размеров после операции используй tflex_measure.'
+                history = [{**history[0], 'content':history[0]['content']+'\n'+context_hint}, *history[1:]]
                 for name in discovered.keys() & offered.keys():
                     tool = offered[name]
-                    schema = tool['inputSchema']
-                    offered[name] = {**tool, 'inputSchema': {
-                        **schema,
-                        'properties':{'args':schema['properties']['args']},
-                        'required':['args'],
-                    }}
+                    offered[name] = {**tool, 'inputSchema':tool['inputSchema']['properties']['args']}
             focused_request = focus_on_discovered
             focus_on_discovered = False
             tools = [{'type':'function','function':{'name':tool['name'],
@@ -777,6 +821,20 @@ class ApiAgent:
                         'Вызов не выполнен. Передай один полный объект JSON по схеме инструмента.'})
                     continue
                 if name not in base_tools:
+                    schema = tool['inputSchema']
+                    if not context_at_request:
+                        schema = schema['properties']['args']
+                    if context_at_request and 'args' not in args:
+                        args = {'args':args}
+                    issue = operation_argument_issue(args.get('args'),schema)
+                    if issue:
+                        detail = issue+' Исправь параметры по схеме '+name+'.'
+                        self.messages.append({'role':'tool','tool_call_id':call['id'],'content':detail})
+                        self.emit(event('model_tool_rejected',tool=name,error=detail))
+                        invalid_arguments += 1
+                        mutation_blocked = True
+                        focus_on_discovered = True
+                        continue
                     name = 'tflex_run'
                     args['id'] = tool['operation_id']
                     if args.get('passport_source') == {}:
@@ -852,11 +910,8 @@ class ApiAgent:
                     structured=result.get('structuredContent') or {}
                     ok=not result.get('isError') and structured.get('status','succeeded')=='succeeded'
                     if name=='tflex_get_context':
-                        document = structured.get('document') or {}
-                        identifier = document.get('document_id')
-                        revision = document.get('revision')
-                        confirmed_context = ((identifier,revision) if
-                            ok and isinstance(identifier,str) and identifier and type(revision) is int else None)
+                        confirmed_context = confirmed_document(structured) if ok else None
+                        native_mass_properties = structured.get('native_mass_properties') if ok else None
                     elif not readonly:
                         confirmed_context = None
                     mutation_blocked |= not ok and structured.get('status') != 'deferred'
