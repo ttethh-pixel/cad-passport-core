@@ -1,7 +1,7 @@
 import unittest
 from threading import Event
 from unittest.mock import Mock
-from passport_recipe import run_passport_recipe
+from passport_recipe import recover_recipe_timeout, run_passport_recipe
 
 
 def response(**fields):
@@ -70,3 +70,73 @@ class PassportRecipeTests(unittest.TestCase):
             run_passport_recipe(self.mcp,'passport','new-doc',Event(),self.publish,self.metrics,
                                 expected_passport_revision=2)
         self.mcp.call.assert_called_once()
+
+    def test_timeout_resumes_only_confirmed_remaining_steps(self):
+        calls=[]
+        def transport(_method, request):
+            calls.append(request)
+            name=request['name']
+            args=request['arguments']
+            if name=='tflex_match_passport_recipe':
+                return response(match=self.recipe)
+            if name=='tflex_codemode_execute' and 'resume_from' not in args:
+                return {'isError':True,'structuredContent':{'status':'outcome_unknown'}}
+            if name=='tflex_operation_reconcile':
+                self.assertEqual(args['operation_id'],calls[1]['arguments']['operation_id'])
+                self.mcp.document={'document_id':'new-doc','revision':5}
+                context={'document':self.mcp.document}
+                return {'isError':True,'structuredContent':{
+                    'operation_id':args['operation_id'],'status':'partial','source_sha256':'reviewed-hash',
+                    'step_count':2,'children':['child'],'context':context,
+                    'child_statuses':[{'operation_id':'child','status':'succeeded','context':context}],
+                }}
+            if name=='tflex_codemode_execute':
+                original=calls[1]['arguments']
+                self.assertEqual(args['resume_from'],original['operation_id'])
+                self.assertNotEqual(args['operation_id'],original['operation_id'])
+                self.assertEqual(args['expected_revision'],5)
+                self.assertEqual(args['passport_source'],original['passport_source'])
+                return response(source_sha256='reviewed-hash',
+                    context={'operations':[{'top_level':True,'ref':{'id':1}}]})
+            if name=='tflex_measure':
+                return response(measurement={'valid':True,'body_count':1,'size_mm':[40,30,10],'volume_mm3':10000})
+            self.assertEqual(name,'tflex_list_faces')
+            return response(faces=self.recipe['holes'])
+
+        self.mcp.call.side_effect=transport
+        self.assertIn('Построена модель',self.run_recipe())
+        self.assertEqual(len(calls),6)
+        self.assertTrue(self.metrics['recipe_timeout_reconciled'])
+
+    def test_timeout_refuses_unverified_or_changed_document(self):
+        for status, revision in (('committed_unverified',5),('running',5),('succeeded',6)):
+            with self.subTest(status=status,revision=revision):
+                self.mcp.reset_mock()
+                self.mcp.document={'document_id':'new-doc','revision':revision}
+                self.mcp.call.return_value={'isError':True,'structuredContent':{
+                    'operation_id':'parent','status':'partial','source_sha256':'hash','step_count':2,
+                    'children':['child'],'context':{'document':self.mcp.document},
+                    'child_statuses':[{'operation_id':'child','status':status,
+                                       'context':{'document':{'document_id':'new-doc','revision':5}}}],
+                }}
+                args={'operation_id':'parent','document_id':'new-doc','expected_revision':4}
+                self.assertEqual(recover_recipe_timeout(self.mcp,args,'hash',Event()),(None,None))
+                self.mcp.call.assert_called_once()
+
+    def test_user_stop_performs_no_automatic_recovery(self):
+        cancelled=Event()
+        cancelled.set()
+        self.assertEqual(recover_recipe_timeout(self.mcp,{},'hash',cancelled),(None,None))
+        self.mcp.call.assert_not_called()
+
+    def test_timeout_at_last_step_returns_verified_journal_without_another_write(self):
+        self.mcp.document={'document_id':'new-doc','revision':5}
+        context={'document':self.mcp.document}
+        terminal=response(operation_id='parent',source_sha256='hash',step_count=1,
+                          children=['child'],context=context,
+                          child_statuses=[{'operation_id':'child','status':'succeeded','context':context}])
+        self.mcp.call.return_value=terminal
+        args={'operation_id':'parent','document_id':'new-doc','expected_revision':4}
+        self.assertEqual(recover_recipe_timeout(self.mcp,args,'hash',Event()),(terminal,None))
+        self.mcp.call.assert_called_once_with('tools/call',{'name':'tflex_operation_reconcile',
+                                                         'arguments':{'operation_id':'parent'}})

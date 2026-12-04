@@ -93,6 +93,40 @@ def execute_flanged_bushing(route, document, invoke, passport):
     return execute_solid(document,invoke,construct,checks,passport)
 
 
+def recover_recipe_timeout(mcp, args, source_hash, cancelled):
+    """Resume only after the bridge proves that the timed-out prefix committed."""
+    if cancelled.is_set():
+        return None,None
+    parent_id=args['operation_id']
+    envelope=mcp.call('tools/call',{'name':'tflex_operation_reconcile',
+                                  'arguments':{'operation_id':parent_id}})
+    record=payload(envelope)
+    children=record.get('child_statuses')
+    expected_ids=record.get('children')
+    if (cancelled.is_set() or record.get('operation_id')!=parent_id
+            or record.get('source_sha256')!=source_hash or record.get('status') not in ('partial','succeeded')
+            or not isinstance(children,list) or not children
+            or [child.get('operation_id') for child in children]!=expected_ids
+            or any(child.get('status')!='succeeded' for child in children)):
+        return None,None
+    live=(record.get('context') or {}).get('document') or {}
+    last=children[-1].get('document_after') or (children[-1].get('context') or {}).get('document') or {}
+    if (live.get('document_id')!=args['document_id'] or type(live.get('revision')) is not int
+            or live.get('revision')<=args['expected_revision']
+            or last.get('document_id')!=live['document_id'] or last.get('revision')!=live['revision']
+            or mcp.document!=live):
+        return None,None
+    count=record.get('step_count')
+    if type(count) is not int:
+        return None,None
+    if record['status']=='succeeded' and not envelope.get('isError') and len(children)==count:
+        return envelope,None
+    if record['status']!='partial' or len(children)>=count:
+        return None,None
+    continuation={**args,'operation_id':str(uuid4()),'resume_from':parent_id,'expected_revision':live['revision']}
+    return None,continuation
+
+
 def run_passport_recipe(mcp, drawing_id, document_id, cancelled, publish, metrics,
                         *, expected_passport_revision=None):
     def call(name, args):
@@ -139,13 +173,23 @@ def run_passport_recipe(mcp, drawing_id, document_id, cancelled, publish, metric
                     technical={**technical,'status':'deferred','error':result['error']})
             publish('recipe_selection',reason=reason)
             return None
+        if result.get('status')=='outcome_unknown':
+            recovered,continuation=recover_recipe_timeout(mcp,args,recipe['source_sha256'],cancelled)
+            if recovered is not None:
+                envelope=recovered
+                metrics['recipe_timeout_reconciled']=True
+            elif continuation is not None and not cancelled.is_set():
+                technical={**technical,'resumed_operation_id':continuation['operation_id']}
+                metrics['recipe_timeout_reconciled']=True
+                envelope=mcp.call('tools/call',{'name':CODEMODE_EXECUTE,'arguments':continuation})
         result=checked(envelope)
         if result.get('source_sha256')!=recipe['source_sha256']:
             raise RuntimeError('Не совпал хеш исполненного рецепта.')
     except Exception as error:
+        failed_id=technical.get('resumed_operation_id',operation_id)
         publish('stage_completed',operation_id=operation_id,text=label,success=False,
                 technical={**technical,'error':str(error)})
-        raise RuntimeError(f'Рецепт остановлен. Проверьте исход операции {operation_id}. {error}') from error
+        raise RuntimeError(f'Рецепт остановлен. Проверьте исход операции {failed_id}. {error}') from error
     metrics['recipe_cad_s']=monotonic()-start
     metrics['selected_recipe']=recipe['id']
     publish('stage_completed',operation_id=operation_id,text=label,success=True,technical=technical)
