@@ -1113,6 +1113,7 @@ async function call(name,a={}){
     listFaces:(target_ref,include_bore_evidence,include_channel_evidence)=>post({
       action:'faces',target_ref,include_bore_evidence,include_channel_evidence,
     }),
+    listThreads:()=>post({action:'inspect_model_threads'}),
     readPassport:id=>drawingPassports.get(id),
   });
   if(name==='tflex_check_build_plan')return checkBuildPlan(a,{

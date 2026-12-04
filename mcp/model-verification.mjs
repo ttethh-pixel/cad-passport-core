@@ -18,6 +18,12 @@ const checkTypes={
     diameter_mm:{type:'number',exclusiveMinimum:0},axial_span_mm:tuple(number,2),tolerance_mm:tolerance,
     void_below:{type:'boolean'},void_above:{type:'boolean'},
   },['axis','center_uv_mm','diameter_mm','axial_span_mm','void_below','void_above']),
+  thread_z:object({
+    center_xy_mm:tuple(number,2),z_span_mm:tuple(number,2),
+    diameter_mm:{type:'number',exclusiveMinimum:0},pitch_mm:{type:'number',exclusiveMinimum:0},
+    wall_diameter_mm:{type:'number',exclusiveMinimum:0},side:{type:'string',enum:['Inner','Outer']},
+    direction:{type:'string',enum:['RightHand','LeftHand']},tolerance_mm:tolerance,
+  },['center_xy_mm','z_span_mm','diameter_mm','pitch_mm','wall_diameter_mm','side']),
   countersink_z:object({
     center_xy_mm:tuple(number,2),z_span_mm:tuple(number,2),
     diameters_mm:tuple({type:'number',exclusiveMinimum:0},2),
@@ -74,8 +80,41 @@ function parseChecks(features) {
   return result;
 }
 
-function compare({kind,expected},measurement,faces) {
+function threadSpan(thread,wall,center,tolerance){
+  const supported=thread.start_limit_measure==='Units'&&thread.end_limit_measure==='Units'&&
+    near(thread.start_limit_value,0,1e-9)&&near(thread.end_limit_value,0,1e-9);
+  if(!supported)return null;
+  const lo=wall.min_mm?.[2],hi=wall.max_mm?.[2];
+  if(!(Number.isFinite(lo)&&Number.isFinite(hi)&&lo<hi))return null;
+  if(thread.start_limit_type==='FromStart'&&thread.end_limit_type==='FromEnd')return [lo,hi];
+  const start=thread.start_limit_point_mm,end=thread.end_limit_point_mm;
+  if(thread.start_limit_type!=='FromObject'||thread.end_limit_type!=='FromObject'||
+     !validNumbers(start,3)||!validNumbers(end,3)||!same(start.slice(0,2),center,tolerance)||
+     !same(end.slice(0,2),center,tolerance))return null;
+  const span=[Math.min(start[2],end[2]),Math.max(start[2],end[2])];
+  return span[0]<span[1]&&span[0]>=lo-tolerance&&span[1]<=hi+tolerance?span:null;
+}
+
+function compareThread(expected,threads,target,tolerance){
+  const matched=threads.filter(thread=>{
+    if(typeof thread.object_id!=='string'||!thread.support_operation_ids?.includes(target.id)||
+       !/\bISO\s*261\b/i.test(thread.standard??'')||thread.side!==expected.side||
+       (expected.direction!==undefined&&thread.direction!==expected.direction)||
+       !near(thread.diameter_mm,expected.diameter_mm,.001)||!near(thread.pitch_mm,expected.pitch_mm,.001)||
+       thread.walls?.length!==1)return false;
+    const [wall]=thread.walls;
+    return wall&&validNumbers(wall.axis,3)&&Math.abs(wall.axis[2])>.999999&&
+      validNumbers(wall.center_mm,3)&&same(wall.center_mm.slice(0,2),expected.center_xy_mm,tolerance)&&
+      near(wall.diameter_mm,expected.wall_diameter_mm,tolerance)&&
+      same(threadSpan(thread,wall,expected.center_xy_mm,tolerance),expected.z_span_mm,tolerance);
+  });
+  return {kind:'thread_z',status:matched.length===1?'matched':matched.length?'ambiguous':'missing',
+    match_count:matched.length,...(matched.length===1&&{thread_object_id:matched[0].object_id})};
+}
+
+function compare({kind,expected},measurement,faces,threads,target) {
   const tolerance=expected.tolerance_mm??.01;
+  if(kind==='thread_z')return compareThread(expected,threads,target,tolerance);
   const bounds=row=>row.bounds_valid!==false&&same(row.min_mm,expected.min_mm,tolerance)&&same(row.max_mm,expected.max_mm,tolerance);
   if (kind==='bounds') return {kind,status:measurement.valid&&bounds(measurement)?'matched':'missing'};
   const bore=isBoreCheck(kind)?boreExpectation({kind,expected}):null;
@@ -156,10 +195,34 @@ function passportEntrance(feature,checks,verified,dim){
   return {main,depth:Math.max(bore.span[1],other[1])-Math.min(bore.span[0],other[0])};
 }
 
+function checkThreadAgainstPassport(feature,params,checks,dim){
+  if(!Object.keys(params).some(key=>key.startsWith('thread_')))return;
+  const representation=params.thread_representation?.value;
+  const axis=params.thread_axis?.value??params.axis?.value;
+  const diameter=dim('thread_diameter'),pitch=dim('thread_pitch'),length=dim('thread_length');
+  if(axis!=='Z'||(representation!==undefined&&!['native','cosmetic'].includes(representation))||
+     !(diameter>0&&pitch>0&&length>0))
+    throw Error('MODEL_CHECK_NATIVE_THREAD_PARAMETERS_INCOMPLETE: '+feature.id);
+  const matches=checks.filter(check=>check.kind==='thread_z');
+  if(matches.length!==1)throw Error('MODEL_CHECK_REQUIRES_NATIVE_THREAD: '+feature.id);
+  const {expected:e}=matches[0];
+  const side=params.thread_side?.value??(['blind','through'].includes(params.mode?.value)?'Inner':undefined);
+  const direction=params.thread_direction?.value;
+  const pilot=dim('diameter');
+  const world=['world_xy','world_xyz'].includes(params.coordinate_basis?.value);
+  const exact=(value,specified)=>specified===undefined||near(value,specified,1e-6);
+  if(!exact(e.diameter_mm,diameter)||!exact(e.pitch_mm,pitch)||!exact(e.z_span_mm[1]-e.z_span_mm[0],length)||
+     (side!==undefined&&e.side!==side)||(direction!==undefined&&direction!==e.direction)||
+     (e.side==='Inner'&&!exact(e.wall_diameter_mm,pilot))||
+     (world&&(!exact(e.center_xy_mm[0],dim('x'))||!exact(e.center_xy_mm[1],dim('y')))))
+    throw Error('MODEL_CHECK_EXPECTATION_CONFLICTS_WITH_PASSPORT: '+feature.id);
+}
+
 function checkExpectationsAgainstPassport(feature,checks) {
   if(!checks?.length)return;
   const params=feature.parameters??{};
   const dim=key=>params[key]?.unit==='mm'&&Number.isFinite(params[key].value)?params[key].value:undefined;
+  checkThreadAgainstPassport(feature,params,checks,dim);
   const mode=params.mode?.value;
   if((mode==='through'||mode==='blind')&&params.diameter){
     const axis=params.axis?.value;
@@ -201,12 +264,13 @@ function checkExpectationsAgainstPassport(feature,checks) {
     throw Error('MODEL_CHECK_EXPECTATION_CONFLICTS_WITH_PASSPORT: '+feature.id);
 }
 
-function markReusedBoreEvidence(features){
+function markReusedEvidence(features){
   const claims=new Map();
   for(const row of features){
     for(const check of row.checks){
-      if(!(isBoreCheck(check.kind)||check.kind==='countersink_z')||check.status!=='matched')continue;
-      const key=JSON.stringify([check.ref.id,check.ref.body_index??0,check.ref.face_index]);
+      if(!(isBoreCheck(check.kind)||['countersink_z','thread_z'].includes(check.kind))||check.status!=='matched')continue;
+      const key=check.kind==='thread_z'?'thread:'+check.thread_object_id:
+        JSON.stringify([check.ref.id,check.ref.body_index??0,check.ref.face_index]);
       if(!claims.has(key))claims.set(key,[]);
       claims.get(key).push({row,check});
     }
@@ -220,7 +284,7 @@ function markReusedBoreEvidence(features){
   }
 }
 
-export async function verifyModelFeatures(args,{readContext,measure,listFaces,readPassport}) {
+export async function verifyModelFeatures(args,{readContext,measure,listFaces,listThreads,readPassport}) {
   const {document_id,expected_revision,drawing_id,passport_revision,required_features,features}=args;
   validateValue(object({document_id:text,expected_revision:{type:'integer',minimum:0}},['document_id','expected_revision']),
     {document_id,expected_revision});
@@ -264,20 +328,27 @@ export async function verifyModelFeatures(args,{readContext,measure,listFaces,re
   const measured=await measure();
   if (measured.status!=='succeeded'||!measured.measurement) throw Error('MODEL_CHECK_MEASUREMENT_UNAVAILABLE');
   let faces=[];
-  if (target) {
+  if (target&&allChecks.some(row=>!['bounds','thread_z'].includes(row.kind))) {
     const result=await listFaces(target[0].ref,allChecks.some(row=>isBoreCheck(row.kind)||row.kind==='countersink_z'),
       allChecks.some(row=>row.kind==='face'&&row.expected.void_axis!==undefined));
     if (result.status!=='succeeded'||!Array.isArray(result.faces)) throw Error('MODEL_CHECK_FACES_UNAVAILABLE');
     faces=result.faces;
   }
+  let threads=[];
+  if(allChecks.some(row=>row.kind==='thread_z')){
+    const result=await listThreads();
+    if(result.status!=='succeeded'||result.document_id!==document_id||result.revision!==expected_revision||
+       !Array.isArray(result.threads))throw Error('MODEL_CHECK_THREAD_INSPECTION_UNAVAILABLE');
+    threads=result.threads;
+  }
   await context();
   if (drawing_id!==undefined&&(await readPassport(drawing_id)).revision!==passport_revision)
     throw Error('MODEL_CHECK_PASSPORT_REVISION_CHANGED');
   const features_result=requirements.map(row=>{
-    const checks=(checksById.get(row.feature_id)??[]).map(spec=>compare(spec,measured.measurement,faces));
+    const checks=(checksById.get(row.feature_id)??[]).map(spec=>compare(spec,measured.measurement,faces,threads,target?.[0]?.ref));
     return {...row,checks,status:!checks.length?'unverified':checks.every(item=>item.status==='matched')?'checks_passed':'mismatch'};
   });
-  markReusedBoreEvidence(features_result);
+  markReusedEvidence(features_result);
   return {status:'succeeded',document_id,revision:expected_revision,
     ...(drawing_id!==undefined&&{drawing_id,passport_revision}),
     geometry_valid:measured.measurement.valid===true,body_count:measured.measurement.body_count,

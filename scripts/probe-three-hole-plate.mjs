@@ -171,7 +171,15 @@ async function verifyThread(depth = 9) {
     assert(equal(thread.end_limit_point_mm,[65,15,6]));
     assert(same(thread.start_limit_value,0) && same(thread.end_limit_value,0));
   }
-  return thread;
+  const current=(await call('tflex_get_context')).document;
+  const verified=await call('tflex_verify_model_features',{document_id:current.document_id,
+    expected_revision:current.revision,required_features:[{feature_id:'metric_thread',source:'Three-hole plate fixture'}],
+    features:[{feature_id:'metric_thread',checks:[{kind:'thread_z',expected:{
+      center_xy_mm:[65,15],z_span_mm:[mode==='full-wall'?12-depth:6,12],
+      diameter_mm:6,pitch_mm:1,wall_diameter_mm:5,side:'Inner',direction:'RightHand',
+    }}]}]});
+  assert.equal(verified.all_checks_passed,true,JSON.stringify(verified.features));
+  return {...thread,verified};
 }
 try {
   await client.initialize();

@@ -177,3 +177,45 @@ test('passport requires the coaxial countersink with the prescribed angle, exit 
   }
   assert.equal((await run([main,cone],{...face,countersink_axis_void_above:false})).all_checks_passed,false);
 });
+
+
+test('native metric thread needs a live support, matching limits and pitch in addition to the pilot bore',async()=>{
+  const saved={document_id:'plate',expected_revision:4,drawing_id:'sheet',passport_revision:2};
+  const mm=value=>({value,unit:'mm'});
+  const parameters={axis:{value:'Z'},mode:{value:'blind'},diameter:mm(5),depth:mm(7),
+    thread_diameter:mm(6),thread_pitch:mm(1),thread_length:mm(4),thread_representation:{value:'native'}};
+  const record={revision:2,body:{passport:{source_requirements:[{feature_id:'right',id:'thread'}]},
+    features:[{id:'right',parameters}]},audit:{complete_for_listed_features:true,issues:[]}};
+  const pilot=features[2].checks[0];
+  const pilotCheck={...pilot,expected:{...pilot.expected,diameter_mm:5}};
+  const thread={kind:'thread_z',expected:{center_xy_mm:[10,0],z_span_mm:[6,10],
+    diameter_mm:6,pitch_mm:1,wall_diameter_mm:5,side:'Inner',direction:'RightHand'}};
+  const actual={object_id:'native-thread',support_operation_ids:[1],standard:'Резьба ISO 261:1998',
+    diameter_mm:6,pitch_mm:1,side:'Inner',direction:'RightHand',
+    start_limit_type:'FromObject',end_limit_type:'FromObject',
+    start_limit_measure:'Units',end_limit_measure:'Units',start_limit_value:0,end_limit_value:0,
+    start_limit_point_mm:[10,0,10],end_limit_point_mm:[10,0,6],
+    walls:[{axis:[0,0,1],center_mm:[10,0,9],diameter_mm:5,min_mm:[7.5,-2.5,3],max_mm:[12.5,2.5,10]}]};
+  const verify=(checks,threads)=>verifyModelFeatures({...saved,features:[{feature_id:'right',checks}]},{
+    ...fixture,readPassport:async()=>record,listFaces:async()=>({status:'succeeded',faces:[bore(10,5,[3,10],false,0)]}),
+    listThreads:async()=>({status:'succeeded',...doc,threads}),
+  });
+  await assert.rejects(verify([pilotCheck],[actual]),/REQUIRES_NATIVE_THREAD/);
+  assert.equal((await verify([pilotCheck,thread],[])).all_checks_passed,false);
+  for(const change of [{pitch_mm:1.25},{support_operation_ids:[2]},{end_limit_point_mm:[10,0,5]},
+    {end_limit_value:2},{start_limit_type:'FromStart',end_limit_type:'FromEnd'}]){
+    assert.equal((await verify([pilotCheck,thread],[{...actual,...change}])).all_checks_passed,false);
+  }
+  const loose={...thread,expected:{...thread.expected,tolerance_mm:.1}};
+  assert.equal((await verify([pilotCheck,loose],[{...actual,pitch_mm:1.05}])).all_checks_passed,false);
+  const report=await verify([pilotCheck,thread],[actual]);
+  assert.equal(report.all_checks_passed,true);
+  assert.equal(report.features[0].checks[1].thread_object_id,'native-thread');
+
+  parameters.thread_length=mm(7);
+  const full={...thread,expected:{...thread.expected,z_span_mm:[3,10]}};
+  const fullWall={...actual,start_limit_type:'FromStart',end_limit_type:'FromEnd'};
+  assert.equal((await verify([pilotCheck,full],[fullWall])).all_checks_passed,true);
+  parameters.thread_representation.value='physical';
+  await assert.rejects(verify([pilotCheck,full],[fullWall]),/NATIVE_THREAD_PARAMETERS_INCOMPLETE/);
+});

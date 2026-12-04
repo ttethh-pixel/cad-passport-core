@@ -708,6 +708,8 @@ namespace TflexCodexBridge {
       var result=new List<object>();
       // TFlexAPI3D.xml: Document3D.GetThreads; Thread.Spec/Standard/Diameter/Step/
       // Faces; ThreadSpecification.Notation/Side/Direction; ThreadFacesArray.GetEnumerator.
+      // TFlexAPI.xml: ModelObject.DependsOn(ModelObject).
+      var topOperations=Document3D.GetOperations(document).Where(operation=>operation.TopLevel).ToArray();
       foreach(var thread in Document3D.GetThreads(document).Cast<TFlex.Model.Model3D.Thread>()) {
         try {
           var spec=thread.Spec;var standard=thread.Standard;var diameter=thread.Diameter;var step=thread.Step;
@@ -730,6 +732,8 @@ namespace TflexCodexBridge {
           details["diameter_mm"]=diameter.Value;
           details["pitch_mm"]=step.Value;
           details["walls"]=walls;
+          details["support_operation_ids"]=topOperations.Where(operation=>thread.DependsOn(operation))
+            .Select(operation=>operation.ID).ToArray();
           result.Add(details);
         } catch(Exception error) {
           result.Add(D("object_id",thread.ObjectId.ToString(),"reason","thread_parameters_unavailable","error",error.GetType().Name));
