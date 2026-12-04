@@ -32,7 +32,14 @@ test('passport selects only a reviewed workflow with exact declared source and p
   for(const [definition,make] of [[passportRecipes.plate,passport],[passportRecipes.flange,flange]]){
     const candidate=await saveWorkflowCandidate(definition,root);
     assert.equal(candidate.source_sha256,definition.source_sha256);
-    assert.equal((await matchPassportRecipe(make(),root)).reason,'workflow_not_verified');
+    const fallback=await matchPassportRecipe(make(),root);
+    assert.equal(fallback.reason,'workflow_not_verified');
+    assert.equal(fallback.match,null);
+    if(definition===passportRecipes.plate){
+      assert.equal(fallback.stepwise.revision,2);
+      assert.equal(fallback.stepwise.kind,'rectangular_plate_two_through_holes');
+      assert.deepEqual([fallback.stepwise.args.a_d,fallback.stepwise.args.b_d],[6,8]);
+    }else assert.equal(fallback.stepwise,undefined);
     const evidencePath=path.join(root,definition.name+'.json');
     await writeFile(evidencePath,JSON.stringify({status:'passed',source_sha256:candidate.source_sha256,
       tflex_version:'unit-fixture',run_id:'unit-fixture',checks:[{passed:true}]}));
@@ -54,7 +61,9 @@ test('passport selects only a reviewed workflow with exact declared source and p
   assert.equal((await matchPassportRecipe(assumed,root)).match,null);
   const extra=passport();
   extra.body.features[0].parameters.fillet=observed(2,'mm');
-  assert.equal((await matchPassportRecipe(extra,root)).reason,'additional_geometry');
+  const extraResult=await matchPassportRecipe(extra,root);
+  assert.equal(extraResult.reason,'additional_geometry');
+  assert.equal(extraResult.stepwise,undefined);
   const ambiguous=passport();
   ambiguous.body.features[0].parameters.width.status='ambiguous';
   assert.equal((await matchPassportRecipe(ambiguous,root)).match,null);

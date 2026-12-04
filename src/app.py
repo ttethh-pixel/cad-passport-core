@@ -17,7 +17,7 @@ from backend import ApiAgent, DATA, ROOT, check_api_connection, secret
 from bound_mcp import BoundMcp, TargetProcess, checked, payload, CODEMODE_DRAWING
 from codex_session import CodexSession
 from runtime_executables import installed_codex, resolve_codex_executable, resolve_node_executable
-from drawing_input import ASSUMPTION_GUIDANCE, permits_assumptions, prepare_drawing_input
+from drawing_input import ASSUMPTION_GUIDANCE, permits_assumptions, prepare_drawing_input, requested_saved_passport
 from passport_recipe import PASSPORT_GUIDANCE, run_passport_recipe
 from progress import Task, asks_for_document, clarification, event, stage_label, safe, tool_failure
 from chat_ui import (PALETTES, AttachmentPreview, RoundButton, Card, Transcript,
@@ -861,8 +861,11 @@ class App(tk.Tk):
             journal=self.task_journals[task.id]
             journal.inputs(images,'Вложение пользователя')
             publish('task_started')
-            use_open_source=(task.requests_drawing() or (not new_document and task.edits_model())
-                             or (not images and task.references_open_document()))
+            saved_passport=requested_saved_passport(task.prompt) if not images else None
+            if saved_passport:
+                new_document=True
+            use_open_source=(not saved_passport and (task.requests_drawing() or (not new_document and task.edits_model())
+                             or (not images and task.references_open_document())))
             self.ensure_mcp(choose_document=not (new_document or use_open_source))
             self.mcp.pdf_output_requested=task.requests_pdf(task.prompt)
             self.mcp.model_feature_reports={}
@@ -909,9 +912,14 @@ class App(tk.Tk):
                                   r'\s*(?:построй|создай|смоделируй)\s+(?:3d[- ]?)?(?:модель|деталь)'
                                   r'(?:\s+по\s+(?:(?:этому|приложенному)\s+)?(?:черт[её]жу|изображению))?'
                                   r'(?:\s+и\s+сохрани)?[.!]?\s*',task.prompt,re.I)))
+            if saved_passport:
+                automatic_recipe=(self.settings['mcp_mode']=='Codemode'
+                                  and not self.settings.get('confirm_mutations',False))
             def prepared(drawing_id):
                 passport_ids.append(drawing_id)
                 publish('passport_prepared',drawing_id=drawing_id)
+            if saved_passport:
+                prepared(saved_passport)
             with TemporaryDirectory(prefix='drawing-input-', dir=DATA) as folder:
                 ocr_start=time.monotonic()
                 if images:publish('drawing_read_started')
@@ -942,7 +950,7 @@ class App(tk.Tk):
                             prompt+='\nЧертёж закреплённого документа передан изображениями последних вложений.'
                 if not source and self.task_existing_document_id:
                     prompt+='\n'+self.open_target_prompt(self.mcp.document)
-                if new_document and not staged_passport and not self.cancelled.is_set():
+                if new_document and not (staged_passport or saved_passport) and not self.cancelled.is_set():
                     self.create_construction_document(publish)
                     prompt+='\n'+self.open_target_prompt(self.mcp.document)
                 passport_id=passport_ids[0] if automatic_recipe and len(passport_ids)==1 else None
@@ -954,7 +962,7 @@ class App(tk.Tk):
                     prompt+='\nОставь модель и документ открытыми. Вызывай save_document только по прямой просьбе пользователя. Сохранение GRB предложит интерфейс после построения.'
                 self.run_task_turns(task,prompt,attachments,mode,answers,metrics,publish,passport_id,
                                     tuple(passport_ids) if not task.requests_drawing() else (),
-                                    prepare_first=staged_passport)
+                                    prepare_first=staged_passport, use_ready_passport=bool(saved_passport))
                 if (passport_ids and self.task_document_id and not self.cancelled.is_set()
                         and not metrics.get('selected_recipe')):
                     self.require_feature_reports(passport_ids)
@@ -1127,7 +1135,7 @@ class App(tk.Tk):
 
     def check_construction_passports(self,drawing_ids):
         assumptions=[]
-        verified=[]
+        verified={}
         for drawing_id in drawing_ids:
             record=self.read_drawing_passport(self.mcp,drawing_id)
             audit=record['audit']
@@ -1142,18 +1150,58 @@ class App(tk.Tk):
                 elif unlinked:
                     blockers['unlinked_features']=unlinked[:3]
                 detail=f' {json.dumps(blockers,ensure_ascii=False)}' if blockers else ''
-                return f'Паспорт {drawing_id}, редакция {record["revision"]}, ещё не готов.{detail}',[],[]
+                return f'Паспорт {drawing_id}, редакция {record["revision"]}, ещё не готов.{detail}',[],{}
             assumptions.extend(audit.get('assumptions',[]))
-            verified.append(f'Паспорт {drawing_id}, редакция {record["revision"]}')
+            verified[drawing_id]=record['revision']
         return None,assumptions,verified
 
-    def run_task_turns(self,task,prompt,attachments,mode,answers,metrics,publish,passport_id=None,source_passports=(), *, prepare_first=False):
-        if mode=='Codex' and not self.cancelled.is_set():
-            self.ensure_codex()
+    def begin_passport_build(self,task,passport_id,assumptions,verified,create_document,publish,metrics):
+        self.mcp.passport_only=False
+        publish('construction_preparing')
+        if assumptions:
+            units={'mm':'мм','deg':'°'}
+            lines=[f'• {a["feature_id"]} / {a["parameter"]} = {a["value"]} {units.get(a.get("unit"), a.get("unit") or "")}. {a["note"]}'
+                   for a in assumptions]
+            publish('message_completed',item_id='passport-assumptions',
+                    text='Допущения записаны в паспорт.\n'+'\n'.join(lines))
+        if self.cancelled.is_set():return None
+        if create_document:self.create_construction_document(publish)
+        summary=(run_passport_recipe(self.mcp,passport_id,self.task_document_id,self.cancelled,publish,metrics,
+                                     expected_passport_revision=verified[passport_id])
+                 if passport_id else None)
+        if self.cancelled.is_set():return None
+        if summary:
+            publish('message_completed',item_id='passport-recipe-result',text=summary)
+            if 'save' not in task.plan:return None
+            self.mcp.save_only=True
+            return summary+' Сохрани готовую модель по исходному заданию. Укажи путь сохранённого файла.'
+        prompt=('Построй модель по проверенным паспортам и сверь её с исходными требованиями. '
+                'Исходное задание: '+task.prompt)
+        if verified:
+            versions=[f'Паспорт {key}, редакция {rev}' for key,rev in verified.items()]
+            prompt+='\nПрочитай следующие сохранённые редакции через tflex_get_drawing_passport: '+'; '.join(versions)+'. '
+        if metrics.get('recipe_fallback'):
+            prompt+=' Готовый рецепт недоступен. Используй подходящие типизированные операции MCP.'
+        if metrics.get('recipe_fallback')=='cad_api_mass_properties_unavailable':
+            prompt+=' Используй доступные геометрические измерения и укажи, что невозможно подтвердить объём и площадь.'
+        prompt+=' После построения вызови tflex_verify_model_features по каждому паспорту и актуальной ревизии детали.'
+        if self.mcp.document:
+            prompt+='\n'+self.open_target_prompt(self.mcp.document)
+        if assumptions:
+            prompt+=' Используй допущения, записанные в паспорте.'
+        return prompt
+
+    def run_task_turns(self,task,prompt,attachments,mode,answers,metrics,publish,passport_id=None,source_passports=(), *, prepare_first=False, use_ready_passport=False):
         images=attachments
         allowed=self.mcp.drawing_assumptions_allowed is True
         passport_report=bool(source_passports and task.plan <= {'analysis','geometry','passport'})
         self.mcp.passport_only=bool(source_passports and (passport_report or prepare_first or passport_id or allowed))
+        if use_ready_passport:
+            problem,assumptions,verified=self.check_construction_passports(source_passports)
+            if problem:raise RuntimeError(problem)
+            prompt=self.begin_passport_build(task,passport_id,assumptions,verified,True,publish,metrics)
+            if not prompt:return
+            passport_id=None
         if passport_report:prompt+='\nСохрани только паспорт чертежа. Заверши задачу после записи паспорта.'
         if self.mcp.passport_only and not passport_report:
             prompt+=('\nСначала сохрани проверяемый паспорт и перечисли элементы каждого вида в source_requirements. '
@@ -1165,6 +1213,7 @@ class App(tk.Tk):
             if source_passports:prompt+='\nВ этом ходе только сохрани паспорта. CAD начнётся после проверки.'
         prompt+=('\nКратко поясняй в обычном ответе, почему выбрал рецепт, заменил операцию '
                  'или принял допущение, если это повлияло на результат.')
+        if mode=='Codex' and not self.cancelled.is_set():self.ensure_codex()
         retried_passport=False
         plate_prompt=task.prompt
         while not self.cancelled.is_set():
@@ -1223,46 +1272,12 @@ class App(tk.Tk):
                             raise RuntimeError('Модель не сохранила новую редакцию паспорта.'+detail)
                     return
                 if not self.mcp.passport_only:return
-                self.mcp.passport_only=False
                 retried_passport=False
-                if verified:
-                    if item_id:publish('message_superseded',item_id=item_id)
-                    publish('construction_preparing')
-                if assumptions:
-                    units={'mm':'мм','deg':'°'}
-                    lines=[f'• {a["feature_id"]} / {a["parameter"]} = {a["value"]} {units.get(a.get('unit'), a.get('unit') or '')}. {a["note"]}'
-                           for a in assumptions]
-                    publish('message_completed',item_id='passport-assumptions',
-                            text='Допущения записаны в паспорт.\n'+'\n'.join(lines))
-                if self.cancelled.is_set():return
-                if prepare_first:
-                    self.create_construction_document(publish)
-                    prepare_first=False
-                summary=(run_passport_recipe(self.mcp,passport_id,self.task_document_id,self.cancelled,publish,metrics)
-                         if passport_id else None)
+                if item_id:publish('message_superseded',item_id=item_id)
+                prompt=self.begin_passport_build(task,passport_id,assumptions,verified,prepare_first,publish,metrics)
                 passport_id=None
-                if self.cancelled.is_set():return
-                if summary:
-                    publish('message_completed',item_id='passport-recipe-result',text=summary)
-                    if 'save' not in task.plan:return
-                    self.mcp.save_only=True
-                    prompt=summary+' Сохрани готовую модель по исходному заданию. Укажи путь сохранённого файла.'
-                else:
-                    prompt=('Продолжи исходное задание по последним ревизиям паспортов. Построй и проверь модель. '
-                            'Используй проверенный рецепт при точном соответствии или доступные операции MCP.\n'
-                            'Исходное задание: '+task.prompt)
-                    if verified:
-                        prompt+='\nЧат проверил актуальные ревизии: '+'; '.join(verified)+'. '
-                        prompt+='Затем вызови tflex_verify_model_features по каждому паспорту и актуальной ревизии детали.'
-                    if metrics.get('recipe_fallback')=='cad_api_mass_properties_unavailable':
-                        prompt+=(' Мониторинг объёма и площади в этом CAD недоступен. Продолжи обычными операциями MCP. '
-                                 'Подтверди признаки по геометрии и явно назови свойства, которые невозможно измерить.')
-                    if self.mcp.document:
-                        prompt+='\n'+self.open_target_prompt(self.mcp.document)
-                    if allowed:
-                        prompt+=('\nПользователь разрешил допущения. Используй значения, уже записанные в паспорте. '
-                                 'Подготовка паспорта закончена. Теперь выполни операции построения и проверки в CAD. '
-                                 'Если сделать это невозможно, назови конкретную причину и следующий шаг.')
+                prepare_first=False
+                if not prompt:return
                 images=()
                 continue
             publish('clarification_requested',item_id=item_id,document=needs_document)

@@ -4,6 +4,7 @@ from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
 from app import App
+from drawing_input import requested_saved_passport
 
 
 class ConstructionPassportTests(unittest.TestCase):
@@ -17,6 +18,7 @@ class ConstructionPassportTests(unittest.TestCase):
             read_drawing_passport=Mock(), create_construction_document=Mock(),
         )
         self.app.check_construction_passports = lambda ids: App.check_construction_passports(self.app, ids)
+        self.app.begin_passport_build = lambda *args: App.begin_passport_build(self.app, *args)
         self.task = SimpleNamespace(id='task', prompt='Построй модель', plan={'analysis','build','verify'})
         self.app.agent.run.side_effect = self.agent_response
 
@@ -54,3 +56,26 @@ class ConstructionPassportTests(unittest.TestCase):
         self.assertIn('Паспорт passport, редакция 2', prompt)
         self.assertIn('tflex_verify_model_features', prompt)
         self.assertIn('Документ part', prompt)
+
+    def test_saved_passport_without_recipe_skips_reading_turn(self):
+        self.app.read_drawing_passport.return_value = self.record()
+        App.run_task_turns(self.app,self.task,'Построй по паспорту',[],'API',None,{},Mock(),
+                           source_passports=('passport',),use_ready_passport=True)
+        self.assertEqual(self.phases,[False])
+        self.app.create_construction_document.assert_called_once()
+        self.assertIn('Паспорт passport, редакция 2',self.app.agent.run.call_args.args[0])
+
+    def test_saved_passport_with_recipe_needs_no_model_call(self):
+        self.app.read_drawing_passport.return_value = self.record()
+        with patch('app.run_passport_recipe', return_value='Геометрия проверена') as recipe:
+            App.run_task_turns(self.app,self.task,'Построй по паспорту',[],'API',None,{},Mock(),
+                               'passport',('passport',),use_ready_passport=True)
+        self.app.create_construction_document.assert_called_once()
+        recipe.assert_called_once()
+        self.app.agent.run.assert_not_called()
+
+    def test_saved_passport_command_is_explicit(self):
+        passport='3b3b6c76-d678-417e-8da2-d2fe5178c9dd'
+        self.assertEqual(requested_saved_passport('Построй модель по паспорту '+passport),passport)
+        self.assertIsNone(requested_saved_passport('Сравни модель с паспортом '+passport))
+        self.assertIsNone(requested_saved_passport('Построй модель по паспорту '+passport+' и добавь карман'))

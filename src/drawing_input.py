@@ -5,6 +5,18 @@ import re
 from progress import event, stage_label, tool_failure
 
 
+
+_SAVED_PASSPORT_REQUEST = re.compile(
+    r'\s*(?:построй|создай|смоделируй)\s+(?:3d[- ]?)?(?:модель|деталь)\s+по\s+паспорту\s+'
+    r'([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})(?:\s+и\s+сохрани)?[.!]?\s*', re.I,
+)
+
+
+def requested_saved_passport(text):
+    match = _SAVED_PASSPORT_REQUEST.fullmatch(text)
+    return match[1].lower() if match else None
+
+
 def permits_assumptions(text):
     if re.search(r'\b(?:не\s+(?:додумывай|предполагай|выдумывай)|без\s+допущений)\b',text,re.I):
         return False

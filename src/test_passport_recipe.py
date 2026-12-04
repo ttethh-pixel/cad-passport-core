@@ -62,3 +62,11 @@ class PassportRecipeTests(unittest.TestCase):
                     with self.assertRaisesRegex(RuntimeError, 'Проверьте исход операции'):
                         self.run_recipe()
                 self.assertEqual(self.mcp.call.call_count, 2)
+
+    def test_stale_stepwise_passport_is_rejected_before_any_write(self):
+        stepwise={'kind':'rectangular_plate_two_through_holes','drawing_id':'passport','revision':3}
+        self.mcp.call.return_value=response(match=None,reason='workflow_not_verified',stepwise=stepwise)
+        with self.assertRaisesRegex(RuntimeError, 'Ревизия паспорта изменилась'):
+            run_passport_recipe(self.mcp,'passport','new-doc',Event(),self.publish,self.metrics,
+                                expected_passport_revision=2)
+        self.mcp.call.assert_called_once()

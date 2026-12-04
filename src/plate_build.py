@@ -188,8 +188,7 @@ def _block(lo, hi):
 def _feature_checks(spec):
     g = spec.geometry
     lo, hi = g['stock_min_mm'], g['stock_max_mm']
-    a,b = g['pocket_min_xy_mm'], g['pocket_max_xy_mm']
-    floor, top = g['pocket_floor_z_mm'], hi[2]
+    top = hi[2]
 
     def face(min_mm,max_mm,axis,side):
         return {'kind':'face', 'expected':{'surface_type':'PlaneSurface', 'min_mm':min_mm,
@@ -201,6 +200,11 @@ def _feature_checks(spec):
         checks.append([{'kind':'bore_z','expected':{'center_xy_mm':g[label+'_hole_center_xy_mm'],
                         'diameter_mm':g[label+'_hole_diameter_mm'], 'z_span_mm':[lo[2],top],
                         'void_below':True, 'void_above':True}}])
+    if 'pocket_floor_z_mm' not in g:
+        return [], [{'feature_id':name,'checks':tests}
+                    for name,tests in zip(('base','hole_1','hole_2'),checks)]
+    a,b = g['pocket_min_xy_mm'],g['pocket_max_xy_mm']
+    floor = g['pocket_floor_z_mm']
     checks.append([
         face([*a,floor],[*b,floor],2,1),
         face([*a,floor],[a[0],b[1],top],0,1),
@@ -213,8 +217,8 @@ def _feature_checks(spec):
     return sources, verify
 
 
-def execute_plate(spec, document, invoke):
-    """Execute seven ordinary mutations against one pinned document, then verify and optionally save."""
+def execute_plate(spec, document, invoke, *, passport=None):
+    """Execute ordinary plate mutations against one pinned document, then verify and optionally save."""
     def stamp(value):
         if not isinstance(value, dict) or not value.get('document_id') or type(value.get('revision')) is not int:
             raise RuntimeError('MCP не подтвердил закреплённый документ и его ревизию.')
@@ -264,7 +268,7 @@ def execute_plate(spec, document, invoke):
 
     g = spec.geometry
     lo, hi = g['stock_min_mm'], g['stock_max_mm']
-    floor = g['pocket_floor_z_mm']
+    floor = g.get('pocket_floor_z_mm')
     stock = mutate('create_block',_block(lo,hi))
 
     def subtract(stock_id,tool_id):
@@ -282,20 +286,22 @@ def execute_plate(spec, document, invoke):
             'height_mm':hi[2]-lo[2]+2, 'diameter_mm':g[hole+'_hole_diameter_mm'],
         })
         stock = subtract(stock,cutter)
-    cutter = mutate('create_block',_block([*g['pocket_min_xy_mm'],floor],[*g['pocket_max_xy_mm'],hi[2]+1]))
-    subtract(stock,cutter)
+    if floor is not None:
+        cutter = mutate('create_block',_block([*g['pocket_min_xy_mm'],floor],[*g['pocket_max_xy_mm'],hi[2]+1]))
+        subtract(stock,cutter)
 
     check_pinned()
     sources,checks = _feature_checks(spec)
+    origin = passport if passport is not None else {'required_features':sources}
     report = invoke('tflex_verify_model_features', {
-        'document_id':pinned_id, 'expected_revision':revision, 'required_features':sources, 'features':checks,
+        'document_id':pinned_id, 'expected_revision':revision, **origin, 'features':checks,
     })
     check_pinned()
     if (stamp(report) != (pinned_id,revision) or report.get('all_checks_passed') is not True
             or report.get('body_count') != 1 or report.get('geometry_valid') is not True
             or {item.get('feature_id') for item in report.get('features', []) if item.get('status')=='checks_passed'}
-               != {item['feature_id'] for item in sources}):
-        raise RuntimeError('Геометрия плиты, двух отверстий или кармана не подтверждена. Сохранение остановлено.')
+               != {item['feature_id'] for item in checks}):
+        raise RuntimeError('Геометрия плиты или одного из её элементов не подтверждена. Сохранение остановлено.')
     if spec.save_path:
         mutate('save_document',{'path':spec.save_path})
     return report

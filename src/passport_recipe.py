@@ -3,6 +3,8 @@ from math import isclose
 from time import monotonic
 from uuid import uuid4
 from bound_mcp import checked, payload, CODEMODE_EXECUTE
+from plate_build import PlateSpec, execute_plate
+from progress import stage_label
 
 PASSPORT_GUIDANCE = """
 Сначала заверши паспорт и верни краткий ответ без CAD-команд. Чат сам подберёт проверенный рецепт.
@@ -18,23 +20,67 @@ thickness и shape="rectangle". Для соосной фланцевой вту�
 запиши со status="derived" и пояснением note. Передай дополнительные признаки отдельными элементами.
 """
 
-def run_passport_recipe(mcp, drawing_id, document_id, cancelled, publish, metrics):
+def build_passport_plate(mcp, route, drawing_id, revision, cancelled, publish, metrics):
+    if route.get('drawing_id')!=drawing_id or route.get('revision')!=revision:
+        raise RuntimeError('Ревизия паспорта изменилась перед построением. Запустите задачу по проверенному паспорту.')
+    dimension=route['args']
+    length,width,thickness=(dimension[key] for key in ('l','w','t'))
+    geometry={'stock_min_mm':[-length/2,-width/2,0], 'stock_max_mm':[length/2,width/2,thickness]}
+    for hole,prefix in (('first','a'),('second','b')):
+        geometry[hole+'_hole_center_xy_mm']=[dimension[prefix+'_x'],dimension[prefix+'_y']]
+        geometry[hole+'_hole_diameter_mm']=dimension[prefix+'_d']
+
+    def invoke(name,args):
+        if cancelled.is_set():raise RuntimeError('Построение остановлено перед следующей операцией.')
+        operation_id=args.get('operation_id') or str(uuid4())
+        technical={'tool':name,'arguments':args}
+        label=stage_label(name,args)
+        publish('stage_started',operation_id=operation_id,text=label,technical=technical)
+        try:
+            response=mcp.call('tools/call', {'name':name,'arguments':args})
+        except Exception as error:
+            status='outcome_unknown' if name=='tflex_run' else 'failed'
+            publish('stage_completed',operation_id=operation_id,text=label,success=False,
+                    technical={**technical,'status':status,'error':str(error)})
+            raise
+        data=payload(response)
+        ok=not response.get('isError') and data.get('status')=='succeeded'
+        publish('stage_completed',operation_id=operation_id,text=label,success=ok,
+                technical={**technical,'status':data.get('status'),'error':data.get('error')})
+        return checked(response)
+
+    metrics['execution_route']='passport_stepwise'
+    execute_plate(PlateSpec(geometry,(),None),lambda:mcp.document,invoke,
+                  passport={'drawing_id':drawing_id,'passport_revision':revision})
+    return (f'Плита {length:g} × {width:g} × {thickness:g} мм построена через MCP. '
+            'Габариты, положения и диаметры двух сквозных отверстий проверены по паспорту.')
+
+
+def run_passport_recipe(mcp, drawing_id, document_id, cancelled, publish, metrics,
+                        *, expected_passport_revision=None):
     def call(name, args):
         return checked(mcp.call('tools/call', {'name':name, 'arguments':args}))
 
+    document=dict(mcp.document or {})
+    if not document or document['document_id']!=document_id:
+        raise RuntimeError('Целевой документ изменился перед запуском рецепта.')
     start=monotonic()
     match=call('tflex_match_passport_recipe',{'drawing_id':drawing_id})
+    if mcp.document!=document:
+        raise RuntimeError('Целевой документ или его ревизия изменились при подборе рецепта.')
     metrics['recipe_lookup_s']=monotonic()-start
     recipe=match.get('match')
     if not recipe:
         metrics['recipe_fallback']=match.get('reason')
         publish('recipe_selection', reason=match.get('reason'))
+        route=match.get('stepwise') or {}
+        if route.get('kind')=='rectangular_plate_two_through_holes' and not cancelled.is_set():
+            return build_passport_plate(mcp,route,drawing_id,expected_passport_revision,cancelled,publish,metrics)
         return None
     if cancelled.is_set():
         return None
-    document=dict(mcp.document or {})
-    if not document or document['document_id']!=document_id:
-        raise RuntimeError('Целевой документ изменился перед запуском рецепта.')
+    if expected_passport_revision is not None and recipe['revision']!=expected_passport_revision:
+        raise RuntimeError('Ревизия паспорта изменилась перед запуском рецепта.')
     operation_id=str(uuid4())
     args={'id':recipe['id'],'args':recipe['args'],'operation_id':operation_id,
           'document_id':document_id,'expected_revision':document['revision'],

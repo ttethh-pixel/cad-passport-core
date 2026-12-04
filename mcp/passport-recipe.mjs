@@ -85,14 +85,19 @@ export async function matchPassportRecipe(record, root, environment){
     return supplied.length!==keys.length||supplied.some(k=>!keys.includes(k))||
       (f.required||[]).some(k=>!keys.includes(k));
   }))return {status:'succeeded',match:null,reason:'additional_geometry'};
+  const unavailable=()=>({status:'succeeded',match:null,reason:'workflow_not_verified',
+    ...(match.id===passportRecipes.plate.name&&{
+      stepwise:{kind:'rectangular_plate_two_through_holes',args:match.args,drawing_id,revision},
+    }),
+  });
   try {
     const workflow=await loadWorkflow(match.id,match.args,root,environment);
-    if(workflow.source_sha256!==match.source_sha256)return {status:'succeeded',match:null,reason:'workflow_not_verified'};
+    if(workflow.source_sha256!==match.source_sha256)return unavailable();
     return {status:'succeeded',match:{...match,id:'recipe:'+match.id,title:workflow.title,
       source_sha256:workflow.source_sha256,drawing_id,revision}};
   } catch(error) {
     if(/WORKFLOW_NOT_VERIFIED|WORKFLOW_STALE|WORKFLOW_EVIDENCE_CHANGED/.test(error.message))
-      return {status:'succeeded',match:null,reason:'workflow_not_verified'};
+      return unavailable();
     throw error;
   }
 }
