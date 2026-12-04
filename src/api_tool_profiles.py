@@ -63,8 +63,10 @@ PASSPORT_SYSTEM = """Задача — прочитать чертёж и сох�
 Дай каждому требованию feature_id и свяжи его с соответствующим элементом через requirement_ids.
 Сопоставь размеры с видами и элементами. Подтверждённые значения отмечай confirmed, однозначные
 вычисления — derived с формулой. При нехватке данных оставь ambiguous и поясни причину.
-Сохрани результат вызовом tflex_save_drawing_passport с указанными drawing_id, expected_revision
-и candidate_ids. Кандидат OCR сам по себе не подтверждает размер. CAD на этом этапе не меняется."""
+Сохрани результат вызовом tflex_save_drawing_passport. В expected_revision копируй текущую
+revision из черновика или ответа чтения. Если текущая редакция 1, передай expected_revision=1.
+Мост сам создаст редакцию 2. Передай drawing_id, candidate_ids, features и passport одним вызовом.
+Кандидат OCR сам по себе не подтверждает размер. CAD на этом этапе не меняется."""
 
 MODEL_TOOLS = frozenset((
     'tflex_find_build_routes', 'tflex_get_context', 'tflex_check_build_plan',
@@ -131,6 +133,22 @@ def _compact_routes(tool):
     return tool
 
 
+PASSPORT_UPDATE_FIELDS = ('drawing_id','expected_revision','candidate_ids','features','passport')
+
+
+def passport_update_tool(tool):
+    properties=tool['inputSchema'].get('properties',{})
+    if not all(key in properties for key in PASSPORT_UPDATE_FIELDS):
+        return tool
+    projected=copy.deepcopy(tool)
+    projected['description']=('Обнови сохранённый паспорт. expected_revision равна текущей revision. '
+                              'Передай признаки и разметку листа в одном вызове.')
+    projected['inputSchema']['properties']={key:projected['inputSchema']['properties'][key]
+                                          for key in PASSPORT_UPDATE_FIELDS}
+    projected['inputSchema']['required']=list(PASSPORT_UPDATE_FIELDS)
+    return projected
+
+
 def completion_tools(tools, compact, *, prompt='', has_attachments=False, passport_only=False, text_only=False):
     """Project relevant tools from the live MCP registry for the completion request."""
     if not compact:
@@ -143,6 +161,9 @@ def completion_tools(tools, compact, *, prompt='', has_attachments=False, passpo
         if has_attachments:
             allowed |= {'tflex_save_drawing_passport'}
     selected = [tool for tool in tools if tool['name'] in allowed]
+    if passport_only:
+        selected = [passport_update_tool(tool) if tool['name']=='tflex_save_drawing_passport' else tool
+                    for tool in selected]
     routes = next((tool for tool in selected if tool['name'] == 'tflex_find_build_routes'), None)
     if routes is not None:
         selected.remove(routes)

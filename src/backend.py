@@ -16,7 +16,7 @@ from runtime_executables import installed_node, resolve_node_executable
 
 from uuid import uuid4
 
-from api_tool_profiles import (COMPACT_SYSTEM, PASSPORT_SYSTEM, SLOT_EDIT_DEFINITION, SLOT_EDIT_ID,
+from api_tool_profiles import (COMPACT_SYSTEM, PASSPORT_SYSTEM, PASSPORT_UPDATE_FIELDS, SLOT_EDIT_DEFINITION, SLOT_EDIT_ID,
     SLOT_EDIT_REQUEST, SLOT_EDIT_SYSTEM, SLOT_EDIT_TOOL, completion_tools, is_flash_next, use_compact_api_profile)
 from support_build import SUPPORT_FIELDS, execute_support, parse_support_prompt
 from sheet_development import sheet_development
@@ -727,6 +727,14 @@ class ApiAgent:
                     self.messages.append({'role':'tool','tool_call_id':call['id'],'content':
                         'Вызов не выполнен. Передай один полный объект JSON по схеме инструмента.'})
                     continue
+                if passport_only and name==PASSPORT_SAVE:
+                    missing = [key for key in PASSPORT_UPDATE_FIELDS if key not in args]
+                    if missing:
+                        invalid_arguments += 1
+                        detail='Передай все обязательные поля сохранения: '+', '.join(missing)+'.'
+                        self.emit(event('model_tool_rejected',tool=name,error=detail))
+                        self.messages.append({'role':'tool','tool_call_id':call['id'],'content':detail})
+                        continue
                 readonly = tool.get('annotations',{}).get('readOnlyHint',False)
                 if mutation_blocked and not readonly:
                     detail = 'Вызов не выполнен после ошибки в этом ответе. Сначала проверь исход предыдущего шага.'

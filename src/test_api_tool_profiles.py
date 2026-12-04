@@ -209,6 +209,28 @@ class CompactToolsTests(unittest.TestCase):
         self.assertIn('Кандидат OCR сам по себе не подтверждает размер', system)
         self.assertNotIn('Full CAD and recipe guidance', system)
 
+    def test_passport_phase_exposes_only_existing_revision_fields(self):
+        from api_tool_profiles import PASSPORT_UPDATE_FIELDS
+        fields = (*PASSPORT_UPDATE_FIELDS,'image_path','allow_assumptions')
+        native = {'name':'tflex_save_drawing_passport',
+                  'inputSchema':{'type':'object','properties':{key:{} for key in fields}}}
+        projected, = completion_tools([native],True,passport_only=True)
+        self.assertEqual(tuple(projected['inputSchema']['properties']),PASSPORT_UPDATE_FIELDS)
+        self.assertEqual(tuple(projected['inputSchema']['required']),PASSPORT_UPDATE_FIELDS)
+        self.assertIn('image_path',native['inputSchema']['properties'])
+
+    def test_incomplete_passport_write_stays_out_of_mcp(self):
+        mcp = Mock(tools=self.tools, application_id='fixture', mode_instructions='', passport_only=True)
+        agent = ApiAgent({'url':'https://provider.example/v1','model':'Shokin'},Mock(),Mock(),mcp=mcp)
+        call = {'id':'save','function':{'name':'tflex_save_drawing_passport',
+                'arguments':'{"drawing_id":"bracket","expected_revision":2,"candidate_ids":["d1"]}'}}
+        agent.request_completion = Mock(side_effect=[
+            ('first',{'role':'assistant','tool_calls':[call]}), ('second',{'role':'assistant','content':'Недостаточно данных.'}),
+        ])
+        agent.run('Подготовь паспорт',[],threading.Event())
+        mcp.call.assert_not_called()
+        self.assertIn('features, passport',agent.messages[-2]['content'])
+
     def test_api_request_and_compact_route_dispatch(self):
         mcp = Mock(tools=self.tools, application_id='fixture', mode_instructions='')
         mcp.call.return_value = self.route_result
