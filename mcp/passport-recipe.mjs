@@ -1,5 +1,6 @@
 import {loadWorkflow} from './workflows.mjs';
 import {passportRecipes} from './passport-recipe-definitions.mjs';
+import {rectangularPocketChecks} from './model-verification.mjs';
 
 const mm = (feature, key, allowAssumptions) => {
   const p=feature.parameters?.[key];
@@ -66,6 +67,56 @@ function flange(features,allowAssumptions){
     volume:Math.PI*((d*d-bore.d*bore.d-4*mount*mount)*t+(hd*hd-bore.d*bore.d)*ht)/4};
 }
 
+function planRectangularPlate(features,allowAssumptions){
+  const base=features.find(feature=>feature.id==='base');
+  if(!base||!observed(base,'shape','rectangle')||!observed(base,'coordinate_basis','world_xyz')||
+     !exactKeys(base,['shape','length','width','thickness','coordinate_basis','x_min','y_min','z_min']))return null;
+  const read=(feature,key)=>mm(feature,key,allowAssumptions);
+  const min=['x_min','y_min','z_min'].map(key=>read(base,key));
+  const size=['length','width','thickness'].map(key=>read(base,key));
+  if(!min.every(Number.isFinite)||!size.every(value=>within(value,2,1000)))return null;
+  const max=min.map((value,i)=>value+size[i]);
+  const pockets=[],bores=[],cutters=[];
+  const inside=(low,high)=>low.every((value,i)=>value>min[i]+.01&&high[i]<max[i]-.01&&high[i]-value>.1);
+  for(const feature of features){
+    if(feature===base)continue;
+    if(/^hole_\d+$/.test(feature.id)&&observed(feature,'coordinate_basis','world_xy')&&
+       exactKeys(feature,['axis','mode','x','y','diameter','coordinate_basis'])){
+      const bore=hole(feature,allowAssumptions);
+      if(!bore)return null;
+      const radius=bore.d/2;
+      const low=[bore.x-radius,bore.y-radius],high=[bore.x+radius,bore.y+radius];
+      if(!inside(low,high))return null;
+      cutters.push({low,high});
+      bores.push({feature_id:feature.id,...bore});
+      continue;
+    }
+    if(!/^(pocket|slot)(?:_\d+)?$/.test(feature.id)||
+       !exactKeys(feature,['axis','shape','mode','coordinate_basis','x_min','y_min','x_max','y_max','top_z','depth'])||
+       !observed(feature,'axis','Z')||!observed(feature,'shape','rectangle')||
+       !observed(feature,'mode','blind')||!observed(feature,'coordinate_basis','world_xyz'))return null;
+    const low=['x_min','y_min'].map(key=>read(feature,key));
+    const high=['x_max','y_max'].map(key=>read(feature,key));
+    const top=read(feature,'top_z'),depth=read(feature,'depth');
+    if(!inside(low,high)||!near(top,max[2])||!(depth>.1&&depth<size[2]-.01))return null;
+    cutters.push({low,high});
+    pockets.push({feature_id:feature.id,min_xy_mm:low,max_xy_mm:high,top_z_mm:top,floor_z_mm:top-depth,
+      checks:rectangularPocketChecks(low,high,top-depth,top)});
+  }
+  if(!pockets.length||cutters.length>24)return null;
+  for(const [index,a] of cutters.entries()){
+    if(cutters.slice(index+1).some(b=>a.low.every((value,i)=>value<=b.high[i]+.01&&b.low[i]<=a.high[i]+.01)))
+      return null;
+  }
+  return {kind:'rectangular_plate_with_pockets',min_mm:min,max_mm:max,bores,pockets};
+}
+
+function exactKeys(feature,keys){
+  const supplied=Object.keys(feature.parameters||{});
+  return supplied.length===keys.length&&supplied.every(key=>keys.includes(key))&&
+    (feature.required||[]).every(key=>keys.includes(key));
+}
+
 export async function matchPassportRecipe(record, root, environment){
   const {body,audit,revision,drawing_id}=record;
   const p=body?.passport;
@@ -77,6 +128,9 @@ export async function matchPassportRecipe(record, root, environment){
   if(features.some(f=>!independentlyListed.has(f.id)))
     return {status:'succeeded',match:null,reason:'source_requirements_missing'};
   const allowAssumptions=body.allow_assumptions===true;
+  const stepwise=planRectangularPlate(features,allowAssumptions);
+  if(stepwise)return {status:'succeeded',match:null,reason:'typed_plate_operations',
+    stepwise:{...stepwise,drawing_id,revision}};
   const match=plate(features,allowAssumptions)||flange(features,allowAssumptions);
   if(!match)return {status:'succeeded',match:null,reason:'no_supported_geometry'};
   // Unknown or extra requirements must never silently disappear in a simple recipe.
@@ -90,11 +144,12 @@ export async function matchPassportRecipe(record, root, environment){
     return supplied.length!==keys.length||supplied.some(k=>!keys.includes(k))||
       (f.required||[]).some(k=>!keys.includes(k));
   }))return {status:'succeeded',match:null,reason:'additional_geometry'};
-  const unavailable=()=>({status:'succeeded',match:null,reason:'workflow_not_verified',
+  const unavailable=(reason='workflow_not_verified')=>({status:'succeeded',match:null,reason,
     stepwise:{kind:match.id===passportRecipes.plate.name?'rectangular_plate_two_through_holes':
       'flanged_bushing_four_through_holes',args:match.args,drawing_id,revision,
       ...(match.bores&&{bores:match.bores})},
   });
+  if(environment?.nativeMassProperties===false)return unavailable('cad_api_mass_properties_unavailable');
   try {
     const workflow=await loadWorkflow(match.id,match.args,root,environment);
     if(workflow.source_sha256!==match.source_sha256)return unavailable();

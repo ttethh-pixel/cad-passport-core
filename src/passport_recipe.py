@@ -3,7 +3,7 @@ from math import isclose
 from time import monotonic
 from uuid import uuid4
 from bound_mcp import checked, payload, CODEMODE_EXECUTE
-from plate_build import PlateSpec, execute_plate, execute_solid
+from plate_build import PlateSpec, block_from_bounds, execute_plate, execute_solid
 from progress import stage_label
 
 PASSPORT_GUIDANCE = """
@@ -55,9 +55,35 @@ def build_passport_stepwise(mcp, route, drawing_id, revision, cancelled, publish
         execute_plate(PlateSpec(geometry,(),None),document,invoke,passport=passport)
         return (f'Плита {length:g} × {width:g} × {thickness:g} мм построена через MCP. '
                 'Габариты, положения и диаметры двух сквозных отверстий проверены по паспорту.')
+    if route['kind']=='rectangular_plate_with_pockets':
+        execute_rectangular_pockets(route,document,invoke,passport)
+        return ('Плита построена через MCP. Подтверждены габариты, четыре стенки и дно каждого кармана '
+                'или паза и все предусмотренные паспортом отверстия.')
     execute_flanged_bushing(route,document,invoke,passport)
     return ('Фланцевая втулка построена через MCP. Подтверждены диаметры и высоты фланца и ступицы, '
             'центральный канал и четыре сквозных крепёжных отверстия.')
+
+
+def execute_rectangular_pockets(route,document,invoke,passport):
+    lo,hi=route['min_mm'],route['max_mm']
+    bores=route['bores']
+    pockets=route['pockets']
+
+    def construct(mutate,combine):
+        stock=mutate('create_block',block_from_bounds(lo,hi))
+        for bore in bores:
+            cutter=mutate('create_cylinder',{'axis':'Z','diameter_mm':bore['d'],'height_mm':hi[2]-lo[2]+2,
+                                            'center_mm':[bore['x'],bore['y'],(lo[2]+hi[2])/2]})
+            stock=combine('Subtract',stock,cutter)
+        for pocket in pockets:
+            cutter=mutate('create_block',block_from_bounds([*pocket['min_xy_mm'],pocket['floor_z_mm']],
+                                                           [*pocket['max_xy_mm'],pocket['top_z_mm']+1]))
+            stock=combine('Subtract',stock,cutter)
+
+    checks=[{'feature_id':'base','checks':[{'kind':'bounds','expected':{'min_mm':lo,'max_mm':hi}}]}]
+    checks.extend(bore_passport_checks([{**bore,'top':hi[2],'bottom':lo[2]} for bore in bores]))
+    checks.extend({'feature_id':pocket['feature_id'],'checks':pocket['checks']} for pocket in pockets)
+    return execute_solid(document,invoke,construct,checks,passport)
 
 
 def execute_flanged_bushing(route, document, invoke, passport):
@@ -97,7 +123,7 @@ def flange_passport_checks(dimensions,bores):
 
 def bore_passport_checks(bores):
     return [{'feature_id':bore['feature_id'],'checks':[{'kind':'bore_z','expected':{
-        'center_xy_mm':[bore['x'],bore['y']],'diameter_mm':bore['d'],'z_span_mm':[0,bore['top']],
+        'center_xy_mm':[bore['x'],bore['y']],'diameter_mm':bore['d'],'z_span_mm':[bore.get('bottom',0),bore['top']],
         'void_below':True,'void_above':True,
     }}]} for bore in bores]
 
@@ -164,8 +190,8 @@ def run_passport_recipe(mcp, drawing_id, document_id, cancelled, publish, metric
         metrics['recipe_fallback']=match.get('reason')
         publish('recipe_selection', reason=match.get('reason'))
         route=match.get('stepwise') or {}
-        if (route.get('kind') in ('rectangular_plate_two_through_holes','flanged_bushing_four_through_holes')
-                and not cancelled.is_set()):
+        if (route.get('kind') in ('rectangular_plate_two_through_holes','flanged_bushing_four_through_holes',
+                                 'rectangular_plate_with_pockets') and not cancelled.is_set()):
             return build_passport_stepwise(mcp,route,drawing_id,expected_passport_revision,cancelled,publish,metrics)
         return None
     if cancelled.is_set():

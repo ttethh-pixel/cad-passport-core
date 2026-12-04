@@ -413,6 +413,7 @@ function workflowCheckpoint(resumeFrom,contract,context,steps){
 
 function workflowEnvironment() {
   return {
+    nativeMassProperties: connection?.nativeMassProperties,
     bridgeSha256: connection?.bridgeSha256 ?? null,
     bridgeLoadedPath: connection?.bridgeLoadedPath ?? null,
     tflexVersion: connection?.tflexVersion ?? null,
@@ -1086,12 +1087,9 @@ async function call(name,a={}){
   if(name==='tflex_review_drawing')return reviewDrawing(a.candidate_ids,a.features,a.ignored_ids,a.passport);
   if(name==='tflex_save_drawing_passport')return drawingPassports.save(a);
   if(name==='tflex_match_passport_recipe'){
-    if(connection?.nativeMassProperties===false){
-      const reason='cad_api_mass_properties_unavailable';
-      return a.drawing_id===undefined?{status:'succeeded',available:false,reason}:
-        {status:'succeeded',match:null,reason};
-    }
     if(a.drawing_id!==undefined)return matchPassportRecipe(await drawingPassports.get(a.drawing_id),undefined,workflowEnvironment());
+    if(connection?.nativeMassProperties===false)
+      return {status:'succeeded',available:false,reason:'cad_api_mass_properties_unavailable'};
     const {workflows}=await listWorkflows(undefined,workflowEnvironment());
     const available=workflows.some(w=>w.status==='verified'&&Object.values(passportRecipes)
       .some(r=>r.name===w.id&&r.source_sha256===w.source_sha256));

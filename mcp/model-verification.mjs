@@ -218,11 +218,40 @@ function checkThreadAgainstPassport(feature,params,checks,dim){
     throw Error('MODEL_CHECK_EXPECTATION_CONFLICTS_WITH_PASSPORT: '+feature.id);
 }
 
+export function rectangularPocketChecks(a,b,floor,top){
+  const face=(min_mm,max_mm,void_axis,void_side)=>({kind:'face',expected:{
+    surface_type:'PlaneSurface',min_mm,max_mm,void_axis,void_side,
+  }});
+  return [
+    face([...a,floor],[...b,floor],2,1),
+    face([...a,floor],[a[0],b[1],top],0,1),
+    face([b[0],a[1],floor],[...b,top],0,-1),
+    face([...a,floor],[b[0],a[1],top],1,1),
+    face([a[0],b[1],floor],[...b,top],1,-1),
+  ];
+}
+
+function checkPocketAgainstPassport(feature,params,checks,dim){
+  if(params.shape?.value!=='rectangle'||params.mode?.value!=='blind'||
+     params.coordinate_basis?.value!=='world_xyz')return;
+  const low=[dim('x_min'),dim('y_min')],high=[dim('x_max'),dim('y_max')];
+  const top=dim('top_z'),depth=dim('depth');
+  if(params.axis?.value!=='Z'||!Number.isFinite(top)||!(depth>0)||
+     !low.every((value,i)=>Number.isFinite(value)&&Number.isFinite(high[i])&&high[i]>value))
+    throw Error('MODEL_CHECK_POCKET_PARAMETERS_INCOMPLETE: '+feature.id);
+  const required=rectangularPocketChecks(low,high,top-depth,top);
+  if(required.some(({expected:want})=>!checks.some(({kind,expected:actual})=>kind==='face'&&
+     actual.surface_type===want.surface_type&&actual.void_axis===want.void_axis&&actual.void_side===want.void_side&&
+     same(actual.min_mm,want.min_mm,1e-6)&&same(actual.max_mm,want.max_mm,1e-6))))
+    throw Error('MODEL_CHECK_POCKET_FLOOR_OR_WALLS_MISSING: '+feature.id);
+}
+
 function checkExpectationsAgainstPassport(feature,checks) {
   if(!checks?.length)return;
   const params=feature.parameters??{};
   const dim=key=>params[key]?.unit==='mm'&&Number.isFinite(params[key].value)?params[key].value:undefined;
   checkThreadAgainstPassport(feature,params,checks,dim);
+  checkPocketAgainstPassport(feature,params,checks,dim);
   const mode=params.mode?.value;
   if((mode==='through'||mode==='blind')&&params.diameter){
     const axis=params.axis?.value;
@@ -256,11 +285,13 @@ function checkExpectationsAgainstPassport(feature,checks) {
   const rectangularStock=['base','stock','blank'].includes(feature.id)&&params.shape?.value==='rectangle';
   if(!(explicitOverall||rectangularStock)||!size.every(value=>Number.isFinite(value)&&value>0))
     throw Error('MODEL_CHECK_BOUNDS_NEED_OVERALL_FEATURE: '+feature.id);
-  const allowed=new Set(['shape','length','width','thickness','height','coordinate_basis']);
+  const allowed=new Set(['shape','length','width','thickness','height','coordinate_basis','x_min','y_min','z_min']);
   if(checks.length===1&&Object.keys(params).some(key=>!allowed.has(key)))
     throw Error('MODEL_CHECK_BOUNDS_CANNOT_PROVE_DETAIL: '+feature.id);
   const {min_mm,max_mm}=modelBounds.expected;
-  if(!same(max_mm.map((value,i)=>value-min_mm[i]),size,1e-6))
+  const origin=['x_min','y_min','z_min'].map(dim);
+  if(!same(max_mm.map((value,i)=>value-min_mm[i]),size,1e-6)||
+     (params.coordinate_basis?.value==='world_xyz'&&origin.some((value,i)=>value!==undefined&&!near(min_mm[i],value,1e-6))))
     throw Error('MODEL_CHECK_EXPECTATION_CONFLICTS_WITH_PASSPORT: '+feature.id);
 }
 

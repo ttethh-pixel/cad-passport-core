@@ -179,7 +179,7 @@ def matches_plate_arguments(args, expected):
     )
 
 
-def _block(lo, hi):
+def block_from_bounds(lo, hi):
     size = [b-a for a,b in zip(lo,hi)]
     return {'x_mm':size[0], 'y_mm':size[1], 'z_mm':size[2],
             'center_mm':[a+length/2 for a,length in zip(lo,size)]}
@@ -296,7 +296,7 @@ def execute_plate(spec, document, invoke, *, passport=None):
         g = spec.geometry
         lo, hi = g['stock_min_mm'], g['stock_max_mm']
         floor = g.get('pocket_floor_z_mm')
-        stock = mutate('create_block',_block(lo,hi))
+        stock = mutate('create_block',block_from_bounds(lo,hi))
 
         for hole in ('first','second'):
             cutter = mutate('create_cylinder', {
@@ -305,7 +305,7 @@ def execute_plate(spec, document, invoke, *, passport=None):
             })
             stock = combine('Subtract',stock,cutter)
         if floor is not None:
-            cutter = mutate('create_block',_block([*g['pocket_min_xy_mm'],floor],[*g['pocket_max_xy_mm'],hi[2]+1]))
+            cutter = mutate('create_block',block_from_bounds([*g['pocket_min_xy_mm'],floor],[*g['pocket_max_xy_mm'],hi[2]+1]))
             combine('Subtract',stock,cutter)
 
     sources,checks = _feature_checks(spec)

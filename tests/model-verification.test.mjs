@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {verifyModelFeatures} from '../mcp/model-verification.mjs';
+import {rectangularPocketChecks,verifyModelFeatures} from '../mcp/model-verification.mjs';
 
 const doc={document_id:'plate',revision:4};
 const ref={...doc,kind:'operation',id:1};
@@ -218,4 +218,23 @@ test('native metric thread needs a live support, matching limits and pitch in ad
   assert.equal((await verify([pilotCheck,full],[fullWall])).all_checks_passed,true);
   parameters.thread_representation.value='physical';
   await assert.rejects(verify([pilotCheck,full],[fullWall]),/NATIVE_THREAD_PARAMETERS_INCOMPLETE/);
+});
+
+
+test('saved world-coordinate pocket requires its own floor and four walls at the specified depth',async()=>{
+  const request={document_id:'plate',expected_revision:4,drawing_id:'sheet',passport_revision:2};
+  const mm=value=>({value,unit:'mm'});
+  const record={revision:2,body:{passport:{source_requirements:[{id:'depth',feature_id:'pocket'}]},
+    features:[{id:'pocket',parameters:{shape:{value:'rectangle'},mode:{value:'blind'},axis:{value:'Z'},
+      coordinate_basis:{value:'world_xyz'},x_min:mm(22),x_max:mm(38),y_min:mm(20),y_max:mm(32),
+      top_z:mm(10),depth:mm(3)}}]},audit:{complete_for_listed_features:true,issues:[]}};
+  const checks=rectangularPocketChecks([22,20],[38,32],7,10);
+  const native=checks.map(({expected:e},i)=>({ref:{...ref,kind:'face',face_index:i},surface_type:e.surface_type,
+    min_mm:e.min_mm,max_mm:e.max_mm,planar_void_axis:e.void_axis,planar_void_side:e.void_side}));
+  const verify=(expected,faces)=>verifyModelFeatures({...request,features:[{feature_id:'pocket',checks:expected}]},
+    {...fixture,readPassport:async()=>record,listFaces:async()=>({status:'succeeded',faces})});
+  assert.equal((await verify(checks,native)).all_checks_passed,true);
+  await assert.rejects(verify([checks[0]],native),/POCKET_FLOOR_OR_WALLS_MISSING/);
+  await assert.rejects(verify(rectangularPocketChecks([22,20],[38,32],8,10),native),/POCKET_FLOOR_OR_WALLS_MISSING/);
+  assert.equal((await verify(checks,native.slice(1))).all_checks_passed,false);
 });

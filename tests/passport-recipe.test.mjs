@@ -55,6 +55,10 @@ test('passport selects only a reviewed workflow with exact declared source and p
     assert.equal(match.id,'recipe:'+definition.name);
     assert.equal(match.revision,2);
     assert.ok(match.volume>0);
+    const withoutMass=await matchPassportRecipe(make(),root,{nativeMassProperties:false});
+    assert.equal(withoutMass.match,null);
+    assert.equal(withoutMass.reason,'cad_api_mass_properties_unavailable');
+    assert.ok(withoutMass.stepwise?.kind);
     const changed=make();
     changed.body.features.at(-1).parameters.mode.value='blind';
     assert.equal((await matchPassportRecipe(changed,root)).reason,'no_supported_geometry');
@@ -142,4 +146,27 @@ test('moving the reviewed passport installation preserves only byte-identical de
   tampered.dependency_digest = digest(JSON.stringify(tampered.dependencies));
   await writeFile(verified, JSON.stringify(tampered));
   assert.equal((await matchPassportRecipe(passport(), root, running)).match, null);
+});
+
+
+test('checked world-coordinate plate routes all isolated pockets and rejects missing or overlapping cuts',async()=>{
+  const mm=value=>observed(value,'mm');
+  const base=feature('base',{shape:observed('rectangle'),length:mm(60),width:mm(40),thickness:mm(10),
+    coordinate_basis:observed('world_xyz'),x_min:mm(0),y_min:mm(0),z_min:mm(0)});
+  const drill=(id,x,y,d)=>feature(id,{...hole(id,x,y,d).parameters,coordinate_basis:observed('world_xy')});
+  const cut=(id,lo,hi,depth)=>feature(id,{shape:observed('rectangle'),mode:observed('blind'),axis:observed('Z'),
+    coordinate_basis:observed('world_xyz'),x_min:mm(lo[0]),y_min:mm(lo[1]),x_max:mm(hi[0]),y_max:mm(hi[1]),
+    top_z:mm(10),depth:mm(depth)});
+  const left=drill('hole_1',12,10,6), right=drill('hole_2',48,10,10);
+  const pocket=cut('pocket',[22,20],[38,32],3), slot=cut('slot',[4,24],[12,30],5);
+  const result=await matchPassportRecipe(record([base,left,right,pocket,slot]));
+  assert.equal(result.match,null);
+  assert.equal(result.stepwise.kind,'rectangular_plate_with_pockets');
+  assert.deepEqual(result.stepwise.max_mm,[60,40,10]);
+  assert.deepEqual(result.stepwise.pockets.map(p=>[p.feature_id,p.floor_z_mm,p.checks.length]),
+    [['pocket',7,5],['slot',5,5]]);
+  assert.equal((await matchPassportRecipe(record([base,left,cut('slot',[10,9],[18,15],3)]))).stepwise,undefined);
+  assert.equal((await matchPassportRecipe(record([base,cut('pocket',[22,20],[38,32],10)]))).stepwise,undefined);
+  const extra=feature('rib',{height:mm(5)});
+  assert.equal((await matchPassportRecipe(record([base,left,right,pocket,extra]))).stepwise,undefined);
 });
