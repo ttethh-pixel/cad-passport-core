@@ -4,6 +4,8 @@
 
 [Скачать EXE для Windows x64 и SHA‑256](https://github.com/ttethh-pixel/T-FLEX-mcp-chat/releases/latest)
 
+[Предварительный EXE для T‑FLEX 17.1.20.0 с профилем Shokin](https://github.com/ttethh-pixel/T-FLEX-mcp-chat/releases/tag/windows-setup-2026-12-04-0c14629-cad17.1.20)
+
 [Выпуск с проверкой рамки, штампа и аннотаций](https://github.com/ttethh-pixel/T-FLEX-mcp-chat/releases/tag/windows-setup-2026-12-04-2a04505)
 
 [Исследовательский выпуск с правкой паза после открытия GRB](https://github.com/ttethh-pixel/T-FLEX-mcp-chat/releases/tag/windows-setup-2026-12-04-8c5c668-research)
