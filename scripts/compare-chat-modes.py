@@ -1,5 +1,7 @@
-"""Drive the actual Tk chat and API transport with a deterministic local provider."""
+"""Compare the actual chat in an owned CAD with a fixture or a configured API."""
+import argparse
 import hashlib
+import math
 import json
 import os
 from pathlib import Path
@@ -7,11 +9,104 @@ import sys
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import urlsplit
 from uuid import uuid4
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'src'))
 BRIDGE_SHA = '8dbbbce32841af7c9a13e403f66491e2b8cee482c322eec436785be6a0ea4dd8'
+BRACKET_IMAGE_SHA = 'ead39a595078c3c0266ed9a3f42b55b60fd8a117dbc1bb4bfcbe5a1bd1cb1c2f'
+PROMPT = 'Построй 3D-модель этого кронштейна по чертежу.'
+LIVE_PROMPT = (PROMPT + ' Прими низ детали за Z=0, ось левого отверстия за X=0, Y=0, '
+               'а ось стойки расположи в положительном направлении X. '
+               'Неоднозначные размеры прими самостоятельно и запиши допущения в паспорт.')
+
+
+def api_settings(path):
+    from backend import secret
+
+    profile = json.loads(path.read_text(encoding='utf-8-sig'))
+    url, model = profile.get('url', ''), profile.get('model', '')
+    endpoint = urlsplit(url)
+    if (profile.get('mode') != 'API' or not isinstance(model, str) or not model.strip() or
+            endpoint.username or endpoint.password or endpoint.query or endpoint.fragment or
+            not endpoint.hostname or
+            (endpoint.scheme != 'https' and not (
+                endpoint.scheme == 'http' and endpoint.hostname in ('localhost', '127.0.0.1', '::1')))):
+        raise ValueError('Expected a saved API profile with an HTTPS or loopback endpoint and a model.')
+    protected_key = profile.get('protected_key')
+    try:
+        key = secret(protected_key, True) if protected_key else ''
+    except (OSError, ValueError):
+        raise RuntimeError('The API profile key cannot be opened by this Windows account.') from None
+    if endpoint.hostname not in ('localhost', '127.0.0.1', '::1') and not key:
+        raise RuntimeError('Save the remote API key on this Windows account before the benchmark.')
+    return {'url': url, 'model': model, 'api_key': key,
+            'drawing_text_only': profile.get('drawing_text_only') is True}
+
+
+def near(actual, expected, tolerance=0.01):
+    return isinstance(actual, (float, int)) and math.isfinite(actual) and abs(actual-expected) <= tolerance
+
+
+def same_vector(actual, expected):
+    return (isinstance(actual, list) and len(actual) == len(expected) and
+            all(near(a, b) for a, b in zip(actual, expected)))
+
+
+def check_bracket(solid, faces):
+    if (solid.get('valid') is not True or solid.get('body_count') != 1 or
+            not same_vector(solid.get('min_mm'), [-21, -44, 0]) or
+            not same_vector(solid.get('max_mm'), [96, 44, 80])):
+        raise ValueError('Bracket must be one valid body with the specified position and bounds.')
+    checks = {}
+    for name, center, diameter, span, open_below in (
+            ('left_blind', [0, 0], 28, [5, 30], False),
+            ('stem_through', [70, 0], 22, [0, 57], True),
+            ('stem_counterbore', [70, 0], 32, [57, 80], True),
+            ('mount_left', [70, -34], 10, [62, 80], True),
+            ('mount_right', [70, 34], 10, [62, 80], True)):
+        checks[name] = any(
+            same_vector((row.get('cylinder_axis_origin_mm') or [])[:2], center) and
+            near(row.get('cylinder_diameter_mm'), diameter) and
+            same_vector(row.get('bore_axial_span_mm'), span) and
+            row.get('bore_axis_void_below') is open_below and
+            row.get('bore_axis_void_above') is True for row in faces)
+    for name, axis, position, side, span_axis, limits in (
+            ('channel_floor', 2, 7, 1, 1, [-8, 8]),
+            ('channel_ceiling', 2, 22, -1, 1, [-8, 8]),
+            ('channel_wall_left', 1, -8, 1, 2, [7, 22]),
+            ('channel_wall_right', 1, 8, -1, 2, [7, 22])):
+        checks[name] = any(
+            row.get('planar_void_axis') == axis and row.get('planar_void_side') == side and
+            len(row.get('min_mm') or []) == 3 and len(row.get('max_mm') or []) == 3 and
+            near(row['min_mm'][axis], position) and near(row['max_mm'][axis], position) and
+            near(row['min_mm'][span_axis], limits[0]) and near(row['max_mm'][span_axis], limits[1]) and
+            row['min_mm'][0] <= 18 and row['max_mm'][0] >= 60 for row in faces)
+    return checks
+
+
+def summarize_live_events(events, mode):
+    requests = {row['call_id']: row for row in events if row['kind'] == 'mcp_request'}
+    succeeded = [
+        requests[row['call_id']] for row in events
+        if row['kind'] == 'mcp_response' and row.get('status') == 'succeeded' and row['call_id'] in requests
+    ]
+    steps = [row for row in succeeded if row.get('tool') == 'tflex_run' and
+             (row.get('arguments') or {}).get('id') not in ('save_document', 'create_document', 'open_document')]
+    batches = [row for row in succeeded if row.get('tool') == 'tflex_codemode_execute']
+    count = sum(row['kind'] == 'provider_request' for row in events)
+    if mode == 'MCP' and steps and not batches:
+        kind = 'stepwise'
+    elif mode == 'Codemode' and batches and not steps:
+        kind = 'codemode'
+    elif mode == 'Codemode' and steps:
+        kind = 'mixed' if batches else 'stepwise_fallback'
+    else:
+        kind = 'unverified'
+    return {'provider_requests': count, 'successful_stepwise_calls': len(steps),
+            'successful_batch_calls': len(batches), 'execution': kind}
+
 
 
 def digest(file):
@@ -101,20 +196,23 @@ def make_provider(state):
     return server
 
 
-def compare(directory, image, mode, pin_path, report):
+def compare(directory, image, mode, pin_path, report, *, live=None, bridge_sha=BRIDGE_SHA):
     import app
     from bound_mcp import checked, payload
 
     pin = json.loads(pin_path.read_text(encoding='utf-8-sig'))
     if pin.get('owned') is not True or pin.get('registered_by') != 'coverage-runner':
         raise RuntimeError('Owned instance registration required')
-    workflow = json.loads((directory / 'workflow.json').read_text(encoding='utf-8'))
+    workflow = None if live else json.loads((directory / 'workflow.json').read_text(encoding='utf-8'))
     state = {}
-    provider = make_provider(state)
+    provider = None if live else make_provider(state)
     original_settings = app.load_settings
-    app.load_settings = lambda: dict(original_settings(), mode='API', mcp_mode='MCP',
-                                    model='fixture', api_key='', confirm_mutations=False,
-                                    url=f'http://127.0.0.1:{provider.server_port}/v1')
+    original_save_settings = app.App.save_settings
+    if live:
+        app.App.save_settings = lambda self: None
+    api = live or {'model': 'fixture', 'api_key': '', 'url': f'http://127.0.0.1:{provider.server_port}/v1'}
+    app.load_settings = lambda: dict(original_settings(), **api, mode='API', mcp_mode='MCP',
+                                     confirm_mutations=False)
     sys.argv = [str(ROOT / 'src' / 'app.py'), '--tflex-pid', str(pin['process_id'])]
     ui = None
     log_path = directory / (mode + '-lifecycle.jsonl')
@@ -160,6 +258,19 @@ def compare(directory, image, mode, pin_path, report):
 
         def verify():
             ctx = call('tflex_get_context')
+            if live:
+                candidates = [op['ref'] for op in ctx['operations'] if op.get('top_level') is True]
+                measurements = [(target, call('tflex_measure', {'target_ref': target})['measurement'])
+                                for target in candidates]
+                valid = [(target, solid) for target, solid in measurements if solid.get('body_count') == 1]
+                model = call('tflex_measure')['measurement']
+                if len(valid) != 1 or model.get('body_count') != 1:
+                    raise RuntimeError('Expected one result body in the owned document.')
+                target, solid = valid[0]
+                faces = call('tflex_list_faces', {'target_ref': target, 'include_bore_evidence': True,
+                                                'include_channel_evidence': True})['faces']
+                checks = check_bracket(solid, faces)
+                return {'target': solid, 'feature_checks': checks}
             objects = [op['ref'] for op in ctx['operations'] if op['name'] == 'bracket']
             if len(objects) != 1:
                 raise RuntimeError('Final bracket reference must be unique')
@@ -178,83 +289,139 @@ def compare(directory, image, mode, pin_path, report):
             wait_for_ui(30)
             connection = payload(ui.mcp.connection)
             if (connection['instance_id'] != pin['instance_id'] or
-                    connection['versions']['bridge_sha256'].lower() != BRIDGE_SHA or
+                    connection['versions']['bridge_sha256'].lower() != bridge_sha or
+                    connection['versions']['tflex_version'] != pin['tflex_version'] or
                     ui.mcp.list_documents()):
                 raise RuntimeError('Owned CAD identity, bridge hash or empty state did not verify')
-            report.update(instance_id=pin['instance_id'], bridge_sha256=BRIDGE_SHA,
-                          tflex_version=pin['tflex_version'], source_sha256=workflow['source_sha256'],
-                          image_sha256=digest(image), fixture_provider=True)
+            report.update(instance_id=pin['instance_id'], bridge_sha256=bridge_sha,
+                          tflex_version=pin['tflex_version'], image_sha256=digest(image),
+                          fixture_provider=not live, model=api['model'])
+            if workflow:
+                report['source_sha256'] = workflow['source_sha256']
+            if live:
+                report['prompt_sha256'] = hashlib.sha256(LIVE_PROMPT.encode()).hexdigest()
+                report['text_only'] = api['drawing_text_only']
+                report['reopen_scope'] = 'same_owned_cad_process_after_close'
             if mode == 'Codemode':
                 ui.mcp_mode.set(mode)
                 ui.mcp_selector.event_generate('<<ComboboxSelected>>')
                 wait_for_ui(30)
                 if ui.settings['mcp_mode'] != mode or not ui.mcp.mode_instructions:
                     raise RuntimeError('Mode selector did not switch the live chat tools')
-                proof = call('tflex_describe_operation', {'id': 'recipe:' + workflow['name']})['result']
-                if proof['source_sha256'] != workflow['source_sha256']:
-                    raise RuntimeError('Reviewed workflow differs from fixture')
-                report['reviewer'] = proof['review']['reviewer']
+                if workflow:
+                    proof = call('tflex_describe_operation', {'id': 'recipe:' + workflow['name']})['result']
+                    if proof['source_sha256'] != workflow['source_sha256']:
+                        raise RuntimeError('Reviewed workflow differs from fixture')
+                    report['reviewer'] = proof['review']['reviewer']
             run('create_document', {'prototype': 'stock_3d_part'}, switch=True)
             context = run('activate_test_document')['context']
             if context['document']['active'] is not True or context['operations'] or context['profiles']:
                 raise RuntimeError('The owned empty CAD document was not explicitly activated')
-            state['fixture'] = fixture = Fixture(mode, workflow, context['document'])
+            if workflow:
+                state['fixture'] = fixture = Fixture(mode, workflow, context['document'])
             ui.images = [image]
             ui.update_attachments()
-            ui.entry.insert('1.0', 'Построй 3D-модель этого кронштейна по чертежу.')
+            ui.entry.insert('1.0', LIVE_PROMPT if live else PROMPT)
             start = time.perf_counter()
             ui.send_button.invoke()
-            wait_for_ui(180)
+            wait_for_ui(600 if live else 180)
             report['elapsed_s'] = time.perf_counter()-start
             task = ui.tasks[ui.active_task]
-            report.update(events=task.details, metrics=task.metrics, provider_requests=fixture.requests,
+            if live:
+                task_journal = ui.task_journals[ui.active_task].path / 'events.jsonl'
+                events = [json.loads(line) for line in task_journal.read_text(encoding='utf-8').splitlines() if line]
+                report.update(chat_state=task.state, metrics=task.metrics,
+                              chat_journal_sha256=digest(task_journal), **summarize_live_events(events, mode))
+                if task.state != 'Завершено' or not report['provider_requests'] or report['execution'] == 'unverified':
+                    raise RuntimeError('The configured provider did not complete verified CAD calls.')
+            else:
+                report.update(events=task.details, metrics=task.metrics, provider_requests=fixture.requests,
                           mutation_calls=fixture.calls, mutation_results=[{
                               'status': item.get('status'), 'id': item.get('id'), 'results': item.get('results'),
                               'operation_id': item.get('operation_id'), 'error': item.get('error')
                           } for item in fixture.results])
-            if (state.get('error') or task.state != 'Завершено' or len(fixture.results) != len(fixture.steps) or
-                    any(item.get('status') != 'succeeded' for item in fixture.results)):
-                raise RuntimeError('Construction stopped: ' + str(state.get('error') or report['mutation_results'][-1:]))
+                if (state.get('error') or task.state != 'Завершено' or len(fixture.results) != len(fixture.steps) or
+                        any(item.get('status') != 'succeeded' for item in fixture.results)):
+                    raise RuntimeError('Construction stopped: ' + str(state.get('error') or report['mutation_results'][-1:]))
             report['before'] = verify()
             model_path = directory / (mode + '-bracket.grb')
-            run('save_document', {'path': str(model_path)})
+            if model_path.exists():
+                raise RuntimeError('Choose a new GRB output path.')
+            if live:
+                from unittest.mock import patch
+                with patch.object(app.filedialog, 'asksaveasfilename', return_value=str(model_path)):
+                    ui.resolve_save_offer(ui.active_task, True)
+                    wait_for_ui(30)
+                if not task.model_saved or not model_path.is_file():
+                    raise RuntimeError('The chat save offer did not save a GRB.')
+                report['time_to_save_s'] = time.perf_counter()-start
+                report['chat_journal_sha256'] = digest(task_journal)
+            else:
+                run('save_document', {'path': str(model_path)})
             report['model_sha256'] = digest(model_path)
             run('close_test_document')
             run('open_document', {'path': str(model_path)}, switch=True)
             run('activate_test_document')
             report['reopened'] = verify()
-            if abs(report['before']['target']['volume_mm3']-report['reopened']['target']['volume_mm3'])>0.001:
+            before_volume = report['before']['target']['volume_mm3']
+            reopened_volume = report['reopened']['target']['volume_mm3']
+            if (before_volume is None) != (reopened_volume is None) or (
+                    before_volume is not None and not near(reopened_volume, before_volume, 0.001)):
                 raise RuntimeError('Volume changed after reopening')
             run('close_test_document')
             if ui.mcp.list_documents():
                 raise RuntimeError('Owned CAD still has an open document')
+            if live and not all(all(report[phase]['feature_checks'].values()) for phase in ('before', 'reopened')):
+                raise RuntimeError('Required bracket features did not all pass before and after saving.')
             report['status']='passed'
         finally:
             if ui and not ui.busy:
                 ui.release_resources()
                 if ui.target:ui.target.close()
                 ui.destroy()
-            provider.shutdown()
-            provider.server_close()
+            app.load_settings = original_settings
+            app.App.save_settings = original_save_settings
+            if provider:
+                provider.shutdown()
+                provider.server_close()
 
 
 def main():
-    directory, image, mode, pin = sys.argv[1:]
-    directory, image, pin = (Path(value).resolve(strict=True) for value in (directory,image,pin))
-    if mode not in ('MCP', 'Codemode'):
-        raise ValueError('Expected MCP or Codemode')
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('directory', type=Path)
+    parser.add_argument('image', type=Path)
+    parser.add_argument('mode', choices=('MCP', 'Codemode'))
+    parser.add_argument('pin', type=Path)
+    parser.add_argument('--api-settings', type=Path, help='Saved T-FLEX API profile from this Windows account')
+    parser.add_argument('--bridge-sha256', help='Exact expected installed bridge hash for the real API run')
+    options = parser.parse_args()
+    directory, image, pin = (value.resolve(strict=True) for value in (options.directory, options.image, options.pin))
+    mode = options.mode
+    bridge_sha = (options.bridge_sha256 or BRIDGE_SHA).lower()
+    live = None
+    if options.api_settings:
+        if not options.bridge_sha256 or len(bridge_sha) != 64 or any(c not in '0123456789abcdef' for c in bridge_sha):
+            raise ValueError('A real API run requires the exact --bridge-sha256.')
+        if digest(image) != BRACKET_IMAGE_SHA:
+            raise ValueError('The original bracket image SHA-256 did not match.')
+    elif options.bridge_sha256:
+        raise ValueError('Use --bridge-sha256 together with --api-settings.')
     if not os.environ.get('TFLEX_ASSISTANT_DATA'):
         raise RuntimeError('Set TFLEX_ASSISTANT_DATA to the CAD discovery directory')
     os.environ['LOCALAPPDATA'] = str(directory / 'profile')
     os.environ['TFLEX_RESEARCH_MODE'] = '1'
     os.environ['NO_PROXY'] = 'localhost,127.0.0.1'
+    if options.api_settings:
+        live = api_settings(options.api_settings.resolve(strict=True))
     report = {'mode': mode, 'status': 'stopped'}
     result = directory / (mode + '-result.json')
     with result.open('x', encoding='utf-8') as file:
         try:
-            compare(directory, image, mode, pin, report)
+            compare(directory, image, mode, pin, report, live=live, bridge_sha=bridge_sha)
         except Exception as error:
-            report['error'] = str(error)
+            message = str(error)
+            key = live.get('api_key') if live else None
+            report['error'] = message.replace(key, '<redacted>') if key else message
         finally:
             json.dump(report, file, ensure_ascii=False, indent=2)
     print(json.dumps({key: report.get(key) for key in ('mode','status','elapsed_s','error')},ensure_ascii=True))
