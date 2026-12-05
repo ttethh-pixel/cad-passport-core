@@ -289,6 +289,10 @@ def text_tool_name(content, *, embedded=False):
     return None
 
 
+class BuildStepOutcomeUnknown(RuntimeError):
+    pass
+
+
 class ProviderStreamInterrupted(ValueError):
     """A model reply ended before the tool envelope was complete."""
 
@@ -386,7 +390,31 @@ class ApiAgent:
         self.emit(event('model_choice',item_id=item_id,text=message.get('content'),tool_calls=calls))
         return item_id,message
 
-    def build_invoker(self, cancelled, route):
+    @staticmethod
+    def recover_build_step(invoke, command, cancelled):
+        operation_id = command['operation_id']
+        for delay in (0, 0.25, 1):
+            if cancelled.wait(delay):
+                return
+            try:
+                state = invoke('tflex_operation_reconcile', {'operation_id': operation_id})
+            except RuntimeError:
+                continue
+            row = state.get('operation') or {}
+            if row.get('status') in (None, 'running', 'outcome_unknown'):
+                continue
+            current = (state.get('context') or {}).get('document') or {}
+            after = row.get('document_after') or (row.get('context') or {}).get('document') or {}
+            if (row.get('status') == 'succeeded' and row.get('operation_id') == operation_id
+                    and row.get('id') == command['id'] and state.get('mutation_unblocked') is not False
+                    and current.get('document_id') == after.get('document_id') == command['document_id']
+                    and type(after.get('revision')) is int
+                    and current.get('revision') == after['revision'] > command['expected_revision']):
+                # tflex_next_build_step also checks the command hash against the registered plan.
+                return row
+            return
+
+    def build_invoker(self, cancelled, route, *, recover_plan=False):
         from progress import event, stage_label, safe, tool_failure
 
         def invoke(name,args,*,validate=None):
@@ -402,15 +430,32 @@ class ApiAgent:
                      else self.mcp.stage_label(name,args) if hasattr(self.mcp,'stage_label') else stage_label(name,args))
             technical = {'tool':name,'arguments':safe(args),'execution_route':route}
             self.emit(event('stage_started',operation_id=operation_id,text=label,technical=technical))
+            original_error = None
             try:
                 result = self.mcp.call('tools/call',{'name':name,'arguments':args})
             except Exception as error:
+                original_error = error
+                result = {'structuredContent': {
+                    'status': 'outcome_unknown' if mutation else 'failed',
+                    'error': str(error),
+                }, 'isError': True}
+            data = result.get('structuredContent') or {}
+            if recover_plan and mutation and data.get('status') in ('running', 'outcome_unknown'):
+                recovered = self.recover_build_step(invoke, args, cancelled)
+                if recovered:
+                    original_error = None
+                    result = {'structuredContent': recovered}
+                    data = recovered
+                    technical = {**technical, 'recovered_from_journal': True}
+            if original_error is not None:
                 self.emit(event('stage_completed',operation_id=operation_id,text=label,success=False,
-                                technical={**technical,'error':safe(str(error))}))
+                                technical={**technical,'status':data['status'],'error':safe(str(original_error))}))
+                if mutation and recover_plan:
+                    raise BuildStepOutcomeUnknown('MCP не подтвердил исход операции '+operation_id+
+                                                  '. Сверьте журнал перед продолжением.') from None
                 if mutation:
                     raise RuntimeError('MCP не подтвердил исход операции '+operation_id+'; автоматического повтора нет.') from None
                 raise RuntimeError('MCP не подтвердил чтение '+name+'. Построение остановлено.') from None
-            data = result.get('structuredContent') or {}
             ok = not result.get('isError') and data.get('status') == 'succeeded'
             failure = tool_failure(result) if not ok else None
             if name=='tflex_verify_model_features' and ok:
@@ -425,6 +470,9 @@ class ApiAgent:
             self.emit(event('stage_completed',operation_id=operation_id,text=label,success=ok,
                             technical={**technical,'status':status,'rollback':data.get('rollback'),'error':safe(failure)}))
             if not ok:
+                if recover_plan and mutation and status in ('running', 'outcome_unknown'):
+                    raise BuildStepOutcomeUnknown('MCP не подтвердил исход операции '+operation_id+
+                                                  '. Сверьте журнал перед продолжением.')
                 suffix = (' UUID '+operation_id+'.') if mutation else ''
                 raise RuntimeError(str(failure or 'MCP отклонил '+name)+suffix)
             return data
@@ -437,7 +485,7 @@ class ApiAgent:
         # Reserve the plan first. An interrupted mutation is never retried blindly.
         result = {'status':'failed','completed':[],'applied_steps':0,'plan_id':plan_id}
         plan['result'] = result
-        invoke = self.build_invoker(cancelled,'checked_plan_stepwise')
+        invoke = self.build_invoker(cancelled,'checked_plan_stepwise',recover_plan=True)
         command = plan['first_call']
         try:
             for _ in range(plan['step_count']):
@@ -455,7 +503,9 @@ class ApiAgent:
                     raise RuntimeError('MCP не подтвердил следующий шаг плана.')
             raise RuntimeError('MCP не подтвердил завершение проверенного плана.')
         except RuntimeError as error:
-            result.update(status='partial' if result['applied_steps'] else 'failed',error={'message':str(error)})
+            status = ('outcome_unknown' if isinstance(error, BuildStepOutcomeUnknown)
+                      else 'partial' if result['applied_steps'] else 'failed')
+            result.update(status=status,error={'message':str(error)})
             return result
 
     def try_structured_plan(self, prompt, snapshot, available_tools, cancelled):
@@ -1002,7 +1052,12 @@ class ApiAgent:
             mutation_blocked = self.compact_tools and any(call['function']['name'] not in offered for call in calls)
             cad_write_sent = False
             visual_messages = []
+            plan_outcome_unknown = None
             for call in calls:
+                if plan_outcome_unknown:
+                    self.messages.append({'role':'tool','tool_call_id':call['id'],
+                                          'content':'Не выполнено. '+plan_outcome_unknown})
+                    continue
                 name = call['function']['name']
                 tool = offered.get(name)
                 if not tool:
@@ -1103,6 +1158,8 @@ class ApiAgent:
                     else:
                         cad_write_sent = True
                         result = self.execute_checked_plan(plan_id,plan,cancelled)
+                        if result['status'] == 'outcome_unknown':
+                            plan_outcome_unknown = result['error']['message']
                         plan_executed |= result['status']=='succeeded'
                         confirmed_context = None
                     mutation_blocked |= result['status']!='succeeded'

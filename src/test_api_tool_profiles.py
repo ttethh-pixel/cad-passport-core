@@ -637,6 +637,44 @@ class CompactToolsTests(unittest.TestCase):
         self.assertNotIn(CHECKED_PLAN_TOOL,[t['function']['name'] for t in initial['tools']])
         self.assertIn(CHECKED_PLAN_TOOL,[t['function']['name'] for t in offered['tools']])
 
+    def test_checked_plan_reconciles_an_unknown_write_before_advancing(self):
+        for active_revision, expect_success in ((5, True), (6, False)):
+            with self.subTest(active_revision=active_revision):
+                mcp = Mock(stage_label=Mock(return_value='Строю'), mode_instructions='', application_id='fixture')
+                sent = []
+                emit = Mock()
+                def call(_, request):
+                    name, args = request['name'], request['arguments']
+                    sent.append((name, args))
+                    if name == 'tflex_run':
+                        return {'structuredContent': {'status': 'outcome_unknown'}, 'isError': True}
+                    if name == 'tflex_operation_reconcile':
+                        return {'structuredContent': {
+                            'status': 'succeeded', 'mutation_unblocked': True,
+                            'operation': {'status': 'succeeded', 'id': 'create_block',
+                                          'operation_id': args['operation_id'],
+                                          'document_after': {'document_id': 'part', 'revision': 5}},
+                            'context': {'document': {'document_id': 'part', 'revision': active_revision}},
+                        }}
+                    self.assertEqual(name, 'tflex_next_build_step')
+                    return {'structuredContent': {
+                        'status': 'succeeded', 'completed': ['base'], 'execution_finished': True,
+                    }}
+                mcp.call.side_effect = call
+                agent = ApiAgent({'url':'https://example.com/v1','model':'Shokin'},Mock(),Mock(),mcp=mcp,emit=emit)
+                plan = {'first_call': {'id': 'create_block', 'args': {},
+                                       'document_id': 'part', 'expected_revision': 0}, 'step_count': 1}
+                result = agent.execute_checked_plan('plan', plan, threading.Event())
+                names = ['tflex_run', 'tflex_operation_reconcile']
+                if expect_success:
+                    names.append('tflex_next_build_step')
+                self.assertEqual([name for name, _ in sent], names)
+                self.assertEqual({args['operation_id'] for _, args in sent}, {result['last_operation_id']})
+                self.assertEqual(result['status'], 'succeeded' if expect_success else 'outcome_unknown')
+                recovered = [entry.args[0]['technical']['recovered_from_journal'] for entry in emit.call_args_list
+                             if entry.args[0].get('technical', {}).get('recovered_from_journal')]
+                self.assertEqual(recovered, [True] if expect_success else [])
+
     def test_checked_plan_does_not_replay_a_step_after_its_verification_failed(self):
         agent = ApiAgent({'url':'https://example.com/v1','model':'Shokin'},Mock(),Mock())
         invoke = Mock(side_effect=[{'status':'succeeded'},RuntimeError('BUILD_PLAN_CHECK_FAILED')])
