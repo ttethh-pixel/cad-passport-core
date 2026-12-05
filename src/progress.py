@@ -218,6 +218,12 @@ class Task:
             plan.add('save')
         return plan
 
+    def expects_cad_execution(self):
+        return 'build' in self.plan and bool(re.match(
+            r'\s*(?:пожалуйста\s*,?\s*)?(?:построй|создай|смоделируй|сделай|выпусти|оформи|'
+            r'перестрой|доработай|добавь|нанеси|поставь|вырежи|просверли|измени|углуби|смести|'
+            r'перенеси|скругли|сними|build|create)\b(?!\s+(?:план|инструкцию|описание|список)\b)', self.prompt, re.I))
+
     def elapsed(self,now):
         end = self.finished if self.finished is not None else self.waiting_since
         return max(0,(now if end is None else end)-self.started-self.metrics['waiting_s'])

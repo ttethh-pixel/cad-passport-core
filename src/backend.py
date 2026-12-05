@@ -1001,9 +1001,10 @@ class ApiAgent:
                     },ensure_ascii=False)})
             break
 
-    def run(self, prompt, images, cancelled, *, source_images=None, plate_prompt=None):
+    def run(self, prompt, images, cancelled, *, source_images=None, plate_prompt=None, require_execution=False):
         try:
-            return self._run(prompt, images, cancelled, source_images=source_images, plate_prompt=plate_prompt)
+            return self._run(prompt, images, cancelled, source_images=source_images, plate_prompt=plate_prompt,
+                             require_execution=require_execution)
         except Exception:
             self.needs_resume_context = True
             raise
@@ -1012,8 +1013,8 @@ class ApiAgent:
             if cancelled.is_set():
                 self.needs_resume_context = True
 
-    def _run(self, prompt, images, cancelled, *, source_images=None, plate_prompt=None):
-        from progress import PASSPORT_SAVE, asks_for_document, clarification, event, stage_label, safe, tool_failure
+    def _run(self, prompt, images, cancelled, *, source_images=None, plate_prompt=None, require_execution=False):
+        from progress import PASSPORT_SAVE, Task, asks_for_document, clarification, event, stage_label, safe, tool_failure
         if not self.mcp:
             if not self.owns_mcp:raise RuntimeError('Связь с закреплённым MCP потеряна. Освободите MCP и подключитесь заново; исход операции нужно проверить.')
             self.mcp = Mcp(self.settings)
@@ -1261,6 +1262,12 @@ class ApiAgent:
         plan_executed = False
         asked_to_finish_plan = False
         base_tools = {tool['name']:tool for tool in selected}
+        cad_writes = {'tflex_run','tflex_codemode_execute','tflex_codemode_drawing',CHECKED_PLAN_TOOL}
+        needs_build_receipt = (require_execution and not passport_only
+                               and getattr(self.mcp,'save_only',False) is not True)
+        build_observed = False
+        build_declined = False
+        asked_to_execute = False
         discovered = {}
         checked_plans = {}
         focus_on_discovered = False
@@ -1367,11 +1374,23 @@ class ApiAgent:
                     'Мост ещё не подтвердил завершение плана. Используй доступные tool_calls. '
                     'Проверь фактическую ревизию и выполненные шаги. Не повторяй уже выполненные операции.')})
                 continue
+            if (not calls and needs_build_receipt and (not build_observed or build_declined)
+                    and not (clarification(content) or asks_for_document(content))):
+                self.emit(event('message_superseded',item_id=item_id))
+                if build_declined:
+                    raise RuntimeError('Пользователь отменил построение. Проверьте текущую деталь перед продолжением.')
+                if asked_to_execute:
+                    raise RuntimeError('MCP не подтвердил построение. Проверьте текущий документ и последний вызов в подробностях.')
+                asked_to_execute = True
+                self.messages.append({'role':'user','content':(
+                    'MCP ещё не подтвердил построение. Продолжи исходную задачу через доступные tool_calls. '
+                    'Сначала сверь текущее состояние CAD, если уже был вызов. '
+                    'При нехватке обязательных данных задай один вопрос с меткой [УТОЧНЕНИЕ].')})
+                continue
             if content:
                 self.log('Модель',content)
                 self.emit(event('message_completed',item_id=item_id,text=content))
             if not calls:return item_id,content
-            cad_writes = {'tflex_run','tflex_codemode_execute','tflex_codemode_drawing',CHECKED_PLAN_TOOL}
             mutation_blocked = self.compact_tools and any(call['function']['name'] not in offered for call in calls)
             cad_write_sent = False
             visual_messages = []
@@ -1484,11 +1503,13 @@ class ApiAgent:
                         if result['status'] == 'outcome_unknown':
                             pending_cad_error = result['error']['message']
                         plan_executed |= result['status']=='succeeded'
+                        build_observed |= result['status']=='succeeded'
                         confirmed_context = None
                     mutation_blocked |= result['status']!='succeeded'
                     self.messages.append({'role':'tool','tool_call_id':call['id'],
                                           'content':json.dumps(result,ensure_ascii=False)})
                     continue
+                build_write = name in cad_writes and Task.tool_phase({'tool':name,'arguments':args})=='build'
                 allowed = not cancelled.is_set() and (readonly or name==PASSPORT_SAVE or
                     not self.settings.get('confirm_mutations',False) or self.approve(name,args))
                 if allowed:
@@ -1540,6 +1561,7 @@ class ApiAgent:
                                         published_operations=published_operations)
                     structured=result.get('structuredContent') or {}
                     ok=not result.get('isError') and structured.get('status','succeeded')=='succeeded'
+                    build_observed |= build_write and ok and structured.get('status')=='succeeded'
                     if (name=='tflex_check_build_plan' and self.compact_tools and ok
                             and 'tflex_next_build_step' in base_tools and run_tool):
                         plan_id, first_call, steps = (structured.get(key) for key in ('plan_id','first_call','steps'))
@@ -1565,6 +1587,7 @@ class ApiAgent:
                         b for b in result.get('content',[]) if b.get('type')=='image']
                 else:
                     text, pictures = 'Пользователь отменил вызов. Не повторять.', []
+                    build_declined |= build_write and not cancelled.is_set()
                     mutation_blocked = True
                     self.emit(event('model_tool_rejected',tool=name,arguments=args,error=text))
                 self.messages.append({'role':'tool','tool_call_id':call['id'],'content':text})

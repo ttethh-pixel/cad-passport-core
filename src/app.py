@@ -1230,7 +1230,8 @@ class App(tk.Tk):
                     return
             else:
                 if not self.agent:self.agent=ApiAgent(dict(self.settings),self.approve,self.log,mcp=self.mcp,emit=self.emit)
-                answer=self.agent.run(prompt,images,self.cancelled,source_images=attachments,plate_prompt=plate_prompt)
+                answer=self.agent.run(prompt,images,self.cancelled,source_images=attachments,plate_prompt=plate_prompt,
+                                      require_execution=task.expects_cad_execution() and not task.build_observed)
                 plate_prompt=''
             item_id,text=answer
             if passport_id:

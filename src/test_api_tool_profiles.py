@@ -685,6 +685,37 @@ class CompactToolsTests(unittest.TestCase):
                              if entry.args[0].get('technical', {}).get('recovered_from_journal')]
                 self.assertEqual(recovered, [True] if expect_success else [])
 
+    def test_build_request_does_not_accept_a_text_only_claim_as_completion(self):
+        mcp = Mock(mode_instructions='', application_id='fixture', document=None, tools=[{
+            'name':'tflex_run', 'inputSchema':{'type':'object'}, 'annotations':{'readOnlyHint':False},
+        }])
+        shown = Mock()
+        agent = ApiAgent({'url':'https://example.com/v1','model':'Shokin'},Mock(),Mock(),mcp=mcp,emit=shown)
+        with patch('backend.urllib.request.urlopen',side_effect=[
+            reply({'role':'assistant','content':'Модель построена.'}),
+            reply({'role':'assistant','content':'Готово.'}),
+        ]) as provider:
+            with self.assertRaisesRegex(RuntimeError,'MCP не подтвердил построение'):
+                agent.run('Построй модель', [], threading.Event(), require_execution=True)
+        self.assertEqual(provider.call_count,2)
+        mcp.call.assert_not_called()
+        kinds = [call.args[0]['type'] for call in shown.call_args_list]
+        self.assertEqual(kinds.count('message_superseded'),2)
+        self.assertNotIn('message_completed',kinds)
+
+    def test_build_request_keeps_clarification_available_after_a_text_only_claim(self):
+        mcp = Mock(mode_instructions='', application_id='fixture', document=None, tools=[{
+            'name':'tflex_run', 'inputSchema':{'type':'object'}, 'annotations':{'readOnlyHint':False},
+        }])
+        agent = ApiAgent({'url':'https://example.com/v1','model':'Shokin'},Mock(),Mock(),mcp=mcp)
+        with patch('backend.urllib.request.urlopen',side_effect=[
+            reply({'role':'assistant','content':'Готово.'}),
+            reply({'role':'assistant','content':'[УТОЧНЕНИЕ] Какую толщину основания принять?'}),
+        ]):
+            _,text = agent.run('Построй модель',[],threading.Event(),require_execution=True)
+        self.assertIn('толщину основания',text)
+        mcp.call.assert_not_called()
+
     def test_direct_native_route_reconciles_only_the_exact_committed_revision(self):
         command = {'id':'scale_drawing_view', 'args':{'scale':.5}, 'operation_id':'lost',
                    'document_id':'sheet', 'expected_revision':4}

@@ -5,6 +5,7 @@ from unittest.mock import Mock, patch
 
 from app import App
 from drawing_input import requested_saved_passport
+from progress import Task
 
 
 class ConstructionPassportTests(unittest.TestCase):
@@ -19,7 +20,7 @@ class ConstructionPassportTests(unittest.TestCase):
         )
         self.app.check_construction_passports = lambda ids: App.check_construction_passports(self.app, ids)
         self.app.begin_passport_build = lambda *args: App.begin_passport_build(self.app, *args)
-        self.task = SimpleNamespace(id='task', prompt='Построй модель', plan={'analysis','build','verify'})
+        self.task = Task('Построй модель', id='task')
         self.app.agent.run.side_effect = self.agent_response
 
     def agent_response(self, *_args, **_kwargs):
@@ -51,6 +52,7 @@ class ConstructionPassportTests(unittest.TestCase):
             self.run_task()
             recipe.assert_not_called()
         self.assertEqual(self.phases,[True,False])
+        self.assertTrue(self.app.agent.run.call_args.kwargs['require_execution'])
         self.app.create_construction_document.assert_called_once()
         prompt=self.app.agent.run.call_args.args[0]
         self.assertIn('Паспорт passport, редакция 2', prompt)
