@@ -1038,7 +1038,15 @@ function genericAnnotations(top,primary,second,plan,baseView){
     if(stepped?.width&&close(arc.radius,stepped.radius)&&at(arc.center,[stepped.center,0]))continue;
     if(!top.circles.some(c=>at(c.center_mm,arc.center)&&c.diameter_mm<2*arc.radius)||radii.some(r=>close(r,arc.radius)))continue;
     const [x,y]=arc.center;
-    const outward=Math.abs(y)>0.001?(y>0?90:(x<0?-120:-60)):(x>0?12:168);
+    let outward=Math.abs(y)>0.001?(y>0?90:(x<0?-120:-60)):(x>0?12:168);
+    if(arc.middle){
+      const {start,forward,span}=arcSweep(arc);
+      const direction=forward?1:-1;
+      const position=turn(direction*(outward*Math.PI/180-start));
+      if(position>span){
+        outward=turn(start+direction*span/2)*180/Math.PI;
+      }
+    }
     addCheck(radial(top,a=>at(a.center,arc.center)&&at(a.start,arc.start)&&at(a.end,arc.end),outward,y<0?6:10));
     radii.push(arc.radius);
   }

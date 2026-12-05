@@ -276,6 +276,21 @@ test('a sectional diameter requires a cylinder face while flange and floor use m
   assert.ok(!pairs({...plan,faces:[]}).some(p=>p.prefix==='diameter'));
 });
 
+test('a radial dimension points into the measured partial arc',()=>{
+  const drawing=structuredClone(sheet);
+  const x=10,y=Math.sqrt(125);
+  drawing.views[0].contours=[
+    {outline_id:'right-arc',arc_in_projection_page_mm:{
+      center:[0,0],radius:15,start:[x,-y],middle:[15,0],end:[x,y],
+    }},
+    {circle_in_projection_page_mm:{center_mm:[0,0],diameter_mm:15}},
+  ];
+  const result=compileDrawingAnnotations(drawing,prepareDrawingBatch(measure));
+  const radial=result.steps.find(step=>step.id==='add_end_radial_dimension').args.end_radial;
+  assert.ok(Math.cos(radial.angle_deg*Math.PI/180)>0.99999);
+  assert.deepEqual([radial.start_x_mm,radial.start_y_mm,radial.end_x_mm,radial.end_y_mm],[x,-y,x,y]);
+});
+
 test('rounded outer ends are selected as associative anchors for an overall size',()=>{
   const drawing=structuredClone(sheet);
   const cap=(id,x,side)=>({outline_id:id,arc_in_projection_page_mm:{

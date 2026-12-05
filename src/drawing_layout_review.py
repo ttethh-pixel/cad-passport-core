@@ -39,7 +39,7 @@ def _nonlinear_pairs(layout):
             if row.get('kind') == 'nonlinear_overlap' and row.get('object_ids')}
 
 
-def reflow_new_sheet(layout, offsets, move):
+def reflow_new_sheet(layout, offsets, move, *, scale=1):
     """Keep only measured improvements on newly created, natively linked linear dimensions."""
     attempted = set()
     for _ in range(6):
@@ -47,7 +47,6 @@ def reflow_new_sheet(layout, offsets, move):
         pair = next((pair for pair in before if pair not in attempted), None)
         if not pair:
             break
-        attempted.add(pair)
         targets = sorted((row for row in layout['dimensions']
                           if row['object_id'] in pair and row['object_id'] in offsets),
                          key=lambda row:row['value'])
@@ -60,8 +59,10 @@ def reflow_new_sheet(layout, offsets, move):
             direction = -1 if original < 0 else 1
             retract = abs(original)-3
             deltas = ([-min(6,retract),-retract] if retract>=4 else []) + [6,12,20]
-            for delta in dict.fromkeys(deltas):
-                candidate = original+direction*delta
+            candidates = [original+direction*delta for delta in deltas]
+            if scale<1:
+                candidates.extend(-direction*distance for distance in (6,12,18))
+            for candidate in dict.fromkeys(candidates):
                 if abs(candidate)>200:
                     continue
                 observed = move(target,candidate)
@@ -80,6 +81,8 @@ def reflow_new_sheet(layout, offsets, move):
                 layout = move(target,original)
                 continue
             break
+        else:
+            attempted.add(pair)
     return layout
 
 
@@ -160,7 +163,7 @@ def issue_model_sheet(options, document, invoke, emit_review):
                 raise RuntimeError('Мост не подтвердил ревизию листа после разноса аннотаций.')
             return observed
 
-        layout = reflow_new_sheet(layout, offsets, move)
+        layout = reflow_new_sheet(layout, offsets, move, scale=scale)
         review = assess_layout(layout,document())
     invoke('tflex_open_drawing_view', {'page_name':layout['page_name']})
     if plan.get('omissions'):

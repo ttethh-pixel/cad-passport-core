@@ -167,3 +167,15 @@ class DrawingLayoutReviewTests(TestCase):
         self.assertEqual(reflow_new_sheet(start,offsets,move),start)
         self.assertEqual([entry.args[1] for entry in move.call_args_list],[6,12,20,0])
         self.assertEqual(offsets,{'dim':0})
+
+        reduced = deepcopy(start)
+        reduced['rendered_annotation_ink']['overlaps'][0]['shared_pixels'] = 6
+        move = Mock(side_effect=[reduced,clear])
+        offsets = {'dim':0}
+        self.assertEqual(reflow_new_sheet(start,offsets,move),clear)
+        self.assertEqual([entry.args[1] for entry in move.call_args_list],[6,12])
+
+        move = Mock(side_effect=[wrong_pair,wrong_pair,wrong_pair,clear])
+        offsets = {'dim':0}
+        self.assertEqual(reflow_new_sheet(start,offsets,move,scale=.5),clear)
+        self.assertEqual([entry.args[1] for entry in move.call_args_list],[6,12,20,-6])
