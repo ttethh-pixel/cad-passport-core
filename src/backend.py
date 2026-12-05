@@ -426,6 +426,11 @@ class ProviderStreamInterrupted(ValueError):
     """A model reply ended before the tool envelope was complete."""
 
 
+class ProviderRequestCancelled(RuntimeError):
+    def __init__(self):
+        super().__init__('Задание остановлено до обработки ответа API. Вызовы из этого ответа не выполнены.')
+
+
 def provider_retry_delay(error, retry):
     if retry>=2:return None
     if isinstance(error,urllib.error.HTTPError):
@@ -478,6 +483,54 @@ class ApiAgent:
         if self.mcp and self.owns_mcp: self.mcp.close()
         self.mcp = None
 
+    def read_provider_response(self, request, item_id, cancelled):
+        reply=queue.Queue()
+        abandoned=threading.Event()
+        preserve_reasoning=is_flash_next(self.settings['model'])
+
+        def emit(record):
+            if not abandoned.is_set():
+                reply.put(('event',record))
+
+        def receive():
+            try:
+                if abandoned.is_set():return
+                with urllib.request.urlopen(request,timeout=180) as response:
+                    if abandoned.is_set():return
+                    result=api_response(response,emit,item_id,preserve_reasoning=preserve_reasoning,
+                                        cancelled=abandoned)
+            except Exception as error:
+                if abandoned.is_set():
+                    if isinstance(error,urllib.error.HTTPError):
+                        error.close()
+                    return
+                reply.put(('error',error))
+            else:
+                if not abandoned.is_set():
+                    reply.put(('result',result))
+
+        # Stopping the chat must not wait for a silent provider to finish reading from the socket.
+        threading.Thread(target=receive,name='tflex-api-response',daemon=True).start()
+        try:
+            while not cancelled.is_set():
+                try:
+                    kind,value=reply.get(timeout=0.1)
+                except queue.Empty:
+                    continue
+                if cancelled.is_set():
+                    if kind=='error' and isinstance(value,urllib.error.HTTPError):
+                        value.close()
+                    break
+                if kind=='event':
+                    self.emit(value)
+                elif kind=='error':
+                    raise value
+                else:
+                    return value
+            raise ProviderRequestCancelled()
+        finally:
+            abandoned.set()
+
     def request_completion(self, messages, tools, cancelled, *, response_schema=None):
         from progress import event
 
@@ -503,19 +556,21 @@ class ApiAgent:
             completed = False
             delay = 0
             try:
-                with urllib.request.urlopen(request, timeout=180) as response:
-                    message, usage = api_response(response,self.emit,item_id,
-                                                  preserve_reasoning=is_flash_next(self.settings['model']))
-                    completed = True
+                message,usage=self.read_provider_response(request,item_id,cancelled)
+                completed=True
             except (urllib.error.URLError,ProviderStreamInterrupted,TimeoutError,ConnectionResetError,
                     http.client.IncompleteRead,http.client.RemoteDisconnected) as error:
-                delay=provider_retry_delay(error,retry)
                 self.emit(event('message_superseded',item_id=item_id))
+                if cancelled.is_set():
+                    if isinstance(error,urllib.error.HTTPError):
+                        error.close()
+                    raise ProviderRequestCancelled() from error
+                delay=provider_retry_delay(error,retry)
                 if delay is None:
                     raise
                 if isinstance(error,urllib.error.HTTPError):
                     error.close()
-            except ValueError:
+            except (ValueError,ProviderRequestCancelled):
                 self.emit(event('message_superseded',item_id=item_id))
                 raise
             finally:
@@ -2411,12 +2466,14 @@ def require_provider_answer(content, calls, finish_reason, *, require_content):
         raise ProviderStreamInterrupted('Ответ API завершился без сообщения или полного вызова инструмента.')
 
 
-def provider_events(response, *, max_bytes=None):
+def provider_events(response, *, max_bytes=None, cancelled=None):
     """Yield complete SSE frames with the optional event type."""
     lines = []
     event_type = ''
     received_bytes = 0
     for raw_line in response:
+        if cancelled is not None and cancelled.is_set():
+            raise ProviderRequestCancelled()
         if max_bytes is not None:
             received_bytes += len(raw_line)
             if received_bytes>max_bytes:
@@ -2504,7 +2561,7 @@ def validate_provider_calls(calls):
             raise ProviderStreamInterrupted('API вернул незавершённые или неверные аргументы вызова.') from error
 
 
-def api_response(response, emit, item_id, *, preserve_reasoning=False, max_bytes=None):
+def api_response(response, emit, item_id, *, preserve_reasoning=False, max_bytes=None, cancelled=None):
     from progress import event
     if 'text/event-stream' not in response.headers.get('Content-Type',''):
         try:
@@ -2536,7 +2593,7 @@ def api_response(response, emit, item_id, *, preserve_reasoning=False, max_bytes
     finished = False
     finish_reason = None
     choice_index = None
-    for event_type,raw in provider_events(response,max_bytes=max_bytes):
+    for event_type,raw in provider_events(response,max_bytes=max_bytes,cancelled=cancelled):
         error_event = event_type=='error'
         if raw.strip()=='[DONE]' and not error_event:
             finished = True

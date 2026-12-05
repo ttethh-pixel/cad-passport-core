@@ -1688,6 +1688,65 @@ class CompactToolsTests(unittest.TestCase):
                     self.assertEqual(provider.call_count,2 if should_retry else 1)
                 self.assertEqual(mcp.call.call_count,2)
 
+    def test_stop_interrupts_a_waiting_http_stream_and_discards_partial_tools(self):
+        from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+        from backend import ProviderRequestCancelled
+
+        release=threading.Event()
+        announced=threading.Event()
+        cancelled=threading.Event()
+        requests=[]
+        class Handler(BaseHTTPRequestHandler):
+            def log_message(self,*args):
+                pass
+
+            def do_POST(self):
+                requests.append(json.loads(self.rfile.read(int(self.headers['Content-Length']))))
+                self.send_response(200)
+                self.send_header('Content-Type','text/event-stream')
+                self.end_headers()
+                delta={'content':'Работаю','tool_calls':[{'index':0,'id':'call1','function':{
+                    'name':'tflex_run','arguments':'{"id":"create_block"}'}}]}
+                self.wfile.write(('data: '+json.dumps({'choices':[{'delta':delta}]})+'\n\n').encode())
+                self.wfile.flush()
+                release.wait(5)
+
+        events=[]
+        errors=[]
+        def emit(record):
+            events.append(record)
+            if record['type']=='message_delta':announced.set()
+
+        with ThreadingHTTPServer(('127.0.0.1',0),Handler) as server:
+            server_thread=threading.Thread(target=server.serve_forever,daemon=True)
+            server_thread.start()
+            mcp=Mock(tools=self.tools,application_id='fixture',mode_instructions='')
+            agent=ApiAgent({'url':f'http://127.0.0.1:{server.server_port}/v1','model':'Shokin'},
+                           Mock(),Mock(),mcp=mcp,emit=emit)
+            def run():
+                try:
+                    agent.request_completion([{'role':'user','content':'Построй блок'}],[],cancelled)
+                except Exception as error:
+                    errors.append(error)
+
+            worker=threading.Thread(target=run,daemon=True)
+            worker.start()
+            try:
+                self.assertTrue(announced.wait(3))
+                self.assertTrue(worker.is_alive())
+                cancelled.set()
+                worker.join(2)
+                self.assertFalse(worker.is_alive(),'HTTP read did not stop')
+                self.assertIsInstance(errors[0],ProviderRequestCancelled)
+                self.assertEqual(len(requests),1)
+                self.assertNotIn('model_choice',[event['type'] for event in events])
+                self.assertFalse(events[-1]['completed'])
+                mcp.call.assert_not_called()
+            finally:
+                release.set()
+                server.shutdown()
+                worker.join(2)
+
     def test_provider_duration_is_emitted_when_the_request_fails(self):
         events = []
         mcp = Mock(tools=self.tools, application_id='fixture', mode_instructions='')
