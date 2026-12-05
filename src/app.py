@@ -1525,7 +1525,9 @@ class App(tk.Tk):
                     recovery_question=None
                 if item_id=='passport-input-'+task.id and isinstance(answer,str):
                     prompt='Исходное задание: '+task.prompt+'\nДанные пользователя с исходного листа: '+prompt+'\n'+passport_problem
-                prompt+='\nОбнови существующий паспорт с учётом ответа. В этом ходе только сохрани паспорт.'
+                prompt+=('\nОбнови существующие паспорта с учётом ответа. '
+                         'В этом ходе только сохрани паспорт. '
+                         'Сохрани исходные drawing_id: '+', '.join(source_passports)+'.')
             images=attachments if self.mcp.passport_only else ()
 
     @staticmethod

@@ -201,7 +201,7 @@ def passport_update_tool(tool):
 
 def completion_tools(tools, compact, *, prompt='', has_attachments=False, passport_only=False, text_only=False):
     """Project relevant tools from the live MCP registry for the completion request."""
-    if not compact:
+    if not compact and not passport_only:
         return tools
     allowed = PASSPORT_TOOLS if passport_only else MODEL_TOOLS
     if not passport_only and not has_attachments and PLAN_TASK.search(prompt) and not DRAWING_TASK.search(prompt):

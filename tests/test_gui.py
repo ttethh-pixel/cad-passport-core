@@ -15,6 +15,7 @@ ROOT = Path(__file__).resolve().parents[1]
 os.environ['LOCALAPPDATA'] = str(ROOT / 'tests' / '.runtime')
 sys.path.insert(0, str(ROOT / 'src'))
 import app as module
+from bound_mcp import BoundMcp
 from progress import Task, event
 from PIL import Image, ImageDraw
 
@@ -31,6 +32,10 @@ class GuiTests(unittest.TestCase):
         self.ui.geometry('560x820'); self.ui.update()
 
     def tearDown(self):
+        if self.ui.busy and self.ui.active_task in self.ui.task_journals:
+            self.ui.stop()
+            self.wait_for(lambda:not self.ui.busy)
+        self.ui.agent=self.ui.mcp=None
         for callback in self.ui.tk.call('after', 'info'):
             self.ui.tk.call('after', 'cancel', callback)
         self.ui.destroy()
@@ -165,6 +170,10 @@ class GuiTests(unittest.TestCase):
                 tile=thumbnails[-1]
                 self.assertEqual(len(tile.controls),1)
                 eye=tile.controls[0]
+                with patch.object(tile,'winfo_pointerxy',return_value=(-100,-100)), \
+                     patch.object(tile,'focus_get',return_value=None):
+                    tile.thumbnail.event_generate('<Leave>')
+                    self.ui.update_idletasks()
                 self.assertFalse(eye.winfo_manager())
                 tile.thumbnail.event_generate('<Enter>')
                 self.ui.update_idletasks()
@@ -513,7 +522,7 @@ class GuiTests(unittest.TestCase):
         session.active=True
         session._write=replies.append
 
-        def model_turn(*_):
+        def model_turn(*_, **_options):
             session._approval({'id':1,'method':'mcpServer/elicitation/request','params':{
                 'threadId':'thread','turnId':'turn','serverName':'tflex','mode':'form',
                 'requestedSchema':{'type':'object','properties':{}},
@@ -557,7 +566,7 @@ class GuiTests(unittest.TestCase):
         self.assertTrue(json.loads((Path(self.temp.name)/'settings.json').read_text('utf-8'))['confirm_mutations'])
         answers=[]
 
-        def model_turn(*_):
+        def model_turn(*_, **_options):
             for operation in ('create_cylinder','boolean','save_document'):
                 answers.append(self.ui.approve('tflex_run',{'id':operation,'document_id':'model','expected_revision':199}))
 
@@ -587,10 +596,14 @@ class GuiTests(unittest.TestCase):
                 document={'document_id':mode,'revision':13,'title':'Деталь','has_model':True}
                 transport=Mock(document=document)
                 transport.list_documents.return_value=[document]
-                transport.call.return_value={'structuredContent':{'status':'succeeded'}}
+                def save_call(_,request,**_options):
+                    Path(request['arguments']['args']['path']).write_bytes(b'fixture GRB')
+                    return {'structuredContent':{'status':'succeeded'}}
+                transport.call.side_effect=save_call
+                transport.save_checked_grb.side_effect=lambda *args,**kwargs: BoundMcp.save_checked_grb(transport,*args,**kwargs)
                 self.ui.mcp=transport
 
-                def model_turn(task,prompt,attachments,provider,answers,metrics,publish,passport_id,source_passports=()):
+                def model_turn(task,prompt,attachments,provider,answers,metrics,publish,passport_id,source_passports=(), **_options):
                     args={'id':'create_block' if mode=='MCP' else 'recipe:test'}
                     tool='tflex_run' if mode=='MCP' else 'tflex_codemode_execute'
                     publish('stage_completed',success=True,technical={'tool':tool,'arguments':args})
@@ -601,7 +614,7 @@ class GuiTests(unittest.TestCase):
                     self.ui.send()
                     self.wait_for(lambda:not self.ui.busy)
                 task=self.ui.tasks[self.ui.active_task]
-                self.assertEqual(task.state,'Завершено')
+                self.assertEqual(task.state,'Завершено',task.current)
                 panel=self.ui.chat.rows[task.id]['save_panel']
                 buttons={w.cget('text'):w for w in panel.winfo_children() if isinstance(w,ttk.Button)}
                 with patch.object(module.filedialog,'asksaveasfilename',return_value='') as picker:
@@ -664,6 +677,7 @@ class GuiTests(unittest.TestCase):
         for revision in (1,2):
             with self.subTest(revision=revision):
                 task=Task('Проверь и сохрани паспорт чертежа.',drawing=True)
+                self.ui.task_journals[task.id]=module.TaskJournal(self.ui.journal_root,task.id)
                 transport=Mock(drawing_assumptions_allowed=False)
                 transport.call.return_value={'structuredContent':{'revision':revision}}
                 self.ui.mcp=transport
@@ -676,7 +690,8 @@ class GuiTests(unittest.TestCase):
                 events=[]
                 def run():
                     self.ui.run_task_turns(task,task.prompt,[],'API',Queue(),{},
-                                            lambda kind,**fields:events.append((kind,fields)),
+                                            lambda kind,**fields:events.append((kind,fields))
+                                            if kind!='model_turn_input' else None,
                                             source_passports=('sheet',))
                 if revision==1:
                     with self.assertRaisesRegex(RuntimeError,'новую редакцию паспорта'):
@@ -694,9 +709,11 @@ class GuiTests(unittest.TestCase):
         for execution in ('MCP','Codemode'):
             with self.subTest(execution=execution):
                 task=Task('Построй модель, всё додумай')
+                self.ui.task_journals[task.id]=module.TaskJournal(self.ui.journal_root,task.id)
                 self.ui.settings['mcp_mode']=execution
                 transport=Mock(drawing_assumptions_allowed=True,document={"document_id":"model","revision":13})
-                transport.call.return_value={'structuredContent':{'revision':2,'audit':{
+                transport.call.return_value={'structuredContent':{'revision':2,
+                    'body':{'passport':{'source_requirements':[{'feature_id':'base'}]}},'audit':{
                     'complete_for_listed_features':True,'issues':[],
                     'assumptions':[{'feature_id':'base','parameter':'width','value':30,
                                     'unit':'mm','note':'Симметричная плита'}]}}}
@@ -760,7 +777,7 @@ class GuiTests(unittest.TestCase):
 
     def test_codex_drawing_approvals_use_the_existing_pinned_document(self):
         from codex_session import CodexSession
-        transport=Mock(document={'document_id':'existing','revision':136,'has_model':True})
+        transport=Mock(document={'document_id':'existing','revision':136,'has_model':True},tools=[])
         transport.list_documents.return_value=[transport.document]
         transport.bind_document.return_value=transport.document
         transport.is_drawing_operation.side_effect=lambda operation:operation in {
@@ -773,7 +790,7 @@ class GuiTests(unittest.TestCase):
         session.active=True
         session._write=replies.append
 
-        def drawing_turn(*_):
+        def drawing_turn(*_, **_options):
             for index,(tool,operation) in enumerate((
                     ('tflex_run','add_end_diameter_dimension'),('tflex_run','add_end_leader'),
                     ('tflex_codemode_execute','recipe:drawing'),('tflex_run','save_document'))):
@@ -873,7 +890,9 @@ class GuiTests(unittest.TestCase):
                     preview,=turns.call_args.args[2]
                     self.assertEqual(preview.name,'open-drawing-1.png')
                     self.assertFalse(preview.exists())
-                else:transport.call.assert_not_called()
+                else:
+                    self.assertEqual([call.args[1]['name'] for call in transport.call.call_args_list],
+                                     ['tflex_inspect_flange_dimension_layout'])
 
     def test_generic_edit_targets_snapshot_of_active_document_in_both_modes(self):
         self.ui.mode.set('API')
@@ -913,12 +932,16 @@ class GuiTests(unittest.TestCase):
                         self.assertTrue(any('редакция изменилась' in e.get('text','') for e in task.details))
 
     def test_feature_reports_require_current_cad_revision_and_all_listed_features(self):
-        transport=Mock(document={'document_id':'owned','revision':14},model_feature_reports={})
+        document={'document_id':'owned','revision':14}
+        transport=Mock(document=document,model_feature_reports={},construction_passports={'sheet':2})
+        transport.call.return_value={'structuredContent':{'status':'succeeded','document':document}}
+        transport.feature_report_problems.side_effect=lambda ids:BoundMcp.feature_report_problems(transport,ids)
         self.ui.mcp=transport
+        self.ui.task_document_id='owned'
         with self.assertRaisesRegex(RuntimeError,'нет проверки'):
             self.ui.require_feature_reports(['sheet'])
         report={'document_id':'owned','revision':13,'geometry_valid':True,
-                'features':[{'feature_id':'pocket','status':'unverified'}]}
+                'passport_revision':2,'body_count':1,'all_checks_passed':False,'features':[{'feature_id':'pocket','status':'unverified'}]}
         transport.model_feature_reports={'sheet':report}
         with self.assertRaisesRegex(RuntimeError,'нет проверки'):
             self.ui.require_feature_reports(['sheet'])
@@ -926,7 +949,10 @@ class GuiTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError,'pocket'):
             self.ui.require_feature_reports(['sheet'])
         report['features'][0]['status']='checks_passed'
+        report['all_checks_passed']=True
         self.ui.require_feature_reports(['sheet'])
+        transport.check_current_passport_revisions.assert_called_once_with(
+            {'sheet':2},action='Проверка завершения остановлена')
 
     def test_automatic_passport_recipe_runs_once_in_task_card(self):
         self.exercise_drawing_task('Codemode',False,automatic=True)
@@ -969,13 +995,35 @@ class GuiTests(unittest.TestCase):
             return envelope(status='succeeded',context={'document':new_doc})
 
         transport.create_task_document.side_effect=create
+        transport.list_documents.side_effect=lambda:[transport.document]
+        transport.feature_report_problems.side_effect=lambda ids:BoundMcp.feature_report_problems(transport,ids)
+        passport_revision=1
+        bore_values=[{'feature_id':f'hole_{i}','d':diameter,'x':x,'y':0,'top':10}
+                     for i,x,diameter in ((1,-10,6),(2,10,8))]
+        feature_ids=('base','hole_1','hole_2') if automatic else ('socket',)
+        passport={'views':[{'id':'view','label':'Вид','kind':'view','reviewed':True,'box':[0,0,220,160]}],
+                  'steps':[{'id':'build','operation':'geometry','feature_ids':list(feature_ids),'check':'geometry'}],
+                  'gaps':[],'source_requirements':[{'id':f'{key}.source','feature_id':key,
+                                                    'description':'Требование листа'} for key in feature_ids]}
+        passport_features=[{'id':key,'label':key,'required':[],'view_ids':['view'],'parameters':{}}
+                           for key in feature_ids]
+        recipe_id='recipe:passport_plate_two_holes'
+        recipe_args={'plate_length_mm':40,'plate_width_mm':30,'plate_thickness_mm':10,
+                     'first_hole_center_xy_mm':[-10,0],'first_hole_diameter_mm':6,
+                     'second_hole_center_xy_mm':[10,0],'second_hole_diameter_mm':8}
         build='tflex_run' if mode=='MCP' or fallback else 'tflex_codemode_execute'
         transport.tools=[{'name':name,'inputSchema':{'type':'object'},
                           'annotations':{'readOnlyHint':name in ('tflex_measure','tflex_verify_model_features')}}
                          for name in ('tflex_save_drawing_passport',build,'tflex_measure','tflex_verify_model_features')]
 
         def call(_,params):
+            nonlocal passport_revision
             name=params['name']
+            if name=='tflex_get_context':
+                return envelope(status='succeeded',document=transport.document)
+            if name=='tflex_get_drawing_passport':
+                return envelope(status='succeeded',drawing_id='drawing-1',revision=passport_revision,
+                    body={'passport':passport},audit={'complete_for_listed_features':passport_revision==2,'issues':[]})
             if name=='tflex_prepare_drawing_passport':
                 if automatic:self.assertFalse(params['arguments']['include_fragments'])
                 return envelope(status='succeeded',drawing_id='drawing-1',revision=1,
@@ -983,16 +1031,18 @@ class GuiTests(unittest.TestCase):
             if name=='tflex_match_passport_recipe':
                 if not params['arguments']:return envelope(status='succeeded',available=True)
                 if fallback:return envelope(status='succeeded',match=None,reason='no_supported_geometry')
-                return envelope(status='succeeded',match={'id':'recipe:fixture','title':'Проверенный рецепт',
-                    'revision':2,'args':{},'source_sha256':'fixture-hash','size':[40,30,10],'volume':10000,
-                    'holes':[{'min_mm':[-3,-3,0],'max_mm':[3,3,10]}]})
+                return envelope(status='succeeded',match={'id':recipe_id,'title':'Проверенный рецепт',
+                    'revision':2,'args':recipe_args,'source_sha256':'fixture-hash','size':[40,30,10],'volume':10000,
+                    'bores':bore_values})
             if name==build and automatic and not fallback:
                 self.assertEqual(params['arguments']['passport_source'],{'drawing_id':'drawing-1','revision':2})
                 return envelope(status='succeeded',source_sha256='fixture-hash',
                                 context={'operations':[{'top_level':True,'ref':{'id':1}}]})
             if name=='tflex_verify_model_features':
-                report={'drawing_id':'drawing-1','document_id':'new-part','revision':0,
-                        'geometry_valid':True,'features':[{'feature_id':'fixture','status':'checks_passed'}]}
+                checked_features=params['arguments'].get('features',[{'feature_id':'fixture'}])
+                report={'drawing_id':'drawing-1','document_id':'new-part','revision':0,'passport_revision':2,
+                        'body_count':1,'geometry_valid':True,'all_checks_passed':True,'features':[
+                            {'feature_id':feature['feature_id'],'status':'checks_passed'} for feature in checked_features]}
                 transport.model_feature_reports['drawing-1']=report
                 return envelope(status='succeeded',**report)
             if name=='tflex_measure' and automatic:
@@ -1000,10 +1050,14 @@ class GuiTests(unittest.TestCase):
                     'size_mm':[40,30,10],'volume_mm3':10000})
             if name=='tflex_list_faces' and automatic:
                 return envelope(status='succeeded',faces=[{'min_mm':[-3,-3,0],'max_mm':[3,3,10]}])
-            if name=='tflex_save_drawing_passport' and reject:
-                reason=('Passport revision changed. Read the latest revision and retry.' if mode=='MCP'
-                        else 'user rejected MCP tool call')
-                return dict(envelope(status='failed',error={'message':reason}),isError=True)
+            if name=='tflex_save_drawing_passport':
+                if reject:
+                    reason=('Passport revision changed. Read the latest revision and retry.' if mode=='MCP'
+                            else 'user rejected MCP tool call')
+                    return dict(envelope(status='failed',error={'message':reason}),isError=True)
+                passport_revision+=1
+                return envelope(status='succeeded',drawing_id='drawing-1',revision=passport_revision,
+                                body={'passport':passport},audit={'complete_for_listed_features':True,'issues':[]})
             return envelope(status='succeeded')
 
         transport.call.side_effect=call
@@ -1017,13 +1071,13 @@ class GuiTests(unittest.TestCase):
 
         turns=[question('[УТОЧНЕНИЕ] Подтверждаете размер шестигранного гнезда 26 мм под ключ?'),
                question('Подтверждаете глубину 35 мм?'),
-               tool('tflex_save_drawing_passport',{'drawing_id':'drawing-1','expected_revision':1})]
+               tool('tflex_save_drawing_passport',{'drawing_id':'drawing-1','expected_revision':1,
+                   'candidate_ids':[],'features':passport_features,'passport':passport})]
         if reject:
-            turns.append(question('Паспорт остался на ревизии 1.'))
-        if automatic:
-            turns.append(question('Паспорт готов.'))
+            turns.extend([question('Паспорт остался на ревизии 1.'),
+                          question('Паспорт остался на ревизии 1.')])
         if not reject and (not automatic or fallback):
-            turns.extend([tool(build,{'id':'create_block' if mode=='MCP' else 'recipe:fixture',
+            turns.extend([tool(build,{'id':'create_block' if build=='tflex_run' else 'recipe:fixture',
                                       'document_id':'new-part','expected_revision':0}),
                           tool('tflex_measure',{}),
                           tool('tflex_verify_model_features',{'drawing_id':'drawing-1','passport_revision':2}),
@@ -1088,18 +1142,19 @@ class GuiTests(unittest.TestCase):
             self.wait_for(lambda:task.finished is not None and not self.ui.busy)
             connect.assert_called_once_with(choose_document=False)
             prepare.assert_called_once()
-            transport.create_task_document.assert_called_once()
+            self.assertEqual(transport.create_task_document.call_count,0 if reject else 1,task.current)
             self.assertTrue(self.ui.composer.winfo_manager())
             self.assertEqual(self.ui.active_task,key)
             self.assertGreaterEqual(task.metrics['waiting_s'],.3)
             self.assertIn('drawing-1',received[-1][1]['content'][0]['text'])
-            self.assertEqual(received[1][-1]['content'],[{'type':'text','text':'да'}])
+            self.assertEqual(received[1][-1]['content'][0]['text'].splitlines()[0],'да')
+            self.assertIn('drawing-1',received[1][-1]['content'][0]['text'])
             self.assertEqual([key for key,_,state,_ in task.stage_rows() if state=='failed'],
                              ['passport'] if reject else [])
             self.assertEqual(task.state,'Ошибка' if reject else 'Завершено')
             if reject:
                 self.assertIn('Не удалось сохранить паспорт чертежа',row['answer'].value())
-                hint=('Прочитайте последнюю ревизию' if mode=='MCP' else 'Codex отклонил разрешение')
+                hint=('Прочитайте последнюю ревизию' if mode=='MCP' else 'Проверьте разрешение для конкретной операции')
                 self.assertIn(hint,row['answer'].value())
                 self.assertFalse(any(call.args[1]['name']==build for call in transport.call.call_args_list))
             else:
@@ -1115,7 +1170,7 @@ class GuiTests(unittest.TestCase):
                 if fallback:
                     self.assertEqual(task.metrics['recipe_fallback'],'no_supported_geometry')
                 else:
-                    self.assertEqual(task.metrics['selected_recipe'],'recipe:fixture')
+                    self.assertEqual(task.metrics['selected_recipe'],recipe_id)
                     self.assertIn('recipe_verify_s',task.metrics)
 
 
