@@ -243,9 +243,10 @@ const tools=[
   tool('tflex_list_edges','Список рёбер для скруглений и фасок. Если известны мировые границы ребра, передайте bounds с min_mm и max_mm. Фильтр возвращает все совпадения в допуске; для одной кромки проверьте matched_count=1.',{target_ref:{type:'object'},bounds:worldBounds,include_curve_evidence:{type:'boolean',description:'Возвращает тип кривой и 65 нативных точек на каждом ребре. До 128 рёбер.'}},['target_ref']),
   tool('tflex_inspect_helix','Измерить фактические BRep-рёбра винтового тела, направление, шаг и отклонения от явно переданного профиля. Нужна свежая ссылка; документ и геометрия не изменяются. Выборочная проверка не является гарантией между отсчётами.',{target_ref:{type:'object'},construction:{type:'object'}},['target_ref','construction']),
   tool('tflex_list_faces','Получить грани по свежей ссылке. include_bore_evidence добавляет обмер отверстий. include_channel_evidence определяет сторону пустоты у плоских внутренних граней.',{target_ref:{type:'object'},bounds:worldBounds,surface_type:text,include_bore_evidence:{type:'boolean'},include_channel_evidence:{type:'boolean'}},['target_ref']),
-  tool('tflex_operation_status','Узнать исход мутации по UUID, включая записи до разрыва связи.',{operation_id:text},['operation_id']),
-  tool('tflex_operation_reconcile','Прочитать исход и актуальную модель. expected_request сверяет точную нативную команду по журналу.',{
-    operation_id:text,expected_request:{...object,required:['id','args','document_id','expected_revision'],
+  tool('tflex_operation_status','Узнать исход мутации по её точному UUID v4, включая записи до разрыва связи.',
+    {operation_id:{type:'string',format:'uuid'}},['operation_id']),
+  tool('tflex_operation_reconcile','Прочитать исход и актуальную модель по UUID v4 мутации. expected_request сверяет точную нативную команду по журналу.',{
+    operation_id:{type:'string',format:'uuid'},expected_request:{...object,required:['id','args','document_id','expected_revision'],
       properties:{id:text,args:{type:'object'},document_id:text,expected_revision:{type:'integer',minimum:0},
         resume_from:text,passport_source:{type:'object'}}},
   },['operation_id']),

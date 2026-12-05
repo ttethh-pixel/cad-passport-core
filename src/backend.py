@@ -1689,13 +1689,17 @@ class ApiAgent:
                         args.update(binding)
                         if args.get('operation_id') in (None, ''):
                             args['operation_id'] = str(uuid4())
-                if self.compact_tools and is_cad_write and 'operation_id' not in tool:
+                status_read = name in ('tflex_operation_status','tflex_operation_reconcile')
+                if self.compact_tools and (is_cad_write or status_read) and 'operation_id' not in tool:
                     issue = operation_argument_issue(args,tool['inputSchema'],'Вызов')
                     if issue:
                         detail = issue+' Исправь вызов по схеме '+name+'.'
                         if name=='tflex_codemode_execute':
                             detail += (' Используй ID только описанного рецепта в поле id. '
                                        'Если такого рецепта нет, найди схему операции и выполни её пошагово.')
+                        elif status_read:
+                            detail += (' Возьми UUID исходной мутации из её запроса или журнала. '
+                                       'Если мутацию ещё не отправляли, прочитай tflex_get_context.')
                         self.messages.append({'role':'tool','tool_call_id':call['id'],'content':detail})
                         self.emit(event('model_tool_rejected',tool=name,error=detail))
                         invalid_arguments += 1

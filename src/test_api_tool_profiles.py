@@ -748,6 +748,30 @@ class CompactToolsTests(unittest.TestCase):
         self.assertIn('tflex_describe_operation с параметром id', correction['content'])
         mcp.call.assert_called_once()
 
+    def test_qwen_must_use_a_real_uuid_for_operation_status(self):
+        name = 'tflex_operation_status'
+        schema = {'type':'object','required':['operation_id'],
+                  'properties':{'operation_id':{'type':'string','format':'uuid'}}}
+        mcp = Mock(tools=[{'name':name,'inputSchema':schema,'annotations':{'readOnlyHint':True}}],
+                   application_id='fixture',mode_instructions='')
+        mcp.call.return_value = {'structuredContent':{'status':'succeeded'}}
+        agent = ApiAgent({'url':'https://example.com/v1','model':'Shokin'},Mock(),Mock(),mcp=mcp)
+
+        def status_reply(call_id, operation_id):
+            return reply({'role':'assistant','tool_calls':[{'id':call_id,'function':{
+                'name':name,'arguments':json.dumps({'operation_id':operation_id})}}]})
+
+        operation_id = 'c683389a-0784-4fb1-a43a-f66cd94d7ff3'
+        with patch('backend.urllib.request.urlopen', side_effect=[
+            status_reply('placeholder','YOUR_OPERATION_ID_HERE'),status_reply('actual',operation_id),
+            reply({'role':'assistant','content':'Исход операции прочитан.'}),
+        ]) as provider:
+            agent.run('Уточни исход предыдущей операции.',[],threading.Event())
+        correction = json.loads(provider.call_args_list[1].args[0].data)['messages'][-1]
+        self.assertEqual(correction['tool_call_id'],'placeholder')
+        self.assertIn('UUID v4',correction['content'])
+        mcp.call.assert_called_once_with('tools/call',{'name':name,'arguments':{'operation_id':operation_id}})
+
     def test_codemode_rejects_incomplete_recipe_before_dispatch(self):
         name = 'tflex_codemode_execute'
         schema = {'type':'object', 'properties':{'id':{'type':'string','pattern':r'^recipe:'}},

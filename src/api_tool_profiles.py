@@ -393,6 +393,9 @@ def operation_argument_issue(value, schema, path='args'):
     elif kind=='string':
         if not isinstance(value,str):
             return path+' должен быть строкой.'
+        if schema.get('format')=='uuid' and not re.fullmatch(
+                r'[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}',value,re.I):
+            return path+' должен содержать точный UUID v4 операции.'
         pattern = schema.get('pattern')
         if pattern and not re.search(pattern,value):
             return path+' не соответствует формату из схемы.'
