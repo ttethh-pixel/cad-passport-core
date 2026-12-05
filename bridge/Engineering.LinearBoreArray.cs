@@ -39,6 +39,7 @@ namespace TflexCodexBridge {
       var previous=ReadLinearBoreParameters(array);
       RequireLinearBore(previous[0]==expectedCount&&PocketDepthNear(previous[1],expectedStep),"EXPECTED_PATTERN_MISMATCH");
       RequireLinearBore(count!=expectedCount||!PocketDepthNear(step,expectedStep),"PATTERN_UNCHANGED");
+      MaterializeLinearBoreOperands(edit,row);
       edit.StockBounds=PocketDepthBlock(document,stock,row,"stock",out edit.StockVolume);
       double seedVolume;
       edit.SeedBounds=PocketDepthSolid(document,seed,out seedVolume);
@@ -59,6 +60,34 @@ namespace TflexCodexBridge {
         "requested_count",count,"requested_step_mm",step,
         "before",MeasureLinearBores(edit,expectedCount,expectedStep));
       return edit;
+    }
+
+    void MaterializeLinearBoreOperands(LinearBoreArrayEdit edit,Dictionary<string,object> row) {
+      var document=edit.Document;
+      var cut=edit.Cut;
+      var operands=new Operation[]{edit.Stock,edit.Seed,edit.Array};
+      var measurements=operands.Select(op=>MeasureSelected(document,op,Ref(op,"operation"),"array_operand")).ToArray();
+      RequireLinearBore(!measurements.Any(GeometrySafety.HasDiagnostics),"OPERAND_DIAGNOSTICS");
+      if(!measurements.Any(m=>S(m,"result_kind")=="empty"))return;
+      double volume;
+      var bounds=PocketDepthSolid(document,cut,out volume);
+      var revision=revisions[document];
+      var changed=document.Changed;
+      row["linear_bore_operand_restore"]="entered";
+      Record(row);
+      // The CAD can restore consumed operand caches after loading a saved terminal solid.
+      try {cut.RollbackToParents();}
+      finally {cut.CancelRollback();}
+      Block stock;
+      Cylinder seed;
+      var ids=ReadLinearBoreChain(document,cut,edit.Array,out stock,out seed);
+      double restoredVolume;
+      var restored=PocketDepthSolid(document,cut,out restoredVolume);
+      RequireLinearBore(revisions[document]==revision&&document.Changed==changed&&ids.SequenceEqual(edit.OperationIds)&&
+        stock.ObjectId.Equals(edit.Stock.ObjectId)&&seed.ObjectId.Equals(edit.Seed.ObjectId)&&
+        PocketDepthSame(bounds,restored)&&PocketDepthNear(volume,restoredVolume),"RESULT_NOT_RESTORED_AFTER_OPERAND_LOAD");
+      row["linear_bore_operand_restore"]="restored";
+      Record(row);
     }
 
     static int ReadLinearBoreCount(Dictionary<string,object> args,string key) {

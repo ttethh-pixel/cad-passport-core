@@ -35,6 +35,7 @@ from profile_sweep import TOOLS as STRAIGHT_SWEEP_TOOLS, requests_straight_sweep
 from profile_transition import TOOLS as PROFILE_TRANSITION_TOOLS, loft_existing_sections, requests_profile_transition
 from side_blind_bore import TOOLS as SIDE_BORE_TOOLS, drill_side_blind_bore, parse_side_blind_bore
 from open_stock_parts import build_fork, build_housing, parse_fork, parse_housing
+from linear_bore_edit import TOOLS as LINEAR_BORE_TOOLS, edit_linear_bore_array, parse_linear_bore_edit
 from structured_build_plan import (TOOLS as STRUCTURED_PLAN_TOOLS, explicit_parameters,
                                    plan_schema, plan_steps, planned_operations)
 from plate_edit import edit_plate_pocket_and_bore
@@ -1044,6 +1045,14 @@ class ApiAgent:
             if edited:
                 return edited
             if os.environ.get('TFLEX_RESEARCH_MODE') == '1':
+                linear_bore = parse_linear_bore_edit(original_prompt)
+                if linear_bore and LINEAR_BORE_TOOLS <= {tool['name'] for tool in self.mcp.tools}:
+                    summary = edit_linear_bore_array(linear_bore, getattr(self.mcp, 'document', None),
+                                                     self.build_invoker(cancelled, 'linear_bore_array'))
+                    item_id = 'native-'+str(uuid4())
+                    self.messages.append({'role':'assistant','content':summary})
+                    self.emit(event('message_completed',item_id=item_id,text=summary))
+                    return item_id,summary
                 side_bore = parse_side_blind_bore(original_prompt)
                 if side_bore and SIDE_BORE_TOOLS <= {tool['name'] for tool in self.mcp.tools}:
                     summary = drill_side_blind_bore(side_bore, getattr(self.mcp, 'document', None),

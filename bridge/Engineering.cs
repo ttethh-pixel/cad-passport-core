@@ -1137,6 +1137,7 @@ namespace TflexCodexBridge {
         RequireTowerSlotEditSource(d,args);
         MaterializeTowerSlotOperands(d,targetBefore,toolBefore,row);
       }
+      var linearBoreArray=operation=="test_edit_linear_bore_array"?PrepareLinearBoreArrayEdit(d,args,row):null;
       expectedResult=ExpectedResultKind(operation,targetBefore);
       row["expected_result_kind"]=expectedResult;
       targetMeasurement=targetBefore==null?null:measureInput(targetReference,"target");
@@ -1258,7 +1259,6 @@ namespace TflexCodexBridge {
 
       var towerSlot=operation=="test_resize_tower_slot"?PrepareTowerSlotEdit(d,args,row):null;
       var parametricPlate=operation=="test_edit_parametric_plate_width"?PrepareParametricPlateEdit(d,args):null;
-      var linearBoreArray=operation=="test_edit_linear_bore_array"?PrepareLinearBoreArrayEdit(d,args,row):null;
       var sideBore=operation=="drill_side_blind_bore"?PrepareSideBlindBore(d,args,row):null;
       ModelFace nativeThreadFace=null;
       Dictionary<string,object> nativeThreadLimits=null;
