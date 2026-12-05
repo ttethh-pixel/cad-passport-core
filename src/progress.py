@@ -10,6 +10,7 @@ from drawing_layout_review import requested_axial_bushing
 
 LABELS = {
  'tflex_save_drawing_passport':'Сохраняю паспорт чертежа',
+ 'tflex_check_drawing_passport_update':'Проверяю черновик паспорта',
  'tflex_prepare_drawing_passport':'Считываю исходный чертёж',
  'tflex_connect':'Подключаю T-FLEX','tflex_get_context':'Проверяю состояние документа',
  'tflex_find_operations':'Подбираю операции','tflex_describe_operation':'Уточняю параметры операции',

@@ -166,7 +166,11 @@ export class DrawingPassports {
     const record=await json(path.join(directory,revisionFile(selected)));
     return {...record, revisions:versions};
   }
-  async save({drawing_id:id, expected_revision:expected, image_path:imagePath, ...body},ocr) {
+  async checkUpdate(args) {
+    return this.save(args,undefined,{checkOnly:true});
+  }
+  async save({drawing_id:id, expected_revision:expected, image_path:imagePath, ...body},ocr,{checkOnly=false}={}) {
+    if (checkOnly && id === undefined) throw Error('Укажите ID существующего паспорта. Предварительная проверка не создаёт паспорт.');
     let directory, sheet, previous, revision;
     if (id === undefined) {
       if (expected!==undefined || typeof imagePath!=='string' || !path.isAbsolute(imagePath) ||
@@ -208,6 +212,14 @@ export class DrawingPassports {
     }
     const sourceOcr=previous?.ocr??ocr;
     const audit=auditPassport(sheet,body,sourceOcr);
+    if (checkOnly) {
+      const covered=new Set((body.passport.source_requirements??[]).map(item=>item.feature_id));
+      const uncovered=body.features.filter(feature=>!covered.has(feature.id)).map(feature=>feature.id);
+      return {status:'succeeded',drawing_id:id,revision:previous.revision,
+        ready_for_construction:audit.complete_for_listed_features && !audit.issues.length && !uncovered.length,
+        missing:audit.missing,uncertain:audit.uncertain,issues:audit.issues,uncovered_features:uncovered,
+        automatic_review:audit.automatic_review};
+    }
     if (revision===1) await writeFile(path.join(directory,'sheet.json'),JSON.stringify(sheet),{flag:'wx'});
     const record={schema_version:1,drawing_id:id,revision,created_at:new Date().toISOString(),
       source:{name:sheet.name,width:sheet.width,height:sheet.height,

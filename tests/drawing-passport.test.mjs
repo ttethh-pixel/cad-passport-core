@@ -106,7 +106,7 @@ test('a confirmed number cannot contradict the exact OCR label used as evidence'
   assert.equal(audit().issues.length,0);
 });
 
-test('publishes one concurrent revision and retains history across store instances',async()=>{
+test('checks a draft without publishing, then saves one concurrent revision and retains history',async()=>{
   const root=await mkdtemp(path.join(os.tmpdir(),'tflex-passport-test-'));
   const id='00000000-0000-4000-8000-000000000000';
   const store=new DrawingPassports(root);
@@ -118,6 +118,21 @@ test('publishes one concurrent revision and retains history across store instanc
     const original={...body,candidate_ids:['d1','d2']};
     await writeFile(path.join(dir,'revision-1.json'),JSON.stringify({drawing_id:id,revision:1,body:original}));
     const request={drawing_id:id,expected_revision:1,...body,candidate_ids:['d2']};
+    const draft=await store.checkUpdate(request);
+    assert.equal(draft.revision,1);
+    assert.equal(draft.ready_for_construction,false);
+    assert.deepEqual(draft.issues,[{code:'NO_GEOMETRY_VIEW'}]);
+    const frame=[0,0,120,120];
+    const complete={...request,features:[{
+      id:'base',label:'Base',view_ids:['top'],required:['width'],
+      parameters:{width:{status:'confirmed',value:40,source_box:frame,requirement_ids:['width']}},
+    }],passport:{
+      views:[{id:'top',kind:'view',label:'Top',reviewed:true,box:frame}],
+      steps:[{id:'outer',operation:'profile',feature_ids:['base'],check:'extent'}],
+      gaps:[],source_requirements:[{id:'width',feature_id:'base',description:'Width',expected_value:40}],
+    }};
+    assert.equal((await store.checkUpdate(complete)).ready_for_construction,true);
+    assert.deepEqual((await store.get(id)).revisions,[1]);
     const updates=await Promise.allSettled([store.save(request),store.save(request)]);
     assert.equal(updates.filter(result=>result.status==='fulfilled').length,1);
     assert.match(updates.find(result=>result.status==='rejected').reason.message,/revision changed/);
@@ -127,6 +142,7 @@ test('publishes one concurrent revision and retains history across store instanc
     assert.deepEqual((await reopened.get(id)).body.candidate_ids,['d1','d2']);
     assert.deepEqual((await reopened.get(id)).audit.unassigned_candidate_ids,['d1','d2']);
     assert.deepEqual((await reopened.get(id)).source.layout_candidates,layout);
+    await assert.rejects(()=>reopened.checkUpdate(request),/revision changed/);
     await assert.rejects(()=>reopened.save(request),/revision changed\. Current revision is 2; received expected_revision=1/);
   } finally {
     for (const file of ['sheet.json','revision-1.json','revision-2.json']) await rm(path.join(dir,file),{force:true});

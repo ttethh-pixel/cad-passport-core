@@ -362,7 +362,7 @@ class BoundMcp:
                     raise ValueError('Codemode требует ожидаемую ревизию документа.')
                 name='tflex_run'
                 params={**params,'name':name}
-            if name=='tflex_save_drawing_passport':
+            if name in ('tflex_save_drawing_passport','tflex_check_drawing_passport_update'):
                 args={**args,'allow_assumptions':self.drawing_assumptions_allowed}
                 params={**params,'arguments':args}
             cache_key=args.get('id') if name=='tflex_describe_operation' else None

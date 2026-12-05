@@ -265,15 +265,20 @@ const tools=[
 ];
 const drawingReviewSchema=tools.find(item=>item.name==='tflex_review_drawing').inputSchema;
 const passportRef={drawing_id:text,revision:{type:'integer',minimum:1}};
+const passportUpdateProperties={
+  ...drawingReviewSchema.properties,drawing_id:text,expected_revision:passportRef.revision,
+  allow_assumptions:{type:'boolean',description:'Зафиксировано явное разрешение пользователя принять допущения для этой ревизии.'}
+};
 tools.push(
   tool('tflex_match_passport_recipe','Подобрать проверенный рецепт по текущей ревизии паспорта. stepwise_only возвращает параметры поддерживаемой последовательности MCP. Без drawing_id проверяет наличие рецептов.',{drawing_id:text,stepwise_only:{type:'boolean'}}),
   tool('tflex_prepare_drawing_passport','Создать начальную ревизию паспорта с OCR и до трёх исходных фрагментов. Работает без CAD и не зависит от модели.',{
     image_path:text,include_fragments:{type:'boolean',default:true}
   },['image_path'],false),
   tool('tflex_save_drawing_passport','Сохранить ревизию паспорта без CAD. Для первого сохранения укажите image_path. Для обновления передайте drawing_id и expected_revision, сохраняя ранее найденные записи. Вернёт области со штрихами вне разметки.',{
-    ...drawingReviewSchema.properties,image_path:text,drawing_id:text,expected_revision:passportRef.revision,
-    allow_assumptions:{type:'boolean',description:'Зафиксировано явное разрешение пользователя принять допущения для этой ревизии.'}
+    ...passportUpdateProperties,image_path:text,
   },['candidate_ids','features','passport'],false),
+  tool('tflex_check_drawing_passport_update','Проверить предложенное обновление существующего паспорта. Возвращает проблемы и готовность к построению. Не сохраняет редакцию и не меняет CAD.',
+    passportUpdateProperties,['drawing_id','expected_revision','candidate_ids','features','passport']),
   tool('tflex_get_drawing_passport','Прочитать ревизию паспорта. Без revision возвращает последнюю ревизию и список сохранённых ревизий.',passportRef,['drawing_id']),
   tool('tflex_read_drawing_region_ocr','Повторно прочитать спорную надпись в области исходного изображения паспорта. Для одного спорного числа выбери reading=digits и небольшой горизонтальный участок. Возвращает текст, координаты и движок OCR. Результат остаётся кандидатом.',{
     ...passportRef,box:{type:'array',items:{type:'integer',minimum:0},minItems:4,maxItems:4},
@@ -1243,6 +1248,7 @@ async function call(name,a={}){
   if(name==='tflex_drawing_fragment')return drawingFragment(a.image_path,a.box);
   if(name==='tflex_review_drawing')return reviewDrawing(a.candidate_ids,a.features,a.ignored_ids,a.passport);
   if(name==='tflex_save_drawing_passport')return drawingPassports.save(a);
+  if(name==='tflex_check_drawing_passport_update')return drawingPassports.checkUpdate(a);
   if(name==='tflex_match_passport_recipe'){
     if(a.drawing_id!==undefined)return matchPassportRecipe(await drawingPassports.get(a.drawing_id),undefined,
       workflowEnvironment(),{stepwiseOnly:a.stepwise_only===true});
