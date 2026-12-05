@@ -38,6 +38,19 @@ test('checks each offset hole with its own center, diameter, depth and exits, an
   assert.deepEqual(result.features.map(row=>row.checks[0].ref?.face_index),[undefined,0,1,2]);
 });
 
+test('an unexpected planar cap fails an open-end check',async()=>{
+  const cap={surface_type:'PlaneSurface',min_mm:[-4,-6,0],max_mm:[4,-1,0]};
+  const query={...request,required_features:[{feature_id:'window',source:'Through window'}],
+    features:[{feature_id:'window',checks:[{kind:'face_absent',expected:cap}]}]};
+  const inspect=faces=>verifyModelFeatures(query,{...fixture,listFaces:async()=>({status:'succeeded',faces})});
+  assert.equal((await inspect([])).all_checks_passed,false);
+  const outer={...cap,min_mm:whole.min_mm,max_mm:[...whole.max_mm.slice(0,2),0]};
+  assert.equal((await inspect([outer])).all_checks_passed,true);
+  const closed=await inspect([{...cap,ref:{...ref,kind:'face',face_index:2}}]);
+  assert.equal(closed.all_checks_passed,false);
+  assert.equal(closed.features[0].checks[0].status,'unexpected');
+});
+
 test('matching overall bounds cannot cover a missing pocket or a through bore in place of a blind one',async()=>{
   const result=await verifyModelFeatures({...request,features:features.slice(0,3)},
     {...fixture,listFaces:async()=>({status:'succeeded',faces:[bore(-10,6,[0,10],true,0),bore(10,8,[0,10],true,1)]})});

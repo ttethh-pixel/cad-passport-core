@@ -13,6 +13,7 @@ const checkTypes={
   bounds:object(boundsFields,boundsRequired),
   face:object({...boundsFields,surface_type:text,void_side:{type:'integer',enum:[-1,1]},void_axis:{type:'integer',enum:[0,1,2]}},
     [...boundsRequired,'surface_type']),
+  face_absent:object({...boundsFields,surface_type:text},[...boundsRequired,'surface_type']),
   bore_axis:object({
     axis:{type:'string',enum:['X','Y','Z']},center_uv_mm:tuple(number,2),
     diameter_mm:{type:'number',exclusiveMinimum:0},axial_span_mm:tuple(number,2),tolerance_mm:tolerance,
@@ -117,10 +118,11 @@ function compare({kind,expected},measurement,faces,threads,target) {
   if(kind==='thread_z')return compareThread(expected,threads,target,tolerance);
   const bounds=row=>row.bounds_valid!==false&&same(row.min_mm,expected.min_mm,tolerance)&&same(row.max_mm,expected.max_mm,tolerance);
   if (kind==='bounds') return {kind,status:measurement.valid&&bounds(measurement)?'matched':'missing'};
+  if (kind==='face_absent'&&!faces.length) return {kind,status:'unverified',match_count:0};
   const bore=isBoreCheck(kind)?boreExpectation({kind,expected}):null;
   const transverse=bore?transverseAxes(bore.axis):null;
   const matches=faces.filter(row=>{
-    if (kind==='face') return row.surface_type===expected.surface_type&&bounds(row)&&
+    if (kind==='face'||kind==='face_absent') return row.surface_type===expected.surface_type&&bounds(row)&&
       (expected.void_axis===undefined||(row.planar_void_axis===expected.void_axis&&row.planar_void_side===expected.void_side));
     if(kind==='countersink_z')return Number.isInteger(row.ref?.face_index)&&
       validNumbers(row.countersink_axis_origin_mm,3)&&
@@ -139,6 +141,7 @@ function compare({kind,expected},measurement,faces,threads,target) {
       same(row.bore_axial_span_mm,e.span,tolerance)&&
       row.bore_axis_void_below===e.void_below&&row.bore_axis_void_above===e.void_above;
   });
+  if(kind==='face_absent')return {kind,status:matches.length?'unexpected':'matched',match_count:matches.length};
   return {kind,status:matches.length===1?'matched':matches.length?'ambiguous':'missing',
     match_count:matches.length,...(matches.length===1&&{ref:matches[0].ref})};
 }

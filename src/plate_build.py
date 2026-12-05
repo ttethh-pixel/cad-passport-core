@@ -117,6 +117,106 @@ def corner_plate_plan(prompt):
     return steps, checks
 
 
+_CUT_PLATE = re.compile(
+    rf'\s*Из\s+(?:прямоугольной\s+)?плиты\s+(?P<x>{_NUMBER})\s*[×xх]\s*(?P<y>{_NUMBER})'
+    rf'\s*[×xх]\s*(?P<t>{_NUMBER})\s*(?:мм\s*)?с\s+низом\s+Z\s*=\s*(?P<z>{_NUMBER})'
+    rf'(?:\s*[,;]\s*начало\s+контура\s*\(\s*(?P<ox>{_NUMBER})\s*,\s*(?P<oy>{_NUMBER})\s*\))?'
+    r'\s*[,;]?\s*вычти\s+', re.I,
+)
+_CUT = re.compile(
+    rf'(?P<label>(?:глухой\s+)?(?:прямоугольный\s+)?(?:карман|паз)|(?:сквозное\s+)?окно)\s+'
+    rf'{_axis("X", "cut_x")}\s*[,;]\s*{_axis("Y", "cut_y")}\s+'
+    rf'(?:(?:на|глубиной)\s+(?P<depth>{_NUMBER})\s*(?:мм\s*)?сверху|(?P<through>насквозь))', re.I,
+)
+_CUT_SEPARATOR = re.compile(r'\s*(?:[,;]\s*(?:и\s+)?|и\s+)', re.I)
+
+
+@dataclass(frozen=True)
+class RectangularCut:
+    low: tuple[float, float]
+    high: tuple[float, float]
+    floor: float
+    through: bool
+    source: str
+
+
+def parse_rectangular_cut_plate(prompt):
+    text = prompt.replace('−','-')
+    prefix = _CUT_PLATE.match(text)
+    if not prefix:
+        return
+    width,length,thickness,bottom = _numbers(prefix,('x','y','t','z'))
+    x0,y0 = _numbers(prefix,('ox','oy')) if prefix['ox'] is not None else (0,0)
+    low, high = [x0,y0,bottom], [x0+width,y0+length,bottom+thickness]
+    if min(width,length,thickness)<=0 or not all(map(math.isfinite, (*low,*high))):
+        return
+    rest = text[prefix.end():]
+    cuts = []
+    while rest and len(cuts)<12:
+        match = _CUT.match(rest)
+        if not match:
+            return
+        xa,xb,ya,yb = _numbers(match,('cut_x_min','cut_x_max','cut_y_min','cut_y_max'))
+        through = match['through'] is not None
+        label = match['label'].lower()
+        depth = thickness if through else _numbers(match,('depth',))[0]
+        if (not (low[0]<xa<xb<high[0] and low[1]<ya<yb<high[1])
+                or not (through or 0<depth<thickness)
+                or through and 'глухой' in label
+                or not through and label.endswith('окно')):
+            return
+        if any(xa<=prior.high[0] and xb>=prior.low[0] and ya<=prior.high[1] and yb>=prior.low[1] for prior in cuts):
+            return
+        floor = low[2] if through else high[2]-depth
+        cuts.append(RectangularCut((xa,ya),(xb,yb),floor,through,match[0]))
+        rest = rest[match.end():]
+        if re.fullmatch(r'\s*[.!]?\s*(?:Проверь(?:\s+геометрию)?[.!]?)?\s*',rest,re.I):
+            return low,high,cuts
+        separator = _CUT_SEPARATOR.match(rest)
+        if not separator:
+            return
+        rest = rest[separator.end():]
+
+
+def rectangular_cut_checks(low, high, floor, top, *, through=False):
+    x0,y0 = low
+    x1,y1 = high
+    def wall(min_mm,max_mm,axis,side):
+        return {'kind':'face','expected':{'surface_type':'PlaneSurface',
+                'min_mm':min_mm,'max_mm':max_mm,'void_axis':axis,'void_side':side}}
+    checks = [wall([x0,y0,floor],[x0,y1,top],0,1),
+              wall([x1,y0,floor],[x1,y1,top],0,-1),
+              wall([x0,y0,floor],[x1,y0,top],1,1),
+              wall([x0,y1,floor],[x1,y1,top],1,-1)]
+    if through:
+        for height in (floor,top):
+            checks.append({'kind':'face_absent','expected':{
+                'surface_type':'PlaneSurface','min_mm':[*low,height],'max_mm':[*high,height],
+            }})
+    else:
+        checks.append(wall([*low,floor],[*high,floor],2,1))
+    return checks
+
+
+def execute_rectangular_cut_plate(spec, document, invoke):
+    low, high, cuts = spec
+    def construct(mutate,combine):
+        stock = mutate('create_block',block_from_bounds(low,high))
+        for cut in cuts:
+            cutter = mutate('create_block',block_from_bounds(
+                [*cut.low,cut.floor-1 if cut.through else cut.floor],[*cut.high,high[2]+1]))
+            stock = combine('Subtract',stock,cutter)
+
+    checks = [{'feature_id':'stock','checks':[{'kind':'bounds','expected':{'min_mm':low,'max_mm':high}}]}]
+    sources = [{'feature_id':'stock','source':'Габариты и положение плиты.'}]
+    for index,cut in enumerate(cuts,1):
+        feature_id = f'cut_{index}'
+        checks.append({'feature_id':feature_id,'checks':rectangular_cut_checks(
+            cut.low,cut.high,cut.floor,high[2],through=cut.through)})
+        sources.append({'feature_id':feature_id,'source':cut.source})
+    return execute_solid(document,invoke,construct,checks,{'required_features':sources})
+
+
 _FIELDS = {
     'stock_min_mm': (3, 'Нижние границы заготовки X,Y,Z.'),
     'stock_max_mm': (3, 'Верхние границы заготовки X,Y,Z.'),
@@ -243,10 +343,6 @@ def _feature_checks(spec):
     lo, hi = g['stock_min_mm'], g['stock_max_mm']
     top = hi[2]
 
-    def face(min_mm,max_mm,axis,side):
-        return {'kind':'face', 'expected':{'surface_type':'PlaneSurface', 'min_mm':min_mm,
-                 'max_mm':max_mm, 'void_axis':axis, 'void_side':side}}
-
     ids = ('stock','first_through_hole','second_through_hole','blind_pocket')
     checks = [[{'kind':'bounds','expected':{'min_mm':lo,'max_mm':hi}}]]
     for label in ('first','second'):
@@ -258,13 +354,7 @@ def _feature_checks(spec):
                     for name,tests in zip(('base','hole_1','hole_2'),checks)]
     a,b = g['pocket_min_xy_mm'],g['pocket_max_xy_mm']
     floor = g['pocket_floor_z_mm']
-    checks.append([
-        face([*a,floor],[*b,floor],2,1),
-        face([*a,floor],[a[0],b[1],top],0,1),
-        face([b[0],a[1],floor],[*b,top],0,-1),
-        face([*a,floor],[b[0],a[1],top],1,1),
-        face([a[0],b[1],floor],[*b,top],1,-1),
-    ])
+    checks.append(rectangular_cut_checks(a,b,floor,top))
     verify = [{'feature_id':name,'checks':tests} for name,tests in zip(ids,checks)]
     sources = [{'feature_id':name,'source':source} for name,source in zip(ids,spec.sources)]
     return sources, verify

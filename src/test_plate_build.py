@@ -6,7 +6,8 @@ from unittest.mock import Mock, patch
 from uuid import UUID
 
 from backend import ApiAgent
-from plate_build import PLATE_TOOL, corner_plate_plan, parse_plate_prompt
+from plate_build import (PLATE_TOOL, corner_plate_plan, parse_plate_prompt,
+                         parse_rectangular_cut_plate, rectangular_cut_checks)
 
 
 PROMPT = (
@@ -43,6 +44,21 @@ class CornerPlateTests(unittest.TestCase):
         self.assertTrue(all(test['selector']['bounds']['min_mm'][2]==-5 for test in checks[1:]))
         self.assertIsNone(corner_plate_plan(query.replace('X=10…17','X=12…17')))
         self.assertIsNone(corner_plate_plan(query+' Добавь отверстие.'))
+
+
+class RectangularCutPlateTests(unittest.TestCase):
+    def test_explicit_cut_list_uses_stock_coordinates_and_distinguishes_window_from_pocket(self):
+        query = ('Из плиты 40×30×8 с низом Z=-3, начало контура (10,20) вычти '
+                 'карман X=12…20, Y=22…26 глубиной 2 мм сверху и окно X=28…35, Y=34…38 насквозь.')
+        low,high,cuts = parse_rectangular_cut_plate(query)
+        self.assertEqual((low,high),([10,20,-3],[50,50,5]))
+        self.assertEqual([(cut.floor,cut.through) for cut in cuts],[(3,False),(-3,True)])
+        pocket, window = cuts
+        self.assertEqual(rectangular_cut_checks(pocket.low,pocket.high,pocket.floor,5)[-1]['kind'],'face')
+        self.assertEqual([check['kind'] for check in rectangular_cut_checks(
+            window.low,window.high,window.floor,5,through=True)][-2:],['face_absent','face_absent'])
+        self.assertIsNone(parse_rectangular_cut_plate(query.replace('X=28…35, Y=34…38','X=19…35, Y=24…38')))
+        self.assertIsNone(parse_rectangular_cut_plate(query.replace('глубиной 2 мм','глубиной 8 мм')))
 
 
 class PlateMcp:

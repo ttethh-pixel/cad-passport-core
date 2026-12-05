@@ -31,7 +31,7 @@ from structured_build_plan import (TOOLS as STRUCTURED_PLAN_TOOLS, explicit_para
                                    plan_schema, plan_steps, planned_operations)
 from plate_edit import edit_plate_pocket_and_bore
 from plate_build import (PLATE_RETRY, PLATE_SYSTEM, PLATE_TOOL, corner_plate_plan, execute_plate, matches_plate_arguments,
-                         parse_plate_prompt, plate_tool_definition)
+                         execute_rectangular_cut_plate, parse_plate_prompt, parse_rectangular_cut_plate, plate_tool_definition)
 
 ROOT = Path(__file__).resolve().parents[1]
 CHECKED_PLAN_TOOL = 'tflex_execute_checked_plan'
@@ -1047,6 +1047,17 @@ class ApiAgent:
             corner_plate = self.try_corner_plate(original_prompt, cancelled)
             if corner_plate:
                 return corner_plate
+            cuts = parse_rectangular_cut_plate(original_prompt)
+            target = getattr(self.mcp,'document',None)
+            required_cuts = {'tflex_run','tflex_list_documents','tflex_get_context','tflex_verify_model_features'}
+            if (cuts and isinstance(target,dict) and target.get('has_model') is not True
+                    and required_cuts <= {tool['name'] for tool in self.mcp.tools}):
+                execute_rectangular_cut_plate(cuts,lambda:self.mcp.document,self.build_invoker(cancelled,'rectangular_cuts'))
+                item_id = 'native-'+str(uuid4())
+                summary = 'Построил плиту с выемками. T-FLEX подтвердил габариты и стенки каждой выемки, дно глухих выемок и открытые торцы сквозных.'
+                self.messages.append({'role':'assistant','content':summary})
+                self.emit(event('message_completed',item_id=item_id,text=summary))
+                return item_id,summary
             spec = parse_plate_prompt(original_prompt)
             if spec:
                 return self.run_plate(spec,parts,cancelled)
