@@ -379,11 +379,14 @@ class ApiAgent:
             except (urllib.error.URLError,ProviderStreamInterrupted,TimeoutError,ConnectionResetError,
                     http.client.IncompleteRead,http.client.RemoteDisconnected) as error:
                 delay=provider_retry_delay(error,retry)
+                self.emit(event('message_superseded',item_id=item_id))
                 if delay is None:
                     raise
                 if isinstance(error,urllib.error.HTTPError):
                     error.close()
+            except ValueError:
                 self.emit(event('message_superseded',item_id=item_id))
+                raise
             finally:
                 self.emit(event('provider_response',item_id=item_id,completed=completed,
                                 duration_s=time.perf_counter()-started))
@@ -1658,23 +1661,57 @@ def provider_reasoning(message):
 
 
 def require_flash_answer(content, calls, finish_reason):
-    if (finish_reason=='tool_calls' and not calls) or (not calls and not content):
+    if (finish_reason=='tool_calls' and not calls) or (not calls and not (content or '').strip()):
         raise ProviderStreamInterrupted('Ответ API завершился без сообщения или полного вызова инструмента.')
 
 
 def provider_events(response):
-    """Yield complete SSE data frames, including frames split across data lines."""
+    """Yield complete SSE frames with the optional event type."""
     lines = []
+    event_type = ''
     for raw_line in response:
-        line = raw_line.decode('utf-8').rstrip('\r\n')
+        try:
+            line = raw_line.decode('utf-8').rstrip('\r\n')
+        except UnicodeDecodeError as error:
+            raise ProviderStreamInterrupted('API вернул повреждённый текст потока.') from error
         if not line:
-            if lines:
-                yield '\n'.join(lines)
-                lines.clear()
+            if lines or event_type == 'error':
+                yield event_type, '\n'.join(lines)
+            lines.clear()
+            event_type = ''
         elif line.startswith('data:'):
             lines.append(line[5:].removeprefix(' '))
-    if lines:
-        yield '\n'.join(lines)
+        elif line.startswith('event:'):
+            event_type = line[6:].strip()
+    if lines or event_type == 'error':
+        yield event_type, '\n'.join(lines)
+
+
+def provider_choices(data, *, error_event=False):
+    if not isinstance(data, dict):
+        raise ProviderStreamInterrupted('API вернул некорректный ответ.')
+    if error_event or data.get('error') is not None:
+        error = data.get('error') or data
+        codes = {str(error[key]).strip().lower() for key in ('status','code','type')
+                 if error.get(key) is not None} if isinstance(error,dict) else set()
+        transient = {'429','500','502','503','504','timeout','rate_limit','rate_limit_error','rate_limit_exceeded',
+                     'server_error','internal_server_error','overloaded_error','service_unavailable'}
+        if codes & transient or not any(codes):
+            raise ProviderStreamInterrupted('Провайдер прервал ответ. Вызовы инструментов из этого ответа не выполнены.')
+        raise ValueError('Провайдер отклонил запрос. Проверьте подключение и выбранную модель.')
+    choices = data.get('choices', [])
+    if not isinstance(choices,list) or any(not isinstance(choice,dict) for choice in choices):
+        raise ProviderStreamInterrupted('API вернул некорректный список вариантов ответа.')
+    return choices
+
+
+def validate_finish_reason(reason):
+    if reason in ('length','content_filter'):
+        raise rejected_completion(reason)
+    if reason == 'error':
+        raise ProviderStreamInterrupted('Провайдер прервал ответ. Вызовы инструментов из этого ответа не выполнены.')
+    if reason not in (None,'','stop','tool_calls'):
+        raise ValueError('Провайдер завершил ответ в неподдерживаемом режиме. Вызовы инструментов не выполнены.')
 
 
 def validate_provider_calls(calls):
@@ -1710,14 +1747,18 @@ def validate_provider_calls(calls):
 def api_response(response, emit, item_id, *, preserve_reasoning=False):
     from progress import event
     if 'text/event-stream' not in response.headers.get('Content-Type',''):
-        data=json.load(response)
-        choices=data['choices']
+        try:
+            data=json.load(response)
+        except (ValueError,UnicodeError) as error:
+            raise ProviderStreamInterrupted('API вернул незавершённый JSON-ответ.') from error
+        choices=provider_choices(data)
         if len(choices)!=1:
             raise ValueError('API вернул неожидаемое число вариантов ответа. Вызовы инструментов не выполнены.')
         choice=choices[0]
-        if choice.get('finish_reason') in ('length','content_filter'):
-            raise rejected_completion(choice['finish_reason'])
-        message = choice['message']
+        validate_finish_reason(choice.get('finish_reason'))
+        message = choice.get('message')
+        if not isinstance(message,dict) or message.get('content') is not None and not isinstance(message['content'],str):
+            raise ProviderStreamInterrupted('API вернул некорректное сообщение.')
         validate_provider_calls(message.get('tool_calls'))
         if preserve_reasoning:
             require_flash_answer(message.get('content'),message.get('tool_calls'),choice.get('finish_reason'))
@@ -1726,31 +1767,36 @@ def api_response(response, emit, item_id, *, preserve_reasoning=False):
     reasoning=[]
     reasoning_field = None
     finished = False
-    rejected_reason = None
     finish_reason = None
     choice_index = None
-    for raw in provider_events(response):
-        if raw.strip()=='[DONE]':
+    for event_type,raw in provider_events(response):
+        error_event = event_type=='error'
+        if raw.strip()=='[DONE]' and not error_event:
             finished = True
             break
         try:
-            data=json.loads(raw)
+            data=json.loads(raw) if raw else {}
         except ValueError as error:
             raise ProviderStreamInterrupted('API вернул незавершённый кадр потока.') from error
+        choices=provider_choices(data,error_event=error_event)
         if data.get('usage'):usage=data['usage']
-        for choice in data.get('choices',[]):
+        for choice in choices:
             index=choice.get('index',0)
             if choice_index is not None and choice_index!=index:
                 raise ValueError('API вернул неожидаемое число вариантов ответа. Вызовы инструментов не выполнены.')
             choice_index=index
             reason = choice.get('finish_reason')
+            validate_finish_reason(reason)
+            delta=choice.get('delta')
+            if delta is None:
+                delta={}
+            if not isinstance(delta,dict) or delta.get('content') is not None and not isinstance(delta['content'],str):
+                raise ProviderStreamInterrupted('API вернул некорректный кадр сообщения.')
+            if finished and any(delta.get(key) for key in ('content','tool_calls','reasoning','reasoning_content')):
+                raise ProviderStreamInterrupted('API прислал данные после окончания сообщения.')
             if reason:
                 finish_reason = reason
-            finished |= reason in ('stop', 'tool_calls')
-            if reason in ('length','content_filter'):rejected_reason=reason
-            delta=choice.get('delta') or {}
-            if not isinstance(delta,dict):
-                raise ProviderStreamInterrupted('API вернул некорректный кадр сообщения.')
+                finished = True
             if preserve_reasoning:
                 field,value = provider_reasoning(delta)
                 if field:
@@ -1776,8 +1822,6 @@ def api_response(response, emit, item_id, *, preserve_reasoning=False):
                 entry['id'] += identifier or ''
                 entry['function']['name'] += name or ''
                 entry['function']['arguments'] += arguments or ''
-    if rejected_reason:
-        raise rejected_completion(rejected_reason)
     if not finished:
         raise ProviderStreamInterrupted('Ответ API оборвался. Вызовы инструментов из этого ответа не выполнены.')
     message={'role':'assistant','content':''.join(content) or None}

@@ -57,6 +57,48 @@ class ApiProfileTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'оборвался'):
             api_response(response, Mock(), 'api-1')
 
+    def test_stream_error_invalidates_a_complete_looking_tool_call(self):
+        call = {'index':0,'id':'rejected','function':{'name':'tflex_run','arguments':'{}'}}
+        chunk = {'choices':[{'delta':{'tool_calls':[call]},'finish_reason':'tool_calls'}]}
+        for error in ('event: error\ndata: {"status": 503}\n\n',
+                      'data: {"error":{"code":"overloaded_error"}}\n\n',
+                      'data: {"choices":[{"finish_reason":"error"}]}\n\n'):
+            with self.subTest(error=error):
+                response = io.BytesIO(('data: '+json.dumps(chunk)+'\n\n'+error+'data: [DONE]\n\n').encode())
+                response.headers = {'Content-Type':'text/event-stream'}
+                with self.assertRaisesRegex(ValueError,'Провайдер прервал ответ'):
+                    api_response(response,Mock(),'api-1',preserve_reasoning=True)
+
+    def test_transient_stream_error_retries_provider_without_dispatching_any_call(self):
+        mcp = Mock(tools=[{'name':'tflex_run','inputSchema':{'type':'object'},
+                           'annotations':{'readOnlyHint':False}}],
+                   application_id='fixture', mode_instructions='')
+        emit = Mock()
+        cancellation = Mock()
+        cancellation.is_set.return_value = False
+        cancellation.wait.return_value = False
+        agent = ApiAgent({'model':'Shokin','url':'https://example.com/v1'},Mock(),Mock(),mcp=mcp,emit=emit)
+        chunk = {'choices':[{'delta':{'content':'Готово','tool_calls':[{'index':0,'id':'unsafe',
+            'function':{'name':'tflex_run','arguments':'{}'}}]}}]}
+        data = 'data: '+json.dumps(chunk)+'\n\nevent: error\ndata: {"status":503}\n\ndata: [DONE]\n\n'
+        response = io.BytesIO(data.encode())
+        response.headers = {'Content-Type':'text/event-stream'}
+        with patch('backend.urllib.request.urlopen',side_effect=[
+            response,reply({'role':'assistant','content':'[УТОЧНЕНИЕ] Какой размер?'})
+        ]) as provider:
+            _,message = agent.run('Построй модель',[],cancellation,require_execution=True)
+        self.assertEqual(provider.call_count,2)
+        self.assertIn('Какой размер',message)
+        self.assertIn('message_superseded',[event.args[0]['type'] for event in emit.call_args_list])
+        mcp.call.assert_not_called()
+
+    def test_non_stream_error_is_reported_without_echoing_provider_payload(self):
+        response = io.BytesIO(b'{"error":{"type":"authentication_error","message":"private-provider-details"}}')
+        response.headers = {'Content-Type':'application/json'}
+        with self.assertRaisesRegex(ValueError,'Проверьте подключение') as caught:
+            api_response(response,Mock(),'api-1')
+        self.assertNotIn('private-provider-details',str(caught.exception))
+
     def test_completed_stream_accepts_finish_reason_without_done_marker(self):
         chunk = {'choices': [{'delta': {'content': 'Готово'}, 'finish_reason': 'stop'}]}
         response = io.BytesIO(('data: '+json.dumps(chunk)+'\n\n').encode())
