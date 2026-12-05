@@ -36,6 +36,7 @@ from profile_transition import TOOLS as PROFILE_TRANSITION_TOOLS, loft_existing_
 from side_blind_bore import TOOLS as SIDE_BORE_TOOLS, drill_side_blind_bore, parse_side_blind_bore
 from open_stock_parts import build_fork, build_housing, parse_fork, parse_housing
 from linear_bore_edit import TOOLS as LINEAR_BORE_TOOLS, edit_linear_bore_array, parse_linear_bore_edit
+from cylinder_height_edit import TOOLS as CYLINDER_HEIGHT_TOOLS, change_cylinder_height, parse_cylinder_height
 from structured_build_plan import (TOOLS as STRUCTURED_PLAN_TOOLS, explicit_parameters,
                                    plan_schema, plan_steps, planned_operations)
 from plate_edit import edit_plate_pocket_and_bore
@@ -1045,6 +1046,14 @@ class ApiAgent:
             if edited:
                 return edited
             if os.environ.get('TFLEX_RESEARCH_MODE') == '1':
+                cylinder_height = parse_cylinder_height(original_prompt)
+                if cylinder_height and CYLINDER_HEIGHT_TOOLS <= {tool['name'] for tool in self.mcp.tools}:
+                    summary = change_cylinder_height(cylinder_height, getattr(self.mcp, 'document', None),
+                                                     self.build_invoker(cancelled, 'cylinder_height'))
+                    item_id = 'native-'+str(uuid4())
+                    self.messages.append({'role':'assistant','content':summary})
+                    self.emit(event('message_completed',item_id=item_id,text=summary))
+                    return item_id,summary
                 linear_bore = parse_linear_bore_edit(original_prompt)
                 if linear_bore and LINEAR_BORE_TOOLS <= {tool['name'] for tool in self.mcp.tools}:
                     summary = edit_linear_bore_array(linear_bore, getattr(self.mcp, 'document', None),

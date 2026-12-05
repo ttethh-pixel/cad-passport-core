@@ -3421,11 +3421,17 @@ namespace TflexCodexBridge {
         if(!ownedDocuments.TryGetValue(d,out creator)||creator!=owner)throw new InvalidOperationException("TEST_DOCUMENT_NOT_OWNED");
         var cylinder=Resolve(Obj(a,"target_ref")) as Cylinder;
         if(cylinder==null||!cylinder.TopLevel)throw new ArgumentException("A top-level cylinder reference is required");
-        cylinder.Diameter=Positive(a,"diameter_mm");
+        var diameter=Positive(a,"diameter_mm");
+        bool changeDiameter=Math.Abs(cylinder.Diameter.Value-diameter)>1e-9;
+        if(changeDiameter&&cylinder.Diameter.Variable!=null)throw new ArgumentException("Driven cylinder diameter cannot be replaced");
+        double? height=null;
         if(a.ContainsKey("height_mm")){
           if(!cylinder.Symmetry)throw new ArgumentException("Symmetric cylinder required for height change");
-          cylinder.Height=Positive(a,"height_mm")/2;
+          if(cylinder.Height.Variable!=null)throw new ArgumentException("Driven cylinder height cannot be replaced");
+          height=Positive(a,"height_mm")/2;
         }
+        if(changeDiameter)cylinder.Diameter=diameter;
+        if(height.HasValue)cylinder.Height=height.Value;
         return cylinder;
       }
       if(id=="linear_array") {
