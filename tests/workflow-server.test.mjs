@@ -105,6 +105,29 @@ test('missing CAD mass properties reject a later numeric or native metric step b
   }
 });
 
+test('a direct operation skips mutation when the attached CAD lacks required mass properties', async t => {
+  const f=await fixture(t,[block('first')],{
+    versions:{native_mass_properties:false,mass_properties_required_operations:['create_cylinder']},
+  });
+  const requests=[
+    {id:'create_block',args:{x_mm:5,y_mm:5,z_mm:5,expected:{volume_mm3:125}}},
+    {id:'create_cylinder',args:{diameter_mm:5,height_mm:5}},
+  ];
+  for(const tool of requests){
+    const result=await f.c.request('tools/call',{name:'tflex_run',
+      arguments:{...f.request,...tool,operation_id:randomUUID()}});
+    const data=payload(result);
+    assert.equal(result.isError,true);
+    assert.equal(data.error.code,'CAD_API_MASS_PROPERTIES_UNAVAILABLE');
+    assert.equal(data.mutation_started,false);
+  }
+  assert.equal(f.state.mutations.length,0);
+  const built=await f.c.tool('tflex_run',{...f.request,id:'create_block',
+    args:{x_mm:5,y_mm:5,z_mm:5,expected:{body_count:1,size_mm:[5,5,5]}}});
+  assert.equal(built.status,'succeeded');
+  assert.equal(f.state.revision,1);
+});
+
 test('a workflow using only dimensions can run without native mass properties',async t=>{
   const f=await fixture(t,[block('first'),block('second')],{versions:{native_mass_properties:false}});
   assert.equal((await f.c.tool('tflex_run',f.request)).status,'succeeded');

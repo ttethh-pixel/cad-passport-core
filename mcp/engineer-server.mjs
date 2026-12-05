@@ -420,6 +420,12 @@ function workflowEnvironment() {
   };
 }
 
+function requiresUnavailableMassProperties(id, args) {
+  return connection?.nativeMassProperties===false&&
+    (connection.massPropertyOperations.has(id)||
+      ['volume_mm3','volume_delta_mm3','area_mm2'].some(key=>Object.hasOwn(args.expected||{},key)));
+}
+
 async function workflowRun(a){
   if(!uuid.test(a.operation_id||''))throw Error('operation_id must be UUID v4');
   if(a.resume_from!==undefined&&(!uuid.test(a.resume_from)||a.resume_from===a.operation_id))
@@ -431,14 +437,11 @@ async function workflowRun(a){
   const previous=records.get(a.operation_id);
   if(previous){if(previous.request_hash!==hash)throw Error('IDEMPOTENCY_CONFLICT');return status(a.operation_id);}
   if(unknown.size)throw Error('OUTCOME_UNKNOWN: reconcile before workflow');
-  if(connection?.nativeMassProperties===false){
-    const unsupported=workflow.steps.find(step=>connection.massPropertyOperations.has(step.id)||
-      ['volume_mm3','volume_delta_mm3','area_mm2'].some(key=>Object.hasOwn(step.args.expected||{},key)));
-    if(unsupported)return {status:'failed',mutation_started:false,error:{
-      code:'CAD_API_MASS_PROPERTIES_UNAVAILABLE',
-      message:'CAD_API_MASS_PROPERTIES_UNAVAILABLE: шаг '+unsupported.key+
-        ' требует точного объёма или площади. Операции рецепта не запускались.'}};
-  }
+  const unsupported=workflow.steps.find(step=>requiresUnavailableMassProperties(step.id,step.args));
+  if(unsupported)return {status:'failed',mutation_started:false,error:{
+    code:'CAD_API_MASS_PROPERTIES_UNAVAILABLE',
+    message:'CAD_API_MASS_PROPERTIES_UNAVAILABLE: шаг '+unsupported.key+
+      ' требует точного объёма или площади. Операции рецепта не запускались.'}};
   const requiresPassport=Object.values(passportRecipes).some(recipe=>'recipe:'+recipe.name===a.id);
   if(requiresPassport&&!a.passport_source)throw Error('PASSPORT_SOURCE_REQUIRED');
   if(a.passport_source){
@@ -665,6 +668,10 @@ async function run(args,{verifiedSectionChamfer=false}={}){
   if(previous){if(previous.request_hash!==hash)throw Error('IDEMPOTENCY_CONFLICT');if(['running','outcome_unknown'].includes(previous.status))return status(args.operation_id);return previous;}
   if(unknown.size)throw Error('OUTCOME_UNKNOWN: reconcile earlier operations before another mutation');
   if(!['create_document','open_document'].includes(args.id)&&(!args.document_id||!Number.isInteger(args.expected_revision)))throw Error('document_id and expected_revision required');
+  if(requiresUnavailableMassProperties(args.id,values))return {status:'failed',mutation_started:false,error:{
+    code:'CAD_API_MASS_PROPERTIES_UNAVAILABLE',
+    message:'CAD_API_MASS_PROPERTIES_UNAVAILABLE: операция '+args.id+
+      ' требует точного объёма или площади. Документ не изменялся.'}};
   if(createsDrawing){
     if(!connection)throw Error('NOT_CONNECTED');
     if(!testWithoutFrame&&values.frame_template_path===undefined)
