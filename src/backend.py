@@ -29,6 +29,7 @@ from stepped_bushing import build_flange_pattern, build_stepped_bushing, parse_f
 from sheet_development import sheet_development
 from native_thread import TOOLS as NATIVE_THREAD_TOOLS, explicit_native_thread, apply_native_blind_thread
 from machined_plate import execute_machined_plate, parse_machined_plate
+from parametric_plate_edit import TOOLS as PARAMETRIC_PLATE_TOOLS, change_parametric_width, parse_parametric_plate_edit
 from structured_build_plan import (TOOLS as STRUCTURED_PLAN_TOOLS, explicit_parameters,
                                    plan_schema, plan_steps, planned_operations)
 from plate_edit import edit_plate_pocket_and_bore
@@ -1062,6 +1063,24 @@ class ApiAgent:
                         nominal,pitch,length,*_ = thread
                         summary = f'T-FLEX подтвердил внутреннюю резьбу M{nominal:g} × {pitch:g} длиной {length:g} мм на заданной глухой стенке.'
                     item_id = 'native-'+str(uuid4())
+                    self.messages.append({'role':'assistant','content':summary})
+                    self.emit(event('message_completed',item_id=item_id,text=summary))
+                    return item_id,summary
+                width_edit = parse_parametric_plate_edit(original_prompt)
+                if width_edit and PARAMETRIC_PLATE_TOOLS <= {tool['name'] for tool in self.mcp.tools}:
+                    target = getattr(self.mcp,'document',None)
+                    if not target:
+                        raise RuntimeError('Закрепите тестовую параметрическую плиту для правки ширины.')
+                    connection = getattr(self.mcp,'connection',None)
+                    if isinstance(connection,dict):
+                        capabilities = connection.get('structuredContent') or {}
+                        if not capabilities.get('parametric_plate_candidate'):
+                            raise RuntimeError('Подключённый мост не поддерживает правку параметрической плиты.')
+                    offset = change_parametric_width(width_edit,target,
+                        self.build_invoker(cancelled,'parametric_plate_width'))
+                    item_id = 'native-'+str(uuid4())
+                    summary = (f'Изменил ширину плиты до {width_edit[1]:g} мм. '
+                               f'Подтверждены исходный эскиз, формула и отступ отверстия {offset:g} мм от правого торца.')
                     self.messages.append({'role':'assistant','content':summary})
                     self.emit(event('message_completed',item_id=item_id,text=summary))
                     return item_id,summary

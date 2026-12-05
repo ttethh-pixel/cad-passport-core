@@ -925,6 +925,7 @@ namespace TflexCodexBridge {
     static readonly string[] MassPropertyOperations=SheetDevelopmentOperations.Concat(new[]{
       "create_helical_sweep","test_resize_through_bore","test_edit_threaded_bore_depth",
       "test_resize_pocket_depth","test_resize_tower_slot","test_move_plate_bore","test_edit_linear_bore_array",
+      "test_edit_parametric_plate_width",
       "test_regenerate_plate_for_bore_move","drill_side_blind_bore","scale_drawing_view",
       "adjust_drawing_outer_diameter","reflow_scaled_drawing"
     }).ToArray();
