@@ -748,6 +748,36 @@ class CompactToolsTests(unittest.TestCase):
         self.assertIn('tflex_describe_operation с параметром id', correction['content'])
         mcp.call.assert_called_once()
 
+    def test_qwen_stops_after_reading_unchanged_context_four_times(self):
+        name = 'tflex_get_context'
+        tool = {'name':name,'inputSchema':{'type':'object'},'annotations':{'readOnlyHint':True}}
+        doc = {'document_id':'fixture','revision':4}
+        result = {'structuredContent':{'status':'succeeded','document':doc,'operations':[]}}
+        mcp = Mock(tools=[tool],document=doc,application_id='fixture',mode_instructions='')
+        mcp.call.return_value = result
+        emit = Mock()
+        agent = ApiAgent({'url':'https://example.com/v1','model':'Shokin'},Mock(),Mock(),mcp=mcp,emit=emit)
+        responses = [reply({'role':'assistant','tool_calls':[{'id':f'read-{i}','function':{
+                          'name':name,'arguments':'{}'}}]}) for i in range(4)]
+        with patch('backend.urllib.request.urlopen', side_effect=responses) as provider:
+            with self.assertRaisesRegex(RuntimeError,'чтение без новых данных'):
+                agent.run('Прочитай состояние открытой детали.',[],threading.Event())
+        correction = json.loads(provider.call_args_list[3].args[0].data)['messages'][-1]
+        self.assertEqual(correction['tool_call_id'],'read-2')
+        self.assertEqual(json.loads(correction['content'])['status'],'unchanged')
+        self.assertEqual(mcp.call.call_count,4)
+        self.assertTrue(any(call.args[0]['type']=='model_read_repeated' for call in emit.call_args_list))
+
+    def test_stable_read_counter_restarts_when_revision_or_data_changes(self):
+        from backend import stable_read_count
+
+        history = {}
+        doc = {'document_id':'fixture','revision':4}
+        for expected in range(1,4):
+            self.assertEqual(stable_read_count(history,'tflex_measure',{},doc,'one body'),expected)
+        self.assertEqual(stable_read_count(history,'tflex_measure',{},doc,'new observation'),1)
+        self.assertEqual(stable_read_count(history,'tflex_measure',{},dict(doc,revision=5),'one body'),1)
+
     def test_qwen_must_use_a_real_uuid_for_operation_status(self):
         name = 'tflex_operation_status'
         schema = {'type':'object','required':['operation_id'],

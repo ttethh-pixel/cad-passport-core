@@ -1,5 +1,6 @@
 import base64
 import ctypes
+import hashlib
 import http.client
 import json
 import math
@@ -198,6 +199,23 @@ SYSTEM += ("\nСначала попробуй вывести недостающ�
            "add_section_linear_dimension и add_section_between_dimension. Проверяй значения, связи и расположение на листе. "
            "После последней операции построения измерь существенные размеры через tflex_measure. "
            "Сохраняй модель по просьбе пользователя. После выполнения задания дай итог без вопроса.")
+
+STABLE_READ_TOOLS = {
+    'tflex_get_context','tflex_measure','tflex_list_faces','tflex_list_edges',
+    'tflex_find_operations','tflex_describe_operation','tflex_describe_operations',
+    'tflex_find_build_routes','tflex_find_recipe_stages','tflex_describe_recipe',
+}
+
+
+def stable_read_count(history, name, args, document, text):
+    pin = confirmed_document({'document':document})
+    signature = (pin,name,json.dumps(args,sort_keys=True,separators=(',',':')))
+    digest = hashlib.sha256(text.encode()).digest()
+    previous,count = history.get(signature,(None,0))
+    count = count+1 if previous==digest else 1
+    history[signature] = digest,count
+    return count
+
 
 def compact_mutation_result(data):
     # Full rollback snapshots and ownership are retained by the bound MCP journal.
@@ -1449,6 +1467,7 @@ class ApiAgent:
         retried_unknown_tool = False
         invalid_arguments = 0
         retried_text_tool = False
+        stable_reads = {}
         for _ in range(80):
             if invalid_arguments >= 3:
                 raise ValueError("Модель трижды передала неполные или неверные аргументы JSON. Уточните следующую операцию.")
@@ -1587,6 +1606,7 @@ class ApiAgent:
                 self.emit(event('message_completed',item_id=item_id,text=content))
             if not calls:return item_id,content
             mutation_blocked = self.compact_tools and any(call['function']['name'] not in offered for call in calls)
+            exhausted_reads = 0
             cad_write_sent = False
             visual_messages = []
             pending_cad_error = None
@@ -1789,6 +1809,17 @@ class ApiAgent:
                                         published_operations=published_operations)
                     structured=result.get('structuredContent') or {}
                     ok=not result.get('isError') and structured.get('status','succeeded')=='succeeded'
+                    if self.compact_tools and readonly and ok and name in STABLE_READ_TOOLS:
+                        count = stable_read_count(stable_reads,name,args,getattr(self.mcp,'document',None),text)
+                        if count>=3:
+                            hint = ('Повторное чтение вернуло те же данные. Используй этот результат для следующего '
+                                    'шага задачи или завершай задачу с подтверждённым результатом.')
+                            self.emit(event('model_read_repeated',tool=name,operation_id=call['id'],count=count))
+                            text = json.dumps({'status':'unchanged','message':hint,'last_result':json.loads(text)
+                                               if 'structuredContent' in result else text},ensure_ascii=False,
+                                              separators=(',',':'))
+                            if count>=4:
+                                exhausted_reads += 1
                     build_observed |= build_write and ok and structured.get('status')=='succeeded'
                     if (name=='tflex_check_build_plan' and self.compact_tools and ok
                             and 'tflex_next_build_step' in base_tools and run_tool):
@@ -1892,6 +1923,8 @@ class ApiAgent:
             self.messages.extend(visual_messages)
             if pending_cad_error:
                 raise BuildStepOutcomeUnknown(pending_cad_error)
+            if exhausted_reads==len(calls):
+                raise RuntimeError('Модель повторила чтение без новых данных. Посмотрите последнее подтверждённое состояние в подробностях и продолжите с нужного шага.')
             retried_unknown_tool = unknown_in_response
         raise RuntimeError('Достигнут предел 80 циклов. Продолжите новым сообщением.')
 
