@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {compileDrawingAnnotations,prepareDrawingBatch,prepareChannelJunction} from '../mcp/drawing-batch.mjs';
+import {compileDrawingAnnotations,prepareDrawingBatch,prepareAxialBushingDrawing,prepareChannelJunction} from '../mcp/drawing-batch.mjs';
 import {validateOperation} from '../mcp/catalog.mjs';
 
 const measure={valid:true,body_count:1,size_mm:[40,30,12],volume_mm3:13800};
@@ -37,6 +37,33 @@ test('batch checks the nominal sheet and reserves captions and the title block b
   assert.equal(smaller.creation.view_scale,0.5);
   assert.equal(smaller.creation.frame_fields.scale,'1:2');
   assert.doesNotThrow(()=>validateOperation('create_flange_drawing',smaller.creation));
+});
+
+test('an axial bushing requires confirmed through geometry and uses native view roles',()=>{
+  const measurement={valid:true,body_count:1,size_mm:[40,40,20],min_mm:[-20,-20,-10],
+    max_mm:[20,20,10],volume_mm3:6000*Math.PI};
+  const plan=prepareDrawingBatch(measurement);
+  const cylindrical=diameter=>({surface_type:'CylinderSurface',cylinder_axis:[0,0,1],
+    cylinder_axis_origin_mm:[0,0,0],cylinder_diameter_mm:diameter,min_mm:[0,0,-10],max_mm:[0,0,10]});
+  plan.faces=[cylindrical(40),{...cylindrical(20),bore_axis_void_below:true,bore_axis_void_above:true},
+    ...[-10,10].map(z=>({surface_type:'PlaneSurface',min_mm:[0,0,z],max_mm:[0,0,z]}))];
+  const requested={outer_diameter_mm:40,inner_diameter_mm:20,height_mm:20};
+  assert.equal(prepareAxialBushingDrawing(plan,measurement,{...requested,inner_diameter_mm:24}),null);
+  const checked=prepareAxialBushingDrawing(plan,measurement,requested);
+  assert.ok(checked);
+  assert.equal(checked.creation.additional_section,undefined);
+  const layout={views:[
+    {name:'Projection 1',role:'end_view',contours:[20,40].map(diameter=>({
+      from_model_operation:true,circle_in_projection_page_mm:{center_mm:[0,0],diameter_mm:diameter},
+    }))},
+    {name:'Projection 2',role:'section',contours:[edge([-10,20],[10,20])]},
+  ]};
+  const compiled=compileDrawingAnnotations(layout,checked);
+  assert.deepEqual(compiled.steps.map(step=>step.args.view),['Projection 1','Projection 1','Projection 2']);
+  assert.deepEqual(compiled.steps.map(step=>step.id),
+    ['add_end_diameter_dimension','add_end_diameter_dimension','add_section_linear_dimension']);
+  plan.faces[1].bore_axis_void_below=false;
+  assert.equal(prepareAxialBushingDrawing(plan,measurement,requested),null);
 });
 
 test('scaled contours retain model dimensions and project only presentation offsets',()=>{

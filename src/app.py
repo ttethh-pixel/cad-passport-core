@@ -12,7 +12,8 @@ from pathlib import Path
 from PIL import ImageGrab
 from task_journal import TaskJournal, summarize
 from journal_ui import show_journals
-from drawing_layout_review import assess_layout, describe_layout, read_layout, unavailable
+from drawing_layout_review import (assess_layout, describe_layout, read_layout,
+                                   requested_axial_bushing, unavailable)
 from backend import ApiAgent, DATA, ROOT, check_api_connection, secret
 from bound_mcp import BoundMcp, TargetProcess, checked, payload, CODEMODE_DRAWING
 from codex_session import CodexSession
@@ -895,14 +896,19 @@ class App(tk.Tk):
                 r'\s*(?:сделай|создай|построй)\s+черт[её]ж\s+по\s+(?:открытой\s+)?модели'
                 r'(?:\s+на\s+(?:листе\s+)?[аa]([34]))?'
                 r'(?:\s+в\s+масштабе\s+(1\s*:\s*[12]|2\s*:\s*1))?[.!]?\s*',task.prompt,re.I)
+            axial_bushing = requested_axial_bushing(task.prompt)
             if (source and not images and review!='Подробно' and not self.settings.get('confirm_mutations') and
-                self.settings['mcp_mode']=='Codemode' and drawing_command):
-                format_number,scale_text=drawing_command.groups()
-                scale=None
-                if scale_text:
-                    numerator,denominator=map(int,scale_text.split(':'))
-                    scale=numerator/denominator
-                if self.try_drawing_batch(source,metrics,publish,'A'+format_number if format_number else None,scale):
+                self.settings['mcp_mode']=='Codemode' and (drawing_command or axial_bushing)):
+                sheet_format,scale,bushing = None,None,None
+                if axial_bushing:
+                    sheet_format,bushing = axial_bushing
+                else:
+                    format_number,scale_text=drawing_command.groups()
+                    sheet_format = 'A'+format_number if format_number else None
+                    if scale_text:
+                        numerator,denominator=map(int,scale_text.split(':'))
+                        scale=numerator/denominator
+                if self.try_drawing_batch(source,metrics,publish,sheet_format,scale,axial_bushing=bushing):
                     publish('task_completed',interrupted=self.cancelled.is_set(),metrics=metrics)
                     return
             staged_passport=bool(new_document and images and not task.requests_drawing())
@@ -1070,12 +1076,13 @@ class App(tk.Tk):
                 text=f'Обновлён существующий лист. Сохранены виды ({len(views(after))}) и нативные привязки размеров ({bound}).'+note)
         return True
 
-    def try_drawing_batch(self,source,metrics,publish,sheet_format=None,view_scale=None):
+    def try_drawing_batch(self,source,metrics,publish,sheet_format=None,view_scale=None,*,axial_bushing=None):
         if not any(tool['name']==CODEMODE_DRAWING for tool in self.mcp.tools):return False
         operation_id=str(uuid.uuid4())
         request={'operation_id':operation_id,'document_id':source['document_id'],'expected_revision':source['revision']}
         if sheet_format:request['sheet_format']=sheet_format
         if view_scale is not None:request['view_scale']=view_scale
+        if axial_bushing:request['axial_bushing']=axial_bushing
         technical={'tool':CODEMODE_DRAWING,'arguments':request}
         label='Пакетное оформление чертежа'
         publish('stage_started',operation_id=operation_id,text=label,technical=technical)
@@ -1085,7 +1092,15 @@ class App(tk.Tk):
         publish('stage_completed',operation_id=operation_id,text=label,success=status=='succeeded',
             technical={**technical,'status':'deferred' if status=='not_applicable' else status,'error':error,
                        'verification_ms':result.get('timings_ms',{}).get('verification')})
-        if status=='not_applicable':return False
+        if status=='not_applicable':
+            if axial_bushing:
+                reason = result.get('reason')
+                if reason=='axial_bushing_geometry_not_verified':
+                    raise RuntimeError('Открытая модель не совпала с указанными размерами втулки или геометрией сквозного канала.')
+                if reason=='drawing_absence_not_verified':
+                    raise RuntimeError('В документе уже есть лист или мост не подтвердил возможность создать новый.')
+                raise RuntimeError('Мост не смог подготовить для втулки лист с осевым разрезом. Проверьте модель и версию моста.')
+            return False
         metrics['drawing_batch_ms']=result.get('timings_ms',{})
         metrics['drawing_batch_operations']=len(result.get('results',[]))
         if status!='succeeded':

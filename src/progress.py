@@ -6,6 +6,7 @@ import uuid
 from dataclasses import dataclass, field
 
 from recovery import recovery
+from drawing_layout_review import requested_axial_bushing
 
 LABELS = {
  'tflex_save_drawing_passport':'Сохраняю паспорт чертежа',
@@ -145,6 +146,8 @@ class Task:
             r'скруглени\w*|фаск\w*|ступен\w*|эскиз\w*|массив\w*)\b',request))
 
     def requests_drawing(self):
+        if requested_axial_bushing(self.prompt):
+            return True
         if self.updates_existing_drawing():
             return self.edits_drawing()
         if self.edits_drawing():return True
@@ -200,7 +203,7 @@ class Task:
                                   r'отверсти|паз|файл|3d|cad)\w*\b',subjects,re.I))
         cad_clauses=[clause for clause in clauses if concerns_cad(clause)]
         if any(re.search(r'\b'+cad_verbs+r'\b',clause,re.I) or Task._model_edit_request(clause.lower())
-               or Task._drawing_update_request(clause) for clause in cad_clauses):
+               or Task._drawing_update_request(clause) for clause in cad_clauses) or requested_axial_bushing(prompt):
             plan.update(('build','verify'))
         if any(re.search(r'провер|измер|\bmeasure\b|\bverify\b',clause,re.I) for clause in cad_clauses):
             plan.add('verify')

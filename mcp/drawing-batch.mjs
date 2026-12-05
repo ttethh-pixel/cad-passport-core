@@ -40,6 +40,27 @@ export function prepareDrawingBatch(measurement,{sheetFormat='A3',viewScale=1}={
   return null;
 }
 
+export function prepareAxialBushingDrawing(plan,measurement,requested){
+  const {outer_diameter_mm:outer,inner_diameter_mm:inner,height_mm:height}=requested;
+  if(![outer,inner,height].every(n=>Number.isFinite(n)&&n>0)||inner>=outer||
+     !plan.size.every((value,i)=>close(value,i===2?height:outer))||
+     !Number.isFinite(measurement.volume_mm3)||
+     !close(measurement.volume_mm3,Math.PI*(outer*outer-inner*inner)*height/4))return null;
+  const faces=plan.faces??[];
+  const center=plan.min.slice(0,2).map((n,i)=>(n+plan.max[i])/2);
+  const wall=diameter=>faces.filter(face=>face.surface_type==='CylinderSurface'&&
+    close(face.cylinder_diameter_mm,diameter)&&close(Math.abs(face.cylinder_axis?.[2]),1)&&
+    face.cylinder_axis_origin_mm?.slice(0,2).every((value,i)=>close(value,center[i]))&&
+    close(face.min_mm?.[2],plan.min[2])&&close(face.max_mm?.[2],plan.max[2]));
+  const outside=wall(outer),inside=wall(inner);
+  if(faces.length!==4||outside.length!==1||inside.length!==1||
+     inside[0].bore_axis_void_below!==true||inside[0].bore_axis_void_above!==true||
+     ![plan.min[2],plan.max[2]].every(z=>faces.filter(face=>face.surface_type==='PlaneSurface'&&
+       close(face.min_mm?.[2],z)&&close(face.max_mm?.[2],z)).length===1))return null;
+  const {additional_section,...creation}=plan.creation;
+  return {...plan,creation,kind:'axial_bushing',axialBushing:requested};
+}
+
 export function prepareChannelJunction(plan){
   const profile=plan.crossedChannels;
   const {creation,size,min,max}=plan;
@@ -1025,22 +1046,30 @@ export function modelSpaceView(view){
 }
 
 export function compileDrawingAnnotations(layout,plan){
-  const source=['base-view','section-primary','second-cut'].map(name=>layout.views.find(view=>view.name===name));
+  const source=plan.axialBushing
+    ?['end_view','section'].map(role=>distinct(layout.views,view=>view.role===role))
+    :['base-view','section-primary','second-cut'].map(name=>layout.views.find(view=>view.name===name));
   if(source.some(view=>!view?.contours?.length))return null;
   const views=source.map(modelSpaceView);
   if(views.some(view=>!view?.contours?.length))return null;
   const [top,primary,second]=views.map(describeView);
   const hexagons=hexagonFlats(top);
-  const result=plan.kind==='ribbed_support'
-    ?{steps:supportAnnotations(top,primary,second,plan.factor),omissions:hexagons.length?[]:['Самостоятельный размер шестигранного гнезда']}
-    :genericAnnotations(top,primary,second,plan,views[0]);
+  let result;
+  if(plan.axialBushing){
+    const {outer_diameter_mm:outer,inner_diameter_mm:inner,height_mm:height}=plan.axialBushing;
+    result={steps:[circular(top,[0,0],inner,45,22),circular(top,[0,0],outer,135,10),
+      segment(primary,height,-10,[0,outer/2],0)],omissions:[]};
+  }else if(plan.kind==='ribbed_support'){
+    result={steps:supportAnnotations(top,primary,second,plan.factor),
+      omissions:hexagons.length?[]:['Самостоятельный размер шестигранного гнезда']};
+  }else result=genericAnnotations(top,primary,second,plan,views[0]);
   result.steps.push(...hexagons);
   if(plan.useKeywayDimensions){
     const keyways=keywayAnnotations(top,views[0],plan.useKeywayDiameter);
     result.steps.push(...keyways.steps);
     if(keyways.features.length)result.keywayFeatures=keyways.features;
   }
-  if(plan.useSectionChamfers&&plan.kind!=='ribbed_support'){
+  if(plan.useSectionChamfers&&second&&plan.kind!=='ribbed_support'){
     const sections=[primary,second].map(sectionChamferAnnotations);
     for(const item of sections){
       result.steps.push(...item.steps);

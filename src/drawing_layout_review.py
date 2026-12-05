@@ -1,7 +1,27 @@
 """Report observable sheet-layout defects without treating a draft as a CAD failure."""
+import math
+import re
+
 from bound_mcp import checked
 
 LAYOUT_TOOL = 'tflex_inspect_flange_dimension_layout'
+
+
+_AXIAL_BUSHING = re.compile(
+    r'\s*(?:выпусти|сделай|построй)\s+(?:(?:лист|черт[её]ж)\s+)?[аa]([34])\s+'
+    r'с\s+видом\s+с\s+торца\s+и\s+(?:одним\s+)?осевым\s+разрезом\s+'
+    r'открытой\s+втулки\s*[Ø⌀]\s*(\d+(?:[.,]\d+)?)\s*/\s*[Ø⌀]\s*(\d+(?:[.,]\d+)?)'
+    r'\s*[xх×]\s*(\d+(?:[.,]\d+)?)\s*(?:мм)?\s*[.!]?\s*', re.I,
+)
+
+
+def requested_axial_bushing(prompt):
+    match = _AXIAL_BUSHING.fullmatch(prompt)
+    if not match:
+        return None
+    outer,inner,height = (float(value.replace(',','.')) for value in match.groups()[1:])
+    if all(map(math.isfinite,(outer,inner,height))) and 0<inner<outer and height>0:
+        return 'A'+match[1],{'outer_diameter_mm':outer,'inner_diameter_mm':inner,'height_mm':height}
 
 
 def read_layout(mcp, *, rendered=True):

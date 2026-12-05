@@ -256,8 +256,14 @@ export function placeDrawingAnnotations(steps,layout,creation){
   const frame=layout.frame_bounds_candidate?.bounds_mm??layout.sheet_bounds_mm;
   if(!Array.isArray(frame)||frame.length!==4||!frame.every(Number.isFinite))return {steps,evidence:{status:'unavailable'}};
   const origin={'base-view':creation.end_position_mm,'section-primary':creation.section_position_mm,
-    [creation.additional_section.name]:creation.additional_section.position_mm,
+    ...(creation.additional_section&&{[creation.additional_section.name]:creation.additional_section.position_mm}),
     ...(creation.junction_section&&{'channel-junction':creation.junction_section.position_mm})};
+  if(!creation.additional_section){
+    for(const view of layout.views){
+      if(view.role==='end_view')origin[view.name]=creation.end_position_mm;
+      if(view.role==='section')origin[view.name]=creation.section_position_mm;
+    }
+  }
   const obstacles=(layout.labels??[]).flatMap((label,index)=>
     label.position_mm?.every(Number.isFinite)?[{id:'caption-'+index,parts:[text(label.position_mm,label.text)]}]:[]);
   for(const mark of layout.section_marks??[]){

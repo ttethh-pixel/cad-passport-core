@@ -5,7 +5,7 @@ from unittest import TestCase
 from unittest.mock import Mock
 
 from app import App
-from drawing_layout_review import LAYOUT_TOOL, assess_layout, describe_layout
+from drawing_layout_review import LAYOUT_TOOL, assess_layout, describe_layout, requested_axial_bushing
 from progress import Task, event
 
 
@@ -43,6 +43,22 @@ class DrawingLayoutReviewTests(TestCase):
         incomplete['dimensions'][0]['frame_placement']='unknown'
         self.assertEqual(assess_layout(incomplete,DOCUMENT)['status'],'draft')
         self.assertEqual(assess_layout(CLEAN,DOCUMENT,rendered={'status':'partial'})['status'],'draft')
+
+    def test_axial_bushing_request_binds_model_and_carries_reference_geometry(self):
+        prompt = 'Выпусти A3 с видом с торца и осевым разрезом открытой втулки Ø40/Ø20×20'
+        task = Task(prompt)
+        self.assertTrue(task.requests_drawing())
+        self.assertEqual(task.open_source_kind(),'model')
+        sheet,dims = requested_axial_bushing(prompt)
+        self.assertEqual((sheet,dims),('A3',{'outer_diameter_mm':40,'inner_diameter_mm':20,'height_mm':20}))
+        transport = SimpleNamespace(tools=[{'name':'tflex_codemode_drawing'}],
+            call=Mock(return_value={'structuredContent':{
+                'status':'not_applicable','reason':'axial_bushing_geometry_not_verified'}}))
+        app = SimpleNamespace(mcp=transport,cancelled=threading.Event())
+        with self.assertRaisesRegex(RuntimeError,'не совпала'):
+            App.try_drawing_batch(app,DOCUMENT,{},Mock(),sheet,axial_bushing=dims)
+        self.assertEqual(transport.call.call_args.args[1]['arguments']['axial_bushing'],dims)
+        self.assertEqual(transport.call.call_count,1)
 
     def test_packet_keeps_one_mutation_and_uses_its_ink_for_the_final_read(self):
         batch={'status':'succeeded','timings_ms':{'verification':150},'drawing':{

@@ -8,7 +8,7 @@ import {selectEskdProfile} from './eskd-normative-profile.mjs';
 import {checkDrawingRequirements} from './drawing-requirements.mjs';
 import {checkDrawingLayout,suggestDrawingLayout,reconcileDrawingLayout} from './drawing-layout.mjs';
 import {planDrawingViews} from './drawing-view-plan.mjs';
-import {prepareDrawingBatch,compileDrawingAnnotations,prepareChannelJunction} from './drawing-batch.mjs';
+import {prepareDrawingBatch,prepareAxialBushingDrawing,compileDrawingAnnotations,prepareChannelJunction} from './drawing-batch.mjs';
 import {checkDimensionBoundsOverlaps} from './dimension-bounds-overlaps.mjs';
 import {placeDrawingAnnotations} from './annotation-layout.mjs';
 import {inspectBoreFamilies,chooseBoreSection,inspectRectangularChannels,chooseChannelSections,inspectSteppedChannels,
@@ -222,7 +222,9 @@ const tools=[
   tool('tflex_export_drawing_png','Экспортировать выбранный лист в новый PNG-файл.',{page_name:text,path:text},['page_name','path'],false),
   tool('tflex_export_drawing_pdf','Экспортировать выбранный лист в новый PDF-файл для проверки формата и читаемости.',{page_name:text,path:text},['page_name','path'],false),
   tool('tflex_codemode_drawing','Встроенное пакетное оформление закреплённой модели. Предварительно проверяет размещение, за одно чтение подбирает опоры, выполняет и проверяет аннотации. Доступно для поддерживаемых семейств.',
-    {operation_id:text,document_id:text,expected_revision:{type:'integer',minimum:0},sheet_format:{type:'string',enum:['A3','A4']},view_scale:{type:'number',enum:[0.5,1,2]}},['operation_id','document_id','expected_revision'],false),
+    {operation_id:text,document_id:text,expected_revision:{type:'integer',minimum:0},sheet_format:{type:'string',enum:['A3','A4']},view_scale:{type:'number',enum:[0.5,1,2]},axial_bushing:{type:'object',additionalProperties:false,
+      properties:{outer_diameter_mm:{type:'number'},inner_diameter_mm:{type:'number'},height_mm:{type:'number'}},
+      required:['outer_diameter_mm','inner_diameter_mm','height_mm']}},['operation_id','document_id','expected_revision'],false),
   tool('tflex_preview_drawing','Получить изображение листа для визуальной проверки подписи, размеров и стрелок. Документ не изменяется. Файл создаётся только во временном каталоге сервера.',{page_name:text,document_id:text,expected_revision:{type:'integer',minimum:0}},['page_name','document_id','expected_revision']),
   tool('tflex_open_drawing_view','Открыть указанную страницу закреплённого документа в окне T-FLEX.',{page_name:text},['page_name']),
   ...toolDefinitions,
@@ -730,15 +732,15 @@ async function run(args,{verifiedSectionChamfer=false}={}){
   catch(e){const result={...row,status:'outcome_unknown',error:{message:e.message},note:'Не повторять мутацию; сначала operation_status и reconcile.'};await record(result);return result;}
 }
 let mutationQueue=Promise.resolve();
-async function drawingBatch({operation_id,document_id,expected_revision,sheet_format='A3',view_scale=1}) {
+async function drawingBatch({operation_id,document_id,expected_revision,sheet_format='A3',view_scale=1,axial_bushing}) {
   if(!uuid.test(operation_id||'')||typeof document_id!=='string'||!Number.isInteger(expected_revision)||expected_revision<0)
     throw Error('Expected UUID v4, document_id and expected_revision');
-  if(!(connection?.drawingAnnotationsVersion>=30))return {status:'not_applicable',reason:'bridge_annotations_version'};
+  if(!(connection?.drawingAnnotationsVersion>=(axial_bushing?33:30)))return {status:'not_applicable',reason:'bridge_annotations_version'};
   if(!['A3','A4'].includes(sheet_format))throw Error('DRAWING_FORMAT_UNSUPPORTED');
   if(![0.5,1,2].includes(view_scale))throw Error('DRAWING_SCALE_UNSUPPORTED');
   if((sheet_format==='A4'||view_scale!==1)&&connection.drawingAnnotationsVersion<34)return {status:'not_applicable',reason:'bridge_annotations_version'};
   const id='codemode:drawing';
-  const hash=requestHash({id,document_id,expected_revision,...(sheet_format!=='A3'&&{sheet_format}),...(view_scale!==1&&{view_scale})});
+  const hash=requestHash({id,document_id,expected_revision,...(sheet_format!=='A3'&&{sheet_format}),...(view_scale!==1&&{view_scale}),...(axial_bushing&&{axial_bushing})});
   const previous=records.get(operation_id);
   if(previous){if(previous.request_hash!==hash)throw Error('IDEMPOTENCY_CONFLICT');return status(operation_id);}
   if(unknown.size)throw Error('OUTCOME_UNKNOWN: reconcile before drawing batch');
@@ -746,7 +748,7 @@ async function drawingBatch({operation_id,document_id,expected_revision,sheet_fo
   const before=await post({action:'measure'});
   let document=before.context?.document;
   if(document?.document_id!==document_id||document.revision!==expected_revision)throw Error('REVISION_MISMATCH');
-  const plan=prepareDrawingBatch(before.measurement,{sheetFormat:sheet_format,viewScale:view_scale});
+  let plan=prepareDrawingBatch(before.measurement,{sheetFormat:sheet_format,viewScale:view_scale});
   if(!plan)return {status:'not_applicable',reason:'model_or_layout_not_supported'};
   if(connection.drawingAnnotationsVersion>=38){
     const threads=await post({action:'inspect_model_threads'});
@@ -764,13 +766,18 @@ async function drawingBatch({operation_id,document_id,expected_revision,sheet_fo
   const listing=await post({action:'documents'});
   const target=listing.documents?.find(item=>item.document_id===document_id);
   if(!target||target.revision!==expected_revision)throw Error('REVISION_MISMATCH');
-  if(!Array.isArray(target.drawing_pages)||target.drawing_pages.includes(sampleFlangeSheet))
+  if(!Array.isArray(target.drawing_pages)||target.drawing_pages.includes(sampleFlangeSheet)||
+     (axial_bushing&&target.drawing_pages.length>0))
     return {status:'not_applicable',reason:'drawing_absence_not_verified'};
   if(plan.kind!=='ribbed_support'&&connection.drawingAnnotationsVersion>=31){
     const solids=before.context.operations.filter(operation=>operation.top_level&&operation.ref?.kind==='operation');
     if(solids.length===1)plan.faces=(await post({action:'faces',target_ref:solids[0].ref,
       ...(connection.drawingAnnotationsVersion>=33&&{include_bore_evidence:true}),
       ...(connection.drawingAnnotationsVersion>=42&&{include_channel_evidence:true})})).faces;
+  }
+  if(axial_bushing){
+    plan=prepareAxialBushingDrawing(plan,before.measurement,axial_bushing);
+    if(!plan)return {status:'not_applicable',reason:'axial_bushing_geometry_not_verified'};
   }
   const modelFeatures=inspectBoreFamilies(plan.faces);
   plan.modelFeatures=modelFeatures;
@@ -793,7 +800,7 @@ async function drawingBatch({operation_id,document_id,expected_revision,sheet_fo
     Object.assign(channelSections,chooseCrossedChannelSections(plan,crossed[0],boreSection,
       {reserveJunction:connection.drawingAnnotationsVersion>=43}));
   }
-  const sectionPoint=boreSection??channelSections.additional;
+  const sectionPoint=plan.creation.additional_section?(boreSection??channelSections.additional):null;
   if(sectionPoint)plan.creation.additional_section.through_model_point_mm=sectionPoint;
   if(channelSections.primary)plan.creation.primary_section_point_mm=channelSections.primary;
   if(plan.crossedChannels&&connection.drawingAnnotationsVersion>=43){
@@ -889,7 +896,7 @@ async function drawingBatch({operation_id,document_id,expected_revision,sheet_fo
              (Math.abs((result.sheet_bounds_mm?.[2]??0)-(result.sheet_bounds_mm?.[0]??0)-sheetWidth)>=0.001||
               Math.abs((result.sheet_bounds_mm?.[3]??0)-(result.sheet_bounds_mm?.[1]??0)-297)>=0.001||
               result.views.some(view=>view.scale!==view_scale)))||
-           result.views.length!==(plan.creation.junction_section?4:3)||result.dimensions.length!==dimensionCount||
+           result.views.length!==(plan.axialBushing?2:plan.creation.junction_section?4:3)||result.dimensions.length!==dimensionCount||
            result.dimensions.some(d=>d.linked_outline_count<1)||result.leader_bindings.length!==leaderCount||
            result.dimensions.filter(d=>d.linked_outline_count===2).length!==pairs||
            result.dimensions.filter(d=>d.linked_outline_count===3).length!==triples||
@@ -897,7 +904,7 @@ async function drawingBatch({operation_id,document_id,expected_revision,sheet_fo
            !matches(wanted,values)||!matches(wantedAngles,angles)||
            wantedLeaderTexts.some((text,i)=>text!==leaderTexts[i])||
            result.leader_bindings.some(l=>l.linked_outline_count!==1||l.arrow_type!==3)||
-           !['А–А','Б–Б',...(plan.creation.junction_section?['В–В']:[])].every(label=>labels.includes(label)))throw Error('DRAWING_BATCH_VERIFICATION_FAILED');
+           !['А–А',...(plan.axialBushing?[]:['Б–Б']),...(plan.creation.junction_section?['В–В']:[])].every(label=>labels.includes(label)))throw Error('DRAWING_BATCH_VERIFICATION_FAILED');
         const repairs=[];
         const conflicts=ink=>ink?.overlaps?.filter(pair=>pair.kind==='nonlinear_overlap')??[];
         const commonInk=pairs=>pairs.reduce((total,item)=>total+item.shared_pixels,0);
