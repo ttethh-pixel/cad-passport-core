@@ -34,6 +34,7 @@ from step_stock_edit import TOOLS as STEP_STOCK_TOOLS, drill_imported_stock, par
 from profile_sweep import TOOLS as STRAIGHT_SWEEP_TOOLS, requests_straight_sweep, sweep_existing_profile
 from profile_transition import TOOLS as PROFILE_TRANSITION_TOOLS, loft_existing_sections, requests_profile_transition
 from side_blind_bore import TOOLS as SIDE_BORE_TOOLS, drill_side_blind_bore, parse_side_blind_bore
+from open_stock_parts import build_fork, build_housing, parse_fork, parse_housing
 from structured_build_plan import (TOOLS as STRUCTURED_PLAN_TOOLS, explicit_parameters,
                                    plan_schema, plan_steps, planned_operations)
 from plate_edit import edit_plate_pocket_and_bore
@@ -1177,6 +1178,10 @@ class ApiAgent:
             required = {'tflex_run','tflex_get_context','tflex_list_documents','tflex_verify_model_features'}
             if getattr(self.mcp,'document',None) and required <= {tool['name'] for tool in self.mcp.tools}:
                 routes = (
+                    ('open_housing', parse_housing, build_housing,
+                     'Короб построен. T-FLEX подтвердил полость, её дно и стенки, обе бобышки.'),
+                    ('fork', parse_fork, build_fork,
+                     'Вилка построена. T-FLEX подтвердил перемычку, зазор и два соосных сквозных отверстия.'),
                     ('stepped_bushing', parse_stepped_bushing, build_stepped_bushing,
                      'Втулка построена. T-FLEX подтвердил обе наружные ступени, сквозной канал и расточку с уступом.'),
                     ('flange_pattern', parse_flange_pattern, build_flange_pattern,
