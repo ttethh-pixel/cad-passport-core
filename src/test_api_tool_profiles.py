@@ -1714,6 +1714,56 @@ class CompactToolsTests(unittest.TestCase):
                     self.assertIsNone(reply)
                 self.assertEqual(mcp.call.call_args_list,expected)
 
+    def test_passport_recovery_uses_only_unambiguous_evidence_to_relink_a_view(self):
+        from backend import PassportDraftBlocked
+        drawing_id='6e9ab760-66e3-47eb-9729-1e35c06d0c21'
+        receipt={'status':'succeeded','drawing_id':drawing_id,'revision':3}
+        issue={**receipt,'ready_for_construction':False,
+               'issues':[{'code':'FEATURE_VIEW_MISSING','id':'hole'}]}
+        feature={'id':'hole','label':'Отверстие','required':['diameter'],'view_ids':[],
+                 'parameters':{'diameter':{'status':'confirmed','value':8,'unit':'mm',
+                     'source_box':[12,14,5,6],'requirement_ids':['diameter']}}}
+        view={'id':'front','kind':'view','label':'Главный вид','reviewed':True,'box':[0,0,100,100]}
+        second={'id':'section','kind':'section','label':'Разрез','reviewed':True}
+        for second_box,prior_views,expected in (
+                ([150,0,100,100],[],True),([4,5,90,90],[],False),([150,0,100,100],['section'],False)):
+            with self.subTest(second_box=second_box,prior_views=prior_views):
+                record={**receipt,'body':{'candidate_ids':['d1'],'features':[
+                    {**feature,'view_ids':prior_views}]}}
+                draft={'features':[feature],'passport':{
+                    'views':[view,{**second,'box':second_box}],
+                    'steps':[{'id':'bore','operation':'hole','feature_ids':['hole'],'check':'diameter'}],
+                    'gaps':[],'source_requirements':[{'id':'diameter','feature_id':'hole',
+                        'description':'Диаметр','expected_value':8,'box':[12,14,5,6]}],
+                }}
+                mcp=Mock(tools=self.tools,application_id='fixture',mode_instructions='')
+                result=[record,issue,{**receipt,'ready_for_construction':True} if expected else issue]
+                if expected:
+                    result.append({**receipt,'revision':4})
+                mcp.call.side_effect=[{'structuredContent':value} for value in result]
+                agent=ApiAgent({'url':'https://example.com/v1','model':'Shokin'},Mock(),Mock(),mcp=mcp)
+                reply={'role':'assistant','tool_calls':[{'id':'draft-1','function':{
+                    'name':'drawing_passport_draft','arguments':json.dumps(draft)}}]}
+                with patch.object(agent,'request_completion',return_value=('draft',reply)) as provider:
+                    if expected:
+                        actual=agent.recover_passport_draft(drawing_id,'Размеры подтверждены.',threading.Event())
+                        self.assertEqual(actual[0],'draft')
+                        provider.assert_called_once()
+                    else:
+                        with self.assertRaisesRegex(PassportDraftBlocked,'связать с его видом'):
+                            agent.recover_passport_draft(drawing_id,'Размеры подтверждены.',threading.Event())
+                        self.assertEqual(provider.call_count,2)
+                requests=[entry.args[1] for entry in mcp.call.call_args_list]
+                if expected:
+                    self.assertEqual(requests[-1]['name'],'tflex_save_drawing_passport')
+                    saved=requests[-1]['arguments']
+                    self.assertEqual(saved,requests[-2]['arguments'])
+                    self.assertEqual(saved['features'],[{**feature,'view_ids':['front']}])
+                    self.assertEqual(saved['passport'],draft['passport'])
+                else:
+                    self.assertEqual(requests[-1]['name'],'tflex_check_drawing_passport_update')
+                    self.assertEqual(requests[-1]['arguments']['features'],[feature])
+
     def test_flash_passport_recovery_only_accepts_the_offered_draft_function(self):
         drawing_id='6e9ab760-66e3-47eb-9729-1e35c06d0c21'
         record={'drawing_id':drawing_id,'revision':3,'body':{'candidate_ids':['d1']}}

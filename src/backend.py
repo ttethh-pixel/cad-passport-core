@@ -665,6 +665,17 @@ class ApiAgent:
         ]
         repairable={'FEATURE_VIEW_MISSING','FEATURE_UNPLANNED','STEP_FEATURE_UNKNOWN','STEP_INCOMPLETE',
                     'REQUIREMENT_LINK_MISMATCH','SOURCE_REQUIREMENT_UNACCOUNTED'}
+        def preflight(update):
+            result = self.mcp.call('tools/call',{'name':check['name'],'arguments':update})
+            readiness = payload(result)
+            if (result.get('isError') or readiness.get('status')!='succeeded'
+                    or readiness.get('drawing_id')!=drawing_id or readiness.get('revision')!=revision
+                    or cancelled.is_set()):
+                self.emit(event('passport_draft_recovery',drawing_id=drawing_id,status='not_ready',
+                                error=readiness.get('error')))
+                return None
+            return readiness
+
         draft_before=None
         for attempt in range(2):
             try:
@@ -698,14 +709,22 @@ class ApiAgent:
                 self.emit(event('passport_draft_recovery',drawing_id=drawing_id,status='changed_facts'))
                 raise PassportDraftBlocked('При исправлении привязок модель изменила исходные признаки или размеры.')
             update = {**draft,**ref,'expected_revision':revision,'candidate_ids':record['body']['candidate_ids']}
-            result = self.mcp.call('tools/call',{'name':check['name'],'arguments':update})
-            readiness = payload(result)
-            if (result.get('isError') or readiness.get('status')!='succeeded'
-                    or readiness.get('drawing_id')!=drawing_id or readiness.get('revision')!=revision
-                    or cancelled.is_set()):
-                self.emit(event('passport_draft_recovery',drawing_id=drawing_id,status='not_ready',
-                                error=readiness.get('error')))
+            readiness=preflight(update)
+            if readiness is None:
                 return None
+            issues=readiness.get('issues') or []
+            if (not attempt and readiness.get('ready_for_construction') is not True and issues
+                    and not (readiness.get('missing') or readiness.get('uncertain'))
+                    and all(issue.get('code')=='FEATURE_VIEW_MISSING' for issue in issues)):
+                missing_views={issue['id'] for issue in issues}
+                linked=self.link_passport_views(draft,missing_views,record['body'])
+                if linked is not None and not cancelled.is_set():
+                    self.emit(event('passport_draft_recovery',drawing_id=drawing_id,
+                                    status='view_links_recovered',features=sorted(missing_views)))
+                    update={**update,'features':linked}
+                    readiness=preflight(update)
+                    if readiness is None:
+                        return None
             if readiness.get('ready_for_construction') is True:
                 break
             issues=readiness.get('issues') or []
@@ -758,6 +777,41 @@ class ApiAgent:
             raise RuntimeError('MCP не подтвердил запись восстановленного паспорта. Проверьте его текущую редакцию.')
         self.emit(event('passport_draft_recovery',drawing_id=drawing_id,status='saved',revision=revision+1))
         return item_id,'Паспорт проверен и сохранён в редакции '+str(revision+1)+'.'
+
+    @staticmethod
+    def link_passport_views(draft, feature_ids, previous):
+        prior_links={item['id'] for item in previous.get('features',[]) if item.get('view_ids')}
+        if feature_ids & prior_links:
+            return None
+        views=[view for view in draft['passport']['views']
+               if view['reviewed'] and view['kind'] in ('view','section','detail','isometry')]
+
+        def contains(view_box, source_box):
+            x,y,w,h=view_box
+            sx,sy,sw,sh=source_box
+            return (w>0 and h>0 and sw>0 and sh>0 and x<=sx and y<=sy
+                    and sx+sw<=x+w and sy+sh<=y+h)
+
+        linked=[]
+        for feature in draft['features']:
+            if feature['id'] not in feature_ids:
+                linked.append(feature)
+                continue
+            if feature.get('view_ids'):
+                return None
+            boxes=[item['source_box'] for item in feature['parameters'].values() if 'source_box' in item]
+            boxes.extend(item['box'] for item in draft['passport'].get('source_requirements',[])
+                         if item['feature_id']==feature['id'] and 'box' in item)
+            if not boxes:
+                return None
+            candidates={tuple(view['id'] for view in views if contains(view['box'],box)) for box in boxes}
+            if len(candidates)!=1:
+                return None
+            [matches]=candidates
+            if len(matches)!=1:
+                return None
+            linked.append({**feature,'view_ids':list(matches)})
+        return linked
 
     @staticmethod
     def saved_passport_conflict(previous, draft):
