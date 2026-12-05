@@ -1472,11 +1472,13 @@ class App(tk.Tk):
                 return
             update_only=re.fullmatch(
                 r'\s*(?:обнови|перестрой|пересчитай|регенерируй)\s+'
-                r'(?:тот\s+же\s+|этот\s+же\s+|текущий\s+|существующий\s+)?(?:лист|черт[её]ж)[.!]?\s*',
+                r'(?:тот\s+же\s+|этот\s+же\s+|текущий\s+|существующий\s+)?(?:лист|черт[её]ж)'
+                r'(?:\s+и\s+проверь\s+габарит\s+по\s+(?:оси\s+)?([xyz]))?[.!?]?\s*',
                 task.prompt,re.I)
             if (source and not selection_requested and not images and update_only and self.settings['mcp_mode']=='Codemode'
                     and not self.settings.get('confirm_mutations',False)):
-                if self.try_drawing_regeneration(source,publish):
+                axis=update_only[1]
+                if self.try_drawing_regeneration(source,publish,model_axis=axis.upper() if axis else None):
                     publish('task_completed',interrupted=self.cancelled.is_set(),metrics=metrics,
                             save_candidate=self.collect_save_candidate(drawing=True))
                     return
@@ -1768,7 +1770,7 @@ class App(tk.Tk):
         publish('drawing_layout_review',review=report,text=message)
         return message
 
-    def try_drawing_regeneration(self,source,publish):
+    def try_drawing_regeneration(self,source,publish,*,model_axis=None):
         tool='tflex_inspect_flange_dimension_layout'
         def layout():
             return self.mcp.call('tools/call',{'name':tool,'arguments':{
@@ -1815,12 +1817,35 @@ class App(tk.Tk):
         except RuntimeError:
             publish('stage_completed',operation_id=verification,text=verify_label,success=False,technical={'tool':tool})
             raise
-        publish('stage_completed',operation_id=verification,text=verify_label,success=True,technical={'tool':tool})
         previous,current=overlaps(before),overlaps(after)
         note=''
         if previous is not None and current is not None and current-previous:
             note=f' Новых пересечений аннотаций — {len(current-previous)}.'
         note+=' '+self.review_drawing_layout(publish,layout=after)
+        if model_axis and not self.cancelled.is_set():
+            proof=checked(self.mcp.call('tools/call',{'name':'tflex_verify_drawing_projection','arguments':{
+                'document_id':document['document_id'],'expected_revision':document['revision'],'model_axis':model_axis,
+            }}))
+            if (proof.get('document_id')!=document['document_id'] or proof.get('revision')!=document['revision']
+                    or proof.get('model_axis')!=model_axis or not self.same_document_revision(self.mcp.document,document)):
+                raise RuntimeError('Габарит листа проверен для другой ревизии. Повторите проверку.')
+            observations=proof.get('observations') or []
+            publish('drawing_projection_verified',proof=proof,text=f'Сверка габарита по {model_axis}')
+            if proof.get('verification')=='mismatch':
+                wrong=next((row for row in observations if row['verification']=='mismatch'),None)
+                if wrong:
+                    raise RuntimeError(f'Габарит по {model_axis} расходится с моделью. '
+                                       f'Модель {wrong["expected_mm"]:g} мм, проекция {wrong["measured_mm"]:g} мм, '
+                                       f'номинал {wrong["nominal_mm"]:g} мм.')
+                raise RuntimeError(f'Габарит по {model_axis} расходится с моделью.')
+            if proof.get('verification')=='verified' and observations:
+                size=observations[0]['expected_mm']
+                note+=f' Габарит по {model_axis} — {size:g} мм. Проекция, номинал и две опоры подтверждены.'
+            else:
+                text=f'Габарит по {model_axis} не подтверждён. Нужен вид 1:1 с двумя крайними прямыми опорами размера.'
+                note+=' '+text
+                publish('drawing_layout_review',review={'status':'draft','projection':proof},text=text)
+        publish('stage_completed',operation_id=verification,text=verify_label,success=True,technical={'tool':tool})
         bound=sum(bool(row[3]) for row in bindings(after).values())
         publish('message_completed',item_id='drawing-regeneration-result',
                 text=f'Обновлён существующий лист. Сохранены виды ({len(views(after))}) и нативные привязки размеров ({bound}).'+note)

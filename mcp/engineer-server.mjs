@@ -31,6 +31,7 @@ import { saveCandidate, listCandidates } from './recipes.mjs';
 import {findRecipeGuides,findRecipeStages,describeRecipeGuide} from './recipe-guides.mjs';
 import {buildRouteFeatures,findBuildRoutes} from './build-routes.mjs';
 import {modelVerificationTool,verifyModelFeatures} from './model-verification.mjs';
+import {verifyDrawingAxis,verifyDrawingProjection} from './drawing-projection-verification.mjs';
 import {checkBuildPlan,emptyPassportConstruction,nextBuildStep,restorePassportBuildPlan} from './build-plan.mjs';
 import {analyzeDrawing, drawingFragment, reviewDrawing} from './drawing-review.mjs';
 import {DrawingPassports} from './drawing-passport.mjs';
@@ -242,6 +243,10 @@ const tools=[
       required:['outer_diameter_mm','inner_diameter_mm','height_mm']}},['operation_id','document_id','expected_revision'],false),
   tool('tflex_preview_model','Получить нативное изображение закреплённой 3D-детали на указанной ревизии. Изометрия, вид сверху или спереди. Для размеров и привязок дополнительно используйте нативные проверки. Для текстовой модели используйте обмер и перечень граней.',{document_id:text,expected_revision:{type:'integer',minimum:0},view:{type:'string',enum:['isometric','top','front']}},['document_id','expected_revision']),
   tool('tflex_preview_drawing','Получить изображение листа для визуальной проверки подписи, размеров и стрелок. Документ не изменяется. Файл создаётся только во временном каталоге сервера.',{page_name:text,document_id:text,expected_revision:{type:'integer',minimum:0}},['page_name','document_id','expected_revision']),
+  tool('tflex_verify_drawing_projection','Сверить полный габарит однотельной 3D-модели по указанной оси с нативной проекцией 1:1 и линейным размером на двух крайних прямых опорах. Укажите ID вида и размера из диагностики листа или оставьте оба поля пустыми для поиска опор.',{
+    document_id:text,expected_revision:{type:'integer',minimum:0},view_id:text,dimension_id:text,
+    model_axis:{type:'string',enum:['X','Y','Z']},
+  },['document_id','expected_revision','model_axis']),
   tool('tflex_open_drawing_view','Открыть указанную страницу закреплённого документа в окне T-FLEX.',{page_name:text},['page_name']),
   ...toolDefinitions,
   tool('tflex_describe_operations','Получить схемы 1–8 выбранных операций одним запросом. Передайте уникальные ID из карточки или цепочки поиска. Ответ сохраняет порядок ID.',{ids:{type:'array',items:text,minItems:1,maxItems:8,uniqueItems:true}},['ids']),
@@ -1253,6 +1258,16 @@ async function call(name,a={}){
       ...(a.include_rendered_annotations&&{include_rendered_annotations:true}),
       ...(a.include_section_areas&&{include_section_areas:true})});
     return result.status==='succeeded'?{...result,dimension_bounds_overlap:checkDimensionBoundsOverlaps(result.dimensions)}:result;
+  }
+  if(name==='tflex_verify_drawing_projection'){
+    if(!(connection?.drawingAnnotationsVersion>=54))throw Error('BRIDGE_UPDATE_REQUIRED: projection verification requires drawing annotations version 54');
+    const explicit=a.view_id!==undefined||a.dimension_id!==undefined;
+    if(typeof a.document_id!=='string'||(explicit&&
+       (typeof a.view_id!=='string'||!a.view_id||typeof a.dimension_id!=='string'||!a.dimension_id))||
+       !Number.isInteger(a.expected_revision)||!['X','Y','Z'].includes(a.model_axis))throw Error('DRAWING_PROJECTION_WITNESS_REQUIRED');
+    const model=await post({action:'measure'});
+    const layout=await post({action:'inspect_flange_dimension_layout',include_contours:true});
+    return explicit?verifyDrawingProjection(a,model,layout):verifyDrawingAxis(a,model,layout);
   }
   if(name==='tflex_open_drawing_view')return post({...a,action:'open_drawing_view'});
   if(name==='tflex_get_eskd_training')return getEskdTraining(a.topic);

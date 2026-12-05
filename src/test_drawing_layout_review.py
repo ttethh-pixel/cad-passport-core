@@ -41,19 +41,19 @@ class DrawingLayoutReviewTests(TestCase):
         with self.assertRaisesRegex(RuntimeError,'ревизии'):
             drawing_preview_options(DOCUMENT,spec,invoke)
 
-    def test_preview_rechecks_model_after_user_wait_before_write(self):
+    def test_preview_cannot_write_after_the_source_document_is_closed(self):
         task=Task('Сделай чертёж по модели с предпросмотром')
         for mode in ('MCP','Codemode'):
             with self.subTest(mode=mode):
                 transport=Mock(document=DOCUMENT, tools=[{'name':name} for name in MODEL_SHEET_TOOLS])
-                transport.list_documents.return_value=[{**DOCUMENT,'revision':9}]
+                transport.list_documents.return_value=[]
                 app=SimpleNamespace(mcp=transport,cancelled=threading.Event(),
                                     settings={'mcp_mode':mode},wait_task_answer=Mock(return_value='A4 · 1:1'),
                                     same_document_revision=App.same_document_revision,
                                     try_drawing_batch=Mock())
                 with patch('app.drawing_preview_options',return_value=[{'label':'A4 · 1:1','sheet_format':'A4','view_scale':1}]), \
                      patch('app.issue_model_sheet') as stepwise:
-                    with self.assertRaisesRegex(RuntimeError,'изменилась'):
+                    with self.assertRaisesRegex(RuntimeError,'Исходная модель закрыта'):
                         App.run_drawing_preview(app,task,DOCUMENT,{},Mock(),{},None)
                 app.try_drawing_batch.assert_not_called()
                 stepwise.assert_not_called()

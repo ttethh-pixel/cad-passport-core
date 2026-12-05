@@ -338,7 +338,8 @@ class Task:
         operation=(args.get('id') or '') if isinstance(args,dict) else ''
         if tool==PASSPORT_SAVE:return 'passport'
         if tool=='tflex_codemode_drawing':return 'build'
-        if tool in ('tflex_measure','tflex_verify_model_features','tflex_inspect_flange_dimension_layout'):return 'verify'
+        if tool in ('tflex_measure','tflex_verify_model_features','tflex_inspect_flange_dimension_layout',
+                    'tflex_verify_drawing_projection'):return 'verify'
         if tool in ('tflex_run','tflex_codemode_execute'):
             if not isinstance(operation,str):return None
             if operation in ('create_document','open_document','activate_test_document','close_test_document'):

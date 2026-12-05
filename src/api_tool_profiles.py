@@ -109,7 +109,7 @@ PASSPORT_READ_TOOLS = frozenset((
 PASSPORT_TOOLS = (PASSPORT_READ_TOOLS - {'tflex_match_passport_recipe'}) | {'tflex_save_drawing_passport'}
 DRAWING_OUTPUT_TOOLS = frozenset((
     'tflex_codemode_drawing', 'tflex_preview_drawing', 'tflex_export_drawing_pdf',
-    'tflex_open_drawing_view', 'tflex_export_drawing_png',
+    'tflex_open_drawing_view', 'tflex_export_drawing_png', 'tflex_verify_drawing_projection',
 ))
 DRAWING_TASK = re.compile(r'\b(?:черт[её]ж\w*|паспорт\w*|drawing|passport|sheet)\b', re.I)
 PLAN_TASK = re.compile(r'\b(?:составь|подготовь|проверь|покажи)\s+(?:проверяемый\s+|проверенный\s+)?план\b', re.I)
