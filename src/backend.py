@@ -1771,6 +1771,8 @@ class ApiAgent:
             cad_write_sent = False
             visual_messages = []
             pending_cad_error = None
+            committed_without_proof = None
+            read_after_commit = False
             for call in calls:
                 if pending_cad_error:
                     self.messages.append({'role':'tool','tool_call_id':call['id'],
@@ -2009,6 +2011,10 @@ class ApiAgent:
                         text=tool_payload({**result,'structuredContent':{
                             **structured,'next_action':MCP_FALLBACK_GUIDANCE}},compact=self.compact_tools,name=name,args=args)
                     ok=not result.get('isError') and structured.get('status','succeeded')=='succeeded'
+                    if name in cad_writes and structured.get('status') in ('committed_unverified','verification_failed'):
+                        committed_without_proof = structured.get('operation_id') or args.get('operation_id') or call['id']
+                    elif committed_without_proof and name=='tflex_get_context' and ok:
+                        read_after_commit = True
                     if self.compact_tools and readonly and ok and name in STABLE_READ_TOOLS:
                         count = stable_read_count(stable_reads,name,args,getattr(self.mcp,'document',None),text)
                         if count>=3:
@@ -2164,6 +2170,15 @@ class ApiAgent:
             self.messages.extend(visual_messages)
             if pending_cad_error:
                 raise BuildStepOutcomeUnknown(pending_cad_error)
+            if committed_without_proof:
+                detail = (f'T-FLEX не подтвердил результат операции {committed_without_proof}. '
+                          'Изменение могло примениться. Сверьте исходную операцию и обмер в «Подробнее» перед продолжением.')
+                if not read_after_commit and 'tflex_get_context' in base_tools and not cancelled.is_set():
+                    try:
+                        self.build_invoker(cancelled,'post_commit_readback')('tflex_get_context',{})
+                    except RuntimeError as error:
+                        detail += ' Не удалось перечитать документ: '+str(error)
+                raise BuildStepOutcomeUnknown(detail)
             if exhausted_reads==len(calls):
                 raise RuntimeError('Модель повторила чтение без новых данных. Посмотрите последнее подтверждённое состояние в подробностях и продолжите с нужного шага.')
             retried_unknown_tool = unknown_in_response
