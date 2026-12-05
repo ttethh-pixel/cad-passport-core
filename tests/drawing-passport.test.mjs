@@ -88,7 +88,7 @@ test('publishes one concurrent revision and retains history across store instanc
     const reopened=new DrawingPassports(root);
     assert.deepEqual((await reopened.get(id)).revisions,[1,2]);
     assert.equal((await reopened.get(id,1)).revision,1);
-    await assert.rejects(()=>reopened.save(request),/revision changed/);
+    await assert.rejects(()=>reopened.save(request),/revision changed\. Current revision is 2; received expected_revision=1/);
   } finally {
     for (const file of ['sheet.json','revision-1.json','revision-2.json']) await rm(path.join(dir,file),{force:true});
     await rmdir(dir);

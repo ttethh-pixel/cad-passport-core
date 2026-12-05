@@ -142,7 +142,10 @@ export class DrawingPassports {
       if (imagePath!==undefined) throw Error('An existing passport already has a source image.');
       directory=this.directory(id);
       previous=await this.get(id);
-      if (expected!==previous.revision) throw Error('Passport revision changed. Read the latest revision and retry.');
+      if (expected!==previous.revision) {
+        throw Error('Passport revision changed. Current revision is '+previous.revision+
+          '; received expected_revision='+expected+'. Read the latest passport, merge any changes and pass its current revision as expected_revision.');
+      }
       revision=previous.revision+1;
       sheet=await json(path.join(directory,'sheet.json'));
       const views=new Set((body.passport?.views??[]).map(view=>view.id));
