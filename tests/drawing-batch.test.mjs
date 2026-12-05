@@ -74,6 +74,27 @@ test('an axial bushing requires confirmed through geometry and uses native view 
   assert.equal(prepareAxialBushingDrawing(plan,measurement,requested),null);
 });
 
+test('axial drawing with older CAD accepts complete cylindrical BRep evidence without measured volume',()=>{
+  const measurement={valid:true,body_count:1,size_mm:[40,40,20],min_mm:[-20,-20,-10],
+    max_mm:[20,20,10],volume_mm3:null,volume_applicable:false};
+  const plan=prepareDrawingBatch(measurement);
+  const wall=(diameter)=>({surface_type:'CylinderSurface',cylinder_axis:[0,0,1],
+    cylinder_axis_origin_mm:[0,0,0],cylinder_diameter_mm:diameter,
+    min_mm:[-diameter/2,-diameter/2,-10],max_mm:[diameter/2,diameter/2,10]});
+  plan.faces=[wall(40),{...wall(20),bore_axis_void_below:true,bore_axis_void_above:true},
+    ...[-10,10].map(z=>({surface_type:'PlaneSurface',min_mm:[-20,-20,z],max_mm:[20,20,z]}))];
+  const requested={outer_diameter_mm:40,inner_diameter_mm:20,height_mm:20};
+  assert.equal(prepareAxialBushingDrawing(plan,measurement,requested)?.kind,'axial_bushing');
+  assert.equal(prepareAxialBushingDrawing(plan,{...measurement,volume_applicable:true},requested),null);
+  assert.equal(prepareAxialBushingDrawing(plan,{...measurement,volume_mm3:10000},requested),null);
+  const incomplete=structuredClone(plan);
+  incomplete.faces[1].max_mm[0]=9;
+  assert.equal(prepareAxialBushingDrawing(incomplete,measurement,requested),null);
+  const shortEnd=structuredClone(plan);
+  shortEnd.faces[2].min_mm[1]=-19;
+  assert.equal(prepareAxialBushingDrawing(shortEnd,measurement,requested),null);
+});
+
 test('scaled contours retain model dimensions and project only presentation offsets',()=>{
   const layout=structuredClone(sheet);
   for(const view of layout.views){

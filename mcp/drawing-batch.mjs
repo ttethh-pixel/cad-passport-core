@@ -44,9 +44,10 @@ export function prepareDrawingBatch(measurement,{sheetFormat='A3',viewScale=1,al
 export function prepareAxialBushingDrawing(plan,measurement,requested){
   const {outer_diameter_mm:outer,inner_diameter_mm:inner,height_mm:height}=requested;
   if(![outer,inner,height].every(n=>Number.isFinite(n)&&n>0)||inner>=outer||
-     !plan.size.every((value,i)=>close(value,i===2?height:outer))||
-     !Number.isFinite(measurement.volume_mm3)||
-     !close(measurement.volume_mm3,Math.PI*(outer*outer-inner*inner)*height/4))return null;
+     !plan.size.every((value,i)=>close(value,i===2?height:outer)))return null;
+  const volumeUnavailable=measurement.volume_applicable===false&&measurement.volume_mm3===null;
+  if(!volumeUnavailable&&(!Number.isFinite(measurement.volume_mm3)||
+     !close(measurement.volume_mm3,Math.PI*(outer*outer-inner*inner)*height/4)))return null;
   const faces=plan.faces??[];
   const center=plan.min.slice(0,2).map((n,i)=>(n+plan.max[i])/2);
   const wall=diameter=>faces.filter(face=>face.surface_type==='CylinderSurface'&&
@@ -54,10 +55,15 @@ export function prepareAxialBushingDrawing(plan,measurement,requested){
     face.cylinder_axis_origin_mm?.slice(0,2).every((value,i)=>close(value,center[i]))&&
     close(face.min_mm?.[2],plan.min[2])&&close(face.max_mm?.[2],plan.max[2]));
   const outside=wall(outer),inside=wall(inner);
+  const coversDiameter=(face,diameter)=>center.every((value,i)=>
+    close(face.min_mm?.[i],value-diameter/2)&&close(face.max_mm?.[i],value+diameter/2));
   if(faces.length!==4||outside.length!==1||inside.length!==1||
      inside[0].bore_axis_void_below!==true||inside[0].bore_axis_void_above!==true||
      ![plan.min[2],plan.max[2]].every(z=>faces.filter(face=>face.surface_type==='PlaneSurface'&&
-       close(face.min_mm?.[2],z)&&close(face.max_mm?.[2],z)).length===1))return null;
+       close(face.min_mm?.[2],z)&&close(face.max_mm?.[2],z)&&
+       (!volumeUnavailable||coversDiameter(face,outer))).length===1))return null;
+  // Older CAD does not provide the volume check. Require full-span BRep bounds at both walls and ends.
+  if(volumeUnavailable&&(!coversDiameter(outside[0],outer)||!coversDiameter(inside[0],inner)))return null;
   const {additional_section,...creation}=plan.creation;
   return {...plan,creation,kind:'axial_bushing',axialBushing:requested};
 }
