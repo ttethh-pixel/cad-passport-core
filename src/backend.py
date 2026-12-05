@@ -20,7 +20,7 @@ from uuid import uuid4
 
 from api_tool_profiles import (COMPACT_SYSTEM, DRAWING_TASK, PASSPORT_SYSTEM, PASSPORT_UPDATE_FIELDS, PLAN_BUILD, PLAN_SYSTEM, PLAN_TASK, SLOT_EDIT_DEFINITION, SLOT_EDIT_ID,
     SLOT_EDIT_REQUEST, SLOT_EDIT_SYSTEM, SLOT_EDIT_TOOL, DISCOVERY_FOLLOWUP_TOOLS,
-    completion_tools, described_operation_tools, is_bore_only_request, is_flash_next, operation_argument_issue, operation_guidance_for_model, project_pinned_write_tools, centered_blind_bore_spec, centered_through_bore_spec, single_primitive_bounds, starting_primitive,
+    completion_tools, described_operation_tools, is_bore_only_request, is_flash_next, operation_argument_issue, operation_guidance_for_model, project_pinned_write_tools, centered_blind_bore_spec, centered_through_bore_spec, single_primitive_spec, starting_primitive,
     use_compact_api_profile)
 from support_build import SUPPORT_FIELDS, execute_support, parse_support_prompt
 from drawing_diameter import (MODEL_RESIZE_TOOLS, add_end_diameter, change_model_bore,
@@ -1541,10 +1541,12 @@ class ApiAgent:
                 for tool in described_operation_tools(
                         'tflex_describe_operation', {'structuredContent':description}, run_tool):
                     if primitive and 'tflex_measure' in base_tools:
-                        single_primitive = single_primitive_bounds(original_prompt)
+                        single_primitive = single_primitive_spec(original_prompt)
                     if single_primitive and single_primitive[0] == primitive:
                         tool['inputSchema']['properties']['args']['properties'].pop('expected', None)
-                        tool['description'] += ' Размеры проверит чат после построения.'
+                        tool['description'] += (' Параметры из запроса в мм — '+
+                                                json.dumps(single_primitive[3],separators=(',',':'))+
+                                                '. Размеры проверит чат после построения.')
                     discovered[tool['name']] = tool
                     operation = description['result']
                     if operation.get('limitations'):
@@ -1852,6 +1854,23 @@ class ApiAgent:
                         self.emit(event('model_tool_rejected',tool=name,error=detail))
                         self.messages.append({'role':'tool','tool_call_id':call['id'],'content':detail})
                         continue
+                if single_primitive and is_cad_write and not build_observed:
+                    operation, _, _, parameters = single_primitive
+                    values = args.get('args')
+                    if isinstance(values,dict):
+                        for key in ('axis','center_mm'):
+                            if key in parameters:
+                                values.setdefault(key,parameters[key])
+                    if (name!='tflex_run' or args.get('id')!=operation or not isinstance(values,dict)
+                            or any(values.get(key)!=value for key,value in parameters.items())):
+                        detail = ('Для запрошенной детали нужна операция '+operation+' с размерами в мм. '
+                                  'Передай параметры из задания '+json.dumps(parameters,separators=(',',':'))+'.')
+                        self.messages.append({'role':'tool','tool_call_id':call['id'],'content':detail})
+                        self.emit(event('model_tool_rejected',tool=name,error=detail))
+                        invalid_arguments += 1
+                        mutation_blocked = True
+                        focus_on_discovered = True
+                        continue
                 readonly = tool.get('annotations',{}).get('readOnlyHint',False)
                 if mutation_blocked and not readonly:
                     detail = ('Вызов не выполнен. В этом же ответе есть ошибка или неизвестный инструмент. '
@@ -2038,7 +2057,7 @@ class ApiAgent:
                     if isinstance(ref,dict) and ref.get('kind')=='operation':
                         def check_bounds(review):
                             nonlocal summary
-                            summary = verified_primitive_text(review.get('measurement') or {}, *single_primitive[1:])
+                            summary = verified_primitive_text(review.get('measurement') or {}, *single_primitive[1:3])
                             if summary is None:
                                 return ('T-FLEX построил тело, но обмер не подтвердил запрошенные размеры '
                                         'или положение. Проверьте модель перед продолжением.')

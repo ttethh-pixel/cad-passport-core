@@ -640,6 +640,36 @@ class CompactToolsTests(unittest.TestCase):
         self.assertIn('18 × 18 × 7 мм',text)
         self.assertEqual(mcp.call.call_args.args[1],{'name':'tflex_measure','arguments':{'target_ref':ref}})
 
+    def test_single_cylinder_rejects_a_wrong_decimal_before_creating_a_body(self):
+        document = {'document_id':'fixture','revision':4}
+        cylinder, _ = self.described_operations['structuredContent']['operations']
+        mcp = Mock(tools=self.tools,document=document,application_id='fixture',mode_instructions='')
+        ref = {'document_id':'fixture','revision':9,'id':17,'kind':'operation'}
+        measured = {'valid':True,'body_count':1,'min_mm':[-1.4425,-1.4425,0],'max_mm':[1.4425,1.4425,150],
+                    'size_mm':[2.885,2.885,150]}
+        mcp.call.side_effect = [
+            {'structuredContent':{'status':'succeeded','document':document}},
+            {'structuredContent':{'status':'succeeded','result':cylinder}},
+            {'structuredContent':{'status':'succeeded','created_ref':ref}},
+            {'structuredContent':{'status':'succeeded','measurement':measured}},
+        ]
+        agent = ApiAgent({'url':'https://provider.example/v1','model':'Shokin'},Mock(),Mock(),mcp=mcp)
+        messages = [
+            reply({'role':'assistant','tool_calls':[{'id':str(diameter),'function':{
+                'name':'tflex_op_create_cylinder',
+                'arguments':json.dumps({'diameter_mm':diameter,'height_mm':150})}}]})
+            for diameter in (2885,2.885)
+        ]
+        prompt='Построй цилиндр Ø2,885 мм высотой 150 мм, центр [0,0,75], ось Z. Проверь размеры.'
+        with patch('backend.urllib.request.urlopen',side_effect=messages) as provider:
+            _, summary=agent.run(prompt,[],threading.Event())
+        self.assertIn('2,885',summary)
+        self.assertEqual(provider.call_count,2)
+        writes=[call.args[1]['arguments']['args'] for call in mcp.call.call_args_list
+                if call.args[1]['name']=='tflex_run']
+        self.assertEqual(writes,[{'diameter_mm':2.885,'height_mm':150,'center_mm':[0,0,75],'axis':'Z'}])
+        self.assertIn('"diameter_mm":2.885',json.loads(provider.call_args.args[0].data)['messages'][-1]['content'])
+
     def test_stepped_bushing_uses_only_explicit_consistent_axial_geometry(self):
         from stepped_bushing import parse_stepped_bushing
 
@@ -743,12 +773,16 @@ class CompactToolsTests(unittest.TestCase):
         self.assertIsNone(verified_primitive_text(shifted,[24,16,8],[0,0,0]))
 
     def test_compound_primitive_request_does_not_finish_after_one_body(self):
-        from api_tool_profiles import single_primitive_bounds
+        from api_tool_profiles import single_primitive_spec
 
-        self.assertEqual(single_primitive_bounds('Добавь блок 24 × 16 × 8 мм по X, Y и Z, центр в начале координат. Проверь размеры.'),
-                         ('create_block',[24,16,8],[0,0,0]))
-        self.assertIsNone(single_primitive_bounds('Добавь блок 24 × 16 × 8 мм. Сделай отверстие.'))
-        self.assertIsNone(single_primitive_bounds('Добавь блок 24 × 16 × 8 мм и сохрани его.'))
+        self.assertEqual(single_primitive_spec('Добавь блок 24 × 16 × 8 мм по X, Y и Z, центр в начале координат. Проверь размеры.'),
+                         ('create_block',[24,16,8],[0,0,0],
+                          {'x_mm':24,'y_mm':16,'z_mm':8,'center_mm':[0,0,0]}))
+        self.assertEqual(single_primitive_spec(
+            'Построй цилиндр Ø2,885 мм высотой 150 мм, центр [0,0,75], ось Z. Проверь размеры.'
+        )[3],{'diameter_mm':2.885,'height_mm':150,'center_mm':[0,0,75],'axis':'Z'})
+        self.assertIsNone(single_primitive_spec('Добавь блок 24 × 16 × 8 мм. Сделай отверстие.'))
+        self.assertIsNone(single_primitive_spec('Добавь блок 24 × 16 × 8 мм и сохрани его.'))
 
     def test_compact_unknown_tool_gets_one_correction_without_mcp_dispatch(self):
         mcp = Mock(tools=self.tools, application_id='fixture', mode_instructions='')

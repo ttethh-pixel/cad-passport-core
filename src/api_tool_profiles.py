@@ -322,16 +322,20 @@ _CYLINDER_REQUEST = re.compile(
 )
 
 
-def single_primitive_bounds(prompt):
+def single_primitive_spec(prompt):
     block = _BLOCK_REQUEST.fullmatch(prompt)
     if block:
-        return 'create_block', [float(n.replace(',','.')) for n in block.groups()], [0,0,0]
+        size = [float(n.replace(',','.')) for n in block.groups()]
+        center = [0,0,0]
+        arguments = dict(zip(('x_mm','y_mm','z_mm'),size),center_mm=center)
+        return 'create_block', size, center, arguments
     cylinder = _CYLINDER_REQUEST.fullmatch(prompt)
     if cylinder:
         diameter,height,*center = (float(n.replace(',','.')) for n in cylinder.groups()[:-1])
+        axis = cylinder[6].upper()
         size = [diameter]*3
-        size['XYZ'.index(cylinder[6].upper())] = height
-        return 'create_cylinder', size, center
+        size['XYZ'.index(axis)] = height
+        return 'create_cylinder', size, center, dict(diameter_mm=diameter,height_mm=height,axis=axis,center_mm=center)
 
 
 DESCRIBE_TOOLS = {
