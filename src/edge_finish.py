@@ -30,7 +30,8 @@ _AMBIGUOUS_EDGE_FINISH = re.compile(
 
 def selected_edge_finish(prompt, snapshot):
     match=re.fullmatch(r'\s*'+_FINISH+
-        r'\s+(?:на\s+(?:одном\s+)?выделенн(?:ом\s+ребре|ой\s+кромке)|здесь|тут)[.!]?\s*',
+        r'(?:\s+(?:на\s+(?:(?:одном\s+)?выделенном\s+р[её]бре|(?:одной\s+)?выделенной\s+кромке'
+        r'|этом\s+р[её]бре|этой\s+кромке)|здесь|тут))?[.!]?\s*',
         prompt,re.I)
     items=(snapshot or {}).get('items',[])
     if not match or (snapshot or {}).get('total')!=1 or len(items)!=1 or items[0].get('kind')!='edge':

@@ -318,6 +318,16 @@ class Tests(unittest.TestCase):
         self.assertTrue(Task('Добавь фаску здесь').references_selection())
         self.assertTrue(Task('Подвинь выделенный вид').references_selection())
         self.assertFalse(Task('Построй здесь новую модель').references_selection())
+        self.assertFalse(Task('Сделай здесь чертёж по модели').references_selection())
+        for prompt in ('Увеличь это на 2 мм','Сдвинь этот размер вправо','Скругли здесь R2',
+                       'На этой грани сделай отверстие','Подвинь это на 10 мм'):
+            with self.subTest(prompt=prompt):
+                self.assertTrue(Task(prompt).references_selection())
+        for prompt in ('Сними фаску 1 × 45°','Сними фаску 1 × 45° на этом ребре'):
+            with self.subTest(prompt=prompt):
+                self.assertEqual((('chamfer',1,None),snapshot['items'][0]['ref']),
+                                 selected_edge_finish(prompt,snapshot))
+
 
     def test_selected_document_takes_priority_for_a_pointed_edit(self):
         from app import App
@@ -328,13 +338,24 @@ class Tests(unittest.TestCase):
 
         pinned={'document_id':'previous','revision':3,'has_model':True}
         selected={'document_id':'active','revision':4,'has_model':True}
-        task=Task('Скругли выделенные рёбра')
+        task=Task('Сними фаску 1 × 45°')
+        self.assertFalse(task.edits_model())
+        self.assertTrue(task.prefers_selection())
         task.selection={'document':selected,'items':[{'kind':'edge'}]}
         mcp=SimpleNamespace(document=pinned,list_documents=Mock(return_value=[pinned,selected]),
                             bind_document=Mock(return_value=selected))
         app=SimpleNamespace(mcp=mcp,cancelled=Event(),source_candidates=App.source_candidates)
         self.assertEqual(selected,App.choose_open_source(app,task,None,Mock()))
         mcp.bind_document.assert_called_once_with('active')
+
+        task=Task('Подвинь этот вид')
+        task.selection={'document':selected,'items':[{'kind':'edge'}]}
+        mcp.list_documents.return_value=[{**pinned,'has_drawing':True},{**selected,'has_drawing':False}]
+        mcp.bind_document.reset_mock()
+        with self.assertRaisesRegex(RuntimeError,'не подходит для этой команды'):
+            App.choose_open_source(app,task,None,Mock())
+        mcp.bind_document.assert_not_called()
+
     def test_codemode_uses_the_pinned_workflow_execution_path(self):
         m=BoundMcp({'tflex_pid':'42'},lambda *args:None,target=Target(),factory=FakeMcp)
         args={'id':'recipe:cube_bore','args':{'diameter_mm':2},'operation_id':'test',

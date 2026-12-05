@@ -34,7 +34,7 @@ DOCUMENT_CHOICE_TAG = '[ВЫБОР_ДОКУМЕНТА]'
 CAD_IMPERATIVES = (
     r'(?:построй|создай|смоделируй|сделай|выпусти|оформи|перестрой|доработай|добавь|нанеси|'
     r'поставь|вырежи|просверли|измени|углуби|смести|перенеси|скругли|сними|обнови|'
-    r'передвинь|перемести|уменьши|увеличь|исправь|расточи|build|create)'
+    r'передвинь|перемести|подвинь|сдвинь|уменьши|увеличь|исправь|расточи|удали|убери|build|create)'
 )
 CAD_REQUEST = re.compile(
     r'(?:^|(?<=\.)\s+|[!?;\n]+)\s*(?:пожалуйста\s*,?\s*)?'
@@ -188,12 +188,25 @@ class Task:
             r'|\b(?:сделай|создай|дай)\s+pdf\b|\b(?:сделай|создай)\b[^.!?\n]{0,70}\bв\s+pdf\b',request))
 
     def references_selection(self):
-        explicit=re.search(r'\b(?:выделенн\w*|отмеченн\w*|на\s+эт(?:ом|ой|их)\s+'
-                           r'(?:ребр\w*|гран\w*|кромк\w*|вид\w*|размер\w*|элемент\w*))\b',self.prompt,re.I)
-        return bool(explicit or ((self.edits_model() or self.edits_drawing())
-                                and re.search(r'\b(?:здесь|тут)\b',self.prompt,re.I))
-                    or (self.expects_cad_execution()
-                        and re.search(r'\b(?:скругли|измени|исправь|удали|перемести)\s+это\b',self.prompt,re.I)))
+        explicit=re.search(
+            r'\b(?:выделенн\w*|отмеченн\w*|эт(?:от|а|у|о|и|ом|ой|их|им|ими)\s+'
+            r'(?:р[её]бр\w*|гран\w*|кромк\w*|вид(?:а|ы|е|ов|ом)?|размер\w*|'
+            r'элемент\w*|отверсти\w*|паз\w*|выноск\w*|разрез\w*|эскиз\w*))\b',self.prompt,re.I)
+        if explicit:
+            return True
+        if (self.requests_drawing() and not self.edits_drawing()
+                or re.search(r'\b(?:построй|создай|сделай|смоделируй)\s+(?:(?:здесь|тут)\s+)?'
+                             r'(?:(?:нов\w*|3d)\s+)?(?:модел\w*|детал\w*|черт[её]ж\w*|лист)\b',
+                             self.prompt,re.I)):
+            return False
+        return bool(re.search(r'\b(?:сделай|добавь|скругли|сними|измени|исправь|удали|убери|'
+                              r'перемести|подвинь|сдвинь|передвинь|смести|увеличь|уменьши|углуби|расточи)\b'
+                              r'[^.!?;\n]*\b(?:это|здесь|тут)\b',self.prompt,re.I))
+
+    def prefers_selection(self):
+        return (self.references_selection() or self.edits_model() or self.edits_drawing()
+                or bool(re.match(r'\s*(?:(?:сними|сделай)\s+фаску|скругли|сделай\s+скругление)\b',
+                                 self.prompt,re.I)))
 
     def references_open_document(self):
         return bool(re.search(

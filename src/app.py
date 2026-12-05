@@ -787,7 +787,7 @@ class App(tk.Tk):
         self.task_journals[task.id]=TaskJournal(self.journal_root,task.id,api_key=self.settings.get('api_key',''))
         if self.codex:self.codex.stop_requested.clear()
         answers=self.clarification_answers=queue.Queue()
-        new_document=bool(not task.requests_drawing() and images
+        new_document=bool(not task.requests_drawing() and not task.references_selection() and images
                           and re.search(r'\b(?:построй|создай|смоделируй|build|create)\b',text,re.I)
                           and re.search(r'модел|детал|\b3d\b|\bmodel\b|\bpart\b',text,re.I)
                           and not re.search(r'\b(?:в текущ|в закрепл|в открытой|in the current)',text,re.I))
@@ -870,8 +870,9 @@ class App(tk.Tk):
                 new_document=True
             use_open_source=(not saved_passport and (task.requests_drawing() or (not new_document and task.edits_model())
                              or (not images and task.references_open_document())))
-            selection_requested=not (new_document or saved_passport) and task.references_selection()
-            self.ensure_mcp(choose_document=not (new_document or use_open_source or selection_requested))
+            selection_preferred=not new_document and task.prefers_selection()
+            selection_requested=selection_preferred and task.references_selection()
+            self.ensure_mcp(choose_document=not (new_document or use_open_source or selection_preferred))
             if not (new_document or saved_passport) and getattr(self.mcp,'selection_supported',False) is True:
                 try:
                     task.selection=self.mcp.read_selection()
@@ -879,6 +880,8 @@ class App(tk.Tk):
                     if selection_requested:
                         raise RuntimeError('Не удалось прочитать выделение в T-FLEX. '+str(exc)) from exc
                     publish('warning',text='Выделение T-FLEX не прочитано. '+str(exc))
+            if selection_preferred and ((task.selection or {}).get('items') or not self.mcp.document):
+                use_open_source=True
             if selection_requested:
                 if task.selection is None:
                     raise RuntimeError('Установленный мост T-FLEX не передал выделение. Обновите мост и повторите запрос.')
@@ -901,7 +904,9 @@ class App(tk.Tk):
             if selection:
                 publish('selection_captured',text=f'Выделение T-FLEX · {len(task.selection["items"])}',
                         selection=task.selection)
-            elif selection_requested:
+            elif selection_requested or (task.prefers_selection() and source and
+                    (task.selection or {}).get('items') and
+                    source['document_id']==task.selection['document']['document_id']):
                 raise RuntimeError('Выделение относится к другому документу или его редакция изменилась. Выделите элемент в целевом документе и повторите запрос.')
             if not new_document and not task.requests_drawing() and self.mcp.document:
                 self.task_existing_document_id=self.mcp.document['document_id']
@@ -974,8 +979,6 @@ class App(tk.Tk):
                 if new_document and not (staged_passport or saved_passport) and not self.cancelled.is_set():
                     self.create_construction_document(publish)
                     prompt+='\n'+self.open_target_prompt(self.mcp.document)
-                if selection:
-                    prompt+='\n'+selection
                 passport_id=passport_ids[0] if automatic_recipe and len(passport_ids)==1 else None
                 if passport_ids and self.task_document_id:
                     prompt+=('\nПосле построения проверь каждый обязательный элемент через tflex_verify_model_features '
@@ -1278,9 +1281,8 @@ class App(tk.Tk):
         retried_codemode=False
         edge_question=False
         selected_context=App.selection_prompt(task.selection,getattr(self.mcp,'document',None))
-        use_selection=task.references_selection() or task.edits_model() or task.edits_drawing()
-        plate_prompt='' if selected_context and use_selection else task.prompt
-        if selected_context and not attachments and not self.mcp.passport_only:
+        plate_prompt='' if selected_context and task.prefers_selection() else task.prompt
+        if selected_context and task.prefers_selection() and not attachments and not self.mcp.passport_only:
             selected=selected_edge_finish(task.prompt,task.selection)
             if selected and EDGE_FINISH_TOOLS <= {tool['name'] for tool in self.mcp.tools}:
                 spec,reference=selected
@@ -1294,7 +1296,13 @@ class App(tk.Tk):
             started=time.monotonic()
             journal=self.task_journals[task.id]
             journal.inputs(images,'Вложения хода модели')
-            publish('model_turn_input',text=prompt,provider=mode,
+            current_selection=App.selection_prompt(task.selection,getattr(self.mcp,'document',None))
+            if selected_context and not current_selection:
+                current_selection=('Документ или его редакция изменились после отправки запроса. '
+                                   'Ссылки из исходного снимка устарели. Подтверди те же цели актуальным обмером, '
+                                   'а если подтвердить их нельзя, запроси повторное выделение.')
+            turn_prompt=prompt+'\n'+current_selection if current_selection else prompt
+            publish('model_turn_input',text=turn_prompt,provider=mode,
                     model=self.codex.model if mode=='Codex' else self.settings.get('model'))
             specific_question = (edge_finish_clarification(plate_prompt)
                                  if not images and plate_prompt and not edge_question else None)
@@ -1305,7 +1313,7 @@ class App(tk.Tk):
                 publish('message_completed',item_id=question_id,text=specific_question)
                 plate_prompt=''
             elif mode=='Codex':
-                answer,interrupted,turn_metrics=self.codex.send(prompt,images,task_id=task.id)
+                answer,interrupted,turn_metrics=self.codex.send(turn_prompt,images,task_id=task.id)
                 for key,value in turn_metrics.items():
                     if value is not None:metrics.setdefault(key,value)
                 if interrupted:
@@ -1314,7 +1322,7 @@ class App(tk.Tk):
             else:
                 if not self.agent:self.agent=ApiAgent(dict(self.settings),self.approve,self.log,mcp=self.mcp,emit=self.emit)
                 try:
-                    answer=self.agent.run(prompt,images,self.cancelled,source_images=attachments,plate_prompt=plate_prompt,
+                    answer=self.agent.run(turn_prompt,images,self.cancelled,source_images=attachments,plate_prompt=plate_prompt,
                                           require_execution=task.expects_cad_execution() and not task.build_observed)
                 except PassportProviderStalled:
                     if recovery_problem:
@@ -1347,8 +1355,6 @@ class App(tk.Tk):
                 prompt='Исходное задание: '+task.prompt+'\n'+MCP_FALLBACK_GUIDANCE
                 if self.mcp.document:
                     prompt+='\n'+self.open_target_prompt(self.mcp.document)
-                if selected_context:
-                    prompt+='\n'+selected_context
                 continue
             passport_problem=None
             assumptions=[]
@@ -1500,9 +1506,11 @@ class App(tk.Tk):
         lost=pinned and not any(doc['document_id']==pinned['document_id'] for doc in documents)
         editing=task.edits_model() or task.edits_drawing()
         selected_document=((task.selection or {}).get('document') or {}).get('document_id')
-        selection_relevant=editing or task.references_selection()
-        source=next((doc for doc in candidates if selection_relevant and (task.selection or {}).get('items')
+        source=next((doc for doc in candidates if task.prefers_selection() and (task.selection or {}).get('items')
                      and doc['document_id']==selected_document),None)
+        if source is None and selected_document and task.references_selection():
+            raise RuntimeError('Выделение находится в документе, который не подходит для этой команды. '
+                               'Выделите нужный элемент модели или чертежа и повторите запрос.')
         if source is None:
             source=next((doc for doc in confirmed if editing and pinned
                          and doc['document_id']==pinned['document_id']),None)
