@@ -243,6 +243,27 @@ def _verify(g, measurement, faces):
     }
 
 
+def verify_support(spec, measurement, faces, native_mass_properties):
+    g = spec.geometry
+    criteria = _verify(g, measurement, faces)
+    expected_volume = _support_volume(g)
+    measured_volume = measurement.get('volume_mm3')
+    volume_unavailable = native_mass_properties is False and measured_volume is None
+    volume_ok = (type(measured_volume) in (int,float)
+                 and math.isclose(measured_volume,expected_volume,abs_tol=.2,rel_tol=1e-7))
+    features = [{'feature_id':key,'source':spec.sources[key],
+                 'status':'checks_passed' if matched else 'mismatch'} for key,matched in criteria.items()]
+    failed = [key for key,matched in criteria.items() if not matched]
+    if not volume_ok and not volume_unavailable:
+        failed.append('volume')
+    if measurement.get('valid') is not True or measurement.get('body_count') != 1:
+        failed.append('one_valid_body')
+    if failed:
+        raise RuntimeError('MCP не подтвердил элементы опоры: '+', '.join(failed)+'.')
+    return {'features':features,'measurement':measurement,'expected_volume_mm3':expected_volume,
+            'volume_status':'unavailable' if volume_unavailable else 'verified'}
+
+
 def execute_support(spec, document, invoke):
     """Run ordinary typed CAD operations using only the bound document and current references."""
     pinned,revision = _stamp(document())
@@ -267,6 +288,8 @@ def execute_support(spec, document, invoke):
             or not isinstance(context.get('operations'),list)
             or any(context.get(key) for key in ('operations','profiles','sketches','nodes','paths','lcss'))):
         raise RuntimeError('Для построения опоры нужен пустой закреплённый 3D-документ.')
+
+    native_mass_properties = context.get('native_mass_properties')
 
     def valid_ref(ref, kind):
         return (isinstance(ref,dict) and ref.get('kind') == kind and type(ref.get('id')) is int
@@ -363,18 +386,6 @@ def execute_support(spec, document, invoke):
     faces = read('tflex_list_faces',{'target_ref':body,'include_bore_evidence':True})['faces']
     if _stamp(read('tflex_get_context',{}).get('document')) != (pinned,revision):
         raise RuntimeError('Ревизия модели изменилась во время проверки опоры.')
-    criteria = _verify(g,measurement,faces)
-    expected_volume = _support_volume(g)
-    volume_ok = math.isclose(measurement['volume_mm3'],expected_volume,abs_tol=.2,rel_tol=1e-7)
-    features = [{'feature_id':key,'source':spec.sources[key],
-                 'status':'checks_passed' if matched else 'mismatch'} for key,matched in criteria.items()]
-    failed = [key for key,matched in criteria.items() if not matched]
-    if not volume_ok:
-        failed.append('volume')
-    if measurement.get('valid') is not True or measurement.get('body_count') != 1:
-        failed.append('one_valid_body')
-    if failed:
-        raise RuntimeError('MCP не подтвердил элементы опоры: '+', '.join(failed)+'.')
+    verified = verify_support(spec, measurement, faces, native_mass_properties)
     return {'status':'succeeded','document_id':pinned,'revision':revision,'all_checks_passed':True,
-            'body_count':1,'geometry_valid':True,'features':features,
-            'measurement':measurement,'expected_volume_mm3':expected_volume}
+            'body_count':1,'geometry_valid':True,**verified}

@@ -747,9 +747,11 @@ class ApiAgent:
         if getattr(self.mcp, 'task_metrics', None) is not None:
             self.mcp.task_metrics['execution_route'] = route
         self.log('Построение', 'Пошаговый MCP по проверенному паспорту опоры')
-        execute_support(spec, lambda: self.mcp.document, self.build_invoker(cancelled, route))
+        verification = execute_support(spec, lambda: self.mcp.document, self.build_invoker(cancelled, route))
         summary = ('Опора построена одним телом. Проверены габариты, два торцевых выреза, стойка, оба ребра, '
                    'сквозное отверстие, расточка и верхний паз. Модель открыта для сохранения.')
+        if verification['volume_status'] == 'unavailable':
+            summary += ' Эта версия API CAD не предоставляет нативный обмер объёма.'
         if self.settings.get('mcp_mode') == 'Codemode':
             summary += '\nВ режиме Codemode использованы пошаговые операции MCP.'
         self.messages.append({'role': 'assistant', 'content': summary})

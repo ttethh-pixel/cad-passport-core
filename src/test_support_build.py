@@ -1,8 +1,9 @@
 import json
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
-from support_build import parse_support_prompt
+from support_build import parse_support_prompt, verify_support
 
 
 class SupportPassportTests(unittest.TestCase):
@@ -31,3 +32,20 @@ class SupportPassportTests(unittest.TestCase):
     def test_does_not_claim_unrecognized_or_inconsistent_requirements(self):
         self.assertIsNone(parse_support_prompt(self.prompt + '\n- Добавь дополнительное отверстие.'))
         self.assertIsNone(parse_support_prompt(self.prompt.replace('X=−60 и +60', 'X=−58 и +61')))
+
+    def test_support_checks_features_when_legacy_api_has_no_volume(self):
+        spec = parse_support_prompt(self.prompt)
+        measurement = {'valid':True, 'body_count':1, 'volume_mm3':None}
+        with patch('support_build._verify', return_value={'bounds':True,'through_bore':True}):
+            result = verify_support(spec, measurement, [], False)
+            self.assertEqual(result['volume_status'],'unavailable')
+            self.assertTrue(all(feature['status']=='checks_passed' for feature in result['features']))
+            for capability in (None, True):
+                with self.assertRaisesRegex(RuntimeError,'volume'):
+                    verify_support(spec, measurement, [], capability)
+            with self.assertRaisesRegex(RuntimeError,'volume'):
+                verify_support(spec, {**measurement,'volume_mm3':1}, [], False)
+
+        with patch('support_build._verify', return_value={'bounds':True,'through_bore':False}):
+            with self.assertRaisesRegex(RuntimeError,'through_bore'):
+                verify_support(spec, measurement, [], False)
