@@ -30,6 +30,7 @@ from sheet_development import sheet_development
 from native_thread import TOOLS as NATIVE_THREAD_TOOLS, explicit_native_thread, apply_native_blind_thread
 from machined_plate import execute_machined_plate, parse_machined_plate
 from parametric_plate_edit import TOOLS as PARAMETRIC_PLATE_TOOLS, change_parametric_width, parse_parametric_plate_edit
+from step_stock_edit import TOOLS as STEP_STOCK_TOOLS, drill_imported_stock, parse_imported_stock_hole
 from structured_build_plan import (TOOLS as STRUCTURED_PLAN_TOOLS, explicit_parameters,
                                    plan_schema, plan_steps, planned_operations)
 from plate_edit import edit_plate_pocket_and_bore
@@ -1092,6 +1093,22 @@ class ApiAgent:
                 built = self.run_support(support, original_prompt, cancelled)
                 if built is not None:
                     return built
+            step_stock = parse_imported_stock_hole(original_prompt)
+            if step_stock and STEP_STOCK_TOOLS <= {tool['name'] for tool in self.mcp.tools}:
+                if step_stock[0]:
+                    connection = getattr(self.mcp,'connection',None)
+                    if isinstance(connection,dict) and not (connection.get('structuredContent') or {}).get('step_exchange_candidate'):
+                        raise RuntimeError('Подключённый мост не поддерживает нативный импорт STEP.')
+                source_hash = drill_imported_stock(step_stock,lambda:self.mcp.document,
+                                                   self.build_invoker(cancelled,'step_stock_hole'))
+                item_id = 'native-'+str(uuid4())
+                summary = ('В копии STEP построено сквозное отверстие. '
+                           'T-FLEX подтвердил исходные габариты, шесть наружных граней и положение отверстия.')
+                if source_hash:
+                    summary += ' Контрольная сумма исходного файла STEP совпадает.'
+                self.messages.append({'role':'assistant','content':summary})
+                self.emit(event('message_completed',item_id=item_id,text=summary))
+                return item_id,summary
             corner_plate = self.try_corner_plate(original_prompt, cancelled)
             if corner_plate:
                 return corner_plate
