@@ -622,8 +622,8 @@ class ApiAgent:
         return item_id,message,function_name
 
     def passport_draft_tool(self):
-        if (not self.compact_tools or is_flash_next(self.settings['model'])
-                or urlsplit(self.settings['url']).hostname not in ('localhost','127.0.0.1','::1')):
+        local=urlsplit(self.settings['url']).hostname in ('localhost','127.0.0.1','::1')
+        if not self.compact_tools or not (local or is_flash_next(self.settings['model'])):
             return None
         return next((tool for tool in self.mcp.tools if tool['name']=='tflex_check_drawing_passport_update'),None)
 
@@ -663,8 +663,10 @@ class ApiAgent:
         draft_before=None
         for attempt in range(2):
             try:
-                item_id,message = self.request_completion(messages,[],cancelled,
-                    response_schema={'name':'drawing_passport_draft','schema':schema})
+                item_id,message,function_name = self.request_schema_completion(
+                    messages,{'name':'drawing_passport_draft','schema':schema},
+                    'Передать черновик для проверки. Этот вызов не изменяет паспорт и не строит модель.',cancelled,
+                )
             except urllib.error.HTTPError as error:
                 if error.code not in (400,422):
                     raise
@@ -672,7 +674,7 @@ class ApiAgent:
                 self.emit(event('passport_draft_recovery',drawing_id=drawing_id,status='schema_rejected'))
                 return None
             self.emit(event('message_superseded',item_id=item_id))
-            draft = schema_arguments(message)
+            draft = schema_arguments(message,function_name)
             issue = operation_argument_issue(draft,schema,'Паспорт')
             if issue or cancelled.is_set():
                 self.emit(event('passport_draft_recovery',drawing_id=drawing_id,status='invalid_draft',error=issue))
@@ -721,12 +723,20 @@ class ApiAgent:
                     raise PassportDraftBlocked('Черновик не прошёл проверку. '+', '.join(details)+'.')
                 return None
             draft_before=draft
-            messages.extend([
-                {'role':'assistant','content':json.dumps(draft,ensure_ascii=False)},
-                {'role':'user','content':(
-                    'Исправь только перечисленные связи и шаги. Сохрани все элементы, их размеры, '
-                    'статусы, источники и ранее указанные виды. Ошибки MCP: '+json.dumps(issues,ensure_ascii=False))},
-            ])
+            repair_message=('Исправь только перечисленные связи и шаги. Сохрани все элементы, их размеры, '
+                            'статусы, источники и ранее указанные виды. Ошибки MCP: '+json.dumps(issues,ensure_ascii=False))
+            if function_name:
+                messages.extend([
+                    message,
+                    {'role':'tool','tool_call_id':message['tool_calls'][0]['id'],'content':repair_message},
+                ])
+            else:
+                messages.extend([
+                    {'role':'assistant','content':json.dumps(draft,ensure_ascii=False)},
+                    {'role':'user','content':repair_message},
+                ])
+        if cancelled.is_set():
+            return None
         result = self.mcp.call('tools/call',{'name':PASSPORT_SAVE,'arguments':update})
         saved = payload(result)
         if result.get('isError') or saved.get('drawing_id')!=drawing_id or saved.get('revision')!=revision+1:

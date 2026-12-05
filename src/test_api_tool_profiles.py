@@ -1683,6 +1683,31 @@ class CompactToolsTests(unittest.TestCase):
                     self.assertIsNone(reply)
                 self.assertEqual(mcp.call.call_args_list,expected)
 
+    def test_flash_passport_recovery_only_accepts_the_offered_draft_function(self):
+        drawing_id='6e9ab760-66e3-47eb-9729-1e35c06d0c21'
+        record={'drawing_id':drawing_id,'revision':3,'body':{'candidate_ids':['d1']}}
+        draft={'features':[],'passport':{'views':[],'steps':[],'gaps':[]}}
+        mcp=Mock(tools=self.tools,application_id='fixture',mode_instructions='')
+        agent=ApiAgent({'url':'https://example.com/v1','model':'Shokin'},Mock(),Mock(),mcp=mcp)
+        valid={'role':'assistant','tool_calls':[{'id':'draft-1','function':{
+            'name':'drawing_passport_draft','arguments':json.dumps(draft)}}]}
+        for accepted,response in ((False,{'role':'assistant','content':json.dumps(draft)}),(True,valid)):
+            with self.subTest(accepted=accepted):
+                mcp.call.reset_mock()
+                preflight={'status':'succeeded','drawing_id':drawing_id,'revision':3,'ready_for_construction':True}
+                mcp.call.side_effect=[{'structuredContent':value} for value in (
+                    record,preflight,{'drawing_id':drawing_id,'revision':4},
+                )]
+                with patch.object(agent,'request_completion',return_value=('draft',response)) as provider:
+                    result=agent.recover_passport_draft(drawing_id,'Размеры подтверждены.',threading.Event())
+                self.assertEqual([tool['function']['name'] for tool in provider.call_args.args[1]],
+                                 ['drawing_passport_draft'])
+                self.assertEqual(provider.call_args.kwargs,{})
+                tools_called=[entry.args[1]['name'] for entry in mcp.call.call_args_list]
+                self.assertEqual(tools_called,['tflex_get_drawing_passport']+(
+                    ['tflex_check_drawing_passport_update','tflex_save_drawing_passport'] if accepted else []))
+                self.assertEqual(result[0] if result else None,'draft' if accepted else None)
+
     def test_passport_link_retry_cannot_change_a_dimension(self):
         from backend import PassportDraftBlocked
         drawing_id='6e9ab760-66e3-47eb-9729-1e35c06d0c21'
