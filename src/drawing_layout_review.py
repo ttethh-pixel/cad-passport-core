@@ -31,6 +31,58 @@ MODEL_SHEET_PLAN = 'tflex_plan_model_drawing'
 MODEL_SHEET_TOOLS = {MODEL_SHEET_PLAN, LAYOUT_TOOL, 'tflex_open_drawing_view', 'tflex_run'}
 
 
+def _nonlinear_pairs(layout):
+    ink = layout.get('rendered_annotation_ink') or {}
+    if ink.get('status') != 'checked':
+        return {}
+    return {tuple(sorted(row['object_ids'])):row['shared_pixels'] for row in ink.get('overlaps',[])
+            if row.get('kind') == 'nonlinear_overlap' and row.get('object_ids')}
+
+
+def reflow_new_sheet(layout, offsets, move):
+    """Keep only measured improvements on newly created, natively linked linear dimensions."""
+    attempted = set()
+    for _ in range(6):
+        before = _nonlinear_pairs(layout)
+        pair = next((pair for pair in before if pair not in attempted), None)
+        if not pair:
+            break
+        attempted.add(pair)
+        targets = sorted((row for row in layout['dimensions']
+                          if row['object_id'] in pair and row['object_id'] in offsets),
+                         key=lambda row:row['value'])
+        for target in targets:
+            identifier = target['object_id']
+            anchors = sorted(target.get('linked_outline_ids') or [])
+            if not anchors:
+                continue
+            original = offsets[identifier]
+            direction = -1 if original < 0 else 1
+            retract = abs(original)-3
+            deltas = ([-min(6,retract),-retract] if retract>=4 else []) + [6,12,20]
+            for delta in dict.fromkeys(deltas):
+                candidate = original+direction*delta
+                if abs(candidate)>200:
+                    continue
+                observed = move(target,candidate)
+                placed = next((row for row in observed.get('dimensions',[]) if row['object_id']==identifier), {})
+                remaining = _nonlinear_pairs(observed)
+                if ((observed.get('rendered_annotation_ink') or {}).get('status')=='checked'
+                        and placed.get('frame_placement')=='candidate_inside'
+                        and placed.get('title_block_placement')=='candidate_clear'
+                        and placed.get('value')==target['value']
+                        and sorted(placed.get('linked_outline_ids') or [])==anchors
+                        and remaining.keys()<=before.keys() and sum(remaining.values())<sum(before.values())):
+                    offsets[identifier] = candidate
+                    layout = observed
+                    break
+            else:
+                layout = move(target,original)
+                continue
+            break
+    return layout
+
+
 def issue_model_sheet(options, document, invoke, emit_review):
     initial = document()
     if not initial:
@@ -43,6 +95,7 @@ def issue_model_sheet(options, document, invoke, emit_review):
             raise RuntimeError('Закреплённая модель сменилась во время подготовки листа.')
         return current['revision']
 
+    dimension_ids, offsets = set(), {}
     for phase in ('views', 'dimensions'):
         expected = revision()
         plan = invoke(MODEL_SHEET_PLAN, {
@@ -60,8 +113,15 @@ def issue_model_sheet(options, document, invoke, emit_review):
         for step in steps:
             if revision() != expected:
                 raise RuntimeError('Ревизия листа изменилась перед нанесением.')
-            invoke('tflex_run', {'id':step['id'], 'args':step['args'], 'document_id':identifier,
+            receipt = invoke('tflex_run', {'id':step['id'], 'args':step['args'], 'document_id':identifier,
                 'expected_revision':expected, 'operation_id':str(uuid4())})
+            dimensions = ((receipt or {}).get('drawing_evidence') or {}).get('dimensions') or []
+            added = [row for row in dimensions if row['object_id'] not in dimension_ids]
+            dimension_ids.update(row['object_id'] for row in dimensions)
+            args = step['args']
+            linear = args.get('section_linear') or args.get('section_between') or args.get('contour_extent')
+            if linear and len(added)==1 and added[0].get('native_type')=='LinearDimension':
+                offsets[added[0]['object_id']] = linear.get('offset_mm',0)
             observed = revision()
             if observed <= expected:
                 raise RuntimeError('Новая ревизия листа не подтверждена. Сверьте исход операции в журнале.')
@@ -87,6 +147,21 @@ def issue_model_sheet(options, document, invoke, emit_review):
             or any(view.get('scale') != scale for view in views) or len(bounds) != 4
             or abs(bounds[2]-bounds[0]-expected_width) >= .001 or abs(bounds[3]-bounds[1]-297) >= .001):
         raise RuntimeError('Лист создан, но состав видов или нативные привязки аннотаций не подтверждены.')
+    if offsets and review.get('nonlinear_overlaps'):
+        def move(target, offset):
+            expected = revision()
+            invoke('tflex_run', {'id':'adjust_drawing_linear_offset', 'document_id':identifier,
+                'expected_revision':expected, 'operation_id':str(uuid4()), 'args':{
+                    'object_id':target['object_id'], 'expected_mm':target['value'], 'offset_mm':offset,
+                }})
+            observed = invoke(LAYOUT_TOOL, {'include_rendered_annotations':True})
+            if (revision()<=expected or observed.get('document_id')!=identifier
+                    or observed.get('revision_read_end')!=revision()):
+                raise RuntimeError('Мост не подтвердил ревизию листа после разноса аннотаций.')
+            return observed
+
+        layout = reflow_new_sheet(layout, offsets, move)
+        review = assess_layout(layout,document())
     invoke('tflex_open_drawing_view', {'page_name':layout['page_name']})
     if plan.get('omissions'):
         review.update(status='draft',omissions=plan['omissions'])

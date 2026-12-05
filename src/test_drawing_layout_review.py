@@ -8,7 +8,7 @@ from app import App
 from backend import ApiAgent
 from drawing_layout_review import (AXIAL_SHEET_PLAN, LAYOUT_TOOL, assess_layout, describe_layout,
                                    AXIAL_SHEET_TOOLS, MODEL_SHEET_TOOLS, issue_axial_bushing_sheet, issue_model_sheet, requested_axial_bushing,
-                                   requested_model_drawing)
+                                   requested_model_drawing, reflow_new_sheet)
 from progress import Task, event
 
 
@@ -145,3 +145,25 @@ class DrawingLayoutReviewTests(TestCase):
                 self.assertEqual(result,'Лист готов.')
                 native.assert_called_once()
                 agent.request_completion.assert_not_called()
+
+    def test_annotation_reflow_keeps_only_improvements_with_original_anchors(self):
+        original = {'object_id':'dim','value':120,'linked_outline_ids':['edge-a','edge-b'],
+                    'frame_placement':'candidate_inside','title_block_placement':'candidate_clear'}
+        def layout(item, *pairs):
+            return {'dimensions':[item],'rendered_annotation_ink':{'status':'checked',
+                    'overlaps':[{'kind':'nonlinear_overlap','object_ids':ids,'shared_pixels':12} for ids in pairs]}}
+        start = layout(original, ['dim','other'])
+        wrong_pair = layout(original, ['dim','third'])
+        wrong_anchor = layout({**original,'linked_outline_ids':['edge-a','edge-c']})
+        clear = layout(original)
+        move = Mock(side_effect=[wrong_pair,wrong_anchor,clear])
+        offsets = {'dim':0}
+        self.assertEqual(reflow_new_sheet(start,offsets,move),clear)
+        self.assertEqual([entry.args[1] for entry in move.call_args_list],[6,12,20])
+        self.assertEqual(offsets,{'dim':20})
+
+        move = Mock(side_effect=[wrong_pair,wrong_anchor,wrong_pair,start])
+        offsets = {'dim':0}
+        self.assertEqual(reflow_new_sheet(start,offsets,move),start)
+        self.assertEqual([entry.args[1] for entry in move.call_args_list],[6,12,20,0])
+        self.assertEqual(offsets,{'dim':0})
