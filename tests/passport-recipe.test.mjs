@@ -7,7 +7,7 @@ import path from 'node:path';
 import {passportRecipes} from '../mcp/passport-recipe-definitions.mjs';
 import {matchPassportRecipe} from '../mcp/passport-recipe.mjs';
 import {listWorkflows, saveWorkflowCandidate} from '../mcp/workflows.mjs';
-import {promoteCandidate} from '../mcp/recipes.mjs';
+import {listCandidates, promoteCandidate} from '../mcp/recipes.mjs';
 
 const observed=(value,unit)=>({value,unit,status:'confirmed',source_box:[10,10,20,20]});
 const feature=(id,parameters)=>({id,required:Object.keys(parameters),parameters});
@@ -130,6 +130,11 @@ test('moving the reviewed passport installation preserves only byte-identical de
   assert.equal((await matchPassportRecipe(passport(), root, running)).match?.id, 'recipe:' + selected.name);
   await writeFile(loadedDll, 'different binary');
   const different = {...running, bridgeSha256:digest('different binary')};
+  const issue = async runtime => (await listCandidates(root, runtime)).recipes
+    .find(item => item.name === selected.name && path.dirname(item.folder) === path.dirname(path.dirname(verified)))
+    .dependency_issue;
+  assert.deepEqual(await issue(different), {code:'loaded_bridge_changed'});
+  assert.deepEqual(await issue(running), {code:'dependency_file_changed',file:'TflexAssistantBridge.dll'});
   const changedBridge = await matchPassportRecipe(passport(), root, different);
   assert.equal(changedBridge.match, null);
   assert.equal(changedBridge.reason, 'workflow_dependencies_changed');
@@ -148,7 +153,17 @@ test('moving the reviewed passport installation preserves only byte-identical de
   assert.equal((await matchPassportRecipe(passport(), root, {
     ...running, tflexVersion:'other CAD version',
   })).match, null);
+  assert.deepEqual(await issue({...running,tflexVersion:'other CAD version'}), {code:'cad_version_changed'});
+  assert.deepEqual(await issue(running), null);
   assert.deepEqual(await readFile(verified), reviewedBytes, 'relocation must not rewrite the reviewed record');
+
+  const differentSource = JSON.parse(reviewedBytes);
+  const module = differentSource.dependencies.find(entry => path.basename(entry.path) === 'engineer-server.mjs');
+  module.sha256 = digest('different module');
+  differentSource.dependency_digest = digest(JSON.stringify(differentSource.dependencies));
+  await writeFile(verified, JSON.stringify(differentSource));
+  assert.deepEqual(await issue(running), {code:'module_changed',file:'engineer-server.mjs'});
+  assert.equal((await matchPassportRecipe(passport(), root, running)).match, null);
 
   const tampered = JSON.parse(reviewedBytes);
   tampered.dependencies[0].path = path.join(root, 'altered-record', 'Program', 'TflexAssistantBridge.dll');

@@ -29,35 +29,50 @@ async function dependenciesMatch(dependencies=[]) {
 }
 // Qualification records bind the original path strings (including their separators) in the digest.
 // Resolve only known passport roles, leaving the reviewed manifest intact.
-async function passportDependenciesMatch(meta,runtime) {
+async function passportDependencyIssue(meta,runtime) {
   const dependencies=meta.dependencies;
   if(!Array.isArray(dependencies)||dependencies.length!==passportModules.size+1||
-     sha(JSON.stringify(dependencies))!==meta.dependency_digest)return false;
+     sha(JSON.stringify(dependencies))!==meta.dependency_digest)return {code:'dependency_manifest_changed'};
   const seen=new Set();
   let bridge=false,originalModuleDirectory;
   for(const dep of dependencies){
-    if(typeof dep?.path!=='string'||!path.isAbsolute(dep.path)||!/^[a-f0-9]{64}$/.test(dep.sha256))return false;
+    if(typeof dep?.path!=='string'||!path.isAbsolute(dep.path)||!/^[a-f0-9]{64}$/.test(dep.sha256))
+      return {code:'dependency_manifest_changed'};
     const directory=path.dirname(dep.path),name=path.basename(dep.path);
-    let actualPath;
+    let actualPath,role;
     if(passportModules.has(name)&&path.basename(directory)==='mcp'){
-      if(startupModuleHashes.get(name)!==dep.sha256||seen.has(name)||(originalModuleDirectory&&directory!==originalModuleDirectory))return false;
+      if(seen.has(name)||(originalModuleDirectory&&directory!==originalModuleDirectory))
+        return {code:'dependency_manifest_changed'};
+      if(startupModuleHashes.get(name)!==dep.sha256)return {code:'module_changed',file:name};
       seen.add(name);originalModuleDirectory=directory;
-      actualPath=path.join(moduleDirectory,name);
+      actualPath=path.join(moduleDirectory,name);role=name;
     }else if(/\/(?:Program|bridge\/Bin\/Release)\/TflexAssistantBridge\.dll$/i.test(dep.path.replaceAll('\\','/'))){
-      if(bridge||typeof runtime.bridgeSha256!=='string'||runtime.bridgeSha256.toLowerCase()!==dep.sha256||
-         typeof runtime.bridgeLoadedPath!=='string'||!path.isAbsolute(runtime.bridgeLoadedPath))return false;
-      bridge=true;actualPath=runtime.bridgeLoadedPath;
-    }else return false;
-    try{if(sha(await readFile(actualPath))!==dep.sha256)return false;}catch{return false;}
+      if(bridge)return {code:'dependency_manifest_changed'};
+      if(typeof runtime.bridgeLoadedPath!=='string'||!path.isAbsolute(runtime.bridgeLoadedPath)||
+         typeof runtime.bridgeSha256!=='string')return {code:'cad_instance_required'};
+      if(runtime.bridgeSha256.toLowerCase()!==dep.sha256)return {code:'loaded_bridge_changed'};
+      bridge=true;actualPath=runtime.bridgeLoadedPath;role='TflexAssistantBridge.dll';
+    }else return {code:'dependency_manifest_changed'};
+    try {
+      if(sha(await readFile(actualPath))!==dep.sha256)return {code:'dependency_file_changed',file:role};
+    } catch {
+      return {code:'dependency_file_unavailable',file:role};
+    }
   }
-  return bridge&&seen.size===passportModules.size;
+  return bridge&&seen.size===passportModules.size?null:{code:'dependency_manifest_changed'};
 }
-async function recordDependenciesMatch(meta,runtime){
+async function recordDependencyIssue(meta,runtime){
   const definition=Object.values(passportRecipes).find(recipe=>recipe.name===meta.name);
-  if(runtime===undefined||!definition)return dependenciesMatch(meta.dependencies);
-  return runtime!=null&&meta.metadata?.kind==='workflow'&&definition.source_sha256===meta.source_sha256&&
-    (meta.status!=='verified'||(typeof runtime.tflexVersion==='string'&&runtime.tflexVersion===meta.review?.tflex_version))&&
-    await passportDependenciesMatch(meta,runtime);
+  if(runtime===undefined||!definition)
+    return await dependenciesMatch(meta.dependencies)?null:{code:'local_dependency_changed'};
+  if(!runtime)return {code:'cad_instance_required'};
+  if(meta.metadata?.kind!=='workflow'||definition.source_sha256!==meta.source_sha256)
+    return {code:'workflow_definition_changed'};
+  if(meta.status==='verified'&&typeof runtime.tflexVersion!=='string')
+    return {code:'cad_instance_required'};
+  if(meta.status==='verified'&&runtime.tflexVersion!==meta.review?.tflex_version)
+    return {code:'cad_version_changed'};
+  return passportDependencyIssue(meta,runtime);
 }
 export async function saveCandidate({name,code,metadata={},evidence=[]},root=defaultRoot()) {
   safeName(name);if(typeof code!=='string'||!code.trim()||code.length>1024*1024)throw new Error('Visible source code required (max 1 MiB)');
@@ -105,7 +120,17 @@ export async function listCandidates(root=defaultRoot(),runtime) {
   for(const stage of ['candidates','verified']) {
     const base=path.join(root,stage);let entries;try{entries=await readdir(base,{withFileTypes:true});}catch(e){if(e.code==='ENOENT')continue;throw e;}
     for(const entry of entries.filter(e=>e.isDirectory())){
-      try{const folder=path.join(base,entry.name);const meta=JSON.parse(await readFile(path.join(folder,'recipe.json'),'utf8'));const actual=sha(await readFile(path.join(folder,'source.cs')));const dependencies_current=await recordDependenciesMatch(meta,runtime);result.push({...meta,status:actual===meta.source_sha256&&dependencies_current&&meta.status===(stage==='verified'?'verified':'candidate')?meta.status:'stale',source_sha256_actual:actual,dependencies_current,folder});}
+      try {
+        const folder=path.join(base,entry.name);
+        const meta=JSON.parse(await readFile(path.join(folder,'recipe.json'),'utf8'));
+        const actual=sha(await readFile(path.join(folder,'source.cs')));
+        const dependency_issue=await recordDependencyIssue(meta,runtime);
+        const dependencies_current=dependency_issue===null;
+        const current=actual===meta.source_sha256&&dependencies_current&&
+          meta.status===(stage==='verified'?'verified':'candidate');
+        result.push({...meta,status:current?meta.status:'stale',source_sha256_actual:actual,
+          dependencies_current,dependency_issue,folder});
+      }
       catch(e){result.push({name:entry.name,status:'invalid',error:e.message});}
     }
   }
