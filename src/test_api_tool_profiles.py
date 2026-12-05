@@ -897,6 +897,51 @@ class CompactToolsTests(unittest.TestCase):
                     projected = next(item['function']['parameters'] for item in offered if item['function']['name']==name)
                     self.assertEqual(projected['required'],['id','args'])
 
+    def test_revision_refresh_never_automatically_replays_a_write_or_changes_the_document(self):
+        schema = {'type':'object','properties':{
+            'id':{'type':'string'},'args':{'type':'object'},'document_id':{'type':'string'},
+            'expected_revision':{'type':'integer'},'operation_id':{'type':'string','format':'uuid'},
+        },'required':['id','args','document_id','expected_revision','operation_id']}
+        tools = [
+            {'name':'tflex_run','inputSchema':schema},
+            {'name':'tflex_get_context','inputSchema':{'type':'object'},'annotations':{'readOnlyHint':True}},
+        ]
+        doc = {'document_id':'fixture','revision':4}
+        for next_document in ('fixture','different'):
+            with self.subTest(next_document=next_document):
+                mcp = Mock(tools=tools,document=doc,application_id='fixture',mode_instructions='')
+                sent = []
+                fresh = {'document_id':next_document,'revision':6}
+                def cad(_method, request):
+                    name, args = request['name'], request['arguments']
+                    if name=='tflex_get_context':
+                        sent.append(('read',None))
+                        mcp.document = fresh if len(sent)>1 else doc
+                        data = {'status':'succeeded','document':mcp.document}
+                    else:
+                        sent.append(('write',args['expected_revision']))
+                        data = {'status':'failed','operation_id':args['operation_id'],'cad_entered':False,
+                                'error':{'code':'PREFLIGHT_REJECTED','message':'REVISION_MISMATCH'}}
+                    return {'structuredContent':data,'isError':data['status']=='failed'}
+
+                mcp.call.side_effect = cad
+                agent = ApiAgent({'url':'https://provider.example/v1','model':'Shokin'}, Mock(), Mock(), mcp=mcp)
+                first = reply({'role':'assistant','tool_calls':[{'id':'attempt','function':{
+                    'name':'tflex_run','arguments':json.dumps({'id':'test_operation','args':{}}),
+                }}]})
+                question = reply({'role':'assistant','content':'[УТОЧНЕНИЕ] Какую кромку обработать?'})
+                with patch('backend.urllib.request.urlopen',side_effect=[first,question]) as provider:
+                    if next_document=='fixture':
+                        _, text = agent.run('Обработай деталь.',[],threading.Event())
+                        self.assertIn('Какую кромку',text)
+                        messages = json.loads(provider.call_args_list[1].args[0].data)['messages']
+                        self.assertIn('ревизии 6',messages[-1]['content'])
+                    else:
+                        with self.assertRaisesRegex(RuntimeError,'закреплённого документа'):
+                            agent.run('Обработай деталь.',[],threading.Event())
+                        self.assertEqual(provider.call_count,1)
+                self.assertEqual(sent,[('read',None),('write',4),('read',None)])
+
     def test_qwen_stops_after_reading_unchanged_context_four_times(self):
         name = 'tflex_get_context'
         tool = {'name':name,'inputSchema':{'type':'object'},'annotations':{'readOnlyHint':True}}

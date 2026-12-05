@@ -1592,6 +1592,7 @@ class ApiAgent:
         fallback_stepwise = False
         codemode = self.settings.get('mcp_mode')=='Codemode'
         stable_reads = {}
+        refreshed_revision = False
         for _ in range(80):
             if invalid_arguments >= 3:
                 raise ValueError("Модель трижды передала неполные или неверные аргументы JSON. Уточните следующую операцию.")
@@ -2061,6 +2062,28 @@ class ApiAgent:
                         technical={'tool':name,'status':structured.get('status'),'rollback':structured.get('rollback'),
                                    'recovered_from_journal': structured.get('recovered_from_journal', False),
                                    'error':safe(tool_failure(result)) if not ok else None}))
+                    if (self.compact_tools and name=='tflex_run' and context_at_request
+                            and args.get('document_id')==context_at_request[0]
+                            and structured.get('status')=='failed' and structured.get('cad_entered') is False
+                            and structured.get('operation_id')==args.get('operation_id')
+                            and structured.get('error')=={'code':'PREFLIGHT_REJECTED','message':'REVISION_MISMATCH'}):
+                        if refreshed_revision:
+                            raise RuntimeError('Ревизия детали снова изменилась. Проверьте текущий документ перед продолжением.')
+                        refreshed_revision = True
+                        refreshed = self.build_invoker(cancelled,'revision_refresh')('tflex_get_context',{})
+                        current_pin = confirmed_document(refreshed)
+                        if (not current_pin or current_pin[0]!=context_at_request[0]
+                                or current_pin[1]<=context_at_request[1]):
+                            raise RuntimeError('Не удалось подтвердить новую ревизию закреплённого документа.')
+                        if single_primitive and refreshed.get('operations')!=[]:
+                            raise RuntimeError('В целевой детали появилась геометрия. Уточните, как продолжить построение.')
+                        confirmed_context = current_pin
+                        native_mass_properties = refreshed.get('native_mass_properties')
+                        checked_plans.clear()
+                        bore_ref = bore_verification = None
+                        text = (f'CAD отклонил операцию до изменения. Тот же документ теперь на ревизии {current_pin[1]}. '
+                                'Перечитай задействованную геометрию и спланируй оставшиеся действия со свежими ссылками. '
+                                'Ранее выполненные шаги сохрани.')
                     pictures = [] if self.settings.get('drawing_text_only') else [
                         b for b in result.get('content',[]) if b.get('type')=='image']
                 else:
