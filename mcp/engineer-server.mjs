@@ -192,7 +192,7 @@ const tools=[
       mode:{type:'string',enum:['through','blind']},position:{type:'string',enum:['center','offset']},
       axis:{type:'string',enum:['X','Y','Z']},result_kind:{type:'string',enum:['solid','profile','surface','curve']},params:{type:'object'}
     }}]}},operation_ids:{type:'array',items:text,maxItems:256}},['stages']),
-  tool('tflex_check_build_plan','Без мутаций проверить 1–20 шагов, схемы и ссылки закреплённой детали. Для предыдущего шага с key="blank" укажите "target_ref":{"$step":"blank"}. Для отложенного выбора топологии используйте $select. Проверки checks относятся к result_body, model, face или edge.',{
+  tool('tflex_check_build_plan','Без мутаций проверить 1–20 шагов, схемы и ссылки закреплённой детали. Для предыдущего шага с key="blank" укажите "target_ref":{"$step":"blank"}. Для отложенного выбора топологии используйте $select. Проверки checks относятся к result_body, model, face или edge. Ответ first_call содержит готовые аргументы первого шага для tflex_run.',{
     document_id:text,expected_revision:{type:'integer',minimum:0},steps:{type:'array',minItems:1,maxItems:20,items:{type:'object'}},
     inputSchema:{type:'object'},args:{type:'object'},checks:{type:'array',maxItems:40,items:{type:'object'}}
   },['document_id','expected_revision','steps']),
@@ -1122,6 +1122,7 @@ async function call(name,a={}){
     readPassport:id=>drawingPassports.get(id),
   });
   if(name==='tflex_check_build_plan')return checkBuildPlan(a,{
+    requiresUnavailableMassProperties,
     readContext:()=>post({action:'context'}),
     listTopology:async(kind,target_ref)=>{
       const key=kind==='face'?'faces':'edges';

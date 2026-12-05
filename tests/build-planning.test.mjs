@@ -133,6 +133,7 @@ test('plan preflight validates every schema and reference before permitting sequ
   assert.deepEqual(deps.reads,['context']);
   assert.deepEqual(result.steps,[{key:'blind',id:'hole'}]);
   assert.equal(result.direct_run_allowed,false);
+  assert.deepEqual(result.first_call,{id:'hole',args:blind.args,document_id:'pinned',expected_revision:4});
 
   for(const [patch,error] of [
     [{document_id:'foreign'},/STALE_BUILD_PLAN_INPUT/],
@@ -163,6 +164,31 @@ test('plan preflight validates literal topology and never reuses it after a prio
     readContext:async()=>++reads===1?context:{...context,document:{...context.document,revision:5}},
     listTopology:async()=>[{ref:edge}],
   }),/BUILD_PLAN_DOCUMENT_OR_REVISION_MISMATCH/);
+});
+
+test('the first step resolves exactly one measured edge and never returns an ambiguous call',async()=>{
+  const fillet={key:'round',id:'fillet_edges',args:{
+    edge_refs:[{$select:{kind:'edge',target,bounds}}],radius_mm:1,
+  }};
+  const row={ref:edge,...bounds};
+  const deps=dependencies(context,[row]);
+  const ready=await checkBuildPlan(request([fillet]),deps);
+  assert.equal(ready.deferred_selectors,0);
+  assert.equal(ready.direct_run_allowed,false);
+  assert.deepEqual(ready.first_call,{id:'fillet_edges',args:{edge_refs:[edge],radius_mm:1},
+    document_id:'pinned',expected_revision:4});
+  assert.deepEqual(deps.reads,['context',{kind:'edge',source:target},'context']);
+  await assert.rejects(checkBuildPlan(request([fillet]),dependencies(context,[row,{...row,ref:{...edge,edge_index:4}}])),
+    /BUILD_PLAN_TOPOLOGY_AMBIGUOUS/);
+  await assert.rejects(checkBuildPlan(request([fillet]),dependencies(context,[{...row,ref:{...edge,revision:3}}])),
+    /BUILD_PLAN_TOPOLOGY_MISSING/);
+});
+
+test('legacy plan rejects unavailable scoped volume even if the operations only need dimensions',async()=>{
+  const deps={...dependencies(),requiresUnavailableMassProperties:(_id,args)=>'volume_mm3' in (args.expected||{})};
+  const checks=[{after:'blank',scope:'model',expected:{volume_mm3:1200}}];
+  await assert.rejects(checkBuildPlan(request([blank],{checks}),deps),/CAD_API_MASS_PROPERTIES_UNAVAILABLE/);
+  assert.deepEqual(deps.reads,[]);
 });
 
 test('plan preflight keeps deferred topology and validates scoped measurements separately',async()=>{

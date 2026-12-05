@@ -8,7 +8,7 @@ import {runMatrix} from '../scripts/run-coverage-matrix.mjs';
 import {superviseCoverageMatrix} from '../scripts/supervise-coverage-matrix.mjs';
 const sha=x=>createHash('sha256').update(x).digest('hex');
 async function fixture(t){
- const folder=await mkdtemp(path.join(tmpdir(),'tflex-matrix-'));t.after(()=>rm(folder,{recursive:true,force:true}));
+ const folder=await mkdtemp(path.join(tmpdir(),'tflex-matrix-'));t.after(()=>rm(folder,{recursive:true,force:true,maxRetries:3,retryDelay:50}));
  const chunks=[];for(let i=1;i<=2;i++){const file=`chunk-00${i}.json`,bytes=JSON.stringify({version:1,scenes:[]});await writeFile(path.join(folder,file),bytes);chunks.push({file,sha256:sha(bytes)});}
  await writeFile(path.join(folder,'manifest.json'),JSON.stringify({version:1,kind:'tflex-coverage-matrix',source_suites:[],chunks,planned_passes:2}));
  const registrationFile=path.join(folder,'owned.json');await writeFile(registrationFile,JSON.stringify({version:1,purpose:'tflex-coverage-owned-instance',owned:true,registered_by:'coverage-runner',process_id:123,process_start_ticks:'456',instance_id:'123-456',tflex_version:'17',executable_path:path.resolve(folder,'cad.exe'),executable_sha256:'a'.repeat(64)}));
