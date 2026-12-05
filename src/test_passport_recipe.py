@@ -113,6 +113,30 @@ class PassportRecipeTests(unittest.TestCase):
                                 expected_passport_revision=2)
         self.mcp.call.assert_called_once()
 
+    def test_stepwise_timeout_does_not_continue_after_a_mismatched_native_receipt(self):
+        from passport_recipe import build_passport_stepwise
+        command={'id':'create_block','args':{'x_mm':40},'operation_id':'original',
+                 'document_id':'new-doc','expected_revision':4}
+        after={'document_id':'new-doc','revision':5}
+        self.mcp.call.side_effect=[
+            TimeoutError('lost reply'),
+            response(request_matches=False,operation={
+                'id':'create_block','operation_id':'original','status':'succeeded','document_after':after,
+            },context={'document':after}),
+        ]
+        route={'kind':'rectangular_plate_two_through_holes','drawing_id':'passport','revision':2,'args':{
+            'l':40,'w':30,'t':10,'a_x':-10,'a_y':0,'a_d':6,'b_x':10,'b_y':0,'b_d':8,
+        }}
+        with patch('passport_recipe.execute_plate',side_effect=lambda spec, doc, invoke, **kwargs:
+                   invoke('tflex_run',command)):
+            with self.assertRaisesRegex(RuntimeError,'операции original'):
+                build_passport_stepwise(self.mcp,route,'passport',2,Event(),self.publish,self.metrics)
+        requests=[entry.args[1] for entry in self.mcp.call.call_args_list]
+        self.assertEqual([request['name'] for request in requests],['tflex_run','tflex_operation_reconcile'])
+        self.assertEqual(requests[1]['arguments']['expected_request'],
+                         {key:value for key,value in command.items() if key!='operation_id'})
+        self.assertNotIn('passport_steps_recovered',self.metrics)
+
     def test_timeout_resumes_only_confirmed_remaining_steps(self):
         calls=[]
         def transport(_method, request):

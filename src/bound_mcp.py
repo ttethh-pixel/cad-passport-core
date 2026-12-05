@@ -65,6 +65,36 @@ def checked(value):
     return data
 
 
+def recover_native_write(invoke, command, cancelled, *, match_request=False):
+    operation_id = command['operation_id']
+    reconcile = {'operation_id': operation_id}
+    if match_request:
+        reconcile['expected_request'] = {
+            key: command[key] for key in ('id', 'args', 'document_id', 'expected_revision')
+        }
+    for delay in (0, 0.25, 1):
+        if cancelled.wait(delay):
+            return
+        try:
+            state = invoke('tflex_operation_reconcile', reconcile)
+        except (RuntimeError,Empty,TimeoutError,ConnectionResetError,BrokenPipeError):
+            continue
+        row = state.get('operation') or {}
+        if row.get('status') in (None, 'running', 'outcome_unknown'):
+            continue
+        current = (state.get('context') or {}).get('document') or {}
+        after = row.get('document_after') or (row.get('context') or {}).get('document') or {}
+        if (row.get('status') == 'succeeded' and row.get('operation_id') == operation_id
+                and (not match_request or state.get('request_matches') is True)
+                and row.get('id') == command['id'] and state.get('mutation_unblocked') is not False
+                and current.get('document_id') == after.get('document_id') == command['document_id']
+                and type(after.get('revision')) is int
+                and current.get('revision') == after['revision'] > command['expected_revision']):
+            # Registered plans can instead prove the exact command in tflex_next_build_step.
+            return row
+        return
+
+
 class PassportRevisionChanged(RuntimeError):
     def __init__(self,drawing_id,expected,actual,action):
         super().__init__(f'{action}. Паспорт {drawing_id} изменился с редакции {expected} на {actual}. '

@@ -3,7 +3,7 @@ from math import isclose
 from queue import Empty
 from time import monotonic
 from uuid import uuid4
-from bound_mcp import checked, payload, CODEMODE_EXECUTE
+from bound_mcp import checked, payload, recover_native_write, CODEMODE_EXECUTE
 from plate_build import PlateSpec, block_from_bounds, execute_plate, execute_solid
 from progress import stage_label
 
@@ -47,18 +47,39 @@ def build_passport_stepwise(mcp, route, drawing_id, revision, cancelled, publish
         technical={'tool':name,'arguments':args}
         label=stage_label(name,args)
         publish('stage_started',operation_id=operation_id,text=label,technical=technical)
+        status='outcome_unknown' if name=='tflex_run' else 'failed'
         try:
-            response=mcp.call('tools/call', {'name':name,'arguments':args})
+            try:
+                response=mcp.call('tools/call', {'name':name,'arguments':args})
+            except (Empty,TimeoutError,ConnectionResetError,BrokenPipeError) as error:
+                if name!='tflex_run':
+                    raise
+                response={'isError':True,'structuredContent':{
+                    'status':'outcome_unknown','error':{'message':str(error)},
+                }}
+            data=payload(response)
+            status=data.get('status','failed')
+            if name=='tflex_run' and status in ('running','outcome_unknown'):
+                def reconcile(tool,arguments):
+                    return checked(mcp.call('tools/call',{'name':tool,'arguments':arguments}))
+                recorded=recover_native_write(reconcile,args,cancelled,match_request=True)
+                if not recorded:
+                    raise RuntimeError(f'Не удалось подтвердить исход операции {operation_id} по журналу. '
+                                       'Проверьте актуальную модель перед продолжением.')
+                response={'structuredContent':recorded}
+                status='succeeded'
+                technical['recovered_from_journal']=True
+                metrics['passport_steps_recovered']=metrics.get('passport_steps_recovered',0)+1
+                mcp.check_current_passport_revisions({drawing_id:revision},
+                    action='Пошаговое построение остановлено после сверки журнала')
+            result=checked(response)
         except Exception as error:
-            status='outcome_unknown' if name=='tflex_run' else 'failed'
             publish('stage_completed',operation_id=operation_id,text=label,success=False,
                     technical={**technical,'status':status,'error':str(error)})
             raise
-        data=payload(response)
-        ok=not response.get('isError') and data.get('status')=='succeeded'
-        publish('stage_completed',operation_id=operation_id,text=label,success=ok,
-                technical={**technical,'status':data.get('status'),'error':data.get('error')})
-        return checked(response)
+        publish('stage_completed',operation_id=operation_id,text=label,success=True,
+                technical={**technical,'status':status})
+        return result
 
     metrics['execution_route']='passport_stepwise'
     document=lambda:mcp.document

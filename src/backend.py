@@ -18,7 +18,8 @@ from email.utils import parsedate_to_datetime
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from bound_mcp import CODEMODE_GUIDANCE, MCP_FALLBACK_GUIDANCE, codemode_fallback_reason, codemode_reported_no_recipe, payload
+from bound_mcp import (CODEMODE_GUIDANCE, MCP_FALLBACK_GUIDANCE, codemode_fallback_reason,
+                       codemode_reported_no_recipe, payload, recover_native_write)
 from runtime_executables import installed_node, resolve_node_executable
 from passport_recipe import construction_passport_blockers
 
@@ -800,36 +801,6 @@ class ApiAgent:
             for key in ('views','gaps','source_requirements')
         ))
 
-    @staticmethod
-    def recover_build_step(invoke, command, cancelled, *, match_request=False):
-        operation_id = command['operation_id']
-        reconcile = {'operation_id': operation_id}
-        if match_request:
-            reconcile['expected_request'] = {
-                key: command[key] for key in ('id', 'args', 'document_id', 'expected_revision')
-            }
-        for delay in (0, 0.25, 1):
-            if cancelled.wait(delay):
-                return
-            try:
-                state = invoke('tflex_operation_reconcile', reconcile)
-            except RuntimeError:
-                continue
-            row = state.get('operation') or {}
-            if row.get('status') in (None, 'running', 'outcome_unknown'):
-                continue
-            current = (state.get('context') or {}).get('document') or {}
-            after = row.get('document_after') or (row.get('context') or {}).get('document') or {}
-            if (row.get('status') == 'succeeded' and row.get('operation_id') == operation_id
-                    and (not match_request or state.get('request_matches') is True)
-                    and row.get('id') == command['id'] and state.get('mutation_unblocked') is not False
-                    and current.get('document_id') == after.get('document_id') == command['document_id']
-                    and type(after.get('revision')) is int
-                    and current.get('revision') == after['revision'] > command['expected_revision']):
-                # Registered plans can instead prove the exact command in tflex_next_build_step.
-                return row
-            return
-
     def recover_chat_recipe(self, name, args, original, cancelled):
         parent = args['operation_id']
         expected = {key: value for key, value in args.items() if key != 'operation_id'}
@@ -896,7 +867,7 @@ class ApiAgent:
         if recipe:
             return self.recover_chat_recipe(name, args, result, cancelled)
         invoke = self.build_invoker(cancelled, 'chat_mutation_reconcile')
-        recovered = self.recover_build_step(invoke, args, cancelled, match_request=True)
+        recovered = recover_native_write(invoke, args, cancelled, match_request=True)
         if recovered:
             return {'structuredContent': {**recovered, 'recovered_from_journal': True}}
         return result
@@ -932,7 +903,7 @@ class ApiAgent:
             can_reconcile = mutation and (recover_plan or (self.is_plain_native_write(name, args)
                                                            and self.has_revision_bound_request(args)))
             if can_reconcile and data.get('status') in ('running', 'outcome_unknown'):
-                recovered = self.recover_build_step(invoke, args, cancelled, match_request=not recover_plan)
+                recovered = recover_native_write(invoke, args, cancelled, match_request=not recover_plan)
                 if recovered:
                     original_error = None
                     result = {'structuredContent': recovered}
@@ -1439,7 +1410,7 @@ class ApiAgent:
                     and request['operation_id']==identifier
                     and any(tool['name']=='tflex_operation_reconcile' for tool in self.mcp.tools)):
                 invoke = self.build_invoker(cancelled,'resume_native_reconcile')
-                recovered = self.recover_build_step(invoke,request,cancelled,match_request=True)
+                recovered = recover_native_write(invoke,request,cancelled,match_request=True)
                 if recovered:
                     status = 'succeeded'
             if status == 'not_found':
