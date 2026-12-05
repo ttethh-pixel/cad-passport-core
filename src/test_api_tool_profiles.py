@@ -193,6 +193,12 @@ class CompactToolsTests(unittest.TestCase):
             {'jsonrpc': '2.0', 'id': 3, 'method': 'tools/call', 'params': {
                 'name': 'tflex_describe_operations', 'arguments': {'ids': ['create_cylinder', 'boolean']},
             }},
+            {'jsonrpc':'2.0','id':4,'method':'tools/call','params':{
+                'name':'tflex_describe_operations','arguments':{'ids':['PrismaticBlock','GeometryInvented']},
+            }},
+            {'jsonrpc':'2.0','id':5,'method':'tools/call','params':{
+                'name':'tflex_describe_operations','arguments':{'ids':['PrismaticBlock']},
+            }},
         ]
         result = subprocess.run([installed_node(), str(ROOT / 'mcp' / 'engineer-server.mjs')],
                                 input=''.join(json.dumps(call) + '\n' for call in calls),
@@ -201,6 +207,16 @@ class CompactToolsTests(unittest.TestCase):
         cls.tools = replies[1]['tools']
         cls.route_result = replies[2]
         cls.described_operations = replies[3]
+        cls.catalog_recovery = replies[4],replies[5]
+
+    def test_mcp_schema_lookup_resolves_alias_and_separates_unknown_names(self):
+        mixed, single = self.catalog_recovery
+        self.assertFalse(mixed['isError'])
+        data = mixed['structuredContent']
+        self.assertEqual([operation['id'] for operation in data['operations']],['create_block'])
+        self.assertEqual(data['unknown_operation_ids'],['GeometryInvented'])
+        self.assertFalse(single['isError'])
+        self.assertEqual(single['structuredContent']['operations'][0]['id'],'create_block')
 
     def test_round_ended_prism_compact_schema_and_real_mcp_route(self):
         full = next(tool for tool in self.tools if tool['name'] == 'tflex_find_build_routes')
@@ -555,12 +571,25 @@ class CompactToolsTests(unittest.TestCase):
         self.assertEqual(provider.call_count,2)
         mcp.call.assert_not_called()
 
+    def test_explicit_plan_build_cannot_finish_with_only_text(self):
+        mcp = Mock(tools=self.tools,application_id='fixture',mode_instructions='')
+        agent = ApiAgent({'url':'https://example.com/v1','model':'Shokin'},Mock(),Mock(),mcp=mcp)
+        faux = {'role':'assistant','content':'Модель построена.'}
+        with patch('backend.urllib.request.urlopen',side_effect=[reply(faux),reply(faux)]) as provider:
+            with self.assertRaisesRegex(RuntimeError,'Запрошенный план не выполнен'):
+                agent.run('Составь план и построй деталь.',[],threading.Event())
+        retry = json.loads(provider.call_args_list[1].args[0].data)
+        self.assertIn('Не повторяй уже выполненные операции',retry['messages'][-1]['content'])
+        mcp.call.assert_not_called()
+
     def test_explicit_plan_prompt_offers_planning_tools_without_recipe_search(self):
         tools = {tool['name'] for tool in completion_tools(
             self.tools,True,prompt='Составь проверяемый план и построй модель.')}
         self.assertTrue({'tflex_check_build_plan','tflex_describe_operation','tflex_next_build_step'} <= tools)
         self.assertNotIn('tflex_find_build_routes',tools)
         self.assertNotIn('tflex_find_recipe_stages',tools)
+        preview = {tool['name'] for tool in completion_tools(self.tools,True,prompt='Покажи план.')}
+        self.assertNotIn('tflex_run',preview)
 
     def test_compact_checked_plan_executes_only_registered_steps_through_normal_approval(self):
         from backend import CHECKED_PLAN_TOOL

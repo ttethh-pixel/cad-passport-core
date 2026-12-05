@@ -28,7 +28,7 @@ const flange=()=>record([
 
 test('passport selects only a reviewed workflow with exact declared source and parameter geometry',async t=>{
   const root=await mkdtemp(path.join(os.tmpdir(),'tflex-passport-match-'));
-  t.after(()=>rm(root,{recursive:true,force:true}));
+  t.after(()=>rm(root,{recursive:true,force:true,maxRetries:3,retryDelay:50}));
   for(const [definition,make] of [[passportRecipes.plate,passport],[passportRecipes.flange,flange]]){
     const candidate=await saveWorkflowCandidate(definition,root);
     assert.equal(candidate.source_sha256,definition.source_sha256);

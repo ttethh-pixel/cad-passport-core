@@ -763,9 +763,29 @@ for(const definition of operations.filter(o=>['create_flange_drawing','regenerat
 for(const definition of operations){definition.guidance=definition.guidance||operationGuidance[definition.id];definition.common_guidance=commonGuidance;}
 operations.splice(0,operations.length,...enrichParameterGuidance(operations));
 
+const operationGroups=[...new Set(operations.map(row=>row.group))].sort();
+const operationStatuses=[...new Set(operations.map(row=>row.status))].sort();
+const schemaAliases=new Map([
+  ['prismaticblock','create_block'],['rectangularblock','create_block'],
+  ['roundedge','fillet_edges'],['filletedge','fillet_edges'],['chamferedge','chamfer_edges'],
+]);
+const operationSpelling=id=>String(id).trim().toLowerCase().replace(/[ _-]+/g,'');
+
+export function catalogSchemaId(query){
+  const key=operationSpelling(query);
+  return operations.find(row=>operationSpelling(row.id)===key)?.id??schemaAliases.get(key)??null;
+}
+
 export function findOperations({query='',group,status,limit=20}={}) {
+  const filterGroup=typeof group==='string'?group.trim().toLowerCase():group;
+  const filterStatus=typeof status==='string'?status.trim().toLowerCase():status;
+  const invalidFilters={};
+  if(filterGroup&&!operationGroups.includes(filterGroup)&&filterGroup!=='recipe')invalidFilters.group=group;
+  if(filterStatus&&!operationStatuses.includes(filterStatus)&&filterStatus!=='verified')invalidFilters.status=status;
+  const directId=query?catalogSchemaId(query):null;
   const words=String(query).toLocaleLowerCase('ru').split(/\s+/).filter(Boolean);
-  const matches=operations.filter(x=>(!group||x.group===group)&&(!status||x.status===status)&&words.every(w=>JSON.stringify(x).toLocaleLowerCase('ru').includes(w)));
+  const matches=operations.filter(x=>(!filterGroup||x.group===filterGroup)&&(!filterStatus||x.status===filterStatus)&&
+    (directId?x.id===directId:words.every(w=>JSON.stringify(x).toLocaleLowerCase('ru').includes(w))));
   const summaries=matches.map(operation=>{
     const {id,title,group,purpose,status,mutates,guidance}=operation;
     const summary={id,title,group,purpose,status,mutates,when_to_use:guidance?.when_to_use,next_actions:guidance?.next_actions};
@@ -779,7 +799,10 @@ export function findOperations({query='',group,status,limit=20}={}) {
     return summary;
   });
   summaries.sort((a,b)=>Number(Boolean(b.matching_patterns))-Number(Boolean(a.matching_patterns)));
-  return {status:'succeeded',total:matches.length,operations:summaries.slice(0,Math.max(1,Math.min(100,Number(limit)||20)))};
+  return {status:'succeeded',total:matches.length,operations:summaries.slice(0,Math.max(1,Math.min(100,Number(limit)||20))),
+    ...(Object.keys(invalidFilters).length&&{invalid_filters:invalidFilters,available_groups:[...operationGroups,'recipe'],
+      available_statuses:[...new Set([...operationStatuses,'verified'])]})};
+
 }
 export function describeOperation(id) {
   const found=operations.find(o=>o.id===id);if(!found)throw new Error('UNKNOWN_OPERATION: '+id);return structuredClone(found);
@@ -932,6 +955,6 @@ export function validateOperation(id,args={}) {
   return structuredClone(id==='create_shaft_drawing'?{...args,...shaftDrawingPositions(args)}:args);
 }
 export const toolDefinitions = [
-  {name:'tflex_find_operations',description:'Найти поддерживаемые инженерные операции. Неизвестную операцию сначала найти, затем получить её полное описание.',annotations:{readOnlyHint:true},inputSchema:{type:'object',properties:{query:{type:'string'},group:{type:'string'},status:{type:'string'},limit:{type:'integer',minimum:1,maximum:100}}}},
+  {name:'tflex_find_operations',description:'Найти поддерживаемые инженерные операции. Неизвестную операцию сначала найти, затем получить её полное описание.',annotations:{readOnlyHint:true},inputSchema:{type:'object',properties:{query:{type:'string'},group:{type:'string',enum:[...operationGroups,'recipe']},status:{type:'string',enum:[...new Set([...operationStatuses,'verified'])]},limit:{type:'integer',minimum:1,maximum:100}}}},
   {name:'tflex_describe_operation',description:'Полная схема, ограничения, примеры и источник API операции T-FLEX. Схемы можно повторно использовать в рамках сеанса.',annotations:{readOnlyHint:true},inputSchema:{type:'object',properties:{id:{type:'string'}},required:['id']}}
 ];

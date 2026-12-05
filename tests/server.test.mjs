@@ -860,10 +860,13 @@ test('batch description returns the same schemas in caller order without a CAD s
   for (const [i,id] of ids.entries()) {
     assert.deepEqual(result.operations[i], (await c.tool('tflex_describe_operation', {id})).result);
   }
-  for (const ids of [['boolean'], ['boolean','boolean'], ['boolean','unknown-op']]) {
+  for (const ids of [[], ['boolean','boolean']]) {
     const result = await c.request('tools/call', {name:'tflex_describe_operations',arguments:{ids}});
     assert.equal(result.isError, true);
   }
+  const mixed=await c.tool('tflex_describe_operations',{ids:['boolean','unknown-op']});
+  assert.deepEqual(mixed.operations.map(row=>row.id),['boolean']);
+  assert.deepEqual(mixed.unknown_operation_ids,['unknown-op']);
   assert.equal(f.state.mutations, 0);
 });
 

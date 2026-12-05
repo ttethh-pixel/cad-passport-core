@@ -6,6 +6,16 @@ import path from 'node:path';
 import {operations,findOperations,describeOperation,validateOperation} from '../mcp/catalog.mjs';
 import {saveCandidate,listCandidates,promoteCandidate} from '../mcp/recipes.mjs';
 const ref={document_id:'doc',revision:1,kind:'operation',id:1};
+test('catalog search recovers schema spellings without interpreting mutations',()=>{
+  assert.equal(findOperations({query:'PrismaticBlock',limit:1}).operations[0].id,'create_block');
+  assert.equal(findOperations({query:'Скруглить',group:'Feature',limit:1}).operations[0].group,'feature');
+  const help=findOperations({group:'Geometry'});
+  assert.equal(help.invalid_filters.group,'Geometry');
+  assert.ok(help.available_groups.includes('primitive'));
+  assert.deepEqual(help.operations,[]);
+  assert.throws(()=>describeOperation('PrismaticBlock'),/UNKNOWN_OPERATION/);
+});
+
 test('one catalogue describes every runnable operation with strict schema and vendor sources',()=>{
   assert.equal(new Set(operations.map(o=>o.id)).size,operations.length);
   for(const o of operations){assert.deepEqual(describeOperation(o.id),o);assert.ok(o.sources.length);assert.equal(o.inputSchema.additionalProperties,false);for(const e of o.examples)assert.deepEqual(validateOperation(o.id,e.args),e.args);}

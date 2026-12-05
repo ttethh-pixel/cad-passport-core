@@ -26,7 +26,7 @@ import os from 'node:os';
 import readline from 'node:readline';
 import net from 'node:net';
 import { fileURLToPath } from 'node:url';
-import { operations, findOperations, describeOperation, validateOperation, toolDefinitions, sampleFlangeSheet } from './catalog.mjs';
+import { operations, findOperations, catalogSchemaId, describeOperation, validateOperation, toolDefinitions, sampleFlangeSheet } from './catalog.mjs';
 import { saveCandidate, listCandidates } from './recipes.mjs';
 import {findRecipeGuides,findRecipeStages,describeRecipeGuide} from './recipe-guides.mjs';
 import {buildRouteFeatures,findBuildRoutes} from './build-routes.mjs';
@@ -226,7 +226,7 @@ const tools=[
   tool('tflex_preview_drawing','Получить изображение листа для визуальной проверки подписи, размеров и стрелок. Документ не изменяется. Файл создаётся только во временном каталоге сервера.',{page_name:text,document_id:text,expected_revision:{type:'integer',minimum:0}},['page_name','document_id','expected_revision']),
   tool('tflex_open_drawing_view','Открыть указанную страницу закреплённого документа в окне T-FLEX.',{page_name:text},['page_name']),
   ...toolDefinitions,
-  tool('tflex_describe_operations','Получить схемы 2–8 уже выбранных операций одним запросом. Передайте уникальные ID из карточки или цепочки поиска. Ответ сохраняет порядок ID.',{ids:{type:'array',items:text,minItems:2,maxItems:8,uniqueItems:true}},['ids']),
+  tool('tflex_describe_operations','Получить схемы 1–8 выбранных операций одним запросом. Передайте уникальные ID из карточки или цепочки поиска. Ответ сохраняет порядок ID.',{ids:{type:'array',items:text,minItems:1,maxItems:8,uniqueItems:true}},['ids']),
   ...threadToolDefinitions,
   tool('tflex_run','Выполнить описанную операцию. Новый UUID v4 на мутацию. Повтор UUID не строит повторно. После timeout сначала status/reconcile. Для продолжения проверенного recipe: укажите resume_from, новый UUID и актуальную ревизию.',{id:text,args:{type:'object'},operation_id:{type:'string',format:'uuid'},document_id:text,expected_revision:{type:'integer',minimum:0},resume_from:{type:'string',format:'uuid',description:'UUID остановленного пакета с подтверждёнными шагами.'},passport_source:{...object,required:['drawing_id','revision'],properties:{drawing_id:text,revision:{type:'integer',minimum:2}}}},['id','args','operation_id'],false),
   tool('tflex_verify_model_features','Проверить элементы текущей 3D-модели на одной ревизии. Для чертежа укажите drawing_id и passport_revision, для текста — required_features с исходными фразами. В features задайте мировые габариты, уникальные грани или цилиндрические отверстия Z с выходами. Непроверенные элементы будут перечислены.',modelVerificationTool,
@@ -1163,20 +1163,38 @@ async function call(name,a={}){
   if(name==='tflex_connect')return connect(a.process_id);
   if(name==='tflex_find_operations'){
     const result=findOperations(a);const {workflows}=await listWorkflows(undefined,workflowEnvironment());
-    const reviewed=workflows.filter(w=>w.status==='verified'&&(!a.group||a.group==='recipe')&&(!a.status||a.status==='verified')&&(!a.query||JSON.stringify(w).toLowerCase().includes(a.query.toLowerCase()))).map(w=>({...w,id:'recipe:'+w.id,group:'recipe',mutates:true}));
+    const group=typeof a.group==='string'?a.group.trim().toLowerCase():a.group;
+    const status=typeof a.status==='string'?a.status.trim().toLowerCase():a.status;
+    const reviewed=workflows.filter(w=>w.status==='verified'&&(!group||group==='recipe')&&
+      (!status||status==='verified')&&(!a.query||JSON.stringify(w).toLowerCase().includes(a.query.toLowerCase())))
+      .map(w=>({...w,id:'recipe:'+w.id,group:'recipe',mutates:true}));
     const evidence=await catalogEvidence();
     const ranked=result.operations.map(operation=>annotateOperation(operation,evidence)).sort((x,y)=>
       Number(Boolean(y.matching_patterns))-Number(Boolean(x.matching_patterns))||
       Number(y.acceptance.recommended)-Number(x.acceptance.recommended));
     return {...result,operations:[...ranked,...reviewed],total:result.total+reviewed.length,acceptance_note:'Рекомендованы только перечисленные режимы с актуальным пакетом приёмки. Остальные результаты — существующие реализации с ограничениями.'};
   }
-  if(name==='tflex_describe_operation')return {status:'succeeded',result:a.id.startsWith('recipe:')?await describeWorkflow(a.id.slice(7),undefined,workflowEnvironment()):annotateOperation(describeOperation(a.id),await catalogEvidence())};
+  if(name==='tflex_describe_operation')return {status:'succeeded',result:a.id.startsWith('recipe:')?
+    await describeWorkflow(a.id.slice(7),undefined,workflowEnvironment()):
+    annotateOperation(describeOperation(catalogSchemaId(a.id)??a.id),await catalogEvidence())};
   if(name==='tflex_describe_operations'){
     const {ids}=a;
-    if(!Array.isArray(ids)||ids.length<2||ids.length>8||ids.some(id=>typeof id!=='string'||!id.trim())||new Set(ids).size!==ids.length)throw Error('Expected 2–8 distinct operation IDs');
+    if(!Array.isArray(ids)||ids.length<1||ids.length>8||ids.some(id=>typeof id!=='string'||!id.trim())||new Set(ids).size!==ids.length)
+      throw Error('Expected 1–8 distinct operation IDs');
     const evidence=ids.some(id=>!id.startsWith('recipe:'))?await catalogEvidence():null;
-    const results=await Promise.all(ids.map(async id=>id.startsWith('recipe:')?describeWorkflow(id.slice(7),undefined,workflowEnvironment()):annotateOperation(describeOperation(id),evidence)));
-    return {status:'succeeded',operations:results};
+    const missing=[];
+    const results=[];
+    for(const id of ids){
+      if(id.startsWith('recipe:')){
+        results.push(await describeWorkflow(id.slice(7),undefined,workflowEnvironment()));
+      }else{
+        const canonical=catalogSchemaId(id);
+        if(canonical)results.push(annotateOperation(describeOperation(canonical),evidence));
+        else missing.push(id);
+      }
+    }
+    return {status:'succeeded',operations:results,...(missing.length&&{unknown_operation_ids:missing,
+      note:'Неизвестные имена отсутствуют в каталоге. Воспользуйтесь tflex_find_operations с названием действия без выдуманной группы.'})};
   }
   if(name==='tflex_search_inventory')return searchInventory(a);
   if(name==='tflex_save_candidate')return saveCandidate(a);

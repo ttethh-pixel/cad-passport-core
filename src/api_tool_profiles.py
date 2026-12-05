@@ -98,8 +98,13 @@ DRAWING_OUTPUT_TOOLS = frozenset((
 ))
 DRAWING_TASK = re.compile(r'\b(?:черт[её]ж\w*|паспорт\w*|drawing|passport|sheet)\b', re.I)
 PLAN_TASK = re.compile(r'\b(?:составь|подготовь|проверь|покажи)\s+(?:проверяемый\s+|проверенный\s+)?план\b', re.I)
+PLAN_BUILD = re.compile(r'\b(?:и|затем|потом|после этого)\s+(?:построй|создай|выполни)\b',re.I)
+
 PLAN_SYSTEM = '''Ты работаешь с T-FLEX CAD. Длины в мм. Вызывай функции через tool_calls.
 Для плана сначала прочитай точные схемы нужных операций через tflex_describe_operations.
+Ключевые ID каталога: блок create_block, цилиндр create_cylinder, скругление fillet_edges,
+фаска chamfer_edges, отверстие hole, выдавливание extrude, вычитание boolean.
+Для других операций ищи по названию действия через tflex_find_operations без group.
 Получив схемы, передай документ, текущую ревизию и steps в tflex_check_build_plan.
 Каждый шаг содержит key, id и args. Ссылка на результат первого шага blank — {"$step":"blank"}.
 Для выбора ребра используй $select с kind="edge", target={"$step":"blank"} и bounds с min_mm, max_mm.
@@ -183,7 +188,7 @@ def completion_tools(tools, compact, *, prompt='', has_attachments=False, passpo
         return tools
     allowed = PASSPORT_TOOLS if passport_only else MODEL_TOOLS
     if not passport_only and not has_attachments and PLAN_TASK.search(prompt) and not DRAWING_TASK.search(prompt):
-        allowed = PLAN_TOOLS
+        allowed = PLAN_TOOLS if PLAN_BUILD.search(prompt) else PLAN_TOOLS-{'tflex_run'}
     if passport_only and text_only:
         allowed -= {'tflex_drawing_passport_fragments'}
     if not passport_only and (has_attachments or DRAWING_TASK.search(prompt)):

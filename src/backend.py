@@ -17,7 +17,7 @@ from runtime_executables import installed_node, resolve_node_executable
 
 from uuid import uuid4
 
-from api_tool_profiles import (COMPACT_SYSTEM, DRAWING_TASK, PASSPORT_SYSTEM, PASSPORT_UPDATE_FIELDS, PLAN_SYSTEM, PLAN_TASK, SLOT_EDIT_DEFINITION, SLOT_EDIT_ID,
+from api_tool_profiles import (COMPACT_SYSTEM, DRAWING_TASK, PASSPORT_SYSTEM, PASSPORT_UPDATE_FIELDS, PLAN_BUILD, PLAN_SYSTEM, PLAN_TASK, SLOT_EDIT_DEFINITION, SLOT_EDIT_ID,
     SLOT_EDIT_REQUEST, SLOT_EDIT_SYSTEM, SLOT_EDIT_TOOL, DISCOVERY_FOLLOWUP_TOOLS,
     completion_tools, described_operation_tools, is_flash_next, operation_argument_issue, operation_guidance_for_model, single_primitive_bounds, starting_primitive,
     use_compact_api_profile)
@@ -753,7 +753,7 @@ class ApiAgent:
 
 
     def run(self, prompt, images, cancelled, *, source_images=None, plate_prompt=None):
-        from progress import PASSPORT_SAVE, event, stage_label, safe, tool_failure
+        from progress import PASSPORT_SAVE, asks_for_document, clarification, event, stage_label, safe, tool_failure
         if not self.mcp:
             if not self.owns_mcp:raise RuntimeError('Связь с закреплённым MCP потеряна. Освободите MCP и подключитесь заново; исход операции нужно проверить.')
             self.mcp = Mcp(self.settings)
@@ -829,6 +829,9 @@ class ApiAgent:
             task_system = {'role':'system','content':PASSPORT_SYSTEM}
         elif (self.compact_tools and not attachments and PLAN_TASK.search(prompt) and not DRAWING_TASK.search(prompt)):
             task_system = {'role':'system','content':PLAN_SYSTEM}
+        plan_build_requested = bool(task_system and task_system['content']==PLAN_SYSTEM and PLAN_BUILD.search(prompt))
+        plan_executed = False
+        asked_to_finish_plan = False
         base_tools = {tool['name']:tool for tool in selected}
         discovered = {}
         checked_plans = {}
@@ -916,10 +919,21 @@ class ApiAgent:
                 self.messages.append({'role':'user','content':
                     'Текстовая команда не выполнила операцию. Вызови нужную функцию через tool_calls из списка tools.'})
                 continue
-            if message.get('content'):
-                self.log('Модель',message['content'])
-                self.emit(event('message_completed',item_id=item_id,text=message['content']))
-            if not calls:return item_id,message.get('content') or ''
+            content = message.get('content') or ''
+            if (not calls and plan_build_requested and not plan_executed
+                    and not (clarification(content) or asks_for_document(content))):
+                self.emit(event('message_superseded',item_id=item_id))
+                if asked_to_finish_plan:
+                    raise RuntimeError('Запрошенный план не выполнен. Проверьте в подробностях последний подтверждённый шаг CAD.')
+                asked_to_finish_plan = True
+                self.messages.append({'role':'user','content':(
+                    'Мост ещё не подтвердил завершение плана. Используй доступные tool_calls. '
+                    'Проверь фактическую ревизию и выполненные шаги. Не повторяй уже выполненные операции.')})
+                continue
+            if content:
+                self.log('Модель',content)
+                self.emit(event('message_completed',item_id=item_id,text=content))
+            if not calls:return item_id,content
             cad_writes = {'tflex_run','tflex_codemode_execute','tflex_codemode_drawing',CHECKED_PLAN_TOOL}
             mutation_blocked = self.compact_tools and any(call['function']['name'] not in offered for call in calls)
             cad_write_sent = False
@@ -928,6 +942,15 @@ class ApiAgent:
                 name = call['function']['name']
                 tool = offered.get(name)
                 if not tool:
+                    if self.compact_tools and name==CHECKED_PLAN_TOOL:
+                        detail = ('План ещё не подтверждён. Вызови tflex_check_build_plan с полными steps и '
+                                  'текущей ревизией. Используй plan_id только из успешного ответа MCP.')
+                        self.emit(event('model_tool_rejected',tool=name,error=detail))
+                        if retried_unknown_tool:
+                            raise ValueError(detail)
+                        unknown_in_response = True
+                        self.messages.append({'role':'tool','tool_call_id':call['id'],'content':detail})
+                        continue
                     self.emit(event('model_tool_rejected',tool=name,error='Не предложен на текущем этапе'))
                     if not self.compact_tools or retried_unknown_tool:
                         raise ValueError('Недоступный на текущем этапе инструмент '+name)
@@ -1016,6 +1039,7 @@ class ApiAgent:
                     else:
                         cad_write_sent = True
                         result = self.execute_checked_plan(plan_id,plan,cancelled)
+                        plan_executed |= result['status']=='succeeded'
                         confirmed_context = None
                     mutation_blocked |= result['status']!='succeeded'
                     self.messages.append({'role':'tool','tool_call_id':call['id'],
@@ -1065,6 +1089,8 @@ class ApiAgent:
                         plan_id, first_call, steps = (structured.get(key) for key in ('plan_id','first_call','steps'))
                         if isinstance(plan_id,str) and isinstance(first_call,dict) and isinstance(steps,list) and 1<=len(steps)<=20:
                             checked_plans.setdefault(plan_id,{'first_call':first_call,'step_count':len(steps)})
+                    if name=='tflex_next_build_step' and ok and structured.get('execution_finished') is True:
+                        plan_executed = True
                     if name=='tflex_get_context':
                         confirmed_context = confirmed_document(structured) if ok else None
                         native_mass_properties = structured.get('native_mass_properties') if ok else None
