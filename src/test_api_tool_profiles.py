@@ -623,6 +623,49 @@ class CompactToolsTests(unittest.TestCase):
         self.assertEqual(provider.call_count,2)
         mcp.call.assert_not_called()
 
+    def test_compact_unknown_tool_can_be_corrected_after_successful_discovery(self):
+        mcp = Mock(tools=self.tools, application_id='fixture', mode_instructions='')
+        mcp.call.return_value = self.route_result
+        agent = ApiAgent({'url':'http://127.0.0.1:11434/v1','model':'qwen2.5-coder:latest'},
+                         Mock(), Mock(), mcp=mcp)
+
+        def tool_reply(call_id, name, arguments):
+            return reply({'role':'assistant','tool_calls':[{'id':call_id,'function':{
+                'name':name,'arguments':json.dumps(arguments)}}]})
+
+        responses = [
+            tool_reply('wrong1', 'tflex_find_next_stage', {}),
+            tool_reply('find', 'tflex_find_build_routes', {'stages':[{'query':'втулка'}]}),
+            tool_reply('wrong2', 'tflex_get_tool_info', {'tool_name':'your-tool-name'}),
+            reply({'role':'assistant','content':'Найдена схема.'}),
+        ]
+        with patch('backend.urllib.request.urlopen', side_effect=responses) as provider:
+            _, result = agent.run('Покажи доступные операции для втулки.', [], threading.Event())
+
+        self.assertEqual(result, 'Найдена схема.')
+        correction = json.loads(provider.call_args_list[3].args[0].data)['messages'][-1]
+        self.assertEqual(correction['tool_call_id'], 'wrong2')
+        self.assertIn('tflex_describe_operation с параметром id', correction['content'])
+        mcp.call.assert_called_once()
+
+    def test_codemode_rejects_incomplete_recipe_before_dispatch(self):
+        name = 'tflex_codemode_execute'
+        schema = {'type':'object', 'properties':{'id':{'type':'string','pattern':r'^recipe:'}},
+                  'required':['id','args','operation_id','document_id','expected_revision']}
+        mcp = Mock(tools=[{'name':name,'inputSchema':schema}], application_id='fixture',
+                   mode_instructions='Codemode')
+        agent = ApiAgent({'url':'https://example.com/v1','model':'Shokin'},Mock(),Mock(),mcp=mcp)
+        invalid = {'role':'assistant','tool_calls':[{'id':'invalid','function':{
+            'name':name,'arguments':'{"operation_id":"recipe:invented","args":{}}'}}]}
+        with patch('backend.urllib.request.urlopen', side_effect=[
+                reply(invalid), reply({'role':'assistant','content':'Проверю каталог.'})]) as provider:
+            agent.run('Обработай открытую заготовку.',[],threading.Event())
+        correction = json.loads(provider.call_args_list[1].args[0].data)['messages'][-1]
+        self.assertEqual(correction['tool_call_id'], 'invalid')
+        self.assertIn('document_id, expected_revision, id',correction['content'])
+        self.assertIn('пошагово',correction['content'])
+        mcp.call.assert_not_called()
+
     def test_explicit_plan_build_cannot_finish_with_only_text(self):
         mcp = Mock(tools=self.tools,application_id='fixture',mode_instructions='')
         agent = ApiAgent({'url':'https://example.com/v1','model':'Shokin'},Mock(),Mock(),mcp=mcp)

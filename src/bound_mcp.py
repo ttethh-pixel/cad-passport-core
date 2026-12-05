@@ -172,6 +172,11 @@ class BoundMcp:
                 execution['description']=CODEMODE_GUIDANCE
                 schema=execution['inputSchema']
                 schema['properties']['id']={'type':'string','pattern':r'^recipe:[a-z][a-z0-9_-]{0,63}$'}
+                schema['properties']['operation_id'] = {
+                    **schema['properties'].get('operation_id', {}),
+                    'type':'string',
+                    'pattern':r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89aAbB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$',
+                }
                 schema['required']=['id','args','operation_id','document_id','expected_revision']
                 self.tools.append(execution)
 

@@ -1441,9 +1441,13 @@ class ApiAgent:
                         raise ValueError('Недоступный на текущем этапе инструмент '+name)
                     unknown_in_response = True
                     self.log('Инструмент','Вызов не выполнен: '+name)
+                    discovery_hint = (
+                        ' Для схемы операции вызови tflex_describe_operation с параметром id из каталога.'
+                        if 'tflex_describe_operation' in offered else ''
+                    )
                     self.messages.append({'role':'tool','tool_call_id':call['id'],'content':
                         'Вызов не выполнен. Выбери точное имя и аргументы из tools текущего запроса. '
-                        'Доступны: '+', '.join(offered)+'.'})
+                        'Доступны: '+', '.join(offered)+'.'+discovery_hint})
                     continue
                 try:
                     args = json.loads(call['function']['arguments'])
@@ -1501,6 +1505,18 @@ class ApiAgent:
                         args.update(binding)
                         if args.get('operation_id') in (None, ''):
                             args['operation_id'] = str(uuid4())
+                if self.compact_tools and is_cad_write and 'operation_id' not in tool:
+                    issue = operation_argument_issue(args,tool['inputSchema'],'Вызов')
+                    if issue:
+                        detail = issue+' Исправь вызов по схеме '+name+'.'
+                        if name=='tflex_codemode_execute':
+                            detail += (' Используй ID только описанного рецепта в поле id. '
+                                       'Если такого рецепта нет, найди схему операции и выполни её пошагово.')
+                        self.messages.append({'role':'tool','tool_call_id':call['id'],'content':detail})
+                        self.emit(event('model_tool_rejected',tool=name,error=detail))
+                        invalid_arguments += 1
+                        mutation_blocked = True
+                        continue
                 if passport_only and name==PASSPORT_SAVE:
                     missing = [key for key in PASSPORT_UPDATE_FIELDS if key not in args]
                     if missing:
@@ -1643,7 +1659,7 @@ class ApiAgent:
             self.messages.extend(visual_messages)
             if pending_cad_error:
                 raise BuildStepOutcomeUnknown(pending_cad_error)
-            retried_unknown_tool |= unknown_in_response
+            retried_unknown_tool = unknown_in_response
         raise RuntimeError('Достигнут предел 80 циклов. Продолжите новым сообщением.')
 
 
