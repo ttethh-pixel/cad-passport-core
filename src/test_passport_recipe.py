@@ -73,13 +73,17 @@ class PassportRecipeTests(unittest.TestCase):
                 self.mcp.call.side_effect=[response(match=self.recipe), {
                     'isError': True, 'structuredContent': {
                         'status': 'failed', 'mutation_started': started,
-                        'error': {'code': 'CAD_API_MASS_PROPERTIES_UNAVAILABLE'}}}]
+                        'error': {'code': 'CAD_API_MASS_PROPERTIES_UNAVAILABLE'}}},response(match=None)]
                 if started is False:
                     self.assertIsNone(self.run_recipe())
+                    self.assertEqual(self.mcp.call.call_args.args[1],{
+                        'name':'tflex_match_passport_recipe',
+                        'arguments':{'drawing_id':'passport','stepwise_only':True},
+                    })
                 else:
                     with self.assertRaisesRegex(RuntimeError, 'Проверьте исход операции'):
                         self.run_recipe()
-                self.assertEqual(self.mcp.call.call_count, 2)
+                self.assertEqual(self.mcp.call.call_count, 3 if started is False else 2)
 
     def test_recipe_losing_qualification_refreshes_the_same_passport_before_fallback(self):
         stepwise={'kind':'rectangular_plate_two_through_holes','drawing_id':'passport','revision':2}
@@ -93,6 +97,21 @@ class PassportRecipeTests(unittest.TestCase):
         self.assertEqual([call.args[1]['name'] for call in self.mcp.call.call_args_list],
                          ['tflex_match_passport_recipe','tflex_codemode_execute','tflex_match_passport_recipe'])
         self.assertEqual(fallback.call_args.args[1:4],(stepwise,'passport',2))
+
+    def test_late_mass_property_limit_uses_the_current_native_stepwise_plan(self):
+        route={'kind':'rectangular_plate_two_through_holes','drawing_id':'passport','revision':2}
+        self.mcp.call.side_effect=[
+            response(match=self.recipe),
+            {'isError':True,'structuredContent':{'status':'failed','mutation_started':False,
+             'error':{'code':'CAD_API_MASS_PROPERTIES_UNAVAILABLE'}}},
+            response(match=None,stepwise=route),
+        ]
+        with patch('passport_recipe.build_passport_stepwise',return_value='Построено пошагово') as fallback:
+            self.assertEqual(self.run_recipe(),'Построено пошагово')
+        self.assertEqual(self.metrics['recipe_fallback'],'cad_api_mass_properties_unavailable')
+        self.assertEqual(fallback.call_args.args[1:4],(route,'passport',2))
+        self.assertEqual(self.mcp.call.call_args.args[1]['arguments'],
+                         {'drawing_id':'passport','stepwise_only':True})
 
     def test_lost_qualification_cannot_continue_on_a_new_passport_revision(self):
         self.mcp.call.side_effect=[

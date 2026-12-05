@@ -1297,6 +1297,8 @@ class App(tk.Tk):
             if (metrics.get('execution_route')=='passport_stepwise' and metrics.get('recipe_fallback') in
                     ('workflow_dependencies_changed','workflow_bridge_changed','workflow_cad_version_changed')):
                 summary+=' Пакетный рецепт требует повторного допуска для текущей сборки.'
+            if metrics.get('recipe_fallback')=='cad_api_mass_properties_unavailable':
+                summary+=' В этой версии API точный объём и площадь недоступны для обмера.'
             publish('message_completed',item_id='passport-recipe-result',text=summary)
             if 'save' not in task.plan:return None
             self.mcp.save_only=True

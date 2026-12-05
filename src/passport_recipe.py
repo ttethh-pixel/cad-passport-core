@@ -222,10 +222,10 @@ def _send_recipe(mcp, args):
         }}}
 
 
-_STALE_RECIPE_ERRORS = {
+_STEPWISE_FALLBACK_ERRORS = {
     'WORKFLOW_NOT_VERIFIED','WORKFLOW_DEPENDENCIES_CHANGED','WORKFLOW_BRIDGE_CHANGED',
     'WORKFLOW_CAD_VERSION_CHANGED','WORKFLOW_FILES_UNAVAILABLE','WORKFLOW_EVIDENCE_CHANGED',
-    'WORKFLOW_MANIFEST_CHANGED',
+    'WORKFLOW_MANIFEST_CHANGED','CAD_API_MASS_PROPERTIES_UNAVAILABLE',
 }
 _STEPWISE_PASSPORT_KINDS = {
     'rectangular_plate_two_through_holes','flanged_bushing_four_through_holes','rectangular_plate_with_pockets',
@@ -273,7 +273,7 @@ def run_passport_recipe(mcp, drawing_id, document_id, cancelled, publish, metric
         result=payload(envelope)
         error_code=(result.get('error') or {}).get('code')
         if (result.get('status')=='failed' and result.get('mutation_started') is False
-                and error_code in (_STALE_RECIPE_ERRORS | {'CAD_API_MASS_PROPERTIES_UNAVAILABLE'})
+                and error_code in _STEPWISE_FALLBACK_ERRORS
                 and mcp.document==document):
             fallback_error=result['error']
         else:
@@ -304,9 +304,9 @@ def run_passport_recipe(mcp, drawing_id, document_id, cancelled, publish, metric
         publish('stage_completed',operation_id=operation_id,text=label,success=False,
                 technical={**technical,'status':'deferred','error':fallback_error})
         publish('recipe_selection',reason=reason)
-        if error_code not in _STALE_RECIPE_ERRORS or cancelled.is_set():
+        if cancelled.is_set():
             return None
-        fresh=call('tflex_match_passport_recipe',{'drawing_id':drawing_id})
+        fresh=call('tflex_match_passport_recipe',{'drawing_id':drawing_id,'stepwise_only':True})
         if mcp.document!=document:
             raise RuntimeError('Целевой документ или его ревизия изменились при повторном подборе.')
         route=fresh.get('stepwise') or {}
