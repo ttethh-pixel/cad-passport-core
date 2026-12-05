@@ -35,7 +35,39 @@ function selectorRef(value){
   return {...target,kind,body_index:0,[kind+'_index']:0};
 }
 
-export async function checkBuildPlan(request,{readContext,listTopology,requiresUnavailableMassProperties}={}){
+async function resolveBuildArguments(value,{document,topologyOf,currentRef,stepRefs=new Map()}) {
+  const resolve=item=>resolveBuildArguments(item,{document,topologyOf,currentRef,stepRefs});
+  if(Array.isArray(value)){
+    const items=[];
+    for(const item of value)items.push(await resolve(item));
+    return items;
+  }
+  if(!value||typeof value!=='object')return value;
+  if(Object.hasOwn(value,'$step')){
+    const ref=stepRefs.get(value.$step);
+    if(!ref)throw Error('BUILD_PLAN_STEP_RESULT_MISSING');
+    return currentRef(ref);
+  }
+  if(isRef(value))return currentRef(value);
+  if(Object.hasOwn(value,'$select')){
+    const {kind,target,bounds,surface_type}=value.$select;
+    const source=await resolve(target);
+    const tolerance=bounds.tolerance_mm??.001;
+    const near=(actual,wanted)=>Array.isArray(actual)&&actual.length===3&&
+      actual.every((x,i)=>Number.isFinite(x)&&Math.abs(x-wanted[i])<=tolerance);
+    const matches=(await topologyOf(kind,source)).filter(row=>row.ref?.kind===kind&&
+      row.ref.id===source.id&&row.ref.document_id===document.document_id&&row.ref.revision===document.revision&&
+      (surface_type===undefined||row.surface_type===surface_type)&&
+      near(row.min_mm,bounds.min_mm)&&near(row.max_mm,bounds.max_mm));
+    if(matches.length!==1)throw Error(matches.length?'BUILD_PLAN_TOPOLOGY_AMBIGUOUS':'BUILD_PLAN_TOPOLOGY_MISSING');
+    return matches[0].ref;
+  }
+  const entries=[];
+  for(const [key,item] of Object.entries(value))entries.push([key,await resolve(item)]);
+  return Object.fromEntries(entries);
+}
+
+export async function checkBuildPlan(request,{readContext,listTopology,requiresUnavailableMassProperties,register}={}){
   const {steps,inputSchema,args,checks=[],document_id,expected_revision}=request;
   if(typeof document_id!=='string'||!document_id.trim()||!Number.isInteger(expected_revision)||expected_revision<0)
     throw Error('document_id and expected_revision are required');
@@ -105,34 +137,99 @@ export async function checkBuildPlan(request,{readContext,listTopology,requiresU
     for(const child of Object.values(value))await visit(child,stepIndex);
   }
   for(const [index,step] of compiled.steps.entries())await visit(step.args,index);
-  async function resolveFirst(value){
-    if(Array.isArray(value)){
-      const items=[];
-      for(const item of value)items.push(await resolveFirst(item));
-      return items;
-    }
-    if(!value||typeof value!=='object')return value;
-    if(Object.hasOwn(value,'$select')){
-      const {kind,target,bounds,surface_type}=value.$select;
-      const tolerance=bounds.tolerance_mm??.001;
-      const near=(actual,wanted)=>Array.isArray(actual)&&actual.length===3&&
-        actual.every((x,i)=>Number.isFinite(x)&&Math.abs(x-wanted[i])<=tolerance);
-      const matches=(await topologyOf(kind,target)).filter(row=>row.ref?.kind===kind&&
-        row.ref.id===target.id&&row.ref.document_id===document_id&&row.ref.revision===expected_revision&&
-        (surface_type===undefined||row.surface_type===surface_type)&&
-        near(row.min_mm,bounds.min_mm)&&near(row.max_mm,bounds.max_mm));
-      if(matches.length!==1)throw Error(matches.length?'BUILD_PLAN_TOPOLOGY_AMBIGUOUS':'BUILD_PLAN_TOPOLOGY_MISSING');
-      return matches[0].ref;
-    }
-    const entries=[];
-    for(const [key,item] of Object.entries(value))entries.push([key,await resolveFirst(item)]);
-    return Object.fromEntries(entries);
-  }
   const first=compiled.steps[0];
-  const firstArgs=validateOperation(first.id,await resolveFirst(first.args));
+  const firstArgs=validateOperation(first.id,await resolveBuildArguments(first.args,{
+    document:context.document,topologyOf,currentRef:ref=>ref,
+  }));
   if(topology.size)verifyDocument(await readContext());
+  const first_call={id:first.id,args:firstArgs,document_id,expected_revision};
+  const plan_id=register?.({steps:compiled.steps,checks,firstCall:first_call});
   return {status:'succeeded',scope:'schemas_and_pinned_inputs',document_id,expected_revision,
     steps:compiled.steps.map(({key,id})=>({key,id})),checks,deferred_selectors:deferred,direct_run_allowed:false,
-    first_call:{id:first.id,args:firstArgs,document_id,expected_revision},
-    note:'Ничего не построено. Для первого шага используйте first_call через tflex_run с новым UUID. После каждого изменения перечитайте ссылки и подтвердите следующий шаг. Геометрию проверяйте отдельно.'};
+    first_call,...(plan_id&&{plan_id}),
+    note:'Ничего не построено. Выполните first_call через tflex_run с новым UUID. Затем передайте plan_id и UUID в tflex_next_build_step. Геометрию проверяйте отдельно.'};
+}
+
+
+function measuredPlanMetrics(receipt,check){
+  const model=receipt.measurements?.model;
+  const result=check.scope==='model'?model?.after:receipt.measurements?.result?.after;
+  const {expected}=check;
+  for(const [key,wanted] of Object.entries(expected)){
+    if(key.startsWith('tolerance_'))continue;
+    const near=(actual,value,tolerance)=>Number.isFinite(actual)&&Math.abs(actual-value)<=tolerance;
+    let actual=result?.[key],passed;
+    if(key==='body_count')passed=actual===wanted;
+    else if(key==='size_mm'){
+      passed=Array.isArray(actual)&&actual.length===3&&
+        actual.every((value,i)=>near(value,wanted[i],expected.tolerance_mm??.001));
+    }else{
+      if(key==='volume_delta_mm3')actual=Number.isFinite(model?.before?.volume_mm3)&&Number.isFinite(model?.after?.volume_mm3)
+        ?model.after.volume_mm3-model.before.volume_mm3:null;
+      passed=near(actual,wanted,expected.tolerance_mm3??.001);
+    }
+    if(!passed)throw Error('BUILD_PLAN_CHECK_FAILED: '+check.after+' '+check.scope+' '+key);
+  }
+}
+
+
+export async function nextBuildStep(plan,receipt,{readContext,listTopology,requestHash}){
+  const {steps,checks,current,completed,refs,last}=plan;
+  if(last&&receipt?.operation_id===last.operation_id){
+    const context=await readContext();
+    if(context?.status!=='succeeded'||context.document?.document_id!==last.document_id||
+       context.document.revision!==last.revision)throw Error('BUILD_PLAN_DOCUMENT_OR_REVISION_MISMATCH');
+    return last.result;
+  }
+  const step=steps[completed.length];
+  if(!step||!current||receipt?.status!=='succeeded'||receipt.id!==current.id||
+     receipt.request_hash!==requestHash(current))
+    throw Error('BUILD_PLAN_STEP_RECEIPT_NOT_CONFIRMED');
+  const document=receipt.context?.document;
+  if(document?.document_id!==current.document_id||
+     !Number.isInteger(document.revision)||document.revision<=current.expected_revision)
+    throw Error('BUILD_PLAN_STEP_RECEIPT_NOT_CONFIRMED');
+  const verifyContext=async()=>{
+    const ctx=await readContext();
+    if(ctx?.status!=='succeeded'||ctx.document?.document_id!==document.document_id||ctx.document.revision!==document.revision)
+      throw Error('BUILD_PLAN_DOCUMENT_OR_REVISION_MISMATCH');
+    return ctx;
+  };
+  const context=await verifyContext();
+  const stepRefs=new Map(refs);
+  if(receipt.created_ref)stepRefs.set(step.key,receipt.created_ref);
+  const next=steps[completed.length+1];
+  const objects=refGroups.flatMap(key=>context[key]||[]).map(value=>value.ref).filter(Boolean);
+  const currentRef=ref=>{
+    const found=objects.find(item=>item.document_id===document.document_id&&
+      item.revision===document.revision&&item.kind===ref.kind&&item.id===ref.id);
+    if(ref.document_id!==document.document_id||!found)throw Error('BUILD_PLAN_OBJECT_MISSING');
+    return found;
+  };
+  const cache=new Map();
+  const topologyOf=async(kind,target)=>{
+    const key=kind+':'+target.id;
+    if(!cache.has(key))cache.set(key,await listTopology(kind,target));
+    return cache.get(key);
+  };
+  const resolve=value=>resolveBuildArguments(value,{document,topologyOf,currentRef,stepRefs});
+  const checked=checks.filter(check=>check.after===step.key);
+  for(const check of checked){
+    if(check.selector)await resolve({$select:check.selector});
+    else measuredPlanMetrics(receipt,check);
+  }
+  let next_call=null;
+  if(next){
+    const args=validateOperation(next.id,await resolve(next.args));
+    next_call={id:next.id,args,document_id:document.document_id,expected_revision:document.revision};
+  }
+  if(cache.size)await verifyContext();
+  completed.push({key:step.key,operation_id:receipt.operation_id,checks_passed:checked.length,
+    ...(receipt.created_ref&&{created_ref:receipt.created_ref})});
+  plan.refs=stepRefs;
+  plan.current=next_call;
+  const result={status:'succeeded',completed:[...completed],next_call,
+    ...(next_call?{}:{execution_finished:true,verification_pending:checks.length===0})};
+  plan.last={operation_id:receipt.operation_id,document_id:document.document_id,revision:document.revision,result};
+  return result;
 }

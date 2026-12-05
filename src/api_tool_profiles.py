@@ -14,7 +14,7 @@ tflex_find_build_routes или найди операцию в каталоге. 
 Для прямой мутации через tflex_run передавай точные args по схеме, UUID v4, document_id
 и актуальный expected_revision. Передавай в следующий вызов настоящую свежую ссылку
 created_ref или перечитай грани и рёбра. За один ответ вызови одну операцию изменения CAD и дождись новой ревизии. Для декларативного плана используй
-{"target_ref":{"$step":"blank"}}. Проверь план через tflex_check_build_plan и используй first_call с новым UUID.
+{"target_ref":{"$step":"blank"}}. Проверь план через tflex_check_build_plan и используй first_call с новым UUID. После успеха вызови tflex_next_build_step с plan_id и UUID выполненной операции.
 После тайм-аута проверь исход того же UUID через tflex_operation_status и
 tflex_operation_reconcile. Не повторяй операцию с новым UUID при неизвестном исходе.
 В expected.body_count и expected.size_mm укажи число итоговых тел и общий габарит модели после шага. Отдельный резец входит в этот габарит до вычитания. expected.min_mm и expected.max_mm, если доступны в схеме, относятся к результату самой операции. Если общий габарит промежуточного шага неизвестен, измерь его после вызова.
@@ -80,7 +80,7 @@ revision из черновика или ответа чтения. Если те
 Кандидат OCR сам по себе не подтверждает размер. CAD на этом этапе не меняется."""
 
 MODEL_TOOLS = frozenset((
-    'tflex_find_build_routes', 'tflex_get_context', 'tflex_check_build_plan',
+    'tflex_find_build_routes', 'tflex_get_context', 'tflex_check_build_plan', 'tflex_next_build_step',
     'tflex_find_operations', 'tflex_describe_operation', 'tflex_describe_operations',
     'tflex_find_recipe_stages', 'tflex_describe_recipe', 'tflex_run',
     'tflex_codemode_execute',
@@ -186,7 +186,7 @@ DISCOVERY_FOLLOWUP_TOOLS = {
     'tflex_get_context', 'tflex_measure',
     'tflex_operation_status', 'tflex_operation_reconcile',
     'tflex_list_edges', 'tflex_list_faces',
-    'tflex_describe_operation', 'tflex_describe_operations',
+    'tflex_describe_operation', 'tflex_describe_operations', 'tflex_next_build_step',
 }
 
 STARTING_PRIMITIVES = (

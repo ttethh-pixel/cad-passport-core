@@ -31,7 +31,7 @@ import { saveCandidate, listCandidates } from './recipes.mjs';
 import {findRecipeGuides,findRecipeStages,describeRecipeGuide} from './recipe-guides.mjs';
 import {buildRouteFeatures,findBuildRoutes} from './build-routes.mjs';
 import {modelVerificationTool,verifyModelFeatures} from './model-verification.mjs';
-import {checkBuildPlan} from './build-plan.mjs';
+import {checkBuildPlan,nextBuildStep} from './build-plan.mjs';
 import {analyzeDrawing, drawingFragment, reviewDrawing} from './drawing-review.mjs';
 import {DrawingPassports} from './drawing-passport.mjs';
 import {matchPassportRecipe} from './passport-recipe.mjs';
@@ -196,6 +196,9 @@ const tools=[
     document_id:text,expected_revision:{type:'integer',minimum:0},steps:{type:'array',minItems:1,maxItems:20,items:{type:'object'}},
     inputSchema:{type:'object'},args:{type:'object'},checks:{type:'array',maxItems:40,items:{type:'object'}}
   },['document_id','expected_revision','steps']),
+  tool('tflex_next_build_step','Подготовить следующий шаг проверенного плана без изменения CAD. Передайте ID плана и UUID предыдущей операции. MCP проверит её исход и свежие ссылки.',{
+    plan_id:text,operation_id:text,
+  },['plan_id','operation_id']),
   tool('tflex_get_building_instructions','Получить правила построения T-FLEX для модели. Вызовите один раз за сеанс, если клиент не передал instructions при подключении. Включает выбор рецепта, ссылки и проверку результата.'),
   tool('tflex_find_recipes','Найти проверенный пример по инженерной задаче. Возвращает только короткие карточки; шаги и параметры получать отдельно через tflex_describe_recipe.',{query:text,operation_id:text,limit:{type:'integer',minimum:1,maximum:20}}),
   tool('tflex_find_recipe_stages','Найти кандидатов отдельно для каждого из 1–8 этапов, сохраняя порядок. Если передан operation_ids, оставляет только карточки, все операции которых доступны. Полные карточки загружайте отдельно.',{stages:{type:'array',items:{...text,minLength:1,maxLength:500},minItems:1,maxItems:8},operation_ids:{type:'array',items:text,maxItems:256},limit:{type:'integer',minimum:1,maximum:20}},['stages']),
@@ -262,6 +265,7 @@ export const requestHash=x=>createHash('sha256').update(JSON.stringify(canonical
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 let connection=null,lockPath=null,session=null,unknown=new Set(),records=new Map();
 const cancellations=new Set();
+const buildPlans=new Map();
 async function record(row){const f=await open(path.join(connection.folder,'client-journal.jsonl'),'a');try{await f.writeFile(JSON.stringify(row)+'\n');await f.sync();}finally{await f.close();}records.set(row.operation_id,structuredClone(row));}
 async function post(args,timeout=Number(process.env.TFLEX_TIMEOUT_MS||60000)){
   if(!connection)throw Error('NOT_CONNECTED');
@@ -335,7 +339,7 @@ async function connect(pid){
     try{configureDocsFromConnect(result);}catch{/* Documentation setup cannot fail a native connect. */}
     return result;
   }catch(e){
-    await unlink(lockPath).catch(()=>{});connection=null;lockPath=null;records.clear();unknown.clear();throw e;
+    await unlink(lockPath).catch(()=>{});connection=null;lockPath=null;records.clear();unknown.clear();buildPlans.clear();throw e;
   }
 }
 function failedBatchStep(parent, result, childId){
@@ -1121,16 +1125,35 @@ async function call(name,a={}){
     listThreads:()=>post({action:'inspect_model_threads'}),
     readPassport:id=>drawingPassports.get(id),
   });
-  if(name==='tflex_check_build_plan')return checkBuildPlan(a,{
-    requiresUnavailableMassProperties,
-    readContext:()=>post({action:'context'}),
-    listTopology:async(kind,target_ref)=>{
-      const key=kind==='face'?'faces':'edges';
-      const result=await post({action:key,target_ref});
-      if(result.status!=='succeeded'||!Array.isArray(result[key]))throw Error('Cannot verify build plan topology');
-      return result[key];
-    },
-  });
+  if(name==='tflex_check_build_plan'||name==='tflex_next_build_step'){
+    const service=mutationQueue.then(()=>{
+      const dependencies={
+        requiresUnavailableMassProperties,
+        readContext:()=>post({action:'context'}),
+        listTopology:async(kind,target_ref)=>{
+          const key=kind==='face'?'faces':'edges';
+          const result=await post({action:key,target_ref});
+          if(result.status!=='succeeded'||!Array.isArray(result[key]))throw Error('Cannot verify build plan topology');
+          return result[key];
+        },
+      };
+      if(name==='tflex_check_build_plan')return checkBuildPlan(a,{
+        ...dependencies,register:({firstCall,...definition})=>{
+          const id=randomUUID();
+          if(buildPlans.size>=16)buildPlans.delete(buildPlans.keys().next().value);
+          buildPlans.set(id,{...definition,current:firstCall,completed:[],refs:new Map()});
+          return id;
+        },
+      });
+      const plan=buildPlans.get(a.plan_id);
+      if(!plan)throw Error('BUILD_PLAN_SESSION_NOT_FOUND');
+      if(unknown.size)throw Error('OUTCOME_UNKNOWN: reconcile before continuing the build plan');
+      if(!uuid.test(a.operation_id||''))throw Error('operation_id must be UUID v4');
+      return nextBuildStep(plan,records.get(a.operation_id),{...dependencies,requestHash});
+    });
+    mutationQueue=service.catch(()=>{});
+    return service;
+  }
   if(name==='tflex_suggest_drawing_layout')return suggestDrawingLayout(a);
   if(name==='tflex_check_drawing_layout')return checkDrawingLayout(a);
   if(name==='tflex_describe_recipe')return describeRecipeGuide(a.id,undefined,a.view);
@@ -1161,7 +1184,7 @@ async function call(name,a={}){
   const doc=await callDocsTool(name,a);if(doc)return doc;
   if(name==='tflex_run'){const next=mutationQueue.then(()=>a.id?.startsWith('recipe:')?workflowRun(a):run(a));mutationQueue=next.catch(()=>{});return next;}
   if(name==='tflex_disconnect'){
-    await mutationQueue;const result=await post({action:'disconnect'});await unlink(lockPath);connection=null;lockPath=null;records.clear();unknown.clear();return result;
+    await mutationQueue;const result=await post({action:'disconnect'});await unlink(lockPath);connection=null;lockPath=null;records.clear();unknown.clear();buildPlans.clear();return result;
   }
   if(name==='tflex_operation_status')return status(a.operation_id);
   if(name==='tflex_operation_reconcile')return status(a.operation_id,true);

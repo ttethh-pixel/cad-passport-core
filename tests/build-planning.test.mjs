@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {findBuildRoutes} from '../mcp/build-routes.mjs';
-import {checkBuildPlan} from '../mcp/build-plan.mjs';
+import {checkBuildPlan,nextBuildStep} from '../mcp/build-plan.mjs';
 import {findRecipeStages} from '../mcp/recipe-guides.mjs';
 import {McpClient} from './mcp-client.mjs';
 
@@ -189,6 +189,34 @@ test('legacy plan rejects unavailable scoped volume even if the operations only 
   const checks=[{after:'blank',scope:'model',expected:{volume_mm3:1200}}];
   await assert.rejects(checkBuildPlan(request([blank],{checks}),deps),/CAD_API_MASS_PROPERTIES_UNAVAILABLE/);
   assert.deepEqual(deps.reads,[]);
+});
+
+test('checked continuation uses exact previous receipt and the fresh native edge',async()=>{
+  const fillet={key:'round',id:'fillet_edges',args:{
+    edge_refs:[{$select:{kind:'edge',target:{$step:'blank'},bounds}}],radius_mm:1,
+  }};
+  const first={id:'create_block',args:blank.args,document_id:'pinned',expected_revision:4};
+  const freshTarget={...target,revision:5},freshEdge={...edge,revision:5};
+  const snapshot={...context,document:{...context.document,revision:5},operations:[{ref:freshTarget}]};
+  const receipt={status:'succeeded',id:first.id,request_hash:'expected',operation_id:'executed',
+    created_ref:freshTarget,context:snapshot,
+    measurements:{model:{after:{body_count:1,size_mm:[20,10,6]}}}};
+  const plan={steps:[blank,fillet],checks:[{after:'blank',scope:'model',expected:{body_count:1}}],
+    current:first,completed:[],refs:new Map()};
+  const deps={...dependencies(snapshot,[{ref:freshEdge,...bounds}]),requestHash:()=> 'expected'};
+  await assert.rejects(nextBuildStep(plan,{...receipt,request_hash:'different'},deps),
+    /BUILD_PLAN_STEP_RECEIPT_NOT_CONFIRMED/);
+  await assert.rejects(nextBuildStep(plan,{...receipt,measurements:{model:{after:{body_count:2}}}},deps),
+    /BUILD_PLAN_CHECK_FAILED/);
+  assert.equal(plan.completed.length,0);
+  const result=await nextBuildStep(plan,receipt,deps);
+  assert.deepEqual(result.next_call,{id:'fillet_edges',args:{edge_refs:[freshEdge],radius_mm:1},
+    document_id:'pinned',expected_revision:5});
+  assert.equal(result.completed[0].checks_passed,1);
+  assert.deepEqual(await nextBuildStep(plan,receipt,deps),result);
+  assert.equal(plan.completed.length,1);
+  const moved=dependencies({...snapshot,document:{...snapshot.document,revision:6}});
+  await assert.rejects(nextBuildStep(plan,receipt,{...deps,...moved}),/BUILD_PLAN_DOCUMENT_OR_REVISION_MISMATCH/);
 });
 
 test('plan preflight keeps deferred topology and validates scoped measurements separately',async()=>{
