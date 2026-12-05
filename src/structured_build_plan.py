@@ -3,7 +3,7 @@ import math
 import re
 from urllib.parse import urlsplit
 
-from api_tool_profiles import PLAN_BUILD, starting_primitive
+from api_tool_profiles import PLAN_BUILD, is_flash_next, starting_primitive
 
 
 TOOLS = {
@@ -34,8 +34,10 @@ def _object(properties, required=None):
 
 def planned_operations(settings, prompt):
     endpoint = urlsplit(settings.get('url', ''))
-    if (endpoint.hostname not in ('127.0.0.1', 'localhost', '::1')
-            or not (settings.get('model') or '').lower().startswith('qwen2.5-coder')):
+    model = settings.get('model')
+    local_coder = (endpoint.hostname in ('127.0.0.1', 'localhost', '::1')
+                   and isinstance(model,str) and model.lower().startswith('qwen2.5-coder'))
+    if not (local_coder or is_flash_next(model)):
         return
     build = PLAN_BUILD.search(prompt)
     if not build or len(XYZ.findall(prompt)) < 2 or OTHER_ACTION.search(prompt):
@@ -86,9 +88,9 @@ def plan_schema(operations, catalogue, explicit=None):
     }}, edge['required'])
     if explicit:
         def bind(schema, values):
-            properties = {key: {**details, **({'enum': [values[key]]} if key in values else {})}
-                          for key, details in schema['properties'].items()}
-            return _object(properties, list(values))
+            properties = {key: {**schema['properties'][key], 'enum': [value]}
+                          for key,value in values.items()}
+            return _object(properties)
         base = bind(base, explicit[0])
         edge_parameters = bind(edge_parameters, explicit[1])
     return {'name': 'tflex_primitive_edge_plan', 'schema': _object({
@@ -97,18 +99,23 @@ def plan_schema(operations, catalogue, explicit=None):
     })}
 
 
-def plan_steps(message, operations, explicit=None):
+def plan_steps(message, operations, explicit=None, *, function_name=None):
     try:
-        plan = json.loads(message.get('content') or '')
+        if function_name:
+            calls = message.get('tool_calls') or []
+            if len(calls)!=1 or calls[0]['function']['name']!=function_name:
+                return
+            raw = calls[0]['function']['arguments']
+        else:
+            raw = message.get('content') or ''
+        plan = json.loads(raw)
         base, edge = plan['base'], plan['edge']
         refs = edge['edge_refs']
         if (set(plan) != {'complete', 'base', 'edge'} or plan['complete'] is not True
                 or not isinstance(base, dict)
                 or not isinstance(refs, list) or not 1 <= len(refs) <= 12):
             return
-        if explicit and any(actual.get(key) != value
-                            for actual, expected in zip((base, edge), explicit)
-                            for key, value in expected.items()):
+        if explicit and (base,edge)!=explicit:
             return
         selectors = [{'$select': {'kind': 'edge', 'target': {'$step': 'base'}, 'bounds': bounds}}
                      for bounds in refs]

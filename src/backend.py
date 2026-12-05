@@ -751,17 +751,29 @@ class ApiAgent:
             schema = plan_schema(operations, catalogue['operations'], explicit)
             if not schema:
                 return
-            item_id, message = self.request_completion([
-                {'role': 'system', 'content': (
-                    'Заполни параметры двух шагов T-FLEX по запросу. Все длины в мм. '
-                    'Координаты границ ребра относятся к заготовке до обработки. Не выдумывай '
-                    'размеры, ребро или угол. Если не хватает данных или нужны дополнительные операции, '
-                    'укажи complete=false. Не выводи текст и не вызывай инструменты.'
-                )},
-                {'role': 'user', 'content': prompt},
-            ], [], cancelled, response_schema=schema)
+            system = (
+                'Заполни параметры двух шагов T-FLEX по запросу. Все длины в мм. '
+                'Координаты границ ребра относятся к заготовке до обработки. Не выдумывай '
+                'размеры, ребро или угол. Если не хватает данных или нужны дополнительные операции, '
+                'укажи complete=false.'
+            )
+            function_name = None
+            tools = []
+            if is_flash_next(self.settings['model']):
+                function_name = schema['name']
+                tools = [{'type':'function','function':{
+                    'name':function_name,'description':'Передать два шага на проверку T-FLEX.',
+                    'parameters':schema['schema'],
+                }}]
+                system += ' Передай план одним вызовом из tools. Не выводи JSON в тексте.'
+            else:
+                system += ' Не выводи текст и не вызывай инструменты.'
+            item_id, message = self.request_completion(
+                [{'role':'system','content':system},{'role':'user','content':prompt}],
+                tools, cancelled, response_schema=None if function_name else schema,
+            )
             self.emit(event('message_superseded', item_id=item_id))
-            steps = plan_steps(message, operations, explicit)
+            steps = plan_steps(message, operations, explicit, function_name=function_name)
             if not steps or cancelled.is_set():
                 return
             preflight = invoke('tflex_check_build_plan', {
