@@ -32,6 +32,7 @@ from machined_plate import execute_machined_plate, parse_machined_plate
 from parametric_plate_edit import TOOLS as PARAMETRIC_PLATE_TOOLS, change_parametric_width, parse_parametric_plate_edit
 from step_stock_edit import TOOLS as STEP_STOCK_TOOLS, drill_imported_stock, parse_imported_stock_hole
 from profile_sweep import TOOLS as STRAIGHT_SWEEP_TOOLS, requests_straight_sweep, sweep_existing_profile
+from profile_transition import TOOLS as PROFILE_TRANSITION_TOOLS, loft_existing_sections, requests_profile_transition
 from structured_build_plan import (TOOLS as STRUCTURED_PLAN_TOOLS, explicit_parameters,
                                    plan_schema, plan_steps, planned_operations)
 from plate_edit import edit_plate_pocket_and_bore
@@ -1108,6 +1109,26 @@ class ApiAgent:
                     summary += ' Радиусы торцов подтверждены. Нативный обмер объёма недоступен в этой версии API.'
                 else:
                     summary += ' Подтверждены габариты торцов. Площадь сечения отдельно не проверялась.'
+                self.messages.append({'role':'assistant','content':summary})
+                self.emit(event('message_completed',item_id=item_id,text=summary))
+                return item_id,summary
+            if (requests_profile_transition(original_prompt) and
+                    PROFILE_TRANSITION_TOOLS <= {tool['name'] for tool in self.mcp.tools}):
+                target = getattr(self.mcp,'document',None)
+                if not target:
+                    raise RuntimeError('Закрепите деталь с круговыми сечениями.')
+                count,rims_checked,volume_checked = loft_existing_sections(
+                    target,self.build_invoker(cancelled,'profile_transition'))
+                item_id = 'native-'+str(uuid4())
+                summary = f'Построил переход по {count} круговым сечениям в порядке Z. T-FLEX подтвердил одно тело и оба торца.'
+                if rims_checked:
+                    summary += ' Круглые контуры подтверждены на всех отметках профилей.'
+                elif count == 3:
+                    summary += ' Для среднего диаметра требуется отдельный контроль сечения.'
+                if volume_checked:
+                    summary += ' Объём совпал с расчётным.'
+                else:
+                    summary += ' Нативный обмер объёма недоступен в этой версии API.'
                 self.messages.append({'role':'assistant','content':summary})
                 self.emit(event('message_completed',item_id=item_id,text=summary))
                 return item_id,summary

@@ -546,7 +546,20 @@ namespace TflexCodexBridge {
         return result;
       }
       var profile=selected as Profile;
-      if(profile!=null){var box=profile.Geometry.SheetBox; if(box==null||!box.Valid)box=profile.Geometry.WireBox;AddBounds(result,box);result["valid"]=box!=null&&box.Valid;return result;}
+      if(profile!=null) {
+        var box=profile.Geometry.SheetBox;
+        if(box==null||!box.Valid)box=profile.Geometry.WireBox;
+        AddBounds(result,box);
+        result["valid"]=box!=null&&box.Valid;
+        var areaProfile=profile as AreaProfile;
+        if(areaProfile!=null) {
+          var area=areaProfile.Area;
+          var contour=area!=null&&area.ContourCount==1?area.GetContour(0):null;
+          var segment=contour!=null&&contour.SegmentCount==1?contour.GetSegment(0) as TFlex.Model.Model2D.OutlineContourSegment:null;
+          result["area_profile_outline"]=segment!=null&&segment.Outline is TFlex.Model.Model2D.CircleOutline?"circle":"other";
+        }
+        return result;
+      }
       var node=selected as Node3D;
       if(node!=null){var point=node.Geometry.Point;result["valid"]=point.Valid;if(point.Valid)result["point_mm"]=new[]{point.X*1000,point.Y*1000,point.Z*1000};return result;}
       var plane=selected as Workplane;
