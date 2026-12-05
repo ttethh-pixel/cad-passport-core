@@ -266,7 +266,7 @@ const tools=[
 const drawingReviewSchema=tools.find(item=>item.name==='tflex_review_drawing').inputSchema;
 const passportRef={drawing_id:text,revision:{type:'integer',minimum:1}};
 tools.push(
-  tool('tflex_match_passport_recipe','Подобрать проверенный исполняемый рецепт по текущей ревизии паспорта без изменений документа. Без drawing_id проверяет наличие поддерживаемых рецептов.',{drawing_id:text}),
+  tool('tflex_match_passport_recipe','Подобрать проверенный рецепт по текущей ревизии паспорта. stepwise_only возвращает параметры поддерживаемой последовательности MCP. Без drawing_id проверяет наличие рецептов.',{drawing_id:text,stepwise_only:{type:'boolean'}}),
   tool('tflex_prepare_drawing_passport','Создать начальную ревизию паспорта с OCR и до трёх исходных фрагментов. Работает без CAD и не зависит от модели.',{
     image_path:text,include_fragments:{type:'boolean',default:true}
   },['image_path'],false),
@@ -1244,7 +1244,8 @@ async function call(name,a={}){
   if(name==='tflex_review_drawing')return reviewDrawing(a.candidate_ids,a.features,a.ignored_ids,a.passport);
   if(name==='tflex_save_drawing_passport')return drawingPassports.save(a);
   if(name==='tflex_match_passport_recipe'){
-    if(a.drawing_id!==undefined)return matchPassportRecipe(await drawingPassports.get(a.drawing_id),undefined,workflowEnvironment());
+    if(a.drawing_id!==undefined)return matchPassportRecipe(await drawingPassports.get(a.drawing_id),undefined,
+      workflowEnvironment(),{stepwiseOnly:a.stepwise_only===true});
     if(connection?.nativeMassProperties===false)
       return {status:'succeeded',available:false,reason:'cad_api_mass_properties_unavailable'};
     const {workflows}=await listWorkflows(undefined,workflowEnvironment());

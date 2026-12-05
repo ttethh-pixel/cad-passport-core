@@ -55,6 +55,11 @@ test('passport selects only a reviewed workflow with exact declared source and p
     assert.equal(match.id,'recipe:'+definition.name);
     assert.equal(match.revision,2);
     assert.ok(match.volume>0);
+    const forced=await matchPassportRecipe(make(),root,undefined,{stepwiseOnly:true});
+    assert.equal(forced.match,null);
+    assert.equal(forced.reason,'stepwise_requested');
+    assert.equal(forced.stepwise.revision,2);
+    assert.deepEqual(forced.stepwise.args,match.args);
     const withoutMass=await matchPassportRecipe(make(),root,{nativeMassProperties:false});
     assert.equal(withoutMass.match,null);
     assert.equal(withoutMass.reason,'cad_api_mass_properties_unavailable');

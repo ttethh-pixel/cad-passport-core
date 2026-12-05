@@ -195,7 +195,7 @@ _STEPWISE_PASSPORT_KINDS = {
 
 
 def run_passport_recipe(mcp, drawing_id, document_id, cancelled, publish, metrics,
-                        *, expected_passport_revision=None):
+                        *, expected_passport_revision=None, stepwise_only=False):
     def call(name, args):
         return checked(mcp.call('tools/call', {'name':name, 'arguments':args}))
 
@@ -203,11 +203,13 @@ def run_passport_recipe(mcp, drawing_id, document_id, cancelled, publish, metric
     if not document or document['document_id']!=document_id:
         raise RuntimeError('Целевой документ изменился перед запуском рецепта.')
     start=monotonic()
-    match=call('tflex_match_passport_recipe',{'drawing_id':drawing_id})
+    query={'drawing_id':drawing_id}
+    if stepwise_only:query['stepwise_only']=True
+    match=call('tflex_match_passport_recipe',query)
     if mcp.document!=document:
         raise RuntimeError('Целевой документ или его ревизия изменились при подборе рецепта.')
     metrics['recipe_lookup_s']=monotonic()-start
-    recipe=match.get('match')
+    recipe=None if stepwise_only else match.get('match')
     if not recipe:
         metrics['recipe_fallback']=match.get('reason')
         publish('recipe_selection', reason=match.get('reason'))

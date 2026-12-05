@@ -28,6 +28,15 @@ class PassportRecipeTests(unittest.TestCase):
     def run_recipe(self):
         return run_passport_recipe(self.mcp,'passport','new-doc',Event(),self.publish,self.metrics)
 
+    def test_stepwise_mode_cannot_execute_a_returned_batch(self):
+        self.mcp.call.return_value=response(match=self.recipe)
+        result=run_passport_recipe(self.mcp,'passport','new-doc',Event(),self.publish,self.metrics,
+                                   expected_passport_revision=2,stepwise_only=True)
+        self.assertIsNone(result)
+        self.mcp.call.assert_called_once_with('tools/call', {
+            'name':'tflex_match_passport_recipe','arguments':{'drawing_id':'passport','stepwise_only':True},
+        })
+
     def test_one_pinned_mutation_then_geometry_check(self):
         self.mcp.call.side_effect=[
             response(match=self.recipe),response(source_sha256='reviewed-hash',

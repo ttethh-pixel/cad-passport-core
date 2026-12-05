@@ -928,15 +928,13 @@ class App(tk.Tk):
                     return
             staged_passport=bool(new_document and images and not task.requests_drawing())
             automatic_recipe=(staged_passport and len(images)==1 and review!='Подробно'
-                              and self.settings['mcp_mode']=='Codemode'
                               and not self.settings.get('confirm_mutations',False)
                               and (self.mcp.drawing_assumptions_allowed or re.fullmatch(
                                   r'\s*(?:построй|создай|смоделируй)\s+(?:3d[- ]?)?(?:модель|деталь)'
                                   r'(?:\s+по\s+(?:(?:этому|приложенному)\s+)?(?:черт[её]жу|изображению))?'
                                   r'(?:\s+и\s+сохрани)?[.!]?\s*',task.prompt,re.I)))
             if saved_passport:
-                automatic_recipe=(self.settings['mcp_mode']=='Codemode'
-                                  and not self.settings.get('confirm_mutations',False))
+                automatic_recipe=not self.settings.get('confirm_mutations',False)
             def prepared(drawing_id):
                 passport_ids.append(drawing_id)
                 publish('passport_prepared',drawing_id=drawing_id)
@@ -947,7 +945,8 @@ class App(tk.Tk):
                 if images:publish('drawing_read_started')
                 prompt,attachments=prepare_drawing_input(self.mcp,task.prompt,images,Path(folder),self.cancelled,
                     text_only=mode=='API' and self.settings['drawing_text_only'],
-                    review='Быстро' if automatic_recipe else review,on_passport=prepared,
+                    review='Быстро' if automatic_recipe and self.settings['mcp_mode']=='Codemode' else review,
+                    on_passport=prepared,
                     on_event=lambda e:self.emit(dict(e,task_id=task.id)))
                 if images:
                     metrics['drawing_input_s']=time.monotonic()-ocr_start
@@ -1218,7 +1217,8 @@ class App(tk.Tk):
         self.mcp.construction_passports=dict(verified)
         self.mcp.construction_document_id=self.task_document_id
         summary=(run_passport_recipe(self.mcp,passport_id,self.task_document_id,self.cancelled,publish,metrics,
-                                     expected_passport_revision=verified[passport_id])
+                                     expected_passport_revision=verified[passport_id],
+                                     stepwise_only=self.settings.get('mcp_mode')=='MCP')
                  if passport_id else None)
         if self.cancelled.is_set():return None
         if summary:

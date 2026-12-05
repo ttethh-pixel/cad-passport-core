@@ -117,7 +117,7 @@ function exactKeys(feature,keys){
     (feature.required||[]).every(key=>keys.includes(key));
 }
 
-export async function matchPassportRecipe(record, root, environment){
+export async function matchPassportRecipe(record, root, environment, {stepwiseOnly=false}={}){
   const {body,audit,revision,drawing_id}=record;
   const p=body?.passport;
   const views=p?.views?.filter(v=>['view','section','detail','isometry'].includes(v.kind));
@@ -149,6 +149,7 @@ export async function matchPassportRecipe(record, root, environment){
       'flanged_bushing_four_through_holes',args:match.args,drawing_id,revision,
       ...(match.bores&&{bores:match.bores})},
   });
+  if(stepwiseOnly)return unavailable('stepwise_requested');
   if(environment?.nativeMassProperties===false)return unavailable('cad_api_mass_properties_unavailable');
   try {
     const workflow=await loadWorkflow(match.id,match.args,root,environment);
