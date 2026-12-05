@@ -27,6 +27,8 @@ from drawing_diameter import (add_end_diameter, edit_bushing_and_update_sheet,
 from drawing_layout_review import LAYOUT_TOOL
 from stepped_bushing import build_flange_pattern, build_stepped_bushing, parse_flange_pattern, parse_stepped_bushing
 from sheet_development import sheet_development
+from structured_build_plan import (TOOLS as STRUCTURED_PLAN_TOOLS, explicit_parameters,
+                                   plan_schema, plan_steps, planned_operations)
 from plate_edit import edit_plate_pocket_and_bore
 from plate_build import (PLATE_RETRY, PLATE_SYSTEM, PLATE_TOOL, execute_plate, matches_plate_arguments,
                          parse_plate_prompt, plate_tool_definition)
@@ -456,6 +458,63 @@ class ApiAgent:
             result.update(status='partial' if result['applied_steps'] else 'failed',error={'message':str(error)})
             return result
 
+    def try_structured_plan(self, prompt, snapshot, available_tools, cancelled):
+        from progress import event
+
+        operations = planned_operations(self.settings, prompt)
+        document = confirmed_document(snapshot)
+        if (not operations or not document or not STRUCTURED_PLAN_TOOLS <= available_tools
+                or snapshot.get('operations') != [] or snapshot.get('native_mass_properties') is False):
+            return
+        explicit = explicit_parameters(prompt, operations[1])
+        if not explicit:
+            return
+        base_parameters, _ = explicit
+        size = [base_parameters[key] for key in ('x_mm', 'y_mm', 'z_mm')]
+        expected_body = {'body_count': 1, 'size_mm': size}
+        invoke = self.build_invoker(cancelled, 'structured_build_plan')
+        try:
+            catalogue = invoke('tflex_describe_operations', {'ids': list(operations)})
+            schema = plan_schema(operations, catalogue['operations'], explicit)
+            if not schema:
+                return
+            item_id, message = self.request_completion([
+                {'role': 'system', 'content': (
+                    'Заполни параметры двух шагов T-FLEX по запросу. Все длины в мм. '
+                    'Координаты границ ребра относятся к заготовке до обработки. Не выдумывай '
+                    'размеры, ребро или угол. Если не хватает данных или нужны дополнительные операции, '
+                    'укажи complete=false. Не выводи текст и не вызывай инструменты.'
+                )},
+                {'role': 'user', 'content': prompt},
+            ], [], cancelled, response_schema=schema)
+            self.emit(event('message_superseded', item_id=item_id))
+            steps = plan_steps(message, operations, explicit)
+            if not steps or cancelled.is_set():
+                return
+            preflight = invoke('tflex_check_build_plan', {
+                'document_id': document[0], 'expected_revision': document[1], 'steps': steps,
+                'checks': [{'after': step['key'], 'scope': 'model', 'expected': expected_body} for step in steps],
+            })
+        except (RuntimeError, urllib.error.HTTPError, ValueError):
+            if cancelled.is_set():
+                raise
+            return
+        plan_id, first_call = preflight.get('plan_id'), preflight.get('first_call')
+        if not plan_id or not isinstance(first_call, dict):
+            return
+        result = self.execute_checked_plan(plan_id, {'first_call': first_call, 'step_count': len(steps)}, cancelled)
+        if result['status'] != 'succeeded':
+            raise RuntimeError(result['error']['message'])
+        measure = invoke('tflex_measure', {})['measurement']
+        if not verified_primitive_text(measure, size, base_parameters['center_mm']):
+            raise RuntimeError('T-FLEX не подтвердил запрошенные габариты и положение одного тела.')
+        dimensions = ' × '.join(format(n, 'g') for n in size)
+        summary = (f'Построил блок {dimensions} мм и обработал выбранное ребро. '
+                   'T-FLEX подтвердил одно корректное тело с заданными габаритами и центром.')
+        self.messages.append({'role': 'assistant', 'content': summary})
+        self.emit(event('message_completed', item_id=item_id+'-result', text=summary))
+        return item_id+'-result', summary
+
     def run_plate(self, spec, parts, cancelled):
         from progress import event
 
@@ -854,6 +913,11 @@ class ApiAgent:
             native_mass_properties = snapshot.get('native_mass_properties')
             if confirmed_context and confirmed_context[0] != current['document_id']:
                 confirmed_context = None
+            if plan_build_requested and confirmed_context:
+                structured_plan = self.try_structured_plan(
+                    prompt, snapshot, set(base_tools), cancelled)
+                if structured_plan:
+                    return structured_plan
             primitive = starting_primitive(plate_prompt if plate_prompt is not None else prompt)
             if confirmed_context and primitive and 'tflex_describe_operation' in base_tools:
                 try:
