@@ -1776,8 +1776,12 @@ class ApiAgent:
                     if focused_bore_request:
                         raise RuntimeError('Модель не передала вызов для отверстия Ø'
                                            + format(pending_bores[0][0],'g')+' мм. Посмотрите выполненные шаги в журнале.')
-                    error_type=PassportProviderStalled if passport_only else RuntimeError
-                    raise error_type('API дважды вернул команду в тексте ответа. Проверьте поддержку tool_calls на сервере.')
+                    if passport_only:
+                        raise PassportProviderStalled(
+                            'Модель дважды вернула команду сохранения или проверки паспорта текстом. '
+                            'Этот ответ не изменил паспорт. Продолжите в текущей задаче с моделью, '
+                            'которая поддерживает структурированные вызовы инструментов для паспорта.')
+                    raise RuntimeError('API дважды вернул команду в тексте ответа. Проверьте поддержку tool_calls на сервере.')
                 retried_text_tool = True
                 if focused_bore_request:
                     focus_on_discovered = True
