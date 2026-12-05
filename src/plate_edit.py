@@ -13,6 +13,15 @@ _REQUEST = re.compile(
     rf'Y\s*=?\s*(?P<y>{_NUMBER})(?:\s*мм)?[.!]?\s*',
     re.I,
 )
+_COORDINATES = rf'\(\s*({_NUMBER})\s*[,;]\s*({_NUMBER})\s*\)'
+_MOVE_REQUEST = re.compile(
+    rf'\s*(?:в открытой плите\s+)?перенеси\s+(?:(?:второе|существующее)\s+)?'
+    rf'(?:сквозное\s+)?отверстие\s+из\s+{_COORDINATES}\s+в\s+{_COORDINATES}'
+    r'\s*,?\s*оставь сквозным\s+и\s+сохрани\s+привязку\s+к нижней плоскости\s+'
+    r'и\s+исходным базовым р[её]брам[.!]?\s*', re.I,
+)
+MOVE_TOOLS = {'tflex_get_context','tflex_list_documents','tflex_measure',
+              'tflex_list_faces','tflex_run','tflex_verify_model_features'}
 _TOOL = 'edit_plate_pocket_and_bore'
 _FIELDS = ('depth_mm', 'diameter_mm', 'x_mm', 'y_mm')
 _TOOL_DEFINITION = {'type': 'function', 'function': {
@@ -31,15 +40,16 @@ def _near(first, second):
     return abs(first - second) < .002
 
 
-def _current_plate(invoke, diameter):
+def _current_plate(invoke, diameter=None, *, old_center=None, pinned_document=None):
     context = invoke('tflex_get_context', {})
     doc = context['document']
-    if not doc.get('active'):
+    if not doc.get('active') or (pinned_document is not None and doc!=pinned_document):
         return None
     documents = invoke('tflex_list_documents', {})['documents']
-    if (len(documents) != 1 or documents[0]['document_id'] != doc['document_id']
-            or documents[0]['revision'] != doc['revision'] or not documents[0].get('has_model')
-            or documents[0].get('has_drawing')):
+    matches = [item for item in documents if item['document_id']==doc['document_id']]
+    if ((pinned_document is None and len(documents)!=1) or len(matches)!=1
+            or matches[0]['revision'] != doc['revision'] or not matches[0].get('has_model')
+            or matches[0].get('has_drawing')):
         return None
     operations = context['operations']
     top = [op for op in operations if op['top_level']]
@@ -52,11 +62,15 @@ def _current_plate(invoke, diameter):
     faces = invoke('tflex_list_faces', {'target_ref': target,
         'include_bore_evidence': True, 'include_channel_evidence': True})['faces']
     floors = [face for face in faces if face.get('planar_void_axis') == 2 and face.get('planar_void_side') == 1]
-    bores = [face for face in faces if face.get('bore_axis_void_below') is True and
-             face.get('bore_axis_void_above') is True and _near(face['cylinder_diameter_mm'], diameter)]
+    bores = [face for face in faces if face.get('bore_axis_void_below') is True
+             and face.get('bore_axis_void_above') is True
+             and (diameter is None or _near(face['cylinder_diameter_mm'],diameter))
+             and (old_center is None or (face.get('bore_axial_axis')=='Z'
+                  and all(_near(a,b) for a,b in zip(face['cylinder_axis_origin_mm'][:2],old_center))))]
     if len(floors) != 1 or len(bores) != 1:
         return None
     center = bores[0]['cylinder_axis_origin_mm'][:2]
+    diameter = bores[0]['cylinder_diameter_mm']
     anchored = []
     for op in operations:
         datum = op.get('datum_binding') or {}
@@ -81,7 +95,7 @@ def _current_plate(invoke, diameter):
         pocket, tool, has_datums = chain['pocket_ref'], cutters[0], False
     else:
         return None
-    return doc, target, pocket, tool, floors[0]['min_mm'][2], center, measurement['max_mm'][2], has_datums
+    return doc, target, pocket, tool, floors[0]['min_mm'][2], center, measurement['max_mm'][2], has_datums, diameter
 
 
 def _verification_features(before, diameter, old_center, new_center, new_floor):
@@ -107,6 +121,45 @@ def _verification_features(before, diameter, old_center, new_center, new_floor):
     features.append({'feature_id': 'pocket', 'checks': pocket_checks})
     return features
 
+def parse_datum_bore_move(prompt):
+    match = _MOVE_REQUEST.fullmatch(prompt.replace('−','-'))
+    if match:
+        coords = [float(value.replace(',','.')) for value in match.groups()]
+        if all(map(math.isfinite,coords)) and any(not _near(a,b) for a,b in zip(coords,coords[2:])):
+            return coords[:2],coords[2:]
+
+
+def move_datum_plate_bore(spec, pinned, invoke):
+    if not pinned:
+        raise RuntimeError('Выберите открытую плиту с исходными базовыми привязками.')
+    old, new = spec
+    selected = _current_plate(invoke,old_center=old,pinned_document=pinned)
+    if not selected:
+        raise RuntimeError('Мост не подтвердил одно сквозное отверстие в исходной точке.')
+    doc,target,_,tool,floor,center,_,has_datums,diameter = selected
+    if not has_datums:
+        raise RuntimeError('Мост не подтвердил три исходные базовые опоры отверстия.')
+    result = invoke('tflex_run', {
+        'id':'test_move_plate_bore','operation_id':str(uuid4()),
+        'document_id':doc['document_id'],'expected_revision':doc['revision'],
+        'args':{'target_ref':target,'tool_ref':tool,'require_stock_datums':True,
+                'expected_center_xy_mm':center,'center_xy_mm':new},
+    })
+    proof = result.get('bore_move_evidence') or {}
+    after = result.get('context',{}).get('document') or {}
+    if (proof.get('verified') is not True or (proof.get('datum_binding') or {}).get('verified') is not True
+            or after.get('document_id')!=doc['document_id']
+            or type(after.get('revision')) is not int or after['revision']<=doc['revision']):
+        raise RuntimeError('Мост не подтвердил перенос отверстия и сохранение трёх базовых опор.')
+    features = _verification_features(proof['before'],diameter,center,new,floor)
+    invoke('tflex_verify_model_features',{
+        'document_id':after['document_id'],'expected_revision':after['revision'],'features':features,
+        'required_features':[{'feature_id':row['feature_id'],'source':'Перенос отверстия'}
+                             for row in features],
+    })
+    return f'Сквозное отверстие Ø{diameter:g} мм перенесено в X={new[0]:g}, Y={new[1]:g} мм. Три исходные опоры сохранены.'
+
+
 def edit_plate_pocket_and_bore(agent, prompt, cancelled):
     """Confirm the numeric request once and execute verified native edits on the pinned document."""
     from progress import event
@@ -124,7 +177,7 @@ def edit_plate_pocket_and_bore(agent, prompt, cancelled):
     pinned = _current_plate(invoke, diameter)
     if pinned is None:
         return None
-    doc, target, pocket, bore, floor, center, top, has_datums = pinned
+    doc, target, pocket, bore, floor, center, top, has_datums, _ = pinned
     if depth <= top - floor or all(_near(before, new) for before, new in zip(center, [x, y])):
         raise RuntimeError('Новая глубина должна быть больше текущей, а центр отверстия должен измениться.')
     messages = [{'role': 'system', 'content':

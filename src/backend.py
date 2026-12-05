@@ -42,7 +42,7 @@ from second_drawing_section import TOOLS as SECOND_SECTION_TOOLS, add_second_sec
 from drawing_view_edit import TOOLS as DRAWING_VIEW_EDIT_TOOLS, edit_drawing_views, parse_view_edit
 from structured_build_plan import (TOOLS as STRUCTURED_PLAN_TOOLS, explicit_parameters,
                                    plan_schema, plan_steps, planned_operations)
-from plate_edit import edit_plate_pocket_and_bore
+from plate_edit import MOVE_TOOLS, edit_plate_pocket_and_bore, move_datum_plate_bore, parse_datum_bore_move
 from plate_build import (PLATE_RETRY, PLATE_SYSTEM, PLATE_TOOL, corner_plate_plan, execute_plate, matches_plate_arguments,
                          execute_rectangular_cut_plate, parse_plate_prompt, parse_rectangular_cut_plate, plate_tool_definition)
 
@@ -1196,6 +1196,18 @@ class ApiAgent:
                     item_id = 'native-'+str(uuid4())
                     summary = (f'Изменил ширину плиты до {width_edit[1]:g} мм. '
                                f'Подтверждены исходный эскиз, формула и отступ отверстия {offset:g} мм от правого торца.')
+                    self.messages.append({'role':'assistant','content':summary})
+                    self.emit(event('message_completed',item_id=item_id,text=summary))
+                    return item_id,summary
+                bore_move = parse_datum_bore_move(original_prompt)
+                if bore_move:
+                    if os.environ.get('TFLEX_RESEARCH_MODE')!='1':
+                        raise RuntimeError('Перенос отверстия с сохранением трёх базовых опор доступен в исследовательской сборке.')
+                    if not MOVE_TOOLS <= {tool['name'] for tool in self.mcp.tools}:
+                        raise RuntimeError('Подключённый мост не поддерживает перенос и проверку отверстия.')
+                    summary = move_datum_plate_bore(bore_move, getattr(self.mcp,'document',None),
+                                                    self.build_invoker(cancelled,'datum_plate_bore_move'))
+                    item_id = 'native-'+str(uuid4())
                     self.messages.append({'role':'assistant','content':summary})
                     self.emit(event('message_completed',item_id=item_id,text=summary))
                     return item_id,summary

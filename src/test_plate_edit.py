@@ -1,12 +1,35 @@
 import json
 import threading
 import unittest
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
-from plate_edit import edit_plate_pocket_and_bore
+from plate_edit import edit_plate_pocket_and_bore, move_datum_plate_bore, parse_datum_bore_move
 
 
 class AnchoredPlateEditTests(unittest.TestCase):
+    def test_bore_move_with_overlapping_old_axis_uses_verified_native_result(self):
+        request = ('Перенеси второе отверстие из (48,10) в (52,13), оставь сквозным '
+                   'и сохрани привязку к нижней плоскости и исходным базовым рёбрам')
+        spec = parse_datum_bore_move(request)
+        self.assertEqual(spec,([48,10],[52,13]))
+        self.assertIsNone(parse_datum_bore_move(request+'. Сохрани GRB.'))
+        doc = {'document_id':'plate','revision':7}
+        target,tool = {'id':1},{'id':4}
+        before = {'bounds_mm':[0,0,0,60,40,10],'floor_z_mm':5,'pocket_faces':[],
+                  'neighbor_bores':[{'cylinder_diameter_mm':10,'cylinder_axis_origin_mm':[48,10,0],
+                                     'bore_axial_span_mm':[0,10]}]}
+        result = {'context':{'document':{**doc,'revision':8}},'bore_move_evidence':{
+            'verified':True,'datum_binding':{'verified':True},'before':before}}
+        invoke = Mock(side_effect=[result,{'all_checks_passed':True}])
+        with patch('plate_edit._current_plate',return_value=(doc,target,{},tool,5,[48,10],10,True,10)):
+            summary = move_datum_plate_bore(spec,doc,invoke)
+        self.assertIn('X=52, Y=13',summary)
+        mutate,verify = [call.args for call in invoke.call_args_list]
+        self.assertEqual(mutate[1]['args']['expected_center_xy_mm'],[48,10])
+        self.assertTrue(mutate[1]['args']['require_stock_datums'])
+        self.assertEqual(verify[1]['expected_revision'],8)
+        self.assertEqual(verify[1]['features'][1]['checks'][0]['expected']['center_xy_mm'],[52,13])
+
     def setup_agent(self, mode, *, bore_count=1, unanchored=False):
         doc = {'document_id':'plate', 'active':True, 'revision':7}
         updated = dict(doc, revision=8)
