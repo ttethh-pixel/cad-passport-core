@@ -1009,6 +1009,34 @@ class CompactToolsTests(unittest.TestCase):
         agent.request_completion.assert_not_called()
         mcp.call.assert_called_once_with('tools/call',{'name':name,'arguments':{'operation_id':operation_id}})
 
+    def test_resume_checks_journal_before_requesting_more_operations(self):
+        name = 'tflex_operation_status'
+        operation_id = 'c683389a-0784-4fb1-a43a-f66cd94d7ff3'
+        for status, pending in (('verification_failed', False), ('succeeded', True), ('running', False)):
+            with self.subTest(status=status, pending=pending):
+                tool = {'name':name,'inputSchema':{'type':'object'},'annotations':{'readOnlyHint':True}}
+                mcp = Mock(tools=[tool],application_id='fixture',mode_instructions='')
+                mcp.call.return_value = {'structuredContent':{
+                    'status':status,'operation_id':operation_id,'reconcile_required':pending,
+                }}
+                agent = ApiAgent({'url':'https://example.com/v1','model':'Shokin'},Mock(),Mock(),mcp=mcp)
+                agent.last_mutation_uuid = operation_id
+                agent.needs_resume_context = True
+                agent.request_completion = Mock(return_value=(
+                    'response', {'role':'assistant','content':'Уточните кромку.'},
+                ))
+                if pending or status=='running':
+                    with self.assertRaisesRegex(RuntimeError,operation_id):
+                        agent.run('Продолжай',[],threading.Event())
+                    agent.request_completion.assert_not_called()
+                    self.assertTrue(agent.needs_resume_context)
+                else:
+                    agent.run('Продолжай',[],threading.Event())
+                    history = agent.request_completion.call_args.args[0]
+                    user_entry = next(item for item in history if item['role']=='user')
+                    self.assertIn('Состояние по журналу MCP',user_entry['content'][0]['text'])
+                mcp.call.assert_called_once_with('tools/call',{'name':name,'arguments':{'operation_id':operation_id}})
+
     def test_qwen_must_use_a_real_uuid_for_operation_status(self):
         name = 'tflex_operation_status'
         schema = {'type':'object','required':['operation_id'],

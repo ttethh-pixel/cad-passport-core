@@ -1123,7 +1123,7 @@ class ApiAgent:
 
         identifier = self.last_mutation_uuid
         if not identifier:
-            return 'В этом чате ещё нет отправленной операции CAD. Можно проверить текущую модель.'
+            return 'not_found', 'В этом чате ещё нет отправленной операции CAD. Можно проверить текущую модель.'
         if cancelled.is_set():
             raise RuntimeError('Задание остановлено перед чтением статуса операции.')
         name = 'tflex_operation_status'
@@ -1141,14 +1141,16 @@ class ApiAgent:
                 raise RuntimeError('Задание остановлено во время чтения статуса операции.')
             if status == 'not_found':
                 read_ok = True
-                return f'В журнале текущего T-FLEX нет записи для операции {identifier}.'
+                return status, f'В журнале текущего T-FLEX нет записи для операции {identifier}.'
             if row.get('operation_id') != identifier:
                 raise RuntimeError(str(tool_failure(result) or 'Мост не подтвердил запись операции в журнале.'))
             read_ok = True
+            if row.get('reconcile_required') is True:
+                status = 'outcome_unknown'
             if status == 'succeeded':
-                return f'T-FLEX подтвердил выполнение операции {identifier}.'
+                return status, f'T-FLEX подтвердил выполнение операции {identifier}.'
             _, reason, action = recovery(row.get('error'),status=status,operation_id=identifier)
-            return f'Операция {identifier}. {reason or str(status)} {action}'
+            return status, f'Операция {identifier}. {reason or str(status)} {action}'
         finally:
             self.emit(event('stage_completed',operation_id=read_id,text=label,success=read_ok,technical=technical))
 
@@ -1194,21 +1196,26 @@ class ApiAgent:
         read_previous = (self.compact_tools and not attachments and not images
                          and _PREVIOUS_OPERATION_STATUS.fullmatch(prompt)
                          and any(tool['name']=='tflex_operation_status' for tool in self.mcp.tools))
+        request_text = prompt
         if self.needs_resume_context and not read_previous:
-            prompt += ('\\nПредыдущий ход прерван. Если задача продолжает его, сначала сверь текущее '
-                       'состояние закреплённого документа, сохранённый паспорт и исход незавершённой '
-                       'операции. Продолжай с подтверждённых результатов и актуальной ревизии.')
+            request_text += ('\nПредыдущий ход прерван. Если задача продолжает его, начни с текущего '
+                             'документа и сохранённого паспорта. Используй подтверждённые результаты и актуальную ревизию.')
+            if previous_uuid and any(tool['name']=='tflex_operation_status' for tool in self.mcp.tools):
+                status, summary = self.read_previous_operation(cancelled)
+                if status in (None, 'running', 'outcome_unknown', 'not_found'):
+                    raise BuildStepOutcomeUnknown(summary)
+                request_text += '\nСостояние по журналу MCP: '+summary
             self.needs_resume_context = False
         if images:
-            prompt += '\\nЛокальные идентификаторы вложений по порядку: ' + ', '.join(attachments)
-        parts = [{'type':'text','text':prompt}]
+            request_text += '\nЛокальные идентификаторы вложений по порядку: ' + ', '.join(attachments)
+        parts = [{'type':'text','text':request_text}]
         for path in images:
             mime = 'image/jpeg' if path.suffix.lower() in ('.jpg','.jpeg') else 'image/png'
             parts.append({'type':'image_url','image_url':{'url':'data:'+mime+';base64,'+
                 base64.b64encode(path.read_bytes()).decode()}})
         self.messages.append({'role':'user','content':parts})
         if read_previous:
-            summary = self.read_previous_operation(cancelled)
+            _, summary = self.read_previous_operation(cancelled)
             item_id = 'native-'+str(uuid4())
             self.messages.append({'role':'assistant','content':summary})
             self.emit(event('message_completed',item_id=item_id,text=summary))
