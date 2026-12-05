@@ -236,7 +236,10 @@ const tools=[
   tool('tflex_inspect_helix','Измерить фактические BRep-рёбра винтового тела, направление, шаг и отклонения от явно переданного профиля. Нужна свежая ссылка; документ и геометрия не изменяются. Выборочная проверка не является гарантией между отсчётами.',{target_ref:{type:'object'},construction:{type:'object'}},['target_ref','construction']),
   tool('tflex_list_faces','Получить грани по свежей ссылке. include_bore_evidence добавляет обмер отверстий. include_channel_evidence определяет сторону пустоты у плоских внутренних граней.',{target_ref:{type:'object'},bounds:worldBounds,surface_type:text,include_bore_evidence:{type:'boolean'},include_channel_evidence:{type:'boolean'}},['target_ref']),
   tool('tflex_operation_status','Узнать исход мутации по UUID, включая записи до разрыва связи.',{operation_id:text},['operation_id']),
-  tool('tflex_operation_reconcile','Прочитать статус и актуальную модель после тайм-аута. Не повторяет изменение.',{operation_id:text},['operation_id']),
+  tool('tflex_operation_reconcile','Прочитать исход и актуальную модель. expected_request сверяет точную нативную команду по журналу.',{
+    operation_id:text,expected_request:{...object,required:['id','args','document_id','expected_revision'],
+      properties:{id:text,args:{type:'object'},document_id:text,expected_revision:{type:'integer',minimum:0}}},
+  },['operation_id']),
   tool('tflex_operation_cancel','Остановить workflow после текущей CAD-операции. Уже выполненные шаги сохраняются; текущая операция не прерывается.',{operation_id:text},['operation_id'],false),
   tool('tflex_save_candidate','Сохранить исходный код нового рецепта как непроверенного кандидата; не включает его в исполняемый каталог.',{name:text,code:text,metadata:{type:'object'},evidence:{type:'object'}},['name','code'],false),
   tool('tflex_save_workflow_candidate','Сохранить до 20 шагов из существующих операций как непроверенный рецепт. Параметры задаются через $param, ссылки на предшествующие шаги через $step. Кандидат требует живых испытаний и именного подтверждения.',{name:text,title:text,inputSchema:{type:'object'},steps:{type:'array',items:{type:'object'},minItems:1,maxItems:20}},['name','title','inputSchema','steps'],false),
@@ -352,9 +355,12 @@ function failedBatchStep(parent, result, childId){
   parent.failed_operation_id=childId;
 }
 
-async function status(id,reconcile=false){
+async function status(id,reconcile=false,expectedHash){
   const local=records.get(id);
+  if(expectedHash!==undefined&&local?.request_hash&&local.request_hash!==expectedHash)
+    throw Error('RECONCILE_REQUEST_MISMATCH');
   if(local?.id?.startsWith('recipe:')||local?.id==='codemode:drawing'){
+    if(expectedHash!==undefined)throw Error('RECONCILE_EXPECTS_NATIVE_OPERATION');
     if(!['running','outcome_unknown'].includes(local.status))return local;
     if(!reconcile)return local;
     const children=[];
@@ -373,6 +379,9 @@ async function status(id,reconcile=false){
   }
   const remote=await post({action:reconcile?'reconcile':'operation_status',operation_id:id});
   const row=reconcile?remote.operation:remote;
+  if(expectedHash!==undefined&&row?.request_hash&&row.request_hash!==expectedHash)
+    throw Error('RECONCILE_REQUEST_MISMATCH');
+  const proof=expectedHash===undefined?{}:{request_matches:row?.request_hash===expectedHash};
   if(reconcile&&remote.status==='succeeded'&&local&&unknown.has(id)&&row?.operation_id===id&&row.request_hash===local.request_hash&&
     !['running','outcome_unknown'].includes(row.status)){
     const current=remote.context?.document;
@@ -384,11 +393,11 @@ async function status(id,reconcile=false){
     const confirmedClose=local.id==='close_test_document'&&remote.context===null&&row.status==='succeeded'&&
       row.closed_document?.document_id===expectedDocument&&row.result_evidence?.verified===true;
     if(matchingDocument||confirmedClose){await record(row);unknown.delete(id);}
-    return {...remote,mutation_unblocked:!unknown.has(id)};
+    return {...remote,...proof,mutation_unblocked:!unknown.has(id)};
   }
   const result=remote.status==='not_found'?(local||remote):remote;
   if(!reconcile&&unknown.has(id))return {...result,reconcile_required:true};
-  return result;
+  return {...result,...proof};
 }
 function childUuid(parent,key){const x=createHash('sha256').update(parent+':'+key).digest('hex').slice(0,32).split('');x[12]='4';x[16]='8';const s=x.join('');return `${s.slice(0,8)}-${s.slice(8,12)}-${s.slice(12,16)}-${s.slice(16,20)}-${s.slice(20)}`;}
 function workflowCheckpoint(resumeFrom,contract,context,steps){
@@ -1207,7 +1216,14 @@ async function call(name,a={}){
     await mutationQueue;const result=await post({action:'disconnect'});await unlink(lockPath);connection=null;lockPath=null;records.clear();unknown.clear();buildPlans.clear();return result;
   }
   if(name==='tflex_operation_status')return status(a.operation_id);
-  if(name==='tflex_operation_reconcile')return status(a.operation_id,true);
+  if(name==='tflex_operation_reconcile'){
+    if(a.expected_request===undefined)return status(a.operation_id,true);
+    const {id,args,expected_revision,document_id}=a.expected_request;
+    if(!uuid.test(a.operation_id||'')||typeof document_id!=='string'||!document_id||
+       !Number.isInteger(expected_revision)||expected_revision<0)throw Error('RECONCILE_EXPECTS_NATIVE_OPERATION');
+    const values=validateOperation(id,args);
+    return status(a.operation_id,true,requestHash({id,args:values,document_id,expected_revision}));
+  }
   if(name==='tflex_operation_cancel'){if(!uuid.test(a.operation_id||''))throw Error('UUID v4 required');cancellations.add(a.operation_id);return {status:'succeeded',operation_id:a.operation_id,note:'Запрос принят. Текущая CAD-операция не прерывается; workflow остановится перед следующим шагом.'};}
   if(name==='tflex_list_edges'||name==='tflex_list_faces'){
     const {target_ref,bounds}=a;

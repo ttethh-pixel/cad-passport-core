@@ -784,6 +784,22 @@ test('timeout blocks new mutations until reconcile confirms the journal and pinn
   assert.equal(f.state.mutations, 2);
 });
 
+test('reconcile proofs bind a native outcome to the original arguments', async t => {
+  const f = await fixture(t);
+  const c = await f.create();
+  await c.tool('tflex_connect', {process_id: process.pid});
+  const intent = {id:'create_block', args:{x_mm:5,y_mm:5,z_mm:5}, document_id:'doc-1', expected_revision:0};
+  const operation_id = randomUUID();
+  await c.tool('tflex_run', {...intent, operation_id});
+  await assert.rejects(c.tool('tflex_operation_reconcile', {
+    operation_id, expected_request:{...intent,args:{...intent.args,x_mm:6}},
+  }), /RECONCILE_REQUEST_MISMATCH/);
+  const verified = await c.tool('tflex_operation_reconcile', {operation_id, expected_request:intent});
+  assert.equal(verified.request_matches, true);
+  assert.equal(verified.operation.operation_id, operation_id);
+  assert.equal(f.state.mutations, 1);
+});
+
 test('connect rejects different native process lifetime and releases local ownership', async t => {
   const f = await fixture(t); const c = await f.create();
   f.state.connectInstanceId = 'reused-pid-with-another-lifetime';

@@ -675,6 +675,34 @@ class CompactToolsTests(unittest.TestCase):
                              if entry.args[0].get('technical', {}).get('recovered_from_journal')]
                 self.assertEqual(recovered, [True] if expect_success else [])
 
+    def test_ordinary_chat_stops_before_another_provider_request_when_mutation_cannot_be_proven(self):
+        command = {'id':'create_block', 'args':{'x_mm':5,'y_mm':5,'z_mm':5},
+                   'document_id':'part', 'expected_revision':0, 'operation_id':'operation-1'}
+        mcp = Mock(mode_instructions='', application_id='fixture', document=None, tools=[{
+            'name':'tflex_run', 'inputSchema':{'type':'object'}, 'annotations':{'readOnlyHint':False},
+        }])
+        mcp.call.side_effect = [
+            TimeoutError('lost response'),
+            {'structuredContent': {'status':'succeeded', 'request_matches':False,
+                'operation': {'status':'succeeded', 'id':'create_block', 'operation_id':'operation-1',
+                              'document_after':{'document_id':'part','revision':1}},
+                'context': {'document':{'document_id':'part','revision':1}}}},
+        ]
+        agent = ApiAgent({'url':'https://example.com/v1','model':'Shokin'},Mock(),Mock(),mcp=mcp)
+        with patch('backend.urllib.request.urlopen', return_value=reply({
+            'role':'assistant', 'tool_calls':[{'id':'call-1','function': {
+                'name':'tflex_run', 'arguments':json.dumps(command),
+            }}],
+        })) as provider:
+            with self.assertRaisesRegex(RuntimeError, 'operation-1'):
+                agent.run('Построй деталь', [], threading.Event())
+        provider.assert_called_once()
+        self.assertEqual([call.args[1]['name'] for call in mcp.call.call_args_list],
+                         ['tflex_run','tflex_operation_reconcile'])
+        self.assertEqual(mcp.call.call_args.args[1]['arguments']['expected_request']['args'],command['args'])
+        self.assertEqual(agent.messages[-1]['tool_call_id'],'call-1')
+        self.assertEqual(json.loads(agent.messages[-1]['content'])['status'],'outcome_unknown')
+
     def test_checked_plan_does_not_replay_a_step_after_its_verification_failed(self):
         agent = ApiAgent({'url':'https://example.com/v1','model':'Shokin'},Mock(),Mock())
         invoke = Mock(side_effect=[{'status':'succeeded'},RuntimeError('BUILD_PLAN_CHECK_FAILED')])

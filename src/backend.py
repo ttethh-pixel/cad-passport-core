@@ -391,13 +391,18 @@ class ApiAgent:
         return item_id,message
 
     @staticmethod
-    def recover_build_step(invoke, command, cancelled):
+    def recover_build_step(invoke, command, cancelled, *, match_request=False):
         operation_id = command['operation_id']
+        reconcile = {'operation_id': operation_id}
+        if match_request:
+            reconcile['expected_request'] = {
+                key: command[key] for key in ('id', 'args', 'document_id', 'expected_revision')
+            }
         for delay in (0, 0.25, 1):
             if cancelled.wait(delay):
                 return
             try:
-                state = invoke('tflex_operation_reconcile', {'operation_id': operation_id})
+                state = invoke('tflex_operation_reconcile', reconcile)
             except RuntimeError:
                 continue
             row = state.get('operation') or {}
@@ -406,13 +411,33 @@ class ApiAgent:
             current = (state.get('context') or {}).get('document') or {}
             after = row.get('document_after') or (row.get('context') or {}).get('document') or {}
             if (row.get('status') == 'succeeded' and row.get('operation_id') == operation_id
+                    and (not match_request or state.get('request_matches') is True)
                     and row.get('id') == command['id'] and state.get('mutation_unblocked') is not False
                     and current.get('document_id') == after.get('document_id') == command['document_id']
                     and type(after.get('revision')) is int
                     and current.get('revision') == after['revision'] > command['expected_revision']):
-                # tflex_next_build_step also checks the command hash against the registered plan.
+                # Registered plans can instead prove the exact command in tflex_next_build_step.
                 return row
             return
+
+    def call_chat_tool(self, name, args, cancelled):
+        recovery_allowed = (name == 'tflex_run' and not str(args.get('id', '')).startswith('recipe:')
+                            and isinstance(args.get('args'), dict) and args.get('document_id')
+                            and type(args.get('expected_revision')) is int and args.get('operation_id')
+                            and not args.get('passport_source') and not args.get('resume_from'))
+        try:
+            result = self.mcp.call('tools/call', {'name': name, 'arguments': args})
+        except (TimeoutError, ConnectionResetError, BrokenPipeError, RuntimeError):
+            if not recovery_allowed:
+                raise
+            result = {'structuredContent': {'status': 'outcome_unknown'}, 'isError': True}
+        status = (result.get('structuredContent') or {}).get('status')
+        if recovery_allowed and status in ('running', 'outcome_unknown'):
+            invoke = self.build_invoker(cancelled, 'chat_mutation_reconcile')
+            recovered = self.recover_build_step(invoke, args, cancelled, match_request=True)
+            if recovered:
+                return {'structuredContent': {**recovered, 'recovered_from_journal': True}}
+        return result
 
     def build_invoker(self, cancelled, route, *, recover_plan=False):
         from progress import event, stage_label, safe, tool_failure
@@ -968,7 +993,8 @@ class ApiAgent:
                     prompt, snapshot, set(base_tools), cancelled)
                 if structured_plan:
                     return structured_plan
-            primitive = starting_primitive(plate_prompt if plate_prompt is not None else prompt)
+            original_prompt = plate_prompt if plate_prompt is not None else prompt
+            primitive = starting_primitive(original_prompt)
             if confirmed_context and primitive and 'tflex_describe_operation' in base_tools:
                 try:
                     description = read('tflex_describe_operation', {'id':primitive})
@@ -976,13 +1002,16 @@ class ApiAgent:
                     description = {}
                 for tool in described_operation_tools(
                         'tflex_describe_operation', {'structuredContent':description}, run_tool):
+                    if 'tflex_measure' in base_tools:
+                        single_primitive = single_primitive_bounds(original_prompt)
+                    if single_primitive and single_primitive[0] == primitive:
+                        tool['inputSchema']['properties']['args']['properties'].pop('expected', None)
+                        tool['description'] += ' Размеры проверит чат после построения.'
                     discovered[tool['name']] = tool
                     operation = description['result']
                     if operation.get('limitations'):
                         starter_notes = ' Ограничения '+tool['name']+': '+' '.join(operation['limitations'])
             focus_on_discovered = bool(discovered)
-            if focus_on_discovered and 'tflex_measure' in base_tools:
-                single_primitive = single_primitive_bounds(plate_prompt if plate_prompt is not None else prompt)
         retried_unknown_tool = False
         invalid_arguments = 0
         retried_text_tool = False
@@ -1052,11 +1081,11 @@ class ApiAgent:
             mutation_blocked = self.compact_tools and any(call['function']['name'] not in offered for call in calls)
             cad_write_sent = False
             visual_messages = []
-            plan_outcome_unknown = None
+            pending_cad_error = None
             for call in calls:
-                if plan_outcome_unknown:
+                if pending_cad_error:
                     self.messages.append({'role':'tool','tool_call_id':call['id'],
-                                          'content':'Не выполнено. '+plan_outcome_unknown})
+                                          'content':'Не выполнено. '+pending_cad_error})
                     continue
                 name = call['function']['name']
                 tool = offered.get(name)
@@ -1159,7 +1188,7 @@ class ApiAgent:
                         cad_write_sent = True
                         result = self.execute_checked_plan(plan_id,plan,cancelled)
                         if result['status'] == 'outcome_unknown':
-                            plan_outcome_unknown = result['error']['message']
+                            pending_cad_error = result['error']['message']
                         plan_executed |= result['status']=='succeeded'
                         confirmed_context = None
                     mutation_blocked |= result['status']!='succeeded'
@@ -1185,10 +1214,21 @@ class ApiAgent:
                         if image is not None:
                             args = dict(args, image_path=str(image))
                         cad_write_sent |= name in cad_writes
-                        try: result = self.mcp.call('tools/call',{'name':name,'arguments':args})
+                        try:
+                            result = self.call_chat_tool(name, args, cancelled)
                         except Exception:
-                            self.close()
-                            raise RuntimeError('Связь с MCP потеряна. Исход последнего вызова неизвестен; автоматического повтора нет.')
+                            if name not in cad_writes:
+                                self.close()
+                                raise RuntimeError('Связь с MCP потеряна. Исход последнего вызова неизвестен; автоматического повтора нет.')
+                            result = {'structuredContent': {'status': 'outcome_unknown'}, 'isError': True}
+                    structured = result.get('structuredContent') or {}
+                    if name in cad_writes and structured.get('status') in ('running', 'outcome_unknown'):
+                        identifier = args.get('operation_id')
+                        suffix = ' UUID '+identifier+'.' if isinstance(identifier,str) and identifier else ''
+                        pending_cad_error = 'Исход операции T-FLEX требует сверки.'+suffix+' Проверьте журнал перед продолжением.'
+                        result = {**result, 'isError': True, 'structuredContent': {
+                            **structured, 'status':'outcome_unknown', 'error':pending_cad_error,
+                        }}
                     # Keep the catalog guidance in history and offer the schema only in tools.
                     published_operations = {}
                     if run_tool:
@@ -1224,6 +1264,7 @@ class ApiAgent:
                         focus_on_discovered = True
                     self.emit(event('stage_completed',operation_id=call['id'],text=label,success=ok,
                         technical={'tool':name,'status':structured.get('status'),'rollback':structured.get('rollback'),
+                                   'recovered_from_journal': structured.get('recovered_from_journal', False),
                                    'error':safe(tool_failure(result)) if not ok else None}))
                     pictures = [] if self.settings.get('drawing_text_only') else [
                         b for b in result.get('content',[]) if b.get('type')=='image']
@@ -1258,6 +1299,8 @@ class ApiAgent:
             if not focus_on_discovered:
                 discovered.clear()
             self.messages.extend(visual_messages)
+            if pending_cad_error:
+                raise BuildStepOutcomeUnknown(pending_cad_error)
             retried_unknown_tool |= unknown_in_response
         raise RuntimeError('Достигнут предел 80 циклов. Продолжите новым сообщением.')
 
