@@ -221,6 +221,12 @@ const tools=[
   tool('tflex_inspect_flange_dimension_layout','Прочитать размещение видов и размеров на листе закреплённого документа. include_contours возвращает локальную геометрию, include_rendered_annotations проверяет нативную отрисовку. pitch_centerlines[].quantity_check сообщает, согласуется ли однозначная групповая выноска с числом отверстий на делительной окружности.',{include_contours:{type:'boolean'},include_rendered_annotations:{type:'boolean'}}),
   tool('tflex_export_drawing_png','Экспортировать выбранный лист в новый PNG-файл.',{page_name:text,path:text},['page_name','path'],false),
   tool('tflex_export_drawing_pdf','Экспортировать выбранный лист в новый PDF-файл для проверки формата и читаемости.',{page_name:text,path:text},['page_name','path'],false),
+  tool('tflex_plan_axial_bushing_sheet','Прочитать геометрию втулки и подготовить команды для листа без изменения документа.',
+    {document_id:text,expected_revision:{type:'integer',minimum:0},sheet_format:{type:'string',enum:['A3','A4']},
+      phase:{type:'string',enum:['views','dimensions']},axial_bushing:{type:'object',additionalProperties:false,
+        properties:{outer_diameter_mm:{type:'number'},inner_diameter_mm:{type:'number'},height_mm:{type:'number'}},
+        required:['outer_diameter_mm','inner_diameter_mm','height_mm']}},
+    ['document_id','expected_revision','sheet_format','phase','axial_bushing']),
   tool('tflex_codemode_drawing','Встроенное пакетное оформление закреплённой модели. Предварительно проверяет размещение, за одно чтение подбирает опоры, выполняет и проверяет аннотации. Доступно для поддерживаемых семейств.',
     {operation_id:text,document_id:text,expected_revision:{type:'integer',minimum:0},sheet_format:{type:'string',enum:['A3','A4']},view_scale:{type:'number',enum:[0.5,1,2]},axial_bushing:{type:'object',additionalProperties:false,
       properties:{outer_diameter_mm:{type:'number'},inner_diameter_mm:{type:'number'},height_mm:{type:'number'}},
@@ -731,6 +737,40 @@ async function run(args,{verifiedSectionChamfer=false}={}){
   }
   catch(e){const result={...row,status:'outcome_unknown',error:{message:e.message},note:'Не повторять мутацию; сначала operation_status и reconcile.'};await record(result);return result;}
 }
+async function planAxialBushingSheet({document_id,expected_revision,sheet_format,phase,axial_bushing}){
+  if(!['views','dimensions'].includes(phase))throw Error('DRAWING_PHASE_UNSUPPORTED');
+  if(!(connection?.drawingAnnotationsVersion>=34))throw Error('BRIDGE_UPDATE_REQUIRED: two-view bushing drawing');
+  const before=await post({action:'measure'});
+  const document=before.context?.document;
+  if(document?.document_id!==document_id||document.revision!==expected_revision)throw Error('REVISION_MISMATCH');
+  const generic=prepareDrawingBatch(before.measurement,{sheetFormat:sheet_format});
+  const solids=before.context.operations.filter(row=>row.top_level&&row.ref?.kind==='operation');
+  if(!generic||solids.length!==1)throw Error('AXIAL_BUSHING_GEOMETRY_NOT_VERIFIED');
+  generic.faces=(await post({action:'faces',target_ref:solids[0].ref,include_bore_evidence:true})).faces;
+  const plan=prepareAxialBushingDrawing(generic,before.measurement,axial_bushing);
+  if(!plan)throw Error('AXIAL_BUSHING_GEOMETRY_NOT_VERIFIED');
+  let steps;
+  if(phase==='views'){
+    const listing=await post({action:'documents'});
+    const current=listing.documents?.find(row=>row.document_id===document_id);
+    if(current?.revision!==expected_revision)throw Error('REVISION_MISMATCH');
+    if(!Array.isArray(current.drawing_pages)||current.drawing_pages.length)
+      throw Error('DRAWING_ABSENCE_NOT_VERIFIED');
+    steps=[{id:'create_flange_drawing',args:plan.creation}];
+  }else{
+    const layout=await post({action:'inspect_flange_dimension_layout',include_contours:true});
+    if(layout.document_id!==document_id||layout.revision_read_end!==expected_revision)
+      throw Error('DRAWING_LAYOUT_REVISION_MISMATCH');
+    if(layout.views.length!==2||layout.dimensions.length||layout.section_marks.length!==1||
+       !(layout.labels??[]).some(label=>label.text==='А–А'))throw Error('AXIAL_BUSHING_SHEET_NOT_VERIFIED');
+    const compiled=compileDrawingAnnotations(layout,plan);
+    if(compiled?.steps.length!==3)throw Error('DRAWING_ANNOTATION_SUPPORTS_NOT_VERIFIED');
+    steps=placeDrawingAnnotations(compiled.steps,layout,plan.creation).steps;
+  }
+  for(const step of steps)validateOperation(step.id,step.args);
+  return {status:'succeeded',document_id,revision:expected_revision,steps};
+}
+
 let mutationQueue=Promise.resolve();
 async function drawingBatch({operation_id,document_id,expected_revision,sheet_format='A3',view_scale=1,axial_bushing}) {
   if(!uuid.test(operation_id||'')||typeof document_id!=='string'||!Number.isInteger(expected_revision)||expected_revision<0)
@@ -1074,6 +1114,7 @@ async function previewDrawing({page_name,document_id,expected_revision}) {
   }
 }
 async function call(name,a={}){
+  if(name==='tflex_plan_axial_bushing_sheet')return planAxialBushingSheet(a);
   if(name==='tflex_codemode_drawing'){
     const next=mutationQueue.then(()=>drawingBatch(a));mutationQueue=next.catch(()=>{});return next;
   }

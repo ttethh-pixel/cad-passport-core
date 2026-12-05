@@ -25,7 +25,8 @@ from support_build import SUPPORT_FIELDS, execute_support, parse_support_prompt
 from drawing_diameter import (MODEL_RESIZE_TOOLS, add_end_diameter, change_model_bore,
                               edit_bushing_and_update_sheet, requested_bushing_resize,
                               requested_end_diameter, requested_model_bore_resize)
-from drawing_layout_review import LAYOUT_TOOL
+from drawing_layout_review import (AXIAL_SHEET_TOOLS, LAYOUT_TOOL, issue_axial_bushing_sheet,
+                                   requested_axial_bushing)
 from stepped_bushing import build_flange_pattern, build_stepped_bushing, parse_flange_pattern, parse_stepped_bushing
 from sheet_development import sheet_development
 from native_thread import (TOOLS as NATIVE_THREAD_TOOLS, THREAD_DEPTH_TOOLS, apply_native_blind_thread,
@@ -1091,6 +1092,16 @@ class ApiAgent:
             parts.append({'type':'image_url','image_url':{'url':'data:'+mime+';base64,'+
                 base64.b64encode(path.read_bytes()).decode()}})
         self.messages.append({'role':'user','content':parts})
+        axial_sheet = requested_axial_bushing(prompt) if self.compact_tools and not attachments else None
+        if (axial_sheet and self.settings.get('mcp_mode')=='MCP'
+                and AXIAL_SHEET_TOOLS <= {tool['name'] for tool in self.mcp.tools}):
+            summary = issue_axial_bushing_sheet(axial_sheet,lambda:self.mcp.document,
+                self.build_invoker(cancelled,'axial_bushing_sheet_stepwise'))
+            item_id = 'native-'+str(uuid4())
+            self.messages.append({'role':'assistant','content':summary})
+            self.emit(event('message_completed',item_id=item_id,text=summary))
+            return item_id,summary
+
         if (self.compact_tools and not attachments and not images
                 and getattr(self.mcp,'passport_only',False) is not True
                 and getattr(self.mcp,'save_only',False) is not True):

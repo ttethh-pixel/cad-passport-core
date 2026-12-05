@@ -1,6 +1,7 @@
 """Report observable sheet-layout defects without treating a draft as a CAD failure."""
 import math
 import re
+from uuid import uuid4
 
 from bound_mcp import checked
 
@@ -22,6 +23,70 @@ def requested_axial_bushing(prompt):
     outer,inner,height = (float(value.replace(',','.')) for value in match.groups()[1:])
     if all(map(math.isfinite,(outer,inner,height))) and 0<inner<outer and height>0:
         return 'A'+match[1],{'outer_diameter_mm':outer,'inner_diameter_mm':inner,'height_mm':height}
+
+
+AXIAL_SHEET_PLAN = 'tflex_plan_axial_bushing_sheet'
+AXIAL_SHEET_TOOLS = {AXIAL_SHEET_PLAN,LAYOUT_TOOL,'tflex_open_drawing_view','tflex_run'}
+
+
+def issue_axial_bushing_sheet(spec, document, invoke):
+    initial = document()
+    if not initial:
+        raise RuntimeError('Выберите открытую 3D-модель втулки.')
+    identifier = initial['document_id']
+    sheet_format,bushing = spec
+
+    def revision():
+        current = document()
+        if not current or current['document_id']!=identifier or type(current.get('revision')) is not int:
+            raise RuntimeError('Закреплённая втулка сменилась во время подготовки листа.')
+        return current['revision']
+
+    expected_ids = {
+        'views':['create_flange_drawing'],
+        'dimensions':['add_end_diameter_dimension','add_end_diameter_dimension','add_section_linear_dimension'],
+    }
+    for phase,ids in expected_ids.items():
+        expected = revision()
+        plan = invoke(AXIAL_SHEET_PLAN,{'document_id':identifier,'expected_revision':expected,
+            'sheet_format':sheet_format,'phase':phase,'axial_bushing':bushing})
+        steps = plan.get('steps') or []
+        if ((plan.get('document_id'),plan.get('revision'))!=(identifier,expected) or revision()!=expected
+                or [row.get('id') for row in steps]!=ids):
+            raise RuntimeError('Мост не подтвердил план оформления на текущей ревизии.')
+        for step in steps:
+            if revision()!=expected:
+                raise RuntimeError('Ревизия листа изменилась перед нанесением.')
+            invoke('tflex_run',{'id':step['id'],'args':step['args'],'document_id':identifier,
+                'expected_revision':expected,'operation_id':str(uuid4())})
+            observed = revision()
+            if observed<=expected:
+                raise RuntimeError('Новая ревизия листа не подтверждена. Сверьте исход операции в журнале.')
+            expected = observed
+    layout = invoke(LAYOUT_TOOL,{'include_contours':True,'include_rendered_annotations':True})
+    dimensions = layout.get('dimensions') or []
+    bounds = layout.get('sheet_bounds_mm') or []
+    views = layout.get('views') or []
+    sizes = sorted((row['native_type'],float(row['value'])) for row in dimensions)
+    expected_sizes = [
+        ('CircularDimension',bushing['inner_diameter_mm']),
+        ('CircularDimension',bushing['outer_diameter_mm']),
+        ('LinearDimension',bushing['height_mm']),
+    ]
+    width = 420 if sheet_format=='A3' else 210
+    if (len(sizes)!=3 or any(a[0]!=b[0] or abs(a[1]-b[1])>.001 for a,b in zip(sizes,expected_sizes))
+            or sorted(view['role'] for view in views)!=['end_view','section']
+            or any(view.get('scale')!=1 for view in views) or len(bounds)!=4
+            or abs(bounds[2]-bounds[0]-width)>.001 or abs(bounds[3]-bounds[1]-297)>.001
+            or len(layout.get('section_marks') or [])!=1
+            or not any(item['text']=='А–А' for item in layout.get('labels',[]))
+            or any(row.get('linked_outline_count')!=1 for row in dimensions)):
+        raise RuntimeError('Лист создан, но вид, разрез или нативные привязки трёх размеров не подтверждены.')
+    report = assess_layout(layout,document())
+    if report.get('reason'):
+        raise RuntimeError(report['reason'])
+    invoke('tflex_open_drawing_view',{'page_name':layout['page_name']})
+    return f'Лист {sheet_format} 1:1. Торцевой вид, разрез А–А и три ассоциативных размера. '+describe_layout(report)
 
 
 def read_layout(mcp, *, rendered=True):

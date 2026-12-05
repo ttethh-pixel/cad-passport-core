@@ -5,7 +5,8 @@ from unittest import TestCase
 from unittest.mock import Mock
 
 from app import App
-from drawing_layout_review import LAYOUT_TOOL, assess_layout, describe_layout, requested_axial_bushing
+from drawing_layout_review import (AXIAL_SHEET_PLAN, LAYOUT_TOOL, assess_layout, describe_layout,
+                                   issue_axial_bushing_sheet, requested_axial_bushing)
 from progress import Task, event
 
 
@@ -59,6 +60,15 @@ class DrawingLayoutReviewTests(TestCase):
             App.try_drawing_batch(app,DOCUMENT,{},Mock(),sheet,axial_bushing=dims)
         self.assertEqual(transport.call.call_args.args[1]['arguments']['axial_bushing'],dims)
         self.assertEqual(transport.call.call_count,1)
+
+    def test_stepwise_axial_drawing_stops_before_stale_creation_plan(self):
+        spec = requested_axial_bushing('Выпусти A3 с видом с торца и осевым разрезом открытой втулки Ø40/Ø20×20')
+        stale = Mock(return_value={'document_id':'model','revision':7,
+            'steps':[{'id':'create_flange_drawing','args':{}}]})
+        with self.assertRaisesRegex(RuntimeError,'план оформления'):
+            issue_axial_bushing_sheet(spec,lambda:DOCUMENT,stale)
+        self.assertEqual(stale.call_count,1)
+        self.assertEqual(stale.call_args.args[0],AXIAL_SHEET_PLAN)
 
     def test_packet_keeps_one_mutation_and_uses_its_ink_for_the_final_read(self):
         batch={'status':'succeeded','timings_ms':{'verification':150},'drawing':{
