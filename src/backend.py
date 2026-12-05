@@ -38,6 +38,7 @@ from open_stock_parts import build_fork, build_housing, parse_fork, parse_housin
 from linear_bore_edit import TOOLS as LINEAR_BORE_TOOLS, edit_linear_bore_array, parse_linear_bore_edit
 from cylinder_height_edit import TOOLS as CYLINDER_HEIGHT_TOOLS, change_cylinder_height, parse_cylinder_height
 from edge_finish import TOOLS as EDGE_FINISH_TOOLS, finish_edge, parse_edge_finish
+from second_drawing_section import TOOLS as SECOND_SECTION_TOOLS, add_second_section, requests_second_section
 from structured_build_plan import (TOOLS as STRUCTURED_PLAN_TOOLS, explicit_parameters,
                                    plan_schema, plan_steps, planned_operations)
 from plate_edit import edit_plate_pocket_and_bore
@@ -1047,6 +1048,13 @@ class ApiAgent:
             if edited:
                 return edited
             if os.environ.get('TFLEX_RESEARCH_MODE') == '1':
+                if requests_second_section(original_prompt) and SECOND_SECTION_TOOLS <= {tool['name'] for tool in self.mcp.tools}:
+                    summary = add_second_section(lambda:self.mcp.document,
+                                                 self.build_invoker(cancelled, 'second_drawing_section'))
+                    item_id = 'native-'+str(uuid4())
+                    self.messages.append({'role':'assistant','content':summary})
+                    self.emit(event('message_completed',item_id=item_id,text=summary))
+                    return item_id,summary
                 cylinder_height = parse_cylinder_height(original_prompt)
                 if cylinder_height and CYLINDER_HEIGHT_TOOLS <= {tool['name'] for tool in self.mcp.tools}:
                     summary = change_cylinder_height(cylinder_height, getattr(self.mcp, 'document', None),
