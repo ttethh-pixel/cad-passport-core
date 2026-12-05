@@ -186,7 +186,11 @@ def passport_update_tool(tool):
         return tool
     projected=copy.deepcopy(tool)
     projected['description']=('Обнови сохранённый паспорт. expected_revision равна текущей revision. '
-                              'Передай признаки и разметку листа в одном вызове.')
+                              'В каждом features передай required со списком имён обязательных размеров. '
+                              'В parameters под каждым именем запиши отдельный объект status/value/unit, '
+                              'например {"diameter":{"status":"ambiguous","unit":"mm"}}. '
+                              'Для непрочитанного размера опусти value. '
+                              'В passport передай массивы views, steps, gaps, включая пустые.')
     projected['inputSchema']['properties']={key:projected['inputSchema']['properties'][key]
                                           for key in PASSPORT_UPDATE_FIELDS}
     projected['inputSchema']['required']=list(PASSPORT_UPDATE_FIELDS)
@@ -415,9 +419,11 @@ def operation_argument_issue(value, schema, path='args'):
             return path+' — обязательные поля: '+', '.join(missing)+'.'
         if extra:
             return path+' — нет в схеме: '+', '.join(extra)+'. Допустимые поля: '+', '.join(properties)+'.'
+        additional = schema.get('additionalProperties')
         for key, item in value.items():
-            if key in properties:
-                issue = operation_argument_issue(item, properties[key], path+'.'+key)
+            property_schema = properties.get(key, additional)
+            if isinstance(property_schema,dict):
+                issue = operation_argument_issue(item, property_schema, path+'.'+key)
                 if issue:
                     return issue
     elif kind=='array':

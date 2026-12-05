@@ -388,6 +388,33 @@ class CompactToolsTests(unittest.TestCase):
         mcp.call.assert_not_called()
         self.assertIn('features, passport',agent.messages[-2]['content'])
 
+    def test_nested_passport_errors_are_reported_before_saving(self):
+        mcp = Mock(tools=self.tools, application_id='fixture', mode_instructions='', passport_only=True)
+        agent = ApiAgent({'url':'https://provider.example/v1','model':'Shokin'},Mock(),Mock(),mcp=mcp)
+        feature = {'id':'line_1','label':'Видимый контур',
+                   'parameters':{'thickness':{'status':'ambiguous'}}}
+        args = {'drawing_id':'6e9ab760-66e3-47eb-9729-1e35c06d0c21','expected_revision':1,
+                'candidate_ids':['d1'],'features':[feature],'passport':{}}
+
+        def response(identifier, payload):
+            return (identifier, {'role':'assistant','tool_calls':[{'id':identifier,
+                'function':{'name':'tflex_save_drawing_passport','arguments':json.dumps(payload)}}]})
+
+        malformed = {**args,'features':[{**feature,'required':['thickness'],
+                     'parameters':{**feature['parameters'],'unit':'mm'}}]}
+        corrected = {**args,'features':[{**feature,'required':['thickness']}],
+                     'passport':{'views':[],'steps':[],'gaps':[]}}
+        mcp.call.return_value = {'structuredContent':{'drawing_id':args['drawing_id'],'revision':2}}
+        agent.request_completion = Mock(side_effect=[
+            response('missing',args), response('misplaced',malformed),
+            response('valid',corrected), ('done',{'role':'assistant','content':'Черновик записан.'})
+        ])
+        self.assertEqual(agent.run('Подготовь паспорт',[],threading.Event()),('done','Черновик записан.'))
+        feedback = {item['tool_call_id']: item['content'] for item in agent.messages if item['role']=='tool'}
+        self.assertIn('Паспорт.features[0] — обязательные поля: required',feedback['missing'])
+        self.assertIn('Паспорт.features[0].parameters.unit должен быть объектом',feedback['misplaced'])
+        mcp.call.assert_called_once_with('tools/call',{'name':'tflex_save_drawing_passport','arguments':corrected})
+
     def test_api_request_and_compact_route_dispatch(self):
         mcp = Mock(tools=self.tools, application_id='fixture', mode_instructions='')
         mcp.call.return_value = self.route_result

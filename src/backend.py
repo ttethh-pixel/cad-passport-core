@@ -1952,9 +1952,11 @@ class ApiAgent:
                         continue
                 if passport_only and name==PASSPORT_SAVE:
                     missing = [key for key in PASSPORT_UPDATE_FIELDS if key not in args]
-                    if missing:
+                    issue = ('Передай все обязательные поля сохранения: '+', '.join(missing)+'.' if missing
+                             else operation_argument_issue(args,tool['inputSchema'],'Паспорт'))
+                    if issue:
                         invalid_arguments += 1
-                        detail='Передай все обязательные поля сохранения: '+', '.join(missing)+'.'
+                        detail = issue+' Исправь этот вызов записи. Не подставляй значения для непрочитанных размеров.'
                         self.emit(event('model_tool_rejected',tool=name,error=detail))
                         self.messages.append({'role':'tool','tool_call_id':call['id'],'content':detail})
                         continue
