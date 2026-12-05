@@ -1,7 +1,11 @@
 import json
 import unittest
+from threading import Event
+from unittest.mock import Mock
 
-from structured_build_plan import explicit_parameters, plan_schema, plan_steps, planned_operations
+from backend import ApiAgent
+
+from structured_build_plan import TOOLS, explicit_parameters, plan_schema, plan_steps, planned_operations
 
 
 class StructuredBuildPlanTests(unittest.TestCase):
@@ -66,3 +70,47 @@ class StructuredBuildPlanTests(unittest.TestCase):
             (call(function_name,{**correct,'base':{**base,'name':'unexpected'}}),),
         ):
             self.assertIsNone(steps(*calls))
+
+    def test_invalid_full_edge_is_rejected_before_requesting_a_model_plan(self):
+        agent = Mock(settings=self.settings)
+        snapshot = {'document': {'document_id':'part','revision':0}, 'operations': []}
+        invalid = self.prompt.replace('[-10,6,4]', '[-9,6,4]')
+        with self.assertRaisesRegex(RuntimeError, 'Блок не создан'):
+            ApiAgent.try_structured_plan(agent, invalid, snapshot, TOOLS, Event())
+        agent.build_invoker.assert_not_called()
+        agent.request_completion.assert_not_called()
+
+    def test_native_completion_does_not_prove_the_edge_was_modified(self):
+        base, edge = explicit_parameters(self.prompt, 'fillet_edges')
+        agent = Mock(settings=self.settings, messages=[])
+        snapshot = {'document': {'document_id':'part','revision':0}, 'operations': []}
+        target = {'kind':'operation','id':12,'document_id':'part','revision':2}
+        schema = {'type':'number'}
+        operations = [
+            {'id': name, 'reachable_via':'run', 'inputSchema':{
+                'properties': {key:schema for key in values}, 'required': list(values),
+            }}
+            for name,values in zip(self.operations, (base, edge))
+        ]
+        replies = {
+            'tflex_describe_operations': {'operations': operations},
+            'tflex_check_build_plan': {'plan_id':'plan','first_call':{'id':'create_block'}},
+            'tflex_measure': {'measurement': {
+                'valid':True,'body_count':1,'size_mm':[20,12,8],
+                'min_mm':[-10,-6,-4],'max_mm':[10,6,4],'volume_mm3':1920,
+            }},
+            'tflex_list_faces': {'faces': [{}]*6},
+            'tflex_list_edges': {'edges': [{}]*12},
+        }
+        invoke = Mock(side_effect=lambda name,args: replies[name])
+        agent.build_invoker.return_value = invoke
+        agent.request_completion.return_value = (
+            'msg', {'content':json.dumps({'complete':True,'base':base,'edge':edge})},
+        )
+        agent.execute_checked_plan.return_value = {
+            'status':'succeeded','completed':[{'key':'edge','created_ref':target}],
+        }
+        with self.assertRaisesRegex(RuntimeError, 'обработку ровно одной кромки'):
+            ApiAgent.try_structured_plan(agent, self.prompt, snapshot, TOOLS, Event())
+        invoke.assert_any_call('tflex_list_faces', {'target_ref':target,'include_bore_evidence':True})
+        self.assertEqual(agent.messages, [])

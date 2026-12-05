@@ -43,7 +43,8 @@ from side_blind_bore import TOOLS as SIDE_BORE_TOOLS, drill_side_blind_bore, par
 from open_stock_parts import build_fork, build_housing, parse_fork, parse_housing
 from linear_bore_edit import TOOLS as LINEAR_BORE_TOOLS, edit_linear_bore_array, parse_linear_bore_edit
 from cylinder_height_edit import TOOLS as CYLINDER_HEIGHT_TOOLS, change_cylinder_height, parse_cylinder_height
-from edge_finish import TOOLS as EDGE_FINISH_TOOLS, edge_finish_starter, finish_edge, parse_edge_finish
+from edge_finish import (TOOLS as EDGE_FINISH_TOOLS, edge_finish_starter, finish_edge,
+                         outer_edge_sides, parse_edge_finish, verify_finished_edge)
 from second_drawing_section import TOOLS as SECOND_SECTION_TOOLS, add_second_section, requests_second_section
 from drawing_view_edit import TOOLS as DRAWING_VIEW_EDIT_TOOLS, edit_drawing_views, parse_view_edit
 from structured_build_plan import (TOOLS as STRUCTURED_PLAN_TOOLS, explicit_parameters,
@@ -742,8 +743,20 @@ class ApiAgent:
         explicit = explicit_parameters(prompt, operations[1])
         if not explicit:
             return
-        base_parameters, _ = explicit
+        base_parameters, edge_parameters = explicit
         size = [base_parameters[key] for key in ('x_mm', 'y_mm', 'z_mm')]
+        low, high = [-n/2 for n in size], [n/2 for n in size]
+        bounds, = edge_parameters['edge_refs']
+        try:
+            sides = outer_edge_sides(bounds['min_mm'],bounds['max_mm'],low,high)
+        except RuntimeError as error:
+            raise RuntimeError(str(error)+' Блок не создан.') from None
+        kind = 'fillet' if operations[1] == 'fillet_edges' else 'chamfer'
+        finish_size = edge_parameters['radius_mm' if kind == 'fillet' else 'width_mm']
+        if finish_size < .01 or any(finish_size >= size[i]-.01 for i in sides):
+            raise RuntimeError('Размер обработки не помещается у заданной кромки. Блок не создан.')
+        if kind == 'chamfer' and edge_parameters['angle_deg'] != 45:
+            return
         expected_body = {'body_count': 1, 'size_mm': size}
         invoke = self.build_invoker(cancelled, 'structured_build_plan')
         try:
@@ -790,12 +803,14 @@ class ApiAgent:
         result = self.execute_checked_plan(plan_id, {'first_call': first_call, 'step_count': len(steps)}, cancelled)
         if result['status'] != 'succeeded':
             raise RuntimeError(result['error']['message'])
-        measure = invoke('tflex_measure', {})['measurement']
-        if not verified_primitive_text(measure, size, base_parameters['center_mm']):
-            raise RuntimeError('T-FLEX не подтвердил запрошенные габариты и положение одного тела.')
+        end = result['completed'][-1]
+        target = end.get('created_ref')
+        if end.get('key') != 'edge' or not target:
+            raise RuntimeError('MCP не подтвердил ссылку на обработанную кромку.')
+        verify_finished_edge((kind,finish_size,sides),low,high,target,invoke,True)
         dimensions = ' × '.join(format(n, 'g') for n in size)
         summary = (f'Построил блок {dimensions} мм и обработал выбранное ребро. '
-                   'T-FLEX подтвердил одно корректное тело с заданными габаритами и центром.')
+                   'T-FLEX подтвердил размер и положение обработки, габариты и объём тела.')
         self.messages.append({'role': 'assistant', 'content': summary})
         self.emit(event('message_completed', item_id=item_id+'-result', text=summary))
         return item_id+'-result', summary

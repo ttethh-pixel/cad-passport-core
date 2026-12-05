@@ -84,6 +84,25 @@ def _edge_box(low, high, fixed):
     return lo, hi
 
 
+def outer_edge_sides(first, last, low, high):
+    sides = {i:side for i in range(3) if _near(first[i],last[i])
+             for side,point in (('min',low),('max',high)) if _near(first[i],point[i])}
+    direction = [i for i in range(3) if not _near(first[i],last[i])]
+    if len(sides) != 2 or len(direction) != 1:
+        raise RuntimeError('Указанные точки не задают одну наружную кромку детали.')
+    axis = direction[0]
+    if not _vector(sorted((first[axis],last[axis])),[low[axis],high[axis]]):
+        raise RuntimeError('Укажите оба конца наружной кромки детали.')
+    return sides
+
+
+def verify_finished_edge(spec, low, high, target, invoke, mass_available):
+    measure = invoke('tflex_measure', {'target_ref':target})['measurement']
+    faces = invoke('tflex_list_faces', {'target_ref':target,'include_bore_evidence':True})['faces']
+    edges = invoke('tflex_list_edges', {'target_ref':target})['edges']
+    _verify_finish(spec,low,high,measure,faces,edges,mass_available)
+
+
 def _verify_finish(spec, low, high, measure, faces, edges, mass_available):
     kind, size, sides = spec
     fixed = {i:(high if side == 'max' else low)[i] for i,side in sides.items()}
@@ -150,14 +169,7 @@ def finish_edge(spec, pinned, invoke):
     low,high = before['min_mm'],before['max_mm']
     if isinstance(sides,tuple):
         first,last = sides
-        sides = {i:side for i in range(3) if _near(first[i],last[i])
-                 for side,point in (('min',low),('max',high)) if _near(first[i],point[i])}
-        direction = [i for i in range(3) if not _near(first[i],last[i])]
-        if len(sides)!=2 or len(direction)!=1:
-            raise RuntimeError('Указанные точки не задают одну наружную кромку открытой детали.')
-        axis=direction[0]
-        if not _vector(sorted((first[axis],last[axis])),[low[axis],high[axis]]):
-            raise RuntimeError('Укажите оба конца наружной кромки открытой детали.')
+        sides = outer_edge_sides(first,last,low,high)
         spec = kind,size,sides
     if any(size >= high[i]-low[i]-.01 for i in sides):
         raise RuntimeError('Размер обработки превышает доступное место у кромки.')
@@ -182,9 +194,6 @@ def finish_edge(spec, pinned, invoke):
             or after['revision'] <= document['revision'] or target.get('kind') != 'operation'
             or target.get('document_id') != after['document_id'] or target.get('revision') != after['revision']):
         raise RuntimeError('Не подтверждён результат обработки кромки. UUID '+operation_id+'.')
-    measure = invoke('tflex_measure', {'target_ref':target})['measurement']
-    faces = invoke('tflex_list_faces', {'target_ref':target,'include_bore_evidence':True})['faces']
-    edges = invoke('tflex_list_edges', {'target_ref':target})['edges']
-    _verify_finish(spec,low,high,measure,faces,edges,state.get('native_mass_properties') is not False)
+    verify_finished_edge(spec,low,high,target,invoke,state.get('native_mass_properties') is not False)
     finish = f'фаску {size:g} × 45°' if kind == 'chamfer' else f'скругление R{size:g}'
     return f'Выполнил {finish} на одной кромке. Мост подтвердил размер обработки и прежние габариты блока.'

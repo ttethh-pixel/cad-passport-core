@@ -8,7 +8,7 @@ from api_tool_profiles import PLAN_BUILD, is_flash_next, starting_primitive
 
 TOOLS = {
     'tflex_describe_operations', 'tflex_get_context', 'tflex_check_build_plan',
-    'tflex_next_build_step', 'tflex_run', 'tflex_measure',
+    'tflex_next_build_step', 'tflex_run', 'tflex_measure', 'tflex_list_edges', 'tflex_list_faces',
 }
 # This route needs explicit geometric coordinates and leaves multi-feature or file workflows to the planner.
 NUMBER = r'\d+(?:[.,]\d+)?'
