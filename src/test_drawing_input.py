@@ -20,6 +20,7 @@ class PassportMcp:
         content = [{'type': 'image', 'data': base64.b64encode(b'fragment').decode()}] if fragments else []
         return {'structuredContent': {'status': 'succeeded', 'drawing_id': 'passport-1', 'revision': 1,
                 'source': {'name': 'sheet.png'}, 'candidates': [{'id': 'd1', 'text': '20'}],
+                'annotations': [{'text':'Thickness 20','box':[1,2,80,12],'candidate_ids':['d1']}],
                 'fragments': fragments}, 'content': content}
 
 
@@ -37,6 +38,7 @@ class DrawingInputTest(unittest.TestCase):
             self.assertEqual(images, [])
             self.assertIn('"drawing_id":"passport-1"', text)
             self.assertIn('"text":"20"', text)
+            self.assertIn('"ocr_annotations":[{"text":"Thickness 20"', text)
             self.assertIn('подтверждение критичных размеров', text)
             self.assertEqual([a['include_fragments'] for a in mcp.arguments], [True, False])
 

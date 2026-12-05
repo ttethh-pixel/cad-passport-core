@@ -124,17 +124,17 @@ function planReview(sheet,audit,regions) {
 export class DrawingPassports {
   constructor(root) { this.root=root; }
   async prepare(imagePath, includeFragments = true) {
-    let engine, candidates=[], warning;
-    try { ({engine,candidates}=await analyzePassportDrawing(imagePath)); }
+    let engine, candidates=[], annotations=[], warning;
+    try { ({engine,candidates,annotations}=await analyzePassportDrawing(imagePath)); }
     catch (error) {
       if (!['ocr_unavailable','ocr_timeout'].includes(error.code)) throw error;
       warning='OCR недоступен. Проверьте надписи по изображению или запросите размеры у пользователя.';
     }
     const record=await this.save({image_path:imagePath,candidate_ids:candidates.map(item=>item.id),
-      features:[],passport:{views:[],steps:[],gaps:[]}},{engine,candidates});
+      features:[],passport:{views:[],steps:[],gaps:[]}},{engine,candidates,annotations});
     const fragments=includeFragments ? (await this.fragment(record.drawing_id,record.revision)).fragments : [];
     return {status:'succeeded',drawing_id:record.drawing_id,revision:record.revision,source:record.source,
-      engine,candidates,fragments,ocr_warning:warning,unclassified_count:record.audit.unclassified_count};
+      engine,candidates,annotations,fragments,ocr_warning:warning,unclassified_count:record.audit.unclassified_count};
   }
   directory(id) {
     if (typeof id!=='string' || !/^[a-f0-9-]{36}$/u.test(id)) throw Error('Invalid drawing passport ID.');

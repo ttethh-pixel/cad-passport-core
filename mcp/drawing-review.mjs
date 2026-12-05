@@ -53,6 +53,46 @@ export async function readDrawingRegion(imagePath, box, engine = 'auto') {
   return {engine:read.engine, elapsed_ms:read.elapsed_ms, verification_required:true, candidates};
 }
 
+export function readingAnnotations(words, candidateIds) {
+  // Keep neighbouring OCR words as context without minting new dimension IDs.
+  const rows=[];
+  const upright=words.filter(word=>word.angle===0);
+  for (const word of upright.sort((a,b)=>a.box[1]-b.box[1])) {
+    const [,y,,h]=word.box;
+    const row=rows.find(line=>{
+      const [,top,,height]=line[0].box;
+      return Math.abs(2*y+h-2*top-height)<=Math.min(h,height);
+    });
+    if (row) row.push(word);
+    else rows.push([word]);
+  }
+  const annotations=[];
+  const add=group=>{
+    const ids=group.flatMap(word=>candidateIds.has(word)?[candidateIds.get(word)]:[]);
+    if (!ids.length || !group.some(word=>!candidateIds.has(word)&&/\p{L}/u.test(word.text))) return;
+    const text=group.map(word=>word.text).join(' ');
+    if (text.length>180) return;
+    const left=Math.min(...group.map(word=>word.box[0]));
+    const top=Math.min(...group.map(word=>word.box[1]));
+    const right=Math.max(...group.map(word=>word.box[0]+word.box[2]));
+    const bottom=Math.max(...group.map(word=>word.box[1]+word.box[3]));
+    annotations.push({text,box:[left,top,right-left,bottom-top],candidate_ids:[...new Set(ids)]});
+  };
+  for (const row of rows) {
+    let group=[];
+    for (const word of row.sort((a,b)=>a.box[0]-b.box[0])) {
+      const previous=group.at(-1);
+      if (previous&&word.box[0]-previous.box[0]-previous.box[2]>2.5*Math.max(previous.box[3],word.box[3])) {
+        add(group);
+        group=[];
+      }
+      group.push(word);
+    }
+    add(group);
+  }
+  return annotations;
+}
+
 export async function analyzeDrawing(imagePath, mode = 'tiles', engine = 'auto', box) {
   if (!['sheet', 'tiles', 'region'].includes(mode)) throw Error('Unknown OCR mode.');
   if (mode === 'region') validateFragmentBox(box);
@@ -81,7 +121,9 @@ export async function analyzeDrawing(imagePath, mode = 'tiles', engine = 'auto',
   const {width, height, language, regions} = result;
   const fragments = regions.map(({id, box}) => ({id, box}));
   const candidates = [];
+  const annotations = new Map();
   for (const region of regions) {
+    const candidateIds=new Map();
     for (const word of region.words.filter(word => dimensionLike.test(word.text))) {
       const [x, y, w, h] = word.box;
       const duplicate = candidates.find(item => {
@@ -91,11 +133,16 @@ export async function analyzeDrawing(imagePath, mode = 'tiles', engine = 'auto',
           Math.max(0, Math.min(y+h,b+d)-Math.max(y,b));
         return overlap >= 0.65 * Math.max(w*h,c*d);
       });
-      if (!duplicate) candidates.push({id: `d${candidates.length+1}`, fragment_id: region.id, ...word});
+      const candidate=duplicate??{id: 'd'+(candidates.length+1),fragment_id:region.id,...word};
+      if (!duplicate) candidates.push(candidate);
+      candidateIds.set(word,candidate.id);
+    }
+    for (const line of readingAnnotations(region.words,candidateIds)) {
+      annotations.set(JSON.stringify([line.text,line.candidate_ids]),line);
     }
   }
   return {mode, width, height, language, engine:result.engine, elapsed_ms: Math.round(performance.now()-started),
-    fragments, candidates, coordinate_format: '[x,y,width,height] in source pixels'};
+    fragments, candidates, annotations:[...annotations.values()], coordinate_format: '[x,y,width,height] in source pixels'};
 }
 
 export async function analyzePassportDrawing(imagePath, recognize=analyzeDrawing) {

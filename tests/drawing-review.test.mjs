@@ -1,6 +1,20 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {reviewDrawing, analyzePassportDrawing } from '../mcp/drawing-review.mjs';
+import {reviewDrawing, analyzePassportDrawing, readingAnnotations } from '../mcp/drawing-review.mjs';
+
+test('OCR measurement labels keep contextual words and never mix adjacent groups',()=>{
+  const word=(text,x,y,w,angle=0)=>({text,box:[x,y,w,16],angle});
+  const one=word('6',90,20,10);
+  const two=word('8',245,20,10);
+  const rotated=word('72',50,130,10,90);
+  const words=[word('X',121,20,12),two,word('Толщина',12,20,64),rotated,
+    word('сквозь',183,20,50),one,word('Title',18,70,35)];
+  const ids=new Map([[one,'d1'],[two,'d2'],[rotated,'d3']]);
+  assert.deepEqual(readingAnnotations(words,ids),[
+    {text:'Толщина 6 X',box:[12,20,121,16],candidate_ids:['d1']},
+    {text:'сквозь 8',box:[183,20,72,16],candidate_ids:['d2']},
+  ]);
+});
 
 test('drawing review preserves linked dimensions and reports omissions and ambiguity', () => {
   const features = [{id:'hole', label:'Ступенчатое отверстие', required:['diameter','depth'], parameters:{

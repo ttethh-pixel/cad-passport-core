@@ -98,6 +98,9 @@ def prepare_drawing_input(mcp, prompt, images, directory, cancelled, *, text_onl
                  'drawing_id': data['drawing_id'], 'revision': data['revision'],
                  'ocr': data['candidates'], 'ocr_engine': data.get('engine'),
                  'ocr_warning': data.get('ocr_warning'), 'fragments': regions}
+        annotations = data.get('annotations') or []
+        if annotations:
+            sheet['ocr_annotations'] = annotations[:32]
         coordinate_labels = split_coordinate_labels(data['candidates'])
         if coordinate_labels:
             sheet['ocr_coordinate_labels'] = coordinate_labels
@@ -118,6 +121,9 @@ def prepare_drawing_input(mcp, prompt, images, directory, cancelled, *, text_onl
                'Для каждого отсутствующего размера попробуй вывести единственное значение из уже прочитанных. '
                'Запиши его со status="derived" и расчётом в note. Перечитывай только спорные участки. '
                'Материал, штамп и требования оформления при построении 3D уточнения не требуют.')
+    if any('ocr_annotations' in sheet for sheet in sheets):
+        prompt += ('\nocr_annotations содержит строки OCR вокруг чисел, включая обозначения размеров и осей. '
+                   'Сверь число и его назначение с текстом строки. Исходные candidate_ids остаются прежними.')
     if any('ocr_coordinate_labels' in sheet for sheet in sheets):
         prompt += ('\nocr_coordinate_labels соединяет части распознанных координатных подписей. '
                    'Используй оба исходных candidate_ids при ссылке на пару. '
