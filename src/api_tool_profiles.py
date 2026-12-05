@@ -245,11 +245,48 @@ def centered_blind_bore_spec(prompt):
         r'\bглух\w*\s+(?:отверсти\w*|расточ\w*|канал\w*)\s+[Ø⌀]\s*'
         r'(\d+(?:[.,]\d+)?)\s*(?:мм\s*)?глубин\w*\s+(\d+(?:[.,]\d+)?)\s*мм',
         prompt, re.I)
-    entry = re.search(r'\bсо стороны\s+([XYZ])\s*=\s*(-?\d+(?:[.,]\d+)?)', prompt, re.I)
-    if not entry or not pairs:
+    entries = re.findall(r'\bсо стороны\s+([XYZ])\s*=\s*(-?\d+(?:[.,]\d+)?)', prompt, re.I)
+    if len(entries)!=1 or not pairs:
         return None
-    return (entry[1].upper(),float(entry[2].replace(',','.')),
+    axis,entry = entries[0]
+    return (axis.upper(),float(entry.replace(',','.')),
             [tuple(float(n.replace(',','.')) for n in pair) for pair in pairs])
+
+
+def is_bore_only_request(prompt, axis, cylinder, steps):
+    number = r'-?\d+(?:[.,]\d+)?'
+    position = rf'{axis}\s*=\s*({number})'
+    feature = (rf'глух\w*\s+(?:отверсти\w*|расточ\w*|канал\w*)\s+[Ø⌀]\s*{number}'
+               rf'\s*(?:мм\s*)?глубин\w*\s+{number}\s*мм')
+    step = (rf'со стороны\s+{position}\s+(?:сделай|выполни|просверли|добавь|вырежи)\s+'
+            rf'(?:соосн\w*\s+|центральн\w*\s+)?{feature}(?:\s+и\s+{feature})*'
+            r'(?:\s+от того же торца)?')
+    stock = (rf'обработай открытую цилиндрическую заготовку\s+[Ø⌀]\s*({number})\s*[x×х]\s*'
+             rf'({number})\s*мм,\s*ось\s+{axis},\s*торцы на\s+{position}\s+и\s+{position}')
+    shoulders = rf'дно (?:малого канала|отверстия) на\s+{position},\s*уступ на\s+{position}'
+    index = 'XYZ'.index(axis)
+    lo,hi = cylinder['min_mm'][index],cylinder['max_mm'][index]
+    patterns = (
+        (step, (hi,)),
+        (stock, (cylinder['cylinder_diameter_mm'],hi-lo,lo,hi)),
+        (shoulders, (hi-steps[-1][1],hi-steps[0][1])),
+        (r'наружную геометрию и нижний торец сохрани', ()),
+        (r'проверь геометрию(?: и оставь деталь открытой)?', ()),
+    )
+    seen_cut = False
+    for clause in re.split(r'\.(?!\d)|[!?]',prompt):
+        clause = clause.strip()
+        if not clause:
+            continue
+        for pattern,values in patterns:
+            match = re.fullmatch(pattern,clause,re.I)
+            if match and all(abs(float(n.replace(',','.'))-expected)<.001
+                             for n,expected in zip(match.groups(),values)):
+                seen_cut |= pattern==step
+                break
+        else:
+            return False
+    return seen_cut
 
 
 _DIMENSION = r'(\d+(?:[.,]\d+)?)'

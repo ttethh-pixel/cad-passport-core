@@ -19,7 +19,7 @@ from uuid import uuid4
 
 from api_tool_profiles import (COMPACT_SYSTEM, DRAWING_TASK, PASSPORT_SYSTEM, PASSPORT_UPDATE_FIELDS, PLAN_BUILD, PLAN_SYSTEM, PLAN_TASK, SLOT_EDIT_DEFINITION, SLOT_EDIT_ID,
     SLOT_EDIT_REQUEST, SLOT_EDIT_SYSTEM, SLOT_EDIT_TOOL, DISCOVERY_FOLLOWUP_TOOLS,
-    completion_tools, described_operation_tools, is_flash_next, operation_argument_issue, operation_guidance_for_model, centered_blind_bore_spec, single_primitive_bounds, starting_primitive,
+    completion_tools, described_operation_tools, is_bore_only_request, is_flash_next, operation_argument_issue, operation_guidance_for_model, centered_blind_bore_spec, single_primitive_bounds, starting_primitive,
     use_compact_api_profile)
 from support_build import SUPPORT_FIELDS, execute_support, parse_support_prompt
 from drawing_diameter import (add_end_diameter, edit_bushing_and_update_sheet,
@@ -271,18 +271,48 @@ def current_operation_ref(ref, document):
             and (ref.get('document_id'),ref.get('revision'))==document)
 
 
-def matching_cylinder_entry(faces, axis, entry, steps):
+def cylinder_entry(faces, axis, entry, steps):
     profile = [face for face in faces if len(face.get('cylinder_axis') or [])==3]
     if len(profile)!=1:
-        return False
+        return None
     cylinder = profile[0]
     index = 'XYZ'.index(axis)
     direction = cylinder['cylinder_axis']
     low,high = cylinder.get('min_mm') or [],cylinder.get('max_mm') or []
     diameter = cylinder.get('cylinder_diameter_mm') or 0
-    return (len(low)==len(high)==3 and math.isclose(abs(direction[index]),1,abs_tol=1e-7,rel_tol=0)
+    if (len(low)==len(high)==3 and math.isclose(abs(direction[index]),1,abs_tol=1e-7,rel_tol=0)
             and math.isclose(high[index],entry,abs_tol=.001,rel_tol=0)
-            and all(0<width<diameter and 0<depth<entry-low[index] for width,depth in steps))
+            and all(0<width<diameter and 0<depth<entry-low[index] for width,depth in steps)
+            and all(left[0]>right[0] and left[1]<right[1] for left,right in zip(steps,steps[1:]))):
+        return cylinder
+
+
+def centered_bore_features(cylinder, axis, steps):
+    low,high = cylinder['min_mm'],cylinder['max_mm']
+    index = 'XYZ'.index(axis)
+    transverse = [i for i in range(3) if i!=index]
+    center = [(low[i]+high[i])/2 for i in transverse]
+    top = high[index]
+    bottom = list(high)
+    bottom[index] = low[index]
+    features = [{'feature_id':'stock','checks':[
+        {'kind':'bounds','expected':{'min_mm':low,'max_mm':high}},
+        {'kind':'face','expected':{'surface_type':'CylinderSurface','min_mm':low,'max_mm':high}},
+        {'kind':'face','expected':{'surface_type':'PlaneSurface','min_mm':low,'max_mm':bottom}},
+    ]}]
+    for i,(diameter,depth) in enumerate(steps):
+        floor = high[index]-depth
+        plane_min,plane_max = list(low),list(high)
+        plane_min[index] = plane_max[index] = floor
+        for k,value in zip(transverse,center):
+            plane_min[k],plane_max[k] = value-diameter/2,value+diameter/2
+        features.append({'feature_id':f'bore_{i+1}','checks':[
+            {'kind':'bore_axis','expected':{'axis':axis,'center_uv_mm':center,'diameter_mm':diameter,
+                'axial_span_mm':[floor,top],'void_below':i+1<len(steps),'void_above':True}},
+            {'kind':'face','expected':{'surface_type':'PlaneSurface','min_mm':plane_min,'max_mm':plane_max}},
+        ]})
+        top = floor
+    return features
 
 
 def text_tool_name(content, *, embedded=False):
@@ -1307,6 +1337,9 @@ class ApiAgent:
         single_primitive = None
         bore_ref = None
         bore_axis = None
+        bore_features = None
+        bore_verification = None
+        bore_only_request = False
         pending_bores = []
         run_tool = base_tools.get('tflex_run') if self.compact_tools else None
         current = getattr(self.mcp,'document',None)
@@ -1340,9 +1373,14 @@ class ApiAgent:
                             faces = read('tflex_list_faces',{'target_ref':ref,'include_bore_evidence':True})['faces']
                         except (RuntimeError,KeyError):
                             faces = []
-                        if matching_cylinder_entry(faces,*bore):
+                        cylinder = cylinder_entry(faces,*bore)
+                        if cylinder:
                             bore_ref = ref
                             bore_axis,_,pending_bores = bore
+                            if 'tflex_verify_model_features' in base_tools:
+                                bore_only_request = is_bore_only_request(
+                                    original_prompt,bore_axis,cylinder,pending_bores)
+                                bore_features = centered_bore_features(cylinder,bore_axis,pending_bores)
             starter_operation = 'hole' if bore_ref else primitive
             if confirmed_context and starter_operation and 'tflex_describe_operation' in base_tools:
                 try:
@@ -1377,6 +1415,14 @@ class ApiAgent:
             if verification_only:
                 offered = {name:tool for name,tool in base_tools.items()
                            if tool.get('annotations',{}).get('readOnlyHint') is True}
+            if bore_verification and bore_verification==confirmed_document({
+                    'document':getattr(self.mcp,'document',None)}):
+                history = [{
+                    **history[0],
+                    'content':(history[0]['content']+'\nОтверстия и габариты подтверждены нативным обмером. '
+                               'Ответь обычным текстом, в 1–3 предложениях. Используй только подтверждённые данные. '
+                               'Если исходное задание содержит другие действия, выполни их отдельно.'),
+                },*history[1:]]
             context_at_request = confirmed_context
             focused_bore_request = False
             if context_at_request:
@@ -1734,7 +1780,36 @@ class ApiAgent:
                     build_declined |= build_write and not cancelled.is_set()
                     mutation_blocked = True
                     self.emit(event('model_tool_rejected',tool=name,arguments=args,error=text))
+                if (allowed and ok and focused_bore_request and name=='tflex_run'
+                        and args.get('id')=='hole'):
+                    receipt = {key:structured[key] for key in ('status','operation_id','created_ref','document_after')
+                               if key in structured}
+                    receipt['hole'] = {key:args['args'][key] for key in ('axis','mode','diameter_mm','depth_mm')}
+                    if bore_features and not pending_bores and confirmed_context:
+                        required = [{'feature_id':feature['feature_id'],'source':'Текст задания'}
+                                    for feature in bore_features]
+                        proof = self.build_invoker(cancelled,'compact_bore_verify')('tflex_verify_model_features',{
+                            'document_id':confirmed_context[0],'expected_revision':confirmed_context[1],
+                            'target_ref':bore_ref,'features':bore_features,'required_features':required,
+                        },accept_partial=True)
+                        if (proof.get('all_checks_passed') is not True
+                                or (proof.get('document_id'),proof.get('revision'))!=confirmed_context):
+                            raise RuntimeError('Не удалось подтвердить отверстия на текущей ревизии детали.')
+                        bore_verification = confirmed_context
+                        receipt['geometry_verified'] = True
+                    text = json.dumps(receipt,ensure_ascii=False,separators=(',',':'))
                 self.messages.append({'role':'tool','tool_call_id':call['id'],'content':text})
+                if (allowed and focused_bore_request and bore_verification and len(calls)==1
+                        and bore_only_request):
+                    steps = [feature['checks'][0]['expected'] for feature in bore_features[1:]]
+                    top = steps[0]['axial_span_mm'][1]
+                    dimensions = ', '.join(f"Ø{step['diameter_mm']:g} мм, глубина {top-step['axial_span_mm'][0]:g} мм"
+                                           for step in steps)
+                    summary = ('Обработка завершена. T-FLEX подтвердил одно тело, исходные габариты и '
+                               f'соосные глухие отверстия вдоль {bore_axis} ({dimensions}). Деталь открыта.')
+                    self.messages.append({'role':'assistant','content':summary})
+                    self.emit(event('message_completed',item_id=item_id,text=summary))
+                    return item_id,summary
                 if (allowed and single_primitive and len(calls)==1 and ok and not cancelled.is_set()
                         and name=='tflex_run' and args.get('id')==single_primitive[0]):
                     ref = structured.get('created_ref')

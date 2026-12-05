@@ -559,6 +559,20 @@ class CompactToolsTests(unittest.TestCase):
         retry = json.loads(provider.call_args_list[2].args[0].data)
         self.assertIn('Предыдущий ответ был текстом',retry['messages'][0]['content'])
 
+    def test_bore_summary_requires_all_clauses_and_consistent_measurements(self):
+        from api_tool_profiles import is_bore_only_request
+        cylinder = {'min_mm':[-50,-50,0],'max_mm':[50,50,140],'cylinder_diameter_mm':100}
+        request = ('Обработай открытую цилиндрическую заготовку Ø100 × 140 мм, ось Z, торцы на Z=0 и Z=140. '
+                   'Со стороны Z=140 выполни соосную глухую расточку Ø60 глубиной 40 мм '
+                   'и глухой канал Ø20 глубиной 120 мм от того же торца. '
+                   'Дно малого канала на Z=20, уступ на Z=100. Проверь геометрию.')
+        steps = [(60,40),(20,120)]
+        self.assertTrue(is_bore_only_request(request,'Z',cylinder,steps))
+        for other in (request+' Сохрани GRB.', request+' Построй чертёж.',
+                      request.replace('на Z=20,','на Z=25,'),
+                      request.replace('Ø100 × 140','Ø100 × 150')):
+            self.assertFalse(is_bore_only_request(other,'Z',cylinder,steps))
+
     def test_single_primitive_reports_measured_geometry_without_second_model_call(self):
         document = {'document_id':'fixture','revision':4}
         cylinder, _ = self.described_operations['structuredContent']['operations']
