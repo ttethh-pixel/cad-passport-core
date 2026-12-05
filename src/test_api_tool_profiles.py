@@ -1661,6 +1661,33 @@ class CompactToolsTests(unittest.TestCase):
                     self.assertIsNone(reply)
                 self.assertEqual(mcp.call.call_args_list,expected)
 
+    def test_passport_link_retry_cannot_change_a_dimension(self):
+        from backend import PassportDraftBlocked
+        drawing_id='6e9ab760-66e3-47eb-9729-1e35c06d0c21'
+        record={'drawing_id':drawing_id,'revision':3,'body':{'candidate_ids':['d1']}}
+        mcp=Mock(tools=self.tools,application_id='fixture',mode_instructions='')
+        agent=ApiAgent({'url':'http://127.0.0.1:11434/v1','model':'qwen2.5-coder:latest'},
+                       Mock(),Mock(),mcp=mcp)
+        def draft(diameter, view_ids):
+            return {'passport':{'views':[],'steps':[],'gaps':[]},
+                    'features':[{'id':'hole','label':'Отверстие','required':['diameter'],
+                    'view_ids':view_ids,'parameters':{'diameter':{'status':'confirmed','value':diameter}}}]}
+        def completion(number, view_ids):
+            return 'draft',{'role':'assistant','content':json.dumps(draft(number,view_ids))}
+        for issue, should_retry in (({'code':'FEATURE_VIEW_MISSING','id':'hole'},True),
+                                    ({'code':'VIEW_UNREVIEWED','id':'top'},False)):
+            with self.subTest(issue=issue):
+                mcp.call.reset_mock()
+                preflight={'status':'succeeded','drawing_id':drawing_id,'revision':3,
+                           'ready_for_construction':False,'issues':[issue]}
+                mcp.call.side_effect=[{'structuredContent':value} for value in (record,preflight)]
+                with patch.object(agent,'request_completion',
+                        side_effect=[completion(6,[]),completion(8,['top'])]) as provider:
+                    with self.assertRaisesRegex(PassportDraftBlocked,'изменила' if should_retry else 'вид top'):
+                        agent.recover_passport_draft(drawing_id,'Размеры подтверждены.',threading.Event())
+                    self.assertEqual(provider.call_count,2 if should_retry else 1)
+                self.assertEqual(mcp.call.call_count,2)
+
     def test_provider_duration_is_emitted_when_the_request_fails(self):
         events = []
         mcp = Mock(tools=self.tools, application_id='fixture', mode_instructions='')

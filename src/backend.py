@@ -418,6 +418,10 @@ class PassportProviderStalled(RuntimeError):
     """The provider stopped making progress on the dedicated passport turn."""
 
 
+class PassportDraftBlocked(RuntimeError):
+    pass
+
+
 class ProviderStreamInterrupted(ValueError):
     """A model reply ended before the tool envelope was complete."""
 
@@ -584,36 +588,96 @@ class ApiAgent:
                 'Если вид или размер не подтверждён, укажи неопределённость.')},
             {'role':'user','content':prompt+'\nСохранённый паспорт: '+json.dumps(context,ensure_ascii=False)},
         ]
-        try:
-            item_id,message = self.request_completion(messages,[],cancelled,
-                response_schema={'name':'drawing_passport_draft','schema':schema})
-        except urllib.error.HTTPError as error:
-            if error.code not in (400,422):
-                raise
-            error.close()
-            self.emit(event('passport_draft_recovery',drawing_id=drawing_id,status='schema_rejected'))
-            return None
-        self.emit(event('message_superseded',item_id=item_id))
-        draft = schema_arguments(message)
-        issue = operation_argument_issue(draft,schema,'Паспорт')
-        if issue or cancelled.is_set():
-            self.emit(event('passport_draft_recovery',drawing_id=drawing_id,status='invalid_draft',error=issue))
-            return None
-        update = {**draft,**ref,'expected_revision':revision,'candidate_ids':record['body']['candidate_ids']}
-        result = self.mcp.call('tools/call',{'name':check['name'],'arguments':update})
-        readiness = payload(result)
-        if (result.get('isError') or readiness.get('status')!='succeeded'
-                or readiness.get('drawing_id')!=drawing_id or readiness.get('revision')!=revision
-                or readiness.get('ready_for_construction') is not True or cancelled.is_set()):
+        repairable={'FEATURE_VIEW_MISSING','FEATURE_UNPLANNED','STEP_FEATURE_UNKNOWN','STEP_INCOMPLETE',
+                    'REQUIREMENT_LINK_MISMATCH','SOURCE_REQUIREMENT_UNACCOUNTED'}
+        draft_before=None
+        for attempt in range(2):
+            try:
+                item_id,message = self.request_completion(messages,[],cancelled,
+                    response_schema={'name':'drawing_passport_draft','schema':schema})
+            except urllib.error.HTTPError as error:
+                if error.code not in (400,422):
+                    raise
+                error.close()
+                self.emit(event('passport_draft_recovery',drawing_id=drawing_id,status='schema_rejected'))
+                return None
+            self.emit(event('message_superseded',item_id=item_id))
+            draft = schema_arguments(message)
+            issue = operation_argument_issue(draft,schema,'Паспорт')
+            if issue or cancelled.is_set():
+                self.emit(event('passport_draft_recovery',drawing_id=drawing_id,status='invalid_draft',error=issue))
+                return None
+            if draft_before is not None and not self.preserves_passport_facts(draft_before,draft):
+                self.emit(event('passport_draft_recovery',drawing_id=drawing_id,status='changed_facts'))
+                raise PassportDraftBlocked('При исправлении привязок модель изменила исходные признаки или размеры.')
+            update = {**draft,**ref,'expected_revision':revision,'candidate_ids':record['body']['candidate_ids']}
+            result = self.mcp.call('tools/call',{'name':check['name'],'arguments':update})
+            readiness = payload(result)
+            if (result.get('isError') or readiness.get('status')!='succeeded'
+                    or readiness.get('drawing_id')!=drawing_id or readiness.get('revision')!=revision
+                    or cancelled.is_set()):
+                self.emit(event('passport_draft_recovery',drawing_id=drawing_id,status='not_ready',
+                                error=readiness.get('error')))
+                return None
+            if readiness.get('ready_for_construction') is True:
+                break
+            issues=readiness.get('issues') or []
+            missing=readiness.get('missing') or []
+            uncertain=readiness.get('uncertain') or []
             self.emit(event('passport_draft_recovery',drawing_id=drawing_id,status='not_ready',
-                            error=readiness.get('error'),issues=readiness.get('issues')))
-            return None
+                            issues=issues,missing=missing,uncertain=uncertain))
+            if (attempt or missing or uncertain or not issues
+                    or any(issue.get('code') not in repairable for issue in issues)):
+                details=[]
+                views={item['id']:item['label'] for item in draft['passport']['views']}
+                features={item['id']:item['label'] for item in draft['features']}
+                for issue in issues[:3]:
+                    identifier=issue.get('id') or issue.get('feature_id') or ''
+                    if issue.get('code')=='VIEW_UNREVIEWED':
+                        details.append(f'вид {views.get(identifier,identifier)} нужно сверить с исходным листом')
+                    elif issue.get('code')=='FEATURE_VIEW_MISSING':
+                        details.append(f'элемент {features.get(identifier,identifier)} нужно связать с его видом')
+                if missing:
+                    details.append('пропущены обязательные поля: '+', '.join(
+                        f"{features.get(item['feature_id'],item['feature_id'])} / {item['parameter']}"
+                        for item in missing[:3]
+                    ))
+                if uncertain:
+                    details.append('параметры без достаточного подтверждения: '+', '.join(
+                        f"{features.get(item['feature_id'],item['feature_id'])} / {item['parameter']}"
+                        for item in uncertain[:3]
+                    ))
+                if details:
+                    raise PassportDraftBlocked('Черновик не прошёл проверку. '+', '.join(details)+'.')
+                return None
+            draft_before=draft
+            messages.extend([
+                {'role':'assistant','content':json.dumps(draft,ensure_ascii=False)},
+                {'role':'user','content':(
+                    'Исправь только перечисленные связи и шаги. Сохрани все элементы, их размеры, '
+                    'статусы, источники и ранее указанные виды. Ошибки MCP: '+json.dumps(issues,ensure_ascii=False))},
+            ])
         result = self.mcp.call('tools/call',{'name':PASSPORT_SAVE,'arguments':update})
         saved = payload(result)
         if result.get('isError') or saved.get('drawing_id')!=drawing_id or saved.get('revision')!=revision+1:
             raise RuntimeError('MCP не подтвердил запись восстановленного паспорта. Проверьте его текущую редакцию.')
         self.emit(event('passport_draft_recovery',drawing_id=drawing_id,status='saved',revision=revision+1))
         return item_id,'Паспорт проверен и сохранён в редакции '+str(revision+1)+'.'
+
+    @staticmethod
+    def preserves_passport_facts(previous, updated):
+        # A retry may repair relationships, but cannot alter the geometry/evidence it was asked to link.
+        def facts(record):
+            return {
+                item['id']:(item['label'],item['required'],{
+                    key:{name:value for name,value in param.items() if name!='requirement_ids'}
+                    for key,param in item['parameters'].items()
+                }) for item in record['features']
+            }
+        return (facts(previous)==facts(updated) and all(
+            previous['passport'].get(key)==updated['passport'].get(key)
+            for key in ('views','gaps','source_requirements')
+        ))
 
     @staticmethod
     def recover_build_step(invoke, command, cancelled, *, match_request=False):

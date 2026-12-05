@@ -14,7 +14,7 @@ from task_journal import TaskJournal, summarize
 from journal_ui import show_journals
 from drawing_layout_review import (assess_layout, describe_layout, read_layout,
                                    requested_axial_bushing, requested_model_drawing, unavailable)
-from backend import ApiAgent, DATA, ROOT, PassportProviderStalled, check_api_connection, secret, text_tool_name
+from backend import ApiAgent, DATA, ROOT, PassportDraftBlocked, PassportProviderStalled, check_api_connection, secret, text_tool_name
 from bound_mcp import (BoundMcp, TargetProcess, checked, payload, CODEMODE_DRAWING,
                        MCP_FALLBACK_GUIDANCE, codemode_reported_no_recipe)
 from edge_finish import TOOLS as EDGE_FINISH_TOOLS, edge_finish_clarification, finish_edge, selected_edge_finish
@@ -1272,6 +1272,7 @@ class App(tk.Tk):
         requested_passport_input=False
         passport_answers=[]
         tried_passport_recovery=False
+        recovery_problem=None
         retried_codemode=False
         edge_question=False
         selected_context=App.selection_prompt(task.selection,getattr(self.mcp,'document',None))
@@ -1314,6 +1315,8 @@ class App(tk.Tk):
                     answer=self.agent.run(prompt,images,self.cancelled,source_images=attachments,plate_prompt=plate_prompt,
                                           require_execution=task.expects_cad_execution() and not task.build_observed)
                 except PassportProviderStalled:
+                    if recovery_problem:
+                        raise RuntimeError(recovery_problem) from None
                     if (not self.mcp.passport_only or passport_report
                             or not self.settings['drawing_text_only'] or len(source_passports)!=1):
                         raise
@@ -1356,12 +1359,18 @@ class App(tk.Tk):
                     tried_passport_recovery=True
                     recovery_prompt='Исходное задание: '+task.prompt+'\nУточнения:\n'+'\n'.join(passport_answers)
                     if allowed:recovery_prompt+=ASSUMPTION_GUIDANCE
-                    recovered=self.agent.recover_passport_draft(source_passports[0],recovery_prompt,self.cancelled)
+                    try:
+                        recovered=self.agent.recover_passport_draft(source_passports[0],recovery_prompt,self.cancelled)
+                    except PassportDraftBlocked as error:
+                        recovery_problem=str(error)
+                        recovered=None
                     if self.cancelled.is_set():return
                     if recovered:
                         if item_id:publish('message_superseded',item_id=item_id)
                         item_id,text=recovered
                         passport_problem,assumptions,verified=self.check_construction_passports(source_passports)
+                if passport_problem and recovery_problem:
+                    passport_problem+=' '+recovery_problem
             if not needs_document and (passport_problem or (allowed and question)):
                 if item_id:publish('message_superseded',item_id=item_id)
                 if not retried_passport:
@@ -1421,7 +1430,9 @@ class App(tk.Tk):
                 prompt+=ASSUMPTION_GUIDANCE
             if self.mcp.passport_only:
                 retried_passport=False
-                if isinstance(answer,str):passport_answers.append(answer)
+                if isinstance(answer,str):
+                    passport_answers.append(answer)
+                    recovery_problem=None
                 if item_id=='passport-input-'+task.id and isinstance(answer,str):
                     prompt='Исходное задание: '+task.prompt+'\nДанные пользователя с исходного листа: '+prompt+'\n'+passport_problem
                 prompt+='\nОбнови существующий паспорт с учётом ответа. В этом ходе только сохрани паспорт.'
