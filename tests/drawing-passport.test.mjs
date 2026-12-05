@@ -69,7 +69,13 @@ test('an independent bore entry targets the omitted hole inside an already revie
   assert.equal(wrongValue.automatic_review.mode,'targeted');
   assert.equal(wrongValue.issues.find(i=>i.code==='SOURCE_REQUIREMENT_VALUE_MISMATCH').observed_value,66);
   passport.source_requirements[0].box=[2000,0,10,10];
-  assert.throws(()=>audit([plate,hole]),/outside the source drawing/);
+  passport.views.push({id:'side',kind:'view',reviewed:true,box:[-10,-5,6,10]});
+  assert.throws(()=>audit([plate,hole]),error=>{
+    assert.match(error.message,/outside the source drawing/);
+    assert.ok(error.message.includes('["views","side","box"],"box":[-10,-5,6,10]'));
+    assert.ok(error.message.includes('["source_requirements","bore-size","box"],"box":[2000,0,10,10]'));
+    return true;
+  });
 });
 
 test('a confirmed number cannot contradict the exact OCR label used as evidence',()=>{

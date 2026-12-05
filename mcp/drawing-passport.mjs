@@ -58,13 +58,28 @@ export function auditPassport(sheet, {candidate_ids, features, ignored_ids, pass
     audit.issues.push(...mismatches);
     audit.needs_review=true;
   }
-  const viewBoxes=passport.views.map(view=>view.box);
-  const evidence=features.flatMap(feature=>Object.values(feature.parameters).flatMap(value=>value.source_box?[value.source_box]:[]));
-  const gaps=passport.gaps.map(gap=>gap.box);
-  const sourceBoxes=(passport.source_requirements ?? []).filter(item=>item.box).map(item=>item.box);
-  if ([...viewBoxes,...evidence,...gaps,...sourceBoxes].some(box=>!validBox(box,sheet))) throw Error('A passport box is outside the source drawing.');
+  const evidence=features.flatMap(feature=>Object.entries(feature.parameters)
+    .filter(([,value])=>Object.hasOwn(value,'source_box'))
+    .map(([key,value])=>({field:['features',feature.id,'parameters',key,'source_box'],box:value.source_box})));
+  const boxes=[
+    ...passport.views.map(view=>({field:['views',view.id,'box'],box:view.box})),
+    ...evidence,
+    ...passport.gaps.map((gap,index)=>({field:['gaps',index,'box'],box:gap.box})),
+    ...(passport.source_requirements ?? []).filter(item=>Object.hasOwn(item,'box'))
+      .map(item=>({field:['source_requirements',item.id,'box'],box:item.box})),
+  ];
+  const invalid=boxes.filter(({box})=>!validBox(box,sheet));
+  if (invalid.length) {
+    const fields=invalid.slice(0,6).map(({field,box})=>JSON.stringify({
+      field, box:Array.isArray(box)&&box.length===4&&box.every(Number.isFinite)?box:null,
+    }));
+    const remaining=invalid.length>fields.length?' Ещё полей: '+(invalid.length-fields.length)+'.':'';
+    throw Error('A passport box is outside the source drawing. Лист '+sheet.width+' × '+sheet.height+
+      ' пикселей. Исправь поля '+fields.join(', ')+'. Используй [x,y,ширина,высота] в пикселях исходного листа.'+
+      ' Размеры детали и координаты отверстий в мм указывай только в параметрах.'+remaining);
+  }
   const coverage = passport.views.filter(view=>view.reviewed && view.kind!=='frame').map(view=>view.box);
-  const regions = unclassifiedRegions(sheet,[...coverage,...evidence]);
+  const regions = unclassifiedRegions(sheet,[...coverage,...evidence.map(item=>item.box)]);
   return {...audit,unclassified_regions:regions.slice(0,12),unclassified_count:regions.length,
     automatic_review:planReview(sheet,audit,regions)};
 }

@@ -190,7 +190,9 @@ def passport_update_tool(tool):
                               'В parameters под каждым именем запиши отдельный объект status/value/unit, '
                               'например {"diameter":{"status":"ambiguous","unit":"mm"}}. '
                               'Для непрочитанного размера опусти value. '
-                              'В passport передай массивы views, steps, gaps, включая пустые.')
+                              'В passport передай массивы views, steps, gaps, включая пустые. '
+                              'Для box и source_box используй пиксели исходного листа, а для размеров '
+                              'детали и центров отверстий — параметры в мм. Не подставляй мм в рамки.')
     projected['inputSchema']['properties']={key:projected['inputSchema']['properties'][key]
                                           for key in PASSPORT_UPDATE_FIELDS}
     projected['inputSchema']['required']=list(PASSPORT_UPDATE_FIELDS)
