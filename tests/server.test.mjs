@@ -784,6 +784,18 @@ test('timeout blocks new mutations until reconcile confirms the journal and pinn
   assert.equal(f.state.mutations, 2);
 });
 
+test('recipe lookup explains why a bundled recipe cannot run and offers MCP fallback', async t => {
+  const f=await fixture(t);
+  const c=await f.create();
+  const result=await c.tool('tflex_find_operations',{group:'recipe',status:'verified'});
+  const id='recipe:plate_two_bores_blind_pocket';
+  assert.ok(!result.operations.some(operation=>operation.id===id));
+  assert.ok(result.unavailable_workflows.some(row=>row.id===id&&row.reason.startsWith('WORKFLOW_CAD_INSTANCE_REQUIRED')));
+  assert.match(result.fallback,/операции MCP/);
+  await assert.rejects(c.tool('tflex_describe_operation',{id}),/WORKFLOW_CAD_INSTANCE_REQUIRED/);
+  assert.equal(f.state.mutations,0);
+});
+
 test('reconcile proofs bind a native outcome to the original arguments', async t => {
   const f = await fixture(t);
   const c = await f.create();

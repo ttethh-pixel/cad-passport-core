@@ -72,27 +72,33 @@ export async function saveCandidate({name,code,metadata={},evidence=[]},root=def
 async function bundledPlate(runtime) {
   const folder=path.join(moduleDirectory,'release-recipes',releasedPlate);
   const manifest=path.join(folder,'recipe.json');
+  const unavailable=(qualification_reason)=>({name:releasedPlate,status:'stale',
+    metadata:{kind:'workflow'},qualification_reason});
   try {
     const meta=JSON.parse(await readFile(manifest,'utf8'));
     if (meta.name!==releasedPlate||meta.status!=='verified'||meta.metadata?.kind!=='workflow'||
         meta.review?.reviewer!=='ttethh-pixel'||meta.source_sha256!==releasedPlateSource||
         meta.dependency_digest!==releasedPlateDependencies||
-        sha(JSON.stringify(meta.dependencies))!==releasedPlateDependencies) return null;
+        sha(JSON.stringify(meta.dependencies))!==releasedPlateDependencies) return unavailable('WORKFLOW_MANIFEST_CHANGED');
     const actual=sha(await readFile(path.join(folder,'source.cs')));
     if (actual!==releasedPlateSource||sha(await readFile(path.join(folder,'evidence.json')))!==meta.review.evidence_sha256)
-      return null;
-    if (!runtime||runtime.tflexVersion!==meta.review.tflex_version||
-        typeof runtime.bridgeLoadedPath!=='string'||!path.isAbsolute(runtime.bridgeLoadedPath)) return null;
+      return unavailable('WORKFLOW_EVIDENCE_CHANGED');
+    if (!runtime?.tflexVersion||typeof runtime.bridgeLoadedPath!=='string'||
+        !path.isAbsolute(runtime.bridgeLoadedPath)) return unavailable('WORKFLOW_CAD_INSTANCE_REQUIRED');
+    if(runtime.tflexVersion!==meta.review.tflex_version) return unavailable('WORKFLOW_CAD_VERSION_CHANGED');
     for (const dependency of meta.dependencies) {
       // The ef1f8ce registry was the qualification baseline. This loader adds the bundled location.
       if (dependency.path==='recipes.mjs') continue;
       const bridge=dependency.path==='TflexAssistantBridge.dll';
-      if (bridge&&runtime.bridgeSha256?.toLowerCase()!==dependency.sha256) return null;
+      if (bridge&&runtime.bridgeSha256?.toLowerCase()!==dependency.sha256) return unavailable('WORKFLOW_BRIDGE_CHANGED');
       const file=bridge?runtime.bridgeLoadedPath:path.join(moduleDirectory,dependency.path);
-      if (sha(await readFile(file))!==dependency.sha256) return null;
+      if (sha(await readFile(file))!==dependency.sha256)
+        return unavailable(bridge?'WORKFLOW_BRIDGE_CHANGED':'WORKFLOW_DEPENDENCIES_CHANGED');
     }
     return {...meta,source_sha256_actual:actual,dependencies_current:true,folder};
-  } catch { return null; }
+  } catch {
+    return unavailable('WORKFLOW_FILES_UNAVAILABLE');
+  }
 }
 export async function listCandidates(root=defaultRoot(),runtime) {
   const result=[];

@@ -37,7 +37,7 @@ RECOVERY_RULES = (
     ('compatibility', r'cad_api_[a-z_]+_unavailable|bridge_update_required|missingmethodexception|метод не найден|requires.*updated_bridge',
      'В установленном API или мосте отсутствует нужная возможность.',
      'Проверьте версии CAD и моста. Выберите поддерживаемый маршрут с доступными проверками или обновите мост.'),
-    ('recipe', r'workflow_(?:not_verified|stale|evidence_changed)|passport_recipe_mismatch|no_supported_geometry|not_applicable',
+    ('recipe', r'workflow_(?:not_verified|stale|evidence_changed|manifest_changed|cad_instance_required|cad_version_changed|bridge_changed|dependencies_changed|files_unavailable)|passport_recipe_mismatch|no_supported_geometry|not_applicable',
      'Проверенный рецепт для этого случая недоступен.',
      'Сохраните паспорт, подберите типизированные операции и проверьте обязательные признаки по отдельности.'),
     ('file', r'invalid_path|file_exists|file_not_found|filenotfoundexception|save returned false|close_requires_saved|путь содержит|ошибка открытия файла прототипа|файл прототипа',

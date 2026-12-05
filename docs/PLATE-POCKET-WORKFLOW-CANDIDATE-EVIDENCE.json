@@ -225,5 +225,64 @@
         "review_evidence_sha256": "56ed48b4579fa4e2adda05a86846013a7c4e978deab6e9f1f86b5575d489deaa"
       }
     ]
+  },
+  "recipe_recovery_branch_native_revalidation": {
+    "scope": "Candidate preview executed as seven typed MCP operations. The reviewed package was unavailable for this build.",
+    "review": "pending",
+    "artifact_directory": "test-artifacts/plate-recovery-review-20261205-035417",
+    "cad_version": "17.1.33.0",
+    "instance_id": "11300-639320288574422971",
+    "bridge_sha256": "494a423e357214acff3dfd48984e3b0a0a1126a875fd7c940ca70bc79d65fbd9",
+    "dependency_digest": "3c70b097b580edac8731fabff2c627526f75eca351879a31a93f12532ed289ae",
+    "source_sha256": "c9cdc4d4abfd3444f3667a81143de6f0756597f7b567f0b581aa664ab738187a",
+    "availability": {
+      "id": "recipe:plate_two_bores_blind_pocket",
+      "eligible": false,
+      "reason": "WORKFLOW_DEPENDENCIES_CHANGED: plate_two_bores_blind_pocket"
+    },
+    "time_to_save_ms": 1519.1547000000005,
+    "review_evidence_sha256": "ccfcffd76475bdd5183c7d98f34b2511164be4dc08815603e5d45aa83e0f871b",
+    "report_sha256": "69c429a21bf6c5052bde355054355ee300d0ad6edef5d6583a4fe3ef6705004b",
+    "grb_sha256": "480998c5577b0aabef070a162560b4a04346ff9317f9596775c7f5af9f1d415f",
+    "checks": [
+      {
+        "id": "candidate_source_and_dependencies",
+        "passed": true
+      },
+      {
+        "id": "all_seven_linked_steps",
+        "passed": true
+      },
+      {
+        "id": "features_and_volume_before_save",
+        "passed": true
+      },
+      {
+        "id": "features_and_volume_after_reopen",
+        "passed": true
+      },
+      {
+        "id": "saved_grb_sha256",
+        "passed": true
+      },
+      {
+        "id": "owned_process_cleanup",
+        "passed": true
+      }
+    ],
+    "paired_control_local_chat": {
+      "scope": "OpenAI-compatible API profile in Codemode with typed stepwise fallback and a separate MCP check after opening the saved GRB.",
+      "model": "qwen2.5-coder:latest",
+      "mode": "codemode_with_stepwise_fallback",
+      "time_through_save_and_reply_s": 4.182821199996397,
+      "model_requests": 1,
+      "input_tokens": 833,
+      "output_tokens": 170,
+      "reopened_volume_mm3": 54139.64618415997,
+      "grb_sha256": "6373415a716cc340cc62415a3721965e2de7fd62cc2307c645cf2cfe48f9a6e7",
+      "reopened_proof_sha256": "ee345f1baa15fdc9478eb3604be4438c10b2b98eaace82decb4dd6dd6e0951e1",
+      "artifact_directory": "test-artifacts/qwen-context-live-20261205-035203",
+      "cad_closed": true
+    }
   }
 }

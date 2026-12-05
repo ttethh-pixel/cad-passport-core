@@ -63,7 +63,13 @@ async function readVerified(id,root,runtime) {
   identifier(id);const records=await eligible(root,runtime);const candidates=records.filter(r=>r.name===id);
   // Prefer the published version, but never silently run its unreviewed replacement.
   const record=candidates.find(r=>r.status==='verified'&&r.review?.reviewer&&r.review?.evidence_sha256);
-  if(!record)throw new Error('WORKFLOW_NOT_VERIFIED: '+id);
+  if(!record){
+    const changedDependencies=candidates.some(r=>r.status==='stale'&&
+      r.source_sha256_actual===r.source_sha256&&r.dependencies_current===false);
+    const reason=candidates.find(r=>r.qualification_reason)?.qualification_reason||
+      (changedDependencies?'WORKFLOW_DEPENDENCIES_CHANGED':'WORKFLOW_NOT_VERIFIED');
+    throw new Error(reason+': '+id);
+  }
   const source=await readFile(path.join(record.folder,'source.cs'));
   if(hash(source)!==record.source_sha256)throw new Error('WORKFLOW_STALE');
   const evidence=await readFile(path.join(record.folder,'evidence.json'));

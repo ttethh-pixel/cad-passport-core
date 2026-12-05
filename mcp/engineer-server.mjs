@@ -1201,7 +1201,12 @@ async function call(name,a={}){
     const ranked=result.operations.map(operation=>annotateOperation(operation,evidence)).sort((x,y)=>
       Number(Boolean(y.matching_patterns))-Number(Boolean(x.matching_patterns))||
       Number(y.acceptance.recommended)-Number(x.acceptance.recommended));
-    return {...result,operations:[...ranked,...reviewed],total:result.total+reviewed.length,acceptance_note:'Рекомендованы только перечисленные режимы с актуальным пакетом приёмки. Остальные результаты — существующие реализации с ограничениями.'};
+    const unavailable=workflows.filter(w=>w.status==='unavailable')
+      .map(({id,reason})=>({id:'recipe:'+id,reason}));
+    return {...result,operations:[...ranked,...reviewed],total:result.total+reviewed.length,
+      ...(group==='recipe'&&unavailable.length&&{unavailable_workflows:unavailable.slice(0,8),
+        fallback:'Примените типизированные операции MCP по геометрии задания. Недоступные рецепты не запускаются.'}),
+      acceptance_note:'Рекомендованы только перечисленные режимы с актуальным пакетом приёмки. Остальные результаты — существующие реализации с ограничениями.'};
   }
   if(name==='tflex_describe_operation')return {status:'succeeded',result:a.id.startsWith('recipe:')?
     await describeWorkflow(a.id.slice(7),undefined,workflowEnvironment()):

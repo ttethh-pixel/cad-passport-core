@@ -196,6 +196,12 @@ try {
   assert.equal((await client.tool('tflex_list_documents')).documents.length, 0);
 
   const example = JSON.parse(await readFile(new URL('../examples/plate-two-bores-blind-pocket.candidate.json', import.meta.url)));
+  const recipeId = 'recipe:' + example.candidate.name;
+  const search = await client.tool('tflex_find_operations', {group:'recipe', status:'verified'});
+  evidence.installed_recipe = {
+    id:recipeId, eligible:search.operations.some(item=>item.id===recipeId),
+    reason:search.unavailable_workflows?.find(item=>item.id===recipeId)?.reason ?? null,
+  };
   const bridge = connection.versions.bridge_loaded_path;
   assert.ok(path.isAbsolute(bridge));
   assert.equal(createHash('sha256').update(await readFile(bridge)).digest('hex'), connection.versions.bridge_sha256.toLowerCase());
