@@ -110,7 +110,10 @@ class StructuredBuildPlanTests(unittest.TestCase):
         agent.execute_checked_plan.return_value = {
             'status':'succeeded','completed':[{'key':'edge','created_ref':target}],
         }
-        with self.assertRaisesRegex(RuntimeError, 'обработку ровно одной кромки'):
-            ApiAgent.try_structured_plan(agent, self.prompt, snapshot, TOOLS, Event())
+        for mass_available in (True, False):
+            with self.subTest(mass_available=mass_available):
+                snapshot['native_mass_properties'] = mass_available
+                with self.assertRaisesRegex(RuntimeError, 'обработку ровно одной кромки'):
+                    ApiAgent.try_structured_plan(agent, self.prompt, snapshot, TOOLS, Event())
         invoke.assert_any_call('tflex_list_faces', {'target_ref':target,'include_bore_evidence':True})
         self.assertEqual(agent.messages, [])

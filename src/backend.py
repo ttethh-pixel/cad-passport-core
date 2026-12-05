@@ -738,7 +738,7 @@ class ApiAgent:
         operations = planned_operations(self.settings, prompt)
         document = confirmed_document(snapshot)
         if (not operations or not document or not STRUCTURED_PLAN_TOOLS <= available_tools
-                or snapshot.get('operations') != [] or snapshot.get('native_mass_properties') is False):
+                or snapshot.get('operations') != []):
             return
         explicit = explicit_parameters(prompt, operations[1])
         if not explicit:
@@ -803,14 +803,18 @@ class ApiAgent:
         result = self.execute_checked_plan(plan_id, {'first_call': first_call, 'step_count': len(steps)}, cancelled)
         if result['status'] != 'succeeded':
             raise RuntimeError(result['error']['message'])
-        end = result['completed'][-1]
+        completed = result['completed']
+        end = completed[-1] if completed else {}
         target = end.get('created_ref')
         if end.get('key') != 'edge' or not target:
             raise RuntimeError('MCP не подтвердил ссылку на обработанную кромку.')
-        verify_finished_edge((kind,finish_size,sides),low,high,target,invoke,True)
+        mass_available = snapshot.get('native_mass_properties') is not False
+        verify_finished_edge((kind,finish_size,sides),low,high,target,invoke,mass_available)
         dimensions = ' × '.join(format(n, 'g') for n in size)
         summary = (f'Построил блок {dimensions} мм и обработал выбранное ребро. '
-                   'T-FLEX подтвердил размер и положение обработки, габариты и объём тела.')
+                   'T-FLEX подтвердил размер и положение обработки и габариты тела.')
+        if mass_available:
+            summary += ' Объём совпал с расчётом.'
         self.messages.append({'role': 'assistant', 'content': summary})
         self.emit(event('message_completed', item_id=item_id+'-result', text=summary))
         return item_id+'-result', summary
