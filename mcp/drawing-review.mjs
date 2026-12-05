@@ -98,6 +98,19 @@ export async function analyzeDrawing(imagePath, mode = 'tiles', engine = 'auto',
     fragments, candidates, coordinate_format: '[x,y,width,height] in source pixels'};
 }
 
+export async function analyzePassportDrawing(imagePath, recognize=analyzeDrawing) {
+  const first=await recognize(imagePath,'sheet');
+  const distinctValues=result=>new Set(result.candidates.map(({text})=>text.trim())).size;
+  if(distinctValues(first)>2)return first;
+  try {
+    const tiled=await recognize(imagePath,'tiles',first.engine);
+    if(distinctValues(tiled)>distinctValues(first))return tiled;
+  } catch(error) {
+    if(!['ocr_unavailable','ocr_timeout'].includes(error.code))throw error;
+  }
+  return first;
+}
+
 // Keep evidence links explicit. Proximity alone cannot assign a dimension to a CAD feature.
 export function reviewDrawing(candidateIds, features, ignoredIds = [], passport, allowAssumptions = false) {
   if (![candidateIds, features, ignoredIds].every(Array.isArray)) throw Error('Expected arrays of candidates, features and ignored IDs.');

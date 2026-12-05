@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {reviewDrawing} from '../mcp/drawing-review.mjs';
+import {reviewDrawing, analyzePassportDrawing } from '../mcp/drawing-review.mjs';
 
 test('drawing review preserves linked dimensions and reports omissions and ambiguity', () => {
   const features = [{id:'hole', label:'Ступенчатое отверстие', required:['diameter','depth'], parameters:{
@@ -37,4 +37,30 @@ test('manual reading with a source box survives OCR returning no candidates', ()
   }}]);
   assert.equal(report.no_ocr_candidates, true);
   assert.equal(report.complete_for_listed_features, true);
+});
+
+test('sparse whole-sheet OCR retries with tiles and keeps the better evidence',async()=>{
+  const sheet={engine:'tesseract',candidates:[{text:'4'},{text:'2'},{text:'2'}]};
+  const tiles={candidates:[{text:'4'},{text:'70'},{text:'68'}]};
+  const modes=[];
+  const recognized=await analyzePassportDrawing('sheet.jpg',async (image,mode,engine)=>{
+    assert.equal(image,'sheet.jpg');
+    if(mode==='tiles')assert.equal(engine,'tesseract');
+    modes.push(mode);
+    return mode==='sheet'?sheet:tiles;
+  });
+  assert.equal(recognized,tiles);
+  assert.deepEqual(modes,['sheet','tiles']);
+
+  const stable=await analyzePassportDrawing('sheet.jpg',async (_image,mode)=>{
+    assert.equal(mode,'sheet');
+    return tiles;
+  });
+  assert.equal(stable,tiles);
+
+  const fallback=await analyzePassportDrawing('sheet.jpg',async (_image,mode)=>{
+    if(mode==='sheet')return sheet;
+    throw Object.assign(new Error('test OCR limit'),{code:'ocr_timeout'});
+  });
+  assert.equal(fallback,sheet);
 });

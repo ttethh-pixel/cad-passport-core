@@ -1,7 +1,7 @@
 import {mkdir, readdir, readFile, writeFile, link, unlink, copyFile, stat} from 'node:fs/promises';
 import {randomUUID} from 'node:crypto';
 import path from 'node:path';
-import {analyzeDrawing, drawingFragment, readDrawingRegion, reviewDrawing, runDrawingWorker} from './drawing-review.mjs';
+import {analyzePassportDrawing, drawingFragment, readDrawingRegion, reviewDrawing, runDrawingWorker} from './drawing-review.mjs';
 
 const revisionFile = revision => `revision-${revision}.json`;
 const json = async file => JSON.parse(await readFile(file,'utf8'));
@@ -97,7 +97,7 @@ export class DrawingPassports {
   constructor(root) { this.root=root; }
   async prepare(imagePath, includeFragments = true) {
     let engine, candidates=[], warning;
-    try { ({engine,candidates}=await analyzeDrawing(imagePath,'sheet')); }
+    try { ({engine,candidates}=await analyzePassportDrawing(imagePath)); }
     catch (error) {
       if (!['ocr_unavailable','ocr_timeout'].includes(error.code)) throw error;
       warning='OCR недоступен. Проверьте надписи по изображению или запросите размеры у пользователя.';
