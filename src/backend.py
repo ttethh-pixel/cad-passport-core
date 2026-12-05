@@ -20,7 +20,7 @@ from uuid import uuid4
 
 from api_tool_profiles import (COMPACT_SYSTEM, DRAWING_TASK, PASSPORT_SYSTEM, PASSPORT_UPDATE_FIELDS, PLAN_BUILD, PLAN_SYSTEM, PLAN_TASK, SLOT_EDIT_DEFINITION, SLOT_EDIT_ID,
     SLOT_EDIT_REQUEST, SLOT_EDIT_SYSTEM, SLOT_EDIT_TOOL, DISCOVERY_FOLLOWUP_TOOLS,
-    completion_tools, described_operation_tools, is_bore_only_request, is_flash_next, operation_argument_issue, operation_guidance_for_model, project_pinned_write_tools, centered_blind_bore_spec, single_primitive_bounds, starting_primitive,
+    completion_tools, described_operation_tools, is_bore_only_request, is_flash_next, operation_argument_issue, operation_guidance_for_model, project_pinned_write_tools, centered_blind_bore_spec, centered_through_bore_spec, single_primitive_bounds, starting_primitive,
     use_compact_api_profile)
 from support_build import SUPPORT_FIELDS, execute_support, parse_support_prompt
 from drawing_diameter import (MODEL_RESIZE_TOOLS, add_end_diameter, change_model_bore,
@@ -302,8 +302,10 @@ def cylinder_entry(faces, axis, entry, steps):
     low,high = cylinder.get('min_mm') or [],cylinder.get('max_mm') or []
     diameter = cylinder.get('cylinder_diameter_mm') or 0
     if (len(low)==len(high)==3 and math.isclose(abs(direction[index]),1,abs_tol=1e-7,rel_tol=0)
-            and math.isclose(high[index],entry,abs_tol=.001,rel_tol=0)
-            and all(0<width<diameter and 0<depth<entry-low[index] for width,depth in steps)
+            and low[index]<high[index]
+            and (entry is None or math.isclose(high[index],entry,abs_tol=.001,rel_tol=0))
+            and all(0<width<diameter and (depth is None or 0<depth<high[index]-low[index])
+                    for width,depth in steps)
             and all(left[0]>right[0] and left[1]<right[1] for left,right in zip(steps,steps[1:]))):
         return cylinder
 
@@ -322,16 +324,18 @@ def centered_bore_features(cylinder, axis, steps):
         {'kind':'face','expected':{'surface_type':'PlaneSurface','min_mm':low,'max_mm':bottom}},
     ]}]
     for i,(diameter,depth) in enumerate(steps):
-        floor = high[index]-depth
-        plane_min,plane_max = list(low),list(high)
-        plane_min[index] = plane_max[index] = floor
-        for k,value in zip(transverse,center):
-            plane_min[k],plane_max[k] = value-diameter/2,value+diameter/2
-        features.append({'feature_id':f'bore_{i+1}','checks':[
-            {'kind':'bore_axis','expected':{'axis':axis,'center_uv_mm':center,'diameter_mm':diameter,
-                'axial_span_mm':[floor,top],'void_below':i+1<len(steps),'void_above':True}},
-            {'kind':'face','expected':{'surface_type':'PlaneSurface','min_mm':plane_min,'max_mm':plane_max}},
-        ]})
+        through = depth is None
+        floor = low[index] if through else high[index]-depth
+        checks = [{'kind':'bore_axis','expected':{'axis':axis,'center_uv_mm':center,'diameter_mm':diameter,
+            'axial_span_mm':[floor,top],'void_below':through or i+1<len(steps),'void_above':True}}]
+        if not through:
+            plane_min,plane_max = list(low),list(high)
+            plane_min[index] = plane_max[index] = floor
+            for k,value in zip(transverse,center):
+                plane_min[k],plane_max[k] = value-diameter/2,value+diameter/2
+            checks.append({'kind':'face','expected':{'surface_type':'PlaneSurface',
+                                                    'min_mm':plane_min,'max_mm':plane_max}})
+        features.append({'feature_id':f'bore_{i+1}','checks':checks})
         top = floor
     return features
 
@@ -1406,6 +1410,7 @@ class ApiAgent:
         bore_verification = None
         bore_only_request = False
         pending_bores = []
+        through_bore = None
         run_tool = base_tools.get('tflex_run') if self.compact_tools else None
         current = getattr(self.mcp,'document',None)
         if (run_tool and isinstance(current,dict) and current.get('document_id')
@@ -1427,7 +1432,8 @@ class ApiAgent:
                     return structured_plan
             original_prompt = plate_prompt if plate_prompt is not None else prompt
             primitive = starting_primitive(original_prompt)
-            bore = (centered_blind_bore_spec(original_prompt) if confirmed_context and not primitive
+            through_bore = centered_through_bore_spec(original_prompt)
+            bore = ((through_bore or centered_blind_bore_spec(original_prompt)) if confirmed_context and not primitive
                     and not task_system and 'tflex_list_faces' in base_tools else None)
             if bore:
                 top_level = [row for row in snapshot.get('operations', []) if row.get('top_level') is True]
@@ -1443,7 +1449,7 @@ class ApiAgent:
                             bore_ref = ref
                             bore_axis,_,pending_bores = bore
                             if 'tflex_verify_model_features' in base_tools:
-                                bore_only_request = is_bore_only_request(
+                                bore_only_request = bool(through_bore) or is_bore_only_request(
                                     original_prompt,bore_axis,cylinder,pending_bores)
                                 bore_features = centered_bore_features(cylinder,bore_axis,pending_bores)
             starter_operation = 'hole' if bore_ref else primitive
@@ -1508,10 +1514,14 @@ class ApiAgent:
                     if pending_bores and 'tflex_op_hole' in offered and current_operation_ref(bore_ref,context_at_request):
                         focused_bore_request = True
                         diameter,depth = pending_bores[0]
+                        mode = 'through' if depth is None else 'blind'
+                        kind = 'сквозное' if depth is None else 'глухое'
+                        depth_argument = '' if depth is None else f', depth_mm={depth:g}'
+                        depth_description = '' if depth is None else f' глубиной {depth:g} мм'
                         history = [{
                             'role':'system','content':(
                                 'В открытом теле выполни один шаг через tflex_op_hole. Единицы мм. '
-                                f'Для этого шага mode="blind", diameter_mm={diameter:g}, depth_mm={depth:g}. '
+                                f'Для этого шага mode="{mode}", diameter_mm={diameter:g}{depth_argument}. '
                                 f'Ось {bore_axis}. После ответа CAD получишь следующую ревизию. '
                                 'Ссылку на закреплённое тело подставит чат. Отправь одну функцию через tool_calls. '
                                 'Не записывай вызов текстом.'
@@ -1520,17 +1530,18 @@ class ApiAgent:
                             ),
                         },{
                             'role':'user','content':(
-                                f'Просверли одно глухое отверстие Ø{diameter:g} мм '
-                                f'глубиной {depth:g} мм вдоль оси {bore_axis}.'
+                                f'Просверли одно {kind} отверстие Ø{diameter:g} мм{depth_description} вдоль оси {bore_axis}.'
                             ),
                         }]
                         context_hint = ''
                         tool = offered['tflex_op_hole']
                         parameters = tool['inputSchema']['properties']['args']
+                        hidden = {'target_ref','expected'}
+                        if depth is None:
+                            hidden.add('depth_mm')
                         parameters = {**parameters,
-                            'properties':{key:value for key,value in parameters['properties'].items()
-                                          if key not in {'target_ref','expected'}},
-                            'required':[key for key in parameters.get('required',[]) if key!='target_ref']}
+                            'properties':{key:value for key,value in parameters['properties'].items() if key not in hidden},
+                            'required':[key for key in parameters.get('required',[]) if key not in hidden]}
                         offered = {'tflex_op_hole':{**tool,'inputSchema':{
                             **tool['inputSchema'],
                             'properties':{**tool['inputSchema']['properties'],'args':parameters},
@@ -1560,7 +1571,7 @@ class ApiAgent:
                 self.emit(event('message_superseded',item_id=item_id))
                 if retried_text_tool:
                     if focused_bore_request:
-                        raise RuntimeError('Модель не передала вызов для глухого отверстия Ø'
+                        raise RuntimeError('Модель не передала вызов для отверстия Ø'
                                            + format(pending_bores[0][0],'g')+' мм. Посмотрите выполненные шаги в журнале.')
                     raise RuntimeError('API дважды вернул команду в тексте ответа. Проверьте поддержку tool_calls на сервере.')
                 retried_text_tool = True
@@ -1677,8 +1688,10 @@ class ApiAgent:
                     if not issue and guided_bore:
                         diameter,depth = pending_bores[0]
                         values = args['args']
-                        if (values.get('mode'),values.get('diameter_mm'),values.get('depth_mm')) != ('blind',diameter,depth):
-                            issue = f'Следующий согласованный шаг: mode=blind, diameter_mm={diameter:g}, depth_mm={depth:g}.'
+                        mode = 'through' if depth is None else 'blind'
+                        if (values.get('mode'),values.get('diameter_mm'),values.get('depth_mm')) != (mode,diameter,depth):
+                            depth_argument = ' без depth_mm' if depth is None else f', depth_mm={depth:g}'
+                            issue = f'Для следующего шага укажи mode={mode}, diameter_mm={diameter:g}{depth_argument}.'
                         elif values.get('axis',bore_axis)!=bore_axis:
                             issue = 'Ось отверстия по заданию: '+bore_axis+'.'
                         elif 'target_ref' in values and values['target_ref']!=bore_ref:
@@ -1881,7 +1894,8 @@ class ApiAgent:
                         and args.get('id')=='hole'):
                     receipt = {key:structured[key] for key in ('status','operation_id','created_ref','document_after')
                                if key in structured}
-                    receipt['hole'] = {key:args['args'][key] for key in ('axis','mode','diameter_mm','depth_mm')}
+                    receipt['hole'] = {key:args['args'][key] for key in ('axis','mode','diameter_mm','depth_mm')
+                                       if key in args['args']}
                     if bore_features and not pending_bores and confirmed_context:
                         required = [{'feature_id':feature['feature_id'],'source':'Текст задания'}
                                     for feature in bore_features]
@@ -1899,11 +1913,15 @@ class ApiAgent:
                 if (allowed and focused_bore_request and bore_verification and len(calls)==1
                         and bore_only_request):
                     steps = [feature['checks'][0]['expected'] for feature in bore_features[1:]]
-                    top = steps[0]['axial_span_mm'][1]
-                    dimensions = ', '.join(f"Ø{step['diameter_mm']:g} мм, глубина {top-step['axial_span_mm'][0]:g} мм"
-                                           for step in steps)
-                    summary = ('Обработка завершена. T-FLEX подтвердил одно тело, исходные габариты и '
-                               f'соосные глухие отверстия вдоль {bore_axis} ({dimensions}). Деталь открыта.')
+                    if through_bore:
+                        summary = ('T-FLEX подтвердил одно тело, исходные габариты и сквозное '
+                                   f"отверстие Ø{steps[0]['diameter_mm']:g} мм вдоль {bore_axis}. Деталь открыта.")
+                    else:
+                        top = steps[0]['axial_span_mm'][1]
+                        dimensions = ', '.join(f"Ø{step['diameter_mm']:g} мм, глубина {top-step['axial_span_mm'][0]:g} мм"
+                                               for step in steps)
+                        summary = ('Обработка завершена. T-FLEX подтвердил одно тело, исходные габариты и '
+                                   f'соосные глухие отверстия вдоль {bore_axis} ({dimensions}). Деталь открыта.')
                     self.messages.append({'role':'assistant','content':summary})
                     self.emit(event('message_completed',item_id=item_id,text=summary))
                     return item_id,summary

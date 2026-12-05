@@ -6,8 +6,8 @@ import unittest
 from urllib.error import HTTPError
 from unittest.mock import Mock, patch
 
-from api_tool_profiles import COMPACT_SYSTEM, ROUND_ENDED_ROUTE_EXAMPLE, completion_tools, use_compact_api_profile
-from backend import ApiAgent, ROOT, SYSTEM, api_response, installed_node
+from api_tool_profiles import COMPACT_SYSTEM, ROUND_ENDED_ROUTE_EXAMPLE, centered_through_bore_spec, completion_tools, use_compact_api_profile
+from backend import ApiAgent, ROOT, SYSTEM, api_response, centered_bore_features, cylinder_entry, installed_node
 
 
 def reply(message):
@@ -17,6 +17,27 @@ def reply(message):
 
 
 class ApiProfileTests(unittest.TestCase):
+    def test_centered_through_bore_requires_explicit_axis_and_single_intent(self):
+        prompt = 'В уже открытой заготовке сделай сквозное отверстие Ø8,5 по центру вдоль оси Z'
+        self.assertEqual(centered_through_bore_spec(prompt+'. Проверь геометрию и оставь деталь открытой.'),
+                         ('Z', None, [(8.5, None)]))
+        for other in (prompt+'. Сохрани GRB.', prompt.replace('по центру', 'со смещением 4 мм'),
+                      prompt.replace(' вдоль оси Z', ''), prompt.replace('сквозное', 'глухое')):
+            with self.subTest(other=other):
+                self.assertIsNone(centered_through_bore_spec(other))
+
+    def test_centered_through_bore_checks_the_axis_and_both_ends(self):
+        cylinder = {'cylinder_axis':[0,0,1], 'min_mm':[-5,-4,2], 'max_mm':[5,6,12],
+                    'cylinder_diameter_mm':10}
+        steps = [(8,None)]
+        self.assertIsNone(cylinder_entry([cylinder], 'Y', None, steps))
+        self.assertIsNone(cylinder_entry([cylinder], 'Z', None, [(10,None)]))
+        self.assertIs(cylinder_entry([cylinder], 'Z', None, steps), cylinder)
+        self.assertEqual(centered_bore_features(cylinder,'Z',steps)[1]['checks'], [
+            {'kind':'bore_axis','expected':{'axis':'Z','center_uv_mm':[0,1],'diameter_mm':8,
+             'axial_span_mm':[2,12],'void_below':True,'void_above':True}},
+        ])
+
     def test_qwen_stream_accepts_null_tool_calls_before_split_native_call(self):
         chunks = [
             {'choices': [{'delta': {'reasoning_content': 'hidden', 'tool_calls': None}}]},

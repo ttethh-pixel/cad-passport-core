@@ -256,6 +256,20 @@ def centered_blind_bore_spec(prompt):
             [tuple(float(n.replace(',','.')) for n in pair) for pair in pairs])
 
 
+
+def centered_through_bore_spec(prompt):
+    match = re.fullmatch(
+        r'\s*в\s+(?:уже\s+)?открытой\s+(?:заготовке|детали|модели)\s+'
+        r'(?:сделай|просверли|добавь|выполни|вырежи)\s+сквозное\s+отверстие\s+[Ø⌀]\s*'
+        r'(\d+(?:[.,]\d+)?)\s+(?:мм\s+)?по\s+центру\s+(?:заготовки\s+|детали\s+|модели\s+)?'
+        r'(?:вдоль|по)\s+оси\s+([XYZ])'
+        r'(?:\.\s*проверь\s+геометрию(?:\s+и\s+оставь\s+(?:деталь|модель)\s+открытой)?)?\.?\s*',
+        prompt, re.I)
+    if match:
+        diameter, axis = match.groups()
+        return axis.upper(), None, [(float(diameter.replace(',', '.')), None)]
+
+
 def is_bore_only_request(prompt, axis, cylinder, steps):
     number = r'-?\d+(?:[.,]\d+)?'
     position = rf'{axis}\s*=\s*({number})'
