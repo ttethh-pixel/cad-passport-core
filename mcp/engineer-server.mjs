@@ -773,15 +773,15 @@ async function planAxialBushingSheet({document_id,expected_revision,sheet_format
 }
 
 let mutationQueue=Promise.resolve();
-async function drawingBatch({operation_id,document_id,expected_revision,sheet_format='A3',view_scale=1,axial_bushing}) {
+async function drawingBatch({operation_id,document_id,expected_revision,sheet_format='A3',view_scale:requestedScale,axial_bushing}) {
   if(!uuid.test(operation_id||'')||typeof document_id!=='string'||!Number.isInteger(expected_revision)||expected_revision<0)
     throw Error('Expected UUID v4, document_id and expected_revision');
   if(!(connection?.drawingAnnotationsVersion>=(axial_bushing?33:30)))return {status:'not_applicable',reason:'bridge_annotations_version'};
   if(!['A3','A4'].includes(sheet_format))throw Error('DRAWING_FORMAT_UNSUPPORTED');
-  if(![0.5,1,2].includes(view_scale))throw Error('DRAWING_SCALE_UNSUPPORTED');
-  if((sheet_format==='A4'||view_scale!==1)&&connection.drawingAnnotationsVersion<34)return {status:'not_applicable',reason:'bridge_annotations_version'};
+  if(requestedScale!==undefined&&![0.5,1,2].includes(requestedScale))throw Error('DRAWING_SCALE_UNSUPPORTED');
+  if((sheet_format==='A4'||(requestedScale??1)!==1)&&connection.drawingAnnotationsVersion<34)return {status:'not_applicable',reason:'bridge_annotations_version'};
   const id='codemode:drawing';
-  const hash=requestHash({id,document_id,expected_revision,...(sheet_format!=='A3'&&{sheet_format}),...(view_scale!==1&&{view_scale}),...(axial_bushing&&{axial_bushing})});
+  const hash=requestHash({id,document_id,expected_revision,...(sheet_format!=='A3'&&{sheet_format}),...(requestedScale!==undefined&&{view_scale:requestedScale}),...(axial_bushing&&{axial_bushing})});
   const previous=records.get(operation_id);
   if(previous){if(previous.request_hash!==hash)throw Error('IDEMPOTENCY_CONFLICT');return status(operation_id);}
   if(unknown.size)throw Error('OUTCOME_UNKNOWN: reconcile before drawing batch');
@@ -789,8 +789,10 @@ async function drawingBatch({operation_id,document_id,expected_revision,sheet_fo
   const before=await post({action:'measure'});
   let document=before.context?.document;
   if(document?.document_id!==document_id||document.revision!==expected_revision)throw Error('REVISION_MISMATCH');
-  let plan=prepareDrawingBatch(before.measurement,{sheetFormat:sheet_format,viewScale:view_scale});
+  let plan=prepareDrawingBatch(before.measurement,{sheetFormat:sheet_format,viewScale:requestedScale,
+    allowScaleReduction:requestedScale===undefined&&!axial_bushing&&connection.drawingAnnotationsVersion>=34});
   if(!plan)return {status:'not_applicable',reason:'model_or_layout_not_supported'};
+  const view_scale=plan.creation.view_scale??1;
   if(connection.drawingAnnotationsVersion>=38){
     const threads=await post({action:'inspect_model_threads'});
     if(threads.document_id!==document_id||threads.revision!==expected_revision)throw Error('DRAWING_THREAD_REVISION_MISMATCH');

@@ -12,6 +12,14 @@ const sheet={views:[
   {name:'second-cut',contours:[edge([-20,-6],[-20,6])]},
 ]};
 
+test('an unconstrained view scale can shrink to fit the same sheet',()=>{
+  const taller={valid:true,body_count:1,size_mm:[100,100,140],min_mm:[-50,-50,0],max_mm:[50,50,140]};
+  assert.equal(prepareDrawingBatch(taller,{viewScale:1}),null);
+  const fitted=prepareDrawingBatch(taller,{allowScaleReduction:true});
+  assert.equal(fitted.creation.view_scale,0.5);
+  assert.equal(fitted.creation.frame_fields.scale,'1:2');
+});
+
 test('reserves two separate lanes for parallel cuts and rejects nearby traces',()=>{
   const plan=prepareDrawingBatch({...measure,size_mm:[76,58,28],min_mm:[-38,-29,0],max_mm:[38,29,28]});
   plan.crossedChannels={x_interval_mm:[-5,5],y_interval_mm:[-4,4],z_mm:[8,14]};
@@ -345,6 +353,24 @@ test('dimensions the upper bore depth only from both matching section walls',()=
   assert.equal(compileDrawingAnnotations(drawing,shifted).contourFeatures.some(f=>f.kind==='counterbore_depth'),false);
   lines.splice(4,1);
   assert.equal(compileDrawingAnnotations(drawing,plan).contourFeatures.some(f=>f.kind==='counterbore_depth'),false);
+});
+
+test('the total stepped blind depth uses the mouth segment and measured floor',()=>{
+  const drawing=structuredClone(sheet);
+  drawing.views[2].contours=[
+    edge([-20,-6],[20,-6]),edge([-20,-6],[-20,6]),edge([20,-6],[20,6]),
+    edge([-4,1],[-4,6]),edge([4,6],[4,1]),edge([4,6],[20,6]),
+    edge([-2,-3],[2,-3]),
+  ];
+  const plan=prepareDrawingBatch({...measure,min_mm:[-20,-15,0],max_mm:[20,15,12]});
+  plan.modelFeatures={bores:[{center_mm:[0,0],kind:'blind_at_sampled_end',stages:[
+    {diameter_mm:4,z_mm:[3,7]},
+    {diameter_mm:8,z_mm:[7,12],void_above:true},
+  ]}]};
+  const depth=()=>compileDrawingAnnotations(drawing,plan).steps.find(s=>s.args.section_between?.expected_mm===9);
+  assert.equal(depth()?.args.view,'second-cut');
+  drawing.views[2].contours.pop();
+  assert.equal(depth(),undefined);
 });
 
 test('matches a slot-interrupted bore across both axial sections without a duplicate size',()=>{

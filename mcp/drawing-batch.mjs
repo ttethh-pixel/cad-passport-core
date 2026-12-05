@@ -9,7 +9,7 @@ const box=([x,y],w,h,caption=0)=>[x-w/2-7,y-h/2-7,x+w/2+7,y+h/2+7+caption];
 
 // Layout for the bridge's Z top view and its central orthogonal sections. A transverse
 // section follows the top view's Y and a longitudinal section follows its X.
-export function prepareDrawingBatch(measurement,{sheetFormat='A3',viewScale=1}={}){
+export function prepareDrawingBatch(measurement,{sheetFormat='A3',viewScale=1,allowScaleReduction=false}={}){
   if(!['A3','A4'].includes(sheetFormat)||![0.5,1,2].includes(viewScale))return null;
   const size=measurement?.size_mm;
   if(!measurement?.valid||measurement.body_count!==1||!Array.isArray(size)||size.length!==3||
@@ -37,7 +37,8 @@ export function prepareDrawingBatch(measurement,{sheetFormat='A3',viewScale=1}={
       additional_section:{name:'second-cut',label:'Б',angle_deg:0,position_mm:[x,upper],caption_gap_mm:4},
       frame_fields:{format:sheetFormat,scale:viewScale===0.5?'1:2':viewScale===2?'2:1':'1:1',sheet_number:1,sheet_count:1,suppress_auto_mass:true}}};
   }
-  return null;
+  return allowScaleReduction&&viewScale===1?
+    prepareDrawingBatch(measurement,{sheetFormat,viewScale:0.5}):null;
 }
 
 export function prepareAxialBushingDrawing(plan,measurement,requested){
@@ -874,6 +875,21 @@ function genericAnnotations(top,primary,second,plan,baseView){
       boreDepths.push({view:second.name,kind:'counterbore_depth',center_mm:bore.center_mm,diameter_mm:upper.diameter_mm,
         depth_mm:high-low,floor_interval_mm:[x-radius,x+radius],floor_level_mm:low,wall_end_level_mm:high,
         outline_ids:[left.outlineId,right.outlineId]});
+      if(bore.kind==='blind_at_sampled_end'){
+        const bottom=bore.stages[0];
+        const floorZ=bottom.z_mm[0]-center[2];
+        const floor=uniqueLine(second,[x,floorZ],bottom.diameter_mm,0);
+        const mouthX=x+radius;
+        const mouths=second.lines.filter(line=>line.axis===0&&close(line.mid[1],high)&&
+          Math.max(line.start[0],line.end[0])>mouthX&&
+          (close(line.start[0],mouthX)||close(line.end[0],mouthX))&&
+          uniqueLine(second,line.mid,line.span,0)===line);
+        if(floor&&mouths.length===1){
+          const mouth=mouths[0];
+          addCheck(between(second,mouth,floor,endAt(mouth,0,mouthX),
+            endAt(floor,0,x+bottom.diameter_mm/2),high-floorZ,26),'Общая глубина ступенчатого канала');
+        }
+      }
     }
   }
   const channels=[rectangularContours(primary),rectangularContours(second)];
