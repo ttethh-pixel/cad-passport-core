@@ -360,7 +360,8 @@ class CompactToolsTests(unittest.TestCase):
             agent.run('Проверь паспорт', [], threading.Event())
         request = json.loads(provider.call_args.args[0].data)
         self.assertEqual({tool['function']['name'] for tool in request['tools']},
-                         {'tflex_get_drawing_passport','tflex_save_drawing_passport'})
+                         {'tflex_get_drawing_passport','tflex_save_drawing_passport',
+                          'tflex_read_drawing_region_ocr'})
         system = request['messages'][0]['content']
         self.assertIn('Кандидат OCR сам по себе не подтверждает размер', system)
         self.assertNotIn('Full CAD and recipe guidance', system)

@@ -100,6 +100,7 @@ MODEL_TOOLS = frozenset((
 
 PASSPORT_READ_TOOLS = frozenset((
     'tflex_get_drawing_passport', 'tflex_drawing_passport_fragments', 'tflex_match_passport_recipe',
+    'tflex_read_drawing_region_ocr',
 ))
 PASSPORT_TOOLS = (PASSPORT_READ_TOOLS - {'tflex_match_passport_recipe'}) | {'tflex_save_drawing_passport'}
 DRAWING_OUTPUT_TOOLS = frozenset((

@@ -205,7 +205,7 @@ SYSTEM += ("\nСначала попробуй вывести недостающ�
            "Сохраняй модель по просьбе пользователя. После выполнения задания дай итог без вопроса.")
 
 STABLE_READ_TOOLS = {
-    'tflex_get_context','tflex_measure','tflex_list_faces','tflex_list_edges',
+    'tflex_get_context','tflex_measure','tflex_list_faces','tflex_list_edges','tflex_get_drawing_passport',
     'tflex_find_operations','tflex_describe_operation','tflex_describe_operations',
     'tflex_find_build_routes','tflex_find_recipe_stages','tflex_describe_recipe',
 }

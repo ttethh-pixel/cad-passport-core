@@ -39,8 +39,8 @@ export async function drawingFragment(imagePath, box) {
   return {box, png: await runDrawingWorker(imagePath, 'fragment', {box:box.join(',')})};
 }
 
-export async function readDrawingRegion(imagePath, box) {
-  const read = await analyzeDrawing(imagePath,'region','auto',box);
+export async function readDrawingRegion(imagePath, box, engine = 'auto') {
+  const read = await analyzeDrawing(imagePath,'region',engine,box);
   const [left, top, regionWidth, regionHeight] = box;
   const candidates = read.candidates.flatMap(({text,angle,box:[x,y,width,height]}) => {
     const x0 = Math.max(0, Math.floor(x));

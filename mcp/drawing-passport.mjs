@@ -188,6 +188,16 @@ export class DrawingPassports {
     return {drawing_id:id,revision:record.revision,regions,
       png:await runDrawingWorker(path.join(directory,sheet.source_file),'overlay',{box:boxes})};
   }
+  async readRegion(id,revision,box,engine) {
+    const record=await this.get(id,revision);
+    const directory=this.directory(id);
+    const sheet=await json(path.join(directory,'sheet.json'));
+    if (!validBox(box,sheet) || box[2]*box[3]>4000000) {
+      throw Error('Choose a box inside the source drawing, up to 4,000,000 square pixels.');
+    }
+    const ocr=await readDrawingRegion(path.join(directory,sheet.source_file),box,engine);
+    return {status:'succeeded',drawing_id:id,revision:record.revision,box,ocr};
+  }
   async fragment(id,revision,box) {
     const record=await this.get(id,revision);
     const directory=this.directory(id);

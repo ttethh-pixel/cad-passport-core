@@ -275,6 +275,10 @@ tools.push(
     allow_assumptions:{type:'boolean',description:'Зафиксировано явное разрешение пользователя принять допущения для этой ревизии.'}
   },['candidate_ids','features','passport'],false),
   tool('tflex_get_drawing_passport','Прочитать ревизию паспорта. Без revision возвращает последнюю ревизию и список сохранённых ревизий.',passportRef,['drawing_id']),
+  tool('tflex_read_drawing_region_ocr','Повторно прочитать спорную надпись в области исходного изображения паспорта. Возвращает только текст, координаты и движок OCR. Результат остаётся кандидатом.',{
+    ...passportRef,box:{type:'array',items:{type:'integer',minimum:0},minItems:4,maxItems:4},
+    engine:{type:'string',enum:['auto','windows','tesseract']}
+  },['drawing_id','box']),
   tool('tflex_drawing_passport_overlay','Показать исходный лист с оранжевой подсветкой областей со штрихами вне разметки паспорта.',passportRef,['drawing_id']),
   tool('tflex_drawing_passport_fragments','Получить до трёх приоритетных фрагментов из автоматической проверки сохранённого паспорта. Для произвольного участка задайте box.',{
     ...passportRef,box:{type:'array',items:{type:'integer',minimum:0},minItems:4,maxItems:4}
@@ -1250,6 +1254,7 @@ async function call(name,a={}){
   }
   if(name==='tflex_prepare_drawing_passport')return drawingPassports.prepare(a.image_path,a.include_fragments);
   if(name==='tflex_get_drawing_passport')return drawingPassports.get(a.drawing_id,a.revision);
+  if(name==='tflex_read_drawing_region_ocr')return drawingPassports.readRegion(a.drawing_id,a.revision,a.box,a.engine);
   if(name==='tflex_drawing_passport_overlay')return drawingPassports.overlay(a.drawing_id,a.revision);
   if(name==='tflex_drawing_passport_fragments')return drawingPassports.fragment(a.drawing_id,a.revision,a.box);
   if(name==='tflex_get_building_instructions')return {status:'succeeded',instructions};

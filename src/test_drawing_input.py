@@ -4,7 +4,7 @@ from tempfile import TemporaryDirectory
 from threading import Event
 import unittest
 
-from drawing_input import prepare_drawing_input
+from drawing_input import prepare_drawing_input, split_coordinate_labels
 
 
 class PassportMcp:
@@ -39,6 +39,19 @@ class DrawingInputTest(unittest.TestCase):
             self.assertIn('"text":"20"', text)
             self.assertIn('подтверждение критичных размеров', text)
             self.assertEqual([a['include_fragments'] for a in mcp.arguments], [True, False])
+
+    def test_horizontal_coordinate_labels_keep_the_two_original_candidate_ids(self):
+        left = {'id': 'd1', 'text': '(−8.5,', 'box': [645, 212, 22, 19], 'fragment_id': 'a'}
+        right = {'id': 'd2', 'text': '20)', 'box': [675, 212, 31, 19], 'fragment_id': 'a'}
+        self.assertEqual(split_coordinate_labels([left, right]), [
+            {'text': '(−8.5, 20)', 'candidate_ids': ['d1', 'd2']},
+        ])
+        for different in ({'box': [675, 240, 31, 19]}, {'fragment_id': 'b'},
+                          {'angle': 90}, {'box': [695, 212, 31, 19]}, {'text': '20'}):
+            with self.subTest(different=different):
+                self.assertEqual(split_coordinate_labels([left, {**right, **different}]), [])
+        self.assertEqual(left['text'], '(−8.5,')
+        self.assertEqual(right['text'], '20)')
 
     def test_cancelled_preparation_never_calls_mcp(self):
         cancelled = Event()

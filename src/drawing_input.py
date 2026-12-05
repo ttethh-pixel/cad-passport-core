@@ -32,6 +32,31 @@ ASSUMPTION_GUIDANCE = (
     'Если из исходных данных нельзя определить саму форму детали, сообщи конкретный пробел без вопроса.'
 )
 
+_COORDINATE_NUMBER = r'[-+−]?\d+(?:\.\d+)?'
+_COORDINATE_START = re.compile(rf'\(\s*{_COORDINATE_NUMBER}\s*,')
+_COORDINATE_END = re.compile(rf'{_COORDINATE_NUMBER}\s*\)')
+
+
+def split_coordinate_labels(candidates):
+    """Reconnect the two recognized pieces of a printed horizontal coordinate pair."""
+    groups = []
+    for left, right in zip(candidates, candidates[1:]):
+        if (left.get('fragment_id') != right.get('fragment_id') or
+                left.get('angle', 0) != 0 or right.get('angle', 0) != 0):
+            continue
+        first, second = left['text'].strip(), right['text'].strip()
+        if not (_COORDINATE_START.fullmatch(first) and _COORDINATE_END.fullmatch(second)):
+            continue
+        a, b = left.get('box', ()), right.get('box', ())
+        if len(a) != 4 or len(b) != 4:
+            continue
+        gap = b[0] - (a[0] + a[2])
+        same_line = abs((2*a[1]+a[3])-(2*b[1]+b[3])) <= min(a[3],b[3]) / 2
+        if same_line and 0 <= gap <= min(a[3],b[3]):
+            groups.append({'text': first + ' ' + second, 'candidate_ids': [left['id'], right['id']]})
+    return groups
+
+
 def prepare_drawing_input(mcp, prompt, images, directory, cancelled, *, text_only=False,
                           review='Авто', on_passport=None, on_event=None):
     originals = list(images)
@@ -69,10 +94,14 @@ def prepare_drawing_input(mcp, prompt, images, directory, cancelled, *, text_onl
             file.write_bytes(base64.b64decode(pictures[number-1], validate=True))
             fragments.append(file)
             regions.append({'image_index': len(originals)+len(fragments), 'box': region['box']})
-        sheets.append({'image_index': None if text_only else index, 'source': data['source'],
-                       'drawing_id': data['drawing_id'], 'revision': data['revision'],
-                       'ocr': data['candidates'], 'ocr_warning': data.get('ocr_warning'),
-                       'fragments': regions})
+        sheet = {'image_index': None if text_only else index, 'source': data['source'],
+                 'drawing_id': data['drawing_id'], 'revision': data['revision'],
+                 'ocr': data['candidates'], 'ocr_engine': data.get('engine'),
+                 'ocr_warning': data.get('ocr_warning'), 'fragments': regions}
+        coordinate_labels = split_coordinate_labels(data['candidates'])
+        if coordinate_labels:
+            sheet['ocr_coordinate_labels'] = coordinate_labels
+        sheets.append(sheet)
     if cancelled.is_set():
         raise RuntimeError('Подготовка паспорта остановлена.')
     if not sheets:
@@ -88,10 +117,16 @@ def prepare_drawing_input(mcp, prompt, images, directory, cancelled, *, text_onl
                'Для каждого отсутствующего размера попробуй вывести единственное значение из уже прочитанных. '
                'Запиши его со status="derived" и расчётом в note. Перечитывай только спорные участки. '
                'Материал, штамп и требования оформления при построении 3D уточнения не требуют.')
+    if any('ocr_coordinate_labels' in sheet for sheet in sheets):
+        prompt += ('\nocr_coordinate_labels соединяет части распознанных координатных подписей. '
+                   'Используй оба исходных candidate_ids при ссылке на пару. '
+                   'Пара остаётся кандидатом и сама по себе не задаёт габарит или тип элемента.')
     if text_only:
         prompt += ('\nВ этом сеансе изображения не передаются. OCR даёт кандидатов. '
                    'Для критичных размеров сначала сверь связи между видами. Если осталась неопределённость и допущения не разрешены, запроси подтверждение критичных размеров. '
-                   'Не запрашивай инструменты, которые возвращают изображения.')
+                   'Для спорной надписи вызови tflex_read_drawing_region_ocr, если инструмент доступен. '
+                   'Передай область из координат OCR и выбери другой движок, если первый результат неоднозначен. '
+                   'При расхождении сохрани неопределённость. Не вызывай инструменты с изображениями.')
     if review=='Подробно':
         prompt += ('\nСверь паспорт с полным листом и локальными фрагментами. Проверь каждый вид, '
                    'допуски и пропущенные элементы через tflex_drawing_passport_fragments, '
