@@ -675,6 +675,34 @@ class CompactToolsTests(unittest.TestCase):
                              if entry.args[0].get('technical', {}).get('recovered_from_journal')]
                 self.assertEqual(recovered, [True] if expect_success else [])
 
+    def test_chat_recipe_only_resumes_a_confirmed_timed_out_prefix(self):
+        from queue import Empty
+
+        command = {'id':'recipe:plate', 'args':{'width':5}, 'document_id':'part',
+                   'expected_revision':0, 'operation_id':'original'}
+        for auto_resume in (True, False):
+            with self.subTest(auto_resume=auto_resume):
+                mcp = Mock(application_id='fixture', mode_instructions='')
+                receipt = {'status':'partial', 'operation_id':'original', 'request_matches':True,
+                           'checkpoint_confirmed':True, 'auto_resume':auto_resume,
+                           'step_count':3, 'children':['step1'],
+                           'context':{'document':{'document_id':'part','revision':2}}}
+                mcp.call.side_effect = [Empty(),
+                                        {'structuredContent':receipt,'isError':True},
+                                        {'structuredContent':{'status':'succeeded'}}]
+                agent = ApiAgent({'url':'https://example.com/v1','model':'Shokin'},Mock(),Mock(),mcp=mcp)
+                result = agent.call_chat_tool('tflex_codemode_execute',command,threading.Event())
+                calls = [call.args[1] for call in mcp.call.call_args_list]
+                self.assertEqual(calls[1]['arguments']['expected_request']['args'],command['args'])
+                self.assertEqual(len(calls), 3 if auto_resume else 2)
+                if auto_resume:
+                    continuation = calls[-1]['arguments']
+                    self.assertEqual(continuation['resume_from'],'original')
+                    self.assertNotEqual(continuation['operation_id'],'original')
+                    self.assertEqual(continuation['expected_revision'],2)
+                    self.assertEqual(continuation['args'],command['args'])
+                self.assertEqual(result['structuredContent']['status'],'succeeded' if auto_resume else 'partial')
+
     def test_ordinary_chat_stops_before_another_provider_request_when_mutation_cannot_be_proven(self):
         command = {'id':'create_block', 'args':{'x_mm':5,'y_mm':5,'z_mm':5},
                    'document_id':'part', 'expected_revision':0, 'operation_id':'operation-1'}

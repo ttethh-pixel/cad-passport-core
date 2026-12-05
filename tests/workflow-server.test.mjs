@@ -218,11 +218,27 @@ test('a timed-out step must reconcile before an explicit resume', async t => {
   const resume={...f.request,operation_id:randomUUID(),expected_revision:1,resume_from:f.request.operation_id};
   await assert.rejects(f.c.tool('tflex_run',resume),/OUTCOME_UNKNOWN/);
   assert.equal(f.state.mutations.length,1);
+  const {operation_id,...expected_request}=f.request;
+  await assert.rejects(f.c.tool('tflex_operation_reconcile',{
+    operation_id,expected_request:{...expected_request,expected_revision:5},
+  }),/RECONCILE_REQUEST_MISMATCH/);
   const reconciled=payload(await f.c.request('tools/call',{name:'tflex_operation_reconcile',
-    arguments:{operation_id:f.request.operation_id}}));
+    arguments:{operation_id,expected_request}}));
   assert.equal(reconciled.status,'partial');
+  assert.equal(reconciled.checkpoint_confirmed,true);
+  assert.equal(reconciled.auto_resume,true);
+  assert.equal(reconciled.child_statuses[0].operation_id,f.state.mutations[0].operation_id);
   f.state.delay=0;
-  assert.equal((await f.c.tool('tflex_run',resume)).status,'succeeded');
+  const receipt=await f.c.tool('tflex_run',resume);
+  assert.equal(receipt.status,'succeeded');
+  const {operation_id:resumedId,...resumedRequest}=resume;
+  const complete=await f.c.tool('tflex_operation_reconcile',{
+    operation_id:resumedId,expected_request:resumedRequest,
+  });
+  assert.equal(complete.request_matches,true);
+  assert.equal(complete.checkpoint_confirmed,true);
+  assert.equal(complete.child_statuses.length,2);
+  assert.equal(complete.auto_resume,false);
   assert.deepEqual(f.state.mutations.map(row=>row.args.name),['first','second']);
 });
 

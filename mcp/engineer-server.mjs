@@ -238,7 +238,8 @@ const tools=[
   tool('tflex_operation_status','Узнать исход мутации по UUID, включая записи до разрыва связи.',{operation_id:text},['operation_id']),
   tool('tflex_operation_reconcile','Прочитать исход и актуальную модель. expected_request сверяет точную нативную команду по журналу.',{
     operation_id:text,expected_request:{...object,required:['id','args','document_id','expected_revision'],
-      properties:{id:text,args:{type:'object'},document_id:text,expected_revision:{type:'integer',minimum:0}}},
+      properties:{id:text,args:{type:'object'},document_id:text,expected_revision:{type:'integer',minimum:0},
+        resume_from:text,passport_source:{type:'object'}}},
   },['operation_id']),
   tool('tflex_operation_cancel','Остановить workflow после текущей CAD-операции. Уже выполненные шаги сохраняются; текущая операция не прерывается.',{operation_id:text},['operation_id'],false),
   tool('tflex_save_candidate','Сохранить исходный код нового рецепта как непроверенного кандидата; не включает его в исполняемый каталог.',{name:text,code:text,metadata:{type:'object'},evidence:{type:'object'}},['name','code'],false),
@@ -398,6 +399,25 @@ async function status(id,reconcile=false,expectedHash){
   const result=remote.status==='not_found'?(local||remote):remote;
   if(!reconcile&&unknown.has(id))return {...result,reconcile_required:true};
   return {...result,...proof};
+}
+async function reconcileRecipeRequest(operation_id, expected) {
+  const local=records.get(operation_id);
+  if(!local)return {status:'outcome_unknown',operation_id,request_matches:false};
+  if(local.id!==expected.id||local.request_hash!==requestHash({...expected,operation_id,source_sha256:local.source_sha256}))
+    throw Error('RECONCILE_REQUEST_MISMATCH');
+  const result=await status(operation_id,true);
+  if(!['partial','succeeded'].includes(result.status))return {...result,request_matches:true};
+  const children=(result.children||[]).map(child=>records.get(child));
+  const context=await post({action:'context'});
+  const last=children.at(-1)?.context?.document;
+  const checkpoint_confirmed=children.length>0&&children.every(row=>row?.status==='succeeded')&&
+    last?.document_id===expected.document_id&&context.document?.document_id===expected.document_id&&
+    Number.isInteger(last.revision)&&context.document.revision===last.revision&&last.revision>expected.expected_revision&&
+    !unknown.size;
+  return {...result,context,request_matches:true,checkpoint_confirmed,
+    auto_resume:checkpoint_confirmed&&result.status==='partial'&&local.status==='outcome_unknown'&&
+      !cancellations.has(operation_id),
+    ...(checkpoint_confirmed&&{child_statuses:children})};
 }
 function childUuid(parent,key){const x=createHash('sha256').update(parent+':'+key).digest('hex').slice(0,32).split('');x[12]='4';x[16]='8';const s=x.join('');return `${s.slice(0,8)}-${s.slice(8,12)}-${s.slice(12,16)}-${s.slice(16,20)}-${s.slice(20)}`;}
 function workflowCheckpoint(resumeFrom,contract,context,steps){
@@ -1221,6 +1241,12 @@ async function call(name,a={}){
     const {id,args,expected_revision,document_id}=a.expected_request;
     if(!uuid.test(a.operation_id||'')||typeof document_id!=='string'||!document_id||
        !Number.isInteger(expected_revision)||expected_revision<0)throw Error('RECONCILE_EXPECTS_NATIVE_OPERATION');
+    if(typeof id==='string'&&id.startsWith('recipe:')){
+      // A live packet must finish its current write before its receipt can become a resume checkpoint.
+      const proof=mutationQueue.then(()=>reconcileRecipeRequest(a.operation_id,a.expected_request));
+      mutationQueue=proof.catch(()=>{});
+      return proof;
+    }
     const values=validateOperation(id,args);
     return status(a.operation_id,true,requestHash({id,args:values,document_id,expected_revision}));
   }

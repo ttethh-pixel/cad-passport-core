@@ -420,29 +420,69 @@ class ApiAgent:
                 return row
             return
 
+    def recover_chat_recipe(self, name, args, original, cancelled):
+        parent = args['operation_id']
+        expected = {key: value for key, value in args.items() if key != 'operation_id'}
+        invoke = self.build_invoker(cancelled, 'chat_recipe_reconcile')
+        try:
+            receipt = invoke('tflex_operation_reconcile', {
+                'operation_id': parent, 'expected_request': expected,
+            }, accept_partial=True)
+        except RuntimeError:
+            return original
+        if (receipt.get('operation_id') != parent or receipt.get('request_matches') is not True
+                or receipt.get('checkpoint_confirmed') is not True):
+            return original
+        children = receipt.get('children') or []
+        count = receipt.get('step_count')
+        if type(count) is not int or not 0 < len(children) <= count:
+            return original
+        model_receipt = {key: value for key, value in receipt.items() if key != 'child_statuses'}
+        if receipt.get('status') == 'succeeded' and len(children) == count:
+            return {'structuredContent': {**model_receipt, 'recovered_from_journal': True}}
+        if receipt.get('auto_resume') is not True or len(children) == count or cancelled.is_set():
+            return {'structuredContent': model_receipt, 'isError': True}
+        revision = receipt['context']['document']['revision']
+        resumed_id = str(uuid4())
+        continuation = {**args, 'operation_id': resumed_id, 'expected_revision': revision, 'resume_from': parent}
+        try:
+            result = self.mcp.call('tools/call', {'name': name, 'arguments': continuation})
+        except Exception:
+            result = {'structuredContent': {'status': 'outcome_unknown'}, 'isError': True}
+        return {**result, 'structuredContent': {
+            **(result.get('structuredContent') or {}), 'operation_id': resumed_id,
+            'resume_from': parent, 'recovered_from_journal': True,
+        }}
+
     def call_chat_tool(self, name, args, cancelled):
-        recovery_allowed = (name == 'tflex_run' and not str(args.get('id', '')).startswith('recipe:')
-                            and isinstance(args.get('args'), dict) and args.get('document_id')
-                            and type(args.get('expected_revision')) is int and args.get('operation_id')
-                            and not args.get('passport_source') and not args.get('resume_from'))
+        recipe = (name in ('tflex_run', 'tflex_codemode_execute')
+                  and str(args.get('id', '')).startswith('recipe:'))
+        native = (name == 'tflex_run' and not recipe
+                  and not args.get('passport_source') and not args.get('resume_from'))
+        recovery_allowed = ((native or recipe) and isinstance(args.get('args'), dict)
+                            and args.get('document_id') and type(args.get('expected_revision')) is int
+                            and args.get('operation_id'))
         try:
             result = self.mcp.call('tools/call', {'name': name, 'arguments': args})
-        except (TimeoutError, ConnectionResetError, BrokenPipeError, RuntimeError):
+        except (queue.Empty, TimeoutError, ConnectionResetError, BrokenPipeError, RuntimeError):
             if not recovery_allowed:
                 raise
             result = {'structuredContent': {'status': 'outcome_unknown'}, 'isError': True}
         status = (result.get('structuredContent') or {}).get('status')
-        if recovery_allowed and status in ('running', 'outcome_unknown'):
-            invoke = self.build_invoker(cancelled, 'chat_mutation_reconcile')
-            recovered = self.recover_build_step(invoke, args, cancelled, match_request=True)
-            if recovered:
-                return {'structuredContent': {**recovered, 'recovered_from_journal': True}}
+        if not recovery_allowed or status not in ('running', 'outcome_unknown') or cancelled.is_set():
+            return result
+        if recipe:
+            return self.recover_chat_recipe(name, args, result, cancelled)
+        invoke = self.build_invoker(cancelled, 'chat_mutation_reconcile')
+        recovered = self.recover_build_step(invoke, args, cancelled, match_request=True)
+        if recovered:
+            return {'structuredContent': {**recovered, 'recovered_from_journal': True}}
         return result
 
     def build_invoker(self, cancelled, route, *, recover_plan=False):
         from progress import event, stage_label, safe, tool_failure
 
-        def invoke(name,args,*,validate=None):
+        def invoke(name,args,*,validate=None,accept_partial=False):
             if cancelled.is_set():
                 raise RuntimeError('Построение остановлено перед следующей операцией.')
             mutation = name == 'tflex_run'
@@ -481,7 +521,8 @@ class ApiAgent:
                 if mutation:
                     raise RuntimeError('MCP не подтвердил исход операции '+operation_id+'; автоматического повтора нет.') from None
                 raise RuntimeError('MCP не подтвердил чтение '+name+'. Построение остановлено.') from None
-            ok = not result.get('isError') and data.get('status') == 'succeeded'
+            ok = ((not result.get('isError') and data.get('status') == 'succeeded')
+                  or (accept_partial and data.get('status') == 'partial'))
             failure = tool_failure(result) if not ok else None
             if name=='tflex_verify_model_features' and ok:
                 ok = data.get('all_checks_passed') is True and data.get('geometry_valid') is True and data.get('body_count')==1
@@ -1223,7 +1264,7 @@ class ApiAgent:
                             result = {'structuredContent': {'status': 'outcome_unknown'}, 'isError': True}
                     structured = result.get('structuredContent') or {}
                     if name in cad_writes and structured.get('status') in ('running', 'outcome_unknown'):
-                        identifier = args.get('operation_id')
+                        identifier = structured.get('operation_id') or args.get('operation_id')
                         suffix = ' UUID '+identifier+'.' if isinstance(identifier,str) and identifier else ''
                         pending_cad_error = 'Исход операции T-FLEX требует сверки.'+suffix+' Проверьте журнал перед продолжением.'
                         result = {**result, 'isError': True, 'structuredContent': {
