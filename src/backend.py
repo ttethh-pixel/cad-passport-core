@@ -20,7 +20,7 @@ from uuid import uuid4
 
 from api_tool_profiles import (COMPACT_SYSTEM, DRAWING_TASK, PASSPORT_SYSTEM, PASSPORT_UPDATE_FIELDS, PLAN_BUILD, PLAN_SYSTEM, PLAN_TASK, SLOT_EDIT_DEFINITION, SLOT_EDIT_ID,
     SLOT_EDIT_REQUEST, SLOT_EDIT_SYSTEM, SLOT_EDIT_TOOL, DISCOVERY_FOLLOWUP_TOOLS,
-    completion_tools, described_operation_tools, is_bore_only_request, is_flash_next, operation_argument_issue, operation_guidance_for_model, centered_blind_bore_spec, single_primitive_bounds, starting_primitive,
+    completion_tools, described_operation_tools, is_bore_only_request, is_flash_next, operation_argument_issue, operation_guidance_for_model, project_pinned_write_tools, centered_blind_bore_spec, single_primitive_bounds, starting_primitive,
     use_compact_api_profile)
 from support_build import SUPPORT_FIELDS, execute_support, parse_support_prompt
 from drawing_diameter import (MODEL_RESIZE_TOOLS, add_end_diameter, change_model_bore,
@@ -1490,12 +1490,17 @@ class ApiAgent:
                                'Если исходное задание содержит другие действия, выполни их отдельно.'),
                 },*history[1:]]
             context_at_request = confirmed_context
+            pinned_writes = project_pinned_write_tools(offered) if self.compact_tools and context_at_request else {}
+            offered = {**offered,**pinned_writes}
             focused_bore_request = False
             if context_at_request:
                 identifier, revision = context_at_request
                 context_hint = 'Подтверждено MCP: document_id='+identifier+', revision='+str(revision)+'.'
                 if native_mass_properties is False:
                     context_hint += ' native_mass_properties=false.'
+                if pinned_writes:
+                    context_hint += (' Для '+', '.join(pinned_writes)+
+                                     ' передай id и args. Документ, ревизию и UUID добавит чат.')
                 if focus_on_discovered:
                     context_hint += ' Передай параметры tflex_op_* прямо по её схеме. Документ и UUID добавит чат.'
                     if starter_notes:
@@ -1550,7 +1555,8 @@ class ApiAgent:
                 raise ValueError('API вернул повторяющиеся идентификаторы. Вызовы из этого ответа не выполнены.')
             self.messages.append(message)
             if (not calls and self.compact_tools
-                    and (focused_bore_request or text_tool_name(message.get('content'), embedded=passport_only))):
+                    and (focused_bore_request or text_tool_name(message.get('content'),
+                        embedded=passport_only or (needs_build_receipt and not build_observed)))):
                 self.emit(event('message_superseded',item_id=item_id))
                 if retried_text_tool:
                     if focused_bore_request:
@@ -1693,25 +1699,27 @@ class ApiAgent:
                         del args['passport_source']
                     if args.get('resume_from') == '':
                         del args['resume_from']
-                    if context_at_request:
-                        current = getattr(self.mcp, 'document', None)
-                        anchor_matches = (confirmed_context==context_at_request and isinstance(current, dict) and
-                            (current.get('document_id'), current.get('revision'))==context_at_request)
-                        binding = dict(zip(('document_id', 'expected_revision'), context_at_request))
-                        if not anchor_matches or any(args.get(key, value)!=value for key,value in binding.items()):
-                            detail = ('Закреплённый документ или ревизия изменились либо не совпадают с вызовом. '
-                                      'Прочитай tflex_get_context и проверь ссылки перед продолжением.')
-                            self.messages.append({'role':'tool','tool_call_id':call['id'],'content':detail})
-                            self.emit(event('model_tool_rejected',tool=name,error=detail))
-                            confirmed_context = None
-                            mutation_blocked = True
-                            continue
+                if context_at_request and ('operation_id' in tool or name in pinned_writes):
+                    current = getattr(self.mcp,'document',None)
+                    anchor_matches = (confirmed_context==context_at_request and
+                                      confirmed_document({'document':current})==context_at_request)
+                    binding = dict(zip(('document_id','expected_revision'),context_at_request))
+                    if not anchor_matches or any(args.get(key,value)!=value for key,value in binding.items()):
+                        detail = ('Закреплённый документ или ревизия изменились либо не совпадают с вызовом. '
+                                  'Прочитай tflex_get_context и проверь ссылки перед продолжением.')
+                        self.messages.append({'role':'tool','tool_call_id':call['id'],'content':detail})
+                        self.emit(event('model_tool_rejected',tool=name,error=detail))
+                        confirmed_context = None
+                        mutation_blocked = True
+                        continue
+                    if name!='tflex_run' or args.get('id') not in ('create_document','open_document'):
                         args.update(binding)
-                        if args.get('operation_id') in (None, ''):
-                            args['operation_id'] = str(uuid4())
+                    if args.get('operation_id') in (None,''):
+                        args['operation_id'] = str(uuid4())
                 status_read = name in ('tflex_operation_status','tflex_operation_reconcile')
                 if self.compact_tools and (is_cad_write or status_read) and 'operation_id' not in tool:
-                    issue = operation_argument_issue(args,tool['inputSchema'],'Вызов')
+                    schema = base_tools[name]['inputSchema'] if name in pinned_writes else tool['inputSchema']
+                    issue = operation_argument_issue(args,schema,'Вызов')
                     if issue:
                         detail = issue+' Исправь вызов по схеме '+name+'.'
                         if name=='tflex_codemode_execute':
@@ -1833,6 +1841,13 @@ class ApiAgent:
                         native_mass_properties = structured.get('native_mass_properties') if ok else None
                     elif not readonly:
                         confirmed_context = None
+                        if ok and context_at_request and name in pinned_writes:
+                            receipt = (structured.get('context') or {}).get('document') or structured.get('document_after')
+                            after = confirmed_document({'document':receipt})
+                            current = getattr(self.mcp,'document',None)
+                            if (after and after==confirmed_document({'document':current})
+                                    and after[0]==context_at_request[0] and after[1]>context_at_request[1]):
+                                confirmed_context = after
                         if focused_bore_request and name=='tflex_run' and args.get('id')=='hole':
                             current = getattr(self.mcp,'document',None)
                             after = confirmed_document({'document':current})

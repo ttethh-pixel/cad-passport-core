@@ -16,8 +16,9 @@ COMPACT_SYSTEM = """Ты инженерный помощник T-FLEX CAD 17. Д
 Если ID неизвестен, вызови tflex_find_operations. Для составной геометрии используй
 tflex_find_build_routes. Тело, которое уже есть в документе, используй как заготовку.
 Если после этого в tools появилась функция tflex_op_*, используй её точную схему.
-Для прямой мутации через tflex_run передавай точные args по схеме, UUID v4, document_id
-и актуальный expected_revision. Передавай в следующий вызов настоящую свежую ссылку
+Для прямой мутации через tflex_run передавай точные id и args по схеме. Если схема требует
+UUID v4, document_id и expected_revision, возьми документ и ревизию из подтверждённого контекста.
+Передавай в следующий вызов настоящую свежую ссылку
 created_ref или перечитай грани и рёбра. За один ответ вызови одну операцию изменения CAD и дождись новой ревизии. Для декларативного плана используй
 {"target_ref":{"$step":"blank"}}. Проверь план через tflex_check_build_plan и используй first_call с новым UUID. Если пользователь просит построить и доступен tflex_execute_checked_plan, передай ему plan_id. Для отдельных шагов передавай plan_id и UUID выполненной операции в tflex_next_build_step.
 Только если результат вызова изменения неизвестен, проверь его UUID через tflex_operation_status
@@ -358,6 +359,26 @@ def described_operation_tools(name, result, run_tool):
             'annotations': run_tool.get('annotations', {}),
             'operation_id': identifier,
         }
+
+
+BOUND_API_ARGUMENTS = frozenset(('document_id','expected_revision','operation_id'))
+
+
+def project_pinned_write_tools(offered):
+    projected = {}
+    for name in ('tflex_run','tflex_codemode_execute'):
+        tool = offered.get(name)
+        if not tool:
+            continue
+        schema = tool['inputSchema']
+        properties = schema.get('properties',{})
+        if not BOUND_API_ARGUMENTS <= properties.keys():
+            continue
+        projected[name] = {**tool,'inputSchema':{
+            **schema,'properties':{key:value for key,value in properties.items() if key not in BOUND_API_ARGUMENTS},
+            'required':[key for key in schema.get('required',[]) if key not in BOUND_API_ARGUMENTS],
+        }}
+    return projected
 
 
 def operation_argument_issue(value, schema, path='args'):

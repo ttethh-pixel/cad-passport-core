@@ -768,6 +768,79 @@ class CompactToolsTests(unittest.TestCase):
         self.assertIn('tflex_describe_operation с параметром id', correction['content'])
         mcp.call.assert_called_once()
 
+    def test_model_must_retry_a_command_printed_with_prose_during_a_build(self):
+        mcp = Mock(tools=[],application_id='fixture',mode_instructions='')
+        agent = ApiAgent({'url':'https://provider.example/v1','model':'Shokin'},Mock(),Mock(),mcp=mcp)
+        text = ('Сначала определю состояние:\n'+'\x60\x60\x60json\n'
+                '{"name":"tflex_measure","arguments":{"target_ref":{}}}\n'+'\x60\x60\x60\n'
+                '[УТОЧНЕНИЕ] Какой размер?')
+        with patch('backend.urllib.request.urlopen',side_effect=[
+            reply({'role':'assistant','content':text}),
+            reply({'role':'assistant','content':'[УТОЧНЕНИЕ] Какой диаметр отверстия?'}),
+        ]) as provider:
+            _,result = agent.run('Построй отверстие.',[],threading.Event(),require_execution=True)
+        correction = json.loads(provider.call_args_list[1].args[0].data)['messages'][-1]
+        self.assertIn('через tool_calls',correction['content'])
+        self.assertIn('диаметр отверстия',result)
+        mcp.call.assert_not_called()
+
+    def test_compact_direct_writes_use_the_confirmed_pin_and_fresh_receipt(self):
+        for name in ('tflex_run','tflex_codemode_execute'):
+            with self.subTest(name=name):
+                doc = {'document_id':'fixture','revision':4}
+                schema = {'type':'object','additionalProperties':False,
+                    'required':['id','args','document_id','expected_revision','operation_id'],
+                    'properties':{'id':{'type':'string'},'args':{'type':'object'},
+                        'document_id':{'type':'string'},'expected_revision':{'type':'integer'},
+                        'operation_id':{'type':'string','format':'uuid'}}}
+                tool_names = {'tflex_run',name}
+                tools = [{'name':kind,'inputSchema':schema} for kind in tool_names]
+                tools.append({'name':'tflex_get_context','inputSchema':{'type':'object'},
+                              'annotations':{'readOnlyHint':True}})
+                mcp = Mock(tools=tools,document=doc,application_id='fixture',mode_instructions='')
+                wire = []
+
+                def cad(_method,params):
+                    if params['name']=='tflex_get_context':
+                        return {'structuredContent':{'status':'succeeded','document':doc}}
+                    wire.append(params['arguments'])
+                    mcp.document = {**mcp.document,'revision':mcp.document['revision']+1}
+                    return {'structuredContent':{'status':'succeeded','context':{'document':mcp.document}}}
+
+                mcp.call.side_effect = cad
+                approval = Mock(return_value=True)
+                agent = ApiAgent({'url':'https://provider.example/v1','model':'Shokin','confirm_mutations':True},
+                                 approval,Mock(),mcp=mcp)
+
+                def completion(call_id, args):
+                    return reply({'role':'assistant','tool_calls':[{'id':call_id,'function':{
+                        'name':name,'arguments':json.dumps(args)}}]})
+
+                identifier = 'recipe:fixture' if name=='tflex_codemode_execute' else 'test_operation'
+                arguments = {'id':identifier,'args':{'diameter_mm':6}}
+                with patch('backend.urllib.request.urlopen',side_effect=[
+                    completion('wrong',{**arguments,'expected_revision':3}),
+                    completion('readback',{}),
+                    reply({'role':'assistant','content':'Уточни документ.'}),
+                ]):
+                    agent.run('Обработай открытую деталь.',[],threading.Event())
+                self.assertFalse(wire)
+                approval.assert_not_called()
+
+                with patch('backend.urllib.request.urlopen',side_effect=[
+                    completion('first',arguments),completion('second',arguments),
+                    reply({'role':'assistant','content':'Готово.'}),
+                ]) as provider:
+                    agent.run('Обработай открытую деталь.',[],threading.Event())
+                self.assertEqual([item['expected_revision'] for item in wire],[4,5])
+                self.assertEqual([item['document_id'] for item in wire],['fixture','fixture'])
+                self.assertNotEqual(wire[0]['operation_id'],wire[1]['operation_id'])
+                self.assertEqual([entry.args for entry in approval.call_args_list],[(name,item) for item in wire])
+                for entry in provider.call_args_list[:2]:
+                    offered = json.loads(entry.args[0].data)['tools']
+                    projected = next(item['function']['parameters'] for item in offered if item['function']['name']==name)
+                    self.assertEqual(projected['required'],['id','args'])
+
     def test_qwen_stops_after_reading_unchanged_context_four_times(self):
         name = 'tflex_get_context'
         tool = {'name':name,'inputSchema':{'type':'object'},'annotations':{'readOnlyHint':True}}
