@@ -1364,6 +1364,51 @@ def require_flash_answer(content, calls, finish_reason):
         raise ProviderStreamInterrupted('Ответ API завершился без сообщения или полного вызова инструмента.')
 
 
+def provider_events(response):
+    """Yield complete SSE data frames, including frames split across data lines."""
+    lines = []
+    for raw_line in response:
+        line = raw_line.decode('utf-8').rstrip('\r\n')
+        if not line:
+            if lines:
+                yield '\n'.join(lines)
+                lines.clear()
+        elif line.startswith('data:'):
+            lines.append(line[5:].removeprefix(' '))
+    if lines:
+        yield '\n'.join(lines)
+
+
+def validate_provider_calls(calls):
+    if calls is None:
+        return
+    if not isinstance(calls, list):
+        raise ProviderStreamInterrupted('API вернул неполный блок вызовов инструментов.')
+    ids = set()
+    for call in calls:
+        if not isinstance(call, dict) or not isinstance(call.get('function'), dict):
+            raise ProviderStreamInterrupted('API вернул неполное описание вызова.')
+        identifier = call.get('id')
+        function = call['function']
+        name = function.get('name')
+        arguments = function.get('arguments')
+        if (not isinstance(identifier, str) or not identifier.strip()
+                or not isinstance(name, str) or not name.strip()
+                or call.get('type', 'function') != 'function'
+                or not isinstance(arguments, str)):
+            raise ProviderStreamInterrupted('API вернул вызов без имени, ID или аргументов.')
+        if identifier in ids:
+            raise ValueError('API вернул повторяющиеся идентификаторы. Вызовы из этого ответа не выполнены.')
+        ids.add(identifier)
+        try:
+            parameters = json.loads(arguments)
+            if not isinstance(parameters, dict):
+                raise ValueError('Expected object')
+            json.dumps(parameters, allow_nan=False)
+        except ValueError as error:
+            raise ProviderStreamInterrupted('API вернул незавершённые или неверные аргументы вызова.') from error
+
+
 def api_response(response, emit, item_id, *, preserve_reasoning=False):
     from progress import event
     if 'text/event-stream' not in response.headers.get('Content-Type',''):
@@ -1375,6 +1420,7 @@ def api_response(response, emit, item_id, *, preserve_reasoning=False):
         if choice.get('finish_reason') in ('length','content_filter'):
             raise rejected_completion(choice['finish_reason'])
         message = choice['message']
+        validate_provider_calls(message.get('tool_calls'))
         if preserve_reasoning:
             require_flash_answer(message.get('content'),message.get('tool_calls'),choice.get('finish_reason'))
         return message,data.get('usage')
@@ -1385,14 +1431,14 @@ def api_response(response, emit, item_id, *, preserve_reasoning=False):
     rejected_reason = None
     finish_reason = None
     choice_index = None
-    for line in response:
-        line=line.decode('utf-8').strip()
-        if not line.startswith('data:'):continue
-        raw=line[5:].strip()
-        if raw=='[DONE]':
+    for raw in provider_events(response):
+        if raw.strip()=='[DONE]':
             finished = True
             break
-        data=json.loads(raw)
+        try:
+            data=json.loads(raw)
+        except ValueError as error:
+            raise ProviderStreamInterrupted('API вернул незавершённый кадр потока.') from error
         if data.get('usage'):usage=data['usage']
         for choice in data.get('choices',[]):
             index=choice.get('index',0)
@@ -1404,7 +1450,9 @@ def api_response(response, emit, item_id, *, preserve_reasoning=False):
                 finish_reason = reason
             finished |= reason in ('stop', 'tool_calls')
             if reason in ('length','content_filter'):rejected_reason=reason
-            delta=choice.get('delta',{})
+            delta=choice.get('delta') or {}
+            if not isinstance(delta,dict):
+                raise ProviderStreamInterrupted('API вернул некорректный кадр сообщения.')
             if preserve_reasoning:
                 field,value = provider_reasoning(delta)
                 if field:
@@ -1412,18 +1460,34 @@ def api_response(response, emit, item_id, *, preserve_reasoning=False):
                     reasoning.append(value)
             if delta.get('content'):
                 content.append(delta['content']);emit(event('message_delta',item_id=item_id,text=delta['content']))
-            for tool in delta.get('tool_calls') or ():
+            fragments = delta.get('tool_calls')
+            if fragments is not None and not isinstance(fragments,list):
+                raise ProviderStreamInterrupted('API вернул неполный кадр вызовов.')
+            for tool in fragments or ():
+                if (not isinstance(tool,dict) or type(tool.get('index')) is not int
+                        or tool['index'] < 0 or tool.get('type') not in (None,'function')):
+                    raise ProviderStreamInterrupted('API вернул вызов с неизвестным индексом или типом.')
+                function = tool.get('function') or {}
+                if not isinstance(function,dict):
+                    raise ProviderStreamInterrupted('API вернул некорректный кадр функции.')
+                parts = (tool.get('id'), function.get('name'), function.get('arguments'))
+                if any(value is not None and not isinstance(value,str) for value in parts):
+                    raise ProviderStreamInterrupted('API вернул повреждённый фрагмент функции.')
                 entry=calls.setdefault(tool['index'],{'id':'','type':'function','function':{'name':'','arguments':''}})
-                if tool.get('id'):entry['id']+=tool['id']
-                fn=tool.get('function',{})
-                entry['function']['name']+=fn.get('name','')
-                entry['function']['arguments']+=fn.get('arguments','')
+                identifier, name, arguments = parts
+                entry['id'] += identifier or ''
+                entry['function']['name'] += name or ''
+                entry['function']['arguments'] += arguments or ''
     if rejected_reason:
         raise rejected_completion(rejected_reason)
     if not finished:
         raise ProviderStreamInterrupted('Ответ API оборвался. Вызовы инструментов из этого ответа не выполнены.')
     message={'role':'assistant','content':''.join(content) or None}
-    if calls:message['tool_calls']=[calls[k] for k in sorted(calls)]
+    if calls:
+        if set(calls) != set(range(len(calls))):
+            raise ProviderStreamInterrupted('В потоке API пропущена часть вызовов.')
+        message['tool_calls']=[calls[k] for k in sorted(calls)]
+        validate_provider_calls(message['tool_calls'])
     if preserve_reasoning:
         require_flash_answer(message['content'],calls,finish_reason)
         if reasoning_field:

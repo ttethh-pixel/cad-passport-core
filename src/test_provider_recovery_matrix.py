@@ -65,6 +65,20 @@ class ProviderRecoveryMatrix(unittest.TestCase):
         self.agent=ApiAgent({'url':'https://example.com/v1','model':'Qwen/Qwen3.8-Flash-Next'},
                             Mock(),Mock(),mcp=self.bridge,emit=self.events.append)
 
+    def test_finished_stream_with_a_truncated_second_call_retries_before_any_dispatch(self):
+        first = {'index':0,'id':'would-build','function':{
+            'name':'tflex_run','arguments':json.dumps(BLOCK[1])}}
+        second = {'index':1,'id':'truncated','function':{
+            'name':'tflex_run','arguments':'{"id":'}}
+        bad = event_stream({'choices':[{'delta':{'tool_calls':[first,second]},
+                                      'finish_reason':'tool_calls'}]},done=True)
+        good = tool_reply(3,'tflex_run',CYLINDER[1])
+        final = json_reply({'role':'assistant','content':'Готово'})
+        with patch('backend.urllib.request.urlopen',side_effect=[bad,good,final]) as provider:
+            self.agent.run('Проверь задачу',[],self.cancelled)
+        self.assertEqual(provider.call_args_list[0].args[0].data,provider.call_args_list[1].args[0].data)
+        self.bridge.call.assert_called_once_with('tools/call',{'name':'tflex_run','arguments':CYLINDER[1]})
+
     @staticmethod
     def cut_stream():
         return event_stream(

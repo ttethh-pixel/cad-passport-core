@@ -39,6 +39,16 @@ class ApiProfileTests(unittest.TestCase):
         self.assertEqual(emit.call_count, 1)
         self.assertEqual(emit.call_args.args[0]['text'], 'Проверяю')
 
+    def test_provider_event_can_span_several_sse_data_lines(self):
+        stream = ('event: message\r\n'
+                  'data: {"choices": [\r\n'
+                  'data: {"delta": {"content": "Готово"}, "finish_reason": "stop"}\r\n'
+                  'data: ]}\r\n\r\n'
+                  'data: [DONE]\r\n')
+        response = io.BytesIO(stream.encode('utf-8'))
+        response.headers = {'Content-Type': 'text/event-stream'}
+        self.assertEqual(api_response(response, Mock(), 'api-1')[0]['content'],'Готово')
+
     def test_unterminated_stream_cannot_dispatch_even_valid_json(self):
         chunk = {'choices': [{'delta': {'tool_calls': [{'index': 0, 'id': 'call-1',
             'function': {'name': 'tflex_run', 'arguments': '{}'}}]}}]}
