@@ -261,6 +261,28 @@ def file_digest(path):
         return hashlib.file_digest(stream,'sha256').hexdigest()
 
 
+def _checked_source_file(base,entry,suffixes):
+    filename=entry.get('file')
+    digest=entry.get('sha256')
+    if not isinstance(filename,str) or not isinstance(digest,str) or not re.fullmatch(r'[0-9a-f]{64}',digest):
+        raise ValueError('В журнале нет пути или контрольной суммы исходного файла.')
+    cached=(base/filename).resolve(strict=True)
+    if not cached.is_relative_to(base) or not cached.is_file() or file_digest(cached)!=digest:
+        raise ValueError('Контрольная сумма исходного файла не совпала.')
+    if cached.suffix.lower() not in suffixes:
+        raise ValueError('В журнале неподдерживаемый формат исходного файла.')
+    return cached
+
+
+def cached_user_attachments(journal_path,expected_count):
+    base=journal_path.resolve(strict=True)
+    attachments=[row for row in records(base/'events.jsonl') if row.get('kind')=='attachment'
+                 and row.get('source')=='Вложение пользователя']
+    if [entry.get('slot') for entry in attachments]!=[f'attachment:{i}' for i in range(1,expected_count+1)]:
+        raise ValueError('В журнале сохранились не все исходные вложения.')
+    return [_checked_source_file(base,entry,INPUT_EXTENSIONS.values()) for entry in attachments]
+
+
 def stage_replay_inputs(journal_path,destination):
     """Copy verified journal inputs into a fresh workspace for an independent replay."""
     rows=list(records(journal_path/'events.jsonl'))
@@ -281,17 +303,9 @@ def stage_replay_inputs(journal_path,destination):
     base=journal_path.resolve(strict=True)
     assets=[]
     for index,(entry,subdirectory) in enumerate(entries,1):
-        filename=entry.get('file')
-        digest=entry.get('sha256')
-        if not isinstance(filename,str) or not isinstance(digest,str) or not re.fullmatch(r'[0-9a-f]{64}',digest):
-            raise ValueError('В журнале нет пути или контрольной суммы исходного файла.')
-        cached=(base/filename).resolve(strict=True)
-        if not cached.is_relative_to(base) or not cached.is_file() or file_digest(cached)!=digest:
-            raise ValueError('Контрольная сумма исходного файла не совпала.')
-        suffix=cached.suffix.lower()
-        if suffix not in (('.grb',) if subdirectory=='models' else tuple(INPUT_EXTENSIONS.values())):
-            raise ValueError('В журнале неподдерживаемый формат исходного файла.')
-        assets.append((cached,Path(subdirectory)/f'{index}{suffix}',entry['sha256']))
+        suffixes=('.grb',) if subdirectory=='models' else INPUT_EXTENSIONS.values()
+        cached=_checked_source_file(base,entry,suffixes)
+        assets.append((cached,Path(subdirectory)/f'{index}{cached.suffix.lower()}',entry['sha256']))
     destination.mkdir(parents=True,exist_ok=False)
     (destination/'output').mkdir()
     copied=[]

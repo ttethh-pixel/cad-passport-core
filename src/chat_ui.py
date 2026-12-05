@@ -608,7 +608,7 @@ class Transcript(tk.Frame):
         bar.pack(fill='x',pady=(5,2))
         caption=tk.Label(panel,anchor='w',font=('Segoe UI',9))
         return dict(progress_panel=panel,answer=status,text=None,plan=plan,plan_title=title,stages={},
-                    progress=bar,progress_text=caption,progress_mode=None,stage_retry={},passport_link=None)
+                    progress=bar,progress_text=caption,progress_mode=None,passport_link=None)
 
     def toggle_pinned_plan(self):
         row=self.pinned_progress
@@ -719,8 +719,8 @@ class Transcript(tk.Frame):
             answer=Card(frame,outline=None);answer.fill_key='bg'
             answer.pack(anchor='w',fill='x',padx=(0,24))
             dialogue=tk.Frame(answer.inner);dialogue.pack(fill='x')
-            retry=ttk.Button(answer.inner,text='Повторить задание',command=lambda k=task.id:self.retry(k))
-            retry_hints={'Повторить задание':'Запустить задание заново',
+            retry=ttk.Button(answer.inner,text='Восстановить запрос',command=lambda k=task.id:self.retry(k))
+            retry_hints={'Восстановить запрос':'Вернуть исходный текст и вложения в поле ввода',
                          'Продолжить в документе':'Сверить журнал и продолжить в исходном документе',
                          'Проверить документ':'Проверить модель в T-FLEX',
                          'Открыть отчёт повтора':'Открыть папку попытки',
@@ -758,7 +758,7 @@ class Transcript(tk.Frame):
                 caption='Открыть отчёт повтора' if task.replay_report else 'Выбрать пакет заново'
             else:
                 caption=('Продолжить в документе' if task.can_resume_build() else
-                         'Проверить документ' if task.cad_write_started else 'Повторить задание')
+                         'Проверить документ' if task.cad_write_started else 'Восстановить запрос')
             retry.configure(text=caption,
                             state='disabled' if busy else 'normal')
             if not retry.winfo_manager():retry.pack(anchor='w',pady=(8,0),before=row['footer'])
@@ -924,10 +924,8 @@ class Transcript(tk.Frame):
         bar_state=task.progress()
         spinner=('◴' if task.waiting_since is not None else '◴◷◶◵'[int(time.monotonic()*6)%4]
                  if any(stage[2]=='active' for stage in stages) else '')
-        retry_phase=(task.failed_phase if task.failure and not task.cad_write_started
-                     and not task.can_resume_build() else None)
         passport_id=task.metrics.get('drawing_id') or task.metrics.get('drafting_id')
-        appearance=(p,stages,bar_state,spinner,retry_phase,busy,passport_id)
+        appearance=(p,stages,bar_state,spinner,busy,passport_id)
         if row.get('plan_appearance')==appearance:return
         row['plan_appearance']=appearance
         for index,(key,label,state,duration) in enumerate(stages,1):
@@ -953,18 +951,6 @@ class Transcript(tk.Frame):
             timer.configure(text=duration,fg=p['muted'],bg=p['surface'])
             if key=='passport':
                 self.update_passport_link(row,task,stage,title,state=='done')
-            retry=row['stage_retry'].get(key)
-            if key==retry_phase:
-                if retry is None:
-                    retry=ttk.Button(stage,text='Повторить этап',style='Surface.TButton',
-                                     command=lambda k=task.id,phase=key:self.retry(k,phase))
-                    with_hint(retry,'Перезапустить этот этап')
-                    self.bind_wheel(retry)
-                    row['stage_retry'][key]=retry
-                retry.configure(state='disabled' if busy else 'normal')
-                if not retry.winfo_manager():retry.pack(side='right',padx=(0,6),after=timer)
-            elif retry and retry.winfo_manager():
-                retry.pack_forget()
         mode,maximum,value,caption=bar_state
         bar=row['progress']
         if mode!=row['progress_mode']:

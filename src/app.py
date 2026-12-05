@@ -11,7 +11,7 @@ import tkinter as tk
 from tkinter import ttk, filedialog, messagebox, scrolledtext
 from pathlib import Path
 from PIL import ImageGrab
-from task_journal import TaskJournal, document_file, file_digest, summarize
+from task_journal import TaskJournal, cached_user_attachments, document_file, file_digest, summarize
 from journal_ui import show_journals
 from replay_drawing import DrawingReplayError, run_drawing_replay
 from replay_model import ModelReplayScope, load_model_replay
@@ -603,7 +603,8 @@ class App(tk.Tk):
     def toggle_task_details(self,key):
         self.chat.toggle_details(self.tasks[key])
 
-    def retry_task(self,key,phase=None):
+    def retry_task(self,key):
+        if self.busy or self.closing:return
         task=self.tasks[key]
         if task.replay:
             if task.replay_report:
@@ -618,8 +619,21 @@ class App(tk.Tk):
         elif task.cad_write_started:
             self.check_geometry()
         else:
+            attachments=task.attachments.get(None,())
+            journal=self.task_journals.get(key)
+            if attachments and journal:
+                try:
+                    attachments=cached_user_attachments(journal.path,len(attachments))
+                except (OSError,ValueError) as error:
+                    self.status.set('Повтор ждёт исходные вложения. '+str(error))
+                    return
+            elif attachments and any(not path.is_file() for path in attachments):
+                self.status.set('Исходное вложение недоступно. Добавьте его заново.')
+                return
             self.entry.delete('1.0','end')
             self.entry.insert('1.0',task.prompt)
+            self.images=list(attachments)
+            self.update_attachments()
             self.entry.focus_set()
 
     def continue_construction(self,task):
