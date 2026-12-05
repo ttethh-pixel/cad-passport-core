@@ -578,6 +578,39 @@ class Tests(unittest.TestCase):
         self.assertEqual(len(questions),1)
         self.assertEqual(m.mcp.calls[-1]['arguments'],{'id':'create_document','args':{},'operation_id':'task-document'})
         m.close()
+    def test_recovers_only_the_journaled_empty_new_document(self):
+        from unittest.mock import patch
+        previous={'document_id':'previous','revision':3}
+        created={'document_id':'new','revision':0,'path':''}
+        operation_id='create-once'
+        for change in ('none','new_revision','changed_contents','different_uuid','wrong_instance','blocked'):
+            with self.subTest(change=change):
+                m=BoundMcp({'tflex_pid':'42'},lambda *x:None,target=Target(),factory=FakeMcp)
+                m.document=previous
+                receipt={'id':'create_document','operation_id':operation_id,'status':'committed_unverified',
+                         'instance_id':m.application_id,'args':{},'document_after':created}
+                context={'status':'succeeded','instance_id':m.application_id,'document':created,
+                         'operations':[],'profiles':[],'nodes':[],'paths':[]}
+                proof={'status':'succeeded','context':context,'operation':receipt}
+                if change=='new_revision':context['document']={**created,'revision':1}
+                if change=='changed_contents':context['operations']=[{'ref':{'id':12}}]
+                if change=='different_uuid':receipt['operation_id']='some-other-call'
+                if change=='wrong_instance':receipt['instance_id']='another-process'
+                if change=='blocked':proof['mutation_unblocked']=False
+                original={'isError':True,'structuredContent':{'status':'committed_unverified'}}
+                with patch.object(m,'call',return_value=original) as create, \
+                     patch.object(m,'audit_transport',return_value={'structuredContent':proof}) as reconcile:
+                    result=m.create_task_document(operation_id)
+                    create.assert_called_once()
+                    reconcile.assert_called_once_with('tflex_operation_reconcile',{'operation_id':operation_id})
+                if change=='none':
+                    self.assertTrue(payload(result)['recovered_document_creation'])
+                    self.assertEqual(m.document,created)
+                else:
+                    self.assertIs(result,original)
+                    self.assertEqual(m.document,previous)
+                m.close()
+
     def test_codex_cad_approval_requires_current_turn_and_explicit_consent(self):
         from codex_session import CodexSession
         prompts=[];responses=[]

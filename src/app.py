@@ -1158,6 +1158,8 @@ class App(tk.Tk):
         if not document or document!=self.mcp.document:
             raise RuntimeError('MCP не подтвердил закрепление новой 3D-детали. Проверьте журнал изменений.')
         self.task_document_id=document['document_id']
+        if data.get('recovered_document_creation'):
+            technical={**technical,'recovered_from_journal':True,'original_status':data.get('original_status')}
         publish('stage_completed',operation_id=operation_id,text=label,success=True,technical=technical)
 
     @staticmethod

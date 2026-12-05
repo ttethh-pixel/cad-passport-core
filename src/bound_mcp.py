@@ -11,6 +11,7 @@ import tomllib
 import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from queue import Empty
 
 
 def codex_mcp_config():
@@ -216,8 +217,51 @@ class BoundMcp:
                 self.tools.append(execution)
 
     def create_task_document(self,operation_id):
-        return self.call('tools/call',{'name':'tflex_run','arguments':{
-            'id':'create_document','args':{},'operation_id':operation_id}},new_task_document=True)
+        args={'id':'create_document','args':{},'operation_id':operation_id}
+        with self.lock:
+            previous_id=(self.document or {}).get('document_id')
+            try:
+                result=self.call('tools/call',{'name':'tflex_run','arguments':args},new_task_document=True)
+            except (Empty,TimeoutError):
+                result={'isError':True,'structuredContent':{'status':'outcome_unknown','error':{
+                    'code':'DOCUMENT_CREATE_TIMEOUT',
+                    'message':'Ответ на создание детали не получен. Сверьте операцию '+operation_id+' в журнале.',
+                }}}
+            data=result.get('structuredContent') or {}
+            if data.get('status') not in ('running','outcome_unknown','committed_unverified'):
+                return result
+            try:
+                proof=payload(self.audit_transport('tflex_operation_reconcile',{'operation_id':operation_id}))
+            except (RuntimeError,TimeoutError,Empty):
+                return result
+            if not isinstance(proof,dict):
+                return result
+            receipt=proof.get('operation')
+            context=proof.get('context')
+            if not isinstance(receipt,dict) or not isinstance(context,dict):
+                return result
+            after=receipt.get('document_after')
+            document=context.get('document')
+            if not isinstance(after,dict) or not isinstance(document,dict):
+                return result
+            document_id=document.get('document_id')
+            if (proof.get('status')!='succeeded' or proof.get('mutation_unblocked') is False
+                    or receipt.get('operation_id')!=operation_id or receipt.get('id')!='create_document'
+                    or receipt.get('args')!={} or receipt.get('instance_id')!=self.application_id
+                    or receipt.get('status') not in ('succeeded','committed_unverified')
+                    or (data.get('request_hash') and data['request_hash']!=receipt.get('request_hash'))
+                    or context.get('status')!='succeeded' or context.get('instance_id')!=self.application_id
+                    or not document_id or document_id==previous_id or after.get('document_id')!=document_id
+                    or type(document.get('revision')) is not int or document['revision']!=after.get('revision')
+                    or document.get('path')!='' or after.get('path')!=''
+                    or any(context.get(key)!=[] for key in ('operations','profiles','nodes','paths'))):
+                return result
+            self.document=document
+            confirmation={'status':'succeeded','document':document,'context':context,
+                          'recovered_document_creation':True,'operation_id':operation_id,
+                          'original_status':data['status']}
+            return {'structuredContent':confirmation,'content':[{'type':'text','text':
+                    json.dumps(confirmation,ensure_ascii=False)}]}
 
     def feature_report_problems(self,drawing_ids):
         document=self.document or {}
