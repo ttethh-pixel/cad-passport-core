@@ -13,6 +13,8 @@ import time
 import urllib.request
 import urllib.error
 from copy import deepcopy
+from datetime import timezone
+from email.utils import parsedate_to_datetime
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -434,11 +436,22 @@ class ProviderRequestCancelled(RuntimeError):
 def provider_retry_delay(error, retry):
     if retry>=2:return None
     if isinstance(error,urllib.error.HTTPError):
-        if error.code not in (429,502,503,504):return None
+        if error.code not in (408,429,500,502,503,504):return None
         hint=error.headers.get('Retry-After','').strip() if error.headers else ''
         if not hint:return 1 << retry
-        if not hint.isascii() or not hint.isdecimal() or len(hint)>2 or int(hint)>10:return None
-        return int(hint)
+        if hint.isascii() and hint.isdecimal():
+            digits=hint.lstrip('0') or '0'
+            if len(digits)>2:return None
+            delay=int(digits)
+        else:
+            try:
+                deadline=parsedate_to_datetime(hint)
+                if deadline.tzinfo is None:
+                    deadline=deadline.replace(tzinfo=timezone.utc)
+                delay=max(0,deadline.timestamp()-time.time())
+            except (ValueError,TypeError,OverflowError,OSError):
+                return None
+        return delay if delay<=10 else None
     if isinstance(error,urllib.error.URLError):
         error=error.reason
     if isinstance(error,(ProviderStreamInterrupted,TimeoutError,ConnectionResetError,
@@ -566,10 +579,12 @@ class ApiAgent:
                         error.close()
                     raise ProviderRequestCancelled() from error
                 delay=provider_retry_delay(error,retry)
-                if delay is None:
-                    raise
                 if isinstance(error,urllib.error.HTTPError):
                     error.close()
+                if delay is None:
+                    raise
+                self.emit(event('provider_retry',item_id=item_id,delay_s=delay,
+                                http_status=error.code if isinstance(error,urllib.error.HTTPError) else None))
             except (ValueError,ProviderRequestCancelled):
                 self.emit(event('message_superseded',item_id=item_id))
                 raise
@@ -2502,7 +2517,7 @@ def provider_choices(data, *, error_event=False):
         error = data.get('error') or data
         codes = {str(error[key]).strip().lower() for key in ('status','code','type')
                  if error.get(key) is not None} if isinstance(error,dict) else set()
-        transient = {'429','500','502','503','504','timeout','rate_limit','rate_limit_error','rate_limit_exceeded',
+        transient = {'408','429','500','502','503','504','timeout','rate_limit','rate_limit_error','rate_limit_exceeded',
                      'server_error','internal_server_error','overloaded_error','service_unavailable'}
         if codes & transient or not any(codes):
             raise ProviderStreamInterrupted('Провайдер прервал ответ. Вызовы инструментов из этого ответа не выполнены.')

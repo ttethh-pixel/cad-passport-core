@@ -209,6 +209,28 @@ class ApiProfileTests(unittest.TestCase):
         cancelled.wait.assert_called_once_with(2)
         self.assertEqual(provider.call_count, 2)
 
+    def test_retry_after_http_dates_are_bounded_and_respect_provider_status(self):
+        from email.utils import formatdate
+        from backend import provider_retry_delay
+
+        now=1_800_000_000
+        samples=[
+            (503,formatdate(now+2,usegmt=True),0,2),
+            (429,formatdate(now-3,usegmt=True),0,0),
+            (429,formatdate(now+45,usegmt=True),0,None),
+            (429,'00002',0,2),
+            (429,'not a date',0,None),
+            (503,'2',2,None),
+            (401,'2',0,None),
+            (500,'',1,2),
+            (408,'',0,1),
+        ]
+        with patch('backend.time.time',return_value=now):
+            for status,hint,retry,expected in samples:
+                with self.subTest(status=status,hint=hint,retry=retry):
+                    error=HTTPError('https://example.com/v1',status,'Test',{'Retry-After':hint},None)
+                    self.assertEqual(provider_retry_delay(error,retry),expected)
+
     def test_remote_and_known_local_families(self):
         profiles = (
             ('https://provider.example/v1', 'qwen3.5:9b', False),
