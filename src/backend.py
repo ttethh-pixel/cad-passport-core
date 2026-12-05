@@ -344,7 +344,8 @@ class ApiAgent:
             delay = 0
             try:
                 with urllib.request.urlopen(request, timeout=180) as response:
-                    message, usage = api_response(response,self.emit,item_id)
+                    message, usage = api_response(response,self.emit,item_id,
+                                                  preserve_reasoning=is_flash_next(self.settings['model']))
                     completed = True
             except (urllib.error.URLError,ProviderStreamInterrupted,TimeoutError,ConnectionResetError,
                     http.client.IncompleteRead,http.client.RemoteDisconnected) as error:
@@ -1046,7 +1047,20 @@ def rejected_completion(reason):
     return ValueError(f'Ответ API остановлен сервером. Причина — {cause}. Инструменты из ответа не выполнены.')
 
 
-def api_response(response, emit, item_id):
+def provider_reasoning(message):
+    for field in ('reasoning_content','reasoning'):
+        value = message.get(field)
+        if isinstance(value,str) and value:
+            return field,value
+    return None,''
+
+
+def require_flash_answer(content, calls, finish_reason):
+    if (finish_reason=='tool_calls' and not calls) or (not calls and not content):
+        raise ProviderStreamInterrupted('Ответ API завершился без сообщения или полного вызова инструмента.')
+
+
+def api_response(response, emit, item_id, *, preserve_reasoning=False):
     from progress import event
     if 'text/event-stream' not in response.headers.get('Content-Type',''):
         data=json.load(response)
@@ -1056,10 +1070,16 @@ def api_response(response, emit, item_id):
         choice=choices[0]
         if choice.get('finish_reason') in ('length','content_filter'):
             raise rejected_completion(choice['finish_reason'])
-        return choice['message'],data.get('usage')
+        message = choice['message']
+        if preserve_reasoning:
+            require_flash_answer(message.get('content'),message.get('tool_calls'),choice.get('finish_reason'))
+        return message,data.get('usage')
     content=[];calls={};usage=None
+    reasoning=[]
+    reasoning_field = None
     finished = False
     rejected_reason = None
+    finish_reason = None
     choice_index = None
     for line in response:
         line=line.decode('utf-8').strip()
@@ -1076,9 +1096,16 @@ def api_response(response, emit, item_id):
                 raise ValueError('API вернул неожидаемое число вариантов ответа. Вызовы инструментов не выполнены.')
             choice_index=index
             reason = choice.get('finish_reason')
+            if reason:
+                finish_reason = reason
             finished |= reason in ('stop', 'tool_calls')
             if reason in ('length','content_filter'):rejected_reason=reason
             delta=choice.get('delta',{})
+            if preserve_reasoning:
+                field,value = provider_reasoning(delta)
+                if field:
+                    reasoning_field = reasoning_field or field
+                    reasoning.append(value)
             if delta.get('content'):
                 content.append(delta['content']);emit(event('message_delta',item_id=item_id,text=delta['content']))
             for tool in delta.get('tool_calls') or ():
@@ -1093,5 +1120,9 @@ def api_response(response, emit, item_id):
         raise ProviderStreamInterrupted('Ответ API оборвался. Вызовы инструментов из этого ответа не выполнены.')
     message={'role':'assistant','content':''.join(content) or None}
     if calls:message['tool_calls']=[calls[k] for k in sorted(calls)]
+    if preserve_reasoning:
+        require_flash_answer(message['content'],calls,finish_reason)
+        if reasoning_field:
+            message[reasoning_field] = ''.join(reasoning)
     return message,usage
 

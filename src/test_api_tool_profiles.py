@@ -59,6 +59,49 @@ class ApiProfileTests(unittest.TestCase):
             'model': 'Qwen/Qwen3.8-Flash-Next', 'url': 'https://example.com/v1',
         }))
 
+    def test_flash_tool_turn_preserves_provider_reasoning_only_in_next_wire_request(self):
+        for field in ('reasoning_content','reasoning'):
+            with self.subTest(field=field):
+                mcp = Mock(tools=[{'name':'tflex_get_context','inputSchema':{'type':'object'},
+                                   'annotations':{'readOnlyHint':True}}],
+                           application_id='fixture',mode_instructions='')
+                mcp.call.return_value = {'structuredContent':{'status':'succeeded'}}
+                emit, log = Mock(),Mock()
+                agent = ApiAgent({'model':'Qwen/Qwen3.8-Flash-Next-FP8','url':'https://example.com/v1'},
+                                 Mock(),log,mcp=mcp,emit=emit)
+                calls = [
+                    {'delta':{field:'internal ', 'tool_calls':None}},
+                    {'delta':{field:'continuity'}},
+                    {'delta':{'tool_calls':[{'index':0,'id':'ctx','function':{
+                        'name':'tflex_get_context','arguments':'{}'}}]},'finish_reason':'tool_calls'},
+                ]
+                data = ''.join('data: '+json.dumps({'choices':[chunk]})+'\n\n' for chunk in calls)
+                first = io.BytesIO((data+'data: [DONE]\n\n').encode())
+                first.headers = {'Content-Type':'text/event-stream'}
+                with patch('backend.urllib.request.urlopen',side_effect=[
+                        first,reply({'role':'assistant','content':'Готово'})
+                ]) as provider:
+                    agent.run('Проверь контекст',[],threading.Event())
+                sent = json.loads(provider.call_args_list[1].args[0].data)['messages']
+                self.assertEqual(sent[-2][field],'internal continuity')
+                self.assertEqual(sent[-2]['tool_calls'][0]['id'],'ctx')
+                self.assertEqual(sent[-1]['tool_call_id'],'ctx')
+                self.assertNotIn('internal continuity',repr(emit.call_args_list))
+                self.assertNotIn('internal continuity',repr(log.call_args_list))
+                mcp.call.assert_called_once()
+
+    def test_flash_reasoning_only_completion_retries_without_cad(self):
+        agent = ApiAgent({'model':'Shokin','url':'https://example.com/v1'},Mock(),Mock())
+        cancellation = Mock()
+        cancellation.is_set.return_value = False
+        cancellation.wait.return_value = False
+        first = reply({'role':'assistant','content':None,'reasoning_content':'only reasoning'})
+        with patch('backend.urllib.request.urlopen',side_effect=[
+                first,reply({'role':'assistant','content':'Готово'})]) as provider:
+            self.assertEqual(agent.request_completion([],[],cancellation)[1]['content'],'Готово')
+        self.assertEqual(provider.call_args_list[0].args[0].data,provider.call_args_list[1].args[0].data)
+        cancellation.wait.assert_called_once_with(1)
+
     def test_transient_http_failure_retries_only_provider_request(self):
         agent = ApiAgent({'model': 'Shokin', 'url': 'https://example.com/v1'}, Mock(), Mock())
         cancelled = Mock()
