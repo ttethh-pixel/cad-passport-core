@@ -677,6 +677,30 @@ function steppedOutside(top,view,plan){
   return {width,diameter,center,radius};
 }
 
+function blindBoreTraces(view,plan){
+  if(!plan.min||!plan.max)return [];
+  const center=plan.min.map((value,i)=>(value+plan.max[i])/2);
+  const sectionY=plan.creation?.additional_section?.through_model_point_mm?.[1]??center[1];
+  const traces=[];
+  for(const bore of plan.modelFeatures?.bores??[]){
+    const [stage]=bore.stages??[];
+    if(bore.kind!=='blind_at_sampled_end'||bore.stages?.length!==1||
+       stage.void_below!==false||stage.void_above!==true||!close(bore.center_mm[1],sectionY))continue;
+    const x=center[0]-bore.center_mm[0],radius=stage.diameter_mm/2;
+    const [low,high]=stage.z_mm.map(z=>z-center[2]);
+    const floor=uniqueLine(view,[x,low],2*radius,0);
+    const wall=side=>distinct(view.lines,line=>line.axis===1&&line.outlineId&&
+      close(line.mid[0],x+side*radius)&&close(range(line,1)[0],low)&&range(line,1)[1]<=high+0.001);
+    const left=wall(-1),right=wall(1);
+    if(!floor?.outlineId||!left||!right)continue;
+    const full=distinct([left,right],line=>close(range(line,1)[1],high));
+    if(!full)continue;
+    traces.push({view:view.name,kind:'blind_bore_section_trace',diameter_mm:stage.diameter_mm,
+      depth_mm:high-low,outline_ids:[floor.outlineId,left.outlineId,right.outlineId],full});
+  }
+  return traces;
+}
+
 function interruptedCounterbore(candidate,primary,second,plan,bores,slots){
   if(candidate.view!==primary.name||candidate.profile_axis!=='y'||candidate.missing!=='roof_or_opening'||
      !bores.length)return null;
@@ -959,7 +983,17 @@ function genericAnnotations(top,primary,second,plan,baseView){
       candidate.missing==='roof_or_opening'&&at(candidate.floor_interval_mm,bore.floor_interval_mm)&&
       close(candidate.floor_level_mm,bore.floor_level_mm)&&close(candidate.wall_end_level_mm,bore.wall_end_level_mm)&&
       bore.outline_ids.every(id=>id&&candidate.outline_ids.includes(id))));
+  const blindTraces=blindBoreTraces(second,plan);
   unresolvedContours=unresolvedContours.filter(candidate=>{
+    const blind=distinct(blindTraces,trace=>candidate.view===trace.view&&candidate.missing==='opposite_wall'&&
+      candidate.outline_ids.length>=2&&candidate.outline_ids.every(id=>trace.outline_ids.includes(id)));
+    if(blind){
+      addLine(second,blind.full,Math.sign(blind.full.end[1]-blind.full.start[1])*-15);
+      const {full,...trace}=blind;
+      if(!contourFeatures.some(item=>item.kind===trace.kind&&item.outline_ids.join()===trace.outline_ids.join()))
+        contourFeatures.push(trace);
+      return false;
+    }
     const intersection=interruptedCounterbore(candidate,primary,second,plan,boreDepths,channels[1].features);
     if(intersection)contourFeatures.push(intersection);
     return !intersection;
@@ -1026,7 +1060,14 @@ function genericAnnotations(top,primary,second,plan,baseView){
         section_heights_mm:confirmedHeights,...(location&&{step_from_start_mm:fromEnd}),...(thickness&&{floor_thickness_mm:bottom})});
     }else omissions.push('Ступенчатый канал: разрез не подтвердил пол, обе высоты и контур ступени');
   }
-  if(unresolvedContours.length||channels.some(channel=>channel.needsMeasurement&&!channel.unresolved.length))
+  if(unresolvedContours.length){
+    const bySection=[['А–А',primary.name],['Б–Б',second.name]].flatMap(([label,name])=>{
+      const count=unresolvedContours.filter(item=>item.view===name).length;
+      return count?[label+': '+count]:[];
+    });
+    omissions.push('Неполные контуры требуют отдельного обмера ('+bySection.join(', ')+')');
+  }
+  if(channels.some(channel=>channel.needsMeasurement&&!channel.unresolved.length))
     omissions.push('Прямоугольные контуры на разрезах требуют отдельного обмера');
   const radii=[];
   const stepped=steppedOutside(top,second,plan);

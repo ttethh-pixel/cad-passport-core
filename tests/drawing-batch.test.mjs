@@ -321,6 +321,32 @@ test('split sides form a closed channel and outside lips identify an open slot',
   assert.ok(result.steps.some(s=>s.args.section_linear?.length_mm===8&&s.args.view==='base-view'));
   assert.ok(result.steps.some(s=>s.args.section_linear?.length_mm===6&&s.args.view==='base-view'));
 });
+test('partial section walls of a measured blind bore are not an extra rectangular cavity',()=>{
+  const drawing=structuredClone(sheet);
+  drawing.views[2].contours=[
+    edge([-20,-20],[20,-20]),edge([20,-20],[20,20]),edge([20,20],[-20,20]),edge([-20,20],[-20,-20]),
+    {...edge([-5,-15],[5,-15]),outline_id:'bore-floor'},
+    {...edge([-5,-15],[-5,10]),outline_id:'bore-full-wall'},
+    {...edge([5,-15],[5,-12]),outline_id:'bore-clipped-wall'},
+  ];
+  const stage={diameter_mm:10,z_mm:[5,30],depth_mm:25,void_below:false,void_above:true};
+  const bore={kind:'blind_at_sampled_end',center_mm:[0,0],stages:[stage]};
+  const plan={...prepareDrawingBatch(measure),min:[-20,-15,0],max:[20,15,40],modelFeatures:{bores:[bore]}};
+  const unresolved=result=>result.unresolvedContours.some(c=>c.outline_ids.includes('bore-floor'));
+  const verified=compileDrawingAnnotations(drawing,plan);
+  assert.equal(unresolved(verified),false);
+  assert.ok(verified.steps.some(step=>step.args.section_linear?.length_mm===25));
+  assert.deepEqual(verified.contourFeatures.find(feature=>feature.kind==='blind_bore_section_trace').outline_ids,
+    ['bore-floor','bore-full-wall','bore-clipped-wall']);
+
+  assert.equal(unresolved(compileDrawingAnnotations(drawing,{
+    ...plan,modelFeatures:{bores:[{...bore,stages:[{...stage,void_below:true}]}]},
+  })),true);
+  assert.equal(unresolved(compileDrawingAnnotations(drawing,{
+    ...plan,modelFeatures:{bores:[{...bore,center_mm:[0,7]}]},
+  })),true);
+});
+
 test('a turn away from a candidate mouth identifies an opposing solid step',()=>{
   const drawing=structuredClone(sheet);
   const lines=drawing.views[1].contours=[

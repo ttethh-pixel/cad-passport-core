@@ -871,7 +871,7 @@ async function planModelDrawing({document_id,expected_revision,sheet_format='A3'
   }
   const {plan,view_scale}=prepared;
   let steps=[{id:'create_flange_drawing',args:plan.creation}];
-  let omissions=[];
+  let omissions=[],unresolved_contours=[];
   if(phase==='dimensions'){
     const layout=await post({action:'inspect_flange_dimension_layout',include_contours:true});
     if(layout.document_id!==document_id||layout.revision_read_end!==expected_revision)
@@ -882,9 +882,11 @@ async function planModelDrawing({document_id,expected_revision,sheet_format='A3'
     if(!compiled?.steps.length)throw Error('DRAWING_ANNOTATION_SUPPORTS_NOT_VERIFIED');
     steps=placeDrawingAnnotations(compiled.steps,layout,plan.creation).steps;
     omissions=compiled.omissions??[];
+    unresolved_contours=compiled.unresolvedContours??[];
   }
   for(const step of steps)validateOperation(step.id,step.args);
-  return {status:'succeeded',applicable:true,document_id,revision:expected_revision,steps,view_scale,omissions};
+  return {status:'succeeded',applicable:true,document_id,revision:expected_revision,steps,view_scale,omissions,
+    ...(unresolved_contours.length&&{unresolved_contours})};
 }
 
 let mutationQueue=Promise.resolve();
