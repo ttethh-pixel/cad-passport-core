@@ -332,19 +332,20 @@ internal static class DrawingOcr
 
         string folder = Path.Combine(Path.GetTempPath(), "tflex-ocr-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(folder);
-        string file = Path.Combine(folder, "tile.png");
         try
         {
-            var regions = new List<object>();
             int grid = tiled ? 3 : 1;
-            for (int row = 0; row < grid; row++)
-            for (int col = 0; col < grid; col++)
+            int width = image.Width, height = image.Height;
+            var regions = new object[grid * grid];
+            Action<int> readRegion = index =>
             {
-                int x = (int)Math.Floor(Math.Max(0, col - .24) * image.Width / grid);
-                int y = (int)Math.Floor(Math.Max(0, row - .24) * image.Height / grid);
-                int w = (int)Math.Ceiling(Math.Min(grid, col + 1.24) * image.Width / grid) - x;
-                int h = (int)Math.Ceiling(Math.Min(grid, row + 1.24) * image.Height / grid) - y;
-                if (w <= 0 || h <= 0) continue;
+                int row = index / grid, col = index % grid;
+                string file = Path.Combine(folder, "tile-" + index + ".png");
+                int x = (int)Math.Floor(Math.Max(0, col - .24) * width / grid);
+                int y = (int)Math.Floor(Math.Max(0, row - .24) * height / grid);
+                int w = (int)Math.Ceiling(Math.Min(grid, col + 1.24) * width / grid) - x;
+                int h = (int)Math.Ceiling(Math.Min(grid, row + 1.24) * height / grid) - y;
+                if (w <= 0 || h <= 0) return;
                 double scale = Math.Min(digits ? 5 : focused ? 4 : tiled ? 2.5 : 1, (windows == null ? 2600 : (double)OcrEngine.MaxImageDimension) / Math.Max(w, h));
                 int pw = Math.Max(1, (int)Math.Floor(w * scale)), ph = Math.Max(1, (int)Math.Floor(h * scale));
                 var words = new List<object>();
@@ -357,7 +358,9 @@ internal static class DrawingOcr
                         graphics.InterpolationMode = InterpolationMode.HighQualityBicubic;
                         if (tiled || focused) attributes.SetColorMatrix(new ColorMatrix { Matrix00 = 1.6f, Matrix11 = 1.6f,
                             Matrix22 = 1.6f, Matrix40 = -.35f, Matrix41 = -.35f, Matrix42 = -.35f });
-                        graphics.DrawImage(image, new Rectangle(0, 0, pw, ph), x, y, w, h, GraphicsUnit.Pixel, attributes);
+                        // GDI+ access to the source bitmap stays serial. Encoding and OCR use each tile's own resources.
+                        lock (image)
+                            graphics.DrawImage(image, new Rectangle(0, 0, pw, ph), x, y, w, h, GraphicsUnit.Pixel, attributes);
                     }
                     foreach (int angle in !digits && (tiled || focused) ? new[] { 0, 90, 270 } : new[] { 0 })
                     {
@@ -378,13 +381,33 @@ internal static class DrawingOcr
                         }
                     }
                 }
-                regions.Add(new { id = "r" + row + "-" + col, box = new[] { x, y, w, h }, words });
+                regions[index] = new { id = "r" + row + "-" + col, box = new[] { x, y, w, h }, words };
+            };
+            if (tiled && windows == null && Environment.ProcessorCount > 1)
+            {
+                try
+                {
+                    Parallel.For(0, regions.Length,
+                        new ParallelOptions { MaxDegreeOfParallelism = Math.Min(Environment.ProcessorCount, 3) },
+                        readRegion);
+                }
+                catch (AggregateException failure)
+                {
+                    throw failure.Flatten().InnerExceptions[0];
+                }
             }
-            return new { width = image.Width, height = image.Height, language, engine = requested, regions };
+            else
+            {
+                for (int index = 0; index < regions.Length; index++)
+                    readRegion(index);
+            }
+            return new { width, height, language, engine = requested,
+                regions = regions.Where(region => region != null).ToArray() };
         }
         finally
         {
-            if (File.Exists(file)) File.Delete(file);
+            foreach (string file in Directory.EnumerateFiles(folder, "tile-*.png"))
+                File.Delete(file);
             Directory.Delete(folder);
         }
     }
