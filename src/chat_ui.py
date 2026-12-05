@@ -95,6 +95,11 @@ class AttachmentPreview(ttk.Frame):
             widget.bind('<FocusOut>',self.schedule_hide,add='+')
         self.apply_palette(palette)
 
+    def destroy(self):
+        super().destroy()
+        for widget in (self.thumbnail,*self.controls):
+            widget.photo=None
+
     def control_position(self,index):
         width,height=ATTACHMENT_SIZE
         size=self.control_size
@@ -225,6 +230,9 @@ def button_icon(master,symbol,color):
     elif symbol in ('−','+'):
         line((3,8),(13,8))
         if symbol=='+':line((8,3),(8,13))
+    elif symbol=='↑':
+        line((4,7),(8,3),(12,7))
+        line((8,3),(8,13))
     elif symbol=='✓':
         line((3,8),(6,11),(13,4))
     else:
@@ -234,17 +242,30 @@ def button_icon(master,symbol,color):
 
 
 class RoundButton(tk.Canvas):
-    def __init__(self,parent,text,command,primary=False,color=None,*,hint=None,**kwargs):
+    def __init__(self,parent,text,command,primary=False,color=None,*,hint=None,width=None,backdrop='bg',**kwargs):
         self.text=text;self.command=command;self.primary=primary;self.state=kwargs.pop('state','normal')
         self.color=color
-        self.fill_key='surface'
-        super().__init__(parent,height=34,width=max(65,len(text)*8+26),highlightthickness=0,takefocus=True,**kwargs)
+        self.fill_key='surface';self.backdrop=backdrop
+        super().__init__(parent,height=34,width=width or max(65,len(text)*8+26),highlightthickness=0,takefocus=True,**kwargs)
         self.label_font=font.Font(root=self,family='Segoe UI',size=10)
-        self.icons={}
+        self.icons={};self.hovered=False;self.focused=False
         self.palette=PALETTES['dark'];self.bind('<Configure>',lambda e:self.paint())
+        for sequence,flag,value in (('<Enter>','hovered',True),('<Leave>','hovered',False),
+                                    ('<FocusIn>','focused',True),('<FocusOut>','focused',False)):
+            self.bind(sequence,lambda e,k=flag,v=value:self.set_visual_state(k,v),add='+')
         self.bind('<Button-1>',lambda e:self.invoke());self.bind('<Return>',lambda e:self.invoke())
         self.bind('<space>',lambda e:self.invoke());self.paint()
         if hint:with_hint(self,hint)
+    def destroy(self):
+        super().destroy()
+        self.icons.clear()
+        self.round_image=None
+        self.label_font=None
+
+    def set_visual_state(self,flag,value):
+        setattr(self,flag,value)
+        self.paint()
+
     def invoke(self):
         if self.state!='disabled':self.command()
     def configure(self,cnf=None,**kw):
@@ -255,18 +276,21 @@ class RoundButton(tk.Canvas):
     config=configure
     def cget(self,key):return self.text if key=='text' else super().cget(key)
     def paint(self):
-        p=self.palette;self.delete('label');super().configure(bg=p['bg'])
+        p=self.palette;self.delete('label');super().configure(bg=p[self.backdrop])
         width,height=self.winfo_width(),self.winfo_height()
         fill=p['accent'] if self.primary else p[self.fill_key]
-        draw_round_background(self,width,height,17,fill,p['border'],p['bg'])
+        interactive=self.state!='disabled'
+        if interactive and self.hovered and not self.primary:fill=p['hover']
+        outline=p['focus'] if interactive and (self.focused or self.hovered) else p['border']
+        draw_round_background(self,width,height,17,fill,outline,p[self.backdrop])
         fg=p['muted'] if self.state=='disabled' else p['accent_fg'] if self.primary else p.get(self.color,p['fg'])
         text=self.text
         center=width/2
         symbol,_,label=text.partition(' ')
-        if symbol in ('◐','📌','×','−','+'):
+        if symbol in ('◐','📌','×','−','+','⚙','⏏','↻','↑'):
             label_width=self.label_font.measure(label)
             x=center-(label_width+6)/2 if label else center
-            if symbol=='📌':
+            if symbol in ('📌','⚙','⏏','↻'):
                 self.create_text(x,height/2-1,text=symbol,fill=fg,font=('Segoe UI Symbol',11),tags='label')
             else:
                 key=(symbol,fg)
@@ -274,7 +298,15 @@ class RoundButton(tk.Canvas):
                 self.create_image(x,height/2,image=self.icons[key],tags='label')
             center+=11
             text=label
-        if text:self.create_text(center,height/2-1,text=text,fill=fg,font=self.label_font,tags='label')
+        if text:
+            budget=max(0,2*min(center,width-center)-12)
+            if self.label_font.measure(text)>budget:
+                limit=budget-self.label_font.measure('…')
+                end=len(text)
+                while end and self.label_font.measure(text[:end])>limit:
+                    end-=1
+                text=text[:end].rstrip()+'…' if limit>=0 else ''
+            self.create_text(center,height/2-1,text=text,fill=fg,font=self.label_font,tags='label')
 
 class Card(tk.Canvas):
     def __init__(self,parent,*,padding=(12,10),outline='border',radius=13,**kw):
@@ -292,6 +324,11 @@ class Card(tk.Canvas):
         if self.outline:
             draw_round_background(self,width,height,self.radius,p[self.fill_key],p[self.outline],p['bg'])
         self.configure(bg=p['bg']);self.inner.configure(bg=p[self.fill_key])
+
+    def destroy(self):
+        super().destroy()
+        self.round_image=None
+
 
 class MessageText(tk.Text):
     def __init__(self,parent,transcript,*,height=None):
@@ -377,6 +414,8 @@ class MessageText(tk.Text):
 
 
 class Transcript(tk.Frame):
+    SCROLLBAR_WIDTH=13
+
     def __init__(self,parent,details,retry,clarify,setup_paste,approve,passport,open_attachment,choose_document,save_model):
         super().__init__(parent)
         self.palette=PALETTES['dark']
@@ -402,8 +441,15 @@ class Transcript(tk.Frame):
         self.pinned_id=None
         self.pinned_card=None
         self.pinned_progress=None
+        self.pinned_plan_expanded=False
         self.clipboard_icons={}
         self.bind_wheel(self)
+
+    def destroy(self):
+        super().destroy()
+        self.clipboard_icons.clear()
+        self.message_font=None
+        self.stage_font=None
 
     def bind_wheel(self,widget):
         widget.bind('<MouseWheel>',self.wheel)
@@ -415,6 +461,11 @@ class Transcript(tk.Frame):
 
     def update_scrollbar(self,first,last):
         self.scroll.set(first,last)
+        overflowing=float(first)>0 or float(last)<1
+        if overflowing and not self.scroll.winfo_manager():
+            self.scroll.place(relx=1,relheight=1,width=self.SCROLLBAR_WIDTH,anchor='ne')
+        elif not overflowing and self.scroll.winfo_manager():
+            self.scroll.place_forget()
         self.refresh_fade()
 
     def refresh_fade(self,_event=None):
@@ -511,11 +562,16 @@ class Transcript(tk.Frame):
             self.pinned_card.destroy()
         self.pinned_id=key
         self.pinned_card=self.pinned_progress=None
+        self.pinned_plan_expanded=False
         if key is not None:
-            card=self.pinned_card=Card(self,radius=26)
+            card=self.pinned_card=Card(self,padding=(8,6),radius=15)
             card.palette=self.palette
             card.pack(fill='x',padx=(12,24),pady=(0,5),before=self.viewport)
-            self.pinned_progress=self.create_progress(card.inner)
+            row=self.pinned_progress=self.create_progress(card.inner)
+            row['toggle']=ttk.Button(row['progress_panel'],style='ProgressToggle.TButton',
+                                     command=self.toggle_pinned_plan)
+            row['toggle'].pack(fill='x',before=row['answer'])
+            self.bind_wheel(row['toggle'])
             self.style_progress(self.pinned_progress,self.palette)
             self.bind_wheel(card)
 
@@ -533,8 +589,32 @@ class Transcript(tk.Frame):
         return dict(progress_panel=panel,answer=status,text=None,plan=plan,plan_title=title,stages={},
                     progress=bar,progress_text=caption,progress_mode=None,stage_retry={},passport_link=None)
 
+    def toggle_pinned_plan(self):
+        row=self.pinned_progress
+        if row is None or 'last_render' not in row:return
+        self.pinned_plan_expanded=not self.pinned_plan_expanded
+        self.render_progress(row,*row['last_render'])
+
     def render_progress(self,row,task,busy):
         text=task.render(include_plan=False,include_reply=False,include_prompt=False).strip()
+        if toggle:=row.get('toggle'):
+            row['last_render']=(task,busy)
+            stages=list(task.stage_rows())
+            done=sum(state=='done' for _,_,state,_ in stages)
+            current=next((label for _,label,state,_ in stages if state in ('active','failed')),None)
+            headline,_,text=text.partition('\n')
+            label=f'{headline} · {done}/{len(stages)}'
+            if current:label+=f' · {current}'
+            toggle.configure(text=label+('  ▴' if self.pinned_plan_expanded else '  ▾'))
+            show_details=bool(text) and (self.pinned_plan_expanded or task.warning)
+            if show_details and not row['answer'].winfo_manager():
+                row['answer'].pack(fill='x',after=toggle)
+            elif not show_details:
+                row['answer'].pack_forget()
+            if self.pinned_plan_expanded and not row['plan'].winfo_manager():
+                row['plan'].pack(fill='x',pady=(6,2),before=row['progress'])
+            elif not self.pinned_plan_expanded:
+                row['plan'].pack_forget()
         if row['text']!=text:row['answer'].replace(text);row['text']=text
         self.update_plan(row,task,busy)
 
@@ -576,15 +656,35 @@ class Transcript(tk.Frame):
             self.update_attachment_previews(card,attachments)
 
     def update_attachment_previews(self,card,attachments):
-        if hasattr(card,'attachment_previews'):card.attachment_previews.destroy()
+        if hasattr(card,'attachment_previews'):
+            card.attachment_previews.destroy()
+            card.attachment_link.destroy()
         if not attachments:return
+        link=card.attachment_link=ttk.Label(card.inner,text=f'[картинок: {len(attachments)}]',
+                                           style='AttachmentLink.TLabel',takefocus=True,cursor='hand2')
+        def open_images(event):
+            if len(attachments)==1:
+                self.open_attachment(attachments[0])
+            else:
+                menu=tk.Menu(link,tearoff=False)
+                for i,path in enumerate(attachments,1):
+                    menu.add_command(label=f'{i}. {path.name}',
+                                     command=lambda selected=path:self.open_attachment(selected))
+                try:menu.tk_popup(link.winfo_rootx(),link.winfo_rooty()+link.winfo_height())
+                finally:menu.grab_release()
+            return 'break'
+        for sequence in ('<Button-1>','<Return>','<space>'):
+            link.bind(sequence,open_images)
+        with_hint(link,'Открыть вложения')
+        link.pack(anchor='w',pady=(4,0))
+        self.bind_wheel(link)
         panel=card.attachment_previews=ttk.Frame(card.inner,style='Attachment.TFrame')
         for path in attachments:
             AttachmentPreview(panel,path,lambda selected=path:self.open_attachment(selected),
                               self.palette,backdrop=card.fill_key)
         panel.bind('<Configure>',lambda e:layout_attachments(panel,e.width))
         layout_attachments(panel,card.winfo_reqwidth()-2*card.padding[0])
-        panel.pack(fill='x',pady=(6,0))
+        panel.pack(fill='x',pady=(4,0))
         self.bind_wheel(panel)
 
     def update_task(self,task,busy=False,approval=None):
@@ -714,13 +814,16 @@ class Transcript(tk.Frame):
         if task.waiting_since is None:
             if form is not None:form.pack_forget()
             return
-        if form is not None and form.document_mode!=task.needs_document:
+        mode='layout' if task.layout_choices else 'document' if task.needs_document else 'answer'
+        if form is not None and form.mode!=mode:
             form.destroy()
             form=None
         if form is None:
             form=ttk.Frame(row['dialogue'])
-            form.document_mode=task.needs_document
-            if task.needs_document:
+            form.mode=mode
+            if mode=='layout':
+                self.create_layout_choice(form,task)
+            elif task.needs_document:
                 form.select_button=with_hint(ttk.Button(form,text='Выбрать документ',
                                                         command=lambda:self.choose_document(task.id)),
                                              'Закрепить открытый документ за заданием')
@@ -750,6 +853,37 @@ class Transcript(tk.Frame):
             form.pack(fill='x',padx=(0,24),pady=(0,8),
                       **({'after':question[0]} if question else {}))
             form.winfo_children()[0].focus_set()
+
+    def create_layout_choice(self,form,task):
+        choices={option['label']:option for option in task.layout_choices}
+        selected=ttk.Combobox(form,state='readonly',values=tuple(choices),width=16)
+        selected.current(0)
+        selected.pack(anchor='w')
+        with_hint(selected,'Формат листа и масштаб видов')
+        sheet=tk.Canvas(form,height=136,highlightthickness=0)
+        sheet.pack(fill='x',pady=4)
+
+        def redraw(event=None):
+            palette=self.palette
+            option=choices[selected.get()]
+            width=210 if option['sheet_format']=='A4' else 420
+            scale=min(max(1,sheet.winfo_width()-10)/width,126/297)
+            x0=(sheet.winfo_width()-width*scale)/2
+            y0=5
+            sheet.delete('all')
+            sheet.configure(bg=palette['bg'])
+            sheet.create_rectangle(x0,y0,x0+width*scale,y0+297*scale,
+                                   fill=palette['surface'],outline=palette['muted'])
+            for number,(x,y) in enumerate(option['positions'],1):
+                cx,cy=x0+x*scale,y0+(297-y)*scale
+                sheet.create_oval(cx-7,cy-7,cx+7,cy+7,fill=palette['accent'],outline='')
+                sheet.create_text(cx,cy,text=str(number),fill=palette['accent_fg'],font=('Segoe UI',7,'bold'))
+
+        sheet.bind('<Configure>',redraw)
+        selected.bind('<<ComboboxSelected>>',redraw)
+        form.layout_redraw=redraw
+        ttk.Button(form,text='Применить',command=lambda:self.clarify(task.id,selected.get())).pack(side='left')
+        ttk.Button(form,text='Отмена',command=lambda:self.clarify(task.id,'Отменить построение')).pack(side='left',padx=6)
 
     def update_plan(self,row,task,busy):
         p=self.palette
@@ -952,6 +1086,9 @@ class Transcript(tk.Frame):
             row['link'].configure(bg=palette['bg'],fg=palette['muted'])
             self.style_progress(row,palette)
             self.style_details(row,palette)
+            form=row['clarification']
+            if form is not None and hasattr(form,'layout_redraw'):
+                form.layout_redraw()
             if row['passport_preview'] is not None:
                 row['passport_text'].configure(bg=palette['input'],fg=palette['fg'],selectbackground=palette['focus'])
 
@@ -1063,11 +1200,13 @@ def apply_theme(root,name):
     style.configure('.',background=p['bg'],foreground=p['fg'],font=('Segoe UI',10))
     style.configure('ChatSurface.TFrame',background=p['surface'])
     style.configure('ChatSurface.TLabel',background=p['surface'],foreground=p['fg'])
+    style.configure('ComposerHint.TLabel',background=p['input'],foreground=p['muted'],font=('Segoe UI',11))
     style.configure('Tooltip.TLabel',background=p['bg'],foreground=p['fg'],font=('Segoe UI',9),padding=(6,3))
     for widget,backdrop in (('Copy.TButton','surface'),('Plain.Copy.TButton','bg')):
         style.configure(widget,background=p[backdrop],borderwidth=0,padding=2,relief='flat')
     style.configure('TCombobox',fieldbackground=p['surface'],background=p['bg'],foreground=p['fg'],
                     arrowcolor=p['fg'],padding=(8,3,5,5),selectbackground=p['pressed'],selectforeground=p['fg'])
+    style.configure('Surface.TCombobox',background=p['surface'])
     style.map('TCombobox',fieldbackground=[('readonly',p['surface'])],foreground=[('readonly',p['fg'])],
               selectbackground=[('readonly',p['surface'])],selectforeground=[('readonly',p['fg'])])
     for widget in ('TEntry','TCombobox','TButton','TCheckbutton','Save.TButton'):
@@ -1080,7 +1219,9 @@ def apply_theme(root,name):
         style.configure(widget,background=p['bg'],foreground=p['fg'],padding=(10,4,10,6))
         style.map(widget,foreground=[('disabled',p['muted']),('!disabled',p['fg'])])
     style.configure('Surface.TButton',background=p['surface'])
+    style.configure('ProgressToggle.TButton',background=p['surface'],foreground=p['fg'],anchor='w',padding=(2,1))
     style.configure('Attachment.TFrame',background=p['user'])
+    style.configure('AttachmentLink.TLabel',background=p['user'],foreground=p['fg'],font=('Segoe UI',9,'underline'))
     style.configure('TCheckbutton',indicatorbackground=p['input'],indicatorforeground=p['fg'],indicatorcolor=p['input'])
     style.map('TCheckbutton',indicatorbackground=[('selected',p['pressed']),('!selected',p['input'])],
               indicatorcolor=[('selected',p['focus']),('!selected',p['input'])])

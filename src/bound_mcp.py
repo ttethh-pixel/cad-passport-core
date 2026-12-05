@@ -201,11 +201,15 @@ class BoundMcp:
             data=checked(self.audit_transport('tflex_list_documents',{}))
             self.documents=data.get('documents',[]);return self.documents
     def read_selection(self, *, timeout=None):
-        options = {} if timeout is None else {'timeout': timeout}
-        if not self.lock.acquire(timeout=-1 if timeout is None else 0):
+        deadline=None if timeout is None else time.monotonic()+timeout
+        if not self.lock.acquire(timeout=-1 if timeout is None else min(timeout,.5)):
             raise TimeoutError('Мост занят чтением документа.')
         try:
             self.check_alive()
+            remaining=None if deadline is None else deadline-time.monotonic()
+            if remaining is not None and remaining<=0:
+                raise TimeoutError('Время чтения выделения истекло.')
+            options={} if remaining is None else {'timeout':remaining}
             try:
                 return checked(self.audit_transport('tflex_read_selection', {}, **options))
             except Empty as exc:

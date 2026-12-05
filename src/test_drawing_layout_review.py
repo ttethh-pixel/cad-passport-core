@@ -8,7 +8,7 @@ from app import App
 from backend import ApiAgent
 from drawing_layout_review import (AXIAL_SHEET_PLAN, LAYOUT_TOOL, assess_layout, describe_layout,
                                    AXIAL_SHEET_TOOLS, MODEL_SHEET_TOOLS, issue_axial_bushing_sheet, issue_model_sheet, requested_axial_bushing,
-                                   requested_model_drawing, reflow_new_sheet)
+                                   drawing_preview_options, model_drawing_request, requested_model_drawing, reflow_new_sheet)
 from progress import Task, event
 
 
@@ -23,6 +23,40 @@ CLEAN={'status':'succeeded', 'document_id':'model', 'page_name':'Лист', 'rev
 
 
 class DrawingLayoutReviewTests(TestCase):
+    def test_preview_options_are_read_only_and_revision_bound(self):
+        spec,preview=model_drawing_request('С неё сделай чертёж на листе А4 в масштабе 1:2, покажи компоновку')
+        self.assertEqual(spec,{'sheet_format':'A4','view_scale':.5})
+        self.assertTrue(preview)
+        result={'applicable':True,**DOCUMENT,'view_scale':.5,'steps':[{'id':'create_flange_drawing',
+             'args':{'end_position_mm':[140,90],'section_position_mm':[65,90],
+                     'additional_section':{'position_mm':[140,220]}}}]}
+        invoke=Mock(return_value=result)
+        options=drawing_preview_options(DOCUMENT,spec,invoke)
+        self.assertEqual([option['label'] for option in options],['A4 · 1:2'])
+        invoke.assert_called_once_with('tflex_plan_model_drawing',{
+            'document_id':'model','expected_revision':8,'sheet_format':'A4','view_scale':.5,'phase':'views',
+        })
+        invoke.return_value={**result,'revision':7}
+        with self.assertRaisesRegex(RuntimeError,'ревизии'):
+            drawing_preview_options(DOCUMENT,spec,invoke)
+
+    def test_preview_rechecks_model_after_user_wait_before_write(self):
+        task=Task('Сделай чертёж по модели с предпросмотром')
+        for mode in ('MCP','Codemode'):
+            with self.subTest(mode=mode):
+                transport=Mock(document=DOCUMENT, tools=[{'name':name} for name in MODEL_SHEET_TOOLS])
+                transport.list_documents.return_value=[{**DOCUMENT,'revision':9}]
+                app=SimpleNamespace(mcp=transport,cancelled=threading.Event(),
+                                    settings={'mcp_mode':mode},wait_task_answer=Mock(return_value='A4 · 1:1'),
+                                    same_document_revision=App.same_document_revision,
+                                    try_drawing_batch=Mock())
+                with patch('app.drawing_preview_options',return_value=[{'label':'A4 · 1:1','sheet_format':'A4','view_scale':1}]), \
+                     patch('app.issue_model_sheet') as stepwise:
+                    with self.assertRaisesRegex(RuntimeError,'изменилась'):
+                        App.run_drawing_preview(app,task,DOCUMENT,{},Mock(),{},None)
+                app.try_drawing_batch.assert_not_called()
+                stepwise.assert_not_called()
+
     def test_flags_actual_sheet_violations_separately(self):
         layout=deepcopy(CLEAN)
         layout['views'][0]['frame_placement']='candidate_outside'

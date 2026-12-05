@@ -8,26 +8,66 @@ from bound_mcp import checked
 LAYOUT_TOOL = 'tflex_inspect_flange_dimension_layout'
 
 
+_DRAWING_ACTION = r'(?:сделай|создай|построй|выпусти)'
+_DRAWING_SOURCE = r'(?:по\s+(?:(?:(?:открытой|этой|активной|текущей)\s+)?модели|ней|нему)|с\s+не[её])'
+_DRAWING = r'черт[её]ж'
 _MODEL_DRAWING = re.compile(
-    r'\s*(?:сделай|создай|построй)\s+черт[её]ж\s+по\s+(?:открытой\s+)?модели'
+    rf'\s*(?:{_DRAWING_ACTION}\s+{_DRAWING}\s+{_DRAWING_SOURCE}|'
+    rf'{_DRAWING_ACTION}\s+{_DRAWING_SOURCE}\s+{_DRAWING}|{_DRAWING_SOURCE}\s+{_DRAWING_ACTION}\s+{_DRAWING})'
     r'(?:\s+на\s+(?:листе\s+)?[аa]([34]))?'
-    r'(?:\s+в\s+масштабе\s+(1\s*:\s*[12]|2\s*:\s*1))?[.!]?\s*', re.I,
+    r'(?:\s+в\s+масштабе\s+(1\s*:\s*[12]|2\s*:\s*1))?[.!?]?\s*', re.I,
 )
+_LAYOUT_PREVIEW = re.compile(r'[.,; ]+(?:с предпросмотром|покажи (?:мне )?компоновку)[.!? ]*$', re.I)
+
+
+def model_drawing_request(prompt):
+    preview=_LAYOUT_PREVIEW.search(prompt)
+    match=_MODEL_DRAWING.fullmatch(prompt[:preview.start()] if preview else prompt)
+    if not match:
+        return None, False
+    sheet,scale=match.groups()
+    options={'sheet_format':'A'+sheet} if sheet else {}
+    if scale:
+        numerator,denominator=map(int,scale.split(':'))
+        options['view_scale']=numerator/denominator
+    return options, bool(preview)
 
 
 def requested_model_drawing(prompt):
-    match = _MODEL_DRAWING.fullmatch(prompt)
-    if match is None:
-        return None
-    sheet, scale = match.groups()
-    options = {'sheet_format': 'A'+sheet} if sheet else {}
-    if scale:
-        numerator, denominator = map(int, scale.split(':'))
-        options['view_scale'] = numerator/denominator
-    return options
+    options,preview=model_drawing_request(prompt)
+    return None if preview else options
 
 
 MODEL_SHEET_PLAN = 'tflex_plan_model_drawing'
+SCALE_LABELS={.5:'1:2',1:'1:1',2:'2:1'}
+
+
+def drawing_preview_options(source, options, invoke):
+    results=[]
+    for scale in ((options['view_scale'],) if 'view_scale' in options else (1,.5,2)):
+        for sheet in ((options['sheet_format'],) if 'sheet_format' in options else ('A4','A3')):
+            request={'document_id':source['document_id'],'expected_revision':source['revision'],
+                     'sheet_format':sheet,'view_scale':scale,'phase':'views'}
+            plan=invoke(MODEL_SHEET_PLAN,request)
+            if plan.get('applicable') is not True:
+                continue
+            steps=plan.get('steps') or []
+            if ((plan.get('document_id'),plan.get('revision'),plan.get('view_scale'))
+                    != (source['document_id'],source['revision'],scale)
+                    or [step.get('id') for step in steps]!=['create_flange_drawing']):
+                raise RuntimeError('Мост не подтвердил компоновку для исходной ревизии модели.')
+            args=steps[0]['args']
+            positions=[args.get('end_position_mm'),args.get('section_position_mm'),
+                       (args.get('additional_section') or {}).get('position_mm')]
+            if any(not isinstance(point,list) or len(point)!=2 or
+                   not all(type(value) in (int,float) and math.isfinite(value) for value in point)
+                   for point in positions):
+                raise RuntimeError('Мост вернул неполные позиции видов для предпросмотра.')
+            results.append({'label':f'{sheet} · {SCALE_LABELS[scale]}','sheet_format':sheet,
+                            'view_scale':scale,'positions':positions})
+    return results
+
+
 MODEL_SHEET_TOOLS = {MODEL_SHEET_PLAN, LAYOUT_TOOL, 'tflex_open_drawing_view', 'tflex_run'}
 
 

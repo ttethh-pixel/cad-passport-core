@@ -25,6 +25,11 @@ const checkTypes={
     diameter_mm:{type:'number',exclusiveMinimum:0},axial_span_mm:tuple(number,2),tolerance_mm:tolerance,
     void_below:{type:'boolean'},void_above:{type:'boolean'},
   },['axis','center_uv_mm','diameter_mm','axial_span_mm','void_below','void_above']),
+  bore_count:object({
+    axis:{type:'string',enum:['X','Y','Z']},diameter_mm:{type:'number',exclusiveMinimum:0},
+    axial_span_mm:tuple(number,2),count:{type:'integer',minimum:1},tolerance_mm:tolerance,
+    void_below:{type:'boolean'},void_above:{type:'boolean'},
+  },['axis','diameter_mm','axial_span_mm','count','void_below','void_above']),
   thread_z:object({
     center_xy_mm:tuple(number,2),z_span_mm:tuple(number,2),
     diameter_mm:{type:'number',exclusiveMinimum:0},pitch_mm:{type:'number',exclusiveMinimum:0},
@@ -76,7 +81,8 @@ function parseChecks(features) {
       if (!raw||Object.keys(raw).length!==2||!own(checkTypes,raw.kind)||!own(raw,'expected'))
         throw Error('Unknown feature check');
       const expected=validateValue(checkTypes[raw.kind],raw.expected);
-      const span=isBoreCheck(raw.kind)?boreExpectation({kind:raw.kind,expected}).span:expected.z_span_mm;
+      const span=isBoreCheck(raw.kind)?boreExpectation({kind:raw.kind,expected}).span:
+        expected.axial_span_mm??expected.z_span_mm;
       if (expected.min_mm?.some((n,i)=>n>expected.max_mm[i])||span&&span[0]>=span[1])
         throw Error('Check bounds must be ordered');
       if (raw.kind==='rectangular_channel'&&expected.min_mm.some((n,i)=>n>=expected.max_mm[i]))
@@ -147,9 +153,37 @@ function compareChannel(kind,expected,faces,tolerance) {
   return {kind,status:'matched',match_counts,wall_refs};
 }
 
+function compareBoreCount(expected,faces,tolerance){
+  const axis='XYZ'.indexOf(expected.axis);
+  const transverse=transverseAxes(axis);
+  const centers=[];
+  let unverified=0;
+  for(const face of faces){
+    if(!near(face.cylinder_diameter_mm,expected.diameter_mm,tolerance))continue;
+    if(validNumbers(face.cylinder_axis,3)&&Math.abs(face.cylinder_axis[axis])<=.999999)continue;
+    if(validNumbers(face.min_mm,3)&&validNumbers(face.max_mm,3)&&
+       !same([face.min_mm[axis],face.max_mm[axis]],expected.axial_span_mm,tolerance))continue;
+    if(!validNumbers(face.cylinder_axis,3)||!validNumbers(face.cylinder_axis_origin_mm,3)||
+       (face.bore_axial_axis??'Z')!==expected.axis||
+       !validNumbers(face.bore_axial_span_mm,2)||
+       typeof face.bore_axis_void_below!=='boolean'||typeof face.bore_axis_void_above!=='boolean'){
+      unverified++;
+      continue;
+    }
+    if(!same(face.bore_axial_span_mm,expected.axial_span_mm,tolerance)||
+       face.bore_axis_void_below!==expected.void_below||face.bore_axis_void_above!==expected.void_above)continue;
+    const center=transverse.map(i=>face.cylinder_axis_origin_mm[i]);
+    if(!centers.some(other=>same(center,other,tolerance)))centers.push(center);
+  }
+  return {kind:'bore_count',status:unverified||!faces.length?'unverified':
+    centers.length===expected.count?'matched':centers.length<expected.count?'missing':'unexpected',
+    match_count:centers.length,unverified_cylinders:unverified,centers_uv_mm:centers};
+}
+
 function compare({kind,expected},measurement,faces,threads,target) {
   const tolerance=expected.tolerance_mm??.01;
   if(kind==='thread_z')return compareThread(expected,threads,target,tolerance);
+  if(kind==='bore_count')return compareBoreCount(expected,faces,tolerance);
   if(kind==='rectangular_channel')return compareChannel(kind,expected,faces,tolerance);
   const bounds=row=>row.bounds_valid!==false&&same(row.min_mm,expected.min_mm,tolerance)&&same(row.max_mm,expected.max_mm,tolerance);
   if (kind==='bounds') return {kind,status:measurement.valid&&bounds(measurement)?'matched':'missing'};
@@ -394,6 +428,8 @@ export async function verifyModelFeatures(args,{readContext,measure,listFaces,li
   if (drawing_id!==undefined||passport_revision!==undefined) {
     if (required_features!==undefined||typeof drawing_id!=='string'||!Number.isInteger(passport_revision)||passport_revision<2)
       throw Error('Provide a saved drawing passport ID and revision, or text requirements.');
+    if([...checksById.values()].some(checks=>checks.some(row=>row.kind==='bore_count')))
+      throw Error('MODEL_CHECK_PASSPORT_REQUIRES_INDIVIDUAL_BORE_CHECKS');
     const record=await readPassport(drawing_id);
     if (record.revision!==passport_revision) throw Error('MODEL_CHECK_PASSPORT_REVISION_CHANGED');
     const items=record.body.passport.source_requirements??[];
@@ -445,7 +481,7 @@ export async function verifyModelFeatures(args,{readContext,measure,listFaces,li
   let faces=[];
   if (target&&allChecks.some(row=>!['bounds','thread_z'].includes(row.kind))) {
     const result=await listFaces(target[0].ref,allChecks.some(({kind,expected})=>
-      isBoreCheck(kind)||kind==='countersink_z'||(kind==='face'&&expected.cylinder_axis!==undefined)),
+      isBoreCheck(kind)||kind==='bore_count'||kind==='countersink_z'||(kind==='face'&&expected.cylinder_axis!==undefined)),
       allChecks.some(row=>row.kind==='rectangular_channel'||
         (row.kind==='face'&&row.expected.void_axis!==undefined)));
     if (result.status!=='succeeded'||!Array.isArray(result.faces)) throw Error('MODEL_CHECK_FACES_UNAVAILABLE');

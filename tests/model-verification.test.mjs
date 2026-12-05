@@ -38,6 +38,32 @@ test('checks each offset hole with its own center, diameter, depth and exits, an
   assert.deepEqual(result.features.map(row=>row.checks[0].ref?.face_index),[undefined,0,1,2]);
 });
 
+test('counts ordinary bores by unique center and fails on unverified cylinders',async()=>{
+  const features=[{feature_id:'holes',checks:[{kind:'bore_count',expected:{
+    axis:'Z',diameter_mm:6,axial_span_mm:[0,10],void_below:true,void_above:true,count:2,
+  }}]}];
+  const ordinary={...doc,expected_revision:4,required_features:[{feature_id:'holes',source:'2 × Ø6 насквозь'}],features};
+  const first=bore(-10,6,[0,10],true,0);
+  const second=bore(10,6,[0,10],true,2);
+  const split={...first,ref:{...first.ref,face_index:1}};
+  const run=faces=>verifyModelFeatures(ordinary,{...fixture,
+    listFaces:async(_target,needBore,needChannel)=>{
+      assert.equal(needBore,true);
+      assert.equal(needChannel,false);
+      return {status:'succeeded',faces};
+    },
+  });
+  const ok=await run([first,split,second,bore(3,8,[0,10],true,3)]);
+  assert.equal(ok.all_checks_passed,true);
+  assert.deepEqual(ok.features[0].checks[0].centers_uv_mm,[[-10,0],[10,0]]);
+  assert.equal((await run([first,split])).all_checks_passed,false);
+  assert.equal((await run([first,second,bore(0,6,[0,10],true,3)])).all_checks_passed,false);
+  const uncertain=await run([first,second,{...bore(0,6,[0,10],true,3),bore_axial_span_mm:undefined}]);
+  assert.equal(uncertain.features[0].checks[0].status,'unverified');
+  await assert.rejects(verifyModelFeatures({...ordinary,drawing_id:'drawing',passport_revision:2,
+    required_features:undefined},fixture),/MODEL_CHECK_PASSPORT_REQUIRES_INDIVIDUAL_BORE_CHECKS/);
+});
+
 test('circular stock needs both overall bounds and the axial cylindrical wall',async()=>{
   const bounds={min_mm:[-25,-25,0],max_mm:[25,25,24]};
   const sizeCheck={kind:'bounds',expected:bounds};

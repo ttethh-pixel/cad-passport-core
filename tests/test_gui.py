@@ -76,13 +76,120 @@ class GuiTests(unittest.TestCase):
         self.assertFalse(self.ui.preview.winfo_manager())
         controls=self.ui.review_check.master.pack_slaves()
         self.assertEqual([control.cget('text') for control in (controls[0],controls[-1])],
-                         ['+ Вложение','Отправить'])
+                         ['+','↑'])
         self.assertIs(controls[1],self.ui.review_check)
         self.assertEqual(self.ui.review_check.get(),'Авто')
-        self.assertIs(controls[2],self.ui.approval_selector)
+        self.assertFalse(self.ui.quick_settings.winfo_manager())
+        self.ui.settings_button.invoke();self.ui.update()
+        self.assertTrue(self.ui.approval_selector.winfo_ismapped())
         self.assertEqual(self.ui.approval_selector.get(),'Разрешить все')
         header=self.ui.body.winfo_children()[0]
         self.assertIn('ИИ-ассистент',[w.cget('text') for w in header.winfo_children()])
+
+    def test_quick_settings_and_pinned_plan_at_minimum_width(self):
+        self.ui.geometry('355x420')
+        self.ui.update()
+        self.ui.settings_button.invoke()
+        self.ui.update()
+        self.assertTrue(self.ui.connection_button.winfo_ismapped())
+        self.assertTrue(self.ui.release_button.winfo_ismapped())
+        self.assertEqual(self.ui.release_button.cget('text'),'⏏')
+        self.ui.connection_button.invoke()
+        self.ui.update()
+        self.assertTrue(self.ui.settings_back.winfo_ismapped())
+        self.ui.dismiss_chat_panel()
+        self.ui.update()
+        self.assertFalse(self.ui.quick_settings.winfo_manager())
+        self.assertTrue(self.ui.chat_page.winfo_ismapped())
+
+        task=Task('Создай куб')
+        self.ui.tasks[task.id]=task
+        self.ui.active_task=task.id
+        self.ui.settings_button.invoke()
+        self.ui.set_busy(True)
+        self.ui.chat.pin_task(task)
+        self.ui.chat.update_task(task,True)
+        self.ui.update()
+        pinned=self.ui.chat.pinned_progress
+        self.assertFalse(self.ui.quick_settings.winfo_manager())
+        self.assertFalse(self.ui.composer.winfo_manager())
+        self.assertFalse(pinned['plan'].winfo_manager())
+        pinned['toggle'].invoke()
+        self.ui.update()
+        self.assertTrue(pinned['plan'].winfo_ismapped())
+        self.assertLess(self.ui.chat.pinned_card.winfo_y(),self.ui.chat.viewport.winfo_y())
+        pinned['toggle'].invoke()
+        self.assertFalse(pinned['plan'].winfo_manager())
+        self.ui.active_task=None
+        self.ui.set_busy(False)
+
+    def test_document_caption_uses_selection_and_draft_kind_without_binding(self):
+        model={'document_id':'model','revision':4,'title':'Кронштейн','has_model':True,'has_drawing':False}
+        sheet={'document_id':'sheet','revision':3,'title':'Лист','has_model':False,'has_drawing':True}
+        transport=Mock(document=None)
+        self.ui.mcp=transport
+        self.ui.context_preview=(transport,[model,sheet],{'document':sheet,'items':[{'kind':'drawing_view'}],'total':1})
+        self.ui.entry.insert('1.0','Сдвинь выделенный вид')
+        self.ui.update_chat_context()
+        self.assertEqual(self.ui.document_button.cget('text'),'Лист · вид')
+        self.ui.entry.delete('1.0','end')
+        self.ui.entry.insert('1.0','Сделай чертёж по модели')
+        self.ui.update_chat_context()
+        self.assertEqual(self.ui.document_button.cget('text'),'Кронштейн · ревизия 4')
+        self.assertIsNone(transport.document)
+        transport.bind_document.assert_not_called()
+
+    def test_layout_preview_choice_resumes_same_card(self):
+        task=Task('Сделай чертёж по модели с предпросмотром')
+        self.ui.tasks[task.id]=task
+        self.ui.active_task=task.id
+        self.ui.clarification_answers=module.queue.Queue()
+        task.accept(event('message_completed',item_id='sheet-preview',text='Выберите формат'))
+        task.accept(event('clarification_requested',item_id='sheet-preview',layout_choices=[
+            {'label':'A4 · 1:2','sheet_format':'A4','view_scale':.5,
+             'positions':[[140,90],[65,90],[140,220]]},
+        ]))
+        self.ui.set_busy(True)
+        self.ui.poll()
+        self.ui.update()
+        row=self.ui.chat.rows[task.id]
+        form=row['clarification']
+        self.assertFalse(self.ui.composer.winfo_manager())
+        self.assertEqual(task.state,'Жду ответа')
+        self.assertFalse(self.ui.submit_clarification(task.id,'другой формат'))
+        next(widget for widget in form.winfo_children()
+             if isinstance(widget,module.ttk.Button) and widget.cget('text')=='Применить').invoke()
+        self.assertIs(self.ui.chat.rows[task.id],row)
+        self.assertEqual(self.ui.clarification_answers.get_nowait(),'A4 · 1:2')
+        self.assertFalse(form.winfo_manager())
+        self.assertEqual(task.dialogue_messages()[-1][1:],('user','A4 · 1:2'))
+        self.ui.active_task=None
+        self.ui.set_busy(False)
+
+    def test_side_by_side_uses_monitor_area_and_restores_only_its_placement(self):
+        from window_layout import Placement, SideBySide, split_work_area
+        self.assertEqual(split_work_area((-1200,0,0,800)),((-1200,0,-355,800),(-355,0,0,800)))
+        self.assertIsNone(split_work_area((0,0,980,800)))
+        layout=SideBySide.__new__(SideBySide)
+        layout.user=Mock()
+        layout.user.IsIconic.return_value=False
+        layout.user.IsZoomed.return_value=False
+        layout.target=Mock(pid=421)
+        layout.owner=Mock(return_value=(421,12))
+        layout.cad_thread=12
+        layout.cad=1
+        layout.original=Placement()
+        layout.applied=(0,0,100,100)
+        layout.rect=Mock(return_value=(1,0,101,100))
+        layout._restore(False)
+        layout.user.SetWindowPlacement.assert_not_called()
+        layout.target=Mock(pid=421)
+        layout.cad_thread=12
+        layout.cad=1
+        layout.original=Placement()
+        layout.applied=layout.rect.return_value
+        layout._restore(False)
+        layout.user.SetWindowPlacement.assert_called_once()
 
     def test_draft_tiles_wrap_and_only_hovered_cross_removes_its_item(self):
         images=[Path(self.temp.name)/f'{i}.png' for i in range(5)]
@@ -163,7 +270,13 @@ class GuiTests(unittest.TestCase):
                 self.assertEqual(task.prompt,'Построй модель')
                 row=self.ui.chat.rows[task.id]
                 panel=row['usercard'].attachment_previews
-                self.assertEqual(row['usercard'].inner.pack_slaves(),[row['user'],panel])
+                link=row['usercard'].attachment_link
+                self.assertEqual(row['usercard'].inner.pack_slaves(),[row['user'],link,panel])
+                self.assertEqual(link.cget('text'),f'[картинок: {len(paths)}]')
+                if len(paths)==1:
+                    with patch.object(module.os,'startfile') as opened:
+                        link.event_generate('<Button-1>')
+                        opened.assert_called_once_with(paths[0])
                 thumbnails=panel.winfo_children()
                 self.assertEqual(len(thumbnails),len(paths))
                 self.assertTrue(all(tile.thumbnail.photo for tile in thumbnails))
@@ -200,6 +313,8 @@ class GuiTests(unittest.TestCase):
         self.ui.poll()
         self.ui.update()
         row=self.ui.chat.rows[task.id]
+        self.ui.chat.pinned_progress['toggle'].invoke()
+        self.ui.update()
         link=self.ui.chat.pinned_progress['passport_link']
         link.event_generate('<Button-1>')
         self.wait_for(lambda:row['passport_preview'] is not None)
@@ -427,6 +542,7 @@ class GuiTests(unittest.TestCase):
         self.assertFalse(chat.fade.visible)
 
     def test_codex_selector_selection_blends_with_readonly_field(self):
+        self.ui.settings_button.invoke();self.ui.update()
         selector=self.ui.selector
         selector.focus_force()
         with patch.object(self.ui,'background'):
@@ -918,7 +1034,8 @@ class GuiTests(unittest.TestCase):
                     self.ui.send()
                     self.wait_for(lambda:not self.ui.busy)
                     task=self.ui.tasks[self.ui.active_task]
-                    transport.read_selection.assert_called_once_with(timeout=.75)
+                    captured=[call for call in transport.read_selection.call_args_list if call.kwargs.get('timeout')==.75]
+                    self.assertEqual(captured,[unittest.mock.call(timeout=.75)])
                     transport.bind_document.assert_called_once_with('active')
                     self.assertLess(transport.method_calls.index(unittest.mock.call.read_selection(timeout=.75)),
                                     transport.method_calls.index(unittest.mock.call.list_documents()))

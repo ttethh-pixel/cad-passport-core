@@ -6,7 +6,7 @@ import uuid
 from dataclasses import dataclass, field
 
 from recovery import GEOMETRY_UNAVAILABLE_CODE, cad_reports_missing_geometry, recovery
-from drawing_layout_review import requested_axial_bushing
+from drawing_layout_review import model_drawing_request, requested_axial_bushing
 
 LABELS = {
  'tflex_save_drawing_passport':'Сохраняю паспорт чертежа',
@@ -135,6 +135,7 @@ class Task:
     failed_phase: str | None = None
     waiting_since: float | None = None
     question_id: str | None = None
+    layout_choices: list = field(default_factory=list)
     needs_document: bool = False
     selecting_document: bool = False
     document_error: str = ''
@@ -185,7 +186,7 @@ class Task:
             r'скруглени\w*|фаск\w*|ступен\w*|эскиз\w*|массив\w*)\b',request))
 
     def requests_drawing(self):
-        if requested_axial_bushing(self.prompt):
+        if requested_axial_bushing(self.prompt) or model_drawing_request(self.prompt)[0] is not None:
             return True
         if self.updates_existing_drawing():
             return self.edits_drawing()
@@ -312,6 +313,7 @@ class Task:
         self.waiting_since=None
         self.question_id=None
         self.needs_document=False
+        self.layout_choices=[]
         self.selecting_document=False
         self.document_error=''
         key='user-'+str(self.metrics['turn_count'])
@@ -443,6 +445,7 @@ class Task:
             self.waiting_since=now
             self.question_id=e.get('item_id')
             self.needs_document=e.get('document',False)
+            self.layout_choices=e.get('layout_choices') or []
             self.state='Жду выбора документа' if self.needs_document else 'Жду ответа'
         elif kind=='document_selection_finished':
             self.selecting_document=False

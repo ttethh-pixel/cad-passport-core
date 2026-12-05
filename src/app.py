@@ -13,8 +13,8 @@ from pathlib import Path
 from PIL import ImageGrab
 from task_journal import TaskJournal, summarize
 from journal_ui import show_journals
-from drawing_layout_review import (assess_layout, describe_layout, read_layout,
-                                   requested_axial_bushing, requested_model_drawing, unavailable)
+from drawing_layout_review import (MODEL_SHEET_TOOLS, assess_layout, describe_layout, drawing_preview_options,
+                                   issue_model_sheet, model_drawing_request, read_layout, requested_axial_bushing, unavailable)
 from backend import ApiAgent, DATA, ROOT, PassportDraftBlocked, PassportProviderStalled, check_api_connection, secret, text_tool_name
 from bound_mcp import (BoundMcp, TargetProcess, PassportRevisionChanged, checked, payload, CODEMODE_DRAWING,
                        MCP_FALLBACK_GUIDANCE, codemode_reported_no_recipe)
@@ -60,7 +60,7 @@ def load_settings():
 class App(tk.Tk):
     def __init__(self):
         super().__init__()
-        self.title('T-FLEX · ИИ-чат');self.geometry('560x800')
+        self.title('T-FLEX · ИИ-чат');self.geometry('560x800');self.minsize(355,420)
         self.window_icons=[]
         icon=Path(__file__).with_name('tflex-ai.ico')
         if sys.platform=='win32' and icon.is_file():
@@ -72,12 +72,11 @@ class App(tk.Tk):
         if '--tflex-pid' in sys.argv:
             self.bound_pid=str(int(sys.argv[sys.argv.index('--tflex-pid')+1]))
             self.settings['tflex_pid']=self.bound_pid
-            self.after(100,self.place_right)
         if self.bound_pid:self.title('T-FLEX · ИИ-чат · PID '+self.bound_pid)
         self.target=TargetProcess(self.bound_pid) if self.bound_pid else None
         self.mcp=None;self.codex=None;self.agent=None
         self.events=queue.Queue();self.cancelled=threading.Event()
-        self.busy=False;self.closing=False;self.cleanup_running=False;self.last_error=None
+        self.busy=False;self.closing=False;self.cleanup_running=False;self.last_error=None;self.document_notice=None
         self.images=[];self.tasks={};self.active_task=None;self.detail_windows={}
         self.journal_root=DATA/'logs'/'construction'
         self.task_journals={}
@@ -92,7 +91,11 @@ class App(tk.Tk):
         self.task_existing_document_id=None
         self.task_drawing_document_id=None
         self.connection_panel=None
-        self.pinned=False;self.drag_origin=None
+        self.context_preview=None
+        self.context_preview_job=None
+        self.context_preview_running=False
+        self.context_draft=None
+        self.pinned=False;self.drag_origin=None;self.side_by_side=None
         self.mode=tk.StringVar(value=self.settings['mode'])
         self.mcp_mode=tk.StringVar(value=self.settings['mcp_mode'])
         self.review_drawing=tk.StringVar(value='Авто')
@@ -103,38 +106,65 @@ class App(tk.Tk):
         for grip in (top,title):
             grip.bind('<ButtonPress-1>',self.begin_window_drag)
             grip.bind('<B1-Motion>',self.move_window)
-        RoundButton(top,text='×',command=self.shutdown,color='close',hint='Закрыть чат').pack(side='right')
-        RoundButton(top,text='−',command=self.iconify,hint='Свернуть чат').pack(side='right')
-        self.pin_button=RoundButton(top,text='📌 Поверх окон',command=self.toggle_topmost,
-                                   hint='Закрепить чат поверх окон')
-        self.pin_button.pack(side='right',padx=4)
-        RoundButton(top,text='◐ Тема',command=self.toggle_theme,hint='Сменить тему').pack(side='right')
-        controls=ttk.Frame(self.body);controls.pack(fill='x',pady=4)
-        self.mode_controls=ttk.Frame(controls);self.mode_controls.pack(side='left')
-        self.selector=ttk.Combobox(self.mode_controls,textvariable=self.mode,values=['Codex','API'],state='readonly',width=9)
+        RoundButton(top,text='×',command=self.shutdown,color='close',hint='Закрыть чат',width=36).pack(side='right')
+        RoundButton(top,text='−',command=self.minimize_chat,hint='Свернуть чат',width=36).pack(side='right',padx=(4,0))
+        self.pin_button=RoundButton(top,text='📌',command=self.toggle_topmost,width=36,
+                                   hint=self.pin_hint)
+        self.pin_button.pack(side='right',padx=(4,0))
+        self.settings_button=RoundButton(top,text='⚙',command=self.toggle_quick_settings,
+                                         hint='Быстрые настройки',width=36)
+        self.settings_button.pack(side='right',padx=(4,0))
+        self.settings_back=RoundButton(top,text='Назад',command=self.close_settings,hint='Вернуться в чат')
+        self.quick_settings=Card(self.body,padding=(8,7))
+        self.mode_controls=ttk.Frame(self.quick_settings.inner,style='ChatSurface.TFrame')
+        self.mode_controls.pack(fill='x')
+        self.selector=ttk.Combobox(self.mode_controls,textvariable=self.mode,values=('Codex','API'),
+                                   state='readonly',width=7,style='Surface.TCombobox')
         self.selector.pack(side='left');self.selector.bind('<<ComboboxSelected>>',self.mode_changed)
         with_hint(self.selector,'Выбрать способ подключения')
         self.mcp_selector=ttk.Combobox(self.mode_controls,textvariable=self.mcp_mode,values=('Codemode','MCP'),
-                                      state='readonly',width=11)
-        self.mcp_selector.pack(side='left',padx=(6,0))
+                                      state='readonly',width=11,style='Surface.TCombobox')
+        self.mcp_selector.pack(side='left',padx=(4,0))
         self.mcp_selector.bind('<<ComboboxSelected>>',self.mcp_mode_changed)
         with_hint(self.mcp_selector,'Выбрать способ выполнения CAD-операций')
-        self.settings_button=RoundButton(controls,text='Подключение',command=self.toggle_connection_panel,
-                                         hint=lambda:'Вернуться в чат' if self.connection_panel else 'Настроить подключение')
-        self.settings_button.pack(side='right')
+        self.connection_button=RoundButton(self.mode_controls,text='Подключение',command=self.open_settings,
+                                           hint='Настроить подключение',width=108,backdrop='surface')
+        self.connection_button.pack(side='left',padx=(4,0))
+        self.release_button=RoundButton(self.mode_controls,text='⏏',command=self.release,
+                                        hint='Освободить MCP',width=36,backdrop='surface')
+        self.release_button.pack(side='right')
+        self.mode_controls.bind('<Configure>',self.resize_quick_settings)
+
+        preferences=ttk.Frame(self.quick_settings.inner,style='ChatSurface.TFrame');preferences.pack(fill='x',pady=(4,0))
+        self.approval_selector=ttk.Combobox(preferences,textvariable=self.approval_mode,
+                                            values=APPROVAL_MODES,state='readonly',width=24,style='Surface.TCombobox')
+        self.approval_selector.bind('<<ComboboxSelected>>',self.approval_mode_changed)
+        with_hint(self.approval_selector,'Подтверждение операций построения в целевом документе').pack(side='left')
+        self.journal_button=RoundButton(preferences,text='Журналы',command=self.show_journals,
+                                        backdrop='surface',width=76)
+        self.journal_button.pack(side='left',padx=(4,0))
+        RoundButton(preferences,text='◐',command=self.toggle_theme,hint='Сменить тему',
+                    width=36,backdrop='surface').pack(side='right')
+        self.measure_button=RoundButton(self.quick_settings.inner,text='Проверить геометрию',
+                                        command=self.check_geometry,backdrop='surface')
+        self.measure_button.pack(anchor='w',pady=(4,0))
+
         self.chat_page=ttk.Frame(self.body);self.chat_page.pack(fill='both',expand=True)
-        actions=ttk.Frame(self.chat_page);actions.pack(fill='x',pady=4)
-        self.new_button=RoundButton(actions,text='Новый чат',command=self.reset);self.new_button.pack(side='left')
-        self.release_button=RoundButton(actions,text='Освободить MCP',command=self.release);self.release_button.pack(side='right')
-        self.stop_button=RoundButton(actions,text='Стоп',command=self.stop,hint='Остановить задание')
-        self.document_status=tk.StringVar(value='Документ не закреплён')
-        docrow=ttk.Frame(self.chat_page);docrow.pack(fill='x',pady=3)
-        ttk.Label(docrow,textvariable=self.document_status,wraplength=370).pack(side='left')
-        inspectrow=ttk.Frame(self.chat_page);inspectrow.pack(fill='x',pady=3)
-        self.measure_button=RoundButton(inspectrow,text='Проверить геометрию',command=self.check_geometry);self.measure_button.pack(side='left')
-        self.journal_button=RoundButton(inspectrow,text='Журналы',command=self.show_journals);self.journal_button.pack(side='right')
+        self.actions=ttk.Frame(self.chat_page);self.actions.pack(fill='x',pady=4)
+        self.new_button=RoundButton(self.actions,text='+',command=self.reset,hint='Новый чат',width=36)
+        self.new_button.pack(side='left',padx=(0,6))
+        self.stop_button=RoundButton(self.actions,text='Стоп',command=self.stop,hint='Остановить задание')
+        self.document_status=tk.StringVar(value='Выбрать документ')
+        self.document_button=RoundButton(self.actions,text=self.document_status.get(),width=100,
+                                         command=self.choose_chat_document,hint=self.document_status.get)
+        self.document_button.pack(side='left',fill='x',expand=True)
+        self.refresh_document_button=RoundButton(self.actions,text='↻',width=36,command=self.refresh_chat_document,
+                                                 hint='Обновить сведения об открытых документах')
+        self.refresh_document_button.pack(side='right',padx=(4,0))
         self.status=tk.StringVar(value='Готово')
-        ttk.Label(self.chat_page,textvariable=self.status,wraplength=510).pack(fill='x',pady=(4,8))
+        self.status_bar=ttk.Label(self.chat_page,textvariable=self.status,wraplength=320)
+        self.status_bar.pack(fill='x',pady=(4,8))
+        self.chat_page.bind('<Configure>',lambda e:self.status_bar.configure(wraplength=max(100,e.width-12)),add='+')
         self.chat=Transcript(self.chat_page,self.toggle_task_details,self.retry_task,self.submit_clarification,
                              self.setup_paste,self.resolve_approval,self.show_task_passport,self.open_attachment,
                              self.select_task_document,self.resolve_save_offer)
@@ -143,30 +173,174 @@ class App(tk.Tk):
         self.preview=ttk.Frame(self.composer)
         self.preview.bind('<Configure>',lambda e:layout_attachments(self.preview,e.width))
         self.input_card=Card(self.composer);self.input_card.pack(fill='x',pady=4)
-        self.entry=tk.Text(self.input_card.inner,height=4,wrap='word',font=('Segoe UI',11),bd=0,highlightthickness=0)
-        self.entry.pack(fill='x');self.entry.bind('<Control-Return>',lambda e:self.send())
+        self.entry=tk.Text(self.input_card.inner,height=3,wrap='word',font=('Segoe UI',11),bd=0,
+                           highlightthickness=0)
+        self.entry.pack(fill='x')
+        self.entry.bind('<Control-Return>',self.send_from_keyboard)
         self.entry.bind('<Control-v>',self.paste)
         self.entry.bind('<ButtonRelease-1>',lambda e:self.after_idle(self.entry.focus_force),add='+')
-        bottom=ttk.Frame(self.composer);bottom.pack(fill='x',pady=4)
-        RoundButton(bottom,text='+ Вложение',command=self.attach,hint='Прикрепить изображение').pack(side='left')
+        self.placeholder=ttk.Label(self.input_card.inner,text='Опишите, что нужно сделать в T-FLEX',
+                                   style='ComposerHint.TLabel')
+        self.placeholder.bind('<Button-1>',lambda e:self.entry.focus_force())
+        for sequence in ('<FocusIn>','<FocusOut>','<<Modified>>','<Map>'):
+            self.entry.bind(sequence,self.update_placeholder,add='+')
+        bottom=ttk.Frame(self.input_card.inner,style='ChatSurface.TFrame');bottom.pack(fill='x',pady=(4,0))
+        RoundButton(bottom,text='+',command=self.attach,hint='Прикрепить изображение',
+                    width=36,backdrop='surface').pack(side='left')
         self.review_check=ttk.Combobox(bottom,textvariable=self.review_drawing,
-                                      values=('Быстро','Авто','Подробно'),state='readonly',width=12)
+                                      values=('Быстро','Авто','Подробно'),state='readonly',width=12,style='Surface.TCombobox')
         with_hint(self.review_check,'Глубина сверки чертежа').pack(side='left',padx=(6,0))
-        self.approval_selector=ttk.Combobox(bottom,textvariable=self.approval_mode,
-                                            values=APPROVAL_MODES,state='readonly',width=24)
-        self.approval_selector.bind('<<ComboboxSelected>>',self.approval_mode_changed)
-        with_hint(self.approval_selector,'Подтверждение операций построения в целевом документе').pack(side='left',padx=(6,0))
-        self.send_button=RoundButton(bottom,text='Отправить',command=self.send,primary=True);self.send_button.pack(side='right')
+        self.send_button=RoundButton(bottom,text='↑',command=self.send,hint='Отправить (Ctrl+Enter)',
+                                     width=36,primary=True,backdrop='surface')
+        self.send_button.pack(side='right')
+        self.bind('<Escape>',self.dismiss_chat_panel,add='+')
+        self.bind('<FocusIn>',self.schedule_context_preview,add='+')
         apply_theme(self,self.settings.get('theme','dark'))
         self.toggle_topmost()
-        if sys.platform=='win32':self.bind('<Map>',self.schedule_titlebar_update,add='+')
+        if sys.platform=='win32':
+            self.bind('<Map>',self.schedule_titlebar_update,add='+')
+            self.bind('<Unmap>',self.on_chat_unmap,add='+')
         self.protocol('WM_DELETE_WINDOW',self.shutdown)
         self.after(200,self.poll)
         if self.target:self.background(self.prepare,'Проверяю мост и подключение к ИИ…')
 
+    def update_placeholder(self,event=None):
+        if self.entry.edit_modified():
+            self.entry.edit_modified(False)
+            self.schedule_context_preview()
+        if self.focus_get() is self.entry or self.entry.get('1.0','end-1c'):
+            self.placeholder.place_forget()
+        else:
+            self.placeholder.place(x=3,y=1)
+            self.placeholder.lift()
+
+    def send_from_keyboard(self,event):
+        self.send()
+        return 'break'
+
+    def resize_quick_settings(self,event):
+        wide=event.width>=430
+        self.release_button.configure(text='Освободить MCP' if wide else '⏏',width=144 if wide else 36)
+
+    def toggle_quick_settings(self):
+        if self.connection_panel or self.busy:return
+        if self.quick_settings.winfo_manager():
+            self.quick_settings.pack_forget()
+        else:
+            self.quick_settings.pack(fill='x',pady=(0,6),before=self.chat_page)
+
+    def dismiss_chat_panel(self,event=None):
+        if self.connection_panel:
+            self.close_settings()
+        elif self.quick_settings.winfo_manager():
+            self.quick_settings.pack_forget()
+        else:
+            return None
+        return 'break'
+
+    def update_document_caption(self,caption):
+        if caption!=self.document_status.get():
+            self.document_status.set(caption)
+            self.document_button.configure(text=caption)
+
+    def choose_chat_document(self):
+        self.background(self.pick_open_document,'Получаю открытые документы…')
+
+    def pick_open_document(self):
+        self.ensure_mcp(choose_document=False)
+        documents=self.mcp.list_documents()
+        if not documents:
+            self.events.put(('document_notice','В T-FLEX нет открытых документов'))
+            return
+        selected=self.ask_open_document(documents)
+        if selected:
+            self.mcp.bind_document(selected)
+
+    def refresh_chat_document(self):
+        self.background(self.list_chat_documents,'Обновляю сведения о документах…')
+
+    def list_chat_documents(self):
+        self.ensure_mcp(choose_document=False)
+        documents=self.mcp.list_documents()
+        transport=self.mcp
+        self.events.put(('composer_context',transport,documents,self.read_context_selection(transport)))
+        count=len(documents)
+        notice=f'Открытые документы T-FLEX · {count}' if count else 'В T-FLEX нет открытых документов'
+        self.events.put(('document_notice',notice))
+
+    @staticmethod
+    def read_context_selection(transport):
+        if getattr(transport,'selection_supported',False) is True:
+            try:
+                return transport.read_selection(timeout=.5)
+            except (RuntimeError,ValueError,OSError):
+                pass
+        return None
+
+    def schedule_context_preview(self,event=None):
+        if self.context_preview_job is not None:
+            self.after_cancel(self.context_preview_job)
+            self.context_preview_job=None
+        if not self.busy and not self.closing and not self.connection_panel:
+            self.context_preview_job=self.after(350,self.preview_chat_context)
+
+    def preview_chat_context(self):
+        self.context_preview_job=None
+        transport=self.mcp
+        if (self.busy or self.closing or self.connection_panel or self.context_preview_running
+                or not transport or getattr(transport,'selection_supported',False) is not True):
+            return
+        self.context_preview_running=True
+        def work():
+            snapshot=self.read_context_selection(transport)
+            self.events.put(('composer_context',transport,None,snapshot))
+        threading.Thread(target=work,daemon=True).start()
+
+    def update_chat_context(self):
+        transport=self.mcp
+        task=self.tasks.get(self.active_task)
+        active=task is not None and task.finished is None
+        doc=transport.document if transport else None
+        snapshot=None
+        if not active and transport:
+            documents=getattr(transport,'documents',None)
+            if self.context_preview and self.context_preview[0] is transport:
+                _,refreshed,snapshot=self.context_preview
+                if refreshed is not None:documents=refreshed
+            text=self.entry.get('1.0','end-1c')
+            if self.context_draft is None or self.context_draft.prompt!=text:
+                self.context_draft=Task(text)
+            draft=self.context_draft
+            kind=draft.open_source_kind()
+            selected=(snapshot or {}).get('document')
+            if selected and (snapshot or {}).get('total') and draft.prefers_selection():
+                if kind is None or selected.get('has_'+kind) is True:
+                    doc=selected
+            elif isinstance(documents,list):
+                confirmed,candidates=self.source_candidates(documents,kind)
+                if doc:
+                    doc=next((item for item in candidates if item['document_id']==doc['document_id']),None)
+                if not doc and len(confirmed)==len(candidates)==1:
+                    doc=confirmed[0]
+        if not doc:
+            self.update_document_caption('Выбрать документ')
+            return
+        caption=str(doc.get('title') or 'Документ T-FLEX')
+        items=(snapshot or {}).get('items') or []
+        if items and snapshot.get('document') and self.same_document_revision(doc,snapshot['document']):
+            labels={'face':'грань','edge':'кромка','drawing_view':'вид','drawing_dimension':'размер',
+                    'profile':'профиль','operation':'операция'}
+            count=snapshot.get('total',len(items))
+            caption+=' · '+(labels.get(items[0].get('kind'),'элемент') if count==1 else f'выделено: {count}')
+        else:
+            caption+=' · ревизия '+str(doc.get('revision','?'))
+        self.update_document_caption(caption)
+
     def set_busy(self,busy):
         self.busy=busy;state='disabled' if busy else 'normal'
-        for button in (self.send_button,self.new_button,self.release_button,self.settings_button,self.measure_button):button.configure(state=state)
+        for button in (self.send_button,self.new_button,self.release_button,self.settings_button,
+                       self.connection_button,self.measure_button,self.document_button,self.refresh_document_button):
+            button.configure(state=state)
         self.selector.configure(state='disabled' if busy else 'readonly')
         self.mcp_selector.configure(state='disabled' if busy else 'readonly')
         self.review_check.configure(state='disabled' if busy else 'readonly')
@@ -176,18 +350,23 @@ class App(tk.Tk):
     def update_composer(self):
         task=self.tasks.get(self.active_task)
         running=task is not None and task.finished is None
+        if running:
+            self.quick_settings.pack_forget()
+            self.status_bar.pack_forget()
+        elif not self.status_bar.winfo_manager():
+            self.status_bar.pack(fill='x',pady=(4,8),before=self.chat)
         if running and self.composer.winfo_manager():
             self.composer.pack_forget()
         elif not running and not self.composer.winfo_manager():
             self.composer.pack(side='bottom',fill='x',before=self.chat)
         if self.busy and running and not self.stop_button.winfo_manager():
-            self.stop_button.pack(side='right',padx=4,before=self.release_button)
+            self.stop_button.pack(side='right',padx=4,before=self.document_button)
         elif (not self.busy or not running) and self.stop_button.winfo_manager():
             self.stop_button.pack_forget()
 
     def background(self,fn,status='Подготавливаю…'):
         if self.busy:return
-        self.last_error=None;self.set_busy(True);self.status.set(status)
+        self.last_error=None;self.document_notice=None;self.set_busy(True);self.status.set(status)
         def run():
             try:fn()
             except Exception as e:self.events.put(('error',str(e)))
@@ -354,8 +533,19 @@ class App(tk.Tk):
                     self.set_busy(False)
                     if self.closing:self.finish_shutdown()
                     elif self.last_error:self.status.set('Ошибка: '+self.last_error)
-                    elif self.status.get() not in ('Завершено','Ошибка','Остановлено'):
+                    elif self.status.get() not in ('Завершено','Ошибка','Остановлено') and not self.document_notice:
                         self.status.set('Готово · '+self.mode.get()+' · '+self.mcp_mode.get())
+                elif kind=='composer_context':
+                    self.context_preview_running=False
+                    _,transport,documents,snapshot=message
+                    if transport is self.mcp:
+                        previous=self.context_preview
+                        if documents is None and previous and previous[0] is transport:
+                            documents=previous[1]
+                        self.context_preview=(transport,documents,snapshot)
+                elif kind=='document_notice':
+                    self.document_notice=message[1]
+                    self.status.set(self.document_notice)
                 elif kind=='connection_check':
                     self.status.set(message[1])
                 elif kind=='error':
@@ -368,9 +558,7 @@ class App(tk.Tk):
                     if task:task.details.append({'type':'diagnostic','role':message[1],'text':safe(message[2])})
                 elif kind=='closed':self.destroy();return
         except queue.Empty:pass
-        if self.mcp and self.mcp.document:
-            doc=self.mcp.document;self.document_status.set('Документ: '+str(doc.get('title',doc.get('document_id','?')))+' · ревизия '+str(doc.get('revision','?')))
-        else:self.document_status.set('Документ не закреплён · новый — только по вашей команде')
+        self.update_chat_context()
         active=self.tasks.get(self.active_task)
         self.update_composer()
         self.chat.pin_task(active)
@@ -421,6 +609,8 @@ class App(tk.Tk):
         answers=self.clarification_answers
         if not task or key!=self.active_task or answers is None or task.needs_document:return False
         answer=text.strip()
+        if task.layout_choices and answer not in {'Отменить построение',*(choice['label'] for choice in task.layout_choices)}:
+            return False
         if not task.resume(answer,time.monotonic()):return False
         self.status.set('Выполняется')
         self.chat.update_task(task,self.busy)
@@ -629,12 +819,24 @@ class App(tk.Tk):
         answer=[];win=tk.Toplevel(self);win.title('Закрепить документ T-FLEX');win.transient(self);win.grab_set()
         ttk.Label(win,text='Дальнейшие команды будут изменять выбранный документ.').pack(padx=12,pady=10)
         rows=tk.Listbox(win,width=70,height=min(10,max(3,len(documents))))
-        for d in documents:rows.insert('end',str(d.get('title','Без имени'))+(' · активен' if d.get('active') else '')+' · '+str(d.get('path') or 'не сохранён'))
+        for d in documents:
+            types=[label for key,label in (('has_model','модель'),('has_drawing','чертёж')) if d.get(key) is True]
+            row=[str(d.get('title') or 'Без имени'),*types]
+            if d.get('active'):row.append('активен')
+            row.append(str(d.get('path') or 'не сохранён'))
+            rows.insert('end',' · '.join(row))
         rows.pack(padx=12,pady=6);rows.selection_set(0)
         def select():
             chosen=rows.curselection()
             if chosen:answer.append(documents[chosen[0]]['document_id']);win.destroy()
-        ttk.Button(win,text='Закрепить',command=select).pack(pady=10);apply_theme(win,self.settings.get('theme','dark'))
+        rows.bind('<Double-Button-1>',lambda e:select())
+        rows.bind('<Return>',lambda e:select())
+        win.bind('<Escape>',lambda e:win.destroy())
+        buttons=ttk.Frame(win);buttons.pack(pady=10)
+        ttk.Button(buttons,text='Выбрать документ',command=select).pack(side='left',padx=4)
+        ttk.Button(buttons,text='Отмена',command=win.destroy).pack(side='left',padx=4)
+        apply_theme(win,self.settings.get('theme','dark'))
+        rows.focus_set()
         self.wait_window(win);return answer[0] if answer else None
     def ask_open_document(self,documents,task_id=None):
         answer=[];ready=threading.Event()
@@ -671,6 +873,7 @@ class App(tk.Tk):
     def schedule_titlebar_update(self,event):
         if event.widget is self:
             self.after(40,self.hide_titlebar)
+            self.after(90,self.arrange_windows)
 
     def set_windows_icons(self,icon):
         import ctypes
@@ -737,14 +940,26 @@ class App(tk.Tk):
 
     def move_window(self,event):
         if self.drag_origin is not None and self.state()=='normal':
+            if self.side_by_side and self.side_by_side.applied:
+                self.toggle_topmost()
             x,y=self.drag_origin
             self.geometry(f'+{event.x_root-x}+{event.y_root-y}')
 
+    def pin_hint(self):
+        if self.target:
+            return 'Открепить от T-FLEX' if self.pinned else 'Разместить рядом с T-FLEX'
+        return 'Открепить чат' if self.pinned else 'Закрепить чат поверх окон'
+
     def toggle_topmost(self):
         self.pinned=not self.pinned
-        self.attributes('-topmost',self.pinned)
+        if self.pinned and self.target:
+            self.attributes('-topmost',False)
+            self.after_idle(self.arrange_windows)
+        else:
+            self.restore_cad_window()
+            self.attributes('-topmost',self.pinned)
         self.pin_button.primary=self.pinned
-        self.pin_button.configure(text='📌 Закреплён' if self.pinned else '📌 Поверх окон')
+        self.pin_button.paint()
 
     def reset(self):
         def work():
@@ -958,7 +1173,13 @@ class App(tk.Tk):
                 if self.try_drawing_regeneration(source,publish):
                     publish('task_completed',interrupted=self.cancelled.is_set(),metrics=metrics)
                     return
-            drawing_command = requested_model_drawing(task.prompt)
+            drawing_command,preview = model_drawing_request(task.prompt)
+            if preview:
+                if not source or images or selection_requested:
+                    raise RuntimeError('Для предпросмотра выберите открытую модель без вложений.')
+                self.run_drawing_preview(task,source,drawing_command,publish,metrics,answers)
+                publish('task_completed',interrupted=self.cancelled.is_set(),metrics=metrics)
+                return
             axial_bushing = requested_axial_bushing(task.prompt)
             if (source and not selection_requested and not images and review!='Подробно' and not self.settings.get('confirm_mutations') and
                 self.settings['mcp_mode']=='Codemode' and (drawing_command is not None or axial_bushing)):
@@ -1195,6 +1416,57 @@ class App(tk.Tk):
         publish('message_completed',item_id='drawing-regeneration-result',
                 text=f'Обновлён существующий лист. Сохранены виды ({len(views(after))}) и нативные привязки размеров ({bound}).'+note)
         return True
+
+    def run_drawing_preview(self,task,source,options,publish,metrics,answers):
+        transport=self.mcp
+        tools={tool['name'] for tool in transport.tools}
+        if not MODEL_SHEET_TOOLS <= tools:
+            raise RuntimeError('В этой версии моста предпросмотр компоновки недоступен. Обновите мост.')
+        def invoke(name,args):
+            if self.cancelled.is_set():
+                raise RuntimeError('Построение чертежа остановлено.')
+            if name!='tflex_run':
+                return checked(transport.call('tools/call',{'name':name,'arguments':args}))
+            if not self.approve(name,args):
+                raise RuntimeError('Операция чертежа отклонена.')
+            step={'operation_id':args['operation_id'],'text':'Оформление чертежа',
+                  'technical':{'tool':name,'arguments':args}}
+            publish('stage_started',**step)
+            try:
+                result=checked(transport.call('tools/call',{'name':name,'arguments':args}))
+            except Exception as error:
+                step['technical']['error']=str(error)
+                publish('stage_completed',success=False,**step)
+                raise
+            publish('stage_completed',success=True,**step)
+            return result
+
+        layouts=drawing_preview_options(source,options,invoke)
+        if not layouts:
+            raise RuntimeError('Мост не смог разместить виды для этой модели. Проверьте формат и масштаб.')
+        item_id='sheet-preview'
+        publish('message_completed',item_id=item_id,text='Выберите формат и масштаб. На схеме показаны центры вида сверху и двух разрезов.')
+        publish('clarification_requested',item_id=item_id,layout_choices=layouts)
+        answer=self.wait_task_answer(task,answers,publish)
+        if answer is None or answer=='Отменить построение':
+            self.cancelled.set()
+            return
+        selected=next(choice for choice in layouts if choice['label']==answer)
+        current=next((row for row in transport.list_documents() if row['document_id']==source['document_id']),None)
+        if not current or not self.same_document_revision(current,source) or not self.same_document_revision(transport.document,source):
+            raise RuntimeError('После предпросмотра модель изменилась. Запросите компоновку заново.')
+        options={key:selected[key] for key in ('sheet_format','view_scale')}
+        if (self.settings['mcp_mode']=='Codemode' and not self.settings.get('confirm_mutations')
+                and self.try_drawing_batch(source,metrics,publish,options['sheet_format'],options['view_scale'])):
+            return
+
+        def report(review,text):
+            publish('drawing_layout_review',review=review,text=text)
+
+        summary=issue_model_sheet(options,lambda:transport.document,invoke,report)
+        if summary is None:
+            raise RuntimeError('Мост не подтвердил выбранную компоновку. Запросите предпросмотр заново.')
+        publish('message_completed',item_id='sheet-preview-result',text=summary)
 
     def try_drawing_batch(self,source,metrics,publish,sheet_format=None,view_scale=None,*,axial_bushing=None):
         if not any(tool['name']==CODEMODE_DRAWING for tool in self.mcp.tools):return False
@@ -1735,7 +2007,13 @@ class App(tk.Tk):
                 except Exception as e:self.emit(event('warning',text='Запрос остановки: '+str(e)))
             threading.Thread(target=stop,daemon=True).start()
 
+    def destroy(self):
+        super().destroy()
+        # Tk images must be released here while the main thread still owns the interpreter.
+        self.__dict__.pop('_kompas_theme_images',None)
+
     def shutdown(self):
+        self.restore_cad_window()
         self.closing=True
         if self.busy:self.stop();return
         self.finish_shutdown()
@@ -1753,39 +2031,26 @@ class App(tk.Tk):
                 self.events.put(('error','Не удалось отсоединиться: '+str(e)));self.events.put(('done',))
         threading.Thread(target=cleanup,daemon=True).start()
 
-    def place_right(self):
-        """Position the normal top-level window; never reparent into T-FLEX."""
-        import ctypes
-        from ctypes import wintypes as W
-        user=ctypes.WinDLL('user32',use_last_error=True)
-        callback=ctypes.WINFUNCTYPE(W.BOOL,W.HWND,W.LPARAM)
-        user.EnumWindows.argtypes=[callback,W.LPARAM]
-        user.GetWindowThreadProcessId.argtypes=[W.HWND,ctypes.POINTER(W.DWORD)]
-        user.GetWindowRect.argtypes=[W.HWND,ctypes.POINTER(W.RECT)]
-        user.IsWindowVisible.argtypes=[W.HWND]
-        user.MonitorFromWindow.argtypes=[W.HWND,W.DWORD]
-        user.MonitorFromWindow.restype=W.HANDLE
-        user.GetParent.argtypes=[W.HWND];user.GetParent.restype=W.HWND
-        user.SetWindowPos.argtypes=[W.HWND,W.HWND,ctypes.c_int,ctypes.c_int,ctypes.c_int,ctypes.c_int,W.UINT]
-        class MonitorInfo(ctypes.Structure):
-            _fields_=[('size',W.DWORD),('monitor',W.RECT),('work',W.RECT),('flags',W.DWORD)]
-        user.GetMonitorInfoW.argtypes=[W.HANDLE,ctypes.POINTER(MonitorInfo)]
-        candidates=[]
-        def collect(hwnd,_):
-            pid=W.DWORD();user.GetWindowThreadProcessId(hwnd,ctypes.byref(pid))
-            if pid.value==int(self.bound_pid) and user.IsWindowVisible(hwnd):
-                rect=W.RECT();user.GetWindowRect(hwnd,ctypes.byref(rect))
-                candidates.append(((rect.right-rect.left)*(rect.bottom-rect.top),int(hwnd)))
-            return True
-        user.EnumWindows(callback(collect),0)
-        self.update_idletasks()
-        hwnd=user.GetParent(self.winfo_id()) or self.winfo_id()
-        monitor=user.MonitorFromWindow(max(candidates)[1] if candidates else hwnd,2)
-        info=MonitorInfo();info.size=ctypes.sizeof(info)
-        if not user.GetMonitorInfoW(monitor,ctypes.byref(info)):return
-        rect=info.work
-        width=min(560,rect.right-rect.left)
-        user.SetWindowPos(hwnd,None,rect.right-width,rect.top,width,rect.bottom-rect.top,0x10|0x40)
+    def minimize_chat(self):
+        self.restore_cad_window()
+        self.iconify()
+
+    def on_chat_unmap(self,event):
+        if event.widget is self:
+            self.restore_cad_window()
+
+    def restore_cad_window(self):
+        if self.side_by_side:
+            self.side_by_side.restore()
+
+    def arrange_windows(self):
+        if (sys.platform!='win32' or not self.target or not self.pinned or self.closing
+                or not self.winfo_viewable() or self.state()!='normal'):
+            return
+        from window_layout import SideBySide
+        if self.side_by_side is None:
+            self.side_by_side=SideBySide()
+        self.side_by_side.arrange(self.target,self.winfo_id(),self.minsize()[0])
 
     def toggle_connection_panel(self):
         if self.connection_panel:self.close_settings()
@@ -1795,9 +2060,8 @@ class App(tk.Tk):
         if not self.connection_panel:return
         self.connection_panel.destroy()
         self.connection_panel=None
-        self.settings_button.fill_key='surface'
-        self.settings_button.configure(text='Подключение')
-        self.mode_controls.pack(side='left')
+        self.settings_back.pack_forget()
+        self.settings_button.pack(side='right',padx=(4,0))
         self.chat_page.pack(fill='both',expand=True)
 
     def setup_paste(self,entry):
@@ -1835,9 +2099,9 @@ class App(tk.Tk):
     def open_settings(self):
         if self.busy or self.connection_panel:return
         self.chat_page.pack_forget()
-        self.mode_controls.pack_forget()
-        self.settings_button.fill_key='nav'
-        self.settings_button.configure(text='Назад')
+        self.quick_settings.pack_forget()
+        self.settings_button.pack_forget()
+        self.settings_back.pack(side='right',padx=(4,0))
         win=ttk.Frame(self.body,padding=(8,14))
         win.pack(fill='both',expand=True)
         self.connection_panel=win
