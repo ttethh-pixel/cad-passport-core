@@ -21,7 +21,7 @@ from edge_finish import TOOLS as EDGE_FINISH_TOOLS, edge_finish_clarification, f
 from codex_session import CodexSession
 from runtime_executables import installed_codex, resolve_codex_executable, resolve_node_executable
 from drawing_input import ASSUMPTION_GUIDANCE, permits_assumptions, prepare_drawing_input, requested_saved_passport
-from passport_recipe import PASSPORT_GUIDANCE, run_passport_recipe
+from passport_recipe import PASSPORT_GUIDANCE, construction_passport_blockers, run_passport_recipe
 from progress import Task, asks_for_document, clarification, event, stage_label, safe, tool_failure
 from chat_ui import (PALETTES, AttachmentPreview, RoundButton, Card, Transcript,
                      apply_theme, layout_attachments, with_hint)
@@ -1177,20 +1177,11 @@ class App(tk.Tk):
         verified={}
         for drawing_id in drawing_ids:
             record=self.read_drawing_passport(self.mcp,drawing_id)
-            audit=record['audit']
-            requirements=(record.get('body',{}).get('passport') or {}).get('source_requirements') or []
-            covered={row['feature_id'] for row in requirements}
-            unlinked=[row['id'] for row in audit.get('features',[]) if row['id'] not in covered]
-            if (record['revision']<2 or not audit['complete_for_listed_features']
-                    or audit.get('issues') or not requirements or unlinked):
-                blockers={key:audit[key][:3] for key in ('missing','uncertain','issues') if audit.get(key)}
-                if not requirements:
-                    blockers['source_requirements']='Перечислите элементы по видам листа.'
-                elif unlinked:
-                    blockers['unlinked_features']=unlinked[:3]
+            blockers=construction_passport_blockers(record)
+            if blockers is not None:
                 detail=f' {json.dumps(blockers,ensure_ascii=False)}' if blockers else ''
                 return f'Паспорт {drawing_id}, редакция {record["revision"]}, ещё не готов.{detail}',[],{}
-            assumptions.extend(audit.get('assumptions',[]))
+            assumptions.extend(record['audit'].get('assumptions',[]))
             verified[drawing_id]=record['revision']
         return None,assumptions,verified
 
@@ -1335,8 +1326,11 @@ class App(tk.Tk):
             else:
                 if not self.agent:self.agent=ApiAgent(dict(self.settings),self.approve,self.log,mcp=self.mcp,emit=self.emit)
                 try:
+                    ready_passport_id=(source_passports[0] if self.mcp.passport_only and not passport_report
+                                       and len(source_passports)==1 else None)
                     answer=self.agent.run(turn_prompt,images,self.cancelled,source_images=attachments,plate_prompt=plate_prompt,
-                                          require_execution=task.expects_cad_execution() and not task.build_observed)
+                                          require_execution=task.expects_cad_execution() and not task.build_observed,
+                                          ready_passport_id=ready_passport_id)
                 except PassportProviderStalled:
                     if recovery_problem:
                         raise RuntimeError(recovery_problem) from None

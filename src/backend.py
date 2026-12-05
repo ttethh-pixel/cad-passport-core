@@ -20,6 +20,7 @@ from urllib.parse import urlsplit
 
 from bound_mcp import CODEMODE_GUIDANCE, MCP_FALLBACK_GUIDANCE, codemode_fallback_reason, codemode_reported_no_recipe, payload
 from runtime_executables import installed_node, resolve_node_executable
+from passport_recipe import construction_passport_blockers
 
 from uuid import uuid4
 
@@ -1466,10 +1467,11 @@ class ApiAgent:
                     },ensure_ascii=False)})
             break
 
-    def run(self, prompt, images, cancelled, *, source_images=None, plate_prompt=None, require_execution=False):
+    def run(self, prompt, images, cancelled, *, source_images=None, plate_prompt=None,
+            require_execution=False, ready_passport_id=None):
         try:
             return self._run(prompt, images, cancelled, source_images=source_images, plate_prompt=plate_prompt,
-                             require_execution=require_execution)
+                             require_execution=require_execution, ready_passport_id=ready_passport_id)
         except Exception:
             self.needs_resume_context = True
             raise
@@ -1478,7 +1480,8 @@ class ApiAgent:
             if cancelled.is_set():
                 self.needs_resume_context = True
 
-    def _run(self, prompt, images, cancelled, *, source_images=None, plate_prompt=None, require_execution=False):
+    def _run(self, prompt, images, cancelled, *, source_images=None, plate_prompt=None,
+            require_execution=False, ready_passport_id=None):
         from progress import PASSPORT_SAVE, Task, asks_for_document, clarification, event, stage_label, safe, tool_failure
         if not self.mcp:
             if not self.owns_mcp:raise RuntimeError('Связь с закреплённым MCP потеряна. Освободите MCP и подключитесь заново; исход операции нужно проверить.')
@@ -2451,6 +2454,17 @@ class ApiAgent:
                         receipt['geometry_verified'] = True
                     text = json.dumps(receipt,ensure_ascii=False,separators=(',',':'))
                 self.messages.append({'role':'tool','tool_call_id':call['id'],'content':text})
+                if (allowed and ok and passport_only and ready_passport_id and name==PASSPORT_SAVE
+                        and len(calls)==1 and not cancelled.is_set()
+                        and structured.get('drawing_id')==args.get('drawing_id')==ready_passport_id
+                        and type(args.get('expected_revision')) is int
+                        and structured.get('revision')==args['expected_revision']+1
+                        and construction_passport_blockers(structured) is None
+                        and not (clarification(content) or asks_for_document(content))):
+                    summary=f'Паспорт сохранён в редакции {structured["revision"]}.'
+                    self.messages.append({'role':'assistant','content':summary})
+                    self.emit(event('message_completed',item_id=item_id,text=summary))
+                    return item_id,summary
                 if (allowed and focused_bore_request and bore_verification and len(calls)==1
                         and bore_only_request):
                     steps = [feature['checks'][0]['expected'] for feature in bore_features[1:]]

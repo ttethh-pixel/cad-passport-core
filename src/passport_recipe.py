@@ -21,6 +21,23 @@ thickness и shape="rectangle". Для соосной фланцевой вту�
 запиши со status="derived" и пояснением note. Передай дополнительные признаки отдельными элементами.
 """
 
+def construction_passport_blockers(record):
+    audit=record.get('audit') or {}
+    requirements=(record.get('body',{}).get('passport') or {}).get('source_requirements') or []
+    covered={row['feature_id'] for row in requirements}
+    unlinked=[row['id'] for row in audit.get('features',[]) if row['id'] not in covered]
+    revision=record.get('revision')
+    if (type(revision) is int and revision>=2 and audit.get('complete_for_listed_features') is True
+            and not audit.get('issues') and requirements and not unlinked):
+        return None
+    blockers={key:audit[key][:3] for key in ('missing','uncertain','issues') if audit.get(key)}
+    if not requirements:
+        blockers['source_requirements']='Перечислите элементы по видам листа.'
+    elif unlinked:
+        blockers['unlinked_features']=unlinked[:3]
+    return blockers
+
+
 def build_passport_stepwise(mcp, route, drawing_id, revision, cancelled, publish, metrics):
     if route.get('drawing_id')!=drawing_id or route.get('revision')!=revision:
         raise RuntimeError('Ревизия паспорта изменилась перед построением. Запустите задачу по проверенному паспорту.')

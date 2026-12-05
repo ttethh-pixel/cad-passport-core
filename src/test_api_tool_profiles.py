@@ -1651,6 +1651,32 @@ class CompactToolsTests(unittest.TestCase):
             provider.assert_called_once()
         mcp.call.assert_not_called()
 
+    def test_ready_passport_receipt_finishes_the_provider_turn_only_for_the_task_passport(self):
+        drawing_id='6e9ab760-66e3-47eb-9729-1e35c06d0c21'
+        args={'drawing_id':drawing_id,'expected_revision':1,'candidate_ids':['d1'],
+              'features':[],'passport':{'views':[],'steps':[],'gaps':[]}}
+        response={'role':'assistant','tool_calls':[{'id':'save','function':{
+            'name':'tflex_save_drawing_passport','arguments':json.dumps(args),
+        }}]}
+        for target,feature_id,fast in ((drawing_id,'base',True),('different','base',False),
+                                      (drawing_id,'unlinked',False)):
+            with self.subTest(target=target,feature=feature_id):
+                mcp=Mock(tools=self.tools,application_id='fixture',mode_instructions='',passport_only=True)
+                mcp.call.return_value={'structuredContent':{
+                    'drawing_id':drawing_id,'revision':2,
+                    'body':{'passport':{'source_requirements':[{'feature_id':'base'}]}},
+                    'audit':{'complete_for_listed_features':True,'features':[{'id':feature_id}]},
+                }}
+                agent=ApiAgent({'url':'https://provider.example/v1','model':'Shokin'},Mock(),Mock(),mcp=mcp)
+                later={'role':'assistant','content':'Проверьте данные.'}
+                with patch.object(agent,'request_completion',side_effect=[('save',response),('later',later)]) as provider:
+                    item,text=agent.run('Построй модель по паспорту',[],threading.Event(),
+                                        require_execution=True,ready_passport_id=target)
+                self.assertEqual(provider.call_count,1 if fast else 2)
+                self.assertEqual(item,'save' if fast else 'later')
+                self.assertIn('редакции 2' if fast else 'Проверьте',text)
+                mcp.call.assert_called_once()
+
     def test_recovery_publishes_only_the_same_revision_checked_by_mcp(self):
         from unittest.mock import call
         drawing_id='6e9ab760-66e3-47eb-9729-1e35c06d0c21'
