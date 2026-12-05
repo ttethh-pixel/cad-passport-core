@@ -39,8 +39,12 @@ export async function drawingFragment(imagePath, box) {
   return {box, png: await runDrawingWorker(imagePath, 'fragment', {box:box.join(',')})};
 }
 
-export async function readDrawingRegion(imagePath, box, engine = 'auto') {
-  const read = await analyzeDrawing(imagePath,'region',engine,box);
+export async function readDrawingRegion(imagePath, box, engine = 'auto', reading = 'text') {
+  if (!['text','digits'].includes(reading)) throw Error('Unknown regional OCR reading mode.');
+  if (reading === 'digits' && !['auto','tesseract'].includes(engine)) throw Error('Numeric rereading requires Tesseract.');
+  const read = reading === 'digits'
+    ? await analyzeDrawing(imagePath,'region_digits','tesseract',box)
+    : await analyzeDrawing(imagePath,'region',engine,box);
   const [left, top, regionWidth, regionHeight] = box;
   const candidates = read.candidates.flatMap(({text,angle,box:[x,y,width,height]}) => {
     const x0 = Math.max(0, Math.floor(x));
@@ -50,7 +54,7 @@ export async function readDrawingRegion(imagePath, box, engine = 'auto') {
     if (x1 <= x0 || y1 <= y0) return [];
     return [{text,angle,box:[left+x0,top+y0,x1-x0,y1-y0]}];
   });
-  return {engine:read.engine, elapsed_ms:read.elapsed_ms, verification_required:true, candidates};
+  return {engine:read.engine, elapsed_ms:read.elapsed_ms, verification_required:true, ...(reading === 'digits' && {reading}), candidates};
 }
 
 export function readingAnnotations(words, candidateIds) {
@@ -94,8 +98,10 @@ export function readingAnnotations(words, candidateIds) {
 }
 
 export async function analyzeDrawing(imagePath, mode = 'tiles', engine = 'auto', box) {
-  if (!['sheet', 'tiles', 'region'].includes(mode)) throw Error('Unknown OCR mode.');
-  if (mode === 'region') validateFragmentBox(box);
+  const digits = mode === 'region_digits';
+  if (!['sheet', 'tiles', 'region', 'region_digits'].includes(mode)) throw Error('Unknown OCR mode.');
+  if (mode === 'region' || digits) validateFragmentBox(box);
+  if (digits && engine !== 'tesseract') throw Error('Numeric rereading requires Tesseract.');
   if (!['auto', 'windows', 'tesseract'].includes(engine)) throw Error('Unknown OCR engine.');
   if (engine === 'auto') {
     const started = performance.now();
@@ -122,9 +128,10 @@ export async function analyzeDrawing(imagePath, mode = 'tiles', engine = 'auto',
   const fragments = regions.map(({id, box}) => ({id, box}));
   const candidates = [];
   const annotations = new Map();
+  const candidatePattern = digits ? /^[+-]?[0-9]+(?:[.,][0-9]+)?$/ : dimensionLike;
   for (const region of regions) {
     const candidateIds=new Map();
-    for (const word of region.words.filter(word => dimensionLike.test(word.text))) {
+    for (const word of region.words.filter(word => candidatePattern.test(word.text))) {
       const [x, y, w, h] = word.box;
       const duplicate = candidates.find(item => {
         if (item.text !== word.text) return false;

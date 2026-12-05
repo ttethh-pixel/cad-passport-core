@@ -53,9 +53,9 @@ internal static class DrawingOcr
                         using (var cropped = image.Clone(ParseFragmentBox(args[2], image), PixelFormat.Format24bppRgb))
                             Console.Write(Png(cropped));
                         break;
-                    case "region":
+                    case "region": case "region_digits":
                         using (var cropped = image.Clone(ParseFragmentBox(args[2], image), PixelFormat.Format24bppRgb))
-                            Console.Write(Json.Serialize(Recognize(cropped, false, args[3], focused: true)));
+                            Console.Write(Json.Serialize(Recognize(cropped, false, args[3], focused: true, digits: mode == "region_digits")));
                         break;
                     case "ink": Console.Write(Json.Serialize(Ink(image))); break;
                     case "overlay":
@@ -203,11 +203,12 @@ internal static class DrawingOcr
         }
     }
 
-    private static IEnumerable<Word> TesseractWords(string exe, string language, string file, bool singleLine)
+    private static IEnumerable<Word> TesseractWords(string exe, string language, string file, bool singleLine, bool digits)
     {
         string data = Path.Combine(Path.GetDirectoryName(exe), "tessdata");
         var info = new ProcessStartInfo(exe, "\"" + file + "\" stdout --tessdata-dir \"" +
-            data + "\" -l " + language + " --psm " + (singleLine ? "7" : "11") + " -c tessedit_create_tsv=1 -c tessedit_create_txt=0")
+            data + "\" -l " + language + " --psm " + (singleLine ? "7" : "11") + " -c tessedit_create_tsv=1 -c tessedit_create_txt=0" +
+            (digits ? " -c tessedit_char_whitelist=0123456789+-,." : ""))
         {
             UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true,
             StandardOutputEncoding = new UTF8Encoding(false), StandardErrorEncoding = new UTF8Encoding(false)
@@ -237,11 +238,13 @@ internal static class DrawingOcr
         }
     }
 
-    private static object Recognize(Bitmap image, bool tiled, string requested, bool focused = false)
+    private static object Recognize(Bitmap image, bool tiled, string requested, bool focused = false, bool digits = false)
     {
         string exe = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "ocr-runtime", "tesseract.exe");
         OcrEngine windows = null;
         string language = null;
+        if (digits && requested != "tesseract")
+            throw new Failure("invalid_engine", "Numeric rereading requires Tesseract.");
         if (requested == "windows")
         {
             try
@@ -256,7 +259,7 @@ internal static class DrawingOcr
         }
         else if (requested == "tesseract")
         {
-            var languages = new[] { "rus", "eng" }.Where(lang =>
+            var languages = (digits ? new[] { "eng" } : new[] { "rus", "eng" }).Where(lang =>
                 File.Exists(Path.Combine(Path.GetDirectoryName(exe), "tessdata", lang + ".traineddata"))).ToArray();
             if (!File.Exists(exe) || languages.Length == 0)
                 throw new Failure("ocr_unavailable", "Bundled Tesseract or its recognition languages are missing.");
@@ -279,7 +282,7 @@ internal static class DrawingOcr
                 int w = (int)Math.Ceiling(Math.Min(grid, col + 1.24) * image.Width / grid) - x;
                 int h = (int)Math.Ceiling(Math.Min(grid, row + 1.24) * image.Height / grid) - y;
                 if (w <= 0 || h <= 0) continue;
-                double scale = Math.Min(focused ? 4 : tiled ? 2.5 : 1, (windows == null ? 2600 : (double)OcrEngine.MaxImageDimension) / Math.Max(w, h));
+                double scale = Math.Min(digits ? 5 : focused ? 4 : tiled ? 2.5 : 1, (windows == null ? 2600 : (double)OcrEngine.MaxImageDimension) / Math.Max(w, h));
                 int pw = Math.Max(1, (int)Math.Floor(w * scale)), ph = Math.Max(1, (int)Math.Floor(h * scale));
                 var words = new List<object>();
                 using (var baseTile = new Bitmap(pw, ph, PixelFormat.Format24bppRgb))
@@ -293,7 +296,7 @@ internal static class DrawingOcr
                             Matrix22 = 1.6f, Matrix40 = -.35f, Matrix41 = -.35f, Matrix42 = -.35f });
                         graphics.DrawImage(image, new Rectangle(0, 0, pw, ph), x, y, w, h, GraphicsUnit.Pixel, attributes);
                     }
-                    foreach (int angle in tiled || focused ? new[] { 0, 90, 270 } : new[] { 0 })
+                    foreach (int angle in !digits && (tiled || focused) ? new[] { 0, 90, 270 } : new[] { 0 })
                     {
                         using (var rotated = new Bitmap(baseTile))
                         {
@@ -301,7 +304,7 @@ internal static class DrawingOcr
                             if (angle == 270) rotated.RotateFlip(RotateFlipType.Rotate270FlipNone);
                             rotated.Save(file, ImageFormat.Png);
                         }
-                        var observed = windows == null ? TesseractWords(exe, language, file, focused && Math.Max(w,h) <= 96) : WindowsWords(windows, file);
+                        var observed = windows == null ? TesseractWords(exe, language, file, digits || (focused && Math.Max(w,h) <= 96), digits) : WindowsWords(windows, file);
                         foreach (var word in observed)
                         {
                             double a = word.Box[0], b = word.Box[1], ww = word.Box[2], hh = word.Box[3];
