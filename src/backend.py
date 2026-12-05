@@ -31,6 +31,7 @@ from native_thread import TOOLS as NATIVE_THREAD_TOOLS, explicit_native_thread, 
 from machined_plate import execute_machined_plate, parse_machined_plate
 from parametric_plate_edit import TOOLS as PARAMETRIC_PLATE_TOOLS, change_parametric_width, parse_parametric_plate_edit
 from step_stock_edit import TOOLS as STEP_STOCK_TOOLS, drill_imported_stock, parse_imported_stock_hole
+from profile_sweep import TOOLS as STRAIGHT_SWEEP_TOOLS, requests_straight_sweep, sweep_existing_profile
 from structured_build_plan import (TOOLS as STRUCTURED_PLAN_TOOLS, explicit_parameters,
                                    plan_schema, plan_steps, planned_operations)
 from plate_edit import edit_plate_pocket_and_bore
@@ -1093,6 +1094,23 @@ class ApiAgent:
                 built = self.run_support(support, original_prompt, cancelled)
                 if built is not None:
                     return built
+            if (requests_straight_sweep(original_prompt) and
+                    STRAIGHT_SWEEP_TOOLS <= {tool['name'] for tool in self.mcp.tools}):
+                target = getattr(self.mcp,'document',None)
+                if not target:
+                    raise RuntimeError('Закрепите деталь с профилем и направляющей.')
+                length,verification = sweep_existing_profile(target,self.build_invoker(cancelled,'straight_sweep'))
+                item_id = 'native-'+str(uuid4())
+                summary = f'Провёл профиль по исходной направляющей длиной {length:g} мм. T-FLEX подтвердил одно тело и оба торца.'
+                if verification == 'verified':
+                    summary += ' Радиусы обоих торцов и объём совпали с расчётом.'
+                elif verification == 'volume_unavailable':
+                    summary += ' Радиусы торцов подтверждены. Нативный обмер объёма недоступен в этой версии API.'
+                else:
+                    summary += ' Подтверждены габариты торцов. Площадь сечения отдельно не проверялась.'
+                self.messages.append({'role':'assistant','content':summary})
+                self.emit(event('message_completed',item_id=item_id,text=summary))
+                return item_id,summary
             step_stock = parse_imported_stock_hole(original_prompt)
             if step_stock and STEP_STOCK_TOOLS <= {tool['name'] for tool in self.mcp.tools}:
                 if step_stock[0]:
