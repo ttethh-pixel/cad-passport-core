@@ -64,6 +64,59 @@ _VERIFY = re.compile(r'\s*Проверь\s+оба\s+отверстия\s+и\s+к
 _SAVE = re.compile(r'\s*Сохрани\s+(?:готовую\s+)?(?:деталь|модель)\s+в\s+[«"](?P<path>[^«»"\r\n]+)[»"][.!]?', re.I)
 _PINNED = re.compile(r'\s*Выполни\s+все\s+действия\s+в\s+текущем\s+закрепл[её]нном\s+документе[.!]', re.I)
 
+_CORNER_PLATE = re.compile(
+    rf'\s*(?:построй|создай|сделай)\s+(?:прямоугольную\s+)?плиту\s+'
+    rf'(?P<x>{_NUMBER})\s*[×xх]\s*(?P<y>{_NUMBER})\s*[×xх]\s*(?P<t>{_NUMBER})\s*(?:мм)?'
+    rf'\s*[,;]\s*низ\s*Z\s*=\s*(?P<z>{_NUMBER})\s*[,;]\s*начало\s+контура\s*'
+    rf'\(\s*(?P<ox>{_NUMBER})\s*,\s*(?P<oy>{_NUMBER})\s*\)\s*[,;]\s*'
+    rf'(?:вырезанный|вырежи)\s+угол\s+{_axis("X", "cut_x")}\s*[,;]\s*{_axis("Y", "cut_y")}'
+    r'\s*(?:мм)?\s*[.!]?(?:\s*Проверь(?:\s+геометрию)?[.!]?)?\s*',
+    re.I,
+)
+
+
+def corner_plate_plan(prompt):
+    """Compile an explicit through corner cut into six outline segments."""
+    match = _CORNER_PLATE.fullmatch(re.sub(r'(?<!\w)[Хх](?=\s*(?:от\b|=|[-+\d]))','X',prompt.replace('−', '-')))
+    if not match:
+        return
+    width, length, thickness, bottom, x0, y0 = _numbers(match, ('x','y','t','z','ox','oy'))
+    xa, xb, ya, yb = _numbers(match, ('cut_x_min','cut_x_max','cut_y_min','cut_y_max'))
+    values = (width,length,thickness,bottom,x0,y0,xa,xb,ya,yb)
+    if not all(math.isfinite(n) for n in values) or min(width,length,thickness) <= 0:
+        return
+    x1,y1,top = x0+width,y0+length,bottom+thickness
+    if not all(map(math.isfinite,(x1,y1,top))):
+        return
+    left, right, front, back = (math.isclose(a,b,abs_tol=1e-9,rel_tol=0)
+                               for a,b in ((xa,x0),(xb,x1),(ya,y0),(yb,y1)))
+    xa,xb,ya,yb = x0 if left else xa,x1 if right else xb,y0 if front else ya,y1 if back else yb
+    if not (x0 <= xa < xb <= x1 and y0 <= ya < yb <= y1):
+        return
+    if left == right or front == back:
+        return
+    # Describe the outer contour counterclockwise. Reflect it for another corner.
+    inner_x,inner_y = (xb if left else xa),(yb if front else ya)
+    far_x,far_y = (x1 if left else x0),(y1 if front else y0)
+    near_x,near_y = (x0 if left else x1),(y0 if front else y1)
+    points = [[far_x,far_y],[near_x,far_y],[near_x,inner_y],[inner_x,inner_y],
+              [inner_x,near_y],[far_x,near_y]]
+    if left != front:
+        points.reverse()
+    checks = [{'after':'plate','scope':'model','expected':{'body_count':1,'size_mm':[width,length,thickness]}}]
+    for start, end in zip(points,points[1:]+points[:1]):
+        checks.append({'after':'plate','scope':'face','selector':{
+            'kind':'face','target':{'$step':'plate'},'surface_type':'PlaneSurface',
+            'bounds':{'min_mm':[*map(min,zip(start,end)),bottom], 'max_mm':[*map(max,zip(start,end)),top]},
+        }})
+    steps = [
+        # Native Top's X and Y profile coordinates are opposite to the model axes.
+        {'key':'outline','id':'create_polygon_profile','args':{'points_mm':[[-x,-y] for x,y in points]}},
+        {'key':'plate','id':'extrude','args':{'profile_ref':{'$step':'outline'},'depth_mm':thickness,'start_mm':bottom}},
+    ]
+    return steps, checks
+
+
 _FIELDS = {
     'stock_min_mm': (3, 'Нижние границы заготовки X,Y,Z.'),
     'stock_max_mm': (3, 'Верхние границы заготовки X,Y,Z.'),

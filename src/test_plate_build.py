@@ -6,7 +6,7 @@ from unittest.mock import Mock, patch
 from uuid import UUID
 
 from backend import ApiAgent
-from plate_build import PLATE_TOOL, parse_plate_prompt
+from plate_build import PLATE_TOOL, corner_plate_plan, parse_plate_prompt
 
 
 PROMPT = (
@@ -29,6 +29,20 @@ def completion(args=None):
     reply = io.BytesIO(json.dumps({'choices':[{'message':message}]}).encode())
     reply.headers = {'Content-Type':'application/json'}
     return reply
+
+
+class CornerPlateTests(unittest.TestCase):
+    def test_reflected_corner_uses_the_given_position_bottom_and_six_native_checks(self):
+        query = ('Создай плиту 40 × 30 × 8 мм, низ Z=−5, начало контура (10,20), '
+                 'вырежи угол X=10…17, Y=43…50.')
+        steps, checks = corner_plate_plan(query)
+        points = steps[0]['args']['points_mm']
+        self.assertEqual({(-x,-y) for x,y in points}, {(10,20),(50,20),(50,50),(17,50),(17,43),(10,43)})
+        self.assertEqual(steps[1]['args'], {'profile_ref':{'$step':'outline'},'depth_mm':8,'start_mm':-5})
+        self.assertEqual(len(checks),7)
+        self.assertTrue(all(test['selector']['bounds']['min_mm'][2]==-5 for test in checks[1:]))
+        self.assertIsNone(corner_plate_plan(query.replace('X=10…17','X=12…17')))
+        self.assertIsNone(corner_plate_plan(query+' Добавь отверстие.'))
 
 
 class PlateMcp:

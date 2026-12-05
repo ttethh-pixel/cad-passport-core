@@ -30,7 +30,7 @@ from sheet_development import sheet_development
 from structured_build_plan import (TOOLS as STRUCTURED_PLAN_TOOLS, explicit_parameters,
                                    plan_schema, plan_steps, planned_operations)
 from plate_edit import edit_plate_pocket_and_bore
-from plate_build import (PLATE_RETRY, PLATE_SYSTEM, PLATE_TOOL, execute_plate, matches_plate_arguments,
+from plate_build import (PLATE_RETRY, PLATE_SYSTEM, PLATE_TOOL, corner_plate_plan, execute_plate, matches_plate_arguments,
                          parse_plate_prompt, plate_tool_definition)
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -575,6 +575,39 @@ class ApiAgent:
             result.update(status=status,error={'message':str(error)})
             return result
 
+    def try_corner_plate(self, prompt, cancelled):
+        from progress import event
+
+        definition = corner_plate_plan(prompt)
+        required = {'tflex_get_context','tflex_check_build_plan','tflex_next_build_step','tflex_run','tflex_measure'}
+        current = getattr(self.mcp,'document',None)
+        if not definition or not current or not required <= {tool['name'] for tool in self.mcp.tools}:
+            return
+        invoke = self.build_invoker(cancelled,'corner_plate')
+        snapshot = invoke('tflex_get_context', {})
+        document = confirmed_document(snapshot)
+        if (not document or document[0] != current['document_id'] or snapshot.get('operations') != []
+                or any(snapshot.get(key) for key in ('profiles','sketches','nodes','paths','lcss'))):
+            raise RuntimeError('Для построения плиты с вырезом выберите пустую 3D-деталь.')
+        steps, checks = definition
+        preflight = invoke('tflex_check_build_plan', {'document_id':document[0],
+            'expected_revision':document[1],'steps':steps,'checks':checks})
+        plan_id = preflight.get('plan_id')
+        if not plan_id or not isinstance(preflight.get('first_call'),dict):
+            raise RuntimeError('MCP не зарегистрировал план построения плиты.')
+        plan = {'first_call':preflight['first_call'],'step_count':len(steps)}
+        result = self.execute_checked_plan(plan_id,plan,cancelled)
+        if result['status']!='succeeded':
+            raise RuntimeError(result['error']['message'])
+        measured = invoke('tflex_measure',{})['measurement']
+        if measured.get('valid') is not True or measured.get('body_count') != 1:
+            raise RuntimeError('T-FLEX не подтвердил корректное тело плиты.')
+        item_id = 'native-'+str(uuid4())
+        summary = 'Построил плиту с угловым вырезом. T-FLEX подтвердил одно тело, габариты и шесть стенок контура.'
+        self.messages.append({'role':'assistant','content':summary})
+        self.emit(event('message_completed',item_id=item_id,text=summary))
+        return item_id,summary
+
     def try_structured_plan(self, prompt, snapshot, available_tools, cancelled):
         from progress import event
 
@@ -1011,6 +1044,9 @@ class ApiAgent:
                 built = self.run_support(support, original_prompt, cancelled)
                 if built is not None:
                     return built
+            corner_plate = self.try_corner_plate(original_prompt, cancelled)
+            if corner_plate:
+                return corner_plate
             spec = parse_plate_prompt(original_prompt)
             if spec:
                 return self.run_plate(spec,parts,cancelled)
