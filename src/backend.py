@@ -22,8 +22,9 @@ from api_tool_profiles import (COMPACT_SYSTEM, DRAWING_TASK, PASSPORT_SYSTEM, PA
     completion_tools, described_operation_tools, is_bore_only_request, is_flash_next, operation_argument_issue, operation_guidance_for_model, centered_blind_bore_spec, single_primitive_bounds, starting_primitive,
     use_compact_api_profile)
 from support_build import SUPPORT_FIELDS, execute_support, parse_support_prompt
-from drawing_diameter import (add_end_diameter, edit_bushing_and_update_sheet,
-                              requested_bushing_resize, requested_end_diameter)
+from drawing_diameter import (MODEL_RESIZE_TOOLS, add_end_diameter, change_model_bore,
+                              edit_bushing_and_update_sheet, requested_bushing_resize,
+                              requested_end_diameter, requested_model_bore_resize)
 from drawing_layout_review import LAYOUT_TOOL
 from stepped_bushing import build_flange_pattern, build_stepped_bushing, parse_flange_pattern, parse_stepped_bushing
 from sheet_development import sheet_development
@@ -1127,6 +1128,17 @@ class ApiAgent:
                 if requests_second_section(original_prompt) and SECOND_SECTION_TOOLS <= {tool['name'] for tool in self.mcp.tools}:
                     summary = add_second_section(lambda:self.mcp.document,
                                                  self.build_invoker(cancelled, 'second_drawing_section'))
+                    item_id = 'native-'+str(uuid4())
+                    self.messages.append({'role':'assistant','content':summary})
+                    self.emit(event('message_completed',item_id=item_id,text=summary))
+                    return item_id,summary
+                model_bore = requested_model_bore_resize(original_prompt)
+                if model_bore:
+                    if os.environ.get('TFLEX_RESEARCH_MODE')!='1' or not MODEL_RESIZE_TOOLS <= {
+                            tool['name'] for tool in self.mcp.tools}:
+                        raise RuntimeError('Правка диаметра учебного сквозного отверстия доступна в исследовательской сборке.')
+                    summary = change_model_bore(model_bore, lambda:self.mcp.document,
+                        self.build_invoker(cancelled,'model_bore_resize'))
                     item_id = 'native-'+str(uuid4())
                     self.messages.append({'role':'assistant','content':summary})
                     self.emit(event('message_completed',item_id=item_id,text=summary))

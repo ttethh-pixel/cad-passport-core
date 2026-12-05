@@ -131,6 +131,98 @@ def requested_bushing_resize(prompt):
             return old,new
 
 
+_MODEL_RESIZE_REQUEST = re.compile(
+    r'\s*(?P<verb>увеличь|уменьши|измени)\s+(?:выбранное\s+)?(?:сквозное\s+)?'
+    r'(?:отверстие\s+|канал\s+|диаметр\s+канала\s+)?[Ø⌀]\s*(\d+(?:[.,]\d+)?)\s+'
+    r'(?:до|на)\s+[Ø⌀]\s*(\d+(?:[.,]\d+)?)\s*(?:мм)?\s*[.!]?\s*',
+    re.I,
+)
+MODEL_RESIZE_TOOLS = {'tflex_get_context','tflex_list_documents','tflex_list_faces',
+                      'tflex_run','tflex_verify_model_features'}
+
+
+def requested_model_bore_resize(prompt):
+    match = _MODEL_RESIZE_REQUEST.fullmatch(prompt)
+    if match:
+        old,new = (float(value.replace(',','.')) for value in match.groups()[1:])
+        verb = match['verb'].lower()
+        if (0<old<40 and 0<new<40 and abs(old-new)>.001
+                and (verb!='увеличь' or new>old) and (verb!='уменьши' or new<old)):
+            return old,new
+
+
+def bore_operands(context):
+    operations = context['operations']
+    top = [row for row in operations if row.get('top_level') and row.get('type')=='BooleanOperation']
+    if len(top)!=1:
+        raise RuntimeError('Мост не подтвердил единственную итоговую операцию вычитания.')
+    target = top[0]
+    cutters = [row for row in operations if not row.get('top_level') and row.get('type')=='Cylinder'
+               and row.get('name')==target['name']+'_tool']
+    if len(cutters)!=1:
+        raise RuntimeError('Мост не подтвердил исходный цилиндрический резец.')
+    return target,cutters[0]
+
+
+def change_model_bore(diameters, document, invoke):
+    current = document()
+    if not current:
+        raise RuntimeError('Выберите учебную втулку или плиту с одним сквозным отверстием.')
+    pinned = dict(current)
+    old,new = diameters
+    context = invoke('tflex_get_context',{})
+    if context.get('document')!=pinned or context.get('native_mass_properties') is False:
+        raise RuntimeError('Правка требует закреплённую модель с доступным нативным обмером.')
+    documents = invoke('tflex_list_documents',{})['documents']
+    matching = [item for item in documents if (item['document_id'],item['revision'])
+                == (pinned['document_id'],pinned['revision'])]
+    if len(matching)!=1 or not matching[0].get('has_model') or matching[0].get('has_drawing'):
+        raise RuntimeError('Выберите учебную модель. Для детали с листом укажите «и обнови тот же лист».')
+    target,cutter = bore_operands(context)
+    operations = context['operations']
+    stock = [row for row in operations if row not in (target,cutter)]
+    shapes = {'Block':'plate','Cylinder':'bushing'}
+    if len(stock)!=1 or stock[0].get('top_level') or stock[0].get('type') not in shapes:
+        raise RuntimeError('В выбранной детали не подтверждена исходная заготовка втулки или плиты.')
+    shape = shapes[stock[0]['type']]
+    faces = invoke('tflex_list_faces',{'target_ref':target['ref'],'include_bore_evidence':True})['faces']
+    walls = [row for row in faces if row.get('bore_axis_void_below') is True
+             and row.get('bore_axis_void_above') is True and row.get('bore_axial_axis')=='Z'
+             and (row.get('cylinder_axis_origin_mm') or [])[:2]==[0,0]
+             and row.get('bore_axial_span_mm')==[-10,10]]
+    if (len(walls)!=1 or type(walls[0].get('cylinder_diameter_mm')) not in (int,float)
+            or abs(walls[0]['cylinder_diameter_mm']-old)>=.001 or document()!=pinned):
+        raise RuntimeError('Диаметр исходного сквозного отверстия или ревизия не совпали с заданием.')
+    area = 1600 if shape=='plate' else math.pi*400
+    volume = (area-math.pi*(new/2)**2)*20
+    delta = math.pi*((old/2)**2-(new/2)**2)*20
+    result = invoke('tflex_run',{
+        'id':'test_resize_through_bore','document_id':pinned['document_id'],
+        'expected_revision':pinned['revision'],'operation_id':str(uuid4()),
+        'args':{'stock_shape':shape,'target_ref':target['ref'],'tool_ref':cutter['ref'],'diameter_mm':new,
+                'expected':{'body_count':1,'size_mm':[40,40,20],'volume_mm3':volume,'volume_delta_mm3':delta}},
+    })
+    after = (result.get('context') or {}).get('document') or {}
+    measured = (result.get('test_bore_evidence') or {}).get('after_commit') or {}
+    if (after.get('document_id')!=pinned['document_id'] or type(after.get('revision')) is not int
+            or after['revision']<=pinned['revision'] or after!=document()
+            or (result.get('created_ref') or {}).get('id')!=target['ref']['id']
+            or type(measured.get('volume_mm3')) not in (int,float)
+            or abs(measured['volume_mm3']-volume)>=.001):
+        raise RuntimeError('Мост не подтвердил новую ревизию и геометрию канала. Перечитайте текущее состояние.')
+    checks = [
+        {'kind':'bounds','expected':{'min_mm':[-20,-20,-10],'max_mm':[20,20,10]}},
+        {'kind':'bore_z','expected':{'center_xy_mm':[0,0],'diameter_mm':new,'z_span_mm':[-10,10],
+                                    'void_below':True,'void_above':True}},
+    ]
+    invoke('tflex_verify_model_features',{
+        'document_id':after['document_id'],'expected_revision':after['revision'],
+        'required_features':[{'feature_id':'resized_bore','source':'Правка сквозного отверстия'}],
+        'features':[{'feature_id':'resized_bore','checks':checks}],
+    })
+    return f'Сквозное отверстие изменено с Ø{old:g} до Ø{new:g} мм. Габариты и исходное вычитание сохранены.'
+
+
 def edit_bushing_and_update_sheet(diameters, document, invoke):
     old,new=diameters
     pinned=dict(document())
@@ -154,14 +246,7 @@ def edit_bushing_and_update_sheet(diameters, document, invoke):
     ctx=invoke('tflex_get_context',{})
     if ctx.get('document')!=pinned or document()!=pinned:
         raise RuntimeError('Модель изменилась перед правкой.')
-    top=[row for row in ctx['operations'] if row.get('top_level') and row.get('type')=='BooleanOperation']
-    if len(top)!=1:
-        raise RuntimeError('Мост не подтвердил единственную итоговую операцию вычитания.')
-    target=top[0]
-    cutters=[row for row in ctx['operations'] if not row.get('top_level') and row.get('type')=='Cylinder'
-             and row.get('name')==target['name']+'_tool']
-    if len(cutters)!=1:
-        raise RuntimeError('Мост не подтвердил исходный цилиндрический резец.')
+    target,cutter=bore_operands(ctx)
 
     volume=lambda diameter:math.pi*(20**2-(diameter/2)**2)*20
     def mutate(identifier,args,previous):
@@ -175,7 +260,7 @@ def edit_bushing_and_update_sheet(diameters, document, invoke):
         return result,updated
 
     resized,current=mutate('test_resize_through_bore',{
-        'target_ref':target['ref'],'tool_ref':cutters[0]['ref'],'diameter_mm':new,
+        'target_ref':target['ref'],'tool_ref':cutter['ref'],'diameter_mm':new,
         'expected':{'body_count':1,'size_mm':[40,40,20],'volume_mm3':volume(new),
                     'volume_delta_mm3':volume(new)-volume(old)},
     },pinned)

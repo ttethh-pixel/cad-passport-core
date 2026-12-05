@@ -638,6 +638,31 @@ class CompactToolsTests(unittest.TestCase):
             add_end_diameter(20,lambda:doc,invoke)
         invoke.assert_called_once()
 
+    def test_model_bore_resize_stops_when_the_measured_diameter_differs(self):
+        from drawing_diameter import change_model_bore, requested_model_bore_resize
+
+        spec = requested_model_bore_resize('Увеличь выбранное Ø20 до Ø24')
+        self.assertEqual(spec,(20,24))
+        self.assertIsNone(requested_model_bore_resize('Увеличь Ø24 до Ø20'))
+        self.assertIsNone(requested_model_bore_resize('Измени Ø20 на Ø24 и обнови тот же лист.'))
+        doc = {'document_id':'fixture','revision':8}
+        operations = [
+            {'name':'hole','type':'BooleanOperation','top_level':True,'ref':{'id':8}},
+            {'name':'hole_tool','type':'Cylinder','top_level':False,'ref':{'id':7}},
+            {'name':'stock','type':'Block','top_level':False,'ref':{'id':6}},
+        ]
+        invoke = Mock(side_effect=[
+            {'document':doc,'native_mass_properties':True,'operations':operations},
+            {'documents':[{**doc,'has_model':True,'has_drawing':False}]},
+            {'faces':[{'cylinder_diameter_mm':18,'cylinder_axis_origin_mm':[0,0,0],
+                       'bore_axial_axis':'Z','bore_axial_span_mm':[-10,10],
+                       'bore_axis_void_below':True,'bore_axis_void_above':True}]},
+        ])
+        with self.assertRaisesRegex(RuntimeError,'Диаметр исходного'):
+            change_model_bore(spec,lambda:doc,invoke)
+        self.assertEqual([call.args[0] for call in invoke.call_args_list],
+                         ['tflex_get_context','tflex_list_documents','tflex_list_faces'])
+
     def test_bushing_resize_rejects_ambiguous_native_source_before_writing(self):
         from drawing_diameter import edit_bushing_and_update_sheet, requested_bushing_resize
 
