@@ -14,7 +14,7 @@ tflex_find_build_routes или найди операцию в каталоге. 
 Для прямой мутации через tflex_run передавай точные args по схеме, UUID v4, document_id
 и актуальный expected_revision. Передавай в следующий вызов настоящую свежую ссылку
 created_ref или перечитай грани и рёбра. За один ответ вызови одну операцию изменения CAD и дождись новой ревизии. Для декларативного плана используй
-{"target_ref":{"$step":"blank"}}. Проверь план через tflex_check_build_plan и используй first_call с новым UUID. После успеха вызови tflex_next_build_step с plan_id и UUID выполненной операции.
+{"target_ref":{"$step":"blank"}}. Проверь план через tflex_check_build_plan и используй first_call с новым UUID. Если пользователь просит построить и доступен tflex_execute_checked_plan, передай ему plan_id. Для отдельных шагов передавай plan_id и UUID выполненной операции в tflex_next_build_step.
 После тайм-аута проверь исход того же UUID через tflex_operation_status и
 tflex_operation_reconcile. Не повторяй операцию с новым UUID при неизвестном исходе.
 В expected.body_count и expected.size_mm укажи число итоговых тел и общий габарит модели после шага. Отдельный резец входит в этот габарит до вычитания. expected.min_mm и expected.max_mm, если доступны в схеме, относятся к результату самой операции. Если общий габарит промежуточного шага неизвестен, измерь его после вызова.
@@ -97,6 +97,23 @@ DRAWING_OUTPUT_TOOLS = frozenset((
     'tflex_open_drawing_view', 'tflex_export_drawing_png',
 ))
 DRAWING_TASK = re.compile(r'\b(?:черт[её]ж\w*|паспорт\w*|drawing|passport|sheet)\b', re.I)
+PLAN_TASK = re.compile(r'\b(?:составь|подготовь|проверь|покажи)\s+(?:проверяемый\s+|проверенный\s+)?план\b', re.I)
+PLAN_SYSTEM = '''Ты работаешь с T-FLEX CAD. Длины в мм. Вызывай функции через tool_calls.
+Для плана сначала прочитай точные схемы нужных операций через tflex_describe_operations.
+Получив схемы, передай документ, текущую ревизию и steps в tflex_check_build_plan.
+Каждый шаг содержит key, id и args. Ссылка на результат первого шага blank — {"$step":"blank"}.
+Для выбора ребра используй $select с kind="edge", target={"$step":"blank"} и bounds с min_mm, max_mm.
+Проверки geometry передавай в checks вне steps. Если пользователь просит выполнить план,
+вызови tflex_execute_checked_plan с подтверждённым plan_id. Для запроса только плана выведи этапы.
+После выполнения кратко сообщи подтверждённый результат обычным текстом.
+'''
+PLAN_TOOLS = frozenset((
+    'tflex_get_context','tflex_find_operations','tflex_describe_operation','tflex_describe_operations',
+    'tflex_check_build_plan','tflex_next_build_step','tflex_run','tflex_measure',
+    'tflex_list_edges','tflex_list_faces','tflex_verify_model_features','tflex_operation_status',
+    'tflex_operation_reconcile',
+))
+
 
 ROUND_ENDED_ROUTE_EXAMPLE = {
     'query': 'Призма с круглыми концами и общими касательными вдоль оси Z',
@@ -165,6 +182,8 @@ def completion_tools(tools, compact, *, prompt='', has_attachments=False, passpo
     if not compact:
         return tools
     allowed = PASSPORT_TOOLS if passport_only else MODEL_TOOLS
+    if not passport_only and not has_attachments and PLAN_TASK.search(prompt) and not DRAWING_TASK.search(prompt):
+        allowed = PLAN_TOOLS
     if passport_only and text_only:
         allowed -= {'tflex_drawing_passport_fragments'}
     if not passport_only and (has_attachments or DRAWING_TASK.search(prompt)):
@@ -186,7 +205,7 @@ DISCOVERY_FOLLOWUP_TOOLS = {
     'tflex_get_context', 'tflex_measure',
     'tflex_operation_status', 'tflex_operation_reconcile',
     'tflex_list_edges', 'tflex_list_faces',
-    'tflex_describe_operation', 'tflex_describe_operations', 'tflex_next_build_step',
+    'tflex_describe_operation', 'tflex_describe_operations', 'tflex_check_build_plan', 'tflex_next_build_step',
 }
 
 STARTING_PRIMITIVES = (

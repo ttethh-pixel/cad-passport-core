@@ -17,7 +17,7 @@ from runtime_executables import installed_node, resolve_node_executable
 
 from uuid import uuid4
 
-from api_tool_profiles import (COMPACT_SYSTEM, PASSPORT_SYSTEM, PASSPORT_UPDATE_FIELDS, SLOT_EDIT_DEFINITION, SLOT_EDIT_ID,
+from api_tool_profiles import (COMPACT_SYSTEM, DRAWING_TASK, PASSPORT_SYSTEM, PASSPORT_UPDATE_FIELDS, PLAN_SYSTEM, PLAN_TASK, SLOT_EDIT_DEFINITION, SLOT_EDIT_ID,
     SLOT_EDIT_REQUEST, SLOT_EDIT_SYSTEM, SLOT_EDIT_TOOL, DISCOVERY_FOLLOWUP_TOOLS,
     completion_tools, described_operation_tools, is_flash_next, operation_argument_issue, operation_guidance_for_model, single_primitive_bounds, starting_primitive,
     use_compact_api_profile)
@@ -32,6 +32,15 @@ from plate_build import (PLATE_RETRY, PLATE_SYSTEM, PLATE_TOOL, execute_plate, m
                          parse_plate_prompt, plate_tool_definition)
 
 ROOT = Path(__file__).resolve().parents[1]
+CHECKED_PLAN_TOOL = 'tflex_execute_checked_plan'
+CHECKED_PLAN_DEFINITION = {
+    'name':CHECKED_PLAN_TOOL,
+    'description':('Построить по проверенному плану через отдельные операции MCP. '
+                   'Используйте только для запрошенного построения. Для просмотра плана достаточно предпроверки.'),
+    'inputSchema':{'type':'object','additionalProperties':False,
+                   'properties':{'plan_id':{'type':'string'}},'required':['plan_id']},
+    'annotations':{'readOnlyHint':False},
+}
 DATA = Path(os.environ.get('LOCALAPPDATA', str(ROOT))) / 'TflexAssistant'
 DATA.mkdir(parents=True, exist_ok=True)
 
@@ -265,7 +274,7 @@ def text_tool_name(content, *, embedded=False):
             command = json.loads(block)
         except ValueError:
             # Some providers print an array of commands with unquoted example values.
-            match = re.match(r'\s*\[\s*\{\s*"(?:name|function_name|function)"\s*:\s*'
+            match = re.match(r'\s*(?:\[\s*)?\{\s*"(?:name|function_name|function)"\s*:\s*'
                              r'"(tflex_[a-z0-9_]+)"\s*,\s*"arguments"\s*:', block)
             if match:
                 return match[1]
@@ -419,6 +428,33 @@ class ApiAgent:
             return data
 
         return invoke
+
+    def execute_checked_plan(self, plan_id, plan, cancelled):
+        if 'result' in plan:
+            return plan['result']
+        # Reserve the plan first. An interrupted mutation is never retried blindly.
+        result = {'status':'failed','completed':[],'applied_steps':0,'plan_id':plan_id}
+        plan['result'] = result
+        invoke = self.build_invoker(cancelled,'checked_plan_stepwise')
+        command = plan['first_call']
+        try:
+            for _ in range(plan['step_count']):
+                operation_id = str(uuid4())
+                result['last_operation_id'] = operation_id
+                invoke('tflex_run',{**command,'operation_id':operation_id})
+                result['applied_steps'] += 1
+                state = invoke('tflex_next_build_step',{'plan_id':plan_id,'operation_id':operation_id})
+                result['completed'] = state['completed']
+                if state.get('execution_finished') is True:
+                    result.update(status='succeeded',verification_pending=state.get('verification_pending',True))
+                    return result
+                command = state.get('next_call')
+                if not isinstance(command,dict):
+                    raise RuntimeError('MCP не подтвердил следующий шаг плана.')
+            raise RuntimeError('MCP не подтвердил завершение проверенного плана.')
+        except RuntimeError as error:
+            result.update(status='partial' if result['applied_steps'] else 'failed',error={'message':str(error)})
+            return result
 
     def run_plate(self, spec, parts, cancelled):
         from progress import event
@@ -788,9 +824,14 @@ class ApiAgent:
         selected = completion_tools(self.mcp.tools, self.compact_tools, prompt=prompt,
             has_attachments=bool(attachments), passport_only=passport_only,
             text_only=self.settings.get('drawing_text_only') is True)
-        passport_system = {'role':'system','content':PASSPORT_SYSTEM} if self.compact_tools and passport_only else None
+        task_system = None
+        if self.compact_tools and passport_only:
+            task_system = {'role':'system','content':PASSPORT_SYSTEM}
+        elif (self.compact_tools and not attachments and PLAN_TASK.search(prompt) and not DRAWING_TASK.search(prompt)):
+            task_system = {'role':'system','content':PLAN_SYSTEM}
         base_tools = {tool['name']:tool for tool in selected}
         discovered = {}
+        checked_plans = {}
         focus_on_discovered = False
         confirmed_context = None
         native_mass_properties = None
@@ -832,10 +873,12 @@ class ApiAgent:
             if invalid_arguments >= 3:
                 raise ValueError("Модель трижды передала неполные или неверные аргументы JSON. Уточните следующую операцию.")
             unknown_in_response = False
-            history = [passport_system,*self.messages[1:]] if passport_system else self.messages
+            history = [task_system,*self.messages[1:]] if task_system else self.messages
             base = ({name:tool for name, tool in base_tools.items() if name in DISCOVERY_FOLLOWUP_TOOLS}
                     if focus_on_discovered else base_tools)
             offered = {**base, **discovered} if focus_on_discovered else base
+            if checked_plans:
+                offered = {**offered,CHECKED_PLAN_TOOL:CHECKED_PLAN_DEFINITION}
             context_at_request = confirmed_context
             if context_at_request:
                 identifier, revision = context_at_request
@@ -877,7 +920,7 @@ class ApiAgent:
                 self.log('Модель',message['content'])
                 self.emit(event('message_completed',item_id=item_id,text=message['content']))
             if not calls:return item_id,message.get('content') or ''
-            cad_writes = {'tflex_run', 'tflex_codemode_execute', 'tflex_codemode_drawing'}
+            cad_writes = {'tflex_run','tflex_codemode_execute','tflex_codemode_drawing',CHECKED_PLAN_TOOL}
             mutation_blocked = self.compact_tools and any(call['function']['name'] not in offered for call in calls)
             cad_write_sent = False
             visual_messages = []
@@ -905,7 +948,7 @@ class ApiAgent:
                     self.messages.append({'role':'tool','tool_call_id':call['id'],'content':
                         'Вызов не выполнен. Передай один полный объект JSON по схеме инструмента.'})
                     continue
-                is_cad_write = name in cad_writes or name not in base_tools
+                is_cad_write = name in cad_writes or 'operation_id' in tool
                 if self.compact_tools and is_cad_write and cad_write_sent and not mutation_blocked:
                     detail = ('Следующая операция CAD отложена. Возьми текущую ревизию и свежие ссылки '
                               'из результата предыдущей операции или перечитай tflex_get_context. '
@@ -913,7 +956,7 @@ class ApiAgent:
                     self.messages.append({'role':'tool','tool_call_id':call['id'],'content':detail})
                     self.emit(event('model_tool_deferred',tool=name,error=detail))
                     continue
-                if name not in base_tools:
+                if 'operation_id' in tool:
                     schema = tool['inputSchema']
                     if not context_at_request:
                         schema = schema['properties']['args']
@@ -965,6 +1008,19 @@ class ApiAgent:
                     self.messages.append({'role':'tool','tool_call_id':call['id'],'content':detail})
                     self.emit(event('model_tool_rejected',tool=name,error=detail))
                     continue
+                if name==CHECKED_PLAN_TOOL:
+                    plan_id = args.get('plan_id')
+                    plan = checked_plans.get(plan_id) if isinstance(plan_id,str) and len(args)==1 else None
+                    if plan is None:
+                        result = {'status':'failed','error':{'message':'Укажите plan_id из текущей проверенной задачи.'}}
+                    else:
+                        cad_write_sent = True
+                        result = self.execute_checked_plan(plan_id,plan,cancelled)
+                        confirmed_context = None
+                    mutation_blocked |= result['status']!='succeeded'
+                    self.messages.append({'role':'tool','tool_call_id':call['id'],
+                                          'content':json.dumps(result,ensure_ascii=False)})
+                    continue
                 allowed = not cancelled.is_set() and (readonly or name==PASSPORT_SAVE or
                     not self.settings.get('confirm_mutations',False) or self.approve(name,args))
                 if allowed:
@@ -1004,6 +1060,11 @@ class ApiAgent:
                                         published_operations=published_operations)
                     structured=result.get('structuredContent') or {}
                     ok=not result.get('isError') and structured.get('status','succeeded')=='succeeded'
+                    if (name=='tflex_check_build_plan' and self.compact_tools and ok
+                            and 'tflex_next_build_step' in base_tools and run_tool):
+                        plan_id, first_call, steps = (structured.get(key) for key in ('plan_id','first_call','steps'))
+                        if isinstance(plan_id,str) and isinstance(first_call,dict) and isinstance(steps,list) and 1<=len(steps)<=20:
+                            checked_plans.setdefault(plan_id,{'first_call':first_call,'step_count':len(steps)})
                     if name=='tflex_get_context':
                         confirmed_context = confirmed_document(structured) if ok else None
                         native_mass_properties = structured.get('native_mass_properties') if ok else None

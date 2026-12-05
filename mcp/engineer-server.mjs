@@ -193,7 +193,9 @@ const tools=[
       axis:{type:'string',enum:['X','Y','Z']},result_kind:{type:'string',enum:['solid','profile','surface','curve']},params:{type:'object'}
     }}]}},operation_ids:{type:'array',items:text,maxItems:256}},['stages']),
   tool('tflex_check_build_plan','Без мутаций проверить 1–20 шагов, схемы и ссылки закреплённой детали. Для предыдущего шага с key="blank" укажите "target_ref":{"$step":"blank"}. Для отложенного выбора топологии используйте $select. Проверки checks относятся к result_body, model, face или edge. Ответ first_call содержит готовые аргументы первого шага для tflex_run.',{
-    document_id:text,expected_revision:{type:'integer',minimum:0},steps:{type:'array',minItems:1,maxItems:20,items:{type:'object'}},
+    document_id:text,expected_revision:{type:'integer',minimum:0},steps:{type:'array',minItems:1,maxItems:20,items:{
+      ...object,properties:{key:text,id:text,args:{type:'object'}},required:['key','id','args'],
+    }},
     inputSchema:{type:'object'},args:{type:'object'},checks:{type:'array',maxItems:40,items:{type:'object'}}
   },['document_id','expected_revision','steps']),
   tool('tflex_next_build_step','Подготовить следующий шаг проверенного плана без изменения CAD. Передайте ID плана и UUID предыдущей операции. MCP проверит её исход и свежие ссылки.',{

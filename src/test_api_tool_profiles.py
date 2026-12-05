@@ -555,6 +555,70 @@ class CompactToolsTests(unittest.TestCase):
         self.assertEqual(provider.call_count,2)
         mcp.call.assert_not_called()
 
+    def test_explicit_plan_prompt_offers_planning_tools_without_recipe_search(self):
+        tools = {tool['name'] for tool in completion_tools(
+            self.tools,True,prompt='Составь проверяемый план и построй модель.')}
+        self.assertTrue({'tflex_check_build_plan','tflex_describe_operation','tflex_next_build_step'} <= tools)
+        self.assertNotIn('tflex_find_build_routes',tools)
+        self.assertNotIn('tflex_find_recipe_stages',tools)
+
+    def test_compact_checked_plan_executes_only_registered_steps_through_normal_approval(self):
+        from backend import CHECKED_PLAN_TOOL
+
+        names = ('tflex_check_build_plan','tflex_run','tflex_next_build_step')
+        mcp = Mock(tools=[{'name':name,'inputSchema':{'type':'object'},
+                           'annotations':{'readOnlyHint':name!='tflex_run'}} for name in names],
+                   application_id='fixture',mode_instructions='',stage_label=Mock(return_value='Строю'))
+        first = {'id':'create_block','args':{'x_mm':20,'y_mm':12,'z_mm':8},
+                 'document_id':'fixture','expected_revision':0}
+        second = {'id':'fillet_edges','args':{'radius_mm':2,'edge_refs':[{'id':7}]},
+                  'document_id':'fixture','expected_revision':5}
+        mcp.call.side_effect = [
+            {'structuredContent':{'status':'succeeded','plan_id':'native-plan','first_call':first,
+                                  'steps':[{'key':'block'},{'key':'round'}]}},
+            {'structuredContent':{'status':'succeeded'}},
+            {'structuredContent':{'status':'succeeded','completed':['block'],'next_call':second}},
+            {'structuredContent':{'status':'succeeded'}},
+            {'structuredContent':{'status':'succeeded','completed':['block','round'],
+                                  'execution_finished':True,'verification_pending':False}},
+        ]
+        approve = Mock(return_value=True)
+        agent = ApiAgent({'url':'https://example.com/v1','model':'Shokin','confirm_mutations':True},
+                         approve,Mock(),mcp=mcp)
+
+        def command(call_id,name,args):
+            return reply({'role':'assistant','tool_calls':[{'id':call_id,'function':{
+                'name':name,'arguments':json.dumps(args)}}]})
+
+        with patch('backend.urllib.request.urlopen',side_effect=[
+                command('preview','tflex_check_build_plan',{}),
+                command('build',CHECKED_PLAN_TOOL,{'plan_id':'native-plan'}),
+                command('repeat',CHECKED_PLAN_TOOL,{'plan_id':'native-plan'}),
+                reply({'role':'assistant','content':'Готово'}),
+        ]) as provider:
+            agent.run('Построй деталь',[],threading.Event())
+        observed = [row.args[1] for row in mcp.call.call_args_list]
+        self.assertEqual([row['name'] for row in observed],['tflex_check_build_plan','tflex_run',
+                         'tflex_next_build_step','tflex_run','tflex_next_build_step'])
+        self.assertEqual([row.args[0] for row in approve.call_args_list],['tflex_run','tflex_run'])
+        self.assertEqual(observed[2]['arguments']['operation_id'],observed[1]['arguments']['operation_id'])
+        self.assertEqual(observed[4]['arguments']['operation_id'],observed[3]['arguments']['operation_id'])
+        initial = json.loads(provider.call_args_list[0].args[0].data)
+        offered = json.loads(provider.call_args_list[1].args[0].data)
+        self.assertNotIn(CHECKED_PLAN_TOOL,[t['function']['name'] for t in initial['tools']])
+        self.assertIn(CHECKED_PLAN_TOOL,[t['function']['name'] for t in offered['tools']])
+
+    def test_checked_plan_does_not_replay_a_step_after_its_verification_failed(self):
+        agent = ApiAgent({'url':'https://example.com/v1','model':'Shokin'},Mock(),Mock())
+        invoke = Mock(side_effect=[{'status':'succeeded'},RuntimeError('BUILD_PLAN_CHECK_FAILED')])
+        plan = {'first_call':{'id':'create_block','args':{}},'step_count':2}
+        with patch.object(agent,'build_invoker',return_value=invoke):
+            result = agent.execute_checked_plan('plan',plan,threading.Event())
+            self.assertEqual(result['status'],'partial')
+            self.assertEqual(result['applied_steps'],1)
+            self.assertIs(agent.execute_checked_plan('plan',plan,threading.Event()),result)
+        self.assertEqual([call.args[0] for call in invoke.call_args_list],['tflex_run','tflex_next_build_step'])
+
     def test_compact_parallel_writes_allow_readback_and_defer_second_write(self):
         tools = [{'name':name,'inputSchema':{'type':'object'},
                   'annotations':{'readOnlyHint':name=='tflex_get_context'}}
@@ -658,6 +722,8 @@ class CompactToolsTests(unittest.TestCase):
         valid = '[{"name":"tflex_get_context","arguments":{}}]'
         invalid = '[{"name":"tflex_run","arguments":{"expected_revision":{{revision}}}}]'
         self.assertEqual(text_tool_name(valid), 'tflex_get_context')
+        self.assertEqual(text_tool_name('{"name":"tflex_check_build_plan","arguments":{"x":1 /* note */}}'),
+                         'tflex_check_build_plan')
         self.assertEqual(text_tool_name('```json\n'+invalid+'\n```'), 'tflex_run')
         self.assertIsNone(text_tool_name('Пример ответа\n```json\n'+valid+'\n```'))
 
