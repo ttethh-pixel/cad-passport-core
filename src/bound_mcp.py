@@ -137,6 +137,8 @@ class BoundMcp:
             if int(data.get('pid',0))!=self.pid:raise RuntimeError('MCP не подтвердил целевой PID T-FLEX.')
             self.application_id=data['instance_id'];self.connected=True
             self.documents=data.get('documents',[])
+            self.selection_supported=(data.get('selection_context') is True and
+                                      any(t['name']=='tflex_read_selection' for t in self.mcp.tools))
             self.base_tools=[t for t in self.mcp.tools if t['name'] not in ('tflex_connect','tflex_disconnect','tflex_bind_document')]
             self.set_codemode(settings.get('mcp_mode')=='Codemode')
             if len(self.documents)==1 and self.documents[0].get('active'):
@@ -152,6 +154,10 @@ class BoundMcp:
         with self.lock:
             data=checked(self.audit_transport('tflex_list_documents',{}))
             self.documents=data.get('documents',[]);return self.documents
+    def read_selection(self):
+        with self.lock:
+            self.check_alive()
+            return checked(self.audit_transport('tflex_read_selection',{}))
     def bind_document(self,document_id):
         with self.lock:
             data=checked(self.audit_transport('tflex_bind_document',{'document_id':document_id}))

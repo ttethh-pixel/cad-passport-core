@@ -212,6 +212,7 @@ const tools=[
   tool('tflex_connect','Подключиться к конкретному PID T-FLEX. Подключение не создаёт документы.',{process_id:{type:'integer',minimum:1}},['process_id'],false),
   tool('tflex_disconnect','Освободить свой сеанс, сохраняя открытые документы.',{},[],false),
   tool('tflex_list_documents','Список открытых документов выбранного экземпляра. Новый мост возвращает признаки 3D-модели и чертежа и имена найденных листов.'),
+  tool('tflex_read_selection','Прочитать выделение в активном документе T-FLEX без смены закрепления. Для правки используйте снимок выделения, переданный с запросом.'),
   tool('tflex_inspect_model_threads','Прочитать нативные спецификации резьб и цилиндрические опоры закреплённой модели.'),
   tool('tflex_bind_document','Явно выбрать существующий документ; последующие операции закреплены за ним.',{document_id:text},['document_id'],false),
   tool('tflex_get_context','Получить закреплённый документ, актуальную ревизию, операции и профили.'),
@@ -1390,7 +1391,7 @@ async function call(name,a={}){
     include_plate_cut_chain:process.env.TFLEX_RESEARCH_MODE==='1'&&connection?.plateCutRefreshCandidate===true,
     include_research_editing:
     process.env.TFLEX_RESEARCH_MODE==='1'&&connection?.towerSlotCandidate===true&&connection.drawingAnnotationsVersion>=48});
-  const actions={tflex_list_documents:'documents',tflex_bind_document:'bind',tflex_measure:'measure',tflex_ui_status:'ui_status',
+  const actions={tflex_list_documents:'documents',tflex_read_selection:'selection',tflex_bind_document:'bind',tflex_measure:'measure',tflex_ui_status:'ui_status',
     tflex_inspect_model_threads:'inspect_model_threads'};
   if(actions[name])return post({...a,action:actions[name]});
   throw Error('UNKNOWN_TOOL: '+name);

@@ -1588,7 +1588,8 @@ class ApiAgent:
                                 bore_only_request = bool(through_bore) or is_bore_only_request(
                                     original_prompt,bore_axis,cylinder,pending_bores)
                                 bore_features = centered_bore_features(cylinder,bore_axis,pending_bores)
-            starter_operation = 'hole' if bore_ref else primitive or edge_finish_starter(original_prompt)
+            edge_query = original_prompt or prompt.partition('\n')[0]
+            starter_operation = 'hole' if bore_ref else primitive or edge_finish_starter(edge_query)
             if confirmed_context and starter_operation and 'tflex_describe_operation' in base_tools:
                 try:
                     description = read('tflex_describe_operation', {'id':starter_operation})

@@ -53,6 +53,7 @@
     <Compile Include="AssistantGuide.cs" />
     <Compile Include="DrawingFrameTemplate.cs" />
     <Compile Include="Engineering.cs" />
+    <Compile Include="Engineering.Selection.cs" />
     <Compile Include="Engineering.DrawingViewMove.cs" />
     <Compile Include="Engineering.DrawingViewScale.cs" />
     <Compile Include="Engineering.DrawingDiameterPlacement.cs" />

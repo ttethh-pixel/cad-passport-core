@@ -299,6 +299,42 @@ class FakeMcp:
         return {'structuredContent':data}
     def close(self):self.closed=True
 class Tests(unittest.TestCase):
+
+    def test_selection_context_only_attaches_to_the_captured_document_revision(self):
+        from app import App
+        from progress import Task
+
+        document={'document_id':'target','revision':4}
+        snapshot={'document':document,'items':[{'kind':'edge','ref':{
+            **document,'kind':'edge','id':13,'body_index':0,'edge_index':2}}],'total':1}
+        self.assertIn('"edge_index":2',App.selection_prompt(snapshot,document))
+        from edge_finish import selected_edge_finish
+        command='Сними фаску 1 × 45° на выделенном ребре'
+        self.assertEqual((('chamfer',1,None),snapshot['items'][0]['ref']),
+                         selected_edge_finish(command,snapshot))
+        self.assertIsNone(selected_edge_finish(command,{**snapshot,'total':2}))
+        self.assertEqual('',App.selection_prompt(snapshot,{**document,'revision':5}))
+        self.assertEqual('',App.selection_prompt(snapshot,{**document,'document_id':'other'}))
+        self.assertTrue(Task('Добавь фаску здесь').references_selection())
+        self.assertTrue(Task('Подвинь выделенный вид').references_selection())
+        self.assertFalse(Task('Построй здесь новую модель').references_selection())
+
+    def test_selected_document_takes_priority_for_a_pointed_edit(self):
+        from app import App
+        from progress import Task
+        from types import SimpleNamespace
+        from unittest.mock import Mock
+        from threading import Event
+
+        pinned={'document_id':'previous','revision':3,'has_model':True}
+        selected={'document_id':'active','revision':4,'has_model':True}
+        task=Task('Скругли выделенные рёбра')
+        task.selection={'document':selected,'items':[{'kind':'edge'}]}
+        mcp=SimpleNamespace(document=pinned,list_documents=Mock(return_value=[pinned,selected]),
+                            bind_document=Mock(return_value=selected))
+        app=SimpleNamespace(mcp=mcp,cancelled=Event(),source_candidates=App.source_candidates)
+        self.assertEqual(selected,App.choose_open_source(app,task,None,Mock()))
+        mcp.bind_document.assert_called_once_with('active')
     def test_codemode_uses_the_pinned_workflow_execution_path(self):
         m=BoundMcp({'tflex_pid':'42'},lambda *args:None,target=Target(),factory=FakeMcp)
         args={'id':'recipe:cube_bore','args':{'diameter_mm':2},'operation_id':'test',

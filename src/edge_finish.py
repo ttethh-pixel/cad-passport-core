@@ -28,6 +28,23 @@ _AMBIGUOUS_EDGE_FINISH = re.compile(
 )
 
 
+def selected_edge_finish(prompt, snapshot):
+    match=re.fullmatch(r'\s*'+_FINISH+
+        r'\s+(?:на\s+(?:одном\s+)?выделенн(?:ом\s+ребре|ой\s+кромке)|здесь|тут)[.!]?\s*',
+        prompt,re.I)
+    items=(snapshot or {}).get('items',[])
+    if not match or (snapshot or {}).get('total')!=1 or len(items)!=1 or items[0].get('kind')!='edge':
+        return None
+    ref=items[0].get('ref')
+    if not ref:
+        return None
+    width,radius=match.groups()
+    size=float((width or radius).replace(',','.'))
+    if not math.isfinite(size) or size < .01:
+        raise RuntimeError('Укажите положительный размер фаски или скругления.')
+    return ('chamfer' if width else 'fillet',size,None),ref
+
+
 def edge_finish_clarification(prompt):
     match = _AMBIGUOUS_EDGE_FINISH.fullmatch(prompt)
     if match:
@@ -154,15 +171,25 @@ def _verify_finish(spec, low, high, measure, faces, edges, mass_available):
         raise RuntimeError('Объём после обработки кромки не совпал с расчётом.')
 
 
-def finish_edge(spec, pinned, invoke):
+def finish_edge(spec, pinned, invoke, *, selected_ref=None):
     kind,size,sides = spec
     state = invoke('tflex_get_context', {})
     document = state.get('document')
     operations = state.get('operations') or []
-    if (not document or document != pinned or len(operations) != 1
-            or operations[0].get('type') != 'Block' or operations[0].get('top_level') is not True):
+    if not document or document != pinned:
+        raise RuntimeError('Закреплённый документ или его редакция изменились перед обработкой кромки.')
+    if (len(operations) != 1 or operations[0].get('type') != 'Block'
+            or operations[0].get('top_level') is not True):
+        if selected_ref is not None:
+            return None
         raise RuntimeError('Выберите открытую деталь с одним необработанным прямоугольным блоком.')
     stock = operations[0]['ref']
+    if selected_ref is not None:
+        edges=invoke('tflex_list_edges',{'target_ref':stock})['edges']
+        matches=[edge for edge in edges if edge.get('ref')==selected_ref]
+        if len(matches)!=1:
+            raise RuntimeError('Не удалось подтвердить именно выделенную кромку. Выделите её повторно.')
+        sides=matches[0]['min_mm'],matches[0]['max_mm']
     before = invoke('tflex_measure', {'target_ref':stock})['measurement']
     if before.get('valid') is not True or before.get('body_count') != 1:
         raise RuntimeError('Исходный блок не прошёл проверку геометрии.')
@@ -182,6 +209,9 @@ def finish_edge(spec, pinned, invoke):
     if (edge_result.get('matched_count') != 1 or edge_result.get('total_edges') != 12 or len(samples) != 65
             or any(len(point) != 3 or any(not _near(point[i],value) for i,value in fixed.items()) for point in samples)):
         raise RuntimeError('По указанным координатам не подтверждена одна прямая угловая кромка блока.')
+
+    if selected_ref is not None and matches[0]['ref']!=selected_ref:
+        raise RuntimeError('Геометрия по координатам не совпала с выделенной кромкой.')
 
     operation_id = str(uuid4())
     dimensions = {'width_mm':size,'angle_deg':45} if kind == 'chamfer' else {'radius_mm':size}

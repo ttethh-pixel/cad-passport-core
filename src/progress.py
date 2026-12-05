@@ -101,6 +101,7 @@ class Task:
     messages: dict = field(default_factory=dict)
     phases: dict = field(default_factory=dict)
     attachments: dict = field(default_factory=dict)
+    selection: dict | None = None
     details: list = field(default_factory=list)
     metrics: dict = field(default_factory=lambda:{'first_text_s':None,'first_mcp_s':None,
         'tool_calls':0,'token_usage':None,'turn_count':1,'waiting_s':0.0})
@@ -184,6 +185,14 @@ class Task:
             return False
         return bool(re.search(r'\b(?:экспорт\w*|сохран\w*|выгруз\w*)\b[^!?\n]{0,100}\bpdf\b'
             r'|\b(?:сделай|создай|дай)\s+pdf\b|\b(?:сделай|создай)\b[^.!?\n]{0,70}\bв\s+pdf\b',request))
+
+    def references_selection(self):
+        explicit=re.search(r'\b(?:выделенн\w*|отмеченн\w*|на\s+эт(?:ом|ой|их)\s+'
+                           r'(?:ребр\w*|гран\w*|кромк\w*|вид\w*|размер\w*|элемент\w*))\b',self.prompt,re.I)
+        return bool(explicit or ((self.edits_model() or self.edits_drawing())
+                                and re.search(r'\b(?:здесь|тут)\b',self.prompt,re.I))
+                    or (self.expects_cad_execution()
+                        and re.search(r'\b(?:скругли|измени|исправь|удали|перемести)\s+это\b',self.prompt,re.I)))
 
     def references_open_document(self):
         return bool(re.search(
