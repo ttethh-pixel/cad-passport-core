@@ -14,7 +14,7 @@ from task_journal import TaskJournal, summarize
 from journal_ui import show_journals
 from drawing_layout_review import (assess_layout, describe_layout, read_layout,
                                    requested_axial_bushing, requested_model_drawing, unavailable)
-from backend import ApiAgent, DATA, ROOT, check_api_connection, secret, text_tool_name
+from backend import ApiAgent, DATA, ROOT, PassportProviderStalled, check_api_connection, secret, text_tool_name
 from bound_mcp import (BoundMcp, TargetProcess, checked, payload, CODEMODE_DRAWING,
                        MCP_FALLBACK_GUIDANCE, codemode_reported_no_recipe)
 from edge_finish import TOOLS as EDGE_FINISH_TOOLS, edge_finish_clarification, finish_edge, selected_edge_finish
@@ -1190,6 +1190,20 @@ class App(tk.Tk):
             verified[drawing_id]=record['revision']
         return None,assumptions,verified
 
+    @staticmethod
+    def passport_input_question(record):
+        draft=record.get('body',{}).get('passport') or {}
+        for gap in draft.get('gaps',[]):
+            question=gap.get('question')
+            if isinstance(question,str) and question.strip():
+                return 'Паспорт сохранён. Для продолжения уточните размер по листу. '+question.strip()
+        if record['revision']==1:
+            return ('Черновик паспорта сохранён, но по данным OCR форма детали и привязки размеров '
+                    'пока не подтверждены. Опишите основание и его размеры, затем укажите, '
+                    'где находятся отверстия, пазы или другие элементы. '
+                    'Эти сведения я добавлю к тому же паспорту.')
+        return None
+
     def begin_passport_build(self,task,passport_id,assumptions,verified,create_document,publish,metrics):
         self.mcp.passport_only=False
         publish('construction_preparing')
@@ -1252,6 +1266,7 @@ class App(tk.Tk):
                  'или принял допущение, если это повлияло на результат.')
         if mode=='Codex' and not self.cancelled.is_set():self.ensure_codex()
         retried_passport=False
+        requested_passport_input=False
         retried_codemode=False
         edge_question=False
         selected_context=App.selection_prompt(task.selection,getattr(self.mcp,'document',None))
@@ -1290,8 +1305,15 @@ class App(tk.Tk):
                     return
             else:
                 if not self.agent:self.agent=ApiAgent(dict(self.settings),self.approve,self.log,mcp=self.mcp,emit=self.emit)
-                answer=self.agent.run(prompt,images,self.cancelled,source_images=attachments,plate_prompt=plate_prompt,
-                                      require_execution=task.expects_cad_execution() and not task.build_observed)
+                try:
+                    answer=self.agent.run(prompt,images,self.cancelled,source_images=attachments,plate_prompt=plate_prompt,
+                                          require_execution=task.expects_cad_execution() and not task.build_observed)
+                except PassportProviderStalled:
+                    if (not self.mcp.passport_only or passport_report or allowed or
+                            not self.settings['drawing_text_only'] or requested_passport_input or len(source_passports)!=1):
+                        raise
+                    retried_passport=True
+                    answer=None,''
                 plate_prompt=''
             item_id,text=answer
             if passport_id:
@@ -1321,21 +1343,29 @@ class App(tk.Tk):
             if not passport_report and not (needs_document or question) and self.mcp.passport_only:
                 passport_problem,assumptions,verified=self.check_construction_passports(source_passports)
             if not needs_document and (passport_problem or (allowed and question)):
-                if question:publish('message_superseded',item_id=item_id)
-                if retried_passport:
-                    detail=(' Загрузите более читаемый лист или используйте модель с поддержкой изображений.'
-                            if mode=='API' and self.settings['drawing_text_only'] else '')
+                if item_id:publish('message_superseded',item_id=item_id)
+                if not retried_passport:
+                    retried_passport=True
+                    prompt=(passport_problem or 'Продолжи исходную задачу самостоятельно.')
+                    if allowed:prompt+=ASSUMPTION_GUIDANCE
+                    elif passport_problem:
+                        prompt+=' Исправь текущую ревизию. Если размер нельзя вывести из листа, задай один точный вопрос.'
+                    if self.mcp.passport_only:
+                        prompt+='\nВ этом ходе только сохрани паспорта.'
+                        images=attachments
+                    continue
+                text_only=mode=='API' and self.settings['drawing_text_only']
+                followup=None
+                if text_only and passport_problem and not (allowed or requested_passport_input) and len(source_passports)==1:
+                    followup=App.passport_input_question(self.read_drawing_passport(self.mcp,source_passports[0]))
+                if not followup:
+                    detail=' Загрузите более читаемый лист или используйте модель с поддержкой изображений.' if text_only else ''
                     raise RuntimeError((passport_problem+detail) if passport_problem else
                         'Ассистенту не удалось завершить построение с разрешёнными допущениями.')
-                retried_passport=True
-                prompt=(passport_problem or 'Продолжи исходную задачу самостоятельно.')
-                if allowed:prompt+=ASSUMPTION_GUIDANCE
-                elif passport_problem:
-                    prompt+=' Исправь текущую ревизию. Если размер нельзя вывести из листа, задай один точный вопрос.'
-                if self.mcp.passport_only:
-                    prompt+='\nВ этом ходе только сохрани паспорта.'
-                    images=attachments
-                continue
+                requested_passport_input=True
+                item_id='passport-input-'+task.id
+                publish('message_completed',item_id=item_id,text=followup)
+                question=True
             if not (needs_document or question):
                 if passport_report:
                     for drawing_id in source_passports:
@@ -1371,6 +1401,8 @@ class App(tk.Tk):
                 prompt+=ASSUMPTION_GUIDANCE
             if self.mcp.passport_only:
                 retried_passport=False
+                if item_id=='passport-input-'+task.id and isinstance(answer,str):
+                    prompt='Исходное задание: '+task.prompt+'\nДанные пользователя с исходного листа: '+prompt+'\n'+passport_problem
                 prompt+='\nОбнови существующий паспорт с учётом ответа. В этом ходе только сохрани паспорт.'
             images=attachments if self.mcp.passport_only else ()
 

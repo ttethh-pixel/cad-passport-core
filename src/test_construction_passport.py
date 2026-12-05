@@ -59,6 +59,27 @@ class ConstructionPassportTests(unittest.TestCase):
         self.assertIn('tflex_verify_model_features', prompt)
         self.assertIn('Документ part', prompt)
 
+    def test_ocr_draft_asks_once_and_resumes_same_passport(self):
+        from backend import PassportProviderStalled
+        pending={'revision':1,'body':{'passport':{'gaps':[]}},
+                 'audit':{'complete_for_listed_features':False}}
+        self.app.read_drawing_passport.side_effect=[pending,pending,self.record()]
+        self.app.agent.run.side_effect=[
+            PassportProviderStalled('Повтор чтения'), ('written','Готово'), ('built','Модель построена.'),
+        ]
+        self.app.wait_task_answer=Mock(return_value='Сквозное отверстие Ø6.')
+        publish=Mock()
+        App.run_task_turns(self.app,self.task,'Построй модель',[],'API',None,{},publish,
+                           source_passports=('passport',),prepare_first=True)
+        options={'item_id':'passport-input-task','document':False}
+        publish.assert_any_call('clarification_requested',**options)
+        self.app.wait_task_answer.assert_called_once_with(self.task,None,publish)
+        retry=self.app.agent.run.call_args_list[1].args[0]
+        self.assertIn('Сквозное отверстие Ø6.',retry)
+        self.assertIn('Паспорт passport, редакция 1',retry)
+        self.assertEqual(self.app.mcp.construction_passports,{'passport':2})
+        self.app.create_construction_document.assert_called_once()
+
     def test_saved_passport_without_recipe_skips_reading_turn(self):
         self.app.read_drawing_passport.return_value = self.record()
         App.run_task_turns(self.app,self.task,'Построй по паспорту',[],'API',None,{},Mock(),

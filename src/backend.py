@@ -402,6 +402,10 @@ class BuildStepOutcomeUnknown(RuntimeError):
     pass
 
 
+class PassportProviderStalled(RuntimeError):
+    """The provider stopped making progress on the dedicated passport turn."""
+
+
 class ProviderStreamInterrupted(ValueError):
     """A model reply ended before the tool envelope was complete."""
 
@@ -1761,7 +1765,8 @@ class ApiAgent:
                     if focused_bore_request:
                         raise RuntimeError('Модель не передала вызов для отверстия Ø'
                                            + format(pending_bores[0][0],'g')+' мм. Посмотрите выполненные шаги в журнале.')
-                    raise RuntimeError('API дважды вернул команду в тексте ответа. Проверьте поддержку tool_calls на сервере.')
+                    error_type=PassportProviderStalled if passport_only else RuntimeError
+                    raise error_type('API дважды вернул команду в тексте ответа. Проверьте поддержку tool_calls на сервере.')
                 retried_text_tool = True
                 if focused_bore_request:
                     focus_on_discovered = True
@@ -2230,7 +2235,8 @@ class ApiAgent:
                         detail += ' Не удалось перечитать документ: '+str(error)
                 raise BuildStepOutcomeUnknown(detail)
             if exhausted_reads==len(calls):
-                raise RuntimeError('Модель повторила чтение без новых данных. Посмотрите последнее подтверждённое состояние в подробностях и продолжите с нужного шага.')
+                error_type=PassportProviderStalled if passport_only else RuntimeError
+                raise error_type('Модель повторила чтение без новых данных. Посмотрите последнее подтверждённое состояние в подробностях и продолжите с нужного шага.')
             retried_unknown_tool = unknown_in_response
         raise RuntimeError('Достигнут предел 80 циклов. Продолжите новым сообщением.')
 
