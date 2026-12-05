@@ -191,7 +191,7 @@ class Task:
 
     def references_selection(self):
         explicit=re.search(
-            r'\b(?:выделенн\w*|отмеченн\w*|эт(?:от|а|у|о|и|ом|ой|их|им|ими)\s+'
+            r'\b(?:выделенн\w*|отмеченн\w*|выбранн\w*\s+(?:гран\w*|р[её]бр\w*|элемент\w*|вид\w*|размер\w*)\b|эт(?:от|а|у|о|и|ом|ой|их|им|ими)\s+'
             r'(?:р[её]бр\w*|гран\w*|кромк\w*|вид(?:а|ы|е|ов|ом)?|размер\w*|'
             r'элемент\w*|отверсти\w*|паз\w*|выноск\w*|разрез\w*|эскиз\w*))\b',self.prompt,re.I)
         if explicit:
@@ -201,14 +201,20 @@ class Task:
                              r'(?:(?:нов\w*|3d)\s+)?(?:модел\w*|детал\w*|черт[её]ж\w*|лист)\b',
                              self.prompt,re.I)):
             return False
-        return bool(re.search(r'\b(?:сделай|добавь|скругли|сними|измени|исправь|удали|убери|'
+        return bool(re.search(r'\b(?:сделай|добавь|скругли|сними|измени|исправь|удали|убери|измерь|обмерь|проверь|'
                               r'перемести|подвинь|сдвинь|передвинь|смести|увеличь|уменьши|углуби|расточи)\b'
                               r'[^.!?;\n]*\b(?:это|здесь|тут)\b',self.prompt,re.I))
 
     def prefers_selection(self):
-        return (self.references_selection() or self.edits_model() or self.edits_drawing()
-                or bool(re.match(r'\s*(?:(?:сними|сделай)\s+фаску|скругли|сделай\s+скругление)\b',
-                                 self.prompt,re.I)))
+        if self.references_selection() or self.edits_model() or self.edits_drawing():
+            return True
+        if self.requests_drawing() or self.references_open_document():
+            return False
+        return bool(re.match(
+            r'^\s*(?:пожалуйста[,\s]+)?(?:(?:сними\s+фаску|скругли|сделай\s+(?:фаску|скругление))\b'
+            r'|(?:измени|исправь|удали|убери|перенеси|перемести|подвинь|передвинь|сдвинь|смести|'
+            r'увеличь|уменьши|углуби|расточи|расширь)\b(?=\s*(?:[.!?]?$|[+\-]?\d|'
+            r'(?:на|до|вправо|влево|вверх|вниз)\b)))',self.prompt,re.I))
 
     def references_open_document(self):
         return bool(re.search(

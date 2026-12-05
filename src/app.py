@@ -877,28 +877,28 @@ class App(tk.Tk):
                             mode=self.settings['mcp_mode'],review=review,
                             model=self.settings.get('model' if mode=='API' else 'codex_model')))
             journal=self.task_journals[task.id]
-            journal.inputs(images,'Вложение пользователя')
             publish('task_started')
             saved_passport=requested_saved_passport(task.prompt) if not images else None
             if saved_passport:
                 new_document=True
             use_open_source=(not saved_passport and (task.requests_drawing() or (not new_document and task.edits_model())
                              or (not images and task.references_open_document())))
-            selection_preferred=not new_document and task.prefers_selection()
+            selection_preferred=not (new_document or task.resume_from) and task.prefers_selection()
             selection_requested=selection_preferred and task.references_selection()
             self.ensure_mcp(choose_document=not (new_document or use_open_source or selection_preferred or task.resume_from))
-            continuation=''
-            if task.resume_from:
-                previous=self.tasks[task.resume_from]
-                continuation=self.restore_construction_context(previous,publish)
-                passport_ids.extend(previous.construction_checkpoint['passports'])
-            if not (new_document or saved_passport) and getattr(self.mcp,'selection_supported',False) is True:
+            if not (new_document or task.resume_from) and getattr(self.mcp,'selection_supported',False) is True:
                 try:
                     task.selection=self.mcp.read_selection()
                 except (RuntimeError,ValueError,OSError) as exc:
                     if selection_requested:
                         raise RuntimeError('Не удалось прочитать выделение в T-FLEX. '+str(exc)) from exc
                     publish('warning',text='Выделение T-FLEX не прочитано. '+str(exc))
+            journal.inputs(images,'Вложение пользователя')
+            continuation=''
+            if task.resume_from:
+                previous=self.tasks[task.resume_from]
+                continuation=self.restore_construction_context(previous,publish)
+                passport_ids.extend(previous.construction_checkpoint['passports'])
             if selection_preferred and ((task.selection or {}).get('items') or not self.mcp.document):
                 use_open_source=True
             if selection_requested:
@@ -927,7 +927,12 @@ class App(tk.Tk):
                     (task.selection or {}).get('items') and
                     source['document_id']==task.selection['document']['document_id']):
                 raise RuntimeError('Выделение относится к другому документу или его редакция изменилась. Выделите элемент в целевом документе и повторите запрос.')
-            if not new_document and not task.requests_drawing() and self.mcp.document:
+            selected_drawing=bool(selection_preferred and selection and all(
+                item.get('page_name') or item['kind'].startswith('drawing_')
+                for item in task.selection['items']))
+            if selected_drawing:
+                self.task_drawing_document_id=self.mcp.document['document_id']
+            elif not new_document and not task.requests_drawing() and self.mcp.document:
                 self.task_existing_document_id=self.mcp.document['document_id']
             update_only=re.fullmatch(
                 r'\s*(?:обнови|перестрой|пересчитай|регенерируй)\s+'
@@ -977,7 +982,7 @@ class App(tk.Tk):
                     publish('drawing_read_completed')
                 if source:
                     prompt+='\n'+self.open_target_prompt(source)
-                    if task.edits_drawing():
+                    if task.edits_drawing() or selected_drawing:
                         prompt+='\nДоработай существующий лист в этом документе. Сначала прочитай текущие виды и аннотации.'
                         if task.updates_existing_drawing():
                             prompt+='\nПерестрой имеющиеся виды и проверь сохранение нативных привязок размеров.'
@@ -1005,7 +1010,7 @@ class App(tk.Tk):
                     prompt+=('\nПосле построения проверь каждый обязательный элемент через tflex_verify_model_features '
                              'по последней ревизии каждого паспорта. Проверь уникальные опоры и признаки геометрии. '
                              'Для элементов без подходящей проверки не выдумывай результат.')
-                if not task.requests_drawing() and 'save' not in task.plan_for(task.prompt,task.drawing):
+                if not (task.requests_drawing() or selected_drawing) and 'save' not in task.plan:
                     prompt+='\nОставь модель и документ открытыми. Вызывай save_document только по прямой просьбе пользователя. Сохранение GRB предложит интерфейс после построения.'
                 self.run_task_turns(task,prompt,attachments,mode,answers,metrics,publish,passport_id,
                                     tuple(passport_ids) if not task.requests_drawing() else (),
@@ -1015,7 +1020,7 @@ class App(tk.Tk):
                 if (task.requests_drawing() or task.updates_existing_drawing()) and not self.cancelled.is_set():
                     result=self.review_drawing_layout(publish)
                     publish('message_completed',item_id='drawing-layout-review-result',text=result)
-                if not task.requests_drawing() and not self.cancelled.is_set() and self.mcp.document:
+                if not (task.requests_drawing() or selected_drawing) and not self.cancelled.is_set() and self.mcp.document:
                     document=self.mcp.document
                     try:
                         save_candidate=next((doc for doc in self.mcp.list_documents()
@@ -1541,8 +1546,9 @@ class App(tk.Tk):
             return ''
         count=snapshot.get('total',len(items))
         return (
-            'Снимок выделения пользователя на момент отправки запроса. Для указаний вроде «здесь» и '
-            '«на этой грани» используй только эти цели. Проверь принадлежность объектов целевому документу '
+            'Снимок выделения T-FLEX в начале запроса. Если цель правки не названа или задана словами '
+            '«здесь», «это», «на этой грани», используй только перечисленные объекты. '
+            'Проверь принадлежность объектов целевому документу '
             'и текущую ревизию перед правкой. При смене ревизии заново подтверди те же элементы. '
             'Если нужное выделение не удалось однозначно разрешить или список неполон, запроси уточнение. '
             'Объекты с ref=null идентифицируй по object_id через чтение листа или модели. '

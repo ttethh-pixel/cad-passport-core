@@ -875,6 +875,43 @@ class GuiTests(unittest.TestCase):
                     self.assertFalse(preview.exists())
                 else:transport.call.assert_not_called()
 
+    def test_generic_edit_targets_snapshot_of_active_document_in_both_modes(self):
+        self.ui.mode.set('API')
+        self.ui.settings['model']='local-test'
+        previous={'document_id':'previous','revision':3,'has_model':True}
+        current={'document_id':'active','revision':7,'has_drawing':True}
+        selected={'kind':'drawing_dimension','object_id':'0x4000001','page_name':'Лист 1','ref':None}
+        for mode,revision in (('MCP',7),('Codemode',7),('Codemode',8)):
+            with self.subTest(mode=mode,revision=revision):
+                self.ui.settings['mcp_mode']=mode
+                transport=Mock(document=previous,selection_supported=True)
+                transport.read_selection.return_value={'document':current,'total':1,'items':[selected]}
+                transport.list_documents.return_value=[previous,current]
+
+                def bind(_):
+                    transport.document={**current,'revision':revision}
+                    return transport.document
+
+                transport.bind_document.side_effect=bind
+                self.ui.mcp=transport
+                with patch.object(self.ui,'ensure_mcp'), patch.object(self.ui,'run_task_turns') as turns:
+                    self.ui.entry.insert('1.0','Сдвинь на 5 мм')
+                    self.ui.send()
+                    self.wait_for(lambda:not self.ui.busy)
+                    task=self.ui.tasks[self.ui.active_task]
+                    transport.read_selection.assert_called_once_with()
+                    transport.bind_document.assert_called_once_with('active')
+                    self.assertLess(transport.method_calls.index(unittest.mock.call.read_selection()),
+                                    transport.method_calls.index(unittest.mock.call.list_documents()))
+                    if revision==7:
+                        self.assertIn('Доработай существующий лист',turns.call_args.args[1])
+                        self.assertIs(task.selection['items'][0],selected)
+                        self.assertTrue(any(e['type']=='selection_captured' for e in task.details))
+                    else:
+                        turns.assert_not_called()
+                        self.assertTrue(task.failure)
+                        self.assertTrue(any('редакция изменилась' in e.get('text','') for e in task.details))
+
     def test_feature_reports_require_current_cad_revision_and_all_listed_features(self):
         transport=Mock(document={'document_id':'owned','revision':14},model_feature_reports={})
         self.ui.mcp=transport
