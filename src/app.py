@@ -17,7 +17,8 @@ from replay_drawing import DrawingReplayError, run_drawing_replay
 from replay_model import ModelReplayScope, load_model_replay
 from replay_selection import capture_selected_target, run_selected_replay
 from drawing_layout_review import (MODEL_SHEET_TOOLS, assess_layout, describe_layout, drawing_preview_options,
-                                   issue_model_sheet, model_drawing_request, read_layout, requested_axial_bushing, unavailable)
+                                   issue_model_sheet, model_drawing_request, read_layout, repair_drawing_layout,
+                                   requested_axial_bushing, requested_drawing_repair, unavailable)
 from drawing_view_edit import (TOOLS as DRAWING_EDIT_TOOLS, adjust_selected_dimension, selected_dimension_offset,
                                move_selected_view, selected_view_delta)
 from backend import ApiAgent, DATA, ROOT, PassportDraftBlocked, PassportProviderStalled, check_api_connection, secret, text_tool_name
@@ -30,6 +31,8 @@ from drawing_input import ASSUMPTION_GUIDANCE, permits_assumptions, prepare_draw
 from passport_recipe import (PASSPORT_GUIDANCE, construction_passport_blockers, run_passport_recipe,
                              save_checked_passport_update, save_confirmed_plate_clarification)
 from annotated_plate import annotated_plate_update
+from pocket_review import requested_pocket_review, review_pocket_depth
+from drawing_basis import axial_basis_request, issue_drawing_with_axial_basis
 from side_blind_bore import SELECTED_BORE_TOOLS, drill_selected_center_bore, selected_center_bore
 from progress import Task, asks_for_document, clarification, event, stage_label, safe, tool_failure
 from chat_ui import (save_grb_path, PALETTES, AttachmentPreview, RoundButton, Card, Transcript,
@@ -1341,7 +1344,11 @@ class App(tk.Tk):
             saved_passport=requested_saved_passport(task.prompt) if not images and not task.resume_from else None
             if saved_passport:
                 new_document=True
+            depth_review=requested_pocket_review(task.prompt) if not images and not task.replay else None
+            sheet_repair=not images and not task.replay and requested_drawing_repair(task.prompt)
+            basis_sheet=axial_basis_request(task.prompt) if not images and not task.replay else None
             use_open_source=(not task.resume_from and not saved_passport and (task.requests_drawing() or (not new_document and task.edits_model())
+                             or depth_review is not None or sheet_repair
                              or (not images and task.references_open_document())))
             selection_preferred=not (new_document or task.resume_from) and task.prefers_selection()
             selection_requested=selection_preferred and task.references_selection()
@@ -1380,7 +1387,10 @@ class App(tk.Tk):
                 new_document=True
             source=None
             if use_open_source:
-                source=self.choose_open_source(task,answers,publish)
+                if depth_review is not None or sheet_repair:
+                    source=self.choose_open_source(task,answers,publish,kind='drawing' if sheet_repair else 'model')
+                else:
+                    source=self.choose_open_source(task,answers,publish)
                 if source is None:raise RuntimeError('Выбор исходного документа остановлен.')
             selection='' if task.resume_from else self.selection_prompt(task.selection,self.mcp.document)
             if selection:
@@ -1398,6 +1408,54 @@ class App(tk.Tk):
                 self.task_drawing_document_id=self.mcp.document['document_id']
             elif not new_document and not task.requests_drawing() and self.mcp.document:
                 self.task_existing_document_id=self.mcp.document['document_id']
+            if basis_sheet:
+                if not source or source.get('has_model') is not True:
+                    raise RuntimeError('Выберите открытую 3D-модель втулки.')
+                agent=ApiAgent(dict(self.settings),self.approve,self.log,mcp=self.mcp,emit=self.emit)
+                summary,basis=issue_drawing_with_axial_basis(basis_sheet,task.selection,lambda:self.mcp.document,
+                    agent.build_invoker(self.cancelled,'drawing_from_selected_datum'),publish)
+                self.review_drawing_layout(publish)
+                basis.update(sheet_format=basis_sheet,result_revision=self.mcp.document['revision'],
+                             pending=['datum_symbol','tolerance','roughness'])
+                TaskJournal.write_atomic(journal.path/'drawing-basis.json',json.dumps(basis,ensure_ascii=False,indent=2)+'\n')
+                publish('drawing_basis_verified',basis=basis,text='Связь осевой длины с выбранным торцом подтверждена.')
+                publish('message_completed',item_id='selected-basis-drawing',
+                        text=summary+' База осевой длины — выбранный торец. Обозначение базы, допуск и шероховатость требуют исходных данных.')
+                publish('task_completed',metrics=metrics,interrupted=self.cancelled.is_set(),
+                        save_candidate=self.collect_save_candidate(drawing=True))
+                return
+            if sheet_repair:
+                if not source or source.get('has_drawing') is not True:
+                    raise RuntimeError('Выберите открытый документ с чертежом.')
+                task.plan.discard('build')
+                self.task_drawing_document_id=self.mcp.document['document_id']
+                agent=ApiAgent(dict(self.settings),self.approve,self.log,mcp=self.mcp,emit=self.emit)
+                report=repair_drawing_layout(lambda:self.mcp.document,
+                    agent.build_invoker(self.cancelled,'drawing_layout_repair'),publish)
+                text=describe_layout(report)
+                repair=report.get('repair')
+                if repair and repair['shifted_dimensions']:
+                    text=(f'Сместил линейные размеры ({len(repair["shifted_dimensions"])}). '
+                          f'Пересечений до правки — {repair["pairs_before"]}, после — {repair["pairs_after"]}. '
+                          'Номиналы и нативные привязки сохранены. '+text)
+                publish('drawing_layout_review',review=report,text=text)
+                publish('message_completed',item_id='drawing-layout-repair',text=text)
+                publish('task_completed',metrics=metrics,interrupted=self.cancelled.is_set(),
+                        save_candidate=self.collect_save_candidate(drawing=True))
+                return
+            if depth_review is not None:
+                if not source or source.get('has_model') is not True:
+                    raise RuntimeError('Выберите открытую 3D-модель с прямоугольным карманом.')
+                if mode=='API' and self.settings.get('drawing_text_only'):
+                    publish('model_review',outcome='visual_unavailable',
+                            text='Режим текстовой модели. Использую нативные обмеры T-FLEX.')
+                agent=ApiAgent(dict(self.settings),self.approve,self.log,mcp=self.mcp,emit=self.emit)
+                summary=review_pocket_depth(depth_review,self.mcp.document,
+                    agent.build_invoker(self.cancelled,'native_pocket_review'),publish)
+                publish('message_completed',item_id='pocket-review-result',text=summary.message)
+                publish('task_completed',metrics=metrics,interrupted=self.cancelled.is_set(),
+                        save_candidate=self.collect_save_candidate())
+                return
             update_only=re.fullmatch(
                 r'\s*(?:обнови|перестрой|пересчитай|регенерируй)\s+'
                 r'(?:тот\s+же\s+|этот\s+же\s+|текущий\s+|существующий\s+)?(?:лист|черт[её]ж)[.!]?\s*',
@@ -1852,9 +1910,18 @@ class App(tk.Tk):
         if create_document:self.create_construction_document(publish)
         self.mcp.construction_passports=dict(verified)
         self.mcp.construction_document_id=self.task_document_id
+        repair=None
+
+        def repair_invoke(name,args):
+            nonlocal repair
+            if repair is None:
+                agent=ApiAgent(dict(self.settings),self.approve,self.log,mcp=self.mcp,emit=self.emit)
+                repair=agent.build_invoker(self.cancelled,'passport_pocket_repair')
+            return repair(name,args)
+
         summary=(run_passport_recipe(self.mcp,passport_id,self.task_document_id,self.cancelled,publish,metrics,
                                      expected_passport_revision=verified[passport_id],
-                                     stepwise_only=self.settings.get('mcp_mode')=='MCP')
+                                     stepwise_only=self.settings.get('mcp_mode')=='MCP',repair_invoke=repair_invoke)
                  if passport_id else None)
         if self.cancelled.is_set():return None
         if summary:
@@ -2194,9 +2261,9 @@ class App(tk.Tk):
                 publish('warning',text=f'Не удалось прочитать лист «{page}». {exc}')
         return paths
 
-    def choose_open_source(self,task,answers,publish):
+    def choose_open_source(self,task,answers,publish,*,kind=None):
         documents=self.mcp.list_documents()
-        kind=task.open_source_kind()
+        kind=kind or task.open_source_kind()
         confirmed,candidates=self.source_candidates(documents,kind)
         pinned=self.mcp.document
         lost=pinned and not any(doc['document_id']==pinned['document_id'] for doc in documents)

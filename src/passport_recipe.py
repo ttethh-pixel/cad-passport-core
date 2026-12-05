@@ -6,6 +6,7 @@ from time import monotonic
 from uuid import uuid4
 from bound_mcp import checked, payload, recover_native_write, CODEMODE_EXECUTE
 from plate_build import PlateSpec, block_from_bounds, execute_plate, execute_solid
+from pocket_review import repair_passport_pocket
 from progress import stage_label
 
 PASSPORT_GUIDANCE = """
@@ -149,7 +150,7 @@ def construction_passport_blockers(record):
     return blockers
 
 
-def build_passport_stepwise(mcp, route, drawing_id, revision, cancelled, publish, metrics):
+def build_passport_stepwise(mcp, route, drawing_id, revision, cancelled, publish, metrics, *, repair_invoke=None):
     if route.get('drawing_id')!=drawing_id or route.get('revision')!=revision:
         raise RuntimeError('Ревизия паспорта изменилась перед построением. Запустите задачу по проверенному паспорту.')
     def invoke(name,args):
@@ -206,7 +207,17 @@ def build_passport_stepwise(mcp, route, drawing_id, revision, cancelled, publish
         return (f'Плита {length:g} × {width:g} × {thickness:g} мм построена через MCP. '
                 'Габариты, положения и диаметры двух сквозных отверстий проверены по паспорту.')
     if route['kind']=='rectangular_plate_with_pockets':
-        execute_rectangular_pockets(route,document,invoke,passport)
+        repair=None
+        if repair_invoke is not None and len(route['pockets'])==1:
+            def repair_call(name,args):
+                if name=='tflex_run':
+                    mcp.check_current_passport_revisions({drawing_id:revision},action='Правка кармана остановлена')
+                return repair_invoke(name,args)
+
+            def repair(request,initial):
+                return repair_passport_pocket(route['pockets'][0],request,initial,document,repair_call,publish)
+
+        execute_rectangular_pockets(route,document,invoke,passport,repair=repair)
         return ('Плита построена через MCP. Подтверждены габариты, четыре стенки и дно каждого кармана '
                 'или паза и все предусмотренные паспортом отверстия.')
     if route['kind']=='axial_bushing_through_bore':
@@ -218,7 +229,7 @@ def build_passport_stepwise(mcp, route, drawing_id, revision, cancelled, publish
             'центральный канал и четыре сквозных крепёжных отверстия.')
 
 
-def execute_rectangular_pockets(route,document,invoke,passport):
+def execute_rectangular_pockets(route,document,invoke,passport,*,repair=None):
     lo,hi=route['min_mm'],route['max_mm']
     bores=route['bores']
     pockets=route['pockets']
@@ -237,7 +248,7 @@ def execute_rectangular_pockets(route,document,invoke,passport):
     checks=[{'feature_id':'base','checks':[{'kind':'bounds','expected':{'min_mm':lo,'max_mm':hi}}]}]
     checks.extend(bore_passport_checks([{**bore,'top':hi[2],'bottom':lo[2]} for bore in bores]))
     checks.extend({'feature_id':pocket['feature_id'],'checks':pocket['checks']} for pocket in pockets)
-    return execute_solid(document,invoke,construct,checks,passport)
+    return execute_solid(document,invoke,construct,checks,passport,repair=repair)
 
 
 def execute_axial_bushing(route,document,invoke,passport):
@@ -368,7 +379,7 @@ _STEPWISE_PASSPORT_KINDS = {
 
 
 def run_passport_recipe(mcp, drawing_id, document_id, cancelled, publish, metrics,
-                        *, expected_passport_revision=None, stepwise_only=False):
+                        *, expected_passport_revision=None, stepwise_only=False, repair_invoke=None):
     def call(name, args):
         return checked(mcp.call('tools/call', {'name':name, 'arguments':args}))
 

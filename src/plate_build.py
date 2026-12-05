@@ -360,7 +360,7 @@ def _feature_checks(spec):
     return sources, verify
 
 
-def execute_solid(document, invoke, construct, checks, origin, *, save_path=None):
+def execute_solid(document, invoke, construct, checks, origin, *, save_path=None, repair=None):
     """Build one solid in an empty pinned document and verify before saving."""
     def stamp(value):
         if not isinstance(value, dict) or not value.get('document_id') or type(value.get('revision')) is not int:
@@ -420,10 +420,18 @@ def execute_solid(document, invoke, construct, checks, origin, *, save_path=None
 
     construct(mutate,combine)
     check_pinned()
-    report = invoke('tflex_verify_model_features', {
-        'document_id':pinned_id, 'expected_revision':revision, **origin, 'features':checks,
-    })
+    request = {'document_id':pinned_id, 'expected_revision':revision, **origin, 'features':checks}
+    report = invoke('tflex_verify_model_features', request)
     check_pinned()
+    if repair is not None and report.get('all_checks_passed') is not True and stamp(report)==(pinned_id,revision):
+        corrected=repair(request,report)
+        if corrected is not None:
+            new_id,new_revision=stamp(document())
+            if new_id!=pinned_id or new_revision<=revision:
+                raise RuntimeError('Правка не подтверждена новой ревизией той же детали.')
+            revision=new_revision
+            report=corrected
+        check_pinned()
     if (stamp(report) != (pinned_id,revision) or report.get('all_checks_passed') is not True
             or report.get('body_count') != 1 or report.get('geometry_valid') is not True
             or {item.get('feature_id') for item in report.get('features', []) if item.get('status')=='checks_passed'}

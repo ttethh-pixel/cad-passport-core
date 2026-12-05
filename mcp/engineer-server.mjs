@@ -236,6 +236,7 @@ const tools=[
     {operation_id:text,document_id:text,expected_revision:{type:'integer',minimum:0},sheet_format:{type:'string',enum:['A3','A4']},view_scale:{type:'number',enum:[0.5,1,2]},axial_bushing:{type:'object',additionalProperties:false,
       properties:{outer_diameter_mm:{type:'number'},inner_diameter_mm:{type:'number'},height_mm:{type:'number'}},
       required:['outer_diameter_mm','inner_diameter_mm','height_mm']}},['operation_id','document_id','expected_revision'],false),
+  tool('tflex_preview_model','Получить нативное изображение закреплённой 3D-детали на указанной ревизии. Изометрия, вид сверху или спереди. Для размеров и привязок дополнительно используйте нативные проверки. Для текстовой модели используйте обмер и перечень граней.',{document_id:text,expected_revision:{type:'integer',minimum:0},view:{type:'string',enum:['isometric','top','front']}},['document_id','expected_revision']),
   tool('tflex_preview_drawing','Получить изображение листа для визуальной проверки подписи, размеров и стрелок. Документ не изменяется. Файл создаётся только во временном каталоге сервера.',{page_name:text,document_id:text,expected_revision:{type:'integer',minimum:0}},['page_name','document_id','expected_revision']),
   tool('tflex_open_drawing_view','Открыть указанную страницу закреплённого документа в окне T-FLEX.',{page_name:text},['page_name']),
   ...toolDefinitions,
@@ -1170,6 +1171,32 @@ async function drawingBatch({operation_id,document_id,expected_revision,sheet_fo
   cancellations.delete(operation_id);
   return parent;
 }
+async function previewModel({document_id,expected_revision,view='isometric'}) {
+  if(typeof document_id!=='string'||!document_id||!Number.isInteger(expected_revision)||expected_revision<0)
+    throw Error('Expected document_id and expected_revision for the native 3D view');
+  if(!['isometric','top','front'].includes(view))throw Error('MODEL_PREVIEW_UNKNOWN_VIEW');
+  const folder=await mkdtemp(path.join(os.tmpdir(),'tflex-model-preview-'));
+  const file=path.join(folder,'model.png');
+  try {
+    const result=await post({action:'preview_model',document_id,expected_revision,view,path:file});
+    if(result.status!=='succeeded'||result.document_id!==document_id||result.revision!==expected_revision||result.view!==view)
+      throw Error('MODEL_PREVIEW_REVISION_MISMATCH');
+    if(!Number.isSafeInteger(result.bytes)||result.bytes<8||result.bytes>4*1024*1024)
+      throw Error('MODEL_PREVIEW_SIZE_INVALID');
+    const png=await readFile(file);
+    if(png.length!==result.bytes||png.subarray(0,8).toString('hex')!=='89504e470d0a1a0a')
+      throw Error('MODEL_PREVIEW_INVALID_PNG');
+    const {document}=await post({action:'context'});
+    if(document?.document_id!==document_id||document.revision!==expected_revision)
+      throw Error('MODEL_PREVIEW_REVISION_MISMATCH');
+    const {bytes,width,height}=result;
+    const view_label={isometric:'Изометрия',top:'Вид сверху',front:'Вид спереди'}[view];
+    return {status:'succeeded',document_id,revision:expected_revision,view,view_label,bytes,width,height,png:png.toString('base64')};
+  } finally {
+    await unlink(file).catch(error=>{if(error.code!=='ENOENT')throw error;});
+    await rmdir(folder);
+  }
+}
 async function previewDrawing({page_name,document_id,expected_revision}) {
   if(typeof page_name!=='string'||!page_name.trim()||typeof document_id!=='string'||!document_id||
      !Number.isInteger(expected_revision)||expected_revision<0)throw Error('Expected page_name, document_id and expected_revision');
@@ -1198,6 +1225,7 @@ async function call(name,a={}){
   if(name==='tflex_codemode_drawing'){
     const next=mutationQueue.then(()=>drawingBatch(a));mutationQueue=next.catch(()=>{});return next;
   }
+  if(name==='tflex_preview_model')return previewModel(a);
   if(name==='tflex_preview_drawing')return previewDrawing(a);
   if(name==='tflex_export_drawing_png')return post({...a,action:'export_drawing_png'});
   if(name==='tflex_export_drawing_pdf')return post({...a,action:'export_drawing_pdf'});
@@ -1438,7 +1466,7 @@ async function message(m){
         });
         const metadata={...result,fragments};
         reply.result={structuredContent:metadata,content:[{type:'text',text:JSON.stringify(metadata)},...pictures],isError:false};
-      }else if(['tflex_drawing_fragment','tflex_drawing_passport_overlay','tflex_preview_drawing'].includes(m.params.name)){
+      }else if(['tflex_drawing_fragment','tflex_drawing_passport_overlay','tflex_preview_drawing','tflex_preview_model'].includes(m.params.name)){
         const {png,...metadata}=result;
         reply.result={structuredContent:metadata,content:[{type:'text',text:JSON.stringify(metadata)},
           {type:'image',mimeType:'image/png',data:png}],isError:false};

@@ -128,6 +128,7 @@ class Task:
         'tool_calls':0,'token_usage':None,'turn_count':1,'waiting_s':0.0})
     warning: str = ''
     drawing_review: str = ''
+    model_review: str = ''
     failure: bool = False
     cad_write_started: bool = False
     build_observed: bool = False
@@ -444,6 +445,9 @@ class Task:
         elif kind=='construction_context_restored' and e.get('execution_finished'):
             self.build_observed=True
             self.completed.add('build')
+        elif kind=='model_review':
+            self.current=e['text']
+            if e.get('outcome')=='draft':self.model_review=e['text']
         elif kind=='drawing_layout_review':
             self.drawing_review=e['text'] if e.get('review',{}).get('status')=='draft' else ''
             if not self.drawing_review:
@@ -481,13 +485,15 @@ class Task:
         running=any(event['type']=='task_started' for event in self.details)
         missing=next((phase for phase in PHASES if phase!='analysis' and phase in self.plan
                       and phase not in self.completed and (phase!='verify' or not self.drawing_review)),None) if running else None
-        self.failure=not interrupted and (e['type']=='task_failed' or bool(self.errors) or missing is not None)
+        draft=self.model_review or self.drawing_review
+        self.failure=not interrupted and (e['type']=='task_failed' or bool(self.errors)
+                                         or (missing is not None and not self.model_review))
         self.state=('Остановлено' if interrupted else 'Ошибка' if self.failure else
-                    'Черновик' if self.drawing_review else 'Завершено')
-        if (self.state in ('Завершено','Черновик') and self.build_observed and not self.model_saved
+                    'Черновик' if draft else 'Завершено')
+        if (self.state in ('Завершено','Черновик') and (self.build_observed or self.model_review) and not self.model_saved
                 and not re.search(r'\bне\s+(?:сохраняй|сохранять)\b', self.prompt, re.I)):
             self.save_offer=e.get('save_candidate')
-        self.current=e.get('text','') or (self.drawing_review if self.state=='Черновик' else '')
+        self.current=e.get('text','') or (draft if self.state=='Черновик' else '')
         if self.failure and self.errors:
             phase,key=next((key for key,value in reversed(self.errors.items()) if value[0]=='reconcile'),
                            next((key for key in self.errors if key[0]=='passport'),next(reversed(self.errors))))

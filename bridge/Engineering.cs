@@ -99,6 +99,67 @@ namespace TflexCodexBridge {
     Document Require() {
       if(pinned==null||pinned.IsDisposed||!TFlex.Application.Documents.Cast<Document>().Any(x=>Object.ReferenceEquals(x,pinned)))throw new InvalidOperationException("DOCUMENT_CLOSED: select a document explicitly");return pinned;
     }
+    Dictionary<string,object> PreviewModel(Dictionary<string,object> a) {
+      var document=Require();
+      long revision=revisions[document];
+      string identifier=Register(document);
+      if(S(a,"document_id")!=identifier||N(a,"expected_revision",-1)!=revision)
+        throw new InvalidOperationException("MODEL_PREVIEW_REVISION_MISMATCH");
+      // TFlexAPI.xml: Control.Document, ShowView3D, SetViewPoint, ZoomLimits,
+      // ExportToBitmap3D(Control), Width, Height, Annotations, Constructions and Export(String).
+      string view=S(a,"view");
+      TFlex.Control.ViewPoint direction;
+      switch(view) {
+        case "isometric": direction=TFlex.Control.ViewPoint.Isometric; break;
+        case "top": direction=TFlex.Control.ViewPoint.Top; break;
+        case "front": direction=TFlex.Control.ViewPoint.Front; break;
+        default: throw new ArgumentException("MODEL_PREVIEW_UNKNOWN_VIEW");
+      }
+      string output=S(a,"path");
+      if(String.IsNullOrWhiteSpace(output)||!Path.IsPathRooted(output)||File.Exists(output)||
+         !String.Equals(Path.GetExtension(output),".png",StringComparison.OrdinalIgnoreCase))
+        throw new ArgumentException("A new absolute PNG preview path is required");
+      string bitmap=Path.ChangeExtension(output,".bmp");
+      if(File.Exists(bitmap))throw new IOException("MODEL_PREVIEW_TARGET_EXISTS");
+      const int width=900,height=680;
+      int imageWidth=0,imageHeight=0;
+      bool changed=document.Changed;
+      try {
+        using(var control=new TFlex.Control {Size=new System.Drawing.Size(width,height),
+          AutoSelectViewType=false,ShowPageTabs=false,ShowControlButtons=false}) {
+          control.CreateControl();
+          try {
+            control.Document=document;
+            control.ShowView3D=true;
+            control.SetViewPoint(direction);
+            control.ZoomLimits();
+            var exporter=new ExportToBitmap3D(control){Width=width,Height=height,Annotations=false,Constructions=false};
+            if(!exporter.Export(bitmap)||!File.Exists(bitmap))throw new IOException("MODEL_PREVIEW_EXPORT_FAILED");
+          } finally {
+            control.Document=null;
+          }
+        }
+        if(!Object.ReferenceEquals(Require(),document)||revisions[document]!=revision||document.Changed!=changed)
+          throw new InvalidOperationException("MODEL_PREVIEW_REVISION_MISMATCH");
+        using(var image=System.Drawing.Image.FromFile(bitmap)) {
+          if(image.Width<64||image.Height<64||image.Width>8192||image.Height>8192)
+            throw new IOException("MODEL_PREVIEW_SIZE_INVALID: "+image.Width+"x"+image.Height);
+          double factor=Math.Min(1,Math.Min((double)width/image.Width,(double)height/image.Height));
+          imageWidth=(int)Math.Round(image.Width*factor);imageHeight=(int)Math.Round(image.Height*factor);
+          using(var resized=new System.Drawing.Bitmap(imageWidth,imageHeight))
+          using(var graphics=System.Drawing.Graphics.FromImage(resized))
+          using(var file=new FileStream(output,FileMode.CreateNew,FileAccess.Write)) {
+            graphics.InterpolationMode=System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic;
+            graphics.DrawImage(image,0,0,imageWidth,imageHeight);
+            resized.Save(file,System.Drawing.Imaging.ImageFormat.Png);
+          }
+        }
+      } finally {
+        if(File.Exists(bitmap))File.Delete(bitmap);
+      }
+      return D("status","succeeded","document_id",identifier,"revision",revision,
+        "view",view,"width",imageWidth,"height",imageHeight,"bytes",new FileInfo(output).Length);
+    }
     void Auth(Dictionary<string,object> a) {
       if(S(a,"secret")!=Secret||S(a,"instance_id")!=Instance)throw new InvalidOperationException("INSTANCE_MISMATCH");
       if(owner==null||S(a,"session_id")!=owner)throw new InvalidOperationException("SESSION_MISMATCH");
@@ -148,6 +209,7 @@ namespace TflexCodexBridge {
         a.ContainsKey("include_rendered_annotations")&&Object.Equals(a["include_rendered_annotations"],true),
         a.ContainsKey("include_section_areas")&&Object.Equals(a["include_section_areas"],true));
       if(action=="inspect_technical_annotations")return InspectTechnicalAnnotations(Require(),S(a,"page_name"));
+      if(action=="preview_model")return PreviewModel(a);
       if(action=="export_drawing_png") {
         var document=Require();
         var page=document.GetPages().FirstOrDefault(item=>item.Name==S(a,"page_name"));
@@ -2451,6 +2513,8 @@ namespace TflexCodexBridge {
         var supports=outlines.Where(outline=>dimension.DependsOn(outline)).Select(outline=>outline.ObjectId.ToString()).ToArray();
         dimensions.Add(D("object_id",dimension.ObjectId.ToString(),"native_type",dimension.GetType().Name,"page",page==null?null:page.Name,
           "linear_prefix",linear==null?null:linear.PrefixSymbol.ToString(),
+          // TFlexAPI.xml: P:TFlex.Model.Model2D.Dimension.Offset1.
+          "linear_offset_mm",linear==null?(double?)null:linear.Offset1,
           "value",dimension.Value.Value,"linked_outline_count",supports.Length,"linked_outline_ids",supports,
           "placement_node_ids",dimension is TFlex.Model.Model2D.CircularDimension&&includeContours?
             placementNodes.Where(node=>node.Page!=null&&page!=null&&node.Page.ObjectId.Equals(page.ObjectId)&&

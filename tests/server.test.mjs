@@ -48,6 +48,15 @@ async function fixture(t, timeout = 1000) {
       if(state.previewRevisionChange)state.mutations++;
       result = {status:'succeeded',bytes:state.previewPng.length};
     }
+    else if (args.action === 'preview_model'&&state.previewPng) {
+      if(args.document_id!=='doc-1'||args.expected_revision!==state.mutations){
+        res.writeHead(400);res.end(JSON.stringify({error:'MODEL_PREVIEW_REVISION_MISMATCH'}));return;
+      }
+      await writeFile(args.path,state.previewPng);
+      if(state.previewRevisionChange)state.mutations++;
+      result={status:'succeeded',document_id:args.document_id,revision:args.expected_revision,
+              view:args.view,width:1,height:1,bytes:state.previewPng.length,path:args.path};
+    }
     else if (args.action === 'operation_status') result = rows.get(args.operation_id) || { status: 'not_found' };
     else if (args.action === 'reconcile') result = { status: 'succeeded', operation: rows.get(args.operation_id), context: { document: { document_id: state.reconcileDocumentId ?? 'doc-1', revision: state.mutations } } };
     else result = { status: 'succeeded', documents: [], document: { document_id: 'doc-1', revision: state.mutations } };
@@ -84,6 +93,23 @@ test('preview returns the pinned sheet as an image and removes its temporary fil
   await assert.rejects(access(f.state.requests.at(-2).path),{code:'ENOENT'});
   f.state.previewRevisionChange=true;
   await assert.rejects(client.tool('tflex_preview_drawing',args),/DRAWING_PREVIEW_REVISION_MISMATCH/);
+  await assert.rejects(access(f.state.requests.at(-2).path),{code:'ENOENT'});
+});
+
+test('model preview returns only the scoped PNG and discards a stale read', async t => {
+  const f=await fixture(t),client=await f.create();
+  f.state.previewPng=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aX1sAAAAASUVORK5CYII=','base64');
+  await client.tool('tflex_connect',{process_id:process.pid});
+  const args={document_id:'doc-1',expected_revision:0,view:'top'};
+  const view=await client.request('tools/call',{name:'tflex_preview_model',arguments:args});
+  assert.equal(view.isError,false);
+  assert.equal(view.structuredContent.view,'top');
+  assert.equal(view.structuredContent.path,undefined);
+  assert.deepEqual(view.content[1],{type:'image',mimeType:'image/png',data:f.state.previewPng.toString('base64')});
+  await assert.rejects(access(f.state.requests.at(-2).path),{code:'ENOENT'});
+  await assert.rejects(client.tool('tflex_preview_model',{...args,document_id:'foreign'}),/MODEL_PREVIEW_REVISION_MISMATCH/);
+  f.state.previewRevisionChange=true;
+  await assert.rejects(client.tool('tflex_preview_model',args),/MODEL_PREVIEW_REVISION_MISMATCH/);
   await assert.rejects(access(f.state.requests.at(-2).path),{code:'ENOENT'});
 });
 

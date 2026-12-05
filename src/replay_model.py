@@ -84,7 +84,8 @@ class ModelReplayScope:
                 not self.saving or args.get('args')!={'path':str(self.output)}):
             raise ModelReplayScopeError('Приложение сохранит проверенную модель в папку повтора.')
         if operation or name in ('tflex_codemode_execute','tflex_measure','tflex_get_context',
-                                 'tflex_list_edges','tflex_list_faces','tflex_verify_model_features'):
+                                 'tflex_list_edges','tflex_list_faces','tflex_verify_model_features',
+                                 'tflex_preview_model'):
             if not self.document_id or (current or {}).get('document_id')!=self.document_id:
                 raise ModelReplayScopeError('Сначала требуется новая деталь повтора.')
         self.check_links(args)

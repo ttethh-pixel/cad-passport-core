@@ -79,8 +79,8 @@ def _nonlinear_pairs(layout):
             if row.get('kind') == 'nonlinear_overlap' and row.get('object_ids')}
 
 
-def reflow_new_sheet(layout, offsets, move, *, scale=1):
-    """Keep only measured improvements on newly created, natively linked linear dimensions."""
+def reflow_new_sheet(layout, offsets, move, *, scale=1, restore_rejected=False):
+    """Keep only measured improvements on natively linked linear dimensions."""
     attempted = set()
     for _ in range(6):
         before = _nonlinear_pairs(layout)
@@ -117,8 +117,13 @@ def reflow_new_sheet(layout, offsets, move, *, scale=1):
                     offsets[identifier] = candidate
                     layout = observed
                     break
+                if restore_rejected:
+                    layout = move(target,original)
+                    if _nonlinear_pairs(layout)!=before:
+                        raise RuntimeError('Мост не подтвердил восстановление прежнего расположения.')
             else:
-                layout = move(target,original)
+                if not restore_rejected:
+                    layout = move(target,original)
                 continue
             break
         else:
@@ -237,7 +242,7 @@ AXIAL_SHEET_PLAN = 'tflex_plan_axial_bushing_sheet'
 AXIAL_SHEET_TOOLS = {AXIAL_SHEET_PLAN,LAYOUT_TOOL,'tflex_open_drawing_view','tflex_run'}
 
 
-def issue_axial_bushing_sheet(spec, document, invoke):
+def issue_axial_bushing_sheet(spec, document, invoke, *, basis_check=None, publish_repair=None):
     initial = document()
     if not initial:
         raise RuntimeError('Выберите открытую 3D-модель втулки.')
@@ -255,6 +260,7 @@ def issue_axial_bushing_sheet(spec, document, invoke):
         'dimensions':['add_end_diameter_dimension','add_end_diameter_dimension','add_section_linear_dimension'],
     }
     for phase,ids in expected_ids.items():
+        if basis_check is not None:basis_check()
         expected = revision()
         plan = invoke(AXIAL_SHEET_PLAN,{'document_id':identifier,'expected_revision':expected,
             'sheet_format':sheet_format,'phase':phase,'axial_bushing':bushing})
@@ -290,9 +296,21 @@ def issue_axial_bushing_sheet(spec, document, invoke):
             or not any(item['text']=='А–А' for item in layout.get('labels',[]))
             or any(row.get('linked_outline_count')!=1 for row in dimensions)):
         raise RuntimeError('Лист создан, но вид, разрез или нативные привязки трёх размеров не подтверждены.')
+    if basis_check is not None:
+        axial=next(row for row in dimensions if row['native_type']=='LinearDimension')
+        section=next(view for view in views if view['role']=='section')
+        outlines=[row for row in section.get('contours',[]) if row.get('outline_id') in axial['linked_outline_ids']
+                  and row.get('from_model_operation') and row.get('line_in_projection_page_mm')]
+        if len(outlines)!=1:
+            raise RuntimeError('Проекционный отрезок, связанный с осевой длиной, не подтверждён.')
+        line=outlines[0]['line_in_projection_page_mm']
+        if abs(math.dist(line['start'],line['end'])-bushing['height_mm'])>.001:
+            raise RuntimeError('Нативная опора размера не совпала с длиной втулки между торцами.')
     report = assess_layout(layout,document())
     if report.get('reason'):
         raise RuntimeError(report['reason'])
+    if publish_repair is not None and report['nonlinear_overlaps']:
+        report=repair_drawing_layout(document,invoke,publish_repair)
     invoke('tflex_open_drawing_view',{'page_name':layout['page_name']})
     return f'Лист {sheet_format} 1:1. Торцевой вид, разрез А–А и три ассоциативных размера. '+describe_layout(report)
 
@@ -365,3 +383,82 @@ def describe_layout(report):
     if report.get('omissions'):
         findings.append('Осталось оформить — '+', '.join(report['omissions'])+'.')
     return 'Черновик. '+' '.join(findings)+' Исправьте размещение на текущем листе и запустите повторную проверку.'
+
+_DRAWING_REPAIR = re.compile(
+    r'\s*проверь\s+(?:открытый\s+|текущий\s+)?черт[её]ж\s*,?\s+и\s+'
+    r'(?:исправь|убери|устрани)\s+пересечения(?:\s+(?:размеров|аннотаций))?[.!]?\s*',re.I)
+
+
+def requested_drawing_repair(prompt):
+    return _DRAWING_REPAIR.fullmatch(prompt) is not None
+
+
+def repair_drawing_layout(document,invoke,publish):
+    """Reflow linked dimensions using a measured before/after sheet layout."""
+    start=document()
+    arguments={'include_rendered_annotations':True}
+    layout=invoke(LAYOUT_TOOL,arguments)
+    before=assess_layout(layout,start)
+    if before.get('reason'):
+        return before
+    page=before['page']
+    publish('drawing_repair_before',review=before,text=describe_layout(before))
+    if not before['nonlinear_overlaps']:
+        return before
+    offsets={}
+    for row in layout['dimensions']:
+        offset=row.get('linear_offset_mm')
+        if (row.get('native_type')=='LinearDimension' and row.get('linked_outline_ids')
+                and type(offset) in (int,float) and math.isfinite(offset) and abs(offset)<=200):
+            offsets[row['object_id']]=offset
+    involved={identifier for pair in before['nonlinear_overlaps'] for identifier in pair}
+    if not involved.intersection(offsets):
+        return before
+
+    def dimension_bindings(source):
+        return {row['object_id']:(row.get('value'),row.get('native_type'),row.get('page'),
+                                  row.get('linear_prefix'),tuple(sorted(row.get('linked_outline_ids') or [])))
+                for row in source['dimensions']}
+
+    def static_objects(source):
+        return tuple(source.get(field) for field in ('views','leader_bindings','labels','section_marks'))
+
+    bindings=dimension_bindings(layout)
+    unchanged=static_objects(layout)
+
+    def move(target,offset):
+        current=document()
+        identifier=target['object_id']
+        if not current or current['document_id']!=start['document_id']:
+            raise RuntimeError('Закреплённый чертёж изменился перед разносом.')
+        response=invoke('tflex_run',{'id':'adjust_drawing_linear_offset',
+            'document_id':start['document_id'],'expected_revision':current['revision'],
+            'operation_id':str(uuid4()),'args':{
+                'object_id':identifier,'expected_mm':target['value'],'offset_mm':offset,
+            }})
+        evidence=response.get('drawing_offset_evidence') or {}
+        after=document()
+        if (not after or after['document_id']!=start['document_id']
+                or after['revision']<=current['revision'] or evidence.get('object_id')!=identifier
+                or not math.isclose(evidence.get('offset_after',math.inf),offset,abs_tol=.001)):
+            raise RuntimeError('Мост не подтвердил новое положение нативного размера.')
+        observed=invoke(LAYOUT_TOOL,arguments)
+        measured=assess_layout(observed,document(),expected_page=page)
+        if (measured.get('reason') or dimension_bindings(observed)!=bindings
+                or static_objects(observed)!=unchanged):
+            raise RuntimeError('После разноса не подтверждена сохранность видов и нативных привязок.')
+        return observed
+
+    original_offsets=offsets.copy()
+    scales=[view['scale'] for view in layout['views']
+            if type(view.get('scale')) in (float,int) and view['scale']>0]
+    result=reflow_new_sheet(layout,offsets,move,scale=min(scales,default=1),restore_rejected=True)
+    after=assess_layout(result,document(),expected_page=page)
+    after['repair']={
+        'pairs_before':len(before['nonlinear_overlaps']),
+        'pairs_after':len(after.get('nonlinear_overlaps',[])),
+        'shifted_dimensions':[identifier for identifier,value in offsets.items()
+                              if value!=original_offsets[identifier]],
+    }
+    publish('drawing_repair_after',review=after,text=describe_layout(after))
+    return after

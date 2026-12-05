@@ -225,6 +225,20 @@ class DrawingLayoutReviewTests(TestCase):
                 native.assert_called_once()
                 agent.request_completion.assert_not_called()
 
+    def test_explicit_sheet_reflow_restores_offset_before_next_trial(self):
+        baseline=deepcopy(CLEAN)
+        baseline['dimensions'][0]['linked_outline_ids']=['native-outline']
+        baseline['rendered_annotation_ink']['overlaps']=[{
+            'kind':'nonlinear_overlap','object_ids':['dim','leader'],'shared_pixels':100}]
+        clear=deepcopy(baseline)
+        clear['rendered_annotation_ink']['overlaps']=[]
+        move=Mock(side_effect=[baseline,baseline,clear])
+        offsets={'dim':12}
+        result=reflow_new_sheet(baseline,offsets,move,restore_rejected=True)
+        self.assertEqual(result,clear)
+        self.assertEqual([entry.args[1] for entry in move.call_args_list],[6,12,3])
+        self.assertEqual(offsets,{'dim':3})
+
     def test_annotation_reflow_keeps_only_improvements_with_original_anchors(self):
         original = {'object_id':'dim','value':120,'linked_outline_ids':['edge-a','edge-b'],
                     'frame_placement':'candidate_inside','title_block_placement':'candidate_clear'}

@@ -27,6 +27,9 @@ created_ref или перечитай грани и рёбра. За один о
 В expected.body_count и expected.size_mm укажи число итоговых тел и общий габарит модели после шага. Отдельный резец входит в этот габарит до вычитания. expected.min_mm и expected.max_mm, если доступны в схеме, относятся к результату самой операции. Если общий габарит промежуточного шага неизвестен, измерь его после вызова.
 Если native_mass_properties=false, проверяй реальные грани, число тел и габариты. Исключи из expected объём, изменение объёма и площадь.
 Подтверди геометрию измерениями. Проверяй заданные элементы через tflex_verify_model_features.
+Если доступен tflex_preview_model, снимок isometric, top или front помогает локализовать дефект.
+Размеры подтверждай нативно. При расхождении примени подтверждённую точечную операцию и перепроверь
+изменённый и связанные признаки на новой ревизии. При текстовой модели визуальная проверка недоступна.
 Для отверстия используй bore_axis, а для вертикального также подходит bore_z. center_uv_mm — мировые
 координаты поперёк оси в порядке XYZ без указанной оси. axial_span_mm от меньшей координаты к большей.
 void_below и void_above описывают пустоту с меньшей и большей стороны вдоль выбранной оси соответственно.
@@ -96,7 +99,7 @@ MODEL_TOOLS = frozenset((
     'tflex_find_recipe_stages', 'tflex_describe_recipe', 'tflex_run',
     'tflex_codemode_execute',
     'tflex_measure', 'tflex_list_faces', 'tflex_list_edges', 'tflex_verify_model_features',
-    'tflex_operation_status', 'tflex_operation_reconcile',
+    'tflex_preview_model', 'tflex_operation_status', 'tflex_operation_reconcile',
 ))
 
 PASSPORT_READ_TOOLS = frozenset((
@@ -202,6 +205,8 @@ def passport_update_tool(tool):
 
 def completion_tools(tools, compact, *, prompt='', has_attachments=False, passport_only=False, text_only=False):
     """Project relevant tools from the live MCP registry for the completion request."""
+    if text_only:
+        tools=[tool for tool in tools if tool['name']!='tflex_preview_model']
     if not compact and not passport_only:
         return tools
     allowed = PASSPORT_TOOLS if passport_only else MODEL_TOOLS

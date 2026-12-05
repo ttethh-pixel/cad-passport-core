@@ -37,6 +37,42 @@ class ApiProfileTests(unittest.TestCase):
         self.assertEqual(messages[1:],[tool,receipt,last])
         self.assertEqual(history[0]['content'][1],original)
 
+    def test_native_preview_is_visual_content_for_vision_api(self):
+        preview = {'name':'tflex_preview_model','inputSchema':{'type':'object'},
+                   'annotations':{'readOnlyHint':True}}
+        measure = {**preview,'name':'tflex_measure'}
+        image = {'type':'image','mimeType':'image/png','data':'iVBORw0KGgo='}
+        doc = {'document_id':'test-part','revision':7}
+        for text_only in (False,True):
+            with self.subTest(text_only=text_only):
+                name = measure['name'] if text_only else preview['name']
+                args = {} if text_only else {'document_id':doc['document_id'],'expected_revision':7,'view':'top'}
+                evidence = {'status':'succeeded',**(
+                    {'measurement':{'size_mm':[20,10,5]}} if text_only else {**doc,'view':'top'})}
+                mcp = Mock(tools=[preview,measure],document=doc,application_id='fixture',mode_instructions='')
+                mcp.call.return_value = {'structuredContent':evidence,'content':[] if text_only else [image]}
+                settings = {'url':'http://127.0.0.1:11434/v1','model':'fixture','drawing_text_only':text_only}
+                agent = ApiAgent(settings,Mock(),Mock(),mcp=mcp)
+                with patch('backend.urllib.request.urlopen',side_effect=[
+                    reply({'role':'assistant','tool_calls':[{'id':'view','type':'function',
+                           'function':{'name':name,'arguments':json.dumps(args)}}]}),
+                    reply({'role':'assistant','content':'Done'}),
+                ]) as provider:
+                    agent.run('Check open 3D model',[],threading.Event())
+                first,second = (json.loads(call.args[0].data) for call in provider.call_args_list)
+                offered = {tool['function']['name'] for tool in first['tools']}
+                self.assertIn(name,offered)
+                self.assertEqual(preview['name'] in offered,not text_only)
+                mcp.call.assert_called_once_with('tools/call',{'name':name,'arguments':args})
+                messages = second['messages']
+                receipt = next(message for message in messages if message['role']=='tool')
+                self.assertEqual(json.loads(receipt['content']),evidence)
+                images = [part for message in messages if isinstance(message.get('content'),list)
+                          for part in message['content'] if part['type']=='image_url']
+                expected = [] if text_only else [
+                    {'type':'image_url','image_url':{'url':'data:image/png;base64,'+image['data']}}]
+                self.assertEqual(images,expected)
+
     def test_context_limit_retries_with_current_snapshot_and_original_write_receipt(self):
         mcp=Mock(mode_instructions='',application_id='fixture')
         agent=ApiAgent({'url':'https://example.com/v1','model':'Shokin'},Mock(),Mock(),mcp=mcp)
