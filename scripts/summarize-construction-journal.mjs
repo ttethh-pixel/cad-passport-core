@@ -2,12 +2,14 @@
 import {readFile} from 'node:fs/promises';
 import path from 'node:path';
 import {pathToFileURL} from 'node:url';
+import {isDeepStrictEqual} from 'node:util';
 
 import {measureNativeMutations, sha256} from './measure-cad-scenario-coverage.mjs';
 
 const batchTools = new Set(['tflex_codemode_execute', 'tflex_codemode_drawing']);
 const observedCadTools = new Set(['tflex_run', ...batchTools, 'tflex_measure', 'tflex_list_faces',
-  'tflex_list_edges', 'tflex_verify_model_features', 'tflex_get_context', 'tflex_inspect_flange_dimension_layout']);
+  'tflex_list_edges', 'tflex_verify_model_features', 'tflex_get_context', 'tflex_inspect_flange_dimension_layout',
+  'tflex_operation_status', 'tflex_operation_reconcile']);
 const documentOperations = new Set(['create_document', 'open_document', 'close_test_document',
   'activate_test_document', 'save_document']);
 
@@ -32,6 +34,7 @@ function indexed(rows, key) {
 
 const elapsed = value => Number.isFinite(value) && value >= 0;
 const succeeded = row => row?.status === 'succeeded' && row.is_error !== true;
+const unresolvedWrite = response => !response || ['exception','running','outcome_unknown'].includes(response.status);
 const sum = values => values.reduce((total, value) => total + value, 0);
 
 function providerMetrics(events, provider) {
@@ -74,16 +77,16 @@ function nativeMetrics(nativeBytes, calls) {
   }
   const selected = new Map();
   let unknown = false;
-  for (const {request, response} of calls) {
+  for (const {request, response, receipt} of calls) {
     if (request.tool !== 'tflex_run' && !isBatch(request)) continue;
     const instance = response?.instance_id ?? request.instance_id;
-    unknown ||= !response || response.status === 'outcome_unknown';
+    unknown ||= !receipt && unresolvedWrite(response);
     if (!instance) continue;
-    const data = response?.result?.structuredContent;
+    const data = receipt ?? response?.result?.structuredContent;
     const inputs = isBatch(request) && Array.isArray(data?.children) ? data.children : [request.operation_id];
     const ids = selected.get(instance) ?? new Set();
     for (const id of inputs) {
-      if (id && (succeeded(response) || observed.get(instance)?.ids.has(id))) ids.add(id);
+      if (id && (receipt || succeeded(response) || observed.get(instance)?.ids.has(id))) ids.add(id);
     }
     if (ids.size) selected.set(instance, ids);
   }
@@ -104,6 +107,47 @@ const isBatch = request => batchTools.has(request.tool) || (request.tool === 'tf
   typeof request.arguments?.id === 'string' && request.arguments.id.startsWith('recipe:'));
 const isStepwise = request => request.tool === 'tflex_run' && !isBatch(request) &&
   !documentOperations.has(request.arguments?.id);
+
+function linkReconciledWrites(calls) {
+  const pending = new Map();
+  for (const call of calls) {
+    const {request, response} = call;
+    const instance = response?.instance_id ?? request.instance_id;
+    if (!instance || !request.operation_id) continue;
+    const key = JSON.stringify([instance, request.operation_id]);
+    if (request.tool === 'tflex_run' || isBatch(request)) {
+      if (unresolvedWrite(response)) pending.set(key, call);
+      continue;
+    }
+    if (request.tool !== 'tflex_operation_reconcile') continue;
+    const original = pending.get(key);
+    const receipt = response?.result?.structuredContent;
+    if (!original || !receipt || receipt.request_matches !== true) continue;
+    const {operation_id, ...expected} = original.request.arguments ?? {};
+    if (operation_id !== request.operation_id || response.operation_id !== operation_id
+        || response.sequence <= (original.response?.sequence ?? original.request.sequence)
+        || !isDeepStrictEqual(request.arguments?.expected_request, expected)) continue;
+    const current = receipt.context?.document;
+    if (current?.document_id !== expected.document_id || typeof current?.document_id !== 'string'
+        || !Number.isSafeInteger(expected.expected_revision) || !Number.isSafeInteger(current.revision)
+        || current.revision <= expected.expected_revision) continue;
+
+    if (isBatch(original.request)) {
+      if (receipt.operation_id !== operation_id || receipt.checkpoint_confirmed !== true
+          || !Array.isArray(receipt.children) || !receipt.children.length
+          || !['partial', 'succeeded'].includes(receipt.status)) continue;
+      original.receipt = receipt;
+    } else {
+      const operation = receipt.operation;
+      const after = operation?.document_after ?? operation?.context?.document;
+      if (receipt.mutation_unblocked === false || operation?.operation_id !== operation_id
+          || operation?.id !== expected.id || operation?.status !== 'succeeded'
+          || after?.document_id !== current.document_id || after?.revision !== current.revision) continue;
+      original.receipt = operation;
+    }
+    pending.delete(key);
+  }
+}
 
 export function summarizeConstructionJournal(bytes, nativeBytes, {saveOperation} = {}) {
   const all = parseLines(bytes);
@@ -129,6 +173,7 @@ export function summarizeConstructionJournal(bytes, nativeBytes, {saveOperation}
   const calls = [...requests].filter(([,row]) => !save || row.sequence <= save.sequence)
     .map(([id, request]) => ({request, response: responses.get(id)}))
     .map(({request,response}) => ({request,response: !save || response?.sequence <= save.sequence ? response : undefined}));
+  linkReconciledWrites(calls);
   const measuredCalls = calls.filter(({request}) => observedCadTools.has(request.tool));
   const cadWall = measuredCalls.every(({response}) => elapsed(response?.duration_s))
     ? sum(measuredCalls.map(({response}) => response.duration_s)) : null;
@@ -147,9 +192,10 @@ export function summarizeConstructionJournal(bytes, nativeBytes, {saveOperation}
     calls: {
       codemode: calls.filter(({request}) => isBatch(request)).length,
       stepwise: calls.filter(({request}) => isStepwise(request)).length,
-      codemode_succeeded: calls.filter(({request,response}) => isBatch(request) && succeeded(response)).length,
-      stepwise_succeeded: calls.filter(({request,response}) => isStepwise(request) && succeeded(response)).length,
-      incomplete: calls.filter(({response}) => !response).length,
+      codemode_succeeded: calls.filter(({request,response,receipt}) => isBatch(request) && succeeded(receipt ?? response)).length,
+      stepwise_succeeded: calls.filter(({request,response,receipt}) => isStepwise(request) && succeeded(receipt ?? response)).length,
+      incomplete: calls.filter(({response,receipt}) => !receipt && unresolvedWrite(response)).length,
+      reconciled: calls.filter(({receipt}) => Boolean(receipt)).length,
     },
     native_operations: native.instances.flatMap(instance => instance.operations.map(operation =>
       ({instance_id: instance.instance_id, ...operation}))),

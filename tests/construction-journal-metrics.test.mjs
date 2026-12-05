@@ -40,7 +40,7 @@ test('measures API and native calls up to confirmed save, excluding a later reop
   assert.equal(measured.scope,'through_confirmed_save');
   assert.deepEqual(measured.metrics,{model_requests:1,provider_wall_s:0.125,input_tokens:80,
     output_tokens:17,time_to_save_s:2.4,cad_tool_wall_s:0.75,cad_native_mutation_s:2});
-  assert.deepEqual(measured.calls,{codemode:1,stepwise:1,codemode_succeeded:1,stepwise_succeeded:0,incomplete:0});
+  assert.deepEqual(measured.calls,{codemode:1,stepwise:1,codemode_succeeded:1,stepwise_succeeded:0,incomplete:0,reconciled:0});
   assert.equal(measured.native_operations.length,2);
 });
 
@@ -80,4 +80,54 @@ test('rejects responses for a different request or task', () => {
     response('work','tflex_measure',child)]);
   assert.throws(()=>summarizeConstructionJournal(events),/correlation/);
   assert.throws(()=>summarizeConstructionJournal(log([input,{kind:'usage',task_id:'other'}])),/sequence/);
+});
+
+test('recovers an exact native write from the task journal without repeating it in metrics', () => {
+  const work = request('work','tflex_run','create_block',child);
+  Object.assign(work.arguments,{document_id:'doc',expected_revision:0,operation_id:child});
+  const {operation_id, ...expected_request} = work.arguments;
+  const context = {document:{document_id:'doc',revision:1}};
+  const reconcile = {...request('check','tflex_operation_reconcile',null,child),
+    arguments:{operation_id,expected_request}};
+  const receipt = response('check','tflex_operation_reconcile',child,{
+    result:{structuredContent:{request_matches:true,context,operation:{
+      operation_id, id:'create_block', status:'succeeded', document_after:context.document,
+    }}},
+  });
+  const rows = [input,work,response('work','tflex_run',child,{status:'exception'}),reconcile,receipt,
+    request('save','tflex_run','save_document',save),response('save','tflex_run',save,{utc:t2})];
+  const native = bytes([journalRow(child,'create_block'),journalRow(save,'save_document')]);
+  const measured = summarizeConstructionJournal(log(rows),native);
+  assert.equal(measured.metrics.cad_tool_wall_s,.75);
+  assert.equal(measured.metrics.cad_native_mutation_s,2);
+  assert.equal(measured.calls.stepwise_succeeded,1);
+  assert.equal(measured.calls.reconciled,1);
+  assert.equal(measured.calls.incomplete,0);
+
+  reconcile.arguments.expected_request={...expected_request,expected_revision:2};
+  const mismatch=summarizeConstructionJournal(log(rows),native);
+  assert.equal(mismatch.calls.reconciled,0);
+  assert.equal(mismatch.calls.incomplete,1);
+  assert.equal(mismatch.metrics.cad_native_mutation_s,null);
+});
+
+test('partial package reconciliation and continuation never double-count native children', () => {
+  const batch = request('package','tflex_codemode_execute','recipe:plate','parent');
+  Object.assign(batch.arguments,{document_id:'doc',expected_revision:0,operation_id:'parent'});
+  const {operation_id, ...expected_request} = batch.arguments;
+  const events = log([input,batch,
+    response('package','tflex_codemode_execute','parent',{status:'outcome_unknown'}),
+    {...request('check','tflex_operation_reconcile',null,'parent'),arguments:{operation_id,expected_request}},
+    response('check','tflex_operation_reconcile','parent',{status:'partial',result:{structuredContent:{
+      status:'partial',operation_id,request_matches:true,checkpoint_confirmed:true,
+      children:[child],context:{document:{document_id:'doc',revision:1}},
+    }}}),
+    request('resume','tflex_codemode_execute','recipe:plate','new-parent'),
+    response('resume','tflex_codemode_execute','new-parent',{result:{structuredContent:{children:[child,second]}}}),
+  ]);
+  const summary=summarizeConstructionJournal(events,bytes([journalRow(child,'create_block'),journalRow(second,'boolean')]));
+  assert.equal(summary.calls.codemode,2);
+  assert.equal(summary.calls.codemode_succeeded,1);
+  assert.equal(summary.calls.reconciled,1);
+  assert.equal(summary.metrics.cad_native_mutation_s,2);
 });
