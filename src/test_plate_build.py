@@ -225,10 +225,14 @@ class PlateAdapterTests(unittest.TestCase):
         mcp = PlateMcp()
         mcp.transport_failure = 'boolean'
         with patch('backend.urllib.request.urlopen',return_value=completion(geometry)):
-            with self.assertRaisesRegex(RuntimeError,'автоматического повтора нет'):
+            with self.assertRaisesRegex(RuntimeError,'Сверьте журнал перед продолжением'):
                 self.agent(mcp).run(PROMPT,[],threading.Event())
-        self.assertEqual([a['id'] for n,a in mcp.calls if n=='tflex_run'],
-                         ['create_block','create_cylinder','boolean'])
+        writes = [a for n,a in mcp.calls if n=='tflex_run']
+        self.assertEqual([a['id'] for a in writes],['create_block','create_cylinder','boolean'])
+        reads = [a for n,a in mcp.calls if n=='tflex_operation_reconcile']
+        self.assertTrue(reads)
+        self.assertEqual({a['operation_id'] for a in reads},{writes[-1]['operation_id']})
+        self.assertEqual(reads[0]['expected_request']['args'],writes[-1]['args'])
 
     def test_missing_verifier_stops_before_provider_or_cad_calls(self):
         mcp = PlateMcp()

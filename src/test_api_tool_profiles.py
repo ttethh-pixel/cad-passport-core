@@ -685,6 +685,34 @@ class CompactToolsTests(unittest.TestCase):
                              if entry.args[0].get('technical', {}).get('recovered_from_journal')]
                 self.assertEqual(recovered, [True] if expect_success else [])
 
+    def test_direct_native_route_reconciles_only_the_exact_committed_revision(self):
+        command = {'id':'scale_drawing_view', 'args':{'scale':.5}, 'operation_id':'lost',
+                   'document_id':'sheet', 'expected_revision':4}
+        for matches, revision, unblocked, success in (
+            (True,5,True,True), (True,6,True,False), (False,5,True,False), (True,5,False,False),
+        ):
+            with self.subTest(matches=matches,revision=revision,unblocked=unblocked):
+                mcp = Mock(stage_label=Mock(return_value='Проверяю'), mode_instructions='', application_id='fixture')
+                operation = {'status':'succeeded', 'id':command['id'], 'operation_id':'lost',
+                             'document_after':{'document_id':'sheet','revision':5}}
+                receipt = {'status':'succeeded','operation':operation,'request_matches':matches,
+                           'mutation_unblocked':unblocked,'context':{'document':{'document_id':'sheet','revision':revision}}}
+                mcp.call.side_effect = [TimeoutError('lost response'), {'structuredContent':receipt}]
+                agent = ApiAgent({'url':'https://example.com/v1','model':'Shokin'},Mock(),Mock(),mcp=mcp)
+                invoke = agent.build_invoker(threading.Event(),'drawing_view_edit')
+                if success:
+                    self.assertEqual(invoke('tflex_run',command),operation)
+                else:
+                    with self.assertRaisesRegex(RuntimeError,'Сверьте журнал'):
+                        invoke('tflex_run',command)
+                calls = [item.args[1] for item in mcp.call.call_args_list]
+                self.assertEqual([item['name'] for item in calls],['tflex_run','tflex_operation_reconcile'])
+                self.assertEqual(calls[1]['arguments'],{
+                    'operation_id':'lost', 'expected_request':{key:command[key] for key in (
+                        'id','args','document_id','expected_revision',
+                    )},
+                })
+
     def test_chat_recipe_only_resumes_a_confirmed_timed_out_prefix(self):
         from queue import Empty
 

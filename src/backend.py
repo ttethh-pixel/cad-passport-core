@@ -468,14 +468,21 @@ class ApiAgent:
             'resume_from': parent, 'recovered_from_journal': True,
         }}
 
+    @staticmethod
+    def has_revision_bound_request(args):
+        return (isinstance(args.get('args'), dict) and bool(args.get('document_id'))
+                and type(args.get('expected_revision')) is int and bool(args.get('operation_id')))
+
+    @staticmethod
+    def is_plain_native_write(name, args):
+        return (name == 'tflex_run' and not str(args.get('id', '')).startswith('recipe:')
+                and not args.get('passport_source') and not args.get('resume_from'))
+
     def call_chat_tool(self, name, args, cancelled):
         recipe = (name in ('tflex_run', 'tflex_codemode_execute')
                   and str(args.get('id', '')).startswith('recipe:'))
-        native = (name == 'tflex_run' and not recipe
-                  and not args.get('passport_source') and not args.get('resume_from'))
-        recovery_allowed = ((native or recipe) and isinstance(args.get('args'), dict)
-                            and args.get('document_id') and type(args.get('expected_revision')) is int
-                            and args.get('operation_id'))
+        native = self.is_plain_native_write(name, args)
+        recovery_allowed = (native or recipe) and self.has_revision_bound_request(args)
         try:
             result = self.mcp.call('tools/call', {'name': name, 'arguments': args})
         except (queue.Empty, TimeoutError, ConnectionResetError, BrokenPipeError, RuntimeError):
@@ -519,8 +526,10 @@ class ApiAgent:
                     'error': str(error),
                 }, 'isError': True}
             data = result.get('structuredContent') or {}
-            if recover_plan and mutation and data.get('status') in ('running', 'outcome_unknown'):
-                recovered = self.recover_build_step(invoke, args, cancelled)
+            can_reconcile = mutation and (recover_plan or (self.is_plain_native_write(name, args)
+                                                           and self.has_revision_bound_request(args)))
+            if can_reconcile and data.get('status') in ('running', 'outcome_unknown'):
+                recovered = self.recover_build_step(invoke, args, cancelled, match_request=not recover_plan)
                 if recovered:
                     original_error = None
                     result = {'structuredContent': recovered}
@@ -529,7 +538,7 @@ class ApiAgent:
             if original_error is not None:
                 self.emit(event('stage_completed',operation_id=operation_id,text=label,success=False,
                                 technical={**technical,'status':data['status'],'error':safe(str(original_error))}))
-                if mutation and recover_plan:
+                if can_reconcile:
                     raise BuildStepOutcomeUnknown('MCP не подтвердил исход операции '+operation_id+
                                                   '. Сверьте журнал перед продолжением.') from None
                 if mutation:
@@ -550,7 +559,7 @@ class ApiAgent:
             self.emit(event('stage_completed',operation_id=operation_id,text=label,success=ok,
                             technical={**technical,'status':status,'rollback':data.get('rollback'),'error':safe(failure)}))
             if not ok:
-                if recover_plan and mutation and status in ('running', 'outcome_unknown'):
+                if can_reconcile and status in ('running', 'outcome_unknown'):
                     raise BuildStepOutcomeUnknown('MCP не подтвердил исход операции '+operation_id+
                                                   '. Сверьте журнал перед продолжением.')
                 suffix = (' UUID '+operation_id+'.') if mutation else ''
