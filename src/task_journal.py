@@ -243,6 +243,7 @@ def summarize(path, index):
     requests = {}
     latest_text = ''
     failures = {}
+    deferred = Counter()
     assets = {}
     for row in records(path / 'events.jsonl'):
         kind = row.get('kind')
@@ -261,6 +262,8 @@ def summarize(path, index):
                 failures[(operation, detail)] = row.get('sequence')
         elif kind == 'approval_decision' and not row.get('allowed'):
             failures[(row.get('tool') or kind, 'Вызов отклонён на этапе подтверждения')] = row.get('sequence')
+        elif kind == 'model_tool_deferred':
+            deferred[row.get('tool','?')] += 1
         elif kind in ('task_failed', 'attachment_error', 'model_tool_rejected', 'journal_export_error'):
             failures[(row.get('tool') or kind, str(row.get('text') or row.get('error'))[:350])] = row.get('sequence')
         elif kind == 'message_completed' and row.get('text'):
@@ -276,6 +279,9 @@ def summarize(path, index):
     lines.extend(f'  {operation} · {status} × {count}' for (operation, status), count in results.most_common())
     if attempts - Counter({op: sum(count for (name, _), count in results.items() if name == op) for op in attempts}):
         lines.append('  Есть запросы без ответа. Сверьте исход по UUID перед повтором.')
+    if deferred:
+        lines.extend(['', 'Команды отложены до чтения новой ревизии'])
+        lines.extend(f'  {operation} × {count}' for operation,count in deferred.most_common())
     lines.extend(['', 'Ошибки и отказы'])
     lines.extend(f'  Строка {sequence} · {operation} · {error}' for (operation, error), sequence in failures.items())
     lines.extend(['', 'Вложения'])

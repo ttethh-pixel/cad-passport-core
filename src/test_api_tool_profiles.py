@@ -555,6 +555,49 @@ class CompactToolsTests(unittest.TestCase):
         self.assertEqual(provider.call_count,2)
         mcp.call.assert_not_called()
 
+    def test_compact_parallel_writes_allow_readback_and_defer_second_write(self):
+        tools = [{'name':name,'inputSchema':{'type':'object'},
+                  'annotations':{'readOnlyHint':name=='tflex_get_context'}}
+                 for name in ('tflex_run','tflex_get_context')]
+        mcp = Mock(tools=tools,application_id='fixture',mode_instructions='')
+        mcp.call.return_value = {'structuredContent':{'status':'succeeded'}}
+        emit = Mock()
+        agent = ApiAgent({'url':'https://example.com/v1','model':'Shokin'},Mock(),Mock(),mcp=mcp,emit=emit)
+
+        def call(call_id,name,args):
+            return {'id':call_id,'function':{'name':name,'arguments':json.dumps(args)}}
+
+        create = call('first','tflex_run',{'id':'create_block','expected_revision':0})
+        stale = call('stale','tflex_run',{'id':'create_cylinder','expected_revision':0})
+        read = call('read','tflex_get_context',{})
+        updated = call('second','tflex_run',{'id':'create_cylinder','expected_revision':5})
+        with patch('backend.urllib.request.urlopen',side_effect=[
+                reply({'role':'assistant','tool_calls':[create,stale,read]}),
+                reply({'role':'assistant','tool_calls':[updated]}),
+                reply({'role':'assistant','content':'Готово'}),
+        ]) as provider:
+            agent.run('Создай два тела',[],threading.Event())
+        wire = [call.args[1] for call in mcp.call.call_args_list]
+        self.assertEqual([(row['name'],row['arguments'].get('expected_revision')) for row in wire],
+                         [('tflex_run',0),('tflex_get_context',None),('tflex_run',5)])
+        history = json.loads(provider.call_args_list[1].args[0].data)['messages']
+        self.assertIn('отложена',next(row['content'] for row in history if row.get('tool_call_id')=='stale'))
+        self.assertTrue(any(event.args[0]['type']=='model_tool_deferred' for event in emit.call_args_list))
+
+    def test_compact_unknown_sibling_blocks_write_before_dispatch(self):
+        mcp = Mock(tools=[{'name':'tflex_run','inputSchema':{'type':'object'}}],
+                   application_id='fixture',mode_instructions='')
+        agent = ApiAgent({'url':'https://example.com/v1','model':'Shokin'},Mock(),Mock(),mcp=mcp)
+        bundled = {'role':'assistant','tool_calls':[
+            {'id':'first','function':{'name':'tflex_run','arguments':'{}'}},
+            {'id':'unknown','function':{'name':'tflex_unknown','arguments':'{}'}},
+        ]}
+        with patch('backend.urllib.request.urlopen',side_effect=[
+                reply(bundled),reply({'role':'assistant','content':'Контекст нужен.'})
+        ]):
+            agent.run('Создай два тела',[],threading.Event())
+        mcp.call.assert_not_called()
+
     def test_failed_mutation_suppresses_sibling_write_but_allows_readback(self):
         names = ['tflex_run', 'tflex_get_context']
         tools = [{'name':name, 'inputSchema':{'type':'object'},

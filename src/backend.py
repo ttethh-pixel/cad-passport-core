@@ -877,7 +877,9 @@ class ApiAgent:
                 self.log('Модель',message['content'])
                 self.emit(event('message_completed',item_id=item_id,text=message['content']))
             if not calls:return item_id,message.get('content') or ''
-            mutation_blocked = False
+            cad_writes = {'tflex_run', 'tflex_codemode_execute', 'tflex_codemode_drawing'}
+            mutation_blocked = self.compact_tools and any(call['function']['name'] not in offered for call in calls)
+            cad_write_sent = False
             visual_messages = []
             for call in calls:
                 name = call['function']['name']
@@ -902,6 +904,14 @@ class ApiAgent:
                     self.emit(event('model_tool_rejected',tool=name,error='Аргументы должны быть объектом JSON'))
                     self.messages.append({'role':'tool','tool_call_id':call['id'],'content':
                         'Вызов не выполнен. Передай один полный объект JSON по схеме инструмента.'})
+                    continue
+                is_cad_write = name in cad_writes or name not in base_tools
+                if self.compact_tools and is_cad_write and cad_write_sent and not mutation_blocked:
+                    detail = ('Следующая операция CAD отложена. Возьми текущую ревизию и свежие ссылки '
+                              'из результата предыдущей операции или перечитай tflex_get_context. '
+                              'Передай только оставшийся шаг новым вызовом.')
+                    self.messages.append({'role':'tool','tool_call_id':call['id'],'content':detail})
+                    self.emit(event('model_tool_deferred',tool=name,error=detail))
                     continue
                 if name not in base_tools:
                     schema = tool['inputSchema']
@@ -950,7 +960,8 @@ class ApiAgent:
                         continue
                 readonly = tool.get('annotations',{}).get('readOnlyHint',False)
                 if mutation_blocked and not readonly:
-                    detail = 'Вызов не выполнен после ошибки в этом ответе. Сначала проверь исход предыдущего шага.'
+                    detail = ('Вызов не выполнен. В этом же ответе есть ошибка или неизвестный инструмент. '
+                              'Проверь состояние CAD и отправь исправленную команду.')
                     self.messages.append({'role':'tool','tool_call_id':call['id'],'content':detail})
                     self.emit(event('model_tool_rejected',tool=name,error=detail))
                     continue
@@ -972,6 +983,7 @@ class ApiAgent:
                     else:
                         if image is not None:
                             args = dict(args, image_path=str(image))
+                        cad_write_sent |= name in cad_writes
                         try: result = self.mcp.call('tools/call',{'name':name,'arguments':args})
                         except Exception:
                             self.close()

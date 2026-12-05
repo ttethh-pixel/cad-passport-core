@@ -266,7 +266,7 @@ class App(tk.Tk):
                     journal.write_atomic(journal.path/'summary.txt',summarize(journal.path,journal.index))
                 except OSError as error:
                     journal.record('journal_export_error',error=str(error))
-        if e['type'] not in ('model_turn_input','model_choice','model_tool_rejected','model_decision_summary'):
+        if e['type'] not in ('model_turn_input','model_choice','model_tool_rejected','model_tool_deferred','model_decision_summary'):
             self.events.put(('progress',e))
 
     def log(self,role,text):
