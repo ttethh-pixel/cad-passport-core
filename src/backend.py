@@ -27,7 +27,8 @@ from drawing_diameter import (add_end_diameter, edit_bushing_and_update_sheet,
 from drawing_layout_review import LAYOUT_TOOL
 from stepped_bushing import build_flange_pattern, build_stepped_bushing, parse_flange_pattern, parse_stepped_bushing
 from sheet_development import sheet_development
-from native_thread import TOOLS as NATIVE_THREAD_TOOLS, explicit_native_thread, apply_native_blind_thread
+from native_thread import (TOOLS as NATIVE_THREAD_TOOLS, THREAD_DEPTH_TOOLS, apply_native_blind_thread,
+                           edit_native_thread_depth, explicit_native_thread, explicit_thread_depth_edit)
 from machined_plate import execute_machined_plate, parse_machined_plate
 from parametric_plate_edit import TOOLS as PARAMETRIC_PLATE_TOOLS, change_parametric_width, parse_parametric_plate_edit
 from step_stock_edit import TOOLS as STEP_STOCK_TOOLS, drill_imported_stock, parse_imported_stock_hole
@@ -1150,6 +1151,17 @@ class ApiAgent:
                 if side_bore and SIDE_BORE_TOOLS <= {tool['name'] for tool in self.mcp.tools}:
                     summary = drill_side_blind_bore(side_bore, getattr(self.mcp, 'document', None),
                                                     self.build_invoker(cancelled, 'side_blind_bore'))
+                    item_id = 'native-'+str(uuid4())
+                    self.messages.append({'role':'assistant','content':summary})
+                    self.emit(event('message_completed',item_id=item_id,text=summary))
+                    return item_id,summary
+                thread_depth = explicit_thread_depth_edit(original_prompt)
+                if thread_depth is not None:
+                    if os.environ.get('TFLEX_RESEARCH_MODE')!='1' or not THREAD_DEPTH_TOOLS <= {
+                            tool['name'] for tool in self.mcp.tools}:
+                        raise RuntimeError('Правка подготовительного канала с резьбой доступна в исследовательской сборке.')
+                    summary = edit_native_thread_depth(thread_depth, getattr(self.mcp,'document',None),
+                        self.build_invoker(cancelled,'native_thread_depth_edit'))
                     item_id = 'native-'+str(uuid4())
                     self.messages.append({'role':'assistant','content':summary})
                     self.emit(event('message_completed',item_id=item_id,text=summary))

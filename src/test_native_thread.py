@@ -3,7 +3,8 @@ import unittest
 from unittest.mock import Mock, patch
 
 from backend import ApiAgent
-from native_thread import TOOLS, apply_native_blind_thread, explicit_native_thread
+from native_thread import (TOOLS, apply_native_blind_thread, edit_native_thread_depth,
+                           explicit_native_thread, explicit_thread_depth_edit)
 
 
 class NativeThreadTests(unittest.TestCase):
@@ -15,6 +16,26 @@ class NativeThreadTests(unittest.TestCase):
         self.assertEqual(explicit_native_thread(self.prompt),(6,1,6,5,(65,15)))
         self.assertIsNone(explicit_native_thread(self.prompt.replace('глухому','сквозному')))
         self.assertIsNone(explicit_native_thread(self.prompt.replace('длиной 6 мм ','')))
+
+    def test_thread_depth_commands_preserve_the_explicit_thread_length(self):
+        deeper = 'Углуби выбранное глухое Ø5 с 9 до 10, оставь резьбу M6×1 глубиной 6'
+        through = 'Сделай тот же подготовительный канал сквозным, резьбу оставь на глубину 6'
+        self.assertEqual(explicit_thread_depth_edit(deeper),10)
+        self.assertEqual(explicit_thread_depth_edit(through),12)
+        self.assertIsNone(explicit_thread_depth_edit(deeper.replace('глубиной 6','глубиной 8')))
+        self.assertIsNone(explicit_thread_depth_edit(through+'. Сохрани GRB.'))
+
+    def test_depth_edit_rejects_a_cutter_from_another_revision_before_dispatch(self):
+        cutter = {**self.ref,'id':24,'revision':8}
+        invoke = Mock(side_effect=[
+            {'document':self.document,'native_mass_properties':True},
+            {'document_id':'part','revision':9,'threads':[{
+                'depth_edit_source':{'target_ref':self.ref,'tool_ref':cutter}}]},
+        ])
+        with self.assertRaisesRegex(RuntimeError,'исходным резцом'):
+            edit_native_thread_depth(10,self.document,invoke)
+        self.assertEqual([row.args[0] for row in invoke.call_args_list],
+                         ['tflex_get_context','tflex_inspect_model_threads'])
 
     def test_old_bridge_is_rejected_before_mcp_receives_a_mutation(self):
         mcp = Mock(application_id='fixture',mode_instructions='',passport_only=False,save_only=False,

@@ -26,6 +26,25 @@ namespace TflexCodexBridge {
     static void RequireThreadedBore(bool condition,string detail) {
       if(!condition)throw new InvalidOperationException("THREADED_BORE_"+detail);
     }
+    Dictionary<string,object> ThreadDepthEditSource(TFlex.Model.Model3D.Thread thread) {
+      if(!NativeThreadParentLayoutVerified||!thread.TopLevel)return null;
+      var direct=thread.Parents.Where(p=>p.Object is BooleanOperation)
+        .Select(p=>(BooleanOperation)p.Object).ToList();
+      if(thread.Faces.Count==1) {
+        var wall=thread.Faces.Cast<TFlex.Model.Model3D.Geometry.ModelFace>().Single();
+        var source=wall.Owner as BooleanOperation;
+        if(source!=null)direct.Add(source);
+      }
+      var matches=direct.Where(source=>!source.TopLevel&&source.Function==BooleanOperation.FunctionType.Subtract
+        &&source.FirstOperands.Count==1&&source.SecondOperands.Count==1)
+        .Select(source=>new {Source=source,Cutter=source.SecondOperands[0].Operation as Cylinder})
+        .Where(link=>link.Cutter!=null&&!link.Cutter.TopLevel&&link.Cutter.Symmetry&&
+          link.Cutter.Name=="Blind metric bore cutter"&&BoreValue(link.Cutter.Diameter.Value,5))
+        .GroupBy(link=>link.Source.ObjectId).Select(group=>group.First()).ToArray();
+      if(matches.Length!=1)return null;
+      return D("target_ref",Ref(matches[0].Source,"operation"),"tool_ref",Ref(matches[0].Cutter,"operation"));
+    }
+
     ThreadedBoreEdit PrepareThreadedBore(Document d,Dictionary<string,object> args,Dictionary<string,object> row) {
       string creator;
       RequireThreadedBore(ownedDocuments.TryGetValue(d,out creator)&&creator==owner&&Object.ReferenceEquals(TFlex.Application.ActiveDocument,d)&&

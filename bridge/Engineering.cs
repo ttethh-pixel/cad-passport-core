@@ -749,6 +749,8 @@ namespace TflexCodexBridge {
           details["walls"]=walls;
           details["support_operation_ids"]=topOperations.Where(operation=>thread.DependsOn(operation))
             .Select(operation=>operation.ID).ToArray();
+          var depthEditSource=ThreadDepthEditSource(thread);
+          if(depthEditSource!=null)details["depth_edit_source"]=depthEditSource;
           result.Add(details);
         } catch(Exception error) {
           result.Add(D("object_id",thread.ObjectId.ToString(),"reason","thread_parameters_unavailable","error",error.GetType().Name));

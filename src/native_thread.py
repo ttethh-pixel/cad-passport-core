@@ -87,3 +87,73 @@ def apply_native_blind_thread(spec, document, invoke):
         suffix = ' UUID '+operation_id+'.' if operation_id else ' Проверьте параметры существующей резьбы.'
         raise RuntimeError('MCP не подтвердил нативное обозначение и длину.'+suffix)
     return verified
+
+
+_DEPTH_CHANGE = re.compile(
+    r'\s*углуби\s+(?:выбранное\s+)?глухое\s+(?:отверстие\s+)?[Ø⌀]\s*5\s+с\s+9\s+до\s+10'
+    r'\s*(?:мм)?\s*,?\s*оставь\s+резьбу\s+[mм]6\s*[×хx]\s*1\s+глубиной\s+6\s*(?:мм)?\s*[.!]?\s*',
+    re.I,
+)
+_DEPTH_THROUGH = re.compile(
+    r'\s*сделай\s+(?:тот же\s+|выбранный\s+)?подготовительный\s+канал(?:\s+[Ø⌀]\s*5)?\s+сквозным'
+    r'\s*,?\s*резьбу\s+(?:[mм]6\s*[×хx]\s*1\s+)?оставь\s+на\s+глубину\s+6\s*(?:мм)?\s*[.!]?\s*',
+    re.I,
+)
+THREAD_DEPTH_TOOLS = {'tflex_get_context','tflex_inspect_model_threads','tflex_run','tflex_verify_model_features'}
+
+
+def explicit_thread_depth_edit(prompt):
+    if _DEPTH_CHANGE.fullmatch(prompt):
+        return 10
+    if _DEPTH_THROUGH.fullmatch(prompt):
+        return 12
+
+
+def edit_native_thread_depth(depth, pinned, invoke):
+    snapshot = invoke('tflex_get_context', {})
+    document = snapshot.get('document')
+    if not pinned or document!=pinned or not document.get('active') or snapshot.get('native_mass_properties') is False:
+        raise RuntimeError('Нужна активная тестовая плита с доступным точным обмером.')
+    document_id,revision = document['document_id'],document['revision']
+    inspected = invoke('tflex_inspect_model_threads', {})
+    threads = inspected.get('threads') or []
+    if (len(threads)!=1 or (inspected.get('document_id'),inspected.get('revision'))!=(document_id,revision)):
+        raise RuntimeError('Мост не подтвердил одну нативную резьбу на текущей ревизии плиты.')
+    thread = threads[0]
+    source = thread.get('depth_edit_source') or {}
+    refs = [source.get(key) or {} for key in ('target_ref','tool_ref')]
+    if not all(ref.get('kind')=='operation' and type(ref.get('id')) is int
+               and (ref.get('document_id'),ref.get('revision'))==(document_id,revision) for ref in refs):
+        raise RuntimeError('Мост не подтвердил нативную связь резьбы с исходным резцом.')
+    start,end = (thread.get(key) for key in ('start_limit_point_mm','end_limit_point_mm'))
+    walls = thread.get('walls') or []
+    wall_min = (walls[0].get('min_mm') or []) if len(walls)==1 and walls[0] else []
+    if (thread.get('standard')!=STANDARD or thread.get('side')!='Inner'
+            or (thread.get('diameter_mm'),thread.get('pitch_mm'))!=(6,1)
+            or start!=[65,15,12] or end!=[65,15,6] or len(walls)!=1
+            or len(wall_min)!=3 or wall_min[2]!=3 or walls[0].get('diameter_mm')!=5):
+        raise RuntimeError('Параметры исходного канала Ø5 и резьбы M6×1 длиной 6 мм не подтверждены.')
+    result = invoke('tflex_run', {
+        'id':'test_edit_threaded_bore_depth','operation_id':str(uuid4()),
+        'document_id':document_id,'expected_revision':revision,
+        'args':{'target_ref':refs[0],'tool_ref':refs[1],'depth_mm':depth},
+    })
+    updated = (result.get('context') or {}).get('document') or {}
+    evidence = result.get('threaded_bore_evidence') or {}
+    after = evidence.get('after_commit') or {}
+    if (updated.get('document_id')!=document_id or type(updated.get('revision')) is not int
+            or updated['revision']<=revision or after.get('thread_id')!=thread.get('object_id')):
+        raise RuntimeError('Мост не подтвердил исходную резьбу после правки. Перечитайте модель перед повтором.')
+    checks = [
+        {'kind':'bore_z','expected':{'center_xy_mm':start[:2],'diameter_mm':5,
+            'z_span_mm':[12-depth,12],'void_below':depth==12,'void_above':True}},
+        {'kind':'thread_z','expected':{'center_xy_mm':start[:2],'diameter_mm':6,'pitch_mm':1,
+            'wall_diameter_mm':5,'z_span_mm':[6,12],'side':'Inner','direction':thread['direction']}},
+    ]
+    invoke('tflex_verify_model_features',{
+        'document_id':document_id,'expected_revision':updated['revision'],
+        'required_features':[{'feature_id':'threaded_bore','source':'Правка подготовительного канала'}],
+        'features':[{'feature_id':'threaded_bore','checks':checks}],
+    })
+    shape = 'стал сквозным' if depth==12 else 'углублён до 10 мм'
+    return f'Канал Ø5 мм {shape}. Исходная резьба M6×1 длиной 6 мм подтверждена.'
