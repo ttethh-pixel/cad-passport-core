@@ -33,6 +33,7 @@ from parametric_plate_edit import TOOLS as PARAMETRIC_PLATE_TOOLS, change_parame
 from step_stock_edit import TOOLS as STEP_STOCK_TOOLS, drill_imported_stock, parse_imported_stock_hole
 from profile_sweep import TOOLS as STRAIGHT_SWEEP_TOOLS, requests_straight_sweep, sweep_existing_profile
 from profile_transition import TOOLS as PROFILE_TRANSITION_TOOLS, loft_existing_sections, requests_profile_transition
+from side_blind_bore import TOOLS as SIDE_BORE_TOOLS, drill_side_blind_bore, parse_side_blind_bore
 from structured_build_plan import (TOOLS as STRUCTURED_PLAN_TOOLS, explicit_parameters,
                                    plan_schema, plan_steps, planned_operations)
 from plate_edit import edit_plate_pocket_and_bore
@@ -1042,6 +1043,14 @@ class ApiAgent:
             if edited:
                 return edited
             if os.environ.get('TFLEX_RESEARCH_MODE') == '1':
+                side_bore = parse_side_blind_bore(original_prompt)
+                if side_bore and SIDE_BORE_TOOLS <= {tool['name'] for tool in self.mcp.tools}:
+                    summary = drill_side_blind_bore(side_bore, getattr(self.mcp, 'document', None),
+                                                    self.build_invoker(cancelled, 'side_blind_bore'))
+                    item_id = 'native-'+str(uuid4())
+                    self.messages.append({'role':'assistant','content':summary})
+                    self.emit(event('message_completed',item_id=item_id,text=summary))
+                    return item_id,summary
                 thread = explicit_native_thread(original_prompt)
                 machined = parse_machined_plate(original_prompt)
                 required = NATIVE_THREAD_TOOLS | ({'tflex_list_documents'} if machined else set())
