@@ -275,7 +275,7 @@ class BoundMcp:
             previous_id=(self.document or {}).get('document_id')
             try:
                 result=self.call('tools/call',{'name':'tflex_run','arguments':args},new_task_document=True)
-            except (Empty,TimeoutError):
+            except (Empty,TimeoutError,ConnectionResetError,BrokenPipeError):
                 result={'isError':True,'structuredContent':{'status':'outcome_unknown','error':{
                     'code':'DOCUMENT_CREATE_TIMEOUT',
                     'message':'Ответ на создание детали не получен. Сверьте операцию '+operation_id+' в журнале.',
@@ -285,7 +285,7 @@ class BoundMcp:
                 return result
             try:
                 proof=payload(self.audit_transport('tflex_operation_reconcile',{'operation_id':operation_id}))
-            except (RuntimeError,TimeoutError,Empty):
+            except (RuntimeError,TimeoutError,Empty,ConnectionResetError,BrokenPipeError):
                 return result
             if not isinstance(proof,dict):
                 return result
@@ -307,7 +307,12 @@ class BoundMcp:
                     or not document_id or document_id==previous_id or after.get('document_id')!=document_id
                     or type(document.get('revision')) is not int or document['revision']!=after.get('revision')
                     or document.get('path')!='' or after.get('path')!=''
-                    or any(context.get(key)!=[] for key in ('operations','profiles','nodes','paths'))):
+                    or any(context.get(key)!=[] for key in ('operations','profiles','sketches','nodes','paths','lcss'))):
+                return result
+            # An untouched T-FLEX 3D prototype can expose its three native standard workplanes.
+            planes=context.get('planes')
+            if not isinstance(planes,list) or len(planes)>3 or any(
+                    not isinstance(plane,dict) or plane.get('type')!='StandardWorkplane' for plane in planes):
                 return result
             self.document=document
             confirmation={'status':'succeeded','document':document,'context':context,

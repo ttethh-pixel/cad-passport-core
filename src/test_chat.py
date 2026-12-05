@@ -703,27 +703,33 @@ class Tests(unittest.TestCase):
         previous={'document_id':'previous','revision':3}
         created={'document_id':'new','revision':0,'path':''}
         operation_id='create-once'
-        for change in ('none','new_revision','changed_contents','different_uuid','wrong_instance','blocked'):
+        for change in ('none','new_revision','changed_contents','sketch_added','coordinate_system_added',
+                       'custom_plane_added','different_uuid','wrong_instance','blocked','lost_response'):
             with self.subTest(change=change):
                 m=BoundMcp({'tflex_pid':'42'},lambda *x:None,target=Target(),factory=FakeMcp)
                 m.document=previous
                 receipt={'id':'create_document','operation_id':operation_id,'status':'committed_unverified',
                          'instance_id':m.application_id,'args':{},'document_after':created}
                 context={'status':'succeeded','instance_id':m.application_id,'document':created,
-                         'operations':[],'profiles':[],'nodes':[],'paths':[]}
+                         'operations':[],'profiles':[],'nodes':[],'paths':[],'sketches':[],'lcss':[],
+                         'planes':[{'type':'StandardWorkplane','name':name} for name in ('Front','Top','Left')]}
                 proof={'status':'succeeded','context':context,'operation':receipt}
                 if change=='new_revision':context['document']={**created,'revision':1}
                 if change=='changed_contents':context['operations']=[{'ref':{'id':12}}]
+                if change=='sketch_added':context['sketches']=[{'ref':{'id':13}}]
+                if change=='coordinate_system_added':context['lcss']=[{'ref':{'id':14}}]
+                if change=='custom_plane_added':context['planes'][0]={'type':'OffsetWorkplane'}
                 if change=='different_uuid':receipt['operation_id']='some-other-call'
                 if change=='wrong_instance':receipt['instance_id']='another-process'
                 if change=='blocked':proof['mutation_unblocked']=False
                 original={'isError':True,'structuredContent':{'status':'committed_unverified'}}
-                with patch.object(m,'call',return_value=original) as create, \
+                error=ConnectionResetError('lost reply') if change=='lost_response' else None
+                with patch.object(m,'call',return_value=original,side_effect=error) as create, \
                      patch.object(m,'audit_transport',return_value={'structuredContent':proof}) as reconcile:
                     result=m.create_task_document(operation_id)
                     create.assert_called_once()
                     reconcile.assert_called_once_with('tflex_operation_reconcile',{'operation_id':operation_id})
-                if change=='none':
+                if change in ('none','lost_response'):
                     self.assertTrue(payload(result)['recovered_document_creation'])
                     self.assertEqual(m.document,created)
                 else:
