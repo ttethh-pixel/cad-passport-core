@@ -498,6 +498,67 @@ class CompactToolsTests(unittest.TestCase):
         self.assertEqual(trace[-1]['arguments']['document_id'],'fixture')
         self.assertEqual(trace[-1]['arguments']['expected_revision'],4)
 
+    def test_centered_bore_keeps_hole_schema_and_passes_fresh_native_ref(self):
+        document = {'document_id':'fixture','revision':4}
+        updated = {'document_id':'fixture','revision':5}
+        first_ref = {**document,'kind':'operation','id':8}
+        second_ref = {**updated,'kind':'operation','id':9}
+        operation = {'id':'hole','reachable_via':'run','mutates':True,'inputSchema':{
+            'type':'object','required':['target_ref','diameter_mm','depth_mm'],'properties':{
+                'target_ref':{'type':'object'},'diameter_mm':{'type':'number'},'depth_mm':{'type':'number'},
+            },
+        }}
+        tools = self.tools + [{'name':'tflex_list_faces','inputSchema':{'type':'object'},
+                              'annotations':{'readOnlyHint':True}}]
+        mcp = Mock(tools=tools,document=document,application_id='fixture',mode_instructions='')
+        trace = []
+
+        def wire(_method, request):
+            trace.append(request)
+            if request['name']=='tflex_get_context':
+                return {'structuredContent':{'status':'succeeded','document':document,
+                    'operations':[{'top_level':True,'type':'Cylinder','ref':first_ref}]}}
+            if request['name']=='tflex_list_faces':
+                return {'structuredContent':{'status':'succeeded','faces':[{
+                    'cylinder_axis':[0,0,1],'cylinder_diameter_mm':100,
+                    'min_mm':[-50,-50,0],'max_mm':[50,50,140],
+                }]}}
+            if request['name']=='tflex_describe_operation':
+                return {'structuredContent':{'status':'succeeded','result':operation}}
+            if len(trace)==4:
+                mcp.document = updated
+                return {'structuredContent':{'status':'succeeded','created_ref':second_ref}}
+            return {'structuredContent':{'status':'succeeded'}}
+
+        def drill(call_id, diameter, depth):
+            return reply({'role':'assistant','tool_calls':[{'id':call_id,'function':{
+                'name':'tflex_op_hole','arguments':json.dumps({
+                    'mode':'blind','diameter_mm':diameter,'depth_mm':depth})}}]})
+
+        mcp.call.side_effect = wire
+        agent = ApiAgent({'url':'https://provider.example/v1','model':'Shokin'},Mock(),Mock(),mcp=mcp)
+        with patch('backend.urllib.request.urlopen', side_effect=[
+            drill('first',60,40),
+            reply({'role':'assistant','content':'<tool_calls><tflex_op_hole diameter_mm="20"/></tool_calls>'}),
+            drill('second',20,120),
+            reply({'role':'assistant','content':'Готово.'}),
+        ]) as provider:
+            agent.run('В открытой детали со стороны Z=140 выполни соосную глухую расточку Ø60 '
+                      'глубиной 40 мм и глухой канал Ø20 глубиной 120 мм.',[],threading.Event())
+        self.assertEqual([(row['name'],row['arguments'].get('expected_revision')) for row in trace],
+                         [('tflex_get_context',None),('tflex_list_faces',None),('tflex_describe_operation',None),
+                          ('tflex_run',4),('tflex_run',5)])
+        self.assertEqual([row['arguments']['args']['target_ref'] for row in trace[-2:]],
+                         [first_ref,second_ref])
+        for call in provider.call_args_list[:3]:
+            request = json.loads(call.args[0].data)
+            names = {tool['function']['name'] for tool in request['tools']}
+            self.assertIn('tflex_op_hole',names)
+            self.assertNotIn('tflex_run',names)
+            self.assertIn('Ссылку на закреплённое тело подставит чат',request['messages'][0]['content'])
+        retry = json.loads(provider.call_args_list[2].args[0].data)
+        self.assertIn('Предыдущий ответ был текстом',retry['messages'][0]['content'])
+
     def test_single_primitive_reports_measured_geometry_without_second_model_call(self):
         document = {'document_id':'fixture','revision':4}
         cylinder, _ = self.described_operations['structuredContent']['operations']

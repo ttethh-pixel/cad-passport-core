@@ -213,7 +213,7 @@ def completion_tools(tools, compact, *, prompt='', has_attachments=False, passpo
 DISCOVERY_FOLLOWUP_TOOLS = {
     'tflex_get_context', 'tflex_measure',
     'tflex_operation_status', 'tflex_operation_reconcile',
-    'tflex_list_edges', 'tflex_list_faces',
+    'tflex_list_edges', 'tflex_list_faces', 'tflex_verify_model_features',
     'tflex_describe_operation', 'tflex_describe_operations', 'tflex_check_build_plan', 'tflex_next_build_step',
 }
 
@@ -231,6 +231,25 @@ def starting_primitive(prompt):
         if re.match(r'\s*(?:добавь|построй|создай|сделай)\s+(?:'+object_name+r')\b', prompt, re.I):
             return operation
     return None
+
+
+def centered_blind_bore_spec(prompt):
+    if not (
+        re.search(r'\b(?:открыт\w+|существующ\w+)\s+(?:\w+\s+){0,2}(?:заготовк\w*|детал\w*|модел\w*)\b', prompt, re.I)
+        and re.search(r'\b(?:сделай|выполни|просверли|добавь|вырежи)\b', prompt, re.I)
+        and re.search(r'\b(?:соосн\w*|центральн\w*|по центру габаритов)\b[^.!?]{0,32}'
+                      r'\b(?:отверсти\w*|расточ\w*|канал\w*)\b', prompt, re.I)
+    ):
+        return None
+    pairs = re.findall(
+        r'\bглух\w*\s+(?:отверсти\w*|расточ\w*|канал\w*)\s+[Ø⌀]\s*'
+        r'(\d+(?:[.,]\d+)?)\s*(?:мм\s*)?глубин\w*\s+(\d+(?:[.,]\d+)?)\s*мм',
+        prompt, re.I)
+    entry = re.search(r'\bсо стороны\s+([XYZ])\s*=\s*(-?\d+(?:[.,]\d+)?)', prompt, re.I)
+    if not entry or not pairs:
+        return None
+    return (entry[1].upper(),float(entry[2].replace(',','.')),
+            [tuple(float(n.replace(',','.')) for n in pair) for pair in pairs])
 
 
 _DIMENSION = r'(\d+(?:[.,]\d+)?)'

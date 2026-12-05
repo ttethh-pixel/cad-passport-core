@@ -19,7 +19,7 @@ from uuid import uuid4
 
 from api_tool_profiles import (COMPACT_SYSTEM, DRAWING_TASK, PASSPORT_SYSTEM, PASSPORT_UPDATE_FIELDS, PLAN_BUILD, PLAN_SYSTEM, PLAN_TASK, SLOT_EDIT_DEFINITION, SLOT_EDIT_ID,
     SLOT_EDIT_REQUEST, SLOT_EDIT_SYSTEM, SLOT_EDIT_TOOL, DISCOVERY_FOLLOWUP_TOOLS,
-    completion_tools, described_operation_tools, is_flash_next, operation_argument_issue, operation_guidance_for_model, single_primitive_bounds, starting_primitive,
+    completion_tools, described_operation_tools, is_flash_next, operation_argument_issue, operation_guidance_for_model, centered_blind_bore_spec, single_primitive_bounds, starting_primitive,
     use_compact_api_profile)
 from support_build import SUPPORT_FIELDS, execute_support, parse_support_prompt
 from drawing_diameter import (add_end_diameter, edit_bushing_and_update_sheet,
@@ -266,6 +266,25 @@ def confirmed_document(data):
         return identifier, revision
 
 
+def current_operation_ref(ref, document):
+    return (isinstance(ref,dict) and ref.get('kind')=='operation' and type(ref.get('id')) is int
+            and (ref.get('document_id'),ref.get('revision'))==document)
+
+
+def matching_cylinder_entry(faces, axis, entry, steps):
+    profile = [face for face in faces if len(face.get('cylinder_axis') or [])==3]
+    if len(profile)!=1:
+        return False
+    cylinder = profile[0]
+    index = 'XYZ'.index(axis)
+    direction = cylinder['cylinder_axis']
+    low,high = cylinder.get('min_mm') or [],cylinder.get('max_mm') or []
+    diameter = cylinder.get('cylinder_diameter_mm') or 0
+    return (len(low)==len(high)==3 and math.isclose(abs(direction[index]),1,abs_tol=1e-7,rel_tol=0)
+            and math.isclose(high[index],entry,abs_tol=.001,rel_tol=0)
+            and all(0<width<diameter and 0<depth<entry-low[index] for width,depth in steps))
+
+
 def text_tool_name(content, *, embedded=False):
     """Recognize a tool-shaped reply without interpreting its arguments."""
     if not isinstance(content, str):
@@ -275,6 +294,10 @@ def text_tool_name(content, *, embedded=False):
         xml_text = raw[6:-3].strip()
     else:
         xml_text = raw
+    wrapper = re.fullmatch(r'<tool_calls>\s*(.*?)\s*</tool_calls>',xml_text,re.S)
+    direct = re.fullmatch(r'<(tflex_[a-z0-9_]+)\b[^<>]*/\s*>',wrapper[1] if wrapper else xml_text)
+    if direct:
+        return direct[1]
     if re.match(r'<(?:xml|call|tool_call)>', xml_text):
         name = re.search(r'(?:<function_name>\s*|<function\s+name=[\x22\x27])(tflex_[a-z0-9_]+)\b', xml_text)
         if name:
@@ -1282,6 +1305,9 @@ class ApiAgent:
         native_mass_properties = None
         starter_notes = ''
         single_primitive = None
+        bore_ref = None
+        bore_axis = None
+        pending_bores = []
         run_tool = base_tools.get('tflex_run') if self.compact_tools else None
         current = getattr(self.mcp,'document',None)
         if (run_tool and isinstance(current,dict) and current.get('document_id')
@@ -1303,14 +1329,29 @@ class ApiAgent:
                     return structured_plan
             original_prompt = plate_prompt if plate_prompt is not None else prompt
             primitive = starting_primitive(original_prompt)
-            if confirmed_context and primitive and 'tflex_describe_operation' in base_tools:
+            bore = (centered_blind_bore_spec(original_prompt) if confirmed_context and not primitive
+                    and not task_system and 'tflex_list_faces' in base_tools else None)
+            if bore:
+                top_level = [row for row in snapshot.get('operations', []) if row.get('top_level') is True]
+                if len(top_level)==1 and top_level[0].get('type')=='Cylinder':
+                    ref = top_level[0].get('ref')
+                    if current_operation_ref(ref,confirmed_context):
+                        try:
+                            faces = read('tflex_list_faces',{'target_ref':ref,'include_bore_evidence':True})['faces']
+                        except (RuntimeError,KeyError):
+                            faces = []
+                        if matching_cylinder_entry(faces,*bore):
+                            bore_ref = ref
+                            bore_axis,_,pending_bores = bore
+            starter_operation = 'hole' if bore_ref else primitive
+            if confirmed_context and starter_operation and 'tflex_describe_operation' in base_tools:
                 try:
-                    description = read('tflex_describe_operation', {'id':primitive})
+                    description = read('tflex_describe_operation', {'id':starter_operation})
                 except RuntimeError:
                     description = {}
                 for tool in described_operation_tools(
                         'tflex_describe_operation', {'structuredContent':description}, run_tool):
-                    if 'tflex_measure' in base_tools:
+                    if primitive and 'tflex_measure' in base_tools:
                         single_primitive = single_primitive_bounds(original_prompt)
                     if single_primitive and single_primitive[0] == primitive:
                         tool['inputSchema']['properties']['args']['properties'].pop('expected', None)
@@ -1337,6 +1378,7 @@ class ApiAgent:
                 offered = {name:tool for name,tool in base_tools.items()
                            if tool.get('annotations',{}).get('readOnlyHint') is True}
             context_at_request = confirmed_context
+            focused_bore_request = False
             if context_at_request:
                 identifier, revision = context_at_request
                 context_hint = 'Подтверждено MCP: document_id='+identifier+', revision='+str(revision)+'.'
@@ -1346,7 +1388,38 @@ class ApiAgent:
                     context_hint += ' Передай параметры tflex_op_* прямо по её схеме. Документ и UUID добавит чат.'
                     if starter_notes:
                         context_hint += starter_notes
-                    context_hint += ' Передай параметры геометрии из задания. Для проверки размеров после операции используй tflex_measure.'
+                    if pending_bores and 'tflex_op_hole' in offered and current_operation_ref(bore_ref,context_at_request):
+                        focused_bore_request = True
+                        diameter,depth = pending_bores[0]
+                        history = [{
+                            'role':'system','content':(
+                                'В открытом теле выполни один шаг через tflex_op_hole. Единицы мм. '
+                                f'Для этого шага mode="blind", diameter_mm={diameter:g}, depth_mm={depth:g}. '
+                                f'Ось {bore_axis}. После ответа CAD получишь следующую ревизию. '
+                                'Ссылку на закреплённое тело подставит чат. Отправь одну функцию через tool_calls. '
+                                'Не записывай вызов текстом.'
+                                + (' Предыдущий ответ был текстом и ничего не выполнил. '
+                                   'Верни фактический вызов из tools, без XML и Markdown.' if retried_text_tool else '')
+                            ),
+                        },{
+                            'role':'user','content':(
+                                f'Просверли одно глухое отверстие Ø{diameter:g} мм '
+                                f'глубиной {depth:g} мм вдоль оси {bore_axis}.'
+                            ),
+                        }]
+                        context_hint = ''
+                        tool = offered['tflex_op_hole']
+                        parameters = tool['inputSchema']['properties']['args']
+                        parameters = {**parameters,
+                            'properties':{key:value for key,value in parameters['properties'].items()
+                                          if key not in {'target_ref','expected'}},
+                            'required':[key for key in parameters.get('required',[]) if key!='target_ref']}
+                        offered = {'tflex_op_hole':{**tool,'inputSchema':{
+                            **tool['inputSchema'],
+                            'properties':{**tool['inputSchema']['properties'],'args':parameters},
+                        }}}
+                    if context_hint:
+                        context_hint += ' Передай параметры геометрии из задания. Для проверки размеров после операции используй tflex_measure.'
                 history = [{**history[0], 'content':history[0]['content']+'\n'+context_hint}, *history[1:]]
                 for name in discovered.keys() & offered.keys():
                     tool = offered[name]
@@ -1365,11 +1438,16 @@ class ApiAgent:
                 raise ValueError('API вернул повторяющиеся идентификаторы. Вызовы из этого ответа не выполнены.')
             self.messages.append(message)
             if (not calls and self.compact_tools
-                    and text_tool_name(message.get('content'), embedded=passport_only)):
+                    and (focused_bore_request or text_tool_name(message.get('content'), embedded=passport_only))):
                 self.emit(event('message_superseded',item_id=item_id))
                 if retried_text_tool:
+                    if focused_bore_request:
+                        raise RuntimeError('Модель не передала вызов для глухого отверстия Ø'
+                                           + format(pending_bores[0][0],'g')+' мм. Посмотрите выполненные шаги в журнале.')
                     raise RuntimeError('API дважды вернул команду в тексте ответа. Проверьте поддержку tool_calls на сервере.')
                 retried_text_tool = True
+                if focused_bore_request:
+                    focus_on_discovered = True
                 self.messages.append({'role':'user','content':
                     'Текстовая команда не выполнила операцию. Вызови нужную функцию через tool_calls из списка tools.'})
                 continue
@@ -1475,6 +1553,19 @@ class ApiAgent:
                     if context_at_request and 'args' not in args:
                         args = {'args':args}
                     issue = operation_argument_issue(args.get('args'),schema)
+                    guided_bore = (pending_bores and name=='tflex_op_hole'
+                                   and current_operation_ref(bore_ref,context_at_request))
+                    if not issue and guided_bore:
+                        diameter,depth = pending_bores[0]
+                        values = args['args']
+                        if (values.get('mode'),values.get('diameter_mm'),values.get('depth_mm')) != ('blind',diameter,depth):
+                            issue = f'Следующий согласованный шаг: mode=blind, diameter_mm={diameter:g}, depth_mm={depth:g}.'
+                        elif values.get('axis',bore_axis)!=bore_axis:
+                            issue = 'Ось отверстия по заданию: '+bore_axis+'.'
+                        elif 'target_ref' in values and values['target_ref']!=bore_ref:
+                            issue = 'Операция относится к закреплённому телу. Уберите target_ref из вызова.'
+                        else:
+                            values.update(target_ref=bore_ref,axis=bore_axis)
                     if issue:
                         detail = issue+' Исправь параметры по схеме '+name+'.'
                         self.messages.append({'role':'tool','tool_call_id':call['id'],'content':detail})
@@ -1614,6 +1705,19 @@ class ApiAgent:
                         native_mass_properties = structured.get('native_mass_properties') if ok else None
                     elif not readonly:
                         confirmed_context = None
+                        if focused_bore_request and name=='tflex_run' and args.get('id')=='hole':
+                            current = getattr(self.mcp,'document',None)
+                            after = confirmed_document({'document':current})
+                            ref = structured.get('created_ref')
+                            if (ok and after and context_at_request and after[0]==context_at_request[0]
+                                    and after[1]>context_at_request[1] and current_operation_ref(ref,after)):
+                                confirmed_context, bore_ref = after, ref
+                                if pending_bores:
+                                    pending_bores.pop(0)
+                                retried_text_tool = False
+                                focus_on_discovered = bool(pending_bores) and 'tflex_op_hole' in discovered
+                            else:
+                                bore_ref = None
                     mutation_blocked |= not ok and structured.get('status') != 'deferred'
                     if focused_request and readonly and name in {
                             'tflex_get_context', 'tflex_measure', 'tflex_list_faces', 'tflex_list_edges',
@@ -1654,6 +1758,9 @@ class ApiAgent:
                         content.append({'type':'image_url','image_url':{'url':
                             'data:'+b['mimeType']+';base64,'+b['data']}})
                     visual_messages.append({'role':'user','content':content})
+            if (pending_bores and focused_request and mutation_blocked
+                    and current_operation_ref(bore_ref,confirmed_context)):
+                focus_on_discovered = True
             if not focus_on_discovered:
                 discovered.clear()
             self.messages.extend(visual_messages)
