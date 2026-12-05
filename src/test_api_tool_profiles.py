@@ -49,6 +49,26 @@ class ApiProfileTests(unittest.TestCase):
         response.headers = {'Content-Type': 'text/event-stream'}
         self.assertEqual(api_response(response, Mock(), 'api-1')[0]['content'],'Готово')
 
+    def test_model_cannot_supply_two_values_for_one_native_argument(self):
+        arguments = '{"id":"create_cylinder","args":{"diameter_mm":6,"diameter_mm":10}}'
+        call = {'id':'call-1','function':{'name':'tflex_run','arguments':arguments}}
+        message = {'role':'assistant','tool_calls':[call]}
+        frames = [{'choices':[{'index':0,'delta':{'tool_calls':[{**call,'index':0}]},
+                              'finish_reason':'tool_calls'}]}]
+        stream = ''.join('data: '+json.dumps(frame)+'\n\n' for frame in frames)
+        sse = io.BytesIO((stream+'data: [DONE]\n\n').encode())
+        sse.headers = {'Content-Type':'text/event-stream'}
+        for response in (reply(message),sse):
+            with self.assertRaisesRegex(ValueError,'неверные аргументы'):
+                api_response(response,Mock(),'api-1',preserve_reasoning=True)
+
+    def test_terminal_tool_calls_status_requires_actual_calls_for_every_model(self):
+        chunk = {'choices':[{'delta':{'content':'Готово'},'finish_reason':'tool_calls'}]}
+        response = io.BytesIO(('data: '+json.dumps(chunk)+'\n\ndata: [DONE]\n\n').encode())
+        response.headers = {'Content-Type':'text/event-stream'}
+        with self.assertRaisesRegex(ValueError,'без сообщения или полного вызова'):
+            api_response(response,Mock(),'api-1')
+
     def test_unterminated_stream_cannot_dispatch_even_valid_json(self):
         chunk = {'choices': [{'delta': {'tool_calls': [{'index': 0, 'id': 'call-1',
             'function': {'name': 'tflex_run', 'arguments': '{}'}}]}}]}

@@ -1,3 +1,4 @@
+import io
 import json
 import unittest
 import urllib.error
@@ -23,18 +24,39 @@ class ConnectionCheckTests(unittest.TestCase):
 
     def test_flash_next_probe_exercises_structured_tool_calls(self):
         with patch('backend.urllib.request.build_opener') as opener:
-            response = opener.return_value.open.return_value.__enter__.return_value
-            response.read.return_value = json.dumps({'choices':[{'message':{
-                'content':None,
-                'tool_calls':[{'id':'probe','function':{'name':'connection_check','arguments':'{}'}}],
-            }}]}).encode()
+            chunks = [
+                {'choices':[{'index':0,'delta':{'role':'assistant','reasoning_content':'probe'}}]},
+                {'choices':[{'index':0,'delta':{'tool_calls':[{'index':0,'id':'probe',
+                    'function':{'name':'connection_check','arguments':'{'}}]}}]},
+                {'choices':[{'index':0,'delta':{'tool_calls':[{'index':0,
+                    'function':{'arguments':'}'}}]},'finish_reason':'tool_calls'}]},
+            ]
+            wire = ''.join('data: '+json.dumps(chunk)+'\n\n' for chunk in chunks)
+            response = io.BytesIO((wire+'data: [DONE]\n\n').encode())
+            response.headers = {'Content-Type':'text/event-stream'}
+            opener.return_value.open.return_value = response
             settings={'url':'https://provider.example/v1','model':'Qwen/Qwen3.8-Flash-Next'}
             check_api_connection(settings)
             payload = json.loads(opener.return_value.open.call_args.args[0].data)
             self.assertEqual(payload['tool_choice'], 'auto')
-            response.read.return_value = b'{"choices":[{"message":{"content":"OK","tool_calls":null}}]}'
-            with self.assertRaisesRegex(RuntimeError, 'не вернул структурированный вызов'):
-                check_api_connection(settings)
+            self.assertTrue(payload['stream'])
+            self.assertEqual([tool['function']['name'] for tool in payload['tools']],['connection_check'])
+            response = io.BytesIO(json.dumps({'choices':[{'message':{
+                'role':'assistant','tool_calls':[{'id':'probe','function':{
+                    'name':'connection_check','arguments':'{}'}}],
+            }}]}).encode())
+            response.headers = {'Content-Type':'application/json'}
+            opener.return_value.open.return_value = response
+            check_api_connection(settings)
+            for invalid,media in (
+                (wire.split('\n\n')[1]+'\n\n','text/event-stream'),
+                ('{"choices":[{"message":{"content":"OK","tool_calls":null}}]}','application/json'),
+            ):
+                response = io.BytesIO(invalid.encode())
+                response.headers = {'Content-Type':media}
+                opener.return_value.open.return_value = response
+                with self.assertRaisesRegex(RuntimeError,'не вернул структурированный вызов'):
+                    check_api_connection(settings)
 
     def test_api_error_does_not_report_provider_body(self):
         with patch('backend.urllib.request.build_opener') as opener:

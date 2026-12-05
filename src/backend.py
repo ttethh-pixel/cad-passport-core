@@ -91,26 +91,26 @@ def check_api_connection(settings):
     if check_tools:
         body['messages'][0]['content'] = 'Call connection_check with an empty JSON object. Use the tool call, with no prose.'
         body['tool_choice'] = 'auto'
+        body['stream'] = True
     request = urllib.request.Request(endpoint, json.dumps(body).encode('utf-8'), headers)
     try:
         with urllib.request.build_opener(NoProbeRedirect()).open(request, timeout=45 if check_tools else 20) as response:
-            data = json.loads(response.read(1024 * 1024))
-        message = data['choices'][0]['message']
-        if not isinstance(message, dict):
-            raise ValueError
-        if check_tools:
-            calls = message.get('tool_calls')
-            try:
-                if not isinstance(calls,list) or len(calls)!=1 or not calls[0].get('id'):
+            if check_tools:
+                try:
+                    message,_ = api_response(response,lambda _event:None,'probe',
+                                             preserve_reasoning=True,max_bytes=1024*1024)
+                    calls = message.get('tool_calls') or []
+                    if (len(calls)!=1 or calls[0]['function']['name']!='connection_check'
+                            or json.loads(calls[0]['function']['arguments'])!={}):
+                        raise ValueError
+                except (AttributeError, KeyError, TypeError, ValueError):
+                    raise RuntimeError('API отвечает, но не вернул структурированный вызов инструмента. '
+                                       'Проверьте поддержку tool_calls и разбор потокового ответа на сервере.') from None
+            else:
+                data = json.loads(response.read(1024 * 1024))
+                message = data['choices'][0]['message']
+                if not isinstance(message,dict) or not message.get('content'):
                     raise ValueError
-                function = calls[0]['function']
-                if function['name']!='connection_check' or json.loads(function['arguments'])!={}:
-                    raise ValueError
-            except (AttributeError, KeyError, TypeError, ValueError):
-                raise RuntimeError('API отвечает, но не вернул структурированный вызов инструмента. '
-                                   'Проверьте поддержку tool_calls и настройку разбора вызовов на сервере.') from None
-        elif not message.get('content'):
-            raise ValueError
     except urllib.error.HTTPError as error:
         raise RuntimeError(f'API вернул HTTP {error.code}. Проверьте адрес, ключ и модель.') from None
     except (OSError, ValueError, KeyError, TypeError, IndexError):
@@ -1942,16 +1942,21 @@ def provider_reasoning(message):
     return None,''
 
 
-def require_flash_answer(content, calls, finish_reason):
-    if (finish_reason=='tool_calls' and not calls) or (not calls and not (content or '').strip()):
+def require_provider_answer(content, calls, finish_reason, *, require_content):
+    if not calls and (finish_reason=='tool_calls' or require_content and not (content or '').strip()):
         raise ProviderStreamInterrupted('Ответ API завершился без сообщения или полного вызова инструмента.')
 
 
-def provider_events(response):
+def provider_events(response, *, max_bytes=None):
     """Yield complete SSE frames with the optional event type."""
     lines = []
     event_type = ''
+    received_bytes = 0
     for raw_line in response:
+        if max_bytes is not None:
+            received_bytes += len(raw_line)
+            if received_bytes>max_bytes:
+                raise ProviderStreamInterrupted('API превысил размер ответа проверки подключения.')
         try:
             line = raw_line.decode('utf-8').rstrip('\r\n')
         except UnicodeDecodeError as error:
@@ -1996,6 +2001,15 @@ def validate_finish_reason(reason):
         raise ValueError('Провайдер завершил ответ в неподдерживаемом режиме. Вызовы инструментов не выполнены.')
 
 
+def unique_json_object(pairs):
+    values = {}
+    for key,value in pairs:
+        if key in values:
+            raise ValueError('Repeated JSON key')
+        values[key] = value
+    return values
+
+
 def validate_provider_calls(calls):
     if calls is None:
         return
@@ -2018,7 +2032,7 @@ def validate_provider_calls(calls):
             raise ValueError('API вернул повторяющиеся идентификаторы. Вызовы из этого ответа не выполнены.')
         ids.add(identifier)
         try:
-            parameters = json.loads(arguments)
+            parameters = json.loads(arguments,object_pairs_hook=unique_json_object)
             if not isinstance(parameters, dict):
                 raise ValueError('Expected object')
             json.dumps(parameters, allow_nan=False)
@@ -2026,11 +2040,17 @@ def validate_provider_calls(calls):
             raise ProviderStreamInterrupted('API вернул незавершённые или неверные аргументы вызова.') from error
 
 
-def api_response(response, emit, item_id, *, preserve_reasoning=False):
+def api_response(response, emit, item_id, *, preserve_reasoning=False, max_bytes=None):
     from progress import event
     if 'text/event-stream' not in response.headers.get('Content-Type',''):
         try:
-            data=json.load(response)
+            if max_bytes is None:
+                data=json.load(response,object_pairs_hook=unique_json_object)
+            else:
+                raw=response.read(max_bytes+1)
+                if len(raw)>max_bytes:
+                    raise ValueError('Response too large')
+                data=json.loads(raw,object_pairs_hook=unique_json_object)
         except (ValueError,UnicodeError) as error:
             raise ProviderStreamInterrupted('API вернул незавершённый JSON-ответ.') from error
         choices=provider_choices(data)
@@ -2039,11 +2059,12 @@ def api_response(response, emit, item_id, *, preserve_reasoning=False):
         choice=choices[0]
         validate_finish_reason(choice.get('finish_reason'))
         message = choice.get('message')
-        if not isinstance(message,dict) or message.get('content') is not None and not isinstance(message['content'],str):
+        if (not isinstance(message,dict) or message.get('role') not in (None,'assistant')
+                or message.get('content') is not None and not isinstance(message['content'],str)):
             raise ProviderStreamInterrupted('API вернул некорректное сообщение.')
         validate_provider_calls(message.get('tool_calls'))
-        if preserve_reasoning:
-            require_flash_answer(message.get('content'),message.get('tool_calls'),choice.get('finish_reason'))
+        require_provider_answer(message.get('content'),message.get('tool_calls'),choice.get('finish_reason'),
+                                require_content=preserve_reasoning)
         return message,data.get('usage')
     content=[];calls={};usage=None
     reasoning=[]
@@ -2051,13 +2072,13 @@ def api_response(response, emit, item_id, *, preserve_reasoning=False):
     finished = False
     finish_reason = None
     choice_index = None
-    for event_type,raw in provider_events(response):
+    for event_type,raw in provider_events(response,max_bytes=max_bytes):
         error_event = event_type=='error'
         if raw.strip()=='[DONE]' and not error_event:
             finished = True
             break
         try:
-            data=json.loads(raw) if raw else {}
+            data=json.loads(raw,object_pairs_hook=unique_json_object) if raw else {}
         except ValueError as error:
             raise ProviderStreamInterrupted('API вернул незавершённый кадр потока.') from error
         choices=provider_choices(data,error_event=error_event)
@@ -2072,7 +2093,8 @@ def api_response(response, emit, item_id, *, preserve_reasoning=False):
             delta=choice.get('delta')
             if delta is None:
                 delta={}
-            if not isinstance(delta,dict) or delta.get('content') is not None and not isinstance(delta['content'],str):
+            if (not isinstance(delta,dict) or delta.get('role') not in (None,'assistant')
+                    or delta.get('content') is not None and not isinstance(delta['content'],str)):
                 raise ProviderStreamInterrupted('API вернул некорректный кадр сообщения.')
             if finished and any(delta.get(key) for key in ('content','tool_calls','reasoning','reasoning_content')):
                 raise ProviderStreamInterrupted('API прислал данные после окончания сообщения.')
@@ -2112,9 +2134,8 @@ def api_response(response, emit, item_id, *, preserve_reasoning=False):
             raise ProviderStreamInterrupted('В потоке API пропущена часть вызовов.')
         message['tool_calls']=[calls[k] for k in sorted(calls)]
         validate_provider_calls(message['tool_calls'])
-    if preserve_reasoning:
-        require_flash_answer(message['content'],calls,finish_reason)
-        if reasoning_field:
-            message[reasoning_field] = ''.join(reasoning)
+    require_provider_answer(message['content'],calls,finish_reason,require_content=preserve_reasoning)
+    if preserve_reasoning and reasoning_field:
+        message[reasoning_field] = ''.join(reasoning)
     return message,usage
 
