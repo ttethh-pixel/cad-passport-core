@@ -184,6 +184,16 @@ def _send_recipe(mcp, args):
         }}}
 
 
+_STALE_RECIPE_ERRORS = {
+    'WORKFLOW_NOT_VERIFIED','WORKFLOW_DEPENDENCIES_CHANGED','WORKFLOW_BRIDGE_CHANGED',
+    'WORKFLOW_CAD_VERSION_CHANGED','WORKFLOW_FILES_UNAVAILABLE','WORKFLOW_EVIDENCE_CHANGED',
+    'WORKFLOW_MANIFEST_CHANGED',
+}
+_STEPWISE_PASSPORT_KINDS = {
+    'rectangular_plate_two_through_holes','flanged_bushing_four_through_holes','rectangular_plate_with_pockets',
+}
+
+
 def run_passport_recipe(mcp, drawing_id, document_id, cancelled, publish, metrics,
                         *, expected_passport_revision=None):
     def call(name, args):
@@ -202,8 +212,7 @@ def run_passport_recipe(mcp, drawing_id, document_id, cancelled, publish, metric
         metrics['recipe_fallback']=match.get('reason')
         publish('recipe_selection', reason=match.get('reason'))
         route=match.get('stepwise') or {}
-        if (route.get('kind') in ('rectangular_plate_two_through_holes','flanged_bushing_four_through_holes',
-                                 'rectangular_plate_with_pockets') and not cancelled.is_set()):
+        if route.get('kind') in _STEPWISE_PASSPORT_KINDS and not cancelled.is_set():
             return build_passport_stepwise(mcp,route,drawing_id,expected_passport_revision,cancelled,publish,metrics)
         return None
     if cancelled.is_set():
@@ -218,39 +227,52 @@ def run_passport_recipe(mcp, drawing_id, document_id, cancelled, publish, metric
     label='Построение по рецепту «'+recipe['title']+'»'
     publish('stage_started',operation_id=operation_id,text=label,technical=technical)
     start=monotonic()
+    fallback_error=None
     try:
         envelope=_send_recipe(mcp,args)
         result=payload(envelope)
+        error_code=(result.get('error') or {}).get('code')
         if (result.get('status')=='failed' and result.get('mutation_started') is False
-                and (result.get('error') or {}).get('code')=='CAD_API_MASS_PROPERTIES_UNAVAILABLE'
+                and error_code in (_STALE_RECIPE_ERRORS | {'CAD_API_MASS_PROPERTIES_UNAVAILABLE'})
                 and mcp.document==document):
-            reason='cad_api_mass_properties_unavailable'
-            metrics['recipe_fallback']=reason
-            publish('stage_completed',operation_id=operation_id,text=label,success=False,
-                    technical={**technical,'status':'deferred','error':result['error']})
-            publish('recipe_selection',reason=reason)
-            return None
-        if result.get('status') in ('running','outcome_unknown'):
-            recovered,continuation=recover_recipe_timeout(mcp,args,recipe['source_sha256'],cancelled)
-            if recovered is not None:
-                envelope=recovered
-                metrics['recipe_timeout_reconciled']=True
-            elif continuation is not None and not cancelled.is_set():
-                technical={**technical,'resumed_operation_id':continuation['operation_id']}
-                metrics['recipe_timeout_reconciled']=True
-                envelope=_send_recipe(mcp,continuation)
-                if payload(envelope).get('status') in ('running','outcome_unknown'):
-                    finished,_=recover_recipe_timeout(mcp,continuation,recipe['source_sha256'],cancelled)
-                    if finished is not None:
-                        envelope=finished
-        result=checked(envelope)
-        if result.get('source_sha256')!=recipe['source_sha256']:
-            raise RuntimeError('Не совпал хеш исполненного рецепта.')
+            fallback_error=result['error']
+        else:
+            if result.get('status') in ('running','outcome_unknown'):
+                recovered,continuation=recover_recipe_timeout(mcp,args,recipe['source_sha256'],cancelled)
+                if recovered is not None:
+                    envelope=recovered
+                    metrics['recipe_timeout_reconciled']=True
+                elif continuation is not None and not cancelled.is_set():
+                    technical={**technical,'resumed_operation_id':continuation['operation_id']}
+                    metrics['recipe_timeout_reconciled']=True
+                    envelope=_send_recipe(mcp,continuation)
+                    if payload(envelope).get('status') in ('running','outcome_unknown'):
+                        finished,_=recover_recipe_timeout(mcp,continuation,recipe['source_sha256'],cancelled)
+                        if finished is not None:
+                            envelope=finished
+            result=checked(envelope)
+            if result.get('source_sha256')!=recipe['source_sha256']:
+                raise RuntimeError('Не совпал хеш исполненного рецепта.')
     except Exception as error:
         failed_id=technical.get('resumed_operation_id',operation_id)
         publish('stage_completed',operation_id=operation_id,text=label,success=False,
                 technical={**technical,'error':str(error)})
         raise RuntimeError(f'Рецепт остановлен. Проверьте исход операции {failed_id}. {error}') from error
+    if fallback_error:
+        reason=error_code.lower()
+        metrics['recipe_fallback']=reason
+        publish('stage_completed',operation_id=operation_id,text=label,success=False,
+                technical={**technical,'status':'deferred','error':fallback_error})
+        publish('recipe_selection',reason=reason)
+        if error_code not in _STALE_RECIPE_ERRORS or cancelled.is_set():
+            return None
+        fresh=call('tflex_match_passport_recipe',{'drawing_id':drawing_id})
+        if mcp.document!=document:
+            raise RuntimeError('Целевой документ или его ревизия изменились при повторном подборе.')
+        route=fresh.get('stepwise') or {}
+        if route.get('kind') in _STEPWISE_PASSPORT_KINDS and not cancelled.is_set():
+            return build_passport_stepwise(mcp,route,drawing_id,recipe['revision'],cancelled,publish,metrics)
+        return None
     metrics['recipe_cad_s']=monotonic()-start
     metrics['selected_recipe']=recipe['id']
     publish('stage_completed',operation_id=operation_id,text=label,success=True,technical=technical)

@@ -478,11 +478,22 @@ async function workflowRun(a){
   if(!uuid.test(a.operation_id||''))throw Error('operation_id must be UUID v4');
   if(a.resume_from!==undefined&&(!uuid.test(a.resume_from)||a.resume_from===a.operation_id))
     throw Error('Distinct resume_from UUID v4 required');
-  const workflow=await loadWorkflow(a.id.slice(7),a.args||{},undefined,workflowEnvironment());
+  const previous=records.get(a.operation_id);
+  let workflow;
+  try{
+    workflow=await loadWorkflow(a.id.slice(7),a.args||{},undefined,workflowEnvironment());
+  }catch(error){
+    const code=String(error.message).split(':',1)[0];
+    if(!previous&&!a.resume_from&&!unknown.size&&[
+      'WORKFLOW_NOT_VERIFIED','WORKFLOW_DEPENDENCIES_CHANGED','WORKFLOW_BRIDGE_CHANGED',
+      'WORKFLOW_CAD_VERSION_CHANGED','WORKFLOW_FILES_UNAVAILABLE','WORKFLOW_EVIDENCE_CHANGED',
+      'WORKFLOW_MANIFEST_CHANGED',
+    ].includes(code))return {status:'failed',mutation_started:false,error:{code,message:error.message}};
+    throw error;
+  }
   const hash=requestHash({...a,source_sha256:workflow.source_sha256});
   const contract=requestHash({id:a.id,args:a.args||{},document_id:a.document_id,
     passport_source:a.passport_source??null,source_sha256:workflow.source_sha256});
-  const previous=records.get(a.operation_id);
   if(previous){if(previous.request_hash!==hash)throw Error('IDEMPOTENCY_CONFLICT');return status(a.operation_id);}
   if(unknown.size)throw Error('OUTCOME_UNKNOWN: reconcile before workflow');
   const unsupported=workflow.steps.find(step=>requiresUnavailableMassProperties(step.id,step.args));

@@ -1,6 +1,6 @@
 import unittest
 from threading import Event
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 from passport_recipe import recover_recipe_timeout, run_passport_recipe
 
 
@@ -71,6 +71,30 @@ class PassportRecipeTests(unittest.TestCase):
                     with self.assertRaisesRegex(RuntimeError, 'Проверьте исход операции'):
                         self.run_recipe()
                 self.assertEqual(self.mcp.call.call_count, 2)
+
+    def test_recipe_losing_qualification_refreshes_the_same_passport_before_fallback(self):
+        stepwise={'kind':'rectangular_plate_two_through_holes','drawing_id':'passport','revision':2}
+        rejected={'isError':True,'structuredContent':{
+            'status':'failed','mutation_started':False,'error':{'code':'WORKFLOW_DEPENDENCIES_CHANGED'},
+        }}
+        self.mcp.call.side_effect=[response(match=self.recipe),rejected,response(match=None,stepwise=stepwise)]
+        with patch('passport_recipe.build_passport_stepwise',return_value='Построено пошагово') as fallback:
+            self.assertEqual(self.run_recipe(),'Построено пошагово')
+        self.assertEqual(self.metrics['recipe_fallback'],'workflow_dependencies_changed')
+        self.assertEqual([call.args[1]['name'] for call in self.mcp.call.call_args_list],
+                         ['tflex_match_passport_recipe','tflex_codemode_execute','tflex_match_passport_recipe'])
+        self.assertEqual(fallback.call_args.args[1:4],(stepwise,'passport',2))
+
+    def test_lost_qualification_cannot_continue_on_a_new_passport_revision(self):
+        self.mcp.call.side_effect=[
+            response(match=self.recipe),
+            {'isError':True,'structuredContent':{'status':'failed','mutation_started':False,
+             'error':{'code':'WORKFLOW_DEPENDENCIES_CHANGED'}}},
+            response(match=None,stepwise={'kind':'rectangular_plate_two_through_holes','drawing_id':'passport','revision':3}),
+        ]
+        with self.assertRaisesRegex(RuntimeError,'Ревизия паспорта изменилась'):
+            self.run_recipe()
+        self.assertEqual(self.mcp.call.call_count,3)
 
     def test_stale_stepwise_passport_is_rejected_before_any_write(self):
         stepwise={'kind':'rectangular_plate_two_through_holes','drawing_id':'passport','revision':3}
