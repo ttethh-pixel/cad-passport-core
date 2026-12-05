@@ -2408,8 +2408,9 @@ class App(tk.Tk):
 
     def close_settings(self):
         if not self.connection_panel:return
-        self.connection_panel.destroy()
+        self.connection_page.destroy()
         self.connection_panel=None
+        self.connection_page=None
         self.settings_back.pack_forget()
         self.settings_button.pack(side='right',padx=(4,0))
         self.chat_page.pack(fill='both',expand=True)
@@ -2452,9 +2453,55 @@ class App(tk.Tk):
         self.quick_settings.pack_forget()
         self.settings_button.pack_forget()
         self.settings_back.pack(side='right',padx=(4,0))
-        win=ttk.Frame(self.body,padding=(8,14))
-        win.pack(fill='both',expand=True)
+        page=ttk.Frame(self.body,name='connection_page')
+        self.connection_page=page
+        page.pack(fill='both',expand=True)
+        page.columnconfigure(0,weight=1)
+        page.rowconfigure(0,weight=1)
+        canvas=tk.Canvas(page,name='fields',background=PALETTES[self.settings.get('theme','dark')]['bg'],
+                         borderwidth=0,highlightthickness=0)
+        canvas.grid(row=0,column=0,sticky='nsew')
+        scroll=ttk.Scrollbar(page,orient='vertical',command=canvas.yview)
+        scroll.grid(row=0,column=1,sticky='ns')
+        scroll.grid_remove()
+        footer=ttk.Frame(page,name='footer',padding=(8,4))
+        footer.grid(row=1,column=0,columnspan=2,sticky='ew')
+        footer.columnconfigure(0,weight=1)
+        win=ttk.Frame(canvas,padding=(8,14))
+        window=canvas.create_window(0,0,window=win,anchor='nw')
         self.connection_panel=win
+
+        def show_scroll(first,last):
+            scroll.set(first,last)
+            if float(first)>0 or float(last)<1:
+                scroll.grid()
+            else:
+                scroll.grid_remove()
+
+        def scroll_form(event):
+            if event.delta and canvas.yview()!=(0.,1.):
+                steps=max(1,abs(event.delta)//120)
+                canvas.yview_scroll(-steps if event.delta>0 else steps,'units')
+                return 'break'
+
+        def reveal_field(event):
+            item=event.widget
+            top=item.winfo_rooty()-canvas.winfo_rooty()
+            bottom=top+item.winfo_height()
+            if top<0 or bottom>canvas.winfo_height():
+                offset=top if top<0 else bottom-canvas.winfo_height()
+                canvas.yview_moveto(max(0.,(canvas.canvasy(0)+offset)/max(1,win.winfo_height())))
+
+        def bind_navigation(parent):
+            for child in parent.winfo_children():
+                child.bind('<MouseWheel>',scroll_form,add='+')
+                child.bind('<FocusIn>',reveal_field,add='+')
+                bind_navigation(child)
+
+        canvas.configure(yscrollcommand=show_scroll)
+        canvas.bind('<Configure>',lambda event:canvas.itemconfigure(window,width=event.width))
+        win.bind('<Configure>',lambda _event:canvas.configure(scrollregion=canvas.bbox(window)))
+        canvas.bind('<MouseWheel>',scroll_form)
         fields={}
         entries={}
         connection_mode=tk.StringVar(value=self.mode.get())
@@ -2534,9 +2581,8 @@ class App(tk.Tk):
         ttk.Label(codex_group,text='Используется вход в аккаунт Codex CLI.',wraplength=410).pack(anchor='w',pady=(0,6))
 
         text_only=tk.BooleanVar(value=self.settings['drawing_text_only'])
-        text_only_check=ttk.Checkbutton(api_group,text='Текстовый паспорт для модели без поддержки изображений',
-                                        variable=text_only)
-        text_only_check.pack(anchor='w',pady=(2,6))
+        text_only_check=ttk.Checkbutton(api_group,text='Текстовый паспорт для API',variable=text_only)
+        with_hint(text_only_check,'Для модели без поддержки изображений').pack(anchor='w',pady=(2,6))
 
         def refresh_api_profile():
             local=profile.get()==API_LOCAL_QWEN
@@ -2582,7 +2628,9 @@ class App(tk.Tk):
         ttk.Checkbutton(win,name='show_advanced',text='Дополнительные настройки MCP',
                         variable=show_advanced,command=refresh_visibility).grid(row=3,sticky='w',pady=(6,8))
         feedback=tk.StringVar(value='')
-        ttk.Label(win,textvariable=feedback,wraplength=410).grid(row=5,sticky='w')
+        feedback_label=ttk.Label(footer,textvariable=feedback)
+        feedback_label.grid(row=0,sticky='ew')
+        footer.bind('<Configure>',lambda event:feedback_label.configure(wraplength=max(100,event.width-16)))
 
         def provider_changed(_event):
             feedback.set('')
@@ -2620,9 +2668,10 @@ class App(tk.Tk):
                 self.apply_connection_settings(values)
             except Exception as exc:messagebox.showerror('Настройки не сохранены',str(exc),parent=self)
 
-        with_hint(RoundButton(win,text='Сохранить и проверить',command=save,color='save'),
-                  'Сохранить параметры и проверить выбранное подключение').grid(row=6,sticky='e',pady=8)
+        with_hint(RoundButton(footer,text='Сохранить и проверить',command=save,color='save'),
+                  'Сохранить параметры и проверить выбранное подключение').grid(row=1,sticky='e',pady=4)
         win.columnconfigure(0,weight=1)
+        bind_navigation(win)
         refresh_visibility()
         apply_theme(self,self.settings.get('theme','dark'))
 

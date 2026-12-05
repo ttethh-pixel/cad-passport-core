@@ -3,6 +3,7 @@ import gc
 import sys
 import os
 import io
+from itertools import product
 import json
 import tempfile
 import threading
@@ -123,6 +124,40 @@ class GuiTests(unittest.TestCase):
         self.assertFalse(pinned['plan'].winfo_manager())
         self.ui.active_task=None
         self.ui.set_busy(False)
+
+    def test_connection_form_keeps_save_visible_and_scrolls_to_advanced_fields(self):
+        self.ui.mode.set('API')
+        for width,scale,theme in product((355,410,560),(96,120,144),('dark','light')):
+            with self.subTest(width=width,dpi=scale,theme=theme):
+                self.ui.tk.call('tk','scaling',scale/72)
+                self.ui.settings['theme']=theme
+                self.ui.geometry(f'{width}x420')
+                self.ui.open_settings()
+                panel=self.ui.connection_panel
+                canvas=panel.master
+                footer=canvas.master.nametowidget('footer')
+                panel.nametowidget('show_advanced').invoke()
+                self.ui.update()
+                canvas_top=canvas.winfo_rooty()
+                footer_bottom=footer.winfo_rooty()+footer.winfo_height()
+                self.assertLessEqual(footer_bottom,self.ui.winfo_rooty()+self.ui.winfo_height())
+                save=footer.grid_slaves(row=1)[0]
+                self.assertTrue(save.winfo_viewable())
+                self.assertLessEqual(save.winfo_rooty()+save.winfo_height(),footer_bottom)
+                canvas.yview_moveto(0)
+                self.ui.update()
+                self.assertLess(canvas.yview()[1],1)
+                panel.nametowidget('api.model').winfo_children()[-1].event_generate('<MouseWheel>',delta=-120)
+                self.ui.update()
+                self.assertGreater(canvas.yview()[0],0)
+                last=panel.nametowidget('advanced.tflex_pid').winfo_children()[-1]
+                last.event_generate('<FocusIn>')
+                self.ui.update()
+                self.assertGreaterEqual(last.winfo_rooty(),canvas_top)
+                self.assertLessEqual(last.winfo_rooty()+last.winfo_height(),footer.winfo_rooty())
+                self.ui.close_settings()
+                self.ui.update()
+                self.assertTrue(self.ui.chat_page.winfo_ismapped())
 
     def test_document_caption_uses_selection_and_draft_kind_without_binding(self):
         model={'document_id':'model','revision':4,'title':'Кронштейн','has_model':True,'has_drawing':False}
@@ -381,7 +416,7 @@ class GuiTests(unittest.TestCase):
         self.assertEqual(key.get(),'manual-secret')
         profile.set(module.API_LOCAL_QWEN)
         profile.event_generate('<<ComboboxSelected>>')
-        save=next(widget for widget in panel.winfo_children() if isinstance(widget,module.RoundButton))
+        save=self.ui.connection_page.nametowidget('footer').grid_slaves(row=1)[0]
         with patch.object(module,'secret',return_value='protected-manual') as protect, \
              patch.object(self.ui,'apply_connection_settings',side_effect=self.ui.settings.update):
             save.invoke()
@@ -436,7 +471,7 @@ class GuiTests(unittest.TestCase):
         selector.set('API')
         selector.event_generate('<<ComboboxSelected>>')
         self.assertEqual(model.get(),'api-fixture')
-        save=next(widget for widget in panel.winfo_children() if isinstance(widget,module.RoundButton))
+        save=self.ui.connection_page.nametowidget('footer').grid_slaves(row=1)[0]
         with patch.object(module,'secret',return_value='protected-fixture'), \
              patch.object(self.ui,'apply_connection_settings') as apply:
             save.invoke()
