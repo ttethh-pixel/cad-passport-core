@@ -27,6 +27,7 @@ from drawing_diameter import (add_end_diameter, edit_bushing_and_update_sheet,
 from drawing_layout_review import LAYOUT_TOOL
 from stepped_bushing import build_flange_pattern, build_stepped_bushing, parse_flange_pattern, parse_stepped_bushing
 from sheet_development import sheet_development
+from native_thread import TOOLS as NATIVE_THREAD_TOOLS, explicit_native_thread, apply_native_blind_thread
 from structured_build_plan import (TOOLS as STRUCTURED_PLAN_TOOLS, explicit_parameters,
                                    plan_schema, plan_steps, planned_operations)
 from plate_edit import edit_plate_pocket_and_bore
@@ -1036,6 +1037,25 @@ class ApiAgent:
             if edited:
                 return edited
             if os.environ.get('TFLEX_RESEARCH_MODE') == '1':
+                thread = explicit_native_thread(original_prompt)
+                if thread and NATIVE_THREAD_TOOLS <= {tool['name'] for tool in self.mcp.tools}:
+                    connection = getattr(self.mcp,'connection',None)
+                    if isinstance(connection,dict):
+                        capabilities = connection.get('structuredContent') or {}
+                        version = capabilities.get('drawing_annotations_version',0)
+                        cad = (capabilities.get('versions') or {}).get('tflex_version')
+                        if type(version) is not int or version<50 or not str(cad).startswith('17.1.33.'):
+                            raise RuntimeError('Нативная резьба заданной длины требует T-FLEX 17.1.33 и актуальный тестовый мост.')
+                    document = getattr(self.mcp,'document',None)
+                    if not document:
+                        raise RuntimeError('Закрепите активную тестовую деталь для нативной резьбы.')
+                    apply_native_blind_thread(thread,document,self.build_invoker(cancelled,'native_blind_thread'))
+                    nominal,pitch,length,*_ = thread
+                    item_id = 'native-'+str(uuid4())
+                    summary = f'T-FLEX подтвердил внутреннюю резьбу M{nominal:g} × {pitch:g} длиной {length:g} мм на заданной глухой стенке.'
+                    self.messages.append({'role':'assistant','content':summary})
+                    self.emit(event('message_completed',item_id=item_id,text=summary))
+                    return item_id,summary
                 edited_plate = edit_plate_pocket_and_bore(self, original_prompt, cancelled)
                 if edited_plate:
                     return edited_plate
