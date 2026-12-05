@@ -781,6 +781,14 @@ class App(tk.Tk):
         images=list(self.images);self.clear_images();self.entry.delete('1.0','end')
         review=self.review_drawing.get()
         task=Task(text,drawing=bool(images))
+        previous=self.tasks.get(self.active_task)
+        if (not images and previous and previous.construction_checkpoint
+                and (previous.failure or previous.state=='Остановлено')
+                and re.fullmatch(r'\s*(?:пожалуйста[, ]+)?продолж(?:и|ите)\s*'
+                                 r'(?:построение(?:\s+модели)?|моделирование|работу(?:\s+над\s+моделью)?)?'
+                                 r'[.!]?\s*',text,re.I)):
+            task.resume_from=previous.id
+            task.plan.add('verify')
         if images:task.attachments[None]=tuple(images)
         task.metrics.update(provider=mode,mcp_mode=self.settings['mcp_mode'],attachments=len(images))
         self.tasks[task.id]=task;self.active_task=task.id;self.cancelled.clear()
@@ -851,7 +859,14 @@ class App(tk.Tk):
                 and document.get('revision')==snapshot['revision'])
 
     def run_task(self,task,images,mode,review,new_document,answers):
+        last_native_step=None
         def publish(kind,**fields):
+            nonlocal last_native_step
+            technical=fields.get('technical') or {}
+            args=technical.get('arguments') or {}
+            if (kind=='stage_started' and technical.get('tool')=='tflex_run'
+                    and args.get('operation_id') and Task.tool_phase(technical)=='build'):
+                last_native_step=args.copy()
             self.emit(event(kind,task_id=task.id,**fields))
 
         metrics={}
@@ -871,7 +886,12 @@ class App(tk.Tk):
                              or (not images and task.references_open_document())))
             selection_preferred=not new_document and task.prefers_selection()
             selection_requested=selection_preferred and task.references_selection()
-            self.ensure_mcp(choose_document=not (new_document or use_open_source or selection_preferred))
+            self.ensure_mcp(choose_document=not (new_document or use_open_source or selection_preferred or task.resume_from))
+            continuation=''
+            if task.resume_from:
+                previous=self.tasks[task.resume_from]
+                continuation=self.restore_construction_context(previous,publish)
+                passport_ids.extend(previous.construction_checkpoint['passports'])
             if not (new_document or saved_passport) and getattr(self.mcp,'selection_supported',False) is True:
                 try:
                     task.selection=self.mcp.read_selection()
@@ -979,6 +999,8 @@ class App(tk.Tk):
                     self.create_construction_document(publish)
                     prompt+='\n'+self.open_target_prompt(self.mcp.document)
                 passport_id=passport_ids[0] if automatic_recipe and len(passport_ids)==1 else None
+                if continuation:
+                    prompt+='\n'+continuation
                 if passport_ids and self.task_document_id:
                     prompt+=('\nПосле построения проверь каждый обязательный элемент через tflex_verify_model_features '
                              'по последней ревизии каждого паспорта. Проверь уникальные опоры и признаки геометрии. '
@@ -1006,6 +1028,13 @@ class App(tk.Tk):
                 publish('task_failed',text=str(exc)+'\nПроверьте состояние задачи и журнал перед повтором.',metrics=metrics)
                 return
         finally:
+            if (self.mcp and self.task_document_id and self.mcp.construction_passports
+                    and metrics.get('execution_route')=='passport_stepwise' and last_native_step
+                    and last_native_step.get('document_id')==self.task_document_id):
+                task.construction_checkpoint={
+                    'instance_id':self.mcp.application_id,'document_id':self.task_document_id,
+                    'passports':dict(self.mcp.construction_passports),'operation':last_native_step,
+                }
             self.allowed_task_operations=None
             self.task_document_id=None
             self.task_existing_document_id=None
@@ -1020,6 +1049,42 @@ class App(tk.Tk):
                 self.mcp.wait_idle()
                 self.mcp.task_metrics=None
         publish('task_completed',interrupted=self.cancelled.is_set(),metrics=metrics,save_candidate=save_candidate)
+
+    def restore_construction_context(self,previous,publish):
+        checkpoint=previous.construction_checkpoint
+        if self.mcp.application_id!=checkpoint['instance_id']:
+            raise RuntimeError('Исходный сеанс T-FLEX изменился. Откройте нужную модель и укажите, что осталось построить.')
+        document_id=checkpoint['document_id']
+        if not any(doc['document_id']==document_id for doc in self.mcp.list_documents()):
+            raise RuntimeError('Исходная деталь закрыта. Откройте её и укажите, что осталось построить.')
+        self.mcp.bind_document(document_id)
+        command=checkpoint['operation']
+        operation_id=command['operation_id']
+        proof=checked(self.mcp.call('tools/call',{'name':'tflex_operation_reconcile','arguments':{
+            'operation_id':operation_id,
+            'expected_request':{key:command[key] for key in ('id','args','document_id','expected_revision')},
+        }}))
+        operation=proof.get('operation') or {}
+        current=(proof.get('context') or {}).get('document') or {}
+        confirmed=operation.get('status')=='succeeded' or (operation.get('status')=='failed' and (
+            operation.get('cad_entered') is False or operation.get('rollback')=='verified_against_snapshot'))
+        if (proof.get('request_matches') is not True or proof.get('mutation_unblocked') is False
+                or operation.get('operation_id')!=operation_id or not confirmed
+                or current!=self.mcp.document or current.get('document_id')!=document_id):
+            raise RuntimeError(f'Исход последней операции {operation_id} ещё не подтверждён. Проверьте журнал перед продолжением.')
+        self.mcp.check_current_passport_revisions(checkpoint['passports'],action='Продолжение остановлено')
+        self.task_document_id=document_id
+        self.mcp.construction_document_id=document_id
+        self.mcp.construction_passports=dict(checkpoint['passports'])
+        publish('construction_context_restored',source_task=previous.id,document_id=document_id,
+                operation_id=operation_id,status=operation['status'])
+        return (f'Продолжи прерванное задание: {previous.prompt}\n'
+                f'Последняя операция: {command["id"]}, UUID {operation_id}, исход {operation["status"]}. '
+                'Прочитай текущее дерево операций и сверяй его с паспортом. '
+                'Сохрани подтверждённые операции и добавь только недостающие. '
+                'Временные тела резцов используй только после проверки ссылок. '
+                'Если геометрия уже готова, выполни обмер и проверку без новых изменений. '
+                f'Паспорта для проверки: {json.dumps(checkpoint["passports"],ensure_ascii=False)}.')
 
     def review_drawing_layout(self,publish,*,page=None,layout=None,rendered=None,omissions=()):
         document=dict(self.mcp.document or {})

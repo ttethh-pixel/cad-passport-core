@@ -103,6 +103,8 @@ class Task:
     phases: dict = field(default_factory=dict)
     attachments: dict = field(default_factory=dict)
     selection: dict | None = None
+    construction_checkpoint: dict | None = None
+    resume_from: str | None = None
     details: list = field(default_factory=list)
     metrics: dict = field(default_factory=lambda:{'first_text_s':None,'first_mcp_s':None,
         'tool_calls':0,'token_usage':None,'turn_count':1,'waiting_s':0.0})

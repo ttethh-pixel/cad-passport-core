@@ -117,6 +117,40 @@ class ConstructionPassportTests(unittest.TestCase):
         recipe.assert_called_once()
         self.app.agent.run.assert_not_called()
 
+    def test_resume_requires_the_original_instance_document_and_operation(self):
+        document={'document_id':'part','revision':7}
+        bridge=Mock(application_id='cad',document=document)
+        bridge.list_documents.return_value=[document]
+        previous=Task('Построй плиту')
+        request={'id':'create_block','args':{'x_mm':40},'document_id':'part',
+                 'expected_revision':6,'operation_id':'stock'}
+        previous.construction_checkpoint={'instance_id':'cad','document_id':'part','passports':{'passport':2},
+                                          'operation':request}
+        window=SimpleNamespace(mcp=bridge)
+        publish=Mock()
+        for instance,matched in (('different',True),('cad',False),('cad',True)):
+            with self.subTest(instance=instance,matched=matched):
+                bridge.reset_mock()
+                bridge.application_id=instance
+                bridge.call.return_value={'structuredContent':{
+                    'status':'succeeded','request_matches':matched,'context':{'document':document},
+                    'operation':{'status':'succeeded','operation_id':'stock'},
+                }}
+                if instance!='cad' or not matched:
+                    with self.assertRaises(RuntimeError):
+                        App.restore_construction_context(window,previous,publish)
+                    bridge.check_current_passport_revisions.assert_not_called()
+                    if instance!='cad':
+                        bridge.bind_document.assert_not_called()
+                else:
+                    prompt=App.restore_construction_context(window,previous,publish)
+                    self.assertIn(previous.prompt,prompt)
+                    self.assertIn('stock',prompt)
+                    self.assertEqual(window.task_document_id,'part')
+                    self.assertEqual(bridge.construction_passports,{'passport':2})
+                    self.assertEqual(bridge.call.call_args.args[1]['arguments']['expected_request'],
+                                     {key:value for key,value in request.items() if key!='operation_id'})
+
     def test_completion_checks_native_document_then_current_passport_revision(self):
         target = {'document_id':'part','revision':7}
         self.app.mcp = Mock(document=target, model_feature_reports={'passport':{'passport_revision':2}})
