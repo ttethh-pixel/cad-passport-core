@@ -125,7 +125,11 @@ test('moving the reviewed passport installation preserves only byte-identical de
   assert.equal((await matchPassportRecipe(passport(), root, running)).match?.id, 'recipe:' + selected.name);
   await writeFile(loadedDll, 'different binary');
   const different = {...running, bridgeSha256:digest('different binary')};
-  assert.equal((await matchPassportRecipe(passport(), root, different)).match, null);
+  const changedBridge = await matchPassportRecipe(passport(), root, different);
+  assert.equal(changedBridge.match, null);
+  assert.equal(changedBridge.reason, 'workflow_dependencies_changed');
+  assert.equal(changedBridge.stepwise.kind, 'rectangular_plate_two_through_holes');
+  assert.equal(changedBridge.stepwise.revision, 2);
   assert.equal((await matchPassportRecipe(passport(), root, running)).match, null);
   await writeFile(loadedDll, recordedBytes);
   for (const dependency of dependencies) await unlink(dependency);

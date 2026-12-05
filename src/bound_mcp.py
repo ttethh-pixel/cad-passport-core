@@ -214,11 +214,11 @@ class BoundMcp:
             return 'Сохранение ждёт проверки паспорта. Вызовите tflex_verify_model_features. '+', '.join(problems)
         return None
 
-    def check_current_passport_revisions(self,revisions):
+    def check_current_passport_revisions(self,revisions, *, action='Сохранение остановлено'):
         for drawing_id,revision in revisions.items():
             record=payload(self.audit_transport('tflex_get_drawing_passport',{'drawing_id':drawing_id}))
             if record.get('revision')!=revision:
-                raise RuntimeError('Паспорт изменился после проверки. Сохранение остановлено. Проверьте новую редакцию.')
+                raise RuntimeError('Паспорт изменился после проверки. '+action+'. Проверьте новую редакцию.')
 
     def phase_error(self,name,args):
         save_error=self.passport_save_error(name,args)

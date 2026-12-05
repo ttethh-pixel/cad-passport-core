@@ -1268,6 +1268,10 @@ class ApiAgent:
         build_observed = False
         build_declined = False
         asked_to_execute = False
+        passports = getattr(self.mcp,'construction_passports',None)
+        check_passports = (isinstance(passports,dict) and bool(passports) and not passport_only
+                           and getattr(self.mcp,'save_only',False) is not True)
+        verification_only = False
         discovered = {}
         checked_plans = {}
         focus_on_discovered = False
@@ -1326,6 +1330,9 @@ class ApiAgent:
             offered = {**base, **discovered} if focus_on_discovered else base
             if checked_plans:
                 offered = {**offered,CHECKED_PLAN_TOOL:CHECKED_PLAN_DEFINITION}
+            if verification_only:
+                offered = {name:tool for name,tool in base_tools.items()
+                           if tool.get('annotations',{}).get('readOnlyHint') is True}
             context_at_request = confirmed_context
             if context_at_request:
                 identifier, revision = context_at_request
@@ -1387,6 +1394,20 @@ class ApiAgent:
                     'Сначала сверь текущее состояние CAD, если уже был вызов. '
                     'При нехватке обязательных данных задай один вопрос с меткой [УТОЧНЕНИЕ].')})
                 continue
+            if not calls and check_passports and not (clarification(content) or asks_for_document(content)):
+                missing = self.mcp.feature_report_problems(passports)
+                if missing:
+                    self.emit(event('message_superseded',item_id=item_id))
+                    detail = ', '.join(missing)
+                    if verification_only or 'tflex_verify_model_features' not in base_tools:
+                        raise RuntimeError('Полнота модели не подтверждена. Нужно проверить: '+detail+
+                                           '. Продолжите работу в текущем документе.')
+                    verification_only = True
+                    self.messages.append({'role':'user','content':(
+                        'Подтверди обязательные признаки по актуальной ревизии модели и паспортов. '
+                        'Прочитай контекст и используй tflex_verify_model_features. '
+                        'В этом ходе доступны только операции чтения. Осталось проверить: '+detail+'.')})
+                    continue
             if content:
                 self.log('Модель',content)
                 self.emit(event('message_completed',item_id=item_id,text=content))

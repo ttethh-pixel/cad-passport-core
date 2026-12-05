@@ -156,6 +156,10 @@ export async function matchPassportRecipe(record, root, environment){
     return {status:'succeeded',match:{...match,id:'recipe:'+match.id,title:workflow.title,
       source_sha256:workflow.source_sha256,drawing_id,revision}};
   } catch(error) {
+    if(/^WORKFLOW_DEPENDENCIES_CHANGED(?::|$)/.test(error.message))
+      return unavailable('workflow_dependencies_changed');
+    if(/^WORKFLOW_BRIDGE_CHANGED(?::|$)/.test(error.message))
+      return unavailable('workflow_bridge_changed');
     if(/WORKFLOW_NOT_VERIFIED|WORKFLOW_STALE|WORKFLOW_EVIDENCE_CHANGED/.test(error.message))
       return unavailable();
     throw error;

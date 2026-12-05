@@ -1105,10 +1105,16 @@ class App(tk.Tk):
         return True
 
     def require_feature_reports(self,drawing_ids):
+        context=checked(self.mcp.call('tools/call',{'name':'tflex_get_context','arguments':{}}))
+        document=context.get('document') or {}
+        if document.get('document_id')!=self.task_document_id or document!=self.mcp.document:
+            raise RuntimeError('Целевой документ изменился. Выполните проверку геометрии на актуальной детали.')
         missing=self.mcp.feature_report_problems(drawing_ids)
         if missing:
             raise RuntimeError('Полнота модели не подтверждена. Нужно проверить: '+', '.join(missing)+
                                '. Продолжите работу в текущем документе.')
+        revisions={key:self.mcp.model_feature_reports[key]['passport_revision'] for key in drawing_ids}
+        self.mcp.check_current_passport_revisions(revisions, action='Проверка завершения остановлена')
 
     def create_construction_document(self,publish):
         operation_id=str(uuid.uuid4())

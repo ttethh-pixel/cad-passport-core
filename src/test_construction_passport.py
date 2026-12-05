@@ -76,6 +76,22 @@ class ConstructionPassportTests(unittest.TestCase):
         recipe.assert_called_once()
         self.app.agent.run.assert_not_called()
 
+    def test_completion_checks_native_document_then_current_passport_revision(self):
+        target = {'document_id':'part','revision':7}
+        self.app.mcp = Mock(document=target, model_feature_reports={'passport':{'passport_revision':2}})
+        self.app.mcp.call.return_value = {'structuredContent':{'status':'succeeded','document':target}}
+        self.app.mcp.feature_report_problems.return_value = []
+        App.require_feature_reports(self.app,['passport'])
+        self.assertEqual(self.app.mcp.call.call_args.args[1]['name'],'tflex_get_context')
+        self.app.mcp.check_current_passport_revisions.assert_called_once_with(
+            {'passport':2}, action='Проверка завершения остановлена')
+        self.app.mcp.check_current_passport_revisions.reset_mock()
+        self.app.mcp.call.return_value = {'structuredContent':{
+            'status':'succeeded','document':{'document_id':'other','revision':7}}}
+        with self.assertRaisesRegex(RuntimeError,'Целевой документ изменился'):
+            App.require_feature_reports(self.app,['passport'])
+        self.app.mcp.check_current_passport_revisions.assert_not_called()
+
     def test_saved_passport_command_is_explicit(self):
         passport='3b3b6c76-d678-417e-8da2-d2fe5178c9dd'
         self.assertEqual(requested_saved_passport('Построй модель по паспорту '+passport),passport)

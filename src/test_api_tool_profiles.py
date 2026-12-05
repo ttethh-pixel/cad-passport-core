@@ -703,6 +703,29 @@ class CompactToolsTests(unittest.TestCase):
         self.assertEqual(kinds.count('message_superseded'),2)
         self.assertNotIn('message_completed',kinds)
 
+    def test_passport_followup_offers_only_read_tools_until_features_are_checked(self):
+        names = ('tflex_run','tflex_verify_model_features')
+        mcp = Mock(mode_instructions='', application_id='fixture', document=None,
+                   construction_passports={'passport':2}, tools=[
+                       {'name':name,'inputSchema':{'type':'object'},
+                        'annotations':{'readOnlyHint':name!='tflex_run'}} for name in names])
+        mcp.feature_report_problems.side_effect = [['blind_hole'],[]]
+        mcp.call.return_value = {'structuredContent':{'status':'succeeded'}}
+        agent = ApiAgent({'url':'https://example.com/v1','model':'Shokin'},Mock(),Mock(),mcp=mcp)
+        def command(identifier,name):
+            return {'id':identifier,'function':{'name':name,'arguments':'{}'}}
+        with patch('backend.urllib.request.urlopen',side_effect=[
+            reply({'role':'assistant','content':'Построено.'}),
+            reply({'role':'assistant','tool_calls':[command('unsafe','tflex_run'),
+                command('verify','tflex_verify_model_features')]}),
+            reply({'role':'assistant','content':'Признаки проверены.'}),
+        ]) as provider:
+            _,text = agent.run('Построй по паспорту',[],threading.Event())
+        tools = json.loads(provider.call_args_list[1].args[0].data)['tools']
+        self.assertEqual([tool['function']['name'] for tool in tools],['tflex_verify_model_features'])
+        self.assertEqual(text,'Признаки проверены.')
+        self.assertEqual([call.args[1]['name'] for call in mcp.call.call_args_list],['tflex_verify_model_features'])
+
     def test_build_request_keeps_clarification_available_after_a_text_only_claim(self):
         mcp = Mock(mode_instructions='', application_id='fixture', document=None, tools=[{
             'name':'tflex_run', 'inputSchema':{'type':'object'}, 'annotations':{'readOnlyHint':False},
