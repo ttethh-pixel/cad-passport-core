@@ -452,6 +452,20 @@ class CompactToolsTests(unittest.TestCase):
             add_end_diameter(20,lambda:doc,invoke)
         invoke.assert_called_once()
 
+    def test_bushing_resize_rejects_ambiguous_native_source_before_writing(self):
+        from drawing_diameter import edit_bushing_and_update_sheet, requested_bushing_resize
+
+        self.assertEqual(requested_bushing_resize('Измени Ø20 на Ø24 и обнови тот же лист.'),(20,24))
+        self.assertIsNone(requested_bushing_resize('Измени Ø20 на Ø24 и сохрани.'))
+        doc = {'document_id':'fixture','revision':8}
+        layout = {'document_id':'fixture','revision_read_start':8,'revision_read_end':8,
+                  'views':[{'role':'end_view','scale':1,'contours':[]}],'dimensions':[]}
+        read = Mock(return_value=layout)
+        with self.assertRaisesRegex(RuntimeError,'нет единственной окружности'):
+            edit_bushing_and_update_sheet((20,24),lambda:doc,read)
+        read.assert_called_once()
+        self.assertEqual(read.call_args.args[0],'tflex_inspect_flange_dimension_layout')
+
     def test_flange_pattern_preserves_starting_centre_and_requires_clearance(self):
         from stepped_bushing import parse_flange_pattern
 

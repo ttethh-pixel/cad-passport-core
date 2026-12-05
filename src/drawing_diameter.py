@@ -48,19 +48,18 @@ def candidate_angle(layout, view, center, radius):
             return angle
 
 
+def pinned_layout(pinned, document, invoke):
+    result = invoke(LAYOUT_TOOL,{'include_contours':True,'include_rendered_annotations':True})
+    if (result.get('document_id')!=pinned['document_id'] or
+            result.get('revision_read_start')!=pinned['revision'] or
+            result.get('revision_read_end')!=pinned['revision'] or document()!=pinned):
+        raise RuntimeError('Чертёж изменился. Проверьте текущий лист перед правкой.')
+    return result
+
+
 def add_end_diameter(diameter, document, invoke):
-    inspect = {'include_contours':True,'include_rendered_annotations':True}
-
-    def layout_for(pinned):
-        result = invoke(LAYOUT_TOOL,inspect)
-        if (result.get('document_id')!=pinned['document_id'] or
-                result.get('revision_read_start')!=pinned['revision'] or
-                result.get('revision_read_end')!=pinned['revision'] or document()!=pinned):
-            raise RuntimeError('Чертёж изменился. Проверьте текущий лист перед нанесением размера.')
-        return result
-
     pinned=dict(document())
-    before=layout_for(pinned)
+    before=pinned_layout(pinned,document,invoke)
     matches=[]
     for view in before['views']:
         if view.get('role')!='end_view' or not view.get('scale') or view['scale']<=0:
@@ -98,7 +97,7 @@ def add_end_diameter(diameter, document, invoke):
     current=document()
     if not current or current['document_id']!=pinned['document_id'] or current['revision']<=pinned['revision']:
         raise RuntimeError('Мост не подтвердил новую ревизию листа после нанесения размера.')
-    after=layout_for(dict(current))
+    after=pinned_layout(dict(current),document,invoke)
     new=[item for item in after['dimensions'] if item['object_id'] not in before_dimensions]
     after_dimensions=dimensions_by_id(after)
     if (after['page_name']!=before['page_name'] or len(new)!=1 or
@@ -115,3 +114,86 @@ def add_end_diameter(diameter, document, invoke):
             item.get('title_block_placement')!='candidate_clear' or ink.get('status')!='checked' or collides):
         return f'Размер {label} добавлен и связан с окружностью канала. Проверьте его размещение на листе.'
     return f'Размер {label} добавлен на торцевой вид. T-FLEX подтвердил привязку и размещение.'
+
+
+_RESIZE_REQUEST = re.compile(
+    r'\s*измени\s+(?:диаметр\s+канала\s+)?[Ø⌀]\s*(\d+(?:[.,]\d+)?)\s+на\s+'
+    r'[Ø⌀]\s*(\d+(?:[.,]\d+)?)\s+и\s+обнови\s+(?:тот\s+же|текущий)\s+(?:лист|черт[её]ж)\s*[.!]?\s*',
+    re.I,
+)
+
+
+def requested_bushing_resize(prompt):
+    match = _RESIZE_REQUEST.fullmatch(prompt)
+    if match:
+        old,new=(float(value.replace(',','.')) for value in match.groups())
+        if 0<old<40 and 0<new<40 and abs(old-new)>.001:
+            return old,new
+
+
+def edit_bushing_and_update_sheet(diameters, document, invoke):
+    old,new=diameters
+    pinned=dict(document())
+    before=pinned_layout(pinned,document,invoke)
+    original=dimensions_by_id(before)
+    view_ids=lambda layout:{(v['object_id'],v.get('role'),v.get('scale')) for v in layout['views']}
+    trace_ids=lambda layout:{(m['object_id'],str(m.get('points_mm'))) for m in layout.get('section_marks',[])}
+    circles=[contour['outline_id'] for view in before['views']
+             if view.get('role')=='end_view' and view.get('scale',0)>0
+             for contour in view.get('contours',[]) if contour.get('geometry_type')=='Circle'
+             and contour.get('from_model_operation') and not contour.get('service')
+             and contour.get('circle_in_projection_page_mm')
+             and abs(contour['circle_in_projection_page_mm']['diameter_mm']/view['scale']-old)<.001]
+    if len(circles)!=1:
+        raise RuntimeError('На торцевом виде нет единственной окружности исходного диаметра.')
+    support=circles[0]
+    matching=[key for key,row in original.items() if row[1:] == ('CircularDimension',(support,)) and abs(row[0]-old)<.001]
+    if len(matching)!=1 or len(before['views'])!=2 or len(before.get('section_marks',[]))!=1:
+        raise RuntimeError('Для правки нужен лист втулки с одним размером канала, торцевым видом и осевым разрезом.')
+
+    ctx=invoke('tflex_get_context',{})
+    if ctx.get('document')!=pinned or document()!=pinned:
+        raise RuntimeError('Модель изменилась перед правкой.')
+    top=[row for row in ctx['operations'] if row.get('top_level') and row.get('type')=='BooleanOperation']
+    if len(top)!=1:
+        raise RuntimeError('Мост не подтвердил единственную итоговую операцию вычитания.')
+    target=top[0]
+    cutters=[row for row in ctx['operations'] if not row.get('top_level') and row.get('type')=='Cylinder'
+             and row.get('name')==target['name']+'_tool']
+    if len(cutters)!=1:
+        raise RuntimeError('Мост не подтвердил исходный цилиндрический резец.')
+
+    volume=lambda diameter:math.pi*(20**2-(diameter/2)**2)*20
+    def mutate(identifier,args,previous):
+        result=invoke('tflex_run',{
+            'id':identifier,'args':args,'document_id':previous['document_id'],
+            'expected_revision':previous['revision'],'operation_id':str(uuid4()),
+        })
+        updated=dict(document())
+        if updated['document_id']!=previous['document_id'] or updated['revision']<=previous['revision']:
+            raise RuntimeError('MCP не подтвердил новую ревизию того же документа.')
+        return result,updated
+
+    resized,current=mutate('test_resize_through_bore',{
+        'target_ref':target['ref'],'tool_ref':cutters[0]['ref'],'diameter_mm':new,
+        'expected':{'body_count':1,'size_mm':[40,40,20],'volume_mm3':volume(new),
+                    'volume_delta_mm3':volume(new)-volume(old)},
+    },pinned)
+    if (resized.get('created_ref') or {}).get('id')!=target['ref']['id']:
+        raise RuntimeError('MCP не подтвердил исходную операцию после изменения канала.')
+    try:
+        evidence,current=mutate('regenerate_flange_drawing',{},current)
+        after=pinned_layout(current,document,invoke)
+    except RuntimeError as error:
+        raise RuntimeError('Канал изменён, но обновление листа не подтверждено. '+str(error)) from error
+    after_dims=dimensions_by_id(after)
+    diameter_row=after_dims.pop(matching[0],None)
+    original.pop(matching[0])
+    if (after['page_name']!=before['page_name'] or view_ids(after)!=view_ids(before)
+            or trace_ids(after)!=trace_ids(before) or after.get('leader_bindings')!=before.get('leader_bindings')
+            or after_dims!=original or not diameter_row
+            or diameter_row[1:]!=('CircularDimension',(support,)) or abs(diameter_row[0]-new)>=.001
+            or (evidence.get('drawing_evidence') or {}).get('regenerated') is not True):
+        raise RuntimeError('Канал изменён, но проверка того же листа или опор размеров не прошла.')
+    change='увеличен' if new>old else 'уменьшен'
+    return f'Канал {change} до Ø{new:g} мм. Тот же лист обновлён, виды и нативные опоры размеров сохранились.'
