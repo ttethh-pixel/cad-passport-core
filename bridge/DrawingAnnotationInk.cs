@@ -16,7 +16,8 @@ namespace TflexCodexBridge {
     // TFlexAPI.xml: Object2D.Draw; Graphics(IntPtr, Rectangle, TFlex.Drawing.Rectangle),
     // DeviceContext, BeginDraw/EndDraw and Graphics(Graphics, AffineMap).
     internal static Mask Read(Object2D annotation, DrawingView view, Bitmap bitmap, double[] bounds) {
-      var screen=new Rectangle(0,0,bitmap.Width,bitmap.Height);
+      int width=bitmap.Width,height=bitmap.Height;
+      var screen=new Rectangle(0,0,width,height);
       var world=new TFlex.Drawing.Rectangle(bounds[0],bounds[1],bounds[2],bounds[3]);
       using(var target=System.Drawing.Graphics.FromImage(bitmap)) {
         target.Clear(Color.White);
@@ -39,14 +40,29 @@ namespace TflexCodexBridge {
       var pixels=new List<int>();
       var data=bitmap.LockBits(screen,ImageLockMode.ReadOnly,PixelFormat.Format32bppRgb);
       try {
-        var row=new int[bitmap.Width];
-        for(int y=0;y<bitmap.Height;y++) {
-          Marshal.Copy(IntPtr.Add(data.Scan0,y*data.Stride),row,0,row.Length);
-          for(int x=0;x<row.Length;x++)
-            if((row[x]&0x00FFFFFF)!=0x00FFFFFF)pixels.Add(y*row.Length+x);
+        var row=new int[width];
+        for(int y=0;y<height;y++) {
+          Marshal.Copy(IntPtr.Add(data.Scan0,y*data.Stride),row,0,width);
+          AppendInkRow(row,y*width,pixels);
         }
       } finally {bitmap.UnlockBits(data);}
       return new Mask{Id=annotation.ObjectId.ToString(),Pixels=pixels.ToArray()};
+    }
+
+    internal static void AppendInkRow(int[] row,int offset,List<int> pixels) {
+      const int white=0x00FFFFFF;
+      int x=0;
+      // Most of the sheet is background. Skip four white RGB pixels in one comparison.
+      for(;x<=row.Length-4;x+=4) {
+        int a=row[x],b=row[x+1],c=row[x+2],d=row[x+3];
+        if((a&b&c&d&white)==white)continue;
+        if((a&white)!=white)pixels.Add(offset+x);
+        if((b&white)!=white)pixels.Add(offset+x+1);
+        if((c&white)!=white)pixels.Add(offset+x+2);
+        if((d&white)!=white)pixels.Add(offset+x+3);
+      }
+      for(;x<row.Length;x++)
+        if((row[x]&white)!=white)pixels.Add(offset+x);
     }
 
     internal static int[] SharedPixels(Mask a,Mask b) {
