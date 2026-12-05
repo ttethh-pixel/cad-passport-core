@@ -19,7 +19,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 from bound_mcp import (CODEMODE_GUIDANCE, CODEMODE_TOOLS, MCP_FALLBACK_GUIDANCE, codemode_fallback_reason,
-                       codemode_reported_no_recipe, payload, recover_native_write)
+                       codemode_reported_no_recipe, checked, passport_step_write_error, payload, recover_native_write)
 from runtime_executables import installed_node, resolve_node_executable
 from passport_recipe import construction_passport_blockers
 
@@ -268,6 +268,9 @@ def tool_payload(result, *, compact=False, name='', args=None, published_operati
                 data = {key: data[key] for key in keys if key in data}
             elif name == 'tflex_run' and not str((args or {}).get('id','')).startswith('recipe:'):
                 data = compact_mutation_result(data)
+            elif name == 'tflex_next_build_step' and data.get('passport_plan') is True:
+                completed=data.get('completed') or []
+                data={**data,'completed':completed[-1:],'completed_count':len(completed)}
         if isinstance(data, dict) and (result.get('isError') or data.get('status') in
                 ('failed','partial','outcome_unknown','committed_unverified','verification_failed')):
             kind, summary, action = recovery(data.get('error'), status=data.get('status'),
@@ -2035,6 +2038,7 @@ class ApiAgent:
         passport_repair_pending = False
         task_metrics=getattr(self.mcp,'task_metrics',None)
         fallback_stepwise=isinstance(task_metrics,dict) and bool(task_metrics.get('codemode_fallback'))
+        passport_plan=task_metrics.get('passport_stepwise_plan') if isinstance(task_metrics,dict) else None
         codemode = self.settings.get('mcp_mode')=='Codemode'
         stable_reads = {}
         refreshed_revision = False
@@ -2393,6 +2397,13 @@ class ApiAgent:
                         mutation_blocked = True
                         focus_on_discovered = True
                         continue
+                detail=passport_step_write_error(passport_plan,name,args)
+                if detail:
+                    self.messages.append({'role':'tool','tool_call_id':call['id'],'content':detail})
+                    self.emit(event('model_tool_rejected',tool=name,error=detail))
+                    invalid_arguments += 1
+                    mutation_blocked = True
+                    continue
                 readonly = tool.get('annotations',{}).get('readOnlyHint',False)
                 if mutation_blocked and not readonly:
                     detail = ('Вызов не выполнен. В этом же ответе есть ошибка или неизвестный инструмент. '
@@ -2438,6 +2449,10 @@ class ApiAgent:
                             args = dict(args, image_path=str(image))
                         cad_write_sent |= name in cad_writes
                         if name in cad_writes and args.get('operation_id'):
+                            proposed=passport_plan.get('current') if passport_plan else None
+                            if name=='tflex_run' and proposed and all(args.get(key)==value for key,value in proposed.items()):
+                                passport_plan['attempted']=dict(args)
+                                passport_plan['attempt_call_id']=call['id']
                             self.remember_mutation(name,args)
                         try:
                             result = self.call_chat_tool(name, args, cancelled)
@@ -2466,6 +2481,25 @@ class ApiAgent:
                             focus_on_discovered = True
                             if len(discovered) > 8:
                                 del discovered[next(iter(discovered))]
+                    if passport_plan and not result.get('isError') and structured.get('status')=='succeeded':
+                        next_args=passport_plan.get('current')
+                        if (name=='tflex_run' and next_args and not cancelled.is_set()
+                                and all(args.get(key)==value for key,value in next_args.items())):
+                            try:
+                                next_step=checked(self.call_chat_tool('tflex_next_build_step',{
+                                    'plan_id':passport_plan['plan_id'],'operation_id':args['operation_id'],
+                                },cancelled))
+                            except (queue.Empty, RuntimeError, ValueError, OSError) as error:
+                                result={**result,'structuredContent':{**structured,'passport_plan_read_error':str(error)}}
+                            else:
+                                passport_plan['current']=next_step.get('next_call')
+                                completed=next_step.get('completed') or []
+                                passport_plan['completed_operations']=[step['operation_id'] for step in completed]
+                                result={**result,'structuredContent':{**structured,'passport_plan_next':{
+                                    'next_call':next_step.get('next_call'),
+                                    'completed_count':len(completed),
+                                    'execution_finished':next_step.get('execution_finished') is True,
+                                }}}
                     # INVARIANT: return model screenshots as visual content, not giant base64 text.
                     text = tool_payload(result, compact=self.compact_tools, name=name, args=args,
                                         published_operations=published_operations)

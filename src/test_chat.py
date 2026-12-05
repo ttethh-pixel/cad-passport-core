@@ -300,6 +300,45 @@ class FakeMcp:
     def close(self):self.closed=True
 class Tests(unittest.TestCase):
 
+    def test_shared_mcp_guard_advances_passport_plan_only_for_its_attempted_uuid(self):
+        from unittest.mock import Mock
+
+        document={'document_id':'part','revision':5}
+        first={'id':'create_block','args':{},
+               'document_id':'part','expected_revision':5}
+        next_step={**first,'id':'create_cylinder','expected_revision':6}
+        completed=[{'operation_id':'requested'}]
+        responses=[
+            {'status':'succeeded','pid':100,'instance_id':'fixture'},
+            {'status':'succeeded','context':{'document':{'document_id':'part','revision':6}}},
+            {'status':'succeeded','passport_plan':True,'completed':completed,'next_call':next_step},
+            {'status':'succeeded','passport_plan':True,'completed':completed,'next_call':next_step},
+        ]
+        endpoint=Mock(tools=[])
+        endpoint.call.side_effect=[{'structuredContent':result} for result in responses]
+        mcp=BoundMcp({'tflex_pid':100},Mock(),target=Mock(),factory=Mock(return_value=endpoint))
+        mcp.document=document
+        plan={'plan_id':'plan','current':first}
+        mcp.task_metrics={'passport_stepwise_plan':plan}
+
+        def call(name,args):
+            return mcp.call('tools/call',{'name':name,'arguments':args})
+
+        early=call('tflex_run',{**first,'id':'save_document','operation_id':'premature'})
+        wrong=call('tflex_run',{**first,'args':{'wrong':True},'operation_id':'unrelated'})
+        self.assertTrue(early['isError'])
+        self.assertTrue(wrong['isError'])
+        self.assertEqual(endpoint.call.call_count,1)
+        command={**first,'operation_id':'requested'}
+        self.assertFalse(call('tflex_run',command).get('isError'))
+        self.assertEqual(plan['attempted'],command)
+        call('tflex_next_build_step',{'plan_id':'plan','operation_id':'unrelated'})
+        self.assertEqual(plan['current'],first)
+        call('tflex_next_build_step',{'plan_id':'plan','operation_id':'requested'})
+        self.assertEqual(plan['current'],next_step)
+        self.assertEqual(plan['completed_operations'],['requested'])
+        self.assertTrue(call('tflex_run',command)['isError'])
+
     def test_selection_context_only_attaches_to_the_captured_document_revision(self):
         from app import App
         from progress import Task

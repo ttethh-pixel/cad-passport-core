@@ -151,6 +151,36 @@ class ConstructionPassportTests(unittest.TestCase):
                     self.assertEqual(bridge.call.call_args.args[1]['arguments']['expected_request'],
                                      {key:value for key,value in request.items() if key!='operation_id'})
 
+    def test_bracket_resume_uses_next_step_only_after_matching_journal_receipt(self):
+        document={'document_id':'part','revision':8}
+        command={'id':'create_cylinder','args':{'diameter_mm':20},'document_id':'part',
+                 'expected_revision':7,'operation_id':'stock'}
+        next_call={'id':'create_block','args':{'x_mm':40},'document_id':'part','expected_revision':8}
+        subject=Task('Построй модель по паспорту')
+        subject.construction_checkpoint={'document_id':'part','passports':{'passport':2},'operation':command,
+            'passport_plan':{'plan_id':'plan','drawing_id':'passport','passport_revision':2,'current':next_call}}
+        bridge=Mock(document=document)
+        window=SimpleNamespace(mcp=bridge,same_document_revision=App.same_document_revision)
+        publish=Mock()
+        for matched in (False,True):
+            with self.subTest(matched=matched):
+                bridge.reset_mock()
+                bridge.call.side_effect=[{'structuredContent':{'status':'succeeded','request_matches':matched,
+                    'context':{'document':document},'operation':{'status':'succeeded','operation_id':'stock'}}},
+                    {'structuredContent':{'status':'succeeded','next_call':next_call}}]
+                metrics={}
+                if not matched:
+                    with self.assertRaisesRegex(RuntimeError,'Сверьте исход'):
+                        App.restore_passport_stepwise_plan(window,subject,publish,metrics)
+                    self.assertEqual(bridge.call.call_count,1)
+                    self.assertEqual(metrics,{})
+                else:
+                    prompt=App.restore_passport_stepwise_plan(window,subject,publish,metrics)
+                    self.assertEqual(bridge.call.call_args.args[1],{
+                        'name':'tflex_next_build_step','arguments':{'plan_id':'plan','operation_id':'stock'}})
+                    self.assertEqual(metrics['passport_stepwise_plan']['current'],next_call)
+                    self.assertIn('"first_call":{"id":"create_block"',prompt)
+
     def test_completion_checks_native_document_then_current_passport_revision(self):
         target = {'document_id':'part','revision':7}
         self.app.mcp = Mock(document=target, model_feature_reports={'passport':{'passport_revision':2}})

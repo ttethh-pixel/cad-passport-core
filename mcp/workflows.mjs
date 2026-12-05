@@ -14,10 +14,9 @@ function requireClosedInputSchema(inputSchema){
      !inputSchema.properties||typeof inputSchema.properties!=='object'||Array.isArray(inputSchema.properties))
     throw Error('Workflow inputSchema must describe a closed object');
 }
-function parseWorkflow(code,allowSelectors=false) {
+function parseWorkflow(code,allowSelectors=false,maxSteps=allowSelectors?MAX_BUILD_PLAN_STEPS:MAX_REVIEWED_STEPS) {
   let workflow;try{workflow=JSON.parse(code);}catch{throw new Error('Workflow source must be JSON data, not C# or executable code');}
   const fields=workflow?.version===2?['version','steps','inputSchema']:['version','steps'];
-  const maxSteps=allowSelectors?MAX_BUILD_PLAN_STEPS:MAX_REVIEWED_STEPS;
   if(!workflow||typeof workflow!=='object'||Array.isArray(workflow)||Object.keys(workflow).some(k=>!fields.includes(k))||![1,2].includes(workflow.version)||!Array.isArray(workflow.steps)||workflow.steps.length<1||workflow.steps.length>maxSteps)throw new Error('Workflow must have version:1 or 2 and 1..'+maxSteps+' steps');
   if(workflow.version===2)requireClosedInputSchema(workflow.inputSchema);
   const keys=new Set();
@@ -115,9 +114,10 @@ export async function previewWorkflowCandidate(id,args={},root,runtime){
     direct_run_allowed:false,parameters:compiled.parameters,steps:compiled.steps,
     scope:'schema_preflight_only',note:'Шаги проверены по схемам. $step обозначает ссылку будущего результата; геометрия и ссылки документа здесь не проверяются.'};
 }
-export function compileBuildPlan({steps,inputSchema={type:'object',additionalProperties:false,properties:{}},args={}},{resolveSelector}={}){
+export function compileBuildPlan({steps,inputSchema={type:'object',additionalProperties:false,properties:{}},args={}},{resolveSelector,passportPlan=false}={}){
   requireClosedInputSchema(inputSchema);
-  const workflow=parseWorkflow(JSON.stringify({version:2,steps,inputSchema}),true);
+  const workflow=parseWorkflow(JSON.stringify({version:2,steps,inputSchema}),true,
+    passportPlan?MAX_REVIEWED_STEPS:MAX_BUILD_PLAN_STEPS);
   return compileWorkflow(workflow,args,resolveSelector);
 }
 function compileWorkflow(described,args,resolveSelector){

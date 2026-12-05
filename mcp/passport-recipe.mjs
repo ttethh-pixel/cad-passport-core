@@ -1,7 +1,7 @@
 import {bracketCandidate} from './bracket-passport.mjs';
 import {mm,near,observed,exactKeys} from './passport-geometry.mjs';
 import {loadWorkflow} from './workflows.mjs';
-import {passportRecipes} from './passport-recipe-definitions.mjs';
+import {passportRecipes,projectBracketSteps} from './passport-recipe-definitions.mjs';
 import {rectangularPocketChecks} from './model-verification.mjs';
 
 const within=(n,min,max)=>Number.isFinite(n)&&n>=min&&n<=max;
@@ -127,9 +127,26 @@ export async function matchPassportRecipe(record, root, environment, {stepwiseOn
     return {status:'succeeded',match:null,reason:'source_requirements_missing'};
   const allowAssumptions=body.allow_assumptions===true;
   const bracket=bracketCandidate(features,allowAssumptions);
-  if(bracket)return {status:'succeeded',match:null,reason:bracket.reason,
-    ...(bracket.detail&&{detail:bracket.detail}),
-    ...(bracket.candidate&&{candidate:{...bracket.candidate,drawing_id,revision}})};
+  if(bracket){
+    const fallback={status:'succeeded',match:null,reason:bracket.reason,
+      ...(bracket.detail&&{detail:bracket.detail})};
+    if(!bracket.candidate)return fallback;
+    const definition=passportRecipes.bracket;
+    const {args}=projectBracketSteps(bracket.candidate);
+    fallback.candidate={...bracket.candidate,drawing_id,revision,recipe_name:definition.name};
+    if(stepwiseOnly)return fallback;
+    let workflow;
+    try {
+      workflow=await loadWorkflow(definition.name,args,root,environment);
+    } catch(error) {
+      if(/^WORKFLOW_[A-Z_]+(?::|$)/.test(error.message))return fallback;
+      throw error;
+    }
+    if(workflow.source_sha256!==definition.source_sha256)return fallback;
+    return {status:'succeeded',match:{id:'recipe:'+definition.name,title:workflow.title,
+      source_sha256:workflow.source_sha256,args,drawing_id,revision,
+      size:bracket.candidate.size_mm,kind:'two_ear_bracket',verify_features:features.map(feature=>feature.id)}};
+  }
   const stepwise=planRectangularPlate(features,allowAssumptions);
   if(stepwise)return {status:'succeeded',match:null,reason:'typed_plate_operations',
     stepwise:{...stepwise,drawing_id,revision}};

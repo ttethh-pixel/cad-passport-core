@@ -1597,12 +1597,16 @@ class App(tk.Tk):
                 publish('task_failed',text=str(exc)+'\nПроверьте состояние задачи и журнал перед повтором.',metrics=metrics)
                 return
         finally:
+            passport_plan=metrics.get('passport_stepwise_plan')
+            if passport_plan:
+                last_native_step=passport_plan.get('attempted')
             if (not task.replay and self.mcp and self.task_document_id and self.mcp.construction_passports
-                    and metrics.get('execution_route')=='passport_stepwise' and last_native_step
-                    and last_native_step.get('document_id')==self.task_document_id):
+                    and (passport_plan or metrics.get('execution_route')=='passport_stepwise' and last_native_step)
+                    and (not last_native_step or last_native_step.get('document_id')==self.task_document_id)):
                 task.construction_checkpoint={
                     'instance_id':self.mcp.application_id,'document_id':self.task_document_id,
                     'passports':dict(self.mcp.construction_passports),'operation':last_native_step,
+                    **({'passport_plan':dict(passport_plan)} if passport_plan else {}),
                 }
             self.allowed_task_operations=None
             self.task_document_id=None
@@ -1627,6 +1631,8 @@ class App(tk.Tk):
         if not any(doc['document_id']==document_id for doc in self.mcp.list_documents()):
             raise RuntimeError('Исходная деталь закрыта. Откройте её и укажите, что осталось построить.')
         self.mcp.bind_document(document_id)
+        if checkpoint.get('passport_plan'):
+            return self.restore_passport_stepwise_plan(previous,publish,metrics)
         command=checkpoint['operation']
         operation_id=command['operation_id']
         proof=checked(self.mcp.call('tools/call',{'name':'tflex_operation_reconcile','arguments':{
@@ -1654,6 +1660,84 @@ class App(tk.Tk):
                 'Временные тела резцов используй только после проверки ссылок. '
                 'Если геометрия уже готова, выполни обмер и проверку без новых изменений. '
                 f'Паспорта для проверки: {json.dumps(checkpoint["passports"],ensure_ascii=False)}.')
+
+    def restore_passport_stepwise_plan(self,previous,publish,metrics):
+        checkpoint=previous.construction_checkpoint
+        plan=dict(checkpoint['passport_plan'])
+        document=dict(self.mcp.document)
+        self.mcp.check_current_passport_revisions(checkpoint['passports'],action='Продолжение остановлено')
+
+        def read(name,args):
+            return checked(self.mcp.call('tools/call',{'name':name,'arguments':args}))
+
+        completed=list(plan.get('completed_operations') or [])
+
+        def prepare():
+            arguments={'drawing_id':plan['drawing_id'],'passport_revision':plan['passport_revision'],
+                       'document_id':document['document_id'],'expected_revision':document['revision']}
+            if completed:
+                arguments['completed_operations']=completed
+            result=read('tflex_prepare_passport_build_plan',arguments)
+            if result.get('direct_run_allowed') is not False or not result.get('plan_id'):
+                raise RuntimeError('Мост не подтвердил восстановление расчётного плана.')
+            plan.update(plan_id=result['plan_id'],current=result.get('first_call'))
+            return result
+
+        command=checkpoint['operation']
+        if command:
+            operation_id=command['operation_id']
+            proof=read('tflex_operation_reconcile',{'operation_id':operation_id,
+                'expected_request':{key:command[key] for key in ('id','args','document_id','expected_revision')}})
+            operation=proof.get('operation') or {}
+            if (proof.get('request_matches') is not True or proof.get('mutation_unblocked') is False
+                    or (proof.get('context') or {}).get('document')!=document
+                    or operation.get('operation_id')!=operation_id):
+                raise RuntimeError('Продолжение остановлено. Сверьте исход операции '+operation_id+' в журнале.')
+            if operation.get('status')=='succeeded':
+                if not completed or completed[-1]!=operation_id:
+                    completed.append(operation_id)
+                try:
+                    advance=read('tflex_next_build_step',{'plan_id':plan['plan_id'],'operation_id':operation_id})
+                except RuntimeError as error:
+                    if 'BUILD_PLAN_SESSION_NOT_FOUND' not in str(error):
+                        raise
+                    advance=prepare()
+                plan['current']=advance.get('next_call')
+                if not plan['current'] and advance.get('execution_finished') is not True:
+                    raise RuntimeError('Мост не подтвердил продолжение пошагового плана.')
+            elif (operation.get('status')=='failed'
+                  and (operation.get('cad_entered') is False or operation.get('rollback')=='verified_against_snapshot')
+                  and document['revision']==command['expected_revision']):
+                prepare()
+            else:
+                raise RuntimeError('Продолжение остановлено. Исход операции '+operation_id+' требует проверки.')
+        else:
+            prepare()
+        plan['completed_operations']=completed
+
+        first=plan['current']
+        if self.mcp.document!=document or (first and not self.same_document_revision(document,{
+                'document_id':first['document_id'],'revision':first['expected_revision']})):
+            raise RuntimeError('Документ или ревизия изменились при восстановлении шага.')
+        self.task_document_id=document['document_id']
+        self.mcp.construction_document_id=self.task_document_id
+        self.mcp.construction_passports=dict(checkpoint['passports'])
+        metrics['passport_stepwise_plan']=plan
+        metrics['codemode_fallback']='resumed_passport_plan'
+        publish('construction_context_restored',source_task=previous.id,document_id=self.task_document_id,
+                execution_finished=first is None)
+        if command and operation.get('status')=='succeeded' and plan.get('attempt_call_id') and previous.id==getattr(self,'active_task',None):
+            publish('stage_completed',operation_id=plan['attempt_call_id'],text='Операция подтверждена по журналу',
+                    success=True,technical={'tool':'tflex_run','arguments':command,'status':'succeeded',
+                                            'recovered_from_journal':True})
+        prompt=('Продолжи расчётный план кронштейна в той же детали. Пройденные шаги подтверждены журналом. '
+                'Если first_call задан, выполни его через tflex_run с новым UUID. Возьми next_call из '
+                'passport_plan_next, если он есть, или вызови tflex_next_build_step с plan_id и UUID последней операции. '
+                'Когда шагов больше нет, проверь все элементы через tflex_verify_model_features с '
+                'теми же drawing_id, passport_revision и features=[].')
+        return prompt+'\n'+json.dumps({'plan_id':plan['plan_id'],'first_call':first,
+            'drawing_id':plan['drawing_id'],'passport_revision':plan['passport_revision']},
+            ensure_ascii=False,separators=(',',':'))
 
     def review_drawing_layout(self,publish,*,page=None,layout=None,rendered=None,omissions=()):
         document=dict(self.mcp.document or {})
@@ -1944,8 +2028,31 @@ class App(tk.Tk):
         if metrics.get('recipe_fallback')=='cad_api_mass_properties_unavailable':
             prompt+=' Используй доступные геометрические измерения и укажи, что невозможно подтвердить объём и площадь.'
         prompt+=' После построения вызови tflex_verify_model_features по каждому паспорту и актуальной ревизии детали.'
-        if metrics.get('recipe_fallback')=='bracket_candidate_needs_native_review':
-            prompt+=' Для паспорта кронштейна передай features=[]: мост сам вычислит проверки восьми элементов.'
+        bracket_revision=metrics.get('bracket_stepwise_revision')
+        if bracket_revision and not self.cancelled.is_set():
+            document=self.mcp.document
+            plan=checked(self.mcp.call('tools/call',{'name':'tflex_prepare_passport_build_plan','arguments':{
+                'drawing_id':passport_id,'passport_revision':bracket_revision,
+                'document_id':document['document_id'],'expected_revision':document['revision'],
+            }}))
+            first=plan.get('first_call') or {}
+            if (plan.get('direct_run_allowed') is not False or not plan.get('plan_id')
+                    or first.get('document_id')!=document['document_id']
+                    or first.get('expected_revision')!=document['revision'] or self.mcp.document!=document):
+                raise RuntimeError('Мост не подтвердил первый шаг кронштейна на текущей ревизии.')
+            publish('passport_build_plan_prepared',plan_id=plan['plan_id'],steps=len(plan['steps']),
+                    text='Мост подготовил отдельные операции кронштейна')
+            metrics['passport_stepwise_plan']={'plan_id':plan['plan_id'],'current':first,
+                                               'drawing_id':passport_id,'passport_revision':bracket_revision}
+            prompt+=('\nПлан кронштейна рассчитан по этому паспорту. Отправь первый вызов через tflex_run '
+                     'с новым UUID. После успешной операции используй passport_plan_next, если он есть. '
+                     'Выполняй next_call отдельно через tflex_run с новым UUID и без пересчёта аргументов. '
+                     'Если квитанция не содержит passport_plan_next, вызови tflex_next_build_step с plan_id и UUID '
+                     'подтверждённой операции. При неопределённом исходе сверь журнал. '
+                     'Когда получишь execution_finished=true, проверь восемь элементов через '
+                     'tflex_verify_model_features с drawing_id, passport_revision и features=[].\n'
+                     +json.dumps({'plan_id':plan['plan_id'],'first_call':first,'drawing_id':passport_id,
+                                  'passport_revision':bracket_revision},ensure_ascii=False,separators=(',',':')))
         if self.mcp.document:
             prompt+='\n'+self.open_target_prompt(self.mcp.document)
         if assumptions:
@@ -2073,6 +2180,26 @@ class App(tk.Tk):
                         raise
                     retried_passport=True
                     answer=None,''
+                except (RuntimeError, ValueError, OSError, queue.Empty):
+                    plan=metrics.get('passport_stepwise_plan')
+                    if (task.replay or self.cancelled.is_set() or not plan or metrics.get('gateway_reconnected')
+                            or getattr(self.mcp.mcp,'dead',False) is not True):
+                        raise
+                    task.construction_checkpoint={
+                        'instance_id':self.mcp.application_id,'document_id':self.task_document_id,
+                        'passports':dict(self.mcp.construction_passports),'operation':plan.get('attempted'),
+                        'passport_plan':dict(plan),
+                    }
+                    publish('gateway_reconnecting',text='Соединение с MCP прервалось. Сверяю последнюю операцию.')
+                    self.ensure_mcp(choose_document=False)
+                    prompt=self.restore_construction_context(task,publish,metrics)
+                    self.mcp.task_metrics=metrics
+                    self.mcp.pdf_output_requested=task.requests_pdf(task.prompt)
+                    self.mcp.drawing_assumptions_allowed=allowed
+                    metrics['gateway_reconnected']=True
+                    images=[]
+                    plate_prompt=''
+                    continue
                 plate_prompt=''
             item_id,text=answer
             if passport_id:

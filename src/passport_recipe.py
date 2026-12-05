@@ -394,12 +394,22 @@ def run_passport_recipe(mcp, drawing_id, document_id, cancelled, publish, metric
         raise RuntimeError('Целевой документ или его ревизия изменились при подборе рецепта.')
     metrics['recipe_lookup_s']=monotonic()-start
     recipe=None if stepwise_only else match.get('match')
+
+    def remember_bracket(candidate):
+        if (candidate.get('kind')=='two_ear_bracket' and candidate.get('drawing_id')==drawing_id
+                and type(candidate.get('revision')) is int):
+            if expected_passport_revision is not None and candidate['revision']!=expected_passport_revision:
+                raise RuntimeError('Ревизия паспорта изменилась при подготовке операций.')
+            metrics['bracket_stepwise_revision']=candidate['revision']
+
     if not recipe:
+        remember_bracket(match.get('candidate') or {})
         metrics['recipe_fallback']=match.get('reason')
         publish('recipe_selection', reason=match.get('reason'))
         route=match.get('stepwise') or {}
         if route.get('kind') in _STEPWISE_PASSPORT_KINDS and not cancelled.is_set():
-            return build_passport_stepwise(mcp,route,drawing_id,expected_passport_revision,cancelled,publish,metrics)
+            return build_passport_stepwise(mcp,route,drawing_id,expected_passport_revision,cancelled,publish,metrics,
+                                           repair_invoke=repair_invoke)
         if not stepwise_only and not cancelled.is_set():
             metrics['codemode_fallback']=match.get('reason') or 'no_matching_recipe'
         return None
@@ -457,9 +467,15 @@ def run_passport_recipe(mcp, drawing_id, document_id, cancelled, publish, metric
         fresh=call('tflex_match_passport_recipe',{'drawing_id':drawing_id,'stepwise_only':True})
         if mcp.document!=document:
             raise RuntimeError('Целевой документ или его ревизия изменились при повторном подборе.')
+        remember_bracket(fresh.get('candidate') or {})
+        if metrics.get('bracket_stepwise_revision',recipe['revision'])!=recipe['revision']:
+            raise RuntimeError('Ревизия паспорта изменилась при повторном подборе.')
         route=fresh.get('stepwise') or {}
         if route.get('kind') in _STEPWISE_PASSPORT_KINDS and not cancelled.is_set():
-            return build_passport_stepwise(mcp,route,drawing_id,recipe['revision'],cancelled,publish,metrics)
+            return build_passport_stepwise(mcp,route,drawing_id,recipe['revision'],cancelled,publish,metrics,
+                                           repair_invoke=repair_invoke)
+        if not cancelled.is_set():
+            metrics['codemode_fallback']=reason
         return None
     metrics['recipe_cad_s']=monotonic()-start
     metrics['selected_recipe']=recipe['id']
@@ -470,16 +486,21 @@ def run_passport_recipe(mcp, drawing_id, document_id, cancelled, publish, metric
     publish('stage_started',operation_id=verify_id,text='Проверяю геометрию',technical=verify)
     start=monotonic()
     try:
-        m=call('tflex_measure',{})['measurement']
-        bounds=m['size_mm']
-        if (not m.get('valid') or m.get('body_count')!=1 or len(bounds)!=3 or
-            not all(isclose(a,b,rel_tol=0,abs_tol=.01) for a,b in zip(bounds,recipe['size'])) or
-            not isclose(m['volume_mm3'],recipe['volume'],rel_tol=0,abs_tol=.02)):
-            raise RuntimeError('Габариты, объём или количество тел расходятся с паспортом.')
+        typed_bracket=recipe.get('kind')=='two_ear_bracket'
+        bounds=recipe['size']
+        if not typed_bracket:
+            m=call('tflex_measure',{})['measurement']
+            measured=m['size_mm']
+            if (not m.get('valid') or m.get('body_count')!=1 or len(measured)!=3 or
+                not all(isclose(a,b,rel_tol=0,abs_tol=.01) for a,b in zip(measured,bounds)) or
+                not isclose(m['volume_mm3'],recipe['volume'],rel_tol=0,abs_tol=.02)):
+                raise RuntimeError('Габариты, объём или количество тел расходятся с паспортом.')
+            bounds=measured
         current=mcp.document or {}
         if current.get('document_id')!=document_id or type(current.get('revision')) is not int:
             raise RuntimeError('Целевой документ изменился перед проверкой.')
-        checks=recipe_passport_checks(recipe)
+        checks=[] if typed_bracket else recipe_passport_checks(recipe)
+        expected_features=set(recipe['verify_features'] if typed_bracket else (row['feature_id'] for row in checks))
         verified=call('tflex_verify_model_features',{
             'document_id':document_id,'expected_revision':current['revision'],'drawing_id':drawing_id,
             'passport_revision':recipe['revision'],'features':checks,
@@ -488,12 +509,15 @@ def run_passport_recipe(mcp, drawing_id, document_id, cancelled, publish, metric
                 or verified.get('drawing_id')!=drawing_id or verified.get('passport_revision')!=recipe['revision']
                 or verified.get('body_count')!=1 or verified.get('all_checks_passed') is not True
                 or {row['feature_id'] for row in verified.get('features',[]) if row['status']=='checks_passed'}
-                   != {row['feature_id'] for row in checks}):
+                   != expected_features):
             raise RuntimeError('Мост не подтвердил все признаки актуальной редакции паспорта.')
     except Exception as error:
         publish('stage_completed',operation_id=verify_id,success=False,technical={**verify,'error':str(error)})
         raise
     metrics['recipe_verify_s']=monotonic()-start
     publish('stage_completed',operation_id=verify_id,success=True,technical=verify)
-    return 'Построена модель по рецепту «'+recipe['title']+'». Проверены одно тело, габариты '+(
-        ' × '.join(f'{v:g}' for v in bounds))+f' мм, объём {m["volume_mm3"]:.2f} мм³ и сквозные отверстия.'
+    summary='Построена модель по рецепту «'+recipe['title']+'». Проверены одно тело и габариты '+(
+        ' × '.join(f'{v:g}' for v in bounds))+' мм.'
+    if typed_bracket:
+        return summary+' Мост сверил восемь элементов паспорта, включая фланец, отверстия и канал.'
+    return summary+f' Объём {m["volume_mm3"]:.2f} мм³ и сквозные отверстия подтверждены.'

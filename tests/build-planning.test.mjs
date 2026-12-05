@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {findBuildRoutes} from '../mcp/build-routes.mjs';
-import {checkBuildPlan,nextBuildStep} from '../mcp/build-plan.mjs';
+import {checkBuildPlan,nextBuildStep,restorePassportBuildPlan} from '../mcp/build-plan.mjs';
 import {findRecipeStages} from '../mcp/recipe-guides.mjs';
 import {McpClient} from './mcp-client.mjs';
 
@@ -57,7 +57,7 @@ test('MCP exposes read-only route search and preserves engineering modes and sta
   t.after(()=>c.close());
   await c.initialize();
   const listed=await c.request('tools/list');
-  for(const name of ['tflex_find_build_routes','tflex_check_build_plan']){
+  for(const name of ['tflex_find_build_routes','tflex_check_build_plan','tflex_prepare_passport_build_plan']){
     assert.equal(listed.tools.find(tool=>tool.name===name)?.annotations.readOnlyHint,true);
   }
   const stages=[
@@ -239,4 +239,31 @@ test('plan preflight keeps deferred topology and validates scoped measurements s
     checks:[{after:'blank',scope:'face',expected:{volume_mm3:1},selector:{kind:'face',target:{$step:'blank'},bounds}}],
   }),dependencies()),/selector|volume/i);
   await assert.rejects(checkBuildPlan(request([fillet,blank]),dependencies()),/earlier step/);
+});
+
+
+test('passport plan replay requires the exact original receipts and the live CAD revision',async()=>{
+  const baseline={status:'succeeded',instance_id:'cad',document:{document_id:'pinned',revision:4},
+    operations:[],profiles:[],nodes:[],planes:[{type:'StandardWorkplane'}],paths:[],sketches:[],lcss:[]};
+  const follow={...blind,args:{...blind.args,target_ref:{$step:'blank'}}};
+  const steps=[blank,follow];
+  const {first_call}=await checkBuildPlan(request(steps),dependencies(baseline));
+  const fresh=reference('operation',17,{revision:5});
+  const after={...baseline,document:{document_id:'pinned',revision:5},operations:[{ref:fresh}]};
+  const receipt={id:blank.id,operation_id:'earlier',status:'succeeded',instance_id:'cad',
+    request_hash:JSON.stringify(first_call),context:after,created_ref:fresh,
+    rollback_before:{healthy:true,revision_read_start:4,revision_read_end:4,facts:{context:baseline}}};
+  const deps={...dependencies(after),requestHash:JSON.stringify};
+  const resumed=request(steps,{expected_revision:5});
+  const plan=await restorePassportBuildPlan(resumed,[receipt],deps);
+  assert.equal(plan.completed[0].operation_id,'earlier');
+  assert.equal(plan.current.id,'hole');
+  assert.deepEqual(plan.current.args.target_ref,fresh);
+  await assert.rejects(restorePassportBuildPlan(resumed,[{...receipt,instance_id:'another-process'}],deps),
+    /PASSPORT_PLAN_JOURNAL_INSTANCE_MISMATCH/);
+  await assert.rejects(restorePassportBuildPlan(resumed,[{...receipt,request_hash:'wrong'}],deps),
+    /BUILD_PLAN_STEP_RECEIPT_NOT_CONFIRMED/);
+  const changed={...after,document:{...after.document,revision:6}};
+  await assert.rejects(restorePassportBuildPlan(resumed,[receipt],{...deps,...dependencies(changed)}),
+    /BUILD_PLAN_DOCUMENT_OR_REVISION_MISMATCH/);
 });

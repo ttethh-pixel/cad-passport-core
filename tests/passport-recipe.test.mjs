@@ -4,9 +4,9 @@ import {mkdir, mkdtemp, readFile, writeFile, unlink, rm} from 'node:fs/promises'
 import {createHash} from 'node:crypto';
 import os from 'node:os';
 import path from 'node:path';
-import {passportRecipes} from '../mcp/passport-recipe-definitions.mjs';
+import {passportRecipes,projectBracketSteps} from '../mcp/passport-recipe-definitions.mjs';
 import {matchPassportRecipe} from '../mcp/passport-recipe.mjs';
-import {listWorkflows, saveWorkflowCandidate} from '../mcp/workflows.mjs';
+import {compileBuildPlan, listWorkflows, previewWorkflowCandidate, saveWorkflowCandidate} from '../mcp/workflows.mjs';
 import {listCandidates, promoteCandidate} from '../mcp/recipes.mjs';
 
 const observed=(value,unit)=>({value,unit,status:'confirmed',source_box:[10,10,20,20]});
@@ -53,8 +53,29 @@ test('an audited bracket passport produces only an experimental parametric plan'
     assert.equal(result.candidate.drawing_id,'unit-passport');
     assert.equal(result.candidate.revision,2);
     assert.equal(result.candidate.steps.length,29);
+    assert.throws(()=>compileBuildPlan({steps:result.candidate.steps}),/1\.\.20 steps/);
+    const checked=compileBuildPlan({steps:result.candidate.steps},{passportPlan:true});
+    assert.deepEqual(checked.steps,result.candidate.steps);
     assert.deepEqual(result.candidate.size_mm,bounds);
     assert.deepEqual(result.candidate.channel_check.max_mm,[axis-10,8,22]);
+  }
+});
+
+test('one bracket workflow previews both geometries, while the candidate stays unavailable for execution',async t=>{
+  const root=await mkdtemp(path.join(os.tmpdir(),'tflex-bracket-workflow-'));
+  t.after(()=>rm(root,{recursive:true,force:true,maxRetries:3,retryDelay:50}));
+  const definition=passportRecipes.bracket;
+  const saved=await saveWorkflowCandidate(definition,root);
+  assert.equal(saved.source_sha256,definition.source_sha256);
+  for(const axis of [70,75]){
+    const result=await matchPassportRecipe(bracketRecord(axis),root);
+    assert.equal(result.match,null);
+    assert.equal(result.candidate.recipe_name,definition.name);
+    const {args}=projectBracketSteps(result.candidate);
+    const preview=await previewWorkflowCandidate(definition.name,args,root);
+    assert.equal(preview.direct_run_allowed,false);
+    // JSON normalizes negative zero in the source and in parameter transport.
+    assert.deepEqual(preview.steps,JSON.parse(JSON.stringify(result.candidate.steps)));
   }
 });
 

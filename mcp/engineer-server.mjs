@@ -31,7 +31,7 @@ import { saveCandidate, listCandidates } from './recipes.mjs';
 import {findRecipeGuides,findRecipeStages,describeRecipeGuide} from './recipe-guides.mjs';
 import {buildRouteFeatures,findBuildRoutes} from './build-routes.mjs';
 import {modelVerificationTool,verifyModelFeatures} from './model-verification.mjs';
-import {checkBuildPlan,nextBuildStep} from './build-plan.mjs';
+import {checkBuildPlan,emptyPassportConstruction,nextBuildStep,restorePassportBuildPlan} from './build-plan.mjs';
 import {analyzeDrawing, drawingFragment, reviewDrawing} from './drawing-review.mjs';
 import {DrawingPassports} from './drawing-passport.mjs';
 import {matchPassportRecipe} from './passport-recipe.mjs';
@@ -198,6 +198,10 @@ const tools=[
     }},
     inputSchema:{type:'object'},args:{type:'object'},checks:{type:'array',maxItems:40,items:{type:'object'}}
   },['document_id','expected_revision','steps']),
+  tool('tflex_prepare_passport_build_plan','Подготовить отдельные операции кронштейна по актуальному паспорту и пустой закреплённой детали. Модель изменяется только явными вызовами tflex_run.',{
+    drawing_id:text,passport_revision:{type:'integer',minimum:1},document_id:text,expected_revision:{type:'integer',minimum:0},
+    completed_operations:{type:'array',items:text,minItems:1,maxItems:32},
+  },['drawing_id','passport_revision','document_id','expected_revision']),
   tool('tflex_next_build_step','Подготовить следующий шаг проверенного плана без изменения CAD. Передайте ID плана и UUID предыдущей операции. MCP проверит её исход и свежие ссылки.',{
     plan_id:text,operation_id:text,
   },['plan_id','operation_id']),
@@ -1318,8 +1322,8 @@ async function call(name,a={}){
     listThreads:()=>post({action:'inspect_model_threads'}),
     readPassport:id=>drawingPassports.get(id),
   });
-  if(name==='tflex_check_build_plan'||name==='tflex_next_build_step'){
-    const service=mutationQueue.then(()=>{
+  if(['tflex_check_build_plan','tflex_prepare_passport_build_plan','tflex_next_build_step'].includes(name)){
+    const service=mutationQueue.then(async()=>{
       const dependencies={
         requiresUnavailableMassProperties,
         readContext:()=>post({action:'context'}),
@@ -1330,19 +1334,54 @@ async function call(name,a={}){
           return result[key];
         },
       };
-      if(name==='tflex_check_build_plan')return checkBuildPlan(a,{
-        ...dependencies,register:({firstCall,...definition})=>{
-          const id=randomUUID();
-          if(buildPlans.size>=16)buildPlans.delete(buildPlans.keys().next().value);
-          buildPlans.set(id,{...definition,current:firstCall,completed:[],refs:new Map()});
-          return id;
-        },
-      });
+      const keepPlan=plan=>{
+        const id=randomUUID();
+        if(buildPlans.size>=16)buildPlans.delete(buildPlans.keys().next().value);
+        buildPlans.set(id,plan);
+        return id;
+      };
+      const register=({firstCall,...definition},passport)=>
+        keepPlan({...definition,passport,current:firstCall,completed:[],refs:new Map()});
+      if(name==='tflex_check_build_plan')return checkBuildPlan(a,{...dependencies,register});
+      if(name==='tflex_prepare_passport_build_plan'){
+        if(unknown.size)throw Error('OUTCOME_UNKNOWN: reconcile before preparing the passport plan');
+        const record=await drawingPassports.get(a.drawing_id);
+        if(record.revision!==a.passport_revision)throw Error('PASSPORT_REVISION_MISMATCH');
+        const {candidate}=await matchPassportRecipe(record,undefined,workflowEnvironment(),{stepwiseOnly:true});
+        if(candidate?.kind!=='two_ear_bracket')throw Error('PASSPORT_STEPWISE_PLAN_UNAVAILABLE');
+        const passport={drawing_id:a.drawing_id,revision:a.passport_revision};
+        const request={document_id:a.document_id,expected_revision:a.expected_revision,steps:candidate.steps};
+        if(a.completed_operations!==undefined){
+          const ids=a.completed_operations;
+          if(!Array.isArray(ids)||!ids.length||ids.length>candidate.steps.length||
+             new Set(ids).size!==ids.length||ids.some(id=>typeof id!=='string'||!uuid.test(id)))
+            throw Error('PASSPORT_PLAN_JOURNAL_UUIDS_REQUIRED');
+          const plan=await restorePassportBuildPlan(request,ids.map(id=>records.get(id)),{...dependencies,requestHash});
+          if((await drawingPassports.get(a.drawing_id)).revision!==a.passport_revision)
+            throw Error('PASSPORT_REVISION_MISMATCH');
+          const plan_id=keepPlan({...plan,passport});
+          return {...plan.last.result,plan_id,passport_plan:true,direct_run_allowed:false,
+            restored_from_journal:true,first_call:plan.current};
+        }
+        return checkBuildPlan(request,{
+          ...dependencies,passportPlan:true,
+          readContext:async()=>{
+            const context=await dependencies.readContext();
+            if(!emptyPassportConstruction(context))
+              throw Error('PASSPORT_STEPWISE_PLAN_REQUIRES_EMPTY_DOCUMENT');
+            return context;
+          },
+          register:definition=>register(definition,passport),
+        });
+      }
       const plan=buildPlans.get(a.plan_id);
       if(!plan)throw Error('BUILD_PLAN_SESSION_NOT_FOUND');
+      if(plan.passport&&(await drawingPassports.get(plan.passport.drawing_id)).revision!==plan.passport.revision)
+        throw Error('PASSPORT_REVISION_MISMATCH');
       if(unknown.size)throw Error('OUTCOME_UNKNOWN: reconcile before continuing the build plan');
       if(!uuid.test(a.operation_id||''))throw Error('operation_id must be UUID v4');
-      return nextBuildStep(plan,records.get(a.operation_id),{...dependencies,requestHash});
+      const next=await nextBuildStep(plan,records.get(a.operation_id),{...dependencies,requestHash});
+      return plan.passport?{...next,passport_plan:true}:next;
     });
     mutationQueue=service.catch(()=>{});
     return service;

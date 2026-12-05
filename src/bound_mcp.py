@@ -16,6 +16,21 @@ from queue import Empty
 from replay_model import ModelReplayScopeError
 
 
+def passport_step_write_error(plan,name,args):
+    if not plan or name not in ('tflex_run','tflex_codemode_execute',CODEMODE_DRAWING,'tflex_execute_checked_plan'):
+        return None
+    current=plan.get('current')
+    if name=='tflex_run':
+        if current and {key:value for key,value in args.items() if key!='operation_id'}==current:
+            return None
+        if not current and args.get('id') in ('save_document','save_test_document_copy'):
+            return None
+    if current:
+        return ('Вызов не выполнен. Передай текущий шаг плана как tflex_run с новым UUID: '
+                +json.dumps(current,ensure_ascii=False,separators=(',',':')))
+    return 'Строительные шаги уже подтверждены. Проверь геометрию по паспорту перед сохранением.'
+
+
 def codex_mcp_config():
     home = Path(os.environ.get('CODEX_HOME', str(Path.home()/'.codex')))
     path = home/'config.toml'
@@ -498,7 +513,8 @@ class BoundMcp:
                 message='Для проверки листа используйте tflex_preview_drawing. Экспорт PDF выполняется по запросу пользователя.'
                 return {'isError':True,'content':[{'type':'text','text':message}],
                         'structuredContent':{'status':'failed','error':{'code':'PDF_OUTPUT_NOT_REQUESTED','message':message}}}
-            message=self.phase_error(name,args)
+            passport_plan=self.task_metrics.get('passport_stepwise_plan') if self.task_metrics else None
+            message=passport_step_write_error(passport_plan,name,args) or self.phase_error(name,args)
             if message:
                 return {'isError':True,'content':[{'type':'text','text':message}],
                         'structuredContent':{'status':'deferred','error':{'code':'TASK_PHASE','message':message}}}
@@ -539,6 +555,8 @@ class BoundMcp:
                         self.confirm_document is None or not self.confirm_document(question,args)):
                     raise ValueError('Смена документа не подтверждена. Продолжайте работу в закреплённой модели.')
             if name in ('tflex_run',CODEMODE_DRAWING):
+                if name=='tflex_run' and passport_plan and passport_plan.get('current') and args.get('operation_id'):
+                    passport_plan['attempted']=dict(args)
                 with self.operation_guard:self.active_operation_id=args.get('operation_id')
                 if self.task_metrics is not None and args.get('id') not in (
                         'create_document','open_document','save_document','close_test_document','activate_test_document'):
@@ -557,6 +575,11 @@ class BoundMcp:
                     with self.operation_guard:self.active_operation_id=None
             try:
                 data=payload(result)
+                if (passport_plan and name=='tflex_next_build_step' and args.get('plan_id')==passport_plan['plan_id']
+                        and args.get('operation_id')==(passport_plan.get('attempted') or {}).get('operation_id')
+                        and not result.get('isError') and data.get('status')=='succeeded' and data.get('passport_plan') is True):
+                    passport_plan['current']=data.get('next_call')
+                    passport_plan['completed_operations']=[step['operation_id'] for step in data.get('completed',[])]
                 if scope is not None and name=='tflex_list_documents' and data.get('status')=='succeeded':
                     data={'status':'succeeded','documents':scope.visible_documents(data.get('documents',[]))}
                     result={'structuredContent':data,

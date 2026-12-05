@@ -11,11 +11,14 @@ const passportModules=new Set([
   'catalog.mjs','engineer-server.mjs','workflows.mjs','workflow-refs.mjs',
   'passport-recipe-definitions.mjs','passport-recipe.mjs'
 ]);
+export const bracketPassportModules=Object.freeze([...passportModules,'bracket-passport.mjs','bracket-plan.mjs',
+  'passport-geometry.mjs','model-verification.mjs']);
+const bracketModules=new Set(bracketPassportModules);
 const moduleDirectory=path.dirname(fileURLToPath(import.meta.url));
 const releasedPlate='plate_two_bores_blind_pocket';
 const releasedPlateSource='c9cdc4d4abfd3444f3667a81143de6f0756597f7b567f0b581aa664ab738187a';
 const releasedPlateDependencies='3a3ecc3e59efddf91226f774d9b4f7c3c40b16bc4a02cc92ce5fcb2c7cef0497';
-const startupModuleHashes=new Map([...passportModules].map(name=>{
+const startupModuleHashes=new Map([...bracketModules].map(name=>{
   try{return [name,createHash('sha256').update(readFileSync(path.join(moduleDirectory,name))).digest('hex')];}
   catch{return [name,null];}
 }));
@@ -31,7 +34,8 @@ async function dependenciesMatch(dependencies=[]) {
 // Resolve only known passport roles, leaving the reviewed manifest intact.
 async function passportDependencyIssue(meta,runtime) {
   const dependencies=meta.dependencies;
-  if(!Array.isArray(dependencies)||dependencies.length!==passportModules.size+1||
+  const modules=meta.name===passportRecipes.bracket.name?bracketModules:passportModules;
+  if(!Array.isArray(dependencies)||dependencies.length!==modules.size+1||
      sha(JSON.stringify(dependencies))!==meta.dependency_digest)return {code:'dependency_manifest_changed'};
   const seen=new Set();
   let bridge=false,originalModuleDirectory;
@@ -40,7 +44,7 @@ async function passportDependencyIssue(meta,runtime) {
       return {code:'dependency_manifest_changed'};
     const directory=path.dirname(dep.path),name=path.basename(dep.path);
     let actualPath,role;
-    if(passportModules.has(name)&&path.basename(directory)==='mcp'){
+    if(modules.has(name)&&path.basename(directory)==='mcp'){
       if(seen.has(name)||(originalModuleDirectory&&directory!==originalModuleDirectory))
         return {code:'dependency_manifest_changed'};
       if(startupModuleHashes.get(name)!==dep.sha256)return {code:'module_changed',file:name};
@@ -59,7 +63,7 @@ async function passportDependencyIssue(meta,runtime) {
       return {code:'dependency_file_unavailable',file:role};
     }
   }
-  return bridge&&seen.size===passportModules.size?null:{code:'dependency_manifest_changed'};
+  return bridge&&seen.size===modules.size?null:{code:'dependency_manifest_changed'};
 }
 async function recordDependencyIssue(meta,runtime){
   const definition=Object.values(passportRecipes).find(recipe=>recipe.name===meta.name);

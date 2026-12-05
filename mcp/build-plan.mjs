@@ -16,6 +16,10 @@ const metrics = {
 const checkSchema = {...object({after:text,scope:{type:'string',enum:['result_body','model','face','edge']}}),
   required:['after','scope']};
 const refGroups = ['operations','profiles','nodes','planes','paths','sketches','lcss'];
+export function emptyPassportConstruction(context){
+  return refGroups.every(key=>Array.isArray(context?.[key])&&
+    (key==='planes'?context[key].every(plane=>plane.type==='StandardWorkplane'):context[key].length===0));
+}
 const sameRef = (a,b)=>['document_id','revision','kind','id','body_index','face_index','edge_index'].every(key=>a[key]===b[key]);
 const isRef = value=>['document_id','revision','kind','id'].every(key=>Object.hasOwn(value,key));
 
@@ -67,12 +71,12 @@ async function resolveBuildArguments(value,{document,topologyOf,currentRef,stepR
   return Object.fromEntries(entries);
 }
 
-export async function checkBuildPlan(request,{readContext,listTopology,requiresUnavailableMassProperties,register}={}){
+export async function checkBuildPlan(request,{readContext,listTopology,requiresUnavailableMassProperties,register,passportPlan=false}={}){
   const {steps,inputSchema,args,checks=[],document_id,expected_revision}=request;
   if(typeof document_id!=='string'||!document_id.trim()||!Number.isInteger(expected_revision)||expected_revision<0)
     throw Error('document_id and expected_revision are required');
   if(!Array.isArray(checks)||checks.length>40)throw Error('Expected up to 40 scoped checks');
-  const compiled=compileBuildPlan({steps,inputSchema,args},{resolveSelector:selectorRef});
+  const compiled=compileBuildPlan({steps,inputSchema,args},{resolveSelector:selectorRef,passportPlan});
   const stepKinds=new Map(compiled.steps.map(step=>[step.key,describeOperation(step.id).result_kind]));
   const unsupported=compiled.steps.find(step=>requiresUnavailableMassProperties?.(step.id,step.args));
   if(unsupported)throw Error('CAD_API_MASS_PROPERTIES_UNAVAILABLE: '+unsupported.key);
@@ -232,4 +236,42 @@ export async function nextBuildStep(plan,receipt,{readContext,listTopology,reque
     ...(next_call?{}:{execution_finished:true,verification_pending:checks.length===0})};
   plan.last={operation_id:receipt.operation_id,document_id:document.document_id,revision:document.revision,result};
   return result;
+}
+
+
+export async function restorePassportBuildPlan(request,receipts,{readContext,listTopology,requestHash,
+  requiresUnavailableMassProperties}){
+  const {document_id,expected_revision,steps}=request;
+  const first=receipts[0]?.rollback_before;
+  const baseline=first?.facts?.context;
+  if(!receipts.length||receipts.length>steps.length||!first?.healthy||
+     first.revision_read_start!==first.revision_read_end||
+     baseline?.document?.document_id!==document_id||
+     baseline.document.revision!==first.revision_read_end||!emptyPassportConstruction(baseline))
+    throw Error('PASSPORT_PLAN_INITIAL_STATE_UNCONFIRMED');
+
+  let plan;
+  await checkBuildPlan({document_id,expected_revision:baseline.document.revision,steps},{
+    passportPlan:true,readContext:async()=>baseline,listTopology,requiresUnavailableMassProperties,
+    register:({firstCall,...definition})=>{
+      plan={...definition,current:firstCall,completed:[],refs:new Map()};
+    },
+  });
+  for(const [index,receipt] of receipts.entries()){
+    if(receipt?.instance_id!==baseline.instance_id)
+      throw Error('PASSPORT_PLAN_JOURNAL_INSTANCE_MISMATCH');
+    const last=index===receipts.length-1;
+    await nextBuildStep(plan,receipt,{
+      requestHash,
+      readContext:last?async()=>{
+        const live=await readContext();
+        if(live?.instance_id!==baseline.instance_id||live.document?.document_id!==document_id||
+           live.document.revision!==expected_revision)
+          throw Error('BUILD_PLAN_DOCUMENT_OR_REVISION_MISMATCH');
+        return live;
+      }:async()=>receipt.context,
+      listTopology:async()=>{throw Error('PASSPORT_PLAN_HISTORICAL_TOPOLOGY_UNAVAILABLE');},
+    });
+  }
+  return plan;
 }

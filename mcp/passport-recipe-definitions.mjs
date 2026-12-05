@@ -1,4 +1,5 @@
 import {createHash} from 'node:crypto';
+import {planBracket} from './bracket-plan.mjs';
 
 const param=key=>({$param:key});
 const ref=key=>({$step:key});
@@ -35,4 +36,34 @@ const flange=definition('passport_flange_four_holes','Фланцевая вту�
     ])
   ]);
 
-export const passportRecipes={plate,flange};
+// The example fixes the step topology. Its numeric values never enter the published workflow source.
+export const bracketExample={
+  axis_distance:70,overall_height:80,lower_arm_height:30,left_outer_radius:21,arm_width:42,
+  left_bore_diameter:28,left_bore_depth:25,stem_diameter:42,stem_through_bore:22,
+  counterbore_diameter:32,counterbore_depth:23,flange_center_diameter:52,flange_thickness:18,
+  mounting_hole_distance:68,mounting_hole_diameter:10,flange_ear_radius:10,
+  channel_width:16,channel_height:15,channel_floor_height:7,
+};
+
+export function projectBracketSteps(plan){
+  const args={};
+  const parameterize=(value,key)=>{
+    if(typeof value==='number'){
+      args[key]=value;
+      return param(key);
+    }
+    if(Array.isArray(value))return value.map((item,i)=>parameterize(item,key+'_'+i));
+    if(value&&typeof value==='object'&&!Object.hasOwn(value,'$step')){
+      return Object.fromEntries(Object.entries(value).map(([k,item])=>[k,parameterize(item,key+'_'+k)]));
+    }
+    return value;
+  };
+  const steps=plan.steps.map(step=>({...step,args:parameterize(step.args,step.key)}));
+  return {steps,args};
+}
+
+const bracketTemplate=projectBracketSteps(planBracket(bracketExample));
+const bracket=definition('passport_two_ear_bracket','Кронштейн с двухушковым фланцем',
+  Object.keys(bracketTemplate.args),bracketTemplate.steps);
+
+export const passportRecipes={plate,flange,bracket};
