@@ -405,6 +405,19 @@ def provider_retry_delay(error, retry):
     return None
 
 
+
+OPERATION_STATUS_TOOLS = {'tflex_operation_status','tflex_operation_reconcile'}
+_OPERATION_STATUS_REQUEST = re.compile(
+    r'\b(?:tflex_operation_status|tflex_operation_reconcile|uuid)\b'
+    r'|\b(?:статус|исход|результат)\s+(?:(?:предыдущ\w*|последн\w*|прерванн\w*|незаверш[её]нн\w*)\s+)?(?:операци\w*|вызов\w*)\b', re.I,
+)
+_OPERATION_UUID = re.compile(r'\b[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\b',re.I)
+_PREVIOUS_OPERATION_STATUS = re.compile(
+    r'\s*(?:проверь|прочитай|покажи|уточни)\s+(?:статус|исход|результат)\s+'
+    r'(?:последней|предыдущей)\s+операции'
+    r'(?:\.\s*ответь\s+одной\s+фразой)?[.!?]?\s*', re.I,
+)
+
 class ApiAgent:
     def __init__(self, settings, approve, log, mcp=None, emit=None):
         self.settings, self.approve, self.log = settings, approve, log
@@ -413,6 +426,7 @@ class ApiAgent:
         self.mcp = mcp
         self.owns_mcp = mcp is None
         self.needs_resume_context = False
+        self.last_mutation_uuid = None
         target=('\nЦелевой T-FLEX process_id='+settings['tflex_pid']+
             '. Этот экземпляр закреплён программой.') if settings.get('tflex_pid') else ''
         self.compact_tools = use_compact_api_profile(settings)
@@ -600,6 +614,8 @@ class ApiAgent:
             self.emit(event('stage_started',operation_id=operation_id,text=label,technical=technical))
             original_error = None
             try:
+                if mutation and args.get('operation_id'):
+                    self.last_mutation_uuid = args['operation_id']
                 result = self.mcp.call('tools/call',{'name':name,'arguments':args})
             except Exception as error:
                 original_error = error
@@ -1067,6 +1083,41 @@ class ApiAgent:
             raise RuntimeError('Правка применена, но итоговый лист не подтверждён. Проверьте UUID '+identifier+'.')
 
 
+    def read_previous_operation(self, cancelled):
+        from progress import event, tool_failure
+        from recovery import recovery
+
+        identifier = self.last_mutation_uuid
+        if not identifier:
+            return 'В этом чате ещё нет отправленной операции CAD. Можно проверить текущую модель.'
+        if cancelled.is_set():
+            raise RuntimeError('Задание остановлено перед чтением статуса операции.')
+        name = 'tflex_operation_status'
+        args = {'operation_id':identifier}
+        read_id = str(uuid4())
+        technical = {'tool':name,'arguments':args}
+        label = 'Читаю статус операции CAD'
+        read_ok = False
+        self.emit(event('stage_started',operation_id=read_id,text=label,technical=technical))
+        try:
+            result = self.mcp.call('tools/call',{'name':name,'arguments':args})
+            row = result.get('structuredContent') or {}
+            status = row.get('status')
+            if cancelled.is_set():
+                raise RuntimeError('Задание остановлено во время чтения статуса операции.')
+            if status == 'not_found':
+                read_ok = True
+                return f'В журнале текущего T-FLEX нет записи для операции {identifier}.'
+            if row.get('operation_id') != identifier:
+                raise RuntimeError(str(tool_failure(result) or 'Мост не подтвердил запись операции в журнале.'))
+            read_ok = True
+            if status == 'succeeded':
+                return f'T-FLEX подтвердил выполнение операции {identifier}.'
+            _, reason, action = recovery(row.get('error'),status=status,operation_id=identifier)
+            return f'Операция {identifier}. {reason or str(status)} {action}'
+        finally:
+            self.emit(event('stage_completed',operation_id=read_id,text=label,success=read_ok,technical=technical))
+
     def seal_interrupted_tool_exchange(self):
         """Keep historical tool calls paired when a turn exits midway through them."""
         completed = set()
@@ -1102,7 +1153,14 @@ class ApiAgent:
             self.mcp = Mcp(self.settings)
         attachments = {f'attachment:{i}': path.resolve()
                        for i, path in enumerate(images if source_images is None else source_images, 1)}
-        if self.needs_resume_context:
+        requested_uuid = _OPERATION_UUID.search(prompt)
+        previous_uuid = (self.last_mutation_uuid
+                         if self.needs_resume_context or _OPERATION_STATUS_REQUEST.search(prompt) else None)
+        status_requested = bool(requested_uuid or previous_uuid)
+        read_previous = (self.compact_tools and not attachments and not images
+                         and _PREVIOUS_OPERATION_STATUS.fullmatch(prompt)
+                         and any(tool['name']=='tflex_operation_status' for tool in self.mcp.tools))
+        if self.needs_resume_context and not read_previous:
             prompt += ('\\nПредыдущий ход прерван. Если задача продолжает его, сначала сверь текущее '
                        'состояние закреплённого документа, сохранённый паспорт и исход незавершённой '
                        'операции. Продолжай с подтверждённых результатов и актуальной ревизии.')
@@ -1115,6 +1173,12 @@ class ApiAgent:
             parts.append({'type':'image_url','image_url':{'url':'data:'+mime+';base64,'+
                 base64.b64encode(path.read_bytes()).decode()}})
         self.messages.append({'role':'user','content':parts})
+        if read_previous:
+            summary = self.read_previous_operation(cancelled)
+            item_id = 'native-'+str(uuid4())
+            self.messages.append({'role':'assistant','content':summary})
+            self.emit(event('message_completed',item_id=item_id,text=summary))
+            return item_id,summary
         axial_sheet = requested_axial_bushing(prompt) if self.compact_tools and not attachments else None
         if (axial_sheet and self.settings.get('mcp_mode')=='MCP'
                 and AXIAL_SHEET_TOOLS <= {tool['name'] for tool in self.mcp.tools}):
@@ -1503,6 +1567,11 @@ class ApiAgent:
             if verification_only:
                 offered = {name:tool for name,tool in base_tools.items()
                            if tool.get('annotations',{}).get('readOnlyHint') is True}
+            if self.compact_tools and not status_requested:
+                offered = {name:tool for name,tool in offered.items() if name not in OPERATION_STATUS_TOOLS}
+            elif self.compact_tools and previous_uuid and not requested_uuid:
+                history = [{**history[0], 'content':history[0]['content']+
+                            '\nUUID последнего отправленного изменения CAD — '+previous_uuid+'.'}, *history[1:]]
             if bore_verification and bore_verification==confirmed_document({
                     'document':getattr(self.mcp,'document',None)}):
                 history = [{
@@ -1663,6 +1732,16 @@ class ApiAgent:
                         unknown_in_response = True
                         self.messages.append({'role':'tool','tool_call_id':call['id'],'content':detail})
                         continue
+                    if self.compact_tools and name in OPERATION_STATUS_TOOLS and not status_requested:
+                        detail = ('Для этой задачи нет UUID незавершённой операции. '
+                                  'Используй tflex_get_context для документа или tflex_measure для геометрии. '
+                                  'Для следующего изменения выбери штатную команду из tools.')
+                        self.emit(event('model_tool_rejected',tool=name,error=detail))
+                        self.messages.append({'role':'tool','tool_call_id':call['id'],'content':detail})
+                        if retried_unknown_tool:
+                            raise ValueError(detail)
+                        unknown_in_response = True
+                        continue
                     self.emit(event('model_tool_rejected',tool=name,error='Не предложен на текущем этапе'))
                     if not self.compact_tools or retried_unknown_tool:
                         raise ValueError('Недоступный на текущем этапе инструмент '+name)
@@ -1748,7 +1827,7 @@ class ApiAgent:
                         args.update(binding)
                     if args.get('operation_id') in (None,''):
                         args['operation_id'] = str(uuid4())
-                status_read = name in ('tflex_operation_status','tflex_operation_reconcile')
+                status_read = name in OPERATION_STATUS_TOOLS
                 if self.compact_tools and (is_cad_write or status_read) and 'operation_id' not in tool:
                     schema = base_tools[name]['inputSchema'] if name in pinned_writes else tool['inputSchema']
                     issue = operation_argument_issue(args,schema,'Вызов')
@@ -1817,6 +1896,8 @@ class ApiAgent:
                         if image is not None:
                             args = dict(args, image_path=str(image))
                         cad_write_sent |= name in cad_writes
+                        if name in cad_writes and args.get('operation_id'):
+                            self.last_mutation_uuid = args['operation_id']
                         try:
                             result = self.call_chat_tool(name, args, cancelled)
                         except Exception:

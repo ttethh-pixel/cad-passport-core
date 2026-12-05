@@ -405,7 +405,8 @@ class CompactToolsTests(unittest.TestCase):
         self.assertIn('native_mass_properties=false', request['messages'][0]['content'])
         self.assertLess(len(COMPACT_SYSTEM), len(SYSTEM) / 2)
         self.assertEqual([tool['function']['name'] for tool in request['tools']],
-                         [tool['name'] for tool in completion_tools(self.tools, True)])
+                         [tool['name'] for tool in completion_tools(self.tools, True)
+                          if tool['name'] not in {'tflex_operation_status','tflex_operation_reconcile'}])
         mcp.call.assert_called_once_with('tools/call', {'name': function['name'], 'arguments': args})
 
     def test_compact_discovers_native_schema_and_dispatches_through_approval(self):
@@ -433,7 +434,7 @@ class CompactToolsTests(unittest.TestCase):
         self.assertNotIn('tflex_op_create_cylinder', initial_names)
         self.assertIn('tflex_op_boolean', next_schemas)
         self.assertNotIn('tflex_run', next_schemas)
-        self.assertIn('tflex_operation_reconcile', next_schemas)
+        self.assertNotIn('tflex_operation_reconcile', next_schemas)
         guidance = json.loads(second['messages'][-1]['content'])['operations'][0]
         self.assertEqual(guidance['tool_name'], 'tflex_op_create_cylinder')
         self.assertNotIn('inputSchema', guidance)
@@ -892,6 +893,43 @@ class CompactToolsTests(unittest.TestCase):
         self.assertEqual(stable_read_count(history,'tflex_measure',{},doc,'new observation'),1)
         self.assertEqual(stable_read_count(history,'tflex_measure',{},dict(doc,revision=5),'one body'),1)
 
+    def test_compact_guides_an_unanchored_status_call_back_to_document_context(self):
+        schema={'type':'object'}
+        context={'name':'tflex_get_context','inputSchema':schema,'annotations':{'readOnlyHint':True}}
+        status={'name':'tflex_operation_status','inputSchema':schema,'annotations':{'readOnlyHint':True}}
+        mcp=Mock(tools=[context,status],application_id='fixture',mode_instructions='')
+        mcp.call.return_value={'structuredContent':{'status':'succeeded'}}
+        agent=ApiAgent({'url':'https://example.com/v1','model':'Shokin'},Mock(),Mock(),mcp=mcp)
+        def call(name,call_id):
+            return reply({'role':'assistant','tool_calls':[
+                {'id':call_id,'function':{'name':name,'arguments':'{}'}},
+            ]})
+
+        with patch('backend.urllib.request.urlopen',side_effect=[
+            call(status['name'],'bad'),call(context['name'],'read'),
+            reply({'role':'assistant','content':'Контекст прочитан.'}),
+        ]) as provider:
+            agent.run('Прочитай открытую модель.',[],threading.Event())
+
+        second=json.loads(provider.call_args_list[1].args[0].data)
+        self.assertEqual([t['function']['name'] for t in second['tools']],[context['name']])
+        self.assertIn('нет UUID незавершённой операции',second['messages'][-1]['content'])
+        mcp.call.assert_called_once_with('tools/call',{'name':context['name'],'arguments':{}})
+
+    def test_standalone_previous_operation_reads_actual_uuid_without_a_model_request(self):
+        name='tflex_operation_status'
+        operation_id='c683389a-0784-4fb1-a43a-f66cd94d7ff3'
+        mcp=Mock(tools=[{'name':name}],application_id='fixture',mode_instructions='')
+        mcp.call.return_value={'structuredContent':{'status':'succeeded','operation_id':operation_id}}
+        agent=ApiAgent({'url':'https://example.com/v1','model':'Shokin'},Mock(),Mock(),mcp=mcp)
+        agent.request_completion=Mock()
+        agent.last_mutation_uuid=operation_id
+        _,answer=agent.run('Уточни статус предыдущей операции.',[],threading.Event())
+        self.assertIn('подтвердил выполнение',answer)
+        self.assertIn(operation_id,answer)
+        agent.request_completion.assert_not_called()
+        mcp.call.assert_called_once_with('tools/call',{'name':name,'arguments':{'operation_id':operation_id}})
+
     def test_qwen_must_use_a_real_uuid_for_operation_status(self):
         name = 'tflex_operation_status'
         schema = {'type':'object','required':['operation_id'],
@@ -906,12 +944,15 @@ class CompactToolsTests(unittest.TestCase):
                 'name':name,'arguments':json.dumps({'operation_id':operation_id})}}]})
 
         operation_id = 'c683389a-0784-4fb1-a43a-f66cd94d7ff3'
+        agent.last_mutation_uuid=operation_id
         with patch('backend.urllib.request.urlopen', side_effect=[
             status_reply('placeholder','YOUR_OPERATION_ID_HERE'),status_reply('actual',operation_id),
             reply({'role':'assistant','content':'Исход операции прочитан.'}),
         ]) as provider:
-            agent.run('Уточни исход предыдущей операции.',[],threading.Event())
-        correction = json.loads(provider.call_args_list[1].args[0].data)['messages'][-1]
+            agent.run('Уточни исход предыдущей операции и опиши его в контексте модели.',[],threading.Event())
+        messages = json.loads(provider.call_args_list[1].args[0].data)['messages']
+        self.assertIn(operation_id,messages[0]['content'])
+        correction = messages[-1]
         self.assertEqual(correction['tool_call_id'],'placeholder')
         self.assertIn('UUID v4',correction['content'])
         mcp.call.assert_called_once_with('tools/call',{'name':name,'arguments':{'operation_id':operation_id}})
