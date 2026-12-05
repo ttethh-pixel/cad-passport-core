@@ -49,7 +49,7 @@ from edge_finish import (TOOLS as EDGE_FINISH_TOOLS, edge_finish_starter, finish
 from second_drawing_section import TOOLS as SECOND_SECTION_TOOLS, add_second_section, requests_second_section
 from drawing_view_edit import TOOLS as DRAWING_VIEW_EDIT_TOOLS, edit_drawing_views, parse_view_edit
 from structured_build_plan import (TOOLS as STRUCTURED_PLAN_TOOLS, explicit_parameters,
-                                   plan_schema, plan_steps, planned_operations)
+                                   plan_schema, plan_steps, planned_operations, schema_arguments)
 from plate_edit import MOVE_TOOLS, edit_plate_pocket_and_bore, move_datum_plate_bore, parse_datum_bore_move
 from plate_build import (PLATE_RETRY, PLATE_SYSTEM, PLATE_TOOL, corner_plate_plan, execute_plate, matches_plate_arguments,
                          execute_rectangular_cut_plate, parse_plate_prompt, parse_rectangular_cut_plate, plate_tool_definition)
@@ -506,6 +506,19 @@ class ApiAgent:
         self.emit(event('model_choice',item_id=item_id,text=message.get('content'),tool_calls=calls))
         return item_id,message
 
+    def request_schema_completion(self, messages, schema, description, cancelled):
+        function_name = schema['name'] if is_flash_next(self.settings['model']) else None
+        if not function_name:
+            item_id,message = self.request_completion(messages, [], cancelled, response_schema=schema)
+        else:
+            tools = [{'type':'function','function':{
+                'name':function_name,'description':description,'parameters':schema['schema'],
+            }}]
+            system = {**messages[0], 'content':messages[0]['content']+
+                      ' Передай результат одним вызовом из tools. Не выводи JSON в тексте.'}
+            item_id,message = self.request_completion([system,*messages[1:]], tools, cancelled)
+        return item_id,message,function_name
+
     @staticmethod
     def recover_build_step(invoke, command, cancelled, *, match_request=False):
         operation_id = command['operation_id']
@@ -777,20 +790,9 @@ class ApiAgent:
                 'размеры, ребро или угол. Если не хватает данных или нужны дополнительные операции, '
                 'укажи complete=false.'
             )
-            function_name = None
-            tools = []
-            if is_flash_next(self.settings['model']):
-                function_name = schema['name']
-                tools = [{'type':'function','function':{
-                    'name':function_name,'description':'Передать два шага на проверку T-FLEX.',
-                    'parameters':schema['schema'],
-                }}]
-                system += ' Передай план одним вызовом из tools. Не выводи JSON в тексте.'
-            else:
-                system += ' Не выводи текст и не вызывай инструменты.'
-            item_id, message = self.request_completion(
+            item_id, message, function_name = self.request_schema_completion(
                 [{'role':'system','content':system},{'role':'user','content':prompt}],
-                tools, cancelled, response_schema=None if function_name else schema,
+                schema, 'Передать два шага на проверку T-FLEX.', cancelled,
             )
             self.emit(event('message_superseded', item_id=item_id))
             steps = plan_steps(message, operations, explicit, function_name=function_name)
@@ -910,22 +912,22 @@ class ApiAgent:
             'type': 'object', 'properties': properties,
             'required': list(properties), 'additionalProperties': False}}
         fields = json.dumps(SUPPORT_FIELDS, ensure_ascii=False)
-        system = 'Перепиши явно указанные размеры опоры в JSON. Поля: '+fields
+        system = 'Передай явно указанные размеры опоры по предложенной схеме. Поля: '+fields
         # The parser already checked that the cutouts lie on both end faces.
         model_prompt = re.sub(r'X=\s*[−-][\d.,]+\s+и\s+\+[\d.,]+\s+(?=прямоугольный сквозной вырез)',
                               '', prompt)
         messages = [{'role': 'system', 'content': system}, {'role': 'user', 'content': model_prompt}]
         for _ in range(2):
             try:
-                item_id, message = self.request_completion(messages, [], cancelled, response_schema=schema)
+                item_id, message, function_name = self.request_schema_completion(
+                    messages, schema, 'Подтвердить размеры опоры из паспорта.', cancelled,
+                )
             except urllib.error.HTTPError as error:
                 if error.code not in (400, 422):
                     raise
                 return None
-            try:
-                decoded = json.loads(message.get('content') or '')
-            except (TypeError, ValueError):
-                decoded = None
+            decoded = schema_arguments(message,function_name)
+            self.emit(event('message_superseded',item_id=item_id))
             # JSON booleans compare equal to some numbers in Python.
             if (isinstance(decoded, dict) and decoded.keys() == geometry.keys()
                     and all((type(value) in (int, float) if not isinstance(geometry[key], list)
@@ -934,7 +936,7 @@ class ApiAgent:
                 break
             messages.append({'role': 'user', 'content': 'Сверь все числа с паспортом. Нужна глубина выреза внутрь, без координат X торцов.'})
         else:
-            raise RuntimeError('Локальная модель не подтвердила номиналы паспорта. Геометрия не изменена.')
+            raise RuntimeError('Модель не подтвердила номиналы паспорта. Геометрия не изменена.')
 
         if cancelled.is_set() or self.mcp.document != document:
             raise RuntimeError('Сеанс или ревизия пустой детали изменились. Построение не начато.')

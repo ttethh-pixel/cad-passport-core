@@ -99,16 +99,21 @@ def plan_schema(operations, catalogue, explicit=None):
     })}
 
 
-def plan_steps(message, operations, explicit=None, *, function_name=None):
+def schema_arguments(message, function_name=None):
     try:
         if function_name:
             calls = message.get('tool_calls') or []
             if len(calls)!=1 or calls[0]['function']['name']!=function_name:
                 return
-            raw = calls[0]['function']['arguments']
-        else:
-            raw = message.get('content') or ''
-        plan = json.loads(raw)
+            return json.loads(calls[0]['function']['arguments'])
+        return json.loads(message.get('content') or '')
+    except (KeyError, TypeError, ValueError):
+        return
+
+
+def plan_steps(message, operations, explicit=None, *, function_name=None):
+    try:
+        plan = schema_arguments(message,function_name)
         base, edge = plan['base'], plan['edge']
         refs = edge['edge_refs']
         if (set(plan) != {'complete', 'base', 'edge'} or plan['complete'] is not True

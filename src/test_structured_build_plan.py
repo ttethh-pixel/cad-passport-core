@@ -83,6 +83,7 @@ class StructuredBuildPlanTests(unittest.TestCase):
     def test_native_completion_does_not_prove_the_edge_was_modified(self):
         base, edge = explicit_parameters(self.prompt, 'fillet_edges')
         agent = Mock(settings=self.settings, messages=[])
+        agent.request_schema_completion.side_effect = lambda *args: ApiAgent.request_schema_completion(agent,*args)
         snapshot = {'document': {'document_id':'part','revision':0}, 'operations': []}
         target = {'kind':'operation','id':12,'document_id':'part','revision':2}
         schema = {'type':'number'}
