@@ -1558,6 +1558,9 @@ class ApiAgent:
                       'description':tool.get('description',''),'parameters':tool['inputSchema']}}
                      for tool in offered.values()]
             item_id,message = self.request_completion(history,tools,cancelled)
+            if cancelled.is_set():
+                self.emit(event('message_superseded',item_id=item_id))
+                raise RuntimeError('Задание остановлено до обработки ответа модели.')
             calls = message.get('tool_calls') or []
             call_ids = [call.get('id') for call in calls]
             if any(not isinstance(identifier, str) or not identifier for identifier in call_ids):
@@ -1781,7 +1784,7 @@ class ApiAgent:
                 build_write = name in cad_writes and Task.tool_phase({'tool':name,'arguments':args})=='build'
                 allowed = not cancelled.is_set() and (readonly or name==PASSPORT_SAVE or
                     not self.settings.get('confirm_mutations',False) or self.approve(name,args))
-                if allowed:
+                if allowed and not cancelled.is_set():
                     self.log('Инструмент',name)
                     label=self.mcp.stage_label(name,args) if hasattr(self.mcp,'stage_label') else stage_label(name,args)
                     deferred=hasattr(self.mcp,'phase_error') and isinstance(self.mcp.phase_error(name,args),str)
@@ -1886,10 +1889,17 @@ class ApiAgent:
                     pictures = [] if self.settings.get('drawing_text_only') else [
                         b for b in result.get('content',[]) if b.get('type')=='image']
                 else:
-                    text, pictures = 'Пользователь отменил вызов. Не повторять.', []
-                    build_declined |= build_write and not cancelled.is_set()
+                    allowed = False
+                    stopped = cancelled.is_set()
+                    text = ('Задание остановлено до отправки операции в T-FLEX.' if stopped
+                            else 'Пользователь отменил вызов. Не повторять.')
+                    pictures = []
+                    build_declined |= build_write and not stopped
                     mutation_blocked = True
                     self.emit(event('model_tool_rejected',tool=name,arguments=args,error=text))
+                    if stopped:
+                        self.messages.append({'role':'tool','tool_call_id':call['id'],'content':text})
+                        raise RuntimeError(text)
                 if (allowed and ok and focused_bore_request and name=='tflex_run'
                         and args.get('id')=='hole'):
                     receipt = {key:structured[key] for key in ('status','operation_id','created_ref','document_after')

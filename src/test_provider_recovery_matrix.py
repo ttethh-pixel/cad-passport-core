@@ -88,6 +88,35 @@ class ProviderRecoveryMatrix(unittest.TestCase):
         self.assertEqual([call.args[1]['name'] for call in self.bridge.call.call_args_list],
                          ['tflex_run','tflex_measure','tflex_get_context'])
 
+    def test_stop_during_approval_discards_the_write_and_preserves_earlier_receipt(self):
+        self.agent.settings['confirm_mutations'] = True
+        def stop_during_approval(*_):
+            self.cancelled.is_set.return_value = True
+            return True
+        self.agent.approve.side_effect = stop_during_approval
+        with patch('backend.urllib.request.urlopen',side_effect=[
+            tool_reply(1,*READ_CONTEXT), tool_reply(2,*BLOCK),
+        ]) as provider:
+            with self.assertRaisesRegex(RuntimeError,'остановлено до отправки'):
+                self.agent.run('Построй блок',[],self.cancelled)
+        self.assertEqual(provider.call_count,2)
+        self.bridge.call.assert_called_once_with('tools/call',{'name':READ_CONTEXT[0],'arguments':{}})
+        receipts = {m['tool_call_id']:m['content'] for m in self.agent.messages if m['role']=='tool'}
+        self.assertEqual(json.loads(receipts['call-1'])['status'],'succeeded')
+        self.assertIn('остановлено до отправки',receipts['call-2'])
+        self.assertTrue(self.agent.needs_resume_context)
+
+    def test_stop_during_provider_reply_does_not_add_late_tool_calls_to_history(self):
+        def reply_after_stop(*_, **__):
+            self.cancelled.is_set.return_value = True
+            return tool_reply(1,*BLOCK)
+        with patch('backend.urllib.request.urlopen',side_effect=reply_after_stop):
+            with self.assertRaisesRegex(RuntimeError,'остановлено до обработки'):
+                self.agent.run('Построй блок',[],self.cancelled)
+        self.bridge.call.assert_not_called()
+        self.assertFalse(any(m.get('tool_calls') for m in self.agent.messages))
+        self.assertTrue(any(e['type']=='message_superseded' for e in self.events))
+
     def test_finished_stream_with_a_truncated_second_call_retries_before_any_dispatch(self):
         first = {'index':0,'id':'would-build','function':{
             'name':'tflex_run','arguments':json.dumps(BLOCK[1])}}
