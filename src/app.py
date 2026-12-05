@@ -25,6 +25,7 @@ from drawing_input import ASSUMPTION_GUIDANCE, permits_assumptions, prepare_draw
 from passport_recipe import (PASSPORT_GUIDANCE, construction_passport_blockers, run_passport_recipe,
                              save_checked_passport_update, save_confirmed_plate_clarification)
 from annotated_plate import annotated_plate_update
+from side_blind_bore import SELECTED_BORE_TOOLS, drill_selected_center_bore, selected_center_bore
 from progress import Task, asks_for_document, clarification, event, stage_label, safe, tool_failure
 from chat_ui import (PALETTES, AttachmentPreview, RoundButton, Card, Transcript,
                      apply_theme, layout_attachments, with_hint)
@@ -1391,6 +1392,15 @@ class App(tk.Tk):
         selected_context=App.selection_prompt(task.selection,getattr(self.mcp,'document',None))
         plate_prompt='' if selected_context and task.prefers_selection() else task.prompt
         if selected_context and task.prefers_selection() and not attachments and not self.mcp.passport_only:
+            bore=selected_center_bore(task.prompt,task.selection)
+            if bore and getattr(self.mcp,'selected_face_bore_supported',False) is True and SELECTED_BORE_TOOLS <= {
+                    tool['name'] for tool in self.mcp.tools}:
+                agent=ApiAgent(dict(self.settings),self.approve,self.log,mcp=self.mcp,emit=self.emit)
+                summary=drill_selected_center_bore(bore,self.mcp.document,
+                                                  agent.build_invoker(self.cancelled,'selected_face_bore'))
+                if summary:
+                    publish('message_completed',item_id='selected-face-bore',text=summary)
+                    return
             selected=selected_edge_finish(task.prompt,task.selection)
             if selected and EDGE_FINISH_TOOLS <= {tool['name'] for tool in self.mcp.tools}:
                 spec,reference=selected

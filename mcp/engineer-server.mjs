@@ -360,6 +360,7 @@ async function connect(pid){
     connection.parametricPlateCandidate=result.parametric_plate_candidate===true;
     connection.testEditLinearBoreArrayCandidate=result.test_edit_linear_bore_array_candidate===true;
     connection.drillSideBlindBoreCandidate=result.drill_side_blind_bore_candidate===true;
+    connection.selectedFaceBore=result.selected_face_bore===true;
     connection.bridgeLoadedPath=result.versions?.bridge_loaded_path;
     connection.bridgeSha256=result.versions?.bridge_sha256;
     connection.tflexVersion=result.versions?.tflex_version;
@@ -632,6 +633,8 @@ async function run(args,{verifiedSectionChamfer=false}={}){
     throw Error('PARAMETRIC_PLATE_REQUIRES_RESEARCH_MODE_AND_UPDATED_BRIDGE');
   if(args.id==='test_edit_linear_bore_array'&&!connection?.testEditLinearBoreArrayCandidate)
     throw Error('BRIDGE_UPDATE_REQUIRED: installed bridge does not support changing an existing bore array');
+  if(args.id==='hole'&&values.entry_face_ref&&!connection?.selectedFaceBore)
+    throw Error('SELECTED_FACE_BORE_UNAVAILABLE: update the loaded T-FLEX bridge');
   if(args.id==='drill_side_blind_bore'&&!connection?.drillSideBlindBoreCandidate)
     throw Error('BRIDGE_UPDATE_REQUIRED: installed bridge does not support side blind bores');
   if(((args.id==='create_cylinder' && values.datum_offsets_mm) || (args.id==='test_move_plate_bore' && values.require_stock_datums)) &&

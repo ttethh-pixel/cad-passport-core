@@ -184,6 +184,7 @@ class BoundMcp:
             self.documents=data.get('documents',[])
             self.selection_supported=(data.get('selection_context') is True and
                                       any(t['name']=='tflex_read_selection' for t in self.mcp.tools))
+            self.selected_face_bore_supported=data.get('selected_face_bore') is True
             self.base_tools=[t for t in self.mcp.tools if t['name'] not in ('tflex_connect','tflex_disconnect','tflex_bind_document')]
             self.set_codemode(settings.get('mcp_mode')=='Codemode')
             if len(self.documents)==1 and self.documents[0].get('active'):

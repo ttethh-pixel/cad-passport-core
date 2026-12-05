@@ -36,6 +36,11 @@ test('rejects ambiguous or physically invalid mutation input before CAD executio
   assert.throws(()=>validateOperation('create_cylinder',{diameter_mm:-1,height_mm:5}),/range/);
   assert.throws(()=>validateOperation('hole',{target_ref:ref,diameter_mm:2,mode:'blind'}),/depth_mm/);
   assert.throws(()=>validateOperation('hole',{target_ref:ref,diameter_mm:2,mode:'through',depth_mm:5}),/forbidden/);
+  const face={...ref,kind:'face',body_index:0,face_index:3};
+  const blind={target_ref:ref,diameter_mm:2,mode:'blind',depth_mm:3};
+  assert.deepEqual(validateOperation('hole',{...blind,entry_face_ref:face}).entry_face_ref,face);
+  assert.throws(()=>validateOperation('hole',{...blind,entry_face_ref:{...face,face_index:undefined}}),/face_index|indexed face/);
+  assert.throws(()=>validateOperation('hole',{target_ref:ref,diameter_mm:2,mode:'through',entry_face_ref:face}),/blind mode/);
   assert.throws(()=>validateOperation('boolean',{target_ref:ref,tool_ref:ref,type:'Subtract'}),/differ/);
   assert.throws(()=>validateOperation('extrude',{profile_ref:ref,depth_mm:5}),/profile reference/);
   assert.throws(()=>validateOperation('create_document',{surprise:true}),/unknown field/);

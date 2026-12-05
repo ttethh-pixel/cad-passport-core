@@ -83,6 +83,22 @@ namespace TflexCodexBridge {
       return bore;
     }
 
+    double ResolveCenteredBoreEntry(Operation target,Dictionary<string,object> reference,double[] box,int axis,double diameter,double depth) {
+      RequireSideBore(target is Block && target.TopLevel && reference!=null &&
+        ValidSideBoreOrdinal(reference,"body_index") && ValidSideBoreOrdinal(reference,"face_index"),
+        "LIVE_EXTERIOR_BLOCK_FACE_REQUIRED");
+      var bodies=target.Geometry.Solid.Cast<ModelBody>().ToArray();
+      RequireSideBore(bodies.Length==1,"HEALTHY_SINGLE_BODY_REQUIRED");
+      var faces=bodies[0].Faces.Cast<ModelFace>().ToArray();
+      var face=ResolveFaceForFamily4(reference,target);
+      RequireSideBore(faces.Length==6 && SideBoreExteriorFaces(faces,box) && SideBorePlaneAxis(face)==axis,
+        "WORLD_ALIGNED_ENTRY_FACE_REQUIRED");
+      RequireSideBore(depth>=SideBoreClearance && depth<box[axis+3]-box[axis]-SideBoreClearance &&
+        Enumerable.Range(0,3).All(i=>i==axis || diameter+2*SideBoreClearance<box[i+3]-box[i]),
+        "BORE_EXCEEDS_FACE_OR_BLIND_CLEARANCE");
+      return SideBoreFaceBounds(face)[axis];
+    }
+
     static bool ValidSideBoreOrdinal(Dictionary<string,object> reference,string key) {
       object value;
       if(!reference.TryGetValue(key,out value) || !IsJsonNumber(value))return false;

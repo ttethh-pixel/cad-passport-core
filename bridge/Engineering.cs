@@ -109,7 +109,7 @@ namespace TflexCodexBridge {
         if(S(a,"secret")!=Secret||S(a,"instance_id")!=Instance)throw new InvalidOperationException("INSTANCE_MISMATCH");
         if(owner!=null&&owner!=S(a,"session_id"))throw new InvalidOperationException("SESSION_BUSY");
         owner=S(a,"session_id");if(String.IsNullOrEmpty(owner))throw new ArgumentException("session_id required");
-        return D("status","succeeded","instance_id",Instance,"session_id",owner,"pid",Process.GetCurrentProcess().Id,"documents",ListDocs(),"versions",VersionInfo(),"selection_context",true,"drawing_end_diameter_candidate",true,"drawing_view_position",true,"drawing_annotations_version",52,"test_resize_through_bore_candidate",true,"test_resize_plate_bore_candidate",true,"test_resize_pocket_depth_candidate",true,"tower_slot_candidate",true,"test_move_plate_bore_candidate",true,"plate_cut_refresh_candidate",true,"plate_bore_datums_candidate",true,"test_edit_linear_bore_array_candidate",true,"drill_side_blind_bore_candidate",true,"parametric_plate_candidate",true,"step_exchange_candidate",true,"sheet_metal_candidate",true,"sheet_development",true,"drawing_area_geometry_candidate",true,"flange_dimension_layout_diagnostic",true,"technical_annotations_inspection_candidate",true,"roughness_absolute_candidate",true,"subsequent_drawing_sheet_candidate",true);
+        return D("status","succeeded","instance_id",Instance,"session_id",owner,"pid",Process.GetCurrentProcess().Id,"documents",ListDocs(),"versions",VersionInfo(),"selection_context",true,"selected_face_bore",true,"drawing_end_diameter_candidate",true,"drawing_view_position",true,"drawing_annotations_version",52,"test_resize_through_bore_candidate",true,"test_resize_plate_bore_candidate",true,"test_resize_pocket_depth_candidate",true,"tower_slot_candidate",true,"test_move_plate_bore_candidate",true,"plate_cut_refresh_candidate",true,"plate_bore_datums_candidate",true,"test_edit_linear_bore_array_candidate",true,"drill_side_blind_bore_candidate",true,"parametric_plate_candidate",true,"step_exchange_candidate",true,"sheet_metal_candidate",true,"sheet_development",true,"drawing_area_geometry_candidate",true,"flange_dimension_layout_diagnostic",true,"technical_annotations_inspection_candidate",true,"roughness_absolute_candidate",true,"subsequent_drawing_sheet_candidate",true);
       }
       Auth(a);
       if(rollbackTransaction!=null)throw new InvalidOperationException("NATIVE_TRANSACTION_REENTRANT_CALL");
@@ -3623,7 +3623,17 @@ if(id=="extrude_curve_surface") {
           if(mode=="through")length=box[dim+3]-box[dim]+2;
           else if(mode=="blind"){length=Positive(a,"depth_mm");if(length>=box[dim+3]-box[dim])throw new ArgumentException("Blind depth must be less than body span");center[dim]=box[dim+3]-length/2;}
           else throw new ArgumentException("mode must be through/blind");
-          tool=Cylinder(d,Positive(a,"diameter_mm"),length,center,axis,name+"_tool");generatedTool=tool;
+          double diameter=Positive(a,"diameter_mm");
+          if(a.ContainsKey("entry_face_ref")) {
+            if(mode!="blind")throw new ArgumentException("A selected entry face requires a blind hole");
+            var reference=Obj(a,"entry_face_ref");
+            double entry=ResolveCenteredBoreEntry(target,reference,box,dim,diameter,length);
+            int sign=SideBoreNear(entry,box[dim])?1:-1;
+            double overrun=Math.Min(1,length);
+            center[dim]=entry+sign*(length-overrun)/2;
+            length+=overrun;
+          }
+          tool=Cylinder(d,diameter,length,center,axis,name+"_tool");generatedTool=tool;
           var applied=d.ApplyChanges(true);if(applied.ToString()!="OK")throw new InvalidOperationException("APPLY_CHANGES_"+applied);
         } else if(a.ContainsKey("tool_refs")) {
           if(a.ContainsKey("tool_ref")||S(a,"type")!="Subtract")throw new ArgumentException("Choose tool_ref OR Subtract tool_refs");
