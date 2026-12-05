@@ -26,6 +26,27 @@ const flange=()=>record([
   hole('hole_3',-30,0,6),hole('hole_4',0,-30,6)
 ]);
 
+test('a verified coaxial sleeve passport selects stepwise through-bore construction on legacy CAD',async()=>{
+  const sleeve=()=>record([
+    feature('base',{shape:observed('circle'),diameter:observed(64,'mm'),thickness:observed(40,'mm')}),
+    hole('center_bore',0,0,28),
+  ]);
+  const {match,stepwise}=await matchPassportRecipe(sleeve(),undefined,{nativeMassProperties:false});
+  assert.equal(match,null);
+  assert.deepEqual(stepwise,{kind:'axial_bushing_through_bore',outer_diameter_mm:64,
+    inner_diameter_mm:28,height_mm:40,drawing_id:'unit-passport',revision:2});
+  for(const adjust of [
+    features=>{features[1].parameters.x.value=1;},
+    features=>{features[1].parameters.mode.value='blind';},
+    features=>{features[1].parameters.diameter.value=64;},
+    features=>{features[0].parameters.chamfer=observed(2,'mm');},
+  ]){
+    const invalid=sleeve();
+    adjust(invalid.body.features);
+    assert.equal((await matchPassportRecipe(invalid)).stepwise,undefined);
+  }
+});
+
 test('passport selects only a reviewed workflow with exact declared source and parameter geometry',async t=>{
   const root=await mkdtemp(path.join(os.tmpdir(),'tflex-passport-match-'));
   t.after(()=>rm(root,{recursive:true,force:true,maxRetries:3,retryDelay:50}));

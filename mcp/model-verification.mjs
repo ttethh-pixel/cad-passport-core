@@ -11,7 +11,8 @@ const boundsFields={min_mm:xyz,max_mm:xyz,tolerance_mm:tolerance};
 const boundsRequired=['min_mm','max_mm'];
 const checkTypes={
   bounds:object(boundsFields,boundsRequired),
-  face:object({...boundsFields,surface_type:text,void_side:{type:'integer',enum:[-1,1]},void_axis:{type:'integer',enum:[0,1,2]}},
+  face:object({...boundsFields,surface_type:text,cylinder_axis:{type:'string',enum:['X','Y','Z']},
+    void_side:{type:'integer',enum:[-1,1]},void_axis:{type:'integer',enum:[0,1,2]}},
     [...boundsRequired,'surface_type']),
   face_absent:object({...boundsFields,surface_type:text},[...boundsRequired,'surface_type']),
   bore_axis:object({
@@ -123,6 +124,8 @@ function compare({kind,expected},measurement,faces,threads,target) {
   const transverse=bore?transverseAxes(bore.axis):null;
   const matches=faces.filter(row=>{
     if (kind==='face'||kind==='face_absent') return row.surface_type===expected.surface_type&&bounds(row)&&
+      (expected.cylinder_axis===undefined||(row.surface_type==='CylinderSurface'&&
+        validNumbers(row.cylinder_axis,3)&&Math.abs(row.cylinder_axis['XYZ'.indexOf(expected.cylinder_axis)])>.999999))&&
       (expected.void_axis===undefined||(row.planar_void_axis===expected.void_axis&&row.planar_void_side===expected.void_side));
     if(kind==='countersink_z')return Number.isInteger(row.ref?.face_index)&&
       validNumbers(row.countersink_axis_origin_mm,3)&&
@@ -283,15 +286,22 @@ function checkExpectationsAgainstPassport(feature,checks) {
     throw Error('MODEL_CHECK_ENTRANCE_PARAMETERS_INCOMPLETE: '+feature.id);
   const modelBounds=checks.find(row=>row.kind==='bounds');
   if(!modelBounds)return;
-  const size=[dim('length'),dim('width'),dim('thickness')??dim('height')];
-  const explicitOverall=feature.id==='overall_bounds';
-  const rectangularStock=['base','stock','blank'].includes(feature.id)&&params.shape?.value==='rectangle';
-  if(!(explicitOverall||rectangularStock)||!size.every(value=>Number.isFinite(value)&&value>0))
+  const stock=['base','stock','blank'].includes(feature.id);
+  const cylindricalStock=stock&&params.shape?.value==='circle';
+  const rectangularStock=stock&&params.shape?.value==='rectangle';
+  const size=[...(cylindricalStock?[dim('diameter'),dim('diameter')]:[dim('length'),dim('width')]),
+    dim('thickness')??dim('height')];
+  if(!(feature.id==='overall_bounds'||rectangularStock||cylindricalStock)||
+     !size.every(value=>Number.isFinite(value)&&value>0))
     throw Error('MODEL_CHECK_BOUNDS_NEED_OVERALL_FEATURE: '+feature.id);
-  const allowed=new Set(['shape','length','width','thickness','height','coordinate_basis','x_min','y_min','z_min']);
-  if(checks.length===1&&Object.keys(params).some(key=>!allowed.has(key)))
-    throw Error('MODEL_CHECK_BOUNDS_CANNOT_PROVE_DETAIL: '+feature.id);
   const {min_mm,max_mm}=modelBounds.expected;
+  if(cylindricalStock&&!checks.some(({kind,expected})=>kind==='face'&&expected.surface_type==='CylinderSurface'&&
+      expected.cylinder_axis==='Z'&&same(expected.min_mm,min_mm,1e-6)&&same(expected.max_mm,max_mm,1e-6)))
+    throw Error('MODEL_CHECK_CYLINDRICAL_STOCK_NEEDS_WALL: '+feature.id);
+  const allowed=new Set(['shape','length','width','thickness','height','coordinate_basis','x_min','y_min','z_min']);
+  if(cylindricalStock)allowed.add('diameter');
+  if((checks.length===1||cylindricalStock)&&Object.keys(params).some(key=>!allowed.has(key)))
+    throw Error('MODEL_CHECK_BOUNDS_CANNOT_PROVE_DETAIL: '+feature.id);
   const origin=['x_min','y_min','z_min'].map(dim);
   if(!same(max_mm.map((value,i)=>value-min_mm[i]),size,1e-6)||
      (params.coordinate_basis?.value==='world_xyz'&&origin.some((value,i)=>value!==undefined&&!near(min_mm[i],value,1e-6))))
@@ -363,7 +373,8 @@ export async function verifyModelFeatures(args,{readContext,measure,listFaces,li
   if (measured.status!=='succeeded'||!measured.measurement) throw Error('MODEL_CHECK_MEASUREMENT_UNAVAILABLE');
   let faces=[];
   if (target&&allChecks.some(row=>!['bounds','thread_z'].includes(row.kind))) {
-    const result=await listFaces(target[0].ref,allChecks.some(row=>isBoreCheck(row.kind)||row.kind==='countersink_z'),
+    const result=await listFaces(target[0].ref,allChecks.some(({kind,expected})=>
+      isBoreCheck(kind)||kind==='countersink_z'||(kind==='face'&&expected.cylinder_axis!==undefined)),
       allChecks.some(row=>row.kind==='face'&&row.expected.void_axis!==undefined));
     if (result.status!=='succeeded'||!Array.isArray(result.faces)) throw Error('MODEL_CHECK_FACES_UNAVAILABLE');
     faces=result.faces;

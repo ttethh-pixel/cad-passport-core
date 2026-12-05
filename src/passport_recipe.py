@@ -15,6 +15,8 @@ PASSPORT_GUIDANCE = """
 thickness и shape="rectangle". Для соосной фланцевой втулки используй flange с diameter, thickness
 и hub с diameter, exposed_height, у обоих shape="circle". Нумеруй отверстия hole_1, hole_2 и т. д.,
 центральное отверстие втулки — center_bore.
+Для простой цилиндрической втулки без фланца и дополнительных элементов используй base с shape="circle",
+наружным diameter и осевой толщиной thickness, а для сквозного канала — center_bore.
 У отверстия запиши axis, mode, x, y, diameter. Для этих двух типовых деталей X/Y отсчитываются от центра
 заготовки, ось отверстий Z, значение сквозного режима through. Числовые значения с unit="mm".
 Сохрани источник параметра с status="confirmed" и областью или ссылкой на OCR. Вычисленные значения
@@ -98,6 +100,10 @@ def build_passport_stepwise(mcp, route, drawing_id, revision, cancelled, publish
         execute_rectangular_pockets(route,document,invoke,passport)
         return ('Плита построена через MCP. Подтверждены габариты, четыре стенки и дно каждого кармана '
                 'или паза и все предусмотренные паспортом отверстия.')
+    if route['kind']=='axial_bushing_through_bore':
+        execute_axial_bushing(route,document,invoke,passport)
+        return ('Втулка построена через MCP. Подтверждены наружный диаметр, высота '
+                'и оба выхода центрального сквозного отверстия.')
     execute_flanged_bushing(route,document,invoke,passport)
     return ('Фланцевая втулка построена через MCP. Подтверждены диаметры и высоты фланца и ступицы, '
             'центральный канал и четыре сквозных крепёжных отверстия.')
@@ -122,6 +128,25 @@ def execute_rectangular_pockets(route,document,invoke,passport):
     checks=[{'feature_id':'base','checks':[{'kind':'bounds','expected':{'min_mm':lo,'max_mm':hi}}]}]
     checks.extend(bore_passport_checks([{**bore,'top':hi[2],'bottom':lo[2]} for bore in bores]))
     checks.extend({'feature_id':pocket['feature_id'],'checks':pocket['checks']} for pocket in pockets)
+    return execute_solid(document,invoke,construct,checks,passport)
+
+
+def execute_axial_bushing(route,document,invoke,passport):
+    outer,height,inner=(route[key] for key in ('outer_diameter_mm','height_mm','inner_diameter_mm'))
+    radius=outer/2
+    bounds={'min_mm':[-radius,-radius,0],'max_mm':[radius,radius,height]}
+
+    def construct(mutate,combine):
+        stock=mutate('create_cylinder',{'axis':'Z','diameter_mm':outer,'height_mm':height,
+                                        'center_mm':[0,0,height/2]})
+        cutter=mutate('create_cylinder',{'axis':'Z','diameter_mm':inner,'height_mm':height+2,
+                                         'center_mm':[0,0,height/2]})
+        # Persist the cutter in its own CAD transaction before the Boolean.
+        combine('Subtract',stock,cutter)
+
+    checks=[{'feature_id':'base','checks':[{'kind':'bounds','expected':bounds},
+        {'kind':'face','expected':{'surface_type':'CylinderSurface','cylinder_axis':'Z',**bounds}}]}]
+    checks.extend(bore_passport_checks([{'feature_id':'center_bore','x':0,'y':0,'d':inner,'top':height}]))
     return execute_solid(document,invoke,construct,checks,passport)
 
 
@@ -229,6 +254,7 @@ _STEPWISE_FALLBACK_ERRORS = {
 }
 _STEPWISE_PASSPORT_KINDS = {
     'rectangular_plate_two_through_holes','flanged_bushing_four_through_holes','rectangular_plate_with_pockets',
+    'axial_bushing_through_bore',
 }
 
 

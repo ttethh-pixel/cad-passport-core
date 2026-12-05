@@ -111,6 +111,20 @@ function planRectangularPlate(features,allowAssumptions){
   return {kind:'rectangular_plate_with_pockets',min_mm:min,max_mm:max,bores,pockets};
 }
 
+function planAxialBushing(features,allowAssumptions){
+  if(features.length!==2)return null;
+  const base=features.find(feature=>feature.id==='base');
+  const bore=features.find(feature=>feature.id==='center_bore');
+  if(!base||!bore||!exactKeys(base,['shape','diameter','thickness'])||
+     !exactKeys(bore,['axis','mode','x','y','diameter'])||
+     !observed(base,'shape','circle')||!observed(bore,'axis','Z')||!observed(bore,'mode','through'))return null;
+  const outer=mm(base,'diameter',allowAssumptions),height=mm(base,'thickness',allowAssumptions);
+  const inner=mm(bore,'diameter',allowAssumptions);
+  if(![outer,height,inner].every(value=>Number.isFinite(value)&&value>0)||inner>=outer||
+     mm(bore,'x',allowAssumptions)!==0||mm(bore,'y',allowAssumptions)!==0)return null;
+  return {kind:'axial_bushing_through_bore',outer_diameter_mm:outer,inner_diameter_mm:inner,height_mm:height};
+}
+
 function exactKeys(feature,keys){
   const supplied=Object.keys(feature.parameters||{});
   return supplied.length===keys.length&&supplied.every(key=>keys.includes(key))&&
@@ -131,6 +145,9 @@ export async function matchPassportRecipe(record, root, environment, {stepwiseOn
   const stepwise=planRectangularPlate(features,allowAssumptions);
   if(stepwise)return {status:'succeeded',match:null,reason:'typed_plate_operations',
     stepwise:{...stepwise,drawing_id,revision}};
+  const axialBushing=planAxialBushing(features,allowAssumptions);
+  if(axialBushing)return {status:'succeeded',match:null,reason:'typed_axial_bushing_operations',
+    stepwise:{...axialBushing,drawing_id,revision}};
   const match=plate(features,allowAssumptions)||flange(features,allowAssumptions);
   if(!match)return {status:'succeeded',match:null,reason:'no_supported_geometry'};
   // Unknown or extra requirements must never silently disappear in a simple recipe.

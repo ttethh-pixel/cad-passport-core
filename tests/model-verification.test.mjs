@@ -38,6 +38,26 @@ test('checks each offset hole with its own center, diameter, depth and exits, an
   assert.deepEqual(result.features.map(row=>row.checks[0].ref?.face_index),[undefined,0,1,2]);
 });
 
+test('circular stock needs both overall bounds and the axial cylindrical wall',async()=>{
+  const bounds={min_mm:[-25,-25,0],max_mm:[25,25,24]};
+  const sizeCheck={kind:'bounds',expected:bounds};
+  const wall={kind:'face',expected:{surface_type:'CylinderSurface',cylinder_axis:'Z',...bounds}};
+  const model={status:'succeeded',measurement:{valid:true,body_count:1,...bounds}};
+  const passport={drawing_id:'sleeve',revision:2,audit:{complete_for_listed_features:true,issues:[]},
+    body:{features:[{id:'base',parameters:{shape:{value:'circle'},diameter:{value:50,unit:'mm'},
+      thickness:{value:24,unit:'mm'}}}],passport:{views:[{kind:'view',reviewed:true}],gaps:[],
+      source_requirements:[{id:'base',feature_id:'base',description:'Оболочка втулки'}]}}};
+  const verify=(checks,axis)=>verifyModelFeatures({document_id:'plate',expected_revision:4,drawing_id:'sleeve',passport_revision:2,
+    features:[{feature_id:'base',checks}]},{
+      ...fixture,measure:async()=>model,readPassport:async()=>passport,
+      listFaces:async(_,needBoreEvidence)=>({status:'succeeded',faces:[{ref:{...ref,kind:'face',face_index:0},
+        surface_type:'CylinderSurface',cylinder_axis:needBoreEvidence?axis:undefined,...bounds}]}),
+    });
+  await assert.rejects(verify([sizeCheck],[0,0,1]),/CYLINDRICAL_STOCK_NEEDS_WALL/);
+  assert.equal((await verify([sizeCheck,wall],[0,1,0])).all_checks_passed,false);
+  assert.equal((await verify([sizeCheck,wall],[0,0,1])).all_checks_passed,true);
+});
+
 test('an unexpected planar cap fails an open-end check',async()=>{
   const cap={surface_type:'PlaneSurface',min_mm:[-4,-6,0],max_mm:[4,-1,0]};
   const query={...request,required_features:[{feature_id:'window',source:'Through window'}],
