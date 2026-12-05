@@ -83,7 +83,10 @@ class DrawingLayoutReviewTests(TestCase):
                 self.assertEqual(args['expected_revision'],document['revision'])
                 first = args['phase']=='views'
                 return {'applicable':True,'document_id':'model','revision':document['revision'],'view_scale':.5,
-                        'steps':[{'id':'create_flange_drawing' if first else 'add_section_linear_dimension','args':{}}]}
+                        'steps':[{'id':'create_flange_drawing','args':{}}] if first else [
+                            {'id':'add_section_linear_dimension','args':{}},
+                            {'id':'add_end_leader','args':{'end_leader':{'text':'2 × Ø10','arrow_style':'filled'}}},
+                        ]}
             if name=='tflex_run':
                 self.assertEqual(args['expected_revision'],document['revision'])
                 document['revision']+=1
@@ -94,6 +97,8 @@ class DrawingLayoutReviewTests(TestCase):
                               views=[{**CLEAN['views'][0],'object_id':str(i),'role':role,'scale':.5}
                                      for i,role in enumerate(('end_view','section','section'))])
                 layout['dimensions'][0]['linked_outline_count']=1
+                layout['leader_bindings']=[{'object_id':'leader','text':'2 × Ø10','arrow_type':3,
+                                            'linked_outline_count':1}]
                 return layout
 
         spec=requested_model_drawing('Сделай чертёж по открытой модели.')
@@ -101,7 +106,7 @@ class DrawingLayoutReviewTests(TestCase):
         summary=issue_model_sheet(spec,lambda:document,invoke,review)
         self.assertIn('1:2',summary)
         self.assertEqual(calls,['tflex_plan_model_drawing','tflex_run','tflex_plan_model_drawing','tflex_run',
-                                LAYOUT_TOOL,'tflex_open_drawing_view'])
+                                'tflex_run',LAYOUT_TOOL,'tflex_open_drawing_view'])
         review.assert_called_once()
 
     def test_packet_keeps_one_mutation_and_uses_its_ink_for_the_final_read(self):

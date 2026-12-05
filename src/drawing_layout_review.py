@@ -145,7 +145,7 @@ def issue_model_sheet(options, document, invoke, emit_review):
     if (len(dimensions) != len(steps)-len(expected_leaders)
             or any(not row.get('linked_outline_count') for row in dimensions)
             or sorted(row.get('text','') for row in leaders) != sorted(expected_leaders)
-            or any(not row.get('linked_outline_ids') for row in leaders)
+            or any(row.get('linked_outline_count')!=1 or row.get('arrow_type')!=3 for row in leaders)
             or sorted(view.get('role','') for view in views) != ['end_view','section','section']
             or any(view.get('scale') != scale for view in views) or len(bounds) != 4
             or abs(bounds[2]-bounds[0]-expected_width) >= .001 or abs(bounds[3]-bounds[1]-297) >= .001):
