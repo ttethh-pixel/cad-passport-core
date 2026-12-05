@@ -433,7 +433,8 @@ class Tests(unittest.TestCase):
             def call(self,method,params):
                 if params['name']=='tflex_get_drawing_passport':
                     self.calls.append(params)
-                    return {'structuredContent':{'status':'ok','revision':self.passport_revision}}
+                    return {'structuredContent':{'drawing_id':params['arguments']['drawing_id'],
+                                                 'revision':self.passport_revision}}
                 return super().call(method,params)
 
         bound=BoundMcp({'tflex_pid':'42'},lambda *_:None,target=Target(),factory=PassportMcp)

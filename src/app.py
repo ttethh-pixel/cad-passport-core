@@ -15,7 +15,7 @@ from journal_ui import show_journals
 from drawing_layout_review import (assess_layout, describe_layout, read_layout,
                                    requested_axial_bushing, requested_model_drawing, unavailable)
 from backend import ApiAgent, DATA, ROOT, PassportDraftBlocked, PassportProviderStalled, check_api_connection, secret, text_tool_name
-from bound_mcp import (BoundMcp, TargetProcess, checked, payload, CODEMODE_DRAWING,
+from bound_mcp import (BoundMcp, TargetProcess, PassportRevisionChanged, checked, payload, CODEMODE_DRAWING,
                        MCP_FALLBACK_GUIDANCE, codemode_reported_no_recipe)
 from edge_finish import TOOLS as EDGE_FINISH_TOOLS, edge_finish_clarification, finish_edge, selected_edge_finish
 from codex_session import CodexSession
@@ -1209,6 +1209,18 @@ class App(tk.Tk):
         return None
 
     def begin_passport_build(self,task,passport_id,assumptions,verified,create_document,publish,metrics):
+        if self.cancelled.is_set():return None
+        action='Построение остановлено перед изменением CAD'
+        try:
+            self.mcp.check_current_passport_revisions(verified,action=action)
+        except PassportRevisionChanged as changed:
+            problem,assumptions,verified=self.check_construction_passports(verified)
+            if problem:
+                raise RuntimeError(f'{action}. {problem}') from None
+            self.mcp.check_current_passport_revisions(verified,action=action)
+            publish('construction_passport_refreshed',drawing_id=changed.drawing_id,
+                    previous_revision=changed.expected,revision=verified[changed.drawing_id],
+                    text='Паспорт обновился перед построением. Проверена актуальная редакция.')
         self.mcp.passport_only=False
         publish('construction_preparing')
         if assumptions:

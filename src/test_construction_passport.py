@@ -13,7 +13,8 @@ class ConstructionPassportTests(unittest.TestCase):
         self.phases = []
         self.app = SimpleNamespace(
             cancelled=threading.Event(),
-            mcp=SimpleNamespace(document={'document_id':'part'}, drawing_assumptions_allowed=False),
+            mcp=SimpleNamespace(document={'document_id':'part'}, drawing_assumptions_allowed=False,
+                                check_current_passport_revisions=Mock()),
             task_document_id='part', settings={'drawing_text_only':True},
             task_journals={'task':Mock()}, agent=Mock(), open_target_prompt=Mock(return_value='Документ part'),
             read_drawing_passport=Mock(), create_construction_document=Mock(),
@@ -87,6 +88,25 @@ class ConstructionPassportTests(unittest.TestCase):
         self.assertEqual(self.phases,[False])
         self.app.create_construction_document.assert_called_once()
         self.assertIn('Паспорт passport, редакция 2',self.app.agent.run.call_args.args[0])
+
+    def test_changed_passport_is_revalidated_before_any_document_is_created(self):
+        from bound_mcp import PassportRevisionChanged
+        change=PassportRevisionChanged('passport',2,3,'Построение остановлено')
+        for linked in (False,True):
+            with self.subTest(linked=linked):
+                self.app.mcp.check_current_passport_revisions.side_effect=[change,None]
+                self.app.read_drawing_passport.return_value={**self.record(linked=linked),'revision':3}
+                self.app.create_construction_document.reset_mock()
+                with patch('app.run_passport_recipe',return_value='Геометрия проверена') as recipe:
+                    if linked:
+                        App.begin_passport_build(self.app,self.task,'passport',[],{'passport':2},True,Mock(),{})
+                        self.app.create_construction_document.assert_called_once()
+                        self.assertEqual(recipe.call_args.kwargs['expected_passport_revision'],3)
+                    else:
+                        with self.assertRaisesRegex(RuntimeError,'редакция 3'):
+                            App.begin_passport_build(self.app,self.task,'passport',[],{'passport':2},True,Mock(),{})
+                        self.app.create_construction_document.assert_not_called()
+                        recipe.assert_not_called()
 
     def test_saved_passport_with_recipe_needs_no_model_call(self):
         self.app.read_drawing_passport.return_value = self.record()

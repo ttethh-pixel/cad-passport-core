@@ -65,6 +65,15 @@ def checked(value):
     return data
 
 
+class PassportRevisionChanged(RuntimeError):
+    def __init__(self,drawing_id,expected,actual,action):
+        super().__init__(f'{action}. Паспорт {drawing_id} изменился с редакции {expected} на {actual}. '
+                         'Проверьте новую редакцию.')
+        self.drawing_id=drawing_id
+        self.expected=expected
+        self.actual=actual
+
+
 CODEMODE_EXECUTE = 'tflex_codemode_execute'
 CODEMODE_DRAWING = 'tflex_codemode_drawing'
 MCP_FALLBACK_GUIDANCE = (
@@ -300,9 +309,13 @@ class BoundMcp:
 
     def check_current_passport_revisions(self,revisions, *, action='Сохранение остановлено'):
         for drawing_id,revision in revisions.items():
-            record=payload(self.audit_transport('tflex_get_drawing_passport',{'drawing_id':drawing_id}))
-            if record.get('revision')!=revision:
-                raise RuntimeError('Паспорт изменился после проверки. '+action+'. Проверьте новую редакцию.')
+            response=self.audit_transport('tflex_get_drawing_passport',{'drawing_id':drawing_id})
+            record=payload(response)
+            actual=record.get('revision')
+            if response.get('isError') or record.get('drawing_id')!=drawing_id or type(actual) is not int:
+                raise RuntimeError(f'{action}. MCP не подтвердил текущую редакцию паспорта {drawing_id}.')
+            if actual!=revision:
+                raise PassportRevisionChanged(drawing_id,revision,actual,action)
 
     def phase_error(self,name,args):
         save_error=self.passport_save_error(name,args)
