@@ -8,6 +8,96 @@ from bound_mcp import checked
 LAYOUT_TOOL = 'tflex_inspect_flange_dimension_layout'
 
 
+_MODEL_DRAWING = re.compile(
+    r'\s*(?:сделай|создай|построй)\s+черт[её]ж\s+по\s+(?:открытой\s+)?модели'
+    r'(?:\s+на\s+(?:листе\s+)?[аa]([34]))?'
+    r'(?:\s+в\s+масштабе\s+(1\s*:\s*[12]|2\s*:\s*1))?[.!]?\s*', re.I,
+)
+
+
+def requested_model_drawing(prompt):
+    match = _MODEL_DRAWING.fullmatch(prompt)
+    if match is None:
+        return None
+    sheet, scale = match.groups()
+    options = {'sheet_format': 'A'+sheet} if sheet else {}
+    if scale:
+        numerator, denominator = map(int, scale.split(':'))
+        options['view_scale'] = numerator/denominator
+    return options
+
+
+MODEL_SHEET_PLAN = 'tflex_plan_model_drawing'
+MODEL_SHEET_TOOLS = {MODEL_SHEET_PLAN, LAYOUT_TOOL, 'tflex_open_drawing_view', 'tflex_run'}
+
+
+def issue_model_sheet(options, document, invoke, emit_review):
+    initial = document()
+    if not initial:
+        return None
+    identifier = initial['document_id']
+
+    def revision():
+        current = document()
+        if not current or current['document_id'] != identifier or type(current.get('revision')) is not int:
+            raise RuntimeError('Закреплённая модель сменилась во время подготовки листа.')
+        return current['revision']
+
+    for phase in ('views', 'dimensions'):
+        expected = revision()
+        plan = invoke(MODEL_SHEET_PLAN, {
+            **options, 'document_id':identifier, 'expected_revision':expected, 'phase':phase,
+        })
+        if plan.get('applicable') is False and phase == 'views':
+            return None
+        steps = plan.get('steps') or []
+        if (plan.get('applicable') is not True
+                or (plan.get('document_id'), plan.get('revision')) != (identifier, expected)
+                or revision() != expected or not steps
+                or (phase == 'views' and [step.get('id') for step in steps] != ['create_flange_drawing'])
+                or (phase == 'dimensions' and any(not step.get('id','').startswith('add_') for step in steps))):
+            raise RuntimeError('MCP не подтвердил план нового листа на текущей ревизии.')
+        for step in steps:
+            if revision() != expected:
+                raise RuntimeError('Ревизия листа изменилась перед нанесением.')
+            invoke('tflex_run', {'id':step['id'], 'args':step['args'], 'document_id':identifier,
+                'expected_revision':expected, 'operation_id':str(uuid4())})
+            observed = revision()
+            if observed <= expected:
+                raise RuntimeError('Новая ревизия листа не подтверждена. Сверьте исход операции в журнале.')
+            expected = observed
+
+    layout = invoke(LAYOUT_TOOL, {'include_contours':True, 'include_rendered_annotations':True})
+    review = assess_layout(layout, document())
+    if review.get('reason'):
+        raise RuntimeError(review['reason'])
+    dimensions = layout.get('dimensions') or []
+    leaders = layout.get('leader_bindings') or []
+    expected_leaders = [step['args']['end_leader']['text'] for step in steps if step['id'] == 'add_end_leader']
+    views = layout.get('views') or []
+    scale = plan['view_scale']
+    sheet = options.get('sheet_format','A3')
+    bounds = layout.get('sheet_bounds_mm') or []
+    expected_width = 210 if sheet == 'A4' else 420
+    if (len(dimensions) != len(steps)-len(expected_leaders)
+            or any(not row.get('linked_outline_count') for row in dimensions)
+            or sorted(row.get('text','') for row in leaders) != sorted(expected_leaders)
+            or any(not row.get('linked_outline_ids') for row in leaders)
+            or sorted(view.get('role','') for view in views) != ['end_view','section','section']
+            or any(view.get('scale') != scale for view in views) or len(bounds) != 4
+            or abs(bounds[2]-bounds[0]-expected_width) >= .001 or abs(bounds[3]-bounds[1]-297) >= .001):
+        raise RuntimeError('Лист создан, но состав видов или нативные привязки аннотаций не подтверждены.')
+    invoke('tflex_open_drawing_view', {'page_name':layout['page_name']})
+    if plan.get('omissions'):
+        review.update(status='draft',omissions=plan['omissions'])
+    layout_text = describe_layout(review)
+    emit_review(review,layout_text)
+    scale_label = {.5:'1:2', 1:'1:1', 2:'2:1'}[scale]
+    return (f'Лист {sheet} в масштабе {scale_label}. Видов — {len(views)}, '
+            f'размеров — {len(dimensions)}, выносок — {len(leaders)}. '
+            +layout_text)
+
+
 _AXIAL_BUSHING = re.compile(
     r'\s*(?:выпусти|сделай|построй)\s+(?:(?:лист|черт[её]ж)\s+)?[аa]([34])\s+'
     r'с\s+видом\s+с\s+торца\s+и\s+(?:одним\s+)?осевым\s+разрезом\s+'

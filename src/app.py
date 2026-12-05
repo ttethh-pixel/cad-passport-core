@@ -13,7 +13,7 @@ from PIL import ImageGrab
 from task_journal import TaskJournal, summarize
 from journal_ui import show_journals
 from drawing_layout_review import (assess_layout, describe_layout, read_layout,
-                                   requested_axial_bushing, unavailable)
+                                   requested_axial_bushing, requested_model_drawing, unavailable)
 from backend import ApiAgent, DATA, ROOT, check_api_connection, secret
 from bound_mcp import BoundMcp, TargetProcess, checked, payload, CODEMODE_DRAWING
 from codex_session import CodexSession
@@ -892,22 +892,15 @@ class App(tk.Tk):
                 if self.try_drawing_regeneration(source,publish):
                     publish('task_completed',interrupted=self.cancelled.is_set(),metrics=metrics)
                     return
-            drawing_command=re.fullmatch(
-                r'\s*(?:сделай|создай|построй)\s+черт[её]ж\s+по\s+(?:открытой\s+)?модели'
-                r'(?:\s+на\s+(?:листе\s+)?[аa]([34]))?'
-                r'(?:\s+в\s+масштабе\s+(1\s*:\s*[12]|2\s*:\s*1))?[.!]?\s*',task.prompt,re.I)
+            drawing_command = requested_model_drawing(task.prompt)
             axial_bushing = requested_axial_bushing(task.prompt)
             if (source and not images and review!='Подробно' and not self.settings.get('confirm_mutations') and
-                self.settings['mcp_mode']=='Codemode' and (drawing_command or axial_bushing)):
+                self.settings['mcp_mode']=='Codemode' and (drawing_command is not None or axial_bushing)):
                 sheet_format,scale,bushing = None,None,None
                 if axial_bushing:
                     sheet_format,bushing = axial_bushing
                 else:
-                    format_number,scale_text=drawing_command.groups()
-                    sheet_format = 'A'+format_number if format_number else None
-                    if scale_text:
-                        numerator,denominator=map(int,scale_text.split(':'))
-                        scale=numerator/denominator
+                    sheet_format,scale = drawing_command.get('sheet_format'),drawing_command.get('view_scale')
                 if self.try_drawing_batch(source,metrics,publish,sheet_format,scale,axial_bushing=bushing):
                     publish('task_completed',interrupted=self.cancelled.is_set(),metrics=metrics)
                     return

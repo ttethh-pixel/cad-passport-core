@@ -26,8 +26,9 @@ from support_build import SUPPORT_FIELDS, execute_support, parse_support_prompt
 from drawing_diameter import (MODEL_RESIZE_TOOLS, add_end_diameter, change_model_bore,
                               edit_bushing_and_update_sheet, requested_bushing_resize,
                               requested_end_diameter, requested_model_bore_resize)
-from drawing_layout_review import (AXIAL_SHEET_TOOLS, LAYOUT_TOOL, issue_axial_bushing_sheet,
-                                   requested_axial_bushing)
+from drawing_layout_review import (AXIAL_SHEET_TOOLS, LAYOUT_TOOL, MODEL_SHEET_TOOLS,
+                                   issue_axial_bushing_sheet, issue_model_sheet, requested_axial_bushing,
+                                   requested_model_drawing)
 from stepped_bushing import build_flange_pattern, build_stepped_bushing, parse_flange_pattern, parse_stepped_bushing
 from sheet_development import sheet_development
 from native_thread import (TOOLS as NATIVE_THREAD_TOOLS, THREAD_DEPTH_TOOLS, apply_native_blind_thread,
@@ -1123,6 +1124,21 @@ class ApiAgent:
             self.messages.append({'role':'assistant','content':summary})
             self.emit(event('message_completed',item_id=item_id,text=summary))
             return item_id,summary
+
+        if (self.compact_tools and self.settings.get('mcp_mode')=='MCP' and not attachments and not images
+                and getattr(self.mcp,'passport_only',False) is not True
+                and getattr(self.mcp,'save_only',False) is not True):
+            drawing_options = requested_model_drawing(prompt)
+            if drawing_options is not None and MODEL_SHEET_TOOLS <= {tool['name'] for tool in self.mcp.tools}:
+                summary = issue_model_sheet(
+                    drawing_options, lambda:self.mcp.document, self.build_invoker(cancelled,'model_sheet_stepwise'),
+                    lambda review,text: self.emit(event('drawing_layout_review',review=review,text=text)),
+                )
+                if summary:
+                    item_id = 'native-'+str(uuid4())
+                    self.messages.append({'role':'assistant','content':summary})
+                    self.emit(event('message_completed',item_id=item_id,text=summary))
+                    return item_id,summary
 
         if (self.compact_tools and not attachments and not images
                 and getattr(self.mcp,'passport_only',False) is not True

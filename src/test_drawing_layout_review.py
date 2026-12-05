@@ -6,7 +6,8 @@ from unittest.mock import Mock
 
 from app import App
 from drawing_layout_review import (AXIAL_SHEET_PLAN, LAYOUT_TOOL, assess_layout, describe_layout,
-                                   issue_axial_bushing_sheet, requested_axial_bushing)
+                                   issue_axial_bushing_sheet, issue_model_sheet, requested_axial_bushing,
+                                   requested_model_drawing)
 from progress import Task, event
 
 
@@ -69,6 +70,38 @@ class DrawingLayoutReviewTests(TestCase):
             issue_axial_bushing_sheet(spec,lambda:DOCUMENT,stale)
         self.assertEqual(stale.call_count,1)
         self.assertEqual(stale.call_args.args[0],AXIAL_SHEET_PLAN)
+
+    def test_stepwise_model_sheet_keeps_revision_and_reports_layout(self):
+        document = dict(DOCUMENT)
+        calls = []
+        review = Mock()
+
+        def invoke(name,args):
+            calls.append(name)
+            if name=='tflex_plan_model_drawing':
+                self.assertEqual(args['expected_revision'],document['revision'])
+                first = args['phase']=='views'
+                return {'applicable':True,'document_id':'model','revision':document['revision'],'view_scale':.5,
+                        'steps':[{'id':'create_flange_drawing' if first else 'add_section_linear_dimension','args':{}}]}
+            if name=='tflex_run':
+                self.assertEqual(args['expected_revision'],document['revision'])
+                document['revision']+=1
+            if name==LAYOUT_TOOL:
+                layout = deepcopy(CLEAN)
+                layout.update(revision_read_start=document['revision'],revision_read_end=document['revision'],
+                              sheet_bounds_mm=[0,0,420,297],
+                              views=[{**CLEAN['views'][0],'object_id':str(i),'role':role,'scale':.5}
+                                     for i,role in enumerate(('end_view','section','section'))])
+                layout['dimensions'][0]['linked_outline_count']=1
+                return layout
+
+        spec=requested_model_drawing('Сделай чертёж по открытой модели.')
+        self.assertEqual(spec,{})
+        summary=issue_model_sheet(spec,lambda:document,invoke,review)
+        self.assertIn('1:2',summary)
+        self.assertEqual(calls,['tflex_plan_model_drawing','tflex_run','tflex_plan_model_drawing','tflex_run',
+                                LAYOUT_TOOL,'tflex_open_drawing_view'])
+        review.assert_called_once()
 
     def test_packet_keeps_one_mutation_and_uses_its_ink_for_the_final_read(self):
         batch={'status':'succeeded','timings_ms':{'verification':150},'drawing':{
