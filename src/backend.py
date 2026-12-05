@@ -14,8 +14,9 @@ import urllib.request
 import urllib.error
 from copy import deepcopy
 from pathlib import Path
+from urllib.parse import urlsplit
 
-from bound_mcp import CODEMODE_GUIDANCE, MCP_FALLBACK_GUIDANCE, codemode_fallback_reason, codemode_reported_no_recipe
+from bound_mcp import CODEMODE_GUIDANCE, MCP_FALLBACK_GUIDANCE, codemode_fallback_reason, codemode_reported_no_recipe, payload
 from runtime_executables import installed_node, resolve_node_executable
 
 from uuid import uuid4
@@ -545,6 +546,74 @@ class ApiAgent:
                       ' Передай результат одним вызовом из tools. Не выводи JSON в тексте.'}
             item_id,message = self.request_completion([system,*messages[1:]], tools, cancelled)
         return item_id,message,function_name
+
+    def passport_draft_tool(self):
+        if (not self.compact_tools or is_flash_next(self.settings['model'])
+                or urlsplit(self.settings['url']).hostname not in ('localhost','127.0.0.1','::1')):
+            return None
+        return next((tool for tool in self.mcp.tools if tool['name']=='tflex_check_drawing_passport_update'),None)
+
+    def recover_passport_draft(self, drawing_id, prompt, cancelled):
+        from progress import PASSPORT_SAVE, event
+        check = self.passport_draft_tool()
+        if not check or cancelled.is_set():
+            return None
+        ref = {'drawing_id':drawing_id}
+        current = self.mcp.call('tools/call',{'name':'tflex_get_drawing_passport','arguments':ref})
+        if current.get('isError'):
+            return None
+        record = payload(current)
+        revision = record.get('revision')
+        if record.get('drawing_id')!=drawing_id or type(revision) is not int or cancelled.is_set():
+            return None
+        properties = check['inputSchema']['properties']
+        fields = ('features','passport')
+        schema = {'type':'object','properties':{field:properties[field] for field in fields},
+                  'required':list(fields),'additionalProperties':False}
+        context = {key:record[key] for key in ('source','body','ocr') if key in record}
+        messages = [
+            {'role':'system','content':(
+                'Верни полный черновик паспорта в заданной JSON Schema. Используй факты из запроса '
+                'и последней сохранённой ревизии. Сохрани её ID видов, признаков и исходных требований. '
+                'Свяжи каждый элемент с видом через view_ids. Каждый исходный факт запиши в '
+                'passport.source_requirements и свяжи с параметром через requirement_ids. '
+                'В required перечисли ключи из parameters. Укажи источник и статус размера. '
+                'В box используй рамки листа в пикселях, для геометрии детали — параметры в мм. '
+                'Отверстие внутри проекции принадлежит тому же виду. '
+                'В steps перечисли построения и проверки для всех заявленных элементов. '
+                'Если вид или размер не подтверждён, укажи неопределённость.')},
+            {'role':'user','content':prompt+'\nСохранённый паспорт: '+json.dumps(context,ensure_ascii=False)},
+        ]
+        try:
+            item_id,message = self.request_completion(messages,[],cancelled,
+                response_schema={'name':'drawing_passport_draft','schema':schema})
+        except urllib.error.HTTPError as error:
+            if error.code not in (400,422):
+                raise
+            error.close()
+            self.emit(event('passport_draft_recovery',drawing_id=drawing_id,status='schema_rejected'))
+            return None
+        self.emit(event('message_superseded',item_id=item_id))
+        draft = schema_arguments(message)
+        issue = operation_argument_issue(draft,schema,'Паспорт')
+        if issue or cancelled.is_set():
+            self.emit(event('passport_draft_recovery',drawing_id=drawing_id,status='invalid_draft',error=issue))
+            return None
+        update = {**draft,**ref,'expected_revision':revision,'candidate_ids':record['body']['candidate_ids']}
+        result = self.mcp.call('tools/call',{'name':check['name'],'arguments':update})
+        readiness = payload(result)
+        if (result.get('isError') or readiness.get('status')!='succeeded'
+                or readiness.get('drawing_id')!=drawing_id or readiness.get('revision')!=revision
+                or readiness.get('ready_for_construction') is not True or cancelled.is_set()):
+            self.emit(event('passport_draft_recovery',drawing_id=drawing_id,status='not_ready',
+                            error=readiness.get('error'),issues=readiness.get('issues')))
+            return None
+        result = self.mcp.call('tools/call',{'name':PASSPORT_SAVE,'arguments':update})
+        saved = payload(result)
+        if result.get('isError') or saved.get('drawing_id')!=drawing_id or saved.get('revision')!=revision+1:
+            raise RuntimeError('MCP не подтвердил запись восстановленного паспорта. Проверьте его текущую редакцию.')
+        self.emit(event('passport_draft_recovery',drawing_id=drawing_id,status='saved',revision=revision+1))
+        return item_id,'Паспорт проверен и сохранён в редакции '+str(revision+1)+'.'
 
     @staticmethod
     def recover_build_step(invoke, command, cancelled, *, match_request=False):
@@ -1646,6 +1715,10 @@ class ApiAgent:
         refreshed_revision = False
         for _ in range(80):
             if invalid_arguments >= 3:
+                if passport_only:
+                    raise PassportProviderStalled(
+                        'Модель трижды передала неполные или неверные поля паспорта. '
+                        'Последняя сохранённая редакция остаётся доступна.')
                 raise ValueError("Модель трижды передала неполные или неверные аргументы JSON. Уточните следующую операцию.")
             unknown_in_response = False
             history = [task_system,*self.messages[1:]] if task_system else self.messages

@@ -1629,6 +1629,38 @@ class CompactToolsTests(unittest.TestCase):
             provider.assert_called_once()
         mcp.call.assert_not_called()
 
+    def test_recovery_publishes_only_the_same_revision_checked_by_mcp(self):
+        from unittest.mock import call
+        drawing_id='6e9ab760-66e3-47eb-9729-1e35c06d0c21'
+        record={'drawing_id':drawing_id,'revision':3,'body':{'candidate_ids':['d1']}}
+        draft={'features':[],'passport':{'views':[],'steps':[],'gaps':[]}}
+        mcp=Mock(tools=self.tools,application_id='fixture',mode_instructions='')
+        agent=ApiAgent({'url':'http://127.0.0.1:11434/v1','model':'qwen2.5-coder:latest'},
+                       Mock(),Mock(),mcp=mcp)
+        base_args={'drawing_id':drawing_id,'expected_revision':3,'candidate_ids':['d1'],**draft}
+        saved={'drawing_id':drawing_id,'revision':4}
+        for ready, verified_revision in ((False,3),(True,4),(True,3)):
+            with self.subTest(ready=ready,revision=verified_revision):
+                preflight={'status':'succeeded','drawing_id':drawing_id,'revision':verified_revision,
+                           'ready_for_construction':ready}
+                mcp.call.reset_mock()
+                mcp.call.side_effect=[{'structuredContent':value} for value in (record,preflight,saved)]
+                with patch.object(agent,'request_completion',return_value=(
+                        'recovery',{'role':'assistant','content':json.dumps(draft)})) as provider:
+                    reply=agent.recover_passport_draft(drawing_id,'Размеры подтверждены.',threading.Event())
+                    self.assertEqual(provider.call_args.args[1],[])
+                    self.assertIn('response_schema',provider.call_args.kwargs)
+                expected=[
+                    call('tools/call',{'name':'tflex_get_drawing_passport','arguments':{'drawing_id':drawing_id}}),
+                    call('tools/call',{'name':'tflex_check_drawing_passport_update','arguments':base_args}),
+                ]
+                if ready and verified_revision==3:
+                    expected.append(call('tools/call',{'name':'tflex_save_drawing_passport','arguments':base_args}))
+                    self.assertEqual(reply[0],'recovery')
+                else:
+                    self.assertIsNone(reply)
+                self.assertEqual(mcp.call.call_args_list,expected)
+
     def test_provider_duration_is_emitted_when_the_request_fails(self):
         events = []
         mcp = Mock(tools=self.tools, application_id='fixture', mode_instructions='')
