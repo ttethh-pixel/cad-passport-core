@@ -13,6 +13,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from queue import Empty
 
+from replay_model import ModelReplayScopeError
+
 
 def codex_mcp_config():
     home = Path(os.environ.get('CODEX_HOME', str(Path.home()/'.codex')))
@@ -175,6 +177,7 @@ class BoundMcp:
         self.construction_passports={}
         self.task_metrics=None
         self.pdf_output_requested=None
+        self.model_replay_scope=None
         try:
             self.mcp=(factory or Mcp)(dict(settings));self.check_alive()
             self.connection=self.audit_transport('tflex_connect',{'process_id':self.pid})
@@ -218,6 +221,9 @@ class BoundMcp:
             self.lock.release()
     def bind_document(self,document_id):
         with self.lock:
+            scope=getattr(self,'model_replay_scope',None)
+            if scope is not None and document_id!=scope.document_id:
+                raise ValueError('Нельзя переключать документ во время повтора.')
             data=checked(self.audit_transport('tflex_bind_document',{'document_id':document_id}))
             document=data.get('document') or data.get('context',{}).get('document')
             if not document or document.get('document_id')!=document_id or type(document.get('revision')) is not int:
@@ -325,9 +331,11 @@ class BoundMcp:
             return {'structuredContent':confirmation,'content':[{'type':'text','text':
                     json.dumps(confirmation,ensure_ascii=False)}]}
 
-    def save_checked_grb(self,target,document,cancelled,*,journal=None):
-        command={'id':'save_document','args':{'path':str(target)},'document_id':document['document_id'],
-                 'expected_revision':document['revision'],'operation_id':str(uuid.uuid4())}
+    def save_checked_grb(self,target,document,cancelled,*,journal=None,current=False,copy=False,operation_id=None):
+        args={'expected_current_path':str(target)} if current else {'path':str(target)}
+        if copy:args['copy_only']=True
+        command={'id':'save_document','args':args,'document_id':document['document_id'],
+                 'expected_revision':document['revision'],'operation_id':operation_id or str(uuid.uuid4())}
         if cancelled.is_set():
             raise RuntimeError('Сохранение остановлено до передачи команды в CAD.')
         try:
@@ -343,7 +351,11 @@ class BoundMcp:
             if journal:
                 journal.record('model_save_recovered',operation_id=command['operation_id'],path=str(target))
         else:
-            checked(result)
+            receipt=checked(result)
+        if copy:
+            evidence=receipt.get('saved_copy_evidence') or {}
+            if not (evidence.get('verified') is True and evidence.get('working_file_unchanged') is True):
+                raise RuntimeError('T-FLEX не подтвердил копию и состояние рабочего файла.')
         if not target.is_file() or target.stat().st_size==0:
             raise RuntimeError('Получена квитанция сохранения, но файл GRB недоступен.')
 
@@ -462,6 +474,15 @@ class BoundMcp:
             if method=='prompts/list':return {'prompts':[]}
             if method!='tools/call':raise ValueError('Неподдерживаемый метод '+method)
             name=params['name'];args=params.get('arguments',{})
+            scope=getattr(self,'model_replay_scope',None)
+            if scope is not None:
+                try:
+                    scope.check(name,args,self.document,new_task_document=new_task_document)
+                except ModelReplayScopeError as error:
+                    data={'status':'deferred','mutation_started':False,
+                          'error':{'code':'REPLAY_SCOPE','message':str(error)}}
+                    return {'isError':True,'structuredContent':data,
+                            'content':[{'type':'text','text':json.dumps(data,ensure_ascii=False)}]}
             if stepwise and (name in (CODEMODE_EXECUTE,CODEMODE_DRAWING)
                     or name=='tflex_run' and str(args.get('id','')).startswith('recipe:')):
                 return {'isError':True,'content':[{'type':'text','text':MCP_FALLBACK_GUIDANCE}],
@@ -536,6 +557,13 @@ class BoundMcp:
                     with self.operation_guard:self.active_operation_id=None
             try:
                 data=payload(result)
+                if scope is not None and name=='tflex_list_documents' and data.get('status')=='succeeded':
+                    data={'status':'succeeded','documents':scope.visible_documents(data.get('documents',[]))}
+                    result={'structuredContent':data,
+                            'content':[{'type':'text','text':json.dumps(data,ensure_ascii=False)}]}
+                if (scope is not None and name in ('tflex_prepare_drawing_passport','tflex_save_drawing_passport')
+                        and data.get('status')=='succeeded' and data.get('drawing_id')):
+                    scope.passports.add(data['drawing_id'])
                 fallback=codemode_fallback_reason(name,args,data) if self.mode_instructions else None
                 if fallback:
                     if self.task_metrics is not None:
@@ -605,8 +633,18 @@ class BoundMcp:
         threading.Thread(target=self.server.serve_forever,daemon=True).start();return self.server.server_port
     def close(self):
         if self.server:self.server.shutdown();self.server.server_close();self.server=None
-        if self.mcp:
-            if self.connected and self.target.alive():
-                checked(self.audit_transport('tflex_disconnect',{}))
-            self.mcp.close();self.mcp=None;self.connected=False
-        if self.owns_target:self.target.close()
+        try:
+            if self.mcp:
+                transport=self.mcp
+                try:
+                    if self.connected and self.target.alive() and getattr(transport,'dead',False) is not True:
+                        checked(self.audit_transport('tflex_disconnect',{}))
+                except (Empty, RuntimeError, OSError):
+                    if getattr(transport,'dead',False) is not True:
+                        raise
+                finally:
+                    self.mcp=None
+                    self.connected=False
+                    transport.close()
+        finally:
+            if self.owns_target:self.target.close()

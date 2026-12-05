@@ -391,6 +391,38 @@ class Tests(unittest.TestCase):
             App.choose_open_source(app,task,None,Mock())
         mcp.bind_document.assert_not_called()
 
+    def test_short_edits_follow_selection_instead_of_the_pinned_document(self):
+        from app import App
+        from progress import Task
+        from types import SimpleNamespace
+        from unittest.mock import Mock
+        from threading import Event
+
+        for prompt, kind in (
+            ('Поменяй на 8 мм', 'face'),
+            ('Переставь вправо', 'drawing_view'),
+            ('Передвинь размер вправо', 'drawing_dimension'),
+            ('Удали отверстие', 'face'),
+            ('Замерь выбранное', 'drawing_dimension'),
+            ('Просверли Ø6 глубиной 8 мм', 'face'),
+        ):
+            with self.subTest(prompt=prompt):
+                pinned={'document_id':'previous','revision':3,'has_model':True,'has_drawing':True}
+                selected={**pinned,'document_id':'selected','revision':4}
+                task=Task(prompt)
+                task.selection={'document':selected,'items':[{'kind':kind,'object_id':'17'}]}
+                mcp=SimpleNamespace(document=pinned,list_documents=Mock(return_value=[pinned,selected]),
+                                    bind_document=Mock(return_value=selected))
+                ui=SimpleNamespace(mcp=mcp,cancelled=Event(),source_candidates=App.source_candidates)
+                self.assertTrue(task.prefers_selection())
+                self.assertEqual(selected,App.choose_open_source(ui,task,None,Mock()))
+                mcp.bind_document.assert_called_once_with('selected')
+                mcp.bind_document.reset_mock()
+                mcp.list_documents.return_value=[pinned]
+                with self.assertRaisesRegex(RuntimeError,'закрыт'):
+                    App.choose_open_source(ui,task,None,Mock())
+                mcp.bind_document.assert_not_called()
+
     def test_codemode_uses_the_pinned_workflow_execution_path(self):
         m=BoundMcp({'tflex_pid':'42'},lambda *args:None,target=Target(),factory=FakeMcp)
         args={'id':'recipe:cube_bore','args':{'diameter_mm':2},'operation_id':'test',
@@ -448,6 +480,17 @@ class Tests(unittest.TestCase):
         self.assertEqual(m.document['revision'],2)
         with self.assertRaises(ValueError):m.call('tools/call',{'name':'tflex_bind_document','arguments':{'document_id':'doc2'}})
         m.close();self.assertTrue(t.alive())
+
+    def test_dead_gateway_can_be_closed_with_cad_still_alive(self):
+        target=Target()
+        bridge=BoundMcp({'tflex_pid':'42'},lambda *args:None,target=target,factory=FakeMcp)
+        gateway=bridge.mcp
+        gateway.dead=True
+        bridge.close()
+        self.assertTrue(gateway.closed)
+        self.assertTrue(target.alive())
+        self.assertIsNone(bridge.mcp)
+        self.assertNotIn('tflex_disconnect',[call['name'] for call in gateway.calls])
 
     def test_operation_history_cannot_move_pinned_document_or_revision(self):
         class HistoryMcp(FakeMcp):

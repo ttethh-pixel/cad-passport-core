@@ -71,11 +71,35 @@ class RuntimeExecutableTests(unittest.TestCase):
         shim = self.executable('codex.cmd')
         native = self.executable(
             'node_modules/@openai/codex-win32-x64/vendor/x86_64-pc-windows-msvc/bin/codex.exe')
-        with patch('runtime_executables.which', return_value=str(shim)), \
+        with patch('runtime_executables._registered_codex', return_value=''), \
+             patch('runtime_executables.which', return_value=str(shim)), \
              patch('runtime_executables.os.get_exec_path', return_value=[str(self.prefix)]), \
              patch('runtime_executables.platform.machine', return_value='AMD64'), \
              patch.dict('runtime_executables.os.environ', {'LOCALAPPDATA': ''}):
             self.assertEqual(installed_codex(), str(native))
+
+    def test_registered_codex_updates_automatic_discovery_but_keeps_manual_path(self):
+        from contextlib import nullcontext
+        import runtime_executables as runtime
+
+        old=self.executable('id-old/app/resources/codex.exe')
+        recent=self.executable('id-recent/app/resources/codex.exe')
+        manual=self.executable('custom/codex.exe')
+        names=['OpenAI.Codex_26.9.0.0_x64__2p2nqsd0c76g0',
+               'OpenAI.Codex_26.10.0.0_x64__2p2nqsd0c76g0',
+               'OpenAI.Codex_99.0.0.0_x64__other']
+        roots={names[0]:old.parents[2],names[1]:recent.parents[2]}
+        with patch.object(runtime.winreg,'OpenKey',side_effect=lambda key,name:nullcontext(name)), \
+             patch.object(runtime.winreg,'QueryInfoKey',return_value=(len(names),0,0)), \
+             patch.object(runtime.winreg,'EnumKey',side_effect=lambda key,index:names[index]), \
+             patch.object(runtime.winreg,'QueryValueEx',side_effect=lambda key,field:(str(roots[key]),0)):
+            self.assertEqual(resolve_codex_executable(''),str(recent))
+            self.assertEqual(resolve_codex_executable(str(manual)),str(manual))
+            manual.unlink()
+            with self.assertRaisesRegex(RuntimeError,r'codex\.exe'):
+                resolve_codex_executable(str(manual))
+            recent.unlink()
+            self.assertEqual(resolve_codex_executable(''),str(old))
 
     def test_codex_launch_rejects_shell_paths_before_starting_mcp(self):
         mcp, factory = Mock(), Mock()

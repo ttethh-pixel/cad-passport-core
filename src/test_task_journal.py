@@ -4,9 +4,10 @@ from unittest import TestCase
 from unittest.mock import Mock
 
 import base64
+import json
 
 from bound_mcp import BoundMcp
-from task_journal import TaskJournal, journal_entries, records, summarize
+from task_journal import TaskJournal, journal_entries, records, stage_replay_inputs, summarize
 
 
 INSTANCE = '1234-987654321'
@@ -70,6 +71,62 @@ class TaskJournalTests(TestCase):
             summary = summarize(path, index)
             for item in ('recipe:plate', 'VERIFY_FAILED', 'transport', 'G:/before.grb', 'G:/after.grb'):
                 self.assertIn(item, summary)
+
+    def test_prepare_copy_uses_cached_revision_and_checks_attachment_hashes(self):
+        with TemporaryDirectory() as folder:
+            root=Path(folder)
+            journal=TaskJournal(root,'sample')
+            original=root/'source.grb'
+            original.write_bytes(b'initial state')
+            picture=root/'detail.png'
+            picture.write_bytes(b'input image')
+            journal.record('task_input',text='Построй чертёж',provider='Codex',mode='Codemode',review='Авто')
+            journal.inputs([picture],'Вложение пользователя')
+            journal.record('replay_input',target='existing',attachment_count=1,
+                           revision=4,document_id='part',**journal.cache_grb(original))
+            journal.record('clarification_answer',text='Масштаб 1:1')
+            original.write_bytes(b'new working state')
+            picture.unlink()
+
+            destination=root/'replay'
+            manifest=json.loads(stage_replay_inputs(journal.path,destination).read_text(encoding='utf8'))
+            self.assertEqual(manifest['source_revision'],4)
+            self.assertEqual(manifest['clarifications'],['Масштаб 1:1'])
+            self.assertEqual((destination/'models/1.grb').read_bytes(),b'initial state')
+            self.assertEqual((destination/'images/2.png').read_bytes(),b'input image')
+            self.assertEqual(original.read_bytes(),b'new working state')
+            self.assertEqual(list((destination/'output').iterdir()),[])
+            with self.assertRaises(FileExistsError):
+                stage_replay_inputs(journal.path,destination)
+
+            next((journal.path/'attachments').glob('*.png')).write_bytes(b'damaged image')
+            with self.assertRaisesRegex(ValueError,'Контрольная сумма'):
+                stage_replay_inputs(journal.path,root/'damaged')
+            self.assertFalse((root/'damaged').exists())
+
+    def test_geometry_summary_uses_confirmed_model_scope_and_document_revision(self):
+        with TemporaryDirectory() as folder:
+            path=Path(folder)
+            a={'document_id':'model','title':'Плита','revision':4}
+            b={**a,'revision':5}
+            native={'scope':'model','valid':True,'body_count':1,'size_mm':[30,20,5],'volume_mm3':3000}
+            changed={**native,'size_mm':[30,20,8],'volume_mm3':4800}
+            entries=[
+                {'status':'succeeded','operation_id':'success','document_before':a,'before':native,
+                 'document_after':b,'measurement':changed},
+                {'status':'failed','operation_id':'failed','document_after':{**b,'revision':6},
+                 'measurement':{**changed,'volume_mm3':8888}},
+                {'status':'succeeded','operation_id':'target','document_after':{**b,'revision':7},
+                 'measurement':{**changed,'scope':'result','volume_mm3':9999}},
+            ]
+            (path/'cad-operations.jsonl').write_text('\n'.join(json.dumps(
+                {'source':'operations.jsonl','instance_id':INSTANCE,'entry':entry}) for entry in entries),encoding='utf8')
+            summary=summarize(path,{})
+            self.assertIn('До · Плита · ревизия 4 · 30 × 20 × 5 мм',summary)
+            self.assertIn('После · Плита · ревизия 5 · 30 × 20 × 8 мм',summary)
+            self.assertIn('UUID success',summary)
+            self.assertNotIn('8888',summary)
+            self.assertNotIn('9999',summary)
 
     def test_broken_log_does_not_block_a_bridge_call(self):
         with TemporaryDirectory() as folder:

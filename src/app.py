@@ -11,23 +11,28 @@ import tkinter as tk
 from tkinter import ttk, filedialog, messagebox, scrolledtext
 from pathlib import Path
 from PIL import ImageGrab
-from task_journal import TaskJournal, summarize
+from task_journal import TaskJournal, document_file, file_digest, summarize
 from journal_ui import show_journals
+from replay_drawing import DrawingReplayError, run_drawing_replay
+from replay_model import ModelReplayScope, load_model_replay
+from replay_selection import capture_selected_target, run_selected_replay
 from drawing_layout_review import (MODEL_SHEET_TOOLS, assess_layout, describe_layout, drawing_preview_options,
                                    issue_model_sheet, model_drawing_request, read_layout, requested_axial_bushing, unavailable)
+from drawing_view_edit import (TOOLS as DRAWING_EDIT_TOOLS, adjust_selected_dimension, selected_dimension_offset,
+                               move_selected_view, selected_view_delta)
 from backend import ApiAgent, DATA, ROOT, PassportDraftBlocked, PassportProviderStalled, check_api_connection, secret, text_tool_name
 from bound_mcp import (BoundMcp, TargetProcess, PassportRevisionChanged, checked, payload, CODEMODE_DRAWING,
                        MCP_FALLBACK_GUIDANCE, codemode_reported_no_recipe)
 from edge_finish import TOOLS as EDGE_FINISH_TOOLS, edge_finish_clarification, finish_edge, selected_edge_finish
 from codex_session import CodexSession
-from runtime_executables import installed_codex, resolve_codex_executable, resolve_node_executable
+from runtime_executables import resolve_codex_executable, resolve_node_executable
 from drawing_input import ASSUMPTION_GUIDANCE, permits_assumptions, prepare_drawing_input, requested_saved_passport
 from passport_recipe import (PASSPORT_GUIDANCE, construction_passport_blockers, run_passport_recipe,
                              save_checked_passport_update, save_confirmed_plate_clarification)
 from annotated_plate import annotated_plate_update
 from side_blind_bore import SELECTED_BORE_TOOLS, drill_selected_center_bore, selected_center_bore
 from progress import Task, asks_for_document, clarification, event, stage_label, safe, tool_failure
-from chat_ui import (PALETTES, AttachmentPreview, RoundButton, Card, Transcript,
+from chat_ui import (save_grb_path, PALETTES, AttachmentPreview, RoundButton, Card, Transcript,
                      apply_theme, layout_attachments, with_hint)
 import time
 
@@ -53,8 +58,6 @@ def load_settings():
             values['node'] = ''
         if values['mcp_mode'] not in ('MCP','Codemode'):
             values['mcp_mode']='MCP'
-    if not values['codex']:
-        values['codex']=installed_codex()
     return values
 
 class App(tk.Tk):
@@ -374,6 +377,10 @@ class App(tk.Tk):
         threading.Thread(target=run,daemon=True).start()
 
     def ensure_mcp(self,*,choose_document=True):
+        if self.mcp and getattr(self.mcp.mcp,'dead',False) is True:
+            if getattr(self.mcp,'model_replay_scope',None) is not None:
+                raise RuntimeError('Соединение повтора потеряно. Проверьте журнал и рабочую копию.')
+            self.release_resources()
         if self.mcp is None or self.mcp.mcp is None:
             self.mcp=BoundMcp(dict(self.settings,drawing_text_only=False),self.log,target=self.target,
                               confirm_document=self.approve_document_switch,get_journal=self.current_journal)
@@ -400,8 +407,6 @@ class App(tk.Tk):
         self.ensure_mcp(choose_document=False)
         self.events.put(('connection_check', 'Мост T-FLEX подключён · проверяю ИИ…'))
         if self.settings['mode']=='Codex':
-            if not self.settings.get('codex'):
-                raise RuntimeError('Мост T-FLEX подключён. Установите Codex и войдите либо выберите API в «Подключении».')
             self.ensure_codex(check_account=True)
         else:
             check_api_connection(self.settings)
@@ -499,11 +504,12 @@ class App(tk.Tk):
                             answer.append(self.document_dialog(docs))
                     finally:ready.set()
                 elif kind=='model_save_result':
-                    _,task_id,notice,saved=message
+                    _,task_id,notice,saved,retry=message
                     task=self.tasks.get(task_id)
                     if task:
                         task.save_notice=notice
                         task.model_saved=saved
+                        task.save_offer=retry
                 elif kind=='inspection':
                     _,title,content=message
                     self.show_inspection(title,content)
@@ -596,12 +602,41 @@ class App(tk.Tk):
 
     def retry_task(self,key,phase=None):
         task=self.tasks[key]
-        if task.cad_write_started:
+        if task.replay:
+            if task.replay_report:
+                try:os.startfile(task.replay_report)
+                except OSError as error:self.status.set(str(error))
+            else:
+                filename=filedialog.askopenfilename(parent=self,title='Откройте replay.json',
+                                                    filetypes=[('Пакет задания','replay.json')])
+                if filename:self.start_package_replay(Path(filename))
+        elif task.can_resume_build():
+            self.continue_construction(task)
+        elif task.cad_write_started:
             self.check_geometry()
         else:
             self.entry.delete('1.0','end')
             self.entry.insert('1.0',task.prompt)
             self.entry.focus_set()
+
+    def continue_construction(self,task):
+        if self.busy or self.closing or task.id not in self.task_journals:return False
+        mode=self.mode.get()
+        if mode=='API' and not self.settings['model']:
+            messagebox.showerror('Настройки','Укажите модель API',parent=self)
+            return False
+        if not task.resume_build(time.monotonic()):return False
+        self.settings['mode']=mode
+        self.active_task=task.id
+        self.cancelled.clear()
+        if self.codex:self.codex.stop_requested.clear()
+        answers=self.clarification_answers=queue.Queue()
+        self.emit(event('construction_resumed',task_id=task.id,text='Продолжить в документе'))
+        review=self.review_drawing.get()
+        self.background(lambda:self.run_task(task,[],mode,review,False,answers),'Выполняется')
+        self.chat.pin_task(task)
+        self.chat.update_task(task,True)
+        return True
 
     def submit_clarification(self,key,text):
         if self.closing or self.cancelled.is_set() or not text.strip():return False
@@ -677,6 +712,125 @@ class App(tk.Tk):
     def show_journals(self):
         return show_journals(self,self.journal_root,self.show_journal,
                              warning=self.current_journal().failure)
+
+    def start_package_replay(self,manifest):
+        if self.busy or self.closing:return False
+        try:
+            data=json.loads(manifest.read_text(encoding='utf8'))
+            if isinstance(data,dict):
+                if data.get('target')=='new':
+                    return self.start_model_replay(manifest)
+                if data.get('selection'):
+                    return self.start_drawing_replay(manifest,selected=True)
+        except (OSError,ValueError) as error:
+            messagebox.showerror('Повтор задания',str(error),parent=self)
+            return True
+        return self.start_drawing_replay(manifest)
+
+    def start_model_replay(self,manifest):
+        data,images,output=load_model_replay(manifest)
+        task=Task(data['prompt'],drawing=True,replay=True)
+        if (not task.expects_cad_execution() or task.requests_drawing() or task.references_selection()
+                or task.references_open_document() or task.edits_model()):
+            raise ValueError('Пакет должен содержать построение новой модели по изображению.')
+        mode=data['provider']
+        if mode=='API' and not self.settings.get('model'):
+            raise ValueError('Для повтора требуется настроить модель API.')
+        scope=ModelReplayScope(output,images,data.get('clarifications',[]))
+        task.attachments[None]=tuple(scope.images)
+        task.replay_report=str(scope.directory)
+        task.plan.update(('build','verify','save'))
+        self.tasks[task.id]=task
+        self.active_task=task.id
+        self.cancelled.clear()
+        journal=self.task_journals[task.id]=TaskJournal(self.journal_root,task.id,api_key=self.settings.get('api_key',''))
+        answers=self.clarification_answers=queue.Queue()
+        review=data.get('review') or 'Авто'
+
+        def work():
+            transport=None
+            previous=None
+            previous_mode=self.settings['mcp_mode']
+            previous_agent,previous_codex=self.agent,self.codex
+            try:
+                self.ensure_mcp(choose_document=False)
+                transport=self.mcp
+                previous=transport.document
+                self.agent=self.codex=None
+                transport.model_replay_scope=scope
+                self.settings['mcp_mode']=data['mode']
+                transport.set_codemode(data['mode']=='Codemode')
+                self.run_task(task,scope.images,mode,review,True,answers)
+            except Exception as error:
+                self.emit(event('task_failed',task_id=task.id,text=str(error),
+                                interrupted=self.cancelled.is_set()))
+            finally:
+                report={'status':'succeeded' if scope.saved else 'stopped' if self.cancelled.is_set() else 'failed',
+                        'mode':data['mode'],'provider':mode,'journal':str(journal.path)}
+                try:
+                    if transport is not None:
+                        try:
+                            if self.agent:self.agent.close()
+                        finally:
+                            if self.codex:self.codex.close()
+                finally:
+                    self.agent,self.codex=previous_agent,previous_codex
+                    self.settings['mcp_mode']=previous_mode
+                    if transport is not None:
+                        transport.model_replay_scope=None
+                        try:
+                            transport.set_codemode(previous_mode=='Codemode')
+                            if previous and any(row['document_id']==previous['document_id'] for row in transport.list_documents()):
+                                transport.bind_document(previous['document_id'])
+                        except Exception as error:
+                            transport.document=None
+                            report['restore_error']=str(error)
+                    if scope.saved:
+                        try:
+                            report.update(result=scope.output.name,result_sha256=file_digest(scope.output))
+                        except OSError as error:
+                            report.update(status='failed',error='Не удалось прочитать сохранённый GRB: '+str(error))
+                    TaskJournal.write_atomic(scope.directory/'result.json',json.dumps(report,ensure_ascii=False,indent=2)+'\n')
+
+        self.background(work,'Повторяю построение по изображению…')
+        self.chat.pin_task(task)
+        self.chat.update_task(task,True)
+        return True
+
+    def start_drawing_replay(self,manifest,*,selected=False):
+        if self.busy or self.closing:return False
+        prompt=('Повтори правку выделенного элемента на копии и сохрани GRB' if selected
+                else 'Сделай чертёж по копии модели и сохрани GRB')
+        task=Task(prompt,replay=True)
+        task.plan.update(('build','verify','save'))
+        self.tasks[task.id]=task
+        self.active_task=task.id
+        self.cancelled.clear()
+        journal=self.task_journals[task.id]=TaskJournal(self.journal_root,task.id)
+        def publish(kind,**fields):
+            self.emit(event(kind,task_id=task.id,**fields))
+
+        def work():
+            publish('task_started')
+            try:
+                self.ensure_mcp(choose_document=False)
+                replay=run_selected_replay if selected else run_drawing_replay
+                result=replay(manifest,self.mcp,self.cancelled,journal,publish)
+            except DrawingReplayError as error:
+                publish('task_failed',text=str(error),interrupted=self.cancelled.is_set(),
+                        replay_report=str(error.attempt))
+                return
+            except Exception as error:
+                publish('task_failed',text=str(error),interrupted=self.cancelled.is_set())
+                return
+            summary='Результат правки сохранён.' if selected else 'Чертёж из пакета сохранён.'
+            publish('message_completed',item_id='replayed-grb',text=summary+'\n'+str(result))
+            publish('task_completed',replay_report=str(result.parent))
+
+        self.background(work,'Повторяю правку на копии…' if selected else 'Воспроизвожу чертёж на копии…')
+        self.chat.pin_task(task)
+        self.chat.update_task(task,True)
+        return True
 
     def show_journal(self):
         def work():
@@ -997,23 +1151,17 @@ class App(tk.Tk):
         if not text:text='Построй модель по приложенному изображению. Сначала выведи недостающие размеры из видов.'
         mode=self.mode.get();self.settings['mode']=mode
         if mode=='API' and not self.settings['model']:messagebox.showerror('Настройки','Укажите модель API',parent=self);return
-        images=list(self.images);self.clear_images();self.entry.delete('1.0','end')
+        images=list(self.images)
         review=self.review_drawing.get()
         task=Task(text,drawing=bool(images))
         previous=self.tasks.get(self.active_task)
-        if (not images and previous and previous.construction_checkpoint
-                and (previous.failure or previous.state=='Остановлено')
+        if (not images and previous and previous.can_resume_build()
                 and re.fullmatch(r'\s*(?:пожалуйста[, ]+)?продолж(?:и|ите)\s*'
                                  r'(?:построение(?:\s+модели)?|моделирование|работу(?:\s+над\s+моделью)?)?'
                                  r'[.!]?\s*',text,re.I)):
-            task.resume_from=previous.id
-            task.plan.add('verify')
-        if images:task.attachments[None]=tuple(images)
-        task.metrics.update(provider=mode,mcp_mode=self.settings['mcp_mode'],attachments=len(images))
-        self.tasks[task.id]=task;self.active_task=task.id;self.cancelled.clear()
-        self.task_journals[task.id]=TaskJournal(self.journal_root,task.id,api_key=self.settings.get('api_key',''))
-        if self.codex:self.codex.stop_requested.clear()
-        answers=self.clarification_answers=queue.Queue()
+            if self.continue_construction(previous):
+                self.entry.delete('1.0','end')
+            return
         new_document=bool(not task.requests_drawing() and not task.references_selection() and images
                           and re.search(r'\b(?:построй|создай|смоделируй|build|create)\b',text,re.I)
                           and re.search(r'модел|детал|\b3d\b|\bmodel\b|\bpart\b',text,re.I)
@@ -1022,6 +1170,13 @@ class App(tk.Tk):
         if (not (new_document or task.resume_from) and getattr(mcp,'mcp',None) is not None
                 and getattr(mcp,'selection_supported',False) is True):
             self.capture_selection(task, timeout=.75)
+        self.clear_images();self.entry.delete('1.0','end')
+        if images:task.attachments[None]=tuple(images)
+        task.metrics.update(provider=mode,mcp_mode=self.settings['mcp_mode'],attachments=len(images))
+        self.tasks[task.id]=task;self.active_task=task.id;self.cancelled.clear()
+        self.task_journals[task.id]=TaskJournal(self.journal_root,task.id,api_key=self.settings.get('api_key',''))
+        if self.codex:self.codex.stop_requested.clear()
+        answers=self.clarification_answers=queue.Queue()
         self.background(lambda:self.run_task(task,images,mode,review,new_document,answers),
                         'Выполняется')
         self.chat.pin_task(task)
@@ -1033,54 +1188,129 @@ class App(tk.Tk):
         except (RuntimeError, ValueError, OSError) as exc:
             task.selection_error=str(exc)
 
+    def record_replay_input(self,task,journal,new_document,images,publish):
+        if task.resume_from or not task.expects_cad_execution():
+            return
+        if new_document:
+            publish('replay_input',target='new',attachment_count=len(images))
+            return
+        document=self.mcp.document
+        if not document:
+            return
+        try:
+            def snapshot():
+                documents=self.mcp.list_documents()
+                if not isinstance(documents,list):
+                    raise RuntimeError('MCP не подтвердил список открытых документов.')
+                return next((row for row in documents if self.same_document_revision(row,document)),None)
+
+            before=snapshot()
+            if before is None or before.get('changed') is not False:
+                return
+            file=document_file(before)
+            if not file:
+                return
+            reference=journal.cache_grb(Path(file))
+            if (task.selection or {}).get('items') and task.prefers_selection():
+                try:
+                    target=capture_selected_target(task.prompt,task.selection,document,
+                        lambda name,args:checked(self.mcp.call('tools/call',{'name':name,'arguments':args})))
+                    if target:reference['selection_target']=target
+                except (OSError,RuntimeError,ValueError,queue.Empty) as error:
+                    publish('replay_selection_unavailable',text=str(error))
+            after=snapshot()
+            if after is None or after.get('changed') is not False or document_file(after)!=file:
+                return
+            publish('replay_input',target='existing',attachment_count=len(images),
+                    document_id=document['document_id'],revision=document['revision'],**reference)
+        except (OSError,RuntimeError,ValueError,queue.Empty) as error:
+            publish('replay_input_unavailable',text=str(error))
+
+    def collect_save_candidate(self,*,drawing=False):
+        document=self.mcp.document if self.mcp else None
+        if self.cancelled.is_set() or not document:return None
+        kind='has_drawing' if drawing else 'has_model'
+        try:
+            candidate=next((doc for doc in self.mcp.list_documents()
+                if doc.get(kind) is True and self.same_document_revision(doc,document)),None)
+        except Exception as exc:
+            self.log('MCP','Не удалось проверить документ для сохранения. '+str(exc))
+            return None
+        if candidate and self.mcp.construction_passports:
+            return {**candidate,'passport_revisions':dict(self.mcp.construction_passports)}
+        return candidate
+
     def resolve_save_offer(self,task_id,accepted):
         task=self.tasks.get(task_id)
         if self.busy or self.closing or not task or not task.save_offer:return
         doc=task.save_offer
         journal=self.task_journals.get(task_id)
-        if journal:journal.record('save_offer_decision',accepted=bool(accepted))
+        if journal:journal.record('save_offer_decision',accepted=bool(accepted),choice=accepted)
         if not accepted:
             task.save_offer=None
+            task.save_notice='Документ оставлен открытым.'
             self.chat.update_task(task,self.busy)
             return
         mcp=self.mcp
         if not mcp or not self.same_document_revision(mcp.document,doc):
             task.save_offer=None
-            task.save_notice='Модель изменилась или переключён документ. Сохраните нужную модель из T-FLEX.'
+            task.save_notice='Документ или его ревизия изменились. Проверьте текущий документ перед сохранением.'
             self.chat.update_task(task,self.busy)
             return
-        title=re.sub(r'[<>:"/\\|?*]','_',doc.get('title') or 'Модель').strip(' .') or 'Модель'
-        if not title.lower().endswith('.grb'):title+='.grb'
-        path=filedialog.asksaveasfilename(parent=self,title='Сохранить модель T-FLEX',
-            initialdir=doc.get('path') or str(Path.home()/'Documents'),
-            initialfile=title,defaultextension='.grb',filetypes=[('Модель T-FLEX','*.grb')])
-        if not path:return
-        target=Path(path)
+        current=save_grb_path(doc)
+        if accepted=='current':
+            if current is None:return
+            target=current
+        else:
+            title=re.sub(r'[<>:"/\\|?*]','_',doc.get('title') or 'Документ').strip(' .') or 'Документ'
+            if not title.lower().endswith('.grb'):title+='.grb'
+            path=filedialog.asksaveasfilename(parent=self,title='Сохранить документ T-FLEX',
+                initialdir=str(current.parent if current else Path.home()/'Documents'),
+                initialfile=title,defaultextension='.grb',filetypes=[('Документ T-FLEX','*.grb')])
+            if not path:return
+            target=Path(path)
+        if accepted=='copy' and target.exists():
+            task.save_notice='Для копии укажите имя нового файла.'
+            self.chat.update_task(task,self.busy)
+            return
         if not target.is_absolute() or target.suffix.lower()!='.grb':
             task.save_notice='Выберите папку и имя файла с расширением .grb.'
             self.chat.update_task(task,self.busy)
             return
+        if not target.parent.is_dir():
+            task.save_notice='Папка недоступна. Выберите другую папку для GRB.'
+            self.chat.update_task(task,self.busy)
+            return
         if self.closing or self.busy:return
         task.save_offer=None
-        task.save_notice='Сохраняю модель…'
+        task.save_notice='Сохраняю документ…'
         self.cancelled.clear()
         def work():
             try:
                 mcp.check_current_passport_revisions(doc.get('passport_revisions') or {})
-                mcp.save_checked_grb(target,doc,self.cancelled,journal=journal)
             except Exception as exc:
-                notice='T-FLEX не подтвердил сохранение. Проверьте файл и журнал изменений. '+str(exc)
-                self.events.put(('model_save_result',task_id,notice,False))
+                notice='Проверка перед сохранением остановилась. '+str(exc)
+                self.events.put(('model_save_result',task_id,notice,False,doc))
             else:
-                self.events.put(('model_save_result',task_id,'Модель сохранена\n'+str(target),True))
-            finally:
-                if journal:
-                    try:
-                        journal.export_native(DATA/'instances')
-                        journal.write_atomic(journal.path/'summary.txt',summarize(journal.path,journal.index))
-                    except OSError as error:
-                        journal.record('journal_export_error',error=str(error))
-        self.background(work,'Сохраняю модель…')
+                try:
+                    options={'journal':journal}
+                    if accepted=='current':options['current']=True
+                    if accepted=='copy':options['copy']=True
+                    mcp.save_checked_grb(target,doc,self.cancelled,**options)
+                except Exception as exc:
+                    notice='T-FLEX не подтвердил сохранение. Проверьте файл и журнал изменений. '+str(exc)
+                    self.events.put(('model_save_result',task_id,notice,False,None))
+                else:
+                    caption=('Копия сохранена' if accepted=='copy' else
+                             'Чертёж сохранён' if task.requests_drawing() or doc.get('has_drawing') else 'Модель сохранена')
+                    self.events.put(('model_save_result',task_id,caption+'\n'+str(target),accepted!='copy',None))
+            if journal:
+                try:
+                    journal.export_native(DATA/'instances')
+                    journal.write_atomic(journal.path/'summary.txt',summarize(journal.path,journal.index))
+                except OSError as error:
+                    journal.record('journal_export_error',error=str(error))
+        self.background(work,'Сохраняю документ…')
 
     @staticmethod
     def same_document_revision(document, snapshot):
@@ -1101,20 +1331,22 @@ class App(tk.Tk):
         metrics={}
         passport_ids=[]
         save_candidate=None
+        replay_scope=None
         try:
             self.emit(event('task_input',task_id=task.id,text=task.prompt,provider=mode,submitted_s=task.started,
                             mode=self.settings['mcp_mode'],review=review,
                             model=self.settings.get('model' if mode=='API' else 'codex_model')))
             journal=self.task_journals[task.id]
             publish('task_started')
-            saved_passport=requested_saved_passport(task.prompt) if not images else None
+            saved_passport=requested_saved_passport(task.prompt) if not images and not task.resume_from else None
             if saved_passport:
                 new_document=True
-            use_open_source=(not saved_passport and (task.requests_drawing() or (not new_document and task.edits_model())
+            use_open_source=(not task.resume_from and not saved_passport and (task.requests_drawing() or (not new_document and task.edits_model())
                              or (not images and task.references_open_document())))
             selection_preferred=not (new_document or task.resume_from) and task.prefers_selection()
             selection_requested=selection_preferred and task.references_selection()
             self.ensure_mcp(choose_document=not (new_document or use_open_source or selection_preferred or task.resume_from))
+            if task.replay:replay_scope=getattr(self.mcp,'model_replay_scope',None)
             if (not (new_document or task.resume_from) and task.selection is None
                     and task.selection_error is None and getattr(self.mcp,'selection_supported',False) is True):
                 self.capture_selection(task)
@@ -1127,7 +1359,8 @@ class App(tk.Tk):
             continuation=''
             if task.resume_from:
                 previous=self.tasks[task.resume_from]
-                continuation=self.restore_construction_context(previous,publish)
+                task.construction_checkpoint=previous.construction_checkpoint
+                continuation=self.restore_construction_context(previous,publish,metrics)
                 passport_ids.extend(previous.construction_checkpoint['passports'])
             if selection_preferred and ((task.selection or {}).get('items') or not self.mcp.document):
                 use_open_source=True
@@ -1149,7 +1382,7 @@ class App(tk.Tk):
             if use_open_source:
                 source=self.choose_open_source(task,answers,publish)
                 if source is None:raise RuntimeError('Выбор исходного документа остановлен.')
-            selection=self.selection_prompt(task.selection,self.mcp.document)
+            selection='' if task.resume_from else self.selection_prompt(task.selection,self.mcp.document)
             if selection:
                 publish('selection_captured',text=f'Выделение T-FLEX · {len(task.selection["items"])}',
                         selection=task.selection)
@@ -1157,6 +1390,7 @@ class App(tk.Tk):
                     (task.selection or {}).get('items') and
                     source['document_id']==task.selection['document']['document_id']):
                 raise RuntimeError('Выделение относится к другому документу или его редакция изменилась. Выделите элемент в целевом документе и повторите запрос.')
+            self.record_replay_input(task,journal,new_document,images,publish)
             selected_drawing=bool(selection_preferred and selection and all(
                 item.get('page_name') or item['kind'].startswith('drawing_')
                 for item in task.selection['items']))
@@ -1171,14 +1405,16 @@ class App(tk.Tk):
             if (source and not selection_requested and not images and update_only and self.settings['mcp_mode']=='Codemode'
                     and not self.settings.get('confirm_mutations',False)):
                 if self.try_drawing_regeneration(source,publish):
-                    publish('task_completed',interrupted=self.cancelled.is_set(),metrics=metrics)
+                    publish('task_completed',interrupted=self.cancelled.is_set(),metrics=metrics,
+                            save_candidate=self.collect_save_candidate(drawing=True))
                     return
             drawing_command,preview = model_drawing_request(task.prompt)
             if preview:
                 if not source or images or selection_requested:
                     raise RuntimeError('Для предпросмотра выберите открытую модель без вложений.')
                 self.run_drawing_preview(task,source,drawing_command,publish,metrics,answers)
-                publish('task_completed',interrupted=self.cancelled.is_set(),metrics=metrics)
+                publish('task_completed',interrupted=self.cancelled.is_set(),metrics=metrics,
+                            save_candidate=self.collect_save_candidate(drawing=True))
                 return
             axial_bushing = requested_axial_bushing(task.prompt)
             if (source and not selection_requested and not images and review!='Подробно' and not self.settings.get('confirm_mutations') and
@@ -1189,7 +1425,8 @@ class App(tk.Tk):
                 else:
                     sheet_format,scale = drawing_command.get('sheet_format'),drawing_command.get('view_scale')
                 if self.try_drawing_batch(source,metrics,publish,sheet_format,scale,axial_bushing=bushing):
-                    publish('task_completed',interrupted=self.cancelled.is_set(),metrics=metrics)
+                    publish('task_completed',interrupted=self.cancelled.is_set(),metrics=metrics,
+                            save_candidate=self.collect_save_candidate(drawing=True))
                     return
             staged_passport=bool(new_document and images and not task.requests_drawing())
             plain_drawing_request=re.fullmatch(
@@ -1208,7 +1445,7 @@ class App(tk.Tk):
                 prepared(saved_passport)
             check_annotated_plate=bool(automatic_recipe and staged_passport and mode=='API'
                                       and plain_drawing_request and self.settings['drawing_text_only'])
-            with TemporaryDirectory(prefix='drawing-input-', dir=DATA) as folder:
+            with TemporaryDirectory(prefix='drawing-input-', dir=replay_scope.directory if replay_scope else DATA) as folder:
                 drawing_images=images
                 if check_annotated_plate:
                     snapshot=Path(folder)/images[0].name
@@ -1263,30 +1500,46 @@ class App(tk.Tk):
                     prompt+=('\nПосле построения проверь каждый обязательный элемент через tflex_verify_model_features '
                              'по последней ревизии каждого паспорта. Проверь уникальные опоры и признаки геометрии. '
                              'Для элементов без подходящей проверки не выдумывай результат.')
-                if not (task.requests_drawing() or selected_drawing) and 'save' not in task.plan:
+                if replay_scope:
+                    prompt+='\nСохраняй работу в новой детали повтора. Файл GRB запишет приложение после проверки.'
+                elif not (task.requests_drawing() or selected_drawing) and 'save' not in task.plan:
                     prompt+='\nОставь модель и документ открытыми. Вызывай save_document только по прямой просьбе пользователя. Сохранение GRB предложит интерфейс после построения.'
                 self.run_task_turns(task,prompt,attachments,mode,answers,metrics,publish,passport_id,
                                     tuple(passport_ids) if not task.requests_drawing() else (),
                                     prepare_first=staged_passport, use_ready_passport=ready_passport)
                 if passport_ids and self.task_document_id and not self.cancelled.is_set():
                     self.require_feature_reports(passport_ids)
-                if (task.requests_drawing() or task.updates_existing_drawing()) and not self.cancelled.is_set():
+                if ((task.requests_drawing() or task.updates_existing_drawing()) and not self.cancelled.is_set()
+                        and not metrics.get('drawing_view_move_verified')):
                     result=self.review_drawing_layout(publish)
                     publish('message_completed',item_id='drawing-layout-review-result',text=result)
-                if not (task.requests_drawing() or selected_drawing) and not self.cancelled.is_set() and self.mcp.document:
+                if replay_scope and not self.cancelled.is_set():
+                    if not passport_ids or not self.task_document_id:
+                        raise RuntimeError('Мост не подтвердил построение и паспорт модели повтора.')
                     document=self.mcp.document
-                    try:
-                        save_candidate=next((doc for doc in self.mcp.list_documents()
-                            if doc.get('has_model') is True and self.same_document_revision(doc,document)),None)
-                        if save_candidate and self.mcp.construction_passports:
-                            save_candidate={**save_candidate,'passport_revisions':dict(self.mcp.construction_passports)}
-                    except Exception as exc:self.log('MCP','Не удалось проверить модель для сохранения. '+str(exc))
+                    operation_id=str(uuid.uuid4())
+                    step={'operation_id':operation_id,'text':'Сохранение модели повтора','technical':{
+                        'tool':'tflex_run','arguments':{'id':'save_document'}}}
+                    publish('stage_started',**step)
+                    with self.mcp.lock:
+                        replay_scope.saving=True
+                        try:
+                            self.mcp.save_checked_grb(replay_scope.output,document,self.cancelled,
+                                                       journal=journal,operation_id=operation_id)
+                        finally:
+                            replay_scope.saving=False
+                    replay_scope.saved=True
+                    publish('stage_completed',success=True,**step)
+                    publish('message_completed',item_id='replayed-model',
+                            text='Модель повтора сохранена.\n'+str(replay_scope.output))
+                elif not replay_scope:
+                    save_candidate=self.collect_save_candidate(drawing=task.requests_drawing() or selected_drawing)
         except Exception as exc:
             if not self.cancelled.is_set():
                 publish('task_failed',text=str(exc)+'\nПроверьте состояние задачи и журнал перед повтором.',metrics=metrics)
                 return
         finally:
-            if (self.mcp and self.task_document_id and self.mcp.construction_passports
+            if (not task.replay and self.mcp and self.task_document_id and self.mcp.construction_passports
                     and metrics.get('execution_route')=='passport_stepwise' and last_native_step
                     and last_native_step.get('document_id')==self.task_document_id):
                 task.construction_checkpoint={
@@ -1308,7 +1561,7 @@ class App(tk.Tk):
                 self.mcp.task_metrics=None
         publish('task_completed',interrupted=self.cancelled.is_set(),metrics=metrics,save_candidate=save_candidate)
 
-    def restore_construction_context(self,previous,publish):
+    def restore_construction_context(self,previous,publish,metrics=None):
         checkpoint=previous.construction_checkpoint
         if self.mcp.application_id!=checkpoint['instance_id']:
             raise RuntimeError('Исходный сеанс T-FLEX изменился. Откройте нужную модель и укажите, что осталось построить.')
@@ -1534,6 +1787,8 @@ class App(tk.Tk):
         if not document or document!=self.mcp.document:
             raise RuntimeError('MCP не подтвердил закрепление новой 3D-детали. Проверьте журнал изменений.')
         self.task_document_id=document['document_id']
+        scope=getattr(self.mcp,'model_replay_scope',None)
+        if isinstance(scope,ModelReplayScope):scope.document_id=self.task_document_id
         if data.get('recovered_document_creation'):
             technical={**technical,'recovered_from_journal':True,'original_status':data.get('original_status')}
         publish('stage_completed',operation_id=operation_id,text=label,success=True,technical=technical)
@@ -1609,7 +1864,7 @@ class App(tk.Tk):
             if metrics.get('recipe_fallback')=='cad_api_mass_properties_unavailable':
                 summary+=' В этой версии API точный объём и площадь недоступны для обмера.'
             publish('message_completed',item_id='passport-recipe-result',text=summary)
-            if 'save' not in task.plan:return None
+            if task.replay or 'save' not in task.plan:return None
             self.mcp.save_only=True
             return summary+' Сохрани готовую модель по исходному заданию. Укажи путь сохранённого файла.'
         prompt=('Построй модель по проверенным паспортам и сверь её с исходными требованиями. '
@@ -1632,6 +1887,10 @@ class App(tk.Tk):
 
     def run_task_turns(self,task,prompt,attachments,mode,answers,metrics,publish,passport_id=None,source_passports=(), *, prepare_first=False, use_ready_passport=False):
         images=attachments
+        scope=getattr(self.mcp,'model_replay_scope',None) if task.replay else None
+        recorded_answers=(
+            '\nОтветы пользователя из исходного задания применяй только к тем же вопросам: '
+            +json.dumps(scope.answers,ensure_ascii=False) if scope and scope.answers else '')
         allowed=self.mcp.drawing_assumptions_allowed is True
         passport_report=bool(source_passports and task.plan <= {'analysis','geometry','passport'})
         self.mcp.passport_only=bool(source_passports and (passport_report or prepare_first or passport_id or allowed))
@@ -1652,7 +1911,6 @@ class App(tk.Tk):
             if source_passports:prompt+='\nВ этом ходе только сохрани паспорта. CAD начнётся после проверки.'
         prompt+=('\nКратко поясняй в обычном ответе, почему выбрал рецепт, заменил операцию '
                  'или принял допущение, если это повлияло на результат.')
-        if mode=='Codex' and not self.cancelled.is_set():self.ensure_codex()
         retried_passport=False
         requested_passport_input=False
         passport_answers=[]
@@ -1664,6 +1922,24 @@ class App(tk.Tk):
         selected_context=App.selection_prompt(task.selection,getattr(self.mcp,'document',None))
         plate_prompt='' if selected_context and task.prefers_selection() else task.prompt
         if selected_context and task.prefers_selection() and not attachments and not self.mcp.passport_only:
+            dimension_offset=selected_dimension_offset(task.prompt)
+            if dimension_offset is not None:
+                if not DRAWING_EDIT_TOOLS <= {tool['name'] for tool in self.mcp.tools}:
+                    raise RuntimeError('Обновите мост для правки выбранного линейного размера.')
+                agent=ApiAgent(dict(self.settings),self.approve,self.log,mcp=self.mcp,emit=self.emit)
+                summary=adjust_selected_dimension(dimension_offset,task.selection,lambda:self.mcp.document,
+                                                  agent.build_invoker(self.cancelled,'selected_drawing_dimension'))
+                publish('message_completed',item_id='selected-drawing-dimension',text=summary)
+                return
+            view_delta=selected_view_delta(task.prompt)
+            if view_delta is not None:
+                agent=ApiAgent(dict(self.settings),self.approve,self.log,mcp=self.mcp,emit=self.emit)
+                summary=move_selected_view(view_delta,task.selection,lambda:self.mcp.document,
+                                           agent.build_invoker(self.cancelled,'selected_drawing_view'))
+                metrics['drawing_view_move_verified']=True
+                publish('drawing_layout_review',review={'status':'checked','scope':'view_move'},text=summary)
+                publish('message_completed',item_id='selected-drawing-view',text=summary)
+                return
             bore=selected_center_bore(task.prompt,task.selection)
             if bore and getattr(self.mcp,'selected_face_bore_supported',False) is True and SELECTED_BORE_TOOLS <= {
                     tool['name'] for tool in self.mcp.tools}:
@@ -1682,6 +1958,7 @@ class App(tk.Tk):
                 if summary:
                     publish('message_completed',item_id='selected-edge-finish',text=summary)
                     return
+        if mode=='Codex' and not self.cancelled.is_set():self.ensure_codex()
         while not self.cancelled.is_set():
             started=time.monotonic()
             journal=self.task_journals[task.id]
@@ -1691,7 +1968,8 @@ class App(tk.Tk):
                 current_selection=('Документ или его редакция изменились после отправки запроса. '
                                    'Ссылки из исходного снимка устарели. Подтверди те же цели актуальным обмером, '
                                    'а если подтвердить их нельзя, запроси повторное выделение.')
-            turn_prompt=prompt+'\n'+current_selection if current_selection else prompt
+            turn_prompt=prompt+recorded_answers
+            if current_selection:turn_prompt+='\n'+current_selection
             publish('model_turn_input',text=turn_prompt,provider=mode,
                     model=self.codex.model if mode=='Codex' else self.settings.get('model'))
             specific_question = (edge_finish_clarification(plate_prompt)
@@ -1759,7 +2037,8 @@ class App(tk.Tk):
                         and len(source_passports)==1 and (passport_answers or allowed)
                         and not tried_passport_recovery and self.agent and self.agent.passport_draft_tool()):
                     tried_passport_recovery=True
-                    recovery_prompt='Исходное задание: '+task.prompt+'\nУточнения:\n'+'\n'.join(passport_answers)
+                    recovery_prompt=('Исходное задание: '+task.prompt+recorded_answers
+                                     +'\nУточнения текущей попытки:\n'+'\n'.join(passport_answers))
                     if allowed:recovery_prompt+=ASSUMPTION_GUIDANCE
                     try:
                         recovered=self.agent.recover_passport_draft(source_passports[0],recovery_prompt,self.cancelled)
@@ -1922,10 +2201,14 @@ class App(tk.Tk):
         pinned=self.mcp.document
         lost=pinned and not any(doc['document_id']==pinned['document_id'] for doc in documents)
         editing=task.edits_model() or task.edits_drawing()
-        selected_document=((task.selection or {}).get('document') or {}).get('document_id')
-        source=next((doc for doc in candidates if task.prefers_selection() and (task.selection or {}).get('items')
-                     and doc['document_id']==selected_document),None)
-        if source is None and selected_document and task.references_selection():
+        snapshot=task.selection or {}
+        selected_document=None
+        if task.prefers_selection() and snapshot.get('items'):
+            selected_document=snapshot['document']['document_id']
+        source=next((doc for doc in candidates if doc['document_id']==selected_document),None)
+        if selected_document and source is None:
+            if not any(doc['document_id']==selected_document for doc in documents):
+                raise RuntimeError('Документ с выделением закрыт. Откройте его, выделите элемент и повторите запрос.')
             raise RuntimeError('Выделение находится в документе, который не подходит для этой команды. '
                                'Выделите нужный элемент модели или чертежа и повторите запрос.')
         if source is None:
@@ -2117,9 +2400,9 @@ class App(tk.Tk):
         advanced=ttk.Frame(win,name='advanced')
         advanced.grid(row=4,sticky='ew')
         labels={'url':'Адрес API (до /v1)','model':'Имя модели API','api_key':'API-ключ (если требуется)',
-                'codex':'Путь к codex.exe','codex_model':'Модель Codex (необязательно)',
+                'codex':'Путь к codex.exe (пусто — автоматически)','codex_model':'Модель Codex (необязательно)',
                 'node':'Путь к node.exe (пусто — автоматически)','tflex_pid':'PID T-FLEX'}
-        required={'API':('url','model'),'Codex':('codex',)}
+        required={'API':('url','model'),'Codex':()}
 
         def field(group,key):
             row=ttk.Frame(group,name=key)
@@ -2237,7 +2520,7 @@ class App(tk.Tk):
         def provider_changed(_event):
             feedback.set('')
             refresh_visibility()
-            entries[required[connection_mode.get()][0]].focus_set()
+            entries['codex' if connection_mode.get()=='Codex' else 'url'].focus_set()
 
         selector.bind('<<ComboboxSelected>>',provider_changed)
 
@@ -2251,7 +2534,7 @@ class App(tk.Tk):
                     return
             try:
                 resolve_node_executable(values['node'])
-                if provider=='Codex':values['codex']=resolve_codex_executable(values['codex'])
+                if provider=='Codex':resolve_codex_executable(values['codex'])
                 values['drawing_text_only']=text_only.get()
                 local=profile.get()==API_LOCAL_QWEN
                 values['api_profile']='ollama_qwen25' if local else 'manual'

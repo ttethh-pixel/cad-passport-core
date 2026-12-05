@@ -80,7 +80,7 @@ export const operations = [
     ['TFlex.Model.Document.ImportFromSTEP','TFlex.Model.ImportFromSTEP.ImportFormat','TFlex.Model.ImportFromSTEP.Import(String)'],
     ['Только новый собственный документ, одно твёрдое тело. Сборки и многотельные STEP требуют отдельной проверки.']),
   operation('open_document','Открыть документ','document','Открыть существующий GRB и явно переключить закрепление на него.',{path:text('Полный путь к существующему GRB.')},['path'],[{args:{path:'D:\\Models\\part.grb'}}],['TFlex.Application.OpenDocument(String)']),
-  operation('save_document','Сохранить документ','document','Сохранить закреплённый документ; при указанном пути выполнить SaveAs.',{path:text('Полный путь GRB; без пути документ должен быть ранее сохранён.')},[],[{args:{path:'D:\\Models\\part.grb'}}],['TFlex.Model.Document.Save','TFlex.Model.Document.SaveAs(String)']),
+  operation('save_document','Сохранить документ','document','Сохранить закреплённый документ. С путём выполняет SaveAs, с copy_only=true записывает новый GRB, сохраняя привязку рабочего документа.',{path:text('Полный путь GRB; без пути документ должен быть ранее сохранён.'),copy_only:{type:'boolean',description:'Записать копию в новый файл GRB по аргументу path. Исходный рабочий документ остаётся привязанным к прежнему файлу.'},expected_current_path:text('Полный путь текущего GRB для сверки перед сохранением без смены файла.')},[],[{args:{path:'D:\\Models\\part.grb'}}],['TFlex.Model.Document.Save','TFlex.Model.Document.SaveAs(String)']),
   operation('save_test_document_copy','Сохранить копию учебного документа','test','Сохранить копию закреплённого учебного документа в новый GRB, не меняя закрепление.',{path:text('Полный путь к новому файлу GRB. Требуется мост версии 27 или новее.')},['path'],[{args:{path:'D:\\Models\\test-copy.grb'}}],['TFlex.Model.Document.SaveCopy(String)'],['Только исследовательский режим и собственный учебный документ текущего сеанса.']),
   operation('create_flange_drawing','Создать лист фланца с разрезом','document','Создать лист А3 с нативным торцевым видом и разрезом А–А для закреплённой детали с осью Z.',{
     sheet_format:{type:'string',enum:['A3','A4'],description:'Физический формат листа. А4 вертикальный, с поддержкой нового моста и явно заданным размещением видов.'},
@@ -520,9 +520,9 @@ const moveLinearAnnotation=operation('adjust_drawing_linear_offset','Смест�
 moveLinearAnnotation.result_kind='document';
 moveLinearAnnotation.status='implemented_partially_verified';
 operations.push(moveLinearAnnotation);
-const moveDrawingView=operation('move_drawing_view','Сместить существующий торцевой вид','drawing',
-  'Сместить нативный торцевой вид и его секущую на существующем листе, сохранив идентичность проекций и опоры размеров.',
-  {view_id:text('Нативный object_id торцевой проекции из инспекции листа текущей ревизии.'),
+const moveDrawingView=operation('move_drawing_view','Сместить существующий базовый вид','drawing',
+  'Сместить независимый базовый вид или базовый вид с одним выровненным осевым разрезом. Сохраняет идентичность проекций и опоры размеров.',
+  {view_id:text('Нативный object_id проекции из инспекции листа или обёртки DrawingView из снимка выделения текущей ревизии.'),
     delta_mm:{type:'array',items:{type:'number',minimum:-100,maximum:100},minItems:2,maxItems:2,
       description:'Смещение [X, Y] в миллиметрах листа.'}},['view_id','delta_mm'],
   [{args:{view_id:'0x27000001',delta_mm:[15,-10]}}],
@@ -530,10 +530,10 @@ const moveDrawingView=operation('move_drawing_view','Сместить сущес
     'TFlex.Model.Model3D.ProjectionWithSection.ViewSection','TFlex.Model.Model3D.Model2DSection.Projection',
     'TFlex.Model.Model2D.SectionViewSymbol.Nodes','TFlex.Model.Model2D.FreeNode.X','TFlex.Model.Model2D.FreeNode.Y',
     'TFlex.Model.Model2D.DrawingView.Transformation','TFlex.Model.ModelObject.DependsOn'],
-  ['Исследовательский режим, тестовый документ сеанса и один выровненный осевой разрез с вертикальной секущей на двух свободных точках.',
-    'Секущая сдвигается вместе с торцевым видом. Разрез нативно следует по Y, сохраняя координату X и выравнивание с торцевым видом. Читаемость размеров проверяют в PDF.']);
+  ['Поддержаны простая проекция со свободной точкой привязки и лист А3 или А4. Сложные зависимости, несколько связанных разрезов и неизвестную рамку мост отклоняет до записи.',
+    'При вертикальной секущей с двумя свободными точками разрез следует за видом по Y. Мост проверяет границы листа, соседние виды, номера объектов и привязки размеров. Читаемость аннотаций проверяют отдельно.']);
 moveDrawingView.result_kind='document';
-moveDrawingView.status='experimental_unverified';
+moveDrawingView.status='implemented_partially_verified';
 operations.push(moveDrawingView);
 const scaleDrawingView=operation('scale_drawing_view','Изменить масштаб торцевого вида и связанного разреза','drawing',
   'Проверить нативное изменение масштаба существующего торцевого вида и связанного разреза учебной втулки с 1:1 на 1:2.',

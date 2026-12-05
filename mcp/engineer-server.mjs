@@ -343,6 +343,7 @@ async function connect(pid){
     connection.drawingEndDiameterCandidate=result.drawing_end_diameter_candidate===true;
     connection.drawingViewPosition=result.drawing_view_position===true;
     connection.drawingAnnotationsVersion=result.drawing_annotations_version||0;
+    connection.documentSaveCopy=result.document_save_copy===true;
     connection.technicalAnnotationsInspectionCandidate=result.technical_annotations_inspection_candidate===true;
     connection.roughnessAbsoluteCandidate=result.roughness_absolute_candidate===true;
     connection.subsequentDrawingSheetCandidate=result.subsequent_drawing_sheet_candidate===true;
@@ -606,6 +607,13 @@ async function run(args,{verifiedSectionChamfer=false}={}){
     if(!/^(?:[a-zA-Z]:[\\/]|\\\\[^\\/]+[\\/][^\\/]+[\\/])/.test(values.path)||!values.path.toLowerCase().endsWith('.grb'))
       throw Error('INVALID_PATH: an absolute path to a new GRB is required');
   }
+  if(args.id==='save_document'&&(values.copy_only===true||values.expected_current_path!==undefined)){
+    if(!connection?.documentSaveCopy)throw Error('BRIDGE_UPDATE_REQUIRED: checked save and copy require a newer bridge');
+    if(values.copy_only===true&&(!/^[a-zA-Z]:[\\\\/]/.test(values.path??'')||!values.path.toLowerCase().endsWith('.grb')))
+      throw Error('INVALID_PATH: an absolute path to a new GRB is required');
+    if(values.expected_current_path!==undefined&&(values.path!==undefined||values.copy_only===true))
+      throw Error('SAVE_CURRENT_FILE_INCOMPATIBLE_ARGUMENTS');
+  }
   const testWithoutFrame=createsDrawing&&values.frame_template_path===undefined&&
     process.env.TFLEX_RESEARCH_MODE==='1'&&process.env.TFLEX_RESEARCH_OMIT_DRAWING_FRAME==='1';
   if(testWithoutFrame&&values.frame_fields!==undefined)throw Error('FRAME_TEMPLATE_REQUIRED: frame fields require a frame');
@@ -675,8 +683,8 @@ async function run(args,{verifiedSectionChamfer=false}={}){
      !(connection?.drawingAnnotationsVersion>=33))throw Error('BRIDGE_UPDATE_REQUIRED: drawing annotations version 33 required');
   if(values.primary_section_point_mm&&!(connection?.drawingAnnotationsVersion>=42))
     throw Error('BRIDGE_UPDATE_REQUIRED: offset primary section requires drawing annotations version 42');
-  if(args.id==='move_drawing_view'&&!(connection?.drawingAnnotationsVersion>=44))
-    throw Error('BRIDGE_UPDATE_REQUIRED: existing drawing view move requires drawing annotations version 44');
+  if(args.id==='move_drawing_view'&&!(connection?.drawingAnnotationsVersion>=(process.env.TFLEX_RESEARCH_MODE==='1'?44:53)))
+    throw Error('BRIDGE_UPDATE_REQUIRED: normal drawing view move requires drawing annotations version 53');
   if(args.id==='adjust_drawing_outer_diameter'&&
     (process.env.TFLEX_RESEARCH_MODE!=='1'||!(connection?.drawingAnnotationsVersion>=47)))
     throw Error('DRAWING_DIAMETER_PLACEMENT_REQUIRES_RESEARCH_MODE_AND_UPDATED_BRIDGE');

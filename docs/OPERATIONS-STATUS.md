@@ -71,7 +71,7 @@
 | regenerate_shaft_drawing | Перестроить учебный чертёж вала | document | experimental_unverified |
 | add_section_linear_dimension | Добавить линейный размер разреза | document | implemented_partially_verified |
 | adjust_drawing_linear_offset | Сместить линейный размер | document | implemented_partially_verified |
-| move_drawing_view | Сместить существующий торцевой вид | document | experimental_unverified |
+| move_drawing_view | Сместить существующий базовый вид | document | implemented_partially_verified |
 | scale_drawing_view | Изменить масштаб торцевого вида и связанного разреза | document | experimental_unverified |
 | test_add_perpendicular_drawing_section | Добавить второй осевой разрез втулки | document | experimental_unverified |
 | adjust_drawing_outer_diameter | Перенести существующий Ø40 | document | experimental_unverified |

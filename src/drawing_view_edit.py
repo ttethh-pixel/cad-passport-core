@@ -5,7 +5,7 @@ import re
 from uuid import uuid4
 
 from drawing_diameter import dimensions_by_id, pinned_layout
-from drawing_layout_review import LAYOUT_TOOL
+from drawing_layout_review import LAYOUT_TOOL, assess_layout, describe_layout
 
 TOOLS = {LAYOUT_TOOL, 'tflex_get_context', 'tflex_run'}
 _NUMBER = r'[+−-]?\d+(?:[.,]\d+)?'
@@ -113,3 +113,122 @@ def edit_drawing_views(delta, document, invoke):
         raise RuntimeError('Перенос, масштаб или размещение Ø40 не подтверждены при итоговой проверке. Перечитайте лист перед повтором.')
     return ('Торцевой вид смещён. Вид и разрез в масштабе 1:2, штамп обновлён. '
             'Ø40 перенесён с прежней опорой, мост подтвердил отрисовку без лишних пересечений с контуром.')
+
+
+_SELECTED_OFFSET = re.compile(
+    rf'\s*(?:задай|установи)\s+смещение\s+(?:линии\s+)?'
+    rf'(?:этого|выделенного|выбранного)\s+(?:линейного\s+)?размера\s*'
+    rf'(?:=\s*|на\s+)?({_NUMBER})\s*мм[.!]?\s*', re.I,
+)
+
+
+def selected_dimension_offset(prompt):
+    match = _SELECTED_OFFSET.fullmatch(prompt)
+    if not match:
+        return None
+    value = float(match[1].replace('−', '-').replace(',', '.'))
+    if not math.isfinite(value) or abs(value) > 200:
+        raise RuntimeError('Задайте смещение размерной линии от −200 до 200 мм.')
+    return value
+
+
+def adjust_selected_dimension(offset, selection, document, invoke, *, on_review=None):
+    pinned = document()
+    owner = selection.get('document') or {}
+    if not pinned or any(pinned[key] != owner.get(key) for key in ('document_id','revision')):
+        raise RuntimeError('Чертёж изменился. Выделите размер и повторите запрос.')
+    items = selection.get('items') or []
+    if (selection.get('total') != 1 or len(items) != 1
+            or items[0].get('kind') != 'drawing_dimension' or items[0].get('type') != 'LinearDimension'):
+        raise RuntimeError('Выделите один линейный размер, смещение которого нужно изменить.')
+
+    before = pinned_layout(pinned,document,invoke)
+    identifier = items[0]['object_id']
+    matches = [row for row in before['dimensions']
+               if row['object_id'] == identifier and row.get('page') == items[0].get('page_name')]
+    if len(matches) != 1 or not matches[0].get('linked_outline_ids'):
+        raise RuntimeError('Мост не подтвердил привязки выбранного размера на этом листе.')
+    target = matches[0]
+    bindings = dimensions_by_id(before)
+    operation_id = str(uuid4())
+    result = invoke('tflex_run', {'id':'adjust_drawing_linear_offset',
+        'document_id':pinned['document_id'], 'expected_revision':pinned['revision'],
+        'operation_id':operation_id, 'args':{
+            'object_id':identifier, 'expected_mm':target['value'], 'offset_mm':offset,
+        }})
+    evidence = result.get('drawing_offset_evidence') or {}
+    changed = document()
+    if (not changed or changed.get('document_id') != pinned['document_id']
+            or changed['revision'] <= pinned['revision'] or evidence.get('object_id') != identifier
+            or not math.isclose(evidence.get('offset_after',math.inf),offset,abs_tol=.001)):
+        raise RuntimeError('Мост не подтвердил смещение. Сверьте результат по UUID '+operation_id+'.')
+
+    after = pinned_layout(changed,document,invoke)
+    untouched = lambda layout: {row['object_id']:row for row in layout['dimensions'] if row['object_id'] != identifier}
+    if (after['page_name'] != before['page_name'] or dimensions_by_id(after) != bindings
+            or any(before.get(key) != after.get(key) for key in ('views','leader_bindings','labels','section_marks'))
+            or untouched(before) != untouched(after)):
+        raise RuntimeError('Размер перенесён, но целостность соседних элементов не подтверждена. Сверьте лист по UUID '+operation_id+'.')
+
+    review = assess_layout(after,changed)
+    if on_review:on_review(review)
+    summary = f'Смещение выбранного размера {target["value"]:g} мм установлено на {offset:g} мм. Номинал и опоры сохранены.'
+    if not evidence.get('bounds_changed'):
+        summary += ' Видимые границы размера не изменились.'
+    return summary+' '+describe_layout(review)
+
+
+_SELECTED_MOVE = re.compile(
+    rf'\s*(?:сдвинь|смести|перемести|передвинь|подвинь|перенеси)\s+'
+    rf'(?:выделенный|выбранный|этот)\s+вид\s+'
+    rf'(?:(вправо|влево|вверх|вниз)\s+на\s+({_NUMBER})|на\s*\[\s*({_NUMBER})\s*[,;]\s*({_NUMBER})\s*\])'
+    r'\s*мм(?:\s+листа)?[.!]?\s*', re.I,
+)
+
+
+def selected_view_delta(prompt):
+    match = _SELECTED_MOVE.fullmatch(prompt)
+    if not match:
+        return None
+
+    def number(value):
+        return float(value.replace('−','-').replace(',','.'))
+
+    direction, distance, x, y = match.groups()
+    if direction:
+        length = number(distance)
+        if length <= 0:
+            raise RuntimeError('Укажите положительное расстояние, если задано направление.')
+        unit = {'вправо':(1,0),'влево':(-1,0),'вверх':(0,1),'вниз':(0,-1)}[direction.lower()]
+        delta = [component*length for component in unit]
+    else:
+        delta = [number(x),number(y)]
+    if not all(math.isfinite(v) and abs(v) <= 100 for v in delta) or max(map(abs,delta)) <= .001:
+        raise RuntimeError('Укажите ненулевой сдвиг в пределах 100 мм по каждой оси листа.')
+    return delta
+
+
+def move_selected_view(delta, selection, document, invoke):
+    pinned = document()
+    owner = selection.get('document') or {}
+    if not pinned or any(pinned[key] != owner.get(key) for key in ('document_id','revision')):
+        raise RuntimeError('Чертёж изменился. Выделите вид и повторите запрос.')
+    items = selection.get('items') or []
+    if selection.get('total') != 1 or len(items) != 1 or items[0].get('kind') != 'drawing_view':
+        raise RuntimeError('Выделите один вид, который нужно перенести.')
+    identifier = items[0]['object_id']
+    operation_id = str(uuid4())
+    result = invoke('tflex_run', {'id':'move_drawing_view',
+        'document_id':pinned['document_id'], 'expected_revision':pinned['revision'],
+        'operation_id':operation_id, 'args':{'view_id':identifier,'delta_mm':delta}})
+    evidence = result.get('drawing_view_move_evidence') or {}
+    changed = document()
+    if (not changed or changed.get('document_id') != pinned['document_id']
+            or changed['revision'] <= pinned['revision'] or evidence.get('verified') is not True
+            or evidence.get('selected_view_id') != identifier
+            or not _near_vector(evidence.get('requested_delta_mm',[]),delta)):
+        raise RuntimeError('Мост не подтвердил перенос. Сверьте результат по UUID '+operation_id+'.')
+    summary = f'Выбранный вид сдвинут на {delta[0]:g} мм по X и {delta[1]:g} мм по Y. Привязки сохранены.'
+    if evidence.get('section_view_id'):
+        summary += ' Связанный разрез и секущая перестроены.'
+    return summary

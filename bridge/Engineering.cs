@@ -109,7 +109,7 @@ namespace TflexCodexBridge {
         if(S(a,"secret")!=Secret||S(a,"instance_id")!=Instance)throw new InvalidOperationException("INSTANCE_MISMATCH");
         if(owner!=null&&owner!=S(a,"session_id"))throw new InvalidOperationException("SESSION_BUSY");
         owner=S(a,"session_id");if(String.IsNullOrEmpty(owner))throw new ArgumentException("session_id required");
-        return D("status","succeeded","instance_id",Instance,"session_id",owner,"pid",Process.GetCurrentProcess().Id,"documents",ListDocs(),"versions",VersionInfo(),"selection_context",true,"selected_face_bore",true,"drawing_end_diameter_candidate",true,"drawing_view_position",true,"drawing_annotations_version",52,"test_resize_through_bore_candidate",true,"test_resize_plate_bore_candidate",true,"test_resize_pocket_depth_candidate",true,"tower_slot_candidate",true,"test_move_plate_bore_candidate",true,"plate_cut_refresh_candidate",true,"plate_bore_datums_candidate",true,"test_edit_linear_bore_array_candidate",true,"drill_side_blind_bore_candidate",true,"parametric_plate_candidate",true,"step_exchange_candidate",true,"sheet_metal_candidate",true,"sheet_development",true,"drawing_area_geometry_candidate",true,"flange_dimension_layout_diagnostic",true,"technical_annotations_inspection_candidate",true,"roughness_absolute_candidate",true,"subsequent_drawing_sheet_candidate",true);
+        return D("status","succeeded","instance_id",Instance,"session_id",owner,"pid",Process.GetCurrentProcess().Id,"documents",ListDocs(),"versions",VersionInfo(),"selection_context",true,"document_save_copy",true,"selected_face_bore",true,"drawing_end_diameter_candidate",true,"drawing_view_position",true,"drawing_annotations_version",53,"test_resize_through_bore_candidate",true,"test_resize_plate_bore_candidate",true,"test_resize_pocket_depth_candidate",true,"tower_slot_candidate",true,"test_move_plate_bore_candidate",true,"plate_cut_refresh_candidate",true,"plate_bore_datums_candidate",true,"test_edit_linear_bore_array_candidate",true,"drill_side_blind_bore_candidate",true,"parametric_plate_candidate",true,"step_exchange_candidate",true,"sheet_metal_candidate",true,"sheet_development",true,"drawing_area_geometry_candidate",true,"flange_dimension_layout_diagnostic",true,"technical_annotations_inspection_candidate",true,"roughness_absolute_candidate",true,"subsequent_drawing_sheet_candidate",true);
       }
       Auth(a);
       if(rollbackTransaction!=null)throw new InvalidOperationException("NATIVE_TRANSACTION_REENTRANT_CALL");
@@ -304,6 +304,7 @@ namespace TflexCodexBridge {
     }
     Dictionary<string,object> DocumentSourceInfo(Document document) {
       var info=DocInfo(document);
+      info["changed"]=document.Changed;
       // TFlexAPI3D.xml: Document3D.GetOperations(Document), Document3D.GetProjections(Document), Projection.Page.
       // TFlexAPI.xml: Document.Get2DObjects(), Object2D.Page, Page.PageType.
       try {
@@ -322,7 +323,7 @@ namespace TflexCodexBridge {
       }
       return info;
     }
-    Dictionary<string,object> DocInfo(Document d) {return D("document_id",Register(d),"title",d.Title,"path",d.FilePath,"revision",revisions[d],"active",Object.ReferenceEquals(d,TFlex.Application.ActiveDocument));}
+    Dictionary<string,object> DocInfo(Document d) {return D("document_id",Register(d),"title",d.Title,"path",d.FilePath,"file_name",d.FileName,"revision",revisions[d],"active",Object.ReferenceEquals(d,TFlex.Application.ActiveDocument));}
     Dictionary<string,object> Ref(ModelObject o,string kind) {return D("document_id",Register(o.Document),"revision",revisions[o.Document],"kind",kind,"id",o.ID);}
     static string SavedPath(Document d) {
       if(String.IsNullOrEmpty(d.FileName))return null;
@@ -1357,9 +1358,10 @@ namespace TflexCodexBridge {
             "active_view_document_matches",Object.ReferenceEquals(TFlex.Application.ActiveViewDocument,d));
           Touch(d);
         }
-        else if(operation=="save_test_document_copy") {
+        else if(operation=="save_test_document_copy"||
+          (operation=="save_document"&&args.ContainsKey("copy_only")&&Object.Equals(args["copy_only"],true))) {
           string creator;
-          if(!ownedDocuments.TryGetValue(d,out creator)||creator!=owner)throw new InvalidOperationException("SAVE_COPY_NOT_OWNED_BY_SESSION");
+          if(operation=="save_test_document_copy"&&(!ownedDocuments.TryGetValue(d,out creator)||creator!=owner))throw new InvalidOperationException("SAVE_COPY_NOT_OWNED_BY_SESSION");
           string input=S(args,"path");var root=String.IsNullOrEmpty(input)?null:Path.GetPathRoot(input);
           if(String.IsNullOrEmpty(root)||root.Length!=3||root[1]!=':'||!String.Equals(Path.GetExtension(input),".grb",StringComparison.OrdinalIgnoreCase))
             throw new ArgumentException("SAVE_COPY_REQUIRES_ABSOLUTE_GRB_PATH");
@@ -1415,7 +1417,11 @@ namespace TflexCodexBridge {
           created=imported[0];
           exchange["imported_operation_id"]=created.ObjectId.ToString();
         }
-        else if(operation=="save_document") {string p=S(args,"path");if(String.IsNullOrEmpty(p)&&String.IsNullOrEmpty(d.FileName))throw new ArgumentException("A path is required for an unsaved document");bool ok=String.IsNullOrEmpty(p)?d.Save():d.SaveAs(p);if(!ok)throw new IOException("Save returned false");committed=true;RememberOwnedSave(d);}
+        else if(operation=="save_document") {
+          string expectedPath=S(args,"expected_current_path");
+          if(!String.IsNullOrEmpty(expectedPath)&&!String.Equals(expectedPath,SavedPath(d),StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException("SAVE_CURRENT_FILE_CHANGED");
+          string p=S(args,"path");if(String.IsNullOrEmpty(p)&&String.IsNullOrEmpty(d.FileName))throw new ArgumentException("A path is required for an unsaved document");bool ok=String.IsNullOrEmpty(p)?d.Save():d.SaveAs(p);if(!ok)throw new IOException("Save returned false");committed=true;RememberOwnedSave(d);}
         else if(operation=="regenerate_document"||operation=="test_regenerate_plate_for_bore_move") {
           // Installed TFlexAPI.xml: Regenerate3D (33199), Regenerate(RegenerateOptions) (33147).
           var refresh=operation=="test_regenerate_plate_for_bore_move"?PrepareVerifiedPlateRefresh(d,targetBefore):null;
@@ -2390,8 +2396,9 @@ namespace TflexCodexBridge {
       var projections=FlangeProjections(document);
       var projectionPages=projections.Select(view=>view.SourcePage)
         .Where(page=>page!=null).Select(page=>page.ObjectId).ToArray();
-      var drawingViewPages=document.GetDrawingViews().Where(view=>view.Page!=null&&view.Page.ObjectId.Equals(sheet.ObjectId))
-        .Select(view=>view.ShowPage).Where(page=>page!=null).Select(page=>page.ObjectId).ToArray();
+      var sheetDrawingViews=document.GetDrawingViews().Where(view=>view.Page!=null&&view.Page.ObjectId.Equals(sheet.ObjectId)
+        &&view.ShowPage!=null).ToArray();
+      var drawingViewPages=sheetDrawingViews.Select(view=>view.ShowPage.ObjectId).ToArray();
       double[] sheetBounds={sheet.Left.Value,sheet.Bottom.Value,sheet.Right.Value,sheet.Top.Value};
       if(!DrawingLayoutGeometry.IsUsableRectangle(sheetBounds))sheetBounds=null;
       var frame=FlangeFrameBoundsCandidate(document,sheet,sheetBounds);
@@ -2399,7 +2406,13 @@ namespace TflexCodexBridge {
       var titleBlockBounds=DrawingLayoutGeometry.NominalTitleBlock(frameBounds);
       var titleBlock=titleBlockBounds==null?D("status","unknown","reason","frame_bounds_unavailable"):
         D("status","candidate_unverified","basis",frameBounds[2]<300?"nominal_stock_a4_title_block":"nominal_stock_a3_title_block","bounds_mm",titleBlockBounds);
-      var views=projections.Select(view=>FlangeViewPlacement(view,sheetBounds,frameBounds,titleBlockBounds)).ToArray();
+      var views=projections.Select(view=>{
+        var placement=FlangeViewPlacement(view,sheetBounds,frameBounds,titleBlockBounds);
+        var wrappers=sheetDrawingViews.Where(drawing=>view.SourcePage!=null&&
+          drawing.ShowPage.ObjectId.Equals(view.SourcePage.ObjectId)).ToArray();
+        if(wrappers.Length==1)placement["drawing_view_object_id"]=wrappers[0].ObjectId.ToString();
+        return placement;
+      }).ToArray();
       if(includeContours)for(int i=0;i<views.Length;i++) {
         var view=projections[i];
         views[i]["scale"]=view.Scale.Value;

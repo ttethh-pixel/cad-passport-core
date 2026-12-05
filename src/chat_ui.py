@@ -1,6 +1,7 @@
 """Tk messenger widgets and styles without cross-process window parenting."""
 import sys
 import tkinter as tk
+from pathlib import Path
 import time
 from functools import lru_cache
 from math import pi, sin
@@ -18,6 +19,14 @@ PALETTES={
         hover='#edf0f4',pressed='#e0e7ef',focus='#6b82a1',done='#317352',waiting='#69717a',
         close='#a44d4a',save='#d7ebdc',save_hover='#c4dfcc',save_fg='#244532',nav='#dce9fa',reply_border='#819dc5'),
 }
+def save_grb_path(document):
+    name=document.get('file_name')
+    directory=document.get('path')
+    if not name or not directory:return None
+    path=Path(directory)/name
+    return path if path.is_absolute() and path.suffix.lower()=='.grb' else None
+
+
 ATTACHMENT_SIZE=(76,64)
 ATTACHMENT_COLUMN=86
 
@@ -339,6 +348,7 @@ class MessageText(tk.Text):
         self.auto_height=height is None
         self.last_width=None
         self.fit_job=None
+        self.fit_lines=None
         self.attachment_paths=()
         if self.auto_height:self.bind('<Configure>',self.width_changed)
         self.bind('<Button-1>',lambda e:self.focus_set(),add='+')
@@ -384,7 +394,8 @@ class MessageText(tk.Text):
         if not self.winfo_exists() or self.winfo_width()<=1:return
         lines=self.tk.call(self._w,'count','-update','-displaylines','1.0','end')
         height=max(1,int(lines))
-        if int(self.cget('height'))!=height:self.configure(height=height)
+        if self.fit_lines:self.fit_lines(height)
+        elif int(self.cget('height'))!=height:self.configure(height=height)
 
     def destroy(self):
         if self.fit_job is not None:self.winfo_toplevel().after_cancel(self.fit_job)
@@ -414,14 +425,15 @@ class MessageText(tk.Text):
 
 
 class Transcript(tk.Frame):
+    MAX_DETAILS_HEIGHT=12000
     SCROLLBAR_WIDTH=13
 
     def __init__(self,parent,details,retry,clarify,setup_paste,approve,passport,open_attachment,choose_document,save_model):
         super().__init__(parent)
         self.palette=PALETTES['dark']
         self.viewport=tk.Frame(self);self.viewport.pack(fill='both',expand=True)
-        self.canvas=tk.Canvas(self.viewport,highlightthickness=0,yscrollincrement=24);self.canvas.pack(side='left',fill='both',expand=True)
-        self.scroll=ttk.Scrollbar(self.viewport,orient='vertical',command=self.scroll_to);self.scroll.pack(side='right',fill='y')
+        self.canvas=tk.Canvas(self.viewport,highlightthickness=0,yscrollincrement=24);self.canvas.pack(side='left',fill='both',expand=True,padx=(0,self.SCROLLBAR_WIDTH))
+        self.scroll=ttk.Scrollbar(self.viewport,orient='vertical',command=self.scroll_to)
         self.fade=ScrollFade(self.canvas)
         self.canvas.configure(yscrollcommand=self.update_scrollbar)
         self.canvas.bind('<Map>',self.refresh_fade)
@@ -443,9 +455,15 @@ class Transcript(tk.Frame):
         self.pinned_progress=None
         self.pinned_plan_expanded=False
         self.clipboard_icons={}
+        self.virtual_details={}
+        self.details_scroll_job=None
         self.bind_wheel(self)
 
     def destroy(self):
+        if self.details_scroll_job is not None:
+            self.after_cancel(self.details_scroll_job)
+            self.details_scroll_job=None
+        self.virtual_details.clear()
         super().destroy()
         self.clipboard_icons.clear()
         self.message_font=None
@@ -467,6 +485,7 @@ class Transcript(tk.Frame):
         elif not overflowing and self.scroll.winfo_manager():
             self.scroll.place_forget()
         self.refresh_fade()
+        self.schedule_details_scroll()
 
     def refresh_fade(self,_event=None):
         self.fade.show(self.canvas.yview()[0]>0,ImageColor.getrgb(self.palette['bg']))
@@ -489,6 +508,7 @@ class Transcript(tk.Frame):
         self.canvas.itemconfigure(self.window,width=self.canvas.winfo_width())
         self.changed()
         self.refresh_fade()
+        self.schedule_details_scroll()
     def copy(self,text):
         if text:
             self.clipboard_clear()
@@ -550,6 +570,7 @@ class Transcript(tk.Frame):
         button.bind('<Destroy>',lambda e:cancel_hide(),add='+')
 
     def clear(self):
+        self.virtual_details.clear()
         self.pin_task(None)
         for child in self.content.winfo_children():child.destroy()
         self.rows={};self.follow=True;self.wheel_delta=0
@@ -700,8 +721,10 @@ class Transcript(tk.Frame):
             dialogue=tk.Frame(answer.inner);dialogue.pack(fill='x')
             retry=ttk.Button(answer.inner,text='Повторить задание',command=lambda k=task.id:self.retry(k))
             retry_hints={'Повторить задание':'Запустить задание заново',
-                         'Продолжить построение':'Возобновить построение',
-                         'Проверить документ':'Проверить модель в T-FLEX'}
+                         'Продолжить в документе':'Сверить журнал и продолжить в исходном документе',
+                         'Проверить документ':'Проверить модель в T-FLEX',
+                         'Открыть отчёт повтора':'Открыть папку попытки',
+                         'Выбрать пакет заново':'Указать исправный replay.json'}
             with_hint(retry,lambda:retry_hints[retry.cget('text')])
             footer=ttk.Frame(answer.inner);footer.pack(fill='x')
             link=tk.Label(footer,text='Подробнее',cursor='hand2',font=('Segoe UI',9),takefocus=True)
@@ -730,9 +753,12 @@ class Transcript(tk.Frame):
                 card.pack(fill='x',padx=(0,24),pady=(0,8),before=row['answercard'])
             self.render_progress(row,task,busy)
         retry=row['retry']
-        if task.failure:
-            caption=('Проверить документ' if task.cad_write_started else
-                     'Продолжить построение' if task.can_resume_build() else 'Повторить задание')
+        if task.failure or task.can_resume_build() or (task.replay and task.state=='Остановлено'):
+            if task.replay:
+                caption='Открыть отчёт повтора' if task.replay_report else 'Выбрать пакет заново'
+            else:
+                caption=('Продолжить в документе' if task.can_resume_build() else
+                         'Проверить документ' if task.cad_write_started else 'Повторить задание')
             retry.configure(text=caption,
                             state='disabled' if busy else 'normal')
             if not retry.winfo_manager():retry.pack(anchor='w',pady=(8,0),before=row['footer'])
@@ -799,11 +825,17 @@ class Transcript(tk.Frame):
         panel=ttk.Frame(row['answercard'].inner)
         if task.save_notice:ttk.Label(panel,text=task.save_notice,wraplength=370).pack(fill='x',pady=(0,4))
         if task.save_offer:
-            ttk.Label(panel,text='Сохранить модель в GRB?').pack(anchor='w',pady=(0,4))
+            kind='чертёж' if task.requests_drawing() or task.save_offer.get('has_drawing') else 'модель'
+            current=save_grb_path(task.save_offer)
+            text=f'Сохранить {kind} в GRB?' if current is None else f'Сохранить изменения в «{current.name}»?'
+            ttk.Label(panel,text=text,wraplength=280).pack(anchor='w',pady=(0,4))
             state='disabled' if busy else 'normal'
-            ttk.Button(panel,text='Сохранить…',state=state,
-                       command=lambda:self.save_model(task.id,True)).pack(side='left')
-            ttk.Button(panel,text='Оставить открытой',state=state,
+            if current:
+                ttk.Button(panel,text='Сохранить изменения',state=state,
+                           command=lambda:self.save_model(task.id,'current')).pack(anchor='w',pady=(0,4))
+            ttk.Button(panel,text='Сохранить копию…' if current else 'Сохранить…',state=state,
+                       command=lambda:self.save_model(task.id,'copy' if current else True)).pack(side='left')
+            ttk.Button(panel,text='Позже',state=state,
                        command=lambda:self.save_model(task.id,False)).pack(side='left',padx=(6,0))
         panel.pack(fill='x',pady=(8,0),before=row['footer'])
         self.bind_wheel(panel)
@@ -1011,18 +1043,20 @@ class Transcript(tk.Frame):
         frame=row['details_frame']
         if frame and frame.winfo_manager():
             frame.pack_forget()
+            self.virtual_details.pop(row['details_text'],None)
             row['link'].configure(text='Подробнее')
         else:
             if frame is None:
                 frame=ttk.Frame(row['answercard'].inner,style='ChatSurface.TFrame')
                 pane=ttk.Frame(frame,style='ChatSurface.TFrame')
                 pane.pack(fill='x')
-                text=MessageText(pane,self,height=9)
-                scroll=ttk.Scrollbar(pane,orient='vertical',command=text.yview,style='Surface.Vertical.TScrollbar')
-                text.configure(yscrollcommand=scroll.set)
-                scroll.pack(side='right',fill='y');text.pack(side='left',fill='both',expand=True)
+                text=MessageText(pane,self)
+                text.configure(font=('Consolas',9))
+                text.pack(fill='x')
+                line_height=font.Font(root=self,font=text.cget('font')).metrics('linespace')
+                text.fit_lines=lambda lines:self.fit_details(pane,text,lines,line_height)
                 copy=self.copy_button(frame,'Скопировать подробности',text.value)
-                self.overlay_copy(copy,pane,watch=(text,),rely=0,x=-20)
+                self.overlay_copy(copy,pane,watch=(text,),rely=0,x=-2)
                 self.bind_wheel(frame)
                 row['details_frame']=frame
                 row['details_text']=text
@@ -1032,8 +1066,52 @@ class Transcript(tk.Frame):
             row['link'].configure(text='Скрыть подробности')
             self.style_details(row,self.palette)
             self.update_details(row,task)
+            row['details_text'].schedule_resize()
         self.update_idletasks()
         self.changed()
+
+    def fit_details(self,pane,text,lines,line_height):
+        # On Windows a child window cannot be translated arbitrarily far offscreen.
+        # Long logs share the chat scrollbar through a bounded space and a visible text slice.
+        if lines*line_height<=self.MAX_DETAILS_HEIGHT:
+            if text.winfo_manager()=='place':
+                text.place_forget()
+                pane.pack_propagate(True)
+                text.pack(fill='x')
+                text.yview_moveto(0)
+            self.virtual_details.pop(text,None)
+            if int(text.cget('height'))!=lines:text.configure(height=lines)
+            return
+        if text.winfo_manager()!='place':
+            text.pack_forget()
+            pane.configure(height=self.MAX_DETAILS_HEIGHT)
+            pane.pack_propagate(False)
+            text.place(x=0,y=0,relwidth=1,height=line_height)
+        self.virtual_details[text]=(pane,lines,line_height)
+        self.schedule_details_scroll()
+
+    def schedule_details_scroll(self):
+        if self.virtual_details and self.details_scroll_job is None:
+            self.details_scroll_job=self.after_idle(self.scroll_details)
+
+    def scroll_details(self):
+        self.details_scroll_job=None
+        viewport_top=self.canvas.winfo_rooty()
+        viewport_bottom=viewport_top+self.canvas.winfo_height()
+        for text,(pane,lines,line_height) in self.virtual_details.items():
+            if not pane.winfo_ismapped():
+                continue
+            top=pane.winfo_rooty()
+            height=pane.winfo_height()
+            offset=max(0,viewport_top-top)
+            visible=max(1,min(height-offset,viewport_bottom-top-offset))
+            # Keep the final text line at the bottom when the chat reaches the end.
+            travel=max(1,height-visible)
+            progress=min(1,offset/travel)
+            count=max(1,visible//line_height)
+            first=round(progress*max(0,lines-count))
+            text.place_configure(y=min(height-1,offset),height=visible)
+            text.yview_moveto(first/lines)
 
     def update_details(self,row,task):
         content=task.detail_text()

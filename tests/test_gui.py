@@ -29,6 +29,7 @@ class GuiTests(unittest.TestCase):
         self.argv = patch.object(sys, 'argv', [str(ROOT / 'src' / 'app.py')])
         self.settings.start(); self.data.start(); self.argv.start()
         self.ui = module.App()
+        self.ui.attributes('-topmost',False)
         self.ui.geometry('560x820'); self.ui.update()
 
     def tearDown(self):
@@ -517,6 +518,7 @@ class GuiTests(unittest.TestCase):
             self.ui.update()
             self.assertEqual(chat.content.winfo_rooty(),position)
             self.assertEqual(chat.canvas.yview(),(0.0,1.0))
+            self.assertFalse(chat.scroll.winfo_ismapped())
             self.assertFalse(chat.fade.visible)
 
     @unittest.skipUnless(sys.platform=='win32','native fade runs on Windows')
@@ -526,11 +528,12 @@ class GuiTests(unittest.TestCase):
         self.ui.tasks[task.id]=task
         self.ui.active_task=task.id
         chat.pin_task(task)
-        for index in range(22):
+        for index in range(48):
             task.accept(event('message_completed',item_id=str(index),text='Проверяю геометрию.'))
         chat.update_task(task)
         self.ui.update()
         self.assertGreater(chat.canvas.yview()[0],0)
+        self.assertTrue(chat.scroll.winfo_ismapped())
         self.assertTrue(chat.fade.visible)
         self.assertLess(chat.pinned_card.winfo_rooty(),chat.canvas.winfo_rooty())
         self.ui.toggle_theme()
@@ -540,6 +543,57 @@ class GuiTests(unittest.TestCase):
         chat.scroll_to('moveto',0)
         self.ui.update()
         self.assertFalse(chat.fade.visible)
+
+    def test_continue_in_document_reuses_task_card_and_preserves_completed_stages(self):
+        task=Task('Построй модель',drawing=True)
+        task.completed.update(('analysis','geometry','passport'))
+        task.construction_checkpoint={'instance_id':'cad','document_id':'model','passports':{'drawing':2},
+                                      'operation':{'operation_id':'previous'}}
+        task.accept(event('task_failed',text='Вызов прерван',time=task.started+2))
+        self.ui.tasks[task.id]=task
+        self.ui.task_journals[task.id]=Mock()
+        self.ui.chat.update_task(task)
+        row=self.ui.chat.rows[task.id]
+        self.assertEqual(row['retry'].cget('text'),'Продолжить в документе')
+        with patch.object(module.time,'monotonic',return_value=task.started+12), \
+             patch.object(self.ui,'run_task') as work,patch.object(self.ui,'background') as background:
+            row['retry'].invoke()
+            background.call_args.args[0]()
+        self.assertIs(self.ui.chat.rows[task.id],row)
+        self.assertEqual(self.ui.active_task,task.id)
+        self.assertEqual(task.resume_from,task.id)
+        self.assertEqual(task.completed,{'analysis','geometry','passport'})
+        self.assertEqual(task.elapsed(task.started+13),3)
+        self.assertEqual(task.dialogue_messages()[-1][1:],('user','Продолжить в документе'))
+        self.assertIs(work.call_args.args[0],task)
+        self.assertEqual(work.call_args.args[1],[])
+        self.assertFalse(work.call_args.args[4])
+        self.assertEqual(len(self.ui.tasks),1)
+
+    def test_long_details_use_the_chat_scrollbar_and_reach_last_line(self):
+        chat=self.ui.chat
+        task=Task('Проверь журнал')
+        log='\n'.join(f'Строка {index}' for index in range(5000))
+        with patch.object(task,'detail_text',return_value=log):
+            chat.update_task(task)
+            chat.toggle_details(task)
+            self.ui.update()
+            text=chat.rows[task.id]['details_text']
+            self.assertIn(text,chat.virtual_details)
+            self.assertTrue(chat.scroll.winfo_ismapped())
+            chat.scroll_to('moveto',1)
+            self.ui.update()
+            self.assertEqual(chat.canvas.yview()[1],1.0)
+            self.assertIsNotNone(text.dlineinfo('end-1c'))
+            self.assertEqual(text.value(),log)
+            text.event_generate('<MouseWheel>',delta=120)
+            self.ui.update()
+            self.assertLess(chat.canvas.yview()[1],1.0)
+            chat.scroll_to('moveto',0)
+            self.ui.update()
+            self.assertEqual(text.yview()[0],0.0)
+            chat.toggle_details(task)
+            self.assertNotIn(text,chat.virtual_details)
 
     def test_codex_selector_selection_blends_with_readonly_field(self):
         self.ui.settings_button.invoke();self.ui.update()
@@ -704,13 +758,116 @@ class GuiTests(unittest.TestCase):
             self.assertIsNone(self.ui.allowed_task_operations)
             self.assertEqual(self.ui.approval_selector.get(),'Спрашивать подтверждение')
 
+    def test_saved_drawing_offers_current_file_copy_or_later(self):
+        drawing={'document_id':'drawing','revision':8,'title':'Лист','has_drawing':True,
+                 'file_name':'Лист.grb','path':self.temp.name}
+        task=Task('Сделай чертёж по модели')
+        task.build_observed=True
+        task.accept(event('task_completed',save_candidate=drawing))
+        self.ui.chat.update_task(task)
+        row=self.ui.chat.rows[task.id]
+        panel=row['save_panel']
+        choices={child.cget('text'):child for child in panel.winfo_children()
+                 if isinstance(child,module.ttk.Button)}
+        with patch.object(self.ui.chat,'save_model') as save:
+            for label,value in [('Сохранить изменения','current'),('Сохранить копию…','copy'),('Позже',False)]:
+                choices[label].invoke()
+                save.assert_called_with(task.id,value)
+
+    def test_package_replay_reports_verified_result_in_a_task_card(self):
+        manifest=Path(self.temp.name)/'replay.json'
+        result=Path(self.temp.name)/'output'/'drawing.grb'
+        def execute(path,mcp,cancelled,journal,publish):
+            self.assertEqual(path,manifest)
+            for tool,args in (('tflex_run',{'id':'create_flange_drawing'}),
+                              ('tflex_inspect_flange_dimension_layout',{}),
+                              ('tflex_run',{'id':'save_document'})):
+                publish('stage_completed',success=True,technical={'tool':tool,'arguments':args})
+            return result
+        with patch.object(self.ui,'ensure_mcp',return_value=None), \
+             patch.object(module,'run_drawing_replay',side_effect=execute):
+            self.assertTrue(self.ui.start_drawing_replay(manifest))
+            self.wait_for(lambda:not self.ui.busy)
+        task=self.ui.tasks[self.ui.active_task]
+        self.assertEqual(task.state,'Завершено')
+        self.assertIn(str(result),task.dialogue_messages()[-1][2])
+        self.assertTrue(self.ui.composer.winfo_ismapped())
+
+    def test_failed_replay_opens_its_report_instead_of_checking_original(self):
+        manifest=Path(self.temp.name)/'replay.json'
+        attempt=Path(self.temp.name)/'output'
+        error=module.DrawingReplayError('Построение не подтверждено.',attempt)
+        with patch.object(self.ui,'ensure_mcp',return_value=None), \
+             patch.object(module,'run_drawing_replay',side_effect=error):
+            self.assertTrue(self.ui.start_drawing_replay(manifest))
+            self.wait_for(lambda:not self.ui.busy)
+        task=self.ui.tasks[self.ui.active_task]
+        self.assertEqual(task.state,'Ошибка')
+        button=self.ui.chat.rows[task.id]['retry']
+        self.assertEqual(button.cget('text'),'Открыть отчёт повтора')
+        with patch.object(module.os,'startfile') as opened,patch.object(self.ui,'check_geometry') as inspect:
+            button.invoke()
+            opened.assert_called_once_with(str(attempt))
+            inspect.assert_not_called()
+        self.assertTrue(self.ui.composer.winfo_ismapped())
+
+    def test_image_replay_without_mcp_finishes_and_writes_report(self):
+        from task_journal import file_digest
+        root=Path(self.temp.name)
+        (root/'images').mkdir()
+        (root/'output').mkdir()
+        image=root/'images'/'1.png'
+        Image.new('RGB',(10,10),'white').save(image)
+        manifest=root/'replay.json'
+        manifest.write_text(json.dumps({
+            'version':1,'target':'new','mode':'Codemode','provider':'Codex',
+            'prompt':'Построй модель','output':'output',
+            'files':[{'path':'images/1.png','sha256':file_digest(image)}],
+        }),encoding='utf8')
+        with patch.object(self.ui,'ensure_mcp',side_effect=RuntimeError('Мост недоступен')):
+            self.assertTrue(self.ui.start_package_replay(manifest))
+            self.wait_for(lambda:not self.ui.busy)
+        task=self.ui.tasks[self.ui.active_task]
+        self.assertEqual(task.state,'Ошибка')
+        self.assertIn('Мост недоступен',task.current)
+        report=json.loads((Path(task.replay_report)/'result.json').read_text(encoding='utf8'))
+        self.assertEqual(report['status'],'failed')
+        self.assertTrue(self.ui.composer.winfo_ismapped())
+
+    def test_journal_prepares_inputs_and_opens_the_separate_folder(self):
+        from journal_ui import show_journals
+        from task_journal import TaskJournal
+
+        root=Path(self.temp.name)
+        journal=TaskJournal(root/'journal','sample')
+        journal.record('task_input',text='Построй куб',provider='API',mode='MCP')
+        journal.record('replay_input',target='new',attachment_count=0)
+        folder=root/'copies'
+        folder.mkdir()
+        with patch('journal_ui.filedialog.askdirectory',return_value=str(folder)), \
+             patch('journal_ui.os.startfile') as open_folder:
+            window=show_journals(self.ui,root/'journal',Mock())
+            def descendants(widget):
+                for child in widget.winfo_children():
+                    yield child
+                    yield from descendants(child)
+            button=next(child for child in descendants(window) if isinstance(child,module.RoundButton)
+                        and child.cget('text')=='Подготовить копию задания')
+            button.invoke()
+            self.wait_for(lambda:open_folder.called)
+            destination=open_folder.call_args.args[0]
+            self.assertTrue(destination.is_relative_to(folder))
+            self.assertTrue((destination/'replay.json').is_file())
+            self.assertTrue((destination/'output').is_dir())
+            window.destroy()
+
     def test_model_save_picker_preserves_model_and_chat_in_both_modes(self):
         from tkinter import ttk
         for mode in ('MCP','Codemode'):
             with self.subTest(mode=mode):
                 self.ui.settings['mcp_mode']=mode
                 document={'document_id':mode,'revision':13,'title':'Деталь','has_model':True}
-                transport=Mock(document=document)
+                transport=Mock(document=document,construction_passports={})
                 transport.list_documents.return_value=[document]
                 def save_call(_,request,**_options):
                     Path(request['arguments']['args']['path']).write_bytes(b'fixture GRB')
@@ -738,9 +895,17 @@ class GuiTests(unittest.TestCase):
                     self.assertEqual(picker.call_args.kwargs['initialfile'],'Деталь.grb')
                 self.assertEqual(task.save_offer,document)
                 transport.call.assert_not_called()
+                missing=Path(self.temp.name)/'missing'/'model.grb'
+                with patch.object(module.filedialog,'asksaveasfilename',return_value=str(missing)):
+                    buttons['Сохранить…'].invoke()
+                self.assertIn('Папка недоступна',task.save_notice)
+                self.assertEqual(task.save_offer,document)
+                transport.call.assert_not_called()
+                panel=self.ui.chat.rows[task.id]['save_panel']
+                buttons={w.cget('text'):w for w in panel.winfo_children() if isinstance(w,ttk.Button)}
 
                 if mode=='MCP':
-                    buttons['Оставить открытой'].invoke()
+                    buttons['Позже'].invoke()
                     self.assertIsNone(task.save_offer)
                     transport.call.assert_not_called()
                 else:
@@ -873,7 +1038,7 @@ class GuiTests(unittest.TestCase):
                     self.ui.resolve_save_offer(task.id,True)
                 picker.assert_not_called()
                 self.ui.mcp.call.assert_not_called()
-                self.assertIn('Модель изменилась',task.save_notice)
+                self.assertIn('ревизия изменились',task.save_notice)
 
     def test_short_model_command_creates_a_document_when_cad_is_empty(self):
         document={'document_id':'created','revision':1,'has_model':False}

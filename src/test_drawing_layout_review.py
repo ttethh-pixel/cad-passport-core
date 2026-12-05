@@ -9,6 +9,7 @@ from backend import ApiAgent
 from drawing_layout_review import (AXIAL_SHEET_PLAN, LAYOUT_TOOL, assess_layout, describe_layout,
                                    AXIAL_SHEET_TOOLS, MODEL_SHEET_TOOLS, issue_axial_bushing_sheet, issue_model_sheet, requested_axial_bushing,
                                    drawing_preview_options, model_drawing_request, requested_model_drawing, reflow_new_sheet)
+from drawing_view_edit import adjust_selected_dimension, move_selected_view, selected_dimension_offset, selected_view_delta
 from progress import Task, event
 
 
@@ -56,6 +57,45 @@ class DrawingLayoutReviewTests(TestCase):
                         App.run_drawing_preview(app,task,DOCUMENT,{},Mock(),{},None)
                 app.try_drawing_batch.assert_not_called()
                 stepwise.assert_not_called()
+
+    def test_selected_dimension_requires_one_current_linear_target(self):
+        request='Задай смещение выделенного размера −18,5 мм'
+        self.assertEqual(-18.5,selected_dimension_offset(request))
+        self.assertIsNone(selected_dimension_offset('Сдвинь выбранный размер влево на 18 мм'))
+        with self.assertRaisesRegex(RuntimeError,'200 мм'):
+            selected_dimension_offset('Установи смещение выделенного размера 201 мм')
+        item={'kind':'drawing_dimension','type':'LinearDimension','object_id':'dim'}
+        invoke=Mock()
+        for owner,items,reason in (
+            ({**DOCUMENT,'revision':7},[item],'изменился'),
+            (DOCUMENT,[item,item],'один линейный'),
+            (DOCUMENT,[{**item,'type':'CircularDimension'}],'один линейный'),
+        ):
+            with self.subTest(reason=reason,items=items):
+                with self.assertRaisesRegex(RuntimeError,reason):
+                    adjust_selected_dimension(-18,{'document':owner,'items':items,'total':len(items)},
+                                              lambda:DOCUMENT,invoke)
+        invoke.assert_not_called()
+
+    def test_selected_view_uses_signed_sheet_delta_and_checks_exact_selection(self):
+        self.assertEqual([4,-3.5],selected_view_delta('Сдвинь этот вид на [4;−3,5] мм'))
+        self.assertEqual([0,-8],selected_view_delta('Перемести выбранный вид вниз на 8 мм'))
+        self.assertIsNone(selected_view_delta('Сдвинь этот вид'))
+        for request in ('Сдвинь этот вид вправо на -8 мм','Сдвинь этот вид на [0,0] мм'):
+            with self.subTest(request=request), self.assertRaises(RuntimeError):
+                selected_view_delta(request)
+        selection={'document':DOCUMENT,'total':1,'items':[{'kind':'drawing_view','object_id':'0x15'}]}
+        changed={**DOCUMENT,'revision':9}
+        document=Mock(side_effect=[DOCUMENT,changed])
+        invoke=Mock(return_value={'drawing_view_move_evidence':{
+            'verified':True,'selected_view_id':'0x15','requested_delta_mm':[4,-3.5],
+        }})
+        self.assertIn('Выбранный вид сдвинут',move_selected_view([4,-3.5],selection,document,invoke))
+        self.assertEqual('0x15',invoke.call_args.args[1]['args']['view_id'])
+        invoke.reset_mock()
+        with self.assertRaisesRegex(RuntimeError,'Чертёж изменился'):
+            move_selected_view([4,-3.5],selection,lambda:changed,invoke)
+        invoke.assert_not_called()
 
     def test_flags_actual_sheet_violations_separately(self):
         layout=deepcopy(CLEAN)

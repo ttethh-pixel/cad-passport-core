@@ -1,11 +1,14 @@
 """Browse saved task records without connecting to CAD or the model."""
 import os
+import queue
+import threading
 from pathlib import Path
+from uuid import uuid4
 import tkinter as tk
-from tkinter import messagebox, scrolledtext, ttk
+from tkinter import filedialog, messagebox, scrolledtext, ttk
 
 from chat_ui import RoundButton, apply_theme
-from task_journal import TaskJournal, journal_entries, summarize
+from task_journal import TaskJournal, journal_entries, stage_replay_inputs, summarize
 
 
 STATES = {'started': 'Начато', 'completed': 'Завершено', 'failed': 'Ошибка',
@@ -48,6 +51,9 @@ def show_journals(parent, root, native_journal, warning=None):
     actions = ttk.Frame(body)
     actions.pack(fill='x', pady=(8, 0))
     paths = {}
+    copy_results=queue.Queue()
+    preparing=False
+    copy_poll=None
 
     def display(value):
         text.configure(state='normal')
@@ -78,6 +84,7 @@ def show_journals(parent, root, native_journal, warning=None):
         state='normal' if entry else 'disabled'
         open_task.configure(state=state)
         copy_analysis.configure(state=state)
+        prepare_copy.configure(state="disabled" if preparing else state)
 
     def open_selected():
         entry = selected()
@@ -109,6 +116,57 @@ def show_journals(parent, root, native_journal, warning=None):
         window.clipboard_clear()
         window.clipboard_append(request)
         copied.set('Запрос скопирован')
+
+    def prepare_selected_copy():
+        nonlocal preparing,copy_poll
+        entry=selected()
+        if preparing or not entry:return
+        directory=filedialog.askdirectory(parent=window,title='Выберите папку для копии задания',mustexist=True)
+        if not directory:return
+        destination=Path(directory)/('T-FLEX-replay-'+uuid4().hex[:10])
+        preparing=True
+        prepare_copy.configure(state='disabled')
+        copied.set('Подготавливаю копию…')
+
+        def work():
+            try:
+                stage_replay_inputs(entry[0],destination)
+            except (OSError,ValueError) as error:
+                copy_results.put(str(error))
+            else:
+                copy_results.put(None)
+
+        def poll_copy():
+            nonlocal preparing,copy_poll
+            copy_poll=None
+            try:
+                error=copy_results.get_nowait()
+            except queue.Empty:
+                copy_poll=window.after(100,poll_copy)
+                return
+            preparing=False
+            update_selection()
+            copied.set('')
+            if error:
+                messagebox.showerror('Копия задания',error,parent=window)
+            else:
+                open_path(destination)
+
+        threading.Thread(target=work,daemon=True).start()
+        copy_poll=window.after(100,poll_copy)
+
+    def run_copy():
+        filename=filedialog.askopenfilename(parent=window,title='Откройте replay.json',
+                                            filetypes=[('Пакет задания','replay.json')])
+        if filename:
+            if parent.start_package_replay(Path(filename)):
+                window.destroy()
+            else:
+                messagebox.showinfo('Повтор чертежа','Дождитесь завершения текущего задания.',parent=window)
+
+    def on_close(event):
+        if event.widget is window and copy_poll is not None:
+            window.after_cancel(copy_poll)
 
     def refresh(*_args):
         previous = tasks.selection()
@@ -145,9 +203,13 @@ def show_journals(parent, root, native_journal, warning=None):
     analysis.pack(fill='x', pady=(6, 0))
     copy_analysis=RoundButton(analysis,text='Скопировать запрос для анализа',command=copy_request)
     copy_analysis.pack(side='left')
+    prepare_copy=RoundButton(analysis,text='Подготовить копию задания',command=prepare_selected_copy)
+    prepare_copy.pack(side='left',padx=(6,0))
+    RoundButton(analysis,text='Повторить задание из пакета…',command=run_copy).pack(side='left')
     copied=tk.StringVar()
     ttk.Label(analysis,textvariable=copied).pack(side='left',padx=(8,0))
     tasks.bind('<<TreeviewSelect>>', update_selection)
+    window.bind('<Destroy>',on_close,add='+')
     search.trace_add('write', refresh)
     apply_theme(window, parent.settings.get('theme', 'dark'))
     refresh()

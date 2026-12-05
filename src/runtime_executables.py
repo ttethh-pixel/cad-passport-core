@@ -9,6 +9,8 @@ from shutil import which
 
 _CODEX_NATIVE = re.compile(r'codex(?:-(?:x86_64|aarch64)-pc-windows-msvc)?\.exe', re.I)
 _CODEX_SHIMS = {'codex.cmd', 'codex.bat', 'codex.ps1'}
+_CODEX_PACKAGE = re.compile(r'OpenAI\.Codex_(\d+\.\d+\.\d+\.\d+)_(x64|arm64)__2p2nqsd0c76g0',re.I)
+_APP_PACKAGES = r'Software\Classes\Local Settings\Software\Microsoft\Windows\CurrentVersion\AppModel\Repository\Packages'
 _PACKAGE_ROOT = Path(__file__).resolve().parents[1]
 
 
@@ -81,7 +83,32 @@ def _npm_codex_executable(prefix):
     return ''
 
 
+def _registered_codex():
+    candidates=[]
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER,_APP_PACKAGES) as packages:
+            count=winreg.QueryInfoKey(packages)[0]
+            for i in range(count):
+                try:
+                    name=winreg.EnumKey(packages,i)
+                    if not (package:=_CODEX_PACKAGE.fullmatch(name)):continue
+                    with winreg.OpenKey(packages,name) as key:
+                        root,_=winreg.QueryValueEx(key,'PackageRootFolder')
+                    executable=_existing_executable(Path(root)/'app'/'resources'/'codex.exe',_CODEX_NATIVE.fullmatch)
+                    if executable:
+                        version=tuple(map(int,package[1].split('.')))
+                        candidates.append((version,executable))
+                except (OSError,TypeError,ValueError):
+                    continue
+    except OSError:
+        return ''
+    return max(candidates)[1] if candidates else ''
+
+
 def installed_codex():
+    executable = _registered_codex()
+    if executable:
+        return executable
     executable = _existing_executable(which('codex.exe'), _CODEX_NATIVE.fullmatch)
     if executable:
         return executable

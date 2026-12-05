@@ -34,7 +34,9 @@ DOCUMENT_CHOICE_TAG = '[ВЫБОР_ДОКУМЕНТА]'
 CAD_IMPERATIVES = (
     r'(?:построй|создай|смоделируй|сделай|выпусти|оформи|перестрой|доработай|добавь|нанеси|'
     r'поставь|вырежи|просверли|измени|углуби|смести|перенеси|скругли|сними|обнови|'
-    r'передвинь|перемести|подвинь|сдвинь|уменьши|увеличь|исправь|расточи|удали|убери|build|create)'
+    r'передвинь|перемести|подвинь|сдвинь|переставь|уменьши|увеличь|исправь|поменяй|поправь|расточи|удали|убери|'
+    r'(?:задай|установи)(?=\s+смещение\s+(?:линии\s+)?(?:этого|выделенного|выбранного)\s+(?:линейного\s+)?размера\b)'
+    r'|build|create)'
 )
 CAD_REQUEST = re.compile(
     r'(?:^|(?<=\.)\s+|[!?;\n]+)\s*(?:пожалуйста\s*,?\s*)?'
@@ -132,6 +134,8 @@ class Task:
     model_saved: bool = False
     save_offer: dict | None = None
     save_notice: str = ''
+    replay: bool = False
+    replay_report: str | None = None
     failed_phase: str | None = None
     waiting_since: float | None = None
     question_id: str | None = None
@@ -160,8 +164,8 @@ class Task:
         drawing_edit=bool(re.search(
             r'\b(?:нанеси|расставь|поставь|добавь)\s+(?:\w+\s+){0,2}(?:размер\w*|выноск\w*|'
             r'обозначени\w*|шероховатость|штриховк\w*|вид(?:ы|а)?|разрез\w*|сечени\w*)\b'
-            r'|\b(?:сдвинь|подвинь|передвинь|перемести|переставь)\s+(?:\w+\s+){0,2}'
-            r'(?:вид(?:ы|а)?|разрез\w*|сечени\w*)\b'
+            r'|\b(?:сдвинь|подвинь|передвинь|перемести|переставь|удали|убери)\s+(?:\w+\s+){0,2}'
+            r'(?:вид(?:ы|а)?|разрез\w*|сечени\w*|размер(?:ы)?|выноск\w*|обозначени\w*)\b'
             r'|\b(?:доработай|исправь|измени)\s+(?:\w+\s+)?черт[её]ж\b'
             r'|\b(?:измени|исправь|удали|перенеси|перемести)\b[^.!?\n]*\bна\s+черт[её]ж[её]\b',request))
         return drawing_edit or self._drawing_update_request(request) and not self._model_edit_request(request)
@@ -181,7 +185,7 @@ class Task:
     def _model_edit_request(request):
         return bool(re.search(
             r'\b(?:переделай|перестрой|доработай|исправь|измени)\s+(?:\w+\s+){0,2}(?:модел[ьи]|детал[ьи])\b'
-            r'|\b(?:углуби|перенеси|сдвинь|перемести|расточи|расширь|измени|исправь|добавь|уменьши|увеличь)\s+'
+            r'|\b(?:углуби|перенеси|сдвинь|перемести|расточи|расширь|измени|исправь|поменяй|добавь|уменьши|увеличь|удали|убери)\s+'
             r'(?:\w+\s+){0,3}(?:отверсти\w*|карман\w*|паз\w*|расточк\w*|ребр\w*|бобышк\w*|'
             r'скруглени\w*|фаск\w*|ступен\w*|эскиз\w*|массив\w*)\b',request))
 
@@ -208,7 +212,9 @@ class Task:
 
     def references_selection(self):
         explicit=re.search(
-            r'\b(?:выделенн\w*|отмеченн\w*|выбранн\w*\s+(?:гран\w*|р[её]бр\w*|элемент\w*|вид\w*|размер\w*)\b|эт(?:от|а|у|о|и|ом|ой|их|им|ими)\s+'
+            r'\b(?:выделенн\w*|отмеченн\w*|выбранное|выбранн\w*\s+'
+            r'(?:гран\w*|р[её]бр\w*|элемент\w*|вид\w*|размер\w*)|'
+            r'эт(?:от|а|у|о|и|ом|ой|их|им|ими)\s+'
             r'(?:р[её]бр\w*|гран\w*|кромк\w*|вид(?:а|ы|е|ов|ом)?|размер\w*|'
             r'элемент\w*|отверсти\w*|паз\w*|выноск\w*|разрез\w*|эскиз\w*|контур\w*|лини\w*|дуг\w*|поверхност\w*))\b',self.prompt,re.I)
         if explicit:
@@ -219,7 +225,8 @@ class Task:
                              self.prompt,re.I)):
             return False
         return bool(re.search(r'\b(?:сделай|добавь|скругли|сними|измени|исправь|удали|убери|измерь|обмерь|проверь|'
-                              r'перемести|подвинь|сдвинь|передвинь|смести|увеличь|уменьши|углуби|расточи|просверли|нарежь)\b'
+                              r'перемести|подвинь|сдвинь|передвинь|переставь|смести|увеличь|уменьши|углуби|расточи|'
+                              r'просверли|нарежь|поменяй|поправь|замерь)\b'
                               r'[^.!?;\n]*\b(?:это|здесь|тут)\b',self.prompt,re.I))
 
     def prefers_selection(self):
@@ -228,8 +235,8 @@ class Task:
         if self.requests_drawing() or self.references_open_document():
             return False
         return bool(re.match(
-            r'^\s*(?:пожалуйста[,\s]+)?(?:(?:сними\s+фаску|скругли|сделай\s+(?:фаску|скругление))\b'
-            r'|(?:измени|исправь|удали|убери|перенеси|перемести|подвинь|передвинь|сдвинь|смести|'
+            r'^\s*(?:пожалуйста[,\s]+)?(?:(?:сними\s+фаску|скругли|просверли|сделай\s+(?:фаску|скругление))\b'
+            r'|(?:измени|исправь|поменяй|поправь|удали|убери|перенеси|перемести|подвинь|передвинь|сдвинь|переставь|смести|'
             r'увеличь|уменьши|углуби|расточи|расширь)\b(?=\s*(?:[.!?]?$|[+\-]?\d|'
             r'(?:на|до|вправо|влево|вверх|вниз)\b)))',self.prompt,re.I))
 
@@ -293,7 +300,7 @@ class Task:
 
     def elapsed(self,now):
         end = self.finished if self.finished is not None else self.waiting_since
-        return max(0,(now if end is None else end)-self.started-self.metrics['waiting_s'])
+        return max(0,(now if end is None else end)-self.started-self.metrics['waiting_s']-self.metrics.get('suspended_s',0))
 
     def move(self,phase,now):
         if phase==self.active_phase:return
@@ -434,6 +441,9 @@ class Task:
         elif kind=='passport_prepared':
             self.metrics.setdefault('drawing_id',e['drawing_id'])
             self.pending_passports.add(e['drawing_id'])
+        elif kind=='construction_context_restored' and e.get('execution_finished'):
+            self.build_observed=True
+            self.completed.add('build')
         elif kind=='drawing_layout_review':
             self.drawing_review=e['text'] if e.get('review',{}).get('status')=='draft' else ''
             if not self.drawing_review:
@@ -464,6 +474,7 @@ class Task:
             self.question_id=None
             self.needs_document=False
             self.selecting_document=False
+        self.replay_report=e.get('replay_report',self.replay_report)
         interrupted=e.get('interrupted',False)
         if e['type']=='task_completed' and not interrupted and self.build_observed:
             self.completed.add('build')
@@ -473,7 +484,7 @@ class Task:
         self.failure=not interrupted and (e['type']=='task_failed' or bool(self.errors) or missing is not None)
         self.state=('Остановлено' if interrupted else 'Ошибка' if self.failure else
                     'Черновик' if self.drawing_review else 'Завершено')
-        if (self.state=='Завершено' and self.build_observed and not self.model_saved
+        if (self.state in ('Завершено','Черновик') and self.build_observed and not self.model_saved
                 and not re.search(r'\bне\s+(?:сохраняй|сохранять)\b', self.prompt, re.I)):
             self.save_offer=e.get('save_candidate')
         self.current=e.get('text','') or (self.drawing_review if self.state=='Черновик' else '')
@@ -504,7 +515,29 @@ class Task:
         self.metrics.update(e.get('metrics',{}))
 
     def can_resume_build(self):
-        return False
+        checkpoint=self.construction_checkpoint
+        return bool(not self.replay and self.finished is not None and (self.failure or self.state=='Остановлено') and
+                    checkpoint and checkpoint.get('instance_id') and checkpoint.get('document_id') and
+                    checkpoint.get('passports') and (checkpoint.get('passport_plan') or checkpoint.get('operation')))
+
+    def resume_build(self,now):
+        if not self.can_resume_build():return False
+        self.metrics['suspended_s']=self.metrics.get('suspended_s',0)+max(0,now-self.finished)
+        self.metrics['turn_count']+=1
+        key='user-'+str(self.metrics['turn_count'])
+        self.messages[key]='Продолжить в документе'
+        self.phases[key]='user'
+        self.finished=None
+        self.resume_from=self.id
+        self.failure=False
+        self.failed_phase=None
+        self.errors.clear()
+        self.operations.clear()
+        self.state='Выполняется'
+        self.current='Сверяю исход операции и ревизию документа.'
+        self.move('build' if 'build' not in self.completed else 'verify',now)
+        self.plan.add('verify')
+        return True
 
     def dialogue_messages(self):
         return [(key,'user' if self.phases.get(key)=='user' else 'assistant',

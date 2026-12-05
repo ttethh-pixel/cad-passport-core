@@ -8,7 +8,7 @@ const args={view_id:'0x27000001',delta_mm:[15,-10]};
 
 test('view move requires a native ID and an explicit nonzero two-coordinate delta',()=>{
   const operation=describeOperation(operationId);
-  assert.equal(operation.status,'experimental_unverified');
+  assert.equal(operation.status,'implemented_partially_verified');
   assert.equal(operation.result_kind,'document');
   assert(operation.sources.some(source=>source.member.includes('Projection.SetTiePoint')));
   assert.deepEqual(validateOperation(operationId,args),args);
@@ -33,11 +33,14 @@ test('preflight and both native readbacks surround the journaled in-place edit',
   const end=engine.indexOf('d.EndChanges()',apply);
   const verify=engine.indexOf('VerifyDrawingViewMove(viewMove,row,true)',end);
   assert(preflight>0&&baseline>preflight&&begin>baseline&&apply>begin&&end>apply&&verify>end);
-  assert.match(move,/ownedDocuments\.TryGetValue\(document, out creator\)/);
-  assert.equal([...move.matchAll(/view\.GetType\(\) == typeof\(SimpleDrawingProjection\)/g)].length,2);
-  assert.match(move,/section\.Projection\.ObjectId\.Equals\(source\.ObjectId\)/);
+  assert(engine.lastIndexOf('throw new InvalidOperationException("REVISION_MISMATCH")',preflight)>0);
+  assert.match(move,/view\.GetType\(\) == typeof\(SimpleDrawingProjection\)/);
+  assert.match(move,/view\.ObjectId\.ToString\(\) == selectedId/);
+  assert.match(move,/link\.Projection\.ObjectId\.Equals\(source\.ObjectId\)/);
+  assert.match(move,/DRAWING_MOVE_MULTIPLE_LINKED_SECTIONS/);
+  assert.match(move,/other_views_unchanged/);
   assert.match(move,/CheckDrawingViewPlacement\(document,source\.Page[\s\S]*move\.BaseView\.SetTiePoint/);
   assert.match(move,/move\.BaseView\.SetTiePoint[\s\S]*move\.Nodes\[i\]\.X =[\s\S]*VerifyDrawingViewMove\(move,row,false\)/);
-  assert.match(move,/MoveViewBindings\(move,new Projection\[\]\{source,cut\},row\) == move\.BeforeBindings/);
-  assert.match(mcp,/args\.id==='move_drawing_view'&&!\(connection\?\.drawingAnnotationsVersion>=44\)/);
+  assert.match(move,/MoveViewBindings\(move,views,row\) == move\.BeforeBindings/);
+  assert.match(mcp,/args\.id==='move_drawing_view'&&!\(connection\?\.drawingAnnotationsVersion>=\(process\.env\.TFLEX_RESEARCH_MODE==='1'\?44:53\)\)/);
 });
