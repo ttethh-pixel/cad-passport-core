@@ -65,6 +65,29 @@ class ProviderRecoveryMatrix(unittest.TestCase):
         self.agent=ApiAgent({'url':'https://example.com/v1','model':'Qwen/Qwen3.8-Flash-Next'},
                             Mock(),Mock(),mcp=self.bridge,emit=self.events.append)
 
+    def test_next_turn_preserves_completed_tool_results_after_a_failed_read(self):
+        self.bridge.call.side_effect = [
+            {'structuredContent':{'status':'succeeded'}},
+            TimeoutError('interrupted read'),
+            {'structuredContent':{'status':'succeeded'}},
+        ]
+        responses = [
+            tool_reply(1,*BLOCK), tool_reply(2,*READ_MEASURE),
+            tool_reply(3,*READ_CONTEXT), json_reply({'role':'assistant','content':'Готово'}),
+        ]
+        with patch('backend.urllib.request.urlopen',side_effect=responses) as provider:
+            with self.assertRaisesRegex(RuntimeError,'Связь с MCP'):
+                self.agent.run('Построй и проверь блок',[],self.cancelled)
+            self.assertIs(self.agent.mcp,self.bridge)
+            self.agent.run('Проверь то, что уже есть',[],self.cancelled)
+        resumed = json.loads(provider.call_args_list[2].args[0].data)['messages']
+        receipts = {row['tool_call_id']:json.loads(row['content']) for row in resumed if row['role']=='tool'}
+        self.assertEqual(receipts['call-1']['status'],'succeeded')
+        self.assertEqual(receipts['call-2']['status'],'interrupted')
+        self.assertIn('Предыдущий ход прерван',resumed[-1]['content'][0]['text'])
+        self.assertEqual([call.args[1]['name'] for call in self.bridge.call.call_args_list],
+                         ['tflex_run','tflex_measure','tflex_get_context'])
+
     def test_finished_stream_with_a_truncated_second_call_retries_before_any_dispatch(self):
         first = {'index':0,'id':'would-build','function':{
             'name':'tflex_run','arguments':json.dumps(BLOCK[1])}}

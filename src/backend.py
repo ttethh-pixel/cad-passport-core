@@ -320,6 +320,7 @@ class ApiAgent:
         self.message_index = 0
         self.mcp = mcp
         self.owns_mcp = mcp is None
+        self.needs_resume_context = False
         target=('\nЦелевой T-FLEX process_id='+settings['tflex_pid']+
             '. Этот экземпляр закреплён программой.') if settings.get('tflex_pid') else ''
         self.compact_tools = use_compact_api_profile(settings)
@@ -929,15 +930,47 @@ class ApiAgent:
             raise RuntimeError('Правка применена, но итоговый лист не подтверждён. Проверьте UUID '+identifier+'.')
 
 
+    def seal_interrupted_tool_exchange(self):
+        """Keep historical tool calls paired when a turn exits midway through them."""
+        completed = set()
+        for message in reversed(self.messages):
+            if message['role'] == 'tool':
+                completed.add(message['tool_call_id'])
+                continue
+            for call in message.get('tool_calls') or []:
+                if call['id'] not in completed:
+                    self.messages.append({'role':'tool','tool_call_id':call['id'],
+                                          'content':json.dumps({
+                        'status':'interrupted',
+                        'action':'В журнале чата нет подтверждённого ответа MCP. Проверь документ и исход операции перед продолжением.',
+                    },ensure_ascii=False)})
+            break
+
     def run(self, prompt, images, cancelled, *, source_images=None, plate_prompt=None):
+        try:
+            return self._run(prompt, images, cancelled, source_images=source_images, plate_prompt=plate_prompt)
+        except Exception:
+            self.needs_resume_context = True
+            raise
+        finally:
+            self.seal_interrupted_tool_exchange()
+            if cancelled.is_set():
+                self.needs_resume_context = True
+
+    def _run(self, prompt, images, cancelled, *, source_images=None, plate_prompt=None):
         from progress import PASSPORT_SAVE, asks_for_document, clarification, event, stage_label, safe, tool_failure
         if not self.mcp:
             if not self.owns_mcp:raise RuntimeError('Связь с закреплённым MCP потеряна. Освободите MCP и подключитесь заново; исход операции нужно проверить.')
             self.mcp = Mcp(self.settings)
         attachments = {f'attachment:{i}': path.resolve()
                        for i, path in enumerate(images if source_images is None else source_images, 1)}
+        if self.needs_resume_context:
+            prompt += ('\\nПредыдущий ход прерван. Если задача продолжает его, сначала сверь текущее '
+                       'состояние закреплённого документа, сохранённый паспорт и исход незавершённой '
+                       'операции. Продолжай с подтверждённых результатов и актуальной ревизии.')
+            self.needs_resume_context = False
         if images:
-            prompt += '\nЛокальные идентификаторы вложений по порядку: ' + ', '.join(attachments)
+            prompt += '\\nЛокальные идентификаторы вложений по порядку: ' + ', '.join(attachments)
         parts = [{'type':'text','text':prompt}]
         for path in images:
             mime = 'image/jpeg' if path.suffix.lower() in ('.jpg','.jpeg') else 'image/png'
@@ -1261,7 +1294,8 @@ class ApiAgent:
                             result = self.call_chat_tool(name, args, cancelled)
                         except Exception:
                             if name not in cad_writes:
-                                self.close()
+                                if self.owns_mcp:
+                                    self.close()
                                 raise RuntimeError('Связь с MCP потеряна. Исход последнего вызова неизвестен; автоматического повтора нет.')
                             result = {'structuredContent': {'status': 'outcome_unknown'}, 'isError': True}
                     structured = result.get('structuredContent') or {}
