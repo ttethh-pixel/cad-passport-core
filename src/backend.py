@@ -1703,9 +1703,10 @@ class ApiAgent:
                 self.emit(event('recipe_selection',reason='no_matching_recipe'))
                 self.messages[-1] = {'role':'assistant','content':'Пакетный рецепт не выбран.'}
                 continue
-            if (not calls and self.compact_tools
+            if (not calls and (self.compact_tools or needs_build_receipt or passport_only)
                     and (focused_bore_request or text_tool_name(message.get('content'),
                         embedded=passport_only or (needs_build_receipt and not build_observed)))):
+                self.messages.pop()
                 self.emit(event('message_superseded',item_id=item_id))
                 if retried_text_tool:
                     if focused_bore_request:

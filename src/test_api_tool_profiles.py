@@ -1393,6 +1393,28 @@ class CompactToolsTests(unittest.TestCase):
         self.assertIn('tool_calls',retry['messages'][-1]['content'])
         mcp.call.assert_not_called()
 
+    def test_contextual_cad_request_retries_printed_json_without_echoing_it(self):
+        from progress import Task
+
+        prompt = 'На открытой детали сделай фаску 2 мм.'
+        fence = '```'
+        pseudo = ('Подставьте текущую ревизию:\n' + fence + 'json\n'
+                  '{"name":"tflex_run","arguments":{"expected_revision":"<unknown>"}}\n' + fence)
+        for model in ('Shokin','qwen3.5:9b'):
+            with self.subTest(model=model):
+                mcp = Mock(tools=self.tools, application_id='fixture', mode_instructions='')
+                agent = ApiAgent({'url':'https://provider.example/v1','model':model}, Mock(), Mock(), mcp=mcp)
+                with patch('backend.urllib.request.urlopen',side_effect=[
+                    reply({'role':'assistant','content':pseudo}),
+                    reply({'role':'assistant','content':'[УТОЧНЕНИЕ] Какую кромку обработать?'}),
+                ]) as provider:
+                    _, text = agent.run(prompt,[],threading.Event(),require_execution=Task(prompt).expects_cad_execution())
+                history = json.loads(provider.call_args_list[1].args[0].data)['messages']
+                self.assertNotIn(pseudo, [item.get('content') for item in history])
+                self.assertIn('tool_calls', history[-1]['content'])
+                self.assertIn('Какую кромку', text)
+                mcp.call.assert_not_called()
+
     def test_text_lists_of_tools_are_detected_for_retry(self):
         from backend import text_tool_name
 

@@ -30,6 +30,19 @@ PHASES = {'analysis':'Разбор задания','geometry':'Считыван�
 CLARIFICATION_TAG = '[УТОЧНЕНИЕ]'
 DOCUMENT_CHOICE_TAG = '[ВЫБОР_ДОКУМЕНТА]'
 
+CAD_IMPERATIVES = (
+    r'(?:построй|создай|смоделируй|сделай|выпусти|оформи|перестрой|доработай|добавь|нанеси|'
+    r'поставь|вырежи|просверли|измени|углуби|смести|перенеси|скругли|сними|обнови|'
+    r'передвинь|перемести|уменьши|увеличь|исправь|расточи|build|create)'
+)
+CAD_REQUEST = re.compile(
+    r'(?:^|(?<=\.)\s+|[!?;\n]+)\s*(?:пожалуйста\s*,?\s*)?'
+    r'(?:(?:в|на)\s+(?:(?:открыт|текущ|закрепл[её]нн|эт)\w*\s+)?'
+    r'(?:детали|модели|чертеже|листе|документе)\s+'
+    r'|по\s+(?:(?:открыт|текущ|эт|готов)\w*\s+)?(?:паспорту|модели|чертежу)\s+)?'
+    + CAD_IMPERATIVES + r'\b(?!\s+(?:план|инструкцию|описание|список)\b)', re.I,
+)
+
 
 def clarification(text):
     text = re.sub(r'(?ms)^[ \t]*```[^\n]*\n.*?^[ \t]*```[^\n]*','',text).strip()
@@ -196,7 +209,7 @@ class Task:
         plan = {'analysis'}
         if drawing:
             plan.update(('geometry','passport'))
-        cad_verbs=r'(?:постро\w*|созда\w*|смодел\w*|сделай\w*|добав\w*|выреж\w*|build|create)'
+        cad_verbs=r'(?:постро\w*|созда\w*|смодел\w*|добав\w*|'+CAD_IMPERATIVES+r')'
         build_request=re.sub(r'\b(?:не\s+(?:(?:нужно|надо)\s+)?'+cad_verbs+
                              r'|'+cad_verbs+r'\s+не\s+(?:нужно|надо|требуется))\b','',prompt,flags=re.I)
         clauses=re.split(r'(?<=\.)\s+|[!?;\n]+',build_request)
@@ -228,10 +241,7 @@ class Task:
         return plan
 
     def expects_cad_execution(self):
-        return 'build' in self.plan and bool(re.match(
-            r'\s*(?:пожалуйста\s*,?\s*)?(?:построй|создай|смоделируй|сделай|выпусти|оформи|'
-            r'перестрой|доработай|добавь|нанеси|поставь|вырежи|просверли|измени|углуби|смести|'
-            r'перенеси|скругли|сними|build|create)\b(?!\s+(?:план|инструкцию|описание|список)\b)', self.prompt, re.I))
+        return 'build' in self.plan and bool(CAD_REQUEST.search(self.prompt))
 
     def elapsed(self,now):
         end = self.finished if self.finished is not None else self.waiting_since

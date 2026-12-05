@@ -257,6 +257,25 @@ class PassportProgressTests(unittest.TestCase):
         self.assertTrue(drawing_edit.edits_drawing())
         self.assertFalse(drawing_edit.edits_model())
 
+    def test_requires_execution_for_cad_commands_with_context(self):
+        for prompt in (
+            'На открытой детали сделай фаску 2 мм.',
+            'По паспорту построй модель.',
+            'Сначала проверь размеры. Перестрой модель.',
+            'Просверли отверстие Ø6.',
+            'Обнови тот же лист.',
+        ):
+            with self.subTest(prompt=prompt):
+                self.assertTrue(Task(prompt).expects_cad_execution())
+        for prompt in (
+            'Объясни, как добавить фаску.',
+            'Не перестраивай модель. Только измерь её.',
+            'Сделай план построения.',
+            'Проверь и сохрани паспорт чертежа.',
+        ):
+            with self.subTest(prompt=prompt):
+                self.assertFalse(Task(prompt).expects_cad_execution())
+
     def test_passport_and_geometry_still_get_build_and_save_stages(self):
         self.assertEqual(Task.plan_for('Построй модель, сохрани паспорт и модель в result.grb.',True),
                          {'analysis','geometry','passport','build','verify','save'})
