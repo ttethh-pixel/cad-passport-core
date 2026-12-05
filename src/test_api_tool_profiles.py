@@ -37,6 +37,48 @@ class ApiProfileTests(unittest.TestCase):
         self.assertEqual(messages[1:],[tool,receipt,last])
         self.assertEqual(history[0]['content'][1],original)
 
+    def test_context_limit_retries_with_current_snapshot_and_original_write_receipt(self):
+        mcp=Mock(mode_instructions='',application_id='fixture')
+        agent=ApiAgent({'url':'https://example.com/v1','model':'Shokin'},Mock(),Mock(),mcp=mcp)
+
+        def call(identifier,name):
+            return {'role':'assistant','content':None,'tool_calls':[{'id':identifier,'type':'function',
+                    'function':{'name':name,'arguments':'{}'}}]}
+
+        def snapshot(identifier,revision):
+            return {'role':'tool','tool_call_id':identifier,'content':json.dumps({
+                'status':'succeeded','document':{'document_id':'doc','revision':revision},
+                'operations':[{'name':'block','ref':{'revision':revision}}]})}
+
+        old=snapshot('read-before',4)
+        current=snapshot('read-after',7)
+        receipt={'role':'tool','tool_call_id':'write','content':'Квитанция CAD, UUID исходной записи'}
+        history=[{'role':'user','content':'Построй и проверь деталь'},call('read-before','tflex_get_context'),old,
+                 call('write','tflex_run'),receipt,call('read-after','tflex_get_context'),current]
+        from backend import ProviderContextLimit
+
+        def context_failure():
+            return HTTPError('https://example.com/v1',400,'Bad Request',{},io.BytesIO(json.dumps({
+                'error':{'code':'context_length_exceeded'}}).encode()))
+
+        done={'role':'assistant','content':'Проверено'}
+        with patch('backend.urllib.request.urlopen',side_effect=[
+                context_failure(),reply(done),reply(done),context_failure()]) as sender:
+            agent.request_completion(history,[],threading.Event())
+            agent.request_completion(history,[],threading.Event())
+            with self.assertRaises(ProviderContextLimit):
+                agent.request_completion(history,[],threading.Event())
+        self.assertEqual(sender.call_count,4)
+        sent=[json.loads(attempt.args[0].data)['messages'] for attempt in sender.call_args_list]
+        self.assertEqual(sent[0],history)
+        for retry in sent[1:]:
+            self.assertEqual(retry[:2],history[:2])
+            self.assertEqual(retry[3:],history[3:])
+            self.assertEqual(retry[2]['tool_call_id'],'read-before')
+            self.assertEqual(json.loads(retry[2]['content'])['status'],'superseded_context')
+        self.assertIn('operations',json.loads(history[2]['content']))
+        mcp.call.assert_not_called()
+
     def test_centered_through_bore_requires_explicit_axis_and_single_intent(self):
         prompt = 'В уже открытой заготовке сделай сквозное отверстие Ø8,5 по центру вдоль оси Z'
         self.assertEqual(centered_through_bore_spec(prompt+'. Проверь геометрию и оставь деталь открытой.'),

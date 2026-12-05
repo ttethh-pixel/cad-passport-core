@@ -432,6 +432,12 @@ class ProviderStreamInterrupted(ValueError):
     """A model reply ended before the tool envelope was complete."""
 
 
+class ProviderContextLimit(ValueError):
+    def __init__(self):
+        super().__init__('Провайдер отклонил запрос из-за длины контекста. '
+                         'Уточните оставшийся шаг в текущей задаче. Выполненные операции доступны в журнале CAD.')
+
+
 class ProviderRequestCancelled(RuntimeError):
     def __init__(self):
         super().__init__('Задание остановлено до обработки ответа API. Вызовы из этого ответа не выполнены.')
@@ -464,6 +470,51 @@ def without_repeated_attachments(messages):
         later_images.update(images)
         if changed:
             history[i] = {**message, 'content': parts}
+    return history
+
+
+def provider_context_limit(error):
+    if not isinstance(error, dict):
+        return False
+    problem = error.get('error') or error
+    if not isinstance(problem, dict):
+        return False
+    if any(problem.get(key) == 'context_length_exceeded' for key in ('code', 'type')):
+        return True
+    message = problem.get('message')
+    return isinstance(message, str) and bool(re.search(
+        r'maximum context length|context length exceeded|exceeds? (?:the )?context (?:window|length)',
+        message, re.I))
+
+
+def compact_snapshot_history(messages):
+    snapshots = []
+    pending = {}
+    for index, message in enumerate(messages):
+        if message.get('role') == 'assistant':
+            pending = {call['id']: call['function']['name'] for call in message.get('tool_calls') or ()}
+        elif message.get('role') == 'tool' and pending.pop(message.get('tool_call_id'), None) == 'tflex_get_context':
+            try:
+                value = json.loads(message.get('content', ''))
+            except (TypeError, ValueError):
+                continue
+            if not isinstance(value, dict) or value.get('status') != 'succeeded' or 'operations' not in value:
+                continue
+            document = value.get('document') or {}
+            if (isinstance(document, dict) and isinstance(document.get('document_id'), str)
+                    and type(document.get('revision')) is int):
+                snapshots.append((index, document['document_id'], document['revision']))
+    history = list(messages)
+    latest = {}
+    for index, doc_id, revision in reversed(snapshots):
+        if doc_id in latest and latest[doc_id] >= revision:
+            history[index] = {**history[index], 'content': json.dumps({
+                'status': 'superseded_context', 'document_id': doc_id, 'revision': revision,
+                'use_revision': latest[doc_id],
+                'message': 'Используй более свежий результат tflex_get_context в этой истории.',
+            }, ensure_ascii=False)}
+        else:
+            latest[doc_id] = revision
     return history
 
 
@@ -522,6 +573,7 @@ class ApiAgent:
         self.compact_tools = use_compact_api_profile(settings)
         guidance=getattr(mcp,'mode_instructions','')
         system = COMPACT_SYSTEM if self.compact_tools else SYSTEM
+        self.compact_context_history = False
         self.messages = [{'role':'system','content':system+target+('\n'+guidance if guidance else '')}]
         if mcp and hasattr(mcp,'application_id'):
             self.messages[0]['content']+='\nПодключение уже выполнено. instance_id='+mcp.application_id
@@ -547,6 +599,15 @@ class ApiAgent:
                     result=api_response(response,emit,item_id,preserve_reasoning=preserve_reasoning,
                                         cancelled=abandoned)
             except Exception as error:
+                if (isinstance(error, urllib.error.HTTPError) and error.code in (400, 413, 422)
+                        and not abandoned.is_set()):
+                    try:
+                        problem = json.loads(error.read(16384))
+                    except (OSError, ValueError):
+                        problem = None
+                    if provider_context_limit(problem):
+                        error.close()
+                        error = ProviderContextLimit()
                 if abandoned.is_set():
                     if isinstance(error,urllib.error.HTTPError):
                         error.close()
@@ -583,8 +644,10 @@ class ApiAgent:
 
         if cancelled.is_set():
             raise RuntimeError('Остановлено перед следующим вызовом')
-        body = {'model':self.settings['model'], 'messages':without_repeated_attachments(messages),
-                'tools':tools, 'stream':True}
+        history = without_repeated_attachments(messages)
+        if self.compact_context_history:
+            history = compact_snapshot_history(history)
+        body = {'model':self.settings['model'], 'messages':history, 'tools':tools, 'stream':True}
         if response_schema is not None:
             body.update(stream=False, temperature=0, response_format={
                 'type': 'json_schema', 'json_schema': response_schema})
@@ -606,6 +669,19 @@ class ApiAgent:
             try:
                 message,usage=self.read_provider_response(request,item_id,cancelled)
                 completed=True
+            except ProviderContextLimit:
+                self.emit(event('message_superseded',item_id=item_id))
+                if cancelled.is_set():
+                    raise ProviderRequestCancelled() from None
+                if self.compact_context_history or retry>=2:
+                    raise
+                shortened = compact_snapshot_history(history)
+                if shortened == history:
+                    raise
+                self.compact_context_history = True
+                body['messages'] = shortened
+                request = urllib.request.Request(completion_endpoint(self.settings),json.dumps(body).encode(),headers)
+                self.emit(event('provider_context_compacted',item_id=item_id))
             except (urllib.error.URLError,ProviderStreamInterrupted,TimeoutError,ConnectionResetError,
                     http.client.IncompleteRead,http.client.RemoteDisconnected) as error:
                 self.emit(event('message_superseded',item_id=item_id))
@@ -2634,6 +2710,8 @@ def provider_choices(data, *, error_event=False):
     if not isinstance(data, dict):
         raise ProviderStreamInterrupted('API вернул некорректный ответ.')
     if error_event or data.get('error') is not None:
+        if provider_context_limit(data):
+            raise ProviderContextLimit()
         error = data.get('error') or data
         codes = {str(error[key]).strip().lower() for key in ('status','code','type')
                  if error.get(key) is not None} if isinstance(error,dict) else set()
