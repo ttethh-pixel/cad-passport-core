@@ -8,6 +8,15 @@ CHECK_ORIGINAL = (
     'Продолжайте после подтверждения результата или отката.'
 )
 
+GEOMETRY_UNAVAILABLE_CODE = 'CAD_GEOMETRY_UNAVAILABLE'
+
+
+def cad_reports_missing_geometry(measurement):
+    return (isinstance(measurement, dict) and measurement.get('valid') is False
+            and any(isinstance(item, dict) and item.get('state') == 13803
+                    for item in measurement.get('geometry_diagnostics') or ()))
+
+
 UNCERTAIN_STATUSES = {'running', 'outcome_unknown', 'committed_unverified', 'verification_failed'}
 RECOVERY_RULES = (
     ('partial', r'\bpartial\b|остановлено между шагами|checkpoint_not_confirmed|resume_child_not_confirmed',
@@ -55,6 +64,9 @@ RECOVERY_RULES = (
     ('provider', r'\b429\b|rate.limit|\b(?:http(?: error)?\s+)(?:502|503|504)\b|provider timeout|api.*тайм.аут|ответ api оборвался',
      'Провайдер временно недоступен или ограничил запросы.',
      'Проверьте подключение и повторите запрос после паузы. Если CAD уже начал построение, сначала перечитайте состояние документа.'),
+    ('geometry_unavailable', r'cad_geometry_unavailable',
+     'T-FLEX сообщил, что геометрия тела недоступна в текущем документе.',
+     'Если есть подтверждённый GRB, откройте его в отдельном сеансе T-FLEX и повторите проверку геометрии. Продолжайте по актуальной ревизии после успешного обмера.'),
     ('geometry', r'model_geometry_invalid|source_geometry_invalid|invalid_geometry|invalid_volume|build_plan_topology_(?:missing|ambiguous)|build_plan_check_failed|not_unique|mismatch|unconfirmed|collision|intersect',
      'Геометрия или привязки не прошли проверку.',
      'Перечитайте обмер, опоры и результат операции. Уточните размер или перестройте следующий шаг на подтверждённых ссылках.'),

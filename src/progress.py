@@ -5,7 +5,7 @@ import time
 import uuid
 from dataclasses import dataclass, field
 
-from recovery import recovery
+from recovery import GEOMETRY_UNAVAILABLE_CODE, cad_reports_missing_geometry, recovery
 from drawing_layout_review import requested_axial_bushing
 
 LABELS = {
@@ -47,9 +47,14 @@ def asks_for_document(text):
 
 
 def tool_failure(result):
-    return ((result.get('structuredContent') or {}).get('error') or
-            '\n'.join(block.get('text','') for block in result.get('content',[])
-                      if block.get('type')=='text'))
+    structured = result.get('structuredContent') or {}
+    error = structured.get('error')
+    if (structured.get('status') == 'failed' and structured.get('error_code') == 'MODEL_GEOMETRY_INVALID'
+            and cad_reports_missing_geometry(structured.get('before'))):
+        return {**(error if isinstance(error, dict) else {'message': error}),
+                'code':GEOMETRY_UNAVAILABLE_CODE}
+    return error or '\n'.join(block.get('text','') for block in result.get('content',[])
+                              if block.get('type')=='text')
 
 
 def stage_label(name, args=None):

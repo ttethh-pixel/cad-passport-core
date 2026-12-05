@@ -1,6 +1,7 @@
 import unittest
 
 from recovery import recovery
+from progress import tool_failure
 
 
 class RecoveryTests(unittest.TestCase):
@@ -11,6 +12,21 @@ class RecoveryTests(unittest.TestCase):
         self.assertEqual(kind, 'reconcile')
         self.assertIn(identifier, action)
         self.assertIn('tflex_operation_reconcile', action)
+
+    def test_missing_native_geometry_has_specific_recovery_only_before_a_write(self):
+        result = {'structuredContent':{
+            'status':'failed','error_code':'MODEL_GEOMETRY_INVALID',
+            'error':{'message':'MODEL_GEOMETRY_INVALID'},
+            'before':{'valid':False,'geometry_diagnostics':[{'state':13803}]},
+        }}
+        kind, _, action = recovery(tool_failure(result))
+        self.assertEqual(kind,'geometry_unavailable')
+        self.assertIn('отдельном сеансе T-FLEX',action)
+        result['structuredContent']['status']='committed_unverified'
+        self.assertEqual(recovery(tool_failure(result),status='committed_unverified')[0],'reconcile')
+        result['structuredContent']['status']='failed'
+        result['structuredContent']['before']['geometry_diagnostics'][0]['state']=1
+        self.assertEqual(recovery(tool_failure(result))[0],'geometry')
 
     def test_partial_and_stale_document_have_different_actions(self):
         self.assertEqual(recovery('', status='partial')[0], 'partial')

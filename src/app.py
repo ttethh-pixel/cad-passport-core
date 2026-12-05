@@ -1694,6 +1694,8 @@ class App(tk.Tk):
 
 
 def measurement_text(data):
+    from recovery import GEOMETRY_UNAVAILABLE_CODE, cad_reports_missing_geometry, recovery
+
     measurement=data.get('measurement') or data.get('result') or {}
     document=data.get('document') or data.get('context',{}).get('document') or {}
     lines=['Проверка геометрии закреплённого документа',
@@ -1704,8 +1706,11 @@ def measurement_text(data):
         'Габариты X × Y × Z, мм: '+str(measurement.get('size_mm','не получены')),
         'Минимум, мм: '+str(measurement.get('min_mm','не получен')),
         'Максимум, мм: '+str(measurement.get('max_mm','не получен')),
-        'Геометрия: '+('подтверждена' if measurement.get('valid') is True else 'не подтверждена'),
-        '', 'Полный результат:',json.dumps(safe(data),ensure_ascii=False,indent=2)]
+        'Геометрия: '+('подтверждена' if measurement.get('valid') is True else 'не подтверждена')]
+    if cad_reports_missing_geometry(measurement):
+        _, reason, action = recovery(GEOMETRY_UNAVAILABLE_CODE)
+        lines.extend(['', reason, action])
+    lines.extend(['', 'Полный результат:',json.dumps(safe(data),ensure_ascii=False,indent=2)])
     return '\n'.join(lines)
 
 
