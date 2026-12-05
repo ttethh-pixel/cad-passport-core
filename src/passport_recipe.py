@@ -1,5 +1,6 @@
 """Pick and run a reviewed workflow for a new model from an existing passport."""
 from math import isclose
+from queue import Empty
 from time import monotonic
 from uuid import uuid4
 from bound_mcp import checked, payload, CODEMODE_EXECUTE
@@ -143,12 +144,14 @@ def recover_recipe_timeout(mcp, args, source_hash, cancelled):
     if cancelled.is_set():
         return None,None
     parent_id=args['operation_id']
+    expected={key:value for key,value in args.items() if key!='operation_id'}
     envelope=mcp.call('tools/call',{'name':'tflex_operation_reconcile',
-                                  'arguments':{'operation_id':parent_id}})
+                                  'arguments':{'operation_id':parent_id,'expected_request':expected}})
     record=payload(envelope)
     children=record.get('child_statuses')
     expected_ids=record.get('children')
     if (cancelled.is_set() or record.get('operation_id')!=parent_id
+            or record.get('request_matches') is not True or record.get('checkpoint_confirmed') is not True
             or record.get('source_sha256')!=source_hash or record.get('status') not in ('partial','succeeded')
             or not isinstance(children,list) or not children
             or [child.get('operation_id') for child in children]!=expected_ids
@@ -166,10 +169,19 @@ def recover_recipe_timeout(mcp, args, source_hash, cancelled):
         return None,None
     if record['status']=='succeeded' and not envelope.get('isError') and len(children)==count:
         return envelope,None
-    if record['status']!='partial' or len(children)>=count:
+    if record['status']!='partial' or record.get('auto_resume') is not True or len(children)>=count:
         return None,None
     continuation={**args,'operation_id':str(uuid4()),'resume_from':parent_id,'expected_revision':live['revision']}
     return None,continuation
+
+
+def _send_recipe(mcp, args):
+    try:
+        return mcp.call('tools/call', {'name':CODEMODE_EXECUTE, 'arguments':args})
+    except (Empty, TimeoutError, ConnectionResetError, BrokenPipeError):
+        return {'isError':True, 'structuredContent':{'status':'outcome_unknown','error':{
+            'message':'Ответ MCP потерян. Проверьте журнал пакета перед продолжением.',
+        }}}
 
 
 def run_passport_recipe(mcp, drawing_id, document_id, cancelled, publish, metrics,
@@ -207,7 +219,7 @@ def run_passport_recipe(mcp, drawing_id, document_id, cancelled, publish, metric
     publish('stage_started',operation_id=operation_id,text=label,technical=technical)
     start=monotonic()
     try:
-        envelope=mcp.call('tools/call', {'name':CODEMODE_EXECUTE, 'arguments':args})
+        envelope=_send_recipe(mcp,args)
         result=payload(envelope)
         if (result.get('status')=='failed' and result.get('mutation_started') is False
                 and (result.get('error') or {}).get('code')=='CAD_API_MASS_PROPERTIES_UNAVAILABLE'
@@ -218,7 +230,7 @@ def run_passport_recipe(mcp, drawing_id, document_id, cancelled, publish, metric
                     technical={**technical,'status':'deferred','error':result['error']})
             publish('recipe_selection',reason=reason)
             return None
-        if result.get('status')=='outcome_unknown':
+        if result.get('status') in ('running','outcome_unknown'):
             recovered,continuation=recover_recipe_timeout(mcp,args,recipe['source_sha256'],cancelled)
             if recovered is not None:
                 envelope=recovered
@@ -226,7 +238,11 @@ def run_passport_recipe(mcp, drawing_id, document_id, cancelled, publish, metric
             elif continuation is not None and not cancelled.is_set():
                 technical={**technical,'resumed_operation_id':continuation['operation_id']}
                 metrics['recipe_timeout_reconciled']=True
-                envelope=mcp.call('tools/call',{'name':CODEMODE_EXECUTE,'arguments':continuation})
+                envelope=_send_recipe(mcp,continuation)
+                if payload(envelope).get('status') in ('running','outcome_unknown'):
+                    finished,_=recover_recipe_timeout(mcp,continuation,recipe['source_sha256'],cancelled)
+                    if finished is not None:
+                        envelope=finished
         result=checked(envelope)
         if result.get('source_sha256')!=recipe['source_sha256']:
             raise RuntimeError('Не совпал хеш исполненного рецепта.')

@@ -50,10 +50,12 @@ class PassportRecipeTests(unittest.TestCase):
         self.mcp.call.assert_called_once()
 
     def test_unknown_recipe_outcome_is_not_retried(self):
-        self.mcp.call.side_effect=[response(match=self.recipe),TimeoutError('Unknown outcome')]
+        self.mcp.call.side_effect=[response(match=self.recipe), TimeoutError('Unknown outcome'),
+                                   {'isError':True,'structuredContent':{'status':'outcome_unknown'}}]
         with self.assertRaisesRegex(RuntimeError,'Проверьте исход операции'):
             self.run_recipe()
-        self.assertEqual(self.mcp.call.call_count,2)
+        self.assertEqual([call.args[1]['name'] for call in self.mcp.call.call_args_list],
+                         ['tflex_match_passport_recipe','tflex_codemode_execute','tflex_operation_reconcile'])
 
     def test_only_explicit_preflight_failure_allows_fallback(self):
         for started in (False, None, True):
@@ -87,14 +89,25 @@ class PassportRecipeTests(unittest.TestCase):
             if name=='tflex_match_passport_recipe':
                 return response(match=self.recipe)
             if name=='tflex_codemode_execute' and 'resume_from' not in args:
-                return {'isError':True,'structuredContent':{'status':'outcome_unknown'}}
+                raise TimeoutError('Response lost after dispatch')
             if name=='tflex_operation_reconcile':
-                self.assertEqual(args['operation_id'],calls[1]['arguments']['operation_id'])
+                previous=calls[-2]['arguments']
+                self.assertEqual(args['operation_id'],previous['operation_id'])
+                self.assertEqual(args['expected_request'],{k:v for k,v in previous.items() if k!='operation_id'})
+                if 'resume_from' in previous:
+                    self.mcp.document={'document_id':'new-doc','revision':6}
+                    context={'document':self.mcp.document}
+                    return response(operation_id=args['operation_id'],source_sha256='reviewed-hash',
+                                    step_count=2,children=['first','last'],context=context,
+                                    request_matches=True,checkpoint_confirmed=True,
+                                    child_statuses=[{'operation_id':'first','status':'succeeded'},
+                                                    {'operation_id':'last','status':'succeeded','context':context}])
                 self.mcp.document={'document_id':'new-doc','revision':5}
                 context={'document':self.mcp.document}
                 return {'isError':True,'structuredContent':{
                     'operation_id':args['operation_id'],'status':'partial','source_sha256':'reviewed-hash',
                     'step_count':2,'children':['child'],'context':context,
+                    'request_matches':True,'checkpoint_confirmed':True,'auto_resume':True,
                     'child_statuses':[{'operation_id':'child','status':'succeeded','context':context}],
                 }}
             if name=='tflex_codemode_execute':
@@ -103,8 +116,7 @@ class PassportRecipeTests(unittest.TestCase):
                 self.assertNotEqual(args['operation_id'],original['operation_id'])
                 self.assertEqual(args['expected_revision'],5)
                 self.assertEqual(args['passport_source'],original['passport_source'])
-                return response(source_sha256='reviewed-hash',
-                    context={'operations':[{'top_level':True,'ref':{'id':1}}]})
+                raise TimeoutError('Response lost after the last commit')
             if name=='tflex_measure':
                 return response(measurement={'valid':True,'body_count':1,'size_mm':[40,30,10],'volume_mm3':10000})
             self.assertEqual(name,'tflex_verify_model_features')
@@ -114,7 +126,8 @@ class PassportRecipeTests(unittest.TestCase):
 
         self.mcp.call.side_effect=transport
         self.assertIn('Построена модель',self.run_recipe())
-        self.assertEqual(len(calls),6)
+        self.assertEqual(len(calls),7)
+        self.assertEqual(sum(call['name']=='tflex_codemode_execute' for call in calls),2)
         self.assertTrue(self.metrics['recipe_timeout_reconciled'])
 
     def test_timeout_refuses_unverified_or_changed_document(self):
@@ -124,6 +137,7 @@ class PassportRecipeTests(unittest.TestCase):
                 self.mcp.document={'document_id':'new-doc','revision':revision}
                 self.mcp.call.return_value={'isError':True,'structuredContent':{
                     'operation_id':'parent','status':'partial','source_sha256':'hash','step_count':2,
+                    'request_matches':True,'checkpoint_confirmed':True,'auto_resume':True,
                     'children':['child'],'context':{'document':self.mcp.document},
                     'child_statuses':[{'operation_id':'child','status':status,
                                        'context':{'document':{'document_id':'new-doc','revision':5}}}],
@@ -131,6 +145,21 @@ class PassportRecipeTests(unittest.TestCase):
                 args={'operation_id':'parent','document_id':'new-doc','expected_revision':4}
                 self.assertEqual(recover_recipe_timeout(self.mcp,args,'hash',Event()),(None,None))
                 self.mcp.call.assert_called_once()
+
+    def test_partial_receipt_requires_exact_request_checkpoint_and_resume_permission(self):
+        self.mcp.document={'document_id':'new-doc','revision':5}
+        context={'document':self.mcp.document}
+        for blocked in ('request_matches','checkpoint_confirmed','auto_resume'):
+            with self.subTest(blocked=blocked):
+                valid={'request_matches':True,'checkpoint_confirmed':True,'auto_resume':True}
+                valid[blocked]=False
+                self.mcp.call.return_value={'structuredContent':{
+                    **valid,'operation_id':'parent','status':'partial','source_sha256':'hash','step_count':2,
+                    'children':['child'],'context':context,
+                    'child_statuses':[{'operation_id':'child','status':'succeeded','context':context}],
+                }}
+                args={'operation_id':'parent','document_id':'new-doc','expected_revision':4}
+                self.assertEqual(recover_recipe_timeout(self.mcp,args,'hash',Event()),(None,None))
 
     def test_user_stop_performs_no_automatic_recovery(self):
         cancelled=Event()
@@ -142,10 +171,11 @@ class PassportRecipeTests(unittest.TestCase):
         self.mcp.document={'document_id':'new-doc','revision':5}
         context={'document':self.mcp.document}
         terminal=response(operation_id='parent',source_sha256='hash',step_count=1,
+                          request_matches=True,checkpoint_confirmed=True,
                           children=['child'],context=context,
                           child_statuses=[{'operation_id':'child','status':'succeeded','context':context}])
         self.mcp.call.return_value=terminal
         args={'operation_id':'parent','document_id':'new-doc','expected_revision':4}
         self.assertEqual(recover_recipe_timeout(self.mcp,args,'hash',Event()),(terminal,None))
         self.mcp.call.assert_called_once_with('tools/call',{'name':'tflex_operation_reconcile',
-                                                         'arguments':{'operation_id':'parent'}})
+            'arguments':{'operation_id':'parent','expected_request':{'document_id':'new-doc','expected_revision':4}}})
