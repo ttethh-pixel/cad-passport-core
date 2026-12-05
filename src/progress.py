@@ -45,10 +45,25 @@ CAD_REQUEST = re.compile(
 )
 
 
+_GENERIC_REPLY_QUESTION = re.compile(
+    r'\b(?:(?:готовы\s+(?:ли\s+)?(?:вы\s+)?|(?:нужно|надо|хотите)\s+ли\s+(?:вы\s+)?)'
+    r'(?:начать|продолжить)(?=\s*(?:работу|построение|задачу)?\s*\?)|'
+    r'(?:есть|имеются)\s+ли\s+(?:у\s+вас\s+)?(?:ещ[её]\s+)?(?:вопросы|замечания)(?=\s*[?])|'
+    r'(?:есть|имеются)\s+ли\s+[^?]{0,90}(?:изменения\s+(?:этого|моего)\s+ответа|'
+    r'отклонения\s+в\s+требованиях\s+или\s+операциях)|'
+    r'чем\s+(?:ещ[её]\s+)?могу\s+(?:я\s+)?помочь)\b',re.I,
+)
+
+
 def clarification(text):
     text = re.sub(r'(?ms)^[ \t]*```[^\n]*\n.*?^[ \t]*```[^\n]*','',text).strip()
-    return bool(text) and (re.search(r'(?m)^[ \t]*(?:\*{1,2})?\[УТОЧНЕНИЕ\][ \t]+\S',text) is not None
-                           or text.rstrip('*_»"').rstrip().endswith('?'))
+    if re.search(r'(?m)^[ \t]*(?:\*{1,2})?\[УТОЧНЕНИЕ\][ \t]+\S',text):
+        return True
+    text=text.rstrip('*_»"').rstrip()
+    if not text.endswith('?'):
+        return False
+    last_question=re.split(r'\n+|(?<=[.!?])\s+',text)[-1]
+    return not _GENERIC_REPLY_QUESTION.search(last_question)
 
 
 def asks_for_document(text):
@@ -103,6 +118,7 @@ class Task:
     phases: dict = field(default_factory=dict)
     attachments: dict = field(default_factory=dict)
     selection: dict | None = None
+    selection_error: str | None = None
     construction_checkpoint: dict | None = None
     resume_from: str | None = None
     details: list = field(default_factory=list)
@@ -193,7 +209,7 @@ class Task:
         explicit=re.search(
             r'\b(?:выделенн\w*|отмеченн\w*|выбранн\w*\s+(?:гран\w*|р[её]бр\w*|элемент\w*|вид\w*|размер\w*)\b|эт(?:от|а|у|о|и|ом|ой|их|им|ими)\s+'
             r'(?:р[её]бр\w*|гран\w*|кромк\w*|вид(?:а|ы|е|ов|ом)?|размер\w*|'
-            r'элемент\w*|отверсти\w*|паз\w*|выноск\w*|разрез\w*|эскиз\w*))\b',self.prompt,re.I)
+            r'элемент\w*|отверсти\w*|паз\w*|выноск\w*|разрез\w*|эскиз\w*|контур\w*|лини\w*|дуг\w*|поверхност\w*))\b',self.prompt,re.I)
         if explicit:
             return True
         if (self.requests_drawing() and not self.edits_drawing()
@@ -202,7 +218,7 @@ class Task:
                              self.prompt,re.I)):
             return False
         return bool(re.search(r'\b(?:сделай|добавь|скругли|сними|измени|исправь|удали|убери|измерь|обмерь|проверь|'
-                              r'перемести|подвинь|сдвинь|передвинь|смести|увеличь|уменьши|углуби|расточи)\b'
+                              r'перемести|подвинь|сдвинь|передвинь|смести|увеличь|уменьши|углуби|расточи|просверли|нарежь)\b'
                               r'[^.!?;\n]*\b(?:это|здесь|тут)\b',self.prompt,re.I))
 
     def prefers_selection(self):

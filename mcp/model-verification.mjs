@@ -1,3 +1,5 @@
+import {isDeepStrictEqual} from 'node:util';
+import {bracketCandidate,bracketChecks} from './bracket-passport.mjs';
 import {validateValue} from './catalog.mjs';
 
 const number={type:'number'};
@@ -12,6 +14,7 @@ const boundsRequired=['min_mm','max_mm'];
 const checkTypes={
   bounds:object(boundsFields,boundsRequired),
   face:object({...boundsFields,surface_type:text,cylinder_axis:{type:'string',enum:['X','Y','Z']},
+    cylinder_diameter_mm:{type:'number',exclusiveMinimum:0},cylinder_center_uv_mm:tuple(number,2),
     void_side:{type:'integer',enum:[-1,1]},void_axis:{type:'integer',enum:[0,1,2]}},
     [...boundsRequired,'surface_type']),
   face_absent:object({...boundsFields,surface_type:text},[...boundsRequired,'surface_type']),
@@ -80,6 +83,9 @@ function parseChecks(features) {
         throw Error('The channel inspection bounds must have positive axial and transverse spans.');
       if (own(expected,'void_side')!==own(expected,'void_axis'))
         throw Error('Planar void evidence requires both void_axis and void_side');
+      if ((own(expected,'cylinder_center_uv_mm')||own(expected,'cylinder_diameter_mm'))&&
+          (expected.surface_type!=='CylinderSurface'||!own(expected,'cylinder_axis')))
+        throw Error('Cylindrical wall evidence requires a cylinder surface and axis');
       return {kind:raw.kind,expected};
     }));
   }
@@ -151,10 +157,15 @@ function compare({kind,expected},measurement,faces,threads,target) {
   const bore=isBoreCheck(kind)?boreExpectation({kind,expected}):null;
   const transverse=bore?transverseAxes(bore.axis):null;
   const matches=faces.filter(row=>{
-    if (kind==='face'||kind==='face_absent') return row.surface_type===expected.surface_type&&bounds(row)&&
-      (expected.cylinder_axis===undefined||(row.surface_type==='CylinderSurface'&&
-        validNumbers(row.cylinder_axis,3)&&Math.abs(row.cylinder_axis['XYZ'.indexOf(expected.cylinder_axis)])>.999999))&&
-      (expected.void_axis===undefined||(row.planar_void_axis===expected.void_axis&&row.planar_void_side===expected.void_side));
+    if (kind==='face'||kind==='face_absent'){
+      const axis='XYZ'.indexOf(expected.cylinder_axis);
+      return row.surface_type===expected.surface_type&&bounds(row)&&
+        (axis<0||(row.surface_type==='CylinderSurface'&&validNumbers(row.cylinder_axis,3)&&Math.abs(row.cylinder_axis[axis])>.999999))&&
+        (expected.cylinder_diameter_mm===undefined||near(row.cylinder_diameter_mm,expected.cylinder_diameter_mm,tolerance))&&
+        (expected.cylinder_center_uv_mm===undefined||(axis>=0&&validNumbers(row.cylinder_axis_origin_mm,3)&&
+          same(transverseAxes(axis).map(i=>row.cylinder_axis_origin_mm[i]),expected.cylinder_center_uv_mm,tolerance)))&&
+        (expected.void_axis===undefined||(row.planar_void_axis===expected.void_axis&&row.planar_void_side===expected.void_side));
+    }
     if(kind==='countersink_z')return Number.isInteger(row.ref?.face_index)&&
       validNumbers(row.countersink_axis_origin_mm,3)&&
       same(row.countersink_axis_origin_mm.slice(0,2),expected.center_xy_mm,tolerance)&&
@@ -379,6 +390,7 @@ export async function verifyModelFeatures(args,{readContext,measure,listFaces,li
     {document_id,expected_revision});
   const checksById=parseChecks(features);
   let requirements;
+  let requireSingleBody=false;
   if (drawing_id!==undefined||passport_revision!==undefined) {
     if (required_features!==undefined||typeof drawing_id!=='string'||!Number.isInteger(passport_revision)||passport_revision<2)
       throw Error('Provide a saved drawing passport ID and revision, or text requirements.');
@@ -394,7 +406,21 @@ export async function verifyModelFeatures(args,{readContext,measure,listFaces,li
     if (!items.length||!audit.complete_for_listed_features||audit.issues.length||
         record.body.features.some(feature=>!byFeature.has(feature.id)))
       throw Error('MODEL_CHECK_PASSPORT_REQUIREMENTS_INCOMPLETE');
-    for (const feature of record.body.features) checkExpectationsAgainstPassport(feature,checksById.get(feature.id));
+    const models=record.body.features;
+    const bracket=models.some(f=>f.id==='flange'&&f.parameters?.shape?.value==='two_ear_flange')
+      ?bracketCandidate(models,record.body.allow_assumptions===true):null;
+    if(bracket?.candidate){
+      // Use one consistent set of expected faces derived from this audited passport revision.
+      requireSingleBody=true;
+      const typedChecks=parseChecks(bracketChecks(bracket.candidate,models));
+      for(const [id,checks] of typedChecks){
+        const additional=(checksById.get(id)??[]).filter(claim=>!checks.some(check=>isDeepStrictEqual(check,claim)));
+        checksById.set(id,[...checks,...additional]);
+      }
+    }else{
+      if(bracket)throw Error('MODEL_CHECK_BRACKET_PASSPORT_CONFLICT: '+bracket.detail);
+      for (const feature of models) checkExpectationsAgainstPassport(feature,checksById.get(feature.id));
+    }
     requirements=Array.from(byFeature,([feature_id,requirement_ids])=>({feature_id,requirement_ids}));
   } else {
     requirements=validateValue(modelVerificationTool.required_features,required_features);
@@ -443,6 +469,7 @@ export async function verifyModelFeatures(args,{readContext,measure,listFaces,li
   return {status:'succeeded',document_id,revision:expected_revision,
     ...(drawing_id!==undefined&&{drawing_id,passport_revision}),
     geometry_valid:measured.measurement.valid===true,body_count:measured.measurement.body_count,
-    features:features_result,all_checks_passed:measured.measurement.valid===true&&features_result.every(row=>row.status==='checks_passed'),
+    features:features_result,all_checks_passed:measured.measurement.valid===true&&
+      (!requireSingleBody||measured.measurement.body_count===1)&&features_result.every(row=>row.status==='checks_passed'),
     scope:'Проверены только перечисленные признаки. Габариты модели не подтверждают внутренние элементы.'};
 }

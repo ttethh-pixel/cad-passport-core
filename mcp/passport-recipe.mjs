@@ -1,20 +1,10 @@
+import {bracketCandidate} from './bracket-passport.mjs';
+import {mm,near,observed,exactKeys} from './passport-geometry.mjs';
 import {loadWorkflow} from './workflows.mjs';
 import {passportRecipes} from './passport-recipe-definitions.mjs';
 import {rectangularPocketChecks} from './model-verification.mjs';
 
-const mm = (feature, key, allowAssumptions) => {
-  const p=feature.parameters?.[key];
-  if(p?.unit!=='mm' || !Number.isFinite(p.value))return undefined;
-  if(p.status==='confirmed'&&(p.source_box||p.candidate_ids?.length))return p.value;
-  if((p.status==='derived'||p.status==='assumed'&&allowAssumptions)&&p.note?.trim())return p.value;
-};
-const near=(a,b)=>Math.abs(a-b)<1e-6;
 const within=(n,min,max)=>Number.isFinite(n)&&n>=min&&n<=max;
-
-function observed(f,key,value){
-  const p=f.parameters?.[key];
-  return p?.value===value&&p.status==='confirmed'&&(p.source_box||p.candidate_ids?.length);
-}
 
 function hole(f,allowAssumptions){
   if(!observed(f,'axis','Z')||!observed(f,'mode','through'))return null;
@@ -125,12 +115,6 @@ function planAxialBushing(features,allowAssumptions){
   return {kind:'axial_bushing_through_bore',outer_diameter_mm:outer,inner_diameter_mm:inner,height_mm:height};
 }
 
-function exactKeys(feature,keys){
-  const supplied=Object.keys(feature.parameters||{});
-  return supplied.length===keys.length&&supplied.every(key=>keys.includes(key))&&
-    (feature.required||[]).every(key=>keys.includes(key));
-}
-
 export async function matchPassportRecipe(record, root, environment, {stepwiseOnly=false}={}){
   const {body,audit,revision,drawing_id}=record;
   const p=body?.passport;
@@ -142,6 +126,10 @@ export async function matchPassportRecipe(record, root, environment, {stepwiseOn
   if(features.some(f=>!independentlyListed.has(f.id)))
     return {status:'succeeded',match:null,reason:'source_requirements_missing'};
   const allowAssumptions=body.allow_assumptions===true;
+  const bracket=bracketCandidate(features,allowAssumptions);
+  if(bracket)return {status:'succeeded',match:null,reason:bracket.reason,
+    ...(bracket.detail&&{detail:bracket.detail}),
+    ...(bracket.candidate&&{candidate:{...bracket.candidate,drawing_id,revision}})};
   const stepwise=planRectangularPlate(features,allowAssumptions);
   if(stepwise)return {status:'succeeded',match:null,reason:'typed_plate_operations',
     stepwise:{...stepwise,drawing_id,revision}};

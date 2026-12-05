@@ -18,7 +18,7 @@ from email.utils import parsedate_to_datetime
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from bound_mcp import (CODEMODE_GUIDANCE, MCP_FALLBACK_GUIDANCE, codemode_fallback_reason,
+from bound_mcp import (CODEMODE_GUIDANCE, CODEMODE_TOOLS, MCP_FALLBACK_GUIDANCE, codemode_fallback_reason,
                        codemode_reported_no_recipe, payload, recover_native_write)
 from runtime_executables import installed_node, resolve_node_executable
 from passport_recipe import construction_passport_blockers
@@ -176,12 +176,12 @@ class Mcp:
         with self.writer:
             if self.dead:raise RuntimeError('MCP завершился')
             self.proc.stdin.write(json.dumps(message,ensure_ascii=False)+'\n');self.proc.stdin.flush()
-    def call(self,method,params):
+    def call(self,method,params,*,timeout=150):
         with self.guard:
             self.counter+=1;key=self.counter;waiting=queue.Queue();self.pending[key]=waiting
         try:
             self.write({'jsonrpc':'2.0','id':key,'method':method,'params':params})
-            reply=waiting.get(timeout=150)
+            reply=waiting.get(timeout=timeout)
             if 'fatal' in reply:raise RuntimeError(reply['fatal'])
             if 'error' in reply:raise RuntimeError(str(reply['error']))
             return reply.get('result',{})
@@ -844,12 +844,17 @@ class ApiAgent:
                 details=[]
                 views={item['id']:item['label'] for item in draft['passport']['views']}
                 features={item['id']:item['label'] for item in draft['features']}
-                for issue in issues[:3]:
+                for issue in issues:
+                    if len(details)==3:
+                        break
                     identifier=issue.get('id') or issue.get('feature_id') or ''
                     if issue.get('code')=='VIEW_UNREVIEWED':
                         details.append(f'вид {views.get(identifier,identifier)} нужно сверить с исходным листом')
                     elif issue.get('code')=='FEATURE_VIEW_MISSING':
                         details.append(f'элемент {features.get(identifier,identifier)} нужно связать с его видом')
+                    elif issue.get('code')=='SOURCE_REQUIREMENT_UNACCOUNTED':
+                        label=issue.get('description') or identifier
+                        details.append(f'требование «{label}» не связано с параметрами элемента')
                 if missing:
                     details.append('пропущены обязательные поля: '+', '.join(
                         f"{features.get(item['feature_id'],item['feature_id'])} / {item['parameter']}"
@@ -2028,7 +2033,8 @@ class ApiAgent:
         invalid_arguments = 0
         retried_text_tool = False
         passport_repair_pending = False
-        fallback_stepwise = False
+        task_metrics=getattr(self.mcp,'task_metrics',None)
+        fallback_stepwise=isinstance(task_metrics,dict) and bool(task_metrics.get('codemode_fallback'))
         codemode = self.settings.get('mcp_mode')=='Codemode'
         stable_reads = {}
         refreshed_revision = False
@@ -2055,10 +2061,8 @@ class ApiAgent:
                 history = [{**history[0], 'content':history[0]['content']+
                             '\nUUID последнего отправленного изменения CAD — '+previous_uuid+'.'}, *history[1:]]
             if fallback_stepwise:
-                offered = {name:tool for name,tool in offered.items() if name not in {
-                    'tflex_find_recipe_stages','tflex_describe_recipe','tflex_codemode_execute',
-                    'tflex_codemode_drawing',
-                } and (build_observed or not needs_build_receipt or name!='tflex_verify_model_features')}
+                offered = {name:tool for name,tool in offered.items() if name not in CODEMODE_TOOLS
+                           and (build_observed or not needs_build_receipt or name!='tflex_verify_model_features')}
                 history = [{**history[0], 'content':(
                     history[0]['content'].replace(CODEMODE_GUIDANCE,'').rstrip()+'\n'+MCP_FALLBACK_GUIDANCE)
                 }, *history[1:]]

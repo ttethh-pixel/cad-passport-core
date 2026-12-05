@@ -1,5 +1,6 @@
 """Pick and run a reviewed workflow for a new model from an existing passport."""
-from math import isclose
+import re
+from math import dist, isclose
 from queue import Empty
 from time import monotonic
 from uuid import uuid4
@@ -22,6 +23,114 @@ thickness и shape="rectangle". Для соосной фланцевой вту�
 Сохрани источник параметра с status="confirmed" и областью или ссылкой на OCR. Вычисленные значения
 запиши со status="derived" и пояснением note. Передай дополнительные признаки отдельными элементами.
 """
+
+
+_NUMBER=r'[+-]?\d+(?:[.,]\d+)?'
+_PLATE_CLARIFICATION=re.compile(
+    rf'прямоугольная\s+плита\s+(?P<length>{_NUMBER})\s*[×xх]\s*(?P<width>{_NUMBER})\s*мм,\s*'
+    rf'толщина\s+(?P<thickness>{_NUMBER})\s*мм[.!]\s*'
+    r'(?:в\s+центре\s+плиты|центр\s+плиты\s*:?)[ \t]+x\s*=\s*0\s*,\s*y\s*=\s*0[.!]\s*'
+    r'сквозные\s+отверстия\s+(?:идут\s+)?по\s+z[.!:]\s*'
+    rf'[Ø⌀∅]\s*(?P<d1>{_NUMBER})\s*мм\s*x\s*=\s*(?P<x1>{_NUMBER})\s*,\s*y\s*=\s*(?P<y1>{_NUMBER})\s*[,;]\s*'
+    rf'[Ø⌀∅]\s*(?P<d2>{_NUMBER})\s*мм\s*x\s*=\s*(?P<x2>{_NUMBER})\s*,\s*y\s*=\s*(?P<y2>{_NUMBER})[.!]\s*'
+    r'других\s+элементов\s+нет[.!]?',re.I,
+)
+
+
+def plate_dimensions_supported(dimensions, holes):
+    length,width,thickness=dimensions
+    if not (25<=length<=100 and 20<=width<=80 and 4<=thickness<=24):
+        return False
+    if any(not 2<=d<=24 or abs(x)+d/2+1>=length/2 or abs(y)+d/2+1>=width/2 for x,y,d in holes):
+        return False
+    return dist(holes[0][:2],holes[1][:2])>=(holes[0][2]+holes[1][2])/2+1
+
+
+def confirmed_plate_update(record, answer):
+    """Recognize an explicit and complete description tied to one sheet view."""
+    body=record['body']
+    passport=body['passport']
+    if record['revision']!=1 or body['features'] or any(passport.get(key) for key in
+            ('views','steps','gaps','source_requirements')):
+        return None
+    normalized=re.sub(r'(?<!\w)[ХхУу](?=\s*=)',lambda m:'x' if m[0].lower()=='х' else 'y',answer.strip())
+    match=_PLATE_CLARIFICATION.fullmatch(normalized.replace('−','-'))
+    if not match:
+        return None
+    values={key:float(value.replace(',','.')) for key,value in match.groupdict().items()}
+    length,width,thickness=(values[key] for key in ('length','width','thickness'))
+    holes=[tuple(values[key+str(i)] for key in ('x','y','d')) for i in (1,2)]
+    if not plate_dimensions_supported((length,width,thickness),holes):
+        return None
+
+    boxes=record.get('source',{}).get('layout_candidates') or []
+    if not boxes:
+        return None
+    guide=max(boxes,key=lambda box:box[2]*box[3])
+    x,y,w,h=guide
+    if not(w>0 and h>0) or abs(w/h*width/length-1)>.06:
+        return None
+    if any(not(x<=a and y<=b and a+c<=x+w and b+d<=y+h) for a,b,c,d in boxes):
+        return None
+
+    return plate_passport_update(record,(length,width,thickness),holes,guide,
+                                 'Геометрия и состав детали явно подтверждены пользователем в уточнении.')
+
+
+def plate_passport_update(record, dimensions, holes, guide, source, annotations=None):
+    length,width,thickness=dimensions
+    features=[]
+    requirements=[]
+    for fid,label,parameters in [
+        ('base','Прямоугольная плита',{'shape':'rectangle','length':length,'width':width,'thickness':thickness}),
+        *[(f'hole_{i}',f'Сквозное отверстие {i}',{'axis':'Z','mode':'through','x':cx,'y':cy,'diameter':d})
+          for i,(cx,cy,d) in enumerate(holes,1)],
+    ]:
+        entries={}
+        for key,value in parameters.items():
+            requirement=f'{fid}.{key}'
+            requirements.append({'id':requirement,'feature_id':fid,'expected_value':value,
+                                 'description':f'{label}, {key}. {source}'})
+            annotation=(annotations or {}).get(fid)
+            entry={'value':value,'status':'confirmed','source_box':annotation['box'] if annotation else guide,
+                   'requirement_ids':[requirement],'note':source}
+            if annotation:
+                entry['candidate_ids']=annotation['candidate_ids']
+            if isinstance(value,float):
+                entry['unit']='mm'
+            entries[key]=entry
+        features.append({'id':fid,'label':label,'required':list(parameters),'parameters':entries,'view_ids':['plate-view']})
+    return {'drawing_id':record['drawing_id'],'expected_revision':record['revision'],
+            'candidate_ids':record['body']['candidate_ids'],'features':features,'passport':{
+                'views':[{'id':'plate-view','kind':'view','label':'Вид прямоугольной плиты',
+                          'box':guide,'reviewed':True}],
+                'source_requirements':requirements,'gaps':[],
+                'steps':[{'id':'plate-build','operation':'Построить плиту и два отверстия',
+                          'feature_ids':[f['id'] for f in features],'check':'Габариты и два сквозных отверстия'}],
+            }}
+
+
+def save_confirmed_plate_clarification(mcp, record, answer, cancelled):
+    return save_checked_passport_update(mcp,confirmed_plate_update(record,answer),cancelled)
+
+
+def save_checked_passport_update(mcp, update, cancelled):
+    if update is None or cancelled.is_set():
+        return None
+    result=mcp.call('tools/call',{'name':'tflex_check_drawing_passport_update','arguments':update})
+    proof=payload(result)
+    if (result.get('isError') or proof.get('status')!='succeeded' or proof.get('ready_for_construction') is not True
+            or proof.get('drawing_id')!=update['drawing_id'] or proof.get('revision')!=update['expected_revision']
+            or cancelled.is_set()):
+        return None
+    result=mcp.call('tools/call',{'name':'tflex_save_drawing_passport','arguments':update})
+    saved=payload(result)
+    if (result.get('isError') or saved.get('drawing_id')!=update['drawing_id']
+            or saved.get('revision')!=update['expected_revision']+1):
+        if result.get('isError'):
+            checked(result)
+        raise RuntimeError('MCP не подтвердил запись уточнённого паспорта. Проверьте текущую редакцию.')
+    return saved
 
 def construction_passport_blockers(record):
     audit=record.get('audit') or {}
@@ -280,6 +389,8 @@ def run_passport_recipe(mcp, drawing_id, document_id, cancelled, publish, metric
         route=match.get('stepwise') or {}
         if route.get('kind') in _STEPWISE_PASSPORT_KINDS and not cancelled.is_set():
             return build_passport_stepwise(mcp,route,drawing_id,expected_passport_revision,cancelled,publish,metrics)
+        if not stepwise_only and not cancelled.is_set():
+            metrics['codemode_fallback']=match.get('reason') or 'no_matching_recipe'
         return None
     if cancelled.is_set():
         return None

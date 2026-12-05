@@ -58,6 +58,20 @@ test('circular stock needs both overall bounds and the axial cylindrical wall',a
   assert.equal((await verify([sizeCheck,wall],[0,0,1])).all_checks_passed,true);
 });
 
+test('a trimmed cylindrical wall must agree with its measured axis center and diameter',async()=>{
+  const expected={surface_type:'CylinderSurface',cylinder_axis:'Z',
+    cylinder_center_uv_mm:[70,34],cylinder_diameter_mm:20,
+    min_mm:[61.17,38.7,62],max_mm:[78.83,44,80]};
+  const row={...expected,ref:{...ref,face_index:0},cylinder_axis:[0,0,1],
+    cylinder_axis_origin_mm:[70,34,71]};
+  const verify=face=>verifyModelFeatures({...request,required_features:[{feature_id:'ear',source:'R10'}],
+    features:[{feature_id:'ear',checks:[{kind:'face',expected}]}]},
+    {...fixture,listFaces:async()=>({status:'succeeded',faces:[face]})});
+  assert.equal((await verify(row)).all_checks_passed,true);
+  assert.equal((await verify({...row,cylinder_diameter_mm:19})).all_checks_passed,false);
+  assert.equal((await verify({...row,cylinder_axis_origin_mm:[70,33,71]})).all_checks_passed,false);
+});
+
 test('checks all four internal channel faces over one axial interval',async()=>{
   const bounds={min_mm:[18,-8,7],max_mm:[60,8,22]};
   const feature={feature_id:'channel',checks:[{kind:'rectangular_channel',expected:{axis:'X',...bounds}}]};

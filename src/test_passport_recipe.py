@@ -1,11 +1,99 @@
 import unittest
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from PIL import Image, ImageDraw
+from annotated_plate import annotated_plate_update
 from threading import Event
 from unittest.mock import Mock, patch
-from passport_recipe import recover_recipe_timeout, run_passport_recipe
+from passport_recipe import (confirmed_plate_update, recover_recipe_timeout, run_passport_recipe,
+                             save_confirmed_plate_clarification)
 
 
 def response(**fields):
     return {'structuredContent': {'status': 'succeeded', **fields}}
+
+
+class AnnotatedPlateTests(unittest.TestCase):
+    def test_requires_a_single_rectangle_and_two_circles_that_match_the_labels(self):
+        annotations=[
+            {'text':'40 х 30 тт Thickness 10 тт','box':[9,9,175,18],'candidate_ids':['a','b','c']},
+            {'text':'THRU 6 тт Х -10, УО','box':[9,205,110,18],'candidate_ids':['d','e']},
+            {'text':'Сквозное Ø8 мм X=10, Y=0','box':[133,205,110,18],'candidate_ids':['f','g']},
+        ]
+        record={'drawing_id':'sheet','revision':1,'ocr':{'annotations':annotations},
+                'source':{'layout_candidates':[[19,39,203,153],[149,94,42,42]]},
+                'body':{'candidate_ids':list('abcdefg'),'features':[],'passport':{'views':[]}}}
+        raster=Image.new('L',(260,240),255)
+        draw=ImageDraw.Draw(raster)
+        draw.rectangle([20,40,220,190],outline=0)
+        draw.ellipse([55,100,85,130],outline=0)
+        draw.ellipse([150,95,190,135],outline=0)
+        with TemporaryDirectory() as folder:
+            path=Path(folder)/'plate.png'
+            raster.save(path)
+            update=annotated_plate_update(record,path)
+            self.assertEqual(update['candidate_ids'],record['body']['candidate_ids'])
+            self.assertEqual(update['features'][2]['parameters']['diameter']['value'],8)
+            self.assertEqual(update['features'][2]['parameters']['diameter']['candidate_ids'],['f','g'])
+
+            second=annotations[-1]
+            original=second['text']
+            second['text']=original.replace('Ø8','Ø10')
+            self.assertIsNone(annotated_plate_update(record,path))
+            second['text']=original
+
+            for change in (lambda pen:pen.ellipse([103,145,119,161],outline=0),
+                           lambda pen:pen.line([30,235,65,235],fill=0,width=2)):
+                edited=raster.copy()
+                change(ImageDraw.Draw(edited))
+                edited.save(path)
+                self.assertIsNone(annotated_plate_update(record,path))
+
+
+class PlateClarificationTests(unittest.TestCase):
+    answer=('Прямоугольная плита 40 × 30 мм, толщина 10 мм. В центре плиты X=0, Y=0. '
+            'Сквозные отверстия идут по Z. Ø6 мм x=-10, y=0, Ø8 мм x=10, y=0. Других элементов нет.')
+
+    def passport(self):
+        return {'drawing_id':'existing','revision':1,
+                'source':{'layout_candidates':[[197,96,407,310],[454,204,91,91]]},
+                'body':{'candidate_ids':['d1','d2'],'features':[],
+                        'passport':{'views':[],'steps':[],'gaps':[]}}}
+
+    def test_explicit_dimensions_are_preserved_and_checked_before_writing(self):
+        record=self.passport()
+        transport=Mock()
+        transport.call.side_effect=[response(ready_for_construction=True,drawing_id='existing',revision=1),
+                                    response(drawing_id='existing',revision=2)]
+        saved=save_confirmed_plate_clarification(transport,record,self.answer,Event())
+        self.assertEqual(saved['revision'],2)
+        check,write=(call.args[1] for call in transport.call.call_args_list)
+        self.assertEqual(check['name'],'tflex_check_drawing_passport_update')
+        self.assertEqual(write['name'],'tflex_save_drawing_passport')
+        self.assertEqual(write['arguments'],check['arguments'])
+        update=write['arguments']
+        self.assertEqual((update['drawing_id'],update['expected_revision'],update['candidate_ids']),
+                         ('existing',1,['d1','d2']))
+        self.assertEqual([(f['id'],len(f['parameters'])) for f in update['features']],
+                         [('base',4),('hole_1',5),('hole_2',5)])
+        self.assertEqual(update['features'][1]['parameters']['x']['value'],-10)
+
+    def test_falls_back_when_the_description_or_the_view_is_ambiguous(self):
+        for answer in (self.answer.replace('Других элементов нет.',''), self.answer+' Есть паз.',
+                       self.answer.replace('x=10','x=-10'), self.answer.replace('40 × 30','34 × 30'),
+                       self.answer.replace('Сквозные','Глухие')):
+            with self.subTest(answer=answer):
+                self.assertIsNone(confirmed_plate_update(self.passport(),answer))
+        record=self.passport()
+        record['source']['layout_candidates'].append([3,3,40,40])
+        self.assertIsNone(confirmed_plate_update(record,self.answer))
+        record=self.passport()
+        record['revision']=2
+        self.assertIsNone(confirmed_plate_update(record,self.answer))
+        transport=Mock()
+        transport.call.return_value=response(ready_for_construction=False,drawing_id='existing',revision=1)
+        self.assertIsNone(save_confirmed_plate_clarification(transport,self.passport(),self.answer,Event()))
+        transport.call.assert_called_once()
 
 
 class PassportRecipeTests(unittest.TestCase):

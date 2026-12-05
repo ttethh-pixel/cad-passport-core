@@ -329,6 +329,41 @@ class Tests(unittest.TestCase):
                                  selected_edge_finish(prompt,snapshot))
 
 
+    def test_send_reads_the_selection_before_dispatching_the_task(self):
+        from app import App
+        from threading import Event
+        from types import SimpleNamespace
+        from unittest.mock import Mock, patch
+
+        document={'document_id':'active','revision':4}
+        snapshot={'document':document,'items':[{'kind':'face','ref':{'face_index':2}}],'total':1}
+        for mode in ('MCP','Codemode'):
+            with self.subTest(mode=mode):
+                read=Mock(return_value=snapshot)
+                worker=Mock()
+                app=SimpleNamespace(
+                    busy=False,closing=False,entry=Mock(),images=[],clear_images=Mock(),
+                    mode=Mock(),review_drawing=Mock(),settings={'mcp_mode':mode,'model':'local'},
+                    tasks={},active_task=None,cancelled=Event(),task_journals={},journal_root=None,
+                    codex=None,mcp=SimpleNamespace(mcp=object(),selection_supported=True,read_selection=read),
+                    run_task=worker,chat=Mock())
+                app.entry.get.return_value='Просверли здесь отверстие Ø6'
+                app.mode.get.return_value='API'
+                app.capture_selection=lambda task, **options: App.capture_selection(app, task, **options)
+
+                def dispatch(fn, status):
+                    read.assert_called_once_with(timeout=.75)
+                    read.return_value={'document':document,'items':[],'total':0}
+                    fn()
+
+                app.background=dispatch
+                with patch('app.TaskJournal'):
+                    App.send(app)
+                task=worker.call_args.args[0]
+                self.assertTrue(task.references_selection())
+                self.assertIs(task.selection,snapshot)
+                self.assertIn('"face_index":2',App.selection_prompt(task.selection,document))
+
     def test_selected_document_takes_priority_for_a_pointed_edit(self):
         from app import App
         from progress import Task
@@ -375,6 +410,36 @@ class Tests(unittest.TestCase):
             self.assertEqual(m.document['document_id'],'doc1')
             with self.assertRaisesRegex(ValueError,'CODEMODE_DISABLED'):m.call('tools/call',request)
         finally:m.close()
+    def test_passport_miss_exposes_native_tools_until_task_ends(self):
+        from threading import Event
+        from unittest.mock import Mock
+        from passport_recipe import run_passport_recipe
+
+        class PassportWithoutRecipe(FakeMcp):
+            def call(self,method,params):
+                if params.get('name')=='tflex_match_passport_recipe':
+                    return {'structuredContent':{'status':'succeeded','match':None,'reason':'no_supported_geometry'}}
+                return super().call(method,params)
+
+        mcp=BoundMcp({'tflex_pid':'42','mcp_mode':'Codemode'},lambda *args:None,
+                     target=Target(),factory=PassportWithoutRecipe)
+        try:
+            metrics=mcp.task_metrics={}
+            self.assertIsNone(run_passport_recipe(mcp,'passport','doc1',Event(),Mock(),metrics,
+                                                 expected_passport_revision=2))
+            self.assertEqual('no_supported_geometry',metrics['codemode_fallback'])
+            names=lambda:{tool['name'] for tool in mcp.call('tools/list',{})['tools']}
+            self.assertIn('tflex_run',names())
+            self.assertNotIn('tflex_codemode_execute',names())
+            for name in ('tflex_codemode_execute','tflex_run'):
+                result=mcp.call('tools/call',{'name':name,'arguments':{'id':'recipe:example'}})
+                self.assertFalse(result['structuredContent']['mutation_started'])
+            self.assertFalse(any(call['name']=='tflex_run' for call in mcp.mcp.calls))
+            mcp.task_metrics=None
+            self.assertIn('tflex_codemode_execute',names())
+        finally:
+            mcp.close()
+
     def test_pinned_shared_transport(self):
         t=Target();m=BoundMcp({'tflex_pid':'42'},lambda *x:None,target=t,factory=FakeMcp)
         self.assertEqual(m.document['document_id'],'doc1')
@@ -808,6 +873,17 @@ class Tests(unittest.TestCase):
         self.assertFalse(clarification('Ответ должен использовать метку [УТОЧНЕНИЕ].'))
         self.assertFalse(clarification(f'Пример\n{fence}\n[УТОЧНЕНИЕ] Какой размер?\n{fence}'))
         self.assertTrue(clarification('[УТОЧНЕНИЕ] Какой размер принять?'))
+        self.assertTrue(clarification('Есть ли отклонения от симметрии?'))
+        self.assertTrue(clarification('Подтверждаете глубину 35 мм?'))
+        self.assertTrue(clarification('Нужно ли продолжить паз насквозь?'))
+        for text in (
+            'Принял размеры.\n\nЕсть ли отклонения в требованиях или операциях, которые могли '
+            'требовать изменения этого ответа?',
+            'Есть ли у вас ещё вопросы?', 'Готовы ли вы продолжить?', 'Чем ещё могу помочь?',
+        ):
+            with self.subTest(text=text):
+                self.assertFalse(clarification(text))
+
 
     def test_progress_and_redaction(self):
         self.assertEqual(stage_label('tflex_run',{'id':'hole'}),'Создаю отверстие')

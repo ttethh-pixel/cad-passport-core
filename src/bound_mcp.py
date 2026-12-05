@@ -109,6 +109,8 @@ class PassportRevisionChanged(RuntimeError):
 
 CODEMODE_EXECUTE = 'tflex_codemode_execute'
 CODEMODE_DRAWING = 'tflex_codemode_drawing'
+CODEMODE_TOOLS = frozenset({CODEMODE_DRAWING,CODEMODE_EXECUTE,
+                            'tflex_find_recipe_stages','tflex_describe_recipe','tflex_match_passport_recipe'})
 MCP_FALLBACK_GUIDANCE = (
     'Продолжай ту же задачу пошагово через MCP. Не ищи новые рецепты. Используй закреплённый '
     'документ: получи контекст и при необходимости прочитай грани или кромки. Вызови '
@@ -197,10 +199,18 @@ class BoundMcp:
         with self.lock:
             data=checked(self.audit_transport('tflex_list_documents',{}))
             self.documents=data.get('documents',[]);return self.documents
-    def read_selection(self):
-        with self.lock:
+    def read_selection(self, *, timeout=None):
+        options = {} if timeout is None else {'timeout': timeout}
+        if not self.lock.acquire(timeout=-1 if timeout is None else 0):
+            raise TimeoutError('Мост занят чтением документа.')
+        try:
             self.check_alive()
-            return checked(self.audit_transport('tflex_read_selection',{}))
+            try:
+                return checked(self.audit_transport('tflex_read_selection', {}, **options))
+            except Empty as exc:
+                raise TimeoutError('T-FLEX не ответил на запрос выделения.') from exc
+        finally:
+            self.lock.release()
     def bind_document(self,document_id):
         with self.lock:
             data=checked(self.audit_transport('tflex_bind_document',{'document_id':document_id}))
@@ -383,10 +393,10 @@ class BoundMcp:
         return 'Текущий этап разрешает только '+(
             'подготовку паспорта.' if self.passport_only else 'проверку и сохранение готовой модели.')
 
-    def audit_transport(self, name, arguments, transport=None):
+    def audit_transport(self, name, arguments, transport=None, **options):
         endpoint = transport or self.mcp
         return self.audit_call(name, arguments, lambda: endpoint.call(
-            'tools/call', {'name': name, 'arguments': arguments}))
+            'tools/call', {'name': name, 'arguments': arguments}, **options))
 
     def audit_call(self, name, arguments, execute, journal=None):
         resolver = getattr(self, 'get_journal', None)
@@ -434,13 +444,20 @@ class BoundMcp:
     def _call(self,method,params,*,new_task_document=False):
         with self.lock:
             self.check_alive()
-            if method=='tools/list':return {'tools':self.tools}
+            stepwise=bool(self.task_metrics and self.task_metrics.get('codemode_fallback'))
+            if method=='tools/list':
+                return {'tools':[tool for tool in self.tools if tool['name'] not in CODEMODE_TOOLS]
+                        if stepwise else self.tools}
             if method=='resources/list':return {'resources':[]}
             if method=='prompts/list':return {'prompts':[]}
             if method!='tools/call':raise ValueError('Неподдерживаемый метод '+method)
             name=params['name'];args=params.get('arguments',{})
-            if (self.task_metrics and self.task_metrics.get('codemode_fallback')
-                    and name=='tflex_find_operations' and str(args.get('group','')).strip().lower()=='recipe'):
+            if stepwise and (name in (CODEMODE_EXECUTE,CODEMODE_DRAWING)
+                    or name=='tflex_run' and str(args.get('id','')).startswith('recipe:')):
+                return {'isError':True,'content':[{'type':'text','text':MCP_FALLBACK_GUIDANCE}],
+                        'structuredContent':{'status':'deferred','mutation_started':False,
+                                             'next_action':MCP_FALLBACK_GUIDANCE}}
+            if (stepwise and name=='tflex_find_operations' and str(args.get('group','')).strip().lower()=='recipe'):
                 args={key:value for key,value in args.items() if key not in ('group','status')}
                 params={**params,'arguments':args}
             if name==CODEMODE_DRAWING and (not self.mode_instructions or not self.document or

@@ -1249,6 +1249,32 @@ class CompactToolsTests(unittest.TestCase):
                 self.assertEqual(len(writes),1)
                 self.assertEqual((writes[0]['document_id'],writes[0]['expected_revision']),('fixture',4))
 
+    def test_passport_miss_uses_native_capabilities_on_the_first_provider_request(self):
+        from bound_mcp import CODEMODE_GUIDANCE
+        source={'document_id':'fixture','revision':4}
+        tools=[*self.tools,{'name':'tflex_codemode_execute','description':'batch',
+                            'inputSchema':{'type':'object','properties':{}}}]
+        mcp=Mock(tools=tools,document=source,application_id='fixture',mode_instructions=CODEMODE_GUIDANCE,
+                 task_metrics={'codemode_fallback':'bracket_candidate_needs_native_review'})
+        mcp.call.return_value={'structuredContent':{'status':'succeeded','document':source}}
+        agent=ApiAgent({'url':'https://example.com/v1','model':'Shokin','mcp_mode':'Codemode'},
+                       Mock(),Mock(),mcp=mcp)
+        agent.request_completion=Mock(side_effect=[
+            ('native',{'role':'assistant','tool_calls':[{'id':'build','function':{'name':'tflex_run',
+                'arguments':json.dumps({'id':'create_block','args':{'x_mm':4,'y_mm':4,'z_mm':4}})}}]}),
+            ('done',{'role':'assistant','content':'Построено.'}),
+        ])
+        agent.run('Построй по сохранённому паспорту.',[],threading.Event(),require_execution=True)
+        history,offered,_=agent.request_completion.call_args_list[0].args
+        self.assertIn('Продолжай ту же задачу пошагово',history[0]['content'])
+        self.assertNotIn(CODEMODE_GUIDANCE,history[0]['content'])
+        names={tool['function']['name'] for tool in offered}
+        self.assertIn('tflex_run',names)
+        self.assertNotIn('tflex_codemode_execute',names)
+        writes=[call.args[1]['arguments'] for call in mcp.call.call_args_list if call.args[1]['name']=='tflex_run']
+        self.assertEqual(len(writes),1)
+        self.assertEqual((writes[0]['document_id'],writes[0]['expected_revision']),('fixture',4))
+
     def test_codemode_rejects_incomplete_recipe_before_dispatch(self):
         name = 'tflex_codemode_execute'
         schema = {'type':'object', 'properties':{'id':{'type':'string','pattern':r'^recipe:'}},

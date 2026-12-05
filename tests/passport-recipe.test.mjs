@@ -26,6 +26,65 @@ const flange=()=>record([
   hole('hole_3',-30,0,6),hole('hole_4',0,-30,6)
 ]);
 
+function bracketRecord(axisDistance=70,mountOffset=34){
+  const shape=(id,values)=>feature(id,Object.fromEntries(Object.entries(values)
+    .map(([key,value])=>[key,observed(value,typeof value==='number'?'mm':undefined)])));
+  return record([
+    shape('arm',{shape:'rounded_arm',coordinate_basis:'world_xyz',axis_distance:axisDistance,
+      left_outer_radius:21,arm_width:42,lower_arm_height:30}),
+    shape('stem',{shape:'circle',diameter:42,height:62}),
+    shape('flange',{shape:'two_ear_flange',center_diameter:52,thickness:18,overall_height:80,
+      ear_radius:10,mounting_hole_distance:2*mountOffset}),
+    shape('left_bore',{axis:'Z',mode:'blind',x:0,y:0,diameter:28,depth:25}),
+    shape('stem_bore',{axis:'Z',mode:'through',x:axisDistance,y:0,diameter:22,
+      counterbore_diameter:32,counterbore_depth:23,counterbore_side:'high'}),
+    hole('mount_1',axisDistance,-mountOffset,10),hole('mount_2',axisDistance,mountOffset,10),
+    shape('channel',{shape:'rectangular_channel',coordinate_basis:'world_xyz',axis:'X',
+      x_min:18,y_min:-8,z_min:7,x_max:axisDistance-10,y_max:8,z_max:22}),
+  ]);
+}
+
+test('an audited bracket passport produces only an experimental parametric plan',async()=>{
+  for(const [axis,mount,bounds] of [[70,34,[117,88,80]],[75,32,[122,84,80]]]){
+    const result=await matchPassportRecipe(bracketRecord(axis,mount));
+    assert.equal(result.reason,'bracket_candidate_needs_native_review');
+    assert.equal(result.match,null);
+    assert.equal(result.stepwise,undefined);
+    assert.equal(result.candidate.drawing_id,'unit-passport');
+    assert.equal(result.candidate.revision,2);
+    assert.equal(result.candidate.steps.length,29);
+    assert.deepEqual(result.candidate.size_mm,bounds);
+    assert.deepEqual(result.candidate.channel_check.max_mm,[axis-10,8,22]);
+  }
+});
+
+test('a bracket plan requires consistent audited geometry and explicit permission for assumed values',async()=>{
+  const find=(r,id)=>r.body.features.find(f=>f.id===id).parameters;
+  for(const change of [
+    r=>{find(r,'mount_1').y.value=-32;},
+    r=>{find(r,'stem').height.value=80;},
+    r=>{find(r,'channel').x_min.value=2;},
+    r=>{find(r,'channel').x_max.value=69;},
+    r=>{find(r,'channel').z_min.value=3;},
+    r=>{find(r,'stem_bore').counterbore_diameter.value=44;},
+    r=>{find(r,'stem_bore').counterbore_side.value='low';},
+    r=>{find(r,'flange').chamfer=observed(2,'mm');},
+  ]){
+    const r=bracketRecord();
+    change(r);
+    const result=await matchPassportRecipe(r);
+    assert.equal(result.reason,'bracket_passport_geometry_conflict');
+    assert.equal(result.candidate,undefined);
+  }
+  const r=bracketRecord();
+  Object.assign(find(r,'channel').z_min,{status:'assumed',note:'Положение дна принято по разрезу.'});
+  assert.equal((await matchPassportRecipe(r)).candidate,undefined);
+  r.body.allow_assumptions=true;
+  assert.ok((await matchPassportRecipe(r)).candidate);
+  r.audit.uncertain=['channel'];
+  assert.equal((await matchPassportRecipe(r)).reason,'passport_not_ready');
+});
+
 test('a verified coaxial sleeve passport selects stepwise through-bore construction on legacy CAD',async()=>{
   const sleeve=()=>record([
     feature('base',{shape:observed('circle'),diameter:observed(64,'mm'),thickness:observed(40,'mm')}),

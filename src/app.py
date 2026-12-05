@@ -5,6 +5,7 @@ import re
 import sys
 import uuid
 import threading
+from shutil import copyfile
 from tempfile import TemporaryDirectory
 import tkinter as tk
 from tkinter import ttk, filedialog, messagebox, scrolledtext
@@ -21,7 +22,9 @@ from edge_finish import TOOLS as EDGE_FINISH_TOOLS, edge_finish_clarification, f
 from codex_session import CodexSession
 from runtime_executables import installed_codex, resolve_codex_executable, resolve_node_executable
 from drawing_input import ASSUMPTION_GUIDANCE, permits_assumptions, prepare_drawing_input, requested_saved_passport
-from passport_recipe import PASSPORT_GUIDANCE, construction_passport_blockers, run_passport_recipe
+from passport_recipe import (PASSPORT_GUIDANCE, construction_passport_blockers, run_passport_recipe,
+                             save_checked_passport_update, save_confirmed_plate_clarification)
+from annotated_plate import annotated_plate_update
 from progress import Task, asks_for_document, clarification, event, stage_label, safe, tool_failure
 from chat_ui import (PALETTES, AttachmentPreview, RoundButton, Card, Transcript,
                      apply_theme, layout_attachments, with_hint)
@@ -799,10 +802,20 @@ class App(tk.Tk):
                           and re.search(r'\b(?:построй|создай|смоделируй|build|create)\b',text,re.I)
                           and re.search(r'модел|детал|\b3d\b|\bmodel\b|\bpart\b',text,re.I)
                           and not re.search(r'\b(?:в текущ|в закрепл|в открытой|in the current)',text,re.I))
+        mcp=self.mcp
+        if (not (new_document or task.resume_from) and getattr(mcp,'mcp',None) is not None
+                and getattr(mcp,'selection_supported',False) is True):
+            self.capture_selection(task, timeout=.75)
         self.background(lambda:self.run_task(task,images,mode,review,new_document,answers),
                         'Выполняется')
         self.chat.pin_task(task)
         self.chat.update_task(task,True)
+
+    def capture_selection(self, task, **options):
+        try:
+            task.selection=self.mcp.read_selection(**options)
+        except (RuntimeError, ValueError, OSError) as exc:
+            task.selection_error=str(exc)
 
     def resolve_save_offer(self,task_id,accepted):
         task=self.tasks.get(task_id)
@@ -886,13 +899,14 @@ class App(tk.Tk):
             selection_preferred=not (new_document or task.resume_from) and task.prefers_selection()
             selection_requested=selection_preferred and task.references_selection()
             self.ensure_mcp(choose_document=not (new_document or use_open_source or selection_preferred or task.resume_from))
-            if not (new_document or task.resume_from) and getattr(self.mcp,'selection_supported',False) is True:
-                try:
-                    task.selection=self.mcp.read_selection()
-                except (RuntimeError,ValueError,OSError) as exc:
-                    if selection_requested:
-                        raise RuntimeError('Не удалось прочитать выделение в T-FLEX. '+str(exc)) from exc
-                    publish('warning',text='Выделение T-FLEX не прочитано. '+str(exc))
+            if (not (new_document or task.resume_from) and task.selection is None
+                    and task.selection_error is None and getattr(self.mcp,'selection_supported',False) is True):
+                self.capture_selection(task)
+            if task.selection_error is not None:
+                message='Не удалось прочитать выделение в T-FLEX. '+task.selection_error
+                if selection_preferred:
+                    raise RuntimeError(message+' Проверьте выделение и отправьте запрос снова.')
+                publish('warning',text=message)
             journal.inputs(images,'Вложение пользователя')
             continuation=''
             if task.resume_from:
@@ -956,12 +970,13 @@ class App(tk.Tk):
                     publish('task_completed',interrupted=self.cancelled.is_set(),metrics=metrics)
                     return
             staged_passport=bool(new_document and images and not task.requests_drawing())
+            plain_drawing_request=re.fullmatch(
+                r'\s*(?:построй|создай|смоделируй)\s+(?:3d[- ]?)?(?:модель|деталь)'
+                r'(?:\s+по\s+(?:(?:этому|приложенному)\s+)?(?:черт[её]жу|изображению))?'
+                r'(?:\s+и\s+сохрани)?[.!]?\s*',task.prompt,re.I)
             automatic_recipe=(staged_passport and len(images)==1 and review!='Подробно'
                               and not self.settings.get('confirm_mutations',False)
-                              and (self.mcp.drawing_assumptions_allowed or re.fullmatch(
-                                  r'\s*(?:построй|создай|смоделируй)\s+(?:3d[- ]?)?(?:модель|деталь)'
-                                  r'(?:\s+по\s+(?:(?:этому|приложенному)\s+)?(?:черт[её]жу|изображению))?'
-                                  r'(?:\s+и\s+сохрани)?[.!]?\s*',task.prompt,re.I)))
+                              and (self.mcp.drawing_assumptions_allowed or plain_drawing_request))
             if saved_passport:
                 automatic_recipe=not self.settings.get('confirm_mutations',False)
             def prepared(drawing_id):
@@ -969,10 +984,17 @@ class App(tk.Tk):
                 publish('passport_prepared',drawing_id=drawing_id)
             if saved_passport:
                 prepared(saved_passport)
+            check_annotated_plate=bool(automatic_recipe and staged_passport and mode=='API'
+                                      and plain_drawing_request and self.settings['drawing_text_only'])
             with TemporaryDirectory(prefix='drawing-input-', dir=DATA) as folder:
+                drawing_images=images
+                if check_annotated_plate:
+                    snapshot=Path(folder)/images[0].name
+                    copyfile(images[0],snapshot)
+                    drawing_images=[snapshot]
                 ocr_start=time.monotonic()
                 if images:publish('drawing_read_started')
-                prompt,attachments=prepare_drawing_input(self.mcp,task.prompt,images,Path(folder),self.cancelled,
+                prompt,attachments=prepare_drawing_input(self.mcp,task.prompt,drawing_images,Path(folder),self.cancelled,
                     text_only=mode=='API' and self.settings['drawing_text_only'],
                     review='Быстро' if automatic_recipe and self.settings['mcp_mode']=='Codemode' else review,
                     on_passport=prepared,
@@ -1004,6 +1026,15 @@ class App(tk.Tk):
                     self.create_construction_document(publish)
                     prompt+='\n'+self.open_target_prompt(self.mcp.document)
                 passport_id=passport_ids[0] if automatic_recipe and len(passport_ids)==1 else None
+                ready_passport=bool(saved_passport)
+                if passport_id and check_annotated_plate:
+                    record=self.read_drawing_passport(self.mcp,passport_id)
+                    update=annotated_plate_update(record,drawing_images[0])
+                    saved=save_checked_passport_update(self.mcp,update,self.cancelled)
+                    if saved:
+                        ready_passport=True
+                        publish('annotated_plate_passport_saved',drawing_id=passport_id,revision=saved['revision'],
+                                text='Размеры из подписей и контуры двух отверстий сверены по виду.')
                 if continuation:
                     prompt+='\n'+continuation
                 if passport_ids and self.task_document_id:
@@ -1014,7 +1045,7 @@ class App(tk.Tk):
                     prompt+='\nОставь модель и документ открытыми. Вызывай save_document только по прямой просьбе пользователя. Сохранение GRB предложит интерфейс после построения.'
                 self.run_task_turns(task,prompt,attachments,mode,answers,metrics,publish,passport_id,
                                     tuple(passport_ids) if not task.requests_drawing() else (),
-                                    prepare_first=staged_passport, use_ready_passport=bool(saved_passport))
+                                    prepare_first=staged_passport, use_ready_passport=ready_passport)
                 if passport_ids and self.task_document_id and not self.cancelled.is_set():
                     self.require_feature_reports(passport_ids)
                 if (task.requests_drawing() or task.updates_existing_drawing()) and not self.cancelled.is_set():
@@ -1314,10 +1345,12 @@ class App(tk.Tk):
             versions=[f'Паспорт {key}, редакция {rev}' for key,rev in verified.items()]
             prompt+='\nПрочитай следующие сохранённые редакции через tflex_get_drawing_passport: '+'; '.join(versions)+'. '
         if metrics.get('recipe_fallback'):
-            prompt+=' Готовый рецепт недоступен. Используй подходящие типизированные операции MCP.'
+            prompt+=' '+MCP_FALLBACK_GUIDANCE
         if metrics.get('recipe_fallback')=='cad_api_mass_properties_unavailable':
             prompt+=' Используй доступные геометрические измерения и укажи, что невозможно подтвердить объём и площадь.'
         prompt+=' После построения вызови tflex_verify_model_features по каждому паспорту и актуальной ревизии детали.'
+        if metrics.get('recipe_fallback')=='bracket_candidate_needs_native_review':
+            prompt+=' Для паспорта кронштейна передай features=[]: мост сам вычислит проверки восьми элементов.'
         if self.mcp.document:
             prompt+='\n'+self.open_target_prompt(self.mcp.document)
         if assumptions:
@@ -1430,7 +1463,8 @@ class App(tk.Tk):
                 retried_codemode=True
                 metrics.setdefault('codemode_fallback','no_matching_recipe')
                 publish('recipe_selection',reason=metrics['codemode_fallback'])
-                prompt='Исходное задание: '+task.prompt+'\n'+MCP_FALLBACK_GUIDANCE
+                if MCP_FALLBACK_GUIDANCE not in prompt:
+                    prompt+='\n'+MCP_FALLBACK_GUIDANCE
                 if self.mcp.document:
                     prompt+='\n'+self.open_target_prompt(self.mcp.document)
                 continue
@@ -1474,7 +1508,7 @@ class App(tk.Tk):
                 followup=None
                 if passport_problem and not requested_passport_input:
                     followup=recovery_question
-                    if not followup and text_only and not allowed and len(source_passports)==1:
+                    if not followup and text_only and not allowed and not passport_answers and len(source_passports)==1:
                         followup=App.passport_input_question(self.read_drawing_passport(self.mcp,source_passports[0]))
                 if not followup:
                     detail=' Загрузите более читаемый лист или используйте модель с поддержкой изображений.' if text_only else ''
@@ -1508,6 +1542,22 @@ class App(tk.Tk):
             answer=self.wait_task_answer(task,answers,publish)
             if answer is None:return
             if isinstance(answer,str) and task.requests_pdf(answer):self.mcp.pdf_output_requested=True
+            if (isinstance(answer,str) and mode=='API' and self.settings['drawing_text_only']
+                    and self.mcp.passport_only and not passport_report and passport_id
+                    and tuple(source_passports)==(passport_id,)):
+                record=self.read_drawing_passport(self.mcp,passport_id)
+                saved=save_confirmed_plate_clarification(self.mcp,record,answer,self.cancelled)
+                if saved:
+                    publish('passport_clarification_saved',drawing_id=passport_id,revision=saved['revision'],
+                            text='Описание плиты записано в паспорт из уточнения пользователя.')
+                    problem,assumptions,verified=self.check_construction_passports(source_passports)
+                    if problem:raise RuntimeError(problem)
+                    prompt=self.begin_passport_build(task,passport_id,assumptions,verified,prepare_first,publish,metrics)
+                    passport_id=None
+                    prepare_first=False
+                    if not prompt:return
+                    images=()
+                    continue
             prompt=self.open_target_prompt(answer) if isinstance(answer,dict) else answer
             if edge_question and isinstance(answer,str):
                 prompt='Исходное задание: '+task.prompt+'\nУточнение пользователя: '+answer+'\n'+MCP_FALLBACK_GUIDANCE

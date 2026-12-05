@@ -918,9 +918,9 @@ class GuiTests(unittest.TestCase):
                     self.ui.send()
                     self.wait_for(lambda:not self.ui.busy)
                     task=self.ui.tasks[self.ui.active_task]
-                    transport.read_selection.assert_called_once_with()
+                    transport.read_selection.assert_called_once_with(timeout=.75)
                     transport.bind_document.assert_called_once_with('active')
-                    self.assertLess(transport.method_calls.index(unittest.mock.call.read_selection()),
+                    self.assertLess(transport.method_calls.index(unittest.mock.call.read_selection(timeout=.75)),
                                     transport.method_calls.index(unittest.mock.call.list_documents()))
                     if revision==7:
                         self.assertIn('Доработай существующий лист',turns.call_args.args[1])
@@ -1169,6 +1169,7 @@ class GuiTests(unittest.TestCase):
                 self.assertEqual(task.metrics['provider_requests'],len(received))
                 if fallback:
                     self.assertEqual(task.metrics['recipe_fallback'],'no_supported_geometry')
+                    self.assertEqual(task.metrics['codemode_fallback'],'no_supported_geometry')
                 else:
                     self.assertEqual(task.metrics['selected_recipe'],recipe_id)
                     self.assertIn('recipe_verify_s',task.metrics)
