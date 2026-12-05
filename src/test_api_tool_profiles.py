@@ -1552,6 +1552,29 @@ class CompactToolsTests(unittest.TestCase):
                 self.assertIn('Какую кромку', text)
                 mcp.call.assert_not_called()
 
+    def test_compact_passport_read_keeps_sources_and_review_targets_without_duplicate_body(self):
+        from backend import tool_payload
+        body={'features':[{'id':'hole_1'}],'passport':{'views':[{'id':'top'}]}}
+        targets=[{'box':[10,20,30,40]}]
+        audit={**body,'automatic_review':{'targets':targets},'unclassified_regions':targets,
+               'unclassified_count':1,'issues':[{'code':'NO_GEOMETRY_VIEW'}]}
+        record={'drawing_id':'passport','revision':2,'body':body,'audit':audit,
+                'ocr':{'candidates':[{'id':'d1','text':'6'}]}}
+        response={'structuredContent':record}
+        for tool in ('tflex_get_drawing_passport','tflex_save_drawing_passport'):
+            with self.subTest(tool=tool):
+                small=json.loads(tool_payload(response,compact=True,name=tool))
+                self.assertEqual(small['body'],body)
+                self.assertEqual(small['ocr'],record['ocr'])
+                self.assertEqual(small['audit']['automatic_review']['targets'],targets)
+                self.assertEqual(small['audit']['issues'],audit['issues'])
+                self.assertEqual(small['audit']['unclassified_count'],1)
+                self.assertNotIn('features',small['audit'])
+                self.assertNotIn('passport',small['audit'])
+                self.assertNotIn('unclassified_regions',small['audit'])
+                self.assertEqual(json.loads(tool_payload(response,name=tool)),record)
+        self.assertIn('features',record['audit'])
+
     def test_text_lists_of_tools_are_detected_for_retry(self):
         from backend import text_tool_name
 

@@ -239,7 +239,18 @@ def tool_payload(result, *, compact=False, name='', args=None, published_operati
     from recovery import recovery
     if 'structuredContent' in result:
         data = result['structuredContent']
-        if compact and isinstance(data, dict) and not result.get('isError') and data.get('status') == 'succeeded':
+        if (compact and isinstance(data,dict) and not result.get('isError') and
+                name in ('tflex_get_drawing_passport','tflex_save_drawing_passport') and
+                isinstance(data.get('body'),dict) and isinstance(data.get('audit'),dict)):
+            # The stored passport repeats its submitted features and views inside the audit.
+            # Keep one canonical copy, plus all sources and actionable inspection results.
+            audit = dict(data['audit'])
+            for key in ('features','passport'):
+                audit.pop(key,None)
+            if (audit.get('automatic_review') or {}).get('targets'):
+                audit.pop('unclassified_regions',None)
+            data = {**data,'audit':audit}
+        elif compact and isinstance(data, dict) and not result.get('isError') and data.get('status') == 'succeeded':
             if published_operations:
                 data = operation_guidance_for_model(name, data, published_operations)
             elif name == 'tflex_get_context' and data.get('tower_slot_research_editing'):
