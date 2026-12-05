@@ -1543,6 +1543,42 @@ class CompactToolsTests(unittest.TestCase):
         self.assertIsNone(text_tool_name(text))
         self.assertEqual(text_tool_name(text,embedded=True),'tflex_save_drawing_passport')
 
+    def test_printed_passport_draft_gets_one_focused_tool_retry(self):
+        mcp = Mock(tools=self.tools, application_id='fixture', mode_instructions='', passport_only=True)
+        agent = ApiAgent({'url':'https://provider.example/v1','model':'Shokin'},
+                         Mock(), Mock(), mcp=mcp)
+        args = {'drawing_id':'6e9ab760-66e3-47eb-9729-1e35c06d0c21',
+                'expected_revision':1,'candidate_ids':['d1'],'features':[],
+                'passport':{'views':[],'steps':[],'gaps':[]}}
+        printed = 'Записываю паспорт.\n```json\n'+json.dumps(args)+'\n```'
+        actual = {'id':'save','function':{'name':'tflex_save_drawing_passport','arguments':json.dumps(args)}}
+        final = {'role':'assistant','content':'Записал черновик.'}
+        mcp.call.return_value = {'structuredContent':{'drawing_id':args['drawing_id'],'revision':2}}
+
+        def repair(messages, tools, cancelled):
+            self.assertIn(printed, [item.get('content') for item in messages])
+            self.assertEqual([tool['function']['name'] for tool in tools], ['tflex_save_drawing_passport'])
+            mcp.call.assert_not_called()
+            return 'repaired',{'role':'assistant','tool_calls':[actual]}
+
+        outcomes=iter([('text',{'role':'assistant','content':printed}),repair,('final',final)])
+
+        def complete(*params):
+            outcome=next(outcomes)
+            return outcome(*params) if callable(outcome) else outcome
+
+        with patch.object(agent, 'request_completion', side_effect=complete):
+            self.assertEqual(agent.run('Подготовь паспорт',[],threading.Event()),('final','Записал черновик.'))
+        mcp.call.assert_called_once_with('tools/call', {'name':'tflex_save_drawing_passport','arguments':args})
+
+        mcp.call.reset_mock()
+        question = printed + '\n[УТОЧНЕНИЕ] Какой диаметр отверстия?'
+        with patch.object(agent, 'request_completion',
+                return_value=('question', {'role':'assistant','content':question})) as provider:
+            self.assertEqual(agent.run('Уточни диаметр',[],threading.Event()),('question',question))
+            provider.assert_called_once()
+        mcp.call.assert_not_called()
+
     def test_provider_duration_is_emitted_when_the_request_fails(self):
         events = []
         mcp = Mock(tools=self.tools, application_id='fixture', mode_instructions='')

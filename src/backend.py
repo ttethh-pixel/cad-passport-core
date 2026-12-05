@@ -344,6 +344,18 @@ def centered_bore_features(cylinder, axis, steps):
     return features
 
 
+def has_printed_passport_draft(content):
+    if not isinstance(content, str):
+        return False
+    raw = content.strip()
+    blocks = re.findall(r'```(?:json)?[ \t]*\r?\n(.*?)\r?\n```', raw, re.S)
+    if raw.startswith('{'):
+        blocks.append(raw)
+    return any(re.match(r'\s*\{', block)
+               and all(re.search(rf'"{name}"\s*:', block) for name in PASSPORT_UPDATE_FIELDS)
+               for block in blocks)
+
+
 def text_tool_name(content, *, embedded=False):
     """Recognize a tool-shaped reply without interpreting its arguments."""
     if not isinstance(content, str):
@@ -1612,6 +1624,7 @@ class ApiAgent:
         retried_unknown_tool = False
         invalid_arguments = 0
         retried_text_tool = False
+        passport_repair_pending = False
         fallback_stepwise = False
         codemode = self.settings.get('mcp_mode')=='Codemode'
         stable_reads = {}
@@ -1709,6 +1722,9 @@ class ApiAgent:
                     offered[name] = {**tool, 'inputSchema':tool['inputSchema']['properties']['args']}
             focused_request = focus_on_discovered
             focus_on_discovered = False
+            if passport_repair_pending:
+                offered = {PASSPORT_SAVE:offered[PASSPORT_SAVE]}
+                passport_repair_pending = False
             tools = [{'type':'function','function':{'name':tool['name'],
                       'description':tool.get('description',''),'parameters':tool['inputSchema']}}
                      for tool in offered.values()]
@@ -1731,10 +1747,15 @@ class ApiAgent:
                 self.emit(event('recipe_selection',reason='no_matching_recipe'))
                 self.messages[-1] = {'role':'assistant','content':'Пакетный рецепт не выбран.'}
                 continue
+            content = message.get('content') or ''
+            printed_passport = (not calls and passport_only and PASSPORT_SAVE in offered
+                                and has_printed_passport_draft(content)
+                                and not (clarification(content) or asks_for_document(content)))
             if (not calls and (self.compact_tools or needs_build_receipt or passport_only)
-                    and (focused_bore_request or text_tool_name(message.get('content'),
+                    and (printed_passport or focused_bore_request or text_tool_name(content,
                         embedded=passport_only or (needs_build_receipt and not build_observed)))):
-                self.messages.pop()
+                if not printed_passport:
+                    self.messages.pop()
                 self.emit(event('message_superseded',item_id=item_id))
                 if retried_text_tool:
                     if focused_bore_request:
@@ -1744,10 +1765,14 @@ class ApiAgent:
                 retried_text_tool = True
                 if focused_bore_request:
                     focus_on_discovered = True
-                self.messages.append({'role':'user','content':
-                    'Текстовая команда не выполнила операцию. Вызови нужную функцию через tool_calls из списка tools.'})
+                passport_repair_pending = printed_passport
+                repair = ('Черновик остался в тексте. Вызови tflex_save_drawing_passport через tool_calls с заполненными '
+                          'данными этого же паспорта. Сверь текущую редакцию и ID из исходного черновика. '
+                          'Исправь JSON по схеме. Недоказанные параметры оставь спорными.'
+                          if printed_passport else
+                          'Текстовая команда не выполнила операцию. Вызови нужную функцию через tool_calls из списка tools.')
+                self.messages.append({'role':'user','content':repair})
                 continue
-            content = message.get('content') or ''
             if (not calls and plan_build_requested and not plan_executed
                     and not (clarification(content) or asks_for_document(content))):
                 self.emit(event('message_superseded',item_id=item_id))

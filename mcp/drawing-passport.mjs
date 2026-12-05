@@ -150,17 +150,18 @@ export class DrawingPassports {
       sheet=await json(path.join(directory,'sheet.json'));
       const views=new Set((body.passport?.views??[]).map(view=>view.id));
       const features=new Map(body.features.map(feature=>[feature.id,feature]));
-      const candidates=new Set(body.candidate_ids);
+      if (Array.isArray(body.candidate_ids)) {
+        body.candidate_ids=[...new Set([...previous.body.candidate_ids,...body.candidate_ids])];
+      }
       const sourceRequirements=new Set((body.passport?.source_requirements??[]).map(item=>item.id));
       if (previous.body.passport.views.some(view=>!views.has(view.id)) ||
           (previous.body.passport.source_requirements??[]).some(item=>!sourceRequirements.has(item.id)) ||
-          previous.body.candidate_ids.some(candidate=>!candidates.has(candidate)) ||
           previous.body.features.some(feature=>{
             const updated=features.get(feature.id);
             if (!updated) return true;
             const keys=new Set([...updated.required,...Object.keys(updated.parameters)]);
             return [...feature.required,...Object.keys(feature.parameters)].some(key=>!keys.has(key));
-          })) throw Error('Preserve previously recorded views, features, parameters, source requirements and OCR IDs.');
+          })) throw Error('Preserve previously recorded views, features, parameters and source requirements.');
     }
     const audit=auditPassport(sheet,body);
     if (revision===1) await writeFile(path.join(directory,'sheet.json'),JSON.stringify(sheet),{flag:'wx'});

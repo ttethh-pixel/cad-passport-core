@@ -124,8 +124,10 @@ export function reviewDrawing(candidateIds, features, ignoredIds = [], passport,
   const featureIds = new Set();
   for (const feature of features) {
     if (!feature.id || featureIds.has(feature.id)) throw Error('Feature IDs must be unique.');
-    if (!Array.isArray(feature.required) || !feature.parameters || Array.isArray(feature.parameters)) {
-      throw Error('Each feature needs required keys and a parameter object.');
+    if (!Array.isArray(feature.required) || !feature.parameters ||
+        typeof feature.parameters!=='object' || Array.isArray(feature.parameters)) {
+      throw Error('Feature '+JSON.stringify(feature.id)+
+        ' requires a required array of parameter names and a parameters object keyed by those names.');
     }
     featureIds.add(feature.id);
     for (const key of new Set([...feature.required, ...Object.keys(feature.parameters)])) {
