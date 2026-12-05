@@ -202,6 +202,44 @@ class GuiTests(unittest.TestCase):
         self.ui.active_task=None
         self.ui.set_busy(False)
 
+    def test_drawing_preview_recalculates_in_same_task_before_any_write(self):
+        from drawing_layout_review import MODEL_SHEET_TOOLS
+        source={'document_id':'part','revision':4,'has_model':True}
+        changed={**source,'revision':5}
+        transport=Mock(document=source,tools=[{'name':name} for name in MODEL_SHEET_TOOLS])
+        transport.list_documents.return_value=[changed]
+
+        def bind(identifier):
+            self.assertEqual(identifier,source['document_id'])
+            transport.document=changed
+            return changed
+
+        def layouts(document,options,invoke):
+            self.assertEqual(options,{'sheet_format':'A3'})
+            scale=1 if document['revision']==4 else .5
+            return [{'label':str(scale),'sheet_format':'A3','view_scale':scale}]
+
+        transport.bind_document.side_effect=bind
+        self.ui.mcp=transport
+        self.ui.settings['mcp_mode']='Codemode'
+        self.ui.settings['confirm_mutations']=False
+        task=Task('Preview drawing')
+        publish=Mock()
+        answers=module.queue.Queue()
+        with patch.object(module,'drawing_preview_options',side_effect=layouts) as preview, \
+             patch.object(self.ui,'wait_task_answer',side_effect=['1','0.5']) as ask, \
+             patch.object(self.ui,'try_drawing_batch',return_value=True) as batch:
+            metrics={}
+            self.ui.run_drawing_preview(task,source,{'sheet_format':'A3'},publish,metrics,answers)
+
+        self.assertEqual([request.args[0] for request in preview.call_args_list],[source,changed])
+        self.assertEqual([request.args[0] for request in ask.call_args_list],[task,task])
+        questions=[call.kwargs['item_id'] for call in publish.call_args_list
+                   if call.args==('clarification_requested',)]
+        self.assertEqual(questions,['sheet-preview-4','sheet-preview-5'])
+        batch.assert_called_once_with(changed,metrics,publish,'A3',.5)
+        transport.call.assert_not_called()
+
     def test_side_by_side_uses_monitor_area_and_restores_only_its_placement(self):
         from window_layout import Placement, SideBySide, split_work_area
         self.assertEqual(split_work_area((-1200,0,0,800)),((-1200,0,-355,800),(-355,0,0,800)))

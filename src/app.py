@@ -1850,20 +1850,34 @@ class App(tk.Tk):
             publish('stage_completed',success=True,**step)
             return result
 
-        layouts=drawing_preview_options(source,options,invoke)
-        if not layouts:
-            raise RuntimeError('Мост не смог разместить виды для этой модели. Проверьте формат и масштаб.')
-        item_id='sheet-preview'
-        publish('message_completed',item_id=item_id,text='Выберите формат и масштаб. На схеме показаны центры вида сверху и двух разрезов.')
-        publish('clarification_requested',item_id=item_id,layout_choices=layouts)
-        answer=self.wait_task_answer(task,answers,publish)
-        if answer is None or answer=='Отменить построение':
-            self.cancelled.set()
+        document_id=source['document_id']
+        updated=False
+        while not self.cancelled.is_set():
+            layouts=drawing_preview_options(source,options,invoke)
+            if not layouts:
+                raise RuntimeError('Мост не смог разместить виды для этой модели. Проверьте формат и масштаб.')
+            item_id='sheet-preview-'+str(source['revision'])
+            text='Выберите формат и масштаб. На схеме показаны центры вида сверху и двух разрезов.'
+            if updated:
+                text=f'Модель изменилась. Компоновка пересчитана для ревизии {source["revision"]}. '+text
+            publish('message_completed',item_id=item_id,text=text)
+            publish('clarification_requested',item_id=item_id,layout_choices=layouts)
+            answer=self.wait_task_answer(task,answers,publish)
+            if answer is None or answer=='Отменить построение':
+                self.cancelled.set()
+                return
+            current=next((row for row in transport.list_documents() if row['document_id']==document_id),None)
+            bound=transport.document or {}
+            if self.cancelled.is_set():return
+            if not current or current.get('has_model') is not True or bound.get('document_id')!=document_id:
+                raise RuntimeError('Исходная модель закрыта или закреплён другой документ. Выберите модель заново.')
+            if self.same_document_revision(current,source) and self.same_document_revision(bound,source):
+                selected=next(choice for choice in layouts if choice['label']==answer)
+                break
+            source=transport.bind_document(document_id)
+            updated=True
+        else:
             return
-        selected=next(choice for choice in layouts if choice['label']==answer)
-        current=next((row for row in transport.list_documents() if row['document_id']==source['document_id']),None)
-        if not current or not self.same_document_revision(current,source) or not self.same_document_revision(transport.document,source):
-            raise RuntimeError('После предпросмотра модель изменилась. Запросите компоновку заново.')
         options={key:selected[key] for key in ('sheet_format','view_scale')}
         if (self.settings['mcp_mode']=='Codemode' and not self.settings.get('confirm_mutations')
                 and self.try_drawing_batch(source,metrics,publish,options['sheet_format'],options['view_scale'])):
