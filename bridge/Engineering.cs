@@ -109,7 +109,7 @@ namespace TflexCodexBridge {
         if(S(a,"secret")!=Secret||S(a,"instance_id")!=Instance)throw new InvalidOperationException("INSTANCE_MISMATCH");
         if(owner!=null&&owner!=S(a,"session_id"))throw new InvalidOperationException("SESSION_BUSY");
         owner=S(a,"session_id");if(String.IsNullOrEmpty(owner))throw new ArgumentException("session_id required");
-        return D("status","succeeded","instance_id",Instance,"session_id",owner,"pid",Process.GetCurrentProcess().Id,"documents",ListDocs(),"versions",VersionInfo(),"drawing_end_diameter_candidate",true,"drawing_view_position",true,"drawing_annotations_version",51,"test_resize_through_bore_candidate",true,"test_resize_plate_bore_candidate",true,"test_resize_pocket_depth_candidate",true,"tower_slot_candidate",true,"test_move_plate_bore_candidate",true,"plate_cut_refresh_candidate",true,"plate_bore_datums_candidate",true,"test_edit_linear_bore_array_candidate",true,"drill_side_blind_bore_candidate",true,"parametric_plate_candidate",true,"step_exchange_candidate",true,"sheet_metal_candidate",true,"sheet_development",true,"drawing_area_geometry_candidate",true,"flange_dimension_layout_diagnostic",true,"technical_annotations_inspection_candidate",true,"roughness_absolute_candidate",true,"subsequent_drawing_sheet_candidate",true);
+        return D("status","succeeded","instance_id",Instance,"session_id",owner,"pid",Process.GetCurrentProcess().Id,"documents",ListDocs(),"versions",VersionInfo(),"drawing_end_diameter_candidate",true,"drawing_view_position",true,"drawing_annotations_version",52,"test_resize_through_bore_candidate",true,"test_resize_plate_bore_candidate",true,"test_resize_pocket_depth_candidate",true,"tower_slot_candidate",true,"test_move_plate_bore_candidate",true,"plate_cut_refresh_candidate",true,"plate_bore_datums_candidate",true,"test_edit_linear_bore_array_candidate",true,"drill_side_blind_bore_candidate",true,"parametric_plate_candidate",true,"step_exchange_candidate",true,"sheet_metal_candidate",true,"sheet_development",true,"drawing_area_geometry_candidate",true,"flange_dimension_layout_diagnostic",true,"technical_annotations_inspection_candidate",true,"roughness_absolute_candidate",true,"subsequent_drawing_sheet_candidate",true);
       }
       Auth(a);
       if(rollbackTransaction!=null)throw new InvalidOperationException("NATIVE_TRANSACTION_REENTRANT_CALL");
@@ -142,7 +142,10 @@ namespace TflexCodexBridge {
         return context;
       }
       if(action=="inspect_model_threads")return InspectModelThreads(Require());
-      if(action=="inspect_flange_dimension_layout")return InspectFlangeDimensionLayout(Require(),a.ContainsKey("include_contours")&&Object.Equals(a["include_contours"],true),a.ContainsKey("include_rendered_annotations")&&Object.Equals(a["include_rendered_annotations"],true));
+      if(action=="inspect_flange_dimension_layout")return InspectFlangeDimensionLayout(Require(),
+        a.ContainsKey("include_contours")&&Object.Equals(a["include_contours"],true),
+        a.ContainsKey("include_rendered_annotations")&&Object.Equals(a["include_rendered_annotations"],true),
+        a.ContainsKey("include_section_areas")&&Object.Equals(a["include_section_areas"],true));
       if(action=="inspect_technical_annotations")return InspectTechnicalAnnotations(Require(),S(a,"page_name"));
       if(action=="export_drawing_png") {
         var document=Require();
@@ -2376,7 +2379,7 @@ namespace TflexCodexBridge {
       if(xs.Concat(ys).Any(value=>Double.IsNaN(value)||Double.IsInfinity(value))||xs.Min()>=xs.Max()||ys.Min()>=ys.Max())return D("status","transform_invalid");
       return D("status","candidate_unverified","bounds_mm",new[]{xs.Min(),ys.Min(),xs.Max(),ys.Max()});
     }
-    Dictionary<string,object> InspectFlangeDimensionLayout(Document document,bool includeContours,bool includeRenderedAnnotations) {
+    Dictionary<string,object> InspectFlangeDimensionLayout(Document document,bool includeContours,bool includeRenderedAnnotations,bool includeSectionAreas=false) {
       long revisionStart=revisions[document];
       // TFlexAPI.xml: Document.GetPages, Page.Left/Bottom/Right/Top, ModelObjectCollection`1.GetEnumeratorT.
       // TFlexAPI3D.xml: Document3D.GetProjections, Projection.SourcePage.
@@ -2400,6 +2403,13 @@ namespace TflexCodexBridge {
         var view=projections[i];
         views[i]["scale"]=view.Scale.Value;
         views[i]["contours"]=new ProjectionOutlineArray(view).Cast<ProjectionOutline>().Select(ProjectionContour).ToArray();
+      }
+      if(includeSectionAreas)for(int i=0;i<views.Length;i++) {
+        var section=projections[i] as ProjectionWithSection;
+        if(section==null)continue;
+        views[i]["scale"]=section.Scale.Value;
+        views[i]["hatch_enabled"]=section.UseHatch;
+        views[i]["area_geometry_candidate"]=ProjectionAreaDiagnostic(section);
       }
       var outlines=projections.SelectMany(view=>new ProjectionOutlineArray(view).Cast<ProjectionOutline>()).ToArray();
       var pitchCenterlines=document.GetObjects().OfType<TFlex.Model.Model2D.ConstructionOutline>()

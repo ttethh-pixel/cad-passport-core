@@ -218,7 +218,7 @@ const tools=[
   tool('tflex_ui_status','Проверить регистрацию вкладки и кнопки ассистента в активном главном окне T-FLEX.'),
   tool('tflex_drawing_frame_info','Получить переменные форматки выбранного учебного листа закреплённого документа.',{page_name:text}),
   tool('tflex_inspect_technical_annotations','Исследовательская инвентаризация видимых нативных технических обозначений на выбранном листе собственного тестового документа. Статус привязок и источников остаётся непроверенным.',{page_name:text},['page_name']),
-  tool('tflex_inspect_flange_dimension_layout','Прочитать размещение видов и размеров на листе закреплённого документа. include_contours возвращает локальную геометрию, include_rendered_annotations проверяет нативную отрисовку. pitch_centerlines[].quantity_check сообщает, согласуется ли однозначная групповая выноска с числом отверстий на делительной окружности.',{include_contours:{type:'boolean'},include_rendered_annotations:{type:'boolean'}}),
+  tool('tflex_inspect_flange_dimension_layout','Прочитать размещение видов и размеров на листе закреплённого документа. include_contours возвращает локальную геометрию, include_rendered_annotations проверяет нативную отрисовку. include_section_areas читает флаг штриховки и границы её областей в локальных координатах. pitch_centerlines[].quantity_check сообщает, согласуется ли однозначная групповая выноска с числом отверстий на делительной окружности.',{include_contours:{type:'boolean'},include_rendered_annotations:{type:'boolean'},include_section_areas:{type:'boolean'}}),
   tool('tflex_export_drawing_png','Экспортировать выбранный лист в новый PNG-файл.',{page_name:text,path:text},['page_name','path'],false),
   tool('tflex_export_drawing_pdf','Экспортировать выбранный лист в новый PDF-файл для проверки формата и читаемости.',{page_name:text,path:text},['page_name','path'],false),
   tool('tflex_plan_axial_bushing_sheet','Прочитать геометрию втулки и подготовить команды для листа без изменения документа.',
@@ -1138,8 +1138,11 @@ async function call(name,a={}){
     if(!connection.flangeDimensionLayoutDiagnostic)throw Error('BRIDGE_UPDATE_REQUIRED: flange dimension layout diagnostic is unsupported');
     if(a.include_contours&&connection.drawingAnnotationsVersion<29)
       throw Error('BRIDGE_UPDATE_REQUIRED: drawing contours require drawing annotations version 29');
+    if(a.include_section_areas&&connection.drawingAnnotationsVersion<52)
+      throw Error('BRIDGE_UPDATE_REQUIRED: native section area readback requires drawing annotations version 52');
     const result=await post({action:'inspect_flange_dimension_layout',...(a.include_contours&&{include_contours:true}),
-      ...(a.include_rendered_annotations&&{include_rendered_annotations:true})});
+      ...(a.include_rendered_annotations&&{include_rendered_annotations:true}),
+      ...(a.include_section_areas&&{include_section_areas:true})});
     return result.status==='succeeded'?{...result,dimension_bounds_overlap:checkDimensionBoundsOverlaps(result.dimensions)}:result;
   }
   if(name==='tflex_open_drawing_view')return post({...a,action:'open_drawing_view'});
