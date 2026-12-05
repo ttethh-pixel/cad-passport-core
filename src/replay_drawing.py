@@ -4,6 +4,7 @@ from pathlib import Path
 from shutil import copyfile
 from uuid import uuid4
 
+from cad_modes import CAD_MODES, CODEMODE_MODES
 from bound_mcp import CODEMODE_DRAWING, checked, payload
 from progress import stage_label
 from drawing_layout_review import LAYOUT_TOOL, MODEL_SHEET_TOOLS, assess_layout, describe_layout, issue_model_sheet, model_drawing_request
@@ -56,7 +57,7 @@ def load_existing_grb(manifest,data):
     if data.get('output')!='output' or result_dir.resolve(strict=True)!=result_dir or not result_dir.is_dir():
         raise ValueError('Папка output должна находиться внутри пакета.')
     mode=data.get('mode')
-    if mode not in ('MCP','Codemode'):
+    if mode not in CAD_MODES:
         raise ValueError('В пакете не указан исходный режим MCP или Codemode.')
     return source,result_dir,entry['sha256'],mode
 
@@ -67,7 +68,7 @@ def run_drawing_replay(manifest,mcp,cancelled,journal,publish):
     def issue(document, raw, invoke, report):
         current=document()
         drawing=None
-        if mode=='Codemode':
+        if mode in CODEMODE_MODES:
             response=payload(raw(CODEMODE_DRAWING,{**options,'document_id':current['document_id'],
                 'expected_revision':current['revision'],'operation_id':str(uuid4())}))
             if response.get('status')=='succeeded':
@@ -109,8 +110,9 @@ def run_grb_replay(source,output,digest,mode,mcp,cancelled,journal,publish,execu
         with mcp.lock:
             previous=mcp.document
             previous_codemode=bool(mcp.mode_instructions)
+            previous_auto=getattr(mcp,'automatic_cad',False) is True
             try:
-                mcp.set_codemode(mode=='Codemode')
+                mcp.set_cad_mode(mode)
                 if not required_tools <= {tool['name'] for tool in mcp.tools}:
                     raise RuntimeError('Установленный мост не поддерживает операции из пакета.')
                 if cancelled.is_set():raise RuntimeError('Повтор отменён.')
@@ -163,7 +165,7 @@ def run_grb_replay(source,output,digest,mode,mcp,cancelled,journal,publish,execu
                 publish('stage_completed',success=True,**save)
                 report.update(status='succeeded',result=result.name,result_sha256=file_digest(result))
             finally:
-                mcp.set_codemode(previous_codemode)
+                mcp.set_codemode(previous_codemode,automatic=previous_auto)
                 if previous and any(doc['document_id']==previous['document_id'] for doc in mcp.list_documents()):
                     mcp.bind_document(previous['document_id'])
     except Exception as error:

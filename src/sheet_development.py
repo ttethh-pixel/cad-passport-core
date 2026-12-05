@@ -5,6 +5,7 @@ import re
 from pathlib import PureWindowsPath
 from uuid import uuid4
 
+from cad_modes import CODEMODE_MODES
 from progress import event, safe, tool_failure
 
 _ACTION = re.compile(r'\b(?:сделай|создай|построй|получи|выпусти|построить)\b[^\n.!?]*разв[её]ртк|\bразверни\b', re.I)
@@ -39,7 +40,7 @@ def sheet_development(agent, prompt, cancelled):
     def call(name, arguments):
         return mcp.call('tools/call', {'name': name, 'arguments': arguments})
 
-    codemode = agent.settings.get('mcp_mode') == 'Codemode'
+    codemode = agent.settings.get('mcp_mode') in CODEMODE_MODES
     if codemode:
         lookup = call('tflex_find_operations', {'group':'recipe', 'status':'verified',
                                                  'query':'u_sheet_development'})

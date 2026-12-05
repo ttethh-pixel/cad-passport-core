@@ -11,6 +11,7 @@ import tkinter as tk
 from tkinter import ttk, filedialog, messagebox, scrolledtext
 from pathlib import Path
 from PIL import ImageGrab
+from cad_modes import CAD_MODES, CODEMODE_MODES
 from task_journal import TaskJournal, cached_user_attachments, document_file, file_digest, summarize
 from journal_ui import show_journals
 from replay_drawing import DrawingReplayError, run_drawing_replay
@@ -59,7 +60,7 @@ def load_settings():
         values['api_key'] = secret(values.pop('protected_key'),True) if values.get('protected_key') else ''
         if values.get('node') in (None,'','node','node.exe') or (Path(values['node']).is_absolute() and not Path(values['node']).is_file()):
             values['node'] = ''
-        if values['mcp_mode'] not in ('MCP','Codemode'):
+        if values['mcp_mode'] not in CAD_MODES:
             values['mcp_mode']='MCP'
     return values
 
@@ -128,11 +129,11 @@ class App(tk.Tk):
                                    state='readonly',width=7,style='Surface.TCombobox')
         self.selector.pack(side='left');self.selector.bind('<<ComboboxSelected>>',self.mode_changed)
         with_hint(self.selector,'Выбрать способ подключения')
-        self.mcp_selector=ttk.Combobox(self.mode_controls,textvariable=self.mcp_mode,values=('Codemode','MCP'),
+        self.mcp_selector=ttk.Combobox(self.mode_controls,textvariable=self.mcp_mode,values=CAD_MODES,
                                       state='readonly',width=11,style='Surface.TCombobox')
         self.mcp_selector.pack(side='left',padx=(4,0))
         self.mcp_selector.bind('<<ComboboxSelected>>',self.mcp_mode_changed)
-        with_hint(self.mcp_selector,'Выбрать способ выполнения CAD-операций')
+        with_hint(self.mcp_selector,'Режим CAD. Авто CAD возвращает Codemode после подтверждённого шага MCP.')
         self.connection_button=RoundButton(self.mode_controls,text='Подключение',command=self.open_settings,
                                            hint='Настроить подключение',width=108,backdrop='surface')
         self.connection_button.pack(side='left',padx=(4,0))
@@ -421,7 +422,7 @@ class App(tk.Tk):
     def mcp_mode_changed(self,event=None):
         old=self.settings['mcp_mode']
         mode=self.mcp_mode.get()
-        if self.busy or mode not in ('MCP','Codemode'):
+        if self.busy or mode not in CAD_MODES:
             self.mcp_mode.set(old)
             return
         if old==mode:return
@@ -435,7 +436,7 @@ class App(tk.Tk):
         def switch():
             if self.agent:self.agent.close();self.agent=None
             if self.codex:self.codex.close();self.codex=None
-            if self.mcp:self.mcp.set_codemode(mode=='Codemode')
+            if self.mcp:self.mcp.set_cad_mode(mode)
         self.background(switch,'Переключаю режим работы…')
 
     def current_journal(self):
@@ -776,7 +777,7 @@ class App(tk.Tk):
                 self.agent=self.codex=None
                 transport.model_replay_scope=scope
                 self.settings['mcp_mode']=data['mode']
-                transport.set_codemode(data['mode']=='Codemode')
+                transport.set_cad_mode(data['mode'])
                 self.run_task(task,scope.images,mode,review,True,answers)
             except Exception as error:
                 self.emit(event('task_failed',task_id=task.id,text=str(error),
@@ -796,7 +797,7 @@ class App(tk.Tk):
                     if transport is not None:
                         transport.model_replay_scope=None
                         try:
-                            transport.set_codemode(previous_mode=='Codemode')
+                            transport.set_cad_mode(previous_mode)
                             if previous and any(row['document_id']==previous['document_id'] for row in transport.list_documents()):
                                 transport.bind_document(previous['document_id'])
                         except Exception as error:
@@ -1475,7 +1476,7 @@ class App(tk.Tk):
                 r'(?:тот\s+же\s+|этот\s+же\s+|текущий\s+|существующий\s+)?(?:лист|черт[её]ж)'
                 r'(?:\s+и\s+проверь\s+габарит\s+по\s+(?:оси\s+)?([xyz]))?[.!?]?\s*',
                 task.prompt,re.I)
-            if (source and not selection_requested and not images and update_only and self.settings['mcp_mode']=='Codemode'
+            if (source and not selection_requested and not images and update_only and self.settings['mcp_mode'] in CODEMODE_MODES
                     and not self.settings.get('confirm_mutations',False)):
                 axis=update_only[1]
                 if self.try_drawing_regeneration(source,publish,model_axis=axis.upper() if axis else None):
@@ -1492,7 +1493,7 @@ class App(tk.Tk):
                 return
             axial_bushing = requested_axial_bushing(task.prompt)
             if (source and not selection_requested and not images and review!='Подробно' and not self.settings.get('confirm_mutations') and
-                self.settings['mcp_mode']=='Codemode' and (drawing_command is not None or axial_bushing)):
+                self.settings['mcp_mode'] in CODEMODE_MODES and (drawing_command is not None or axial_bushing)):
                 sheet_format,scale,bushing = None,None,None
                 if axial_bushing:
                     sheet_format,bushing = axial_bushing
@@ -1529,7 +1530,7 @@ class App(tk.Tk):
                 if images:publish('drawing_read_started')
                 prompt,attachments=prepare_drawing_input(self.mcp,task.prompt,drawing_images,Path(folder),self.cancelled,
                     text_only=mode=='API' and self.settings['drawing_text_only'],
-                    review='Быстро' if automatic_recipe and self.settings['mcp_mode']=='Codemode' else review,
+                    review='Быстро' if automatic_recipe and self.settings['mcp_mode'] in CODEMODE_MODES else review,
                     on_passport=prepared,
                     on_event=lambda e:self.emit(dict(e,task_id=task.id)))
                 if images:
@@ -1904,7 +1905,7 @@ class App(tk.Tk):
         else:
             return
         options={key:selected[key] for key in ('sheet_format','view_scale')}
-        if (self.settings['mcp_mode']=='Codemode' and not self.settings.get('confirm_mutations')
+        if (self.settings['mcp_mode'] in CODEMODE_MODES and not self.settings.get('confirm_mutations')
                 and self.try_drawing_batch(source,metrics,publish,options['sheet_format'],options['view_scale'])):
             return
 
@@ -2260,7 +2261,7 @@ class App(tk.Tk):
             needs_document=asks_for_document(text)
             if self.cancelled.is_set():return
             question=clarification(text)
-            if (mode=='Codex' and self.settings['mcp_mode']=='Codemode' and task.expects_cad_execution()
+            if (mode=='Codex' and self.settings['mcp_mode'] in CODEMODE_MODES and task.expects_cad_execution()
                     and not (needs_document or question or self.mcp.passport_only or metrics.get('cad_mutation_attempted'))
                     and (metrics.get('codemode_fallback') or codemode_reported_no_recipe(text)
                          or text_tool_name(text,embedded=True))):

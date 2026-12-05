@@ -4,6 +4,8 @@ import math
 import re
 from uuid import uuid4
 
+from cad_modes import CODEMODE_MODES
+
 
 _NUMBER = r'[+-]?(?:\d+(?:[.,]\d+)?|[.,]\d+)'
 _REQUEST = re.compile(
@@ -172,7 +174,7 @@ def edit_plate_pocket_and_bore(agent, prompt, cancelled):
     if not all(map(math.isfinite, values)) or min(depth, diameter) <= 0:
         return None
     mode = agent.settings.get('mcp_mode')
-    route = 'stepwise_fallback' if mode == 'Codemode' else 'stepwise_native'
+    route = 'stepwise_fallback' if mode in CODEMODE_MODES else 'stepwise_native'
     invoke = agent.build_invoker(cancelled, route)
     pinned = _current_plate(invoke, diameter)
     if pinned is None:
@@ -240,7 +242,7 @@ def edit_plate_pocket_and_bore(agent, prompt, cancelled):
     })
     bases = ' с сохранением баз' if has_datums else ''
     summary = f'Карман углублён до {depth:g} мм. Отверстие Ø{diameter:g} перенесено в X{x:g} Y{y:g} мм{bases}. Модель открыта.'
-    if mode == 'Codemode':
+    if mode in CODEMODE_MODES:
         summary += ' Правки выполнены пошагово через MCP.'
     agent.messages.append({'role': 'assistant', 'content': summary})
     agent.emit(event('message_completed', item_id=item_id, text=summary))

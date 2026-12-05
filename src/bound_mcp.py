@@ -13,6 +13,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from queue import Empty
 
+from cad_modes import AUTO_CAD_MODE, CODEMODE_MODES
 from replay_model import ModelReplayScopeError
 
 
@@ -151,6 +152,24 @@ def codemode_fallback_reason(name, args, result):
         return error['code'].lower()
 
 
+def confirmed_mcp_fallback_step(name,args,before,receipt):
+    identifier=args.get('id')
+    operation_id=args.get('operation_id')
+    revision=args.get('expected_revision')
+    document_id=args.get('document_id')
+    if (name!='tflex_run' or not isinstance(identifier,str) or not identifier
+            or identifier.startswith(('recipe:','test_','save_','export_','open_','close_','activate_','delete_','remove_'))
+            or identifier in ('create_document','bind_document','connect','disconnect')
+            or type(revision) is not int or not document_id or not operation_id
+            or not before or (before.get('document_id'),before.get('revision'))!=(document_id,revision)
+            or receipt.get('operation_id')!=operation_id or receipt.get('id')!=identifier
+            or receipt.get('status')!='succeeded' or (receipt.get('result_evidence') or {}).get('verified') is not True):
+        return False
+    after=(receipt.get('context') or {}).get('document') or {}
+    return (after.get('document_id')==document_id and type(after.get('revision')) is int
+            and after['revision']>revision)
+
+
 def codemode_reported_no_recipe(text):
     return bool(re.search(
         r'(?:нет|не наш[её]л|не найден[оы]?|отсутств\w*)[^.\n]{0,90}(?:рецепт|workflow)'
@@ -204,7 +223,7 @@ class BoundMcp:
                                       any(t['name']=='tflex_read_selection' for t in self.mcp.tools))
             self.selected_face_bore_supported=data.get('selected_face_bore') is True
             self.base_tools=[t for t in self.mcp.tools if t['name'] not in ('tflex_connect','tflex_disconnect','tflex_bind_document')]
-            self.set_codemode(settings.get('mcp_mode')=='Codemode')
+            self.set_cad_mode(settings.get('mcp_mode'))
             if len(self.documents)==1 and self.documents[0].get('active'):
                 self.bind_document(self.documents[0]['document_id'])
             log('Подключение','T-FLEX PID '+str(self.pid))
@@ -276,8 +295,12 @@ class BoundMcp:
         except (RuntimeError,ValueError,KeyError,TypeError,AttributeError):
             return False
 
-    def set_codemode(self, enabled):
+    def set_cad_mode(self,mode):
+        self.set_codemode(mode in CODEMODE_MODES,automatic=mode==AUTO_CAD_MODE)
+
+    def set_codemode(self, enabled, *, automatic=False):
         with self.lock:
+            self.automatic_cad=automatic
             self.tools=[tool for tool in self.base_tools if enabled or tool['name']!=CODEMODE_DRAWING]
             self.mode_instructions=CODEMODE_GUIDANCE if enabled else ''
             if enabled:
@@ -592,6 +615,16 @@ class BoundMcp:
                     if self.task_metrics is not None:
                         self.task_metrics['codemode_fallback']=fallback
                     data={**data,'next_action':MCP_FALLBACK_GUIDANCE}
+                    result={**result,'structuredContent':data,
+                            'content':[{'type':'text','text':json.dumps(data,ensure_ascii=False)}]}
+                if (stepwise and getattr(self,'automatic_cad',False) and not passport_plan
+                        and not result.get('isError') and confirmed_mcp_fallback_step(name,args,self.document,data)):
+                    reason=self.task_metrics.pop('codemode_fallback')
+                    route={'reason':reason,'operation_id':args['operation_id'],'operation':args['id'],
+                           'revision':data['context']['document']['revision']}
+                    self.task_metrics.setdefault('codemode_resumptions',[]).append(route)
+                    data={**data,'codemode_restored':route,'next_action':
+                          'Шаг MCP подтверждён. Для следующего шага снова доступны проверенные рецепты Codemode.'}
                     result={**result,'structuredContent':data,
                             'content':[{'type':'text','text':json.dumps(data,ensure_ascii=False)}]}
                 if name=='tflex_describe_operation':

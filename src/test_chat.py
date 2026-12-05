@@ -300,6 +300,46 @@ class FakeMcp:
     def close(self):self.closed=True
 class Tests(unittest.TestCase):
 
+    def test_auto_cad_restores_packages_only_after_a_confirmed_native_write(self):
+        from unittest.mock import Mock
+        from bound_mcp import CODEMODE_EXECUTE
+        from cad_modes import AUTO_CAD_MODE
+
+        before={'document_id':'part','revision':5}
+        after={**before,'revision':6}
+        command={'id':'create_block','args':{},'operation_id':'51c49d5f-1e70-4a59-867e-d8ff36d92fa0',
+                 'document_id':'part','expected_revision':5}
+        native={'status':'succeeded','id':command['id'],'operation_id':command['operation_id'],
+                'context':{'document':after},'result_evidence':{'verified':True}}
+        for mode,change,restore in (
+                (AUTO_CAD_MODE,{},True),('Codemode',{},False),
+                (AUTO_CAD_MODE,{'status':'outcome_unknown'},False),
+                (AUTO_CAD_MODE,{'result_evidence':{'verified':False}},False),
+                (AUTO_CAD_MODE,{'operation_id':'another-operation'},False),
+                (AUTO_CAD_MODE,{'context':{'document':{**after,'document_id':'another'}}},False),
+                (AUTO_CAD_MODE,{'context':{'document':before}},False)):
+            with self.subTest(mode=mode,change=change):
+                endpoint=Mock(tools=[{'name':'tflex_run','inputSchema':{'properties':{}},
+                                      'annotations':{'readOnlyHint':False}}])
+                endpoint.call.side_effect=[{'structuredContent':row} for row in (
+                    {'status':'succeeded','pid':201,'instance_id':'test-instance'},
+                    {'status':'succeeded','operations':[]},{**native,**change})]
+                bound=BoundMcp({'mcp_mode':mode,'tflex_pid':201},Mock(),target=Mock(),
+                               factory=Mock(return_value=endpoint))
+                bound.document=before
+                bound.task_metrics={}
+                miss=bound.call('tools/call',{'name':'tflex_find_operations','arguments':{'group':'recipe'}})
+                self.assertEqual(bound.task_metrics['codemode_fallback'],'no_matching_recipe')
+                self.assertIn('next_action',miss['structuredContent'])
+                self.assertNotIn(CODEMODE_EXECUTE,{tool['name'] for tool in bound.call('tools/list',{})['tools']})
+                result=bound.call('tools/call',{'name':'tflex_run','arguments':command})['structuredContent']
+                self.assertEqual('codemode_restored' in result,restore)
+                self.assertEqual(CODEMODE_EXECUTE in {tool['name'] for tool in bound.call('tools/list',{})['tools']},restore)
+                if restore:
+                    self.assertEqual(bound.task_metrics['codemode_resumptions'][0]['operation_id'],command['operation_id'])
+                else:
+                    self.assertIn('codemode_fallback',bound.task_metrics)
+
     def test_shared_mcp_guard_advances_passport_plan_only_for_its_attempted_uuid(self):
         from unittest.mock import Mock
 

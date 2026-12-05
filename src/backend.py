@@ -18,6 +18,7 @@ from email.utils import parsedate_to_datetime
 from pathlib import Path
 from urllib.parse import urlsplit
 
+from cad_modes import CODEMODE_MODES
 from bound_mcp import (CODEMODE_GUIDANCE, CODEMODE_TOOLS, MCP_FALLBACK_GUIDANCE, codemode_fallback_reason,
                        codemode_reported_no_recipe, checked, passport_step_write_error, payload, recover_native_write)
 from runtime_executables import installed_node, resolve_node_executable
@@ -1283,7 +1284,7 @@ class ApiAgent:
             raise RuntimeError('Закреплённый документ изменился во время разбора задания.')
 
         route = 'stepwise_native'
-        codemode = self.settings.get('mcp_mode') == 'Codemode'
+        codemode = self.settings.get('mcp_mode') in CODEMODE_MODES
         if getattr(self.mcp,'task_metrics',None) is not None:
             self.mcp.task_metrics['execution_route'] = route
         self.log('Построение','Пошаговый MCP в режиме Codemode' if codemode else 'Пошаговый MCP')
@@ -1370,7 +1371,7 @@ class ApiAgent:
                    'сквозное отверстие, расточка и верхний паз. Модель открыта для сохранения.')
         if verification['volume_status'] == 'unavailable':
             summary += ' Эта версия API CAD не предоставляет нативный обмер объёма.'
-        if self.settings.get('mcp_mode') == 'Codemode':
+        if self.settings.get('mcp_mode') in CODEMODE_MODES:
             summary += '\nВ режиме Codemode использованы пошаговые операции MCP.'
         self.messages.append({'role': 'assistant', 'content': summary})
         self.emit(event('message_completed', item_id=item_id, text=summary))
@@ -1380,7 +1381,7 @@ class ApiAgent:
         from progress import event, safe, tool_failure
 
         requested = SLOT_EDIT_REQUEST.fullmatch(prompt)
-        if not requested or self.settings.get('mcp_mode') != 'Codemode' or os.environ.get('TFLEX_RESEARCH_MODE') != '1':
+        if not requested or self.settings.get('mcp_mode') not in CODEMODE_MODES or os.environ.get('TFLEX_RESEARCH_MODE') != '1':
             return None
         depth = float(requested['depth'].replace(',', '.'))
         sheet = requested['sheet'] is not None
@@ -2039,7 +2040,7 @@ class ApiAgent:
         task_metrics=getattr(self.mcp,'task_metrics',None)
         fallback_stepwise=isinstance(task_metrics,dict) and bool(task_metrics.get('codemode_fallback'))
         passport_plan=task_metrics.get('passport_stepwise_plan') if isinstance(task_metrics,dict) else None
-        codemode = self.settings.get('mcp_mode')=='Codemode'
+        codemode = self.settings.get('mcp_mode') in CODEMODE_MODES
         stable_reads = {}
         refreshed_revision = False
         for _ in range(80):
@@ -2158,6 +2159,7 @@ class ApiAgent:
                     and not fallback_stepwise and codemode_reported_no_recipe(message.get('content') or '')
                     and not clarification(message.get('content') or '')):
                 fallback_stepwise = True
+                if isinstance(task_metrics,dict):task_metrics['codemode_fallback']='no_matching_recipe'
                 self.emit(event('message_superseded',item_id=item_id))
                 self.emit(event('recipe_selection',reason='no_matching_recipe'))
                 self.messages[-1] = {'role':'assistant','content':'Пакетный рецепт не выбран.'}
@@ -2510,6 +2512,10 @@ class ApiAgent:
                         self.emit(event('recipe_selection',reason=reason))
                         text=tool_payload({**result,'structuredContent':{
                             **structured,'next_action':MCP_FALLBACK_GUIDANCE}},compact=self.compact_tools,name=name,args=args)
+                    if structured.get('codemode_restored'):
+                        fallback_stepwise=False
+                        focus_on_discovered=False
+                        self.emit(event('codemode_restored',route=structured['codemode_restored']))
                     ok=not result.get('isError') and structured.get('status','succeeded')=='succeeded'
                     if name in cad_writes and structured.get('status') in ('committed_unverified','verification_failed'):
                         committed_without_proof = structured.get('operation_id') or args.get('operation_id') or call['id']

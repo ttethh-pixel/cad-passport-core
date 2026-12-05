@@ -4,6 +4,7 @@ from pathlib import Path
 from shutil import copyfile
 from uuid import uuid4
 
+from cad_modes import CAD_MODES
 from task_journal import INPUT_EXTENSIONS, file_digest
 
 
@@ -12,7 +13,7 @@ def load_model_replay(manifest):
     data=json.loads(manifest.read_text(encoding='utf8'))
     if not isinstance(data,dict) or data.get('version')!=1 or data.get('target')!='new' or data.get('selection'):
         raise ValueError('Нужен пакет построения новой детали по изображению.')
-    if data.get('mode') not in ('MCP','Codemode') or data.get('provider') not in ('API','Codex'):
+    if data.get('mode') not in CAD_MODES or data.get('provider') not in ('API','Codex'):
         raise ValueError('В пакете не указан режим или провайдер исходного задания.')
     prompt=data.get('prompt')
     if not isinstance(prompt,str) or not prompt.strip():
