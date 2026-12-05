@@ -1278,6 +1278,7 @@ class App(tk.Tk):
         passport_answers=[]
         tried_passport_recovery=False
         recovery_problem=None
+        recovery_question=None
         retried_codemode=False
         edge_question=False
         selected_context=App.selection_prompt(task.selection,getattr(self.mcp,'document',None))
@@ -1371,6 +1372,7 @@ class App(tk.Tk):
                         recovered=self.agent.recover_passport_draft(source_passports[0],recovery_prompt,self.cancelled)
                     except PassportDraftBlocked as error:
                         recovery_problem=str(error)
+                        recovery_question=error.question
                         recovered=None
                     if self.cancelled.is_set():return
                     if recovered:
@@ -1393,8 +1395,10 @@ class App(tk.Tk):
                     continue
                 text_only=mode=='API' and self.settings['drawing_text_only']
                 followup=None
-                if text_only and passport_problem and not (allowed or requested_passport_input) and len(source_passports)==1:
-                    followup=App.passport_input_question(self.read_drawing_passport(self.mcp,source_passports[0]))
+                if passport_problem and not requested_passport_input:
+                    followup=recovery_question
+                    if not followup and text_only and not allowed and len(source_passports)==1:
+                        followup=App.passport_input_question(self.read_drawing_passport(self.mcp,source_passports[0]))
                 if not followup:
                     detail=' Загрузите более читаемый лист или используйте модель с поддержкой изображений.' if text_only else ''
                     raise RuntimeError((passport_problem+detail) if passport_problem else
@@ -1441,6 +1445,7 @@ class App(tk.Tk):
                 if isinstance(answer,str):
                     passport_answers.append(answer)
                     recovery_problem=None
+                    recovery_question=None
                 if item_id=='passport-input-'+task.id and isinstance(answer,str):
                     prompt='Исходное задание: '+task.prompt+'\nДанные пользователя с исходного листа: '+prompt+'\n'+passport_problem
                 prompt+='\nОбнови существующий паспорт с учётом ответа. В этом ходе только сохрани паспорт.'

@@ -1708,6 +1708,30 @@ class CompactToolsTests(unittest.TestCase):
                     ['tflex_check_drawing_passport_update','tflex_save_drawing_passport'] if accepted else []))
                 self.assertEqual(result[0] if result else None,'draft' if accepted else None)
 
+    def test_first_recovery_draft_preserves_confirmed_values_in_the_saved_revision(self):
+        from backend import PassportDraftBlocked
+        drawing_id='6e9ab760-66e3-47eb-9729-1e35c06d0c21'
+        feature={'id':'base','label':'Основание','required':['thickness'],
+                 'parameters':{'thickness':{'status':'confirmed','value':10,'unit':'mm'}}}
+        passport={'views':[],'steps':[],'gaps':[]}
+        record={'drawing_id':drawing_id,'revision':3,'body':{
+            'candidate_ids':['d1'],'features':[feature],'passport':passport,
+        }}
+        changed={**feature,'parameters':{'thickness':{'status':'confirmed','value':12,'unit':'mm'}}}
+        mcp=Mock(tools=self.tools,application_id='fixture',mode_instructions='')
+        mcp.call.return_value={'structuredContent':record}
+        agent=ApiAgent({'url':'https://example.com/v1','model':'Shokin'},Mock(),Mock(),mcp=mcp)
+        response={'role':'assistant','tool_calls':[{'id':'draft-1','function':{
+            'name':'drawing_passport_draft','arguments':json.dumps({'features':[changed],'passport':passport}),
+        }}]}
+        with patch.object(agent,'request_completion',return_value=('draft',response)):
+            with self.assertRaisesRegex(PassportDraftBlocked,'редакции 3: Основание / thickness') as error:
+                agent.recover_passport_draft(drawing_id,'Оставь известные размеры.',threading.Event())
+        self.assertIn('Оставить прежнее значение',error.exception.question)
+        mcp.call.assert_called_once_with('tools/call',{
+            'name':'tflex_get_drawing_passport','arguments':{'drawing_id':drawing_id},
+        })
+
     def test_passport_link_retry_cannot_change_a_dimension(self):
         from backend import PassportDraftBlocked
         drawing_id='6e9ab760-66e3-47eb-9729-1e35c06d0c21'

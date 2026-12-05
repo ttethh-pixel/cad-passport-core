@@ -421,7 +421,9 @@ class PassportProviderStalled(RuntimeError):
 
 
 class PassportDraftBlocked(RuntimeError):
-    pass
+    def __init__(self,message,*,question=None):
+        super().__init__(message)
+        self.question=question
 
 
 class ProviderStreamInterrupted(ValueError):
@@ -649,6 +651,7 @@ class ApiAgent:
             {'role':'system','content':(
                 'Верни полный черновик паспорта в заданной JSON Schema. Используй факты из запроса '
                 'и последней сохранённой ревизии. Сохрани её ID видов, признаков и исходных требований. '
+                'Сохрани уже подтверждённые значения, единицы и исходные отметки. '
                 'Свяжи каждый элемент с видом через view_ids. Каждый исходный факт запиши в '
                 'passport.source_requirements и свяжи с параметром через requirement_ids. '
                 'В required перечисли ключи из parameters. Укажи источник и статус размера. '
@@ -679,6 +682,16 @@ class ApiAgent:
             if issue or cancelled.is_set():
                 self.emit(event('passport_draft_recovery',drawing_id=drawing_id,status='invalid_draft',error=issue))
                 return None
+            conflict=self.saved_passport_conflict(record['body'],draft)
+            if conflict:
+                self.emit(event('passport_draft_recovery',drawing_id=drawing_id,status='saved_fact_conflict',
+                                conflicting_fact=conflict,revision=revision))
+                raise PassportDraftBlocked(
+                    f'Черновик меняет подтверждённые данные редакции {revision}: {conflict}.',
+                    question=(f'Я сохранил редакцию {revision} паспорта. Черновик противоречит '
+                              f'подтверждённым данным ({conflict}). Оставить прежнее значение '
+                              'или внести исправление? Если нужно исправить, укажите точное значение.'),
+                )
             if draft_before is not None and not self.preserves_passport_facts(draft_before,draft):
                 self.emit(event('passport_draft_recovery',drawing_id=drawing_id,status='changed_facts'))
                 raise PassportDraftBlocked('При исправлении привязок модель изменила исходные признаки или размеры.')
@@ -743,6 +756,33 @@ class ApiAgent:
             raise RuntimeError('MCP не подтвердил запись восстановленного паспорта. Проверьте его текущую редакцию.')
         self.emit(event('passport_draft_recovery',drawing_id=drawing_id,status='saved',revision=revision+1))
         return item_id,'Паспорт проверен и сохранён в редакции '+str(revision+1)+'.'
+
+    @staticmethod
+    def saved_passport_conflict(previous, draft):
+        features={item['id']:item for item in draft['features']}
+        for feature in previous.get('features',[]):
+            updated=features.get(feature['id'],{}).get('parameters',{})
+            for name,old in feature['parameters'].items():
+                if old.get('status')!='confirmed':
+                    continue
+                new=updated.get(name,{})
+                if any(key in old and new.get(key)!=old[key]
+                       for key in ('status','value','unit','quantity','source_box')) or not set(
+                           old.get('candidate_ids',[])).issubset(new.get('candidate_ids',[])):
+                    label=f"{feature['label']} / {name}"
+                    if 'value' in old:
+                        unit={'mm':'мм','deg':'°'}.get(old.get('unit'),old.get('unit',''))
+                        saved=f"{old['value']} {unit}".strip()
+                        return f"{label}, сохранено {saved}"
+                    return label
+        requirements={item['id']:item for item in draft['passport'].get('source_requirements',[])}
+        for old in previous.get('passport',{}).get('source_requirements',[]):
+            if 'expected_value' not in old:
+                continue
+            new=requirements.get(old['id'],{})
+            if any(key in old and new.get(key)!=old[key] for key in ('feature_id','expected_value','box')):
+                return f"исходное требование {old['id']}"
+        return None
 
     @staticmethod
     def preserves_passport_facts(previous, updated):
