@@ -17,6 +17,26 @@ def reply(message):
 
 
 class ApiProfileTests(unittest.TestCase):
+    def test_followup_sends_one_copy_of_each_identical_attachment(self):
+        original={'type':'image_url','image_url':{'url':'data:image/png;base64,AQID'}}
+        separate={'type':'image_url','image_url':{'url':'data:image/png;base64,AQIE'}}
+        detail={**original,'image_url':{**original['image_url'],'detail':'high'}}
+        first={'role':'user','content':[{'type':'text','text':'Построй модель'},original,separate,detail]}
+        tool={'role':'assistant','content':None,'reasoning_content':'provider reasoning',
+              'tool_calls':[{'id':'receipt','type':'function','function':{'name':'tflex_run','arguments':'{}'}}]}
+        receipt={'role':'tool','tool_call_id':'receipt','content':'Квитанция записи и актуальная ревизия'}
+        last={'role':'user','content':[{'type':'text','text':'Подтверждаю размер'},original]}
+        history=[first,tool,receipt,last]
+        agent=ApiAgent({'url':'https://example.com/v1','model':'Shokin'},Mock(),Mock(),mcp=Mock(mode_instructions='',application_id='fixture'))
+        with patch.object(agent,'read_provider_response',return_value=({'content':'Готово'},None)) as wire:
+            agent.request_completion(history,[],threading.Event())
+        messages=json.loads(wire.call_args.args[0].data)['messages']
+        self.assertEqual(messages[0]['content'][0],first['content'][0])
+        self.assertEqual(messages[0]['content'][1]['type'],'text')
+        self.assertEqual(messages[0]['content'][2:], [separate,detail])
+        self.assertEqual(messages[1:],[tool,receipt,last])
+        self.assertEqual(history[0]['content'][1],original)
+
     def test_centered_through_bore_requires_explicit_axis_and_single_intent(self):
         prompt = 'В уже открытой заготовке сделай сквозное отверстие Ø8,5 по центру вдоль оси Z'
         self.assertEqual(centered_through_bore_spec(prompt+'. Проверь геометрию и оставь деталь открытой.'),

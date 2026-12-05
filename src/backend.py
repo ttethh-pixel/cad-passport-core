@@ -437,6 +437,36 @@ class ProviderRequestCancelled(RuntimeError):
         super().__init__('Задание остановлено до обработки ответа API. Вызовы из этого ответа не выполнены.')
 
 
+def without_repeated_attachments(messages):
+    history = list(messages)
+    later_images = set()
+    for i in range(len(messages) - 1, -1, -1):
+        message = messages[i]
+        content = message.get('content')
+        if message.get('role') != 'user' or not isinstance(content, list):
+            continue
+        images = set()
+        parts = []
+        changed = False
+        for part in content:
+            image = part.get('image_url') if part.get('type') == 'image_url' else None
+            if not isinstance(image, dict) or not isinstance(image.get('url'), str) or not image['url'].startswith('data:image/'):
+                parts.append(part)
+                continue
+            # Keep visually distinct requests for the same bytes (such as low and high detail).
+            key = (image['url'], image.get('detail'))
+            images.add(key)
+            if key in later_images:
+                parts.append({'type': 'text', 'text': '[Копия изображения приложена в более позднем сообщении.]'})
+                changed = True
+            else:
+                parts.append(part)
+        later_images.update(images)
+        if changed:
+            history[i] = {**message, 'content': parts}
+    return history
+
+
 def provider_retry_delay(error, retry):
     if retry>=2:return None
     if isinstance(error,urllib.error.HTTPError):
@@ -553,7 +583,8 @@ class ApiAgent:
 
         if cancelled.is_set():
             raise RuntimeError('Остановлено перед следующим вызовом')
-        body = {'model':self.settings['model'], 'messages':messages, 'tools':tools, 'stream':True}
+        body = {'model':self.settings['model'], 'messages':without_repeated_attachments(messages),
+                'tools':tools, 'stream':True}
         if response_schema is not None:
             body.update(stream=False, temperature=0, response_format={
                 'type': 'json_schema', 'json_schema': response_schema})
