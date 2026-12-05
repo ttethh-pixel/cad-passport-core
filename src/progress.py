@@ -32,8 +32,9 @@ DOCUMENT_CHOICE_TAG = '[ВЫБОР_ДОКУМЕНТА]'
 
 
 def clarification(text):
-    return bool(text.strip()) and (CLARIFICATION_TAG in text or
-                                   text.rstrip().rstrip('*_`»"').rstrip().endswith('?'))
+    text = re.sub(r'(?ms)^[ \t]*```[^\n]*\n.*?^[ \t]*```[^\n]*','',text).strip()
+    return bool(text) and (re.search(r'(?m)^[ \t]*(?:\*{1,2})?\[УТОЧНЕНИЕ\][ \t]+\S',text) is not None
+                           or text.rstrip('*_»"').rstrip().endswith('?'))
 
 
 def asks_for_document(text):

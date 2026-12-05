@@ -14,8 +14,10 @@ from task_journal import TaskJournal, summarize
 from journal_ui import show_journals
 from drawing_layout_review import (assess_layout, describe_layout, read_layout,
                                    requested_axial_bushing, requested_model_drawing, unavailable)
-from backend import ApiAgent, DATA, ROOT, check_api_connection, secret
-from bound_mcp import BoundMcp, TargetProcess, checked, payload, CODEMODE_DRAWING
+from backend import ApiAgent, DATA, ROOT, check_api_connection, secret, text_tool_name
+from bound_mcp import (BoundMcp, TargetProcess, checked, payload, CODEMODE_DRAWING,
+                       MCP_FALLBACK_GUIDANCE, codemode_reported_no_recipe)
+from edge_finish import edge_finish_clarification
 from codex_session import CodexSession
 from runtime_executables import installed_codex, resolve_codex_executable, resolve_node_executable
 from drawing_input import ASSUMPTION_GUIDANCE, permits_assumptions, prepare_drawing_input, requested_saved_passport
@@ -1228,6 +1230,8 @@ class App(tk.Tk):
                  'или принял допущение, если это повлияло на результат.')
         if mode=='Codex' and not self.cancelled.is_set():self.ensure_codex()
         retried_passport=False
+        retried_codemode=False
+        edge_question=False
         plate_prompt=task.prompt
         while not self.cancelled.is_set():
             started=time.monotonic()
@@ -1235,7 +1239,15 @@ class App(tk.Tk):
             journal.inputs(images,'Вложения хода модели')
             publish('model_turn_input',text=prompt,provider=mode,
                     model=self.codex.model if mode=='Codex' else self.settings.get('model'))
-            if mode=='Codex':
+            specific_question = (edge_finish_clarification(plate_prompt)
+                                 if not images and plate_prompt and not edge_question else None)
+            if specific_question:
+                edge_question=True
+                question_id='edge-question-'+str(uuid.uuid4())
+                answer=(question_id,'[УТОЧНЕНИЕ] '+specific_question)
+                publish('message_completed',item_id=question_id,text=specific_question)
+                plate_prompt=''
+            elif mode=='Codex':
                 answer,interrupted,turn_metrics=self.codex.send(prompt,images,task_id=task.id)
                 for key,value in turn_metrics.items():
                     if value is not None:metrics.setdefault(key,value)
@@ -1253,6 +1265,20 @@ class App(tk.Tk):
             needs_document=asks_for_document(text)
             if self.cancelled.is_set():return
             question=clarification(text)
+            if (mode=='Codex' and self.settings['mcp_mode']=='Codemode' and task.expects_cad_execution()
+                    and not (needs_document or question or self.mcp.passport_only or metrics.get('cad_mutation_attempted'))
+                    and (metrics.get('codemode_fallback') or codemode_reported_no_recipe(text)
+                         or text_tool_name(text,embedded=True))):
+                publish('message_superseded',item_id=item_id)
+                if retried_codemode:
+                    raise RuntimeError('Ассистент не передал нативную операцию в MCP. Продолжите работу в этой задаче.')
+                retried_codemode=True
+                metrics.setdefault('codemode_fallback','no_matching_recipe')
+                publish('recipe_selection',reason=metrics['codemode_fallback'])
+                prompt='Исходное задание: '+task.prompt+'\n'+MCP_FALLBACK_GUIDANCE
+                if self.mcp.document:
+                    prompt+='\n'+self.open_target_prompt(self.mcp.document)
+                continue
             passport_problem=None
             assumptions=[]
             verified=[]
@@ -1299,6 +1325,9 @@ class App(tk.Tk):
             if answer is None:return
             if isinstance(answer,str) and task.requests_pdf(answer):self.mcp.pdf_output_requested=True
             prompt=self.open_target_prompt(answer) if isinstance(answer,dict) else answer
+            if edge_question and isinstance(answer,str):
+                prompt='Исходное задание: '+task.prompt+'\nУточнение пользователя: '+answer+'\n'+MCP_FALLBACK_GUIDANCE
+                edge_question=False
             if isinstance(answer,str) and not task.requests_drawing() and permits_assumptions(answer):
                 allowed=self.mcp.drawing_assumptions_allowed=True
                 if source_passports:self.mcp.passport_only=True
@@ -1492,14 +1521,32 @@ class App(tk.Tk):
         self.chat_page.pack(fill='both',expand=True)
 
     def setup_paste(self,entry):
+        def select_all():
+            entry.selection_range(0,'end')
+            entry.icursor('end')
+
+        shortcuts = {'a':select_all, 'c':lambda:entry.event_generate('<<Copy>>'),
+                     'v':lambda:entry.event_generate('<<Paste>>'),
+                     'x':lambda:entry.event_generate('<<Cut>>')}
+
         def shortcut(event):
-            if event.keysym.lower()=='v' or sys.platform=='win32' and event.keycode==0x56:
-                entry.event_generate('<<Paste>>')
+            key = event.keysym.lower()
+            if sys.platform=='win32':
+                # Virtual key codes stay the same when the keyboard layout changes.
+                key = {0x41:'a',0x43:'c',0x56:'v',0x58:'x'}.get(event.keycode,key)
+            action = shortcuts.get(key)
+            if action:
+                action()
                 return 'break'
+
         def context(event):
             entry.focus_set()
             menu=tk.Menu(entry,tearoff=False)
-            menu.add_command(label='Вставить',command=lambda:entry.event_generate('<<Paste>>'))
+            menu.add_command(label='Вырезать',command=shortcuts['x'])
+            menu.add_command(label='Копировать',command=shortcuts['c'])
+            menu.add_command(label='Вставить',command=shortcuts['v'])
+            menu.add_separator()
+            menu.add_command(label='Выделить всё',command=shortcuts['a'])
             try:menu.tk_popup(event.x_root,event.y_root)
             finally:menu.grab_release()
         entry.bind('<Control-KeyPress>',shortcut)

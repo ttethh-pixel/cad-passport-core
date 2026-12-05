@@ -66,6 +66,35 @@ def checked(value):
 
 CODEMODE_EXECUTE = 'tflex_codemode_execute'
 CODEMODE_DRAWING = 'tflex_codemode_drawing'
+MCP_FALLBACK_GUIDANCE = (
+    'Продолжай ту же задачу пошагово через MCP. Не ищи новые рецепты. Используй закреплённый '
+    'документ: получи контекст и при необходимости прочитай грани или кромки. Вызови '
+    'tflex_describe_operation для нужной нативной операции, затем выполни её через tflex_run '
+    'с актуальной ревизией. Проверку результата начинай после изменения. Не выводи вызов '
+    'текстом и не проси пользователя подставлять ID или ревизию.'
+)
+
+
+def codemode_fallback_reason(name, args, result):
+    if (name=='tflex_find_operations' and str(args.get('group','')).strip().lower()=='recipe'
+            and result.get('status')=='succeeded' and result.get('operations')==[]):
+        return 'no_matching_recipe'
+    if name==CODEMODE_DRAWING and result.get('status')=='not_applicable':
+        return 'drawing_batch_not_applicable'
+    error=result.get('error')
+    if (name in (CODEMODE_EXECUTE,'tflex_run') and str(args.get('id','')).startswith('recipe:')
+            and result.get('status')=='failed' and result.get('mutation_started') is False
+            and isinstance(error,dict)
+            and str(error.get('code','')).startswith(('WORKFLOW_','CAD_API_'))):
+        return error['code'].lower()
+
+
+def codemode_reported_no_recipe(text):
+    return bool(re.search(
+        r'(?:нет|не наш[её]л|не найден[оы]?|отсутств\w*)[^.\n]{0,90}(?:рецепт|workflow)'
+        r'|(?:рецепт\w*|workflow)[^.\n]{0,70}(?:не найден|не подход|недоступ)',text,re.I))
+
+
 CODEMODE_GUIDANCE = (
     'Режим Codemode. Для выпуска нового листа по готовой закреплённой модели сначала вызови '
     'tflex_codemode_drawing, если инструмент доступен. Он запускает встроенное оформление самостоятельно. '
@@ -292,6 +321,10 @@ class BoundMcp:
             if method=='prompts/list':return {'prompts':[]}
             if method!='tools/call':raise ValueError('Неподдерживаемый метод '+method)
             name=params['name'];args=params.get('arguments',{})
+            if (self.task_metrics and self.task_metrics.get('codemode_fallback')
+                    and name=='tflex_find_operations' and str(args.get('group','')).strip().lower()=='recipe'):
+                args={key:value for key,value in args.items() if key not in ('group','status')}
+                params={**params,'arguments':args}
             if name==CODEMODE_DRAWING and (not self.mode_instructions or not self.document or
                 args.get('document_id')!=self.document['document_id']):
                 raise ValueError('Пакетное оформление требует Codemode и закреплённую исходную модель.')
@@ -341,6 +374,9 @@ class BoundMcp:
                     raise ValueError('Смена документа не подтверждена. Продолжайте работу в закреплённой модели.')
             if name in ('tflex_run',CODEMODE_DRAWING):
                 with self.operation_guard:self.active_operation_id=args.get('operation_id')
+                if self.task_metrics is not None and args.get('id') not in (
+                        'create_document','open_document','save_document','close_test_document','activate_test_document'):
+                    self.task_metrics['cad_mutation_attempted']=True
             track=(self.task_metrics is not None and name in (
                 'tflex_run',CODEMODE_DRAWING,'tflex_measure','tflex_list_faces','tflex_list_edges',
                 'tflex_verify_model_features','tflex_get_context','tflex_inspect_flange_dimension_layout'))
@@ -355,6 +391,13 @@ class BoundMcp:
                     with self.operation_guard:self.active_operation_id=None
             try:
                 data=payload(result)
+                fallback=codemode_fallback_reason(name,args,data) if self.mode_instructions else None
+                if fallback:
+                    if self.task_metrics is not None:
+                        self.task_metrics['codemode_fallback']=fallback
+                    data={**data,'next_action':MCP_FALLBACK_GUIDANCE}
+                    result={**result,'structuredContent':data,
+                            'content':[{'type':'text','text':json.dumps(data,ensure_ascii=False)}]}
                 if name=='tflex_describe_operation':
                     item=data.get('operation',data.get('result',data))
                     if item.get('id') and item.get('title'):self.operation_titles[item['id']]=item['title'][:100]

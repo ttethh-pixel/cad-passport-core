@@ -991,6 +991,40 @@ class CompactToolsTests(unittest.TestCase):
         self.assertIn('UUID v4',correction['content'])
         mcp.call.assert_called_once_with('tools/call',{'name':name,'arguments':{'operation_id':operation_id}})
 
+    def test_codemode_retries_through_native_mcp_after_recipe_miss(self):
+        source={'document_id':'fixture','revision':4}
+        for fake in (False,True):
+            with self.subTest(fake_tool_response=fake):
+                mcp=Mock(tools=self.tools,document=source,application_id='fixture',mode_instructions='')
+                def transport(method,request):
+                    name=request['name']
+                    if name=='tflex_get_context':
+                        return {'structuredContent':{'status':'succeeded','document':source}}
+                    if name=='tflex_find_operations':
+                        return {'structuredContent':{'status':'succeeded','operations':[],'total':0}}
+                    self.assertEqual(name,'tflex_run')
+                    return {'structuredContent':{'status':'succeeded'}}
+                mcp.call.side_effect=transport
+                agent=ApiAgent({'url':'https://example.com/v1','model':'Shokin','mcp_mode':'Codemode'},
+                               Mock(),Mock(),mcp=mcp)
+                def tool(call_id,name,args):
+                    return {'role':'assistant','tool_calls':[{'id':call_id,
+                        'function':{'name':name,'arguments':json.dumps(args)}}]}
+                first=({'role':'assistant','content':'<tool_response>Не найдено подходящего workflow.</tool_response>'}
+                       if fake else tool('search','tflex_find_operations',{'group':'recipe','status':'verified'}))
+                second=tool('build','tflex_run',{'id':'create_block','args':{'x_mm':4,'y_mm':4,'z_mm':4}})
+                agent.request_completion=Mock(side_effect=[
+                    ('search',first),('native',second),('done',{'role':'assistant','content':'Построено.'}),
+                ])
+                self.assertEqual(agent.run('Доработай открытую модель.',[],threading.Event(),
+                                           require_execution=True),('done','Построено.'))
+                history,tools,_=agent.request_completion.call_args_list[1].args
+                self.assertIn('Продолжай ту же задачу пошагово',history[0]['content'])
+                self.assertNotIn('tflex_verify_model_features',[item['function']['name'] for item in tools])
+                writes=[call.args[1]['arguments'] for call in mcp.call.call_args_list if call.args[1]['name']=='tflex_run']
+                self.assertEqual(len(writes),1)
+                self.assertEqual((writes[0]['document_id'],writes[0]['expected_revision']),('fixture',4))
+
     def test_codemode_rejects_incomplete_recipe_before_dispatch(self):
         name = 'tflex_codemode_execute'
         schema = {'type':'object', 'properties':{'id':{'type':'string','pattern':r'^recipe:'}},

@@ -14,6 +14,7 @@ import urllib.request
 import urllib.error
 from pathlib import Path
 
+from bound_mcp import CODEMODE_GUIDANCE, MCP_FALLBACK_GUIDANCE, codemode_fallback_reason, codemode_reported_no_recipe
 from runtime_executables import installed_node, resolve_node_executable
 
 from uuid import uuid4
@@ -42,7 +43,7 @@ from side_blind_bore import TOOLS as SIDE_BORE_TOOLS, drill_side_blind_bore, par
 from open_stock_parts import build_fork, build_housing, parse_fork, parse_housing
 from linear_bore_edit import TOOLS as LINEAR_BORE_TOOLS, edit_linear_bore_array, parse_linear_bore_edit
 from cylinder_height_edit import TOOLS as CYLINDER_HEIGHT_TOOLS, change_cylinder_height, parse_cylinder_height
-from edge_finish import TOOLS as EDGE_FINISH_TOOLS, finish_edge, parse_edge_finish
+from edge_finish import TOOLS as EDGE_FINISH_TOOLS, edge_finish_starter, finish_edge, parse_edge_finish
 from second_drawing_section import TOOLS as SECOND_SECTION_TOOLS, add_second_section, requests_second_section
 from drawing_view_edit import TOOLS as DRAWING_VIEW_EDIT_TOOLS, edit_drawing_views, parse_view_edit
 from structured_build_plan import (TOOLS as STRUCTURED_PLAN_TOOLS, explicit_parameters,
@@ -350,6 +351,8 @@ def text_tool_name(content, *, embedded=False):
         xml_text = raw[6:-3].strip()
     else:
         xml_text = raw
+    if re.fullmatch(r'<tool_response>.*?</tool_response>',xml_text,re.S):
+        return 'tool_response'
     wrapper = re.fullmatch(r'<tool_calls>\s*(.*?)\s*</tool_calls>',xml_text,re.S)
     direct = re.fullmatch(r'<(tflex_[a-z0-9_]+)\b[^<>]*/\s*>',wrapper[1] if wrapper else xml_text)
     if direct:
@@ -1532,7 +1535,7 @@ class ApiAgent:
                                 bore_only_request = bool(through_bore) or is_bore_only_request(
                                     original_prompt,bore_axis,cylinder,pending_bores)
                                 bore_features = centered_bore_features(cylinder,bore_axis,pending_bores)
-            starter_operation = 'hole' if bore_ref else primitive
+            starter_operation = 'hole' if bore_ref else primitive or edge_finish_starter(original_prompt)
             if confirmed_context and starter_operation and 'tflex_describe_operation' in base_tools:
                 try:
                     description = read('tflex_describe_operation', {'id':starter_operation})
@@ -1555,6 +1558,8 @@ class ApiAgent:
         retried_unknown_tool = False
         invalid_arguments = 0
         retried_text_tool = False
+        fallback_stepwise = False
+        codemode = self.settings.get('mcp_mode')=='Codemode'
         stable_reads = {}
         for _ in range(80):
             if invalid_arguments >= 3:
@@ -1574,6 +1579,14 @@ class ApiAgent:
             elif self.compact_tools and previous_uuid and not requested_uuid:
                 history = [{**history[0], 'content':history[0]['content']+
                             '\nUUID последнего отправленного изменения CAD — '+previous_uuid+'.'}, *history[1:]]
+            if fallback_stepwise:
+                offered = {name:tool for name,tool in offered.items() if name not in {
+                    'tflex_find_recipe_stages','tflex_describe_recipe','tflex_codemode_execute',
+                    'tflex_codemode_drawing',
+                } and (build_observed or not needs_build_receipt or name!='tflex_verify_model_features')}
+                history = [{**history[0], 'content':(
+                    history[0]['content'].replace(CODEMODE_GUIDANCE,'').rstrip()+'\n'+MCP_FALLBACK_GUIDANCE)
+                }, *history[1:]]
             if bore_verification and bore_verification==confirmed_document({
                     'document':getattr(self.mcp,'document',None)}):
                 history = [{
@@ -1655,6 +1668,14 @@ class ApiAgent:
             if len(set(call_ids)) != len(call_ids):
                 raise ValueError('API вернул повторяющиеся идентификаторы. Вызовы из этого ответа не выполнены.')
             self.messages.append(message)
+            if (not calls and codemode and needs_build_receipt and not build_observed
+                    and not fallback_stepwise and codemode_reported_no_recipe(message.get('content') or '')
+                    and not clarification(message.get('content') or '')):
+                fallback_stepwise = True
+                self.emit(event('message_superseded',item_id=item_id))
+                self.emit(event('recipe_selection',reason='no_matching_recipe'))
+                self.messages[-1] = {'role':'assistant','content':'Пакетный рецепт не выбран.'}
+                continue
             if (not calls and self.compact_tools
                     and (focused_bore_request or text_tool_name(message.get('content'),
                         embedded=passport_only or (needs_build_receipt and not build_observed)))):
@@ -1948,6 +1969,12 @@ class ApiAgent:
                     text = tool_payload(result, compact=self.compact_tools, name=name, args=args,
                                         published_operations=published_operations)
                     structured=result.get('structuredContent') or {}
+                    reason=codemode_fallback_reason(name,args,structured) if codemode else None
+                    if reason and not fallback_stepwise:
+                        fallback_stepwise = True
+                        self.emit(event('recipe_selection',reason=reason))
+                        text=tool_payload({**result,'structuredContent':{
+                            **structured,'next_action':MCP_FALLBACK_GUIDANCE}},compact=self.compact_tools,name=name,args=args)
                     ok=not result.get('isError') and structured.get('status','succeeded')=='succeeded'
                     if self.compact_tools and readonly and ok and name in STABLE_READ_TOOLS:
                         count = stable_read_count(stable_reads,name,args,getattr(self.mcp,'document',None),text)

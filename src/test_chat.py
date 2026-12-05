@@ -610,6 +610,62 @@ class Tests(unittest.TestCase):
             self.assertNotIn('mcp_servers.tflex.enabled',overrides)
             path.write_text('not valid toml [',encoding='utf-8')
             with self.assertRaises(RuntimeError):inherited_mcp_overrides(folder)
+    def test_codex_keeps_the_same_task_and_document_after_a_textual_recipe_miss(self):
+        import app
+        from types import SimpleNamespace
+        import threading
+        from unittest.mock import Mock
+
+        task=app.Task('Добавь фаску 2 мм на указанной кромке.')
+        for started in (False,True):
+            with self.subTest(write_already_sent=started):
+                first=('search','Нет подходящего workflow. {"name":"tflex_verify_model_features","arguments":{}}')
+                metrics={'cad_mutation_attempted':started}
+                def send(text,images,task_id):
+                    if 'Продолжай ту же задачу пошагово' not in text:
+                        return first,False,{}
+                    metrics['cad_mutation_attempted']=True
+                    return ('done','Фаска проверена.'),False,{}
+                codex=SimpleNamespace(model='test',send=Mock(side_effect=send))
+                mcp=SimpleNamespace(document={'document_id':'fixture','revision':9},drawing_assumptions_allowed=False)
+                window=SimpleNamespace(settings={'mcp_mode':'Codemode'},mcp=mcp,codex=codex,
+                    cancelled=threading.Event(),ensure_codex=Mock(),task_journals={task.id:Mock()},
+                    open_target_prompt=app.App.open_target_prompt)
+                publish=Mock()
+                app.App.run_task_turns(window,task,task.prompt,[],'Codex',None,metrics,publish)
+                self.assertEqual(codex.send.call_count,1 if started else 2)
+                if not started:
+                    args=codex.send.call_args
+                    self.assertEqual(args.kwargs['task_id'],task.id)
+                    self.assertIn('document_id=fixture, revision=9',args.args[0])
+                    self.assertIn('Продолжай ту же задачу пошагово',args.args[0])
+                    publish.assert_any_call('message_superseded',item_id='search')
+
+    def test_connection_shortcuts_follow_physical_keys_on_windows(self):
+        import app
+        from types import SimpleNamespace
+        from unittest.mock import Mock, patch
+
+        entry=Mock()
+        app.App.setup_paste(None,entry)
+        shortcuts=dict(call.args for call in entry.bind.call_args_list)
+        handler=shortcuts['<Control-KeyPress>']
+        with patch('app.sys.platform','win32'):
+            self.assertEqual(handler(SimpleNamespace(keysym='Cyrillic_ef',keycode=0x41)),'break')
+            self.assertEqual(handler(SimpleNamespace(keysym='Cyrillic_es',keycode=0x43)),'break')
+            self.assertEqual(handler(SimpleNamespace(keysym='Cyrillic_em',keycode=0x56)),'break')
+            self.assertIsNone(handler(SimpleNamespace(keysym='Cyrillic_en',keycode=0x59)))
+        entry.selection_range.assert_called_once_with(0,'end')
+        entry.icursor.assert_called_once_with('end')
+        self.assertEqual([call.args[0] for call in entry.event_generate.call_args_list],['<<Copy>>','<<Paste>>'])
+
+    def test_an_example_that_mentions_the_clarification_marker_does_not_pause_the_task(self):
+        from progress import clarification
+        fence=chr(96)*3
+        self.assertFalse(clarification('Ответ должен использовать метку [УТОЧНЕНИЕ].'))
+        self.assertFalse(clarification(f'Пример\n{fence}\n[УТОЧНЕНИЕ] Какой размер?\n{fence}'))
+        self.assertTrue(clarification('[УТОЧНЕНИЕ] Какой размер принять?'))
+
     def test_progress_and_redaction(self):
         self.assertEqual(stage_label('tflex_run',{'id':'hole'}),'Создаю отверстие')
         self.assertEqual(safe({'secret':'x'})['secret'],'[скрыто]')

@@ -7,21 +7,58 @@ from uuid import uuid4
 
 TOOLS = {'tflex_get_context', 'tflex_list_edges', 'tflex_list_faces', 'tflex_measure', 'tflex_run'}
 _NUMBER = r'\d+(?:[.,]\d+)?'
+_FINISH = (
+    rf'(?:(?:сними|сделай|добавь)\s+фаску\s*({_NUMBER})\s*(?:[×xх]\s*|мм\s+под\s+)45\s*(?:°|градус(?:а|ов)?)'
+    rf'|(?:(?:добавь|сделай)\s+скругление|скругли)\s*R\s*({_NUMBER}))'
+)
 _REQUEST = re.compile(
-    rf'\s*(?:(?:сними|сделай)\s+фаску\s*({_NUMBER})\s*[×xх]\s*45\s*°'
-    rf'|(?:сделай\s+скругление|скругли)\s*R\s*({_NUMBER}))'
+    r'\s*'+_FINISH+
     r'\s+на\s+(?:одной\s+)?кромке\s+([XYZ])\s*=\s*(min|max)\s*,\s*([XYZ])\s*=\s*(min|max)[.!]?\s*', re.I,
 )
+_POINT = r'\[\s*'+r'\s*,\s*'.join([r'(-?\d+(?:\.\d+)?)']*3)+r'\s*\]'
+_ENDPOINT_REQUEST = re.compile(
+    r'\s*(?:на\s+открытой\s+(?:детали|модели)\s+)?'+_FINISH+
+    r'\s+на\s+(?:ребре|кромке)\s+(?:между|от)\s*'+_POINT+r'\s+(?:и|до)\s*'+_POINT+r'[.!]?\s*', re.I,
+)
+
+
+_AMBIGUOUS_EDGE_FINISH = re.compile(
+    rf'\s*(?:добавь|сделай|сними)\s+фаску\s+(?:с\s+)?радиусом\s+({_NUMBER})'
+    r'\s*(?:мм)?\s*[.!]?\s*', re.I,
+)
+
+
+def edge_finish_clarification(prompt):
+    match = _AMBIGUOUS_EDGE_FINISH.fullmatch(prompt)
+    if match:
+        size = match[1]
+        return (f'Вы имеете в виду скругление R{size} или фаску {size} × 45°? '
+                'Укажите также кромку, которую нужно обработать.')
+
+
+def edge_finish_starter(prompt):
+    text=prompt.strip()
+    if re.match(r'(?:скругли|(?:добавь|сделай)\s+скругление)\b',text,re.I):
+        return 'fillet_edges'
+    if re.match(r'(?:сними|добавь|сделай)\s+фаску\b',text,re.I) and not re.search(r'\bрадиус',text,re.I):
+        return 'chamfer_edges'
 
 
 def parse_edge_finish(prompt):
     match = _REQUEST.fullmatch(prompt)
-    if not match:
-        return None
-    width, radius, axis_a, side_a, axis_b, side_b = match.groups()
-    dims = {'XYZ'.index(axis_a.upper()): side_a.lower(), 'XYZ'.index(axis_b.upper()): side_b.lower()}
-    if len(dims) != 2:
-        raise RuntimeError('Укажите две разные координатные стороны, пересечение которых задаёт одну кромку.')
+    if match:
+        width, radius, axis_a, side_a, axis_b, side_b = match.groups()
+        dims = {'XYZ'.index(axis_a.upper()): side_a.lower(), 'XYZ'.index(axis_b.upper()): side_b.lower()}
+        if len(dims) != 2:
+            raise RuntimeError('Укажите две разные координатные стороны, пересечение которых задаёт одну кромку.')
+    else:
+        ends = _ENDPOINT_REQUEST.fullmatch(prompt)
+        if not ends:
+            return None
+        width,radius,*coordinates = ends.groups()
+        dims = (list(map(float,coordinates[:3])),list(map(float,coordinates[3:])))
+        if not all(map(math.isfinite,(*dims[0],*dims[1]))) or sum(a!=b for a,b in zip(*dims))!=1:
+            raise RuntimeError('Две точки должны задавать одну прямую координатную кромку.')
     size = float((width or radius).replace(',', '.'))
     if not math.isfinite(size) or size < .01:
         raise RuntimeError('Укажите положительный размер фаски или скругления.')
@@ -111,6 +148,17 @@ def finish_edge(spec, pinned, invoke):
     if before.get('valid') is not True or before.get('body_count') != 1:
         raise RuntimeError('Исходный блок не прошёл проверку геометрии.')
     low,high = before['min_mm'],before['max_mm']
+    if isinstance(sides,tuple):
+        first,last = sides
+        sides = {i:side for i in range(3) if _near(first[i],last[i])
+                 for side,point in (('min',low),('max',high)) if _near(first[i],point[i])}
+        direction = [i for i in range(3) if not _near(first[i],last[i])]
+        if len(sides)!=2 or len(direction)!=1:
+            raise RuntimeError('Указанные точки не задают одну наружную кромку открытой детали.')
+        axis=direction[0]
+        if not _vector(sorted((first[axis],last[axis])),[low[axis],high[axis]]):
+            raise RuntimeError('Укажите оба конца наружной кромки открытой детали.')
+        spec = kind,size,sides
     if any(size >= high[i]-low[i]-.01 for i in sides):
         raise RuntimeError('Размер обработки превышает доступное место у кромки.')
     fixed = {i:(high if side == 'max' else low)[i] for i,side in sides.items()}
