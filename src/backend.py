@@ -1236,7 +1236,8 @@ class ApiAgent:
             self.messages.append({'role':'assistant','content':summary})
             self.emit(event('message_completed',item_id=item_id,text=summary))
             return item_id,summary
-        axial_sheet = requested_axial_bushing(prompt) if self.compact_tools and not attachments else None
+        original_prompt = plate_prompt if plate_prompt is not None else prompt
+        axial_sheet = requested_axial_bushing(original_prompt) if self.compact_tools and not attachments else None
         if (axial_sheet and self.settings.get('mcp_mode')=='MCP'
                 and AXIAL_SHEET_TOOLS <= {tool['name'] for tool in self.mcp.tools}):
             summary = issue_axial_bushing_sheet(axial_sheet,lambda:self.mcp.document,
@@ -1249,7 +1250,7 @@ class ApiAgent:
         if (self.compact_tools and self.settings.get('mcp_mode')=='MCP' and not attachments and not images
                 and getattr(self.mcp,'passport_only',False) is not True
                 and getattr(self.mcp,'save_only',False) is not True):
-            drawing_options = requested_model_drawing(prompt)
+            drawing_options = requested_model_drawing(original_prompt)
             if drawing_options is not None and MODEL_SHEET_TOOLS <= {tool['name'] for tool in self.mcp.tools}:
                 summary = issue_model_sheet(
                     drawing_options, lambda:self.mcp.document, self.build_invoker(cancelled,'model_sheet_stepwise'),
@@ -1264,7 +1265,6 @@ class ApiAgent:
         if (self.compact_tools and not attachments and not images
                 and getattr(self.mcp,'passport_only',False) is not True
                 and getattr(self.mcp,'save_only',False) is not True):
-            original_prompt = plate_prompt if plate_prompt is not None else prompt
             diameter = requested_end_diameter(original_prompt)
             bore_edit = requested_bushing_resize(original_prompt) if os.environ.get('TFLEX_RESEARCH_MODE')=='1' else None
             required_drawing = {LAYOUT_TOOL,'tflex_run','tflex_get_context'}
@@ -1567,7 +1567,6 @@ class ApiAgent:
                     prompt, snapshot, set(base_tools), cancelled)
                 if structured_plan:
                     return structured_plan
-            original_prompt = plate_prompt if plate_prompt is not None else prompt
             primitive = starting_primitive(original_prompt)
             through_bore = centered_through_bore_spec(original_prompt)
             bore = ((through_bore or centered_blind_bore_spec(original_prompt)) if confirmed_context and not primitive

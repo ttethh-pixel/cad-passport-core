@@ -2,11 +2,12 @@ from copy import deepcopy
 import threading
 from types import SimpleNamespace
 from unittest import TestCase
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 from app import App
+from backend import ApiAgent
 from drawing_layout_review import (AXIAL_SHEET_PLAN, LAYOUT_TOOL, assess_layout, describe_layout,
-                                   issue_axial_bushing_sheet, issue_model_sheet, requested_axial_bushing,
+                                   AXIAL_SHEET_TOOLS, MODEL_SHEET_TOOLS, issue_axial_bushing_sheet, issue_model_sheet, requested_axial_bushing,
                                    requested_model_drawing)
 from progress import Task, event
 
@@ -125,3 +126,22 @@ class DrawingLayoutReviewTests(TestCase):
         calls=[call.args[1] for call in transport.call.call_args_list]
         self.assertEqual([call['name'] for call in calls],['tflex_codemode_drawing',LAYOUT_TOOL])
         self.assertFalse(calls[1]['arguments']['include_rendered_annotations'])
+
+    def test_native_sheet_router_uses_user_command_despite_app_context(self):
+        for command, tools, route in (
+            ('Сделай чертёж по открытой модели.', MODEL_SHEET_TOOLS, 'issue_model_sheet'),
+            ('Выпусти А3 с видом с торца и осевым разрезом открытой втулки Ø40/Ø20 × 30 мм.',
+             AXIAL_SHEET_TOOLS, 'issue_axial_bushing_sheet'),
+        ):
+            with self.subTest(route=route):
+                mcp = Mock(tools=[{'name':name} for name in tools],document=DOCUMENT,
+                           application_id='fixture',mode_instructions='')
+                agent = ApiAgent({'url':'https://example.com/v1','model':'Shokin','mcp_mode':'MCP'},
+                                 Mock(),Mock(),mcp=mcp)
+                agent.request_completion = Mock()
+                enriched = command+'\n'+App.open_target_prompt(DOCUMENT)
+                with patch('backend.'+route,return_value='Лист готов.') as native:
+                    _, result = agent.run(enriched,[],threading.Event(),plate_prompt=command,require_execution=True)
+                self.assertEqual(result,'Лист готов.')
+                native.assert_called_once()
+                agent.request_completion.assert_not_called()
