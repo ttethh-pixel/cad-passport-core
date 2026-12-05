@@ -1037,6 +1037,40 @@ class CompactToolsTests(unittest.TestCase):
                     self.assertIn('Состояние по журналу MCP',user_entry['content'][0]['text'])
                 mcp.call.assert_called_once_with('tools/call',{'name':name,'arguments':{'operation_id':operation_id}})
 
+    def test_resume_reconciles_only_the_exact_previous_native_write(self):
+        operation_id = 'c683389a-0784-4fb1-a43a-f66cd94d7ff3'
+        original = {'id':'create_block','args':{'x_mm':20},'document_id':'fixture',
+                    'expected_revision':1,'operation_id':operation_id}
+        after = {'document_id':'fixture','revision':6}
+        names = ['tflex_operation_status','tflex_operation_reconcile']
+        tools = [{'name':name,'inputSchema':{'type':'object'},'annotations':{'readOnlyHint':True}}
+                 for name in names]
+        for matches in (True,False):
+            with self.subTest(matches=matches):
+                mcp = Mock(tools=tools,application_id='fixture',mode_instructions='')
+                mcp.call.side_effect = [
+                    {'structuredContent':{'status':'succeeded','operation_id':operation_id,'reconcile_required':True}},
+                    {'structuredContent':{'status':'succeeded','request_matches':matches,'mutation_unblocked':True,
+                        'context':{'document':after},'operation':{'status':'succeeded','operation_id':operation_id,
+                            'id':'create_block','document_after':after}}},
+                ]
+                agent = ApiAgent({'url':'https://example.com/v1','model':'Shokin'},Mock(),Mock(),mcp=mcp)
+                agent.remember_mutation('tflex_run',original)
+                agent.needs_resume_context = True
+                agent.request_completion = Mock(return_value=('response',{'role':'assistant','content':'Готово.'}))
+                if matches:
+                    agent.run('Продолжай',[],threading.Event())
+                    agent.request_completion.assert_called_once()
+                else:
+                    with self.assertRaisesRegex(RuntimeError,operation_id):
+                        agent.run('Продолжай',[],threading.Event())
+                    agent.request_completion.assert_not_called()
+                calls = [call.args[1] for call in mcp.call.call_args_list]
+                self.assertEqual([item['name'] for item in calls],names)
+                self.assertEqual(calls[-1]['arguments']['expected_request'],{
+                    key:value for key,value in original.items() if key!='operation_id'
+                })
+
     def test_qwen_must_use_a_real_uuid_for_operation_status(self):
         name = 'tflex_operation_status'
         schema = {'type':'object','required':['operation_id'],

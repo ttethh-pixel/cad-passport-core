@@ -12,6 +12,7 @@ import threading
 import time
 import urllib.request
 import urllib.error
+from copy import deepcopy
 from pathlib import Path
 
 from bound_mcp import CODEMODE_GUIDANCE, MCP_FALLBACK_GUIDANCE, codemode_fallback_reason, codemode_reported_no_recipe
@@ -431,6 +432,7 @@ class ApiAgent:
         self.owns_mcp = mcp is None
         self.needs_resume_context = False
         self.last_mutation_uuid = None
+        self.last_native_request = None
         target=('\nЦелевой T-FLEX process_id='+settings['tflex_pid']+
             '. Этот экземпляр закреплён программой.') if settings.get('tflex_pid') else ''
         self.compact_tools = use_compact_api_profile(settings)
@@ -578,6 +580,11 @@ class ApiAgent:
         return (name == 'tflex_run' and not str(args.get('id', '')).startswith('recipe:')
                 and not args.get('passport_source') and not args.get('resume_from'))
 
+    def remember_mutation(self, name, args):
+        self.last_mutation_uuid = args['operation_id']
+        self.last_native_request = (deepcopy(args) if self.is_plain_native_write(name,args)
+                                    and self.has_revision_bound_request(args) else None)
+
     def call_chat_tool(self, name, args, cancelled):
         recipe = (name in ('tflex_run', 'tflex_codemode_execute')
                   and str(args.get('id', '')).startswith('recipe:'))
@@ -619,7 +626,7 @@ class ApiAgent:
             original_error = None
             try:
                 if mutation and args.get('operation_id'):
-                    self.last_mutation_uuid = args['operation_id']
+                    self.remember_mutation(name,args)
                 result = self.mcp.call('tools/call',{'name':name,'arguments':args})
             except Exception as error:
                 original_error = error
@@ -1117,7 +1124,7 @@ class ApiAgent:
             raise RuntimeError('Правка применена, но итоговый лист не подтверждён. Проверьте UUID '+identifier+'.')
 
 
-    def read_previous_operation(self, cancelled):
+    def read_previous_operation(self, cancelled, *, recover=False):
         from progress import event, tool_failure
         from recovery import recovery
 
@@ -1139,14 +1146,21 @@ class ApiAgent:
             status = row.get('status')
             if cancelled.is_set():
                 raise RuntimeError('Задание остановлено во время чтения статуса операции.')
-            if status == 'not_found':
-                read_ok = True
-                return status, f'В журнале текущего T-FLEX нет записи для операции {identifier}.'
-            if row.get('operation_id') != identifier:
+            if status!='not_found' and row.get('operation_id')!=identifier:
                 raise RuntimeError(str(tool_failure(result) or 'Мост не подтвердил запись операции в журнале.'))
             read_ok = True
             if row.get('reconcile_required') is True:
                 status = 'outcome_unknown'
+            request = self.last_native_request
+            if (recover and status in ('not_found','running','outcome_unknown') and request
+                    and request['operation_id']==identifier
+                    and any(tool['name']=='tflex_operation_reconcile' for tool in self.mcp.tools)):
+                invoke = self.build_invoker(cancelled,'resume_native_reconcile')
+                recovered = self.recover_build_step(invoke,request,cancelled,match_request=True)
+                if recovered:
+                    status = 'succeeded'
+            if status == 'not_found':
+                return status, f'В журнале текущего T-FLEX нет записи для операции {identifier}.'
             if status == 'succeeded':
                 return status, f'T-FLEX подтвердил выполнение операции {identifier}.'
             _, reason, action = recovery(row.get('error'),status=status,operation_id=identifier)
@@ -1201,7 +1215,7 @@ class ApiAgent:
             request_text += ('\nПредыдущий ход прерван. Если задача продолжает его, начни с текущего '
                              'документа и сохранённого паспорта. Используй подтверждённые результаты и актуальную ревизию.')
             if previous_uuid and any(tool['name']=='tflex_operation_status' for tool in self.mcp.tools):
-                status, summary = self.read_previous_operation(cancelled)
+                status, summary = self.read_previous_operation(cancelled,recover=True)
                 if status in (None, 'running', 'outcome_unknown', 'not_found'):
                     raise BuildStepOutcomeUnknown(summary)
                 request_text += '\nСостояние по журналу MCP: '+summary
@@ -1979,7 +1993,7 @@ class ApiAgent:
                             args = dict(args, image_path=str(image))
                         cad_write_sent |= name in cad_writes
                         if name in cad_writes and args.get('operation_id'):
-                            self.last_mutation_uuid = args['operation_id']
+                            self.remember_mutation(name,args)
                         try:
                             result = self.call_chat_tool(name, args, cancelled)
                         except Exception:
