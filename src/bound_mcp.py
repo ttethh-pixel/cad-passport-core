@@ -84,12 +84,15 @@ def recover_native_write(invoke, command, cancelled, *, match_request=False):
             continue
         current = (state.get('context') or {}).get('document') or {}
         after = row.get('document_after') or (row.get('context') or {}).get('document') or {}
+        revision=after.get('revision')
+        expected=command['expected_revision']
+        advanced=type(revision) is int and (revision>expected or
+            (revision==expected and command['id']=='save_document' and match_request))
         if (row.get('status') == 'succeeded' and row.get('operation_id') == operation_id
                 and (not match_request or state.get('request_matches') is True)
                 and row.get('id') == command['id'] and state.get('mutation_unblocked') is not False
                 and current.get('document_id') == after.get('document_id') == command['document_id']
-                and type(after.get('revision')) is int
-                and current.get('revision') == after['revision'] > command['expected_revision']):
+                and advanced and current.get('revision')==revision):
             # Registered plans can instead prove the exact command in tflex_next_build_step.
             return row
         return
@@ -301,6 +304,28 @@ class BoundMcp:
                           'original_status':data['status']}
             return {'structuredContent':confirmation,'content':[{'type':'text','text':
                     json.dumps(confirmation,ensure_ascii=False)}]}
+
+    def save_checked_grb(self,target,document,cancelled,*,journal=None):
+        command={'id':'save_document','args':{'path':str(target)},'document_id':document['document_id'],
+                 'expected_revision':document['revision'],'operation_id':str(uuid.uuid4())}
+        if cancelled.is_set():
+            raise RuntimeError('Сохранение остановлено до передачи команды в CAD.')
+        try:
+            result=self.call('tools/call',{'name':'tflex_run','arguments':command},journal=journal)
+        except (Empty,TimeoutError,ConnectionResetError,BrokenPipeError):
+            result={'structuredContent':{'status':'outcome_unknown'}}
+        if payload(result).get('status') in ('running','outcome_unknown'):
+            def reconcile(tool,arguments):
+                return checked(self.call('tools/call',{'name':tool,'arguments':arguments},journal=journal))
+            receipt=recover_native_write(reconcile,command,cancelled,match_request=True)
+            if not receipt:
+                raise RuntimeError('Исход сохранения не подтверждён. UUID '+command['operation_id']+'.')
+            if journal:
+                journal.record('model_save_recovered',operation_id=command['operation_id'],path=str(target))
+        else:
+            checked(result)
+        if not target.is_file() or target.stat().st_size==0:
+            raise RuntimeError('Получена квитанция сохранения, но файл GRB недоступен.')
 
     def feature_report_problems(self,drawing_ids):
         document=self.document or {}

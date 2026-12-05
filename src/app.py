@@ -826,12 +826,11 @@ class App(tk.Tk):
         if self.closing or self.busy:return
         task.save_offer=None
         task.save_notice='Сохраняю модель…'
+        self.cancelled.clear()
         def work():
             try:
                 mcp.check_current_passport_revisions(doc.get('passport_revisions') or {})
-                checked(mcp.call('tools/call',{'name':'tflex_run','arguments':{
-                    'id':'save_document','args':{'path':str(target)},'document_id':doc['document_id'],
-                    'expected_revision':doc['revision'],'operation_id':str(uuid.uuid4())}},journal=journal))
+                mcp.save_checked_grb(target,doc,self.cancelled,journal=journal)
             except Exception as exc:
                 notice='T-FLEX не подтвердил сохранение. Проверьте файл и журнал изменений. '+str(exc)
                 self.events.put(('model_save_result',task_id,notice,False))

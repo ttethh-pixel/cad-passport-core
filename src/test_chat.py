@@ -416,15 +416,48 @@ class Tests(unittest.TestCase):
         task=SimpleNamespace(save_offer=snapshot,save_notice=None)
         bridge=Mock(document={'document_id':'doc1','revision':7})
         bridge.check_current_passport_revisions.side_effect=RuntimeError('Паспорт изменился после проверки.')
-        fake=SimpleNamespace(tasks={'task':task},task_journals={},busy=False,closing=False,
+        from threading import Event
+        fake=SimpleNamespace(tasks={'task':task},task_journals={},busy=False,closing=False,cancelled=Event(),
                              mcp=bridge,events=Mock(),same_document_revision=App.same_document_revision,
                              background=lambda work,_label:work())
         with tempfile.TemporaryDirectory() as folder, patch('app.filedialog.asksaveasfilename',
                 return_value=str(Path(folder)/'tested.grb')):
             App.resolve_save_offer(fake,'task',True)
         bridge.check_current_passport_revisions.assert_called_once_with({'passport':2})
-        bridge.call.assert_not_called()
+        bridge.save_checked_grb.assert_not_called()
         self.assertIn('Паспорт изменился',fake.events.put.call_args.args[0][2])
+
+    def test_lost_grb_save_requires_the_exact_journal_request_even_when_the_file_exists(self):
+        from threading import Event
+        from unittest.mock import Mock
+        document={'document_id':'doc1','revision':7}
+        for matches in (True,False):
+            with self.subTest(matches=matches), tempfile.TemporaryDirectory() as folder:
+                target=Path(folder)/'tested.grb'
+                target.write_bytes(b'fixture')
+                bridge=Mock()
+                calls=[]
+                def transport(_method,params,**_kwargs):
+                    calls.append(params)
+                    if params['name']=='tflex_run':
+                        raise TimeoutError('lost save response')
+                    request=calls[0]['arguments']
+                    self.assertEqual(params['arguments']['operation_id'],request['operation_id'])
+                    self.assertEqual(params['arguments']['expected_request'],{
+                        key:value for key,value in request.items() if key!='operation_id'
+                    })
+                    return {'structuredContent':{
+                        'status':'succeeded','request_matches':matches,'context':{'document':document},
+                        'operation':{'id':'save_document','status':'succeeded',
+                                     'operation_id':request['operation_id'],'document_after':document},
+                    }}
+                bridge.call.side_effect=transport
+                if matches:
+                    BoundMcp.save_checked_grb(bridge,target,document,Event())
+                else:
+                    with self.assertRaisesRegex(RuntimeError,'Исход сохранения не подтверждён'):
+                        BoundMcp.save_checked_grb(bridge,target,document,Event())
+                self.assertEqual([call['name'] for call in calls],['tflex_run','tflex_operation_reconcile'])
 
     def test_passport_save_waits_for_current_feature_report(self):
         class PassportMcp(FakeMcp):
