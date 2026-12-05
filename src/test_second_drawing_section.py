@@ -1,6 +1,7 @@
 import unittest
+from unittest.mock import Mock
 
-from second_drawing_section import _perpendicular, find_section_position, requests_second_section
+from second_drawing_section import _perpendicular, add_second_section, find_section_position, requests_second_section
 
 
 class SecondDrawingSectionTests(unittest.TestCase):
@@ -28,3 +29,10 @@ class SecondDrawingSectionTests(unittest.TestCase):
         first = {'points_mm':[[280,120],[280,190]]}
         self.assertTrue(_perpendicular(first, {'points_mm':[[240,155],[320,155]]}))
         self.assertFalse(_perpendicular(first, {'points_mm':[[240,155],[320,163]]}))
+
+    def test_missing_native_volume_prevents_section_write(self):
+        document = {'document_id':'sheet','revision':4}
+        invoke = Mock(return_value={'document':document,'native_mass_properties':False})
+        with self.assertRaisesRegex(RuntimeError,'точный обмер объёма'):
+            add_second_section(lambda:document,invoke)
+        invoke.assert_called_once_with('tflex_get_context',{})

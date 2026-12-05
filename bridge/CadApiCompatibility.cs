@@ -53,8 +53,12 @@ namespace TflexCodexBridge {
     static readonly MethodInfo SetArrowNode = ArrowNodeType == null ? null :
       typeof(Dimension).GetMethod("SetArrowNodeAttachObject", new[] { ArrowNodeType, typeof(Node) });
 
+    internal static bool HasDiameterArrowAttachment {
+      get { return SetArrowNode != null; }
+    }
+
     internal static void RequireDiameterArrowAttachment() {
-      if (SetArrowNode == null) throw new NotSupportedException("CAD_API_DIAMETER_ARROW_ATTACHMENT_UNAVAILABLE");
+      if (!HasDiameterArrowAttachment) throw new NotSupportedException("CAD_API_DIAMETER_ARROW_ATTACHMENT_UNAVAILABLE");
     }
 
     internal static void AttachDiameterArrow(CircularDimension dimension, FreeNode node) {

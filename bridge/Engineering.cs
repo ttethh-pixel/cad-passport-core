@@ -350,6 +350,7 @@ namespace TflexCodexBridge {
         "api_version",typeof(Document).Assembly.GetName().Version.ToString(),
         "api3d_version",typeof(Operation).Assembly.GetName().Version.ToString(),
         "native_mass_properties",CadApiCompatibility.HasMassProperties,
+        "native_diameter_arrow_attachment",CadApiCompatibility.HasDiameterArrowAttachment,
         "mass_properties_required_operations",MassPropertyOperations,
         "diagnostic_events_enabled",Environment.GetEnvironmentVariable("TFLEX_DIAGNOSTIC_EVENTS")=="1");
     }
@@ -381,6 +382,7 @@ namespace TflexCodexBridge {
       var d=Require();var ops=Document3D.GetOperations(d);var profiles=Document3D.GetProfiles(d);
       return D("status","succeeded","instance_id",Instance,"document",DocInfo(d),
         "native_mass_properties",CadApiCompatibility.HasMassProperties,
+        "native_diameter_arrow_attachment",CadApiCompatibility.HasDiameterArrowAttachment,
         "operations",ops.Select(ContextOperationInfo).ToArray(),
         "profiles",profiles.Select(p=>ObjectInfo(p,"profile")).ToArray(),
         "sketches",profiles.OfType<SketchProfile>().Select(p=>ObjectInfo(p,"sketch")).ToArray(),
@@ -940,7 +942,7 @@ namespace TflexCodexBridge {
       "test_resize_pocket_depth","test_resize_tower_slot","test_move_plate_bore","test_edit_linear_bore_array",
       "test_edit_parametric_plate_width",
       "test_regenerate_plate_for_bore_move","drill_side_blind_bore","scale_drawing_view",
-      "adjust_drawing_outer_diameter","reflow_scaled_drawing"
+      "adjust_drawing_outer_diameter","reflow_scaled_drawing","test_add_perpendicular_drawing_section"
     }).ToArray();
 
     static void ValidateMassPropertyRequirements(string operation,Dictionary<string,object> expected) {

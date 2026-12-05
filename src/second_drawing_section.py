@@ -7,7 +7,7 @@ from uuid import uuid4
 from drawing_diameter import dimensions_by_id, pinned_layout
 from drawing_layout_review import LAYOUT_TOOL
 
-TOOLS = {LAYOUT_TOOL, 'tflex_run'}
+TOOLS = {LAYOUT_TOOL, 'tflex_get_context', 'tflex_run'}
 _REQUEST = re.compile(
     r'\s*добавь\s+второй\s+осевой\s+разрез\s+(?:через\s+плоскость\s+)?под\s+90\s*°\s+к\s+исходн(?:ому|ой)'
     r'\s*,?\s+и\s+сохрани\s+исходный\s+разрез\s+и\s+размеры[.!]?\s*', re.I,
@@ -85,6 +85,11 @@ def add_second_section(document, invoke):
     pinned = document()
     if not pinned:
         raise RuntimeError('Выберите открытый тестовый лист втулки с исходным разрезом А–А.')
+    snapshot = invoke('tflex_get_context', {})
+    if snapshot.get('document')!=pinned or document()!=pinned:
+        raise RuntimeError('Документ или ревизия изменились. Перечитайте лист перед добавлением разреза.')
+    if snapshot.get('native_mass_properties') is False:
+        raise RuntimeError('Для второго разреза этой втулки нужен точный обмер объёма. Он недоступен в этой версии API T-FLEX.')
     before = pinned_layout(pinned,document,invoke)
     marks = before.get('section_marks') or []
     views = before['views']

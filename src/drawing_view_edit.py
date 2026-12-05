@@ -7,7 +7,7 @@ from uuid import uuid4
 from drawing_diameter import dimensions_by_id, pinned_layout
 from drawing_layout_review import LAYOUT_TOOL
 
-TOOLS = {LAYOUT_TOOL, 'tflex_run'}
+TOOLS = {LAYOUT_TOOL, 'tflex_get_context', 'tflex_run'}
 _NUMBER = r'[+−-]?\d+(?:[.,]\d+)?'
 _REQUEST = re.compile(
     rf'\s*(?:смести|перенеси)\s+торцевой\s+вид\s+на\s*\[\s*({_NUMBER})\s*[,;]\s*({_NUMBER})\s*\]'
@@ -61,6 +61,12 @@ def edit_drawing_views(delta, document, invoke):
     pinned = document()
     if not pinned:
         raise RuntimeError('Выберите открытый тестовый лист втулки.')
+    snapshot = invoke('tflex_get_context', {})
+    if snapshot.get('document')!=pinned or document()!=pinned:
+        raise RuntimeError('Документ или ревизия изменились. Перечитайте лист перед переносом вида.')
+    if snapshot.get('native_mass_properties') is False or snapshot.get('native_diameter_arrow_attachment') is False:
+        raise RuntimeError('Правка остановлена до переноса вида. Нужны точный обмер объёма и привязка '
+                           'положения диаметрального размера, доступные на проверенном T-FLEX 17.1.33.')
     before = pinned_layout(pinned,document,invoke)
     end,section,outer,dimensions = _target(before)
     view_id = end['object_id']
