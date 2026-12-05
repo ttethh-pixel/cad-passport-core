@@ -32,9 +32,32 @@ export function unclassifiedRegions(sheet, boxes) {
   return regions.sort((a,b)=>b.ink_samples-a.ink_samples);
 }
 
-export function auditPassport(sheet, {candidate_ids, features, ignored_ids, passport, allow_assumptions}) {
+const standaloneDimension = /^\s*[Ø⌀ФΦR]?\s*([+\-−]?\d+(?:[.,]\d+)?)\s*(?:mm|мм|°)?\s*$/iu;
+
+function ocrValueIssues(features, candidates) {
+  const byId=new Map(candidates.map(candidate=>[candidate.id,candidate]));
+  const issues=[];
+  for (const feature of features) for (const [parameter,entry] of Object.entries(feature.parameters)) {
+    if (entry?.status!=='confirmed'||!Number.isFinite(entry.value)||entry.candidate_ids?.length!==1) continue;
+    const candidate=byId.get(entry.candidate_ids[0]);
+    const value=standaloneDimension.exec(candidate?.text??'');
+    if (!value) continue;
+    const recognized=Number(value[1].replace('−','-').replace(',','.'));
+    if (Math.abs(recognized-entry.value)<=1e-9*Math.max(1,Math.abs(recognized))) continue;
+    issues.push({code:'OCR_VALUE_MISMATCH',feature_id:feature.id,parameter,candidate_id:candidate.id,
+      recognized,observed_value:entry.value,box:candidate.box});
+  }
+  return issues;
+}
+
+export function auditPassport(sheet, {candidate_ids, features, ignored_ids, passport, allow_assumptions}, ocr) {
   if (!passport) throw Error('Provide views, steps and gaps for the passport.');
   const audit = reviewDrawing(candidate_ids,features,ignored_ids,passport,allow_assumptions);
+  const mismatches=ocrValueIssues(features,ocr?.candidates??[]);
+  if (mismatches.length) {
+    audit.issues.push(...mismatches);
+    audit.needs_review=true;
+  }
   const viewBoxes=passport.views.map(view=>view.box);
   const evidence=features.flatMap(feature=>Object.values(feature.parameters).flatMap(value=>value.source_box?[value.source_box]:[]));
   const gaps=passport.gaps.map(gap=>gap.box);
@@ -68,6 +91,11 @@ function planReview(sheet,audit,regions) {
   };
   for (const gap of passport.gaps) add('declared_gap',gap.box,{question:gap.question});
   const unresolved_without_region=[];
+  for (const issue of issues.filter(item=>item.code==='OCR_VALUE_MISMATCH')) {
+    if (issue.box) add('ocr_value_mismatch',issue.box,{candidate_id:issue.candidate_id,feature_id:issue.feature_id,
+      parameter:issue.parameter,recognized:issue.recognized,observed_value:issue.observed_value});
+    else unresolved_without_region.push(issue);
+  }
   for (const issue of issues.filter(item=>item.code==='SOURCE_REQUIREMENT_UNACCOUNTED' || item.code==='SOURCE_REQUIREMENT_VALUE_MISMATCH')) {
     if (issue.box) add('source_requirement',issue.box,{requirement_id:issue.id,feature_id:issue.feature_id});
     else unresolved_without_region.push({requirement_id:issue.id,feature_id:issue.feature_id});
@@ -163,11 +191,12 @@ export class DrawingPassports {
             return [...feature.required,...Object.keys(feature.parameters)].some(key=>!keys.has(key));
           })) throw Error('Preserve previously recorded views, features, parameters and source requirements.');
     }
-    const audit=auditPassport(sheet,body);
+    const sourceOcr=previous?.ocr??ocr;
+    const audit=auditPassport(sheet,body,sourceOcr);
     if (revision===1) await writeFile(path.join(directory,'sheet.json'),JSON.stringify(sheet),{flag:'wx'});
     const record={schema_version:1,drawing_id:id,revision,created_at:new Date().toISOString(),
       source:{name:sheet.name,width:sheet.width,height:sheet.height},body,audit,
-      ocr:previous?.ocr??ocr};
+      ocr:sourceOcr};
     const pending=path.join(directory,`pending-${randomUUID()}.json`);
     try {
       await writeFile(pending,JSON.stringify(record,null,2),{flag:'wx'});

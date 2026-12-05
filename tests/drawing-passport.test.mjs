@@ -72,6 +72,34 @@ test('an independent bore entry targets the omitted hole inside an already revie
   assert.throws(()=>audit([plate,hole]),/outside the source drawing/);
 });
 
+test('a confirmed number cannot contradict the exact OCR label used as evidence',()=>{
+  const view={id:'top',kind:'view',reviewed:true,box:[0,0,120,120]};
+  const step={id:'cut',operation:'hole',feature_ids:['hole'],check:'diameter'};
+  const box=[40,22,14,9];
+  const measure={status:'confirmed',value:40,candidate_ids:['d1']};
+  const feature={id:'hole',view_ids:['top'],required:['diameter'],parameters:{diameter:measure}};
+  const request={...body,candidate_ids:['d1'],features:[feature],
+    passport:{views:[view],steps:[step],gaps:[]}};
+  const candidate={id:'d1',text:'Ø6,0 мм',box};
+  const audit=(text=candidate.text)=>auditPassport(sheet,request,{candidates:[{...candidate,text}]});
+  const mismatch=audit();
+  assert.equal(mismatch.needs_review,true);
+  assert.deepEqual(mismatch.issues,[{code:'OCR_VALUE_MISMATCH',feature_id:'hole',parameter:'diameter',
+    candidate_id:'d1',recognized:6,observed_value:40,box}]);
+  assert.equal(mismatch.automatic_review.targets[0].reasons[0].reason,'ocr_value_mismatch');
+  measure.value=6;
+  assert.equal(audit().needs_review,false);
+  measure.value=40;
+  assert.equal(audit('4 x Ø6').issues.length,0);
+  measure.status='derived';
+  measure.note='Расчёт по исходным размерам';
+  assert.equal(audit().issues.length,0);
+  measure.status='confirmed';
+  measure.source_box=box;
+  delete measure.candidate_ids;
+  assert.equal(audit().issues.length,0);
+});
+
 test('publishes one concurrent revision and retains history across store instances',async()=>{
   const root=await mkdtemp(path.join(os.tmpdir(),'tflex-passport-test-'));
   const id='00000000-0000-4000-8000-000000000000';
