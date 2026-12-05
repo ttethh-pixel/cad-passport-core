@@ -39,6 +39,7 @@ from linear_bore_edit import TOOLS as LINEAR_BORE_TOOLS, edit_linear_bore_array,
 from cylinder_height_edit import TOOLS as CYLINDER_HEIGHT_TOOLS, change_cylinder_height, parse_cylinder_height
 from edge_finish import TOOLS as EDGE_FINISH_TOOLS, finish_edge, parse_edge_finish
 from second_drawing_section import TOOLS as SECOND_SECTION_TOOLS, add_second_section, requests_second_section
+from drawing_view_edit import TOOLS as DRAWING_VIEW_EDIT_TOOLS, edit_drawing_views, parse_view_edit
 from structured_build_plan import (TOOLS as STRUCTURED_PLAN_TOOLS, explicit_parameters,
                                    plan_schema, plan_steps, planned_operations)
 from plate_edit import edit_plate_pocket_and_bore
@@ -1048,6 +1049,14 @@ class ApiAgent:
             if edited:
                 return edited
             if os.environ.get('TFLEX_RESEARCH_MODE') == '1':
+                view_edit = parse_view_edit(original_prompt)
+                if view_edit and DRAWING_VIEW_EDIT_TOOLS <= {tool['name'] for tool in self.mcp.tools}:
+                    summary = edit_drawing_views(view_edit, lambda:self.mcp.document,
+                                                 self.build_invoker(cancelled, 'drawing_view_edit'))
+                    item_id = 'native-'+str(uuid4())
+                    self.messages.append({'role':'assistant','content':summary})
+                    self.emit(event('message_completed',item_id=item_id,text=summary))
+                    return item_id,summary
                 if requests_second_section(original_prompt) and SECOND_SECTION_TOOLS <= {tool['name'] for tool in self.mcp.tools}:
                     summary = add_second_section(lambda:self.mcp.document,
                                                  self.build_invoker(cancelled, 'second_drawing_section'))
