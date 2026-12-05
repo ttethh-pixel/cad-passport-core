@@ -300,6 +300,22 @@ class FakeMcp:
     def close(self):self.closed=True
 class Tests(unittest.TestCase):
 
+    def test_task_renders_measured_only_native_change_with_its_revision(self):
+        from bound_mcp import native_geometry_outcome
+
+        receipt={'id':'create_block','status':'succeeded','operation_id':'op',
+                 'context':{'document':{'document_id':'part','revision':7}},
+                 'result_evidence':{'verified':True},
+                 'measurements':{'model':{'before':{'valid':True,'size_mm':[40,30,8]},
+                                           'after':{'valid':True,'size_mm':[40,30,12]}}}}
+        outcome=native_geometry_outcome(receipt)
+        self.assertEqual((outcome['operation_id'],outcome['revision']),('op',7))
+        self.assertIsNone(native_geometry_outcome({**receipt,'status':'outcome_unknown'}))
+        self.assertIsNone(native_geometry_outcome({**receipt,'id':'save_document'}))
+        task=Task('Build')
+        task.accept(outcome)
+        self.assertIn('40 × 30 × 8 → 40 × 30 × 12',task.render())
+
     def test_auto_cad_restores_packages_only_after_a_confirmed_native_write(self):
         from unittest.mock import Mock
         from bound_mcp import CODEMODE_EXECUTE

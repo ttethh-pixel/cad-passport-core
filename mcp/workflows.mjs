@@ -4,6 +4,7 @@ import {createHash} from 'node:crypto';
 import path from 'node:path';
 import {listCandidates,saveCandidate} from './recipes.mjs';
 import {describeOperation,validateOperation,validateValue} from './catalog.mjs';
+import {stepOutputBinding} from './operation-output.mjs';
 
 const hash=bytes=>createHash('sha256').update(bytes).digest('hex');
 const MAX_REVIEWED_STEPS=32;
@@ -28,7 +29,13 @@ function parseWorkflow(code,allowSelectors=false,maxSteps=allowSelectors?MAX_BUI
     const scan=(value,depth=0)=>{
       if(depth>20)throw new Error('Workflow argument nesting exceeds limit');
       if(value&&typeof value==='object'){
-        if('$step' in value){if(Object.keys(value).length!==1||typeof value.$step!=='string'||!keys.has(value.$step))throw new Error('Workflow step reference must point to an earlier step');return;}
+        if('$step' in value){
+          const fields=Object.keys(value);
+          if(fields.some(key=>key!=='$step'&&(key!=='path'||!allowSelectors||typeof value.path!=='string'))||
+             typeof value.$step!=='string'||!keys.has(value.$step))
+            throw new Error('Workflow step reference must point to an earlier step');
+          return;
+        }
         if('$param' in value){if(Object.keys(value).length!==1||typeof value.$param!=='string'||!value.$param)throw new Error('Invalid workflow parameter placeholder');return;}
         if(allowSelectors&&'$select' in value){if(Object.keys(value).length!==1)throw Error('Invalid topology selector');scan(value.$select,depth+1);return;}
         if(Object.keys(value).some(k=>k.startsWith('$')))throw new Error('Unsupported workflow placeholder');
@@ -129,7 +136,7 @@ function compileWorkflow(described,args,resolveSelector){
     if(Array.isArray(value))return value.map(substitute);
     if(value&&typeof value==='object'){
       if('$param' in value){if(!Object.hasOwn(parameters,value.$param))throw new Error('Workflow parameter not supplied: '+value.$param);return structuredClone(parameters[value.$param]);}
-      if('$step' in value)return {$step:value.$step};
+      if('$step' in value)return {$step:value.$step,...(value.path!==undefined&&{path:value.path})};
       return Object.fromEntries(Object.entries(value).map(([k,v])=>[k,substitute(v)]));
     }
     return value;
@@ -137,21 +144,33 @@ function compileWorkflow(described,args,resolveSelector){
   const steps=described.steps.map(step=>({...step,args:substitute(step.args)}));
   // Preflight literal arguments and generated-reference kinds before the caller executes any step.
   const outputs=new Map();
-  const simulated=value=>{
-    if(Array.isArray(value))return value.map(simulated);
+  const simulated=(value,schema,argument)=>{
+    if(Array.isArray(value))return value.map((item,index)=>simulated(item,schema?.items,argument+'/'+index));
     if(value&&typeof value==='object'){
-      if('$step' in value){const ref=outputs.get(value.$step);if(!ref)throw new Error('Referenced workflow step does not create an object');return structuredClone(ref);}
-      if('$select' in value&&resolveSelector)return resolveSelector(simulated(value.$select));
-      return Object.fromEntries(Object.entries(value).map(([k,v])=>[k,simulated(v)]));
+      if('$step' in value){
+        const output=outputs.get(value.$step);
+        if(!output)throw new Error('Referenced workflow step does not create an object');
+        const binding=stepOutputBinding(output.kind,value.path);
+        if(binding.kind==='reference')
+          return {document_id:'preflight-document',revision:0,kind:binding.refKind,id:output.id};
+        const scalar=binding.index!==null;
+        const target=scalar?schema:schema?.items;
+        if(schema?.type!==(scalar?'number':'array')||target?.type!=='number'||target.enum)
+          throw Error('BUILD_PLAN_OUTPUT_TYPE_MISMATCH: '+argument+' <- '+value.$step+value.path);
+        const sample=target.minimum??(target.exclusiveMinimum===undefined?1:target.exclusiveMinimum+1);
+        const sampleValue=Math.min(sample,target.maximum??sample);
+        return scalar?sampleValue:[sampleValue,sampleValue,sampleValue];
+      }
+      if('$select' in value&&resolveSelector)return resolveSelector(simulated(value.$select,undefined,argument+'/$select'));
+      return Object.fromEntries(Object.entries(value).map(([key,item])=>
+        [key,simulated(item,schema?.properties?.[key],argument+'/'+key)]));
     }
     return value;
   };
   for(const step of steps){
-    validateOperation(step.id,simulated(step.args));
-    const resultKind=describeOperation(step.id).result_kind;
-    if(resultKind==='document')continue;
-    const kind={profile:'profile',node:'node',plane:'plane',lcs:'lcs',curve:'path'}[resultKind]||'operation';
-    outputs.set(step.key,{document_id:'preflight-document',revision:0,kind,id:outputs.size+1});
+    const operation=describeOperation(step.id);
+    validateOperation(step.id,simulated(step.args,operation.inputSchema,step.key));
+    if(operation.result_kind!=='document')outputs.set(step.key,{kind:operation.result_kind||'operation',id:outputs.size+1});
   }
   return {...described,parameters,steps};
 }

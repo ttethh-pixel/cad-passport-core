@@ -1,5 +1,6 @@
 """One pinned MCP transport, shared by API and Codex turns. No lock-file bypass."""
 import copy
+import math
 import re
 import ctypes
 import json
@@ -30,6 +31,33 @@ def passport_step_write_error(plan,name,args):
         return ('Вызов не выполнен. Передай текущий шаг плана как tflex_run с новым UUID: '
                 +json.dumps(current,ensure_ascii=False,separators=(',',':')))
     return 'Строительные шаги уже подтверждены. Проверь геометрию по паспорту перед сохранением.'
+
+
+def native_geometry_outcome(receipt):
+    operation=receipt.get('id')
+    if not isinstance(operation,str) or not operation or operation.startswith(
+            ('save_','export_','open_','close_','activate_','recipe:')) or operation=='create_document':
+        return None
+    document=(receipt.get('context') or {}).get('document') or {}
+    measurements=(receipt.get('measurements') or {}).get('model') or {}
+    evidence=receipt.get('result_evidence') or {}
+    if receipt.get('status')!='succeeded' or evidence.get('verified') is not True or type(document.get('revision')) is not int:
+        return None
+
+    def size(measurement):
+        value=(measurement or {}).get('size_mm')
+        return (value if (measurement or {}).get('valid') is True and isinstance(value,list) and
+                len(value)==3 and all(type(item) in (float,int) and math.isfinite(item) for item in value) else None)
+
+    before=size(measurements.get('before'))
+    after=size(measurements.get('after'))
+    if not after or after==before:return None
+    describe=lambda values: ' × '.join(f'{item:g}' for item in values)
+    text=f'Габариты CAD · {describe(after)} мм · ревизия {document["revision"]}'
+    if before:text=f'Габариты CAD · {describe(before)} → {describe(after)} мм · ревизия {document["revision"]}'
+    return dict(type='native_geometry_outcome',text=text,document_id=document.get('document_id'),
+                revision=document['revision'],operation_id=receipt.get('operation_id'),
+                operation=operation,before_mm=before,after_mm=after)
 
 
 def codex_mcp_config():
@@ -192,7 +220,7 @@ CODEMODE_GUIDANCE = (
 
 class BoundMcp:
     """One owned Node MCP process, shared by API and Codex with a guarded proxy."""
-    def __init__(self,settings,log,target=None,factory=None,confirm_document=None,get_journal=None):
+    def __init__(self,settings,log,target=None,factory=None,confirm_document=None,get_journal=None,emit=None):
         from backend import Mcp
         self.pid=int(settings.get('tflex_pid') or 0)
         if not self.pid:raise RuntimeError('Запустите чат из нужного окна T-FLEX: PID не задан.')
@@ -203,6 +231,7 @@ class BoundMcp:
         self.operation_guard=threading.Lock();self.active_operation_id=None
         self.confirm_document=confirm_document
         self.get_journal=get_journal
+        self.emit=emit
         self.passport_only=False
         self.drawing_assumptions_allowed=False
         self.save_only=False
@@ -657,6 +686,9 @@ class BoundMcp:
                                    and (type(known_revision) is not int or revision>=known_revision))
                     if switch or same_document or (not current and name=='tflex_get_context'):
                         self.document=document
+                if name=='tflex_run' and self.task_metrics is not None and getattr(self,'emit',None) and not result.get('isError'):
+                    outcome=native_geometry_outcome(data)
+                    if outcome:self.emit(outcome)
             except (RuntimeError,ValueError,AttributeError):pass
             return result
     def cancel_current(self):

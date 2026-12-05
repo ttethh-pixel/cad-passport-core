@@ -121,7 +121,9 @@ PLAN_SYSTEM = '''Ты работаешь с T-FLEX CAD. Длины в мм. Вы
 фаска chamfer_edges, отверстие hole, выдавливание extrude, вычитание boolean.
 Для других операций ищи по названию действия через tflex_find_operations без group.
 Получив схемы, передай документ, текущую ревизию и steps в tflex_check_build_plan.
-Каждый шаг содержит key, id и args. Ссылка на результат первого шага blank — {"$step":"blank"}.
+Каждый шаг содержит key, id и args. Ссылка на объект шага blank — {"$step":"blank"}.
+Смотри outputSchema операции перед ссылкой на измерение. Пример высоты от ранее созданного тела —
+{"$step":"blank","path":"/measurements/result/after/size_mm/2"}. Индексы 0, 1, 2 означают X, Y, Z.
 Для выбора ребра используй $select с kind="edge", target={"$step":"blank"} и bounds с min_mm, max_mm.
 Проверки geometry передавай в checks вне steps. Если пользователь просит выполнить план,
 вызови tflex_execute_checked_plan с подтверждённым plan_id. Для запроса только плана выведи этапы.

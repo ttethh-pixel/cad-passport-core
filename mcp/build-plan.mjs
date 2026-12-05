@@ -1,5 +1,6 @@
 import {describeOperation,validateOperation,validateValue} from './catalog.mjs';
 import {compileBuildPlan} from './workflows.mjs';
+import {measuredStepOutput,stepOutputBinding} from './operation-output.mjs';
 
 const object = properties=>({type:'object',additionalProperties:false,properties});
 const numeric = {type:'number'};
@@ -39,8 +40,8 @@ function selectorRef(value){
   return {...target,kind,body_index:0,[kind+'_index']:0};
 }
 
-async function resolveBuildArguments(value,{document,topologyOf,currentRef,stepRefs=new Map()}) {
-  const resolve=item=>resolveBuildArguments(item,{document,topologyOf,currentRef,stepRefs});
+async function resolveBuildArguments(value,{document,topologyOf,currentRef,stepRefs=new Map(),stepMeasures=new Map()}) {
+  const resolve=item=>resolveBuildArguments(item,{document,topologyOf,currentRef,stepRefs,stepMeasures});
   if(Array.isArray(value)){
     const items=[];
     for(const item of value)items.push(await resolve(item));
@@ -48,6 +49,12 @@ async function resolveBuildArguments(value,{document,topologyOf,currentRef,stepR
   }
   if(!value||typeof value!=='object')return value;
   if(Object.hasOwn(value,'$step')){
+    const binding=stepOutputBinding('solid',value.path);
+    if(binding.kind==='measured'){
+      const measurement=stepMeasures.get(value.$step)?.[binding.field];
+      if(!measurement)throw Error('BUILD_PLAN_STEP_MEASUREMENT_UNCONFIRMED: '+value.$step+value.path);
+      return binding.index===null?[...measurement]:measurement[binding.index];
+    }
     const ref=stepRefs.get(value.$step);
     if(!ref)throw Error('BUILD_PLAN_STEP_RESULT_MISSING');
     return currentRef(ref);
@@ -201,7 +208,10 @@ export async function nextBuildStep(plan,receipt,{readContext,listTopology,reque
   };
   const context=await verifyContext();
   const stepRefs=new Map(refs);
+  const stepMeasures=new Map(plan.measurements);
   if(receipt.created_ref)stepRefs.set(step.key,receipt.created_ref);
+  const measurement=measuredStepOutput(receipt,document);
+  if(measurement)stepMeasures.set(step.key,measurement);
   const next=steps[completed.length+1];
   const objects=refGroups.flatMap(key=>context[key]||[]).map(value=>value.ref).filter(Boolean);
   const currentRef=ref=>{
@@ -216,7 +226,7 @@ export async function nextBuildStep(plan,receipt,{readContext,listTopology,reque
     if(!cache.has(key))cache.set(key,await listTopology(kind,target));
     return cache.get(key);
   };
-  const resolve=value=>resolveBuildArguments(value,{document,topologyOf,currentRef,stepRefs});
+  const resolve=value=>resolveBuildArguments(value,{document,topologyOf,currentRef,stepRefs,stepMeasures});
   const checked=checks.filter(check=>check.after===step.key);
   for(const check of checked){
     if(check.selector)await resolve({$select:check.selector});
@@ -231,6 +241,7 @@ export async function nextBuildStep(plan,receipt,{readContext,listTopology,reque
   completed.push({key:step.key,operation_id:receipt.operation_id,checks_passed:checked.length,
     ...(receipt.created_ref&&{created_ref:receipt.created_ref})});
   plan.refs=stepRefs;
+  plan.measurements=stepMeasures;
   plan.current=next_call;
   const result={status:'succeeded',completed:[...completed],next_call,
     ...(next_call?{}:{execution_finished:true,verification_pending:checks.length===0})};

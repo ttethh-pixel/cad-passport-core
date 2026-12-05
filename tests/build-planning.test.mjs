@@ -267,3 +267,43 @@ test('passport plan replay requires the exact original receipts and the live CAD
   await assert.rejects(restorePassportBuildPlan(resumed,[receipt],{...deps,...dependencies(changed)}),
     /BUILD_PLAN_DOCUMENT_OR_REVISION_MISMATCH/);
 });
+
+test('checked plans type-check supported result paths before touching CAD',async()=>{
+  const later=(binding,args={})=>({key:'cylinder',id:'create_cylinder',
+    args:{diameter_mm:3,height_mm:binding,...args}});
+  const output='/measurements/result/after/size_mm';
+  for(const [step,error] of [
+    [later({$step:'blank',path:output+'/4'}),/BUILD_PLAN_OUTPUT_PATH_UNAVAILABLE/],
+    [later({$step:'blank',path:'/created_ref/revision'}),/BUILD_PLAN_OUTPUT_PATH_UNAVAILABLE/],
+    [later({$step:'blank',path:output}),/BUILD_PLAN_OUTPUT_TYPE_MISMATCH/],
+    [later(6,{name:{$step:'blank',path:output+'/2'}}),/BUILD_PLAN_OUTPUT_TYPE_MISMATCH/],
+  ]){
+    const deps=dependencies();
+    await assert.rejects(checkBuildPlan(request([blank,step]),deps),error);
+    assert.deepEqual(deps.reads,[]);
+  }
+  const deps=dependencies();
+  const result=await checkBuildPlan(request([blank,later({$step:'blank',path:output+'/2'})]),deps);
+  assert.equal(result.first_call.id,'create_block');
+  assert.equal(result.direct_run_allowed,false);
+});
+
+test('measured binding resolves only from the verified receipt of the source object',async()=>{
+  const height={$step:'blank',path:'/measurements/result/after/size_mm/2'};
+  const later={key:'cylinder',id:'create_cylinder',args:{diameter_mm:3,height_mm:height}};
+  const snapshot={...context,document:{...context.document,revision:5}};
+  const ref={...target,revision:5};
+  const result=await checkBuildPlan(request([blank,later]),dependencies());
+  const receipt={status:'succeeded',id:blank.id,request_hash:'expected',operation_id:'executed',
+    created_ref:ref,context:snapshot,result_evidence:{verified:true},
+    measurements:{result:{after:{bounds_valid:true,ref,size_mm:[20,10,6]}}}};
+  const plan={steps:[blank,later],checks:[],current:result.first_call,completed:[],refs:new Map()};
+  const deps={...dependencies(snapshot),requestHash:()=> 'expected'};
+  await assert.rejects(nextBuildStep(plan,{...receipt,result_evidence:{verified:false}},deps),
+    /BUILD_PLAN_STEP_MEASUREMENT_UNCONFIRMED/);
+  await assert.rejects(nextBuildStep(plan,{...receipt,created_ref:{...ref,id:99}},deps),
+    /BUILD_PLAN_STEP_MEASUREMENT_UNCONFIRMED/);
+  assert.equal(plan.completed.length,0);
+  const resumed=await nextBuildStep(plan,receipt,deps);
+  assert.deepEqual(resumed.next_call.args,{diameter_mm:3,height_mm:6});
+});

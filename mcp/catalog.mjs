@@ -7,6 +7,7 @@ import {enrichParameterGuidance} from './parameter-guidance.mjs';
 import {core3dDefinitions} from './core3d-definitions.mjs';
 import {commonGuidance, operationGuidance} from './operation-guidance.mjs';
 import {shaftDrawingPositions} from './shaft-drawing-layout.mjs';
+import {operationOutputSchema} from './operation-output.mjs';
 /** One source for operation schemas, discovery, UI labels and execution validation. */
 const positive = (description) => ({type:'number',exclusiveMinimum:0,description});
 const text = (description) => ({type:'string',minLength:1,description});
@@ -762,6 +763,7 @@ for(const definition of operations.filter(o=>['create_flange_drawing','regenerat
   definition.result.drawing_evidence='Виды, контуры, размеры и кандидатные контуры областей штриховки area_geometry_candidate. Число областей не доказывает верную границу; проверенные прямоугольные петли ограничены учебной втулкой Ø40×20 с отверстием Ø20/Ø24 при 1:1. Неподдерживаемая геометрия не считается проверенной.';
 for(const definition of operations){definition.guidance=definition.guidance||operationGuidance[definition.id];definition.common_guidance=commonGuidance;}
 operations.splice(0,operations.length,...enrichParameterGuidance(operations));
+for(const definition of operations)definition.outputSchema=operationOutputSchema(definition.result_kind);
 
 const operationGroups=[...new Set(operations.map(row=>row.group))].sort();
 const operationStatuses=[...new Set(operations.map(row=>row.status))].sort();
@@ -805,7 +807,9 @@ export function findOperations({query='',group,status,limit=20}={}) {
 
 }
 export function describeOperation(id) {
-  const found=operations.find(o=>o.id===id);if(!found)throw new Error('UNKNOWN_OPERATION: '+id);return structuredClone(found);
+  const found=operations.find(o=>o.id===id);
+  if(!found)throw new Error('UNKNOWN_OPERATION: '+id);
+  return structuredClone(found);
 }
 
 function validate(schema,value,path='args') {

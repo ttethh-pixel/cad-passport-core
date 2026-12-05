@@ -387,7 +387,7 @@ class App(tk.Tk):
             self.release_resources()
         if self.mcp is None or self.mcp.mcp is None:
             self.mcp=BoundMcp(dict(self.settings,drawing_text_only=False),self.log,target=self.target,
-                              confirm_document=self.approve_document_switch,get_journal=self.current_journal)
+                              confirm_document=self.approve_document_switch,get_journal=self.current_journal,emit=self.emit)
             if choose_document and self.mcp.document is None and self.mcp.documents:
                 answer=[];ready=threading.Event();self.events.put(('choose_document',self.mcp.documents,answer,ready))
                 while not ready.wait(.2):

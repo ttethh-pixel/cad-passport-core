@@ -129,6 +129,7 @@ class Task:
     warning: str = ''
     drawing_review: str = ''
     model_review: str = ''
+    native_geometry_summary: str = ''
     failure: bool = False
     cad_write_started: bool = False
     build_observed: bool = False
@@ -446,6 +447,8 @@ class Task:
         elif kind=='construction_context_restored' and e.get('execution_finished'):
             self.build_observed=True
             self.completed.add('build')
+        elif kind=='native_geometry_outcome':
+            self.native_geometry_summary=e['text']
         elif kind=='model_review':
             self.current=e['text']
             if e.get('outcome')=='draft':self.model_review=e['text']
@@ -574,6 +577,7 @@ class Task:
         lines=[f'Вы: {self.prompt}'] if include_prompt else []
         lines.append(f'{self.state} · {elapsed//60:02}:{elapsed%60:02}')
         if self.current:lines.append(self.current)
+        if self.native_geometry_summary:lines.append(self.native_geometry_summary)
         if include_plan:lines.extend(f'{label} · {duration}' for _,label,_,duration in self.stage_rows())
         if self.warning:lines.append(self.warning)
         if include_reply:
