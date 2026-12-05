@@ -134,6 +134,16 @@ def installed_codex():
     return ''
 
 
+def _is_managed_codex_path(path):
+    if not path.is_absolute() or tuple(part.casefold() for part in path.parts[-3:])!=('app','resources','codex.exe'):
+        return False
+    package=path.parents[2]
+    if not _CODEX_PACKAGE.fullmatch(package.name):
+        return False
+    roots=(os.environ.get(name) for name in ('ProgramW6432','ProgramFiles'))
+    return any(root and package.parent==Path(root)/'WindowsApps' for root in roots)
+
+
 def resolve_codex_executable(configured):
     configured = (configured or '').strip()
     if configured.lower() in ('', 'codex', 'codex.exe'):
@@ -146,6 +156,8 @@ def resolve_codex_executable(configured):
         executable = _npm_codex_executable(shim.parent) if shim.is_file() else ''
     else:
         executable = _existing_executable(configured, _CODEX_NATIVE.fullmatch)
+        if not executable and _is_managed_codex_path(Path(configured)):
+            executable = _registered_codex()
     if not executable:
         raise RuntimeError('Укажите путь к установленному codex.exe в «Подключение».')
     return executable

@@ -101,6 +101,37 @@ class RuntimeExecutableTests(unittest.TestCase):
             recent.unlink()
             self.assertEqual(resolve_codex_executable(''),str(old))
 
+    def test_stale_desktop_path_recovers_only_from_registered_package(self):
+        from contextlib import nullcontext
+        from runtime_executables import winreg
+
+        first='OpenAI.Codex_26.9.0.0_x64__2p2nqsd0c76g0'
+        second='OpenAI.Codex_26.10.0.0_x64__2p2nqsd0c76g0'
+        root=self.prefix/'Program Files'
+        old=self.executable(f'Program Files/WindowsApps/{first}/app/resources/codex.exe')
+        current=self.executable(f'Program Files/WindowsApps/{second}/app/resources/codex.exe')
+        wrapper=self.executable('other/codex.exe')
+        names=[first]
+        paths={first:old.parents[2],second:current.parents[2]}
+        with patch.dict('runtime_executables.os.environ',{'ProgramW6432':str(root),'ProgramFiles':str(root)}), \
+             patch.object(winreg,'OpenKey',side_effect=lambda _root,name:nullcontext(name)), \
+             patch.object(winreg,'QueryInfoKey',side_effect=lambda _key:(len(names),0,0)), \
+             patch.object(winreg,'EnumKey',side_effect=lambda _key,index:names[index]), \
+             patch.object(winreg,'QueryValueEx',side_effect=lambda key,_name:(str(paths[key]),0)), \
+             patch('runtime_executables.which',return_value=str(wrapper)) as path_search:
+            self.assertEqual(resolve_codex_executable(str(old)),str(old))
+            names.append(second)
+            old.unlink()
+            self.assertEqual(resolve_codex_executable(str(old)),str(current))
+            for unrelated in (str(self.prefix/first/'app/resources/codex.exe'),
+                              str(root/'WindowsApps'/first/'resources/codex.exe')):
+                with self.assertRaisesRegex(RuntimeError,r'codex\.exe'):
+                    resolve_codex_executable(unrelated)
+            current.unlink()
+            with self.assertRaisesRegex(RuntimeError,r'codex\.exe'):
+                resolve_codex_executable(str(old))
+        path_search.assert_not_called()
+
     def test_codex_launch_rejects_shell_paths_before_starting_mcp(self):
         mcp, factory = Mock(), Mock()
         invalid = self.executable('powershell.exe')
