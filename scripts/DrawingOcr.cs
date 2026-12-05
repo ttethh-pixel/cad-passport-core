@@ -135,31 +135,94 @@ internal static class DrawingOcr
     {
         using (var preview = Preview(image, 220))
         {
-            var rows = new int[preview.Height];
-            var columns = new int[preview.Width];
-            var dark = new List<Point>();
-            for (int y = 0; y < preview.Height; y++)
-                for (int x = 0; x < preview.Width; x++)
-                {
-                    var pixel = preview.GetPixel(x, y);
-                    if (pixel.R + pixel.G + pixel.B < 500)
-                    {
-                        rows[y]++;
-                        columns[x]++;
-                        dark.Add(new Point(x, y));
-                    }
-                }
+            var mask = InkMask(preview, 500);
             var points = new List<int[]>();
-            foreach (var pixel in dark)
+            for (int y = 0; y < preview.Height; y++)
+            for (int x = 0; x < preview.Width; x++)
             {
-                double x = (pixel.X + .5) / preview.Width, y = (pixel.Y + .5) / preview.Height;
-                double dx = Math.Min(x, 1 - x), dy = Math.Min(y, 1 - y);
-                if (dx < .015 || dy < .015 || dx < .08 && columns[pixel.X] > .75 * preview.Height ||
-                    dy < .08 && rows[pixel.Y] > .75 * preview.Width) continue;
-                points.Add(new[] { (int)Math.Round(x * image.Width), (int)Math.Round(y * image.Height) });
+                if (!mask[x, y]) continue;
+                points.Add(new[] {
+                    (int)Math.Round((x + .5) / preview.Width * image.Width),
+                    (int)Math.Round((y + .5) / preview.Height * image.Height)
+                });
             }
-            return new { width = image.Width, height = image.Height, points };
+            var layoutCandidates = LayoutCandidates(mask, image.Size);
+            if (layoutCandidates.Length == 0 && Math.Max(image.Width, image.Height) > 220)
+            {
+                // The low-resolution audit can lose thin or low contrast projection lines.
+                using (var detail = Preview(image, 660))
+                    layoutCandidates = LayoutCandidates(InkMask(detail, 620), image.Size);
+            }
+            return new { width = image.Width, height = image.Height, points, layout_candidates = layoutCandidates };
         }
+    }
+
+    private static bool[,] InkMask(Bitmap image, int cutoff)
+    {
+        var rows = new int[image.Height];
+        var columns = new int[image.Width];
+        var mask = new bool[image.Width, image.Height];
+        for (int y = 0; y < image.Height; y++)
+        for (int x = 0; x < image.Width; x++)
+        {
+            var pixel = image.GetPixel(x, y);
+            if (pixel.R + pixel.G + pixel.B >= cutoff) continue;
+            mask[x, y] = true;
+            rows[y]++;
+            columns[x]++;
+        }
+        for (int y = 0; y < image.Height; y++)
+        for (int x = 0; x < image.Width; x++)
+        {
+            if (!mask[x, y]) continue;
+            double fx = (x + .5) / image.Width, fy = (y + .5) / image.Height;
+            double dx = Math.Min(fx, 1 - fx), dy = Math.Min(fy, 1 - fy);
+            if (dx < .015 || dy < .015 ||
+                (dx < .08 && columns[x] > .75 * image.Height) ||
+                (dy < .08 && rows[y] > .75 * image.Width))
+                mask[x, y] = false;
+        }
+        return mask;
+    }
+
+    private static int[][] LayoutCandidates(bool[,] ink, Size source)
+    {
+        int width = ink.GetLength(0), height = ink.GetLength(1);
+        var candidates = new List<Rectangle>();
+        var queue = new Queue<Point>();
+        for (int y = 0; y < height; y++)
+        for (int x = 0; x < width; x++)
+        {
+            if (!ink[x, y]) continue;
+            ink[x, y] = false;
+            queue.Enqueue(new Point(x, y));
+            int left = x, top = y, right = x, bottom = y;
+            while (queue.Count > 0)
+            {
+                Point point = queue.Dequeue();
+                left = Math.Min(left, point.X);
+                top = Math.Min(top, point.Y);
+                right = Math.Max(right, point.X);
+                bottom = Math.Max(bottom, point.Y);
+                for (int dy = -1; dy <= 1; dy++)
+                for (int dx = -1; dx <= 1; dx++)
+                {
+                    int nx = point.X + dx, ny = point.Y + dy;
+                    if (nx < 0 || ny < 0 || nx >= width || ny >= height || !ink[nx, ny]) continue;
+                    ink[nx, ny] = false;
+                    queue.Enqueue(new Point(nx, ny));
+                }
+            }
+            if (right - left < width / 12.0 || bottom - top < height / 12.0) continue;
+            // Extend by one preview pixel to cover downsampling at the stroke boundary.
+            left = Math.Max(0, left - 1) * source.Width / width;
+            top = Math.Max(0, top - 1) * source.Height / height;
+            right = (Math.Min(width, right + 2) * source.Width + width - 1) / width;
+            bottom = (Math.Min(height, bottom + 2) * source.Height + height - 1) / height;
+            candidates.Add(Rectangle.FromLTRB(left, top, right, bottom));
+        }
+        return candidates.OrderByDescending(box => (long)box.Width * box.Height).Take(12)
+            .Select(box => new[] { box.X, box.Y, box.Width, box.Height }).ToArray();
     }
 
     private static int TimeLeft()

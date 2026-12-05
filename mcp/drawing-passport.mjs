@@ -210,7 +210,8 @@ export class DrawingPassports {
     const audit=auditPassport(sheet,body,sourceOcr);
     if (revision===1) await writeFile(path.join(directory,'sheet.json'),JSON.stringify(sheet),{flag:'wx'});
     const record={schema_version:1,drawing_id:id,revision,created_at:new Date().toISOString(),
-      source:{name:sheet.name,width:sheet.width,height:sheet.height},body,audit,
+      source:{name:sheet.name,width:sheet.width,height:sheet.height,
+        ...(sheet.layout_candidates?.length && {layout_candidates:sheet.layout_candidates})},body,audit,
       ocr:sourceOcr};
     const pending=path.join(directory,`pending-${randomUUID()}.json`);
     try {

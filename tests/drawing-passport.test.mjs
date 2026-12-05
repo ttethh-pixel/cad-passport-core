@@ -113,7 +113,8 @@ test('publishes one concurrent revision and retains history across store instanc
   const dir=store.directory(id);
   try {
     await mkdir(dir);
-    await writeFile(path.join(dir,'sheet.json'),JSON.stringify(sheet));
+    const layout=[[1,1,20,20],[100,100,20,20]];
+    await writeFile(path.join(dir,'sheet.json'),JSON.stringify({...sheet,layout_candidates:layout}));
     const original={...body,candidate_ids:['d1','d2']};
     await writeFile(path.join(dir,'revision-1.json'),JSON.stringify({drawing_id:id,revision:1,body:original}));
     const request={drawing_id:id,expected_revision:1,...body,candidate_ids:['d2']};
@@ -125,6 +126,7 @@ test('publishes one concurrent revision and retains history across store instanc
     assert.equal((await reopened.get(id,1)).revision,1);
     assert.deepEqual((await reopened.get(id)).body.candidate_ids,['d1','d2']);
     assert.deepEqual((await reopened.get(id)).audit.unassigned_candidate_ids,['d1','d2']);
+    assert.deepEqual((await reopened.get(id)).source.layout_candidates,layout);
     await assert.rejects(()=>reopened.save(request),/revision changed\. Current revision is 2; received expected_revision=1/);
   } finally {
     for (const file of ['sheet.json','revision-1.json','revision-2.json']) await rm(path.join(dir,file),{force:true});
