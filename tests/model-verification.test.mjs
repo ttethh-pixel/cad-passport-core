@@ -58,6 +58,48 @@ test('circular stock needs both overall bounds and the axial cylindrical wall',a
   assert.equal((await verify([sizeCheck,wall],[0,0,1])).all_checks_passed,true);
 });
 
+test('checks all four internal channel faces over one axial interval',async()=>{
+  const bounds={min_mm:[18,-8,7],max_mm:[60,8,22]};
+  const feature={feature_id:'channel',checks:[{kind:'rectangular_channel',expected:{axis:'X',...bounds}}]};
+  const wall=(normal,side,index)=>{
+    const position=(side>0?bounds.min_mm:bounds.max_mm)[normal];
+    const min_mm=[12,...bounds.min_mm.slice(1)],max_mm=[65,...bounds.max_mm.slice(1)];
+    min_mm[normal]=max_mm[normal]=position;
+    return {ref:{...ref,kind:'face',body_index:0,face_index:index},surface_type:'PlaneSurface',
+      planar_void_axis:normal,planar_void_side:side,min_mm,max_mm};
+  };
+  const walls=[wall(1,1,0),wall(1,-1,1),wall(2,1,2),wall(2,-1,3)];
+  const verify=(faces,options={})=>verifyModelFeatures({
+    document_id:'plate',expected_revision:4,features:[feature],...options,
+  },{...fixture,listFaces:async(_,boreEvidence,channelEvidence)=>{
+    assert.equal(boreEvidence,false);
+    assert.equal(channelEvidence,true);
+    return {status:'succeeded',faces};
+  },readPassport:async()=>{
+    const parameters={shape:{value:'rectangular_channel'},axis:{value:'X'},coordinate_basis:{value:'world_xyz'}};
+    for(const [i,axis] of ['x','y','z'].entries()){
+      parameters[axis+'_min']={value:bounds.min_mm[i],unit:'mm'};
+      parameters[axis+'_max']={value:bounds.max_mm[i],unit:'mm'};
+    }
+    if(options.drawing_id==='mismatch')parameters.y_max.value=9;
+    return {revision:2,audit:{complete_for_listed_features:true,issues:[]},body:{
+      features:[{id:'channel',parameters}],passport:{source_requirements:[{id:'channel',feature_id:'channel'}]},
+    }};
+  }});
+  const passport={drawing_id:'bracket',passport_revision:2};
+  const proof=await verify(walls,passport);
+  assert.equal(proof.all_checks_passed,true);
+  assert.deepEqual(proof.features[0].checks[0].wall_refs.map(ref=>ref.face_index),[0,1,2,3]);
+  for(const modified of [
+    walls.slice(0,3),
+    [{...walls[0],min_mm:[20,-8,7]},...walls.slice(1)],
+    [{...walls[0],planar_void_side:-1},...walls.slice(1)],
+    [{...walls[0],ref:{...walls[0].ref,body_index:1}},...walls.slice(1)],
+    [...walls,{...walls[0],ref:{...walls[0].ref,face_index:4}}],
+  ])assert.equal((await verify(modified,passport)).all_checks_passed,false);
+  await assert.rejects(verify(walls,{...passport,drawing_id:'mismatch'}),/MODEL_CHECK_CHANNEL_CONFLICTS_WITH_PASSPORT/);
+});
+
 test('an unexpected planar cap fails an open-end check',async()=>{
   const cap={surface_type:'PlaneSurface',min_mm:[-4,-6,0],max_mm:[4,-1,0]};
   const query={...request,required_features:[{feature_id:'window',source:'Through window'}],

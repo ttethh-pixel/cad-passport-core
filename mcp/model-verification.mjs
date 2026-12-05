@@ -15,6 +15,8 @@ const checkTypes={
     void_side:{type:'integer',enum:[-1,1]},void_axis:{type:'integer',enum:[0,1,2]}},
     [...boundsRequired,'surface_type']),
   face_absent:object({...boundsFields,surface_type:text},[...boundsRequired,'surface_type']),
+  rectangular_channel:object({...boundsFields,axis:{type:'string',enum:['X','Y','Z']}},
+    [...boundsRequired,'axis']),
   bore_axis:object({
     axis:{type:'string',enum:['X','Y','Z']},center_uv_mm:tuple(number,2),
     diameter_mm:{type:'number',exclusiveMinimum:0},axial_span_mm:tuple(number,2),tolerance_mm:tolerance,
@@ -74,6 +76,8 @@ function parseChecks(features) {
       const span=isBoreCheck(raw.kind)?boreExpectation({kind:raw.kind,expected}).span:expected.z_span_mm;
       if (expected.min_mm?.some((n,i)=>n>expected.max_mm[i])||span&&span[0]>=span[1])
         throw Error('Check bounds must be ordered');
+      if (raw.kind==='rectangular_channel'&&expected.min_mm.some((n,i)=>n>=expected.max_mm[i]))
+        throw Error('The channel inspection bounds must have positive axial and transverse spans.');
       if (own(expected,'void_side')!==own(expected,'void_axis'))
         throw Error('Planar void evidence requires both void_axis and void_side');
       return {kind:raw.kind,expected};
@@ -114,9 +118,33 @@ function compareThread(expected,threads,target,tolerance){
     match_count:matched.length,...(matched.length===1&&{thread_object_id:matched[0].object_id})};
 }
 
+function compareChannel(kind,expected,faces,tolerance) {
+  const {min_mm:min,max_mm:max}=expected;
+  const axis='XYZ'.indexOf(expected.axis);
+  const transverse=transverseAxes(axis);
+  const walls=transverse.flatMap((normal,i)=>[1,-1].map(side=>{
+    const other=transverse[1-i],position=(side===1?min:max)[normal];
+    return faces.filter(row=>row.bounds_valid!==false&&row.surface_type==='PlaneSurface'&&
+      row.planar_void_axis===normal&&row.planar_void_side===side&&Number.isInteger(row.ref?.face_index)&&
+      validNumbers(row.min_mm,3)&&validNumbers(row.max_mm,3)&&
+      near(row.min_mm[normal],position,tolerance)&&near(row.max_mm[normal],position,tolerance)&&
+      near(row.min_mm[other],min[other],tolerance)&&near(row.max_mm[other],max[other],tolerance)&&
+      row.min_mm[axis]<=min[axis]+tolerance&&row.max_mm[axis]>=max[axis]-tolerance);
+  }));
+  const match_counts=walls.map(wall=>wall.length);
+  if(match_counts.some(count=>count===0))return {kind,status:'missing',match_counts};
+  if(match_counts.some(count=>count!==1))return {kind,status:'ambiguous',match_counts};
+  const wall_refs=walls.map(wall=>wall[0].ref);
+  if(new Set(wall_refs.map(ref=>ref.body_index??0)).size!==1||
+     new Set(wall_refs.map(ref=>ref.face_index)).size!==4)
+    return {kind,status:'ambiguous',match_counts};
+  return {kind,status:'matched',match_counts,wall_refs};
+}
+
 function compare({kind,expected},measurement,faces,threads,target) {
   const tolerance=expected.tolerance_mm??.01;
   if(kind==='thread_z')return compareThread(expected,threads,target,tolerance);
+  if(kind==='rectangular_channel')return compareChannel(kind,expected,faces,tolerance);
   const bounds=row=>row.bounds_valid!==false&&same(row.min_mm,expected.min_mm,tolerance)&&same(row.max_mm,expected.max_mm,tolerance);
   if (kind==='bounds') return {kind,status:measurement.valid&&bounds(measurement)?'matched':'missing'};
   if (kind==='face_absent'&&!faces.length) return {kind,status:'unverified',match_count:0};
@@ -252,12 +280,29 @@ function checkPocketAgainstPassport(feature,params,checks,dim){
     throw Error('MODEL_CHECK_POCKET_FLOOR_OR_WALLS_MISSING: '+feature.id);
 }
 
+function checkChannelAgainstPassport(feature,params,checks,dim) {
+  const channel=checks.filter(check=>check.kind==='rectangular_channel');
+  const shape=params.shape?.value;
+  if(shape!=='rectangular_channel'&&!channel.length)return;
+  const axis=params.axis?.value;
+  const min=coordinates.map(key=>dim(key+'_min')),max=coordinates.map(key=>dim(key+'_max'));
+  if(shape!=='rectangular_channel'||params.coordinate_basis?.value!=='world_xyz'||!['X','Y','Z'].includes(axis)||
+     !min.every((value,i)=>Number.isFinite(value)&&Number.isFinite(max[i])&&value<max[i]))
+    throw Error('MODEL_CHECK_CHANNEL_PARAMETERS_INCOMPLETE: '+feature.id);
+  if(channel.length!==1)
+    throw Error('MODEL_CHECK_REQUIRES_FOUR_CHANNEL_WALLS: '+feature.id);
+  const {expected}=channel[0];
+  if(expected.axis!==axis||!same(expected.min_mm,min,1e-6)||!same(expected.max_mm,max,1e-6))
+    throw Error('MODEL_CHECK_CHANNEL_CONFLICTS_WITH_PASSPORT: '+feature.id);
+}
+
 function checkExpectationsAgainstPassport(feature,checks) {
   if(!checks?.length)return;
   const params=feature.parameters??{};
   const dim=key=>params[key]?.unit==='mm'&&Number.isFinite(params[key].value)?params[key].value:undefined;
   checkThreadAgainstPassport(feature,params,checks,dim);
   checkPocketAgainstPassport(feature,params,checks,dim);
+  checkChannelAgainstPassport(feature,params,checks,dim);
   const mode=params.mode?.value;
   if((mode==='through'||mode==='blind')&&params.diameter){
     const axis=params.axis?.value;
@@ -375,7 +420,8 @@ export async function verifyModelFeatures(args,{readContext,measure,listFaces,li
   if (target&&allChecks.some(row=>!['bounds','thread_z'].includes(row.kind))) {
     const result=await listFaces(target[0].ref,allChecks.some(({kind,expected})=>
       isBoreCheck(kind)||kind==='countersink_z'||(kind==='face'&&expected.cylinder_axis!==undefined)),
-      allChecks.some(row=>row.kind==='face'&&row.expected.void_axis!==undefined));
+      allChecks.some(row=>row.kind==='rectangular_channel'||
+        (row.kind==='face'&&row.expected.void_axis!==undefined)));
     if (result.status!=='succeeded'||!Array.isArray(result.faces)) throw Error('MODEL_CHECK_FACES_UNAVAILABLE');
     faces=result.faces;
   }
