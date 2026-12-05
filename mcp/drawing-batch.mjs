@@ -701,6 +701,37 @@ function blindBoreTraces(view,plan){
   return traces;
 }
 
+function exteriorShoulder(candidate,view,plan){
+  if(candidate.view!==view.name||candidate.profile_axis!=='y'||candidate.missing!=='opposite_wall'||
+     !plan.min||!plan.max)return null;
+  const center=plan.min.map((value,i)=>(value+plan.max[i])/2);
+  const sectionY=plan.creation?.additional_section?.through_model_point_mm?.[1]??center[1];
+  const [low,high]=candidate.floor_interval_mm.map(z=>z+center[2]);
+  const shoulderX=center[0]-candidate.floor_level_mm;
+  const outerX=center[0]-candidate.wall_end_level_mm;
+  const direction=Math.sign(outerX-shoulderX);
+  if(!direction||!close(outerX,(direction<0?plan.min:plan.max)[0]))return null;
+  const reaches=(face,axis,value)=>face.min_mm[axis]<=value+0.001&&face.max_mm[axis]>=value-0.001;
+  const faces=(plan.faces??[]).filter(face=>face.bounds_valid===true&&face.min_mm&&face.max_mm);
+  const cylinder=distinct(faces,face=>{
+    const origin=face.cylinder_axis_origin_mm;
+    const diameter=face.cylinder_diameter_mm;
+    return face.surface_type==='CylinderSurface'&&diameter>0&&origin&&
+      Math.abs(face.cylinder_axis?.[2]??0)>0.999999&&!face.bore_axial_span_mm&&
+      close(origin[1],sectionY)&&close(shoulderX,origin[0]+direction*diameter/2)&&
+      close(shoulderX,(direction<0?face.min_mm:face.max_mm)[0])&&
+      close(face.max_mm[2],high)&&reaches(face,2,low);
+  });
+  const top=distinct(faces,face=>face.surface_type==='PlaneSurface'&&face.plane_normal?.[2]>0.999999&&
+    close(face.min_mm[2],low)&&close(face.max_mm[2],low)&&reaches(face,1,sectionY)&&
+    close((direction<0?face.min_mm:face.max_mm)[0],outerX)&&reaches(face,0,shoulderX));
+  const upright=uniqueLine(view,[candidate.floor_level_mm,(low+high)/2-center[2]],high-low,1);
+  if(!cylinder||!top||!upright?.outlineId||!candidate.outline_ids.includes(upright.outlineId))return null;
+  // The base ends at the outside of the body in the open direction of the measured step.
+  return {view:view.name,kind:'exterior_shoulder_trace',base_top_mm:low,shoulder_top_mm:high,
+    outline_ids:candidate.outline_ids};
+}
+
 function interruptedCounterbore(candidate,primary,second,plan,bores,slots){
   if(candidate.view!==primary.name||candidate.profile_axis!=='y'||candidate.missing!=='roof_or_opening'||
      !bores.length)return null;
@@ -992,6 +1023,11 @@ function genericAnnotations(top,primary,second,plan,baseView){
       const {full,...trace}=blind;
       if(!contourFeatures.some(item=>item.kind===trace.kind&&item.outline_ids.join()===trace.outline_ids.join()))
         contourFeatures.push(trace);
+      return false;
+    }
+    const shoulder=exteriorShoulder(candidate,second,plan);
+    if(shoulder){
+      contourFeatures.push(shoulder);
       return false;
     }
     const intersection=interruptedCounterbore(candidate,primary,second,plan,boreDepths,channels[1].features);

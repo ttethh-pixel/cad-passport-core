@@ -347,6 +347,31 @@ test('partial section walls of a measured blind bore are not an extra rectangula
   })),true);
 });
 
+test('classifies an exterior shoulder only with matching 3D and section supports',()=>{
+  const drawing=structuredClone(sheet);
+  drawing.views[2].contours=[
+    edge([-25,-20],[25,-20]),edge([25,-20],[25,20]),edge([25,20],[-25,20]),edge([-25,20],[-25,-20]),
+    {...edge([-5,-10],[-5,10]),outline_id:'upright'},
+    {...edge([-5,-10],[25,-10]),outline_id:'ledge'},
+  ];
+  const top={surface_type:'PlaneSurface',bounds_valid:true,plane_normal:[0,0,1],
+    min_mm:[-25,-15,10],max_mm:[5,15,10]};
+  const cylinder={surface_type:'CylinderSurface',bounds_valid:true,cylinder_axis:[0,0,1],
+    cylinder_diameter_mm:20,cylinder_axis_origin_mm:[15,0,10],
+    min_mm:[5,-10,0],max_mm:[25,10,30]};
+  const plan={...prepareDrawingBatch(measure),kind:'generic',min:[-25,-15,0],max:[25,15,40],
+    faces:[top,cylinder]};
+  const resolved=compileDrawingAnnotations(drawing,plan);
+  const shoulder=resolved.contourFeatures.find(feature=>feature.kind==='exterior_shoulder_trace');
+  assert.deepEqual(shoulder,{view:'second-cut',kind:'exterior_shoulder_trace',base_top_mm:10,
+    shoulder_top_mm:30,outline_ids:['upright','ledge']});
+  for(const faces of [[top],[cylinder],[top,{...cylinder,bore_axial_span_mm:[0,30]}]]){
+    const unresolved=compileDrawingAnnotations(drawing,{...plan,faces});
+    assert.ok(unresolved.unresolvedContours.some(item=>item.outline_ids.includes('upright')));
+    assert.ok(!unresolved.contourFeatures.some(feature=>feature.kind==='exterior_shoulder_trace'));
+  }
+});
+
 test('a turn away from a candidate mouth identifies an opposing solid step',()=>{
   const drawing=structuredClone(sheet);
   const lines=drawing.views[1].contours=[
