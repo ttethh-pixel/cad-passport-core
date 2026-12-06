@@ -119,6 +119,9 @@ class ApiProfileTests(unittest.TestCase):
         prompt = 'В уже открытой заготовке сделай сквозное отверстие Ø8,5 по центру вдоль оси Z'
         self.assertEqual(centered_through_bore_spec(prompt+'. Проверь геометрию и оставь деталь открытой.'),
                          ('Z', None, [(8.5, None)]))
+        self.assertEqual(centered_through_bore_spec(
+            'Просверли сквозное отверстие Ø6 мм по оси Z через центр этой детали.'),
+            ('Z', None, [(6, None)]))
         for other in (prompt+'. Сохрани GRB.', prompt.replace('по центру', 'со смещением 4 мм'),
                       prompt.replace(' вдоль оси Z', ''), prompt.replace('сквозное', 'глухое')):
             with self.subTest(other=other):

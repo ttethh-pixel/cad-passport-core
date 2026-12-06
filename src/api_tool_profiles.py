@@ -318,6 +318,12 @@ def centered_through_bore_spec(prompt):
         r'(?:вдоль|по)\s+оси\s+([XYZ])'
         r'(?:\.\s*проверь\s+геометрию(?:\s+и\s+оставь\s+(?:деталь|модель)\s+открытой)?)?\.?\s*',
         prompt, re.I)
+    if not match:
+        match = re.fullmatch(
+            r'\s*(?:сделай|просверли|добавь|выполни|вырежи)\s+сквозное\s+отверстие\s+[Ø⌀]\s*'
+            r'(\d+(?:[.,]\d+)?)\s+(?:мм\s+)?(?:по|вдоль)\s+оси\s+([XYZ])\s+'
+            r'(?:через\s+центр|по\s+центру)\s+(?:этой\s+)?(?:детали|заготовки|модели)[.!]?\s*',
+            prompt,re.I)
     if match:
         diameter, axis = match.groups()
         return axis.upper(), None, [(float(diameter.replace(',', '.')), None)]

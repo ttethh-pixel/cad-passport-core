@@ -2313,6 +2313,23 @@ class ApiAgent:
                                 bore_only_request = bool(through_bore) or is_bore_only_request(
                                     original_prompt,bore_axis,cylinder,pending_bores)
                                 bore_features = centered_bore_features(cylinder,bore_axis,pending_bores)
+                elif (through_bore and len(top_level)==1 and top_level[0].get('type')=='Block'
+                      and top_level[0].get('stock_parameters') and
+                      {'tflex_verify_model_features','tflex_measure'} <= set(base_tools)):
+                    ref = top_level[0].get('ref')
+                    if current_operation_ref(ref,confirmed_context):
+                        measurement = read('tflex_measure',{'target_ref':ref})['measurement']
+                        low,high = measurement.get('min_mm',[]),measurement.get('max_mm',[])
+                        axis,_,steps = through_bore
+                        diameter = steps[0][0]
+                        if (measurement.get('valid') is True and measurement.get('body_count')==1
+                                and len(low)==len(high)==3 and 0<diameter<
+                                min(high[i]-low[i] for i in range(3) if 'XYZ'[i]!=axis)):
+                            bore_ref,bore_axis,pending_bores = ref,axis,steps
+                            bore_only_request = True
+                            bore_features = [{'feature_id':'stock','checks':[
+                                {'kind':'bounds','expected':{'min_mm':low,'max_mm':high}},
+                            ]}, *centered_bore_checks(low,high,axis,steps)]
             edge_query = original_prompt or prompt.partition('\n')[0]
             starter_operation = 'hole' if bore_ref else primitive or edge_finish_starter(edge_query)
             if confirmed_context and starter_operation and 'tflex_describe_operation' in base_tools:
