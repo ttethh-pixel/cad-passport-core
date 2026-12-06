@@ -1,6 +1,8 @@
 import {describeOperation,validateOperation,validateValue} from './catalog.mjs';
+import {planAxialSection} from './axial-section-plan.mjs';
+import {planLobedFlange} from './lobed-flange-plan.mjs';
 import {compileBuildPlan} from './workflows.mjs';
-import {measuredStepOutput,stepOutputBinding} from './operation-output.mjs';
+import {measuredStepOutput,readStepMeasurement,stepOutputBinding} from './operation-output.mjs';
 
 const object = properties=>({type:'object',additionalProperties:false,properties});
 const numeric = {type:'number'};
@@ -14,7 +16,10 @@ const metrics = {
   body_count:{type:'integer',minimum:0},volume_mm3:{type:'number',minimum:0},size_mm:xyz,
   volume_delta_mm3:numeric,tolerance_mm:tolerance,tolerance_mm3:tolerance,
 };
-const checkSchema = {...object({after:text,scope:{type:'string',enum:['result_body','model','face','edge']}}),
+const materialSample={...object({point_mm:xyz,enclosure:{type:'string',enum:['inside','outside']}}),
+  required:['point_mm','enclosure']};
+const materialExpected={...object({samples:{type:'array',items:materialSample,minItems:1,maxItems:64}}),required:['samples']};
+const checkSchema = {...object({after:text,scope:{type:'string',enum:['result_body','model','face','edge','material']}}),
   required:['after','scope']};
 const refGroups = ['operations','profiles','nodes','planes','paths','sketches','lcss'];
 export function emptyPassportConstruction(context){
@@ -40,8 +45,8 @@ function selectorRef(value){
   return {...target,kind,body_index:0,[kind+'_index']:0};
 }
 
-async function resolveBuildArguments(value,{document,topologyOf,currentRef,stepRefs=new Map(),stepMeasures=new Map()}) {
-  const resolve=item=>resolveBuildArguments(item,{document,topologyOf,currentRef,stepRefs,stepMeasures});
+async function resolveBuildArguments(value,{document,topologyOf,currentRef,stepRefs=new Map(),stepMeasures=new Map(),stepKinds=new Map()}) {
+  const resolve=item=>resolveBuildArguments(item,{document,topologyOf,currentRef,stepRefs,stepMeasures,stepKinds});
   if(Array.isArray(value)){
     const items=[];
     for(const item of value)items.push(await resolve(item));
@@ -49,11 +54,9 @@ async function resolveBuildArguments(value,{document,topologyOf,currentRef,stepR
   }
   if(!value||typeof value!=='object')return value;
   if(Object.hasOwn(value,'$step')){
-    const binding=stepOutputBinding('solid',value.path);
+    const binding=stepOutputBinding(stepKinds.get(value.$step),value.path);
     if(binding.kind==='measured'){
-      const measurement=stepMeasures.get(value.$step)?.[binding.field];
-      if(!measurement)throw Error('BUILD_PLAN_STEP_MEASUREMENT_UNCONFIRMED: '+value.$step+value.path);
-      return binding.index===null?[...measurement]:measurement[binding.index];
+      return readStepMeasurement(binding,stepMeasures.get(value.$step),value.$step,value.path);
     }
     const ref=stepRefs.get(value.$step);
     if(!ref)throw Error('BUILD_PLAN_STEP_RESULT_MISSING');
@@ -78,12 +81,55 @@ async function resolveBuildArguments(value,{document,topologyOf,currentRef,stepR
   return Object.fromEntries(entries);
 }
 
-export async function checkBuildPlan(request,{readContext,listTopology,requiresUnavailableMassProperties,register,passportPlan=false}={}){
+export async function checkAxialBuildPlan({axial_stations_mm,document_id,expected_revision,...other},dependencies){
+  if(Object.keys(other).length)throw Error('Pass axial_stations_mm or explicit steps, not both');
+  const axial=planAxialSection(axial_stations_mm,{primitives:true});
+  const steps=axial.suggested_steps;
+  const final=steps.at(-1);
+  const [bounds,...walls]=axial.expected_feature_checks;
+  const expected={body_count:1,size_mm:bounds.expected.max_mm.map((value,i)=>value-bounds.expected.min_mm[i])};
+  const volume={volume_mm3:axial.expected_volume_mm3,tolerance_mm3:.003};
+  if(!dependencies.requiresUnavailableMassProperties?.(final.id,{expected:volume}))Object.assign(expected,volume);
+  const checks=[{after:final.key,scope:'model',expected},...walls.map(({expected:wall})=>({
+    after:final.key,scope:'face',selector:{kind:'face',target:{$step:final.key},
+      surface_type:wall.surface_type,bounds:{min_mm:wall.min_mm,max_mm:wall.max_mm}},
+  }))];
+  return checkBuildPlan({document_id,expected_revision,steps,checks},{
+    ...dependencies,extendedPlan:true,readContext:async()=>{
+      const context=await dependencies.readContext();
+      if(!emptyPassportConstruction(context))throw Error('AXIAL_PLAN_REQUIRES_EMPTY_DOCUMENT');
+      return context;
+    },
+  });
+}
+
+export async function checkLobedFlangeBuildPlan({lobed_flange,document_id,expected_revision,...other},dependencies){
+  if(Object.keys(other).length)throw Error('Pass lobed_flange or explicit steps, not both');
+  const flange=planLobedFlange(lobed_flange);
+  const steps=flange.suggested_steps;
+  const final=steps.at(-1);
+  const checks=[{after:final.key,scope:'model',expected:{body_count:1}},...flange.expected_feature_checks.map(({expected})=>{
+    const [x,y]=expected.center_xy_mm,r=expected.diameter_mm/2,[lo,hi]=expected.z_span_mm;
+    return {after:final.key,scope:'face',selector:{kind:'face',target:{$step:final.key},
+      surface_type:'CylinderSurface',bounds:{min_mm:[x-r,y-r,lo],max_mm:[x+r,y+r,hi]}}};
+  })];
+  return checkBuildPlan({document_id,expected_revision,steps,checks},{
+    ...dependencies,extendedPlan:true,readContext:async()=>{
+      const context=await dependencies.readContext();
+      const top=(context.operations??[]).filter(row=>row.top_level);
+      if(top.length!==1||!top[0].ref||!sameRef(top[0].ref,lobed_flange.target_ref))
+        throw Error('LOBED_FLANGE_REQUIRES_ONE_CURRENT_BODY');
+      return context;
+    },
+  });
+}
+
+export async function checkBuildPlan(request,{readContext,listTopology,requiresUnavailableMassProperties,register,passportPlan=false,extendedPlan=false}={}){
   const {steps,inputSchema,args,checks=[],document_id,expected_revision}=request;
   if(typeof document_id!=='string'||!document_id.trim()||!Number.isInteger(expected_revision)||expected_revision<0)
     throw Error('document_id and expected_revision are required');
   if(!Array.isArray(checks)||checks.length>40)throw Error('Expected up to 40 scoped checks');
-  const compiled=compileBuildPlan({steps,inputSchema,args},{resolveSelector:selectorRef,passportPlan});
+  const compiled=compileBuildPlan({steps,inputSchema,args},{resolveSelector:selectorRef,passportPlan:passportPlan||extendedPlan});
   const stepKinds=new Map(compiled.steps.map(step=>[step.key,describeOperation(step.id).result_kind]));
   const unsupported=compiled.steps.find(step=>requiresUnavailableMassProperties?.(step.id,step.args));
   if(unsupported)throw Error('CAD_API_MASS_PROPERTIES_UNAVAILABLE: '+unsupported.key);
@@ -100,6 +146,9 @@ export async function checkBuildPlan(request,{readContext,listTopology,requiresU
       if(selector.kind!==check.scope||selector.target.$step!==check.after||Object.keys(selector.target).length!==1)
         throw Error('Topology check must select a face or edge on its result step');
       selectorRef({...selector,target:{document_id:'preflight-document',revision:0,id:0,kind:'operation'}});
+    }else if(check.scope==='material'){
+      if(rawSelector!==undefined)throw Error('Material samples apply to the result of the checked step');
+      validateValue(materialExpected,rawExpected);
     }else{
       if(rawSelector!==undefined)throw Error('Volume and bounds checks do not take a topology selector');
       const allowedMetrics={...metrics};
@@ -184,7 +233,7 @@ function measuredPlanMetrics(receipt,check){
 }
 
 
-export async function nextBuildStep(plan,receipt,{readContext,listTopology,requestHash}){
+export async function nextBuildStep(plan,receipt,{readContext,listTopology,sampleMaterial,requestHash}){
   const {steps,checks,current,completed,refs,last}=plan;
   if(last&&receipt?.operation_id===last.operation_id){
     const context=await readContext();
@@ -226,10 +275,47 @@ export async function nextBuildStep(plan,receipt,{readContext,listTopology,reque
     if(!cache.has(key))cache.set(key,await listTopology(kind,target));
     return cache.get(key);
   };
-  const resolve=value=>resolveBuildArguments(value,{document,topologyOf,currentRef,stepRefs,stepMeasures});
+  const stepKinds=new Map(steps.map(step=>[step.key,describeOperation(step.id).result_kind]));
+  const resolve=value=>resolveBuildArguments(value,{document,topologyOf,currentRef,stepRefs,stepMeasures,stepKinds});
   const checked=checks.filter(check=>check.after===step.key);
+  const materialEvidence=[];
   for(const check of checked){
-    if(check.selector)await resolve({$select:check.selector});
+    if(check.scope==='material'){
+      const result=receipt.created_ref;
+      if(!sampleMaterial||result?.kind!=='operation'||result.revision!==document.revision)
+        throw Error('BUILD_PLAN_MATERIAL_EVIDENCE_UNAVAILABLE: '+step.key+' result reference');
+      const {samples}=check.expected;
+      const selected=currentRef(result);
+      const observed=await sampleMaterial(selected,samples.map(sample=>sample.point_mm));
+      if(observed?.status!=='succeeded'||!observed.target_ref||!sameRef(observed.target_ref,selected)||
+         !Array.isArray(observed.samples)||observed.samples.length!==samples.length)
+        throw Error('BUILD_PLAN_MATERIAL_EVIDENCE_UNAVAILABLE: '+step.key+' native response');
+      for(const [index,{point_mm,enclosure}] of samples.entries()){
+        const actual=observed.samples[index];
+        if(!Array.isArray(actual?.point_mm)||actual.point_mm.length!==3||
+           actual.point_mm.some((value,i)=>!Number.isFinite(value)||Math.abs(value-point_mm[i])>1e-8))
+          throw Error('BUILD_PLAN_MATERIAL_EVIDENCE_UNAVAILABLE: '+step.key+' sample coordinates');
+        if(actual.enclosure!==enclosure){
+          const error=Error('BUILD_PLAN_CHECK_FAILED: '+step.key+' material ['+point_mm.join(', ')+
+            '] expected '+enclosure+', actual '+actual.enclosure);
+          if(checked.length===1&&samples.length===1&&next&&completed.length+2===steps.length&&
+             ['inside','outside'].includes(actual.enclosure)&&
+             describeOperation(next.id).result_kind==='solid'){
+            let args;
+            try{args=validateOperation(next.id,await resolve(next.args));}catch{}
+            if(args?.target_ref&&sameRef(args.target_ref,selected)){
+              await verifyContext();
+              error.repairCandidate={document_id:document.document_id,expected_revision:document.revision,
+                steps:[{...next,args}],
+                checks:[...checks.filter(item=>item.after===next.key),{...check,after:next.key}],
+                original_check:check};
+            }
+          }
+          throw error;
+        }
+      }
+      materialEvidence.push(...observed.samples);
+    }else if(check.selector)await resolve({$select:check.selector});
     else measuredPlanMetrics(receipt,check);
   }
   let next_call=null;
@@ -237,8 +323,9 @@ export async function nextBuildStep(plan,receipt,{readContext,listTopology,reque
     const args=validateOperation(next.id,await resolve(next.args));
     next_call={id:next.id,args,document_id:document.document_id,expected_revision:document.revision};
   }
-  if(cache.size)await verifyContext();
+  if(cache.size||materialEvidence.length)await verifyContext();
   completed.push({key:step.key,operation_id:receipt.operation_id,checks_passed:checked.length,
+    ...(materialEvidence.length&&{material_samples:materialEvidence}),
     ...(receipt.created_ref&&{created_ref:receipt.created_ref})});
   plan.refs=stepRefs;
   plan.measurements=stepMeasures;

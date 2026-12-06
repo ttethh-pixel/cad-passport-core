@@ -1,9 +1,10 @@
-export const mm = (feature, key, allowAssumptions) => {
+export const measuredParameter = (feature,key,unit,allowAssumptions) => {
   const p=feature.parameters?.[key];
-  if(p?.unit!=='mm' || !Number.isFinite(p.value))return undefined;
+  if(p?.unit!==unit || !Number.isFinite(p.value))return undefined;
   if(p.status==='confirmed'&&(p.source_box||p.candidate_ids?.length))return p.value;
   if((p.status==='derived'||p.status==='assumed'&&allowAssumptions)&&p.note?.trim())return p.value;
 };
+export const mm=(feature,key,allowAssumptions)=>measuredParameter(feature,key,'mm',allowAssumptions);
 export const near=(a,b)=>Math.abs(a-b)<1e-6;
 
 export function observed(f,key,value){

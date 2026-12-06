@@ -193,6 +193,27 @@ class CompactSlotEditTests(unittest.TestCase):
         self.assertEqual(agent.request_completion.call_count, 2)
 
 
+class OpenModelPassportTests(unittest.TestCase):
+    def test_passport_uses_the_measured_revision_and_current_selection(self):
+        from unittest.mock import Mock
+
+        bridge=BoundMcp.__new__(BoundMcp)
+        bridge.lock=threading.RLock()
+        bridge.document={'document_id':'part','revision':5}
+        measured={'status':'succeeded','context':{'document':bridge.document,
+                  'operations':[{'name':'Основание','type':'Extrusion'}]},
+                  'measurement':{'body_count':1,'valid':True,'size_mm':[20,12,8],'volume_mm3':1920}}
+        bridge.call=Mock(return_value={'structuredContent':measured})
+        selection={'document':bridge.document,'items':[{'kind':'face'}]}
+        passport=bridge.read_model_passport(bridge.document,selection)
+        self.assertEqual(passport['selection'],selection['items'])
+        self.assertEqual(passport['measurement']['size_mm'],[20,12,8])
+        self.assertEqual(bridge.read_model_passport(bridge.document,
+                         {**selection,'document':{**bridge.document,'revision':4}})['selection'],[])
+        with self.assertRaisesRegex(ValueError,'изменилась'):
+            bridge.read_model_passport({**bridge.document,'revision':6})
+
+
 class PassportProgressTests(unittest.TestCase):
     def test_saved_passport_without_geometry_completes(self):
         text = ('Разбери приложенный чертёж опоры. Сохрани перечень в текущую ревизию паспорта. '
@@ -289,7 +310,7 @@ class FakeMcp:
     def __init__(self,settings):
         self.calls=[];self.closed=False
         self.tools=[{'name':n,'inputSchema':{'type':'object','properties':{}}}
-                    for n in ('tflex_connect','tflex_disconnect','tflex_bind_document','tflex_get_context','tflex_run')]
+                    for n in ('tflex_connect','tflex_disconnect','tflex_bind_document','tflex_get_context','tflex_run','tflex_run_auto_sequence')]
     def call(self,method,params):
         self.calls.append(params);name=params['name'];args=params.get('arguments',{})
         data={'status':'succeeded'}
@@ -329,6 +350,24 @@ class Tests(unittest.TestCase):
         task.accept(native_geometry_outcome(receipt))
         self.assertIn('Объём CAD · 14400 → 14060.7 мм³',task.render())
         self.assertNotIn('предыдущее состояние',task.render())
+
+    def test_native_card_keeps_the_expected_value_on_a_measured_mismatch(self):
+        from bound_mcp import native_geometry_outcome
+        check={'quantity':'size_mm','scope':'model','expected':[40,30,12],'actual':[40,30,10],
+               'passed':False,'tolerance':.001}
+        receipt={'operation_id':'op','id':'create_block','status':'verification_failed',
+                 'context':{'document':{'document_id':'part','revision':8}},
+                 'result_evidence':{'verified':True},'checks':[check]}
+        outcome=native_geometry_outcome(receipt)
+        self.assertFalse(outcome['verified'])
+        self.assertEqual(outcome['native_checks'][0]['tolerance'],.001)
+        task=Task('Построй модель')
+        task.accept(outcome)
+        self.assertIn('ожидалось 40 × 30 × 12 мм, измерено 40 × 30 × 10 мм (расхождение)',task.render())
+        self.assertIsNone(native_geometry_outcome({**receipt,'status':'committed_unverified'}))
+        self.assertIsNone(native_geometry_outcome({**receipt,'checks':[]}))
+        matching={**check,'actual':[40,30,12],'passed':True}
+        self.assertTrue(native_geometry_outcome({**receipt,'status':'succeeded','checks':[matching]})['verified'])
 
     def test_linked_open_drawing_sheets_use_document_id_or_full_external_path(self):
         from bound_mcp import linked_open_drawing_sheets
@@ -588,6 +627,37 @@ class Tests(unittest.TestCase):
             self.assertEqual(m.document['document_id'],'doc1')
             with self.assertRaisesRegex(ValueError,'CODEMODE_DISABLED'):m.call('tools/call',request)
         finally:m.close()
+    def test_auto_sequence_uses_only_the_current_document_in_auto_mode(self):
+        m=BoundMcp({'tflex_pid':'42'},lambda *args:None,target=Target(),factory=FakeMcp)
+        self.addCleanup(m.close)
+        name='tflex_run_auto_sequence'
+        args={'operation_id':'test','document_id':'doc1','expected_revision':1}
+        for enabled in (False,True):
+            m.set_codemode(enabled)
+            self.assertNotIn(name,{tool['name'] for tool in m.tools})
+            with self.assertRaisesRegex(ValueError,'AUTO_SEQUENCE_REQUIRES'):
+                m.call('tools/call',{'name':name,'arguments':args})
+        m.set_codemode(True,automatic=True)
+        self.assertIn(name,{tool['name'] for tool in m.tools})
+        with self.assertRaisesRegex(ValueError,'AUTO_SEQUENCE_REQUIRES'):
+            m.call('tools/call',{'name':name,'arguments':{**args,'expected_revision':0}})
+        m.passport_only=True
+        result=m.call('tools/call',{'name':name,'arguments':args})
+        self.assertTrue(result['isError'])
+        self.assertFalse(any(call['name']==name for call in m.mcp.calls))
+        m.passport_only=False
+        m.call('tools/call',{'name':name,'arguments':args})
+        self.assertEqual(m.mcp.calls[-1],{'name':name,'arguments':args})
+
+    def test_auto_sequence_missing_recipe_falls_back_only_before_any_write(self):
+        from bound_mcp import AUTO_SEQUENCE, codemode_fallback_reason
+
+        missing={'status':'failed','mutation_started':False,'error':{'code':'WORKFLOW_NOT_VERIFIED'}}
+        self.assertEqual(codemode_fallback_reason(AUTO_SEQUENCE,{},missing),'workflow_not_verified')
+        self.assertIsNone(codemode_fallback_reason(AUTO_SEQUENCE,{'resume_from':'old'},missing))
+        self.assertIsNone(codemode_fallback_reason(AUTO_SEQUENCE,{},dict(missing,mutation_started=True)))
+        self.assertIsNone(codemode_fallback_reason(AUTO_SEQUENCE,{},dict(missing,status='partial')))
+
     def test_passport_miss_exposes_native_tools_until_task_ends(self):
         from threading import Event
         from unittest.mock import Mock
@@ -776,6 +846,24 @@ class Tests(unittest.TestCase):
                 self.assertFalse(bound.is_drawing_operation(operation),operation)
         finally:
             bound.close()
+
+    def test_short_drawing_projection_check_targets_a_drawing_without_building(self):
+        from drawing_layout_review import requested_drawing_projection_check
+
+        for prompt, axis in (
+            ('Проверь габарит по Z на чертеже', 'Z'),
+            ('Сверь габарит чертежа по оси X с моделью.', 'X'),
+            ('Проверь все габариты текущего чертежа', 'ALL'),
+        ):
+            with self.subTest(prompt=prompt):
+                self.assertEqual(requested_drawing_projection_check(prompt), axis)
+                task=Task(prompt)
+                self.assertEqual(task.open_source_kind(),'drawing')
+                self.assertEqual(task.plan,{'analysis','verify'})
+        for prompt in ('Проверь размеры модели', 'Проверь габариты чертежа и сохрани',
+                       'Перестрой чертёж и проверь габарит по Z'):
+            self.assertIsNone(requested_drawing_projection_check(prompt))
+
 
     def test_drawing_request_keeps_model_from_drawing_distinct(self):
         from progress import Task

@@ -170,7 +170,7 @@ namespace TflexCodexBridge {
         if(S(a,"secret")!=Secret||S(a,"instance_id")!=Instance)throw new InvalidOperationException("INSTANCE_MISMATCH");
         if(owner!=null&&owner!=S(a,"session_id"))throw new InvalidOperationException("SESSION_BUSY");
         owner=S(a,"session_id");if(String.IsNullOrEmpty(owner))throw new ArgumentException("session_id required");
-        return D("status","succeeded","instance_id",Instance,"session_id",owner,"pid",Process.GetCurrentProcess().Id,"documents",ListDocs(),"versions",VersionInfo(),"selection_context",true,"document_save_copy",true,"selected_face_bore",true,"drawing_end_diameter_candidate",true,"drawing_view_position",true,"drawing_annotations_version",54,"test_resize_through_bore_candidate",true,"test_resize_plate_bore_candidate",true,"test_resize_pocket_depth_candidate",true,"tower_slot_candidate",true,"test_move_plate_bore_candidate",true,"plate_cut_refresh_candidate",true,"plate_bore_datums_candidate",true,"test_edit_linear_bore_array_candidate",true,"drill_side_blind_bore_candidate",true,"parametric_plate_candidate",true,"step_exchange_candidate",true,"sheet_metal_candidate",true,"sheet_development",true,"drawing_area_geometry_candidate",true,"flange_dimension_layout_diagnostic",true,"technical_annotations_inspection_candidate",true,"roughness_absolute_candidate",true,"subsequent_drawing_sheet_candidate",true);
+        return D("status","succeeded","instance_id",Instance,"session_id",owner,"pid",Process.GetCurrentProcess().Id,"documents",ListDocs(),"versions",VersionInfo(),"selection_context",true,"document_save_copy",true,"selected_face_bore",true,"drawing_end_diameter_candidate",true,"drawing_view_position",true,"drawing_annotations_version",56,"test_resize_through_bore_candidate",true,"test_resize_plate_bore_candidate",true,"test_resize_pocket_depth_candidate",true,"tower_slot_candidate",true,"test_move_plate_bore_candidate",true,"plate_cut_refresh_candidate",true,"plate_bore_datums_candidate",true,"test_edit_linear_bore_array_candidate",true,"drill_side_blind_bore_candidate",true,"parametric_plate_candidate",true,"step_exchange_candidate",true,"sheet_metal_candidate",true,"sheet_development",true,"drawing_area_geometry_candidate",true,"flange_dimension_layout_diagnostic",true,"technical_annotations_inspection_candidate",true,"roughness_absolute_candidate",true,"subsequent_drawing_sheet_candidate",true);
       }
       Auth(a);
       if(rollbackTransaction!=null)throw new InvalidOperationException("NATIVE_TRANSACTION_REENTRANT_CALL");
@@ -205,6 +205,7 @@ namespace TflexCodexBridge {
         return context;
       }
       if(action=="inspect_model_threads")return InspectModelThreads(Require());
+      if(action=="inspect_projection_verification")return InspectProjectionVerification(Require(),a);
       if(action=="inspect_flange_dimension_layout")return InspectFlangeDimensionLayout(Require(),
         a.ContainsKey("include_contours")&&Object.Equals(a["include_contours"],true),
         a.ContainsKey("include_rendered_annotations")&&Object.Equals(a["include_rendered_annotations"],true),
@@ -269,6 +270,7 @@ namespace TflexCodexBridge {
         if(operation==null)throw new ArgumentException("Thread inspection requires an operation reference");
         return D("status","succeeded","context",Context(),"target_ref",reference,"thread_verification",ThreadGeometry.Inspect(operation,Obj(a,"spec")));
       }
+      if(action=="sample_material")return SampleMaterial(Obj(a,"target_ref"),a["points_mm"] as IEnumerable);
       if(action=="measure")return D("status","succeeded","context",Context(),"measurement",Measure(Require(),Obj(a,"target_ref")));
       if(action=="faces")return Faces(Obj(a,"target_ref"),a.ContainsKey("include_bore_evidence")&&Object.Equals(a["include_bore_evidence"],true),
         a.ContainsKey("include_channel_evidence")&&Object.Equals(a["include_channel_evidence"],true));
@@ -427,11 +429,15 @@ namespace TflexCodexBridge {
       string path=SavedPath(d);if(path==null||!File.Exists(path))throw new IOException("Saved owned document file is missing");
       savedOwnedFiles[path]=new SavedOwnedFile {Session=owner,Sha256=FileSha256(path)};
     }
-    Document OpenWithOwnership(string inputPath) {
+    Document OpenWithOwnership(string inputPath,bool keepFileLinks=false) {
       string path=Path.GetFullPath(inputPath);if(!File.Exists(path))throw new FileNotFoundException(path);
       SavedOwnedFile entry;bool eligible=savedOwnedFiles.TryGetValue(path,out entry)&&entry.Session==owner;
       string before=eligible?FileSha256(path):null;
-      var d=TFlex.Application.OpenDocument(path);Register(d);
+      var d=keepFileLinks?TFlex.Application.OpenDocument(path,new TFlex.OpenDocumentOptions {
+        Visible=true,ThrowOnError=true,FileLinksRefreshMode=TFlex.Application.FileLinksRefreshMode.DoNotRefresh
+      }):TFlex.Application.OpenDocument(path);
+      if(d==null)throw new InvalidOperationException("OPEN_DOCUMENT_FAILED");
+      Register(d);
       if(eligible&&before==entry.Sha256&&FileSha256(path)==entry.Sha256)ownedDocuments[d]=owner;
       else ownedDocuments.Remove(d);
       return d;
@@ -511,7 +517,7 @@ namespace TflexCodexBridge {
         case "test_add_native_metric_thread":return "document";
         case "test_add_perpendicular_drawing_section":case "add_pitch_circle_dimension":case "add_pitch_step_dimension":return "document";
         case "adjust_drawing_linear_offset":case "move_drawing_view":case "scale_drawing_view":case "reflow_scaled_drawing":case "adjust_drawing_outer_diameter":return "document";
-        case "create_document":case "open_document":case "save_document":case "save_test_document_copy":case "close_test_document":case "activate_test_document":case "regenerate_document":case "test_regenerate_plate_for_bore_move":case "create_flange_drawing":case "regenerate_flange_drawing":case "create_shaft_drawing":case "regenerate_shaft_drawing":case "add_section_linear_dimension":case "add_end_linear_dimension":case "add_section_between_dimension":case "add_end_diameter_dimension":case "add_end_radial_dimension":case "add_end_leader":case "add_section_angular_dimension":case "add_roughness_absolute":case "add_subsequent_drawing_sheet":return "document";
+        case "create_document":case "open_document":case "save_document":case "save_test_document_copy":case "close_test_document":case "activate_test_document":case "regenerate_document":case "test_regenerate_plate_for_bore_move":case "create_flange_drawing":case "regenerate_flange_drawing":case "regenerate_linked_drawing":case "create_shaft_drawing":case "regenerate_shaft_drawing":case "add_section_linear_dimension":case "add_end_linear_dimension":case "add_section_between_dimension":case "add_end_diameter_dimension":case "add_end_radial_dimension":case "add_end_leader":case "add_section_angular_dimension":case "add_roughness_absolute":case "add_subsequent_drawing_sheet":return "document";
         case "create_block":case "import_step":case "create_sheet_metal_stock":case "bend_sheet_metal":case "create_cylinder":case "test_resize_cylinder":case "test_resize_fillet":case "test_resize_through_bore":case "test_edit_threaded_bore_depth":case "test_resize_pocket_depth":case "test_resize_tower_slot":case "test_move_plate_bore":case "test_edit_linear_bore_array":case "test_edit_parametric_plate_width":case "test_move_pattern_cutter":case "create_cone":case "extrude":case "boolean":case "hole":case "drill_side_blind_bore":
         case "fillet_edges":case "chamfer_edges":case "create_spiral":
         case "create_sphere":case "create_torus":case "revolve_profile":case "sweep_profile":case "loft_profiles":case "create_helical_sweep":
@@ -853,6 +859,31 @@ namespace TflexCodexBridge {
       if(revision!=revisions[document])throw new InvalidOperationException("THREAD_INSPECTION_DOCUMENT_CHANGED");
       return D("status","succeeded","document_id",documents[document],"revision",revision,"threads",result.ToArray());
     }
+    Dictionary<string,object> SampleMaterial(Dictionary<string,object> reference,IEnumerable values) {
+      if(reference==null||S(reference,"kind")!="operation"||values==null)
+        throw new ArgumentException("An operation reference and points_mm are required");
+      var points=values.Cast<object>().Take(65).Select(value=>{
+        var input=value as IEnumerable;
+        if(input==null)throw new ArgumentException("Each sample requires three finite coordinates");
+        var coordinates=input.Cast<object>().Take(4).ToArray();
+        if(coordinates.Length!=3||!coordinates.All(IsJsonNumber))
+          throw new ArgumentException("Each sample requires three finite coordinates");
+        return Vec(D("point",coordinates),"point");
+      }).ToArray();
+      if(points.Length<1||points.Length>64)throw new ArgumentException("Expected 1–64 sample points");
+      var operation=Resolve(reference) as Operation;
+      if(operation==null||!operation.TopLevel)throw new ArgumentException("A current top-level operation is required");
+      var bodies=operation.Geometry.Solid.Cast<ModelBody>().ToArray();
+      if(bodies.Length!=1)throw new ArgumentException("Material sampling requires one solid in the selected operation");
+      var body=bodies[0];
+      // TFlexAPI3D.xml: BaseBody.ContainsPoint(BasePoint3D) and BaseBody.Enclosure.
+      var samples=points.Select(point=>{
+        var enclosure=body.ContainsPoint(new Point3D(point[0]/1000,point[1]/1000,point[2]/1000));
+        return D("point_mm",point,"enclosure",enclosure.ToString().ToLowerInvariant());
+      }).ToArray();
+      return D("status","succeeded","target_ref",reference,"samples",samples);
+    }
+
     Dictionary<string,object> Faces(Dictionary<string,object> r,bool includeBoreEvidence=false,bool includeChannelEvidence=false) {
       var o=Resolve(r) as Operation;if(o==null)throw new ArgumentException("Operation required");var result=new List<object>();int bi=0;
       foreach(ModelBody b in o.Geometry.Solid){int fi=0;foreach(ModelFace f in b.Faces){var rr=Ref(o,"face");rr["body_index"]=bi;rr["face_index"]=fi++;
@@ -1347,6 +1378,7 @@ namespace TflexCodexBridge {
         row["drawing_evidence"]=D("end_linear",endLinearEvidence);
       }
       var adjustment=operation=="adjust_drawing_linear_offset"?DrawingLinearAdjustmentTarget(d,args):null;
+      var linkedRefresh=operation=="regenerate_linked_drawing"?PrepareLinkedProjectionRefresh(d,row):null;
       var viewMove=operation=="move_drawing_view"?PrepareDrawingViewMove(d,args,row):null;
       var viewScale=operation=="scale_drawing_view"?PrepareDrawingViewScale(d,args,row):null;
       var perpendicularSection=operation=="test_add_perpendicular_drawing_section"?PreparePerpendicularDrawingSection(d,args,row):null;
@@ -1417,7 +1449,7 @@ namespace TflexCodexBridge {
           if(d==null)throw new InvalidOperationException("NEW_DOCUMENT_FAILED");
           Register(d);ownedDocuments[d]=owner;pinned=d;committed=true;
         }
-        else if(operation=="open_document"){d=OpenWithOwnership(S(args,"path"));pinned=d;committed=true;}
+        else if(operation=="open_document"){d=OpenWithOwnership(S(args,"path"),args.ContainsKey("keep_file_links")&&Equals(args["keep_file_links"],true));pinned=d;committed=true;}
         else if(operation=="close_test_document") {
           string creator;if(!ownedDocuments.TryGetValue(d,out creator)||creator!=owner)throw new InvalidOperationException("CLOSE_NOT_OWNED_BY_SESSION");
           string saved=SavedPath(d);
@@ -1593,6 +1625,12 @@ namespace TflexCodexBridge {
             ShaftDrawing(d,operation=="create_shaft_drawing",args,drawingSheetFormat,drawingFramePath,row);
           else if(operation=="create_flange_drawing"||operation=="regenerate_flange_drawing")
             FlangeDrawing(d,operation=="create_flange_drawing",S(args,"section_kind")??"aligned",Obj(args,"end_diameter"),Obj(args,"section_linear"),Obj(args,"section_between"),Obj(args,"end_leader"),args,drawingFramePath,row);
+          else if(linkedRefresh!=null) {
+            // TFlexAPI3D.xml: Projection.Regenerate(Boolean). Apply only these projections in the target GRB.
+            foreach(var view in linkedRefresh.Views)view.Regenerate(true);
+            if(d.ApplyChanges(true).ToString()!="OK")throw new InvalidOperationException("LINKED_PROJECTION_REGEN_FAILED");
+            VerifyLinkedProjectionRefresh(linkedRefresh,row);
+          }
           else if(viewMove!=null)
             ApplyDrawingViewMove(viewMove,row);
           else if(viewScale!=null)
@@ -1769,6 +1807,16 @@ namespace TflexCodexBridge {
             row["status"]="verification_failed";
             row["error_code"]=movePlateBore?"BORE_MOVE_AFTER_COMMIT_UNCONFIRMED":"POCKET_DEPTH_AFTER_COMMIT_UNCONFIRMED";
             row[movePlateBore?"bore_move_error":"pocket_depth_error"]=error.Message;
+          }
+        }
+        if(linkedRefresh!=null) {
+          try {
+            VerifyLinkedProjectionRefresh(linkedRefresh,row);
+            ((Dictionary<string,object>)row["linked_projection_refresh"])["verified"]=true;
+          } catch(Exception error) {
+            row["status"]="verification_failed";
+            row["error_code"]="LINKED_PROJECTION_AFTER_COMMIT_UNCONFIRMED";
+            row["linked_projection_error"]=error.Message;
           }
         }
         if(viewMove!=null) {
@@ -2155,9 +2203,13 @@ namespace TflexCodexBridge {
         if(expected!=null) {
           var measured=(Dictionary<string,object>)row["measurement"];var checks=new List<object>();bool valid=true;
           if(expected.ContainsKey("volume_mm3")){double actual=(double)measured["volume_mm3"],want=N(expected,"volume_mm3"),tol=N(expected,"tolerance_mm3",0.001);bool pass=Math.Abs(actual-want)<=tol;valid&=pass;checks.Add(D("quantity","volume_mm3","expected",want,"actual",actual,"tolerance",tol,"passed",pass));}
-          if(expected.ContainsKey("body_count")){bool pass=N(expected,"body_count")==Convert.ToDouble(measured["body_count"]);valid&=pass;checks.Add(D("quantity","body_count","passed",pass));}
+          if(expected.ContainsKey("body_count")){
+            double want=N(expected,"body_count"),actual=Convert.ToDouble(measured["body_count"]);
+            bool pass=want==actual;valid&=pass;
+            checks.Add(D("quantity","body_count","expected",want,"actual",actual,"passed",pass));
+          }
           if(expected.ContainsKey("size_mm")){var want=Vec(expected,"size_mm");var actual=(double[])measured["size_mm"];double tol=N(expected,"tolerance_mm",0.001);bool pass=Enumerable.Range(0,3).All(i=>Math.Abs(want[i]-actual[i])<=tol);valid&=pass;checks.Add(D("quantity","size_mm","expected",want,"actual",actual,"tolerance",tol,"passed",pass));}
-          if(expected.ContainsKey("volume_delta_mm3")&&before!=null){double delta=(double)measured["volume_mm3"]-(double)((Dictionary<string,object>)before)["volume_mm3"];double want=N(expected,"volume_delta_mm3"),tol=N(expected,"tolerance_mm3",0.001);bool pass=Math.Abs(delta-want)<=tol;valid&=pass;checks.Add(D("quantity","volume_delta_mm3","actual",delta,"expected",want,"passed",pass));}
+          if(expected.ContainsKey("volume_delta_mm3")&&before!=null){double delta=(double)measured["volume_mm3"]-(double)((Dictionary<string,object>)before)["volume_mm3"];double want=N(expected,"volume_delta_mm3"),tol=N(expected,"tolerance_mm3",0.001);bool pass=Math.Abs(delta-want)<=tol;valid&=pass;checks.Add(D("quantity","volume_delta_mm3","actual",delta,"expected",want,"tolerance",tol,"passed",pass));}
           foreach(Dictionary<string,object> check in checks)check["scope"]="model";
           var resultMetrics=operation=="regenerate_document"?measured:(Dictionary<string,object>)resultMeasurement;string metricScope=operation=="regenerate_document"?"model":"result";
           foreach(string quantity in new[]{"length_mm","area_mm2"})if(expected.ContainsKey(quantity)) {
@@ -2474,6 +2526,57 @@ namespace TflexCodexBridge {
       using(var map=matches[0].Transformation)for(int i=0;i<4;i++)map.ToWCS(ref xs[i],ref ys[i]);
       if(xs.Concat(ys).Any(value=>Double.IsNaN(value)||Double.IsInfinity(value))||xs.Min()>=xs.Max()||ys.Min()>=ys.Max())return D("status","transform_invalid");
       return D("status","candidate_unverified","bounds_mm",new[]{xs.Min(),ys.Min(),xs.Max(),ys.Max()});
+    }
+    Dictionary<string,object> InspectProjectionVerification(Document drawing,Dictionary<string,object> request) {
+      string drawingId=Register(drawing);
+      long revision=revisions[drawing];
+      if(drawingId!=S(request,"document_id")||revision!=N(request,"expected_revision",-1))
+        throw new InvalidOperationException("DRAWING_PROJECTION_REVISION_MISMATCH");
+      string viewId=S(request,"view_id");
+      var views=SheetProjections(drawing).Where(view=>viewId==null||view.ObjectId.ToString()==viewId).ToArray();
+      var openModels=OpenDocumentsByFile();
+      var models=new Dictionary<Document,Dictionary<string,object>>();
+      var perView=new Dictionary<string,object>();
+      var outlines=new List<ProjectionOutline>();
+      var viewRows=new List<object>();
+      foreach(var view in views) {
+        string id=view.ObjectId.ToString();
+        var source=OpenProjectionSource(drawing,view);
+        var model=source!=null&&S(source,"source_kind")=="same_document"?drawing:null;
+        if(source!=null&&S(source,"source_kind")=="external_file") {
+          var matches=openModels[S(source,"source_file")].Take(2).ToArray();
+          if(matches.Length==1)model=matches[0];
+        }
+        var viewOutlines=new ProjectionOutlineArray(view).Cast<ProjectionOutline>().ToArray();
+        outlines.AddRange(viewOutlines);
+        viewRows.Add(D("object_id",id,"scale",view.Scale.Value,"projected_world_axes",ReadProjectedWorldAxes(view),
+          "contours",viewOutlines.Select(ProjectionContour).ToArray()));
+        if(model==null) {
+          perView[id]=D("reason",source==null?"PROJECTION_SOURCE_UNCONFIRMED":"OPEN_PROJECTION_SOURCE_REQUIRED");
+          continue;
+        }
+        Dictionary<string,object> modelReceipt;
+        if(!models.TryGetValue(model,out modelReceipt)) {
+          Register(model);
+          long modelRevision=revisions[model];
+          var measurement=Measure(model,null);
+          if(revisions[model]!=modelRevision)throw new InvalidOperationException("DRAWING_PROJECTION_REVISION_MISMATCH");
+          modelReceipt=D("source_document_id",Register(model),"source_revision",modelRevision,"measurement",measurement);
+          models.Add(model,modelReceipt);
+        }
+        perView[id]=modelReceipt;
+      }
+      var dimensions=drawing.GetDimensions().OfType<TFlex.Model.Model2D.LinearDimension>().Select(dimension=>{
+        var supports=outlines.Where(outline=>dimension.DependsOn(outline)).ToArray();
+        return D("object_id",dimension.ObjectId.ToString(),"native_type","LinearDimension","value",dimension.Value.Value,
+          "value_type",dimension.ValueType.ToString(),"manual_value_correction",dimension.ManualValueCorrection,
+          "linked_outline_ids",supports.Select(outline=>outline.ObjectId.ToString()).ToArray(),
+          "linear_node_supports",ReadLinearNodeSupports(dimension,supports));
+      }).Where(dimension=>((string[])dimension["linked_outline_ids"]).Length>0).ToArray();
+      if(revisions[drawing]!=revision||models.Any(model=>revisions[model.Key]!=Convert.ToInt64(model.Value["source_revision"])))
+        throw new InvalidOperationException("DRAWING_PROJECTION_REVISION_MISMATCH");
+      return D("status","succeeded","document_id",drawingId,"revision_read_start",revision,"revision_read_end",revision,
+        "views",viewRows.ToArray(),"dimensions",dimensions,"projection_models",perView);
     }
     Dictionary<string,object> InspectFlangeDimensionLayout(Document document,bool includeContours,bool includeRenderedAnnotations,bool includeSectionAreas=false) {
       long revisionStart=revisions[document];

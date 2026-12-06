@@ -1,6 +1,7 @@
 """Tool and prompt profiles for the OpenAI-compatible API client."""
 import copy
 import json
+import math
 import re
 import urllib.request
 from urllib.parse import urlsplit, urlunsplit
@@ -20,7 +21,7 @@ tflex_find_build_routes. Тело, которое уже есть в докум�
 UUID v4, document_id и expected_revision, возьми документ и ревизию из подтверждённого контекста.
 Передавай в следующий вызов настоящую свежую ссылку
 created_ref или перечитай грани и рёбра. За один ответ вызови одну операцию изменения CAD и дождись новой ревизии. Для декларативного плана используй
-{"target_ref":{"$step":"blank"}}. Проверь план через tflex_check_build_plan и используй first_call с новым UUID. Если пользователь просит построить и доступен tflex_execute_checked_plan, передай ему plan_id. Для отдельных шагов передавай plan_id и UUID выполненной операции в tflex_next_build_step.
+{"target_ref":{"$step":"blank"}}. Проверь план через tflex_check_build_plan и используй first_call с новым UUID. Для осевого корпуса в пустой детали передай axial_stations_mm вместо списка steps. Если пользователь просит построить и доступен tflex_execute_checked_plan, передай ему plan_id. Для отдельных шагов передавай plan_id и UUID выполненной операции в tflex_next_build_step.
 Только если результат вызова изменения неизвестен, проверь его UUID через tflex_operation_status
 и tflex_operation_reconcile. Используй UUID того вызова, а не имя операции или ссылку на тело.
 Не повторяй операцию с новым UUID при неизвестном исходе.
@@ -97,8 +98,8 @@ MODEL_TOOLS = frozenset((
     'tflex_find_build_routes', 'tflex_get_context', 'tflex_check_build_plan', 'tflex_next_build_step',
     'tflex_find_operations', 'tflex_describe_operation', 'tflex_describe_operations',
     'tflex_find_recipe_stages', 'tflex_describe_recipe', 'tflex_run',
-    'tflex_codemode_execute',
-    'tflex_measure', 'tflex_list_faces', 'tflex_list_edges', 'tflex_verify_model_features',
+    'tflex_codemode_execute', 'tflex_run_auto_sequence',
+    'tflex_measure', 'tflex_list_faces', 'tflex_list_edges', 'tflex_verify_model_features', 'tflex_sample_material',
     'tflex_preview_model', 'tflex_operation_status', 'tflex_operation_reconcile',
 ))
 
@@ -122,7 +123,7 @@ PLAN_SYSTEM = '''Ты работаешь с T-FLEX CAD. Длины в мм. Вы
 Для других операций ищи по названию действия через tflex_find_operations без group.
 Получив схемы, передай документ, текущую ревизию и steps в tflex_check_build_plan.
 Каждый шаг содержит key, id и args. Ссылка на объект шага blank — {"$step":"blank"}.
-Смотри outputSchema операции перед ссылкой на измерение. Пример высоты от ранее созданного тела —
+Смотри outputSchema операции перед ссылкой на измерение тела или профиля. Пример высоты от ранее созданного тела —
 {"$step":"blank","path":"/measurements/result/after/size_mm/2"}. Индексы 0, 1, 2 означают X, Y, Z.
 Для выбора ребра используй $select с kind="edge", target={"$step":"blank"} и bounds с min_mm, max_mm.
 Проверки geometry передавай в checks вне steps. Если пользователь просит выполнить план,
@@ -132,7 +133,7 @@ PLAN_SYSTEM = '''Ты работаешь с T-FLEX CAD. Длины в мм. Вы
 PLAN_TOOLS = frozenset((
     'tflex_get_context','tflex_find_operations','tflex_describe_operation','tflex_describe_operations',
     'tflex_check_build_plan','tflex_next_build_step','tflex_run','tflex_measure',
-    'tflex_list_edges','tflex_list_faces','tflex_verify_model_features','tflex_operation_status',
+    'tflex_list_edges','tflex_list_faces','tflex_verify_model_features','tflex_sample_material','tflex_operation_status',
     'tflex_operation_reconcile',
 ))
 
@@ -202,6 +203,13 @@ def passport_update_tool(tool):
     projected['inputSchema']['properties']={key:projected['inputSchema']['properties'][key]
                                           for key in PASSPORT_UPDATE_FIELDS}
     projected['inputSchema']['required']=list(PASSPORT_UPDATE_FIELDS)
+    axial_fields={'axial_checkpoint','axial_review'} & properties.keys()
+    if axial_fields:
+        for key in sorted(axial_fields):
+            projected['inputSchema']['properties'][key]=copy.deepcopy(properties[key])
+        projected['inputSchema']['required']=['drawing_id','expected_revision']
+        projected['description']+=(' Сохрани черновой разрез через axial_checkpoint с box и stations_mm. '
+            'Сверенную осевую таблицу можно записать через axial_review.rows перед полным обновлением.')
     return projected
 
 
@@ -231,10 +239,37 @@ def completion_tools(tools, compact, *, prompt='', has_attachments=False, passpo
     return selected
 
 
+AUTO_SEQUENCE_REQUEST = re.compile(r'\b(?:авто\s+cad|одним пакетом)\b',re.I)
+AUTO_SEQUENCE_TOOLS = frozenset((
+    'tflex_run_auto_sequence','tflex_get_context','tflex_find_operations','tflex_describe_operation',
+    'tflex_describe_operations','tflex_measure','tflex_verify_model_features',
+    'tflex_operation_status','tflex_operation_reconcile',
+))
+AUTO_SEQUENCE_SYSTEM = '''Ты инженерный помощник T-FLEX CAD. Длины в мм.
+Используй подтверждённый контекст закреплённого документа или прочитай его через tflex_get_context.
+Имена операций бери из каталога. Блок и прямоугольная плита — create_block (x_mm, y_mm, z_mm, center_mm).
+Центральное сквозное отверстие — hole (target_ref, diameter_mm, axis, mode="through").
+Неизвестную операцию сначала найди через tflex_find_operations, точную схему прочитай через tflex_describe_operations.
+Вызови tflex_run_auto_sequence с steps. Каждый шаг содержит key, id и args.
+Включи все известные шаги задачи в один steps. Пример двух шагов:
+[{"key":"stock","id":"create_block","args":{"x_mm":20,"y_mm":10,"z_mm":5}},
+ {"key":"bore","id":"hole","args":{"target_ref":{"$step":"stock"},"diameter_mm":3,"axis":"Z","mode":"through"}}].
+Подставь размеры пользователя. Для ссылки на предыдущий завершённый пакет этой задачи передай его UUID
+как bindings_from. Для ссылок из текущего пакета bindings_from не нужен. Для уже открытой геометрии
+используй свежую нативную ссылку из tflex_get_context. В пустой детали сначала построй модель.
+Для проверки всей модели после построения вызови tflex_measure с {}.
+Для обмера высоты используй {"$step":"stock","path":"/measurements/result/after/size_mm/2"}.
+Проверенный рецепт указывай по ID recipe: только после чтения его схемы. Для ссылки на его результат
+укажи output_step, ключ нужной нативной операции внутри рецепта.
+Ищи операции и выполняй запрос без дополнительных вопросов, если обязательные размеры заданы.
+Если инструмент сообщил неизвестный ID, прочитай каталог и исправь пакет. После успешного построения
+проверь результат через tflex_measure и кратко ответь по-русски. Спрашивай только о недостающих исходных размерах.
+'''
+
 DISCOVERY_FOLLOWUP_TOOLS = {
     'tflex_get_context', 'tflex_measure',
     'tflex_operation_status', 'tflex_operation_reconcile',
-    'tflex_list_edges', 'tflex_list_faces', 'tflex_verify_model_features',
+    'tflex_list_edges', 'tflex_list_faces', 'tflex_verify_model_features', 'tflex_sample_material',
     'tflex_describe_operation', 'tflex_describe_operations', 'tflex_check_build_plan', 'tflex_next_build_step',
 }
 
@@ -340,6 +375,45 @@ _CYLINDER_REQUEST = re.compile(
 )
 
 
+_BLOCK_BORE_REQUEST = re.compile(
+    _PRIMITIVE_START+r'(?:плиту|блок|параллелепипед)\s+'
+    +r'\s*[x×х]\s*'.join([_DIMENSION]*3)+r'\s*мм'
+    +r'(?:,?\s+со?\s+(?:одним\s+)?(?P<attached>сквозным|глухим)\s+отверстием'
+     r'|,?\s+и\s+(?:сделай|просверли|вырежи)\s+(?P<cut>сквозное|глухое)\s+отверстие)'
+    +r'\s*[Ø⌀]\s*'+_DIMENSION+r'(?:\s*мм)?'
+    +r'(?:\s+глубиной\s+'+_DIMENSION+r'\s*мм)?'
+    +r'\s+(?:в|по)\s+центр(?:е|у)(?:\s+(?:плиты|блока))?'
+    +r'(?:\s+(?:по|вдоль)\s+оси\s+(?P<axis>[XYZ]))?'
+    +r'(?:[.,]\s*центр(?:\s+(?:плиты|блока))?\s+(?:в|=)\s*\(\s*'
+    +r'\s*[,;]\s*'.join([_CENTER]*3)+r'\s*\))?'
+    +r'(?:[.]\s*используй\s+(?:пакет\s+)?авто\s+cad)?[.!]?\s*',re.I,
+)
+
+
+def rectangular_bore_spec(prompt):
+    match=_BLOCK_BORE_REQUEST.fullmatch(prompt)
+    if not match:
+        return None
+    x,y,z,attached,cut,diameter,depth,axis,cx,cy,cz=match.groups()
+    def number(value):
+        return float(value.replace(',','.'))
+
+    size=[number(value) for value in (x,y,z)]
+    center=[number(value) for value in (cx,cy,cz)] if cx is not None else [0,0,0]
+    diameter=number(diameter)
+    axis=(axis or 'Z').upper()
+    index='XYZ'.index(axis)
+    through=(attached or cut).casefold().startswith('сквозн')
+    depth=number(depth) if depth else None
+    if (not all(math.isfinite(value) for value in [*size,*center,diameter,depth or 0])
+            or not all(value>0 for value in size)
+            or not 0<diameter<min(value for i,value in enumerate(size) if i!=index)
+            or (through and depth is not None)
+            or (not through and (depth is None or not 0<depth<size[index]))):
+        return None
+    return size,center,axis,diameter,depth
+
+
 def single_primitive_spec(prompt):
     block = _BLOCK_REQUEST.fullmatch(prompt)
     if block:
@@ -402,7 +476,7 @@ BOUND_API_ARGUMENTS = frozenset(('document_id','expected_revision','operation_id
 
 def project_pinned_write_tools(offered):
     projected = {}
-    for name in ('tflex_run','tflex_codemode_execute'):
+    for name in ('tflex_run','tflex_codemode_execute','tflex_run_auto_sequence'):
         tool = offered.get(name)
         if not tool:
             continue

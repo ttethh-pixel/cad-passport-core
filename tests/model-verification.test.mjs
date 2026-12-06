@@ -38,6 +38,24 @@ test('checks each offset hole with its own center, diameter, depth and exits, an
   assert.deepEqual(result.features.map(row=>row.checks[0].ref?.face_index),[undefined,0,1,2]);
 });
 
+test('inclined wall checks match a line regardless of axis sign or origin along it',async()=>{
+  const box={min_mm:[1,2,3],max_mm:[10,12,14]};
+  const expected={...box,point_mm:[2,3,4],direction:[3,4,12],diameter_mm:1.5};
+  const spec={...request,required_features:[{feature_id:'wall',source:'inclined Ø1.5 wall'}],
+    features:[{feature_id:'wall',checks:[{kind:'cylindrical_wall_line',expected}]}]};
+  const row={...box,surface_type:'CylinderSurface',ref:{...ref,kind:'face',face_index:4},
+    cylinder_axis_origin_mm:[5,7,16],cylinder_axis:[-3/13,-4/13,-12/13],cylinder_diameter_mm:1.5};
+  const check=(...faces)=>verifyModelFeatures(spec,{...fixture,listFaces:async(_target,needBore)=>{
+    assert.equal(needBore,true);
+    return {status:'succeeded',faces};
+  }});
+  assert.equal((await check(row)).all_checks_passed,true);
+  assert.equal((await check({...row,cylinder_axis_origin_mm:[6,7,16]})).all_checks_passed,false);
+  assert.equal((await check({...row,cylinder_axis:[0,0,1]})).all_checks_passed,false);
+  assert.equal((await check({...row,max_mm:[10,12,13]})).all_checks_passed,false);
+  assert.equal((await check(row,{...row,ref:{...row.ref,face_index:5}})).all_checks_passed,false);
+});
+
 test('counts ordinary bores by unique center and fails on unverified cylinders',async()=>{
   const features=[{feature_id:'holes',checks:[{kind:'bore_count',expected:{
     axis:'Z',diameter_mm:6,axial_span_mm:[0,10],void_below:true,void_above:true,count:2,

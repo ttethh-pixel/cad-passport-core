@@ -65,6 +65,22 @@ class GuiTests(unittest.TestCase):
         self.assertIn('tflex_run', self.ui.detail_windows[task.id][1].get('1.0', 'end'))
         self.ui.toggle_theme(); self.ui.toggle_theme(); self.ui.update()
 
+    def test_theme_switch_is_beside_the_title(self):
+        button=self.ui.theme_button
+        self.assertEqual(button.pack_info()['side'],'left')
+        self.assertGreaterEqual(button.winfo_x(),self.ui.header_title.winfo_x()+self.ui.header_title.winfo_width())
+        self.assertLess(button.winfo_x(),self.ui.settings_button.winfo_x())
+        self.assertEqual(button.cget('text'),'☀')
+        button.invoke()
+        self.assertEqual(button.cget('text'),'☾')
+        self.assertEqual(self.ui.settings['theme'],'light')
+        self.ui.open_settings()
+        self.ui.update()
+        self.assertFalse(button.winfo_ismapped())
+        self.ui.close_settings()
+        self.ui.update()
+        self.assertTrue(button.winfo_ismapped())
+
     def test_attachment_and_text_after_resize(self):
         image = Path(self.temp.name) / 'test.png'
         Image.new('RGB', (32, 32), 'blue').save(image)
@@ -167,11 +183,14 @@ class GuiTests(unittest.TestCase):
         self.ui.context_preview=(transport,[model,sheet],{'document':sheet,'items':[{'kind':'drawing_view'}],'total':1})
         self.ui.entry.insert('1.0','Сдвинь выделенный вид')
         self.ui.update_chat_context()
-        self.assertEqual(self.ui.document_button.cget('text'),'Лист · вид')
+        self.assertEqual(self.ui.document_button.cget('text'),'Лист · ревизия 3')
+        self.assertEqual(self.ui.selection_status.cget('text'),'Выделено в T-FLEX · вид')
+        self.assertTrue(self.ui.selection_status.winfo_manager())
         self.ui.entry.delete('1.0','end')
         self.ui.entry.insert('1.0','Сделай чертёж по модели')
         self.ui.update_chat_context()
         self.assertEqual(self.ui.document_button.cget('text'),'Кронштейн · ревизия 4')
+        self.assertFalse(self.ui.selection_status.winfo_manager())
         self.assertIsNone(transport.document)
         transport.bind_document.assert_not_called()
 
@@ -352,8 +371,20 @@ class GuiTests(unittest.TestCase):
                         link.event_generate('<Button-1>')
                         opened.assert_called_once_with(paths[0])
                 thumbnails=panel.winfo_children()
+                self.assertGreaterEqual(row['usercard'].winfo_width(),275)
                 self.assertEqual(len(thumbnails),len(paths))
+                for thumb in thumbnails:
+                    self.assertGreater(thumb.caption.winfo_x(),thumb.thumbnail.winfo_x())
+                if len(thumbnails)>1:
+                    self.assertGreater(thumbnails[1].winfo_y(),thumbnails[0].winfo_y())
+                self.ui.geometry('355x820')
+                self.ui.update()
+                self.assertLessEqual(row['usercard'].winfo_width(),self.ui.chat.canvas.winfo_width())
+                self.assertGreater(thumbnails[-1].caption.winfo_width(),100)
+                self.ui.geometry('560x820')
+                self.ui.update()
                 self.assertTrue(all(tile.thumbnail.photo for tile in thumbnails))
+                self.assertIn('PNG · 150 × 80',thumbnails[0].caption.cget('text'))
                 tile=thumbnails[-1]
                 self.assertEqual(len(tile.controls),1)
                 eye=tile.controls[0]
@@ -442,6 +473,7 @@ class GuiTests(unittest.TestCase):
         self.ui.update()
         panel=self.ui.connection_panel
         api=panel.nametowidget('api')
+        panel.nametowidget('providers.api').invoke()
         profile=api.nametowidget('api_profile').winfo_children()[-1]
         key=api.nametowidget('api_key').winfo_children()[-1]
         profile.set(module.API_LOCAL_QWEN)
@@ -454,7 +486,7 @@ class GuiTests(unittest.TestCase):
         self.assertEqual(key.get(),'manual-secret')
         profile.set(module.API_LOCAL_QWEN)
         profile.event_generate('<<ComboboxSelected>>')
-        save=self.ui.connection_page.nametowidget('footer').grid_slaves(row=1)[0]
+        save=self.ui.connection_page.nametowidget('footer').grid_slaves(row=1,column=1)[0]
         with patch.object(module,'secret',return_value='protected-manual') as protect, \
              patch.object(self.ui,'apply_connection_settings',side_effect=self.ui.settings.update):
             save.invoke()
@@ -485,16 +517,23 @@ class GuiTests(unittest.TestCase):
         codex=panel.nametowidget('codex')
         api=panel.nametowidget('api')
         advanced=panel.nametowidget('advanced')
-        selector=panel.nametowidget('provider')
-        self.assertTrue(codex.winfo_ismapped())
+        providers=panel.nametowidget('providers')
+        self.assertTrue(providers.nametowidget('codex').primary)
+        self.assertFalse(codex.winfo_ismapped())
         self.assertFalse(api.winfo_ismapped())
         self.assertFalse(advanced.winfo_ismapped())
         self.assertEqual([widget.winfo_name() for widget in codex.winfo_children()[:2]],
                          ['codex','codex_model'])
-        selector.set('API')
-        selector.event_generate('<<ComboboxSelected>>')
+        providers.nametowidget('api').invoke()
         self.ui.update()
         self.assertTrue(api.winfo_ismapped())
+        self.assertFalse(providers.nametowidget('api').primary)
+        self.assertTrue(providers.nametowidget('codex').primary)
+        providers.nametowidget('api').invoke()
+        self.ui.update()
+        self.assertFalse(api.winfo_ismapped())
+        providers.nametowidget('api').invoke()
+        self.ui.update()
         self.assertFalse(codex.winfo_ismapped())
         self.assertEqual([widget.winfo_name() for widget in api.winfo_children()[:4]],
                          ['api_profile','url','model','api_key'])
@@ -504,12 +543,10 @@ class GuiTests(unittest.TestCase):
         panel.nametowidget('show_advanced').invoke()
         model=api.nametowidget('model').winfo_children()[-1]
         model.insert(0,'api-fixture')
-        selector.set('Codex')
-        selector.event_generate('<<ComboboxSelected>>')
-        selector.set('API')
-        selector.event_generate('<<ComboboxSelected>>')
+        providers.nametowidget('codex').invoke()
+        providers.nametowidget('api').invoke()
         self.assertEqual(model.get(),'api-fixture')
-        save=self.ui.connection_page.nametowidget('footer').grid_slaves(row=1)[0]
+        save=self.ui.connection_page.nametowidget('footer').grid_slaves(row=1,column=1)[0]
         with patch.object(module,'secret',return_value='protected-fixture'), \
              patch.object(self.ui,'apply_connection_settings') as apply:
             save.invoke()
@@ -561,10 +598,10 @@ class GuiTests(unittest.TestCase):
         self.assertFalse(form.winfo_manager())
 
         form=ask('depth','Подтверждаете глубину 8 мм?','Да, 8 мм.')
-        manual,_,open_manual=form.winfo_children()
-        self.assertFalse(manual.winfo_manager())
-        open_manual.invoke()
-        entry,send=manual.winfo_children()
+        entry=form.entry
+        self.assertTrue(entry.winfo_manager())
+        self.assertTrue(entry.master.winfo_manager())
+        _,send=entry.master.winfo_children()
         entry.insert(0,'Глубина 7 мм.')
         send.invoke()
         self.assertEqual(self.ui.clarification_answers.get_nowait(),'Глубина 7 мм.')
@@ -649,6 +686,22 @@ class GuiTests(unittest.TestCase):
         chat.scroll_to('moveto',0)
         self.ui.update()
         self.assertFalse(chat.fade.visible)
+
+    def test_failed_attempt_collapses_and_preserves_recovery(self):
+        task=Task('Построй модель')
+        self.ui.tasks[task.id]=task
+        self.ui.active_task=task.id
+        task.accept(event('task_failed',text='Не удалось построить эскиз',time=task.started+2))
+        self.ui.poll()
+        self.ui.update()
+        row=self.ui.chat.rows[task.id]
+        self.assertIsNone(self.ui.chat.pinned_id)
+        self.assertIn('Неудачная попытка · 00:02',row['failure_toggle'].cget('text'))
+        self.assertFalse(row['progress_panel'].winfo_ismapped())
+        self.assertTrue(row['retry'].winfo_ismapped())
+        row['failure_toggle'].invoke()
+        self.assertTrue(row['progress_panel'].winfo_manager())
+        self.assertIn('Не удалось построить эскиз',row['answer'].value())
 
     def test_continue_in_document_reuses_task_card_and_preserves_completed_stages(self):
         task=Task('Построй модель',drawing=True)
@@ -1123,8 +1176,29 @@ class GuiTests(unittest.TestCase):
                 self.assertIn('Паспорт sheet, редакция 2',prompts[2][0])
                 self.assertIn('document_id=model, revision=13',prompts[2][0])
                 self.assertIn('Паспорт проверен. Подбираю операции',task.current)
-                self.assertIn('30 мм',task.messages['passport-assumptions'])
+                self.assertEqual(task.messages['passport-assumptions'],'Допущений — 1. Подробности в паспорте.')
+                self.assertEqual(task.passport_assumptions[0]['value'],30)
                 transport.call.assert_called_once()
+
+    def test_passport_word_opens_assumption_details_on_demand(self):
+        task=Task('Построй модель по чертежу',drawing=True)
+        self.ui.tasks[task.id]=task
+        task.accept(event('message_completed',item_id='passport-assumptions',
+            text='Допущений — 1. Подробности в паспорте.',
+            assumptions=[{'value':30,'unit':'mm','note':'Симметричная плита'}]))
+        self.ui.chat.update_task(task)
+        self.ui.update()
+        row=self.ui.chat.rows[task.id]
+        label=row['messages']['passport-assumptions'][1]
+        first,last=label.tag_ranges('passport_link')
+        self.assertEqual(label.get(first,last),'паспорте')
+        self.assertIsNone(row['passport_preview'])
+        x,y,width,height=label.bbox(first)
+        label.event_generate('<Motion>',x=x+width//2,y=y+height//2)
+        label.event_generate('<Button-1>',x=x+width//2,y=y+height//2)
+        self.ui.update()
+        self.assertIn('30 мм',row['passport_text'].value())
+        self.assertIn('Симметричная плита',row['passport_text'].value())
 
     def test_model_save_offer_requires_success_and_current_revision(self):
         document={'document_id':'model','revision':1,'title':'Деталь'}

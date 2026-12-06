@@ -52,6 +52,22 @@ test('a declarative candidate is validated on save and remains unavailable befor
   await assert.rejects(saveWorkflowCandidate({...input,inputSchema:{...schema,properties:{}}},root),/Unknown workflow parameter/);
   await assert.rejects(saveWorkflowCandidate({...input,steps:[{key:'new_doc',id:'create_document',args:{}}]},root),/cannot create or switch/);
 });
+test('a version two candidate can preview a typed measurement and still requires review',async()=>{
+  const root=await mkdtemp(path.join(os.tmpdir(),'tflex-workflows-'));
+  try{
+    const name='typed_extent';
+    const binding={$step:'cube',path:'/measurements/result/after/size_mm/2'};
+    const definition={name,title:'Согласованный габарит',inputSchema:schema,steps:[
+      steps[0],{key:'linked',id:'create_cylinder',args:{diameter_mm:2,height_mm:binding}},
+    ]};
+    await saveWorkflowCandidate(definition,root);
+    const preview=await previewWorkflowCandidate(name,{size:5},root);
+    assert.deepEqual(preview.steps[1].args.height_mm,binding);
+    assert.equal(preview.direct_run_allowed,false);
+    await assert.rejects(loadWorkflow(name,{size:5},root),/WORKFLOW_NOT_VERIFIED/);
+  }finally{await rm(root,{recursive:true,force:true});}
+});
+
 test('candidate preview keeps construction reference kinds and rejects changed source',async()=>{
   const root=await mkdtemp(path.join(os.tmpdir(),'tflex-workflows-'));
   const name='plane_profile';

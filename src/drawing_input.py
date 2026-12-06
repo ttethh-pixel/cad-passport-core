@@ -2,13 +2,15 @@
 import base64
 import json
 import re
+from PIL import Image
 from progress import event, stage_label, tool_failure
 
 
 
 _SAVED_PASSPORT_REQUEST = re.compile(
     r'\s*(?:построй|создай|смоделируй)\s+(?:3d[- ]?)?(?:модель|деталь)\s+по\s+паспорту\s+'
-    r'([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})(?:\s+и\s+сохрани)?[.!]?\s*', re.I,
+    r'([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})(?:\s+и\s+сохрани)?[.!]?'
+    r'(?:\s+недостающие\s+размеры\s+прими\s+сам[аи]?[.!]?)?\s*', re.I,
 )
 
 
@@ -21,7 +23,71 @@ def permits_assumptions(text):
     if re.search(r'\b(?:не\s+(?:додумывай|предполагай|выдумывай)|без\s+допущений)\b',text,re.I):
         return False
     return bool(re.search(r'\b(?:додумай(?:те)?|прими\s+допущения|предположи\s+сам[аи]?|допусти\s+сам[аи]?)\b',
-                          text,re.I))
+                          text,re.I) or re.search(
+        r'\b(?:недостающ\w*|нехватающ\w*|неуказанн\w*)\s+(?:размер\w*|данн\w*)\s+'
+        r'(?:прими|выбери|додумай)(?:те)?\s+сам[аи]?\b',text,re.I))
+
+
+def prepare_axial_review(mcp, record, folder):
+    marker=record.get('axial_checkpoint_draft')
+    source=record.get('source') or {}
+    if not marker or len(source.get('layout_candidates') or [])<4:
+        return None
+    body=record.get('body') or {}
+    feature=next((row for row in body.get('features',[]) if row['id']==marker['featureId']),None)
+    view=next((row for row in body.get('passport',{}).get('views',[]) if row['id']==marker['viewId']),None)
+    if not feature or not view:
+        return None
+    box=view['box']
+    if box[2]*box[3]>4000000:
+        return None
+    result=mcp.call('tools/call',{'name':'tflex_drawing_passport_fragments','arguments':{
+        'drawing_id':record['drawing_id'],'revision':record['revision'],'box':box}})
+    if result.get('isError'):
+        return None
+    encoded=next((block['data'] for block in result.get('content',[]) if block.get('type')=='image'),None)
+    if not encoded:
+        return None
+    folder.mkdir(parents=True,exist_ok=True)
+    image=folder/'axial-review.png'
+    image.write_bytes(base64.b64decode(encoded,validate=True))
+    params=feature['parameters']
+    count=(len(params)-2)//3
+    stations=[[params[key+'_'+str(index)]['value'] for key in ('z','outer','inner')]
+              for index in range(1,count+1)]
+    return image,box,stations,record['revision']
+
+
+def passport_first_look(source, record, folder):
+    layout=record.get('source') or {}
+    width,height=layout.get('width'),layout.get('height')
+    boxes=layout.get('layout_candidates') or []
+    if (record.get('revision')!=1 or not isinstance(width,int) or not isinstance(height,int)
+            or len(boxes)<4 or len((record.get('ocr') or {}).get('candidates') or [])<30):
+        return ()
+    valid=[box for box in boxes if isinstance(box,list) and len(box)==4
+           and all(type(value) is int for value in box)
+           and box[0]>=0 and box[1]>=0 and min(box[2:])>0
+           and box[0]+box[2]<=width and box[1]+box[3]<=height]
+    ordered=sorted(valid,key=lambda box:box[2]*box[3],reverse=True)
+    if len(ordered)<2:
+        return ()
+    prepared=[]
+    with Image.open(source) as image:
+        if image.size!=(width,height):
+            return ()
+        folder.mkdir(parents=True,exist_ok=True)
+        for index,(x,y,w,h) in enumerate(ordered[:2],1):
+            padding=round(max(w,h)*.08)
+            left,top=max(0,x-padding),max(0,y-padding)
+            right,bottom=min(width,x+w+padding),min(height,y+h+padding)
+            crop=image.crop((left,top,right,bottom))
+            crop.thumbnail((1500,1500),Image.Resampling.LANCZOS)
+            target=folder/f'view-{index}.png'
+            crop.save(target)
+            prepared.append((target,[left,top,right-left,bottom-top]))
+    return tuple(prepared)
+
 
 ASSUMPTION_GUIDANCE = (
     '\nПользователь явно разрешил принять допущения для построения модели. Не задавай вопросов о размерах. '

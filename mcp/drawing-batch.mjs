@@ -950,6 +950,59 @@ function genericAnnotations(top,primary,second,plan,baseView){
   const channels=[rectangularContours(primary),rectangularContours(second)];
   const features=[...channels.flatMap(channel=>channel.features),...rectangularContours(top).features.filter(feature=>!feature.roof)];
   const contourFeatures=[...boreDepths];
+  const coveredPocketProfiles=[];
+  const origin=plan.min?.map((value,i)=>(value+plan.max[i])/2);
+  const sectionY=plan.creation?.additional_section?.through_model_point_mm?.[1]??origin?.[1];
+  const sectionX=plan.creation?.primary_section_point_mm?.[0]??origin?.[0];
+  for(const feature of plan.topRectangularCuts??[]){
+    const {min_mm:low,max_mm:high,kind}=feature;
+    const [x0,y0]=high.map((value,i)=>origin[i]-value);
+    const [x1,y1]=low.map((value,i)=>origin[i]-value);
+    const width=x1-x0,length=y1-y0;
+    const planEdges=[
+      uniqueLine(top,[(x0+x1)/2,y0],width,0),uniqueLine(top,[(x0+x1)/2,y1],width,0),
+      uniqueLine(top,[x0,(y0+y1)/2],length,1),uniqueLine(top,[x1,(y0+y1)/2],length,1),
+    ];
+    const label=kind==='rectangular_window'?'Окно':'Карман';
+    const site=label+' ('+low.slice(0,2).map((value,i)=>Number(((value+high[i])/2).toFixed(3))).join(', ')+')';
+    if(!planEdges.every(Boolean)){
+      omissions.push(site+': не подтверждены четыре стороны на виде сверху');
+      continue;
+    }
+    addLine(top,planEdges[0],Math.sign(planEdges[0].end[0]-planEdges[0].start[0])*8);
+    const edge=(x0+x1)/2<0?planEdges[2]:planEdges[3];
+    const outward=edge===planEdges[2]?-1:1;
+    addLine(top,edge,outward*Math.sign(edge.end[1]-edge.start[1])*8);
+    const info={kind,view:top.name,width_mm:width,length_mm:length,outline_ids:planEdges.map(line=>line.outlineId)};
+    if(kind==='rectangular_pocket'){
+      const [floorZ,topZ]=[low[2]-origin[2],high[2]-origin[2]];
+      const depth=topZ-floorZ;
+      const contains=(coordinate,axis)=>coordinate>low[axis]+.001&&coordinate<high[axis]-.001;
+      const projections=[
+        {view:second,axis:0,span:[x0,x1],floor:floorZ,mouth:topZ,inside:contains(sectionY,1)},
+        {view:primary,axis:1,span:[y0,y1],floor:-floorZ,mouth:-topZ,inside:contains(sectionX,0)},
+      ];
+      const traces=projections.flatMap(profile=>{
+        const {view,axis,span,floor,mouth,inside}=profile;
+        if(!inside)return [];
+        const point=(along,level)=>axis===0?[along,level]:[level,along];
+        const floorLine=uniqueLine(view,point((span[0]+span[1])/2,floor),span[1]-span[0],axis);
+        const walls=span.map(value=>uniqueLine(view,point(value,(floor+mouth)/2),depth,1-axis));
+        if(!floorLine?.outlineId||!walls.every(wall=>wall?.outlineId))return [];
+        return [{...profile,floorId:floorLine.outlineId,wall:walls[1],
+          outlineIds:[floorLine.outlineId,...walls.map(wall=>wall.outlineId)]}];
+      });
+      if(traces.length){
+        const {view,axis,wall}=traces[0];
+        const dir=1-axis;
+        addLine(view,wall,Math.sign(wall.end[dir]-wall.start[dir])*7);
+        coveredPocketProfiles.push(...traces);
+        info.depth_mm=depth;
+        info.section=view.name;
+      }else omissions.push(site+': глубина требует разреза через обе стенки');
+    }
+    contourFeatures.push(info);
+  }
   const closed=features.filter(feature=>feature.roof);
   const transverse=closed.filter(feature=>feature.view===primary);
   const longitudinal=closed.filter(feature=>feature.view===second);
@@ -970,6 +1023,8 @@ function genericAnnotations(top,primary,second,plan,baseView){
     close(transverse[0].floor.end,-longitudinal[0].floor.level);
   for(const [index,feature] of features.entries()){
     const {view,floor,roof,left,right,mouth}=feature;
+    if(coveredPocketProfiles.some(profile=>profile.view===view&&floor.parts.length===1&&
+        floor.parts[0].outlineId===profile.floorId))continue;
     const width=floor.end-floor.start,depth=Math.abs(mouth-floor.level);
     if((matched&&feature===longitudinal[0])||feature===crossingProfiles?.second){
       const channel=plan.rectangularChannels?.length===1?plan.rectangularChannels[0]:null;
@@ -1010,6 +1065,11 @@ function genericAnnotations(top,primary,second,plan,baseView){
     addCheck(channelFloor(second,section.floor.end-section.floor.start),'Толщина дна канала требует отдельного обмера');
   }
   let unresolvedContours=channels.flatMap(channel=>channel.unresolved).filter(candidate=>
+    !coveredPocketProfiles.some(profile=>candidate.view===profile.view.name&&candidate.missing==='roof_or_opening'&&
+      candidate.profile_axis===['x','y'][profile.axis]&&at(candidate.floor_interval_mm,profile.span)&&
+      close(candidate.floor_level_mm,profile.floor)&&close(candidate.wall_end_level_mm,profile.mouth)&&
+      candidate.outline_ids.length===profile.outlineIds.length&&
+      profile.outlineIds.every(id=>candidate.outline_ids.includes(id)))&&
     !boreDepths.some(bore=>candidate.view===bore.view&&candidate.profile_axis==='x'&&
       candidate.missing==='roof_or_opening'&&at(candidate.floor_interval_mm,bore.floor_interval_mm)&&
       close(candidate.floor_level_mm,bore.floor_level_mm)&&close(candidate.wall_end_level_mm,bore.wall_end_level_mm)&&

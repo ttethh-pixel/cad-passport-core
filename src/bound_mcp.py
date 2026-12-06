@@ -20,8 +20,33 @@ from replay_model import ModelReplayScopeError
 from task_journal import document_file
 
 
+def passport_build_continuation(mcp, missing, attempts):
+    document = mcp.document or {}
+    document_id = document.get('document_id')
+    revision = document.get('revision')
+    if (not document_id or document_id != getattr(mcp, 'construction_document_id', None)
+            or type(revision) is not int or len(attempts) >= 4):
+        return None
+    state = (document_id, revision, tuple(sorted(set(missing))))
+    if state in attempts:
+        return None
+    attempts.add(state)
+    return (
+        f'Продолжи исходное построение в закреплённом документе {document_id}, редакция {revision}. '
+        'Прочитай текущий контекст MCP и сохранённые паспорта. Сверь выполненные операции. '
+        'При неизвестном исходе сначала проверь исходный UUID. '
+        'Собери подтверждения для уже построенных элементов. Для отсутствующих выбери штатные '
+        'операции MCP по каталогу и примени их к существующей геометрии. '
+        'Если мост выдал проверенный пошаговый план, продолжи с его текущего шага. '
+        'После изменений проверь обязательные признаки на последней ревизии. '
+        'Если некоторый признак нельзя построить через доступные инструменты, продолжай остальные '
+        'и укажи, какой возможности не хватило. '
+        'Признаки, требующие построения или подтверждения: '+', '.join(missing)+'.'
+    )
+
+
 def passport_step_write_error(plan,name,args):
-    if not plan or name not in ('tflex_run','tflex_codemode_execute',CODEMODE_DRAWING,'tflex_execute_checked_plan'):
+    if not plan or name not in ('tflex_run','tflex_codemode_execute',CODEMODE_DRAWING,AUTO_SEQUENCE,'tflex_execute_checked_plan'):
         return None
     current=plan.get('current')
     if name=='tflex_run':
@@ -35,6 +60,35 @@ def passport_step_write_error(plan,name,args):
     return 'Строительные шаги уже подтверждены. Проверь геометрию по паспорту перед сохранением.'
 
 
+def native_geometry_checks(receipt):
+    labels={'size_mm':('Габариты',' мм'),'volume_mm3':('Объём',' мм³'),
+            'volume_delta_mm3':('Изменение объёма',' мм³'),'body_count':('Число тел','')}
+    checks=[]
+    for item in receipt.get('checks') or ():
+        if not isinstance(item,dict) or item.get('scope')!='model' or type(item.get('passed')) is not bool:
+            continue
+        quantity=item.get('quantity')
+        if quantity not in labels:
+            continue
+        expected,actual=(item.get(key) for key in ('expected','actual'))
+        values=[*expected,*actual] if (quantity=='size_mm' and isinstance(expected,list)
+                and isinstance(actual,list) and len(expected)==len(actual)==3) else (expected,actual)
+        if not all(type(value) in (int,float) and math.isfinite(value) for value in values):
+            continue
+        label,unit=labels[quantity]
+        def display(value):
+            return (' × '.join(f'{number:.9g}' for number in value) if isinstance(value,list)
+                    else f'{value:.9g}')+unit
+        wanted,measured=display(expected),display(actual)
+        if item['passed'] and wanted==measured:
+            text=f'{label} · {measured} (совпало)'
+        else:
+            suffix='' if item['passed'] else ' (расхождение)'
+            text=f'{label}: ожидалось {wanted}, измерено {measured}{suffix}'
+        checks.append(dict(item,text=text))
+    return checks
+
+
 def native_geometry_outcome(receipt):
     operation=receipt.get('id')
     if not isinstance(operation,str) or not operation or operation.startswith(
@@ -43,7 +97,13 @@ def native_geometry_outcome(receipt):
     document=(receipt.get('context') or {}).get('document') or {}
     measurements=(receipt.get('measurements') or {}).get('model') or {}
     evidence=receipt.get('result_evidence') or {}
-    if receipt.get('status')!='succeeded' or evidence.get('verified') is not True or type(document.get('revision')) is not int:
+    status=receipt.get('status')
+    if status not in ('succeeded','verification_failed') or evidence.get('verified') is not True:
+        return None
+    if not document.get('document_id') or type(document.get('revision')) is not int:
+        return None
+    checks=native_geometry_checks(receipt)
+    if status=='verification_failed' and not any(not check['passed'] for check in checks):
         return None
 
     def size(measurement):
@@ -61,7 +121,8 @@ def native_geometry_outcome(receipt):
         return None
 
     changes=[]
-    if after and after!=before:
+    size_changed=bool(after and after!=before)
+    if size_changed and (before is not None or not any(check['quantity']=='size_mm' for check in checks)):
         size_after=' × '.join(f'{item:g}' for item in after)
         size_before=' × '.join(f'{item:g}' for item in before) if before else None
         sizes=f'{size_before} → {size_after}' if size_before else size_after
@@ -71,12 +132,15 @@ def native_geometry_outcome(receipt):
     if (volume_before is not None and volume_after is not None
             and not math.isclose(volume_before,volume_after,abs_tol=1e-6,rel_tol=0)):
         changes.append(f'Объём CAD · {volume_before:.9g} → {volume_after:.9g} мм³')
+    geometry_changed=size_changed or bool(changes)
+    changes.extend(check['text'] for check in checks)
     if not changes:return None
     changes.append(f'ревизия {document["revision"]}')
     return dict(type='native_geometry_outcome',text=' · '.join(changes),document_id=document.get('document_id'),
                 revision=document['revision'],operation_id=receipt.get('operation_id'),
                 operation=operation,before_mm=before,after_mm=after,
-                before_volume_mm3=volume_before,after_volume_mm3=volume_after)
+                before_volume_mm3=volume_before,after_volume_mm3=volume_after,
+                native_checks=checks,verified=status=='succeeded',geometry_changed=geometry_changed)
 
 
 def linked_open_drawing_sheets(documents,model):
@@ -202,7 +266,8 @@ class PassportRevisionChanged(RuntimeError):
 
 CODEMODE_EXECUTE = 'tflex_codemode_execute'
 CODEMODE_DRAWING = 'tflex_codemode_drawing'
-CODEMODE_TOOLS = frozenset({CODEMODE_DRAWING,CODEMODE_EXECUTE,
+AUTO_SEQUENCE = 'tflex_run_auto_sequence'
+CODEMODE_TOOLS = frozenset({AUTO_SEQUENCE,CODEMODE_DRAWING,CODEMODE_EXECUTE,
                             'tflex_find_recipe_stages','tflex_describe_recipe','tflex_match_passport_recipe'})
 MCP_FALLBACK_GUIDANCE = (
     'Продолжай ту же задачу пошагово через MCP. Не ищи новые рецепты. Используй закреплённый '
@@ -220,8 +285,9 @@ def codemode_fallback_reason(name, args, result):
     if name==CODEMODE_DRAWING and result.get('status')=='not_applicable':
         return 'drawing_batch_not_applicable'
     error=result.get('error')
-    if (name in (CODEMODE_EXECUTE,'tflex_run') and str(args.get('id','')).startswith('recipe:')
-            and result.get('status')=='failed' and result.get('mutation_started') is False
+    if ((name==AUTO_SEQUENCE or
+         name in (CODEMODE_EXECUTE,'tflex_run') and str(args.get('id','')).startswith('recipe:'))
+            and not args.get('resume_from') and result.get('status')=='failed' and result.get('mutation_started') is False
             and isinstance(error,dict)
             and str(error.get('code','')).startswith(('WORKFLOW_','CAD_API_'))):
         return error['code'].lower()
@@ -280,6 +346,7 @@ class BoundMcp:
         self.get_journal=get_journal
         self.emit=emit
         self.passport_only=False
+        self.passport_first_look=False
         self.drawing_assumptions_allowed=False
         self.save_only=False
         self.model_feature_reports={}
@@ -379,7 +446,8 @@ class BoundMcp:
     def set_codemode(self, enabled, *, automatic=False):
         with self.lock:
             self.automatic_cad=automatic
-            self.tools=[tool for tool in self.base_tools if enabled or tool['name']!=CODEMODE_DRAWING]
+            self.tools=[tool for tool in self.base_tools if (enabled or tool['name']!=CODEMODE_DRAWING)
+                        and (automatic or tool['name']!=AUTO_SEQUENCE)]
             self.mode_instructions=CODEMODE_GUIDANCE if enabled else ''
             if enabled:
                 execution=copy.deepcopy(next(tool for tool in self.base_tools if tool['name']=='tflex_run'))
@@ -521,6 +589,10 @@ class BoundMcp:
                 raise PassportRevisionChanged(drawing_id,revision,actual,action)
 
     def phase_error(self,name,args):
+        if getattr(self,'passport_first_look',False) and name in ('tflex_drawing_passport_fragments','tflex_drawing_fragment',
+                'tflex_drawing_passport_overlay','tflex_read_drawing_region_ocr','tflex_analyze_drawing'):
+            return ('Основные фрагменты уже приложены к этому ходу. Сохрани читаемую осевую часть '
+                    'или закончи первый обзор. Дополнительные фрагменты доступны в следующем ходе.')
         save_error=self.passport_save_error(name,args)
         if save_error:return save_error
         if not (self.passport_only or self.save_only):return None
@@ -572,6 +644,28 @@ class BoundMcp:
                        result=journal.mcp_response(result))
         return result
 
+    def read_model_passport(self, document, selection=None):
+        identity=(document['document_id'],document['revision'])
+        with self.lock:
+            reply=checked(self.call('tools/call',{'name':'tflex_measure','arguments':{}}))
+            context=reply.get('context') or {}
+            recorded=context.get('document') or {}
+            current=self.document or {}
+            if any((value.get('document_id'),value.get('revision'))!=identity for value in (recorded,current)):
+                raise ValueError('Модель изменилась во время чтения паспорта.')
+            measured=reply.get('measurement') or {}
+            if not measured.get('body_count'):
+                return None
+            operations=[{key:row[key] for key in ('name','type','ref','top_level') if key in row}
+                        for row in context.get('operations',())]
+            owner=(selection or {}).get('document') or {}
+            selected=selection.get('items') if (owner.get('document_id'),owner.get('revision'))==identity else None
+            return dict(document_id=identity[0],revision=identity[1],
+                        title=recorded.get('title'),path=document_file(recorded),
+                        body_count=measured['body_count'],measurement={
+                            key:measured[key] for key in ('valid','size_mm','volume_mm3') if key in measured},
+                        operations=operations,selection=selected or [])
+
     def call(self, method, params, *, new_task_document=False, journal=None):
         if method != 'tools/call':
             return self._call(method, params, new_task_document=new_task_document)
@@ -599,7 +693,7 @@ class BoundMcp:
                           'error':{'code':'REPLAY_SCOPE','message':str(error)}}
                     return {'isError':True,'structuredContent':data,
                             'content':[{'type':'text','text':json.dumps(data,ensure_ascii=False)}]}
-            if stepwise and (name in (CODEMODE_EXECUTE,CODEMODE_DRAWING)
+            if stepwise and (name in (CODEMODE_EXECUTE,CODEMODE_DRAWING,AUTO_SEQUENCE)
                     or name=='tflex_run' and str(args.get('id','')).startswith('recipe:')):
                 return {'isError':True,'content':[{'type':'text','text':MCP_FALLBACK_GUIDANCE}],
                         'structuredContent':{'status':'deferred','mutation_started':False,
@@ -607,6 +701,11 @@ class BoundMcp:
             if (stepwise and name=='tflex_find_operations' and str(args.get('group','')).strip().lower()=='recipe'):
                 args={key:value for key,value in args.items() if key not in ('group','status')}
                 params={**params,'arguments':args}
+            if name==AUTO_SEQUENCE and (not self.automatic_cad or not self.document or
+                    args.get('document_id')!=self.document['document_id'] or
+                    type(args.get('expected_revision')) is not int or
+                    args['expected_revision']!=self.document.get('revision')):
+                raise ValueError('AUTO_SEQUENCE_REQUIRES_AUTO_MODE_AND_CURRENT_DOCUMENT_REVISION')
             if name==CODEMODE_DRAWING and (not self.mode_instructions or not self.document or
                 args.get('document_id')!=self.document['document_id']):
                 raise ValueError('Пакетное оформление требует Codemode и закреплённую исходную модель.')
@@ -655,7 +754,7 @@ class BoundMcp:
                 if not (new_task_document and args['id']=='create_document') and (
                         self.confirm_document is None or not self.confirm_document(question,args)):
                     raise ValueError('Смена документа не подтверждена. Продолжайте работу в закреплённой модели.')
-            if name in ('tflex_run',CODEMODE_DRAWING):
+            if name in ('tflex_run',CODEMODE_DRAWING,AUTO_SEQUENCE):
                 if name=='tflex_run' and passport_plan and passport_plan.get('current') and args.get('operation_id'):
                     passport_plan['attempted']=dict(args)
                 with self.operation_guard:self.active_operation_id=args.get('operation_id')
@@ -663,7 +762,7 @@ class BoundMcp:
                         'create_document','open_document','save_document','close_test_document','activate_test_document'):
                     self.task_metrics['cad_mutation_attempted']=True
             track=(self.task_metrics is not None and name in (
-                'tflex_run',CODEMODE_DRAWING,'tflex_measure','tflex_list_faces','tflex_list_edges',
+                'tflex_run',CODEMODE_DRAWING,AUTO_SEQUENCE,'tflex_measure','tflex_list_faces','tflex_list_edges',
                 'tflex_verify_model_features','tflex_get_context','tflex_inspect_flange_dimension_layout'))
             started=time.monotonic() if track else None
             try:result=self.mcp.call(method,params)
@@ -672,7 +771,7 @@ class BoundMcp:
                     metrics=self.task_metrics
                     metrics['cad_tool_calls']=metrics.get('cad_tool_calls',0)+1
                     metrics['cad_tool_wall_s']=metrics.get('cad_tool_wall_s',0)+time.monotonic()-started
-                if name in ('tflex_run',CODEMODE_DRAWING):
+                if name in ('tflex_run',CODEMODE_DRAWING,AUTO_SEQUENCE):
                     with self.operation_guard:self.active_operation_id=None
             try:
                 data=payload(result)
@@ -739,11 +838,12 @@ class BoundMcp:
                                 and self.task_metrics is not None and getattr(self,'emit',None)):
                             self.emit(dict(type='native_document_revision',document_id=document['document_id'],
                                            revision=revision))
-                if name=='tflex_run' and self.task_metrics is not None and getattr(self,'emit',None) and not result.get('isError'):
+                if name=='tflex_run' and self.task_metrics is not None and getattr(self,'emit',None):
                     outcome=native_geometry_outcome(data)
                     if outcome:
-                        self.task_metrics['last_measured_model_change']=dict(
-                            document_id=outcome['document_id'],revision=outcome['revision'])
+                        if outcome['verified'] and outcome['geometry_changed'] and not result.get('isError'):
+                            self.task_metrics['last_measured_model_change']=dict(
+                                document_id=outcome['document_id'],revision=outcome['revision'])
                         self.emit(outcome)
             except (RuntimeError,ValueError,AttributeError):pass
             return result

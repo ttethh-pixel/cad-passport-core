@@ -1,4 +1,4 @@
-"""Recognize one fully annotated, single-view plate when the raster confirms its topology."""
+"""Read annotations for a single-view plate and confirm its topology against the raster."""
 import math
 import re
 from PIL import Image
@@ -9,7 +9,7 @@ _NUMBER=r'[+-]?\d+(?:[.,]\d+)?'
 _MM=r'(?:mm|мм|тт)'
 _STOCK=re.compile(rf'({_NUMBER})\s*[×xх]\s*({_NUMBER})\s*{_MM}\s+(?:thickness|толщина)\s+({_NUMBER})\s*{_MM}',re.I)
 _HOLE=re.compile(
-    rf'(?:thru|сквозное)\s+[Ø⌀∅]?\s*({_NUMBER})\s*{_MM}\s*(?:at\s*)?[xх]\s*=?\s*({_NUMBER})\s*,\s*[yу]\s*=?\s*({_NUMBER}|[oо])',
+    rf'(?:thru|сквозное)\s+[Ø⌀∅]?\s*({_NUMBER})\s*{_MM}\s*,?\s*(?:at\s*)?[xх]\s*=?\s*({_NUMBER})\s*,\s*[yу]\s*=?\s*({_NUMBER}|[oо])',
     re.I,
 )
 
@@ -78,10 +78,10 @@ def _ink_matches(image, guide, dimensions, holes, annotations):
     return True
 
 
-def annotated_plate_update(record, image):
+def _plate_annotations(record):
     annotations=(record.get('ocr') or {}).get('annotations') or []
     boxes=record.get('source',{}).get('layout_candidates') or []
-    if len(annotations)!=3 or not boxes:
+    if len(annotations) not in (2,3) or not boxes:
         return None
     body=record['body']
     passport=body['passport']
@@ -105,13 +105,49 @@ def annotated_plate_update(record, image):
             sources[f'hole_{len(holes)}']=annotation
         else:
             return None
-    if stock is None or len(holes)!=2:
-        return None
-    if not plate_dimensions_supported(stock,holes):
+    if stock is None or len(holes)!=len(annotations)-1:
         return None
     guide=max(boxes,key=lambda box:box[2]*box[3])
     x,y,w,h=guide
-    if not(w>0 and h>0) or any(not(x<=a and y<=b and a+c<=x+w and b+d<=y+h) for a,b,c,d in boxes):
+    if not (w>0 and h>0 and min(stock)>0) or any(
+            not (x<=a and y<=b and a+c<=x+w and b+d<=y+h) for a,b,c,d in boxes):
+        return None
+    return stock,holes,guide,sources,annotations
+
+
+def annotated_plate_hole_question(record):
+    parsed=_plate_annotations(record)
+    if not parsed:
+        return None
+    stock,holes,guide,_,_=parsed
+    boxes=record['source']['layout_candidates']
+    width,height=guide[2:]
+    if len(holes)!=1 or len(boxes)!=2 or abs(width/height*stock[1]/stock[0]-1)>.06:
+        return None
+    inner=next((box for box in boxes if box!=guide),None)
+    if not inner or min(inner[2:])<=0 or abs(inner[2]/inner[3]-1)>.12:
+        return None
+    return (f'На чертеже прочитаны размеры плиты {stock[0]:g} × {stock[1]:g} мм, '
+            f'толщина {stock[2]:g} мм и подпись одного отверстия. '
+            'Если контур без подписи — второе сквозное отверстие, укажите его диаметр '
+            'и координаты X и Y от центра плиты. Можно ответить «Сквозное Ø… мм, X=…, Y=…».')
+
+
+def annotated_plate_update(record,image,*,answer=None):
+    parsed=_plate_annotations(record)
+    if not parsed:
+        return None
+    stock,holes,guide,sources,annotations=parsed
+    source='Размеры и сквозной тип прочитаны из подписей. Прямоугольный контур и оба отверстия сверены по виду.'
+    if answer is not None:
+        if len(holes)!=1:
+            return None
+        match=_HOLE.fullmatch(answer.strip().rstrip('.').replace('−','-'))
+        if not match:
+            return None
+        holes.append(_hole_values(match))
+        source='Геометрия сверена по виду. Основание и первое отверстие прочитаны из подписей, параметры второго подтверждены ответом пользователя.'
+    if len(holes)!=2 or not plate_dimensions_supported(stock,holes):
         return None
     try:
         matches=_ink_matches(image,guide,stock,holes,annotations)
@@ -119,5 +155,4 @@ def annotated_plate_update(record, image):
         return None
     if not matches:
         return None
-    return plate_passport_update(record,stock,holes,guide,
-        'Размеры и сквозной тип прочитаны из подписей. Прямоугольный контур и оба отверстия сверены по виду.',sources)
+    return plate_passport_update(record,stock,holes,guide,source,sources)

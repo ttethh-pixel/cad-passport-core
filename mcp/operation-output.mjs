@@ -4,6 +4,7 @@ const revision={type:'integer',minimum:0};
 const vector={type:'array',items:number,minItems:3,maxItems:3};
 const object=properties=>({type:'object',properties});
 const resultBounds=object({min_mm:vector,max_mm:vector,size_mm:vector});
+const boundedKinds=new Set(['solid','preserve_selected','profile']);
 const measuredPaths=Object.keys(resultBounds.properties)
   .map(name=>'/measurements/result/after/'+name);
 const referenceKind=kind=>({profile:'profile',node:'node',plane:'plane',lcs:'lcs',curve:'path'}[kind]||'operation');
@@ -17,7 +18,7 @@ export function operationOutputSchema(kind){
     properties.created_ref=object({document_id:text,revision,
       kind:{type:'string',enum:[referenceKind(kind)]},id:revision});
   }
-  if(kind==='solid'||kind==='preserve_selected')
+  if(boundedKinds.has(kind))
     properties.measurements=object({result:object({after:resultBounds})});
   return object(properties);
 }
@@ -26,9 +27,15 @@ export function stepOutputBinding(kind,path='/created_ref'){
   if(path==='/created_ref' && operationOutputSchema(kind).properties.created_ref)
     return {kind:'reference',refKind:referenceKind(kind)};
   const match=measuredPaths.find(base=>path===base||['/0','/1','/2'].some(index=>path===base+index));
-  if((kind==='solid'||kind==='preserve_selected') && match)
+  if(boundedKinds.has(kind) && match)
     return {kind:'measured',field:match.split('/').at(-1),index:path===match?null:Number(path.at(-1))};
   throw Error('BUILD_PLAN_OUTPUT_PATH_UNAVAILABLE: '+path);
+}
+
+export function readStepMeasurement(binding,measurement,key,path){
+  const value=measurement?.[binding.field];
+  if(!value)throw Error('BUILD_PLAN_STEP_MEASUREMENT_UNCONFIRMED: '+key+path);
+  return binding.index===null?[...value]:value[binding.index];
 }
 
 export function measuredStepOutput(receipt,document){

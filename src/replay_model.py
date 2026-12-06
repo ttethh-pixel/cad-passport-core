@@ -75,7 +75,7 @@ class ModelReplayScope:
                 raise ModelReplayScopeError('UUID относится к другому заданию.')
         if name in ('tflex_read_selection','tflex_open_drawing_view','tflex_preview_drawing',
                     'tflex_export_drawing_pdf','tflex_export_drawing_png','tflex_save_candidate',
-                    'tflex_save_workflow_candidate','tflex_codemode_drawing'):
+                    'tflex_save_workflow_candidate','tflex_codemode_drawing','tflex_run_auto_sequence'):
             raise ModelReplayScopeError(f'Команда {name} недоступна при повторе построения модели.')
         if operation in ('open_document','close_test_document','activate_test_document','import_step'):
             raise ModelReplayScopeError('В повторе запрещена смена документа.')

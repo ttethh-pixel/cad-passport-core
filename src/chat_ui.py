@@ -8,16 +8,17 @@ from math import pi, sin
 from tkinter import font, ttk
 from PIL import Image, ImageChops, ImageColor, ImageDraw, ImageOps, ImageTk
 from scroll_fade import ScrollFade
+from progress import PASSPORT_ASSUMPTIONS
 
 PALETTES={
     'dark':dict(bg='#181818',surface='#242424',user='#303846',fg='#ececec',muted='#a5a5a5',
         border='#383838',accent='#dce8ff',accent_fg='#182338',input='#242424',
         hover='#31343b',pressed='#2c3747',focus='#697f9f',done='#81c49d',waiting='#9b9da1',
-        close='#d88a88',save='#345744',save_hover='#41674f',save_fg='#ebf6ee',nav='#2c3e56',reply_border='#657b9e'),
+        close='#d88a88',reply='#e6c57d',reply_hover='#f1d69a',reply_fg='#2d2112',save='#345744',save_hover='#41674f',save_fg='#ebf6ee',nav='#2c3e56',reply_border='#657b9e'),
     'light':dict(bg='#f7f7f8',surface='#ffffff',user='#e5edfa',fg='#202124',muted='#62666c',
         border='#dddddf',accent='#233958',accent_fg='#ffffff',input='#ffffff',
         hover='#edf0f4',pressed='#e0e7ef',focus='#6b82a1',done='#317352',waiting='#69717a',
-        close='#a44d4a',save='#d7ebdc',save_hover='#c4dfcc',save_fg='#244532',nav='#dce9fa',reply_border='#819dc5'),
+        close='#a44d4a',reply='#f4db9e',reply_hover='#ecd090',reply_fg='#3c2c14',save='#d7ebdc',save_hover='#c4dfcc',save_fg='#244532',nav='#dce9fa',reply_border='#819dc5'),
 }
 def save_grb_path(document):
     name=document.get('file_name')
@@ -83,13 +84,27 @@ class AttachmentPreview(ttk.Frame):
     control_size=24
     control_gap=5
 
-    def __init__(self,parent,path,open_image,palette,*,remove_image=None,backdrop='bg'):
-        super().__init__(parent)
+    def __init__(self,parent,path,open_image,palette,*,remove_image=None,backdrop='bg',details=False):
+        super().__init__(parent,style='Attachment.TFrame' if details else 'TFrame')
         self.backdrop=backdrop
         self.image=attachment_image(path)
         self.thumbnail=tk.Button(self,text=path.name[:10],compound='center',command=open_image,
                                  bd=0,relief='flat',highlightthickness=0,padx=0,pady=0)
-        self.thumbnail.pack()
+        if details:self.thumbnail.pack(side='left',padx=(0,9))
+        else:self.thumbnail.pack()
+        self.caption=None
+        if details:
+            name=path.name
+            try:
+                with Image.open(path) as original:
+                    info=f'{original.format} · {original.width} × {original.height}'
+            except (OSError,ValueError,Image.DecompressionBombError):
+                info=path.suffix.lstrip('.').upper()
+            self.caption=tk.Label(self,text=name+'\n'+info,font=('Segoe UI',9),
+                                  anchor='w',justify='left',wraplength=154,padx=0,pady=0)
+            self.caption.pack(side='left',fill='x',expand=True)
+            self.caption.bind('<Configure>',lambda event:self.caption.configure(wraplength=max(1,event.width)),add='+')
+            with_hint(self.caption,path.name)
         self.controls=[]
         actions=[('Открыть вложение',open_image)]
         if remove_image is not None:actions.append(('Убрать вложение',remove_image))
@@ -121,6 +136,8 @@ class AttachmentPreview(ttk.Frame):
         backdrop=Image.new('RGBA',ATTACHMENT_SIZE,palette[self.backdrop])
         if self.image is not None:
             backdrop.alpha_composite(self.image,((width-self.image.width)//2,(height-self.image.height)//2))
+        if self.caption is not None:
+            self.caption.configure(bg=palette[self.backdrop],fg=palette['fg'])
         self.thumbnail.photo=ImageTk.PhotoImage(backdrop,master=self)
         self.thumbnail.configure(image=self.thumbnail.photo,foreground=palette['fg'],
                                  text=self.thumbnail.cget('text') if self.image is None else '')
@@ -146,7 +163,7 @@ class AttachmentPreview(ttk.Frame):
         x,y=self.winfo_pointerxy()
         inside=(0<=x-self.winfo_rootx()<self.winfo_width() and
                 0<=y-self.winfo_rooty()<self.winfo_height())
-        if not inside and self.focus_get() not in (self.thumbnail,*self.controls):
+        if not inside and str(self.tk.call('focus')) not in tuple(map(str,(self.thumbnail,*self.controls))):
             for button in self.controls:button.place_forget()
 
 
@@ -233,6 +250,15 @@ def button_icon(master,symbol,color):
     if symbol=='◐':
         pen.ellipse((12,12,52,52),outline=color,width=6)
         pen.pieslice((12,12,52,52),90,270,fill=color)
+    elif symbol=='☀':
+        pen.ellipse((21,21,43,43),outline=color,width=5)
+        for start,end in (((8,1.5),(8,4)),((8,12),(8,14.5)),((1.5,8),(4,8)),((12,8),(14.5,8)),
+                          ((3.25,3.25),(5,5)),((11,11),(12.75,12.75)),
+                          ((3.25,12.75),(5,11)),((11,5),(12.75,3.25))):
+            line(start,end)
+    elif symbol=='☾':
+        pen.ellipse((9,7,55,56),fill=color)
+        pen.ellipse((24,0,60,39),fill=(0,0,0,0))
     elif symbol=='×':
         line((4,4),(12,12))
         line((12,4),(4,12))
@@ -287,16 +313,17 @@ class RoundButton(tk.Canvas):
     def paint(self):
         p=self.palette;self.delete('label');super().configure(bg=p[self.backdrop])
         width,height=self.winfo_width(),self.winfo_height()
-        fill=p['accent'] if self.primary else p[self.fill_key]
+        save=self.color=='save' and self.state!='disabled'
+        fill=p['accent'] if self.primary else p['save'] if save else p[self.fill_key]
         interactive=self.state!='disabled'
-        if interactive and self.hovered and not self.primary:fill=p['hover']
+        if interactive and self.hovered and not self.primary:fill=p['save_hover'] if save else p['hover']
         outline=p['focus'] if interactive and (self.focused or self.hovered) else p['border']
         draw_round_background(self,width,height,17,fill,outline,p[self.backdrop])
-        fg=p['muted'] if self.state=='disabled' else p['accent_fg'] if self.primary else p.get(self.color,p['fg'])
+        fg=p['muted'] if self.state=='disabled' else p['accent_fg'] if self.primary else p['save_fg'] if save else p.get(self.color,p['fg'])
         text=self.text
         center=width/2
         symbol,_,label=text.partition(' ')
-        if symbol in ('◐','📌','×','−','+','⚙','⏏','↻','↑'):
+        if symbol in ('◐','☀','☾','📌','×','−','+','⚙','⏏','↻','↑'):
             label_width=self.label_font.measure(label)
             x=center-(label_width+6)/2 if label else center
             if symbol in ('📌','⚙','⏏','↻'):
@@ -669,7 +696,7 @@ class Transcript(tk.Frame):
         if body==label.value() and attachments==label.attachment_paths:return
         if role=='user':
             natural=max((self.message_font.measure(line) for line in body.splitlines()),default=0)
-            natural=max(natural,min(len(attachments),4)*ATTACHMENT_COLUMN)
+            if attachments:natural=max(natural,275)
             card.configure(width=max(64,min(1200,natural+2*card.padding[0]+4)))
         label.replace(body)
         if attachments!=label.attachment_paths:
@@ -702,9 +729,7 @@ class Transcript(tk.Frame):
         panel=card.attachment_previews=ttk.Frame(card.inner,style='Attachment.TFrame')
         for path in attachments:
             AttachmentPreview(panel,path,lambda selected=path:self.open_attachment(selected),
-                              self.palette,backdrop=card.fill_key)
-        panel.bind('<Configure>',lambda e:layout_attachments(panel,e.width))
-        layout_attachments(panel,card.winfo_reqwidth()-2*card.padding[0])
+                              self.palette,backdrop=card.fill_key,details=True).pack(fill='x',pady=(0,4))
         panel.pack(fill='x',pady=(4,0))
         self.bind_wheel(panel)
 
@@ -740,6 +765,10 @@ class Transcript(tk.Frame):
                                     retry=retry,footer=footer,user_copy=user_copy,answer_copy=answer_copy,
                                     details_frame=None,details_text=None,clarification=None,approval=None,
                                     approval_key=None,passport_preview=None,save_panel=None,save_key=None)
+            row=self.rows[task.id]
+            row['failure_toggle']=with_hint(ttk.Button(progress_card.inner,style='Failure.Surface.TButton',
+                command=lambda:self.toggle_failed_progress(row,task)), 'Показать или свернуть причину сбоя')
+            row['expanded_failure']=None
             self.apply_theme(self.palette);self.resize()
         row=self.rows[task.id]
         card=row['progress_card']
@@ -752,6 +781,7 @@ class Transcript(tk.Frame):
             if not card.winfo_manager():
                 card.pack(fill='x',padx=(0,24),pady=(0,8),before=row['answercard'])
             self.render_progress(row,task,busy)
+            self.layout_failed_progress(row,task)
         retry=row['retry']
         if task.failure or task.can_resume_build() or (task.replay and task.state=='Остановлено'):
             if task.replay:
@@ -772,6 +802,30 @@ class Transcript(tk.Frame):
             self.update_details(row,task)
         self.update_idletasks();self.changed()
 
+    def toggle_failed_progress(self,row,task):
+        row['expanded_failure']=None if row['expanded_failure']==task.finished else task.finished
+        self.layout_failed_progress(row,task)
+        self.update_idletasks()
+        self.changed()
+
+    def layout_failed_progress(self,row,task):
+        toggle,body=row['failure_toggle'],row['progress_panel']
+        failed=task.finished is not None and task.failure and task.state!='Остановлено'
+        expanded=not failed or row['expanded_failure']==task.finished
+        if failed:
+            elapsed=int(task.elapsed(task.finished))
+            toggle.configure(text=f'Неудачная попытка · {elapsed//60:02}:{elapsed%60:02}'+
+                                  ('  ▴' if expanded else '  ▾'))
+            if not toggle.winfo_manager():
+                toggle.pack(fill='x',**({'before':body} if body.winfo_manager() else {}))
+        else:
+            toggle.pack_forget()
+            row['expanded_failure']=None
+        if expanded and not body.winfo_manager():
+            body.pack(fill='x')
+        elif not expanded:
+            body.pack_forget()
+
     def update_dialogue(self,row,task):
         messages=row['messages']
         visible=[(key,role,text) for key,role,text in task.dialogue_messages() if text]
@@ -785,11 +839,28 @@ class Transcript(tk.Frame):
             if key not in messages:messages[key]=self.message_card(panel,role,nested=True)
             card,label,_=messages[key]
             self.replace_message(card,label,text,role,task.attachments.get(key,()))
+            if key==PASSPORT_ASSUMPTIONS:
+                link=label.search('паспорте','1.0',stopindex='end',backwards=False)
+                if link:
+                    label.tag_add('passport_link',link,f'{link} +8 chars')
+                    self.bind_passport_message_link(label,task.id)
             siblings=panel.pack_slaves()
             if index>=len(siblings) or siblings[index] is not card:
                 card.pack_forget()
                 siblings=panel.pack_slaves()
                 self.place_message(card,role,**({'before':siblings[index]} if index<len(siblings) else {}))
+
+    def bind_passport_message_link(self,label,task_id):
+        if getattr(label,'passport_link_bound',False):return
+        label.passport_link_bound=True
+
+        def open_details(_event):
+            self.passport(task_id,'assumptions')
+            return 'break'
+        label.tag_bind('passport_link','<Button-1>',open_details)
+        label.tag_bind('passport_link','<Enter>',lambda _event:label.configure(cursor='hand2'))
+        label.tag_bind('passport_link','<Leave>',lambda _event:label.configure(cursor='xterm'))
+        label.bind('<Return>',open_details,add='+')
 
     def update_approval(self,row,approval):
         key,label,*options=approval if approval else (None,None)
@@ -884,11 +955,11 @@ class Transcript(tk.Frame):
                     self.style_reply_button(button,self.palette)
                     button.bind('<Return>',lambda _event:button.invoke())
                     form.bind('<Configure>',lambda e:button.configure(wraplength=max(80,e.width-20)),add='+')
+                    ttk.Label(form,text='Уточнение',font=('Segoe UI',9,'bold')).pack(anchor='w',pady=(0,3))
                     button.pack(fill='x')
-                    def show_manual():
-                        manual.pack(fill='x',pady=(6,0))
-                        entry.focus_set()
-                    ttk.Button(form,text='Ввести другой ответ',command=show_manual).pack(anchor='w',pady=(4,0))
+                    ttk.Label(form,text='Или введите свой ответ').pack(anchor='w',pady=(6,2))
+                    manual.pack(fill='x')
+                form.entry=entry
             self.bind_wheel(form)
             row['clarification']=form
         if task.needs_document:
@@ -901,12 +972,12 @@ class Transcript(tk.Frame):
             question=row['messages'].get(task.question_id)
             form.pack(fill='x',padx=(0,24),pady=(0,8),
                       **({'after':question[0]} if question else {}))
-            form.winfo_children()[0].focus_set()
+            (form.entry if mode=='answer' else form.winfo_children()[0]).focus_set()
 
     @staticmethod
     def style_reply_button(button,palette):
-        button.configure(bg=palette['surface'],fg=palette['fg'],activebackground=palette['hover'],
-                         activeforeground=palette['fg'],highlightthickness=1,
+        button.configure(bg=palette['reply'],fg=palette['reply_fg'],activebackground=palette['reply_hover'],
+                         activeforeground=palette['reply_fg'],highlightthickness=1,
                          highlightbackground=palette['border'],highlightcolor=palette['focus'])
 
     def create_layout_choice(self,form,task):
@@ -948,7 +1019,7 @@ class Transcript(tk.Frame):
         spinner=('◴' if task.waiting_since is not None else '◴◷◶◵'[int(time.monotonic()*6)%4]
                  if any(stage[2]=='active' for stage in stages) else '')
         passport_id=task.metrics.get('drawing_id') or task.metrics.get('drafting_id')
-        appearance=(p,stages,bar_state,spinner,busy,passport_id)
+        appearance=(p,stages,bar_state,spinner,busy,passport_id,bool(task.model_passport))
         if row.get('plan_appearance')==appearance:return
         row['plan_appearance']=appearance
         for index,(key,label,state,duration) in enumerate(stages,1):
@@ -974,6 +1045,16 @@ class Transcript(tk.Frame):
             timer.configure(text=duration,fg=p['muted'],bg=p['surface'])
             if key=='passport':
                 self.update_passport_link(row,task,stage,title,state=='done')
+            elif key=='model_passport' and task.model_passport:
+                button=row.get('model_passport_button')
+                if button is None:
+                    button=row['model_passport_button']=with_hint(ttk.Button(stage,text='Открыть паспорт модели',
+                        style='Surface.TButton',command=lambda key=task.id:self.passport(key,'model')),
+                        'Показать измерения и операции исходной ревизии')
+                    self.bind_wheel(button)
+                if not button.winfo_manager():
+                    title.pack_forget()
+                    button.pack(side='left')
         mode,maximum,value,caption=bar_state
         bar=row['progress']
         if mode!=row['progress_mode']:
@@ -1022,12 +1103,12 @@ class Transcript(tk.Frame):
             title.pack_forget()
             link.pack(side='left')
 
-    def toggle_passport(self,task,body):
+    def toggle_passport(self,task,body,kind=None):
         row=self.rows[task.id]
         if row['passport_preview'] is not None:
             row['passport_preview'].destroy()
             row['passport_preview']=None
-            return
+            if row.get('passport_kind')==kind:return
         frame=ttk.Frame(row['answercard'].inner,style='ChatSurface.TFrame')
         pane=ttk.Frame(frame,style='ChatSurface.TFrame');pane.pack(fill='x')
         text=MessageText(pane,self,height=12)
@@ -1037,11 +1118,12 @@ class Transcript(tk.Frame):
         text.replace(body)
         scroll.pack(side='right',fill='y');text.pack(side='left',fill='both',expand=True)
         with_hint(ttk.Button(frame,text='Скрыть паспорт',style='Surface.TButton',
-                             command=lambda:self.toggle_passport(task,body)),
+                             command=lambda:self.toggle_passport(task,body,kind)),
                   'Свернуть паспорт').pack(anchor='e',pady=(6,0))
         frame.pack(fill='x',pady=(6,0))
         self.bind_wheel(frame)
         row['passport_preview']=frame
+        row['passport_kind']=kind
         row['passport_text']=text
         self.update_idletasks();self.changed()
         top=frame.winfo_rooty()-self.content.winfo_rooty()
@@ -1147,6 +1229,7 @@ class Transcript(tk.Frame):
         card.palette=palette;card.layout()
         text.configure(bg=palette[card.fill_key],fg=palette['fg'],selectbackground=palette['focus'],
                        selectforeground=palette['fg'])
+        text.tag_configure('passport_link',foreground=palette['accent'],underline=True)
         panel=getattr(card,'attachment_previews',None)
         if panel is not None and panel.winfo_exists():
             for preview in panel.winfo_children():preview.apply_palette(palette)
@@ -1308,6 +1391,8 @@ def apply_theme(root,name):
         style.configure(widget,background=p['bg'],foreground=p['fg'],padding=(10,4,10,6))
         style.map(widget,foreground=[('disabled',p['muted']),('!disabled',p['fg'])])
     style.configure('Surface.TButton',background=p['surface'])
+    style.configure('Failure.Surface.TButton',foreground=p['close'],anchor='w',font=('Segoe UI',10,'bold'))
+    style.map('Failure.Surface.TButton',foreground=[('!disabled',p['close'])])
     style.configure('ProgressToggle.TButton',background=p['surface'],foreground=p['fg'],anchor='w',padding=(2,1))
     style.configure('Attachment.TFrame',background=p['user'])
     style.configure('AttachmentLink.TLabel',background=p['user'],foreground=p['fg'],font=('Segoe UI',9,'underline'))

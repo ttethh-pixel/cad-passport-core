@@ -127,6 +127,51 @@ test('a verified coaxial sleeve passport selects stepwise through-bore construct
   }
 });
 
+test('coaxial station dimensions select one verified body and retain independent extra features',async()=>{
+  const values=[[0,32,12],[8,32,12],[8,26,12],[20,26,12]];
+  const params={shape:observed('axial_section'),axis:observed('Z')};
+  for(const [i,row] of values.entries()){
+    for(const [j,key] of ['z','outer','inner'].entries())params[key+'_'+(i+1)]=observed(row[j],'mm');
+  }
+  const base=feature('axial_body',params);
+  const standalone=await matchPassportRecipe(record([base]));
+  assert.equal(standalone.reason,'typed_axial_section_operations');
+  assert.deepEqual(standalone.stepwise.stations_mm,values);
+  assert.equal(standalone.stepwise.partial,false);
+  const mixed=await matchPassportRecipe(record([base,hole('hole_1',12,0,3)]));
+  assert.equal(mixed.stepwise.partial,true);
+  assert.equal(mixed.stepwise.feature_id,'axial_body');
+  const flangeParams=Object.fromEntries(Object.entries({
+    outer_diameter:46,axial_start:15,axial_end:20,pitch_diameter:46,ear_radius:5,clip_x:20,center_bore:12,
+  }).map(([key,value])=>[key,observed(value,'mm')]));
+  Object.assign(flangeParams,{shape:observed('lobed_flange'),axis:observed('Z'),
+    ear_angle_1:observed(90,'deg'),ear_angle_2:observed(270,'deg'),
+    hole_diameter_1:observed(4,'mm'),hole_diameter_2:observed(4,'mm'),
+  });
+  const winged=feature('flange',flangeParams);
+  const flanged=await matchPassportRecipe(record([base,winged]));
+  assert.equal(flanged.stepwise.flange.feature_id,'flange');
+  assert.deepEqual(flanged.stepwise.flange.dimensions.ear_holes,[{angle_deg:90,diameter_mm:4},{angle_deg:270,diameter_mm:4}]);
+  const flush=structuredClone(winged);
+  flush.parameters.axial_start.value=20;
+  flush.parameters.axial_end.value=23;
+  assert.ok((await matchPassportRecipe(record([base,flush]))).stepwise.flange);
+  flush.parameters.axial_start.value=20.5;
+  assert.equal((await matchPassportRecipe(record([base,flush]))).stepwise.flange,undefined);
+  const conflict=structuredClone(winged);
+  conflict.parameters.center_bore.value=10;
+  assert.equal((await matchPassportRecipe(record([base,conflict]))).stepwise.flange,undefined);
+  const assumed=structuredClone(base);
+  assumed.parameters.outer_1={unit:'mm',value:32,status:'assumed',note:'Принят типовой диаметр'};
+  const uncertain=record([assumed]);
+  assert.equal((await matchPassportRecipe(uncertain)).stepwise,undefined);
+  uncertain.body.allow_assumptions=true;
+  assert.ok((await matchPassportRecipe(uncertain)).stepwise);
+  const skipped=structuredClone(base);
+  skipped.required=skipped.required.filter(name=>name!=='inner_2');
+  assert.equal((await matchPassportRecipe(record([skipped]))).stepwise,undefined);
+});
+
 test('passport selects only a reviewed workflow with exact declared source and parameter geometry',async t=>{
   const root=await mkdtemp(path.join(os.tmpdir(),'tflex-passport-match-'));
   t.after(()=>rm(root,{recursive:true,force:true,maxRetries:3,retryDelay:50}));

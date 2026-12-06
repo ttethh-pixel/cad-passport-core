@@ -1,7 +1,26 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {inspectBoreFamilies,chooseBoreSection,inspectRectangularChannels,chooseChannelSections,inspectSteppedChannels,
-  inspectCrossedChannels,chooseCrossedChannelSections} from '../mcp/drawing-model-features.mjs';
+  inspectCrossedChannels,chooseCrossedChannelSections,inspectTopRectangularCuts,chooseTopRectangularSection} from '../mcp/drawing-model-features.mjs';
+
+test('measured windows and pockets share a useful section only when their reliable outlines overlap',()=>{
+  const min=[-35,-25,0],max=[35,25,10];
+  const plane=(axis,side,min_mm,max_mm)=>({surface_type:'PlaneSurface',bounds_valid:true,
+    planar_void_axis:axis,planar_void_side:side,min_mm,max_mm});
+  const walls=([x,y,z],[u,v,t])=>[
+    plane(0,1,[x,y,z],[x,v,t]),plane(0,-1,[u,y,z],[u,v,t]),
+    plane(1,1,[x,y,z],[u,y,t]),plane(1,-1,[x,v,z],[u,v,t]),
+  ];
+  const pocket=walls([-22,6,7],[-10,12,10]),window=walls([9,7,0],[20,12,10]);
+  const floor=plane(2,1,[-22,6,7],[-10,12,7]);
+  const inspect=faces=>inspectTopRectangularCuts(faces,min,max);
+  assert.deepEqual(inspect([...pocket,...window]).map(row=>row.kind),['rectangular_window']);
+  const result=inspect([...pocket,...window,floor]);
+  assert.deepEqual(result.map(row=>row.kind),['rectangular_pocket','rectangular_window']);
+  assert.deepEqual(chooseTopRectangularSection({min,max},result),[0,9.5,5]);
+  assert.deepEqual(inspect([...pocket,...window,floor,window[0]]).map(row=>row.kind),['rectangular_pocket']);
+  assert.deepEqual(inspect([...pocket.slice(1),floor]),[]);
+});
 
 function wall(x,y,diameter,low,high,below=true,above=true){
   return {cylinder_axis_origin_mm:[x,y,0],cylinder_diameter_mm:diameter,bore_axial_span_mm:[low,high],

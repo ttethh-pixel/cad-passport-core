@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {findBuildRoutes} from '../mcp/build-routes.mjs';
-import {checkBuildPlan,nextBuildStep,restorePassportBuildPlan} from '../mcp/build-plan.mjs';
+import {checkAxialBuildPlan,checkLobedFlangeBuildPlan,checkBuildPlan,nextBuildStep,restorePassportBuildPlan} from '../mcp/build-plan.mjs';
 import {findRecipeStages} from '../mcp/recipe-guides.mjs';
 import {McpClient} from './mcp-client.mjs';
 
@@ -39,7 +39,8 @@ test('engineered routes reject wrong placement and incompatible dimensions',asyn
     {query:'соосная расточка',params:{diameter_mm:20,counterbore_diameter_mm:10,depth_mm:6}},
     {query:'соосная расточка вдоль X',params:{diameter_mm:10,counterbore_diameter_mm:20,depth_mm:6}},
   ]})).stages;
-  assert.equal(angled.decision,'unsupported');
+  assert.equal(angled.decision,'needs_inputs');
+  assert.deepEqual(angled.candidates[0].missing_inputs,['diameter_mm','start_mm','end_mm','target_ref']);
   assert.ok(round.candidates.some(candidate=>candidate.id==='extrude_circle'));
   assert.ok(!round.candidates.some(candidate=>candidate.id==='extrude_closed_polygon'));
   assert.equal(reversed.decision,'clarify');
@@ -91,6 +92,43 @@ test('MCP exposes read-only route search and preserves engineering modes and sta
   assert.deepEqual(array.candidates,[]);
   assert.ok(result.stages.flatMap(row=>row.candidates).every(candidate=>candidate.direct_run_allowed===false));
   await assert.rejects(c.tool('tflex_check_build_plan',request([blind])),/NOT_CONNECTED/);
+});
+
+test('axial stations register an independently verified plan in an empty pinned document',async()=>{
+  const input={document_id:'pinned',expected_revision:4,axial_stations_mm:[
+    [0,32,12],[8,32,12],[8,26,12],[20,26,12],
+  ]};
+  const empty={...context,operations:[],profiles:[],nodes:[],planes:[],paths:[],sketches:[],lcss:[]};
+  const registration=[];
+  const deps={...dependencies(empty),register:plan=>{registration.push(plan);return 'plan';}};
+  const result=await checkAxialBuildPlan(input,deps);
+  assert.equal(result.plan_id,'plan');
+  assert.deepEqual(result.steps.map(step=>step.id),['create_cylinder','create_cylinder','create_cylinder','boolean','boolean']);
+  assert.deepEqual(result.checks[0].expected.size_mm,[32,32,20]);
+  assert.equal(result.checks[0].expected.body_count,1);
+  assert.equal(result.checks.filter(check=>check.scope==='face').length,3);
+  assert.equal(registration.length,1);
+  const withoutMass=await checkAxialBuildPlan(input,{...deps,requiresUnavailableMassProperties:(_id,args)=>args.expected?.volume_mm3!==undefined});
+  assert.ok(!('volume_mm3' in withoutMass.checks[0].expected));
+  await assert.rejects(checkAxialBuildPlan(input,dependencies({...empty,operations:[{ref:target}]})),
+    /AXIAL_PLAN_REQUIRES_EMPTY_DOCUMENT/);
+  await assert.rejects(checkAxialBuildPlan({...input,steps:[blank]},deps),/explicit steps/);
+});
+
+test('flange preflight pins one body and checks the independently expected hole faces',async()=>{
+  const req={document_id:'pinned',expected_revision:4,lobed_flange:{
+    target_ref:target,outer_diameter_mm:66,axial_start_mm:64,axial_end_mm:67,pitch_diameter_mm:70,
+    ear_radius_mm:6,clip_x_mm:26.5,center_bore_mm:42,
+    ear_holes:[{angle_deg:90,diameter_mm:5},{angle_deg:180,diameter_mm:6.5}],
+  }};
+  const pinned={...context,operations:[{top_level:true,ref:target}]};
+  const proof=await checkLobedFlangeBuildPlan(req,dependencies(pinned));
+  assert.equal(proof.checks.length,3);
+  assert.deepEqual(proof.checks[1].selector.bounds,{min_mm:[-2.5,32.5,64],max_mm:[2.5,37.5,67]});
+  assert.equal(proof.first_call.id,'create_cylinder');
+  await assert.rejects(checkLobedFlangeBuildPlan(req,dependencies({...pinned,operations:[
+    ...pinned.operations,{top_level:true,ref:reference('operation',18)}
+  ]})),/LOBED_FLANGE_REQUIRES_ONE_CURRENT_BODY/);
 });
 
 test('route search rejects contradictory modes and hides chains missing available operations',async()=>{
@@ -219,6 +257,52 @@ test('checked continuation uses exact previous receipt and the fresh native edge
   await assert.rejects(nextBuildStep(plan,receipt,{...deps,...moved}),/BUILD_PLAN_DOCUMENT_OR_REVISION_MISMATCH/);
 });
 
+test('material checks gate only the following step and reject unpinned or uncertain evidence',async()=>{
+  const samples=[{point_mm:[0,0,0],enclosure:'inside'},{point_mm:[0,0,8],enclosure:'outside'}];
+  const check={after:'blank',scope:'material',expected:{samples}};
+  const drill={...blind,args:{...blind.args,target_ref:{$step:'blank'}}};
+  const {first_call}=await checkBuildPlan(request([blank,drill],{checks:[check]}),dependencies());
+  const target_ref={...target,revision:5};
+  const snapshot={...context,document:{...context.document,revision:5},operations:[{ref:target_ref}]};
+  const receipt={status:'succeeded',id:first_call.id,request_hash:'expected',operation_id:'written',
+    created_ref:target_ref,context:snapshot};
+  const plan={steps:[blank,drill],checks:[check],current:first_call,completed:[],refs:new Map()};
+  const deps={...dependencies(snapshot),requestHash:()=> 'expected'};
+  const evidence={status:'succeeded',target_ref,samples};
+  const advance=observed=>nextBuildStep(plan,receipt,{...deps,sampleMaterial:async(ref,points)=>{
+    assert.deepEqual(ref,target_ref);
+    assert.deepEqual(points,samples.map(sample=>sample.point_mm));
+    return observed;
+  }});
+  await assert.rejects(advance({...evidence,target_ref:target}),/MATERIAL_EVIDENCE_UNAVAILABLE/);
+  await assert.rejects(advance({...evidence,samples:samples.toReversed()}),/MATERIAL_EVIDENCE_UNAVAILABLE/);
+  for(const enclosure of ['undefined','on','outside'])
+    await assert.rejects(advance({...evidence,samples:[{...samples[0],enclosure},samples[1]]}),error=>{
+      assert.match(error.message,/blank material.*expected inside/);
+      assert.equal(error.repairCandidate,undefined);
+      return true;
+    });
+  assert.equal(plan.completed.length,0);
+  assert.equal(plan.current,first_call);
+  const accepted=await advance(evidence);
+  assert.equal(accepted.next_call.id,'hole');
+  assert.deepEqual(accepted.completed[0].material_samples,samples);
+  assert.equal(deps.reads.length,7);
+  const single={...check,expected:{samples:[samples[0]]}};
+  await assert.rejects(nextBuildStep({...plan,current:first_call,last:undefined,completed:[],checks:[single]},receipt,
+    {...deps,sampleMaterial:async()=>({...evidence,samples:[{...samples[0],enclosure:'outside'}]})}),error=>{
+      assert.deepEqual(error.repairCandidate.steps,[{...drill,args:{...drill.args,target_ref}}]);
+      assert.deepEqual(error.repairCandidate.checks,[{...single,after:'blind'}]);
+      assert.deepEqual(error.repairCandidate.original_check,single);
+      return true;
+    });
+  await assert.rejects(checkBuildPlan(request([blank],{checks:[{...check,expected:{samples:[]}}]}),dependencies()),
+    /samples/);
+  await assert.rejects(checkBuildPlan(request([blank],{checks:[{...check,expected:{
+    samples:[{point_mm:[0,0,0],enclosure:'on'}],
+  }}]}),dependencies()),/enclosure/);
+});
+
 test('plan preflight keeps deferred topology and validates scoped measurements separately',async()=>{
   const fillet={key:'round',id:'fillet_edges',args:{edge_refs:[{$select:{kind:'edge',target:{$step:'blank'},bounds}}],radius_mm:1}};
   const checks=[
@@ -306,4 +390,25 @@ test('measured binding resolves only from the verified receipt of the source obj
   assert.equal(plan.completed.length,0);
   const resumed=await nextBuildStep(plan,receipt,deps);
   assert.deepEqual(resumed.next_call.args,{diameter_mm:3,height_mm:6});
+});
+
+test('an extrusion can combine a profile reference and a measured extent from the same receipt',async()=>{
+  const profile={key:'profile',id:'create_rectangle_profile',args:{x_mm:40,y_mm:7}};
+  const extrusion={key:'extrude',id:'extrude',args:{profile_ref:{$step:'profile'},
+    depth_mm:{$step:'profile',path:'/measurements/result/after/size_mm/1'}}};
+  const result=await checkBuildPlan(request([profile,extrusion]),dependencies());
+  const ref=reference('profile',17,{revision:5});
+  const snapshot={...context,document:{...context.document,revision:5},profiles:[{ref}]};
+  const receipt={status:'succeeded',id:profile.id,request_hash:'expected',operation_id:'profile',
+    created_ref:ref,context:snapshot,result_evidence:{verified:true},
+    measurements:{result:{after:{bounds_valid:true,ref,size_mm:[40,7,0]}}}};
+  const plan={steps:[profile,extrusion],checks:[],current:result.first_call,completed:[],refs:new Map()};
+  const deps={...dependencies(snapshot),requestHash:()=> 'expected'};
+  const bad={...receipt,measurements:{result:{after:{bounds_valid:true,ref:{...ref,id:18},size_mm:[40,7,0]}}}};
+  await assert.rejects(nextBuildStep(plan,bad,deps),/BUILD_PLAN_STEP_MEASUREMENT_UNCONFIRMED/);
+  const zero={...extrusion,args:{...extrusion.args,depth_mm:{$step:'profile',path:'/measurements/result/after/size_mm/2'}}};
+  await assert.rejects(nextBuildStep({...plan,steps:[profile,zero]},receipt,deps),/depth_mm/);
+  assert.equal(plan.completed.length,0);
+  const next=await nextBuildStep(plan,receipt,deps);
+  assert.deepEqual(next.next_call.args,{profile_ref:ref,depth_mm:7});
 });

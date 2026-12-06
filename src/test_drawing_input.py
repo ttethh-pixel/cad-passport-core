@@ -3,8 +3,9 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from threading import Event
 import unittest
+from PIL import Image
 
-from drawing_input import prepare_drawing_input, split_coordinate_labels
+from drawing_input import passport_first_look, permits_assumptions, prepare_drawing_input, split_coordinate_labels
 
 
 class PassportMcp:
@@ -41,6 +42,27 @@ class DrawingInputTest(unittest.TestCase):
             self.assertIn('"ocr_annotations":[{"text":"Thickness 20"', text)
             self.assertIn('подтверждение критичных размеров', text)
             self.assertEqual([a['include_fragments'] for a in mcp.arguments], [True, False])
+
+    def test_large_sheet_prepares_two_source_pixel_regions_without_touching_original(self):
+        with TemporaryDirectory() as folder:
+            folder=Path(folder)
+            original=folder/'sheet.png'
+            Image.new('RGB',(500,400),'white').save(original)
+            raw=original.read_bytes()
+            record={'revision':1,'source':{'width':500,'height':400,
+                'layout_candidates':[[20,40,150,100],[220,110,230,210],[50,280,50,50],[12,200,80,60]]},
+                'ocr':{'candidates':[{}]*30}}
+            views=passport_first_look(original,record,folder/'views')
+            self.assertEqual([box for _,box in views],[[202,92,266,246],[8,28,174,124]])
+            self.assertTrue(all(path.is_file() for path,_ in views))
+            self.assertEqual(original.read_bytes(),raw)
+            self.assertEqual(passport_first_look(original,{**record,'revision':2},folder/'views'),())
+            self.assertEqual(passport_first_look(original,{**record,'ocr':{'candidates':[{}]*8}},folder/'views'),())
+
+    def test_plain_permission_to_fill_missing_dimensions_is_recognized(self):
+        self.assertTrue(permits_assumptions('Построй модель. Недостающие размеры прими сам.'))
+        self.assertFalse(permits_assumptions('Построй модель без допущений.'))
+        self.assertFalse(permits_assumptions('Недостающие размеры не угадывай.'))
 
     def test_horizontal_coordinate_labels_keep_the_two_original_candidate_ids(self):
         left = {'id': 'd1', 'text': '(−8.5,', 'box': [645, 212, 22, 19], 'fragment_id': 'a'}

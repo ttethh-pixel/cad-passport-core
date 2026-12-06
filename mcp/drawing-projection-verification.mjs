@@ -63,16 +63,12 @@ export function verifyDrawingProjection(request, model, layout) {
   const identity = {document_id, revision:expected_revision, view_id, dimension_id, model_axis};
   const report = (verification, reason, values={}) =>
     ({status:'succeeded', verification, reason, ...identity, ...values});
-  if (model.context?.document?.document_id !== document_id ||
-      model.context.document.revision !== expected_revision ||
-      layout.document_id !== document_id || layout.revision_read_start !== expected_revision ||
-      layout.revision_read_end !== expected_revision) throw Error('DRAWING_PROJECTION_REVISION_MISMATCH');
-  const measurement = model.measurement;
-  const size = measurement?.size_mm;
-  if (!measurement?.valid || measurement.body_count !== 1 || !Array.isArray(size) ||
-      size.length !== 3 || size.some(value=>!Number.isFinite(value)||value<=0))
-    return report('incomplete', 'MODEL_EXTENT_UNAVAILABLE');
-
+  const scopedModels=layout.projection_models;
+  if (layout.document_id !== document_id || layout.revision_read_start !== expected_revision ||
+      layout.revision_read_end !== expected_revision || (!scopedModels &&
+      (model?.context?.document?.document_id !== document_id ||
+       model.context.document.revision !== expected_revision)))
+    throw Error('DRAWING_PROJECTION_REVISION_MISMATCH');
   const view = layout.views?.find(row=>row.object_id === view_id);
   if (!view) return report('incomplete', 'PROJECTION_NOT_FOUND');
   const {scale,projected_world_axes:axes} = view;
@@ -90,6 +86,16 @@ export function verifyDrawingProjection(request, model, layout) {
       !otherAxes.some(axis=>near(Math.abs(axis[1-sheetAxis]),1)) ||
       !otherAxes.some(axis=>near(axis[1-sheetAxis],0)))
     return report('incomplete','PROJECTION_BASIS_DOES_NOT_MATCH_NATIVE_SCALE');
+
+  const source = scopedModels && Object.hasOwn(scopedModels,view_id) ? scopedModels[view_id] : null;
+  if (scopedModels && (!source?.source_document_id || !Number.isInteger(source.source_revision)))
+    return report('incomplete', source?.reason || 'PROJECTION_SOURCE_UNCONFIRMED');
+  const measurement = scopedModels ? source.measurement : model.measurement;
+  const size = measurement?.size_mm;
+  if (!measurement?.valid || measurement.body_count !== 1 || !Array.isArray(size) ||
+      size.length !== 3 || size.some(value=>!Number.isFinite(value)||value<=0))
+    return report('incomplete', 'MODEL_EXTENT_UNAVAILABLE');
+  if (source) Object.assign(identity,{source_document_id:source.source_document_id,source_revision:source.source_revision});
 
   const contours = (view.contours || []).filter(row=>!row.service && row.from_model_operation);
   const ranges = contours.map(contour=>projectedContourRange(contour,sheetAxis,scale));
@@ -137,6 +143,7 @@ export function verifyDrawingProjection(request, model, layout) {
 
 export function verifyDrawingAxis(request, model, layout) {
   const observations=[];
+  const unavailableSources=new Set();
   const dimensions=(layout.dimensions || []).filter(row=>row.native_type==='LinearDimension'
     && Array.isArray(row.linked_outline_ids) && row.linked_outline_ids.length===2);
   for(const view of layout.views || []){
@@ -147,11 +154,14 @@ export function verifyDrawingAxis(request, model, layout) {
         ...request,view_id:view.object_id,dimension_id:dimension.object_id,
       },model,layout);
       if(observation.verification!=='incomplete')observations.push(observation);
+      else if(['OPEN_PROJECTION_SOURCE_REQUIRED','PROJECTION_SOURCE_UNCONFIRMED'].includes(observation.reason))
+        unavailableSources.add(observation.reason);
     }
   }
   if(!observations.length){
     const verification=verifyDrawingProjection({...request,view_id:null,dimension_id:null},model,layout);
-    return {...verification,reason:'NO_COMPARABLE_PROJECTION_DIMENSION',observations};
+    const reason=unavailableSources.size===1?[...unavailableSources][0]:'NO_COMPARABLE_PROJECTION_DIMENSION';
+    return {...verification,reason,observations};
   }
   const verification=observations.some(row=>row.verification==='mismatch')?'mismatch':'verified';
   return {status:'succeeded',verification,model_axis:request.model_axis,

@@ -540,6 +540,27 @@ class CompactToolsTests(unittest.TestCase):
         self.assertIn('Паспорт.features[0].parameters.unit должен быть объектом',feedback['misplaced'])
         mcp.call.assert_called_once_with('tools/call',{'name':'tflex_save_drawing_passport','arguments':corrected})
 
+    def test_repeated_array_in_passport_parameter_map_leaves_current_revision_untouched(self):
+        from backend import PassportProviderStalled
+        mcp = Mock(tools=self.tools, application_id='fixture', mode_instructions='', passport_only=True)
+        agent = ApiAgent({'url':'https://provider.example/v1','model':'Shokin'},Mock(),Mock(),mcp=mcp)
+        args={'drawing_id':'6e9ab760-66e3-47eb-9729-1e35c06d0c21','expected_revision':1,
+              'candidate_ids':['d1'],'features':[{'id':'hole','label':'Отверстие',
+                  'required':['diameter'],'parameters':[{'status':'ambiguous'}]}],
+              'passport':{'views':[],'steps':[],'gaps':[]}}
+
+        def attempt(identifier):
+            return (identifier,{'role':'assistant','tool_calls':[{'id':identifier,'function':{
+                'name':'tflex_save_drawing_passport','arguments':json.dumps(args)}}]})
+
+        agent.request_completion=Mock(side_effect=[attempt('wrong'),attempt('same')])
+        with self.assertRaisesRegex(PassportProviderStalled,'повторила неверный формат'):
+            agent.run('Подготовь паспорт',[],threading.Event())
+        self.assertEqual(agent.request_completion.call_count,2)
+        self.assertIn('"parameters":{"diameter":{"status":"ambiguous","unit":"mm"}}',
+                      agent.messages[-1]['content'])
+        mcp.call.assert_not_called()
+
     def test_api_request_and_compact_route_dispatch(self):
         mcp = Mock(tools=self.tools, application_id='fixture', mode_instructions='')
         mcp.call.return_value = self.route_result
@@ -592,6 +613,7 @@ class CompactToolsTests(unittest.TestCase):
         self.assertEqual(guidance['tool_name'], 'tflex_op_create_cylinder')
         self.assertNotIn('inputSchema', guidance)
         native_cylinder, _ = self.described_operations['structuredContent']['operations']
+        self.assertEqual(guidance['outputSchema'], native_cylinder['outputSchema'])
         parameters = next_schemas['tflex_op_create_cylinder']
         self.assertNotIn('id', parameters['properties'])
         self.assertEqual(parameters['properties']['args'], native_cylinder['inputSchema'])
@@ -1395,6 +1417,136 @@ class CompactToolsTests(unittest.TestCase):
         self.assertNotIn(CHECKED_PLAN_TOOL,[t['function']['name'] for t in initial['tools']])
         self.assertIn(CHECKED_PLAN_TOOL,[t['function']['name'] for t in offered['tools']])
 
+    def test_checked_construction_continues_after_text_instead_of_tool_call(self):
+        names = ('tflex_check_build_plan', 'tflex_run', 'tflex_next_build_step')
+        first = {'id':'create_block','args':{'x_mm':20,'y_mm':12,'z_mm':8},
+                 'document_id':'fixture','expected_revision':0}
+        for revision in (0, 1):
+            with self.subTest(revision=revision):
+                mcp = Mock(tools=[{'name':name,'inputSchema':{'type':'object'},
+                                   'annotations':{'readOnlyHint':name!='tflex_run'}} for name in names],
+                           application_id='fixture', mode_instructions='',
+                           document={'document_id':'fixture','revision':revision})
+                mcp.call.return_value = {'structuredContent':{'status':'succeeded','plan_id':'native-plan',
+                    'first_call':first,'steps':[{'key':'base'}]}}
+                preview = reply({'role':'assistant','tool_calls':[{'id':'preview','function':{
+                    'name':'tflex_check_build_plan','arguments':'{}'}}]})
+                def text():
+                    return reply({'role':'assistant','content':'Готово.'})
+                agent = ApiAgent({'url':'https://example.com/v1','model':'Shokin'}, Mock(),Mock(),mcp=mcp)
+                def execute_plan(plan_id, plan, cancelled):
+                    plan['result'] = {'status':'succeeded','completed':['base'],'verification_pending':False}
+                    return plan['result']
+                with patch.object(agent,'execute_checked_plan',side_effect=execute_plan) as execute, patch(
+                        'backend.urllib.request.urlopen',side_effect=[preview,text(),text()]):
+                    if revision == 0:
+                        agent.run('Построй модель',[],threading.Event(),require_execution=True)
+                        execute.assert_called_once()
+                        self.assertEqual(execute.call_args.args[:2],('native-plan', {
+                            'first_call':first,'step_count':1,'result':{
+                                'status':'succeeded','completed':['base'],'verification_pending':False}}))
+                    else:
+                        with self.assertRaisesRegex(RuntimeError,'MCP не подтвердил построение'):
+                            agent.run('Построй модель',[],threading.Event(),require_execution=True)
+                        execute.assert_not_called()
+
+    def test_material_mismatch_replans_without_recreating_the_blank(self):
+        names = ('tflex_check_build_plan','tflex_run','tflex_next_build_step',
+                 'tflex_get_context','tflex_describe_operation')
+        mcp = Mock(tools=[{'name':name,'inputSchema':{'type':'object','properties':{
+                               'id':{'type':'string'},'args':{'type':'object'}} ,'required':['id','args']}
+                               if name=='tflex_run' else {'type':'object'},
+                           'annotations':{'readOnlyHint':name!='tflex_run'}} for name in names],
+                   application_id='fixture',mode_instructions='',document={'document_id':'part','revision':0})
+        writes = []
+        preview_count = 0
+        def call(_method, request):
+            nonlocal preview_count
+            name,args = request['name'],request['arguments']
+            if name=='tflex_get_context':
+                revision = mcp.document['revision']
+                result = {'status':'succeeded','document':mcp.document,'operations':[
+                    {'top_level':True,'ref':{'document_id':'part','revision':revision,'kind':'operation','id':17}}
+                ] if revision else []}
+            elif name=='tflex_describe_operation':
+                self.assertEqual(args['id'],'hole')
+                result = {'status':'succeeded','result':{'id':'hole','mutates':True,'reachable_via':'run',
+                    'inputSchema':{'type':'object','properties':{}}}}
+            elif name=='tflex_check_build_plan':
+                revision = mcp.document['revision']
+                call_id = ('create_block','hole')[preview_count]
+                preview_count += 1
+                result = {'status':'succeeded','plan_id':f'plan-{revision}',
+                          'first_call':{'id':call_id,'args':{},'document_id':'part','expected_revision':revision},
+                          'steps':([{'key':'blank','id':'create_block'},{'key':'drill','id':'hole'}]
+                                   if preview_count==1 else [{'key':'drill','id':'hole'}])}
+            elif name=='tflex_run':
+                writes.append((args['id'],args['expected_revision'],args['operation_id']))
+                mcp.document = {'document_id':'part','revision':args['expected_revision']+1}
+                result = {'status':'succeeded'}
+            else:
+                if args['plan_id']=='plan-0':
+                    result = {'status':'failed','error':{'message':
+                        'BUILD_PLAN_CHECK_FAILED: blank material expected outside, actual inside'}}
+                else:
+                    result = {'status':'succeeded','completed':['hole'],'execution_finished':True}
+            return {'structuredContent':result}
+        mcp.call.side_effect = call
+        agent = ApiAgent({'url':'https://example.com/v1','model':'Shokin'}, Mock(),Mock(),mcp=mcp)
+        def provider_preview(call_id):
+            return reply({'role':'assistant','tool_calls':[{'id':call_id,'function':{
+                'name':'tflex_check_build_plan','arguments':'{}'}}]})
+        def provider_text():
+            return reply({'role':'assistant','content':'Готово.'})
+        with patch('backend.urllib.request.urlopen',side_effect=[
+                provider_preview('first'),provider_text(),provider_preview('correction'),provider_text(),provider_text(),
+        ]) as provider:
+            _,answer = agent.run('Построй модель',[],threading.Event(),require_execution=True)
+        self.assertEqual(answer,'Готово.')
+        self.assertEqual([(name,revision) for name,revision,_uuid in writes],[('create_block',0),('hole',1)])
+        self.assertNotEqual(writes[0][2],writes[1][2])
+        prompt = json.loads(provider.call_args_list[2].args[0].data)['messages'][-1]['content']
+        self.assertIn('BUILD_PLAN_CHECK_FAILED',prompt)
+        self.assertIn(writes[0][2],prompt)
+        self.assertIn('"revision": 1',prompt)
+        self.assertIn('tflex_op_hole',prompt)
+
+    def test_material_plan_repair_requires_a_quoted_user_postcondition_and_live_revision(self):
+        mcp = Mock(application_id='fixture',mode_instructions='',
+                   document={'document_id':'part','revision':1})
+        candidate = {'document_id':'part','expected_revision':1,
+                     'steps':[{'key':'drill','id':'hole','args':{'diameter_mm':2}}],'checks':[],
+                     'original_check':{'expected':{'samples':[{'point_mm':[0,0,5],'enclosure':'outside'}]}}}
+        failed = {'plan_id':'old','error':{'message':'BUILD_PLAN_CHECK_FAILED: blank material'},
+                  'repair_candidate':candidate}
+        agent = ApiAgent({'url':'http://127.0.0.1:11434/v1','model':'qwen2.5-coder'}, Mock(),Mock(),mcp=mcp)
+        valid = 'После сверления проверь, что в [0,0,5] пустота.'
+        for source,quote,revision in (
+                (valid,'Проверь пустоту после сверления в [0,0,5].',1),
+                ('Перед сверлением проверь, что в [0,0,5] пустота.',
+                 'Перед сверлением проверь, что в [0,0,5] пустота.',1),
+                (valid,valid,2),
+                (valid,valid,1),
+        ):
+            with self.subTest(source=source,quote=quote,revision=revision):
+                mcp.document['revision'] = revision
+                response = ('provider',{'content':json.dumps({
+                    'placement':'after','quote':quote})},None)
+                original = {'plan_id':'repair','first_call':{'id':'hole'},'steps':candidate['steps']}
+                invoke = Mock(return_value=original)
+                with patch.object(agent,'request_schema_completion',return_value=response), patch.object(
+                        agent,'build_invoker',return_value=invoke), patch.object(
+                        agent,'execute_checked_plan',return_value={'status':'succeeded'}) as execute:
+                    result = agent.try_material_plan_repair(source,failed,threading.Event())
+                if source==quote==valid and revision==1:
+                    self.assertEqual(result,{'status':'succeeded'})
+                    execute.assert_called_once()
+                    self.assertNotIn('original_check',invoke.call_args.args[1])
+                else:
+                    self.assertIsNone(result)
+                    invoke.assert_not_called()
+                    execute.assert_not_called()
+
     def test_checked_plan_reconciles_an_unknown_write_before_advancing(self):
         for active_revision, expect_success in ((5, True), (6, False)):
             with self.subTest(active_revision=active_revision):
@@ -1474,6 +1626,57 @@ class CompactToolsTests(unittest.TestCase):
         self.assertEqual(text,'Признаки проверены.')
         self.assertEqual([call.args[1]['name'] for call in mcp.call.call_args_list],['tflex_verify_model_features'])
 
+    def test_explicit_axial_stations_use_the_pinned_plan_without_provider(self):
+        doc = {'document_id':'part','revision':7}
+        mcp = Mock(mode_instructions='', application_id='fixture', document=doc, construction_passports={})
+        mcp.tools = [{'name':name} for name in (
+            'tflex_get_context','tflex_check_build_plan','tflex_next_build_step','tflex_run')]
+        checked = {'plan_id':'plan','steps':[{'key':'body'}],
+                   'first_call':{'id':'create_cylinder','document_id':'part','expected_revision':7}}
+        invoke = Mock(side_effect=[{'status':'succeeded','document':doc,'operations':[]}, checked])
+        agent = ApiAgent({'url':'https://example.com/v1','model':'Shokin'},Mock(),Mock(),mcp=mcp)
+        command = 'Построй осевой профиль по станциям [[0,32,12],[8,32,12]]'
+        with (patch.object(agent,'build_invoker',return_value=invoke),
+              patch.object(agent,'execute_checked_plan',
+                           return_value={'status':'succeeded','verification_pending':False}) as execute,
+              patch('backend.urllib.request.urlopen') as provider):
+            _, text = agent.run(command,[],threading.Event(),require_execution=True)
+            self.assertIsNone(agent.try_axial_stations(command+' и сделай фаску',threading.Event()))
+        provider.assert_not_called()
+        self.assertIn('Осевой профиль построен',text)
+        invoke.assert_called_with('tflex_check_build_plan',
+                                  {'document_id':'part','expected_revision':7,
+                                   'axial_stations_mm':[[0,32,12],[8,32,12]]})
+        self.assertEqual(execute.call_args.args[0],'plan')
+
+    def test_partial_passport_build_continues_with_native_tools_in_same_revision(self):
+        names = ('tflex_run', 'tflex_verify_model_features', 'tflex_codemode_execute')
+        mcp = Mock(mode_instructions='', application_id='fixture',
+                   document={'document_id':'part', 'revision':23},
+                   construction_document_id='part', construction_passports={'passport':6},
+                   task_metrics={}, tools=[
+                       {'name':name, 'inputSchema':{'type':'object'},
+                        'annotations':{'readOnlyHint':name=='tflex_verify_model_features'}}
+                       for name in names])
+        mcp.feature_report_problems.side_effect = [['flange', 'radial_bore'], []]
+        mcp.call.return_value = {'structuredContent':{'status':'succeeded'}}
+        agent = ApiAgent({'url':'https://example.com/v1', 'model':'Shokin', 'mcp_mode':'Codemode'},
+                         Mock(return_value=True), Mock(), mcp=mcp)
+        write = {'id':'next', 'function':{'name':'tflex_run', 'arguments':'{}'}}
+        with patch('backend.urllib.request.urlopen', side_effect=[
+            reply({'role':'assistant','content':'Готова только втулка.'}),
+            reply({'role':'assistant','tool_calls':[write]}),
+            reply({'role':'assistant','content':'Признаки проверены.'}),
+        ]) as provider:
+            _, text = agent.run('Построй по паспорту', [], threading.Event())
+        recovery = json.loads(provider.call_args_list[1].args[0].data)
+        self.assertIn('flange, radial_bore', recovery['messages'][-1]['content'])
+        self.assertIn('редакция 23', recovery['messages'][-1]['content'])
+        self.assertEqual([tool['function']['name'] for tool in recovery['tools']],
+                         ['tflex_run', 'tflex_verify_model_features'])
+        self.assertEqual(mcp.call.call_args.args[1]['name'], 'tflex_run')
+        self.assertEqual(text, 'Признаки проверены.')
+
     def test_build_request_keeps_clarification_available_after_a_text_only_claim(self):
         mcp = Mock(mode_instructions='', application_id='fixture', document=None, tools=[{
             'name':'tflex_run', 'inputSchema':{'type':'object'}, 'annotations':{'readOnlyHint':False},
@@ -1514,6 +1717,150 @@ class CompactToolsTests(unittest.TestCase):
                         'id','args','document_id','expected_revision',
                     )},
                 })
+
+    def test_explicit_auto_packet_uses_compact_tools_and_restores_mcp_after_recipe_miss(self):
+        from bound_mcp import AUTO_SEQUENCE
+
+        doc={'document_id':'part','revision':0}
+        def tool(name,readonly=False):
+            return {'name':name,'inputSchema':{'type':'object'},
+                    'annotations':{'readOnlyHint':readonly}}
+
+        mcp=Mock(application_id='fixture',mode_instructions='',document=doc,
+                 tools=[tool('tflex_run'),tool(AUTO_SEQUENCE),tool('tflex_get_context',True)])
+        mcp.call.return_value={'isError':True,'structuredContent':{
+            'status':'failed','mutation_started':False,'error':{'code':'WORKFLOW_NOT_VERIFIED'},
+        }}
+        from cad_modes import AUTO_CAD_MODE
+
+        settings={'url':'https://example.com/v1','model':'Shokin','mcp_mode':AUTO_CAD_MODE}
+        agent=ApiAgent(settings,Mock(return_value=True),Mock(),mcp=mcp)
+        packet={'role':'assistant','tool_calls':[{'id':'packet','function':{'name':AUTO_SEQUENCE,
+            'arguments':json.dumps({'document_id':'part','expected_revision':0,'operation_id':'fixture',
+                                    'steps':[{'key':'stock','id':'recipe:plate','args':{}}]})}}]}
+        with patch('backend.urllib.request.urlopen',side_effect=[
+                reply(packet),reply({'role':'assistant','content':'Подбираю операции MCP.'})]) as provider:
+            agent.run('Выполни работу одним пакетом.',[],threading.Event())
+        first,second=[json.loads(call.args[0].data) for call in provider.call_args_list]
+        tools=lambda request:{item['function']['name'] for item in request['tools']}
+        self.assertIn(AUTO_SEQUENCE,tools(first))
+        self.assertNotIn('tflex_run',tools(first))
+        self.assertIn('tflex_run',tools(second))
+        self.assertNotIn(AUTO_SEQUENCE,tools(second))
+        self.assertIn('Продолжай ту же задачу пошагово через MCP',second['messages'][0]['content'])
+
+    def test_rectangular_bore_packet_checks_actual_geometry_with_no_provider_call(self):
+        from bound_mcp import AUTO_SEQUENCE
+        from cad_modes import AUTO_CAD_MODE
+
+        for prompt,axis,mode in (
+            ('Построй плиту 18×12×7 мм со сквозным отверстием Ø4 в центре.', 'Z', 'through'),
+            ('Создай блок 25×16×11 мм с глухим отверстием Ø5 глубиной 7 мм по центру вдоль оси Y. '
+             'Центр блока в (4;-3;8).', 'Y', 'blind'),
+        ):
+            with self.subTest(prompt=prompt):
+                initial={'document_id':'part','revision':0}
+                names=(AUTO_SEQUENCE,'tflex_get_context','tflex_verify_model_features')
+                mcp=Mock(document=initial,tools=[{'name':name} for name in names],
+                         mode_instructions='',application_id='fixture',construction_passports={},
+                         passport_only=False,save_only=False)
+                def dispatch(method,params):
+                    name,args=params['name'],params['arguments']
+                    if name=='tflex_get_context':
+                        return {'structuredContent':{'status':'succeeded','document':initial,'operations':[]}}
+                    if name==AUTO_SEQUENCE:
+                        mcp.document={**initial,'revision':5}
+                        return {'structuredContent':{'status':'succeeded','operation_id':args['operation_id'],
+                                                     'context':{'document':mcp.document}}}
+                    return {'structuredContent':{'status':'succeeded','all_checks_passed':True,
+                                                 'geometry_valid':True,'body_count':1}}
+                mcp.call.side_effect=dispatch
+                agent=ApiAgent({'url':'https://example.com/v1','model':'Shokin','mcp_mode':AUTO_CAD_MODE},
+                               Mock(),Mock(),mcp=mcp)
+                agent.request_completion=Mock(side_effect=AssertionError)
+                _,answer=agent.run(prompt,[],threading.Event(),require_execution=True)
+                calls=[call.args[1] for call in mcp.call.call_args_list]
+                self.assertEqual([call['name'] for call in calls],list(names[1:2])+[AUTO_SEQUENCE,names[2]])
+                self.assertIn(f'по оси {axis}',answer)
+                hole=calls[1]['arguments']['steps'][1]['args']
+                self.assertEqual((hole['axis'],hole['mode']),(axis,mode))
+                self.assertEqual(hole['target_ref'],{'$step':'stock'})
+                checks=calls[2]['arguments']['features'][1]['checks']
+                self.assertEqual(checks[0]['expected']['void_below'],mode=='through')
+                self.assertEqual(len(checks),1 if mode=='through' else 2)
+                agent.request_completion.assert_not_called()
+
+    def test_auto_packet_continues_with_an_earlier_confirmed_output(self):
+        from bound_mcp import AUTO_SEQUENCE
+        from cad_modes import AUTO_CAD_MODE
+
+        document={'document_id':'part','revision':0}
+        schema={'type':'object','required':['steps','operation_id','expected_revision','document_id'],
+                'properties':{key:{'type':kind} for key,kind in {
+                    'steps':'array','operation_id':'string','expected_revision':'integer',
+                    'document_id':'string','bindings_from':'string',
+                }.items()}}
+        mcp=Mock(application_id='fixture',mode_instructions='',document=document,
+                 tools=[{'name':AUTO_SEQUENCE,'inputSchema':schema},
+                        {'name':'tflex_get_context','inputSchema':{'type':'object'},
+                         'annotations':{'readOnlyHint':True}}])
+        dispatched=[]
+        def dispatch(method,params):
+            if params['name']=='tflex_get_context':
+                return {'structuredContent':{'status':'succeeded','document':mcp.document}}
+            args=params['arguments']
+            dispatched.append(args)
+            mcp.document={**mcp.document,'revision':mcp.document['revision']+1}
+            return {'structuredContent':{'status':'succeeded','id':'auto:sequence',
+                'operation_id':args['operation_id'],'context':{'document':mcp.document},
+                'results':[{'key':args['steps'][0]['key'],'status':'succeeded'}]}}
+        mcp.call.side_effect=dispatch
+        def packet(uuid,revision,step):
+            args={'document_id':'part','expected_revision':revision,'operation_id':uuid,'steps':[step]}
+            return {'role':'assistant','tool_calls':[{'id':uuid,'function':{
+                'name':AUTO_SEQUENCE,'arguments':json.dumps(args),
+            }}]}
+        first=packet('packet1',0,{'key':'stock','id':'create_block','args':{}})
+        second=packet('packet2',1,{'key':'bore','id':'hole','args':{'target_ref':{'$step':'stock'}}})
+        settings={'url':'https://example.com/v1','model':'Shokin','mcp_mode':AUTO_CAD_MODE}
+        agent=ApiAgent(settings,Mock(return_value=True),Mock(),mcp=mcp)
+        with patch('backend.urllib.request.urlopen',side_effect=[
+                reply(first),reply(second),reply({'role':'assistant','content':'Готово.'})]):
+            agent.run('Выполни работу одним пакетом.',[],threading.Event())
+        self.assertEqual(len(dispatched),2)
+        self.assertNotIn('bindings_from',dispatched[0])
+        self.assertEqual(dispatched[1]['bindings_from'],'packet1')
+
+    def test_chat_reconciles_auto_sequence_without_resending_writes(self):
+        command={'steps':[{'key':'plate','id':'create_block','args':{}}],'document_id':'part',
+                 'expected_revision':0,'operation_id':'original'}
+        for document in ('part','other'):
+            with self.subTest(document=document):
+                mcp=Mock(application_id='fixture',mode_instructions='')
+                receipt={'id':'auto:sequence','operation_id':'original','document_id':document,'status':'partial'}
+                mcp.call.side_effect=[TimeoutError(),{'structuredContent':receipt,'isError':True}]
+                agent=ApiAgent({'url':'https://example.com/v1','model':'Shokin'},Mock(),Mock(),mcp=mcp)
+                result=agent.call_chat_tool('tflex_run_auto_sequence',command,threading.Event())
+                self.assertEqual(result['structuredContent']['status'],
+                                 'partial' if document=='part' else 'outcome_unknown')
+                calls=[call.args[1] for call in mcp.call.call_args_list]
+                self.assertEqual(calls,[
+                    {'name':'tflex_run_auto_sequence','arguments':command},
+                    {'name':'tflex_operation_reconcile','arguments':{'operation_id':'original'}},
+                ])
+
+    def test_next_chat_turn_reconciles_the_previous_auto_packet(self):
+        names=('tflex_operation_status','tflex_operation_reconcile')
+        mcp=Mock(application_id='fixture',mode_instructions='',tools=[{'name':name} for name in names])
+        command={'steps':[],'document_id':'part','expected_revision':0,'operation_id':'packet'}
+        agent=ApiAgent({'url':'https://example.com/v1','model':'Shokin'},Mock(),Mock(),mcp=mcp)
+        agent.remember_mutation('tflex_run_auto_sequence',command)
+        pending={'id':'auto:sequence','operation_id':'packet','document_id':'part','status':'outcome_unknown'}
+        mcp.call.side_effect=[{'structuredContent':pending},{'structuredContent':{**pending,'status':'partial'}}]
+        status,_=agent.read_previous_operation(threading.Event(),recover=True)
+        self.assertEqual(status,'partial')
+        self.assertEqual([call.args[1] for call in mcp.call.call_args_list],
+                         [{'name':name,'arguments':{'operation_id':'packet'}} for name in names])
 
     def test_chat_recipe_only_resumes_a_confirmed_timed_out_prefix(self):
         from queue import Empty

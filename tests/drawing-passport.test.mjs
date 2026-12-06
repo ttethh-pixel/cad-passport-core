@@ -4,6 +4,7 @@ import {mkdtemp, mkdir, readFile, writeFile, rm, rmdir} from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import {DrawingPassports, auditPassport} from '../mcp/drawing-passport.mjs';
+import {scopedAxialPassportSection} from '../mcp/axial-section-plan.mjs';
 
 const sheet={width:120,height:120,name:'test.png',points:[
   ...Array.from({length:15},(_,i)=>[2+i,5]),
@@ -104,6 +105,67 @@ test('a confirmed number cannot contradict the exact OCR label used as evidence'
   measure.source_box=box;
   delete measure.candidate_ids;
   assert.equal(audit().issues.length,0);
+});
+
+test('short axial checkpoint is incomplete and its provisional stations can be replaced after inspection',async t=>{
+  const root=await mkdtemp(path.join(os.tmpdir(),'tflex-axial-checkpoint-'));
+  t.after(()=>rm(root,{recursive:true,force:true,maxRetries:3,retryDelay:50}));
+  const id='00000000-0000-4000-8000-000000000017';
+  const store=new DrawingPassports(root);
+  const dir=store.directory(id);
+  await mkdir(dir);
+  await writeFile(path.join(dir,'sheet.json'),JSON.stringify(sheet));
+  await writeFile(path.join(dir,'revision-1.json'),JSON.stringify({drawing_id:id,revision:1,source:sheet,body}));
+  const request={drawing_id:id,expected_revision:1,axial_checkpoint:{
+    box:[5,5,80,70],stations_mm:[[0,32,12],[8,32,12],[20,26,12]],
+  }};
+  const status=await store.saveAxialCheckpoint(request);
+  assert.equal(status.revision,2);
+  assert.equal(status.ready_for_construction,false);
+  const draft=await store.get(id);
+  assert.equal(draft.audit.complete_for_listed_features,false);
+  assert.equal(draft.body.features[0].parameters.outer_2.status,'estimated');
+  await assert.rejects(store.saveAxialCheckpoint(request),/Паспорт обновился/);
+  const reviewed=await store.save({drawing_id:id,expected_revision:2,...body,features:[{
+    id:'revised',label:'Revised profile',required:['diameter'],parameters:{
+      diameter:{status:'confirmed',value:24,source_box:[20,25,18,15]},
+    },
+  }],passport:{...body.passport,views:[{id:'section',kind:'section',reviewed:true,box:[5,5,80,70]}]}});
+  assert.equal(reviewed.revision,3);
+  assert.deepEqual(reviewed.body.features.map(feature=>feature.id),['revised']);
+  assert.equal((await store.get(id,2)).body.features[0].parameters.outer_2.value,32);
+  await assert.rejects(store.save({drawing_id:id,expected_revision:3,...body}),/Preserve/);
+});
+
+test('an independently reviewed axial section stays scoped while the rest of the sheet is open',async t=>{
+  const root=await mkdtemp(path.join(os.tmpdir(),'tflex-passport-axial-review-'));
+  t.after(()=>rm(root,{recursive:true,force:true,maxRetries:3,retryDelay:50}));
+  const id='00000000-0000-4000-8000-000000000021';
+  const store=new DrawingPassports(root);
+  const folder=store.directory(id);
+  await mkdir(folder);
+  await writeFile(path.join(folder,'sheet.json'),JSON.stringify(sheet));
+  await writeFile(path.join(folder,'revision-1.json'),JSON.stringify({drawing_id:id,revision:1,source:sheet,body}));
+  const box=[5,5,80,70];
+  await store.saveAxialCheckpoint({drawing_id:id,expected_revision:1,axial_checkpoint:{
+    box,stations_mm:[[0,32,12],[8,32,12],[20,26,12]],
+  }});
+  assert.equal(scopedAxialPassportSection(await store.get(id)),null);
+  const rows=[
+    {station_mm:[0,32,12],status:'confirmed',box},
+    {station_mm:[8,32,12],status:'confirmed',box},
+    {station_mm:[8,26,12],status:'derived',note:'The 26 mm land starts on the same axial shoulder.'},
+    {station_mm:[20,26,12],status:'assumed',note:'Test extension of the land.'},
+  ];
+  const request={drawing_id:id,expected_revision:2,axial_review:{rows}};
+  await assert.rejects(store.saveAxialReview(request),/допустимое допущение/);
+  const result=await store.saveAxialReview({...request,allow_assumptions:true});
+  assert.equal(result.ready_for_construction,false);
+  const reviewed=await store.get(id);
+  assert.equal(reviewed.revision,3);
+  assert.deepEqual(reviewed.audit.issues.map(issue=>issue.code),['GAP']);
+  assert.equal(reviewed.body.features[0].parameters.z_3.status,'derived');
+  assert.deepEqual(scopedAxialPassportSection(reviewed).stations_mm,rows.map(row=>row.station_mm));
 });
 
 test('checks a draft without publishing, then saves one concurrent revision and retains history',async()=>{

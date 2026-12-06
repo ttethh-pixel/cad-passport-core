@@ -1,6 +1,7 @@
 import {isDeepStrictEqual} from 'node:util';
 import {bracketCandidate,bracketChecks} from './bracket-passport.mjs';
 import {validateValue} from './catalog.mjs';
+import {axialPassportSection} from './axial-section-plan.mjs';
 
 const number={type:'number'};
 const text={type:'string',minLength:1};
@@ -17,6 +18,8 @@ const checkTypes={
     cylinder_diameter_mm:{type:'number',exclusiveMinimum:0},cylinder_center_uv_mm:tuple(number,2),
     void_side:{type:'integer',enum:[-1,1]},void_axis:{type:'integer',enum:[0,1,2]}},
     [...boundsRequired,'surface_type']),
+  cylindrical_wall_line:object({...boundsFields,point_mm:xyz,direction:xyz,
+    diameter_mm:{type:'number',exclusiveMinimum:0}},[...boundsRequired,'point_mm','direction','diameter_mm']),
   face_absent:object({...boundsFields,surface_type:text},[...boundsRequired,'surface_type']),
   rectangular_channel:object({...boundsFields,axis:{type:'string',enum:['X','Y','Z']}},
     [...boundsRequired,'axis']),
@@ -85,6 +88,11 @@ function parseChecks(features) {
         expected.axial_span_mm??expected.z_span_mm;
       if (expected.min_mm?.some((n,i)=>n>expected.max_mm[i])||span&&span[0]>=span[1])
         throw Error('Check bounds must be ordered');
+      if (raw.kind==='cylindrical_wall_line'){
+        const length=Math.hypot(...expected.direction);
+        if(!(length>0&&Number.isFinite(length)))throw Error('Cylinder axis direction must be finite and nonzero');
+        expected.direction=expected.direction.map(value=>value/length);
+      }
       if (raw.kind==='rectangular_channel'&&expected.min_mm.some((n,i)=>n>=expected.max_mm[i]))
         throw Error('The channel inspection bounds must have positive axial and transverse spans.');
       if (own(expected,'void_side')!==own(expected,'void_axis'))
@@ -199,6 +207,16 @@ function compare({kind,expected},measurement,faces,threads,target) {
         (expected.cylinder_center_uv_mm===undefined||(axis>=0&&validNumbers(row.cylinder_axis_origin_mm,3)&&
           same(transverseAxes(axis).map(i=>row.cylinder_axis_origin_mm[i]),expected.cylinder_center_uv_mm,tolerance)))&&
         (expected.void_axis===undefined||(row.planar_void_axis===expected.void_axis&&row.planar_void_side===expected.void_side));
+    }
+    if(kind==='cylindrical_wall_line'){
+      if(row.surface_type!=='CylinderSurface'||!bounds(row)||!Number.isInteger(row.ref?.face_index)||
+         !near(row.cylinder_diameter_mm,expected.diameter_mm,tolerance)||
+         !validNumbers(row.cylinder_axis,3)||!validNumbers(row.cylinder_axis_origin_mm,3))return false;
+      const dot=row.cylinder_axis.reduce((sum,value,i)=>sum+value*expected.direction[i],0);
+      if(Math.abs(dot)<.999999)return false;
+      const delta=row.cylinder_axis_origin_mm.map((value,i)=>value-expected.point_mm[i]);
+      const along=delta.reduce((sum,value,i)=>sum+value*expected.direction[i],0);
+      return Math.hypot(...delta.map((value,i)=>value-along*expected.direction[i]))<=tolerance;
     }
     if(kind==='countersink_z')return Number.isInteger(row.ref?.face_index)&&
       validNumbers(row.countersink_axis_origin_mm,3)&&
@@ -402,7 +420,7 @@ function markReusedEvidence(features){
   const claims=new Map();
   for(const row of features){
     for(const check of row.checks){
-      if(!(isBoreCheck(check.kind)||['countersink_z','thread_z'].includes(check.kind))||check.status!=='matched')continue;
+      if(!(isBoreCheck(check.kind)||['countersink_z','thread_z','cylindrical_wall_line'].includes(check.kind))||check.status!=='matched')continue;
       const key=check.kind==='thread_z'?'thread:'+check.thread_object_id:
         JSON.stringify([check.ref.id,check.ref.body_index??0,check.ref.face_index]);
       if(!claims.has(key))claims.set(key,[]);
@@ -425,6 +443,7 @@ export async function verifyModelFeatures(args,{readContext,measure,listFaces,li
   const checksById=parseChecks(features);
   let requirements;
   let requireSingleBody=false;
+  let wholeAxial=null;
   if (drawing_id!==undefined||passport_revision!==undefined) {
     if (required_features!==undefined||typeof drawing_id!=='string'||!Number.isInteger(passport_revision)||passport_revision<2)
       throw Error('Provide a saved drawing passport ID and revision, or text requirements.');
@@ -443,9 +462,16 @@ export async function verifyModelFeatures(args,{readContext,measure,listFaces,li
         record.body.features.some(feature=>!byFeature.has(feature.id)))
       throw Error('MODEL_CHECK_PASSPORT_REQUIREMENTS_INCOMPLETE');
     const models=record.body.features;
+    wholeAxial=models.length===1?axialPassportSection(models,record.body.allow_assumptions===true):null;
     const bracket=models.some(f=>f.id==='flange'&&f.parameters?.shape?.value==='two_ear_flange')
       ?bracketCandidate(models,record.body.allow_assumptions===true):null;
-    if(bracket?.candidate){
+    if(wholeAxial){
+      requireSingleBody=true;
+      const id=wholeAxial.feature_id;
+      const derived=wholeAxial.plan.expected_feature_checks;
+      const additional=(checksById.get(id)??[]).filter(claim=>!derived.some(check=>isDeepStrictEqual(check,claim)));
+      checksById.set(id,[...derived,...additional]);
+    }else if(bracket?.candidate){
       // Use one consistent set of expected faces derived from this audited passport revision.
       requireSingleBody=true;
       const typedChecks=parseChecks(bracketChecks(bracket.candidate,models));
@@ -481,7 +507,7 @@ export async function verifyModelFeatures(args,{readContext,measure,listFaces,li
   let faces=[];
   if (target&&allChecks.some(row=>!['bounds','thread_z'].includes(row.kind))) {
     const result=await listFaces(target[0].ref,allChecks.some(({kind,expected})=>
-      isBoreCheck(kind)||kind==='bore_count'||kind==='countersink_z'||(kind==='face'&&expected.cylinder_axis!==undefined)),
+      isBoreCheck(kind)||['bore_count','countersink_z','cylindrical_wall_line'].includes(kind)||(kind==='face'&&expected.cylinder_axis!==undefined)),
       allChecks.some(row=>row.kind==='rectangular_channel'||
         (row.kind==='face'&&row.expected.void_axis!==undefined)));
     if (result.status!=='succeeded'||!Array.isArray(result.faces)) throw Error('MODEL_CHECK_FACES_UNAVAILABLE');
@@ -499,6 +525,11 @@ export async function verifyModelFeatures(args,{readContext,measure,listFaces,li
     throw Error('MODEL_CHECK_PASSPORT_REVISION_CHANGED');
   const features_result=requirements.map(row=>{
     const checks=(checksById.get(row.feature_id)??[]).map(spec=>compare(spec,measured.measurement,faces,threads,target?.[0]?.ref));
+    if(wholeAxial?.feature_id===row.feature_id&&measured.measurement.volume_applicable!==false){
+      const expected=wholeAxial.plan.expected_volume_mm3;
+      checks.push({kind:'volume',status:near(measured.measurement.volume_mm3,expected,.003)?'matched':'missing',
+        expected_mm3:expected,actual_mm3:measured.measurement.volume_mm3});
+    }
     return {...row,checks,status:!checks.length?'unverified':checks.every(item=>item.status==='matched')?'checks_passed':'mismatch'};
   });
   markReusedEvidence(features_result);

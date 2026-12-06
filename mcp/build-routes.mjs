@@ -1,6 +1,9 @@
 import {describeOperation, findOperations} from './catalog.mjs';
 import {findRecipeStages} from './recipe-guides.mjs';
+import {planLobedFlange} from './lobed-flange-plan.mjs';
+import {planAxialSection} from './axial-section-plan.mjs';
 import {planRoundEndedPrism} from './round-ended-prism.mjs';
+import {planCircularPocket} from './circular-pocket-plan.mjs';
 
 const body = {scope:'result_body', metrics:['volume_mm3','size_mm']};
 const modelCount = {scope:'model',metrics:['body_count']};
@@ -18,6 +21,18 @@ const routes = [
     refs:{target_ref:'operation'},checks:rectCutChecks,derive:rectangularCut,
     limit:'Прямоугольный контур по мировым X/Y. Применимо на плоской верхней грани. Сверьте фактическую грань входа и отсутствие внутреннего пересечения с соседними вырезами.',
   })),
+  {id:'lobed_flange',feature:'lobed_flange',axes:['Z'],steps:['create_cylinder','create_block','boolean'],
+    params:['outer_diameter_mm','axial_start_mm','axial_end_mm','pitch_diameter_mm','ear_radius_mm',
+      'clip_x_mm','center_bore_mm','ear_holes'],refs:{target_ref:'operation'},checks:[body,bore],derive:lobedFlangeTools,
+    limit:'Вариант фланца по явно принятым круговым выступам, срезу по X и отверстиям. Передайте свежий target_ref в params. Угол отверстия от +X, против часовой стрелки при взгляде со стороны +Z. Галтелей стыков и резьбового обозначения цепочка не создаёт.'},
+  {id:'axial_section',feature:'axial_section',axes:['Z'],steps:['create_polygon_profile','revolve_profile'],
+    params:['stations_mm'],refs:{},research:true,checks:[body,bore,cone,shoulder],derive:axialSectionTools,
+    limit:'Укажите по возрастанию [Z, наружный Ø, внутренний Ø]. Для резкой ступени повторите Z с новыми диаметрами. Нулевой внутренний Ø означает сплошной участок. Между станциями с разными диаметрами строится конус. Ребра, неосесимметричный фланец и каналы описывайте отдельными этапами.'},
+  {id:'axial_section_primitives',feature:'axial_section',axes:['Z'],
+    steps:['create_cylinder','create_cone','transform_operation','boolean'],
+    params:['stations_mm'],refs:{},checks:[body,bore,cone,shoulder],
+    derive:(stage,missing)=>axialSectionTools(stage,missing,true),
+    limit:'Те же станции [Z, наружный Ø, внутренний Ø]. В обычном MCP сращивает наружные участки и вычитает расточки. Проверьте единственное тело, объём и грани. Для фигурных вырезов и фланца добавьте отдельные этапы.'},
   ...['expand','contract'].map(variant=>({
     id:'axial_taper_bands_'+variant,feature:'axial_taper_with_bands',variant,axes:['Z'],
     steps:['create_cone',...(variant==='expand'?['transform_operation']:[]),'create_cylinder','create_cylinder','boolean','boolean'],
@@ -32,6 +47,9 @@ const routes = [
     steps:['create_cylinder','create_cylinder','create_polygon_profile','extrude','boolean','boolean'],
     params:['centers_mm','radii_mm','axial_start_mm','axial_end_mm'],refs:{},checks:[body,bore,bore],derive:roundEndedTools,
     limit:'Две окружности в мировых XY и общие внешние касательные. Сначала объедините перемычку с одним цилиндром, затем присоедините второй. Проверяйте две точные цилиндрические грани.'},
+  {id:'circular_union_pocket',feature:'circular_union_pocket',axes:['Z'],steps:['create_cylinder','boolean'],
+    params:['circles','axial_start_mm','axial_end_mm'],refs:{target_ref:'operation'},checks:[body,bore],
+    derive:circularPocketTools,limit:'Связная выемка по объединению 2–6 кругов с явно заданными центрами, радиусами и отметками Z. Сверьте, что вырез проходит по материалу, и подтвердите снятый объём и каждую цилиндрическую стенку. Касания, вложенные окружности и циклические перекрытия маршрутом не поддерживаются.'},
   {id:'chamfer_two_legs',feature:'chamfer_two_legs',axes:['Z'],steps:['create_polygon_profile','extrude','boolean'],
     params:['corner_mm','leg_x_mm','leg_y_mm','inside_x_sign','inside_y_sign','axial_start_mm','axial_end_mm'],
     refs:{target_ref:'operation'},checks:[body,shoulder],derive:chamferWedge,
@@ -64,6 +82,9 @@ const routes = [
     params:['diameter_mm'],refs:{target_ref:'operation'},card:'cube5-through-hole2',checks:[body,bore]},
   {id:'center_blind',feature:'hole',mode:'blind',position:'center',axes:['X','Y','Z'],steps:['hole'],
     params:['diameter_mm','depth_mm'],refs:{target_ref:'operation'},card:'cube5-blind-hole2',checks:[body,bore,shoulder]},
+  {id:'directed_bore',feature:'directed_bore',steps:['create_cylinder','transform_operation','boolean'],
+    params:['diameter_mm','start_mm','end_mm'],refs:{target_ref:'operation'},checks:[body,bore],derive:directedBoreTools,
+    limit:'Начало и конец резца в мировых XYZ. Для сквозного прохода обе точки лежат за материалом. Для глухого сохраняйте отметку дна. Проверьте положение цилиндрической стенки и требуемые пересечения с полостями.'},
   {id:'offset_bore',feature:'hole',mode:'through',position:'offset',axes:['X','Y','Z'],steps:['create_cylinder','boolean'],
     params:['diameter_mm'],refs:{target_ref:'operation'},pattern:'offset_bore',checks:[body,bore],
     limit:'Цилиндр должен перекрыть всю толщину. Проверяйте объём результата отдельно от изменения общего объёма.'},
@@ -98,6 +119,8 @@ const features = [
   ['internal_groove', /внутренн[^.!?]*(?:проточ|канав)|(?:internal|inside) (?:axial )?(?:groove|recess)/u],
   ['external_groove', /(?:наружн|внешн)[^.!?]*(?:проточ|канав)|(?:external|outside) (?:axial )?groove/u],
   ['groove', /проточ|канав|groove/u],
+  ['lobed_flange', /флан(?:ец|ц)[^.!?]*(?:выступ|ушк|ушей)|lobed flange/u],
+  ['axial_section', /осев[^.!?]*(?:сечени|профил)[^.!?]*(?:корпус|детал|вращени)|axial section/u],
   ['axial_taper_with_bands', /коническ[^.!?]*пояск|axial taper with bands/u],
   ['axial_taper', /коническ[^\s]*\s+переход|переход[^.!?]*образующ|axial taper|conical transition/u],
   ['rectangular_pocket', /прямоугольн[^\s]*\s+карман|rectangular pocket/u],
@@ -108,7 +131,9 @@ const features = [
   ['chamfer_two_legs', /фаск[^.!?]*двумя\s+катет|фаск[^.!?]*двум\s+катет|chamfer with two legs/u],
   ['chamfer', /фаск|chamfer/u],
   ['fillet', /скругл|галтел|сопряжен|fillet/u],
+  ['directed_bore', /наклонн[^.!?]*(?:отверст|канал)|(?:отверст|канал)[^.!?]*под углом|oblique (?:bore|hole|channel)|(?:hole|bore) at an angle/u],
   ['hole', /отверст|hole|(?:through|blind|offset) bore/u],
+  ['circular_union_pocket', /(?:карман|выемк|про[её]м)[^.!?]*(?:перекрывающ|пересекающ)[^.!?]*(?:круг|окружност)|circular union pocket/u],
   ['round_ended_prism', /(?:профил|контур|призм)[^.!?]*кругл[^.!?]*конц|(?:профил|контур)[^.!?]*двумя\s+окружност|round[- ]ended prism/u],
   ['extrusion', /выдав|extrud|extrusion/u],
   ['profile', /профил|контур|profile|contour/u],
@@ -120,10 +145,13 @@ const validObject = value=>value&&typeof value==='object'&&!Array.isArray(value)
 const number = value=>Number.isFinite(value)&&value>0;
 const vector = (value,length)=>Array.isArray(value)&&value.length===length&&value.every(Number.isFinite);
 function hasValue(key,value){
+  if(key==='circles')return Array.isArray(value)&&value.length>=2&&value.length<=6;
+  if(key==='ear_holes')return Array.isArray(value)&&value.length>=2&&value.length<=5;
+  if(key==='stations_mm')return Array.isArray(value)&&value.every(row=>vector(row,3));
   if(key==='centers_mm')return Array.isArray(value)&&value.length===2&&value.every(point=>vector(point,2));
   if(key==='radii_mm')return vector(value,2)&&value.every(number);
   if(key==='center_xy_mm')return vector(value,2);
-  if(key==='center_mm')return vector(value,3);
+  if(['center_mm','start_mm','end_mm'].includes(key))return vector(value,3);
   if(key==='inside_x_sign'||key==='inside_y_sign')return value===1||value===-1;
   if(key==='transverse_center_mm'||key==='corner_mm')return vector(value,2);
   if(['axial_start_mm','axial_end_mm','start_angle_deg'].includes(key))return Number.isFinite(value);
@@ -131,6 +159,58 @@ function hasValue(key,value){
   if(['count','rows','columns'].includes(key))return Number.isInteger(value)&&value>=1;
   if(key==='points_mm')return Array.isArray(value)&&value.length>=3&&value.every(point=>Array.isArray(point)&&point.length===2&&point.every(Number.isFinite));
   return number(value);
+}
+
+function lobedFlangeTools(stage,missing){
+  if(!validObject(stage.params.target_ref)||stage.params.target_ref.kind!=='operation')
+    missing.push('target_ref');
+  if(missing.length)return {};
+  try{return planLobedFlange(stage.params);}
+  catch(error){
+    missing.push('valid_lobed_flange_parameters');
+    return {input_issue:error.message};
+  }
+}
+
+function directedBoreTools({params},missing){
+  if(!validObject(params.target_ref)||params.target_ref.kind!=='operation')missing.push('target_ref');
+  if(missing.length)return {};
+  const {start_mm:start,end_mm:end,target_ref,diameter_mm}=params;
+  const delta=end.map((point,index)=>point-start[index]);
+  const length=Math.hypot(...delta);
+  const center=start.map((point,index)=>point+delta[index]/2);
+  if(!Number.isFinite(length)||length<.001||!center.every(Number.isFinite)){
+    missing.push('distinct_start_and_end_mm');
+    return {input_issue:'DIRECTED_BORE_REQUIRES_DISTINCT_ENDPOINTS'};
+  }
+  const degrees=180/Math.PI;
+  const tilt=Math.atan2(Math.hypot(delta[0],delta[1]),delta[2])*degrees;
+  const azimuth=Math.atan2(delta[1],delta[0])*degrees;
+  return {suggested_steps:[
+    {key:'cutter',id:'create_cylinder',args:{axis:'Z',center_mm:[0,0,0],diameter_mm,height_mm:length}},
+    {key:'place',id:'transform_operation',args:{target_ref:{$step:'cutter'},
+      translation_mm:center,rotation_deg:[0,tilt,azimuth]}},
+    {key:'cut',id:'boolean',args:{type:'Subtract',target_ref,tool_ref:{$step:'place'}}},
+  ],expected_cylinder:{point_mm:center,direction:delta.map(value=>value/length),diameter_mm}};
+}
+
+function circularPocketTools(stage,missing){
+  if(!validObject(stage.params.target_ref)||stage.params.target_ref.kind!=='operation')missing.push('target_ref');
+  if(missing.length)return {};
+  try{return planCircularPocket(stage.params);}
+  catch(error){
+    missing.push('valid_circular_pocket_parameters');
+    return {input_issue:error.message};
+  }
+}
+
+function axialSectionTools(stage,missing,primitives=false){
+  if(missing.length)return {};
+  try{return planAxialSection(stage.params.stations_mm,{primitives});}
+  catch(error){
+    missing.push('valid_axial_section_stations');
+    return {input_issue:error.message};
+  }
 }
 
 function stockTool(stage,missing) {
@@ -402,7 +482,8 @@ function intent(stage){
         stage.params.groove_diameter_mm>=stage.params.stock_diameter_mm)));
   return {...stage,feature:effectiveFeature,mode:stage.mode||detectedMode,position:stage.position||detectedPosition,
     axis:stage.axis||detectedAxis,params:stage.params||{},profile,taper,conflict:Boolean(conflict),
-    special:/наклонн[^\s]*\s+(?:оси|отверст)|\boblique\b|внутренн[^\s]*\s+петл|inner loop/u.test(query)||
+    special:/внутренн[^\s]*\s+петл|inner loop/u.test(query)||
+      (effectiveFeature!=='directed_bore'&&/наклонн[^\s]*\s+(?:оси|отверст)|\boblique\b/u.test(query))||
       (['hole','counterbore'].includes(effectiveFeature)&&/под углом|at an angle/u.test(query))};
 }
 

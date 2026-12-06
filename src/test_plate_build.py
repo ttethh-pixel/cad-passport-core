@@ -6,7 +6,7 @@ from unittest.mock import Mock, patch
 from uuid import UUID
 
 from backend import ApiAgent
-from plate_build import (PLATE_TOOL, corner_plate_plan, parse_plate_prompt,
+from plate_build import (PLATE_TOOL, corner_plate_plan, parse_compound_plate, parse_plate_prompt,
                          parse_rectangular_cut_plate, rectangular_cut_checks)
 
 
@@ -17,6 +17,17 @@ PROMPT = (
     'Сверху выполни глухой прямоугольный карман 20 × 15 мм глубиной 5 мм: '
     'X от −12 до 8, Y от −9 до 6, верхняя поверхность Z=12, дно Z=7. '
     'Проверь оба отверстия и карман отдельно.'
+)
+COMPOUND_PROMPT = (
+    'Построй плиту 90 × 60 × 12 мм, центр [0,0,6]. '
+    'Сделай три сквозных отверстия вдоль Z: Ø4 с центром [−35,−18], Ø6 с центром [0,−18] и Ø8 с центром [35,−18]. '
+    'Сделай карман 18 × 12 мм с центром [−20,12], глубина 4 мм. '
+    'Вырежи сквозное окно 16 × 10 мм с центром [20,12]. Проверь геометрию.'
+)
+SHORT_PROMPT = (
+    'Создай прямоугольную плиту 42 × 28 × 8 мм, центр [10,−4,7]. '
+    'Просверли два сквозных отверстия по оси Z: Ø3 с центром [−4,−3] и Ø5 с центром [23,−5]. '
+    'Вырежи сверху центральный карман 10 × 6 мм глубиной 2,5 мм. Проверь геометрию.'
 )
 SAVE = r' Сохрани готовую деталь в «G:\fixtures\plate.grb».'
 PINNED = ' Выполни все действия в текущем закреплённом документе.'
@@ -105,9 +116,9 @@ class PlateMcp:
             raise OSError('transport fixture')
         body = args['args']
         if operation == 'boolean':
-            for key in ('target_ref','tool_ref'):
-                number = body[key]['id']
-                assert body[key] == self.ref(number)
+            for ref in [body['target_ref'],*body.get('tool_refs',[body.get('tool_ref')])]:
+                number = ref['id']
+                assert ref == self.ref(number)
                 assert self.operations[number]
                 self.operations[number] = False
         if operation == 'save_document':
@@ -124,6 +135,56 @@ class PlateAdapterTests(unittest.TestCase):
         return ApiAgent({'url':'http://127.0.0.1:11434/v1','model':'qwen2.5-coder:latest',
                          'mcp_mode':mode,'confirm_mutations':approval is not None},
                         approval, Mock(), mcp=mcp)
+
+    def test_compound_plate_checks_every_cut_and_subtracts_in_one_call(self):
+        spec = parse_compound_plate(COMPOUND_PROMPT)
+        self.assertEqual(spec.bores,[(-35,-18,4),(0,-18,6),(35,-18,8)])
+        self.assertEqual([(cut.through,cut.floor) for cut in spec.cuts],[(False,8),(True,0)])
+        mcp, approve = PlateMcp(), Mock(return_value=True)
+        with patch('backend.urllib.request.urlopen') as provider:
+            self.agent(mcp,approval=approve).run(COMPOUND_PROMPT,[],threading.Event(),require_execution=True)
+            provider.assert_not_called()
+        mutations = [args for name,args in mcp.calls if name=='tflex_run']
+        self.assertEqual([args['id'] for args in mutations],
+            ['create_block','create_cylinder','create_cylinder','create_cylinder',
+             'create_block','create_block','boolean'])
+        self.assertEqual(len(mutations[-1]['args']['tool_refs']),5)
+        self.assertEqual(approve.call_count,7)
+        verify = mcp.calls[-1][1]
+        self.assertEqual([row['feature_id'] for row in verify['features']],
+                         ['stock','bore_1','bore_2','bore_3','cut_1','cut_2'])
+        self.assertIsNone(parse_compound_plate(COMPOUND_PROMPT.replace('три сквозных','два сквозных')))
+        self.assertIsNone(parse_compound_plate(COMPOUND_PROMPT.replace('[20,12]','[−18,12]')))
+        self.assertIsNone(parse_compound_plate(COMPOUND_PROMPT.replace('[35,−18]','[−20,12]')))
+        self.assertIsNone(parse_compound_plate(COMPOUND_PROMPT.replace('глубина 4','глубина 12')))
+        self.assertIsNone(parse_compound_plate(COMPOUND_PROMPT+' Добавь фаску.'))
+
+    def test_short_plate_converts_world_coordinates_and_rejects_uncovered_features(self):
+        spec = parse_plate_prompt(SHORT_PROMPT)
+        self.assertTrue(spec.compact_input)
+        self.assertEqual(spec.geometry['stock_min_mm'],[-11,-18,3])
+        self.assertEqual(spec.geometry['stock_max_mm'],[31,10,11])
+        self.assertEqual(spec.geometry['pocket_min_xy_mm'],[5,-7])
+        self.assertEqual(spec.geometry['pocket_max_xy_mm'],[15,-1])
+        self.assertEqual(spec.geometry['pocket_floor_z_mm'],8.5)
+        self.assertIsNone(parse_plate_prompt(SHORT_PROMPT+' Добавь ещё отверстие.'))
+        self.assertIsNone(parse_plate_prompt(SHORT_PROMPT.replace('[−4,−3]','[4.5,−3]')))
+        self.assertIsNone(parse_plate_prompt(SHORT_PROMPT.replace('2,5 мм','8 мм')))
+
+    def test_short_plate_falls_back_to_the_explicit_dimensions_if_provider_changes_them(self):
+        mcp, approve = PlateMcp(), Mock(return_value=True)
+        agent = self.agent(mcp,approval=approve)
+        spec = parse_plate_prompt(SHORT_PROMPT)
+        wrong = {**spec.geometry,'first_hole_diameter_mm':7}
+        with patch.object(agent,'request_schema_completion',return_value=(
+                'api-plate',{'content':json.dumps(wrong)},None)) as provider:
+            agent.run(SHORT_PROMPT,[],threading.Event(),require_execution=True)
+        provider.assert_called_once()
+        mutations = [args for name,args in mcp.calls if name=='tflex_run']
+        self.assertEqual(mutations[0]['args'],{'x_mm':42,'y_mm':28,'z_mm':8,'center_mm':[10,-4,7]})
+        self.assertEqual(mutations[1]['args']['diameter_mm'],3)
+        self.assertEqual(mutations[3]['args']['diameter_mm'],5)
+        self.assertEqual(approve.call_count,7)
 
     def test_plate_first_call_uses_exact_geometry_and_distinguishes_stepwise_codemode(self):
         for mode in ('MCP','Codemode'):

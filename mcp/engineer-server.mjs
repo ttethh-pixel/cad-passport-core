@@ -12,13 +12,14 @@ import {prepareDrawingBatch,prepareAxialBushingDrawing,compileDrawingAnnotations
 import {checkDimensionBoundsOverlaps} from './dimension-bounds-overlaps.mjs';
 import {placeDrawingAnnotations} from './annotation-layout.mjs';
 import {inspectBoreFamilies,chooseBoreSection,inspectRectangularChannels,chooseChannelSections,inspectSteppedChannels,
-  inspectCrossedChannels,chooseCrossedChannelSections} from './drawing-model-features.mjs';
+  inspectCrossedChannels,chooseCrossedChannelSections,inspectTopRectangularCuts,chooseTopRectangularSection} from './drawing-model-features.mjs';
 import {requireStockFrame,resolveStockFrame,inspectInstalledFrame} from './drawing-frame-template.mjs';
 import {inspectInstanceJournal} from './journal-inspection.mjs';
 import {catalogEvidence,annotateOperation} from './catalog-evidence.mjs';
 import {validateHelicalArgs} from './helical-definitions.mjs';
 import {threadToolDefinitions,validateThreadInspectionSpec,prepareBasicMetricThread} from './thread-definitions.mjs';
 import {captureInputRefs,resolveWorkflowRefs} from './workflow-refs.mjs';
+import {measuredStepOutput} from './operation-output.mjs';
 import { readFile, writeFile, mkdir, mkdtemp, appendFile, unlink, open, readdir, rmdir } from 'node:fs/promises';
 import { randomUUID, createHash } from 'node:crypto';
 import path from 'node:path';
@@ -30,15 +31,16 @@ import { operations, findOperations, catalogSchemaId, describeOperation, validat
 import { saveCandidate, listCandidates } from './recipes.mjs';
 import {findRecipeGuides,findRecipeStages,describeRecipeGuide} from './recipe-guides.mjs';
 import {buildRouteFeatures,findBuildRoutes} from './build-routes.mjs';
+import {scopedAxialPassportSection} from './axial-section-plan.mjs';
 import {modelVerificationTool,verifyModelFeatures} from './model-verification.mjs';
 import {verifyDrawingAxis,verifyDrawingAxes,verifyDrawingProjection} from './drawing-projection-verification.mjs';
-import {checkBuildPlan,emptyPassportConstruction,nextBuildStep,restorePassportBuildPlan} from './build-plan.mjs';
+import {checkAxialBuildPlan,checkLobedFlangeBuildPlan,checkBuildPlan,emptyPassportConstruction,nextBuildStep,restorePassportBuildPlan} from './build-plan.mjs';
 import {analyzeDrawing, drawingFragment, reviewDrawing} from './drawing-review.mjs';
 import {DrawingPassports} from './drawing-passport.mjs';
 import {matchPassportRecipe} from './passport-recipe.mjs';
 import {passportRecipes} from './passport-recipe-definitions.mjs';
 import { searchInventory } from './inventory.mjs';
-import { listWorkflows, describeWorkflow, loadWorkflow, saveWorkflowCandidate, previewWorkflowCandidate } from './workflows.mjs';
+import { listWorkflows, describeWorkflow, loadWorkflow, saveWorkflowCandidate, previewWorkflowCandidate, compileWorkflow, simulateStepBindings } from './workflows.mjs';
 import { docsTools, callDocsTool, configureDocsFromConnect } from './tflex-docs.js';
 
 const data=process.env.TFLEX_ASSISTANT_DATA || path.join(process.env.LOCALAPPDATA||os.tmpdir(),'TflexAssistant');
@@ -193,16 +195,26 @@ const tools=[
       mode:{type:'string',enum:['through','blind']},position:{type:'string',enum:['center','offset']},
       axis:{type:'string',enum:['X','Y','Z']},result_kind:{type:'string',enum:['solid','profile','surface','curve']},params:{type:'object'}
     }}]}},operation_ids:{type:'array',items:text,maxItems:256}},['stages']),
-  tool('tflex_check_build_plan','Без мутаций проверить 1–20 шагов, схемы и ссылки закреплённой детали. Для предыдущего шага с key="blank" укажите "target_ref":{"$step":"blank"}. Для отложенного выбора топологии используйте $select. Проверки checks относятся к result_body, model, face или edge. Ответ first_call содержит готовые аргументы первого шага для tflex_run.',{
+  tool('tflex_check_build_plan','Без мутаций проверить 1–20 шагов или рассчитать до 32 шагов из axial_stations_mm для пустой детали. Станция задаёт [Z, наружный Ø, внутренний Ø]; повтор Z задаёт ступень. Для предыдущего шага с key="blank" укажите "target_ref":{"$step":"blank"}. Для отложенного выбора топологии используйте $select. Проверки checks относятся к result_body, model, face, edge или material. Для material передайте expected.samples с point_mm и enclosure inside/outside. Ответ first_call содержит готовые аргументы первого шага для tflex_run.',{
     document_id:text,expected_revision:{type:'integer',minimum:0},steps:{type:'array',minItems:1,maxItems:20,items:{
       ...object,properties:{key:text,id:text,args:{type:'object'}},required:['key','id','args'],
     }},
+    axial_stations_mm:{type:'array',minItems:2,maxItems:40,items:xyz},
+    lobed_flange:{type:'object'},
     inputSchema:{type:'object'},args:{type:'object'},checks:{type:'array',maxItems:40,items:{type:'object'}}
-  },['document_id','expected_revision','steps']),
-  tool('tflex_prepare_passport_build_plan','Подготовить отдельные операции кронштейна по актуальному паспорту и пустой закреплённой детали. Модель изменяется только явными вызовами tflex_run.',{
+  },['document_id','expected_revision']),
+  tool('tflex_prepare_passport_build_plan','Подготовить отдельные операции по актуальному паспорту для пустой закреплённой детали. scope=axial_base готовит только сверенную осевую часть. По умолчанию готовит план кронштейна. Модель изменяется после отдельных вызовов tflex_run.',{
     drawing_id:text,passport_revision:{type:'integer',minimum:1},document_id:text,expected_revision:{type:'integer',minimum:0},
     completed_operations:{type:'array',items:text,minItems:1,maxItems:32},
+    scope:{type:'string',enum:['axial_base']},
   },['drawing_id','passport_revision','document_id','expected_revision']),
+  tool('tflex_run_auto_sequence','Авто CAD. Выполнить упорядоченную последовательность проверенных recipe: и обычных операций MCP в одном закреплённом документе. Все шаги проверяются до первой записи. UUID пакета позволяет сверить исход и остановить выполнение перед следующей операцией. Укажи bindings_from с UUID последнего завершённого пакета того же документа, если используешь его ключи. Используй {$step:key} для ссылки и {$step:key,path:"/measurements/result/after/size_mm/2"} для обмера. Для результата рецепта укажи output_step — ключ нативного шага из описания рецепта. После сверки для продолжения передай тот же список steps, текущую ревизию, новый UUID и resume_from с UUID прежнего пакета.',{
+    document_id:text,expected_revision:{type:'integer',minimum:0},operation_id:text,resume_from:text,bindings_from:text,
+    steps:{type:'array',minItems:1,maxItems:8,items:{...object,required:['key','id','args'],properties:{
+      key:text,id:text,args:{type:'object'},output_step:text,passport_source:{...object,required:['drawing_id','revision'],
+        properties:{drawing_id:text,revision:{type:'integer',minimum:2}}},
+    }}},
+  },['document_id','expected_revision','operation_id','steps'],false),
   tool('tflex_next_build_step','Подготовить следующий шаг проверенного плана без изменения CAD. Передайте ID плана и UUID предыдущей операции. MCP проверит её исход и свежие ссылки.',{
     plan_id:text,operation_id:text,
   },['plan_id','operation_id']),
@@ -245,7 +257,7 @@ const tools=[
       required:['outer_diameter_mm','inner_diameter_mm','height_mm']}},['operation_id','document_id','expected_revision'],false),
   tool('tflex_preview_model','Получить нативное изображение закреплённой 3D-детали на указанной ревизии. Изометрия, вид сверху или спереди. Для размеров и привязок дополнительно используйте нативные проверки. Для текстовой модели используйте обмер и перечень граней.',{document_id:text,expected_revision:{type:'integer',minimum:0},view:{type:'string',enum:['isometric','top','front']}},['document_id','expected_revision']),
   tool('tflex_preview_drawing','Получить изображение листа для визуальной проверки подписи, размеров и стрелок. Документ не изменяется. Файл создаётся только во временном каталоге сервера.',{page_name:text,document_id:text,expected_revision:{type:'integer',minimum:0}},['page_name','document_id','expected_revision']),
-  tool('tflex_verify_drawing_projection','Сверить полный габарит однотельной 3D-модели по указанной оси с нативной ортогональной проекцией с учётом её масштаба и линейным размером на двух нативных опорах в крайних точках контура. Укажите ID вида и размера из диагностики листа или оставьте оба поля пустыми для поиска опор.',{
+  tool('tflex_verify_drawing_projection','Сверить полный габарит однотельной 3D-модели по указанной оси с нативной ортогональной проекцией с учётом её масштаба и линейным размером на двух нативных опорах в крайних точках контура. Укажите ID вида и размера из диагностики листа или оставьте оба поля пустыми для поиска опор. Для внешней проекции исходная модель должна быть открыта в том же T-FLEX.',{
     document_id:text,expected_revision:{type:'integer',minimum:0},view_id:text,dimension_id:text,
     model_axis:{type:'string',enum:['X','Y','Z','ALL'],description:'ALL проверяет X, Y и Z за одно чтение. Не указывайте view_id и dimension_id.'},
   },['document_id','expected_revision','model_axis']),
@@ -254,9 +266,12 @@ const tools=[
   tool('tflex_describe_operations','Получить схемы 1–8 выбранных операций одним запросом. Передайте уникальные ID из карточки или цепочки поиска. Ответ сохраняет порядок ID.',{ids:{type:'array',items:text,minItems:1,maxItems:8,uniqueItems:true}},['ids']),
   ...threadToolDefinitions,
   tool('tflex_run','Выполнить описанную операцию. Новый UUID v4 на мутацию. Повтор UUID не строит повторно. После timeout сначала status/reconcile. Для продолжения проверенного recipe: укажите resume_from, новый UUID и актуальную ревизию.',{id:text,args:{type:'object'},operation_id:{type:'string',format:'uuid'},document_id:text,expected_revision:{type:'integer',minimum:0},resume_from:{type:'string',format:'uuid',description:'UUID остановленного пакета с подтверждёнными шагами.'},passport_source:{...object,required:['drawing_id','revision'],properties:{drawing_id:text,revision:{type:'integer',minimum:2}}}},['id','args','operation_id'],false),
-  tool('tflex_verify_model_features','Проверить элементы текущей 3D-модели на одной ревизии. Для чертежа укажите drawing_id и passport_revision, для текста — required_features с исходными фразами. В features задайте мировые габариты, уникальные грани, цилиндрические отверстия с выходами или rectangular_channel для четырёх стенок прямоугольного канала на указанном интервале оси. Для текстовой задачи bore_count считает отверстия одного диаметра по центрам и подтверждённым выходам. Для паспорта проверяйте каждое отверстие отдельно. Непроверенные элементы будут перечислены.',modelVerificationTool,
+  tool('tflex_verify_model_features','Проверить элементы текущей 3D-модели на одной ревизии. Для чертежа укажите drawing_id и passport_revision, для текста — required_features с исходными фразами. В features задайте мировые габариты, уникальные грани, цилиндрические отверстия с выходами или rectangular_channel для четырёх стенок прямоугольного канала на указанном интервале оси. Наклонную цилиндрическую стенку проверяет cylindrical_wall_line по оси, диаметру и габаритам грани. Для текстовой задачи bore_count считает отверстия одного диаметра по центрам и подтверждённым выходам. Для паспорта проверяйте каждое отверстие отдельно. Непроверенные элементы будут перечислены.',modelVerificationTool,
     ['document_id','expected_revision','features']),
   tool('tflex_measure','Измерить реальные итоговые тела или выбранную операцию: мм, мм³, число тел, габариты.',{target_ref:{type:'object'}}),
+  tool('tflex_sample_material','Проверить до 64 мировых XYZ-точек в одном текущем итоговом теле. Нативные ответы inside, outside, on или undefined. Сверяйте точки внутри канала и контрольные точки в соседнем материале. Пробы подтверждают только указанные точки.',{
+    target_ref:{type:'object'},points_mm:{type:'array',items:xyz,minItems:1,maxItems:64},
+  },['target_ref','points_mm']),
   tool('tflex_list_edges','Список рёбер для скруглений и фасок. Если известны мировые границы ребра, передайте bounds с min_mm и max_mm. Фильтр возвращает все совпадения в допуске; для одной кромки проверьте matched_count=1.',{target_ref:{type:'object'},bounds:worldBounds,include_curve_evidence:{type:'boolean',description:'Возвращает тип кривой и 65 нативных точек на каждом ребре. До 128 рёбер.'}},['target_ref']),
   tool('tflex_inspect_helix','Измерить фактические BRep-рёбра винтового тела, направление, шаг и отклонения от явно переданного профиля. Нужна свежая ссылка; документ и геометрия не изменяются. Выборочная проверка не является гарантией между отсчётами.',{target_ref:{type:'object'},construction:{type:'object'}},['target_ref','construction']),
   tool('tflex_list_faces','Получить грани по свежей ссылке. include_bore_evidence добавляет обмер отверстий. include_channel_evidence определяет сторону пустоты у плоских внутренних граней.',{target_ref:{type:'object'},bounds:worldBounds,surface_type:text,include_bore_evidence:{type:'boolean'},include_channel_evidence:{type:'boolean'}},['target_ref']),
@@ -269,7 +284,7 @@ const tools=[
   },['operation_id']),
   tool('tflex_operation_cancel','Остановить workflow после текущей CAD-операции. Уже выполненные шаги сохраняются; текущая операция не прерывается.',{operation_id:text},['operation_id'],false),
   tool('tflex_save_candidate','Сохранить исходный код нового рецепта как непроверенного кандидата; не включает его в исполняемый каталог.',{name:text,code:text,metadata:{type:'object'},evidence:{type:'object'}},['name','code'],false),
-  tool('tflex_save_workflow_candidate','Сохранить до 20 шагов из существующих операций как непроверенный рецепт. Параметры задаются через $param, ссылки на предшествующие шаги через $step. Кандидат требует живых испытаний и именного подтверждения.',{name:text,title:text,inputSchema:{type:'object'},steps:{type:'array',items:{type:'object'},minItems:1,maxItems:20}},['name','title','inputSchema','steps'],false),
+  tool('tflex_save_workflow_candidate','Сохранить до 20 шагов из существующих операций как непроверенный рецепт. Параметры задаются через $param, ссылки на результаты предшествующих шагов через $step. Для подтверждённого габарита используйте $step с path из outputSchema. Кандидат требует живых испытаний и именного подтверждения.',{name:text,title:text,inputSchema:{type:'object'},steps:{type:'array',items:{type:'object'},minItems:1,maxItems:20}},['name','title','inputSchema','steps'],false),
   tool('tflex_preview_workflow_candidate','Подставить параметры кандидата и проверить схемы всех шагов без CAD. Результат содержит последовательность для испытания и ссылки $step, но не разрешает запуск recipe:*.',{id:text,args:{type:'object'}},['id']),
   tool('tflex_list_candidates','Список кандидатов и результаты проверки их хешей.'),
   tool('tflex_search_inventory','Поиск по всем импортированным сведениям API, помощникам и рецептам. Documentation_only не является исполняемой операцией.',{query:text,limit:{type:'integer',minimum:1,maximum:50}},['query']),
@@ -286,9 +301,18 @@ tools.push(
   tool('tflex_prepare_drawing_passport','Создать начальную ревизию паспорта с OCR и до трёх исходных фрагментов. Работает без CAD и не зависит от модели.',{
     image_path:text,include_fragments:{type:'boolean',default:true}
   },['image_path'],false),
-  tool('tflex_save_drawing_passport','Сохранить ревизию паспорта без CAD. Для первого сохранения укажите image_path. Для обновления передайте drawing_id и expected_revision, сохраняя ранее найденные записи. Вернёт области со штрихами вне разметки.',{
+  tool('tflex_save_drawing_passport','Сохранить ревизию паспорта без CAD. Для черновой записи уже прочитанного осевого разреза передайте drawing_id, expected_revision и axial_checkpoint (область в пикселях и станции в мм). Проверенную осевую часть можно сохранить через axial_review с rows. Полное обновление передаёт candidate_ids, features и passport, сохраняя ранее найденные записи. Для первого сохранения можно указать image_path.',{
     ...passportUpdateProperties,image_path:text,
-  },['candidate_ids','features','passport'],false),
+    axial_checkpoint:{...object,required:['box','stations_mm'],properties:{
+      box:{type:'array',items:{type:'number'},minItems:4,maxItems:4},
+      stations_mm:{type:'array',minItems:2,maxItems:40,items:xyz},
+    }},
+    axial_review:{...object,required:['rows'],properties:{rows:{type:'array',minItems:2,maxItems:40,items:{
+      ...object,required:['station_mm','status'],properties:{station_mm:xyz,
+        status:{type:'string',enum:['confirmed','derived','assumed']},note:text,
+        box:{type:'array',items:{type:'number'},minItems:4,maxItems:4}},
+    }}}},
+  },[],false),
   tool('tflex_check_drawing_passport_update','Проверить предложенное обновление существующего паспорта. Возвращает проблемы и готовность к построению. Не сохраняет редакцию и не меняет CAD.',
     passportUpdateProperties,['drawing_id','expected_revision','candidate_ids','features','passport']),
   tool('tflex_get_drawing_passport','Прочитать ревизию паспорта. Без revision возвращает последнюю ревизию и список сохранённых ревизий.',passportRef,['drawing_id']),
@@ -397,7 +421,7 @@ async function status(id,reconcile=false,expectedHash){
   const local=records.get(id);
   if(expectedHash!==undefined&&local?.request_hash&&local.request_hash!==expectedHash)
     throw Error('RECONCILE_REQUEST_MISMATCH');
-  if(local?.id?.startsWith('recipe:')||local?.id==='codemode:drawing'){
+  if(local?.id?.startsWith('recipe:')||['codemode:drawing','auto:sequence'].includes(local?.id)){
     if(expectedHash!==undefined)throw Error('RECONCILE_EXPECTS_NATIVE_OPERATION');
     if(!['running','outcome_unknown'].includes(local.status))return local;
     if(!reconcile)return local;
@@ -406,9 +430,19 @@ async function status(id,reconcile=false,expectedHash){
       const childResult=await status(child,true);
       children.push(childResult.operation??childResult);
     }
-    if(children.length&&(local.children||[]).every(child=>!unknown.has(child))&&children.every(r=>r.operation_id&&!['running','outcome_unknown'].includes(r.status))){
+    const automatic=local.id==='auto:sequence';
+    const confirmed=children.every((row,index)=>row.operation_id===local.children[index]&&
+      !['running','outcome_unknown'].includes(row.status)&&(!automatic||row.id===local.results[index]?.id));
+    if(children.length&&local.children.every(child=>!unknown.has(child))&&confirmed){
       const succeeded=local.id!=='codemode:drawing'&&children.length===local.step_count&&children.every(r=>r.status==='succeeded');
       const result={...local,status:succeeded?'succeeded':'partial',child_statuses:children,context:await post({action:'context'}),note:'При частичном результате уже выполненные шаги не отменены.'};
+      if(automatic){
+        result.results=local.results.map((row,index)=>children[index]?{...row,status:children[index].status}:row);
+        if(children.every(row=>['succeeded','partial'].includes(row.status))){
+          delete result.error;
+          delete result.failed_operation_id;
+        }
+      }
       const unverified=children.find(row=>['committed_unverified','verification_failed'].includes(row.status));
       if(unverified)failedBatchStep(result,unverified,unverified.operation_id);
       unknown.delete(id);await record(result);return result;
@@ -457,19 +491,24 @@ async function reconcileRecipeRequest(operation_id, expected) {
     ...(checkpoint_confirmed&&{child_statuses:children})};
 }
 function childUuid(parent,key){const x=createHash('sha256').update(parent+':'+key).digest('hex').slice(0,32).split('');x[12]='4';x[16]='8';const s=x.join('');return `${s.slice(0,8)}-${s.slice(8,12)}-${s.slice(12,16)}-${s.slice(16,20)}-${s.slice(20)}`;}
-function workflowCheckpoint(resumeFrom,contract,context,steps){
+function workflowCheckpoint(resumeFrom,contract,context,steps,readOutput=(_,receipt)=>receipt){
   const prior=records.get(resumeFrom);
   if(prior?.status!=='partial'||prior.resume_contract!==contract||
-      !Number.isInteger(prior.initial_revision)||!Array.isArray(prior.children)||prior.children.length>=steps.length)
+      !Number.isInteger(prior.initial_revision)||!Array.isArray(prior.children)||prior.children.length>steps.length)
     throw Error('WORKFLOW_RESUME_CHECKPOINT_NOT_CONFIRMED');
   if([...records.values()].some(row=>row.resume_from===resumeFrom))
     throw Error('WORKFLOW_RESUME_ALREADY_STARTED');
-  const results=[],refs={};
+  const children=[...prior.children];
+  const last=records.get(children.at(-1));
+  const partialRecipe=prior.id==='auto:sequence'&&last?.id?.startsWith('recipe:')&&last.status==='partial'?
+    children.pop():undefined;
+  if(children.length>=steps.length)throw Error('WORKFLOW_RESUME_CHECKPOINT_NOT_CONFIRMED');
+  const results=[],refs={},measurements=new Map();
   let revision=prior.initial_revision;
-  for(const [index,operation_id] of prior.children.entries()){
+  for(const [index,operation_id] of children.entries()){
     const child=records.get(operation_id);
     const after=child?.context?.document;
-    if(child?.status!=='succeeded'||child.operation_id!==operation_id||
+    if(child?.status!=='succeeded'||child.operation_id!==operation_id||child.id!==steps[index].id||
         after?.document_id!==context.document.document_id||
         !Number.isInteger(after.revision)||after.revision<revision||
         child.document_before&&child.document_before.revision!==revision)
@@ -477,10 +516,17 @@ function workflowCheckpoint(resumeFrom,contract,context,steps){
     revision=after.revision;
     const key=steps[index].key;
     results.push({key,operation_id,status:'succeeded'});
-    refs[key]=child.created_ref;
+    rememberStepOutput(key,readOutput(steps[index],child),refs,measurements);
+  }
+  if(partialRecipe){
+    const after=last.context?.document;
+    if(last.id!==steps[children.length].id||last.initial_revision!==revision||
+       after?.document_id!==context.document.document_id||!Number.isInteger(after.revision)||after.revision<revision)
+      throw Error('WORKFLOW_RESUME_CHILD_NOT_CONFIRMED');
+    revision=after.revision;
   }
   if(context.document.revision!==revision)throw Error('WORKFLOW_RESUME_REVISION_CHANGED');
-  return {initialRevision:prior.initial_revision,children:[...prior.children],results,refs};
+  return {initialRevision:prior.initial_revision,children,results,refs,measurements,partialRecipe};
 }
 
 function workflowEnvironment() {
@@ -498,7 +544,13 @@ function requiresUnavailableMassProperties(id, args) {
       ['volume_mm3','volume_delta_mm3','area_mm2'].some(key=>Object.hasOwn(args.expected||{},key)));
 }
 
-async function workflowRun(a){
+const unavailableWorkflowCodes=new Set([
+  'WORKFLOW_NOT_VERIFIED','WORKFLOW_DEPENDENCIES_CHANGED','WORKFLOW_BRIDGE_CHANGED',
+  'WORKFLOW_CAD_VERSION_CHANGED','WORKFLOW_FILES_UNAVAILABLE','WORKFLOW_EVIDENCE_CHANGED',
+  'WORKFLOW_MANIFEST_CHANGED','WORKFLOW_CAD_INSTANCE_REQUIRED',
+]);
+
+async function workflowRun(a,{expectedSourceSha256,outerOperationId}={}){
   if(!uuid.test(a.operation_id||''))throw Error('operation_id must be UUID v4');
   if(a.resume_from!==undefined&&(!uuid.test(a.resume_from)||a.resume_from===a.operation_id))
     throw Error('Distinct resume_from UUID v4 required');
@@ -508,13 +560,12 @@ async function workflowRun(a){
     workflow=await loadWorkflow(a.id.slice(7),a.args||{},undefined,workflowEnvironment());
   }catch(error){
     const code=String(error.message).split(':',1)[0];
-    if(!previous&&!a.resume_from&&!unknown.size&&[
-      'WORKFLOW_NOT_VERIFIED','WORKFLOW_DEPENDENCIES_CHANGED','WORKFLOW_BRIDGE_CHANGED',
-      'WORKFLOW_CAD_VERSION_CHANGED','WORKFLOW_FILES_UNAVAILABLE','WORKFLOW_EVIDENCE_CHANGED',
-      'WORKFLOW_MANIFEST_CHANGED',
-    ].includes(code))return {status:'failed',mutation_started:false,error:{code,message:error.message}};
+    if(!previous&&!a.resume_from&&!unknown.size&&unavailableWorkflowCodes.has(code))
+      return {status:'failed',mutation_started:false,error:{code,message:error.message}};
     throw error;
   }
+  if(expectedSourceSha256!==undefined&&workflow.source_sha256!==expectedSourceSha256)
+    throw Error('WORKFLOW_STALE');
   const hash=requestHash({...a,source_sha256:workflow.source_sha256});
   const contract=requestHash({id:a.id,args:a.args||{},document_id:a.document_id,
     passport_source:a.passport_source??null,source_sha256:workflow.source_sha256});
@@ -540,33 +591,245 @@ async function workflowRun(a){
   if(!a.resume_from&&a.passport_source&&(!Array.isArray(context.operations)||context.operations.length||
     !Array.isArray(context.profiles)||context.profiles.length))throw Error('PASSPORT_RECIPE_REQUIRES_EMPTY_MODEL');
   const checkpoint=a.resume_from?workflowCheckpoint(a.resume_from,contract,context,workflow.steps):
-    {initialRevision:a.expected_revision,children:[],results:[],refs:{}};
+    {initialRevision:a.expected_revision,children:[],results:[],refs:{},measurements:new Map()};
   const inputRefs=captureInputRefs(workflow.steps,{...context.document,revision:checkpoint.initialRevision});
-  const refs=checkpoint.refs;
-  if(a.resume_from)resolveWorkflowRefs(workflow.steps[checkpoint.children.length].args,context,refs,inputRefs);
+  const {refs,measurements}=checkpoint;
+  const stepKinds=new Map(workflow.steps.map(({key,id})=>[key,describeOperation(id).result_kind]));
+  const resolve=step=>validateOperation(step.id,
+    resolveWorkflowRefs(step.args,context,refs,inputRefs,measurements,stepKinds));
+  if(a.resume_from)resolve(workflow.steps[checkpoint.children.length]);
   const parent={operation_id:a.operation_id,request_hash:hash,id:a.id,status:'running',
     children:checkpoint.children,step_count:workflow.steps.length,source_sha256:workflow.source_sha256,results:checkpoint.results,
     resume_contract:contract,initial_revision:checkpoint.initialRevision,...(a.resume_from&&{resume_from:a.resume_from})};
   await record(parent);let knownRevision=a.expected_revision;
   try{
     for(const step of workflow.steps.slice(checkpoint.children.length)){
-      if(cancellations.has(a.operation_id)){parent.status='partial';parent.note='Остановлено между шагами; выполненные изменения сохранены.';break;}
+      if(cancellations.has(a.operation_id)||cancellations.has(outerOperationId)){parent.status='partial';parent.note='Остановлено между шагами; выполненные изменения сохранены.';break;}
       context=await post({action:'context'});
       if(context.document.document_id!==a.document_id)throw Error('DOCUMENT_MISMATCH');
       if(context.document.revision!==knownRevision){parent.status='partial';parent.error={code:'REVISION_MISMATCH',message:'Документ изменён между шагами. Продолжение требует нового контекста и решения пользователя.'};break;}
-      const resolve=x=>resolveWorkflowRefs(x,context,refs,inputRefs);
+      let args;
+      try{args=resolve(step);}
+      catch(error){
+        parent.status=parent.children.length?'partial':'failed';
+        parent.failed_step=step.key;
+        parent.error={message:error.message};
+        break;
+      }
       const child=childUuid(a.operation_id,step.key);parent.children.push(child);await record(parent);
-      const result=await run({id:step.id,args:resolve(step.args),operation_id:child,document_id:a.document_id,expected_revision:context.document.revision});
+      const result=await run({id:step.id,args,operation_id:child,document_id:a.document_id,expected_revision:context.document.revision});
       parent.results.push({key:step.key,operation_id:child,status:result.status});
       if(result.status!=='succeeded'){failedBatchStep(parent,result,child);break;}
       knownRevision=result.context.document.revision;
       refs[step.key]=result.created_ref;
+      const measurement=measuredStepOutput(result,result.context.document);
+      if(measurement)measurements.set(step.key,measurement);
     }
     if(parent.status==='running')parent.status='succeeded';
     parent.context=await post({action:'context'});
   }catch(e){parent.status='outcome_unknown';parent.error={message:e.message};}
   if(parent.status==='outcome_unknown')unknown.add(a.operation_id);
   await record(parent);return parent;
+}
+function rememberStepOutput(key,receipt,refs,measurements){
+  if(!receipt)return;
+  refs[key]=receipt.created_ref;
+  const measurement=measuredStepOutput(receipt,receipt.context.document);
+  if(measurement)measurements.set(key,measurement);
+}
+
+function autoStepOutput(step,receipt){
+  if(step.route==='mcp')return receipt;
+  if(!step.output)return null;
+  const operationId=receipt.children?.[step.output.index];
+  const native=records.get(operationId);
+  const after=native?.context?.document;
+  if(receipt.source_sha256!==step.source_sha256||native?.status!=='succeeded'||
+     native.operation_id!==operationId||native.id!==step.output.id||
+     after?.document_id!==receipt.context.document.document_id||
+     !Number.isInteger(after.revision)||after.revision>receipt.context.document.revision)
+    throw Error('AUTO_SEQUENCE_RECIPE_OUTPUT_UNCONFIRMED: '+step.key);
+  return native;
+}
+
+function priorAutoBindings(a){
+  const refs={},measurements=new Map(),outputs=new Map();
+  if(!a.bindings_from)return {refs,measurements,outputs};
+  const packet=records.get(a.bindings_from);
+  const revision=a.resume_from?records.get(a.resume_from)?.initial_revision:a.expected_revision;
+  const after=packet?.context?.document;
+  if(packet?.id!=='auto:sequence'||packet.status!=='succeeded'||after?.document_id!==a.document_id||
+     after.revision!==revision||!Array.isArray(packet.results)||packet.results.length!==packet.children.length)
+    throw Error('AUTO_SEQUENCE_BINDINGS_SOURCE_NOT_CURRENT');
+  const localKeys=new Set(a.steps.map(step=>step?.key));
+  for(const [index,step] of packet.results.entries()){
+    const operationId=packet.children[index];
+    const receipt=records.get(operationId);
+    if(localKeys.has(step.key)||step.status!=='succeeded'||step.operation_id!==operationId||
+       receipt?.id!==step.id||receipt.status!=='succeeded'||
+       receipt.context?.document?.document_id!==a.document_id||
+       !Number.isInteger(receipt.context.document.revision)||receipt.context.document.revision>revision)
+      continue;
+    const native=autoStepOutput(step,receipt);
+    if(!native)continue;
+    rememberStepOutput(step.key,native,refs,measurements);
+    outputs.set(step.key,{id:outputs.size+1,kind:describeOperation(native.id).result_kind||'operation'});
+  }
+  return {refs,measurements,outputs};
+}
+
+function automaticStepRow(step){
+  const {key,id,route,output,source_sha256}=step;
+  return {key,id,route,...(output&&{output,source_sha256})};
+}
+
+const automaticMutationGroups=new Set(['primitive','construction','feature','drawing','sketch','boolean','advanced']);
+const automaticFileOrRemoval=/^(?:test_|delete_|remove_|save_|export_|import_|open_|close_|activate_)/;
+
+async function autoSequence(a){
+  if(!uuid.test(a.operation_id||'')||!a.document_id||!Number.isInteger(a.expected_revision)||
+     a.expected_revision<0||!Array.isArray(a.steps)||a.steps.length<1||a.steps.length>8||
+     (a.resume_from!==undefined&&(!uuid.test(a.resume_from)||a.resume_from===a.operation_id))||
+     (a.bindings_from!==undefined&&(!uuid.test(a.bindings_from)||a.bindings_from===a.operation_id)))
+    throw Error('AUTO_SEQUENCE_REQUEST_INVALID');
+  const hash=requestHash(a);
+  const previous=records.get(a.operation_id);
+  if(previous){
+    if(previous.id!=='auto:sequence'||previous.request_hash!==hash)throw Error('IDEMPOTENCY_CONFLICT');
+    return status(a.operation_id);
+  }
+  if(unknown.size)throw Error('OUTCOME_UNKNOWN: reconcile before automatic sequence');
+  const keys=new Set(),steps=[];
+  const {refs,measurements,outputs}=priorAutoBindings(a);
+  for(const step of a.steps){
+    if(Object.keys(step??{}).some(key=>!['key','id','args','output_step','passport_source'].includes(key))||
+       typeof step?.key!=='string'||!/^[a-z][a-z0-9_-]{0,63}$/.test(step.key)||keys.has(step.key)||
+       typeof step.id!=='string'||!step.args||Array.isArray(step.args)||typeof step.args!=='object')
+      throw Error('AUTO_SEQUENCE_STEP_INVALID');
+    keys.add(step.key);
+    if(step.id.startsWith('recipe:')){
+      let described;
+      try{described=await describeWorkflow(step.id.slice(7),undefined,workflowEnvironment());}
+      catch(error){
+        const code=String(error.message).split(':',1)[0];
+        if(!a.resume_from&&unavailableWorkflowCodes.has(code))
+          return {status:'failed',mutation_started:false,failed_step:step.key,error:{code,message:error.message}};
+        throw error;
+      }
+      const simulated=simulateStepBindings(step.args,described.inputSchema,step.key,outputs);
+      const workflow=compileWorkflow(described,simulated);
+      if(workflow.steps.some(child=>automaticFileOrRemoval.test(child.id)))
+        throw Error('AUTO_SEQUENCE_RECIPE_OPERATION_UNAVAILABLE: '+step.key);
+      if(workflow.steps.some(child=>requiresUnavailableMassProperties(child.id,child.args)))
+        throw Error('CAD_API_MASS_PROPERTIES_UNAVAILABLE: '+step.key);
+      const requiresPassport=Object.values(passportRecipes).some(recipe=>'recipe:'+recipe.name===step.id);
+      if(requiresPassport||step.passport_source){
+        if(!step.passport_source)throw Error('PASSPORT_SOURCE_REQUIRED');
+        if(steps.length)throw Error('PASSPORT_RECIPE_REQUIRES_FIRST_STEP');
+        const {drawing_id,revision}=step.passport_source;
+        const record=await drawingPassports.get(drawing_id);
+        if(record.revision!==revision)throw Error('PASSPORT_REVISION_MISMATCH');
+        const {match}=await matchPassportRecipe(record,undefined,workflowEnvironment());
+        if(!match||match.id!==step.id||match.source_sha256!==workflow.source_sha256||
+           requestHash(match.args)!==requestHash(step.args))throw Error('PASSPORT_RECIPE_MISMATCH');
+      }
+      let output;
+      if(step.output_step!==undefined){
+        const index=workflow.steps.findIndex(row=>row.key===step.output_step);
+        if(index<0)throw Error('AUTO_SEQUENCE_RECIPE_OUTPUT_NOT_FOUND: '+step.key);
+        const {id}=workflow.steps[index];
+        output={index,id};
+        outputs.set(step.key,{id:outputs.size+1,kind:describeOperation(id).result_kind||'operation'});
+      }
+      steps.push({...step,route:'codemode',source_sha256:workflow.source_sha256,...(output&&{output})});
+    }else{
+      const definition=describeOperation(step.id);
+      if(step.passport_source||step.output_step!==undefined||!automaticMutationGroups.has(definition.group)||
+         definition.status.startsWith('experimental')||!definition.mutates||
+         automaticFileOrRemoval.test(step.id))
+        throw Error('AUTO_SEQUENCE_OPERATION_UNAVAILABLE: '+step.id);
+      const args=validateOperation(step.id,simulateStepBindings(step.args,definition.inputSchema,step.key,outputs));
+      if(requiresUnavailableMassProperties(step.id,args))
+        throw Error('CAD_API_MASS_PROPERTIES_UNAVAILABLE: '+step.key);
+      steps.push({...step,route:'mcp'});
+      outputs.set(step.key,{id:outputs.size+1,kind:definition.result_kind||'operation'});
+    }
+  }
+  const contract=requestHash({steps,document_id:a.document_id,...(a.bindings_from&&{bindings_from:a.bindings_from})});
+  let context=await post({action:'context'});
+  if(context.document.document_id!==a.document_id||context.document.revision!==a.expected_revision)
+    throw Error('REVISION_MISMATCH');
+  if(!a.resume_from&&steps[0].passport_source&&
+     (!Array.isArray(context.operations)||context.operations.length||
+      !Array.isArray(context.profiles)||context.profiles.length))throw Error('PASSPORT_RECIPE_REQUIRES_EMPTY_MODEL');
+  const checkpoint=a.resume_from?workflowCheckpoint(a.resume_from,contract,context,steps,autoStepOutput):
+    {initialRevision:a.expected_revision,children:[],results:[],refs:{},measurements:new Map()};
+  Object.assign(refs,checkpoint.refs);
+  for(const [key,measurement] of checkpoint.measurements)measurements.set(key,measurement);
+  const stepKinds=new Map([...outputs].map(([key,{kind}])=>[key,kind]));
+  const inputRefs=captureInputRefs(steps,{...context.document,revision:checkpoint.initialRevision});
+  const parent={id:'auto:sequence',operation_id:a.operation_id,document_id:a.document_id,request_hash:hash,status:'running',
+    children:checkpoint.children,step_count:steps.length,initial_revision:checkpoint.initialRevision,
+    resume_contract:contract,results:checkpoint.results.map((row,index)=>({...row,...automaticStepRow(steps[index])})),
+    ...(a.resume_from&&{resume_from:a.resume_from}),...(a.bindings_from&&{bindings_from:a.bindings_from})};
+  await record(parent);
+  let revision=a.expected_revision;
+  try{
+    for(const step of steps.slice(parent.children.length)){
+      if(cancellations.has(a.operation_id)){
+        parent.status='partial';
+        parent.note='Остановлено перед следующим шагом. Выполненные изменения сохранены.';
+        break;
+      }
+      context=await post({action:'context'});
+      if(context.document.document_id!==a.document_id||context.document.revision!==revision){
+        parent.status=parent.children.length?'partial':'failed';
+        parent.error={code:'REVISION_MISMATCH',message:'Документ изменился между шагами Авто CAD.'};
+        break;
+      }
+      let args;
+      try{args=resolveWorkflowRefs(step.args,context,refs,inputRefs,measurements,stepKinds);}
+      catch(error){
+        parent.status=parent.children.length?'partial':'failed';
+        parent.failed_step=step.key;
+        parent.error={message:error.message};
+        break;
+      }
+      const operation_id=childUuid(a.operation_id,step.key);
+      const resume_from=parent.children.length===checkpoint.results.length?checkpoint.partialRecipe:undefined;
+      const request={id:step.id,args,operation_id,document_id:a.document_id,expected_revision:revision,
+        ...(step.passport_source&&{passport_source:step.passport_source})};
+      parent.children.push(operation_id);
+      parent.results.push({...automaticStepRow(step),operation_id,status:'running'});
+      await record(parent);
+      let result;
+      try{
+        result=await (step.route==='codemode'?
+          workflowRun({...request,...(resume_from&&{resume_from})},
+            {expectedSourceSha256:step.source_sha256,outerOperationId:a.operation_id}):run(request));
+      }catch(error){
+        if(records.has(operation_id)||unknown.has(operation_id))throw error;
+        parent.children.pop();
+        parent.results.at(-1).status='rejected_before_write';
+        parent.status=parent.children.length?'partial':'failed';
+        parent.error={message:error.message};
+        break;
+      }
+      parent.results.at(-1).status=result.status;
+      if(result.status!=='succeeded'){failedBatchStep(parent,result,operation_id);break;}
+      const after=result.context?.document;
+      if(result.operation_id!==operation_id||result.id!==step.id||after?.document_id!==a.document_id||
+         !Number.isInteger(after.revision)||after.revision<revision)
+        throw Error('AUTO_SEQUENCE_RECEIPT_MISMATCH: '+step.key);
+      revision=after.revision;
+      rememberStepOutput(step.key,autoStepOutput(step,result),refs,measurements);
+    }
+    if(parent.status==='running')parent.status='succeeded';
+    parent.context=await post({action:'context'});
+  }catch(error){parent.status='outcome_unknown';parent.error={message:error.message};}
+  if(parent.status==='outcome_unknown')unknown.add(a.operation_id);
+  await record(parent);
+  return parent;
 }
 async function run(args,{verifiedSectionChamfer=false}={}){
   if(args.passport_source)throw Error('PASSPORT_SOURCE_REQUIRES_RECIPE');
@@ -683,6 +946,10 @@ async function run(args,{verifiedSectionChamfer=false}={}){
     throw Error('BRIDGE_UPDATE_REQUIRED: explicit drawing sheet numbering is unsupported');
   if(values.frame_fields?.suppress_auto_mass!==undefined&&(!connection||connection.drawingAnnotationsVersion<16))
     throw Error('BRIDGE_UPDATE_REQUIRED: suppressing the template auto mass requires version 16');
+  if(args.id==='open_document'&&values.keep_file_links===true&&!(connection?.drawingAnnotationsVersion>=56))
+    throw Error('BRIDGE_UPDATE_REQUIRED: keeping file links requires drawing annotations version 56');
+  if(args.id==='regenerate_linked_drawing'&&!(connection?.drawingAnnotationsVersion>=56))
+    throw Error('BRIDGE_UPDATE_REQUIRED: linked drawing regeneration requires drawing annotations version 56');
   if(['create_flange_drawing','regenerate_flange_drawing'].includes(args.id)&&connection&&connection.drawingAnnotationsVersion<13)
     throw Error('BRIDGE_UPDATE_REQUIRED: frame-bound view checks are unavailable in the installed bridge');
   if(args.id==='create_flange_drawing'&&values.sheet_format==='A4'&&!(connection?.drawingAnnotationsVersion>=34))
@@ -880,7 +1147,9 @@ async function prepareNativeDrawingPlan({document_id,expected_revision,sheet_for
     Object.assign(channelSections,chooseCrossedChannelSections(plan,crossed[0],boreSection,
       {reserveJunction:!stepwise&&connection.drawingAnnotationsVersion>=43}));
   }
-  const sectionPoint=plan.creation.additional_section?(boreSection??channelSections.additional):null;
+  plan.topRectangularCuts=plan.kind==='plate'?inspectTopRectangularCuts(plan.faces,plan.min,plan.max):[];
+  const openCutSection=chooseTopRectangularSection(plan,plan.topRectangularCuts);
+  const sectionPoint=plan.creation.additional_section?(boreSection??channelSections.additional??openCutSection):null;
   if(sectionPoint)plan.creation.additional_section.through_model_point_mm=sectionPoint;
   if(channelSections.primary)plan.creation.primary_section_point_mm=channelSections.primary;
   if(!stepwise&&plan.crossedChannels&&connection.drawingAnnotationsVersion>=43){
@@ -1268,6 +1537,12 @@ async function call(name,a={}){
        (typeof a.view_id!=='string'||!a.view_id||typeof a.dimension_id!=='string'||!a.dimension_id))||
        !Number.isInteger(a.expected_revision)||!['X','Y','Z','ALL'].includes(a.model_axis)||
        (explicit&&a.model_axis==='ALL'))throw Error('DRAWING_PROJECTION_WITNESS_REQUIRED');
+    if(connection.drawingAnnotationsVersion>=55){
+      const layout=await post({action:'inspect_projection_verification',document_id:a.document_id,
+        expected_revision:a.expected_revision,...(explicit&&{view_id:a.view_id})});
+      if(a.model_axis==='ALL')return verifyDrawingAxes(a,null,layout);
+      return explicit?verifyDrawingProjection(a,null,layout):verifyDrawingAxis(a,null,layout);
+    }
     const model=await post({action:'measure'});
     const layout=await post({action:'inspect_flange_dimension_layout',include_contours:true});
     if(a.model_axis==='ALL')return verifyDrawingAxes(a,model,layout);
@@ -1309,7 +1584,11 @@ async function call(name,a={}){
   if(name==='tflex_analyze_drawing')return analyzeDrawing(a.image_path,a.mode,a.engine);
   if(name==='tflex_drawing_fragment')return drawingFragment(a.image_path,a.box);
   if(name==='tflex_review_drawing')return reviewDrawing(a.candidate_ids,a.features,a.ignored_ids,a.passport);
-  if(name==='tflex_save_drawing_passport')return drawingPassports.save(a);
+  if(name==='tflex_save_drawing_passport'){
+    if(a.axial_checkpoint!==undefined)return drawingPassports.saveAxialCheckpoint(a);
+    if(a.axial_review!==undefined)return drawingPassports.saveAxialReview(a);
+    return drawingPassports.save(a);
+  }
   if(name==='tflex_check_drawing_passport_update')return drawingPassports.checkUpdate(a);
   if(name==='tflex_match_passport_recipe'){
     if(a.drawing_id!==undefined)return matchPassportRecipe(await drawingPassports.get(a.drawing_id),undefined,
@@ -1346,6 +1625,7 @@ async function call(name,a={}){
       const dependencies={
         requiresUnavailableMassProperties,
         readContext:()=>post({action:'context'}),
+        sampleMaterial:(target_ref,points_mm)=>post({action:'sample_material',target_ref,points_mm}),
         listTopology:async(kind,target_ref)=>{
           const key=kind==='face'?'faces':'edges';
           const result=await post({action:key,target_ref});
@@ -1361,11 +1641,27 @@ async function call(name,a={}){
       };
       const register=({firstCall,...definition},passport)=>
         keepPlan({...definition,passport,current:firstCall,completed:[],refs:new Map()});
-      if(name==='tflex_check_build_plan')return checkBuildPlan(a,{...dependencies,register});
+      if(name==='tflex_check_build_plan'){
+        if(a.axial_stations_mm===undefined&&a.lobed_flange===undefined)return checkBuildPlan(a,{...dependencies,register});
+        if(unknown.size)throw Error('OUTCOME_UNKNOWN: reconcile before preparing a derived plan');
+        const check=a.axial_stations_mm===undefined?checkLobedFlangeBuildPlan:checkAxialBuildPlan;
+        return check(a,{...dependencies,register});
+      }
       if(name==='tflex_prepare_passport_build_plan'){
         if(unknown.size)throw Error('OUTCOME_UNKNOWN: reconcile before preparing the passport plan');
         const record=await drawingPassports.get(a.drawing_id);
         if(record.revision!==a.passport_revision)throw Error('PASSPORT_REVISION_MISMATCH');
+        if(a.scope==='axial_base'){
+          if(a.completed_operations!==undefined)throw Error('AXIAL_BASE_REQUIRES_FRESH_PLAN');
+          const axial=scopedAxialPassportSection(record);
+          if(!axial)throw Error('AXIAL_BASE_REQUIRES_REVIEWED_CHECKPOINT');
+          const plan=await checkAxialBuildPlan({
+            document_id:a.document_id,expected_revision:a.expected_revision,axial_stations_mm:axial.stations_mm,
+          },{...dependencies,register:definition=>register(definition,{
+            drawing_id:a.drawing_id,revision:a.passport_revision,
+          })});
+          return {...plan,scope:'axial_base',feature_id:axial.feature_id,stations_mm:axial.stations_mm,ready_for_full_model:false};
+        }
         const {candidate}=await matchPassportRecipe(record,undefined,workflowEnvironment(),{stepwiseOnly:true});
         if(candidate?.kind!=='two_ear_bracket')throw Error('PASSPORT_STEPWISE_PLAN_UNAVAILABLE');
         const passport={drawing_id:a.drawing_id,revision:a.passport_revision};
@@ -1399,8 +1695,13 @@ async function call(name,a={}){
         throw Error('PASSPORT_REVISION_MISMATCH');
       if(unknown.size)throw Error('OUTCOME_UNKNOWN: reconcile before continuing the build plan');
       if(!uuid.test(a.operation_id||''))throw Error('operation_id must be UUID v4');
-      const next=await nextBuildStep(plan,records.get(a.operation_id),{...dependencies,requestHash});
-      return plan.passport?{...next,passport_plan:true}:next;
+      try{
+        const next=await nextBuildStep(plan,records.get(a.operation_id),{...dependencies,requestHash});
+        return plan.passport?{...next,passport_plan:true}:next;
+      }catch(error){
+        if(!error.repairCandidate||plan.passport)throw error;
+        return {status:'verification_failed',error:{message:error.message,repair_candidate:error.repairCandidate}};
+      }
     });
     mutationQueue=service.catch(()=>{});
     return service;
@@ -1457,12 +1758,22 @@ async function call(name,a={}){
   if(name==='tflex_list_candidates')return listCandidates(undefined,workflowEnvironment());
   const doc=await callDocsTool(name,a);if(doc)return doc;
   if(name==='tflex_run'){const next=mutationQueue.then(()=>a.id?.startsWith('recipe:')?workflowRun(a):run(a));mutationQueue=next.catch(()=>{});return next;}
+  if(name==='tflex_run_auto_sequence'){
+    const next=mutationQueue.then(()=>autoSequence(a));mutationQueue=next.catch(()=>{});return next;
+  }
   if(name==='tflex_disconnect'){
     await mutationQueue;const result=await post({action:'disconnect'});await unlink(lockPath);connection=null;lockPath=null;records.clear();unknown.clear();buildPlans.clear();return result;
   }
   if(name==='tflex_operation_status')return status(a.operation_id);
   if(name==='tflex_operation_reconcile'){
-    if(a.expected_request===undefined)return status(a.operation_id,true);
+    if(a.expected_request===undefined){
+      if(records.get(a.operation_id)?.id==='auto:sequence'){
+        const proof=mutationQueue.then(()=>status(a.operation_id,true));
+        mutationQueue=proof.catch(()=>{});
+        return proof;
+      }
+      return status(a.operation_id,true);
+    }
     const {id,args,expected_revision,document_id}=a.expected_request;
     if(!uuid.test(a.operation_id||'')||typeof document_id!=='string'||!document_id||
        !Number.isInteger(expected_revision)||expected_revision<0)throw Error('RECONCILE_EXPECTS_NATIVE_OPERATION');
@@ -1476,6 +1787,13 @@ async function call(name,a={}){
     return status(a.operation_id,true,requestHash({id,args:values,document_id,expected_revision}));
   }
   if(name==='tflex_operation_cancel'){if(!uuid.test(a.operation_id||''))throw Error('UUID v4 required');cancellations.add(a.operation_id);return {status:'succeeded',operation_id:a.operation_id,note:'Запрос принят. Текущая CAD-операция не прерывается; workflow остановится перед следующим шагом.'};}
+  if(name==='tflex_sample_material'){
+    const {target_ref,points_mm}=a;
+    if(!target_ref||target_ref.kind!=='operation'||!Array.isArray(points_mm)||points_mm.length<1||points_mm.length>64||
+       points_mm.some(row=>!Array.isArray(row)||row.length!==3||!row.every(Number.isFinite)))
+      throw Error('Material sampling requires an operation reference and 1–64 finite XYZ points');
+    return post({action:'sample_material',target_ref,points_mm});
+  }
   if(name==='tflex_list_edges'||name==='tflex_list_faces'){
     const {target_ref,bounds}=a;
     const kind=name==='tflex_list_edges'?'edges':'faces';

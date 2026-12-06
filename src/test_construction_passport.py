@@ -1,4 +1,5 @@
 import threading
+from pathlib import Path
 import unittest
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
@@ -81,6 +82,16 @@ class ConstructionPassportTests(unittest.TestCase):
         self.assertEqual(self.app.mcp.construction_passports,{'passport':2})
         self.app.create_construction_document.assert_called_once()
 
+    def test_saved_draft_resumes_review_before_creating_a_document(self):
+        self.app.read_drawing_passport.side_effect=[self.record(linked=False),self.record()]
+        with patch('app.run_passport_recipe',return_value='Модель построена.'):
+            App.run_task_turns(self.app,self.task,'Построй по паспорту',[],'API',None,{},Mock(),
+                               'passport',('passport',),use_ready_passport=True)
+        self.assertEqual(self.phases,[True])
+        self.assertIn('tflex_drawing_passport_fragments',self.app.agent.run.call_args.args[0])
+        self.assertIn('Паспорт passport, редакция 2',self.app.agent.run.call_args.args[0])
+        self.app.create_construction_document.assert_called_once()
+
     def test_saved_passport_without_recipe_skips_reading_turn(self):
         self.app.read_drawing_passport.return_value = self.record()
         App.run_task_turns(self.app,self.task,'Построй по паспорту',[],'API',None,{},Mock(),
@@ -88,6 +99,31 @@ class ConstructionPassportTests(unittest.TestCase):
         self.assertEqual(self.phases,[False])
         self.app.create_construction_document.assert_called_once()
         self.assertIn('Паспорт passport, редакция 2',self.app.agent.run.call_args.args[0])
+
+    def test_codex_continues_partial_model_in_same_task_until_verified_or_stalled(self):
+        self.app.settings['mcp_mode']='Codemode'
+        self.app.mcp.document={'document_id':'part','revision':23}
+        self.app.mcp.construction_document_id='part'
+        self.app.mcp.construction_passports={'passport':6}
+        self.app.ensure_codex=Mock()
+        for final in ([], ['flange']):
+            with self.subTest(final=final):
+                self.app.mcp.feature_report_problems=Mock(side_effect=[['flange'], final])
+                self.app.codex=Mock(model='codex')
+                self.app.codex.send.side_effect=[
+                    (('partial','Готов только корпус.'), False, {}),
+                    (('next','Проверил актуальное тело.'), False, {}),
+                ]
+                metrics={}
+                publish=Mock()
+                App.run_task_turns(self.app,self.task,'Продолжи модель',[],'Codex',None,metrics,publish)
+                self.assertEqual(self.app.codex.send.call_count,2)
+                call=self.app.codex.send.call_args
+                self.assertIn('flange',call.args[0])
+                self.assertIn('документе part, редакция 23',call.args[0])
+                self.assertEqual(call.kwargs['task_id'],self.task.id)
+                self.assertEqual(metrics['codemode_fallback'],'incomplete_passport_build')
+                publish.assert_any_call('message_superseded',item_id='partial')
 
     def test_changed_passport_is_revalidated_before_any_document_is_created(self):
         from bound_mcp import PassportRevisionChanged
@@ -180,6 +216,46 @@ class ConstructionPassportTests(unittest.TestCase):
                         'name':'tflex_next_build_step','arguments':{'plan_id':'plan','operation_id':'stock'}})
                     self.assertEqual(metrics['passport_stepwise_plan']['current'],next_call)
                     self.assertIn('"first_call":{"id":"create_block"',prompt)
+
+    def test_codex_first_look_finishes_before_regular_passport_verification(self):
+        self.app.ensure_codex=Mock()
+        self.app.task_journals['task'].path=Path('task')
+        self.app.read_drawing_passport.side_effect=[{'revision':1}, {'revision':2}]
+        self.app.check_construction_passports=Mock(return_value=(None,[],{'passport':3}))
+        self.app.begin_passport_build=Mock(return_value=None)
+        self.app.settings['mcp_mode']='Codemode'
+        phases=[]
+        def send(text,images,**_kwargs):
+            phases.append((self.app.mcp.passport_first_look,text,images))
+            return ('model-message','Готово'),False,{}
+        self.app.codex=SimpleNamespace(model='fixture',send=send)
+        publish=Mock()
+        paths=[Path('sheet.png')]
+        with patch('app.passport_first_look',return_value=((Path('crop.png'),[1,2,3,4]),)):
+            App.run_task_turns(self.app,self.task,'Исходный запрос',paths,'Codex',None,{},publish,'passport',
+                               ('passport',),prepare_first=True)
+        self.assertEqual([phase for phase,_,_ in phases],[True,False])
+        self.assertEqual(phases[0][2],(paths[0],Path('crop.png')))
+        self.assertIn('axial_checkpoint',phases[0][1])
+        self.assertIn('редакции 2',phases[1][1])
+        self.assertEqual(phases[1][2],paths)
+        self.app.check_construction_passports.assert_called_once_with(('passport',))
+        self.app.begin_passport_build.assert_called_once()
+        self.assertFalse(self.app.mcp.passport_first_look)
+
+    def test_final_passport_keeps_already_built_axial_document(self):
+        self.app.mcp.document={'document_id':'part','revision':27}
+        base={'document_id':'part','drawing_id':'passport','passport_revision':3,'verified':True}
+        metrics={'reviewed_axial_base':base}
+        with (patch('app.continue_reviewed_axial_base',return_value=None) as continue_base,
+              patch('app.run_passport_recipe') as ordinary):
+            prompt=App.begin_passport_build(self.app,self.task,'passport',[],{'passport':4},True,Mock(),metrics)
+        continue_base.assert_called_once()
+        self.assertEqual(continue_base.call_args.args[1:3],(base,4))
+        self.app.create_construction_document.assert_not_called()
+        ordinary.assert_not_called()
+        self.assertIn('Осевой этап уже начат',prompt)
+        self.assertEqual(self.app.mcp.construction_passports,{'passport':4})
 
     def test_completion_checks_native_document_then_current_passport_revision(self):
         target = {'document_id':'part','revision':7}

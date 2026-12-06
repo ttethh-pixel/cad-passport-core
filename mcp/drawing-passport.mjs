@@ -1,6 +1,7 @@
 import {mkdir, readdir, readFile, writeFile, link, unlink, copyFile, stat} from 'node:fs/promises';
 import {randomUUID} from 'node:crypto';
 import path from 'node:path';
+import {planAxialSection} from './axial-section-plan.mjs';
 import {analyzePassportDrawing, drawingFragment, readDrawingRegion, reviewDrawing, runDrawingWorker} from './drawing-review.mjs';
 
 const revisionFile = revision => `revision-${revision}.json`;
@@ -166,11 +167,80 @@ export class DrawingPassports {
     const record=await json(path.join(directory,revisionFile(selected)));
     return {...record, revisions:versions};
   }
+  async saveAxialCheckpoint({drawing_id:id,expected_revision:expected,axial_checkpoint:checkpoint,allow_assumptions=false,...other}) {
+    if(Object.keys(other).length||!checkpoint||!Array.isArray(checkpoint.stations_mm))
+      throw Error('Для черновика передайте только axial_checkpoint, drawing_id и expected_revision.');
+    const record=await this.get(id);
+    if(record.revision!==expected)throw Error('Паспорт обновился. Прочитайте текущую редакцию перед записью.');
+    if(record.body.features.length)
+      throw Error('Основа уже записана. Продолжите обычным обновлением паспорта, сохраняя прежние параметры.');
+    const {box,stations_mm:stations}=checkpoint;
+    if(!validBox(box,record.source))throw Error('Область осевого разреза вне исходного листа.');
+    planAxialSection(stations);
+    const viewId='axial_checkpoint_section';
+    const featureId='axial_body';
+    const evidence=(value,unit)=>({status:'estimated',value,source_box:box,...(unit&&{unit})});
+    const parameters={shape:evidence('axial_section'),axis:evidence('Z')};
+    for(const [index,row] of stations.entries()){
+      for(const [column,key] of ['z','outer','inner'].entries())parameters[key+'_'+(index+1)]=evidence(row[column],'mm');
+    }
+    const prior=record.body.passport;
+    const saved=await this.save({
+      ...record.body,drawing_id:id,expected_revision:expected,allow_assumptions,
+      features:[{id:featureId,label:'Осевой профиль',view_ids:[viewId],required:Object.keys(parameters),parameters}],
+      passport:{...prior,views:[...prior.views,{id:viewId,kind:'section',label:'Осевой разрез',box,reviewed:false}],
+        gaps:[...prior.gaps,{question:'Сверьте черновые осевые станции и остальные признаки по исходному листу.',box}]},
+    },undefined,{axialDraft:{featureId,viewId}});
+    return {status:'succeeded',drawing_id:id,revision:saved.revision,feature_id:featureId,ready_for_construction:false};
+  }
+  async saveAxialReview({drawing_id:id,expected_revision:expected,axial_review:review,allow_assumptions=false,...other}) {
+    if(Object.keys(other).length||!review||!Array.isArray(review.rows))
+      throw Error('Для сверки передайте только axial_review, drawing_id и expected_revision.');
+    const record=await this.get(id);
+    if(record.revision!==expected)throw Error('Паспорт обновился. Прочитайте текущую редакцию перед записью.');
+    const draft=record.axial_checkpoint_draft;
+    const feature=record.body.features.find(item=>item.id===draft?.featureId);
+    const view=record.body.passport.views.find(item=>item.id===draft?.viewId);
+    if(!feature||!view)throw Error('Сначала сохраните осевой черновик.');
+    const stations=review.rows.map(row=>row.station_mm);
+    planAxialSection(stations,{primitives:true});
+    const parameters={
+      shape:{status:'confirmed',value:'axial_section',source_box:view.box},
+      axis:{status:'confirmed',value:'Z',source_box:view.box},
+    };
+    for(const [index,row] of review.rows.entries()){
+      const evidence={status:row.status,unit:'mm'};
+      if(row.status==='confirmed'){
+        if(!validBox(row.box,record.source))throw Error('Укажите читаемую область источника для станции '+(index+1)+'.');
+        evidence.source_box=row.box;
+      }else if((row.status==='derived'||row.status==='assumed'&&allow_assumptions)&&typeof row.note==='string'&&row.note.trim()){
+        evidence.note=row.note.trim();
+      }else{
+        throw Error('Для станции '+(index+1)+' нужен читаемый источник, расчёт или допустимое допущение.');
+      }
+      for(const [column,key] of ['z','outer','inner'].entries())parameters[key+'_'+(index+1)]={...evidence,value:stations[index][column]};
+    }
+    const prior=record.body.passport;
+    const gap={question:'Остальные признаки и их связи с исходным листом требуют проверки.',box:view.box};
+    const saved=await this.save({
+      ...record.body,drawing_id:id,expected_revision:expected,allow_assumptions,
+      features:record.body.features.map(item=>item===feature?{...item,required:Object.keys(parameters),parameters}:item),
+      passport:{...prior,views:prior.views.map(item=>item===view?{...item,reviewed:true}:item),
+        steps:[...prior.steps,{id:'build_axial_body',operation:'Построение осевого профиля',
+          feature_ids:[feature.id],check:'Осевые отметки, грани и объём'}],
+        gaps:[gap]},
+    },undefined,{axialReview:{featureId:feature.id}});
+    return {status:'succeeded',drawing_id:id,revision:saved.revision,feature_id:feature.id,
+      profile_reviewed:true,ready_for_construction:false};
+  }
   async checkUpdate(args) {
     return this.save(args,undefined,{checkOnly:true});
   }
-  async save({drawing_id:id, expected_revision:expected, image_path:imagePath, ...body},ocr,{checkOnly=false}={}) {
+  async save({drawing_id:id, expected_revision:expected, image_path:imagePath, ...body},ocr,{checkOnly=false,axialDraft,axialReview}={}) {
     if (checkOnly && id === undefined) throw Error('Укажите ID существующего паспорта. Предварительная проверка не создаёт паспорт.');
+    if(!Array.isArray(body.candidate_ids)||!Array.isArray(body.features)||
+       !['views','steps','gaps'].every(key=>Array.isArray(body.passport?.[key])))
+      throw Error('Для полной записи нужны candidate_ids, features и паспорт с массивами views, steps, gaps.');
     let directory, sheet, previous, revision;
     if (id === undefined) {
       if (expected!==undefined || typeof imagePath!=='string' || !path.isAbsolute(imagePath) ||
@@ -201,9 +271,12 @@ export class DrawingPassports {
         body.candidate_ids=[...new Set([...previous.body.candidate_ids,...body.candidate_ids])];
       }
       const sourceRequirements=new Set((body.passport?.source_requirements??[]).map(item=>item.id));
-      if (previous.body.passport.views.some(view=>!views.has(view.id)) ||
+      const provisional=previous.axial_checkpoint_draft;
+      if (previous.body.passport.views.some(view=>view.id!==provisional?.viewId&&!views.has(view.id)) ||
           (previous.body.passport.source_requirements??[]).some(item=>!sourceRequirements.has(item.id)) ||
           previous.body.features.some(feature=>{
+            if(feature.id===provisional?.featureId&&Object.values(feature.parameters).every(p=>p.status==='estimated'))
+              return false;
             const updated=features.get(feature.id);
             if (!updated) return true;
             const keys=new Set([...updated.required,...Object.keys(updated.parameters)]);
@@ -224,7 +297,7 @@ export class DrawingPassports {
     const record={schema_version:1,drawing_id:id,revision,created_at:new Date().toISOString(),
       source:{name:sheet.name,width:sheet.width,height:sheet.height,
         ...(sheet.layout_candidates?.length && {layout_candidates:sheet.layout_candidates})},body,audit,
-      ocr:sourceOcr};
+      ...(axialDraft&&{axial_checkpoint_draft:axialDraft}),...(axialReview&&{axial_checkpoint_review:axialReview}),ocr:sourceOcr};
     const pending=path.join(directory,`pending-${randomUUID()}.json`);
     try {
       await writeFile(pending,JSON.stringify(record,null,2),{flag:'wx'});

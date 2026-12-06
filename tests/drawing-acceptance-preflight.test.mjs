@@ -14,7 +14,7 @@ function managedPe() {
 }
 
 test('offline preflight distinguishes matching installation and mismatches', async t=>{
- const dir=await mkdtemp(path.join(os.tmpdir(),'drawing-preflight-'));t.after(()=>rm(dir,{recursive:true,force:true}));
+ const dir=await mkdtemp(path.join(os.tmpdir(),'drawing-preflight-'));t.after(()=>rm(dir,{recursive:true,force:true,maxRetries:3}));
  const cad=path.join(dir,'cad'),program=path.join(cad,'Program'),api=path.join(cad,'API','TflexAssistantBridge');
  await mkdir(program,{recursive:true});await mkdir(api,{recursive:true});
  const build=path.join(dir,'build.dll'),frame=path.join(dir,stockFirstSheetName);
@@ -32,7 +32,7 @@ test('offline preflight distinguishes matching installation and mismatches', asy
 });
 
 test('matching non-assemblies and malformed PE headers never become ready', async t=>{
- const dir=await mkdtemp(path.join(os.tmpdir(),'drawing-preflight-invalid-'));t.after(()=>rm(dir,{recursive:true,force:true}));
+ const dir=await mkdtemp(path.join(os.tmpdir(),'drawing-preflight-invalid-'));t.after(()=>rm(dir,{recursive:true,force:true,maxRetries:3}));
  const cad=path.join(dir,'cad'),program=path.join(cad,'Program'),api=path.join(cad,'API','TflexAssistantBridge');
  await mkdir(program,{recursive:true});await mkdir(api,{recursive:true});
  const files=[path.join(dir,'build.dll'),path.join(program,'TflexAssistantBridge.dll'),path.join(api,'TflexAssistantBridge.dll')];

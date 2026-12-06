@@ -25,6 +25,38 @@ _START = re.compile(
     rf'(?:(?P<width>{_NUMBER})\s*[×xх]\s*(?P<length>{_NUMBER})\s*[×xх]\s*(?P<height>{_NUMBER})\s*мм\s*)?[.!]',
     re.I,
 )
+def _coordinate(name,axes):
+    return r'\[\s*' + r'\s*,\s*'.join(rf'(?P<{name}_{axis}>{_NUMBER})' for axis in axes) + r'\s*\]'
+
+
+_CENTER_STOCK = re.compile(
+    rf'\s*(?:построй|создай|сделай)\s+(?:прямоугольную\s+)?плиту\s+'
+    rf'(?P<width>{_NUMBER})\s*[×xх]\s*(?P<length>{_NUMBER})\s*[×xх]\s*(?P<height>{_NUMBER})'
+    rf'\s*мм\s*[,;]\s*центр(?:ом)?\s*{_coordinate("stock","xyz")}\s*[.!]',re.I)
+_CENTERED_HOLES = re.compile(
+    r'\s*(?:сделай|выполни|просверли)\s+два\s+сквозных\s+отверстия\s+(?:по|вдоль)\s+(?:оси\s+)?Z\s*:\s*'
+    rf'[Ø⌀∅]\s*(?P<a_d>{_NUMBER})\s*(?:мм\s*)?с\s+центром\s*(?:XY\s*)?{_coordinate("a","xy")}'
+    rf'\s+и\s+[Ø⌀∅]\s*(?P<b_d>{_NUMBER})\s*(?:мм\s*)?с\s+центром\s*(?:XY\s*)?{_coordinate("b","xy")}\s*[.!]',re.I)
+_CENTER_POCKET = re.compile(
+    r'\s*(?:сверху\s+)?(?:сделай|вырежи|выполни)\s+(?:сверху\s+)?'
+    r'центральный\s+(?:прямоугольный\s+)?карман\s+'
+    rf'(?P<width>{_NUMBER})\s*[×xх]\s*(?P<length>{_NUMBER})\s*мм\s*[,;]?\s*'
+    rf'глубин(?:а|ой)\s+(?P<depth>{_NUMBER})\s*мм\s*[.!]',re.I)
+_BORE_COUNT = {'одно':1,'два':2,'три':3,'четыре':4,'пять':5,'шесть':6}
+_BORE_GROUP = re.compile(
+    r'\s*(?:сделай|выполни|просверли)\s+(?P<count>одно|два|три|четыре|пять|шесть|\d{1,2})\s+'
+    r'сквозн(?:ое|ых)\s+отверсти(?:е|я|й)\s+(?:по|вдоль)\s+(?:оси\s+)?Z\s*:\s*',re.I)
+_POSITIONED_BORE = re.compile(
+    rf'[Ø⌀∅]\s*(?P<diameter>{_NUMBER})\s*(?:мм\s*)?с\s+центром\s*(?:XY\s*)?{_coordinate("bore","xy")}',re.I)
+_POSITIONED_CUT = re.compile(
+    r'\s*(?:сверху\s+)?(?:сделай|вырежи|выполни)\s+(?:сверху\s+)?'
+    r'(?:прямоугольн(?:ый|ое)\s+)?(?P<kind>карман|сквозное\s+окно)\s+'
+    rf'(?P<width>{_NUMBER})\s*[×xх]\s*(?P<length>{_NUMBER})\s*мм\s*[,;]?\s*'
+    rf'с\s+центром\s*(?:XY\s*)?{_coordinate("cut","xy")}'
+    rf'(?:\s*[,;]?\s*глубин(?:а|ой)\s+(?P<depth>{_NUMBER})\s*мм)?\s*[.!]',re.I)
+_SHORT_VERIFY = re.compile(r'\s*Проверь(?:\s+геометрию)?[.!]?\s*',re.I)
+
+
 _WORLD = re.compile(r'\s*Все координаты мировые,?\s+в миллиметрах[.!]', re.I)
 
 
@@ -128,6 +160,7 @@ _CUT = re.compile(
     rf'{_axis("X", "cut_x")}\s*[,;]\s*{_axis("Y", "cut_y")}\s+'
     rf'(?:(?:на|глубиной)\s+(?P<depth>{_NUMBER})\s*(?:мм\s*)?сверху|(?P<through>насквозь))', re.I,
 )
+_FEATURE_END = re.compile(r'\s*[.!]')
 _CUT_SEPARATOR = re.compile(r'\s*(?:[,;]\s*(?:и\s+)?|и\s+)', re.I)
 
 
@@ -178,6 +211,76 @@ def parse_rectangular_cut_plate(prompt):
         rest = rest[separator.end():]
 
 
+@dataclass(frozen=True)
+class CompoundPlate:
+    low: list[float]
+    high: list[float]
+    bores: list[tuple[float,float,float]]
+    cuts: list[RectangularCut]
+
+
+def parse_compound_plate(prompt):
+    text = prompt.replace('−','-')
+    stock = _CENTER_STOCK.match(text)
+    if not stock:
+        return
+    center = _numbers(stock,('stock_x','stock_y','stock_z'))
+    dimensions = _numbers(stock,('width','length','height'))
+    low,high = [[point+sign*size/2 for point,size in zip(center,dimensions)] for sign in (-1,1)]
+    if min(dimensions)<=0 or not all(map(math.isfinite,[*low,*high])):
+        return
+    rest = text[stock.end():]
+    bores,cuts = [],[]
+    while rest.strip() and not _SHORT_VERIFY.fullmatch(rest):
+        group = _BORE_GROUP.match(rest)
+        if group:
+            token = group['count'].lower()
+            count = int(token) if token.isascii() and token.isdigit() else _BORE_COUNT.get(token,0)
+            if not 1<=count<=16-len(bores)-len(cuts):
+                return
+            rest = rest[group.end():]
+            for index in range(count):
+                bore = _POSITIONED_BORE.match(rest)
+                if not bore:
+                    return
+                bores.append(tuple(_numbers(bore,('bore_x','bore_y','diameter'))))
+                rest = rest[bore.end():]
+                separator = (_CUT_SEPARATOR if index+1<count else _FEATURE_END).match(rest)
+                if not separator:
+                    return
+                rest = rest[separator.end():]
+            continue
+
+        cut = _POSITIONED_CUT.match(rest)
+        if not cut or len(bores)+len(cuts)>=16:
+            return
+        width,length,x,y = _numbers(cut,('width','length','cut_x','cut_y'))
+        through = cut['kind'].lower()!='карман'
+        if through != (cut['depth'] is None):
+            return
+        depth = dimensions[2] if through else _numbers(cut,('depth',))[0]
+        a,b = (x-width/2,y-length/2),(x+width/2,y+length/2)
+        if (not all(map(math.isfinite,(*a,*b,depth))) or not 0<depth<=dimensions[2]
+                or not through and depth==dimensions[2]
+                or any(not low[i]<a[i]<b[i]<high[i] for i in range(2))
+                or any(all(a[i]<=prior.high[i] and b[i]>=prior.low[i] for i in range(2)) for prior in cuts)):
+            return
+        cuts.append(RectangularCut(a,b,low[2] if through else high[2]-depth,through,cut[0].strip()))
+        rest = rest[cut.end():]
+
+    if not bores and not cuts:
+        return
+    for index,(x,y,d) in enumerate(bores):
+        radius=d/2
+        if (not all(map(math.isfinite,(x,y,d))) or radius<=0
+                or not (low[0]<x-radius<x+radius<high[0] and low[1]<y-radius<y+radius<high[1])
+                or any(math.hypot(x-u,y-v)<=radius+prior/2 for u,v,prior in bores[:index])
+                or any(math.hypot(*(pos-min(max(pos,a),b) for pos,a,b in zip((x,y),cut.low,cut.high)))<=radius
+                       for cut in cuts)):
+            return
+    return CompoundPlate(low,high,bores,cuts)
+
+
 def rectangular_cut_checks(low, high, floor, top, *, through=False):
     x0,y0 = low
     x1,y1 = high
@@ -196,6 +299,37 @@ def rectangular_cut_checks(low, high, floor, top, *, through=False):
     else:
         checks.append(wall([*low,floor],[*high,floor],2,1))
     return checks
+
+
+def execute_compound_plate(spec, document, invoke):
+    low,high = spec.low,spec.high
+    top = high[2]
+    center_z = (low[2]+top)/2
+    thickness = top-low[2]
+
+    def construct(mutate,combine):
+        stock = mutate('create_block',block_from_bounds(low,high))
+        tools = [mutate('create_cylinder',{'axis':'Z','center_mm':[x,y,center_z],
+                  'height_mm':thickness+2,'diameter_mm':d}) for x,y,d in spec.bores]
+        for cut in spec.cuts:
+            tools.append(mutate('create_block',block_from_bounds(
+                [*cut.low,cut.floor-1 if cut.through else cut.floor],[*cut.high,top+1])))
+        combine('Subtract',stock,*tools)
+
+    checks = [{'feature_id':'stock','checks':[{'kind':'bounds','expected':{'min_mm':low,'max_mm':high}}]}]
+    sources = [{'feature_id':'stock','source':'Габариты и положение заготовки.'}]
+    for index,(x,y,d) in enumerate(spec.bores,1):
+        feature_id = f'bore_{index}'
+        sources.append({'feature_id':feature_id,'source':f'Сквозное Ø{d:g}, центр ({x:g}, {y:g}).'})
+        checks.append({'feature_id':feature_id,'checks':[{'kind':'bore_z','expected':{
+            'center_xy_mm':[x,y],'diameter_mm':d,'z_span_mm':[low[2],top],'void_below':True,'void_above':True,
+        }}]})
+    for index,cut in enumerate(spec.cuts,1):
+        feature_id = f'cut_{index}'
+        sources.append({'feature_id':feature_id,'source':cut.source})
+        checks.append({'feature_id':feature_id,'checks':rectangular_cut_checks(
+            cut.low,cut.high,cut.floor,top,through=cut.through)})
+    return execute_solid(document,invoke,construct,checks,{'required_features':sources})
 
 
 def execute_rectangular_cut_plate(spec, document, invoke):
@@ -250,6 +384,7 @@ class PlateSpec:
     geometry: dict
     sources: tuple[str, ...]
     save_path: str | None
+    compact_input: bool = False
 
 
 def _numbers(match, keys):
@@ -260,8 +395,35 @@ def _agrees(match, key, expected):
     return match[key] is None or math.isclose(_numbers(match, [key])[0], expected, rel_tol=1e-12, abs_tol=1e-10)
 
 
+def centered_plate_prompt(prompt):
+    text = prompt.replace('−','-')
+    parts = []
+    for pattern in (_CENTER_STOCK,_CENTERED_HOLES,_CENTER_POCKET):
+        match = pattern.match(text)
+        if not match:
+            return
+        parts.append(match)
+        text = text[match.end():]
+    if text.strip() and not _SHORT_VERIFY.fullmatch(text):
+        return
+    stock,holes,pocket = parts
+    center = _numbers(stock,('stock_x','stock_y','stock_z'))
+    size = _numbers(stock,('width','length','height'))
+    lo = [point-length/2 for point,length in zip(center,size)]
+    hi = [point+length/2 for point,length in zip(center,size)]
+    first,second = [_numbers(holes,(f'{label}_x',f'{label}_y',f'{label}_d')) for label in ('a','b')]
+    p_size = _numbers(pocket,('width','length'))
+    p_lo = [point-length/2 for point,length in zip(center,p_size)]
+    p_hi = [point+length/2 for point,length in zip(center,p_size)]
+    floor = hi[2]-_numbers(pocket,('depth',))[0]
+    return checked_plate_spec(lo,hi,first,second,p_lo,p_hi,floor,stock[0],pocket[0],None,compact_input=True)
+
+
 def parse_plate_prompt(prompt):
     """Recognize complete specifications in the supported syntax, leaving other turns to MCP."""
+    centered = centered_plate_prompt(prompt)
+    if centered is not None:
+        return centered
     # Normalize axis spelling inside dimension clauses while preserving the original Russian text and save path.
     remaining = re.sub(r'(?<!\w)[Хх](?=\s*(?:от\b|=))', 'X', prompt).replace('−', '-')
     matches = []
@@ -296,6 +458,21 @@ def parse_plate_prompt(prompt):
             and _agrees(pocket,'width',p_hi[0]-p_lo[0]) and _agrees(pocket,'length',p_hi[1]-p_lo[1])
             and all(lo[i] < p_lo[i] < p_hi[i] < hi[i] for i in range(2))):
         return None
+    path = save['path'] if save else None
+    if path:
+        # Re-read the original path, which can contain a Unicode minus.
+        path = _SAVE.search(prompt)['path']
+        file = PureWindowsPath(path)
+        if not file.is_absolute() or file.suffix.lower() != '.grb':
+            return None
+    return checked_plate_spec(lo,hi,first,second,p_lo,p_hi,floor,stock[0],pocket[0],path)
+
+
+def checked_plate_spec(lo,hi,first,second,p_lo,p_hi,floor,stock_source,pocket_source,path,*,compact_input=False):
+    if (not all(math.isfinite(value) for value in [*lo,*hi,*first,*second,*p_lo,*p_hi,floor])
+            or not all(a < b for a,b in zip(lo,hi)) or not lo[2] < floor < hi[2]
+            or not all(lo[i]<p_lo[i]<p_hi[i]<hi[i] for i in range(2))):
+        return
     for x,y,diameter in (first,second):
         radius = diameter / 2
         near_x = min(max(x,p_lo[0]),p_hi[0])
@@ -306,17 +483,10 @@ def parse_plate_prompt(prompt):
             return None
     if math.dist(first[:2],second[:2]) <= (first[2]+second[2])/2:
         return None
-    path = save['path'] if save else None
-    if path:
-        # Re-read the original path, which can contain a Unicode minus.
-        path = _SAVE.search(prompt)['path']
-        file = PureWindowsPath(path)
-        if not file.is_absolute() or file.suffix.lower() != '.grb':
-            return None
     geometry = dict(zip(_FIELDS, (lo,hi,first[:2],first[2],second[:2],second[2],p_lo,p_hi,floor)))
     hole_sources = tuple(f'Сквозное отверстие по Z: Ø{diameter:g}, X={x:g}, Y={y:g}.'
                          for x,y,diameter in (first,second))
-    return PlateSpec(geometry, (stock[0].strip(), *hole_sources, pocket[0].strip()), path)
+    return PlateSpec(geometry,(stock_source.strip(),*hole_sources,pocket_source.strip()),path,compact_input)
 
 
 def matches_plate_arguments(args, expected):
@@ -409,14 +579,19 @@ def execute_solid(document, invoke, construct, checks, origin, *, save_path=None
             'operations','profiles','sketches','nodes','paths','lcss')):
         raise RuntimeError('Для построения нужен пустой закреплённый 3D-документ.')
 
-    def combine(operation,stock_id,tool_id):
+    def combine(operation,stock_id,*tool_ids):
         operations = context()['operations']
         top = [item['ref'] for item in operations if item.get('top_level') is True]
         refs = {ref.get('id'):ref for ref in top}
-        if len(top) != 2 or set(refs) != {stock_id,tool_id} or any(
-                ref.get('kind') != 'operation' or stamp(ref) != (pinned_id,revision) for ref in top):
-            raise RuntimeError('MCP не подтвердил две свежие ссылки на тела для булевой операции.')
-        return mutate('boolean',{'type':operation,'target_ref':refs[stock_id],'tool_ref':refs[tool_id]})
+        if (not tool_ids or len(top)!=len(tool_ids)+1 or set(refs)!={stock_id,*tool_ids} or any(
+                ref.get('kind')!='operation' or stamp(ref)!=(pinned_id,revision) for ref in top)):
+            raise RuntimeError('MCP не подтвердил свежие ссылки на заготовку и резцы.')
+        args = {'type':operation,'target_ref':refs[stock_id]}
+        if len(tool_ids)==1:
+            args['tool_ref'] = refs[tool_ids[0]]
+        else:
+            args['tool_refs'] = [refs[tool_id] for tool_id in tool_ids]
+        return mutate('boolean',args)
 
     construct(mutate,combine)
     check_pinned()

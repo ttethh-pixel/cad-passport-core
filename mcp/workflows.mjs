@@ -31,7 +31,7 @@ function parseWorkflow(code,allowSelectors=false,maxSteps=allowSelectors?MAX_BUI
       if(value&&typeof value==='object'){
         if('$step' in value){
           const fields=Object.keys(value);
-          if(fields.some(key=>key!=='$step'&&(key!=='path'||!allowSelectors||typeof value.path!=='string'))||
+          if(fields.some(key=>key!=='$step'&&(key!=='path'||workflow.version!==2||typeof value.path!=='string'))||
              typeof value.$step!=='string'||!keys.has(value.$step))
             throw new Error('Workflow step reference must point to an earlier step');
           return;
@@ -103,7 +103,7 @@ export async function describeWorkflow(id,root,runtime) {
   // Validate schema structure without assuming all parameters are optional.
   if(inputSchema?.type!=='object')throw new Error('Workflow inputSchema required');
   return {status:'succeeded',id:record.name,title:record.metadata.title||record.name,source_sha256:record.source_sha256,inputSchema,review:record.review,steps:workflow.steps,
-    instructions:'Execute serially in the already pinned document. Resolve {$step:key} to that step created_ref, refresh its revision from current context, and use a distinct child mutation UUID. Never replay an unknown child.'};
+    instructions:'Execute serially in the already pinned document. A plain {$step:key} uses that step created_ref refreshed against current context. A typed path uses only the confirmed native measurement from that receipt. Each mutation has its own child UUID. Never replay an unknown child.'};
 }
 export async function loadWorkflow(id,args={},root,runtime) {
   return compileWorkflow(await describeWorkflow(id,root,runtime),args);
@@ -127,7 +127,7 @@ export function compileBuildPlan({steps,inputSchema={type:'object',additionalPro
     passportPlan?MAX_REVIEWED_STEPS:MAX_BUILD_PLAN_STEPS);
   return compileWorkflow(workflow,args,resolveSelector);
 }
-function compileWorkflow(described,args,resolveSelector){
+export function compileWorkflow(described,args,resolveSelector){
   if(described.inputSchema?.type!=='object')throw Error('Workflow inputSchema required');
   const parameters=validateValue(described.inputSchema,args);
   const noPlaceholders=value=>{if(value&&typeof value==='object'){if(Object.keys(value).some(k=>k.startsWith('$')))throw new Error('Workflow parameter values cannot contain placeholders');Object.values(value).forEach(noPlaceholders);}};
@@ -144,33 +144,39 @@ function compileWorkflow(described,args,resolveSelector){
   const steps=described.steps.map(step=>({...step,args:substitute(step.args)}));
   // Preflight literal arguments and generated-reference kinds before the caller executes any step.
   const outputs=new Map();
-  const simulated=(value,schema,argument)=>{
-    if(Array.isArray(value))return value.map((item,index)=>simulated(item,schema?.items,argument+'/'+index));
-    if(value&&typeof value==='object'){
-      if('$step' in value){
-        const output=outputs.get(value.$step);
-        if(!output)throw new Error('Referenced workflow step does not create an object');
-        const binding=stepOutputBinding(output.kind,value.path);
-        if(binding.kind==='reference')
-          return {document_id:'preflight-document',revision:0,kind:binding.refKind,id:output.id};
-        const scalar=binding.index!==null;
-        const target=scalar?schema:schema?.items;
-        if(schema?.type!==(scalar?'number':'array')||target?.type!=='number'||target.enum)
-          throw Error('BUILD_PLAN_OUTPUT_TYPE_MISMATCH: '+argument+' <- '+value.$step+value.path);
-        const sample=target.minimum??(target.exclusiveMinimum===undefined?1:target.exclusiveMinimum+1);
-        const sampleValue=Math.min(sample,target.maximum??sample);
-        return scalar?sampleValue:[sampleValue,sampleValue,sampleValue];
-      }
-      if('$select' in value&&resolveSelector)return resolveSelector(simulated(value.$select,undefined,argument+'/$select'));
-      return Object.fromEntries(Object.entries(value).map(([key,item])=>
-        [key,simulated(item,schema?.properties?.[key],argument+'/'+key)]));
-    }
-    return value;
-  };
   for(const step of steps){
     const operation=describeOperation(step.id);
-    validateOperation(step.id,simulated(step.args,operation.inputSchema,step.key));
+    validateOperation(step.id,simulateStepBindings(step.args,operation.inputSchema,step.key,outputs,resolveSelector));
     if(operation.result_kind!=='document')outputs.set(step.key,{kind:operation.result_kind||'operation',id:outputs.size+1});
   }
   return {...described,parameters,steps};
+}
+
+export function simulateStepBindings(value,schema,argument,outputs,resolveSelector){
+  const simulated=(item,target,field)=>simulateStepBindings(item,target,field,outputs,resolveSelector);
+  if(Array.isArray(value))return value.map((item,index)=>simulated(item,schema?.items,argument+'/'+index));
+  if(value&&typeof value==='object'){
+    if('$step' in value){
+      if(typeof value.$step!=='string'||Object.keys(value).some(key=>key!=='$step'&&key!=='path')||
+         (Object.hasOwn(value,'path')&&typeof value.path!=='string'))
+        throw Error('INVALID_STEP_OUTPUT_REFERENCE: '+argument);
+      const output=outputs.get(value.$step);
+      if(!output)throw new Error('Referenced workflow step does not create an object');
+      const binding=stepOutputBinding(output.kind,value.path);
+      if(binding.kind==='reference')
+        return {document_id:'preflight-document',revision:0,kind:binding.refKind,id:output.id};
+      const scalar=binding.index!==null;
+      const target=scalar?schema:schema?.items;
+      if(schema?.type!==(scalar?'number':'array')||target?.type!=='number'||target.enum)
+        throw Error('BUILD_PLAN_OUTPUT_TYPE_MISMATCH: '+argument+' <- '+value.$step+value.path);
+      const sample=target.minimum??(target.exclusiveMinimum===undefined?1:target.exclusiveMinimum+1);
+      const sampleValue=Math.min(sample,target.maximum??sample);
+      return scalar?sampleValue:[sampleValue,sampleValue,sampleValue];
+    }
+    if('$select' in value&&resolveSelector)return resolveSelector(simulated(value.$select,undefined,argument+'/$select'));
+    if(Object.keys(value).some(key=>key.startsWith('$')))throw Error('Unsupported workflow placeholder');
+    return Object.fromEntries(Object.entries(value).map(([key,item])=>
+      [key,simulated(item,schema?.properties?.[key],argument+'/'+key)]));
+  }
+  return value;
 }

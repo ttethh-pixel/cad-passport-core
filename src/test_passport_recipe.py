@@ -2,7 +2,7 @@ import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from PIL import Image, ImageDraw
-from annotated_plate import annotated_plate_update
+from annotated_plate import annotated_plate_hole_question, annotated_plate_update
 from threading import Event
 from unittest.mock import Mock, patch
 from passport_recipe import (confirmed_plate_update, recover_recipe_timeout, run_passport_recipe,
@@ -48,6 +48,19 @@ class AnnotatedPlateTests(unittest.TestCase):
                 change(ImageDraw.Draw(edited))
                 edited.save(path)
                 self.assertIsNone(annotated_plate_update(record,path))
+
+            raster.save(path)
+            annotations.pop()
+            record['body']['candidate_ids']=list('abcde')
+            question=annotated_plate_hole_question(record)
+            self.assertIn('прочитаны размеры плиты 40 × 30 мм',question)
+            self.assertIn('контур без подписи',question)
+            new=annotated_plate_update(record,path,answer='Сквозное Ø8 мм, X=10, Y=0.')
+            self.assertEqual(new['features'][0]['parameters']['length']['candidate_ids'],['a','b','c'])
+            self.assertEqual(new['features'][2]['parameters']['diameter']['value'],8)
+            self.assertNotIn('candidate_ids',new['features'][2]['parameters']['diameter'])
+            for answer in ('Ø8','Сквозное Ø10 мм, X=10, Y=0','Сквозное Ø8 мм, X=12, Y=0'):
+                self.assertIsNone(annotated_plate_update(record,path,answer=answer))
 
 
 class PlateClarificationTests(unittest.TestCase):
@@ -115,6 +128,24 @@ class PassportRecipeTests(unittest.TestCase):
 
     def run_recipe(self):
         return run_passport_recipe(self.mcp,'passport','new-doc',Event(),self.publish,self.metrics)
+
+    def test_prebuilt_flange_reuse_requires_same_geometry_and_same_stations(self):
+        from passport_recipe import continue_reviewed_axial_base
+        base={'verified':True,'stations_mm':[[0,32,12],[20,32,12]],
+              'drawing_id':'passport','document_id':'new-doc','document_revision':4}
+        route={'kind':'axial_section','stations_mm':base['stations_mm'],'drawing_id':'passport',
+               'revision':3,'partial':True,'flange':{'feature_id':'flange'}}
+        for same in (False,True):
+            with self.subTest(same=same):
+                self.mcp.call.side_effect=[response(document=self.mcp.document),
+                    response(stepwise={**route,'stations_mm':route['stations_mm'] if same else [[0,40,12],[20,40,12]]})]
+                with patch('passport_recipe.build_passport_stepwise') as build:
+                    continue_reviewed_axial_base(self.mcp,dict(base),3,Event(),self.publish,self.metrics)
+                if same:
+                    build.assert_called_once()
+                    self.assertEqual(build.call_args.args[1]['kind'],'reviewed_base_flange')
+                else:
+                    build.assert_not_called()
 
     def test_stepwise_mode_cannot_execute_a_returned_batch(self):
         self.mcp.call.return_value=response(match=self.recipe)

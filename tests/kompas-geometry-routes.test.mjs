@@ -10,6 +10,62 @@ async function stage(input, operation_ids){
   return result.stages[0];
 }
 
+test('axial section derives a connected shell and independently integrates volume',async ()=>{
+  const input={query:'Осевой профиль корпуса',params:{stations_mm:[
+    [0,50,42],[10,50,42],[10,50,35],[12,50,35],[12,50,0],[16,50,0],
+    [16,50,40],[24,54,40],[30,54,40],
+  ]}};
+  const response=await findBuildRoutes({stages:[input]},undefined,{researchMode:true});
+  const route=response.stages[0].candidates[0];
+  assert.equal(response.stages[0].decision,'review_route');
+  assert.equal(route.suggested_steps[0].args.plane,'Front');
+  assert.equal(route.suggested_steps[1].id,'revolve_profile');
+  assert.deepEqual(route.expected_feature_checks[0].expected,{min_mm:[-27,-27,0],max_mm:[27,27,30]});
+  const manual=Math.PI*((50**2-42**2)*10/4+(50**2-35**2)*2/4+
+    50**2*4/4+(50**2+50*54+54**2)*8/12-40**2*8/4+(54**2-40**2)*6/4);
+  assert.ok(Math.abs(route.expected_volume_mm3-manual)<1e-8);
+  const invalid=await findBuildRoutes({stages:[{...input,params:{stations_mm:[
+    [0,50,45],[10,50,45],[10,40,35],[30,40,35],
+  ]}}]},undefined,{researchMode:true});
+  assert.equal(invalid.stages[0].decision,'needs_inputs');
+  assert.equal(invalid.stages[0].candidates[0].input_issue,'AXIAL_SECTION_INVALID_OR_DISCONNECTED_SHOULDER');
+});
+
+test('axial section uses ordinary MCP primitives when revolution is unavailable',async ()=>{
+  const input={query:'Осевой профиль корпуса',params:{stations_mm:[
+    [-3,40,26],[4,40,26],[4,40,0],[6,40,0],[6,40,20],[9,46,18],[12,46,18],
+  ]}};
+  const {candidates:[route]}=await stage(input,['create_cylinder','create_cone','transform_operation','boolean']);
+  assert.equal(route.id,'axial_section_primitives');
+  const {suggested_steps:steps}=route;
+  assert.ok(steps.every(step=>step.id!=='revolve_profile'));
+  assert.deepEqual(steps.find(step=>step.id==='transform_operation').args.translation_mm,[0,0,9]);
+  assert.equal(steps.filter(step=>step.args.type==='Unite').length,2);
+  assert.equal(steps.at(-1).args.tool_refs.length,3);
+  assert.equal(steps.at(-1).args.type,'Subtract');
+  assert.ok(steps.every(step=>step.args.diameter_mm!==0));
+});
+
+test('lobed flange derives holes and connects the result to the explicitly pinned target',async ()=>{
+  const target_ref={document_id:'part',revision:8,kind:'operation',id:42};
+  const input={query:'Фланец с круговыми выступами',axis:'Z',params:{
+    target_ref,outer_diameter_mm:66,axial_start_mm:64,axial_end_mm:67,pitch_diameter_mm:70,
+    ear_radius_mm:6,clip_x_mm:26.5,center_bore_mm:42,
+    ear_holes:[{angle_deg:90,diameter_mm:5},{angle_deg:180,diameter_mm:6.5}],
+  }};
+  const result=await stage(input);
+  assert.equal(result.decision,'review_route');
+  const route=result.candidates[0];
+  assert.equal(route.expected_feature_checks.length,2);
+  assert.deepEqual(route.expected_feature_checks[0].expected.center_xy_mm,[0,35]);
+  assert.deepEqual(route.expected_feature_checks[1].expected.z_span_mm,[64,67]);
+  assert.deepEqual(route.suggested_steps.at(-1).args.target_ref,target_ref);
+  const unsafe=await stage({...input,params:{...input.params,
+    ear_holes:[{angle_deg:0,diameter_mm:5},{angle_deg:180,diameter_mm:6.5}]}});
+  assert.equal(unsafe.decision,'needs_inputs');
+  assert.equal(unsafe.candidates[0].input_issue,'LOBED_FLANGE_HOLE_CLIPPED_OR_EARS_OVERLAP');
+});
+
 test('outer annular groove derives coaxial tools and retains both groove shoulders', async ()=>{
   const result=await stage(external);
   assert.equal(result.decision,'review_route');
@@ -112,6 +168,40 @@ test('short axial bands extend their own end diameters and one row has no row pi
   }});
   assert.deepEqual(grid.missing_inputs,[]);
   assert.deepEqual(grid.suggested_tool_args.cutters.map(tool=>tool.center_mm),[[-8,1,0],[2,1,0],[12,1,0]]);
+});
+
+test('overlapping circles provide shared native pocket steps with independent volume',async ()=>{
+  const circle=(x,y,radius_mm)=>({center_xy_mm:[x,y],radius_mm});
+  const params={axial_start_mm:11,axial_end_mm:16,target_ref:{
+    kind:'operation',id:1,document_id:'test',revision:2,
+  },circles:[circle(-3,0,5),circle(3,0,5)]};
+  const query={query:'Выемка из перекрывающихся кругов',feature:'circular_union_pocket',axis:'Z'};
+  const {candidates:[route]}=await stage({...query,params});
+  assert.deepEqual(route.missing_inputs,[]);
+  assert.deepEqual(route.suggested_steps.map(step=>step.id),['create_cylinder','create_cylinder','boolean']);
+  assert.deepEqual(route.suggested_steps.at(-1).args.tool_refs,[{$step:'cutter_0'},{$step:'cutter_1'}]);
+  const expected=5*(50*Math.PI-50*Math.acos(0.6)+24);
+  assert.ok(Math.abs(route.expected_removed_volume_mm3-expected)<1e-9);
+  const disconnected=await stage({...query,params:{...params,circles:[circle(-30,0,5),circle(3,0,5)]}});
+  assert.equal(disconnected.decision,'needs_inputs');
+  assert.match(disconnected.candidates[0].input_issue,/WITHOUT_LOOPS/);
+});
+
+test('inclined bore derives the complete cutter transformation from two world points',async()=>{
+  const target_ref={kind:'operation',id:1,document_id:'test',revision:2};
+  const params={target_ref,diameter_mm:1.5,start_mm:[2,3,4],end_mm:[-1,7,16]};
+  const query='Наклонное отверстие';
+  const {candidates:[route]}=await stage({query,params});
+  assert.deepEqual(route.missing_inputs,[]);
+  assert.equal(route.suggested_steps[0].args.height_mm,13);
+  assert.deepEqual(route.suggested_steps[1].args.translation_mm,[.5,5,10]);
+  const [,tilt,azimuth]=route.suggested_steps[1].args.rotation_deg.map(value=>value*Math.PI/180);
+  const dir=[Math.sin(tilt)*Math.cos(azimuth),Math.sin(tilt)*Math.sin(azimuth),Math.cos(tilt)];
+  assert.ok(dir.every((value,i)=>Math.abs(value-route.expected_cylinder.direction[i])<1e-9));
+  assert.deepEqual(route.suggested_steps[2].args.tool_ref,{$step:'place'});
+  const zero=await stage({query,params:{...params,end_mm:params.start_mm}});
+  assert.equal(zero.decision,'needs_inputs');
+  assert.equal(zero.candidates[0].input_issue,'DIRECTED_BORE_REQUIRES_DISTINCT_ENDPOINTS');
 });
 
 test('native metric group is discoverable only in qualified research sessions',async ()=>{

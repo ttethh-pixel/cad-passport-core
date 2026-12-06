@@ -6,7 +6,7 @@ import uuid
 from dataclasses import dataclass, field
 
 from recovery import GEOMETRY_UNAVAILABLE_CODE, cad_reports_missing_geometry, recovery
-from drawing_layout_review import model_drawing_request, requested_axial_bushing
+from drawing_layout_review import model_drawing_request, requested_axial_bushing, requested_drawing_projection_check
 
 LABELS = {
  'tflex_save_drawing_passport':'Сохраняю паспорт чертежа',
@@ -25,9 +25,15 @@ LABELS = {
 }
 
 PASSPORT_SAVE = 'tflex_save_drawing_passport'
+PASSPORT_ASSUMPTIONS = 'passport-assumptions'
 PHASES = {'analysis':'Разбор задания','geometry':'Считывание геометрии',
-          'passport':'Составление паспорта','build':'Построение модели',
+          'passport':'Составление паспорта','model_passport':'Паспорт модели','build':'Построение модели',
           'verify':'Проверка геометрии','save':'Сохранение'}
+MODEL_PASSPORT_REQUEST=re.compile(
+    r'\s*(?:покажи|открой|прочитай)\s+паспорт\s+(?:(?:открытой|текущей)\s+)?(?:модели|детали)[.!?]?\s*',re.I)
+MODEL_GEOMETRY_REQUEST = re.compile(
+    r'\s*(?:проверь(?:те)?|сверь(?:те)?)\s+(?:геометрию(?:\s+(?:(?:открытой|текущей)\s+)?(?:детали|модели))?'
+    r'|(?:(?:открытую|текущую)\s+)?(?:деталь|модель))[.!?]?\s*',re.I)
 CLARIFICATION_TAG = '[УТОЧНЕНИЕ]'
 DOCUMENT_CHOICE_TAG = '[ВЫБОР_ДОКУМЕНТА]'
 
@@ -142,6 +148,8 @@ class Task:
     attachments: dict = field(default_factory=dict)
     selection: dict | None = None
     selection_error: str | None = None
+    model_passport: dict | None = None
+    passport_assumptions: list = field(default_factory=list)
     construction_checkpoint: dict | None = None
     resume_from: str | None = None
     details: list = field(default_factory=list)
@@ -292,6 +300,8 @@ class Task:
             r'сделай\s+(?:нов\w*\s+)?(?:3d[- ]?)?(?:модел\w*|детал\w*)\b)',self.prompt,re.I))
 
     def open_source_kind(self):
+        if MODEL_PASSPORT_REQUEST.fullmatch(self.prompt) or MODEL_GEOMETRY_REQUEST.fullmatch(self.prompt):return 'model'
+        if requested_drawing_projection_check(self.prompt):return 'drawing'
         request=self.prompt.lower()
         if re.search(r'\bпо\s+(?:(?:открытому|текущему|этому|закрепл[её]нному)\s+)?черт[её]жу\b',request):
             return 'drawing'
@@ -305,6 +315,9 @@ class Task:
 
     @staticmethod
     def plan_for(prompt,drawing):
+        if not drawing and MODEL_PASSPORT_REQUEST.fullmatch(prompt):return {'analysis','model_passport'}
+        if not drawing and (MODEL_GEOMETRY_REQUEST.fullmatch(prompt) or requested_drawing_projection_check(prompt)):
+            return {'analysis','verify'}
         plan = {'analysis'}
         if drawing:
             plan.update(('geometry','passport'))
@@ -380,7 +393,7 @@ class Task:
         args=technical.get('arguments')
         operation=(args.get('id') or '') if isinstance(args,dict) else ''
         if tool==PASSPORT_SAVE:return 'passport'
-        if tool=='tflex_codemode_drawing':return 'build'
+        if tool in ('tflex_codemode_drawing','tflex_run_auto_sequence'):return 'build'
         if tool in ('tflex_measure','tflex_verify_model_features','tflex_inspect_flange_dimension_layout',
                     'tflex_verify_drawing_projection'):return 'verify'
         if tool in ('tflex_run','tflex_codemode_execute'):
@@ -395,7 +408,12 @@ class Task:
         now=e.get('time',time.monotonic())
         if kind not in ('message_delta','message_completed'):
             self.details.append(safe(e))
-        if kind=='drawing_read_started':
+        if kind=='model_passport_ready':
+            self.model_passport=e['passport']
+            self.plan.add('model_passport')
+            self.completed.add('model_passport')
+            self.phase_seconds['model_passport']=e['seconds']
+        elif kind=='drawing_read_started':
             self.completed.add('analysis')
             self.move('geometry',now)
         elif kind=='drawing_read_completed':
@@ -405,12 +423,15 @@ class Task:
             self.completed.add('passport')
             self.current='Паспорт проверен. Подбираю операции для построения.'
             self.move('build',now)
+        elif kind in ('passport_build_continuation','passport_axial_base','passport_first_look_completed',
+                      'passport_axial_review_completed'):
+            self.current=e['text']
         elif kind=='stage_started':
             self.metrics['tool_calls']+=1
             if self.metrics['first_mcp_s'] is None:self.metrics['first_mcp_s']=self.elapsed(now)
             tech=e.get('technical') or {}
             if tech.get('deferred'):return
-            self.cad_write_started |= tech.get('tool') in ('tflex_run','tflex_codemode_execute','tflex_codemode_drawing')
+            self.cad_write_started |= tech.get('tool') in ('tflex_run','tflex_codemode_execute','tflex_codemode_drawing','tflex_run_auto_sequence')
             phase=self.tool_phase(tech)
             if phase=='verify' and 'build' in self.plan:
                 if self.build_observed:self.completed.add('build')
@@ -469,6 +490,7 @@ class Task:
             self.phases[key]=e.get('phase',self.phases.get(key))
             if kind=='message_delta':self.messages[key]=self.messages.get(key,'')+e['text']
             else:self.messages[key]=e['text']
+            if key==PASSPORT_ASSUMPTIONS:self.passport_assumptions=e.get('assumptions',[])
             if self.metrics['first_text_s'] is None:self.metrics['first_text_s']=self.elapsed(now)
         elif kind=='usage':
             self.metrics['token_usage']=e.get('usage')

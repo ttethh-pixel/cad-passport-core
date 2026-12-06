@@ -147,3 +147,22 @@ test('the all-axis proof preserves incomplete and mismatched axes alongside veri
   assert.equal(second.verification,'mismatch');
   assert.equal(second.axes[2].observations[0].reason,'STALE_PROJECTION_SPAN');
 });
+
+test('external projection uses only its native source receipt and retains both revisions',()=>{
+  const [drawingModel,layout]=evidence();
+  layout.projection_models={section:{source_document_id:'external',source_revision:5,
+    measurement:{valid:true,body_count:1,size_mm:[50,34,12]}}};
+  drawingModel.measurement.size_mm[2]=19;
+  const report=verifyDrawingProjection(request,drawingModel,layout);
+  assert.equal(report.verification,'verified');
+  assert.equal(report.source_document_id,'external');
+  assert.equal(report.source_revision,5);
+  assert.equal(report.revision,13);
+  layout.projection_models.section.measurement.size_mm[2]=16;
+  assert.equal(verifyDrawingAxis(request,null,layout).observations[0].reason,'STALE_PROJECTION_SPAN');
+  layout.projection_models.section={reason:'OPEN_PROJECTION_SOURCE_REQUIRED'};
+  assert.equal(verifyDrawingProjection(request,drawingModel,layout).reason,'OPEN_PROJECTION_SOURCE_REQUIRED');
+  assert.equal(verifyDrawingAxis(request,null,layout).reason,'OPEN_PROJECTION_SOURCE_REQUIRED');
+  delete layout.projection_models.section;
+  assert.equal(verifyDrawingProjection(request,drawingModel,layout).reason,'PROJECTION_SOURCE_UNCONFIRMED');
+});

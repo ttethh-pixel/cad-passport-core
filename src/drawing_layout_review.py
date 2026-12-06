@@ -38,6 +38,20 @@ def requested_model_drawing(prompt):
     return None if preview else options
 
 
+def requested_drawing_projection_check(prompt):
+    sheet = r'(?:на\s+(?:(?:открытом|текущем)\s+)?(?:чертеже|листе)|(?:(?:открытого|текущего)\s+)?(?:чертежа|листа))'
+    prompt = prompt.lower().replace('ё','е')
+    match = re.fullmatch(
+        rf'\s*(?:проверь|сверь)\s+(?:'
+        rf'габарит\s+по\s+(?:оси\s+)?(?P<axis>[xyz])\s+{sheet}|'
+        rf'габарит\s+{sheet}\s+по\s+(?:оси\s+)?(?P<sheet_axis>[xyz])|'
+        rf'(?:все\s+)?габариты\s+{sheet})(?:\s+с\s+моделью)?[.!?]?\s*', prompt,
+    )
+    if match:
+        return (match['axis'] or match['sheet_axis'] or 'ALL').upper()
+    return None
+
+
 MODEL_SHEET_PLAN = 'tflex_plan_model_drawing'
 SCALE_LABELS={.5:'1:2',1:'1:1',2:'2:1'}
 

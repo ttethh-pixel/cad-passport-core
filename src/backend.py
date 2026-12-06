@@ -18,19 +18,20 @@ from email.utils import parsedate_to_datetime
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from cad_modes import CODEMODE_MODES
-from bound_mcp import (CODEMODE_GUIDANCE, CODEMODE_TOOLS, MCP_FALLBACK_GUIDANCE, codemode_fallback_reason,
-                       codemode_reported_no_recipe, checked, passport_step_write_error, payload, recover_native_write)
+from cad_modes import AUTO_CAD_MODE, CODEMODE_MODES
+from bound_mcp import (AUTO_SEQUENCE, CODEMODE_GUIDANCE, CODEMODE_TOOLS, MCP_FALLBACK_GUIDANCE, codemode_fallback_reason,
+                       codemode_reported_no_recipe, checked, passport_build_continuation, passport_step_write_error, payload,
+                       recover_native_write)
 from runtime_executables import installed_node, resolve_node_executable
 from passport_recipe import construction_passport_blockers
 
 from uuid import uuid4
 
 from progress import READY_REPLY_GUIDANCE
-from api_tool_profiles import (COMPACT_SYSTEM, DRAWING_TASK, PASSPORT_SYSTEM, PASSPORT_UPDATE_FIELDS, PLAN_BUILD, PLAN_SYSTEM, PLAN_TASK, SLOT_EDIT_DEFINITION, SLOT_EDIT_ID,
+from api_tool_profiles import (AUTO_SEQUENCE_REQUEST, AUTO_SEQUENCE_SYSTEM, AUTO_SEQUENCE_TOOLS, COMPACT_SYSTEM, DRAWING_TASK, PASSPORT_SYSTEM, PASSPORT_UPDATE_FIELDS, PLAN_BUILD, PLAN_SYSTEM, PLAN_TASK, SLOT_EDIT_DEFINITION, SLOT_EDIT_ID,
     SLOT_EDIT_REQUEST, SLOT_EDIT_SYSTEM, SLOT_EDIT_TOOL, DISCOVERY_FOLLOWUP_TOOLS,
     completion_tools, described_operation_tools, is_bore_only_request, is_flash_next, operation_argument_issue, operation_guidance_for_model, project_pinned_write_tools, centered_blind_bore_spec, centered_through_bore_spec, single_primitive_spec, starting_primitive,
-    use_compact_api_profile)
+    rectangular_bore_spec, use_compact_api_profile)
 from support_build import SUPPORT_FIELDS, execute_support, parse_support_prompt
 from drawing_diameter import (MODEL_RESIZE_TOOLS, add_end_diameter, change_model_bore,
                               edit_bushing_and_update_sheet, requested_bushing_resize,
@@ -59,7 +60,8 @@ from structured_build_plan import (TOOLS as STRUCTURED_PLAN_TOOLS, explicit_para
                                    plan_schema, plan_steps, planned_operations, schema_arguments)
 from plate_edit import MOVE_TOOLS, edit_plate_pocket_and_bore, move_datum_plate_bore, parse_datum_bore_move
 from plate_build import (PLATE_RETRY, PLATE_SYSTEM, PLATE_TOOL, corner_plate_plan, execute_plate, matches_plate_arguments,
-                         execute_rectangular_cut_plate, parse_plate_prompt, parse_rectangular_cut_plate, plate_tool_definition)
+                         execute_compound_plate, execute_rectangular_cut_plate, parse_compound_plate,
+                         parse_plate_prompt, parse_rectangular_cut_plate, plate_tool_definition)
 
 ROOT = Path(__file__).resolve().parents[1]
 CHECKED_PLAN_TOOL = 'tflex_execute_checked_plan'
@@ -212,7 +214,7 @@ SYSTEM += ("\nСначала попробуй вывести недостающ�
            "Сохраняй модель по просьбе пользователя. После выполнения задания дай итог без вопроса.")
 
 STABLE_READ_TOOLS = {
-    'tflex_get_context','tflex_measure','tflex_list_faces','tflex_list_edges','tflex_get_drawing_passport',
+    'tflex_get_context','tflex_measure','tflex_list_faces','tflex_list_edges','tflex_sample_material','tflex_get_drawing_passport',
     'tflex_find_operations','tflex_describe_operation','tflex_describe_operations',
     'tflex_find_build_routes','tflex_find_recipe_stages','tflex_describe_recipe',
 }
@@ -312,6 +314,23 @@ def confirmed_document(data):
         return identifier, revision
 
 
+def prior_packet_needed(steps, keys):
+    if not isinstance(steps,list) or any(not isinstance(step,dict) for step in steps):
+        return False
+    local = {step['key'] for step in steps if isinstance(step.get('key'),str)}
+
+    def uses_prior(value):
+        if isinstance(value,list):
+            return any(uses_prior(item) for item in value)
+        if isinstance(value,dict):
+            binding=value.get('$step')
+            return (isinstance(binding,str) and binding in keys and binding not in local
+                    or any(uses_prior(item) for item in value.values()))
+        return False
+
+    return any(uses_prior(step.get('args')) for step in steps)
+
+
 def current_operation_ref(ref, document):
     return (isinstance(ref,dict) and ref.get('kind')=='operation' and type(ref.get('id')) is int
             and (ref.get('document_id'),ref.get('revision'))==document)
@@ -337,17 +356,21 @@ def cylinder_entry(faces, axis, entry, steps):
 
 def centered_bore_features(cylinder, axis, steps):
     low,high = cylinder['min_mm'],cylinder['max_mm']
+    bottom = list(high)
+    bottom['XYZ'.index(axis)] = low['XYZ'.index(axis)]
+    return [{'feature_id':'stock','checks':[
+        {'kind':'bounds','expected':{'min_mm':low,'max_mm':high}},
+        {'kind':'face','expected':{'surface_type':'CylinderSurface','min_mm':low,'max_mm':high}},
+        {'kind':'face','expected':{'surface_type':'PlaneSurface','min_mm':low,'max_mm':bottom}},
+    ]}, *centered_bore_checks(low,high,axis,steps)]
+
+
+def centered_bore_checks(low, high, axis, steps):
     index = 'XYZ'.index(axis)
     transverse = [i for i in range(3) if i!=index]
     center = [(low[i]+high[i])/2 for i in transverse]
     top = high[index]
-    bottom = list(high)
-    bottom[index] = low[index]
-    features = [{'feature_id':'stock','checks':[
-        {'kind':'bounds','expected':{'min_mm':low,'max_mm':high}},
-        {'kind':'face','expected':{'surface_type':'CylinderSurface','min_mm':low,'max_mm':high}},
-        {'kind':'face','expected':{'surface_type':'PlaneSurface','min_mm':low,'max_mm':bottom}},
-    ]}]
+    features = []
     for i,(diameter,depth) in enumerate(steps):
         through = depth is None
         floor = low[index] if through else high[index]-depth
@@ -417,6 +440,12 @@ def text_tool_name(content, *, embedded=False):
                 if isinstance(name, str) and name.startswith('tflex_'):
                     return name
     return None
+
+
+class BuildPlanMaterialMismatch(RuntimeError):
+    def __init__(self, detail, repair_candidate):
+        super().__init__(detail)
+        self.repair_candidate = repair_candidate
 
 
 class BuildStepOutcomeUnknown(RuntimeError):
@@ -573,6 +602,7 @@ class ApiAgent:
         self.needs_resume_context = False
         self.last_mutation_uuid = None
         self.last_native_request = None
+        self.last_auto_sequence = None
         target=('\nЦелевой T-FLEX process_id='+settings['tflex_pid']+
             '. Этот экземпляр закреплён программой.') if settings.get('tflex_pid') else ''
         self.compact_tools = use_compact_api_profile(settings)
@@ -1020,12 +1050,31 @@ class ApiAgent:
         self.last_mutation_uuid = args['operation_id']
         self.last_native_request = (deepcopy(args) if self.is_plain_native_write(name,args)
                                     and self.has_revision_bound_request(args) else None)
+        self.last_auto_sequence = deepcopy(args) if name==AUTO_SEQUENCE else None
+
+    def recover_chat_auto_sequence(self, args, cancelled):
+        if cancelled.is_set():
+            return None
+        identifier=args['operation_id']
+        try:
+            recovered=self.mcp.call('tools/call',{'name':'tflex_operation_reconcile',
+                                                'arguments':{'operation_id':identifier}})
+        except (queue.Empty, TimeoutError, ConnectionResetError, BrokenPipeError, RuntimeError):
+            return None
+        row=recovered.get('structuredContent') or {}
+        if (not cancelled.is_set() and row.get('id')=='auto:sequence' and
+                row.get('operation_id')==identifier and row.get('document_id')==args['document_id'] and
+                row.get('status') in ('succeeded','partial','committed_unverified','verification_failed')):
+            return {**recovered,'structuredContent':{**row,'recovered_from_journal':True}}
+        return None
 
     def call_chat_tool(self, name, args, cancelled):
         recipe = (name in ('tflex_run', 'tflex_codemode_execute')
                   and str(args.get('id', '')).startswith('recipe:'))
         native = self.is_plain_native_write(name, args)
-        recovery_allowed = (native or recipe) and self.has_revision_bound_request(args)
+        auto_sequence = name==AUTO_SEQUENCE
+        recovery_args = {**args,'args':{}} if auto_sequence else args
+        recovery_allowed = (native or recipe or auto_sequence) and self.has_revision_bound_request(recovery_args)
         try:
             result = self.mcp.call('tools/call', {'name': name, 'arguments': args})
         except (queue.Empty, TimeoutError, ConnectionResetError, BrokenPipeError, RuntimeError):
@@ -1037,6 +1086,8 @@ class ApiAgent:
             return result
         if recipe:
             return self.recover_chat_recipe(name, args, result, cancelled)
+        if auto_sequence:
+            return self.recover_chat_auto_sequence(args,cancelled) or result
         invoke = self.build_invoker(cancelled, 'chat_mutation_reconcile')
         recovered = recover_native_write(invoke, args, cancelled, match_request=True)
         if recovered:
@@ -1049,9 +1100,9 @@ class ApiAgent:
         def invoke(name,args,*,validate=None,accept_partial=False):
             if cancelled.is_set():
                 raise RuntimeError('Построение остановлено перед следующей операцией.')
-            mutation = name == 'tflex_run'
+            mutation = name in ('tflex_run',AUTO_SEQUENCE)
             if mutation and self.settings.get('confirm_mutations') and not self.approve(name,args):
-                raise RuntimeError('Пользователь отменил операцию '+args['id']+'. Построение остановлено.')
+                raise RuntimeError('Пользователь отменил операцию '+args.get('id',name)+'. Построение остановлено.')
             if cancelled.is_set():
                 raise RuntimeError('Построение остановлено перед следующей операцией.')
             operation_id = args.get('operation_id') or str(uuid4())
@@ -1063,7 +1114,8 @@ class ApiAgent:
             try:
                 if mutation and args.get('operation_id'):
                     self.remember_mutation(name,args)
-                result = self.mcp.call('tools/call',{'name':name,'arguments':args})
+                result = (self.call_chat_tool(name,args,cancelled) if name==AUTO_SEQUENCE
+                          else self.mcp.call('tools/call',{'name':name,'arguments':args}))
             except Exception as error:
                 original_error = error
                 result = {'structuredContent': {
@@ -1071,7 +1123,7 @@ class ApiAgent:
                     'error': str(error),
                 }, 'isError': True}
             data = result.get('structuredContent') or {}
-            can_reconcile = mutation and (recover_plan or (self.is_plain_native_write(name, args)
+            can_reconcile = name=='tflex_run' and (recover_plan or (self.is_plain_native_write(name, args)
                                                            and self.has_revision_bound_request(args)))
             if can_reconcile and data.get('status') in ('running', 'outcome_unknown'):
                 recovered = recover_native_write(invoke, args, cancelled, match_request=not recover_plan)
@@ -1083,7 +1135,7 @@ class ApiAgent:
             if original_error is not None:
                 self.emit(event('stage_completed',operation_id=operation_id,text=label,success=False,
                                 technical={**technical,'status':data['status'],'error':safe(str(original_error))}))
-                if can_reconcile:
+                if can_reconcile or name==AUTO_SEQUENCE:
                     raise BuildStepOutcomeUnknown('MCP не подтвердил исход операции '+operation_id+
                                                   '. Сверьте журнал перед продолжением.') from None
                 if mutation:
@@ -1104,9 +1156,12 @@ class ApiAgent:
             self.emit(event('stage_completed',operation_id=operation_id,text=label,success=ok,
                             technical={**technical,'status':status,'rollback':data.get('rollback'),'error':safe(failure)}))
             if not ok:
-                if can_reconcile and status in ('running', 'outcome_unknown'):
+                if (can_reconcile or name==AUTO_SEQUENCE) and status in ('running', 'outcome_unknown'):
                     raise BuildStepOutcomeUnknown('MCP не подтвердил исход операции '+operation_id+
                                                   '. Сверьте журнал перед продолжением.')
+                if (name=='tflex_next_build_step' and status=='verification_failed'
+                        and isinstance(failure,dict) and isinstance(failure.get('repair_candidate'),dict)):
+                    raise BuildPlanMaterialMismatch(failure['message'],failure['repair_candidate'])
                 suffix = (' UUID '+operation_id+'.') if mutation else ''
                 raise RuntimeError(str(failure or 'MCP отклонил '+name)+suffix)
             return data
@@ -1140,7 +1195,185 @@ class ApiAgent:
             status = ('outcome_unknown' if isinstance(error, BuildStepOutcomeUnknown)
                       else 'partial' if result['applied_steps'] else 'failed')
             result.update(status=status,error={'message':str(error)})
+            if isinstance(error,BuildPlanMaterialMismatch):
+                result['repair_candidate'] = error.repair_candidate
             return result
+
+    def try_material_plan_repair(self, original_prompt, result, cancelled):
+        from progress import event
+
+        candidate = result.get('repair_candidate')
+        if not isinstance(candidate,dict) or not original_prompt:
+            return
+        local = urlsplit(self.settings.get('url','')).hostname in ('localhost','127.0.0.1','::1')
+        if not (local or is_flash_next(self.settings['model'])):
+            return
+        expected = (candidate['document_id'],candidate['expected_revision'])
+        if confirmed_document({'document':getattr(self.mcp,'document',None)})!=expected:
+            return
+        schema = {'name':'tflex_material_check_placement','schema':{
+            'type':'object','additionalProperties':False,'required':['placement','quote'],'properties':{
+                'placement':{'type':'string','enum':['after','before','unclear']},
+                'quote':{'type':'string'},
+            },
+        }}
+        system = (
+            'Classify when the original user asks to check the sample point. '
+            'Use after when the user says to check the point after the listed operation '
+            'and the proposed operation matches the user request. Use before for a precondition, '
+            'or unclear if the timing or operation does not match. Quote the complete, exact sentence '
+            'from the original request, including the timing and point. Do not paraphrase or propose a different operation.'
+        )
+        step = candidate['steps'][0]
+        evidence = {
+            'request':original_prompt,
+            'remaining_operation':{'id':step['id'],'args':{key:value for key,value in step['args'].items()
+                                                          if key!='target_ref'}},
+            'sample_to_check':candidate['original_check']['expected'],
+        }
+        try:
+            item_id,message,function_name = self.request_schema_completion(
+                [{'role':'system','content':system},
+                 {'role':'user','content':json.dumps(evidence,ensure_ascii=False)}],
+                schema,'Указать место проверки по исходному запросу.',cancelled,
+            )
+        except (RuntimeError,urllib.error.HTTPError,ValueError):
+            if cancelled.is_set():
+                raise
+            return
+        self.emit(event('message_superseded',item_id=item_id))
+        decision = schema_arguments(message,function_name)
+        if not isinstance(decision,dict) or decision.get('placement')!='after':
+            return
+        quote = decision.get('quote')
+        if not isinstance(quote,str) or len(quote.strip())<12 or quote.strip() not in original_prompt:
+            return
+        if not re.search(r'после|по окончании|в результате|\bafter\b',quote,re.I):
+            return
+        sample, = candidate['original_check']['expected']['samples']
+        points = re.findall(r'\[\s*([-+]?\d+(?:\.\d+)?)\s*,\s*([-+]?\d+(?:\.\d+)?)\s*,\s*([-+]?\d+(?:\.\d+)?)\s*\]',quote)
+        material = (r'пустот|\bvoid\b|\bempty\b' if sample['enclosure']=='outside'
+                    else r'материал|сплошн|\bmaterial\b|\bsolid\b')
+        if (not any([float(value) for value in point]==sample['point_mm'] for point in points)
+                or not re.search(material,quote,re.I)):
+            return
+        if confirmed_document({'document':getattr(self.mcp,'document',None)})!=expected:
+            return
+        invoke = self.build_invoker(cancelled,'checked_plan_repair')
+        request = {key:value for key,value in candidate.items() if key!='original_check'}
+        try:
+            plan = invoke('tflex_check_build_plan',request)
+        except RuntimeError:
+            if cancelled.is_set():
+                raise
+            return
+        self.emit(event('build_plan_repair',text='Проверка относится к результату оставшейся операции.',
+                        technical={'quote':quote,'failed_plan':result['plan_id'],'prepared_plan':plan['plan_id']}))
+        return self.execute_checked_plan(plan['plan_id'],{'first_call':plan['first_call'],
+                                         'step_count':len(plan['steps'])},cancelled)
+
+    def finish_material_repair(self, item_id, sample_count):
+        from progress import event
+
+        answer = ('Исправленный план выполнен в текущем документе. '
+                  f'Проверено точек материала и пустоты: {sample_count}.')
+        self.emit(event('message_superseded',item_id=item_id))
+        self.messages.append({'role':'assistant','content':answer})
+        item_id += '-cad-proof'
+        self.emit(event('message_completed',item_id=item_id,text=answer))
+        return item_id,answer
+
+    def try_axial_stations(self, prompt, cancelled):
+        from progress import event
+
+        header = re.match(r'\s*построй(?:те)?\s+осевой профиль\s+по станциям\s*:?\s*', prompt, re.I)
+        if not header:
+            return None
+        try:
+            stations, end = json.JSONDecoder().raw_decode(prompt, header.end())
+        except ValueError:
+            return None
+        if (prompt[end:].strip().rstrip('.').strip() or not isinstance(stations, list)
+                or not 2 <= len(stations) <= 40 or any(
+                    not isinstance(row, list) or len(row) != 3
+                    or any(type(value) not in (int, float) or abs(value) > 1e9 or not math.isfinite(value)
+                           for value in row)
+                    for row in stations)):
+            return None
+        tools = {'tflex_get_context', 'tflex_check_build_plan', 'tflex_next_build_step', 'tflex_run'}
+        identity = confirmed_document({'document': self.mcp.document})
+        if not identity or not tools <= {tool['name'] for tool in self.mcp.tools}:
+            return None
+        invoke = self.build_invoker(cancelled, 'axial_stations')
+        context = invoke('tflex_get_context', {})
+        if (confirmed_document(context) != identity or context.get('operations') != []
+                or any(context.get(key) for key in ('profiles', 'sketches', 'nodes', 'paths', 'lcss', 'drawing_views'))):
+            return None
+        preview = invoke('tflex_check_build_plan', {
+            'document_id': identity[0], 'expected_revision': identity[1], 'axial_stations_mm': stations,
+        })
+        plan_id, steps, first = (preview.get(key) for key in ('plan_id', 'steps', 'first_call'))
+        if not plan_id or not isinstance(first, dict) or not steps:
+            raise RuntimeError('MCP не подтвердил план осевого профиля.')
+        result = self.execute_checked_plan(plan_id, {'first_call': first, 'step_count': len(steps)}, cancelled)
+        if result['status'] != 'succeeded':
+            raise RuntimeError(result['error']['message'])
+        if result.get('verification_pending') is not False:
+            raise RuntimeError('MCP не подтвердил проверки осевого профиля.')
+        summary = 'Осевой профиль построен. T‑FLEX подтвердил одно тело, габариты и цилиндрические участки.'
+        item_id = 'native-'+str(uuid4())
+        self.messages.append({'role':'assistant','content':summary})
+        self.emit(event('message_completed',item_id=item_id,text=summary))
+        return item_id,summary
+
+    def try_rectangular_bore_packet(self,prompt,cancelled):
+        from progress import event
+
+        spec=rectangular_bore_spec(prompt)
+        pin=confirmed_document({'document':getattr(self.mcp,'document',None)})
+        required={AUTO_SEQUENCE,'tflex_get_context','tflex_verify_model_features'}
+        if (not spec or not pin or getattr(self.mcp,'construction_passports',None) or
+                not required <= {tool['name'] for tool in self.mcp.tools}):
+            return None
+        invoke=self.build_invoker(cancelled,'rectangular_bore_auto')
+        snapshot=invoke('tflex_get_context',{})
+        if (confirmed_document(snapshot)!=pin or snapshot.get('operations')!=[] or
+                any(snapshot.get(key) for key in ('profiles','sketches','nodes','paths','lcss','drawing_views'))):
+            return None
+
+        size,center,axis,diameter,depth=spec
+        low=[position-length/2 for position,length in zip(center,size)]
+        high=[position+length/2 for position,length in zip(center,size)]
+        hole={'target_ref':{'$step':'stock'},'diameter_mm':diameter,'axis':axis,
+              'mode':'through' if depth is None else 'blind'}
+        if depth is not None:
+            hole['depth_mm']=depth
+        args={'document_id':pin[0],'expected_revision':pin[1],'operation_id':str(uuid4()),'steps':[
+            {'key':'stock','id':'create_block','args':dict(zip(('x_mm','y_mm','z_mm'),size),center_mm=center)},
+            {'key':'bore','id':'hole','args':hole},
+        ]}
+        def check_receipt(data):
+            document=confirmed_document(data.get('context') or {})
+            if (data.get('operation_id')!=args['operation_id'] or not document or document[0]!=pin[0] or
+                    document[1]<=pin[1] or document!=confirmed_document({'document':self.mcp.document})):
+                return 'T-FLEX не подтвердил документ и ревизию построенного тела.'
+            return None
+
+        receipt=invoke(AUTO_SEQUENCE,args,validate=check_receipt)
+        revision=receipt['context']['document']['revision']
+        features=[{'feature_id':'stock','checks':[
+            {'kind':'bounds','expected':{'min_mm':low,'max_mm':high}},
+        ]}, *centered_bore_checks(low,high,axis,[(diameter,depth)])]
+        invoke('tflex_verify_model_features',{'document_id':pin[0],'expected_revision':revision,
+            'required_features':[{'feature_id':row['feature_id'],'source':'размеры из запроса'} for row in features],
+            'features':features})
+        dimensions=' × '.join(format(value,'g') for value in size)
+        bore='сквозное отверстие' if depth is None else f'глухое отверстие глубиной {depth:g} мм'
+        summary=f'Построил деталь {dimensions} мм. T-FLEX подтвердил одно тело и {bore} Ø{diameter:g} по оси {axis}.'
+        item_id='native-'+str(uuid4())
+        self.messages.append({'role':'assistant','content':summary})
+        self.emit(event('message_completed',item_id=item_id,text=summary))
+        return item_id,summary
 
     def try_corner_plate(self, prompt, cancelled):
         from progress import event
@@ -1263,22 +1496,45 @@ class ApiAgent:
         pinned = (document.get('document_id'),document.get('revision'))
         messages = [{'role':'system','content':PLATE_SYSTEM}, {'role':'user','content':parts}]
         tools = [plate_tool_definition()]
-        for _ in range(2):
-            item_id,message = self.request_completion(messages,tools,cancelled)
-            calls = message.get('tool_calls') or []
-            if len(calls) == 1 and isinstance(calls[0],dict):
-                call = calls[0]
-                function = call.get('function') or {}
-                if call.get('id') and function.get('name') == PLATE_TOOL:
-                    try:
-                        args = json.loads(function.get('arguments',''))
-                    except (TypeError,ValueError):
-                        args = None
-                    if matches_plate_arguments(args,spec.geometry):
-                        break
-            messages.append({'role':'user','content':PLATE_RETRY})
+        structured = spec.compact_input and self.compact_tools
+        if structured:
+            schema = {'name':PLATE_TOOL,'schema':tools[0]['function']['parameters']}
+            normalized = json.dumps(spec.geometry,ensure_ascii=False)
+            prompt = next((part['text'] for part in parts if part.get('type')=='text'),'')
+            messages = [
+                {'role':'system','content':('Return the machining dimensions as the required schema. '
+                 'Preserve the confirmed world coordinates and diameters exactly.')},
+                {'role':'user','content':prompt+'\nПараметры, прочитанные из команды: '+normalized},
+            ]
+            native_item = 'native-'+str(uuid4())
+            try:
+                item_id,message,function_name = self.request_schema_completion(
+                    messages,schema,'Подтвердить размеры плиты из команды.',cancelled)
+                self.emit(event('message_superseded',item_id=item_id))
+                if not matches_plate_arguments(schema_arguments(message,function_name),spec.geometry):
+                    self.emit(event('structured_geometry_fallback',text='Использую размеры, однозначно заданные в команде.'))
+            except (RuntimeError,urllib.error.URLError,ValueError):
+                if cancelled.is_set():
+                    raise
+                self.emit(event('structured_geometry_fallback',text='Использую размеры, однозначно заданные в команде.'))
+            item_id = native_item
         else:
-            raise RuntimeError('Модель не передала точные размеры плиты структурированным вызовом. CAD не изменён.')
+            for _ in range(2):
+                item_id,message = self.request_completion(messages,tools,cancelled)
+                calls = message.get('tool_calls') or []
+                if len(calls) == 1 and isinstance(calls[0],dict):
+                    call = calls[0]
+                    function = call.get('function') or {}
+                    if call.get('id') and function.get('name') == PLATE_TOOL:
+                        try:
+                            args = json.loads(function.get('arguments',''))
+                        except (TypeError,ValueError):
+                            args = None
+                        if matches_plate_arguments(args,spec.geometry):
+                            break
+                messages.append({'role':'user','content':PLATE_RETRY})
+            else:
+                raise RuntimeError('Модель не передала точные размеры плиты структурированным вызовом. CAD не изменён.')
 
         current = self.mcp.document or {}
         if (current.get('document_id'),current.get('revision')) != pinned:
@@ -1292,14 +1548,17 @@ class ApiAgent:
 
         invoke = self.build_invoker(cancelled, route)
 
-        self.messages.append(message)
+        if not structured:
+            self.messages.append(message)
         try:
             execute_plate(spec,lambda:self.mcp.document,invoke)
         except Exception as error:
-            self.messages.append({'role':'tool','tool_call_id':call['id'],'content':str(error)})
+            if not structured:
+                self.messages.append({'role':'tool','tool_call_id':call['id'],'content':str(error)})
             raise
-        self.messages.append({'role':'tool','tool_call_id':call['id'],'content':
-                              'Пошаговый MCP подтвердил геометрию плиты, обоих отверстий и кармана.'})
+        if not structured:
+            self.messages.append({'role':'tool','tool_call_id':call['id'],'content':
+                                  'Пошаговый MCP подтвердил геометрию плиты, обоих отверстий и кармана.'})
         summary = 'Построил одно тело. Проверил размеры плиты, центры и диаметры обоих сквозных отверстий, дно и четыре стенки кармана.'
         if spec.save_path:
             summary += '\nМодель сохранена в «'+spec.save_path+'».'
@@ -1584,6 +1843,14 @@ class ApiAgent:
                 recovered = recover_native_write(invoke,request,cancelled,match_request=True)
                 if recovered:
                     status = 'succeeded'
+            packet=self.last_auto_sequence
+            if (recover and status in ('not_found','running','outcome_unknown') and packet
+                    and packet['operation_id']==identifier
+                    and any(tool['name']=='tflex_operation_reconcile' for tool in self.mcp.tools)):
+                recovered=self.recover_chat_auto_sequence(packet,cancelled)
+                if recovered:
+                    row=recovered['structuredContent']
+                    status=row['status']
             if status == 'not_found':
                 return status, f'В журнале текущего T-FLEX нет записи для операции {identifier}.'
             if status == 'succeeded':
@@ -1662,6 +1929,19 @@ class ApiAgent:
             self.emit(event('message_completed',item_id=item_id,text=summary))
             return item_id,summary
         original_prompt = plate_prompt if plate_prompt is not None else prompt
+        if (require_execution and not attachments and not images and not status_requested
+                and not getattr(self.mcp,'construction_passports',None)
+                and getattr(self.mcp,'passport_only',False) is not True
+                and getattr(self.mcp,'save_only',False) is not True):
+            axial = self.try_axial_stations(original_prompt, cancelled)
+            if axial:
+                return axial
+        if (self.settings.get('mcp_mode')==AUTO_CAD_MODE and not attachments and not images and
+                getattr(self.mcp,'passport_only',False) is not True and
+                getattr(self.mcp,'save_only',False) is not True):
+            rectangular_bore=self.try_rectangular_bore_packet(original_prompt,cancelled)
+            if rectangular_bore:
+                return rectangular_bore
         axial_sheet = requested_axial_bushing(original_prompt) if self.compact_tools and not attachments else None
         if (axial_sheet and self.settings.get('mcp_mode')=='MCP'
                 and AXIAL_SHEET_TOOLS <= {tool['name'] for tool in self.mcp.tools}):
@@ -1917,6 +2197,17 @@ class ApiAgent:
             if spec:
                 return self.run_plate(spec,parts,cancelled)
             required = {'tflex_run','tflex_get_context','tflex_list_documents','tflex_verify_model_features'}
+            compound = parse_compound_plate(original_prompt)
+            if (compound and isinstance(target,dict) and target.get('has_model') is not True
+                    and required <= {tool['name'] for tool in self.mcp.tools}):
+                invoke = self.build_invoker(cancelled,'compound_plate')
+                execute_compound_plate(compound,lambda:self.mcp.document,invoke)
+                summary = ('Построил одно тело плиты. T-FLEX подтвердил габариты и каждый вырез. '
+                           f'Сквозных круглых отверстий: {len(compound.bores)}. Прямоугольных выемок: {len(compound.cuts)}.')
+                item_id = 'native-'+str(uuid4())
+                self.messages.append({'role':'assistant','content':summary})
+                self.emit(event('message_completed',item_id=item_id,text=summary))
+                return item_id,summary
             if getattr(self.mcp,'document',None) and required <= {tool['name'] for tool in self.mcp.tools}:
                 routes = (
                     ('open_housing', parse_housing, build_housing,
@@ -1946,10 +2237,18 @@ class ApiAgent:
         elif (self.compact_tools and not attachments and PLAN_TASK.search(prompt) and not DRAWING_TASK.search(prompt)):
             task_system = {'role':'system','content':PLAN_SYSTEM}
         plan_build_requested = bool(task_system and task_system['content']==PLAN_SYSTEM and PLAN_BUILD.search(prompt))
+        prior_packet = None
         plan_executed = False
         asked_to_finish_plan = False
+        plan_correction_required = False
+        plan_correction_detail = ''
+        confirmed_repair_samples = 0
+        repair_pin = None
+        tried_plan_correction = False
         base_tools = {tool['name']:tool for tool in selected}
-        cad_writes = {'tflex_run','tflex_codemode_execute','tflex_codemode_drawing',CHECKED_PLAN_TOOL}
+        packet_requested = (self.compact_tools and AUTO_SEQUENCE in base_tools and not task_system and
+                            not attachments and AUTO_SEQUENCE_REQUEST.search(prompt) is not None)
+        cad_writes = {'tflex_run','tflex_codemode_execute','tflex_codemode_drawing',AUTO_SEQUENCE,CHECKED_PLAN_TOOL}
         needs_build_receipt = (require_execution and not passport_only
                                and getattr(self.mcp,'save_only',False) is not True)
         build_observed = False
@@ -1959,6 +2258,7 @@ class ApiAgent:
         check_passports = (isinstance(passports,dict) and bool(passports) and not passport_only
                            and getattr(self.mcp,'save_only',False) is not True)
         verification_only = False
+        construction_attempts = set()
         discovered = {}
         checked_plans = {}
         focus_on_discovered = False
@@ -2036,6 +2336,7 @@ class ApiAgent:
             focus_on_discovered = bool(discovered)
         retried_unknown_tool = False
         invalid_arguments = 0
+        invalid_passport_parameter_maps=set()
         retried_text_tool = False
         passport_repair_pending = False
         task_metrics=getattr(self.mcp,'task_metrics',None)
@@ -2056,6 +2357,11 @@ class ApiAgent:
             base = ({name:tool for name, tool in base_tools.items() if name in DISCOVERY_FOLLOWUP_TOOLS}
                     if focus_on_discovered else base_tools)
             offered = {**base, **discovered} if focus_on_discovered else base
+            if packet_requested and not fallback_stepwise:
+                offered = {name:tool for name,tool in base_tools.items() if name in AUTO_SEQUENCE_TOOLS
+                           and (build_observed or name!='tflex_verify_model_features')
+                           and (not needs_build_receipt or build_observed or name!='tflex_measure')}
+                history = [{'role':'system','content':AUTO_SEQUENCE_SYSTEM}, *history[1:]]
             if checked_plans:
                 offered = {**offered,CHECKED_PLAN_TOOL:CHECKED_PLAN_DEFINITION}
             if verification_only:
@@ -2155,7 +2461,87 @@ class ApiAgent:
                 raise ValueError('API вернул вызов без идентификатора. Вызовы из этого ответа не выполнены.')
             if len(set(call_ids)) != len(call_ids):
                 raise ValueError('API вернул повторяющиеся идентификаторы. Вызовы из этого ответа не выполнены.')
+            can_report_repair = (confirmed_repair_samples and repair_pin is not None and not check_passports
+                                 and repair_pin==confirmed_document({'document':getattr(self.mcp,'document',None)}))
+            if (can_report_repair and calls
+                    and all(call.get('function',{}).get('name') not in offered for call in calls)):
+                return self.finish_material_repair(item_id,confirmed_repair_samples)
             self.messages.append(message)
+            content = message.get('content') or ''
+            if (not calls and (needs_build_receipt or plan_build_requested) and not verification_only
+                    and not (build_declined or clarification(content) or asks_for_document(content))):
+                current = confirmed_document({'document':getattr(self.mcp,'document',None)})
+                ready = [(plan_id, plan) for plan_id, plan in checked_plans.items()
+                         if 'result' not in plan and current is not None
+                         and (plan['first_call'].get('document_id'),
+                              plan['first_call'].get('expected_revision')) == current]
+                if len(ready) == 1:
+                    plan_id, plan = ready[0]
+                    self.emit(event('message_superseded',item_id=item_id))
+                    self.messages.pop()
+                    result = self.execute_checked_plan(plan_id,plan,cancelled)
+                    if result['status'] == 'outcome_unknown':
+                        raise BuildStepOutcomeUnknown(result['error']['message'])
+                    if result['status']=='partial' and not tried_plan_correction and not cancelled.is_set():
+                        corrected = self.try_material_plan_repair(original_prompt,result,cancelled)
+                        if corrected is not None:
+                            tried_plan_correction = True
+                            result = corrected
+                            if (result['status']=='succeeded' and result.get('verification_pending') is False
+                                    and result.get('completed')):
+                                confirmed_repair_samples = sum(len(row.get('material_samples',[]))
+                                                               for row in result['completed'])
+                                ref = result['completed'][-1].get('created_ref')
+                                repair_pin = confirmed_document({'document':ref})
+                            if result['status']=='outcome_unknown':
+                                raise BuildStepOutcomeUnknown(result['error']['message'])
+                    if result['status'] != 'succeeded':
+                        detail = result['error']['message']
+                        if (result['status']=='partial' and 'BUILD_PLAN_CHECK_FAILED:' in detail
+                                and not tried_plan_correction and not cancelled.is_set()):
+                            tried_plan_correction = plan_correction_required = True
+                            plan_correction_detail = detail
+                            confirmed_context = None
+                            recovery_hint = ''
+                            if 'tflex_get_context' in base_tools:
+                                inspect = self.build_invoker(cancelled,'checked_plan_repair')
+                                snapshot = inspect('tflex_get_context',{})
+                                confirmed_context = confirmed_document(snapshot)
+                                if not confirmed_context or confirmed_context[0]!=current[0]:
+                                    raise RuntimeError('Перед исправлением изменился целевой документ.')
+                                targets = [row['ref'] for row in snapshot.get('operations',[])
+                                           if row.get('top_level') and current_operation_ref(row.get('ref'),confirmed_context)]
+                                remaining = plan.get('step_ids',[])[result.get('applied_steps',0):]
+                                recovery_hint = (' Актуальные ссылки итоговых тел: '+json.dumps(targets,ensure_ascii=False)
+                                                 +'. Операции оставшейся части плана: '+json.dumps(remaining)+'.')
+                                if remaining and 'tflex_describe_operation' in base_tools and run_tool:
+                                    try:
+                                        description = inspect('tflex_describe_operation',{'id':remaining[0]})
+                                    except RuntimeError:
+                                        if cancelled.is_set():
+                                            raise
+                                        description = {}
+                                    for tool in described_operation_tools('tflex_describe_operation',
+                                            {'structuredContent':description},run_tool):
+                                        discovered[tool['name']] = tool
+                                        recovery_hint += ' Для подходящего шага вызови '+tool['name']+' через tool_calls.'
+                                        focus_on_discovered = True
+                            self.messages.append({'role':'user','content':(
+                                'MCP подтвердил запись, но проверка геометрии обнаружила расхождение. '
+                                'Исправь причину и выполни оставшиеся действия исходной задачи. '
+                                'Опирайся на актуальное состояние CAD и не повторяй подтверждённые операции. '
+                                'Следующее действие передай настоящим вызовом инструмента. Квитанция MCP: '
+                                +json.dumps(result,ensure_ascii=False)+recovery_hint)})
+                            continue
+                        raise RuntimeError(detail)
+                    plan_correction_required = False
+                    plan_executed = build_observed = True
+                    confirmed_context = None
+                    self.messages.append({'role':'user','content':(
+                        'Чат выполнил проверенный план через MCP. Не повторяй выполненные шаги. '
+                        'Проверь оставшиеся признаки исходной задачи по свежему контексту. Квитанция MCP: '
+                        +json.dumps(result,ensure_ascii=False))})
+                    continue
             if (not calls and codemode and needs_build_receipt and not build_observed
                     and not fallback_stepwise and codemode_reported_no_recipe(message.get('content') or '')
                     and not clarification(message.get('content') or '')):
@@ -2165,7 +2551,6 @@ class ApiAgent:
                 self.emit(event('recipe_selection',reason='no_matching_recipe'))
                 self.messages[-1] = {'role':'assistant','content':'Пакетный рецепт не выбран.'}
                 continue
-            content = message.get('content') or ''
             printed_passport = (not calls and passport_only and PASSPORT_SAVE in offered
                                 and has_printed_passport_draft(content)
                                 and not (clarification(content) or asks_for_document(content)))
@@ -2174,6 +2559,8 @@ class ApiAgent:
                         embedded=passport_only or (needs_build_receipt and not build_observed)))):
                 if not printed_passport:
                     self.messages.pop()
+                if retried_text_tool and can_report_repair:
+                    return self.finish_material_repair(item_id,confirmed_repair_samples)
                 self.emit(event('message_superseded',item_id=item_id))
                 if retried_text_tool:
                     if focused_bore_request:
@@ -2196,22 +2583,26 @@ class ApiAgent:
                           'Текстовая команда не выполнила операцию. Вызови нужную функцию через tool_calls из списка tools.')
                 self.messages.append({'role':'user','content':repair})
                 continue
-            if (not calls and plan_build_requested and not plan_executed
+            if (not calls and plan_build_requested and (not plan_executed or plan_correction_required)
                     and not (clarification(content) or asks_for_document(content))):
                 self.emit(event('message_superseded',item_id=item_id))
                 if asked_to_finish_plan:
+                    if plan_correction_required:
+                        raise RuntimeError('Исправление осталось невыполненным. '+plan_correction_detail)
                     raise RuntimeError('Запрошенный план не выполнен. Проверьте в подробностях последний подтверждённый шаг CAD.')
                 asked_to_finish_plan = True
                 self.messages.append({'role':'user','content':(
                     'Мост ещё не подтвердил завершение плана. Используй доступные tool_calls. '
                     'Проверь фактическую ревизию и выполненные шаги. Не повторяй уже выполненные операции.')})
                 continue
-            if (not calls and needs_build_receipt and (not build_observed or build_declined)
+            if (not calls and needs_build_receipt and (not build_observed or build_declined or plan_correction_required)
                     and not (clarification(content) or asks_for_document(content))):
                 self.emit(event('message_superseded',item_id=item_id))
                 if build_declined:
                     raise RuntimeError('Пользователь отменил построение. Проверьте текущую деталь перед продолжением.')
                 if asked_to_execute:
+                    if plan_correction_required:
+                        raise RuntimeError('Исправление осталось невыполненным. '+plan_correction_detail)
                     raise RuntimeError('MCP не подтвердил построение. Проверьте текущий документ и последний вызов в подробностях.')
                 asked_to_execute = True
                 self.messages.append({'role':'user','content':(
@@ -2224,7 +2615,18 @@ class ApiAgent:
                 if missing:
                     self.emit(event('message_superseded',item_id=item_id))
                     detail = ', '.join(missing)
-                    if verification_only or 'tflex_verify_model_features' not in base_tools:
+                    recovery = (passport_build_continuation(self.mcp, missing, construction_attempts)
+                                if not verification_only and 'tflex_run' in base_tools else None)
+                    if recovery:
+                        if codemode:
+                            fallback_stepwise = True
+                            if isinstance(task_metrics, dict):
+                                task_metrics.setdefault('codemode_fallback', 'incomplete_passport_build')
+                        focus_on_discovered = False
+                        self.emit(event('passport_build_continuation', text='Продолжаю построение в текущей детали.'))
+                        self.messages.append({'role':'user','content':recovery})
+                        continue
+                    if construction_attempts or verification_only or 'tflex_verify_model_features' not in base_tools:
                         raise RuntimeError('Полнота модели не подтверждена. Нужно проверить: '+detail+
                                            '. Продолжите работу в текущем документе.')
                     verification_only = True
@@ -2356,6 +2758,11 @@ class ApiAgent:
                         args.update(binding)
                     if args.get('operation_id') in (None,''):
                         args['operation_id'] = str(uuid4())
+                if (name==AUTO_SEQUENCE and prior_packet and 'bindings_from' not in args and
+                        not args.get('resume_from') and
+                        (args.get('document_id'),args.get('expected_revision'))==prior_packet['document'] and
+                        prior_packet_needed(args.get('steps'),prior_packet['keys'])):
+                    args['bindings_from']=prior_packet['operation_id']
                 status_read = name in OPERATION_STATUS_TOOLS
                 if self.compact_tools and (is_cad_write or status_read) and 'operation_id' not in tool:
                     schema = base_tools[name]['inputSchema'] if name in pinned_writes else tool['inputSchema']
@@ -2374,14 +2781,29 @@ class ApiAgent:
                         mutation_blocked = True
                         continue
                 if passport_only and name==PASSPORT_SAVE:
-                    missing = [key for key in PASSPORT_UPDATE_FIELDS if key not in args]
+                    required = (('drawing_id','expected_revision') if {'axial_checkpoint','axial_review'} & args.keys()
+                                else PASSPORT_UPDATE_FIELDS)
+                    missing = [key for key in required if key not in args]
                     issue = ('Передай все обязательные поля сохранения: '+', '.join(missing)+'.' if missing
                              else operation_argument_issue(args,tool['inputSchema'],'Паспорт'))
                     if issue:
                         invalid_arguments += 1
+                        invalid_parameter_map=bool(re.fullmatch(
+                            r'Паспорт\.features\[\d+\]\.parameters должен быть объектом\.',issue))
                         detail = issue+' Исправь этот вызов записи. Не подставляй значения для непрочитанных размеров.'
+                        if invalid_parameter_map:
+                            detail+=(' В parameters передавай объект, ключ — имя размера. Пример формы для '
+                                     'непрочитанного диаметра: "required":["diameter"], '
+                                     '"parameters":{"diameter":{"status":"ambiguous","unit":"mm"}}. '
+                                     'Если для продолжения нужны сведения пользователя, задай вопрос с меткой [УТОЧНЕНИЕ].')
                         self.emit(event('model_tool_rejected',tool=name,error=detail))
                         self.messages.append({'role':'tool','tool_call_id':call['id'],'content':detail})
+                        if invalid_parameter_map:
+                            if issue in invalid_passport_parameter_maps:
+                                raise PassportProviderStalled(
+                                    'Модель повторила неверный формат карты параметров паспорта. '
+                                    'Последняя сохранённая редакция остаётся доступна.')
+                            invalid_passport_parameter_maps.add(issue)
                         continue
                 if single_primitive and is_cad_write and not build_observed:
                     operation, _, _, parameters = single_primitive
@@ -2426,6 +2848,8 @@ class ApiAgent:
                             pending_cad_error = result['error']['message']
                         plan_executed |= result['status']=='succeeded'
                         build_observed |= result['status']=='succeeded'
+                        if result['status']=='succeeded':
+                            plan_correction_required = False
                         confirmed_context = None
                     mutation_blocked |= result['status']!='succeeded'
                     self.messages.append({'role':'tool','tool_call_id':call['id'],
@@ -2510,6 +2934,7 @@ class ApiAgent:
                     reason=codemode_fallback_reason(name,args,structured) if codemode else None
                     if reason and not fallback_stepwise:
                         fallback_stepwise = True
+                        focus_on_discovered = False
                         self.emit(event('recipe_selection',reason=reason))
                         text=tool_payload({**result,'structuredContent':{
                             **structured,'next_action':MCP_FALLBACK_GUIDANCE}},compact=self.compact_tools,name=name,args=args)
@@ -2533,14 +2958,26 @@ class ApiAgent:
                                               separators=(',',':'))
                             if count>=4:
                                 exhausted_reads += 1
+                    if name==AUTO_SEQUENCE and ok and structured.get('id')=='auto:sequence':
+                        document=confirmed_document(structured.get('context') or {})
+                        if (document and document==confirmed_document({'document':getattr(self.mcp,'document',None)})
+                                and structured.get('operation_id')==args.get('operation_id')):
+                            prior_packet={'document':document,'operation_id':args['operation_id'],
+                                          'keys':{row['key'] for row in structured.get('results',[])
+                                                  if row.get('status')=='succeeded'}}
                     build_observed |= build_write and ok and structured.get('status')=='succeeded'
                     if (name=='tflex_check_build_plan' and self.compact_tools and ok
                             and 'tflex_next_build_step' in base_tools and run_tool):
                         plan_id, first_call, steps = (structured.get(key) for key in ('plan_id','first_call','steps'))
-                        if isinstance(plan_id,str) and isinstance(first_call,dict) and isinstance(steps,list) and 1<=len(steps)<=20:
-                            checked_plans.setdefault(plan_id,{'first_call':first_call,'step_count':len(steps)})
+                        max_steps = 32 if {'axial_stations_mm','lobed_flange'} & args.keys() else 20
+                        if isinstance(plan_id,str) and isinstance(first_call,dict) and isinstance(steps,list) and 1<=len(steps)<=max_steps:
+                            definition = {'first_call':first_call,'step_count':len(steps)}
+                            if all(isinstance(step,dict) and isinstance(step.get('id'),str) for step in steps):
+                                definition['step_ids'] = [step['id'] for step in steps]
+                            checked_plans.setdefault(plan_id,definition)
                     if name=='tflex_next_build_step' and ok and structured.get('execution_finished') is True:
                         plan_executed = True
+                        plan_correction_required = False
                     if name=='tflex_get_context':
                         confirmed_context = confirmed_document(structured) if ok else None
                         native_mass_properties = structured.get('native_mass_properties') if ok else None

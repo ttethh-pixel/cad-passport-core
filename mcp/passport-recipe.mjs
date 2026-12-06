@@ -1,4 +1,6 @@
 import {bracketCandidate} from './bracket-passport.mjs';
+import {axialPassportSection} from './axial-section-plan.mjs';
+import {lobedFlangePassport} from './lobed-flange-plan.mjs';
 import {mm,near,observed,exactKeys} from './passport-geometry.mjs';
 import {loadWorkflow} from './workflows.mjs';
 import {passportRecipes,projectBracketSteps} from './passport-recipe-definitions.mjs';
@@ -150,6 +152,13 @@ export async function matchPassportRecipe(record, root, environment, {stepwiseOn
   const stepwise=planRectangularPlate(features,allowAssumptions);
   if(stepwise)return {status:'succeeded',match:null,reason:'typed_plate_operations',
     stepwise:{...stepwise,drawing_id,revision}};
+  const axial=axialPassportSection(features,allowAssumptions);
+  if(axial){
+    const flange=lobedFlangePassport(features,axial.stations_mm,allowAssumptions);
+    return {status:'succeeded',match:null,reason:'typed_axial_section_operations',
+      stepwise:{kind:'axial_section',feature_id:axial.feature_id,stations_mm:axial.stations_mm,
+        partial:features.length>1,drawing_id,revision,...(flange&&{flange})}};
+  }
   const axialBushing=planAxialBushing(features,allowAssumptions);
   if(axialBushing)return {status:'succeeded',match:null,reason:'typed_axial_bushing_operations',
     stepwise:{...axialBushing,drawing_id,revision}};

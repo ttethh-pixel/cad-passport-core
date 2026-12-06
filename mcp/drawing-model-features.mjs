@@ -102,6 +102,45 @@ export function chooseBoreSection(plan,features){
   return [middle[0],y,middle[2]];
 }
 
+export function inspectTopRectangularCuts(faces,min,max){
+  if(!min||!max)return [];
+  const planes=(faces??[]).filter(face=>face.bounds_valid&&face.surface_type==='PlaneSurface'&&
+    Array.isArray(face.min_mm)&&Array.isArray(face.max_mm)&&face.planar_void_side);
+  const walls=planes.filter(face=>face.planar_void_axis===0&&equal(face.max_mm[2],max[2]));
+  return walls.filter(face=>face.planar_void_side===1).flatMap(left=>{
+    if(walls.filter(face=>face.planar_void_side===1&&near(face.min_mm,left.min_mm)&&
+      near(face.max_mm,left.max_mm)).length!==1)return [];
+    const rights=walls.filter(face=>face.planar_void_side===-1&&face.min_mm[0]>left.min_mm[0]+.001&&
+      [1,2].every(i=>equal(face.min_mm[i],left.min_mm[i])&&equal(face.max_mm[i],left.max_mm[i])));
+    const matches=rights.flatMap(right=>{
+      const low=left.min_mm;
+      const high=right.max_mm;
+      if([0,1].some(i=>low[i]<=min[i]+.001||high[i]>=max[i]-.001||high[i]-low[i]<=.001)||
+         low[2]<min[2]-.001||max[2]-low[2]<=.001)return [];
+      const sameSpan=(face,axes)=>axes.every(i=>equal(face.min_mm[i],low[i])&&equal(face.max_mm[i],high[i]));
+      const ends=[0,1].map(side=>planes.filter(face=>face.planar_void_axis===1&&face.planar_void_side===1-2*side&&
+        equal(face.min_mm[1],(side===0?low:high)[1])&&sameSpan(face,[0,2])));
+      if(ends.some(rows=>rows.length!==1))return [];
+      const through=equal(low[2],min[2]);
+      if(!through&&planes.filter(face=>face.planar_void_axis===2&&face.planar_void_side===1&&
+           equal(face.min_mm[2],low[2])&&sameSpan(face,[0,1])).length!==1)return [];
+      return [{kind:through?'rectangular_window':'rectangular_pocket',min_mm:[...low],max_mm:[...high]}];
+    });
+    return matches.length===1?matches:[];
+  });
+}
+
+export function chooseTopRectangularSection(plan,cuts){
+  if(!cuts.length)return null;
+  const middle=plan.min.map((value,i)=>(value+plan.max[i])/2);
+  const limits=[...new Set(cuts.flatMap(cut=>[cut.min_mm[1],cut.max_mm[1]]))].sort((a,b)=>a-b);
+  const score=y=>cuts.filter(cut=>cut.min_mm[1]+.001<y&&y<cut.max_mm[1]-.001)
+    .reduce((sum,cut)=>sum+(cut.kind==='rectangular_pocket'?2:1),0);
+  const candidates=limits.slice(1).map((max,i)=>(max+limits[i])/2);
+  const best=candidates.reduce((best,y)=>score(y)>score(best)?y:best,middle[1]);
+  return equal(best,middle[1])?null:[middle[0],best,middle[2]];
+}
+
 export function inspectRectangularChannels(faces,min,max){
   if(!min||!max)return [];
   const walls=(faces??[]).filter(face=>face.bounds_valid&&[0,1,2].includes(face.planar_void_axis)&&
