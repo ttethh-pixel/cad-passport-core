@@ -347,12 +347,12 @@ def reconstruct_rectangular_stock(stock, document, invoke, *, source_type="STEP"
             or not math.isclose(measured.get('volume_mm3') or 0,math.prod(stock['size_mm']),rel_tol=1e-6,abs_tol=1e-6)):
         raise RuntimeError('Габариты, грани или объём новой детали расходятся с паспортом '+source_type+'.')
     if stock.get('bores'):
-        return build_stock_bores(stock,document,invoke)
+        return build_stock_bores(stock,document,invoke,source_type=source_type)
     return measured
 
 
 
-def build_stock_bores(stock,document,invoke):
+def build_stock_bores(stock,document,invoke,*,source_type="STEP",rectangular=True):
     pinned = document()['document_id']
 
     def run(operation,args):
@@ -371,20 +371,23 @@ def build_stock_bores(stock,document,invoke):
     def top():
         return [row['ref'] for row in operations() if row.get('top_level') is True]
 
-    checks = [{'kind':'bounds','expected':{'min_mm':stock['min_mm'],'max_mm':stock['max_mm']}},
-              *_plane_checks(stock['min_mm'],stock['max_mm'])]
+    checks = [{'kind':'bounds','expected':{'min_mm':stock['min_mm'],'max_mm':stock['max_mm']}}]
+    if rectangular:
+        checks.extend(_plane_checks(stock['min_mm'],stock['max_mm']))
     features = [{'feature_id':'stock','checks':checks}]
     for i,hole in enumerate(stock['bores'],1):
         history = operations()
         body, = (row['ref'] for row in history if row.get('top_level') is True)
-        root, = (row['ref'] for row in history if row.get('stock_parameters'))
         bottom,upper = hole['span']
         z0 = bottom-1 if hole['open_below'] else bottom
         z1 = upper+1 if hole['open_above'] else upper
-        tool = run('create_cylinder',{'axis':'Z','diameter_mm':hole['diameter'],'height_mm':z1-z0,
-                                     'center_mm':[*hole['center'],(z0+z1)/2],'name':f'Резец отверстия {i}',
-                                     'stock_ref':root,'stock_opening':'through' if hole['open_below'] and hole['open_above']
-                                     else 'top' if hole['open_above'] else 'bottom'})['created_ref']
+        cutter={'axis':'Z','diameter_mm':hole['diameter'],'height_mm':z1-z0,
+                'center_mm':[*hole['center'],(z0+z1)/2],'name':f'Резец отверстия {i}'}
+        if rectangular:
+            root, = (row['ref'] for row in history if row.get('stock_parameters'))
+            opening='through' if hole['open_below'] and hole['open_above'] else 'top' if hole['open_above'] else 'bottom'
+            cutter.update(stock_ref=root,stock_opening=opening)
+        tool=run('create_cylinder',cutter)['created_ref']
         fresh = {ref['id']:ref for ref in top()}
         if set(fresh)!={body['id'],tool['id']}:
             raise RuntimeError('Нативные ссылки заготовки и резца изменились.')
@@ -396,13 +399,13 @@ def build_stock_bores(stock,document,invoke):
         }}]}
         features.append(feature)
     proof = invoke('tflex_verify_model_features',{'document_id':pinned,'expected_revision':document()['revision'],
-        'required_features':[{'feature_id':feature['feature_id'],'source':'Подтверждённый контур STEP'}
+        'required_features':[{'feature_id':feature['feature_id'],'source':f'Подтверждённый контур {source_type}'}
                              for feature in features],'features':features})
     measured = invoke('tflex_measure',{})['measurement']
     if (proof.get('all_checks_passed') is not True or measured.get('body_count')!=1
             or measured.get('valid') is not True
             or not math.isclose(measured.get('volume_mm3') or 0,stock['volume_mm3'],rel_tol=1e-6,abs_tol=.001)):
-        raise RuntimeError('T-FLEX не подтвердил все отверстия восстановленной детали STEP.')
+        raise RuntimeError(f'T-FLEX не подтвердил все отверстия восстановленной детали {source_type}.')
     return measured
 
 

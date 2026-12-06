@@ -677,31 +677,41 @@ function steppedOutside(top,view,plan){
   return {width,diameter,center,radius};
 }
 
-function blindBoreTraces(view,plan){
+function blindBoreTraces(view,plan,primary=false){
   if(!plan.min||!plan.max)return [];
   const center=plan.min.map((value,i)=>(value+plan.max[i])/2);
-  const sectionY=plan.creation?.additional_section?.through_model_point_mm?.[1]??center[1];
+  const localAxis=primary?1:0;
+  const vertical=1-localAxis;
+  const cut=primary?plan.creation?.primary_section_point_mm:plan.creation?.additional_section?.through_model_point_mm;
+  const cutCoordinate=(cut??center)[vertical];
+  const inView=(position,elevation)=>primary?[elevation,position]:[position,elevation];
+  const toElevation=z=>(primary?-1:1)*(z-center[2]);
   const traces=[];
   for(const bore of plan.modelFeatures?.bores??[]){
     const [stage]=bore.stages??[];
     if(bore.kind!=='blind_at_sampled_end'||bore.stages?.length!==1||
        stage.void_below!==false||stage.void_above!==true)continue;
-    const x=center[0]-bore.center_mm[0],radius=stage.diameter_mm/2;
-    const offset=sectionY-bore.center_mm[1];
+    const position=center[localAxis]-bore.center_mm[localAxis];
+    const radius=stage.diameter_mm/2;
+    const offset=cutCoordinate-bore.center_mm[vertical];
     if(Math.abs(offset)>=radius-.001)continue;
-    // A section away from the axis shows a chord, while the plan view carries the true diameter.
+    // The longitudinal coordinate is mirrored on both sections. The elevation
+    // increases to the left on the primary section and up on the second cut.
     const halfChord=Math.sqrt(radius*radius-offset*offset);
-    const [low,high]=stage.z_mm.map(z=>z-center[2]);
-    const floor=uniqueLine(view,[x,low],2*halfChord,0);
-    const wall=side=>distinct(view.lines,line=>line.axis===1&&line.outlineId&&
-      close(line.mid[0],x+side*halfChord)&&close(range(line,1)[0],low)&&range(line,1)[1]<=high+0.001);
+    const [floorLevel,mouth]=stage.z_mm.map(toElevation);
+    const floor=uniqueLine(view,inView(position,floorLevel),2*halfChord,localAxis);
+    const fromFloor=primary?1:0;
+    const wall=side=>distinct(view.lines,line=>line.axis===vertical&&line.outlineId&&
+      close(line.mid[localAxis],position+side*halfChord)&&close(range(line,vertical)[fromFloor],floorLevel)&&
+      (primary?range(line,vertical)[0]>=mouth-0.001:range(line,vertical)[1]<=mouth+0.001));
     const left=wall(-1),right=wall(1);
     if(!floor?.outlineId||!left||!right)continue;
-    const fullWalls=[left,right].filter(line=>close(range(line,1)[1],high));
+    const fullWalls=[left,right].filter(line=>close(range(line,vertical)[1-fromFloor],mouth));
     if(!fullWalls.length)continue;
     traces.push({view:view.name,kind:'blind_bore_section_trace',diameter_mm:stage.diameter_mm,
-      depth_mm:high-low,interval:[x-halfChord,x+halfChord],floor:low,mouth:high,
-      full_walls:fullWalls.length,outline_ids:[floor.outlineId,left.outlineId,right.outlineId],full:fullWalls[0]});
+      depth_mm:Math.abs(mouth-floorLevel),interval:[position-halfChord,position+halfChord],floor:floorLevel,mouth,
+      profile_axis:['x','y'][localAxis],full_walls:fullWalls.length,
+      outline_ids:[floor.outlineId,left.outlineId,right.outlineId],full:fullWalls[0]});
   }
   return traces;
 }
@@ -1091,16 +1101,18 @@ function genericAnnotations(top,primary,second,plan,baseView){
       candidate.missing==='roof_or_opening'&&at(candidate.floor_interval_mm,bore.floor_interval_mm)&&
       close(candidate.floor_level_mm,bore.floor_level_mm)&&close(candidate.wall_end_level_mm,bore.wall_end_level_mm)&&
       bore.outline_ids.every(id=>id&&candidate.outline_ids.includes(id))));
-  const blindTraces=blindBoreTraces(second,plan);
+  const blindTraces=[...blindBoreTraces(second,plan),...blindBoreTraces(primary,plan,true)];
   unresolvedContours=unresolvedContours.filter(candidate=>{
     const blind=distinct(blindTraces,trace=>candidate.view===trace.view&&(
       (candidate.missing==='opposite_wall'&&trace.full_walls===1&&candidate.outline_ids.length>=2)||
-      (candidate.missing==='roof_or_opening'&&trace.full_walls===2&&candidate.profile_axis==='x'&&
+      (candidate.missing==='roof_or_opening'&&trace.full_walls===2&&candidate.profile_axis===trace.profile_axis&&
        candidate.outline_ids.length===trace.outline_ids.length&&at(candidate.floor_interval_mm,trace.interval)&&
        close(candidate.floor_level_mm,trace.floor)&&close(candidate.wall_end_level_mm,trace.mouth))
     )&&candidate.outline_ids.every(id=>trace.outline_ids.includes(id)));
     if(blind){
-      addLine(second,blind.full,Math.sign(blind.full.end[1]-blind.full.start[1])*-15);
+      const view=blind.view===primary.name?primary:second;
+      const axis=blind.full.axis;
+      addLine(view,blind.full,Math.sign(blind.full.end[axis]-blind.full.start[axis])*-15);
       const {full,...trace}=blind;
       if(!contourFeatures.some(item=>item.kind===trace.kind&&item.outline_ids.join()===trace.outline_ids.join()))
         contourFeatures.push(trace);

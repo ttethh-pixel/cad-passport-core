@@ -103,10 +103,9 @@ def dwg_pending_bores(circles, assignments, thickness):
             (assignments[i][0]=='blind' and assignments[i][1]>=thickness-.001)]
 
 
-def dwg_stock(low, high, thickness, circles, intent):
+def dwg_bores(circles, thickness, intent):
     if circles and intent is None:
         raise ValueError('Для отверстий нужна подтверждённая глубина.')
-    dimensions = [high[0]-low[0],high[1]-low[1],thickness]
     bores = []
     for index,circle in enumerate(circles):
         diameter = circle['diameter']
@@ -118,7 +117,17 @@ def dwg_stock(low, high, thickness, circles, intent):
             raise ValueError('Глубина глухих отверстий должна быть меньше толщины детали.')
         bores.append({'center':[x,y],'diameter':diameter,'span':[floor,thickness],
                       'open_below':mode=='through','open_above':True})
-    removed = sum(math.pi*(item['diameter']/2)**2*(thickness-item['span'][0]) for item in bores)
+    return bores
+
+
+def dwg_removed_volume(bores):
+    return sum(math.pi*(item['diameter']/2)**2*(item['span'][1]-item['span'][0]) for item in bores)
+
+
+def dwg_stock(low, high, thickness, circles, intent):
+    dimensions = [high[0]-low[0],high[1]-low[1],thickness]
+    bores = dwg_bores(circles,thickness,intent)
+    removed = dwg_removed_volume(bores)
     return {'min_mm':[*low,0.0],'max_mm':[*high,thickness],'size_mm':dimensions,
             'volume_mm3':math.prod(dimensions)-removed,'bores':bores}
 

@@ -368,6 +368,28 @@ test('partial section walls of a measured blind bore are not an extra rectangula
   })),true);
 });
 
+test('measures a verified blind bore when the primary section carries its longitudinal trace',()=>{
+  const drawing=structuredClone(sheet);
+  drawing.views[1].contours=[
+    edge([-4,-30],[-4,30]),edge([4,-30],[4,30]),
+    edge([4,30],[-4,30]),edge([4,-30],[-4,-30]),
+    {...edge([0,-21],[0,-13]),outline_id:'bore-floor'},
+    {...edge([-4,-21],[0,-21]),outline_id:'bore-left'},
+    {...edge([-4,-13],[0,-13]),outline_id:'bore-right'},
+  ];
+  const model={valid:true,body_count:1,size_mm:[22,60,8],min_mm:[-11,-30,0],max_mm:[11,30,8]};
+  const stage={diameter_mm:8,z_mm:[4,8],depth_mm:4,void_below:false,void_above:true};
+  const bore={kind:'blind_at_sampled_end',center_mm:[0,17],stages:[stage]};
+  const plan={...prepareDrawingBatch(model),modelFeatures:{bores:[bore]}};
+  const verified=compileDrawingAnnotations(drawing,plan);
+  const trace=verified.contourFeatures.find(feature=>feature.kind==='blind_bore_section_trace');
+  assert.equal(trace?.depth_mm,4);
+  assert.equal(trace.view,'section-primary');
+  assert.ok(verified.steps.some(step=>step.args.view==='section-primary'&&step.args.section_linear?.length_mm===4));
+  const displaced=compileDrawingAnnotations(drawing,{...plan,modelFeatures:{bores:[{...bore,center_mm:[0,18]}]}});
+  assert.ok(displaced.unresolvedContours.some(item=>item.outline_ids.includes('bore-floor')));
+});
+
 test('classifies an exterior shoulder only with matching 3D and section supports',()=>{
   const drawing=structuredClone(sheet);
   drawing.views[2].contours=[

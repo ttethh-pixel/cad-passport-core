@@ -290,12 +290,13 @@ def dwg_axial_stock(source):
 def dwg_capsule_stock(source):
     """Recognize a two-line, two-semicircle profile at native DWG coordinates."""
     outlines=source.get('outlines') or []
-    if source.get('curved_vector_basis') is not True or len(outlines)!=4:
+    if source.get('curved_vector_basis') is not True or not 4<=len(outlines)<=20:
         return None
     arcs=[outline['arc'] for outline in outlines if outline.get('arc')]
     lines=[(outline['start'],outline['end']) for outline in outlines
            if _point(outline.get('start')) and _point(outline.get('end'))]
-    if len(arcs)!=2 or len(lines)!=2 or any(not all(_point(arc.get(key))
+    circular=[outline for outline in outlines if outline.get('geometry_type')=='Circle']
+    if len(arcs)!=2 or len(lines)!=2 or len(circular)+4!=len(outlines) or any(not all(_point(arc.get(key))
             for key in ('start','mid','end','center')) for arc in arcs):
         return None
     radius=arcs[0].get('radius')
@@ -322,13 +323,39 @@ def dwg_capsule_stock(source):
         if not all(sum(_same_line(line,guide) for line in lines)==1 for guide in zip(left,right)):
             continue
         length=spacing+2*radius
-        check_dwg_dimensions(source.get('dimensions') or [],(radius,2*radius,spacing,length))
+        center=on_sheet((start+end)/2,middle)
+        circles=_capsule_circles(circular,axis,start,end,middle,radius)
+        if circles is None:
+            raise ValueError('Круглый контур DWG выходит к краю детали или пересекается с другим отверстием. Проверьте исходный лист.')
+        expected={radius,2*radius,spacing,length,*(circle['diameter'] for circle in circles)}
+        for i in (0,1):
+            values=[point[i] for point in (center, *[circle['center'] for circle in circles])]
+            expected.update(abs(a-b) for a in values for b in values)
+        check_dwg_dimensions(source.get('dimensions') or [],expected)
         return {'geometry_family':'capsule_profile','axis':'XY'[axis],'radius_mm':radius,
-                'straight_length_mm':spacing,'source_center_mm':on_sheet((start+end)/2,middle),
+                'straight_length_mm':spacing,'source_center_mm':center,
                 'profile_area_mm2':spacing*2*radius+math.pi*radius**2,
-                'profile_size_mm':on_sheet(length,2*radius),
+                'profile_size_mm':on_sheet(length,2*radius),'circular_contours':circles,
                 'source_outline_ids':[outline['object_id'] for outline in outlines]}
     return None
+
+
+def _capsule_circles(outlines,axis,start,end,middle,radius):
+    circles=[]
+    for outline in outlines:
+        center=outline.get('center')
+        diameter=outline.get('diameter')
+        if (not _point(center) or type(diameter) not in (int,float) or not math.isfinite(diameter)
+                or diameter<=2*TOLERANCE):
+            return None
+        longitudinal=max(start,min(end,center[axis]))
+        clearance=math.hypot(center[axis]-longitudinal,center[1-axis]-middle)+diameter/2
+        if clearance>=radius-TOLERANCE or any(
+                math.dist(center,other['center'])<=(diameter+other['diameter'])/2+TOLERANCE
+                for other in circles):
+            return None
+        circles.append({'object_id':outline['object_id'],'center':center,'diameter':diameter})
+    return sorted(circles,key=lambda item:(item['center'][axis],item['center'][1-axis]))
 
 
 def rebuild_capsule_stock(stock, document, invoke):
@@ -365,7 +392,7 @@ def rebuild_capsule_stock(stock, document, invoke):
             operations[0].get('top_level') is not True or measured.get('bounds_valid') is not True or
             measured.get('valid') is not True or measured.get('body_count')!=1 or
             math.dist(measured['size_mm'],stock['size_mm'])>TOLERANCE or
-            not math.isclose(measured.get('volume_mm3') or 0,stock['volume_mm3'],rel_tol=1e-6) or
+            not math.isclose(measured.get('volume_mm3') or 0,stock['profile_area_mm2']*stock['size_mm'][2],rel_tol=1e-6) or
             len(cylinders)!=2 or len(centers)!=2 or math.dist(sorted(centers),[-half,half])>TOLERANCE):
         raise RuntimeError('Тело DWG не прошло сверку размеров, объёма или цилиндрических торцов.')
     return measured

@@ -36,9 +36,9 @@ from step_axial import (axial_dimension_request, circular_bore_request, rebuild_
                         resize_axial_stock, resize_circular_bores)
 from dwg_axial import (capsule_dimension_request, check_dwg_dimensions, dwg_axial_stock, dwg_capsule_stock,
                        rebuild_capsule_stock, resize_capsule_stock)
-from dwg_exchange import (cache_dwg, dwg_attachment, dwg_bore_assignments, dwg_pending_bores, dwg_stock,
+from dwg_exchange import (cache_dwg, dwg_attachment, dwg_bore_assignments, dwg_bores, dwg_pending_bores, dwg_removed_volume, dwg_stock,
                           dwg_thickness, is_dwg)
-from step_stock_edit import (cache_step, import_single_body, is_step, read_exchange_stock,
+from step_stock_edit import (build_stock_bores, cache_step, import_single_body, is_step, read_exchange_stock,
                              reconstruct_rectangular_stock, resize_stock, step_action, step_attachment,
                              stock_dimension_request)
 from passport_recipe import (PASSPORT_GUIDANCE, build_passport_stepwise, construction_passport_blockers,
@@ -2225,11 +2225,24 @@ class App(tk.Tk):
         if depth is None or self.cancelled.is_set():
             publish('task_completed',metrics=metrics,interrupted=True)
             return
+        bore_assignments=self.resolve_dwg_bores(task,circles,bore_assignments,depth,answers,publish)
+        if bore_assignments is None:
+            publish('task_completed',metrics=metrics,interrupted=True)
+            return
+        if document and not any(self.same_document_revision(item,document) for item in self.mcp.list_documents()):
+            raise RuntimeError('Версия исходного листа изменилась. Снова прочитайте DWG перед построением.')
+        stock=dwg_stock(low,high,depth,circles,bore_assignments)
+        journal.record('dwg_reconstruction_parameters',source_document=document,source_sha256=digest,contour=rectangle,
+                       source_block_handling=source.get('block_handling'),
+                       thickness_source='aligned_profile' if not conflicts and view_depth is not None else 'user',
+                       orthographic_plate=views or None,axial_geometry_source='user' if circles else None,**stock)
+        self.finish_exchange_stock(stock,'DWG',action,metrics,publish,invoke,source_hash=digest)
+
+    def resolve_dwg_bores(self,task,circles,bore_assignments,depth,answers,publish):
         pending=dwg_pending_bores(circles,bore_assignments,depth)
         while pending:
             if self.cancelled.is_set():
-                publish('task_completed',metrics=metrics,interrupted=True)
-                return
+                return None
             item_id='dwg-bore-depth-'+str(uuid.uuid4())
             descriptions=', '.join(f'№{index+1} Ø{circles[index]["diameter"]:g} '
                                    f'({circles[index]["center"][0]:g}; {circles[index]["center"][1]:g})'
@@ -2241,20 +2254,12 @@ class App(tk.Tk):
             publish('clarification_requested',item_id=item_id)
             answer=self.wait_task_answer(task,answers,publish)
             if answer is None or re.fullmatch(r'\s*(?:отмена|отмени|стоп)[.!]?\s*',answer,re.I):
-                publish('task_completed',metrics=metrics,interrupted=True)
-                return
+                return None
             # An unworkable depth can be replaced by a shared follow-up.
             valid={index:choice for index,choice in bore_assignments.items() if index not in pending}
             bore_assignments=dwg_bore_assignments(answer,circles,valid)
             pending=dwg_pending_bores(circles,bore_assignments,depth)
-        if document and not any(self.same_document_revision(item,document) for item in self.mcp.list_documents()):
-            raise RuntimeError('Версия исходного листа изменилась. Снова прочитайте DWG перед построением.')
-        stock=dwg_stock(low,high,depth,circles,bore_assignments)
-        journal.record('dwg_reconstruction_parameters',source_document=document,source_sha256=digest,contour=rectangle,
-                       source_block_handling=source.get('block_handling'),
-                       thickness_source='aligned_profile' if not conflicts and view_depth is not None else 'user',
-                       orthographic_plate=views or None,axial_geometry_source='user' if circles else None,**stock)
-        self.finish_exchange_stock(stock,'DWG',action,metrics,publish,invoke,source_hash=digest)
+        return bore_assignments
 
     def run_dwg_capsule_task(self,task,stock,document,digest,journal,metrics,publish,answers):
         if not any(row['name']=='tflex_run' for row in self.mcp.tools):
@@ -2262,6 +2267,8 @@ class App(tk.Tk):
         action='drawing' if task.requests_drawing() else step_action(task.prompt)
         if action=='import':
             raise RuntimeError('Контур с полукруглыми торцами распознан. Напишите «Сделай модель» или «Сделай чертёж».')
+        circles=stock['circular_contours']
+        bore_assignments=dwg_bore_assignments(task.prompt,circles)
         depth=dwg_thickness(task.prompt)
         while depth is None and not self.cancelled.is_set():
             item_id='dwg-thickness-'+str(uuid.uuid4())
@@ -2270,15 +2277,25 @@ class App(tk.Tk):
                     text=f'На DWG контур {x:g} × {y:g} мм с двумя полукруглыми торцами. Какую толщину задать?')
             publish('clarification_requested',item_id=item_id)
             answer=self.wait_task_answer(task,answers,publish)
-            if answer is None:
+            if answer is None or re.fullmatch(r'\s*(?:отмена|отмени|стоп)[.!]?\s*',answer,re.I):
                 break
             depth=dwg_thickness(answer)
+            bore_assignments=dwg_bore_assignments(answer,circles,bore_assignments)
         if depth is None or self.cancelled.is_set():
+            publish('task_completed',metrics=metrics,interrupted=True)
+            return
+        bore_assignments=self.resolve_dwg_bores(task,circles,bore_assignments,depth,answers,publish)
+        if bore_assignments is None:
             publish('task_completed',metrics=metrics,interrupted=True)
             return
         if document and not any(self.same_document_revision(item,document) for item in self.mcp.list_documents()):
             raise RuntimeError('Версия исходного листа изменилась. Снова прочитайте DWG перед построением.')
-        stock={**stock,'size_mm':[*stock['profile_size_mm'],depth],'volume_mm3':stock['profile_area_mm2']*depth}
+        center=stock['source_center_mm']
+        local=[{**circle,'center':[a-b for a,b in zip(circle['center'],center)]} for circle in circles]
+        bores=dwg_bores(local,depth,bore_assignments)
+        dx,dy=stock['profile_size_mm']
+        stock={**stock,'size_mm':[dx,dy,depth],'min_mm':[-dx/2,-dy/2,0],'max_mm':[dx/2,dy/2,depth],
+               'bores':bores,'volume_mm3':stock['profile_area_mm2']*depth-dwg_removed_volume(bores)}
         self.mcp.task_metrics=metrics
         self.mcp.model_feature_reports={}
         invoke=ApiAgent(dict(self.settings),self.approve,self.log,mcp=self.mcp,emit=self.emit
@@ -2342,6 +2359,8 @@ class App(tk.Tk):
         capsule=stock.get('geometry_family')=='capsule_profile'
         if capsule:
             measured=rebuild_capsule_stock(stock,lambda:self.mcp.document,invoke)
+            if stock['bores']:
+                measured=build_stock_bores(stock,lambda:self.mcp.document,invoke,source_type=source_type,rectangular=False)
         else:
             rebuild=rebuild_axial_stock if axial else reconstruct_rectangular_stock
             measured=rebuild(stock,lambda:self.mcp.document,invoke,source_type=source_type)
@@ -2356,6 +2375,8 @@ class App(tk.Tk):
         name='заготовка'
         if capsule:
             detail='Прямые и дуги сохранены в родном профиле. Именованные параметры задают радиус и расстояние между торцами.'
+            if holes:
+                detail+=f' Отверстий восстановлено отдельными вычитаниями — {len(holes)}.'
         if axial:
             name='втулка'
             detail='Осевой профиль связан с именованными переменными радиусов и отметок Z.'

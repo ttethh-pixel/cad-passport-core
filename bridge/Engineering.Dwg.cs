@@ -367,7 +367,7 @@ namespace TflexCodexBridge {
       }
     }
 
-    static void DrawDwgCapsuleFixture(Document document,Page page,bool vertical,bool open) {
+    static void DrawDwgCapsuleFixture(Document document,Page page,bool vertical,bool open,bool circles,bool touching) {
       Func<double,double,Node> point=(x,y)=>new FreeNode(document,vertical?y+40:x+100,vertical?x+150:y+50){Page=page};
       var leftLow=point(-19,-11);
       var rightLow=point(19,-11);
@@ -377,6 +377,10 @@ namespace TflexCodexBridge {
       new ThreePointArcOutline(document,rightLow,point(30,0),rightHigh){Page=page}.CreateObject();
       new SegmentOutline(document,rightHigh,open?point(-18,11):leftHigh){Page=page}.CreateObject();
       new ThreePointArcOutline(document,leftHigh,point(-30,0),leftLow){Page=page}.CreateObject();
+      if(circles) {
+        new CircleOutline(document,point(-18,0),3){Page=page,Style=OutlineStyle.Thick}.CreateObject();
+        new CircleOutline(document,point(touching?26:17,0),4){Page=page,Style=OutlineStyle.Thick}.CreateObject();
+      }
     }
 
     Dictionary<string,object> ExportDwgFixture(Dictionary<string,object> args) {
@@ -390,7 +394,7 @@ namespace TflexCodexBridge {
       bool blocks=profile=="axial_nested_block"||rotated;
       bool axial=blocks||new[]{"axial_section","axial_mismatch","axial_vertical","axial_detailed","axial_hatch_mismatch"}.Contains(profile);
       bool dimensionFixture=profile=="dimension_match"||profile=="dimension_override";
-      bool capsule=profile=="capsule"||profile=="capsule_vertical"||profile=="capsule_open";
+      bool capsule=profile=="capsule"||profile=="capsule_vertical"||profile=="capsule_open"||profile=="capsule_touching";
       if(profile!=null&&!axial&&!dimensionFixture&&!capsule&&profile!="aligned"&&profile!="shifted")
         throw new ArgumentException("DWG_FIXTURE_PROFILE_INVALID");
       if(File.Exists(path)||Directory.Exists(path))throw new IOException("DWG_FIXTURE_OUTPUT_EXISTS");
@@ -413,7 +417,7 @@ namespace TflexCodexBridge {
         page.Scale=1;
         if(blocks)InsertDwgBlockFixture(scratch,page,nested,23,17,1,rotated?90:0);
         else if(axial)DrawDwgAxialFixture(scratch,page,profile);
-        else if(capsule)DrawDwgCapsuleFixture(scratch,page,profile=="capsule_vertical",profile=="capsule_open");
+        else if(capsule)DrawDwgCapsuleFixture(scratch,page,profile=="capsule_vertical",profile=="capsule_open",includeCircles,profile=="capsule_touching");
         else {
           var vertices=new[]{
             new FreeNode(scratch,10,20){Page=page},new FreeNode(scratch,50,20){Page=page},
@@ -464,7 +468,7 @@ namespace TflexCodexBridge {
           "expected_line_count",axial?(blocks||profile=="axial_detailed"||profile=="axial_hatch_mismatch"?17:16):capsule?2:profile==null||dimensionFixture?4:8,
           "expected_arc_count",capsule?2:0,
           "expected_circle_count",axial?4:includeCircles?2:0,
-          "expected_circular_contours",includeCircles&&!axial?
+          "expected_circular_contours",includeCircles&&!axial&&!capsule?
             new[]{D("center",new[]{20,30},"diameter",6),D("center",new[]{40,35},"diameter",8)}:
             new Dictionary<string,object>[0]);
       } finally {
