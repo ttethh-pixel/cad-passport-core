@@ -1,0 +1,202 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.IO;
+using TFlex.Model;
+using TFlex.Model.Model2D;
+using TFlex.Model.Model3D;
+using TFlex.Model.Model3D.Geometry;
+
+namespace TflexCodexBridge {
+  public sealed partial class Engineering {
+    static readonly string[] StockAxes={"X","Y","Z"};
+    static readonly string[] StockDimensions={"StockWidth","StockLength","StockThickness"};
+    const string StockHalfThickness="StockHalfThickness";
+    const string StockHalfThicknessExpression="StockThickness/2";
+
+    sealed class ParametricBlockChange {
+      public Block Block;
+      public Variable[] Variables;
+      public double[] Dimensions,Center;
+      public double Value;
+      public int Axis;
+      public Projection[] Views;
+      public Dictionary<string,string> ViewLayout,Bindings;
+      public Dictionary<string,object> Evidence;
+    }
+
+    static void RequireParametricBlock(bool condition,string reason) {
+      if(!condition)throw new InvalidOperationException("PARAMETRIC_BLOCK_"+reason);
+    }
+
+    static ParametricBlockChange PrepareParametricBlockCreation(Document document,Dictionary<string,object> args,
+      Dictionary<string,object> row) {
+      RequireParametricBlock(!Document3D.GetOperations(document).Any()&&!Document3D.GetProfiles(document).Any()&&
+        !Document3D.GetProjections(document).Any(),"EMPTY_MODEL_REQUIRED");
+      // TFlexAPI.xml: Document.FindVariable(String). Never overwrite an existing variable.
+      RequireParametricBlock(StockDimensions.Concat(new[]{StockHalfThickness})
+        .All(name=>document.FindVariable(name)==null),"VARIABLE_NAME_ALREADY_IN_USE");
+      var plan=new ParametricBlockChange {Dimensions=new[]{Positive(args,"x_mm"),Positive(args,"y_mm"),Positive(args,"z_mm")},
+        Center=Vec(args,"center_mm"),Views=new Projection[0],Axis=-1,Evidence=D("verified",false)};
+      row["parametric_block_evidence"]=plan.Evidence;
+      return plan;
+    }
+
+    void BuildParametricBlock(Document document,Dictionary<string,object> args,ParametricBlockChange plan) {
+      // TFlexAPI.xml: Variable(Document,String,Double/String), Parameter(Variable).
+      plan.Variables=StockDimensions.Select((name,index)=>new Variable(document,name,plan.Dimensions[index])).ToArray();
+      var halfThickness=new Variable(document,StockHalfThickness,StockHalfThicknessExpression);
+      // Resolve the new expression in the document before a 3D operation uses it.
+      RequireParametricBlock(document.ApplyChanges(false).ToString()=="OK"&&
+        PocketDepthNear(halfThickness.RealValue,plan.Dimensions[2]/2),"VARIABLE_REGENERATION_FAILED");
+      // TFlexAPI3D.xml: Block(Document), Block.Cube, Block.XSize/YSize/ZSize.
+      plan.Block=new Block(document) {Name=S(args,"name","Параметрическая заготовка"),Cube=false,Symmetry=true,
+        XSize=new Parameter(plan.Variables[0]),YSize=new Parameter(plan.Variables[1]),ZSize=new Parameter(halfThickness)};
+      Place(plan.Block,plan.Center,"Z");
+    }
+
+    static Variable[] ReadStockVariables(Document document,Block block) {
+      // TFlexAPI.xml: Parameter.Variable, Variable.IsConstant, Variable.Expression, Variable.RealValue.
+      RequireParametricBlock(block!=null&&block.TopLevel&&block.Symmetry&&!block.Cube,"NATIVE_BLOCK_REQUIRED");
+      var variables=StockDimensions.Select(name=>document.FindVariable(name)).ToArray();
+      RequireParametricBlock(variables.All(variable=>variable!=null&&variable.IsConstant&&
+        variable.RealValue>0&&!Double.IsInfinity(variable.RealValue)),"NAMED_DIMENSIONS_REQUIRED");
+      var halfThickness=document.FindVariable(StockHalfThickness);
+      RequireParametricBlock(halfThickness!=null&&String.Equals((halfThickness.Expression??"").Replace(" ",""),
+        StockHalfThicknessExpression,StringComparison.OrdinalIgnoreCase)&&
+        PocketDepthNear(halfThickness.RealValue,variables[2].RealValue/2),"THICKNESS_FORMULA_MISMATCH");
+      var bound=new[]{block.XSize.Variable,block.YSize.Variable,block.ZSize.Variable};
+      var expected=new[]{variables[0],variables[1],halfThickness};
+      RequireParametricBlock(bound.Zip(expected,(actual,value)=>actual!=null&&actual.ObjectId.Equals(value.ObjectId))
+        .All(matches=>matches),"NATIVE_SIZE_BINDINGS_MISSING");
+      return variables;
+    }
+
+    static Dictionary<string,object> StockParameterFacts(Variable[] variables) {
+      var facts=D();
+      for(int i=0;i<StockAxes.Length;i++)
+        facts[StockAxes[i]]=D("name",variables[i].Name,"id",variables[i].ObjectId.ToString(),"value_mm",variables[i].RealValue);
+      return facts;
+    }
+
+    static void AddStockParametersToContext(Block block,Dictionary<string,object> info) {
+      try {
+        var width=block.XSize.Variable;
+        if(width!=null&&String.Equals(width.Name,StockDimensions[0],StringComparison.OrdinalIgnoreCase))
+          info["stock_parameters"]=StockParameterFacts(ReadStockVariables(block.Document,block));
+      } catch(InvalidOperationException) {
+        // Retain the ordinary context entry if these named dimensions are no longer valid.
+      }
+    }
+
+    static object[] StockVariableState(Document document) {
+      return StockDimensions.Concat(new[]{StockHalfThickness}).Select(name=>document.FindVariable(name))
+        .Select(variable=>variable==null?null:D("id",variable.ObjectId.ToString(),"name",variable.Name,
+          "expression",variable.Expression,"value",variable.RealValue)).ToArray();
+    }
+
+    static bool HasOwnProjectionSource(Document document,Projection view) {
+      var source=view.SourcePage;
+      if(source==null||!Object.ReferenceEquals(source.Document,document))return false;
+      var link=view.FileLink;
+      if(link==null||link.IsEmpty)return true;
+      string path=SavedPath(document);
+      return !link.IsEmbedded&&path!=null&&Path.IsPathRooted(link.FullFilePath)&&
+        String.Equals(Path.GetFullPath(link.FullFilePath),path,StringComparison.OrdinalIgnoreCase);
+    }
+
+    ParametricBlockChange PrepareParametricBlockResize(Document document,Dictionary<string,object> args,
+      Dictionary<string,object> row) {
+      var reference=Obj(args,"target_ref");
+      RequireParametricBlock(reference!=null&&S(reference,"kind")=="operation","OPERATION_REFERENCE_REQUIRED");
+      var block=Resolve(reference) as Block;
+      var operations=Document3D.GetOperations(document).Where(operation=>operation!=null).ToArray();
+      RequireParametricBlock(block!=null&&operations.Length==1&&operations[0].ObjectId.Equals(block.ObjectId)&&
+        !Document3D.GetProfiles(document).Any(),"SOLE_NATIVE_BLOCK_REQUIRED");
+      var variables=ReadStockVariables(document,block);
+      int axis=Array.IndexOf(StockAxes,S(args,"axis"));
+      RequireParametricBlock(axis>=0,"AXIS_REQUIRED");
+      var dimensions=variables.Select(variable=>variable.RealValue).ToArray();
+      RequireParametricBlock(PocketDepthNear(dimensions[axis],Positive(args,"expected_mm")),"EXPECTED_DIMENSION_MISMATCH");
+      double value=Positive(args,"value_mm");
+      RequireParametricBlock(!PocketDepthNear(dimensions[axis],value),"DIMENSION_UNCHANGED");
+
+      var views=Document3D.GetProjections(document).Where(view=>view!=null).ToArray();
+      RequireParametricBlock(views.All(view=>view.Page!=null&&view.Page.PageType==PageType.Normal&&
+        HasOwnProjectionSource(document,view)&&new ProjectionOutlineArray(view).Length>0),"OWN_PROJECTIONS_REQUIRED");
+      var measurement=ReadParametricBlockGeometry(document,block);
+      RequireParametricBlock(Object.Equals(measurement["valid"],true)&&N(measurement,"body_count")==1,"HEALTHY_SINGLE_BODY_REQUIRED");
+      var bounds=((double[])measurement["min_mm"]).Concat((double[])measurement["max_mm"]).ToArray();
+      var plan=new ParametricBlockChange {Block=block,Variables=variables,Dimensions=dimensions,
+        Center=Enumerable.Range(0,3).Select(i=>(bounds[i]+bounds[i+3])/2).ToArray(),Axis=axis,Value=value,Views=views,
+        ViewLayout=views.ToDictionary(view=>view.ObjectId.ToString(),ProjectionLayoutKey),
+        Bindings=ProjectionBindings(document,views),Evidence=D("verified",false,"axis",StockAxes[axis])};
+      plan.Evidence["before"]=VerifyParametricBlock(document,plan,dimensions);
+      row["parametric_block_evidence"]=plan.Evidence;
+      return plan;
+    }
+
+    Dictionary<string,object> ReadParametricBlockGeometry(Document document,Block block) {
+      return MeasureSelected(document,block,Ref(block,"operation"),"parametric_block");
+    }
+
+    Dictionary<string,object> VerifyParametricBlock(Document document,ParametricBlockChange plan,double[] dimensions) {
+      var variables=ReadStockVariables(document,plan.Block);
+      RequireParametricBlock(variables.Zip(plan.Variables,(actual,original)=>actual.ObjectId.Equals(original.ObjectId))
+        .All(matches=>matches)&&PocketDepthSame(variables.Select(variable=>variable.RealValue).ToArray(),dimensions),
+        "NAMED_DIMENSIONS_MISMATCH");
+      var measurement=ReadParametricBlockGeometry(document,plan.Block);
+      if(!Object.Equals(measurement["valid"],true)||N(measurement,"body_count")!=1) {
+        plan.Evidence["failed_native_geometry"]=measurement;
+        plan.Evidence["failed_native_sizes_mm"]=new[]{plan.Block.XSize.Value,plan.Block.YSize.Value,plan.Block.ZSize.Value};
+        throw new InvalidOperationException("PARAMETRIC_BLOCK_HEALTHY_SINGLE_BODY_REQUIRED");
+      }
+      var bounds=((double[])measurement["min_mm"]).Concat((double[])measurement["max_mm"]).ToArray();
+      double volume=N(measurement,"volume_mm3");
+      var expectedBounds=plan.Center.Select((center,i)=>center-dimensions[i]/2)
+        .Concat(plan.Center.Select((center,i)=>center+dimensions[i]/2)).ToArray();
+      var faces=plan.Block.Geometry.Solid.Cast<ModelBody>().Single().Faces.Cast<ModelFace>().ToArray();
+      RequireParametricBlock(faces.Length==6&&faces.All(face=>face.Valid&&face.Surface is BasePlaneSurface),
+        "RECTANGULAR_FACES_REQUIRED");
+      var normals=faces.Select(face=>DirectionValues(((BasePlaneSurface)face.Surface).Plane.Normal)).ToArray();
+      RequireParametricBlock(Enumerable.Range(0,3).All(i=>normals.Count(normal=>Math.Abs(normal[i])>0.999999)==2)&&
+        PocketDepthSame(bounds,expectedBounds)&&PocketDepthNear(volume,dimensions[0]*dimensions[1]*dimensions[2]),
+        "GEOMETRY_MISMATCH");
+
+      if(plan.Views.Length>0) {
+        var live=Document3D.GetProjections(document).ToDictionary(view=>view.ObjectId.ToString(),view=>view);
+        RequireParametricBlock(live.Count==plan.Views.Length&&plan.ViewLayout.All(pair=>live.ContainsKey(pair.Key)&&
+          ProjectionLayoutKey(live[pair.Key])==pair.Value&&HasOwnProjectionSource(document,live[pair.Key])&&
+          new ProjectionOutlineArray(live[pair.Key]).Length>0),"PROJECTIONS_CHANGED");
+        var bindings=ProjectionBindings(document,live.Values);
+        RequireParametricBlock(bindings.Count==plan.Bindings.Count&&plan.Bindings.All(pair=>
+          bindings.ContainsKey(pair.Key)&&bindings[pair.Key]==pair.Value),"PROJECTION_BINDINGS_CHANGED");
+      }
+
+      return D("operation_id",plan.Block.ObjectId.ToString(),"dimensions_mm",dimensions,"center_mm",plan.Center,
+        "parameters",StockParameterFacts(variables),"bounds_mm",bounds,"volume_mm3",volume,
+        "projection_ids",plan.Views.Select(view=>view.ObjectId.ToString()).ToArray(),
+        "annotation_bindings",plan.Bindings==null?0:plan.Bindings.Count);
+    }
+
+    ModelObject ApplyParametricBlockChange(Document document,Dictionary<string,object> args,ParametricBlockChange plan) {
+      if(plan.Axis<0)BuildParametricBlock(document,args,plan);
+      else {
+        plan.Variables[plan.Axis].RealValue=plan.Value;
+        plan.Dimensions=(double[])plan.Dimensions.Clone();
+        plan.Dimensions[plan.Axis]=plan.Value;
+      }
+      // TFlexAPI.xml: ModelObject.MarkChanged and Document.ApplyChanges(Boolean).
+      // Recompute the primitive itself when a bound variable changes.
+      plan.Block.MarkChanged();
+      RequireParametricBlock(document.ApplyChanges(true).ToString()=="OK","MODEL_REGENERATION_FAILED");
+      if(plan.Views.Length>0) {
+        // TFlexAPI3D.xml: Projection.Regenerate(Boolean). Update only preflight-verified in-document views.
+        foreach(var view in plan.Views)view.Regenerate(true);
+        RequireParametricBlock(document.ApplyChanges(true).ToString()=="OK","PROJECTION_REGENERATION_FAILED");
+      }
+      VerifyParametricBlock(document,plan,plan.Dimensions);
+      return plan.Block;
+    }
+  }
+}

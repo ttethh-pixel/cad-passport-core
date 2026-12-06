@@ -24,7 +24,7 @@ function parseWorkflow(code,allowSelectors=false,maxSteps=allowSelectors?MAX_BUI
   for(const step of workflow.steps){
     if(!step||typeof step!=='object'||Array.isArray(step)||Object.keys(step).some(k=>!['key','id','args'].includes(k))||!step.args||typeof step.args!=='object'||Array.isArray(step.args))throw new Error('Invalid workflow step');
     identifier(step.key);if(keys.has(step.key))throw new Error('Duplicate workflow step key');
-    const operation=describeOperation(step.id);if(['create_document','open_document','close_test_document','activate_test_document'].includes(step.id))throw new Error('Workflow cannot create or switch documents');
+    const operation=describeOperation(step.id);if(['create_document','open_document','close_test_document','close_step_analysis','activate_test_document'].includes(step.id))throw new Error('Workflow cannot create or switch documents');
     if(allowSelectors&&(operation.result_kind==='document'||operation.status.startsWith('experimental')))throw Error('Operation unavailable for build plan: '+step.id);
     const scan=(value,depth=0)=>{
       if(depth>20)throw new Error('Workflow argument nesting exceeds limit');

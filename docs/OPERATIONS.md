@@ -1411,7 +1411,7 @@ Direction берётся из fixed plane.Geometry.Direction; угол в гра
 
 | Параметр | Тип / варианты | Обязателен в объекте | Значение |
 |---|---|---|---|
-| prototype | stock_3d_part | нет | Штатный прототип 3D-детали. В актуальном мосте этот прототип используется и без поля. Он берётся из каталога запущенного T-FLEX. |
+| prototype | stock_3d_part, empty_2d | нет | Штатная 3D-деталь по умолчанию. Укажите empty_2d для пустого документа 2D. |
 | expected | object | нет | Независимые ожидаемые метрики и абсолютные допуски. Объём/число solid-тел/size относятся к модели; length/area/min/max/origin — к явно измеренному результату. Пустой объект не подтверждает размеры. |
 
 ### Размещение и продолжение
@@ -1429,11 +1429,11 @@ Direction берётся из fixed plane.Geometry.Direction; угол в гра
 {}
 ```
 
-Явно указать штатный прототип 3D-детали на совместимом мосте.
+Создать пустой документ 2D.
 
 ```json
 {
-  "prototype": "stock_3d_part"
+  "prototype": "empty_2d"
 }
 ```
 
@@ -1492,6 +1492,32 @@ Direction берётся из fixed plane.Geometry.Direction; угол в гра
 - TFlex.Model.Document.ImportFromSTEP
 - TFlex.Model.ImportFromSTEP.ImportFormat
 - TFlex.Model.ImportFromSTEP.Import(String)
+
+## close_step_analysis — Закрыть рабочую копию STEP
+
+Закрыть сохранённую копию с единственной операцией импорта STEP, созданную текущим сеансом.
+
+Статус **implemented_unverified**. Тип результата **document**.
+
+### Параметры
+
+| Параметр | Тип / варианты | Обязателен в объекте | Значение |
+|---|---|---|---|
+| expected | object | нет | Независимые ожидаемые метрики и абсолютные допуски. Объём/число solid-тел/size относятся к модели; length/area/min/max/origin — к явно измеренному результату. Пустой объект не подтверждает размеры. |
+
+### Примеры аргументов
+
+```json
+{}
+```
+
+### Ограничения и ошибки
+
+- Требуется проверенный неизменившийся GRB текущего сеанса.
+
+### Источники API
+
+- TFlex.Model.Document.Close
 
 ## open_document — Открыть документ
 
@@ -2262,6 +2288,94 @@ Direction берётся из fixed plane.Geometry.Direction; угол в гра
 ### Источники API
 
 - TFlex.Model.Model3D.EdgeBlending.CommonAttrib
+
+## create_parametric_block — Восстановить параметрическую прямоугольную заготовку
+
+Создать нативный параллелепипед с именованными переменными размеров по обмеру прямоугольной заготовки.
+
+Статус **implemented_unverified**. Тип результата **solid**.
+
+### Параметры
+
+| Параметр | Тип / варианты | Обязателен в объекте | Значение |
+|---|---|---|---|
+| name | string | нет | Имя создаваемой операции/объекта в дереве CAD. Без значения строитель генерирует имя; это не путь файла и не стабильный идентификатор ссылки. |
+| x_mm | number | да | Полный размер по X для StockWidth, мм. |
+| y_mm | number | да | Полный размер по Y для StockLength, мм. |
+| z_mm | number | да | Полный размер по Z для StockThickness, мм. |
+| center_mm | array | нет | Координаты [X,Y,Z] в мм в глобальной системе координат. |
+| expected | object | нет | Независимые ожидаемые метрики и абсолютные допуски. Объём/число solid-тел/size относятся к модели; length/area/min/max/origin — к явно измеренному результату. Пустой объект не подтверждает размеры. |
+
+### Примеры аргументов
+
+```json
+{
+  "x_mm": 50,
+  "y_mm": 30,
+  "z_mm": 10,
+  "center_mm": [
+    25,
+    15,
+    5
+  ]
+}
+```
+
+### Ограничения и ошибки
+
+- Начинайте с пустой 3D-детали. Для реконструкции STEP сначала обмерьте подтверждённую прямоугольную геометрию в отдельном документе.
+
+### Источники API
+
+- TFlex.Model.Model3D.Block
+- TFlex.Model.Model3D.Block.XSize
+- TFlex.Model.Model3D.Block.YSize
+- TFlex.Model.Model3D.Block.ZSize
+- TFlex.Model.Model3D.Primitive.Symmetry
+- TFlex.Model.Variable
+- TFlex.Model.Parameter
+
+## resize_parametric_block — Изменить именованный размер заготовки
+
+Изменить одну переменную размеров существующего параметрического блока. Перестроить модель и её виды в том же документе.
+
+Статус **implemented_unverified**. Тип результата **solid**.
+
+### Параметры
+
+| Параметр | Тип / варианты | Обязателен в объекте | Значение |
+|---|---|---|---|
+| target_ref | object | да | Свежая ссылка на нативный параметрический блок, в том числе после открытия GRB. |
+| axis | X, Y, Z | да | Ось изменяемого полного размера в мировой системе координат. |
+| expected_mm | number | да | Текущий полный размер по выбранной оси, мм. |
+| value_mm | number | да | Новый полный размер по выбранной оси, мм. Центр блока сохраняется. |
+| expected | object | нет | Независимые ожидаемые метрики и абсолютные допуски. Объём/число solid-тел/size относятся к модели; length/area/min/max/origin — к явно измеренному результату. Пустой объект не подтверждает размеры. |
+
+### Примеры аргументов
+
+```json
+{
+  "target_ref": {
+    "document_id": "fixture",
+    "revision": 11,
+    "kind": "operation",
+    "id": 10
+  },
+  "axis": "X",
+  "expected_mm": 50,
+  "value_mm": 60
+}
+```
+
+### Ограничения и ошибки
+
+- В модели поддерживается один нативный прямоугольный блок без других 3D-операций или профилей. Виды этого документа должны ссылаться на его собственную модель.
+
+### Источники API
+
+- TFlex.Model.Variable.RealValue
+- TFlex.Model.Document.ApplyChanges(Boolean)
+- TFlex.Model.Model3D.Projection.Regenerate(Boolean)
 
 ## create_block — Создать блок или куб
 
@@ -3566,6 +3680,41 @@ Direction берётся из fixed plane.Geometry.Direction; угол в гра
 - TFlex.Model.Model2D.Object2D.Page
 - TFlex.Model.Model2D.Fragment.#ctor(TFlex.Model.FileLink)
 - TFlex.Model.Model2D.Object2D.CreateObject()
+
+## create_parametric_rectangle_sheet — Создать параметрический лист прямоугольника
+
+На новом листе построить замкнутый прямоугольник с двумя нативными переменными и привязанными линейными размерами.
+
+Статус **implemented_partially_verified**. Тип результата **document**.
+
+### Параметры
+
+| Параметр | Тип / варианты | Обязателен в объекте | Значение |
+|---|---|---|---|
+| page_name | string | да | Уникальное имя нового листа. |
+| width_mm | number | да | Ширина прямоугольника, мм. |
+| height_mm | number | да | Высота прямоугольника, мм. |
+
+### Примеры аргументов
+
+```json
+{
+  "page_name": "Прямоугольник",
+  "width_mm": 40,
+  "height_mm": 25
+}
+```
+
+### Ограничения и ошибки
+
+- Требуется активный несохранённый документ 2D, созданный в текущей сессии. Новый лист содержит одну 2D деталь.
+
+### Источники API
+
+- TFlex.Model.Page.#ctor(TFlex.Model.Document,TFlex.Model.PageType)
+- TFlex.Model.Variable
+- TFlex.Model.Model2D.SegmentOutline
+- TFlex.Model.Model2D.LinearDimension.SetSegment
 
 ## add_roughness_absolute — Поставить учебный знак шероховатости
 

@@ -53,6 +53,8 @@
     <Compile Include="AssistantGuide.cs" />
     <Compile Include="DrawingFrameTemplate.cs" />
     <Compile Include="Engineering.cs" />
+    <Compile Include="Engineering.Dwg.cs" />
+    <Compile Include="Engineering.RectangleSheet.cs" />
     <Compile Include="Engineering.Selection.cs" />
     <Compile Include="Engineering.DrawingViewMove.cs" />
     <Compile Include="Engineering.LinkedProjectionRefresh.cs" />
@@ -66,6 +68,7 @@
     <Compile Include="Engineering.LinearBoreArray.cs" />
     <Compile Include="Engineering.SideBlindBore.cs" />
     <Compile Include="Engineering.ParametricPlate.cs" />
+    <Compile Include="Engineering.ParametricBlock.cs" />
     <Compile Include="Engineering.SheetMetal.cs" />
     <Compile Include="Engineering.SheetDevelopment.cs" />
     <Compile Include="DrawingLayoutGeometry.cs" />

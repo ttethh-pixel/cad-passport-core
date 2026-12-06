@@ -7,10 +7,40 @@ import {enrichParameterGuidance} from './parameter-guidance.mjs';
 import {core3dDefinitions} from './core3d-definitions.mjs';
 import {commonGuidance, operationGuidance} from './operation-guidance.mjs';
 import {shaftDrawingPositions} from './shaft-drawing-layout.mjs';
-import {operationOutputSchema} from './operation-output.mjs';
+import {operationOutputSchema,parametricBlockEvidenceSchema} from './operation-output.mjs';
 /** One source for operation schemas, discovery, UI labels and execution validation. */
 const positive = (description) => ({type:'number',exclusiveMinimum:0,description});
 const text = (description) => ({type:'string',minLength:1,description});
+const dwgPath = text('Полный путь к файлу .dwg на диске Windows.');
+export const dwgSourceTools = {
+  inspect:{
+    name:'tflex_inspect_dwg_source',
+    description:'Прочитать геометрию одного листа DWG во временном документе T-FLEX. Возвращает прямые линии, сведения о размерах и прямоугольный контур при его подтверждении четырьмя сторонами.',
+    properties:{path:dwgPath},
+    required:['path'],
+    readOnly:true,
+  },
+  inspectBound:{
+    name:'tflex_inspect_bound_vector_document',
+    description:'Прочитать один векторный лист явно закреплённого 2D-документа, в том числе после импорта DWG в T-FLEX. Возвращает доказательства текущей ревизии геометрии.',
+    properties:{document_id:text('Идентификатор закреплённого документа.'),expected_revision:{type:'integer',minimum:0}},
+    required:['document_id','expected_revision'],
+    readOnly:true,
+  },
+  testExport:{
+    name:'tflex_test_export_dwg_fixture',
+    description:'Создать тестовый DWG с четырьмя сторонами прямоугольника 40 × 25. Требует исследовательский режим и новый абсолютный путь.',
+    properties:{path:dwgPath},
+    required:['path'],
+    readOnly:false,
+  },
+};
+export function validateDwgSourceArgs(args) {
+  if(Object.keys(args).length!==1||typeof args.path!=='string'||
+    !/^[A-Za-z]:[\\/].+\.dwg$/i.test(args.path)||args.path.includes('\u0000'))
+    throw Error('DWG_ABSOLUTE_PATH_REQUIRED');
+  return {path:args.path};
+}
 const vector = {type:'array',items:{type:'number'},minItems:3,maxItems:3,description:'Координаты [X,Y,Z] в мм в глобальной системе координат.'};
 const reference = {type:'object',additionalProperties:false,required:['document_id','revision','kind','id'],properties:{
   document_id:text('Идентификатор закреплённого документа.'),revision:{type:'integer',minimum:0},
@@ -71,8 +101,8 @@ export const operations = [
   ...helicalDefinitions,
   ...family4Definitions,
   operation('create_document','Создать 3D-деталь','document','Создать новый документ по 3D-прототипу и закрепить его за текущим сеансом. Только по явной просьбе пользователя.',{
-    prototype:{type:'string',enum:['stock_3d_part'],description:'Штатный прототип 3D-детали. В актуальном мосте этот прототип используется и без поля. Он берётся из каталога запущенного T-FLEX.'},
-  },[],[{args:{}},{description:'Явно указать штатный прототип 3D-детали на совместимом мосте.',args:{prototype:'stock_3d_part'}}],
+    prototype:{type:'string',enum:['stock_3d_part','empty_2d'],description:'Штатная 3D-деталь по умолчанию. Укажите empty_2d для пустого документа 2D.'},
+  },[],[{args:{}},{description:'Создать пустой документ 2D.',args:{prototype:'empty_2d'}}],
   ['TFlex.Application.NewDocument(Boolean,Boolean)','TFlex.Application.NewDocument(System.String,System.Boolean)'],['Создаёт новый документ; для продолжения работы в открытой детали используйте bind_document.']),
   operation('import_step','Импортировать одно тело STEP','document',
     'Импортировать STEP как нативную операцию внешней модели в новый пустой закреплённый документ.',
@@ -80,6 +110,9 @@ export const operations = [
     [{args:{path:'C:/Models/stock.step'}}],
     ['TFlex.Model.Document.ImportFromSTEP','TFlex.Model.ImportFromSTEP.ImportFormat','TFlex.Model.ImportFromSTEP.Import(String)'],
     ['Только новый собственный документ, одно твёрдое тело. Сборки и многотельные STEP требуют отдельной проверки.']),
+  operation('close_step_analysis','Закрыть рабочую копию STEP','document',
+    'Закрыть сохранённую копию с единственной операцией импорта STEP, созданную текущим сеансом.',
+    {},[],[{args:{}}],['TFlex.Model.Document.Close'],['Требуется проверенный неизменившийся GRB текущего сеанса.']),
   operation('open_document','Открыть документ','document','Открыть существующий GRB и явно переключить закрепление на него.',{path:text('Полный путь к существующему GRB.'),keep_file_links:{type:'boolean',description:'Сохранить прочитанное состояние внешних ссылок без обновления при открытии. Для проверки устаревшего листа.'}},['path'],[{args:{path:'D:\\Models\\part.grb'}}],['TFlex.Application.OpenDocument(String)']),
   operation('save_document','Сохранить документ','document','Сохранить закреплённый документ. С путём выполняет SaveAs, с copy_only=true записывает новый GRB, сохраняя привязку рабочего документа.',{path:text('Полный путь GRB; без пути документ должен быть ранее сохранён.'),copy_only:{type:'boolean',description:'Записать копию в новый файл GRB по аргументу path. Исходный рабочий документ остаётся привязанным к прежнему файлу.'},expected_current_path:text('Полный путь текущего GRB для сверки перед сохранением без смены файла.')},[],[{args:{path:'D:\\Models\\part.grb'}}],['TFlex.Model.Document.Save','TFlex.Model.Document.SaveAs(String)']),
   operation('save_test_document_copy','Сохранить копию учебного документа','test','Сохранить копию закреплённого учебного документа в новый GRB, не меняя закрепление.',{path:text('Полный путь к новому файлу GRB. Требуется мост версии 27 или новее.')},['path'],[{args:{path:'D:\\Models\\test-copy.grb'}}],['TFlex.Model.Document.SaveCopy(String)'],['Только исследовательский режим и собственный учебный документ текущего сеанса.']),
@@ -263,6 +296,23 @@ export const operations = [
       'Передайте текущую координату дна и новую глубину. Например, при верхе Z=10 глубина 5 даёт дно Z=5.',
       'Чертежи, резьбы, параметрические размеры резца и пересекающиеся вырезы требуют отдельного маршрута.']),
   operation('test_resize_fillet','Изменить учебное скругление','test','Изменить постоянный радиус верхнеуровневого скругления в собственном учебном документе.',{target_ref:{...reference,description:'Свежая ссылка на верхнеуровневое скругление собственного учебного документа.'},radius_mm:positive('Новый радиус учебного скругления в миллиметрах.')},['target_ref','radius_mm'],[],['TFlex.Model.Model3D.EdgeBlending.CommonAttrib'],['Вызов MCP временно заблокирован до подтверждения безопасного нативного способа и результата BRep.']),
+  operation('create_parametric_block','Восстановить параметрическую прямоугольную заготовку','primitive',
+    'Создать нативный параллелепипед с именованными переменными размеров по обмеру прямоугольной заготовки.',
+    {name,x_mm:positive('Полный размер по X для StockWidth, мм.'),y_mm:positive('Полный размер по Y для StockLength, мм.'),
+      z_mm:positive('Полный размер по Z для StockThickness, мм.'),center_mm:vector},
+    ['x_mm','y_mm','z_mm'],[{args:{x_mm:50,y_mm:30,z_mm:10,center_mm:[25,15,5]}}],
+    ['TFlex.Model.Model3D.Block','TFlex.Model.Model3D.Block.XSize','TFlex.Model.Model3D.Block.YSize','TFlex.Model.Model3D.Block.ZSize',
+      'TFlex.Model.Model3D.Primitive.Symmetry','TFlex.Model.Variable','TFlex.Model.Parameter'],
+    ['Начинайте с пустой 3D-детали. Для реконструкции STEP сначала обмерьте подтверждённую прямоугольную геометрию в отдельном документе.']),
+  operation('resize_parametric_block','Изменить именованный размер заготовки','feature',
+    'Изменить одну переменную размеров существующего параметрического блока. Перестроить модель и её виды в том же документе.',
+    {target_ref:typedObjectReference('operation','Свежая ссылка на нативный параметрический блок, в том числе после открытия GRB.'),
+      axis:{...axis,description:'Ось изменяемого полного размера в мировой системе координат.'},
+      expected_mm:positive('Текущий полный размер по выбранной оси, мм.'),
+      value_mm:positive('Новый полный размер по выбранной оси, мм. Центр блока сохраняется.')},
+    ['target_ref','axis','expected_mm','value_mm'],[{args:{target_ref:sheetExample('operation',10),axis:'X',expected_mm:50,value_mm:60}}],
+    ['TFlex.Model.Variable.RealValue','TFlex.Model.Document.ApplyChanges(Boolean)','TFlex.Model.Model3D.Projection.Regenerate(Boolean)'],
+    ['В модели поддерживается один нативный прямоугольный блок без других 3D-операций или профилей. Виды этого документа должны ссылаться на его собственную модель.']),
   operation('create_block','Создать блок или куб','primitive','Создать точный прямоугольный параллелепипед. Для куба задать одинаковые размеры X, Y и Z.',{name,x_mm:positive('Полный размер по X, мм.'),y_mm:positive('Полный размер по Y, мм.'),z_mm:positive('Полный размер по Z, мм.'),center_mm:vector},['x_mm','y_mm','z_mm'],[{args:{x_mm:5,y_mm:5,z_mm:5,center_mm:[0,0,0],name:'Куб 5 мм'}}],['TFlex.Model.Model3D.Block','TFlex.Model.Model3D.Block.XSize','TFlex.Model.Model3D.Block.YSize','TFlex.Model.Model3D.Block.ZSize'],['Положение центра и поведение Symmetry необходимо подтвердить живыми измерениями на целевой версии.']),
   operation('create_cylinder','Создать цилиндр','primitive','Создать точный цилиндр с заданным диаметром, полной высотой, центром и осью.',{name,diameter_mm:positive('Диаметр, мм.'),height_mm:positive('Полная высота, мм.'),center_mm:vector,axis},['diameter_mm','height_mm'],[{args:{diameter_mm:2,height_mm:7,center_mm:[0,0,0],axis:'Z'}}],['TFlex.Model.Model3D.Cylinder','TFlex.Model.Model3D.Cylinder.Diameter','TFlex.Model.Model3D.Cylinder.Height','TFlex.Model.Model3D.TransformationGroup.AddMoveTransf','TFlex.Model.Model3D.TransformationGroup.AddRotateTransf']),
   operation('fillet_edges','Скруглить выбранные рёбра','feature','Построить физические скругления выбранных рёбер одного итогового тела.',{name,edge_refs:{type:'array',minItems:1,maxItems:100,items:reference},radius_mm:positive('Радиус, мм.')},['edge_refs','radius_mm'],[],['TFlex.Model.Model3D.EdgeBlending','TFlex.Model.Model3D.EdgeBlending.ConstantBlendAttribute'],['Ссылки рёбер получать через tflex_list_edges. Весь набор должен принадлежать одной актуальной TopLevel-операции. Большой радиус может быть недопустим.']),
@@ -476,6 +526,20 @@ subsequentSheet.result_kind='document';
 delete subsequentSheet.inputSchema.properties.expected;
 subsequentSheet.result.subsequent_sheet_evidence='Формат и физические границы созданной страницы, новый нативный фрагмент и сохранность первой рамки.';
 operations.push(subsequentSheet);
+const rectangleSheet=operation('create_parametric_rectangle_sheet','Создать параметрический лист прямоугольника','drawing',
+  'На новом листе построить замкнутый прямоугольник с двумя нативными переменными и привязанными линейными размерами.',
+  {page_name:{...text('Уникальное имя нового листа.'),maxLength:80},
+    width_mm:{type:'number',minimum:0.01,maximum:100000,description:'Ширина прямоугольника, мм.'},
+    height_mm:{type:'number',minimum:0.01,maximum:100000,description:'Высота прямоугольника, мм.'}},
+  ['page_name','width_mm','height_mm'],[{args:{page_name:'Прямоугольник',width_mm:40,height_mm:25}}],
+  ['TFlex.Model.Page.#ctor(TFlex.Model.Document,TFlex.Model.PageType)','TFlex.Model.Variable',
+    'TFlex.Model.Model2D.SegmentOutline','TFlex.Model.Model2D.LinearDimension.SetSegment'],
+  ['Требуется активный несохранённый документ 2D, созданный в текущей сессии. Новый лист содержит одну 2D деталь.']);
+rectangleSheet.status='implemented_partially_verified';
+rectangleSheet.result_kind='document';
+delete rectangleSheet.inputSchema.properties.expected;
+rectangleSheet.result.rectangle_sheet_evidence='Подтверждение построения: verified, page_name, closed_outline, variables, edges и dimensions с привязкой linked_edge.';
+operations.push(rectangleSheet);
 const roughnessAbsolute=operation('add_roughness_absolute','Поставить учебный знак шероховатости','test',
   'Создать на выбранном собственном тестовом листе нативный знак Ra в абсолютных координатах.',
   {page_name:text('Точное уникальное имя существующего листа.'),
@@ -757,7 +821,7 @@ operations.find(operation=>operation.id==='create_spiral').example_unavailable_r
   'В диагностическом запуске Spiral завершил транзакцию с пустой физической геометрией и статусом verification_failed. Для выбора маршрута физической резьбы см. BASIC-METRIC-THREAD-GUIDE.md.';
 for(const definition of operations.filter(o=>['create_rectangle_profile','create_circle_profile','create_polygon_profile'].includes(o.id)))Object.assign(definition.inputSchema.properties,profilePlacementProperties);
 for(const definition of operations){definition.result=definition.result||{status:'succeeded | failed | verification_failed | committed_unverified | outcome_unknown',created_ref:'Свежая ссылка созданного объекта в закреплённом документе.',measurement:'Нативные измерения соответствующего типа геометрии.'};if(definition.inputSchema.properties.expected)Object.assign(definition.inputSchema.properties.expected.properties,expectedMetricProperties);}
-for(const definition of operations){definition.result_kind=definition.result_kind||(['create_document','open_document','save_document','create_flange_drawing','regenerate_flange_drawing','regenerate_linked_drawing','create_shaft_drawing','regenerate_shaft_drawing','add_section_linear_dimension','add_section_between_dimension','add_end_diameter_dimension','add_end_radial_dimension','add_section_angular_dimension'].includes(definition.id)?'document':definition.id.endsWith('_profile')?'profile':definition.id==='transform_operation'?'preserve_selected':'solid');definition.result.measurements='Explicit model.before/after, target.before, tool.before, result.after; legacy measurement and expected use whole-model scope.';}
+for(const definition of operations){definition.result_kind=definition.result_kind||(['create_document','open_document','save_document','close_step_analysis','create_flange_drawing','regenerate_flange_drawing','regenerate_linked_drawing','create_shaft_drawing','regenerate_shaft_drawing','add_section_linear_dimension','add_section_between_dimension','add_end_diameter_dimension','add_end_radial_dimension','add_section_angular_dimension'].includes(definition.id)?'document':definition.id.endsWith('_profile')?'profile':definition.id==='transform_operation'?'preserve_selected':'solid');definition.result.measurements='Explicit model.before/after, target.before, tool.before, result.after; legacy measurement and expected use whole-model scope.';}
 const namedDrawingOperations=['add_section_linear_dimension','add_section_between_dimension','add_section_angular_dimension',
   'add_end_linear_dimension','add_end_diameter_dimension','add_end_radial_dimension','add_end_leader','add_pitch_circle_dimension','add_pitch_step_dimension'];
 for(const definition of operations.filter(o=>namedDrawingOperations.includes(o.id))){
@@ -769,6 +833,10 @@ for(const definition of operations.filter(o=>['create_flange_drawing','regenerat
 for(const definition of operations){definition.guidance=definition.guidance||operationGuidance[definition.id];definition.common_guidance=commonGuidance;}
 operations.splice(0,operations.length,...enrichParameterGuidance(operations));
 for(const definition of operations)definition.outputSchema=operationOutputSchema(definition.result_kind);
+for(const definition of operations.filter(o=>['create_parametric_block','resize_parametric_block'].includes(o.id))){
+  definition.result.parametric_block_evidence='Нативные переменные, измеренные размеры и состояние связанных видов до и после операции.';
+  definition.outputSchema.properties.parametric_block_evidence=parametricBlockEvidenceSchema;
+}
 
 const operationGroups=[...new Set(operations.map(row=>row.group))].sort();
 const operationStatuses=[...new Set(operations.map(row=>row.status))].sort();

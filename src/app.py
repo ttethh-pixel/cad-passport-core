@@ -19,7 +19,7 @@ from replay_model import ModelReplayScope, load_model_replay
 from replay_selection import capture_selected_target, run_selected_replay
 from drawing_layout_review import (MODEL_SHEET_TOOLS, assess_layout, describe_layout, drawing_preview_options,
                                    issue_model_sheet, model_drawing_request, read_layout, repair_drawing_layout,
-                                   requested_drawing_projection_check,
+                                   requested_drawing_projection_check, requested_model_drawing,
                                    requested_axial_bushing, requested_drawing_repair, unavailable)
 from drawing_view_edit import (TOOLS as DRAWING_EDIT_TOOLS, adjust_selected_dimension, selected_dimension_offset,
                                move_selected_view, selected_view_delta)
@@ -32,6 +32,10 @@ from codex_session import CodexSession
 from runtime_executables import resolve_codex_executable, resolve_node_executable
 from drawing_input import (ASSUMPTION_GUIDANCE, passport_first_look, permits_assumptions, prepare_axial_review, prepare_drawing_input,
                            requested_saved_passport)
+from dwg_exchange import cache_dwg, dwg_attachment, dwg_thickness, is_dwg
+from step_stock_edit import (cache_step, import_single_body, is_step, read_rectangular_stock,
+                             reconstruct_rectangular_stock, resize_stock, step_action, step_attachment,
+                             stock_dimension_request)
 from passport_recipe import (PASSPORT_GUIDANCE, build_passport_stepwise, construction_passport_blockers,
                              continue_reviewed_axial_base, run_passport_recipe,
                              save_checked_passport_update, save_confirmed_plate_clarification)
@@ -194,7 +198,7 @@ class App(tk.Tk):
         for sequence in ('<FocusIn>','<FocusOut>','<<Modified>>','<Map>'):
             self.entry.bind(sequence,self.update_placeholder,add='+')
         bottom=ttk.Frame(self.input_card.inner,style='ChatSurface.TFrame');bottom.pack(fill='x',pady=(4,0))
-        RoundButton(bottom,text='+',command=self.attach,hint='Прикрепить изображение',
+        RoundButton(bottom,text='+',command=self.attach,hint='Прикрепить изображение, STEP или DWG',
                     width=36,backdrop='surface').pack(side='left')
         self.review_check=ttk.Combobox(bottom,textvariable=self.review_drawing,
                                       values=('Быстро','Авто','Подробно'),state='readonly',width=8,style='Surface.TCombobox')
@@ -978,7 +982,7 @@ class App(tk.Tk):
                 return
 
     def attach(self):
-        for name in filedialog.askopenfilenames(parent=self,filetypes=[('Картинки','*.png *.jpg *.jpeg')]):
+        for name in filedialog.askopenfilenames(parent=self,filetypes=[('Картинки, STEP и DWG','*.png *.jpg *.jpeg *.step *.stp *.dwg'),('STEP','*.step *.stp'),('DWG','*.dwg')]):
             p=Path(name)
             if p.stat().st_size>20*1024*1024:messagebox.showerror('Размер','Максимум 20 МБ',parent=self);continue
             self.images.append(p)
@@ -1013,6 +1017,9 @@ class App(tk.Tk):
     def open_attachment(self,path):
         try:
             if not path.is_file():raise OSError('Файл перемещён или удалён.')
+            if is_step(path) or is_dwg(path):
+                messagebox.showinfo('Путь к вложению',str(path),parent=self)
+                return
             if path.suffix.lower() not in ('.png','.jpg','.jpeg'):raise OSError('Ожидается PNG или JPEG.')
             os.startfile(path)
         except OSError as error:
@@ -1206,12 +1213,21 @@ class App(tk.Tk):
         if self.busy or self.closing:return
         text=self.entry.get('1.0','end').strip()
         if not text and not self.images:return
+        try:
+            dwg=dwg_attachment(text,self.images)
+            step=step_attachment(text,self.images) if not dwg else None
+        except ValueError as error:
+            self.status.set(str(error));return
+        if step and not text:text='Импортируй STEP как деталь'
+        if dwg and not text:text='Сделай модель по DWG'
+        exchange=step or dwg
         if not text:text='Построй модель по приложенному изображению. Сначала выведи недостающие размеры из видов.'
         mode=self.mode.get();self.settings['mode']=mode
-        if mode=='API' and not self.settings['model']:messagebox.showerror('Настройки','Укажите модель API',parent=self);return
+        if not exchange and mode=='API' and not self.settings['model']:messagebox.showerror('Настройки','Укажите модель API',parent=self);return
         images=list(self.images)
         review=self.review_drawing.get()
-        task=Task(text,drawing=bool(images))
+        task=Task(text,drawing=bool(images) and not exchange)
+        if exchange:task.plan={'analysis','build','verify'}
         previous=self.tasks.get(self.active_task)
         if (not images and previous and previous.can_resume_build()
                 and re.fullmatch(r'\s*(?:пожалуйста[, ]+)?продолж(?:и|ите)\s*'
@@ -1220,7 +1236,7 @@ class App(tk.Tk):
             if self.continue_construction(previous):
                 self.entry.delete('1.0','end')
             return
-        new_document=task.builds_from_attachment()
+        new_document=bool(exchange) or task.builds_from_attachment()
         mcp=self.mcp
         if (not (new_document or task.resume_from) and getattr(mcp,'mcp',None) is not None
                 and getattr(mcp,'selection_supported',False) is True):
@@ -1402,13 +1418,35 @@ class App(tk.Tk):
             projection_axis=requested_drawing_projection_check(task.prompt) if not (images or task.replay or task.resume_from) else None
             geometry_request=not (images or task.replay or task.resume_from) and MODEL_GEOMETRY_REQUEST.fullmatch(task.prompt)
             basis_sheet=axial_basis_request(task.prompt) if not images and not task.replay else None
+            stock_resize=stock_dimension_request(task.prompt) if not (images or task.replay or task.resume_from) else None
+            open_dwg=not (images or task.replay or task.resume_from) and re.match(
+                r'\s*(?:сделай|построй|создай|восстанови|оформи)\s+(?:модель|деталь|черт[её]ж)\s+'
+                r'по\s+(?:(?:открытому|текущему|этому)\s+)?DWG\b',task.prompt,re.I)
+            open_exchange_request=not (images or task.replay or task.resume_from) and re.fullmatch(
+                r'\s*(?:сделай|построй|создай|восстанови)\s+(?:(?:новую|редактируемую|управляемую)\s+)?'
+                r'(?:модель|деталь)(?:\s+(?:из|по)\s+(?:(?:открытому|этому)\s+)?STEP)?[.!]?\s*',
+                task.prompt,re.I)
             use_open_source=(not task.resume_from and not saved_passport and (task.requests_drawing() or (not new_document and task.edits_model())
-                             or depth_review is not None or sheet_repair or projection_axis or passport_request or geometry_request
+                             or depth_review is not None or sheet_repair or projection_axis or passport_request or geometry_request or stock_resize
                              or task.explicit_open_source()
                              or (not images and task.references_open_document())))
             selection_preferred=not (new_document or task.resume_from) and task.prefers_selection()
             selection_requested=selection_preferred and task.references_selection()
-            self.ensure_mcp(choose_document=not (new_document or use_open_source or selection_preferred or task.resume_from))
+            self.ensure_mcp(choose_document=not (new_document or use_open_source or selection_preferred or
+                                                   task.resume_from or open_exchange_request or open_dwg))
+            open_exchange=False
+            if open_exchange_request:
+                if re.search(r'\bSTEP\b',task.prompt,re.I):
+                    open_exchange=True
+                else:
+                    documents=self.mcp.list_documents()
+                    open_exchange=isinstance(documents,list) and any(
+                        doc.get('imported_solid_only') is True for doc in documents)
+            use_open_source=use_open_source or open_exchange or open_dwg
+            if open_exchange:
+                task.source_kind_override='exchange'
+            if open_dwg:
+                task.source_kind_override='drawing'
             if task.replay:replay_scope=getattr(self.mcp,'model_replay_scope',None)
             if (not (new_document or task.resume_from) and task.selection is None
                     and task.selection_error is None and getattr(self.mcp,'selection_supported',False) is True):
@@ -1418,6 +1456,18 @@ class App(tk.Tk):
                 if selection_preferred:
                     raise RuntimeError(message+' Проверьте выделение и отправьте запрос снова.')
                 publish('warning',text=message)
+            dwg=dwg_attachment(task.prompt,images)
+            if dwg:
+                if task.replay or task.resume_from:
+                    raise RuntimeError('Для нового импорта приложите DWG в отдельном задании.')
+                self.run_dwg_task(task,dwg,journal,metrics,publish,answers)
+                return
+            step=step_attachment(task.prompt,images)
+            if step:
+                if task.replay or task.resume_from:
+                    raise RuntimeError('Для нового импорта приложите STEP в отдельном задании.')
+                self.run_step_task(task,step,journal,metrics,publish)
+                return
             journal.inputs(images,'Вложение пользователя')
             continuation=''
             if task.resume_from:
@@ -1443,13 +1493,41 @@ class App(tk.Tk):
                 new_document=True
             source=None
             if use_open_source:
-                if sheet_repair or projection_axis:
+                if open_exchange or open_dwg:
+                    source=self.choose_open_source(task,answers,publish)
+                elif sheet_repair or projection_axis:
                     source=self.choose_open_source(task,answers,publish,kind='drawing')
-                elif depth_review is not None or geometry_request:
+                elif depth_review is not None or geometry_request or stock_resize:
                     source=self.choose_open_source(task,answers,publish,kind='model')
                 else:
                     source=self.choose_open_source(task,answers,publish)
                 if source is None:raise RuntimeError('Выбор исходного документа остановлен.')
+                if open_dwg:
+                    if source.get('has_drawing') is not True:
+                        raise RuntimeError('Выберите открытый в T-FLEX лист DWG.')
+                    self.run_dwg_task(task,None,journal,metrics,publish,answers,document=self.mcp.document)
+                    return
+                if (source.get('imported_solid_only') is True and not images and not task.replay
+                        and (open_exchange or requested_model_drawing(task.prompt) is not None)):
+                    invoke=ApiAgent(dict(self.settings),self.approve,self.log,mcp=self.mcp,emit=self.emit
+                                    ).build_invoker(self.cancelled,'open_exchange')
+                    self.finish_step_reconstruction(task,source,journal,metrics,publish,invoke)
+                    return
+                if stock_resize and source.get('has_model') is True:
+                    self.task_existing_document_id=source['document_id']
+                    self.mcp.task_metrics=metrics
+                    invoke=ApiAgent(dict(self.settings),self.approve,self.log,mcp=self.mcp,emit=self.emit
+                                    ).build_invoker(self.cancelled,'stock_dimension')
+                    resized=resize_stock(stock_resize,lambda:self.mcp.document,invoke)
+                    if resized:
+                        publish('parametric_stock_resized',evidence=resized)
+                        text=f'Размер по {stock_resize[0]} изменён до {stock_resize[1]:g} мм.'
+                        if resized.get('drawing_projection'):
+                            text+=' Проекция и ассоциативный размер на чертеже обновились.'
+                        publish('message_completed',item_id='stock-resize',text=text)
+                        publish('task_completed',metrics=metrics,interrupted=self.cancelled.is_set(),
+                                save_candidate=self.collect_save_candidate())
+                        return
             selection='' if task.resume_from else self.selection_prompt(task.selection,self.mcp.document)
             if selection:
                 publish('selection_captured',text=f'Выделение T-FLEX · {len(task.selection["items"])}',
@@ -1904,6 +1982,174 @@ class App(tk.Tk):
         publish('drawing_layout_review',review=report,text=message)
         return message
 
+    def run_step_task(self,task,path,journal,metrics,publish):
+        action=step_action(task.prompt)
+        connection=(self.mcp.connection or {}).get('structuredContent') or {}
+        if not connection.get('step_exchange_candidate'):
+            raise RuntimeError('В подключённом мосте недоступен импорт STEP.')
+        cached,digest=cache_step(path,journal)
+        if self.cancelled.is_set():
+            publish('task_completed',metrics=metrics,interrupted=True)
+            return
+        self.mcp.model_feature_reports={}
+        self.mcp.task_metrics=metrics
+        agent=ApiAgent(dict(self.settings),self.approve,self.log,mcp=self.mcp,emit=self.emit)
+        invoke=agent.build_invoker(self.cancelled,'step_'+action)
+        self.create_construction_document(publish)
+        imported,measured=import_single_body(cached,lambda:self.mcp.document,invoke)
+        if imported!=digest:
+            raise RuntimeError('Копия STEP изменилась. Проверьте результат импорта.')
+        if action!='import':
+            self.finish_step_reconstruction(task,self.mcp.document,journal,metrics,publish,invoke,digest=digest)
+            return
+        document=self.mcp.document
+        publish('model_geometry_checked',document_id=document['document_id'],
+                revision=document['revision'],measurement=measured,source_sha256=digest)
+        size=' × '.join(format(b-a,'.8g') for a,b in zip(measured['min_mm'],measured['max_mm']))
+        publish('message_completed',item_id='step-result',
+                text=f'Импортировано проверенное тело {size} мм. В дереве одна операция импорта.')
+        publish('task_completed',metrics=metrics,interrupted=self.cancelled.is_set(),
+                save_candidate=self.collect_save_candidate())
+
+    def finish_step_reconstruction(self,task,source,journal,metrics,publish,invoke,*,digest=None):
+        action=step_action(task.prompt)
+        try:
+            stock=read_rectangular_stock(lambda:self.mcp.document,invoke)
+            journal.record('step_reconstruction_parameters',source_document=source,source_sha256=digest,**stock)
+        finally:
+            if digest is not None:
+                self.close_step_analysis(journal.path/'source-step-analysis.grb')
+        self.finish_exchange_stock(stock,'STEP',action,metrics,publish,invoke,source_hash=digest)
+
+    def run_dwg_task(self,task,path,journal,metrics,publish,answers,*,document=None):
+        tool='tflex_inspect_bound_vector_document' if document else 'tflex_inspect_dwg_source'
+        if not any(row['name']==tool for row in self.mcp.tools):
+            raise RuntimeError('Обновите мост T-FLEX для чтения DWG.')
+        digest=None
+        if document:
+            arguments={'document_id':document['document_id'],'expected_revision':document['revision']}
+        else:
+            cached,digest=cache_dwg(path,journal)
+            arguments={'path':str(cached)}
+        source=checked(self.mcp.call('tools/call',{'name':tool,'arguments':arguments}))
+        if digest and source.get('sha256','').lower()!=digest:
+            raise RuntimeError('MCP не подтвердил контрольную сумму прочитанного DWG.')
+        if document and (source.get('document_id')!=document['document_id']
+                         or source.get('revision')!=document['revision']):
+            raise RuntimeError('MCP не подтвердил чтение заданной ревизии контура.')
+        rectangle=source.get('rectangular_contour')
+        if not rectangle:
+            raise RuntimeError('DWG прочитан. Маршруту восстановления пока нужен один замкнутый прямоугольный контур.')
+        low,high=rectangle['min'],rectangle['max']
+        dimensions=[b-a for a,b in zip(low,high)]
+        if (len(dimensions)!=2 or any(value<=0 for value in dimensions)
+                or not self.same_dimension(dimensions[0],rectangle['width'])
+                or not self.same_dimension(dimensions[1],rectangle['height'])):
+            raise RuntimeError('Контрольные размеры контура DWG расходятся.')
+        self.mcp.task_metrics=metrics
+        self.mcp.model_feature_reports={}
+        invoke=ApiAgent(dict(self.settings),self.approve,self.log,mcp=self.mcp,emit=self.emit
+                        ).build_invoker(self.cancelled,'dwg_rectangle')
+        depth=dwg_thickness(task.prompt)
+        action='drawing' if task.requests_drawing() else step_action(task.prompt)
+        if action in ('drawing','import') and depth is None:
+            if self.cancelled.is_set():
+                publish('task_completed',metrics=metrics,interrupted=True)
+                return
+            journal.record('dwg_sheet_parameters',source_document=document,source_sha256=digest,contour=rectangle)
+            self.build_dwg_rectangle_sheet(dimensions,metrics,publish,invoke)
+            return
+        while depth is None and not self.cancelled.is_set():
+            item_id='dwg-thickness-'+str(uuid.uuid4())
+            publish('message_completed',item_id=item_id,
+                    text=f'На DWG один прямоугольный вид {dimensions[0]:g} × {dimensions[1]:g} мм. '
+                         'Какую толщину задать в миллиметрах?')
+            publish('clarification_requested',item_id=item_id)
+            answer=self.wait_task_answer(task,answers,publish)
+            if answer is None:
+                break
+            depth=dwg_thickness(answer)
+        if depth is None or self.cancelled.is_set():
+            publish('task_completed',metrics=metrics,interrupted=True)
+            return
+        stock={'min_mm':[*low,0.0],'max_mm':[*high,depth],'size_mm':[*dimensions,depth],
+               'volume_mm3':dimensions[0]*dimensions[1]*depth}
+        journal.record('dwg_reconstruction_parameters',source_document=document,source_sha256=digest,contour=rectangle,
+                       thickness_source='user',**stock)
+        self.finish_exchange_stock(stock,'DWG',action,metrics,publish,invoke,source_hash=digest)
+
+    def build_dwg_rectangle_sheet(self,dimensions,metrics,publish,invoke):
+        self.create_construction_document(publish,prototype='empty_2d')
+        snapshot=self.mcp.document
+        width,height=dimensions
+        receipt=invoke('tflex_run',{
+            'id':'create_parametric_rectangle_sheet','operation_id':str(uuid.uuid4()),
+            'document_id':snapshot['document_id'],'expected_revision':snapshot['revision'],
+            'args':{'page_name':'Контур DWG','width_mm':width,'height_mm':height},
+        })
+        if not receipt.get('rectangle_sheet_evidence'):
+            raise RuntimeError('Мост не подтвердил контур, переменные и привязки на новом листе.')
+        document=self.mcp.document
+        self.task_drawing_document_id=document['document_id']
+        proof=invoke('tflex_inspect_bound_vector_document',{
+            'document_id':document['document_id'],'expected_revision':document['revision'],
+        })
+        contour=proof.get('rectangular_contour') or {}
+        if ((proof.get('page') or {}).get('name')!='Контур DWG'
+                or not self.same_dimension(width,contour.get('width'))
+                or not self.same_dimension(height,contour.get('height'))):
+            raise RuntimeError('Контур нового листа не совпадает с размерами исходника.')
+        publish('message_completed',item_id='dwg-sheet',
+                text=f'Создан редактируемый 2D-лист {width:g} × {height:g} мм с двумя ассоциативными размерами.')
+        publish('task_completed',metrics=metrics,interrupted=self.cancelled.is_set(),
+                save_candidate=self.collect_save_candidate(drawing=True))
+
+    @staticmethod
+    def same_dimension(first,second):
+        return (type(first) in (int,float) and type(second) in (int,float)
+                and abs(first-second)<=0.001)
+
+    def finish_exchange_stock(self,stock,source_type,action,metrics,publish,invoke,*,source_hash=None):
+        if self.cancelled.is_set():
+            publish('task_completed',metrics=metrics,interrupted=True)
+            return
+        self.create_construction_document(publish)
+        measured=reconstruct_rectangular_stock(stock,lambda:self.mcp.document,invoke,source_type=source_type)
+        document=self.mcp.document
+        publish('model_geometry_checked',document_id=document['document_id'],
+                revision=document['revision'],measurement=measured,source_sha256=source_hash)
+        size=' × '.join(format(v,'.8g') for v in stock['size_mm'])
+        publish('message_completed',item_id='step-result',
+                text=f'Восстановлена заготовка {size} мм. Длину, ширину и толщину можно изменить в дереве T-FLEX.')
+        if action=='drawing' and not self.cancelled.is_set():
+            self.task_drawing_document_id=document['document_id']
+            if (self.settings['mcp_mode'] not in CODEMODE_MODES or self.settings.get('confirm_mutations')
+                    or not self.try_drawing_batch(document,metrics,publish)):
+                summary=issue_model_sheet({},lambda:self.mcp.document,invoke,
+                    lambda review,text:publish('drawing_layout_review',review=review,text=text))
+                if summary is None:
+                    raise RuntimeError('Деталь построена. Мост пока не подтвердил компоновку связанного чертежа.')
+                publish('message_completed',item_id='step-sheet',text=summary)
+        publish('task_completed',metrics=metrics,interrupted=self.cancelled.is_set(),
+                save_candidate=self.collect_save_candidate(drawing=action=='drawing'))
+
+    def close_step_analysis(self,path):
+        transport=self.mcp
+        document=transport.document
+        if (document is None or document['document_id']!=self.task_document_id or path.exists()):
+            raise RuntimeError('Не удалось подтвердить рабочую копию STEP перед закрытием.')
+        def run(operation,arguments):
+            current=transport.document
+            return checked(transport.call('tools/call',{'name':'tflex_run','arguments':{
+                'id':operation,'args':arguments,'operation_id':str(uuid.uuid4()),
+                'document_id':current['document_id'],'expected_revision':current['revision'],
+            }}))
+        run('save_document',{'path':str(path)})
+        closed=run('close_step_analysis',{})
+        if (closed.get('closed_document') or {}).get('document_id')!=document['document_id']:
+            raise RuntimeError('Мост не подтвердил закрытие рабочей копии STEP.')
+        self.task_document_id=None
+
     def check_open_model_geometry(self,document,publish):
         data=checked(self.mcp.call('tools/call',{'name':'tflex_measure','arguments':{}}))
         observed=(data.get('context') or {}).get('document')
@@ -2211,16 +2457,17 @@ class App(tk.Tk):
         revisions={key:self.mcp.model_feature_reports[key]['passport_revision'] for key in drawing_ids}
         self.mcp.check_current_passport_revisions(revisions, action='Проверка завершения остановлена')
 
-    def create_construction_document(self,publish):
+    def create_construction_document(self,publish,*,prototype=None):
         operation_id=str(uuid.uuid4())
         technical={'tool':'tflex_run','arguments':{'id':'create_document','operation_id':operation_id}}
-        label='Создаю 3D-деталь для построения'
+        label='Создаю 2D-документ' if prototype=='empty_2d' else 'Создаю 3D-деталь для построения'
         publish('stage_started',operation_id=operation_id,text=label,technical=technical)
-        result=self.mcp.create_task_document(operation_id)
+        result=(self.mcp.create_task_document(operation_id,prototype=prototype) if prototype
+                else self.mcp.create_task_document(operation_id))
         data=checked(result)
         document=data.get('document') or data.get('context',{}).get('document')
         if not document or document!=self.mcp.document:
-            raise RuntimeError('MCP не подтвердил закрепление новой 3D-детали. Проверьте журнал изменений.')
+            raise RuntimeError('MCP не подтвердил закрепление нового документа. Проверьте журнал изменений.')
         self.task_document_id=document['document_id']
         scope=getattr(self.mcp,'model_replay_scope',None)
         if isinstance(scope,ModelReplayScope):scope.document_id=self.task_document_id
@@ -2818,7 +3065,7 @@ class App(tk.Tk):
     @staticmethod
     def source_candidates(documents,kind):
         if kind is None:return documents,documents
-        key='has_'+kind
+        key='imported_solid_only' if kind=='exchange' else 'has_'+kind
         confirmed=[doc for doc in documents if doc.get(key) is True]
         unknown=[doc for doc in documents if doc.get(key) is None]
         return confirmed,confirmed+unknown

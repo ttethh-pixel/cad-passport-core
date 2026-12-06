@@ -463,8 +463,9 @@ class BoundMcp:
                 schema['required']=['id','args','operation_id','document_id','expected_revision']
                 self.tools.append(execution)
 
-    def create_task_document(self,operation_id):
-        args={'id':'create_document','args':{},'operation_id':operation_id}
+    def create_task_document(self,operation_id,*,prototype=None):
+        arguments={'prototype':prototype} if prototype is not None else {}
+        args={'id':'create_document','args':arguments,'operation_id':operation_id}
         with self.lock:
             previous_id=(self.document or {}).get('document_id')
             try:
@@ -759,7 +760,7 @@ class BoundMcp:
                     passport_plan['attempted']=dict(args)
                 with self.operation_guard:self.active_operation_id=args.get('operation_id')
                 if self.task_metrics is not None and args.get('id') not in (
-                        'create_document','open_document','save_document','close_test_document','activate_test_document'):
+                        'create_document','open_document','save_document','close_test_document','close_step_analysis','activate_test_document'):
                     self.task_metrics['cad_mutation_attempted']=True
             track=(self.task_metrics is not None and name in (
                 'tflex_run',CODEMODE_DRAWING,AUTO_SEQUENCE,'tflex_measure','tflex_list_faces','tflex_list_edges',
@@ -823,6 +824,11 @@ class BoundMcp:
                 if name=='tflex_save_drawing_passport' and data.get('drawing_id'):
                     self.model_feature_reports.pop(data['drawing_id'],None)
                 document=data.get('document') or (data.get('context') or {}).get('document')
+                if (name=='tflex_run' and args.get('id')=='close_step_analysis' and self.document
+                        and not result.get('isError') and data.get('status')=='succeeded'
+                        and (data.get('closed_document') or {}).get('document_id')==self.document.get('document_id')
+                        and (data.get('context') or {}).get('document') is None):
+                    self.document=None
                 if document and name!='tflex_operation_status':
                     current=self.document or {}
                     switch=(name=='tflex_run' and args.get('id') in ('create_document','open_document')

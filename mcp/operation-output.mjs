@@ -7,6 +7,16 @@ const resultBounds=object({min_mm:vector,max_mm:vector,size_mm:vector});
 const boundedKinds=new Set(['solid','preserve_selected','profile']);
 const measuredPaths=Object.keys(resultBounds.properties)
   .map(name=>'/measurements/result/after/'+name);
+const variableFacts=object({name:text,id:text,value_mm:number});
+const blockFacts=object({
+  operation_id:text,dimensions_mm:vector,center_mm:vector,
+  parameters:object({X:variableFacts,Y:variableFacts,Z:variableFacts}),
+  bounds_mm:{type:'array',items:number,minItems:6,maxItems:6},
+  volume_mm3:number,projection_ids:{type:'array',items:text},annotation_bindings:revision,
+});
+export const parametricBlockEvidenceSchema=object({
+  verified:{type:'boolean'},axis:{type:'string',enum:['X','Y','Z']},before:blockFacts,after:blockFacts,
+});
 const referenceKind=kind=>({profile:'profile',node:'node',plane:'plane',lcs:'lcs',curve:'path'}[kind]||'operation');
 
 export function operationOutputSchema(kind){

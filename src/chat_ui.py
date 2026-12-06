@@ -32,7 +32,12 @@ ATTACHMENT_SIZE=(76,64)
 ATTACHMENT_COLUMN=86
 
 
+from dwg_exchange import is_dwg
+from step_stock_edit import is_step
+
+
 def attachment_image(path):
+    if is_step(path) or is_dwg(path):return None
     try:
         with Image.open(path) as original:
             image=ImageOps.exif_transpose(original)
@@ -88,7 +93,10 @@ class AttachmentPreview(ttk.Frame):
         super().__init__(parent,style='Attachment.TFrame' if details else 'TFrame')
         self.backdrop=backdrop
         self.image=attachment_image(path)
-        self.thumbnail=tk.Button(self,text=path.name[:10],compound='center',command=open_image,
+        exchange='STEP' if is_step(path) else 'DWG' if is_dwg(path) else ''
+        filename=path.name[:10]
+        label=(exchange if details else exchange+'\n'+filename) if exchange else filename
+        self.thumbnail=tk.Button(self,text=label,compound='center',command=open_image,
                                  bd=0,relief='flat',highlightthickness=0,padx=0,pady=0)
         if details:self.thumbnail.pack(side='left',padx=(0,9))
         else:self.thumbnail.pack()
@@ -106,7 +114,7 @@ class AttachmentPreview(ttk.Frame):
             self.caption.bind('<Configure>',lambda event:self.caption.configure(wraplength=max(1,event.width)),add='+')
             with_hint(self.caption,path.name)
         self.controls=[]
-        actions=[('Открыть вложение',open_image)]
+        actions=[('Путь к файлу '+exchange if exchange else 'Открыть вложение',open_image)]
         if remove_image is not None:actions.append(('Убрать вложение',remove_image))
         for hint,command in actions:
             button=tk.Button(self,text=hint,command=command,bd=0,relief='flat',highlightthickness=0,padx=0,pady=0,
@@ -708,7 +716,8 @@ class Transcript(tk.Frame):
             card.attachment_previews.destroy()
             card.attachment_link.destroy()
         if not attachments:return
-        link=card.attachment_link=ttk.Label(card.inner,text=f'[картинок: {len(attachments)}]',
+        link=card.attachment_link=ttk.Label(card.inner,text='[STEP]' if is_step(attachments[0]) else '[DWG]' if is_dwg(attachments[0])
+                       else f'[картинок: {len(attachments)}]',
                                            style='AttachmentLink.TLabel',takefocus=True,cursor='hand2')
         def open_images(event):
             if len(attachments)==1:

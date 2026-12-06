@@ -168,6 +168,7 @@ class Task:
     build_observed: bool = False
     model_saved: bool = False
     save_offer: dict | None = None
+    source_kind_override: str | None = None
     save_notice: str = ''
     replay: bool = False
     replay_report: str | None = None
@@ -300,6 +301,7 @@ class Task:
             r'сделай\s+(?:нов\w*\s+)?(?:3d[- ]?)?(?:модел\w*|детал\w*)\b)',self.prompt,re.I))
 
     def open_source_kind(self):
+        if self.source_kind_override:return self.source_kind_override
         if MODEL_PASSPORT_REQUEST.fullmatch(self.prompt) or MODEL_GEOMETRY_REQUEST.fullmatch(self.prompt):return 'model'
         if requested_drawing_projection_check(self.prompt):return 'drawing'
         request=self.prompt.lower()
@@ -395,7 +397,7 @@ class Task:
         if tool==PASSPORT_SAVE:return 'passport'
         if tool in ('tflex_codemode_drawing','tflex_run_auto_sequence'):return 'build'
         if tool in ('tflex_measure','tflex_verify_model_features','tflex_inspect_flange_dimension_layout',
-                    'tflex_verify_drawing_projection'):return 'verify'
+                    'tflex_verify_drawing_projection','tflex_inspect_bound_vector_document'):return 'verify'
         if tool in ('tflex_run','tflex_codemode_execute'):
             if not isinstance(operation,str):return None
             if operation in ('create_document','open_document','activate_test_document','close_test_document'):

@@ -1,4 +1,4 @@
-"""Drill a vertical through hole in one imported rectangular STEP body."""
+"""Inspect STEP stock, reconstruct native rectangular stock, and support drilling."""
 
 import hashlib
 import math
@@ -27,6 +27,44 @@ def parse_imported_stock_hole(prompt):
         return match['path'],diameter,x,y
 
 
+def is_step(path):
+    return Path(path).suffix.lower() in ('.step','.stp')
+
+
+def step_attachment(prompt, attachments):
+    if not any(is_step(path) for path in attachments):
+        return None
+    if len(attachments)!=1:
+        raise ValueError('Приложите один STEP или STP без других вложений.')
+    source=r'(?:(?:этого|этот|приложенн\w+)\s+)?(?:файл\w*\s+)?(?:step|stp|файл\w*|него)'
+    part=r'(?:(?:новую|новый|связанный|ассоциативный)\s+)?(?:3d[- ]?)?(?:модель|деталь|черт[её]ж)'
+    part=rf'{part}(?:\s+и\s+черт[её]ж)?'
+    command=rf'(?:(?:открой|импортируй|загрузи)(?:\s+{source})?(?:\s+(?:как|в)\s+{part})?|' \
+            rf'(?:построй|создай|сделай)\s+(?:{part}(?:\s+(?:из|по)\s+{source})?|(?:из|по)\s+{source}\s+{part}))'
+    if prompt.strip() and not re.fullmatch(rf'{command}[.!]?',prompt.strip(),re.I):
+        raise ValueError('Для импорта напишите «Сделай деталь из STEP». Правки задайте следующим сообщением.')
+    return Path(attachments[0])
+
+
+def step_action(prompt):
+    if not prompt.strip() or re.match(r'\s*(?:открой|импортируй|загрузи)\b',prompt,re.I):
+        return 'import'
+    return 'drawing' if re.search(r'\bчерт[её]ж\b',prompt,re.I) else 'model'
+
+
+def cache_step(path, journal):
+    if not path.is_file() or not is_step(path):
+        raise ValueError('Файл STEP не найден. Приложите его заново.')
+    limit=20*1024*1024
+    with path.open('rb') as stream:
+        data=stream.read(limit+1)
+    if len(data)>limit or not data.lstrip().startswith(b'ISO-10303-21;'):
+        raise ValueError('Нужен текстовый файл STEP размером до 20 МБ.')
+    asset=journal.store_asset(data,'.step')
+    journal.record('step_attachment',path=str(path),**asset)
+    return journal.path/asset['file'],asset['sha256']
+
+
 def _sha256(path):
     with path.open('rb') as handle:
         return hashlib.file_digest(handle,'sha256').hexdigest()
@@ -41,6 +79,14 @@ def _plane_checks(low, high):
 
 
 def drill_imported_stock(spec, document, invoke):
+    return _import_stock(spec, document, invoke)
+
+
+def import_single_body(path, document, invoke):
+    return _import_stock((str(path),None,None,None),document,invoke)
+
+
+def _import_stock(spec, document, invoke):
     path_name,diameter,offset_x,offset_y = spec
     initial = document()
     state = invoke('tflex_get_context',{})
@@ -85,17 +131,13 @@ def drill_imported_stock(spec, document, invoke):
     if measured.get('valid') is not True or measured.get('body_count')!=1:
         raise RuntimeError('Импортированное тело не прошло проверку.')
     low,high = measured['min_mm'],measured['max_mm']
+    if diameter is None:
+        if (len(low)!=3 or len(high)!=3 or not all(math.isfinite(a) and math.isfinite(b) and a<b
+                for a,b in zip(low,high)) or document()!=state['document'] or _sha256(path)!=source_hash):
+            raise RuntimeError('Габариты, ревизия или источник STEP не подтверждены. Проверьте открытую деталь.')
+        return source_hash,measured
     planes = list(_plane_checks(low,high))
-    faces = invoke('tflex_list_faces',{'target_ref':imported})['faces']
-
-    def match(face,check):
-        return (face.get('surface_type')=='PlaneSurface'
-                and all(len(face.get(key,[]))==3
-                        and all(abs(a-b)<.001 for a,b in zip(face[key],check['expected'][key]))
-                        for key in ('min_mm','max_mm')))
-
-    if len(faces)!=6 or any(sum(match(face,check) for face in faces)!=1 for check in planes):
-        raise RuntimeError('Импортированное тело не подтверждено как прямоугольная заготовка.')
+    require_rectangular_faces(imported,planes,invoke)
     x,y = low[0]+offset_x,low[1]+offset_y
     radius = diameter/2
     if not (low[0]+radius<x<high[0]-radius and low[1]+radius<y<high[1]-radius):
@@ -122,3 +164,121 @@ def drill_imported_stock(spec, document, invoke):
     if path and _sha256(path)!=source_hash:
         raise RuntimeError('Контрольная сумма исходного STEP изменилась. Проверьте исходный файл.')
     return source_hash
+
+
+
+def require_rectangular_faces(reference, planes, invoke):
+    faces = invoke('tflex_list_faces',{'target_ref':reference})['faces']
+
+    def match(face,check):
+        return (face.get('surface_type')=='PlaneSurface'
+                and all(len(face.get(key,[]))==3
+                        and all(abs(a-b)<.001 for a,b in zip(face[key],check['expected'][key]))
+                        for key in ('min_mm','max_mm')))
+
+    if len(faces)!=6 or any(sum(match(face,check) for face in faces)!=1 for check in planes):
+        raise RuntimeError('Импортированное тело не подтверждено как прямоугольная заготовка.')
+
+
+def read_rectangular_stock(document, invoke):
+    state = invoke('tflex_get_context',{})
+    rows = state.get('operations') or []
+    if (state.get('document')!=document() or len(rows)!=1 or rows[0].get('type')!='ImportedOperation'
+            or rows[0].get('top_level') is not True):
+        raise RuntimeError('Для восстановления нужно одно исходное тело STEP без родных операций.')
+    reference = rows[0]['ref']
+    measured = invoke('tflex_measure',{'target_ref':reference})['measurement']
+    low,high = measured['min_mm'],measured['max_mm']
+    dimensions = [b-a for a,b in zip(low,high)]
+    if (measured.get('valid') is not True or measured.get('body_count')!=1
+            or len(low)!=3 or len(high)!=3
+            or not all(math.isfinite(length) and length>0 for length in dimensions)
+            or not math.isclose(measured.get('volume_mm3') or 0,math.prod(dimensions),rel_tol=1e-6,abs_tol=1e-6)):
+        raise RuntimeError('У тела STEP не подтверждены габариты и полный объём прямоугольника.')
+    require_rectangular_faces(reference,list(_plane_checks(low,high)),invoke)
+    return {'min_mm':low,'max_mm':high,'volume_mm3':measured['volume_mm3'],'size_mm':dimensions}
+
+
+def reconstruct_rectangular_stock(stock, document, invoke, *, source_type="STEP"):
+    snapshot = document()
+    low,high = stock['min_mm'],stock['max_mm']
+    x,y,z = stock['size_mm']
+    result = invoke('tflex_run',{
+        'id':'create_parametric_block','document_id':snapshot['document_id'],
+        'expected_revision':snapshot['revision'],'operation_id':str(uuid4()),
+        'args':{'x_mm':x,'y_mm':y,'z_mm':z,'center_mm':[(a+b)/2 for a,b in zip(low,high)],
+                'name':'Основа из '+source_type},
+    })
+    state = invoke('tflex_get_context',{})
+    operations = state.get('operations') or []
+    if (state.get('document')!=document() or len(operations)!=1 or operations[0].get('type')!='Block'
+            or operations[0].get('top_level') is not True
+            or operations[0]['ref']['id']!=(result.get('created_ref') or {}).get('id')):
+        raise RuntimeError('T-FLEX не подтвердил самостоятельную родную операцию в дереве.')
+    proof = invoke('tflex_verify_model_features',{
+        'document_id':snapshot['document_id'],'expected_revision':document()['revision'],
+        'required_features':[{'feature_id':'stock','source':'Прямоугольная заготовка по исходному '+source_type+'.'}],
+        'features':[{'feature_id':'stock','checks':[
+            {'kind':'bounds','expected':{'min_mm':low,'max_mm':high}},*_plane_checks(low,high)
+        ]}],
+    })
+    measured = invoke('tflex_measure',{'target_ref':operations[0]['ref']})['measurement']
+    if (proof.get('all_checks_passed') is not True or measured.get('body_count')!=1
+            or measured.get('valid') is not True
+            or not math.isclose(measured.get('volume_mm3') or 0,stock['volume_mm3'],rel_tol=1e-6,abs_tol=1e-6)):
+        raise RuntimeError('Габариты, грани или объём новой детали расходятся с паспортом '+source_type+'.')
+    return measured
+
+
+
+def stock_dimension_request(prompt):
+    match = re.fullmatch(
+        rf'\s*(?P<verb>измени|поменяй|увеличь|уменьши|сделай)\s+'
+        rf'(?:габарит\s+по\s+(?:оси\s+)?(?P<axis>[XYZ])|'
+        rf'(?P<dimension>ширину|длину|толщину)(?:\s+(?:заготовки|детали|блока))?)'
+        rf'\s+(?P<relation>до|на|равн(?:ой|ым))?\s*(?P<value>{_NUMBER})\s*(?:мм)?[.!]?\s*',
+        prompt,re.I)
+    if match and not (match['relation'] and match['relation'].lower()=='на'
+                      and match['verb'].lower() in ('увеличь','уменьши')):
+        axis = match['axis'].upper() if match['axis'] else {
+            'ширину':'X','длину':'Y','толщину':'Z',
+        }[match['dimension'].lower()]
+        value = float(match['value'].replace(',','.'))
+        if math.isfinite(value) and value>0:
+            return axis,value
+
+
+def resize_stock(request, document, invoke):
+    axis,value = request
+    before = invoke('tflex_get_context',{})
+    rows = before.get('operations') or []
+    pinned = document()
+    if (before.get('document')!=pinned or len(rows)!=1 or rows[0].get('type')!='Block'
+            or rows[0].get('top_level') is not True):
+        return None
+    parameter = rows[0].get('stock_parameters',{}).get(axis)
+    if not parameter:
+        return None
+    result = invoke('tflex_run',{
+        'id':'resize_parametric_block','operation_id':str(uuid4()),
+        'document_id':pinned['document_id'],'expected_revision':pinned['revision'],
+        'args':{'target_ref':rows[0]['ref'],'axis':axis,'expected_mm':parameter['value_mm'],'value_mm':value},
+    })
+    evidence = result.get('parametric_block_evidence') or {}
+    if evidence.get('verified') is not True or evidence.get('axis')!=axis:
+        raise RuntimeError('Мост не подтвердил изменение параметра T-FLEX.')
+    after = document()
+    native = evidence.get('after') or {}
+    measured = invoke('tflex_measure',{'target_ref':result['created_ref']})['measurement']
+    if (measured.get('valid') is not True or measured.get('body_count')!=1
+            or not math.isclose(measured['size_mm']['XYZ'.index(axis)],value,rel_tol=1e-6,abs_tol=.001)):
+        raise RuntimeError('Мост не подтвердил новый габарит модели.')
+    if native.get('projection_ids'):
+        proof = invoke('tflex_verify_drawing_projection',{'document_id':after['document_id'],
+            'expected_revision':after['revision'],'model_axis':axis})
+        if (proof.get('verification')!='verified' or not proof.get('observations')
+                or not all(math.isclose(row.get('nominal_mm',-1),value,rel_tol=1e-6,abs_tol=.001)
+                           for row in proof['observations'])):
+            raise RuntimeError('Модель изменена. Номинал связанного размера на листе пока не подтверждён.')
+        evidence = {**evidence,'drawing_projection':proof}
+    return evidence

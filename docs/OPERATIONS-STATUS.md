@@ -2,7 +2,7 @@
 
 Этот файл сформирован из [mcp/catalog.mjs](../mcp/catalog.mjs) командой `node scripts/render-operation-catalog.mjs`.
 
-В каталоге **77 операций** для `tflex_run`, включая управление документами, аннотации и экспериментальные действия. У каждой операции свои условия доступа. Ограничения, допустимые аргументы и диагностические отказы приведены в [подробном справочнике](OPERATIONS.md).
+В каталоге **81 операций** для `tflex_run`, включая управление документами, аннотации и экспериментальные действия. У каждой операции свои условия доступа. Ограничения, допустимые аргументы и диагностические отказы приведены в [подробном справочнике](OPERATIONS.md).
 
 Статус разработки указан в таблице. Испытанные режимы с именной приёмкой на текущей сборке возвращаются в `acceptance.verified_modes`. Для `experimental_unverified` требуется явно включённый исследовательский режим.
 
@@ -29,6 +29,7 @@
 | taper_face | Создать уклон грани | solid | experimental_unverified |
 | create_document | Создать 3D-деталь | document | implemented_unverified |
 | import_step | Импортировать одно тело STEP | solid | implemented_unverified |
+| close_step_analysis | Закрыть рабочую копию STEP | document | implemented_unverified |
 | open_document | Открыть документ | document | implemented_unverified |
 | save_document | Сохранить документ | document | implemented_unverified |
 | save_test_document_copy | Сохранить копию учебного документа | document | experimental_unverified |
@@ -45,6 +46,8 @@
 | test_resize_tower_slot | Изменить глубину паза на цилиндрической стойке | solid | experimental_unverified |
 | test_resize_pocket_depth | Изменить глубину глухого кармана | solid | experimental_unverified |
 | test_resize_fillet | Изменить учебное скругление | solid | experimental_unverified |
+| create_parametric_block | Восстановить параметрическую прямоугольную заготовку | solid | implemented_unverified |
+| resize_parametric_block | Изменить именованный размер заготовки | solid | implemented_unverified |
 | create_block | Создать блок или куб | solid | implemented_unverified |
 | create_cylinder | Создать цилиндр | solid | implemented_partially_verified |
 | fillet_edges | Скруглить выбранные рёбра | solid | implemented_unverified |
@@ -67,6 +70,7 @@
 | test_add_native_metric_thread | Задать нативную резьбу на учебной грани | document | experimental_unverified |
 | test_edit_threaded_bore_depth | Изменить глубину отверстия под резьбой M6 | solid | experimental_unverified |
 | add_subsequent_drawing_sheet | Добавить учебный последующий лист | document | experimental_unverified |
+| create_parametric_rectangle_sheet | Создать параметрический лист прямоугольника | document | implemented_partially_verified |
 | add_roughness_absolute | Поставить учебный знак шероховатости | document | experimental_unverified |
 | create_shaft_drawing | Создать учебный чертёж вала | document | experimental_unverified |
 | regenerate_shaft_drawing | Перестроить учебный чертёж вала | document | experimental_unverified |

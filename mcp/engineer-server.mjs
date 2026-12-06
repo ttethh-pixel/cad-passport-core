@@ -27,7 +27,7 @@ import os from 'node:os';
 import readline from 'node:readline';
 import net from 'node:net';
 import { fileURLToPath } from 'node:url';
-import { operations, findOperations, catalogSchemaId, describeOperation, validateOperation, toolDefinitions, sampleFlangeSheet } from './catalog.mjs';
+import { operations, findOperations, catalogSchemaId, describeOperation, validateOperation, toolDefinitions, sampleFlangeSheet, dwgSourceTools, validateDwgSourceArgs } from './catalog.mjs';
 import { saveCandidate, listCandidates } from './recipes.mjs';
 import {findRecipeGuides,findRecipeStages,describeRecipeGuide} from './recipe-guides.mjs';
 import {buildRouteFeatures,findBuildRoutes} from './build-routes.mjs';
@@ -241,6 +241,7 @@ const tools=[
   tool('tflex_inspect_flange_dimension_layout','Прочитать размещение видов и размеров на листе закреплённого документа. include_contours возвращает локальную геометрию, include_rendered_annotations проверяет нативную отрисовку. include_section_areas читает флаг штриховки и границы её областей в локальных координатах. pitch_centerlines[].quantity_check сообщает, согласуется ли однозначная групповая выноска с числом отверстий на делительной окружности.',{include_contours:{type:'boolean'},include_rendered_annotations:{type:'boolean'},include_section_areas:{type:'boolean'}}),
   tool('tflex_export_drawing_png','Экспортировать выбранный лист в новый PNG-файл.',{page_name:text,path:text},['page_name','path'],false),
   tool('tflex_export_drawing_pdf','Экспортировать выбранный лист в новый PDF-файл для проверки формата и читаемости.',{page_name:text,path:text},['page_name','path'],false),
+  ...Object.values(dwgSourceTools).map(({name,description,properties,required,readOnly})=>tool(name,description,properties,required,readOnly)),
   tool('tflex_plan_axial_bushing_sheet','Прочитать геометрию втулки и подготовить команды для листа без изменения документа.',
     {document_id:text,expected_revision:{type:'integer',minimum:0},sheet_format:{type:'string',enum:['A3','A4']},
       phase:{type:'string',enum:['views','dimensions']},axial_bushing:{type:'object',additionalProperties:false,
@@ -395,6 +396,7 @@ async function connect(pid){
     connection.sheetDevelopment=result.sheet_development===true;
     connection.stepExchangeCandidate=result.step_exchange_candidate===true;
     connection.parametricPlateCandidate=result.parametric_plate_candidate===true;
+    connection.parametricBlock=result.parametric_block===true;
     connection.testEditLinearBoreArrayCandidate=result.test_edit_linear_bore_array_candidate===true;
     connection.drillSideBlindBoreCandidate=result.drill_side_blind_bore_candidate===true;
     connection.selectedFaceBore=result.selected_face_bore===true;
@@ -462,7 +464,7 @@ async function status(id,reconcile=false,expectedHash){
     const expectedRevision=after?.revision??local.expected_revision;
     const matchingDocument=current?.document_id===expectedDocument&&typeof expectedDocument==='string'&&
       Number.isInteger(current.revision)&&Number.isInteger(expectedRevision)&&current.revision>=expectedRevision;
-    const confirmedClose=local.id==='close_test_document'&&remote.context===null&&row.status==='succeeded'&&
+    const confirmedClose=['close_test_document','close_step_analysis'].includes(local.id)&&remote.context===null&&row.status==='succeeded'&&
       row.closed_document?.document_id===expectedDocument&&row.result_evidence?.verified===true;
     if(matchingDocument||confirmedClose){await record(row);unknown.delete(id);}
     return {...remote,...proof,mutation_unblocked:!unknown.has(id)};
@@ -912,6 +914,8 @@ async function run(args,{verifiedSectionChamfer=false}={}){
     throw Error('BRIDGE_UPDATE_REQUIRED: associative sheet development');
   if(args.id==='import_step'&&!connection?.stepExchangeCandidate)
     throw Error('BRIDGE_UPDATE_REQUIRED: STEP import');
+  if(['create_parametric_block','resize_parametric_block'].includes(args.id)&&!connection?.parametricBlock)
+    throw Error('BRIDGE_UPDATE_REQUIRED: native named block dimensions');
   if(['create_parametric_plate_profile','test_edit_parametric_plate_width'].includes(args.id)&&(process.env.TFLEX_RESEARCH_MODE!=='1'||!connection?.parametricPlateCandidate))
     throw Error('PARAMETRIC_PLATE_REQUIRES_RESEARCH_MODE_AND_UPDATED_BRIDGE');
   if(args.id==='test_edit_linear_bore_array'&&!connection?.testEditLinearBoreArrayCandidate)
@@ -1509,6 +1513,17 @@ async function call(name,a={}){
   if(name==='tflex_preview_drawing')return previewDrawing(a);
   if(name==='tflex_export_drawing_png')return post({...a,action:'export_drawing_png'});
   if(name==='tflex_export_drawing_pdf')return post({...a,action:'export_drawing_pdf'});
+  if(name===dwgSourceTools.inspect.name)return post({...validateDwgSourceArgs(a),action:'inspect_dwg_source'});
+  if(name===dwgSourceTools.inspectBound.name){
+    const {document_id,expected_revision}=a;
+    if(Object.keys(a).length!==2||typeof document_id!=='string'||!document_id||!Number.isSafeInteger(expected_revision)||expected_revision<0)
+      throw Error('DWG_VECTOR_REVISION_REQUIRED');
+    return post({document_id,expected_revision,action:'inspect_bound_vector_document'});
+  }
+  if(name===dwgSourceTools.testExport.name){
+    if(process.env.TFLEX_RESEARCH_MODE!=='1')throw Error('RESEARCH_MODE_REQUIRED');
+    return post({...validateDwgSourceArgs(a),action:'test_export_dwg_fixture'});
+  }
   if(name==='tflex_drawing_frame_info')return post({...a,action:'drawing_frame_info'});
   if(name==='tflex_inspect_technical_annotations'){
     if(process.env.TFLEX_RESEARCH_MODE!=='1')throw Error('RESEARCH_MODE_REQUIRED');
