@@ -5,6 +5,19 @@ sys.path.insert(0,str(ROOT))
 from bound_mcp import BoundMcp,payload
 from progress import Task,event,stage_label,safe
 
+class AppVersionTests(unittest.TestCase):
+    def test_settings_read_the_packaged_version_or_the_source_version(self):
+        from app import app_version
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root/'VERSION').write_text('0.1.0\n', 'utf-8')
+            self.assertEqual(app_version(root), '0.1.0')
+            manifest = root/'PACKAGE.json'
+            manifest.write_text(json.dumps({'version': 4, 'app_version': '1.2.3-rc.1'}), 'utf-8')
+            self.assertEqual(app_version(root), '1.2.3-rc.1')
+            manifest.write_text(json.dumps({'version': 4}), 'utf-8')
+            self.assertIsNone(app_version(root))
+
 class CompactApiResultTests(unittest.TestCase):
     def test_owned_slot_edit_context_discards_unrelated_geometry_only_for_compact_api(self):
         from backend import tool_payload

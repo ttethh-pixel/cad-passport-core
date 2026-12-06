@@ -6,6 +6,7 @@ param(
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
 . (Join-Path $root 'InstallerCommon.ps1')
+$appVersion = Assert-AssistantAppVersion ((Get-Content -Raw -LiteralPath (Join-Path $root 'VERSION')).Trim())
 $nodeSource = (Resolve-Path -LiteralPath $NodeExe).Path
 if (!$NodeLicense) { $NodeLicense = Join-Path (Split-Path $nodeSource -Parent) 'LICENSE' }
 $licenseSource = (Resolve-Path -LiteralPath $NodeLicense).Path
@@ -57,7 +58,7 @@ foreach ($required in @('python\pythonw.exe','python\Lib\site-packages\PIL','mcp
 & (Join-Path $stage 'python\python.exe') -I -B -c 'import ssl; assert ssl.create_default_context().verify_mode == ssl.CERT_REQUIRED'
 if ($LASTEXITCODE -ne 0) { throw 'The bundled Python cannot initialize verified TLS.' }
 Save-AssistantManifest (Join-Path $stage 'PACKAGE.json') ([ordered]@{
-    version=4; architecture='x64'; cad_major=17
+    version=4; app_version=$appVersion; architecture='x64'; cad_major=17
     bridge_sha256=Get-AssistantHash (Join-Path $release 'TflexAssistantBridge.dll')
     ocr_sha256=Get-AssistantHash (Join-Path $stage 'mcp/TflexDrawingOcr.exe')
     node_sha256=Get-AssistantHash $node

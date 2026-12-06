@@ -72,6 +72,14 @@ function Save-AssistantManifest([string]$Path, $Value) {
     [IO.File]::WriteAllText($Path, ($Value | ConvertTo-Json -Depth 12), (New-Object Text.UTF8Encoding($false)))
 }
 
+function Assert-AssistantAppVersion([string]$Version) {
+    $number = '(?:0|[1-9][0-9]*)'
+    $identifier = "(?:$number|[0-9]*[A-Za-z-][0-9A-Za-z-]*)"
+    $semver = "\A$number\.$number\.$number(?:-$identifier(?:\.$identifier)*)?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?\z"
+    if ($Version -cnotmatch $semver) { throw 'Expected a semantic app version such as 0.1.0.' }
+    return $Version
+}
+
 function Test-AssistantX64([string]$Path) {
     try {
         $reader = New-Object IO.BinaryReader([IO.File]::OpenRead($Path))

@@ -59,6 +59,19 @@ DEFAULT = {
  'codex_model':'','tflex_pid':'','theme':'dark','mcp_mode':'MCP',
  'confirm_mutations':False,'drawing_text_only':False}
 
+def app_version(root=ROOT):
+    manifest = root/'PACKAGE.json'
+    try:
+        if manifest.is_file():
+            metadata = json.loads(manifest.read_text('utf-8-sig'))
+            value = metadata.get('app_version') if isinstance(metadata, dict) else None
+        else:
+            value = (root/'VERSION').read_text('utf-8-sig')
+    except (OSError, ValueError):
+        return None
+    return value.strip() if isinstance(value, str) and value.strip() else None
+
+
 def load_settings():
     values = dict(DEFAULT)
     for folder in ('models','export','logs','journal','attachments'): (DATA/folder).mkdir(exist_ok=True)
@@ -3570,6 +3583,9 @@ class App(tk.Tk):
                   'Сохранить параметры и проверить выбранное подключение').grid(row=1,column=1,sticky='e',pady=4)
         RoundButton(footer,text='Назад',command=self.close_settings,width=82,
                     hint='Вернуться к черновику чата').grid(row=1,column=0,sticky='w',pady=4)
+        version=app_version() or 'не указана'
+        ttk.Label(footer,name='app_version',text=f'Версия приложения {version}').grid(
+            row=2,column=0,columnspan=2,sticky='w')
         win.columnconfigure(0,weight=1)
         bind_navigation(win)
         refresh_visibility()
