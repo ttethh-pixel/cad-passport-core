@@ -2413,6 +2413,48 @@ Direction берётся из fixed plane.Geometry.Direction; угол в гра
 - TFlex.Model.Document.ApplyChanges(Boolean)
 - TFlex.Model.Model3D.Projection.Regenerate(Boolean)
 
+## resize_capsule_stock — Изменить параметр профиля с полукруглыми торцами
+
+Изменить радиус обоих полукругов, расстояние между их центрами или толщину собственного выдавливания. Перестроить связанный лист.
+
+Статус **implemented_unverified**. Тип результата **solid**.
+
+### Параметры
+
+| Параметр | Тип / варианты | Обязателен в объекте | Значение |
+|---|---|---|---|
+| target_ref | object | да | Актуальная ссылка на единственное выдавливание профиля с полукруглыми торцами. |
+| parameter | radius, straight_length, thickness | да | Радиус обоих торцов, расстояние между центрами дуг или толщина детали. |
+| expected_mm | number | да | Текущее значение выбранного параметра, мм. |
+| value_mm | number | да | Новое значение выбранного параметра, мм. |
+| expected | object | нет | Независимые ожидаемые метрики и абсолютные допуски. Объём/число solid-тел/size относятся к модели; length/area/min/max/origin — к явно измеренному результату. Пустой объект не подтверждает размеры. |
+
+### Примеры аргументов
+
+```json
+{
+  "target_ref": {
+    "document_id": "fixture",
+    "revision": 11,
+    "kind": "operation",
+    "id": 10
+  },
+  "parameter": "radius",
+  "expected_mm": 11,
+  "value_mm": 13
+}
+```
+
+### Ограничения и ошибки
+
+- Один исходный профиль и одно выдавливание. На связанном листе должны подтверждаться три родных габаритных размера.
+
+### Источники API
+
+- TFlex.Model.Variable.RealValue
+- TFlex.Model.Model3D.ThickenExtrusion.ForwardLength
+- TFlex.Model.Model3D.Projection.Regenerate(Boolean)
+
 ## circular_array — Размножить цилиндр по окружности
 
 Создать нативный круговой массив вертикальных цилиндров с исходным экземпляром и шагом 360°/число.

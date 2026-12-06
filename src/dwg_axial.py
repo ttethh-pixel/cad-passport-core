@@ -369,3 +369,53 @@ def rebuild_capsule_stock(stock, document, invoke):
             len(cylinders)!=2 or len(centers)!=2 or math.dist(sorted(centers),[-half,half])>TOLERANCE):
         raise RuntimeError('Тело DWG не прошло сверку размеров, объёма или цилиндрических торцов.')
     return measured
+
+
+
+_CAPSULE_EDIT_LABELS={
+    'радиус полукругов':'radius',
+    'радиус полукруглых торцов':'radius',
+    'расстояние между центрами дуг':'straight_length',
+    'толщину детали с полукруглыми торцами':'thickness',
+}
+
+
+def capsule_dimension_request(prompt):
+    match=re.fullmatch(r'\s*(?:измени|поменяй|увеличь|уменьши|сделай)\s+('+
+        '|'.join(_CAPSULE_EDIT_LABELS)+r')\s+(?:до\s+)?(\d+(?:[,.]\d+)?)\s*(?:мм)?[.!]?\s*',prompt,re.I)
+    if match:
+        value=float(match[2].replace(',','.'))
+        if math.isfinite(value) and value>0:
+            return _CAPSULE_EDIT_LABELS[match[1].lower()],value
+
+
+def resize_capsule_stock(request,document,invoke):
+    role,nominal=request
+    context=invoke('tflex_get_context',{})
+    current=document()
+    operations=context.get('operations') or []
+    if (context.get('document')!=current or len(operations)!=1 or
+            operations[0].get('type')!='ThickenExtrusion' or operations[0].get('top_level') is not True):
+        raise RuntimeError('Для этой правки нужна деталь из одного выдавливания профиля с полукруглыми торцами.')
+    reference=operations[0]['ref']
+    measured=invoke('tflex_measure',{'target_ref':reference})['measurement']
+    if (measured.get('bounds_valid') is not True or measured.get('valid') is not True
+            or current!=document()):
+        raise RuntimeError('Не удалось подтвердить геометрию текущей детали перед правкой.')
+    x,y,z=measured['size_mm']
+    dimensions={'radius':min(x,y)/2,'straight_length':abs(x-y),'thickness':z}
+    receipt=invoke('tflex_run',{'id':'resize_capsule_stock','document_id':current['document_id'],
+        'expected_revision':current['revision'],'operation_id':str(uuid4()),
+        'args':{'target_ref':reference,'parameter':role,'expected_mm':dimensions[role],'value_mm':nominal}})
+    evidence=receipt.get('capsule_stock_edit') or {}
+    if evidence.get('verified') is not True:
+        raise RuntimeError('T-FLEX не подтвердил перестроение профиля. Сверьте текущую ревизию в журнале.')
+    dimensions[role]=nominal
+    radius,length,thickness=(dimensions[key] for key in ('radius','straight_length','thickness'))
+    expected=[length+2*radius,2*radius,thickness] if x>y else [2*radius,length+2*radius,thickness]
+    actual=invoke('tflex_measure',{'target_ref':receipt['created_ref']})['measurement']
+    if (actual.get('valid') is not True or actual.get('body_count')!=1 or
+            math.dist(actual['size_mm'],expected)>TOLERANCE or not math.isclose(
+                actual.get('volume_mm3') or 0,(length*2*radius+math.pi*radius**2)*thickness,rel_tol=1e-6)):
+        raise RuntimeError('Правка выполнена, но повторный обмер T-FLEX не подтвердил новые размеры.')
+    return evidence

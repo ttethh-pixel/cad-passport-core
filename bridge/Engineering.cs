@@ -170,7 +170,7 @@ namespace TflexCodexBridge {
         if(S(a,"secret")!=Secret||S(a,"instance_id")!=Instance)throw new InvalidOperationException("INSTANCE_MISMATCH");
         if(owner!=null&&owner!=S(a,"session_id"))throw new InvalidOperationException("SESSION_BUSY");
         owner=S(a,"session_id");if(String.IsNullOrEmpty(owner))throw new ArgumentException("session_id required");
-        return D("status","succeeded","instance_id",Instance,"session_id",owner,"pid",Process.GetCurrentProcess().Id,"documents",ListDocs(),"versions",VersionInfo(),"selection_context",true,"document_save_copy",true,"selected_face_bore",true,"drawing_end_diameter_candidate",true,"drawing_view_position",true,"drawing_annotations_version",56,"test_resize_through_bore_candidate",true,"test_resize_plate_bore_candidate",true,"test_resize_pocket_depth_candidate",true,"tower_slot_candidate",true,"test_move_plate_bore_candidate",true,"plate_cut_refresh_candidate",true,"plate_bore_datums_candidate",true,"test_edit_linear_bore_array_candidate",true,"drill_side_blind_bore_candidate",true,"parametric_plate_candidate",true,"parametric_block",true,"parametric_block_recovery",true,"stock_bore_datums",true,"named_axial_profile",true,"resize_axial_section",true,"circular_pattern",true,"resize_circular_bore_array",true,"flange_cutter_datums",true,"step_exchange_candidate",true,"sheet_metal_candidate",true,"sheet_development",true,"drawing_area_geometry_candidate",true,"flange_dimension_layout_diagnostic",true,"technical_annotations_inspection_candidate",true,"roughness_absolute_candidate",true,"subsequent_drawing_sheet_candidate",true);
+        return D("status","succeeded","instance_id",Instance,"session_id",owner,"pid",Process.GetCurrentProcess().Id,"documents",ListDocs(),"versions",VersionInfo(),"selection_context",true,"document_save_copy",true,"selected_face_bore",true,"drawing_end_diameter_candidate",true,"drawing_view_position",true,"drawing_annotations_version",56,"test_resize_through_bore_candidate",true,"test_resize_plate_bore_candidate",true,"test_resize_pocket_depth_candidate",true,"tower_slot_candidate",true,"test_move_plate_bore_candidate",true,"plate_cut_refresh_candidate",true,"plate_bore_datums_candidate",true,"test_edit_linear_bore_array_candidate",true,"drill_side_blind_bore_candidate",true,"parametric_plate_candidate",true,"parametric_block",true,"parametric_block_recovery",true,"stock_bore_datums",true,"named_axial_profile",true,"resize_axial_section",true,"resize_capsule_stock",true,"circular_pattern",true,"resize_circular_bore_array",true,"flange_cutter_datums",true,"step_exchange_candidate",true,"sheet_metal_candidate",true,"sheet_development",true,"drawing_area_geometry_candidate",true,"flange_dimension_layout_diagnostic",true,"technical_annotations_inspection_candidate",true,"roughness_absolute_candidate",true,"subsequent_drawing_sheet_candidate",true);
       }
       Auth(a);
       if(rollbackTransaction!=null)throw new InvalidOperationException("NATIVE_TRANSACTION_REENTRANT_CALL");
@@ -532,7 +532,7 @@ namespace TflexCodexBridge {
         case "test_add_perpendicular_drawing_section":case "add_pitch_circle_dimension":case "add_pitch_step_dimension":return "document";
         case "adjust_drawing_linear_offset":case "move_drawing_view":case "scale_drawing_view":case "reflow_scaled_drawing":case "adjust_drawing_outer_diameter":return "document";
         case "create_document":case "open_document":case "save_document":case "save_test_document_copy":case "close_step_analysis":case "close_test_document":case "activate_test_document":case "regenerate_document":case "test_regenerate_plate_for_bore_move":case "create_flange_drawing":case "regenerate_flange_drawing":case "regenerate_linked_drawing":case "create_shaft_drawing":case "regenerate_shaft_drawing":case "add_section_linear_dimension":case "add_end_linear_dimension":case "add_section_between_dimension":case "add_end_diameter_dimension":case "add_end_radial_dimension":case "add_end_leader":case "add_section_angular_dimension":case "add_roughness_absolute":case "add_subsequent_drawing_sheet":case "create_parametric_rectangle_sheet":return "document";
-        case "create_block":case "create_parametric_block":case "resize_parametric_block":case "resize_axial_section":case "import_step":case "create_sheet_metal_stock":case "bend_sheet_metal":case "create_cylinder":case "test_resize_cylinder":case "test_resize_fillet":case "test_resize_through_bore":case "test_edit_threaded_bore_depth":case "test_resize_pocket_depth":case "test_resize_tower_slot":case "test_move_plate_bore":case "test_edit_linear_bore_array":case "test_edit_parametric_plate_width":case "test_move_pattern_cutter":case "create_cone":case "extrude":case "boolean":case "hole":case "drill_side_blind_bore":
+        case "create_block":case "create_parametric_block":case "resize_parametric_block":case "resize_axial_section":case "resize_capsule_stock":case "import_step":case "create_sheet_metal_stock":case "bend_sheet_metal":case "create_cylinder":case "test_resize_cylinder":case "test_resize_fillet":case "test_resize_through_bore":case "test_edit_threaded_bore_depth":case "test_resize_pocket_depth":case "test_resize_tower_slot":case "test_move_plate_bore":case "test_edit_linear_bore_array":case "test_edit_parametric_plate_width":case "test_move_pattern_cutter":case "create_cone":case "extrude":case "boolean":case "hole":case "drill_side_blind_bore":
         case "fillet_edges":case "chamfer_edges":case "create_spiral":
         case "create_sphere":case "create_torus":case "revolve_profile":case "sweep_profile":case "loft_profiles":case "create_helical_sweep":
         case "shell_body":case "cut_by_plane":case "taper_face":case "linear_array":case "circular_array":case "resize_circular_bore_array":case "mirror_operation":return "solid";
@@ -1081,7 +1081,7 @@ namespace TflexCodexBridge {
     static readonly string[] MassPropertyOperations=SheetDevelopmentOperations.Concat(new[]{
       "create_helical_sweep","test_resize_through_bore","test_edit_threaded_bore_depth",
       "test_resize_pocket_depth","test_resize_tower_slot","test_move_plate_bore","test_edit_linear_bore_array",
-      "test_edit_parametric_plate_width","create_parametric_block","resize_parametric_block","resize_axial_section","resize_circular_bore_array",
+      "test_edit_parametric_plate_width","create_parametric_block","resize_parametric_block","resize_capsule_stock","resize_axial_section","resize_circular_bore_array",
       "test_regenerate_plate_for_bore_move","drill_side_blind_bore","scale_drawing_view",
       "adjust_drawing_outer_diameter","reflow_scaled_drawing","test_add_perpendicular_drawing_section"
     }).ToArray();
@@ -1413,6 +1413,7 @@ namespace TflexCodexBridge {
       var parametricPlate=operation=="test_edit_parametric_plate_width"?PrepareParametricPlateEdit(d,args):null;
       var parametricBlock=operation=="create_parametric_block"?PrepareParametricBlockCreation(d,args,row):
         operation=="resize_parametric_block"?PrepareParametricBlockResize(d,args,row):null;
+      var capsuleEdit=operation=="resize_capsule_stock"?PrepareCapsuleStockEdit(d,args,row):null;
       var axialSection=operation=="resize_axial_section"?PrepareAxialSectionChange(d,args,row):null;
       var circularBore=operation=="resize_circular_bore_array"?PrepareCircularBoreEdit(d,args,row):null;
       var sideBore=operation=="drill_side_blind_bore"?PrepareSideBlindBore(d,args,row):null;
@@ -1785,6 +1786,8 @@ namespace TflexCodexBridge {
             created=ApplyParametricBlockChange(d,args,parametricBlock);
            else if(circularBore!=null)
             created=ApplyCircularBoreEdit(d,circularBore,row);
+           else if(capsuleEdit!=null)
+            created=ApplyCapsuleStockEdit(d,capsuleEdit,row);
            else if(axialSection!=null)
             created=ApplyAxialSectionChange(d,axialSection,row);
            else if(parametricPlate!=null) {
@@ -1861,6 +1864,16 @@ namespace TflexCodexBridge {
             row["status"]="verification_failed";
             row["error_code"]="PARAMETRIC_BLOCK_AFTER_COMMIT_UNCONFIRMED";
             row["parametric_block_error"]=error.Message;
+          }
+        }
+        if(capsuleEdit!=null) {
+          try {
+            capsuleEdit.Evidence["after"]=VerifyCapsuleStockEdit(d,capsuleEdit);
+            capsuleEdit.Evidence["verified"]=true;
+          } catch(Exception error) {
+            row["status"]="verification_failed";
+            row["error_code"]="CAPSULE_STOCK_AFTER_COMMIT_UNCONFIRMED";
+            row["capsule_stock_error"]=error.Message;
           }
         }
         if(parametricPlate!=null) {
@@ -2370,6 +2383,10 @@ namespace TflexCodexBridge {
         if(operationId=="create_parametric_block"||operationId=="resize_parametric_block"||
            (operationId=="create_cylinder"&&operationArgs!=null&&operationArgs.ContainsKey("stock_ref")))
           facts["stock_variable_state"]=StockVariableState(d);
+        if(operationId=="create_capsule_profile"||operationId=="resize_capsule_stock")
+          facts["capsule_variable_state"]=d.GetVariables().Where(variable=>variable.Name!=null&&
+            variable.Name.StartsWith("Capsule",StringComparison.Ordinal)).OrderBy(variable=>variable.Name,StringComparer.Ordinal)
+            .Select(variable=>D("name",variable.Name,"value",variable.RealValue,"id",variable.ObjectId.ToString())).ToArray();
         if(operationId=="resize_axial_section"||
            (operationId=="create_polygon_profile"&&operationArgs!=null&&operationArgs.ContainsKey("bind_section_coordinates"))||
            (operationId=="create_cylinder"&&operationArgs!=null&&operationArgs.ContainsKey("flange_ref")))
