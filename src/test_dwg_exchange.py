@@ -1,7 +1,7 @@
 import math
 import unittest
 
-from dwg_exchange import dwg_bore_depth, dwg_stock, dwg_thickness
+from dwg_exchange import dwg_bore_assignments, dwg_bore_depth, dwg_pending_bores, dwg_stock, dwg_thickness
 
 
 class DwgCircleIntentTests(unittest.TestCase):
@@ -24,3 +24,22 @@ class DwgCircleIntentTests(unittest.TestCase):
         self.assertEqual([hole['center'] for hole in stock['bores']],[[20,30],[40,35]])
         self.assertEqual([hole['span'] for hole in stock['bores']],[[6,10],[6,10]])
         self.assertAlmostEqual(stock['volume_mm3'],10000-100*math.pi)
+
+
+    def test_distinct_bores_can_be_confirmed_across_replies(self):
+        circles = [{'center':[20,30],'diameter':6},{'center':[40,35],'diameter':8}]
+        first = dwg_bore_assignments('Ø6 сквозное',circles)
+        self.assertEqual(dwg_pending_bores(circles,first,10),[1])
+        too_deep = dwg_bore_assignments('№2 глухое глубиной 12 мм',circles,first)
+        self.assertEqual(dwg_pending_bores(circles,too_deep,10),[1])
+        both = dwg_bore_assignments('№2 глухое глубиной 4 мм',circles,first)
+        self.assertEqual(dwg_pending_bores(circles,both,10),[])
+        stock = dwg_stock([10,20],[50,45],10,circles,both)
+        self.assertEqual([bore['span'] for bore in stock['bores']],[[0,10],[6,10]])
+        self.assertEqual([bore['open_below'] for bore in stock['bores']],[True,False])
+        self.assertAlmostEqual(stock['volume_mm3'],10000-154*math.pi)
+
+    def test_ambiguous_diameter_and_alternative_keep_circles_pending(self):
+        circles = [{'center':[20,30],'diameter':6},{'center':[40,35],'diameter':6}]
+        self.assertEqual(dwg_bore_assignments('Ø6 сквозное',circles),{})
+        self.assertEqual(dwg_bore_assignments('№1 сквозное или №2 сквозное',circles),{})

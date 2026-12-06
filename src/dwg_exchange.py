@@ -48,15 +48,70 @@ def dwg_bore_depth(text):
             return 'blind',depth
 
 
+_BORE_SELECTOR = re.compile(
+    r'(?P<diameter>[Ø⌀]\s*\d+(?:[,.]\d+)?)'
+    r'|(?:\bотверсти\w*\s+)?№\s*(?P<index>\d+)\b',re.I)
+
+
+def dwg_bore_assignments(text,circles,previous=None):
+    """Resolve only explicitly addressed circles or a common answer for all pending circles."""
+    previous = dict(previous or {})
+    if re.search(r"\bили\b", text, re.I):
+        return previous
+    selectors = list(_BORE_SELECTOR.finditer(text))
+    if not selectors:
+        shared = dwg_bore_depth(text)
+        if shared is not None:
+            return {index:previous.get(index,shared) for index in range(len(circles))}
+        return previous
+
+    updates = {}
+    ambiguous = set()
+    for i,selector in enumerate(selectors):
+        if selector['index']:
+            index = int(selector['index'])-1
+            matches = [index] if 0<=index<len(circles) else []
+        else:
+            diameter = float(selector['diameter'][1:].strip().replace(',','.'))
+            matches = [index for index,circle in enumerate(circles)
+                       if math.isclose(circle['diameter'],diameter,rel_tol=0,abs_tol=.001)]
+        if len(matches)!=1:
+            continue
+        index = matches[0]
+        end = selectors[i+1].start() if i+1<len(selectors) else len(text)
+        tail = text[selector.end():end].strip(' \t,.;:—-')
+        tail = re.sub(r'^мм\b\s*', '', tail, flags=re.I)
+        if re.fullmatch(r'сквозн(?:ое|ым|ая|ые)(?:\s+отверсти\w*)?(?:\s+и)?',tail,re.I):
+            chosen = ('through',None)
+        else:
+            blind = re.fullmatch(r'глух(?:ое|им|ая|ие)(?:\s+отверсти\w*)?\s+глубин\w*\s*'
+                                 r'(?:в\s+)?(\d+(?:[,.]\d+)?)\s*мм(?:\s+и)?',tail,re.I)
+            depth = float(blind[1].replace(',','.')) if blind else 0
+            chosen = ('blind',depth) if math.isfinite(depth) and depth>0 else None
+        if chosen is None or (index in updates and updates[index]!=chosen):
+            ambiguous.add(index)
+        else:
+            updates[index] = chosen
+    for index in ambiguous:
+        updates.pop(index,None)
+        previous.pop(index,None)
+    return {**previous,**updates}
+
+
+def dwg_pending_bores(circles, assignments, thickness):
+    return [i for i in range(len(circles)) if i not in assignments or
+            (assignments[i][0]=='blind' and assignments[i][1]>=thickness-.001)]
+
+
 def dwg_stock(low, high, thickness, circles, intent):
     if circles and intent is None:
         raise ValueError('Для отверстий нужна подтверждённая глубина.')
     dimensions = [high[0]-low[0],high[1]-low[1],thickness]
     bores = []
-    for circle in circles:
+    for index,circle in enumerate(circles):
         diameter = circle['diameter']
         x,y = circle['center']
-        mode,depth = intent
+        mode,depth = intent[index] if isinstance(intent,dict) else intent
         floor = 0 if mode=='through' else thickness-depth
         if (floor<0 or (mode=='blind' and floor<=.001) or
                 not all(math.isfinite(v) for v in (diameter,x,y)) or diameter<=0):

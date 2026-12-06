@@ -32,7 +32,8 @@ from codex_session import CodexSession
 from runtime_executables import resolve_codex_executable, resolve_node_executable
 from drawing_input import (ASSUMPTION_GUIDANCE, passport_first_look, permits_assumptions, prepare_axial_review, prepare_drawing_input,
                            requested_saved_passport)
-from dwg_exchange import cache_dwg, dwg_attachment, dwg_bore_depth, dwg_stock, dwg_thickness, is_dwg
+from dwg_exchange import (cache_dwg, dwg_attachment, dwg_bore_assignments, dwg_pending_bores, dwg_stock,
+                          dwg_thickness, is_dwg)
 from step_stock_edit import (cache_step, import_single_body, is_step, read_rectangular_stock,
                              reconstruct_rectangular_stock, resize_stock, step_action, step_attachment,
                              stock_dimension_request)
@@ -2095,7 +2096,10 @@ class App(tk.Tk):
         if circles and source.get('circular_contour_status')!='qualified':
             raise RuntimeError('Мост не подтвердил круглые контуры внутри прямоугольника DWG.')
         depth=dwg_thickness(task.prompt)
-        bore_intent=dwg_bore_depth(task.prompt) if circles else None
+        bore_assignments=dwg_bore_assignments(task.prompt,circles)
+        if depth is not None and circles:
+            bore_assignments={index:choice for index,choice in bore_assignments.items()
+                              if choice[0]!='blind' or choice[1]<depth-.001}
         action='drawing' if task.requests_drawing() else step_action(task.prompt)
         if action in ('drawing','import') and depth is None:
             if self.cancelled.is_set():
@@ -2117,28 +2121,35 @@ class App(tk.Tk):
             if answer is None:
                 break
             depth=dwg_thickness(answer)
-            if circles and not bore_intent:
-                bore_intent=dwg_bore_depth(answer)
+            bore_assignments=dwg_bore_assignments(answer,circles,bore_assignments)
         if depth is None or self.cancelled.is_set():
             publish('task_completed',metrics=metrics,interrupted=True)
             return
-        while circles and (bore_intent is None or (bore_intent[0]=='blind' and bore_intent[1]>=depth-.001)):
+        pending=dwg_pending_bores(circles,bore_assignments,depth)
+        while pending:
             if self.cancelled.is_set():
                 publish('task_completed',metrics=metrics,interrupted=True)
                 return
             item_id='dwg-bore-depth-'+str(uuid.uuid4())
-            publish('message_completed',item_id=item_id,text=f'На виде {len(circles)} круглых контура. '
-                    f'Все отверстия сквозные или глухие? Для глухих задайте общую глубину меньше {depth:g} мм '
-                    'от верхней плоскости.')
+            descriptions=', '.join(f'№{index+1} Ø{circles[index]["diameter"]:g} '
+                                   f'({circles[index]["center"][0]:g}; {circles[index]["center"][1]:g})'
+                                   for index in pending)
+            publish('message_completed',item_id=item_id,
+                    text=f'Уточните отверстия {descriptions}. '
+                         f'Для глухих глубина от верхней плоскости должна быть меньше {depth:g} мм. '
+                         'Можно ответить «все сквозные» или, например, «№1 сквозное, №2 глухое глубиной 4 мм».')
             publish('clarification_requested',item_id=item_id)
             answer=self.wait_task_answer(task,answers,publish)
-            if answer is None:
+            if answer is None or re.fullmatch(r'\s*(?:отмена|отмени|стоп)[.!]?\s*',answer,re.I):
                 publish('task_completed',metrics=metrics,interrupted=True)
                 return
-            bore_intent=dwg_bore_depth(answer)
+            # An unworkable depth can be replaced by a shared follow-up.
+            valid={index:choice for index,choice in bore_assignments.items() if index not in pending}
+            bore_assignments=dwg_bore_assignments(answer,circles,valid)
+            pending=dwg_pending_bores(circles,bore_assignments,depth)
         if document and not any(self.same_document_revision(item,document) for item in self.mcp.list_documents()):
             raise RuntimeError('Версия исходного листа изменилась. Снова прочитайте DWG перед построением.')
-        stock=dwg_stock(low,high,depth,circles,bore_intent)
+        stock=dwg_stock(low,high,depth,circles,bore_assignments)
         journal.record('dwg_reconstruction_parameters',source_document=document,source_sha256=digest,contour=rectangle,
                        thickness_source='user',axial_geometry_source='user' if circles else None,**stock)
         self.finish_exchange_stock(stock,'DWG',action,metrics,publish,invoke,source_hash=digest)
