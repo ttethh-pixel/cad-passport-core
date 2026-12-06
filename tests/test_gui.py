@@ -107,6 +107,8 @@ class GuiTests(unittest.TestCase):
     def test_quick_settings_and_pinned_plan_at_minimum_width(self):
         self.ui.geometry('355x420')
         self.ui.update()
+        self.assertTrue(self.ui.header_icon.winfo_ismapped())
+        self.assertLess(self.ui.header_icon.winfo_x(),self.ui.header_title.winfo_x())
         self.ui.settings_button.invoke()
         self.ui.update()
         self.assertTrue(self.ui.connection_button.winfo_ismapped())

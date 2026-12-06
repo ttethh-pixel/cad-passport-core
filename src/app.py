@@ -121,8 +121,7 @@ class App(tk.Tk):
         self.header_icon_image=self.load_header_icon(icon)
         if self.header_icon_image is not None:
             self.header_icon.configure(image=self.header_icon_image)
-            self.header_icon.pack(side='left',padx=(0,8))
-        title=self.header_title=ttk.Label(top,text='ИИ-ассистент',font=('Segoe UI',13,'bold'));title.pack(side='left')
+        title=self.header_title=ttk.Label(top,text='ИИ-ассистент',font=('Segoe UI',13,'bold'))
         for grip in (top,self.header_icon,title):
             grip.bind('<ButtonPress-1>',self.begin_window_drag)
             grip.bind('<B1-Motion>',self.move_window)
@@ -134,6 +133,9 @@ class App(tk.Tk):
         self.settings_button=RoundButton(top,text='⚙',command=self.toggle_quick_settings,
                                          hint='Быстрые настройки',width=36)
         self.settings_button.pack(side='right',padx=(4,0))
+        if self.header_icon_image is not None:
+            self.header_icon.pack(side='left',padx=(0,8))
+        title.pack(side='left')
         self.theme_button=RoundButton(top,text='☀',command=self.toggle_theme,hint=self.theme_hint,width=32)
         self.update_theme_button()
         self.theme_button.pack(side='left',after=title,padx=(7,0))
@@ -3255,7 +3257,7 @@ class App(tk.Tk):
         self.connection_panel=None
         self.connection_page=None
         self.settings_back.pack_forget()
-        self.settings_button.pack(side='right',padx=(4,0))
+        self.settings_button.pack(side='right',after=self.pin_button,padx=(4,0))
         self.theme_button.pack(side='left',after=self.header_title,padx=(7,0))
         self.chat_page.pack(fill='both',expand=True)
 
@@ -3297,7 +3299,7 @@ class App(tk.Tk):
         self.quick_settings.pack_forget()
         self.settings_button.pack_forget()
         self.theme_button.pack_forget()
-        self.settings_back.pack(side='right',padx=(4,0))
+        self.settings_back.pack(side='right',after=self.pin_button,padx=(4,0))
         page=ttk.Frame(self.body,name='connection_page')
         self.connection_page=page
         page.pack(fill='both',expand=True)
