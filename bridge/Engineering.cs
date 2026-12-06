@@ -185,7 +185,8 @@ namespace TflexCodexBridge {
       }
       if(action=="disconnect"){owner=null;pinned=null;return D("status","succeeded");}
       if(action=="selection")return ReadSelection();
-      if(action=="documents")return D("status","succeeded","documents",ListDocs());
+      if(action=="documents")return D("status","succeeded","documents",
+        ListDocs(a.ContainsKey("include_projection_sources")&&Object.Equals(a["include_projection_sources"],true)));
       if(action=="bind") {
         string id=S(a,"document_id");
         var selected=TFlex.Application.Documents.Cast<Document>().FirstOrDefault(d=>Register(d)==id);
@@ -361,17 +362,19 @@ namespace TflexCodexBridge {
         "page",D("name",page.Name,"object_id",page.ObjectId.ToString()),"roughness",roughness,"datums",bases,"geometric_tolerances",tolerances,
         "unverified",new[]{"approved_sources","normative_rules","attachment_targets_and_scope","technical_requirement_text","material","coating","dimensional_tolerances","embedded_annotations","completeness"});
     }
-    object[] ListDocs() {
-      return TFlex.Application.Documents.Cast<Document>().Where(d=>!d.IsDisposed).Select(d=>(object)DocumentSourceInfo(d)).ToArray();
+    object[] ListDocs(bool includeProjectionSources=false) {
+      return TFlex.Application.Documents.Cast<Document>().Where(d=>!d.IsDisposed)
+        .Select(d=>(object)DocumentSourceInfo(d,includeProjectionSources)).ToArray();
     }
-    Dictionary<string,object> DocumentSourceInfo(Document document) {
+    Dictionary<string,object> DocumentSourceInfo(Document document,bool includeProjectionSources) {
       var info=DocInfo(document);
       info["changed"]=document.Changed;
       // TFlexAPI3D.xml: Document3D.GetOperations(Document), Document3D.GetProjections(Document), Projection.Page.
       // TFlexAPI.xml: Document.Get2DObjects(), Object2D.Page, Page.PageType.
       try {
         info["has_model"]=Document3D.GetOperations(document).Any(operation=>operation.TopLevel);
-        var sheetPages=Document3D.GetProjections(document).Select(projection=>projection.Page)
+        var projections=Document3D.GetProjections(document).Where(projection=>projection!=null).ToArray();
+        var sheetPages=projections.Select(projection=>projection.Page)
           .Concat(document.Get2DObjects().OfType<TFlex.Model.Model2D.Object2D>()
             .Where(item=>item is TFlex.Model.Model2D.Outline || item is TFlex.Model.Model2D.DrawingView ||
                          item is TFlex.Model.Model2D.Fragment).Select(item=>item.Page))
@@ -379,11 +382,35 @@ namespace TflexCodexBridge {
           .Select(page=>page.Name).Distinct(StringComparer.Ordinal).ToArray();
         info["has_drawing"]=sheetPages.Length>0;
         info["drawing_pages"]=sheetPages;
+        if(includeProjectionSources)
+          info["projection_sources"]=projections.Select(projection=>OpenProjectionSource(document,projection))
+            .Where(source=>source!=null).ToArray();
       } catch {
         info.Remove("has_model");
         info.Remove("has_drawing");
       }
       return info;
+    }
+    static Dictionary<string,object> OpenProjectionSource(Document document,Projection projection) {
+      // TFlexAPI3D.xml: Projection.Page, Projection.SourcePage, Projection.FileLink.
+      // TFlexAPI.xml: FileLink.IsEmpty, FileLink.IsEmbedded, FileLink.FullFilePath, ModelObject.Document.
+      try {
+        var page=projection.Page;
+        if(page==null||page.PageType!=PageType.Normal)return null;
+        var file=projection.FileLink;
+        if(file!=null&&!file.IsEmpty) {
+          if(file.IsEmbedded)return null;
+          string path=file.FullFilePath;
+          if(String.IsNullOrWhiteSpace(path)||!Path.IsPathRooted(path))return null;
+          return D("page",page.Name,"source_kind","external_file","source_file",Path.GetFullPath(path));
+        }
+        var source=projection.SourcePage;
+        if(source!=null&&Object.ReferenceEquals(source.Document,document))
+          return D("page",page.Name,"source_kind","same_document");
+      } catch (Exception) {
+        // A broken source must not hide other projections or stop document discovery.
+      }
+      return null;
     }
     Dictionary<string,object> DocInfo(Document d) {return D("document_id",Register(d),"title",d.Title,"path",d.FilePath,"file_name",d.FileName,"revision",revisions[d],"active",Object.ReferenceEquals(d,TFlex.Application.ActiveDocument));}
     Dictionary<string,object> Ref(ModelObject o,string kind) {return D("document_id",Register(o.Document),"revision",revisions[o.Document],"kind",kind,"id",o.ID);}
@@ -2511,9 +2538,11 @@ namespace TflexCodexBridge {
         catch(Exception error){candidate=D("status","bounds_unavailable","error",error.GetType().Name);}
         var bounds=candidate.ContainsKey("bounds_mm")?(double[])candidate["bounds_mm"]:null;
         var linear=dimension as TFlex.Model.Model2D.LinearDimension;
-        var supports=outlines.Where(outline=>dimension.DependsOn(outline)).Select(outline=>outline.ObjectId.ToString()).ToArray();
+        var attachedOutlines=outlines.Where(outline=>dimension.DependsOn(outline)).ToArray();
+        var supports=attachedOutlines.Select(outline=>outline.ObjectId.ToString()).ToArray();
         dimensions.Add(D("object_id",dimension.ObjectId.ToString(),"native_type",dimension.GetType().Name,"page",page==null?null:page.Name,
           "linear_prefix",linear==null?null:linear.PrefixSymbol.ToString(),
+          "linear_node_supports",linear==null||!includeContours?null:ReadLinearNodeSupports(linear,attachedOutlines),
           // TFlexAPI.xml: P:TFlex.Model.Model2D.Dimension.Offset1.
           "linear_offset_mm",linear==null?(double?)null:linear.Offset1,
           "value",dimension.Value.Value,"value_type",dimension.ValueType.ToString(),
@@ -2734,6 +2763,28 @@ namespace TflexCodexBridge {
       var points=world.Select(view.ProjectPoint).ToArray();
       if(points.Any(point=>point==null))return null;
       return points.Select(point=>new[]{point.X-origin.X,point.Y-origin.Y}).ToArray();
+    }
+    static object ReadLinearNodeSupports(TFlex.Model.Model2D.LinearDimension dimension,ProjectionOutline[] outlines) {
+      // TFlexAPI.xml: LinearDimension.LinkedStart/LinkedEnd, LinkedObject.Node,
+      // Node.AbsX/AbsY and ModelObject.DependsOn. ExtentNode creates associative native nodes.
+      if(outlines.Length!=2)return null;
+      try {
+        var start=dimension.LinkedStart;
+        var end=dimension.LinkedEnd;
+        if(start==null||end==null)return null;
+        var nodes=new[]{start.Node,end.Node};
+        var result=new List<Dictionary<string,object>>();
+        foreach(var node in nodes) {
+          if(node==null||node.Page==null)return null;
+          var matches=outlines.Where(outline=>outline.Page!=null&&
+            outline.Page.ObjectId.Equals(node.Page.ObjectId)&&node.DependsOn(outline)).ToArray();
+          if(matches.Length!=1)return null;
+          result.Add(D("outline_id",matches[0].ObjectId.ToString(),"point_model_mm",new[]{node.AbsX,node.AbsY}));
+        }
+        return result;
+      } catch (Exception) {
+        return null;
+      }
     }
     static double ShaftAxisSpan(Projection view) {
       var first=view.ProjectPoint(new TFlex.Model.Model3D.Geometry.Point3D(0,0,0));

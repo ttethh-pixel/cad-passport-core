@@ -24,6 +24,7 @@ from drawing_view_edit import (TOOLS as DRAWING_EDIT_TOOLS, adjust_selected_dime
                                move_selected_view, selected_view_delta)
 from backend import ApiAgent, DATA, ROOT, PassportDraftBlocked, PassportProviderStalled, check_api_connection, secret, text_tool_name
 from bound_mcp import (BoundMcp, TargetProcess, PassportRevisionChanged, checked, payload, CODEMODE_DRAWING,
+                       linked_open_drawing_sheets,
                        MCP_FALLBACK_GUIDANCE, codemode_reported_no_recipe)
 from edge_finish import TOOLS as EDGE_FINISH_TOOLS, edge_finish_clarification, finish_edge, selected_edge_finish
 from codex_session import CodexSession
@@ -35,7 +36,7 @@ from annotated_plate import annotated_plate_update
 from pocket_review import requested_pocket_review, review_pocket_depth
 from drawing_basis import axial_basis_request, issue_drawing_with_axial_basis
 from side_blind_bore import SELECTED_BORE_TOOLS, drill_selected_center_bore, selected_center_bore
-from progress import Task, asks_for_document, clarification, event, stage_label, safe, tool_failure
+from progress import READY_REPLY_GUIDANCE, Task, asks_for_document, clarification, event, stage_label, safe, tool_failure
 from chat_ui import (save_grb_path, PALETTES, AttachmentPreview, RoundButton, Card, Transcript,
                      apply_theme, layout_attachments, with_hint)
 import time
@@ -1180,10 +1181,7 @@ class App(tk.Tk):
             if self.continue_construction(previous):
                 self.entry.delete('1.0','end')
             return
-        new_document=bool(not task.requests_drawing() and not task.references_selection() and images
-                          and re.search(r'\b(?:построй|создай|смоделируй|build|create)\b',text,re.I)
-                          and re.search(r'модел|детал|\b3d\b|\bmodel\b|\bpart\b',text,re.I)
-                          and not re.search(r'\b(?:в текущ|в закрепл|в открытой|in the current)',text,re.I))
+        new_document=task.builds_from_attachment()
         mcp=self.mcp
         if (not (new_document or task.resume_from) and getattr(mcp,'mcp',None) is not None
                 and getattr(mcp,'selection_supported',False) is True):
@@ -1364,6 +1362,7 @@ class App(tk.Tk):
             basis_sheet=axial_basis_request(task.prompt) if not images and not task.replay else None
             use_open_source=(not task.resume_from and not saved_passport and (task.requests_drawing() or (not new_document and task.edits_model())
                              or depth_review is not None or sheet_repair
+                             or task.explicit_open_source()
                              or (not images and task.references_open_document())))
             selection_preferred=not (new_document or task.resume_from) and task.prefers_selection()
             selection_requested=selection_preferred and task.references_selection()
@@ -1474,12 +1473,13 @@ class App(tk.Tk):
             update_only=re.fullmatch(
                 r'\s*(?:обнови|перестрой|пересчитай|регенерируй)\s+'
                 r'(?:тот\s+же\s+|этот\s+же\s+|текущий\s+|существующий\s+)?(?:лист|черт[её]ж)'
-                r'(?:\s+и\s+проверь\s+габарит\s+по\s+(?:оси\s+)?([xyz]))?[.!?]?\s*',
+                r'(?:\s+и\s+проверь\s+(?:габарит\s+по\s+(?:оси\s+)?(?P<axis>[xyz])|(?P<all_axes>(?:все\s+)?габариты)))?[.!?]?\s*',
                 task.prompt,re.I)
             if (source and not selection_requested and not images and update_only and self.settings['mcp_mode'] in CODEMODE_MODES
                     and not self.settings.get('confirm_mutations',False)):
-                axis=update_only[1]
-                if self.try_drawing_regeneration(source,publish,model_axis=axis.upper() if axis else None):
+                axis=update_only['axis']
+                requested_axis=axis.upper() if axis else 'ALL' if update_only['all_axes'] else None
+                if self.try_drawing_regeneration(source,publish,model_axis=requested_axis):
                     publish('task_completed',interrupted=self.cancelled.is_set(),metrics=metrics,
                             save_candidate=self.collect_save_candidate(drawing=True))
                     return
@@ -1505,8 +1505,8 @@ class App(tk.Tk):
                     return
             staged_passport=bool(new_document and images and not task.requests_drawing())
             plain_drawing_request=re.fullmatch(
-                r'\s*(?:построй|создай|смоделируй)\s+(?:3d[- ]?)?(?:модель|деталь)'
-                r'(?:\s+по\s+(?:(?:этому|приложенному)\s+)?(?:черт[её]жу|изображению))?'
+                r'\s*(?:построй|создай|смоделируй)(?:\s+(?:3d[- ]?)?(?:модель|деталь))?'
+                r'(?:\s+по\s+(?:(?:(?:этому|приложенному)\s+)?(?:черт[её]жу|изображению)|ней|нему))?'
                 r'(?:\s+и\s+сохрани)?[.!]?\s*',task.prompt,re.I)
             automatic_recipe=(staged_passport and len(images)==1 and review!='Подробно'
                               and not self.settings.get('confirm_mutations',False)
@@ -1625,6 +1625,9 @@ class App(tk.Tk):
                     'passports':dict(self.mcp.construction_passports),'operation':last_native_step,
                     **({'passport_plan':dict(passport_plan)} if passport_plan else {}),
                 }
+            change=metrics.get('last_measured_model_change')
+            if self.mcp and change and self.task_existing_document_id==change['document_id'] and not self.cancelled.is_set():
+                self.report_linked_drawings(change,publish)
             self.allowed_task_operations=None
             self.task_document_id=None
             self.task_existing_document_id=None
@@ -1639,6 +1642,20 @@ class App(tk.Tk):
                 self.mcp.wait_idle()
                 self.mcp.task_metrics=None
         publish('task_completed',interrupted=self.cancelled.is_set(),metrics=metrics,save_candidate=save_candidate)
+
+    def report_linked_drawings(self,change,publish):
+        document=self.mcp.document or {}
+        if document.get('document_id')!=change['document_id']:
+            return
+        try:
+            documents=self.mcp.list_documents(include_projection_sources=True,timeout=2)
+        except (RuntimeError,ValueError,OSError,queue.Empty):
+            return
+        sheets=linked_open_drawing_sheets(documents,document)
+        if sheets:
+            labels=[f"{sheet['title']} ({', '.join(sheet['pages'])})" for sheet in sheets]
+            publish('linked_drawing_sheets',document_id=change['document_id'],revision=change['revision'],
+                    sheets=sheets,text='Листы, связанные с изменённой моделью · '+'; '.join(labels))
 
     def restore_construction_context(self,previous,publish,metrics=None):
         checkpoint=previous.construction_checkpoint
@@ -1830,20 +1847,36 @@ class App(tk.Tk):
             if (proof.get('document_id')!=document['document_id'] or proof.get('revision')!=document['revision']
                     or proof.get('model_axis')!=model_axis or not self.same_document_revision(self.mcp.document,document)):
                 raise RuntimeError('Габарит листа проверен для другой ревизии. Повторите проверку.')
-            observations=proof.get('observations') or []
-            publish('drawing_projection_verified',proof=proof,text=f'Сверка габарита по {model_axis}')
-            if proof.get('verification')=='mismatch':
-                wrong=next((row for row in observations if row['verification']=='mismatch'),None)
-                if wrong:
-                    raise RuntimeError(f'Габарит по {model_axis} расходится с моделью. '
-                                       f'Модель {wrong["expected_mm"]:g} мм, проекция {wrong["measured_mm"]:g} мм, '
-                                       f'номинал {wrong["nominal_mm"]:g} мм.')
-                raise RuntimeError(f'Габарит по {model_axis} расходится с моделью.')
-            if proof.get('verification')=='verified' and observations:
-                size=observations[0]['expected_mm']
-                note+=f' Габарит по {model_axis} — {size:g} мм. Проекция, номинал и две опоры подтверждены.'
-            else:
-                text=f'Габарит по {model_axis} не подтверждён. Нужен вид 1:1 с двумя крайними прямыми опорами размера.'
+            all_axes=model_axis=='ALL'
+            reports=proof.get('axes') if all_axes else [proof]
+            expected_axes=list('XYZ') if all_axes else [model_axis]
+            if not isinstance(reports,list) or [row.get('model_axis') for row in reports]!=expected_axes:
+                raise RuntimeError('Мост не подтвердил запрошенные оси проверки.')
+            label='Сверка габаритов по X, Y и Z' if all_axes else f'Сверка габарита по {model_axis}'
+            publish('drawing_projection_verified',proof=proof,text=label)
+            confirmed=[]
+            incomplete=[]
+            discrepancies=[]
+            for report in reports:
+                axis=report['model_axis']
+                observations=report.get('observations') or []
+                if report.get('verification')=='mismatch':
+                    wrong=next((row for row in observations if row['verification']=='mismatch'),None)
+                    detail=(f' Модель {wrong["expected_mm"]:g} мм, проекция {wrong["measured_mm"]:g} мм, '
+                            f'номинал {wrong["nominal_mm"]:g} мм.') if wrong else ''
+                    discrepancies.append(f'Габарит по {axis} расходится с моделью.'+detail)
+                elif report.get('verification')=='verified' and observations:
+                    confirmed.append(f'Габарит по {axis} — {observations[0]["expected_mm"]:g} мм.')
+                else:
+                    incomplete.append(axis)
+            if discrepancies:
+                publish('stage_completed',operation_id=verification,text=verify_label,success=False,technical={'tool':tool})
+                raise RuntimeError(' '.join(discrepancies))
+            if confirmed:
+                note+=' '+' '.join(confirmed)+' Проекция, номинал и две опоры подтверждены.'
+            if incomplete:
+                axes=', '.join(incomplete)
+                text=f'Проверка по {axes} не завершена. Нужен ортогональный вид с двумя подтверждёнными опорами на краях контура.'
                 note+=' '+text
                 publish('drawing_layout_review',review={'status':'draft','projection':proof},text=text)
         publish('stage_completed',operation_id=verification,text=verify_label,success=True,technical={'tool':tool})
@@ -2197,6 +2230,7 @@ class App(tk.Tk):
                                    'Ссылки из исходного снимка устарели. Подтверди те же цели актуальным обмером, '
                                    'а если подтвердить их нельзя, запроси повторное выделение.')
             turn_prompt=prompt+recorded_answers
+            if mode=='Codex':turn_prompt+='\n'+READY_REPLY_GUIDANCE
             if current_selection:turn_prompt+='\n'+current_selection
             publish('model_turn_input',text=turn_prompt,provider=mode,
                     model=self.codex.model if mode=='Codex' else self.settings.get('model'))

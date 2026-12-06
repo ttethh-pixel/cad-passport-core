@@ -1,5 +1,6 @@
 import {checkDrawingLayout} from './drawing-layout.mjs';
 import {junctionTraceClearanceMm} from './drawing-model-features.mjs';
+import {arcSweep,turn} from './circular-arc.mjs';
 
 const close=(a,b)=>Math.abs(a-b)<0.001;
 const length=([x,y])=>Math.hypot(x,y);
@@ -338,13 +339,6 @@ function threadAnnotations(view,plan){
       ...(full&&{full_wall_length_mm:wall.max_mm[2]-wall.min_mm[2]})});
   }
   return {features,omissions,steps,circles};
-}
-const turn=angle=>(angle%(2*Math.PI)+2*Math.PI)%(2*Math.PI);
-function arcSweep(arc){
-  const angle=p=>Math.atan2(p[1]-arc.center[1],p[0]-arc.center[0]);
-  const start=angle(arc.start),end=angle(arc.end);
-  const forward=turn(angle(arc.middle)-start)<=turn(end-start);
-  return {start,forward,span:forward?turn(end-start):turn(start-end)};
 }
 function keywayAnnotations(view,source,withDiameter){
   const steps=[],features=[];

@@ -26,6 +26,7 @@ from passport_recipe import construction_passport_blockers
 
 from uuid import uuid4
 
+from progress import READY_REPLY_GUIDANCE
 from api_tool_profiles import (COMPACT_SYSTEM, DRAWING_TASK, PASSPORT_SYSTEM, PASSPORT_UPDATE_FIELDS, PLAN_BUILD, PLAN_SYSTEM, PLAN_TASK, SLOT_EDIT_DEFINITION, SLOT_EDIT_ID,
     SLOT_EDIT_REQUEST, SLOT_EDIT_SYSTEM, SLOT_EDIT_TOOL, DISCOVERY_FOLLOWUP_TOOLS,
     completion_tools, described_operation_tools, is_bore_only_request, is_flash_next, operation_argument_issue, operation_guidance_for_model, project_pinned_write_tools, centered_blind_bore_spec, centered_through_bore_spec, single_primitive_spec, starting_primitive,
@@ -576,7 +577,7 @@ class ApiAgent:
             '. Этот экземпляр закреплён программой.') if settings.get('tflex_pid') else ''
         self.compact_tools = use_compact_api_profile(settings)
         guidance=getattr(mcp,'mode_instructions','')
-        system = COMPACT_SYSTEM if self.compact_tools else SYSTEM
+        system = (COMPACT_SYSTEM if self.compact_tools else SYSTEM)+'\n'+READY_REPLY_GUIDANCE
         self.compact_context_history = False
         self.messages = [{'role':'system','content':system+target+('\n'+guidance if guidance else '')}]
         if mcp and hasattr(mcp,'application_id'):
@@ -1941,7 +1942,7 @@ class ApiAgent:
             text_only=self.settings.get('drawing_text_only') is True)
         task_system = None
         if self.compact_tools and passport_only:
-            task_system = {'role':'system','content':PASSPORT_SYSTEM}
+            task_system = {'role':'system','content':PASSPORT_SYSTEM+'\n'+READY_REPLY_GUIDANCE}
         elif (self.compact_tools and not attachments and PLAN_TASK.search(prompt) and not DRAWING_TASK.search(prompt)):
             task_system = {'role':'system','content':PLAN_SYSTEM}
         plan_build_requested = bool(task_system and task_system['content']==PLAN_SYSTEM and PLAN_BUILD.search(prompt))

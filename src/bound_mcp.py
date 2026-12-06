@@ -1,6 +1,7 @@
 """One pinned MCP transport, shared by API and Codex turns. No lock-file bypass."""
 import copy
 import math
+import ntpath
 import re
 import ctypes
 import json
@@ -16,6 +17,7 @@ from queue import Empty
 
 from cad_modes import AUTO_CAD_MODE, CODEMODE_MODES
 from replay_model import ModelReplayScopeError
+from task_journal import document_file
 
 
 def passport_step_write_error(plan,name,args):
@@ -51,13 +53,58 @@ def native_geometry_outcome(receipt):
 
     before=size(measurements.get('before'))
     after=size(measurements.get('after'))
-    if not after or after==before:return None
-    describe=lambda values: ' × '.join(f'{item:g}' for item in values)
-    text=f'Габариты CAD · {describe(after)} мм · ревизия {document["revision"]}'
-    if before:text=f'Габариты CAD · {describe(before)} → {describe(after)} мм · ревизия {document["revision"]}'
-    return dict(type='native_geometry_outcome',text=text,document_id=document.get('document_id'),
+    def volume(measurement):
+        value=(measurement or {}).get('volume_mm3')
+        if ((measurement or {}).get('valid') is True and type(value) in (float,int)
+                and math.isfinite(value) and value>=0):
+            return value
+        return None
+
+    changes=[]
+    if after and after!=before:
+        size_after=' × '.join(f'{item:g}' for item in after)
+        size_before=' × '.join(f'{item:g}' for item in before) if before else None
+        sizes=f'{size_before} → {size_after}' if size_before else size_after
+        changes.append(f'Габариты CAD · {sizes} мм')
+    volume_before=volume(measurements.get('before'))
+    volume_after=volume(measurements.get('after'))
+    if (volume_before is not None and volume_after is not None
+            and not math.isclose(volume_before,volume_after,abs_tol=1e-6,rel_tol=0)):
+        changes.append(f'Объём CAD · {volume_before:.9g} → {volume_after:.9g} мм³')
+    if not changes:return None
+    changes.append(f'ревизия {document["revision"]}')
+    return dict(type='native_geometry_outcome',text=' · '.join(changes),document_id=document.get('document_id'),
                 revision=document['revision'],operation_id=receipt.get('operation_id'),
-                operation=operation,before_mm=before,after_mm=after)
+                operation=operation,before_mm=before,after_mm=after,
+                before_volume_mm3=volume_before,after_volume_mm3=volume_after)
+
+
+def linked_open_drawing_sheets(documents,model):
+    model_id=model.get('document_id')
+    if not model_id or not any(document.get('document_id')==model_id for document in documents):
+        return []
+    model_file=document_file(model)
+    canonical_file=ntpath.normcase(ntpath.normpath(model_file)) if model_file else None
+    sheets=[]
+    for document in documents:
+        document_id=document.get('document_id')
+        if not document_id:
+            continue
+        pages=set()
+        for source in document.get('projection_sources') or ():
+            page=source.get('page')
+            if not isinstance(page,str) or not page.strip():
+                continue
+            source_file=source.get('source_file')
+            if (source.get('source_kind')=='same_document' and document_id==model_id or
+                    source.get('source_kind')=='external_file' and canonical_file and
+                    isinstance(source_file,str) and ntpath.isabs(source_file) and
+                    ntpath.normcase(ntpath.normpath(source_file))==canonical_file):
+                pages.add(page)
+        if pages:
+            sheets.append(dict(document_id=document_id,title=document.get('title') or 'Чертёж',
+                               pages=sorted(pages)))
+    return sheets
 
 
 def codex_mcp_config():
@@ -262,9 +309,11 @@ class BoundMcp:
         if not self.target.alive():raise RuntimeError('Целевой T-FLEX завершён. Подключение к другому PID запрещено.')
     def wait_idle(self):
         with self.lock:pass
-    def list_documents(self):
+    def list_documents(self,*,include_projection_sources=False,timeout=None):
         with self.lock:
-            data=checked(self.audit_transport('tflex_list_documents',{}))
+            options={} if timeout is None else {'timeout':timeout}
+            args={'include_projection_sources':True} if include_projection_sources else {}
+            data=checked(self.audit_transport('tflex_list_documents',args,**options))
             self.documents=data.get('documents',[]);return self.documents
     def read_selection(self, *, timeout=None):
         deadline=None if timeout is None else time.monotonic()+timeout
@@ -686,9 +735,16 @@ class BoundMcp:
                                    and (type(known_revision) is not int or revision>=known_revision))
                     if switch or same_document or (not current and name=='tflex_get_context'):
                         self.document=document
+                        if (same_document and type(known_revision) is int and revision>known_revision
+                                and self.task_metrics is not None and getattr(self,'emit',None)):
+                            self.emit(dict(type='native_document_revision',document_id=document['document_id'],
+                                           revision=revision))
                 if name=='tflex_run' and self.task_metrics is not None and getattr(self,'emit',None) and not result.get('isError'):
                     outcome=native_geometry_outcome(data)
-                    if outcome:self.emit(outcome)
+                    if outcome:
+                        self.task_metrics['last_measured_model_change']=dict(
+                            document_id=outcome['document_id'],revision=outcome['revision'])
+                        self.emit(outcome)
             except (RuntimeError,ValueError,AttributeError):pass
             return result
     def cancel_current(self):

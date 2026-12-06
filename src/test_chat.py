@@ -315,6 +315,57 @@ class Tests(unittest.TestCase):
         task=Task('Build')
         task.accept(outcome)
         self.assertIn('40 × 30 × 8 → 40 × 30 × 12',task.render())
+        task.accept(dict(type='native_document_revision',document_id='drawing',revision=8))
+        self.assertNotIn('предыдущее состояние',task.render())
+        task.accept(dict(type='native_document_revision',document_id='part',revision=8))
+        self.assertIn('предыдущее состояние, текущая ревизия 8',task.render())
+
+        receipt['id']='cut_hole'
+        receipt['context']['document']['revision']=8
+        receipt['measurements']['model']={
+            'before':{'valid':True,'size_mm':[40,30,12],'volume_mm3':14400},
+            'after':{'valid':True,'size_mm':[40,30,12],'volume_mm3':14060.7},
+        }
+        task.accept(native_geometry_outcome(receipt))
+        self.assertIn('Объём CAD · 14400 → 14060.7 мм³',task.render())
+        self.assertNotIn('предыдущее состояние',task.render())
+
+    def test_linked_open_drawing_sheets_use_document_id_or_full_external_path(self):
+        from bound_mcp import linked_open_drawing_sheets
+        model={'document_id':'part','title':'Part','path':r'G:\CAD\part.grb'}
+        native={'source_kind':'same_document','page':'Лист 1'}
+        documents=[
+            {**model,'projection_sources':[native,native]},
+            {'document_id':'sheet','title':'Linked','projection_sources':[
+                {'source_kind':'external_file','source_file':r'g:\CAD\sub\..\PART.grb','page':'Лист А3'},
+                {'source_kind':'external_file','source_file':r'G:\other\part.grb','page':'Лист 2'}]},
+            {'document_id':'other','title':'Other','projection_sources':[native]},
+        ]
+        self.assertEqual(linked_open_drawing_sheets(documents,model),[
+            {'document_id':'part','title':'Part','pages':['Лист 1']},
+            {'document_id':'sheet','title':'Linked','pages':['Лист А3']},
+        ])
+        self.assertEqual(linked_open_drawing_sheets(documents[1:],model),[])
+
+    def test_image_build_uses_new_part_but_explicit_current_document_stays_a_source(self):
+        for text in ('Построй модель', 'Построй', 'Сделай модель по ней', 'Build a model'):
+            with self.subTest(text=text):
+                self.assertTrue(Task(text,drawing=True).builds_from_attachment())
+                self.assertFalse(Task(text).builds_from_attachment())
+        for text in ('Построй модель по открытому чертежу', 'Построй модель в текущей детали',
+                     'Сделай чертёж по модели', 'Проверь модель', 'Создай паспорт модели'):
+            with self.subTest(text=text):
+                self.assertFalse(Task(text,drawing=True).builds_from_attachment())
+
+    def test_clarification_reply_requires_a_question_on_the_same_card(self):
+        from progress import clarification, clarification_reply
+        message='Размер 26 мм под ключ подтверждаете?\nГотовый ответ: «Да, 26 мм под ключ.»'
+        self.assertTrue(clarification(message))
+        self.assertEqual(clarification_reply(message),
+                         ('Размер 26 мм под ключ подтверждаете?', 'Да, 26 мм под ключ.'))
+        result='Модель готова.\nГотовый ответ: Да.'
+        self.assertFalse(clarification(result))
+        self.assertEqual(clarification_reply(result),(result,''))
 
     def test_auto_cad_restores_packages_only_after_a_confirmed_native_write(self):
         from unittest.mock import Mock

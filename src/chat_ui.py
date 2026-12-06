@@ -847,12 +847,15 @@ class Transcript(tk.Frame):
             if form is not None:form.pack_forget()
             return
         mode='layout' if task.layout_choices else 'document' if task.needs_document else 'answer'
-        if form is not None and form.mode!=mode:
+        proposal=task.proposed_reply() if mode=='answer' else ''
+        key=(mode,task.question_id,proposal)
+        if form is not None and form.key!=key:
             form.destroy()
             form=None
         if form is None:
             form=ttk.Frame(row['dialogue'])
             form.mode=mode
+            form.key=key
             if mode=='layout':
                 self.create_layout_choice(form,task)
             elif task.needs_document:
@@ -862,7 +865,8 @@ class Transcript(tk.Frame):
                 form.select_button.pack(anchor='w')
                 form.error_label=ttk.Label(form,wraplength=370)
             else:
-                entry=ttk.Entry(form)
+                manual=ttk.Frame(form) if proposal else form
+                entry=ttk.Entry(manual)
                 self.setup_paste(entry)
                 def submit(event=None):
                     answer=entry.get().strip()
@@ -870,8 +874,21 @@ class Transcript(tk.Frame):
                     return 'break'
                 entry.bind('<Return>',submit)
                 entry.pack(side='left',fill='x',expand=True)
-                with_hint(ttk.Button(form,text='Ответить',command=submit),
+                with_hint(ttk.Button(manual,text='Ответить',command=submit),
                           'Ответить на уточнение').pack(side='right',padx=(6,0))
+                if proposal:
+                    button=tk.Button(form,text=proposal,command=lambda:self.clarify(task.id,proposal),
+                                     anchor='w',justify='left',relief='flat',bd=0,padx=10,pady=6,
+                                     wraplength=260,cursor='hand2',takefocus=True)
+                    form.reply_button=button
+                    self.style_reply_button(button,self.palette)
+                    button.bind('<Return>',lambda _event:button.invoke())
+                    form.bind('<Configure>',lambda e:button.configure(wraplength=max(80,e.width-20)),add='+')
+                    button.pack(fill='x')
+                    def show_manual():
+                        manual.pack(fill='x',pady=(6,0))
+                        entry.focus_set()
+                    ttk.Button(form,text='Ввести другой ответ',command=show_manual).pack(anchor='w',pady=(4,0))
             self.bind_wheel(form)
             row['clarification']=form
         if task.needs_document:
@@ -885,6 +902,12 @@ class Transcript(tk.Frame):
             form.pack(fill='x',padx=(0,24),pady=(0,8),
                       **({'after':question[0]} if question else {}))
             form.winfo_children()[0].focus_set()
+
+    @staticmethod
+    def style_reply_button(button,palette):
+        button.configure(bg=palette['surface'],fg=palette['fg'],activebackground=palette['hover'],
+                         activeforeground=palette['fg'],highlightthickness=1,
+                         highlightbackground=palette['border'],highlightcolor=palette['focus'])
 
     def create_layout_choice(self,form,task):
         choices={option['label']:option for option in task.layout_choices}
@@ -1151,6 +1174,8 @@ class Transcript(tk.Frame):
             self.style_progress(row,palette)
             self.style_details(row,palette)
             form=row['clarification']
+            if form is not None and hasattr(form,'reply_button'):
+                self.style_reply_button(form.reply_button,palette)
             if form is not None and hasattr(form,'layout_redraw'):
                 form.layout_redraw()
             if row['passport_preview'] is not None:

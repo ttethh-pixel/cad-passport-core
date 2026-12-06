@@ -31,7 +31,7 @@ import { saveCandidate, listCandidates } from './recipes.mjs';
 import {findRecipeGuides,findRecipeStages,describeRecipeGuide} from './recipe-guides.mjs';
 import {buildRouteFeatures,findBuildRoutes} from './build-routes.mjs';
 import {modelVerificationTool,verifyModelFeatures} from './model-verification.mjs';
-import {verifyDrawingAxis,verifyDrawingProjection} from './drawing-projection-verification.mjs';
+import {verifyDrawingAxis,verifyDrawingAxes,verifyDrawingProjection} from './drawing-projection-verification.mjs';
 import {checkBuildPlan,emptyPassportConstruction,nextBuildStep,restorePassportBuildPlan} from './build-plan.mjs';
 import {analyzeDrawing, drawingFragment, reviewDrawing} from './drawing-review.mjs';
 import {DrawingPassports} from './drawing-passport.mjs';
@@ -216,7 +216,9 @@ const tools=[
   tool('tflex_discover_instances','Найти локальные мосты без поиска приложений. Не подключается и не меняет документ.',{process_id:{type:'integer',minimum:1}}),
   tool('tflex_connect','Подключиться к конкретному PID T-FLEX. Подключение не создаёт документы.',{process_id:{type:'integer',minimum:1}},['process_id'],false),
   tool('tflex_disconnect','Освободить свой сеанс, сохраняя открытые документы.',{},[],false),
-  tool('tflex_list_documents','Список открытых документов выбранного экземпляра. Новый мост возвращает признаки 3D-модели и чертежа и имена найденных листов.'),
+  tool('tflex_list_documents','Список открытых документов выбранного экземпляра. По запросу читает нативные источники проекций.',{
+    include_projection_sources:{type:'boolean',description:'Читать связи проекций открытых листов с их источниками.'},
+  }),
   tool('tflex_read_selection','Прочитать выделение в активном документе T-FLEX без смены закрепления. Для правки используйте снимок выделения, переданный с запросом.'),
   tool('tflex_inspect_model_threads','Прочитать нативные спецификации резьб и цилиндрические опоры закреплённой модели.'),
   tool('tflex_bind_document','Явно выбрать существующий документ; последующие операции закреплены за ним.',{document_id:text},['document_id'],false),
@@ -243,9 +245,9 @@ const tools=[
       required:['outer_diameter_mm','inner_diameter_mm','height_mm']}},['operation_id','document_id','expected_revision'],false),
   tool('tflex_preview_model','Получить нативное изображение закреплённой 3D-детали на указанной ревизии. Изометрия, вид сверху или спереди. Для размеров и привязок дополнительно используйте нативные проверки. Для текстовой модели используйте обмер и перечень граней.',{document_id:text,expected_revision:{type:'integer',minimum:0},view:{type:'string',enum:['isometric','top','front']}},['document_id','expected_revision']),
   tool('tflex_preview_drawing','Получить изображение листа для визуальной проверки подписи, размеров и стрелок. Документ не изменяется. Файл создаётся только во временном каталоге сервера.',{page_name:text,document_id:text,expected_revision:{type:'integer',minimum:0}},['page_name','document_id','expected_revision']),
-  tool('tflex_verify_drawing_projection','Сверить полный габарит однотельной 3D-модели по указанной оси с нативной проекцией 1:1 и линейным размером на двух крайних прямых опорах. Укажите ID вида и размера из диагностики листа или оставьте оба поля пустыми для поиска опор.',{
+  tool('tflex_verify_drawing_projection','Сверить полный габарит однотельной 3D-модели по указанной оси с нативной ортогональной проекцией с учётом её масштаба и линейным размером на двух нативных опорах в крайних точках контура. Укажите ID вида и размера из диагностики листа или оставьте оба поля пустыми для поиска опор.',{
     document_id:text,expected_revision:{type:'integer',minimum:0},view_id:text,dimension_id:text,
-    model_axis:{type:'string',enum:['X','Y','Z']},
+    model_axis:{type:'string',enum:['X','Y','Z','ALL'],description:'ALL проверяет X, Y и Z за одно чтение. Не указывайте view_id и dimension_id.'},
   },['document_id','expected_revision','model_axis']),
   tool('tflex_open_drawing_view','Открыть указанную страницу закреплённого документа в окне T-FLEX.',{page_name:text},['page_name']),
   ...toolDefinitions,
@@ -1264,9 +1266,11 @@ async function call(name,a={}){
     const explicit=a.view_id!==undefined||a.dimension_id!==undefined;
     if(typeof a.document_id!=='string'||(explicit&&
        (typeof a.view_id!=='string'||!a.view_id||typeof a.dimension_id!=='string'||!a.dimension_id))||
-       !Number.isInteger(a.expected_revision)||!['X','Y','Z'].includes(a.model_axis))throw Error('DRAWING_PROJECTION_WITNESS_REQUIRED');
+       !Number.isInteger(a.expected_revision)||!['X','Y','Z','ALL'].includes(a.model_axis)||
+       (explicit&&a.model_axis==='ALL'))throw Error('DRAWING_PROJECTION_WITNESS_REQUIRED');
     const model=await post({action:'measure'});
     const layout=await post({action:'inspect_flange_dimension_layout',include_contours:true});
+    if(a.model_axis==='ALL')return verifyDrawingAxes(a,model,layout);
     return explicit?verifyDrawingProjection(a,model,layout):verifyDrawingAxis(a,model,layout);
   }
   if(name==='tflex_open_drawing_view')return post({...a,action:'open_drawing_view'});

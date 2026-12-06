@@ -57,10 +57,30 @@ _GENERIC_REPLY_QUESTION = re.compile(
 )
 
 
+READY_REPLY_LINE = re.compile(r'^[ \t]*Готовый ответ:[ \t]*(?P<reply>\S[^\r\n]*)[ \t]*\Z',re.I|re.M)
+READY_REPLY_GUIDANCE = ('Если в уточнении есть один конкретный вариант для подтверждения, закончи отдельной строкой '
+                        '«Готовый ответ:» с полным ответом от имени пользователя. '
+                        'Не предлагай таким способом подтверждение вызова MCP или выбор документа.')
+
+
+def clarification_reply(text):
+    match=READY_REPLY_LINE.search(text.rstrip())
+    if not match or not clarification(text[:match.start()]):
+        return text,''
+    reply=match['reply'].strip()
+    if reply.startswith('«') and reply.endswith('»'):
+        reply=reply[1:-1].strip()
+    if not reply or len(reply)>240:
+        return text,''
+    return text[:match.start()].rstrip(),reply
+
+
 def clarification(text):
     text = re.sub(r'(?ms)^[ \t]*```[^\n]*\n.*?^[ \t]*```[^\n]*','',text).strip()
     if re.search(r'(?m)^[ \t]*(?:\*{1,2})?\[УТОЧНЕНИЕ\][ \t]+\S',text):
         return True
+    proposal=READY_REPLY_LINE.search(text)
+    if proposal:text=text[:proposal.start()].rstrip()
     text=text.rstrip('*_»"').rstrip()
     if not text.endswith('?'):
         return False
@@ -117,6 +137,7 @@ class Task:
     state: str = 'Выполняется'
     current: str = ''
     messages: dict = field(default_factory=dict)
+    reply_option_messages: set = field(default_factory=set)
     phases: dict = field(default_factory=dict)
     attachments: dict = field(default_factory=dict)
     selection: dict | None = None
@@ -130,6 +151,10 @@ class Task:
     drawing_review: str = ''
     model_review: str = ''
     native_geometry_summary: str = ''
+    native_geometry_document: str | None = None
+    native_geometry_revision: int | None = None
+    native_geometry_superseded_by: int | None = None
+    linked_drawing_summary: str = ''
     failure: bool = False
     cad_write_started: bool = False
     build_observed: bool = False
@@ -248,6 +273,23 @@ class Task:
             r'(?:открытой|текущей|этой|закрепл[её]нной)\s+модели)\b'
             r'|\b(?:открыт|текущ|закрепл[её]нн)\w*\s+(?:модел|детал|черт[её]ж|документ)\w*\b',
             self.prompt,re.I))
+
+    def explicit_open_source(self):
+        return bool(re.search(r'\b(?:открыт|текущ|закрепл[её]нн|активн)\w*\s+'
+                              r'(?:модел|детал|черт[её]ж|документ|сборк)\w*|'
+                              r'\b(?:в текущ|в закрепл|в открыт|in the current)',self.prompt,re.I))
+
+    def builds_from_attachment(self):
+        if (not self.drawing or self.requests_drawing() or self.references_selection()
+                or not self.expects_cad_execution()):
+            return False
+        if self.explicit_open_source():
+            return False
+        return bool(re.match(
+            r'^\s*(?:пожалуйста[,\s]+)?(?:(?:построй|создай|смоделируй|build|create)\b'
+            r'(?=\s*(?:$|[.!?,]|по\s+(?:ней|нему|картин\w*|черт[её]ж\w*|вложен\w*)\b|'
+            r'[^.!?\n]*\b(?:модел\w*|детал\w*|3d|model|part)\b))|'
+            r'сделай\s+(?:нов\w*\s+)?(?:3d[- ]?)?(?:модел\w*|детал\w*)\b)',self.prompt,re.I))
 
     def open_source_kind(self):
         request=self.prompt.lower()
@@ -449,6 +491,15 @@ class Task:
             self.completed.add('build')
         elif kind=='native_geometry_outcome':
             self.native_geometry_summary=e['text']
+            self.native_geometry_document=e['document_id']
+            self.native_geometry_revision=e['revision']
+            self.native_geometry_superseded_by=None
+        elif kind=='native_document_revision':
+            if (self.native_geometry_document and e['document_id']==self.native_geometry_document
+                    and e['revision']>self.native_geometry_revision):
+                self.native_geometry_superseded_by=e['revision']
+        elif kind=='linked_drawing_sheets':
+            self.linked_drawing_summary=e['text']
         elif kind=='model_review':
             self.current=e['text']
             if e.get('outcome')=='draft':self.model_review=e['text']
@@ -464,6 +515,8 @@ class Task:
             self.question_id=e.get('item_id')
             self.needs_document=e.get('document',False)
             self.layout_choices=e.get('layout_choices') or []
+            if self.proposed_reply():
+                self.reply_option_messages.add(self.question_id)
             self.state='Жду выбора документа' if self.needs_document else 'Жду ответа'
         elif kind=='document_selection_finished':
             self.selecting_document=False
@@ -549,11 +602,24 @@ class Task:
         self.plan.add('verify')
         return True
 
+    def proposed_reply(self):
+        if self.waiting_since is None or self.needs_document or self.layout_choices:
+            return ''
+        return clarification_reply(self.messages.get(self.question_id,''))[1]
+
     def dialogue_messages(self):
-        return [(key,'user' if self.phases.get(key)=='user' else 'assistant',
-                 text if self.phases.get(key)=='user' else
-                 text.replace(CLARIFICATION_TAG,'').replace(DOCUMENT_CHOICE_TAG,'').lstrip())
-                for key,text in self.messages.items() if self.phases.get(key)!='commentary']
+        result=[]
+        for key,text in self.messages.items():
+            phase=self.phases.get(key)
+            if phase=='commentary':continue
+            if phase=='user':
+                result.append((key,'user',text))
+                continue
+            if key in self.reply_option_messages:
+                text=clarification_reply(text)[0]
+            text=text.replace(CLARIFICATION_TAG,'').replace(DOCUMENT_CHOICE_TAG,'').lstrip()
+            result.append((key,'assistant',text))
+        return result
 
     def stage_rows(self,now=None):
         if now is None:
@@ -577,7 +643,12 @@ class Task:
         lines=[f'Вы: {self.prompt}'] if include_prompt else []
         lines.append(f'{self.state} · {elapsed//60:02}:{elapsed%60:02}')
         if self.current:lines.append(self.current)
-        if self.native_geometry_summary:lines.append(self.native_geometry_summary)
+        if self.native_geometry_summary:
+            summary=self.native_geometry_summary
+            if self.native_geometry_superseded_by is not None:
+                summary+=f' (предыдущее состояние, текущая ревизия {self.native_geometry_superseded_by})'
+            lines.append(summary)
+        if self.linked_drawing_summary:lines.append(self.linked_drawing_summary)
         if include_plan:lines.extend(f'{label} · {duration}' for _,label,_,duration in self.stage_rows())
         if self.warning:lines.append(self.warning)
         if include_reply:

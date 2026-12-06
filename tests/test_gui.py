@@ -537,6 +537,39 @@ class GuiTests(unittest.TestCase):
         self.assertTrue(ready.is_set())
         self.assertEqual(answer,[False])
 
+    def test_proposed_clarification_reply_and_manual_entry_share_the_task(self):
+        task=Task('Построй модель по чертежу',drawing=True)
+        self.ui.tasks[task.id]=task
+        self.ui.active_task=task.id
+        self.ui.clarification_answers=module.queue.Queue()
+        self.ui.set_busy(True)
+
+        def ask(key,question,answer):
+            task.accept(event('message_completed',item_id=key,text=question+'\nГотовый ответ: '+answer))
+            task.accept(event('clarification_requested',item_id=key))
+            self.ui.chat.update_task(task,True)
+            return self.ui.chat.rows[task.id]['clarification']
+
+        form=ask('diameter','Подтверждаете Ø10?','Да, Ø10.')
+        self.assertEqual(form.reply_button.cget('text'),'Да, Ø10.')
+        self.assertNotIn('Готовый ответ:',task.dialogue_messages()[-1][2])
+        self.assertFalse(self.ui.composer.winfo_manager())
+        form.reply_button.invoke()
+        self.assertEqual(self.ui.clarification_answers.get_nowait(),'Да, Ø10.')
+        self.assertEqual(task.dialogue_messages()[-1][1:],('user','Да, Ø10.'))
+        self.assertNotIn('Готовый ответ:',task.dialogue_messages()[-2][2])
+        self.assertFalse(form.winfo_manager())
+
+        form=ask('depth','Подтверждаете глубину 8 мм?','Да, 8 мм.')
+        manual,_,open_manual=form.winfo_children()
+        self.assertFalse(manual.winfo_manager())
+        open_manual.invoke()
+        entry,send=manual.winfo_children()
+        entry.insert(0,'Глубина 7 мм.')
+        send.invoke()
+        self.assertEqual(self.ui.clarification_answers.get_nowait(),'Глубина 7 мм.')
+        self.assertEqual(len(self.ui.chat.rows),1)
+
     def test_progress_stays_above_scrolling_dialogue_through_clarification(self):
         task=Task('Построй модель по чертежу',drawing=True)
         self.ui.tasks[task.id]=task
