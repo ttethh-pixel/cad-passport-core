@@ -34,7 +34,7 @@ from drawing_input import (ASSUMPTION_GUIDANCE, passport_first_look, permits_ass
                            requested_saved_passport)
 from step_axial import (axial_dimension_request, circular_bore_request, rebuild_axial_stock,
                         resize_axial_stock, resize_circular_bores)
-from dwg_axial import dwg_axial_stock
+from dwg_axial import check_dwg_dimensions, dwg_axial_stock
 from dwg_exchange import (cache_dwg, dwg_attachment, dwg_bore_assignments, dwg_pending_bores, dwg_stock,
                           dwg_thickness, is_dwg)
 from step_stock_edit import (cache_step, import_single_body, is_step, read_exchange_stock,
@@ -2159,8 +2159,20 @@ class App(tk.Tk):
         circles=source.get('circular_contours') or []
         if circles and source.get('circular_contour_status')!='qualified':
             raise RuntimeError('Мост не подтвердил круглые контуры внутри прямоугольника DWG.')
-        requested_depth=dwg_thickness(task.prompt)
         view_depth=views.get('thickness')
+        source_dimensions=source.get('dimensions') or []
+        if source_dimensions:
+            expected=set(dimensions)
+            if view_depth is not None:
+                expected.add(view_depth)
+            for circle in circles:
+                diameter=circle['diameter']
+                expected.update((diameter,diameter/2))
+            for axis in (0,1):
+                coordinates=[low[axis],high[axis],*(circle['center'][axis] for circle in circles)]
+                expected.update(abs(first-second) for first in coordinates for second in coordinates)
+            check_dwg_dimensions(source_dimensions,expected)
+        requested_depth=dwg_thickness(task.prompt)
         conflicts=(view_depth is not None and requested_depth is not None
                    and not self.same_dimension(view_depth,requested_depth))
         depth=None if conflicts else view_depth if view_depth is not None else requested_depth

@@ -166,7 +166,8 @@ namespace TflexCodexBridge {
         }).ToArray(),
         "unsupported_outline_count",unsupported,
         "dimensions",dimensions.Select(d=>D("native_type",d.GetType().Name,
-          "object_id",d.ObjectId.ToString(),"value",d.Value.Value,"value_text",Convert.ToString(d.ValueText))).ToArray(),
+          "object_id",d.ObjectId.ToString(),"value",d.Value.Value,"value_text",Convert.ToString(d.ValueText),
+          "nominal_text",Convert.ToString(d.NominalOnlyText),"value_type",d.ValueType.ToString())).ToArray(),
         "rectangular_contour",circleStatus=="none"||circleStatus=="qualified"?rectangle:null,
         "orthographic_plate",plate,
         "circular_contour_status",circleStatus,
@@ -362,7 +363,8 @@ namespace TflexCodexBridge {
       bool rotated=profile=="axial_nested_rotated";
       bool blocks=profile=="axial_nested_block"||rotated;
       bool axial=blocks||new[]{"axial_section","axial_mismatch","axial_vertical","axial_detailed","axial_hatch_mismatch"}.Contains(profile);
-      if(profile!=null&&!axial&&profile!="aligned"&&profile!="shifted")
+      bool dimensionFixture=profile=="dimension_match"||profile=="dimension_override";
+      if(profile!=null&&!axial&&!dimensionFixture&&profile!="aligned"&&profile!="shifted")
         throw new ArgumentException("DWG_FIXTURE_PROFILE_INVALID");
       if(File.Exists(path)||Directory.Exists(path))throw new IOException("DWG_FIXTURE_OUTPUT_EXISTS");
       string staging=Path.Combine(Path.GetDirectoryName(path),Guid.NewGuid().ToString("N")+".dwg");
@@ -391,7 +393,16 @@ namespace TflexCodexBridge {
           };
           for(int index=0;index<vertices.Length;index++)
             new SegmentOutline(scratch,vertices[index],vertices[(index+1)%vertices.Length]){Page=page}.CreateObject();
-          if(profile!=null) {
+          if(dimensionFixture) {
+            var dimension=new LinearDimension(scratch){Page=page,Units=DimensionLinearUnits.MetricComma};
+            dimension.SetTwoNodes(vertices[0],vertices[1],DimensionAlignType.Horizontal);
+            dimension.SetOffsets(null,-7,null,0,null,0);
+            if(profile=="dimension_override") {
+              dimension.ValueType=DimensionValueType.Manual;
+              dimension.Value=41;
+            }
+            if(dimension.CreateObject()==null)throw new InvalidOperationException("DWG_FIXTURE_DIMENSION_FAILED");
+          } else if(profile!=null) {
             int x=profile=="shifted"?11:10;
             var side=new[]{
               new FreeNode(scratch,x,0){Page=page},new FreeNode(scratch,x+40,0){Page=page},
@@ -412,7 +423,7 @@ namespace TflexCodexBridge {
         exporter.ExportAllPages=false;
         exporter.Page=page;
         exporter.NotCreateBlocksForPages=!blocks;
-        exporter.ConvertToLines=true;
+        exporter.ConvertToLines=!dimensionFixture;
         exporter.AutocadExportFileVersion=AutocadExportFileVersionType.efACAD2013;
         if(!exporter.Export(staging)||!File.Exists(staging))throw new IOException("DWG_FIXTURE_EXPORT_FAILED");
         string version=DwgVersion(staging), sha256=FileSha256(staging);
@@ -422,7 +433,7 @@ namespace TflexCodexBridge {
            "unexploded_probe",retainedBlocks,
           "expected_width",blocks?(rotated?80:45):profile=="axial_vertical"?55:axial?36:40,
           "expected_height",blocks?(rotated?45:80):profile=="axial_vertical"?44:axial?64:25,
-          "expected_line_count",axial?(blocks||profile=="axial_detailed"||profile=="axial_hatch_mismatch"?17:16):profile==null?4:8,
+          "expected_line_count",axial?(blocks||profile=="axial_detailed"||profile=="axial_hatch_mismatch"?17:16):profile==null||dimensionFixture?4:8,
           "expected_circle_count",axial?4:includeCircles?2:0,
           "expected_circular_contours",includeCircles&&!axial?
             new[]{D("center",new[]{20,30},"diameter",6),D("center",new[]{40,35},"diameter",8)}:

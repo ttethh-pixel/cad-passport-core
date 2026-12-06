@@ -122,20 +122,17 @@ def _read_section(loops,axis):
     return center,base,slabs
 
 
-def _consistent_dimensions(dimensions,slabs):
-    radii={radius for slab in slabs for radius in slab[2:]}
-    levels={level for slab in slabs for level in slab[:2]}
-    possible=radii|{2*radius for radius in radii}|{abs(a-b) for a in levels for b in levels}
+def check_dwg_dimensions(dimensions, possible):
     for dimension in dimensions:
         value=dimension.get('value')
-        if not isinstance(value,(int,float)) or not any(_near(value,n) for n in possible):
-            return False
-        shown=str(dimension.get('value_text') or '').strip()
-        readable=re.search(r'\d+(?:[,.]\d+)?',shown)
-        if readable and not _near(float(readable[0].replace(',','.')),value):
-            return False
-    return True
-
+        shown=str(dimension.get('nominal_text') or dimension.get('value_text') or '').split('<<^>>',1)[0].strip()
+        readable=re.match(r'^[Ø⌀R\s]*([+-]?\d+(?:[,.]\d+)?)',shown,re.I)
+        if type(value) not in (int,float) or not any(_near(value,n) for n in possible):
+            raise ValueError('Размерный объект DWG расходится с контуром. '
+                             f'На листе указано «{shown or value}». Проверьте исходный лист.')
+        if readable and not _near(float(readable[1].replace(',','.')),value):
+            raise ValueError(f'Размерная надпись «{shown}» расходится с измерением {value:g} мм. '
+                             'Проверьте исходный лист.')
 
 
 _CENTER_PATTERN=re.compile(r'(?:DASHDOT|CENTER(?:2|X2)?)(?:_PER\d+_SCALE[0-9.]+)?',re.I)
@@ -273,8 +270,10 @@ def dwg_axial_stock(source):
     if len(matches)!=1:
         return None
     axis,center,base,slabs,axes=matches[0]
-    if not _consistent_dimensions(source.get('dimensions') or [],slabs):
-        raise ValueError('Размерный объект DWG расходится с торцевым видом или разрезом. Исправьте размер на исходном листе.')
+    radii={radius for slab in slabs for radius in slab[2:]}
+    levels={level for slab in slabs for level in slab[:2]}
+    check_dwg_dimensions(source.get('dimensions') or [],
+                         radii|{2*radius for radius in radii}|{abs(a-b) for a in levels for b in levels})
     radius=max(slab[3] for slab in slabs)
     height=slabs[-1][1]
     volume=sum(math.pi*(outer**2-inner**2)*(high-low) for low,high,inner,outer in slabs)
