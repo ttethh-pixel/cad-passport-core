@@ -2147,8 +2147,12 @@ class App(tk.Tk):
         publish('model_geometry_checked',document_id=document['document_id'],
                 revision=document['revision'],measurement=measured,source_sha256=source_hash)
         size=' × '.join(format(v,'.8g') for v in stock['size_mm'])
+        holes=stock.get('bores') or []
+        detail = (f'Отдельными операциями восстановлено отверстий — {len(holes)}. '
+                  'Габариты заготовки сохранены в именованных переменных.' if holes else
+                  'Длину, ширину и толщину можно изменить в дереве T-FLEX.')
         publish('message_completed',item_id='step-result',
-                text=f'Восстановлена заготовка {size} мм. Длину, ширину и толщину можно изменить в дереве T-FLEX.')
+                text=f'Восстановлена заготовка {size} мм. {detail}')
         if action=='drawing' and not self.cancelled.is_set():
             self.task_drawing_document_id=document['document_id']
             if (self.settings['mcp_mode'] not in CODEMODE_MODES or self.settings.get('confirm_mutations')

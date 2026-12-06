@@ -693,10 +693,11 @@ function blindBoreTraces(view,plan){
       close(line.mid[0],x+side*radius)&&close(range(line,1)[0],low)&&range(line,1)[1]<=high+0.001);
     const left=wall(-1),right=wall(1);
     if(!floor?.outlineId||!left||!right)continue;
-    const full=distinct([left,right],line=>close(range(line,1)[1],high));
-    if(!full)continue;
+    const fullWalls=[left,right].filter(line=>close(range(line,1)[1],high));
+    if(!fullWalls.length)continue;
     traces.push({view:view.name,kind:'blind_bore_section_trace',diameter_mm:stage.diameter_mm,
-      depth_mm:high-low,outline_ids:[floor.outlineId,left.outlineId,right.outlineId],full});
+      depth_mm:high-low,interval:[x-radius,x+radius],floor:low,mouth:high,
+      full_walls:fullWalls.length,outline_ids:[floor.outlineId,left.outlineId,right.outlineId],full:fullWalls[0]});
   }
   return traces;
 }
@@ -1076,8 +1077,12 @@ function genericAnnotations(top,primary,second,plan,baseView){
       bore.outline_ids.every(id=>id&&candidate.outline_ids.includes(id))));
   const blindTraces=blindBoreTraces(second,plan);
   unresolvedContours=unresolvedContours.filter(candidate=>{
-    const blind=distinct(blindTraces,trace=>candidate.view===trace.view&&candidate.missing==='opposite_wall'&&
-      candidate.outline_ids.length>=2&&candidate.outline_ids.every(id=>trace.outline_ids.includes(id)));
+    const blind=distinct(blindTraces,trace=>candidate.view===trace.view&&(
+      (candidate.missing==='opposite_wall'&&trace.full_walls===1&&candidate.outline_ids.length>=2)||
+      (candidate.missing==='roof_or_opening'&&trace.full_walls===2&&candidate.profile_axis==='x'&&
+       candidate.outline_ids.length===trace.outline_ids.length&&at(candidate.floor_interval_mm,trace.interval)&&
+       close(candidate.floor_level_mm,trace.floor)&&close(candidate.wall_end_level_mm,trace.mouth))
+    )&&candidate.outline_ids.every(id=>trace.outline_ids.includes(id)));
     if(blind){
       addLine(second,blind.full,Math.sign(blind.full.end[1]-blind.full.start[1])*-15);
       const {full,...trace}=blind;

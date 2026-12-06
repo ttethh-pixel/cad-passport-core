@@ -169,17 +169,101 @@ def _import_stock(spec, document, invoke):
 
 
 
+def _matches_plane(face,check):
+    return (face.get('surface_type')=='PlaneSurface'
+            and all(len(face.get(key,[]))==3
+                    and all(abs(a-b)<.001 for a,b in zip(face[key],check['expected'][key]))
+                    for key in ('min_mm','max_mm')))
+
+
 def require_rectangular_faces(reference, planes, invoke):
     faces = invoke('tflex_list_faces',{'target_ref':reference})['faces']
-
-    def match(face,check):
-        return (face.get('surface_type')=='PlaneSurface'
-                and all(len(face.get(key,[]))==3
-                        and all(abs(a-b)<.001 for a,b in zip(face[key],check['expected'][key]))
-                        for key in ('min_mm','max_mm')))
-
-    if len(faces)!=6 or any(sum(match(face,check) for face in faces)!=1 for check in planes):
+    if len(faces)!=6 or any(sum(_matches_plane(face,check) for face in faces)!=1 for check in planes):
         raise RuntimeError('Импортированное тело не подтверждено как прямоугольная заготовка.')
+
+
+def _plane_level(face,axis):
+    normal = face.get('plane_normal') or []
+    origin = face.get('plane_origin_mm') or []
+    if (face.get('surface_type')=='PlaneSurface' and len(normal)==len(origin)==3
+            and abs(normal[axis])>1-1e-8 and math.isfinite(origin[axis])):
+        return origin[axis]
+    return None
+
+
+def read_stock_bores(faces,volume):
+    """Accept an axis-aligned box with independent cylindrical holes and flat blind floors."""
+    # Imported body boxes can be inflated by CAD's internal tolerance. Use analytic
+    # plane positions and cylinder axes, with bounds only to associate end faces.
+    levels = [[(i,value) for i,face in enumerate(faces)
+               if (value:=_plane_level(face,axis)) is not None] for axis in range(3)]
+    if any(len(items)<2 for items in levels):
+        raise RuntimeError('Не подтверждены шесть наружных плоскостей заготовки STEP.')
+    ends = [(min(items,key=lambda item:item[1]),max(items,key=lambda item:item[1])) for items in levels]
+    low = [pair[0][1] for pair in ends]
+    high = [pair[1][1] for pair in ends]
+    used = {i for pair in ends for i,_ in pair}
+    tolerance = .001
+    envelope = .25
+    if len(used)!=6 or any(a>=b for a,b in zip(low,high)):
+        raise RuntimeError('Не подтверждены габариты заготовки STEP.')
+    for axis,pair in enumerate(ends):
+        for i,_ in pair:
+            face = faces[i]
+            for other in range(3):
+                if axis!=other and (abs(face['min_mm'][other]-low[other])>envelope
+                                    or abs(face['max_mm'][other]-high[other])>envelope):
+                    raise RuntimeError('Наружная плоскость STEP не покрывает габарит заготовки.')
+    bores = []
+    for i,face in enumerate(faces):
+        if i in used or face.get('surface_type')!='CylinderSurface':
+            continue
+        direction = face.get('cylinder_axis') or []
+        origin = face.get('cylinder_axis_origin_mm') or []
+        span = face.get('bore_axial_span_mm') or []
+        diameter = face.get('cylinder_diameter_mm') or 0
+        if (len(direction)!=3 or abs(direction[2])<1-1e-8 or len(origin)!=3 or len(span)!=2
+                or not math.isfinite(diameter) or diameter<=0 or face.get('bore_axial_axis')!='Z'):
+            raise RuntimeError('Не подтверждена цилиндрическая поверхность отверстия STEP по оси Z.')
+        x,y = origin[:2]
+        radius = diameter/2
+        if not (low[0]+radius+tolerance<x<high[0]-radius-tolerance
+                and low[1]+radius+tolerance<y<high[1]-radius-tolerance):
+            raise RuntimeError('Канал пересекает наружный контур заготовки STEP.')
+        if any(math.hypot(x-other['center'][0],y-other['center'][1])<=radius+other['diameter']/2+tolerance
+               for other in bores):
+            raise RuntimeError('Пересекающиеся или соосные каналы STEP требуют отдельного восстановления.')
+        below,above = face.get('bore_axis_void_below'),face.get('bore_axis_void_above')
+        if type(below) is not bool or type(above) is not bool or not (below or above):
+            raise RuntimeError('STEP не подтвердил выход отверстия.')
+        z0,z1 = (low[2] if below else None),(high[2] if above else None)
+        if not (below and above):
+            limit = span[0] if above else span[1]
+            floors = [(n,floor) for n,floor in levels[2]
+                      if n not in used and low[2]+tolerance<floor<high[2]-tolerance
+                      and abs(floor-limit)<=envelope and all(
+                          abs(faces[n][key][axis]-(center+sign*radius))<=envelope
+                          for axis,center in enumerate((x,y))
+                          for key,sign in (('min_mm',-1),('max_mm',1))) ]
+            if len(floors)!=1:
+                raise RuntimeError('Дно глухого отверстия STEP не подтверждено.')
+            floor_index,floor = floors[0]
+            used.add(floor_index)
+            if above:
+                z0 = floor
+            else:
+                z1 = floor
+        if abs(z0-span[0])>envelope or abs(z1-span[1])>envelope:
+            raise RuntimeError('Осевая длина отверстия STEP не совпадает с его торцами.')
+        used.add(i)
+        bores.append({'center':[x,y],'diameter':diameter,'span':[z0,z1],
+                      'open_below':below,'open_above':above})
+    dimensions = [b-a for a,b in zip(low,high)]
+    removed = sum(math.pi*(hole['diameter']/2)**2*(hole['span'][1]-hole['span'][0]) for hole in bores)
+    if len(used)!=len(faces) or not math.isclose(volume,math.prod(dimensions)-removed,rel_tol=1e-6,abs_tol=.001):
+        raise RuntimeError('Грани и объём STEP не подтверждают заготовку с независимыми цилиндрическими отверстиями.')
+    return {'min_mm':low,'max_mm':high,'volume_mm3':volume,'size_mm':dimensions,
+            'bores':sorted(bores,key=lambda hole:hole['center'])}
 
 
 def read_rectangular_stock(document, invoke):
@@ -192,13 +276,13 @@ def read_rectangular_stock(document, invoke):
     measured = invoke('tflex_measure',{'target_ref':reference})['measurement']
     low,high = measured['min_mm'],measured['max_mm']
     dimensions = [b-a for a,b in zip(low,high)]
+    volume = measured.get('volume_mm3') or 0
     if (measured.get('valid') is not True or measured.get('body_count')!=1
-            or len(low)!=3 or len(high)!=3
-            or not all(math.isfinite(length) and length>0 for length in dimensions)
-            or not math.isclose(measured.get('volume_mm3') or 0,math.prod(dimensions),rel_tol=1e-6,abs_tol=1e-6)):
-        raise RuntimeError('У тела STEP не подтверждены габариты и полный объём прямоугольника.')
-    require_rectangular_faces(reference,list(_plane_checks(low,high)),invoke)
-    return {'min_mm':low,'max_mm':high,'volume_mm3':measured['volume_mm3'],'size_mm':dimensions}
+            or len(low)!=3 or len(high)!=3 or volume<=0
+            or not all(math.isfinite(length) and length>0 for length in dimensions)):
+        raise RuntimeError('У тела STEP не подтверждены габариты и объём.')
+    faces = invoke('tflex_list_faces',{'target_ref':reference,'include_bore_evidence':True})['faces']
+    return read_stock_bores(faces,volume)
 
 
 def reconstruct_rectangular_stock(stock, document, invoke, *, source_type="STEP"):
@@ -252,10 +336,59 @@ def reconstruct_rectangular_stock(stock, document, invoke, *, source_type="STEP"
         proof,measured = verify()
     if (proof.get('all_checks_passed') is not True or measured.get('body_count')!=1
             or measured.get('valid') is not True
-            or not math.isclose(measured.get('volume_mm3') or 0,stock['volume_mm3'],rel_tol=1e-6,abs_tol=1e-6)):
+            or not math.isclose(measured.get('volume_mm3') or 0,math.prod(stock['size_mm']),rel_tol=1e-6,abs_tol=1e-6)):
         raise RuntimeError('Габариты, грани или объём новой детали расходятся с паспортом '+source_type+'.')
+    if stock.get('bores'):
+        return build_stock_bores(stock,document,invoke)
     return measured
 
+
+
+def build_stock_bores(stock,document,invoke):
+    pinned = document()['document_id']
+
+    def run(operation,args):
+        now = document()
+        if now['document_id']!=pinned:
+            raise RuntimeError('Целевой документ изменился при восстановлении отверстий.')
+        return invoke('tflex_run',{'id':operation,'args':args,'document_id':pinned,
+                                  'expected_revision':now['revision'],'operation_id':str(uuid4())})
+
+    def top():
+        state = invoke('tflex_get_context',{})
+        if state['document']!=document() or document()['document_id']!=pinned:
+            raise RuntimeError('MCP не подтвердил актуальные ссылки на заготовку.')
+        return [row['ref'] for row in state['operations'] if row.get('top_level') is True]
+
+    checks = [{'kind':'bounds','expected':{'min_mm':stock['min_mm'],'max_mm':stock['max_mm']}},
+              *_plane_checks(stock['min_mm'],stock['max_mm'])]
+    features = [{'feature_id':'stock','checks':checks}]
+    for i,hole in enumerate(stock['bores'],1):
+        body, = top()
+        bottom,upper = hole['span']
+        z0 = bottom-1 if hole['open_below'] else bottom
+        z1 = upper+1 if hole['open_above'] else upper
+        tool = run('create_cylinder',{'axis':'Z','diameter_mm':hole['diameter'],'height_mm':z1-z0,
+                                     'center_mm':[*hole['center'],(z0+z1)/2],'name':f'Резец отверстия {i}'})['created_ref']
+        fresh = {ref['id']:ref for ref in top()}
+        if set(fresh)!={body['id'],tool['id']}:
+            raise RuntimeError('Нативные ссылки заготовки и резца изменились.')
+        run('boolean',{'type':'Subtract','target_ref':fresh[body['id']],'tool_ref':fresh[tool['id']],
+                       'name':f'Отверстие {i}'})
+        feature = {'feature_id':f'bore_{i}','checks':[{'kind':'bore_z','expected':{
+            'center_xy_mm':hole['center'],'diameter_mm':hole['diameter'],'z_span_mm':hole['span'],
+            'void_below':hole['open_below'],'void_above':hole['open_above'],
+        }}]}
+        features.append(feature)
+    proof = invoke('tflex_verify_model_features',{'document_id':pinned,'expected_revision':document()['revision'],
+        'required_features':[{'feature_id':feature['feature_id'],'source':'Подтверждённый контур STEP'}
+                             for feature in features],'features':features})
+    measured = invoke('tflex_measure',{})['measurement']
+    if (proof.get('all_checks_passed') is not True or measured.get('body_count')!=1
+            or measured.get('valid') is not True
+            or not math.isclose(measured.get('volume_mm3') or 0,stock['volume_mm3'],rel_tol=1e-6,abs_tol=.001)):
+        raise RuntimeError('T-FLEX не подтвердил все отверстия восстановленной детали STEP.')
+    return measured
 
 
 def stock_dimension_request(prompt):

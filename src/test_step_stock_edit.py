@@ -1,13 +1,42 @@
+import math
 import unittest
 from unittest.mock import Mock
 
 from pathlib import Path
 
-from step_stock_edit import (drill_imported_stock, parse_imported_stock_hole, step_action,
+from step_stock_edit import (drill_imported_stock, parse_imported_stock_hole, read_stock_bores, step_action,
                              step_attachment, stock_dimension_request)
 
 
 class StepStockEditTests(unittest.TestCase):
+    def test_source_bores_use_analytic_planes_despite_inflated_import_bounds(self):
+        outer = [50,30,10]
+        faces = []
+        for axis in range(3):
+            for level in (0,outer[axis]):
+                low,high = [0,0,0],outer.copy()
+                low[axis],high[axis] = level-.08,level+.08
+                normal = [int(i==axis) for i in range(3)]
+                origin = [value*level for value in normal]
+                faces.append({'surface_type':'PlaneSurface','plane_normal':normal,
+                              'plane_origin_mm':origin,'min_mm':low,'max_mm':high})
+        through = {'surface_type':'CylinderSurface','cylinder_axis':[0,0,-1],
+                   'cylinder_axis_origin_mm':[12,12,6],'bore_axial_axis':'Z',
+                   'cylinder_diameter_mm':6,'bore_axial_span_mm':[-.06,10.06],
+                   'bore_axis_void_below':True,'bore_axis_void_above':True}
+        blind = {**through,'cylinder_axis_origin_mm':[35,18,8],'cylinder_diameter_mm':8,
+                 'bore_axial_span_mm':[5.92,10.08],'bore_axis_void_below':False}
+        floor = {'surface_type':'PlaneSurface','plane_normal':[0,0,1],'plane_origin_mm':[35,18,6],
+                 'min_mm':[30.92,13.92,5.92],'max_mm':[39.08,22.08,6.08]}
+        volume = 15000-math.pi*(9*10+16*4)
+        stock = read_stock_bores([*faces,through,blind,floor],volume)
+        self.assertEqual(stock['size_mm'],outer)
+        self.assertEqual([bore['span'] for bore in stock['bores']],[[0,10],[6,10]])
+        with self.assertRaisesRegex(RuntimeError,'Дно'):
+            read_stock_bores([*faces,through,blind],volume)
+        with self.assertRaisesRegex(RuntimeError,'объём'):
+            read_stock_bores([*faces,through,blind,floor],volume+5)
+
     def test_step_dispatch(self):
         model = Path('stock.stp')
         cases = [('Импортируй STEP как деталь','import'),('Сделай модель','model'),
