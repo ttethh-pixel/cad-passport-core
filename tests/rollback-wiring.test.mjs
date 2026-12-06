@@ -7,10 +7,15 @@ test('catalog exposes the drawing commands and rejects candidate-only dispatch',
   assert.equal(operations.find(operation=>operation.id===id)?.result_kind,'document');
   assert.doesNotThrow(()=>validateOperation(id,{}));
  }
- for(const id of ['mirror_operation','regenerate_document']){
-  assert.ok(!operations.some(operation=>operation.id===id));
-  assert.throws(()=>validateOperation(id,{}),/UNKNOWN_OPERATION/);
- }
+ assert.ok(!operations.some(operation=>operation.id==='mirror_operation'));
+ assert.throws(()=>validateOperation('mirror_operation',{}),/UNKNOWN_OPERATION/);
+});
+test('recovery regeneration requires full mode and a native operation reference',()=>{
+ const id='regenerate_document';
+ const target_ref={document_id:'fixture',revision:5,kind:'operation',id:7};
+ assert.deepEqual(validateOperation(id,{mode:'full',target_ref}),{mode:'full',target_ref});
+ assert.throws(()=>validateOperation(id,{mode:'full'}));
+ assert.throws(()=>validateOperation(id,{mode:'partial',target_ref}));
 });
 test('test bore schema requires separate fresh operation references and a bounded diameter',()=>{
  const id='test_resize_through_bore';
