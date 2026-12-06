@@ -413,16 +413,18 @@ def resize_stock(request, document, invoke):
     before = invoke('tflex_get_context',{})
     rows = before.get('operations') or []
     pinned = document()
-    if (before.get('document')!=pinned or len(rows)!=1 or rows[0].get('type')!='Block'
-            or rows[0].get('top_level') is not True):
+    blocks = [row for row in rows if row.get('type')=='Block' and row.get('stock_parameters')]
+    results = [row for row in rows if row.get('top_level') is True]
+    if (before.get('document')!=pinned or len(blocks)!=1 or len(results)!=1
+            or results[0].get('type') not in ('Block','BooleanOperation')):
         return None
-    parameter = rows[0].get('stock_parameters',{}).get(axis)
+    parameter = blocks[0]['stock_parameters'].get(axis)
     if not parameter:
         return None
     result = invoke('tflex_run',{
         'id':'resize_parametric_block','operation_id':str(uuid4()),
         'document_id':pinned['document_id'],'expected_revision':pinned['revision'],
-        'args':{'target_ref':rows[0]['ref'],'axis':axis,'expected_mm':parameter['value_mm'],'value_mm':value},
+        'args':{'target_ref':results[0]['ref'],'axis':axis,'expected_mm':parameter['value_mm'],'value_mm':value},
     })
     evidence = result.get('parametric_block_evidence') or {}
     if evidence.get('verified') is not True or evidence.get('axis')!=axis:

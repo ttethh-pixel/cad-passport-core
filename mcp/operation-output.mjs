@@ -12,7 +12,7 @@ const blockFacts=object({
   operation_id:text,dimensions_mm:vector,center_mm:vector,
   parameters:object({X:variableFacts,Y:variableFacts,Z:variableFacts}),
   bounds_mm:{type:'array',items:number,minItems:6,maxItems:6},
-  volume_mm3:number,projection_ids:{type:'array',items:text},annotation_bindings:revision,
+  volume_mm3:number,projection_ids:{type:'array',items:text},annotation_bindings:revision,verified_bore_count:revision,
 });
 export const parametricBlockEvidenceSchema=object({
   verified:{type:'boolean'},axis:{type:'string',enum:['X','Y','Z']},before:blockFacts,after:blockFacts,

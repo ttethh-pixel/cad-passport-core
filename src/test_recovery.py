@@ -28,6 +28,14 @@ class RecoveryTests(unittest.TestCase):
         result['structuredContent']['before']['geometry_diagnostics'][0]['state']=1
         self.assertEqual(recovery(tool_failure(result))[0],'geometry')
 
+    def test_stock_bore_resize_has_specific_geometry_guidance(self):
+        kind,summary,action = recovery('PARAMETRIC_BLOCK_RESIZE_WOULD_INTERSECT_BORE')
+        self.assertEqual(kind,'bore_clearance')
+        self.assertIn('не изменён',summary)
+        self.assertIn('положение отверстия',action)
+        self.assertEqual(recovery('PARAMETRIC_BLOCK_BORE_THICKNESS_CHANGE_REQUIRES_REBUILD')[0],
+                         'bore_thickness')
+
     def test_partial_and_stale_document_have_different_actions(self):
         self.assertEqual(recovery('', status='partial')[0], 'partial')
         self.assertEqual(recovery('reference_stale')[0], 'document')
