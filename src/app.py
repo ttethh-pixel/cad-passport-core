@@ -2360,7 +2360,7 @@ class App(tk.Tk):
         capsule=stock.get('geometry_family')=='capsule_profile'
         orthogonal=stock.get('geometry_family')=='orthogonal_profile'
         if orthogonal:
-            measured=rebuild_orthogonal_stock(stock,lambda:self.mcp.document,invoke)
+            measured=rebuild_orthogonal_stock(stock,lambda:self.mcp.document,invoke,source_type=source_type)
         elif capsule:
             measured=rebuild_capsule_stock(stock,lambda:self.mcp.document,invoke)
             if stock['bores']:

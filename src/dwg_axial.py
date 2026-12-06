@@ -507,31 +507,31 @@ def dwg_orthogonal_stock(source):
             'source_outline_ids':[item['object_id'] for item in outlines]}
 
 
-def rebuild_orthogonal_stock(stock, document, invoke):
+def rebuild_orthogonal_stock(stock, document, invoke, *, source_type="DWG"):
     pinned=document()['document_id']
 
     def run(operation,args):
         current=document()
         if current['document_id']!=pinned:
-            raise RuntimeError('Целевой документ изменился во время построения контура DWG.')
+            raise RuntimeError(f'Целевой документ изменился во время построения контура {source_type}.')
         return invoke('tflex_run',{'id':operation,'args':args,'operation_id':str(uuid4()),
             'document_id':pinned,'expected_revision':current['revision']})['created_ref']
 
     top=stock['size_mm'][2]
-    profile=run('create_polygon_profile',{'name':'Ступенчатый контур DWG','bind_planar_coordinates':True,
+    profile=run('create_polygon_profile',{'name':f'Ступенчатый контур {source_type}','bind_planar_coordinates':True,
         'points_mm':[[-x,-y] for x,y in stock['profile_points_mm']]})
-    result=run('extrude',{'profile_ref':profile,'depth_mm':top,'name':'Выдавливание контура DWG'})
+    result=run('extrude',{'profile_ref':profile,'depth_mm':top,'name':f'Выдавливание контура {source_type}'})
     measured=invoke('tflex_measure',{'target_ref':result})['measurement']
     if (measured.get('valid') is not True or measured.get('body_count')!=1 or
             math.dist(measured['min_mm'],[0,0,0])>TOLERANCE or
             math.dist(measured['max_mm'],stock['size_mm'])>TOLERANCE or not math.isclose(
                 measured.get('volume_mm3') or 0,stock['volume_mm3'],rel_tol=1e-6)):
-        raise RuntimeError('Габариты или объём модели расходятся с контуром DWG.')
+        raise RuntimeError(f'Габариты или объём модели расходятся с контуром {source_type}.')
     cells=stock['sample_cells']
     for index in range(0,len(cells),48):
         batch=cells[index:index+48]
         answer=invoke('tflex_sample_material',{'target_ref':result,'points_mm':[[*xy,top/2] for xy,_ in batch]})
         observed=[sample.get('enclosure') for sample in answer.get('samples',[])]
         if observed!=[state for _,state in batch]:
-            raise RuntimeError('Материал модели не совпал с углами и выемками исходного контура DWG.')
+            raise RuntimeError(f'Материал модели не совпал с углами и выемками исходного контура {source_type}.')
     return measured

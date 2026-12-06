@@ -8,6 +8,7 @@ from uuid import uuid4
 
 from recovery import cad_reports_missing_geometry
 from step_axial import read_axial_stock
+from step_orthogonal import read_orthogonal_step
 
 _NUMBER = r'[+-]?\d+(?:[.,]\d+)?'
 _REQUEST = re.compile(
@@ -289,7 +290,10 @@ def read_exchange_stock(document, invoke):
         axial = read_axial_stock(faces,measured,reference,invoke)
         if axial is not None:
             return axial
-        raise RuntimeError('STEP не совпал с распознаваемой заготовкой или телом вращения. '
+        orthogonal=read_orthogonal_step(faces,measured,reference,invoke)
+        if orthogonal is not None:
+            return orthogonal
+        raise RuntimeError('STEP не совпал с распознаваемой заготовкой, телом вращения или ступенчатым профилем. '
                            +str(rectangular_error)) from rectangular_error
 
 
