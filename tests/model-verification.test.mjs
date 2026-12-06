@@ -32,6 +32,22 @@ const fixture={
 };
 const request={document_id:'plate',expected_revision:4,required_features,features};
 
+test('stops before reading faces if the kernel reports missing geometry on the pinned revision',async()=>{
+  await assert.rejects(verifyModelFeatures(request,{...fixture,
+    measure:async()=>({status:'succeeded',context:contexts(4),measurement:{
+      valid:false,body_count:1,...whole,geometry_diagnostics:[{state:13803}],
+    }}),
+    listFaces:async()=>assert.fail('Native face reads require a measurable body'),
+  }),/CAD_GEOMETRY_UNAVAILABLE: T-FLEX diagnostic 13803/);
+});
+
+test('rejects measurement from a different revision even if the other context reads match',async()=>{
+  await assert.rejects(verifyModelFeatures(request,{...fixture,
+    measure:async()=>({status:'succeeded',context:contexts(5),measurement:{valid:true,body_count:1,...whole}}),
+    listFaces:async()=>assert.fail('Measurement must refer to the verification revision'),
+  }),/MODEL_CHECK_DOCUMENT_OR_REVISION_MISMATCH/);
+});
+
 test('checks each offset hole with its own center, diameter, depth and exits, and checks the separate pocket floor',async()=>{
   const result=await verifyModelFeatures(request,fixture);
   assert.equal(result.all_checks_passed,true);

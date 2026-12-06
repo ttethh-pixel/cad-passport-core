@@ -504,6 +504,11 @@ export async function verifyModelFeatures(args,{readContext,measure,listFaces,li
     throw Error('MODEL_CHECK_REQUIRES_ONE_CURRENT_RESULT_OPERATION');
   const measured=await measure();
   if (measured.status!=='succeeded'||!measured.measurement) throw Error('MODEL_CHECK_MEASUREMENT_UNAVAILABLE');
+  if(measured.context?.document&&(measured.context.document.document_id!==document_id||
+     measured.context.document.revision!==expected_revision))
+    throw Error('MODEL_CHECK_DOCUMENT_OR_REVISION_MISMATCH');
+  if(measured.measurement.valid===false&&measured.measurement.geometry_diagnostics?.some(item=>item?.state===13803))
+    throw Error('CAD_GEOMETRY_UNAVAILABLE: T-FLEX diagnostic 13803');
   let faces=[];
   if (target&&allChecks.some(row=>!['bounds','thread_z'].includes(row.kind))) {
     const result=await listFaces(target[0].ref,allChecks.some(({kind,expected})=>
