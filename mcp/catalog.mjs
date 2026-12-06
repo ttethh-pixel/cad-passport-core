@@ -31,7 +31,7 @@ export const dwgSourceTools = {
     name:'tflex_test_export_dwg_fixture',
     description:'Создать тестовый DWG с четырьмя сторонами прямоугольника 40 × 25. Требует исследовательский режим и новый абсолютный путь.',
     properties:{path:dwgPath,include_circles:{type:'boolean',description:'Добавить две внутренние окружности разных диаметров.'},
-      profile:{type:'string',enum:['aligned','shifted','axial_section','axial_mismatch','axial_vertical','axial_detailed','axial_hatch_mismatch','axial_nested_block','axial_nested_rotated','dimension_match','dimension_override','capsule','capsule_vertical','capsule_open','capsule_touching'],description:'Тип второго вида прямоугольной пластины или осевой разрез с торцевым видом.'}},
+      profile:{type:'string',enum:['aligned','shifted','axial_section','axial_mismatch','axial_vertical','axial_detailed','axial_hatch_mismatch','axial_nested_block','axial_nested_rotated','dimension_match','dimension_override','capsule','capsule_vertical','capsule_open','capsule_touching','bracket_angle','bracket_notch','bracket_crossing'],description:'Тип второго вида прямоугольной пластины или осевой разрез с торцевым видом.'}},
     required:['path'],
     readOnly:false,
   },
@@ -467,6 +467,8 @@ operations.find(o=>o.id==='create_cone').status='implemented_partially_verified'
 const axialPolygon=operations.find(o=>o.id==='create_polygon_profile');
 axialPolygon.inputSchema.properties.bind_section_coordinates={type:'boolean',
   description:'В пустой детали связать осевой профиль Front с именованными SectionRadius и SectionZ. Контур строго ортогональный и лежит на положительной стороне оси.'};
+axialPolygon.inputSchema.properties.bind_planar_coordinates={type:'boolean',
+  description:'В пустой детали связать ортогональный контур на Top с именованными переменными ContourX и ContourY. Передайте [-X,-Y], минимум мировых X и Y равен нулю.'};
 const cylinder=operations.find(o=>o.id==='create_cylinder');
 const datumFaceKeys=['datum_x_face_ref','datum_y_face_ref','datum_z_face_ref'];
 cylinder.inputSchema.properties.flange_ref={...operationReference,description:'Свежая ссылка на именованное осевое вращение для зависимого резца.'};
@@ -1103,6 +1105,10 @@ export function validateOperation(id,args={}) {
   if(args.plane&&args.profile_workplane_ref)throw new Error('Choose plane or profile_workplane_ref, not both');
   if(id==='create_torus'&&args.major_diameter_mm<=args.minor_diameter_mm)throw new Error('Torus major diameter must exceed minor diameter');
   if(id==='sweep_profile'&&Number(args.path_ref!==undefined)+Number(args.path_points_mm!==undefined)!==1)throw new Error('Choose exactly one path source');
+  if(id==='create_polygon_profile'&&args.bind_planar_coordinates &&
+      (args.bind_section_coordinates || (args.plane??'Top')!=='Top' ||
+       args.profile_translation_mm || args.plane_ref || args.points_mm.length<6 || args.points_mm.length>32))
+    throw Error('ORTHOGONAL_PROFILE_REQUIRES_TOP_AND_6_TO_32_POINTS');
   if(id==='create_polygon_profile'&&args.bind_section_coordinates &&
       (args.plane!=='Front'||args.profile_workplane_ref))
     throw Error('AXIAL_SECTION_REQUIRES_FRONT_PLANE');

@@ -448,3 +448,90 @@ def resize_capsule_stock(request,document,invoke):
                 actual.get('volume_mm3') or 0,evidence['after']['volume_mm3'],rel_tol=1e-6)):
         raise RuntimeError('Правка выполнена, но повторный обмер T-FLEX не подтвердил новые размеры.')
     return evidence
+
+
+
+def dwg_orthogonal_stock(source):
+    """Recover one simple orthogonal boundary, including internal re-entrant corners."""
+    outlines=source.get('outlines') or []
+    if source.get('solid_vectors_only') is not True or not 6<=len(outlines)<=96:
+        return None
+    if any(not _point(item.get('start')) or not _point(item.get('end')) for item in outlines):
+        return None
+    loops=closed_line_loops([(item['start'],item['end']) for item in outlines])
+    if len(loops)!=1:
+        return None
+    points=_merge_straight(loops[0])
+    if not 6<=len(points)<=32:
+        return None
+    stations=[_unique_levels(point[axis] for point in points) for axis in (0,1)]
+    absolute=[[min(levels,key=lambda level:abs(level-value)) for value,levels in zip(point,stations)]
+              for point in points]
+    edges=list(_edges(absolute))
+    if any((first[0]==second[0])==(first[1]==second[1]) for first,second in edges):
+        return None
+    for i,(a,b) in enumerate(edges):
+        for j,(c,d) in enumerate(edges[:i]):
+            if i-j==1 or (j==0 and i==len(edges)-1):
+                continue
+            # The bounding boxes of axis-aligned segments intersect exactly
+            # when the segments cross, overlap or touch.
+            if all(max(min(a[k],b[k]),min(c[k],d[k]))<=min(max(a[k],b[k]),max(c[k],d[k])) for k in (0,1)):
+                raise ValueError('Сегменты контура DWG пересекаются. Проверьте замкнутый контур исходного листа.')
+    origin=[levels[0] for levels in stations]
+    relative=[[value-base for value,base in zip(point,origin)] for point in absolute]
+    signed_area=sum(a[0]*b[1]-b[0]*a[1] for a,b in _edges(relative))/2
+    if abs(signed_area)<=TOLERANCE:
+        return None
+    if signed_area<0:
+        relative.reverse()
+    index=min(range(len(relative)),key=relative.__getitem__)
+    points=relative[index:]+relative[:index]
+    x,y=[[value-base for value in levels] for levels,base in zip(stations,origin)]
+    if len(x)*len(y)>100 or x[-1]>100000 or y[-1]>100000:
+        return None
+    check_dwg_dimensions(source.get('dimensions') or [],
+                         {abs(a-b) for levels in (x,y) for a in levels for b in levels})
+    samples=[]
+    for left,right in zip(x,x[1:]):
+        mid_x=(left+right)/2
+        for bottom,top in zip(y,y[1:]):
+            mid_y=(bottom+top)/2
+            crossings=sum(a[0]==b[0] and a[0]>mid_x and min(a[1],b[1])<mid_y<max(a[1],b[1])
+                          for a,b in _edges(points))
+            samples.append(([mid_x,mid_y],'inside' if crossings%2 else 'outside'))
+    if not any(state=='outside' for _,state in samples):
+        return None
+    return {'geometry_family':'orthogonal_profile','source_origin_mm':origin,'profile_points_mm':points,
+            'profile_size_mm':[x[-1],y[-1]],'profile_area_mm2':abs(signed_area),'sample_cells':samples,
+            'source_outline_ids':[item['object_id'] for item in outlines]}
+
+
+def rebuild_orthogonal_stock(stock, document, invoke):
+    pinned=document()['document_id']
+
+    def run(operation,args):
+        current=document()
+        if current['document_id']!=pinned:
+            raise RuntimeError('Целевой документ изменился во время построения контура DWG.')
+        return invoke('tflex_run',{'id':operation,'args':args,'operation_id':str(uuid4()),
+            'document_id':pinned,'expected_revision':current['revision']})['created_ref']
+
+    top=stock['size_mm'][2]
+    profile=run('create_polygon_profile',{'name':'Ступенчатый контур DWG','bind_planar_coordinates':True,
+        'points_mm':[[-x,-y] for x,y in stock['profile_points_mm']]})
+    result=run('extrude',{'profile_ref':profile,'depth_mm':top,'name':'Выдавливание контура DWG'})
+    measured=invoke('tflex_measure',{'target_ref':result})['measurement']
+    if (measured.get('valid') is not True or measured.get('body_count')!=1 or
+            math.dist(measured['min_mm'],[0,0,0])>TOLERANCE or
+            math.dist(measured['max_mm'],stock['size_mm'])>TOLERANCE or not math.isclose(
+                measured.get('volume_mm3') or 0,stock['volume_mm3'],rel_tol=1e-6)):
+        raise RuntimeError('Габариты или объём модели расходятся с контуром DWG.')
+    cells=stock['sample_cells']
+    for index in range(0,len(cells),48):
+        batch=cells[index:index+48]
+        answer=invoke('tflex_sample_material',{'target_ref':result,'points_mm':[[*xy,top/2] for xy,_ in batch]})
+        observed=[sample.get('enclosure') for sample in answer.get('samples',[])]
+        if observed!=[state for _,state in batch]:
+            raise RuntimeError('Материал модели не совпал с углами и выемками исходного контура DWG.')
+    return measured

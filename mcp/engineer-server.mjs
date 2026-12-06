@@ -400,6 +400,7 @@ async function connect(pid){
     connection.parametricBlockRecovery=result.parametric_block_recovery===true;
     connection.stockBoreDatums=result.stock_bore_datums===true;
     connection.namedAxialProfile=result.named_axial_profile===true;
+    connection.namedOrthogonalProfile=result.named_orthogonal_profile===true;
     connection.resizeAxialSection=result.resize_axial_section===true;
     connection.resizeCapsuleStock=result.resize_capsule_stock===true;
     connection.circularPattern=result.circular_pattern===true;
@@ -928,6 +929,8 @@ async function run(args,{verifiedSectionChamfer=false}={}){
     throw Error('BRIDGE_UPDATE_REQUIRED: native named block dimensions');
   if(args.id==='create_cylinder'&&values.stock_ref&&!connection?.stockBoreDatums)
     throw Error('BRIDGE_UPDATE_REQUIRED: stock bore datum bindings');
+  if(args.id==='create_polygon_profile'&&values.bind_planar_coordinates&&!connection?.namedOrthogonalProfile)
+    throw new Error('Обновите мост T-FLEX для восстановления именованных координат эскиза.');
   if(args.id==='create_polygon_profile'&&values.bind_section_coordinates&&!connection?.namedAxialProfile)
     throw Error('BRIDGE_UPDATE_REQUIRED: named axial profile coordinates');
   if(args.id==='resize_capsule_stock'&&!connection?.resizeCapsuleStock)
@@ -1553,7 +1556,7 @@ async function call(name,a={}){
     const {include_circles,profile,...fileArgs}=a;
     if(include_circles!==undefined&&typeof include_circles!=='boolean')
       throw Error('DWG_FIXTURE_CIRCLE_OPTION_BOOLEAN_REQUIRED');
-    if(profile!==undefined&&!['aligned','shifted','axial_section','axial_mismatch','axial_vertical','axial_detailed','axial_hatch_mismatch','axial_nested_block','axial_nested_rotated','dimension_match','dimension_override','capsule','capsule_vertical','capsule_open','capsule_touching'].includes(profile))throw Error('DWG_FIXTURE_PROFILE_INVALID');
+    if(profile!==undefined&&!['aligned','shifted','axial_section','axial_mismatch','axial_vertical','axial_detailed','axial_hatch_mismatch','axial_nested_block','axial_nested_rotated','dimension_match','dimension_override','capsule','capsule_vertical','capsule_open','capsule_touching','bracket_angle','bracket_notch','bracket_crossing'].includes(profile))throw Error('DWG_FIXTURE_PROFILE_INVALID');
     return post({...validateDwgSourceArgs(fileArgs),include_circles,profile,action:'test_export_dwg_fixture'});
   }
   if(name==='tflex_drawing_frame_info')return post({...a,action:'drawing_frame_info'});

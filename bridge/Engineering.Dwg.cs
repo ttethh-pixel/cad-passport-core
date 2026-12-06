@@ -383,6 +383,14 @@ namespace TflexCodexBridge {
       }
     }
 
+    static double[][] DwgBracketPoints(string profile) {
+      if(profile=="bracket_notch")return new[]{new[]{0.0,0},new[]{31.0,0},new[]{62.0,0},new[]{62.0,48},
+        new[]{44.0,48},new[]{44.0,19},new[]{20.0,19},new[]{20.0,48},new[]{0.0,48}};
+      if(profile=="bracket_crossing")return new[]{new[]{0.0,0},new[]{60.0,0},new[]{60.0,30},new[]{15.0,30},
+        new[]{15.0,-10},new[]{45.0,-10},new[]{45.0,45},new[]{0.0,45}};
+      return new[]{new[]{0.0,0},new[]{75.0,0},new[]{75.0,18},new[]{31.0,18},new[]{31.0,52},new[]{0.0,52}};
+    }
+
     Dictionary<string,object> ExportDwgFixture(Dictionary<string,object> args) {
       string path=DwgPath(S(args,"path"));
       object circleOption;
@@ -393,9 +401,10 @@ namespace TflexCodexBridge {
       bool rotated=profile=="axial_nested_rotated";
       bool blocks=profile=="axial_nested_block"||rotated;
       bool axial=blocks||new[]{"axial_section","axial_mismatch","axial_vertical","axial_detailed","axial_hatch_mismatch"}.Contains(profile);
+      var bracket=new[]{"bracket_angle","bracket_notch","bracket_crossing"}.Contains(profile)?DwgBracketPoints(profile):null;
       bool dimensionFixture=profile=="dimension_match"||profile=="dimension_override";
       bool capsule=profile=="capsule"||profile=="capsule_vertical"||profile=="capsule_open"||profile=="capsule_touching";
-      if(profile!=null&&!axial&&!dimensionFixture&&!capsule&&profile!="aligned"&&profile!="shifted")
+      if(profile!=null&&!axial&&!dimensionFixture&&!capsule&&bracket==null&&profile!="aligned"&&profile!="shifted")
         throw new ArgumentException("DWG_FIXTURE_PROFILE_INVALID");
       if(File.Exists(path)||Directory.Exists(path))throw new IOException("DWG_FIXTURE_OUTPUT_EXISTS");
       string staging=Path.Combine(Path.GetDirectoryName(path),Guid.NewGuid().ToString("N")+".dwg");
@@ -418,6 +427,11 @@ namespace TflexCodexBridge {
         if(blocks)InsertDwgBlockFixture(scratch,page,nested,23,17,1,rotated?90:0);
         else if(axial)DrawDwgAxialFixture(scratch,page,profile);
         else if(capsule)DrawDwgCapsuleFixture(scratch,page,profile=="capsule_vertical",profile=="capsule_open",includeCircles,profile=="capsule_touching");
+        else if(bracket!=null) {
+          var nodes=bracket.Select(point=>new FreeNode(scratch,point[0]+42,point[1]+81){Page=page}).ToArray();
+          for(int index=nodes.Length-1;index>=0;index--)
+            new SegmentOutline(scratch,nodes[(index+1)%nodes.Length],nodes[index]){Page=page}.CreateObject();
+        }
         else {
           var vertices=new[]{
             new FreeNode(scratch,10,20){Page=page},new FreeNode(scratch,50,20){Page=page},
@@ -463,12 +477,12 @@ namespace TflexCodexBridge {
         File.Move(staging,path);
         return D("status","succeeded","path",path,"dwg_version",version,"sha256",sha256,
            "unexploded_probe",retainedBlocks,
-          "expected_width",blocks?(rotated?80:45):profile=="axial_vertical"?55:axial?36:capsule?(profile=="capsule_vertical"?22:60):40,
-          "expected_height",blocks?(rotated?45:80):profile=="axial_vertical"?44:axial?64:capsule?(profile=="capsule_vertical"?60:22):25,
-          "expected_line_count",axial?(blocks||profile=="axial_detailed"||profile=="axial_hatch_mismatch"?17:16):capsule?2:profile==null||dimensionFixture?4:8,
+          "expected_width",blocks?(rotated?80:45):profile=="axial_vertical"?55:axial?36:capsule?(profile=="capsule_vertical"?22:60):bracket!=null?bracket.Max(point=>point[0]):40,
+          "expected_height",blocks?(rotated?45:80):profile=="axial_vertical"?44:axial?64:capsule?(profile=="capsule_vertical"?60:22):bracket!=null?bracket.Max(point=>point[1])-bracket.Min(point=>point[1]):25,
+          "expected_line_count",axial?(blocks||profile=="axial_detailed"||profile=="axial_hatch_mismatch"?17:16):capsule?2:bracket!=null?bracket.Length:profile==null||dimensionFixture?4:8,
           "expected_arc_count",capsule?2:0,
-          "expected_circle_count",axial?4:includeCircles?2:0,
-          "expected_circular_contours",includeCircles&&!axial&&!capsule?
+          "expected_circle_count",axial?4:includeCircles&&bracket==null?2:0,
+          "expected_circular_contours",includeCircles&&!axial&&!capsule&&bracket==null?
             new[]{D("center",new[]{20,30},"diameter",6),D("center",new[]{40,35},"diameter",8)}:
             new Dictionary<string,object>[0]);
       } finally {

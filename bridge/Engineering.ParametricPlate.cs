@@ -268,6 +268,45 @@ namespace TflexCodexBridge {
       return plan.Result;
     }
 
+    AreaProfile BuildNamedOrthogonalProfile(Document document,string name,List<TFlex.Drawing.Point> points) {
+      RequireParametricSketch(!Document3D.GetOperations(document).Any()&&!Document3D.GetProfiles(document).Any(),
+        "ORTHOGONAL_PROFILE_REQUIRES_EMPTY_DOCUMENT");
+      RequireParametricSketch(points.Count>=6&&points.Count<=32&&
+        points.All(point=>point.X<=0&&point.X>=-100000&&point.Y<=0&&point.Y>=-100000)&&
+        points.Min(point=>Math.Abs(point.X))==0&&points.Min(point=>Math.Abs(point.Y))==0,
+        "ORTHOGONAL_PROFILE_REQUIRES_COORDINATES_FROM_ORIGIN");
+      int count=points.Count;
+      for(int i=0;i<count;i++) {
+        var a=points[i];var b=points[(i+1)%count];
+        RequireParametricSketch((a.X==b.X)!=(a.Y==b.Y),"ORTHOGONAL_PROFILE_REQUIRES_RIGHT_ANGLES");
+        for(int j=0;j<i-1;j++) {
+          if(i==count-1&&j==0)continue;
+          var c=points[j];var e=points[j+1];
+          bool intersects=Math.Max(Math.Min(a.X,b.X),Math.Min(c.X,e.X))<=Math.Min(Math.Max(a.X,b.X),Math.Max(c.X,e.X))&&
+            Math.Max(Math.Min(a.Y,b.Y),Math.Min(c.Y,e.Y))<=Math.Min(Math.Max(a.Y,b.Y),Math.Max(c.Y,e.Y));
+          RequireParametricSketch(!intersects,"ORTHOGONAL_PROFILE_SELF_INTERSECTION");
+        }
+      }
+      Func<IEnumerable<double>,string,Dictionary<double,Variable>> bind=(coordinates,axis)=>
+        coordinates.Distinct().OrderByDescending(value=>value).Select((value,index)=>new {value,index}).ToDictionary(
+          item=>item.value,item=>{
+            string source="Contour"+axis+(item.index+1), local="Local"+source;
+            RequireParametricSketch(document.FindVariable(source)==null&&document.FindVariable(local)==null,
+              "ORTHOGONAL_VARIABLE_ALREADY_IN_USE");
+            new Variable(document,source,-item.value);
+            return new Variable(document,local,"-"+source);
+          });
+      var u=bind(points.Select(point=>point.X),"X");
+      var v=bind(points.Select(point=>point.Y),"Y");
+      RequireParametricSketch(document.ApplyChanges(false).ToString()=="OK","ORTHOGONAL_VARIABLE_REGENERATION_FAILED");
+      var nodes=points.Select(point=>new FreeNode(document,new Parameter(u[point.X]),new Parameter(v[point.Y]))).ToArray();
+      var area=new Area(document);
+      var contour=area.AppendContour();
+      for(int i=0;i<count;i++)AddParametricOutline(contour,new SegmentOutline(document,nodes[i],nodes[(i+1)%count]));
+      return new AreaProfile(document){Name=name,Area=area,
+        WorkSurface=new StandardWorkplane(document,StandardWorkplane.StandardType.Top)};
+    }
+
     // The STEP recognizer supplies an axis-aligned half-section on Front.
     AreaProfile BuildNamedAxialProfile(Document document,string name,Workplane plane,
       List<TFlex.Drawing.Point> points,double[] translation) {
