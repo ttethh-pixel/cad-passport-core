@@ -36,3 +36,21 @@ class DwgAxialSectionTests(unittest.TestCase):
         self.assertEqual(len(closed_line_loops(lines)),1)
         self.assertEqual(closed_line_loops(lines[:-1]),[])
         self.assertEqual(closed_line_loops(lines+[lines[0]]),[])
+
+    def test_only_a_verified_axis_and_hatch_duplicates_are_ignored(self):
+        source=axial_vectors()
+        originals=source['outlines'][:8]
+        boundary=[[*line['start'],*line['end']] for line in originals]
+        duplicates=[{**line,'object_id':'h'+line['object_id']} for line in originals]
+        source['outlines'].extend(duplicates)
+        self.assertIsNone(dwg_axial_stock(source))
+        source['area_candidates']=[{'object_id':'area1','fill_style':'Hatch','line_boundary':boundary,
+                                    'outline_ids':[line['object_id'] for line in duplicates]}]
+        axis={'object_id':'axis1','start':[90,50],'end':[140,50],'style':'Dashed',
+              'line_pattern':'DASHDOT_PER3_SCALE0.734908'}
+        source['outlines'].append(axis)
+        proof=dwg_axial_stock(source)
+        self.assertEqual(proof['source_axis_outline_ids'],['axis1'])
+        self.assertEqual(len(proof['source_duplicate_hatch_outlines']),8)
+        axis['start'][1]=axis['end'][1]=51
+        self.assertIsNone(dwg_axial_stock(source))

@@ -137,30 +137,120 @@ def _consistent_dimensions(dimensions,slabs):
     return True
 
 
-def dwg_axial_stock(source):
-    if not source.get('solid_vectors_only') or source.get('coordinate_space')!='tflex_unscaled_model':
-        return None
-    outlines=source.get('outlines') or []
-    if not 10<=len(outlines)<=82:
-        return None
-    lines, circles = [],[]
-    for outline in outlines:
-        if outline.get('start') is not None and outline.get('end') is not None:
-            lines.append((outline['start'],outline['end']))
-        elif _point(outline.get('center')) and type(outline.get('diameter')) in (int,float):
-            circles.append((outline['center'],outline['diameter']/2))
+
+_CENTER_PATTERN=re.compile(r'(?:DASHDOT|CENTER(?:2|X2)?)(?:_PER\d+_SCALE[0-9.]+)?',re.I)
+
+
+def _same_line(first,second):
+    a,b=first
+    c,d=second
+    return (math.dist(a,c)<=TOLERANCE and math.dist(b,d)<=TOLERANCE or
+            math.dist(a,d)<=TOLERANCE and math.dist(b,c)<=TOLERANCE)
+
+
+def _axial_vectors(outlines,areas):
+    hatches=[]
+    for item in areas:
+        raw=item.get('line_boundary')
+        if (item.get('fill_style') not in ('Hatch','Pattern') or not isinstance(raw,list)
+                or not 4<=len(raw)<=72 or any(not isinstance(line,list) or len(line)!=4 for line in raw)):
+            return None
+        boundary=[(line[:2],line[2:]) for line in raw]
+        loop=closed_line_loops(boundary)
+        if len(loop)!=1:
+            return None
+        hatches.append((item,boundary,loop[0]))
+
+    lines,circles,centers=[],[],[]
+    for item in outlines:
+        start,end=item.get('start'),item.get('end')
+        center,diameter=item.get('center'),item.get('diameter')
+        style=item.get('style')
+        if _point(start) and _point(end):
+            if style in (None,'Thick','Thin'):
+                lines.append((item['object_id'],(start,end)))
+            elif style=='Dashed' and _CENTER_PATTERN.fullmatch(item.get('line_pattern') or ''):
+                centers.append((item['object_id'],(start,end)))
+            else:
+                return None
+        elif style in (None,'Thick','Thin') and _point(center) and type(diameter) in (int,float):
+            circles.append((item['object_id'],center,diameter/2))
         else:
             return None
+    if len(centers)>4 or len(hatches)>2:
+        return None
+
+    grouped=[]
+    for identity,line in lines:
+        equivalent=[group for group in grouped if _same_line(group[0][1],line)]
+        if len(equivalent)>1:
+            return None
+        if equivalent:
+            equivalent[0].append((identity,line))
+        else:
+            grouped.append([(identity,line)])
+
+    duplicates,material=[],[]
+    for group in grouped:
+        if len(group)==1:
+            material.append(group[0])
+            continue
+        matches=[hatch for hatch,boundary,_ in hatches if any(_same_line(group[0][1],edge) for edge in boundary)]
+        if len(group)!=2 or len(matches)!=1:
+            return None
+        known=set(matches[0].get('outline_ids') or [])
+        linked=[row for row in group if row[0] in known]
+        if known and len(linked)!=1:
+            return None
+        duplicate=linked[0] if linked else group[1]
+        duplicates.append(duplicate[0])
+        material.append(next(row for row in group if row[0]!=duplicate[0]))
+    return material,circles,centers,hatches,duplicates
+
+
+def _checked_axes(centers, axis, base, center, height, end_center, radius):
+    accepted=[]
+    radial=1-axis
+    for identity,(a,b) in centers:
+        if _near(a[radial],center) and _near(b[radial],center) and (
+                min(a[axis],b[axis])<=base+TOLERANCE and max(a[axis],b[axis])>=base+height-TOLERANCE):
+            accepted.append(identity)
+        elif any(_near(a[1-i],end_center[1-i]) and _near(b[1-i],end_center[1-i]) and
+                 min(a[i],b[i])<=end_center[i]-radius+TOLERANCE and
+                 max(a[i],b[i])>=end_center[i]+radius-TOLERANCE for i in (0,1)):
+            accepted.append(identity)
+        else:
+            return None
+    return accepted
+
+
+def dwg_axial_stock(source):
+    if not (source.get('axial_vector_basis') or source.get('solid_vectors_only')) or (
+            source.get('coordinate_space')!='tflex_unscaled_model'):
+        return None
+    outlines=source.get('outlines') or []
+    if not 10<=len(outlines)<=170:
+        return None
+    vectors=_axial_vectors(outlines,source.get('area_candidates') or [])
+    if vectors is None:
+        return None
+    material,circles,centers,hatches,duplicates=vectors
     if not 2<=len(circles)<=18:
         return None
-    loops=closed_line_loops(lines)
+    loops=closed_line_loops([line for _,line in material])
     if len(loops)!=2:
         return None
-    end_center=circles[0][0]
+    covered=[]
+    for item,_,loop in hatches:
+        matches=[index for index,shape in enumerate(loops) if _same_edges(loop,shape)]
+        if len(matches)!=1 or matches[0] in covered:
+            return None
+        covered.append(matches[0])
+    end_center=circles[0][1]
     if any(math.dist(center,end_center)>TOLERANCE or not math.isfinite(radius) or radius<=TOLERANCE
-           for center,radius in circles):
+           for _,center,radius in circles):
         return None
-    circle_radii=_unique_levels(radius for _,radius in circles)
+    circle_radii=_unique_levels(radius for _,_,radius in circles)
     if len(circle_radii)!=len(circles):
         return None
 
@@ -177,10 +267,12 @@ def dwg_axial_stock(source):
                 or not _near(min(circle_radii),min(radii))
                 or any(not any(_near(read,radius) for radius in radii) for read in circle_radii)):
             continue
-        matches.append((axis,center,base,slabs))
+        axes=_checked_axes(centers,axis,base,center,slabs[-1][1],end_center,end_radius)
+        if axes is not None:
+            matches.append((axis,center,base,slabs,axes))
     if len(matches)!=1:
         return None
-    axis,center,base,slabs=matches[0]
+    axis,center,base,slabs,axes=matches[0]
     if not _consistent_dimensions(source.get('dimensions') or [],slabs):
         raise ValueError('Размерный объект DWG расходится с торцевым видом или разрезом. Исправьте размер на исходном листе.')
     radius=max(slab[3] for slab in slabs)
@@ -191,4 +283,6 @@ def dwg_axial_stock(source):
             'size_mm':[2*radius,2*radius,height],'volume_mm3':volume,
             'source_section_axis':'XY'[axis],'source_section_origin_mm':[base,center],
             'source_end_center_mm':end_center,
-            'source_outline_ids':[item['object_id'] for item in outlines]}
+            'source_outline_ids':[identity for identity,_ in material]+[identity for identity,_,_ in circles],
+            'source_axis_outline_ids':axes,'source_hatch_ids':[item['object_id'] for item,_,_ in hatches],
+            'source_duplicate_hatch_outlines':duplicates}

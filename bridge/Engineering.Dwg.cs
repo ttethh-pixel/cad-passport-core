@@ -84,6 +84,30 @@ namespace TflexCodexBridge {
       return evidence;
     }
 
+    static Dictionary<string,object> DwgAreaEvidence(Area area,Page page) {
+      var style=area.FillStyle;
+      bool supported=area.Page!=null&&area.Page.ObjectId.Equals(page.ObjectId)&&
+        (style==AreaFillStyle.Hatch||style==AreaFillStyle.Pattern)&&area.ContourCount==1;
+      var lines=new List<double[]>();
+      var outlineIds=new List<string>();
+      if(supported) {
+        var contour=area.GetContour(0);
+        supported=contour.SegmentCount>=4&&contour.SegmentCount<=72;
+        for(int index=0;supported&&index<contour.SegmentCount;index++) {
+          var segment=contour.GetSegment(index);
+          var line=segment.Geometry as LineGeometry;
+          supported=line!=null;
+          if(supported) {
+            lines.Add(new[]{line.X1,line.Y1,line.X2,line.Y2});
+            var reference=segment as OutlineContourSegment;
+            if(reference!=null&&reference.Outline!=null)outlineIds.Add(reference.Outline.ObjectId.ToString());
+          }
+        }
+      }
+      return D("object_id",area.ObjectId.ToString(),"fill_style",style.ToString(),
+        "line_boundary",supported?lines.ToArray():null,"outline_ids",outlineIds.ToArray());
+    }
+
     static Dictionary<string,object> DwgVectorEvidence(Document document) {
       // TFlexAPI.xml: Document.GetObjects, Document.GetDimensions, Outline.ModelGeometry,
       // Outline.Page, Layer, Style, LineGeometry.X1/Y1/X2/Y2,
@@ -109,10 +133,13 @@ namespace TflexCodexBridge {
       int unsupported=outlines.Length-lines.Length-circles.Length;
       var rectangle=unsupported==0?DwgRectangle(lineCoordinates):null;
       // TFlexAPI.xml: Layer.Hidden/VisibleOnlyOnFragment, Area, Fragment and Picture.
-      bool visibleSolidOutlines=outlines.All(o=>(o.Style==OutlineStyle.Thick||o.Style==OutlineStyle.Thin)&&
-        (o.Layer==null||(!o.Layer.Hidden&&!o.Layer.VisibleOnlyOnFragment)));
-      bool additionalGeometry=objects.Any(o=>o is Area||o is Fragment||o is Picture);
-      bool solidVectorsOnly=unsupported==0&&visibleSolidOutlines&&!additionalGeometry&&Math.Abs(pageInfo.Scale.Value-1)<=DwgTolerance;
+      bool visible=outlines.All(o=>o.Layer==null||(!o.Layer.Hidden&&!o.Layer.VisibleOnlyOnFragment));
+      bool visibleSolidOutlines=visible&&outlines.All(o=>o.Style==OutlineStyle.Thick||o.Style==OutlineStyle.Thin);
+      bool nonVectorGeometry=objects.Any(o=>o is Fragment||o is Picture);
+      var areas=objects.OfType<Area>().ToArray();
+      bool additionalGeometry=nonVectorGeometry||areas.Length!=0;
+      bool axialVectorBasis=unsupported==0&&visible&&!nonVectorGeometry&&Math.Abs(pageInfo.Scale.Value-1)<=DwgTolerance;
+      bool solidVectorsOnly=axialVectorBasis&&visibleSolidOutlines&&!additionalGeometry;
       var plate=solidVectorsOnly?DwgOrthographicPlate(lineCoordinates):null;
       var face=plate==null?rectangle:(Dictionary<string,object>)plate["face"];
       var circleStatus=circles.Length==0?"none":additionalGeometry?"additional_geometry":
@@ -120,12 +147,14 @@ namespace TflexCodexBridge {
       if(circleStatus!="none"&&circleStatus!="qualified")plate=null;
       return D("status","succeeded","coordinate_space","tflex_unscaled_model","solid_vectors_only",solidVectorsOnly,
         "page",D("name",pageInfo.Name,"scale",pageInfo.Scale.Value),
+        "axial_vector_basis",axialVectorBasis,"area_candidates",areas.Select(area=>DwgAreaEvidence(area,pageInfo)).ToArray(),
         "object_types",objects.GroupBy(obj=>obj.GetType().Name).ToDictionary(group=>group.Key,group=>group.Count()),
         "outlines",geometry.Select(item=>{
           var line=item.Geometry as LineGeometry;
           var circle=item.Outline.GeometryType==ObjectGeometryType.Circle?item.Geometry as CircleGeometry:null;
           return D("object_id",item.Outline.ObjectId.ToString(),"layer",item.Outline.Layer==null?null:item.Outline.Layer.Name,
-            "style",item.Outline.Style.ToString(),"geometry_type",item.Outline.GeometryType.ToString(),
+            "style",item.Outline.Style.ToString(),"line_pattern",item.Outline.PatternName,
+            "geometry_type",item.Outline.GeometryType.ToString(),
             "start",line==null?null:new[]{line.X1,line.Y1},"end",line==null?null:new[]{line.X2,line.Y2},
             "center",circle==null?null:new[]{circle.CenterX,circle.CenterY},
             "diameter",circle==null?(double?)null:2*circle.Radius);
@@ -228,6 +257,7 @@ namespace TflexCodexBridge {
 
     static void DrawDwgAxialFixture(Document document,Page page,string variant) {
       bool vertical=variant=="axial_vertical";
+      bool detailed=variant=="axial_detailed"||variant=="axial_hatch_mismatch";
       var points=vertical?
         new[]{new[]{0.0,27.5},new[]{11.0,27.5},new[]{11.0,17.5},new[]{44.0,17.5},
           new[]{44.0,10.0},new[]{36.0,10.0},new[]{36.0,7.0},new[]{0.0,7.0}}:
@@ -236,8 +266,30 @@ namespace TflexCodexBridge {
       foreach(int side in new[]{-1,1}) {
         var nodes=points.Select(point=>new FreeNode(document,vertical?73+side*point[1]:150+point[0],
           vertical?150+point[0]:73+side*point[1]){Page=page}).ToArray();
-        for(int index=0;index<nodes.Length;index++)
-          new SegmentOutline(document,nodes[index],nodes[(index+1)%nodes.Length]){Page=page,Style=OutlineStyle.Thick}.CreateObject();
+        var sides=Enumerable.Range(0,nodes.Length).Select(index=>
+          (SegmentOutline)new SegmentOutline(document,nodes[index],nodes[(index+1)%nodes.Length]){
+            Page=page,Style=OutlineStyle.Thick}.CreateObject()).ToArray();
+        if(detailed) {
+          var hatch=new Area(document){Page=page,FillStyle=AreaFillStyle.Hatch,HatchStep1=3,HatchAngle1=45};
+          var contour=hatch.AppendContour();
+          var boundary=sides;
+          if(variant=="axial_hatch_mismatch"&&side>0) {
+            var shifted=points.Select(point=>new FreeNode(document,152+point[0],73+point[1]){Page=page}).ToArray();
+            boundary=Enumerable.Range(0,shifted.Length).Select(index=>
+              (SegmentOutline)new SegmentOutline(document,shifted[index],shifted[(index+1)%shifted.Length]){
+                Page=page,IsService=true}.CreateObject()).ToArray();
+          }
+          foreach(var sideOutline in boundary) {
+            var segment=new OutlineContourSegment(contour);
+            segment.Outline=sideOutline;segment.Direction=true;
+          }
+          hatch.CreateObject();
+        }
+      }
+      if(detailed) {
+        var a=new FreeNode(document,140,73){Page=page};
+        var b=new FreeNode(document,196,73){Page=page};
+        new SegmentOutline(document,a,b){Page=page,Style=OutlineStyle.Dashed,PatternName="DASHDOT"}.CreateObject();
       }
       var axis=new FreeNode(document,vertical?73:65,vertical?65:73){Page=page};
       var radii=vertical?new[]{27.5,17.5,10.0,7.0}:new[]{variant=="axial_mismatch"?33:32,19.0,12.5,8.5};
@@ -252,7 +304,7 @@ namespace TflexCodexBridge {
         throw new ArgumentException("DWG_FIXTURE_CIRCLE_OPTION_BOOLEAN_REQUIRED");
       bool includeCircles=Object.Equals(circleOption,true);
       string profile=args.ContainsKey("profile")?S(args,"profile"):null;
-      bool axial=profile=="axial_section"||profile=="axial_mismatch"||profile=="axial_vertical";
+      bool axial=new[]{"axial_section","axial_mismatch","axial_vertical","axial_detailed","axial_hatch_mismatch"}.Contains(profile);
       if(profile!=null&&!axial&&profile!="aligned"&&profile!="shifted")
         throw new ArgumentException("DWG_FIXTURE_PROFILE_INVALID");
       if(File.Exists(path)||Directory.Exists(path))throw new IOException("DWG_FIXTURE_OUTPUT_EXISTS");
@@ -302,7 +354,7 @@ namespace TflexCodexBridge {
         File.Move(staging,path);
         return D("status","succeeded","path",path,"dwg_version",version,"sha256",sha256,
            "expected_width",profile=="axial_vertical"?55:axial?36:40,
-          "expected_height",profile=="axial_vertical"?44:axial?64:25,"expected_line_count",axial?16:profile==null?4:8,
+          "expected_height",profile=="axial_vertical"?44:axial?64:25,"expected_line_count",axial?(profile=="axial_detailed"||profile=="axial_hatch_mismatch"?17:16):profile==null?4:8,
           "expected_circle_count",axial?4:includeCircles?2:0,
           "expected_circular_contours",includeCircles&&!axial?
             new[]{D("center",new[]{20,30},"diameter",6),D("center",new[]{40,35},"diameter",8)}:
