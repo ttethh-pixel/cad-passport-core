@@ -334,3 +334,88 @@ def resize_axial_stock(request, document, invoke):
             any(math.dist(a,b)>TOLERANCE for a,b in zip(expected,after['slabs_mm']))):
         raise RuntimeError('Модель перестроена, но осевое сечение не совпало с ожидаемым.')
     return evidence
+
+_COUNT_WORDS={
+    'два':2,'двух':2,'три':3,'трёх':3,'четыре':4,'четырёх':4,'пять':5,'пяти':5,'шесть':6,'шести':6,
+    'семь':7,'семи':7,'восемь':8,'восьми':8,'девять':9,'девяти':9,'десять':10,'десяти':10,
+}
+_COUNT_VALUE=r'(?:\d{1,3}|'+ '|'.join(_COUNT_WORDS)+r')'
+_CIRCULAR_COUNT=re.compile(
+    r'\s*(?:измени|поменяй|увеличь|уменьши|задай)\s+(?:число|количество)\s+'
+    r'(?:креп[её]жных\s+)?отверстий(?:\s+(?:на\s+фланце|фланца|в\s+массиве|по\s+окружности))?'
+    r'\s+(?:(?:с\s+(?P<old>'+_COUNT_VALUE+r')\s+на\s+)|(?:до|на)\s+)?'
+    r'(?P<new>'+_COUNT_VALUE+r')[.!]?\s*',re.I)
+
+
+def circular_bore_request(prompt):
+    match = _CIRCULAR_COUNT.fullmatch(prompt.lower().replace('четырех','четырёх').replace('трех','трёх'))
+    if match:
+        def number(value):
+            return int(value) if value.isdecimal() else _COUNT_WORDS[value]
+        return number(match['old']) if match['old'] else None, number(match['new'])
+
+
+def resize_circular_bores(request, document, invoke):
+    expected,count = request
+    state = invoke('tflex_get_context',{})
+    pinned = document()
+    rows = state.get('operations') or []
+    if state.get('document')!=pinned:
+        raise RuntimeError('Документ изменился перед проверкой кругового массива.')
+    if not any(row.get('type')=='CircularArrayOperation' for row in rows):
+        return None
+    if not 3 <= count <= 16:
+        raise RuntimeError('Для кругового массива задайте от 3 до 16 отверстий.')
+    results = [row['ref'] for row in rows if row.get('top_level') is True and row.get('type')=='BooleanOperation']
+    if len(results)!=1:
+        raise RuntimeError('Выберите фланец с одним итоговым вычитанием кругового массива.')
+
+    def read(reference):
+        measured = invoke('tflex_measure',{'target_ref':reference})['measurement']
+        faces = invoke('tflex_list_faces',{'target_ref':reference,'include_bore_evidence':True})['faces']
+        if measured.get('valid') is True and measured.get('body_count')==1:
+            stock = read_axial_stock(faces,measured,reference,invoke)
+            if stock:
+                return stock.get('mounting_ring')
+
+    reference = results[0]
+    ring = read(reference)
+    if not ring or document()!=pinned:
+        raise RuntimeError('Не удалось подтвердить расположение крепёжных отверстий на текущей ревизии.')
+    previous = ring['count']
+    if expected is not None and expected != previous:
+        raise RuntimeError(f'На выбранном фланце сейчас {previous} отверстий. Уточните исходное количество.')
+    if previous==count:
+        raise RuntimeError(f'В массиве уже {count} отверстий.')
+    receipt = invoke('tflex_run',{
+        'id':'resize_circular_bore_array','operation_id':str(uuid4()),
+        'document_id':pinned['document_id'],'expected_revision':pinned['revision'],
+        'args':{'target_ref':reference,'expected_count':previous,'count':count,
+                'first_center_xyz_mm':[*ring['first_center_mm'],ring['span_mm'][0]],
+                'span_mm':ring['span_mm'],'diameter_mm':ring['diameter_mm']},
+    })
+    evidence = receipt.get('circular_bore_edit')
+    actual = read(receipt['created_ref'])
+    if (not evidence or evidence.get('verified') is not True or not actual or actual['count']!=count or
+            math.dist(actual['span_mm'],ring['span_mm'])>TOLERANCE or
+            any(abs(actual[key]-ring[key])>TOLERANCE for key in ('diameter_mm','pitch_diameter_mm'))):
+        raise RuntimeError('Мост не подтвердил новый круговой массив и размеры отверстий.')
+    drawing = evidence.get('drawing')
+    if drawing:
+        layout = invoke('tflex_inspect_flange_dimension_layout',{'include_rendered_annotations':True})
+        current = document()
+        dimensions = {row['object_id']:row for row in layout.get('dimensions',[])}
+        notes = {row['object_id']:row for row in layout.get('leader_bindings',[])}
+        pitch = dimensions.get(drawing['pitch_id']) or {}
+        step = dimensions.get(drawing['angle_id']) or {}
+        note = notes.get(drawing['leader_id']) or {}
+        if (layout.get('document_id')!=current['document_id'] or layout.get('revision_read_end')!=current['revision']
+                or {row['object_id'] for row in layout.get('views',[])}!=set(drawing['view_ids'])
+                or pitch.get('linked_outline_count')!=3 or step.get('linked_outline_count')!=3
+                or abs(float(pitch.get('value',0))-actual['pitch_diameter_mm'])>TOLERANCE
+                or abs(float(step.get('value',0))-360/count)>TOLERANCE
+                or note.get('text')!=drawing['quantity'] or note.get('linked_outline_count')!=1
+                or not any(line.get('quantity_check',{}).get('holes_on_circle')==count and
+                           line.get('quantity_check',{}).get('status')=='matches' for line in layout.get('pitch_centerlines',[]))):
+            raise RuntimeError('Массив перестроен, но окончательная проверка выноски или угла не прошла.')
+    return evidence

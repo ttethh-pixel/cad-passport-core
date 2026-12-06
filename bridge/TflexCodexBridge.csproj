@@ -66,6 +66,7 @@
     <Compile Include="Engineering.TowerSlot.cs" />
     <Compile Include="Engineering.ThreadedBore.cs" />
     <Compile Include="Engineering.LinearBoreArray.cs" />
+    <Compile Include="Engineering.CircularBoreArray.cs" />
     <Compile Include="Engineering.SideBlindBore.cs" />
     <Compile Include="Engineering.ParametricPlate.cs" />
     <Compile Include="Engineering.ParametricBlock.cs" />

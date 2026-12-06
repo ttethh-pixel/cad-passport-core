@@ -102,6 +102,10 @@ namespace TflexCodexBridge {
       var second=PointNode(document,new[]{axis[0],axis[1],startZ+1});
       string suffix=Guid.NewGuid().ToString("N").Substring(0,12);
       var number=new Variable(document,"RingCount_"+suffix,count);
+      // Persist the seed phase for later count changes. The smallest polar
+      // angle among all instances can change when the count changes.
+      new Variable(document,"RingSeedX_"+suffix,(center[0]+center[3])/2);
+      new Variable(document,"RingSeedY_"+suffix,(center[1]+center[4])/2);
       var step=new Variable(document,"RingStep_"+suffix,"360/"+number.Name);
       var sweep=new Variable(document,"RingSweep_"+suffix,"360-"+step.Name);
       RequireParametricSketch(document.ApplyChanges(true).ToString()=="OK"&&

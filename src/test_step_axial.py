@@ -1,7 +1,7 @@
 import math
 import unittest
 
-from step_axial import mounting_ring
+from step_axial import circular_bore_request, mounting_ring
 
 
 class MountingRingTests(unittest.TestCase):
@@ -20,3 +20,9 @@ class MountingRingTests(unittest.TestCase):
         holes = [([30,0],3.5,[0,10]),([0,30],3.5,[0,10]),([-30,0],3.5,[0,10]),([0,-30],3.5,[0,10])]
         narrow = [(0,10,9.5,32),(10,24,9.5,21)]
         self.assertIsNone(mounting_ring(holes,[0,0],[0,10,24],narrow))
+
+    def test_change_count_keeps_an_explicit_expected_count(self):
+        self.assertEqual(circular_bore_request(
+            'Измени число крепёжных отверстий на фланце с четырех на шесть'),(4,6))
+        self.assertEqual(circular_bore_request('Измени количество отверстий в массиве до 8'),(None,8))
+        self.assertIsNone(circular_bore_request('Построй шесть отверстий на фланце'))

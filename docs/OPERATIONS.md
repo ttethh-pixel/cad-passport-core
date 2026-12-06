@@ -2458,6 +2458,60 @@ Direction берётся из fixed plane.Geometry.Direction; угол в гра
 - TFlex.Model.Model3D.CircularArrayOperation.RotateAngle
 - TFlex.Model.Variable
 
+## resize_circular_bore_array — Изменить число отверстий на делительной окружности
+
+Изменить именованное число отверстий родного кругового массива на осевом фланце. Перестроить текущие размеры и выноску группы.
+
+Статус **implemented_partially_verified**. Тип результата **solid**.
+
+### Параметры
+
+| Параметр | Тип / варианты | Обязателен в объекте | Значение |
+|---|---|---|---|
+| target_ref | object | да | Свежая ссылка на итоговое вычитание. |
+| expected_count | integer | да | Подтверждённое текущее число отверстий. |
+| count | integer | да | Новое число равномерно расположенных отверстий. |
+| first_center_xyz_mm | array | да | Мировой центр исходного отверстия, от которого измеряется начальная фаза. |
+| span_mm | array | да | Границы цилиндрической стенки по Z в миллиметрах. |
+| diameter_mm | number | да | Подтверждённый диаметр отверстия, мм. |
+| expected | object | нет | Независимые ожидаемые метрики и абсолютные допуски. Объём/число solid-тел/size относятся к модели; length/area/min/max/origin — к явно измеренному результату. Пустой объект не подтверждает размеры. |
+
+### Примеры аргументов
+
+```json
+{
+  "target_ref": {
+    "document_id": "fixture",
+    "revision": 11,
+    "kind": "operation",
+    "id": 10
+  },
+  "expected_count": 4,
+  "count": 6,
+  "first_center_xyz_mm": [
+    30,
+    0,
+    0
+  ],
+  "span_mm": [
+    0,
+    10
+  ],
+  "diameter_mm": 7
+}
+```
+
+### Ограничения и ошибки
+
+- Перед вызовом измерьте текущий фланец. Требуется родная цепочка вращение, цилиндр, массив и вычитание.
+
+### Источники API
+
+- TFlex.Model.Model3D.CircularArrayOperation.RotateStep
+- TFlex.Model.Model2D.ObjectNode.ParentObject
+- TFlex.Model.Model2D.LeaderNote.SetArrowCircle
+- TFlex.Model.Model2D.LeaderNote.TextOnLeader
+
 ## resize_axial_section — Изменить параметр осевого профиля
 
 Изменить одну именованную координату родного профиля вращения и обновить привязанные размеры на листе.

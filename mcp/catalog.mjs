@@ -331,6 +331,20 @@ export const operations = [
     ['TFlex.Model.Model3D.CircularArrayOperation','TFlex.Model.Model3D.CircularArrayOperation.RotateStep',
       'TFlex.Model.Model3D.CircularArrayOperation.RotateAngle','TFlex.Model.Variable'],
     ['Только непересекающиеся вертикальные цилиндры. Результат — один родной массив для булевой операции. Сверьте количество, координаты и диаметры экземпляров.']),
+  operation('resize_circular_bore_array','Изменить число отверстий на делительной окружности','feature',
+    'Изменить именованное число отверстий родного кругового массива на осевом фланце. Перестроить текущие размеры и выноску группы.',
+    {target_ref:typedObjectReference('operation','Свежая ссылка на итоговое вычитание.'),
+      expected_count:{type:'integer',minimum:3,maximum:16,description:'Подтверждённое текущее число отверстий.'},
+      count:{type:'integer',minimum:3,maximum:16,description:'Новое число равномерно расположенных отверстий.'},
+      first_center_xyz_mm:{...vector,description:'Мировой центр исходного отверстия, от которого измеряется начальная фаза.'},
+      span_mm:{type:'array',minItems:2,maxItems:2,items:{type:'number'},description:'Границы цилиндрической стенки по Z в миллиметрах.'},
+      diameter_mm:positive('Подтверждённый диаметр отверстия, мм.')},
+    ['target_ref','expected_count','count','first_center_xyz_mm','span_mm','diameter_mm'],
+    [{args:{target_ref:sheetExample('operation',10),expected_count:4,count:6,
+      first_center_xyz_mm:[30,0,0],span_mm:[0,10],diameter_mm:7}}],
+    ['TFlex.Model.Model3D.CircularArrayOperation.RotateStep','TFlex.Model.Model2D.ObjectNode.ParentObject',
+      'TFlex.Model.Model2D.LeaderNote.SetArrowCircle','TFlex.Model.Model2D.LeaderNote.TextOnLeader'],
+    ['Перед вызовом измерьте текущий фланец. Требуется родная цепочка вращение, цилиндр, массив и вычитание.']),
   operation('resize_axial_section','Изменить параметр осевого профиля','feature',
     'Изменить одну именованную координату родного профиля вращения и обновить привязанные размеры на листе.',
     {target_ref:typedObjectReference('operation','Свежая ссылка на итоговое вращение.'),
@@ -884,6 +898,12 @@ for(const definition of operations.filter(o=>['create_parametric_block','resize_
 }
 
 operations.find(o=>o.id==='circular_array').status='implemented_partially_verified';
+const circularEdit=operations.find(o=>o.id==='resize_circular_bore_array');
+circularEdit.status='implemented_partially_verified';
+circularEdit.result.circular_bore_edit='Проверенное число отверстий, исходная фаза и идентификаторы сохранённых аннотаций.';
+circularEdit.outputSchema.properties.circular_bore_edit={type:'object',additionalProperties:true,
+  properties:{verified:{type:'boolean'},count_before:{type:'integer'},count_after:{type:'integer'},
+    drawing:{type:'object',additionalProperties:true}}};
 const axialEdit=operations.find(o=>o.id==='resize_axial_section');
 axialEdit.status='implemented_partially_verified';
 axialEdit.result.axial_section_edit='Та же родная операция, профиль и проверенные номиналы на привязанных видах до и после правки.';
