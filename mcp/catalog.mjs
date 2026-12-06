@@ -403,6 +403,9 @@ export const operations = [
 
 // Scoped live evidence is distinct from validation of the complete parameter range.
 operations.find(o=>o.id==='create_cone').status='implemented_partially_verified';
+const axialPolygon=operations.find(o=>o.id==='create_polygon_profile');
+axialPolygon.inputSchema.properties.bind_section_coordinates={type:'boolean',
+  description:'В пустой детали связать осевой профиль Front с именованными SectionRadius и SectionZ. Контур строго ортогональный и лежит на положительной стороне оси.'};
 const cylinder=operations.find(o=>o.id==='create_cylinder');
 const datumFaceKeys=['datum_x_face_ref','datum_y_face_ref','datum_z_face_ref'];
 cylinder.inputSchema.properties.stock_ref={...operationReference,description:'Свежая ссылка на исходный параметрический блок с StockThickness для зависимого резца.'};
@@ -1017,6 +1020,9 @@ export function validateOperation(id,args={}) {
   if(args.plane&&args.profile_workplane_ref)throw new Error('Choose plane or profile_workplane_ref, not both');
   if(id==='create_torus'&&args.major_diameter_mm<=args.minor_diameter_mm)throw new Error('Torus major diameter must exceed minor diameter');
   if(id==='sweep_profile'&&Number(args.path_ref!==undefined)+Number(args.path_points_mm!==undefined)!==1)throw new Error('Choose exactly one path source');
+  if(id==='create_polygon_profile'&&args.bind_section_coordinates &&
+      (args.plane!=='Front'||args.profile_workplane_ref))
+    throw Error('AXIAL_SECTION_REQUIRES_FRONT_PLANE');
   if(id==='revolve_profile'&&args.axis_start_mm.every((v,i)=>Math.abs(v-args.axis_end_mm[i])<1e-12))throw new Error('Revolution axis must have nonzero length');
   if(args.profile_refs?.some(r=>r.kind!=='profile'))throw new Error('profile_refs require profile kind');
   if(id==='create_cone'&&args.diameter1_mm>=args.diameter2_mm)throw new Error('Cone requires diameter1_mm < diameter2_mm');

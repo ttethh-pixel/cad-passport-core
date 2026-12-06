@@ -7,6 +7,7 @@ import re
 from uuid import uuid4
 
 from recovery import cad_reports_missing_geometry
+from step_axial import read_axial_stock
 
 _NUMBER = r'[+-]?\d+(?:[.,]\d+)?'
 _REQUEST = re.compile(
@@ -266,7 +267,7 @@ def read_stock_bores(faces,volume):
             'bores':sorted(bores,key=lambda hole:hole['center'])}
 
 
-def read_rectangular_stock(document, invoke):
+def read_exchange_stock(document, invoke):
     state = invoke('tflex_get_context',{})
     rows = state.get('operations') or []
     if (state.get('document')!=document() or len(rows)!=1 or rows[0].get('type')!='ImportedOperation'
@@ -282,7 +283,14 @@ def read_rectangular_stock(document, invoke):
             or not all(math.isfinite(length) and length>0 for length in dimensions)):
         raise RuntimeError('У тела STEP не подтверждены габариты и объём.')
     faces = invoke('tflex_list_faces',{'target_ref':reference,'include_bore_evidence':True})['faces']
-    return read_stock_bores(faces,volume)
+    try:
+        return read_stock_bores(faces,volume)
+    except RuntimeError as rectangular_error:
+        axial = read_axial_stock(faces,measured,reference,invoke)
+        if axial is not None:
+            return axial
+        raise RuntimeError('STEP не совпал с распознаваемой заготовкой или телом вращения. '
+                           +str(rectangular_error)) from rectangular_error
 
 
 def reconstruct_rectangular_stock(stock, document, invoke, *, source_type="STEP"):

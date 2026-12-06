@@ -56,6 +56,33 @@ namespace TflexCodexBridge {
       return profile;
     }
 
+    // The STEP recognizer supplies an axis-aligned half-section on Front.
+    AreaProfile BuildNamedAxialProfile(Document document,string name,Workplane plane,
+      List<TFlex.Drawing.Point> points,double[] translation) {
+      RequireParametricSketch(!Document3D.GetOperations(document).Any()&&!Document3D.GetProfiles(document).Any(),
+        "AXIAL_PROFILE_REQUIRES_EMPTY_DOCUMENT");
+      RequireParametricSketch(points.Count>=4&&points.Count<=36&&points.All(point=>point.X>0)&&
+        points.Zip(points.Skip(1).Concat(points.Take(1)),(a,b)=>(a.X==b.X) != (a.Y==b.Y)).All(valid=>valid),
+        "ORTHOGONAL_AXIAL_PROFILE_REQUIRED");
+      Func<IEnumerable<double>,string,Dictionary<double,Variable>> bind=(values,prefix)=>
+        values.Distinct().OrderBy(value=>value).Select((value,index)=>new {value,name=prefix+(index+1)})
+          .ToDictionary(item=>item.value,item=>{
+            RequireParametricSketch(document.FindVariable(item.name)==null,"AXIAL_VARIABLE_ALREADY_IN_USE");
+            return new Variable(document,item.name,item.value);
+          });
+      var radial=bind(points.Select(point=>point.X),"SectionRadius");
+      var axial=bind(points.Select(point=>point.Y),"SectionZ");
+      RequireParametricSketch(document.ApplyChanges(false).ToString()=="OK","AXIAL_VARIABLE_REGENERATION_FAILED");
+      var nodes=points.Select(point=>new FreeNode(document,new Parameter(radial[point.X]),new Parameter(axial[point.Y]))).ToArray();
+      var area=new Area(document);
+      var contour=area.AppendContour();
+      for(int i=0;i<nodes.Length;i++)
+        AddParametricOutline(contour,new SegmentOutline(document,nodes[i],nodes[(i+1)%nodes.Length]));
+      var profile=new AreaProfile(document){Name=name,Area=area,WorkSurface=plane};
+      if(translation.Any(value=>value!=0))Place(profile,translation,"Z");
+      return profile;
+    }
+
     sealed class ParametricPlate {
       public Variable Width, Center;
       public AreaProfile Profile;

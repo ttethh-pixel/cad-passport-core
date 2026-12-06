@@ -737,7 +737,7 @@ function exteriorShoulder(candidate,view,plan){
     outline_ids:candidate.outline_ids};
 }
 
-function interruptedCounterbore(candidate,primary,second,plan,bores,slots){
+function primaryCounterboreTrace(candidate,primary,second,plan,bores,slots){
   if(candidate.view!==primary.name||candidate.profile_axis!=='y'||candidate.missing!=='roof_or_opening'||
      !bores.length)return null;
   const center=plan.min.map((value,i)=>(value+plan.max[i])/2);
@@ -748,15 +748,17 @@ function interruptedCounterbore(candidate,primary,second,plan,bores,slots){
       at(candidate.floor_interval_mm,[y-radius,y+radius]);
   });
   if(!bore)return null;
+  const {floor_level_mm:shoulder,wall_end_level_mm:cut,floor_interval_mm:width}=candidate;
+  const walls=width.map(y=>uniqueLine(primary,[(cut+shoulder)/2,y],shoulder-cut,0)?.outlineId);
+  if(!walls.every(id=>id&&candidate.outline_ids.includes(id)))return null;
+  if(close(cut,-bore.wall_end_level_mm))return {kind:'counterbore_in_both_sections',
+    views:[primary.name,second.name],diameter_mm:bore.diameter_mm,depth_mm:bore.depth_mm,outline_ids:walls};
   const x=center[0]-cutX;
   const slot=distinct(slots,feature=>!feature.roof&&feature.floor.axis===0&&
     feature.floor.start<x-0.001&&feature.floor.end>x+0.001&&
     feature.floor.level>bore.floor_level_mm+0.001&&close(feature.mouth,bore.wall_end_level_mm)&&
     close(candidate.wall_end_level_mm,-feature.floor.level));
   if(!slot)return null;
-  const {floor_level_mm:shoulder,wall_end_level_mm:cut,floor_interval_mm:width}=candidate;
-  const walls=width.map(y=>uniqueLine(primary,[(cut+shoulder)/2,y],shoulder-cut,0)?.outlineId);
-  if(!walls.every(id=>id&&candidate.outline_ids.includes(id)))return null;
   return {kind:'counterbore_interrupted_by_slot',views:[primary.name,second.name],
     diameter_mm:bore.diameter_mm,visible_wall_mm:shoulder-cut,slot_depth_mm:slot.mouth-slot.floor.level,
     outline_ids:walls,slot_floor_outline_ids:slot.floor.parts.map(line=>line.outlineId).filter(Boolean)};
@@ -1099,7 +1101,7 @@ function genericAnnotations(top,primary,second,plan,baseView){
       contourFeatures.push(shoulder);
       return false;
     }
-    const intersection=interruptedCounterbore(candidate,primary,second,plan,boreDepths,channels[1].features);
+    const intersection=primaryCounterboreTrace(candidate,primary,second,plan,boreDepths,channels[1].features);
     if(intersection)contourFeatures.push(intersection);
     return !intersection;
   });

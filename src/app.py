@@ -32,9 +32,10 @@ from codex_session import CodexSession
 from runtime_executables import resolve_codex_executable, resolve_node_executable
 from drawing_input import (ASSUMPTION_GUIDANCE, passport_first_look, permits_assumptions, prepare_axial_review, prepare_drawing_input,
                            requested_saved_passport)
+from step_axial import rebuild_axial_stock
 from dwg_exchange import (cache_dwg, dwg_attachment, dwg_bore_assignments, dwg_pending_bores, dwg_stock,
                           dwg_thickness, is_dwg)
-from step_stock_edit import (cache_step, import_single_body, is_step, read_rectangular_stock,
+from step_stock_edit import (cache_step, import_single_body, is_step, read_exchange_stock,
                              reconstruct_rectangular_stock, resize_stock, step_action, step_attachment,
                              stock_dimension_request)
 from passport_recipe import (PASSPORT_GUIDANCE, build_passport_stepwise, construction_passport_blockers,
@@ -2056,7 +2057,7 @@ class App(tk.Tk):
     def finish_step_reconstruction(self,task,source,journal,metrics,publish,invoke,*,digest=None):
         action=step_action(task.prompt)
         try:
-            stock=read_rectangular_stock(lambda:self.mcp.document,invoke)
+            stock=read_exchange_stock(lambda:self.mcp.document,invoke)
             journal.record('step_reconstruction_parameters',source_document=source,source_sha256=digest,**stock)
         finally:
             if digest is not None:
@@ -2214,7 +2215,9 @@ class App(tk.Tk):
             publish('task_completed',metrics=metrics,interrupted=True)
             return
         self.create_construction_document(publish)
-        measured=reconstruct_rectangular_stock(stock,lambda:self.mcp.document,invoke,source_type=source_type)
+        axial=stock.get('geometry_family')=='axial_section'
+        measured=(rebuild_axial_stock(stock,lambda:self.mcp.document,invoke) if axial else
+                  reconstruct_rectangular_stock(stock,lambda:self.mcp.document,invoke,source_type=source_type))
         document=self.mcp.document
         publish('model_geometry_checked',document_id=document['document_id'],
                 revision=document['revision'],measurement=measured,source_sha256=source_hash)
@@ -2223,8 +2226,10 @@ class App(tk.Tk):
         detail = (f'Отдельными операциями восстановлено отверстий — {len(holes)}. '
                   'Габариты заготовки сохранены в именованных переменных.' if holes else
                   'Длину, ширину и толщину можно изменить в дереве T-FLEX.')
+        if axial:
+            detail='Осевой профиль связан с именованными переменными радиусов и отметок Z.'
         publish('message_completed',item_id='step-result',
-                text=f'Восстановлена заготовка {size} мм. {detail}')
+                text=f'Восстановлена {"втулка" if axial else "заготовка"} {size} мм. {detail}')
         if action=='drawing' and not self.cancelled.is_set():
             self.task_drawing_document_id=document['document_id']
             if (self.settings['mcp_mode'] not in CODEMODE_MODES or self.settings.get('confirm_mutations')
