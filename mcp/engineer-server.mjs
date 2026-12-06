@@ -1172,7 +1172,7 @@ async function planModelDrawing({document_id,expected_revision,sheet_format='A3'
     return {status:'succeeded',applicable:false,reason:'bridge_annotations_version'};
   const prepared=await prepareNativeDrawingPlan({document_id,expected_revision,sheet_format,requestedScale,phase,stepwise:true});
   if(prepared.status==='not_applicable'){
-    if(phase==='dimensions')throw Error('DRAWING_LAYOUT_NOT_CONFIRMED');
+    if(phase==='dimensions')throw Error('DRAWING_LAYOUT_NOT_CONFIRMED: '+prepared.reason);
     return {status:'succeeded',applicable:false,reason:prepared.reason};
   }
   const {plan,view_scale}=prepared;
@@ -1183,7 +1183,10 @@ async function planModelDrawing({document_id,expected_revision,sheet_format='A3'
     if(layout.document_id!==document_id||layout.revision_read_end!==expected_revision)
       throw Error('DRAWING_LAYOUT_REVISION_MISMATCH');
     if(layout.dimensions.length||layout.leader_bindings.length||layout.views.length!==3||
-       layout.views.some(view=>view.scale!==view_scale))throw Error('DRAWING_LAYOUT_NOT_CONFIRMED');
+       layout.views.some(view=>view.scale!==view_scale)){
+      const counts={views:layout.views.length,dimensions:layout.dimensions.length,leaders:layout.leader_bindings.length};
+      throw Error('DRAWING_LAYOUT_NOT_CONFIRMED: '+JSON.stringify({...counts,view_scale,observed_scales:layout.views.map(view=>view.scale)}));
+    }
     const compiled=compileDrawingAnnotations(layout,plan);
     if(!compiled?.steps.length)throw Error('DRAWING_ANNOTATION_SUPPORTS_NOT_VERIFIED');
     steps=placeDrawingAnnotations(compiled.steps,layout,plan.creation).steps;

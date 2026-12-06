@@ -1442,6 +1442,9 @@ class App(tk.Tk):
             open_dwg=not (images or task.replay or task.resume_from) and re.match(
                 r'\s*(?:сделай|построй|создай|восстанови|оформи)\s+(?:модель|деталь|черт[её]ж)\s+'
                 r'по\s+(?:(?:открытому|текущему|этому)\s+)?DWG\b',task.prompt,re.I)
+            short_sheet=not (images or task.replay or task.resume_from) and re.fullmatch(
+                r'\s*(?:сделай|построй|создай|оформи|выпусти)\s+(?:новый\s+)?черт[её]ж[.!]?\s*',
+                task.prompt,re.I)
             open_exchange_request=not (images or task.replay or task.resume_from) and re.fullmatch(
                 r'\s*(?:сделай|построй|создай|восстанови)\s+(?:(?:новую|редактируемую|управляемую)\s+)?'
                 r'(?:модель|деталь)(?:\s+(?:из|по)\s+(?:(?:открытому|этому)\s+)?STEP)?[.!]?\s*',
@@ -1533,7 +1536,7 @@ class App(tk.Tk):
                     self.run_dwg_task(task,None,journal,metrics,publish,answers,document=self.mcp.document)
                     return
                 if (source.get('imported_solid_only') is True and not images and not task.replay
-                        and (open_exchange or requested_model_drawing(task.prompt) is not None)):
+                        and (open_exchange or short_sheet or requested_model_drawing(task.prompt) is not None)):
                     invoke=ApiAgent(dict(self.settings),self.approve,self.log,mcp=self.mcp,emit=self.emit
                                     ).build_invoker(self.cancelled,'open_exchange')
                     self.finish_step_reconstruction(task,source,journal,metrics,publish,invoke)
