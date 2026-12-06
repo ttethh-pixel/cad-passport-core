@@ -329,6 +329,20 @@ def centered_through_bore_spec(prompt):
         return axis.upper(), None, [(float(diameter.replace(',', '.')), None)]
 
 
+def offset_through_bore_spec(prompt):
+    number=r'[+-]?\d+(?:[.,]\d+)?'
+    match=re.fullmatch(
+        rf'\s*(?:сделай|просверли|добавь|вырежи)\s+сквозное\s+отверстие\s+[Ø⌀]\s*({number})'
+        rf'\s*(?:мм\s*)?(?:вдоль|по)\s+(?:оси\s+)?Z\s*[.,;]?\s*'
+        rf'(?:центр(?:\s+отверстия)?\s+)?(?:в\s+мировых\s+координатах\s+|в\s+точке\s+)?'
+        rf'X\s*=\s*({number})\s*(?:мм\s*)?[,;\s]+Y\s*=\s*({number})\s*(?:мм)?[.!]?\s*',
+        prompt,re.I)
+    if match:
+        diameter,x,y=(float(value.replace(',','.')) for value in match.groups())
+        if diameter>0 and all(math.isfinite(value) for value in (diameter,x,y)):
+            return diameter,[x,y]
+
+
 def is_bore_only_request(prompt, axis, cylinder, steps):
     number = r'-?\d+(?:[.,]\d+)?'
     position = rf'{axis}\s*=\s*({number})'

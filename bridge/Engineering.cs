@@ -1415,6 +1415,7 @@ namespace TflexCodexBridge {
       var parametricPlate=operation=="test_edit_parametric_plate_width"?PrepareParametricPlateEdit(d,args):null;
       var parametricBlock=operation=="create_parametric_block"?PrepareParametricBlockCreation(d,args,row):
         operation=="resize_parametric_block"?PrepareParametricBlockResize(d,args,row):null;
+      if(operation=="hole"&&args.ContainsKey("center_xy_mm"))CheckOrthogonalBoreCenter(d,args);
       var orthogonalEdit=operation=="resize_orthogonal_profile"?PrepareOrthogonalProfileEdit(d,args,row):null;
       var capsuleEdit=operation=="resize_capsule_stock"?PrepareCapsuleStockEdit(d,args,row):null;
       var axialSection=operation=="resize_axial_section"?PrepareAxialSectionChange(d,args,row):null;
@@ -4043,6 +4044,10 @@ if(id=="extrude_curve_surface") {
           if(mode=="through")length=box[dim+3]-box[dim]+2;
           else if(mode=="blind"){length=Positive(a,"depth_mm");if(length>=box[dim+3]-box[dim])throw new ArgumentException("Blind depth must be less than body span");center[dim]=box[dim+3]-length/2;}
           else throw new ArgumentException("mode must be through/blind");
+          if(a.ContainsKey("center_xy_mm")) {
+            var xy=CheckOrthogonalBoreCenter(d,a);
+            center[0]=xy[0];center[1]=xy[1];
+          }
           double diameter=Positive(a,"diameter_mm");
           if(a.ContainsKey("entry_face_ref")) {
             if(mode!="blind")throw new ArgumentException("A selected entry face requires a blind hole");

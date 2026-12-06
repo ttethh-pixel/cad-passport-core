@@ -73,7 +73,7 @@
 | create_circle_profile | Создать круговой профиль | profile | implemented_unverified |
 | extrude | Выполнить выдавливание | solid | implemented_unverified |
 | boolean | Объединить, вычесть или пересечь | solid | implemented_unverified |
-| hole | Сделать центральное отверстие | solid | implemented_unverified |
+| hole | Сделать цилиндрическое отверстие | solid | implemented_unverified |
 | test_add_native_metric_thread | Задать нативную резьбу на учебной грани | document | experimental_unverified |
 | test_edit_threaded_bore_depth | Изменить глубину отверстия под резьбой M6 | solid | experimental_unverified |
 | add_subsequent_drawing_sheet | Добавить учебный последующий лист | document | experimental_unverified |

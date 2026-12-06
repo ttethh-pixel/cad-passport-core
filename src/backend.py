@@ -30,7 +30,7 @@ from uuid import uuid4
 from progress import READY_REPLY_GUIDANCE
 from api_tool_profiles import (AUTO_SEQUENCE_REQUEST, AUTO_SEQUENCE_SYSTEM, AUTO_SEQUENCE_TOOLS, COMPACT_SYSTEM, DRAWING_TASK, PASSPORT_SYSTEM, PASSPORT_UPDATE_FIELDS, PLAN_BUILD, PLAN_SYSTEM, PLAN_TASK, SLOT_EDIT_DEFINITION, SLOT_EDIT_ID,
     SLOT_EDIT_REQUEST, SLOT_EDIT_SYSTEM, SLOT_EDIT_TOOL, DISCOVERY_FOLLOWUP_TOOLS,
-    completion_tools, described_operation_tools, is_bore_only_request, is_flash_next, operation_argument_issue, operation_guidance_for_model, project_pinned_write_tools, centered_blind_bore_spec, centered_through_bore_spec, single_primitive_spec, starting_primitive,
+    completion_tools, described_operation_tools, is_bore_only_request, is_flash_next, operation_argument_issue, operation_guidance_for_model, project_pinned_write_tools, centered_blind_bore_spec, centered_through_bore_spec, offset_through_bore_spec, single_primitive_spec, starting_primitive,
     rectangular_bore_spec, use_compact_api_profile)
 from support_build import SUPPORT_FIELDS, execute_support, parse_support_prompt
 from drawing_diameter import (MODEL_RESIZE_TOOLS, add_end_diameter, change_model_bore,
@@ -2273,6 +2273,7 @@ class ApiAgent:
         bore_only_request = False
         pending_bores = []
         through_bore = None
+        offset_center = None
         run_tool = base_tools.get('tflex_run') if self.compact_tools else None
         current = getattr(self.mcp,'document',None)
         if (run_tool and isinstance(current,dict) and current.get('document_id')
@@ -2331,6 +2332,26 @@ class ApiAgent:
                                 {'kind':'bounds','expected':{'min_mm':low,'max_mm':high}},
                             ]}, *centered_bore_checks(low,high,axis,steps)]
             edge_query = original_prompt or prompt.partition('\n')[0]
+            offset_bore=offset_through_bore_spec(original_prompt)
+            if (offset_bore and confirmed_context and not task_system and
+                    {'tflex_verify_model_features','tflex_measure'}<=set(base_tools)):
+                targets=[row for row in snapshot.get('operations',[]) if row.get('top_level') is True
+                         and row.get('orthogonal_parameters')]
+                if len(targets)==1 and current_operation_ref(targets[0].get('ref'),confirmed_context):
+                    ref=targets[0]['ref']
+                    measurement=read('tflex_measure',{'target_ref':ref})['measurement']
+                    low,high=measurement.get('min_mm',[]),measurement.get('max_mm',[])
+                    diameter,xy=offset_bore
+                    if measurement.get('valid') is True and measurement.get('body_count')==1 and len(low)==len(high)==3:
+                        bore_ref,bore_axis,pending_bores=ref,'Z',[(diameter,None)]
+                        offset_center=xy
+                        bore_only_request=True
+                        bore_features=[
+                            {'feature_id':'stock','checks':[{'kind':'bounds','expected':{'min_mm':low,'max_mm':high}}]},
+                            {'feature_id':'offset_bore','checks':[{'kind':'bore_z','expected':{
+                                'center_xy_mm':xy,'diameter_mm':diameter,'z_span_mm':[low[2],high[2]],
+                                'void_below':True,'void_above':True}}]},
+                        ]
             starter_operation = 'hole' if bore_ref else primitive or edge_finish_starter(edge_query)
             if confirmed_context and starter_operation and 'tflex_describe_operation' in base_tools:
                 try:
@@ -2426,11 +2447,13 @@ class ApiAgent:
                         kind = 'сквозное' if depth is None else 'глухое'
                         depth_argument = '' if depth is None else f', depth_mm={depth:g}'
                         depth_description = '' if depth is None else f' глубиной {depth:g} мм'
+                        position_argument='' if offset_center is None else f' center_xy_mm={offset_center}.'
+                        position_description='' if offset_center is None else f' Центр X={offset_center[0]:g}, Y={offset_center[1]:g} мм.'
                         history = [{
                             'role':'system','content':(
                                 'В открытом теле выполни один шаг через tflex_op_hole. Единицы мм. '
                                 f'Для этого шага mode="{mode}", diameter_mm={diameter:g}{depth_argument}. '
-                                f'Ось {bore_axis}. После ответа CAD получишь следующую ревизию. '
+                                f'Ось {bore_axis}.{position_argument} После ответа CAD получишь следующую ревизию. '
                                 'Ссылку на закреплённое тело подставит чат. Отправь одну функцию через tool_calls. '
                                 'Не записывай вызов текстом.'
                                 + (' Предыдущий ответ был текстом и ничего не выполнил. '
@@ -2438,13 +2461,14 @@ class ApiAgent:
                             ),
                         },{
                             'role':'user','content':(
-                                f'Просверли одно {kind} отверстие Ø{diameter:g} мм{depth_description} вдоль оси {bore_axis}.'
+                                f'Просверли одно {kind} отверстие Ø{diameter:g} мм{depth_description} вдоль оси {bore_axis}.'+position_description
                             ),
                         }]
                         context_hint = ''
                         tool = offered['tflex_op_hole']
                         parameters = tool['inputSchema']['properties']['args']
                         hidden = {'target_ref','expected'}
+                        hidden.add('center_xy_mm' if offset_center is None else 'entry_face_ref')
                         if depth is None:
                             hidden.add('depth_mm')
                         parameters = {**parameters,
@@ -2740,6 +2764,9 @@ class ApiAgent:
                             issue = f'Для следующего шага укажи mode={mode}, diameter_mm={diameter:g}{depth_argument}.'
                         elif values.get('axis',bore_axis)!=bore_axis:
                             issue = 'Ось отверстия по заданию: '+bore_axis+'.'
+                        elif values.get('center_xy_mm')!=offset_center:
+                            issue = ('Не передавай center_xy_mm для отверстия по центру.' if offset_center is None else
+                                     f'Передай center_xy_mm={offset_center} из задания.')
                         elif 'target_ref' in values and values['target_ref']!=bore_ref:
                             issue = 'Операция относится к закреплённому телу. Уберите target_ref из вызова.'
                         else:
@@ -3099,7 +3126,7 @@ class ApiAgent:
                 if (allowed and focused_bore_request and bore_verification and len(calls)==1
                         and bore_only_request):
                     steps = [feature['checks'][0]['expected'] for feature in bore_features[1:]]
-                    if through_bore:
+                    if through_bore or offset_center is not None:
                         summary = ('T-FLEX подтвердил одно тело, исходные габариты и сквозное '
                                    f"отверстие Ø{steps[0]['diameter_mm']:g} мм вдоль {bore_axis}. Деталь открыта.")
                     else:

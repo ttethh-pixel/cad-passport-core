@@ -351,6 +351,29 @@ namespace TflexCodexBridge {
         }).ToArray()).ToArray();
     }
 
+    double[] CheckOrthogonalBoreCenter(Document document,Dictionary<string,object> args) {
+      var coordinateList=args["center_xy_mm"] as System.Collections.IEnumerable;
+      var center=coordinateList==null?new double[0]:coordinateList.Cast<object>().Select(Convert.ToDouble).ToArray();
+      RequireParametricSketch(center.Length==2&&center.All(value=>!Double.IsNaN(value)&&!Double.IsInfinity(value))&&
+        S(args,"axis","Z")=="Z"&&S(args,"mode")=="through"&&!args.ContainsKey("entry_face_ref"),
+        "ORTHOGONAL_BORE_REQUIRES_XY_AND_THROUGH_Z");
+      var extrusion=Resolve(Obj(args,"target_ref")) as ThickenExtrusion;
+      AreaProfile profile;
+      var points=ReadOrthogonalCoordinates(document,extrusion,out profile)
+        .Select(pair=>pair.Select(variable=>variable.RealValue).ToArray()).ToArray();
+      int crossings=0;
+      double clearance=Positive(args,"diameter_mm")/2+.001;
+      for(int i=0;i<points.Length;i++) {
+        var a=points[i];var b=points[(i+1)%points.Length];
+        if(a[0]==b[0]&&a[0]>center[0]&&(a[1]>center[1])!=(b[1]>center[1]))crossings++;
+        double dx=Math.Max(0,Math.Max(Math.Min(a[0],b[0])-center[0],center[0]-Math.Max(a[0],b[0])));
+        double dy=Math.Max(0,Math.Max(Math.Min(a[1],b[1])-center[1],center[1]-Math.Max(a[1],b[1])));
+        RequireParametricSketch(dx*dx+dy*dy>clearance*clearance,"ORTHOGONAL_BORE_INTERSECTS_PROFILE");
+      }
+      RequireParametricSketch(crossings%2==1,"ORTHOGONAL_BORE_OUTSIDE_PROFILE");
+      return center;
+    }
+
     static void AddNamedOrthogonalParameters(ThickenExtrusion extrusion,Dictionary<string,object> info) {
       if(!extrusion.TopLevel||extrusion.Document.FindVariable("ContourX1")==null)return;
       try {
