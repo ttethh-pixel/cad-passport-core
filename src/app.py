@@ -2118,6 +2118,9 @@ class App(tk.Tk):
         if document and (source.get('document_id')!=document['document_id']
                          or source.get('revision')!=document['revision']):
             raise RuntimeError('MCP не подтвердил чтение заданной ревизии контура.')
+        if (source.get('object_types') or {}).get('Fragment'):
+            raise RuntimeError('На листе DWG остались нераскрытые вставки. '
+                               'Для построения нужен лист с доступными контурами этих блоков.')
         views=source.get('orthographic_plate') or {}
         rectangle=source.get('rectangular_contour') or views.get('face')
         if not rectangle:
@@ -2137,7 +2140,8 @@ class App(tk.Tk):
                 self.mcp.model_feature_reports={}
                 invoke=ApiAgent(dict(self.settings),self.approve,self.log,mcp=self.mcp,emit=self.emit
                                 ).build_invoker(self.cancelled,'dwg_axial')
-                journal.record('dwg_reconstruction_parameters',source_document=document,source_sha256=digest,**stock)
+                journal.record('dwg_reconstruction_parameters',source_document=document,source_sha256=digest,
+                               source_block_handling=source.get('block_handling'),**stock)
                 self.finish_exchange_stock(stock,'DWG',action,metrics,publish,invoke,source_hash=digest)
                 return
             raise RuntimeError('DWG прочитан. Нужен замкнутый прямоугольный контур, согласованные виды пластины '
@@ -2216,6 +2220,7 @@ class App(tk.Tk):
             raise RuntimeError('Версия исходного листа изменилась. Снова прочитайте DWG перед построением.')
         stock=dwg_stock(low,high,depth,circles,bore_assignments)
         journal.record('dwg_reconstruction_parameters',source_document=document,source_sha256=digest,contour=rectangle,
+                       source_block_handling=source.get('block_handling'),
                        thickness_source='aligned_profile' if not conflicts and view_depth is not None else 'user',
                        orthographic_plate=views or None,axial_geometry_source='user' if circles else None,**stock)
         self.finish_exchange_stock(stock,'DWG',action,metrics,publish,invoke,source_hash=digest)

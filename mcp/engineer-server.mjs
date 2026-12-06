@@ -1550,7 +1550,7 @@ async function call(name,a={}){
     const {include_circles,profile,...fileArgs}=a;
     if(include_circles!==undefined&&typeof include_circles!=='boolean')
       throw Error('DWG_FIXTURE_CIRCLE_OPTION_BOOLEAN_REQUIRED');
-    if(profile!==undefined&&!['aligned','shifted','axial_section','axial_mismatch','axial_vertical','axial_detailed','axial_hatch_mismatch'].includes(profile))throw Error('DWG_FIXTURE_PROFILE_INVALID');
+    if(profile!==undefined&&!['aligned','shifted','axial_section','axial_mismatch','axial_vertical','axial_detailed','axial_hatch_mismatch','axial_nested_block','axial_nested_rotated'].includes(profile))throw Error('DWG_FIXTURE_PROFILE_INVALID');
     return post({...validateDwgSourceArgs(fileArgs),include_circles,profile,action:'test_export_dwg_fixture'});
   }
   if(name==='tflex_drawing_frame_info')return post({...a,action:'drawing_frame_info'});

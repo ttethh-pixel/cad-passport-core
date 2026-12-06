@@ -30,6 +30,18 @@ namespace TflexCodexBridge {
       return version;
     }
 
+    static void ImportDwgVectors(Document document,string path,bool explode) {
+      var importer=document.ImportFromACAD;
+      importer.CreateNewDocument=false;
+      importer.ExplodeBlocks=explode;
+      importer.ImportGeometryMode=ImportACADGeometryMode.Ignore;
+      importer.ImportBodiesAndSurfaces=false;
+      importer.ImportMeshes3DToPictures3D=false;
+      importer.ImportLines3DToPaths3D=false;
+      importer.ImportPoints3DToNodes3D=false;
+      if(!importer.Import(path))throw new InvalidDataException("DWG_NATIVE_IMPORT_FAILED");
+    }
+
     Dictionary<string,object> InspectDwgSource(Dictionary<string,object> args) {
       string path=DwgPath(S(args,"path"));
       string staging=Path.Combine(Folder,Guid.NewGuid().ToString("N")+".dwg");
@@ -46,17 +58,10 @@ namespace TflexCodexBridge {
         // ImportFromACAD.CreateNewDocument, ExplodeBlocks, ImportGeometryMode and Import(String).
         scratch=TFlex.Application.NewDocument(false,false);
         if(scratch==null)throw new InvalidOperationException("DWG_SCRATCH_DOCUMENT_FAILED");
-        var importer=scratch.ImportFromACAD;
-        importer.CreateNewDocument=false;
-        importer.ExplodeBlocks=true;
-        importer.ImportGeometryMode=ImportACADGeometryMode.Ignore;
-        importer.ImportBodiesAndSurfaces=false;
-        importer.ImportMeshes3DToPictures3D=false;
-        importer.ImportLines3DToPaths3D=false;
-        importer.ImportPoints3DToNodes3D=false;
-        if(!importer.Import(staging))throw new InvalidDataException("DWG_NATIVE_IMPORT_FAILED");
+        ImportDwgVectors(scratch,staging,true);
         var evidence=DwgVectorEvidence(scratch);
         evidence["source"]="tflex_native_acad_import";
+        evidence["block_handling"]="native_explode";
         evidence["path"]=path;
         evidence["dwg_version"]=version;
         evidence["sha256"]=sha256;
@@ -131,7 +136,6 @@ namespace TflexCodexBridge {
          circles.Any(item=>Double.IsInfinity(2*item.Circle.Radius)))
         throw new InvalidDataException("DWG_NON_FINITE_COORDINATES");
       int unsupported=outlines.Length-lines.Length-circles.Length;
-      var rectangle=unsupported==0?DwgRectangle(lineCoordinates):null;
       // TFlexAPI.xml: Layer.Hidden/VisibleOnlyOnFragment, Area, Fragment and Picture.
       bool visible=outlines.All(o=>o.Layer==null||(!o.Layer.Hidden&&!o.Layer.VisibleOnlyOnFragment));
       bool visibleSolidOutlines=visible&&outlines.All(o=>o.Style==OutlineStyle.Thick||o.Style==OutlineStyle.Thin);
@@ -140,6 +144,7 @@ namespace TflexCodexBridge {
       bool additionalGeometry=nonVectorGeometry||areas.Length!=0;
       bool axialVectorBasis=unsupported==0&&visible&&!nonVectorGeometry&&Math.Abs(pageInfo.Scale.Value-1)<=DwgTolerance;
       bool solidVectorsOnly=axialVectorBasis&&visibleSolidOutlines&&!additionalGeometry;
+      var rectangle=solidVectorsOnly?DwgRectangle(lineCoordinates):null;
       var plate=solidVectorsOnly?DwgOrthographicPlate(lineCoordinates):null;
       var face=plate==null?rectangle:(Dictionary<string,object>)plate["face"];
       var circleStatus=circles.Length==0?"none":additionalGeometry?"additional_geometry":
@@ -297,6 +302,56 @@ namespace TflexCodexBridge {
         new CircleOutline(document,axis,radius){Page=page,Style=OutlineStyle.Thick}.CreateObject();
     }
 
+    static void SaveDwgBlockFixture(string path,string variant,string child) {
+      var document=TFlex.Application.NewDocument(false,false);
+      if(document==null)throw new InvalidOperationException("DWG_FIXTURE_BLOCK_DOCUMENT_FAILED");
+      try {
+        var page=document.GetPages().First();
+        document.BeginChanges("DWG block fixture");
+        if(child==null)DrawDwgAxialFixture(document,page,variant);
+        else InsertDwgBlockFixture(document,page,child,38,27,1.25);
+        if(document.EndChanges().ToString()!="OK"||!document.SaveAs(path))
+          throw new IOException("DWG_FIXTURE_BLOCK_SAVE_FAILED");
+      } finally {
+        if(!document.IsDisposed)document.Close();
+      }
+    }
+
+    static void InsertDwgBlockFixture(Document document,Page page,string child,double x,double y,double scale,double angle=0) {
+      var fragment=new Fragment(new FileLink(document,child,true)){Page=page,StartX=x,StartY=y,Scale=scale,Angle=angle};
+      if(fragment.CreateObject()==null)throw new InvalidOperationException("DWG_FIXTURE_BLOCK_INSERT_FAILED");
+    }
+
+    static int EmbeddedDwgBlockDepth(IEnumerable<Fragment> fragments,int remaining) {
+      if(remaining==0)return 0;
+      int depth=0;
+      foreach(var fragment in fragments) {
+        if(fragment.FileLink==null||!fragment.FileLink.IsEmbedded)
+          throw new InvalidDataException("DWG_FIXTURE_BLOCK_IS_NOT_EMBEDDED");
+        var definition=fragment.GetFragmentDocument(false);
+        if(definition==null)throw new InvalidDataException("DWG_FIXTURE_BLOCK_DEFINITION_MISSING");
+        var objects=definition.GetObjects().Take(DwgMaxObjects+1).ToArray();
+        if(objects.Length>DwgMaxObjects)throw new InvalidDataException("DWG_OBJECT_LIMIT");
+        depth=Math.Max(depth,1+EmbeddedDwgBlockDepth(objects.OfType<Fragment>(),remaining-1));
+      }
+      return depth;
+    }
+
+    static Dictionary<string,object> ReadUnexplodedDwgFixture(string path) {
+      var document=TFlex.Application.NewDocument(false,false);
+      if(document==null)throw new InvalidOperationException("DWG_FIXTURE_BLOCK_INSPECTION_FAILED");
+      try {
+        ImportDwgVectors(document,path,false);
+        var objects=document.GetObjects().Take(DwgMaxObjects+1).ToArray();
+        if(objects.Length>DwgMaxObjects)throw new InvalidDataException("DWG_OBJECT_LIMIT");
+        var fragments=objects.OfType<Fragment>().ToArray();
+        return D("fragments",fragments.Length,"embedded_depth",EmbeddedDwgBlockDepth(fragments,8),
+          "object_types",objects.GroupBy(item=>item.GetType().Name).ToDictionary(group=>group.Key,group=>group.Count()));
+      } finally {
+        if(!document.IsDisposed)document.Close();
+      }
+    }
+
     Dictionary<string,object> ExportDwgFixture(Dictionary<string,object> args) {
       string path=DwgPath(S(args,"path"));
       object circleOption;
@@ -304,7 +359,9 @@ namespace TflexCodexBridge {
         throw new ArgumentException("DWG_FIXTURE_CIRCLE_OPTION_BOOLEAN_REQUIRED");
       bool includeCircles=Object.Equals(circleOption,true);
       string profile=args.ContainsKey("profile")?S(args,"profile"):null;
-      bool axial=new[]{"axial_section","axial_mismatch","axial_vertical","axial_detailed","axial_hatch_mismatch"}.Contains(profile);
+      bool rotated=profile=="axial_nested_rotated";
+      bool blocks=profile=="axial_nested_block"||rotated;
+      bool axial=blocks||new[]{"axial_section","axial_mismatch","axial_vertical","axial_detailed","axial_hatch_mismatch"}.Contains(profile);
       if(profile!=null&&!axial&&profile!="aligned"&&profile!="shifted")
         throw new ArgumentException("DWG_FIXTURE_PROFILE_INVALID");
       if(File.Exists(path)||Directory.Exists(path))throw new IOException("DWG_FIXTURE_OUTPUT_EXISTS");
@@ -312,13 +369,21 @@ namespace TflexCodexBridge {
       // TFlexAPI.xml: Application.NewDocument(Boolean,Boolean), FreeNode, SegmentOutline, CircleOutline,
       // ExportToACAD.Page/ExportAllPages/NotCreateBlocksForPages/ConvertToLines/AutocadExportFileVersion,
       // ExportToDWG.Export(String) and Document.Close.
-      Document scratch=TFlex.Application.NewDocument(false,false);
-      if(scratch==null)throw new InvalidOperationException("DWG_SCRATCH_DOCUMENT_FAILED");
+      Document scratch=null;
+      string leaf=Path.Combine(Folder,Guid.NewGuid().ToString("N")+".grb");
+      string nested=Path.Combine(Folder,Guid.NewGuid().ToString("N")+".grb");
       try {
+        if(blocks) {
+          SaveDwgBlockFixture(leaf,"axial_detailed",null);
+          SaveDwgBlockFixture(nested,null,leaf);
+        }
+        scratch=TFlex.Application.NewDocument(false,false);
+        if(scratch==null)throw new InvalidOperationException("DWG_SCRATCH_DOCUMENT_FAILED");
         var page=scratch.GetPages().First();
         scratch.BeginChanges("DWG acceptance fixture");
         page.Scale=1;
-        if(axial)DrawDwgAxialFixture(scratch,page,profile);
+        if(blocks)InsertDwgBlockFixture(scratch,page,nested,23,17,1,rotated?90:0);
+        else if(axial)DrawDwgAxialFixture(scratch,page,profile);
         else {
           var vertices=new[]{
             new FreeNode(scratch,10,20){Page=page},new FreeNode(scratch,50,20){Page=page},
@@ -346,22 +411,27 @@ namespace TflexCodexBridge {
         var exporter=scratch.ExportToDWG;
         exporter.ExportAllPages=false;
         exporter.Page=page;
-        exporter.NotCreateBlocksForPages=true;
+        exporter.NotCreateBlocksForPages=!blocks;
         exporter.ConvertToLines=true;
         exporter.AutocadExportFileVersion=AutocadExportFileVersionType.efACAD2013;
         if(!exporter.Export(staging)||!File.Exists(staging))throw new IOException("DWG_FIXTURE_EXPORT_FAILED");
         string version=DwgVersion(staging), sha256=FileSha256(staging);
+        var retainedBlocks=blocks?ReadUnexplodedDwgFixture(staging):null;
         File.Move(staging,path);
         return D("status","succeeded","path",path,"dwg_version",version,"sha256",sha256,
-           "expected_width",profile=="axial_vertical"?55:axial?36:40,
-          "expected_height",profile=="axial_vertical"?44:axial?64:25,"expected_line_count",axial?(profile=="axial_detailed"||profile=="axial_hatch_mismatch"?17:16):profile==null?4:8,
+           "unexploded_probe",retainedBlocks,
+          "expected_width",blocks?(rotated?80:45):profile=="axial_vertical"?55:axial?36:40,
+          "expected_height",blocks?(rotated?45:80):profile=="axial_vertical"?44:axial?64:25,
+          "expected_line_count",axial?(blocks||profile=="axial_detailed"||profile=="axial_hatch_mismatch"?17:16):profile==null?4:8,
           "expected_circle_count",axial?4:includeCircles?2:0,
           "expected_circular_contours",includeCircles&&!axial?
             new[]{D("center",new[]{20,30},"diameter",6),D("center",new[]{40,35},"diameter",8)}:
             new Dictionary<string,object>[0]);
       } finally {
-        try { if(!scratch.IsDisposed)scratch.Close(); }
-        finally { if(File.Exists(staging))File.Delete(staging); }
+        try { if(scratch!=null&&!scratch.IsDisposed)scratch.Close(); }
+        finally {
+          foreach(string temporary in new[]{staging,nested,leaf})if(File.Exists(temporary))File.Delete(temporary);
+        }
       }
     }
   }
