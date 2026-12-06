@@ -398,6 +398,7 @@ async function connect(pid){
     connection.parametricPlateCandidate=result.parametric_plate_candidate===true;
     connection.parametricBlock=result.parametric_block===true;
     connection.parametricBlockRecovery=result.parametric_block_recovery===true;
+    connection.stockBoreDatums=result.stock_bore_datums===true;
     connection.testEditLinearBoreArrayCandidate=result.test_edit_linear_bore_array_candidate===true;
     connection.drillSideBlindBoreCandidate=result.drill_side_blind_bore_candidate===true;
     connection.selectedFaceBore=result.selected_face_bore===true;
@@ -919,6 +920,8 @@ async function run(args,{verifiedSectionChamfer=false}={}){
     throw Error('PARAMETRIC_BLOCK_RECOVERY_REQUIRES_UPDATED_BRIDGE');
   if(['create_parametric_block','resize_parametric_block'].includes(args.id)&&!connection?.parametricBlock)
     throw Error('BRIDGE_UPDATE_REQUIRED: native named block dimensions');
+  if(args.id==='create_cylinder'&&values.stock_ref&&!connection?.stockBoreDatums)
+    throw Error('BRIDGE_UPDATE_REQUIRED: stock bore datum bindings');
   if(['create_parametric_plate_profile','test_edit_parametric_plate_width'].includes(args.id)&&(process.env.TFLEX_RESEARCH_MODE!=='1'||!connection?.parametricPlateCandidate))
     throw Error('PARAMETRIC_PLATE_REQUIRES_RESEARCH_MODE_AND_UPDATED_BRIDGE');
   if(args.id==='test_edit_linear_bore_array'&&!connection?.testEditLinearBoreArrayCandidate)

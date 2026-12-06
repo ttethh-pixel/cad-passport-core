@@ -354,22 +354,29 @@ def build_stock_bores(stock,document,invoke):
         return invoke('tflex_run',{'id':operation,'args':args,'document_id':pinned,
                                   'expected_revision':now['revision'],'operation_id':str(uuid4())})
 
-    def top():
+    def operations():
         state = invoke('tflex_get_context',{})
         if state['document']!=document() or document()['document_id']!=pinned:
             raise RuntimeError('MCP не подтвердил актуальные ссылки на заготовку.')
-        return [row['ref'] for row in state['operations'] if row.get('top_level') is True]
+        return state['operations']
+
+    def top():
+        return [row['ref'] for row in operations() if row.get('top_level') is True]
 
     checks = [{'kind':'bounds','expected':{'min_mm':stock['min_mm'],'max_mm':stock['max_mm']}},
               *_plane_checks(stock['min_mm'],stock['max_mm'])]
     features = [{'feature_id':'stock','checks':checks}]
     for i,hole in enumerate(stock['bores'],1):
-        body, = top()
+        history = operations()
+        body, = (row['ref'] for row in history if row.get('top_level') is True)
+        root, = (row['ref'] for row in history if row.get('stock_parameters'))
         bottom,upper = hole['span']
         z0 = bottom-1 if hole['open_below'] else bottom
         z1 = upper+1 if hole['open_above'] else upper
         tool = run('create_cylinder',{'axis':'Z','diameter_mm':hole['diameter'],'height_mm':z1-z0,
-                                     'center_mm':[*hole['center'],(z0+z1)/2],'name':f'Резец отверстия {i}'})['created_ref']
+                                     'center_mm':[*hole['center'],(z0+z1)/2],'name':f'Резец отверстия {i}',
+                                     'stock_ref':root,'stock_opening':'through' if hole['open_below'] and hole['open_above']
+                                     else 'top' if hole['open_above'] else 'bottom'})['created_ref']
         fresh = {ref['id']:ref for ref in top()}
         if set(fresh)!={body['id'],tool['id']}:
             raise RuntimeError('Нативные ссылки заготовки и резца изменились.')

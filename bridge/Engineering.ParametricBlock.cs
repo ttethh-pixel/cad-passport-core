@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.IO;
+using System.Globalization;
 using TFlex.Model;
 using TFlex.Model.Model2D;
 using TFlex.Model.Model3D;
@@ -13,11 +14,14 @@ namespace TflexCodexBridge {
     static readonly string[] StockDimensions={"StockWidth","StockLength","StockThickness"};
     const string StockHalfThickness="StockHalfThickness";
     const string StockHalfThicknessExpression="StockThickness/2";
+    const string StockThroughHalfHeight="StockThroughHalfHeight";
+    const string StockBoreLevelPrefix="StockBoreZ_";
 
     sealed class ParametricBlockChange {
       public Block Block;
       public Operation Result;
       public StockBore[] Bores;
+      public Cylinder[] BoreCutters;
       public Variable[] Variables;
       public double[] Dimensions,Center;
       public double Value;
@@ -92,7 +96,11 @@ namespace TflexCodexBridge {
     }
 
     static object[] StockVariableState(Document document) {
-      return StockDimensions.Concat(new[]{StockHalfThickness}).Select(name=>document.FindVariable(name))
+      var datums=document.GetVariables().Where(variable=>variable.Name!=null&&
+        variable.Name.StartsWith(StockBoreLevelPrefix,StringComparison.OrdinalIgnoreCase))
+        .OrderBy(variable=>variable.Name,StringComparer.Ordinal);
+      return StockDimensions.Concat(new[]{StockHalfThickness,StockThroughHalfHeight}).Select(name=>document.FindVariable(name))
+        .Concat(datums)
         .Select(variable=>variable==null?null:D("id",variable.ObjectId.ToString(),"name",variable.Name,
           "expression",variable.Expression,"value",variable.RealValue)).ToArray();
     }
@@ -112,26 +120,77 @@ namespace TflexCodexBridge {
       public bool Below,Above;
     }
 
-    static Block StockFromBoreChain(Operation result,Operation[] operations,out int cuts) {
+    Cylinder CreateStockBoreCylinder(Document document,Dictionary<string,object> args,string name) {
+      var reference=Obj(args,"stock_ref");
+      var opening=S(args,"stock_opening");
+      if(reference==null||S(reference,"kind")!="operation"||S(args,"axis","Z")!="Z"||
+          !args.ContainsKey("center_mm")||DatumFaceKeys.Any(args.ContainsKey)||args.ContainsKey("datum_offsets_mm"))
+        throw new ArgumentException("STOCK_BORE_DATUM_REQUIRES_STOCK_CENTER_AND_Z_AXIS");
+      var stock=Resolve(reference) as Block;
+      var variables=ReadStockVariables(document,stock);
+      var dimensions=variables.Select(v=>v.RealValue).ToArray();
+      var bounds=Box(stock);
+      var center=Vec(args,"center_mm");
+      double diameter=Positive(args,"diameter_mm"),height=Positive(args,"height_mm");
+      double low=center[2]-height/2,high=center[2]+height/2;
+      bool through=opening=="through", top=opening=="top";
+      RequireParametricBlock(through||top||opening=="bottom","BORE_OPENING_INVALID");
+      RequireParametricBlock(through
+        ?PocketDepthNear(low,bounds[2]-1)&&PocketDepthNear(high,bounds[5]+1)
+        :top?PocketDepthNear(high,bounds[5]+1)&&low>bounds[2]+.001&&low<bounds[5]-.001
+            :PocketDepthNear(low,bounds[2]-1)&&high>bounds[2]+.001&&high<bounds[5]-.001,
+        "BORE_AXIAL_DATUM_MISMATCH");
+      RequireStockClearance(new[]{new StockBore{X=center[0],Y=center[1],Diameter=diameter}},bounds);
+
+      Variable halfHeight=null,level=null;
+      if(through) {
+        halfHeight=document.FindVariable(StockThroughHalfHeight);
+        if(halfHeight==null)halfHeight=new Variable(document,StockThroughHalfHeight,StockHalfThickness+"+1");
+        RequireParametricBlock(NormalizedStockExpression(halfHeight)==StockHalfThickness+"+1","BORE_HEIGHT_FORMULA_MISMATCH");
+      } else {
+        double direction=top?1:-1;
+        string constant=(center[2]-direction*dimensions[2]/2).ToString("0.################",CultureInfo.InvariantCulture);
+        string variableName=StockBoreLevelPrefix+Guid.NewGuid().ToString("N").Substring(0,12);
+        level=new Variable(document,variableName,StockHalfThickness+"*"+(top?"1":"(-1)")+"+("+constant+")");
+      }
+      RequireParametricBlock(document.ApplyChanges(false).ToString()=="OK"&&
+        (through?PocketDepthNear(halfHeight.RealValue,height/2):PocketDepthNear(level.RealValue,center[2])),
+        "BORE_DATUM_VARIABLE_REGENERATION_FAILED");
+      var cylinder=new Cylinder(document){Name=name,Diameter=diameter,Symmetry=true,
+        Height=through?new Parameter(halfHeight):new Parameter(height/2)};
+      var move=cylinder.Transformations.AddBaseTransfGroup();
+      move.Name="StockBore_"+opening;
+      move.AddMoveTransf(TransformationCoordinate.X,new Parameter(center[0]));
+      move.AddMoveTransf(TransformationCoordinate.Y,new Parameter(center[1]));
+      move.AddMoveTransf(TransformationCoordinate.Z,through?new Parameter(center[2]):new Parameter(level));
+      return cylinder;
+    }
+
+    static string NormalizedStockExpression(Variable variable) {
+      return variable==null?"":(variable.Expression??"").Replace(" ","");
+    }
+
+    static Block StockFromBoreChain(Operation result,Operation[] operations,out Cylinder[] cutters) {
       // TFlexAPI3D.xml: BooleanOperation.FirstOperands/SecondOperands and Operand.KeepVisible.
-      cuts=0;
+      var chain=new List<Cylinder>();
       var members=new HashSet<string>();
       var current=result;
       while(current is BooleanOperation) {
         var cut=(BooleanOperation)current;
-        RequireParametricBlock(cuts<32&&cut.Function==BooleanOperation.FunctionType.Subtract&&
+        RequireParametricBlock(chain.Count<32&&cut.Function==BooleanOperation.FunctionType.Subtract&&
           cut.FirstOperands.Count==1&&cut.SecondOperands.Count==1&&
           !cut.FirstOperands[0].KeepVisible&&!cut.SecondOperands[0].KeepVisible&&
           cut.SecondOperands[0].Operation is Cylinder,"SIMPLE_BORE_CHAIN_REQUIRED");
         RequireParametricBlock(members.Add(cut.ObjectId.ToString())&&
           members.Add(cut.SecondOperands[0].Operation.ObjectId.ToString()),"DISTINCT_BORE_OPERANDS_REQUIRED");
+        chain.Add((Cylinder)cut.SecondOperands[0].Operation);
         current=cut.FirstOperands[0].Operation;
-        cuts++;
       }
       var block=current as Block;
       RequireParametricBlock(block!=null&&members.Add(block.ObjectId.ToString())&&
         operations.Length==members.Count&&operations.All(item=>members.Contains(item.ObjectId.ToString())),
         "SOLE_NATIVE_STOCK_CHAIN_REQUIRED");
+      cutters=chain.ToArray();
       return block;
     }
 
@@ -195,8 +254,8 @@ namespace TflexCodexBridge {
       var operations=Document3D.GetOperations(document).Where(operation=>operation!=null).ToArray();
       RequireParametricBlock(result!=null&&result.TopLevel&&operations.Count(operation=>operation.TopLevel)==1&&
         !Document3D.GetProfiles(document).Any(),"SINGLE_NATIVE_STOCK_RESULT_REQUIRED");
-      int cuts;
-      var block=StockFromBoreChain(result,operations,out cuts);
+      Cylinder[] cutters;
+      var block=StockFromBoreChain(result,operations,out cutters);
       var variables=ReadStockVariables(document,block);
       int axis=Array.IndexOf(StockAxes,S(args,"axis"));
       RequireParametricBlock(axis>=0,"AXIS_REQUIRED");
@@ -211,17 +270,27 @@ namespace TflexCodexBridge {
       var measurement=MeasureSelected(document,result,Ref(result,"operation"),"parametric_stock_result");
       RequireParametricBlock(Object.Equals(measurement["valid"],true)&&N(measurement,"body_count")==1,"HEALTHY_SINGLE_BODY_REQUIRED");
       var bounds=((double[])measurement["min_mm"]).Concat((double[])measurement["max_mm"]).ToArray();
-      RequireParametricBlock(cuts==0||axis!=2,"BORE_THICKNESS_CHANGE_REQUIRES_REBUILD");
-      var bores=cuts==0?new StockBore[0]:ReadStockBores(result,cuts,bounds);
+      var bores=cutters.Length==0?new StockBore[0]:ReadStockBores(result,cutters.Length,bounds);
+      if(axis==2&&cutters.Length!=0) {
+        RequireParametricBlock(bores.All(bore=>bore.Above&&bore.Below||value>bore.High-bore.Low+.001),
+          "THICKNESS_WOULD_OPEN_BLIND_BORE");
+      }
       var proposed=(double[])bounds.Clone();
       double midpoint=(bounds[axis]+bounds[axis+3])/2;
       proposed[axis]=midpoint-value/2;proposed[axis+3]=midpoint+value/2;
       RequireStockClearance(bores,proposed);
       var plan=new ParametricBlockChange {Block=block,Result=result,Bores=bores,Variables=variables,Dimensions=dimensions,
-        Center=Enumerable.Range(0,3).Select(i=>(bounds[i]+bounds[i+3])/2).ToArray(),Axis=axis,Value=value,Views=views,
+        BoreCutters=cutters,Center=Enumerable.Range(0,3).Select(i=>(bounds[i]+bounds[i+3])/2).ToArray(),Axis=axis,Value=value,Views=views,
         ViewLayout=views.ToDictionary(view=>view.ObjectId.ToString(),ProjectionLayoutKey),
         Bindings=ProjectionBindings(document,views),Evidence=D("verified",false,"axis",StockAxes[axis])};
       plan.Evidence["before"]=VerifyParametricBlock(document,plan,dimensions);
+      if(axis==2) {
+        foreach(var bore in bores) {
+          double halfChange=(value-dimensions[2])/2;
+          bore.Low+=bore.Below?-halfChange:halfChange;
+          bore.High+=bore.Above?halfChange:-halfChange;
+        }
+      }
       row["parametric_block_evidence"]=plan.Evidence;
       return plan;
     }
@@ -283,6 +352,11 @@ namespace TflexCodexBridge {
     ModelObject ApplyParametricBlockChange(Document document,Dictionary<string,object> args,ParametricBlockChange plan) {
       if(plan.Axis<0)BuildParametricBlock(document,args,plan);
       else {
+        if(plan.Axis==2&&plan.BoreCutters.Length!=0) {
+          RequireParametricBlock(plan.BoreCutters.All(cutter=>cutter.Symmetry&&cutter.Transformations.GetBaseTransfCount()==1&&
+            new[]{"StockBore_through","StockBore_top","StockBore_bottom"}
+              .Contains(cutter.Transformations.GetBaseTransfGroupAt(0).Name)),"BORE_THICKNESS_CHANGE_REQUIRES_REBUILD");
+        }
         plan.Variables[plan.Axis].RealValue=plan.Value;
         plan.Dimensions=(double[])plan.Dimensions.Clone();
         plan.Dimensions[plan.Axis]=plan.Value;
@@ -290,6 +364,8 @@ namespace TflexCodexBridge {
       // TFlexAPI.xml: ModelObject.MarkChanged and Document.ApplyChanges(Boolean).
       // Recompute the primitive itself when a bound variable changes.
       plan.Block.MarkChanged();
+      if(plan.Axis==2&&plan.BoreCutters!=null)
+        foreach(var cutter in plan.BoreCutters)cutter.MarkChanged();
       RequireParametricBlock(document.ApplyChanges(true).ToString()=="OK","MODEL_REGENERATION_FAILED");
       if(plan.Views.Length>0) {
         // TFlexAPI3D.xml: Projection.Regenerate(Boolean). Update only preflight-verified in-document views.

@@ -320,7 +320,7 @@ export const operations = [
       value_mm:positive('Новый полный размер по выбранной оси, мм. Центр блока сохраняется.')},
     ['target_ref','axis','expected_mm','value_mm'],[{args:{target_ref:sheetExample('operation',10),axis:'X',expected_mm:50,value_mm:60}}],
     ['TFlex.Model.Variable.RealValue','TFlex.Model.Document.ApplyChanges(Boolean)','TFlex.Model.Model3D.Projection.Regenerate(Boolean)'],
-    ['Поддерживается один нативный прямоугольный блок или последовательность его вычитаний непересекающихся цилиндров по Z. Для блока с отверстиями доступны X и Y. Виды должны ссылаться на модель того же документа.']),
+    ['Поддерживается один нативный прямоугольный блок или последовательность его вычитаний непересекающихся цилиндров по Z. X и Y доступны для простых отверстий. Z требует нативной связи резцов с StockThickness. При уменьшении толщины глухое отверстие должно оставаться глухим. Виды должны ссылаться на модель того же документа.']),
   operation('create_block','Создать блок или куб','primitive','Создать точный прямоугольный параллелепипед. Для куба задать одинаковые размеры X, Y и Z.',{name,x_mm:positive('Полный размер по X, мм.'),y_mm:positive('Полный размер по Y, мм.'),z_mm:positive('Полный размер по Z, мм.'),center_mm:vector},['x_mm','y_mm','z_mm'],[{args:{x_mm:5,y_mm:5,z_mm:5,center_mm:[0,0,0],name:'Куб 5 мм'}}],['TFlex.Model.Model3D.Block','TFlex.Model.Model3D.Block.XSize','TFlex.Model.Model3D.Block.YSize','TFlex.Model.Model3D.Block.ZSize'],['Положение центра и поведение Symmetry необходимо подтвердить живыми измерениями на целевой версии.']),
   operation('create_cylinder','Создать цилиндр','primitive','Создать точный цилиндр с заданным диаметром, полной высотой, центром и осью.',{name,diameter_mm:positive('Диаметр, мм.'),height_mm:positive('Полная высота, мм.'),center_mm:vector,axis},['diameter_mm','height_mm'],[{args:{diameter_mm:2,height_mm:7,center_mm:[0,0,0],axis:'Z'}}],['TFlex.Model.Model3D.Cylinder','TFlex.Model.Model3D.Cylinder.Diameter','TFlex.Model.Model3D.Cylinder.Height','TFlex.Model.Model3D.TransformationGroup.AddMoveTransf','TFlex.Model.Model3D.TransformationGroup.AddRotateTransf']),
   operation('fillet_edges','Скруглить выбранные рёбра','feature','Построить физические скругления выбранных рёбер одного итогового тела.',{name,edge_refs:{type:'array',minItems:1,maxItems:100,items:reference},radius_mm:positive('Радиус, мм.')},['edge_refs','radius_mm'],[],['TFlex.Model.Model3D.EdgeBlending','TFlex.Model.Model3D.EdgeBlending.ConstantBlendAttribute'],['Ссылки рёбер получать через tflex_list_edges. Весь набор должен принадлежать одной актуальной TopLevel-операции. Большой радиус может быть недопустим.']),
@@ -405,6 +405,9 @@ export const operations = [
 operations.find(o=>o.id==='create_cone').status='implemented_partially_verified';
 const cylinder=operations.find(o=>o.id==='create_cylinder');
 const datumFaceKeys=['datum_x_face_ref','datum_y_face_ref','datum_z_face_ref'];
+cylinder.inputSchema.properties.stock_ref={...operationReference,description:'Свежая ссылка на исходный параметрический блок с StockThickness для зависимого резца.'};
+cylinder.inputSchema.properties.stock_opening={type:'string',enum:['through','top','bottom'],description:'Z-выход резца. Сквозной выходит на 1 мм за обе грани, глухой — на 1 мм за грань входа. Привязка сохраняет глубину при изменении StockThickness.'};
+
 for(const [index,key] of datumFaceKeys.entries())
   cylinder.inputSchema.properties[key]=typedObjectReference('face','Грань исходного блока с минимальной мировой координатой '+['X','Y','Z'][index]+'.');
 cylinder.inputSchema.properties.datum_offsets_mm={...vector,description:'Смещения центра цилиндра по мировым осям от выбранных трёх граней, мм. Только собственная тестовая деталь и ось Z.'};
@@ -1005,6 +1008,10 @@ export function validateOperation(id,args={}) {
   if(id==='create_cylinder' && [...datumFaceKeys,'datum_offsets_mm'].some(key=>key in args) &&
       (!datumFaceKeys.every(key=>args[key]) || !args.datum_offsets_mm || args.center_mm || (args.axis && args.axis!=='Z')))
     throw Error('DATUM_BORE_REQUIRES_THREE_FACES_OFFSETS_AND_Z_AXIS');
+  if(id==='create_cylinder' && ('stock_ref' in args || 'stock_opening' in args) &&
+      (!args.stock_ref || !args.stock_opening || !args.center_mm || (args.axis && args.axis!=='Z') ||
+       [...datumFaceKeys,'datum_offsets_mm'].some(key=>key in args)))
+    throw Error('STOCK_BORE_DATUM_REQUIRES_STOCK_CENTER_AND_Z_AXIS');
   if(id==='create_helical_sweep')validateHelicalArgs(args);
   if(args.expected?.size_mm?.some(x=>x<0))throw new Error('args.expected.size_mm: nonnegative dimensions required');
   if(args.plane&&args.profile_workplane_ref)throw new Error('Choose plane or profile_workplane_ref, not both');
