@@ -1,4 +1,6 @@
 """Tk messenger widgets and styles without cross-process window parenting."""
+import os
+import re
 import sys
 import tkinter as tk
 from pathlib import Path
@@ -20,6 +22,71 @@ PALETTES={
         hover='#edf0f4',pressed='#e0e7ef',focus='#6b82a1',done='#317352',waiting='#69717a',
         close='#a44d4a',reply='#f4db9e',reply_hover='#ecd090',reply_fg='#3c2c14',save='#d7ebdc',save_hover='#c4dfcc',save_fg='#244532',nav='#dce9fa',reply_border='#819dc5'),
 }
+_DRIVE_PATH_START=re.compile(r'(?<![\w./\\:])[A-Za-z]:[\\/](?![\\/])')
+_PATH_BREAK=re.compile(r'[\x00-\x1f"<>|?*:\x60»”]|[,;.!](?=\s|$)')
+_PATH_QUOTES={'"':'"', "'":"'", chr(96):chr(96), '<':'>', '«':'»', '“':'”', '[':']'}
+_PATH_BRACKETS={')':'(', ']':'[', '}':'{'}
+_PATH_BRACKET=re.compile(r'[\[\](){}]')
+_DIRECT_OPEN_PATH_EXTENSIONS={
+    '.grb','.grs','.step','.stp','.dwg','.dxf','.igs','.iges','.sat','.x_t','.x_b','.stl','.3mf',
+    '.pdf','.png','.jpg','.jpeg','.bmp','.gif','.webp','.tif','.tiff',
+    '.txt','.md','.log','.csv','.tsv','.json','.docx','.xlsx','.pptx',
+}
+_FILE_SUFFIX=re.compile(r'\.(?:[A-Za-z][A-Za-z0-9_-]{0,15}|\d[A-Za-z][A-Za-z0-9_-]{0,14})(?=\s)')
+
+
+def windows_path_ranges(text):
+    """Find drive-qualified path spans in the plain-text transcript."""
+    for line_number,line in enumerate(text.split('\n'),1):
+        matches=list(_DRIVE_PATH_START.finditer(line))
+        for index,match in enumerate(matches):
+            start=match.start()
+            token_prefix=re.split(r'\s',line[:start])[-1]
+            if '://' in token_prefix:continue
+            limit=matches[index+1].start() if index+1<len(matches) else len(line)
+            closer=_PATH_QUOTES.get(line[start-1]) if start else None
+            closing=line.find(closer,match.end(),limit) if closer else -1
+            delimiter=_PATH_BREAK.search(line,match.end(),limit)
+            if closing>=0:
+                end=closing
+            else:
+                end=delimiter.start() if delimiter else limit
+                brackets=[]
+                for bracket in _PATH_BRACKET.finditer(line,match.end(),end):
+                    symbol=bracket.group()
+                    if symbol not in _PATH_BRACKETS:
+                        brackets.append(symbol)
+                    elif brackets and brackets[-1]==_PATH_BRACKETS[symbol]:
+                        brackets.pop()
+                    else:
+                        end=bracket.start()
+                        break
+                candidate=line[start:end].rstrip()
+                last_slash=max(candidate.rfind('\\'),candidate.rfind('/'))
+                suffix=_FILE_SUFFIX.search(candidate,last_slash+1)
+                end=start+(suffix.end() if suffix else len(candidate))
+            if end>=match.end():
+                yield line_number,start,end
+
+
+def open_windows_path(value):
+    if sys.platform!='win32' or not _DRIVE_PATH_START.match(value):return False
+    if re.search(r'[\x00-\x1f:*?"<>|]',value[2:]):return False
+    try:
+        path=Path(value).resolve(strict=True)
+        if not re.fullmatch(r'[A-Za-z]:',path.drive):return False
+        if path.is_dir():
+            os.startfile(path)
+        elif path.is_file():
+            # Unrecognized file types can dispatch scripts or shortcuts through the shell.
+            os.startfile(path if path.suffix.lower() in _DIRECT_OPEN_PATH_EXTENSIONS else path.parent)
+        else:
+            return False
+    except (OSError,RuntimeError,ValueError):
+        return False
+    return True
+
+
 def save_grb_path(document):
     name=document.get('file_name')
     directory=document.get('path')
@@ -375,7 +442,7 @@ class Card(tk.Canvas):
 
 
 class MessageText(tk.Text):
-    def __init__(self,parent,transcript,*,height=None):
+    def __init__(self,parent,transcript,*,height=None,link_paths=False):
         super().__init__(parent,wrap='word',height=height or 1,width=1,state='disabled',
                          font=('Consolas',9) if height else ('Segoe UI',10),bd=0,highlightthickness=0,
                          padx=0,pady=0,exportselection=False,takefocus=True,cursor='xterm')
@@ -385,6 +452,15 @@ class MessageText(tk.Text):
         self.fit_job=None
         self.fit_lines=None
         self.attachment_paths=()
+        self.link_paths=link_paths
+        self.local_path_press=None
+        if link_paths:
+            self.tag_configure('local_path_dash',underline=True)
+            self.tag_bind('local_path','<Enter>',lambda _event:self.configure(cursor='hand2'))
+            self.tag_bind('local_path','<Leave>',lambda _event:self.configure(cursor='xterm'))
+            self.tag_bind('local_path','<ButtonPress-1>',self.press_local_path)
+            self.bind('<ButtonRelease-1>',self.release_local_path,add='+')
+            self.tag_raise('sel')
         if self.auto_height:self.bind('<Configure>',self.width_changed)
         self.bind('<Button-1>',lambda e:self.focus_set(),add='+')
         self.bind('<<Copy>>',self.copy_selection)
@@ -409,12 +485,45 @@ class MessageText(tk.Text):
         else:
             self.delete('1.0','end')
             self.insert('1.0',value)
+        if self.link_paths:self.mark_local_paths(value)
         self.configure(state='disabled')
         if selection and value[:prefix_end]==old[:prefix_end]:
             self.tag_remove('sel','1.0','end')
             self.tag_add('sel',*selection)
         if self.auto_height:self.schedule_resize()
         else:self.yview_moveto(position)
+
+    def mark_local_paths(self,value):
+        self.tag_remove('local_path','1.0','end')
+        self.tag_remove('local_path_dash','1.0','end')
+        lines=value.split('\n')
+        for number,start,end in windows_path_ranges(value):
+            line=lines[number-1]
+
+            def at(column):
+                return f'{number}.{self.tk.call("string","length",line[:column])}'
+
+            self.tag_add('local_path',at(start),at(end))
+            # Tk text tags have no dashed underline. Alternate two underlined glyphs with a gap.
+            marks=[at(column) for offset in range(start,end,3) for column in (offset,min(offset+2,end))]
+            self.tag_add('local_path_dash',*marks)
+
+    def local_path_at(self,event):
+        index=self.index(f'@{event.x},{event.y}')
+        if 'local_path' in self.tag_names(index):
+            span=self.tag_prevrange('local_path',f'{index} +1 chars')
+            if span:return self.get(*span)
+        return None
+
+    def press_local_path(self,event):
+        if value:=self.local_path_at(event):
+            self.local_path_press=(event.x,event.y,value)
+
+    def release_local_path(self,event):
+        press=self.local_path_press
+        self.local_path_press=None
+        if press and abs(event.x-press[0])<=4 and abs(event.y-press[1])<=4 and self.local_path_at(event)==press[2]:
+            if not open_windows_path(press[2]):self.bell()
 
     def width_changed(self,event):
         if event.width!=self.last_width:
@@ -634,7 +743,7 @@ class Transcript(tk.Frame):
     def create_progress(self,parent):
         panel=ttk.Frame(parent,style='ChatSurface.TFrame')
         panel.pack(fill='x')
-        status=MessageText(panel,self)
+        status=MessageText(panel,self,link_paths=True)
         status.pack(fill='x')
         plan=tk.Frame(panel);plan.pack(fill='x',pady=(6,2))
         title=tk.Label(plan,text='План работы',anchor='w',font=('Segoe UI',9,'bold'))
@@ -681,7 +790,7 @@ class Transcript(tk.Frame):
         else:
             card=Card(parent,radius=26)
         card.fill_key='user' if role=='user' else 'bg'
-        text=MessageText(card.inner,self)
+        text=MessageText(card.inner,self,link_paths=True)
         text.pack(fill='x')
         if nested and role=='assistant':
             copy=self.copy_button(self.content,'Скопировать',text.value,backdrop='bg')
@@ -1229,6 +1338,7 @@ class Transcript(tk.Frame):
     def style_progress(row,palette):
         row['answer'].configure(bg=palette['surface'],fg=palette['fg'],selectbackground=palette['focus'],
                                 selectforeground=palette['fg'])
+        row['answer'].tag_configure('local_path',foreground=palette['accent'])
         row['plan'].configure(bg=palette['surface'])
         for key in ('plan_title','progress_text'):
             row[key].configure(bg=palette['surface'],fg=palette['muted'])
@@ -1239,6 +1349,7 @@ class Transcript(tk.Frame):
         text.configure(bg=palette[card.fill_key],fg=palette['fg'],selectbackground=palette['focus'],
                        selectforeground=palette['fg'])
         text.tag_configure('passport_link',foreground=palette['accent'],underline=True)
+        text.tag_configure('local_path',foreground=palette['accent'])
         panel=getattr(card,'attachment_previews',None)
         if panel is not None and panel.winfo_exists():
             for preview in panel.winfo_children():preview.apply_palette(palette)

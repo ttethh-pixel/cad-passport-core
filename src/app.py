@@ -10,7 +10,7 @@ from tempfile import TemporaryDirectory
 import tkinter as tk
 from tkinter import ttk, filedialog, messagebox, scrolledtext
 from pathlib import Path
-from PIL import ImageGrab
+from PIL import Image, ImageGrab, ImageTk
 from cad_modes import CAD_MODES, CODEMODE_MODES
 from task_journal import TaskJournal, cached_user_attachments, document_file, file_digest, summarize
 from journal_ui import show_journals
@@ -117,8 +117,13 @@ class App(tk.Tk):
         self.approval_mode=tk.StringVar(value=APPROVAL_MODES[bool(self.settings['confirm_mutations'])])
         self.body=ttk.Frame(self,padding=8);self.body.pack(fill='both',expand=True)
         top=ttk.Frame(self.body);top.pack(fill='x',pady=(0,6))
+        self.header_icon=ttk.Label(top)
+        self.header_icon_image=self.load_header_icon(icon)
+        if self.header_icon_image is not None:
+            self.header_icon.configure(image=self.header_icon_image)
+            self.header_icon.pack(side='left',padx=(0,8))
         title=self.header_title=ttk.Label(top,text='ИИ-ассистент',font=('Segoe UI',13,'bold'));title.pack(side='left')
-        for grip in (top,title):
+        for grip in (top,self.header_icon,title):
             grip.bind('<ButtonPress-1>',self.begin_window_drag)
             grip.bind('<B1-Motion>',self.move_window)
         RoundButton(top,text='×',command=self.shutdown,color='close',hint='Закрыть чат',width=36).pack(side='right')
@@ -1093,6 +1098,19 @@ class App(tk.Tk):
         if event.widget is self:
             self.after(40,self.hide_titlebar)
             self.after(90,self.arrange_windows)
+
+    def load_header_icon(self, path):
+        size=max(20,round(28*self.winfo_fpixels('1i')/96))
+        try:
+            with Image.open(path) as icon:
+                frames=sorted(icon.ico.sizes())
+                frame=next((item for item in frames if item[0]>=size and item[1]>=size),frames[-1])
+                image=icon.ico.getimage(frame).convert('RGBA')
+                if image.size!=(size,size):
+                    image=image.resize((size,size),Image.Resampling.LANCZOS)
+                return ImageTk.PhotoImage(image,master=self)
+        except (OSError,ValueError):
+            return None
 
     def set_windows_icons(self,icon):
         import ctypes
