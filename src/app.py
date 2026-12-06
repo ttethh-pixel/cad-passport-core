@@ -2079,9 +2079,11 @@ class App(tk.Tk):
         if document and (source.get('document_id')!=document['document_id']
                          or source.get('revision')!=document['revision']):
             raise RuntimeError('MCP не подтвердил чтение заданной ревизии контура.')
-        rectangle=source.get('rectangular_contour')
+        views=source.get('orthographic_plate') or {}
+        rectangle=source.get('rectangular_contour') or views.get('face')
         if not rectangle:
-            raise RuntimeError('DWG прочитан. Маршруту восстановления пока нужен один замкнутый прямоугольный контур.')
+            raise RuntimeError('DWG прочитан. Нужен один замкнутый прямоугольный контур '
+                               'или два точно совмещённых прямоугольных вида пластины.')
         low,high=rectangle['min'],rectangle['max']
         dimensions=[b-a for a,b in zip(low,high)]
         if (len(dimensions)!=2 or any(value<=0 for value in dimensions)
@@ -2095,13 +2097,17 @@ class App(tk.Tk):
         circles=source.get('circular_contours') or []
         if circles and source.get('circular_contour_status')!='qualified':
             raise RuntimeError('Мост не подтвердил круглые контуры внутри прямоугольника DWG.')
-        depth=dwg_thickness(task.prompt)
+        requested_depth=dwg_thickness(task.prompt)
+        view_depth=views.get('thickness')
+        conflicts=(view_depth is not None and requested_depth is not None
+                   and not self.same_dimension(view_depth,requested_depth))
+        depth=None if conflicts else view_depth if view_depth is not None else requested_depth
         bore_assignments=dwg_bore_assignments(task.prompt,circles)
         if depth is not None and circles:
             bore_assignments={index:choice for index,choice in bore_assignments.items()
                               if choice[0]!='blind' or choice[1]<depth-.001}
         action='drawing' if task.requests_drawing() else step_action(task.prompt)
-        if action in ('drawing','import') and depth is None:
+        if action in ('drawing','import') and depth is None and not conflicts:
             if self.cancelled.is_set():
                 publish('task_completed',metrics=metrics,interrupted=True)
                 return
@@ -2113,9 +2119,10 @@ class App(tk.Tk):
             return
         while depth is None and not self.cancelled.is_set():
             item_id='dwg-thickness-'+str(uuid.uuid4())
+            detail=(f'По второму виду толщина {view_depth:g} мм, а в запросе указано {requested_depth:g} мм.'
+                    if conflicts else f'На DWG один прямоугольный вид {dimensions[0]:g} × {dimensions[1]:g} мм.')
             publish('message_completed',item_id=item_id,
-                    text=f'На DWG один прямоугольный вид {dimensions[0]:g} × {dimensions[1]:g} мм. '
-                         'Какую толщину задать в миллиметрах?')
+                    text=detail+' Какую толщину задать в миллиметрах?')
             publish('clarification_requested',item_id=item_id)
             answer=self.wait_task_answer(task,answers,publish)
             if answer is None:
@@ -2151,7 +2158,8 @@ class App(tk.Tk):
             raise RuntimeError('Версия исходного листа изменилась. Снова прочитайте DWG перед построением.')
         stock=dwg_stock(low,high,depth,circles,bore_assignments)
         journal.record('dwg_reconstruction_parameters',source_document=document,source_sha256=digest,contour=rectangle,
-                       thickness_source='user',axial_geometry_source='user' if circles else None,**stock)
+                       thickness_source='aligned_profile' if not conflicts and view_depth is not None else 'user',
+                       orthographic_plate=views or None,axial_geometry_source='user' if circles else None,**stock)
         self.finish_exchange_stock(stock,'DWG',action,metrics,publish,invoke,source_hash=digest)
 
     def build_dwg_rectangle_sheet(self,dimensions,metrics,publish,invoke,*,circles=()):

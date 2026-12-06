@@ -1528,10 +1528,11 @@ async function call(name,a={}){
   }
   if(name===dwgSourceTools.testExport.name){
     if(process.env.TFLEX_RESEARCH_MODE!=='1')throw Error('RESEARCH_MODE_REQUIRED');
-    const {include_circles,...fileArgs}=a;
+    const {include_circles,profile,...fileArgs}=a;
     if(include_circles!==undefined&&typeof include_circles!=='boolean')
       throw Error('DWG_FIXTURE_CIRCLE_OPTION_BOOLEAN_REQUIRED');
-    return post({...validateDwgSourceArgs(fileArgs),include_circles,action:'test_export_dwg_fixture'});
+    if(profile!==undefined&&!['aligned','shifted'].includes(profile))throw Error('DWG_FIXTURE_PROFILE_INVALID');
+    return post({...validateDwgSourceArgs(fileArgs),include_circles,profile,action:'test_export_dwg_fixture'});
   }
   if(name==='tflex_drawing_frame_info')return post({...a,action:'drawing_frame_info'});
   if(name==='tflex_inspect_technical_annotations'){

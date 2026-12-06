@@ -108,15 +108,16 @@ namespace TflexCodexBridge {
         throw new InvalidDataException("DWG_NON_FINITE_COORDINATES");
       int unsupported=outlines.Length-lines.Length-circles.Length;
       var rectangle=unsupported==0?DwgRectangle(lineCoordinates):null;
-      var circleStatus="none";
-      if(circles.Length!=0) {
-        // TFlexAPI.xml: Layer.Hidden/VisibleOnlyOnFragment, Area, Fragment and Picture.
-        bool visibleSolidOutlines=outlines.All(o=>(o.Style==OutlineStyle.Thick||o.Style==OutlineStyle.Thin)&&
-          (o.Layer==null||(!o.Layer.Hidden&&!o.Layer.VisibleOnlyOnFragment)));
-        bool additionalGeometry=objects.Any(o=>o is Area||o is Fragment||o is Picture);
-        circleStatus=additionalGeometry?"additional_geometry":
-          DwgCircleLayoutStatus(rectangle,circleCoordinates,visibleSolidOutlines,unsupported);
-      }
+      // TFlexAPI.xml: Layer.Hidden/VisibleOnlyOnFragment, Area, Fragment and Picture.
+      bool visibleSolidOutlines=outlines.All(o=>(o.Style==OutlineStyle.Thick||o.Style==OutlineStyle.Thin)&&
+        (o.Layer==null||(!o.Layer.Hidden&&!o.Layer.VisibleOnlyOnFragment)));
+      bool additionalGeometry=objects.Any(o=>o is Area||o is Fragment||o is Picture);
+      var plate=unsupported==0&&visibleSolidOutlines&&!additionalGeometry&&Math.Abs(pageInfo.Scale.Value-1)<=DwgTolerance
+        ?DwgOrthographicPlate(lineCoordinates):null;
+      var face=plate==null?rectangle:(Dictionary<string,object>)plate["face"];
+      var circleStatus=circles.Length==0?"none":additionalGeometry?"additional_geometry":
+        DwgCircleLayoutStatus(face,circleCoordinates,visibleSolidOutlines,unsupported);
+      if(circleStatus!="none"&&circleStatus!="qualified")plate=null;
       return D("status","succeeded","coordinate_space","tflex_unscaled_model",
         "page",D("name",pageInfo.Name,"scale",pageInfo.Scale.Value),
         "object_types",objects.GroupBy(obj=>obj.GetType().Name).ToDictionary(group=>group.Key,group=>group.Count()),
@@ -133,10 +134,11 @@ namespace TflexCodexBridge {
         "dimensions",dimensions.Select(d=>D("native_type",d.GetType().Name,
           "object_id",d.ObjectId.ToString(),"value",d.Value.Value,"value_text",Convert.ToString(d.ValueText))).ToArray(),
         "rectangular_contour",circleStatus=="none"||circleStatus=="qualified"?rectangle:null,
+        "orthographic_plate",plate,
         "circular_contour_status",circleStatus,
         "circular_contours",circleStatus=="qualified"?circles.Select(item=>D(
           "object_id",item.Outline.ObjectId.ToString(),"center",new[]{item.Circle.CenterX,item.Circle.CenterY},
-          "diameter",2*item.Circle.Radius,"axial_geometry","undetermined_from_single_view")).ToArray():
+          "diameter",2*item.Circle.Radius,"axial_geometry",plate==null?"undetermined_from_single_view":"undetermined_from_views")).ToArray():
           new Dictionary<string,object>[0]);
     }
 
@@ -161,6 +163,45 @@ namespace TflexCodexBridge {
         }
       }
       return "qualified";
+    }
+
+
+    static Dictionary<string,object> DwgOrthographicPlate(double[][] lines) {
+      if(lines.Length!=8)return null;
+      var connected=new HashSet<int>{0};
+      var remaining=new HashSet<int>(Enumerable.Range(1,7));
+      for(bool added=true;added;) {
+        var adjacent=remaining.Where(index=>connected.Any(other=>DwgLinesShareEndpoint(lines[index],lines[other]))).ToArray();
+        added=adjacent.Length!=0;
+        foreach(int index in adjacent) { connected.Add(index);remaining.Remove(index); }
+      }
+      var first=DwgRectangle(connected.Select(i=>lines[i]).ToArray());
+      var second=DwgRectangle(remaining.Select(i=>lines[i]).ToArray());
+      if(first==null||second==null)return null;
+      var firstMin=(double[])first["min"];
+      var firstMax=(double[])first["max"];
+      var secondMin=(double[])second["min"];
+      var secondMax=(double[])second["max"];
+      for(int shared=0;shared<2;shared++) {
+        int separate=1-shared;
+        if(Math.Abs(firstMin[shared]-secondMin[shared])>DwgTolerance||
+           Math.Abs(firstMax[shared]-secondMax[shared])>DwgTolerance||
+           Math.Max(firstMin[separate],secondMin[separate])-Math.Min(firstMax[separate],secondMax[separate])<=DwgTolerance)
+          continue;
+        double firstSpan=firstMax[separate]-firstMin[separate];
+        double secondSpan=secondMax[separate]-secondMin[separate];
+        if(Math.Abs(firstSpan-secondSpan)<=DwgTolerance)return null;
+        return D("status","aligned_rectangular_views","shared_axis",shared==0?"X":"Y",
+          "face",firstSpan>secondSpan?first:second,"profile",firstSpan>secondSpan?second:first,
+          "thickness",Math.Min(firstSpan,secondSpan),"axial_geometry","undetermined_from_views");
+      }
+      return null;
+    }
+
+    static bool DwgLinesShareEndpoint(double[] first,double[] second) {
+      for(int a=0;a<4;a+=2)for(int b=0;b<4;b+=2)
+        if(Math.Abs(first[a]-second[b])<=DwgTolerance&&Math.Abs(first[a+1]-second[b+1])<=DwgTolerance)return true;
+      return false;
     }
 
     static Dictionary<string,object> DwgRectangle(double[][] lines) {
@@ -191,6 +232,9 @@ namespace TflexCodexBridge {
       if(args.TryGetValue("include_circles",out circleOption)&&!(circleOption is bool))
         throw new ArgumentException("DWG_FIXTURE_CIRCLE_OPTION_BOOLEAN_REQUIRED");
       bool includeCircles=Object.Equals(circleOption,true);
+      string profile=args.ContainsKey("profile")?S(args,"profile"):null;
+      if(profile!=null&&profile!="aligned"&&profile!="shifted")
+        throw new ArgumentException("DWG_FIXTURE_PROFILE_INVALID");
       if(File.Exists(path)||Directory.Exists(path))throw new IOException("DWG_FIXTURE_OUTPUT_EXISTS");
       string staging=Path.Combine(Path.GetDirectoryName(path),Guid.NewGuid().ToString("N")+".dwg");
       // TFlexAPI.xml: Application.NewDocument(Boolean,Boolean), FreeNode, SegmentOutline, CircleOutline,
@@ -208,6 +252,15 @@ namespace TflexCodexBridge {
         };
         for(int index=0;index<vertices.Length;index++)
           new SegmentOutline(scratch,vertices[index],vertices[(index+1)%vertices.Length]){Page=page}.CreateObject();
+        if(profile!=null) {
+          int x=profile=="shifted"?11:10;
+          var side=new[]{
+            new FreeNode(scratch,x,0){Page=page},new FreeNode(scratch,x+40,0){Page=page},
+            new FreeNode(scratch,x+40,8){Page=page},new FreeNode(scratch,x,8){Page=page}
+          };
+          for(int index=0;index<side.Length;index++)
+            new SegmentOutline(scratch,side[index],side[(index+1)%side.Length]){Page=page}.CreateObject();
+        }
         if(includeCircles) {
           var first=new FreeNode(scratch,20,30){Page=page};
           var second=new FreeNode(scratch,40,35){Page=page};
@@ -225,7 +278,7 @@ namespace TflexCodexBridge {
         string version=DwgVersion(staging), sha256=FileSha256(staging);
         File.Move(staging,path);
         return D("status","succeeded","path",path,"dwg_version",version,"sha256",sha256,
-          "expected_width",40,"expected_height",25,"expected_line_count",4,
+          "expected_width",40,"expected_height",25,"expected_line_count",profile==null?4:8,
           "expected_circular_contours",includeCircles?
             new[]{D("center",new[]{20,30},"diameter",6),D("center",new[]{40,35},"diameter",8)}:
             new Dictionary<string,object>[0]);

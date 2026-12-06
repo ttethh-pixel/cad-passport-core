@@ -15,7 +15,7 @@ const dwgPath = text('Полный путь к файлу .dwg на диске W
 export const dwgSourceTools = {
   inspect:{
     name:'tflex_inspect_dwg_source',
-    description:'Прочитать линии, размеры и точные окружности одного листа DWG. Подтверждает прямоугольник и непересекающиеся внутренние окружности. По одному виду глубина и тип отверстия не определяются.',
+    description:'Прочитать линии, размеры и точные окружности одного листа DWG. Подтверждает прямоугольник, точно совмещённые прямоугольные виды пластины и непересекающиеся внутренние окружности. Видимые окружности не определяют глубину и тип отверстия.',
     properties:{path:dwgPath},
     required:['path'],
     readOnly:true,
@@ -30,7 +30,8 @@ export const dwgSourceTools = {
   testExport:{
     name:'tflex_test_export_dwg_fixture',
     description:'Создать тестовый DWG с четырьмя сторонами прямоугольника 40 × 25. Требует исследовательский режим и новый абсолютный путь.',
-    properties:{path:dwgPath,include_circles:{type:'boolean',description:'Добавить две внутренние окружности разных диаметров.'}},
+    properties:{path:dwgPath,include_circles:{type:'boolean',description:'Добавить две внутренние окружности разных диаметров.'},
+      profile:{type:'string',enum:['aligned','shifted'],description:'Добавить второй вид с совмещением или смещением.'}},
     required:['path'],
     readOnly:false,
   },
