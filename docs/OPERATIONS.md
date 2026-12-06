@@ -2927,6 +2927,42 @@ Direction берётся из fixed plane.Geometry.Direction; угол в гра
 - TFlex.Model.Model3D.TransformationGroup.AddMoveTransf
 - TFlex.Model.Model3D.TransformationGroup.AddRotateTransf
 
+## create_capsule_profile — Создать параметрический профиль с двумя полукруглыми торцами
+
+Две параллельные прямые и два касательных полукруга одного радиуса. Профиль на Top, центр в начале координат.
+
+Статус **implemented_unverified**. Тип результата **profile**.
+
+### Параметры
+
+| Параметр | Тип / варианты | Обязателен в объекте | Значение |
+|---|---|---|---|
+| name | string | нет | Имя создаваемой операции/объекта в дереве CAD. Без значения строитель генерирует имя; это не путь файла и не стабильный идентификатор ссылки. |
+| axis | X, Y | да | Мировая ось, вдоль которой расположены центры дуг. |
+| radius_mm | number | да | Радиус полукругов и половина ширины, мм. |
+| straight_length_mm | number | да | Расстояние между центрами полукругов, мм. |
+| expected | object | нет | Независимые ожидаемые метрики и абсолютные допуски. Объём/число solid-тел/size относятся к модели; length/area/min/max/origin — к явно измеренному результату. Пустой объект не подтверждает размеры. |
+
+### Примеры аргументов
+
+```json
+{
+  "axis": "X",
+  "radius_mm": 11,
+  "straight_length_mm": 38
+}
+```
+
+### Ограничения и ошибки
+
+- Начинайте с пустой 3D-детали. Полный продольный размер равен straight_length_mm + 2 × radius_mm. Возьмите created_ref и выполните extrude.
+
+### Источники API
+
+- TFlex.Model.Model2D.ThreePointArcOutline
+- TFlex.Model.Model2D.SegmentOutline
+- TFlex.Model.Model3D.AreaProfile
+
 ## create_polygon_profile — Создать замкнутый многоугольный профиль
 
 Создать сложный замкнутый контур из прямых отрезков для выдавливания. Вершины задаются в локальной системе плоскости Top.

@@ -56,6 +56,39 @@ namespace TflexCodexBridge {
       return profile;
     }
 
+    AreaProfile BuildCapsuleProfile(Document document,Dictionary<string,object> args,string name) {
+      double length=Positive(args,"straight_length_mm"), radius=Positive(args,"radius_mm");
+      string axis=S(args,"axis");
+      RequireParametricSketch((axis=="X"||axis=="Y")&&length>.001&&length<=100000&&radius>.001&&radius<=100000,
+        "CAPSULE_DIMENSIONS_INVALID");
+      RequireParametricSketch(!Document3D.GetOperations(document).Any()&&!Document3D.GetProfiles(document).Any()&&
+        new[]{"CapsuleStraightLength","CapsuleHalfLength","CapsuleRadius","CapsuleEndReach"}.All(
+          parameter=>document.FindVariable(parameter)==null),"CAPSULE_REQUIRES_EMPTY_DOCUMENT");
+      new Variable(document,"CapsuleStraightLength",length);
+      var half=new Variable(document,"CapsuleHalfLength","CapsuleStraightLength/2");
+      var r=new Variable(document,"CapsuleRadius",radius);
+      var tip=new Variable(document,"CapsuleEndReach","CapsuleHalfLength+CapsuleRadius");
+      var negHalf=new Variable(document,"CapsuleNegativeHalfLength","-CapsuleHalfLength");
+      var negRadius=new Variable(document,"CapsuleNegativeRadius","-CapsuleRadius");
+      var negTip=new Variable(document,"CapsuleNegativeEndReach","-CapsuleEndReach");
+      RequireParametricSketch(document.ApplyChanges(false).ToString()=="OK","CAPSULE_VARIABLE_REGENERATION_FAILED");
+      Func<Parameter,Parameter,FreeNode> node=(u,v)=>axis=="X"?new FreeNode(document,u,v):new FreeNode(document,v,u);
+      var lowerLeft=node(new Parameter(negHalf),new Parameter(negRadius));
+      var lowerRight=node(new Parameter(half),new Parameter(negRadius));
+      var upperRight=node(new Parameter(half),new Parameter(r));
+      var upperLeft=node(new Parameter(negHalf),new Parameter(r));
+      var right=node(new Parameter(tip),0);
+      var left=node(new Parameter(negTip),0);
+      var area=new Area(document);
+      var contour=area.AppendContour();
+      AddParametricOutline(contour,new SegmentOutline(document,lowerLeft,lowerRight));
+      AddParametricOutline(contour,new ThreePointArcOutline(document,lowerRight,right,upperRight));
+      AddParametricOutline(contour,new SegmentOutline(document,upperRight,upperLeft));
+      AddParametricOutline(contour,new ThreePointArcOutline(document,upperLeft,left,lowerLeft));
+      return new AreaProfile(document){Name=name,Area=area,
+        WorkSurface=new StandardWorkplane(document,StandardWorkplane.StandardType.Top)};
+    }
+
     // The STEP recognizer supplies an axis-aligned half-section on Front.
     AreaProfile BuildNamedAxialProfile(Document document,string name,Workplane plane,
       List<TFlex.Drawing.Point> points,double[] translation) {

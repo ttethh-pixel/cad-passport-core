@@ -1,7 +1,8 @@
-"""Read matching orthographic vectors of a stepped, through-bored DWG part."""
+"""Recover exact axial sections and curved profiles from recognized DWG vectors."""
 
 import math
 import re
+from uuid import uuid4
 
 from step_axial import TOLERANCE, section_points
 
@@ -285,3 +286,86 @@ def dwg_axial_stock(source):
             'source_outline_ids':[identity for identity,_ in material]+[identity for identity,_,_ in circles],
             'source_axis_outline_ids':axes,'source_hatch_ids':[item['object_id'] for item,_,_ in hatches],
             'source_duplicate_hatch_outlines':duplicates}
+
+def dwg_capsule_stock(source):
+    """Recognize a two-line, two-semicircle profile at native DWG coordinates."""
+    outlines=source.get('outlines') or []
+    if source.get('curved_vector_basis') is not True or len(outlines)!=4:
+        return None
+    arcs=[outline['arc'] for outline in outlines if outline.get('arc')]
+    lines=[(outline['start'],outline['end']) for outline in outlines
+           if _point(outline.get('start')) and _point(outline.get('end'))]
+    if len(arcs)!=2 or len(lines)!=2 or any(not all(_point(arc.get(key))
+            for key in ('start','mid','end','center')) for arc in arcs):
+        return None
+    radius=arcs[0].get('radius')
+    if (type(radius) not in (int,float) or not math.isfinite(radius) or radius<=TOLERANCE
+            or any(type(arc.get('radius')) not in (int,float) or not _near(arc['radius'],radius)
+                   for arc in arcs)):
+        return None
+    for axis in (0,1):
+        transverse=1-axis
+        first,last=sorted(arcs,key=lambda arc:arc['center'][axis])
+        start,end=first['center'][axis],last['center'][axis]
+        middle=first['center'][transverse]
+        spacing=end-start
+        if spacing<=TOLERANCE or not _near(last['center'][transverse],middle):
+            continue
+        def on_sheet(longitudinal,lateral):
+            return [longitudinal,lateral] if axis==0 else [lateral,longitudinal]
+        left=[on_sheet(start,middle-radius),on_sheet(start,middle+radius)]
+        right=[on_sheet(end,middle-radius),on_sheet(end,middle+radius)]
+        if not all(_same_line((arc['start'],arc['end']),side) and math.dist(arc['mid'],tip)<=TOLERANCE
+                   for arc,side,tip in ((first,left,on_sheet(start-radius,middle)),
+                                        (last,right,on_sheet(end+radius,middle)))):
+            continue
+        if not all(sum(_same_line(line,guide) for line in lines)==1 for guide in zip(left,right)):
+            continue
+        length=spacing+2*radius
+        check_dwg_dimensions(source.get('dimensions') or [],(radius,2*radius,spacing,length))
+        return {'geometry_family':'capsule_profile','axis':'XY'[axis],'radius_mm':radius,
+                'straight_length_mm':spacing,'source_center_mm':on_sheet((start+end)/2,middle),
+                'profile_area_mm2':spacing*2*radius+math.pi*radius**2,
+                'profile_size_mm':on_sheet(length,2*radius),
+                'source_outline_ids':[outline['object_id'] for outline in outlines]}
+    return None
+
+
+def rebuild_capsule_stock(stock, document, invoke):
+    pinned=document()['document_id']
+
+    def run(operation,args):
+        current=document()
+        if current['document_id']!=pinned:
+            raise RuntimeError('Целевой документ изменился во время построения профиля DWG.')
+        result=invoke('tflex_run',{'id':operation,'args':args,'operation_id':str(uuid4()),
+                                  'document_id':pinned,'expected_revision':current['revision']})
+        return result['created_ref']
+
+    profile=run('create_capsule_profile',{'axis':stock['axis'],'radius_mm':stock['radius_mm'],
+        'straight_length_mm':stock['straight_length_mm'],'name':'Профиль с полукруглыми торцами по DWG'})
+    result=run('extrude',{'profile_ref':profile,'depth_mm':stock['size_mm'][2],'name':'Выдавливание профиля DWG'})
+    context=invoke('tflex_get_context',{})
+    operations=context.get('operations') or []
+    measured=invoke('tflex_measure',{'target_ref':result})['measurement']
+    faces=invoke('tflex_list_faces',{'target_ref':result,'include_bore_evidence':True})['faces']
+    cylinders=[face for face in faces if face.get('surface_type')=='CylinderSurface']
+    axis='XY'.index(stock['axis'])
+    half=stock['straight_length_mm']/2
+    centers=[]
+    for face in cylinders:
+        direction=face.get('cylinder_axis')
+        origin=face.get('cylinder_axis_origin_mm')
+        diameter=face.get('cylinder_diameter_mm')
+        if direction and origin and diameter and _near(abs(direction[2]),1) and (
+                _near(diameter,2*stock['radius_mm']) and _near(origin[1-axis],0)):
+            centers.append(origin[axis])
+    if (context.get('document')!=document() or len(operations)!=1 or
+            operations[0]['ref']['id']!=result['id'] or operations[0].get('type')!='ThickenExtrusion' or
+            operations[0].get('top_level') is not True or measured.get('bounds_valid') is not True or
+            measured.get('valid') is not True or measured.get('body_count')!=1 or
+            math.dist(measured['size_mm'],stock['size_mm'])>TOLERANCE or
+            not math.isclose(measured.get('volume_mm3') or 0,stock['volume_mm3'],rel_tol=1e-6) or
+            len(cylinders)!=2 or len(centers)!=2 or math.dist(sorted(centers),[-half,half])>TOLERANCE):
+        raise RuntimeError('Тело DWG не прошло сверку размеров, объёма или цилиндрических торцов.')
+    return measured

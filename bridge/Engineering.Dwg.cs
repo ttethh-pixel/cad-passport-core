@@ -113,6 +113,16 @@ namespace TflexCodexBridge {
         "line_boundary",supported?lines.ToArray():null,"outline_ids",outlineIds.ToArray());
     }
 
+    static Dictionary<string,object> DwgArcEvidence(CircleArcGeometry arc) {
+      double x1=0,y1=0,x2=0,y2=0,x3=0,y3=0;
+      arc.GetThreePoints(ref x1,ref y1,ref x2,ref y2,ref x3,ref y3);
+      var coordinates=new[]{x1,y1,x2,y2,x3,y3,arc.CenterX,arc.CenterY,arc.Radius};
+      if(coordinates.Any(value=>Double.IsNaN(value)||Double.IsInfinity(value)))
+        throw new InvalidDataException("DWG_NON_FINITE_COORDINATES");
+      return D("start",new[]{x1,y1},"mid",new[]{x2,y2},"end",new[]{x3,y3},
+        "center",new[]{arc.CenterX,arc.CenterY},"radius",arc.Radius);
+    }
+
     static Dictionary<string,object> DwgVectorEvidence(Document document) {
       // TFlexAPI.xml: Document.GetObjects, Document.GetDimensions, Outline.ModelGeometry,
       // Outline.Page, Layer, Style, LineGeometry.X1/Y1/X2/Y2,
@@ -136,6 +146,7 @@ namespace TflexCodexBridge {
          circles.Any(item=>Double.IsInfinity(2*item.Circle.Radius)))
         throw new InvalidDataException("DWG_NON_FINITE_COORDINATES");
       int unsupported=outlines.Length-lines.Length-circles.Length;
+      int curvedOutlines=geometry.Count(item=>item.Geometry is CircleArcGeometry);
       // TFlexAPI.xml: Layer.Hidden/VisibleOnlyOnFragment, Area, Fragment and Picture.
       bool visible=outlines.All(o=>o.Layer==null||(!o.Layer.Hidden&&!o.Layer.VisibleOnlyOnFragment));
       bool visibleSolidOutlines=visible&&outlines.All(o=>o.Style==OutlineStyle.Thick||o.Style==OutlineStyle.Thin);
@@ -144,6 +155,8 @@ namespace TflexCodexBridge {
       bool additionalGeometry=nonVectorGeometry||areas.Length!=0;
       bool axialVectorBasis=unsupported==0&&visible&&!nonVectorGeometry&&Math.Abs(pageInfo.Scale.Value-1)<=DwgTolerance;
       bool solidVectorsOnly=axialVectorBasis&&visibleSolidOutlines&&!additionalGeometry;
+      bool curvedVectorBasis=unsupported==curvedOutlines&&curvedOutlines>0&&visibleSolidOutlines&&
+        !additionalGeometry&&Math.Abs(pageInfo.Scale.Value-1)<=DwgTolerance;
       var rectangle=solidVectorsOnly?DwgRectangle(lineCoordinates):null;
       var plate=solidVectorsOnly?DwgOrthographicPlate(lineCoordinates):null;
       var face=plate==null?rectangle:(Dictionary<string,object>)plate["face"];
@@ -152,7 +165,7 @@ namespace TflexCodexBridge {
       if(circleStatus!="none"&&circleStatus!="qualified")plate=null;
       return D("status","succeeded","coordinate_space","tflex_unscaled_model","solid_vectors_only",solidVectorsOnly,
         "page",D("name",pageInfo.Name,"scale",pageInfo.Scale.Value),
-        "axial_vector_basis",axialVectorBasis,"area_candidates",areas.Select(area=>DwgAreaEvidence(area,pageInfo)).ToArray(),
+        "axial_vector_basis",axialVectorBasis,"curved_vector_basis",curvedVectorBasis,"area_candidates",areas.Select(area=>DwgAreaEvidence(area,pageInfo)).ToArray(),
         "object_types",objects.GroupBy(obj=>obj.GetType().Name).ToDictionary(group=>group.Key,group=>group.Count()),
         "outlines",geometry.Select(item=>{
           var line=item.Geometry as LineGeometry;
@@ -160,6 +173,7 @@ namespace TflexCodexBridge {
           return D("object_id",item.Outline.ObjectId.ToString(),"layer",item.Outline.Layer==null?null:item.Outline.Layer.Name,
             "style",item.Outline.Style.ToString(),"line_pattern",item.Outline.PatternName,
             "geometry_type",item.Outline.GeometryType.ToString(),
+            "arc",item.Geometry is CircleArcGeometry?DwgArcEvidence((CircleArcGeometry)item.Geometry):null,
             "start",line==null?null:new[]{line.X1,line.Y1},"end",line==null?null:new[]{line.X2,line.Y2},
             "center",circle==null?null:new[]{circle.CenterX,circle.CenterY},
             "diameter",circle==null?(double?)null:2*circle.Radius);
@@ -353,6 +367,18 @@ namespace TflexCodexBridge {
       }
     }
 
+    static void DrawDwgCapsuleFixture(Document document,Page page,bool vertical,bool open) {
+      Func<double,double,Node> point=(x,y)=>new FreeNode(document,vertical?y+40:x+100,vertical?x+150:y+50){Page=page};
+      var leftLow=point(-19,-11);
+      var rightLow=point(19,-11);
+      var rightHigh=point(19,11);
+      var leftHigh=point(-19,11);
+      new SegmentOutline(document,leftLow,rightLow){Page=page}.CreateObject();
+      new ThreePointArcOutline(document,rightLow,point(30,0),rightHigh){Page=page}.CreateObject();
+      new SegmentOutline(document,rightHigh,open?point(-18,11):leftHigh){Page=page}.CreateObject();
+      new ThreePointArcOutline(document,leftHigh,point(-30,0),leftLow){Page=page}.CreateObject();
+    }
+
     Dictionary<string,object> ExportDwgFixture(Dictionary<string,object> args) {
       string path=DwgPath(S(args,"path"));
       object circleOption;
@@ -364,7 +390,8 @@ namespace TflexCodexBridge {
       bool blocks=profile=="axial_nested_block"||rotated;
       bool axial=blocks||new[]{"axial_section","axial_mismatch","axial_vertical","axial_detailed","axial_hatch_mismatch"}.Contains(profile);
       bool dimensionFixture=profile=="dimension_match"||profile=="dimension_override";
-      if(profile!=null&&!axial&&!dimensionFixture&&profile!="aligned"&&profile!="shifted")
+      bool capsule=profile=="capsule"||profile=="capsule_vertical"||profile=="capsule_open";
+      if(profile!=null&&!axial&&!dimensionFixture&&!capsule&&profile!="aligned"&&profile!="shifted")
         throw new ArgumentException("DWG_FIXTURE_PROFILE_INVALID");
       if(File.Exists(path)||Directory.Exists(path))throw new IOException("DWG_FIXTURE_OUTPUT_EXISTS");
       string staging=Path.Combine(Path.GetDirectoryName(path),Guid.NewGuid().ToString("N")+".dwg");
@@ -386,6 +413,7 @@ namespace TflexCodexBridge {
         page.Scale=1;
         if(blocks)InsertDwgBlockFixture(scratch,page,nested,23,17,1,rotated?90:0);
         else if(axial)DrawDwgAxialFixture(scratch,page,profile);
+        else if(capsule)DrawDwgCapsuleFixture(scratch,page,profile=="capsule_vertical",profile=="capsule_open");
         else {
           var vertices=new[]{
             new FreeNode(scratch,10,20){Page=page},new FreeNode(scratch,50,20){Page=page},
@@ -431,9 +459,10 @@ namespace TflexCodexBridge {
         File.Move(staging,path);
         return D("status","succeeded","path",path,"dwg_version",version,"sha256",sha256,
            "unexploded_probe",retainedBlocks,
-          "expected_width",blocks?(rotated?80:45):profile=="axial_vertical"?55:axial?36:40,
-          "expected_height",blocks?(rotated?45:80):profile=="axial_vertical"?44:axial?64:25,
-          "expected_line_count",axial?(blocks||profile=="axial_detailed"||profile=="axial_hatch_mismatch"?17:16):profile==null||dimensionFixture?4:8,
+          "expected_width",blocks?(rotated?80:45):profile=="axial_vertical"?55:axial?36:capsule?(profile=="capsule_vertical"?22:60):40,
+          "expected_height",blocks?(rotated?45:80):profile=="axial_vertical"?44:axial?64:capsule?(profile=="capsule_vertical"?60:22):25,
+          "expected_line_count",axial?(blocks||profile=="axial_detailed"||profile=="axial_hatch_mismatch"?17:16):capsule?2:profile==null||dimensionFixture?4:8,
+          "expected_arc_count",capsule?2:0,
           "expected_circle_count",axial?4:includeCircles?2:0,
           "expected_circular_contours",includeCircles&&!axial?
             new[]{D("center",new[]{20,30},"diameter",6),D("center",new[]{40,35},"diameter",8)}:

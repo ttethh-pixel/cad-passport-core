@@ -34,7 +34,7 @@ from drawing_input import (ASSUMPTION_GUIDANCE, passport_first_look, permits_ass
                            requested_saved_passport)
 from step_axial import (axial_dimension_request, circular_bore_request, rebuild_axial_stock,
                         resize_axial_stock, resize_circular_bores)
-from dwg_axial import check_dwg_dimensions, dwg_axial_stock
+from dwg_axial import check_dwg_dimensions, dwg_axial_stock, dwg_capsule_stock, rebuild_capsule_stock
 from dwg_exchange import (cache_dwg, dwg_attachment, dwg_bore_assignments, dwg_pending_bores, dwg_stock,
                           dwg_thickness, is_dwg)
 from step_stock_edit import (cache_step, import_single_body, is_step, read_exchange_stock,
@@ -2123,6 +2123,9 @@ class App(tk.Tk):
                                'Для построения нужен лист с доступными контурами этих блоков.')
         views=source.get('orthographic_plate') or {}
         rectangle=source.get('rectangular_contour') or views.get('face')
+        if not rectangle and (capsule:=dwg_capsule_stock(source)):
+            self.run_dwg_capsule_task(task,capsule,document,digest,journal,metrics,publish,answers)
+            return
         if not rectangle:
             stock=dwg_axial_stock(source)
             if stock:
@@ -2145,7 +2148,7 @@ class App(tk.Tk):
                 self.finish_exchange_stock(stock,'DWG',action,metrics,publish,invoke,source_hash=digest)
                 return
             raise RuntimeError('DWG прочитан. Нужен замкнутый прямоугольный контур, согласованные виды пластины '
-                               'или торцевой вид с симметричным осевым разрезом.')
+                               'контур с двумя полукруглыми торцами или торцевой вид с симметричным осевым разрезом.')
         low,high=rectangle['min'],rectangle['max']
         dimensions=[b-a for a,b in zip(low,high)]
         if (len(dimensions)!=2 or any(value<=0 for value in dimensions)
@@ -2237,6 +2240,36 @@ class App(tk.Tk):
                        orthographic_plate=views or None,axial_geometry_source='user' if circles else None,**stock)
         self.finish_exchange_stock(stock,'DWG',action,metrics,publish,invoke,source_hash=digest)
 
+    def run_dwg_capsule_task(self,task,stock,document,digest,journal,metrics,publish,answers):
+        if not any(row['name']=='tflex_run' for row in self.mcp.tools):
+            raise RuntimeError('Обновите мост T-FLEX для построения профиля с дугами.')
+        action='drawing' if task.requests_drawing() else step_action(task.prompt)
+        if action=='import':
+            raise RuntimeError('Контур с полукруглыми торцами распознан. Напишите «Сделай модель» или «Сделай чертёж».')
+        depth=dwg_thickness(task.prompt)
+        while depth is None and not self.cancelled.is_set():
+            item_id='dwg-thickness-'+str(uuid.uuid4())
+            x,y=stock['profile_size_mm']
+            publish('message_completed',item_id=item_id,
+                    text=f'На DWG контур {x:g} × {y:g} мм с двумя полукруглыми торцами. Какую толщину задать?')
+            publish('clarification_requested',item_id=item_id)
+            answer=self.wait_task_answer(task,answers,publish)
+            if answer is None:
+                break
+            depth=dwg_thickness(answer)
+        if depth is None or self.cancelled.is_set():
+            publish('task_completed',metrics=metrics,interrupted=True)
+            return
+        if document and not any(self.same_document_revision(item,document) for item in self.mcp.list_documents()):
+            raise RuntimeError('Версия исходного листа изменилась. Снова прочитайте DWG перед построением.')
+        stock={**stock,'size_mm':[*stock['profile_size_mm'],depth],'volume_mm3':stock['profile_area_mm2']*depth}
+        self.mcp.task_metrics=metrics
+        self.mcp.model_feature_reports={}
+        invoke=ApiAgent(dict(self.settings),self.approve,self.log,mcp=self.mcp,emit=self.emit
+                       ).build_invoker(self.cancelled,'dwg_capsule')
+        journal.record('dwg_reconstruction_parameters',source_document=document,source_sha256=digest,**stock)
+        self.finish_exchange_stock(stock,'DWG',action,metrics,publish,invoke,source_hash=digest)
+
     def build_dwg_rectangle_sheet(self,dimensions,metrics,publish,invoke,*,circles=()):
         self.create_construction_document(publish,prototype='empty_2d')
         snapshot=self.mcp.document
@@ -2290,8 +2323,12 @@ class App(tk.Tk):
             return
         self.create_construction_document(publish)
         axial=stock.get('geometry_family')=='axial_section'
-        measured=(rebuild_axial_stock(stock,lambda:self.mcp.document,invoke,source_type=source_type) if axial else
-                  reconstruct_rectangular_stock(stock,lambda:self.mcp.document,invoke,source_type=source_type))
+        capsule=stock.get('geometry_family')=='capsule_profile'
+        if capsule:
+            measured=rebuild_capsule_stock(stock,lambda:self.mcp.document,invoke)
+        else:
+            rebuild=rebuild_axial_stock if axial else reconstruct_rectangular_stock
+            measured=rebuild(stock,lambda:self.mcp.document,invoke,source_type=source_type)
         document=self.mcp.document
         publish('model_geometry_checked',document_id=document['document_id'],
                 revision=document['revision'],measurement=measured,source_sha256=source_hash)
@@ -2301,6 +2338,8 @@ class App(tk.Tk):
                   'Габариты заготовки сохранены в именованных переменных.' if holes else
                   'Длину, ширину и толщину можно изменить в дереве T-FLEX.')
         name='заготовка'
+        if capsule:
+            detail='Прямые и дуги сохранены в родном профиле. Именованные параметры задают радиус и расстояние между торцами.'
         if axial:
             name='втулка'
             detail='Осевой профиль связан с именованными переменными радиусов и отметок Z.'

@@ -536,7 +536,7 @@ namespace TflexCodexBridge {
         case "fillet_edges":case "chamfer_edges":case "create_spiral":
         case "create_sphere":case "create_torus":case "revolve_profile":case "sweep_profile":case "loft_profiles":case "create_helical_sweep":
         case "shell_body":case "cut_by_plane":case "taper_face":case "linear_array":case "circular_array":case "resize_circular_bore_array":case "mirror_operation":return "solid";
-        case "create_polygon_profile":case "create_rectangle_profile":case "create_parametric_plate_profile":case "create_circle_profile":return "profile";
+        case "create_capsule_profile":case "create_polygon_profile":case "create_rectangle_profile":case "create_parametric_plate_profile":case "create_circle_profile":return "profile";
         case "create_polyline_path":return "curve";
         case "create_lcs_plane":return "plane";
         case "extrude_curve_surface":case "create_sheet_neutral_surface":return "surface";
@@ -4025,6 +4025,7 @@ if(id=="extrude_curve_surface") {
         var profile=new AreaProfile(d);profile.Name=name;profile.Area=area;profile.WorkSurface=selectedPlane;if(a.ContainsKey("profile_translation_mm"))Place(profile,Vec(a,"profile_translation_mm"),"Z");return profile;
       }
       if(id=="create_sheet_metal_stock"||id=="bend_sheet_metal")return BuildSheetMetal(d,id,a,name);
+      if(id=="create_capsule_profile")return BuildCapsuleProfile(d,a,name);
       if(id=="create_parametric_plate_profile")return BuildParametricPlateProfile(d,a,name);
       if(id=="create_rectangle_profile") {
         var selectedPlane=ProfilePlane(d,a);
