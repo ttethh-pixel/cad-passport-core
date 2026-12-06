@@ -25,6 +25,10 @@ test('standalone rectangle accepts two lengths and no thickness',()=>{
   assert.deepEqual(validateOperation(id,args),args);
   assert.throws(()=>validateOperation(id,{...args,height_mm:0}));
   assert.throws(()=>validateOperation(id,{...args,thickness_mm:2}));
+  const circles=[{center_mm:[10,10],diameter_mm:6},{center_mm:[30,15],diameter_mm:8}];
+  assert.deepEqual(validateOperation(id,{...args,circles}),{...args,circles});
+  assert.throws(()=>validateOperation(id,{...args,circles:[{center_mm:[10],diameter_mm:6}]}));
+  assert.throws(()=>validateOperation(id,{...args,circles:[{...circles[0],through:true}]}));
 });
 
 test('document creation keeps the 3D default and supports explicit 2D',()=>{
@@ -39,4 +43,7 @@ test('DWG inspection and test fixture advertise the correct side effects',()=>{
   assert.deepEqual(inspection.inputSchema.required,['path']);
   assert.equal(inspection.annotations.readOnlyHint,true);
   assert.equal(fixture.annotations.readOnlyHint,false);
+  assert.equal(inspection.inputSchema.properties.include_circles,undefined);
+  assert.equal(fixture.inputSchema.properties.include_circles.type,'boolean');
+  assert.deepEqual(fixture.inputSchema.required,['path']);
 });

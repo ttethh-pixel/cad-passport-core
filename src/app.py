@@ -32,7 +32,7 @@ from codex_session import CodexSession
 from runtime_executables import resolve_codex_executable, resolve_node_executable
 from drawing_input import (ASSUMPTION_GUIDANCE, passport_first_look, permits_assumptions, prepare_axial_review, prepare_drawing_input,
                            requested_saved_passport)
-from dwg_exchange import cache_dwg, dwg_attachment, dwg_thickness, is_dwg
+from dwg_exchange import cache_dwg, dwg_attachment, dwg_bore_depth, dwg_stock, dwg_thickness, is_dwg
 from step_stock_edit import (cache_step, import_single_body, is_step, read_rectangular_stock,
                              reconstruct_rectangular_stock, resize_stock, step_action, step_attachment,
                              stock_dimension_request)
@@ -2091,14 +2091,21 @@ class App(tk.Tk):
         self.mcp.model_feature_reports={}
         invoke=ApiAgent(dict(self.settings),self.approve,self.log,mcp=self.mcp,emit=self.emit
                         ).build_invoker(self.cancelled,'dwg_rectangle')
+        circles=source.get('circular_contours') or []
+        if circles and source.get('circular_contour_status')!='qualified':
+            raise RuntimeError('Мост не подтвердил круглые контуры внутри прямоугольника DWG.')
         depth=dwg_thickness(task.prompt)
+        bore_intent=dwg_bore_depth(task.prompt) if circles else None
         action='drawing' if task.requests_drawing() else step_action(task.prompt)
         if action in ('drawing','import') and depth is None:
             if self.cancelled.is_set():
                 publish('task_completed',metrics=metrics,interrupted=True)
                 return
-            journal.record('dwg_sheet_parameters',source_document=document,source_sha256=digest,contour=rectangle)
-            self.build_dwg_rectangle_sheet(dimensions,metrics,publish,invoke)
+            journal.record('dwg_sheet_parameters',source_document=document,source_sha256=digest,contour=rectangle,
+                           circular_contours=circles)
+            relative_circles=[{'center_mm':[a-b for a,b in zip(circle['center'],low)],
+                               'diameter_mm':circle['diameter']} for circle in circles]
+            self.build_dwg_rectangle_sheet(dimensions,metrics,publish,invoke,circles=relative_circles)
             return
         while depth is None and not self.cancelled.is_set():
             item_id='dwg-thickness-'+str(uuid.uuid4())
@@ -2110,26 +2117,51 @@ class App(tk.Tk):
             if answer is None:
                 break
             depth=dwg_thickness(answer)
+            if circles and not bore_intent:
+                bore_intent=dwg_bore_depth(answer)
         if depth is None or self.cancelled.is_set():
             publish('task_completed',metrics=metrics,interrupted=True)
             return
-        stock={'min_mm':[*low,0.0],'max_mm':[*high,depth],'size_mm':[*dimensions,depth],
-               'volume_mm3':dimensions[0]*dimensions[1]*depth}
+        while circles and (bore_intent is None or (bore_intent[0]=='blind' and bore_intent[1]>=depth-.001)):
+            if self.cancelled.is_set():
+                publish('task_completed',metrics=metrics,interrupted=True)
+                return
+            item_id='dwg-bore-depth-'+str(uuid.uuid4())
+            publish('message_completed',item_id=item_id,text=f'На виде {len(circles)} круглых контура. '
+                    f'Все отверстия сквозные или глухие? Для глухих задайте общую глубину меньше {depth:g} мм '
+                    'от верхней плоскости.')
+            publish('clarification_requested',item_id=item_id)
+            answer=self.wait_task_answer(task,answers,publish)
+            if answer is None:
+                publish('task_completed',metrics=metrics,interrupted=True)
+                return
+            bore_intent=dwg_bore_depth(answer)
+        if document and not any(self.same_document_revision(item,document) for item in self.mcp.list_documents()):
+            raise RuntimeError('Версия исходного листа изменилась. Снова прочитайте DWG перед построением.')
+        stock=dwg_stock(low,high,depth,circles,bore_intent)
         journal.record('dwg_reconstruction_parameters',source_document=document,source_sha256=digest,contour=rectangle,
-                       thickness_source='user',**stock)
+                       thickness_source='user',axial_geometry_source='user' if circles else None,**stock)
         self.finish_exchange_stock(stock,'DWG',action,metrics,publish,invoke,source_hash=digest)
 
-    def build_dwg_rectangle_sheet(self,dimensions,metrics,publish,invoke):
+    def build_dwg_rectangle_sheet(self,dimensions,metrics,publish,invoke,*,circles=()):
         self.create_construction_document(publish,prototype='empty_2d')
         snapshot=self.mcp.document
         width,height=dimensions
         receipt=invoke('tflex_run',{
             'id':'create_parametric_rectangle_sheet','operation_id':str(uuid.uuid4()),
             'document_id':snapshot['document_id'],'expected_revision':snapshot['revision'],
-            'args':{'page_name':'Контур DWG','width_mm':width,'height_mm':height},
+            'args':{'page_name':'Контур DWG','width_mm':width,'height_mm':height,
+                    **({'circles':circles} if circles else {})},
         })
-        if not receipt.get('rectangle_sheet_evidence'):
+        evidence=receipt.get('rectangle_sheet_evidence') or {}
+        if not evidence.get('verified'):
             raise RuntimeError('Мост не подтвердил контур, переменные и привязки на новом листе.')
+        diameter_dimensions=evidence.get('circular_contours') or []
+        if len(diameter_dimensions)!=len(circles) or any(
+                not item.get('diameter_dimension_id') or
+                not self.same_dimension(item.get('diameter_mm'),item.get('dimension_value_mm'))
+                for item in diameter_dimensions):
+            raise RuntimeError('Мост не подтвердил ассоциативные диаметры на новом листе.')
         document=self.mcp.document
         self.task_drawing_document_id=document['document_id']
         proof=invoke('tflex_inspect_bound_vector_document',{
@@ -2140,8 +2172,16 @@ class App(tk.Tk):
                 or not self.same_dimension(width,contour.get('width'))
                 or not self.same_dimension(height,contour.get('height'))):
             raise RuntimeError('Контур нового листа не совпадает с размерами исходника.')
+        circles_on_sheet=proof.get('circular_contours') or []
+        expected=sorted((*circle['center_mm'],circle['diameter_mm']) for circle in circles)
+        actual=sorted((*circle['center'],circle['diameter']) for circle in circles_on_sheet)
+        if len(expected)!=len(actual) or any(not all(self.same_dimension(a,b) for a,b in zip(x,y))
+                                             for x,y in zip(expected,actual)):
+            raise RuntimeError('Размеры или центры окружностей на новом листе отличаются от исходных.')
+        bore_note=f' Круглых контуров с ассоциативным диаметром — {len(circles)}.' if circles else ''
         publish('message_completed',item_id='dwg-sheet',
-                text=f'Создан редактируемый 2D-лист {width:g} × {height:g} мм с двумя ассоциативными размерами.')
+                text=f'Создан редактируемый 2D-лист {width:g} × {height:g} мм с двумя габаритными размерами.'
+                     +bore_note)
         publish('task_completed',metrics=metrics,interrupted=self.cancelled.is_set(),
                 save_candidate=self.collect_save_candidate(drawing=True))
 

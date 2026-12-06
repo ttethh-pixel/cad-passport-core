@@ -86,7 +86,8 @@ namespace TflexCodexBridge {
 
     static Dictionary<string,object> DwgVectorEvidence(Document document) {
       // TFlexAPI.xml: Document.GetObjects, Document.GetDimensions, Outline.ModelGeometry,
-      // Outline.Page, Layer, Style, LineGeometry.X1/Y1/X2/Y2 and Dimension.Value/ValueText.
+      // Outline.Page, Layer, Style, LineGeometry.X1/Y1/X2/Y2,
+      // CircleGeometry.CenterX/CenterY/Radius and Dimension.Value/ValueText.
       var objects=document.GetObjects().Take(DwgMaxObjects+1).ToArray();
       if(objects.Length>DwgMaxObjects)throw new InvalidDataException("DWG_OBJECT_LIMIT");
       var outlines=objects.OfType<Outline>().Where(outline=>!outline.IsService).ToArray();
@@ -98,29 +99,76 @@ namespace TflexCodexBridge {
       var pageInfo=pages[0];
       var geometry=outlines.Select(o=>new { Outline=o, Geometry=o.ModelGeometry }).ToArray();
       var lines=geometry.Select(item=>item.Geometry).OfType<LineGeometry>().ToArray();
+      var circles=geometry.Where(item=>item.Outline.GeometryType==ObjectGeometryType.Circle&&item.Geometry is CircleGeometry)
+        .Select(item=>new {item.Outline,Circle=(CircleGeometry)item.Geometry}).ToArray();
       var lineCoordinates=lines.Select(l=>new[]{l.X1,l.Y1,l.X2,l.Y2}).ToArray();
-      if(lineCoordinates.SelectMany(line=>line).Any(n=>Double.IsInfinity(n)||Double.IsNaN(n)))
+      var circleCoordinates=circles.Select(item=>new[]{item.Circle.CenterX,item.Circle.CenterY,item.Circle.Radius}).ToArray();
+      if(lineCoordinates.Concat(circleCoordinates).SelectMany(row=>row).Any(n=>Double.IsInfinity(n)||Double.IsNaN(n))||
+         circles.Any(item=>Double.IsInfinity(2*item.Circle.Radius)))
         throw new InvalidDataException("DWG_NON_FINITE_COORDINATES");
+      int unsupported=outlines.Length-lines.Length-circles.Length;
+      var rectangle=unsupported==0?DwgRectangle(lineCoordinates):null;
+      var circleStatus="none";
+      if(circles.Length!=0) {
+        // TFlexAPI.xml: Layer.Hidden/VisibleOnlyOnFragment, Area, Fragment and Picture.
+        bool visibleSolidOutlines=outlines.All(o=>(o.Style==OutlineStyle.Thick||o.Style==OutlineStyle.Thin)&&
+          (o.Layer==null||(!o.Layer.Hidden&&!o.Layer.VisibleOnlyOnFragment)));
+        bool additionalGeometry=objects.Any(o=>o is Area||o is Fragment||o is Picture);
+        circleStatus=additionalGeometry?"additional_geometry":
+          DwgCircleLayoutStatus(rectangle,circleCoordinates,visibleSolidOutlines,unsupported);
+      }
       return D("status","succeeded","coordinate_space","tflex_unscaled_model",
         "page",D("name",pageInfo.Name,"scale",pageInfo.Scale.Value),
         "object_types",objects.GroupBy(obj=>obj.GetType().Name).ToDictionary(group=>group.Key,group=>group.Count()),
         "outlines",geometry.Select(item=>{
           var line=item.Geometry as LineGeometry;
+          var circle=item.Outline.GeometryType==ObjectGeometryType.Circle?item.Geometry as CircleGeometry:null;
           return D("object_id",item.Outline.ObjectId.ToString(),"layer",item.Outline.Layer==null?null:item.Outline.Layer.Name,
             "style",item.Outline.Style.ToString(),"geometry_type",item.Outline.GeometryType.ToString(),
-            "start",line==null?null:new[]{line.X1,line.Y1},"end",line==null?null:new[]{line.X2,line.Y2});
+            "start",line==null?null:new[]{line.X1,line.Y1},"end",line==null?null:new[]{line.X2,line.Y2},
+            "center",circle==null?null:new[]{circle.CenterX,circle.CenterY},
+            "diameter",circle==null?(double?)null:2*circle.Radius);
         }).ToArray(),
-        "unsupported_outline_count",outlines.Length-lines.Length,
+        "unsupported_outline_count",unsupported,
         "dimensions",dimensions.Select(d=>D("native_type",d.GetType().Name,
           "object_id",d.ObjectId.ToString(),"value",d.Value.Value,"value_text",Convert.ToString(d.ValueText))).ToArray(),
-        "rectangular_contour",outlines.Length==lines.Length?DwgRectangle(lineCoordinates):null);
+        "rectangular_contour",circleStatus=="none"||circleStatus=="qualified"?rectangle:null,
+        "circular_contour_status",circleStatus,
+        "circular_contours",circleStatus=="qualified"?circles.Select(item=>D(
+          "object_id",item.Outline.ObjectId.ToString(),"center",new[]{item.Circle.CenterX,item.Circle.CenterY},
+          "diameter",2*item.Circle.Radius,"axial_geometry","undetermined_from_single_view")).ToArray():
+          new Dictionary<string,object>[0]);
+    }
+
+    static string DwgCircleLayoutStatus(Dictionary<string,object> rectangle,double[][] circles,bool solidStyles,int unsupported) {
+      if(unsupported!=0)return "unsupported_outlines";
+      if(rectangle==null)return "rectangle_unconfirmed";
+      if(!solidStyles)return "non_solid_outline_style";
+      var min=(double[])rectangle["min"];
+      var max=(double[])rectangle["max"];
+      for(int i=0;i<circles.Length;i++) {
+        var circle=circles[i];
+        double x=circle[0],y=circle[1],radius=circle[2];
+        if(radius<=DwgTolerance)return "degenerate_circle";
+        double reach=radius+DwgTolerance;
+        if(x-min[0]<=reach||max[0]-x<=reach||y-min[1]<=reach||max[1]-y<=reach)
+          return "circle_not_strictly_interior";
+        for(int j=0;j<i;j++) {
+          var previous=circles[j];
+          double limit=reach+previous[2];
+          double dx=(x-previous[0])/limit,dy=(y-previous[1])/limit;
+          if(dx*dx+dy*dy<=1)return "circles_touch_or_overlap";
+        }
+      }
+      return "qualified";
     }
 
     static Dictionary<string,object> DwgRectangle(double[][] lines) {
       if(lines.Length!=4)return null;
       double left=lines.Min(l=>Math.Min(l[0],l[2])), right=lines.Max(l=>Math.Max(l[0],l[2]));
       double bottom=lines.Min(l=>Math.Min(l[1],l[3])), top=lines.Max(l=>Math.Max(l[1],l[3]));
-      if(right-left<=DwgTolerance||top-bottom<=DwgTolerance)return null;
+      if(right-left<=DwgTolerance||top-bottom<=DwgTolerance||
+         Double.IsInfinity(right-left)||Double.IsInfinity(top-bottom))return null;
       var corners=new[]{new[]{left,bottom},new[]{right,bottom},new[]{right,top},new[]{left,top}};
       var remaining=new HashSet<int>{0,1,2,3};
       foreach(var line in lines) {
@@ -139,9 +187,13 @@ namespace TflexCodexBridge {
 
     Dictionary<string,object> ExportDwgFixture(Dictionary<string,object> args) {
       string path=DwgPath(S(args,"path"));
+      object circleOption;
+      if(args.TryGetValue("include_circles",out circleOption)&&!(circleOption is bool))
+        throw new ArgumentException("DWG_FIXTURE_CIRCLE_OPTION_BOOLEAN_REQUIRED");
+      bool includeCircles=Object.Equals(circleOption,true);
       if(File.Exists(path)||Directory.Exists(path))throw new IOException("DWG_FIXTURE_OUTPUT_EXISTS");
       string staging=Path.Combine(Path.GetDirectoryName(path),Guid.NewGuid().ToString("N")+".dwg");
-      // TFlexAPI.xml: Application.NewDocument(Boolean,Boolean), FreeNode, SegmentOutline,
+      // TFlexAPI.xml: Application.NewDocument(Boolean,Boolean), FreeNode, SegmentOutline, CircleOutline,
       // ExportToACAD.Page/ExportAllPages/NotCreateBlocksForPages/ConvertToLines/AutocadExportFileVersion,
       // ExportToDWG.Export(String) and Document.Close.
       Document scratch=TFlex.Application.NewDocument(false,false);
@@ -156,6 +208,12 @@ namespace TflexCodexBridge {
         };
         for(int index=0;index<vertices.Length;index++)
           new SegmentOutline(scratch,vertices[index],vertices[(index+1)%vertices.Length]){Page=page}.CreateObject();
+        if(includeCircles) {
+          var first=new FreeNode(scratch,20,30){Page=page};
+          var second=new FreeNode(scratch,40,35){Page=page};
+          new CircleOutline(scratch,first,3){Page=page,Style=OutlineStyle.Thick}.CreateObject();
+          new CircleOutline(scratch,second,4){Page=page,Style=OutlineStyle.Thick}.CreateObject();
+        }
         if(scratch.EndChanges().ToString()!="OK")throw new InvalidOperationException("DWG_FIXTURE_EDIT_FAILED");
         var exporter=scratch.ExportToDWG;
         exporter.ExportAllPages=false;
@@ -167,7 +225,10 @@ namespace TflexCodexBridge {
         string version=DwgVersion(staging), sha256=FileSha256(staging);
         File.Move(staging,path);
         return D("status","succeeded","path",path,"dwg_version",version,"sha256",sha256,
-          "expected_width",40,"expected_height",25,"expected_line_count",4);
+          "expected_width",40,"expected_height",25,"expected_line_count",4,
+          "expected_circular_contours",includeCircles?
+            new[]{D("center",new[]{20,30},"diameter",6),D("center",new[]{40,35},"diameter",8)}:
+            new Dictionary<string,object>[0]);
       } finally {
         try { if(!scratch.IsDisposed)scratch.Close(); }
         finally { if(File.Exists(staging))File.Delete(staging); }

@@ -685,18 +685,22 @@ function blindBoreTraces(view,plan){
   for(const bore of plan.modelFeatures?.bores??[]){
     const [stage]=bore.stages??[];
     if(bore.kind!=='blind_at_sampled_end'||bore.stages?.length!==1||
-       stage.void_below!==false||stage.void_above!==true||!close(bore.center_mm[1],sectionY))continue;
+       stage.void_below!==false||stage.void_above!==true)continue;
     const x=center[0]-bore.center_mm[0],radius=stage.diameter_mm/2;
+    const offset=sectionY-bore.center_mm[1];
+    if(Math.abs(offset)>=radius-.001)continue;
+    // A section away from the axis shows a chord, while the plan view carries the true diameter.
+    const halfChord=Math.sqrt(radius*radius-offset*offset);
     const [low,high]=stage.z_mm.map(z=>z-center[2]);
-    const floor=uniqueLine(view,[x,low],2*radius,0);
+    const floor=uniqueLine(view,[x,low],2*halfChord,0);
     const wall=side=>distinct(view.lines,line=>line.axis===1&&line.outlineId&&
-      close(line.mid[0],x+side*radius)&&close(range(line,1)[0],low)&&range(line,1)[1]<=high+0.001);
+      close(line.mid[0],x+side*halfChord)&&close(range(line,1)[0],low)&&range(line,1)[1]<=high+0.001);
     const left=wall(-1),right=wall(1);
     if(!floor?.outlineId||!left||!right)continue;
     const fullWalls=[left,right].filter(line=>close(range(line,1)[1],high));
     if(!fullWalls.length)continue;
     traces.push({view:view.name,kind:'blind_bore_section_trace',diameter_mm:stage.diameter_mm,
-      depth_mm:high-low,interval:[x-radius,x+radius],floor:low,mouth:high,
+      depth_mm:high-low,interval:[x-halfChord,x+halfChord],floor:low,mouth:high,
       full_walls:fullWalls.length,outline_ids:[floor.outlineId,left.outlineId,right.outlineId],full:fullWalls[0]});
   }
   return traces;

@@ -15,7 +15,7 @@ const dwgPath = text('Полный путь к файлу .dwg на диске W
 export const dwgSourceTools = {
   inspect:{
     name:'tflex_inspect_dwg_source',
-    description:'Прочитать геометрию одного листа DWG во временном документе T-FLEX. Возвращает прямые линии, сведения о размерах и прямоугольный контур при его подтверждении четырьмя сторонами.',
+    description:'Прочитать линии, размеры и точные окружности одного листа DWG. Подтверждает прямоугольник и непересекающиеся внутренние окружности. По одному виду глубина и тип отверстия не определяются.',
     properties:{path:dwgPath},
     required:['path'],
     readOnly:true,
@@ -30,7 +30,7 @@ export const dwgSourceTools = {
   testExport:{
     name:'tflex_test_export_dwg_fixture',
     description:'Создать тестовый DWG с четырьмя сторонами прямоугольника 40 × 25. Требует исследовательский режим и новый абсолютный путь.',
-    properties:{path:dwgPath},
+    properties:{path:dwgPath,include_circles:{type:'boolean',description:'Добавить две внутренние окружности разных диаметров.'}},
     required:['path'],
     readOnly:false,
   },
@@ -534,18 +534,25 @@ delete subsequentSheet.inputSchema.properties.expected;
 subsequentSheet.result.subsequent_sheet_evidence='Формат и физические границы созданной страницы, новый нативный фрагмент и сохранность первой рамки.';
 operations.push(subsequentSheet);
 const rectangleSheet=operation('create_parametric_rectangle_sheet','Создать параметрический лист прямоугольника','drawing',
-  'На новом листе построить замкнутый прямоугольник с двумя нативными переменными и привязанными линейными размерами.',
+  'На новом листе построить замкнутый прямоугольник с привязанными линейными размерами и, при необходимости, внутренние окружности с диаметральными размерами.',
   {page_name:{...text('Уникальное имя нового листа.'),maxLength:80},
     width_mm:{type:'number',minimum:0.01,maximum:100000,description:'Ширина прямоугольника, мм.'},
-    height_mm:{type:'number',minimum:0.01,maximum:100000,description:'Высота прямоугольника, мм.'}},
+    height_mm:{type:'number',minimum:0.01,maximum:100000,description:'Высота прямоугольника, мм.'},
+    circles:{type:'array',maxItems:32,description:'Непересекающиеся внутренние окружности без касания между собой или со сторонами.',items:{
+      type:'object',additionalProperties:false,required:['center_mm','diameter_mm'],properties:{
+        center_mm:{type:'array',items:{type:'number',exclusiveMinimum:0},minItems:2,maxItems:2,description:'Центр [X,Y] относительно нижнего левого угла, мм.'},
+        diameter_mm:positive('Диаметр, мм.')
+      }
+    }}},
   ['page_name','width_mm','height_mm'],[{args:{page_name:'Прямоугольник',width_mm:40,height_mm:25}}],
   ['TFlex.Model.Page.#ctor(TFlex.Model.Document,TFlex.Model.PageType)','TFlex.Model.Variable',
-    'TFlex.Model.Model2D.SegmentOutline','TFlex.Model.Model2D.LinearDimension.SetSegment'],
+    'TFlex.Model.Model2D.SegmentOutline','TFlex.Model.Model2D.LinearDimension.SetSegment',
+    'TFlex.Model.Model2D.CircleOutline','TFlex.Model.Model2D.CircularDimension.SetDiametral'],
   ['Требуется активный несохранённый документ 2D, созданный в текущей сессии. Новый лист содержит одну 2D деталь.']);
 rectangleSheet.status='implemented_partially_verified';
 rectangleSheet.result_kind='document';
 delete rectangleSheet.inputSchema.properties.expected;
-rectangleSheet.result.rectangle_sheet_evidence='Подтверждение построения: verified, page_name, closed_outline, variables, edges и dimensions с привязкой linked_edge.';
+rectangleSheet.result.rectangle_sheet_evidence='Подтверждение построения: verified, page_name, closed_outline, variables, edges, dimensions с привязкой linked_edge и circular_contours с центрами, диаметрами и идентификаторами диаметральных размеров.';
 operations.push(rectangleSheet);
 const roughnessAbsolute=operation('add_roughness_absolute','Поставить учебный знак шероховатости','test',
   'Создать на выбранном собственном тестовом листе нативный знак Ra в абсолютных координатах.',

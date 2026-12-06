@@ -3719,7 +3719,7 @@ Direction берётся из fixed plane.Geometry.Direction; угол в гра
 
 ## create_parametric_rectangle_sheet — Создать параметрический лист прямоугольника
 
-На новом листе построить замкнутый прямоугольник с двумя нативными переменными и привязанными линейными размерами.
+На новом листе построить замкнутый прямоугольник с привязанными линейными размерами и, при необходимости, внутренние окружности с диаметральными размерами.
 
 Статус **implemented_partially_verified**. Тип результата **document**.
 
@@ -3730,6 +3730,7 @@ Direction берётся из fixed plane.Geometry.Direction; угол в гра
 | page_name | string | да | Уникальное имя нового листа. |
 | width_mm | number | да | Ширина прямоугольника, мм. |
 | height_mm | number | да | Высота прямоугольника, мм. |
+| circles | array | нет | Непересекающиеся внутренние окружности без касания между собой или со сторонами. |
 
 ### Примеры аргументов
 
@@ -3751,6 +3752,8 @@ Direction берётся из fixed plane.Geometry.Direction; угол в гра
 - TFlex.Model.Variable
 - TFlex.Model.Model2D.SegmentOutline
 - TFlex.Model.Model2D.LinearDimension.SetSegment
+- TFlex.Model.Model2D.CircleOutline
+- TFlex.Model.Model2D.CircularDimension.SetDiametral
 
 ## add_roughness_absolute — Поставить учебный знак шероховатости
 
