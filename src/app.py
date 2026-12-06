@@ -32,7 +32,7 @@ from codex_session import CodexSession
 from runtime_executables import resolve_codex_executable, resolve_node_executable
 from drawing_input import (ASSUMPTION_GUIDANCE, passport_first_look, permits_assumptions, prepare_axial_review, prepare_drawing_input,
                            requested_saved_passport)
-from step_axial import rebuild_axial_stock
+from step_axial import axial_dimension_request, rebuild_axial_stock, resize_axial_stock
 from dwg_exchange import (cache_dwg, dwg_attachment, dwg_bore_assignments, dwg_pending_bores, dwg_stock,
                           dwg_thickness, is_dwg)
 from step_stock_edit import (cache_step, import_single_body, is_step, read_exchange_stock,
@@ -1454,6 +1454,7 @@ class App(tk.Tk):
             geometry_request=not (images or task.replay or task.resume_from) and MODEL_GEOMETRY_REQUEST.fullmatch(task.prompt)
             basis_sheet=axial_basis_request(task.prompt) if not images and not task.replay else None
             stock_resize=stock_dimension_request(task.prompt) if not (images or task.replay or task.resume_from) else None
+            axial_resize=axial_dimension_request(task.prompt) if not (images or task.replay or task.resume_from) else None
             open_dwg=not (images or task.replay or task.resume_from) and re.match(
                 r'\s*(?:сделай|построй|создай|восстанови|оформи)\s+(?:модель|деталь|черт[её]ж)\s+'
                 r'по\s+(?:(?:открытому|текущему|этому)\s+)?DWG\b',task.prompt,re.I)
@@ -1465,7 +1466,7 @@ class App(tk.Tk):
                 r'(?:модель|деталь)(?:\s+(?:из|по)\s+(?:(?:открытому|этому)\s+)?STEP)?[.!]?\s*',
                 task.prompt,re.I)
             use_open_source=(not task.resume_from and not saved_passport and (task.requests_drawing() or (not new_document and task.edits_model())
-                             or depth_review is not None or sheet_repair or projection_axis or passport_request or geometry_request or stock_resize
+                             or depth_review is not None or sheet_repair or projection_axis or passport_request or geometry_request or stock_resize or axial_resize
                              or task.explicit_open_source()
                              or (not images and task.references_open_document())))
             selection_preferred=not (new_document or task.resume_from) and task.prefers_selection()
@@ -1540,7 +1541,7 @@ class App(tk.Tk):
                     source=self.choose_open_source(task,answers,publish)
                 elif sheet_repair or projection_axis:
                     source=self.choose_open_source(task,answers,publish,kind='drawing')
-                elif depth_review is not None or geometry_request or stock_resize:
+                elif depth_review is not None or geometry_request or stock_resize or axial_resize:
                     source=self.choose_open_source(task,answers,publish,kind='model')
                 else:
                     source=self.choose_open_source(task,answers,publish)
@@ -1556,6 +1557,21 @@ class App(tk.Tk):
                                     ).build_invoker(self.cancelled,'open_exchange')
                     self.finish_step_reconstruction(task,source,journal,metrics,publish,invoke)
                     return
+                if axial_resize and source.get('has_model') is True:
+                    self.task_existing_document_id=source['document_id']
+                    self.mcp.task_metrics=metrics
+                    invoke=ApiAgent(dict(self.settings),self.approve,self.log,mcp=self.mcp,emit=self.emit
+                                    ).build_invoker(self.cancelled,'axial_dimension')
+                    evidence=resize_axial_stock(axial_resize,lambda:self.mcp.document,invoke)
+                    if evidence:
+                        publish('parametric_axial_resized',evidence=evidence)
+                        text=f'Втулка перестроена. Новый размер — {axial_resize[1]:g} мм.'
+                        if evidence.get('updated_dimensions'):
+                            text+=' Связанный размер на существующем листе обновлён.'
+                        publish('message_completed',item_id='axial-resize',text=text)
+                        publish('task_completed',metrics=metrics,interrupted=self.cancelled.is_set(),
+                                save_candidate=self.collect_save_candidate())
+                        return
                 if stock_resize and source.get('has_model') is True:
                     self.task_existing_document_id=source['document_id']
                     self.mcp.task_metrics=metrics

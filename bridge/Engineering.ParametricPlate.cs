@@ -83,6 +83,155 @@ namespace TflexCodexBridge {
       return profile;
     }
 
+
+    sealed class AxialSectionChange {
+      public AreaProfile Profile;
+      public Rotation Rotation;
+      public FreeNode[] Nodes;
+      public Variable Parameter;
+      public double Value;
+      public double[] Center;
+      public Projection[] Views;
+      public Dictionary<string,string> Placements,Bindings;
+      public string[] AffectedDimensions;
+      public double DimensionValue;
+      public Dictionary<string,object> Evidence;
+    }
+
+    static bool IsNamedAxialCoordinate(Variable variable,string prefix) {
+      int index;
+      return variable!=null&&variable.IsConstant&&variable.Name.StartsWith(prefix,StringComparison.Ordinal)&&
+        Int32.TryParse(variable.Name.Substring(prefix.Length),out index)&&index>0&&index<=36&&
+        !Double.IsNaN(variable.RealValue)&&!Double.IsInfinity(variable.RealValue);
+    }
+
+    static FreeNode[] NamedAxialNodes(Rotation rotation,out AreaProfile profile) {
+      var document=rotation.Document;
+      profile=Document3D.GetProfiles(document).OfType<AreaProfile>().FirstOrDefault();
+      RequireParametricSketch(rotation.TopLevel&&Document3D.GetOperations(document).Count()==1&&
+        Document3D.GetProfiles(document).Count()==1&&profile!=null&&rotation.DependsOn(profile)&&
+        PocketDepthNear(rotation.Angle.Value,360),"NAMED_AXIAL_ROTATION_REQUIRED");
+      var area=profile.Area;
+      RequireParametricSketch(area!=null&&area.ContourCount==1,"NAMED_AXIAL_PROFILE_REQUIRED");
+      var contour=area.GetContour(0);
+      RequireParametricSketch(contour.SegmentCount>=4&&contour.SegmentCount<=36,"NAMED_AXIAL_PROFILE_REQUIRED");
+      var lines=Enumerable.Range(0,contour.SegmentCount).Select(i=>contour.GetSegment(i) as OutlineContourSegment)
+        .Select(segment=>segment==null?null:segment.Outline as SegmentOutline).ToArray();
+      RequireParametricSketch(lines.All(line=>line!=null),"NAMED_AXIAL_PROFILE_REQUIRED");
+      var nodes=lines.Select(line=>line.StartNode as FreeNode).ToArray();
+      RequireParametricSketch(nodes.All(node=>node!=null&&IsNamedAxialCoordinate(node.X.Variable,"SectionRadius")&&
+        IsNamedAxialCoordinate(node.Y.Variable,"SectionZ"))&&
+        lines.Select((line,i)=>line.EndNode.ObjectId.Equals(nodes[(i+1)%nodes.Length].ObjectId)).All(closed=>closed),
+        "AXIAL_PARAMETER_BINDINGS_MISSING");
+      return nodes;
+    }
+
+    static IEnumerable<Variable> NamedAxialVariables(FreeNode[] nodes) {
+      return nodes.SelectMany(node=>new[]{node.X.Variable,node.Y.Variable})
+        .GroupBy(variable=>variable.ObjectId.ToString()).Select(group=>group.First());
+    }
+
+    static void AddNamedAxialParameters(Rotation rotation,Dictionary<string,object> info) {
+      if(!rotation.TopLevel)return;
+      try {
+        AreaProfile profile;
+        var variables=NamedAxialVariables(NamedAxialNodes(rotation,out profile));
+        info["axial_parameters"]=variables.ToDictionary(variable=>variable.Name,variable=>variable.RealValue);
+      } catch(InvalidOperationException) {
+        // An ordinary rotation has no named STEP parameter contract.
+      }
+    }
+
+    AxialSectionChange PrepareAxialSectionChange(Document document,Dictionary<string,object> args,
+      Dictionary<string,object> row) {
+      var rotation=Resolve(Obj(args,"target_ref")) as Rotation;
+      RequireParametricSketch(rotation!=null,"NAMED_AXIAL_ROTATION_REQUIRED");
+      AreaProfile profile;
+      var nodes=NamedAxialNodes(rotation,out profile);
+      var variables=NamedAxialVariables(nodes).ToArray();
+      var parameter=variables.SingleOrDefault(variable=>variable.Name==S(args,"parameter"));
+      double expected=N(args,"expected_mm"),value=N(args,"value_mm");
+      RequireParametricSketch(parameter!=null&&PocketDepthNear(parameter.RealValue,expected)&&
+        !PocketDepthNear(expected,value),"AXIAL_PARAMETER_SNAPSHOT_MISMATCH");
+      bool radial=parameter.Name.StartsWith("SectionRadius",StringComparison.Ordinal);
+      RequireParametricSketch((!radial||value>.001)&&variables.Where(variable=>variable.Name!=parameter.Name&&
+        variable.Name.StartsWith(radial?"SectionRadius":"SectionZ",StringComparison.Ordinal)).All(variable=>
+        Math.Sign(expected-variable.RealValue)==Math.Sign(value-variable.RealValue)&&
+        Math.Abs(value-variable.RealValue)>.001),"AXIAL_SECTION_EDIT_WOULD_COLLAPSE");
+
+      var measured=MeasureSelected(document,rotation,Ref(rotation,"operation"),"axial_rotation");
+      RequireParametricSketch(Object.Equals(measured["valid"],true)&&N(measured,"body_count")==1,"HEALTHY_AXIAL_BODY_REQUIRED");
+      var lo=(double[])measured["min_mm"];var hi=(double[])measured["max_mm"];
+      var views=Document3D.GetProjections(document).Where(view=>view!=null).ToArray();
+      RequireParametricSketch(views.All(view=>view.Page!=null&&view.Page.PageType==PageType.Normal&&
+        HasOwnProjectionSource(document,view)&&new ProjectionOutlineArray(view).Length>0),"OWN_PROJECTIONS_REQUIRED");
+      var plan=new AxialSectionChange{Profile=profile,Rotation=rotation,Nodes=nodes,Parameter=parameter,Value=value,
+        Center=new[]{(lo[0]+hi[0])/2,(lo[1]+hi[1])/2},Views=views,
+        Placements=views.ToDictionary(view=>view.ObjectId.ToString(),ProjectionLayoutKey),
+        Bindings=ProjectionBindings(document,views),AffectedDimensions=new string[0],
+        Evidence=D("verified",false,"parameter",parameter.Name,"before_mm",expected,"after_mm",value)};
+      plan.Evidence["before"]=VerifyAxialSection(document,plan);
+      if(views.Length>0) {
+        var target=Obj(args,"drawing_nominal");
+        if(target!=null) {
+          var before=Positive(target,"expected_mm");
+          plan.DimensionValue=Positive(target,"value_mm");
+          plan.AffectedDimensions=document.GetDimensions().Where(dimension=>
+            (radial?dimension is CircularDimension:dimension is LinearDimension)&&
+            plan.Bindings.ContainsKey(dimension.ObjectId.ToString())&&PocketDepthNear(dimension.Value.Value,before))
+            .Select(dimension=>dimension.ObjectId.ToString()).ToArray();
+          RequireParametricSketch(plan.AffectedDimensions.Length>0,"AXIAL_DRAWING_NOMINAL_UNCONFIRMED");
+        }
+      }
+      row["axial_section_edit"]=plan.Evidence;
+      return plan;
+    }
+
+    Dictionary<string,object> VerifyAxialSection(Document document,AxialSectionChange plan) {
+      var coordinates=plan.Nodes.Select(node=>new[]{node.X.Variable.RealValue,node.Y.Variable.RealValue}).ToArray();
+      double radius=coordinates.Max(point=>point[0]);
+      double minZ=coordinates.Min(point=>point[1]),maxZ=coordinates.Max(point=>point[1]);
+      // The oriented integral of πr² dz around the orthogonal half-section is its solid volume.
+      double volume=Math.Abs(coordinates.Zip(coordinates.Skip(1).Concat(coordinates.Take(1)),(a,b)=>
+        Math.PI*a[0]*a[0]*(b[1]-a[1])).Sum());
+      var actual=MeasureSelected(document,plan.Rotation,Ref(plan.Rotation,"operation"),"axial_rotation");
+      var actualMin=actual["min_mm"] as double[];var actualMax=actual["max_mm"] as double[];
+      RequireParametricSketch(Object.Equals(actual["valid"],true)&&N(actual,"body_count")==1&&
+        actualMin!=null&&actualMax!=null&&PocketDepthNear(N(actual,"volume_mm3"),volume)&&
+        PocketDepthSame(actualMin,new[]{plan.Center[0]-radius,plan.Center[1]-radius,minZ})&&
+        PocketDepthSame(actualMax,new[]{plan.Center[0]+radius,plan.Center[1]+radius,maxZ}),"AXIAL_EDIT_GEOMETRY_MISMATCH");
+      return D("rotation_id",plan.Rotation.ObjectId.ToString(),"profile_id",plan.Profile.ObjectId.ToString(),
+        "volume_mm3",volume,"bounds_mm",actualMin.Concat(actualMax).ToArray());
+    }
+
+    ModelObject ApplyAxialSectionChange(Document document,AxialSectionChange plan,Dictionary<string,object> row) {
+      plan.Parameter.RealValue=plan.Value;
+      plan.Profile.MarkChanged();
+      RequireParametricSketch(document.ApplyChanges(true).ToString()=="OK","AXIAL_EDIT_REGENERATION_FAILED");
+      plan.Evidence["after"]=VerifyAxialSection(document,plan);
+      if(plan.Views.Length>0) {
+        foreach(var view in plan.Views)view.Regenerate(true);
+        RequireParametricSketch(document.ApplyChanges(true).ToString()=="OK","AXIAL_PROJECTION_REGENERATION_FAILED");
+        var live=Document3D.GetProjections(document).ToDictionary(view=>view.ObjectId.ToString(),view=>view);
+        RequireParametricSketch(live.Count==plan.Views.Length&&plan.Placements.All(pair=>live.ContainsKey(pair.Key)&&
+          ProjectionLayoutKey(live[pair.Key])==pair.Value&&HasOwnProjectionSource(document,live[pair.Key])&&
+          new ProjectionOutlineArray(live[pair.Key]).Length>0),"AXIAL_PROJECTIONS_CHANGED");
+        var bindings=ProjectionBindings(document,live.Values);
+        RequireParametricSketch(bindings.Count==plan.Bindings.Count&&plan.Bindings.All(pair=>
+          bindings.ContainsKey(pair.Key)&&bindings[pair.Key]==pair.Value),"AXIAL_PROJECTION_BINDINGS_CHANGED");
+        var dimensions=document.GetDimensions().Where(dimension=>plan.AffectedDimensions.Contains(dimension.ObjectId.ToString())).ToArray();
+        RequireParametricSketch(dimensions.Length==plan.AffectedDimensions.Length&&
+          dimensions.All(dimension=>PocketDepthNear(dimension.Value.Value,plan.DimensionValue)),"AXIAL_DRAWING_NOMINAL_MISMATCH");
+        foreach(var sheet in live.Values.GroupBy(view=>view.Page.ObjectId))
+          CheckDrawingViewPlacement(document,sheet.First().Page,sheet.ToArray(),row);
+        plan.Evidence["projection_ids"]=live.Keys.ToArray();
+        plan.Evidence["updated_dimensions"]=dimensions.Select(dimension=>D("id",dimension.ObjectId.ToString(),
+          "value_mm",dimension.Value.Value)).ToArray();
+      }
+      plan.Evidence["verified"]=true;
+      return plan.Rotation;
+    }
+
     sealed class ParametricPlate {
       public Variable Width, Center;
       public AreaProfile Profile;

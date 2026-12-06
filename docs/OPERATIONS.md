@@ -2413,6 +2413,55 @@ Direction берётся из fixed plane.Geometry.Direction; угол в гра
 - TFlex.Model.Document.ApplyChanges(Boolean)
 - TFlex.Model.Model3D.Projection.Regenerate(Boolean)
 
+## resize_axial_section — Изменить параметр осевого профиля
+
+Изменить одну именованную координату родного профиля вращения и обновить привязанные размеры на листе.
+
+Статус **implemented_partially_verified**. Тип результата **solid**.
+
+### Параметры
+
+| Параметр | Тип / варианты | Обязателен в объекте | Значение |
+|---|---|---|---|
+| target_ref | object | да | Свежая ссылка на итоговое вращение. |
+| parameter | string | да | Имя связанной переменной профиля. |
+| expected_mm | number | да | Текущее значение переменной, мм. |
+| value_mm | number | да | Новое значение переменной, мм. Для радиуса передаётся половина диаметра. |
+| drawing_nominal | object | нет | Проверка существующего ассоциативного номинала. Для радиуса укажите полный диаметр до и после правки. |
+| drawing_nominal.expected_mm | number | да | Текущий номинал на листе. |
+| drawing_nominal.value_mm | number | да | Новый номинал на листе. |
+| expected | object | нет | Независимые ожидаемые метрики и абсолютные допуски. Объём/число solid-тел/size относятся к модели; length/area/min/max/origin — к явно измеренному результату. Пустой объект не подтверждает размеры. |
+
+### Примеры аргументов
+
+```json
+{
+  "target_ref": {
+    "document_id": "fixture",
+    "revision": 11,
+    "kind": "operation",
+    "id": 10
+  },
+  "parameter": "SectionRadius4",
+  "expected_mm": 32,
+  "value_mm": 34,
+  "drawing_nominal": {
+    "expected_mm": 64,
+    "value_mm": 68
+  }
+}
+```
+
+### Ограничения и ошибки
+
+- Только восстановленный ортогональный профиль с координатами SectionRadius и SectionZ. Изменение не должно менять порядок координат.
+
+### Источники API
+
+- TFlex.Model.Variable.RealValue
+- TFlex.Model.Document.ApplyChanges(Boolean)
+- TFlex.Model.Model3D.Projection.Regenerate(Boolean)
+
 ## create_block — Создать блок или куб
 
 Создать точный прямоугольный параллелепипед. Для куба задать одинаковые размеры X, Y и Z.

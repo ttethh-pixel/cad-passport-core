@@ -400,6 +400,7 @@ async function connect(pid){
     connection.parametricBlockRecovery=result.parametric_block_recovery===true;
     connection.stockBoreDatums=result.stock_bore_datums===true;
     connection.namedAxialProfile=result.named_axial_profile===true;
+    connection.resizeAxialSection=result.resize_axial_section===true;
     connection.testEditLinearBoreArrayCandidate=result.test_edit_linear_bore_array_candidate===true;
     connection.drillSideBlindBoreCandidate=result.drill_side_blind_bore_candidate===true;
     connection.selectedFaceBore=result.selected_face_bore===true;
@@ -925,6 +926,8 @@ async function run(args,{verifiedSectionChamfer=false}={}){
     throw Error('BRIDGE_UPDATE_REQUIRED: stock bore datum bindings');
   if(args.id==='create_polygon_profile'&&values.bind_section_coordinates&&!connection?.namedAxialProfile)
     throw Error('BRIDGE_UPDATE_REQUIRED: named axial profile coordinates');
+  if(args.id==='resize_axial_section'&&!connection?.resizeAxialSection)
+    throw Error('BRIDGE_UPDATE_REQUIRED: named axial profile edits');
   if(['create_parametric_plate_profile','test_edit_parametric_plate_width'].includes(args.id)&&(process.env.TFLEX_RESEARCH_MODE!=='1'||!connection?.parametricPlateCandidate))
     throw Error('PARAMETRIC_PLATE_REQUIRES_RESEARCH_MODE_AND_UPDATED_BRIDGE');
   if(args.id==='test_edit_linear_bore_array'&&!connection?.testEditLinearBoreArrayCandidate)

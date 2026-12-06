@@ -321,6 +321,20 @@ export const operations = [
     ['target_ref','axis','expected_mm','value_mm'],[{args:{target_ref:sheetExample('operation',10),axis:'X',expected_mm:50,value_mm:60}}],
     ['TFlex.Model.Variable.RealValue','TFlex.Model.Document.ApplyChanges(Boolean)','TFlex.Model.Model3D.Projection.Regenerate(Boolean)'],
     ['Поддерживается один нативный прямоугольный блок или последовательность его вычитаний непересекающихся цилиндров по Z. X и Y доступны для простых отверстий. Z требует нативной связи резцов с StockThickness. При уменьшении толщины глухое отверстие должно оставаться глухим. Виды должны ссылаться на модель того же документа.']),
+  operation('resize_axial_section','Изменить параметр осевого профиля','feature',
+    'Изменить одну именованную координату родного профиля вращения и обновить привязанные размеры на листе.',
+    {target_ref:typedObjectReference('operation','Свежая ссылка на итоговое вращение.'),
+      parameter:{type:'string',pattern:'^Section(?:Radius|Z)[1-9][0-9]?$',description:'Имя связанной переменной профиля.'},
+      expected_mm:{type:'number',description:'Текущее значение переменной, мм.'},
+      value_mm:{type:'number',description:'Новое значение переменной, мм. Для радиуса передаётся половина диаметра.'},
+      drawing_nominal:{type:'object',additionalProperties:false,required:['expected_mm','value_mm'],
+        description:'Проверка существующего ассоциативного номинала. Для радиуса укажите полный диаметр до и после правки.',
+        properties:{expected_mm:positive('Текущий номинал на листе.'),value_mm:positive('Новый номинал на листе.')}}},
+    ['target_ref','parameter','expected_mm','value_mm'],
+    [{args:{target_ref:sheetExample('operation',10),parameter:'SectionRadius4',expected_mm:32,value_mm:34,
+      drawing_nominal:{expected_mm:64,value_mm:68}}}],
+    ['TFlex.Model.Variable.RealValue','TFlex.Model.Document.ApplyChanges(Boolean)','TFlex.Model.Model3D.Projection.Regenerate(Boolean)'],
+    ['Только восстановленный ортогональный профиль с координатами SectionRadius и SectionZ. Изменение не должно менять порядок координат.']),
   operation('create_block','Создать блок или куб','primitive','Создать точный прямоугольный параллелепипед. Для куба задать одинаковые размеры X, Y и Z.',{name,x_mm:positive('Полный размер по X, мм.'),y_mm:positive('Полный размер по Y, мм.'),z_mm:positive('Полный размер по Z, мм.'),center_mm:vector},['x_mm','y_mm','z_mm'],[{args:{x_mm:5,y_mm:5,z_mm:5,center_mm:[0,0,0],name:'Куб 5 мм'}}],['TFlex.Model.Model3D.Block','TFlex.Model.Model3D.Block.XSize','TFlex.Model.Model3D.Block.YSize','TFlex.Model.Model3D.Block.ZSize'],['Положение центра и поведение Symmetry необходимо подтвердить живыми измерениями на целевой версии.']),
   operation('create_cylinder','Создать цилиндр','primitive','Создать точный цилиндр с заданным диаметром, полной высотой, центром и осью.',{name,diameter_mm:positive('Диаметр, мм.'),height_mm:positive('Полная высота, мм.'),center_mm:vector,axis},['diameter_mm','height_mm'],[{args:{diameter_mm:2,height_mm:7,center_mm:[0,0,0],axis:'Z'}}],['TFlex.Model.Model3D.Cylinder','TFlex.Model.Model3D.Cylinder.Diameter','TFlex.Model.Model3D.Cylinder.Height','TFlex.Model.Model3D.TransformationGroup.AddMoveTransf','TFlex.Model.Model3D.TransformationGroup.AddRotateTransf']),
   operation('fillet_edges','Скруглить выбранные рёбра','feature','Построить физические скругления выбранных рёбер одного итогового тела.',{name,edge_refs:{type:'array',minItems:1,maxItems:100,items:reference},radius_mm:positive('Радиус, мм.')},['edge_refs','radius_mm'],[],['TFlex.Model.Model3D.EdgeBlending','TFlex.Model.Model3D.EdgeBlending.ConstantBlendAttribute'],['Ссылки рёбер получать через tflex_list_edges. Весь набор должен принадлежать одной актуальной TopLevel-операции. Большой радиус может быть недопустим.']),
@@ -858,6 +872,14 @@ for(const definition of operations.filter(o=>['create_parametric_block','resize_
   definition.result.parametric_block_evidence='Нативные переменные, измеренные размеры и состояние связанных видов до и после операции.';
   definition.outputSchema.properties.parametric_block_evidence=parametricBlockEvidenceSchema;
 }
+
+const axialEdit=operations.find(o=>o.id==='resize_axial_section');
+axialEdit.status='implemented_partially_verified';
+axialEdit.result.axial_section_edit='Та же родная операция, профиль и проверенные номиналы на привязанных видах до и после правки.';
+axialEdit.outputSchema.properties.axial_section_edit={type:'object',additionalProperties:true,
+  properties:{verified:{type:'boolean'},parameter:{type:'string'},before_mm:{type:'number'},after_mm:{type:'number'},
+    projection_ids:{type:'array',items:{type:'string'}},
+    updated_dimensions:{type:'array',items:{type:'object',properties:{id:{type:'string'},value_mm:{type:'number'}}}}}};
 
 const operationGroups=[...new Set(operations.map(row=>row.group))].sort();
 const operationStatuses=[...new Set(operations.map(row=>row.status))].sort();

@@ -1,5 +1,6 @@
 """Recognize and rebuild coaxial through-bored STEP solids from measured faces."""
 import math
+import re
 from uuid import uuid4
 
 
@@ -156,3 +157,105 @@ def rebuild_axial_stock(stock, document, invoke):
             math.dist(proof['center_xy_mm'],stock['center_xy_mm']) > TOLERANCE):
         raise RuntimeError('Сечение нового тела отличается от обмера втулки STEP.')
     return measured
+
+_AXIAL_DIMENSIONS = {
+    'наружный диаметр втулки':'outer_diameter',
+    'диаметр фланца':'outer_diameter',
+    'диаметр ступицы':'hub_diameter',
+    'диаметр канала':'bore_diameter',
+    'диаметр расточки':'recess_diameter',
+    'глубину расточки':'recess_depth',
+    'высоту втулки':'height',
+}
+
+
+def axial_dimension_request(prompt):
+    match = re.fullmatch(r'\s*(?:измени|поменяй|увеличь|уменьши|сделай)\s+('+
+        '|'.join(_AXIAL_DIMENSIONS)+r')\s+(?:до\s+)?(\d+(?:[,.]\d+)?)\s*(?:мм)?[.!]?\s*',prompt,re.I)
+    if match:
+        value = float(match[2].replace(',','.'))
+        if math.isfinite(value) and value>0:
+            return _AXIAL_DIMENSIONS[match[1].lower()],value
+
+
+def axial_edit_parameters(stock, variables, role, nominal):
+    slabs = stock['slabs_mm']
+    radial = role.endswith('diameter')
+    if radial:
+        inner = {slab[2] for slab in slabs}
+        outer = {slab[3] for slab in slabs}
+        if role in ('recess_diameter','hub_diameter') and len(inner if role=='recess_diameter' else outer)!=2:
+            raise RuntimeError('Выберите конкретную ступень втулки по текущему диаметру.')
+        previous = {'outer_diameter':max(outer),'hub_diameter':min(outer),
+                    'bore_diameter':min(inner),'recess_diameter':max(inner)}[role]
+        if previous in inner and previous in outer:
+            raise RuntimeError('Этот радиус общий для внутренней и наружной ступеней втулки.')
+        value = nominal/2
+        old_nominal = 2*previous
+    else:
+        top = slabs[-1][1]
+        if role=='height':
+            previous = top
+            value = slabs[0][0]+nominal
+            old_nominal = top-slabs[0][0]
+        else:
+            trailing = slabs[-1][2]
+            previous = top
+            for low,_,radius,_ in reversed(slabs):
+                if radius!=trailing:
+                    break
+                previous=low
+            if previous<=slabs[0][0] or trailing<=min(row[2] for row in slabs):
+                raise RuntimeError('Верхняя ступень расточки не подтверждена.')
+            ends = [slab for slab in slabs if abs(slab[1]-previous)<=TOLERANCE]
+            starts = [slab for slab in slabs if abs(slab[0]-previous)<=TOLERANCE]
+            if len(ends)!=1 or len(starts)!=1 or abs(ends[0][3]-starts[0][3])>TOLERANCE:
+                raise RuntimeError('Граница расточки совпадает с наружной ступенью и связана с ней.')
+            value = top-nominal
+            old_nominal = top-previous
+    prefix = 'SectionRadius' if radial else 'SectionZ'
+    candidates = [(name,coordinate) for name,coordinate in variables.items()
+                  if name.startswith(prefix) and abs(coordinate-previous)<=TOLERANCE]
+    if len(candidates)!=1:
+        raise RuntimeError('Мост не подтвердил именованный параметр этого размера.')
+    parameter,coordinate = candidates[0]
+    arguments = {'parameter':parameter,'expected_mm':coordinate,'value_mm':value,
+                 'drawing_nominal':{'expected_mm':old_nominal,'value_mm':nominal}}
+    checked_slabs = [
+        tuple(value if column in ((2,3) if radial else (0,1)) and abs(v-previous)<=TOLERANCE else v
+              for column,v in enumerate(slab)) for slab in slabs]
+    return arguments,checked_slabs
+
+
+def resize_axial_stock(request, document, invoke):
+    role,nominal = request
+    state = invoke('tflex_get_context',{})
+    pinned = document()
+    rows = state.get('operations') or []
+    if state.get('document')!=pinned:
+        raise RuntimeError('Исходный документ изменился перед правкой.')
+    if len(rows)!=1 or not rows[0].get('axial_parameters'):
+        return None
+    reference = rows[0]['ref']
+
+    def read(reference):
+        measured = invoke('tflex_measure',{'target_ref':reference})['measurement']
+        faces = invoke('tflex_list_faces',{'target_ref':reference,'include_bore_evidence':True})['faces']
+        if measured.get('valid') is True and measured.get('body_count')==1:
+            return read_axial_stock(faces,measured,reference,invoke)
+
+    stock = read(reference)
+    if not stock or document()!=pinned:
+        raise RuntimeError('Осевое сечение или ревизия исходной втулки не подтверждены.')
+    arguments,expected = axial_edit_parameters(stock,rows[0]['axial_parameters'],role,nominal)
+    receipt = invoke('tflex_run',{'id':'resize_axial_section','operation_id':str(uuid4()),
+        'document_id':pinned['document_id'],'expected_revision':pinned['revision'],
+        'args':{**arguments,'target_ref':reference}})
+    evidence = receipt.get('axial_section_edit')
+    if not evidence or evidence.get('verified') is not True:
+        raise RuntimeError('Мост не подтвердил правку осевого профиля.')
+    after = read(receipt['created_ref'])
+    if (not after or len(after['slabs_mm'])!=len(expected) or
+            any(math.dist(a,b)>TOLERANCE for a,b in zip(expected,after['slabs_mm']))):
+        raise RuntimeError('Модель перестроена, но осевое сечение не совпало с ожидаемым.')
+    return evidence
