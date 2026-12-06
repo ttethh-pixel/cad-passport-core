@@ -1,5 +1,7 @@
 """Recover an orthogonal prism from the two native STEP cap wireframes."""
 import math
+import re
+from uuid import uuid4
 
 from dwg_axial import closed_line_loops, dwg_orthogonal_stock, _same_edges
 from step_axial import TOLERANCE
@@ -71,3 +73,47 @@ def read_orthogonal_step(faces, measured, reference, invoke):
             'source_origin_mm':[*origin,z0],
             'source_cap_edge_indices':[[edge['object_id'] for edge in layer] for layer in layers],
             'source_cap_levels_mm':[z0,z1]}
+
+
+
+_EDIT_LABELS={
+    'габарит ступенчатой детали по x':'extent_x',
+    'габарит ступенчатой детали по y':'extent_y',
+    'положение уступа по x':'ledge_x',
+    'положение уступа по y':'ledge_y',
+    'ширину выемки':'notch_width',
+    'глубину выемки':'notch_depth',
+    'толщину ступенчатой детали':'thickness',
+}
+
+
+def orthogonal_dimension_request(prompt):
+    match=re.fullmatch(r'\s*(?:измени|поменяй|увеличь|уменьши|сделай)\s+('+
+        '|'.join(_EDIT_LABELS)+r')\s+(?:до\s+)?(\d+(?:[,.]\d+)?)\s*(?:мм)?[.!]?\s*',prompt,re.I)
+    if match:
+        value=float(match[2].replace(',','.'))
+        if math.isfinite(value) and value>0:
+            return _EDIT_LABELS[match[1].lower()],value
+
+
+def resize_orthogonal_profile(request,document,invoke):
+    role,value=request
+    context=invoke('tflex_get_context',{})
+    current=document()
+    operations=context.get('operations') or []
+    if (context.get('document')!=current or len(operations)!=1 or
+            not operations[0].get('orthogonal_parameters') or operations[0].get('top_level') is not True):
+        return None
+    receipt=invoke('tflex_run',{'id':'resize_orthogonal_profile','document_id':current['document_id'],
+        'expected_revision':current['revision'],'operation_id':str(uuid4()),
+        'args':{'target_ref':operations[0]['ref'],'parameter':role,'value_mm':value}})
+    evidence=receipt.get('orthogonal_profile_edit') or {}
+    if evidence.get('verified') is not True:
+        raise RuntimeError('Мост не подтвердил перестроение. Сверьте текущую ревизию в журнале.')
+    actual=invoke('tflex_measure',{'target_ref':receipt['created_ref']})['measurement']
+    expected=evidence['after']
+    if (actual.get('valid') is not True or actual.get('body_count')!=1 or
+            math.dist(actual['size_mm'],expected['size_mm'])>TOLERANCE or not math.isclose(
+                actual.get('volume_mm3') or 0,expected['volume_mm3'],rel_tol=1e-6)):
+        raise RuntimeError('Правка выполнена, но повторный обмер T-FLEX не подтвердил новые размеры.')
+    return evidence

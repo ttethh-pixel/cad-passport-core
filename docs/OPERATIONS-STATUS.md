@@ -2,7 +2,7 @@
 
 Этот файл сформирован из [mcp/catalog.mjs](../mcp/catalog.mjs) командой `node scripts/render-operation-catalog.mjs`.
 
-В каталоге **87 операций** для `tflex_run`, включая управление документами, аннотации и экспериментальные действия. У каждой операции свои условия доступа. Ограничения, допустимые аргументы и диагностические отказы приведены в [подробном справочнике](OPERATIONS.md).
+В каталоге **88 операций** для `tflex_run`, включая управление документами, аннотации и экспериментальные действия. У каждой операции свои условия доступа. Ограничения, допустимые аргументы и диагностические отказы приведены в [подробном справочнике](OPERATIONS.md).
 
 Статус разработки указан в таблице. Испытанные режимы с именной приёмкой на текущей сборке возвращаются в `acceptance.verified_modes`. Для `experimental_unverified` требуется явно включённый исследовательский режим.
 
@@ -49,6 +49,7 @@
 | test_resize_fillet | Изменить учебное скругление | solid | experimental_unverified |
 | create_parametric_block | Восстановить параметрическую прямоугольную заготовку | solid | implemented_unverified |
 | resize_parametric_block | Изменить именованный размер заготовки | solid | implemented_unverified |
+| resize_orthogonal_profile | Изменить параметр ступенчатого профиля | profile | implemented_unverified |
 | resize_capsule_stock | Изменить параметр профиля с полукруглыми торцами | solid | implemented_unverified |
 | circular_array | Размножить цилиндр по окружности | solid | implemented_partially_verified |
 | resize_circular_bore_array | Изменить число отверстий на делительной окружности | solid | implemented_partially_verified |

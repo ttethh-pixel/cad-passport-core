@@ -401,6 +401,7 @@ async function connect(pid){
     connection.stockBoreDatums=result.stock_bore_datums===true;
     connection.namedAxialProfile=result.named_axial_profile===true;
     connection.namedOrthogonalProfile=result.named_orthogonal_profile===true;
+    connection.resizeOrthogonalProfile=result.resize_orthogonal_profile===true;
     connection.resizeAxialSection=result.resize_axial_section===true;
     connection.resizeCapsuleStock=result.resize_capsule_stock===true;
     connection.circularPattern=result.circular_pattern===true;
@@ -933,6 +934,8 @@ async function run(args,{verifiedSectionChamfer=false}={}){
     throw new Error('Обновите мост T-FLEX для восстановления именованных координат эскиза.');
   if(args.id==='create_polygon_profile'&&values.bind_section_coordinates&&!connection?.namedAxialProfile)
     throw Error('BRIDGE_UPDATE_REQUIRED: named axial profile coordinates');
+  if(args.id==='resize_orthogonal_profile'&&!connection?.resizeOrthogonalProfile)
+    throw new Error('Обновите мост T-FLEX для редактирования ступенчатого профиля.');
   if(args.id==='resize_capsule_stock'&&!connection?.resizeCapsuleStock)
     throw new Error('Обновите мост T-FLEX для редактирования профиля с полукруглыми торцами.');
   if(args.id==='resize_axial_section'&&!connection?.resizeAxialSection)

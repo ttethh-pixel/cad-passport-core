@@ -41,6 +41,7 @@ from dwg_exchange import (cache_dwg, dwg_attachment, dwg_bore_assignments, dwg_b
 from step_stock_edit import (build_stock_bores, cache_step, import_single_body, is_step, read_exchange_stock,
                              reconstruct_rectangular_stock, resize_stock, step_action, step_attachment,
                              stock_dimension_request)
+from step_orthogonal import orthogonal_dimension_request, resize_orthogonal_profile
 from passport_recipe import (PASSPORT_GUIDANCE, build_passport_stepwise, construction_passport_blockers,
                              continue_reviewed_axial_base, run_passport_recipe,
                              save_checked_passport_update, save_confirmed_plate_clarification)
@@ -1457,6 +1458,7 @@ class App(tk.Tk):
             geometry_request=not (images or task.replay or task.resume_from) and MODEL_GEOMETRY_REQUEST.fullmatch(task.prompt)
             basis_sheet=axial_basis_request(task.prompt) if not images and not task.replay else None
             stock_resize=stock_dimension_request(task.prompt) if not (images or task.replay or task.resume_from) else None
+            orthogonal_resize=orthogonal_dimension_request(task.prompt) if not (images or task.replay or task.resume_from) else None
             capsule_resize=capsule_dimension_request(task.prompt) if not (images or task.replay or task.resume_from) else None
             axial_resize=axial_dimension_request(task.prompt) if not (images or task.replay or task.resume_from) else None
             circular_resize=circular_bore_request(task.prompt) if not (images or task.replay or task.resume_from) else None
@@ -1471,7 +1473,7 @@ class App(tk.Tk):
                 r'(?:модель|деталь)(?:\s+(?:из|по)\s+(?:(?:открытому|этому)\s+)?STEP)?[.!]?\s*',
                 task.prompt,re.I)
             use_open_source=(not task.resume_from and not saved_passport and (task.requests_drawing() or (not new_document and task.edits_model())
-                             or depth_review is not None or sheet_repair or projection_axis or passport_request or geometry_request or stock_resize or axial_resize or circular_resize or capsule_resize
+                             or depth_review is not None or sheet_repair or projection_axis or passport_request or geometry_request or stock_resize or axial_resize or circular_resize or capsule_resize or orthogonal_resize
                              or task.explicit_open_source()
                              or (not images and task.references_open_document())))
             selection_preferred=not (new_document or task.resume_from) and task.prefers_selection()
@@ -1546,7 +1548,7 @@ class App(tk.Tk):
                     source=self.choose_open_source(task,answers,publish)
                 elif sheet_repair or projection_axis:
                     source=self.choose_open_source(task,answers,publish,kind='drawing')
-                elif depth_review is not None or geometry_request or stock_resize or axial_resize or circular_resize or capsule_resize:
+                elif depth_review is not None or geometry_request or stock_resize or axial_resize or circular_resize or capsule_resize or orthogonal_resize:
                     source=self.choose_open_source(task,answers,publish,kind='model')
                 else:
                     source=self.choose_open_source(task,answers,publish)
@@ -1575,6 +1577,21 @@ class App(tk.Tk):
                         if evidence.get('drawing'):
                             text+=' На том же листе обновлены выноска и угловой размер.'
                         publish('message_completed',item_id='circular-bore-edit',text=text)
+                        publish('task_completed',metrics=metrics,interrupted=self.cancelled.is_set(),
+                                save_candidate=self.collect_save_candidate())
+                        return
+                if orthogonal_resize and source.get('has_model') is True:
+                    self.task_existing_document_id=source['document_id']
+                    self.mcp.task_metrics=metrics
+                    invoke=ApiAgent(dict(self.settings),self.approve,self.log,mcp=self.mcp,emit=self.emit
+                                    ).build_invoker(self.cancelled,'orthogonal_dimension')
+                    evidence=resize_orthogonal_profile(orthogonal_resize,lambda:self.mcp.document,invoke)
+                    if evidence:
+                        publish('orthogonal_profile_resized',evidence=evidence)
+                        text=f'Новый размер — {orthogonal_resize[1]:g} мм. Ступенчатый профиль перестроен.'
+                        if evidence['after']['dimensions']:
+                            text+=' Ассоциативные размеры проверены на том же листе.'
+                        publish('message_completed',item_id='orthogonal-resize',text=text)
                         publish('task_completed',metrics=metrics,interrupted=self.cancelled.is_set(),
                                 save_candidate=self.collect_save_candidate())
                         return

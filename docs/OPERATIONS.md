@@ -2413,6 +2413,46 @@ Direction берётся из fixed plane.Geometry.Direction; угол в гра
 - TFlex.Model.Document.ApplyChanges(Boolean)
 - TFlex.Model.Model3D.Projection.Regenerate(Boolean)
 
+## resize_orthogonal_profile — Изменить параметр ступенчатого профиля
+
+Изменить габарит, координату уступа, ширину или глубину одной выемки либо толщину родного выдавливания. Перестроить текущий связанный чертёж.
+
+Статус **implemented_unverified**. Тип результата **profile**.
+
+### Параметры
+
+| Параметр | Тип / варианты | Обязателен в объекте | Значение |
+|---|---|---|---|
+| target_ref | object | да | Свежая ссылка на одно выдавливание ортогонального профиля с ContourX и ContourY. |
+| parameter | extent_x, extent_y, ledge_x, ledge_y, notch_width, notch_depth, thickness | да | Габарит по X/Y, координата единственного уступа по X/Y, ширина или глубина одной выемки, толщина выдавливания. |
+| value_mm | number | да | Новое абсолютное значение, мм. |
+| expected | object | нет | Независимые ожидаемые метрики и абсолютные допуски. Объём/число solid-тел/size относятся к модели; length/area/min/max/origin — к явно измеренному результату. Пустой объект не подтверждает размеры. |
+
+### Примеры аргументов
+
+```json
+{
+  "target_ref": {
+    "document_id": "fixture",
+    "revision": 11,
+    "kind": "operation",
+    "id": 10
+  },
+  "parameter": "notch_width",
+  "value_mm": 28
+}
+```
+
+### Ограничения и ошибки
+
+- Один исходный профиль, одно выдавливание, виды того же документа. Выемка остаётся на своём месте по центру. Порядок координат нельзя нарушать.
+
+### Источники API
+
+- TFlex.Model.Variable.RealValue
+- TFlex.Model.Model3D.ThickenExtrusion.ForwardLength
+- TFlex.Model.Model3D.Projection.Regenerate(Boolean)
+
 ## resize_capsule_stock — Изменить параметр профиля с полукруглыми торцами
 
 Изменить радиус обоих полукругов, расстояние между их центрами или толщину собственного выдавливания. Перестроить связанный лист.

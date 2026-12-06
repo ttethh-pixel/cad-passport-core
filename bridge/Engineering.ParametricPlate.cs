@@ -307,6 +307,192 @@ namespace TflexCodexBridge {
         WorkSurface=new StandardWorkplane(document,StandardWorkplane.StandardType.Top)};
     }
 
+    sealed class OrthogonalProfileEdit {
+      public AreaProfile Profile;
+      public ThickenExtrusion Extrusion;
+      public Variable[][] VertexCoordinates;
+      public Dictionary<Variable,double> Changes;
+      public double Depth;
+      public Projection[] Views;
+      public Dictionary<string,string> Layout,Bindings;
+      public Dictionary<string,object> Evidence;
+      public double? RequiredDrawingNominal;
+    }
+
+    static double[][] OrthogonalPoints(OrthogonalProfileEdit plan) {
+      return plan.VertexCoordinates.Select(pair=>pair.Select(variable=>variable.RealValue).ToArray()).ToArray();
+    }
+
+    static Variable[][] ReadOrthogonalCoordinates(Document document,ThickenExtrusion extrusion,out AreaProfile profile) {
+      var profiles=Document3D.GetProfiles(document).Where(item=>item!=null).ToArray();
+      profile=profiles.Length==1?profiles[0] as AreaProfile:null;
+      RequireParametricSketch(extrusion!=null&&extrusion.TopLevel&&Document3D.GetOperations(document).Count()==1&&
+        profile!=null&&extrusion.DependsOn(profile),"ORTHOGONAL_EXTRUSION_REQUIRED");
+      var area=profile.Area;
+      RequireParametricSketch(area!=null&&area.ContourCount==1,"ORTHOGONAL_CONTOUR_REQUIRED");
+      var contour=area.GetContour(0);
+      RequireParametricSketch(contour.SegmentCount>=6&&contour.SegmentCount<=32,"ORTHOGONAL_CONTOUR_REQUIRED");
+      var segments=Enumerable.Range(0,contour.SegmentCount).Select(index=>contour.GetSegment(index) as OutlineContourSegment)
+        .Select(segment=>segment==null?null:segment.Outline as SegmentOutline).ToArray();
+      RequireParametricSketch(segments.All(segment=>segment!=null),"ORTHOGONAL_SEGMENTS_REQUIRED");
+      var vertices=segments.Select(segment=>segment.StartNode as FreeNode).ToArray();
+      RequireParametricSketch(vertices.All(vertex=>vertex!=null)&&segments.Select((edge,index)=>
+        edge.EndNode!=null&&edge.EndNode.ObjectId.Equals(vertices[(index+1)%vertices.Length].ObjectId)).All(matches=>matches),
+        "ORTHOGONAL_CONTOUR_OPEN");
+      return vertices.Select(vertex=>new[]{vertex.X.Variable,vertex.Y.Variable}).Select(pair=>
+        pair.Select((local,axis)=>{
+          string prefix="LocalContour"+"XY"[axis];
+          RequireParametricSketch(local!=null&&local.Name.StartsWith(prefix,StringComparison.Ordinal),
+            "ORTHOGONAL_COORDINATE_BINDING_MISSING");
+          var variable=document.FindVariable(local.Name.Substring(5));
+          RequireParametricSketch(variable!=null&&variable.IsConstant&&NormalizedStockExpression(local)=="-"+variable.Name,
+            "ORTHOGONAL_COORDINATE_BINDING_MISSING");
+          return variable;
+        }).ToArray()).ToArray();
+    }
+
+    static void AddNamedOrthogonalParameters(ThickenExtrusion extrusion,Dictionary<string,object> info) {
+      if(!extrusion.TopLevel||extrusion.Document.FindVariable("ContourX1")==null)return;
+      try {
+        AreaProfile profile;
+        var coordinates=ReadOrthogonalCoordinates(extrusion.Document,extrusion,out profile);
+        info["orthogonal_parameters"]=coordinates.SelectMany(pair=>pair).GroupBy(variable=>variable.Name)
+          .ToDictionary(group=>group.Key,group=>group.First().RealValue);
+      } catch(InvalidOperationException) {
+        // Ordinary extrusions have no named orthogonal parameter contract.
+      }
+    }
+
+    OrthogonalProfileEdit PrepareOrthogonalProfileEdit(Document document,Dictionary<string,object> args,Dictionary<string,object> row) {
+      var extrusion=Resolve(Obj(args,"target_ref")) as ThickenExtrusion;
+      AreaProfile profile;
+      var bindings=ReadOrthogonalCoordinates(document,extrusion,out profile);
+      var views=Document3D.GetProjections(document).Where(view=>view!=null).ToArray();
+      RequireParametricSketch(views.All(view=>view.Page!=null&&view.Page.PageType==PageType.Normal&&
+        HasOwnProjectionSource(document,view)&&new ProjectionOutlineArray(view).Length>0),"ORTHOGONAL_OWN_PROJECTIONS_REQUIRED");
+      double oldDepth=extrusion.ForwardLength.Value;
+      double value=Positive(args,"value_mm");
+      string role=S(args,"parameter");
+      RequireParametricSketch(value>=.002&&value<=100000,"ORTHOGONAL_EDIT_VALUE_OUT_OF_RANGE");
+      var plan=new OrthogonalProfileEdit{Profile=profile,Extrusion=extrusion,VertexCoordinates=bindings,
+        Changes=new Dictionary<Variable,double>(),Views=views,Depth=oldDepth,
+        Layout=views.ToDictionary(view=>view.ObjectId.ToString(),ProjectionLayoutKey),Bindings=ProjectionBindings(document,views),
+        Evidence=D("verified",false,"parameter",role,"after_mm",value)};
+      double previous=ConfigureOrthogonalEdit(plan,role,value);
+      RequireParametricSketch(!PocketDepthNear(previous,value),"ORTHOGONAL_VALUE_UNCHANGED");
+      plan.Evidence["before_mm"]=previous;
+      plan.Evidence["before"]=VerifyOrthogonalEdit(document,plan,false);
+      var dimensions=document.GetDimensions().Where(dimension=>dimension is LinearDimension&&
+        plan.Bindings.ContainsKey(dimension.ObjectId.ToString())).ToArray();
+      if(views.Length>0&&(role=="extent_x"||role=="extent_y"||role=="thickness"||
+          dimensions.Any(dimension=>PocketDepthNear(dimension.Value.Value,previous))))
+        plan.RequiredDrawingNominal=value;
+      row["orthogonal_profile_edit"]=plan.Evidence;
+      return plan;
+    }
+
+    static double ConfigureOrthogonalEdit(OrthogonalProfileEdit plan,string role,double value) {
+      var stations=Enumerable.Range(0,2).Select(axis=>plan.VertexCoordinates.Select(pair=>pair[axis])
+        .GroupBy(variable=>variable.ObjectId).Select(group=>group.First()).OrderBy(variable=>variable.RealValue).ToArray()).ToArray();
+      double previous;
+      if(role=="thickness") {
+        RequireParametricSketch(plan.Extrusion.ForwardLength.Variable==null,"ORTHOGONAL_THICKNESS_FORMULA_PRESENT");
+        previous=plan.Depth;plan.Depth=value;
+        return previous;
+      }
+      if(role=="extent_x"||role=="extent_y"||role=="ledge_x"||role=="ledge_y") {
+        int axis=role.EndsWith("_x",StringComparison.Ordinal)?0:1;
+        bool ledge=role.StartsWith("ledge_",StringComparison.Ordinal);
+        RequireParametricSketch(!ledge||stations[axis].Length==3,"ORTHOGONAL_LEDGE_AMBIGUOUS");
+        var variable=ledge?stations[axis][1]:stations[axis].Last();
+        previous=variable.RealValue;
+        plan.Changes.Add(variable,value);
+      } else {
+        RequireParametricSketch((role=="notch_width"||role=="notch_depth")&&plan.VertexCoordinates.Length==8,
+          "ORTHOGONAL_SINGLE_NOTCH_REQUIRED");
+        var points=OrthogonalPoints(plan);
+        double orientation=Math.Sign(Enumerable.Range(0,points.Length).Sum(index=>
+          points[index][0]*points[(index+1)%points.Length][1]-points[(index+1)%points.Length][0]*points[index][1]));
+        var inner=Enumerable.Range(0,points.Length).Where(index=>{
+          var a=points[(index+points.Length-1)%points.Length];var b=points[index];var c=points[(index+1)%points.Length];
+          return orientation*((b[0]-a[0])*(c[1]-b[1])-(b[1]-a[1])*(c[0]-b[0]))<0;
+        }).ToArray();
+        RequireParametricSketch(inner.Length==2&&((inner[0]+1)%points.Length==inner[1]||
+          (inner[1]+1)%points.Length==inner[0]),"ORTHOGONAL_SINGLE_NOTCH_REQUIRED");
+        var first=points[inner[0]];var second=points[inner[1]];
+        int width=PocketDepthNear(first[1],second[1])?0:1, depth=1-width;
+        var floor=plan.VertexCoordinates[inner[0]][depth];
+        double start=stations[depth][0].RealValue,end=stations[depth].Last().RealValue;
+        var lips=inner.Select(index=>{
+          int before=(index+points.Length-1)%points.Length, after=(index+1)%points.Length;
+          return points[inner[0]==before||inner[1]==before?after:before][depth];
+        }).ToArray();
+        RequireParametricSketch(PocketDepthNear(lips[0],lips[1])&&
+          (PocketDepthNear(lips[0],start)||PocketDepthNear(lips[0],end)),"ORTHOGONAL_NOTCH_OPENING_AMBIGUOUS");
+        if(role=="notch_width") {
+          previous=Math.Abs(first[width]-second[width]);
+          double midpoint=(first[width]+second[width])/2;
+          foreach(int index in inner)
+            plan.Changes.Add(plan.VertexCoordinates[index][width],midpoint+Math.Sign(points[index][width]-midpoint)*value/2);
+        } else {
+          previous=Math.Abs(lips[0]-floor.RealValue);
+          plan.Changes.Add(floor,lips[0]+Math.Sign(floor.RealValue-lips[0])*value);
+        }
+      }
+      foreach(var axis in stations) {
+        var changed=axis.Select(variable=>plan.Changes.ContainsKey(variable)?plan.Changes[variable]:variable.RealValue).ToArray();
+        RequireParametricSketch(PocketDepthNear(changed[0],0)&&changed.Zip(changed.Skip(1),(a,b)=>b-a>.001).All(valid=>valid),
+          "ORTHOGONAL_EDIT_WOULD_COLLAPSE_PROFILE");
+      }
+      return previous;
+    }
+
+    Dictionary<string,object> VerifyOrthogonalEdit(Document document,OrthogonalProfileEdit plan,bool after) {
+      var points=OrthogonalPoints(plan);
+      double depth=after?plan.Depth:plan.Extrusion.ForwardLength.Value;
+      var high=new[]{points.Max(point=>point[0]),points.Max(point=>point[1]),depth};
+      double area=Math.Abs(Enumerable.Range(0,points.Length).Sum(index=>
+        points[index][0]*points[(index+1)%points.Length][1]-points[(index+1)%points.Length][0]*points[index][1]))/2;
+      var measured=MeasureSelected(document,plan.Extrusion,Ref(plan.Extrusion,"operation"),"orthogonal_extrusion");
+      RequireParametricSketch(Object.Equals(measured["valid"],true)&&N(measured,"body_count")==1&&
+        PocketDepthSame(measured["min_mm"] as double[],new[]{0.0,0.0,0.0})&&PocketDepthSame(measured["max_mm"] as double[],high)&&
+        Math.Abs(N(measured,"volume_mm3")-area*depth)<=Math.Max(.001,area*depth*1e-6),"ORTHOGONAL_GEOMETRY_MISMATCH");
+      var live=Document3D.GetProjections(document).ToDictionary(view=>view.ObjectId.ToString(),view=>view);
+      RequireParametricSketch(live.Count==plan.Views.Length&&plan.Layout.All(pair=>live.ContainsKey(pair.Key)&&
+        ProjectionLayoutKey(live[pair.Key])==pair.Value&&HasOwnProjectionSource(document,live[pair.Key])&&
+        new ProjectionOutlineArray(live[pair.Key]).Length>0),"ORTHOGONAL_PROJECTIONS_CHANGED");
+      var bindings=ProjectionBindings(document,live.Values);
+      RequireParametricSketch(bindings.Count==plan.Bindings.Count&&plan.Bindings.All(pair=>
+        bindings.ContainsKey(pair.Key)&&bindings[pair.Key]==pair.Value),"ORTHOGONAL_PROJECTION_BINDINGS_CHANGED");
+      var dimensions=document.GetDimensions().OfType<LinearDimension>().Where(dimension=>
+        bindings.ContainsKey(dimension.ObjectId.ToString())).ToArray();
+      if(live.Count>0)
+        RequireParametricSketch(high.All(value=>dimensions.Any(dimension=>PocketDepthNear(dimension.Value.Value,value)))&&
+          (!after||!plan.RequiredDrawingNominal.HasValue||dimensions.Any(dimension=>
+            PocketDepthNear(dimension.Value.Value,plan.RequiredDrawingNominal.Value))),"ORTHOGONAL_DRAWING_NOMINAL_MISMATCH");
+      return D("profile_id",plan.Profile.ObjectId.ToString(),"extrusion_id",plan.Extrusion.ObjectId.ToString(),
+        "size_mm",high,"volume_mm3",area*depth,"projection_ids",live.Keys.ToArray(),
+        "dimensions",dimensions.Select(dimension=>D("id",dimension.ObjectId.ToString(),"value_mm",dimension.Value.Value)).ToArray());
+    }
+
+    ModelObject ApplyOrthogonalEdit(Document document,OrthogonalProfileEdit plan,Dictionary<string,object> row) {
+      if(plan.Changes.Count==0) {
+        plan.Extrusion.ForwardLength=plan.Depth;
+        plan.Extrusion.MarkChanged();
+      } else {
+        foreach(var coordinate in plan.Changes)coordinate.Key.RealValue=coordinate.Value;
+        plan.Profile.MarkChanged();
+      }
+      RequireParametricSketch(document.ApplyChanges(true).ToString()=="OK","ORTHOGONAL_EDIT_REGENERATION_FAILED");
+      foreach(var view in plan.Views)view.Regenerate(true);
+      if(plan.Views.Length>0)
+        RequireParametricSketch(document.ApplyChanges(true).ToString()=="OK","ORTHOGONAL_DRAWING_REGENERATION_FAILED");
+      plan.Evidence["after"]=VerifyOrthogonalEdit(document,plan,true);
+      foreach(var sheet in plan.Views.GroupBy(view=>view.Page.ObjectId))
+        CheckDrawingViewPlacement(document,sheet.First().Page,sheet.ToArray(),row);
+      return plan.Extrusion;
+    }
+
     // The STEP recognizer supplies an axis-aligned half-section on Front.
     AreaProfile BuildNamedAxialProfile(Document document,string name,Workplane plane,
       List<TFlex.Drawing.Point> points,double[] translation) {
