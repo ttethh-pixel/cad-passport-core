@@ -88,6 +88,13 @@ function operation(id,title,group,purpose,properties,required,examples,members,l
     examples,sources:sources(members),limitations};
 }
 export const operations = [
+  {...operation('regenerate_document','Восстановить геометрию созданной заготовки','document',
+    'Полностью перестроить собственный нативный блок при подтверждённой ошибке 13803, без обновления проекций и внешних связей.',
+    {mode:{type:'string',enum:['full'],description:'Полное перестроение геометрии. Другой режим не поддерживается.'},target_ref:{...operationReference,description:'Свежая ссылка на единственный нативный блок в собственном документе.'}},['mode','target_ref'],
+    [{args:{mode:'full',target_ref:{document_id:'fixture',revision:5,kind:'operation',id:7}}}],
+    ['TFlex.Model.Document.Regenerate(TFlex.Model.RegenerateOptions)'],
+    ['Только заготовка из одного параметрического блока без чертежа, созданная текущим сеансом.']),
+    result_kind:'document'},
   {...operation('test_regenerate_plate_for_bore_move','Подготовить открытую плиту к переносу отверстия','test',
     'Полностью перестроить текущую 3D-плиту после подтверждённого углубления кармана. Проверяет геометрию и нативные связи резцов до и после. Не сохраняет и не открывает файл.',
     {target_ref:{...operationReference,description:'Свежая ссылка на итоговое вычитание текущей плиты.'}},['target_ref'],

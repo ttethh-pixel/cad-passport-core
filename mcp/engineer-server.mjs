@@ -397,6 +397,7 @@ async function connect(pid){
     connection.stepExchangeCandidate=result.step_exchange_candidate===true;
     connection.parametricPlateCandidate=result.parametric_plate_candidate===true;
     connection.parametricBlock=result.parametric_block===true;
+    connection.parametricBlockRecovery=result.parametric_block_recovery===true;
     connection.testEditLinearBoreArrayCandidate=result.test_edit_linear_bore_array_candidate===true;
     connection.drillSideBlindBoreCandidate=result.drill_side_blind_bore_candidate===true;
     connection.selectedFaceBore=result.selected_face_bore===true;
@@ -914,6 +915,8 @@ async function run(args,{verifiedSectionChamfer=false}={}){
     throw Error('BRIDGE_UPDATE_REQUIRED: associative sheet development');
   if(args.id==='import_step'&&!connection?.stepExchangeCandidate)
     throw Error('BRIDGE_UPDATE_REQUIRED: STEP import');
+  if(args.id==='regenerate_document'&&!connection?.parametricBlockRecovery)
+    throw Error('PARAMETRIC_BLOCK_RECOVERY_REQUIRES_UPDATED_BRIDGE');
   if(['create_parametric_block','resize_parametric_block'].includes(args.id)&&!connection?.parametricBlock)
     throw Error('BRIDGE_UPDATE_REQUIRED: native named block dimensions');
   if(['create_parametric_plate_profile','test_edit_parametric_plate_width'].includes(args.id)&&(process.env.TFLEX_RESEARCH_MODE!=='1'||!connection?.parametricPlateCandidate))

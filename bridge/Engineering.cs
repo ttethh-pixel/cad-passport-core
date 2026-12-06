@@ -170,7 +170,7 @@ namespace TflexCodexBridge {
         if(S(a,"secret")!=Secret||S(a,"instance_id")!=Instance)throw new InvalidOperationException("INSTANCE_MISMATCH");
         if(owner!=null&&owner!=S(a,"session_id"))throw new InvalidOperationException("SESSION_BUSY");
         owner=S(a,"session_id");if(String.IsNullOrEmpty(owner))throw new ArgumentException("session_id required");
-        return D("status","succeeded","instance_id",Instance,"session_id",owner,"pid",Process.GetCurrentProcess().Id,"documents",ListDocs(),"versions",VersionInfo(),"selection_context",true,"document_save_copy",true,"selected_face_bore",true,"drawing_end_diameter_candidate",true,"drawing_view_position",true,"drawing_annotations_version",56,"test_resize_through_bore_candidate",true,"test_resize_plate_bore_candidate",true,"test_resize_pocket_depth_candidate",true,"tower_slot_candidate",true,"test_move_plate_bore_candidate",true,"plate_cut_refresh_candidate",true,"plate_bore_datums_candidate",true,"test_edit_linear_bore_array_candidate",true,"drill_side_blind_bore_candidate",true,"parametric_plate_candidate",true,"parametric_block",true,"step_exchange_candidate",true,"sheet_metal_candidate",true,"sheet_development",true,"drawing_area_geometry_candidate",true,"flange_dimension_layout_diagnostic",true,"technical_annotations_inspection_candidate",true,"roughness_absolute_candidate",true,"subsequent_drawing_sheet_candidate",true);
+        return D("status","succeeded","instance_id",Instance,"session_id",owner,"pid",Process.GetCurrentProcess().Id,"documents",ListDocs(),"versions",VersionInfo(),"selection_context",true,"document_save_copy",true,"selected_face_bore",true,"drawing_end_diameter_candidate",true,"drawing_view_position",true,"drawing_annotations_version",56,"test_resize_through_bore_candidate",true,"test_resize_plate_bore_candidate",true,"test_resize_pocket_depth_candidate",true,"tower_slot_candidate",true,"test_move_plate_bore_candidate",true,"plate_cut_refresh_candidate",true,"plate_bore_datums_candidate",true,"test_edit_linear_bore_array_candidate",true,"drill_side_blind_bore_candidate",true,"parametric_plate_candidate",true,"parametric_block",true,"parametric_block_recovery",true,"step_exchange_candidate",true,"sheet_metal_candidate",true,"sheet_development",true,"drawing_area_geometry_candidate",true,"flange_dimension_layout_diagnostic",true,"technical_annotations_inspection_candidate",true,"roughness_absolute_candidate",true,"subsequent_drawing_sheet_candidate",true);
       }
       Auth(a);
       if(rollbackTransaction!=null)throw new InvalidOperationException("NATIVE_TRANSACTION_REENTRANT_CALL");
@@ -1573,6 +1573,22 @@ namespace TflexCodexBridge {
           string p=S(args,"path");if(String.IsNullOrEmpty(p)&&String.IsNullOrEmpty(d.FileName))throw new ArgumentException("A path is required for an unsaved document");bool ok=String.IsNullOrEmpty(p)?d.Save():d.SaveAs(p);if(!ok)throw new IOException("Save returned false");committed=true;RememberOwnedSave(d);}
         else if(operation=="regenerate_document"||operation=="test_regenerate_plate_for_bore_move") {
           // Installed TFlexAPI.xml: Regenerate3D (33199), Regenerate(RegenerateOptions) (33147).
+          if(operation=="regenerate_document"){
+            string recoveryOwner;
+            if(!ownedDocuments.TryGetValue(d,out recoveryOwner)||recoveryOwner!=owner)
+              throw new InvalidOperationException("REGENERATION_REQUIRES_OWNED_DOCUMENT");
+            RequireParametricBlock(S(args,"mode")=="full" && !Document3D.GetProfiles(d).Any() &&
+              !Document3D.GetProjections(d).Any(),"RECOVERY_REQUIRES_UNANNOTATED_BLOCK");
+            var block=Resolve(Obj(args,"target_ref")) as Block;
+            var operations=Document3D.GetOperations(d).Where(item=>item!=null).ToArray();
+            RequireParametricBlock(block!=null && block.TopLevel && operations.Length==1 &&
+              operations[0].ObjectId.Equals(block.ObjectId),"RECOVERY_REQUIRES_SOLE_NATIVE_BLOCK");
+            ReadStockVariables(d,block);
+            var cached=ReadParametricBlockGeometry(d,block);
+            var diagnostics=cached["geometry_diagnostics"] as object[];
+            RequireParametricBlock(diagnostics!=null && diagnostics.OfType<Dictionary<string,object>>()
+              .Any(item=>N(item,"state")==13803),"RECOVERY_REQUIRES_MISSING_GEOMETRY");
+          }
           var refresh=operation=="test_regenerate_plate_for_bore_move"?PrepareVerifiedPlateRefresh(d,targetBefore):null;
           string mode=refresh==null?GeometrySafety.RegenerationMode(args):"full";
           if(refresh!=null)row["plate_refresh_before"]=VerifyRefreshedPlate(refresh,row);

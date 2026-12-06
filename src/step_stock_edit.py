@@ -6,6 +6,8 @@ from pathlib import Path
 import re
 from uuid import uuid4
 
+from recovery import cad_reports_missing_geometry
+
 _NUMBER = r'[+-]?\d+(?:[.,]\d+)?'
 _REQUEST = re.compile(
     r'\s*(?:(?:импортируй|открой)\s+STEP(?:\s+из)?\s+[«"](?P<path>[^»"\r\n]+)[»"]\s+и\s+'
@@ -215,14 +217,39 @@ def reconstruct_rectangular_stock(stock, document, invoke, *, source_type="STEP"
             or operations[0].get('top_level') is not True
             or operations[0]['ref']['id']!=(result.get('created_ref') or {}).get('id')):
         raise RuntimeError('T-FLEX не подтвердил самостоятельную родную операцию в дереве.')
-    proof = invoke('tflex_verify_model_features',{
-        'document_id':snapshot['document_id'],'expected_revision':document()['revision'],
-        'required_features':[{'feature_id':'stock','source':'Прямоугольная заготовка по исходному '+source_type+'.'}],
-        'features':[{'feature_id':'stock','checks':[
-            {'kind':'bounds','expected':{'min_mm':low,'max_mm':high}},*_plane_checks(low,high)
-        ]}],
-    })
-    measured = invoke('tflex_measure',{'target_ref':operations[0]['ref']})['measurement']
+    def verify():
+        current = invoke('tflex_get_context',{})
+        reference = current['operations'][0]['ref']
+        if (current['document']!=document() or reference['document_id']!=snapshot['document_id']
+                or reference['id']!=operations[0]['ref']['id']):
+            raise RuntimeError('Перед проверкой изменилась привязка к построенной заготовке.')
+        proof = invoke('tflex_verify_model_features',{
+            'document_id':snapshot['document_id'],'expected_revision':document()['revision'],
+            'required_features':[{'feature_id':'stock','source':'Прямоугольная заготовка по исходному '+source_type+'.'}],
+            'features':[{'feature_id':'stock','checks':[
+                {'kind':'bounds','expected':{'min_mm':low,'max_mm':high}},*_plane_checks(low,high)
+            ]}],
+        })
+        return proof,invoke('tflex_measure',{'target_ref':reference})['measurement']
+
+    reference = operations[0]['ref']
+    try:
+        proof,measured = verify()
+    except RuntimeError as error:
+        if 'CAD_GEOMETRY_UNAVAILABLE' not in str(error) and 'Incorrect data' not in str(error):
+            raise
+        measured = invoke('tflex_measure',{'target_ref':reference})['measurement']
+        if not cad_reports_missing_geometry(measured):
+            raise error
+        proof = {}
+    if cad_reports_missing_geometry(measured):
+        current = document()
+        if (current['document_id']!=snapshot['document_id'] or current['revision']!=reference['revision']):
+            raise RuntimeError('Перед восстановлением изменилась ревизия построенной заготовки.')
+        invoke('tflex_run',{'id':'regenerate_document','document_id':current['document_id'],
+            'expected_revision':current['revision'],'operation_id':str(uuid4()),
+            'args':{'mode':'full','target_ref':reference}})
+        proof,measured = verify()
     if (proof.get('all_checks_passed') is not True or measured.get('body_count')!=1
             or measured.get('valid') is not True
             or not math.isclose(measured.get('volume_mm3') or 0,stock['volume_mm3'],rel_tol=1e-6,abs_tol=1e-6)):
