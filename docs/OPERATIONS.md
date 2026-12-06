@@ -2413,6 +2413,51 @@ Direction берётся из fixed plane.Geometry.Direction; угол в гра
 - TFlex.Model.Document.ApplyChanges(Boolean)
 - TFlex.Model.Model3D.Projection.Regenerate(Boolean)
 
+## circular_array — Размножить цилиндр по окружности
+
+Создать нативный круговой массив вертикальных цилиндров с исходным экземпляром и шагом 360°/число.
+
+Статус **implemented_partially_verified**. Тип результата **solid**.
+
+### Параметры
+
+| Параметр | Тип / варианты | Обязателен в объекте | Значение |
+|---|---|---|---|
+| target_ref | object | да | Свежая ссылка на вертикальный цилиндр-резец. |
+| axis_origin_mm | array | да | Мировая точка на вертикальной оси массива, мм. |
+| count | integer | да | Полное количество тел с учётом исходного цилиндра. |
+| expected | object | нет | Независимые ожидаемые метрики и абсолютные допуски. Объём/число solid-тел/size относятся к модели; length/area/min/max/origin — к явно измеренному результату. Пустой объект не подтверждает размеры. |
+
+### Примеры аргументов
+
+```json
+{
+  "target_ref": {
+    "document_id": "fixture",
+    "revision": 11,
+    "kind": "operation",
+    "id": 10
+  },
+  "axis_origin_mm": [
+    0,
+    0,
+    0
+  ],
+  "count": 4
+}
+```
+
+### Ограничения и ошибки
+
+- Только непересекающиеся вертикальные цилиндры. Результат — один родной массив для булевой операции. Сверьте количество, координаты и диаметры экземпляров.
+
+### Источники API
+
+- TFlex.Model.Model3D.CircularArrayOperation
+- TFlex.Model.Model3D.CircularArrayOperation.RotateStep
+- TFlex.Model.Model3D.CircularArrayOperation.RotateAngle
+- TFlex.Model.Variable
+
 ## resize_axial_section — Изменить параметр осевого профиля
 
 Изменить одну именованную координату родного профиля вращения и обновить привязанные размеры на листе.

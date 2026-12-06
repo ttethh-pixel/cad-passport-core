@@ -170,7 +170,7 @@ namespace TflexCodexBridge {
         if(S(a,"secret")!=Secret||S(a,"instance_id")!=Instance)throw new InvalidOperationException("INSTANCE_MISMATCH");
         if(owner!=null&&owner!=S(a,"session_id"))throw new InvalidOperationException("SESSION_BUSY");
         owner=S(a,"session_id");if(String.IsNullOrEmpty(owner))throw new ArgumentException("session_id required");
-        return D("status","succeeded","instance_id",Instance,"session_id",owner,"pid",Process.GetCurrentProcess().Id,"documents",ListDocs(),"versions",VersionInfo(),"selection_context",true,"document_save_copy",true,"selected_face_bore",true,"drawing_end_diameter_candidate",true,"drawing_view_position",true,"drawing_annotations_version",56,"test_resize_through_bore_candidate",true,"test_resize_plate_bore_candidate",true,"test_resize_pocket_depth_candidate",true,"tower_slot_candidate",true,"test_move_plate_bore_candidate",true,"plate_cut_refresh_candidate",true,"plate_bore_datums_candidate",true,"test_edit_linear_bore_array_candidate",true,"drill_side_blind_bore_candidate",true,"parametric_plate_candidate",true,"parametric_block",true,"parametric_block_recovery",true,"stock_bore_datums",true,"named_axial_profile",true,"resize_axial_section",true,"step_exchange_candidate",true,"sheet_metal_candidate",true,"sheet_development",true,"drawing_area_geometry_candidate",true,"flange_dimension_layout_diagnostic",true,"technical_annotations_inspection_candidate",true,"roughness_absolute_candidate",true,"subsequent_drawing_sheet_candidate",true);
+        return D("status","succeeded","instance_id",Instance,"session_id",owner,"pid",Process.GetCurrentProcess().Id,"documents",ListDocs(),"versions",VersionInfo(),"selection_context",true,"document_save_copy",true,"selected_face_bore",true,"drawing_end_diameter_candidate",true,"drawing_view_position",true,"drawing_annotations_version",56,"test_resize_through_bore_candidate",true,"test_resize_plate_bore_candidate",true,"test_resize_pocket_depth_candidate",true,"tower_slot_candidate",true,"test_move_plate_bore_candidate",true,"plate_cut_refresh_candidate",true,"plate_bore_datums_candidate",true,"test_edit_linear_bore_array_candidate",true,"drill_side_blind_bore_candidate",true,"parametric_plate_candidate",true,"parametric_block",true,"parametric_block_recovery",true,"stock_bore_datums",true,"named_axial_profile",true,"resize_axial_section",true,"circular_pattern",true,"step_exchange_candidate",true,"sheet_metal_candidate",true,"sheet_development",true,"drawing_area_geometry_candidate",true,"flange_dimension_layout_diagnostic",true,"technical_annotations_inspection_candidate",true,"roughness_absolute_candidate",true,"subsequent_drawing_sheet_candidate",true);
       }
       Auth(a);
       if(rollbackTransaction!=null)throw new InvalidOperationException("NATIVE_TRANSACTION_REENTRANT_CALL");
@@ -530,7 +530,7 @@ namespace TflexCodexBridge {
         case "create_block":case "create_parametric_block":case "resize_parametric_block":case "resize_axial_section":case "import_step":case "create_sheet_metal_stock":case "bend_sheet_metal":case "create_cylinder":case "test_resize_cylinder":case "test_resize_fillet":case "test_resize_through_bore":case "test_edit_threaded_bore_depth":case "test_resize_pocket_depth":case "test_resize_tower_slot":case "test_move_plate_bore":case "test_edit_linear_bore_array":case "test_edit_parametric_plate_width":case "test_move_pattern_cutter":case "create_cone":case "extrude":case "boolean":case "hole":case "drill_side_blind_bore":
         case "fillet_edges":case "chamfer_edges":case "create_spiral":
         case "create_sphere":case "create_torus":case "revolve_profile":case "sweep_profile":case "loft_profiles":case "create_helical_sweep":
-        case "shell_body":case "cut_by_plane":case "taper_face":case "linear_array":case "mirror_operation":return "solid";
+        case "shell_body":case "cut_by_plane":case "taper_face":case "linear_array":case "circular_array":case "mirror_operation":return "solid";
         case "create_polygon_profile":case "create_rectangle_profile":case "create_parametric_plate_profile":case "create_circle_profile":return "profile";
         case "create_polyline_path":return "curve";
         case "create_lcs_plane":return "plane";
@@ -2710,7 +2710,7 @@ namespace TflexCodexBridge {
         .Select(outline=>new {
           Outline=outline,
           View=projections.Single(view=>view.SourcePage!=null&&view.SourcePage.ObjectId.Equals(outline.Page.ObjectId)),
-          Supports=outlines.Where(support=>outline.DependsOn(support)).ToArray()
+          Supports=PitchConstructionSupports(outline.Construction,outlines)
         }).Where(line=>line.Supports.Length==3).ToArray();
       var placementNodes=includeContours?document.GetObjects().OfType<TFlex.Model.Model2D.FreeNode>().ToArray():new TFlex.Model.Model2D.FreeNode[0];
       var dimensions=new List<object>();
@@ -2728,6 +2728,12 @@ namespace TflexCodexBridge {
         var bounds=candidate.ContainsKey("bounds_mm")?(double[])candidate["bounds_mm"]:null;
         var linear=dimension as TFlex.Model.Model2D.LinearDimension;
         var attachedOutlines=outlines.Where(outline=>dimension.DependsOn(outline)).ToArray();
+        if(dimension is TFlex.Model.Model2D.CircularDimension) {
+          var circle=dimension.Parents.Select(parent=>parent.Object)
+            .OfType<TFlex.Model.Model2D.CircleConstruction>().FirstOrDefault();
+          var explicitSupports=PitchConstructionSupports(circle,outlines);
+          if(explicitSupports.Length==3)attachedOutlines=explicitSupports;
+        }
         var supports=attachedOutlines.Select(outline=>outline.ObjectId.ToString()).ToArray();
         dimensions.Add(D("object_id",dimension.ObjectId.ToString(),"native_type",dimension.GetType().Name,"page",page==null?null:page.Name,
           "linear_prefix",linear==null?null:linear.PrefixSymbol.ToString(),
@@ -3625,6 +3631,20 @@ namespace TflexCodexBridge {
         "declared_count",expected,"holes_on_circle",centers.Count);
       return row;
     }
+    static ProjectionOutline[] PitchConstructionSupports(TFlex.Model.Model2D.Construction construction,
+      ProjectionOutline[] outlines) {
+      var circle=construction as TFlex.Model.Model2D.CircleConstruction;
+      if(circle==null)return new ProjectionOutline[0];
+      // DependsOn can drop projection edges from its transitive result after another annotation
+      // regenerates. The three ObjectNodes retain the actual construction links.
+      var parents=circle.Parents.Select(parent=>parent.Object).OfType<TFlex.Model.Model2D.ObjectNode>()
+        .Select(node=>node.ParentObject as ProjectionOutline).ToArray();
+      if(parents.Length!=3||parents.Any(parent=>parent==null)||parents.Select(parent=>parent.ObjectId).Distinct().Count()!=3||
+        parents.Any(parent=>!outlines.Any(outline=>outline.ObjectId.Equals(parent.ObjectId))))
+        return new ProjectionOutline[0];
+      return parents;
+    }
+
     static bool IsPitchCenterline(TFlex.Model.Model2D.ConstructionOutline outline) {
       return outline!=null&&outline.Style==TFlex.Model.Model2D.OutlineStyle.Dashed&&
         outline.PatternName==PitchCenterlinePattern&&outline.Geometry is TFlex.Model.Model2D.CircleGeometry;
@@ -3778,6 +3798,7 @@ namespace TflexCodexBridge {
         if(height.HasValue)cylinder.Height=height.Value;
         return cylinder;
       }
+      if(id=="circular_array")return BuildCircularArray(d,a,S(a,"name","Круговой массив резцов"));
       if(id=="linear_array") {
         var source=SolidSourceForFamily4(a);string arrayAxis=S(a,"axis");double step=Positive(a,"step_mm"),rawCount=N(a,"count",0);
         if(!new[]{"X","Y","Z"}.Contains(arrayAxis)||rawCount<2||rawCount>128||rawCount!=Math.Floor(rawCount)||!a.ContainsKey("include_source")||!(a["include_source"] is bool))throw new ArgumentException("Explicit axis, count2..128, positive step and boolean include_source required");

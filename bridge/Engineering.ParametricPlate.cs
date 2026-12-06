@@ -84,6 +84,37 @@ namespace TflexCodexBridge {
     }
 
 
+    CircularArrayOperation BuildCircularArray(Document document,Dictionary<string,object> args,string name) {
+      var source=SolidSourceForFamily4(args) as Cylinder;
+      var axis=Vec(args,"axis_origin_mm");
+      int count=Convert.ToInt32(N(args,"count"));
+      RequireParametricSketch(source!=null&&count>=3&&count<=16&&count==N(args,"count"),
+        "CIRCULAR_ARRAY_REQUIRES_CYLINDER_AND_COUNT");
+      var center=Box(source);
+      double startZ=axis[2],diameter=source.Diameter.Value;
+      double x=(center[0]+center[3])/2-axis[0],y=(center[1]+center[4])/2-axis[1];
+      double pitch=Math.Sqrt(x*x+y*y);
+      RequireParametricSketch(diameter>0&&source.Symmetry&&
+        PocketDepthNear(center[3]-center[0],diameter)&&PocketDepthNear(center[4]-center[1],diameter)&&
+        PocketDepthNear(center[5]-center[2],2*source.Height.Value)&&
+        2*pitch*Math.Sin(Math.PI/count)>diameter+.001,"COAXIAL_ARRAY_REQUIRES_DISJOINT_VERTICAL_CUTTERS");
+      var first=PointNode(document,new[]{axis[0],axis[1],startZ});
+      var second=PointNode(document,new[]{axis[0],axis[1],startZ+1});
+      string suffix=Guid.NewGuid().ToString("N").Substring(0,12);
+      var number=new Variable(document,"RingCount_"+suffix,count);
+      var step=new Variable(document,"RingStep_"+suffix,"360/"+number.Name);
+      var sweep=new Variable(document,"RingSweep_"+suffix,"360-"+step.Name);
+      RequireParametricSketch(document.ApplyChanges(true).ToString()=="OK"&&
+        PocketDepthNear(step.RealValue,360.0/count)&&PocketDepthNear(sweep.RealValue,360.0-360.0/count),
+        "CIRCULAR_ARRAY_PARAMETERS_UNCONFIRMED");
+      var array=new CircularArrayOperation(document){Name=name,IncludeBase=true,Separated=false,
+        RotatePoint1=first.Geometry.Point,RotatePoint2=second.Geometry.Point,RotateType=ArrayDirectionType.AngleAndStep,
+        RotateStepFromVector=false,RotateAngleFromVector=false,ParallelTransfer=false,
+        RotateStep=new Parameter(step),RotateAngle=new Parameter(sweep)};
+      array.Operations.Add(source);
+      return array;
+    }
+
     sealed class AxialSectionChange {
       public AreaProfile Profile;
       public Rotation Rotation;

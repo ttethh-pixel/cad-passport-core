@@ -12,7 +12,9 @@ def axial_stock(faces, measurement, sample):
     """Infer a section only when every native face and a material sample agree."""
     cylinders = []
     planes = []
+    holes = []
     center = None
+    model_center = [(a+b)/2 for a,b in zip(measurement['min_mm'][:2],measurement['max_mm'][:2])]
     for face in faces:
         low, high = face.get('min_mm'), face.get('max_mm')
         if not face.get('bounds_valid') or not low or not high:
@@ -29,13 +31,20 @@ def axial_stock(faces, measurement, sample):
             diameter = face.get('cylinder_diameter_mm')
             if not axis or not origin or abs(axis[2]) < .999999 or not diameter or diameter <= .2:
                 return None
-            if center is None:
-                center = origin[:2]
-            if math.dist(center, origin[:2]) > TOLERANCE:
-                return None
+            wall_center = origin[:2]
             radius = diameter / 2
-            if any(abs(low[i] - center[i] + radius) > BOX_MARGIN or
-                   abs(high[i] - center[i] - radius) > BOX_MARGIN for i in range(2)):
+            if any(abs(low[i] - wall_center[i] + radius) > BOX_MARGIN or
+                   abs(high[i] - wall_center[i] - radius) > BOX_MARGIN for i in range(2)):
+                return None
+            if math.dist(model_center,wall_center) > BOX_MARGIN:
+                if (face.get('bore_axial_axis')!='Z' or face.get('bore_axis_void_below') is not True or
+                        face.get('bore_axis_void_above') is not True or not face.get('bore_axial_span_mm')):
+                    return None
+                holes.append((wall_center,radius,face['bore_axial_span_mm']))
+                continue
+            if center is None:
+                center = wall_center
+            if math.dist(center,wall_center)>TOLERANCE:
                 return None
             cylinders.append((radius, low[2], high[2], face.get('bore_axial_span_mm')))
         else:
@@ -70,8 +79,16 @@ def axial_stock(faces, measurement, sample):
         points.append(([center[0],center[1],z],'outside'))
         for angle in (0,math.tau/3,2*math.tau/3):
             for radius,state in (((inner+outer)/2,'inside'),(outer+.15,'outside')):
-                points.append(([center[0]+radius*math.cos(angle),center[1]+radius*math.sin(angle),z],state))
+                location=[center[0]+radius*math.cos(angle),center[1]+radius*math.sin(angle)]
+                distances = [math.dist(location,xy)-r for xy,r,(lo,hi) in holes if lo<z<hi]
+                if any(abs(dist)<TOLERANCE for dist in distances):
+                    continue
+                points.append(([*location,z],'outside' if any(dist<0 for dist in distances) else state))
         slabs.append((a,b,inner,outer))
+
+    pattern=mounting_ring(holes,center,levels,slabs) if holes else None
+    if holes and not pattern:
+        return None
 
     # For every axial transition require a face for each changed ring or end cap.
     rings = []
@@ -99,6 +116,9 @@ def axial_stock(faces, measurement, sample):
         unmatched.pop(candidates[0])
 
     volume = sum(math.pi*(outer*outer-inner*inner)*(end-start) for start,end,inner,outer in slabs)
+    if pattern:
+        lo,hi=pattern['span_mm']
+        volume-=pattern['count']*math.pi*(pattern['diameter_mm']/2)**2*(hi-lo)
     if not math.isclose(measurement.get('volume_mm3') or 0, volume, rel_tol=1e-7, abs_tol=.001):
         return None
     if sample([point for point,_ in points]) != [state for _,state in points]:
@@ -108,7 +128,42 @@ def axial_stock(faces, measurement, sample):
     return {'geometry_family':'axial_section','center_xy_mm':center,'slabs_mm':slabs,'volume_mm3':volume,
             'size_mm':[2*radius,2*radius,levels[-1]-levels[0]],
             'min_mm':[center[0]-radius,center[1]-radius,levels[0]],
-            'max_mm':[center[0]+radius,center[1]+radius,levels[-1]]}
+            'max_mm':[center[0]+radius,center[1]+radius,levels[-1]],
+            **({'mounting_ring':pattern} if pattern else {})}
+
+
+def mounting_ring(holes, center, levels, slabs):
+    if not 3<=len(holes)<=16:
+        return None
+    first,radius,(low,high)=holes[0]
+    pitch_radius=math.dist(center,first)
+    starts=[level for level in levels if abs(level-low)<=BOX_MARGIN]
+    ends=[level for level in levels if abs(level-high)<=BOX_MARGIN]
+    if len(starts)!=1 or len(ends)!=1 or starts[0]>=ends[0]:
+        return None
+    low,high=starts[0],ends[0]
+    if any(abs(r-radius)>TOLERANCE or abs(math.dist(xy,center)-pitch_radius)>TOLERANCE
+           or abs(span[0]-low)>BOX_MARGIN or abs(span[1]-high)>BOX_MARGIN for xy,r,span in holes):
+        return None
+    if 2*pitch_radius*math.sin(math.pi/len(holes))<=2*radius+TOLERANCE:
+        return None
+    if any(not (inner+TOLERANCE<pitch_radius-radius and pitch_radius+radius<outer-TOLERANCE)
+           for a,b,inner,outer in slabs if a<high and b>low):
+        return None
+
+    def phase(point):
+        angle=math.atan2(point[1]-center[1],point[0]-center[0])%math.tau
+        return 0 if math.tau-angle<TOLERANCE/max(pitch_radius,1) else angle
+
+    ordered=sorted((xy for xy,_,_ in holes),key=phase)
+    start=phase(ordered[0])
+    for index,actual in enumerate(ordered):
+        angle=start+index*math.tau/len(ordered)
+        ideal=[center[0]+pitch_radius*math.cos(angle),center[1]+pitch_radius*math.sin(angle)]
+        if math.dist(actual,ideal)>TOLERANCE:
+            return None
+    return {'count':len(ordered),'diameter_mm':2*radius,'pitch_diameter_mm':2*pitch_radius,
+            'first_center_mm':ordered[0],'centers_mm':ordered,'span_mm':[low,high]}
 
 
 def read_axial_stock(faces, measurement, reference, invoke):
@@ -147,6 +202,19 @@ def rebuild_axial_stock(stock, document, invoke):
         'profile_translation_mm':[x,y,0],'bind_section_coordinates':True})
     result = run('revolve_profile',{'profile_ref':profile,'axis_start_mm':[x,y,bottom],
                                    'axis_end_mm':[x,y,top],'angle_deg':360,'name':'Вращение профиля STEP'})
+    pattern=stock.get('mounting_ring')
+    if pattern:
+        lo,hi=pattern['span_mm']
+        seed=run('create_cylinder',{'center_mm':[*pattern['first_center_mm'],(lo+hi)/2],'axis':'Z',
+                                   'diameter_mm':pattern['diameter_mm'],'height_mm':hi-lo+2,
+                                   'name':'Резец крепёжного отверстия'})
+        array=run('circular_array',{'target_ref':seed,'axis_origin_mm':[x,y,lo],'count':pattern['count']})
+        state=invoke('tflex_get_context',{})
+        top={row['ref']['id']:row['ref'] for row in state['operations'] if row.get('top_level') is True}
+        if set(top)!={result['id'],array['id']} or state.get('document')!=document():
+            raise RuntimeError('Мост не подтвердил тело фланца и круговой массив резцов.')
+        result=run('boolean',{'type':'Subtract','target_ref':top[result['id']],'tool_ref':top[array['id']],
+                              'name':'Крепёжные отверстия фланца'})
     measured = invoke('tflex_measure',{'target_ref':result})['measurement']
     if measured.get('valid') is not True or measured.get('body_count') != 1:
         raise RuntimeError('T-FLEX не подтвердил одно тело вращения.')
@@ -155,7 +223,14 @@ def rebuild_axial_stock(stock, document, invoke):
     if not proof or len(proof['slabs_mm']) != len(stock['slabs_mm']) or any(
             math.dist(a,b) > TOLERANCE for a,b in zip(proof['slabs_mm'],stock['slabs_mm'])) or (
             math.dist(proof['center_xy_mm'],stock['center_xy_mm']) > TOLERANCE):
-        raise RuntimeError('Сечение нового тела отличается от обмера втулки STEP.')
+        raise RuntimeError('Сечение нового тела отличается от обмера STEP.')
+    actual=proof.get('mounting_ring')
+    if bool(actual)!=bool(pattern) or (pattern and (actual['count']!=pattern['count'] or
+            abs(actual['diameter_mm']-pattern['diameter_mm'])>TOLERANCE or
+            math.dist(actual['span_mm'],pattern['span_mm'])>TOLERANCE or
+            any(not any(math.dist(a,b)<=TOLERANCE for b in actual['centers_mm'])
+                for a in pattern['centers_mm']))):
+        raise RuntimeError('Массив на фланце не совпал с обмером STEP.')
     return measured
 
 _AXIAL_DIMENSIONS = {

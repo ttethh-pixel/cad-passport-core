@@ -321,6 +321,16 @@ export const operations = [
     ['target_ref','axis','expected_mm','value_mm'],[{args:{target_ref:sheetExample('operation',10),axis:'X',expected_mm:50,value_mm:60}}],
     ['TFlex.Model.Variable.RealValue','TFlex.Model.Document.ApplyChanges(Boolean)','TFlex.Model.Model3D.Projection.Regenerate(Boolean)'],
     ['Поддерживается один нативный прямоугольный блок или последовательность его вычитаний непересекающихся цилиндров по Z. X и Y доступны для простых отверстий. Z требует нативной связи резцов с StockThickness. При уменьшении толщины глухое отверстие должно оставаться глухим. Виды должны ссылаться на модель того же документа.']),
+  operation('circular_array','Размножить цилиндр по окружности','feature',
+    'Создать нативный круговой массив вертикальных цилиндров с исходным экземпляром и шагом 360°/число.',
+    {target_ref:typedObjectReference('operation','Свежая ссылка на вертикальный цилиндр-резец.'),
+      axis_origin_mm:{...vector,description:'Мировая точка на вертикальной оси массива, мм.'},
+      count:{type:'integer',minimum:3,maximum:16,description:'Полное количество тел с учётом исходного цилиндра.'}},
+    ['target_ref','axis_origin_mm','count'],
+    [{args:{target_ref:sheetExample('operation',10),axis_origin_mm:[0,0,0],count:4}}],
+    ['TFlex.Model.Model3D.CircularArrayOperation','TFlex.Model.Model3D.CircularArrayOperation.RotateStep',
+      'TFlex.Model.Model3D.CircularArrayOperation.RotateAngle','TFlex.Model.Variable'],
+    ['Только непересекающиеся вертикальные цилиндры. Результат — один родной массив для булевой операции. Сверьте количество, координаты и диаметры экземпляров.']),
   operation('resize_axial_section','Изменить параметр осевого профиля','feature',
     'Изменить одну именованную координату родного профиля вращения и обновить привязанные размеры на листе.',
     {target_ref:typedObjectReference('operation','Свежая ссылка на итоговое вращение.'),
@@ -873,6 +883,7 @@ for(const definition of operations.filter(o=>['create_parametric_block','resize_
   definition.outputSchema.properties.parametric_block_evidence=parametricBlockEvidenceSchema;
 }
 
+operations.find(o=>o.id==='circular_array').status='implemented_partially_verified';
 const axialEdit=operations.find(o=>o.id==='resize_axial_section');
 axialEdit.status='implemented_partially_verified';
 axialEdit.result.axial_section_edit='Та же родная операция, профиль и проверенные номиналы на привязанных видах до и после правки.';

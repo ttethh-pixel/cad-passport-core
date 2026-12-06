@@ -841,8 +841,18 @@ function genericAnnotations(top,primary,second,plan,baseView){
     if(group.step)addCheck(group.step);
     addCheck(group.quantity);
   }
+  // A native circular array also projects its guide circle. In a model
+  // bounded only by axial cylinders and their end planes, a true projected
+  // circle must have a matching cylindrical face.
+  const axialFaces=plan.faces?.length&&plan.faces.every(face=>face.surface_type==='CylinderSurface'?
+    close(Math.abs(face.cylinder_axis?.[2]),1):face.surface_type==='PlaneSurface'&&close(Math.abs(face.plane_normal?.[2]),1));
+  const isPitchGuide=circle=>axialFaces&&pitchGroups.some(({diameter})=>{
+    const pitch=diameter.args.pitch_circle;
+    return at(circle.center_mm,[pitch.center_x_mm,pitch.center_y_mm])&&close(circle.diameter_mm,pitch.diameter_mm)&&
+      !plan.faces.some(face=>close(face.cylinder_diameter_mm,circle.diameter_mm));
+  });
   for(const circle of top.circles){
-    if(isPitchHole(circle)||annotatedMouths.has(circle)||threads.circles.has(circle))continue;
+    if(isPitchHole(circle)||isPitchGuide(circle)||annotatedMouths.has(circle)||threads.circles.has(circle))continue;
     const outer=top.arcs.some(arc=>at(arc.center,circle.center_mm)&&arc.radius>circle.diameter_mm/2+0.5);
     if(outer)holes.push(circle);
     if(displayed.some(c=>at(c.center_mm,circle.center_mm)&&close(c.diameter_mm,circle.diameter_mm)))continue;

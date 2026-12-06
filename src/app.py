@@ -2242,10 +2242,14 @@ class App(tk.Tk):
         detail = (f'Отдельными операциями восстановлено отверстий — {len(holes)}. '
                   'Габариты заготовки сохранены в именованных переменных.' if holes else
                   'Длину, ширину и толщину можно изменить в дереве T-FLEX.')
+        name='заготовка'
         if axial:
+            name='втулка'
             detail='Осевой профиль связан с именованными переменными радиусов и отметок Z.'
-        publish('message_completed',item_id='step-result',
-                text=f'Восстановлена {"втулка" if axial else "заготовка"} {size} мм. {detail}')
+            if ring:=stock.get('mounting_ring'):
+                name='деталь с фланцем'
+                detail+=f' Крепёжные отверстия восстановлены круговым массивом. Экземпляров — {ring["count"]}.'
+        publish('message_completed',item_id='step-result',text=f'Восстановлена {name} {size} мм. {detail}')
         if action=='drawing' and not self.cancelled.is_set():
             self.task_drawing_document_id=document['document_id']
             if (self.settings['mcp_mode'] not in CODEMODE_MODES or self.settings.get('confirm_mutations')
