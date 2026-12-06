@@ -126,7 +126,10 @@ namespace TflexCodexBridge {
       if(reference==null||S(reference,"kind")!="operation"||S(args,"axis","Z")!="Z"||
           !args.ContainsKey("center_mm")||DatumFaceKeys.Any(args.ContainsKey)||args.ContainsKey("datum_offsets_mm"))
         throw new ArgumentException("STOCK_BORE_DATUM_REQUIRES_STOCK_CENTER_AND_Z_AXIS");
-      var stock=Resolve(reference) as Block;
+      var target=Resolve(reference);
+      var extrusion=target as ThickenExtrusion;
+      if(extrusion!=null)return CreateCapsuleBoreCylinder(document,extrusion,args,name);
+      var stock=target as Block;
       var variables=ReadStockVariables(document,stock);
       var dimensions=variables.Select(v=>v.RealValue).ToArray();
       var bounds=Box(stock);
@@ -170,7 +173,7 @@ namespace TflexCodexBridge {
       return variable==null?"":(variable.Expression??"").Replace(" ","");
     }
 
-    static Block StockFromBoreChain(Operation result,Operation[] operations,out Cylinder[] cutters) {
+    static Operation StockFromBoreChain(Operation result,Operation[] operations,out Cylinder[] cutters) {
       // TFlexAPI3D.xml: BooleanOperation.FirstOperands/SecondOperands and Operand.KeepVisible.
       var chain=new List<Cylinder>();
       var members=new HashSet<string>();
@@ -186,17 +189,19 @@ namespace TflexCodexBridge {
         chain.Add((Cylinder)cut.SecondOperands[0].Operation);
         current=cut.FirstOperands[0].Operation;
       }
-      var block=current as Block;
-      RequireParametricBlock(block!=null&&members.Add(block.ObjectId.ToString())&&
+      RequireParametricBlock(current!=null&&members.Add(current.ObjectId.ToString())&&
         operations.Length==members.Count&&operations.All(item=>members.Contains(item.ObjectId.ToString())),
         "SOLE_NATIVE_STOCK_CHAIN_REQUIRED");
       cutters=chain.ToArray();
-      return block;
+      return current;
     }
 
-    StockBore[] ReadStockBores(Operation result,int count,double[] bounds) {
+    StockBore[] ReadStockBores(Operation result,int count,double[] bounds,int? capsuleAxis=null) {
       var faces=((IEnumerable<object>)Faces(Ref(result,"operation"),true)["faces"]).Cast<Dictionary<string,object>>().ToArray();
-      var walls=faces.Where(face=>S(face,"surface_type")=="CylinderSurface").Select(face=>{
+      var cylinders=faces.Where(face=>S(face,"surface_type")=="CylinderSurface").ToArray();
+      if(capsuleAxis.HasValue)
+        RequireParametricBlock(cylinders.Length==count+2,"CAPSULE_CYLINDRICAL_FACES_UNCONFIRMED");
+      var walls=cylinders.Where(face=>!capsuleAxis.HasValue||face.ContainsKey("bore_axial_span_mm")&&face["bore_axial_span_mm"] is double[]).Select(face=>{
         var origin=face.ContainsKey("cylinder_axis_origin_mm")?face["cylinder_axis_origin_mm"] as double[]:null;
         var span=face.ContainsKey("bore_axial_span_mm")?face["bore_axial_span_mm"] as double[]:null;
         RequireParametricBlock(origin!=null&&span!=null&&S(face,"bore_axial_axis")=="Z","Z_BORE_REQUIRED");
@@ -221,6 +226,7 @@ namespace TflexCodexBridge {
       RequireParametricBlock(walls.Length==count&&faces.Length==6+count+walls.Count(bore=>!bore.Above||!bore.Below),
         "BORE_TOPOLOGY_UNCONFIRMED");
       for(int axis=0;axis<3;axis++)for(int side=0;side<2;side++){
+        if(axis==capsuleAxis)continue; // The two longitudinal extrema are cylindrical faces.
         int coordinate=axis;
         double level=bounds[axis+side*3];
         RequireParametricBlock(faces.Count(face=>S(face,"surface_type")=="PlaneSurface"&&
@@ -255,7 +261,7 @@ namespace TflexCodexBridge {
       RequireParametricBlock(result!=null&&result.TopLevel&&operations.Count(operation=>operation.TopLevel)==1&&
         !Document3D.GetProfiles(document).Any(),"SINGLE_NATIVE_STOCK_RESULT_REQUIRED");
       Cylinder[] cutters;
-      var block=StockFromBoreChain(result,operations,out cutters);
+      var block=StockFromBoreChain(result,operations,out cutters) as Block;
       var variables=ReadStockVariables(document,block);
       int axis=Array.IndexOf(StockAxes,S(args,"axis"));
       RequireParametricBlock(axis>=0,"AXIS_REQUIRED");

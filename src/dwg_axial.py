@@ -371,7 +371,7 @@ def rebuild_capsule_stock(stock, document, invoke):
 
     profile=run('create_capsule_profile',{'axis':stock['axis'],'radius_mm':stock['radius_mm'],
         'straight_length_mm':stock['straight_length_mm'],'name':'Профиль с полукруглыми торцами по DWG'})
-    result=run('extrude',{'profile_ref':profile,'depth_mm':stock['size_mm'][2],'name':'Выдавливание профиля DWG'})
+    result=run('extrude',{'profile_ref':profile,'depth_mm':stock['size_mm'][2],'bind_capsule_thickness':True,'name':'Выдавливание профиля DWG'})
     context=invoke('tflex_get_context',{})
     operations=context.get('operations') or []
     measured=invoke('tflex_measure',{'target_ref':result})['measurement']
@@ -421,10 +421,12 @@ def resize_capsule_stock(request,document,invoke):
     context=invoke('tflex_get_context',{})
     current=document()
     operations=context.get('operations') or []
-    if (context.get('document')!=current or len(operations)!=1 or
-            operations[0].get('type')!='ThickenExtrusion' or operations[0].get('top_level') is not True):
+    results=[item for item in operations if item.get('top_level') is True]
+    if (context.get('document')!=current or len(results)!=1 or
+            results[0].get('type') not in ('ThickenExtrusion','BooleanOperation') or
+            sum(item.get('type')=='ThickenExtrusion' for item in operations)!=1):
         raise RuntimeError('Для этой правки нужна деталь из одного выдавливания профиля с полукруглыми торцами.')
-    reference=operations[0]['ref']
+    reference=results[0]['ref']
     measured=invoke('tflex_measure',{'target_ref':reference})['measurement']
     if (measured.get('bounds_valid') is not True or measured.get('valid') is not True
             or current!=document()):
@@ -443,6 +445,6 @@ def resize_capsule_stock(request,document,invoke):
     actual=invoke('tflex_measure',{'target_ref':receipt['created_ref']})['measurement']
     if (actual.get('valid') is not True or actual.get('body_count')!=1 or
             math.dist(actual['size_mm'],expected)>TOLERANCE or not math.isclose(
-                actual.get('volume_mm3') or 0,(length*2*radius+math.pi*radius**2)*thickness,rel_tol=1e-6)):
+                actual.get('volume_mm3') or 0,evidence['after']['volume_mm3'],rel_tol=1e-6)):
         raise RuntimeError('Правка выполнена, но повторный обмер T-FLEX не подтвердил новые размеры.')
     return evidence

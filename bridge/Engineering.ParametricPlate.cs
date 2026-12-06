@@ -92,7 +92,10 @@ namespace TflexCodexBridge {
     sealed class CapsuleStockEdit {
       public AreaProfile Profile;
       public ThickenExtrusion Extrusion;
-      public Variable Radius,Length;
+      public Operation Result;
+      public Cylinder[] Cutters;
+      public StockBore[] Bores;
+      public Variable Radius,Length,Thickness;
       public int Axis;
       public string Parameter;
       public double Value;
@@ -101,12 +104,10 @@ namespace TflexCodexBridge {
       public Dictionary<string,object> Evidence;
     }
 
-    CapsuleStockEdit PrepareCapsuleStockEdit(Document document,Dictionary<string,object> args,Dictionary<string,object> row) {
-      var extrusion=Resolve(Obj(args,"target_ref")) as ThickenExtrusion;
+    CapsuleStockEdit ReadCapsuleBindings(Document document,ThickenExtrusion extrusion) {
       var profiles=Document3D.GetProfiles(document).OfType<AreaProfile>().ToArray();
       var profile=profiles.Length==1&&Document3D.GetProfiles(document).Count()==1?profiles[0]:null;
-      RequireParametricSketch(profile!=null&&extrusion!=null&&extrusion.TopLevel&&
-        Document3D.GetOperations(document).Count()==1&&extrusion.DependsOn(profile),"CAPSULE_PROFILE_DEPENDENCY_MISSING");
+      RequireParametricSketch(profile!=null&&extrusion!=null&&extrusion.DependsOn(profile),"CAPSULE_PROFILE_DEPENDENCY_MISSING");
       var area=profile.Area;
       RequireParametricSketch(area!=null&&area.ContourCount==1&&area.GetContour(0).SegmentCount==4,
         "CAPSULE_OUTLINE_UNCONFIRMED");
@@ -124,21 +125,85 @@ namespace TflexCodexBridge {
       var radiusAxes=endpoints.Select(node=>node.Y.Variable!=null&&node.Y.Variable.ObjectId.Equals(radius.ObjectId)?0:
         node.X.Variable!=null&&node.X.Variable.ObjectId.Equals(radius.ObjectId)?1:-1).Where(axis=>axis>=0).ToArray();
       RequireParametricSketch(radiusAxes.Length==2&&radiusAxes[0]==radiusAxes[1],"CAPSULE_NODE_BINDINGS_MISSING");
+      var thickness=extrusion.ForwardLength.Variable;
+      RequireParametricSketch(thickness==null||thickness.Name=="CapsuleThickness"&&thickness.IsConstant,
+        "CAPSULE_THICKNESS_FORMULA_UNCONFIRMED");
+      return new CapsuleStockEdit{Profile=profile,Extrusion=extrusion,Axis=radiusAxes[0],Radius=radius,Length=length,Thickness=thickness};
+    }
+
+    static void RequireCapsuleClearance(StockBore[] bores,int axis,double length,double radius) {
+      RequireParametricSketch(bores.All(bore=>{
+        double longitudinal=axis==0?bore.X:bore.Y, transverse=axis==0?bore.Y:bore.X;
+        double endDistance=Math.Max(0,Math.Abs(longitudinal)-length/2);
+        return Math.Sqrt(endDistance*endDistance+transverse*transverse)+bore.Diameter/2<radius-.001;
+      }),"CAPSULE_RESIZE_WOULD_INTERSECT_BORE");
+    }
+
+    Cylinder CreateCapsuleBoreCylinder(Document document,ThickenExtrusion extrusion,Dictionary<string,object> args,string name) {
+      var shape=ReadCapsuleBindings(document,extrusion);
+      var opening=S(args,"stock_opening");
+      var center=Vec(args,"center_mm");
+      double diameter=Positive(args,"diameter_mm"),height=Positive(args,"height_mm");
+      double low=center[2]-height/2,high=center[2]+height/2,thickness=extrusion.ForwardLength.Value;
+      bool through=opening=="through";
+      RequireParametricSketch(shape.Thickness!=null&&(through||opening=="top")&&
+        PocketDepthNear(high,thickness+1)&&(through?PocketDepthNear(low,-1):low>.001&&low<thickness-.001),
+        "CAPSULE_BORE_BINDING_NEEDS_THICKNESS_DATUM");
+      RequireCapsuleClearance(new[]{new StockBore{X=center[0],Y=center[1],Diameter=diameter}},shape.Axis,
+        shape.Length.RealValue,shape.Radius.RealValue);
+      string suffix=Guid.NewGuid().ToString("N").Substring(0,12);
+      string offset=(center[2]-thickness).ToString("R",CultureInfo.InvariantCulture);
+      var level=new Variable(document,"CapsuleBoreCenter_"+suffix,through?"CapsuleThickness/2":"CapsuleThickness+("+offset+")");
+      Variable halfHeight=through?new Variable(document,"CapsuleBoreHalfHeight_"+suffix,"CapsuleThickness/2+1"):null;
+      RequireParametricSketch(document.ApplyChanges(false).ToString()=="OK"&&PocketDepthNear(level.RealValue,center[2])&&
+        (halfHeight==null||PocketDepthNear(halfHeight.RealValue,height/2)),"CAPSULE_BORE_FORMULAS_UNCONFIRMED");
+      var cutter=new Cylinder(document){Name=name,Diameter=diameter,Symmetry=true,
+        Height=halfHeight==null?new Parameter(height/2):new Parameter(halfHeight)};
+      var transform=cutter.Transformations.AddBaseTransfGroup();
+      transform.Name="CapsuleBore_"+opening;
+      transform.AddMoveTransf(TransformationCoordinate.X,new Parameter(center[0]));
+      transform.AddMoveTransf(TransformationCoordinate.Y,new Parameter(center[1]));
+      transform.AddMoveTransf(TransformationCoordinate.Z,new Parameter(level));
+      return cutter;
+    }
+
+    CapsuleStockEdit PrepareCapsuleStockEdit(Document document,Dictionary<string,object> args,Dictionary<string,object> row) {
+      var result=Resolve(Obj(args,"target_ref")) as Operation;
+      var operations=Document3D.GetOperations(document).Where(operation=>operation!=null).ToArray();
+      RequireParametricSketch(result!=null&&result.TopLevel&&operations.Count(operation=>operation.TopLevel)==1,
+        "CAPSULE_SINGLE_RESULT_REQUIRED");
+      Cylinder[] cutters;
+      var extrusion=StockFromBoreChain(result,operations,out cutters) as ThickenExtrusion;
+      var plan=ReadCapsuleBindings(document,extrusion);
+      plan.Result=result;plan.Cutters=cutters;
+      double depth=extrusion.ForwardLength.Value;
+      plan.Bores=ReadStockBores(result,cutters.Length,Box(result),plan.Axis);
       double expected=Positive(args,"expected_mm"), value=Positive(args,"value_mm");
       string parameter=S(args,"parameter");
       RequireParametricSketch((parameter=="radius"||parameter=="straight_length"||parameter=="thickness")&&
         value>.001&&value<=100000,"CAPSULE_EDIT_VALUE_INVALID");
-      double before=parameter=="radius"?radius.RealValue:parameter=="straight_length"?length.RealValue:extrusion.ForwardLength.Value;
+      double before=parameter=="radius"?plan.Radius.RealValue:parameter=="straight_length"?plan.Length.RealValue:depth;
       RequireParametricSketch(PocketDepthNear(before,expected),"CAPSULE_EDIT_NOMINAL_CHANGED");
-      RequireParametricSketch(parameter!="thickness"||extrusion.ForwardLength.Variable==null,"CAPSULE_THICKNESS_FORMULA_PRESENT");
+      if(parameter=="thickness"&&cutters.Length!=0) {
+        RequireParametricSketch(plan.Thickness!=null,"CAPSULE_BORE_THICKNESS_BINDINGS_MISSING");
+        RequireParametricSketch(plan.Bores.All(bore=>bore.Below||value>bore.High-bore.Low+.001),
+          "CAPSULE_THICKNESS_WOULD_OPEN_BLIND_BORE");
+      }
+      RequireCapsuleClearance(plan.Bores,plan.Axis,parameter=="straight_length"?value:plan.Length.RealValue,
+        parameter=="radius"?value:plan.Radius.RealValue);
       var views=Document3D.GetProjections(document).Where(view=>view!=null).ToArray();
       RequireParametricSketch(views.All(view=>view.Page!=null&&view.Page.PageType==PageType.Normal&&
         HasOwnProjectionSource(document,view)&&new ProjectionOutlineArray(view).Length>0),"CAPSULE_OWN_PROJECTIONS_REQUIRED");
-      var plan=new CapsuleStockEdit{Profile=profile,Extrusion=extrusion,Radius=radius,Length=length,Axis=radiusAxes[0],
-        Parameter=parameter,Value=value,Views=views,
-        Layout=views.ToDictionary(view=>view.ObjectId.ToString(),ProjectionLayoutKey),Bindings=ProjectionBindings(document,views),
-        Evidence=D("verified",false,"parameter",parameter,"before_mm",before,"after_mm",value)};
+      plan.Parameter=parameter;plan.Value=value;plan.Views=views;
+      plan.Layout=views.ToDictionary(view=>view.ObjectId.ToString(),ProjectionLayoutKey);
+      plan.Bindings=ProjectionBindings(document,views);
+      plan.Evidence=D("verified",false,"parameter",parameter,"before_mm",before,"after_mm",value);
       plan.Evidence["before"]=VerifyCapsuleStockEdit(document,plan);
+      if(parameter=="thickness")
+        foreach(var bore in plan.Bores) {
+          if(!bore.Below)bore.Low+=value-depth;
+          bore.High+=value-depth;
+        }
       row["capsule_stock_edit"]=plan.Evidence;
       return plan;
     }
@@ -149,8 +214,13 @@ namespace TflexCodexBridge {
       var size=new[]{2*half[0],2*half[1],depth};
       var low=new[]{-half[0],-half[1],0.0};
       var high=new[]{half[0],half[1],depth};
-      double volume=(2*radius*length+Math.PI*radius*radius)*depth;
-      var actual=MeasureSelected(document,plan.Extrusion,Ref(plan.Extrusion,"operation"),"capsule_extrusion");
+      var walls=ReadStockBores(plan.Result,plan.Bores.Length,low.Concat(high).ToArray(),plan.Axis);
+      RequireParametricSketch(walls.Zip(plan.Bores,(a,b)=>PocketDepthNear(a.X,b.X)&&PocketDepthNear(a.Y,b.Y)&&
+        PocketDepthNear(a.Diameter,b.Diameter)&&PocketDepthNear(a.Low,b.Low)&&PocketDepthNear(a.High,b.High)&&
+        a.Above==b.Above&&a.Below==b.Below).All(same=>same),"CAPSULE_BORE_GEOMETRY_CHANGED");
+      var removed=plan.Bores.Sum(bore=>Math.PI*bore.Diameter*bore.Diameter/4*(bore.High-bore.Low));
+      double volume=(2*radius*length+Math.PI*radius*radius)*depth-removed;
+      var actual=MeasureSelected(document,plan.Result,Ref(plan.Result,"operation"),"capsule_result");
       RequireParametricSketch(Object.Equals(actual["valid"],true)&&N(actual,"body_count")==1&&
         PocketDepthSame(actual["min_mm"] as double[],low)&&PocketDepthSame(actual["max_mm"] as double[],high)&&
         Math.Abs(N(actual,"volume_mm3")-volume)<=Math.Max(.001,volume*1e-6),"CAPSULE_EDIT_GEOMETRY_MISMATCH");
@@ -164,18 +234,26 @@ namespace TflexCodexBridge {
       var dimensions=document.GetDimensions().Where(dimension=>bindings.ContainsKey(dimension.ObjectId.ToString()))
         .OrderBy(dimension=>dimension.Value.Value).ToArray();
       if (live.Count>0)
-        RequireParametricSketch(dimensions.Length==3&&dimensions.All(dimension=>dimension is LinearDimension)&&
-          PocketDepthSame(dimensions.Select(dimension=>dimension.Value.Value).ToArray(),size.OrderBy(value=>value).ToArray()),
+        RequireParametricSketch(size.All(expected=>dimensions.Any(dimension=>dimension is LinearDimension&&
+          PocketDepthNear(expected,dimension.Value.Value)))&&plan.Bores.All(bore=>
+          dimensions.Any(dimension=>dimension is CircularDimension&&PocketDepthNear(dimension.Value.Value,bore.Diameter))&&
+          (bore.Below||dimensions.Any(dimension=>dimension is LinearDimension&&PocketDepthNear(dimension.Value.Value,bore.High-bore.Low)))),
           "CAPSULE_DRAWING_NOMINAL_MISMATCH");
       return D("profile_id",plan.Profile.ObjectId.ToString(),"extrusion_id",plan.Extrusion.ObjectId.ToString(),
-        "size_mm",size,"volume_mm3",volume,"projection_ids",live.Keys.ToArray(),
+        "size_mm",size,"volume_mm3",volume,"verified_bore_count",walls.Length,"projection_ids",live.Keys.ToArray(),
         "dimensions",dimensions.Select(dimension=>D("id",dimension.ObjectId.ToString(),"value_mm",dimension.Value.Value)).ToArray());
     }
 
     ModelObject ApplyCapsuleStockEdit(Document document,CapsuleStockEdit plan,Dictionary<string,object> row) {
       if(plan.Parameter=="thickness") {
-        plan.Extrusion.ForwardLength=plan.Value;
+        // The native transformation getter requires the undo transaction to be open.
+        RequireParametricSketch(plan.Cutters.All(cutter=>cutter.Symmetry&&cutter.Transformations.GetBaseTransfCount()==1&&
+          new[]{"CapsuleBore_through","CapsuleBore_top"}.Contains(cutter.Transformations.GetBaseTransfGroupAt(0).Name)),
+          "CAPSULE_BORE_THICKNESS_BINDINGS_MISSING");
+        if(plan.Thickness==null)plan.Extrusion.ForwardLength=plan.Value;
+        else plan.Thickness.RealValue=plan.Value;
         plan.Extrusion.MarkChanged();
+        foreach(var cutter in plan.Cutters)cutter.MarkChanged();
       } else {
         (plan.Parameter=="radius"?plan.Radius:plan.Length).RealValue=plan.Value;
         plan.Profile.MarkChanged();
@@ -187,7 +265,7 @@ namespace TflexCodexBridge {
       plan.Evidence["after"]=VerifyCapsuleStockEdit(document,plan);
       foreach(var sheet in plan.Views.GroupBy(view=>view.Page.ObjectId))
         CheckDrawingViewPlacement(document,sheet.First().Page,sheet.ToArray(),row);
-      return plan.Extrusion;
+      return plan.Result;
     }
 
     // The STEP recognizer supplies an axis-aligned half-section on Front.

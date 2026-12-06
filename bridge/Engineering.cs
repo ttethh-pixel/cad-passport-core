@@ -2383,7 +2383,9 @@ namespace TflexCodexBridge {
         if(operationId=="create_parametric_block"||operationId=="resize_parametric_block"||
            (operationId=="create_cylinder"&&operationArgs!=null&&operationArgs.ContainsKey("stock_ref")))
           facts["stock_variable_state"]=StockVariableState(d);
-        if(operationId=="create_capsule_profile"||operationId=="resize_capsule_stock")
+        if(operationId=="create_capsule_profile"||operationId=="resize_capsule_stock"||
+           operationId=="extrude"&&operationArgs!=null&&operationArgs.ContainsKey("bind_capsule_thickness")||
+           operationId=="create_cylinder"&&operationArgs!=null&&operationArgs.ContainsKey("stock_ref"))
           facts["capsule_variable_state"]=d.GetVariables().Where(variable=>variable.Name!=null&&
             variable.Name.StartsWith("Capsule",StringComparison.Ordinal)).OrderBy(variable=>variable.Name,StringComparer.Ordinal)
             .Select(variable=>D("name",variable.Name,"value",variable.RealValue,"id",variable.ObjectId.ToString())).ToArray();
@@ -3995,7 +3997,23 @@ if(id=="extrude_curve_surface") {
         return CreateStockBoreCylinder(d,a,name);
       if(id=="create_cylinder" && (DatumFaceKeys.Any(a.ContainsKey)||a.ContainsKey("datum_offsets_mm"))) return CreateDatumCylinder(d,a,name);
       if(id=="create_cylinder")return Cylinder(d,Positive(a,"diameter_mm"),Positive(a,"height_mm"),center,axis,name);
-      if(id=="extrude"){var p=Resolve(Obj(a,"profile_ref")) as AreaProfile;if(p==null)throw new ArgumentException("AreaProfile required");var o=new ThickenExtrusion(d);o.Name=name;o.Thickness1=0;o.LengthType=ThickenExtrusion.LengthValue.ValueNo;o.ForwardLength=Positive(a,"depth_mm");o.Profile.Add(p.Geometry.SheetContour);if(a.ContainsKey("start_mm"))Place(o,new[]{0.0,0.0,Convert.ToDouble(a["start_mm"])},"Z");return o;}
+      if(id=="extrude") {
+        var profile=Resolve(Obj(a,"profile_ref")) as AreaProfile;
+        if(profile==null)throw new ArgumentException("AreaProfile required");
+        double depth=Positive(a,"depth_mm");
+        Parameter forwardLength=new Parameter(depth);
+        if(Object.Equals(a.ContainsKey("bind_capsule_thickness")?a["bind_capsule_thickness"]:null,true)) {
+          RequireParametricSketch(!a.ContainsKey("start_mm")&&d.FindVariable("CapsuleThickness")==null&&
+            d.FindVariable("CapsuleRadius")!=null&&d.FindVariable("CapsuleStraightLength")!=null&&
+            !Document3D.GetOperations(d).Any(),"CAPSULE_EXTRUSION_REQUIRES_NATIVE_PROFILE_AT_ZERO");
+          forwardLength=new Parameter(new Variable(d,"CapsuleThickness",depth));
+        }
+        var operation=new ThickenExtrusion(d){Name=name,Thickness1=0,
+          LengthType=ThickenExtrusion.LengthValue.ValueNo,ForwardLength=forwardLength};
+        operation.Profile.Add(profile.Geometry.SheetContour);
+        if(a.ContainsKey("start_mm"))Place(operation,new[]{0.0,0.0,Convert.ToDouble(a["start_mm"])},"Z");
+        return operation;
+      }
       if(id=="boolean"||id=="hole") {
         var target=Resolve(Obj(a,"target_ref")) as Operation;if(target==null)throw new ArgumentException("Operation required");Operation tool;var tools=new List<Operation>();
         if(id=="hole") {

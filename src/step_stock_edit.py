@@ -383,10 +383,10 @@ def build_stock_bores(stock,document,invoke,*,source_type="STEP",rectangular=Tru
         z1 = upper+1 if hole['open_above'] else upper
         cutter={'axis':'Z','diameter_mm':hole['diameter'],'height_mm':z1-z0,
                 'center_mm':[*hole['center'],(z0+z1)/2],'name':f'Резец отверстия {i}'}
-        if rectangular:
-            root, = (row['ref'] for row in history if row.get('stock_parameters'))
-            opening='through' if hole['open_below'] and hole['open_above'] else 'top' if hole['open_above'] else 'bottom'
-            cutter.update(stock_ref=root,stock_opening=opening)
+        root, = (row['ref'] for row in history
+                 if (row.get('stock_parameters') if rectangular else row.get('type')=='ThickenExtrusion'))
+        opening='through' if hole['open_below'] and hole['open_above'] else 'top' if hole['open_above'] else 'bottom'
+        cutter.update(stock_ref=root,stock_opening=opening)
         tool=run('create_cylinder',cutter)['created_ref']
         fresh = {ref['id']:ref for ref in top()}
         if set(fresh)!={body['id'],tool['id']}:
