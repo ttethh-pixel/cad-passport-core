@@ -112,13 +112,13 @@ namespace TflexCodexBridge {
       bool visibleSolidOutlines=outlines.All(o=>(o.Style==OutlineStyle.Thick||o.Style==OutlineStyle.Thin)&&
         (o.Layer==null||(!o.Layer.Hidden&&!o.Layer.VisibleOnlyOnFragment)));
       bool additionalGeometry=objects.Any(o=>o is Area||o is Fragment||o is Picture);
-      var plate=unsupported==0&&visibleSolidOutlines&&!additionalGeometry&&Math.Abs(pageInfo.Scale.Value-1)<=DwgTolerance
-        ?DwgOrthographicPlate(lineCoordinates):null;
+      bool solidVectorsOnly=unsupported==0&&visibleSolidOutlines&&!additionalGeometry&&Math.Abs(pageInfo.Scale.Value-1)<=DwgTolerance;
+      var plate=solidVectorsOnly?DwgOrthographicPlate(lineCoordinates):null;
       var face=plate==null?rectangle:(Dictionary<string,object>)plate["face"];
       var circleStatus=circles.Length==0?"none":additionalGeometry?"additional_geometry":
         DwgCircleLayoutStatus(face,circleCoordinates,visibleSolidOutlines,unsupported);
       if(circleStatus!="none"&&circleStatus!="qualified")plate=null;
-      return D("status","succeeded","coordinate_space","tflex_unscaled_model",
+      return D("status","succeeded","coordinate_space","tflex_unscaled_model","solid_vectors_only",solidVectorsOnly,
         "page",D("name",pageInfo.Name,"scale",pageInfo.Scale.Value),
         "object_types",objects.GroupBy(obj=>obj.GetType().Name).ToDictionary(group=>group.Key,group=>group.Count()),
         "outlines",geometry.Select(item=>{
@@ -226,6 +226,25 @@ namespace TflexCodexBridge {
       return Array.FindIndex(corners,corner=>Math.Abs(x-corner[0])<=DwgTolerance&&Math.Abs(y-corner[1])<=DwgTolerance);
     }
 
+    static void DrawDwgAxialFixture(Document document,Page page,string variant) {
+      bool vertical=variant=="axial_vertical";
+      var points=vertical?
+        new[]{new[]{0.0,27.5},new[]{11.0,27.5},new[]{11.0,17.5},new[]{44.0,17.5},
+          new[]{44.0,10.0},new[]{36.0,10.0},new[]{36.0,7.0},new[]{0.0,7.0}}:
+        new[]{new[]{0.0,32.0},new[]{9.0,32.0},new[]{9.0,19.0},new[]{36.0,19.0},
+          new[]{36.0,12.5},new[]{29.0,12.5},new[]{29.0,8.5},new[]{0.0,8.5}};
+      foreach(int side in new[]{-1,1}) {
+        var nodes=points.Select(point=>new FreeNode(document,vertical?73+side*point[1]:150+point[0],
+          vertical?150+point[0]:73+side*point[1]){Page=page}).ToArray();
+        for(int index=0;index<nodes.Length;index++)
+          new SegmentOutline(document,nodes[index],nodes[(index+1)%nodes.Length]){Page=page,Style=OutlineStyle.Thick}.CreateObject();
+      }
+      var axis=new FreeNode(document,vertical?73:65,vertical?65:73){Page=page};
+      var radii=vertical?new[]{27.5,17.5,10.0,7.0}:new[]{variant=="axial_mismatch"?33:32,19.0,12.5,8.5};
+      foreach(double radius in radii)
+        new CircleOutline(document,axis,radius){Page=page,Style=OutlineStyle.Thick}.CreateObject();
+    }
+
     Dictionary<string,object> ExportDwgFixture(Dictionary<string,object> args) {
       string path=DwgPath(S(args,"path"));
       object circleOption;
@@ -233,7 +252,8 @@ namespace TflexCodexBridge {
         throw new ArgumentException("DWG_FIXTURE_CIRCLE_OPTION_BOOLEAN_REQUIRED");
       bool includeCircles=Object.Equals(circleOption,true);
       string profile=args.ContainsKey("profile")?S(args,"profile"):null;
-      if(profile!=null&&profile!="aligned"&&profile!="shifted")
+      bool axial=profile=="axial_section"||profile=="axial_mismatch"||profile=="axial_vertical";
+      if(profile!=null&&!axial&&profile!="aligned"&&profile!="shifted")
         throw new ArgumentException("DWG_FIXTURE_PROFILE_INVALID");
       if(File.Exists(path)||Directory.Exists(path))throw new IOException("DWG_FIXTURE_OUTPUT_EXISTS");
       string staging=Path.Combine(Path.GetDirectoryName(path),Guid.NewGuid().ToString("N")+".dwg");
@@ -246,26 +266,29 @@ namespace TflexCodexBridge {
         var page=scratch.GetPages().First();
         scratch.BeginChanges("DWG acceptance fixture");
         page.Scale=1;
-        var vertices=new[]{
-          new FreeNode(scratch,10,20){Page=page},new FreeNode(scratch,50,20){Page=page},
-          new FreeNode(scratch,50,45){Page=page},new FreeNode(scratch,10,45){Page=page}
-        };
-        for(int index=0;index<vertices.Length;index++)
-          new SegmentOutline(scratch,vertices[index],vertices[(index+1)%vertices.Length]){Page=page}.CreateObject();
-        if(profile!=null) {
-          int x=profile=="shifted"?11:10;
-          var side=new[]{
-            new FreeNode(scratch,x,0){Page=page},new FreeNode(scratch,x+40,0){Page=page},
-            new FreeNode(scratch,x+40,8){Page=page},new FreeNode(scratch,x,8){Page=page}
+        if(axial)DrawDwgAxialFixture(scratch,page,profile);
+        else {
+          var vertices=new[]{
+            new FreeNode(scratch,10,20){Page=page},new FreeNode(scratch,50,20){Page=page},
+            new FreeNode(scratch,50,45){Page=page},new FreeNode(scratch,10,45){Page=page}
           };
-          for(int index=0;index<side.Length;index++)
-            new SegmentOutline(scratch,side[index],side[(index+1)%side.Length]){Page=page}.CreateObject();
-        }
-        if(includeCircles) {
-          var first=new FreeNode(scratch,20,30){Page=page};
-          var second=new FreeNode(scratch,40,35){Page=page};
-          new CircleOutline(scratch,first,3){Page=page,Style=OutlineStyle.Thick}.CreateObject();
-          new CircleOutline(scratch,second,4){Page=page,Style=OutlineStyle.Thick}.CreateObject();
+          for(int index=0;index<vertices.Length;index++)
+            new SegmentOutline(scratch,vertices[index],vertices[(index+1)%vertices.Length]){Page=page}.CreateObject();
+          if(profile!=null) {
+            int x=profile=="shifted"?11:10;
+            var side=new[]{
+              new FreeNode(scratch,x,0){Page=page},new FreeNode(scratch,x+40,0){Page=page},
+              new FreeNode(scratch,x+40,8){Page=page},new FreeNode(scratch,x,8){Page=page}
+            };
+            for(int index=0;index<side.Length;index++)
+              new SegmentOutline(scratch,side[index],side[(index+1)%side.Length]){Page=page}.CreateObject();
+          }
+          if(includeCircles) {
+            var first=new FreeNode(scratch,20,30){Page=page};
+            var second=new FreeNode(scratch,40,35){Page=page};
+            new CircleOutline(scratch,first,3){Page=page,Style=OutlineStyle.Thick}.CreateObject();
+            new CircleOutline(scratch,second,4){Page=page,Style=OutlineStyle.Thick}.CreateObject();
+          }
         }
         if(scratch.EndChanges().ToString()!="OK")throw new InvalidOperationException("DWG_FIXTURE_EDIT_FAILED");
         var exporter=scratch.ExportToDWG;
@@ -278,8 +301,10 @@ namespace TflexCodexBridge {
         string version=DwgVersion(staging), sha256=FileSha256(staging);
         File.Move(staging,path);
         return D("status","succeeded","path",path,"dwg_version",version,"sha256",sha256,
-          "expected_width",40,"expected_height",25,"expected_line_count",profile==null?4:8,
-          "expected_circular_contours",includeCircles?
+           "expected_width",profile=="axial_vertical"?55:axial?36:40,
+          "expected_height",profile=="axial_vertical"?44:axial?64:25,"expected_line_count",axial?16:profile==null?4:8,
+          "expected_circle_count",axial?4:includeCircles?2:0,
+          "expected_circular_contours",includeCircles&&!axial?
             new[]{D("center",new[]{20,30},"diameter",6),D("center",new[]{40,35},"diameter",8)}:
             new Dictionary<string,object>[0]);
       } finally {

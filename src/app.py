@@ -34,6 +34,7 @@ from drawing_input import (ASSUMPTION_GUIDANCE, passport_first_look, permits_ass
                            requested_saved_passport)
 from step_axial import (axial_dimension_request, circular_bore_request, rebuild_axial_stock,
                         resize_axial_stock, resize_circular_bores)
+from dwg_axial import dwg_axial_stock
 from dwg_exchange import (cache_dwg, dwg_attachment, dwg_bore_assignments, dwg_pending_bores, dwg_stock,
                           dwg_thickness, is_dwg)
 from step_stock_edit import (cache_step, import_single_body, is_step, read_exchange_stock,
@@ -2120,8 +2121,27 @@ class App(tk.Tk):
         views=source.get('orthographic_plate') or {}
         rectangle=source.get('rectangular_contour') or views.get('face')
         if not rectangle:
-            raise RuntimeError('DWG прочитан. Нужен один замкнутый прямоугольный контур '
-                               'или два точно совмещённых прямоугольных вида пластины.')
+            stock=dwg_axial_stock(source)
+            if stock:
+                action='drawing' if task.requests_drawing() else step_action(task.prompt)
+                if action=='import':
+                    raise RuntimeError('Распознаны разрез и торцевой вид. Напишите «Сделай модель» или «Сделай чертёж».')
+                requested_size=dwg_thickness(task.prompt)
+                if requested_size is not None and not self.same_dimension(requested_size,stock['size_mm'][2]):
+                    raise RuntimeError(f'Осевой габарит на разрезе — {stock["size_mm"][2]:g} мм, '
+                                       f'в запросе указано {requested_size:g} мм. '
+                                       'Сначала восстановите геометрию DWG, затем задайте правку отдельной командой.')
+                if document and not any(self.same_document_revision(item,document) for item in self.mcp.list_documents()):
+                    raise RuntimeError('Версия исходного листа изменилась. Снова прочитайте DWG перед построением.')
+                self.mcp.task_metrics=metrics
+                self.mcp.model_feature_reports={}
+                invoke=ApiAgent(dict(self.settings),self.approve,self.log,mcp=self.mcp,emit=self.emit
+                                ).build_invoker(self.cancelled,'dwg_axial')
+                journal.record('dwg_reconstruction_parameters',source_document=document,source_sha256=digest,**stock)
+                self.finish_exchange_stock(stock,'DWG',action,metrics,publish,invoke,source_hash=digest)
+                return
+            raise RuntimeError('DWG прочитан. Нужен замкнутый прямоугольный контур, согласованные виды пластины '
+                               'или торцевой вид с симметричным осевым разрезом.')
         low,high=rectangle['min'],rectangle['max']
         dimensions=[b-a for a,b in zip(low,high)]
         if (len(dimensions)!=2 or any(value<=0 for value in dimensions)
@@ -2253,7 +2273,7 @@ class App(tk.Tk):
             return
         self.create_construction_document(publish)
         axial=stock.get('geometry_family')=='axial_section'
-        measured=(rebuild_axial_stock(stock,lambda:self.mcp.document,invoke) if axial else
+        measured=(rebuild_axial_stock(stock,lambda:self.mcp.document,invoke,source_type=source_type) if axial else
                   reconstruct_rectangular_stock(stock,lambda:self.mcp.document,invoke,source_type=source_type))
         document=self.mcp.document
         publish('model_geometry_checked',document_id=document['document_id'],

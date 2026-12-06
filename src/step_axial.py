@@ -185,7 +185,7 @@ def section_points(slabs):
     return walls[0]+walls[1][::-1]
 
 
-def rebuild_axial_stock(stock, document, invoke):
+def rebuild_axial_stock(stock, document, invoke, *, source_type="STEP"):
     expected = document()['document_id']
     x,y = stock['center_xy_mm']
     bottom,top = stock['min_mm'][2],stock['max_mm'][2]
@@ -197,11 +197,11 @@ def rebuild_axial_stock(stock, document, invoke):
         return invoke('tflex_run',{'id':operation,'args':args,'operation_id':str(uuid4()),
             'document_id':expected,'expected_revision':current['revision']})['created_ref']
 
-    profile = run('create_polygon_profile',{'plane':'Front','name':'Осевой профиль STEP',
+    profile = run('create_polygon_profile',{'plane':'Front','name':'Осевой профиль '+source_type,
         'points_mm':[list(point) for point in section_points(stock['slabs_mm'])],
         'profile_translation_mm':[x,y,0],'bind_section_coordinates':True})
     result = run('revolve_profile',{'profile_ref':profile,'axis_start_mm':[x,y,bottom],
-                                   'axis_end_mm':[x,y,top],'angle_deg':360,'name':'Вращение профиля STEP'})
+                                   'axis_end_mm':[x,y,top],'angle_deg':360,'name':'Вращение профиля '+source_type})
     pattern=stock.get('mounting_ring')
     if pattern:
         lo,hi=pattern['span_mm']
