@@ -403,6 +403,7 @@ async function connect(pid){
     connection.resizeAxialSection=result.resize_axial_section===true;
     connection.circularPattern=result.circular_pattern===true;
     connection.resizeCircularBoreArray=result.resize_circular_bore_array===true;
+    connection.flangeCutterDatums=result.flange_cutter_datums===true;
     connection.testEditLinearBoreArrayCandidate=result.test_edit_linear_bore_array_candidate===true;
     connection.drillSideBlindBoreCandidate=result.drill_side_blind_bore_candidate===true;
     connection.selectedFaceBore=result.selected_face_bore===true;
@@ -934,6 +935,9 @@ async function run(args,{verifiedSectionChamfer=false}={}){
     throw Error('BRIDGE_UPDATE_REQUIRED: native circular pattern');
   if(args.id==='resize_circular_bore_array'&&!connection?.resizeCircularBoreArray)
     throw Error('BRIDGE_UPDATE_REQUIRED: native circular bore edit');
+  if(((args.id==='create_cylinder'&&values.flange_ref)||(args.id==='resize_axial_section'&&values.flange_band))&&
+      !connection?.flangeCutterDatums)
+    throw Error('BRIDGE_UPDATE_REQUIRED: flange cutter datums');
   if(['create_parametric_plate_profile','test_edit_parametric_plate_width'].includes(args.id)&&(process.env.TFLEX_RESEARCH_MODE!=='1'||!connection?.parametricPlateCandidate))
     throw Error('PARAMETRIC_PLATE_REQUIRES_RESEARCH_MODE_AND_UPDATED_BRIDGE');
   if(args.id==='test_edit_linear_bore_array'&&!connection?.testEditLinearBoreArrayCandidate)

@@ -119,9 +119,65 @@ namespace TflexCodexBridge {
       return array;
     }
 
+    const string FlangeCutterHalfHeight="FlangeCutterHalfHeight";
+    const string FlangeCutterCenterZ="FlangeCutterCenterZ";
+
+    static string FlangeSpanFormula(Variable low,Variable high) {
+      return "("+high.Name+"-"+low.Name+")/2+1";
+    }
+
+    static string FlangeCenterFormula(Variable low,Variable high) {
+      return "("+high.Name+"+"+low.Name+")/2";
+    }
+
+    static double[] FlangeSpan(Dictionary<string,object> args,string key) {
+      var span=((System.Collections.IEnumerable)args[key]).Cast<object>()
+        .Select(value=>Convert.ToDouble(value,CultureInfo.InvariantCulture)).ToArray();
+      RequireParametricSketch(span.Length==2&&!span.Any(value=>Double.IsNaN(value)||Double.IsInfinity(value))&&
+        span[1]>span[0]+.001,"FLANGE_SPAN_REQUIRED");
+      return span;
+    }
+
+    static Variable[] FlangeStations(FreeNode[] nodes,double[] span) {
+      var levels=NamedAxialVariables(nodes).Where(variable=>variable.Name.StartsWith("SectionZ",StringComparison.Ordinal)).ToArray();
+      var stations=span.Select(level=>levels.SingleOrDefault(variable=>PocketDepthNear(variable.RealValue,level))).ToArray();
+      RequireParametricSketch(stations.All(station=>station!=null),"FLANGE_STATIONS_MISSING");
+      return stations;
+    }
+
+    Cylinder CreateFlangeCutter(Document document,Dictionary<string,object> args,string name) {
+      var reference=Obj(args,"flange_ref");
+      var rotation=Resolve(reference) as Rotation;
+      var span=FlangeSpan(args,"flange_span_mm");
+      RequireParametricSketch(rotation!=null&&S(args,"axis","Z")=="Z"&&args.ContainsKey("center_mm"),
+        "FLANGE_CUTTER_REQUIRES_NAMED_ROTATION_AND_Z_AXIS");
+      AreaProfile profile;
+      var nodes=NamedAxialNodes(rotation,out profile);
+      var stations=FlangeStations(nodes,span);
+      var center=Vec(args,"center_mm");
+      double height=Positive(args,"height_mm");
+      RequireParametricSketch(PocketDepthNear(center[2],(span[0]+span[1])/2)&&
+        PocketDepthNear(height,span[1]-span[0]+2)&&document.FindVariable(FlangeCutterHalfHeight)==null&&
+        document.FindVariable(FlangeCutterCenterZ)==null,"FLANGE_CUTTER_DATUM_MISMATCH");
+      var halfHeight=new Variable(document,FlangeCutterHalfHeight,FlangeSpanFormula(stations[0],stations[1]));
+      var level=new Variable(document,FlangeCutterCenterZ,FlangeCenterFormula(stations[0],stations[1]));
+      RequireParametricSketch(document.ApplyChanges(false).ToString()=="OK"&&PocketDepthNear(halfHeight.RealValue,height/2)&&
+        PocketDepthNear(level.RealValue,center[2]),"FLANGE_CUTTER_VARIABLES_UNCONFIRMED");
+      var cutter=new Cylinder(document){Name=name,Diameter=Positive(args,"diameter_mm"),Symmetry=true,
+        Height=new Parameter(halfHeight)};
+      var move=cutter.Transformations.AddBaseTransfGroup();
+      move.AddMoveTransf(TransformationCoordinate.X,new Parameter(center[0]));
+      move.AddMoveTransf(TransformationCoordinate.Y,new Parameter(center[1]));
+      move.AddMoveTransf(TransformationCoordinate.Z,new Parameter(level));
+      return cutter;
+    }
+
     sealed class AxialSectionChange {
       public AreaProfile Profile;
       public Rotation Rotation;
+      public Operation Result;
+      public CircularBoreEdit Ring;
+      public Variable[] FlangeDatums;
       public FreeNode[] Nodes;
       public Variable Parameter;
       public double Value;
@@ -140,10 +196,10 @@ namespace TflexCodexBridge {
         !Double.IsNaN(variable.RealValue)&&!Double.IsInfinity(variable.RealValue);
     }
 
-    static FreeNode[] NamedAxialNodes(Rotation rotation,out AreaProfile profile) {
+    static FreeNode[] NamedAxialNodes(Rotation rotation,out AreaProfile profile,bool standalone=true) {
       var document=rotation.Document;
       profile=Document3D.GetProfiles(document).OfType<AreaProfile>().FirstOrDefault();
-      RequireParametricSketch(rotation.TopLevel&&Document3D.GetOperations(document).Count()==1&&
+      RequireParametricSketch((!standalone||rotation.TopLevel&&Document3D.GetOperations(document).Count()==1)&&
         Document3D.GetProfiles(document).Count()==1&&profile!=null&&rotation.DependsOn(profile)&&
         PocketDepthNear(rotation.Angle.Value,360),"NAMED_AXIAL_ROTATION_REQUIRED");
       var area=profile.Area;
@@ -166,11 +222,11 @@ namespace TflexCodexBridge {
         .GroupBy(variable=>variable.ObjectId.ToString()).Select(group=>group.First());
     }
 
-    static void AddNamedAxialParameters(Rotation rotation,Dictionary<string,object> info) {
-      if(!rotation.TopLevel)return;
+    static void AddNamedAxialParameters(Rotation rotation,Dictionary<string,object> info,bool standalone=true) {
+      if(standalone&&!rotation.TopLevel)return;
       try {
         AreaProfile profile;
-        var variables=NamedAxialVariables(NamedAxialNodes(rotation,out profile));
+        var variables=NamedAxialVariables(NamedAxialNodes(rotation,out profile,standalone));
         info["axial_parameters"]=variables.ToDictionary(variable=>variable.Name,variable=>variable.RealValue);
       } catch(InvalidOperationException) {
         // An ordinary rotation has no named STEP parameter contract.
@@ -179,10 +235,17 @@ namespace TflexCodexBridge {
 
     AxialSectionChange PrepareAxialSectionChange(Document document,Dictionary<string,object> args,
       Dictionary<string,object> row) {
-      var rotation=Resolve(Obj(args,"target_ref")) as Rotation;
+      var result=Resolve(Obj(args,"target_ref")) as Operation;
+      var rotation=result as Rotation;
+      CircularBoreEdit ring=null;
+      var flange=Obj(args,"flange_band");
+      if(flange!=null) {
+        ring=ReadCircularBore(document,result as BooleanOperation,flange);
+        rotation=(Rotation)ring.Cut.FirstOperands[0].Operation;
+      }
       RequireParametricSketch(rotation!=null,"NAMED_AXIAL_ROTATION_REQUIRED");
       AreaProfile profile;
-      var nodes=NamedAxialNodes(rotation,out profile);
+      var nodes=NamedAxialNodes(rotation,out profile,ring==null);
       var variables=NamedAxialVariables(nodes).ToArray();
       var parameter=variables.SingleOrDefault(variable=>variable.Name==S(args,"parameter"));
       double expected=N(args,"expected_mm"),value=N(args,"value_mm");
@@ -194,13 +257,27 @@ namespace TflexCodexBridge {
         Math.Sign(expected-variable.RealValue)==Math.Sign(value-variable.RealValue)&&
         Math.Abs(value-variable.RealValue)>.001),"AXIAL_SECTION_EDIT_WOULD_COLLAPSE");
 
-      var measured=MeasureSelected(document,rotation,Ref(rotation,"operation"),"axial_rotation");
+      Variable[] datums=null;
+      if(ring!=null) {
+        datums=FlangeStations(nodes,ring.Span);
+        var half=ring.Seed.Height.Variable;
+        var center=document.FindVariable(FlangeCutterCenterZ);
+        RequireParametricSketch(ring.Seed.Symmetry&&half!=null&&half.Name==FlangeCutterHalfHeight&&center!=null&&
+          half.Expression==FlangeSpanFormula(datums[0],datums[1])&&center.Expression==FlangeCenterFormula(datums[0],datums[1])&&
+          PocketDepthNear(half.RealValue,(ring.Span[1]-ring.Span[0])/2+1)&&
+          PocketDepthNear(center.RealValue,(ring.Span[0]+ring.Span[1])/2),
+          "FLANGE_CUTTER_DATUM_BINDINGS_MISSING");
+        RequireParametricSketch(datums[1].ObjectId.Equals(parameter.ObjectId)&&value>datums[0].RealValue+.001,
+          "EDIT_FLANGE_UPPER_STATION_REQUIRED");
+      }
+      var measured=MeasureSelected(document,result,Ref(result,"operation"),"axial_rotation");
       RequireParametricSketch(Object.Equals(measured["valid"],true)&&N(measured,"body_count")==1,"HEALTHY_AXIAL_BODY_REQUIRED");
       var lo=(double[])measured["min_mm"];var hi=(double[])measured["max_mm"];
       var views=Document3D.GetProjections(document).Where(view=>view!=null).ToArray();
       RequireParametricSketch(views.All(view=>view.Page!=null&&view.Page.PageType==PageType.Normal&&
         HasOwnProjectionSource(document,view)&&new ProjectionOutlineArray(view).Length>0),"OWN_PROJECTIONS_REQUIRED");
-      var plan=new AxialSectionChange{Profile=profile,Rotation=rotation,Nodes=nodes,Parameter=parameter,Value=value,
+      var plan=new AxialSectionChange{Profile=profile,Rotation=rotation,Result=result,Ring=ring,FlangeDatums=datums,
+        Nodes=nodes,Parameter=parameter,Value=value,
         Center=new[]{(lo[0]+hi[0])/2,(lo[1]+hi[1])/2},Views=views,
         Placements=views.ToDictionary(view=>view.ObjectId.ToString(),ProjectionLayoutKey),
         Bindings=ProjectionBindings(document,views),AffectedDimensions=new string[0],
@@ -229,7 +306,15 @@ namespace TflexCodexBridge {
       // The oriented integral of πr² dz around the orthogonal half-section is its solid volume.
       double volume=Math.Abs(coordinates.Zip(coordinates.Skip(1).Concat(coordinates.Take(1)),(a,b)=>
         Math.PI*a[0]*a[0]*(b[1]-a[1])).Sum());
-      var actual=MeasureSelected(document,plan.Rotation,Ref(plan.Rotation,"operation"),"axial_rotation");
+      if(plan.Ring!=null) {
+        var ring=plan.Ring;
+        ring.Span=plan.FlangeDatums.Select(variable=>variable.RealValue).ToArray();
+        VerifyCircularBoreHoles(ring,ring.OldCount);
+        volume-=ring.OldCount*Math.PI*ring.Diameter*ring.Diameter/4*(ring.Span[1]-ring.Span[0]);
+        plan.Evidence["bolt_ring"]=D("count",ring.OldCount,"diameter_mm",ring.Diameter,
+          "pitch_diameter_mm",2*ring.Radius,"span_mm",ring.Span);
+      }
+      var actual=MeasureSelected(document,plan.Result,Ref(plan.Result,"operation"),"axial_rotation");
       var actualMin=actual["min_mm"] as double[];var actualMax=actual["max_mm"] as double[];
       RequireParametricSketch(Object.Equals(actual["valid"],true)&&N(actual,"body_count")==1&&
         actualMin!=null&&actualMax!=null&&PocketDepthNear(N(actual,"volume_mm3"),volume)&&
@@ -242,6 +327,11 @@ namespace TflexCodexBridge {
     ModelObject ApplyAxialSectionChange(Document document,AxialSectionChange plan,Dictionary<string,object> row) {
       plan.Parameter.RealValue=plan.Value;
       plan.Profile.MarkChanged();
+      if(plan.Ring!=null) {
+        plan.Ring.Seed.MarkChanged();
+        plan.Ring.Array.MarkChanged();
+        plan.Ring.Cut.MarkChanged();
+      }
       RequireParametricSketch(document.ApplyChanges(true).ToString()=="OK","AXIAL_EDIT_REGENERATION_FAILED");
       plan.Evidence["after"]=VerifyAxialSection(document,plan);
       if(plan.Views.Length>0) {
@@ -264,7 +354,7 @@ namespace TflexCodexBridge {
           "value_mm",dimension.Value.Value)).ToArray();
       }
       plan.Evidence["verified"]=true;
-      return plan.Rotation;
+      return plan.Result;
     }
 
     sealed class ParametricPlate {

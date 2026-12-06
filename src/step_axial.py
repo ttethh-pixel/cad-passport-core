@@ -207,7 +207,8 @@ def rebuild_axial_stock(stock, document, invoke):
         lo,hi=pattern['span_mm']
         seed=run('create_cylinder',{'center_mm':[*pattern['first_center_mm'],(lo+hi)/2],'axis':'Z',
                                    'diameter_mm':pattern['diameter_mm'],'height_mm':hi-lo+2,
-                                   'name':'Резец крепёжного отверстия'})
+                                   'name':'Резец крепёжного отверстия',
+                                   'flange_ref':result,'flange_span_mm':[lo,hi]})
         array=run('circular_array',{'target_ref':seed,'axis_origin_mm':[x,y,lo],'count':pattern['count']})
         state=invoke('tflex_get_context',{})
         top={row['ref']['id']:row['ref'] for row in state['operations'] if row.get('top_level') is True}
@@ -241,6 +242,7 @@ _AXIAL_DIMENSIONS = {
     'диаметр расточки':'recess_diameter',
     'глубину расточки':'recess_depth',
     'высоту втулки':'height',
+    'толщину фланца':'flange_thickness',
 }
 
 
@@ -269,7 +271,14 @@ def axial_edit_parameters(stock, variables, role, nominal):
         old_nominal = 2*previous
     else:
         top = slabs[-1][1]
-        if role=='height':
+        if role=='flange_thickness':
+            ring = stock.get('mounting_ring')
+            if not ring:
+                raise RuntimeError('Для этой команды нужен фланец с родным круговым массивом.')
+            base,previous = ring['span_mm']
+            value = base+nominal
+            old_nominal = previous-base
+        elif role=='height':
             previous = top
             value = slabs[0][0]+nominal
             old_nominal = top-slabs[0][0]
@@ -296,6 +305,9 @@ def axial_edit_parameters(stock, variables, role, nominal):
     parameter,coordinate = candidates[0]
     arguments = {'parameter':parameter,'expected_mm':coordinate,'value_mm':value,
                  'drawing_nominal':{'expected_mm':old_nominal,'value_mm':nominal}}
+    if role=='flange_thickness':
+        arguments['flange_band']={'expected_count':ring['count'],'span_mm':ring['span_mm'],
+            'first_center_xyz_mm':[*ring['first_center_mm'],base],'diameter_mm':ring['diameter_mm']}
     checked_slabs = [
         tuple(value if column in ((2,3) if radial else (0,1)) and abs(v-previous)<=TOLERANCE else v
               for column,v in enumerate(slab)) for slab in slabs]
@@ -309,9 +321,11 @@ def resize_axial_stock(request, document, invoke):
     rows = state.get('operations') or []
     if state.get('document')!=pinned:
         raise RuntimeError('Исходный документ изменился перед правкой.')
-    if len(rows)!=1 or not rows[0].get('axial_parameters'):
+    top = [row for row in rows if row.get('top_level') is True and row.get('axial_parameters')]
+    expected_type='BooleanOperation' if role=='flange_thickness' else 'Rotation'
+    if len(top)!=1 or top[0].get('type')!=expected_type:
         return None
-    reference = rows[0]['ref']
+    reference = top[0]['ref']
 
     def read(reference):
         measured = invoke('tflex_measure',{'target_ref':reference})['measurement']
@@ -322,7 +336,7 @@ def resize_axial_stock(request, document, invoke):
     stock = read(reference)
     if not stock or document()!=pinned:
         raise RuntimeError('Осевое сечение или ревизия исходной втулки не подтверждены.')
-    arguments,expected = axial_edit_parameters(stock,rows[0]['axial_parameters'],role,nominal)
+    arguments,expected = axial_edit_parameters(stock,top[0]['axial_parameters'],role,nominal)
     receipt = invoke('tflex_run',{'id':'resize_axial_section','operation_id':str(uuid4()),
         'document_id':pinned['document_id'],'expected_revision':pinned['revision'],
         'args':{**arguments,'target_ref':reference}})
@@ -333,6 +347,29 @@ def resize_axial_stock(request, document, invoke):
     if (not after or len(after['slabs_mm'])!=len(expected) or
             any(math.dist(a,b)>TOLERANCE for a,b in zip(expected,after['slabs_mm']))):
         raise RuntimeError('Модель перестроена, но осевое сечение не совпало с ожидаемым.')
+    if role=='flange_thickness':
+        previous = stock['mounting_ring']
+        actual = after.get('mounting_ring')
+        start = previous['span_mm'][0]
+        if (not actual or actual['count']!=previous['count'] or
+                math.dist(actual['span_mm'],[start,start+nominal])>TOLERANCE or
+                any(abs(actual[key]-previous[key])>TOLERANCE for key in ('diameter_mm','pitch_diameter_mm')) or
+                any(not any(math.dist(a,b)<=TOLERANCE for b in actual['centers_mm'])
+                    for a in previous['centers_mm'])):
+            raise RuntimeError('Толщина изменилась, но сквозные отверстия на новой толщине не подтверждены.')
+        if evidence.get('projection_ids'):
+            layout = invoke('tflex_inspect_flange_dimension_layout',{'include_rendered_annotations':True})
+            current = document()
+            dimensions = {item['object_id']:item for item in layout.get('dimensions',[])}
+            updated = [dimensions.get(item['id']) or {} for item in evidence.get('updated_dimensions',[])]
+            if (layout.get('document_id')!=current['document_id'] or layout.get('revision_read_end')!=current['revision']
+                    or {item['object_id'] for item in layout.get('views',[])}!=set(evidence['projection_ids'])
+                    or not updated or any(item.get('linked_outline_count',0)==0 or
+                                          abs(float(item.get('value',0))-nominal)>TOLERANCE for item in updated)
+                    or not any(line.get('quantity_check',{}).get('holes_on_circle')==actual['count'] and
+                               line.get('quantity_check',{}).get('status')=='matches'
+                               for line in layout.get('pitch_centerlines',[]))):
+                raise RuntimeError('Фланец перестроен, но размер толщины или выноска массива на листе не подтверждены.')
     return evidence
 
 _COUNT_WORDS={

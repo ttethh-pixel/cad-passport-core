@@ -1583,7 +1583,10 @@ class App(tk.Tk):
                     evidence=resize_axial_stock(axial_resize,lambda:self.mcp.document,invoke)
                     if evidence:
                         publish('parametric_axial_resized',evidence=evidence)
-                        text=f'Втулка перестроена. Новый размер — {axial_resize[1]:g} мм.'
+                        status='Фланец перестроен' if evidence.get('bolt_ring') else 'Втулка перестроена'
+                        text=f'{status}. Новый размер — {axial_resize[1]:g} мм.'
+                        if evidence.get('bolt_ring'):
+                            text+=' Крепёжные отверстия остались сквозными.'
                         if evidence.get('updated_dimensions'):
                             text+=' Связанный размер на существующем листе обновлён.'
                         publish('message_completed',item_id='axial-resize',text=text)

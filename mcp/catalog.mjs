@@ -351,6 +351,13 @@ export const operations = [
       parameter:{type:'string',pattern:'^Section(?:Radius|Z)[1-9][0-9]?$',description:'Имя связанной переменной профиля.'},
       expected_mm:{type:'number',description:'Текущее значение переменной, мм.'},
       value_mm:{type:'number',description:'Новое значение переменной, мм. Для радиуса передаётся половина диаметра.'},
+      flange_band:{type:'object',additionalProperties:false,
+        description:'Для правки верхней отметки фланца с зависимым круговым массивом. Передайте текущий обмер отверстий.',
+        required:['expected_count','first_center_xyz_mm','span_mm','diameter_mm'],properties:{
+          expected_count:{type:'integer',minimum:3,maximum:16,description:'Текущее число отверстий.'},
+          first_center_xyz_mm:{...vector,description:'Мировой центр первого отверстия массива.'},
+          span_mm:{type:'array',minItems:2,maxItems:2,items:{type:'number'},description:'Текущие торцы цилиндрических стенок по Z, мм.'},
+          diameter_mm:positive('Текущий диаметр крепёжных отверстий, мм.')}},
       drawing_nominal:{type:'object',additionalProperties:false,required:['expected_mm','value_mm'],
         description:'Проверка существующего ассоциативного номинала. Для радиуса укажите полный диаметр до и после правки.',
         properties:{expected_mm:positive('Текущий номинал на листе.'),value_mm:positive('Новый номинал на листе.')}}},
@@ -358,7 +365,7 @@ export const operations = [
     [{args:{target_ref:sheetExample('operation',10),parameter:'SectionRadius4',expected_mm:32,value_mm:34,
       drawing_nominal:{expected_mm:64,value_mm:68}}}],
     ['TFlex.Model.Variable.RealValue','TFlex.Model.Document.ApplyChanges(Boolean)','TFlex.Model.Model3D.Projection.Regenerate(Boolean)'],
-    ['Только восстановленный ортогональный профиль с координатами SectionRadius и SectionZ. Изменение не должно менять порядок координат.']),
+    ['Для родного осевого профиля с координатами SectionRadius и SectionZ. Для фланца с массивом можно изменить верхнюю отметку его основания при нативной связи резца с торцами. Порядок координат сохраняется.']),
   operation('create_block','Создать блок или куб','primitive','Создать точный прямоугольный параллелепипед. Для куба задать одинаковые размеры X, Y и Z.',{name,x_mm:positive('Полный размер по X, мм.'),y_mm:positive('Полный размер по Y, мм.'),z_mm:positive('Полный размер по Z, мм.'),center_mm:vector},['x_mm','y_mm','z_mm'],[{args:{x_mm:5,y_mm:5,z_mm:5,center_mm:[0,0,0],name:'Куб 5 мм'}}],['TFlex.Model.Model3D.Block','TFlex.Model.Model3D.Block.XSize','TFlex.Model.Model3D.Block.YSize','TFlex.Model.Model3D.Block.ZSize'],['Положение центра и поведение Symmetry необходимо подтвердить живыми измерениями на целевой версии.']),
   operation('create_cylinder','Создать цилиндр','primitive','Создать точный цилиндр с заданным диаметром, полной высотой, центром и осью.',{name,diameter_mm:positive('Диаметр, мм.'),height_mm:positive('Полная высота, мм.'),center_mm:vector,axis},['diameter_mm','height_mm'],[{args:{diameter_mm:2,height_mm:7,center_mm:[0,0,0],axis:'Z'}}],['TFlex.Model.Model3D.Cylinder','TFlex.Model.Model3D.Cylinder.Diameter','TFlex.Model.Model3D.Cylinder.Height','TFlex.Model.Model3D.TransformationGroup.AddMoveTransf','TFlex.Model.Model3D.TransformationGroup.AddRotateTransf']),
   operation('fillet_edges','Скруглить выбранные рёбра','feature','Построить физические скругления выбранных рёбер одного итогового тела.',{name,edge_refs:{type:'array',minItems:1,maxItems:100,items:reference},radius_mm:positive('Радиус, мм.')},['edge_refs','radius_mm'],[],['TFlex.Model.Model3D.EdgeBlending','TFlex.Model.Model3D.EdgeBlending.ConstantBlendAttribute'],['Ссылки рёбер получать через tflex_list_edges. Весь набор должен принадлежать одной актуальной TopLevel-операции. Большой радиус может быть недопустим.']),
@@ -446,6 +453,9 @@ axialPolygon.inputSchema.properties.bind_section_coordinates={type:'boolean',
   description:'В пустой детали связать осевой профиль Front с именованными SectionRadius и SectionZ. Контур строго ортогональный и лежит на положительной стороне оси.'};
 const cylinder=operations.find(o=>o.id==='create_cylinder');
 const datumFaceKeys=['datum_x_face_ref','datum_y_face_ref','datum_z_face_ref'];
+cylinder.inputSchema.properties.flange_ref={...operationReference,description:'Свежая ссылка на именованное осевое вращение для зависимого резца.'};
+cylinder.inputSchema.properties.flange_span_mm={type:'array',minItems:2,maxItems:2,items:{type:'number'},
+  description:'Текущие координаты Z двух именованных отметок фланца, мм. Резец проходит на 1 мм за каждую.'};
 cylinder.inputSchema.properties.stock_ref={...operationReference,description:'Свежая ссылка на исходный параметрический блок с StockThickness для зависимого резца.'};
 cylinder.inputSchema.properties.stock_opening={type:'string',enum:['through','top','bottom'],description:'Z-выход резца. Сквозной выходит на 1 мм за обе грани, глухой — на 1 мм за грань входа. Привязка сохраняет глубину при изменении StockThickness.'};
 
@@ -1068,6 +1078,10 @@ export function validateOperation(id,args={}) {
       (!args.stock_ref || !args.stock_opening || !args.center_mm || (args.axis && args.axis!=='Z') ||
        [...datumFaceKeys,'datum_offsets_mm'].some(key=>key in args)))
     throw Error('STOCK_BORE_DATUM_REQUIRES_STOCK_CENTER_AND_Z_AXIS');
+  if(id==='create_cylinder' && ('flange_ref' in args || 'flange_span_mm' in args) &&
+      (!args.flange_ref || !args.flange_span_mm || !args.center_mm || (args.axis && args.axis!=='Z') ||
+       [...datumFaceKeys,'datum_offsets_mm','stock_ref','stock_opening'].some(key=>key in args)))
+    throw Error('FLANGE_CUTTER_REQUIRES_NAMED_ROTATION_AND_Z_AXIS');
   if(id==='create_helical_sweep')validateHelicalArgs(args);
   if(args.expected?.size_mm?.some(x=>x<0))throw new Error('args.expected.size_mm: nonnegative dimensions required');
   if(args.plane&&args.profile_workplane_ref)throw new Error('Choose plane or profile_workplane_ref, not both');

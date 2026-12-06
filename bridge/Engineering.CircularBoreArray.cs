@@ -12,6 +12,7 @@ namespace TflexCodexBridge {
     sealed class CircularBoreEdit {
       public BooleanOperation Cut;
       public CircularArrayOperation Array;
+      public Cylinder Seed;
       public Variable Count;
       public int OldCount, NewCount;
       public double[] Axis, First, Span, Bounds;
@@ -38,9 +39,7 @@ namespace TflexCodexBridge {
         diameter.ToString("0.###",CultureInfo.InvariantCulture);
     }
 
-    CircularBoreEdit PrepareCircularBoreEdit(Document document,Dictionary<string,object> args,
-      Dictionary<string,object> row) {
-      var cut=Resolve(Obj(args,"target_ref")) as BooleanOperation;
+    CircularBoreEdit ReadCircularBore(Document document,BooleanOperation cut,Dictionary<string,object> args) {
       var array=cut!=null&&cut.SecondOperands.Count==1?
         cut.SecondOperands[0].Operation as CircularArrayOperation:null;
       var operations=Document3D.GetOperations(document).Where(operation=>operation!=null).ToArray();
@@ -54,11 +53,11 @@ namespace TflexCodexBridge {
       var sweep=array.RotateAngle.Variable;
       string suffix=step!=null&&step.Name.StartsWith("RingStep_",StringComparison.Ordinal)?step.Name.Substring(9):"";
       var count=document.FindVariable("RingCount_"+suffix);
-      int oldCount=(int)N(args,"expected_count"),newCount=(int)N(args,"count");
+      int oldCount=(int)N(args,"expected_count"),newCount=(int)N(args,"count",oldCount);
       RequireCircularBore(seed!=null&&array.Operations.Cast<Operation>().Count()==1&&
         array.RotateType==ArrayDirectionType.AngleAndStep&&!array.RotateStepFromVector&&!array.RotateAngleFromVector&&
         count!=null&&count.IsConstant&&count.RealValue==oldCount&&oldCount>=3&&oldCount<=16&&newCount>=3&&newCount<=16&&
-        newCount!=oldCount&&step.Expression=="360/"+count.Name&&sweep!=null&&
+        step.Expression=="360/"+count.Name&&sweep!=null&&
         sweep.Expression=="360-"+step.Name&&PocketDepthNear(step.RealValue,360.0/oldCount)&&
         PocketDepthNear(sweep.RealValue,360-360.0/oldCount),"NATIVE_COUNT_BINDING_REQUIRED");
       var pivot=array.RotatePoint1;
@@ -76,24 +75,31 @@ namespace TflexCodexBridge {
       double radius=Math.Sqrt(first.Zip(axis,(x,y)=>(x-y)*(x-y)).Sum());
       RequireCircularBore(span.Length==2&&span[1]>span[0]&&2*radius*Math.Sin(Math.PI/newCount)>diameter+.001,
         "ADJACENT_HOLES_WOULD_INTERSECT");
-      var edit=new CircularBoreEdit{Cut=cut,Array=array,Count=count,OldCount=oldCount,NewCount=newCount,
+      var edit=new CircularBoreEdit{Cut=cut,Array=array,Seed=seed,Count=count,OldCount=oldCount,NewCount=newCount,
         Axis=axis,First=first,Span=span,Diameter=diameter,Radius=radius};
       double volume;
       edit.Bounds=PocketDepthSolid(document,cut,out volume);
       edit.Volume=volume;
       VerifyCircularBoreBody(edit,oldCount);
+      return edit;
+    }
+
+    CircularBoreEdit PrepareCircularBoreEdit(Document document,Dictionary<string,object> args,
+      Dictionary<string,object> row) {
+      var edit=ReadCircularBore(document,Resolve(Obj(args,"target_ref")) as BooleanOperation,args);
+      RequireCircularBore(edit.OldCount!=edit.NewCount,"COUNT_UNCHANGED");
       edit.Views=Document3D.GetProjections(document).Where(view=>view!=null).ToArray();
       edit.ViewLayout=edit.Views.ToDictionary(view=>view.ObjectId.ToString(),ProjectionLayoutKey);
       RequireCircularBore(edit.Views.All(view=>view.Page!=null&&HasOwnProjectionSource(document,view)&&
         new ProjectionOutlineArray(view).Length>0),"OWN_PROJECTIONS_REQUIRED");
       if(edit.Views.Length>0)PrepareCircularBoreSheet(document,edit);
-      edit.Evidence=D("verified",false,"array_id",array.ObjectId.ToString(),"count_variable",count.Name,
-        "count_before",oldCount,"count_after",newCount,"first_center_mm",first,"pitch_diameter_mm",2*radius);
+      edit.Evidence=D("verified",false,"array_id",edit.Array.ObjectId.ToString(),"count_variable",edit.Count.Name,
+        "count_before",edit.OldCount,"count_after",edit.NewCount,"first_center_mm",edit.First,"pitch_diameter_mm",2*edit.Radius);
       row["circular_bore_edit"]=edit.Evidence;
       return edit;
     }
 
-    void VerifyCircularBoreBody(CircularBoreEdit edit,int count) {
+    void VerifyCircularBoreHoles(CircularBoreEdit edit,int count) {
       var faces=((IEnumerable<object>)Faces(Ref(edit.Cut,"operation"),true)["faces"]).Cast<Dictionary<string,object>>().ToArray();
       var holes=faces.Where(face=>{
         var center=face.ContainsKey("cylinder_axis_origin_mm")?face["cylinder_axis_origin_mm"] as double[]:null;
@@ -113,6 +119,10 @@ namespace TflexCodexBridge {
           return PocketDepthNear(origin[0],x)&&PocketDepthNear(origin[1],y);
         })==1,"PATTERN_AXIS_OR_PHASE_MISMATCH");
       }
+    }
+
+    void VerifyCircularBoreBody(CircularBoreEdit edit,int count) {
+      VerifyCircularBoreHoles(edit,count);
       double volume;
       var bounds=PocketDepthSolid(edit.Cut.Document,edit.Cut,out volume);
       double expected=edit.Volume+(edit.OldCount-count)*Math.PI*edit.Diameter*edit.Diameter/4*(edit.Span[1]-edit.Span[0]);
