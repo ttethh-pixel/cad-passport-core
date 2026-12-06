@@ -1460,8 +1460,13 @@ class App(tk.Tk):
                     open_exchange=True
                 else:
                     documents=self.mcp.list_documents()
-                    open_exchange=isinstance(documents,list) and any(
-                        doc.get('imported_solid_only') is True for doc in documents)
+                    if isinstance(documents,list):
+                        open_exchange=any(doc.get('imported_solid_only') is True for doc in documents)
+                        open_dwg=(not open_exchange and len(documents)==1
+                                  and documents[0].get('has_drawing') is True
+                                  and documents[0].get('has_model') is False
+                                  and any(tool['name']=='tflex_inspect_bound_vector_document'
+                                          for tool in self.mcp.tools))
             use_open_source=use_open_source or open_exchange or open_dwg
             if open_exchange:
                 task.source_kind_override='exchange'
