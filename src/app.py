@@ -34,7 +34,7 @@ from drawing_input import (ASSUMPTION_GUIDANCE, passport_first_look, permits_ass
                            requested_saved_passport)
 from step_axial import (axial_dimension_request, circular_bore_request, rebuild_axial_stock, rebuild_tapered_stock,
                         resize_axial_stock, resize_circular_bores)
-from dwg_axial import (capsule_dimension_request, check_dwg_dimensions, dwg_axial_stock, dwg_capsule_stock,
+from dwg_axial import (capsule_dimension_request, check_dwg_dimensions, dwg_axial_stock, dwg_capsule_stock, dwg_scaled_plate,
                        dwg_orthogonal_stock, rebuild_capsule_stock, rebuild_orthogonal_stock, resize_capsule_stock)
 from dwg_exchange import (cache_dwg, dwg_attachment, dwg_bore_assignments, dwg_bores, dwg_pending_bores, dwg_removed_volume, dwg_stock,
                           dwg_thickness, is_dwg)
@@ -2179,6 +2179,9 @@ class App(tk.Tk):
         if (source.get('object_types') or {}).get('Fragment'):
             raise RuntimeError('На листе DWG остались нераскрытые вставки. '
                                'Для построения нужен лист с доступными контурами этих блоков.')
+        scaled_plate=dwg_scaled_plate(source)
+        if scaled_plate:
+            source={**source,**scaled_plate}
         views=source.get('orthographic_plate') or {}
         rectangle=source.get('rectangular_contour') or views.get('face')
         if not rectangle and (profile:=dwg_capsule_stock(source) or dwg_orthogonal_stock(source)):
@@ -2274,9 +2277,12 @@ class App(tk.Tk):
         if document and not any(self.same_document_revision(item,document) for item in self.mcp.list_documents()):
             raise RuntimeError('Версия исходного листа изменилась. Снова прочитайте DWG перед построением.')
         stock=dwg_stock(low,high,depth,circles,bore_assignments)
+        thickness_source='user'
+        if not conflicts and view_depth is not None:
+            thickness_source='scaled_profile' if scaled_plate else 'aligned_profile'
         journal.record('dwg_reconstruction_parameters',source_document=document,source_sha256=digest,contour=rectangle,
                        source_block_handling=source.get('block_handling'),
-                       thickness_source='aligned_profile' if not conflicts and view_depth is not None else 'user',
+                       thickness_source=thickness_source,
                        orthographic_plate=views or None,axial_geometry_source='user' if circles else None,**stock)
         self.finish_exchange_stock(stock,'DWG',action,metrics,publish,invoke,source_hash=digest)
 

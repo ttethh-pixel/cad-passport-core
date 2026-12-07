@@ -231,8 +231,8 @@ def _point_on_orthogonal_loop(point,loop):
         for start,end in _edges(loop))
 
 
-def _axial_view_scales(dimensions,loops,end_center,circles):
-    scales={'section':1.0,'end_view':1.0}
+def _dwg_view_scales(dimensions,views,bind_dimension):
+    scales=dict.fromkeys(views,1.0)
     if all(row.get('scale_factor',1)==1 for row in dimensions):
         return scales,[]
     evidence=[]
@@ -242,7 +242,7 @@ def _axial_view_scales(dimensions,loops,end_center,circles):
                 or not math.isfinite(scale) or scale<=0
                 or row.get('scale_factor_type') not in ('Default','Custom','No')):
             raise ValueError('Для масштаба вида DWG нужен нативный автоматически рассчитанный размер.')
-        view,span=_axial_dimension_binding(row,loops,end_center,circles)
+        view,span=bind_dimension(row)
         check_dwg_dimensions([row],{scale*span})
         if any(item['view']==view for item in evidence) and not _near(scales[view],scale):
             raise ValueError('Размеры одного вида DWG задают разные масштабы.')
@@ -250,6 +250,17 @@ def _axial_view_scales(dimensions,loops,end_center,circles):
         evidence.append({'view':view,'dimension_id':row.get('object_id'),'factor_to_model':scale,
                          'witness_span_mm':span,'nominal_mm':row['value']})
     return scales,evidence
+
+
+def _linear_witness_span(row):
+    points=row.get('witness_points') or []
+    if len(points)!=2 or not all(_point(point) for point in points):
+        raise ValueError('Не удалось прочитать две точки привязки размера для масштаба вида DWG.')
+    first,last=points
+    if not (_near(first[0],last[0]) ^ _near(first[1],last[1])):
+        raise ValueError('Не удалось подтвердить направление размера для масштаба вида DWG.')
+    span=math.dist(first,last)
+    return first,last,span
 
 
 def _axial_dimension_binding(row,loops,end_center,circles):
@@ -260,20 +271,103 @@ def _axial_dimension_binding(row,loops,end_center,circles):
         if len(linked)==len(matches)==1:
             return 'end_view',matches[0]*(2 if circular_type=='Diametral' else 1)
         raise ValueError('Для масштаба торцевого вида DWG нужна однозначная привязка размера к окружности.')
-    points=row.get('witness_points') or []
-    if len(points)!=2 or not all(_point(point) for point in points):
-        raise ValueError('Не удалось прочитать две точки привязки размера для масштаба вида DWG.')
-    first,last=points
-    if not (_near(first[0],last[0]) ^ _near(first[1],last[1])):
-        raise ValueError('Не удалось подтвердить направление размера для масштаба вида DWG.')
-    span=math.dist(first,last)
-    on_section=all(any(_point_on_orthogonal_loop(point,loop) for loop in loops) for point in points)
+    first,last,span=_linear_witness_span(row)
+    on_section=all(any(_point_on_orthogonal_loop(point,loop) for loop in loops) for point in (first,last))
     midpoint=[(a+b)/2 for a,b in zip(first,last)]
     on_end=(math.dist(midpoint,end_center)<=TOLERANCE
             and any(_near(span/2,radius) for _,_,radius in circles))
     if on_section==on_end:
         raise ValueError('Размер DWG нельзя однозначно привязать к одному виду для определения масштаба.')
     return ('section' if on_section else 'end_view'),span
+
+
+def dwg_scaled_plate(source):
+    """Normalize two actual rectangular views using their own native dimensions."""
+    dimensions=source.get('dimensions') or []
+    if (source.get('solid_vectors_only') is not True
+            or source.get('coordinate_space')!='tflex_unscaled_model'
+            or all(row.get('scale_factor',1)==1 for row in dimensions)):
+        return None
+    outlines=source.get('outlines') or []
+    lines=[(row['start'],row['end']) for row in outlines if _point(row.get('start')) and _point(row.get('end'))]
+    circles=[row for row in outlines if row.get('geometry_type')=='Circle']
+    if len(lines)!=8 or len(lines)+len(circles)!=len(outlines):
+        return None
+    loops=closed_line_loops(lines)
+    if len(loops)!=2 or any(len(loop)!=4 for loop in loops):
+        return None
+    bounds=[([min(p[i] for p in loop) for i in (0,1)],[max(p[i] for p in loop) for i in (0,1)]) for loop in loops]
+    for loop,(low,high) in zip(loops,bounds):
+        corners=[(x,y) for x in (low[0],high[0]) for y in (low[1],high[1])]
+        if any(sum(math.dist(corner,point)<=TOLERANCE for point in loop)!=1 for corner in corners):
+            return None
+
+    circle_views={}
+    for circle in circles:
+        center,diameter=circle.get('center'),circle.get('diameter')
+        if not _point(center) or type(diameter) not in (int,float) or not math.isfinite(diameter) or diameter<=TOLERANCE:
+            raise ValueError('Не подтверждены данные окружности DWG.')
+        radius=diameter/2
+        candidates=[i for i,(low,high) in enumerate(bounds)
+                    if all(lo+radius+TOLERANCE<c<hi-radius-TOLERANCE for lo,c,hi in zip(low,center,high))]
+        if len(candidates)!=1:
+            raise ValueError('Окружность DWG выходит за границу вида или принадлежит двум видам.')
+        circle_views[circle['object_id']]=candidates[0]
+
+    def bind(row):
+        circular_type=row.get('circular_type')
+        if circular_type in ('Diametral','Radial'):
+            ids=row.get('linked_circle_ids') or []
+            linked=[circle for circle in circles if circle['object_id'] in ids]
+            if len(ids)==len(linked)==1:
+                circle=linked[0]
+                return circle_views[circle['object_id']],circle['diameter']/(2 if circular_type=='Radial' else 1)
+            raise ValueError('Масштаб вида DWG требует однозначной привязки размера к окружности.')
+        first,last,span=_linear_witness_span(row)
+        candidates=[i for i,loop in enumerate(loops)
+                    if _point_on_orthogonal_loop(first,loop) and _point_on_orthogonal_loop(last,loop)]
+        if len(candidates)!=1:
+            raise ValueError('Точки размерного объекта DWG не привязаны к одному прямоугольному виду.')
+        return candidates[0],span
+
+    scales,evidence=_dwg_view_scales(dimensions,(0,1),bind)
+    if {item['view'] for item in evidence}!={0,1}:
+        raise ValueError('Для определения масштаба плиты DWG нужны нативные размеры на обоих видах.')
+    sizes=[[scales[i]*(hi-lo) for lo,hi in zip(*box)] for i,box in enumerate(bounds)]
+    shared_axes=[]
+    for shared in (0,1):
+        separate=1-shared
+        (a,c),(b,d)=bounds
+        separated=max(a[separate],b[separate])>min(c[separate],d[separate])+TOLERANCE
+        aligned=any(_near(first,second) for first,second in (
+            (a[shared],b[shared]),(c[shared],d[shared]),((a[shared]+c[shared])/2,(b[shared]+d[shared])/2)))
+        if separated and aligned and _near(sizes[0][shared],sizes[1][shared]):
+            shared_axes.append(shared)
+    if len(shared_axes)!=1:
+        raise ValueError('После применения масштабов общая сторона двух видов DWG не совпала.')
+    shared=shared_axes[0]
+    separate=1-shared
+    if _near(sizes[0][separate],sizes[1][separate]):
+        raise ValueError('По видам DWG нельзя однозначно определить толщину плиты.')
+    face,profile=sorted((0,1),key=lambda i:-sizes[i][separate])
+    normalized=[]
+    for circle in circles:
+        if circle_views[circle['object_id']]!=face:
+            raise ValueError('Круглые контуры на боковом виде плиты требуют отдельного разбора.')
+        center=[(value-lo)*scales[face] for value,lo in zip(circle['center'],bounds[face][0])]
+        diameter=circle['diameter']*scales[face]
+        if any(math.dist(center,item['center'])<=(diameter+item['diameter'])/2+TOLERANCE for item in normalized):
+            raise ValueError('Нормализованные отверстия DWG пересекаются.')
+        normalized.append({'object_id':circle['object_id'],'center':center,'diameter':diameter})
+    width,height=sizes[face]
+    plate={'status':'aligned_scaled_rectangular_views','shared_axis':'XY'[shared],
+           'face':{'min':[0,0],'max':[width,height],'width':width,'height':height},
+           'thickness':sizes[profile][separate],
+           'source_view_bounds_mm':{name:bounds[i] for name,i in [('face',face),('profile',profile)]},
+           'source_view_scale_factors':{name:scales[i] for name,i in [('face',face),('profile',profile)]},
+           'source_view_scale_evidence':[{**item,'view':'face' if item['view']==face else 'profile'} for item in evidence]}
+    return {'orthographic_plate':plate,'circular_contours':normalized,
+            'circular_contour_status':'qualified' if normalized else 'none'}
 
 
 def dwg_axial_stock(source):
@@ -307,7 +401,8 @@ def dwg_axial_stock(source):
         return None
 
     dimensions=source.get('dimensions') or []
-    scales,scale_evidence=_axial_view_scales(dimensions,loops,end_center,circles)
+    scales,scale_evidence=_dwg_view_scales(dimensions,('section','end_view'),
+        lambda row:_axial_dimension_binding(row,loops,end_center,circles))
     section_factor,end_factor=scales['section'],scales['end_view']
     matches=[]
     for axis in (0,1):

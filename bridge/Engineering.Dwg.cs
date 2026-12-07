@@ -328,6 +328,41 @@ namespace TflexCodexBridge {
       if(diameter.CreateObject()==null)throw new InvalidOperationException("DWG_FIXTURE_SCALED_DIMENSION_FAILED");
     }
 
+    static void DrawDwgScaledPlateFixture(Document document,Page page,string profile,bool includeCircles) {
+      bool vertical=profile=="plate_scaled_vertical";
+      Func<double,double,Node> node=(x,y)=>new FreeNode(document,vertical?y:x,vertical?x:y){Page=page};
+      Func<double,double,double,double,Node[]> rectangle=(x,y,width,height)=>{
+        var corners=new[]{node(x,y),node(x+width,y),node(x+width,y+height),node(x,y+height)};
+        for(int i=0;i<4;i++)new SegmentOutline(document,corners[i],corners[(i+1)%4]){
+          Page=page,Style=OutlineStyle.Thick}.CreateObject();
+        return corners;
+      };
+      var face=rectangle(89,60,22,15);
+      var side=rectangle(56,25,88,16);
+      var shared=vertical?DimensionAlignType.Vertical:DimensionAlignType.Horizontal;
+      var separate=vertical?DimensionAlignType.Horizontal:DimensionAlignType.Vertical;
+      Action<Node,Node,DimensionAlignType,double,double> dimension=(start,end,alignment,scale,offset)=>{
+        var value=new LinearDimension(document){Page=page,Units=DimensionLinearUnits.MetricComma,
+          ScaleFactorType=DimensionScaleFactorType.Custom,ScaleFactor=scale};
+        value.SetTwoNodes(start,end,alignment);
+        value.SetOffsets(null,offset,null,0,null,0);
+        if(value.CreateObject()==null)throw new InvalidOperationException("DWG_FIXTURE_SCALED_DIMENSION_FAILED");
+      };
+      dimension(face[3],face[2],shared,2,8);
+      double sideScale=profile=="plate_scaled_conflict"?0.625:0.5;
+      dimension(side[0],side[1],shared,sideScale,-8);
+      dimension(side[1],side[2],separate,sideScale,8);
+      if(includeCircles) {
+        var first=(CircleOutline)new CircleOutline(document,node(94.5,64.5),1.5){Page=page,Style=OutlineStyle.Thick}.CreateObject();
+        new CircleOutline(document,node(105,70),2){Page=page,Style=OutlineStyle.Thick}.CreateObject();
+        var diameter=new CircularDimension(document){Page=page,Units=DimensionLinearUnits.MetricComma,
+          ScaleFactorType=DimensionScaleFactorType.Custom,ScaleFactor=2};
+        diameter.SetDiametral(first,DiametralDimensionType.ExternalArrows,null,0.6,12);
+        diameter.PrefixSymbol=DimensionPrefixSymbol.Diameter;
+        if(diameter.CreateObject()==null)throw new InvalidOperationException("DWG_FIXTURE_SCALED_DIMENSION_FAILED");
+      }
+    }
+
     static void DrawDwgAxialFixture(Document document,Page page,string variant) {
       bool vertical=variant=="axial_vertical";
       bool scaled=variant=="axial_scaled"||variant=="axial_scaled_conflict"||variant=="axial_scaled_diameter";
@@ -457,9 +492,10 @@ namespace TflexCodexBridge {
       bool scaled=profile=="axial_scaled"||profile=="axial_scaled_conflict"||profile=="axial_scaled_diameter";
       bool axial=blocks||scaled||new[]{"axial_section","axial_mismatch","axial_vertical","axial_detailed","axial_hatch_mismatch"}.Contains(profile);
       var bracket=new[]{"bracket_angle","bracket_notch","bracket_crossing"}.Contains(profile)?DwgBracketPoints(profile):null;
+      bool scaledPlate=profile=="plate_scaled"||profile=="plate_scaled_vertical"||profile=="plate_scaled_conflict";
       bool dimensionFixture=profile=="dimension_match"||profile=="dimension_override";
       bool capsule=profile=="capsule"||profile=="capsule_vertical"||profile=="capsule_open"||profile=="capsule_touching";
-      if(profile!=null&&!axial&&!dimensionFixture&&!capsule&&bracket==null&&profile!="aligned"&&profile!="shifted")
+      if(profile!=null&&!axial&&!dimensionFixture&&!capsule&&!scaledPlate&&bracket==null&&profile!="aligned"&&profile!="shifted")
         throw new ArgumentException("DWG_FIXTURE_PROFILE_INVALID");
       if(File.Exists(path)||Directory.Exists(path))throw new IOException("DWG_FIXTURE_OUTPUT_EXISTS");
       string staging=Path.Combine(Path.GetDirectoryName(path),Guid.NewGuid().ToString("N")+".dwg");
@@ -482,6 +518,7 @@ namespace TflexCodexBridge {
         if(blocks)InsertDwgBlockFixture(scratch,page,nested,23,17,1,rotated?90:0);
         else if(scaled)DrawDwgScaledAxialFixture(scratch,page,profile);
         else if(axial)DrawDwgAxialFixture(scratch,page,profile);
+        else if(scaledPlate)DrawDwgScaledPlateFixture(scratch,page,profile,includeCircles);
         else if(capsule)DrawDwgCapsuleFixture(scratch,page,profile=="capsule_vertical",profile=="capsule_open",includeCircles,profile=="capsule_touching");
         else if(bracket!=null) {
           var nodes=bracket.Select(point=>new FreeNode(scratch,point[0]+42,point[1]+81){Page=page}).ToArray();
@@ -525,7 +562,7 @@ namespace TflexCodexBridge {
         exporter.ExportAllPages=false;
         exporter.Page=page;
         exporter.NotCreateBlocksForPages=!blocks;
-        exporter.ConvertToLines=!dimensionFixture&&!scaled;
+        exporter.ConvertToLines=!dimensionFixture&&!scaled&&!scaledPlate;
         exporter.AutocadExportFileVersion=AutocadExportFileVersionType.efACAD2013;
         if(!exporter.Export(staging)||!File.Exists(staging))throw new IOException("DWG_FIXTURE_EXPORT_FAILED");
         string version=DwgVersion(staging), sha256=FileSha256(staging);
@@ -533,12 +570,15 @@ namespace TflexCodexBridge {
         File.Move(staging,path);
         return D("status","succeeded","path",path,"dwg_version",version,"sha256",sha256,
            "unexploded_probe",retainedBlocks,
-          "expected_width",blocks?(rotated?80:45):profile=="axial_vertical"?55:scaled?18:axial?36:capsule?(profile=="capsule_vertical"?22:60):bracket!=null?bracket.Max(point=>point[0]):40,
-          "expected_height",blocks?(rotated?45:80):profile=="axial_vertical"?44:scaled?32:axial?64:capsule?(profile=="capsule_vertical"?60:22):bracket!=null?bracket.Max(point=>point[1])-bracket.Min(point=>point[1]):25,
+          "expected_width",blocks?(rotated?80:45):profile=="axial_vertical"?55:scaled?18:axial?36:scaledPlate?(profile=="plate_scaled_vertical"?15:22):capsule?(profile=="capsule_vertical"?22:60):bracket!=null?bracket.Max(point=>point[0]):40,
+          "expected_height",blocks?(rotated?45:80):profile=="axial_vertical"?44:scaled?32:axial?64:scaledPlate?(profile=="plate_scaled_vertical"?22:15):capsule?(profile=="capsule_vertical"?60:22):bracket!=null?bracket.Max(point=>point[1])-bracket.Min(point=>point[1]):25,
           "expected_line_count",axial?(blocks||profile=="axial_detailed"||profile=="axial_hatch_mismatch"?17:16):capsule?2:bracket!=null?bracket.Length:profile==null||dimensionFixture?4:8,
           "expected_arc_count",capsule?2:0,
           "expected_circle_count",axial?4:includeCircles&&bracket==null?2:0,
-          "expected_circular_contours",includeCircles&&!axial&&!capsule&&bracket==null?
+          "expected_circular_contours",includeCircles&&scaledPlate?
+            new[]{D("center",profile=="plate_scaled_vertical"?new[]{64.5,94.5}:new[]{94.5,64.5},"diameter",3),
+              D("center",profile=="plate_scaled_vertical"?new[]{70.0,105}:new[]{105.0,70},"diameter",4)}:
+            includeCircles&&!axial&&!capsule&&bracket==null?
             new[]{D("center",new[]{20,30},"diameter",6),D("center",new[]{40,35},"diameter",8)}:
             new Dictionary<string,object>[0]);
       } finally {

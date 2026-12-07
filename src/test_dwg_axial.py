@@ -1,6 +1,6 @@
 import unittest
 
-from dwg_axial import closed_line_loops, dwg_axial_stock
+from dwg_axial import closed_line_loops, dwg_axial_stock, dwg_scaled_plate
 
 
 def axial_vectors():
@@ -22,6 +22,32 @@ class DwgAxialSectionTests(unittest.TestCase):
                          [(0,12,8,28),(12,23,8,20),(23,30,11,20)])
         source['outlines'][-1]['diameter']=17
         self.assertIsNone(dwg_axial_stock(source))
+
+    def test_normalizes_both_rectangular_views_and_holes(self):
+        def outline(points):
+            return [{'start':start,'end':end} for start,end in zip(points,points[1:]+points[:1])]
+
+        outlines=outline([[89,60],[111,60],[111,75],[89,75]])
+        outlines+=outline([[56,25],[144,25],[144,41],[56,41]])
+        outlines.append({'object_id':'hole','geometry_type':'Circle','center':[94.5,64.5],'diameter':3})
+        face={'object_id':'length','value_type':'AutoCount','scale_factor_type':'Custom',
+              'scale_factor':2,'value':44,'witness_points':[[89,75],[111,75]]}
+        profile={'object_id':'thickness','value_type':'AutoCount','scale_factor_type':'Custom',
+                 'scale_factor':.5,'value':8,'witness_points':[[144,25],[144,41]]}
+        source={'solid_vectors_only':True,'coordinate_space':'tflex_unscaled_model',
+                'outlines':outlines,'dimensions':[face,profile]}
+        result=dwg_scaled_plate(source)
+        plate=result['orthographic_plate']
+        self.assertEqual(plate['face']['max'],[44,30])
+        self.assertEqual(plate['thickness'],8)
+        self.assertEqual(plate['source_view_scale_factors'],{'face':2,'profile':.5})
+        self.assertEqual(result['circular_contours'],[{'object_id':'hole','center':[11,9],'diameter':6}])
+        source['dimensions']=[face,{**profile,'scale_factor':.625,'value':10}]
+        with self.assertRaisesRegex(ValueError,'общая сторона'):
+            dwg_scaled_plate(source)
+        source['dimensions']=[face]
+        with self.assertRaisesRegex(ValueError,'на обоих видах'):
+            dwg_scaled_plate(source)
 
     def test_requires_native_dimension_and_view_agreement_for_independent_scales(self):
         source=axial_vectors()

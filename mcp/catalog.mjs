@@ -31,7 +31,7 @@ export const dwgSourceTools = {
     name:'tflex_test_export_dwg_fixture',
     description:'Создать тестовый DWG с четырьмя сторонами прямоугольника 40 × 25. Требует исследовательский режим и новый абсолютный путь.',
     properties:{path:dwgPath,include_circles:{type:'boolean',description:'Добавить две внутренние окружности разных диаметров.'},
-      profile:{type:'string',enum:['aligned','shifted','axial_section','axial_mismatch','axial_vertical','axial_detailed','axial_hatch_mismatch','axial_nested_block','axial_nested_rotated','axial_scaled','axial_scaled_conflict','axial_scaled_diameter','dimension_match','dimension_override','capsule','capsule_vertical','capsule_open','capsule_touching','bracket_angle','bracket_notch','bracket_crossing'],description:'Тип второго вида прямоугольной пластины или осевой разрез с торцевым видом.'}},
+      profile:{type:'string',enum:['aligned','shifted','axial_section','axial_mismatch','axial_vertical','axial_detailed','axial_hatch_mismatch','axial_nested_block','axial_nested_rotated','axial_scaled','axial_scaled_conflict','axial_scaled_diameter','plate_scaled','plate_scaled_vertical','plate_scaled_conflict','dimension_match','dimension_override','capsule','capsule_vertical','capsule_open','capsule_touching','bracket_angle','bracket_notch','bracket_crossing'],description:'Тип второго вида прямоугольной пластины или осевой разрез с торцевым видом.'}},
     required:['path'],
     readOnly:false,
   },
