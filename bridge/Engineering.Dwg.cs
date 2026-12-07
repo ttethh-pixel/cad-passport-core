@@ -163,6 +163,7 @@ namespace TflexCodexBridge {
       var circleStatus=circles.Length==0?"none":additionalGeometry?"additional_geometry":
         DwgCircleLayoutStatus(face,circleCoordinates,visibleSolidOutlines,unsupported);
       if(circleStatus!="none"&&circleStatus!="qualified")plate=null;
+      var visibleCircles=circles.Length<=18?circles.Select(item=>item.Outline).ToArray():new Outline[0];
       return D("status","succeeded","coordinate_space","tflex_unscaled_model","solid_vectors_only",solidVectorsOnly,
         "page",D("name",pageInfo.Name,"scale",pageInfo.Scale.Value),
         "axial_vector_basis",axialVectorBasis,"curved_vector_basis",curvedVectorBasis,"area_candidates",areas.Select(area=>DwgAreaEvidence(area,pageInfo)).ToArray(),
@@ -179,9 +180,7 @@ namespace TflexCodexBridge {
             "diameter",circle==null?(double?)null:2*circle.Radius);
         }).ToArray(),
         "unsupported_outline_count",unsupported,
-        "dimensions",dimensions.Select(d=>D("native_type",d.GetType().Name,
-          "object_id",d.ObjectId.ToString(),"value",d.Value.Value,"value_text",Convert.ToString(d.ValueText),
-          "nominal_text",Convert.ToString(d.NominalOnlyText),"value_type",d.ValueType.ToString())).ToArray(),
+        "dimensions",dimensions.Select(dimension=>DwgDimensionEvidence(dimension,visibleCircles)).ToArray(),
         "rectangular_contour",circleStatus=="none"||circleStatus=="qualified"?rectangle:null,
         "orthographic_plate",plate,
         "circular_contour_status",circleStatus,
@@ -275,8 +274,63 @@ namespace TflexCodexBridge {
       return Array.FindIndex(corners,corner=>Math.Abs(x-corner[0])<=DwgTolerance&&Math.Abs(y-corner[1])<=DwgTolerance);
     }
 
+    static Dictionary<string,object> DwgDimensionEvidence(Dimension dimension,Outline[] circles) {
+      // TFlexAPI.xml: LinearDimension.LinkedStart/LinkedEnd and ScaleFactor/ScaleFactorType.
+      var evidence=D("native_type",dimension.GetType().Name,"object_id",dimension.ObjectId.ToString(),
+        "value",dimension.Value.Value,"value_text",Convert.ToString(dimension.ValueText),
+        "nominal_text",Convert.ToString(dimension.NominalOnlyText),"value_type",dimension.ValueType.ToString());
+      var linear=dimension as LinearDimension;
+      if(linear!=null) {
+        evidence["scale_factor"]=linear.ScaleFactor.Value;
+        evidence["scale_factor_type"]=linear.ScaleFactorType.ToString();
+        evidence["alignment"]=linear.AlignType.ToString();
+        var first=linear.LinkedStart;
+        var last=linear.LinkedEnd;
+        var start=first==null?null:first.Node;
+        var end=last==null?null:last.Node;
+        if(start!=null&&end!=null)
+          evidence["witness_points"]=new[]{new[]{start.AbsX,start.AbsY},new[]{end.AbsX,end.AbsY}};
+      }
+      var circular=dimension as CircularDimension;
+      if(circular!=null) {
+        evidence["scale_factor"]=circular.ScaleFactor.Value;
+        evidence["scale_factor_type"]=circular.ScaleFactorType.ToString();
+        evidence["circular_type"]=circular.CircularDimType.ToString();
+        evidence["linked_circle_ids"]=circles.Where(circle=>circular.DependsOn(circle))
+          .Select(circle=>circle.ObjectId.ToString()).ToArray();
+      }
+      return evidence;
+    }
+
+    static void DrawDwgScaledAxialFixture(Document document,Page page,string profile) {
+      DrawDwgAxialFixture(document,page,profile);
+      var start=new FreeNode(document,150,73-9.5){Page=page};
+      var end=new FreeNode(document,168,73-9.5){Page=page};
+      var length=new LinearDimension(document){Page=page,Units=DimensionLinearUnits.MetricComma,
+        ScaleFactorType=DimensionScaleFactorType.Custom,ScaleFactor=2};
+      length.SetTwoNodes(start,end,DimensionAlignType.Horizontal);
+      length.SetOffsets(null,-8,null,0,null,0);
+      if(length.CreateObject()==null)throw new InvalidOperationException("DWG_FIXTURE_SCALED_DIMENSION_FAILED");
+      if(profile=="axial_scaled_diameter") {
+        var outer=document.GetObjects().OfType<CircleOutline>().First();
+        var nominal=new CircularDimension(document){Page=page,Units=DimensionLinearUnits.MetricComma,
+          ScaleFactorType=DimensionScaleFactorType.Custom,ScaleFactor=0.5};
+        nominal.SetDiametral(outer,DiametralDimensionType.ExternalArrows,null,0.6,18);
+        nominal.PrefixSymbol=DimensionPrefixSymbol.Diameter;
+        if(nominal.CreateObject()==null)throw new InvalidOperationException("DWG_FIXTURE_SCALED_DIMENSION_FAILED");
+        return;
+      }
+      var diameter=new LinearDimension(document){Page=page,Units=DimensionLinearUnits.MetricComma,
+        ScaleFactorType=DimensionScaleFactorType.Custom,ScaleFactor=profile=="axial_scaled_conflict"?0.6:0.5};
+      diameter.SetTwoNodes(new FreeNode(document,65,9){Page=page},new FreeNode(document,65,137){Page=page},
+        DimensionAlignType.Vertical);
+      diameter.SetOffsets(null,12,null,0,null,0);
+      if(diameter.CreateObject()==null)throw new InvalidOperationException("DWG_FIXTURE_SCALED_DIMENSION_FAILED");
+    }
+
     static void DrawDwgAxialFixture(Document document,Page page,string variant) {
       bool vertical=variant=="axial_vertical";
+      bool scaled=variant=="axial_scaled"||variant=="axial_scaled_conflict"||variant=="axial_scaled_diameter";
       bool detailed=variant=="axial_detailed"||variant=="axial_hatch_mismatch";
       var points=vertical?
         new[]{new[]{0.0,27.5},new[]{11.0,27.5},new[]{11.0,17.5},new[]{44.0,17.5},
@@ -284,8 +338,8 @@ namespace TflexCodexBridge {
         new[]{new[]{0.0,32.0},new[]{9.0,32.0},new[]{9.0,19.0},new[]{36.0,19.0},
           new[]{36.0,12.5},new[]{29.0,12.5},new[]{29.0,8.5},new[]{0.0,8.5}};
       foreach(int side in new[]{-1,1}) {
-        var nodes=points.Select(point=>new FreeNode(document,vertical?73+side*point[1]:150+point[0],
-          vertical?150+point[0]:73+side*point[1]){Page=page}).ToArray();
+        var nodes=points.Select(point=>new FreeNode(document,vertical?73+side*point[1]:150+point[0]*(scaled?0.5:1),
+          vertical?150+point[0]:73+side*point[1]*(scaled?0.5:1)){Page=page}).ToArray();
         var sides=Enumerable.Range(0,nodes.Length).Select(index=>
           (SegmentOutline)new SegmentOutline(document,nodes[index],nodes[(index+1)%nodes.Length]){
             Page=page,Style=OutlineStyle.Thick}.CreateObject()).ToArray();
@@ -314,7 +368,7 @@ namespace TflexCodexBridge {
       var axis=new FreeNode(document,vertical?73:65,vertical?65:73){Page=page};
       var radii=vertical?new[]{27.5,17.5,10.0,7.0}:new[]{variant=="axial_mismatch"?33:32,19.0,12.5,8.5};
       foreach(double radius in radii)
-        new CircleOutline(document,axis,radius){Page=page,Style=OutlineStyle.Thick}.CreateObject();
+        new CircleOutline(document,axis,radius*(scaled?2:1)){Page=page,Style=OutlineStyle.Thick}.CreateObject();
     }
 
     static void SaveDwgBlockFixture(string path,string variant,string child) {
@@ -400,7 +454,8 @@ namespace TflexCodexBridge {
       string profile=args.ContainsKey("profile")?S(args,"profile"):null;
       bool rotated=profile=="axial_nested_rotated";
       bool blocks=profile=="axial_nested_block"||rotated;
-      bool axial=blocks||new[]{"axial_section","axial_mismatch","axial_vertical","axial_detailed","axial_hatch_mismatch"}.Contains(profile);
+      bool scaled=profile=="axial_scaled"||profile=="axial_scaled_conflict"||profile=="axial_scaled_diameter";
+      bool axial=blocks||scaled||new[]{"axial_section","axial_mismatch","axial_vertical","axial_detailed","axial_hatch_mismatch"}.Contains(profile);
       var bracket=new[]{"bracket_angle","bracket_notch","bracket_crossing"}.Contains(profile)?DwgBracketPoints(profile):null;
       bool dimensionFixture=profile=="dimension_match"||profile=="dimension_override";
       bool capsule=profile=="capsule"||profile=="capsule_vertical"||profile=="capsule_open"||profile=="capsule_touching";
@@ -425,6 +480,7 @@ namespace TflexCodexBridge {
         scratch.BeginChanges("DWG acceptance fixture");
         page.Scale=1;
         if(blocks)InsertDwgBlockFixture(scratch,page,nested,23,17,1,rotated?90:0);
+        else if(scaled)DrawDwgScaledAxialFixture(scratch,page,profile);
         else if(axial)DrawDwgAxialFixture(scratch,page,profile);
         else if(capsule)DrawDwgCapsuleFixture(scratch,page,profile=="capsule_vertical",profile=="capsule_open",includeCircles,profile=="capsule_touching");
         else if(bracket!=null) {
@@ -469,7 +525,7 @@ namespace TflexCodexBridge {
         exporter.ExportAllPages=false;
         exporter.Page=page;
         exporter.NotCreateBlocksForPages=!blocks;
-        exporter.ConvertToLines=!dimensionFixture;
+        exporter.ConvertToLines=!dimensionFixture&&!scaled;
         exporter.AutocadExportFileVersion=AutocadExportFileVersionType.efACAD2013;
         if(!exporter.Export(staging)||!File.Exists(staging))throw new IOException("DWG_FIXTURE_EXPORT_FAILED");
         string version=DwgVersion(staging), sha256=FileSha256(staging);
@@ -477,8 +533,8 @@ namespace TflexCodexBridge {
         File.Move(staging,path);
         return D("status","succeeded","path",path,"dwg_version",version,"sha256",sha256,
            "unexploded_probe",retainedBlocks,
-          "expected_width",blocks?(rotated?80:45):profile=="axial_vertical"?55:axial?36:capsule?(profile=="capsule_vertical"?22:60):bracket!=null?bracket.Max(point=>point[0]):40,
-          "expected_height",blocks?(rotated?45:80):profile=="axial_vertical"?44:axial?64:capsule?(profile=="capsule_vertical"?60:22):bracket!=null?bracket.Max(point=>point[1])-bracket.Min(point=>point[1]):25,
+          "expected_width",blocks?(rotated?80:45):profile=="axial_vertical"?55:scaled?18:axial?36:capsule?(profile=="capsule_vertical"?22:60):bracket!=null?bracket.Max(point=>point[0]):40,
+          "expected_height",blocks?(rotated?45:80):profile=="axial_vertical"?44:scaled?32:axial?64:capsule?(profile=="capsule_vertical"?60:22):bracket!=null?bracket.Max(point=>point[1])-bracket.Min(point=>point[1]):25,
           "expected_line_count",axial?(blocks||profile=="axial_detailed"||profile=="axial_hatch_mismatch"?17:16):capsule?2:bracket!=null?bracket.Length:profile==null||dimensionFixture?4:8,
           "expected_arc_count",capsule?2:0,
           "expected_circle_count",axial?4:includeCircles&&bracket==null?2:0,

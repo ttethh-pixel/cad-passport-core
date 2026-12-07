@@ -23,6 +23,36 @@ class DwgAxialSectionTests(unittest.TestCase):
         source['outlines'][-1]['diameter']=17
         self.assertIsNone(dwg_axial_stock(source))
 
+    def test_requires_native_dimension_and_view_agreement_for_independent_scales(self):
+        source=axial_vectors()
+        for outline in source['outlines']:
+            if 'diameter' in outline:
+                outline['diameter']*=2
+            else:
+                for key in ('start','end'):
+                    x,y=outline[key]
+                    outline[key]=[100+(x-100)/2,50+(y-50)/2]
+        for outline in source['outlines']:
+            if 'center' in outline:
+                outline['center']=[20,50]
+        section={'object_id':'section-size','value':30,'nominal_text':'30','value_type':'AutoCount',
+                 'scale_factor':2,'scale_factor_type':'Default','witness_points':[[100,44.5],[115,44.5]]}
+        diameter={'object_id':'end-diameter','value':56,'nominal_text':'56','value_type':'AutoCount',
+                  'scale_factor':.5,'scale_factor_type':'Custom','circular_type':'Diametral','linked_circle_ids':['16']}
+        source['dimensions']=[section,diameter]
+        proof=dwg_axial_stock(source)
+        self.assertEqual(proof['size_mm'],[56,56,30])
+        self.assertEqual(proof['source_view_scale_factors'],{'section':2,'end_view':.5})
+        for invalid,message in [
+                ({**diameter,'scale_factor':.625,'value':70,'nominal_text':'70'},'масштабов'),
+                ({**diameter,'linked_circle_ids':[]},'привязка'),
+                ({**diameter,'nominal_text':'57'},'расходится'),
+                ({**diameter,'value_type':'NoNominal'},'автоматически рассчитанный')]:
+            with self.subTest(invalid=invalid):
+                source['dimensions']=[section,invalid]
+                with self.assertRaisesRegex(ValueError,message):
+                    dwg_axial_stock(source)
+
     def test_rejects_a_replaced_dimension_label(self):
         source=axial_vectors()
         source['dimensions']=[{'value':30,'value_text':'30'}]

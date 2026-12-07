@@ -223,6 +223,59 @@ def _checked_axes(centers, axis, base, center, height, end_center, radius):
     return accepted
 
 
+def _point_on_orthogonal_loop(point,loop):
+    return any(
+        any(_near(start[axis],end[axis]) and _near(point[axis],start[axis])
+            and min(start[1-axis],end[1-axis])-TOLERANCE<=point[1-axis]<=max(start[1-axis],end[1-axis])+TOLERANCE
+            for axis in (0,1))
+        for start,end in _edges(loop))
+
+
+def _axial_view_scales(dimensions,loops,end_center,circles):
+    scales={'section':1.0,'end_view':1.0}
+    if all(row.get('scale_factor',1)==1 for row in dimensions):
+        return scales,[]
+    evidence=[]
+    for row in dimensions:
+        scale=row.get('scale_factor')
+        if (row.get('value_type')!='AutoCount' or type(scale) not in (int,float)
+                or not math.isfinite(scale) or scale<=0
+                or row.get('scale_factor_type') not in ('Default','Custom','No')):
+            raise ValueError('Для масштаба вида DWG нужен нативный автоматически рассчитанный размер.')
+        view,span=_axial_dimension_binding(row,loops,end_center,circles)
+        check_dwg_dimensions([row],{scale*span})
+        if any(item['view']==view for item in evidence) and not _near(scales[view],scale):
+            raise ValueError('Размеры одного вида DWG задают разные масштабы.')
+        scales[view]=scale
+        evidence.append({'view':view,'dimension_id':row.get('object_id'),'factor_to_model':scale,
+                         'witness_span_mm':span,'nominal_mm':row['value']})
+    return scales,evidence
+
+
+def _axial_dimension_binding(row,loops,end_center,circles):
+    circular_type=row.get('circular_type')
+    if circular_type in ('Diametral','Radial'):
+        linked=row.get('linked_circle_ids') or []
+        matches=[radius for identity,_,radius in circles if identity in linked]
+        if len(linked)==len(matches)==1:
+            return 'end_view',matches[0]*(2 if circular_type=='Diametral' else 1)
+        raise ValueError('Для масштаба торцевого вида DWG нужна однозначная привязка размера к окружности.')
+    points=row.get('witness_points') or []
+    if len(points)!=2 or not all(_point(point) for point in points):
+        raise ValueError('Не удалось прочитать две точки привязки размера для масштаба вида DWG.')
+    first,last=points
+    if not (_near(first[0],last[0]) ^ _near(first[1],last[1])):
+        raise ValueError('Не удалось подтвердить направление размера для масштаба вида DWG.')
+    span=math.dist(first,last)
+    on_section=all(any(_point_on_orthogonal_loop(point,loop) for loop in loops) for point in points)
+    midpoint=[(a+b)/2 for a,b in zip(first,last)]
+    on_end=(math.dist(midpoint,end_center)<=TOLERANCE
+            and any(_near(span/2,radius) for _,_,radius in circles))
+    if on_section==on_end:
+        raise ValueError('Размер DWG нельзя однозначно привязать к одному виду для определения масштаба.')
+    return ('section' if on_section else 'end_view'),span
+
+
 def dwg_axial_stock(source):
     if not (source.get('axial_vector_basis') or source.get('solid_vectors_only')) or (
             source.get('coordinate_space')!='tflex_unscaled_model'):
@@ -253,6 +306,9 @@ def dwg_axial_stock(source):
     if len(circle_radii)!=len(circles):
         return None
 
+    dimensions=source.get('dimensions') or []
+    scales,scale_evidence=_axial_view_scales(dimensions,loops,end_center,circles)
+    section_factor,end_factor=scales['section'],scales['end_view']
     matches=[]
     for axis in (0,1):
         result=_read_section(loops,axis)
@@ -262,19 +318,22 @@ def dwg_axial_stock(source):
         radii={radius for slab in slabs for radius in slab[2:]}
         end_radius=max(circle_radii)
         outside=end_center[axis]+end_radius<base-TOLERANCE or end_center[axis]-end_radius>base+slabs[-1][1]+TOLERANCE
-        if (not outside or not _near(end_center[1-axis],center) or not _near(end_radius,max(radii))
-                or not _near(min(circle_radii),min(radii))
-                or any(not any(_near(read,radius) for radius in radii) for read in circle_radii)):
+        if (not outside or not _near(end_center[1-axis],center) or not _near(end_radius*end_factor,max(radii)*section_factor)
+                or not _near(min(circle_radii)*end_factor,min(radii)*section_factor)
+                or any(not any(_near(read*end_factor,radius*section_factor) for radius in radii) for read in circle_radii)):
             continue
         axes=_checked_axes(centers,axis,base,center,slabs[-1][1],end_center,end_radius)
         if axes is not None:
             matches.append((axis,center,base,slabs,axes))
     if len(matches)!=1:
+        if scale_evidence:
+            raise ValueError('После применения подтверждённых масштабов торцевой вид и разрез DWG расходятся.')
         return None
     axis,center,base,slabs,axes=matches[0]
+    slabs=[tuple(value*section_factor for value in slab) for slab in slabs]
     radii={radius for slab in slabs for radius in slab[2:]}
     levels={level for slab in slabs for level in slab[:2]}
-    check_dwg_dimensions(source.get('dimensions') or [],
+    check_dwg_dimensions(dimensions,
                          radii|{2*radius for radius in radii}|{abs(a-b) for a in levels for b in levels})
     radius=max(slab[3] for slab in slabs)
     height=slabs[-1][1]
@@ -284,6 +343,7 @@ def dwg_axial_stock(source):
             'size_mm':[2*radius,2*radius,height],'volume_mm3':volume,
             'source_section_axis':'XY'[axis],'source_section_origin_mm':[base,center],
             'source_end_center_mm':end_center,
+            'source_view_scale_factors':scales,'source_view_scale_evidence':scale_evidence,
             'source_outline_ids':[identity for identity,_ in material]+[identity for identity,_,_ in circles],
             'source_axis_outline_ids':axes,'source_hatch_ids':[item['object_id'] for item,_,_ in hatches],
             'source_duplicate_hatch_outlines':duplicates}
