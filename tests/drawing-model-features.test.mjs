@@ -120,3 +120,8 @@ test('chooses sections outside the shared opening of two crossed channel profile
   assert.equal(chooseCrossedChannelSections({min,max},offset,[0,0,14],{reserveJunction:true}).additional,null);
   assert.deepEqual(inspectCrossedChannels(faces.slice(1),min,max),[]);
 });
+
+test('horizontal cylinder evidence is not interpreted as a Z bore',()=>{
+  const side={...wall(1,2,6,0,8),bore_axial_axis:'X'};
+  assert.deepEqual(inspectBoreFamilies([side]).bores,[]);
+});

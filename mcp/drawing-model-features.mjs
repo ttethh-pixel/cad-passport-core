@@ -4,7 +4,8 @@ const near=(a,b)=>Math.hypot(...a.map((n,i)=>n-b[i]))<0.001;
 export function inspectBoreFamilies(faces){
   const axes=[];
   for(const face of faces??[]){
-    if(!Array.isArray(face.bore_axial_span_mm)||!face.cylinder_axis_origin_mm)continue;
+    if((face.bore_axial_axis&&face.bore_axial_axis!=='Z')||
+       !Array.isArray(face.bore_axial_span_mm)||!face.cylinder_axis_origin_mm)continue;
     const center=face.cylinder_axis_origin_mm.slice(0,2);
     const dia=face.cylinder_diameter_mm;
     const [low,high]=face.bore_axial_span_mm;

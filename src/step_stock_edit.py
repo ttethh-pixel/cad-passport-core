@@ -225,48 +225,70 @@ def read_stock_bores(faces,volume):
         origin = face.get('cylinder_axis_origin_mm') or []
         span = face.get('bore_axial_span_mm') or []
         diameter = face.get('cylinder_diameter_mm') or 0
-        if (len(direction)!=3 or abs(direction[2])<1-1e-8 or len(origin)!=3 or len(span)!=2
-                or not math.isfinite(diameter) or diameter<=0 or face.get('bore_axial_axis')!='Z'):
-            raise RuntimeError('Не подтверждена цилиндрическая поверхность отверстия STEP по оси Z.')
-        x,y = origin[:2]
-        radius = diameter/2
-        if not (low[0]+radius+tolerance<x<high[0]-radius-tolerance
-                and low[1]+radius+tolerance<y<high[1]-radius-tolerance):
+        axis_name=face.get('bore_axial_axis')
+        if (axis_name not in ('X','Y','Z') or len(direction)!=3 or len(origin)!=3 or len(span)!=2
+                or not math.isfinite(diameter) or diameter<=0
+                or not all(math.isfinite(n) for n in [*direction,*origin,*span])):
+            raise RuntimeError('Не подтверждена цилиндрическая поверхность отверстия STEP вдоль одной координатной оси.')
+        axis='XYZ'.index(axis_name)
+        if abs(direction[axis])<1-1e-8:
+            raise RuntimeError('Ось отверстия STEP не совпала с его обмером.')
+        across=[index for index in range(3) if index!=axis]
+        center=[origin[index] for index in across]
+        radius=diameter/2
+        if not all(low[index]+radius+tolerance<coordinate<high[index]-radius-tolerance
+                   for index,coordinate in zip(across,center)):
             raise RuntimeError('Канал пересекает наружный контур заготовки STEP.')
-        if any(math.hypot(x-other['center'][0],y-other['center'][1])<=radius+other['diameter']/2+tolerance
-               for other in bores):
-            raise RuntimeError('Пересекающиеся или соосные каналы STEP требуют отдельного восстановления.')
-        below,above = face.get('bore_axis_void_below'),face.get('bore_axis_void_above')
+        below,above=face.get('bore_axis_void_below'),face.get('bore_axis_void_above')
         if type(below) is not bool or type(above) is not bool or not (below or above):
             raise RuntimeError('STEP не подтвердил выход отверстия.')
-        z0,z1 = (low[2] if below else None),(high[2] if above else None)
+        lower,upper=(low[axis] if below else None),(high[axis] if above else None)
         if not (below and above):
-            limit = span[0] if above else span[1]
-            floors = [(n,floor) for n,floor in levels[2]
-                      if n not in used and low[2]+tolerance<floor<high[2]-tolerance
-                      and abs(floor-limit)<=envelope and all(
-                          abs(faces[n][key][axis]-(center+sign*radius))<=envelope
-                          for axis,center in enumerate((x,y))
-                          for key,sign in (('min_mm',-1),('max_mm',1))) ]
+            limit=span[0] if above else span[1]
+            floors=[(n,floor) for n,floor in levels[axis]
+                    if n not in used and low[axis]+tolerance<floor<high[axis]-tolerance
+                    and abs(floor-limit)<=envelope and all(
+                        abs(faces[n][key][index]-(coordinate+sign*radius))<=envelope
+                        for index,coordinate in zip(across,center)
+                        for key,sign in (('min_mm',-1),('max_mm',1)))]
             if len(floors)!=1:
                 raise RuntimeError('Дно глухого отверстия STEP не подтверждено.')
-            floor_index,floor = floors[0]
+            floor_index,floor=floors[0]
             used.add(floor_index)
             if above:
-                z0 = floor
+                lower=floor
             else:
-                z1 = floor
-        if abs(z0-span[0])>envelope or abs(z1-span[1])>envelope:
+                upper=floor
+        if upper<=lower or abs(lower-span[0])>envelope or abs(upper-span[1])>envelope:
             raise RuntimeError('Осевая длина отверстия STEP не совпадает с его торцами.')
+        bore={'center':center,'diameter':diameter,'span':[lower,upper],'open_below':below,'open_above':above}
+        if axis_name!='Z':
+            bore['axis']=axis_name
+        if any(not _disjoint_stock_bores(bore,other,tolerance) for other in bores):
+            raise RuntimeError('Пересекающиеся или соосные каналы STEP требуют отдельного восстановления.')
         used.add(i)
-        bores.append({'center':[x,y],'diameter':diameter,'span':[z0,z1],
-                      'open_below':below,'open_above':above})
+        bores.append(bore)
     dimensions = [b-a for a,b in zip(low,high)]
     removed = sum(math.pi*(hole['diameter']/2)**2*(hole['span'][1]-hole['span'][0]) for hole in bores)
     if len(used)!=len(faces) or not math.isclose(volume,math.prod(dimensions)-removed,rel_tol=1e-6,abs_tol=.001):
         raise RuntimeError('Грани и объём STEP не подтверждают заготовку с независимыми цилиндрическими отверстиями.')
     return {'min_mm':low,'max_mm':high,'volume_mm3':volume,'size_mm':dimensions,
-            'bores':sorted(bores,key=lambda hole:hole['center'])}
+            'bores':sorted(bores,key=lambda hole:(hole.get('axis','Z'),hole['center']))}
+
+
+def _disjoint_stock_bores(first,second,tolerance):
+    first_axis,second_axis=(bore.get('axis','Z') for bore in (first,second))
+    if first_axis==second_axis:
+        return math.dist(first['center'],second['center'])>(first['diameter']+second['diameter'])/2+tolerance
+
+    def intervals(bore):
+        radius=bore['diameter']/2
+        values=[(x-radius,x+radius) for x in bore['center']]
+        values.insert('XYZ'.index(bore.get('axis','Z')),bore['span'])
+        return values
+
+    return any(max(a,b)>min(c,d)+tolerance
+               for (a,c),(b,d) in zip(intervals(first),intervals(second)))
 
 
 def read_exchange_stock(document, invoke):
@@ -392,8 +414,11 @@ def build_stock_bores(stock,document,invoke,*,source_type="STEP",rectangular=Tru
         bottom,upper = hole['span']
         z0 = bottom-1 if hole['open_below'] else bottom
         z1 = upper+1 if hole['open_above'] else upper
-        cutter={'axis':'Z','diameter_mm':hole['diameter'],'height_mm':z1-z0,
-                'center_mm':[*hole['center'],(z0+z1)/2],'name':f'Резец отверстия {i}'}
+        axis=hole.get('axis','Z')
+        center=list(hole['center'])
+        center.insert('XYZ'.index(axis),(z0+z1)/2)
+        cutter={'axis':axis,'diameter_mm':hole['diameter'],'height_mm':z1-z0,
+                'center_mm':center,'name':f'Резец отверстия {i}'}
         root, = (row['ref'] for row in history
                  if (row.get('stock_parameters') if rectangular else row.get('type')=='ThickenExtrusion'))
         opening='through' if hole['open_below'] and hole['open_above'] else 'top' if hole['open_above'] else 'bottom'
@@ -404,8 +429,8 @@ def build_stock_bores(stock,document,invoke,*,source_type="STEP",rectangular=Tru
             raise RuntimeError('Нативные ссылки заготовки и резца изменились.')
         run('boolean',{'type':'Subtract','target_ref':fresh[body['id']],'tool_ref':fresh[tool['id']],
                        'name':f'Отверстие {i}'})
-        feature = {'feature_id':f'bore_{i}','checks':[{'kind':'bore_z','expected':{
-            'center_xy_mm':hole['center'],'diameter_mm':hole['diameter'],'z_span_mm':hole['span'],
+        feature = {'feature_id':f'bore_{i}','checks':[{'kind':'bore_axis','expected':{
+            'axis':axis,'center_uv_mm':hole['center'],'diameter_mm':hole['diameter'],'axial_span_mm':hole['span'],
             'void_below':hole['open_below'],'void_above':hole['open_above'],
         }}]}
         features.append(feature)

@@ -71,6 +71,22 @@ class StepStockEditTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError,'объём'):
             read_stock_bores([*faces,through,blind,floor],volume+5)
 
+        def rotate(face):
+            result=dict(face)
+            for key in ('min_mm','max_mm','plane_normal','plane_origin_mm',
+                        'cylinder_axis','cylinder_axis_origin_mm'):
+                if key in face:
+                    x,y,z=face[key]
+                    result[key]=[z,x,y]
+            if 'bore_axial_axis' in face:
+                result['bore_axial_axis']='X'
+            return result
+
+        rotated=read_stock_bores([rotate(face) for face in [*faces,through,blind,floor]],volume)
+        self.assertEqual(rotated['size_mm'],[10,50,30])
+        self.assertEqual([(b['axis'],b['center'],b['span']) for b in rotated['bores']],
+                         [('X',[12,12],[0,10]),('X',[35,18],[6,10])])
+
     def test_step_dispatch(self):
         model = Path('stock.stp')
         cases = [('Импортируй STEP как деталь','import'),('Сделай модель','model'),

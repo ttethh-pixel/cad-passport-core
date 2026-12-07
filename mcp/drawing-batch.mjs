@@ -1258,6 +1258,10 @@ export function compileDrawingAnnotations(layout,plan){
       omissions:hexagons.length?[]:['Самостоятельный размер шестигранного гнезда']};
   }else result=genericAnnotations(top,primary,second,plan,views[0]);
   result.steps.push(...hexagons);
+  const sideBoreAxes=[...new Set((plan.faces??[]).filter(face=>['X','Y'].includes(face.bore_axial_axis))
+    .map(face=>face.bore_axial_axis))].sort();
+  if(sideBoreAxes.length)
+    result.omissions.push('Для диаметров и глубин боковых отверстий требуется отдельный вид вдоль '+sideBoreAxes.join(', '));
   if(plan.useKeywayDimensions){
     const keyways=keywayAnnotations(top,views[0],plan.useKeywayDiameter);
     result.steps.push(...keyways.steps);

@@ -15,7 +15,7 @@ namespace TflexCodexBridge {
     const string StockHalfThickness="StockHalfThickness";
     const string StockHalfThicknessExpression="StockThickness/2";
     const string StockThroughHalfHeight="StockThroughHalfHeight";
-    const string StockBoreLevelPrefix="StockBoreZ_";
+
 
     sealed class ParametricBlockChange {
       public Block Block;
@@ -97,9 +97,9 @@ namespace TflexCodexBridge {
 
     static object[] StockVariableState(Document document) {
       var datums=document.GetVariables().Where(variable=>variable.Name!=null&&
-        variable.Name.StartsWith(StockBoreLevelPrefix,StringComparison.OrdinalIgnoreCase))
+        StockAxes.Any(axis=>variable.Name.StartsWith("StockBore"+axis+"_",StringComparison.OrdinalIgnoreCase)))
         .OrderBy(variable=>variable.Name,StringComparer.Ordinal);
-      return StockDimensions.Concat(new[]{StockHalfThickness,StockThroughHalfHeight}).Select(name=>document.FindVariable(name))
+      return StockDimensions.Concat(new[]{StockHalfThickness,StockThroughHalfHeight,StockThroughHalfHeight+"X",StockThroughHalfHeight+"Y"}).Select(name=>document.FindVariable(name))
         .Concat(datums)
         .Select(variable=>variable==null?null:D("id",variable.ObjectId.ToString(),"name",variable.Name,
           "expression",variable.Expression,"value",variable.RealValue)).ToArray();
@@ -116,56 +116,77 @@ namespace TflexCodexBridge {
     }
 
     sealed class StockBore {
+      public int Axis=2;
       public double X,Y,Diameter,Low,High;
       public bool Below,Above;
+
+      public double[] Point(double level) {
+        var coordinates=new List<double>{X,Y};
+        coordinates.Insert(Axis,level);
+        return coordinates.ToArray();
+      }
+    }
+
+    static int[] BoreTransverseAxes(int axis) {
+      return Enumerable.Range(0,3).Where(index=>index!=axis).ToArray();
     }
 
     Cylinder CreateStockBoreCylinder(Document document,Dictionary<string,object> args,string name) {
       var reference=Obj(args,"stock_ref");
       var opening=S(args,"stock_opening");
-      if(reference==null||S(reference,"kind")!="operation"||S(args,"axis","Z")!="Z"||
+      var axisName=S(args,"axis","Z");
+      int axis=Array.IndexOf(StockAxes,axisName);
+      if(reference==null||S(reference,"kind")!="operation"||axis<0||
           !args.ContainsKey("center_mm")||DatumFaceKeys.Any(args.ContainsKey)||args.ContainsKey("datum_offsets_mm"))
-        throw new ArgumentException("STOCK_BORE_DATUM_REQUIRES_STOCK_CENTER_AND_Z_AXIS");
+        throw new ArgumentException("STOCK_BORE_DATUM_REQUIRES_STOCK_AND_CENTER");
       var target=Resolve(reference);
       var extrusion=target as ThickenExtrusion;
-      if(extrusion!=null)return CreateCapsuleBoreCylinder(document,extrusion,args,name);
+      if(extrusion!=null) {
+        RequireParametricBlock(axis==2,"CAPSULE_BORING_REQUIRES_Z_AXIS");
+        return CreateCapsuleBoreCylinder(document,extrusion,args,name);
+      }
       var stock=target as Block;
       var variables=ReadStockVariables(document,stock);
-      var dimensions=variables.Select(v=>v.RealValue).ToArray();
       var bounds=Box(stock);
       var center=Vec(args,"center_mm");
       double diameter=Positive(args,"diameter_mm"),height=Positive(args,"height_mm");
-      double low=center[2]-height/2,high=center[2]+height/2;
+      double low=center[axis]-height/2,high=center[axis]+height/2;
       bool through=opening=="through", top=opening=="top";
       RequireParametricBlock(through||top||opening=="bottom","BORE_OPENING_INVALID");
       RequireParametricBlock(through
-        ?PocketDepthNear(low,bounds[2]-1)&&PocketDepthNear(high,bounds[5]+1)
-        :top?PocketDepthNear(high,bounds[5]+1)&&low>bounds[2]+.001&&low<bounds[5]-.001
-            :PocketDepthNear(low,bounds[2]-1)&&high>bounds[2]+.001&&high<bounds[5]-.001,
+        ?PocketDepthNear(low,bounds[axis]-1)&&PocketDepthNear(high,bounds[axis+3]+1)
+        :top?PocketDepthNear(high,bounds[axis+3]+1)&&low>bounds[axis]+.001&&low<bounds[axis+3]-.001
+            :PocketDepthNear(low,bounds[axis]-1)&&high>bounds[axis]+.001&&high<bounds[axis+3]-.001,
         "BORE_AXIAL_DATUM_MISMATCH");
-      RequireStockClearance(new[]{new StockBore{X=center[0],Y=center[1],Diameter=diameter}},bounds);
+      var across=BoreTransverseAxes(axis);
+      RequireStockClearance(new[]{new StockBore{Axis=axis,X=center[across[0]],Y=center[across[1]],Diameter=diameter}},bounds);
 
+      string halfDimension=axis==2?StockHalfThickness:StockDimensions[axis]+"/2";
       Variable halfHeight=null,level=null;
       if(through) {
-        halfHeight=document.FindVariable(StockThroughHalfHeight);
-        if(halfHeight==null)halfHeight=new Variable(document,StockThroughHalfHeight,StockHalfThickness+"+1");
-        RequireParametricBlock(NormalizedStockExpression(halfHeight)==StockHalfThickness+"+1","BORE_HEIGHT_FORMULA_MISMATCH");
+        string variableName=axis==2?StockThroughHalfHeight:"StockThroughHalfHeight"+axisName;
+        halfHeight=document.FindVariable(variableName);
+        if(halfHeight==null)halfHeight=new Variable(document,variableName,halfDimension+"+1");
+        RequireParametricBlock(NormalizedStockExpression(halfHeight)==halfDimension+"+1","BORE_HEIGHT_FORMULA_MISMATCH");
       } else {
         double direction=top?1:-1;
-        string constant=(center[2]-direction*dimensions[2]/2).ToString("0.################",CultureInfo.InvariantCulture);
-        string variableName=StockBoreLevelPrefix+Guid.NewGuid().ToString("N").Substring(0,12);
-        level=new Variable(document,variableName,StockHalfThickness+"*"+(top?"1":"(-1)")+"+("+constant+")");
+        string constant=(center[axis]-direction*variables[axis].RealValue/2).ToString("0.################",CultureInfo.InvariantCulture);
+        string variableName="StockBore"+axisName+"_"+Guid.NewGuid().ToString("N").Substring(0,12);
+        level=new Variable(document,variableName,(axis==2?halfDimension:"("+halfDimension+")")+"*"+(top?"1":"(-1)")+"+("+constant+")");
       }
       RequireParametricBlock(document.ApplyChanges(false).ToString()=="OK"&&
-        (through?PocketDepthNear(halfHeight.RealValue,height/2):PocketDepthNear(level.RealValue,center[2])),
+        (through?PocketDepthNear(halfHeight.RealValue,height/2):PocketDepthNear(level.RealValue,center[axis])),
         "BORE_DATUM_VARIABLE_REGENERATION_FAILED");
       var cylinder=new Cylinder(document){Name=name,Diameter=diameter,Symmetry=true,
         Height=through?new Parameter(halfHeight):new Parameter(height/2)};
       var move=cylinder.Transformations.AddBaseTransfGroup();
       move.Name="StockBore_"+opening;
-      move.AddMoveTransf(TransformationCoordinate.X,new Parameter(center[0]));
-      move.AddMoveTransf(TransformationCoordinate.Y,new Parameter(center[1]));
-      move.AddMoveTransf(TransformationCoordinate.Z,through?new Parameter(center[2]):new Parameter(level));
+      var coordinates=new[]{TransformationCoordinate.X,TransformationCoordinate.Y,TransformationCoordinate.Z};
+      for(int i=0;i<3;i++)
+        move.AddMoveTransf(coordinates[i],!through&&i==axis?new Parameter(level):new Parameter(center[i]));
+      if(axis!=2)
+        cylinder.Transformations.AddBaseTransfGroup().AddRotateTransf(
+          axis==0?TransformationCoordinate.Y:TransformationCoordinate.X,new Parameter(90.0));
       return cylinder;
     }
 
@@ -204,25 +225,28 @@ namespace TflexCodexBridge {
       var walls=cylinders.Where(face=>!capsuleAxis.HasValue||face.ContainsKey("bore_axial_span_mm")&&face["bore_axial_span_mm"] is double[]).Select(face=>{
         var origin=face.ContainsKey("cylinder_axis_origin_mm")?face["cylinder_axis_origin_mm"] as double[]:null;
         var span=face.ContainsKey("bore_axial_span_mm")?face["bore_axial_span_mm"] as double[]:null;
-        RequireParametricBlock(origin!=null&&span!=null&&S(face,"bore_axial_axis")=="Z","Z_BORE_REQUIRED");
-        var bore=new StockBore{X=origin[0],Y=origin[1],Diameter=N(face,"cylinder_diameter_mm"),
+        int axis=Array.IndexOf(StockAxes,S(face,"bore_axial_axis"));
+        RequireParametricBlock(origin!=null&&span!=null&&axis>=0&&(!capsuleAxis.HasValue||axis==2),"AXIAL_BORE_REQUIRED");
+        var across=BoreTransverseAxes(axis);
+        var bore=new StockBore{Axis=axis,X=origin[across[0]],Y=origin[across[1]],Diameter=N(face,"cylinder_diameter_mm"),
           Low=span[0],High=span[1],Below=Object.Equals(face["bore_axis_void_below"],true),
           Above=Object.Equals(face["bore_axis_void_above"],true)};
         RequireParametricBlock(bore.Diameter>0&&bore.High>bore.Low&&(bore.Below||bore.Above)&&
-          bore.Low>=bounds[2]-.001&&bore.High<=bounds[5]+.001&&
-          bore.Below==PocketDepthNear(bore.Low,bounds[2])&&bore.Above==PocketDepthNear(bore.High,bounds[5]),
+          bore.Low>=bounds[axis]-.001&&bore.High<=bounds[axis+3]+.001&&
+          bore.Below==PocketDepthNear(bore.Low,bounds[axis])&&bore.Above==PocketDepthNear(bore.High,bounds[axis+3]),
           "BORE_ENDS_UNCONFIRMED");
         if(!bore.Below||!bore.Above){
           double level=bore.Above?bore.Low:bore.High;
           double radius=bore.Diameter/2;
+          var floorLow=bore.Point(level);var floorHigh=bore.Point(level);
+          foreach(int i in across){floorLow[i]-=radius;floorHigh[i]+=radius;}
           RequireParametricBlock(faces.Count(candidate=>S(candidate,"surface_type")=="PlaneSurface"&&
             candidate.ContainsKey("min_mm")&&candidate.ContainsKey("max_mm")&&
-            PocketDepthSame((double[])candidate["min_mm"],new[]{bore.X-radius,bore.Y-radius,level})&&
-            PocketDepthSame((double[])candidate["max_mm"],new[]{bore.X+radius,bore.Y+radius,level}))==1,
+            PocketDepthSame((double[])candidate["min_mm"],floorLow)&&PocketDepthSame((double[])candidate["max_mm"],floorHigh))==1,
             "BLIND_BORE_FLOOR_UNCONFIRMED");
         }
         return bore;
-      }).OrderBy(bore=>bore.X).ThenBy(bore=>bore.Y).ToArray();
+      }).OrderBy(bore=>bore.Axis).ThenBy(bore=>bore.X).ThenBy(bore=>bore.Y).ToArray();
       RequireParametricBlock(walls.Length==count&&faces.Length==6+count+walls.Count(bore=>!bore.Above||!bore.Below),
         "BORE_TOPOLOGY_UNCONFIRMED");
       for(int axis=0;axis<3;axis++)for(int side=0;side<2;side++){
@@ -235,20 +259,31 @@ namespace TflexCodexBridge {
           PocketDepthNear(((double[])face["plane_origin_mm"])[coordinate],level))==1,
           "OUTSIDE_PLANES_UNCONFIRMED");
       }
-      for(int i=0;i<walls.Length;i++)for(int j=0;j<i;j++){
-        var a=walls[i];var b=walls[j];
-        double dx=a.X-b.X,dy=a.Y-b.Y,spacing=(a.Diameter+b.Diameter)/2+.001;
-        RequireParametricBlock(dx*dx+dy*dy>spacing*spacing,"BORES_MUST_BE_DISJOINT");
-      }
+      RequireDisjointStockBores(walls);
       RequireStockClearance(walls,bounds);
       return walls;
+    }
+
+    static void RequireDisjointStockBores(StockBore[] bores) {
+      for(int i=0;i<bores.Length;i++)for(int j=0;j<i;j++){
+        var a=bores[i];var b=bores[j];
+        double dx=a.X-b.X,dy=a.Y-b.Y,spacing=(a.Diameter+b.Diameter)/2+.001;
+        bool separate=a.Axis==b.Axis?dx*dx+dy*dy>spacing*spacing:
+          Enumerable.Range(0,3).Any(index=>{
+            double aRadius=index==a.Axis?0:a.Diameter/2,bRadius=index==b.Axis?0:b.Diameter/2;
+            return Math.Max(a.Point(a.Low)[index]-aRadius,b.Point(b.Low)[index]-bRadius)>
+              Math.Min(a.Point(a.High)[index]+aRadius,b.Point(b.High)[index]+bRadius)+.001;
+          });
+        RequireParametricBlock(separate,"BORES_MUST_BE_DISJOINT");
+      }
     }
 
     static void RequireStockClearance(StockBore[] bores,double[] bounds) {
       RequireParametricBlock(bores.All(bore=>{
         double radius=bore.Diameter/2+.001;
-        return bore.X-radius>bounds[0]&&bore.X+radius<bounds[3]&&
-          bore.Y-radius>bounds[1]&&bore.Y+radius<bounds[4];
+        var center=bore.Point(0);
+        return BoreTransverseAxes(bore.Axis).All(axis=>center[axis]-radius>bounds[axis]&&
+          center[axis]+radius<bounds[axis+3]);
       }),"RESIZE_WOULD_INTERSECT_BORE");
     }
 
@@ -277,10 +312,8 @@ namespace TflexCodexBridge {
       RequireParametricBlock(Object.Equals(measurement["valid"],true)&&N(measurement,"body_count")==1,"HEALTHY_SINGLE_BODY_REQUIRED");
       var bounds=((double[])measurement["min_mm"]).Concat((double[])measurement["max_mm"]).ToArray();
       var bores=cutters.Length==0?new StockBore[0]:ReadStockBores(result,cutters.Length,bounds);
-      if(axis==2&&cutters.Length!=0) {
-        RequireParametricBlock(bores.All(bore=>bore.Above&&bore.Below||value>bore.High-bore.Low+.001),
-          "THICKNESS_WOULD_OPEN_BLIND_BORE");
-      }
+      RequireParametricBlock(bores.All(bore=>bore.Axis!=axis||bore.Above&&bore.Below||value>bore.High-bore.Low+.001),
+        "THICKNESS_WOULD_OPEN_BLIND_BORE");
       var proposed=(double[])bounds.Clone();
       double midpoint=(bounds[axis]+bounds[axis+3])/2;
       proposed[axis]=midpoint-value/2;proposed[axis+3]=midpoint+value/2;
@@ -290,13 +323,12 @@ namespace TflexCodexBridge {
         ViewLayout=views.ToDictionary(view=>view.ObjectId.ToString(),ProjectionLayoutKey),
         Bindings=ProjectionBindings(document,views),Evidence=D("verified",false,"axis",StockAxes[axis])};
       plan.Evidence["before"]=VerifyParametricBlock(document,plan,dimensions);
-      if(axis==2) {
-        foreach(var bore in bores) {
-          double halfChange=(value-dimensions[2])/2;
-          bore.Low+=bore.Below?-halfChange:halfChange;
-          bore.High+=bore.Above?halfChange:-halfChange;
-        }
+      foreach(var bore in bores.Where(bore=>bore.Axis==axis)) {
+        double halfChange=(value-dimensions[axis])/2;
+        bore.Low+=bore.Below?-halfChange:halfChange;
+        bore.High+=bore.Above?halfChange:-halfChange;
       }
+      RequireDisjointStockBores(bores);
       row["parametric_block_evidence"]=plan.Evidence;
       return plan;
     }
@@ -331,7 +363,7 @@ namespace TflexCodexBridge {
           "RECTANGULAR_FACES_REQUIRED");
       } else {
         var actual=ReadStockBores(result,bores.Length,bounds);
-        RequireParametricBlock(actual.Zip(bores,(a,b)=>PocketDepthNear(a.X,b.X)&&PocketDepthNear(a.Y,b.Y)&&
+        RequireParametricBlock(actual.Zip(bores,(a,b)=>a.Axis==b.Axis&&PocketDepthNear(a.X,b.X)&&PocketDepthNear(a.Y,b.Y)&&
           PocketDepthNear(a.Diameter,b.Diameter)&&PocketDepthNear(a.Low,b.Low)&&PocketDepthNear(a.High,b.High)&&
           a.Above==b.Above&&a.Below==b.Below).All(same=>same),"BORE_GEOMETRY_CHANGED");
       }
@@ -358,8 +390,8 @@ namespace TflexCodexBridge {
     ModelObject ApplyParametricBlockChange(Document document,Dictionary<string,object> args,ParametricBlockChange plan) {
       if(plan.Axis<0)BuildParametricBlock(document,args,plan);
       else {
-        if(plan.Axis==2&&plan.BoreCutters.Length!=0) {
-          RequireParametricBlock(plan.BoreCutters.All(cutter=>cutter.Symmetry&&cutter.Transformations.GetBaseTransfCount()==1&&
+        if(plan.Bores.Any(bore=>bore.Axis==plan.Axis)) {
+          RequireParametricBlock(plan.BoreCutters.All(cutter=>cutter.Symmetry&&cutter.Transformations.GetBaseTransfCount()>=1&&cutter.Transformations.GetBaseTransfCount()<=2&&
             new[]{"StockBore_through","StockBore_top","StockBore_bottom"}
               .Contains(cutter.Transformations.GetBaseTransfGroupAt(0).Name)),"BORE_THICKNESS_CHANGE_REQUIRES_REBUILD");
         }
@@ -370,7 +402,7 @@ namespace TflexCodexBridge {
       // TFlexAPI.xml: ModelObject.MarkChanged and Document.ApplyChanges(Boolean).
       // Recompute the primitive itself when a bound variable changes.
       plan.Block.MarkChanged();
-      if(plan.Axis==2&&plan.BoreCutters!=null)
+      if(plan.Axis>=0&&plan.BoreCutters!=null)
         foreach(var cutter in plan.BoreCutters)cutter.MarkChanged();
       RequireParametricBlock(document.ApplyChanges(true).ToString()=="OK","MODEL_REGENERATION_FAILED");
       if(plan.Views.Length>0) {

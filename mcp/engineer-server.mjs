@@ -933,6 +933,8 @@ async function run(args,{verifiedSectionChamfer=false}={}){
     throw Error('BRIDGE_UPDATE_REQUIRED: capsule regeneration');
   if(['create_parametric_block','resize_parametric_block'].includes(args.id)&&!connection?.parametricBlock)
     throw Error('BRIDGE_UPDATE_REQUIRED: native named block dimensions');
+  if(args.id==='create_cylinder'&&values.stock_ref&&['X','Y'].includes(values.axis)&&!(connection?.drawingAnnotationsVersion>=60))
+    throw Error('BRIDGE_UPDATE_REQUIRED: axial stock cutter for X or Y');
   if(args.id==='create_cylinder'&&values.stock_ref&&!connection?.stockBoreDatums)
     throw Error('BRIDGE_UPDATE_REQUIRED: stock bore datum bindings');
   if(args.id==='create_polygon_profile'&&values.bind_taper_coordinates&&!connection?.namedTaperProfile)

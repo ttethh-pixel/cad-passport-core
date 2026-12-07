@@ -491,8 +491,8 @@ const datumFaceKeys=['datum_x_face_ref','datum_y_face_ref','datum_z_face_ref'];
 cylinder.inputSchema.properties.flange_ref={...operationReference,description:'Свежая ссылка на именованное осевое вращение для зависимого резца.'};
 cylinder.inputSchema.properties.flange_span_mm={type:'array',minItems:2,maxItems:2,items:{type:'number'},
   description:'Текущие координаты Z двух именованных отметок фланца, мм. Резец проходит на 1 мм за каждую.'};
-cylinder.inputSchema.properties.stock_ref={...operationReference,description:'Свежая ссылка на исходный блок с StockThickness или выдавливание с CapsuleThickness для зависимого резца.'};
-cylinder.inputSchema.properties.stock_opening={type:'string',enum:['through','top','bottom'],description:'Z-выход резца. Сквозной выходит на 1 мм за обе грани, глухой — на 1 мм за грань входа. Привязка сохраняет глубину при изменении StockThickness или CapsuleThickness. Для профиля с полукруглыми торцами допустимы through и top.'};
+cylinder.inputSchema.properties.stock_ref={...operationReference,description:'Свежая ссылка на исходный блок с именованными размерами или выдавливание с CapsuleThickness для зависимого резца.'};
+cylinder.inputSchema.properties.stock_opening={type:'string',enum:['through','top','bottom'],description:'Выход резца вдоль оси. top — с положительной стороны, bottom — с отрицательной. Сквозной резец выступает на 1 мм за обе грани, глухой — за грань входа. Для параметрического блока оси X и Y требуют мост версии 60. Для профиля с полукруглыми торцами доступны ось Z и выходы through и top.'};
 
 for(const [index,key] of datumFaceKeys.entries())
   cylinder.inputSchema.properties[key]=typedObjectReference('face','Грань исходного блока с минимальной мировой координатой '+['X','Y','Z'][index]+'.');
@@ -1111,9 +1111,9 @@ export function validateOperation(id,args={}) {
       (!datumFaceKeys.every(key=>args[key]) || !args.datum_offsets_mm || args.center_mm || (args.axis && args.axis!=='Z')))
     throw Error('DATUM_BORE_REQUIRES_THREE_FACES_OFFSETS_AND_Z_AXIS');
   if(id==='create_cylinder' && ('stock_ref' in args || 'stock_opening' in args) &&
-      (!args.stock_ref || !args.stock_opening || !args.center_mm || (args.axis && args.axis!=='Z') ||
+      (!args.stock_ref || !args.stock_opening || !args.center_mm ||
        [...datumFaceKeys,'datum_offsets_mm'].some(key=>key in args)))
-    throw Error('STOCK_BORE_DATUM_REQUIRES_STOCK_CENTER_AND_Z_AXIS');
+    throw Error('STOCK_BORE_DATUM_REQUIRES_STOCK_AND_CENTER');
   if(id==='create_cylinder' && ('flange_ref' in args || 'flange_span_mm' in args) &&
       (!args.flange_ref || !args.flange_span_mm || !args.center_mm || (args.axis && args.axis!=='Z') ||
        [...datumFaceKeys,'datum_offsets_mm','stock_ref','stock_opening'].some(key=>key in args)))
