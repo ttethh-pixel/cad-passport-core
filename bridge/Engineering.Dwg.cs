@@ -497,7 +497,9 @@ namespace TflexCodexBridge {
       bool scaled=profile=="axial_scaled"||profile=="axial_scaled_conflict"||profile=="axial_scaled_diameter";
       bool axial=blocks||scaled||new[]{"axial_section","axial_mismatch","axial_vertical","axial_detailed","axial_hatch_mismatch",
         "axial_tapered","axial_tapered_vertical"}.Contains(profile);
-      var bracket=new[]{"bracket_angle","bracket_notch","bracket_crossing"}.Contains(profile)?DwgBracketPoints(profile):null;
+      bool bracketSide=profile=="bracket_side_x"||profile=="bracket_side_y";
+      var bracket=bracketSide?DwgBracketPoints(profile=="bracket_side_x"?"bracket_angle":"bracket_notch"):
+        new[]{"bracket_angle","bracket_notch","bracket_crossing"}.Contains(profile)?DwgBracketPoints(profile):null;
       bool scaledPlate=profile=="plate_scaled"||profile=="plate_scaled_vertical"||profile=="plate_scaled_conflict";
       bool dimensionFixture=profile=="dimension_match"||profile=="dimension_override";
       bool capsule=profile=="capsule"||profile=="capsule_vertical"||profile=="capsule_open"||profile=="capsule_touching";
@@ -530,6 +532,14 @@ namespace TflexCodexBridge {
           var nodes=bracket.Select(point=>new FreeNode(scratch,point[0]+42,point[1]+81){Page=page}).ToArray();
           for(int index=nodes.Length-1;index>=0;index--)
             new SegmentOutline(scratch,nodes[(index+1)%nodes.Length],nodes[index]){Page=page}.CreateObject();
+          if(bracketSide) {
+            var corners=profile=="bracket_side_x"?
+              new[]{new[]{42.0,52},new[]{117.0,52},new[]{117.0,64},new[]{42.0,64}}:
+              new[]{new[]{123.0,81},new[]{139.0,81},new[]{139.0,129},new[]{123.0,129}};
+            var side=corners.Select(point=>new FreeNode(scratch,point[0],point[1]){Page=page}).ToArray();
+            for(int index=0;index<side.Length;index++)
+              new SegmentOutline(scratch,side[index],side[(index+1)%side.Length]){Page=page}.CreateObject();
+          }
         }
         else {
           var vertices=new[]{

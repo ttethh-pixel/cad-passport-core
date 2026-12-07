@@ -1,6 +1,6 @@
 import unittest
 
-from dwg_axial import closed_line_loops, dwg_axial_stock, dwg_scaled_plate
+from dwg_axial import closed_line_loops, dwg_axial_stock, dwg_orthogonal_stock, dwg_scaled_plate
 
 
 def axial_vectors():
@@ -41,6 +41,23 @@ class DwgAxialSectionTests(unittest.TestCase):
         outlines.pop()
         outlines[-1]['diameter'] = 15
         self.assertIsNone(dwg_axial_stock(source))
+
+    def test_side_view_supplies_depth_for_stepped_profile(self):
+        def outline(points):
+            return [{'object_id': str(start), 'start': start, 'end': end}
+                    for start, end in zip(points, points[1:] + points[:1])]
+
+        face = outline([[0, 0], [75, 0], [75, 18], [31, 18], [31, 52], [0, 52]])
+        side = [[0, -30], [75, -30], [75, -18], [0, -18]]
+        source = {'solid_vectors_only': True, 'outlines': face + outline(side)}
+        proof = dwg_orthogonal_stock(source)
+        self.assertEqual(proof['source_side_view']['shared_axis'], 'X')
+        self.assertEqual(proof['source_side_view']['thickness_mm'], 12)
+        self.assertEqual(proof['profile_size_mm'], [75, 52])
+        source['outlines'] = face + outline([[x+2, y] for x, y in side])
+        self.assertIsNone(dwg_orthogonal_stock(source))
+        source['outlines'] = face
+        self.assertNotIn('source_side_view', dwg_orthogonal_stock(source))
 
     def test_normalizes_both_rectangular_views_and_holes(self):
         def outline(points):

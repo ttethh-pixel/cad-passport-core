@@ -2317,12 +2317,16 @@ class App(tk.Tk):
             raise RuntimeError('Контур распознан. Напишите «Сделай модель» или «Сделай чертёж».')
         circles=stock.get('circular_contours') or []
         bore_assignments=dwg_bore_assignments(task.prompt,circles)
-        depth=dwg_thickness(task.prompt)
+        requested=dwg_thickness(task.prompt)
+        measured=(stock.get('source_side_view') or {}).get('thickness_mm')
+        conflict=measured is not None and requested is not None and not self.same_dimension(measured,requested)
+        depth=None if conflict else measured if measured is not None else requested
         while depth is None and not self.cancelled.is_set():
             item_id='dwg-thickness-'+str(uuid.uuid4())
             x,y=stock['profile_size_mm']
-            publish('message_completed',item_id=item_id,
-                    text=f'На DWG {contour} {x:g} × {y:g} мм. Какую толщину задать?')
+            description=(f'Боковой вид показывает толщину {measured:g} мм, а в запросе указано {requested:g} мм.'
+                         if conflict else f'На DWG {contour} {x:g} × {y:g} мм.')
+            publish('message_completed',item_id=item_id,text=description+' Какую толщину задать?')
             publish('clarification_requested',item_id=item_id)
             answer=self.wait_task_answer(task,answers,publish)
             if answer is None or re.fullmatch(r'\s*(?:отмена|отмени|стоп)[.!]?\s*',answer,re.I):
@@ -2349,7 +2353,8 @@ class App(tk.Tk):
         self.mcp.model_feature_reports={}
         invoke=ApiAgent(dict(self.settings),self.approve,self.log,mcp=self.mcp,emit=self.emit
                        ).build_invoker(self.cancelled,'dwg_profile')
-        journal.record('dwg_reconstruction_parameters',source_document=document,source_sha256=digest,**stock)
+        journal.record('dwg_reconstruction_parameters',source_document=document,source_sha256=digest,
+                       thickness_source='aligned_profile' if measured is not None and not conflict else 'user',**stock)
         self.finish_exchange_stock(stock,'DWG',action,metrics,publish,invoke,source_hash=digest)
 
     def build_dwg_rectangle_sheet(self,dimensions,metrics,publish,invoke,*,circles=()):

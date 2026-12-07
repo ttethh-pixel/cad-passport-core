@@ -660,18 +660,36 @@ def resize_capsule_stock(request,document,invoke):
 
 
 def dwg_orthogonal_stock(source):
-    """Recover one simple orthogonal boundary, including internal re-entrant corners."""
+    """Recover an orthogonal face and, when aligned, its side-view thickness."""
     outlines=source.get('outlines') or []
     if source.get('solid_vectors_only') is not True or not 6<=len(outlines)<=96:
         return None
     if any(not _point(item.get('start')) or not _point(item.get('end')) for item in outlines):
         return None
     loops=closed_line_loops([(item['start'],item['end']) for item in outlines])
-    if len(loops)!=1:
+    profiles=[_merge_straight(loop) for loop in loops]
+    stepped=[loop for loop in profiles if 6<=len(loop)<=32]
+    if len(stepped)!=1 or len(profiles)>2:
         return None
-    points=_merge_straight(loops[0])
-    if not 6<=len(points)<=32:
-        return None
+    points=stepped[0]
+    side=None
+    if len(profiles)==2:
+        side=next(loop for loop in profiles if loop is not points)
+        face_low,face_high=([measure(point[axis] for point in points) for axis in (0,1)] for measure in (min,max))
+        side_low,side_high=([measure(point[axis] for point in side) for axis in (0,1)] for measure in (min,max))
+        platform={(x,y) for x in (side_low[0],side_high[0]) for y in (side_low[1],side_high[1])}
+        if len(side)!=4 or set(map(tuple,side))!=platform:
+            return None
+        aligned=[axis for axis in (0,1)
+                 if _near(face_low[axis],side_low[axis]) and _near(face_high[axis],side_high[axis])
+                 and (side_high[1-axis]<face_low[1-axis]-TOLERANCE or side_low[1-axis]>face_high[1-axis]+TOLERANCE)]
+        if len(aligned)!=1:
+            return None
+        shared_axis=aligned[0]
+        thickness=side_high[1-shared_axis]-side_low[1-shared_axis]
+        side={'shared_axis':'XY'[shared_axis],'min_mm':side_low,'max_mm':side_high,'thickness_mm':thickness}
+        if not TOLERANCE<thickness<=100000:
+            return None
     stations=[_unique_levels(point[axis] for point in points) for axis in (0,1)]
     absolute=[[min(levels,key=lambda level:abs(level-value)) for value,levels in zip(point,stations)]
               for point in points]
@@ -698,8 +716,10 @@ def dwg_orthogonal_stock(source):
     x,y=[[value-base for value in levels] for levels,base in zip(stations,origin)]
     if len(x)*len(y)>100 or x[-1]>100000 or y[-1]>100000:
         return None
-    check_dwg_dimensions(source.get('dimensions') or [],
-                         {abs(a-b) for levels in (x,y) for a in levels for b in levels})
+    nominal_lengths={abs(a-b) for levels in (x,y) for a in levels for b in levels}
+    if side:
+        nominal_lengths.add(side['thickness_mm'])
+    check_dwg_dimensions(source.get('dimensions') or [],nominal_lengths)
     samples=[]
     for left,right in zip(x,x[1:]):
         mid_x=(left+right)/2
@@ -712,7 +732,8 @@ def dwg_orthogonal_stock(source):
         return None
     return {'geometry_family':'orthogonal_profile','source_origin_mm':origin,'profile_points_mm':points,
             'profile_size_mm':[x[-1],y[-1]],'profile_area_mm2':abs(signed_area),'sample_cells':samples,
-            'source_outline_ids':[item['object_id'] for item in outlines]}
+            'source_outline_ids':[item['object_id'] for item in outlines],
+            **({'source_side_view':side} if side else {})}
 
 
 def rebuild_orthogonal_stock(stock, document, invoke, *, source_type="DWG"):
