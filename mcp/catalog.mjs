@@ -365,7 +365,7 @@ export const operations = [
   operation('resize_axial_section','Изменить параметр осевого профиля','feature',
     'Изменить одну именованную координату родного профиля вращения и обновить привязанные размеры на листе.',
     {target_ref:typedObjectReference('operation','Свежая ссылка на итоговое вращение.'),
-      parameter:{type:'string',pattern:'^Section(?:Radius|Z)[1-9][0-9]?$',description:'Имя связанной переменной профиля.'},
+      parameter:{type:'string',pattern:'^(?:Section|Taper)(?:Radius|Z)[1-9][0-9]?$',description:'Имя связанной переменной профиля.'},
       expected_mm:{type:'number',description:'Текущее значение переменной, мм.'},
       value_mm:{type:'number',description:'Новое значение переменной, мм. Для радиуса передаётся половина диаметра.'},
       flange_band:{type:'object',additionalProperties:false,

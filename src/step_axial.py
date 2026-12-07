@@ -278,16 +278,7 @@ def read_tapered_stock(faces,measurement,reference,invoke):
     return tapered_stock(faces,measurement,sample)
 
 
-def rebuild_tapered_stock(stock,document,invoke):
-    pinned=document()['document_id']
-
-    def run(operation,args):
-        current=document()
-        if current['document_id']!=pinned:
-            raise RuntimeError('Целевое тело вращения изменилось во время построения.')
-        return invoke('tflex_run',{'id':operation,'args':args,'operation_id':str(uuid4()),
-            'document_id':pinned,'expected_revision':current['revision']})['created_ref']
-
+def tapered_section_walls(stock):
     def wall(first,last):
         points=[]
         for band in stock['bands_mm']:
@@ -307,7 +298,21 @@ def rebuild_tapered_stock(stock,document,invoke):
             simplified.append(point)
         return simplified
 
-    profile_points=wall(4,5)+wall(2,3)[::-1]
+    return wall(2,3),wall(4,5)
+
+
+def rebuild_tapered_stock(stock,document,invoke):
+    pinned=document()['document_id']
+
+    def run(operation,args):
+        current=document()
+        if current['document_id']!=pinned:
+            raise RuntimeError('Целевое тело вращения изменилось во время построения.')
+        return invoke('tflex_run',{'id':operation,'args':args,'operation_id':str(uuid4()),
+            'document_id':pinned,'expected_revision':current['revision']})['created_ref']
+
+    inner,outer=tapered_section_walls(stock)
+    profile_points=outer+inner[::-1]
     x,y=stock['center_xy_mm']
     profile=run('create_polygon_profile',{'name':'Конический профиль STEP','plane':'Front',
         'points_mm':[list(point) for point in profile_points],'profile_translation_mm':[x,y,0],
@@ -395,6 +400,8 @@ _AXIAL_DIMENSIONS = {
     'глубину расточки':'recess_depth',
     'высоту втулки':'height',
     'толщину фланца':'flange_thickness',
+    'диаметр наружного конического торца':'taper_outer_diameter',
+    'диаметр конической расточки':'taper_inner_diameter',
 }
 
 
@@ -466,6 +473,52 @@ def axial_edit_parameters(stock, variables, role, nominal):
     return arguments,checked_slabs
 
 
+def tapered_edit_parameters(stock,variables,role,nominal):
+    inner,outer=tapered_section_walls(stock)
+    if role=='height':
+        column=1
+        previous=stock['max_mm'][2]
+        old_size=stock['size_mm'][2]
+        value=stock['min_mm'][2]+nominal
+    else:
+        column=0
+        wall,other=(inner,outer) if role=='taper_inner_diameter' else (outer,inner)
+        if (len(wall)<2 or abs(wall[-1][0]-wall[-2][0])<=TOLERANCE or
+                abs(wall[-1][1]-wall[-2][1])<=TOLERANCE):
+            raise RuntimeError('У верхнего торца нет подтверждённой конической образующей.')
+        previous=wall[-1][0]
+        if any(abs(point[0]-previous)<=TOLERANCE for point in other):
+            raise RuntimeError('Параметр радиуса связан с другой стенкой. Для этой правки нужен отдельный параметр.')
+        old_size=previous*2
+        value=nominal/2
+    prefix='TaperZ' if column==1 else 'TaperRadius'
+    parameters=[(name,coordinate) for name,coordinate in variables.items()
+                if name.startswith(prefix) and abs(coordinate-previous)<=TOLERANCE]
+    if len(parameters)!=1:
+        raise RuntimeError('Именованный параметр конического профиля не подтверждён.')
+    parameter,current=parameters[0]
+    def reposition(wall):
+        return [tuple(value if index==column and abs(item-previous)<=TOLERANCE else item
+                      for index,item in enumerate(point)) for point in wall]
+    inner,outer=reposition(inner),reposition(outer)
+    levels=sorted({point[1] for point in inner+outer})
+    def band_radii(wall,low,high):
+        intervals=[(a,b) for a,b in zip(wall,wall[1:]) if a[1]<(low+high)/2<b[1]]
+        if len(intervals)!=1:
+            raise RuntimeError('Правка нарушает последовательность отметок конического профиля.')
+        (r0,z0),(r1,z1)=intervals[0]
+        return [r0+(r1-r0)*(z-z0)/(z1-z0) for z in (low,high)]
+    bands=[]
+    for low,high in zip(levels,levels[1:]):
+        a=band_radii(inner,low,high)
+        b=band_radii(outer,low,high)
+        if any(outside-inside<=.2 for inside,outside in zip(a,b)):
+            raise RuntimeError('Новый размер пересекает внутреннюю и наружную стенки.')
+        bands.append((low,high,*a,*b))
+    return {'parameter':parameter,'expected_mm':current,'value_mm':value,
+            'drawing_nominal':{'expected_mm':old_size,'value_mm':nominal}},bands
+
+
 def resize_axial_stock(request, document, invoke):
     role,nominal = request
     state = invoke('tflex_get_context',{})
@@ -473,7 +526,15 @@ def resize_axial_stock(request, document, invoke):
     rows = state.get('operations') or []
     if state.get('document')!=pinned:
         raise RuntimeError('Исходный документ изменился перед правкой.')
-    top = [row for row in rows if row.get('top_level') is True and row.get('axial_parameters')]
+    tapered=[row for row in rows if row.get('top_level') is True and row.get('taper_parameters')]
+    cone_roles={'taper_outer_diameter','taper_inner_diameter'}
+    if tapered and role in (cone_roles|{'height'}):
+        top,parameter_key,profile_key,reader,parameters=tapered,'taper_parameters','bands_mm',read_tapered_stock,tapered_edit_parameters
+    elif role in cone_roles:
+        return None
+    else:
+        top=[row for row in rows if row.get('top_level') is True and row.get('axial_parameters')]
+        parameter_key,profile_key,reader,parameters='axial_parameters','slabs_mm',read_axial_stock,axial_edit_parameters
     expected_type='BooleanOperation' if role=='flange_thickness' else 'Rotation'
     if len(top)!=1 or top[0].get('type')!=expected_type:
         return None
@@ -483,12 +544,12 @@ def resize_axial_stock(request, document, invoke):
         measured = invoke('tflex_measure',{'target_ref':reference})['measurement']
         faces = invoke('tflex_list_faces',{'target_ref':reference,'include_bore_evidence':True})['faces']
         if measured.get('valid') is True and measured.get('body_count')==1:
-            return read_axial_stock(faces,measured,reference,invoke)
+            return reader(faces,measured,reference,invoke)
 
     stock = read(reference)
     if not stock or document()!=pinned:
         raise RuntimeError('Осевое сечение или ревизия исходной втулки не подтверждены.')
-    arguments,expected = axial_edit_parameters(stock,top[0]['axial_parameters'],role,nominal)
+    arguments,expected = parameters(stock,top[0][parameter_key],role,nominal)
     receipt = invoke('tflex_run',{'id':'resize_axial_section','operation_id':str(uuid4()),
         'document_id':pinned['document_id'],'expected_revision':pinned['revision'],
         'args':{**arguments,'target_ref':reference}})
@@ -496,8 +557,8 @@ def resize_axial_stock(request, document, invoke):
     if not evidence or evidence.get('verified') is not True:
         raise RuntimeError('Мост не подтвердил правку осевого профиля.')
     after = read(receipt['created_ref'])
-    if (not after or len(after['slabs_mm'])!=len(expected) or
-            any(math.dist(a,b)>TOLERANCE for a,b in zip(expected,after['slabs_mm']))):
+    if (not after or len(after[profile_key])!=len(expected) or
+            any(math.dist(a,b)>TOLERANCE for a,b in zip(expected,after[profile_key]))):
         raise RuntimeError('Модель перестроена, но осевое сечение не совпало с ожидаемым.')
     if role=='flange_thickness':
         previous = stock['mounting_ring']

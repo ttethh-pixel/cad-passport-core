@@ -671,7 +671,7 @@ namespace TflexCodexBridge {
         !Double.IsNaN(variable.RealValue)&&!Double.IsInfinity(variable.RealValue);
     }
 
-    static FreeNode[] NamedAxialNodes(Rotation rotation,out AreaProfile profile,bool standalone=true) {
+    static FreeNode[] NamedAxialNodes(Rotation rotation,out AreaProfile profile,bool standalone=true,bool tapered=false) {
       var document=rotation.Document;
       profile=Document3D.GetProfiles(document).OfType<AreaProfile>().FirstOrDefault();
       RequireParametricSketch((!standalone||rotation.TopLevel&&Document3D.GetOperations(document).Count()==1)&&
@@ -685,8 +685,8 @@ namespace TflexCodexBridge {
         .Select(segment=>segment==null?null:segment.Outline as SegmentOutline).ToArray();
       RequireParametricSketch(lines.All(line=>line!=null),"NAMED_AXIAL_PROFILE_REQUIRED");
       var nodes=lines.Select(line=>line.StartNode as FreeNode).ToArray();
-      RequireParametricSketch(nodes.All(node=>node!=null&&IsNamedAxialCoordinate(node.X.Variable,"SectionRadius")&&
-        IsNamedAxialCoordinate(node.Y.Variable,"SectionZ"))&&
+      RequireParametricSketch(nodes.All(node=>node!=null&&IsNamedAxialCoordinate(node.X.Variable,tapered?"TaperRadius":"SectionRadius")&&
+        IsNamedAxialCoordinate(node.Y.Variable,tapered?"TaperZ":"SectionZ"))&&
         lines.Select((line,i)=>line.EndNode.ObjectId.Equals(nodes[(i+1)%nodes.Length].ObjectId)).All(closed=>closed),
         "AXIAL_PARAMETER_BINDINGS_MISSING");
       return nodes;
@@ -701,8 +701,9 @@ namespace TflexCodexBridge {
       if(standalone&&!rotation.TopLevel)return;
       try {
         AreaProfile profile;
-        var variables=NamedAxialVariables(NamedAxialNodes(rotation,out profile,standalone));
-        info["axial_parameters"]=variables.ToDictionary(variable=>variable.Name,variable=>variable.RealValue);
+        bool tapered=standalone&&rotation.Document.FindVariable("TaperRadius1")!=null;
+        var variables=NamedAxialVariables(NamedAxialNodes(rotation,out profile,standalone,tapered));
+        info[tapered?"taper_parameters":"axial_parameters"]=variables.ToDictionary(variable=>variable.Name,variable=>variable.RealValue);
       } catch(InvalidOperationException) {
         // An ordinary rotation has no named STEP parameter contract.
       }
@@ -720,17 +721,28 @@ namespace TflexCodexBridge {
       }
       RequireParametricSketch(rotation!=null,"NAMED_AXIAL_ROTATION_REQUIRED");
       AreaProfile profile;
-      var nodes=NamedAxialNodes(rotation,out profile,ring==null);
+      string name=S(args,"parameter","")??"";
+      bool tapered=name.StartsWith("Taper",StringComparison.Ordinal);
+      RequireParametricSketch(!tapered||ring==null,"TAPERED_FLANGE_REQUIRES_SEPARATE_EDIT");
+      var nodes=NamedAxialNodes(rotation,out profile,ring==null,tapered);
       var variables=NamedAxialVariables(nodes).ToArray();
-      var parameter=variables.SingleOrDefault(variable=>variable.Name==S(args,"parameter"));
+      var parameter=variables.SingleOrDefault(variable=>variable.Name==name);
       double expected=N(args,"expected_mm"),value=N(args,"value_mm");
       RequireParametricSketch(parameter!=null&&PocketDepthNear(parameter.RealValue,expected)&&
         !PocketDepthNear(expected,value),"AXIAL_PARAMETER_SNAPSHOT_MISMATCH");
-      bool radial=parameter.Name.StartsWith("SectionRadius",StringComparison.Ordinal);
+      string radiusPrefix=tapered?"TaperRadius":"SectionRadius";
+      string heightPrefix=tapered?"TaperZ":"SectionZ";
+      bool radial=parameter.Name.StartsWith(radiusPrefix,StringComparison.Ordinal);
       RequireParametricSketch((!radial||value>.001)&&variables.Where(variable=>variable.Name!=parameter.Name&&
-        variable.Name.StartsWith(radial?"SectionRadius":"SectionZ",StringComparison.Ordinal)).All(variable=>
+        variable.Name.StartsWith(radial?radiusPrefix:heightPrefix,StringComparison.Ordinal)).All(variable=>
         Math.Sign(expected-variable.RealValue)==Math.Sign(value-variable.RealValue)&&
         Math.Abs(value-variable.RealValue)>.001),"AXIAL_SECTION_EDIT_WOULD_COLLAPSE");
+      if(tapered) {
+        var proposed=nodes.Select(node=>new TFlex.Drawing.Point(
+          node.X.Variable.ObjectId.Equals(parameter.ObjectId)?value:node.X.Variable.RealValue,
+          node.Y.Variable.ObjectId.Equals(parameter.ObjectId)?value:node.Y.Variable.RealValue)).ToList();
+        RequireParametricSketch(SimpleTaperedSection(proposed),"TAPERED_SECTION_EDIT_WOULD_INTERSECT");
+      }
 
       Variable[] datums=null;
       if(ring!=null) {
@@ -778,9 +790,9 @@ namespace TflexCodexBridge {
       var coordinates=plan.Nodes.Select(node=>new[]{node.X.Variable.RealValue,node.Y.Variable.RealValue}).ToArray();
       double radius=coordinates.Max(point=>point[0]);
       double minZ=coordinates.Min(point=>point[1]),maxZ=coordinates.Max(point=>point[1]);
-      // The oriented integral of πr² dz around the orthogonal half-section is its solid volume.
+      // On each straight section edge the radius interpolates linearly along Z.
       double volume=Math.Abs(coordinates.Zip(coordinates.Skip(1).Concat(coordinates.Take(1)),(a,b)=>
-        Math.PI*a[0]*a[0]*(b[1]-a[1])).Sum());
+        Math.PI/3*(a[0]*a[0]+a[0]*b[0]+b[0]*b[0])*(b[1]-a[1])).Sum());
       if(plan.Ring!=null) {
         var ring=plan.Ring;
         ring.Span=plan.FlangeDatums.Select(variable=>variable.RealValue).ToArray();
