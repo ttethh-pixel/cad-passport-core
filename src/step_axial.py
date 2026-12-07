@@ -331,7 +331,7 @@ def tapered_section_walls(stock):
     return wall(2,3),wall(4,5)
 
 
-def rebuild_tapered_stock(stock,document,invoke):
+def rebuild_tapered_stock(stock,document,invoke,*,source_type='STEP'):
     pinned=document()['document_id']
 
     def run(operation,args):
@@ -344,10 +344,10 @@ def rebuild_tapered_stock(stock,document,invoke):
     inner,outer=tapered_section_walls(stock)
     profile_points=outer+inner[::-1]
     x,y=stock['center_xy_mm']
-    profile=run('create_polygon_profile',{'name':'Конический профиль STEP','plane':'Front',
+    profile=run('create_polygon_profile',{'name':f'Конический профиль {source_type}','plane':'Front',
         'points_mm':[list(point) for point in profile_points],'profile_translation_mm':[x,y,0],
         'bind_taper_coordinates':True})
-    result=run('revolve_profile',{'profile_ref':profile,'name':'Вращение конического профиля STEP','angle_deg':360,
+    result=run('revolve_profile',{'profile_ref':profile,'name':f'Вращение конического профиля {source_type}','angle_deg':360,
         'axis_start_mm':[x,y,stock['min_mm'][2]],'axis_end_mm':[x,y,stock['max_mm'][2]]})
     measured=invoke('tflex_measure',{'target_ref':result})['measurement']
     faces=invoke('tflex_list_faces',{'target_ref':result,'include_bore_evidence':True})['faces']
@@ -356,7 +356,7 @@ def rebuild_tapered_stock(stock,document,invoke):
             math.dist(stock['center_xy_mm'],proof['center_xy_mm'])>TOLERANCE or
             len(stock['bands_mm'])!=len(proof['bands_mm']) or any(math.dist(a,b)>TOLERANCE
             for a,b in zip(stock['bands_mm'],proof['bands_mm']))):
-        raise RuntimeError('Размеры конусов и ступеней тела T-FLEX расходятся с исходным STEP.')
+        raise RuntimeError(f'Размеры конусов и ступеней тела T-FLEX расходятся с исходным {source_type}.')
     return measured
 
 

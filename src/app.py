@@ -2411,7 +2411,7 @@ class App(tk.Tk):
         orthogonal=stock.get('geometry_family')=='orthogonal_profile'
         tapered=stock.get('geometry_family')=='tapered_section'
         if tapered:
-            measured=rebuild_tapered_stock(stock,lambda:self.mcp.document,invoke)
+            measured=rebuild_tapered_stock(stock,lambda:self.mcp.document,invoke,source_type=source_type)
         elif orthogonal:
             measured=rebuild_orthogonal_stock(stock,lambda:self.mcp.document,invoke,source_type=source_type)
         elif capsule:

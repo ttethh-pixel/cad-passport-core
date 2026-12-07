@@ -23,6 +23,25 @@ class DwgAxialSectionTests(unittest.TestCase):
         source['outlines'][-1]['diameter']=17
         self.assertIsNone(dwg_axial_stock(source))
 
+    def test_reads_mirrored_tapered_walls_and_rejects_inconsistent_circle(self):
+        profile = [(0, 30), (9, 30), (9, 25), (36, 18), (36, 12), (0, 8)]
+        outlines = []
+        for sign in (-1, 1):
+            points = [[100 + z, 50 + sign * radius] for z, radius in profile]
+            for start, end in zip(points, points[1:] + points[:1]):
+                outlines.append({'object_id': str(len(outlines)), 'start': start, 'end': end})
+        for radius in (30, 25, 18, 12, 8):
+            outlines.append({'object_id': str(len(outlines)), 'center': [40, 50], 'diameter': 2 * radius})
+        source = {'solid_vectors_only': True, 'coordinate_space': 'tflex_unscaled_model', 'outlines': outlines}
+        stock = dwg_axial_stock(source)
+        self.assertEqual(stock['geometry_family'], 'tapered_section')
+        self.assertEqual(stock['bands_mm'], [(0, 9, 8, 9, 30, 30), (9, 36, 9, 12, 25, 18)])
+        outlines.append({'object_id': 'unexpected', 'center': [40, 50], 'diameter': 18})
+        self.assertIsNone(dwg_axial_stock(source))
+        outlines.pop()
+        outlines[-1]['diameter'] = 15
+        self.assertIsNone(dwg_axial_stock(source))
+
     def test_normalizes_both_rectangular_views_and_holes(self):
         def outline(points):
             return [{'start':start,'end':end} for start,end in zip(points,points[1:]+points[:1])]

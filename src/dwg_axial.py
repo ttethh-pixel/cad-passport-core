@@ -5,7 +5,7 @@ import re
 from uuid import uuid4
 
 from recovery import cad_reports_missing_geometry
-from step_axial import TOLERANCE, section_points
+from step_axial import TOLERANCE, section_points, tapered_section_walls
 
 
 def _near(a,b):
@@ -17,7 +17,7 @@ def _point(value):
             all(type(coordinate) in (int,float) and math.isfinite(coordinate) for coordinate in value))
 
 
-def closed_line_loops(lines):
+def closed_line_loops(lines, *, allow_diagonal=False):
     points = []
     neighbors = []
     edges = set()
@@ -33,8 +33,8 @@ def closed_line_loops(lines):
         return len(points)-1
 
     for start,end in lines:
-        if (not _point(start) or not _point(end) or
-                not (_near(start[0],end[0]) ^ _near(start[1],end[1]))):
+        if (not _point(start) or not _point(end) or math.dist(start,end)<=TOLERANCE or
+                (not allow_diagonal and not (_near(start[0],end[0]) ^ _near(start[1],end[1])))):
             return []
         a,b = vertex(start),vertex(end)
         key = (min(a,b),max(a,b))
@@ -109,19 +109,30 @@ def _read_section(loops,axis):
     levels=_unique_levels(point[1] for point in section)
     if not 2<=len(levels)<=9:
         return None
-    slabs=[]
-    for a,b in zip(levels,levels[1:]):
-        z=(a+b)/2
-        radii=sorted(first[0] for first,last in _edges(section)
-                     if min(first[1],last[1])<z<max(first[1],last[1]))
-        if len(radii)!=2 or radii[0]<=TOLERANCE or radii[1]-radii[0]<=TOLERANCE:
+    bands=[]
+    for low,high in zip(levels,levels[1:]):
+        middle=(low+high)/2
+        walls=[]
+        for (r0,z0),(r1,z1) in _edges(section):
+            if min(z0,z1)<middle<max(z0,z1):
+                walls.append(tuple(r0+(r1-r0)*(z-z0)/(z1-z0) for z in (low,high)))
+        if len(walls)!=2:
             return None
-        if slabs and min(slabs[-1][3],radii[1])<=max(slabs[-1][2],radii[0])+TOLERANCE:
+        inner,outer=sorted(walls,key=sum)
+        if min(inner)<=TOLERANCE or min(b-a for a,b in zip(inner,outer))<=TOLERANCE:
             return None
-        slabs.append((a,b,*radii))
-    if not _same_edges(section,section_points(slabs)):
+        if bands and min(bands[-1][5],outer[0])<=max(bands[-1][3],inner[0])+TOLERANCE:
+            return None
+        bands.append((low,high,*inner,*outer))
+    tapered=any(not _near(b[2],b[3]) or not _near(b[4],b[5]) for b in bands)
+    if tapered:
+        inner,outer=tapered_section_walls({'bands_mm':bands})
+        profile=outer+inner[::-1]
+    else:
+        profile=section_points([(lo,hi,i0,r0) for lo,hi,i0,_,r0,_ in bands])
+    if not _same_edges(section,profile):
         return None
-    return center,base,slabs
+    return center,base,bands,tapered
 
 
 def check_dwg_dimensions(dimensions, possible):
@@ -155,7 +166,7 @@ def _axial_vectors(outlines,areas):
                 or not 4<=len(raw)<=72 or any(not isinstance(line,list) or len(line)!=4 for line in raw)):
             return None
         boundary=[(line[:2],line[2:]) for line in raw]
-        loop=closed_line_loops(boundary)
+        loop=closed_line_loops(boundary,allow_diagonal=True)
         if len(loop)!=1:
             return None
         hatches.append((item,boundary,loop[0]))
@@ -383,7 +394,7 @@ def dwg_axial_stock(source):
     material,circles,centers,hatches,duplicates=vectors
     if not 2<=len(circles)<=18:
         return None
-    loops=closed_line_loops([line for _,line in material])
+    loops=closed_line_loops([line for _,line in material],allow_diagonal=True)
     if len(loops)!=2:
         return None
     covered=[]
@@ -409,31 +420,44 @@ def dwg_axial_stock(source):
         result=_read_section(loops,axis)
         if not result:
             continue
-        center,base,slabs=result
-        radii={radius for slab in slabs for radius in slab[2:]}
+        center,base,bands,tapered=result
+        if tapered:
+            inner,outer=tapered_section_walls({'bands_mm':bands})
+            radii={radius for radius,_ in inner+outer}
+        else:
+            radii={radius for band in bands for radius in band[2:]}
         end_radius=max(circle_radii)
-        outside=end_center[axis]+end_radius<base-TOLERANCE or end_center[axis]-end_radius>base+slabs[-1][1]+TOLERANCE
+        outside=end_center[axis]+end_radius<base-TOLERANCE or end_center[axis]-end_radius>base+bands[-1][1]+TOLERANCE
         if (not outside or not _near(end_center[1-axis],center) or not _near(end_radius*end_factor,max(radii)*section_factor)
                 or not _near(min(circle_radii)*end_factor,min(radii)*section_factor)
                 or any(not any(_near(read*end_factor,radius*section_factor) for radius in radii) for read in circle_radii)):
             continue
-        axes=_checked_axes(centers,axis,base,center,slabs[-1][1],end_center,end_radius)
+        axes=_checked_axes(centers,axis,base,center,bands[-1][1],end_center,end_radius)
         if axes is not None:
-            matches.append((axis,center,base,slabs,axes))
+            matches.append((axis,center,base,bands,tapered,axes,radii))
     if len(matches)!=1:
         if scale_evidence:
             raise ValueError('После применения подтверждённых масштабов торцевой вид и разрез DWG расходятся.')
         return None
-    axis,center,base,slabs,axes=matches[0]
-    slabs=[tuple(value*section_factor for value in slab) for slab in slabs]
-    radii={radius for slab in slabs for radius in slab[2:]}
-    levels={level for slab in slabs for level in slab[:2]}
+    axis,center,base,bands,tapered,axes,radii=matches[0]
+    bands=[tuple(value*section_factor for value in band) for band in bands]
+    if tapered and any(min(i0,i1,r0-i0,r1-i1)<=.2 for _,_,i0,i1,r0,r1 in bands):
+        return None
+    radii={radius*section_factor for radius in radii}
+    levels={level for band in bands for level in band[:2]}
     check_dwg_dimensions(dimensions,
                          radii|{2*radius for radius in radii}|{abs(a-b) for a in levels for b in levels})
-    radius=max(slab[3] for slab in slabs)
-    height=slabs[-1][1]
-    volume=sum(math.pi*(outer**2-inner**2)*(high-low) for low,high,inner,outer in slabs)
-    return {'geometry_family':'axial_section','center_xy_mm':[0,0],'slabs_mm':slabs,
+    radius=max(radii)
+    height=bands[-1][1]
+    if tapered:
+        volume=sum(math.pi*(hi-lo)/3*(r0*r0+r0*r1+r1*r1-i0*i0-i0*i1-i1*i1)
+                   for lo,hi,i0,i1,r0,r1 in bands)
+        geometry={'geometry_family':'tapered_section','bands_mm':bands}
+    else:
+        slabs=[(lo,hi,i0,r0) for lo,hi,i0,_,r0,_ in bands]
+        volume=sum(math.pi*(outer**2-inner**2)*(high-low) for low,high,inner,outer in slabs)
+        geometry={'geometry_family':'axial_section','slabs_mm':slabs}
+    return {**geometry,'center_xy_mm':[0,0],
             'min_mm':[-radius,-radius,0],'max_mm':[radius,radius,height],
             'size_mm':[2*radius,2*radius,height],'volume_mm3':volume,
             'source_section_axis':'XY'[axis],'source_section_origin_mm':[base,center],

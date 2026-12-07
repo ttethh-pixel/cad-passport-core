@@ -366,10 +366,13 @@ namespace TflexCodexBridge {
     }
 
     static void DrawDwgAxialFixture(Document document,Page page,string variant) {
-      bool vertical=variant=="axial_vertical";
+      bool vertical=variant=="axial_vertical"||variant=="axial_tapered_vertical";
+      bool tapered=variant=="axial_tapered"||variant=="axial_tapered_vertical";
       bool scaled=variant=="axial_scaled"||variant=="axial_scaled_conflict"||variant=="axial_scaled_diameter";
       bool detailed=variant=="axial_detailed"||variant=="axial_hatch_mismatch";
-      var points=vertical?
+      var points=tapered?
+        new[]{new[]{0.0,30.0},new[]{9.0,30.0},new[]{9.0,25.0},new[]{36.0,18.0},
+          new[]{36.0,12.0},new[]{0.0,8.0}}:vertical?
         new[]{new[]{0.0,27.5},new[]{11.0,27.5},new[]{11.0,17.5},new[]{44.0,17.5},
           new[]{44.0,10.0},new[]{36.0,10.0},new[]{36.0,7.0},new[]{0.0,7.0}}:
         new[]{new[]{0.0,32.0},new[]{9.0,32.0},new[]{9.0,19.0},new[]{36.0,19.0},
@@ -403,7 +406,7 @@ namespace TflexCodexBridge {
         new SegmentOutline(document,a,b){Page=page,Style=OutlineStyle.Dashed,PatternName="DASHDOT"}.CreateObject();
       }
       var axis=new FreeNode(document,vertical?73:65,vertical?65:73){Page=page};
-      var radii=vertical?new[]{27.5,17.5,10.0,7.0}:new[]{variant=="axial_mismatch"?33:32,19.0,12.5,8.5};
+      var radii=tapered?new[]{30.0,25.0,18.0,12.0,8.0}:vertical?new[]{27.5,17.5,10.0,7.0}:new[]{variant=="axial_mismatch"?33:32,19.0,12.5,8.5};
       foreach(double radius in radii)
         new CircleOutline(document,axis,radius*(scaled?2:1)){Page=page,Style=OutlineStyle.Thick}.CreateObject();
     }
@@ -492,7 +495,8 @@ namespace TflexCodexBridge {
       bool rotated=profile=="axial_nested_rotated";
       bool blocks=profile=="axial_nested_block"||rotated;
       bool scaled=profile=="axial_scaled"||profile=="axial_scaled_conflict"||profile=="axial_scaled_diameter";
-      bool axial=blocks||scaled||new[]{"axial_section","axial_mismatch","axial_vertical","axial_detailed","axial_hatch_mismatch"}.Contains(profile);
+      bool axial=blocks||scaled||new[]{"axial_section","axial_mismatch","axial_vertical","axial_detailed","axial_hatch_mismatch",
+        "axial_tapered","axial_tapered_vertical"}.Contains(profile);
       var bracket=new[]{"bracket_angle","bracket_notch","bracket_crossing"}.Contains(profile)?DwgBracketPoints(profile):null;
       bool scaledPlate=profile=="plate_scaled"||profile=="plate_scaled_vertical"||profile=="plate_scaled_conflict";
       bool dimensionFixture=profile=="dimension_match"||profile=="dimension_override";
