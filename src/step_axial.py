@@ -459,6 +459,8 @@ _AXIAL_DIMENSIONS = {
     'диаметр расточки':'recess_diameter',
     'глубину расточки':'recess_depth',
     'высоту втулки':'height',
+    'общую высоту':'height',
+    'общую высоту втулки':'height',
     'толщину фланца':'flange_thickness',
     'диаметр наружного конического торца':'taper_outer_diameter',
     'диаметр конической расточки':'taper_inner_diameter',
@@ -590,14 +592,17 @@ def resize_axial_stock(request, document, invoke):
     rows = state.get('operations') or []
     if state.get('document')!=pinned:
         raise RuntimeError('Исходный документ изменился перед правкой.')
-    tapered=[row for row in rows if row.get('top_level') is True and row.get('taper_parameters')]
+    roots=[row for row in rows if row.get('top_level') is True]
+    if len(roots)!=1:
+        return None
+    tapered=[row for row in roots if row.get('taper_parameters')]
     cone_roles={'taper_outer_diameter','taper_inner_diameter'}
     if tapered and role in (cone_roles|{'height'}):
         top,parameter_key,profile_key,reader,parameters=tapered,'taper_parameters','bands_mm',read_tapered_stock,tapered_edit_parameters
     elif role in cone_roles:
         return None
     else:
-        top=[row for row in rows if row.get('top_level') is True and row.get('axial_parameters')]
+        top=[row for row in roots if row.get('axial_parameters')]
         parameter_key,profile_key,reader,parameters='axial_parameters','slabs_mm',read_axial_stock,axial_edit_parameters
     expected_type='BooleanOperation' if role=='flange_thickness' else 'Rotation'
     if len(top)!=1 or top[0].get('type')!=expected_type:

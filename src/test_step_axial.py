@@ -1,7 +1,8 @@
 import math
 import unittest
 
-from step_axial import circular_bore_request, independent_mounting_holes, mounting_ring
+from step_axial import (axial_dimension_request, circular_bore_request, independent_mounting_holes,
+                        mounting_ring, resize_axial_stock)
 
 
 class MountingRingTests(unittest.TestCase):
@@ -40,3 +41,21 @@ class MountingRingTests(unittest.TestCase):
             'Измени число крепёжных отверстий на фланце с четырех на шесть'),(4,6))
         self.assertEqual(circular_bore_request('Измени количество отверстий в массиве до 8'),(None,8))
         self.assertIsNone(circular_bore_request('Построй шесть отверстий на фланце'))
+
+class AxialHeightRequestTests(unittest.TestCase):
+    def test_accepts_common_height_wording(self):
+        self.assertEqual(axial_dimension_request('Измени общую высоту до 39 мм'), ('height', 39))
+        self.assertEqual(axial_dimension_request('Увеличь общую высоту втулки до 39,5 мм.'), ('height', 39.5))
+        self.assertIsNone(axial_dimension_request('Измени высоту этого ребра до 39 мм'))
+
+    def test_height_shortcut_defers_when_there_is_no_unique_native_rotation(self):
+        document = {'document_id': 'active', 'revision': 3}
+        rotation = {'top_level': True, 'type': 'Rotation', 'taper_parameters': {'TaperZ1': 0}}
+        block = {'top_level': True, 'type': 'Block'}
+        for operations in ([block], [rotation, block]):
+            with self.subTest(operations=operations):
+                def invoke(tool, args):
+                    self.assertEqual((tool, args), ('tflex_get_context', {}))
+                    return {'document': document, 'operations': operations}
+
+                self.assertIsNone(resize_axial_stock(('height', 39), lambda: document, invoke))
