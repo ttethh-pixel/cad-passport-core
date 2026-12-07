@@ -1032,6 +1032,11 @@ async function run(args,{verifiedSectionChamfer=false}={}){
     throw Error('BRIDGE_UPDATE_REQUIRED: diameter angle in degrees requires drawing annotations version 17 or newer');
   if(args.id==='add_end_radial_dimension'&&(!connection||connection.drawingAnnotationsVersion<20))
     throw Error('BRIDGE_UPDATE_REQUIRED: radial angle, radius symbol and decimal comma require drawing annotations version 20 or newer');
+  if(args.id==='add_section_angular_dimension'&&values.section_angular.use_construction_rays){
+    if(process.env.TFLEX_RESEARCH_MODE!=='1')throw Error('RESEARCH_MODE_REQUIRED: construction rays require an isolated test');
+    if(connection?.drawingAnnotationsVersion<57)throw Error('BRIDGE_UPDATE_REQUIRED: construction rays require drawing annotations version 57');
+    if(values.section_angular.position!=='BetweenHeadAndHead')throw Error('ANGLE_CONSTRUCTION_RAY_POSITION_REQUIRED: use BetweenHeadAndHead and select the intended endpoints');
+  }
   if(args.id==='add_section_angular_dimension'&&connection?.drawingAnnotationsVersion<9)
     throw Error('BRIDGE_UPDATE_REQUIRED: angular dimensions are unsupported');
   if(args.id==='add_section_angular_dimension'&&values.section_angular.text_anchor_projection_mm!==undefined&&!(connection?.drawingAnnotationsVersion>=24))

@@ -852,6 +852,7 @@ const angularDimension=operation('add_section_angular_dimension','Добавит
   {section_angular:{type:'object',description:'Два контура разреза, направления и ожидаемый угол для экспериментального ассоциативного размера.',additionalProperties:false,required:['first','second','position','expected_deg'],properties:{
     first:operations.find(o=>o.id==='create_flange_drawing').inputSchema.properties.section_between.properties.first,
     second:operations.find(o=>o.id==='create_flange_drawing').inputSchema.properties.section_between.properties.second,
+    use_construction_rays:{type:'boolean',description:'Только изолированный исследовательский сеанс. Связать угол с направленными лучами через указанные концы контуров. Порядок лучей задаёт сектор, position должен быть BetweenHeadAndHead.'},
     position:{type:'string',enum:['BetweenHeadAndHead','BetweenHeadAndTail','BetweenTailAndHead','BetweenTailAndTail'],description:'Направления измерения выбирают сектор между прямыми. Проверьте дугу и число в PDF.'},
     expected_deg:{type:'number',exclusiveMinimum:0,exclusiveMaximum:360,description:'Независимо рассчитанное ожидаемое значение угла в градусах.'},
     offset_mm:{type:'number',description:'Смещение размерной дуги относительно начала первой выносной линии, мм. Знак и выбранный сектор проверяйте по расположению дуги на PDF.'},
