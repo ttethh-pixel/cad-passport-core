@@ -2129,13 +2129,36 @@ class App(tk.Tk):
 
     def finish_step_reconstruction(self,task,source,journal,metrics,publish,invoke,*,digest=None):
         action=step_action(task.prompt)
+        connection=(self.mcp.connection or {}).get('structuredContent') or {}
+        can_defer=connection.get('drawing_annotations_version',0)>=59
+        stock=retained=None
         try:
             stock=read_exchange_stock(lambda:self.mcp.document,invoke)
             journal.record('step_reconstruction_parameters',source_document=source,source_sha256=digest,**stock)
         finally:
             if digest is not None:
-                self.close_step_analysis(journal.path/'source-step-analysis.grb')
-        self.finish_exchange_stock(stock,'STEP',action,metrics,publish,invoke,source_hash=digest)
+                path=journal.path/'source-step-analysis.grb'
+                if stock is not None and can_defer:
+                    retained=self.save_step_analysis(path)
+                else:
+                    self.close_step_analysis(path)
+
+        def retire(*,verify=True):
+            nonlocal retained
+            if retained is None:
+                return
+            analysis,retained=retained,None
+            self.close_step_analysis_document(analysis,verify=verify)
+
+        try:
+            self.finish_exchange_stock(stock,'STEP',action,metrics,publish,invoke,source_hash=digest,
+                                       retire_source=retire if retained else None)
+        finally:
+            if retained is not None:
+                try:
+                    retire(verify=False)
+                except RuntimeError as error:
+                    publish('warning',text=f'Не удалось закрыть сохранённую рабочую копию STEP. {error}')
 
     def run_dwg_task(self,task,path,journal,metrics,publish,answers,*,document=None):
         tool='tflex_inspect_bound_vector_document' if document else 'tflex_inspect_dwg_source'
@@ -2370,8 +2393,10 @@ class App(tk.Tk):
         return (type(first) in (int,float) and type(second) in (int,float)
                 and abs(first-second)<=0.001)
 
-    def finish_exchange_stock(self,stock,source_type,action,metrics,publish,invoke,*,source_hash=None):
+    def finish_exchange_stock(self,stock,source_type,action,metrics,publish,invoke,*,source_hash=None,retire_source=None):
         if self.cancelled.is_set():
+            if retire_source:
+                retire_source(verify=False)
             publish('task_completed',metrics=metrics,interrupted=True)
             return
         self.create_construction_document(publish)
@@ -2425,25 +2450,47 @@ class App(tk.Tk):
                 if summary is None:
                     raise RuntimeError('Деталь построена. Мост пока не подтвердил компоновку связанного чертежа.')
                 publish('message_completed',item_id='step-sheet',text=summary)
+        if retire_source:
+            retire_source()
         publish('task_completed',metrics=metrics,interrupted=self.cancelled.is_set(),
                 save_candidate=self.collect_save_candidate(drawing=action=='drawing'))
 
+    def step_analysis_command(self,operation,arguments):
+        current=self.mcp.document
+        if current is None or current['document_id']!=self.task_document_id:
+            raise RuntimeError('Не удалось подтвердить закреплённый документ STEP.')
+        return checked(self.mcp.call('tools/call',{'name':'tflex_run','arguments':{
+            'id':operation,'args':arguments,'operation_id':str(uuid.uuid4()),
+            'document_id':current['document_id'],'expected_revision':current['revision'],
+        }}))
+
+    def save_step_analysis(self,path):
+        if path.exists():
+            raise RuntimeError('Рабочая копия STEP уже сохранена под этим именем.')
+        result=self.step_analysis_command('save_document',{'path':str(path)})
+        document=(result.get('context') or {}).get('document')
+        if not document or document!=self.mcp.document:
+            raise RuntimeError('Не удалось подтвердить сохранение рабочей копии STEP.')
+        return {key:document[key] for key in ('document_id','revision')}
+
     def close_step_analysis(self,path):
-        transport=self.mcp
-        document=transport.document
-        if (document is None or document['document_id']!=self.task_document_id or path.exists()):
-            raise RuntimeError('Не удалось подтвердить рабочую копию STEP перед закрытием.')
-        def run(operation,arguments):
-            current=transport.document
-            return checked(transport.call('tools/call',{'name':'tflex_run','arguments':{
-                'id':operation,'args':arguments,'operation_id':str(uuid.uuid4()),
-                'document_id':current['document_id'],'expected_revision':current['revision'],
-            }}))
-        run('save_document',{'path':str(path)})
-        closed=run('close_step_analysis',{})
-        if (closed.get('closed_document') or {}).get('document_id')!=document['document_id']:
+        self.close_step_analysis_document(self.save_step_analysis(path),verify=False)
+
+    def close_step_analysis_document(self,analysis,*,verify):
+        current=self.mcp.document
+        same=current and current['document_id']==analysis['document_id']
+        args={} if same else {'source_document':analysis}
+        if same and current['revision']!=analysis['revision']:
+            raise RuntimeError('Рабочая копия STEP изменилась перед закрытием.')
+        closed=self.step_analysis_command('close_step_analysis',args)
+        if (closed.get('closed_document') or {}).get('document_id')!=analysis['document_id']:
             raise RuntimeError('Мост не подтвердил закрытие рабочей копии STEP.')
-        self.task_document_id=None
+        if same:
+            self.task_document_id=None
+        elif ((closed.get('context') or {}).get('document') or {}).get('document_id')!=current['document_id']:
+            raise RuntimeError('Мост не подтвердил закрепление результата после закрытия копии STEP.')
+        elif verify and (closed.get('measurement') or {}).get('valid') is not True:
+            raise RuntimeError('Рабочая копия STEP закрыта. Повторный обмер построенной детали требует проверки.')
 
     def check_open_model_geometry(self,document,publish):
         data=checked(self.mcp.call('tools/call',{'name':'tflex_measure','arguments':{}}))

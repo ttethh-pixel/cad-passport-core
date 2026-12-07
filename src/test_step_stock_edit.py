@@ -1,6 +1,6 @@
 import math
 import unittest
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 from pathlib import Path
 
@@ -9,6 +9,40 @@ from step_stock_edit import (drill_imported_stock, parse_imported_stock_hole, re
 
 
 class StepStockEditTests(unittest.TestCase):
+    def test_saved_step_copy_is_retired_once_after_geometry_and_sheet(self):
+        from app import App
+
+        source={'document_id':'source','revision':7}
+        for failure in (False,True):
+            with self.subTest(failure=failure):
+                app=Mock()
+                app.mcp.connection={'structuredContent':{'drawing_annotations_version':59}}
+                app.mcp.document=source
+                app.save_step_analysis.return_value=source
+                journal=Mock(path=Path('journal'))
+                order=[]
+                app.save_step_analysis.side_effect=lambda _path:(order.append('save source') or source)
+                app.close_step_analysis_document.side_effect=lambda *_args,**_options:order.append('close source')
+
+                def build(*_args,retire_source,**_options):
+                    order.append('build and verify result')
+                    app.mcp.document={'document_id':'result','revision':10}
+                    if failure:
+                        raise RuntimeError('native failure')
+                    retire_source()
+
+                app.finish_exchange_stock.side_effect=build
+                with patch('app.read_exchange_stock',return_value={'geometry_family':'capsule_profile'}):
+                    args=(app,Mock(prompt='Сделай чертёж из STEP'),source,journal,{},Mock(),Mock())
+                    if failure:
+                        with self.assertRaisesRegex(RuntimeError,'native failure'):
+                            App.finish_step_reconstruction(*args,digest='hash')
+                    else:
+                        App.finish_step_reconstruction(*args,digest='hash')
+                self.assertEqual(order,['save source','build and verify result','close source'])
+                app.close_step_analysis_document.assert_called_once_with(source,verify=not failure)
+                self.assertEqual(app.mcp.document['document_id'],'result')
+
     def test_source_bores_use_analytic_planes_despite_inflated_import_bounds(self):
         outer = [50,30,10]
         faces = []

@@ -170,7 +170,7 @@ namespace TflexCodexBridge {
         if(S(a,"secret")!=Secret||S(a,"instance_id")!=Instance)throw new InvalidOperationException("INSTANCE_MISMATCH");
         if(owner!=null&&owner!=S(a,"session_id"))throw new InvalidOperationException("SESSION_BUSY");
         owner=S(a,"session_id");if(String.IsNullOrEmpty(owner))throw new ArgumentException("session_id required");
-        return D("status","succeeded","instance_id",Instance,"session_id",owner,"pid",Process.GetCurrentProcess().Id,"documents",ListDocs(),"versions",VersionInfo(),"selection_context",true,"document_save_copy",true,"selected_face_bore",true,"drawing_end_diameter_candidate",true,"drawing_view_position",true,"drawing_annotations_version",58,"test_resize_through_bore_candidate",true,"test_resize_plate_bore_candidate",true,"test_resize_pocket_depth_candidate",true,"tower_slot_candidate",true,"test_move_plate_bore_candidate",true,"plate_cut_refresh_candidate",true,"plate_bore_datums_candidate",true,"test_edit_linear_bore_array_candidate",true,"drill_side_blind_bore_candidate",true,"parametric_plate_candidate",true,"parametric_block",true,"parametric_block_recovery",true,"stock_bore_datums",true,"named_axial_profile",true,"named_taper_profile",true,"named_orthogonal_profile",true,"resize_orthogonal_profile",true,"resize_axial_section",true,"resize_capsule_stock",true,"circular_pattern",true,"resize_circular_bore_array",true,"flange_cutter_datums",true,"step_exchange_candidate",true,"sheet_metal_candidate",true,"sheet_development",true,"drawing_area_geometry_candidate",true,"flange_dimension_layout_diagnostic",true,"technical_annotations_inspection_candidate",true,"roughness_absolute_candidate",true,"subsequent_drawing_sheet_candidate",true);
+        return D("status","succeeded","instance_id",Instance,"session_id",owner,"pid",Process.GetCurrentProcess().Id,"documents",ListDocs(),"versions",VersionInfo(),"selection_context",true,"document_save_copy",true,"selected_face_bore",true,"drawing_end_diameter_candidate",true,"drawing_view_position",true,"drawing_annotations_version",59,"test_resize_through_bore_candidate",true,"test_resize_plate_bore_candidate",true,"test_resize_pocket_depth_candidate",true,"tower_slot_candidate",true,"test_move_plate_bore_candidate",true,"plate_cut_refresh_candidate",true,"plate_bore_datums_candidate",true,"test_edit_linear_bore_array_candidate",true,"drill_side_blind_bore_candidate",true,"parametric_plate_candidate",true,"parametric_block",true,"parametric_block_recovery",true,"stock_bore_datums",true,"named_axial_profile",true,"named_taper_profile",true,"named_orthogonal_profile",true,"resize_orthogonal_profile",true,"resize_axial_section",true,"resize_capsule_stock",true,"circular_pattern",true,"resize_circular_bore_array",true,"flange_cutter_datums",true,"step_exchange_candidate",true,"sheet_metal_candidate",true,"sheet_development",true,"drawing_area_geometry_candidate",true,"flange_dimension_layout_diagnostic",true,"technical_annotations_inspection_candidate",true,"roughness_absolute_candidate",true,"subsequent_drawing_sheet_candidate",true);
       }
       Auth(a);
       if(rollbackTransaction!=null)throw new InvalidOperationException("NATIVE_TRANSACTION_REENTRANT_CALL");
@@ -1140,6 +1140,7 @@ namespace TflexCodexBridge {
       var scoped=D("target",D("before",null),"tool",D("before",null));
       row["measurements"]=scoped;
       Record(row);bool started=false,committed=false,regenerateEntered=false,regenerateReturned=false;
+      bool closeEntered=false,closeConfirmed=false;
       bool requires2DEvidence=true,endChangesUnconfirmed=false,saveCopyEntered=false,saveCopyVerified=false,stepExchangeEntered=false,stepExchangeReturned=false;
       RollbackProof.Snapshot rollbackBefore=null;RollbackProof.Ownership transaction=null;var rollbackBindings=new List<RollbackBinding>();
       BooleanOperation testBore=null;
@@ -1510,24 +1511,44 @@ namespace TflexCodexBridge {
         }
         else if(operation=="open_document"){d=OpenWithOwnership(S(args,"path"),args.ContainsKey("keep_file_links")&&Equals(args["keep_file_links"],true));pinned=d;committed=true;}
         else if(operation=="close_test_document"||operation=="close_step_analysis") {
+          var analysis=operation=="close_step_analysis"?Obj(args,"source_document"):null;
+          var closing=d;
+          if(analysis!=null) {
+            closing=TFlex.Application.Documents.Cast<Document>().SingleOrDefault(document=>
+              !document.IsDisposed&&documents.ContainsKey(document)&&documents[document]==S(analysis,"document_id"));
+            if(closing==null||Object.ReferenceEquals(closing,d)||revisions[closing]!=N(analysis,"revision",-1))
+              throw new InvalidOperationException("STEP_ANALYSIS_DOCUMENT_CHANGED");
+          }
           if(operation=="close_step_analysis"){
-            var ops=Document3D.GetOperations(d).Where(item=>item!=null).ToArray();
-            if(ops.Length!=1||!(ops[0] is ImportedOperation)||Document3D.GetProfiles(d).Any()||
-               Document3D.GetProjections(d).Any())
+            var ops=Document3D.GetOperations(closing).Where(item=>item!=null).ToArray();
+            if(ops.Length!=1||!(ops[0] is ImportedOperation)||Document3D.GetProfiles(closing).Any()||
+               Document3D.GetProjections(closing).Any())
               throw new InvalidOperationException("CLOSE_STEP_ANALYSIS_REQUIRES_UNMODIFIED_IMPORT");
           }
-          string creator;if(!ownedDocuments.TryGetValue(d,out creator)||creator!=owner)throw new InvalidOperationException("CLOSE_NOT_OWNED_BY_SESSION");
-          string saved=SavedPath(d);
-          if(saved==null||!File.Exists(saved)||d.Changed)throw new InvalidOperationException("CLOSE_REQUIRES_SAVED_UNCHANGED_DOCUMENT");
+          string creator;if(!ownedDocuments.TryGetValue(closing,out creator)||creator!=owner)throw new InvalidOperationException("CLOSE_NOT_OWNED_BY_SESSION");
+          string saved=SavedPath(closing);
+          if(saved==null||!File.Exists(saved)||closing.Changed)throw new InvalidOperationException("CLOSE_REQUIRES_SAVED_UNCHANGED_DOCUMENT");
           SavedOwnedFile savedEntry;
           if(!savedOwnedFiles.TryGetValue(saved,out savedEntry)||savedEntry.Session!=owner||FileSha256(saved)!=savedEntry.Sha256)throw new InvalidOperationException("CLOSE_OWNED_FILE_NOT_CURRENT");
-          var closed=DocInfo(d);d.Close();
-          if(!d.IsDisposed&&TFlex.Application.Documents.Cast<Document>().Any(x=>Object.ReferenceEquals(x,d)))throw new InvalidOperationException("CLOSE_NOT_CONFIRMED");
-          committed=true;pinned=null;ownedDocuments.Remove(d);
-          row["status"]="succeeded";row["closed_document"]=closed;row["document_after"]=null;
-          row["context"]=D("status","succeeded","instance_id",Instance,"document",null,"operations",new object[0],"profiles",new object[0]);
+          var closed=DocInfo(closing);
+          row["closing_document"]=closed;
+          Record(row);
+          closeEntered=true;
+          closing.Close();
+          if(!closing.IsDisposed&&TFlex.Application.Documents.Cast<Document>().Any(x=>Object.ReferenceEquals(x,closing)))throw new InvalidOperationException("CLOSE_NOT_CONFIRMED");
+          closeConfirmed=true;committed=true;ownedDocuments.Remove(closing);
+          row["status"]="succeeded";row["closed_document"]=closed;
+          if(analysis==null) {
+            pinned=null;
+            row["document_after"]=null;
+            row["context"]=D("status","succeeded","instance_id",Instance,"document",null,"operations",new object[0],"profiles",new object[0]);
+            row["measurement"]=D("scope","model","valid",false,"reason","document_closed","volume_mm3",null,"body_count",null);
+          } else {
+            row["document_after"]=DocInfo(d);
+            row["context"]=Context();
+            row["measurement"]=Measure(d,null);
+          }
           row["result_evidence"]=D("expected_kind","document","actual_kind","document","verified",true,"scope","result","state","closed");
-          row["measurement"]=D("scope","model","valid",false,"reason","document_closed","volume_mm3",null,"body_count",null);
           scoped["result"]=D("after",D("scope","result","result_kind","document","valid",true,"state","closed"));
           row["finished"]=DateTime.UtcNow.ToString("o");Record(row);return row;
         }
@@ -2377,6 +2398,7 @@ namespace TflexCodexBridge {
          if(e.Data.Contains("test_bushing_measurement"))row["test_bushing_failed_measurement"]=e.Data["test_bushing_measurement"];
         if(e.Data.Contains("source_after_internal_regeneration")){row["error_code"]="SOURCE_GEOMETRY_INVALID_AFTER_INTERNAL_REGENERATION";row["source_after_internal_regeneration"]=e.Data["source_after_internal_regeneration"];}
         if(committed&&row.ContainsKey("model_evidence"))row["status"]="verification_failed"; // Preserve already measured model failure if later result inspection throws.
+        if(closeEntered&&!closeConfirmed){row["status"]="outcome_unknown";row["partial_changes_possible"]=true;}
         if(stepExchangeEntered&&!stepExchangeReturned){
           row["status"]="outcome_unknown";row["partial_changes_possible"]=true;
           try{Touch(d);}catch(Exception touch){row["revision_error"]=touch.Message;}

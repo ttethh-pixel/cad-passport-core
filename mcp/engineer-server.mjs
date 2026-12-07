@@ -923,6 +923,8 @@ async function run(args,{verifiedSectionChamfer=false}={}){
     throw Error('SHEET_METAL_REQUIRES_RESEARCH_MODE_AND_UPDATED_BRIDGE');
   if(["create_sheet_neutral_surface","create_sheet_development_profile","create_sheet_flat_body"].includes(args.id)&&!connection?.sheetDevelopment)
     throw Error('BRIDGE_UPDATE_REQUIRED: associative sheet development');
+  if(args.id==='close_step_analysis'&&values.source_document&&!(connection?.drawingAnnotationsVersion>=59))
+    throw Error('BRIDGE_UPDATE_REQUIRED: close saved STEP analysis without changing the selected result');
   if(args.id==='import_step'&&!connection?.stepExchangeCandidate)
     throw Error('BRIDGE_UPDATE_REQUIRED: STEP import');
   if(args.id==='regenerate_document'&&!connection?.parametricBlockRecovery)
