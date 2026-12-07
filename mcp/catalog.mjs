@@ -480,6 +480,8 @@ holeOperation.limitations.push('С center_xy_mm доступны только с
 const axialPolygon=operations.find(o=>o.id==='create_polygon_profile');
 axialPolygon.inputSchema.properties.bind_section_coordinates={type:'boolean',
   description:'В пустой детали связать осевой профиль Front с именованными SectionRadius и SectionZ. Контур строго ортогональный и лежит на положительной стороне оси.'};
+axialPolygon.inputSchema.properties.bind_taper_coordinates={type:'boolean',
+  description:'Связать замкнутое сечение Front с переменными TaperRadius и TaperZ. Вершины задаются как [радиус, Z]; наклонный отрезок даёт конический переход.'};
 axialPolygon.inputSchema.properties.bind_planar_coordinates={type:'boolean',
   description:'В пустой детали связать ортогональный контур на Top с именованными переменными ContourX и ContourY. Передайте [-X,-Y], минимум мировых X и Y равен нулю.'};
 const cylinder=operations.find(o=>o.id==='create_cylinder');
@@ -1118,6 +1120,10 @@ export function validateOperation(id,args={}) {
   if(args.plane&&args.profile_workplane_ref)throw new Error('Choose plane or profile_workplane_ref, not both');
   if(id==='create_torus'&&args.major_diameter_mm<=args.minor_diameter_mm)throw new Error('Torus major diameter must exceed minor diameter');
   if(id==='sweep_profile'&&Number(args.path_ref!==undefined)+Number(args.path_points_mm!==undefined)!==1)throw new Error('Choose exactly one path source');
+  if(id==='create_polygon_profile'&&args.bind_taper_coordinates&&
+      (args.bind_section_coordinates||args.bind_planar_coordinates||args.plane!=='Front'||args.plane_ref||
+       args.points_mm.length<4||args.points_mm.length>36||args.points_mm.some(point=>point[0]<0)))
+    throw Error('TAPER_PROFILE_REQUIRES_FRONT_AND_NONNEGATIVE_RADII');
   if(id==='create_polygon_profile'&&args.bind_planar_coordinates &&
       (args.bind_section_coordinates || (args.plane??'Top')!=='Top' ||
        args.profile_translation_mm || args.plane_ref || args.points_mm.length<6 || args.points_mm.length>32))

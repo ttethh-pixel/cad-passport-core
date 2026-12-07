@@ -518,20 +518,21 @@ namespace TflexCodexBridge {
 
     // The STEP recognizer supplies an axis-aligned half-section on Front.
     AreaProfile BuildNamedAxialProfile(Document document,string name,Workplane plane,
-      List<TFlex.Drawing.Point> points,double[] translation) {
+      List<TFlex.Drawing.Point> points,double[] translation,bool tapered=false) {
       RequireParametricSketch(!Document3D.GetOperations(document).Any()&&!Document3D.GetProfiles(document).Any(),
         "AXIAL_PROFILE_REQUIRES_EMPTY_DOCUMENT");
-      RequireParametricSketch(points.Count>=4&&points.Count<=36&&points.All(point=>point.X>0)&&
-        points.Zip(points.Skip(1).Concat(points.Take(1)),(a,b)=>(a.X==b.X) != (a.Y==b.Y)).All(valid=>valid),
-        "ORTHOGONAL_AXIAL_PROFILE_REQUIRED");
+      RequireParametricSketch(points.Count>=4&&points.Count<=36&&points.All(point=>tapered?point.X>=0:point.X>0)&&
+        points.Zip(points.Skip(1).Concat(points.Take(1)),(a,b)=>tapered?(a.X!=b.X||a.Y!=b.Y):
+          (a.X==b.X)!=(a.Y==b.Y)).All(valid=>valid),"AXIAL_PROFILE_SEGMENTS_INVALID");
+      if(tapered)RequireParametricSketch(SimpleTaperedSection(points),"TAPERED_SECTION_INVALID");
       Func<IEnumerable<double>,string,Dictionary<double,Variable>> bind=(values,prefix)=>
         values.Distinct().OrderBy(value=>value).Select((value,index)=>new {value,name=prefix+(index+1)})
           .ToDictionary(item=>item.value,item=>{
             RequireParametricSketch(document.FindVariable(item.name)==null,"AXIAL_VARIABLE_ALREADY_IN_USE");
             return new Variable(document,item.name,item.value);
           });
-      var radial=bind(points.Select(point=>point.X),"SectionRadius");
-      var axial=bind(points.Select(point=>point.Y),"SectionZ");
+      var radial=bind(points.Select(point=>point.X),tapered?"TaperRadius":"SectionRadius");
+      var axial=bind(points.Select(point=>point.Y),tapered?"TaperZ":"SectionZ");
       RequireParametricSketch(document.ApplyChanges(false).ToString()=="OK","AXIAL_VARIABLE_REGENERATION_FAILED");
       var nodes=points.Select(point=>new FreeNode(document,new Parameter(radial[point.X]),new Parameter(axial[point.Y]))).ToArray();
       var area=new Area(document);
@@ -543,6 +544,20 @@ namespace TflexCodexBridge {
       return profile;
     }
 
+
+    static bool SimpleTaperedSection(List<TFlex.Drawing.Point> points) {
+      Func<TFlex.Drawing.Point,TFlex.Drawing.Point,TFlex.Drawing.Point,double> turn=(a,b,c)=>
+        (b.X-a.X)*(c.Y-a.Y)-(b.Y-a.Y)*(c.X-a.X);
+      for(int i=0;i<points.Count;i++)for(int j=0;j<i-1;j++) {
+        if(i==points.Count-1&&j==0)continue;
+        var a=points[i];var b=points[(i+1)%points.Count];
+        var c=points[j];var e=points[j+1];
+        bool overlappingBounds=Math.Max(Math.Min(a.X,b.X),Math.Min(c.X,e.X))<=Math.Min(Math.Max(a.X,b.X),Math.Max(c.X,e.X))&&
+          Math.Max(Math.Min(a.Y,b.Y),Math.Min(c.Y,e.Y))<=Math.Min(Math.Max(a.Y,b.Y),Math.Max(c.Y,e.Y));
+        if(overlappingBounds&&turn(a,b,c)*turn(a,b,e)<=0&&turn(c,e,a)*turn(c,e,b)<=0)return false;
+      }
+      return points.Any(point=>point.X>0);
+    }
 
     CircularArrayOperation BuildCircularArray(Document document,Dictionary<string,object> args,string name) {
       var source=SolidSourceForFamily4(args) as Cylinder;

@@ -7,7 +7,7 @@ import re
 from uuid import uuid4
 
 from recovery import cad_reports_missing_geometry
-from step_axial import read_axial_stock
+from step_axial import read_axial_stock, read_tapered_stock
 from step_orthogonal import read_orthogonal_step
 
 _NUMBER = r'[+-]?\d+(?:[.,]\d+)?'
@@ -290,6 +290,9 @@ def read_exchange_stock(document, invoke):
         axial = read_axial_stock(faces,measured,reference,invoke)
         if axial is not None:
             return axial
+        tapered=read_tapered_stock(faces,measured,reference,invoke)
+        if tapered is not None:
+            return tapered
         orthogonal=read_orthogonal_step(faces,measured,reference,invoke)
         if orthogonal is not None:
             return orthogonal

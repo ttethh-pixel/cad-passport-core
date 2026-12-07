@@ -173,6 +173,158 @@ def read_axial_stock(faces, measurement, reference, invoke):
     return axial_stock(faces,measurement,sample)
 
 
+def tapered_stock(faces,measurement,sample):
+    if not 4<=len(faces)<=34 or not any(face.get('surface_type')=='ConeSurface' for face in faces):
+        return None
+    planes=[]
+    cylinders=[]
+    cones=[]
+    for face in faces:
+        if face.get('bounds_valid') is not True:
+            return None
+        kind=face.get('surface_type')
+        if kind=='PlaneSurface' and abs((face.get('plane_normal') or [0,0,0])[2])>.999999:
+            planes.append((face['plane_origin_mm'][2],face['min_mm'],face['max_mm']))
+        elif kind=='CylinderSurface' and abs((face.get('cylinder_axis') or [0,0,0])[2])>.999999:
+            origin=face.get('cylinder_axis_origin_mm')
+            radius=(face.get('cylinder_diameter_mm') or 0)/2
+            if not origin or radius<=TOLERANCE:
+                return None
+            cylinders.append((origin[:2],face['min_mm'][2],face['max_mm'][2],radius))
+        elif kind=='ConeSurface' and face.get('cone_end_rings_mm'):
+            origin=face['cone_axial_center_mm']
+            (low,start),(high,end)=face['cone_end_rings_mm']
+            if low>=high or min(start,end)<=TOLERANCE:
+                return None
+            cones.append((origin,low,high,start,end))
+        else:
+            return None
+    if not cones:
+        return None
+    center=cones[0][0]
+    breaks=[]
+    all_levels=[z for z,_,_ in planes]+[z for _,low,high,_,_ in cones for z in (low,high)]
+    for z in sorted(all_levels):
+        if not breaks or abs(breaks[-1]-z)>TOLERANCE:
+            breaks.append(z)
+    if not 2<=len(breaks)<=13 or any(high-low<=2*BOX_MARGIN for low,high in zip(breaks,breaks[1:])):
+        return None
+    spans=[]
+    for origin,low,high,start,end in [*cones,*[(p,a,b,r,r) for p,a,b,r in cylinders]]:
+        left=[z for z in breaks if abs(z-low)<BOX_MARGIN]
+        right=[z for z in breaks if abs(z-high)<BOX_MARGIN]
+        if math.dist(center,origin)>TOLERANCE or len(left)!=1 or len(right)!=1 or left[0]>=right[0]:
+            return None
+        spans.append((left[0],right[0],start,end))
+
+    bands=[]
+    probes=[]
+    for low,high in zip(breaks,breaks[1:]):
+        middle=(low+high)/2
+        walls=sorted((
+            (r0+(r1-r0)*(low-a)/(b-a),r0+(r1-r0)*(high-a)/(b-a))
+            for a,b,r0,r1 in spans if a<middle<b),key=lambda edge:sum(edge))
+        if len(walls) not in (1,2):
+            return None
+        inner,outer=walls if len(walls)==2 else ((0,0),walls[0])
+        if min(b-a for a,b in zip(inner,outer))<=.2:
+            return None
+        bands.append((low,high,*inner,*outer))
+        for fraction in (.22,.53,.81):
+            z=low+(high-low)*fraction
+            inside=inner[0]+(inner[1]-inner[0])*fraction
+            outside=outer[0]+(outer[1]-outer[0])*fraction
+            probes.append(([*center,z],'outside' if inside>0 else 'inside'))
+            for angle in (0,math.tau/3,2*math.tau/3):
+                for radius,state in (((inside+outside)/2,'inside'),(outside+.15,'outside')):
+                    probes.append(([center[0]+radius*math.cos(angle),center[1]+radius*math.sin(angle),z],state))
+    if any((band[2]>0)!=(bands[0][2]>0) for band in bands):
+        return None
+    rings=[(bands[0][0],bands[0][4]),(bands[-1][1],bands[-1][5])]
+    for before,after in zip(bands,bands[1:]):
+        if min(before[5],after[4])-max(before[3],after[2])<=.2:
+            return None
+        for left,right in ((before[3],after[2]),(before[5],after[4])):
+            if abs(left-right)>TOLERANCE:
+                rings.append((before[1],max(left,right)))
+    if len(planes)!=len(rings):
+        return None
+    for level,radius in rings:
+        matching=[i for i,(z,low,high) in enumerate(planes) if abs(z-level)<=TOLERANCE and
+                  all(abs(low[axis]-center[axis]+radius)<=BOX_MARGIN and
+                      abs(high[axis]-center[axis]-radius)<=BOX_MARGIN for axis in (0,1))]
+        if len(matching)!=1:
+            return None
+        planes.pop(matching[0])
+    integral=lambda first,last:first**2+first*last+last**2
+    volume=sum(math.pi*(high-low)/3*(integral(r0,r1)-integral(i0,i1))
+               for low,high,i0,i1,r0,r1 in bands)
+    if not math.isclose(volume,measurement.get('volume_mm3') or 0,rel_tol=1e-6,abs_tol=.001):
+        return None
+    for index in range(0,len(probes),48):
+        batch=probes[index:index+48]
+        if sample([point for point,_ in batch])!=[state for _,state in batch]:
+            return None
+    radius=max(max(band[4:]) for band in bands)
+    return {'geometry_family':'tapered_section','center_xy_mm':center,'bands_mm':bands,'volume_mm3':volume,
+            'min_mm':[center[0]-radius,center[1]-radius,breaks[0]],'max_mm':[center[0]+radius,center[1]+radius,breaks[-1]],
+            'size_mm':[2*radius,2*radius,breaks[-1]-breaks[0]]}
+
+
+def read_tapered_stock(faces,measurement,reference,invoke):
+    def sample(points):
+        result=invoke('tflex_sample_material',{'target_ref':reference,'points_mm':points})
+        return [item['enclosure'] for item in result['samples']]
+    return tapered_stock(faces,measurement,sample)
+
+
+def rebuild_tapered_stock(stock,document,invoke):
+    pinned=document()['document_id']
+
+    def run(operation,args):
+        current=document()
+        if current['document_id']!=pinned:
+            raise RuntimeError('Целевое тело вращения изменилось во время построения.')
+        return invoke('tflex_run',{'id':operation,'args':args,'operation_id':str(uuid4()),
+            'document_id':pinned,'expected_revision':current['revision']})['created_ref']
+
+    def wall(first,last):
+        points=[]
+        for band in stock['bands_mm']:
+            next_points=[(band[first],band[0]),(band[last],band[1])]
+            if points and math.dist(points[-1],next_points[0])<=TOLERANCE:
+                points.extend(next_points[1:])
+            else:
+                points.extend(next_points)
+        simplified=[]
+        for point in points:
+            if len(simplified)>=2:
+                a,b=simplified[-2:]
+                cross=(b[0]-a[0])*(point[1]-a[1])-(b[1]-a[1])*(point[0]-a[0])
+                if abs(cross)<=TOLERANCE*math.dist(a,point):
+                    simplified[-1]=point
+                    continue
+            simplified.append(point)
+        return simplified
+
+    profile_points=wall(4,5)+wall(2,3)[::-1]
+    x,y=stock['center_xy_mm']
+    profile=run('create_polygon_profile',{'name':'Конический профиль STEP','plane':'Front',
+        'points_mm':[list(point) for point in profile_points],'profile_translation_mm':[x,y,0],
+        'bind_taper_coordinates':True})
+    result=run('revolve_profile',{'profile_ref':profile,'name':'Вращение конического профиля STEP','angle_deg':360,
+        'axis_start_mm':[x,y,stock['min_mm'][2]],'axis_end_mm':[x,y,stock['max_mm'][2]]})
+    measured=invoke('tflex_measure',{'target_ref':result})['measurement']
+    faces=invoke('tflex_list_faces',{'target_ref':result,'include_bore_evidence':True})['faces']
+    proof=read_tapered_stock(faces,measured,result,invoke)
+    if (measured.get('valid') is not True or measured.get('body_count')!=1 or not proof or
+            math.dist(stock['center_xy_mm'],proof['center_xy_mm'])>TOLERANCE or
+            len(stock['bands_mm'])!=len(proof['bands_mm']) or any(math.dist(a,b)>TOLERANCE
+            for a,b in zip(stock['bands_mm'],proof['bands_mm']))):
+        raise RuntimeError('Размеры конусов и ступеней тела T-FLEX расходятся с исходным STEP.')
+    return measured
+
+
 def section_points(slabs):
     walls = []
     for index in (3,2):

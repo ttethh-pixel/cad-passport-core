@@ -400,6 +400,7 @@ async function connect(pid){
     connection.parametricBlockRecovery=result.parametric_block_recovery===true;
     connection.stockBoreDatums=result.stock_bore_datums===true;
     connection.namedAxialProfile=result.named_axial_profile===true;
+    connection.namedTaperProfile=result.named_taper_profile===true;
     connection.namedOrthogonalProfile=result.named_orthogonal_profile===true;
     connection.resizeOrthogonalProfile=result.resize_orthogonal_profile===true;
     connection.resizeAxialSection=result.resize_axial_section===true;
@@ -930,6 +931,8 @@ async function run(args,{verifiedSectionChamfer=false}={}){
     throw Error('BRIDGE_UPDATE_REQUIRED: native named block dimensions');
   if(args.id==='create_cylinder'&&values.stock_ref&&!connection?.stockBoreDatums)
     throw Error('BRIDGE_UPDATE_REQUIRED: stock bore datum bindings');
+  if(args.id==='create_polygon_profile'&&values.bind_taper_coordinates&&!connection?.namedTaperProfile)
+    throw new Error('Обновите мост T-FLEX для восстановления конического профиля.');
   if(args.id==='create_polygon_profile'&&values.bind_planar_coordinates&&!connection?.namedOrthogonalProfile)
     throw new Error('Обновите мост T-FLEX для восстановления именованных координат эскиза.');
   if(args.id==='create_polygon_profile'&&values.bind_section_coordinates&&!connection?.namedAxialProfile)

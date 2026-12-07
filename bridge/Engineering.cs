@@ -170,7 +170,7 @@ namespace TflexCodexBridge {
         if(S(a,"secret")!=Secret||S(a,"instance_id")!=Instance)throw new InvalidOperationException("INSTANCE_MISMATCH");
         if(owner!=null&&owner!=S(a,"session_id"))throw new InvalidOperationException("SESSION_BUSY");
         owner=S(a,"session_id");if(String.IsNullOrEmpty(owner))throw new ArgumentException("session_id required");
-        return D("status","succeeded","instance_id",Instance,"session_id",owner,"pid",Process.GetCurrentProcess().Id,"documents",ListDocs(),"versions",VersionInfo(),"selection_context",true,"document_save_copy",true,"selected_face_bore",true,"drawing_end_diameter_candidate",true,"drawing_view_position",true,"drawing_annotations_version",56,"test_resize_through_bore_candidate",true,"test_resize_plate_bore_candidate",true,"test_resize_pocket_depth_candidate",true,"tower_slot_candidate",true,"test_move_plate_bore_candidate",true,"plate_cut_refresh_candidate",true,"plate_bore_datums_candidate",true,"test_edit_linear_bore_array_candidate",true,"drill_side_blind_bore_candidate",true,"parametric_plate_candidate",true,"parametric_block",true,"parametric_block_recovery",true,"stock_bore_datums",true,"named_axial_profile",true,"named_orthogonal_profile",true,"resize_orthogonal_profile",true,"resize_axial_section",true,"resize_capsule_stock",true,"circular_pattern",true,"resize_circular_bore_array",true,"flange_cutter_datums",true,"step_exchange_candidate",true,"sheet_metal_candidate",true,"sheet_development",true,"drawing_area_geometry_candidate",true,"flange_dimension_layout_diagnostic",true,"technical_annotations_inspection_candidate",true,"roughness_absolute_candidate",true,"subsequent_drawing_sheet_candidate",true);
+        return D("status","succeeded","instance_id",Instance,"session_id",owner,"pid",Process.GetCurrentProcess().Id,"documents",ListDocs(),"versions",VersionInfo(),"selection_context",true,"document_save_copy",true,"selected_face_bore",true,"drawing_end_diameter_candidate",true,"drawing_view_position",true,"drawing_annotations_version",56,"test_resize_through_bore_candidate",true,"test_resize_plate_bore_candidate",true,"test_resize_pocket_depth_candidate",true,"tower_slot_candidate",true,"test_move_plate_bore_candidate",true,"plate_cut_refresh_candidate",true,"plate_bore_datums_candidate",true,"test_edit_linear_bore_array_candidate",true,"drill_side_blind_bore_candidate",true,"parametric_plate_candidate",true,"parametric_block",true,"parametric_block_recovery",true,"stock_bore_datums",true,"named_axial_profile",true,"named_taper_profile",true,"named_orthogonal_profile",true,"resize_orthogonal_profile",true,"resize_axial_section",true,"resize_capsule_stock",true,"circular_pattern",true,"resize_circular_bore_array",true,"flange_cutter_datums",true,"step_exchange_candidate",true,"sheet_metal_candidate",true,"sheet_development",true,"drawing_area_geometry_candidate",true,"flange_dimension_layout_diagnostic",true,"technical_annotations_inspection_candidate",true,"roughness_absolute_candidate",true,"subsequent_drawing_sheet_candidate",true);
       }
       Auth(a);
       if(rollbackTransaction!=null)throw new InvalidOperationException("NATIVE_TRANSACTION_REENTRANT_CALL");
@@ -920,8 +920,10 @@ namespace TflexCodexBridge {
           }
         }
         var cone=f.Surface as BaseConeSurface;
-        if(includeBoreEvidence&&cone!=null&&cone.Axis.Direction.Valid&&Math.Abs(cone.Axis.Direction.Z)>0.999999)
+        if(includeBoreEvidence&&cone!=null&&cone.Axis.Direction.Valid&&Math.Abs(cone.Axis.Direction.Z)>0.999999) {
+          ReadAxialConeRings(f,cone,info);
           InspectVerticalCountersink(b,f,cone,info);
+        }
         var planar=f.Surface as BasePlaneSurface;if(planar!=null){var plane=planar.Plane;if(plane.Valid){info["plane_normal"]=DirectionValues(plane.Normal);info["plane_origin_mm"]=new[]{plane.Origin.X*1000,plane.Origin.Y*1000,plane.Origin.Z*1000};
           if(includeChannelEvidence&&fi<=128)ReadPlanarVoidSide(b,info);
         }}
@@ -998,6 +1000,27 @@ namespace TflexCodexBridge {
       info["bore_axis_void_below"]=body.ContainsPoint(sample(low-epsilon,0,0)).Equals(outside);
       info["bore_axis_void_above"]=body.ContainsPoint(sample(high+epsilon,0,0)).Equals(outside);
     }
+    static void ReadAxialConeRings(ModelFace face,BaseConeSurface cone,Dictionary<string,object> info) {
+      var origin=cone.Axis.Origin;
+      if(!origin.Valid)return;
+      var rings=new List<double[]>();
+      foreach(ModelEdge edge in face.Edges) {
+        var curve=edge.Curve as BaseCircleCurve;
+        if(curve==null)continue;
+        var center=curve.Center;
+        if(!center.Valid||Math.Abs(center.X-origin.X)>1e-6||Math.Abs(center.Y-origin.Y)>1e-6)return;
+        var ring=new[]{center.Z*1000,curve.Radius*1000};
+        if(!rings.Any(previous=>PocketDepthSame(previous,ring)))rings.Add(ring);
+      }
+      if(rings.Count!=2)return;
+      var ordered=rings.OrderBy(ring=>ring[0]).ToArray();
+      double change=Math.Abs(ordered[1][1]-ordered[0][1]), span=ordered[1][0]-ordered[0][0];
+      double angle=Math.Abs(cone.SemiAngle)*Math.PI/180;
+      if(span<=.001||change<=.001||!PocketDepthNear(change,span*Math.Tan(angle)))return;
+      info["cone_axial_center_mm"]=new[]{origin.X*1000,origin.Y*1000};
+      info["cone_end_rings_mm"]=ordered;
+    }
+
     static void InspectVerticalCountersink(ModelBody body,ModelFace face,BaseConeSurface cone,Dictionary<string,object> info) {
       // TFlexAPI3D.xml: BaseConeSurface.Axis and SemiAngle (degrees).
       var box=face.FindBoundBox();var bodyBox=body.FindBoundBox();var o=cone.Axis.Origin;
@@ -2412,7 +2435,7 @@ namespace TflexCodexBridge {
             .OrderBy(variable=>variable.Name,StringComparer.Ordinal)
             .Select(variable=>D("name",variable.Name,"value",variable.RealValue,"id",variable.ObjectId.ToString())).ToArray();
         if(operationId=="resize_axial_section"||
-           (operationId=="create_polygon_profile"&&operationArgs!=null&&operationArgs.ContainsKey("bind_section_coordinates"))||
+           (operationId=="create_polygon_profile"&&operationArgs!=null&&(operationArgs.ContainsKey("bind_section_coordinates")||operationArgs.ContainsKey("bind_taper_coordinates")))||
            (operationId=="create_cylinder"&&operationArgs!=null&&operationArgs.ContainsKey("flange_ref")))
           facts["named_axial_section_variables"]=d.GetVariables().Where(variable=>
             variable.Name!=null&&(variable.Name.StartsWith("SectionRadius",StringComparison.OrdinalIgnoreCase)||
@@ -4083,9 +4106,13 @@ if(id=="extrude_curve_surface") {
             "ORTHOGONAL_PROFILE_REQUIRES_TOP_AT_ORIGIN");
           return BuildNamedOrthogonalProfile(d,name,pts);
         }
-        if(Object.Equals(a.ContainsKey("bind_section_coordinates")?a["bind_section_coordinates"]:null,true))
+        bool tapered=Object.Equals(a.ContainsKey("bind_taper_coordinates")?a["bind_taper_coordinates"]:null,true);
+        if(tapered)RequireParametricSketch(S(a,"plane")=="Front"&&!a.ContainsKey("plane_ref")&&
+          !Object.Equals(a.ContainsKey("bind_section_coordinates")?a["bind_section_coordinates"]:null,true),
+          "TAPERED_PROFILE_REQUIRES_FRONT");
+        if(tapered||Object.Equals(a.ContainsKey("bind_section_coordinates")?a["bind_section_coordinates"]:null,true))
           return BuildNamedAxialProfile(d,name,selectedPlane,pts,
-            a.ContainsKey("profile_translation_mm")?Vec(a,"profile_translation_mm"):new double[3]);
+            a.ContainsKey("profile_translation_mm")?Vec(a,"profile_translation_mm"):new double[3],tapered);
         pts.Add(pts[0]);
         var area=new TFlex.Model.Model2D.Area(d);var outline=new TFlex.Model.Model2D.PolylineOutline(d,new TFlex.Model.Model2D.PolylineGeometry(pts));outline.IsService=true;
         var seg=new TFlex.Model.Model2D.OutlineContourSegment(area.AppendContour());seg.Outline=outline;seg.Direction=true;

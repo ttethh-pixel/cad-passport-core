@@ -32,7 +32,7 @@ from codex_session import CodexSession
 from runtime_executables import resolve_codex_executable, resolve_node_executable
 from drawing_input import (ASSUMPTION_GUIDANCE, passport_first_look, permits_assumptions, prepare_axial_review, prepare_drawing_input,
                            requested_saved_passport)
-from step_axial import (axial_dimension_request, circular_bore_request, rebuild_axial_stock,
+from step_axial import (axial_dimension_request, circular_bore_request, rebuild_axial_stock, rebuild_tapered_stock,
                         resize_axial_stock, resize_circular_bores)
 from dwg_axial import (capsule_dimension_request, check_dwg_dimensions, dwg_axial_stock, dwg_capsule_stock,
                        dwg_orthogonal_stock, rebuild_capsule_stock, rebuild_orthogonal_stock, resize_capsule_stock)
@@ -2376,7 +2376,10 @@ class App(tk.Tk):
         axial=stock.get('geometry_family')=='axial_section'
         capsule=stock.get('geometry_family')=='capsule_profile'
         orthogonal=stock.get('geometry_family')=='orthogonal_profile'
-        if orthogonal:
+        tapered=stock.get('geometry_family')=='tapered_section'
+        if tapered:
+            measured=rebuild_tapered_stock(stock,lambda:self.mcp.document,invoke)
+        elif orthogonal:
             measured=rebuild_orthogonal_stock(stock,lambda:self.mcp.document,invoke,source_type=source_type)
         elif capsule:
             measured=rebuild_capsule_stock(stock,lambda:self.mcp.document,invoke)
@@ -2394,6 +2397,9 @@ class App(tk.Tk):
                   'Габариты заготовки сохранены в именованных переменных.' if holes else
                   'Длину, ширину и толщину можно изменить в дереве T-FLEX.')
         name='заготовка'
+        if tapered:
+            name='деталь с коническими переходами'
+            detail='Конические и цилиндрические участки проверены. Радиусы и отметки профиля заданы именованными переменными.'
         if orthogonal:
             detail='Ступени и выемки проверены. Координаты контура заданы именованными переменными.'
         if capsule:
