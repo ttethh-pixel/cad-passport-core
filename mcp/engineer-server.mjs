@@ -955,6 +955,9 @@ async function run(args,{verifiedSectionChamfer=false}={}){
     throw Error('BRIDGE_UPDATE_REQUIRED: native circular pattern');
   if(args.id==='resize_circular_bore_array'&&!connection?.resizeCircularBoreArray)
     throw Error('BRIDGE_UPDATE_REQUIRED: native circular bore edit');
+  if(((args.id==='create_cylinder'&&values.flange_independent)||
+      (args.id==='resize_axial_section'&&values.flange_independent_bores))&&!(connection?.drawingAnnotationsVersion>=62))
+    throw Error('BRIDGE_UPDATE_REQUIRED: independent parametric flange bores');
   if(((args.id==='create_cylinder'&&values.flange_ref)||(args.id==='resize_axial_section'&&values.flange_band))&&
       !connection?.flangeCutterDatums)
     throw Error('BRIDGE_UPDATE_REQUIRED: flange cutter datums');

@@ -627,15 +627,27 @@ namespace TflexCodexBridge {
       RequireParametricSketch(rotation!=null&&S(args,"axis","Z")=="Z"&&args.ContainsKey("center_mm"),
         "FLANGE_CUTTER_REQUIRES_NAMED_ROTATION_AND_Z_AXIS");
       AreaProfile profile;
-      var nodes=NamedAxialNodes(rotation,out profile);
+      bool independent=Object.Equals(args.ContainsKey("flange_independent")?args["flange_independent"]:null,true);
+      if(independent) {
+        var operations=Document3D.GetOperations(document).Where(operation=>operation!=null).ToArray();
+        var result=operations.SingleOrDefault(operation=>operation.TopLevel);
+        Cylinder[] cutters;
+        RequireParametricSketch(result!=null&&StockFromBoreChain(result,operations,out cutters).ObjectId.Equals(rotation.ObjectId),
+          "INDEPENDENT_FLANGE_REQUIRES_SOLE_AXIAL_CHAIN");
+      }
+      var nodes=NamedAxialNodes(rotation,out profile,!independent);
       var stations=FlangeStations(nodes,span);
       var center=Vec(args,"center_mm");
       double height=Positive(args,"height_mm");
+      var halfHeight=document.FindVariable(FlangeCutterHalfHeight);
+      var level=document.FindVariable(FlangeCutterCenterZ);
       RequireParametricSketch(PocketDepthNear(center[2],(span[0]+span[1])/2)&&
-        PocketDepthNear(height,span[1]-span[0]+2)&&document.FindVariable(FlangeCutterHalfHeight)==null&&
-        document.FindVariable(FlangeCutterCenterZ)==null,"FLANGE_CUTTER_DATUM_MISMATCH");
-      var halfHeight=new Variable(document,FlangeCutterHalfHeight,FlangeSpanFormula(stations[0],stations[1]));
-      var level=new Variable(document,FlangeCutterCenterZ,FlangeCenterFormula(stations[0],stations[1]));
+        PocketDepthNear(height,span[1]-span[0]+2)&&((halfHeight==null&&level==null)||
+          independent&&halfHeight!=null&&level!=null&&
+          halfHeight.Expression==FlangeSpanFormula(stations[0],stations[1])&&level.Expression==FlangeCenterFormula(stations[0],stations[1])),
+        "FLANGE_CUTTER_DATUM_MISMATCH");
+      if(halfHeight==null)halfHeight=new Variable(document,FlangeCutterHalfHeight,FlangeSpanFormula(stations[0],stations[1]));
+      if(level==null)level=new Variable(document,FlangeCutterCenterZ,FlangeCenterFormula(stations[0],stations[1]));
       RequireParametricSketch(document.ApplyChanges(false).ToString()=="OK"&&PocketDepthNear(halfHeight.RealValue,height/2)&&
         PocketDepthNear(level.RealValue,center[2]),"FLANGE_CUTTER_VARIABLES_UNCONFIRMED");
       var cutter=new Cylinder(document){Name=name,Diameter=Positive(args,"diameter_mm"),Symmetry=true,
@@ -652,6 +664,8 @@ namespace TflexCodexBridge {
       public Rotation Rotation;
       public Operation Result;
       public CircularBoreEdit Ring;
+      public Cylinder[] IndependentCutters;
+      public StockBore[] IndependentBores;
       public Variable[] FlangeDatums;
       public FreeNode[] Nodes;
       public Variable Parameter;
@@ -709,12 +723,40 @@ namespace TflexCodexBridge {
       }
     }
 
+    static bool HasIndependentFlangeCutterBinding(Cylinder cutter,Variable halfHeight) {
+      return cutter.Symmetry&&cutter.Height.Variable!=null&&
+        cutter.Height.Variable.ObjectId.Equals(halfHeight.ObjectId);
+    }
+
+    static void TryAddIndependentAxialParameters(BooleanOperation cut,Dictionary<string,object> info) {
+      try {
+        var operations=Document3D.GetOperations(cut.Document).Where(operation=>operation!=null).ToArray();
+        Cylinder[] cutters;
+        var rotation=StockFromBoreChain(cut,operations,out cutters) as Rotation;
+        var halfHeight=cut.Document.FindVariable(FlangeCutterHalfHeight);
+        if(rotation!=null&&halfHeight!=null&&cutters.Length>0&&cutters.All(cutter=>
+          HasIndependentFlangeCutterBinding(cutter,halfHeight)))
+          AddNamedAxialParameters(rotation,info,false);
+      } catch(InvalidOperationException) {
+        // Ordinary Boolean trees remain available with their ordinary operation references.
+      }
+    }
+
     AxialSectionChange PrepareAxialSectionChange(Document document,Dictionary<string,object> args,
       Dictionary<string,object> row) {
       var result=Resolve(Obj(args,"target_ref")) as Operation;
       var rotation=result as Rotation;
       CircularBoreEdit ring=null;
       var flange=Obj(args,"flange_band");
+      var independent=Obj(args,"flange_independent_bores");
+      Cylinder[] bores=null;
+      RequireParametricSketch(flange==null||independent==null,"DISTINCT_FLANGE_BORE_MODES_REQUIRED");
+      if(independent!=null) {
+        var operations=Document3D.GetOperations(document).Where(operation=>operation!=null).ToArray();
+        RequireParametricSketch(result!=null&&result.TopLevel&&operations.Count(operation=>operation.TopLevel)==1,
+          "INDEPENDENT_FLANGE_REQUIRES_SOLE_AXIAL_CHAIN");
+        rotation=StockFromBoreChain(result,operations,out bores) as Rotation;
+      }
       if(flange!=null) {
         ring=ReadCircularBore(document,result as BooleanOperation,flange);
         rotation=(Rotation)ring.Cut.FirstOperands[0].Operation;
@@ -723,8 +765,8 @@ namespace TflexCodexBridge {
       AreaProfile profile;
       string name=S(args,"parameter","")??"";
       bool tapered=name.StartsWith("Taper",StringComparison.Ordinal);
-      RequireParametricSketch(!tapered||ring==null,"TAPERED_FLANGE_REQUIRES_SEPARATE_EDIT");
-      var nodes=NamedAxialNodes(rotation,out profile,ring==null,tapered);
+      RequireParametricSketch(!tapered||(ring==null&&independent==null),"TAPERED_FLANGE_REQUIRES_SEPARATE_EDIT");
+      var nodes=NamedAxialNodes(rotation,out profile,ring==null&&independent==null,tapered);
       var variables=NamedAxialVariables(nodes).ToArray();
       var parameter=variables.SingleOrDefault(variable=>variable.Name==name);
       double expected=N(args,"expected_mm"),value=N(args,"value_mm");
@@ -757,6 +799,14 @@ namespace TflexCodexBridge {
         RequireParametricSketch(datums[1].ObjectId.Equals(parameter.ObjectId)&&value>datums[0].RealValue+.001,
           "EDIT_FLANGE_UPPER_STATION_REQUIRED");
       }
+      StockBore[] independentBores=null;
+      if(independent!=null) {
+        var span=FlangeSpan(independent,"span_mm");
+        datums=FlangeStations(nodes,span);
+        RequireParametricSketch(datums[1].ObjectId.Equals(parameter.ObjectId)&&value>datums[0].RealValue+.001,
+          "EDIT_FLANGE_UPPER_STATION_REQUIRED");
+        independentBores=ReadIndependentFlangeCutters(document,bores,datums,independent);
+      }
       var measured=MeasureSelected(document,result,Ref(result,"operation"),"axial_rotation");
       RequireParametricSketch(Object.Equals(measured["valid"],true)&&N(measured,"body_count")==1,"HEALTHY_AXIAL_BODY_REQUIRED");
       var lo=(double[])measured["min_mm"];var hi=(double[])measured["max_mm"];
@@ -764,6 +814,7 @@ namespace TflexCodexBridge {
       RequireParametricSketch(views.All(view=>view.Page!=null&&view.Page.PageType==PageType.Normal&&
         HasOwnProjectionSource(document,view)&&new ProjectionOutlineArray(view).Length>0),"OWN_PROJECTIONS_REQUIRED");
       var plan=new AxialSectionChange{Profile=profile,Rotation=rotation,Result=result,Ring=ring,FlangeDatums=datums,
+        IndependentCutters=bores,IndependentBores=independentBores,
         Nodes=nodes,Parameter=parameter,Value=value,
         Center=new[]{(lo[0]+hi[0])/2,(lo[1]+hi[1])/2},Views=views,
         Placements=views.ToDictionary(view=>view.ObjectId.ToString(),ProjectionLayoutKey),
@@ -786,6 +837,31 @@ namespace TflexCodexBridge {
       return plan;
     }
 
+    static StockBore[] ReadIndependentFlangeCutters(Document document,Cylinder[] cutters,Variable[] datums,
+      Dictionary<string,object> settings) {
+      var entries=((System.Collections.IEnumerable)settings["bores"]).Cast<Dictionary<string,object>>().ToArray();
+      RequireParametricSketch(entries.Length>=1&&entries.Length<=16&&entries.Length==cutters.Length,
+        "INDEPENDENT_FLANGE_CUTTER_COUNT_MISMATCH");
+      var level=document.FindVariable(FlangeCutterCenterZ);
+      var half=document.FindVariable(FlangeCutterHalfHeight);
+      RequireParametricSketch(level!=null&&half!=null&&level.Expression==FlangeCenterFormula(datums[0],datums[1])&&
+        half.Expression==FlangeSpanFormula(datums[0],datums[1]),"FLANGE_CUTTER_DATUM_BINDINGS_MISSING");
+      RequireParametricSketch(cutters.All(cutter=>HasIndependentFlangeCutterBinding(cutter,half)&&
+        cutter.DependsOn(level)),"INDEPENDENT_FLANGE_CUTTER_BINDINGS_MISSING");
+      var bores=entries.Select(entry=>{
+        var center=((System.Collections.IEnumerable)entry["center_mm"]).Cast<object>()
+          .Select(value=>Convert.ToDouble(value,CultureInfo.InvariantCulture)).ToArray();
+        RequireParametricSketch(center.Length==2,"INDEPENDENT_FLANGE_CENTER_REQUIRED");
+        return new StockBore{X=center[0],Y=center[1],Diameter=Positive(entry,"diameter_mm")};
+      }).ToArray();
+      // Consumed cutters do not expose valid body boxes after GRB reopen.
+      // VerifyAxialSection checks actual bore centers and spans on the Boolean result.
+      RequireParametricSketch(cutters.Select(cutter=>cutter.Diameter.Value).OrderBy(value=>value)
+        .Zip(bores.Select(bore=>bore.Diameter).OrderBy(value=>value),PocketDepthNear).All(match=>match),
+        "INDEPENDENT_FLANGE_CUTTER_DIAMETERS_MISMATCH");
+      return bores;
+    }
+
     Dictionary<string,object> VerifyAxialSection(Document document,AxialSectionChange plan) {
       var coordinates=plan.Nodes.Select(node=>new[]{node.X.Variable.RealValue,node.Y.Variable.RealValue}).ToArray();
       double radius=coordinates.Max(point=>point[0]);
@@ -800,6 +876,23 @@ namespace TflexCodexBridge {
         volume-=ring.OldCount*Math.PI*ring.Diameter*ring.Diameter/4*(ring.Span[1]-ring.Span[0]);
         plan.Evidence["bolt_ring"]=D("count",ring.OldCount,"diameter_mm",ring.Diameter,
           "pitch_diameter_mm",2*ring.Radius,"span_mm",ring.Span);
+      }
+      if(plan.IndependentBores!=null) {
+        var span=plan.FlangeDatums.Select(variable=>variable.RealValue).ToArray();
+        var faces=((IEnumerable<object>)Faces(Ref(plan.Result,"operation"),true)["faces"]).Cast<Dictionary<string,object>>().ToArray();
+        foreach(var bore in plan.IndependentBores) {
+          int matches=faces.Count(face=>{
+            var center=face.ContainsKey("cylinder_axis_origin_mm")?face["cylinder_axis_origin_mm"] as double[]:null;
+            var observed=face.ContainsKey("bore_axial_span_mm")?face["bore_axial_span_mm"] as double[]:null;
+            return S(face,"bore_axial_axis")=="Z"&&center!=null&&PocketDepthSame(observed,span)&&
+              Object.Equals(face["bore_axis_void_below"],true)&&Object.Equals(face["bore_axis_void_above"],true)&&
+              PocketDepthNear(center[0],bore.X)&&PocketDepthNear(center[1],bore.Y)&&
+              PocketDepthNear(N(face,"cylinder_diameter_mm"),bore.Diameter);
+          });
+          RequireParametricSketch(matches==1,"INDEPENDENT_FLANGE_HOLE_UNCONFIRMED");
+          volume-=Math.PI*bore.Diameter*bore.Diameter/4*(span[1]-span[0]);
+        }
+        plan.Evidence["independent_bores"]=D("count",plan.IndependentBores.Length,"span_mm",span);
       }
       var actual=MeasureSelected(document,plan.Result,Ref(plan.Result,"operation"),"axial_rotation");
       var actualMin=actual["min_mm"] as double[];var actualMax=actual["max_mm"] as double[];
@@ -819,6 +912,8 @@ namespace TflexCodexBridge {
         plan.Ring.Array.MarkChanged();
         plan.Ring.Cut.MarkChanged();
       }
+      if(plan.IndependentCutters!=null)
+        foreach(var cutter in plan.IndependentCutters)cutter.MarkChanged();
       RequireParametricSketch(document.ApplyChanges(true).ToString()=="OK","AXIAL_EDIT_REGENERATION_FAILED");
       plan.Evidence["after"]=VerifyAxialSection(document,plan);
       if(plan.Views.Length>0) {

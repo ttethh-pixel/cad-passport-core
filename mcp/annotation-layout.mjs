@@ -56,7 +56,8 @@ function sharedDatum(head,line,ownParts){
 function conflicts(first,second){
   return first.flatMap(a=>second.flatMap(b=>{
     const relevant=b.type==='keepout'||(b.type==='centerline'?a.type==='text':critical(a)||critical(b));
-    return relevant&&contacts(a,b)&&!sharedDatum(a,b,first)&&!sharedDatum(b,a,second)?
+    const obstacle=a.curvedLabel&&b.withInkAllowance?b.withInkAllowance:b;
+    return relevant&&contacts(a,obstacle)&&!sharedDatum(a,b,first)&&!sharedDatum(b,a,second)?
       [[a.type,b.type]]:[];
   }));
 }
@@ -147,7 +148,7 @@ function curvedGeometry(kind,args,origin,scale){
   const position=add(center,mul(outward,radius+Math.max(2,args.offset_mm)));
   const heads=[arrow(tip,axis)];
   if(kind==='end_diameter')heads.push(arrow(add(center,mul(axis,-radius)),mul(axis,-1)));
-  return [text(add(position,[0,2.2]),label),...heads,stroke('dimension',tip,position)];
+  return [{...text(add(position,[0,2.2]),label),curvedLabel:true},...heads,stroke('dimension',tip,position)];
 }
 
 function pitchStepGeometry(args,view,origin){
@@ -282,7 +283,10 @@ export function placeDrawingAnnotations(steps,layout,creation){
   const title=layout.title_block_bounds_candidate?.bounds_mm;
   if(title?.length===4){
     const [x,y,r,t]=title;
-    obstacles.push({id:'title-block',parts:[{type:'keepout',points:[[x,y],[r,y],[r,t],[x,t]]}]});
+    // Native diameter and radius labels can extend beyond the estimated ink.
+    const margin=frameInkAllowance;
+    obstacles.push({id:'title-block',parts:[{type:'keepout',points:[[x,y],[r,y],[r,t],[x,t]],
+      withInkAllowance:{points:[[x-margin,y-margin],[r+margin,y-margin],[r+margin,t+margin],[x-margin,t+margin]]}}]});
   }
   for(const [index,{args:{view,pitch_circle:circle}}] of steps.entries()){
     if(!circle?.show_centerline||!origin[view])continue;

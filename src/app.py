@@ -2446,6 +2446,9 @@ class App(tk.Tk):
             if ring:=stock.get('mounting_ring'):
                 name='деталь с фланцем'
                 detail+=f' Крепёжные отверстия восстановлены круговым массивом. Экземпляров — {ring["count"]}.'
+            elif separate:=stock.get('mounting_bores'):
+                name='деталь с фланцем'
+                detail+=f' Восстановлено отдельных крепёжных отверстий — {len(separate["bores"])}.'
         publish('message_completed',item_id='step-result',text=f'Восстановлена {name} {size} мм. {detail}')
         if action=='drawing' and not self.cancelled.is_set():
             self.task_drawing_document_id=document['document_id']

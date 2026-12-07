@@ -1,7 +1,7 @@
 import math
 import unittest
 
-from step_axial import circular_bore_request, mounting_ring
+from step_axial import circular_bore_request, independent_mounting_holes, mounting_ring
 
 
 class MountingRingTests(unittest.TestCase):
@@ -20,6 +20,20 @@ class MountingRingTests(unittest.TestCase):
         holes = [([30,0],3.5,[0,10]),([0,30],3.5,[0,10]),([-30,0],3.5,[0,10]),([0,-30],3.5,[0,10])]
         narrow = [(0,10,9.5,32),(10,24,9.5,21)]
         self.assertIsNone(mounting_ring(holes,[0,0],[0,10,24],narrow))
+
+    def test_independent_holes_keep_centers_and_diameters(self):
+        slabs = [(0, 10, 9.5, 40), (10, 24, 9.5, 21)]
+        levels = [0, 10, 24]
+        holes = [([27, 12], 4, [0, 10]), ([-28, -9], 3.5, [0, 10])]
+        result = independent_mounting_holes(holes, [0, 0], levels, slabs)
+        self.assertEqual(result, {
+            'span_mm': [0, 10],
+            'bores': [{'center_mm': [-28, -9], 'diameter_mm': 7},
+                      {'center_mm': [27, 12], 'diameter_mm': 8}],
+        })
+        for invalid in (([39, 0], 4, [0, 10]), ([28, 12], 4, [0, 10]), ([-28, -9], 3.5, [0, 8])):
+            with self.subTest(invalid=invalid):
+                self.assertIsNone(independent_mounting_holes([holes[0], invalid], [0, 0], levels, slabs))
 
     def test_change_count_keeps_an_explicit_expected_count(self):
         self.assertEqual(circular_bore_request(

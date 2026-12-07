@@ -383,6 +383,13 @@ export const operations = [
           first_center_xyz_mm:{...vector,description:'Мировой центр первого отверстия массива.'},
           span_mm:{type:'array',minItems:2,maxItems:2,items:{type:'number'},description:'Текущие торцы цилиндрических стенок по Z, мм.'},
           diameter_mm:positive('Текущий диаметр крепёжных отверстий, мм.')}},
+      flange_independent_bores:{type:'object',additionalProperties:false,required:['span_mm','bores'],
+        description:'Сквозные независимые отверстия на редактируемом фланцевом участке. Мост 62.',
+        properties:{span_mm:{type:'array',minItems:2,maxItems:2,items:{type:'number'},description:'Текущие торцы отверстий вдоль Z, мм.'},
+          bores:{type:'array',minItems:1,maxItems:16,description:'Подтверждённые центры и диаметры отдельных отверстий.',
+            items:{type:'object',additionalProperties:false,required:['center_mm','diameter_mm'],properties:{
+              center_mm:{type:'array',minItems:2,maxItems:2,items:{type:'number'},description:'Мировой центр отверстия [X,Y], мм.'},
+              diameter_mm:positive('Текущий диаметр отверстия, мм.')}}}}},
       drawing_nominal:{type:'object',additionalProperties:false,required:['expected_mm','value_mm'],
         description:'Проверка существующего ассоциативного номинала. Для радиуса укажите полный диаметр до и после правки.',
         properties:{expected_mm:positive('Текущий номинал на листе.'),value_mm:positive('Новый номинал на листе.')}}},
@@ -495,6 +502,7 @@ axialPolygon.inputSchema.properties.bind_planar_coordinates={type:'boolean',
 const cylinder=operations.find(o=>o.id==='create_cylinder');
 const datumFaceKeys=['datum_x_face_ref','datum_y_face_ref','datum_z_face_ref'];
 cylinder.inputSchema.properties.flange_ref={...operationReference,description:'Свежая ссылка на именованное осевое вращение для зависимого резца.'};
+cylinder.inputSchema.properties.flange_independent={type:'boolean',description:'Мост 62. Связать отдельный сквозной резец с уже проверенными торцами фланца, включая повторное применение на том же участке.'};
 cylinder.inputSchema.properties.flange_span_mm={type:'array',minItems:2,maxItems:2,items:{type:'number'},
   description:'Текущие координаты Z двух именованных отметок фланца, мм. Резец проходит на 1 мм за каждую.'};
 cylinder.inputSchema.properties.stock_ref={...operationReference,description:'Свежая ссылка на исходный блок с именованными размерами или выдавливание с CapsuleThickness для зависимого резца.'};
@@ -1120,7 +1128,7 @@ export function validateOperation(id,args={}) {
       (!args.stock_ref || !args.stock_opening || !args.center_mm ||
        [...datumFaceKeys,'datum_offsets_mm'].some(key=>key in args)))
     throw Error('STOCK_BORE_DATUM_REQUIRES_STOCK_AND_CENTER');
-  if(id==='create_cylinder' && ('flange_ref' in args || 'flange_span_mm' in args) &&
+  if(id==='create_cylinder' && ('flange_ref' in args || 'flange_span_mm' in args || 'flange_independent' in args) &&
       (!args.flange_ref || !args.flange_span_mm || !args.center_mm || (args.axis && args.axis!=='Z') ||
        [...datumFaceKeys,'datum_offsets_mm','stock_ref','stock_opening'].some(key=>key in args)))
     throw Error('FLANGE_CUTTER_REQUIRES_NAMED_ROTATION_AND_Z_AXIS');
