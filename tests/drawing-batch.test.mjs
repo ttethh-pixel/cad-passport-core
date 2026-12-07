@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {compileDrawingAnnotations,prepareDrawingBatch,prepareAxialBushingDrawing,prepareChannelJunction} from '../mcp/drawing-batch.mjs';
+import {compileDrawingAnnotations,prepareDrawingBatch,prepareAxialBushingDrawing,prepareChannelJunction,planSideBoreViews} from '../mcp/drawing-batch.mjs';
 import {validateOperation} from '../mcp/catalog.mjs';
 
 const measure={valid:true,body_count:1,size_mm:[40,30,12],volume_mm3:13800};
@@ -11,6 +11,19 @@ const sheet={views:[
   {name:'section-primary',contours:[edge([-6,-15],[-6,15])]},
   {name:'second-cut',contours:[edge([-20,-6],[-20,6])]},
 ]};
+
+test('side views show blind openings from their respective directions',()=>{
+  const plan=prepareDrawingBatch({...measure,size_mm:[70,56,22]});
+  const face=(axis,center,span,positive)=>({bore_axial_axis:axis,cylinder_axis_origin_mm:center,
+    bore_axial_span_mm:span,cylinder_diameter_mm:6,
+    bore_axis_void_above:positive,bore_axis_void_below:!positive});
+  const alongX=face('X',[0,16,10],[56,70],true);
+  plan.faces=[alongX,face('Y',[26,0,12],[0,9],false),alongX];
+  const sides=planSideBoreViews(plan);
+  assert.deepEqual(sides.map(({axis,side})=>[axis,side]),[['X','positive'],['Y','negative']]);
+  assert.notDeepEqual(sides[0].position_mm,sides[1].position_mm);
+  assert.doesNotThrow(()=>validateOperation('create_flange_drawing',{...plan.creation,side_views:sides}));
+});
 
 test('an unconstrained view scale can shrink to fit the same sheet',()=>{
   const taller={valid:true,body_count:1,size_mm:[100,100,140],min_mm:[-50,-50,0],max_mm:[50,50,140]};

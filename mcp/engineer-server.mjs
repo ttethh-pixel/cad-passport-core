@@ -8,7 +8,7 @@ import {selectEskdProfile} from './eskd-normative-profile.mjs';
 import {checkDrawingRequirements} from './drawing-requirements.mjs';
 import {checkDrawingLayout,suggestDrawingLayout,reconcileDrawingLayout} from './drawing-layout.mjs';
 import {planDrawingViews} from './drawing-view-plan.mjs';
-import {prepareDrawingBatch,prepareAxialBushingDrawing,compileDrawingAnnotations,prepareChannelJunction} from './drawing-batch.mjs';
+import {prepareDrawingBatch,prepareAxialBushingDrawing,compileDrawingAnnotations,prepareChannelJunction,planSideBoreViews} from './drawing-batch.mjs';
 import {checkDimensionBoundsOverlaps} from './dimension-bounds-overlaps.mjs';
 import {placeDrawingAnnotations} from './annotation-layout.mjs';
 import {inspectBoreFamilies,chooseBoreSection,inspectRectangularChannels,chooseChannelSections,inspectSteppedChannels,
@@ -876,6 +876,8 @@ async function run(args,{verifiedSectionChamfer=false}={}){
   if(values.contour_extent?.prefix&&!(connection?.drawingAnnotationsVersion>=37))
     throw Error('BRIDGE_UPDATE_REQUIRED: diameters on visible arcs require version 37');
   const createsDrawing=['create_flange_drawing','create_shaft_drawing'].includes(args.id);
+  if(args.id==='create_flange_drawing'&&values.side_views?.length&&!(connection?.drawingAnnotationsVersion>=61))
+    throw Error('BRIDGE_UPDATE_REQUIRED: side projections for horizontal bores');
   if((args.id==='create_document'&&values.prototype!==undefined)||(args.id==='create_flange_drawing'&&values.end_view!==undefined)){
     if(!connection)throw Error('NOT_CONNECTED');
     if(connection.drawingAnnotationsVersion<28)throw Error('BRIDGE_UPDATE_REQUIRED: explicit part prototype and end view require bridge version 28');
@@ -1208,8 +1210,22 @@ async function prepareNativeDrawingPlan({document_id,expected_revision,sheet_for
       plan.creation.junction_section=layout.junction;
     }
   }
+  if(!axial_bushing&&connection.drawingAnnotationsVersion>=61){
+    const sides=planSideBoreViews(plan);
+    if(sides.length)plan.creation.side_views=sides;
+    for(const [axis,selection,key] of [['X',plan.creation.additional_section,'through_model_point_mm'],
+                                     ['Y',plan.creation,'primary_section_point_mm']]){
+      if(!selection||selection[key])continue;
+      const blind=plan.faces?.find(face=>face.bore_axial_axis===axis&&
+        face.bore_axis_void_above!==face.bore_axis_void_below&&face.bore_axial_span_mm);
+      if(blind)selection[key]=blind.cylinder_axis_origin_mm;
+    }
+  }
   return {plan,document,view_scale};
 }
+
+const plannedSideCount=plan=>plan.creation.side_views?.length??0;
+const plannedViewCount=plan=>(plan.axialBushing?2:plan.creation.junction_section?4:3)+plannedSideCount(plan);
 
 async function planModelDrawing({document_id,expected_revision,sheet_format='A3',view_scale:requestedScale,phase}){
   if(!['views','dimensions'].includes(phase))throw Error('DRAWING_PHASE_UNSUPPORTED');
@@ -1227,7 +1243,7 @@ async function planModelDrawing({document_id,expected_revision,sheet_format='A3'
     const layout=await post({action:'inspect_flange_dimension_layout',include_contours:true});
     if(layout.document_id!==document_id||layout.revision_read_end!==expected_revision)
       throw Error('DRAWING_LAYOUT_REVISION_MISMATCH');
-    if(layout.dimensions.length||layout.leader_bindings.length||layout.views.length!==3||
+    if(layout.dimensions.length||layout.leader_bindings.length||layout.views.length!==plannedViewCount(plan)||
        layout.views.some(view=>view.scale!==view_scale)){
       const counts={views:layout.views.length,dimensions:layout.dimensions.length,leaders:layout.leader_bindings.length};
       throw Error('DRAWING_LAYOUT_NOT_CONFIRMED: '+JSON.stringify({...counts,view_scale,observed_scales:layout.views.map(view=>view.scale)}));
@@ -1240,7 +1256,7 @@ async function planModelDrawing({document_id,expected_revision,sheet_format='A3'
   }
   for(const step of steps)validateOperation(step.id,step.args);
   return {status:'succeeded',applicable:true,document_id,revision:expected_revision,steps,view_scale,omissions,
-    ...(unresolved_contours.length&&{unresolved_contours})};
+    side_view_count:plannedSideCount(plan),...(unresolved_contours.length&&{unresolved_contours})};
 }
 
 let mutationQueue=Promise.resolve();
@@ -1347,7 +1363,7 @@ async function drawingBatch({operation_id,document_id,expected_revision,sheet_fo
              (Math.abs((result.sheet_bounds_mm?.[2]??0)-(result.sheet_bounds_mm?.[0]??0)-sheetWidth)>=0.001||
               Math.abs((result.sheet_bounds_mm?.[3]??0)-(result.sheet_bounds_mm?.[1]??0)-297)>=0.001||
               result.views.some(view=>view.scale!==view_scale)))||
-           result.views.length!==(plan.axialBushing?2:plan.creation.junction_section?4:3)||result.dimensions.length!==dimensionCount||
+           result.views.length!==plannedViewCount(plan)||result.dimensions.length!==dimensionCount||
            result.dimensions.some(d=>d.linked_outline_count<1)||result.leader_bindings.length!==leaderCount||
            result.dimensions.filter(d=>d.linked_outline_count===2).length!==pairs||
            result.dimensions.filter(d=>d.linked_outline_count===3).length!==triples||

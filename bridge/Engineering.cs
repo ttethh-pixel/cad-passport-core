@@ -170,7 +170,7 @@ namespace TflexCodexBridge {
         if(S(a,"secret")!=Secret||S(a,"instance_id")!=Instance)throw new InvalidOperationException("INSTANCE_MISMATCH");
         if(owner!=null&&owner!=S(a,"session_id"))throw new InvalidOperationException("SESSION_BUSY");
         owner=S(a,"session_id");if(String.IsNullOrEmpty(owner))throw new ArgumentException("session_id required");
-        return D("status","succeeded","instance_id",Instance,"session_id",owner,"pid",Process.GetCurrentProcess().Id,"documents",ListDocs(),"versions",VersionInfo(),"selection_context",true,"document_save_copy",true,"selected_face_bore",true,"drawing_end_diameter_candidate",true,"drawing_view_position",true,"drawing_annotations_version",60,"test_resize_through_bore_candidate",true,"test_resize_plate_bore_candidate",true,"test_resize_pocket_depth_candidate",true,"tower_slot_candidate",true,"test_move_plate_bore_candidate",true,"plate_cut_refresh_candidate",true,"plate_bore_datums_candidate",true,"test_edit_linear_bore_array_candidate",true,"drill_side_blind_bore_candidate",true,"parametric_plate_candidate",true,"parametric_block",true,"parametric_block_recovery",true,"stock_bore_datums",true,"named_axial_profile",true,"named_taper_profile",true,"named_orthogonal_profile",true,"resize_orthogonal_profile",true,"resize_axial_section",true,"resize_capsule_stock",true,"circular_pattern",true,"resize_circular_bore_array",true,"flange_cutter_datums",true,"step_exchange_candidate",true,"sheet_metal_candidate",true,"sheet_development",true,"drawing_area_geometry_candidate",true,"flange_dimension_layout_diagnostic",true,"technical_annotations_inspection_candidate",true,"roughness_absolute_candidate",true,"subsequent_drawing_sheet_candidate",true);
+        return D("status","succeeded","instance_id",Instance,"session_id",owner,"pid",Process.GetCurrentProcess().Id,"documents",ListDocs(),"versions",VersionInfo(),"selection_context",true,"document_save_copy",true,"selected_face_bore",true,"drawing_end_diameter_candidate",true,"drawing_view_position",true,"drawing_annotations_version",61,"test_resize_through_bore_candidate",true,"test_resize_plate_bore_candidate",true,"test_resize_pocket_depth_candidate",true,"tower_slot_candidate",true,"test_move_plate_bore_candidate",true,"plate_cut_refresh_candidate",true,"plate_bore_datums_candidate",true,"test_edit_linear_bore_array_candidate",true,"drill_side_blind_bore_candidate",true,"parametric_plate_candidate",true,"parametric_block",true,"parametric_block_recovery",true,"stock_bore_datums",true,"named_axial_profile",true,"named_taper_profile",true,"named_orthogonal_profile",true,"resize_orthogonal_profile",true,"resize_axial_section",true,"resize_capsule_stock",true,"circular_pattern",true,"resize_circular_bore_array",true,"flange_cutter_datums",true,"step_exchange_candidate",true,"sheet_metal_candidate",true,"sheet_development",true,"drawing_area_geometry_candidate",true,"flange_dimension_layout_diagnostic",true,"technical_annotations_inspection_candidate",true,"roughness_absolute_candidate",true,"subsequent_drawing_sheet_candidate",true);
       }
       Auth(a);
       if(rollbackTransaction!=null)throw new InvalidOperationException("NATIVE_TRANSACTION_REENTRANT_CALL");
@@ -3237,6 +3237,32 @@ namespace TflexCodexBridge {
           allViews.Add(BuildDrawingSection(document,page,endView,bodies[0],DrawingPosition(junction,"position_mm",0,0),
             x,y,SectionTraceRadius(width,height,0),scale,0,false,"В","channel-junction",row));
         }
+        if(args.ContainsKey("side_views")) {
+          var views=(args["side_views"] as IEnumerable).Cast<Dictionary<string,object>>().ToArray();
+          if(additional==null||views.Length>4)
+            throw new ArgumentException("SIDE_VIEWS_REQUIRE_TWO_BASE_SECTIONS");
+          var names=new HashSet<string>();
+          foreach(var settings in views) {
+            string axis=S(settings,"axis"), side=S(settings,"side");
+            string name="side-"+(axis??"").ToLowerInvariant()+"-"+side;
+            ProjectionType direction;
+            if(axis=="X"&&side=="positive")direction=ProjectionType.LeftProjection;
+            else if(axis=="X"&&side=="negative")direction=ProjectionType.RightProjection;
+            else if(axis=="Y"&&side=="positive")direction=ProjectionType.FrontProjection;
+            else if(axis=="Y"&&side=="negative")direction=ProjectionType.BackProjection;
+            else throw new ArgumentException("SIDE_VIEW_DIRECTION_INVALID");
+            if(!names.Add(name))throw new ArgumentException("DUPLICATE_SIDE_VIEW");
+            var position=DrawingPosition(settings,"position_mm",0,0);
+            var sideView=new SimpleDrawingProjection(document,page){Name=name,Scale=new Parameter(scale)};
+            sideView.SetViewType(direction);
+            sideView.SetTiePoint(position[0],position[1]);
+            sideView.AxisCreate=true;
+            sideView.AddBody(bodies[0]);
+            if(!sideView.Complete()||document.ApplyChanges(true).ToString()!="OK")
+              throw new InvalidOperationException("SIDE_VIEW_APPLY_FAILED");
+            allViews.Add(sideView);
+          }
+        }
         row["flange_drawing_stage"]="validate_view_placement";
         CheckDrawingViewPlacement(document,page,allViews.ToArray(),row);
         if(args.ContainsKey("show_section_captions")&&Object.Equals(args["show_section_captions"],true)) {
@@ -3869,7 +3895,9 @@ namespace TflexCodexBridge {
     }
     Projection FindDrawingView(Document document,Dictionary<string,object> args,bool sectionByDefault) {
       string selector=S(args,"view");
-      var candidates=FlangeProjections(document).Where(view=>selector==null
+      var views=FlangeProjections(document).Where(view=>selector!=null||
+        !(view.Name??"").StartsWith("side-",StringComparison.Ordinal));
+      var candidates=views.Where(view=>selector==null
         ? (view is ProjectionWithSection)==sectionByDefault
         : view.ObjectId.ToString()==selector||view.Name==selector).ToArray();
       if(candidates.Length!=1)
@@ -3879,8 +3907,14 @@ namespace TflexCodexBridge {
     Projection[] FlangeProjections(Document document) {
       var views=Document3D.GetProjections(document).Cast<Projection>()
         .Where(view=>view.Page!=null&&view.Page.Name==FlangeSheetName).ToArray();
-      if(views.Length<2||views.Length>4||views.Count(view=>!(view is ProjectionWithSection))!=1||
-        (views.Length==4&&views.Count(view=>view is ProjectionWithSection&&view.Name=="channel-junction")!=1))
+      var sections=views.OfType<ProjectionWithSection>().ToArray();
+      var sideNames=new[]{"side-x-positive","side-x-negative","side-y-positive","side-y-negative"};
+      var plain=views.Where(view=>!(view is ProjectionWithSection)).ToArray();
+      var sides=plain.Where(view=>sideNames.Contains(view.Name)).ToArray();
+      if(sections.Length<1||sections.Length>3||plain.Length-sides.Length!=1||
+        sides.Select(view=>view.Name).Distinct().Count()!=sides.Length||
+        (sides.Length>0&&(sections.Length<2||!plain.Any(view=>view.Name=="base-view")))||
+        (sections.Length==3&&sections.Count(view=>view.Name=="channel-junction")!=1))
         throw new InvalidOperationException("EXPECTED_BASE_PROJECTION_AND_DRAWING_SECTIONS");
       return views;
     }

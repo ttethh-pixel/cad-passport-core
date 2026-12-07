@@ -139,6 +139,12 @@ export const operations = [
       caption_gap_mm:{type:'number',minimum:3,maximum:24,description:'Зазор от границы второго разреза до подписи на листе, по умолчанию 4 мм.'},
       position_mm:{type:'array',items:{type:'number'},minItems:2,maxItems:2,description:'Точка привязки второго разреза на листе.'}
     },description:'Дополнительный прямой разрез через центр исходного вида. Требует section_kind=simple; направление должно отличаться от первого.'},
+    side_views:{type:'array',maxItems:4,description:'Виды вдоль X и Y для подтверждённых боковых отверстий. Мост 61, два разреза и проверенное место на листе.',items:{
+      type:'object',additionalProperties:false,required:['axis','side','position_mm'],properties:{
+        axis:{type:'string',enum:['X','Y'],description:'Ось отверстия, вдоль которой смотрит боковой вид.'},
+        side:{type:'string',enum:['positive','negative'],description:'Положительная или отрицательная сторона входа отверстия.'},
+        position_mm:{type:'array',items:{type:'number'},minItems:2,maxItems:2,description:'Положение центра бокового вида на листе.'}
+      }}},
     junction_section:{type:'object',additionalProperties:false,required:['through_model_point_mm','position_mm','min_mm','max_mm'],properties:{
       through_model_point_mm:{...vector,description:'Точка модели для горизонтальной секущей В–В через узел каналов.'},
       min_mm:{...vector,description:'Нижние координаты XYZ открытой области пересечения в модели.'},

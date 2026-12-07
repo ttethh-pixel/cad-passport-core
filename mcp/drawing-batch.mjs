@@ -1189,6 +1189,8 @@ function genericAnnotations(top,primary,second,plan,baseView){
         section_heights_mm:confirmedHeights,...(location&&{step_from_start_mm:fromEnd}),...(thickness&&{floor_thickness_mm:bottom})});
     }else omissions.push('Ступенчатый канал: разрез не подтвердил пол, обе высоты и контур ступени');
   }
+  unresolvedContours=unresolvedContours.filter(item=>!(plan.sideBoreCoverage??[]).some(covered=>
+    item.view===covered.view&&item.outline_ids.every(id=>covered.ids.includes(id))));
   if(unresolvedContours.length){
     const bySection=[['А–А',primary.name],['Б–Б',second.name]].flatMap(([label,name])=>{
       const count=unresolvedContours.filter(item=>item.view===name).length;
@@ -1239,6 +1241,122 @@ export function modelSpaceView(view){
   })};
 }
 
+export function planSideBoreViews(plan){
+  const sides=[];
+  const boreFaces=sideBoreFaces(plan);
+  if(!boreFaces.length||!plan.creation.additional_section)return sides;
+  const [w,d,h]=plan.size,scale=plan.creation.view_scale??1;
+  const a4=plan.creation.sheet_format==='A4',right=a4?205:415;
+  const positions=a4?[[65,228],[65,65],[145,80]]:[[103,225],[103,55],[195,228],[195,73]];
+  const parts=[
+    {id:'base-view',bounds_mm:box(plan.creation.end_position_mm,w*scale,d*scale)},
+    {id:'section-primary',bounds_mm:box(plan.creation.section_position_mm,h*scale,d*scale,19)},
+    {id:'second-cut',bounds_mm:box(plan.creation.additional_section.position_mm,w*scale,h*scale,9)}];
+  if(plan.creation.junction_section)parts.push({id:'channel-junction',
+    bounds_mm:box(plan.creation.junction_section.position_mm,w*scale,h*scale,9)});
+  for(const axis of ['X','Y']){
+    const bores=boreFaces.filter(face=>face.bore_axial_axis===axis);
+    if(!bores.length)continue;
+    const needed=new Set(bores.filter(face=>!(face.bore_axis_void_above&&face.bore_axis_void_below))
+      .map(face=>face.bore_axis_void_above?'positive':'negative'));
+    if(!needed.size)needed.add('positive');
+    for(const side of needed){
+      const id=sideViewName({axis,side});
+      for(const position_mm of positions){
+        const view={id,bounds_mm:box(position_mm,(axis==='X'?d:w)*scale,h*scale)};
+        if(checkDrawingLayout({sheet:[20,5,right,292],clearance_mm:5,
+            reserved:[{id:'title',bounds_mm:[right-185,5,right,60]}],views:[...parts,view]}).has_conflicts)continue;
+        parts.push(view);sides.push({axis,side,position_mm});
+        break;
+      }
+    }
+  }
+  return sides;
+}
+
+const sideViewName=({axis,side})=>'side-'+axis.toLowerCase()+'-'+side;
+function sideBoreFaces(plan){
+  const result=[];
+  for(const face of plan.faces??[]){
+    const axis=['X','Y'].indexOf(face.bore_axial_axis);
+    const center=face.cylinder_axis_origin_mm,span=face.bore_axial_span_mm;
+    if(axis<0||!Array.isArray(span)||span.length!==2||!span.every(Number.isFinite)||span[1]<=span[0]||
+      !Array.isArray(center)||center.length!==3||!center.every(Number.isFinite)||
+      !Number.isFinite(face.cylinder_diameter_mm)||face.cylinder_diameter_mm<=0||
+      !(face.bore_axis_void_above||face.bore_axis_void_below))continue;
+    if(!result.some(other=>other.bore_axial_axis===face.bore_axial_axis&&
+      close(other.cylinder_diameter_mm,face.cylinder_diameter_mm)&&at(other.bore_axial_span_mm,span)&&
+      center.every((value,i)=>i===axis||close(value,other.cylinder_axis_origin_mm[i]))&&
+      other.bore_axis_void_below===face.bore_axis_void_below&&other.bore_axis_void_above===face.bore_axis_void_above))
+      result.push(face);
+  }
+  return result;
+}
+
+function worldToView(view,point,origin){
+  const basis=view.projected_world_axes;
+  if(!Array.isArray(basis)||basis.length!==3||basis.some(p=>!Array.isArray(p)||p.length!==2||
+    p.some(n=>!Number.isFinite(n))))return null;
+  const unit=Math.max(...basis.map(length));
+  if(!(unit>0))return null;
+  return [0,1].map(i=>basis.reduce((sum,b,j)=>sum+b[i]*(point[j]-origin[j])/unit,0));
+}
+
+function sideBoreDimensions(layout,plan){
+  const steps=[],omissions=[],covered=[];
+  if(!plan.min||!plan.max)return {steps,omissions,covered};
+  const origin=plan.min.map((value,i)=>(value+plan.max[i])/2);
+  const creation=plan.creation??{};
+  const views=creation.side_views??[];
+  for(const face of sideBoreFaces(plan)){
+    const axis=face.bore_axial_axis,world=face.cylinder_axis_origin_mm,diameter=face.cylinder_diameter_mm;
+    const mark='Ø'+Number(diameter.toFixed(4))+' по '+axis;
+    const choices=views.filter(view=>view.axis===axis&&
+      (view.side==='positive'?face.bore_axis_void_above:face.bore_axis_void_below));
+    const actual=choices.flatMap(settings=>{
+      const view=layout.views.find(v=>v.name===sideViewName(settings)&&v.contours?.length);
+      if(!view)return [];
+      const center=worldToView(view,world,origin);
+      if(!center)return [];
+      const angle=center[0]<0?135:45;
+      const annotation=circular(describeView(modelSpaceView(view)),center,diameter,angle,14);
+      return annotation?[annotation]:[];
+    })[0];
+    if(actual)steps.push(actual);
+    else omissions.push('Диаметр бокового отверстия '+mark+' требует видимого круглого контура.');
+
+    if(face.bore_axis_void_above&&face.bore_axis_void_below)continue;
+    const section=layout.views.find(view=>view.name===(axis==='X'?'second-cut':'section-primary'));
+    const settings=axis==='X'?creation.additional_section?.through_model_point_mm:creation.primary_section_point_mm;
+    const cutAxis=axis==='X'?1:0;
+    const match=settings&&close(settings[cutAxis],world[cutAxis])&&section?.contours?.length
+      ?sideBoreDepth(section,face,origin):null;
+    if(match){steps.push(match.step);covered.push(match.coverage);}
+    else omissions.push('Глубина бокового отверстия '+mark+' требует разреза через ось канала.');
+  }
+  return {steps,omissions,covered};
+}
+
+function sideBoreDepth(section,face,origin){
+  const coordinate=face.bore_axial_axis==='X'?0:1;
+  const ends=face.bore_axial_span_mm;
+  const floor=face.bore_axis_void_above?ends[0]:ends[1];
+  const radius=face.cylinder_diameter_mm/2;
+  const points=ends.map(value=>[-1,1].map(side=>worldToView(section,
+    face.cylinder_axis_origin_mm.map((n,i)=>i===coordinate?value:i===2?n+side*radius:n),origin)));
+  if(points.flat().some(p=>!p))return null;
+  const view=describeView(modelSpaceView(section));
+  const fromEndpoints=(start,end)=>distinct(view.lines,line=>(at(line.start,start)&&at(line.end,end))||
+                                                           (at(line.end,start)&&at(line.start,end)));
+  const walls=[0,1].map(side=>fromEndpoints(points[0][side],points[1][side]));
+  const floorPoints=points[floor===ends[0]?0:1];
+  const closing=fromEndpoints(floorPoints[0],floorPoints[1]);
+  if(!closing||walls.some(wall=>!wall?.outlineId||wall.axis<0))return null;
+  const support=walls[0];
+  const annotation=segment(view,support.span,-16,support.mid,support.axis);
+  return annotation&&{step:annotation,coverage:{view:view.name,ids:[...walls,closing].map(line=>line.outlineId)}};
+}
+
 export function compileDrawingAnnotations(layout,plan){
   const source=plan.axialBushing
     ?['end_view','section'].map(role=>distinct(layout.views,view=>view.role===role))
@@ -1248,6 +1366,7 @@ export function compileDrawingAnnotations(layout,plan){
   if(views.some(view=>!view?.contours?.length))return null;
   const [top,primary,second]=views.map(describeView);
   const hexagons=hexagonFlats(top);
+  const side=sideBoreDimensions(layout,plan);
   let result;
   if(plan.axialBushing){
     const {outer_diameter_mm:outer,inner_diameter_mm:inner,height_mm:height}=plan.axialBushing;
@@ -1256,12 +1375,10 @@ export function compileDrawingAnnotations(layout,plan){
   }else if(plan.kind==='ribbed_support'){
     result={steps:supportAnnotations(top,primary,second,plan.factor),
       omissions:hexagons.length?[]:['Самостоятельный размер шестигранного гнезда']};
-  }else result=genericAnnotations(top,primary,second,plan,views[0]);
+  }else result=genericAnnotations(top,primary,second,{...plan,sideBoreCoverage:side.covered},views[0]);
   result.steps.push(...hexagons);
-  const sideBoreAxes=[...new Set((plan.faces??[]).filter(face=>['X','Y'].includes(face.bore_axial_axis))
-    .map(face=>face.bore_axial_axis))].sort();
-  if(sideBoreAxes.length)
-    result.omissions.push('Для диаметров и глубин боковых отверстий требуется отдельный вид вдоль '+sideBoreAxes.join(', '));
+  result.steps.push(...side.steps);
+  result.omissions.push(...side.omissions);
   if(plan.useKeywayDimensions){
     const keyways=keywayAnnotations(top,views[0],plan.useKeywayDiameter);
     result.steps.push(...keyways.steps);
