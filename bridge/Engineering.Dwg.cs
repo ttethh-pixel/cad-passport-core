@@ -283,7 +283,9 @@ namespace TflexCodexBridge {
       if(linear!=null) {
         evidence["scale_factor"]=linear.ScaleFactor.Value;
         evidence["scale_factor_type"]=linear.ScaleFactorType.ToString();
-        evidence["alignment"]=linear.AlignType.ToString();
+        // LinearDimensionBase.AlignType is unavailable in the T-FLEX 17.1.20 API.
+        var alignment=typeof(LinearDimension).GetProperty("AlignType");
+        if(alignment!=null)evidence["alignment"]=Convert.ToString(alignment.GetValue(linear,null));
         var first=linear.LinkedStart;
         var last=linear.LinkedEnd;
         var start=first==null?null:first.Node;
