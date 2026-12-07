@@ -927,6 +927,8 @@ async function run(args,{verifiedSectionChamfer=false}={}){
     throw Error('BRIDGE_UPDATE_REQUIRED: STEP import');
   if(args.id==='regenerate_document'&&!connection?.parametricBlockRecovery)
     throw Error('PARAMETRIC_BLOCK_RECOVERY_REQUIRES_UPDATED_BRIDGE');
+  if(args.id==='regenerate_document'&&values.recovery_family==='capsule'&&!(connection?.drawingAnnotationsVersion>=58))
+    throw Error('BRIDGE_UPDATE_REQUIRED: capsule regeneration');
   if(['create_parametric_block','resize_parametric_block'].includes(args.id)&&!connection?.parametricBlock)
     throw Error('BRIDGE_UPDATE_REQUIRED: native named block dimensions');
   if(args.id==='create_cylinder'&&values.stock_ref&&!connection?.stockBoreDatums)

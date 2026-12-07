@@ -42,6 +42,7 @@ from step_stock_edit import (build_stock_bores, cache_step, import_single_body, 
                              reconstruct_rectangular_stock, resize_stock, step_action, step_attachment,
                              stock_dimension_request)
 from step_orthogonal import orthogonal_dimension_request, resize_orthogonal_profile
+from step_capsule import verify_rebuilt_capsule
 from passport_recipe import (PASSPORT_GUIDANCE, build_passport_stepwise, construction_passport_blockers,
                              continue_reviewed_axial_base, run_passport_recipe,
                              save_checked_passport_update, save_confirmed_plate_clarification)
@@ -2383,7 +2384,8 @@ class App(tk.Tk):
         elif orthogonal:
             measured=rebuild_orthogonal_stock(stock,lambda:self.mcp.document,invoke,source_type=source_type)
         elif capsule:
-            measured=rebuild_capsule_stock(stock,lambda:self.mcp.document,invoke)
+            measured=rebuild_capsule_stock(stock,lambda:self.mcp.document,invoke,source_type=source_type,
+                                           verify_profile=verify_rebuilt_capsule if source_type=='STEP' else None)
             if stock['bores']:
                 measured=build_stock_bores(stock,lambda:self.mcp.document,invoke,source_type=source_type,rectangular=False)
         else:

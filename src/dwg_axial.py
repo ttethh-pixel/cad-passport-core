@@ -4,6 +4,7 @@ import math
 import re
 from uuid import uuid4
 
+from recovery import cad_reports_missing_geometry
 from step_axial import TOLERANCE, section_points
 
 
@@ -358,24 +359,57 @@ def _capsule_circles(outlines,axis,start,end,middle,radius):
     return sorted(circles,key=lambda item:(item['center'][axis],item['center'][1-axis]))
 
 
-def rebuild_capsule_stock(stock, document, invoke):
+def rebuild_capsule_stock(stock, document, invoke, *, source_type="DWG", verify_profile=None):
     pinned=document()['document_id']
 
     def run(operation,args):
         current=document()
         if current['document_id']!=pinned:
-            raise RuntimeError('Целевой документ изменился во время построения профиля DWG.')
-        result=invoke('tflex_run',{'id':operation,'args':args,'operation_id':str(uuid4()),
+            raise RuntimeError(f'Целевой документ изменился во время построения профиля {source_type}.')
+        return invoke('tflex_run',{'id':operation,'args':args,'operation_id':str(uuid4()),
                                   'document_id':pinned,'expected_revision':current['revision']})
-        return result['created_ref']
 
     profile=run('create_capsule_profile',{'axis':stock['axis'],'radius_mm':stock['radius_mm'],
-        'straight_length_mm':stock['straight_length_mm'],'name':'Профиль с полукруглыми торцами по DWG'})
-    result=run('extrude',{'profile_ref':profile,'depth_mm':stock['size_mm'][2],'bind_capsule_thickness':True,'name':'Выдавливание профиля DWG'})
-    context=invoke('tflex_get_context',{})
-    operations=context.get('operations') or []
-    measured=invoke('tflex_measure',{'target_ref':result})['measurement']
-    faces=invoke('tflex_list_faces',{'target_ref':result,'include_bore_evidence':True})['faces']
+        'straight_length_mm':stock['straight_length_mm'],'name':f'Профиль с полукруглыми торцами по {source_type}'})['created_ref']
+    extrusion=run('extrude',{'profile_ref':profile,'depth_mm':stock['size_mm'][2],'bind_capsule_thickness':True,
+        'name':f'Выдавливание профиля {source_type}'})['created_ref']
+
+    def current_extrusion():
+        context=invoke('tflex_get_context',{})
+        operations=context.get('operations') or []
+        if (context.get('document')!=document() or document()['document_id']!=pinned or len(operations)!=1
+                or operations[0]['ref']['id']!=extrusion['id'] or operations[0].get('top_level') is not True
+                or operations[0].get('type')!='ThickenExtrusion'):
+            raise RuntimeError(f'T-FLEX не подтвердил родное выдавливание по {source_type}.')
+        return operations[0]['ref']
+
+    for recovered in (False,True):
+        reference=current_extrusion()
+        try:
+            whole=invoke('tflex_measure',{})['measurement']
+            measured=invoke('tflex_measure',{'target_ref':reference})['measurement']
+            if cad_reports_missing_geometry(whole) or cad_reports_missing_geometry(measured):
+                if recovered:
+                    raise RuntimeError(f'Геометрия {source_type} недоступна после полного перестроения.')
+            else:
+                if whole.get('valid') is not True:
+                    raise RuntimeError(f'T-FLEX не подтвердил геометрию {source_type}.')
+                _verify_capsule_extrusion(stock,measured,reference,source_type,invoke)
+                if verify_profile:
+                    verify_profile(stock,measured,invoke)
+                return measured
+        except RuntimeError as error:
+            if recovered or 'Incorrect data' not in str(error):
+                raise
+            whole=invoke('tflex_measure',{})['measurement']
+            measured=invoke('tflex_measure',{'target_ref':reference})['measurement']
+            if not cad_reports_missing_geometry(whole) and not cad_reports_missing_geometry(measured):
+                raise
+        run('regenerate_document',{'mode':'full','target_ref':reference,'recovery_family':'capsule'})
+
+
+def _verify_capsule_extrusion(stock,measured,reference,source_type,invoke):
+    faces=invoke('tflex_list_faces',{'target_ref':reference,'include_bore_evidence':True})['faces']
     cylinders=[face for face in faces if face.get('surface_type')=='CylinderSurface']
     axis='XY'.index(stock['axis'])
     half=stock['straight_length_mm']/2
@@ -387,16 +421,11 @@ def rebuild_capsule_stock(stock, document, invoke):
         if direction and origin and diameter and _near(abs(direction[2]),1) and (
                 _near(diameter,2*stock['radius_mm']) and _near(origin[1-axis],0)):
             centers.append(origin[axis])
-    if (context.get('document')!=document() or len(operations)!=1 or
-            operations[0]['ref']['id']!=result['id'] or operations[0].get('type')!='ThickenExtrusion' or
-            operations[0].get('top_level') is not True or measured.get('bounds_valid') is not True or
-            measured.get('valid') is not True or measured.get('body_count')!=1 or
-            math.dist(measured['size_mm'],stock['size_mm'])>TOLERANCE or
-            not math.isclose(measured.get('volume_mm3') or 0,stock['profile_area_mm2']*stock['size_mm'][2],rel_tol=1e-6) or
-            len(cylinders)!=2 or len(centers)!=2 or math.dist(sorted(centers),[-half,half])>TOLERANCE):
-        raise RuntimeError('Тело DWG не прошло сверку размеров, объёма или цилиндрических торцов.')
-    return measured
-
+    if (measured.get('bounds_valid') is not True or measured.get('valid') is not True
+            or measured.get('body_count')!=1 or math.dist(measured['size_mm'],stock['size_mm'])>TOLERANCE
+            or not math.isclose(measured.get('volume_mm3') or 0,stock['profile_area_mm2']*stock['size_mm'][2],rel_tol=1e-6)
+            or len(cylinders)!=2 or len(centers)!=2 or math.dist(sorted(centers),[-half,half])>TOLERANCE):
+        raise RuntimeError(f'Тело {source_type} не прошло сверку размеров, объёма или цилиндрических торцов.')
 
 
 _CAPSULE_EDIT_LABELS={
