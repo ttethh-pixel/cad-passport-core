@@ -39,7 +39,8 @@ class ApiProfileTests(unittest.TestCase):
         with patch.object(agent,'read_provider_response',return_value=({'content':'Готово'},None)) as wire:
             agent.request_schema_completion(history,schema,'Проверка черновика',threading.Event())
         body=json.loads(wire.call_args.args[0].data)
-        self.assertEqual(body['max_tokens'],2048)
+        self.assertEqual(body['max_tokens'],4096)
+        self.assertEqual(body['tool_choice']['function']['name'],'drawing_passport_draft')
         self.assertEqual(body['chat_template_kwargs'],{'enable_thinking':False})
 
     def test_exhausted_passport_retries_route_to_structured_draft_recovery(self):

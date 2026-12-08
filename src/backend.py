@@ -744,10 +744,13 @@ class ApiAgent:
         if self.small_local_context:
             names = [tool['function']['name'] for tool in tools]
             passport_draft = names==['drawing_passport_draft']
-            passport_write = passport_draft or 'tflex_save_drawing_passport' in names
-            body.update(temperature=0, max_tokens=2048 if response_schema or passport_write else 640 if tools else 256)
+            passport_write = 'tflex_save_drawing_passport' in names
+            max_tokens = 4096 if passport_draft else 2048 if response_schema or passport_write else 640 if tools else 256
+            body.update(temperature=0,max_tokens=max_tokens)
             if response_schema is None and (passport_draft or len(names)==1 and names[0].startswith('tflex_op_')):
                 body['chat_template_kwargs'] = {'enable_thinking':False}
+            if passport_draft:
+                body['tool_choice'] = {'type':'function','function':{'name':names[0]}}
         if response_schema is not None:
             body.update(stream=False, temperature=0, response_format={
                 'type': 'json_schema', 'json_schema': response_schema})
@@ -774,7 +777,7 @@ class ApiAgent:
                 if not self.small_local_context or answer_retried or retry>=2 or cancelled.is_set():
                     raise
                 answer_retried = True
-                body['max_tokens'] = min(3072,body['max_tokens']*2)
+                body['max_tokens'] = min(6144 if body.get('tool_choice') else 3072,body['max_tokens']*2)
                 request = urllib.request.Request(completion_endpoint(self.settings),json.dumps(body).encode(),headers)
                 self.emit(event('provider_retry',item_id=item_id,delay_s=0,reason='output_limit'))
             except ProviderContextLimit:
