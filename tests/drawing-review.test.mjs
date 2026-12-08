@@ -78,3 +78,26 @@ test('sparse whole-sheet OCR retries with tiles and keeps the better evidence',a
   });
   assert.equal(fallback,sheet);
 });
+
+test('detailed passport preserves conflicting OCR readings and remaps annotation links',async()=>{
+  const modes=[];
+  const row=(id,text,box)=>({id,text,box,fragment_id:'tile'});
+  const recognize=async (_path,mode,engine)=>{
+    modes.push([mode,engine]);
+    const candidates=engine==='windows'?[row('d1','42',[1,2,10,6])]:
+      [row('d1','42',[2,2,10,6]),row('d2','47',[1,2,10,6]),row('d3','42',[31,2,10,6])];
+    return {engine,candidates,fragments:[{id:'tile',box:[0,0,40,15]}],
+      annotations:candidates.map(value=>({text:value.text,candidate_ids:[value.id]}))};
+  };
+  const result=await analyzePassportDrawing('sheet.jpg',recognize,{detailed:true});
+  assert.deepEqual(modes,[['tiles','windows'],['tiles','tesseract']]);
+  assert.deepEqual(result.candidates.map(({id,text,fragment_id})=>[id,text,fragment_id]),
+    [['d1','42','windows:tile'],['d2','47','tesseract:tile'],['d3','42','tesseract:tile']]);
+  assert.deepEqual(result.annotations.map(item=>item.candidate_ids),[['d1'],['d2'],['d3']]);
+  const single=await analyzePassportDrawing('sheet.jpg',async (path,mode,engine)=>{
+    if(engine==='tesseract')throw Object.assign(new Error('OCR timeout'),{code:'ocr_timeout'});
+    return recognize(path,mode,engine);
+  },{detailed:true});
+  assert.equal(single.engine,'windows');
+  assert.equal(single.candidates.length,1);
+});

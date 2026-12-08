@@ -135,6 +135,8 @@ def prepare_drawing_input(mcp, prompt, images, directory, cancelled, *, text_onl
         args = {
             'image_path': str(image.resolve()), 'include_fragments': not text_only and review!='Быстро' and len(fragments) < 3,
         }
+        if text_only and review!='Быстро':
+            args['detailed'] = True
         operation_id = f'prepare-drawing-{index}'
         label = stage_label(name)
         technical = {'tool':name,'arguments':args}

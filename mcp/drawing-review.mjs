@@ -152,7 +152,51 @@ export async function analyzeDrawing(imagePath, mode = 'tiles', engine = 'auto',
     fragments, candidates, annotations:[...annotations.values()], coordinate_format: '[x,y,width,height] in source pixels'};
 }
 
-export async function analyzePassportDrawing(imagePath, recognize=analyzeDrawing) {
+function combinePassportRecognition(primary, secondary) {
+  const candidates = [];
+  const annotations = new Map();
+  for (const result of [primary, secondary]) {
+    const ids = new Map();
+    const fragments = new Map(result.fragments.map(fragment=>[fragment.id,result.engine+':'+fragment.id]));
+    for (const candidate of result.candidates) {
+      const [x,y,w,h] = candidate.box;
+      let match = candidates.find(existing=>{
+        if (existing.text.trim()!==candidate.text.trim()) return false;
+        const [a,b,c,d] = existing.box;
+        const overlap = Math.max(0,Math.min(x+w,a+c)-Math.max(x,a))*
+          Math.max(0,Math.min(y+h,b+d)-Math.max(y,b));
+        return overlap>=0.55*Math.min(w*h,c*d);
+      });
+      if (!match) {
+        match = {...candidate,id:'d'+(candidates.length+1),ocr_engine:result.engine,
+          fragment_id:fragments.get(candidate.fragment_id)??candidate.fragment_id};
+        candidates.push(match);
+      }
+      ids.set(candidate.id,match.id);
+    }
+    for (const row of result.annotations) {
+      const candidateIds = row.candidate_ids.map(id=>ids.get(id)).filter(Boolean);
+      if (candidateIds.length) annotations.set(JSON.stringify([row.text,candidateIds]),{...row,candidate_ids:candidateIds});
+    }
+  }
+  const fragments = [primary,secondary].flatMap(result=>result.fragments.map(fragment=>({
+    ...fragment,id:result.engine+':'+fragment.id,
+  })));
+  return {...primary,engine:'windows+tesseract',fragments,candidates,annotations:[...annotations.values()]};
+}
+
+export async function analyzePassportDrawing(imagePath, recognize=analyzeDrawing, {detailed=false}={}) {
+  if (detailed) {
+    const started = performance.now();
+    const recognized = await Promise.allSettled(['windows','tesseract'].map(engine=>recognize(imagePath,'tiles',engine)));
+    for (const result of recognized) {
+      if (result.status==='rejected'&&!['ocr_unavailable','ocr_timeout'].includes(result.reason.code)) throw result.reason;
+    }
+    const usable = recognized.filter(result=>result.status==='fulfilled').map(result=>result.value);
+    if (!usable.length) throw recognized[0].reason;
+    const result=usable.length===2?combinePassportRecognition(...usable):usable[0];
+    return {...result,elapsed_ms:Math.round(performance.now()-started)};
+  }
   const first=await recognize(imagePath,'sheet');
   const distinctValues=result=>new Set(result.candidates.map(({text})=>text.trim())).size;
   if(distinctValues(first)>2)return first;

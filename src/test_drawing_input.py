@@ -42,6 +42,7 @@ class DrawingInputTest(unittest.TestCase):
             self.assertIn('"ocr_annotations":[{"text":"Thickness 20"', text)
             self.assertIn('подтверждение критичных размеров', text)
             self.assertEqual([a['include_fragments'] for a in mcp.arguments], [True, False])
+            self.assertEqual([a.get('detailed') for a in mcp.arguments], [None, True])
 
     def test_large_sheet_prepares_two_source_pixel_regions_without_touching_original(self):
         with TemporaryDirectory() as folder:

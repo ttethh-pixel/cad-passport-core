@@ -139,9 +139,9 @@ function planReview(sheet,audit,regions) {
 
 export class DrawingPassports {
   constructor(root) { this.root=root; }
-  async prepare(imagePath, includeFragments = true) {
+  async prepare(imagePath, includeFragments = true, detailed = false) {
     let engine, candidates=[], annotations=[], warning;
-    try { ({engine,candidates,annotations}=await analyzePassportDrawing(imagePath)); }
+    try { ({engine,candidates,annotations}=await analyzePassportDrawing(imagePath,undefined,{detailed})); }
     catch (error) {
       if (!['ocr_unavailable','ocr_timeout'].includes(error.code)) throw error;
       warning='OCR недоступен. Проверьте надписи по изображению или запросите размеры у пользователя.';
