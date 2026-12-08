@@ -43,6 +43,12 @@ class DrawingInputTest(unittest.TestCase):
             self.assertIn('подтверждение критичных размеров', text)
             self.assertEqual([a['include_fragments'] for a in mcp.arguments], [True, False])
             self.assertEqual([a.get('detailed') for a in mcp.arguments], [None, True])
+            reviewed, images = prepare_drawing_input(mcp, 'Разбери чертёж', [original], directory, Event(),
+                                                     text_only=True, review='Подробно')
+            self.assertEqual(images, [])
+            self.assertNotIn('локальными фрагментами', reviewed)
+            self.assertIn('Сначала сохрани черновую редакцию', reviewed)
+            self.assertTrue(mcp.arguments[-1]['detailed'])
 
     def test_large_sheet_prepares_two_source_pixel_regions_without_touching_original(self):
         with TemporaryDirectory() as folder:

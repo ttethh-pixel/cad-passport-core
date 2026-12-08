@@ -68,15 +68,19 @@ class GuiTests(unittest.TestCase):
     def test_theme_switch_is_beside_the_title(self):
         button=self.ui.theme_button
         self.assertEqual(button.pack_info()['side'],'left')
-        self.assertGreaterEqual(button.winfo_x(),self.ui.header_title.winfo_x()+self.ui.header_title.winfo_width())
-        self.assertLess(button.winfo_x(),self.ui.settings_button.winfo_x())
+        self.assertGreaterEqual(button.winfo_rootx(),
+                                self.ui.header_title.winfo_rootx()+self.ui.header_title.winfo_width())
+        self.assertLess(button.winfo_rootx(),self.ui.settings_button.winfo_rootx())
         self.assertEqual(button.cget('text'),'☀')
         button.invoke()
         self.assertEqual(button.cget('text'),'☾')
         self.assertEqual(self.ui.settings['theme'],'light')
         self.ui.open_settings()
         self.ui.update()
-        self.assertFalse(button.winfo_ismapped())
+        self.assertTrue(button.winfo_ismapped())
+        self.assertEqual(self.ui.header_title.cget('text'),'Подключение')
+        button.invoke()
+        self.assertEqual(self.ui.settings['theme'],'dark')
         self.ui.close_settings()
         self.ui.update()
         self.assertTrue(button.winfo_ismapped())
@@ -92,23 +96,24 @@ class GuiTests(unittest.TestCase):
         self.assertEqual(self.ui.entry.get('1.0', 'end').strip(), 'Куб с отверстием')
         self.ui.clear_images(); self.assertEqual(self.ui.images, [])
         self.assertFalse(self.ui.preview.winfo_manager())
-        controls=self.ui.review_check.master.pack_slaves()
-        self.assertEqual([control.cget('text') for control in (controls[0],controls[-1])],
-                         ['+','↑'])
-        self.assertIs(controls[1],self.ui.review_check)
+        controls=self.ui.review_check.master
+        attach,=controls.grid_slaves(row=0,column=0)
+        review,=controls.grid_slaves(row=0,column=1)
+        self.assertEqual([attach.cget('text'),self.ui.send_button.cget('text')],['+ Вложение','↑'])
+        self.assertIs(review,self.ui.review_check)
+        self.assertLess(review.winfo_rootx(),self.ui.send_button.winfo_rootx())
         self.assertEqual(self.ui.review_check.get(),'Авто')
         self.assertFalse(self.ui.quick_settings.winfo_manager())
         self.ui.settings_button.invoke();self.ui.update()
         self.assertTrue(self.ui.approval_selector.winfo_ismapped())
         self.assertEqual(self.ui.approval_selector.get(),'Разрешить все')
-        header=self.ui.body.winfo_children()[0]
-        self.assertIn('ИИ-ассистент',[w.cget('text') for w in header.winfo_children()])
+        self.assertEqual(self.ui.header_title.cget('text'),'ИИ-ассистент')
 
     def test_quick_settings_and_pinned_plan_at_minimum_width(self):
         self.ui.geometry('355x420')
         self.ui.update()
         self.assertTrue(self.ui.header_icon.winfo_ismapped())
-        self.assertLess(self.ui.header_icon.winfo_x(),self.ui.header_title.winfo_x())
+        self.assertLess(self.ui.header_icon.winfo_rootx(),self.ui.header_title.winfo_rootx())
         self.ui.settings_button.invoke()
         self.ui.update()
         self.assertTrue(self.ui.connection_button.winfo_ismapped())
@@ -378,19 +383,20 @@ class GuiTests(unittest.TestCase):
                 thumbnails=panel.winfo_children()
                 self.assertGreaterEqual(row['usercard'].winfo_width(),275)
                 self.assertEqual(len(thumbnails),len(paths))
-                for thumb in thumbnails:
-                    self.assertGreater(thumb.caption.winfo_x(),thumb.thumbnail.winfo_x())
+                for attachment in thumbnails:
+                    preview=attachment.preview
+                    self.assertGreater(preview.caption.winfo_x(),preview.thumbnail.winfo_x())
                 if len(thumbnails)>1:
                     self.assertGreater(thumbnails[1].winfo_y(),thumbnails[0].winfo_y())
                 self.ui.geometry('355x820')
                 self.ui.update()
                 self.assertLessEqual(row['usercard'].winfo_width(),self.ui.chat.canvas.winfo_width())
-                self.assertGreater(thumbnails[-1].caption.winfo_width(),100)
+                self.assertGreater(thumbnails[-1].preview.caption.winfo_width(),100)
                 self.ui.geometry('560x820')
                 self.ui.update()
-                self.assertTrue(all(tile.thumbnail.photo for tile in thumbnails))
-                self.assertIn('PNG · 150 × 80',thumbnails[0].caption.cget('text'))
-                tile=thumbnails[-1]
+                self.assertTrue(all(tile.preview.thumbnail.photo for tile in thumbnails))
+                self.assertIn('PNG · 150 × 80',thumbnails[0].preview.caption.cget('text'))
+                tile=thumbnails[-1].preview
                 self.assertEqual(len(tile.controls),1)
                 eye=tile.controls[0]
                 with patch.object(tile,'winfo_pointerxy',return_value=(-100,-100)), \
@@ -473,7 +479,9 @@ class GuiTests(unittest.TestCase):
 
     def test_local_qwen_api_preset_uses_text_only_and_keeps_protected_manual_values(self):
         self.ui.mode.set('API')
-        self.ui.settings.update(url='https://provider.example/v1',model='vision',api_key='manual-secret')
+        self.ui.settings.update(api_profile=module.API_CUSTOM,
+                                url='https://provider.example/v1',model='vision',api_key='manual-secret')
+        profile_label = module.API_PROFILES[module.DEFAULT_API_PROFILE][0]
         self.ui.open_settings()
         self.ui.update()
         panel=self.ui.connection_panel
@@ -481,15 +489,15 @@ class GuiTests(unittest.TestCase):
         panel.nametowidget('providers.api').invoke()
         profile=api.nametowidget('api_profile').winfo_children()[-1]
         key=api.nametowidget('api_key').winfo_children()[-1]
-        profile.set(module.API_LOCAL_QWEN)
+        profile.set(profile_label)
         profile.event_generate('<<ComboboxSelected>>')
-        self.assertEqual(api.nametowidget('url').winfo_children()[-1].get(),'http://127.0.0.1:11434/v1')
-        self.assertEqual(api.nametowidget('model').winfo_children()[-1].get(),'qwen2.5-coder:latest')
+        self.assertEqual(api.nametowidget('url').winfo_children()[-1].get(),'http://127.0.0.1:8080/v1')
+        self.assertEqual(api.nametowidget('model').winfo_children()[-1].get(),'qwen3.8-flash-next-iq2_xs')
         self.assertEqual(key.get(),'')
         profile.set(module.API_CUSTOM)
         profile.event_generate('<<ComboboxSelected>>')
         self.assertEqual(key.get(),'manual-secret')
-        profile.set(module.API_LOCAL_QWEN)
+        profile.set(profile_label)
         profile.event_generate('<<ComboboxSelected>>')
         save=self.ui.connection_page.nametowidget('footer').grid_slaves(row=1,column=1)[0]
         with patch.object(module,'secret',return_value='protected-manual') as protect, \
@@ -506,7 +514,7 @@ class GuiTests(unittest.TestCase):
         self.ui.update()
         api=self.ui.connection_panel.nametowidget('api')
         profile=api.nametowidget('api_profile').winfo_children()[-1]
-        self.assertEqual(profile.get(),module.API_LOCAL_QWEN)
+        self.assertEqual(profile.get(),profile_label)
         with patch.object(module,'secret',return_value='manual-secret') as unprotect:
             profile.set(module.API_CUSTOM)
             profile.event_generate('<<ComboboxSelected>>')
@@ -515,7 +523,7 @@ class GuiTests(unittest.TestCase):
 
     def test_connection_settings_hide_other_provider_and_keep_its_values(self):
         self.ui.settings.update(codex='codex-fixture.exe',codex_model='codex-fixture',
-                                api_key='fixture-key',drawing_text_only=True)
+                                api_profile='manual',model='',api_key='fixture-key',drawing_text_only=True)
         self.ui.open_settings()
         self.ui.update()
         panel=self.ui.connection_panel
@@ -1433,7 +1441,8 @@ class GuiTests(unittest.TestCase):
         self.ui.active_task=None
         self.ui.chat.clear()
         self.ui.mode.set('API')
-        self.ui.settings.update(model='local-test',mcp_mode=mode,confirm_mutations=not automatic)
+        self.ui.settings.update(model='local-test',mcp_mode=mode,confirm_mutations=not automatic,
+                                drawing_text_only=False)
         self.ui.agent=None
         image=Path(self.temp.name)/'hex-socket.png'
         sheet=Image.new('RGB',(220,160),'white')
@@ -1490,7 +1499,9 @@ class GuiTests(unittest.TestCase):
                 return envelope(status='succeeded',document=transport.document)
             if name=='tflex_get_drawing_passport':
                 return envelope(status='succeeded',drawing_id='drawing-1',revision=passport_revision,
-                    body={'passport':passport},audit={'complete_for_listed_features':passport_revision==2,'issues':[]})
+                    body={'passport':passport,'candidate_ids':[],
+                          'features':passport_features if passport_revision==2 else []},
+                    audit={'complete_for_listed_features':passport_revision==2,'issues':[]})
             if name=='tflex_prepare_drawing_passport':
                 if automatic:self.assertFalse(params['arguments']['include_fragments'])
                 return envelope(status='succeeded',drawing_id='drawing-1',revision=1,
@@ -1524,7 +1535,8 @@ class GuiTests(unittest.TestCase):
                     return dict(envelope(status='failed',error={'message':reason}),isError=True)
                 passport_revision+=1
                 return envelope(status='succeeded',drawing_id='drawing-1',revision=passport_revision,
-                                body={'passport':passport},audit={'complete_for_listed_features':True,'issues':[]})
+                                body={'passport':passport,'candidate_ids':[],'features':passport_features},
+                                audit={'complete_for_listed_features':True,'issues':[]})
             return envelope(status='succeeded')
 
         transport.call.side_effect=call

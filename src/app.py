@@ -65,7 +65,7 @@ MANUAL_API_DEFAULT = {'url':'https://api.openai.com/v1','model':'','api_key':'',
 API_PROFILES = {
     DEFAULT_API_PROFILE:('Локальный Qwen 3.8 Flash Next', {
         'url':'http://127.0.0.1:8080/v1','model':'qwen3.8-flash-next-iq2_xs','api_key':'',
-        'drawing_text_only':True,'include_stream_usage':False,
+        'drawing_text_only':True,'include_stream_usage':True,
     }),
     'ollama_qwen25':('Локальный Qwen 2.5 (Ollama)', {
         'url':'http://127.0.0.1:11434/v1','model':'qwen2.5-coder:latest','api_key':'',
@@ -228,7 +228,7 @@ class App(tk.Tk):
         self.chat_shell=Card(self.body,padding=(DOCUMENT_INSET,DOCUMENT_INSET),outline='document_border',stretch=True)
         self.chat_shell.fill_key='bg';self.chat_shell.pack(fill='both',expand=True)
         self.chat_page=ttk.Frame(self.chat_shell.inner);self.chat_page.pack(fill='both',expand=True)
-        document_row=ttk.Frame(self.chat_page);document_row.pack(fill='x',pady=(0,5))
+        document_row=self.document_row=ttk.Frame(self.chat_page);document_row.pack(fill='x',pady=(0,5))
         self.new_button=RoundButton(document_row,text='+',command=self.reset,hint='Новый чат',width=34)
         self.new_button.pack(side='left',padx=(0,7))
         context=Card(document_row,padding=(5,4),outline='document_border',radius=11)
@@ -462,7 +462,7 @@ class App(tk.Tk):
             label=(labels.get(items[0].get('kind'),'элемент') if count==1 else f'{count} эл.')
             self.selection_status.configure(text='Выделено в T-FLEX · '+label)
             if not self.selection_status.winfo_manager():
-                self.selection_status.pack(fill='x',padx=8,pady=(0,4),after=self.actions)
+                self.selection_status.pack(fill='x',padx=8,pady=(0,4),after=self.document_row)
         else:
             self.selection_status.pack_forget()
 
@@ -1960,9 +1960,10 @@ class App(tk.Tk):
                     drawing_images=[snapshot]
                 ocr_start=time.monotonic()
                 if images:publish('drawing_read_started')
+                text_only=mode=='API' and self.settings['drawing_text_only']
+                quick_vision=automatic_recipe and self.settings['mcp_mode'] in CODEMODE_MODES and not text_only
                 prompt,attachments=prepare_drawing_input(self.mcp,task.prompt,drawing_images,Path(folder),self.cancelled,
-                    text_only=mode=='API' and self.settings['drawing_text_only'],
-                    review='Быстро' if automatic_recipe and self.settings['mcp_mode'] in CODEMODE_MODES else review,
+                    text_only=text_only, review='Быстро' if quick_vision else review,
                     on_passport=prepared,
                     on_event=lambda e:self.emit(dict(e,task_id=task.id)))
                 if images:
