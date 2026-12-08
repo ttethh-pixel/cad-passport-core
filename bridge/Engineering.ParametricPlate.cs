@@ -374,6 +374,48 @@ namespace TflexCodexBridge {
       return center;
     }
 
+    sealed class OrthogonalBoreSheet {
+      public SimpleDrawingProjection[] Views;
+      public Dictionary<string,string> Layout,Bindings;
+      public double Radius;
+    }
+
+    OrthogonalBoreSheet ReadOrthogonalBoreSheet(Document document,Dictionary<string,object> args) {
+      var target=(Operation)Resolve(Obj(args,"target_ref"));
+      var views=Document3D.GetProjections(document).OfType<SimpleDrawingProjection>()
+        .Where(view=>HasOwnProjectionSource(document,view)&&view.DependsOn(target)).ToArray();
+      if(views.Length==0)return null;
+      RequireParametricSketch(views.All(view=>view.Page!=null&&view.Page.PageType==PageType.Normal&&
+        new ProjectionOutlineArray(view).Length>0),"ORTHOGONAL_BORE_DRAWING_SOURCE_UNCONFIRMED");
+      return new OrthogonalBoreSheet{Views=views,Layout=views.ToDictionary(view=>view.ObjectId.ToString(),ProjectionLayoutKey),
+        Bindings=ProjectionBindings(document,views),Radius=Positive(args,"diameter_mm")/2};
+    }
+
+    void RefreshOrthogonalBoreSheet(Document document,OrthogonalBoreSheet sheet,Operation cut,Dictionary<string,object> row) {
+      // TFlexAPI3D.xml: SimpleDrawingProjection.RemoveAllOperations, AddBody and Projection.Regenerate.
+      RequireParametricSketch(cut!=null&&document.ApplyChanges(true).ToString()=="OK",
+        "ORTHOGONAL_BORE_DRAWING_BODY_UNCONFIRMED");
+      foreach(var view in sheet.Views) {
+        view.RemoveAllOperations();
+        view.AddBody(cut);
+        view.Regenerate(true);
+      }
+      RequireParametricSketch(document.ApplyChanges(true).ToString()=="OK","ORTHOGONAL_BORE_DRAWING_REGENERATION_FAILED");
+      var live=Document3D.GetProjections(document).Where(view=>sheet.Layout.ContainsKey(view.ObjectId.ToString())).ToArray();
+      RequireParametricSketch(live.Length==sheet.Views.Length&&live.All(view=>HasOwnProjectionSource(document,view)&&
+        view.DependsOn(cut)&&ProjectionLayoutKey(view)==sheet.Layout[view.ObjectId.ToString()]),
+        "ORTHOGONAL_BORE_DRAWING_VIEWS_CHANGED");
+      var bindings=ProjectionBindings(document,live);
+      RequireParametricSketch(bindings.Count==sheet.Bindings.Count&&sheet.Bindings.All(pair=>
+        bindings.ContainsKey(pair.Key)&&bindings[pair.Key]==pair.Value),"ORTHOGONAL_BORE_DRAWING_BINDINGS_CHANGED");
+      var normal=live.Where(view=>!(view is ProjectionWithSection)&&view.Name=="base-view").ToArray();
+      RequireParametricSketch(normal.Length==0||normal.All(view=>new ProjectionOutlineArray(view).Cast<ProjectionOutline>()
+        .Any(outline=>outline.Geometry is TFlex.Model.Model2D.CircleGeometry&&
+          PocketDepthNear(((TFlex.Model.Model2D.CircleGeometry)outline.Geometry).Radius,sheet.Radius*view.Scale.Value))),
+        "ORTHOGONAL_BORE_DRAWING_CONTOUR_UNCONFIRMED");
+      row["orthogonal_bore_drawing_refresh"]=D("verified",true,"projection_ids",sheet.Layout.Keys.ToArray());
+    }
+
     static void AddNamedOrthogonalParameters(ThickenExtrusion extrusion,Dictionary<string,object> info) {
       if(!extrusion.TopLevel||extrusion.Document.FindVariable("ContourX1")==null)return;
       try {

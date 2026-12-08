@@ -1445,7 +1445,11 @@ namespace TflexCodexBridge {
       var parametricPlate=operation=="test_edit_parametric_plate_width"?PrepareParametricPlateEdit(d,args):null;
       var parametricBlock=operation=="create_parametric_block"?PrepareParametricBlockCreation(d,args,row):
         operation=="resize_parametric_block"?PrepareParametricBlockResize(d,args,row):null;
-      if(operation=="hole"&&args.ContainsKey("center_xy_mm"))CheckOrthogonalBoreCenter(d,args);
+      OrthogonalBoreSheet orthogonalBoreSheet=null;
+      if(operation=="hole"&&args.ContainsKey("center_xy_mm")) {
+        CheckOrthogonalBoreCenter(d,args);
+        orthogonalBoreSheet=ReadOrthogonalBoreSheet(d,args);
+      }
       var orthogonalEdit=operation=="resize_orthogonal_profile"?PrepareOrthogonalProfileEdit(d,args,row):null;
       var capsuleEdit=operation=="resize_capsule_stock"?PrepareCapsuleStockEdit(d,args,row):null;
       var axialSection=operation=="resize_axial_section"?PrepareAxialSectionChange(d,args,row):null;
@@ -1879,6 +1883,8 @@ namespace TflexCodexBridge {
             created=sheetDevelopment();
            else
             created=Build(d,operation,args,out generatedTool);
+          if(orthogonalBoreSheet!=null)
+            RefreshOrthogonalBoreSheet(d,orthogonalBoreSheet,created as Operation,row);
           if(sheetDevelopment!=null) {
             var applied=d.ApplyChanges(true);
             if(applied.ToString()!="OK")throw new InvalidOperationException("SHEET_DEVELOPMENT_APPLY_"+applied);
