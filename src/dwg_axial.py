@@ -659,37 +659,87 @@ def resize_capsule_stock(request,document,invoke):
 
 
 
+def _separated_dwg_views(lines,axis):
+    bands=[]
+    for line in sorted(lines,key=lambda segment:min(point[axis] for point in segment)):
+        low,high=sorted(point[axis] for point in line)
+        if not bands or low>bands[-1][0]+TOLERANCE:
+            bands.append([high,[line]])
+        else:
+            bands[-1][0]=max(bands[-1][0],high)
+            bands[-1][1].append(line)
+    return [part for _,part in bands]
+
+
+def _orthogonal_side_view(lines,points,axis):
+    depth=1-axis
+    low,high=([measure(point[k] for line in lines for point in line) for k in (0,1)] for measure in (min,max))
+    stations=_unique_levels(point[axis] for point in points)
+    thickness=high[depth]-low[depth]
+    if (not TOLERANCE<thickness<=100000 or not _near(low[axis],stations[0])
+            or not _near(high[axis],stations[-1])):
+        return None
+    boundary=[]
+    ribs={}
+    for first,last in lines:
+        fixed=next(k for k in (0,1) if _near(first[k],last[k]))
+        value=first[fixed]
+        if _near(value,low[fixed]) or _near(value,high[fixed]):
+            boundary.append((first,last))
+            continue
+        matches=[station for station in stations[1:-1] if _near(value,station)] if fixed==axis else []
+        if len(matches)!=1:
+            return None
+        ribs.setdefault(matches[0],[]).append(sorted((first[depth],last[depth])))
+    for segments in ribs.values():
+        cursor=low[depth]
+        for start,end in sorted(segments):
+            if not _near(start,cursor):
+                return None
+            cursor=end
+        if not _near(cursor,high[depth]):
+            return None
+    edges=closed_line_loops(boundary)
+    corners={(x,y) for x in (low[0],high[0]) for y in (low[1],high[1])}
+    if len(edges)!=1 or set(map(tuple,_merge_straight(edges[0])))!=corners:
+        return None
+    return {'shared_axis':'XY'[axis],'min_mm':low,'max_mm':high,'thickness_mm':thickness,
+            'visible_step_stations_mm':sorted(ribs)}
+
+
 def dwg_orthogonal_stock(source):
     """Recover an orthogonal face and, when aligned, its side-view thickness."""
     outlines=source.get('outlines') or []
     if source.get('solid_vectors_only') is not True or not 6<=len(outlines)<=96:
         return None
-    if any(not _point(item.get('start')) or not _point(item.get('end')) for item in outlines):
+    lines=[(item.get('start'),item.get('end')) for item in outlines]
+    if any(not _point(first) or not _point(last) or
+           not (_near(first[0],last[0]) ^ _near(first[1],last[1])) for first,last in lines):
         return None
-    loops=closed_line_loops([(item['start'],item['end']) for item in outlines])
-    profiles=[_merge_straight(loop) for loop in loops]
-    stepped=[loop for loop in profiles if 6<=len(loop)<=32]
-    if len(stepped)!=1 or len(profiles)>2:
-        return None
-    points=stepped[0]
+    loops=closed_line_loops(lines)
     side=None
-    if len(profiles)==2:
-        side=next(loop for loop in profiles if loop is not points)
-        face_low,face_high=([measure(point[axis] for point in points) for axis in (0,1)] for measure in (min,max))
-        side_low,side_high=([measure(point[axis] for point in side) for axis in (0,1)] for measure in (min,max))
-        platform={(x,y) for x in (side_low[0],side_high[0]) for y in (side_low[1],side_high[1])}
-        if len(side)!=4 or set(map(tuple,side))!=platform:
+    if len(loops)==1:
+        points=_merge_straight(loops[0])
+    else:
+        candidates=[]
+        for depth in (0,1):
+            views=_separated_dwg_views(lines,depth)
+            if len(views)!=2:
+                continue
+            for face_index in (0,1):
+                face=closed_line_loops(views[face_index])
+                if len(face)!=1:
+                    continue
+                outline=_merge_straight(face[0])
+                if 6<=len(outline)<=32:
+                    evidence=_orthogonal_side_view(views[1-face_index],outline,1-depth)
+                    if evidence:
+                        candidates.append((outline,evidence))
+        if len(candidates)!=1:
             return None
-        aligned=[axis for axis in (0,1)
-                 if _near(face_low[axis],side_low[axis]) and _near(face_high[axis],side_high[axis])
-                 and (side_high[1-axis]<face_low[1-axis]-TOLERANCE or side_low[1-axis]>face_high[1-axis]+TOLERANCE)]
-        if len(aligned)!=1:
-            return None
-        shared_axis=aligned[0]
-        thickness=side_high[1-shared_axis]-side_low[1-shared_axis]
-        side={'shared_axis':'XY'[shared_axis],'min_mm':side_low,'max_mm':side_high,'thickness_mm':thickness}
-        if not TOLERANCE<thickness<=100000:
-            return None
+        points,side=candidates[0]
+    if not 6<=len(points)<=32:
+        return None
     stations=[_unique_levels(point[axis] for point in points) for axis in (0,1)]
     absolute=[[min(levels,key=lambda level:abs(level-value)) for value,levels in zip(point,stations)]
               for point in points]

@@ -539,6 +539,10 @@ namespace TflexCodexBridge {
             var side=corners.Select(point=>new FreeNode(scratch,point[0],point[1]){Page=page}).ToArray();
             for(int index=0;index<side.Length;index++)
               new SegmentOutline(scratch,side[index],side[(index+1)%side.Length]){Page=page}.CreateObject();
+            var first=profile=="bracket_side_x"?new FreeNode(scratch,73,52):new FreeNode(scratch,123,100);
+            var last=profile=="bracket_side_x"?new FreeNode(scratch,73,64):new FreeNode(scratch,139,100);
+            first.Page=page;last.Page=page;
+            new SegmentOutline(scratch,first,last){Page=page}.CreateObject();
           }
         }
         else {

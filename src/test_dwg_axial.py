@@ -54,6 +54,17 @@ class DwgAxialSectionTests(unittest.TestCase):
         self.assertEqual(proof['source_side_view']['shared_axis'], 'X')
         self.assertEqual(proof['source_side_view']['thickness_mm'], 12)
         self.assertEqual(proof['profile_size_mm'], [75, 52])
+        split_side = [[0, -30], [31, -30], [75, -30], [75, -18], [31, -18], [0, -18]]
+        interior = [{'object_id': 'step-a', 'start': [31, -30], 'end': [31, -25]},
+                    {'object_id': 'step-b', 'start': [31, -25], 'end': [31, -18]}]
+        source['outlines'] = face + outline(split_side) + interior
+        self.assertEqual(dwg_orthogonal_stock(source)['source_side_view']['visible_step_stations_mm'], [31])
+        for extra in (
+                [{'object_id': 'unrelated', 'start': [26, -30], 'end': [26, -18]}],
+                interior[:1]):
+            source['outlines'] = face + outline(split_side) + extra
+            self.assertIsNone(dwg_orthogonal_stock(source))
+
         source['outlines'] = face + outline([[x+2, y] for x, y in side])
         self.assertIsNone(dwg_orthogonal_stock(source))
         source['outlines'] = face
