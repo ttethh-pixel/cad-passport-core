@@ -66,3 +66,9 @@ test('Qwen fixtures cover every operation and retrieve the expected choices', as
   }
   for (const [id,count] of coverage) assert.ok(count>=3, id+' needs at least three reviewed prompts');
 });
+
+test('every operation exposes a model-facing selection hint', () => {
+  for (const operation of operations) {
+    assert.ok(operation.guidance?.when_to_use?.trim(), operation.id);
+  }
+});

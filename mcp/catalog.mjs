@@ -6,6 +6,8 @@ import {family4Definitions} from './family4-definitions.mjs';
 import {enrichParameterGuidance} from './parameter-guidance.mjs';
 import {core3dDefinitions} from './core3d-definitions.mjs';
 import {commonGuidance, operationGuidance} from './operation-guidance.mjs';
+import {documentDrawingOperationGuidance} from './document-drawing-operation-guidance.mjs';
+import {modelOperationGuidance} from './model-operation-guidance.mjs';
 import {shaftDrawingPositions} from './shaft-drawing-layout.mjs';
 import {operationOutputSchema,parametricBlockEvidenceSchema} from './operation-output.mjs';
 /** One source for operation schemas, discovery, UI labels and execution validation. */
@@ -934,7 +936,10 @@ const operationExamples = {
   }},
 };
 for(const [id,example] of Object.entries(operationExamples)) operations.find(operation=>operation.id===id).examples.push(example);
-operations.find(operation=>operation.id==='test_resize_fillet').example_unavailable_reason=
+const resizeFillet = operations.find(operation=>operation.id==='test_resize_fillet');
+resizeFillet.execution_disabled_reason=
+  'TEST_FILLET_RESIZE_DISABLED: изменение радиуса скругления временно отключено до подтверждения безопасного нативного способа и результата BRep';
+resizeFillet.example_unavailable_reason=
   'При корректной ссылке и положительном radius_mm MCP возвращает TEST_FILLET_RESIZE_DISABLED до обращения к CAD. Безопасное изменение радиуса ожидает нативной проверки.';
 operations.find(operation=>operation.id==='create_spiral').example_unavailable_reason=
   'В диагностическом запуске Spiral завершил транзакцию с пустой физической геометрией и статусом verification_failed. Для выбора маршрута физической резьбы см. BASIC-METRIC-THREAD-GUIDE.md.';
@@ -949,7 +954,12 @@ for(const definition of operations.filter(o=>namedDrawingOperations.includes(o.i
 }
 for(const definition of operations.filter(o=>['create_flange_drawing','regenerate_flange_drawing'].includes(o.id)))
   definition.result.drawing_evidence='Виды, контуры, размеры и кандидатные контуры областей штриховки area_geometry_candidate. Число областей не доказывает верную границу; проверенные прямоугольные петли ограничены учебной втулкой Ø40×20 с отверстием Ø20/Ø24 при 1:1. Неподдерживаемая геометрия не считается проверенной.';
-for(const definition of operations){definition.guidance=definition.guidance||operationGuidance[definition.id];definition.common_guidance=commonGuidance;}
+for(const definition of operations){
+  const id=definition.id;
+  definition.guidance={...operationGuidance[id],...documentDrawingOperationGuidance[id],
+    ...modelOperationGuidance[id],...definition.guidance};
+  definition.common_guidance=commonGuidance;
+}
 operations.splice(0,operations.length,...enrichParameterGuidance(operations));
 for(const definition of operations)definition.outputSchema=operationOutputSchema(definition.result_kind);
 for(const definition of operations.filter(o=>['create_parametric_block','resize_parametric_block'].includes(o.id))){
@@ -1086,7 +1096,8 @@ export function findOperations({query='',group,status,limit=20}={}) {
     const relevance=directId||!words.length?0:operationSearchRelevance(operation,terms)+
       (operationSearchCues[id]?.test(query)?8:0);
     if(!directId&&words.length&&!literal&&!patterns.length&&!relevance)continue;
-    const summary={id,title,group,purpose,status,mutates,when_to_use:guidance?.when_to_use,next_actions:guidance?.next_actions};
+    const summary={id,title,group,purpose,status,mutates,when_to_use:guidance?.when_to_use,next_actions:guidance?.next_actions,
+      ...(operation.execution_disabled_reason&&{execution_disabled_reason:operation.execution_disabled_reason})};
     if(patterns.length)summary.matching_patterns=patterns.map(({id,title,steps,observed_example})=>({
       id,title,steps,...(observed_example?{observed_example:{scope:observed_example.scope,steps:observed_example.steps}}:{}),
     }));

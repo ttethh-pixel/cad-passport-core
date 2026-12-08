@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {reviewDrawing, analyzePassportDrawing, readingAnnotations } from '../mcp/drawing-review.mjs';
+import {reviewDrawing, analyzePassportDrawing, readDrawingRegion, readingAnnotations } from '../mcp/drawing-review.mjs';
 
 test('OCR measurement labels keep contextual words and never mix adjacent groups',()=>{
   const word=(text,x,y,w,angle=0)=>({text,box:[x,y,w,16],angle});
@@ -100,4 +100,15 @@ test('detailed passport preserves conflicting OCR readings and remaps annotation
   },{detailed:true});
   assert.equal(single.engine,'windows');
   assert.equal(single.candidates.length,1);
+});
+
+test('numeric OCR uses Tesseract when the caller also names Windows',async()=>{
+  const result=await readDrawingRegion('sheet.jpg',[10,20,30,40],'windows','digits',async (file,mode,engine,box)=>{
+    assert.equal(file,'sheet.jpg');
+    assert.equal(mode,'region_digits');
+    assert.equal(engine,'tesseract');
+    assert.deepEqual(box,[10,20,30,40]);
+    return {engine,elapsed_ms:1,candidates:[{text:'42',box:[1,2,5,6],angle:0}]};
+  });
+  assert.deepEqual(result.candidates,[{text:'42',box:[11,22,5,6],angle:0}]);
 });

@@ -138,7 +138,11 @@ function planReview(sheet,audit,regions) {
 }
 
 export class DrawingPassports {
-  constructor(root) { this.root=root; }
+  constructor(root, recognizeRegion = readDrawingRegion) {
+    this.root=root;
+    this.recognizeRegion=recognizeRegion;
+    this.regionReads=new Map();
+  }
   async prepare(imagePath, includeFragments = true, detailed = false) {
     let engine, candidates=[], annotations=[], warning;
     try { ({engine,candidates,annotations}=await analyzePassportDrawing(imagePath,undefined,{detailed})); }
@@ -326,8 +330,25 @@ export class DrawingPassports {
     if (!validBox(box,sheet) || box[2]*box[3]>4000000) {
       throw Error('Choose a box inside the source drawing, up to 4,000,000 square pixels.');
     }
-    const ocr=await readDrawingRegion(path.join(directory,sheet.source_file),box,engine,reading);
-    return {status:'succeeded',drawing_id:id,revision:record.revision,box,ocr};
+    const source=path.join(directory,sheet.source_file);
+    const file=await stat(source);
+    const mode=reading??'text';
+    const requestedEngine=mode==='digits'?'tesseract':engine??'auto';
+    const key=JSON.stringify([id,file.mtimeMs,file.size,box,requestedEngine,mode]);
+    let read=this.regionReads.get(key);
+    const cached=Boolean(read);
+    if (!read) {
+      read=this.recognizeRegion(source,box,requestedEngine,mode);
+      if (this.regionReads.size>=64) this.regionReads.delete(this.regionReads.keys().next().value);
+      this.regionReads.set(key,read);
+    }
+    let ocr;
+    try { ocr=await read; }
+    catch (error) {
+      if (this.regionReads.get(key)===read) this.regionReads.delete(key);
+      throw error;
+    }
+    return {status:'succeeded',drawing_id:id,revision:record.revision,box,ocr,...(cached&&{cached:true})};
   }
   async fragment(id,revision,box) {
     const record=await this.get(id,revision);

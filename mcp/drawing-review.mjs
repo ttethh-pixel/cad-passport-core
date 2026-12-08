@@ -39,12 +39,11 @@ export async function drawingFragment(imagePath, box) {
   return {box, png: await runDrawingWorker(imagePath, 'fragment', {box:box.join(',')})};
 }
 
-export async function readDrawingRegion(imagePath, box, engine = 'auto', reading = 'text') {
+export async function readDrawingRegion(imagePath, box, engine = 'auto', reading = 'text', recognize = analyzeDrawing) {
   if (!['text','digits'].includes(reading)) throw Error('Unknown regional OCR reading mode.');
-  if (reading === 'digits' && !['auto','tesseract'].includes(engine)) throw Error('Numeric rereading requires Tesseract.');
   const read = reading === 'digits'
-    ? await analyzeDrawing(imagePath,'region_digits','tesseract',box)
-    : await analyzeDrawing(imagePath,'region',engine,box);
+    ? await recognize(imagePath,'region_digits','tesseract',box)
+    : await recognize(imagePath,'region',engine,box);
   const [left, top, regionWidth, regionHeight] = box;
   const candidates = read.candidates.flatMap(({text,angle,box:[x,y,width,height]}) => {
     const x0 = Math.max(0, Math.floor(x));

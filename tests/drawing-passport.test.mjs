@@ -212,3 +212,32 @@ test('checks a draft without publishing, then saves one concurrent revision and 
     await rmdir(root);
   }
 });
+
+test('rereads deduplicate numeric OCR across engines and revisions of the same source',async()=>{
+  const root=await mkdtemp(path.join(os.tmpdir(),'tflex-ocr-cache-'));
+  const id='6de43b97-10af-495c-a151-6b8e8372f31e';
+  const directory=path.join(root,id);
+  let calls=0;
+  try {
+    await mkdir(directory);
+    await writeFile(path.join(directory,'sheet.json'),JSON.stringify({...sheet,source_file:'source.png'}));
+    await writeFile(path.join(directory,'source.png'),'immutable source fixture');
+    const store=new DrawingPassports(root,async (_source,box,engine,reading)=>{
+      calls++;
+      return {engine,reading,candidates:[{text:'42',box}]};
+    });
+    store.get=async (_id,revision)=>({revision});
+    const box=[1,2,10,11];
+    const first=await store.readRegion(id,1,box,'windows','digits');
+    const second=await store.readRegion(id,2,box,'tesseract','digits');
+    assert.equal(first.cached,undefined);
+    assert.equal(second.revision,2);
+    assert.equal(second.cached,true);
+    assert.equal(second.ocr.engine,'tesseract');
+    assert.equal(calls,1);
+    await store.readRegion(id,2,box,'windows','text');
+    assert.equal(calls,2);
+  } finally {
+    await rm(root,{recursive:true,force:true});
+  }
+});

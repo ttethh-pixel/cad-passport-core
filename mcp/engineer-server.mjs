@@ -317,7 +317,7 @@ tools.push(
   tool('tflex_check_drawing_passport_update','Проверить предложенное обновление существующего паспорта. Возвращает проблемы и готовность к построению. Не сохраняет редакцию и не меняет CAD.',
     passportUpdateProperties,['drawing_id','expected_revision','candidate_ids','features','passport']),
   tool('tflex_get_drawing_passport','Прочитать ревизию паспорта. Без revision возвращает последнюю ревизию и список сохранённых ревизий.',passportRef,['drawing_id']),
-  tool('tflex_read_drawing_region_ocr','Повторно прочитать спорную надпись в области исходного изображения паспорта. Для одного спорного числа выбери reading=digits и небольшой горизонтальный участок. Возвращает текст, координаты и движок OCR. Результат остаётся кандидатом.',{
+  tool('tflex_read_drawing_region_ocr','Повторно прочитать спорную надпись в области исходного изображения паспорта. Для одного спорного числа выбери reading=digits и небольшой горизонтальный участок. В числовом режиме всегда используется Tesseract. Возвращает текст, координаты и движок OCR. Результат остаётся кандидатом.',{
     ...passportRef,box:{type:'array',items:{type:'integer',minimum:0},minItems:4,maxItems:4},
     engine:{type:'string',enum:['auto','windows','tesseract']},reading:{type:'string',enum:['text','digits']}
   },['drawing_id','box']),
@@ -882,7 +882,8 @@ async function run(args,{verifiedSectionChamfer=false}={}){
     if(!connection)throw Error('NOT_CONNECTED');
     if(connection.drawingAnnotationsVersion<28)throw Error('BRIDGE_UPDATE_REQUIRED: explicit part prototype and end view require bridge version 28');
   }
-  if(describeOperation(args.id).status.startsWith("experimental")&&process.env.TFLEX_RESEARCH_MODE!=="1"&&
+  const admission=describeOperation(args.id);
+  if(admission.status.startsWith("experimental")&&process.env.TFLEX_RESEARCH_MODE!=="1"&&
     !(verifiedSectionChamfer&&args.id==='add_section_angular_dimension'&&connection?.drawingAnnotationsVersion>=34))
     throw Error("RESEARCH_MODE_REQUIRED: enable only in owned isolated test process");
   if(['add_end_radial_dimension','add_end_leader'].includes(args.id)&&process.env.TFLEX_RESEARCH_MODE!=='1'){
@@ -907,8 +908,8 @@ async function run(args,{verifiedSectionChamfer=false}={}){
   const testWithoutFrame=createsDrawing&&values.frame_template_path===undefined&&
     process.env.TFLEX_RESEARCH_MODE==='1'&&process.env.TFLEX_RESEARCH_OMIT_DRAWING_FRAME==='1';
   if(testWithoutFrame&&values.frame_fields!==undefined)throw Error('FRAME_TEMPLATE_REQUIRED: frame fields require a frame');
-  if(args.id==='test_resize_fillet')
-    throw Error('TEST_FILLET_RESIZE_DISABLED: изменение радиуса скругления временно отключено до подтверждения безопасного нативного способа и результата BRep');
+  const disabled=admission.execution_disabled_reason;
+  if(disabled)throw Error(disabled);
   const createsSubsequentSheet=args.id==='add_subsequent_drawing_sheet';
   if(createsSubsequentSheet){
     if(!connection)throw Error('NOT_CONNECTED');

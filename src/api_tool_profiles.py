@@ -519,7 +519,8 @@ def described_operation_tools(name, result, run_tool):
     if field == 'result':
         operations = [operations]
     for operation in operations if isinstance(operations, list) else ():
-        if not isinstance(operation, dict) or operation.get('reachable_via') != 'run':
+        if (not isinstance(operation, dict) or operation.get('reachable_via') != 'run'
+                or operation.get('execution_disabled_reason')):
             continue
         identifier = operation.get('id')
         schema = operation.get('inputSchema')
@@ -532,9 +533,15 @@ def described_operation_tools(name, result, run_tool):
             parameters['properties'].pop(key, None)
         parameters['properties']['args'] = copy.deepcopy(schema)
         parameters['required'] = [key for key in parameters['required'] if key in parameters['properties']]
+        guidance = operation.get('guidance') or {}
+        description = operation.get('purpose') or operation.get('title') or identifier
+        constraints = [guidance.get(key) for key in ('when_to_use','avoid_when')]
+        if operation.get('status')=='experimental_unverified' and operation.get('limitations'):
+            constraints.append(operation['limitations'][0])
+        description = ' '.join(dict.fromkeys([description, *(text for text in constraints if text)]))
         yield {
             'name': 'tflex_op_' + identifier,
-            'description': operation.get('purpose') or operation.get('title') or identifier,
+            'description': description,
             'inputSchema': parameters,
             'annotations': run_tool.get('annotations', {}),
             'operation_id': identifier,
