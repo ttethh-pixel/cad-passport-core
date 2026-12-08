@@ -985,6 +985,54 @@ export function catalogSchemaId(query){
   return operations.find(row=>operationSpelling(row.id)===key)?.id??schemaAliases.get(key)??null;
 }
 
+const operationSearchStopWords = new Set(('выбранном выбранной выбранные выбранных выделенном выделенной выделенные выделенных '+
+  'мм град градусов сторону стороной радиусом диаметром размером прошу пожалуйста надо нужно можно текущем открытом '+
+  'построй построить создай создать сделай сделать добавь добавить поставь поставить выполни выполнить одно одной другом другого').split(' '));
+const operationSearchAliases = {
+  create_block:'кубик параллелепипед',
+  create_sphere:'шар шарик',
+  fillet_edges:'закругли скругли филет',
+  chamfer_edges:'снять фаску срежь кромку',
+  extrude:'вытянуть вытяни выдавить выдавливать',
+  boolean:'вычти вычесть объединение пересечение булева',
+  hole:'сверление просверлить просверли сверли сквозное глухое отверстие',
+  loft_profiles:'лофт переход по сечениям',
+  sweep_profile:'протянуть протяжка по траектории',
+  move_drawing_view:'перемести передвинь сдвинь сдвинуть вид',
+  add_end_radial_dimension:'размер радиуса',
+  add_end_diameter_dimension:'размер диаметра',
+};
+const operationSearchWords = value => (String(value??'').toLowerCase().replaceAll('ё','е').match(/[a-zа-я]+/g)||[])
+  .filter(word=>word.length>2&&!operationSearchStopWords.has(word));
+function operationFieldScore(word,field,weight) {
+  if(field.includes(word))return weight;
+  if(word.length<4)return 0;
+  return field.some(candidate=>{
+    const length=Math.min(5,word.length,candidate.length);
+    return length>=4&&candidate.slice(0,length)===word.slice(0,length);
+  })?0.7*weight:0;
+}
+const operationSearchIndex = new Map(operations.map(row=>[row.id,{
+  title:operationSearchWords(row.title),
+  aliases:operationSearchWords(operationSearchAliases[row.id]),
+  id:operationSearchWords(row.id),
+  purpose:operationSearchWords(row.purpose),
+  searchable:JSON.stringify(row).toLocaleLowerCase('ru'),
+}]));
+const genericOperationTerms = /^(?:детал|элемен|тел[аоу]?$|операц|геометр|модел|объект|нов(?:ый|ую|ое)|друг|размер|значени|всех|докумен)/;
+function operationSearchRelevance(operation,terms) {
+  const fields=operationSearchIndex.get(operation.id);
+  let score=0, primary=0;
+  for(const term of terms){
+    const weight=genericOperationTerms.test(term)?0.35:1;
+    const direct=Math.max(operationFieldScore(term,fields.title,4),
+      operationFieldScore(term,fields.aliases,4),operationFieldScore(term,fields.id,3));
+    score+=weight*Math.max(direct,operationFieldScore(term,fields.purpose,1.4));
+    primary=Math.max(primary,weight*direct);
+  }
+  return primary>=2||score>=3?score:0;
+}
+
 export function findOperations({query='',group,status,limit=20}={}) {
   const filterGroup=typeof group==='string'?group.trim().toLowerCase():group;
   const filterStatus=typeof status==='string'?status.trim().toLowerCase():status;
@@ -992,27 +1040,32 @@ export function findOperations({query='',group,status,limit=20}={}) {
   if(filterGroup&&!operationGroups.includes(filterGroup)&&filterGroup!=='recipe')invalidFilters.group=group;
   if(filterStatus&&!operationStatuses.includes(filterStatus)&&filterStatus!=='verified')invalidFilters.status=status;
   const directId=query?catalogSchemaId(query):null;
-  const words=String(query).toLocaleLowerCase('ru').split(/\s+/).filter(Boolean);
-  const matches=operations.filter(x=>(!filterGroup||x.group===filterGroup)&&(!filterStatus||x.status===filterStatus)&&
-    (directId?x.id===directId:words.every(w=>JSON.stringify(x).toLocaleLowerCase('ru').includes(w))));
-  const summaries=matches.map(operation=>{
+  const words=String(query).toLocaleLowerCase('ru').trim().split(/\s+/).filter(Boolean);
+  const terms=[...new Set(operationSearchWords(query))].slice(0,32);
+  const matches=[];
+  for(const operation of operations){
     const {id,title,group,purpose,status,mutates,guidance}=operation;
-    const summary={id,title,group,purpose,status,mutates,when_to_use:guidance?.when_to_use,next_actions:guidance?.next_actions};
+    if((filterGroup&&group!==filterGroup)||(filterStatus&&status!==filterStatus)||(directId&&id!==directId))continue;
+    const literal=words.length>0&&words.every(word=>operationSearchIndex.get(id).searchable.includes(word));
     const patterns=(operation.construction_patterns||[]).filter(pattern=>{
       const label=(pattern.id+' '+pattern.title).toLocaleLowerCase('ru');
       return words.length>0&&words.every(word=>label.includes(word));
     });
+    const relevance=directId||!words.length?0:operationSearchRelevance(operation,terms);
+    if(!directId&&words.length&&!literal&&!patterns.length&&!relevance)continue;
+    const summary={id,title,group,purpose,status,mutates,when_to_use:guidance?.when_to_use,next_actions:guidance?.next_actions};
     if(patterns.length)summary.matching_patterns=patterns.map(({id,title,steps,observed_example})=>({
-      id,title,steps,...(observed_example?{observed_example:{scope:observed_example.scope,steps:observed_example.steps}}:{})
+      id,title,steps,...(observed_example?{observed_example:{scope:observed_example.scope,steps:observed_example.steps}}:{}),
     }));
-    return summary;
-  });
-  summaries.sort((a,b)=>Number(Boolean(b.matching_patterns))-Number(Boolean(a.matching_patterns)));
-  return {status:'succeeded',total:matches.length,operations:summaries.slice(0,Math.max(1,Math.min(100,Number(limit)||20))),
+    matches.push({summary,score:relevance+(literal?0.5:0)+(patterns.length?20:0)});
+  }
+  matches.sort((a,b)=>b.score-a.score);
+  return {status:'succeeded',total:matches.length,
+    operations:matches.slice(0,Math.max(1,Math.min(100,Number(limit)||20))).map(row=>row.summary),
     ...(Object.keys(invalidFilters).length&&{invalid_filters:invalidFilters,available_groups:[...operationGroups,'recipe'],
       available_statuses:[...new Set([...operationStatuses,'verified'])]})};
-
 }
+
 export function describeOperation(id) {
   const found=operations.find(o=>o.id===id);
   if(!found)throw new Error('UNKNOWN_OPERATION: '+id);

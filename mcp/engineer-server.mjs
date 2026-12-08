@@ -1805,9 +1805,8 @@ async function call(name,a={}){
       (!status||status==='verified')&&(!a.query||JSON.stringify(w).toLowerCase().includes(a.query.toLowerCase())))
       .map(w=>({...w,id:'recipe:'+w.id,group:'recipe',mutates:true}));
     const evidence=await catalogEvidence();
-    const ranked=result.operations.map(operation=>annotateOperation(operation,evidence)).sort((x,y)=>
-      Number(Boolean(y.matching_patterns))-Number(Boolean(x.matching_patterns))||
-      Number(y.acceptance.recommended)-Number(x.acceptance.recommended));
+    const ranked=result.operations.map(operation=>annotateOperation(operation,evidence));
+    if(!a.query?.trim())ranked.sort((x,y)=>Number(y.acceptance.recommended)-Number(x.acceptance.recommended));
     const unavailable=workflows.filter(w=>w.status==='unavailable')
       .map(({id,reason})=>({id:'recipe:'+id,reason}));
     return {...result,operations:[...ranked,...reviewed],total:result.total+reviewed.length,
