@@ -9,13 +9,28 @@ def is_dwg(path):
     return Path(path).suffix.lower()=='.dwg'
 
 
+DWG_PLAIN_IMPORT_GUIDANCE = (
+    'В чате доступно восстановление по DWG. Для импорта исходных 2D-объектов откройте DWG в T-FLEX CAD. '
+    'Затем, если нужно восстановить модель или чертёж, напишите «Сделай модель по открытому DWG» '
+    'или «Сделай чертёж по открытому DWG».'
+)
+
+_DWG_IMPORT_START = r'\s*(?:пожалуйста,?\s+)?(?:просто\s+)?(?:импортируй|открой|загрузи)(?:те)?\b'
+_DWG_RECONSTRUCTION = r'(?:сделай|построй|создай|оформи|восстанови)(?:те)?\b'
+
+
+def dwg_plain_import(prompt):
+    if not re.match(_DWG_IMPORT_START, prompt, re.I):
+        return False
+    return not re.search(rf'(?:[,.;]\s*|\s+(?:и|затем|потом)\s+){_DWG_RECONSTRUCTION}', prompt, re.I)
+
+
 def dwg_attachment(prompt, attachments):
     if not any(is_dwg(path) for path in attachments):
         return None
     if len(attachments)!=1:
         raise ValueError('Приложите один DWG без других вложений.')
-    if prompt.strip() and not re.match(r'\s*(?:импортируй|открой|сделай|построй|создай|оформи|восстанови)\b',
-                                        prompt,re.I):
+    if prompt.strip() and not re.match(rf'(?:{_DWG_IMPORT_START}|\s*{_DWG_RECONSTRUCTION})', prompt, re.I):
         raise ValueError('Напишите «Сделай модель» или «Сделай чертёж».')
     return Path(attachments[0])
 

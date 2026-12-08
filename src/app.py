@@ -13,6 +13,7 @@ from tkinter import ttk, filedialog, messagebox, scrolledtext
 from pathlib import Path
 from PIL import Image, ImageGrab, ImageTk
 from cad_modes import CAD_MODES, CODEMODE_MODES
+from api_tool_profiles import cube_bore_after_answer
 from task_journal import TaskJournal, cached_user_attachments, document_file, file_digest, summarize
 from journal_ui import show_journals
 from replay_drawing import DrawingReplayError, run_drawing_replay
@@ -37,8 +38,8 @@ from step_axial import (axial_dimension_request, circular_bore_request, rebuild_
                         resize_axial_stock, resize_circular_bores)
 from dwg_axial import (capsule_dimension_request, check_dwg_dimensions, dwg_axial_stock, dwg_capsule_stock, dwg_scaled_plate,
                        dwg_orthogonal_stock, rebuild_capsule_stock, rebuild_orthogonal_stock, resize_capsule_stock)
-from dwg_exchange import (cache_dwg, dwg_attachment, dwg_bore_assignments, dwg_bores, dwg_pending_bores, dwg_removed_volume, dwg_stock,
-                          dwg_thickness, is_dwg)
+from dwg_exchange import (DWG_PLAIN_IMPORT_GUIDANCE, cache_dwg, dwg_attachment, dwg_bore_assignments, dwg_bores,
+                          dwg_pending_bores, dwg_plain_import, dwg_removed_volume, dwg_stock, dwg_thickness, is_dwg)
 from step_stock_edit import (build_stock_bores, cache_step, import_single_body, is_step, read_exchange_stock,
                              reconstruct_rectangular_stock, resize_stock, step_action, step_attachment,
                              stock_dimension_request)
@@ -59,14 +60,24 @@ import time
 
 APPROVAL_MODES = ('Разрешить все','Спрашивать подтверждение')
 API_CUSTOM = 'Вручную'
-API_LOCAL_QWEN = 'Локальный Qwen 2.5 (Ollama)'
-LOCAL_QWEN_SETTINGS = {'url':'http://127.0.0.1:11434/v1','model':'qwen2.5-coder:latest','api_key':''}
+DEFAULT_API_PROFILE = 'local_qwen38_flash_next'
+MANUAL_API_DEFAULT = {'url':'https://api.openai.com/v1','model':'','api_key':'','drawing_text_only':False}
+API_PROFILES = {
+    DEFAULT_API_PROFILE:('Локальный Qwen 3.8 Flash Next', {
+        'url':'http://127.0.0.1:8080/v1','model':'qwen3.8-flash-next-iq2_xs','api_key':'',
+        'drawing_text_only':True,'include_stream_usage':False,
+    }),
+    'ollama_qwen25':('Локальный Qwen 2.5 (Ollama)', {
+        'url':'http://127.0.0.1:11434/v1','model':'qwen2.5-coder:latest','api_key':'',
+        'drawing_text_only':True,'include_stream_usage':True,
+    }),
+}
 
 DEFAULT = {
- 'mode':'Codex','url':'https://api.openai.com/v1','model':'','api_key':'',
+ 'mode':'Codex','api_profile':DEFAULT_API_PROFILE,**API_PROFILES[DEFAULT_API_PROFILE][1],
  'node':'','codex':'',
  'codex_model':'','tflex_pid':'','theme':'dark','mcp_mode':'MCP',
- 'confirm_mutations':False,'drawing_text_only':False}
+ 'confirm_mutations':False}
 
 def app_version(root=ROOT):
     manifest = root/'PACKAGE.json'
@@ -86,8 +97,18 @@ def load_settings():
     for folder in ('models','export','logs','journal','attachments'): (DATA/folder).mkdir(exist_ok=True)
     path = DATA/'settings.json'
     if path.exists():
-        values.update(json.loads(path.read_text('utf-8')))
-        values['api_key'] = secret(values.pop('protected_key'),True) if values.get('protected_key') else ''
+        saved = json.loads(path.read_text('utf-8'))
+        values.update(saved)
+        if 'api_profile' not in saved and (saved.get('model') or saved.get('protected_key')
+                                          or saved.get('url') not in (None,'',MANUAL_API_DEFAULT['url'])):
+            values['api_profile']='manual'
+        protected_key=values.pop('protected_key',None)
+        if values['api_profile'] in API_PROFILES:
+            values.update(API_PROFILES[values['api_profile']][1])
+        else:
+            values.update({**MANUAL_API_DEFAULT,**saved})
+            values.pop('protected_key',None)
+            values['api_key']=secret(protected_key,True) if protected_key else ''
         if values.get('node') in (None,'','node','node.exe') or (Path(values['node']).is_absolute() and not Path(values['node']).is_file()):
             values['node'] = ''
         if values['mcp_mode'] not in CAD_MODES:
@@ -1370,6 +1391,9 @@ class App(tk.Tk):
             step=step_attachment(text,attachments) if not dwg else None
         except ValueError as error:
             self.status.set(str(error));return
+        if dwg and dwg_plain_import(text):
+            self.status.set(DWG_PLAIN_IMPORT_GUIDANCE)
+            return
         if step and not text:text='Импортируй STEP как деталь'
         if dwg and not text:text='Сделай модель по DWG'
         exchange=step or dwg
@@ -1388,7 +1412,10 @@ class App(tk.Tk):
             if self.continue_construction(previous):
                 self.entry.delete('1.0','end')
             return
-        new_document=bool(exchange) or task.builds_from_attachment()
+        explicitly_new=bool(re.match(
+            r'^\s*(?:построй|создай|смоделируй|сделай)\s+новую\s+(?:3d[- ]?)?(?:модель|деталь)\b',
+            text,re.I))
+        new_document=bool(exchange) or task.builds_from_attachment() or explicitly_new
         mcp=self.mcp
         if (not (new_document or task.resume_from) and getattr(mcp,'mcp',None) is not None
                 and getattr(mcp,'selection_supported',False) is True):
@@ -1561,6 +1588,8 @@ class App(tk.Tk):
                             model=self.settings.get('model' if mode=='API' else 'codex_model')))
             journal=self.task_journals[task.id]
             publish('task_started')
+            if dwg_plain_import(task.prompt) and dwg_attachment(task.prompt,images):
+                raise RuntimeError(DWG_PLAIN_IMPORT_GUIDANCE)
             saved_passport=requested_saved_passport(task.prompt) if not images and not task.resume_from else None
             if saved_passport:
                 new_document=True
@@ -2306,6 +2335,9 @@ class App(tk.Tk):
                     publish('warning',text=f'Не удалось закрыть сохранённую рабочую копию STEP. {error}')
 
     def run_dwg_task(self,task,path,journal,metrics,publish,answers,*,document=None):
+        if dwg_plain_import(task.prompt):
+            raise RuntimeError(DWG_PLAIN_IMPORT_GUIDANCE)
+        action='drawing' if task.requests_drawing() else 'model'
         tool='tflex_inspect_bound_vector_document' if document else 'tflex_inspect_dwg_source'
         if not any(row['name']==tool for row in self.mcp.tools):
             raise RuntimeError('Обновите мост T-FLEX для чтения DWG.')
@@ -2330,14 +2362,11 @@ class App(tk.Tk):
         views=source.get('orthographic_plate') or {}
         rectangle=source.get('rectangular_contour') or views.get('face')
         if not rectangle and (profile:=dwg_capsule_stock(source) or dwg_orthogonal_stock(source)):
-            self.run_dwg_profile_task(task,profile,document,digest,journal,metrics,publish,answers)
+            self.run_dwg_profile_task(task,profile,document,digest,journal,metrics,publish,answers,action=action)
             return
         if not rectangle:
             stock=dwg_axial_stock(source)
             if stock:
-                action='drawing' if task.requests_drawing() else step_action(task.prompt)
-                if action=='import':
-                    raise RuntimeError('Распознаны разрез и торцевой вид. Напишите «Сделай модель» или «Сделай чертёж».')
                 requested_size=dwg_thickness(task.prompt)
                 if requested_size is not None and not self.same_dimension(requested_size,stock['size_mm'][2]):
                     raise RuntimeError(f'Осевой габарит на разрезе — {stock["size_mm"][2]:g} мм, '
@@ -2392,8 +2421,7 @@ class App(tk.Tk):
         if depth is not None and circles:
             bore_assignments={index:choice for index,choice in bore_assignments.items()
                               if choice[0]!='blind' or choice[1]<depth-.001}
-        action='drawing' if task.requests_drawing() else step_action(task.prompt)
-        if action in ('drawing','import') and depth is None and not conflicts:
+        if action=='drawing' and depth is None and not conflicts:
             if self.cancelled.is_set():
                 publish('task_completed',metrics=metrics,interrupted=True)
                 return
@@ -2464,12 +2492,9 @@ class App(tk.Tk):
             pending=dwg_pending_bores(circles,bore_assignments,depth)
         return bore_assignments
 
-    def run_dwg_profile_task(self,task,stock,document,digest,journal,metrics,publish,answers):
+    def run_dwg_profile_task(self,task,stock,document,digest,journal,metrics,publish,answers,*,action):
         capsule=stock['geometry_family']=='capsule_profile'
         contour='контур с полукруглыми торцами' if capsule else 'ступенчатый контур'
-        action='drawing' if task.requests_drawing() else step_action(task.prompt)
-        if action=='import':
-            raise RuntimeError('Контур распознан. Напишите «Сделай модель» или «Сделай чертёж».')
         circles=stock.get('circular_contours') or []
         bore_assignments=dwg_bore_assignments(task.prompt,circles)
         requested=dwg_thickness(task.prompt)
@@ -3336,7 +3361,7 @@ class App(tk.Tk):
                                        and len(source_passports)==1 else None)
                     answer=self.agent.run(turn_prompt,images,self.cancelled,source_images=attachments,plate_prompt=plate_prompt,
                                           require_execution=task.expects_cad_execution() and not task.build_observed,
-                                          ready_passport_id=ready_passport_id)
+                                          ready_passport_id=ready_passport_id,task_id=task.id)
                 except PassportProviderStalled:
                     if recovery_problem:
                         raise RuntimeError(recovery_problem) from None
@@ -3531,6 +3556,10 @@ class App(tk.Tk):
                     images=()
                     continue
             prompt=self.open_target_prompt(answer) if isinstance(answer,dict) else answer
+            if mode=='API' and isinstance(answer,str):
+                completed_cube_request=cube_bore_after_answer(task.prompt,answer)
+                if completed_cube_request and getattr(self.agent,'small_local_context',False) is True:
+                    plate_prompt=completed_cube_request
             if edge_question and isinstance(answer,str):
                 prompt='Исходное задание: '+task.prompt+'\nУточнение пользователя: '+answer+'\n'+MCP_FALLBACK_GUIDANCE
                 edge_question=False
@@ -3909,12 +3938,13 @@ class App(tk.Tk):
             return row
 
         api_group=groups['API']
-        is_local_qwen=self.settings.get('api_profile')=='ollama_qwen25'
-        profile=tk.StringVar(value=API_LOCAL_QWEN if is_local_qwen else API_CUSTOM)
+        profiles_by_label={label:identifier for identifier,(label,_) in API_PROFILES.items()}
+        active_profile=API_PROFILES.get(self.settings.get('api_profile'))
+        profile=tk.StringVar(value=active_profile[0] if active_profile else API_CUSTOM)
         profile_row=ttk.Frame(api_group,name='api_profile')
         profile_row.pack(fill='x',pady=(0,8))
         ttk.Label(profile_row,text='Подключение API').pack(anchor='w',pady=(0,2))
-        profile_box=ttk.Combobox(profile_row,textvariable=profile,values=(API_CUSTOM,API_LOCAL_QWEN),
+        profile_box=ttk.Combobox(profile_row,textvariable=profile,values=(*profiles_by_label,API_CUSTOM),
                                  state='readonly',width=28)
         profile_box.pack(anchor='w')
         manual_api=None
@@ -3966,8 +3996,8 @@ class App(tk.Tk):
         with_hint(text_only_check,'Для модели без поддержки изображений').pack(anchor='w',pady=(2,6))
 
         def refresh_api_profile():
-            local=profile.get()==API_LOCAL_QWEN
-            for key in LOCAL_QWEN_SETTINGS:
+            local=profile.get() in profiles_by_label
+            for key in ('url','model','api_key'):
                 entries[key].configure(state='readonly' if local else 'normal')
             text_only_check.configure(state='disabled' if local else 'normal')
 
@@ -3975,21 +4005,23 @@ class App(tk.Tk):
             nonlocal manual_api,selected_profile
             choice=profile.get()
             if choice==selected_profile:return
-            if choice==API_LOCAL_QWEN:
-                manual_api={key:fields[key].get() for key in LOCAL_QWEN_SETTINGS}
-                manual_api['drawing_text_only']=text_only.get()
-                for key,value in LOCAL_QWEN_SETTINGS.items():fields[key].set(value)
+            if choice in profiles_by_label:
+                if selected_profile==API_CUSTOM:
+                    manual_api={key:fields[key].get() for key in ('url','model','api_key')}
+                    manual_api['drawing_text_only']=text_only.get()
+                preset=API_PROFILES[profiles_by_label[choice]][1]
+                for key in ('url','model','api_key'):fields[key].set(preset[key])
                 text_only.set(True)
             else:
                 if manual_api is None:
                     saved=self.settings.get('api_manual') or {}
-                    manual_api={key:saved.get(key,DEFAULT[key]) for key in LOCAL_QWEN_SETTINGS}
+                    manual_api={key:saved.get(key,value) for key,value in MANUAL_API_DEFAULT.items()}
                     manual_api['drawing_text_only']=saved.get('drawing_text_only',False)
                     if saved.get('protected_key'):
                         try:manual_api['api_key']=secret(saved['protected_key'],True)
                         except Exception:
                             messagebox.showerror('Подключение','Введите ключ ручного подключения заново.',parent=self)
-                for key in LOCAL_QWEN_SETTINGS:fields[key].set(manual_api[key])
+                for key in ('url','model','api_key'):fields[key].set(manual_api[key])
                 text_only.set(manual_api['drawing_text_only'])
             selected_profile=choice
             refresh_api_profile()
@@ -4037,9 +4069,10 @@ class App(tk.Tk):
                 resolve_node_executable(values['node'])
                 if provider=='Codex':resolve_codex_executable(values['codex'])
                 values['drawing_text_only']=text_only.get()
-                local=profile.get()==API_LOCAL_QWEN
-                values['api_profile']='ollama_qwen25' if local else 'manual'
-                values['include_stream_usage']=local
+                identifier=profiles_by_label.get(profile.get(),'manual')
+                local=identifier in API_PROFILES
+                values['api_profile']=identifier
+                values['include_stream_usage']=API_PROFILES[identifier][1]['include_stream_usage'] if local else False
                 if local and manual_api is not None:
                     backup=dict(manual_api)
                     key=backup.pop('api_key')

@@ -279,7 +279,7 @@ DISCOVERY_FOLLOWUP_TOOLS = {
 
 STARTING_PRIMITIVES = (
     (r'цилиндр', 'create_cylinder'),
-    (r'блок|куб|параллелепипед', 'create_block'),
+    (r'блок|куб(?:ик)?|параллелепипед', 'create_block'),
     (r'сферу|шар', 'create_sphere'),
     (r'(?:усеч[её]нный\s+)?конус', 'create_cone'),
     (r'тор', 'create_torus'),
@@ -386,6 +386,11 @@ def is_bore_only_request(prompt, axis, cylinder, steps):
 _DIMENSION = r'(\d+(?:[.,]\d+)?)'
 _CENTER = r'(-?\d+(?:[.,]\d+)?)'
 _PRIMITIVE_START = r'\s*(?:добавь|построй|создай|сделай)\s+'
+_CUBE_REQUEST = re.compile(
+    _PRIMITIVE_START+r'(?:(?:новую\s+(?:3d[- ]?)?(?:модель|деталь))\s*[:—-]?\s+)?'
+    r'куб(?:ик)?(?:\s+со\s+стороной|\s+с\s+ребром)?\s+(?P<side>\d+(?:[.,]\d+)?)'
+    r'\s*(?:мм)?(?=$|[\s.!?,])',re.I,
+)
 _PRIMITIVE_END = r'\s*[.!]?(?:\s*проверь\s+(?:размеры|габариты)[.!]?)?\s*'
 _BLOCK_REQUEST = re.compile(
     _PRIMITIVE_START+r'(?:блок|параллелепипед)\s+'+r'\s*[x×х]\s*'.join([_DIMENSION]*3)
@@ -415,6 +420,11 @@ _BLOCK_BORE_REQUEST = re.compile(
 
 
 def rectangular_bore_spec(prompt):
+    cube=_CUBE_REQUEST.match(prompt)
+    if cube:
+        size=cube['side']
+        prompt=f'Построй блок {size} × {size} × {size} мм '+prompt[cube.end():].lstrip()
+        prompt=re.sub(r'\bи\s+сквозное\s+отверстие\b','и сделай сквозное отверстие',prompt,flags=re.I)
     match=_BLOCK_BORE_REQUEST.fullmatch(prompt)
     if not match:
         return None
@@ -438,7 +448,43 @@ def rectangular_bore_spec(prompt):
     return size,center,axis,diameter,depth
 
 
+def cube_bore_missing_diameter(prompt):
+    cube=_CUBE_REQUEST.match(prompt)
+    tail=prompt[cube.end():] if cube else ''
+    return bool(re.search(r'\bсквозн\w*\b',tail,re.I)
+                and re.search(r'\bотверст\w*\b',tail,re.I)
+                and not re.search(r'\d',tail)
+                and not re.search(r'\b(?:додумай|самостоятельно|на тво[её] усмотрение)\b',tail,re.I))
+
+
+def cube_bore_after_answer(prompt,answer):
+    if not cube_bore_missing_diameter(prompt):
+        return None
+    diameter=re.fullmatch(r'\s*(?:(?:диаметр(?:ом)?|[Ø⌀])\s*)?(\d+(?:[.,]\d+)?)\s*(?:мм)?[.!]?\s*',
+                          answer,re.I)
+    if not diameter:
+        return None
+    cube=_CUBE_REQUEST.match(prompt)
+    tail=prompt[cube.end():]
+    hole=re.search(r'\b(?:сквозным\s+отверстием|сквозное\s+отверстие)\b',tail,re.I)
+    if not hole:
+        return None
+    hole_request=tail[:hole.end()].strip().lstrip(',').strip()
+    placement=tail[hole.end():]
+    if re.fullmatch(r'(?:\s+(?:по|вдоль)\s+оси\s+[XYZ])?[.!]?\s*',placement,re.I):
+        placement=' по центру'+placement
+    completed=f'Построй куб {cube["side"]} мм {hole_request} Ø{diameter[1]}{placement}'
+    if rectangular_bore_spec(completed) is not None:
+        return completed
+
+
 def single_primitive_spec(prompt):
+    cube=_CUBE_REQUEST.match(prompt)
+    if cube and _PRIMITIVE_END.fullmatch(prompt[cube.end():]):
+        size=[float(cube['side'].replace(',','.'))]*3
+        if 0<size[0]<math.inf:
+            center=[0,0,0]
+            return 'create_block',size,center,dict(zip(('x_mm','y_mm','z_mm'),size),center_mm=center)
     block = _BLOCK_REQUEST.fullmatch(prompt)
     if block:
         size = [float(n.replace(',','.')) for n in block.groups()]
@@ -670,7 +716,7 @@ def is_flash_next(model):
     if not isinstance(model, str):
         return False
     identity = re.sub(r"[-_. ]+", "", model.strip().casefold().rsplit("/", 1)[-1])
-    return identity in ("shokin", "qwen38flashnext", "qwen38flashnextfp8", "qwen38flashnextnvfp4")
+    return identity in ("shokin", "qwen38flashnext", "qwen38flashnextfp8", "qwen38flashnextnvfp4", "qwen38flashnextiq2xs")
 
 
 def use_compact_api_profile(settings):

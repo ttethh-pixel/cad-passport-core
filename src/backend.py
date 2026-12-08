@@ -31,7 +31,7 @@ from progress import READY_REPLY_GUIDANCE
 from api_tool_profiles import (AUTO_SEQUENCE_REQUEST, AUTO_SEQUENCE_SYSTEM, AUTO_SEQUENCE_TOOLS, COMPACT_SYSTEM, DRAWING_TASK, PASSPORT_SYSTEM, PASSPORT_UPDATE_FIELDS, PLAN_BUILD, PLAN_SYSTEM, PLAN_TASK, SLOT_EDIT_DEFINITION, SLOT_EDIT_ID,
     SLOT_EDIT_REQUEST, SLOT_EDIT_SYSTEM, SLOT_EDIT_TOOL, DISCOVERY_FOLLOWUP_TOOLS,
     completion_tools, described_operation_tools, is_bore_only_request, is_flash_next, operation_argument_issue, operation_guidance_for_model, project_pinned_write_tools, centered_blind_bore_spec, centered_through_bore_spec, offset_through_bore_spec, single_primitive_spec, starting_primitive,
-    rectangular_bore_spec, use_compact_api_profile)
+    cube_bore_missing_diameter, rectangular_bore_spec, use_compact_api_profile)
 from support_build import SUPPORT_FIELDS, execute_support, parse_support_prompt
 from drawing_diameter import (MODEL_RESIZE_TOOLS, add_end_diameter, change_model_bore,
                               edit_bushing_and_update_sheet, requested_bushing_resize,
@@ -103,8 +103,7 @@ def check_api_connection(settings):
     check_tools = is_flash_next(settings['model'])
     if check_tools:
         body['messages'][0]['content'] = 'Call connection_check with an empty JSON object. Use the tool call, with no prose.'
-        body['tool_choice'] = 'auto'
-        body['stream'] = True
+        body.update(tool_choice='auto',stream=True,temperature=0,max_tokens=256)
     request = urllib.request.Request(endpoint, json.dumps(body).encode('utf-8'), headers)
     try:
         with urllib.request.build_opener(NoProbeRedirect()).open(request, timeout=45 if check_tools else 20) as response:
@@ -466,6 +465,10 @@ class ProviderStreamInterrupted(ValueError):
     """A model reply ended before the tool envelope was complete."""
 
 
+class ProviderAnswerLimit(ValueError):
+    pass
+
+
 class ProviderContextLimit(ValueError):
     def __init__(self):
         super().__init__('Провайдер отклонил запрос из-за длины контекста. '
@@ -552,6 +555,41 @@ def compact_snapshot_history(messages):
     return history
 
 
+def local_request_history(messages, limit=14000):
+    if len(messages)<4:
+        return messages
+    head,exchanges=messages[:2],[]
+    for message in messages[2:]:
+        if message['role']=='tool' and exchanges and exchanges[-1][0].get('tool_calls'):
+            exchanges[-1].append(message)
+        else:
+            exchanges.append([message])
+    def size(items):
+        return len(json.dumps(items,ensure_ascii=False,separators=(',',':')))
+    total=size(head)
+    selected=[]
+    for exchange in reversed(exchanges):
+        total+=size(exchange)
+        if selected and total>limit:
+            break
+        selected.append(exchange)
+    return [*head,*(message for exchange in reversed(selected) for message in exchange)]
+
+
+LOCAL_CAD_TOOLS = frozenset((
+    'tflex_run','tflex_get_context','tflex_measure','tflex_find_operations','tflex_describe_operation',
+    'tflex_describe_operations','tflex_list_faces','tflex_list_edges',
+))
+LOCAL_REPLY_SYSTEM = (
+    'Ты помощник T-FLEX CAD. Размеры в мм. Отвечай кратко. '
+    'Для CAD действия используй только предоставленные tool_calls. Для простого действия используй одну операцию. '
+    'Параметры бери из задания и актуального документа. Если обязательного размера или элемента нет, '
+    'задай один вопрос с меткой [УТОЧНЕНИЕ]. Проверь результат вызова перед ответом. '
+    'Не повторяй подтверждённую операцию. Сохраняй по запросу.'
+)
+LOCAL_TEXT_GREETING = re.compile(r'\s*(?:привет|здравствуй(?:те)?|добр(?:ое утро|ый день|ый вечер)|hello|hi)[!.?]*\s*',re.I)
+
+
 def provider_retry_delay(error, retry):
     if retry>=2:return None
     if isinstance(error,urllib.error.HTTPError):
@@ -606,8 +644,14 @@ class ApiAgent:
         target=('\nЦелевой T-FLEX process_id='+settings['tflex_pid']+
             '. Этот экземпляр закреплён программой.') if settings.get('tflex_pid') else ''
         self.compact_tools = use_compact_api_profile(settings)
+        self.local_flash_preset = bool(
+            str(settings.get('model','')).casefold()=='qwen3.8-flash-next-iq2_xs'
+            and urlsplit(settings.get('url','')).hostname in ('127.0.0.1','localhost','::1'))
+        self.small_local_context = self.local_flash_preset
+        self.local_task_id, self.local_task_start = None, 1
         guidance=getattr(mcp,'mode_instructions','')
-        system = (COMPACT_SYSTEM if self.compact_tools else SYSTEM)+'\n'+READY_REPLY_GUIDANCE
+        system = (LOCAL_REPLY_SYSTEM if self.small_local_context else COMPACT_SYSTEM if self.compact_tools else SYSTEM)
+        system += '\n'+READY_REPLY_GUIDANCE
         self.compact_context_history = False
         self.messages = [{'role':'system','content':system+target+('\n'+guidance if guidance else '')}]
         if mcp and hasattr(mcp,'application_id'):
@@ -680,9 +724,15 @@ class ApiAgent:
         if cancelled.is_set():
             raise RuntimeError('Остановлено перед следующим вызовом')
         history = without_repeated_attachments(messages)
+        if self.small_local_context:
+            history = local_request_history(compact_snapshot_history(history))
         if self.compact_context_history:
             history = compact_snapshot_history(history)
         body = {'model':self.settings['model'], 'messages':history, 'tools':tools, 'stream':True}
+        answer_retried = False
+        if self.small_local_context:
+            passport_write = any(tool['function']['name']=='tflex_save_drawing_passport' for tool in tools)
+            body.update(temperature=0, max_tokens=2048 if response_schema or passport_write else 640 if tools else 256)
         if response_schema is not None:
             body.update(stream=False, temperature=0, response_format={
                 'type': 'json_schema', 'json_schema': response_schema})
@@ -704,6 +754,14 @@ class ApiAgent:
             try:
                 message,usage=self.read_provider_response(request,item_id,cancelled)
                 completed=True
+            except ProviderAnswerLimit:
+                self.emit(event('message_superseded',item_id=item_id))
+                if not self.small_local_context or answer_retried or retry>=2 or cancelled.is_set():
+                    raise
+                answer_retried = True
+                body['max_tokens'] = min(3072,body['max_tokens']*2)
+                request = urllib.request.Request(completion_endpoint(self.settings),json.dumps(body).encode(),headers)
+                self.emit(event('provider_retry',item_id=item_id,delay_s=0,reason='output_limit'))
             except ProviderContextLimit:
                 self.emit(event('message_superseded',item_id=item_id))
                 if cancelled.is_set():
@@ -1337,11 +1395,13 @@ class ApiAgent:
 
         spec=rectangular_bore_spec(prompt)
         pin=confirmed_document({'document':getattr(self.mcp,'document',None)})
-        required={AUTO_SEQUENCE,'tflex_get_context','tflex_verify_model_features'}
+        packet=self.settings.get('mcp_mode')==AUTO_CAD_MODE
+        required={'tflex_get_context','tflex_verify_model_features'}
+        required |= {AUTO_SEQUENCE} if packet else {'tflex_check_build_plan','tflex_next_build_step','tflex_run'}
         if (not spec or not pin or getattr(self.mcp,'construction_passports',None) or
                 not required <= {tool['name'] for tool in self.mcp.tools}):
             return None
-        invoke=self.build_invoker(cancelled,'rectangular_bore_auto')
+        invoke=self.build_invoker(cancelled,'rectangular_bore_auto' if packet else 'rectangular_bore_plan')
         snapshot=invoke('tflex_get_context',{})
         if (confirmed_document(snapshot)!=pin or snapshot.get('operations')!=[] or
                 any(snapshot.get(key) for key in ('profiles','sketches','nodes','paths','lcss','drawing_views'))):
@@ -1365,8 +1425,23 @@ class ApiAgent:
                 return 'T-FLEX не подтвердил документ и ревизию построенного тела.'
             return None
 
-        receipt=invoke(AUTO_SEQUENCE,args,validate=check_receipt)
-        revision=receipt['context']['document']['revision']
+        if packet:
+            receipt=invoke(AUTO_SEQUENCE,args,validate=check_receipt)
+            revision=receipt['context']['document']['revision']
+        else:
+            checked_plan=invoke('tflex_check_build_plan',{key:args[key]
+                for key in ('document_id','expected_revision','steps')})
+            first=checked_plan.get('first_call')
+            if not checked_plan.get('plan_id') or not isinstance(first,dict):
+                raise RuntimeError('MCP не подтвердил план блока с отверстием.')
+            result=self.execute_checked_plan(checked_plan['plan_id'],
+                {'first_call':first,'step_count':len(args['steps'])},cancelled)
+            if result['status']!='succeeded':
+                raise RuntimeError(result['error']['message'])
+            current=confirmed_document({'document':self.mcp.document})
+            if not current or current[0]!=pin[0] or current[1]<=pin[1]:
+                raise RuntimeError('MCP не подтвердил новую ревизию детали с отверстием.')
+            revision=current[1]
         features=[{'feature_id':'stock','checks':[
             {'kind':'bounds','expected':{'min_mm':low,'max_mm':high}},
         ]}, *centered_bore_checks(low,high,axis,[(diameter,depth)])]
@@ -1883,7 +1958,9 @@ class ApiAgent:
             break
 
     def run(self, prompt, images, cancelled, *, source_images=None, plate_prompt=None,
-            require_execution=False, ready_passport_id=None):
+            require_execution=False, ready_passport_id=None, task_id=None):
+        if self.small_local_context and task_id and task_id!=self.local_task_id:
+            self.local_task_id, self.local_task_start = task_id,len(self.messages)
         try:
             return self._run(prompt, images, cancelled, source_images=source_images, plate_prompt=plate_prompt,
                              require_execution=require_execution, ready_passport_id=ready_passport_id)
@@ -1943,7 +2020,14 @@ class ApiAgent:
             axial = self.try_axial_stations(original_prompt, cancelled)
             if axial:
                 return axial
-        if (self.settings.get('mcp_mode')==AUTO_CAD_MODE and not attachments and not images and
+        if (self.small_local_context and not attachments and not images
+                and cube_bore_missing_diameter(original_prompt)):
+            summary='[УТОЧНЕНИЕ] Какой диаметр сквозного отверстия? Укажите также грань и смещение, если оно должно быть не по центру.'
+            item_id='native-'+str(uuid4())
+            self.messages.append({'role':'assistant','content':summary})
+            self.emit(event('message_completed',item_id=item_id,text=summary))
+            return item_id,summary
+        if ((self.settings.get('mcp_mode')==AUTO_CAD_MODE or self.small_local_context) and not attachments and not images and
                 getattr(self.mcp,'passport_only',False) is not True and
                 getattr(self.mcp,'save_only',False) is not True):
             rectangular_bore=self.try_rectangular_bore_packet(original_prompt,cancelled)
@@ -2274,6 +2358,7 @@ class ApiAgent:
         confirmed_context = None
         native_mass_properties = None
         starter_notes = ''
+        shortlist_requested = False
         single_primitive = None
         bore_ref = None
         bore_axis = None
@@ -2302,7 +2387,8 @@ class ApiAgent:
                     prompt, snapshot, set(base_tools), cancelled)
                 if structured_plan:
                     return structured_plan
-            primitive = starting_primitive(original_prompt)
+            requested_primitive = single_primitive_spec(original_prompt)
+            primitive = requested_primitive[0] if requested_primitive else starting_primitive(original_prompt)
             through_bore = centered_through_bore_spec(original_prompt)
             bore = ((through_bore or centered_blind_bore_spec(original_prompt)) if confirmed_context and not primitive
                     and not task_system and 'tflex_list_faces' in base_tools else None)
@@ -2380,6 +2466,27 @@ class ApiAgent:
                     operation = description['result']
                     if operation.get('limitations'):
                         starter_notes = ' Ограничения '+tool['name']+': '+' '.join(operation['limitations'])
+            shortlist_requested = bool(
+                self.local_flash_preset and confirmed_context and needs_build_receipt and original_request.strip()
+                and not (starter_operation or discovered or task_system or attachments or packet_requested or check_passports)
+                and {'tflex_find_operations','tflex_describe_operations'} <= base_tools.keys())
+            if shortlist_requested:
+                try:
+                    search = read('tflex_find_operations', {'query':original_request,'limit':5})
+                    ids = list(dict.fromkeys(
+                        row['id'] for row in search.get('operations') or []
+                        if isinstance(row,dict) and row.get('mutates') is True
+                        and isinstance(row.get('id'),str) and row['id'] and not row['id'].startswith('recipe:')
+                    ))[:5]
+                    if ids:
+                        description = read('tflex_describe_operations', {'ids':ids})
+                        for tool in described_operation_tools(
+                                'tflex_describe_operations', {'structuredContent':description}, run_tool):
+                            if tool['operation_id'] in ids:
+                                discovered[tool['name']] = tool
+                except RuntimeError:
+                    if cancelled.is_set():
+                        raise
             focus_on_discovered = bool(discovered)
         retried_unknown_tool = False
         attempted_tool_recovery = set()
@@ -2430,6 +2537,9 @@ class ApiAgent:
                 'Чат уже выполнил все операции проверенного плана. Не повторяй их. Проверь признаки по паспорту.'})
         stable_reads = {}
         refreshed_revision = False
+        followup_tools = DISCOVERY_FOLLOWUP_TOOLS
+        if self.local_flash_preset:
+            followup_tools = followup_tools | {'tflex_find_operations'}
         for _ in range(80):
             if invalid_arguments >= 3:
                 if passport_only:
@@ -2438,8 +2548,9 @@ class ApiAgent:
                         'Последняя сохранённая редакция остаётся доступна.')
                 raise ValueError("Модель трижды передала неполные или неверные аргументы JSON. Уточните следующую операцию.")
             unknown_in_response = False
-            history = [task_system,*self.messages[1:]] if task_system else self.messages
-            base = ({name:tool for name, tool in base_tools.items() if name in DISCOVERY_FOLLOWUP_TOOLS}
+            history_start = self.local_task_start if self.small_local_context else 1
+            history = [task_system or self.messages[0],*self.messages[history_start:]]
+            base = ({name:tool for name, tool in base_tools.items() if name in followup_tools}
                     if focus_on_discovered else base_tools)
             offered = {**base, **discovered} if focus_on_discovered else base
             if packet_requested and not fallback_stepwise:
@@ -2483,6 +2594,9 @@ class ApiAgent:
                 if pinned_writes:
                     context_hint += (' Для '+', '.join(pinned_writes)+
                                      ' передай id и args. Документ, ревизию и UUID добавит чат.')
+                if shortlist_requested and not build_observed:
+                    context_hint += (' Если ни одна схема не подходит для нужного действия, '
+                                     'вызови tflex_find_operations с точным названием действия, затем опиши выбранные ID.')
                 if focus_on_discovered:
                     context_hint += ' Передай параметры tflex_op_* прямо по её схеме. Документ и UUID добавит чат.'
                     if starter_notes:
@@ -2536,6 +2650,17 @@ class ApiAgent:
             if passport_repair_pending:
                 offered = {PASSPORT_SAVE:offered[PASSPORT_SAVE]}
                 passport_repair_pending = False
+            if self.small_local_context and not (passport_only or attachments):
+                if LOCAL_TEXT_GREETING.fullmatch(original_request):
+                    offered = {}
+                elif single_primitive and not build_observed and any(name.startswith('tflex_op_') for name in offered):
+                    offered = {name:tool for name,tool in offered.items() if name=='tflex_op_'+single_primitive[0]}
+                elif not (task_system or check_passports or passport_plan or DRAWING_TASK.search(original_request)
+                          or packet_requested or verification_only):
+                    allowed = LOCAL_CAD_TOOLS | OPERATION_STATUS_TOOLS | {CHECKED_PLAN_TOOL}
+                    if build_observed or 'verify' in Task(original_request).plan and not needs_build_receipt:
+                        allowed |= {'tflex_verify_model_features','tflex_sample_material'}
+                    offered = {name:tool for name,tool in offered.items() if name in allowed or name.startswith('tflex_op_')}
             tools = [{'type':'function','function':{'name':tool['name'],
                       'description':tool.get('description',''),'parameters':tool['inputSchema']}}
                      for tool in offered.values()]
@@ -3281,7 +3406,8 @@ class ApiAgent:
 
 def rejected_completion(reason):
     cause={'length':'лимит длины ответа','content_filter':'фильтр содержимого'}[reason]
-    return ValueError(f'Ответ API остановлен сервером. Причина — {cause}. Инструменты из ответа не выполнены.')
+    error_type = ProviderAnswerLimit if reason=='length' else ValueError
+    return error_type(f'Ответ API остановлен сервером. Причина — {cause}. Инструменты из ответа не выполнены.')
 
 
 def provider_reasoning(message):

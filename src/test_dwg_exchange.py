@@ -1,7 +1,60 @@
 import math
+from pathlib import Path
+from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import Mock, patch
 
-from dwg_exchange import dwg_bore_assignments, dwg_bore_depth, dwg_pending_bores, dwg_stock, dwg_thickness
+from dwg_exchange import (dwg_attachment, dwg_bore_assignments, dwg_bore_depth, dwg_pending_bores,
+                          dwg_stock, dwg_thickness)
+
+
+class DwgImportRoutingTests(unittest.TestCase):
+    def test_plain_import_never_starts_cad_or_modifies_source(self):
+        from app import App, Task
+
+        with TemporaryDirectory() as folder:
+            source = Path(folder) / 'plate.dwg'
+            original = b'AC1027 fixture bytes'
+            source.write_bytes(original)
+            for prompt in ('Импортируй DWG', 'Просто импортируй', 'Пожалуйста, открой этот DWG', 'Загрузи DWG'):
+                with self.subTest(prompt=prompt):
+                    app, journal = Mock(), Mock()
+                    attachment = dwg_attachment(prompt, [source])
+                    self.assertEqual(attachment, source)
+                    with patch('app.cache_dwg') as cache:
+                        App.dispatch_message(app, prompt, [source])
+                        with self.assertRaisesRegex(RuntimeError, 'откройте DWG в T-FLEX CAD'):
+                            App.run_dwg_task(app, Task(prompt), attachment, journal, {}, Mock(), None)
+                        cache.assert_not_called()
+                    app.status.set.assert_called_once()
+                    self.assertIn('Сделай модель по открытому DWG', app.status.set.call_args.args[0])
+                    self.assertEqual([call[0] for call in app.mock_calls], ['status.set'])
+                    self.assertEqual(journal.mock_calls, [])
+            self.assertEqual(source.read_bytes(), original)
+            self.assertEqual(list(Path(folder).iterdir()), [source])
+
+    def test_explicit_reconstruction_still_routes_to_model_or_drawing(self):
+        from app import App, Task
+
+        source = Path('plate.dwg')
+        for prompt, expected in (
+            ('Сделай модель по DWG', 'model'),
+            ('Сделай чертёж по DWG', 'drawing'),
+            ('Импортируй DWG и построй модель', 'model'),
+            ('Импортируй DWG и построй чертёж', 'drawing'),
+        ):
+            with self.subTest(prompt=prompt):
+                app = Mock()
+                app.mcp.tools = [{'name':'tflex_inspect_dwg_source'}]
+                profile = {'geometry_family':'capsule_profile'}
+                attachment = dwg_attachment(prompt, [source])
+                with (patch('app.cache_dwg', return_value=(source, 'digest')),
+                      patch('app.checked', return_value={'sha256':'digest'}),
+                      patch('app.dwg_scaled_plate', return_value=None),
+                      patch('app.dwg_capsule_stock', return_value=profile)):
+                    App.run_dwg_task(app, Task(prompt), attachment, Mock(), {}, Mock(), None)
+                app.run_dwg_profile_task.assert_called_once()
+                self.assertEqual(app.run_dwg_profile_task.call_args.kwargs, {'action':expected})
 
 
 class DwgCircleIntentTests(unittest.TestCase):

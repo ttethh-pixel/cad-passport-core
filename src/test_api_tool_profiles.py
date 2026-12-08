@@ -17,6 +17,21 @@ def reply(message):
 
 
 class ApiProfileTests(unittest.TestCase):
+    def test_cube_bore_clarification_preserves_placement(self):
+        from api_tool_profiles import cube_bore_after_answer, rectangular_bore_spec
+
+        bare = cube_bore_after_answer('Сделай кубик 40 мм и сквозное отверстие.', '8 мм')
+        self.assertEqual(rectangular_bore_spec(bare), ([40, 40, 40], [0, 0, 0], 'Z', 8, None))
+
+        axial = cube_bore_after_answer(
+            'Построй куб 40 мм со сквозным отверстием по центру по оси Y', 'Диаметр 8 мм')
+        self.assertEqual(rectangular_bore_spec(axial), ([40, 40, 40], [0, 0, 0], 'Y', 8, None))
+
+        for tail in ('не по центру', 'из боковой грани', 'и выпусти чертёж'):
+            with self.subTest(tail=tail):
+                self.assertIsNone(cube_bore_after_answer(
+                    f'Построй куб 40 мм со сквозным отверстием {tail}', '8 мм'))
+
     def test_followup_sends_one_copy_of_each_identical_attachment(self):
         original={'type':'image_url','image_url':{'url':'data:image/png;base64,AQID'}}
         separate={'type':'image_url','image_url':{'url':'data:image/png;base64,AQIE'}}
@@ -415,6 +430,9 @@ class CompactToolsTests(unittest.TestCase):
             {'jsonrpc':'2.0','id':5,'method':'tools/call','params':{
                 'name':'tflex_describe_operations','arguments':{'ids':['PrismaticBlock']},
             }},
+            {'jsonrpc':'2.0','id':6,'method':'tools/call','params':{
+                'name':'tflex_describe_operations','arguments':{'ids':['loft_profiles']},
+            }},
         ]
         result = subprocess.run([installed_node(), str(ROOT / 'mcp' / 'engineer-server.mjs')],
                                 input=''.join(json.dumps(call) + '\n' for call in calls),
@@ -424,6 +442,7 @@ class CompactToolsTests(unittest.TestCase):
         cls.route_result = replies[2]
         cls.described_operations = replies[3]
         cls.catalog_recovery = replies[4],replies[5]
+        cls.described_loft = replies[6]
 
     def test_mcp_schema_lookup_resolves_alias_and_separates_unknown_names(self):
         mixed, single = self.catalog_recovery
@@ -626,6 +645,52 @@ class CompactToolsTests(unittest.TestCase):
             {'name':'tflex_describe_operations','arguments':requested},
             {'name':'tflex_run','arguments':sent},
         ])
+
+    def test_local_flash_prescreens_geometry_operations_with_catalogue(self):
+        prompt = 'Построй тело по сечениям'
+        document = {'document_id':'fixture','revision':4}
+        loft = self.described_loft['structuredContent']['operations'][0]
+        mcp = Mock(tools=self.tools, document=document, application_id='fixture',
+                   mode_instructions='', stage_label=Mock(return_value='Читаю'))
+        mcp.call.side_effect = [
+            {'structuredContent':{'status':'succeeded','document':document}},
+            {'structuredContent':{'status':'succeeded','operations':[
+                {'id':'recipe:loft','mutates':True,'group':'recipe'},
+                {'id':'list_profiles','mutates':False},
+                {'id':'loft_profiles','mutates':True},
+                {'id':'loft_profiles','mutates':True},
+            ]}},
+            self.described_loft,
+            {'structuredContent':{'status':'succeeded'}},
+        ]
+        agent = ApiAgent({'url':'http://127.0.0.1:8080/v1','model':'qwen3.8-flash-next-iq2_xs'},
+                         Mock(), Mock(), mcp=mcp)
+        args = {'profile_refs':[dict(document,id=10,kind='profile'),dict(document,id=11,kind='profile')]}
+        command = {'role':'assistant','tool_calls':[{'id':'build','function':{
+            'name':'tflex_op_loft_profiles','arguments':json.dumps(args)}}]}
+        with patch('backend.urllib.request.urlopen', side_effect=[
+                reply(command),reply({'role':'assistant','content':'Готово'})]) as provider:
+            self.assertEqual(agent.run(prompt+'\nСлужебный контекст', [], threading.Event(),
+                                       require_execution=True)[1], 'Готово')
+
+        first = json.loads(provider.call_args_list[0].args[0].data)
+        offered = {tool['function']['name']:tool['function']['parameters'] for tool in first['tools']}
+        self.assertEqual({name for name in offered if name.startswith('tflex_op_')},
+                         {'tflex_op_loft_profiles'})
+        self.assertEqual(offered['tflex_op_loft_profiles'], loft['inputSchema'])
+        self.assertTrue({'tflex_find_operations','tflex_describe_operations'} <= offered.keys())
+        self.assertNotIn('tflex_run', offered)
+        self.assertIn('Если ни одна схема не подходит', first['messages'][0]['content'])
+        trace = [call.args[1] for call in mcp.call.call_args_list]
+        self.assertEqual(trace[:3],[
+            {'name':'tflex_get_context','arguments':{}},
+            {'name':'tflex_find_operations','arguments':{'query':prompt,'limit':5}},
+            {'name':'tflex_describe_operations','arguments':{'ids':['loft_profiles']}},
+        ])
+        self.assertEqual(trace[3]['name'], 'tflex_run')
+        native = trace[3]['arguments']
+        self.assertEqual((native['id'],native['args'],native['document_id'],native['expected_revision']),
+                         ('loft_profiles',args,'fixture',4))
 
     def test_compact_alias_uses_only_current_confirmed_document(self):
         from uuid import UUID
