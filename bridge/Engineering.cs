@@ -1447,7 +1447,8 @@ namespace TflexCodexBridge {
         operation=="resize_parametric_block"?PrepareParametricBlockResize(d,args,row):null;
       OrthogonalBoreSheet orthogonalBoreSheet=null;
       if(operation=="hole"&&args.ContainsKey("center_xy_mm")) {
-        CheckOrthogonalBoreCenter(d,args);
+        ThickenExtrusion baseStock;
+        CheckOrthogonalBoreCenter(d,args,out baseStock);
         orthogonalBoreSheet=ReadOrthogonalBoreSheet(d,args);
       }
       var orthogonalEdit=operation=="resize_orthogonal_profile"?PrepareOrthogonalProfileEdit(d,args,row):null;
@@ -4175,8 +4176,9 @@ if(id=="extrude_curve_surface") {
           if(mode=="through")length=box[dim+3]-box[dim]+2;
           else if(mode=="blind"){length=Positive(a,"depth_mm");if(length>=box[dim+3]-box[dim])throw new ArgumentException("Blind depth must be less than body span");center[dim]=box[dim+3]-length/2;}
           else throw new ArgumentException("mode must be through/blind");
+          ThickenExtrusion orthogonalStock=null;
           if(a.ContainsKey("center_xy_mm")) {
-            var xy=CheckOrthogonalBoreCenter(d,a);
+            var xy=CheckOrthogonalBoreCenter(d,a,out orthogonalStock);
             center[0]=xy[0];center[1]=xy[1];
           }
           double diameter=Positive(a,"diameter_mm");
@@ -4189,7 +4191,8 @@ if(id=="extrude_curve_surface") {
             center[dim]=entry+sign*(length-overrun)/2;
             length+=overrun;
           }
-          tool=a.ContainsKey("center_xy_mm")?CreateOrthogonalCutter(d,(ThickenExtrusion)target,diameter,center,name+"_tool"):
+          tool=orthogonalStock!=null?CreateOrthogonalCutter(d,orthogonalStock,diameter,center,
+            name+"_tool"+(target is BooleanOperation?"_"+target.ObjectId:"")):
             Cylinder(d,diameter,length,center,axis,name+"_tool");generatedTool=tool;
           var applied=d.ApplyChanges(true);if(applied.ToString()!="OK")throw new InvalidOperationException("APPLY_CHANGES_"+applied);
         } else if(a.ContainsKey("tool_refs")) {
@@ -4199,7 +4202,9 @@ if(id=="extrude_curve_surface") {
           tool=null;
         } else {tool=Resolve(Obj(a,"tool_ref")) as Operation;if(tool==null)throw new ArgumentException("tool_ref required");}
         if(tool!=null)tools.Add(tool);
-        var o=new BooleanOperation(d);o.Name=name;string type=id=="hole"?"Subtract":S(a,"type","Subtract");
+        var o=new BooleanOperation(d);
+        o.Name=id=="hole"&&a.ContainsKey("center_xy_mm")&&target is BooleanOperation?name+"_"+target.ObjectId:name;
+        string type=id=="hole"?"Subtract":S(a,"type","Subtract");
         o.Function=(BooleanOperation.FunctionType)Enum.Parse(typeof(BooleanOperation.FunctionType),type,true);
         o.FirstOperands.Add(new BooleanOperation.OperandsArray.Operand(target,false));foreach(var selected in tools)o.SecondOperands.Add(new BooleanOperation.OperandsArray.Operand(selected,false));return o;
       }

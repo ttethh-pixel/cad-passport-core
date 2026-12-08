@@ -311,8 +311,8 @@ namespace TflexCodexBridge {
       public AreaProfile Profile;
       public ThickenExtrusion Extrusion;
       public Operation Result;
-      public Cylinder Cutter;
-      public StockBore Bore;
+      public Cylinder[] Cutters;
+      public StockBore[] Bores;
       public Variable Thickness;
       public Variable[][] VertexCoordinates;
       public Dictionary<Variable,double> Changes;
@@ -355,17 +355,27 @@ namespace TflexCodexBridge {
         }).ToArray()).ToArray();
     }
 
-    double[] CheckOrthogonalBoreCenter(Document document,Dictionary<string,object> args) {
+    double[] CheckOrthogonalBoreCenter(Document document,Dictionary<string,object> args,out ThickenExtrusion extrusion) {
       var coordinateList=args["center_xy_mm"] as System.Collections.IEnumerable;
       var center=coordinateList==null?new double[0]:coordinateList.Cast<object>().Select(Convert.ToDouble).ToArray();
       RequireParametricSketch(center.Length==2&&center.All(value=>!Double.IsNaN(value)&&!Double.IsInfinity(value))&&
         S(args,"axis","Z")=="Z"&&S(args,"mode")=="through"&&!args.ContainsKey("entry_face_ref"),
         "ORTHOGONAL_BORE_REQUIRES_XY_AND_THROUGH_Z");
-      var extrusion=Resolve(Obj(args,"target_ref")) as ThickenExtrusion;
+      var result=Resolve(Obj(args,"target_ref")) as Operation;
+      Cylinder[] cutters;
+      Variable thickness;
+      extrusion=ReadOrthogonalStock(document,result,out cutters,out thickness);
+      RequireParametricSketch(cutters.Length<16,"ORTHOGONAL_BORE_COUNT_LIMIT");
       AreaProfile profile;
-      var points=ReadOrthogonalCoordinates(document,extrusion,out profile)
+      var points=ReadOrthogonalCoordinates(document,extrusion,out profile,cutters.Length==0)
         .Select(pair=>pair.Select(variable=>variable.RealValue).ToArray()).ToArray();
-      RequireOrthogonalBoreClearance(points,center,Positive(args,"diameter_mm"));
+      double diameter=Positive(args,"diameter_mm");
+      RequireOrthogonalBoreClearance(points,center,diameter);
+      if(cutters.Length>0) {
+        var existing=ReadOrthogonalThroughBores(result,extrusion.ForwardLength.Value,cutters.Length);
+        RequireParametricSketch(existing.All(bore=>Math.Sqrt(Math.Pow(center[0]-bore.X,2)+Math.Pow(center[1]-bore.Y,2))>
+          (bore.Diameter+diameter)/2+.001),"ORTHOGONAL_BORE_INTERSECTS_EXISTING_BORE");
+      }
       return center;
     }
 
@@ -389,13 +399,18 @@ namespace TflexCodexBridge {
     Cylinder CreateOrthogonalCutter(Document document,ThickenExtrusion extrusion,double diameter,
       double[] center,string name) {
       double depth=extrusion.ForwardLength.Value;
-      RequireParametricSketch(PocketDepthNear(center[2],depth/2)&&extrusion.ForwardLength.Variable==null&&
-        new[]{OrthogonalThickness,OrthogonalBoreCenter,OrthogonalBoreHalfHeight}.All(key=>document.FindVariable(key)==null),
-        "ORTHOGONAL_BORE_DATUM_CONFLICT");
-      var thickness=new Variable(document,OrthogonalThickness,depth);
-      var level=new Variable(document,OrthogonalBoreCenter,OrthogonalThickness+"/2");
-      var half=new Variable(document,OrthogonalBoreHalfHeight,OrthogonalThickness+"/2+1");
-      extrusion.ForwardLength=new Parameter(thickness);
+      RequireParametricSketch(PocketDepthNear(center[2],depth/2),"ORTHOGONAL_BORE_DATUM_CONFLICT");
+      var level=document.FindVariable(OrthogonalBoreCenter);
+      var half=document.FindVariable(OrthogonalBoreHalfHeight);
+      if(extrusion.ForwardLength.Variable==null) {
+        RequireParametricSketch(level==null&&half==null&&document.FindVariable(OrthogonalThickness)==null,
+          "ORTHOGONAL_BORE_DATUM_CONFLICT");
+        var thickness=new Variable(document,OrthogonalThickness,depth);
+        level=new Variable(document,OrthogonalBoreCenter,OrthogonalThickness+"/2");
+        half=new Variable(document,OrthogonalBoreHalfHeight,OrthogonalThickness+"/2+1");
+        extrusion.ForwardLength=new Parameter(thickness);
+      }
+      RequireParametricSketch(level!=null&&half!=null,"ORTHOGONAL_BORE_DATUM_UNCONFIRMED");
       RequireParametricSketch(document.ApplyChanges(false).ToString()=="OK"&&
         PocketDepthNear(level.RealValue,center[2])&&PocketDepthNear(half.RealValue,depth/2+1),
         "ORTHOGONAL_BORE_DATUM_UNCONFIRMED");
@@ -417,21 +432,42 @@ namespace TflexCodexBridge {
         cutter.Symmetry&&cutter.DependsOn(level);
     }
 
-    StockBore ReadOrthogonalThroughBore(Operation result,double depth) {
+    static ThickenExtrusion ReadOrthogonalStock(Document document,Operation result,out Cylinder[] cutters,out Variable thickness) {
+      RequireParametricSketch(result!=null&&result.TopLevel,"ORTHOGONAL_EXTRUSION_REQUIRED");
+      var operations=Document3D.GetOperations(document).Where(item=>item!=null).ToArray();
+      var extrusion=StockFromBoreChain(result,operations,out cutters) as ThickenExtrusion;
+      RequireParametricSketch(extrusion!=null,"ORTHOGONAL_EXTRUSION_REQUIRED");
+      thickness=null;
+      foreach(var cutter in cutters)
+        RequireParametricSketch(ReadOrthogonalBoreDatum(document,extrusion,cutter,out thickness),"ORTHOGONAL_BORE_DATUM_UNCONFIRMED");
+      return extrusion;
+    }
+
+    StockBore[] ReadOrthogonalThroughBores(Operation result,double depth,int count) {
       var faces=((IEnumerable<object>)Faces(Ref(result,"operation"),true)["faces"]).Cast<Dictionary<string,object>>()
         .Where(face=>S(face,"surface_type")=="CylinderSurface").ToArray();
-      RequireParametricSketch(faces.Length==1&&S(faces[0],"bore_axial_axis")=="Z"&&
-        PocketDepthSame(faces[0]["bore_axial_span_mm"] as double[],new[]{0.0,depth})&&
-        Object.Equals(faces[0]["bore_axis_void_below"],true)&&Object.Equals(faces[0]["bore_axis_void_above"],true),
-        "ORTHOGONAL_THROUGH_BORE_UNCONFIRMED");
-      var center=(double[])faces[0]["cylinder_axis_origin_mm"];
-      return new StockBore{X=center[0],Y=center[1],Diameter=N(faces[0],"cylinder_diameter_mm")};
+      RequireParametricSketch(faces.Length==count,"ORTHOGONAL_BORE_COUNT_MISMATCH");
+      return faces.Select(face=>{
+        RequireParametricSketch(S(face,"bore_axial_axis")=="Z"&&
+          PocketDepthSame(face["bore_axial_span_mm"] as double[],new[]{0.0,depth})&&
+          Object.Equals(face["bore_axis_void_below"],true)&&Object.Equals(face["bore_axis_void_above"],true),
+          "ORTHOGONAL_THROUGH_BORE_UNCONFIRMED");
+        var center=(double[])face["cylinder_axis_origin_mm"];
+        return new StockBore{X=center[0],Y=center[1],Diameter=N(face,"cylinder_diameter_mm")};
+      }).OrderBy(bore=>bore.X).ThenBy(bore=>bore.Y).ToArray();
     }
 
     sealed class OrthogonalBoreSheet {
       public SimpleDrawingProjection[] Views;
       public Dictionary<string,string> Layout,Bindings;
       public double Radius;
+      public Dictionary<string,int> EndCircleCounts;
+    }
+
+    static int OrthogonalCircleCount(Projection view,double radius) {
+      return new ProjectionOutlineArray(view).Cast<ProjectionOutline>().Count(outline=>
+        outline.Geometry is TFlex.Model.Model2D.CircleGeometry&&
+        PocketDepthNear(((TFlex.Model.Model2D.CircleGeometry)outline.Geometry).Radius,radius*view.Scale.Value));
     }
 
     OrthogonalBoreSheet ReadOrthogonalBoreSheet(Document document,Dictionary<string,object> args) {
@@ -441,8 +477,11 @@ namespace TflexCodexBridge {
       if(views.Length==0)return null;
       RequireParametricSketch(views.All(view=>view.Page!=null&&view.Page.PageType==PageType.Normal&&
         new ProjectionOutlineArray(view).Length>0),"ORTHOGONAL_BORE_DRAWING_SOURCE_UNCONFIRMED");
+      double radius=Positive(args,"diameter_mm")/2;
       return new OrthogonalBoreSheet{Views=views,Layout=views.ToDictionary(view=>view.ObjectId.ToString(),ProjectionLayoutKey),
-        Bindings=ProjectionBindings(document,views),Radius=Positive(args,"diameter_mm")/2};
+        Bindings=ProjectionBindings(document,views),Radius=radius,
+        EndCircleCounts=views.Where(view=>!(view is ProjectionWithSection)&&view.Name=="base-view")
+          .ToDictionary(view=>view.ObjectId.ToString(),view=>OrthogonalCircleCount(view,radius))};
     }
 
     void RefreshOrthogonalBoreSheet(Document document,OrthogonalBoreSheet sheet,Operation cut,Dictionary<string,object> row) {
@@ -462,10 +501,8 @@ namespace TflexCodexBridge {
       var bindings=ProjectionBindings(document,live);
       RequireParametricSketch(bindings.Count==sheet.Bindings.Count&&sheet.Bindings.All(pair=>
         bindings.ContainsKey(pair.Key)&&bindings[pair.Key]==pair.Value),"ORTHOGONAL_BORE_DRAWING_BINDINGS_CHANGED");
-      var normal=live.Where(view=>!(view is ProjectionWithSection)&&view.Name=="base-view").ToArray();
-      RequireParametricSketch(normal.Length==0||normal.All(view=>new ProjectionOutlineArray(view).Cast<ProjectionOutline>()
-        .Any(outline=>outline.Geometry is TFlex.Model.Model2D.CircleGeometry&&
-          PocketDepthNear(((TFlex.Model.Model2D.CircleGeometry)outline.Geometry).Radius,sheet.Radius*view.Scale.Value))),
+      RequireParametricSketch(live.Where(view=>sheet.EndCircleCounts.ContainsKey(view.ObjectId.ToString())).All(view=>
+        OrthogonalCircleCount(view,sheet.Radius)==sheet.EndCircleCounts[view.ObjectId.ToString()]+1),
         "ORTHOGONAL_BORE_DRAWING_CONTOUR_UNCONFIRMED");
       row["orthogonal_bore_drawing_refresh"]=D("verified",true,"projection_ids",sheet.Layout.Keys.ToArray());
     }
@@ -475,10 +512,8 @@ namespace TflexCodexBridge {
       if(!result.TopLevel||document.FindVariable("ContourX1")==null)return;
       try {
         Cylinder[] cutters;
-        var extrusion=StockFromBoreChain(result,Document3D.GetOperations(document).Where(item=>item!=null).ToArray(),
-          out cutters) as ThickenExtrusion;
         Variable thickness;
-        if(cutters.Length>1||cutters.Length==1&&!ReadOrthogonalBoreDatum(document,extrusion,cutters[0],out thickness))return;
+        var extrusion=ReadOrthogonalStock(document,result,out cutters,out thickness);
         AreaProfile profile;
         var coordinates=ReadOrthogonalCoordinates(document,extrusion,out profile,cutters.Length==0);
         info["orthogonal_parameters"]=coordinates.SelectMany(pair=>pair).GroupBy(variable=>variable.Name)
@@ -490,13 +525,9 @@ namespace TflexCodexBridge {
 
     OrthogonalProfileEdit PrepareOrthogonalProfileEdit(Document document,Dictionary<string,object> args,Dictionary<string,object> row) {
       var result=Resolve(Obj(args,"target_ref")) as Operation;
-      RequireParametricSketch(result!=null&&result.TopLevel,"ORTHOGONAL_EXTRUSION_REQUIRED");
       Cylinder[] cutters;
-      var extrusion=StockFromBoreChain(result,Document3D.GetOperations(document).Where(item=>item!=null).ToArray(),
-        out cutters) as ThickenExtrusion;
-      Variable thickness=null;
-      RequireParametricSketch(cutters.Length==0||cutters.Length==1&&
-        ReadOrthogonalBoreDatum(document,extrusion,cutters[0],out thickness),"ORTHOGONAL_BORE_DATUM_UNCONFIRMED");
+      Variable thickness;
+      var extrusion=ReadOrthogonalStock(document,result,out cutters,out thickness);
       AreaProfile profile;
       var bindings=ReadOrthogonalCoordinates(document,extrusion,out profile,cutters.Length==0);
       var views=Document3D.GetProjections(document).Where(view=>view!=null).ToArray();
@@ -507,7 +538,7 @@ namespace TflexCodexBridge {
       string role=S(args,"parameter");
       RequireParametricSketch(value>=.002&&value<=100000,"ORTHOGONAL_EDIT_VALUE_OUT_OF_RANGE");
       var plan=new OrthogonalProfileEdit{Profile=profile,Extrusion=extrusion,Result=result,Thickness=thickness,
-        Cutter=cutters.SingleOrDefault(),Bore=cutters.Length==0?null:ReadOrthogonalThroughBore(result,oldDepth),
+        Cutters=cutters,Bores=cutters.Length==0?new StockBore[0]:ReadOrthogonalThroughBores(result,oldDepth,cutters.Length),
         VertexCoordinates=bindings,
         Changes=new Dictionary<Variable,double>(),Views=views,Depth=oldDepth,
         Layout=views.ToDictionary(view=>view.ObjectId.ToString(),ProjectionLayoutKey),Bindings=ProjectionBindings(document,views),
@@ -588,12 +619,14 @@ namespace TflexCodexBridge {
       var high=new[]{points.Max(point=>point[0]),points.Max(point=>point[1]),depth};
       double area=Math.Abs(Enumerable.Range(0,points.Length).Sum(index=>
         points[index][0]*points[(index+1)%points.Length][1]-points[(index+1)%points.Length][0]*points[index][1]))/2;
-      if(plan.Bore!=null) {
-        var liveBore=ReadOrthogonalThroughBore(plan.Result,depth);
-        RequireParametricSketch(PocketDepthSame(new[]{liveBore.X,liveBore.Y,liveBore.Diameter},
-          new[]{plan.Bore.X,plan.Bore.Y,plan.Bore.Diameter}),"ORTHOGONAL_BORE_MOVED");
-        RequireOrthogonalBoreClearance(points,new[]{liveBore.X,liveBore.Y},liveBore.Diameter);
-        area-=Math.PI*liveBore.Diameter*liveBore.Diameter/4;
+      if(plan.Bores.Length>0) {
+        var liveBores=ReadOrthogonalThroughBores(plan.Result,depth,plan.Bores.Length);
+        RequireParametricSketch(plan.Bores.All(bore=>liveBores.Count(observed=>PocketDepthSame(
+          new[]{observed.X,observed.Y,observed.Diameter},new[]{bore.X,bore.Y,bore.Diameter}))==1),"ORTHOGONAL_BORE_MOVED");
+        foreach(var bore in liveBores) {
+          RequireOrthogonalBoreClearance(points,new[]{bore.X,bore.Y},bore.Diameter);
+          area-=Math.PI*bore.Diameter*bore.Diameter/4;
+        }
       }
       var measured=MeasureSelected(document,plan.Result,Ref(plan.Result,"operation"),"orthogonal_extrusion");
       RequireParametricSketch(Object.Equals(measured["valid"],true)&&N(measured,"body_count")==1&&
@@ -626,7 +659,7 @@ namespace TflexCodexBridge {
         foreach(var coordinate in plan.Changes)coordinate.Key.RealValue=coordinate.Value;
         plan.Profile.MarkChanged();
       }
-      if(plan.Cutter!=null)plan.Cutter.MarkChanged();
+      foreach(var cutter in plan.Cutters)cutter.MarkChanged();
       RequireParametricSketch(document.ApplyChanges(true).ToString()=="OK","ORTHOGONAL_EDIT_REGENERATION_FAILED");
       foreach(var view in plan.Views)view.Regenerate(true);
       if(plan.Views.Length>0)

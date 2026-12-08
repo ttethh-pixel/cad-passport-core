@@ -2336,7 +2336,7 @@ class ApiAgent:
             if (offset_bore and confirmed_context and not task_system and
                     {'tflex_verify_model_features','tflex_measure'}<=set(base_tools)):
                 targets=[row for row in snapshot.get('operations',[]) if row.get('top_level') is True
-                         and row.get('type')=='ThickenExtrusion' and row.get('orthogonal_parameters')]
+                         and row.get('orthogonal_parameters')]
                 if len(targets)==1 and current_operation_ref(targets[0].get('ref'),confirmed_context):
                     ref=targets[0]['ref']
                     measurement=read('tflex_measure',{'target_ref':ref})['measurement']
