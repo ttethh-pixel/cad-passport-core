@@ -733,6 +733,8 @@ class ApiAgent:
         if self.small_local_context:
             passport_write = any(tool['function']['name']=='tflex_save_drawing_passport' for tool in tools)
             body.update(temperature=0, max_tokens=2048 if response_schema or passport_write else 640 if tools else 256)
+            if response_schema is None and len(tools)==1 and tools[0]['function']['name'].startswith('tflex_op_'):
+                body['chat_template_kwargs'] = {'enable_thinking':False}
         if response_schema is not None:
             body.update(stream=False, temperature=0, response_format={
                 'type': 'json_schema', 'json_schema': response_schema})

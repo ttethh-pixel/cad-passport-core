@@ -4,7 +4,8 @@ import {findOperations, operations} from '../mcp/catalog.mjs';
 const endpoint = 'http://127.0.0.1:8080/v1';
 const model = 'qwen3.8-flash-next-iq2_xs';
 const catalog = new Map(operations.map(operation => [operation.id, operation]));
-const fixturePaths = process.argv.slice(2);
+const fast = process.argv.includes('--fast');
+const fixturePaths = process.argv.slice(2).filter(argument=>argument!=='--fast');
 if (!fixturePaths.length) throw new Error('Pass one or more JSON fixture files.');
 const suites = await Promise.all(fixturePaths.map(async file => {
   const rows = JSON.parse(await readFile(file, 'utf8'));
@@ -19,11 +20,12 @@ for (const row of fixtures) {
 }
 
 const system = 'Выбери следующую операцию T-FLEX из кандидатов. Учитывай цель пользователя, документ и выделение. '+
-  'Вызывай только choose_operation. Верни clarify, если кандидаты не подходят или без уточнения можно изменить другую геометрию.';
+  'Вызывай только choose_operation. Верни clarify, если кандидаты не подходят или без уточнения можно изменить другую геометрию. '+
+  'Сопоставь обязательные ссылки с контекстом. Фаска задаётся шириной и углом, скругление — радиусом.';
 let passed = 0, retrieved = 0, first = 0, wrong = 0;
 for (const row of fixtures) {
-  const shortlist = findOperations({query:row.request,limit:5}).operations.map(({id,title,purpose,status})=>({
-    id,title,purpose,status,
+  const shortlist = findOperations({query:row.request,limit:5}).operations.map(({id,title,purpose,status,when_to_use})=>({
+    id,title,purpose,status,when_to_use,required:catalog.get(id).inputSchema.required,
   }));
   const allowed = [...shortlist.map(operation=>operation.id),'clarify'];
   if (row.expected.some(id=>allowed.includes(id))) retrieved++;
@@ -35,7 +37,8 @@ for (const row of fixtures) {
     const response = await fetch(endpoint+'/chat/completions',{
       method:'POST',headers:{'Content-Type':'application/json'},signal:AbortSignal.timeout(90000),
       body:JSON.stringify({
-        model,temperature:0,max_tokens:512,messages:[
+        model,temperature:0,max_tokens:fast?512:1536,
+        ...(fast?{chat_template_kwargs:{enable_thinking:false}}:{}),messages:[
           {role:'system',content:system},
           {role:'user',content:JSON.stringify({request:row.request,context:row.context,shortlist})},
         ],

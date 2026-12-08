@@ -17,6 +17,20 @@ def reply(message):
 
 
 class ApiProfileTests(unittest.TestCase):
+    def test_fast_flash_request_only_disables_thinking_for_one_typed_operation(self):
+        mcp=Mock(mode_instructions='',application_id='fixture')
+        settings={'url':'http://127.0.0.1:8080/v1','model':'qwen3.8-flash-next-iq2_xs'}
+        agent=ApiAgent(settings,Mock(),Mock(),mcp=mcp)
+        hole={'type':'function','function':{'name':'tflex_op_hole'}}
+        find={'type':'function','function':{'name':'tflex_find_operations'}}
+        history=[{'role':'user','content':'Просверли отверстие'}]
+        with patch.object(agent,'read_provider_response',return_value=({'content':'Готово'},None)) as wire:
+            for tools in ([hole],[hole,find],[find]):
+                agent.request_completion(history,tools,threading.Event())
+        bodies=[json.loads(call.args[0].data) for call in wire.call_args_list]
+        self.assertEqual(bodies[0]['chat_template_kwargs'],{'enable_thinking':False})
+        self.assertTrue(all('chat_template_kwargs' not in body for body in bodies[1:]))
+
     def test_plain_cube_uses_the_primitive_parser_without_discarding_compound_commands(self):
         from api_tool_profiles import single_primitive_spec
 
