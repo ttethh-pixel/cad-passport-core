@@ -475,7 +475,7 @@ namespace TflexCodexBridge {
         "api_version",typeof(Document).Assembly.GetName().Version.ToString(),
         "api3d_version",typeof(Operation).Assembly.GetName().Version.ToString(),
         "native_mass_properties",CadApiCompatibility.HasMassProperties,
-        "legacy_rectangular_step",true,"legacy_axial_step",true,
+        "legacy_rectangular_step",true,"legacy_axial_step",true,"legacy_tapered_step",true,
         "native_diameter_arrow_attachment",CadApiCompatibility.HasDiameterArrowAttachment,
         "mass_properties_required_operations",MassPropertyOperations,
         "diagnostic_events_enabled",Environment.GetEnvironmentVariable("TFLEX_DIAGNOSTIC_EVENTS")=="1");

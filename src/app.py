@@ -2146,14 +2146,16 @@ class App(tk.Tk):
         if digest is None:
             self.require_step_reconstruction_measurements(connection)
         can_defer=connection.get('drawing_annotations_version',0)>=59
-        legacy=(connection.get('versions') or {}).get('native_mass_properties') is False
+        versions=connection.get('versions') or {}
+        legacy=versions.get('native_mass_properties') is False
         stock=retained=None
         path=journal.path/'source-step-analysis.grb' if digest is not None else None
         try:
             if path is not None and legacy:
                 retained=self.save_step_analysis(path)
             stock=read_exchange_stock(lambda:self.mcp.document,invoke,legacy=legacy,
-                                      stepped_axial=(connection.get('versions') or {}).get('legacy_axial_step') is True)
+                                      stepped_axial=versions.get('legacy_axial_step') is True,
+                                      tapered_axial=versions.get('legacy_tapered_step') is True)
             journal.record('step_reconstruction_parameters',source_document=source,source_sha256=digest,**stock)
         finally:
             if path is not None:

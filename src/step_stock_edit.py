@@ -291,7 +291,7 @@ def _disjoint_stock_bores(first,second,tolerance):
                for (a,c),(b,d) in zip(intervals(first),intervals(second)))
 
 
-def read_exchange_stock(document, invoke, *, legacy=False, stepped_axial=False):
+def read_exchange_stock(document, invoke, *, legacy=False, stepped_axial=False, tapered_axial=False):
     state = invoke('tflex_get_context',{})
     rows = state.get('operations') or []
     if (state.get('document')!=document() or len(rows)!=1 or rows[0].get('type')!='ImportedOperation'
@@ -315,7 +315,11 @@ def read_exchange_stock(document, invoke, *, legacy=False, stepped_axial=False):
                 axial=read_axial_stock(faces,measured,reference,invoke)
                 if axial and not (axial.get('mounting_ring') or axial.get('mounting_bores')):
                     return axial
-            families=' и осевых втулок без крепёжных отверстий' if stepped_axial else ''
+            if tapered_axial:
+                tapered=read_tapered_stock(faces,measured,reference,invoke)
+                if tapered is not None:
+                    return tapered
+            families=' и деталей вращения без крепёжных отверстий' if stepped_axial or tapered_axial else ''
             raise RuntimeError('На этой версии T-FLEX восстановление STEP доступно для прямоугольных '
                                'заготовок'+families+'. '+str(rectangular_error)) from rectangular_error
         axial = read_axial_stock(faces,measured,reference,invoke)

@@ -1024,21 +1024,28 @@ namespace TflexCodexBridge {
     void RequireLegacyAxialFaces(Rotation rotation,double[][] profile,double[] center) {
       var faces=((IEnumerable<object>)Faces(Ref(rotation,"operation"),true)["faces"])
         .Cast<Dictionary<string,object>>().ToList();
-      RequireParametricSketch(faces.Count==profile.Length&&profile.All(point=>point[0]>.1),
-        "AXIAL_LEGACY_COMPLETE_SECTION_REQUIRED");
+      RequireParametricSketch(profile.All(point=>point[0]>=0),"AXIAL_LEGACY_SECTION_RADIUS_INVALID");
       for(int i=0;i<profile.Length;i++) {
         var a=profile[i];var b=profile[(i+1)%profile.Length];
         bool cap=PocketDepthNear(a[1],b[1]);
         double radius=Math.Max(a[0],b[0]),low=Math.Min(a[1],b[1]),high=Math.Max(a[1],b[1]);
-        RequireParametricSketch(cap?!PocketDepthNear(a[0],b[0]):PocketDepthNear(a[0],b[0]),
-          "AXIAL_LEGACY_STRAIGHT_STEP_REQUIRED");
+        if(!cap&&PocketDepthNear(radius,0))continue; // An edge along the rotation axis creates no face.
+        bool taper=!cap&&!PocketDepthNear(a[0],b[0]);
+        double lowRadius=a[1]<b[1]?a[0]:b[0],highRadius=a[1]<b[1]?b[0]:a[0];
         var matched=faces.Where(face=>{
+          if(!Object.Equals(face["bounds_valid"],true))return false;
           var first=face["min_mm"] as double[];var last=face["max_mm"] as double[];
           if(!PocketDepthSame(first,new[]{center[0]-radius,center[1]-radius,low})||
              !PocketDepthSame(last,new[]{center[0]+radius,center[1]+radius,high}))return false;
           if(cap) {
             var normal=S(face,"surface_type")=="PlaneSurface"?face["plane_normal"] as double[]:null;
             return normal!=null&&Math.Abs(normal[2])>.999999;
+          }
+          if(taper) {
+            if(S(face,"surface_type")!="ConeSurface"||!face.ContainsKey("cone_end_rings_mm"))return false;
+            var rings=face["cone_end_rings_mm"] as double[][];
+            return rings!=null&&rings.Length==2&&PocketDepthSame(face["cone_axial_center_mm"] as double[],center)&&
+              PocketDepthSame(rings[0],new[]{low,lowRadius})&&PocketDepthSame(rings[1],new[]{high,highRadius});
           }
           if(S(face,"surface_type")!="CylinderSurface")return false;
           var axis=face["cylinder_axis"] as double[];
@@ -1050,6 +1057,7 @@ namespace TflexCodexBridge {
         RequireParametricSketch(matched.Length==1,"AXIAL_LEGACY_FACE_MISMATCH");
         faces.Remove(matched[0]);
       }
+      RequireParametricSketch(faces.Count==0,"AXIAL_LEGACY_COMPLETE_SECTION_REQUIRED");
     }
 
     double? ReadLegacyAxialVolume(Document document,Dictionary<string,object> reference,
@@ -1060,7 +1068,8 @@ namespace TflexCodexBridge {
       if(rotation==null||reference!=null&&!Resolve(reference).ObjectId.Equals(rotation.ObjectId))return null;
       try {
         AreaProfile profile;
-        var nodes=NamedAxialNodes(rotation,out profile);
+        bool tapered=document.FindVariable("TaperRadius1")!=null;
+        var nodes=NamedAxialNodes(rotation,out profile,tapered:tapered);
         var coordinates=nodes.Select(node=>new[]{node.X.Variable.RealValue,node.Y.Variable.RealValue}).ToArray();
         var low=(double[])measurement["min_mm"];var high=(double[])measurement["max_mm"];
         RequireLegacyAxialFaces(rotation,coordinates,new[]{(low[0]+high[0])/2,(low[1]+high[1])/2});
@@ -1105,8 +1114,7 @@ namespace TflexCodexBridge {
       var actualMin=actual["min_mm"] as double[];var actualMax=actual["max_mm"] as double[];
       bool nativeVolume=actual["volume_mm3"]!=null;
       if(!nativeVolume) {
-        RequireParametricSketch(plan.Result is Rotation&&plan.Parameter.Name.StartsWith("Section",StringComparison.Ordinal),
-          "AXIAL_LEGACY_STRAIGHT_STEP_REQUIRED");
+        RequireParametricSketch(plan.Result is Rotation,"AXIAL_LEGACY_NAMED_ROTATION_REQUIRED");
         RequireLegacyAxialFaces(plan.Rotation,coordinates,plan.Center);
       }
       RequireParametricSketch(Object.Equals(actual["valid"],true)&&N(actual,"body_count")==1&&
