@@ -70,6 +70,10 @@ class DrawingInputTest(unittest.TestCase):
         self.assertTrue(permits_assumptions('Построй модель. Недостающие размеры прими сам.'))
         self.assertFalse(permits_assumptions('Построй модель без допущений.'))
         self.assertFalse(permits_assumptions('Недостающие размеры не угадывай.'))
+        self.assertTrue(permits_assumptions('Неоднозначные размеры прими самостоятельно и запиши допущения в паспорт.'))
+        self.assertTrue(permits_assumptions('Неясные параметры оцени самостоятельно.'))
+        self.assertFalse(permits_assumptions('Построй модель самостоятельно.'))
+        self.assertFalse(permits_assumptions('Предположи сам, но не принимай допущения.'))
 
     def test_horizontal_coordinate_labels_keep_the_two_original_candidate_ids(self):
         left = {'id': 'd1', 'text': '(−8.5,', 'box': [645, 212, 22, 19], 'fragment_id': 'a'}

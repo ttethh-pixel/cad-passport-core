@@ -2386,7 +2386,7 @@ class ApiAgent:
         bore_verification = None
         bore_only_request = False
         pending_bores = []
-        through_bore = None
+        through_bore = block_bore = None
         offset_center = None
         run_tool = base_tools.get('tflex_run') if self.compact_tools else None
         current = getattr(self.mcp,'document',None)
@@ -2431,8 +2431,7 @@ class ApiAgent:
                                     original_prompt,bore_axis,cylinder,pending_bores)
                                 bore_features = centered_bore_features(cylinder,bore_axis,pending_bores)
                 elif (block_bore and len(top_level)==1 and top_level[0].get('type')=='Block'
-                      and top_level[0].get('stock_parameters') and
-                      {'tflex_verify_model_features','tflex_measure'} <= set(base_tools)):
+                      and {'tflex_verify_model_features','tflex_measure'} <= set(base_tools)):
                     ref = top_level[0].get('ref')
                     if current_operation_ref(ref,confirmed_context):
                         measurement = read('tflex_measure',{'target_ref':ref})['measurement']
@@ -2652,6 +2651,8 @@ class ApiAgent:
                         parameters = tool['inputSchema']['properties']['args']
                         hidden = {'target_ref','expected'}
                         hidden.add('center_xy_mm' if offset_center is None else 'entry_face_ref')
+                        if block_bore and not through_bore:
+                            hidden.add('entry_face_ref')
                         if depth is None:
                             hidden.add('depth_mm')
                         parameters = {**parameters,
@@ -3382,8 +3383,9 @@ class ApiAgent:
                         top = steps[0]['axial_span_mm'][1]
                         dimensions = ', '.join(f"Ø{step['diameter_mm']:g} мм, глубина {top-step['axial_span_mm'][0]:g} мм"
                                                for step in steps)
+                        feature = 'глухое отверстие' if len(steps)==1 else 'соосные глухие отверстия'
                         summary = ('Обработка завершена. T-FLEX подтвердил одно тело, исходные габариты и '
-                                   f'соосные глухие отверстия вдоль {bore_axis} ({dimensions}). Деталь открыта.')
+                                   f'{feature} вдоль {bore_axis} ({dimensions}). Деталь открыта.')
                     self.messages.append({'role':'assistant','content':summary})
                     self.emit(event('message_completed',item_id=item_id,text=summary))
                     return item_id,summary

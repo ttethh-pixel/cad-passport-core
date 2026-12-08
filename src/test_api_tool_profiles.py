@@ -917,6 +917,54 @@ class CompactToolsTests(unittest.TestCase):
         retry = json.loads(provider.call_args_list[2].args[0].data)
         self.assertIn('Предыдущий ответ был текстом',retry['messages'][0]['content'])
 
+    def test_center_blind_bore_on_native_block_needs_no_stock_metadata(self):
+        current = {'document_id':'fixture','revision':4}
+        updated = {'document_id':'fixture','revision':5}
+        source = {**current,'kind':'operation','id':8}
+        result = {**updated,'kind':'operation','id':9}
+        operation = {'id':'hole','reachable_via':'run','mutates':True,'inputSchema':{
+            'type':'object','required':['target_ref','mode','diameter_mm'],
+            'properties':{'target_ref':{'type':'object'},'mode':{'type':'string'},
+                          'diameter_mm':{'type':'number'},'depth_mm':{'type':'number'}},
+        }}
+        mcp = Mock(tools=self.tools,document=current,application_id='fixture',mode_instructions='')
+        trace = []
+
+        def wire(_method, request):
+            trace.append(request)
+            name = request['name']
+            if name=='tflex_get_context':
+                data = {'document':current,'operations':[{'top_level':True,'type':'Block','ref':source}]}
+            elif name=='tflex_measure':
+                data = {'measurement':{'valid':True,'body_count':1,'min_mm':[-20,-15,-10],'max_mm':[20,15,10]}}
+            elif name=='tflex_describe_operation':
+                data = {'result':operation}
+            elif name=='tflex_run':
+                mcp.document = updated
+                data = {'created_ref':result}
+            elif name=='tflex_verify_model_features':
+                self.assertEqual(request['arguments']['target_ref'], result)
+                self.assertEqual(request['arguments']['features'][1]['checks'][0]['expected']['axial_span_mm'], [1,10])
+                data = {**updated,'all_checks_passed':True,'geometry_valid':True,'body_count':1}
+            else:
+                self.fail(name)
+            return {'structuredContent':{'status':'succeeded',**data}}
+
+        mcp.call.side_effect = wire
+        settings={'url':'http://127.0.0.1:8080/v1','model':'qwen3.8-flash-next-iq2_xs'}
+        agent=ApiAgent(settings,Mock(),Mock(),mcp=mcp)
+        call = {'role':'assistant','tool_calls':[{'id':'bore','function':{
+            'name':'tflex_op_hole','arguments':'{"mode":"blind","diameter_mm":6,"depth_mm":9}'}}]}
+        with patch('backend.urllib.request.urlopen',return_value=reply(call)) as provider:
+            _,text = agent.run('Сделай глухое цилиндрическое отверстие Ø6 мм, глубиной 9 мм от верхней грани, по центру заготовки.',
+                               [],threading.Event(),require_execution=True)
+        provider.assert_called_once()
+        request = json.loads(provider.call_args.args[0].data)
+        self.assertEqual([tool['function']['name'] for tool in request['tools']],['tflex_op_hole'])
+        self.assertIn('глухое отверстие',text)
+        self.assertEqual([row['name'] for row in trace],
+                         ['tflex_get_context','tflex_measure','tflex_describe_operation','tflex_run','tflex_verify_model_features'])
+
     def test_bore_summary_requires_all_clauses_and_consistent_measurements(self):
         from api_tool_profiles import is_bore_only_request
         cylinder = {'min_mm':[-50,-50,0],'max_mm':[50,50,140],'cylinder_diameter_mm':100}
