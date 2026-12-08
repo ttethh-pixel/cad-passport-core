@@ -977,6 +977,39 @@ class CompactToolsTests(unittest.TestCase):
         self.assertEqual(provider.call_count,2)
         mcp.call.assert_not_called()
 
+    def test_shokin_recovers_generic_runner_after_schema_narrowing_without_writing_twice(self):
+        _,operation = self.described_operations['structuredContent']['operations']
+        doc={'document_id':'fixture','revision':24}
+        mcp=Mock(tools=self.tools,document=doc,application_id='fixture',mode_instructions='',
+                 stage_label=Mock(return_value='Редактирую'))
+        def envelope(call):
+            request=call['name']
+            if request=='tflex_get_context':
+                return {'structuredContent':{'status':'succeeded','document':doc,'operations':[]}}
+            if request=='tflex_describe_operation':
+                return {'structuredContent':{'status':'succeeded','result':operation}}
+            self.assertEqual(request,'tflex_run')
+            return {'structuredContent':{'status':'succeeded'}}
+        mcp.call.side_effect=lambda method,call:envelope(call)
+        agent=ApiAgent({'url':'https://provider.example/v1','model':'Shokin'},Mock(),Mock(),mcp=mcp)
+        def command(identifier,name,args):
+            return reply({'role':'assistant','tool_calls':[{'id':identifier,'function':{
+                'name':name,'arguments':json.dumps(args)}}]})
+        with patch('backend.urllib.request.urlopen',side_effect=[
+            command('catalog','tflex_describe_operation',{'id':'boolean'}),
+            command('hidden','tflex_run',{'id':'boolean','args':{}}),
+            command('recovered','tflex_run',{'id':'boolean','args':{},'operation_id':'provider-supplied'}),
+            reply({'role':'assistant','content':'Операция выполнена.'}),
+        ]) as provider:
+            self.assertEqual(agent.run('Вычти резец из текущего тела.',[],threading.Event())[1],
+                             'Операция выполнена.')
+        writes=[call.args[1]['arguments'] for call in mcp.call.call_args_list if call.args[1]['name']=='tflex_run']
+        self.assertEqual(len(writes),1)
+        self.assertEqual(writes[0]['expected_revision'],24)
+        self.assertNotEqual(writes[0]['operation_id'],'provider-supplied')
+        recovered=json.loads(provider.call_args_list[2].args[0].data)
+        self.assertIn('tflex_run',[tool['function']['name'] for tool in recovered['tools']])
+
     def test_compact_unknown_tool_can_be_corrected_after_successful_discovery(self):
         mcp = Mock(tools=self.tools, application_id='fixture', mode_instructions='')
         mcp.call.return_value = self.route_result
@@ -1419,6 +1452,82 @@ class CompactToolsTests(unittest.TestCase):
         offered = json.loads(provider.call_args_list[1].args[0].data)
         self.assertNotIn(CHECKED_PLAN_TOOL,[t['function']['name'] for t in initial['tools']])
         self.assertIn(CHECKED_PLAN_TOOL,[t['function']['name'] for t in offered['tools']])
+
+    def test_passport_plan_starts_without_waiting_for_provider_to_repeat_it(self):
+        names=('tflex_check_build_plan','tflex_run','tflex_next_build_step')
+        document={'document_id':'part','revision':7}
+        first={'document_id':'part','expected_revision':7,'id':'create_block','args':{}}
+        mcp=Mock(tools=[{'name':name,'inputSchema':{'type':'object'},
+                         'annotations':{'readOnlyHint':name!='tflex_run'}} for name in names],
+                 document=document,application_id='fixture',mode_instructions='',
+                 construction_passports={'drawing':4},stage_label=Mock(return_value='Строю'))
+        mcp.feature_report_problems.return_value=[]
+        mcp.call.side_effect=[
+            {'structuredContent':{'status':'succeeded','plan_id':'p','steps':[{'id':'create_block'}],'first_call':first}},
+            {'structuredContent':{'status':'succeeded'}},
+            {'structuredContent':{'status':'succeeded','completed':[],
+                                  'execution_finished':True,'verification_pending':False}},
+        ]
+        agent=ApiAgent({'url':'https://example.com/v1','model':'Shokin','mcp_mode':'Codemode'},Mock(),Mock(),mcp=mcp)
+        check={'role':'assistant','tool_calls':[{'id':'preflight','function':{
+            'name':'tflex_check_build_plan','arguments':'{}'}}]}
+
+        def after_build():
+            self.assertEqual([call.args[1]['name'] for call in mcp.call.call_args_list],
+                             ['tflex_check_build_plan','tflex_run','tflex_next_build_step'])
+            return reply({'role':'assistant','content':'Готово.'})
+
+        replies=iter([lambda:reply(check),after_build])
+        with patch('backend.urllib.request.urlopen',side_effect=lambda *args,**kw:next(replies)()) as provider:
+            self.assertEqual(agent.run('Построй по паспорту',[],threading.Event(),require_execution=True)[1],'Готово.')
+        self.assertEqual(provider.call_count,2)
+
+    def test_prepared_passport_plan_builds_and_verifies_without_provider(self):
+        names=('tflex_run','tflex_next_build_step','tflex_verify_model_features')
+        pin={'document_id':'part','revision':7}
+        first={'document_id':'part','expected_revision':7,'id':'create_block','args':{}}
+        prepared={'plan_id':'p','current':first,'step_count':1,'drawing_id':'drawing','passport_revision':4}
+        mcp=Mock(tools=[{'name':name,'inputSchema':{'type':'object'},
+                         'annotations':{'readOnlyHint':name!='tflex_run'}} for name in names],
+                 document=pin,application_id='fixture',mode_instructions='',
+                 construction_passports={'drawing':4},task_metrics={'passport_stepwise_plan':prepared})
+        mcp.feature_report_problems.return_value=[]
+        def call(method,request):
+            if request['name']=='tflex_run':
+                mcp.document={**pin,'revision':8}
+                return {'structuredContent':{'status':'succeeded'}}
+            if request['name']=='tflex_next_build_step':
+                return {'structuredContent':{'status':'succeeded','execution_finished':True,
+                    'completed':[{'operation_id':request['arguments']['operation_id']}]}}
+            self.assertEqual(request['name'],'tflex_verify_model_features')
+            self.assertEqual(request['arguments']['expected_revision'],8)
+            return {'structuredContent':{'status':'succeeded','all_checks_passed':True,
+                                         'geometry_valid':True,'body_count':1}}
+        mcp.call.side_effect=call
+        agent=ApiAgent({'url':'https://example.com/v1','model':'Shokin','mcp_mode':'Codemode'},Mock(),Mock(),mcp=mcp)
+        with patch.object(agent,'request_completion') as provider:
+            self.assertIn('подтвердил геометрию',agent.run(
+                'Построй по паспорту',[],threading.Event(),require_execution=True)[1])
+        provider.assert_not_called()
+        self.assertIsNone(prepared['current'])
+        self.assertEqual(prepared['completed_operations'],[prepared['attempted']['operation_id']])
+
+    def test_failed_height_edit_cannot_finish_by_referring_to_the_previous_chamfer(self):
+        mcp=Mock(tools=[{'name':'tflex_run','inputSchema':{'type':'object'},'annotations':{}}],
+                 application_id='fixture',mode_instructions='')
+        mcp.call.return_value={'isError':True,'structuredContent':{'status':'failed','error':{
+            'code':'CAD_API_MASS_PROPERTIES_UNAVAILABLE','message':'Пересчёт высоты недоступен в этой версии CAD.'}}}
+        agent=ApiAgent({'url':'https://example.com/v1','model':'Shokin'},Mock(),Mock(),mcp=mcp)
+        edit={'role':'assistant','tool_calls':[{'id':'height','function':{
+            'name':'tflex_run','arguments':'{"id":"resize_orthogonal_profile","args":{}}'}}]}
+        unrelated={'role':'assistant','tool_calls':[{'id':'old-chamfer','function':{
+            'name':'tflex_run','arguments':'{"id":"chamfer_edges","args":{}}'}}]}
+        with patch('backend.urllib.request.urlopen',side_effect=[
+            reply(edit),reply(unrelated),reply({'role':'assistant','content':'Фаска проверена. Готово.'}),
+        ]):
+            with self.assertRaisesRegex(RuntimeError,'правка не подтверждена.*Пересчёт высоты'):
+                agent.run('увеличь высоту выталкивания на 100',[],threading.Event(),require_execution=True)
+        mcp.call.assert_called_once()
 
     def test_checked_construction_continues_after_text_instead_of_tool_call(self):
         names = ('tflex_check_build_plan', 'tflex_run', 'tflex_next_build_step')

@@ -58,6 +58,35 @@ class SideBlindBoreTests(unittest.TestCase):
                 self.assertEqual(proof['void_below'],index==0)
                 self.assertEqual(proof['void_above'],index==1)
 
+    def test_through_bore_on_selected_axis_aligned_face_requires_material_and_verifies_both_exits(self):
+        doc={'document_id':'selected','revision':6}
+        target={**doc,'kind':'operation','id':17}
+        face_ref={**doc,'kind':'face','id':17,'body_index':0,'face_index':2}
+        selection={'document':doc,'items':[{'kind':'face','ref':face_ref}],'total':1}
+        spec=selected_center_bore('добавь по центру выдленной грани отверстие сквозное диамтер 15',selection)
+        for enclosure in ('inside','outside'):
+            with self.subTest(enclosure=enclosure):
+                invoke=Mock(side_effect=[
+                    {'document':doc,'operations':[{'type':'BooleanOperation','top_level':True,'ref':target}]},
+                    {'measurement':{'valid':True,'body_count':1,'min_mm':[0,0,0],'max_mm':[60,10,40]}},
+                    {'faces':[{'ref':face_ref,'surface_type':'PlaneSurface','min_mm':[10,0,5],'max_mm':[50,0,35]}]},
+                    {'samples':[{'enclosure':enclosure}]*15},
+                    {'context':{'document':{**doc,'revision':7}}},
+                    {'all_checks_passed':True,'body_count':1},
+                ])
+                result=drill_selected_center_bore(spec,doc,invoke)
+                if enclosure=='outside':
+                    self.assertIsNone(result)
+                    self.assertEqual(invoke.call_count,4)
+                    continue
+                self.assertIn('Ø15',result)
+                args=invoke.call_args_list[4].args[1]['args']
+                self.assertEqual(args,{'target_ref':target,'axis':'Y','diameter_mm':15,'mode':'through'})
+                proof=invoke.call_args_list[5].args[1]['features'][0]['checks'][0]['expected']
+                self.assertEqual(proof['axial_span_mm'],[0,10])
+                self.assertEqual(proof['center_uv_mm'],[30,20])
+                self.assertTrue(proof['void_below'] and proof['void_above'])
+
     def test_stale_or_ambiguous_selection_is_never_substituted(self):
         doc={'document_id':'bore','revision':4}
         ref={**doc,'id':5,'kind':'face','body_index':0,'face_index':0}

@@ -1439,7 +1439,7 @@ class App(tk.Tk):
                 last_native_step=args.copy()
             self.emit(event(kind,task_id=task.id,**fields))
 
-        metrics={}
+        metrics={'review_mode':review}
         passport_ids=[]
         save_candidate=None
         replay_scope=None
@@ -1662,8 +1662,11 @@ class App(tk.Tk):
                 self.task_existing_document_id=self.mcp.document['document_id']
             model_passport=None
             read_passport=getattr(self.mcp,'read_model_passport',None)
+            selected_refs = bool(selection and selection_preferred and all(
+                item.get('ref') for item in task.selection['items']))
             if (read_passport and not images and not task.replay and source and source.get('has_model') is True
-                    and (passport_request or task.edits_model() or (task.requests_drawing() and not task.edits_drawing()))):
+                    and (passport_request or task.edits_model() and (not selected_refs or task.updates_existing_drawing())
+                         or (task.requests_drawing() and not task.edits_drawing()))):
                 started=time.monotonic()
                 try:
                     model_passport=read_passport(source,task.selection)
@@ -1833,7 +1836,11 @@ class App(tk.Tk):
                     elif task.edits_model():
                         prompt+=('\nИзмени существующую модель в этом документе. Перечитай контекст и проверь принадлежность '
                                  'геометрии перед правкой. После правки сверяй изменённые и соседние элементы. '
-                                 'Если нет операции, сохраняющей нужные зависимости, сообщи ограничение.')
+                                 'Если одна штатная операция покрывает задачу, сразу вызови её по схеме. '
+                                 'Если нужны связанные изменения, особенно временные тела и булевы операции, '
+                                 'сначала проверь всю цепочку и итоговые проверки через tflex_check_build_plan, '
+                                 'когда он доступен. После ошибки проверь получившееся состояние и выполняй '
+                                 'только оставшиеся действия. Если нет операции, сохраняющей нужные зависимости, сообщи ограничение.')
                         if task.updates_existing_drawing():
                             prompt+=('\nПеред правкой прочитай виды и размеры существующего листа. После подтверждённой правки '
                                      'перестрой этот же лист и проверь сохранение видов, размеров и их нативных привязок.')
@@ -2025,6 +2032,8 @@ class App(tk.Tk):
             if result.get('direct_run_allowed') is not False or not result.get('plan_id'):
                 raise RuntimeError('Мост не подтвердил восстановление расчётного плана.')
             plan.update(plan_id=result['plan_id'],current=result.get('first_call'))
+            if 'steps' in result:
+                plan['step_count']=len(result['steps'])
             return result
 
         command=checkpoint['operation']
@@ -2992,6 +3001,9 @@ class App(tk.Tk):
         prompt+=(' Сначала построй основную форму целиком. Затем последовательно добавь остальные признаки. '
                  'При отсутствии рецепта подбери цепочку штатных операций через tflex_find_build_routes '
                  'или tflex_find_operations, сохраняя текущее тело и рабочий документ. '
+                 'Если доступны tflex_check_build_plan и tflex_next_build_step, сначала проверь целый '
+                 'этап с реальными ссылками и проверками геометрии. В API чат запустит проверенный '
+                 'план сам. Дальше дополняй только то, чего в детали ещё нет. '
                  'После построения вызови tflex_verify_model_features по каждому паспорту и актуальной ревизии детали.')
         if base:
             prompt+=(f'\nОсевой этап уже начат в текущей детали по редакции {base["passport_revision"]}. '
@@ -3018,7 +3030,7 @@ class App(tk.Tk):
                 raise RuntimeError('Мост не подтвердил первый шаг кронштейна на текущей ревизии.')
             publish('passport_build_plan_prepared',plan_id=plan['plan_id'],steps=len(plan['steps']),
                     text='Мост подготовил отдельные операции кронштейна')
-            metrics['passport_stepwise_plan']={'plan_id':plan['plan_id'],'current':first,
+            metrics['passport_stepwise_plan']={'plan_id':plan['plan_id'],'current':first,'step_count':len(plan['steps']),
                                                'drawing_id':passport_id,'passport_revision':bracket_revision}
             prompt+=('\nПлан кронштейна рассчитан по этому паспорту. Отправь первый вызов через tflex_run '
                      'с новым UUID. После успешной операции используй passport_plan_next, если он есть. '
@@ -3105,12 +3117,15 @@ class App(tk.Tk):
                 publish('message_completed',item_id='selected-drawing-view',text=summary)
                 return
             bore=selected_center_bore(task.prompt,task.selection)
-            if bore and getattr(self.mcp,'selected_face_bore_supported',False) is True and SELECTED_BORE_TOOLS <= {
-                    tool['name'] for tool in self.mcp.tools}:
+            bore_tools={tool['name'] for tool in self.mcp.tools}
+            if (bore and SELECTED_BORE_TOOLS <= bore_tools
+                    and ('tflex_sample_material' in bore_tools if bore[2] is None
+                         else getattr(self.mcp,'selected_face_bore_supported',False) is True)):
                 agent=ApiAgent(dict(self.settings),self.approve,self.log,mcp=self.mcp,emit=self.emit)
                 summary=drill_selected_center_bore(bore,self.mcp.document,
                                                   agent.build_invoker(self.cancelled,'selected_face_bore'))
                 if summary:
+                    metrics['execution_route']='selected_face_bore'
                     publish('message_completed',item_id='selected-face-bore',text=summary)
                     return
             selected=selected_edge_finish(task.prompt,task.selection)
@@ -3330,8 +3345,10 @@ class App(tk.Tk):
                 followup=None
                 if passport_problem and not requested_passport_input:
                     followup=recovery_question
-                    if not followup and text_only and not allowed and not passport_answers and len(source_passports)==1:
-                        followup=App.passport_input_question(self.read_drawing_passport(self.mcp,source_passports[0]))
+                    if not followup and not allowed and not passport_answers and len(source_passports)==1:
+                        record=self.read_drawing_passport(self.mcp,source_passports[0])
+                        if text_only or record['revision']>1:
+                            followup=App.passport_input_question(record)
                 if not followup:
                     detail=' Загрузите более читаемый лист или используйте модель с поддержкой изображений.' if text_only else ''
                     raise RuntimeError((passport_problem+detail) if passport_problem else
