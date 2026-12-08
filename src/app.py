@@ -2152,7 +2152,8 @@ class App(tk.Tk):
         try:
             if path is not None and legacy:
                 retained=self.save_step_analysis(path)
-            stock=read_exchange_stock(lambda:self.mcp.document,invoke,rectangular_only=legacy)
+            stock=read_exchange_stock(lambda:self.mcp.document,invoke,legacy=legacy,
+                                      stepped_axial=(connection.get('versions') or {}).get('legacy_axial_step') is True)
             journal.record('step_reconstruction_parameters',source_document=source,source_sha256=digest,**stock)
         finally:
             if path is not None:

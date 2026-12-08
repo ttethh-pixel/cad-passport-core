@@ -283,6 +283,10 @@ namespace TflexCodexBridge {
           var recovered=ReadSavedImportedVolume(document,target);
           string source=recovered.HasValue?"saved_native_copy":"verified_rectangular_topology";
           if(!recovered.HasValue)recovered=ReadLegacyStockVolume(document,target,measurement);
+          if(!recovered.HasValue) {
+            recovered=ReadLegacyAxialVolume(document,target,measurement);
+            source="verified_axial_topology";
+          }
           if(recovered.HasValue) {
             measurement["volume_mm3"]=recovered.Value;
             measurement["volume_applicable"]=true;
@@ -471,7 +475,7 @@ namespace TflexCodexBridge {
         "api_version",typeof(Document).Assembly.GetName().Version.ToString(),
         "api3d_version",typeof(Operation).Assembly.GetName().Version.ToString(),
         "native_mass_properties",CadApiCompatibility.HasMassProperties,
-        "legacy_rectangular_step",true,
+        "legacy_rectangular_step",true,"legacy_axial_step",true,
         "native_diameter_arrow_attachment",CadApiCompatibility.HasDiameterArrowAttachment,
         "mass_properties_required_operations",MassPropertyOperations,
         "diagnostic_events_enabled",Environment.GetEnvironmentVariable("TFLEX_DIAGNOSTIC_EVENTS")=="1");
@@ -1183,7 +1187,7 @@ namespace TflexCodexBridge {
     static readonly string[] MassPropertyOperations=SheetDevelopmentOperations.Concat(new[]{
       "create_helical_sweep","test_resize_through_bore","test_edit_threaded_bore_depth",
       "test_resize_pocket_depth","test_resize_tower_slot","test_move_plate_bore","test_edit_linear_bore_array",
-      "test_edit_parametric_plate_width","resize_orthogonal_profile","resize_capsule_stock","resize_axial_section","resize_circular_bore_array",
+      "test_edit_parametric_plate_width","resize_orthogonal_profile","resize_capsule_stock","resize_circular_bore_array",
       "test_regenerate_plate_for_bore_move","drill_side_blind_bore","scale_drawing_view",
       "adjust_drawing_outer_diameter","reflow_scaled_drawing","test_add_perpendicular_drawing_section"
     }).ToArray();

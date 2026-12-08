@@ -1016,13 +1016,66 @@ namespace TflexCodexBridge {
       return bores;
     }
 
+    static double AxialProfileVolume(double[][] coordinates) {
+      return Math.Abs(coordinates.Zip(coordinates.Skip(1).Concat(coordinates.Take(1)),(a,b)=>
+        Math.PI/3*(a[0]*a[0]+a[0]*b[0]+b[0]*b[0])*(b[1]-a[1])).Sum());
+    }
+
+    void RequireLegacyAxialFaces(Rotation rotation,double[][] profile,double[] center) {
+      var faces=((IEnumerable<object>)Faces(Ref(rotation,"operation"),true)["faces"])
+        .Cast<Dictionary<string,object>>().ToList();
+      RequireParametricSketch(faces.Count==profile.Length&&profile.All(point=>point[0]>.1),
+        "AXIAL_LEGACY_COMPLETE_SECTION_REQUIRED");
+      for(int i=0;i<profile.Length;i++) {
+        var a=profile[i];var b=profile[(i+1)%profile.Length];
+        bool cap=PocketDepthNear(a[1],b[1]);
+        double radius=Math.Max(a[0],b[0]),low=Math.Min(a[1],b[1]),high=Math.Max(a[1],b[1]);
+        RequireParametricSketch(cap?!PocketDepthNear(a[0],b[0]):PocketDepthNear(a[0],b[0]),
+          "AXIAL_LEGACY_STRAIGHT_STEP_REQUIRED");
+        var matched=faces.Where(face=>{
+          var first=face["min_mm"] as double[];var last=face["max_mm"] as double[];
+          if(!PocketDepthSame(first,new[]{center[0]-radius,center[1]-radius,low})||
+             !PocketDepthSame(last,new[]{center[0]+radius,center[1]+radius,high}))return false;
+          if(cap) {
+            var normal=S(face,"surface_type")=="PlaneSurface"?face["plane_normal"] as double[]:null;
+            return normal!=null&&Math.Abs(normal[2])>.999999;
+          }
+          if(S(face,"surface_type")!="CylinderSurface")return false;
+          var axis=face["cylinder_axis"] as double[];
+          var origin=face["cylinder_axis_origin_mm"] as double[];
+          return axis!=null&&Math.Abs(axis[2])>.999999&&origin!=null&&
+            PocketDepthNear(origin[0],center[0])&&PocketDepthNear(origin[1],center[1])&&
+            PocketDepthNear(N(face,"cylinder_diameter_mm"),2*radius);
+        }).ToArray();
+        RequireParametricSketch(matched.Length==1,"AXIAL_LEGACY_FACE_MISMATCH");
+        faces.Remove(matched[0]);
+      }
+    }
+
+    double? ReadLegacyAxialVolume(Document document,Dictionary<string,object> reference,
+      Dictionary<string,object> measurement) {
+      if(reference!=null&&S(reference,"kind")!="operation")return null;
+      var operations=Document3D.GetOperations(document).Where(item=>item!=null).ToArray();
+      var rotation=operations.Length==1?operations[0] as Rotation:null;
+      if(rotation==null||reference!=null&&!Resolve(reference).ObjectId.Equals(rotation.ObjectId))return null;
+      try {
+        AreaProfile profile;
+        var nodes=NamedAxialNodes(rotation,out profile);
+        var coordinates=nodes.Select(node=>new[]{node.X.Variable.RealValue,node.Y.Variable.RealValue}).ToArray();
+        var low=(double[])measurement["min_mm"];var high=(double[])measurement["max_mm"];
+        RequireLegacyAxialFaces(rotation,coordinates,new[]{(low[0]+high[0])/2,(low[1]+high[1])/2});
+        double volume=AxialProfileVolume(coordinates);
+        return volume>0&&!Double.IsInfinity(volume)?(double?)volume:null;
+      } catch(InvalidOperationException) {
+        return null;
+      }
+    }
+
     Dictionary<string,object> VerifyAxialSection(Document document,AxialSectionChange plan) {
       var coordinates=plan.Nodes.Select(node=>new[]{node.X.Variable.RealValue,node.Y.Variable.RealValue}).ToArray();
       double radius=coordinates.Max(point=>point[0]);
       double minZ=coordinates.Min(point=>point[1]),maxZ=coordinates.Max(point=>point[1]);
-      // On each straight section edge the radius interpolates linearly along Z.
-      double volume=Math.Abs(coordinates.Zip(coordinates.Skip(1).Concat(coordinates.Take(1)),(a,b)=>
-        Math.PI/3*(a[0]*a[0]+a[0]*b[0]+b[0]*b[0])*(b[1]-a[1])).Sum());
+      double volume=AxialProfileVolume(coordinates);
       if(plan.Ring!=null) {
         var ring=plan.Ring;
         ring.Span=plan.FlangeDatums.Select(variable=>variable.RealValue).ToArray();
@@ -1050,12 +1103,19 @@ namespace TflexCodexBridge {
       }
       var actual=MeasureSelected(document,plan.Result,Ref(plan.Result,"operation"),"axial_rotation");
       var actualMin=actual["min_mm"] as double[];var actualMax=actual["max_mm"] as double[];
+      bool nativeVolume=actual["volume_mm3"]!=null;
+      if(!nativeVolume) {
+        RequireParametricSketch(plan.Result is Rotation&&plan.Parameter.Name.StartsWith("Section",StringComparison.Ordinal),
+          "AXIAL_LEGACY_STRAIGHT_STEP_REQUIRED");
+        RequireLegacyAxialFaces(plan.Rotation,coordinates,plan.Center);
+      }
       RequireParametricSketch(Object.Equals(actual["valid"],true)&&N(actual,"body_count")==1&&
-        actualMin!=null&&actualMax!=null&&PocketDepthNear(N(actual,"volume_mm3"),volume)&&
+        actualMin!=null&&actualMax!=null&&(!nativeVolume||PocketDepthNear(N(actual,"volume_mm3"),volume))&&
         PocketDepthSame(actualMin,new[]{plan.Center[0]-radius,plan.Center[1]-radius,minZ})&&
         PocketDepthSame(actualMax,new[]{plan.Center[0]+radius,plan.Center[1]+radius,maxZ}),"AXIAL_EDIT_GEOMETRY_MISMATCH");
       return D("rotation_id",plan.Rotation.ObjectId.ToString(),"profile_id",plan.Profile.ObjectId.ToString(),
-        "volume_mm3",volume,"bounds_mm",actualMin.Concat(actualMax).ToArray());
+        "volume_mm3",volume,"volume_source",nativeVolume?"native_mass_properties":"verified_axial_topology",
+        "bounds_mm",actualMin.Concat(actualMax).ToArray());
     }
 
     ModelObject ApplyAxialSectionChange(Document document,AxialSectionChange plan,Dictionary<string,object> row) {
