@@ -1481,6 +1481,115 @@ class ApiAgent:
         self.emit(event('message_completed',item_id=item_id,text=summary))
         return item_id,summary
 
+
+    def try_offset_block_bore(self, spec, snapshot, tools, cancelled):
+        from progress import event
+
+        top_level = [row for row in snapshot.get('operations') or [] if row.get('top_level') is True]
+        blocks = [row for row in top_level if row.get('type')=='Block' and not row.get('orthogonal_parameters')]
+        if not blocks:
+            return None
+        if len(top_level)!=1:
+            raise RuntimeError('Для смещённого отверстия нужен один основной прямоугольный блок.')
+        required = {'tflex_measure','tflex_check_build_plan','tflex_next_build_step',
+                    'tflex_run','tflex_verify_model_features'}
+        if not required <= tools:
+            raise RuntimeError('В MCP недоступен проверяемый план смещённого отверстия.')
+        pin = confirmed_document(snapshot)
+        stock = blocks[0].get('ref')
+
+        def current_document():
+            return confirmed_document({'document':self.mcp.document})
+
+        stale = 'Документ или ревизия блока изменились. Снова укажите актуальную модель.'
+        if not pin or current_document()!=pin or not current_operation_ref(stock,pin):
+            raise RuntimeError(stale)
+        invoke = self.build_invoker(cancelled,'offset_block_bore')
+        measured = invoke('tflex_measure',{'target_ref':stock})
+        if confirmed_document(measured.get('context') or {})!=pin or current_document()!=pin:
+            raise RuntimeError(stale)
+        measurement = measured.get('measurement') or {}
+        low,high = measurement.get('min_mm'),measurement.get('max_mm')
+        if (measurement.get('valid') is not True or measurement.get('body_count')!=1
+                or any(not isinstance(bounds,list) or len(bounds)!=3 or
+                       any(type(value) not in (float,int) or not math.isfinite(value) for value in bounds)
+                       for bounds in (low,high))
+                or any(lower>=upper for lower,upper in zip(low,high))):
+            raise RuntimeError('T-FLEX не подтвердил габариты одного тела прямоугольного блока.')
+        diameter,xy = spec
+        radius = diameter/2
+        face_tolerance = .001
+        if not all(lower+face_tolerance < center-radius and center+radius < upper-face_tolerance
+                   for lower,center,upper in zip(low[:2],xy,high[:2])):
+            raise RuntimeError('Окружность отверстия должна целиком лежать внутри габаритов блока по X и Y.')
+
+        def verify(features, revision):
+            def checked_revision(data):
+                if (data.get('document_id'),data.get('revision'))!=revision or current_document()!=revision:
+                    return stale
+
+            return invoke('tflex_verify_model_features',{'document_id':revision[0],'expected_revision':revision[1],
+                'required_features':[{'feature_id':row['feature_id'],'source':'запрос и нативный обмер блока'}
+                                     for row in features],
+                'features':features},validate=checked_revision)
+
+        # A transformed Block can have a world bounding box larger than its actual stock.
+        planes = []
+        for axis in range(3):
+            for side in (low,high):
+                minimum,maximum = low.copy(),high.copy()
+                minimum[axis] = maximum[axis] = side[axis]
+                planes.append({'kind':'face','expected':{'surface_type':'PlaneSurface','min_mm':minimum,
+                    'max_mm':maximum,'tolerance_mm':face_tolerance}})
+        verify([{'feature_id':'rectangular_stock','checks':planes}],pin)
+
+        size = [upper-lower for lower,upper in zip(low,high)]
+        height = size[2]+2
+        center = [*xy,low[2]+size[2]/2]
+        if (not all(math.isfinite(value) for value in (*size,height,center[2])) or
+                not center[2]-height/2 < low[2] < high[2] < center[2]+height/2):
+            raise RuntimeError('Габариты блока выходят за пределы расчёта инструмента.')
+        cutter = {'axis':'Z','diameter_mm':diameter,'height_mm':height,'center_mm':center}
+        steps = [
+            {'key':'cutter','id':'create_cylinder','args':cutter},
+            {'key':'bore','id':'boolean','args':{'type':'Subtract','target_ref':stock,'tool_ref':{'$step':'cutter'}}},
+        ]
+        checked = invoke('tflex_check_build_plan',{'document_id':pin[0],'expected_revision':pin[1],
+            'steps':steps,'checks':[{'after':'bore','scope':'model','expected':{'body_count':1,'size_mm':size}}]})
+        first = checked.get('first_call') or {}
+        if (current_document()!=pin or (first.get('document_id'),first.get('expected_revision'))!=pin):
+            raise RuntimeError(stale)
+        if (not checked.get('plan_id') or first.get('id')!='create_cylinder'
+                or any((first.get('args') or {}).get(key)!=value for key,value in cutter.items())):
+            raise RuntimeError('MCP не подтвердил план смещённого отверстия.')
+        result = self.execute_checked_plan(checked['plan_id'],
+            {'first_call':first,'step_count':len(steps)},cancelled)
+        if result['status']=='outcome_unknown':
+            raise BuildStepOutcomeUnknown(result['error']['message'])
+        if result['status']!='succeeded':
+            raise RuntimeError(result['error']['message'])
+
+        final = current_document()
+        completed = result.get('completed') or []
+        target = completed[-1].get('created_ref') if completed else None
+        if (result.get('verification_pending') is not False or [row.get('key') for row in completed]!=['cutter','bore']
+                or not final or final[0]!=pin[0] or final[1]<=pin[1] or not current_operation_ref(target,final)):
+            raise RuntimeError('MCP не подтвердил результат и новую ревизию детали с отверстием.')
+        features = [
+            {'feature_id':'stock','checks':[{'kind':'bounds','expected':{'min_mm':low,'max_mm':high}}]},
+            {'feature_id':'offset_bore','checks':[{'kind':'bore_z','expected':{
+                'center_xy_mm':xy,'diameter_mm':diameter,'z_span_mm':[low[2],high[2]],
+                'void_below':True,'void_above':True}}]},
+        ]
+
+        verify(features,final)
+        summary = (f'T-FLEX подтвердил одно тело и сквозное отверстие Ø{diameter:g} мм вдоль Z '
+                   f'с центром X={xy[0]:g} мм, Y={xy[1]:g} мм.')
+        item_id = 'native-'+str(uuid4())
+        self.messages.append({'role':'assistant','content':summary})
+        self.emit(event('message_completed',item_id=item_id,text=summary))
+        return item_id,summary
+
     def try_rectangular_bore_packet(self,prompt,cancelled):
         from progress import event
 
@@ -2529,6 +2638,10 @@ class ApiAgent:
                             ]}, *centered_bore_checks(low,high,axis,steps)]
             edge_query = original_prompt or prompt.partition('\n')[0]
             offset_bore=offset_through_bore_spec(original_prompt)
+            if offset_bore and confirmed_context and require_execution and not (task_system or check_passports):
+                native_bore = self.try_offset_block_bore(offset_bore,snapshot,base_tools.keys(),cancelled)
+                if native_bore:
+                    return native_bore
             if (offset_bore and confirmed_context and not task_system and
                     {'tflex_verify_model_features','tflex_measure'}<=set(base_tools)):
                 targets=[row for row in snapshot.get('operations',[]) if row.get('top_level') is True

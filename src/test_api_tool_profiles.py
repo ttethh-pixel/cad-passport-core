@@ -1005,6 +1005,130 @@ class CompactToolsTests(unittest.TestCase):
         self.assertEqual([row['name'] for row in trace],
                          ['tflex_get_context','tflex_measure','tflex_describe_operation','tflex_run','tflex_verify_model_features'])
 
+    def test_offset_through_bore_uses_checked_native_plan_on_open_block(self):
+        prompt = ('Просверли сквозное отверстие Ø6 мм вдоль Z. '
+                  'Центр отверстия в мировых координатах X=-10 мм, Y=0 мм.')
+        for case in ('success','tangent','multiple_bodies','other_stock','initial_stale','measure_stale',
+                     'invalid_measurement','rotated_block','preflight_stale','verification_stale','unchecked_result'):
+            with self.subTest(case=case):
+                document = {'document_id':'fixture','revision':4}
+                cutting = {**document,'revision':5}
+                finished = {**document,'revision':6}
+                stock = {**document,'kind':'operation','id':8}
+                cutter = {**cutting,'kind':'operation','id':9}
+                result = {**finished,'kind':'operation','id':10}
+                mcp = Mock(tools=self.tools,document=document,application_id='fixture',mode_instructions='')
+                trace = []
+                operations = [{'top_level':True,'type':'Block','ref':stock}]
+                if case=='other_stock':
+                    operations.append({'top_level':True,'type':'Cylinder','ref':{**stock,'id':11}})
+                if case=='initial_stale':
+                    operations[0]['ref'] = {**stock,'revision':3}
+                low,high = [-20,-15,-3],[20,15,7]
+                cutter_args = {'axis':'Z','diameter_mm':6,'height_mm':12,'center_mm':[-10,0,2]}
+                first = {'document_id':'fixture','expected_revision':4,'id':'create_cylinder','args':cutter_args}
+                subtraction = {'type':'Subtract','target_ref':{**stock,'revision':5},'tool_ref':cutter}
+                second = {'document_id':'fixture','expected_revision':5,'id':'boolean','args':subtraction}
+                completed = []
+
+                def wire(_method, request):
+                    name,args = request['name'],request['arguments']
+                    trace.append(name)
+                    if name=='tflex_get_context':
+                        data = {'document':document,'operations':operations}
+                    elif name=='tflex_measure':
+                        self.assertEqual(args,{'target_ref':stock})
+                        if case=='measure_stale':
+                            mcp.document = cutting
+                        data = {'context':{'document':document},'measurement':{
+                            'valid':case!='invalid_measurement','body_count':2 if case=='multiple_bodies' else 1,
+                            'min_mm':[-13,-15,-3] if case=='tangent' else low,'max_mm':high,
+                        }}
+                    elif name=='tflex_check_build_plan':
+                        self.assertEqual((args['document_id'],args['expected_revision']),('fixture',4))
+                        self.assertEqual(args['steps'],[
+                            {'key':'cutter','id':'create_cylinder','args':cutter_args},
+                            {'key':'bore','id':'boolean','args':{
+                                'type':'Subtract','target_ref':stock,'tool_ref':{'$step':'cutter'}}},
+                        ])
+                        self.assertEqual(args['checks'],[
+                            {'after':'bore','scope':'model','expected':{'body_count':1,'size_mm':[40,30,10]}},
+                        ])
+                        if case=='preflight_stale':
+                            mcp.document = cutting
+                        data = {'plan_id':'checked-bore','first_call':first}
+                    elif name=='tflex_run':
+                        revision,command,created = (cutting,first,cutter) if not completed else (finished,second,result)
+                        self.assertEqual({key:value for key,value in args.items() if key!='operation_id'},command)
+                        self.assertTrue(args['operation_id'])
+                        mcp.document = revision
+                        completed.append({'key':'cutter' if not completed else 'bore',
+                                          'operation_id':args['operation_id'],'created_ref':created})
+                        data = {'created_ref':created}
+                    elif name=='tflex_next_build_step':
+                        self.assertEqual(args,{'plan_id':'checked-bore','operation_id':completed[-1]['operation_id']})
+                        data = {'completed':list(completed)}
+                        if len(completed)==1:
+                            data['next_call'] = second
+                        else:
+                            data.update(execution_finished=True,verification_pending=case=='unchecked_result')
+                    elif name=='tflex_verify_model_features' and not completed:
+                        self.assertEqual((args['document_id'],args['expected_revision']),('fixture',4))
+                        planes = args['features'][0]['checks']
+                        self.assertEqual(len(planes),6)
+                        for index,plane in enumerate(planes):
+                            axis,side = divmod(index,2)
+                            minimum,maximum = low.copy(),high.copy()
+                            minimum[axis] = maximum[axis] = (low,high)[side][axis]
+                            self.assertEqual(plane,{'kind':'face','expected':{'surface_type':'PlaneSurface',
+                                'min_mm':minimum,'max_mm':maximum,'tolerance_mm':.001}})
+                        data = {**document,'all_checks_passed':case!='rotated_block',
+                                'geometry_valid':True,'body_count':1}
+                    elif name=='tflex_verify_model_features':
+                        self.assertEqual((args['document_id'],args['expected_revision']),('fixture',6))
+                        self.assertEqual(args['features'][0]['checks'][0]['expected'],{'min_mm':low,'max_mm':high})
+                        self.assertEqual(args['features'][1]['checks'],[{'kind':'bore_z','expected':{
+                            'center_xy_mm':[-10,0],'diameter_mm':6,'z_span_mm':[-3,7],
+                            'void_below':True,'void_above':True,
+                        }}])
+                        data = {**(cutting if case=='verification_stale' else finished),
+                                'all_checks_passed':True,'geometry_valid':True,'body_count':1}
+                    else:
+                        self.fail(name)
+                    return {'structuredContent':{'status':'succeeded',**data}}
+
+                mcp.call.side_effect = wire
+                agent = ApiAgent({'url':'http://127.0.0.1:8080/v1','model':'qwen3.8-flash-next-iq2_xs'},
+                                 Mock(),Mock(),mcp=mcp)
+                with patch('backend.urllib.request.urlopen',side_effect=AssertionError('Unexpected provider call')) as provider:
+                    if case=='success':
+                        _,text = agent.run(prompt,[],threading.Event(),require_execution=True)
+                        self.assertIn('с центром X=-10 мм, Y=0 мм',text)
+                    else:
+                        match = {'tangent':'внутри габаритов','multiple_bodies':'габариты одного тела',
+                                 'other_stock':'один основной','initial_stale':'ревизия блока изменились',
+                                 'measure_stale':'ревизия блока изменились','preflight_stale':'ревизия блока изменились',
+                                 'invalid_measurement':'габариты одного тела','verification_stale':'ревизия блока изменились',
+                                 'rotated_block':'не подтвердила все элементы',
+                                 'unchecked_result':'не подтвердил результат'}[case]
+                        with self.assertRaisesRegex(RuntimeError,match):
+                            agent.run(prompt,[],threading.Event(),require_execution=True)
+                provider.assert_not_called()
+                expected = ['tflex_get_context']
+                if case not in ('other_stock','initial_stale'):
+                    expected += ['tflex_measure']
+                if case in ('success','preflight_stale','verification_stale','unchecked_result','rotated_block'):
+                    expected += ['tflex_verify_model_features']
+                if case in ('success','preflight_stale','verification_stale','unchecked_result'):
+                    expected += ['tflex_check_build_plan']
+                if case in ('success','verification_stale','unchecked_result'):
+                    expected += ['tflex_run','tflex_next_build_step']*2
+                if case in ('success','verification_stale'):
+                    expected += ['tflex_verify_model_features']
+                self.assertEqual(trace,expected)
+                if completed:
+                    self.assertEqual(len({row['operation_id'] for row in completed}),2)
+
     def test_bore_summary_requires_all_clauses_and_consistent_measurements(self):
         from api_tool_profiles import is_bore_only_request
         cylinder = {'min_mm':[-50,-50,0],'max_mm':[50,50,140],'cylinder_diameter_mm':100}
