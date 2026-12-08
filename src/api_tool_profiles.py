@@ -314,6 +314,28 @@ def centered_blind_bore_spec(prompt):
 
 
 
+def incomplete_bore_request(prompt):
+    return re.fullmatch(
+        r'\s*(?:сделай|просверли|добавь|вырежи|выполни)\s+(?:цилиндрическое\s+)?'
+        r'отверстие(?:\s+(?:(?:диаметром\s+|[Ø⌀]\s*)?\d+(?:[.,]\d+)?\s*(?:мм)?))?[.!]?\s*',
+        prompt,re.I,
+    ) is not None
+
+
+def block_center_blind_bore_spec(prompt):
+    match = re.fullmatch(
+        r'\s*(?:в\s+(?:открытой|существующей)\s+(?:заготовке|детали|модели)\s+)?'
+        r'(?:сделай|просверли|добавь|выполни|вырежи)\s+глухое\s+(?:цилиндрическое\s+)?отверстие\s+'
+        r'[Ø⌀]\s*(\d+(?:[.,]\d+)?)\s*(?:мм)?\s*[,]?\s*глубиной\s*(\d+(?:[.,]\d+)?)\s*мм\s+'
+        r'от\s+(?:верхней|верхнего)\s+(?:грани|торца)\s*[,]?\s*'
+        r'по\s+центру\s+(?:заготовки|детали|модели)[.!]?\s*',prompt,re.I,
+    )
+    if match:
+        diameter,depth = (float(value.replace(',','.')) for value in match.groups())
+        if min(diameter,depth)>0 and all(math.isfinite(value) for value in (diameter,depth)):
+            return 'Z',None,[(diameter,depth)]
+
+
 def centered_through_bore_spec(prompt):
     match = re.fullmatch(
         r'\s*в\s+(?:уже\s+)?открытой\s+(?:заготовке|детали|модели)\s+'

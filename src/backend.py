@@ -31,7 +31,7 @@ from progress import READY_REPLY_GUIDANCE
 from api_tool_profiles import (AUTO_SEQUENCE_REQUEST, AUTO_SEQUENCE_SYSTEM, AUTO_SEQUENCE_TOOLS, COMPACT_SYSTEM, DRAWING_TASK, PASSPORT_SYSTEM, PASSPORT_UPDATE_FIELDS, PLAN_BUILD, PLAN_SYSTEM, PLAN_TASK, SLOT_EDIT_DEFINITION, SLOT_EDIT_ID,
     SLOT_EDIT_REQUEST, SLOT_EDIT_SYSTEM, SLOT_EDIT_TOOL, DISCOVERY_FOLLOWUP_TOOLS,
     completion_tools, described_operation_tools, is_bore_only_request, is_flash_next, operation_argument_issue, operation_guidance_for_model, project_pinned_write_tools, centered_blind_bore_spec, centered_through_bore_spec, offset_through_bore_spec, single_primitive_spec, starting_primitive,
-    cube_bore_missing_diameter, rectangular_bore_spec, use_compact_api_profile)
+    block_center_blind_bore_spec, cube_bore_missing_diameter, incomplete_bore_request, rectangular_bore_spec, use_compact_api_profile)
 from support_build import SUPPORT_FIELDS, execute_support, parse_support_prompt
 from drawing_diameter import (MODEL_RESIZE_TOOLS, add_end_diameter, change_model_bore,
                               edit_bushing_and_update_sheet, requested_bushing_resize,
@@ -742,9 +742,11 @@ class ApiAgent:
         body = {'model':self.settings['model'], 'messages':history, 'tools':tools, 'stream':True}
         answer_retried = False
         if self.small_local_context:
-            passport_write = any(tool['function']['name']=='tflex_save_drawing_passport' for tool in tools)
+            names = [tool['function']['name'] for tool in tools]
+            passport_draft = names==['drawing_passport_draft']
+            passport_write = passport_draft or 'tflex_save_drawing_passport' in names
             body.update(temperature=0, max_tokens=2048 if response_schema or passport_write else 640 if tools else 256)
-            if response_schema is None and len(tools)==1 and tools[0]['function']['name'].startswith('tflex_op_'):
+            if response_schema is None and (passport_draft or len(names)==1 and names[0].startswith('tflex_op_')):
                 body['chat_template_kwargs'] = {'enable_thinking':False}
         if response_schema is not None:
             body.update(stream=False, temperature=0, response_format={
@@ -2033,9 +2035,14 @@ class ApiAgent:
             axial = self.try_axial_stations(original_prompt, cancelled)
             if axial:
                 return axial
-        if (self.small_local_context and not attachments and not images
-                and cube_bore_missing_diameter(original_prompt)):
-            summary='[УТОЧНЕНИЕ] Какой диаметр сквозного отверстия? Укажите также грань и смещение, если оно должно быть не по центру.'
+        summary = None
+        if self.small_local_context and not attachments and not images:
+            if cube_bore_missing_diameter(original_prompt):
+                summary='[УТОЧНЕНИЕ] Какой диаметр сквозного отверстия? Укажите также грань и смещение, если оно должно быть не по центру.'
+            elif incomplete_bore_request(original_prompt):
+                summary=('[УТОЧНЕНИЕ] Укажите положение оси и уточните, отверстие сквозное или глухое. '
+                         'Для глухого укажите глубину, а если диаметр ещё не задан, укажите его.')
+        if summary:
             item_id='native-'+str(uuid4())
             self.messages.append({'role':'assistant','content':summary})
             self.emit(event('message_completed',item_id=item_id,text=summary))
@@ -2403,11 +2410,12 @@ class ApiAgent:
             requested_primitive = single_primitive_spec(original_prompt)
             primitive = requested_primitive[0] if requested_primitive else starting_primitive(original_prompt)
             through_bore = centered_through_bore_spec(original_prompt)
-            bore = ((through_bore or centered_blind_bore_spec(original_prompt)) if confirmed_context and not primitive
+            block_bore = through_bore or block_center_blind_bore_spec(original_prompt)
+            bore = ((block_bore or centered_blind_bore_spec(original_prompt)) if confirmed_context and not primitive
                     and not task_system and 'tflex_list_faces' in base_tools else None)
             if bore:
                 top_level = [row for row in snapshot.get('operations', []) if row.get('top_level') is True]
-                if len(top_level)==1 and top_level[0].get('type')=='Cylinder':
+                if len(top_level)==1 and top_level[0].get('type')=='Cylinder' and (through_bore or not block_bore):
                     ref = top_level[0].get('ref')
                     if current_operation_ref(ref,confirmed_context):
                         try:
@@ -2422,18 +2430,19 @@ class ApiAgent:
                                 bore_only_request = bool(through_bore) or is_bore_only_request(
                                     original_prompt,bore_axis,cylinder,pending_bores)
                                 bore_features = centered_bore_features(cylinder,bore_axis,pending_bores)
-                elif (through_bore and len(top_level)==1 and top_level[0].get('type')=='Block'
+                elif (block_bore and len(top_level)==1 and top_level[0].get('type')=='Block'
                       and top_level[0].get('stock_parameters') and
                       {'tflex_verify_model_features','tflex_measure'} <= set(base_tools)):
                     ref = top_level[0].get('ref')
                     if current_operation_ref(ref,confirmed_context):
                         measurement = read('tflex_measure',{'target_ref':ref})['measurement']
                         low,high = measurement.get('min_mm',[]),measurement.get('max_mm',[])
-                        axis,_,steps = through_bore
-                        diameter = steps[0][0]
+                        axis,_,steps = block_bore
+                        diameter,depth = steps[0]
+                        index = 'XYZ'.index(axis)
                         if (measurement.get('valid') is True and measurement.get('body_count')==1
-                                and len(low)==len(high)==3 and 0<diameter<
-                                min(high[i]-low[i] for i in range(3) if 'XYZ'[i]!=axis)):
+                                and len(low)==len(high)==3 and (depth is None or 0<depth<high[index]-low[index])
+                                and 0<diameter<min(high[i]-low[i] for i in range(3) if i!=index)):
                             bore_ref,bore_axis,pending_bores = ref,axis,steps
                             bore_only_request = True
                             bore_features = [{'feature_id':'stock','checks':[

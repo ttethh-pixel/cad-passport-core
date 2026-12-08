@@ -31,6 +31,17 @@ class ApiProfileTests(unittest.TestCase):
         self.assertEqual(bodies[0]['chat_template_kwargs'],{'enable_thinking':False})
         self.assertTrue(all('chat_template_kwargs' not in body for body in bodies[1:]))
 
+    def test_structured_passport_recovery_has_budget_for_fields_instead_of_repeated_reasoning(self):
+        settings={'url':'http://127.0.0.1:8080/v1','model':'qwen3.8-flash-next-iq2_xs'}
+        agent=ApiAgent(settings,Mock(),Mock(),mcp=Mock(mode_instructions='',application_id='fixture'))
+        history=[{'role':'system','content':'Паспорт'}, {'role':'user','content':'Проверь черновик'}]
+        schema={'name':'drawing_passport_draft','schema':{'type':'object'}}
+        with patch.object(agent,'read_provider_response',return_value=({'content':'Готово'},None)) as wire:
+            agent.request_schema_completion(history,schema,'Проверка черновика',threading.Event())
+        body=json.loads(wire.call_args.args[0].data)
+        self.assertEqual(body['max_tokens'],2048)
+        self.assertEqual(body['chat_template_kwargs'],{'enable_thinking':False})
+
     def test_exhausted_passport_retries_route_to_structured_draft_recovery(self):
         from backend import PassportProviderStalled, ProviderAnswerLimit
 
@@ -164,6 +175,33 @@ class ApiProfileTests(unittest.TestCase):
             self.assertEqual(json.loads(retry[2]['content'])['status'],'superseded_context')
         self.assertIn('operations',json.loads(history[2]['content']))
         mcp.call.assert_not_called()
+
+    def test_unspecified_bore_asks_for_position_and_depth_without_cad_or_model(self):
+        mcp=Mock(tools=[],mode_instructions='',application_id='fixture',document=None)
+        settings={'url':'http://127.0.0.1:8080/v1','model':'qwen3.8-flash-next-iq2_xs'}
+        agent=ApiAgent(settings,Mock(),Mock(),mcp=mcp)
+        with patch.object(agent,'request_completion') as provider:
+            _,text=agent.run('Сделай отверстие 6 мм.',[],threading.Event(),require_execution=True)
+        self.assertIn('[УТОЧНЕНИЕ]',text)
+        self.assertIn('сквозное или глухое',text)
+        mcp.call.assert_not_called()
+        provider.assert_not_called()
+
+    def test_explicit_top_center_blind_bore_preserves_axis_depth_and_single_intent(self):
+        from api_tool_profiles import block_center_blind_bore_spec
+        from backend import centered_bore_checks
+
+        prompt = 'Сделай глухое цилиндрическое отверстие Ø6 мм, глубиной 9 мм от верхней грани, по центру заготовки.'
+        axis,entry,steps=block_center_blind_bore_spec(prompt)
+        self.assertEqual((axis,entry,steps),('Z',None,[(6,9)]))
+        checks=centered_bore_checks([-20,-15,-5],[20,15,5],axis,steps)[0]['checks']
+        self.assertEqual(checks[0]['expected']['axial_span_mm'],[-4,5])
+        self.assertFalse(checks[0]['expected']['void_below'])
+        self.assertEqual(checks[1]['expected']['min_mm'],[-3,-3,-4])
+        for other in (prompt.replace('верхней','нижней'),prompt.replace('по центру','сбоку'),
+                      prompt+' Затем построй ещё одно отверстие.',prompt.replace('Ø6','Ø0')):
+            with self.subTest(other=other):
+                self.assertIsNone(block_center_blind_bore_spec(other))
 
     def test_centered_through_bore_requires_explicit_axis_and_single_intent(self):
         prompt = 'В уже открытой заготовке сделай сквозное отверстие Ø8,5 по центру вдоль оси Z'
