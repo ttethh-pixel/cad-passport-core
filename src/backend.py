@@ -922,6 +922,11 @@ class ApiAgent:
                     hypotheses = self.drawing_view_hypotheses(record, strokes, cancelled)
                     if hypotheses:
                         context['view_layout_hypotheses'] = hypotheses
+                        from drawing_feature_evidence import drawing_draft_evidence
+                        focused = drawing_draft_evidence(hypotheses, strokes, record.get('ocr'))
+                        if focused:
+                            context.pop('raster_strokes_px',None)
+                            context.update(focused)
         if cancelled.is_set():
             return None
         messages = [
@@ -937,6 +942,10 @@ class ApiAgent:
                 'Прямые raster_strokes_px даны в пикселях. Это кандидаты, включая размеры, рамку и штриховку. '
                 'Предположения view_layout_hypotheses могут помочь связать признаки с видами. '
                 'Сами по себе они не подтверждают вид или принадлежность к нему. '
+                'raster_feature_evidence содержит наблюдаемые сочетания штрихов. '
+                'Сопоставляй их с соседними видами или сведениями пользователя. '
+                'ocr.candidates при наличии scoped_to_traces содержит только подписи около связанных штрихов. '
+                'Другие фрагменты остаются в исходном паспорте. '
                 'Виды описывай только в passport.views. Их рамки в пикселях не являются размерами детали. '
                 'OCR-кандидат сам по себе не является исходным требованием или геометрическим элементом. '
                 'Сомнительный фрагмент связывай с конкретным параметром только при геометрическом основании. '
