@@ -671,40 +671,69 @@ def _separated_dwg_views(lines,axis):
     return [part for _,part in bands]
 
 
-def _orthogonal_side_view(lines,points,axis):
+def _orthogonal_view_scales(dimensions,views):
+    def bind(row):
+        first,last,span=_linear_witness_span(row)
+        matches=[name for name,loop in views.items()
+                 if _point_on_orthogonal_loop(first,loop) and _point_on_orthogonal_loop(last,loop)]
+        if len(matches)!=1:
+            raise ValueError('Точки размерного объекта DWG не привязаны к одному виду ступенчатой детали.')
+        return matches[0],span
+    scales,evidence=_dwg_view_scales(dimensions,views,bind)
+    if evidence and {item['view'] for item in evidence}!=set(views):
+        raise ValueError('Для определения масштаба ступенчатой детали нужны нативные размеры на обоих видах.')
+    return scales,evidence
+
+
+def _orthogonal_side_view(lines,points,axis,dimensions):
     depth=1-axis
     low,high=([measure(point[k] for line in lines for point in line) for k in (0,1)] for measure in (min,max))
     stations=_unique_levels(point[axis] for point in points)
-    thickness=high[depth]-low[depth]
-    if (not TOLERANCE<thickness<=100000 or not _near(low[axis],stations[0])
-            or not _near(high[axis],stations[-1])):
+    if not any(_near(a,b) for a,b in ((low[axis],stations[0]),(high[axis],stations[-1]),
+                                     ((low[axis]+high[axis])/2,(stations[0]+stations[-1])/2))):
         return None
     boundary=[]
-    ribs={}
+    ribs=[]
     for first,last in lines:
         fixed=next(k for k in (0,1) if _near(first[k],last[k]))
         value=first[fixed]
         if _near(value,low[fixed]) or _near(value,high[fixed]):
             boundary.append((first,last))
-            continue
-        matches=[station for station in stations[1:-1] if _near(value,station)] if fixed==axis else []
-        if len(matches)!=1:
-            return None
-        ribs.setdefault(matches[0],[]).append(sorted((first[depth],last[depth])))
-    for segments in ribs.values():
-        cursor=low[depth]
-        for start,end in sorted(segments):
-            if not _near(start,cursor):
-                return None
-            cursor=end
-        if not _near(cursor,high[depth]):
+        elif fixed==axis:
+            ribs.append((value,sorted((first[depth],last[depth]))))
+        else:
             return None
     edges=closed_line_loops(boundary)
     corners={(x,y) for x in (low[0],high[0]) for y in (low[1],high[1])}
     if len(edges)!=1 or set(map(tuple,_merge_straight(edges[0])))!=corners:
         return None
-    return {'shared_axis':'XY'[axis],'min_mm':low,'max_mm':high,'thickness_mm':thickness,
-            'visible_step_stations_mm':sorted(ribs)}
+    scales,evidence=_orthogonal_view_scales(dimensions,{'face':points,'profile':edges[0]})
+    factor=scales['profile']
+    thickness=(high[depth]-low[depth])*factor
+    if not TOLERANCE<thickness<=100000:
+        return None
+    if not _near((high[axis]-low[axis])*factor,(stations[-1]-stations[0])*scales['face']):
+        if evidence:
+            raise ValueError('После применения масштабов общая сторона ступенчатых видов DWG не совпала.')
+        return None
+    projected_stations=[(station-stations[0])*scales['face'] for station in stations[1:-1]]
+    by_station={}
+    for value,interval in ribs:
+        matches=[station for station in projected_stations if _near((value-low[axis])*factor,station)]
+        if len(matches)!=1:
+            return None
+        by_station.setdefault(matches[0],[]).append((value,interval))
+    for segments in by_station.values():
+        cursor=low[depth]
+        for start,end in sorted(interval for _,interval in segments):
+            if not _near(start,cursor):
+                return None
+            cursor=end
+        if not _near(cursor,high[depth]):
+            return None
+    side={'shared_axis':'XY'[axis],'min_mm':low,'max_mm':high,'thickness_mm':thickness,
+          'visible_step_stations_mm':sorted(segments[0][0] for segments in by_station.values())}
+    return side,scales,evidence
 
 
 def dwg_orthogonal_stock(source):
@@ -717,9 +746,11 @@ def dwg_orthogonal_stock(source):
            not (_near(first[0],last[0]) ^ _near(first[1],last[1])) for first,last in lines):
         return None
     loops=closed_line_loops(lines)
+    dimensions=source.get('dimensions') or []
     side=None
     if len(loops)==1:
         points=_merge_straight(loops[0])
+        scales,evidence=_orthogonal_view_scales(dimensions,{'face':points})
     else:
         candidates=[]
         for depth in (0,1):
@@ -732,12 +763,12 @@ def dwg_orthogonal_stock(source):
                     continue
                 outline=_merge_straight(face[0])
                 if 6<=len(outline)<=32:
-                    evidence=_orthogonal_side_view(views[1-face_index],outline,1-depth)
-                    if evidence:
-                        candidates.append((outline,evidence))
+                    side_view=_orthogonal_side_view(views[1-face_index],outline,1-depth,dimensions)
+                    if side_view:
+                        candidates.append((outline,*side_view))
         if len(candidates)!=1:
             return None
-        points,side=candidates[0]
+        points,side,scales,evidence=candidates[0]
     if not 6<=len(points)<=32:
         return None
     stations=[_unique_levels(point[axis] for point in points) for axis in (0,1)]
@@ -755,7 +786,8 @@ def dwg_orthogonal_stock(source):
             if all(max(min(a[k],b[k]),min(c[k],d[k]))<=min(max(a[k],b[k]),max(c[k],d[k])) for k in (0,1)):
                 raise ValueError('Сегменты контура DWG пересекаются. Проверьте замкнутый контур исходного листа.')
     origin=[levels[0] for levels in stations]
-    relative=[[value-base for value,base in zip(point,origin)] for point in absolute]
+    factor=scales['face']
+    relative=[[(value-base)*factor for value,base in zip(point,origin)] for point in absolute]
     signed_area=sum(a[0]*b[1]-b[0]*a[1] for a,b in _edges(relative))/2
     if abs(signed_area)<=TOLERANCE:
         return None
@@ -763,13 +795,13 @@ def dwg_orthogonal_stock(source):
         relative.reverse()
     index=min(range(len(relative)),key=relative.__getitem__)
     points=relative[index:]+relative[:index]
-    x,y=[[value-base for value in levels] for levels,base in zip(stations,origin)]
+    x,y=[[(value-base)*factor for value in levels] for levels,base in zip(stations,origin)]
     if len(x)*len(y)>100 or x[-1]>100000 or y[-1]>100000:
         return None
     nominal_lengths={abs(a-b) for levels in (x,y) for a in levels for b in levels}
     if side:
         nominal_lengths.add(side['thickness_mm'])
-    check_dwg_dimensions(source.get('dimensions') or [],nominal_lengths)
+    check_dwg_dimensions(dimensions,nominal_lengths)
     samples=[]
     for left,right in zip(x,x[1:]):
         mid_x=(left+right)/2
@@ -783,7 +815,8 @@ def dwg_orthogonal_stock(source):
     return {'geometry_family':'orthogonal_profile','source_origin_mm':origin,'profile_points_mm':points,
             'profile_size_mm':[x[-1],y[-1]],'profile_area_mm2':abs(signed_area),'sample_cells':samples,
             'source_outline_ids':[item['object_id'] for item in outlines],
-            **({'source_side_view':side} if side else {})}
+            **({'source_side_view':side} if side else {}),
+            **({'source_view_scale_factors':scales,'source_view_scale_evidence':evidence} if evidence else {})}
 
 
 def rebuild_orthogonal_stock(stock, document, invoke, *, source_type="DWG"):

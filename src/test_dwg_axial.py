@@ -70,6 +70,30 @@ class DwgAxialSectionTests(unittest.TestCase):
         source['outlines'] = face
         self.assertNotIn('source_side_view', dwg_orthogonal_stock(source))
 
+    def test_bracket_side_scales_confirm_both_views_and_step_edges(self):
+        def outline(points):
+            return [{'object_id': str(start), 'start': start, 'end': end}
+                    for start, end in zip(points, points[1:] + points[:1])]
+        face = outline([[0, 30], [37.5, 30], [37.5, 39], [15.5, 39], [15.5, 56], [0, 56]])
+        side = outline([[0, 0], [150, 0], [150, 24], [0, 24]])
+        side.append({'object_id': 'step', 'start': [62, 0], 'end': [62, 24]})
+        base = {'value_type': 'AutoCount', 'scale_factor_type': 'Custom'}
+        dimensions = [{**base, 'value': 75, 'scale_factor': 2, 'witness_points': [[0, 30], [37.5, 30]]},
+                      {**base, 'value': 12, 'scale_factor': .5, 'witness_points': [[0, 0], [0, 24]]}]
+        source = {'solid_vectors_only': True, 'outlines': face + side, 'dimensions': dimensions}
+        proof = dwg_orthogonal_stock(source)
+        self.assertEqual(proof['source_view_scale_factors'], {'face': 2, 'profile': .5})
+        self.assertEqual(proof['source_side_view']['visible_step_stations_mm'], [62])
+        self.assertEqual(proof['source_side_view']['thickness_mm'], 12)
+        self.assertEqual(proof['profile_size_mm'], [75, 52])
+        self.assertEqual(proof['profile_area_mm2'], 2404)
+        source['dimensions'] = dimensions[:1]
+        with self.assertRaisesRegex(ValueError, 'на обоих видах'):
+            dwg_orthogonal_stock(source)
+        source['dimensions'] = [dimensions[0], {**dimensions[1], 'value': 15, 'scale_factor': .625}]
+        with self.assertRaisesRegex(ValueError, 'общая сторона'):
+            dwg_orthogonal_stock(source)
+
     def test_normalizes_both_rectangular_views_and_holes(self):
         def outline(points):
             return [{'start':start,'end':end} for start,end in zip(points,points[1:]+points[:1])]

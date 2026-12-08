@@ -497,8 +497,10 @@ namespace TflexCodexBridge {
       bool scaled=profile=="axial_scaled"||profile=="axial_scaled_conflict"||profile=="axial_scaled_diameter";
       bool axial=blocks||scaled||new[]{"axial_section","axial_mismatch","axial_vertical","axial_detailed","axial_hatch_mismatch",
         "axial_tapered","axial_tapered_vertical"}.Contains(profile);
-      bool bracketSide=profile=="bracket_side_x"||profile=="bracket_side_y";
-      var bracket=bracketSide?DwgBracketPoints(profile=="bracket_side_x"?"bracket_angle":"bracket_notch"):
+      bool bracketScaled=profile=="bracket_scaled_x"||profile=="bracket_scaled_y";
+      bool bracketSide=bracketScaled||profile=="bracket_side_x"||profile=="bracket_side_y";
+      bool bracketX=profile=="bracket_side_x"||profile=="bracket_scaled_x";
+      var bracket=bracketSide?DwgBracketPoints(bracketX?"bracket_angle":"bracket_notch"):
         new[]{"bracket_angle","bracket_notch","bracket_crossing"}.Contains(profile)?DwgBracketPoints(profile):null;
       bool scaledPlate=profile=="plate_scaled"||profile=="plate_scaled_vertical"||profile=="plate_scaled_conflict";
       bool dimensionFixture=profile=="dimension_match"||profile=="dimension_override";
@@ -529,20 +531,34 @@ namespace TflexCodexBridge {
         else if(scaledPlate)DrawDwgScaledPlateFixture(scratch,page,profile,includeCircles);
         else if(capsule)DrawDwgCapsuleFixture(scratch,page,profile=="capsule_vertical",profile=="capsule_open",includeCircles,profile=="capsule_touching");
         else if(bracket!=null) {
-          var nodes=bracket.Select(point=>new FreeNode(scratch,point[0]+42,point[1]+81){Page=page}).ToArray();
+          double faceScale=bracketScaled?.5:1;
+          var nodes=bracket.Select(point=>new FreeNode(scratch,point[0]*faceScale+42,point[1]*faceScale+81){Page=page}).ToArray();
           for(int index=nodes.Length-1;index>=0;index--)
             new SegmentOutline(scratch,nodes[(index+1)%nodes.Length],nodes[index]){Page=page}.CreateObject();
           if(bracketSide) {
-            var corners=profile=="bracket_side_x"?
-              new[]{new[]{42.0,52},new[]{117.0,52},new[]{117.0,64},new[]{42.0,64}}:
-              new[]{new[]{123.0,81},new[]{139.0,81},new[]{139.0,129},new[]{123.0,129}};
-            var side=corners.Select(point=>new FreeNode(scratch,point[0],point[1]){Page=page}).ToArray();
+            double sideScale=bracketScaled?2:1;
+            Func<double,double,FreeNode> node=(along,depth)=>new FreeNode(scratch,
+              bracketX?42+along*sideScale:123+depth*sideScale,
+              bracketX?42+depth*sideScale:81+along*sideScale){Page=page};
+            double length=bracketX?75:48,thickness=bracketX?12:16;
+            var side=new[]{node(0,0),node(length,0),node(length,thickness),node(0,thickness)};
             for(int index=0;index<side.Length;index++)
               new SegmentOutline(scratch,side[index],side[(index+1)%side.Length]){Page=page}.CreateObject();
-            var first=profile=="bracket_side_x"?new FreeNode(scratch,73,52):new FreeNode(scratch,123,100);
-            var last=profile=="bracket_side_x"?new FreeNode(scratch,73,64):new FreeNode(scratch,139,100);
-            first.Page=page;last.Page=page;
-            new SegmentOutline(scratch,first,last){Page=page}.CreateObject();
+            double station=bracketX?31:19;
+            new SegmentOutline(scratch,node(station,0),node(station,thickness)){Page=page}.CreateObject();
+            if(bracketScaled) {
+              Action<Node,Node,DimensionAlignType,double> dimension=(start,end,alignment,factor)=>{
+                var value=new LinearDimension(scratch){Page=page,Units=DimensionLinearUnits.MetricComma,
+                  ScaleFactorType=DimensionScaleFactorType.Custom,ScaleFactor=factor};
+                value.SetTwoNodes(start,end,alignment);
+                value.SetOffsets(null,8,null,0,null,0);
+                if(value.CreateObject()==null)throw new InvalidOperationException("DWG_FIXTURE_SCALED_DIMENSION_FAILED");
+              };
+              var shared=bracketX?DimensionAlignType.Horizontal:DimensionAlignType.Vertical;
+              var separate=bracketX?DimensionAlignType.Vertical:DimensionAlignType.Horizontal;
+              dimension(nodes[0],nodes[bracketX?1:nodes.Length-1],shared,2);
+              dimension(side[0],side[3],separate,.5);
+            }
           }
         }
         else {
