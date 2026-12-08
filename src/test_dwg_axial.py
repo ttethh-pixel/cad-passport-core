@@ -105,11 +105,22 @@ class DwgAxialSectionTests(unittest.TestCase):
         source = {'axial_vector_basis': True, 'coordinate_space': 'tflex_unscaled_model', 'outlines': rows + hidden}
         proof = dwg_scaled_plate(source)
         self.assertEqual(proof['orthographic_plate']['thickness'], 8)
-        self.assertEqual([circle['through_outline_ids'] for circle in proof['circular_contours']],
+        self.assertEqual([circle['bore_depth_evidence']['outline_ids'] for circle in proof['circular_contours']],
                          [['7', '13'], ['26', '34']])
         hidden[-1]['end'] = [34, 5]
         proof = dwg_scaled_plate(source)
-        self.assertTrue(all('through_outline_ids' not in circle for circle in proof['circular_contours']))
+        self.assertTrue(all('bore_depth_evidence' not in circle for circle in proof['circular_contours']))
+        hidden[-2]['end'] = [26, 5]
+        floor = {'object_id': 'bottom', 'style': 'Dashed', 'line_pattern': 'HIDDEN_PER3_SCALE1',
+                 'start': [26, 5], 'end': [34, 5]}
+        source['outlines'].append(floor)
+        proof = dwg_scaled_plate(source)
+        self.assertEqual(proof['circular_contours'][1]['bore_depth_evidence'],
+                         {'mode': 'blind', 'depth_mm': 5, 'outline_ids': ['26', '34', 'bottom']})
+        floor['end'] = [33, 5]
+        self.assertTrue(all('bore_depth_evidence' not in circle
+                            for circle in dwg_scaled_plate(source)['circular_contours']))
+        source['outlines'].pop()
         hidden[-1]['line_pattern'] = 'DASHDOT'
         self.assertIsNone(dwg_scaled_plate(source))
 

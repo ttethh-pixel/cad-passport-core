@@ -295,29 +295,53 @@ def _axial_dimension_binding(row,loops,end_center,circles):
 _HIDDEN_PATTERN=re.compile(r'(?:HIDDEN(?:2|X2)?|DASHED(?:2|X2)?|DASH)(?:_PER\d+_SCALE[0-9.]+)?',re.I)
 
 
-def _confirm_through_plate_bores(circles,hidden,shared,profile_bounds,profile_scale):
-    """Confirm paired full-depth hidden edges where each pair identifies one circle."""
+def _confirm_plate_bore_depths(circles,hidden,shared,profile_bounds,profile_scale):
+    """Match full-depth walls, or two partial walls joined by a unique floor."""
     depth=1-shared
     low,high=profile_bounds
-    coordinates={}
+    width=(high[shared]-low[shared])*profile_scale
+    thickness=(high[depth]-low[depth])*profile_scale
+    walls,floors=[],[]
     for row in hidden:
         first,last=row['start'],row['end']
-        if (not _near(first[shared],last[shared])
-                or not _near(min(first[depth],last[depth]),low[depth])
-                or not _near(max(first[depth],last[depth]),high[depth])
-                or not low[shared]+TOLERANCE<first[shared]<high[shared]-TOLERANCE):
+        u0,u1=sorted((point[shared]-low[shared])*profile_scale for point in (first,last))
+        z0,z1=sorted((point[depth]-low[depth])*profile_scale for point in (first,last))
+        if not (TOLERANCE<u0<=u1<width-TOLERANCE and -TOLERANCE<=z0<=z1<=thickness+TOLERANCE):
             return {}
-        coordinates[row['object_id']]=(first[shared]-low[shared])*profile_scale
-    pairs={}
+        if _near(u0,u1) and not _near(z0,z1):
+            walls.append((row['object_id'],u0,z0,z1))
+        elif _near(z0,z1) and not _near(u0,u1):
+            floors.append((row['object_id'],z0,u0,u1))
+        else:
+            return {}
+    confirmed={}
+    entries=set()
     for circle in circles:
         center=circle['center'][shared]
         radius=circle['diameter']/2
-        edges=[[identity for identity,value in coordinates.items() if _near(value,side)]
-               for side in (center-radius,center+radius)]
-        if all(len(group)==1 for group in edges):
-            pairs[circle['object_id']]=[group[0] for group in edges]
-    all_pairs=[identity for pair in pairs.values() for identity in pair]
-    return pairs if len(all_pairs)==len(set(all_pairs)) and set(all_pairs)==set(coordinates) else {}
+        rim=(center-radius,center+radius)
+        pair=[[wall for wall in walls if _near(wall[1],value)] for value in rim]
+        if not all(len(candidates)==1 for candidates in pair):
+            continue
+        left,right=(candidates[0] for candidates in pair)
+        z0,z1=left[2:]
+        if not _near(z0,right[2]) or not _near(z1,right[3]):
+            continue
+        ids=[left[0],right[0]]
+        at_low,at_high=_near(z0,0),_near(z1,thickness)
+        if at_low and at_high:
+            confirmed[circle['object_id']]={'mode':'through','depth_mm':None,'outline_ids':ids}
+        elif at_low or at_high:
+            floor_z=z1 if at_low else z0
+            closing=[identity for identity,z,u0,u1 in floors if _near(z,floor_z)
+                     and _near(u0,rim[0]) and _near(u1,rim[1])]
+            if len(closing)==1:
+                entries.add('low' if at_low else 'high')
+                confirmed[circle['object_id']]={'mode':'blind','depth_mm':z1-z0,'outline_ids':ids+closing}
+    all_ids=[identity for proof in confirmed.values() for identity in proof['outline_ids']]
+    if len(entries)>1 or len(all_ids)!=len(hidden) or set(all_ids)!={row['object_id'] for row in hidden}:
+        return {}
+    return confirmed
 
 
 def dwg_scaled_plate(source):
@@ -405,10 +429,10 @@ def dwg_scaled_plate(source):
         if any(math.dist(center,item['center'])<=(diameter+item['diameter'])/2+TOLERANCE for item in normalized):
             raise ValueError('Нормализованные отверстия DWG пересекаются.')
         normalized.append({'object_id':circle['object_id'],'center':center,'diameter':diameter})
-    confirmed=_confirm_through_plate_bores(normalized,hidden,shared,bounds[profile],scales[profile]) if hidden else {}
+    confirmed=_confirm_plate_bore_depths(normalized,hidden,shared,bounds[profile],scales[profile]) if hidden else {}
     for circle in normalized:
         if circle['object_id'] in confirmed:
-            circle['through_outline_ids']=confirmed[circle['object_id']]
+            circle['bore_depth_evidence']=confirmed[circle['object_id']]
     width,height=sizes[face]
     status='aligned_scaled_rectangular_views' if scaled else 'aligned_rectangular_views'
     plate={'status':status,'shared_axis':'XY'[shared],

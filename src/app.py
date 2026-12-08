@@ -2240,9 +2240,9 @@ class App(tk.Tk):
         conflicts=(view_depth is not None and requested_depth is not None
                    and not self.same_dimension(view_depth,requested_depth))
         depth=None if conflicts else view_depth if view_depth is not None else requested_depth
-        through_evidence={index:circle['through_outline_ids'] for index,circle in enumerate(circles)
-                          if circle.get('through_outline_ids')}
-        inferred={index:('through',None) for index in through_evidence if not conflicts}
+        depth_evidence={index:circle['bore_depth_evidence'] for index,circle in enumerate(circles)
+                        if circle.get('bore_depth_evidence') and not conflicts}
+        inferred={index:(proof['mode'],proof['depth_mm']) for index,proof in depth_evidence.items()}
         bore_assignments=dwg_bore_assignments(task.prompt,circles,inferred)
         if depth is not None and circles:
             bore_assignments={index:choice for index,choice in bore_assignments.items()
@@ -2283,16 +2283,16 @@ class App(tk.Tk):
         thickness_source='user'
         if not conflicts and view_depth is not None:
             thickness_source='scaled_profile' if views['status']=='aligned_scaled_rectangular_views' else 'aligned_profile'
-        depth_evidence=[{'circle_id':circles[i]['object_id'],'projection_outline_ids':through_evidence[i]}
-                        for i,mode in inferred.items() if bore_assignments.get(i)==mode]
+        used_evidence=[{'circle_id':circles[index]['object_id'],**proof} for index,proof in depth_evidence.items()
+                       if bore_assignments.get(index)==inferred[index]]
         axial_source=None
         if circles:
             axial_source='user'
-            if depth_evidence:
-                axial_source='paired_hidden_lines' if len(depth_evidence)==len(circles) else 'user_and_views'
+            if used_evidence:
+                axial_source='hidden_lines' if len(used_evidence)==len(circles) else 'user_and_views'
         journal.record('dwg_reconstruction_parameters',source_document=document,source_sha256=digest,contour=rectangle,
                        source_block_handling=source.get('block_handling'),thickness_source=thickness_source,
-                       orthographic_plate=views or None,bore_depth_evidence=depth_evidence,
+                       orthographic_plate=views or None,bore_depth_evidence=used_evidence,
                        axial_geometry_source=axial_source,**stock)
         self.finish_exchange_stock(stock,'DWG',action,metrics,publish,invoke,source_hash=digest)
 

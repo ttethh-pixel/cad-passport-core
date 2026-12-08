@@ -503,7 +503,8 @@ namespace TflexCodexBridge {
       var bracket=bracketSide?DwgBracketPoints(bracketX?"bracket_angle":"bracket_notch"):
         new[]{"bracket_angle","bracket_notch","bracket_crossing"}.Contains(profile)?DwgBracketPoints(profile):null;
       bool scaledPlate=profile=="plate_scaled"||profile=="plate_scaled_vertical"||profile=="plate_scaled_conflict";
-      bool hiddenPlate=profile=="plate_hidden"||profile=="plate_hidden_partial";
+      bool hiddenBlind=profile=="plate_hidden_blind"||profile=="plate_hidden_blind_reverse";
+      bool hiddenPlate=hiddenBlind||profile=="plate_hidden"||profile=="plate_hidden_partial";
       bool dimensionFixture=profile=="dimension_match"||profile=="dimension_override";
       bool capsule=profile=="capsule"||profile=="capsule_vertical"||profile=="capsule_open"||profile=="capsule_touching";
       if(profile!=null&&!axial&&!dimensionFixture&&!capsule&&!scaledPlate&&!hiddenPlate&&bracket==null&&profile!="aligned"&&profile!="shifted")
@@ -592,10 +593,19 @@ namespace TflexCodexBridge {
             var second=new FreeNode(scratch,40,35){Page=page};
             new CircleOutline(scratch,first,3){Page=page,Style=OutlineStyle.Thick}.CreateObject();
             new CircleOutline(scratch,second,4){Page=page,Style=OutlineStyle.Thick}.CreateObject();
-            if(hiddenPlate)foreach(double x in new[]{17.0,23,36,44}) {
-              var start=new FreeNode(scratch,x,0){Page=page};
-              var end=new FreeNode(scratch,x,profile=="plate_hidden_partial"&&x==44?5:8){Page=page};
-              new SegmentOutline(scratch,start,end){Page=page,Style=OutlineStyle.Dashed,PatternName="HIDDEN"}.CreateObject();
+            if(hiddenPlate) {
+              bool reverse=profile=="plate_hidden_blind_reverse";
+              double floor=reverse?5:3;
+              Action<double,double,double,double> hidden=(x0,y0,x1,y1)=>{
+                var start=new FreeNode(scratch,x0,y0){Page=page};
+                var end=new FreeNode(scratch,x1,y1){Page=page};
+                new SegmentOutline(scratch,start,end){Page=page,Style=OutlineStyle.Dashed,PatternName="HIDDEN"}.CreateObject();
+              };
+              hidden(17,0,17,8);
+              hidden(23,0,23,8);
+              hidden(36,hiddenBlind&&!reverse?floor:0,36,hiddenBlind&&reverse?floor:8);
+              hidden(44,hiddenBlind&&!reverse?floor:0,44,hiddenBlind&&reverse?floor:profile=="plate_hidden_partial"?5:8);
+              if(hiddenBlind)hidden(36,floor,44,floor);
             }
           }
         }
@@ -614,7 +624,7 @@ namespace TflexCodexBridge {
            "unexploded_probe",retainedBlocks,
           "expected_width",blocks?(rotated?80:45):profile=="axial_vertical"?55:scaled?18:axial?36:scaledPlate?(profile=="plate_scaled_vertical"?15:22):capsule?(profile=="capsule_vertical"?22:60):bracket!=null?bracket.Max(point=>point[0]):40,
           "expected_height",blocks?(rotated?45:80):profile=="axial_vertical"?44:scaled?32:axial?64:scaledPlate?(profile=="plate_scaled_vertical"?22:15):capsule?(profile=="capsule_vertical"?60:22):bracket!=null?bracket.Max(point=>point[1])-bracket.Min(point=>point[1]):25,
-          "expected_line_count",hiddenPlate&&includeCircles?12:axial?(blocks||profile=="axial_detailed"||profile=="axial_hatch_mismatch"?17:16):capsule?2:bracket!=null?bracket.Length:profile==null||dimensionFixture?4:8,
+          "expected_line_count",hiddenPlate&&includeCircles?(hiddenBlind?13:12):axial?(blocks||profile=="axial_detailed"||profile=="axial_hatch_mismatch"?17:16):capsule?2:bracket!=null?bracket.Length:profile==null||dimensionFixture?4:8,
           "expected_arc_count",capsule?2:0,
           "expected_circle_count",axial?4:includeCircles&&bracket==null?2:0,
           "expected_circular_contours",includeCircles&&scaledPlate?
