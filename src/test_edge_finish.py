@@ -12,6 +12,21 @@ class EdgeFinishTests(unittest.TestCase):
         self.assertEqual(edge_finish_starter('добавь скругление R2 на этом ребре'),'fillet_edges')
         self.assertIsNotNone(parse_edge_finish('добавь фаску 2 × 45° на кромке Y=max, Z=max'))
 
+    def test_short_edge_commands_keep_the_selected_edge_and_distinguish_the_geometry(self):
+        from edge_finish import edge_finish_clarification, edge_finish_starter, selected_edge_finish
+        selected = {'total':1,'items':[{'kind':'edge','ref':{'id':3}}]}
+        for prompt,kind,size in (
+            ('Поставь фаску 2 мм на выбранном ребре','chamfer',2),
+            ('Скругли радиусом 1,5 мм на выделенном ребре','fillet',1.5),
+        ):
+            with self.subTest(prompt=prompt):
+                self.assertEqual(((kind,size,None),{'id':3}),selected_edge_finish(prompt,selected))
+        for prompt in ('Поставь фаску с радиусом 2 мм','Добавь фаску R2 на выбранном ребре'):
+            with self.subTest(prompt=prompt):
+                self.assertIsNone(selected_edge_finish(prompt,selected))
+                self.assertIsNone(edge_finish_starter(prompt))
+                self.assertIn('скругление R2 или фаску 2',edge_finish_clarification(prompt))
+
     def test_parses_explicit_world_sides_in_any_order(self):
         self.assertEqual(parse_edge_finish('Сними фаску 0,5×45° на кромке Z=max, X=max.'),
                          ('chamfer', .5, {2:'max', 0:'max'}))

@@ -22,17 +22,25 @@ _ENDPOINT_REQUEST = re.compile(
 )
 
 
+_SELECTED_EDGE = (
+    r'(?:\s+(?:на\s+(?:(?:одном\s+)?(?:выделенном|выбранном)\s+р[её]бре'
+    r'|(?:одной\s+)?(?:выделенной|выбранной)\s+кромке|этом\s+р[её]бре|этой\s+кромке)'
+    r'|здесь|тут))?'
+)
+_SELECTED_FINISH = re.compile(
+    rf'\s*(?:(?:сними|сделай|добавь|поставь)\s+фаску\s*({_NUMBER})'
+    r'\s*(?:(?:[×xх]\s*|мм\s+под\s+)45\s*(?:°|градус(?:а|ов)?)|мм)?'
+    rf'|(?:(?:добавь|сделай|поставь)\s+скругление|скругли)\s*(?:R\s*|(?:с\s+)?радиусом\s+)({_NUMBER})\s*(?:мм)?)'
+    +_SELECTED_EDGE+r'[.!]?\s*', re.I,
+)
 _AMBIGUOUS_EDGE_FINISH = re.compile(
-    rf'\s*(?:добавь|сделай|сними)\s+фаску\s+(?:с\s+)?радиусом\s+({_NUMBER})'
-    r'\s*(?:мм)?\s*[.!]?\s*', re.I,
+    rf'\s*(?:добавь|сделай|сними|поставь)\s+фаску\s+(?:(?:с\s+)?радиусом\s+|R\s*)({_NUMBER})'
+    r'\s*(?:мм)?'+_SELECTED_EDGE+r'[.!]?\s*', re.I,
 )
 
 
 def selected_edge_finish(prompt, snapshot):
-    match=re.fullmatch(r'\s*'+_FINISH+
-        r'(?:\s+(?:на\s+(?:(?:одном\s+)?выделенном\s+р[её]бре|(?:одной\s+)?выделенной\s+кромке'
-        r'|этом\s+р[её]бре|этой\s+кромке)|здесь|тут))?[.!]?\s*',
-        prompt,re.I)
+    match=_SELECTED_FINISH.fullmatch(prompt)
     items=(snapshot or {}).get('items',[])
     if not match or (snapshot or {}).get('total')!=1 or len(items)!=1 or items[0].get('kind')!='edge':
         return None
@@ -58,7 +66,7 @@ def edge_finish_starter(prompt):
     text=prompt.strip()
     if re.match(r'(?:скругли|(?:добавь|сделай)\s+скругление)\b',text,re.I):
         return 'fillet_edges'
-    if re.match(r'(?:сними|добавь|сделай)\s+фаску\b',text,re.I) and not re.search(r'\bрадиус',text,re.I):
+    if re.match(r'(?:сними|добавь|сделай|поставь)\s+фаску\b',text,re.I) and not re.search(r'\b(?:радиус\w*|r\s*\d)',text,re.I):
         return 'chamfer_edges'
 
 
