@@ -2101,7 +2101,7 @@ class App(tk.Tk):
     @staticmethod
     def require_step_reconstruction_measurements(connection):
         versions=connection.get('versions') or {}
-        if versions.get('native_mass_properties') is False:
+        if versions.get('native_mass_properties') is False and versions.get('legacy_rectangular_step') is not True:
             cad=versions.get('tflex_version')
             context=f'T-FLEX {cad}' if cad else 'подключённый T-FLEX'
             raise RuntimeError(
@@ -2146,14 +2146,20 @@ class App(tk.Tk):
         if digest is None:
             self.require_step_reconstruction_measurements(connection)
         can_defer=connection.get('drawing_annotations_version',0)>=59
+        legacy=(connection.get('versions') or {}).get('native_mass_properties') is False
         stock=retained=None
+        path=journal.path/'source-step-analysis.grb' if digest is not None else None
         try:
-            stock=read_exchange_stock(lambda:self.mcp.document,invoke)
+            if path is not None and legacy:
+                retained=self.save_step_analysis(path)
+            stock=read_exchange_stock(lambda:self.mcp.document,invoke,rectangular_only=legacy)
             journal.record('step_reconstruction_parameters',source_document=source,source_sha256=digest,**stock)
         finally:
-            if digest is not None:
-                path=journal.path/'source-step-analysis.grb'
-                if stock is not None and can_defer:
+            if path is not None:
+                if legacy:
+                    if retained is not None and stock is None:
+                        self.close_step_analysis_document(retained,verify=False)
+                elif stock is not None and can_defer:
                     retained=self.save_step_analysis(path)
                 else:
                     self.close_step_analysis(path)

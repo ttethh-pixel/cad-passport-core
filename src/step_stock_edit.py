@@ -291,7 +291,7 @@ def _disjoint_stock_bores(first,second,tolerance):
                for (a,c),(b,d) in zip(intervals(first),intervals(second)))
 
 
-def read_exchange_stock(document, invoke):
+def read_exchange_stock(document, invoke, *, rectangular_only=False):
     state = invoke('tflex_get_context',{})
     rows = state.get('operations') or []
     if (state.get('document')!=document() or len(rows)!=1 or rows[0].get('type')!='ImportedOperation'
@@ -310,6 +310,9 @@ def read_exchange_stock(document, invoke):
     try:
         return read_stock_bores(faces,volume)
     except RuntimeError as rectangular_error:
+        if rectangular_only:
+            raise RuntimeError('На этой версии T-FLEX восстановление STEP доступно для прямоугольных '
+                               'заготовок с подтверждёнными отверстиями. '+str(rectangular_error)) from rectangular_error
         axial = read_axial_stock(faces,measured,reference,invoke)
         if axial is not None:
             return axial

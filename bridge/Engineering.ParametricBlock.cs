@@ -337,6 +337,34 @@ namespace TflexCodexBridge {
       return MeasureSelected(document,block,Ref(block,"operation"),"parametric_block");
     }
 
+    static double RectangularSolidVolume(double[] dimensions,StockBore[] bores) {
+      return dimensions[0]*dimensions[1]*dimensions[2]-
+        bores.Sum(bore=>Math.PI*bore.Diameter*bore.Diameter/4*(bore.High-bore.Low));
+    }
+
+    double? ReadLegacyStockVolume(Document document,Dictionary<string,object> reference,
+      Dictionary<string,object> measurement) {
+      if(reference!=null&&S(reference,"kind")!="operation")return null;
+      var operations=Document3D.GetOperations(document).Where(item=>item!=null).ToArray();
+      var roots=operations.Where(operation=>operation.TopLevel).ToArray();
+      if(roots.Length!=1||Document3D.GetProfiles(document).Any())return null;
+      var root=roots[0];
+      if(reference!=null&&!Resolve(reference).ObjectId.Equals(root.ObjectId))return null;
+      try {
+        Cylinder[] cutters;
+        var stock=StockFromBoreChain(root,operations,out cutters) as Block;
+        var variables=ReadStockVariables(document,stock);
+        var dimensions=variables.Select(variable=>variable.RealValue).ToArray();
+        if(!PocketDepthSame((double[])measurement["size_mm"],dimensions))return null;
+        var bounds=((double[])measurement["min_mm"]).Concat((double[])measurement["max_mm"]).ToArray();
+        var bores=ReadStockBores(root,cutters.Length,bounds);
+        var volume=RectangularSolidVolume(dimensions,bores);
+        return volume>0&&!Double.IsInfinity(volume)?(double?)volume:null;
+      } catch(InvalidOperationException) {
+        return null;
+      }
+    }
+
     Dictionary<string,object> VerifyParametricBlock(Document document,ParametricBlockChange plan,double[] dimensions) {
       var variables=ReadStockVariables(document,plan.Block);
       RequireParametricBlock(variables.Zip(plan.Variables,(actual,original)=>actual.ObjectId.Equals(original.ObjectId))
@@ -350,7 +378,8 @@ namespace TflexCodexBridge {
         throw new InvalidOperationException("PARAMETRIC_BLOCK_HEALTHY_SINGLE_BODY_REQUIRED");
       }
       var bounds=((double[])measurement["min_mm"]).Concat((double[])measurement["max_mm"]).ToArray();
-      double volume=N(measurement,"volume_mm3");
+      bool nativeVolume=measurement["volume_mm3"]!=null;
+      double volume=nativeVolume?N(measurement,"volume_mm3"):0;
       var expectedBounds=plan.Center.Select((center,i)=>center-dimensions[i]/2)
         .Concat(plan.Center.Select((center,i)=>center+dimensions[i]/2)).ToArray();
       var bores=plan.Bores??new StockBore[0];
@@ -367,9 +396,10 @@ namespace TflexCodexBridge {
           PocketDepthNear(a.Diameter,b.Diameter)&&PocketDepthNear(a.Low,b.Low)&&PocketDepthNear(a.High,b.High)&&
           a.Above==b.Above&&a.Below==b.Below).All(same=>same),"BORE_GEOMETRY_CHANGED");
       }
-      double removed=bores.Sum(bore=>Math.PI*bore.Diameter*bore.Diameter/4*(bore.High-bore.Low));
-      RequireParametricBlock(PocketDepthSame(bounds,expectedBounds)&&
-        PocketDepthNear(volume,dimensions[0]*dimensions[1]*dimensions[2]-removed),"GEOMETRY_MISMATCH");
+      double exactVolume=RectangularSolidVolume(dimensions,bores);
+      RequireParametricBlock(PocketDepthSame(bounds,expectedBounds)&&exactVolume>0&&
+        (!nativeVolume||PocketDepthNear(volume,exactVolume)),"GEOMETRY_MISMATCH");
+      if(!nativeVolume)volume=exactVolume;
 
       if(plan.Views.Length>0) {
         var live=Document3D.GetProjections(document).ToDictionary(view=>view.ObjectId.ToString(),view=>view);
@@ -383,7 +413,7 @@ namespace TflexCodexBridge {
 
       return D("operation_id",plan.Block.ObjectId.ToString(),"dimensions_mm",dimensions,"center_mm",plan.Center,
         "parameters",StockParameterFacts(variables),"bounds_mm",bounds,"volume_mm3",volume,
-        "projection_ids",plan.Views.Select(view=>view.ObjectId.ToString()).ToArray(),
+        "volume_source",nativeVolume?"native_mass_properties":"verified_rectangular_topology","projection_ids",plan.Views.Select(view=>view.ObjectId.ToString()).ToArray(),
         "annotation_bindings",plan.Bindings==null?0:plan.Bindings.Count,"verified_bore_count",bores.Length);
     }
 
