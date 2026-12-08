@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
 import {findOperations, operations} from '../mcp/catalog.mjs';
 
 test('every catalog operation is reachable by its exact ID', () => {
@@ -44,4 +45,24 @@ test('unrelated intent does not return a CAD operation', () => {
   const result = findOperations({query: 'Приготовить яблочный пирог'});
   assert.equal(result.total, 0);
   assert.deepEqual(result.operations, []);
+});
+
+test('Qwen fixtures cover every operation and retrieve the expected choices', async () => {
+  const filenames = ['qwen-operation-intent', 'qwen-operation-intent-construction',
+    'qwen-operation-intent-document-drawing', 'qwen-operation-intent-features'];
+  const suites = await Promise.all(filenames.map(async filename=>{
+    const content = await readFile(new URL('./fixtures/'+filename+'.json', import.meta.url), 'utf8');
+    return JSON.parse(content.replace(/^\uFEFF/, ''));
+  }));
+  const coverage = new Map(operations.map(({id})=>[id,0]));
+  for (const {request,expected} of suites.flat()) {
+    if (!expected.length) continue;
+    for (const id of expected) {
+      assert.ok(coverage.has(id), id);
+      coverage.set(id,coverage.get(id)+1);
+    }
+    const candidates = findOperations({query:request,limit:5}).operations.map(({id})=>id);
+    assert.ok(expected.some(id=>candidates.includes(id)), request+' → '+JSON.stringify(candidates));
+  }
+  for (const [id,count] of coverage) assert.ok(count>=3, id+' needs at least three reviewed prompts');
 });

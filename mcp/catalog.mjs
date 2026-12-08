@@ -990,6 +990,9 @@ const operationSearchStopWords = new Set(('выбранном выбранной
   'построй построить создай создать сделай сделать добавь добавить поставь поставить выполни выполнить одно одной другом другого').split(' '));
 const operationSearchAliases = {
   create_block:'кубик параллелепипед',
+  create_polyline_path:'ломаная ломаную ломаной отрезки отрезков пространственный путь',
+  create_circle_profile:'окружность круглый круглая эскиз',
+  create_sheet_metal_stock:'листовой металл заготовка сгиб',
   create_sphere:'шар шарик',
   fillet_edges:'закругли скругли филет',
   chamfer_edges:'снять фаску срежь кромку',
@@ -1001,6 +1004,34 @@ const operationSearchAliases = {
   move_drawing_view:'перемести передвинь сдвинь сдвинуть вид',
   add_end_radial_dimension:'размер радиуса',
   add_end_diameter_dimension:'размер диаметра',
+};
+const operationSearchCues = {
+  create_cone:/(?:заготовк|тел[оа]|торц).{0,90}сужа[ею]|(?:усеч[её]нн|коническ).{0,24}(?:тел|заготовк|форма)/iu,
+  create_cylinder:/(?:кругл[а-яё]+ (?:стержень|заготовк)|одинаков[а-яё]+\s+диаметр).{0,55}(?:диаметр|ø|⌀|высот|длин|оси)|одинаков[а-яё]+\s+диаметр.{0,20}по всей длине/iu,
+  create_torus:/кольц[оа]\s+круглого\s+сечения|центр[а-яё]* сечений.{0,24}на окружности/iu,
+  revolve_profile:/(?:полн[а-яё]+\s+оборот|осесимметричн[а-яё]+.{0,35}из.{0,14}сечени)/iu,
+  sweep_profile:/(?:проведи|протяни|провести|протянуть).{0,28}(?:сечение|профиль).{0,28}(?:направляющ|траектори)/iu,
+  shell_body:/(?:короб|оболочк|без крышки).{0,60}стенк.{0,16}толщин/iu,
+  linear_array:/(?:экземпляр|копи).{0,35}в ряд|повтори.{0,12}тел[оа].{0,26}с шагом/iu,
+  resize_parametric_block:/(?:параметрическ|родно[йг])[^.]{0,25}блок[^.]{0,20}(?:шире|толщин|длин|высот)|толщину.{0,25}прямоугольного блока.{0,40}переменной/iu,
+  resize_orthogonal_profile:/(?:углуби|измени глубину).{0,26}прямоугольн[а-яё]+ выемк/iu,
+  resize_axial_section:/(?:наружн[а-яё]+ ступень осево[йг]|(?:углуби|измени).{0,17}осевую расточк)/iu,
+  chamfer_edges:/(?:скос|фаск).{0,35}(?:шириной|углом).{0,23}45/iu,
+  fillet_edges:/(?:кромк|р[её]бр).{0,35}плавн[а-яё]+ переход.{0,8}r\s*\d/iu,
+  transform_operation:/(?:сдвинь|перемести).{0,20}(?:выбранн[а-яё]+ корпус|тел[оа]).{0,34}(?:ориентаци|поворачива)/iu,
+  extrude:/(?:выдави|вытолкни).{0,24}(?:профиль|контур)|(?:контур|профиль).{0,30}по его нормали|из.{0,23}многоугольника призм/iu,
+  boolean:/(?:общ(?:ий|ую|ая).{0,14}об[ъь][её]м|где тела пересекаются)/iu,
+  create_document:/(?:нов(?:ую|ый|ая)|пуст(?:ую|ой|ая)|чист(?:ую|ый|ая)).{0,38}(?:документ|3d[- ]?детал)|(?:втулк|модел).{0,25}как 3d[- ]?документ/iu,
+  open_document:/(?:открой|открыть).+\.grb|\.grb.+(?:открой|открыть)/iu,
+  close_test_document:/(?:закрой|закрыть).{0,25}(?:собственн|учебн|тестов)|(?:учебн|тестов).{0,35}(?:закрой|закрыть)/iu,
+  save_document:/(?:сохрани|запиши).{0,20}(?:документ|изменени|закрепл[её]нн)/iu,
+  adjust_drawing_linear_offset:/(?:сдвинь|смести|перенеси|отодвинь).{0,25}размерн[а-яё]* лини/iu,
+  adjust_drawing_outer_diameter:/(?:уже проставленн|существующ).{0,12}(?:ø|⌀|диаметр).{0,22}(?:угол|вынос)/iu,
+  add_end_linear_dimension:/размер.{0,25}отрезка.{0,24}(?:торца|торцевом)/iu,
+  add_end_diameter_dimension:/(?:проставь|укажи|нанеси|добавь).{0,12}(?:ø|⌀|диаметр).{0,42}(?:отверсти|окружност|торцев)/iu,
+  add_end_leader:/надпись.{0,10}со стрелк|стрелк.{0,18}полк/iu,
+  add_end_radial_dimension:/размер\s*r\s.+дуг|(?:радиус|радиальн).{0,30}дуг/iu,
+  add_section_angular_dimension:/(?:угол|углов).{0,43}(?:на разрезе|разреза)|разрез.{0,28}(?:угол|углов)/iu,
 };
 const operationSearchWords = value => (String(value??'').toLowerCase().replaceAll('ё','е').match(/[a-zа-я]+/g)||[])
   .filter(word=>word.length>2&&!operationSearchStopWords.has(word));
@@ -1030,6 +1061,7 @@ function operationSearchRelevance(operation,terms) {
     score+=weight*Math.max(direct,operationFieldScore(term,fields.purpose,1.4));
     primary=Math.max(primary,weight*direct);
   }
+  if(terms[0]&&(fields.aliases.includes(terms[0])||fields.title[0]===terms[0]))score+=3;
   return primary>=2||score>=3?score:0;
 }
 
@@ -1051,7 +1083,8 @@ export function findOperations({query='',group,status,limit=20}={}) {
       const label=(pattern.id+' '+pattern.title).toLocaleLowerCase('ru');
       return words.length>0&&words.every(word=>label.includes(word));
     });
-    const relevance=directId||!words.length?0:operationSearchRelevance(operation,terms);
+    const relevance=directId||!words.length?0:operationSearchRelevance(operation,terms)+
+      (operationSearchCues[id]?.test(query)?8:0);
     if(!directId&&words.length&&!literal&&!patterns.length&&!relevance)continue;
     const summary={id,title,group,purpose,status,mutates,when_to_use:guidance?.when_to_use,next_actions:guidance?.next_actions};
     if(patterns.length)summary.matching_patterns=patterns.map(({id,title,steps,observed_example})=>({
