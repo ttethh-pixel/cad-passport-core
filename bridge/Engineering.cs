@@ -479,7 +479,7 @@ namespace TflexCodexBridge {
       var rotation=operation as Rotation;
       if(rotation!=null)AddNamedAxialParameters(rotation,info);
       var extrusion=operation as ThickenExtrusion;
-      if(extrusion!=null)AddNamedOrthogonalParameters(extrusion,info);
+      if(extrusion!=null||operation is BooleanOperation)AddNamedOrthogonalParameters(operation,info);
       var cut=operation as BooleanOperation;
       if(cut!=null&&cut.TopLevel&&cut.Function==BooleanOperation.FunctionType.Subtract&&cut.FirstOperands.Count==1&&
          cut.SecondOperands.Count==1&&cut.FirstOperands[0].Operation is Rotation&&
@@ -4189,7 +4189,8 @@ if(id=="extrude_curve_surface") {
             center[dim]=entry+sign*(length-overrun)/2;
             length+=overrun;
           }
-          tool=Cylinder(d,diameter,length,center,axis,name+"_tool");generatedTool=tool;
+          tool=a.ContainsKey("center_xy_mm")?CreateOrthogonalCutter(d,(ThickenExtrusion)target,diameter,center,name+"_tool"):
+            Cylinder(d,diameter,length,center,axis,name+"_tool");generatedTool=tool;
           var applied=d.ApplyChanges(true);if(applied.ToString()!="OK")throw new InvalidOperationException("APPLY_CHANGES_"+applied);
         } else if(a.ContainsKey("tool_refs")) {
           if(a.ContainsKey("tool_ref")||S(a,"type")!="Subtract")throw new ArgumentException("Choose tool_ref OR Subtract tool_refs");

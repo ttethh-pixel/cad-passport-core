@@ -100,7 +100,7 @@ def resize_orthogonal_profile(request,document,invoke):
     role,value=request
     context=invoke('tflex_get_context',{})
     current=document()
-    operations=context.get('operations') or []
+    operations=[row for row in context.get('operations') or [] if row.get('top_level') is True]
     if (context.get('document')!=current or len(operations)!=1 or
             not operations[0].get('orthogonal_parameters') or operations[0].get('top_level') is not True):
         return None
