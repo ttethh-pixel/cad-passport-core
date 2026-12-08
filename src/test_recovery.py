@@ -36,6 +36,22 @@ class RecoveryTests(unittest.TestCase):
         self.assertEqual(recovery('PARAMETRIC_BLOCK_BORE_THICKNESS_CHANGE_REQUIRES_REBUILD')[0],
                          'bore_thickness')
 
+    def test_offset_bore_route_preserves_existing_stock_and_never_overrides_reconciliation(self):
+        import json
+        from backend import tool_payload
+
+        result = {'structuredContent':{
+            'status':'failed','error':{'message':'PARAMETRIC_SKETCH_ORTHOGONAL_EXTRUSION_REQUIRED'},
+        }}
+        args = {'id':'hole','args':{'center_xy_mm':[10,0]}}
+        payload = json.loads(tool_payload(result,name='tflex_run',args=args))
+        self.assertEqual(payload['recovery']['kind'],'offset_bore_route')
+        self.assertIn('существующую заготовку',payload['recovery']['action'])
+        self.assertIn('boolean Subtract',payload['recovery']['action'])
+        result['structuredContent']['status']='outcome_unknown'
+        payload = json.loads(tool_payload(result,name='tflex_run',args=args))
+        self.assertEqual(payload['recovery']['kind'],'reconcile')
+
     def test_partial_and_stale_document_have_different_actions(self):
         self.assertEqual(recovery('', status='partial')[0], 'partial')
         self.assertEqual(recovery('reference_stale')[0], 'document')

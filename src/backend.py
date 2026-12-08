@@ -281,6 +281,17 @@ def tool_payload(result, *, compact=False, name='', args=None, published_operati
                               ('committed_unverified','verification_failed') else None)
                 or data.get('operation_id') or (args or {}).get('operation_id'),
                 rollback=data.get('rollback'))
+            failure = data.get('error')
+            if (kind in ('unknown','arguments') and name=='tflex_run' and (args or {}).get('id')=='hole'
+                    and data.get('status')=='failed' and isinstance(failure,dict)
+                    and failure.get('message')=='PARAMETRIC_SKETCH_ORTHOGONAL_EXTRUSION_REQUIRED'):
+                kind,summary,action = (
+                    'offset_bore_route',
+                    'В текущем теле нельзя задать смещение напрямую через hole.',
+                    'Перечитай актуальное тело и ревизию через tflex_get_context. '
+                    'Используй существующую заготовку. Создай отдельный цилиндр-резец в указанной точке, '
+                    'вычти его через boolean Subtract, затем проверь центр, диаметр и выходы отверстия.',
+                )
             if kind != 'unknown':
                 data = {**data, 'recovery': {'kind':kind, 'summary':summary, 'action':action}}
         return json.dumps(data, ensure_ascii=False, separators=(',', ':') if compact else None)
