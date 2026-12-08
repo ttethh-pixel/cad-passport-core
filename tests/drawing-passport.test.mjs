@@ -241,3 +241,33 @@ test('rereads deduplicate numeric OCR across engines and revisions of the same s
     await rm(root,{recursive:true,force:true});
   }
 });
+
+test('raster stroke reads pin the source and revision and share an immutable region cache',async()=>{
+  const root=await mkdtemp(path.join(os.tmpdir(),'tflex-drawing-strokes-'));
+  const id='7de43b97-10af-495c-a151-6b8e8372f31e';
+  const directory=path.join(root,id);
+  const calls=[];
+  try {
+    await mkdir(directory);
+    await writeFile(path.join(directory,'sheet.json'),JSON.stringify({...sheet,source_file:'source.png'}));
+    await writeFile(path.join(directory,'source.png'),'immutable source fixture');
+    const store=new DrawingPassports(root,undefined,async (source,box)=>{
+      calls.push({source,box});
+      return {strokes:[{axis:'horizontal',start_px:[10,10],end_px:[43,10],thickness_px:1}],truncated:false};
+    });
+    store.get=async (_id,revision)=>({revision});
+    const box=[4,7,50,60];
+    const first=await store.readStrokes(id,1,[box]);
+    const second=await store.readStrokes(id,2,[box]);
+    assert.equal(first.drawing_id,id);
+    assert.deepEqual(first.regions[0].strokes[0].end_px,[43,10]);
+    assert.equal(second.revision,2);
+    assert.equal(second.regions[0].cached,true);
+    assert.deepEqual(calls,[{source:path.join(directory,'source.png'),box}]);
+    await assert.rejects(()=>store.readStrokes(id,1,[[4,7,200,60]]),/integer boxes/);
+    await assert.rejects(()=>store.readStrokes(id,1,[box,box,box,box]),/integer boxes/);
+    await assert.rejects(()=>store.readStrokes(id,1,[[4.5,7,50,60]]),/integer boxes/);
+  } finally {
+    await rm(root,{recursive:true,force:true});
+  }
+});

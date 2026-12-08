@@ -321,6 +321,9 @@ tools.push(
     ...passportRef,box:{type:'array',items:{type:'integer',minimum:0},minItems:4,maxItems:4},
     engine:{type:'string',enum:['auto','windows','tesseract']},reading:{type:'string',enum:['text','digits']}
   },['drawing_id','box']),
+  tool('tflex_read_drawing_strokes','Получить длинные прямые штрихи в 1–3 областях исходного изображения паспорта. Возвращает кандидаты в пикселях. Штрихи могут быть линиями вида, штриховкой, размерами или рамкой. Тип детали и размеры в мм не определяет.',{
+    ...passportRef,boxes:{type:'array',minItems:1,maxItems:3,items:{type:'array',items:{type:'integer',minimum:0},minItems:4,maxItems:4}}
+  },['drawing_id','boxes']),
   tool('tflex_drawing_passport_overlay','Показать исходный лист с оранжевой подсветкой областей со штрихами вне разметки паспорта.',passportRef,['drawing_id']),
   tool('tflex_drawing_passport_fragments','Получить до трёх приоритетных фрагментов из автоматической проверки сохранённого паспорта. Для произвольного участка задайте box.',{
     ...passportRef,box:{type:'array',items:{type:'integer',minimum:0},minItems:4,maxItems:4}
@@ -1691,6 +1694,7 @@ async function call(name,a={}){
   if(name==='tflex_get_drawing_passport')return drawingPassports.get(a.drawing_id,a.revision);
   if(name==='tflex_read_drawing_region_ocr')return drawingPassports.readRegion(a.drawing_id,a.revision,a.box,a.engine,a.reading);
   if(name==='tflex_drawing_passport_overlay')return drawingPassports.overlay(a.drawing_id,a.revision);
+  if(name==='tflex_read_drawing_strokes')return drawingPassports.readStrokes(a.drawing_id,a.revision,a.boxes);
   if(name==='tflex_drawing_passport_fragments')return drawingPassports.fragment(a.drawing_id,a.revision,a.box);
   if(name==='tflex_get_building_instructions')return {status:'succeeded',instructions};
   if(name==='tflex_find_recipes')return findRecipeGuides(a);

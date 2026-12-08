@@ -50,6 +50,34 @@ class DrawingInputTest(unittest.TestCase):
             self.assertIn('Сначала сохрани черновую редакцию', reviewed)
             self.assertTrue(mcp.arguments[-1]['detailed'])
 
+    def test_text_only_passport_adds_bounded_unverified_raster_lines(self):
+        from drawing_input import drawing_stroke_evidence
+
+        class StrokeMcp(PassportMcp):
+            tools = [{'name':'tflex_read_drawing_strokes'}]
+
+            def call(self, method, request):
+                if request['name']=='tflex_read_drawing_strokes':
+                    args = request['arguments']
+                    self.arguments.append(args)
+                    return {'structuredContent':{'status':'succeeded','drawing_id':args['drawing_id'],
+                        'revision':args['revision'],'regions':[{'box':args['boxes'][0],'strokes':[
+                            {'axis':'horizontal','start_px':[1,2],'end_px':[30,2]},
+                        ]}]}}
+                response = super().call(method,request)
+                response['structuredContent']['source']['layout_candidates'] = [[1,2,40,60]]
+                return response
+
+        with TemporaryDirectory() as folder:
+            directory=Path(folder)
+            mcp=StrokeMcp()
+            result,images=prepare_drawing_input(mcp,'Прочитай', [directory/'sheet.png'],directory,Event(),text_only=True)
+            self.assertEqual(images,[])
+            self.assertIn('"raster_strokes_px":[{"box":[1,2,40,60],"horizontal":[[1,2,30,2]],"vertical":[]}]',result)
+            self.assertIn('Линии могут принадлежать размерам, рамке или штриховке.',result)
+            self.assertEqual(mcp.arguments[-1],{'drawing_id':'passport-1','revision':1,'boxes':[[1,2,40,60]]})
+            self.assertEqual(drawing_stroke_evidence(mcp,'passport-1',1,{'layout_candidates':[[0,0,8000,8000]]}),[])
+
     def test_large_sheet_prepares_two_source_pixel_regions_without_touching_original(self):
         with TemporaryDirectory() as folder:
             folder=Path(folder)

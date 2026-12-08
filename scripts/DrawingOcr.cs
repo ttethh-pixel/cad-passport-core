@@ -7,6 +7,7 @@ using System.Drawing.Imaging;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading.Tasks;
 using System.Web.Script.Serialization;
@@ -65,6 +66,7 @@ internal static class DrawingOcr
                             Console.Write(Json.Serialize(Recognize(cropped, false, args[3], focused: true, digits: mode == "region_digits")));
                         break;
                     case "ink": Console.Write(Json.Serialize(Ink(image))); break;
+                    case "strokes": Console.Write(Json.Serialize(Strokes(image, ParseFragmentBox(args[2], image)))); break;
                     case "overlay":
                         using (var preview = Preview(image, 1400))
                         using (var graphics = Graphics.FromImage(preview))
@@ -285,6 +287,140 @@ internal static class DrawingOcr
         }
         return candidates.OrderByDescending(box => (long)box.Width * box.Height).Take(12)
             .Select(box => new[] { box.X, box.Y, box.Width, box.Height }).ToArray();
+    }
+
+    private sealed class StrokeBand
+    {
+        internal int Start, End, FirstScan, LastScan;
+        internal int LongestStart, LongestEnd, LongestScan;
+        internal int Length { get { return End - Start + 1; } }
+        internal int LongestLength { get { return LongestEnd - LongestStart + 1; } }
+        internal int Thickness { get { return LastScan - FirstScan + 1; } }
+    }
+
+    private static object Strokes(Bitmap image, Rectangle box)
+    {
+        const int perAxisLimit = 32;
+        var ink = StrokeMask(image, box);
+        var horizontal = ScanStrokes(ink, box, true);
+        var vertical = ScanStrokes(ink, box, false);
+        return new {
+            width = image.Width,
+            height = image.Height,
+            box = new[] { box.X, box.Y, box.Width, box.Height },
+            strokes = horizontal.Take(perAxisLimit).Select(band => StrokeCandidate(band, box, true))
+                .Concat(vertical.Take(perAxisLimit).Select(band => StrokeCandidate(band, box, false))).ToArray(),
+            truncated = horizontal.Count > perAxisLimit || vertical.Count > perAxisLimit
+        };
+    }
+
+    private static bool[,] StrokeMask(Bitmap image, Rectangle box)
+    {
+        var ink = new bool[box.Height, box.Width];
+        var localBox = new Rectangle(0, 0, box.Width, box.Height);
+        using (var crop = new Bitmap(box.Width, box.Height, PixelFormat.Format24bppRgb))
+        {
+            using (var graphics = Graphics.FromImage(crop))
+            {
+                graphics.Clear(Color.White);
+                graphics.DrawImage(image, localBox, box, GraphicsUnit.Pixel);
+            }
+            var data = crop.LockBits(localBox, ImageLockMode.ReadOnly, PixelFormat.Format24bppRgb);
+            try
+            {
+                var row = new byte[box.Width * 3];
+                for (int y = 0; y < box.Height; y++)
+                {
+                    Marshal.Copy(IntPtr.Add(data.Scan0, y * data.Stride), row, 0, row.Length);
+                    for (int x = 0; x < box.Width; x++)
+                    {
+                        int i = 3 * x;
+                        ink[y, x] = row[i] + row[i + 1] + row[i + 2] < 600;
+                    }
+                }
+            }
+            finally { crop.UnlockBits(data); }
+        }
+        return ink;
+    }
+
+    private static List<StrokeBand> ScanStrokes(bool[,] ink, Rectangle box, bool horizontal)
+    {
+        int along = horizontal ? box.Width : box.Height;
+        int across = horizontal ? box.Height : box.Width;
+        int minimum = Math.Max(8, (along + 11) / 12);
+        var completed = new List<StrokeBand>();
+        var active = new List<StrokeBand>();
+        var next = new List<StrokeBand>();
+        for (int scan = 0; scan < across; scan++)
+        {
+            int start = -1, last = -1;
+            for (int offset = 0; offset <= along; offset++)
+            {
+                if (offset < along && (horizontal ? ink[scan, offset] : ink[offset, scan]))
+                {
+                    if (start < 0) start = offset;
+                    last = offset;
+                    continue;
+                }
+                // A single blank pixel is tolerated for faint or compressed lines.
+                if (start < 0 || (offset < along && offset - last == 1)) continue;
+                if (last - start + 1 >= minimum)
+                {
+                    var band = active.Find(prior => StrokeOverlap(prior, start, last, minimum));
+                    if (band == null)
+                        band = new StrokeBand { Start = start, End = last, FirstScan = scan,
+                            LongestStart = start, LongestEnd = last, LongestScan = scan };
+                    else
+                    {
+                        active.Remove(band);
+                        // Track shared support for grouping, but keep the longest observed scan.
+                        band.Start = Math.Max(band.Start, start);
+                        band.End = Math.Min(band.End, last);
+                        if (last - start + 1 > band.LongestLength)
+                        {
+                            band.LongestStart = start;
+                            band.LongestEnd = last;
+                            band.LongestScan = scan;
+                        }
+                    }
+                    band.LastScan = scan;
+                    next.Add(band);
+                }
+                start = -1;
+            }
+            completed.AddRange(active);
+            active.Clear();
+            var previous = active;
+            active = next;
+            next = previous;
+        }
+        completed.AddRange(active);
+        return completed.Where(band => band.Thickness <= Math.Max(3, band.Length / 12))
+            .OrderByDescending(band => band.LongestLength).ThenBy(band => band.FirstScan)
+            .ThenBy(band => band.LongestStart).ToList();
+    }
+
+    private static bool StrokeOverlap(StrokeBand band, int start, int end, int minimum)
+    {
+        int shared = Math.Min(band.End, end) - Math.Max(band.Start, start) + 1;
+        int length = end - start + 1;
+        // One scan can extend at a crossing or a coincident dimension line.
+        return shared >= minimum && 5 * shared >= 4 * Math.Min(band.Length, length)
+            && 2 * shared >= Math.Max(band.Length, length);
+    }
+
+    private static object StrokeCandidate(StrokeBand band, Rectangle box, bool horizontal)
+    {
+        int scan = band.Length == band.LongestLength ? band.FirstScan + (band.Thickness - 1) / 2 : band.LongestScan;
+        return new {
+            axis = horizontal ? "horizontal" : "vertical",
+            start_px = horizontal ? new[] { box.X + band.LongestStart, box.Y + scan } :
+                new[] { box.X + scan, box.Y + band.LongestStart },
+            end_px = horizontal ? new[] { box.X + band.LongestEnd, box.Y + scan } :
+                new[] { box.X + scan, box.Y + band.LongestEnd },
+            thickness_px = band.Thickness
+        };
     }
 
     private static int TimeLeft()

@@ -39,6 +39,16 @@ export async function drawingFragment(imagePath, box) {
   return {box, png: await runDrawingWorker(imagePath, 'fragment', {box:box.join(',')})};
 }
 
+export async function readDrawingStrokes(imagePath, box) {
+  validateFragmentBox(box);
+  const result = JSON.parse(await runDrawingWorker(imagePath,'strokes',{box:box.join(',')}));
+  if (!Array.isArray(result.box) || result.box.length!==4 || result.box.some((value,index)=>value!==box[index]) ||
+      !Array.isArray(result.strokes) || result.strokes.length>64) {
+    throw Error('Unexpected raster stroke result.');
+  }
+  return {strokes:result.strokes,truncated:result.truncated===true};
+}
+
 export async function readDrawingRegion(imagePath, box, engine = 'auto', reading = 'text', recognize = analyzeDrawing) {
   if (!['text','digits'].includes(reading)) throw Error('Unknown regional OCR reading mode.');
   const read = reading === 'digits'

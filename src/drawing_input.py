@@ -129,6 +129,51 @@ def split_coordinate_labels(candidates):
     return groups
 
 
+def drawing_stroke_evidence(mcp, drawing_id, revision, source):
+    tools = getattr(mcp, 'tools', ())
+    name = 'tflex_read_drawing_strokes'
+    if not isinstance(tools, (tuple, list)) or not any(tool.get('name')==name for tool in tools):
+        return []
+    boxes = []
+    pixels = 0
+    for box in source.get('layout_candidates') or ():
+        if not isinstance(box, list) or len(box)!=4 or any(type(value) is not int for value in box):
+            continue
+        x,y,width,height = box
+        if min(x,y)<0 or min(width,height)<=0 or pixels+width*height>4000000 or box in boxes:
+            continue
+        boxes.append(box)
+        pixels += width*height
+        if len(boxes)==3:
+            break
+    if not boxes:
+        return []
+    try:
+        response=mcp.call('tools/call',{'name':name,'arguments':{
+            'drawing_id':drawing_id,'revision':revision,'boxes':boxes,
+        }})
+    except (RuntimeError, OSError):
+        return []
+    result=response.get('structuredContent') or {}
+    if (response.get('isError') or result.get('status')!='succeeded' or
+            (result.get('drawing_id'),result.get('revision'))!=(drawing_id,revision)):
+        return []
+    compact=[]
+    for region in result.get('regions') or ():
+        if region.get('box') not in boxes:
+            continue
+        axes={'horizontal':[],'vertical':[]}
+        for stroke in region.get('strokes') or ():
+            axis=stroke.get('axis')
+            start,end=stroke.get('start_px'),stroke.get('end_px')
+            if (axis in axes and len(axes[axis])<10 and isinstance(start,list) and isinstance(end,list)
+                    and len(start)==len(end)==2 and all(type(value) is int for value in start+end)):
+                axes[axis].append(start+end)
+        if any(axes.values()):
+            compact.append({'box':region['box'],**axes})
+    return compact
+
+
 def prepare_drawing_input(mcp, prompt, images, directory, cancelled, *, text_only=False,
                           review='Авто', on_passport=None, on_event=None):
     originals = list(images)
@@ -172,6 +217,10 @@ def prepare_drawing_input(mcp, prompt, images, directory, cancelled, *, text_onl
                  'drawing_id': data['drawing_id'], 'revision': data['revision'],
                  'ocr': data['candidates'], 'ocr_engine': data.get('engine'),
                  'ocr_warning': data.get('ocr_warning'), 'fragments': regions}
+        if text_only and review!='Быстро' and not cancelled.is_set():
+            strokes = drawing_stroke_evidence(mcp,data['drawing_id'],data['revision'],data['source'])
+            if strokes:
+                sheet['raster_strokes_px'] = strokes
         annotations = data.get('annotations') or []
         if annotations:
             sheet['ocr_annotations'] = annotations[:32]
@@ -200,6 +249,11 @@ def prepare_drawing_input(mcp, prompt, images, directory, cancelled, *, text_onl
                    'Это возможные области видов: несколько отдельных рамок могут относиться к одному виду, '
                    'например отверстия внутри внешнего контура. Сопоставь рамки по вложенности, подписям '
                    'и доступному изображению или описанию. По одной рамке вид и размеры не подтверждай.')
+    if any('raster_strokes_px' in sheet for sheet in sheets):
+        prompt += ('\nraster_strokes_px содержит прямые [x1,y1,x2,y2] в пикселях оригинала. '
+                   'Используй их вместе с надписями для различения областей и простых контуров. '
+                   'Линии могут принадлежать размерам, рамке или штриховке. Контур, привязку размера и '
+                   'его номинал подтверждай независимыми признаками.')
     if any('ocr_annotations' in sheet for sheet in sheets):
         prompt += ('\nocr_annotations содержит строки OCR вокруг чисел, включая обозначения размеров и осей. '
                    'Сверь число и его назначение с текстом строки. Исходные candidate_ids остаются прежними.')

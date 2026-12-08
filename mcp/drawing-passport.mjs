@@ -2,7 +2,7 @@ import {mkdir, readdir, readFile, writeFile, link, unlink, copyFile, stat} from 
 import {randomUUID} from 'node:crypto';
 import path from 'node:path';
 import {planAxialSection} from './axial-section-plan.mjs';
-import {analyzePassportDrawing, drawingFragment, readDrawingRegion, reviewDrawing, runDrawingWorker} from './drawing-review.mjs';
+import {analyzePassportDrawing, drawingFragment, readDrawingRegion, readDrawingStrokes, reviewDrawing, runDrawingWorker} from './drawing-review.mjs';
 
 const revisionFile = revision => `revision-${revision}.json`;
 const json = async file => JSON.parse(await readFile(file,'utf8'));
@@ -138,9 +138,10 @@ function planReview(sheet,audit,regions) {
 }
 
 export class DrawingPassports {
-  constructor(root, recognizeRegion = readDrawingRegion) {
+  constructor(root, recognizeRegion = readDrawingRegion, recognizeStrokes = readDrawingStrokes) {
     this.root=root;
     this.recognizeRegion=recognizeRegion;
+    this.recognizeStrokes=recognizeStrokes;
     this.regionReads=new Map();
   }
   async prepare(imagePath, includeFragments = true, detailed = false) {
@@ -331,24 +332,45 @@ export class DrawingPassports {
       throw Error('Choose a box inside the source drawing, up to 4,000,000 square pixels.');
     }
     const source=path.join(directory,sheet.source_file);
-    const file=await stat(source);
     const mode=reading??'text';
     const requestedEngine=mode==='digits'?'tesseract':engine??'auto';
-    const key=JSON.stringify([id,file.mtimeMs,file.size,box,requestedEngine,mode]);
-    let read=this.regionReads.get(key);
-    const cached=Boolean(read);
-    if (!read) {
-      read=this.recognizeRegion(source,box,requestedEngine,mode);
+    const {value:ocr,cached}=await this.cachedRegion(source,['ocr',box,requestedEngine,mode],
+      ()=>this.recognizeRegion(source,box,requestedEngine,mode));
+    return {status:'succeeded',drawing_id:id,revision:record.revision,box,ocr,...(cached&&{cached:true})};
+  }
+  async cachedRegion(source,keyParts,recognize) {
+    const file=await stat(source);
+    const key=JSON.stringify([source,file.mtimeMs,file.size,...keyParts]);
+    let pending=this.regionReads.get(key);
+    const cached=Boolean(pending);
+    if (!pending) {
+      pending=recognize();
       if (this.regionReads.size>=64) this.regionReads.delete(this.regionReads.keys().next().value);
-      this.regionReads.set(key,read);
+      this.regionReads.set(key,pending);
     }
-    let ocr;
-    try { ocr=await read; }
+    try { return {value:await pending,cached}; }
     catch (error) {
-      if (this.regionReads.get(key)===read) this.regionReads.delete(key);
+      if (this.regionReads.get(key)===pending) this.regionReads.delete(key);
       throw error;
     }
-    return {status:'succeeded',drawing_id:id,revision:record.revision,box,ocr,...(cached&&{cached:true})};
+  }
+  async readStrokes(id,revision,boxes) {
+    const record=await this.get(id,revision);
+    const directory=this.directory(id);
+    const sheet=await json(path.join(directory,'sheet.json'));
+    if (!Array.isArray(boxes) || boxes.length<1 || boxes.length>3 ||
+        boxes.some(box=>!validBox(box,sheet)||!box.every(Number.isSafeInteger)) ||
+        boxes.reduce((area,box)=>area+box[2]*box[3],0)>4000000) {
+      throw Error('Choose one to three integer boxes inside the source drawing, up to 4,000,000 square pixels in total.');
+    }
+    const source=path.join(directory,sheet.source_file);
+    const regions=[];
+    for (const box of boxes) {
+      const {value,cached}=await this.cachedRegion(source,['strokes',box],()=>this.recognizeStrokes(source,box));
+      regions.push({box,...value,...(cached&&{cached:true})});
+    }
+    return {status:'succeeded',drawing_id:id,revision:record.revision,regions,
+      coordinate_format:'Original source pixels. Raster candidates may include dimensions, hatching and frame lines.'};
   }
   async fragment(id,revision,box) {
     const record=await this.get(id,revision);

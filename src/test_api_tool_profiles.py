@@ -43,6 +43,30 @@ class ApiProfileTests(unittest.TestCase):
         self.assertEqual(body['tool_choice']['function']['name'],'drawing_passport_draft')
         self.assertEqual(body['chat_template_kwargs'],{'enable_thinking':False})
 
+    def test_view_layout_requests_only_a_bounded_read_only_proposal(self):
+        settings={'url':'http://127.0.0.1:8080/v1','model':'qwen3.8-flash-next-iq2_xs'}
+        mcp=Mock(mode_instructions='',application_id='fixture')
+        emit=Mock()
+        agent=ApiAgent(settings,Mock(),Mock(),mcp=mcp,emit=emit)
+        record={'drawing_id':'fixture','source':{
+            'width':160,'height':80,'layout_candidates':[[0,0,80,60],[90,0,65,65]],
+        }}
+        def response(request,*_):
+            body=json.loads(request.data)
+            self.assertEqual(body['max_tokens'],384)
+            self.assertEqual(body['chat_template_kwargs'],{'enable_thinking':False})
+            name=body['tool_choice']['function']['name']
+            self.assertEqual(name,'identify_drawing_views')
+            regions=json.loads(body['messages'][-1]['content'])
+            self.assertEqual(len(regions),2)
+            args={'views':[{'role':'front','region_ids':[regions[0]['id']]}]}
+            return {'tool_calls':[{'function':{'name':name,'arguments':json.dumps(args)}}]},None
+        with patch.object(agent,'read_provider_response',side_effect=response):
+            result=agent.drawing_view_hypotheses(record,[],threading.Event())
+        self.assertEqual(result[0]['box'],[0,0,80,60])
+        self.assertFalse(result[0]['reviewed'])
+        mcp.call.assert_not_called()
+
     def test_exhausted_passport_retries_route_to_structured_draft_recovery(self):
         from backend import PassportProviderStalled, ProviderAnswerLimit
 
@@ -63,6 +87,21 @@ class ApiProfileTests(unittest.TestCase):
         self.assertEqual(single_primitive_spec('Построй куб со стороной 20 мм.')[1], [20,20,20])
         self.assertEqual(single_primitive_spec('Построй кубик 20 мм. Проверь размеры.')[0], 'create_block')
         self.assertIsNone(single_primitive_spec('Построй куб 20 мм со сквозным отверстием Ø6.'))
+
+    def test_unpositioned_rod_end_sphere_asks_before_provider_or_cad(self):
+        from progress import clarification
+
+        mcp = Mock(mode_instructions='', application_id='fixture',
+                   document={'document_id':'fixture','revision':4}, tools=[])
+        agent = ApiAgent({'url':'http://127.0.0.1:8080/v1','model':'qwen3.8-flash-next-iq2_xs'},
+                         Mock(),Mock(),mcp=mcp)
+        with patch('backend.urllib.request.urlopen') as provider:
+            _,text = agent.run('Сделай шар на конце стержня.',[],threading.Event(),require_execution=True)
+        self.assertTrue(clarification(text))
+        for expected in ('диаметр','координаты центра','объединить'):
+            self.assertIn(expected,text)
+        provider.assert_not_called()
+        mcp.call.assert_not_called()
 
     def test_cube_bore_clarification_preserves_placement(self):
         from api_tool_profiles import cube_bore_after_answer, rectangular_bore_spec
@@ -568,7 +607,7 @@ class CompactToolsTests(unittest.TestCase):
     def test_full_profile_offers_only_passport_tools_during_passport_preparation(self):
         names = {tool['name'] for tool in completion_tools(self.tools, False, passport_only=True)}
         self.assertEqual(names, {'tflex_get_drawing_passport','tflex_save_drawing_passport',
-                                 'tflex_drawing_passport_fragments','tflex_read_drawing_region_ocr'})
+                                 'tflex_drawing_passport_fragments','tflex_read_drawing_region_ocr','tflex_read_drawing_strokes'})
 
     def test_text_only_passport_sends_no_cad_or_image_tools(self):
         mcp = Mock(tools=self.tools, application_id='fixture',
@@ -582,7 +621,7 @@ class CompactToolsTests(unittest.TestCase):
         request = json.loads(provider.call_args.args[0].data)
         self.assertEqual({tool['function']['name'] for tool in request['tools']},
                          {'tflex_get_drawing_passport','tflex_save_drawing_passport',
-                          'tflex_read_drawing_region_ocr'})
+                          'tflex_read_drawing_region_ocr','tflex_read_drawing_strokes'})
         system = request['messages'][0]['content']
         self.assertIn('Кандидат OCR сам по себе не подтверждает размер', system)
         self.assertNotIn('Full CAD and recipe guidance', system)
@@ -1004,6 +1043,42 @@ class CompactToolsTests(unittest.TestCase):
         provider.assert_called_once()
         self.assertIn('18 × 18 × 7 мм',text)
         self.assertEqual(mcp.call.call_args.args[1],{'name':'tflex_measure','arguments':{'target_ref':ref}})
+
+    def test_positioned_sphere_uses_explicit_diameter_and_center(self):
+        document = {'document_id':'fixture','revision':4}
+        sphere = {'id':'create_sphere','reachable_via':'run','mutates':True,'inputSchema':{
+            'type':'object','required':['diameter_mm','center_mm'],'properties':{
+                'diameter_mm':{'type':'number','exclusiveMinimum':0},
+                'center_mm':{'type':'array','items':{'type':'number'},'minItems':3,'maxItems':3},
+            },
+        }}
+        ref = {**document,'revision':5,'id':17,'kind':'operation'}
+        measurement = {'valid':True,'body_count':1,'size_mm':[6,6,6],
+                       'min_mm':[7,-5,0],'max_mm':[13,1,6]}
+        mcp = Mock(tools=self.tools,document=document,application_id='fixture',mode_instructions='')
+        mcp.call.side_effect = [
+            {'structuredContent':{'status':'succeeded','document':document,'operations':[]}},
+            {'structuredContent':{'status':'succeeded','result':sphere}},
+            {'structuredContent':{'status':'succeeded','created_ref':ref}},
+            {'structuredContent':{'status':'succeeded','measurement':measurement}},
+        ]
+
+        def create(center):
+            return reply({'role':'assistant','tool_calls':[{'id':str(center),'function':{
+                'name':'tflex_op_create_sphere','arguments':json.dumps({'diameter_mm':6,'center_mm':center})}}]})
+
+        agent = ApiAgent({'url':'http://127.0.0.1:8080/v1','model':'qwen3.8-flash-next-iq2_xs'},
+                         Mock(),Mock(),mcp=mcp)
+        with patch('backend.urllib.request.urlopen',
+                   side_effect=[create([0,0,0]),create([10,-2,3])]) as provider:
+            _,text = agent.run('Сделай шар Ø6 мм, центр [10,-2,3].',[],threading.Event(),require_execution=True)
+        self.assertIn('6 × 6 × 6 мм',text)
+        self.assertEqual(provider.call_count,2)
+        trace = [call.args[1] for call in mcp.call.call_args_list]
+        self.assertEqual([row['name'] for row in trace],
+                         ['tflex_get_context','tflex_describe_operation','tflex_run','tflex_measure'])
+        self.assertEqual(trace[2]['arguments']['args'],{'diameter_mm':6,'center_mm':[10,-2,3]})
+        self.assertEqual(trace[3]['arguments'],{'target_ref':ref})
 
     def test_single_cylinder_rejects_a_wrong_decimal_before_creating_a_body(self):
         document = {'document_id':'fixture','revision':4}

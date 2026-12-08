@@ -109,7 +109,7 @@ MODEL_TOOLS = frozenset((
 
 PASSPORT_READ_TOOLS = frozenset((
     'tflex_get_drawing_passport', 'tflex_drawing_passport_fragments', 'tflex_match_passport_recipe',
-    'tflex_read_drawing_region_ocr',
+    'tflex_read_drawing_region_ocr', 'tflex_read_drawing_strokes',
 ))
 PASSPORT_TOOLS = (PASSPORT_READ_TOOLS - {'tflex_match_passport_recipe'}) | {'tflex_save_drawing_passport'}
 DRAWING_OUTPUT_TOOLS = frozenset((
@@ -426,6 +426,38 @@ _CYLINDER_REQUEST = re.compile(
 )
 
 
+_SPHERE_START = _PRIMITIVE_START+r'(?:шар|сферу)\b'
+_SPHERE_DIAMETER = r'(?:диаметром\s+|[Ø⌀]\s*)'+_DIMENSION+r'\s*мм\b'
+_SPHERE_CENTER = r'центр\s*\[\s*'+r'\s*,\s*'.join([_CENTER]*3)+r'\s*\]'
+_SPHERE_REQUEST = re.compile(_SPHERE_START+r'\s*'+_SPHERE_DIAMETER+r',\s*'+_SPHERE_CENTER+_PRIMITIVE_END,re.I)
+_SPHERE_ONLY = re.compile(
+    _SPHERE_START+rf'(?:\s*{_SPHERE_DIAMETER})?(?:\s*,?\s*{_SPHERE_CENTER})?'+_PRIMITIVE_END,re.I)
+_SPHERE_ROD_END = re.compile(_SPHERE_START+rf'(?:\s*{_SPHERE_DIAMETER})?\s+на\s+конце\s+стержня\b',re.I)
+
+
+def sphere_request_clarification(prompt):
+    if _SPHERE_REQUEST.fullmatch(prompt) and single_primitive_spec(prompt) is None:
+        return 'Укажите положительный диаметр шара и конечные координаты центра в мм.'
+    if _SPHERE_ROD_END.match(prompt):
+        missing = []
+        if not re.search(_SPHERE_DIAMETER,prompt,re.I):
+            missing.append('диаметр шара в мм')
+        if not re.search(_SPHERE_CENTER,prompt,re.I):
+            missing.append('координаты центра [X, Y, Z] в мм, чтобы определить торец и положение шара')
+        if not re.search(r'\b(?:объедини\s+(?:его\s+)?со\s+стержнем|оставь\s+(?:его\s+)?отдельным\s+телом)\b',prompt,re.I):
+            missing.append('нужно ли объединить шар со стержнем или оставить отдельным телом')
+        if missing:
+            return 'Уточните '+', '.join(missing)+'.'
+    elif _SPHERE_ONLY.fullmatch(prompt) and not _SPHERE_REQUEST.fullmatch(prompt):
+        missing = []
+        if not re.search(_SPHERE_DIAMETER,prompt,re.I):
+            missing.append('диаметр шара в мм')
+        if not re.search(_SPHERE_CENTER,prompt,re.I):
+            missing.append('координаты центра [X, Y, Z] в мм')
+        if missing:
+            return 'Укажите '+' и '.join(missing)+'.'
+
+
 _BLOCK_BORE_REQUEST = re.compile(
     _PRIMITIVE_START+r'(?:плиту|блок|параллелепипед)\s+'
     +r'\s*[x×х]\s*'.join([_DIMENSION]*3)+r'\s*мм'
@@ -520,6 +552,11 @@ def single_primitive_spec(prompt):
         size = [diameter]*3
         size['XYZ'.index(axis)] = height
         return 'create_cylinder', size, center, dict(diameter_mm=diameter,height_mm=height,axis=axis,center_mm=center)
+    sphere = _SPHERE_REQUEST.fullmatch(prompt)
+    if sphere:
+        diameter,*center = (float(n.replace(',','.')) for n in sphere.groups())
+        if diameter>0 and all(math.isfinite(value) for value in [diameter,*center]):
+            return 'create_sphere', [diameter]*3, center, dict(diameter_mm=diameter,center_mm=center)
 
 
 DESCRIBE_TOOLS = {
