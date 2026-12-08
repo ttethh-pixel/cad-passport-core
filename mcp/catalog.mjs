@@ -623,8 +623,8 @@ delete operations.find(o=>o.id==='test_regenerate_plate_for_bore_move').inputSch
 operations.find(o=>o.id==='test_move_plate_bore').status='experimental_unverified';
 for(const id of ['test_resize_pocket_depth','test_resize_tower_slot'])operations.find(o=>o.id===id).status='experimental_unverified';
 operations.find(o=>o.id==='test_resize_fillet').status='experimental_unverified';
-const subsequentSheet=operation('add_subsequent_drawing_sheet','Добавить учебный последующий лист','test',
-  'Создать один пустой лист со штатной форматкой последующих листов в текущем собственном тестовом документе.',
+const subsequentSheet=operation('add_subsequent_drawing_sheet','Добавить последующий лист учебного чертежа','test',
+  'Добавить пустую страницу чертежа со штатной форматкой последующего листа в собственном тестовом документе с оформленным первым листом.',
   {first_page_name:text('Точное имя ранее оформленного первого листа.'),
     page_name:text('Новое уникальное имя листа.'),
     sheet_format:{type:'string',enum:['A4','A3'],description:'Вертикальный A4 (210×297 мм) или горизонтальный A3 (420×297 мм).'},
@@ -1016,6 +1016,8 @@ const operationSearchAliases = {
   add_end_diameter_dimension:'размер диаметра',
 };
 const operationSearchCues = {
+  create_sheet_metal_stock:/(?<![а-яё])(?:лист|листов[а-яё]+\s+заготовк[а-яё]*)(?=\s|[,.;!?]|$)[^.!?]{0,36}(?:для\s+(?:последующ[а-яё]+\s+)?(?:сгиб|гибк)|под\s+(?:сгиб|гибк))/iu,
+  add_subsequent_drawing_sheet:/(?:втор[а-яё]+|следующ[а-яё]+|последующ[а-яё]+)\s+лист[^.!?]{0,42}(?:черт[её]ж|форматк|штамп)/iu,
   create_cone:/(?:заготовк|тел[оа]|торц).{0,90}сужа[ею]|(?:усеч[её]нн|коническ).{0,24}(?:тел|заготовк|форма)/iu,
   create_cylinder:/(?:кругл[а-яё]+ (?:стержень|заготовк)|одинаков[а-яё]+\s+диаметр).{0,55}(?:диаметр|ø|⌀|высот|длин|оси)|одинаков[а-яё]+\s+диаметр.{0,20}по всей длине/iu,
   create_torus:/кольц[оа]\s+круглого\s+сечения|центр[а-яё]* сечений.{0,24}на окружности/iu,
@@ -1084,8 +1086,10 @@ export function findOperations({query='',group,status,limit=20}={}) {
   const directId=query?catalogSchemaId(query):null;
   const words=String(query).toLocaleLowerCase('ru').trim().split(/\s+/).filter(Boolean);
   const terms=[...new Set(operationSearchWords(query))].slice(0,32);
+  const ambiguousSheet=/^\s*(?:(?:добавь|добавить|сделай|создай|построй)\s+)?лист[.!?]?\s*$/iu.test(query);
   const matches=[];
   for(const operation of operations){
+    if(ambiguousSheet&&!directId)continue;
     const {id,title,group,purpose,status,mutates,guidance}=operation;
     if((filterGroup&&group!==filterGroup)||(filterStatus&&status!==filterStatus)||(directId&&id!==directId))continue;
     const literal=words.length>0&&words.every(word=>operationSearchIndex.get(id).searchable.includes(word));

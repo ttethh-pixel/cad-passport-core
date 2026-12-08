@@ -23,6 +23,9 @@ const intentCases = [
   ['Вычесть одно тело из другого', 'boolean'],
   ['Просверлить сквозное цилиндрическое отверстие', 'hole'],
   ['Согнуть лист по двум точкам', 'bend_sheet_metal'],
+  ['Добавь исходный лист для последующего сгиба', 'create_sheet_metal_stock'],
+  ['Создай листовую заготовку под гибку', 'create_sheet_metal_stock'],
+  ['Добавь второй лист чертежа со штатной форматкой', 'add_subsequent_drawing_sheet'],
   ['Развернуть профиль листа', 'create_sheet_development_profile'],
   ['Импортировать одно тело STEP', 'import_step'],
   ['Сохранить документ', 'save_document'],
@@ -40,6 +43,12 @@ for (const [query, expected] of intentCases) {
     assert.deepEqual(result.operations.map(operation => operation.id), [expected]);
   });
 }
+
+test('a request for an unspecified sheet leaves the operation undetermined', () => {
+  const result = findOperations({query: 'Добавь лист'});
+  assert.equal(result.total, 0);
+  assert.deepEqual(result.operations, []);
+});
 
 test('unrelated intent does not return a CAD operation', () => {
   const result = findOperations({query: 'Приготовить яблочный пирог'});
