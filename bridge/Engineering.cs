@@ -274,7 +274,21 @@ namespace TflexCodexBridge {
         return D("status","succeeded","context",Context(),"target_ref",reference,"thread_verification",ThreadGeometry.Inspect(operation,Obj(a,"spec")));
       }
       if(action=="sample_material")return SampleMaterial(Obj(a,"target_ref"),a["points_mm"] as IEnumerable);
-      if(action=="measure")return D("status","succeeded","context",Context(),"measurement",Measure(Require(),Obj(a,"target_ref")));
+      if(action=="measure") {
+        var document=Require();
+        var target=Obj(a,"target_ref");
+        var measurement=Measure(document,target);
+        if(!CadApiCompatibility.HasMassProperties&&measurement["volume_mm3"]==null&&
+           Object.Equals(measurement["valid"],true)&&N(measurement,"body_count")==1) {
+          var recovered=ReadSavedImportedVolume(document,target);
+          if(recovered.HasValue) {
+            measurement["volume_mm3"]=recovered.Value;
+            measurement["volume_applicable"]=true;
+            measurement["volume_source"]="saved_native_copy";
+          }
+        }
+        return D("status","succeeded","context",Context(),"measurement",measurement);
+      }
       if(action=="faces")return Faces(Obj(a,"target_ref"),a.ContainsKey("include_bore_evidence")&&Object.Equals(a["include_bore_evidence"],true),
         a.ContainsKey("include_channel_evidence")&&Object.Equals(a["include_channel_evidence"],true));
       if(action=="edges")return Edges(Obj(a,"target_ref"),Object.Equals(a.ContainsKey("include_curve_evidence")?a["include_curve_evidence"]:null,true));
@@ -616,6 +630,60 @@ namespace TflexCodexBridge {
       var diagnostics=BodyDiagnostics(bodies);
       return D("units","mm","volume_units","mm3","body_count",bodies.Count,"volume_mm3",volume,"min_mm",min,"max_mm",max,"size_mm",Enumerable.Range(0,3).Select(i=>max[i]-min[i]).ToArray(),"volume_applicable",volume.HasValue,"valid",boxes.Count>0&&(!volume.HasValue||volume.Value>0)&&diagnostics.Length==0,"geometry_diagnostics",diagnostics,"scope",scope??"model","result_kind","solid","selection","top_level_operations");
     }
+    double? ReadSavedImportedVolume(Document source,Dictionary<string,object> reference) {
+      string path=SavedPath(source),creator;
+      SavedOwnedFile saved;
+      if(source.Changed||path==null||!ownedDocuments.TryGetValue(source,out creator)||creator!=owner||
+         !savedOwnedFiles.TryGetValue(path,out saved)||saved.Session!=owner||!File.Exists(path)||
+         (reference!=null&&S(reference,"kind")!="operation"))
+        return null;
+      var operations=Document3D.GetOperations(source).Where(item=>item!=null).ToArray();
+      if(operations.Length!=1||!(operations[0] is ImportedOperation)||!operations[0].TopLevel)
+        return null;
+      var original=operations[0];
+      if(reference!=null&&!Object.Equals(Resolve(reference).ObjectId,original.ObjectId))return null;
+      // SaveCopy on the live model triggers regeneration even when its Changed flag is unchanged.
+      string file=Path.Combine(Folder,Guid.NewGuid().ToString("N")+".grb");
+      long revision=revisions[source];
+      var active=TFlex.Application.ActiveDocument;
+      try {
+        File.Copy(path,file,false);
+        if(FileSha256(file)!=saved.Sha256)return null;
+        return MeasureImportedVolumeCopy(file,original.ObjectId);
+      } catch(IOException) {
+        // The working copy can still be measured without a volume if the GRB is no longer readable.
+        return null;
+      } finally {
+        if(File.Exists(file))File.Delete(file);
+        if(revisions[source]!=revision||source.Changed||!Object.ReferenceEquals(active,TFlex.Application.ActiveDocument))
+          throw new InvalidOperationException("LEGACY_VOLUME_SOURCE_STATE_CHANGED");
+      }
+    }
+
+    static double? MeasureImportedVolumeCopy(string file,ObjectId sourceId) {
+      var copy=TFlex.Application.OpenDocument(file,new TFlex.OpenDocumentOptions {
+        Visible=false,ForceNewObject=true,ThrowOnError=true,
+        FileLinksRefreshMode=TFlex.Application.FileLinksRefreshMode.DoNotRefresh
+      });
+      if(copy==null)return null;
+      try {
+        var operations=Document3D.GetOperations(copy).Where(item=>item!=null).ToArray();
+        if(operations.Length!=1||!(operations[0] is ImportedOperation)||!operations[0].TopLevel||
+           !operations[0].ObjectId.Equals(sourceId))return null;
+        copy.BeginChanges("T-FLEX Assistant: measure imported volume");
+        try {
+          // T-FLEX get_u(operation id, "volume", unit) requests cubic millimetres explicitly.
+          string unit=TFlex.Model.Units.StandardUnits.Volume.CubicMillimeter.GlobalName;
+          if(String.IsNullOrEmpty(unit)||unit.Contains("\""))return null;
+          var variable=new Variable(copy,"TFlexAssistantVolume_"+Guid.NewGuid().ToString("N").Substring(0,12),
+            "get_u(\""+sourceId.ToString()+"\",\"volume\",\""+unit+"\")");
+          if(copy.ApplyChanges(false).ToString()!="OK")return null;
+          double value=variable.RealValue;
+          return value>0&&!Double.IsInfinity(value)?(double?)value:null;
+        } finally {copy.CancelChanges();}
+      } finally {copy.Close();}
+    }
+
     static void AddBounds(Dictionary<string,object> result,BaseBox box) {
       if(box==null||!box.Valid){result["bounds_valid"]=false;return;}
       var min=new[]{Math.Min(box.Minimum.X,box.Maximum.X)*1000,Math.Min(box.Minimum.Y,box.Maximum.Y)*1000,Math.Min(box.Minimum.Z,box.Maximum.Z)*1000};
