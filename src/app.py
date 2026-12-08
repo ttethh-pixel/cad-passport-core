@@ -1471,7 +1471,7 @@ class App(tk.Tk):
                 task.prompt,re.I)
             open_exchange_request=not (images or task.replay or task.resume_from) and re.fullmatch(
                 r'\s*(?:сделай|построй|создай|восстанови)\s+(?:(?:новую|редактируемую|управляемую)\s+)?'
-                r'(?:модель|деталь)(?:\s+(?:из|по)\s+(?:(?:открытому|этому)\s+)?STEP)?[.!]?\s*',
+                r'(?:модель|деталь)(?:\s+(?:из|по)\s+(?:(?:открытому|открытого|этому|этого)\s+)?STEP)?[.!]?\s*',
                 task.prompt,re.I)
             use_open_source=(not task.resume_from and not saved_passport and (task.requests_drawing() or (not new_document and task.edits_model())
                              or depth_review is not None or sheet_repair or projection_axis or passport_request or geometry_request or stock_resize or axial_resize or circular_resize or capsule_resize or orthogonal_resize
@@ -2098,11 +2098,24 @@ class App(tk.Tk):
         publish('drawing_layout_review',review=report,text=message)
         return message
 
+    @staticmethod
+    def require_step_reconstruction_measurements(connection):
+        versions=connection.get('versions') or {}
+        if versions.get('native_mass_properties') is False:
+            cad=versions.get('tflex_version')
+            context=f'T-FLEX {cad}' if cad else 'подключённый T-FLEX'
+            raise RuntimeError(
+                f'{context} не предоставляет API точного объёма для проверки восстановленной модели STEP. '
+                'Чтобы открыть исходное тело, используйте команду «Импортируй STEP». '
+                'Для восстановления дерева и связанного чертежа нужен T-FLEX с API точного объёма.')
+
     def run_step_task(self,task,path,journal,metrics,publish):
         action=step_action(task.prompt)
         connection=(self.mcp.connection or {}).get('structuredContent') or {}
         if not connection.get('step_exchange_candidate'):
             raise RuntimeError('В подключённом мосте недоступен импорт STEP.')
+        if action!='import':
+            self.require_step_reconstruction_measurements(connection)
         cached,digest=cache_step(path,journal)
         if self.cancelled.is_set():
             publish('task_completed',metrics=metrics,interrupted=True)
@@ -2130,6 +2143,8 @@ class App(tk.Tk):
     def finish_step_reconstruction(self,task,source,journal,metrics,publish,invoke,*,digest=None):
         action=step_action(task.prompt)
         connection=(self.mcp.connection or {}).get('structuredContent') or {}
+        if digest is None:
+            self.require_step_reconstruction_measurements(connection)
         can_defer=connection.get('drawing_annotations_version',0)>=59
         stock=retained=None
         try:

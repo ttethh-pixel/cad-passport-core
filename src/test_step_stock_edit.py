@@ -43,6 +43,27 @@ class StepStockEditTests(unittest.TestCase):
                 app.close_step_analysis_document.assert_called_once_with(source,verify=not failure)
                 self.assertEqual(app.mcp.document['document_id'],'result')
 
+    def test_legacy_step_reconstruction_fails_before_import_and_keeps_open_source(self):
+        from app import App
+
+        source={'document_id':'source','revision':7}
+        app=Mock()
+        app.require_step_reconstruction_measurements.side_effect=App.require_step_reconstruction_measurements
+        app.mcp.document=source
+        app.mcp.connection={'structuredContent':{'step_exchange_candidate':True,
+            'versions':{'native_mass_properties':False,'tflex_version':'17.1.20.0'}}}
+        task=Mock(prompt='Сделай чертёж из STEP')
+        with patch('app.cache_step') as cache, patch('app.read_exchange_stock') as read:
+            with self.assertRaisesRegex(RuntimeError,'17.1.20.0.*Импортируй STEP'):
+                App.run_step_task(app,task,Path('input.step'),Mock(),{},Mock())
+            with self.assertRaisesRegex(RuntimeError,'API точного объёма'):
+                App.finish_step_reconstruction(app,task,source,Mock(),{},Mock(),Mock())
+            cache.assert_not_called()
+            read.assert_not_called()
+        app.create_construction_document.assert_not_called()
+        app.close_step_analysis.assert_not_called()
+        self.assertEqual(app.mcp.document,source)
+
     def test_source_bores_use_analytic_planes_despite_inflated_import_bounds(self):
         outer = [50,30,10]
         faces = []
