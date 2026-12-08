@@ -2681,7 +2681,15 @@ class ApiAgent:
                 start_checked_plan = False
                 item_id,message = 'checked-plan-'+str(uuid4()),{'role':'assistant','content':''}
             else:
-                item_id,message = self.request_completion(history,tools,cancelled)
+                try:
+                    item_id,message = self.request_completion(history,tools,cancelled)
+                except ProviderAnswerLimit as error:
+                    if not passport_only:
+                        raise
+                    raise PassportProviderStalled(
+                        'Модель исчерпала лимит ответа при заполнении паспорта. '
+                        'Последняя сохранённая редакция доступна для продолжения.'
+                    ) from error
             if cancelled.is_set():
                 self.emit(event('message_superseded',item_id=item_id))
                 raise RuntimeError('Задание остановлено до обработки ответа модели.')

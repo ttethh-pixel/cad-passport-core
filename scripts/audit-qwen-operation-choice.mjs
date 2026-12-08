@@ -26,7 +26,8 @@ const system = 'Определи тип следующей операции T-FL
 let passed = 0, retrieved = 0, first = 0, wrong = 0;
 for (const row of fixtures) {
   const shortlist = findOperations({query:row.request,limit:5}).operations.map(({id,title,purpose,status,when_to_use})=>({
-    id,title,purpose,status,when_to_use,required:catalog.get(id).inputSchema.required,
+    id,title,purpose,status,when_to_use,avoid_when:catalog.get(id).guidance?.avoid_when,
+    required:catalog.get(id).inputSchema.required,
   }));
   const allowed = [...shortlist.map(operation=>operation.id),'clarify'];
   if (row.expected.some(id=>allowed.includes(id))) retrieved++;

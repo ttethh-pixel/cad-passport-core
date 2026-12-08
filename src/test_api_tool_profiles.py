@@ -31,6 +31,20 @@ class ApiProfileTests(unittest.TestCase):
         self.assertEqual(bodies[0]['chat_template_kwargs'],{'enable_thinking':False})
         self.assertTrue(all('chat_template_kwargs' not in body for body in bodies[1:]))
 
+    def test_exhausted_passport_retries_route_to_structured_draft_recovery(self):
+        from backend import PassportProviderStalled, ProviderAnswerLimit
+
+        for passport_only,error in ((True,PassportProviderStalled),(False,ProviderAnswerLimit)):
+            with self.subTest(passport_only=passport_only):
+                mcp=Mock(tools=[],mode_instructions='',application_id='fixture',document=None,
+                         passport_only=passport_only)
+                agent=ApiAgent({'url':'http://127.0.0.1:8080/v1','model':'qwen3.8-flash-next-iq2_xs'},
+                               Mock(),Mock(),mcp=mcp)
+                with patch.object(agent,'request_completion',side_effect=ProviderAnswerLimit('лимит длины ответа')):
+                    with self.assertRaises(error):
+                        agent.run('Разбери этот чертёж',[],threading.Event())
+                mcp.call.assert_not_called()
+
     def test_plain_cube_uses_the_primitive_parser_without_discarding_compound_commands(self):
         from api_tool_profiles import single_primitive_spec
 
