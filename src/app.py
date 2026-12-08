@@ -3226,6 +3226,8 @@ class App(tk.Tk):
                  'или принял допущение, если это повлияло на результат.')
         retried_passport=False
         requested_passport_input=False
+        asked_passport_questions=set()
+        passport_input_item=None
         passport_answers=[]
         tried_passport_recovery=False
         recovery_problem=None
@@ -3364,13 +3366,8 @@ class App(tk.Tk):
                                           require_execution=task.expects_cad_execution() and not task.build_observed,
                                           ready_passport_id=ready_passport_id,task_id=task.id)
                 except PassportProviderStalled:
-                    if recovery_problem:
-                        raise RuntimeError(recovery_problem) from None
                     if (not self.mcp.passport_only or passport_report
                             or not self.settings['drawing_text_only'] or len(source_passports)!=1):
-                        raise
-                    if ((allowed or requested_passport_input) and
-                            (tried_passport_recovery or not self.agent.passport_draft_tool())):
                         raise
                     retried_passport=True
                     answer=None,''
@@ -3481,18 +3478,20 @@ class App(tk.Tk):
                     continue
                 text_only=mode=='API' and self.settings['drawing_text_only']
                 followup=None
-                if passport_problem and not requested_passport_input:
+                if passport_problem and len(source_passports)==1:
                     followup=recovery_question
-                    if not followup and not allowed and not passport_answers and len(source_passports)==1:
+                    if not followup and (text_only or not (requested_passport_input or allowed or passport_answers)):
                         record=self.read_drawing_passport(self.mcp,source_passports[0])
                         if text_only or record['revision']>1:
                             followup=App.passport_input_question(record)
-                if not followup:
+                if not followup or followup in asked_passport_questions:
                     detail=' Загрузите более читаемый лист или используйте модель с поддержкой изображений.' if text_only else ''
                     raise RuntimeError((passport_problem+detail) if passport_problem else
                         'Ассистенту не удалось завершить построение с разрешёнными допущениями.')
                 requested_passport_input=True
-                item_id='passport-input-'+task.id
+                suffix=f'-{len(asked_passport_questions)+1}' if asked_passport_questions else ''
+                asked_passport_questions.add(followup)
+                item_id=passport_input_item='passport-input-'+task.id+suffix
                 publish('message_completed',item_id=item_id,text=followup)
                 question=True
             if not (needs_document or question):
@@ -3575,7 +3574,8 @@ class App(tk.Tk):
                     passport_answers.append(answer)
                     recovery_problem=None
                     recovery_question=None
-                if item_id=='passport-input-'+task.id and isinstance(answer,str):
+                    tried_passport_recovery=False
+                if item_id and item_id==passport_input_item and isinstance(answer,str):
                     prompt='Исходное задание: '+task.prompt+'\nДанные пользователя с исходного листа: '+prompt+'\n'+passport_problem
                 prompt+=('\nОбнови существующие паспорта с учётом ответа. '
                          'В этом ходе только сохрани паспорт. '

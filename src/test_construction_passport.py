@@ -82,6 +82,37 @@ class ConstructionPassportTests(unittest.TestCase):
         self.assertEqual(self.app.mcp.construction_passports,{'passport':2})
         self.app.create_construction_document.assert_called_once()
 
+    def test_assumption_consent_still_allows_distinct_questions_on_same_passport(self):
+        from backend import PassportProviderStalled
+
+        def pending(revision, question):
+            return {'revision':revision,'body':{'passport':{'gaps':[{'question':question}]}},
+                    'audit':{'complete_for_listed_features':False}}
+        first=pending(1,'Какой контур основания на виде сверху?')
+        second=pending(2,'Какие отверстия проходят через основание?')
+        ready={**self.record(),'revision':3}
+        self.task=Task('Построй модель, неоднозначные размеры прими самостоятельно.',id='task')
+        self.app.mcp.drawing_assumptions_allowed=True
+        self.app.read_drawing_passport.side_effect=[first,first,second,second,ready]
+        self.app.agent.passport_draft_tool.return_value=True
+        self.app.agent.recover_passport_draft.return_value=None
+        self.app.agent.run.side_effect=[PassportProviderStalled('Повтор чтения'),
+                                        PassportProviderStalled('Повтор чтения'),
+                                        ('written','Готово'),('built','Модель построена.')]
+        self.app.wait_task_answer=Mock(side_effect=['Основание 120 × 70 мм с двумя боковыми пазами.',
+                                                   'Сквозных отверстий в основании нет.'])
+        publish=Mock()
+        App.run_task_turns(self.app,self.task,self.task.prompt,[],'API',None,{},publish,
+                           source_passports=('passport',),prepare_first=True)
+        publish.assert_any_call('clarification_requested',item_id='passport-input-task',document=False)
+        publish.assert_any_call('clarification_requested',item_id='passport-input-task-2',document=False)
+        self.assertEqual(self.app.agent.recover_passport_draft.call_count,2)
+        for call in self.app.agent.recover_passport_draft.call_args_list:
+            self.assertEqual(call.args[0],'passport')
+        self.assertIn('120 × 70 мм',self.app.agent.recover_passport_draft.call_args.args[1])
+        self.assertEqual(self.app.mcp.construction_passports,{'passport':3})
+        self.app.create_construction_document.assert_called_once()
+
     def test_saved_draft_resumes_review_before_creating_a_document(self):
         self.app.read_drawing_passport.side_effect=[self.record(linked=False),self.record()]
         with patch('app.run_passport_recipe',return_value='Модель построена.'):
