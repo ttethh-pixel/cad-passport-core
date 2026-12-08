@@ -2240,7 +2240,10 @@ class App(tk.Tk):
         conflicts=(view_depth is not None and requested_depth is not None
                    and not self.same_dimension(view_depth,requested_depth))
         depth=None if conflicts else view_depth if view_depth is not None else requested_depth
-        bore_assignments=dwg_bore_assignments(task.prompt,circles)
+        through_evidence={index:circle['through_outline_ids'] for index,circle in enumerate(circles)
+                          if circle.get('through_outline_ids')}
+        inferred={index:('through',None) for index in through_evidence if not conflicts}
+        bore_assignments=dwg_bore_assignments(task.prompt,circles,inferred)
         if depth is not None and circles:
             bore_assignments={index:choice for index,choice in bore_assignments.items()
                               if choice[0]!='blind' or choice[1]<depth-.001}
@@ -2279,11 +2282,18 @@ class App(tk.Tk):
         stock=dwg_stock(low,high,depth,circles,bore_assignments)
         thickness_source='user'
         if not conflicts and view_depth is not None:
-            thickness_source='scaled_profile' if scaled_plate else 'aligned_profile'
+            thickness_source='scaled_profile' if views['status']=='aligned_scaled_rectangular_views' else 'aligned_profile'
+        depth_evidence=[{'circle_id':circles[i]['object_id'],'projection_outline_ids':through_evidence[i]}
+                        for i,mode in inferred.items() if bore_assignments.get(i)==mode]
+        axial_source=None
+        if circles:
+            axial_source='user'
+            if depth_evidence:
+                axial_source='paired_hidden_lines' if len(depth_evidence)==len(circles) else 'user_and_views'
         journal.record('dwg_reconstruction_parameters',source_document=document,source_sha256=digest,contour=rectangle,
-                       source_block_handling=source.get('block_handling'),
-                       thickness_source=thickness_source,
-                       orthographic_plate=views or None,axial_geometry_source='user' if circles else None,**stock)
+                       source_block_handling=source.get('block_handling'),thickness_source=thickness_source,
+                       orthographic_plate=views or None,bore_depth_evidence=depth_evidence,
+                       axial_geometry_source=axial_source,**stock)
         self.finish_exchange_stock(stock,'DWG',action,metrics,publish,invoke,source_hash=digest)
 
     def resolve_dwg_bores(self,task,circles,bore_assignments,depth,answers,publish):

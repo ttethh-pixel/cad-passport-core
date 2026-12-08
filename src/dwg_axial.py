@@ -292,17 +292,50 @@ def _axial_dimension_binding(row,loops,end_center,circles):
     return ('section' if on_section else 'end_view'),span
 
 
+_HIDDEN_PATTERN=re.compile(r'(?:HIDDEN(?:2|X2)?|DASHED(?:2|X2)?|DASH)(?:_PER\d+_SCALE[0-9.]+)?',re.I)
+
+
+def _confirm_through_plate_bores(circles,hidden,shared,profile_bounds,profile_scale):
+    """Confirm paired full-depth hidden edges where each pair identifies one circle."""
+    depth=1-shared
+    low,high=profile_bounds
+    coordinates={}
+    for row in hidden:
+        first,last=row['start'],row['end']
+        if (not _near(first[shared],last[shared])
+                or not _near(min(first[depth],last[depth]),low[depth])
+                or not _near(max(first[depth],last[depth]),high[depth])
+                or not low[shared]+TOLERANCE<first[shared]<high[shared]-TOLERANCE):
+            return {}
+        coordinates[row['object_id']]=(first[shared]-low[shared])*profile_scale
+    pairs={}
+    for circle in circles:
+        center=circle['center'][shared]
+        radius=circle['diameter']/2
+        edges=[[identity for identity,value in coordinates.items() if _near(value,side)]
+               for side in (center-radius,center+radius)]
+        if all(len(group)==1 for group in edges):
+            pairs[circle['object_id']]=[group[0] for group in edges]
+    all_pairs=[identity for pair in pairs.values() for identity in pair]
+    return pairs if len(all_pairs)==len(set(all_pairs)) and set(all_pairs)==set(coordinates) else {}
+
+
 def dwg_scaled_plate(source):
-    """Normalize two actual rectangular views using their own native dimensions."""
+    """Normalize two rectangular views and confirm any paired hidden bore edges."""
     dimensions=source.get('dimensions') or []
-    if (source.get('solid_vectors_only') is not True
-            or source.get('coordinate_space')!='tflex_unscaled_model'
-            or all(row.get('scale_factor',1)==1 for row in dimensions)):
-        return None
+    scaled=any(row.get('scale_factor',1)!=1 for row in dimensions)
     outlines=source.get('outlines') or []
-    lines=[(row['start'],row['end']) for row in outlines if _point(row.get('start')) and _point(row.get('end'))]
-    circles=[row for row in outlines if row.get('geometry_type')=='Circle']
-    if len(lines)!=8 or len(lines)+len(circles)!=len(outlines):
+    hidden=[row for row in outlines if row.get('style')=='Dashed'
+            and _HIDDEN_PATTERN.fullmatch(row.get('line_pattern') or '')
+            and _point(row.get('start')) and _point(row.get('end'))]
+    if (source.get('coordinate_space')!='tflex_unscaled_model'
+            or not (scaled and source.get('solid_vectors_only') is True or hidden
+                    and source.get('axial_vector_basis') is True and not source.get('area_candidates'))):
+        return None
+    lines=[(row['start'],row['end']) for row in outlines if row.get('style') in (None,'Thick','Thin')
+           and _point(row.get('start')) and _point(row.get('end'))]
+    circles=[row for row in outlines if row.get('style') in (None,'Thick','Thin') and row.get('geometry_type')=='Circle']
+    if len(lines)!=8 or len(lines)+len(circles)+len(hidden)!=len(outlines):
         return None
     loops=closed_line_loops(lines)
     if len(loops)!=2 or any(len(loop)!=4 for loop in loops):
@@ -342,7 +375,7 @@ def dwg_scaled_plate(source):
         return candidates[0],span
 
     scales,evidence=_dwg_view_scales(dimensions,(0,1),bind)
-    if {item['view'] for item in evidence}!={0,1}:
+    if scaled and {item['view'] for item in evidence}!={0,1}:
         raise ValueError('Для определения масштаба плиты DWG нужны нативные размеры на обоих видах.')
     sizes=[[scales[i]*(hi-lo) for lo,hi in zip(*box)] for i,box in enumerate(bounds)]
     shared_axes=[]
@@ -355,6 +388,8 @@ def dwg_scaled_plate(source):
         if separated and aligned and _near(sizes[0][shared],sizes[1][shared]):
             shared_axes.append(shared)
     if len(shared_axes)!=1:
+        if not scaled:
+            return None
         raise ValueError('После применения масштабов общая сторона двух видов DWG не совпала.')
     shared=shared_axes[0]
     separate=1-shared
@@ -370,8 +405,13 @@ def dwg_scaled_plate(source):
         if any(math.dist(center,item['center'])<=(diameter+item['diameter'])/2+TOLERANCE for item in normalized):
             raise ValueError('Нормализованные отверстия DWG пересекаются.')
         normalized.append({'object_id':circle['object_id'],'center':center,'diameter':diameter})
+    confirmed=_confirm_through_plate_bores(normalized,hidden,shared,bounds[profile],scales[profile]) if hidden else {}
+    for circle in normalized:
+        if circle['object_id'] in confirmed:
+            circle['through_outline_ids']=confirmed[circle['object_id']]
     width,height=sizes[face]
-    plate={'status':'aligned_scaled_rectangular_views','shared_axis':'XY'[shared],
+    status='aligned_scaled_rectangular_views' if scaled else 'aligned_rectangular_views'
+    plate={'status':status,'shared_axis':'XY'[shared],
            'face':{'min':[0,0],'max':[width,height],'width':width,'height':height},
            'thickness':sizes[profile][separate],
            'source_view_bounds_mm':{name:bounds[i] for name,i in [('face',face),('profile',profile)]},

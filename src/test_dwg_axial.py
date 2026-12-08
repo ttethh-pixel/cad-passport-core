@@ -94,6 +94,25 @@ class DwgAxialSectionTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'общая сторона'):
             dwg_orthogonal_stock(source)
 
+    def test_full_hidden_edge_pairs_confirm_skipping_depth_question(self):
+        def outline(points):
+            return [{'start': start, 'end': end} for start, end in zip(points, points[1:] + points[:1])]
+        rows = outline([[0, 15], [40, 15], [40, 40], [0, 40]]) + outline([[0, 0], [40, 0], [40, 8], [0, 8]])
+        rows += [{'object_id': 'first', 'geometry_type': 'Circle', 'center': [10, 25], 'diameter': 6},
+                 {'object_id': 'second', 'geometry_type': 'Circle', 'center': [30, 27], 'diameter': 8}]
+        hidden = [{'object_id': str(x), 'style': 'Dashed', 'line_pattern': 'HIDDEN_PER3_SCALE1',
+                   'start': [x, 0], 'end': [x, 8]} for x in (7, 13, 26, 34)]
+        source = {'axial_vector_basis': True, 'coordinate_space': 'tflex_unscaled_model', 'outlines': rows + hidden}
+        proof = dwg_scaled_plate(source)
+        self.assertEqual(proof['orthographic_plate']['thickness'], 8)
+        self.assertEqual([circle['through_outline_ids'] for circle in proof['circular_contours']],
+                         [['7', '13'], ['26', '34']])
+        hidden[-1]['end'] = [34, 5]
+        proof = dwg_scaled_plate(source)
+        self.assertTrue(all('through_outline_ids' not in circle for circle in proof['circular_contours']))
+        hidden[-1]['line_pattern'] = 'DASHDOT'
+        self.assertIsNone(dwg_scaled_plate(source))
+
     def test_normalizes_both_rectangular_views_and_holes(self):
         def outline(points):
             return [{'start':start,'end':end} for start,end in zip(points,points[1:]+points[:1])]
