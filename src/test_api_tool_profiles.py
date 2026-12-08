@@ -17,6 +17,13 @@ def reply(message):
 
 
 class ApiProfileTests(unittest.TestCase):
+    def test_plain_cube_uses_the_primitive_parser_without_discarding_compound_commands(self):
+        from api_tool_profiles import single_primitive_spec
+
+        self.assertEqual(single_primitive_spec('Построй куб со стороной 20 мм.')[1], [20,20,20])
+        self.assertEqual(single_primitive_spec('Построй кубик 20 мм. Проверь размеры.')[0], 'create_block')
+        self.assertIsNone(single_primitive_spec('Построй куб 20 мм со сквозным отверстием Ø6.'))
+
     def test_cube_bore_clarification_preserves_placement(self):
         from api_tool_profiles import cube_bore_after_answer, rectangular_bore_spec
 

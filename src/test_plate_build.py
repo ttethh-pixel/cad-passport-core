@@ -24,6 +24,11 @@ COMPOUND_PROMPT = (
     'Сделай карман 18 × 12 мм с центром [−20,12], глубина 4 мм. '
     'Вырежи сквозное окно 16 × 10 мм с центром [20,12]. Проверь геометрию.'
 )
+ORDINAL_BORE_PROMPT = (
+    'Построй блок 40 × 30 × 10 мм, центр в начале координат. '
+    'Через блок по оси Z просверли два независимых сквозных отверстия. '
+    'Первое Ø6 мм с центром X=-10 мм, Y=0 мм. Второе Ø8 мм с центром X=10 мм, Y=0 мм.'
+)
 SHORT_PROMPT = (
     'Создай прямоугольную плиту 42 × 28 × 8 мм, центр [10,−4,7]. '
     'Просверли два сквозных отверстия по оси Z: Ø3 с центром [−4,−3] и Ø5 с центром [23,−5]. '
@@ -158,6 +163,48 @@ class PlateAdapterTests(unittest.TestCase):
         self.assertIsNone(parse_compound_plate(COMPOUND_PROMPT.replace('[35,−18]','[−20,12]')))
         self.assertIsNone(parse_compound_plate(COMPOUND_PROMPT.replace('глубина 4','глубина 12')))
         self.assertIsNone(parse_compound_plate(COMPOUND_PROMPT+' Добавь фаску.'))
+
+    def test_ordinal_bores_use_the_verified_compound_plate_executor(self):
+        spec = parse_compound_plate(ORDINAL_BORE_PROMPT)
+        self.assertEqual(spec.low, [-20,-15,-5])
+        self.assertEqual(spec.high, [20,15,5])
+        self.assertEqual(spec.bores, [(-10,0,6),(10,0,8)])
+        mcp = PlateMcp()
+        with patch('backend.urllib.request.urlopen') as provider:
+            self.agent(mcp).run(ORDINAL_BORE_PROMPT, [], threading.Event(), require_execution=True)
+            provider.assert_not_called()
+        mutations = [args for name,args in mcp.calls if name=='tflex_run']
+        self.assertEqual([args['id'] for args in mutations],
+                         ['create_block','create_cylinder','create_cylinder','boolean'])
+        self.assertEqual([args['args']['center_mm'] for args in mutations[1:3]], [[-10,0,0],[10,0,0]])
+        self.assertEqual(len(mutations[-1]['args']['tool_refs']), 2)
+        self.assertEqual([row['feature_id'] for row in mcp.calls[-1][1]['features']],
+                         ['stock','bore_1','bore_2'])
+
+    def test_ordinal_bores_accept_three_or_four_explicit_centers(self):
+        third = ' Третье отверстие Ø4 с центром X=0, Y=10.'
+        fourth = ' Четвёртое Ø5 мм с центром Х=0 мм, У=−10 мм.'
+        for word, tail, extra in (
+                ('три', third, [(0,10,4)]),
+                ('четыре', third+fourth, [(0,10,4),(0,-10,5)])):
+            with self.subTest(word=word):
+                spec = parse_compound_plate(ORDINAL_BORE_PROMPT.replace('два',word)+tail)
+                self.assertEqual(spec.bores, [(-10,0,6),(10,0,8)]+extra)
+
+    def test_ordinal_bores_reject_unsupported_or_incomplete_geometry(self):
+        for before, after in (
+                ('оси Z', 'оси X'),
+                ('X=10 мм, Y=0 мм', 'X=-9 мм, Y=0 мм'),
+                ('X=10 мм, Y=0 мм', 'X=17 мм, Y=0 мм'),
+                ('X=10 мм, Y=0 мм', 'X=10 мм'),
+                ('X=10 мм, Y=0 мм', 'Y=0 мм'),
+                ('два независимых', 'три независимых'),
+                ('Первое Ø6', 'Второе Ø6'),
+                ('центр в начале координат', 'центр по умолчанию'),
+                (', центр в начале координат', '')):
+            with self.subTest(before=before,after=after):
+                self.assertIsNone(parse_compound_plate(ORDINAL_BORE_PROMPT.replace(before,after)))
+        self.assertIsNone(parse_compound_plate(ORDINAL_BORE_PROMPT+' Добавь фаску.'))
 
     def test_short_plate_converts_world_coordinates_and_rejects_uncovered_features(self):
         spec = parse_plate_prompt(SHORT_PROMPT)

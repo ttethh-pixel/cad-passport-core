@@ -480,7 +480,7 @@ def cube_bore_after_answer(prompt,answer):
 
 def single_primitive_spec(prompt):
     cube=_CUBE_REQUEST.match(prompt)
-    if cube and _PRIMITIVE_END.fullmatch(prompt[cube.end():]):
+    if cube and re.fullmatch(_PRIMITIVE_END, prompt[cube.end():], re.I):
         size=[float(cube['side'].replace(',','.'))]*3
         if 0<size[0]<math.inf:
             center=[0,0,0]

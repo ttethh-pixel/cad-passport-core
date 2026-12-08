@@ -33,6 +33,10 @@ _CENTER_STOCK = re.compile(
     rf'\s*(?:построй|создай|сделай)\s+(?:прямоугольную\s+)?плиту\s+'
     rf'(?P<width>{_NUMBER})\s*[×xх]\s*(?P<length>{_NUMBER})\s*[×xх]\s*(?P<height>{_NUMBER})'
     rf'\s*мм\s*[,;]\s*центр(?:ом)?\s*{_coordinate("stock","xyz")}\s*[.!]',re.I)
+_ORIGIN_BLOCK = re.compile(
+    rf'\s*(?:построй|создай|сделай)\s+(?:прямоугольный\s+)?блок\s+'
+    rf'(?P<width>{_NUMBER})\s*[×xх]\s*(?P<length>{_NUMBER})\s*[×xх]\s*(?P<height>{_NUMBER})'
+    r'\s*мм\s*[,;]\s*центр\s+в\s+начале\s+координат\s*[.!]',re.I)
 _CENTERED_HOLES = re.compile(
     r'\s*(?:сделай|выполни|просверли)\s+два\s+сквозных\s+отверстия\s+(?:по|вдоль)\s+(?:оси\s+)?Z\s*:\s*'
     rf'[Ø⌀∅]\s*(?P<a_d>{_NUMBER})\s*(?:мм\s*)?с\s+центром\s*(?:XY\s*)?{_coordinate("a","xy")}'
@@ -48,6 +52,16 @@ _BORE_GROUP = re.compile(
     r'сквозн(?:ое|ых)\s+отверсти(?:е|я|й)\s+(?:по|вдоль)\s+(?:оси\s+)?Z\s*:\s*',re.I)
 _POSITIONED_BORE = re.compile(
     rf'[Ø⌀∅]\s*(?P<diameter>{_NUMBER})\s*(?:мм\s*)?с\s+центром\s*(?:XY\s*)?{_coordinate("bore","xy")}',re.I)
+_BORE_ORDINALS = ('первое','второе','третье','четвертое')
+_ORDINAL_BORE_GROUP = re.compile(
+    r'\s*через\s+блок\s+(?:по|вдоль)\s+(?:оси\s+)?Z\s+'
+    r'(?:сделай|выполни|просверли)\s+(?P<count>два|три|четыре|[234])\s+'
+    r'(?:независимых\s+)?сквозных\s+отверстия\s*[.!:]',re.I)
+_ORDINAL_BORE = re.compile(
+    rf'\s*(?P<ordinal>первое|второе|третье|четв[её]ртое)(?:\s+отверстие)?\s*[-–—:]?\s*'
+    rf'[Ø⌀∅]\s*(?P<diameter>{_NUMBER})\s*(?:мм\s*)?с\s+центром\s+'
+    rf'[XХ]\s*=\s*(?P<bore_x>{_NUMBER})\s*(?:мм\s*)?,\s*'
+    rf'[YУ]\s*=\s*(?P<bore_y>{_NUMBER})\s*(?:мм\s*)?',re.I)
 _POSITIONED_CUT = re.compile(
     r'\s*(?:сверху\s+)?(?:сделай|вырежи|выполни)\s+(?:сверху\s+)?'
     r'(?:прямоугольн(?:ый|ое)\s+)?(?P<kind>карман|сквозное\s+окно)\s+'
@@ -222,9 +236,13 @@ class CompoundPlate:
 def parse_compound_plate(prompt):
     text = prompt.replace('−','-')
     stock = _CENTER_STOCK.match(text)
-    if not stock:
-        return
-    center = _numbers(stock,('stock_x','stock_y','stock_z'))
+    if stock:
+        center = _numbers(stock,('stock_x','stock_y','stock_z'))
+    else:
+        stock = _ORIGIN_BLOCK.match(text)
+        if not stock:
+            return
+        center = (0,0,0)
     dimensions = _numbers(stock,('width','length','height'))
     low,high = [[point+sign*size/2 for point,size in zip(center,dimensions)] for sign in (-1,1)]
     if min(dimensions)<=0 or not all(map(math.isfinite,[*low,*high])):
@@ -232,7 +250,8 @@ def parse_compound_plate(prompt):
     rest = text[stock.end():]
     bores,cuts = [],[]
     while rest.strip() and not _SHORT_VERIFY.fullmatch(rest):
-        group = _BORE_GROUP.match(rest)
+        ordinal_group = _ORDINAL_BORE_GROUP.match(rest)
+        group = ordinal_group or _BORE_GROUP.match(rest)
         if group:
             token = group['count'].lower()
             count = int(token) if token.isascii() and token.isdigit() else _BORE_COUNT.get(token,0)
@@ -240,12 +259,14 @@ def parse_compound_plate(prompt):
                 return
             rest = rest[group.end():]
             for index in range(count):
-                bore = _POSITIONED_BORE.match(rest)
+                bore = (_ORDINAL_BORE if ordinal_group else _POSITIONED_BORE).match(rest)
                 if not bore:
+                    return
+                if ordinal_group and bore['ordinal'].lower().replace('ё','е') != _BORE_ORDINALS[index]:
                     return
                 bores.append(tuple(_numbers(bore,('bore_x','bore_y','diameter'))))
                 rest = rest[bore.end():]
-                separator = (_CUT_SEPARATOR if index+1<count else _FEATURE_END).match(rest)
+                separator = (_CUT_SEPARATOR if not ordinal_group and index+1<count else _FEATURE_END).match(rest)
                 if not separator:
                     return
                 rest = rest[separator.end():]
