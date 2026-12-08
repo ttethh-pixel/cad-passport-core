@@ -2,7 +2,7 @@
 
 ИИ‑ассистент для T‑FLEX CAD 17 x64. Строит и редактирует модели, выпускает ассоциативные чертежи и проверяет их через локальный MCP. Работает с открытым документом и выделенными объектами. План, уточнения и измеренный результат остаются в одной карточке.
 
-**[Скачать EXE для Windows x64](https://github.com/ttethh-pixel/T-FLEX-mcp-chat/releases/download/v0.2.1/TflexAssistant-Setup-0.2.1.exe)** · [SHA‑256](https://github.com/ttethh-pixel/T-FLEX-mcp-chat/releases/download/v0.2.1/TflexAssistant-Setup-0.2.1.exe.sha256) · [Описание выпуска](https://github.com/ttethh-pixel/T-FLEX-mcp-chat/releases/tag/v0.2.1)
+**[Скачать EXE для Windows x64](https://github.com/ttethh-pixel/T-FLEX-mcp-chat/releases/download/v0.2.2/TflexAssistant-Setup-0.2.2.exe)** · [SHA‑256](https://github.com/ttethh-pixel/T-FLEX-mcp-chat/releases/download/v0.2.2/TflexAssistant-Setup-0.2.2.exe.sha256) · [Описание выпуска](https://github.com/ttethh-pixel/T-FLEX-mcp-chat/releases/tag/v0.2.2)
 
 [Архив выпусков](https://github.com/ttethh-pixel/T-FLEX-mcp-chat/releases) · [Хроника разработки по неделям](docs/DEVELOPMENT-LOG.md)
 

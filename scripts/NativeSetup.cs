@@ -152,6 +152,9 @@ internal static class NativeSetup
             !String.Equals(nodeVersion.OriginalFilename, "node.exe", StringComparison.OrdinalIgnoreCase))
             throw new IOException("Комплект ожидает исполняемый файл Node.js 24.");
         VerifyHash(Path.Combine(package, @"mcp\TflexDrawingOcr.exe"), manifest["ocr_sha256"] as string);
+        object guideHash;
+        if (manifest.TryGetValue("guide_sha256", out guideHash))
+            VerifyHash(Path.Combine(package, @"mcp\TflexAssistantGuide.exe"), guideHash as string);
         foreach (string file in new[] { @"bridge\TflexCodexBridge.tfa", @"python\pythonw.exe",
                                        @"src\app.py", @"mcp\engineer-server.mjs" })
             if (!File.Exists(Path.Combine(package, file))) throw new IOException("В комплекте отсутствует " + file);

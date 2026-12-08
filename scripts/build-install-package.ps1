@@ -52,7 +52,7 @@ $nodeVersion = [Diagnostics.FileVersionInfo]::GetVersionInfo($node)
 if ($nodeVersion.FileMajorPart -ne 24 -or $nodeVersion.OriginalFilename -ne 'node.exe') {
     throw 'Expected the official Node.js 24 executable.'
 }
-foreach ($required in @('python\pythonw.exe','python\Lib\site-packages\PIL','mcp\ocr-runtime\tesseract.exe','mcp\TflexDrawingOcr.exe')) {
+foreach ($required in @('python\pythonw.exe','python\Lib\site-packages\PIL','mcp\ocr-runtime\tesseract.exe','mcp\TflexDrawingOcr.exe','mcp\TflexAssistantGuide.exe')) {
     if (!(Test-Path -LiteralPath (Join-Path $stage $required))) { throw "Missing bundled dependency: $required" }
 }
 & (Join-Path $stage 'python\python.exe') -I -B -c 'import ssl; assert ssl.create_default_context().verify_mode == ssl.CERT_REQUIRED'
@@ -61,6 +61,7 @@ Save-AssistantManifest (Join-Path $stage 'PACKAGE.json') ([ordered]@{
     version=4; app_version=$appVersion; architecture='x64'; cad_major=17
     bridge_sha256=Get-AssistantHash (Join-Path $release 'TflexAssistantBridge.dll')
     ocr_sha256=Get-AssistantHash (Join-Path $stage 'mcp/TflexDrawingOcr.exe')
+    guide_sha256=Get-AssistantHash (Join-Path $stage 'mcp/TflexAssistantGuide.exe')
     node_sha256=Get-AssistantHash $node
     node_license_sha256=Get-AssistantHash $license
     node_payload='runtime/node.exe'

@@ -3,6 +3,7 @@ import os
 import queue
 import re
 import sys
+import subprocess
 import uuid
 import threading
 from shutil import copyfile
@@ -48,10 +49,11 @@ from passport_recipe import (PASSPORT_GUIDANCE, build_passport_stepwise, constru
                              save_checked_passport_update, save_confirmed_plate_clarification)
 from annotated_plate import annotated_plate_hole_question, annotated_plate_update
 from pocket_review import requested_pocket_review, review_pocket_depth
+from pdf_attachment import PDF_SUFFIX, prepare_pdf_attachments
 from drawing_basis import axial_basis_request, issue_drawing_with_axial_basis
 from side_blind_bore import SELECTED_BORE_TOOLS, drill_selected_center_bore, selected_center_bore
 from progress import MODEL_GEOMETRY_REQUEST, MODEL_PASSPORT_REQUEST, PASSPORT_ASSUMPTIONS, READY_REPLY_GUIDANCE, Task, asks_for_document, clarification, event, stage_label, safe, tool_failure
-from chat_ui import (save_grb_path, PALETTES, AttachmentPreview, RoundButton, Card, Transcript,
+from chat_ui import (save_grb_path, DOCUMENT_INSET, PALETTES, AttachmentPreview, RoundButton, Card, DocumentButton, Transcript,
                      apply_theme, layout_attachments, with_hint)
 import time
 
@@ -113,6 +115,7 @@ class App(tk.Tk):
         self.events=queue.Queue();self.cancelled=threading.Event()
         self.busy=False;self.closing=False;self.cleanup_running=False;self.last_error=None;self.document_notice=None
         self.images=[];self.tasks={};self.active_task=None;self.detail_windows={}
+        self.guide_process=None
         self.journal_root=DATA/'logs'/'construction'
         self.task_journals={}
         self.session_journal=TaskJournal(self.journal_root, 'session-'+uuid.uuid4().hex,
@@ -136,30 +139,43 @@ class App(tk.Tk):
         self.review_drawing=tk.StringVar(value='Авто')
         self.approval_mode=tk.StringVar(value=APPROVAL_MODES[bool(self.settings['confirm_mutations'])])
         self.body=ttk.Frame(self,padding=8);self.body.pack(fill='both',expand=True)
-        top=ttk.Frame(self.body);top.pack(fill='x',pady=(0,6))
-        self.header_icon=ttk.Label(top)
+        header=Card(self.body,padding=(9,6));header.pack(fill='x',pady=(0,6))
+        top=header.inner
+        self.header_icon=ttk.Label(top,style='ChatSurface.TLabel')
         self.header_icon_image=self.load_header_icon(icon)
         if self.header_icon_image is not None:
             self.header_icon.configure(image=self.header_icon_image)
-        title=self.header_title=ttk.Label(top,text='ИИ-ассистент',font=('Segoe UI',13,'bold'))
-        for grip in (top,self.header_icon,title):
+        labels=self.header_labels=ttk.Frame(top,style='ChatSurface.TFrame')
+        self.header_title=ttk.Label(labels,text='ИИ-ассистент',font=('Segoe UI',14,'bold'),style='ChatSurface.TLabel')
+        self.header_title.pack(anchor='w')
+        self.header_status=tk.StringVar(value='T-FLEX не подключён')
+        self.header_subtitle=ttk.Label(labels,textvariable=self.header_status,style='SurfaceMeta.TLabel')
+        self.header_subtitle.pack(anchor='w')
+        for grip in (top,self.header_icon,labels,self.header_title,self.header_subtitle):
             grip.bind('<ButtonPress-1>',self.begin_window_drag)
             grip.bind('<B1-Motion>',self.move_window)
-        RoundButton(top,text='×',command=self.shutdown,color='close',hint='Закрыть чат',width=36).pack(side='right')
-        RoundButton(top,text='−',command=self.minimize_chat,hint='Свернуть чат',width=36).pack(side='right',padx=(4,0))
-        self.pin_button=RoundButton(top,text='📌',command=self.toggle_topmost,width=36,
+        close=RoundButton(top,text='×',command=self.shutdown,color='close',hint='Закрыть чат',width=32,backdrop='surface')
+        close.pack(side='right')
+        minimize=RoundButton(top,text='−',command=self.minimize_chat,hint='Свернуть чат',width=32,backdrop='surface')
+        minimize.pack(side='right',padx=(0,3))
+        self.pin_button=RoundButton(top,text='📌',command=self.toggle_topmost,width=34,backdrop='surface',
                                    hint=self.pin_hint)
-        self.pin_button.pack(side='right',padx=(4,0))
-        self.settings_button=RoundButton(top,text='⚙',command=self.toggle_quick_settings,
-                                         hint='Быстрые настройки',width=36)
-        self.settings_button.pack(side='right',padx=(4,0))
+        self.pin_button.pack(side='right',padx=(0,3))
+        self.settings_button=RoundButton(top,text='⚙',command=self.toggle_quick_settings,width=34,backdrop='surface',
+                                         hint='Быстрые настройки')
+        self.settings_button.pack(side='right',padx=(0,3))
         if self.header_icon_image is not None:
-            self.header_icon.pack(side='left',padx=(0,8))
-        title.pack(side='left')
-        self.theme_button=RoundButton(top,text='☀',command=self.toggle_theme,hint=self.theme_hint,width=32)
+            self.header_icon.pack(side='left',padx=(0,7))
+        labels.pack(side='left')
+        self.theme_button=RoundButton(top,text='☀',command=self.toggle_theme,hint=self.theme_hint,width=30,backdrop='surface')
         self.update_theme_button()
-        self.theme_button.pack(side='left',after=title,padx=(7,0))
-        self.settings_back=RoundButton(top,text='←',width=36,command=self.close_settings,hint='Вернуться в чат')
+        self.theme_button.pack(side='left',after=labels,padx=(7,0))
+        self.guide_button=RoundButton(top,text='?',command=self.open_guide,width=30,backdrop='surface',hint='Инструкции')
+        self.guide_button.pack(side='left',after=self.theme_button,padx=(4,0))
+        self.settings_back=RoundButton(top,text='←',width=34,backdrop='surface',command=self.close_settings,hint='Вернуться в чат')
+        self.header_buttons=(close,minimize,self.pin_button,self.settings_button,self.settings_back)
+        self.compact_header=None
+        top.bind('<Configure>',self.resize_header,add='+')
         self.quick_settings=Card(self.body,padding=(8,7))
         self.mode_controls=ttk.Frame(self.quick_settings.inner,style='ChatSurface.TFrame')
         self.mode_controls.pack(fill='x')
@@ -188,18 +204,23 @@ class App(tk.Tk):
                                         command=self.check_geometry,backdrop='surface')
         self.measure_button.pack(anchor='w',pady=(4,0))
 
-        self.chat_page=ttk.Frame(self.body);self.chat_page.pack(fill='both',expand=True)
-        self.actions=ttk.Frame(self.chat_page);self.actions.pack(fill='x',pady=4)
-        self.new_button=RoundButton(self.actions,text='+',command=self.reset,hint='Новый чат',width=36)
-        self.new_button.pack(side='left',padx=(0,6))
-        self.stop_button=RoundButton(self.actions,text='Стоп',command=self.stop,hint='Остановить задание')
+        self.chat_shell=Card(self.body,padding=(DOCUMENT_INSET,DOCUMENT_INSET),outline='document_border',stretch=True)
+        self.chat_shell.fill_key='bg';self.chat_shell.pack(fill='both',expand=True)
+        self.chat_page=ttk.Frame(self.chat_shell.inner);self.chat_page.pack(fill='both',expand=True)
+        document_row=ttk.Frame(self.chat_page);document_row.pack(fill='x',pady=(0,5))
+        self.new_button=RoundButton(document_row,text='+',command=self.reset,hint='Новый чат',width=34)
+        self.new_button.pack(side='left',padx=(0,7))
+        context=Card(document_row,padding=(5,4),outline='document_border',radius=11)
+        context.fill_key='document';context.pack(side='left',fill='x',expand=True)
+        self.actions=context.inner
+        self.stop_button=RoundButton(self.actions,text='Стоп',command=self.stop,hint='Остановить задание',
+                                     outline='stop_border',backdrop='document')
         self.document_status=tk.StringVar(value='Выбрать документ')
-        self.document_button=RoundButton(self.actions,text=self.document_status.get(),width=100,
-                                         command=self.choose_chat_document,hint=self.document_status.get)
-        self.document_button.pack(side='left',fill='x',expand=True)
-        self.refresh_document_button=RoundButton(self.actions,text='↻',width=36,command=self.refresh_chat_document,
-                                                 hint='Обновить сведения об открытых документах')
-        self.refresh_document_button.pack(side='right',padx=(4,0))
+        self.document_button=DocumentButton(self.actions,self.choose_chat_document,hint=self.document_status.get)
+        self.refresh_document_button=RoundButton(self.actions,text='↻',width=34,command=self.refresh_chat_document,
+                                                 hint='Обновить сведения об открытых документах',backdrop='document')
+        self.refresh_document_button.pack(side='right')
+        self.document_button.pack(side='left',fill='x',expand=True,padx=(0,5))
         self.selection_status=ttk.Label(self.chat_page,anchor='w')
         self.status=tk.StringVar(value='Готово')
         self.status_bar=ttk.Label(self.chat_page,textvariable=self.status,wraplength=320)
@@ -212,7 +233,7 @@ class App(tk.Tk):
         self.composer=ttk.Frame(self.chat_page);self.composer.pack(side='bottom',fill='x',before=self.chat)
         self.preview=ttk.Frame(self.composer)
         self.preview.bind('<Configure>',lambda e:layout_attachments(self.preview,e.width))
-        self.input_card=Card(self.composer);self.input_card.pack(fill='x',pady=4)
+        self.input_card=Card(self.composer,padding=(10,8),radius=17);self.input_card.pack(fill='x',pady=(3,0))
         self.entry=tk.Text(self.input_card.inner,height=3,wrap='word',font=('Segoe UI',11),bd=0,
                            highlightthickness=0)
         self.entry.pack(fill='x')
@@ -224,20 +245,24 @@ class App(tk.Tk):
         self.placeholder.bind('<Button-1>',lambda e:self.entry.focus_force())
         for sequence in ('<FocusIn>','<FocusOut>','<<Modified>>','<Map>'):
             self.entry.bind(sequence,self.update_placeholder,add='+')
-        bottom=ttk.Frame(self.input_card.inner,style='ChatSurface.TFrame');bottom.pack(fill='x',pady=(4,0))
-        RoundButton(bottom,text='+',command=self.attach,hint='Прикрепить изображение, STEP или DWG',
-                    width=36,backdrop='surface').pack(side='left')
+        bottom=ttk.Frame(self.input_card.inner,style='ChatSurface.TFrame');bottom.pack(fill='x',pady=(5,0))
+        attachment_hint='Прикрепить изображение, PDF, STEP или DWG'
+        attach_button=with_hint(ttk.Button(bottom,text='+ Вложение',command=self.attach,style='Surface.TButton'),
+                                attachment_hint)
+        attach_button.grid(row=0,column=0,sticky='w')
         self.review_check=ttk.Combobox(bottom,textvariable=self.review_drawing,
-                                      values=('Быстро','Авто','Подробно'),state='readonly',width=8,style='Surface.TCombobox')
-        with_hint(self.review_check,'Глубина сверки чертежа').pack(side='left',padx=(6,0))
+                                      values=('Быстро','Авто','Подробно'),state='readonly',width=9,style='Surface.TCombobox')
+        with_hint(self.review_check,'Глубина сверки чертежа').grid(row=0,column=1,padx=(6,0),sticky='w')
         self.approval_selector=ttk.Combobox(bottom,textvariable=self.approval_mode,
-                                            values=APPROVAL_MODES,state='readonly',width=20,style='Surface.TCombobox')
+                                            values=APPROVAL_MODES,state='readonly',width=26,style='Surface.TCombobox')
         self.approval_selector.bind('<<ComboboxSelected>>',self.approval_mode_changed)
-        with_hint(self.approval_selector,'Подтверждение операций построения в целевом документе').pack(
-            side='left',fill='x',expand=True,padx=(5,5))
+        with_hint(self.approval_selector,'Подтверждение операций построения в целевом документе').grid(
+            row=1,column=0,columnspan=3,pady=(6,0),sticky='w')
         self.send_button=RoundButton(bottom,text='↑',command=self.send,hint='Отправить (Ctrl+Enter)',
                                      width=36,primary=True,backdrop='surface')
-        self.send_button.pack(side='right')
+        self.send_button.grid(row=0,column=4,sticky='e')
+        bottom.columnconfigure(3,weight=1)
+        bottom.bind('<Configure>',lambda event:self.resize_composer_controls(event.width,attach_button))
         self.bind('<Escape>',self.dismiss_chat_panel,add='+')
         self.bind('<FocusIn>',self.schedule_context_preview,add='+')
         apply_theme(self,self.settings.get('theme','dark'))
@@ -263,6 +288,41 @@ class App(tk.Tk):
         self.send()
         return 'break'
 
+    def resize_header(self,event):
+        compact=event.width<370
+        if self.compact_header==compact:return
+        self.compact_header=compact
+        self.header_title.configure(font=('Segoe UI',11 if compact else 14,'bold'))
+        self.header_subtitle.configure(font=('Segoe UI',8 if compact else 9))
+        if self.header_icon.winfo_manager():
+            self.header_icon.pack_configure(padx=(0,3 if compact else 7))
+        for index,(button,width) in enumerate(zip(self.header_buttons,(32,32,34,34,34))):
+            button.configure(width=28 if compact else width)
+            if index and button.winfo_manager():
+                button.pack_configure(padx=(0,1 if compact else 3))
+        self.update_header_status()
+        for button in (self.theme_button,self.guide_button):
+            button.configure(width=27 if compact else 30)
+            button.pack_configure(padx=(2 if compact else 5,0))
+
+    def resize_composer_controls(self,width,attach_button):
+        controls=(attach_button,self.review_check,self.approval_selector,self.send_button)
+        wide=width>=sum(control.winfo_reqwidth() for control in controls)+18
+        row=0 if wide else 1
+        if int(self.approval_selector.grid_info()['row'])!=row:
+            self.approval_selector.grid_configure(row=row,column=2 if wide else 0,columnspan=1 if wide else 3,
+                                                  padx=(6,0) if wide else 0,pady=0 if wide else (6,0))
+
+    def update_header_status(self):
+        if self.connection_panel:
+            version=app_version()
+            caption=f'T-FLEX Chat {version}' if version else 'T-FLEX Chat'
+        else:
+            connection=getattr(self.mcp,'mcp',None)
+            status='подключён' if connection and not getattr(connection,'dead',False) else 'не подключён'
+            caption=status.capitalize() if self.compact_header else 'T-FLEX '+status
+        self.header_status.set(caption)
+
     def resize_quick_settings(self,event):
         wide=event.width>=430
         self.release_button.configure(text='Освободить MCP' if wide else '⏏',width=144 if wide else 36)
@@ -272,7 +332,7 @@ class App(tk.Tk):
         if self.quick_settings.winfo_manager():
             self.quick_settings.pack_forget()
         else:
-            self.quick_settings.pack(fill='x',pady=(0,6),before=self.chat_page)
+            self.quick_settings.pack(fill='x',pady=(0,6),before=self.chat_shell)
 
     def dismiss_chat_panel(self,event=None):
         if self.connection_panel:
@@ -395,6 +455,7 @@ class App(tk.Tk):
         self.review_check.configure(state='disabled' if busy else 'readonly')
         self.approval_selector.configure(state='disabled' if busy else 'readonly')
         self.update_composer()
+        self.update_header_status()
 
     def update_composer(self):
         task=self.tasks.get(self.active_task)
@@ -598,6 +659,8 @@ class App(tk.Tk):
                 elif kind=='document_notice':
                     self.document_notice=message[1]
                     self.status.set(self.document_notice)
+                elif kind=='pdf_attachments':
+                    self.complete_pdf_message(*message[1:])
                 elif kind=='connection_check':
                     self.status.set(message[1])
                 elif kind=='error':
@@ -1009,10 +1072,20 @@ class App(tk.Tk):
                 return
 
     def attach(self):
-        for name in filedialog.askopenfilenames(parent=self,filetypes=[('Картинки, STEP и DWG','*.png *.jpg *.jpeg *.step *.stp *.dwg'),('STEP','*.step *.stp'),('DWG','*.dwg')]):
-            p=Path(name)
-            if p.stat().st_size>20*1024*1024:messagebox.showerror('Размер','Максимум 20 МБ',parent=self);continue
-            self.images.append(p)
+        if self.busy or self.closing:return
+        filetypes=[('Чертежи, изображения и модели','*.png *.jpg *.jpeg *.pdf *.step *.stp *.dwg'),
+                   ('Изображения','*.png *.jpg *.jpeg'),('PDF','*.pdf'),('STEP','*.step *.stp'),('DWG','*.dwg')]
+        for name in filedialog.askopenfilenames(parent=self,filetypes=filetypes):
+            path=Path(name)
+            try:
+                if path.suffix.lower() not in ('.png','.jpg','.jpeg',PDF_SUFFIX,'.step','.stp','.dwg'):
+                    raise OSError('Выберите изображение, PDF, STEP или DWG.')
+                if path.stat().st_size>20*1024*1024:
+                    raise OSError('Максимальный размер вложения — 20 МБ.')
+            except OSError as error:
+                messagebox.showerror('Вложение',f'{path.name} — {error}',parent=self)
+                continue
+            self.images.append(path)
         self.update_attachments();self.after(100,self.entry.focus_force)
 
     def paste(self,event=None):
@@ -1047,7 +1120,7 @@ class App(tk.Tk):
             if is_step(path) or is_dwg(path):
                 messagebox.showinfo('Путь к вложению',str(path),parent=self)
                 return
-            if path.suffix.lower() not in ('.png','.jpg','.jpeg'):raise OSError('Ожидается PNG или JPEG.')
+            if path.suffix.lower() not in ('.png','.jpg','.jpeg',PDF_SUFFIX):raise OSError('Ожидается PNG, JPEG или PDF.')
             os.startfile(path)
         except OSError as error:
             self.status.set('Не удалось открыть вложение «'+path.name+'». '+str(error))
@@ -1105,6 +1178,13 @@ class App(tk.Tk):
 
     def update_theme_button(self):
         self.theme_button.configure(text='☀' if self.settings.get('theme','dark')=='dark' else '☾')
+
+    def open_guide(self):
+        if self.guide_process is not None and self.guide_process.poll() is None:return
+        try:
+            self.guide_process=subprocess.Popen([str(ROOT/'mcp'/'TflexAssistantGuide.exe')],cwd=ROOT)
+        except OSError as error:
+            messagebox.showerror('Инструкции','Не удалось открыть встроенную справку. '+str(error),parent=self)
 
     def toggle_theme(self):
         self.settings['theme']='light' if self.settings.get('theme','dark')=='dark' else 'dark'
@@ -1253,9 +1333,41 @@ class App(tk.Tk):
         if self.busy or self.closing:return
         text=self.entry.get('1.0','end').strip()
         if not text and not self.images:return
+        attachments=tuple(self.images)
+        if any(path.suffix.lower()==PDF_SUFFIX for path in attachments):
+            if any(is_step(path) or is_dwg(path) for path in attachments):
+                self.status.set('Приложите STEP или DWG отдельным сообщением.')
+                return
+            self.set_busy(True)
+            self.status.set('Подготавливаю листы PDF…')
+            threading.Thread(target=self.prepare_pdf_message,args=(text,attachments),daemon=True).start()
+            return
+        self.dispatch_message(text,attachments)
+
+    def prepare_pdf_message(self,text,attachments):
         try:
-            dwg=dwg_attachment(text,self.images)
-            step=step_attachment(text,self.images) if not dwg else None
+            pages=prepare_pdf_attachments(text,attachments,DATA/'attachments'/'pdf-pages',
+                                          ROOT/'mcp'/'TflexDrawingOcr.exe')
+        except (OSError,ValueError) as error:
+            self.events.put(('pdf_attachments',text,attachments,(),str(error)))
+        else:
+            self.events.put(('pdf_attachments',text,attachments,pages,None))
+
+    def complete_pdf_message(self,text,attachments,pages,error):
+        self.set_busy(False)
+        if self.closing:
+            self.finish_shutdown()
+        elif error:
+            self.status.set(error)
+        elif (text,attachments)!=(self.entry.get('1.0','end').strip(),tuple(self.images)):
+            self.status.set('Черновик изменился во время чтения PDF. Отправьте его ещё раз.')
+        else:
+            self.dispatch_message(text,pages)
+
+    def dispatch_message(self,text,attachments):
+        try:
+            dwg=dwg_attachment(text,attachments)
+            step=step_attachment(text,attachments) if not dwg else None
         except ValueError as error:
             self.status.set(str(error));return
         if step and not text:text='Импортируй STEP как деталь'
@@ -1264,7 +1376,7 @@ class App(tk.Tk):
         if not text:text='Построй модель по приложенному изображению. Сначала выведи недостающие размеры из видов.'
         mode=self.mode.get();self.settings['mode']=mode
         if not exchange and mode=='API' and not self.settings['model']:messagebox.showerror('Настройки','Укажите модель API',parent=self);return
-        images=list(self.images)
+        images=list(attachments)
         review=self.review_drawing.get()
         task=Task(text,drawing=bool(images) and not exchange)
         if exchange:task.plan={'analysis','build','verify'}
@@ -3645,8 +3757,9 @@ class App(tk.Tk):
         self.connection_page=None
         self.settings_back.pack_forget()
         self.settings_button.pack(side='right',after=self.pin_button,padx=(4,0))
-        self.theme_button.pack(side='left',after=self.header_title,padx=(7,0))
-        self.chat_page.pack(fill='both',expand=True)
+        self.header_title.configure(text='ИИ-ассистент')
+        self.chat_shell.pack(fill='both',expand=True)
+        self.update_header_status()
 
     def setup_paste(self,entry):
         def select_all():
@@ -3682,10 +3795,10 @@ class App(tk.Tk):
 
     def open_settings(self):
         if self.busy or self.connection_panel:return
-        self.chat_page.pack_forget()
+        self.chat_shell.pack_forget()
         self.quick_settings.pack_forget()
         self.settings_button.pack_forget()
-        self.theme_button.pack_forget()
+        self.header_title.configure(text='Подключение')
         self.settings_back.pack(side='right',after=self.pin_button,padx=(4,0))
         page=ttk.Frame(self.body,name='connection_page')
         self.connection_page=page
@@ -3945,6 +4058,7 @@ class App(tk.Tk):
                   'Сохранить параметры и проверить выбранное подключение').grid(row=1,column=1,sticky='e',pady=4)
         RoundButton(footer,text='Назад',command=self.close_settings,width=82,
                     hint='Вернуться к черновику чата').grid(row=1,column=0,sticky='w',pady=4)
+        self.update_header_status()
         version=app_version() or 'не указана'
         ttk.Label(footer,name='app_version',text=f'Версия приложения {version}').grid(
             row=2,column=0,columnspan=2,sticky='w')

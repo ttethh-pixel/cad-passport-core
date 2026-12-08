@@ -555,6 +555,7 @@ class Tests(unittest.TestCase):
                     fn()
 
                 app.background=dispatch
+                app.dispatch_message=lambda text,attachments:App.dispatch_message(app,text,attachments)
                 with patch('app.TaskJournal'):
                     App.send(app)
                 task=worker.call_args.args[0]

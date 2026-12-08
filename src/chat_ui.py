@@ -16,12 +16,15 @@ PALETTES={
     'dark':dict(bg='#181818',surface='#242424',user='#303846',fg='#ececec',muted='#a5a5a5',
         border='#383838',accent='#dce8ff',accent_fg='#182338',input='#242424',
         hover='#31343b',pressed='#2c3747',focus='#697f9f',done='#81c49d',waiting='#9b9da1',
-        close='#d88a88',reply='#e6c57d',reply_hover='#f1d69a',reply_fg='#2d2112',save='#345744',save_hover='#41674f',save_fg='#ebf6ee',nav='#2c3e56',reply_border='#657b9e'),
+        document='#1c1f23',document_border='#4e596b',stop_border='#925b5e',close='#d88a88',reply='#e6c57d',reply_hover='#f1d69a',reply_fg='#2d2112',save='#345744',save_hover='#41674f',save_fg='#ebf6ee',nav='#2c3e56',reply_border='#657b9e'),
     'light':dict(bg='#f7f7f8',surface='#ffffff',user='#e5edfa',fg='#202124',muted='#62666c',
         border='#dddddf',accent='#233958',accent_fg='#ffffff',input='#ffffff',
         hover='#edf0f4',pressed='#e0e7ef',focus='#6b82a1',done='#317352',waiting='#69717a',
-        close='#a44d4a',reply='#f4db9e',reply_hover='#ecd090',reply_fg='#3c2c14',save='#d7ebdc',save_hover='#c4dfcc',save_fg='#244532',nav='#dce9fa',reply_border='#819dc5'),
+        document='#edf0f4',document_border='#afbdd2',stop_border='#b47779',close='#a44d4a',reply='#f4db9e',reply_hover='#ecd090',reply_fg='#3c2c14',save='#d7ebdc',save_hover='#c4dfcc',save_fg='#244532',nav='#dce9fa',reply_border='#819dc5'),
 }
+PANEL_RADIUS=18
+DOCUMENT_INSET=7
+
 _DRIVE_PATH_START=re.compile(r'(?<![\w./\\:])[A-Za-z]:[\\/](?![\\/])')
 _PATH_BREAK=re.compile(r'[\x00-\x1f"<>|?*:\x60»”]|[,;.!](?=\s|$)')
 _PATH_QUOTES={'"':'"', "'":"'", chr(96):chr(96), '<':'>', '«':'»', '“':'”', '[':']'}
@@ -157,10 +160,10 @@ class AttachmentPreview(ttk.Frame):
     control_gap=5
 
     def __init__(self,parent,path,open_image,palette,*,remove_image=None,backdrop='bg',details=False):
-        super().__init__(parent,style='Attachment.TFrame' if details else 'TFrame')
+        super().__init__(parent,style=('ChatSurface.TFrame' if backdrop=='surface' else 'Attachment.TFrame') if details else 'TFrame')
         self.backdrop=backdrop
         self.image=attachment_image(path)
-        exchange='STEP' if is_step(path) else 'DWG' if is_dwg(path) else ''
+        exchange='STEP' if is_step(path) else 'DWG' if is_dwg(path) else 'PDF' if path.suffix.lower()=='.pdf' else ''
         filename=path.name[:10]
         label=(exchange if details else exchange+'\n'+filename) if exchange else filename
         self.thumbnail=tk.Button(self,text=label,compound='center',command=open_image,
@@ -181,7 +184,7 @@ class AttachmentPreview(ttk.Frame):
             self.caption.bind('<Configure>',lambda event:self.caption.configure(wraplength=max(1,event.width)),add='+')
             with_hint(self.caption,path.name)
         self.controls=[]
-        actions=[('Путь к файлу '+exchange if exchange else 'Открыть вложение',open_image)]
+        actions=[('Путь к файлу '+exchange if exchange in ('STEP','DWG') else 'Открыть вложение',open_image)]
         if remove_image is not None:actions.append(('Убрать вложение',remove_image))
         for hint,command in actions:
             button=tk.Button(self,text=hint,command=command,bd=0,relief='flat',highlightthickness=0,padx=0,pady=0,
@@ -352,10 +355,10 @@ def button_icon(master,symbol,color):
 
 
 class RoundButton(tk.Canvas):
-    def __init__(self,parent,text,command,primary=False,color=None,*,hint=None,width=None,backdrop='bg',**kwargs):
+    def __init__(self,parent,text,command,primary=False,color=None,*,hint=None,width=None,backdrop='bg',outline='border',**kwargs):
         self.text=text;self.command=command;self.primary=primary;self.state=kwargs.pop('state','normal')
         self.color=color
-        self.fill_key='surface';self.backdrop=backdrop
+        self.fill_key='surface';self.backdrop=backdrop;self.outline=outline
         super().__init__(parent,height=34,width=width or max(65,len(text)*8+26),highlightthickness=0,takefocus=True,**kwargs)
         self.label_font=font.Font(root=self,family='Segoe UI',size=10)
         self.icons={};self.hovered=False;self.focused=False
@@ -392,7 +395,7 @@ class RoundButton(tk.Canvas):
         fill=p['accent'] if self.primary else p['save'] if save else p[self.fill_key]
         interactive=self.state!='disabled'
         if interactive and self.hovered and not self.primary:fill=p['save_hover'] if save else p['hover']
-        outline=p['focus'] if interactive and (self.focused or self.hovered) else p['border']
+        outline=p['focus'] if interactive and (self.focused or self.hovered) else p[self.outline]
         draw_round_background(self,width,height,17,fill,outline,p[self.backdrop])
         fg=p['muted'] if self.state=='disabled' else p['accent_fg'] if self.primary else p['save_fg'] if save else p.get(self.color,p['fg'])
         text=self.text
@@ -419,26 +422,77 @@ class RoundButton(tk.Canvas):
                 text=text[:end].rstrip()+'…' if limit>=0 else ''
             self.create_text(center,height/2-1,text=text,fill=fg,font=self.label_font,tags='label')
 
+class DocumentButton(RoundButton):
+    def __init__(self,parent,command,*,hint):
+        self.name_font=font.Font(root=parent,family='Segoe UI',size=10,weight='bold')
+        self.detail_font=font.Font(root=parent,family='Segoe UI',size=8)
+        super().__init__(parent,'Выбрать документ',command,width=125,backdrop='document',hint=hint)
+
+    def paint(self):
+        p=self.palette
+        width,height=self.winfo_width(),self.winfo_height()
+        self.delete('label')
+        tk.Canvas.configure(self,bg=p['document'])
+        enabled=self.state!='disabled'
+        fill=p['hover'] if self.hovered and enabled else p['document']
+        outline=p['focus'] if self.focused and enabled else p['document']
+        draw_round_background(self,width,height,9,fill,outline,p['document'])
+        title,_,detail=self.text.partition(' · ')
+
+        def fit(text,typeface):
+            available=width-40
+            if typeface.measure(text)<=available:return text
+            while text and typeface.measure(text+'…')>available:text=text[:-1]
+            return text+'…' if text else ''
+
+        self.create_text(15,height/2,text='◇',fill=p['muted'],font=('Segoe UI Symbol',12),tags='label')
+        self.create_text(31,2 if detail else height/2,text=fit(title,self.name_font),
+                         anchor='nw' if detail else 'w',fill=p['fg'] if enabled else p['muted'],
+                         font=self.name_font,tags='label')
+        if detail:
+            self.create_text(31,height-16,text=fit(detail,self.detail_font),anchor='nw',
+                             fill=p['muted'],font=self.detail_font,tags='label')
+
+
 class Card(tk.Canvas):
-    def __init__(self,parent,*,padding=(12,10),outline='border',radius=13,**kw):
+    def __init__(self,parent,*,padding=(12,10),outline='border',radius=PANEL_RADIUS,backdrop='bg',stretch=False,**kw):
         super().__init__(parent,highlightthickness=0,**kw)
         self.padding=padding;self.outline=outline;self.radius=radius
+        self.backdrop=backdrop;self.stretch=stretch
         self.inner=tk.Frame(self);self.window=self.create_window(*padding,window=self.inner,anchor='nw')
         self.palette=PALETTES['dark'];self.fill_key='surface'
         self.bind('<Configure>',self.layout);self.inner.bind('<Configure>',self.layout)
     def layout(self,event=None):
         padx,pady=self.padding
-        width=max(2*padx,self.winfo_width());height=self.inner.winfo_reqheight()+2*pady
-        self.itemconfigure(self.window,width=max(1,width-2*padx))
-        if self.winfo_reqheight()!=height:self.configure(height=height)
+        width=max(2*padx+1,self.winfo_width())
+        if self.stretch:
+            height=max(2*pady+1,self.winfo_height())
+            self.itemconfigure(self.window,width=width-2*padx,height=height-2*pady)
+        else:
+            height=self.inner.winfo_reqheight()+2*pady
+            self.itemconfigure(self.window,width=width-2*padx)
+            if self.winfo_reqheight()!=height:self.configure(height=height)
         p=self.palette
         if self.outline:
-            draw_round_background(self,width,height,self.radius,p[self.fill_key],p[self.outline],p['bg'])
-        self.configure(bg=p['bg']);self.inner.configure(bg=p[self.fill_key])
+            draw_round_background(self,width,height,self.radius,p[self.fill_key],p[self.outline],p[self.backdrop])
+        self.configure(bg=p[self.backdrop]);self.inner.configure(bg=p[self.fill_key])
 
     def destroy(self):
         super().destroy()
         self.round_image=None
+
+
+class SentAttachment(Card):
+    def __init__(self,parent,path,open_image,palette,backdrop):
+        super().__init__(parent,padding=(8,6),radius=12,backdrop=backdrop)
+        self.preview=AttachmentPreview(self.inner,path,open_image,palette,backdrop='surface',details=True)
+        self.preview.pack(fill='x')
+        self.apply_palette(palette)
+
+    def apply_palette(self,palette):
+        self.palette=palette
+        self.preview.apply_palette(palette)
+        self.layout()
 
 
 class MessageText(tk.Text):
@@ -785,10 +839,10 @@ class Transcript(tk.Frame):
 
     def message_card(self,parent,role,*,nested=False):
         if nested:
-            card=(Card(parent,outline='reply_border',radius=26) if role=='user' else
+            card=(Card(parent,outline='reply_border',radius=PANEL_RADIUS) if role=='user' else
                   Card(parent,padding=(0,0),outline=None))
         else:
-            card=Card(parent,radius=26)
+            card=Card(parent,radius=PANEL_RADIUS)
         card.fill_key='user' if role=='user' else 'bg'
         text=MessageText(card.inner,self,link_paths=True)
         text.pack(fill='x')
@@ -846,8 +900,10 @@ class Transcript(tk.Frame):
         self.bind_wheel(link)
         panel=card.attachment_previews=ttk.Frame(card.inner,style='Attachment.TFrame')
         for path in attachments:
-            AttachmentPreview(panel,path,lambda selected=path:self.open_attachment(selected),
-                              self.palette,backdrop=card.fill_key,details=True).pack(fill='x',pady=(0,4))
+            tile=SentAttachment(panel,path,lambda selected=path:self.open_attachment(selected),
+                                self.palette,card.fill_key)
+            tile.pack(fill='x',pady=(0,4))
+            self.bind_wheel(tile)
         panel.pack(fill='x',pady=(4,0))
         self.bind_wheel(panel)
 
@@ -1492,6 +1548,7 @@ def apply_theme(root,name):
     style.configure('.',background=p['bg'],foreground=p['fg'],font=('Segoe UI',10))
     style.configure('ChatSurface.TFrame',background=p['surface'])
     style.configure('ChatSurface.TLabel',background=p['surface'],foreground=p['fg'])
+    style.configure('SurfaceMeta.TLabel',background=p['surface'],foreground=p['muted'],font=('Segoe UI',9))
     style.configure('ComposerHint.TLabel',background=p['input'],foreground=p['muted'],font=('Segoe UI',11))
     style.configure('Tooltip.TLabel',background=p['bg'],foreground=p['fg'],font=('Segoe UI',9),padding=(6,3))
     for widget,backdrop in (('Copy.TButton','surface'),('Plain.Copy.TButton','bg')):

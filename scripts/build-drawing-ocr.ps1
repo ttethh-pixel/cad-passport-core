@@ -3,7 +3,7 @@ $ErrorActionPreference = 'Stop'
 $framework = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319'
 $metadata = Join-Path $env:WINDIR 'System32\WinMetadata'
 $references = @('System.Drawing.dll','System.Web.Extensions.dll',(Join-Path $framework 'System.Runtime.dll'),(Join-Path $framework 'System.Runtime.InteropServices.WindowsRuntime.dll'),(Join-Path $framework 'System.Runtime.WindowsRuntime.dll'))
-$references += @('Windows.Foundation.winmd','Windows.Globalization.winmd','Windows.Graphics.winmd',
+$references += @('Windows.Data.winmd','Windows.Foundation.winmd','Windows.Globalization.winmd','Windows.Graphics.winmd',
     'Windows.Media.winmd','Windows.Storage.winmd') | ForEach-Object { Join-Path $metadata $_ }
 $compilerArgs = @('/nologo','/target:exe','/platform:x64','/optimize+',"/out:$OutputExe")
 $compilerArgs += $references | ForEach-Object { "/reference:$_" }

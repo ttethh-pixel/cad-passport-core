@@ -10,6 +10,8 @@ using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
 using System.Web.Script.Serialization;
+using Windows.Data.Pdf;
+using IAsyncAction = Windows.Foundation.IAsyncAction;
 using Windows.Globalization;
 using Windows.Graphics.Imaging;
 using Windows.Media.Ocr;
@@ -37,6 +39,11 @@ internal static class DrawingOcr
         Console.OutputEncoding = new UTF8Encoding(false);
         try
         {
+            if (args.Length == 4 && args[0] == "pdf")
+            {
+                RenderPdf(args[1], args[2], args[3]);
+                return 0;
+            }
             if (args.Length != 4) throw new Failure("invalid_input", "Expected an image path, mode, box list and engine.");
             string file = args[0], mode = args[1];
             if (!Path.IsPathRooted(file) || file.StartsWith(@"\\") || !File.Exists(file) ||
@@ -87,6 +94,61 @@ internal static class DrawingOcr
                 message = error.Message }));
             return 1;
         }
+    }
+
+    // Windows.Data.Pdf: PdfDocument.LoadFromFileAsync and PdfPage.RenderToStreamAsync.
+    private static void RenderPdf(string file, string folder, string selection)
+    {
+        if (!Path.IsPathRooted(file) || !File.Exists(file) ||
+            !String.Equals(Path.GetExtension(file), ".pdf", StringComparison.OrdinalIgnoreCase) ||
+            new FileInfo(file).Length > 20 * 1024 * 1024 ||
+            !Path.IsPathRooted(folder) || !Directory.Exists(folder))
+            throw new Failure("invalid_pdf", "Expected a readable PDF up to 20 MB and an existing output folder.");
+        uint requested;
+        if (!UInt32.TryParse(selection, NumberStyles.None, Number, out requested))
+            throw new Failure("pdf_page", "Invalid PDF page number.");
+        PdfDocument document = WinResult<PdfDocument>(PdfDocument.LoadFromFileAsync(
+            WinResult<StorageFile>(StorageFile.GetFileFromPathAsync(file))));
+        uint count = document.PageCount;
+        if (count == 0 || requested > count)
+            throw new Failure("pdf_page", count.ToString(Number));
+        if (requested == 0 && count > 10)
+            throw new Failure("pdf_many_pages", count.ToString(Number));
+        var pages = new List<uint>();
+        for (uint index = requested == 0 ? 0 : requested - 1; index < (requested == 0 ? count : requested); index++)
+        {
+            using (var page = document.GetPage(index))
+            {
+                var size = page.Size;
+                double longest = Math.Max(size.Width, size.Height);
+                if (size.Width <= 0 || size.Height <= 0 || Double.IsInfinity(longest) || Double.IsNaN(longest))
+                    throw new Failure("invalid_pdf", "PDF page size is invalid.");
+                double scale = Math.Min(200.0 / 96.0, 3000 / longest);
+                var options = new PdfPageRenderOptions {
+                    BitmapEncoderId = BitmapEncoder.PngEncoderId,
+                    DestinationWidth = (uint)Math.Max(1, Math.Round(size.Width * scale)),
+                    DestinationHeight = (uint)Math.Max(1, Math.Round(size.Height * scale)),
+                };
+                string output = Path.Combine(folder, (index + 1).ToString(Number) + ".png");
+                using (new FileStream(output, FileMode.CreateNew, FileAccess.Write)) { }
+                var target = WinResult<StorageFile>(StorageFile.GetFileFromPathAsync(output));
+                using (var stream = WinResult<IRandomAccessStream>(target.OpenAsync(FileAccessMode.ReadWrite)))
+                    WaitForWinAction(page.RenderToStreamAsync(stream, options));
+                pages.Add(index + 1);
+            }
+        }
+        Console.Write(Json.Serialize(pages));
+    }
+
+    private static void WaitForWinAction(IAsyncAction action)
+    {
+        var extensions = Type.GetType("System.WindowsRuntimeSystemExtensions, System.Runtime.WindowsRuntime, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089", true);
+        var asTask = extensions.GetMethods().Single(method => method.Name == "AsTask" &&
+            !method.IsGenericMethod && method.GetParameters().Length == 1 &&
+            method.GetParameters()[0].ParameterType == typeof(IAsyncAction));
+        var task = (Task)asTask.Invoke(null, new object[] { action });
+        if (!task.Wait(TimeLeft())) throw new Failure("pdf_timeout", "PDF rendering timed out.");
+        task.GetAwaiter().GetResult();
     }
 
     private static Rectangle ParseFragmentBox(string input, Bitmap image)

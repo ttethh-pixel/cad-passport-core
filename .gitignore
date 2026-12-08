@@ -57,3 +57,4 @@ mcp/inventory.jsonl
 test-artifacts/
 bridge/*Draft*.txt
 /mcp/TflexDrawingOcr.exe
+/mcp/TflexAssistantGuide.exe
