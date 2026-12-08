@@ -499,6 +499,25 @@ internal static class DrawingOcr
         }
     }
 
+    private static void SaveOcrTile(Bitmap image, string file, int padding)
+    {
+        if (padding == 0)
+        {
+            image.Save(file, ImageFormat.Png);
+            return;
+        }
+
+        using (var padded = new Bitmap(image.Width + 2 * padding, image.Height + 2 * padding, PixelFormat.Format24bppRgb))
+        {
+            using (var graphics = Graphics.FromImage(padded))
+            {
+                graphics.Clear(Color.White);
+                graphics.DrawImageUnscaled(image, padding, padding);
+            }
+            padded.Save(file, ImageFormat.Png);
+        }
+    }
+
     private static object Recognize(Bitmap image, bool tiled, string requested, bool focused = false, bool digits = false)
     {
         string exe = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "ocr-runtime", "tesseract.exe");
@@ -544,7 +563,9 @@ internal static class DrawingOcr
                 int w = (int)Math.Ceiling(Math.Min(grid, col + 1.24) * width / grid) - x;
                 int h = (int)Math.Ceiling(Math.Min(grid, row + 1.24) * height / grid) - y;
                 if (w <= 0 || h <= 0) return;
-                double scale = Math.Min(digits ? 5 : focused ? 4 : tiled ? 2.5 : 1, (windows == null ? 2600 : (double)OcrEngine.MaxImageDimension) / Math.Max(w, h));
+                int padding = digits ? 26 : 0;
+                double pixelLimit = windows == null ? 2600 - 2 * padding : (double)OcrEngine.MaxImageDimension;
+                double scale = Math.Min(digits ? 6 : focused ? 4 : tiled ? 2.5 : 1, pixelLimit / Math.Max(w, h));
                 int pw = Math.Max(1, (int)Math.Floor(w * scale)), ph = Math.Max(1, (int)Math.Floor(h * scale));
                 var words = new List<object>();
                 using (var baseTile = new Bitmap(pw, ph, PixelFormat.Format24bppRgb))
@@ -560,18 +581,36 @@ internal static class DrawingOcr
                         lock (image)
                             graphics.DrawImage(image, new Rectangle(0, 0, pw, ph), x, y, w, h, GraphicsUnit.Pixel, attributes);
                     }
-                    foreach (int angle in !digits && (tiled || focused) ? new[] { 0, 90, 270 } : new[] { 0 })
+                    int[] angles = tiled || focused ? new[] { 0, 90, 270 } : new[] { 0 };
+                    if (digits)
+                    {
+                        if (w > h) angles = new[] { 0 };
+                        else if (h > w) angles = new[] { 90, 270, 0 };
+                    }
+                    foreach (int angle in angles)
                     {
                         using (var rotated = new Bitmap(baseTile))
                         {
                             if (angle == 90) rotated.RotateFlip(RotateFlipType.Rotate90FlipNone);
                             if (angle == 270) rotated.RotateFlip(RotateFlipType.Rotate270FlipNone);
-                            rotated.Save(file, ImageFormat.Png);
+                            SaveOcrTile(rotated, file, padding);
                         }
                         var observed = windows == null ? TesseractWords(exe, language, file, digits || (focused && Math.Max(w,h) <= 96), digits) : WindowsWords(windows, file);
                         foreach (var word in observed)
                         {
                             double a = word.Box[0], b = word.Box[1], ww = word.Box[2], hh = word.Box[3];
+                            if (padding > 0)
+                            {
+                                a -= padding;
+                                b -= padding;
+                                double right = Math.Min(angle == 0 ? pw : ph, a + ww);
+                                double bottom = Math.Min(angle == 0 ? ph : pw, b + hh);
+                                a = Math.Max(0, a);
+                                b = Math.Max(0, b);
+                                ww = right - a;
+                                hh = bottom - b;
+                                if (ww <= 0 || hh <= 0) continue;
+                            }
                             if (angle == 90) { double v = a; a = b; b = ph - v - ww; double t = ww; ww = hh; hh = t; }
                             if (angle == 270) { double v = a; a = pw - b - hh; b = v; double t = ww; ww = hh; hh = t; }
                             words.Add(new { text = word.Text, angle,
