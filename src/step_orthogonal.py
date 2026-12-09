@@ -7,14 +7,81 @@ from dwg_axial import closed_line_loops, dwg_orthogonal_stock, _same_edges
 from step_axial import TOLERANCE
 
 
+def _bore_faces(faces, levels):
+    bores=[]
+    for face in faces:
+        center=face.get('cylinder_axis_origin_mm') or []
+        span=face.get('bore_axial_span_mm') or []
+        diameter=face.get('cylinder_diameter_mm') or 0
+        if (len(center)!=3 or len(span)!=2 or not all(math.isfinite(n) for n in [*center,*span,diameter])
+                or diameter<=TOLERANCE or face.get('bore_axial_axis')!='Z'
+                or face.get('bore_axis_void_below') is not True or face.get('bore_axis_void_above') is not True
+                or math.dist(span,levels)>TOLERANCE):
+            return None
+        center=center[:2]
+        if any(math.dist(center,bore['center'])<=(diameter+bore['diameter'])/2+TOLERANCE for bore in bores):
+            return None
+        bores.append({'center':center,'diameter':diameter})
+    return bores
+
+
+def _bore_clearance(bore, points):
+    x,y=bore['center']
+    clearance=bore['diameter']/2+TOLERANCE
+    edges=zip(points,points[1:]+points[:1])
+    crossings=0
+    for (ax,ay),(bx,by) in edges:
+        crossings += ax==bx and ax>x and (ay>y)!=(by>y)
+        dx=max(0,min(ax,bx)-x,x-max(ax,bx))
+        dy=max(0,min(ay,by)-y,y-max(ay,by))
+        if math.hypot(dx,dy)<=clearance:
+            return False
+    return bool(crossings%2)
+
+
+def _closed_rim(pieces, center, radius, level):
+    intervals=[]
+    cx,cy=center
+    for samples in pieces:
+        if any(abs(z-level)>TOLERANCE or abs(math.hypot(x-cx,y-cy)-radius)>TOLERANCE
+               for x,y,z in samples):
+            return False
+        angles=[math.atan2(y-cy,x-cx)%math.tau for x,y,_ in samples]
+        for a,b in zip(angles,angles[1:]):
+            turn=(b-a+math.pi)%math.tau-math.pi
+            if abs(turn)<1e-10:
+                continue
+            start=a if turn>0 else b
+            end=start+abs(turn)
+            intervals.append((start,min(end,math.tau)))
+            if end>math.tau:
+                intervals.append((0,end-math.tau))
+    end=0
+    for start,stop in sorted(intervals):
+        if abs(start-end)>.001:
+            return False
+        end=max(end,stop)
+    return abs(end-math.tau)<=.001
+
+
+def _check_material(points, expected, reference, invoke):
+    for index in range(0,len(points),48):
+        result=invoke('tflex_sample_material',{'target_ref':reference,'points_mm':points[index:index+48]})
+        if [item['enclosure'] for item in result['samples']]!=expected[index:index+48]:
+            return False
+    return True
+
+
 def read_orthogonal_step(faces, measured, reference, invoke):
-    if not 8<=len(faces)<=34:
+    planar=[face for face in faces if face.get('surface_type')=='PlaneSurface']
+    cylinders=[face for face in faces if face.get('surface_type')=='CylinderSurface']
+    if not 8<=len(planar)<=34 or len(cylinders)>16 or len(planar)+len(cylinders)!=len(faces):
         return None
     cap_levels=[]
-    for face in faces:
+    for face in planar:
         normal=face.get('plane_normal')
         point=face.get('plane_origin_mm')
-        if (face.get('surface_type')!='PlaneSurface' or not face.get('bounds_valid')
+        if (not face.get('bounds_valid')
                 or not normal or not point or sum(abs(value)>1-1e-8 for value in normal)!=1):
             return None
         if abs(normal[2])>1-1e-8:
@@ -25,13 +92,27 @@ def read_orthogonal_step(faces, measured, reference, invoke):
     height=z1-z0
     if height<=TOLERANCE:
         return None
+    bores=_bore_faces(cylinders,[z0,z1])
+    if bores is None:
+        return None
+    rims={(index,level):[] for index in range(len(bores)) for level in (z0,z1)}
     observations=invoke('tflex_list_edges',{'target_ref':reference,'include_curve_evidence':True})['edges']
     layers=([],[])
     vertical=[]
     for edge in observations:
         samples=edge.get('curve_samples_mm') or []
-        if edge.get('curve_type') not in ('LineCurve','BaseLineCurve') or len(samples)<2:
+        if len(samples)<2:
             return None
+        if edge.get('curve_type') not in ('LineCurve','BaseLineCurve'):
+            center=edge.get('circle_center_mm') or []
+            radius=edge.get('circle_radius_mm') or 0
+            matches=[key for key in rims if len(center)==3 and
+                     math.dist(center,[*bores[key[0]]['center'],key[1]])<=TOLERANCE
+                     and abs(radius-bores[key[0]]['diameter']/2)<=TOLERANCE]
+            if len(matches)!=1:
+                return None
+            rims[matches[0]].append(samples)
+            continue
         start,end=samples[0],samples[-1]
         delta=[abs(a-b) for a,b in zip(start,end)]
         varying=[i for i,length in enumerate(delta) if length>TOLERANCE]
@@ -41,14 +122,16 @@ def read_orthogonal_step(faces, measured, reference, invoke):
         if axis==2:
             if not all(abs(a-b)<=TOLERANCE for a,b in zip(sorted((start[2],end[2])),(z0,z1))):
                 return None
-            vertical.append(start[:2])
+            if not any(abs(math.dist(start[:2],bore['center'])-bore['diameter']/2)<=TOLERANCE
+                       for bore in bores):
+                vertical.append(start[:2])
         else:
             matches=[i for i,level in enumerate((z0,z1)) if max(abs(start[2]-level),abs(end[2]-level))<=TOLERANCE]
             if len(matches)!=1:
                 return None
             layers[matches[0]].append({'start':start[:2],'end':end[:2],
                                       'object_id':edge['ref']['edge_index']})
-    if len(layers[0])+2!=len(faces) or len(layers[0])!=len(layers[1]) or len(vertical)!=len(layers[0]):
+    if len(layers[0])+2!=len(planar) or len(layers[0])!=len(layers[1]) or len(vertical)!=len(layers[0]):
         return None
     caps=[closed_line_loops([(edge['start'],edge['end']) for edge in layer]) for layer in layers]
     if (any(len(cap)!=1 for cap in caps) or not _same_edges(caps[0][0],caps[1][0]) or
@@ -57,22 +140,59 @@ def read_orthogonal_step(faces, measured, reference, invoke):
     stock=dwg_orthogonal_stock({'solid_vectors_only':True,'outlines':layers[0]})
     if not stock:
         return None
-    volume=stock['profile_area_mm2']*height
+    origin=stock['source_origin_mm']
+    points=stock['profile_points_mm']
+    if not all(_closed_rim(pieces,bores[index]['center'],bores[index]['diameter']/2,level)
+               for (index,level),pieces in rims.items()):
+        return None
+    bores=[{**bore,'center':[value-offset for value,offset in zip(bore['center'],origin)],
+                   'span':[0,height],'open_below':True,'open_above':True} for bore in bores]
+    if not all(_bore_clearance(bore,points) for bore in bores):
+        return None
+    volume=(stock['profile_area_mm2']-sum(math.pi*(bore['diameter']/2)**2 for bore in bores))*height
     if not math.isclose(measured['volume_mm3'],volume,rel_tol=1e-6,abs_tol=.001):
         return None
-    origin=stock['source_origin_mm']
-    cells=stock['sample_cells']
-    for index in range(0,len(cells),48):
-        batch=cells[index:index+48]
-        xyz=[[xy[0]+origin[0],xy[1]+origin[1],(z0+z1)/2] for xy,_ in batch]
-        samples=invoke('tflex_sample_material',{'target_ref':reference,'points_mm':xyz})['samples']
-        if [item['enclosure'] for item in samples]!=[label for _,label in batch]:
-            return None
+    cells=[(xy,state) for xy,state in stock['sample_cells'] if all(
+           math.dist(xy,bore['center'])>bore['diameter']/2+TOLERANCE for bore in bores)]
+    check=[([*xy,height/2],state) for xy,state in cells]
+    check.extend(([*bore['center'],z],'outside') for bore in bores for z in (height/4,3*height/4))
+    xyz=[[value+offset for value,offset in zip(point,[*origin,z0])] for point,_ in check]
+    if not _check_material(xyz,[state for _,state in check],reference,invoke):
+        return None
     stock.pop('source_outline_ids')
     return {**stock,'size_mm':[*stock['profile_size_mm'],height],'volume_mm3':volume,
-            'source_origin_mm':[*origin,z0],
+            'bores':sorted(bores,key=lambda bore:bore['center']),'source_origin_mm':[*origin,z0],
             'source_cap_edge_indices':[[edge['object_id'] for edge in layer] for layer in layers],
             'source_cap_levels_mm':[z0,z1]}
+
+
+def rebuild_orthogonal_bores(stock, document, invoke, *, target, source_type):
+    pinned=document()['document_id']
+    for bore in stock['bores']:
+        current=document()
+        if (not current or current['document_id']!=pinned or target.get('document_id')!=pinned
+                or target.get('revision')!=current['revision'] or target.get('kind')!='operation'):
+            raise RuntimeError('Не подтверждена текущая заготовка перед сверлением.')
+        result=invoke('tflex_run',{'id':'hole','document_id':pinned,'expected_revision':current['revision'],
+            'operation_id':str(uuid4()),'args':{'target_ref':target,'axis':'Z','mode':'through',
+            'center_xy_mm':bore['center'],'diameter_mm':bore['diameter']}})
+        target=result.get('created_ref') or {}
+    measurement=invoke('tflex_measure',{})['measurement']
+    checks=[{'kind':'bounds','expected':{'min_mm':[0,0,0],'max_mm':stock['size_mm']}}]
+    features=[{'feature_id':'stock','checks':checks}]
+    for index,bore in enumerate(stock['bores'],1):
+        features.append({'feature_id':f'bore_{index}','checks':[{'kind':'bore_axis','expected':{
+            'axis':'Z','center_uv_mm':bore['center'],'diameter_mm':bore['diameter'],
+            'axial_span_mm':bore['span'],'void_below':True,'void_above':True}}]})
+    current=document()
+    proof=invoke('tflex_verify_model_features',{'document_id':pinned,'expected_revision':current['revision'],
+        'features':features,'required_features':[{'feature_id':row['feature_id'],
+        'source':f'Обмер исходника {source_type}'} for row in features]})
+    if (proof.get('all_checks_passed') is not True or measurement.get('valid') is not True
+            or measurement.get('body_count')!=1 or not math.isclose(
+                measurement.get('volume_mm3') or 0,stock['volume_mm3'],rel_tol=1e-6,abs_tol=.001)):
+        raise RuntimeError(f'T-FLEX не подтвердил отверстия ступенчатой детали {source_type}.')
+    return measurement
 
 
 

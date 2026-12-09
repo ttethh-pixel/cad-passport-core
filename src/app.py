@@ -45,7 +45,7 @@ from dwg_exchange import (DWG_PLAIN_IMPORT_GUIDANCE, cache_dwg, dwg_attachment, 
 from step_stock_edit import (build_stock_bores, cache_step, import_single_body, is_step, read_exchange_stock,
                              reconstruct_rectangular_stock, resize_stock, step_action, step_attachment,
                              stock_dimension_request)
-from step_orthogonal import orthogonal_dimension_request, resize_orthogonal_profile
+from step_orthogonal import orthogonal_dimension_request, rebuild_orthogonal_bores, resize_orthogonal_profile
 from step_capsule import verify_rebuilt_capsule
 from support_build import execute_support, support_passport_checks
 from support_passport import support_spec_from_drawing_passport
@@ -2342,7 +2342,8 @@ class App(tk.Tk):
                 if legacy:
                     if retained is not None and stock is None:
                         self.close_step_analysis_document(retained,verify=False)
-                elif stock is not None and can_defer:
+                elif (stock is not None and can_defer
+                        and not (stock.get('geometry_family')=='orthogonal_profile' and stock.get('bores'))):
                     retained=self.save_step_analysis(path)
                 else:
                     self.close_step_analysis(path)
@@ -2628,7 +2629,12 @@ class App(tk.Tk):
         if tapered:
             measured=rebuild_tapered_stock(stock,lambda:self.mcp.document,invoke,source_type=source_type)
         elif orthogonal:
-            measured=rebuild_orthogonal_stock(stock,lambda:self.mcp.document,invoke,source_type=source_type)
+            bores=stock.get('bores') or []
+            blank={**stock,'volume_mm3':stock['profile_area_mm2']*stock['size_mm'][2]} if bores else stock
+            measured=rebuild_orthogonal_stock(blank,lambda:self.mcp.document,invoke,source_type=source_type)
+            if bores:
+                measured=rebuild_orthogonal_bores(stock,lambda:self.mcp.document,invoke,
+                    target=measured['ref'],source_type=source_type)
         elif capsule:
             measured=rebuild_capsule_stock(stock,lambda:self.mcp.document,invoke,source_type=source_type,
                                            verify_profile=verify_rebuilt_capsule if source_type=='STEP' else None)
@@ -2651,6 +2657,8 @@ class App(tk.Tk):
             detail='Конические и цилиндрические участки проверены. Радиусы и отметки профиля заданы именованными переменными.'
         if orthogonal:
             detail='Ступени и выемки проверены. Координаты контура заданы именованными переменными.'
+            if holes:
+                detail+=f' Сквозных отверстий восстановлено — {len(holes)}.'
         if capsule:
             detail='Прямые и дуги сохранены в родном профиле. Именованные параметры задают радиус и расстояние между торцами.'
             if holes:
