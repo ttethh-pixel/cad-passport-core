@@ -28,7 +28,8 @@ from drawing_layout_review import (MODEL_SHEET_TOOLS, add_outline_corner_angle, 
                                    requested_axial_bushing, requested_drawing_repair, unavailable)
 from drawing_view_edit import (TOOLS as DRAWING_EDIT_TOOLS, adjust_selected_dimension, selected_dimension_offset,
                                move_selected_view, selected_view_delta)
-from backend import ApiAgent, DATA, ROOT, PassportDraftBlocked, PassportProviderStalled, check_api_connection, secret, text_tool_name
+from backend import (ApiAgent, DATA, ROOT, PassportDraftBlocked, PassportProviderStalled,
+                     ProviderRequestCancelled, check_api_connection, secret, text_tool_name)
 from bound_mcp import (BoundMcp, TargetProcess, PassportRevisionChanged, checked, payload, AUTO_SEQUENCE, CODEMODE_DRAWING,
                        linked_open_drawing_sheets,
                        MCP_FALLBACK_GUIDANCE, codemode_reported_no_recipe, passport_build_continuation)
@@ -1417,7 +1418,7 @@ class App(tk.Tk):
         if (not images and previous and previous.can_resume_build()
                 and re.fullmatch(r'\s*(?:пожалуйста[, ]+)?продолж(?:и|ите)\s*'
                                  r'(?:построение(?:\s+модели)?|моделирование|работу(?:\s+над\s+моделью)?)?'
-                                 r'[.!]?\s*',text,re.I)):
+                                 r'[.!]?\s*|\s*досвер(?:ь|ить)(?:\s+по\s+черт[её]жу)?[.!]?\s*',text,re.I)):
             if self.continue_construction(previous):
                 self.entry.delete('1.0','end')
             return
@@ -2048,8 +2049,11 @@ class App(tk.Tk):
                                     prepare_first=staged_passport,use_ready_passport=ready_passport,
                                     plate_question=plate_question,
                                     reused_revision=reused_passport and reused_passport['revision'])
-                if passport_ids and self.task_document_id and not self.cancelled.is_set():
+                if (passport_ids and self.task_document_id and not self.cancelled.is_set()
+                        and not metrics.get('prototype_pending_review')):
                     self.require_feature_reports(passport_ids)
+                    if (task.construction_checkpoint or {}).get('prototype_pending_review'):
+                        task.construction_checkpoint=None
                     if source_digest and len(passport_ids)==1 and not reused_passport:
                         identifier=passport_ids[0]
                         try:
@@ -2085,7 +2089,7 @@ class App(tk.Tk):
                     publish('stage_completed',success=True,**step)
                     publish('message_completed',item_id='replayed-model',
                             text='Модель повтора сохранена.\n'+str(replay_scope.output))
-                elif not replay_scope:
+                elif not replay_scope and not metrics.get('prototype_pending_review'):
                     save_candidate=self.collect_save_candidate(drawing=task.requests_drawing() or selected_drawing)
         except Exception as exc:
             if not self.cancelled.is_set():
@@ -2095,7 +2099,14 @@ class App(tk.Tk):
             passport_plan=metrics.get('passport_stepwise_plan')
             if passport_plan:
                 last_native_step=passport_plan.get('attempted')
-            if (not task.replay and self.mcp and self.task_document_id and self.mcp.construction_passports
+            if metrics.get('prototype_pending_review'):
+                task.construction_checkpoint={
+                    'instance_id':self.mcp.application_id,'document_id':self.task_document_id,
+                    'passports':dict(self.mcp.construction_passports),
+                    'reviewed_axial_base':dict(metrics['reviewed_axial_base']),
+                    'prototype_pending_review':True,
+                }
+            elif (not task.replay and self.mcp and self.task_document_id and self.mcp.construction_passports
                     and (passport_plan or metrics.get('execution_route')=='passport_stepwise' and last_native_step)
                     and (not last_native_step or last_native_step.get('document_id')==self.task_document_id)):
                 task.construction_checkpoint={
@@ -2146,6 +2157,29 @@ class App(tk.Tk):
         self.mcp.bind_document(document_id)
         if checkpoint.get('passport_plan'):
             return self.restore_passport_stepwise_plan(previous,publish,metrics)
+        if checkpoint.get('prototype_pending_review'):
+            base=checkpoint['reviewed_axial_base']
+            document=checked(self.mcp.call('tools/call',{'name':'tflex_get_context','arguments':{}})).get('document')
+            if (not document or document!=self.mcp.document
+                    or document.get('document_id')!=document_id
+                    or document.get('revision')!=base['document_revision']):
+                raise RuntimeError('Прототип изменился. Откройте его и укажите, какие элементы надо досверить.')
+            drawing_id=base['drawing_id']
+            record=self.read_drawing_passport(self.mcp,drawing_id)
+            passports={drawing_id:record['revision']}
+            self.mcp.check_current_passport_revisions(passports,action='Досверка остановлена')
+            self.task_document_id=document_id
+            self.mcp.construction_document_id=document_id
+            self.mcp.construction_passports=passports
+            if metrics is not None:
+                metrics['reviewed_axial_base']=dict(base)
+                metrics['execution_route']='passport_stepwise'
+            publish('construction_context_restored',source_task=previous.id,document_id=document_id,
+                    status='prototype_verified')
+            return (f'Досверь прототип по паспорту {drawing_id} редакции {record["revision"]}. '
+                    'Прочитай непроверенные виды через фрагменты паспорта. '
+                    'Проверь установочные, сквозные и поперечные отверстия, фаски и прочие признаки листа. '
+                    'После сверки добавь только недостающие элементы в ту же деталь.')
         command=checkpoint['operation']
         operation_id=command['operation_id']
         proof=checked(self.mcp.call('tools/call',{'name':'tflex_operation_reconcile','arguments':{
@@ -3127,7 +3161,60 @@ class App(tk.Tk):
                     'Эти сведения я добавлю к тому же паспорту.')
         return None
 
-    def start_reviewed_axial_base(self,record,publish,metrics):
+    def try_axial_prototype(self, task, source, drawing_id, publish, metrics):
+        started=time.monotonic()
+        record=self.read_drawing_passport(self.mcp,drawing_id)
+        views=passport_first_look(source,record,self.task_journals[task.id].path/'drawing-views',prototype=True)
+        if not views:
+            return False
+        publish('passport_axial_base',text='Читаю основные размеры для прототипа.')
+        if not self.agent:
+            self.agent=ApiAgent(dict(self.settings),self.approve,self.log,mcp=self.mcp,emit=self.emit)
+        try:
+            draft=self.agent.read_axial_prototype(views,self.cancelled)
+        except ProviderRequestCancelled:
+            if self.cancelled.is_set():
+                return False
+            metrics['prototype_read_s']=time.monotonic()-started
+            publish('prototype_read_unavailable',reason='provider_deadline',
+                    text='Быстрый профиль ещё не получен. Продолжаю составлять паспорт.')
+            return False
+        except (RuntimeError, ValueError, OSError) as error:
+            metrics['prototype_read_s']=time.monotonic()-started
+            publish('prototype_read_unavailable',error=type(error).__name__)
+            return False
+        metrics['prototype_read_s']=time.monotonic()-started
+        if not draft or self.cancelled.is_set():
+            return False
+        box,stations=draft
+        def save(args):
+            return self.mcp.call('tools/call',{'name':'tflex_save_drawing_passport',
+                                               'arguments':{'drawing_id':drawing_id,**args}})
+
+        first=save({'expected_revision':record['revision'],'axial_checkpoint':{'box':box,'stations_mm':stations}})
+        draft_record=payload(first)
+        if (first.get('isError') or draft_record.get('drawing_id')!=drawing_id
+                or draft_record.get('revision')!=record['revision']+1 or self.cancelled.is_set()):
+            return False
+        proof=checked(save({'expected_revision':draft_record['revision'],'axial_review':{'rows':[
+            {'station_mm':row,'status':'confirmed','box':box} for row in stations]}}))
+        if (proof.get('drawing_id')!=drawing_id or proof.get('revision')!=draft_record['revision']+1
+                or proof.get('profile_reviewed') is not True):
+            raise RuntimeError('Мост не подтвердил запись профиля прототипа.')
+        record=self.read_drawing_passport(self.mcp,drawing_id)
+        if record['revision']!=proof['revision'] or not record.get('axial_checkpoint_review'):
+            raise RuntimeError('Паспорт прототипа изменился перед построением.')
+        metrics['prototype_before_cad_s']=metrics.get('drawing_input_s',0)+time.monotonic()-started
+        publish('construction_preparing')
+        self.start_reviewed_axial_base(record,publish,metrics,prototype=True)
+        metrics['prototype_pending_review']=True
+        summary=('Осевой прототип построен и оставлен открытым. T-FLEX проверил геометрию основы. '
+                 'Остальные элементы и соответствие чертежу можно проверить через «Досверить по чертежу».')
+        publish('model_review',outcome='draft',text=summary)
+        publish('message_completed',item_id='axial-prototype',text=summary)
+        return True
+
+    def start_reviewed_axial_base(self,record,publish,metrics,*,prototype=False):
         marker=record['axial_checkpoint_review']
         drawing_id=record['drawing_id']
         revision=record['revision']
@@ -3148,7 +3235,8 @@ class App(tk.Tk):
             base.update(verified=True,stations_mm=plan.get('stations_mm'),document_revision=self.mcp.document['revision'])
             metrics['passport_axial_base_s']=time.monotonic()-started
             publish('passport_axial_base',document_id=doc_id,drawing_id=drawing_id,revision=revision,
-                    text='Осевой профиль построен и проверен. Продолжаю разбор остальных элементов.')
+                    text=('Профиль прототипа построен и обмерен.' if prototype else
+                          'Осевой профиль построен и проверен. Продолжаю разбор остальных элементов.'))
         finally:
             self.mcp.passport_only=True
 
@@ -3440,6 +3528,13 @@ class App(tk.Tk):
                 if summary:
                     publish('message_completed',item_id='selected-edge-finish',text=summary)
                     return
+        if (mode=='API' and not self.settings['drawing_text_only'] and not task.replay and not task.resume_from
+                and not task.requests_drawing() and 'save' not in task.plan and not self.task_document_id
+                and prepare_first and passport_id and not passport_report and not use_ready_passport
+                and not self.cancelled.is_set() and len(attachments)==1 and plate_question is None
+                and plain_drawing_model_request(task.prompt)):
+            if self.try_axial_prototype(task,attachments[0],passport_id,publish,metrics) or self.cancelled.is_set():
+                return
         if mode=='Codex' and not self.cancelled.is_set():self.ensure_codex()
         first_look=()
         axial_review=None

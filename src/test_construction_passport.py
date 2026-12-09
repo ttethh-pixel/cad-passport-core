@@ -426,6 +426,85 @@ class ConstructionPassportTests(unittest.TestCase):
         self.app.begin_passport_build.assert_called_once()
         self.assertFalse(self.app.mcp.passport_first_look)
 
+    def test_api_prototype_saves_only_axial_profile_and_leaves_remaining_work(self):
+        source=Path('sheet.png')
+        drawing='passport'
+        base={'drawing_id':drawing,'revision':1}
+        verified={'drawing_id':drawing,'revision':3,'axial_checkpoint_review':{'featureId':'axial_body'}}
+        self.app.read_drawing_passport.side_effect=[base,verified]
+        self.app.task_journals['task'].path=Path('task')
+        positions=[[0,82,54],[3,82,54],[3,60,54],[38,60,54]]
+        box=[484,202,156,326]
+        self.app.agent.read_axial_prototype.return_value=(box,positions)
+        self.app.mcp.call.side_effect=[{'structuredContent':{'status':'succeeded','drawing_id':drawing,'revision':2}},
+            {'structuredContent':{'status':'succeeded','drawing_id':drawing,'revision':3,'profile_reviewed':True}}]
+        self.app.start_reviewed_axial_base=Mock()
+        publish=Mock()
+        metrics={}
+        with patch('app.passport_first_look',return_value=((source,box),)):
+            self.assertTrue(App.try_axial_prototype(self.app,self.task,source,drawing,publish,metrics))
+        self.assertTrue(metrics['prototype_pending_review'])
+        self.app.start_reviewed_axial_base.assert_called_once_with(verified,publish,metrics,prototype=True)
+        requests=[call.args[1]['arguments'] for call in self.app.mcp.call.call_args_list]
+        self.assertEqual(requests[0]['axial_checkpoint']['stations_mm'],positions)
+        self.assertEqual(requests[1]['expected_revision'],2)
+        self.assertEqual(len(requests[1]['axial_review']['rows']),4)
+
+    def test_prototype_provider_deadline_returns_to_passport_preparation(self):
+        from backend import ProviderRequestCancelled
+
+        source=Path('sheet.png')
+        self.app.read_drawing_passport.return_value={'drawing_id':'passport','revision':1}
+        self.app.task_journals['task'].path=Path('task')
+        self.app.agent.read_axial_prototype.side_effect=ProviderRequestCancelled
+        publish=Mock()
+        with patch('app.passport_first_look',return_value=((source,[0,0,20,20]),)):
+            self.assertFalse(App.try_axial_prototype(self.app,self.task,source,'passport',publish,{}))
+        self.assertFalse(self.app.cancelled.is_set())
+        self.app.mcp.call.assert_not_called()
+        self.assertEqual(publish.call_args.kwargs['reason'],'provider_deadline')
+
+    def test_prototype_can_reopen_its_card_for_source_review(self):
+        task=self.task
+        task.construction_checkpoint={'instance_id':'cad','document_id':'part','passports':{'drawing':3},
+                                      'prototype_pending_review':True}
+        task.state='Черновик'
+        task.model_review='Основа готова'
+        task.finished=10
+        self.assertTrue(task.can_resume_build())
+        self.assertTrue(task.resume_build(12))
+        self.assertEqual(task.resume_from,task.id)
+        self.assertEqual(task.model_review,'')
+        self.assertIn('Досверить по чертежу',task.messages.values())
+
+    def test_prototype_review_binds_same_document_and_rejects_changed_cad_revision(self):
+        document={'document_id':'part','revision':23}
+        checkpoint={'instance_id':'cad','document_id':'part','passports':{'drawing':3},
+                    'prototype_pending_review':True,'reviewed_axial_base':{
+                        'document_id':'part','document_revision':23,'drawing_id':'drawing'}}
+        self.task.construction_checkpoint=checkpoint
+        self.app.mcp.application_id='cad'
+        self.app.mcp.list_documents=Mock(return_value=[document])
+        self.app.mcp.bind_document=Mock()
+        self.app.mcp.document=document
+        self.app.read_drawing_passport.return_value={'revision':3}
+        publish=Mock()
+        for revision in (24,23):
+            with self.subTest(revision=revision):
+                self.app.mcp.call.return_value={'structuredContent':{'status':'succeeded',
+                    'document':{**document,'revision':revision}}}
+                metrics={}
+                if revision!=23:
+                    with self.assertRaisesRegex(RuntimeError,'Прототип изменился'):
+                        App.restore_construction_context(self.app,self.task,publish,metrics)
+                    self.assertEqual(metrics,{})
+                else:
+                    result=App.restore_construction_context(self.app,self.task,publish,metrics)
+                    self.assertIn('Досверь прототип',result)
+                    self.assertEqual(self.app.task_document_id,'part')
+                    self.assertEqual(metrics['reviewed_axial_base'],checkpoint['reviewed_axial_base'])
+                    self.app.mcp.bind_document.assert_called_with('part')
+
     def test_final_passport_keeps_already_built_axial_document(self):
         self.app.mcp.document={'document_id':'part','revision':27}
         base={'document_id':'part','drawing_id':'passport','passport_revision':3,'verified':True}

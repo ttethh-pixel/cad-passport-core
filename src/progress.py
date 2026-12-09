@@ -451,6 +451,8 @@ class Task:
         elif kind in ('passport_build_continuation','passport_axial_base','passport_first_look_completed',
                       'passport_axial_review_completed'):
             self.current=e['text']
+        elif kind=='prototype_read_unavailable' and e.get('text'):
+            self.current=e['text']
         elif kind=='stage_started':
             self.metrics['tool_calls']+=1
             if self.metrics['first_mcp_s'] is None:self.metrics['first_mcp_s']=self.elapsed(now)
@@ -643,16 +645,20 @@ class Task:
 
     def can_resume_build(self):
         checkpoint=self.construction_checkpoint
-        return bool(not self.replay and self.finished is not None and (self.failure or self.state=='Остановлено') and
-                    checkpoint and checkpoint.get('instance_id') and checkpoint.get('document_id') and
-                    checkpoint.get('passports') and (checkpoint.get('passport_plan') or checkpoint.get('operation')))
+        prototype=bool(checkpoint and checkpoint.get('prototype_pending_review'))
+        return bool(not self.replay and self.finished is not None and
+                    (prototype or self.failure or self.state=='Остановлено') and checkpoint
+                    and checkpoint.get('instance_id') and checkpoint.get('document_id') and checkpoint.get('passports')
+                    and (prototype or checkpoint.get('passport_plan') or checkpoint.get('operation')))
 
     def resume_build(self,now):
         if not self.can_resume_build():return False
         self.metrics['suspended_s']=self.metrics.get('suspended_s',0)+max(0,now-self.finished)
         self.metrics['turn_count']+=1
         key='user-'+str(self.metrics['turn_count'])
-        self.messages[key]='Продолжить в документе'
+        self.messages[key]=('Досверить по чертежу' if self.construction_checkpoint.get('prototype_pending_review')
+                            else 'Продолжить в документе')
+        self.model_review=''
         self.phases[key]='user'
         self.finished=None
         self.resume_from=self.id

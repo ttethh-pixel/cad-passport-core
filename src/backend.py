@@ -819,6 +819,12 @@ class ApiAgent:
                 body['chat_template_kwargs'] = {'enable_thinking':False}
             if exact_tool or passport_draft or view_layout or passport_inventory:
                 body['tool_choice'] = {'type':'function','function':{'name':names[0]}}
+        prototype = len(tools)==1 and tools[0]['function']['name']=='read_axial_prototype'
+        if prototype:
+            body.update(temperature=0,max_tokens=768,tool_choice={
+                'type':'function','function':{'name':'read_axial_prototype'}})
+            if is_flash_next(self.settings['model']):
+                body['chat_template_kwargs']={'enable_thinking':False}
         if response_schema is not None:
             body.update(stream=False, temperature=0, response_format={
                 'type': 'json_schema', 'json_schema': response_schema})
@@ -831,7 +837,7 @@ class ApiAgent:
         if key:
             headers['Authorization'] = 'Bearer '+key
         request = urllib.request.Request(completion_endpoint(self.settings),json.dumps(body).encode(),headers)
-        for retry in range(3):
+        for retry in range(1 if prototype else 3):
             self.message_index += 1
             item_id = 'api-'+str(self.message_index)
             self.emit(event('provider_request',item_id=item_id,model=self.settings['model'],
@@ -847,7 +853,7 @@ class ApiAgent:
                     self.emit(event('usage',item_id=item_id,usage=error.usage,provider='API'))
                 self.emit(event('provider_output_limit',item_id=item_id,max_tokens=body.get('max_tokens')))
                 self.emit(event('message_superseded',item_id=item_id))
-                if not self.small_local_context or passport_draft or passport_inventory or source_numbers or answer_retried or retry>=2 or cancelled.is_set():
+                if prototype or not self.small_local_context or passport_draft or passport_inventory or source_numbers or answer_retried or retry>=2 or cancelled.is_set():
                     raise
                 answer_retried = True
                 body['max_tokens'] = min(6144 if body.get('tool_choice') or passport_write else 3072,
@@ -858,7 +864,7 @@ class ApiAgent:
                 self.emit(event('message_superseded',item_id=item_id))
                 if cancelled.is_set():
                     raise ProviderRequestCancelled() from None
-                if self.compact_context_history or retry>=2:
+                if prototype or self.compact_context_history or retry>=2:
                     raise
                 shortened = compact_snapshot_history(history)
                 if shortened == history:
@@ -877,7 +883,7 @@ class ApiAgent:
                 delay=provider_retry_delay(error,retry)
                 if isinstance(error,urllib.error.HTTPError):
                     error.close()
-                if delay is None:
+                if prototype or delay is None:
                     raise
                 self.emit(event('provider_retry',item_id=item_id,delay_s=delay,
                                 http_status=error.code if isinstance(error,urllib.error.HTTPError) else None))
@@ -916,6 +922,51 @@ class ApiAgent:
                       ' Передай результат одним вызовом из tools. Не выводи JSON в тексте.'}
             item_id,message = self.request_completion([system,*messages[1:]], tools, cancelled)
         return item_id,message,function_name
+
+    def read_axial_prototype(self, views, cancelled):
+        from progress import event
+
+        name='read_axial_prototype'
+        deadline=time.monotonic()+55
+
+        class Budget:
+            def is_set(self):
+                return cancelled.is_set() or time.monotonic()>=deadline
+
+            def wait(self, timeout):
+                return cancelled.wait(max(0,min(timeout,deadline-time.monotonic()))) or self.is_set()
+
+        schema={'type':'object','additionalProperties':False,'required':['view','stations'],
+                'properties':{'view':{'type':'integer','minimum':0,'maximum':len(views)},
+                    'stations':{'type':'array','maxItems':12,'items':{
+                        'type':'array','minItems':3,'maxItems':3,'items':{'type':'number'}}}}}
+        tool={'type':'function','function':{'name':name,'parameters':schema,
+              'description':'Вернуть читаемый осевой профиль заготовки для прототипа.'}}
+        instruction=('Выбери один осевой разрез детали вращения с читаемыми размерами. '
+                     'Верни только станции [Z, наружный диаметр, внутренний диаметр] в мм. '
+                     'Ось модели Z, начало на торце. У резкой ступени повтори Z с двумя диаметрами. '
+                     'Для сплошной станции внутренний диаметр 0. Хорды и ширину пояска не считай диаметрами. '
+                     'Боковые отверстия, фаски, небольшие канавки и фигурные ушки оставь на досверку. '
+                     'Если осевая основа или её размеры не читаются, верни view=0 и stations=[]. '
+                     'Не угадывай номиналы и не выбирай неосесимметричную деталь.')
+        content=[]
+        for index,(image,_) in enumerate(views,1):
+            content.extend([{'type':'text','text':f'Фрагмент {index}'},
+                {'type':'image_url','image_url':{'url':'data:image/png;base64,'+
+                    base64.b64encode(image.read_bytes()).decode()}}])
+        item_id,message=self.request_completion([{'role':'system','content':instruction},
+            {'role':'user','content':content}],[tool],Budget(),exact_tool=True)
+        self.emit(event('message_superseded',item_id=item_id))
+        result=schema_arguments(message,name)
+        if not isinstance(result,dict) or set(result)!={'view','stations'}:
+            return None
+        view,stations=result['view'],result['stations']
+        if (type(view) is not int or not 1<=view<=len(views) or not isinstance(stations,list)
+                or not 2<=len(stations)<=12 or any(not isinstance(row,list) or len(row)!=3
+                or any(type(value) not in (int,float) or not math.isfinite(value) for value in row)
+                for row in stations)):
+            return None
+        return views[view-1][1],stations
 
     def passport_draft_tool(self):
         local=urlsplit(self.settings['url']).hostname in ('localhost','127.0.0.1','::1')

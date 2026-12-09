@@ -961,7 +961,9 @@ class Transcript(tk.Frame):
             if task.replay:
                 caption='Открыть отчёт повтора' if task.replay_report else 'Выбрать пакет заново'
             else:
-                caption=('Продолжить в документе' if task.can_resume_build() else
+                caption=('Досверить по чертежу' if task.can_resume_build()
+                         and task.construction_checkpoint.get('prototype_pending_review') else
+                         'Продолжить в документе' if task.can_resume_build() else
                          'Проверить документ' if task.cad_write_started else 'Восстановить запрос')
             retry.configure(text=caption,
                             state='disabled' if busy else 'normal')

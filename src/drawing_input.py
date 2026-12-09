@@ -74,12 +74,13 @@ def prepare_axial_review(mcp, record, folder):
     return image,box,stations,record['revision']
 
 
-def passport_first_look(source, record, folder):
+def passport_first_look(source, record, folder, *, prototype=False):
     layout=record.get('source') or {}
     width,height=layout.get('width'),layout.get('height')
     boxes=layout.get('layout_candidates') or []
     if (record.get('revision')!=1 or not isinstance(width,int) or not isinstance(height,int)
-            or len(boxes)<4 or len((record.get('ocr') or {}).get('candidates') or [])<30):
+            or len(boxes)<(2 if prototype else 4)
+            or len((record.get('ocr') or {}).get('candidates') or [])<(8 if prototype else 30)):
         return ()
     valid=[box for box in boxes if isinstance(box,list) and len(box)==4
            and all(type(value) is int for value in box)
