@@ -3303,7 +3303,10 @@ class App(tk.Tk):
                 recovery_prompt+=ASSUMPTION_GUIDANCE
             try:
                 return self.agent.recover_passport_draft(source_passports[0],recovery_prompt,self.cancelled,
-                                                         user_clarified=bool(passport_dialogue))
+                                                         user_clarified=bool(passport_dialogue),
+                                                         clarification='\n'.join(
+                                                             row['answer'] for row in passport_dialogue
+                                                             if isinstance(row.get('answer'),str)))
             except PassportDraftBlocked as error:
                 recovery_problem=str(error)
                 recovery_question=error.question

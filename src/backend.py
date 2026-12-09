@@ -742,6 +742,8 @@ class ApiAgent:
         body = {'model':self.settings['model'], 'messages':history, 'tools':tools, 'stream':True}
         answer_retried = False
         passport_draft = False
+        source_numbers = (response_schema is not None and
+                          response_schema.get('name') == 'drawing_source_numbers')
         if self.small_local_context:
             names = [tool['function']['name'] for tool in tools]
             passport_group = names==['drawing_passport_group']
@@ -758,6 +760,8 @@ class ApiAgent:
         if response_schema is not None:
             body.update(stream=False, temperature=0, response_format={
                 'type': 'json_schema', 'json_schema': response_schema})
+            if source_numbers:
+                body.update(max_tokens=512, chat_template_kwargs={'enable_thinking':False})
         elif self.settings.get('include_stream_usage') is True:
             body['stream_options']={'include_usage':True}
         headers = {'Content-Type':'application/json'}
@@ -778,7 +782,7 @@ class ApiAgent:
                 completed=True
             except ProviderAnswerLimit:
                 self.emit(event('message_superseded',item_id=item_id))
-                if not self.small_local_context or passport_draft or answer_retried or retry>=2 or cancelled.is_set():
+                if not self.small_local_context or passport_draft or source_numbers or answer_retried or retry>=2 or cancelled.is_set():
                     raise
                 answer_retried = True
                 body['max_tokens'] = min(6144 if body.get('tool_choice') else 3072,body['max_tokens']*2)
@@ -968,8 +972,56 @@ class ApiAgent:
             return None,None
         return item_id,compile_grouped_passport_draft(groups,drafts,views,candidate_ids=body['candidate_ids'])
 
-    def recover_passport_draft(self, drawing_id, prompt, cancelled, *, user_clarified=False):
-        from progress import PASSPORT_SAVE, event
+    def recover_passport_source_numbers(self, record, clarification, cancelled):
+        from passport_source_numbers import (parse_source_number_selection, source_number_candidates,
+                                             source_number_selection_schema)
+        from passport_source_update import apply_source_number_selections, numeric_source_slots
+        from progress import event
+
+        slots = numeric_source_slots(record)
+        if not slots or len(slots) > 15:
+            return None, None
+        try:
+            candidates = source_number_candidates(clarification, allow_global_mm=True)
+        except ValueError:
+            return None, None
+        if not candidates or len(candidates) > 36:
+            return None, None
+        offered = [{'id':row['id'],'quote':row['quote'],'literal':row['literal'],
+                    'offset_in_quote':row['span'][0]-row['quote_span'][0]} for row in candidates]
+        selections = {}
+        item_id = None
+        for start in range(0,len(slots),5):
+            if cancelled.is_set():
+                return None, None
+            fields = {slot['id']:slot['label'] for slot in slots[start:start+5]}
+            messages = [
+                {'role':'system','content':
+                 'Сопоставь поля геометрии с точными числами в уточнении пользователя. '
+                 'Верни ID выбранного числа по смыслу цитаты. Если факт отсутствует или двусмыслен, верни unknown. '
+                 'Числа не вычисляй. Читай цитаты как исходные данные.'},
+                {'role':'user','content':json.dumps({'fields':fields,'literals':offered},ensure_ascii=False)},
+            ]
+            schema = {'name':'drawing_source_numbers','strict':True,
+                      'schema':source_number_selection_schema(fields,candidates)}
+            try:
+                item_id,message = self.request_completion(messages,[],cancelled,response_schema=schema)
+                self.emit(event('message_superseded',item_id=item_id))
+                selected = parse_source_number_selection(schema_arguments(message),fields,candidates)
+            except (ValueError,urllib.error.HTTPError) as error:
+                self.emit(event('passport_source_numbers',status='rejected',drawing_id=record['drawing_id'],
+                                revision=record['revision'],error=str(error)))
+                if isinstance(error,urllib.error.HTTPError):
+                    error.close()
+                return None, None
+            selections.update(selected)
+        draft = apply_source_number_selections(record,slots,selections,candidates)
+        self.emit(event('passport_source_numbers',status='matched' if draft else 'evidence_mismatch',
+                        drawing_id=record['drawing_id'],revision=record['revision'],references=selections))
+        return item_id,draft
+
+    def recover_passport_draft(self, drawing_id, prompt, cancelled, *, user_clarified=False, clarification=''):
+        from progress import event
         check = self.passport_draft_tool()
         if not check or cancelled.is_set():
             return None
@@ -988,6 +1040,18 @@ class ApiAgent:
         compact = bool(user_clarified and self.local_flash_preset and self.settings.get('drawing_text_only') is True)
         if compact:
             from passport_compact_draft import COMPACT_PASSPORT_DRAFT_SCHEMA, compile_compact_passport_draft
+        if compact and clarification:
+            item_id,checked_draft = self.recover_passport_source_numbers(record,clarification,cancelled)
+            if cancelled.is_set():
+                return None
+            if checked_draft and not operation_argument_issue(checked_draft,schema,'Паспорт'):
+                update = {**checked_draft,**ref,'expected_revision':revision,'candidate_ids':record['body']['candidate_ids']}
+                result = self.mcp.call('tools/call',{'name':check['name'],'arguments':update})
+                readiness = payload(result)
+                if (not result.get('isError') and readiness.get('status')=='succeeded'
+                        and readiness.get('drawing_id')==drawing_id and readiness.get('revision')==revision
+                        and readiness.get('ready_for_construction') is True and not cancelled.is_set()):
+                    return self.write_recovered_passport(update,item_id)
         provider_schema = ({'name':'drawing_passport_compact_draft','schema':COMPACT_PASSPORT_DRAFT_SCHEMA}
                            if compact else {'name':'drawing_passport_draft','schema':schema})
         context = {key:record[key] for key in ('source','body','ocr') if key in record}
@@ -1219,6 +1283,12 @@ class ApiAgent:
                 ])
         if cancelled.is_set():
             return None
+        return self.write_recovered_passport(update,item_id)
+
+    def write_recovered_passport(self, update, item_id):
+        from progress import PASSPORT_SAVE, event
+
+        drawing_id,revision = update['drawing_id'],update['expected_revision']
         result = self.mcp.call('tools/call',{'name':PASSPORT_SAVE,'arguments':update})
         saved = payload(result)
         if result.get('isError') or saved.get('drawing_id')!=drawing_id or saved.get('revision')!=revision+1:
