@@ -69,6 +69,34 @@ class ApiProfileTests(unittest.TestCase):
         self.assertEqual(body['tool_choice']['function']['name'],'inventory_drawing_features')
         self.assertEqual(body['chat_template_kwargs'],{'enable_thinking':False})
 
+    def test_inventory_sends_prior_roles_without_old_parameters_and_keeps_all_drawing_evidence(self):
+        settings={'url':'http://127.0.0.1:8080/v1','model':'qwen3.8-flash-next-iq2_xs'}
+        agent=ApiAgent(settings,Mock(),Mock(),mcp=Mock(mode_instructions='',application_id='fixture'))
+        full={'id':'bore','label':'Левая расточка','required':['diameter','depth'],'view_ids':['section'],
+              'parameters':{'diameter':{'candidate_ids':['d15'],'value':42},'depth':{'value':12}}}
+        walls=[{'side_in_pixels':'at_min_pixel','radial_hatch':{'kind':'bore_wall'},
+                'reading':{'candidate_id':'d15','source_box':[0,0,10,10]},'nominal_mm_candidate':42,
+                'box':[0,0,40,43],'walls_px':[[1,1,40,1],[1,43,40,43]]}]
+        drawing={'candidates':[['d15','42',90,18,1,4,12],['far','R6',0,999,900,8,5]]}
+        context={'preliminary_draft':{'features':[full],'passport':{'steps':[{'prior':'retained locally'}]}},
+                 'ocr':drawing,'section_end_wall_candidates':walls}
+        record={'drawing_id':'sheet','revision':6}
+        parts={'features':[{'id':'bore','label':'Расточка','required':['diameter','depth']},
+                          {'id':'flange','label':'Фланец','required':['diameter']}]}
+        with patch.object(agent,'request_schema_completion',return_value=('api-1',
+                {'content':json.dumps(parts)},None)) as called:
+            result=agent.propose_passport_inventory(record,context,'Разбери чертёж',threading.Event())
+        prompt=json.loads(called.call_args.args[0][1]['content'].split('\n',1)[1])
+        self.assertEqual(prompt['ocr'],drawing)
+        self.assertNotIn('preliminary_draft',prompt)
+        self.assertEqual(result['features'][0]['label'],full['label'])
+        self.assertEqual({key:prompt['prior_features'][0][key] for key in ('id','label','required','view_ids')},
+                         {key:full[key] for key in ('id','label','required','view_ids')})
+        self.assertEqual(prompt['prior_features'][0]['bore_end'],'at_min_pixel')
+        self.assertEqual(result['features'][0]['bore_end'],'at_min_pixel')
+        self.assertNotIn('parameters',prompt['prior_features'][0])
+        self.assertEqual(context['preliminary_draft']['features'][0],full)
+
     def test_local_structured_passport_does_not_repeat_an_exhausted_draft(self):
         from backend import ProviderAnswerLimit
 

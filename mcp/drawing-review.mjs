@@ -46,7 +46,13 @@ export async function readDrawingStrokes(imagePath, box, includeCircles=false) {
       !Array.isArray(result.strokes) || result.strokes.length>64) {
     throw Error('Unexpected raster stroke result.');
   }
-  if(!includeCircles)return {strokes:result.strokes,truncated:result.truncated===true};
+  if(!includeCircles){
+    const glyph=result.glyph_rows;
+    if(glyph!==undefined&&(!Array.isArray(glyph)||box[2]>24||box[3]>24||glyph.length!==box[3]||
+      glyph.some(row=>!Number.isSafeInteger(row)||row<0||row>=2**box[2])))
+      throw Error('Unexpected raster glyph result.');
+    return {strokes:result.strokes,truncated:result.truncated===true,...(glyph&&{glyph_rows:glyph})};
+  }
   const circles=result.circles??[];
   if(!Array.isArray(circles)||circles.length>24||circles.some(row=>
     !Array.isArray(row?.center_px)||row.center_px.length!==2||!row.center_px.every(Number.isFinite)||
@@ -61,6 +67,27 @@ export async function readDrawingStrokes(imagePath, box, includeCircles=false) {
     throw Error('Unexpected parallel diagonal result.');
   return {strokes:result.strokes,truncated:result.truncated===true,circles,
     ...(diagonals!==undefined&&{parallel_diagonal_runs:diagonals})};
+}
+
+export async function readDrawingRadialTraces(imagePath, traces) {
+  const result=JSON.parse(await runDrawingWorker(imagePath,'radial_traces',{box:JSON.stringify(traces)}));
+  const offAxisOffsets=[-20,-15,-12,-8,-5,-3,3,5,8,12,15,20];
+  if(!Array.isArray(result)||result.length!==traces.length||result.some((trace,index)=>{
+    const requested=traces[index];
+    const [start,end]=requested.radius_range_px;
+    const offAxis=trace?.off_axis_ink;
+    const invalidArcSamples=offAxis!==undefined&&(!Array.isArray(offAxis)||offAxis.length!==offAxisOffsets.length||
+      offAxis.some((row,index)=>row?.offset_deg!==offAxisOffsets[index]||!Array.isArray(row.ink_radii_px)||
+        row.ink_radii_px.length>end-start+1||row.ink_radii_px.some((radius,inkIndex)=>
+          !Number.isSafeInteger(radius)||radius<start||radius>end||(inkIndex>0&&radius<=row.ink_radii_px[inkIndex-1]))));
+    return invalidArcSamples||Object.keys(requested).some(key=>
+      !Array.isArray(trace?.[key])||trace[key].length!==2||
+      trace[key].some((value,axis)=>value!==requested[key][axis]))||
+      !Array.isArray(trace.samples)||trace.samples.length!==end-start+1||
+      trace.samples.some((row,offset)=>!Array.isArray(row)||row.length!==3||
+        !row.every(Number.isSafeInteger)||row[0]!==start+offset||row[1]<0||row[1]>row[2]||row[2]>17);
+  }))throw Error('Unexpected raster radial trace result.');
+  return result;
 }
 
 export async function readDrawingDimensionCandidates(imagePath, {width,height}) {

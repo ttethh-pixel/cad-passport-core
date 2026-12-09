@@ -204,13 +204,15 @@ def anchor_axial_inventory_numbers(group, reply, witnesses, views):
     return adjusted
 
 
-def normalize_inventory_group(group, reply, views=()):
+def normalize_inventory_group(group, reply, views=(), *, candidate_ids=()):
     """Retain unresolved questions and replace an unusable crop with its shared view."""
     if not isinstance(reply,dict) or not all(isinstance(reply.get(key),list) for key in _GROUP_SECTIONS):
         return reply
     specs = {row['id']:set(row['required']) for row in group}
     links = {(row['f'],row['k']) for row in reply['source_requirements']
              if isinstance(row,dict) and isinstance(row.get('f'),str) and isinstance(row.get('k'),str)}
+    candidates = set(candidate_ids)
+    unresolved_locators = {}
     linked_views = set()
     for feature in reply['features']:
         if not isinstance(feature,dict) or not isinstance(feature.get('i'),str):
@@ -226,13 +228,30 @@ def normalize_inventory_group(group, reply, views=()):
             and row.get('s') in ('estimated','ambiguous') and 'v' not in row
             and (identifier,row['k']) not in links)]
         for row in feature['p']:
-            evidence = row.get('e') if isinstance(row,dict) else None
-            if isinstance(evidence,dict) and evidence.get('u')=='mm' and evidence.get('q') in (
+            if not isinstance(row,dict):
+                continue
+            evidence = row.get('e')
+            if isinstance(evidence,dict) and 'b' in row and ('b' not in evidence or evidence['b']==row['b']):
+                evidence['b'] = row.pop('b')
+            if not isinstance(evidence,dict):
+                continue
+            if evidence.get('u')=='mm' and evidence.get('q') in (
                     'diameter','radius','width','depth','height','thickness'):
                 evidence['q'] = 'length'
+            locator = evidence.get('l')
+            if (isinstance(row.get('k'),str) and row['k'] in fields and row.get('s') in ('estimated','ambiguous') and 'v' not in row
+                    and evidence.get('u') in ('mm','deg') and isinstance(locator,str) and locator in candidates):
+                unresolved_locators[(identifier,row['k'])] = locator
         nested = feature.get('gaps')
         if isinstance(nested,list) and all(gap in reply['gaps'] for gap in nested):
             del feature['gaps']
+    for row in reply['source_requirements']:
+        if not isinstance(row,dict) or not isinstance(row.get('f'),str) or not isinstance(row.get('k'),str):
+            continue
+        locator = unresolved_locators.get((row['f'],row['k']))
+        if locator is not None and row.get('v')==locator:
+            # A reference in the value slot conveys no dimension for an already unresolved field.
+            row.pop('v')
     known_boxes = [view['b'] for view in views if view['i'] in linked_views]
     if not known_boxes:
         return reply
@@ -379,3 +398,53 @@ def compile_grouped_passport_draft(groups, drafts, views, *, candidate_ids=None,
         for row in draft['source_requirements']:
             _need(row['f'] in specs, f'Group {index}: foreign requirement feature')
     return canonical
+
+
+def confirm_terminal_flange_thickness(record, draft, proof):
+    """Promote only the exact thickness field linked to the measured section and OCR crop."""
+    import re
+
+    if not isinstance(proof,dict):
+        return None
+    source_hash = record.get('source',{}).get('sha256')
+    section = record.get('section_evidence') or {}
+    role = section.get('role_review') or {}
+    if (not isinstance(source_hash,str) or not re.fullmatch(r'[a-f0-9]{64}',source_hash)
+            or role.get('geometry_role')!='axial_section'
+            or any(item.get('source_sha256')!=source_hash for item in (proof,section,role))
+            or role.get('box')!=section.get('section_box')):
+        return None
+    passport = draft['passport']
+    views = [view for view in passport['views'] if view['id']==role.get('view_id')
+             and view['kind']=='section' and view['box']==role['box']]
+    if len(views)!=1:
+        return None
+    flanges = [feature for feature in draft['features'] if re.search(r'\bфланец\b',feature['label'],re.I)
+               and 'thickness' in feature['required']]
+    if len(flanges)!=1:
+        return None
+    flange, = flanges
+    parameter = flange['parameters'].get('thickness') or {}
+    value,box = proof.get('thickness_mm_candidate'),proof.get('source_box')
+    if (not re.fullmatch(r'(?:торцевой\s+)?фланец',flange['label'].strip(),re.I)
+            or views[0]['id'] not in flange['view_ids'] or not isinstance(box,list) or len(box)!=4
+            or type(value) not in (int,float) or not isfinite(value) or value<=0
+            or parameter.get('status') not in ('estimated','confirmed')
+            or parameter.get('unit')!='mm' or parameter.get('quantity')!='length'
+            or parameter.get('source')!='drawing' or parameter.get('locator')!='terminal_flange' or parameter.get('source_box')!=box
+            or type(parameter.get('value')) not in (int,float) or parameter['value']!=value):
+        return None
+    if any(candidate is not parameter and candidate.get('source_box')==box
+           for feature in draft['features'] for candidate in feature['parameters'].values()):
+        return None
+    requirements = [row for row in passport['source_requirements'] if row['id'] in parameter.get('requirement_ids',())]
+    if (len(requirements)!=1 or requirements[0]['feature_id']!=flange['id']
+            or requirements[0].get('box')!=box or requirements[0].get('expected_value')!=value):
+        return None
+    parameter.update(status='confirmed',source='drawing',
+                     note='Номинал связан с обеими стенками концевого фланца в осевом разрезе.')
+    parameter.pop('confidence',None)
+    passport['gaps'] = [gap for gap in passport['gaps'] if not (gap['box']==box and re.fullmatch(
+        r'(?:(?:какова|какая|уточните|подтвердите)\s+)?(?:(?:фактическая|фактическую|номинальная|номинальную)\s+)?'
+        r'толщин[ау]\s+(?:торцевого\s+)?фланца',gap['question'].strip(' ?.').casefold()))]
+    return f"{flange['id']}.thickness"

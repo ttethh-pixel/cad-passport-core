@@ -1,6 +1,7 @@
 import unittest
 
 from drawing_section_bores import (
+    terminal_flange_span, terminal_flange_crops, terminal_flange_caps,
     axial_bore_observations, bind_wall_endpoints, opposed_bore_observation, section_end_wall_crops, section_end_wall_evidence,
     axial_inner_intervals, radial_hatch_kind, section_neck_candidate, section_web_boundaries, section_web_boundary_windows, section_web_comparison_windows, section_web_evidence,
 )
@@ -251,3 +252,27 @@ class SectionEndWallTest(unittest.TestCase):
         self.assertNotIn('nominal_mm_candidate',material)
         measured[0]['walls_px'] = [[148,82,235,82],[148,148,235,148]]
         self.assertIsNone(axial_inner_intervals(chain,ends,web,measured))
+
+    def test_terminal_thickness_requires_both_caps_at_the_same_stations(self):
+        chain = {'dimensions':[{'bar_px':[100,40,500],'candidate_id':'length','nominal_mm_candidate':80}],
+                 'px_per_mm_estimated':5,'section_box':[90,30,440,390],
+                 'role_review':{'geometry_role':'axial_section'}}
+        stations = {'conflicts':[],'stations':[
+            {'x_candidates_px':[480],'z_mm_from_left':76},
+            {'x_candidates_px':[500],'z_mm_from_left':80}],
+            'short_connector':{'bar_px':[480,52,500],'candidate_id':'thickness',
+                               'nominal_mm_candidate':4,'source_box':[505,24,9,10]}}
+        bore = {'walls_px':[[420,140,500,140],[420,260,500,260]],'radial_hatch':{'kind':'bore_wall'}}
+        span = terminal_flange_span(chain,stations)
+        self.assertEqual(span['axial_interval_mm'],[76,80])
+        crops = terminal_flange_crops(chain,{'width':600,'height':450},span,bore)
+        top = {'box':crops[0],'horizontal':[[480,100,500,100]],'vertical':
+               [[480,95,480,125],[500,95,500,140]]}
+        bottom = {'box':crops[1],'horizontal':[[480,300,500,300]],'vertical':
+                  [[480,275,480,305],[500,260,500,305]]}
+        proof = terminal_flange_caps(span,bore,crops,[top,bottom])
+        self.assertEqual(proof['thickness_mm_candidate'],4)
+        self.assertIsNone(terminal_flange_caps(span,bore,crops,[top,{**bottom,'truncated':True}]))
+        self.assertIsNone(terminal_flange_caps(span,bore,crops,[top,{**bottom,'horizontal':[[462,300,480,300]]}]))
+        self.assertIsNone(terminal_flange_caps(span,bore,crops,[top,bottom|{'vertical':bottom['vertical'][:1]}]))
+        self.assertIsNone(terminal_flange_span(chain,{**stations,'conflicts':['duplicate']}))

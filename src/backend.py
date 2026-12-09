@@ -941,9 +941,19 @@ class ApiAgent:
         # Send groups of features such as a hole pattern, with one ID for each geometric role.
         evidence = {key:context[key] for key in (
             'ocr','view_layout_hypotheses','section_dimension_candidates','section_inner_intervals',
-            'section_web_candidate','section_exterior_intervals','section_axial_stations','preliminary_draft') if key in context}
+            'section_web_candidate','section_exterior_intervals','section_axial_stations',
+            'section_end_hole_circle') if key in context}
         saved_features = context['preliminary_draft']['features']
         witnesses = axial_bore_diameter_witnesses(context.get('section_end_wall_candidates',()))
+        prior_roles = []
+        for feature in saved_features:
+            role = {key:feature[key] for key in ('id','label','required','view_ids') if key in feature}
+            ids = feature.get('parameters',{}).get('diameter',{}).get('candidate_ids',())
+            sides = [side for side,witness in witnesses.items() if witness['candidate_id'] in ids]
+            if len(sides)==1:
+                role['bore_end'] = sides[0]
+            prior_roles.append(role)
+        evidence['prior_features'] = prior_roles
         if witnesses:
             evidence['bore_end_witnesses'] = witnesses
         schema = {'name':'inventory_drawing_features','schema':passport_inventory_schema(witnesses)}
@@ -953,7 +963,7 @@ class ApiAgent:
                 'Составь краткий список геометрических признаков всего изделия. '
                 'Учти все основные виды и местные разрезы. Сгруппируй повторяющиеся элементы в массивы. '
                 'Для каждого элемента передай имя, ID и до семи обязательных полей. '
-                'Размеры сейчас не вычисляй. Для уже предложенных элементов сохрани точные ID и обязательные поля. '
+                'Размеры сейчас не вычисляй. Для prior_features сохрани точные ID, обязательные поля и bore_end, если указан. '
                 f'Обязательно включи эти ID в features: {retained}. Не создавай для тех же элементов другие ID. '
                 'Различай наружный профиль, фланец, отдельные осевые полости и перемычку, поперечные каналы, '
                 'проточки и фаски, если они есть на листе. Рамку, шероховатость и допуски не включай в 3D. '
@@ -997,7 +1007,8 @@ class ApiAgent:
                     if key in context}
         if context.get('inventory_guide'):
             for key in ('section_dimension_candidates','section_inner_intervals',
-                        'section_web_candidate','section_end_wall_candidates','section_exterior_intervals','section_axial_stations'):
+                        'section_web_candidate','section_end_wall_candidates','section_exterior_intervals',
+                        'section_axial_stations','section_end_hole_circle'):
                 if key in context:
                     evidence[key] = context[key]
         evidence['views'] = views
@@ -1013,6 +1024,8 @@ class ApiAgent:
                 'Запиши предложенные признаки с полным перечнем ключей. Если факты группы описывают дополнительную геометрию, которую эти поля не представляют, укажи её в gaps. '
                 'Когда данных нет, оставь статус estimated и не подставляй размер. '
                 'Ссылайся на выданные ID видов и OCR. Не меняй виды. '
+                'У наружной стенки diameter_witnesses хранит локально перечитанную надпись и её область. '
+                'label_hint_id служит для поиска надписи. Для номинала используй её перечитанный текст и source_box. '
                 'Укажи числовые единицы. Не повторяй описание элемента в каждом параметре. '
                 'Запиши отдельные исходные требования по имеющимся фактам, '
                 'свяжи их с параметрами. Используй префикс идентификатора группы '
@@ -1027,7 +1040,11 @@ class ApiAgent:
                     'Рамки задавай на листе как [x,y,ширина,высота]. Не вычисляй рамку по отрезку чертёжной размерной линии. '
                     'Без известной области не добавляй необязательное поле b. Для вопроса можно взять рамку его вида. '
                     'В шагах, требованиях и проверках записывай только признаки из feature_group, включая их точные ID. '
-                    'Данные других признаков не привязывай к этой группе.')
+                    'Данные других признаков не привязывай к этой группе. '
+                    'В section_end_hole_circle диаметр по центрам — оценка делительной окружности. '
+                    'diameter_label_evidence связывает кандидата OCR с формой стрелки и радиусом отверстий. '
+                    'outer_arc_label_evidence относится к локальной дуге, габарит фланца требует отдельного обмера. '
+                    'Наружный диаметр фланца имеет свою отдельную исходную отметку. ')
 
             started = time.perf_counter()
             tracking = {'drawing_id':record['drawing_id'],'revision':record['revision'],
@@ -1057,7 +1074,7 @@ class ApiAgent:
                     try:
                         part = schema_arguments(message,function_name)
                         if context.get('inventory_guide'):
-                            part = normalize_inventory_group(group,part,views)
+                            part = normalize_inventory_group(group,part,views,candidate_ids=body['candidate_ids'])
                             anchored = anchor_axial_inventory_numbers(group,part,witnesses,views)
                             if anchored:
                                 self.emit(event('passport_axial_diameter_anchored',**tracking,item_id=item_id,
@@ -1298,7 +1315,8 @@ class ApiAgent:
                                     revision = persisted['revision']
         chain = context.get('section_dimension_candidates')
         if local_raster and chain and not cancelled.is_set():
-            from drawing_input import (drawing_section_axial_stations, drawing_section_end_walls, drawing_section_exterior,
+            from drawing_input import (attach_exterior_diameter_witnesses, drawing_section_axial_stations,
+                                       drawing_end_hole_circle, drawing_section_end_walls, drawing_section_exterior,
                                        drawing_section_inner_intervals,
                                        drawing_section_wall_sides, drawing_section_web)
             from drawing_section_bores import bind_wall_endpoints
@@ -1334,9 +1352,18 @@ class ApiAgent:
                         exterior = drawing_section_exterior(self.mcp,drawing_id,revision,source,chain,walls)
                         if exterior:
                             bind_wall_endpoints(exterior,stations)
+                            attach_exterior_diameter_witnesses(
+                                self.mcp,drawing_id,revision,source,chain,exterior,record.get('ocr'))
                             context['section_exterior_intervals'] = exterior
                             self.emit(event('passport_section_exterior_intervals',drawing_id=drawing_id,
                                             revision=revision,intervals=exterior))
+            if not cancelled.is_set():
+                end_pattern = drawing_end_hole_circle(self.mcp,drawing_id,revision,source,
+                    context['section_dimension_candidates'],context.get('view_layout_hypotheses',()),record.get('ocr'))
+                if end_pattern:
+                    context['section_end_hole_circle'] = end_pattern
+                    self.emit(event('passport_section_end_hole_circle',drawing_id=drawing_id,
+                                    revision=revision,pattern=end_pattern))
         family=None
         if compact:
             if all(re.search(pattern,prompt,re.I) for pattern in (r'шестигран',r'р[её]бр',r'(нижн|подошв)',r'сто[йе]к|бобыш')):
@@ -1406,12 +1433,15 @@ class ApiAgent:
         if 'section_axial_stations' in context:
             format_guidance += ('section_axial_stations связывает номиналы только по совпавшим выносным линиям. '
                                 'Цепочки без общей базы содержат только относительные расстояния. '
+                                'terminal_flange связывает толщину фланца с обеими наружными стенками. '
                                 'axial_endpoint_witnesses связывает только совпавшие концы наблюдаемых участков '
                                 'с размерной отметкой. Не достраивай отсутствующий конец и не заполняй разрывы '
                                 'между участками без отдельного подтверждения. ')
         if 'section_exterior_intervals' in context:
             format_guidance += ('section_exterior_intervals показывает только наблюдаемые наружные стенки. '
-                                'Оценка в мм не задаёт номинал. Не продолжай контур через необмеренный участок. ')
+                                'Оценка в мм не задаёт номинал. diameter_witnesses связывает локальную надпись '
+                                'с той же парой стенок через две выносные линии. Не продолжай контур через '
+                                'необмеренный участок. ')
         if 'raster_bore_steps' in context:
             format_guidance += ('raster_bore_steps различает проход и расточку по стенкам разреза. Используй отдельные '
                                 'ключи diameter, counterbore_diameter и counterbore_depth. Указанная сторона относится '
@@ -1576,6 +1606,19 @@ class ApiAgent:
                 if uncertain:
                     self.emit(event('passport_draft_recovery',drawing_id=drawing_id,
                                     status='unanchored_dimensions',parameters=uncertain))
+            if grouped and context.get('inventory_guide') and not cancelled.is_set():
+                from drawing_end_hole_circle import measured_end_view_id
+                end_view = measured_end_view_id(record,draft,context.get('section_end_hole_circle'))
+                if end_view:
+                    next(view for view in draft['passport']['views'] if view['id']==end_view)['reviewed']=True
+                    self.emit(event('passport_end_view_verified',drawing_id=drawing_id,
+                                    revision=revision,view_id=end_view))
+                from passport_draft_groups import confirm_terminal_flange_thickness
+                confirmed = confirm_terminal_flange_thickness(record,draft,
+                    context.get('section_axial_stations',{}).get('terminal_flange'))
+                if confirmed:
+                    self.emit(event('passport_terminal_flange_confirmed',drawing_id=drawing_id,
+                                    revision=revision,parameter=confirmed))
             conflict=self.saved_passport_conflict(record['body'],draft)
             if conflict:
                 self.emit(event('passport_draft_recovery',drawing_id=drawing_id,status='saved_fact_conflict',

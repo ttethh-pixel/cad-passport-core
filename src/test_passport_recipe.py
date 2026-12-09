@@ -5,7 +5,7 @@ from PIL import Image, ImageDraw
 from annotated_plate import annotated_plate_hole_question, annotated_plate_update
 from threading import Event
 from unittest.mock import Mock, patch
-from passport_recipe import (confirmed_plate_update, recover_recipe_timeout, run_passport_recipe,
+from passport_recipe import (_add_passport_entry_chamfer, confirmed_plate_update, recover_recipe_timeout, run_passport_recipe,
                              save_confirmed_plate_clarification)
 
 
@@ -590,3 +590,45 @@ class PassportRecipeTests(unittest.TestCase):
         self.assertEqual(recover_recipe_timeout(self.mcp,args,'hash',Event()),(terminal,None))
         self.mcp.call.assert_called_once_with('tools/call',{'name':'tflex_operation_reconcile',
             'arguments':{'operation_id':'parent','expected_request':{'document_id':'new-doc','expected_revision':4}}})
+
+
+class OppositeEntryChamferTests(unittest.TestCase):
+    def setUp(self):
+        self.mcp=Mock()
+        self.pin={'document_id':'housing','revision':9}
+        self.passport={'drawing_id':'source','passport_revision':4}
+        self.metrics={}
+        self.proof={
+            'document_id':'housing','revision':9,**self.passport,'geometry_valid':True,'body_count':1,
+            'features':[{'feature_id':'entry_min','status':'mismatch'},
+                        {'feature_id':'entry_max','status':'checks_passed'}],
+        }
+
+    def add(self,feature,invoke):
+        _add_passport_entry_chamfer(self.mcp,{'feature_id':feature},lambda:self.pin,invoke,
+                                    self.passport,self.metrics)
+
+    def test_only_the_missing_entry_is_built_and_verified_on_its_new_revision(self):
+        after={**self.proof,'revision':10,'features':[
+            {'feature_id':'entry_min','status':'checks_passed'},{'feature_id':'entry_max','status':'checks_passed'}]}
+        invoke=Mock(side_effect=[self.proof,self.proof,after])
+        with patch('passport_recipe._execute_axial_stage',
+                   side_effect=lambda *args,**kwargs:self.pin.update(revision=10)) as stage:
+            self.add('entry_max',invoke)
+            self.add('entry_min',invoke)
+        stage.assert_called_once()
+        self.assertEqual(stage.call_args.args[3]['feature_id'],'entry_min')
+        self.assertEqual(invoke.call_args.args[1]['expected_revision'],10)
+        self.assertEqual(self.metrics['passport_bore_entry_chamfers'],['entry_max','entry_min'])
+
+    def test_stale_or_unverified_entry_proof_cannot_trigger_a_mutation(self):
+        for proof in (
+            {**self.proof,'revision':8},
+            {**self.proof,'document_id':'another-model'},
+            {**self.proof,'passport_revision':3},
+            {**self.proof,'features':[{'feature_id':'entry_min','status':'unverified'}]},
+        ):
+            with self.subTest(proof=proof), patch('passport_recipe._execute_axial_stage') as stage:
+                with self.assertRaises(RuntimeError):
+                    self.add('entry_min',Mock(return_value=proof))
+                stage.assert_not_called()

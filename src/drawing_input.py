@@ -174,7 +174,7 @@ def drawing_stroke_evidence(mcp, drawing_id, revision, source, *, include_circle
     return read_drawing_stroke_boxes(mcp,drawing_id,revision,boxes,include_circles=include_circles)
 
 
-def read_drawing_stroke_boxes(mcp, drawing_id, revision, boxes, *, include_circles=False, line_limit=10):
+def read_drawing_stroke_boxes(mcp, drawing_id, revision, boxes, *, include_circles=False, line_limit=10, stroke_metadata=False):
     try:
         response=mcp.call('tools/call',{'name':'tflex_read_drawing_strokes','arguments':{
             'drawing_id':drawing_id,'revision':revision,'boxes':boxes,
@@ -203,8 +203,11 @@ def read_drawing_stroke_boxes(mcp, drawing_id, revision, boxes, *, include_circl
         if (include_circles and isinstance(diagonals,list) and len(diagonals)==2
                 and all(type(value) is int and 0<=value<=200 for value in diagonals)):
             axes['parallel_diagonal_runs'] = diagonals.copy()
-        if any(axes.values()):
-            compact.append({'box':region['box'],**axes})
+        if any(axes.values()) or (stroke_metadata and region.get('glyph_rows')):
+            metadata = ({'strokes':region.get('strokes',[]),'truncated':region.get('truncated',False),
+                         **({'glyph_rows':region['glyph_rows']} if 'glyph_rows' in region else {})}
+                        if stroke_metadata else {})
+            compact.append({'box':region['box'],**axes,**metadata})
     return compact
 
 
@@ -359,7 +362,29 @@ def drawing_section_axial_stations(mcp, drawing_id, revision, source, chain, wal
     if connector:
         stations = section_axial_reference_stations(chain,[*lower,connector])
         stations['short_connector'] = connector
-    return {**stations,'lower_bars':lower}
+    stations['lower_bars'] = lower
+    flange = read_terminal_flange(mcp,drawing_id,revision,source,chain,stations,walls)
+    if flange:
+        stations['terminal_flange'] = flange
+    return stations
+
+
+def read_terminal_flange(mcp, drawing_id, revision, source, chain, stations, walls):
+    from drawing_section_bores import terminal_flange_caps, terminal_flange_crops, terminal_flange_span
+
+    if not source.get('sha256') or chain.get('role_review',{}).get('source_sha256')!=source['sha256']:
+        return None
+    end = [row for row in walls if row.get('side_in_pixels')=='at_max_pixel']
+    if len(end)!=1:
+        return None
+    right_bore, = end
+    span = terminal_flange_span(chain,stations)
+    crops = terminal_flange_crops(chain,source,span,right_bore)
+    if len(crops)!=2:
+        return None
+    regions = read_drawing_stroke_boxes(mcp,drawing_id,revision,crops,line_limit=32,stroke_metadata=True)
+    proof = terminal_flange_caps(span,right_bore,crops,regions)
+    return {**proof,'source_sha256':source['sha256']} if proof else None
 
 
 def read_short_axial_connector(mcp, drawing_id, revision, source, chain, stations):
@@ -492,6 +517,224 @@ def drawing_section_exterior(mcp, drawing_id, revision, source, chain, ends):
         drawing_section_wall_sides(mcp,drawing_id,revision,source,candidates)
     return axial_exterior_intervals(chain,candidates)
 
+
+
+
+def drawing_end_hole_circle(mcp, drawing_id, revision, source, chain, views, ocr=None):
+    from math import dist
+    from drawing_end_hole_circle import end_view_hole_circle, symmetric_hole_search_windows
+    from drawing_feature_evidence import drawing_circle_evidence
+
+    if (not chain or not source.get('sha256') or chain.get('source_sha256')!=source['sha256']
+            or chain.get('role_review',{}).get('source_sha256')!=source.get('sha256')):
+        return None
+    boxes = [view['box'] for view in views if view.get('role') in ('front','top','side')]
+    if not boxes or sum(w*h for _,_,w,h in boxes)>4000000:
+        return None
+    regions = read_drawing_stroke_boxes(mcp,drawing_id,revision,boxes,include_circles=True)
+    possible = [(region,end_view_hole_circle(drawing_circle_evidence([region],None),chain))
+                for region in regions]
+    measured = [(region,pattern) for region,pattern in possible if pattern]
+    if len(measured)!=1:
+        return None
+    (region,pattern), = measured
+    windows = symmetric_hole_search_windows(pattern,region['box'])
+    if windows:
+        extra = read_drawing_stroke_boxes(mcp,drawing_id,revision,windows,include_circles=True)
+        for crop in extra:
+            x,y,w,h = crop['box']
+            center = (x+w/2,y+h/2)
+            crop['circles'] = [circle for circle in crop.get('circles',())
+                               if dist(circle['center_px'],center)<=5]
+        refined = end_view_hole_circle(drawing_circle_evidence([region,*extra],None),chain)
+        if refined and len(refined['holes_observed'])>len(pattern['holes_observed']):
+            pattern = refined
+    observed = {**pattern,'view_box':region['box']}
+    label = find_pitch_arrow_evidence(mcp,drawing_id,revision,source,observed,
+                                      chain['px_per_mm_estimated'],ocr)
+    if label:
+        observed['diameter_label_evidence'] = label
+        outline = find_outline_arc_dimension(mcp,drawing_id,revision,source,observed,
+                                              chain['px_per_mm_estimated'],label)
+        if outline:
+            observed['outer_arc_label_evidence'] = outline
+    return observed
+
+def find_pitch_arrow_evidence(mcp, drawing_id, revision, source, pattern, scale, ocr):
+    from drawing_radial_arrow import outward_arrow_band, pitch_arrow_request, pitch_label_windows
+
+    name = 'tflex_read_drawing_radial_traces'
+    if not ocr or not any(row.get('name')==name for row in getattr(mcp,'tools',())):
+        return None
+    marks = pitch_label_windows(pattern,ocr,source)
+    if not marks:
+        return None
+    radius = pattern['pitch_diameter_mm_estimated']*scale/2
+    boxes = [mark['box'] for mark in marks]
+    regions = [region for start in range(0,len(boxes),3)
+               for region in read_drawing_stroke_boxes(mcp,drawing_id,revision,boxes[start:start+3],
+                                                       line_limit=32,stroke_metadata=True)]
+    regions_by_box = {tuple(region['box']):region for region in regions}
+    rays = [(mark,pitch_arrow_request(regions_by_box.get(tuple(mark['box']),{}),mark,
+                                     pattern['center_px'],radius)) for mark in marks]
+    rays = [(mark,ray) for mark,ray in rays if ray]
+    if not rays:
+        return None
+    traces = _read_passport_radial_traces(mcp,drawing_id,revision,source,[ray for _,ray in rays])
+    witnesses = []
+    for (mark,ray),trace in zip(rays,traces):
+        band = outward_arrow_band(trace.get('samples'))
+        if not band or not band['tip_band_px'][0]-2<=radius<=band['tip_band_px'][1]+2:
+            continue
+        witnesses.append({'nominal_mm_candidate':mark['nominal_mm_candidate'],
+            'ocr_candidate_id':mark['ocr_candidate_id'],'label_box':mark['label_box'],
+            'leader_elbow_px':ray['toward_px'],'tip_band_px':band['tip_band_px'],
+            'source_sha256':source['sha256'],'reviewed':False})
+    return witnesses[0] if len(witnesses)==1 else None
+
+
+
+def _read_passport_radial_traces(mcp, drawing_id, revision, source, rays):
+    name = 'tflex_read_drawing_radial_traces'
+    try:
+        reply = mcp.call('tools/call',{'name':name,'arguments':{'drawing_id':drawing_id,
+            'revision':revision,'traces':rays}})
+    except (RuntimeError,OSError):
+        return []
+    result = reply.get('structuredContent') or {}
+    traces = result.get('traces')
+    if (reply.get('isError') or result.get('status')!='succeeded' or
+            (result.get('drawing_id'),result.get('revision'),result.get('source_sha256'))!=
+            (drawing_id,revision,source['sha256']) or not isinstance(traces,list) or
+            len(traces)!=len(rays) or any(not isinstance(trace,dict) or
+                any(trace.get(key)!=value for key,value in ray.items()) for ray,trace in zip(rays,traces))):
+        return []
+    return traces
+
+
+def _read_arc_label_digits(mcp, drawing_id, revision, source, box):
+    import re
+    names = []
+    for engine,reading in (('windows','text'),('tesseract','digits')):
+        try:
+            reply = mcp.call('tools/call',{'name':'tflex_read_drawing_region_ocr','arguments':{
+                'drawing_id':drawing_id,'revision':revision,'box':box,'engine':engine,'reading':reading}})
+        except (RuntimeError,OSError):
+            return None
+        result = reply.get('structuredContent') or {}
+        data = result.get('ocr') or {}
+        if (reply.get('isError') or result.get('status')!='succeeded' or
+                (result.get('drawing_id'),result.get('revision'),result.get('box'))!=(drawing_id,revision,box) or
+                data.get('engine')!=engine or
+                (reading=='digits' and result.get('source_sha256')!=source['sha256'])):
+            return None
+        values = [row.get('text','').strip().replace(',','.') for row in data.get('candidates',())
+                  if row.get('angle')==0]
+        if len(values)!=1 or not re.fullmatch(r'\d{1,5}(?:\.\d{1,3})?',values[0]):
+            return None
+        names.append(float(values[0]))
+    return names[0] if names[0]==names[1] else None
+
+
+def find_outline_arc_dimension(mcp, drawing_id, revision, source, pattern, scale, reference):
+    from drawing_radial_arrow import (peripheral_shelf_rays, peripheral_shelf_windows,
+        radial_contour_witness, relative_glyph_similarity, shelf_label_boxes)
+
+    if not any(row.get('name')=='tflex_read_drawing_region_ocr' for row in getattr(mcp,'tools',())):
+        return None
+    radius = pattern['pitch_diameter_mm_estimated']*scale/2
+    windows = peripheral_shelf_windows(pattern,source,radius)
+    if not windows:
+        return None
+    regions = read_drawing_stroke_boxes(mcp,drawing_id,revision,windows,line_limit=32,stroke_metadata=True)
+    shelves = peripheral_shelf_rays(regions,pattern,radius)
+    references = [shelf for shelf,ray in shelves if ray['toward_px']==reference['leader_elbow_px']]
+    if len(references)!=1:
+        return None
+    template = shelf_label_boxes(references[0],source)
+    if not template:
+        return None
+    candidates = []
+    for index in range(0,len(shelves),4):
+        batch = shelves[index:index+4]
+        rays = [ray for _,ray in batch]
+        traces = _read_passport_radial_traces(mcp,drawing_id,revision,source,rays)
+        if not traces:
+            return None
+        for (shelf,ray),trace in zip(batch,traces):
+            if ray['toward_px']==reference['leader_elbow_px']:
+                continue
+            contour = radial_contour_witness(trace,radius)
+            boxes = shelf_label_boxes(shelf,source)
+            if contour and boxes:
+                candidates.append((ray,contour,boxes))
+    if len(candidates)!=1:
+        return None
+    (ray,contour,(glyph,digits)), = candidates
+    strokes = read_drawing_stroke_boxes(mcp,drawing_id,revision,[template[0],glyph],
+                                        line_limit=32,stroke_metadata=True)
+    masks = {tuple(row['box']):row.get('glyph_rows',[]) for row in strokes}
+    similarity = relative_glyph_similarity(masks.get(tuple(template[0]),[]),masks.get(tuple(glyph),[]))
+    if similarity<.75:
+        return None
+    label = _read_arc_label_digits(mcp,drawing_id,revision,source,digits)
+    diameter = 2*contour['arc_radius_px_estimated']/scale
+    if label is None or abs(label-diameter)>max(.5,diameter*.012):
+        return None
+    return {**contour,'outer_arc_diameter_mm_estimated':round(diameter,2),
+            'nominal_mm_candidate':label,'leader_elbow_px':ray['toward_px'],
+            'label_digits_box':digits,'diameter_glyph_box':glyph,
+            'reference_ocr_candidate_id':reference['ocr_candidate_id'],
+            'glyph_similarity':similarity,'source_sha256':source['sha256'],'reviewed':False}
+
+
+def attach_exterior_diameter_witnesses(mcp, drawing_id, revision, source, chain, intervals, ocr):
+    from drawing_scale import exterior_section_dimension_mark, focused_exterior_section_diameter
+
+    name = 'tflex_read_drawing_region_ocr'
+    if not intervals or not ocr or not source.get('sha256') or not any(
+            row.get('name')==name for row in getattr(mcp,'tools',())):
+        return
+    x,y,w,h = chain['section_box']
+    left,_,right = max(chain['dimensions'],key=lambda row:row['nominal_mm_candidate'])['bar_px']
+    for side,edge in (('left',left),('right',right)):
+        index = side=='right'
+        choices = [item for item in intervals['observations'] if abs(item['axial_interval_px'][index]-edge)<=4]
+        if len(choices)!=1:
+            continue
+        item, = choices
+        top,bottom = (row[1] for row in item['walls_px'])
+        exterior = min(600,round(1.5*(bottom-top)))
+        a,b = (edge-exterior,edge+49) if side=='left' else (edge-49,edge+exterior)
+        a,b = max(x,a),min(x+w,b)
+        c,d = max(y,top-22),min(y+h,bottom+22)
+        if b<=a or d<=c:
+            continue
+        regions = read_drawing_stroke_boxes(mcp,drawing_id,revision,[[a,c,b-a,d-c]],line_limit=32)
+        mark = exterior_section_dimension_mark(chain,item,regions,ocr.get('candidates',()),source,side)
+        if not mark:
+            continue
+        box = mark['label_box']
+        readings = {}
+        for rotation in mark['rotations']:
+            try:
+                response = mcp.call('tools/call',{'name':name,'arguments':{'drawing_id':drawing_id,'revision':revision,
+                    'box':box,'reading':'digits','rotation_deg':rotation}})
+            except (RuntimeError,OSError):
+                break
+            result = response.get('structuredContent') or {}
+            if (response.get('isError') or result.get('status')!='succeeded'
+                    or (result.get('drawing_id'),result.get('revision'),result.get('box'))!=(drawing_id,revision,box)
+                    or result.get('source_sha256')!=source['sha256']
+                    or result.get('ocr',{}).get('verification_required') is not True):
+                break
+            proof = focused_exterior_section_diameter({**mark,'rotation_deg':rotation},
+                                                       result['ocr'].get('candidates',()))
+            if proof:
+                readings.setdefault(proof['nominal_mm_candidate'],proof)
+        else:
+            if len(readings)==1:
+                item.setdefault('diameter_witnesses',{})[side] = next(iter(readings.values()))
 
 def drawing_section_web(mcp, drawing_id, revision, chain, ends):
     from drawing_section_bores import (section_web_boundaries, section_web_boundary_windows,

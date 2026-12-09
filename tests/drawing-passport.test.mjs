@@ -204,9 +204,34 @@ test('section role is derived from the unchanged source and does not approve pre
   assert.equal(current.section_evidence.reviewed,false);
   assert.equal((await store.saveSectionRole({...request,expected_revision:2})).revision,2);
   await assert.rejects(store.saveSectionRole(request),/редакция/);
+  const unsupported={id:'other',kind:'view',label:'Торец',reviewed:false,box:[2,10,35,30]};
+  const draft={...body,drawing_id,expected_revision:2,passport:{views:[view,unsupported],steps:[],
+    gaps:[{question:'Укажите толщину стенки.',box:[45,90,30,35]}]}};
+  const check=await store.checkUpdate(draft);
+  assert.equal(check.reviewed_section_view,'section');
+  assert.equal(check.ready_for_construction,false);
+  assert.deepEqual(check.issues.filter(row=>row.code==='VIEW_UNREVIEWED').map(row=>row.id),['other']);
+  assert.ok(check.issues.some(row=>row.code==='GAP'));
+  assert.equal(view.reviewed,false);
+  for(const moved of [
+    {...view,box:[21,45,280,250]}, {...view,id:'renamed'}, {...view,kind:'view'}, {...view,label:'Подмена'},
+  ]){
+    const rejected=await store.checkUpdate({...draft,passport:{...draft.passport,views:[moved,unsupported]}});
+    assert.equal(rejected.reviewed_section_view,undefined);
+    assert.ok(rejected.issues.some(row=>row.code==='VIEW_UNREVIEWED'&&row.id===moved.id));
+  }
+  const duplicateArea=await store.checkUpdate({...draft,passport:{...draft.passport,views:[view,{...view,id:'overlap'}]}});
+  assert.equal(duplicateArea.reviewed_section_view,undefined);
   await writeFile(path.join(directory,'source.png'),'replaced source');
   await assert.rejects(store.saveSectionRole({...request,expected_revision:2}),/Изображение|изображение/);
   assert.equal((await store.get(drawing_id)).revision,2);
+  assert.equal((await store.checkUpdate(draft)).reviewed_section_view,undefined);
+  await writeFile(path.join(directory,'source.png'),sourceBytes);
+  const canonical=await store.save(draft);
+  assert.equal(canonical.body.passport.views[0].reviewed,true);
+  assert.equal(canonical.body.passport.views[1].reviewed,false);
+  assert.equal(canonical.audit.reviewed_section_view,'section');
+  assert.ok(canonical.audit.issues.some(row=>row.code==='GAP'));
 });
 
 test('preliminary draft survives as history and never changes the construction body',async t=>{

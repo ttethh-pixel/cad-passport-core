@@ -39,6 +39,7 @@ axes="X", "Y" или "XY", отдельное подтверждённое чи�
 Для фаски 45° у входа в осевое отверстие опиши отдельный признак shape="coaxial_bore_entry_chamfer",
 axis="Z", side="min" или "max" по базе осевых станций, bore_diameter и width в мм, angle в градусах.
 Привяжи фаску к осевому разрезу, где видно, какой торец и какой диаметр она оформляет.
+Если подписаны оба торца, запиши два признака с разными side и своими размерами, даже при одинаковом Ø отверстия.
 Для сквозного отверстия с двумя расточками укажи shape="double_counterbore", axis="Z", x, y,
 lower_z, upper_z, diameter, low_diameter, high_diameter, low_depth и high_depth в мм.
 Торцы и глубины отсчитываются от базы модели. Подтверди каждый диаметр и каждую глубину отдельно.
@@ -402,12 +403,19 @@ def _add_passport_entry_chamfer(mcp,chamfer,document,invoke,passport,metrics):
     feature_id=chamfer['feature_id']
 
     def verified():
-        current=document()
+        current=dict(document())
         proof=invoke('tflex_verify_model_features',{**passport,'document_id':current['document_id'],
             'expected_revision':current['revision'],'features':[]})
-        return (proof.get('geometry_valid') is True and proof.get('body_count')==1 and
-                any(row.get('feature_id')==feature_id and row.get('status')=='checks_passed'
-                    for row in proof.get('features',[])))
+        if (proof.get('document_id')!=current['document_id'] or proof.get('revision')!=current['revision']
+                or proof.get('drawing_id')!=passport['drawing_id']
+                or proof.get('passport_revision')!=passport['passport_revision']
+                or document()!=current):
+            raise RuntimeError('Проверка входной фаски относится к другой детали или редакции паспорта.')
+        rows=[row for row in proof.get('features',[]) if row.get('feature_id')==feature_id]
+        if (proof.get('geometry_valid') is not True or proof.get('body_count')!=1
+                or len(rows)!=1 or rows[0].get('status') not in ('checks_passed','mismatch')):
+            raise RuntimeError('Мост не подтвердил состояние входной фаски в текущей детали.')
+        return rows[0]['status']=='checks_passed'
 
     if not verified():
         _execute_axial_stage(document,invoke,

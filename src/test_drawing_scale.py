@@ -1,3 +1,4 @@
+from drawing_scale import exterior_section_dimension_mark, focused_exterior_section_diameter
 import unittest
 
 from drawing_scale import (circular_scale_evidence, dimension_observations, lower_section_length_bars, paired_section_diameters,
@@ -127,3 +128,34 @@ class RasterScaleTest(unittest.TestCase):
         shifted=[vertical[0],[650,261,650,471]]
         outlines=[*horizontal,[620,261,700,261],[620,471,700,471]]
         self.assertEqual([],paired_section_diameters(chain,[{'horizontal':outlines,'vertical':shifted}],labels))
+
+
+class ExteriorDiameterTests(unittest.TestCase):
+
+    def test_exterior_diameter_requires_both_extensions_and_a_focused_nominal(self):
+        source={'width':3183,'height':2249}
+        interval={'walls_px':[[1714,696,1958,696],[1714,1044,1958,1044]],
+                  'axial_interval_px':[1714,1958],'diameter_mm_estimated':45.98}
+        chain={'px_per_mm_estimated':7.5693}
+        labels=[{'id':'raw-ambiguous','text':'247','angle':90,'box':[1368.5,848.4,19.3,40.5]},
+                {'id':'opposite-ocr','text':'178','angle':270,'box':[1368.5,848.4,19.3,40.5]}]
+        spans={'horizontal':[[1392,696,1762,696],[1392,1045,1687,1045],[1697,1045,1762,1045]],
+               'vertical':[[1260,681,1260,1060],[1398,696,1398,1045],[1479,711,1479,1030]]}
+        marker=exterior_section_dimension_mark(chain,interval,[spans],labels,source,'left')
+        self.assertEqual(marker['bar_px'],[1398,696,1045])
+        self.assertEqual(marker['rotations'],[90,-90])
+        self.assertNotIn('nominal_mm_candidate',marker)
+        reading={'text':'47','box':[1368,848,20,41]}
+        focused={**marker,'rotation_deg':90}
+        result=focused_exterior_section_diameter(focused,[reading])
+        self.assertEqual(result['nominal_mm_candidate'],47)
+        self.assertFalse(result['reviewed'])
+        self.assertEqual(result['wall_endpoint_px'],1714)
+        self.assertIsNone(focused_exterior_section_diameter(focused,[reading,{**reading,'text':'46'}]))
+        for other in (7,42,50,247):
+            self.assertIsNone(focused_exterior_section_diameter(focused,[{**reading,'text':str(other)}]))
+        self.assertIsNone(focused_exterior_section_diameter(focused,[{**reading,'box':[1500,848,20,41]}]))
+        self.assertIsNone(exterior_section_dimension_mark(chain,interval,
+            [{**spans,'horizontal':spans['horizontal'][:-1]}],labels,source,'left'))
+        self.assertIsNone(exterior_section_dimension_mark(chain,interval,
+            [{**spans,'vertical':[[1260,681,1260,1060],[1479,711,1479,1030]]}],labels,source,'left'))

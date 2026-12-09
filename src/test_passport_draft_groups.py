@@ -6,6 +6,7 @@ from passport_draft_groups import (
     anchor_axial_inventory_numbers,
     axial_bore_diameter_witnesses,
     compile_grouped_passport_draft,
+    confirm_terminal_flange_thickness,
     normalize_inventory_group,
     partition_passport_features,
     passport_inventory_guide,
@@ -204,6 +205,37 @@ class PassportDraftGroupTests(unittest.TestCase):
         normalize_inventory_group(groups[1],reply)
         self.assertRaises(ValueError,compile_grouped_passport_draft,groups,responses,views)
 
+
+    def test_inventory_repairs_misplaced_crop_and_unresolved_ocr_locator_without_inventing_values(self):
+        guide,views,drafts=fixture()
+        groups=partition_passport_features(guide)
+        left=drafts[0]['features'][1]['p'][0]
+        left['b']=[13,25,18,9]
+        normalize_inventory_group(groups[0],drafts[0],views,candidate_ids=['d5'])
+        self.assertNotIn('b',left)
+        self.assertEqual(left['e']['b'],[13,25,18,9])
+
+        right=drafts[1]['features'][0]['p'][0]
+        requirement=drafts[1]['source_requirements'][0]
+        right['e'].update(u='mm',l='d5')
+        requirement['v']='d5'
+        unrecognized=copy.deepcopy(drafts[1])
+        normalize_inventory_group(groups[1],unrecognized,views,candidate_ids=['d6'])
+        self.assertEqual(unrecognized['source_requirements'][0]['v'],'d5')
+        normalize_inventory_group(groups[1],drafts[1],views,candidate_ids=['d5'])
+        self.assertNotIn('v',requirement)
+        canonical=compile_grouped_passport_draft(groups,drafts,views,candidate_ids=['d5'])
+        saved=canonical['features'][2]['parameters']['diameter']
+        self.assertNotIn('value',saved)
+        self.assertEqual(saved['status'],'ambiguous')
+        self.assertEqual(saved['locator'],'d5')
+        self.assertEqual(canonical['passport']['gaps'],[{'question':'Каков диаметр?','box':[13,25,18,9]}])
+
+        left['b']=[14,25,18,9]
+        normalize_inventory_group(groups[0],drafts[0],views,candidate_ids=['d5'])
+        with self.assertRaisesRegex(ValueError,'unknown row field'):
+            compile_grouped_passport_draft(groups,drafts,views,candidate_ids=['d5'])
+
     def test_partition_is_ordered_bounded_and_independent(self):
         guide,_,_ = fixture()
         groups = partition_passport_features(guide)
@@ -299,6 +331,58 @@ class PassportDraftGroupTests(unittest.TestCase):
                 mutation(drafts)
                 with self.assertRaisesRegex(ValueError,error):
                     compile_grouped_passport_draft(partition_passport_features(guide),drafts,views)
+
+
+class TerminalFlangeConfirmationTests(unittest.TestCase):
+    def setUp(self):
+        source_hash = 'a'*64
+        box = [85,42,12,8]
+        section = [15,25,100,90]
+        self.record = {'source':{'sha256':source_hash},'section_evidence':{'section_box':section,
+            'source_sha256':source_hash,'role_review':{'view_id':'cut','box':section,
+                'source_sha256':source_hash,'geometry_role':'axial_section'}}}
+        self.proof = {'source_sha256':source_hash,'source_box':box,'thickness_mm_candidate':3}
+        diameter = {'value':66,'status':'estimated'}
+        thickness = {'value':3,'status':'estimated','unit':'mm','quantity':'length','source':'drawing',
+                     'locator':'terminal_flange','source_box':box,'requirement_ids':['wall']}
+        self.draft = {'features':[{'id':'flange','label':'Фланец','required':['diameter','thickness'],
+            'view_ids':['cut','face'],'parameters':{'thickness':thickness,'diameter':diameter}}],
+            'passport':{'views':[{'id':'cut','kind':'section','box':section,'reviewed':False},
+                                 {'id':'face','kind':'view','box':[130,30,60,70],'reviewed':False}],
+                'source_requirements':[{'id':'wall','feature_id':'flange','expected_value':3,'box':box}],
+                'gaps':[{'question':'Какова фактическая толщина фланца?','box':box},
+                        {'question':'Толщина фланца и диаметр?','box':box},
+                        {'question':'Каков габаритный диаметр фланца?','box':box}]}}
+
+    def test_promotes_the_exact_field_without_reviewing_views_or_other_requirements(self):
+        before = copy.deepcopy(self.draft)
+        self.assertEqual(confirm_terminal_flange_thickness(self.record,self.draft,self.proof),'flange.thickness')
+        self.assertEqual(self.draft['features'][0]['parameters']['thickness']['status'],'confirmed')
+        self.assertEqual(self.draft['features'][0]['parameters']['diameter'],
+                         before['features'][0]['parameters']['diameter'])
+        for key in ('views','source_requirements'):
+            self.assertEqual(self.draft['passport'][key],before['passport'][key])
+        self.assertEqual(self.draft['passport']['gaps'],before['passport']['gaps'][1:])
+
+    def test_requires_same_raster_exact_box_linked_section_and_no_competing_flange(self):
+        original = copy.deepcopy(self.draft)
+        for mutation in (
+            lambda draft: draft['features'][0].update(view_ids=['face']),
+            lambda draft: draft['features'][0]['parameters']['thickness'].update(value=3.5),
+            lambda draft: draft['features'][0]['parameters']['thickness'].update(source_box=[86,42,12,8]),
+            lambda draft: draft['features'][0]['parameters']['thickness'].update(source='user_instruction'),
+            lambda draft: draft['passport']['source_requirements'][0].update(expected_value=3.5),
+            lambda draft: draft['features'][0]['parameters']['diameter'].update(source_box=[85,42,12,8]),
+            lambda draft: draft['features'].append({**draft['features'][0],'id':'left','label':'Левый фланец'}),
+        ):
+            draft = copy.deepcopy(original)
+            mutation(draft)
+            changed = copy.deepcopy(draft)
+            self.assertIsNone(confirm_terminal_flange_thickness(self.record,draft,self.proof))
+            self.assertEqual(draft,changed)
+        self.assertIsNone(confirm_terminal_flange_thickness(self.record,self.draft,
+                                                           {**self.proof,'source_sha256':'b'*64}))
+        self.assertEqual(self.draft,original)
 
 
 if __name__ == '__main__':

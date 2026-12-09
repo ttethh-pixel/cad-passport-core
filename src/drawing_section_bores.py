@@ -493,3 +493,82 @@ def axial_exterior_intervals(chain, confirmed):
         pending.append([cursor,right])
     return {'datum_candidate_id':datum['candidate_id'],'observations':observed,
             'unsampled_axial_intervals_px':pending,'reviewed':False}
+
+
+def terminal_flange_span(chain, stations):
+    """Locate a single dimensioned short interval ending at the axial datum face."""
+    if (not stations or stations.get('conflicts') or
+            chain.get('role_review',{}).get('geometry_role')!='axial_section'):
+        return None
+    datum = max(chain['dimensions'],key=lambda row:row['nominal_mm_candidate'])
+    _,_,end = datum['bar_px']
+    scale = chain['px_per_mm_estimated']
+    connector = stations.get('short_connector')
+    bars = [*chain['dimensions'],*stations.get('lower_bars',()),*([connector] if connector else [])]
+    candidates = []
+    for bar in bars:
+        a,_,b = bar['bar_px']
+        nominal = bar['nominal_mm_candidate']
+        if abs(b-end)>3 or not 2<=nominal<=12 or abs((b-a)/scale-nominal)>max(.35,nominal*.04):
+            continue
+        matched = [[row for row in stations['stations'] if any(abs(anchor-pixel)<=3
+                    for anchor in row['x_candidates_px'])] for pixel in (a,b)]
+        if any(len(rows)!=1 for rows in matched):
+            continue
+        z0,z1 = (rows[0]['z_mm_from_left'] for rows in matched)
+        if abs(z1-z0-nominal)<=.015 and abs(z1-datum['nominal_mm_candidate'])<=.015:
+            witness = {'bar':bar,'axial_interval_px':[a,b],'axial_interval_mm':[z0,z1]}
+            if witness not in candidates:
+                candidates.append(witness)
+    return candidates[0] if len(candidates)==1 else None
+
+
+def terminal_flange_crops(chain, source, span, right_bore):
+    if not span or right_bore.get('radial_hatch',{}).get('kind')!='bore_wall':
+        return []
+    x,y,w,h = chain['section_box']
+    a,b = span['axial_interval_px']
+    upper,lower = right_bore['walls_px']
+    if any(abs(edge[2]-b)>4 for edge in (upper,lower)):
+        return []
+    top,bottom = upper[1],lower[1]
+    width = b-a
+    left,right = max(0,x,a-width),min(source['width'],x+w,b+width)
+    margin = round((bottom-top)*.64)
+    radial = [(max(0,y,top-margin),top+2),
+              (bottom-2,min(source['height'],y+h,bottom+margin))]
+    return [[left,start,right-left,end-start] for start,end in radial
+            if right-left>width and end-start>width]
+
+
+def terminal_flange_caps(span, right_bore, crops, regions):
+    """Confirm opposing shoulders at both sides of the same axial interval."""
+    if len(crops)!=2:
+        return None
+    by_box = {tuple(region['box']):region for region in regions if not region.get('truncated')}
+    a,b = span['axial_interval_px']
+    top,bottom = (row[1] for row in right_bore['walls_px'])
+    sides = []
+    for index,box in enumerate(crops):
+        region = by_box.get(tuple(box),{})
+        cap_rows = []
+        for cap in region.get('horizontal',()):
+            if abs(cap[0]-a)>2 or abs(cap[2]-b)>2 or cap[1]!=cap[3]:
+                continue
+            if not (cap[1]>bottom+14 if index else cap[1]<top-14):
+                continue
+            # A dimension extension beside the contour cannot provide both links
+            # back from a closed radial shoulder toward the section material.
+            low,high = sorted((cap[1],cap[1]+(a-b if index else b-a)))
+            if all(any(abs(edge[0]-x)<=2 and edge[1]<=low+2 and edge[3]>=high-2
+                       for edge in region.get('vertical',())) for x in (a,b)):
+                cap_rows.append(cap)
+        if not cap_rows:
+            return None
+        sides.append((max if index else min)(cap_rows,key=lambda row:row[1]))
+    if abs(sides[0][1]+sides[1][1]-top-bottom)>8:
+        return None
+    return {'thickness_mm_candidate':span['bar']['nominal_mm_candidate'],
+            'axial_interval_mm':span['axial_interval_mm'],'dimension_bar_px':span['bar']['bar_px'],
+            'ocr_candidate_id':span['bar']['candidate_id'],'source_box':span['bar']['source_box'],
+            'opposing_shoulders_px':sides,'reviewed':False}

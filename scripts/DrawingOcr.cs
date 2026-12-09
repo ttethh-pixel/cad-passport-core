@@ -71,6 +71,7 @@ internal static class DrawingOcr
                         Console.Write(Json.Serialize(RecognizeOriented(image, args[2], args[3], mode == "region_oriented_digits")));
                         break;
                     case "ink": Console.Write(Json.Serialize(Ink(image))); break;
+                    case "radial_traces": Console.Write(Json.Serialize(ReadRadialTraces(image, args[2]))); break;
                     case "strokes": Console.Write(Json.Serialize(Strokes(image, ParseFragmentBox(args[2], image), args[3] == "circles"))); break;
                     case "dimension_candidates": Console.Write(Json.Serialize(DimensionCandidates(image, args[2], args[3]))); break;
                     case "overlay":
@@ -304,6 +305,103 @@ internal static class DrawingOcr
         internal int Thickness { get { return LastScan - FirstScan + 1; } }
     }
 
+
+    public sealed class RadialTraceRequest
+    {
+        public int[] center_px { get; set; }
+        public int[] toward_px { get; set; }
+        public int[] radius_range_px { get; set; }
+    }
+
+    private static object[] ReadRadialTraces(Bitmap image, string request)
+    {
+        var traces = Json.Deserialize<RadialTraceRequest[]>(request);
+        if (traces == null || traces.Length < 1 || traces.Length > 4)
+            throw new Failure("invalid_input", "Supply one to four radial traces.");
+        return traces.Select(trace => ReadRadialTrace(image, trace)).ToArray();
+    }
+
+    private static object ReadRadialTrace(Bitmap image, RadialTraceRequest trace)
+    {
+        const int halfWidth = 8;
+        var center = trace == null ? null : trace.center_px;
+        var toward = trace == null ? null : trace.toward_px;
+        var radii = trace == null ? null : trace.radius_range_px;
+        if (center == null || toward == null || radii == null || center.Length != 2 || toward.Length != 2 ||
+            radii.Length != 2 || radii[0] < 12 || radii[1] <= radii[0] || radii[1] - radii[0] > 200 ||
+            !InsideImage(center, image) || !InsideImage(toward, image))
+            throw new Failure("invalid_input", "A trace needs two in-image points and a radius interval of up to 200 pixels.");
+        double dx = toward[0] - center[0], dy = toward[1] - center[1];
+        double distance = Math.Sqrt(dx * dx + dy * dy);
+        if (distance < radii[1])
+            throw new Failure("invalid_input", "The end of the radial interval must precede the through point.");
+        dx /= distance;
+        dy /= distance;
+        int x0 = (int)Math.Floor(center[0] + Math.Min(dx * radii[0], dx * radii[1]) - halfWidth) - 1;
+        int y0 = (int)Math.Floor(center[1] + Math.Min(dy * radii[0], dy * radii[1]) - halfWidth) - 1;
+        int x1 = (int)Math.Ceiling(center[0] + Math.Max(dx * radii[0], dx * radii[1]) + halfWidth) + 2;
+        int y1 = (int)Math.Ceiling(center[1] + Math.Max(dy * radii[0], dy * radii[1]) + halfWidth) + 2;
+        if (x0 < 0 || y0 < 0 || x1 > image.Width || y1 > image.Height)
+            throw new Failure("invalid_input", "The full radial strip must fit in the drawing.");
+
+        var mask = StrokeMask(image, Rectangle.FromLTRB(x0, y0, x1, y1), 550, 72);
+        var values = new int[radii[1] - radii[0] + 1][];
+        for (int radius = radii[0]; radius <= radii[1]; radius++)
+        {
+            int width = 0, ink = 0, first = -halfWidth;
+            for (int offset = -halfWidth; offset <= halfWidth + 1; offset++)
+            {
+                int x = (int)Math.Round(center[0] + dx * radius - dy * offset);
+                int y = (int)Math.Round(center[1] + dy * radius + dx * offset);
+                if (offset <= halfWidth && mask[y - y0, x - x0])
+                {
+                    ink++;
+                    continue;
+                }
+                // Keep strokes connected to the ray. Off-axis marks are recorded separately as total ink.
+                if (first <= 2 && offset - 1 >= -2)
+                    width = Math.Max(width, offset - first);
+                first = offset + 1;
+            }
+            values[radius - radii[0]] = new[] { radius, width, ink };
+        }
+        return new {
+            center_px = center, toward_px = toward, radius_range_px = radii, samples = values,
+            off_axis_ink = ReadOffAxisInk(image, center, radii, Math.Atan2(dy, dx))
+        };
+    }
+
+
+    private static object[] ReadOffAxisInk(Bitmap image, int[] center, int[] radii, double direction)
+    {
+        // The radius spread of ink away from the leader distinguishes a contour from the arrow itself.
+        var offsets = new[] { -20, -15, -12, -8, -5, -3, 3, 5, 8, 12, 15, 20 };
+        return offsets.Select(offset =>
+        {
+            double angle = direction + offset * Math.PI / 180;
+            double dx = Math.Cos(angle), dy = Math.Sin(angle);
+            var ink = new List<int>();
+            int endX = (int)Math.Round(center[0] + dx * radii[1]);
+            int endY = (int)Math.Round(center[1] + dy * radii[1]);
+            if (endX >= 0 && endX < image.Width && endY >= 0 && endY < image.Height)
+            {
+                for (int radius = radii[0]; radius <= radii[1]; radius++)
+                {
+                    int x = (int)Math.Round(center[0] + dx * radius);
+                    int y = (int)Math.Round(center[1] + dy * radius);
+                    Color color = image.GetPixel(x, y);
+                    if (color.R + color.G + color.B < 625)
+                        ink.Add(radius);
+                }
+            }
+            return (object)new { offset_deg = offset, ink_radii_px = ink };
+        }).ToArray();
+    }
+
+    private static bool InsideImage(int[] point, Bitmap image)
+    {
+        return point[0] >= 0 && point[0] < image.Width && point[1] >= 0 && point[1] < image.Height;
+    }
     private static object Strokes(Bitmap image, Rectangle box, bool includeCircles)
     {
         const int perAxisLimit = 32;
@@ -318,7 +416,16 @@ internal static class DrawingOcr
                 .Concat(vertical.Take(perAxisLimit).Select(band => StrokeCandidate(band, box, false))).ToArray(),
             truncated = horizontal.Count > perAxisLimit || vertical.Count > perAxisLimit
         };
-        if (!includeCircles) return result;
+        if (!includeCircles)
+        {
+            if (box.Width > 24 || box.Height > 24) return result;
+            var glyph = StrokeMask(image, box, 610);
+            var rows = new int[box.Height];
+            for (int y = 0; y < box.Height; y++)
+                for (int x = 0; x < box.Width; x++)
+                    if (glyph[y, x]) rows[y] |= 1 << x;
+            return new { result.width, result.height, result.box, result.strokes, result.truncated, glyph_rows = rows };
+        }
         return new { result.width, result.height, result.box, result.strokes, result.truncated,
             circles = CircularStrokes(image, box), parallel_diagonal_runs = ParallelDiagonalRuns(image, box) };
     }

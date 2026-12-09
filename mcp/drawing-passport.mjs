@@ -2,7 +2,7 @@ import {mkdir, readdir, readFile, writeFile, link, unlink, copyFile, lstat, open
 import {createHash, randomUUID} from 'node:crypto';
 import path from 'node:path';
 import {planAxialSection} from './axial-section-plan.mjs';
-import {analyzePassportDrawing, drawingFragment, readDrawingDimensionCandidates, readDrawingRegion, readDrawingStrokes, reviewDrawing, runDrawingWorker} from './drawing-review.mjs';
+import {analyzePassportDrawing, drawingFragment, readDrawingDimensionCandidates, readDrawingRegion, readDrawingStrokes, readDrawingRadialTraces, reviewDrawing, runDrawingWorker} from './drawing-review.mjs';
 
 const revisionFile = revision => `revision-${revision}.json`;
 const json = async file => JSON.parse(await readFile(file,'utf8'));
@@ -36,6 +36,25 @@ async function hashDrawingSource(file, entry) {
 function validBox(box, {width,height}) {
   return Array.isArray(box) && box.length === 4 && box.every(Number.isFinite) &&
     box[0]>=0 && box[1]>=0 && box[2]>0 && box[3]>0 && box[0]+box[2]<=width && box[1]+box[3]<=height;
+}
+
+function measuredSectionView(record, views, sheet) {
+  const source=record.source;
+  const section=record.section_evidence;
+  const role=section?.role_review;
+  const preliminary=record.preliminary_draft;
+  if(role?.geometry_role!=='axial_section'||typeof role.view_id!=='string'||!validSha256(source?.sha256)||
+     ![role.source_sha256,section.source_sha256,preliminary?.source_sha256].every(hash=>hash===source.sha256)||
+     !validBox(role.box,sheet)||JSON.stringify(role.box)!==JSON.stringify(section.section_box))
+    return null;
+  const exact=view=>view?.kind==='section'&&JSON.stringify(view.box)===JSON.stringify(role.box);
+  const own=items=>items.filter(view=>view?.id===role.view_id);
+  const prior=own(preliminary.draft?.passport?.views??[]);
+  const matching=own(views);
+  if(prior.length!==1||matching.length!==1||!exact(prior[0])||!exact(matching[0])||
+     views.filter(exact).length!==1||matching[0].label!==prior[0].label)
+    return null;
+  return matching[0];
 }
 
 export function unclassifiedRegions(sheet, boxes) {
@@ -460,8 +479,11 @@ export class DrawingPassports {
     if(checked.ready_for_construction||!checked.issues.length||checked.issues.some(issue=>!reviewCodes.has(issue.code)))
       throw Error('Этот черновик нельзя сохранить для сверки. Проверьте источники и связи элементов.');
     const gap=passport.gaps.find(item=>typeof item.question==='string'&&item.question.trim());
-    const question=gap?gap.question.trim().slice(0,400):
-      'Подтвердите назначение главного вида и разреза и укажите недостающие размеры.';
+    const unknownViews=new Set(checked.issues.filter(issue=>issue.code==='VIEW_UNREVIEWED').map(issue=>issue.id));
+    const unknownLabels=passport.views.filter(view=>unknownViews.has(view.id)).map(view=>view.label);
+    const question=gap?gap.question.trim().slice(0,400):unknownLabels.length?
+      ('Подтвердите назначение областей листа и укажите недостающие размеры. Области — '+unknownLabels.join(', ')+'.').slice(0,400):
+      'Уточните недостающие размеры или их привязку к исходным отметкам.';
     const receipt=revision=>({status:'succeeded',drawing_id:id,revision,question,ready_for_construction:false});
     if(JSON.stringify(record.preliminary_draft?.draft)===JSON.stringify(draft))return receipt(expected);
     const saved=await this.save({...record.body,drawing_id:id,expected_revision:expected},undefined,{
@@ -593,17 +615,26 @@ export class DrawingPassports {
             return [...feature.required,...Object.keys(feature.parameters)].some(key=>!keys.has(key));
           })) throw Error('Preserve previously recorded views, features, parameters and source requirements.');
     }
+    const measured=previous&&measuredSectionView(previous,body.passport.views,sheet);
+    let reviewedSection;
+    if(measured&&await this.sourceHash(directory,{...sheet,sha256:undefined})===previous.source.sha256){
+      body.passport={...body.passport,views:body.passport.views.map(view=>
+        view===measured?{...view,reviewed:true}:view)};
+      reviewedSection=measured.id;
+    }
     const sourceOcr=previous?.ocr??ocr;
     const restored=preserveParameterEvidence(sheet,body,previous);
     const audit=auditPassport(sheet,body,sourceOcr);
     if(restored.length)audit.restored_evidence=restored;
+    if(reviewedSection)audit.reviewed_section_view=reviewedSection;
     if (checkOnly) {
       const covered=new Set((body.passport.source_requirements??[]).map(item=>item.feature_id));
       const uncovered=body.features.filter(feature=>!covered.has(feature.id)).map(feature=>feature.id);
       return {status:'succeeded',drawing_id:id,revision:previous.revision,
         ready_for_construction:audit.complete_for_listed_features && !audit.issues.length && !uncovered.length,
         missing:audit.missing,uncertain:audit.uncertain,issues:audit.issues,uncovered_features:uncovered,
-        automatic_review:audit.automatic_review,...(restored.length&&{restored_evidence:restored})};
+        automatic_review:audit.automatic_review,...(restored.length&&{restored_evidence:restored}),
+        ...(reviewedSection&&{reviewed_section_view:reviewedSection})};
     }
     if (revision===1) await writeFile(path.join(directory,'sheet.json'),JSON.stringify(sheet),{flag:'wx'});
     const sha256=previous?previous.source?.sha256:sheet.sha256;
@@ -700,6 +731,29 @@ export class DrawingPassports {
     }
     return {status:'succeeded',drawing_id:id,revision:record.revision,regions,
       coordinate_format:'Original source pixels. Raster candidates may include dimensions, hatching and frame lines.'};
+  }
+  async readRadialTraces(id,revision,traces) {
+    const record=await this.get(id,revision);
+    const directory=this.directory(id);
+    const sheet=await json(path.join(directory,'sheet.json'));
+    const pair=value=>Array.isArray(value)&&value.length===2&&value.every(Number.isSafeInteger);
+    const point=value=>pair(value)&&value[0]>=0&&value[0]<sheet.width&&value[1]>=0&&value[1]<sheet.height;
+    if(!Array.isArray(traces)||traces.length<1||traces.length>4||traces.some(trace=>{
+      if(!trace||Object.keys(trace).length!==3||!point(trace.center_px)||!point(trace.toward_px)||
+        !pair(trace.radius_range_px))return true;
+      const [start,end]=trace.radius_range_px;
+      const [x,y]=trace.center_px;
+      const [tx,ty]=trace.toward_px;
+      return start<12||end<=start||end-start>200||end>Math.hypot(tx-x,ty-y);
+    }))throw Error('Choose one to four radial strips inside the source image, each at most 200 pixels long.');
+    const sourceSha=await this.sourceHash(directory,{...sheet,sha256:undefined});
+    if(!sourceSha||sourceSha!==record.source?.sha256)throw Error('The source image no longer matches the passport revision.');
+    const source=path.join(directory,sheet.source_file);
+    const {value,cached}=await this.cachedRegion(source,['radial_traces',sourceSha,traces],
+      ()=>readDrawingRadialTraces(source,traces));
+    return {status:'succeeded',drawing_id:id,revision:record.revision,source_sha256:sourceSha,
+      sample_columns:['radius_px','connected_ink_width_px','total_ink_samples'],
+      traces:value,...(cached&&{cached:true})};
   }
   async fragment(id,revision,box) {
     const record=await this.get(id,revision);

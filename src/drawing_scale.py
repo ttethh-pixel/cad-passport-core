@@ -1,7 +1,7 @@
 """Unverified scale evidence from orthogonal dimension bars on one raster view."""
 
 from itertools import product
-from math import isfinite
+from math import ceil, floor, isfinite
 from statistics import median
 import re
 
@@ -415,3 +415,85 @@ def paired_section_diameters(chain, regions, candidates):
         if pair not in pairs:
             pairs.append(pair)
     return pairs[:4]
+
+def exterior_section_dimension_mark(chain, observation, regions, candidates, source, side):
+    """Locate a diameter bar by both extension lines of a hatched outer wall."""
+    top,bottom = (row[1] for row in observation['walls_px'])
+    anchor = observation['axial_interval_px'][side=='right']
+    direction = 1 if side=='right' else -1
+    horizontal,vertical = (_runs(regions,axis) for axis in (0,1))
+
+    def linked(column, height):
+        start,end = sorted((column,anchor))
+        limit = start
+        for left,_,right,_ in sorted(line for line in horizontal if abs(line[1]-height)<=2):
+            if right < start-6:
+                continue
+            if left > limit+(12 if limit>start else 6):
+                break
+            limit = max(limit,right)
+            if limit>=end-4:
+                return True
+        return False
+
+    # Parallel dimension lines for the inside bore and other diameters have different endpoints.
+    bars = {(column,low,high) for column,low,_,high in vertical
+            if direction*(column-anchor)>=18 and abs(low-top)<=2 and abs(high-bottom)<=2
+            and linked(column,low) and linked(column,high)}
+    if len(bars)!=1:
+        return None
+    column,low,high = bars.pop()
+    midpoint = (low+high)/2
+    labels = []
+    for row in candidates:
+        box = row.get('box')
+        if (row.get('angle') not in (90,270) or not isinstance(box,list) or len(box)!=4
+                or not all(type(v) in (int,float) and isfinite(v) for v in box)):
+            continue
+        x,y,w,h = box
+        if 8<=column-(x+w/2)<=35 and abs(y+h/2-midpoint)<=max(13,.10*(high-low)):
+            labels.append(row)
+    if not labels:
+        return None
+    hint = min(labels,key=lambda row:abs(row['box'][1]+row['box'][3]/2-midpoint))
+    x,y,w,h = hint['box']
+    if any(abs(row['box'][0]+row['box'][2]/2-x-w/2)>8 or
+           abs(row['box'][1]+row['box'][3]/2-y-h/2)>8 for row in labels):
+        return None
+    # A local crop isolates the digits from long arrows and nearby tolerance text.
+    left = max(0, floor(x)-4)
+    first = max(0, floor(y)-8)
+    right = min(column-4,ceil(x+w)+4,source['width'])
+    last = min(ceil(y+h)+8,source['height'])
+    if not (0<right-left<=256 and 0<last-first<=256):
+        return None
+    return {'bar_px':[column,low,high],'label_box':[left,first,right-left,last-first],
+            'rotations':list(dict.fromkeys(90 if row['angle']==90 else -90 for row in labels)),
+            'label_hint_id':hint.get('id'),
+            'wall_endpoint_px':anchor,'px_per_mm_estimated':chain['px_per_mm_estimated']}
+
+
+def focused_exterior_section_diameter(mark, candidates):
+    """Read the nominal only when the local digits agree with the verified bar span."""
+    _,low,high = mark['bar_px']
+    scale = mark['px_per_mm_estimated']
+    found = {}
+    x,y,w,h = mark['label_box']
+    for row in candidates:
+        raw,box = row.get('text'),row.get('box')
+        literal = raw.strip() if isinstance(raw,str) else ''
+        if not _NOMINAL.fullmatch(literal) or not isinstance(box,list) or len(box)!=4:
+            continue
+        a,b,c,d = box
+        if not all(type(n) in (int,float) and isfinite(n) for n in box) or min(c,d)<=0:
+            continue
+        if a<x-1 or b<y-1 or a+c>x+w+1 or b+d>y+h+1:
+            continue
+        nominal = float(literal.replace(',','.'))
+        if nominal>0 and abs((high-low)/nominal-scale)<=scale*_SCALE_TOLERANCE:
+            found[nominal] = {'literal':literal,'source_box':box}
+    if len(found)!=1:
+        return None
+    nominal,reading = next(iter(found.items()))
+    return {**{key:mark[key] for key in ('bar_px','label_hint_id','wall_endpoint_px','label_box','rotation_deg')},
+            **reading,'nominal_mm_candidate':nominal,'reviewed':False}
