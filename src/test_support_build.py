@@ -1,9 +1,10 @@
 import json
+import math
 import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from support_build import parse_support_prompt, verify_support
+from support_build import parse_support_prompt, support_passport_checks, verify_support
 
 
 class SupportPassportTests(unittest.TestCase):
@@ -32,6 +33,17 @@ class SupportPassportTests(unittest.TestCase):
     def test_does_not_claim_unrecognized_or_inconsistent_requirements(self):
         self.assertIsNone(parse_support_prompt(self.prompt + '\n- Добавь дополнительное отверстие.'))
         self.assertIsNone(parse_support_prompt(self.prompt.replace('X=−60 и +60', 'X=−58 и +61')))
+
+    def test_saved_support_has_native_evidence_for_every_feature(self):
+        spec = parse_support_prompt(self.prompt)
+        by_id = {row['feature_id']:row['checks'] for row in support_passport_checks(spec)}
+        self.assertEqual(set(by_id),{'base','notches','tower','ribs','slot','channel'})
+        self.assertTrue(all(0 < len(rows) <= 8 for rows in by_id.values()))
+        self.assertEqual(len(by_id['notches']),8)
+        self.assertEqual([row['expected']['z_span_mm'] for row in by_id['channel'][:2]],[[0,50],[50,100]])
+        self.assertTrue(all(row['expected']['void_below'] and row['expected']['void_above']
+                            for row in by_id['channel'][:2]))
+        self.assertAlmostEqual(by_id['slot'][0]['expected']['max_mm'][1],-math.sqrt(125))
 
     def test_support_checks_features_when_legacy_api_has_no_volume(self):
         spec = parse_support_prompt(self.prompt)

@@ -264,6 +264,62 @@ def verify_support(spec, measurement, faces, native_mass_properties):
             'volume_status':'unavailable' if volume_unavailable else 'verified'}
 
 
+def support_passport_checks(spec):
+    """Describe independently computed faces and exits for the six saved support features."""
+    g = spec.geometry
+    x,y,base = g['base_xyz_mm']
+    notch,notch_y = g['notch_xy_mm']
+    radius,top = g['tower_diameter_mm']/2,g['tower_top_z_mm']
+    half_rib = g['rib_thickness_mm']/2
+    rib_end,rib_upper,rib_z = (g[key] for key in ('rib_outer_x_mm','rib_upper_x_mm','rib_upper_z_mm'))
+    half_slot = g['slot_width_mm']/2
+    floor = g['slot_floor_z_mm']
+    counter = g['counterbore_diameter_mm']
+    shoulder = top-g['counterbore_depth_mm']
+    inner_y = math.sqrt((counter/2)**2-half_slot**2)
+    wall_y = math.sqrt(radius**2-half_slot**2)
+    sides = (-1,1)
+
+    def face(low,high,kind='face',**criteria):
+        return {'kind':kind,'expected':{'min_mm':low,'max_mm':high,'surface_type':'PlaneSurface',**criteria}}
+
+    def bore(diameter,low,high):
+        return {'kind':'bore_z','expected':{'center_xy_mm':[0,0],'diameter_mm':diameter,
+                                          'z_span_mm':[low,high],'void_below':True,'void_above':True}}
+
+    checks = {
+        'base':[face([-x/2,-y/2,0],[x/2,y/2,0])],
+        'notches':[],
+        'tower':[face([-radius,-radius,base],[radius,radius,top],surface_type='CylinderSurface',
+                      cylinder_axis='Z',cylinder_diameter_mm=2*radius,cylinder_center_uv_mm=[0,0])],
+        'ribs':[],
+        'slot':[],
+        'channel':[bore(g['through_bore_mm'],0,shoulder),bore(counter,shoulder,top),
+                   face([-counter/2,-counter/2,shoulder],[counter/2,counter/2,shoulder])],
+    }
+    for sign in sides:
+        exterior = sign*y/2
+        top_min,top_max = sorted((exterior,sign*half_rib))
+        checks['base'] += [face([-x/2,exterior,0],[x/2,exterior,base]),
+                           face([-x/2,top_min,base],[x/2,top_max,base])]
+        back = sign*(x/2-notch)
+        low,high = sorted((back,sign*x/2))
+        checks['notches'].append(face([back,-notch_y/2,0],[back,notch_y/2,base],void_axis=0,void_side=sign))
+        for side in sides:
+            wall = side*notch_y/2
+            checks['notches'].append(face([low,wall,0],[high,wall,base],void_axis=1,void_side=-side))
+        checks['notches'].append(face([low,-notch_y/2,base],[high,notch_y/2,base],kind='face_absent'))
+        low,high = sorted((sign*rib_upper,sign*rib_end))
+        checks['ribs'].append(face([low,-half_rib,base],[high,half_rib,rib_z]))
+        low,high = sorted((sign*inner_y,sign*radius))
+        checks['slot'].append(face([-half_slot,low,floor],[half_slot,high,floor]))
+        low,high = sorted((sign*inner_y,sign*wall_y))
+        for side in sides:
+            wall = side*half_slot
+            checks['slot'].append(face([wall,low,floor],[wall,high,top]))
+    return [{'feature_id':identifier,'checks':checks[identifier]} for identifier in checks]
+
+
 def execute_support(spec, document, invoke):
     """Run ordinary typed CAD operations using only the bound document and current references."""
     pinned,revision = _stamp(document())

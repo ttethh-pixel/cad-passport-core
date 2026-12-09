@@ -47,6 +47,8 @@ from step_stock_edit import (build_stock_bores, cache_step, import_single_body, 
                              stock_dimension_request)
 from step_orthogonal import orthogonal_dimension_request, resize_orthogonal_profile
 from step_capsule import verify_rebuilt_capsule
+from support_build import execute_support, support_passport_checks
+from support_passport import support_spec_from_drawing_passport
 from passport_recipe import (PASSPORT_GUIDANCE, build_passport_stepwise, construction_passport_blockers,
                              continue_reviewed_axial_base, run_passport_recipe,
                              save_checked_passport_update, save_confirmed_plate_clarification)
@@ -3123,6 +3125,20 @@ class App(tk.Tk):
         finally:
             self.mcp.passport_only=True
 
+    def build_verified_support(self,spec,drawing_id,revision,task,publish,metrics):
+        metrics['execution_route']='passport_stepwise'
+        if self.settings.get('mcp_mode') in CODEMODE_MODES:
+            metrics['recipe_fallback']='support_stepwise_plan'
+            publish('recipe_selection',reason='support_stepwise_plan')
+        agent=ApiAgent(dict(self.settings),self.approve,self.log,mcp=self.mcp,
+                       emit=lambda event:self.emit(dict(event,task_id=task.id)))
+        invoke=agent.build_invoker(self.cancelled,'passport_stepwise')
+        proof=execute_support(spec,lambda:self.mcp.document,invoke)
+        invoke('tflex_verify_model_features',{'document_id':proof['document_id'],'expected_revision':proof['revision'],
+            'drawing_id':drawing_id,'passport_revision':revision,'features':support_passport_checks(spec)})
+        return ('Опора построена через MCP. Подтверждены основание, два торцевых выреза, стойка, оба ребра, '
+                'открытый паз и ступенчатый канал.')
+
     def begin_passport_build(self,task,passport_id,assumptions,verified,create_document,publish,metrics,*,strict_revision=False):
         if self.cancelled.is_set():return None
         action='Построение остановлено перед изменением CAD'
@@ -3138,6 +3154,12 @@ class App(tk.Tk):
             publish('construction_passport_refreshed',drawing_id=changed.drawing_id,
                     previous_revision=changed.expected,revision=verified[changed.drawing_id],
                     text='Паспорт обновился перед построением. Проверена актуальная редакция.')
+        spec=None
+        if passport_id and create_document and not metrics.get('reviewed_axial_base'):
+            record=self.read_drawing_passport(self.mcp,passport_id)
+            if record['revision']!=verified[passport_id]:
+                raise RuntimeError('Паспорт изменился перед построением.')
+            spec=support_spec_from_drawing_passport(record)
         self.mcp.passport_only=False
         publish('construction_preparing')
         if assumptions:
@@ -3165,6 +3187,8 @@ class App(tk.Tk):
         if base:
             summary=continue_reviewed_axial_base(self.mcp,base,verified[base['drawing_id']],
                                                  self.cancelled,publish,metrics)
+        elif spec is not None:
+            summary=self.build_verified_support(spec,passport_id,verified[passport_id],task,publish,metrics)
         elif passport_id:
             summary=run_passport_recipe(self.mcp,passport_id,self.task_document_id,self.cancelled,publish,metrics,
                                         expected_passport_revision=verified[passport_id],

@@ -39,6 +39,7 @@ class ConstructionPassportTests(unittest.TestCase):
                            passport_id,('passport',),prepare_first=True)
 
     def test_bracket_checked_plan_runs_and_verifies_without_provider_turns(self):
+        self.app.read_drawing_passport.return_value={**self.record(),'revision':4}
         self.app.mcp.document={'document_id':'part','revision':1}
         self.app.approve=Mock()
         self.app.emit=Mock()
@@ -202,7 +203,7 @@ class ConstructionPassportTests(unittest.TestCase):
         publish.assert_any_call('clarification_requested',item_id='passport-input-task',document=False)
 
     def test_saved_draft_resumes_review_before_creating_a_document(self):
-        self.app.read_drawing_passport.side_effect=[self.record(linked=False),self.record()]
+        self.app.read_drawing_passport.side_effect=[self.record(linked=False),self.record(),self.record()]
         with patch('app.run_passport_recipe',return_value='Модель построена.'):
             App.run_task_turns(self.app,self.task,'Построй по паспорту',[],'API',None,{},Mock(),
                                'passport',('passport',),use_ready_passport=True)
