@@ -2808,6 +2808,64 @@ class CompactToolsTests(unittest.TestCase):
             'value':28,'status':'confirmed','unit':'mm','candidate_ids':['d1'],'requirement_ids':['bore-d'],
         })
 
+    def test_local_grouped_passport_preflights_and_saves_only_complete_group_set(self):
+        from backend import PassportDraftBlocked
+
+        drawing_id='6e9ab760-66e3-47eb-9729-1e35c06d0c21'
+        settings={'url':'http://127.0.0.1:8080/v1','model':'qwen3.8-flash-next-iq2_xs','drawing_text_only':True}
+        views=[{'id':'front','kind':'section','label':'Разрез','reviewed':True,'box':[0,0,80,60]}]
+        record={'drawing_id':drawing_id,'revision':2,'body':{'candidate_ids':['d1'],'passport':{'views':views}}}
+        guide={'status':'succeeded','kind':'two_ear_bracket','units':'mm','hints':[],
+               'features':[{'id':identifier,'required':['height'],'enum_values':{}}
+                           for identifier in ('arm','stem','flange','channel')]}
+        tool='tflex_describe_passport_structure'
+        ready={'status':'succeeded','drawing_id':drawing_id,'revision':2,'ready_for_construction':True}
+        for complete in (True,False):
+            with self.subTest(complete=complete):
+                mcp=Mock(tools=[*self.tools,{'name':tool}],application_id='fixture',mode_instructions='')
+                mcp.call.side_effect=[{'structuredContent':result} for result in (
+                    record,guide,ready,{**ready,'revision':3},
+                )]
+                agent=ApiAgent(settings,Mock(),Mock(),mcp=mcp,emit=Mock())
+
+                def response(request,*_):
+                    body=json.loads(request.data)
+                    self.assertEqual(body['tool_choice']['function']['name'],'drawing_passport_group')
+                    self.assertEqual(body['max_tokens'],2048)
+                    self.assertEqual(body['chat_template_kwargs'],{'enable_thinking':False})
+                    parsed=json.loads(body['messages'][-1]['content'].rsplit('\n',1)[1])
+                    identifiers=[feature['id'] for feature in parsed['feature_group']]
+                    self.assertTrue(parsed['views'][0]['r'])
+                    if not complete and 'channel' in identifiers:
+                        identifiers[-1]='unknown'
+                    out={'features':[{'i':key,'l':key,'v':['front'],'r':['height'],
+                                      'p':[{'k':'height','s':'confirmed','v':28,'e':{'c':['d1'],'u':'mm'}}]}
+                                     for key in identifiers],
+                         'steps':[{'i':key,'o':'Строить','f':[key],'c':'Высота'} for key in identifiers],
+                         'gaps':[],
+                         'source_requirements':[{'i':'sr_'+key,'f':key,'k':'height','d':'Высота','v':28}
+                                                for key in identifiers]}
+                    return {'tool_calls':[{'function':{
+                        'name':'drawing_passport_group','arguments':json.dumps(out)}}]},None
+
+                prompt='Подтверждаю: фланец, два уха, канал, стойка.'
+                with patch.object(agent,'read_provider_response',side_effect=response) as wire:
+                    if complete:
+                        self.assertIsNotNone(agent.recover_passport_draft(drawing_id,prompt,threading.Event(),
+                                                                         user_clarified=True))
+                    else:
+                        with self.assertRaisesRegex(PassportDraftBlocked,'группы'):
+                            agent.recover_passport_draft(drawing_id,prompt,threading.Event(),user_clarified=True)
+                self.assertEqual(wire.call_count,2)
+                calls=[entry.args[1] for entry in mcp.call.call_args_list]
+                self.assertEqual([entry['name'] for entry in calls],['tflex_get_drawing_passport',tool]+(
+                    ['tflex_check_drawing_passport_update','tflex_save_drawing_passport'] if complete else []
+                ))
+                if complete:
+                    self.assertEqual(calls[-2]['arguments'],calls[-1]['arguments'])
+                    self.assertEqual(calls[-1]['arguments']['passport']['views'],views)
+                    self.assertEqual(len(calls[-1]['arguments']['features']),4)
+
     def test_text_raster_draft_keeps_unanchored_numeric_derivations_unverified(self):
         anchored={'status':'derived','value':30,'note':'Размер по двум линиям','source_box':[12,14,5,6]}
         unanchored={'status':'derived','value':38,'note':'Габарит выведен из вида'}

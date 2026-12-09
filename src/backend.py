@@ -744,10 +744,11 @@ class ApiAgent:
         passport_draft = False
         if self.small_local_context:
             names = [tool['function']['name'] for tool in tools]
-            passport_draft = names in (['drawing_passport_draft'],['drawing_passport_compact_draft'])
+            passport_group = names==['drawing_passport_group']
+            passport_draft = passport_group or names in (['drawing_passport_draft'],['drawing_passport_compact_draft'])
             view_layout = names==['identify_drawing_views']
             passport_write = 'tflex_save_drawing_passport' in names
-            max_tokens = (384 if view_layout else 4096 if passport_draft
+            max_tokens = (384 if view_layout else 2048 if passport_group else 4096 if passport_draft
                           else 2048 if response_schema or passport_write else 640 if tools else 256)
             body.update(temperature=0,max_tokens=max_tokens)
             if response_schema is None and (passport_draft or view_layout or len(names)==1 and names[0].startswith('tflex_op_')):
@@ -895,6 +896,78 @@ class ApiAgent:
                         status='proposed' if result else 'unavailable',views=len(result)))
         return result
 
+    def grouped_passport_draft(self, record, context, prompt, cancelled):
+        from passport_draft_groups import (
+            compile_grouped_passport_draft, partition_passport_features, passport_group_schema,
+        )
+        from progress import event
+
+        guide = context['candidate_structure']
+        groups = partition_passport_features(guide)
+        body = record['body']
+        preserved = (body.get('passport') or {}).get('views') or []
+        if preserved:
+            views = [{'i':v['id'],'k':v['kind'],'l':v['label'],'r':v['reviewed'],'b':v['box']} for v in preserved]
+        else:
+            labels = {'front':'Главный вид','side':'Боковой вид','top':'Вид сверху',
+                      'section':'Разрез','detail':'Местный вид','isometric':'Аксонометрия'}
+            types = {'section':'section','detail':'detail','isometric':'isometry'}
+            views = [
+                {'i':f'view_{index}','k':types.get(v['role'],'view'),'l':labels[v['role']],
+                 'r':False,'b':v['box']}
+                for index,v in enumerate(context.get('view_layout_hypotheses',()),1) if v['role'] in labels
+            ]
+        if not views:
+            raise PassportDraftBlocked('Не удалось привязать группы признаков к видам исходного листа.')
+        evidence = {key:context[key] for key in ('source','ocr','raster_feature_evidence','numeric_review_candidates')
+                    if key in context}
+        evidence['views'] = views
+        evidence['coordinate_guidance'] = guide['hints']
+        names = [view['i'] for view in views]
+        drafts = []
+        for index,group in enumerate(groups,1):
+            if cancelled.is_set():
+                return None,None
+            identifiers = [row['id'] for row in group]
+            instructions = (
+                'Подготовь компактную группу паспорта в именованных коротких объектах. '
+                'Запиши предложенные признаки с полным перечнем ключей. Если факты группы описывают дополнительную геометрию, которую эти поля не представляют, укажи её в gaps. '
+                'Когда данных нет, оставь статус estimated и не подставляй размер. '
+                'Ссылайся на выданные ID видов и OCR. Не меняй виды. '
+                'Укажи числовые единицы. Не повторяй описание элемента в каждом параметре. '
+                'Запиши отдельные исходные требования по имеющимся фактам, '
+                'свяжи их с параметрами. Используй префикс идентификатора группы '
+                f'g{index}_ для шагов и исходных требований. Только JSON через инструмент.'
+            )
+            started = time.perf_counter()
+            tracking = {'drawing_id':record['drawing_id'],'revision':record['revision'],
+                        'group':index,'total':len(groups),'feature_ids':identifiers}
+            self.emit(event('passport_draft_group',**tracking,status='started'))
+            item_id = None
+            try:
+                item_id,message,function_name = self.request_schema_completion(
+                    [{'role':'system','content':instructions},
+                     {'role':'user','content':prompt+'\n'+json.dumps(
+                         {**evidence,'feature_group':group},ensure_ascii=False,separators=(',',':'))}],
+                    {'name':'drawing_passport_group','schema':passport_group_schema(group,view_ids=names)},
+                    'Вернуть только запрошенную группу признаков паспорта.',cancelled,
+                )
+                self.emit(event('message_superseded',item_id=item_id))
+                part = schema_arguments(message,function_name)
+                # Validate each scope before spending another provider request.
+                compile_grouped_passport_draft([group],[part],views,candidate_ids=body['candidate_ids'])
+            except (ValueError,RuntimeError,OSError) as error:
+                self.emit(event('passport_draft_group',**tracking,item_id=item_id,
+                                status='cancelled' if cancelled.is_set() else 'failed',
+                                error=str(error),duration_s=time.perf_counter()-started))
+                raise
+            drafts.append(part)
+            self.emit(event('passport_draft_group',**tracking,item_id=item_id,
+                            status='parsed',duration_s=time.perf_counter()-started))
+        if cancelled.is_set():
+            return None,None
+        return item_id,compile_grouped_passport_draft(groups,drafts,views,candidate_ids=body['candidate_ids'])
+
     def recover_passport_draft(self, drawing_id, prompt, cancelled, *, user_clarified=False):
         from progress import PASSPORT_SAVE, event
         check = self.passport_draft_tool()
@@ -1007,13 +1080,19 @@ class ApiAgent:
                 return None
             return readiness
 
+        grouped=compact and 'candidate_structure' in context and not record['body'].get('features')
         draft_before=None
-        for attempt in range(2):
+        for attempt in range(1 if grouped else 2):
             try:
-                item_id,message,function_name = self.request_schema_completion(
-                    messages,provider_schema,
-                    'Передать черновик для проверки. Этот вызов не изменяет паспорт и не строит модель.',cancelled,
-                )
+                if grouped:
+                    item_id,draft=self.grouped_passport_draft(record,context,prompt,cancelled)
+                    if draft is None:
+                        return None
+                else:
+                    item_id,message,function_name = self.request_schema_completion(
+                        messages,provider_schema,
+                        'Передать черновик для проверки. Этот вызов не изменяет паспорт и не строит модель.',cancelled,
+                    )
             except ProviderAnswerLimit as error:
                 self.emit(event('passport_draft_recovery',drawing_id=drawing_id,status='answer_limit'))
                 raise PassportDraftBlocked('Локальная модель не уместила черновик паспорта в лимит ответа.') from error
@@ -1023,16 +1102,23 @@ class ApiAgent:
                 error.close()
                 self.emit(event('passport_draft_recovery',drawing_id=drawing_id,status='schema_rejected'))
                 return None
-            self.emit(event('message_superseded',item_id=item_id))
-            draft = schema_arguments(message,function_name)
-            if compact:
+            except ValueError as error:
+                if not grouped:
+                    raise
+                self.emit(event('passport_draft_recovery',drawing_id=drawing_id,
+                                status='invalid_grouped_draft',error=str(error)))
+                raise PassportDraftBlocked('Не удалось согласовать группы признаков паспорта. '+str(error)) from error
+            if not grouped:
+                self.emit(event('message_superseded',item_id=item_id))
+                draft = schema_arguments(message,function_name)
+            if compact and not grouped:
                 try:
                     draft=compile_compact_passport_draft(draft,candidate_ids=record['body']['candidate_ids'])
                 except ValueError as error:
                     self.emit(event('passport_draft_recovery',drawing_id=drawing_id,
                                     status='invalid_compact_draft',error=str(error)))
                     return None
-            elif isinstance(draft,dict):
+            elif not grouped and isinstance(draft,dict):
                 # Flash Next can JSON-encode a top-level tool field a second time.
                 for field,kind in (('features',list),('passport',dict)):
                     encoded=draft.get(field)
@@ -1089,7 +1175,7 @@ class ApiAgent:
             uncertain=readiness.get('uncertain') or []
             self.emit(event('passport_draft_recovery',drawing_id=drawing_id,status='not_ready',
                             issues=issues,missing=missing,uncertain=uncertain))
-            if (attempt or missing or uncertain or not issues
+            if (grouped or attempt or missing or uncertain or not issues
                     or any(issue.get('code') not in repairable for issue in issues)):
                 details=[]
                 views={item['id']:item['label'] for item in draft['passport']['views']}
