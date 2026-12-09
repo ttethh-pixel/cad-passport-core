@@ -3394,6 +3394,39 @@ class CompactToolsTests(unittest.TestCase):
         self.assertIn('Рёбра',draft['passport']['gaps'][-1]['question'])
         self.assertFalse(draft['passport']['views'][0]['reviewed'])
 
+    def test_overflowing_pair_splits_and_exhausted_single_does_not_hide_later_features(self):
+        from backend import ProviderAnswerLimit
+
+        settings={'url':'http://127.0.0.1:8080/v1','model':'qwen3.8-flash-next-iq2_xs'}
+        agent=ApiAgent(settings,Mock(),Mock(),mcp=Mock(tools=self.tools,mode_instructions='',application_id='fixture'))
+        record={'drawing_id':'drawing','revision':4,'body':{'candidate_ids':[]}}
+        features={'base':'Основание','flange':'Фланец','bore':'Отверстие'}
+        context={'candidate_structure':{'hints':[],'features':[
+            {'id':key,'label':label,'required':['height'],'enum_values':{}} for key,label in features.items()
+        ]},'view_layout_hypotheses':[{'role':'front','box':[0,0,60,40]}],
+                 'inventory_guide':True,'bounded_raster_grouping':True}
+        calls=[]
+
+        def provider(messages,schema,_hint,_cancelled):
+            payload=json.loads(messages[1]['content'].split('\n',1)[1])
+            ids=[row['id'] for row in payload['feature_group']]
+            calls.append(ids)
+            self.assertEqual(schema['schema']['properties']['features']['items']['properties']['i']['enum'],ids)
+            if 'base' in ids:
+                raise ProviderAnswerLimit('length')
+            key,=ids
+            part={'features':[{'i':key,'l':features[key],'v':['view_1'],'r':['height'],
+                               'p':[{'k':'height','s':'estimated','v':20,'e':{'u':'mm'}}]}],
+                  'steps':[],'gaps':[],'source_requirements':[]}
+            return key,{'content':json.dumps(part)},None
+
+        with patch.object(agent,'request_schema_completion',side_effect=provider):
+            item,draft=agent.grouped_passport_draft(record,context,'Изучи лист.',threading.Event())
+        self.assertEqual(calls,[['base','flange'],['base'],['flange'],['bore']])
+        self.assertEqual(item,'bore')
+        self.assertEqual([row['id'] for row in draft['features']],['flange','bore'])
+        self.assertIn('Основание',draft['passport']['gaps'][-1]['question'])
+
     def test_local_compact_format_error_retries_once_before_saving(self):
         drawing_id='6e9ab760-66e3-47eb-9729-1e35c06d0c21'
         record={'drawing_id':drawing_id,'revision':1,'source':{'sha256':'a'*64,'width':100,'height':100},

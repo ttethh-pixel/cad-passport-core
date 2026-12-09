@@ -1075,9 +1075,14 @@ class ApiAgent:
         evidence['coordinate_guidance'] = guide['hints']
         names = [view['i'] for view in views]
         drafts = []
-        for index,group in enumerate(groups,1):
+        unfinished = []
+        last_limit = None
+        last_item_id = None
+        while len(drafts)<len(groups):
             if cancelled.is_set():
                 return None,None
+            index=len(drafts)+1
+            group=groups[index-1]
             identifiers = [row['id'] for row in group]
             instructions = (
                 'Подготовь компактную группу паспорта в именованных коротких объектах. '
@@ -1182,6 +1187,20 @@ class ApiAgent:
                     else:
                         break
             except (ValueError,RuntimeError,OSError) as error:
+                if isinstance(error,ProviderAnswerLimit) and not cancelled.is_set():
+                    if len(group)>1:
+                        # A truncated tool call contributes no IDs or rows to the combined draft.
+                        groups[index-1:index]=[[feature] for feature in group]
+                        self.emit(event('passport_draft_group',**tracking,status='split_after_answer_limit',
+                                        next_total=len(groups),duration_s=time.perf_counter()-started))
+                        continue
+                    if context.get('bounded_raster_grouping') and not context.get('preliminary_draft'):
+                        unfinished.append(group[0]['label'])
+                        last_limit=error
+                        del groups[index-1]
+                        self.emit(event('passport_draft_group',**tracking,status='deferred_after_answer_limit',
+                                        duration_s=time.perf_counter()-started))
+                        continue
                 self.emit(event('passport_draft_group',**tracking,item_id=item_id,
                                 status='cancelled' if cancelled.is_set() else 'failed',
                                 error=str(error),duration_s=time.perf_counter()-started))
@@ -1190,22 +1209,33 @@ class ApiAgent:
                     partial=compile_grouped_passport_draft(groups[:len(drafts)],drafts,views,
                         candidate_ids=body['candidate_ids'],source=record.get('source'),
                         raster_scale=context.get('raster_circle_scale'),reject_pixel_extents=True)
-                    missing=[row['label'] for remaining in groups[len(drafts):] for row in remaining]
+                    missing=[*unfinished,*(row['label'] for remaining in groups[len(drafts):] for row in remaining)]
                     partial['passport']['gaps'].append({
                         'question':'Требуют разбора оставшиеся признаки: '+', '.join(missing)+'.',
                         'box':views[0]['b'],
                     })
                     self.emit(event('passport_draft_group_checkpoint',**tracking,unprocessed=missing))
-                    return item_id,partial
+                    return last_item_id,partial
                 raise
             drafts.append(part)
+            last_item_id=item_id
             self.emit(event('passport_draft_group',**tracking,item_id=item_id,
                             status='parsed',duration_s=time.perf_counter()-started))
         if cancelled.is_set():
             return None,None
-        return item_id,compile_grouped_passport_draft(groups,drafts,views,candidate_ids=body['candidate_ids'],
+        if not drafts and last_limit:
+            raise last_limit
+        combined=compile_grouped_passport_draft(groups,drafts,views,candidate_ids=body['candidate_ids'],
                 source=record.get('source'),raster_scale=context.get('raster_circle_scale'),
                 reject_pixel_extents=bool(context.get('bounded_raster_grouping')))
+        if unfinished:
+            combined['passport']['gaps'].append({
+                'question':'Требуют разбора оставшиеся признаки: '+', '.join(unfinished)+'.',
+                'box':views[0]['b'],
+            })
+            self.emit(event('passport_draft_group_checkpoint',drawing_id=record['drawing_id'],
+                            revision=record['revision'],unprocessed=unfinished))
+        return last_item_id,combined
 
     def recover_passport_source_numbers(self, record, clarification, cancelled):
         from passport_source_numbers import (parse_source_number_selection, source_number_candidates,
