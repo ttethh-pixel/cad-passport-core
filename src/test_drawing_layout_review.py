@@ -24,6 +24,53 @@ CLEAN={'status':'succeeded', 'document_id':'model', 'page_name':'Лист', 'rev
 
 
 class DrawingLayoutReviewTests(TestCase):
+    def test_linked_refresh_checks_exact_open_source_before_approval(self):
+        source = r'G:\fixtures\Model.grb'
+        sheet = {'document_id':'sheet','revision':8,'projection_sources':[
+            {'source_kind':'external_file','source_file':source,'page':'Лист 1'},
+            {'source_kind':'external_file','source_file':source,'page':'Лист 2'},
+        ]}
+        decoy = {'document_id':'decoy','path':r'G:\other','file_name':'Model.grb','changed':False}
+        exact = {'document_id':'model','path':'g:/fixtures','file_name':'model.GRB','changed':True}
+        for documents, reason, field in (
+            ([sheet,decoy],'Откройте','missing_files'),
+            ([sheet,decoy,exact],'Сохраните','unsaved_files'),
+        ):
+            with self.subTest(reason=reason):
+                transport=Mock()
+                transport.list_documents.return_value=documents
+                ui=SimpleNamespace(mcp=transport,approve=Mock(),same_document_revision=App.same_document_revision)
+                publish=Mock()
+                with self.assertRaisesRegex(RuntimeError,reason):
+                    App.try_linked_drawing_regeneration(ui,sheet,publish)
+                ui.approve.assert_not_called()
+                transport.call.assert_not_called()
+                self.assertEqual(publish.call_args.args,('linked_drawing_source_blocked',))
+                self.assertEqual(publish.call_args.kwargs[field],[source])
+                self.assertEqual(publish.call_args.kwargs['revision'],8)
+
+    def test_linked_refresh_rechecks_native_race_and_still_uses_bound_revision_when_ready(self):
+        source = r'G:\fixtures\model.grb'
+        sheet = {'document_id':'sheet','revision':9,'projection_sources':[
+            {'source_kind':'external_file','source_file':source,'page':'Лист 1'},
+        ]}
+        model = {'document_id':'model','path':source,'changed':False}
+        transport=Mock(document=sheet)
+        transport.list_documents.return_value=[model,sheet]
+        transport.call.return_value={'structuredContent':{'status':'succeeded',
+           'linked_projection_refresh':{'verified':True,'views':['V1'],'bindings':2}}}
+        ui=SimpleNamespace(mcp=transport,approve=Mock(return_value=True),cancelled=threading.Event(),
+                           same_document_revision=App.same_document_revision,
+                           check_drawing_projection=Mock(return_value='Сверено.'))
+        self.assertTrue(App.try_linked_drawing_regeneration(ui,sheet,Mock(),model_axis='Z'))
+        request=transport.call.call_args.args[1]['arguments']
+        self.assertEqual((request['id'], request['document_id'],request['expected_revision']),
+                         ('regenerate_linked_drawing','sheet',9))
+        ui.check_drawing_projection.assert_called_once()
+        with patch('app.checked',side_effect=RuntimeError('SAVE_PROJECTION_SOURCE_REQUIRED')):
+            with self.assertRaisesRegex(RuntimeError,'Сохраните изменения'):
+                App.try_linked_drawing_regeneration(ui,sheet,Mock(),model_axis='Z')
+
     def test_preview_options_are_read_only_and_revision_bound(self):
         spec,preview=model_drawing_request('С неё сделай чертёж на листе А4 в масштабе 1:2, покажи компоновку')
         self.assertEqual(spec,{'sheet_format':'A4','view_scale':.5})

@@ -1,4 +1,5 @@
 import json
+import ntpath
 import os
 import queue
 import re
@@ -2765,12 +2766,40 @@ class App(tk.Tk):
     def try_linked_drawing_regeneration(self,source,publish,*,model_axis=None):
         documents=self.mcp.list_documents(include_projection_sources=True)
         drawing=next((doc for doc in documents if doc['document_id']==source['document_id']),None)
-        if not drawing or not any(link.get('source_kind')=='external_file'
-                                  for link in drawing.get('projection_sources') or ()):
+        links=[link for link in (drawing or {}).get('projection_sources') or ()
+               if link.get('source_kind')=='external_file']
+        if not links:
             return False
         if not self.same_document_revision(drawing,source):
             raise RuntimeError('Чертёж изменился. Проверьте лист и повторите команду.')
         self.task_drawing_document_id=source['document_id']
+        by_file={}
+        for doc in documents:
+            file=document_file(doc)
+            if file and doc['document_id']!=drawing['document_id']:
+                by_file.setdefault(ntpath.normcase(ntpath.normpath(file)),[]).append(doc)
+        missing={}
+        unsaved={}
+        for link in links:
+            file=link.get('source_file')
+            if not isinstance(file,str) or not ntpath.isabs(file):
+                continue
+            key=ntpath.normcase(ntpath.normpath(file))
+            matches=by_file.get(key,[])
+            if len(matches)!=1:
+                missing[key]=file
+            elif matches[0].get('changed') is True:
+                unsaved[key]=file
+        if missing or unsaved:
+            clauses=[]
+            if missing:
+                clauses.append('Откройте исходные модели проекций в том же T-FLEX. Пути к файлам '+', '.join(missing.values())+'.')
+            if unsaved:
+                clauses.append('Сохраните изменения в исходных моделях. Пути к файлам '+', '.join(unsaved.values())+'.')
+            message=' '.join(clauses)+' Затем повторите команду обновления.'
+            publish('linked_drawing_source_blocked',document_id=drawing['document_id'],revision=drawing['revision'],
+                    missing_files=list(missing.values()),unsaved_files=list(unsaved.values()),text=message)
+            raise RuntimeError(message)
         args={'id':'regenerate_linked_drawing','args':{},'operation_id':str(uuid.uuid4()),
               'document_id':source['document_id'],'expected_revision':source['revision']}
         tool='tflex_run'
