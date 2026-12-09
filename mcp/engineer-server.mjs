@@ -459,6 +459,7 @@ async function connect(pid){
     connection.namedAxialProfile=result.named_axial_profile===true;
     connection.namedTaperProfile=result.named_taper_profile===true;
     connection.namedOrthogonalProfile=result.named_orthogonal_profile===true;
+    connection.namedDiagonalProfile=result.named_diagonal_profile===true;
     connection.resizeOrthogonalProfile=result.resize_orthogonal_profile===true;
     connection.resizeAxialSection=result.resize_axial_section===true;
     connection.resizeCapsuleStock=result.resize_capsule_stock===true;
@@ -1008,9 +1009,12 @@ async function run(args,{verifiedSectionChamfer=false}={}){
     if(!connection)throw Error('NOT_CONNECTED');
     if(connection.drawingAnnotationsVersion<28)throw Error('BRIDGE_UPDATE_REQUIRED: explicit part prototype and end view require bridge version 28');
   }
+  const outlineCorner=args.id==='add_section_angular_dimension'&&values.section_angular.verified_outline_corner===true;
+  if(outlineCorner&&!(connection?.drawingAnnotationsVersion>=63))
+    throw Error('BRIDGE_UPDATE_REQUIRED: verified outline angles require drawing annotations version 63');
   const admission=describeOperation(args.id);
   if(admission.status.startsWith("experimental")&&process.env.TFLEX_RESEARCH_MODE!=="1"&&
-    !(verifiedSectionChamfer&&args.id==='add_section_angular_dimension'&&connection?.drawingAnnotationsVersion>=34))
+    !outlineCorner&&!(verifiedSectionChamfer&&args.id==='add_section_angular_dimension'&&connection?.drawingAnnotationsVersion>=34))
     throw Error("RESEARCH_MODE_REQUIRED: enable only in owned isolated test process");
   if(['add_end_radial_dimension','add_end_leader'].includes(args.id)&&process.env.TFLEX_RESEARCH_MODE!=='1'){
     if(values.end_leader?.arrow_type!==undefined||values.end_leader?.arrow_own_size!==undefined)
@@ -1070,6 +1074,8 @@ async function run(args,{verifiedSectionChamfer=false}={}){
     throw Error('BRIDGE_UPDATE_REQUIRED: arc and line profiles require a bridge with arc_line_profile');
   if(args.id==='create_polygon_profile'&&values.bind_taper_coordinates&&!connection?.namedTaperProfile)
     throw new Error('Обновите мост T-FLEX для восстановления конического профиля.');
+  if(args.id==='create_polygon_profile'&&values.allow_diagonal_edges&&!connection?.namedDiagonalProfile)
+    throw new Error('Обновите мост T-FLEX для восстановления профиля с наклонными рёбрами.');
   if(args.id==='create_polygon_profile'&&values.bind_planar_coordinates&&!connection?.namedOrthogonalProfile)
     throw new Error('Обновите мост T-FLEX для восстановления именованных координат эскиза.');
   if(args.id==='create_polygon_profile'&&values.bind_section_coordinates&&!connection?.namedAxialProfile)

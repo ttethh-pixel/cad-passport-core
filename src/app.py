@@ -21,7 +21,8 @@ from drawing_passport_reuse import lookup_verified_passport, remember_verified_p
 from replay_drawing import DrawingReplayError, run_drawing_replay
 from replay_model import ModelReplayScope, load_model_replay
 from replay_selection import capture_selected_target, run_selected_replay
-from drawing_layout_review import (MODEL_SHEET_TOOLS, assess_layout, describe_layout, drawing_preview_options,
+from drawing_layout_review import (MODEL_SHEET_TOOLS, add_outline_corner_angle, assess_layout, describe_layout,
+                                   drawing_preview_options,
                                    issue_model_sheet, model_drawing_request, read_layout, repair_drawing_layout,
                                    requested_drawing_projection_check, requested_model_drawing,
                                    requested_axial_bushing, requested_drawing_repair, unavailable)
@@ -2336,6 +2337,8 @@ class App(tk.Tk):
             stock=read_exchange_stock(lambda:self.mcp.document,invoke,legacy=legacy,
                                       stepped_axial=versions.get('legacy_axial_step') is True,
                                       tapered_axial=versions.get('legacy_tapered_step') is True)
+            if stock.get('diagonal_profile') and connection.get('named_diagonal_profile') is not True:
+                raise RuntimeError('Обновите мост T-FLEX для восстановления профиля с наклонными рёбрами.')
             journal.record('step_reconstruction_parameters',source_document=source,source_sha256=digest,**stock)
         finally:
             if path is not None:
@@ -2656,7 +2659,8 @@ class App(tk.Tk):
             name='деталь с коническими переходами'
             detail='Конические и цилиндрические участки проверены. Радиусы и отметки профиля заданы именованными переменными.'
         if orthogonal:
-            detail='Ступени и выемки проверены. Координаты контура заданы именованными переменными.'
+            contour='Наклонные стенки и наружный контур' if stock.get('diagonal_profile') else 'Ступени и выемки'
+            detail=contour+' проверены. Координаты контура заданы именованными переменными.'
             if holes:
                 detail+=f' Сквозных отверстий восстановлено — {len(holes)}.'
         if capsule:
@@ -2682,6 +2686,13 @@ class App(tk.Tk):
                 if summary is None:
                     raise RuntimeError('Деталь построена. Мост пока не подтвердил компоновку связанного чертежа.')
                 publish('message_completed',item_id='step-sheet',text=summary)
+            if stock.get('diagonal_profile'):
+                connection=(self.mcp.connection or {}).get('structuredContent') or {}
+                if connection.get('drawing_annotations_version',0)>=63:
+                    angle=add_outline_corner_angle(lambda:self.mcp.document,invoke)
+                    if angle is not None:
+                        publish('message_completed',item_id='step-outline-angle',
+                                text=f'Нанесён ассоциативный угол наклонной стенки {angle:.2f}°.')
         if retire_source:
             retire_source()
         publish('task_completed',metrics=metrics,interrupted=self.cancelled.is_set(),

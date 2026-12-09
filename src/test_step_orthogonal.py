@@ -1,7 +1,7 @@
 import math
 import unittest
 
-from step_orthogonal import _closed_rim, read_orthogonal_step
+from step_orthogonal import _closed_rim, _diagonal_stock, read_orthogonal_step
 
 
 def circle(center, radius, z, start=0, end=math.tau):
@@ -107,3 +107,14 @@ class OrthogonalStepTests(unittest.TestCase):
         self.assertEqual(result['size_mm'],[72,54,13])
         self.assertEqual([(bore['center'],bore['diameter']) for bore in result['bores']],bores)
         self.assertTrue(all(bore['span']==[0,13] for bore in result['bores']))
+
+    def test_diagonal_profile_keeps_one_coordinate_per_station_and_rejects_crossing(self):
+        points=[[0,0],[50,0],[55,20],[20,20],[20.0000001,35],[0,35]]
+        stock=_diagonal_stock([points,list(reversed(points))])
+        self.assertTrue(stock['diagonal_profile'])
+        self.assertEqual(stock['profile_size_mm'],[55,35])
+        self.assertAlmostEqual(stock['profile_area_mm2'],1350)
+        self.assertEqual(stock['profile_points_mm'][3:5],[[20,20],[20,35]])
+
+        crossing=[[0,0],[50,0],[10,35],[55,20],[20,20],[0,35]]
+        self.assertIsNone(_diagonal_stock([crossing,crossing]))

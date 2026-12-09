@@ -79,3 +79,13 @@ test('helper modifications invalidate candidate and prevent promotion',async()=>
   await writeFile(helper,'// helper v2');assert.equal((await listCandidates(root)).recipes[0].status,'stale');
   await assert.rejects(()=>promoteCandidate('with_helper',{reviewer:'reviewer',evidencePath:'unused'},root),/dependencies changed/);
 });
+
+test('diagonal edges require a named planar contour', () => {
+  const points_mm=[[0,0],[-50,0],[-55,-20],[-20,-20],[-20,-35],[0,-35]];
+  const args={points_mm,allow_diagonal_edges:true,bind_planar_coordinates:true};
+  assert.deepEqual(validateOperation('create_polygon_profile',args),args);
+  assert.throws(()=>validateOperation('create_polygon_profile',{points_mm,allow_diagonal_edges:true}),
+    /DIAGONAL_EDGES_REQUIRE_NAMED_PLANAR_PROFILE/);
+  assert.throws(()=>validateOperation('create_polygon_profile',{...args,plane:'Front'}),
+    /ORTHOGONAL_PROFILE_REQUIRES_TOP/);
+});

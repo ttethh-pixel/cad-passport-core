@@ -170,7 +170,7 @@ namespace TflexCodexBridge {
         if(S(a,"secret")!=Secret||S(a,"instance_id")!=Instance)throw new InvalidOperationException("INSTANCE_MISMATCH");
         if(owner!=null&&owner!=S(a,"session_id"))throw new InvalidOperationException("SESSION_BUSY");
         owner=S(a,"session_id");if(String.IsNullOrEmpty(owner))throw new ArgumentException("session_id required");
-        return D("status","succeeded","instance_id",Instance,"session_id",owner,"pid",Process.GetCurrentProcess().Id,"documents",ListDocs(),"versions",VersionInfo(),"selection_context",true,"arc_line_profile",true,"document_save_copy",true,"selected_face_bore",true,"drawing_end_diameter_candidate",true,"drawing_view_position",true,"drawing_annotations_version",62,"test_resize_through_bore_candidate",true,"test_resize_plate_bore_candidate",true,"test_resize_pocket_depth_candidate",true,"tower_slot_candidate",true,"test_move_plate_bore_candidate",true,"plate_cut_refresh_candidate",true,"plate_bore_datums_candidate",true,"test_edit_linear_bore_array_candidate",true,"drill_side_blind_bore_candidate",true,"parametric_plate_candidate",true,"parametric_block",true,"parametric_block_recovery",true,"stock_bore_datums",true,"named_axial_profile",true,"named_taper_profile",true,"named_orthogonal_profile",true,"resize_orthogonal_profile",true,"resize_axial_section",true,"resize_capsule_stock",true,"circular_pattern",true,"resize_circular_bore_array",true,"flange_cutter_datums",true,"step_exchange_candidate",true,"sheet_metal_candidate",true,"sheet_development",true,"drawing_area_geometry_candidate",true,"flange_dimension_layout_diagnostic",true,"technical_annotations_inspection_candidate",true,"roughness_absolute_candidate",true,"subsequent_drawing_sheet_candidate",true);
+        return D("status","succeeded","instance_id",Instance,"session_id",owner,"pid",Process.GetCurrentProcess().Id,"documents",ListDocs(),"versions",VersionInfo(),"selection_context",true,"arc_line_profile",true,"document_save_copy",true,"selected_face_bore",true,"drawing_end_diameter_candidate",true,"drawing_view_position",true,"drawing_annotations_version",63,"test_resize_through_bore_candidate",true,"test_resize_plate_bore_candidate",true,"test_resize_pocket_depth_candidate",true,"tower_slot_candidate",true,"test_move_plate_bore_candidate",true,"plate_cut_refresh_candidate",true,"plate_bore_datums_candidate",true,"test_edit_linear_bore_array_candidate",true,"drill_side_blind_bore_candidate",true,"parametric_plate_candidate",true,"parametric_block",true,"parametric_block_recovery",true,"stock_bore_datums",true,"named_axial_profile",true,"named_taper_profile",true,"named_orthogonal_profile",true,"named_diagonal_profile",true,"resize_orthogonal_profile",true,"resize_axial_section",true,"resize_capsule_stock",true,"circular_pattern",true,"resize_circular_bore_array",true,"flange_cutter_datums",true,"step_exchange_candidate",true,"sheet_metal_candidate",true,"sheet_development",true,"drawing_area_geometry_candidate",true,"flange_dimension_layout_diagnostic",true,"technical_annotations_inspection_candidate",true,"roughness_absolute_candidate",true,"subsequent_drawing_sheet_candidate",true);
       }
       Auth(a);
       if(rollbackTransaction!=null)throw new InvalidOperationException("NATIVE_TRANSACTION_REENTRANT_CALL");
@@ -1505,6 +1505,8 @@ namespace TflexCodexBridge {
         firstSectionOutline=FindSectionLine(sectionPairView,Obj(sectionPairSettings,"first"));
         secondSectionOutline=FindSectionLine(sectionPairView,Obj(sectionPairSettings,"second"));
         if(firstSectionOutline.ID==secondSectionOutline.ID)throw new ArgumentException("Distinct lines required");
+        if(angular&&Object.Equals(sectionPairSettings.ContainsKey("verified_outline_corner")?sectionPairSettings["verified_outline_corner"]:null,true))
+          VerifyOutlineAngleInput(args,sectionPairView,sectionPairSettings,firstSectionOutline,secondSectionOutline);
         if(d.GetDimensions().Any(dim=>(!angular||dim is TFlex.Model.Model2D.AngularDimension)&&
           dim.DependsOn(firstSectionOutline)&&dim.DependsOn(secondSectionOutline)))
           throw new InvalidOperationException(angular?"DRAWING_ANGLE_ALREADY_REFERENCES_LINES":"DRAWING_DIMENSION_ALREADY_REFERENCES_LINES");
@@ -1930,6 +1932,8 @@ namespace TflexCodexBridge {
               throw new InvalidOperationException("ANGLE_VALUE_MISMATCH: "+dimension.Value.Value.ToString(CultureInfo.InvariantCulture));
             if(angularTextAnchor!=null&&!VerifyAngularTextAnchor(d,section.SourcePage,dimension,angularTextAnchor,angularTextAnchorPosition))
               throw new InvalidOperationException("ANGLE_TEXT_ANCHOR_UNCONFIRMED");
+            if(Object.Equals(settings.ContainsKey("verified_outline_corner")?settings["verified_outline_corner"]:null,true))
+              VerifyOutlineAnglePlacement(d,dimension);
           }
            else if(testBore!=null) {
              testBoreTool.Diameter=newTestBoreDiameter;
@@ -3646,6 +3650,45 @@ namespace TflexCodexBridge {
       if(matches.Length!=1)throw new InvalidOperationException("DRAWING_RADIAL_ARC_NOT_UNIQUE");
       return matches[0];
     }
+    static void VerifyOutlineAngleInput(Dictionary<string,object> args,Projection view,Dictionary<string,object> settings,
+      ProjectionOutline first,ProjectionOutline second) {
+      if(S(args,"view")==null||view is ProjectionWithSection||!PocketDepthNear(view.Scale.Value,1)||
+          settings.ContainsKey("use_construction_rays")||settings.ContainsKey("text_anchor_projection_mm")||
+          settings.ContainsKey("text_offset")||settings.ContainsKey("shelf_offset")||
+          !PocketDepthNear(N(settings,"offset_mm"),18))
+        throw new InvalidOperationException("OUTLINE_ANGLE_REQUIRES_EXPLICIT_PLAIN_VIEW");
+      var lines=new[]{(TFlex.Model.Model2D.LineGeometry)first.Geometry,(TFlex.Model.Model2D.LineGeometry)second.Geometry};
+      var ends=new[]{Convert.ToBoolean(Obj(settings,"first")["end"]),Convert.ToBoolean(Obj(settings,"second")["end"])};
+      var anchors=lines.Select((line,i)=>ends[i]?new[]{line.X2,line.Y2}:new[]{line.X1,line.Y1}).ToArray();
+      var rays=lines.Select((line,i)=>ends[i]?new[]{line.X1-line.X2,line.Y1-line.Y2}:
+        new[]{line.X2-line.X1,line.Y2-line.Y1}).ToArray();
+      var bases=rays.Select(ray=>Math.Abs(ray[1])<.001).ToArray();
+      bool diagonal=rays.Where((ray,i)=>!bases[i]).All(ray=>Math.Abs(ray[0])>.001&&Math.Abs(ray[1])>.001);
+      if(!PocketDepthSame(anchors[0],anchors[1])||bases.Count(value=>value)!=1||!diagonal)
+        throw new InvalidOperationException("OUTLINE_ANGLE_REQUIRES_SHARED_HORIZONTAL_BASE");
+      for(int axis=0;axis<2;axis++)rays[bases[0]?0:1][axis]*=-1;
+      double dot=rays[0][0]*rays[1][0]+rays[0][1]*rays[1][1];
+      double cross=rays[0][0]*rays[1][1]-rays[0][1]*rays[1][0];
+      double angle=Math.Atan2(cross,dot)*180/Math.PI;
+      var directions=bases.Select((isBase,i)=>ends[i]==isBase?"Head":"Tail").ToArray();
+      if(angle<25||angle>85||!PocketDepthNear(angle,N(settings,"expected_deg"))||
+          S(settings,"position")!="Between"+directions[0]+"And"+directions[1])
+        throw new InvalidOperationException("OUTLINE_ANGLE_SECTOR_UNCONFIRMED");
+    }
+
+    void VerifyOutlineAnglePlacement(Document document,TFlex.Model.Model2D.AngularDimension dimension) {
+      var layout=InspectFlangeDimensionLayout(document,false,true);
+      var id=dimension.ObjectId.ToString();
+      var bounds=((IEnumerable<object>)layout["dimensions"]).Cast<Dictionary<string,object>>().Single(row=>S(row,"object_id")==id);
+      var ink=(Dictionary<string,object>)layout["rendered_annotation_ink"];
+      bool measured=((IEnumerable<Dictionary<string,object>>)ink["assessed"]).Any(row=>S(row,"object_id")==id);
+      bool overlap=((IEnumerable<object>)ink["overlaps"]).Cast<Dictionary<string,object>>().Any(row=>S(row,"kind")=="nonlinear_overlap"&&
+        ((IEnumerable<string>)row["object_ids"]).Contains(id));
+      if(S(bounds,"frame_placement")!="candidate_inside"||S(bounds,"title_block_placement")!="candidate_clear"||
+          S(ink,"status")!="checked"||!measured||overlap)
+        throw new InvalidOperationException("OUTLINE_ANGLE_PLACEMENT_UNCONFIRMED");
+    }
+
     static ProjectionOutline FindSectionLine(Projection view,Dictionary<string,object> settings,string error="SECTION_LINE_NOT_UNIQUE") {
       if(settings==null)throw new ArgumentException("Line selector required");
       double scale=view.Scale.Value;
@@ -4322,7 +4365,8 @@ if(id=="extrude_curve_surface") {
           RequireParametricSketch(S(a,"plane","Top")=="Top"&&!a.ContainsKey("profile_translation_mm")&&
             !a.ContainsKey("plane_ref")&&!Object.Equals(a.ContainsKey("bind_section_coordinates")?a["bind_section_coordinates"]:null,true),
             "ORTHOGONAL_PROFILE_REQUIRES_TOP_AT_ORIGIN");
-          return BuildNamedOrthogonalProfile(d,name,pts);
+          bool diagonal=Object.Equals(a.ContainsKey("allow_diagonal_edges")?a["allow_diagonal_edges"]:null,true);
+          return BuildNamedOrthogonalProfile(d,name,pts,diagonal);
         }
         bool tapered=Object.Equals(a.ContainsKey("bind_taper_coordinates")?a["bind_taper_coordinates"]:null,true);
         if(tapered)RequireParametricSketch(S(a,"plane")=="Front"&&!a.ContainsKey("plane_ref")&&

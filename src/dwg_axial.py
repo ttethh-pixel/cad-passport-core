@@ -894,8 +894,12 @@ def rebuild_orthogonal_stock(stock, document, invoke, *, source_type="DWG"):
             'document_id':pinned,'expected_revision':current['revision']})['created_ref']
 
     top=stock['size_mm'][2]
-    profile=run('create_polygon_profile',{'name':f'Ступенчатый контур {source_type}','bind_planar_coordinates':True,
-        'points_mm':[[-x,-y] for x,y in stock['profile_points_mm']]})
+    profile_label='Контур с наклонной стенкой' if stock.get('diagonal_profile') else 'Ступенчатый контур'
+    profile_args={'name':f'{profile_label} {source_type}','bind_planar_coordinates':True,
+                  'points_mm':[[-x,-y] for x,y in stock['profile_points_mm']]}
+    if stock.get('diagonal_profile'):
+        profile_args['allow_diagonal_edges']=True
+    profile=run('create_polygon_profile',profile_args)
     result=run('extrude',{'profile_ref':profile,'depth_mm':top,'name':f'Выдавливание контура {source_type}'})
     measured=invoke('tflex_measure',{'target_ref':result})['measurement']
     if (measured.get('valid') is not True or measured.get('body_count')!=1 or

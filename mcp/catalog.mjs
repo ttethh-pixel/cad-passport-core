@@ -518,6 +518,8 @@ axialPolygon.inputSchema.properties.bind_taper_coordinates={type:'boolean',
   description:'Связать замкнутое сечение Front с переменными TaperRadius и TaperZ. Вершины задаются как [радиус, Z]; наклонный отрезок даёт конический переход.'};
 axialPolygon.inputSchema.properties.bind_planar_coordinates={type:'boolean',
   description:'В пустой детали связать ортогональный контур на Top с именованными переменными ContourX и ContourY. Передайте [-X,-Y], минимум мировых X и Y равен нулю.'};
+axialPolygon.inputSchema.properties.allow_diagonal_edges={type:'boolean',
+  description:'Только с bind_planar_coordinates. Разрешить наклонные прямые рёбра простого замкнутого контура Top.'};
 const cylinder=operations.find(o=>o.id==='create_cylinder');
 const datumFaceKeys=['datum_x_face_ref','datum_y_face_ref','datum_z_face_ref'];
 cylinder.inputSchema.properties.flange_ref={...operationReference,description:'Свежая ссылка на именованное осевое вращение для зависимого резца.'};
@@ -887,6 +889,7 @@ const angularDimension=operation('add_section_angular_dimension','Добавит
   {section_angular:{type:'object',description:'Два контура разреза, направления и ожидаемый угол для экспериментального ассоциативного размера.',additionalProperties:false,required:['first','second','position','expected_deg'],properties:{
     first:operations.find(o=>o.id==='create_flange_drawing').inputSchema.properties.section_between.properties.first,
     second:operations.find(o=>o.id==='create_flange_drawing').inputSchema.properties.section_between.properties.second,
+    verified_outline_corner:{type:'boolean',description:'Острый угол наклонной наружной стенки к продолжению прямой базы на явно заданном обычном виде. Мост 63 проверяет обе привязки и размещение до записи.'},
     use_construction_rays:{type:'boolean',description:'Только изолированный исследовательский сеанс. Связать угол с направленными лучами через указанные концы контуров. Порядок лучей задаёт сектор, position должен быть BetweenHeadAndHead.'},
     position:{type:'string',enum:['BetweenHeadAndHead','BetweenHeadAndTail','BetweenTailAndHead','BetweenTailAndTail'],description:'Направления измерения выбирают сектор между прямыми. Проверьте дугу и число в PDF.'},
     expected_deg:{type:'number',exclusiveMinimum:0,exclusiveMaximum:360,description:'Независимо рассчитанное ожидаемое значение угла в градусах.'},
@@ -894,7 +897,7 @@ const angularDimension=operation('add_section_angular_dimension','Добавит
     text_offset:{type:'number',description:'Экспериментальное смещение размерного числа вдоль дуги. Требуется версия аннотаций моста 10 или новее. Единицы и направление требуют проверки.'},
     text_anchor_projection_mm:{type:'array',minItems:2,maxItems:2,items:{type:'number'},description:'Экспериментальный узел [X,Y] в локальных мм страницы разреза 1:1. Только исследовательский режим и единственный активный учебный документ текущего сеанса. Требуется версия аннотаций моста 24 или новее. Исключает text_offset. Фактическое положение размерного числа требует проверки PDF.'},
     shelf_offset:{type:'number',description:'Экспериментальная длина полки. Требуется версия аннотаций моста 10 или новее. Единицы и направление требуют проверки.'}
-  }}},['section_angular'],[],['TFlex.Model.Model2D.AngularDimension.SetTwoOutlines'],['Только исследовательский режим, версия аннотаций моста 9 или новее. На учебных разрезах подтверждены значение и две связи после открытия для 90° и для 45° на блоке с фаской 8×45°. Испытанные компоновки 45° не приняты: в одной линейный размер пересекал знак секущей, в другой дуга пересекала контур и штриховку, а число было вне сектора. Рабочее размещение и остальные варианты угла требуют отдельной проверки PDF.']);
+  }}},['section_angular'],[],['TFlex.Model.Model2D.AngularDimension.SetTwoOutlines'],['В обычном режиме флаг verified_outline_corner разрешает угол 25–85° между наклонным контуром и продолжением горизонтальной базы на обычном виде в масштабе 1:1. Требуется мост 63. Для остальных углов требуется исследовательский режим и мост 9 или новее. На учебных разрезах подтверждены значение и две связи после открытия для 90° и для 45° на блоке с фаской 8×45°. Испытанные компоновки 45° не приняты: в одной линейный размер пересекал знак секущей, в другой дуга пересекала контур и штриховку, а число было вне сектора. Рабочее размещение и остальные варианты угла требуют отдельной проверки PDF.']);
 angularDimension.status='experimental_unverified';
 operations.push(angularDimension);
 // Revisions, object IDs and topological indices illustrate the shape returned by the live queries.
@@ -1261,6 +1264,8 @@ export function validateOperation(id,args={}) {
       (args.bind_section_coordinates||args.bind_planar_coordinates||args.plane!=='Front'||args.plane_ref||
        args.points_mm.length<4||args.points_mm.length>36||args.points_mm.some(point=>point[0]<0)))
     throw Error('TAPER_PROFILE_REQUIRES_FRONT_AND_NONNEGATIVE_RADII');
+  if(id==='create_polygon_profile'&&args.allow_diagonal_edges&&!args.bind_planar_coordinates)
+    throw Error('DIAGONAL_EDGES_REQUIRE_NAMED_PLANAR_PROFILE');
   if(id==='create_polygon_profile'&&args.bind_planar_coordinates &&
       (args.bind_section_coordinates || (args.plane??'Top')!=='Top' ||
        args.profile_translation_mm || args.plane_ref || args.points_mm.length<6 || args.points_mm.length>32))

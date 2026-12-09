@@ -3,7 +3,7 @@ import math
 import re
 from uuid import uuid4
 
-from dwg_axial import closed_line_loops, dwg_orthogonal_stock, _same_edges
+from dwg_axial import closed_line_loops, dwg_orthogonal_stock, _same_edges, _unique_levels
 from step_axial import TOLERANCE
 
 
@@ -72,20 +72,71 @@ def _check_material(points, expected, reference, invoke):
     return True
 
 
+def _diagonal_stock(caps):
+    first,second=caps
+    if not _same_edges(first,second):
+        return None
+    stations=[_unique_levels(point[axis] for point in first) for axis in (0,1)]
+    origin=[values[0] for values in stations]
+    points=[[min(values,key=lambda level:abs(level-value))-base
+             for value,values,base in zip(point,stations,origin)] for point in first]
+    edges=list(zip(points,points[1:]+points[:1]))
+
+    def cross(a,b,c):
+        return (b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0])
+
+    for i,(a,b) in enumerate(edges):
+        for j,(c,d) in enumerate(edges[:i-1] if i else []):
+            if i==len(edges)-1 and j==0:
+                continue
+            if (all(max(min(a[k],b[k]),min(c[k],d[k]))<=min(max(a[k],b[k]),max(c[k],d[k])) for k in (0,1))
+                    and cross(a,b,c)*cross(a,b,d)<=0 and cross(c,d,a)*cross(c,d,b)<=0):
+                return None
+    area=abs(sum(a[0]*b[1]-b[0]*a[1] for a,b in edges))/2
+    width,height=[max(point[axis] for point in points) for axis in (0,1)]
+    if area<=TOLERANCE or not (TOLERANCE<width<=100000 and TOLERANCE<height<=100000):
+        return None
+    levels=sorted({point[1] for point in points})
+    samples=[]
+    for low,high in zip(levels,levels[1:]):
+        if high-low<=TOLERANCE:
+            continue
+        y=(low+high)/2
+        crossings=sorted(a[0]+(b[0]-a[0])*(y-a[1])/(b[1]-a[1])
+                         for a,b in edges if (a[1]>y)!=(b[1]>y))
+        if len(crossings)%2:
+            return None
+        x_levels=[-1,*crossings,width+1]
+        for i,(left,right) in enumerate(zip(x_levels,x_levels[1:])):
+            if right-left>TOLERANCE:
+                samples.append(([(left+right)/2,y],'inside' if i%2 else 'outside'))
+    if {state for _,state in samples}!={'inside','outside'}:
+        return None
+    return {'geometry_family':'orthogonal_profile','diagonal_profile':True,'source_origin_mm':origin,
+            'profile_points_mm':points,'profile_size_mm':[width,height],'profile_area_mm2':area,
+            'sample_cells':samples}
+
+
 def read_orthogonal_step(faces, measured, reference, invoke):
     planar=[face for face in faces if face.get('surface_type')=='PlaneSurface']
     cylinders=[face for face in faces if face.get('surface_type')=='CylinderSurface']
     if not 8<=len(planar)<=34 or len(cylinders)>16 or len(planar)+len(cylinders)!=len(faces):
         return None
     cap_levels=[]
+    diagonal=False
     for face in planar:
         normal=face.get('plane_normal')
         point=face.get('plane_origin_mm')
-        if (not face.get('bounds_valid')
-                or not normal or not point or sum(abs(value)>1-1e-8 for value in normal)!=1):
+        if not face.get('bounds_valid') or not normal or not point:
             return None
         if abs(normal[2])>1-1e-8:
             cap_levels.append(point[2])
+        elif abs(normal[2])>1e-8:
+            return None
+        elif max(abs(normal[0]),abs(normal[1]))<1-1e-8:
+            diagonal=True
+    if diagonal and cylinders:
+        return None
     if len(cap_levels)!=2:
         return None
     z0,z1=sorted(cap_levels)
@@ -116,10 +167,9 @@ def read_orthogonal_step(faces, measured, reference, invoke):
         start,end=samples[0],samples[-1]
         delta=[abs(a-b) for a,b in zip(start,end)]
         varying=[i for i,length in enumerate(delta) if length>TOLERANCE]
-        if len(varying)!=1:
+        if len(varying)!=1 and not (diagonal and varying==[0,1]):
             return None
-        axis=varying[0]
-        if axis==2:
+        if varying==[2]:
             if not all(abs(a-b)<=TOLERANCE for a,b in zip(sorted((start[2],end[2])),(z0,z1))):
                 return None
             if not any(abs(math.dist(start[:2],bore['center'])-bore['diameter']/2)<=TOLERANCE
@@ -133,11 +183,13 @@ def read_orthogonal_step(faces, measured, reference, invoke):
                                       'object_id':edge['ref']['edge_index']})
     if len(layers[0])+2!=len(planar) or len(layers[0])!=len(layers[1]) or len(vertical)!=len(layers[0]):
         return None
-    caps=[closed_line_loops([(edge['start'],edge['end']) for edge in layer]) for layer in layers]
+    caps=[closed_line_loops([(edge['start'],edge['end']) for edge in layer],allow_diagonal=diagonal)
+          for layer in layers]
     if (any(len(cap)!=1 for cap in caps) or not _same_edges(caps[0][0],caps[1][0]) or
             not all(sum(math.dist(point,vertex)<=TOLERANCE for point in vertical)==1 for vertex in caps[0][0])):
         return None
-    stock=dwg_orthogonal_stock({'solid_vectors_only':True,'outlines':layers[0]})
+    stock=(_diagonal_stock([cap[0] for cap in caps]) if diagonal else
+           dwg_orthogonal_stock({'solid_vectors_only':True,'outlines':layers[0]}))
     if not stock:
         return None
     origin=stock['source_origin_mm']
@@ -159,7 +211,7 @@ def read_orthogonal_step(faces, measured, reference, invoke):
     xyz=[[value+offset for value,offset in zip(point,[*origin,z0])] for point,_ in check]
     if not _check_material(xyz,[state for _,state in check],reference,invoke):
         return None
-    stock.pop('source_outline_ids')
+    stock.pop('source_outline_ids',None)
     return {**stock,'size_mm':[*stock['profile_size_mm'],height],'volume_mm3':volume,
             'bores':sorted(bores,key=lambda bore:bore['center']),'source_origin_mm':[*origin,z0],
             'source_cap_edge_indices':[[edge['object_id'] for edge in layer] for layer in layers],

@@ -145,6 +145,76 @@ def reflow_new_sheet(layout, offsets, move, *, scale=1, restore_rejected=False):
     return layout
 
 
+def outline_corner_angles(layout):
+    views=[view for view in layout.get('views',[]) if view.get('role')=='end_view'
+           and view.get('scale')==1 and view.get('name')=='base-view']
+    if len(views)!=1:
+        return []
+    view=views[0]
+    lines=[(row['outline_id'],line['start'],line['end']) for row in view.get('contours',[])
+           if row.get('from_model_operation')
+           and (line:=row.get('line_in_projection_page_mm')) and
+           math.dist(line['start'],line['end'])>1]
+    result=[]
+    for slope_id,a,b in lines:
+        if min(abs(a[0]-b[0]),abs(a[1]-b[1]))<=.001:
+            continue
+        candidates=[]
+        for base_id,c,d in lines:
+            if slope_id==base_id or abs(c[1]-d[1])>.001:
+                continue
+            for slope_end,corner in enumerate((a,b)):
+                for base_end,anchor in enumerate((c,d)):
+                    if math.dist(corner,anchor)>.001:
+                        continue
+                    other_slope=(b,a)[slope_end]
+                    other_base=(d,c)[base_end]
+                    base_vector=[value-other for value,other in zip(anchor,other_base)]
+                    slope_vector=[other-value for other,value in zip(other_slope,corner)]
+                    cross=base_vector[0]*slope_vector[1]-base_vector[1]*slope_vector[0]
+                    dot=sum(x*y for x,y in zip(base_vector,slope_vector))
+                    angle=math.degrees(math.atan2(abs(cross),dot))
+                    if not 25<=angle<=85:
+                        continue
+                    def selector(first,last,end):
+                        mx,my=[(x+y)/2 for x,y in zip(first,last)]
+                        return {'mid_x_mm':mx,'mid_y_mm':my,'length_mm':math.dist(first,last),'end':bool(end)}
+                    base=(selector(c,d,base_end),'Head' if base_end else 'Tail',base_id)
+                    slope=(selector(a,b,slope_end),'Tail' if slope_end else 'Head',slope_id)
+                    first,second=(base,slope) if cross>0 else (slope,base)
+                    candidates.append(({'view':view['object_id'],'section_angular':{
+                        'first':first[0],'second':second[0],'position':f'Between{first[1]}And{second[1]}',
+                        'expected_deg':angle,'offset_mm':18,'verified_outline_corner':True}},
+                        {first[2],second[2]}))
+        if len(candidates)==1:
+            result.extend(candidates)
+    return result
+
+
+def add_outline_corner_angle(document, invoke):
+    layout=invoke(LAYOUT_TOOL,{'include_contours':True,'include_rendered_annotations':True})
+    pinned=document()
+    if not pinned or (layout.get('document_id'),layout.get('revision_read_end'))!=(
+            pinned['document_id'],pinned['revision']):
+        raise RuntimeError('Чертёж изменился перед проверкой наклонных рёбер.')
+    candidates=outline_corner_angles(layout)
+    if len(candidates)!=1:
+        return None
+    args,supports=candidates[0]
+    expected=args['section_angular']['expected_deg']
+    invoke('tflex_run',{'id':'add_section_angular_dimension','document_id':pinned['document_id'],
+        'expected_revision':pinned['revision'],'operation_id':str(uuid4()),'args':args})
+    after=invoke(LAYOUT_TOOL,{'include_rendered_annotations':True})
+    current=document()
+    if not current or current['document_id']!=pinned['document_id'] or current['revision']<=pinned['revision']:
+        raise RuntimeError('После нанесения угла T-FLEX не подтвердил новую редакцию листа.')
+    matches=[row for row in after['dimensions'] if row['native_type']=='AngularDimension' and
+             set(row['linked_outline_ids'])==supports and abs(row['value']-expected)<.001]
+    if len(matches)!=1 or after.get('revision_read_end')!=current['revision']:
+        raise RuntimeError('После записи не подтверждены величина угла и обе привязки.')
+    return expected
+
+
 def issue_model_sheet(options, document, invoke, emit_review):
     initial = document()
     if not initial:

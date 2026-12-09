@@ -321,7 +321,7 @@ namespace TflexCodexBridge {
       return plan.Result;
     }
 
-    AreaProfile BuildNamedOrthogonalProfile(Document document,string name,List<TFlex.Drawing.Point> points) {
+    AreaProfile BuildNamedOrthogonalProfile(Document document,string name,List<TFlex.Drawing.Point> points,bool diagonal) {
       RequireParametricSketch(!Document3D.GetOperations(document).Any()&&!Document3D.GetProfiles(document).Any(),
         "ORTHOGONAL_PROFILE_REQUIRES_EMPTY_DOCUMENT");
       RequireParametricSketch(points.Count>=6&&points.Count<=32&&
@@ -331,15 +331,10 @@ namespace TflexCodexBridge {
       int count=points.Count;
       for(int i=0;i<count;i++) {
         var a=points[i];var b=points[(i+1)%count];
-        RequireParametricSketch((a.X==b.X)!=(a.Y==b.Y),"ORTHOGONAL_PROFILE_REQUIRES_RIGHT_ANGLES");
-        for(int j=0;j<i-1;j++) {
-          if(i==count-1&&j==0)continue;
-          var c=points[j];var e=points[j+1];
-          bool intersects=Math.Max(Math.Min(a.X,b.X),Math.Min(c.X,e.X))<=Math.Min(Math.Max(a.X,b.X),Math.Max(c.X,e.X))&&
-            Math.Max(Math.Min(a.Y,b.Y),Math.Min(c.Y,e.Y))<=Math.Min(Math.Max(a.Y,b.Y),Math.Max(c.Y,e.Y));
-          RequireParametricSketch(!intersects,"ORTHOGONAL_PROFILE_SELF_INTERSECTION");
-        }
+        RequireParametricSketch(a.X!=b.X||a.Y!=b.Y,"PLANAR_PROFILE_ZERO_EDGE");
+        RequireParametricSketch(diagonal||((a.X==b.X)!=(a.Y==b.Y)),"ORTHOGONAL_PROFILE_REQUIRES_RIGHT_ANGLES");
       }
+      RequireParametricSketch(SimpleLinearLoop(points),"PLANAR_PROFILE_SELF_INTERSECTION");
       Func<IEnumerable<double>,string,Dictionary<double,Variable>> bind=(coordinates,axis)=>
         coordinates.Distinct().OrderByDescending(value=>value).Select((value,index)=>new {value,index}).ToDictionary(
           item=>item.value,item=>{
@@ -422,6 +417,7 @@ namespace TflexCodexBridge {
       AreaProfile profile;
       var points=ReadOrthogonalCoordinates(document,extrusion,out profile,cutters.Length==0)
         .Select(pair=>pair.Select(variable=>variable.RealValue).ToArray()).ToArray();
+      RequireParametricSketch(IsOrthogonalLoop(points),"DIAGONAL_PROFILE_BORE_NOT_SUPPORTED");
       double diameter=Positive(args,"diameter_mm");
       RequireOrthogonalBoreClearance(points,center,diameter);
       if(cutters.Length>0) {
@@ -609,6 +605,13 @@ namespace TflexCodexBridge {
       return plan;
     }
 
+    static bool IsOrthogonalLoop(double[][] points) {
+      return points.Select((a,index)=>{
+        var b=points[(index+1)%points.Length];
+        return (a[0]==b[0])!=(a[1]==b[1]);
+      }).All(rightAngle=>rightAngle);
+    }
+
     static double ConfigureOrthogonalEdit(OrthogonalProfileEdit plan,string role,double value) {
       var stations=Enumerable.Range(0,2).Select(axis=>plan.VertexCoordinates.Select(pair=>pair[axis])
         .GroupBy(variable=>variable.ObjectId).Select(group=>group.First()).OrderBy(variable=>variable.RealValue).ToArray()).ToArray();
@@ -619,6 +622,7 @@ namespace TflexCodexBridge {
         previous=plan.Depth;plan.Depth=value;
         return previous;
       }
+      RequireParametricSketch(IsOrthogonalLoop(OrthogonalPoints(plan)),"DIAGONAL_PROFILE_ONLY_THICKNESS_EDIT");
       if(role=="extent_x"||role=="extent_y"||role=="ledge_x"||role=="ledge_y") {
         int axis=role.EndsWith("_x",StringComparison.Ordinal)?0:1;
         bool ledge=role.StartsWith("ledge_",StringComparison.Ordinal);
@@ -753,6 +757,10 @@ namespace TflexCodexBridge {
 
 
     static bool SimpleTaperedSection(List<TFlex.Drawing.Point> points) {
+      return points.Any(point=>point.X>0)&&SimpleLinearLoop(points);
+    }
+
+    static bool SimpleLinearLoop(List<TFlex.Drawing.Point> points) {
       Func<TFlex.Drawing.Point,TFlex.Drawing.Point,TFlex.Drawing.Point,double> turn=(a,b,c)=>
         (b.X-a.X)*(c.Y-a.Y)-(b.Y-a.Y)*(c.X-a.X);
       for(int i=0;i<points.Count;i++)for(int j=0;j<i-1;j++) {
@@ -763,7 +771,7 @@ namespace TflexCodexBridge {
           Math.Max(Math.Min(a.Y,b.Y),Math.Min(c.Y,e.Y))<=Math.Min(Math.Max(a.Y,b.Y),Math.Max(c.Y,e.Y));
         if(overlappingBounds&&turn(a,b,c)*turn(a,b,e)<=0&&turn(c,e,a)*turn(c,e,b)<=0)return false;
       }
-      return points.Any(point=>point.X>0);
+      return true;
     }
 
     CircularArrayOperation BuildCircularArray(Document document,Dictionary<string,object> args,string name) {

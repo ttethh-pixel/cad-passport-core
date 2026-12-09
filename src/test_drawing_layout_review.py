@@ -328,3 +328,28 @@ class DrawingLayoutReviewTests(TestCase):
         offsets = {'dim':0}
         self.assertEqual(reflow_new_sheet(start,offsets,move,scale=.5),clear)
         self.assertEqual([entry.args[1] for entry in move.call_args_list],[6,12,20,-6])
+
+
+class OutlineAngleTests(TestCase):
+    def test_outer_angle_uses_actual_endpoints_and_skips_obtuse_base(self):
+        from drawing_layout_review import outline_corner_angles
+
+        def line(identifier,start,end):
+            return {'outline_id':identifier,'from_model_operation':True,'service':True,
+                    'line_in_projection_page_mm':{'start':start,'end':end}}
+
+        contour=[line('slope',[-27.5,-2.5],[-22.5,17.5]),
+                 line('base',[-22.5,17.5],[27.5,17.5]),
+                 line('other-base',[7.5,-2.5],[-27.5,-2.5])]
+        view={'object_id':'view-id','role':'end_view','name':'base-view','scale':1,'contours':contour}
+        [(args,supports)]=outline_corner_angles({'views':[view]})
+        settings=args['section_angular']
+        self.assertEqual(supports,{'base','slope'})
+        self.assertEqual(settings['position'],'BetweenTailAndTail')
+        self.assertAlmostEqual(settings['expected_deg'],75.963756532,places=8)
+        self.assertFalse(settings['first']['end'])
+        self.assertTrue(settings['second']['end'])
+        self.assertTrue(settings['verified_outline_corner'])
+        self.assertEqual(outline_corner_angles({'views':[{**view,'scale':2}]}),[])
+        contour.append(line('duplicate',[-22.5,17.5],[20,17.5]))
+        self.assertEqual(outline_corner_angles({'views':[view]}),[])
