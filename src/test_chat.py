@@ -8,9 +8,13 @@ from progress import Task,event,stage_label,safe
 class AppVersionTests(unittest.TestCase):
     def test_qwen38_passport_checkbox_defaults_off_and_survives_save(self):
         import app
+        import gc
         import tkinter.ttk as ttk
         from unittest.mock import patch
         from chat_ui import RoundButton
+
+        # Finalize destroyed Tk variables before other tests can run worker threads.
+        self.addCleanup(gc.collect)
 
         def descendants(widget):
             for child in widget.winfo_children():
