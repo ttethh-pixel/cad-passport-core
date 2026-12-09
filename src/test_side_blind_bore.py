@@ -12,6 +12,15 @@ class SideBlindBoreTests(unittest.TestCase):
         )
         self.assertEqual(spec, ('X', -1, [42, -8, 11], 6.5, 11))
 
+    def test_written_depth_preserves_all_side_face_constraints(self):
+        requests=(
+            'На боковой грани Y=-15 сделай глухое отверстие Ø6 мм глубиной 9 мм с центром X=0, Z=0, внутрь +Y.',
+            'На боковой грани Y=-15 просверли глухое отверстие Ø6 мм, на глубину 9 мм с центром X=0, Z=0, внутрь +Y.',
+        )
+        for prompt in requests:
+            self.assertEqual(parse_side_blind_bore(prompt),('Y',1,[0,-15,0],6,9))
+        self.assertIsNone(parse_side_blind_bore(requests[0].replace('глубиной 9 мм ','')))
+
     def test_rejects_direction_on_another_axis(self):
         with self.assertRaisesRegex(RuntimeError, 'направление вдоль оси грани'):
             parse_side_blind_bore('На боковой грани Y=0 сделай глухое Ø5×8 с центром X=20, Z=6, внутрь +X')

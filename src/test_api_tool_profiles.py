@@ -817,6 +817,32 @@ class CompactToolsTests(unittest.TestCase):
         self.assertEqual((native['id'],native['args'],native['document_id'],native['expected_revision']),
                          ('loft_profiles',args,'fixture',4))
 
+    def test_local_shortlist_uses_confirmed_slot_topology_before_provider_selection(self):
+        document={'document_id':'fixture','revision':4}
+        names=['test_resize_pocket_depth','test_resize_tower_slot']
+        mcp=Mock(tools=self.tools,document=document,application_id='fixture',mode_instructions='')
+        prompt='Поменяй глубину прямоугольного паза в тестовой стойке'
+        mcp.call.side_effect=[
+            {'structuredContent':{'status':'succeeded','document':document,
+                'operations':[],'tower_slot_research_editing':{'floor_z_mm':70}}},
+            {'structuredContent':{'status':'succeeded','operations':[{'id':name,'mutates':True} for name in names]}},
+            {'structuredContent':{'status':'succeeded','operations':[{
+                'id':name,'mutates':True,'reachable_via':'run','inputSchema':{'type':'object','properties':{}},
+            } for name in names]}},
+        ]
+        settings={'url':'http://127.0.0.1:8080/v1','model':'qwen3.8-flash-next-iq2_xs'}
+        agent=ApiAgent(settings,Mock(),Mock(),mcp=mcp)
+        with patch('backend.urllib.request.urlopen',return_value=reply({
+                'role':'assistant','content':'[УТОЧНЕНИЕ] До какой глубины изменить паз?' })) as provider:
+            agent.run(prompt,[],threading.Event(),require_execution=True)
+        request=json.loads(provider.call_args.args[0].data)
+        offered={tool['function']['name'] for tool in request['tools']}
+        self.assertEqual({name for name in offered if name.startswith('tflex_op_')},
+                         {'tflex_op_test_resize_tower_slot'})
+        self.assertEqual([call.args[1]['name'] for call in mcp.call.call_args_list],
+                         ['tflex_get_context','tflex_find_operations','tflex_describe_operations'])
+        self.assertEqual(mcp.call.call_args.args[1]['arguments']['ids'],['test_resize_tower_slot'])
+
     def test_compact_alias_uses_only_current_confirmed_document(self):
         from uuid import UUID
 
@@ -2525,6 +2551,25 @@ class CompactToolsTests(unittest.TestCase):
         issue = operation_argument_issue(dict(geometry, expected={'size_mm':{'min_mm':[0,0,0]}}),
                                          cylinder['inputSchema'])
         self.assertIn('args.expected.size_mm', issue)
+
+    def test_operation_schema_checks_enums_limits_and_nonfinite_values(self):
+        from api_tool_profiles import operation_argument_issue
+        self.assertIsNone(operation_argument_issue('X',{'type':'string','enum':['X','Y','Z']}))
+        self.assertIn('допустимые значения',operation_argument_issue('W',{'type':'string','enum':['X','Y','Z']}))
+        self.assertIn('> 0',operation_argument_issue(0,{'type':'number','exclusiveMinimum':0}))
+        self.assertIn('≤ 32',operation_argument_issue(33,{'type':'integer','maximum':32}))
+        self.assertIn('конечным',operation_argument_issue(float('nan'),{'type':'number'}))
+        self.assertIn('конечным',operation_argument_issue(10**400,{'type':'number'}))
+
+    def test_cad_admission_distinguishes_single_block_from_other_topology(self):
+        from api_tool_profiles import operation_context_issue
+        snapshot={'status':'succeeded','operations':[{'type':'Block','top_level':True}]}
+        self.assertIsNone(operation_context_issue('drill_side_blind_bore',snapshot))
+        self.assertIsNotNone(operation_context_issue('drill_side_blind_bore',{
+            **snapshot,'operations':[{'type':'Cylinder','top_level':True}]}))
+        self.assertIsNotNone(operation_context_issue('drill_side_blind_bore',{
+            **snapshot,'operations':snapshot['operations']*2}))
+        self.assertIsNone(operation_context_issue('hole',snapshot))
 
     def test_xml_tool_plan_is_retried_without_dispatching_text(self):
         mcp = Mock(tools=self.tools, application_id='fixture', mode_instructions='')

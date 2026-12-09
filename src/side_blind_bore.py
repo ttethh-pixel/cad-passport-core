@@ -8,7 +8,8 @@ TOOLS = {'tflex_get_context', 'tflex_measure', 'tflex_list_faces', 'tflex_run'}
 _NUMBER = r'[+−-]?\d+(?:[.,]\d+)?'
 _REQUEST = re.compile(
     rf'\s*на\s+(?:(?:длинной|короткой)\s+)?боковой\s+грани\s+([xy])\s*=\s*({_NUMBER})'
-    rf'\s+(?:сделай|просверли)\s+глухое(?:\s+отверстие)?\s*[Ø⌀φ]\s*({_NUMBER})\s*[×xх]\s*({_NUMBER})'
+    rf'\s+(?:сделай|просверли)\s+глухое(?:\s+отверстие)?\s*[Ø⌀φ]\s*({_NUMBER})'
+    rf'(?:\s*[×xх]\s*({_NUMBER})|\s*(?:мм\s*)?,?\s*(?:глубиной|на\s+глубину)\s+({_NUMBER}))'
     rf'\s*(?:мм\s+)?\s*с\s+центром\s+([xyz])\s*=\s*({_NUMBER})\s*,\s*([xyz])\s*=\s*({_NUMBER})'
     r'\s*,?\s*внутрь\s*([+−-])\s*([xy])[.!]?\s*', re.I,
 )
@@ -18,7 +19,7 @@ def parse_side_blind_bore(prompt):
     match = _REQUEST.fullmatch(prompt)
     if not match:
         return None
-    axis, face, diameter, depth, a, value_a, b, value_b, sign, direction = match.groups()
+    axis, face, diameter, compact_depth, written_depth, a, value_a, b, value_b, sign, direction = match.groups()
     axis, a, b, direction = (letter.upper() for letter in (axis, a, b, direction))
     if {axis, a, b} != set('XYZ') or axis != direction:
         raise RuntimeError('Укажите координату боковой грани, две координаты центра и направление вдоль оси грани.')
@@ -28,7 +29,7 @@ def parse_side_blind_bore(prompt):
 
     coordinates = {axis: number(face), a: number(value_a), b: number(value_b)}
     entry = [coordinates[k] for k in 'XYZ']
-    diameter, depth = number(diameter), number(depth)
+    diameter, depth = number(diameter), number(compact_depth or written_depth)
     if not all(math.isfinite(value) for value in (*entry, diameter, depth)) or diameter < .02 or depth < .01:
         raise RuntimeError('Укажите конечные координаты и положительные диаметр и глубину отверстия.')
     return axis, 1 if sign == '+' else -1, entry, diameter, depth

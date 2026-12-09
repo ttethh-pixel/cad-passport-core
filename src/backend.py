@@ -30,7 +30,7 @@ from uuid import uuid4
 from progress import READY_REPLY_GUIDANCE
 from api_tool_profiles import (AUTO_SEQUENCE_REQUEST, AUTO_SEQUENCE_SYSTEM, AUTO_SEQUENCE_TOOLS, COMPACT_SYSTEM, DRAWING_TASK, PASSPORT_SYSTEM, PASSPORT_UPDATE_FIELDS, PLAN_BUILD, PLAN_SYSTEM, PLAN_TASK, SLOT_EDIT_DEFINITION, SLOT_EDIT_ID,
     SLOT_EDIT_REQUEST, SLOT_EDIT_SYSTEM, SLOT_EDIT_TOOL, DISCOVERY_FOLLOWUP_TOOLS,
-    completion_tools, described_operation_tools, is_bore_only_request, is_flash_next, operation_argument_issue, operation_guidance_for_model, project_pinned_write_tools, centered_blind_bore_spec, centered_through_bore_spec, offset_through_bore_spec, single_primitive_spec, starting_primitive,
+    completion_tools, described_operation_tools, is_bore_only_request, is_flash_next, operation_argument_issue, operation_context_issue, operation_guidance_for_model, project_pinned_write_tools, centered_blind_bore_spec, centered_through_bore_spec, offset_through_bore_spec, single_primitive_spec, starting_primitive,
     block_center_blind_bore_spec, cube_bore_missing_diameter, incomplete_bore_request, rectangular_bore_spec, sphere_request_clarification, use_compact_api_profile)
 from support_build import SUPPORT_FIELDS, execute_support, parse_support_prompt
 from drawing_diameter import (MODEL_RESIZE_TOOLS, add_end_diameter, change_model_bore,
@@ -2815,6 +2815,7 @@ class ApiAgent:
         checked_plans = {}
         focus_on_discovered = False
         confirmed_context = None
+        native_snapshot = None
         native_mass_properties = None
         starter_notes = ''
         shortlist_requested = False
@@ -2827,6 +2828,12 @@ class ApiAgent:
         pending_bores = []
         through_bore = block_bore = None
         offset_center = None
+        def local_context_issue(operation):
+            if (self.local_flash_preset and native_snapshot and
+                    confirmed_document(native_snapshot)==confirmed_context and
+                    confirmed_document({'document':getattr(self.mcp,'document',None)})==confirmed_context):
+                return operation_context_issue(operation,native_snapshot)
+
         run_tool = base_tools.get('tflex_run') if self.compact_tools else None
         current = getattr(self.mcp,'document',None)
         if (run_tool and isinstance(current,dict) and current.get('document_id')
@@ -2841,6 +2848,8 @@ class ApiAgent:
             native_mass_properties = snapshot.get('native_mass_properties')
             if confirmed_context and confirmed_context[0] != current['document_id']:
                 confirmed_context = None
+            if confirmed_context:
+                native_snapshot = snapshot
             if plan_build_requested and confirmed_context:
                 structured_plan = self.try_structured_plan(
                     prompt, snapshot, set(base_tools), cancelled)
@@ -2941,6 +2950,7 @@ class ApiAgent:
                         row['id'] for row in search.get('operations') or []
                         if isinstance(row,dict) and row.get('mutates') is True
                         and isinstance(row.get('id'),str) and row['id'] and not row['id'].startswith('recipe:')
+                        and not local_context_issue(row['id'])
                     ))[:5]
                     if ids:
                         description = read('tflex_describe_operations', {'ids':ids})
@@ -3016,7 +3026,8 @@ class ApiAgent:
             history = [task_system or self.messages[0],*self.messages[history_start:]]
             base = ({name:tool for name, tool in base_tools.items() if name in followup_tools}
                     if focus_on_discovered else base_tools)
-            offered = {**base, **discovered} if focus_on_discovered else base
+            offered = ({**base, **{name:tool for name,tool in discovered.items()
+                        if not local_context_issue(tool['operation_id'])}} if focus_on_discovered else base)
             if packet_requested and not fallback_stepwise:
                 offered = {name:tool for name,tool in base_tools.items() if name in AUTO_SEQUENCE_TOOLS
                            and (build_observed or name!='tflex_verify_model_features')
@@ -3478,6 +3489,14 @@ class ApiAgent:
                         (args.get('document_id'),args.get('expected_revision'))==prior_packet['document'] and
                         prior_packet_needed(args.get('steps'),prior_packet['keys'])):
                     args['bindings_from']=prior_packet['operation_id']
+                context_issue=local_context_issue(args.get('id')) if name=='tflex_run' else None
+                if context_issue:
+                    detail=context_issue+' Выбери операцию по текущей геометрии или уточни цель.'
+                    self.messages.append({'role':'tool','tool_call_id':call['id'],'content':detail})
+                    self.emit(event('model_tool_rejected',tool=name,error=detail))
+                    invalid_arguments += 1
+                    mutation_blocked = True
+                    continue
                 status_read = name in OPERATION_STATUS_TOOLS
                 if self.compact_tools and (is_cad_write or status_read) and 'operation_id' not in tool:
                     schema = base_tools[name]['inputSchema'] if name in pinned_writes else tool['inputSchema']
@@ -3620,6 +3639,8 @@ class ApiAgent:
                     published_operations = {}
                     if run_tool:
                         for operation_tool in described_operation_tools(name, result, run_tool):
+                            if local_context_issue(operation_tool['operation_id']):
+                                continue
                             operation_name = operation_tool['name']
                             discovered.pop(operation_name, None)
                             discovered[operation_name] = operation_tool
@@ -3707,9 +3728,11 @@ class ApiAgent:
                         plan_correction_required = False
                     if name=='tflex_get_context':
                         confirmed_context = confirmed_document(structured) if ok else None
+                        native_snapshot = structured if confirmed_context else None
                         native_mass_properties = structured.get('native_mass_properties') if ok else None
                     elif not readonly:
                         confirmed_context = None
+                        native_snapshot = None
                         if ok and context_at_request and name in pinned_writes:
                             receipt = (structured.get('context') or {}).get('document') or structured.get('document_after')
                             after = confirmed_document({'document':receipt})
@@ -3765,6 +3788,7 @@ class ApiAgent:
                         if single_primitive and refreshed.get('operations')!=[]:
                             raise RuntimeError('В целевой детали появилась геометрия. Уточните, как продолжить построение.')
                         confirmed_context = current_pin
+                        native_snapshot = refreshed
                         native_mass_properties = refreshed.get('native_mass_properties')
                         checked_plans.clear()
                         bore_ref = bore_verification = None

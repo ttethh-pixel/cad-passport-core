@@ -3,6 +3,7 @@ import copy
 import json
 import math
 import re
+import sys
 import urllib.request
 from urllib.parse import urlsplit, urlunsplit
 
@@ -627,6 +628,23 @@ def project_pinned_write_tools(offered):
     return projected
 
 
+def operation_context_issue(identifier, snapshot):
+    if not isinstance(snapshot,dict) or snapshot.get('status')!='succeeded':
+        return None
+    if identifier=='drill_side_blind_bore':
+        operations=snapshot.get('operations')
+        if (isinstance(operations,list) and
+                (len(operations)!=1 or not isinstance(operations[0],dict) or operations[0].get('type')!='Block' or
+                 operations[0].get('top_level') is not True)):
+            return 'Сверление от выбранной грани требует одного прямоугольного блока без других операций.'
+    elif identifier in ('test_resize_tower_slot','test_resize_pocket_depth'):
+        tower=snapshot.get('tower_slot_research_editing')
+        if identifier=='test_resize_tower_slot' and not tower:
+            return 'T-FLEX не подтвердил редактируемый паз цилиндрической стойки.'
+        if identifier=='test_resize_pocket_depth' and tower:
+            return 'T-FLEX подтвердил паз цилиндрической стойки. Правка кармана плиты здесь неприменима.'
+
+
 def operation_argument_issue(value, schema, path='args'):
     kind = schema.get('type')
     if kind=='object':
@@ -655,13 +673,23 @@ def operation_argument_issue(value, schema, path='args'):
                 issue = operation_argument_issue(item, schema['items'], f'{path}[{index}]')
                 if issue:
                     return issue
-    elif kind=='number' and type(value) not in (int,float):
-        return path+' должен быть числом.'
-    elif kind=='integer' and type(value) is not int:
-        return path+' должен быть целым числом.'
+    elif kind in ('number','integer'):
+        if type(value) not in ((int,float) if kind=='number' else (int,)):
+            return path+(' должен быть числом.' if kind=='number' else ' должен быть целым числом.')
+        if not -sys.float_info.max <= value <= sys.float_info.max:
+            return path+' должен быть конечным числом.'
+        for bound,symbol,valid in (
+                ('minimum','≥',value>=schema.get('minimum',-math.inf)),
+                ('exclusiveMinimum','>',value>schema.get('exclusiveMinimum',-math.inf)),
+                ('maximum','≤',value<=schema.get('maximum',math.inf)),
+                ('exclusiveMaximum','<',value<schema.get('exclusiveMaximum',math.inf))):
+            if not valid:
+                return f'{path} должен быть {symbol} {schema[bound]}.'
     elif kind=='string':
         if not isinstance(value,str):
             return path+' должен быть строкой.'
+        if len(value)<schema.get('minLength',0):
+            return path+' — строка короче минимальной длины.'
         if schema.get('format')=='uuid' and not re.fullmatch(
                 r'[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}',value,re.I):
             return path+' должен содержать точный UUID v4 операции.'
@@ -670,6 +698,8 @@ def operation_argument_issue(value, schema, path='args'):
             return path+' не соответствует формату из схемы.'
     elif kind=='boolean' and type(value) is not bool:
         return path+' должен быть логическим значением.'
+    if 'enum' in schema and value not in schema['enum']:
+        return path+' — допустимые значения: '+json.dumps(schema['enum'],ensure_ascii=False)+'.'
 
 
 def operation_guidance_for_model(name, data, published):
