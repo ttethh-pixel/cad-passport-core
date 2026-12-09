@@ -36,6 +36,18 @@ class AnnotatedPlateTests(unittest.TestCase):
             self.assertEqual(update['features'][2]['parameters']['diameter']['value'],8)
             self.assertEqual(update['features'][2]['parameters']['diameter']['candidate_ids'],['f','g'])
 
+            original=annotations[1]['text']
+            annotations[1]['text']=original.replace(' 6 ',' @6 ')
+            annotations.append({'text':'THRU 68 тт X=10, Y=0','box':[133,205,110,18],'candidate_ids':['f','g']})
+            self.assertIsNotNone(annotated_plate_update(record,path))
+            annotations[-1]['text']='THRU 7 mm X=10, Y=0'
+            self.assertIsNone(annotated_plate_update(record,path))
+            annotations[-1]['text']='THRU 68 тт X=10, Y=0'
+            annotations[-1]['box']=[124,185,110,18]
+            self.assertIsNone(annotated_plate_update(record,path))
+            annotations.pop()
+            annotations[1]['text']=original
+
             second=annotations[-1]
             original=second['text']
             second['text']=original.replace('Ø8','Ø10')
@@ -61,6 +73,31 @@ class AnnotatedPlateTests(unittest.TestCase):
             self.assertNotIn('candidate_ids',new['features'][2]['parameters']['diameter'])
             for answer in ('Ø8','Сквозное Ø10 мм, X=10, Y=0','Сквозное Ø8 мм, X=12, Y=0'):
                 self.assertIsNone(annotated_plate_update(record,path,answer=answer))
+
+
+    def test_three_stock_dimensions_and_diameter_first_with_offset_holes(self):
+        labels=['54 x 34 x 8 mm','Ø6 mm THRU X=-12, Y=3','Ø8 mm Through; X=13, Y=-5']
+        annotations=[{'text':label,'box':[8,15+i*15,210,12],'candidate_ids':[f'd{i}']}
+                     for i,label in enumerate(labels)]
+        record={'drawing_id':'new','revision':1,'ocr':{'annotations':annotations},
+                'source':{'layout_candidates':[[19,69,273,173]]},
+                'body':{'candidate_ids':['d0','d1','d2'],'features':[],'passport':{'views':[]}}}
+        raster=Image.new('L',(320,260),255)
+        draw=ImageDraw.Draw(raster)
+        draw.rectangle([20,70,290,240],outline=0)
+        draw.ellipse([80,125,110,155],outline=0)
+        draw.ellipse([200,160,240,200],outline=0)
+        with TemporaryDirectory() as folder:
+            path=Path(folder)/'plate.png'
+            raster.save(path)
+            update=annotated_plate_update(record,path)
+            self.assertEqual(update['features'][0]['parameters']['thickness']['value'],8)
+            holes=[feat['parameters'] for feat in update['features'][1:]]
+            self.assertEqual([(hole['x']['value'],hole['y']['value']) for hole in holes],[(-12,3),(13,-5)])
+            for invalid in ('Ø8 mm Blind; X=13, Y=-5','Ø8 THRU; X=13, Y=-5','Ø8 mm Through; X=13, Y=5'):
+                with self.subTest(invalid=invalid):
+                    annotations[2]['text']=invalid
+                    self.assertIsNone(annotated_plate_update(record,path))
 
 
 class PlateClarificationTests(unittest.TestCase):

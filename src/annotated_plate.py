@@ -7,11 +7,24 @@ from passport_recipe import plate_dimensions_supported, plate_passport_update
 
 _NUMBER=r'[+-]?\d+(?:[.,]\d+)?'
 _MM=r'(?:mm|мм|тт)'
-_STOCK=re.compile(rf'({_NUMBER})\s*[×xх]\s*({_NUMBER})\s*{_MM}\s+(?:thickness|толщина)\s+({_NUMBER})\s*{_MM}',re.I)
-_HOLE=re.compile(
-    rf'(?:thru|сквозное)\s+[Ø⌀∅]?\s*({_NUMBER})\s*{_MM}\s*,?\s*(?:at\s*)?[xх]\s*=?\s*({_NUMBER})\s*,\s*[yу]\s*=?\s*({_NUMBER}|[oо])',
-    re.I,
+_CROSS=r'[×xх]'
+_STOCK=(
+    re.compile(rf'({_NUMBER})\s*{_CROSS}\s*({_NUMBER})\s*{_MM}\s+(?:thickness|толщина)\s+({_NUMBER})\s*{_MM}',re.I),
+    re.compile(rf'({_NUMBER})\s*{_CROSS}\s*({_NUMBER})\s*{_CROSS}\s*({_NUMBER})\s*{_MM}',re.I),
 )
+_THROUGH=r'(?:thru|through|сквозное)'
+_CENTER=rf'\s*[,;]?\s*(?:at\s*)?[xх]\s*=?\s*({_NUMBER})\s*[,;]\s*[yу]\s*=?\s*({_NUMBER}|[oо])'
+_HOLE=(
+    re.compile(rf'{_THROUGH}\s+[Ø⌀∅@]?\s*({_NUMBER})\s*{_MM}{_CENTER}',re.I),
+    re.compile(rf'[Ø⌀∅]\s*({_NUMBER})\s*{_MM}\s+{_THROUGH}{_CENTER}',re.I),
+)
+
+
+def _annotation_match(formats, text):
+    for pattern in formats:
+        if match := pattern.fullmatch(text):
+            return match
+    return None
 
 
 def _hole_values(match):
@@ -78,10 +91,20 @@ def _ink_matches(image, guide, dimensions, holes, annotations):
     return True
 
 
+def _contains_label(outer, inner):
+    x,y,w,h=outer
+    a,b,c,d=inner
+    return x-8<=a and y-8<=b and a+c<=x+w+8 and b+d<=y+h+8
+
+
+def _same_label(a, b):
+    return _contains_label(a,b) and _contains_label(b,a)
+
+
 def _plate_annotations(record):
     annotations=(record.get('ocr') or {}).get('annotations') or []
     boxes=record.get('source',{}).get('layout_candidates') or []
-    if len(annotations) not in (2,3) or not boxes:
+    if not 2 <= len(annotations) <= 32 or not boxes:
         return None
     body=record['body']
     passport=body['passport']
@@ -89,23 +112,44 @@ def _plate_annotations(record):
             ('views','steps','gaps','source_requirements')):
         return None
     stock=None
-    holes=[]
-    sources={}
+    stock_source=None
+    proposed=[]
+    partial=[]
     for annotation in annotations:
         if not annotation.get('candidate_ids') or not set(annotation['candidate_ids'])<=set(body['candidate_ids']):
             return None
         text=annotation['text'].strip().replace('−','-')
-        if match:=_STOCK.fullmatch(text):
-            if stock is not None:
+        if match:=_annotation_match(_STOCK,text):
+            value=tuple(float(number.replace(',','.')) for number in match.groups())
+            if stock is not None and (value!=stock or not _same_label(stock_source['box'],annotation['box'])):
                 return None
-            stock=tuple(float(value.replace(',','.')) for value in match.groups())
-            sources['base']=annotation
-        elif match:=_HOLE.fullmatch(text):
-            holes.append(_hole_values(match))
-            sources[f'hole_{len(holes)}']=annotation
+            stock,stock_source=value,annotation
+        elif match:=_annotation_match(_HOLE,text):
+            proposed.append((_hole_values(match),annotation))
         else:
-            return None
-    if stock is None or len(holes)!=len(annotations)-1:
+            partial.append(annotation)
+    if stock is None:
+        return None
+    recognized={}
+    for hole,annotation in proposed:
+        x,y,diameter=hole
+        radius=diameter/2
+        if radius<=0 or abs(x)+radius>=stock[0]/2 or abs(y)+radius>=stock[1]/2:
+            partial.append(annotation)
+            continue
+        key=x,y
+        if key in recognized:
+            previous,source=recognized[key]
+            if hole != previous or not _same_label(source['box'],annotation['box']):
+                return None
+            continue
+        recognized[key]=(hole,annotation)
+    if len(recognized) not in (1,2):
+        return None
+    holes=[hole for hole,_ in recognized.values()]
+    sources={'base':stock_source, **{f'hole_{index}':row for index,(_,row) in enumerate(recognized.values(),1)}}
+    annotations=list(sources.values())
+    if any(not any(_contains_label(row['box'],reading['box']) for row in annotations) for reading in partial):
         return None
     guide=max(boxes,key=lambda box:box[2]*box[3])
     x,y,w,h=guide
@@ -142,7 +186,7 @@ def annotated_plate_update(record,image,*,answer=None):
     if answer is not None:
         if len(holes)!=1:
             return None
-        match=_HOLE.fullmatch(answer.strip().rstrip('.').replace('−','-'))
+        match=_annotation_match(_HOLE,answer.strip().rstrip('.').replace('−','-'))
         if not match:
             return None
         holes.append(_hole_values(match))
