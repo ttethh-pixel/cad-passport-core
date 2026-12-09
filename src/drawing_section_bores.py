@@ -572,3 +572,34 @@ def terminal_flange_caps(span, right_bore, crops, regions):
             'axial_interval_mm':span['axial_interval_mm'],'dimension_bar_px':span['bar']['bar_px'],
             'ocr_candidate_id':span['bar']['candidate_id'],'source_box':span['bar']['source_box'],
             'opposing_shoulders_px':sides,'reviewed':False}
+
+
+def short_axial_step_witness(chain, stations, walls):
+    """Bind both ends of a measured neck to already linked axial stations."""
+    role = chain.get('role_review') or {}
+    if (role.get('geometry_role')!='axial_section' or not role.get('source_sha256')
+            or stations.get('conflicts')):
+        return None
+    necks = [(wall,wall['adjacent_short_step']) for wall in walls
+             if wall.get('side_in_pixels')=='at_min_pixel' and wall.get('adjacent_short_step')
+             and wall.get('radial_hatch',{}).get('kind')=='bore_wall']
+    if len(necks)!=1:
+        return None
+    parent,neck = necks[0]
+    start,end = neck['axial_interval_px']
+    matched = [[row for row in stations['stations']
+                if any(abs(anchor-pixel)<=2 for anchor in row['x_candidates_px'])]
+               for pixel in (start,end)]
+    if any(len(choices)!=1 for choices in matched):
+        return None
+    first,last = (choices[0] for choices in matched)
+    a,b = first['z_mm_from_left'],last['z_mm_from_left']
+    span = b-a
+    if not (0<span<=12 and abs((end-start)/chain['px_per_mm_estimated']-span)<=.35):
+        return None
+    upper,lower = neck['walls_y_px']
+    return {'source_sha256':role['source_sha256'],'view_id':role['view_id'],
+            'mouth_ocr_candidate_id':parent['reading']['candidate_id'],
+            'diameter_reading':neck['reading'],'diameter_mm':neck['nominal_mm_candidate'],
+            'axial_interval_mm':[a,b],'depth_mm':round(span,4),'depth_box':[start,upper,end-start,lower-upper],
+            'start_station_candidates':first['candidate_ids'],'end_station_candidates':last['candidate_ids']}

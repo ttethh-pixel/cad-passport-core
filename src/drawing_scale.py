@@ -201,12 +201,7 @@ def section_dimension_chain(section, regions, candidates):
     return {'section_box':section,'px_per_mm_estimated':round(scale,4),'reviewed':False,'dimensions':supported[:8]}
 
 
-def lower_section_length_bars(chain, regions, candidates):
-    """Match labels to individual lower bars using the previously established scale."""
-    datum = max(chain['dimensions'],key=lambda row:row['nominal_mm_candidate'])
-    domain_left,_,domain_right = datum['bar_px']
-    scale = chain['px_per_mm_estimated']
-    horizontal,vertical = [_runs(regions,axis) for axis in (0,1)]
+def section_length_labels(candidates):
     labels = []
     for row in candidates:
         raw,box = row.get('text'),row.get('box')
@@ -217,6 +212,16 @@ def lower_section_length_bars(chain, regions, candidates):
         match = _SECTION_NOMINAL.fullmatch(raw.strip())
         if match:
             labels.append((row,float(match[1].replace(',','.')),box[0]+box[2]/2,box[1]+box[3]/2))
+    return labels
+
+
+def lower_section_length_bars(chain, regions, candidates):
+    """Match labels to individual lower bars using the previously established scale."""
+    datum = max(chain['dimensions'],key=lambda row:row['nominal_mm_candidate'])
+    domain_left,_,domain_right = datum['bar_px']
+    scale = chain['px_per_mm_estimated']
+    horizontal,vertical = [_runs(regions,axis) for axis in (0,1)]
+    labels = section_length_labels(candidates)
     located = []
     for left,level,right,_ in sorted(horizontal,key=lambda line:(line[1],line[0],line[2])):
         span = right-left

@@ -1074,7 +1074,9 @@ class ApiAgent:
                     try:
                         part = schema_arguments(message,function_name)
                         if context.get('inventory_guide'):
-                            part = normalize_inventory_group(group,part,views,candidate_ids=body['candidate_ids'])
+                            part = normalize_inventory_group(group,part,views,candidate_ids=body['candidate_ids'],
+                                terminal_flange=context.get('section_axial_stations',{}).get('terminal_flange'),
+                                group_prefix=f'g{index}_')
                             anchored = anchor_axial_inventory_numbers(group,part,witnesses,views)
                             if anchored:
                                 self.emit(event('passport_axial_diameter_anchored',**tracking,item_id=item_id,
@@ -1318,7 +1320,7 @@ class ApiAgent:
             from drawing_input import (attach_exterior_diameter_witnesses, drawing_section_axial_stations,
                                        drawing_end_hole_circle, drawing_section_end_walls, drawing_section_exterior,
                                        drawing_section_inner_intervals,
-                                       drawing_section_wall_sides, drawing_section_web)
+                                       drawing_section_wall_sides, drawing_section_web, read_web_thickness)
             from drawing_section_bores import bind_wall_endpoints
 
             walls = drawing_section_end_walls(self.mcp,drawing_id,revision,source,chain,record.get('ocr'))
@@ -1340,6 +1342,10 @@ class ApiAgent:
                         stations = drawing_section_axial_stations(
                             self.mcp,drawing_id,revision,source,chain,walls,record.get('ocr'))
                         if stations:
+                            thickness = read_web_thickness(self.mcp,drawing_id,revision,source,chain,
+                                                           web,stations,record.get('ocr'))
+                            if thickness:
+                                stations['web_thickness'] = thickness
                             context['section_axial_stations'] = stations
                             self.emit(event('passport_section_axial_stations',drawing_id=drawing_id,
                                             revision=revision,stations=stations))
@@ -1434,6 +1440,7 @@ class ApiAgent:
             format_guidance += ('section_axial_stations связывает номиналы только по совпавшим выносным линиям. '
                                 'Цепочки без общей базы содержат только относительные расстояния. '
                                 'terminal_flange связывает толщину фланца с обеими наружными стенками. '
+                                'right_counterbore_depth измеряет глубину до уступа за скруглением. '
                                 'axial_endpoint_witnesses связывает только совпавшие концы наблюдаемых участков '
                                 'с размерной отметкой. Не достраивай отсутствующий конец и не заполняй разрывы '
                                 'между участками без отдельного подтверждения. ')
@@ -1613,7 +1620,34 @@ class ApiAgent:
                     next(view for view in draft['passport']['views'] if view['id']==end_view)['reviewed']=True
                     self.emit(event('passport_end_view_verified',drawing_id=drawing_id,
                                     revision=revision,view_id=end_view))
-                from passport_draft_groups import confirm_terminal_flange_thickness
+                    from passport_mounting_roles import reclassify_mounting_facts
+                    mounting = reclassify_mounting_facts(record,draft,end_view,context['section_end_hole_circle'])
+                    if mounting:
+                        self.emit(event('passport_mounting_facts_reclassified',drawing_id=drawing_id,
+                                        revision=revision,features=mounting))
+                from passport_draft_groups import (confirm_axial_bore_diameters, confirm_rounded_right_bore_depth,
+                                                    confirm_short_axial_step, confirm_terminal_flange_thickness)
+                diameters = confirm_axial_bore_diameters(record,draft,context['candidate_structure'],
+                    context.get('section_end_wall_candidates',()))
+                if diameters:
+                    self.emit(event('passport_end_bore_diameters_confirmed',drawing_id=drawing_id,
+                                    revision=revision,parameters=diameters))
+                neck = confirm_short_axial_step(record,draft,diameters,
+                    context.get('section_axial_stations',{}).get('short_bore_step'))
+                if neck:
+                    self.emit(event('passport_short_bore_step_confirmed',drawing_id=drawing_id,
+                                    revision=revision,parameters=neck))
+                depth = confirm_rounded_right_bore_depth(record,draft,diameters,
+                    context.get('section_axial_stations',{}).get('right_counterbore_depth'))
+                if depth:
+                    self.emit(event('passport_right_bore_depth_confirmed',drawing_id=drawing_id,
+                                    revision=revision,parameter=depth))
+                from drawing_web_thickness import confirm_web_thickness
+                web_thickness = confirm_web_thickness(record,draft,
+                    context.get('section_axial_stations',{}).get('web_thickness'))
+                if web_thickness:
+                    self.emit(event('passport_web_thickness_confirmed',drawing_id=drawing_id,
+                                    revision=revision,parameter=web_thickness))
                 confirmed = confirm_terminal_flange_thickness(record,draft,
                     context.get('section_axial_stations',{}).get('terminal_flange'))
                 if confirmed:

@@ -362,11 +362,56 @@ def drawing_section_axial_stations(mcp, drawing_id, revision, source, chain, wal
     if connector:
         stations = section_axial_reference_stations(chain,[*lower,connector])
         stations['short_connector'] = connector
+    from drawing_section_bores import short_axial_step_witness
+
     stations['lower_bars'] = lower
+    neck = short_axial_step_witness(chain,stations,walls)
+    if neck:
+        stations['short_bore_step'] = neck
     flange = read_terminal_flange(mcp,drawing_id,revision,source,chain,stations,walls)
     if flange:
         stations['terminal_flange'] = flange
+    depth = read_right_counterbore_depth(mcp,drawing_id,revision,source,chain,walls,ocr)
+    if depth:
+        stations['right_counterbore_depth'] = depth
     return stations
+
+
+def read_web_thickness(mcp, drawing_id, revision, source, chain, web, stations, ocr):
+    from math import ceil, floor
+    from drawing_web_thickness import web_thickness_proof
+
+    if not web or not stations or not ocr or not source.get('sha256'):
+        return None
+    _, right = web['boundary_lines_px']
+    face = max(chain['dimensions'],key=lambda row:row['nominal_mm_candidate'])['bar_px'][2]
+    x0, y0 = max(0, right[0]-12), max(0, right[1]-25)
+    x1, y1 = min(source['width'], face+9), min(source['height'], right[3]+1)
+    if not (0 < x1-x0 and 0 < y1-y0 and (x1-x0)*(y1-y0)<=200000):
+        return None
+    regions = read_drawing_stroke_boxes(mcp,drawing_id,revision,[[x0,y0,x1-x0,y1-y0]],
+                                        line_limit=64,stroke_metadata=True)
+    proof = web_thickness_proof(chain,web,stations,regions,ocr.get('candidates',()))
+    if not proof or proof['source_sha256']!=source['sha256']:
+        return None
+    dimension = proof['right_dimension']
+    x,y,w,h = dimension['source_box']
+    left,top = max(0,floor(x-4)), max(0,floor(y-4))
+    right,bottom = min(source['width'],ceil(x+w+4)), min(source['height'],ceil(y+h+4))
+    box = [left,top,right-left,bottom-top]
+    try:
+        reply = mcp.call('tools/call',{'name':'tflex_read_drawing_region_ocr','arguments':{
+            'drawing_id':drawing_id,'revision':revision,'box':box,'engine':'tesseract','reading':'digits'}})
+    except (RuntimeError,OSError):
+        return None
+    data = reply.get('structuredContent') or {}
+    focused = data.get('ocr') or {}
+    if (reply.get('isError') or data.get('status')!='succeeded' or focused.get('engine')!='tesseract' or
+            (data.get('drawing_id'),data.get('revision'),data.get('box'),data.get('source_sha256'))!=
+            (drawing_id,revision,box,source['sha256'])):
+        return None
+    values = [row['text'].strip().replace(',','.') for row in focused.get('candidates',()) if row.get('angle')==0]
+    return {**proof,'focused_ocr_box':box} if values==[format(dimension['nominal_mm_candidate'],'g')] else None
 
 
 def read_terminal_flange(mcp, drawing_id, revision, source, chain, stations, walls):
@@ -385,6 +430,44 @@ def read_terminal_flange(mcp, drawing_id, revision, source, chain, stations, wal
     regions = read_drawing_stroke_boxes(mcp,drawing_id,revision,crops,line_limit=32,stroke_metadata=True)
     proof = terminal_flange_caps(span,right_bore,crops,regions)
     return {**proof,'source_sha256':source['sha256']} if proof else None
+
+
+
+
+def read_right_counterbore_depth(mcp, drawing_id, revision, source, chain, walls, ocr):
+    from math import ceil,floor
+    from drawing_section_depth import (right_depth_crop, rounded_right_depth_candidates,
+                                       shoulder_corner_boxes, verify_rounded_right_depth)
+
+    if not source.get('sha256') or chain.get('role_review',{}).get('source_sha256')!=source['sha256']:
+        return None
+    end = [row for row in walls if row.get('side_in_pixels')=='at_max_pixel']
+    if len(end)!=1:
+        return None
+    bore, = end
+    box = right_depth_crop(chain,source,bore)
+    if not box:
+        return None
+    regions = read_drawing_stroke_boxes(mcp,drawing_id,revision,[box],line_limit=32,stroke_metadata=True)
+    if len(regions)!=1:
+        return None
+    candidates = rounded_right_depth_candidates(chain,bore,regions[0],ocr.get('candidates',()))
+    proofs = []
+    for candidate in candidates:
+        boxes = shoulder_corner_boxes(candidate,source)
+        if len(boxes)!=2:
+            continue
+        corners = read_drawing_stroke_boxes(mcp,drawing_id,revision,boxes,stroke_metadata=True)
+        proof = verify_rounded_right_depth(candidate,source,boxes,corners)
+        if not proof:
+            continue
+        x,y,w,h = candidate['source_box']
+        left,top = max(0,floor(x-4)),max(0,floor(y-4))
+        right,bottom = min(source['width'],ceil(x+w+4)),min(source['height'],ceil(y+h+4))
+        crop = [left,top,right-left,bottom-top]
+        if _read_focused_dimension_digits(mcp,drawing_id,revision,source,crop)==candidate['nominal_mm_candidate']:
+            proofs.append({**proof,'focused_ocr_box':crop,'diameter_candidate_id':bore['reading']['candidate_id']})
+    return proofs[0] if len(proofs)==1 else None
 
 
 def read_short_axial_connector(mcp, drawing_id, revision, source, chain, stations):
@@ -558,6 +641,9 @@ def drawing_end_hole_circle(mcp, drawing_id, revision, source, chain, views, ocr
                                               chain['px_per_mm_estimated'],label)
         if outline:
             observed['outer_arc_label_evidence'] = outline
+        mounting = find_flange_mounting_diameter(mcp,drawing_id,revision,source,observed,chain,ocr)
+        if mounting:
+            observed['mounting_diameter_evidence'] = mounting
     return observed
 
 def find_pitch_arrow_evidence(mcp, drawing_id, revision, source, pattern, scale, ocr):
@@ -612,7 +698,7 @@ def _read_passport_radial_traces(mcp, drawing_id, revision, source, rays):
     return traces
 
 
-def _read_arc_label_digits(mcp, drawing_id, revision, source, box):
+def _read_focused_dimension_digits(mcp, drawing_id, revision, source, box):
     import re
     names = []
     for engine,reading in (('windows','text'),('tesseract','digits')):
@@ -677,7 +763,7 @@ def find_outline_arc_dimension(mcp, drawing_id, revision, source, pattern, scale
     similarity = relative_glyph_similarity(masks.get(tuple(template[0]),[]),masks.get(tuple(glyph),[]))
     if similarity<.75:
         return None
-    label = _read_arc_label_digits(mcp,drawing_id,revision,source,digits)
+    label = _read_focused_dimension_digits(mcp,drawing_id,revision,source,digits)
     diameter = 2*contour['arc_radius_px_estimated']/scale
     if label is None or abs(label-diameter)>max(.5,diameter*.012):
         return None
@@ -686,6 +772,56 @@ def find_outline_arc_dimension(mcp, drawing_id, revision, source, pattern, scale
             'label_digits_box':digits,'diameter_glyph_box':glyph,
             'reference_ocr_candidate_id':reference['ocr_candidate_id'],
             'glyph_similarity':similarity,'source_sha256':source['sha256'],'reviewed':False}
+
+
+
+def find_flange_mounting_diameter(mcp, drawing_id, revision, source, pattern, chain, ocr):
+    from drawing_flange_mounting import decimal_mounting_marks, match_focused_mounting_diameter, mounting_diameter_bar
+
+    paired = chain.get('paired_diameters',())
+    if len(paired)!=1 or not ocr:
+        return None
+    _,top,bottom = paired[0]['bars_px'][0]
+    marks = decimal_mounting_marks(pattern,chain,(top+bottom)/2,ocr.get('candidates',()))
+    if not marks:
+        return None
+    regions = read_drawing_stroke_boxes(mcp,drawing_id,revision,[mark['box'] for mark in marks],
+                                        line_limit=32,stroke_metadata=True)
+    regions_by_box = {tuple(region['box']):region for region in regions}
+    proofs = []
+    for mark in marks:
+        bar = mounting_diameter_bar(mark,regions_by_box.get(tuple(mark['box']),{}),chain['px_per_mm_estimated'])
+        if not bar:
+            continue
+        name = 'tflex_read_drawing_region_ocr'
+        try:
+            reply = mcp.call('tools/call',{'name':name,'arguments':{'drawing_id':drawing_id,
+                'revision':revision,'box':mark['box'],'engine':'windows','reading':'text'}})
+        except (RuntimeError,OSError):
+            return None
+        result = reply.get('structuredContent') or {}
+        data = result.get('ocr') or {}
+        if (reply.get('isError') or result.get('status')!='succeeded' or
+                (result.get('drawing_id'),result.get('revision'),result.get('box'))!=
+                (drawing_id,revision,mark['box']) or data.get('engine')!='windows'):
+            continue
+        recognized = match_focused_mounting_diameter(mark,data.get('candidates',()))
+        if recognized:
+            face = max(chain['dimensions'],key=lambda row:row['nominal_mm_candidate'])['bar_px'][2]
+            column,start,end = bar['bar_px']
+            lead = round((end-start)*.70)
+            root_box = [face-lead,start-8,column-face+lead+10,end-start+16]
+            root = read_drawing_stroke_boxes(mcp,drawing_id,revision,[root_box],line_limit=32,stroke_metadata=True)
+            if (len(root)!=1 or root[0].get('truncated') or not all(
+                    any(abs(line[1]-level)<=2 and face-lead+2<=line[0]<=face+2 and line[2]>=column-3
+                        for line in root[0].get('horizontal',())) for level in (start,end))):
+                continue
+        if recognized:
+            proofs.append({**bar,'nominal_mm_candidate':mark['nominal_mm'],
+                           'hole_count_observed':mark['hole_count_observed'],'centers_px':mark['centers_px'],
+                           'misread_candidate_id':mark['candidate']['id'],'focused_box':recognized['box'],
+                           'focused_text':recognized['text'],'source_sha256':source['sha256'],'reviewed':False})
+    return proofs[0] if len(proofs)==1 else None
 
 
 def attach_exterior_diameter_witnesses(mcp, drawing_id, revision, source, chain, intervals, ocr):

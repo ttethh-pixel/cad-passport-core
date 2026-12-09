@@ -204,11 +204,86 @@ def anchor_axial_inventory_numbers(group, reply, witnesses, views):
     return adjusted
 
 
-def normalize_inventory_group(group, reply, views=(), *, candidate_ids=()):
+def _restore_inventory_feature_ids(group, reply, prefix):
+    """Repair only a misplaced current-group prefix on an otherwise exact feature ID."""
+    if not prefix:
+        return
+    specs = {row['id']:row for row in group}
+    features = reply['features']
+    ids = [row.get('i') for row in features if isinstance(row,dict)]
+    if len(ids)!=len(features) or not all(isinstance(value,str) for value in ids) or len(set(ids))!=len(ids):
+        return
+    aliases = {}
+    for feature in features:
+        identifier = feature['i']
+        if identifier in specs:
+            continue
+        target = identifier.removeprefix(prefix)
+        spec = specs.get(target)
+        if (target==identifier or not spec or target in ids
+                or feature.get('l')!=spec.get('label') or not isinstance(feature.get('r'),list)
+                or sorted(feature['r'],key=str)!=sorted(spec['required'])):
+            return
+        aliases[identifier] = target
+    if {aliases.get(value,value) for value in ids}!=set(specs):
+        return
+    for feature in features:
+        feature['i'] = aliases.get(feature['i'],feature['i'])
+    for step in reply['steps']:
+        if isinstance(step,dict) and isinstance(step.get('f'),list):
+            step['f'] = [aliases.get(value,value) if isinstance(value,str) else value for value in step['f']]
+    for requirement in reply['source_requirements']:
+        if isinstance(requirement,dict) and isinstance(requirement.get('f'),str):
+            requirement['f'] = aliases.get(requirement['f'],requirement['f'])
+
+
+def _reconcile_inventory_parameters(feature, fields, reply, views, gap_limit):
+    from passport_compact_draft import PassportNumericConflict
+
+    rows = feature['p']
+    if not isinstance(feature.get('r'),list) or any(not isinstance(row,dict) or not isinstance(row.get('k'),str) for row in rows):
+        return
+    by_key = {}
+    for row in rows:
+        by_key.setdefault(row['k'],[]).append(row)
+    for key, entries in by_key.items():
+        if len(entries)<2 or key not in fields or key not in feature.get('r',()):
+            continue
+        first = entries[0]
+        conflicting = False
+        if all(row==first for row in entries):
+            kept = first
+        else:
+            if any(row.get('s') not in ('estimated','ambiguous') or row.keys()-{'k','s','v','e'}
+                   or not isinstance(row.get('e',{}),dict) for row in entries):
+                continue
+            comparable = [{**row,'e':{k:v for k,v in row.get('e',{}).items() if k!='n'}} for row in entries]
+            if all(row==comparable[0] for row in comparable):
+                notes = list(dict.fromkeys(row.get('e',{}).get('n','') for row in entries
+                                           if isinstance(row.get('e',{}).get('n',''),str)))
+                kept = {**first,'e':{**first.get('e',{}),'n':' '.join(note for note in notes if note)}}
+                if not kept['e']['n']:
+                    kept['e'].pop('n')
+            else:
+                if (len(reply['gaps'])>=gap_limit or not isinstance(feature.get('v'),list)
+                        or not any(view['i'] in feature['v'] for view in views)):
+                    continue
+                kept = {'k':key,'s':'ambiguous'}
+                conflicting = True
+        rows = [kept if row is first else row for row in rows if row is first or row['k']!=key]
+        feature['p'] = rows
+        if conflicting:
+            defer_inventory_conflict(reply,views,PassportNumericConflict(
+                'duplicate parameter',feature['i'],key,entries[-1].get('v'),first.get('v')))
+
+
+def normalize_inventory_group(group, reply, views=(), *, candidate_ids=(), terminal_flange=None, group_prefix=None):
     """Retain unresolved questions and replace an unusable crop with its shared view."""
     if not isinstance(reply,dict) or not all(isinstance(reply.get(key),list) for key in _GROUP_SECTIONS):
         return reply
+    _restore_inventory_feature_ids(group,reply,group_prefix)
     specs = {row['id']:set(row['required']) for row in group}
+    gap_limit = _group_limits({row['id']:row for row in group})['gaps']
     links = {(row['f'],row['k']) for row in reply['source_requirements']
              if isinstance(row,dict) and isinstance(row.get('f'),str) and isinstance(row.get('k'),str)}
     candidates = set(candidate_ids)
@@ -227,6 +302,7 @@ def normalize_inventory_group(group, reply, views=(), *, candidate_ids=()):
             isinstance(row,dict) and isinstance(row.get('k'),str) and row['k'] not in fields
             and row.get('s') in ('estimated','ambiguous') and 'v' not in row
             and (identifier,row['k']) not in links)]
+        _reconcile_inventory_parameters(feature,fields,reply,views,gap_limit)
         for row in feature['p']:
             if not isinstance(row,dict):
                 continue
@@ -238,6 +314,17 @@ def normalize_inventory_group(group, reply, views=(), *, candidate_ids=()):
             if evidence.get('u')=='mm' and evidence.get('q') in (
                     'diameter','radius','width','depth','height','thickness'):
                 evidence['q'] = 'length'
+            if terminal_flange and feature.get('l') in ('Фланец','Торцевой фланец') and row.get('k')=='thickness':
+                local_id = terminal_flange.get('ocr_candidate_id')
+                local_box = terminal_flange.get('source_box')
+                if (isinstance(local_id,str) and local_id.startswith('region:') and local_id not in candidates
+                        and evidence.get('c')==[local_id] and evidence.get('s')=='drawing' and evidence.get('u')=='mm'
+                        and evidence.get('b')==local_box and row.get('s') in ('estimated','confirmed')
+                        and type(row.get('v')) in (int,float) and row['v']==terminal_flange.get('thickness_mm_candidate')
+                        and isinstance(feature.get('v'),list)
+                        and any(view['i'] in feature['v'] and view['k']=='section' for view in views)):
+                    evidence.pop('c')
+                    evidence.update(l='terminal_flange',q='length')
             locator = evidence.get('l')
             if (isinstance(row.get('k'),str) and row['k'] in fields and row.get('s') in ('estimated','ambiguous') and 'v' not in row
                     and evidence.get('u') in ('mm','deg') and isinstance(locator,str) and locator in candidates):
@@ -448,3 +535,256 @@ def confirm_terminal_flange_thickness(record, draft, proof):
         r'(?:(?:какова|какая|уточните|подтвердите)\s+)?(?:(?:фактическая|фактическую|номинальная|номинальную)\s+)?'
         r'толщин[ау]\s+(?:торцевого\s+)?фланца',gap['question'].strip(' ?.').casefold()))]
     return f"{flange['id']}.thickness"
+
+
+def confirm_axial_bore_diameters(record, draft, guide, walls):
+    """Carry each short diameter label into its own measured end-bore slot."""
+    source = record.get('source',{}).get('sha256')
+    section = record.get('section_evidence') or {}
+    role = section.get('role_review') or {}
+    pairs = section.get('paired_diameters',())
+    if (not source or role.get('geometry_role')!='axial_section' or
+            any(item.get('source_sha256')!=source for item in (section,role)) or
+            role.get('box')!=section.get('section_box') or len(pairs)!=1):
+        return []
+    view_id = role['view_id']
+    passport = draft['passport']
+    if sum(view['id']==view_id and view['kind']=='section' and view['box']==role['box']
+           for view in passport['views'])!=1:
+        return []
+    pair, = pairs
+    readings = pair['readings']
+    reviewed_walls = role.get('walls',())
+    if len(readings)!=2 or len(reviewed_walls)!=2 or len(walls)!=2:
+        return []
+    sides = ('at_min_pixel','at_max_pixel')
+    observed = {row['side_in_pixels']:row for row in walls}
+    witnesses = axial_bore_diameter_witnesses(walls)
+    scopes = {side:[row['id'] for row in guide['features'] if row.get('bore_end')==side] for side in sides}
+    preliminary = record.get('preliminary_draft') or {}
+    if preliminary.get('source_sha256')!=source:
+        return []
+    prior = {row['id']:row for row in preliminary.get('draft',{}).get('features',())}
+    recognized = {row['id']:row for row in record.get('ocr',{}).get('candidates',())}
+    changed = []
+    for side,reading,reviewed in zip(sides,readings,reviewed_walls):
+        current = observed.get(side)
+        witness = witnesses.get(side)
+        candidate = recognized.get(reading['candidate_id'])
+        ids = scopes[side]
+        if (not current or not witness or not candidate or len(ids)!=1
+                or current['box']!=reviewed['box'] or current['walls_px']!=reviewed['lines']
+                or current['reading']!=reading or candidate['box']!=reading['source_box']
+                or candidate['text']!=reading['literal'] or witness['value']!=pair['nominal_mm_candidate']):
+            continue
+        identifier, = ids
+        matches = [feature for feature in draft['features'] if feature['id']==identifier]
+        if len(matches)!=1:
+            continue
+        feature, = matches
+        parameter = feature['parameters'].get('diameter') or {}
+        previous = prior.get(identifier,{})
+        previous_diameter = previous.get('parameters',{}).get('diameter') or {}
+        if (previous.get('label')!=feature['label'] or view_id not in previous.get('view_ids',())
+                or previous_diameter.get('status') not in ('estimated','confirmed')
+                or any(previous_diameter.get(key)!=parameter.get(key)
+                       for key in ('value','unit','quantity','candidate_ids','source_box'))):
+            continue
+        if (view_id not in feature['view_ids'] or 'diameter' not in feature['required'] or
+                parameter.get('status')!='estimated' or parameter.get('unit')!='mm' or
+                parameter.get('quantity')!='length' or parameter.get('value')!=witness['value'] or
+                parameter.get('candidate_ids')!=[reading['candidate_id']] or
+                parameter.get('source_box')!=reading['source_box']):
+            continue
+        requirements = [row for row in passport['source_requirements'] if row['id'] in parameter.get('requirement_ids',())]
+        if len(requirements)!=1 or any(
+                row['feature_id']!=identifier or row.get('expected_value')!=witness['value'] or
+                row.get('box')!=reading['source_box'] for row in requirements):
+            continue
+        if any(other is not parameter and (other.get('source_box')==reading['source_box'] or
+                reading['candidate_id'] in other.get('candidate_ids',()))
+                for row in draft['features'] for other in row['parameters'].values()):
+            continue
+        parameter.update(status='confirmed',source='drawing',
+                         note='Диаметр относится к своей паре стенок осевой расточки.')
+        changed.append(f'{identifier}.diameter')
+    return changed
+
+
+def _prior_bore_depth_box(record, draft, bore, previous, identifier, previous_depth):
+    """Recover the narrow requirement crop only within the same source and axial section."""
+    source = record['source']['sha256']
+    section = record['section_evidence']
+    role = section['role_review']
+    passport = draft['passport']
+    box = section.get('section_box')
+    view_id = role.get('view_id')
+    if (section.get('source_sha256')!=source or box!=role.get('box')
+            or view_id not in bore['view_ids'] or previous.get('view_ids')!=bore['view_ids']
+            or sum(view['id']==view_id and view['kind']=='section' and view['box']==box
+                   for view in passport['views'])!=1):
+        return None
+    archived = record['preliminary_draft']
+    if archived.get('source_sha256')!=source or previous['parameters']['depth'].get('requirement_ids')!=[identifier]:
+        return None
+    prior_draft = archived['draft']
+    if any(sum(identifier in entry.get('requirement_ids',()) for feature in item['features']
+               for entry in feature['parameters'].values())!=1 for item in (prior_draft,draft)):
+        return None
+    old = [row for row in prior_draft['passport']['source_requirements'] if row['id']==identifier]
+    if len(old)!=1 or old[0]['feature_id']!=bore['id'] or old[0].get('expected_value')!=previous_depth['value']:
+        return None
+    crop = old[0].get('box')
+    if (not isinstance(crop,list) or len(crop)!=4 or not all(type(v) in (int,float) and isfinite(v) for v in crop)):
+        return None
+    x,y,w,h = crop
+    left,top,width,height = box
+    if w<=0 or h<=0 or x<left or y<top or x+w>left+width or y+h>top+height:
+        return None
+    return crop
+
+
+def confirm_rounded_right_bore_depth(record, draft, diameters, proof):
+    """Replace an estimated tangent length only for the right bore already bound to its label."""
+    import re
+
+    source = record.get('source',{}).get('sha256')
+    section = record.get('section_evidence') or {}
+    role = section.get('role_review') or {}
+    if (not proof or not source or proof.get('source_sha256')!=source
+            or role.get('source_sha256')!=source or role.get('geometry_role')!='axial_section'):
+        return None
+    cid = proof['candidate_id']
+    ocr = [row for row in record.get('ocr',{}).get('candidates',()) if row['id']==cid
+           and row['box']==proof['source_box'] and row['text']==proof['literal']]
+    if len(ocr)!=1 or cid not in record.get('body',{}).get('candidate_ids',()):
+        return None
+    matches = [row for row in draft['features'] if f"{row['id']}.diameter" in diameters and
+               row['parameters']['diameter'].get('candidate_ids')==[proof['diameter_candidate_id']]]
+    if len(matches)!=1:
+        return None
+    bore, = matches
+    parameter = bore['parameters'].get('depth') or {}
+    estimated = parameter.get('value')
+    scale = section['px_per_mm_estimated']
+    _,_,face = proof['bar_px']
+    straight = (face-proof['tangent_x_px'])/scale
+    nominal = proof['nominal_mm_candidate']
+    direct = (parameter.get('source') in ('ocr','ocr_candidate') and parameter.get('locator')==cid
+              and parameter.get('source_box')==proof['source_box'] and estimated==nominal)
+    if (not re.fullmatch(r'правая\s+расточка(?:\s+[Ø⌀Фф]\s*\d+(?:[.,]\d+)?)?',bore['label'].strip(),re.I)
+            or 'depth' not in bore['required'] or parameter.get('status')!='estimated'
+            or parameter.get('unit')!='mm' or type(estimated) not in (int,float) or nominal<=straight
+            or (not direct and (parameter.get('source')!='section_inner_intervals' or abs(estimated-straight)>.10))):
+        return None
+    prior = [row for row in (record.get('preliminary_draft') or {}).get('draft',{}).get('features',())
+             if row['id']==bore['id'] and row['label']==bore['label']]
+    if len(prior)!=1:
+        return None
+    prior_depth = prior[0]['parameters'].get('depth',{})
+    expected_source = {'status':'estimated','source':'section_inner_intervals','unit':'mm'}
+    if (any(prior_depth.get(key)!=value for key,value in expected_source.items())
+            or type(prior_depth.get('value')) not in (int,float) or abs(prior_depth['value']-straight)>.10
+            or (not direct and prior_depth['value']!=estimated)):
+        return None
+    passport = draft['passport']
+    requirements = [row for row in passport['source_requirements'] if row['id'] in parameter.get('requirement_ids',())]
+    if len(requirements)!=1:
+        return None
+    requirement, = requirements
+    box = requirement.get('box')
+    if (requirement['feature_id']!=bore['id'] or requirement.get('expected_value')!=estimated
+            or not isinstance(box,list) or len(box)!=4):
+        return None
+    crop = box
+    if direct and box!=proof['source_box']:
+        return None
+    if direct or box==section.get('section_box'):
+        crop = _prior_bore_depth_box(record,draft,bore,prior[0],requirement['id'],prior_depth)
+        if crop is None:
+            return None
+    x,y,w,h = crop
+    if abs(x-proof['tangent_x_px'])>3 or x+w<face or not y<=proof['bar_px'][1]<=y+h:
+        return None
+    if any(row is not parameter and (cid in row.get('candidate_ids',()) or row.get('source_box')==proof['source_box'])
+           for feature in draft['features'] for row in feature['parameters'].values()):
+        return None
+    parameter.update(status='confirmed',source='drawing',value=nominal,quantity='length',
+                     candidate_ids=[cid],source_box=proof['source_box'],locator='right_counterbore_depth',
+                     note='Размер от торца до уступа, к которому примыкают оба скругления расточки.')
+    parameter.pop('confidence',None)
+    requirement.update(expected_value=nominal,box=proof['source_box'],
+                       description='Глубина правой расточки от торца до измеренного уступа.')
+    passport['gaps'] = [gap for gap in passport['gaps'] if not (gap['box']==box and re.fullmatch(
+        r'(?:какова\s+|уточните\s+)?(?:фактическая\s+|фактическую\s+)?глубин[ау]\s+правой\s+расточки'
+        r'(?:\s+не\s+подтверждена)?',gap['question'].strip(' ?.').casefold()))]
+    return f"{bore['id']}.depth"
+
+
+def confirm_short_axial_step(record, draft, diameters, proof):
+    """Confirm the neck's diameter and use only its own axial stations for depth."""
+    if not proof or proof.get('source_sha256')!=record.get('source',{}).get('sha256'):
+        return []
+    passport = draft['passport']
+    view_id = proof['view_id']
+    if sum(view['kind']=='section' and view['id']==view_id for view in passport['views'])!=1:
+        return []
+    mouths = [feature for feature in draft['features'] if f"{feature['id']}.diameter" in diameters
+              and feature['parameters']['diameter'].get('candidate_ids')==[proof['mouth_ocr_candidate_id']]]
+    if len(mouths)!=1:
+        return []
+    mouth_depth = mouths[0]['parameters'].get('depth',{})
+    if (mouth_depth.get('status') not in ('confirmed','derived') or mouth_depth.get('unit')!='mm'
+            or mouth_depth.get('value')!=proof['axial_interval_mm'][0]):
+        return []
+    reading = proof['diameter_reading']
+    cid,box = reading['candidate_id'],reading['source_box']
+    candidates = {row['id']:row for row in record.get('ocr',{}).get('candidates',())}
+    prior = (record.get('preliminary_draft') or {}).get('draft',{}).get('features',())
+
+    def near(box1,box2):
+        return isinstance(box1,list) and isinstance(box2,list) and len(box1)==len(box2)==4 and all(
+            type(a) in (int,float) and type(b) in (int,float) and abs(a-b)<=2.5 for a,b in zip(box1,box2))
+
+    if cid not in record.get('body',{}).get('candidate_ids',()) or candidates.get(cid,{}).get('text')!=reading['literal']:
+        return []
+    features = [row for row in draft['features'] if {'diameter','depth'}<=set(row['required'])
+                and row['parameters'].get('diameter',{}).get('locator')==cid and view_id in row['view_ids']]
+    if len(features)!=1:
+        return []
+    feature, = features
+    diameter,depth = (feature['parameters'][key] for key in ('diameter','depth'))
+    if any(entry.get('status')!='estimated' or entry.get('unit')!='mm' or entry.get('source')!='ocr'
+           for entry in (diameter,depth)):
+        return []
+    if diameter.get('value')!=proof['diameter_mm'] or not near(diameter.get('source_box'),box):
+        return []
+    previous = [row for row in prior if row['id']==feature['id'] and row['label']==feature['label']]
+    if len(previous)!=1 or any(any(previous[0]['parameters'].get(key,{}).get(field)!=current.get(field)
+            for field in ('status','source','value','locator')) for key,current in (('diameter',diameter),('depth',depth))):
+        return []
+    depth_ocr = candidates.get(depth.get('locator'),{})
+    if depth_ocr.get('angle') not in (90,270) or not near(depth.get('source_box'),depth_ocr.get('box')):
+        return []
+
+    linked = []
+    for parameter in (diameter,depth):
+        found = [row for row in passport['source_requirements'] if row['id'] in parameter.get('requirement_ids',())]
+        if len(found)!=1 or found[0]['feature_id']!=feature['id'] or found[0].get('expected_value')!=parameter['value']:
+            return []
+        linked.append(found[0])
+    if linked[0] is linked[1] or any(not near(row.get('box'),parameter.get('source_box'))
+                                    for row,parameter in zip(linked,(diameter,depth))):
+        return []
+    diameter.update(status='confirmed',source='drawing',candidate_ids=[cid],source_box=box,
+                    note='Диаметр связан со стенками короткого участка осевой расточки.')
+    depth.update(status='derived',source='drawing',value=proof['depth_mm'],locator='short_bore_step',
+                 source_box=proof['depth_box'],quantity='length',
+                 note='Длина участка вычислена по разности двух связанных осевых отметок.')
+    for parameter in (diameter,depth):
+        parameter.pop('confidence',None)
+    depth.pop('candidate_ids',None)
+    linked[0].update(box=box,description='Диаметр короткого участка подтверждён размерной линией.')
+    linked[1].update(expected_value=depth['value'],box=depth['source_box'],
+                     description='Длина короткого участка между двумя связанными осевыми отметками.')
+    return [f"{feature['id']}.diameter",f"{feature['id']}.depth"]

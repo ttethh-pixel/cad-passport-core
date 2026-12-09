@@ -1,7 +1,7 @@
 import unittest
 
 from drawing_section_bores import (
-    terminal_flange_span, terminal_flange_crops, terminal_flange_caps,
+    terminal_flange_span, terminal_flange_crops, terminal_flange_caps, short_axial_step_witness,
     axial_bore_observations, bind_wall_endpoints, opposed_bore_observation, section_end_wall_crops, section_end_wall_evidence,
     axial_inner_intervals, radial_hatch_kind, section_neck_candidate, section_web_boundaries, section_web_boundary_windows, section_web_comparison_windows, section_web_evidence,
 )
@@ -276,3 +276,18 @@ class SectionEndWallTest(unittest.TestCase):
         self.assertIsNone(terminal_flange_caps(span,bore,crops,[top,{**bottom,'horizontal':[[462,300,480,300]]}]))
         self.assertIsNone(terminal_flange_caps(span,bore,crops,[top,bottom|{'vertical':bottom['vertical'][:1]}]))
         self.assertIsNone(terminal_flange_span(chain,{**stations,'conflicts':['duplicate']}))
+
+    def test_short_step_requires_an_axis_station_at_each_measured_end(self):
+        chain = {'role_review':{'geometry_role':'axial_section','view_id':'cut','source_sha256':'a'*64},
+                 'px_per_mm_estimated':8}
+        stations = {'stations':[{'x_candidates_px':[100],'z_mm_from_left':12,'candidate_ids':['start']},
+                               {'x_candidates_px':[124],'z_mm_from_left':15,'candidate_ids':['end']}]}
+        neck = {'axial_interval_px':[100,124],'walls_y_px':[30,65],
+                'reading':{'candidate_id':'diameter'},'nominal_mm_candidate':35}
+        wall = {'side_in_pixels':'at_min_pixel','adjacent_short_step':neck,
+                'radial_hatch':{'kind':'bore_wall'},'reading':{'candidate_id':'mouth'}}
+        match = short_axial_step_witness(chain,stations,[wall])
+        self.assertEqual((match['diameter_mm'],match['depth_mm'],match['axial_interval_mm']),(35,3,[12,15]))
+        self.assertIsNone(short_axial_step_witness(chain,{**stations,'stations':stations['stations'][:1]},[wall]))
+        self.assertIsNone(short_axial_step_witness(chain,{**stations,'conflicts':['start']},[wall]))
+        self.assertIsNone(short_axial_step_witness(chain,stations,[{**wall,'radial_hatch':{'kind':'outer_wall'}}]))

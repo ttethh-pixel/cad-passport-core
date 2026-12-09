@@ -6,6 +6,8 @@ from passport_draft_groups import (
     anchor_axial_inventory_numbers,
     axial_bore_diameter_witnesses,
     compile_grouped_passport_draft,
+    confirm_axial_bore_diameters,
+    confirm_rounded_right_bore_depth,
     confirm_terminal_flange_thickness,
     normalize_inventory_group,
     partition_passport_features,
@@ -113,6 +115,66 @@ class PassportDraftGroupTests(unittest.TestCase):
             passport_inventory_guide({'features':[rows[0],rows[0]]},known)
         with self.assertRaisesRegex(ValueError,'пропустил признаки'):
             passport_inventory_guide({'features':rows},[{**known[0],'id':'other'}])
+
+    def test_preserves_local_flange_reading_as_a_locator_not_a_global_ocr_id(self):
+        region_id = 'region:2226:475:54:31'
+        box = [2247,481,14,20]
+        item = {'k':'thickness','s':'estimated','v':3,
+                'e':{'b':box,'c':[region_id],'s':'drawing','u':'mm'}}
+        reply = {'features':[{'i':'flange','l':'Фланец','v':['section'],'p':[item]}],
+                 'steps':[],'gaps':[],'source_requirements':[]}
+        group = [{'id':'flange','required':['thickness']}]
+        view = {'i':'section','k':'section','b':[2000,350,400,250]}
+        proof = {'ocr_candidate_id':region_id,'source_box':box,'thickness_mm_candidate':3}
+        normalize_inventory_group(group,reply,[view],candidate_ids=['d4'],
+                                  terminal_flange={**proof,'source_box':[1,2,3,4]})
+        self.assertEqual(item['e']['c'],[region_id])
+        normalize_inventory_group(group,reply,[view],candidate_ids=['d4'],terminal_flange=proof)
+        self.assertNotIn('c',item['e'])
+        self.assertEqual(item['e']['l'],'terminal_flange')
+        self.assertEqual(item['e']['b'],box)
+        self.assertEqual(item['v'],3)
+
+    def test_repairs_only_exact_group_aliases_and_defers_competing_estimates(self):
+        _,views,replies = fixture()
+        group = [{'id':'right','label':'Правое отверстие','required':['diameter','depth'],'enum_values':{}}]
+        reply = replies[1]
+        feature = reply['features'][0]
+        feature.update(i='g5_right',r=['diameter','depth'],p=[
+            {'k':'diameter','s':'ambiguous','e':{'l':'d5','n':'Отметка относится к другому отверстию.'}},
+            {'k':'depth','s':'estimated','v':17,'e':{'u':'mm','l':'d10','n':'Чтение размера.'}},
+            {'k':'diameter','s':'estimated','v':42,'e':{'u':'mm','l':'d19'}},
+            {'k':'depth','s':'estimated','v':17,'e':{'u':'mm','l':'d10','n':'Оценка глубины.'}},
+        ])
+        reply['steps'] = [{'i':'g5_step','o':'Проверить','f':['g5_right'],'c':'Сверить'}]
+        source = reply['source_requirements'][0]
+        source.update(f='g5_right',v=42)
+        normalize_inventory_group(group,reply,views,group_prefix='g4_')
+        self.assertEqual(feature['i'],'g5_right')
+        self.assertEqual(len(feature['p']),4)
+        normalize_inventory_group(group,reply,views,group_prefix='g5_')
+        self.assertEqual(reply['steps'][0]['f'],['right'])
+        self.assertEqual(source['f'],'right')
+        self.assertNotIn('v',source)
+        canonical = compile_grouped_passport_draft([group],[reply],views)
+        params = canonical['features'][0]['parameters']
+        self.assertEqual(params['diameter']['status'],'ambiguous')
+        self.assertNotIn('value',params['diameter'])
+        self.assertEqual(params['depth']['value'],17)
+        self.assertIn('Оценка глубины.',params['depth']['note'])
+        self.assertIn('diameter',canonical['passport']['gaps'][0]['question'])
+
+    def test_does_not_merge_different_confirmed_dimensions_or_alias_collisions(self):
+        _,views,replies = fixture()
+        group = [{'id':'right','label':'Правое отверстие','required':['diameter']}]
+        reply = replies[1]
+        feature = reply['features'][0]
+        feature['p'] = [{'k':'diameter','s':'confirmed','v':diameter} for diameter in (20,21)]
+        alias = {**feature,'i':'g5_right'}
+        reply['features'].append(alias)
+        normalize_inventory_group(group,reply,views,group_prefix='g5_')
+        self.assertEqual(alias['i'],'g5_right')
+        self.assertEqual(len(feature['p']),2)
 
     def test_retry_keeps_prior_groups_and_retains_unresolved_dimension(self):
         import json
@@ -383,6 +445,131 @@ class TerminalFlangeConfirmationTests(unittest.TestCase):
         self.assertIsNone(confirm_terminal_flange_thickness(self.record,self.draft,
                                                            {**self.proof,'source_sha256':'b'*64}))
         self.assertEqual(self.draft,original)
+
+
+class AxialBoreConfirmationTests(unittest.TestCase):
+    def setUp(self):
+        source = 'a'*64
+        view = {'id':'cut','kind':'section','box':[10,10,210,100],'reviewed':False}
+        self.draft = {'features':[],'passport':{'views':[view],'source_requirements':[],'gaps':[
+            {'question':'Какова глубина правой расточки?','box':[140,28,40,65]}]}}
+        self.guide = {'features':[]}
+        self.walls = []
+        self.record = {'source':{'sha256':source},'ocr':{'candidates':[]}}
+        pair = {'nominal_mm_candidate':42,'readings':[]}
+        role = {'source_sha256':source,'geometry_role':'axial_section','box':view['box'],'view_id':view['id'],'walls':[]}
+        self.record['section_evidence']={'source_sha256':source,'role_review':role,'section_box':view['box'],
+                                         'paired_diameters':[pair]}
+        for index,side in enumerate(('at_min_pixel','at_max_pixel'),1):
+            name,cid,req = f'bore_{index}',f'd{index}',f'req{index}'
+            x = 20+120*(index-1)
+            ocr_box,wall_box = [x,50,8,20],[x,25,35,63]
+            literal = 'Ф42Н7' if index==1 else '42'
+            lines = [[x,31,x+32,31],[x,75,x+32,75]]
+            reading = {'candidate_id':cid,'source_box':ocr_box,'literal':literal}
+            pair['readings'].append(reading)
+            role['walls'].append({'box':wall_box,'lines':lines})
+            self.record['ocr']['candidates'].append({'id':cid,'box':ocr_box,'text':literal})
+            self.walls.append({'side_in_pixels':side,'box':wall_box,'walls_px':lines,'reading':reading,
+                               'nominal_mm_candidate':42,'radial_hatch':{'kind':'bore_wall'}})
+            self.guide['features'].append({'id':name,'bore_end':side})
+            parameter = {'value':42,'status':'estimated','unit':'mm','quantity':'length',
+                         'candidate_ids':[cid],'source_box':ocr_box,'requirement_ids':[req]}
+            self.draft['features'].append({'id':name,'label':name,'view_ids':[view['id']],
+                'required':['diameter','depth'],'parameters':{'diameter':parameter,
+                                                            'depth':{'status':'estimated','value':15}}})
+            self.draft['passport']['source_requirements'].append(
+                {'id':req,'feature_id':name,'box':ocr_box,'expected_value':42})
+        self.record['preliminary_draft'] = {'source_sha256':source,'draft':copy.deepcopy(self.draft)}
+
+    def test_confirms_both_diameters_without_changing_depths_or_passport(self):
+        before = copy.deepcopy(self.draft)
+        changed = confirm_axial_bore_diameters(self.record,self.draft,self.guide,self.walls)
+        self.assertEqual(changed,['bore_1.diameter','bore_2.diameter'])
+        self.assertEqual(self.draft['passport'],before['passport'])
+        for after,prior in zip(self.draft['features'],before['features']):
+            self.assertEqual(after['parameters']['depth'],prior['parameters']['depth'])
+            self.assertEqual(after['parameters']['diameter']['status'],'confirmed')
+
+    def test_mismatched_wall_or_prior_label_keeps_that_bore_unresolved(self):
+        self.walls[0] = {**self.walls[0],'walls_px':[[10,31,45,31],[10,75,45,75]]}
+        self.record['preliminary_draft']['draft']['features'][1]['label']='Другой торец'
+        self.assertEqual(confirm_axial_bore_diameters(self.record,self.draft,self.guide,self.walls),[])
+
+    def test_equal_numeric_values_on_swapped_sides_do_not_confirm(self):
+        numbers = [row['parameters']['diameter'] for row in self.draft['features']]
+        swapped=[parameter['candidate_ids'].copy() for parameter in reversed(numbers)]
+        for parameter,identifiers in zip(numbers,swapped):
+            parameter['candidate_ids'] = identifiers
+        self.assertEqual(confirm_axial_bore_diameters(self.record,self.draft,self.guide,self.walls),[])
+
+
+
+    def test_recovers_depth_from_same_requirement_when_view_box_replaces_local_crop(self):
+        self.record['section_evidence']['px_per_mm_estimated']=5
+        bore = self.draft['features'][1]
+        bore['label']='Правая расточка Ø42'
+        bore['parameters']['depth']={'status':'estimated','value':15,'source':'section_inner_intervals',
+                                    'unit':'mm','requirement_ids':['depth']}
+        self.record['body']={'candidate_ids':['mark']}
+        self.record['ocr']['candidates'].append({'id':'mark','box':[164,45,8,9],'text':'17'})
+        self.draft['passport']['source_requirements'].append(
+            {'id':'depth','feature_id':bore['id'],'expected_value':15,'box':[140,28,75,65]})
+        archive = self.record['preliminary_draft']
+        archive['draft'] = copy.deepcopy(self.draft)
+        view_box = self.draft['passport']['views'][0]['box']
+        requirement = self.draft['passport']['source_requirements'][-1]
+        requirement['box'] = view_box
+        unrelated = {'question':'Какова глубина левой расточки?','box':view_box}
+        self.draft['passport']['gaps'] = [
+            {'question':'Фактическая глубина правой расточки не подтверждена.','box':view_box}, unrelated]
+        proof = {'source_sha256':self.record['source']['sha256'],'candidate_id':'mark',
+                 'source_box':[164,45,8,9],'literal':'17','diameter_candidate_id':'d2',
+                 'bar_px':[130,50,215],'tangent_x_px':140,'nominal_mm_candidate':17}
+        before = copy.deepcopy(self.draft)
+        prior_requirement = archive['draft']['passport']['source_requirements'][-1]
+        archive['source_sha256'] = 'another image'
+        self.assertIsNone(confirm_rounded_right_bore_depth(self.record,self.draft,['bore_2.diameter'],proof))
+        archive['source_sha256'] = self.record['source']['sha256']
+        prior_requirement['expected_value'] = 14
+        self.assertIsNone(confirm_rounded_right_bore_depth(self.record,self.draft,['bore_2.diameter'],proof))
+        self.assertEqual(self.draft,before)
+        prior_requirement['expected_value'] = 15
+        self.assertEqual(confirm_rounded_right_bore_depth(self.record,self.draft,['bore_2.diameter'],proof),'bore_2.depth')
+        self.assertEqual(requirement['expected_value'],17)
+        self.assertEqual(self.draft['passport']['gaps'],[unrelated])
+        self.assertEqual(prior_requirement['box'],[140,28,75,65])
+
+        self.draft = copy.deepcopy(before)
+        depth = self.draft['features'][1]['parameters']['depth']
+        depth.update(source='ocr_candidate',value=17,source_box=proof['source_box'],locator='wrong')
+        self.draft['passport']['source_requirements'][-1].update(expected_value=17,box=proof['source_box'])
+        self.assertIsNone(confirm_rounded_right_bore_depth(self.record,self.draft,['bore_2.diameter'],proof))
+        depth['locator'] = proof['candidate_id']
+        self.assertEqual(confirm_rounded_right_bore_depth(self.record,self.draft,['bore_2.diameter'],proof),'bore_2.depth')
+        self.assertEqual(depth['status'],'confirmed')
+
+    def test_measured_depth_preserves_an_explicit_user_depth(self):
+        self.record['section_evidence']['px_per_mm_estimated']=5
+        bore = self.draft['features'][1]
+        bore['label']='Правая расточка'
+        bore['parameters']['depth']={'status':'estimated','value':15,'source':'section_inner_intervals',
+                                    'unit':'mm','requirement_ids':['depth']}
+        prior = self.record['preliminary_draft']['draft']['features'][1]
+        prior.update(label=bore['label'],parameters=copy.deepcopy(bore['parameters']))
+        self.draft['passport']['source_requirements'].append(
+            {'id':'depth','feature_id':bore['id'],'expected_value':15,'box':[140,28,75,65]})
+        self.record['body']={'candidate_ids':['mark']}
+        self.record['ocr']['candidates'].append({'id':'mark','box':[164,45,8,9],'text':'17'})
+        proof = {'source_sha256':self.record['source']['sha256'],'candidate_id':'mark',
+                 'source_box':[164,45,8,9],'literal':'17','diameter_candidate_id':'d2',
+                 'bar_px':[130,50,215],'tangent_x_px':140,'nominal_mm_candidate':17}
+        result = confirm_rounded_right_bore_depth(self.record,self.draft,['bore_2.diameter'],proof)
+        self.assertEqual(result,'bore_2.depth')
+        self.assertEqual(bore['parameters']['depth']['value'],17)
+        bore['parameters']['depth'].update(status='derived',source='user_instruction',value=16)
+        self.assertIsNone(confirm_rounded_right_bore_depth(self.record,self.draft,['bore_2.diameter'],proof))
+        self.assertEqual(bore['parameters']['depth']['value'],16)
 
 
 if __name__ == '__main__':
