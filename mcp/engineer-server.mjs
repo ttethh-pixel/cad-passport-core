@@ -37,6 +37,7 @@ import {verifyDrawingAxis,verifyDrawingAxes,verifyDrawingProjection} from './dra
 import {checkAxialBuildPlan,checkLobedFlangeBuildPlan,checkBuildPlan,emptyPassportConstruction,nextBuildStep,restorePassportBuildPlan} from './build-plan.mjs';
 import {analyzeDrawing, drawingFragment, reviewDrawing} from './drawing-review.mjs';
 import {DrawingPassports} from './drawing-passport.mjs';
+import {describeBracketPassport} from './bracket-passport.mjs';
 import {matchPassportRecipe} from './passport-recipe.mjs';
 import {passportRecipes} from './passport-recipe-definitions.mjs';
 import { searchInventory } from './inventory.mjs';
@@ -316,6 +317,9 @@ tools.push(
   },[],false),
   tool('tflex_check_drawing_passport_update','Проверить предложенное обновление существующего паспорта. Возвращает проблемы и готовность к построению. Не сохраняет редакцию и не меняет CAD.',
     passportUpdateProperties,['drawing_id','expected_revision','candidate_ids','features','passport']),
+  tool('tflex_describe_passport_structure','Получить справочную структуру паспорта, если тип детали уже установлен. Для кронштейна с двумя ушками перечисляет ID элементов, обязательные параметры и фиксированные обозначения.',{
+    kind:{type:'string',enum:['two_ear_bracket']},
+  },['kind']),
   tool('tflex_get_drawing_passport','Прочитать ревизию паспорта. Без revision возвращает последнюю ревизию и список сохранённых ревизий.',passportRef,['drawing_id']),
   tool('tflex_read_drawing_region_ocr','Повторно прочитать спорную надпись в области исходного изображения паспорта. Для одного спорного числа выбери reading=digits и небольшой участок. В числовом режиме всегда используется Tesseract. Возвращает текст, координаты и движок OCR. Результат остаётся кандидатом.',{
     ...passportRef,box:{type:'array',items:{type:'integer',minimum:0},minItems:4,maxItems:4},
@@ -1695,6 +1699,10 @@ async function call(name,a={}){
     return {status:'succeeded',available};
   }
   if(name==='tflex_prepare_drawing_passport')return drawingPassports.prepare(a.image_path,a.include_fragments,a.detailed);
+  if(name==='tflex_describe_passport_structure'){
+    if(a.kind!=='two_ear_bracket'||Object.keys(a).length!==1)throw Error('Expected kind=two_ear_bracket.');
+    return describeBracketPassport();
+  }
   if(name==='tflex_get_drawing_passport')return drawingPassports.get(a.drawing_id,a.revision);
   if(name==='tflex_read_drawing_region_ocr')return drawingPassports.readRegion(a.drawing_id,a.revision,a.box,a.engine,a.reading);
   if(name==='tflex_drawing_passport_overlay')return drawingPassports.overlay(a.drawing_id,a.revision);

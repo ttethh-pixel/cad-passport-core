@@ -1,0 +1,225 @@
+import copy
+import unittest
+
+from passport_compact_draft import COMPACT_PASSPORT_DRAFT_SCHEMA, compile_compact_passport_draft
+
+
+def compile_tuple_draft(draft, **kwargs):
+    return compile_compact_passport_draft(draft, allow_tuple_rows=True, **kwargs)
+
+
+def compact_draft():
+    return {
+        'views': [['section', 'section', 'Разрез А–А', False, [12, 22, 100, 65]]],
+        'features': [
+            ['bore', 'Отверстие', ['section'], ['diameter', 'axis', 'depth'], [
+                ['diameter', 'confirmed', 28, {'b': [15, 24, 7, 8], 'c': ['d5'],
+                                              'u': 'mm', 'q': 'length', 'f': .93}],
+                ['axis', 'confirmed', 'Z', {'b': [12, 22, 100, 65], 's': 'Разрез', 'l': 'А–А'}],
+                ['depth', 'ambiguous', None, {'n': 'Размер требуется подтвердить.'}],
+                ['literal', 'estimated', '{"v":7}'],
+            ]],
+        ],
+        'steps': [['drill', 'Просверлить', ['bore'], 'Обмер цилиндрической стенки']],
+        'gaps': [['Какова глубина?', [20, 25, 12, 8]]],
+        'source_requirements': [
+            ['r-dia', 'bore', 'diameter', 'Номинал Ø28', 28, [15, 24, 7, 8]],
+            ['r-axis', 'bore', 'axis', 'Мировая ось', 'Z'],
+            ['r-depth', 'bore', 'depth', 'Глубина', None, [20, 25, 12, 8]],
+        ],
+    }
+
+
+class CompactPassportDraftTests(unittest.TestCase):
+    def test_expands_canonical_draft_without_changing_evidence(self):
+        compact = compact_draft()
+        original = copy.deepcopy(compact)
+        result = compile_tuple_draft(compact, candidate_ids=['d5', 'd6'])
+        self.assertEqual(result, {
+            'features': [{
+                'id': 'bore', 'label': 'Отверстие', 'view_ids': ['section'],
+                'required': ['diameter', 'axis', 'depth'],
+                'parameters': {
+                    'diameter': {'status': 'confirmed', 'value': 28, 'unit': 'mm', 'quantity': 'length',
+                                 'source_box': [15, 24, 7, 8], 'candidate_ids': ['d5'], 'confidence': .93,
+                                 'requirement_ids': ['r-dia']},
+                    'axis': {'status': 'confirmed', 'value': 'Z', 'source_box': [12, 22, 100, 65],
+                             'source': 'Разрез', 'locator': 'А–А', 'requirement_ids': ['r-axis']},
+                    'depth': {'status': 'ambiguous', 'note': 'Размер требуется подтвердить.',
+                              'requirement_ids': ['r-depth']},
+                    'literal': {'status': 'estimated', 'value': '{"v":7}'},
+                },
+            }],
+            'passport': {
+                'views': [{'id': 'section', 'kind': 'section', 'label': 'Разрез А–А',
+                           'reviewed': False, 'box': [12, 22, 100, 65]}],
+                'steps': [{'id': 'drill', 'operation': 'Просверлить', 'feature_ids': ['bore'],
+                           'check': 'Обмер цилиндрической стенки'}],
+                'gaps': [{'question': 'Какова глубина?', 'box': [20, 25, 12, 8]}],
+                'source_requirements': [
+                    {'id': 'r-dia', 'feature_id': 'bore', 'description': 'Номинал Ø28',
+                     'expected_value': 28, 'box': [15, 24, 7, 8]},
+                    {'id': 'r-axis', 'feature_id': 'bore', 'description': 'Мировая ось', 'expected_value': 'Z'},
+                    {'id': 'r-depth', 'feature_id': 'bore', 'description': 'Глубина', 'box': [20, 25, 12, 8]},
+                ],
+            },
+        })
+        result['features'][0]['parameters']['diameter']['candidate_ids'].append('new')
+        result['passport']['views'][0]['box'][0] = 0
+        self.assertEqual(compact, original)
+
+    def test_does_not_invent_links_values_or_review(self):
+        compact = compact_draft()
+        compact['features'][0][3].append('wall')
+        compact['source_requirements'] = []
+        result = compile_tuple_draft(compact)
+        self.assertFalse(result['passport']['views'][0]['reviewed'])
+        self.assertEqual(result['passport']['source_requirements'], [])
+        feature = result['features'][0]
+        self.assertNotIn('requirement_ids', feature['parameters']['diameter'])
+        self.assertNotIn('wall', feature['parameters'])
+        self.assertIn('wall', feature['required'])
+        self.assertNotIn('value', feature['parameters']['depth'])
+
+    def test_rejects_duplicate_ids_and_unknown_references(self):
+        compact = compact_draft()
+        for section in ('views', 'features', 'steps', 'source_requirements'):
+            with self.subTest(section=section):
+                repeated = {**compact, section: compact[section] * 2}
+                with self.assertRaisesRegex(ValueError, 'duplicate identifier'):
+                    compile_tuple_draft(repeated)
+        params = compact['features'][0][4]
+        params.append(params[0])
+        with self.assertRaisesRegex(ValueError, 'duplicate identifier diameter'):
+            compile_tuple_draft(compact)
+        params.pop()
+        with self.assertRaisesRegex(ValueError, 'unknown OCR candidate'):
+            compile_tuple_draft(compact, candidate_ids=['d8'])
+        compact['features'][0][2].append('absent')
+        with self.assertRaisesRegex(ValueError, 'unknown view'):
+            compile_tuple_draft(compact)
+        compact['features'][0][2].pop()
+        compact['steps'][0][2].append('absent')
+        with self.assertRaisesRegex(ValueError, 'unknown step feature'):
+            compile_tuple_draft(compact)
+
+    def test_rejects_conflicting_requirements_and_wrapped_fields(self):
+        compact = compact_draft()
+        row = compact['source_requirements'][0]
+        for column, wrong, error in [
+            (1, 'absent', 'unknown requirement feature'),
+            (2, 'absent', 'unknown requirement parameter'),
+            (4, '28', 'requirement value conflicts'),
+            (4, 29, 'requirement value conflicts'),
+        ]:
+            with self.subTest(column=column, wrong=wrong):
+                broken = copy.deepcopy(compact)
+                broken['source_requirements'][0][column] = wrong
+                with self.assertRaisesRegex(ValueError, error):
+                    compile_tuple_draft(broken)
+        with self.assertRaisesRegex(ValueError, 'expected an array'):
+            compile_tuple_draft({**compact, 'features': '[]'})
+        with self.assertRaisesRegex(ValueError, 'expected a short-key row object'):
+            compile_tuple_draft({**compact, 'source_requirements': [str(row)]})
+        compact['features'][0][4][0][3]['requirement_ids'] = ['forged']
+        with self.assertRaisesRegex(ValueError, 'invalid parameter evidence'):
+            compile_tuple_draft(compact)
+
+    def test_status_arity_and_numeric_checks(self):
+        for replacement, error in [
+            (['diameter', 'reviewed', 28], 'unknown parameter status'),
+            (['diameter', 'estimated', float('nan')], 'finite number'),
+            (['diameter', 'estimated', True], 'finite number'),
+            (['diameter', 'estimated', {'value': 28}], 'finite number'),
+            (['diameter', 'confirmed', 28, {'b': [0, 0, 1, 0]}], 'positive dimensions'),
+            (['diameter', 'confirmed', 28, {'f': 2}], 'invalid confidence'),
+        ]:
+            with self.subTest(replacement=replacement):
+                draft = compact_draft()
+                draft['features'][0][4][0] = replacement
+                with self.assertRaisesRegex(ValueError, error):
+                    compile_tuple_draft(draft)
+
+    def test_short_key_objects_preserve_multiple_views_and_features(self):
+        draft = {
+            'views': [
+                {'i':'front','k':'section','l':'А–А','r':True,'b':[12,22,100,65]},
+                {'i':'top','k':'view','l':'Сверху','r':False,'b':[12,101,100,85]},
+            ],
+            'features': [
+                {'i':'bore','l':'Отверстие','v':['front','top'],'r':['diameter','depth'],'p':[
+                    {'k':'diameter','s':'confirmed','v':28,'e':{'u':'mm','c':['d5']}},
+                    {'k':'depth','s':'ambiguous','e':{'n':'Глубина неизвестна'}},
+                ]},
+                {'i':'stock','l':'Основание','v':['top'],'r':['width'],'p':[
+                    {'k':'width','s':'derived','v':42,'e':{'u':'mm','n':'По размерной цепочке'}},
+                ]},
+            ],
+            'steps': [
+                {'i':'blank','o':'Построить основание','f':['stock'],'c':'Сверить ширину'},
+                {'i':'drill','o':'Просверлить','f':['bore'],'c':'Сверить Ø28'},
+            ],
+            'gaps': [{'q':'Какова глубина?','b':[20,25,12,8]}],
+            'source_requirements': [
+                {'i':'diam','f':'bore','k':'diameter','d':'Ø28','v':28},
+                {'i':'depth','f':'bore','k':'depth','d':'Глубина','b':[20,25,12,8]},
+                {'i':'width','f':'stock','k':'width','d':'Ширина 42','v':42},
+            ],
+        }
+        result = compile_compact_passport_draft(draft, candidate_ids=['d5'])
+        self.assertEqual([(v['id'],v['reviewed']) for v in result['passport']['views']],
+                         [('front',True),('top',False)])
+        self.assertEqual([f['id'] for f in result['features']], ['bore','stock'])
+        bore,stock = result['features']
+        self.assertEqual(bore['view_ids'], ['front','top'])
+        self.assertEqual(bore['parameters']['depth'], {
+            'status':'ambiguous','note':'Глубина неизвестна','requirement_ids':['depth'],
+        })
+        self.assertEqual(stock['parameters']['width']['requirement_ids'], ['width'])
+        self.assertEqual(result['passport']['source_requirements'][1], {
+            'id':'depth','feature_id':'bore','description':'Глубина','box':[20,25,12,8],
+        })
+        self.assertEqual([step['feature_ids'] for step in result['passport']['steps']], [['stock'],['bore']])
+
+        view = draft['views'][0]
+        for wrong,error in [
+            (view, 'expected an array'),
+            (list(view.values()), 'expected a short-key row object'),
+            ([list(view.values())], 'expected a short-key row object'),
+            (['{"i":"front"}'], 'expected a short-key row object'),
+            ([{**view,'label':'лишнее поле'}], 'unknown row field'),
+            ([{k:v for k,v in view.items() if k!='l'}], 'missing required row field'),
+        ]:
+            with self.subTest(wrong=wrong):
+                with self.assertRaisesRegex(ValueError,error):
+                    compile_compact_passport_draft({**draft,'views':wrong})
+        for wrong,error in [
+            ({'k':'depth','s':'ambiguous','v':None}, 'omit unknown optional fields'),
+            ({'k':'depth','s':'ambiguous','value':25}, 'unknown row field'),
+            ({'k':'depth','s':'ambiguous','e':{'source_box':[1,2,3,4]}}, 'invalid parameter evidence fields'),
+            ({'k':'depth','s':'ambiguous','e':'{}'}, 'invalid parameter evidence fields'),
+        ]:
+            with self.subTest(wrong=wrong):
+                broken = copy.deepcopy(draft)
+                broken['features'][0]['p'][1] = wrong
+                with self.assertRaisesRegex(ValueError,error):
+                    compile_compact_passport_draft(broken)
+
+    def test_wire_schema_declares_independent_requirements(self):
+        schema = COMPACT_PASSPORT_DRAFT_SCHEMA
+        self.assertEqual(set(schema['required']), set(compact_draft()))
+        rows = schema['properties']['source_requirements']
+        self.assertEqual(rows['maxItems'], 500)
+        self.assertEqual(rows['items']['required'], ['i','f','k','d'])
+        for group in schema['properties'].values():
+            element = group['items']
+            self.assertEqual(element['type'], 'object')
+            self.assertFalse(element['additionalProperties'])
+            self.assertTrue(all(field.get('description') for field in element['properties'].values()))
+        params = schema['properties']['features']['items']['properties']['p']['items']
+        self.assertEqual(params['required'], ['k','s'])
+        self.assertTrue(all(field.get('description') for field in params['properties'].values()))
+
+
+if __name__ == '__main__':
+    unittest.main()

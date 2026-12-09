@@ -6,6 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import {passportRecipes,projectBracketSteps} from '../mcp/passport-recipe-definitions.mjs';
 import {matchPassportRecipe} from '../mcp/passport-recipe.mjs';
+import {call,tools} from '../mcp/engineer-server.mjs';
 import {compileBuildPlan, listWorkflows, previewWorkflowCandidate, saveWorkflowCandidate} from '../mcp/workflows.mjs';
 import {listCandidates, promoteCandidate} from '../mcp/recipes.mjs';
 
@@ -43,6 +44,27 @@ function bracketRecord(axisDistance=70,mountOffset=34){
       x_min:18,y_min:-8,z_min:7,x_max:axisDistance-10,y_max:8,z_max:22}),
   ]);
 }
+
+test('MCP describes bracket passport structure without a document or nominal values',async()=>{
+  const name='tflex_describe_passport_structure';
+  const tool=tools.find(entry=>entry.name===name);
+  assert.equal(tool.annotations.readOnlyHint,true);
+  assert.deepEqual(tool.inputSchema.required,['kind']);
+  assert.deepEqual(tool.inputSchema.properties.kind.enum,['two_ear_bracket']);
+
+  const result=await call(name,{kind:'two_ear_bracket'});
+  assert.equal(result.status,'succeeded');
+  assert.equal(result.kind,'two_ear_bracket');
+  assert.equal(result.units,'mm');
+  assert.deepEqual(result.features,bracketRecord().body.features.map(({id,required,parameters})=>({
+    id,required,enum_values:Object.fromEntries(Object.entries(parameters)
+      .filter(([,parameter])=>typeof parameter.value==='string')
+      .map(([key,parameter])=>[key,parameter.value])),
+  })));
+  assert.deepEqual(Object.keys(result).sort(),['features','hints','kind','status','units']);
+  await assert.rejects(call(name,{kind:'unknown'}),/two_ear_bracket/);
+  await assert.rejects(call(name,{kind:'two_ear_bracket',ready:true}),/two_ear_bracket/);
+});
 
 test('an audited bracket passport produces only an experimental parametric plan',async()=>{
   for(const [axis,mount,bounds] of [[70,34,[117,88,80]],[75,32,[122,84,80]]]){

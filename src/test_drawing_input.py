@@ -83,13 +83,21 @@ class DrawingInputTest(unittest.TestCase):
         from drawing_input import drawing_numeric_candidates
 
         name='tflex_read_drawing_dimension_candidates'
-        candidates=[{'text':'70','angle':90,'box':[49,462,14,17],'confidence':65}]*18
+        candidates=[{'text':'57','angle':270,'box':[100,462,11,16],'confidence':86}]
+        candidates.extend({'text':'20','angle':0,'box':[200+i*20,200,10,10],'confidence':75}
+                          for i in range(18))
+        candidates.append({'text':'45','angle':90,'box':[100,462,11,16],'confidence':68})
+        candidates.append({'text':'5','angle':90,'box':[104,462,4,8],'confidence':60})
         payload={'status':'succeeded','drawing_id':'sheet','revision':2,
                  'verification_required':True,'candidates':candidates}
         mcp=Mock(tools=[{'name':name}])
         mcp.call.return_value={'structuredContent':payload}
         source={'width':855,'height':622}
-        self.assertEqual(drawing_numeric_candidates(mcp,'sheet',2,source),candidates[:16])
+        groups=drawing_numeric_candidates(mcp,'sheet',2,source)
+        self.assertEqual(len(groups),16)
+        self.assertEqual(groups[0],{'box':candidates[0]['box'],'readings':[candidates[0],candidates[-2],candidates[-1]],
+                                    'ambiguous':True})
+        self.assertEqual(groups[1],{'box':candidates[1]['box'],'readings':[candidates[1]],'ambiguous':False})
         mcp.call.assert_called_once_with('tools/call',{'name':name,'arguments':{'drawing_id':'sheet','revision':2}})
         self.assertEqual(drawing_numeric_candidates(mcp,'sheet',3,source),[])
         payload['verification_required']=False

@@ -3228,7 +3228,7 @@ class App(tk.Tk):
         requested_passport_input=False
         asked_passport_questions=set()
         passport_input_item=None
-        passport_answers=[]
+        passport_dialogue=[]
         tried_passport_recovery=False
         recovery_problem=None
         recovery_question=None
@@ -3298,11 +3298,12 @@ class App(tk.Tk):
             nonlocal tried_passport_recovery,recovery_problem,recovery_question
             tried_passport_recovery=True
             recovery_prompt=('Исходное задание: '+task.prompt+recorded_answers
-                             +'\nУточнения текущей попытки:\n'+'\n'.join(passport_answers))
+                             +'\nУточнения текущей попытки:\n'+json.dumps(passport_dialogue,ensure_ascii=False))
             if allowed:
                 recovery_prompt+=ASSUMPTION_GUIDANCE
             try:
-                return self.agent.recover_passport_draft(source_passports[0],recovery_prompt,self.cancelled)
+                return self.agent.recover_passport_draft(source_passports[0],recovery_prompt,self.cancelled,
+                                                         user_clarified=bool(passport_dialogue))
             except PassportDraftBlocked as error:
                 recovery_problem=str(error)
                 recovery_question=error.question
@@ -3376,8 +3377,8 @@ class App(tk.Tk):
                 try:
                     ready_passport_id=(source_passports[0] if self.mcp.passport_only and not passport_report
                                        and len(source_passports)==1 else None)
-                    draft_first=(ready_passport_id and prepare_first and allowed
-                                 and not task.replay and not passport_answers and not tried_passport_recovery
+                    draft_first=(ready_passport_id and prepare_first and (allowed or passport_dialogue)
+                                 and not task.replay and not tried_passport_recovery
                                  and getattr(self.agent,'local_flash_preset',False) is True
                                  and self.settings['drawing_text_only'] and self.agent.passport_draft_tool())
                     answer=recover_draft() if draft_first else None
@@ -3471,7 +3472,7 @@ class App(tk.Tk):
             if not passport_report and not (needs_document or question) and self.mcp.passport_only:
                 passport_problem,assumptions,verified=self.check_construction_passports(source_passports)
                 if (passport_problem and mode=='API' and self.settings['drawing_text_only']
-                        and len(source_passports)==1 and (passport_answers or allowed)
+                        and len(source_passports)==1 and (passport_dialogue or allowed)
                         and not tried_passport_recovery and self.agent and self.agent.passport_draft_tool()):
                     recovered=recover_draft()
                     if self.cancelled.is_set():return
@@ -3497,7 +3498,7 @@ class App(tk.Tk):
                 followup=None
                 if passport_problem and len(source_passports)==1:
                     followup=recovery_question
-                    if not followup and (text_only or not (requested_passport_input or allowed or passport_answers)):
+                    if not followup and (text_only or not (requested_passport_input or allowed or passport_dialogue)):
                         record=self.read_drawing_passport(self.mcp,source_passports[0])
                         if text_only or record['revision']>1:
                             followup=App.passport_input_question(record)
@@ -3510,6 +3511,7 @@ class App(tk.Tk):
                 asked_passport_questions.add(followup)
                 item_id=passport_input_item='passport-input-'+task.id+suffix
                 publish('message_completed',item_id=item_id,text=followup)
+                text=followup
                 question=True
             if not (needs_document or question):
                 if passport_report:
@@ -3588,7 +3590,9 @@ class App(tk.Tk):
             if self.mcp.passport_only:
                 retried_passport=False
                 if isinstance(answer,str):
-                    passport_answers.append(answer)
+                    passport_dialogue.append({'question':text,'answer':answer})
+                    if text:
+                        prompt='Уточнение ассистента: '+text+'\nОтвет пользователя: '+prompt
                     recovery_problem=None
                     recovery_question=None
                     tried_passport_recovery=False

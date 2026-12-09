@@ -190,7 +190,23 @@ def drawing_numeric_candidates(mcp, drawing_id, revision, source):
     if (response.get('isError') or data.get('status')!='succeeded' or data.get('verification_required') is not True
             or (data.get('drawing_id'),data.get('revision'))!=(drawing_id,revision)):
         return []
-    return list(data.get('candidates') or ())[:16]
+    groups = []
+    for candidate in data.get('candidates') or ():
+        x,y,w,h = candidate['box']
+        for group in groups:
+            a,b,c,d = group['box']
+            overlap = max(0,min(x+w,a+c)-max(x,a))*max(0,min(y+h,b+d)-max(y,b))
+            if overlap >= .65*min(w*h,c*d):
+                readings = group['readings']
+                if len(readings)<4 and candidate['text'] not in {row['text'] for row in readings}:
+                    readings.append(candidate)
+                break
+        else:
+            # Keep scanning even when the display limit is reached. A later, weaker
+            # reading at an already included location can still signal a conflict.
+            if len(groups)<16:
+                groups.append({'box':candidate['box'],'readings':[candidate]})
+    return [{**group,'ambiguous':len(group['readings'])>1} for group in groups]
 
 
 def prepare_drawing_input(mcp, prompt, images, directory, cancelled, *, text_only=False,

@@ -744,10 +744,12 @@ class ApiAgent:
         passport_draft = False
         if self.small_local_context:
             names = [tool['function']['name'] for tool in tools]
-            passport_draft = names==['drawing_passport_draft']
+            compact_draft = names==['drawing_passport_compact_draft']
+            passport_draft = compact_draft or names==['drawing_passport_draft']
             view_layout = names==['identify_drawing_views']
             passport_write = 'tflex_save_drawing_passport' in names
-            max_tokens = 384 if view_layout else 4096 if passport_draft else 2048 if response_schema or passport_write else 640 if tools else 256
+            max_tokens = (384 if view_layout else 6144 if compact_draft else 4096 if passport_draft
+                          else 2048 if response_schema or passport_write else 640 if tools else 256)
             body.update(temperature=0,max_tokens=max_tokens)
             if response_schema is None and (passport_draft or view_layout or len(names)==1 and names[0].startswith('tflex_op_')):
                 body['chat_template_kwargs'] = {'enable_thinking':False}
@@ -894,7 +896,7 @@ class ApiAgent:
                         status='proposed' if result else 'unavailable',views=len(result)))
         return result
 
-    def recover_passport_draft(self, drawing_id, prompt, cancelled):
+    def recover_passport_draft(self, drawing_id, prompt, cancelled, *, user_clarified=False):
         from progress import PASSPORT_SAVE, event
         check = self.passport_draft_tool()
         if not check or cancelled.is_set():
@@ -911,6 +913,11 @@ class ApiAgent:
         fields = ('features','passport')
         schema = {'type':'object','properties':{field:properties[field] for field in fields},
                   'required':list(fields),'additionalProperties':False}
+        compact = bool(user_clarified and self.local_flash_preset and self.settings.get('drawing_text_only') is True)
+        if compact:
+            from passport_compact_draft import COMPACT_PASSPORT_DRAFT_SCHEMA, compile_compact_passport_draft
+        provider_schema = ({'name':'drawing_passport_compact_draft','schema':COMPACT_PASSPORT_DRAFT_SCHEMA}
+                           if compact else {'name':'drawing_passport_draft','schema':schema})
         context = {key:record[key] for key in ('source','body','ocr') if key in record}
         if self.settings.get('drawing_text_only') is True:
             from drawing_input import drawing_numeric_candidates, drawing_stroke_evidence
@@ -932,18 +939,41 @@ class ApiAgent:
                             numbers = drawing_numeric_candidates(self.mcp,drawing_id,revision,source)
                             if numbers:
                                 context['numeric_review_candidates'] = numbers
+        if compact and all(re.search(pattern,prompt,re.I) for pattern in
+                           (r'фланц|фланец',r'ушк|\bух[ао]',r'канал',r'стойк')):
+            name='tflex_describe_passport_structure'
+            if any(tool['name']==name for tool in self.mcp.tools):
+                try:
+                    result=self.mcp.call('tools/call',{'name':name,'arguments':{'kind':'two_ear_bracket'}})
+                    guide=payload(result)
+                    if not result.get('isError') and guide.get('status')=='succeeded':
+                        context['candidate_structure']={key:value for key,value in guide.items() if key!='status'}
+                except (RuntimeError,OSError):
+                    pass
         if cancelled.is_set():
             return None
+        format_guidance = (
+            'Верни компактный паспорт с массивами views, features, steps, gaps и source_requirements. '
+            'Передай строки короткими объектами JSON с полями из схемы. В features укажи обязательные ключи. '
+            'Для источников укажи независимые строки source_requirements и параметр, к которому относится факт. '
+            'Передай все виды и все элементы отдельными объектами, а не одной записью на раздел. '
+            'Используй краткие ключи доказательств из схемы. Не упаковывай массивы в строки. '
+            'Пиши короткие метки. Поясняй только вычисление, допущение или спорный источник. '
+            'Не пересказывай ответ пользователя в каждом параметре. Сохрани все прежние требования. '
+            'При подходящем candidate_structure используй его '
+            'названия признаков и параметры, сохраняя отличающиеся признаки. '
+            if compact else
+            'Верни полный черновик паспорта в заданной JSON Schema. '
+            'features передай массивом JSON, passport — объектом JSON, без строковой упаковки. '
+            'Свяжи каждый факт из passport.source_requirements с параметром через requirement_ids. '
+        )
         messages = [
-            {'role':'system','content':(
-                'Верни полный черновик паспорта в заданной JSON Schema. '
-                'features передай массивом JSON, passport — объектом JSON, без строковой упаковки. '
+            {'role':'system','content':(format_guidance+
                 'Используй факты из запроса '
                 'и последней сохранённой ревизии. Сохрани её ID видов, признаков и исходных требований. '
                 'Сохрани уже подтверждённые значения, единицы и исходные отметки. '
-                'Свяжи каждый элемент с видом через view_ids. Каждый исходный факт запиши в '
-                'passport.source_requirements и свяжи с параметром через requirement_ids. '
-                'В required перечисли ключи из parameters. Укажи источник и статус размера. '
+                'Свяжи каждый элемент с видом. Перечисли обязательные параметры. '
+                'Укажи источник и статус размера. '
                 'В box используй рамки листа в пикселях, для геометрии детали — параметры в мм. '
                 'Отверстие внутри проекции принадлежит тому же виду. '
                 'Прямые raster_strokes_px даны в пикселях. Это кандидаты, включая размеры, рамку и штриховку. '
@@ -953,11 +983,13 @@ class ApiAgent:
                 'Сопоставляй их с соседними видами или сведениями пользователя. '
                 'ocr.candidates при наличии scoped_to_traces содержит только подписи около связанных штрихов. '
                 'Другие фрагменты остаются в исходном паспорте. '
-                'numeric_review_candidates — неподтверждённые локальные чтения без ID и связи с элементом. '
-                'Используй их для поиска источника размерной надписи. Оценка OCR не подтверждает размер. '
-                'Виды описывай только в passport.views. Их рамки в пикселях не являются размерами детали. '
+                'numeric_review_candidates группирует локальные readings по одному месту листа без ID элемента. '
+                'При ambiguous варианты конфликтуют. Не выбирай один из них по оценке OCR. '
+                'Эти чтения помогают найти надпись, но сами не подтверждают размер. '
+                'Рамки видов в пикселях не являются размерами детали. '
                 'OCR-кандидат сам по себе не является исходным требованием или геометрическим элементом. '
                 'Сомнительный фрагмент связывай с конкретным параметром только при геометрическом основании. '
+                'Для числового вывода покажи область или OCR-метки, из которых он получен. '
                 'Отмечай существенные пробелы в gaps. Сами кандидаты остаются в OCR текущего паспорта. '
                 'В steps перечисли построения и проверки для всех заявленных элементов. '
                 'Если вид или размер не подтверждён, укажи неопределённость.')},
@@ -980,7 +1012,7 @@ class ApiAgent:
         for attempt in range(2):
             try:
                 item_id,message,function_name = self.request_schema_completion(
-                    messages,{'name':'drawing_passport_draft','schema':schema},
+                    messages,provider_schema,
                     'Передать черновик для проверки. Этот вызов не изменяет паспорт и не строит модель.',cancelled,
                 )
             except ProviderAnswerLimit as error:
@@ -994,7 +1026,14 @@ class ApiAgent:
                 return None
             self.emit(event('message_superseded',item_id=item_id))
             draft = schema_arguments(message,function_name)
-            if isinstance(draft,dict):
+            if compact:
+                try:
+                    draft=compile_compact_passport_draft(draft,candidate_ids=record['body']['candidate_ids'])
+                except ValueError as error:
+                    self.emit(event('passport_draft_recovery',drawing_id=drawing_id,
+                                    status='invalid_compact_draft',error=str(error)))
+                    return None
+            elif isinstance(draft,dict):
                 # Flash Next can JSON-encode a top-level tool field a second time.
                 for field,kind in (('features',list),('passport',dict)):
                     encoded=draft.get(field)
@@ -1009,6 +1048,11 @@ class ApiAgent:
             if issue or cancelled.is_set():
                 self.emit(event('passport_draft_recovery',drawing_id=drawing_id,status='invalid_draft',error=issue))
                 return None
+            if self.settings.get('drawing_text_only') is True and not user_clarified:
+                uncertain=self.mark_unanchored_raster_dimensions(record,draft)
+                if uncertain:
+                    self.emit(event('passport_draft_recovery',drawing_id=drawing_id,
+                                    status='unanchored_dimensions',parameters=uncertain))
             conflict=self.saved_passport_conflict(record['body'],draft)
             if conflict:
                 self.emit(event('passport_draft_recovery',drawing_id=drawing_id,status='saved_fact_conflict',
@@ -1096,6 +1140,29 @@ class ApiAgent:
             raise RuntimeError('MCP не подтвердил запись восстановленного паспорта. Проверьте его текущую редакцию.')
         self.emit(event('passport_draft_recovery',drawing_id=drawing_id,status='saved',revision=revision+1))
         return item_id,'Паспорт проверен и сохранён в редакции '+str(revision+1)+'.'
+
+    @staticmethod
+    def mark_unanchored_raster_dimensions(record,draft):
+        source=record.get('source') or {}
+        width,height=source.get('width'),source.get('height')
+        if type(width) is not int or type(height) is not int or min(width,height)<=0:
+            return []
+        known={entry['id'] for entry in (record.get('ocr') or {}).get('candidates',[])}
+        prior={feature['id']:feature['parameters'] for feature in record['body'].get('features',[])}
+        unanchored=[]
+        for feature in draft['features']:
+            for name,entry in feature['parameters'].items():
+                if entry['status']!='derived' or type(entry.get('value')) not in (int,float):
+                    continue
+                if entry==prior.get(feature['id'],{}).get(name) or known.intersection(entry.get('candidate_ids',[])):
+                    continue
+                box=entry.get('source_box')
+                if box and box[0]>=0 and box[1]>=0 and box[2]>0 and box[3]>0 and (
+                        box[0]+box[2]<=width and box[1]+box[3]<=height):
+                    continue
+                entry['status']='estimated'
+                unanchored.append(f"{feature['id']}.{name}")
+        return unanchored
 
     @staticmethod
     def link_passport_views(draft, feature_ids, previous):

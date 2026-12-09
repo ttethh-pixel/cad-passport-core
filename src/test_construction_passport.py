@@ -137,6 +137,28 @@ class ConstructionPassportTests(unittest.TestCase):
                                 text='Где расположен паз на виде сверху?')
         publish.assert_any_call('clarification_requested',item_id='passport-input-task',document=False)
 
+    def test_short_answer_keeps_exact_dimension_question_in_local_recovery(self):
+        from backend import PassportDraftBlocked
+
+        pending={'revision':1,'body':{'passport':{}},'audit':{'complete_for_listed_features':False}}
+        self.app.read_drawing_passport.side_effect=[pending,self.record()]
+        self.app.mcp.drawing_assumptions_allowed=True
+        self.app.agent.local_flash_preset=True
+        self.app.agent.recover_passport_draft.side_effect=[
+            PassportDraftBlocked('Нужно уточнение',question='Подтвердите Ø28 и глубину 25 мм левого отверстия?'),
+            ('draft','Паспорт проверен.'),
+        ]
+        self.app.wait_task_answer=Mock(return_value='да')
+        App.run_task_turns(self.app,self.task,'Построй по листу',[],'API',None,{},Mock(),
+                           source_passports=('passport',),prepare_first=True)
+        self.assertEqual(self.app.agent.recover_passport_draft.call_count,2)
+        first,second=self.app.agent.recover_passport_draft.call_args_list
+        self.assertEqual(first.args[0],second.args[0])
+        self.assertIn('"question": "Подтвердите Ø28 и глубину 25 мм левого отверстия?"',second.args[1])
+        self.assertIn('"answer": "да"',second.args[1])
+        self.assertEqual(self.phases,[False])
+        self.assertEqual(self.app.mcp.construction_passports,{'passport':2})
+
     def test_unreadable_first_draft_does_not_restart_general_ocr(self):
         self.app.read_drawing_passport.return_value={
             'revision':1,'body':{'passport':{}},'audit':{'complete_for_listed_features':False},

@@ -12,21 +12,46 @@ const bracketFeatures={
   channel:['shape','coordinate_basis','axis','x_min','y_min','z_min','x_max','y_max','z_max'],
 };
 
+const bracketEnums={
+  arm:{shape:'rounded_arm',coordinate_basis:'world_xyz'},
+  stem:{shape:'circle'},
+  flange:{shape:'two_ear_flange'},
+  left_bore:{axis:'Z',mode:'blind'},
+  stem_bore:{axis:'Z',mode:'through',counterbore_side:'high'},
+  mount_1:{axis:'Z',mode:'through'},
+  mount_2:{axis:'Z',mode:'through'},
+  channel:{shape:'rectangular_channel',coordinate_basis:'world_xyz',axis:'X'},
+};
+
+export function describeBracketPassport(){
+  return {
+    status:'succeeded',
+    kind:'two_ear_bracket',
+    units:'mm',
+    features:Object.entries(bracketFeatures).map(([id,required])=>({
+      id,required:[...required],enum_values:{...bracketEnums[id]},
+    })),
+    hints:[
+      'Мировые XYZ: низ детали задаёт начало Z, ось левого отверстия — начало XY. Стойка лежит на положительной оси X.',
+      'Высота стойки до нижней грани фланца равна общей высоте за вычетом толщины фланца. center_diameter — диаметр центрального контура фланца.',
+      'Крепёжные отверстия расположены симметрично по Y от оси стойки. mounting_hole_distance — расстояние между их центрами.',
+      'Для канала x_min и x_max ограничивают участок проверки плоских стенок между отверстиями. Пары y_min/y_max и z_min/z_max задают мировые положения стенок и дна/потолка.',
+      'Значения размеров и привязки к видам берите из подтверждённых источников паспорта.',
+    ],
+  };
+}
+
 export function bracketCandidate(features,allowAssumptions){
   const byId=new Map(features.map(feature=>[feature.id,feature]));
   const flange=byId.get('flange');
-  if(flange?.parameters?.shape?.value!=='two_ear_flange')return null;
+  if(flange?.parameters?.shape?.value!==bracketEnums.flange.shape)return null;
   const conflict=(detail)=>({reason:'bracket_passport_geometry_conflict',detail});
   if(features.length!==Object.keys(bracketFeatures).length||
      !Object.entries(bracketFeatures).every(([id,keys])=>byId.has(id)&&exactKeys(byId.get(id),keys)))
     return conflict('Ожидаются восемь элементов кронштейна с полным набором параметров.');
   const {arm,stem,left_bore:left,stem_bore:main,mount_1:a,mount_2:b,channel}=Object.fromEntries(byId);
-  if(!observed(arm,'shape','rounded_arm')||!observed(arm,'coordinate_basis','world_xyz')||
-     !observed(stem,'shape','circle')||!observed(flange,'shape','two_ear_flange')||
-     !observed(left,'mode','blind')||![main,a,b].every(f=>observed(f,'mode','through'))||
-     ![left,main,a,b].every(f=>observed(f,'axis','Z'))||!observed(main,'counterbore_side','high')||
-     !observed(channel,'axis','X')||!observed(channel,'shape','rectangular_channel')||
-     !observed(channel,'coordinate_basis','world_xyz'))
+  if(!Object.entries(bracketEnums).every(([id,parameters])=>
+    Object.entries(parameters).every(([key,value])=>observed(byId.get(id),key,value))))
     return conflict('Проверьте типы элементов, оси отверстий и сторону расточки.');
 
   const read=(f,key)=>mm(f,key,allowAssumptions);

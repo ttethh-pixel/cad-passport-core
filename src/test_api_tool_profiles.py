@@ -2780,6 +2780,54 @@ class CompactToolsTests(unittest.TestCase):
                     self.assertEqual({key:args[key] for key in draft},draft)
 
 
+    def test_local_clarification_compiles_compact_draft_before_mcp_preflight(self):
+        drawing_id='6e9ab760-66e3-47eb-9729-1e35c06d0c21'
+        settings={'url':'http://127.0.0.1:8080/v1','model':'qwen3.8-flash-next-iq2_xs','drawing_text_only':True}
+        record={'drawing_id':drawing_id,'revision':1,'body':{'candidate_ids':['d1']}}
+        mcp=Mock(tools=self.tools,application_id='fixture',mode_instructions='')
+        ready={'status':'succeeded','drawing_id':drawing_id,'revision':1,'ready_for_construction':True}
+        mcp.call.side_effect=[{'structuredContent':result} for result in (record,ready,{**ready,'revision':2})]
+        agent=ApiAgent(settings,Mock(),Mock(),mcp=mcp)
+        compact={'views':[{'i':'front','k':'section','l':'Разрез','r':True,'b':[0,0,80,60]}],
+                 'features':[{'i':'hole','l':'Отверстие','v':['front'],'r':['diameter'],
+                              'p':[{'k':'diameter','s':'confirmed','v':28,'e':{'c':['d1'],'u':'mm'}}]}],
+                 'steps':[{'i':'cut','o':'Вырезать отверстие','f':['hole'],'c':'Диаметр'}],
+                 'gaps':[],'source_requirements':[{'i':'bore-d','f':'hole','k':'diameter','d':'Ø28','v':28}]}
+        function='drawing_passport_compact_draft'
+        reply={'tool_calls':[{'function':{'name':function,'arguments':json.dumps(compact)}}]}
+        with patch.object(agent,'read_provider_response',return_value=(reply,None)) as wire:
+            result=agent.recover_passport_draft(drawing_id,'Подтверждаю Ø28.',threading.Event(),user_clarified=True)
+        self.assertIsNotNone(result)
+        body=json.loads(wire.call_args.args[0].data)
+        self.assertEqual(body['tool_choice']['function']['name'],function)
+        self.assertEqual(body['max_tokens'],6144)
+        check,save=(call.args[1] for call in mcp.call.call_args_list[-2:])
+        self.assertEqual(check['name'],'tflex_check_drawing_passport_update')
+        self.assertEqual(check['arguments'],save['arguments'])
+        self.assertEqual(save['arguments']['features'][0]['parameters']['diameter'],{
+            'value':28,'status':'confirmed','unit':'mm','candidate_ids':['d1'],'requirement_ids':['bore-d'],
+        })
+
+    def test_text_raster_draft_keeps_unanchored_numeric_derivations_unverified(self):
+        anchored={'status':'derived','value':30,'note':'Размер по двум линиям','source_box':[12,14,5,6]}
+        unanchored={'status':'derived','value':38,'note':'Габарит выведен из вида'}
+        saved={'status':'derived','value':8,'note':'Проверено в предыдущей редакции'}
+        record={'source':{'width':100,'height':100},'body':{'features':[
+            {'id':'base','parameters':{'saved':saved.copy()}},
+        ]},'ocr':{'candidates':[{'id':'d1'}]}}
+        draft={'features':[{'id':'base','parameters':{
+            'height':anchored.copy(),'width':unanchored.copy(),'saved':saved.copy(),
+            'length':{**unanchored,'candidate_ids':['d1']},
+            'depth':{**unanchored,'source_box':[98,90,5,6]},
+        }}]}
+        self.assertEqual(ApiAgent.mark_unanchored_raster_dimensions(record,draft),['base.width','base.depth'])
+        fields=draft['features'][0]['parameters']
+        self.assertEqual(fields['width']['status'],'estimated')
+        self.assertEqual(fields['depth']['status'],'estimated')
+        self.assertEqual(fields['height'],anchored)
+        self.assertEqual(fields['saved'],saved)
+        self.assertEqual(fields['length']['status'],'derived')
+
     def test_first_recovery_draft_preserves_confirmed_values_in_the_saved_revision(self):
         from backend import PassportDraftBlocked
         drawing_id='6e9ab760-66e3-47eb-9729-1e35c06d0c21'
