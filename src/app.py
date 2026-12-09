@@ -3599,8 +3599,9 @@ class App(tk.Tk):
             if allowed:
                 recovery_prompt+=ASSUMPTION_GUIDANCE
             try:
+                source_option={'source_image':originals[0]} if len(originals)==1 else {}
                 return self.agent.recover_passport_draft(source_passports[0],recovery_prompt,self.cancelled,
-                                                         user_clarified=bool(passport_dialogue),
+                                                         **source_option,user_clarified=bool(passport_dialogue),
                                                          clarification='\n'.join(
                                                              row['answer'] for row in passport_dialogue
                                                              if isinstance(row.get('answer'),str)))

@@ -3,7 +3,7 @@ import unittest
 
 from PIL import Image, ImageDraw
 
-from raster_stock_prototype import stock_dimensions
+from raster_stock_prototype import resolve_stock_dimension_candidates, stock_dimensions
 
 
 class RasterStockPrototypeTests(unittest.TestCase):
@@ -40,3 +40,22 @@ class RasterStockPrototypeTests(unittest.TestCase):
         self.assertIsNone(stock_dimensions(self.image,inconsistent,self.candidates))
         uncertain=[{**self.candidates[0],'ambiguous':True}]
         self.assertIsNone(stock_dimensions(self.image,self.views,uncertain))
+
+
+    def test_diameter_label_resolves_only_the_bound_ocr_group(self):
+        plan=self.views[0]
+        plan['horizontal'].append([185,573,313,573])
+        plan['vertical'] += [[185,541,185,573],[313,541,313,573]]
+        disputed={'box':[235,557,22,12],'ambiguous':True,'readings':[{'text':'68'},{'text':'Ø60'}]}
+        unrelated={**disputed,'box':[125,360,22,12]}
+        candidates=[*self.candidates,disputed,unrelated]
+        stock=stock_dimensions(self.image,self.views,candidates)
+        resolved=resolve_stock_dimension_candidates(candidates,stock)
+        self.assertEqual(resolved[1]['readings'],[{'text':'Ø60'}])
+        self.assertEqual(resolved[1]['geometry_binding']['parameter'],'diameter_mm')
+        self.assertFalse(resolved[1]['ambiguous'])
+        self.assertEqual(resolved[2],unrelated)
+        self.assertTrue(disputed['ambiguous'])
+        plan['vertical'].pop()
+        unbound=stock_dimensions(self.image,self.views,candidates)
+        self.assertEqual(resolve_stock_dimension_candidates(candidates,unbound),candidates)

@@ -75,6 +75,49 @@ def dimension_anchor(gray,bounds,candidates):
     return matched[0] if len(matched)==1 else None
 
 
+def diameter_reading(row):
+    digits=row['text'].lstrip('Øø⌀')
+    return int(digits) if digits.isascii() and digits.isdecimal() else None
+
+
+def boss_diameter_label(view, circle, plan_lower, diameter, candidates):
+    cx,cy=circle['center_px']
+    radius=circle['radius_px']
+    spans=[y for left,y,right,_ in view['horizontal'] if y>plan_lower
+           and close(left,cx-radius) and close(right,cx+radius)
+           and all(any(close(x,boundary) and upper<=y-10 and lower>=y-3
+                       for x,upper,_,lower in view['vertical']) for boundary in (left,right))]
+    matched=[]
+    for group in candidates:
+        x,y,w,h=group['box']
+        if w<h or abs(x+w/2-cx)>.22*radius or y<cy+radius:
+            continue
+        if not any(0<=line-y-h<=max(8,h) for line in spans):
+            continue
+        readings={diameter_reading(row) for row in group['readings']}
+        consistent={value for value in readings if value is not None
+                    and close(value,diameter,max(1,diameter*.025))}
+        if len(consistent)==1:
+            matched.append({'box':group['box'],'nominal_mm':consistent.pop()})
+    return matched[0] if len(matched)==1 else None
+
+
+def resolve_stock_dimension_candidates(candidates, stock):
+    label=(stock or {}).get('diameter_label')
+    if not label:
+        return candidates
+    resolved=[]
+    for group in candidates:
+        if group['box']==label['box']:
+            reading=next(row for row in group['readings']
+                         if diameter_reading(row)==label['nominal_mm'])
+            group={**group,'ambiguous':False,'readings':[reading],
+                   'geometry_binding':{'feature':'cylindrical_top_boss','parameter':'diameter_mm',
+                                       'nominal_mm':label['nominal_mm']}}
+        resolved.append(group)
+    return resolved
+
+
 def stock_dimensions(gray,views,candidates):
     matches=[]
     for plan in views:
@@ -121,12 +164,15 @@ def stock_dimensions(gray,views,candidates):
                 right-left,base_bottom-base_top,2*radius,base_bottom-top))
             if not (0<thickness<height and 0<diameter<min(length,width)):
                 continue
-            matches.append({'length':length,'width':width,'thickness':thickness,'diameter':diameter,'height':height,
-                            'width_label_box':box,'front_box':front['box'],'plan_box':plan['box']})
+            diameter_label=boss_diameter_label(plan,circle,lower,diameter,candidates)
+            matches.append({'length':length,'width':width,'thickness':thickness,
+                            'diameter':diameter_label['nominal_mm'] if diameter_label else diameter,'height':height,
+                            'width_label_box':box,'front_box':front['box'],'plan_box':plan['box'],
+                            **({'diameter_label':diameter_label} if diameter_label else {})})
     return matches[0] if len(matches)==1 else None
 
 
-def read_stock_prototype(mcp, record, path):
+def read_stock_prototype(mcp, record, path, *, candidates=None):
     source=record['source']
     layout=source.get('layout_candidates') or ()
     if len(layout)<3 or source['width']*source['height']>4000000:
@@ -137,7 +183,8 @@ def read_stock_prototype(mcp, record, path):
         left,top=max(0,x-dx),max(0,y-dy)
         boxes.append([left,top,min(source['width'],x+w+dx)-left,min(source['height'],y+h+dy)-top])
     ids=(record['drawing_id'],record['revision'],source)
-    candidates=drawing_numeric_candidates(mcp,*ids)
+    if candidates is None:
+        candidates=drawing_numeric_candidates(mcp,*ids)
     if not candidates:
         return None
     views=read_drawing_stroke_boxes(mcp,*ids[:2],boxes,include_circles=True,line_limit=24)

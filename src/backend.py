@@ -1456,7 +1456,7 @@ class ApiAgent:
             )
         return None
 
-    def recover_passport_draft(self, drawing_id, prompt, cancelled, *, user_clarified=False, clarification=''):
+    def recover_passport_draft(self, drawing_id, prompt, cancelled, *, user_clarified=False, clarification='', source_image=None):
         from progress import event
         check = self.passport_draft_tool()
         if not check or cancelled.is_set():
@@ -1559,6 +1559,13 @@ class ApiAgent:
                                     if item.get('id') in nearby-retained)
                             numbers = drawing_numeric_candidates(self.mcp,drawing_id,revision,source)
                             if numbers:
+                                if local_raster and source_image:
+                                    from raster_stock_prototype import read_stock_prototype, resolve_stock_dimension_candidates
+                                    stock=read_stock_prototype(self.mcp,record,source_image,candidates=numbers)
+                                    numbers=resolve_stock_dimension_candidates(numbers,stock)
+                                    if stock and stock.get('diameter_label'):
+                                        self.emit(event('passport_diameter_label_resolved',drawing_id=drawing_id,
+                                                        feature='cylindrical_top_boss',**stock['diameter_label']))
                                 context['numeric_review_candidates'] = numbers
                         if local_raster and not persisted_section and not cancelled.is_set():
                             chain = drawing_section_dimension_evidence(
@@ -1782,6 +1789,7 @@ class ApiAgent:
                 'Другие фрагменты остаются в исходном паспорте. '
                 'numeric_review_candidates группирует локальные readings по одному месту листа без ID элемента. '
                 'При ambiguous варианты конфликтуют. Не выбирай один из них по оценке OCR. '
+                'При geometry_binding применяй надпись только к указанным признаку и параметру. Диаметр бобышки не является длиной основания. '
                 'Эти чтения помогают найти надпись, но сами не подтверждают размер. '
                 'Рамки видов в пикселях не являются размерами детали. '
                 'Признак — это часть детали: например, стойка, отверстие или паз. Не добавляй как признаки рамку, размерную надпись или OCR-кандидата. '
