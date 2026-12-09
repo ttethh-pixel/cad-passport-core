@@ -38,6 +38,33 @@ class ConstructionPassportTests(unittest.TestCase):
         App.run_task_turns(self.app,self.task,'Прочитай лист',[],'API',None,{},Mock(),
                            passport_id,('passport',),prepare_first=True)
 
+    def test_bracket_checked_plan_runs_and_verifies_without_provider_turns(self):
+        self.app.mcp.document={'document_id':'part','revision':1}
+        self.app.approve=Mock()
+        self.app.emit=Mock()
+        self.app.log=Mock()
+        agent=Mock()
+        report=Mock()
+        agent.build_invoker.return_value=report
+        first={'id':'create_block','document_id':'part','expected_revision':1,'args':{}}
+        self.app.mcp.call=Mock(return_value={'structuredContent':{
+            'status':'succeeded','plan_id':'plan','direct_run_allowed':False,
+            'first_call':first,'steps':[{'id':'create_block'}],
+        }})
+        def select(_, drawing_id, *_args, **_kwargs):
+            metrics['bracket_stepwise_revision']=4
+        def execute(*_args, **_kwargs):
+            self.app.mcp.document={'document_id':'part','revision':2}
+            return {'status':'succeeded','applied_steps':1}
+        agent.execute_checked_plan.side_effect=execute
+        metrics={}
+        with patch('app.run_passport_recipe',side_effect=select), patch('app.ApiAgent',return_value=agent):
+            self.assertIsNone(App.begin_passport_build(self.app,self.task,'passport',[],{'passport':4},True,Mock(),metrics))
+        agent.run.assert_not_called()
+        report.assert_called_once_with('tflex_verify_model_features',{'document_id':'part','expected_revision':2,
+                                       'drawing_id':'passport','passport_revision':4,'features':[]})
+        self.assertEqual(metrics['execution_route'],'passport_stepwise')
+
     def test_unlinked_features_block_construction_without_opt_in_for_assumptions(self):
         self.app.read_drawing_passport.return_value = self.record(linked=False)
         with patch('app.run_passport_recipe') as recipe:

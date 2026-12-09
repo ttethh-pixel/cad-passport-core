@@ -17,6 +17,7 @@ from cad_modes import CAD_MODES, CODEMODE_MODES
 from api_tool_profiles import cube_bore_after_answer
 from task_journal import TaskJournal, cached_user_attachments, document_file, file_digest, summarize
 from journal_ui import show_journals
+from drawing_passport_reuse import lookup_verified_passport, remember_verified_passport
 from replay_drawing import DrawingReplayError, run_drawing_replay
 from replay_model import ModelReplayScope, load_model_replay
 from replay_selection import capture_selected_target, run_selected_replay
@@ -1955,18 +1956,28 @@ class App(tk.Tk):
                                       and plain_drawing_request and self.settings['drawing_text_only'])
             with TemporaryDirectory(prefix='drawing-input-', dir=replay_scope.directory if replay_scope else DATA) as folder:
                 drawing_images=images
-                if check_annotated_plate:
+                source_digest=None
+                reused_passport=None
+                ocr_start=time.monotonic()
+                if images:publish('drawing_read_started')
+                if automatic_recipe and staged_passport and plain_drawing_request and not task.replay:
                     snapshot=Path(folder)/images[0].name
                     copyfile(images[0],snapshot)
                     drawing_images=[snapshot]
-                ocr_start=time.monotonic()
-                if images:publish('drawing_read_started')
+                    source_digest=file_digest(snapshot)
+                    reused_passport=lookup_verified_passport(DATA/'verified-drawing-passports',source_digest,
+                                                             lambda identifier:self.read_drawing_passport(self.mcp,identifier))
                 text_only=mode=='API' and self.settings['drawing_text_only']
                 quick_vision=automatic_recipe and self.settings['mcp_mode'] in CODEMODE_MODES and not text_only
-                prompt,attachments=prepare_drawing_input(self.mcp,task.prompt,drawing_images,Path(folder),self.cancelled,
-                    text_only=text_only, review='Быстро' if quick_vision else review,
-                    on_passport=prepared,
-                    on_event=lambda e:self.emit(dict(e,task_id=task.id)))
+                if reused_passport:
+                    prepared(reused_passport['drawing_id'])
+                    publish('verified_drawing_passport_reused',**reused_passport)
+                    prompt,attachments=task.prompt,()
+                else:
+                    prompt,attachments=prepare_drawing_input(self.mcp,task.prompt,drawing_images,Path(folder),self.cancelled,
+                        text_only=text_only, review='Быстро' if quick_vision else review,
+                        on_passport=prepared,
+                        on_event=lambda e:self.emit(dict(e,task_id=task.id)))
                 if images:
                     metrics['drawing_input_s']=time.monotonic()-ocr_start
                     publish('drawing_read_completed')
@@ -2004,9 +2015,9 @@ class App(tk.Tk):
                     self.create_construction_document(publish)
                     prompt+='\n'+self.open_target_prompt(self.mcp.document)
                 passport_id=passport_ids[0] if automatic_recipe and len(passport_ids)==1 else None
-                ready_passport=bool(saved_passport)
+                ready_passport=bool(saved_passport or reused_passport)
                 plate_question=None
-                if passport_id and check_annotated_plate:
+                if passport_id and check_annotated_plate and not reused_passport:
                     record=self.read_drawing_passport(self.mcp,passport_id)
                     update=annotated_plate_update(record,drawing_images[0])
                     saved=save_checked_passport_update(self.mcp,update,self.cancelled)
@@ -2030,9 +2041,22 @@ class App(tk.Tk):
                 self.run_task_turns(task,prompt,attachments,mode,answers,metrics,publish,passport_id,
                                     tuple(passport_ids) if not task.requests_drawing() else (),
                                     prepare_first=staged_passport,use_ready_passport=ready_passport,
-                                    plate_question=plate_question)
+                                    plate_question=plate_question,
+                                    reused_revision=reused_passport and reused_passport['revision'])
                 if passport_ids and self.task_document_id and not self.cancelled.is_set():
                     self.require_feature_reports(passport_ids)
+                    if source_digest and len(passport_ids)==1 and not reused_passport:
+                        identifier=passport_ids[0]
+                        try:
+                            current=self.read_drawing_passport(self.mcp,identifier)
+                            remembered=remember_verified_passport(DATA/'verified-drawing-passports',source_digest,current,
+                                                                 self.mcp.model_feature_reports[identifier])
+                        except (OSError,RuntimeError,ValueError) as error:
+                            publish('verified_drawing_passport_cache_error',drawing_id=identifier,error=str(error))
+                        else:
+                            if remembered:
+                                publish('verified_drawing_passport_cached',drawing_id=identifier,
+                                        revision=current['revision'],source_sha256=source_digest)
                 if ((task.requests_drawing() or task.updates_existing_drawing()) and not self.cancelled.is_set()
                         and not metrics.get('drawing_view_move_verified')):
                     result=self.review_drawing_layout(publish)
@@ -3099,12 +3123,14 @@ class App(tk.Tk):
         finally:
             self.mcp.passport_only=True
 
-    def begin_passport_build(self,task,passport_id,assumptions,verified,create_document,publish,metrics):
+    def begin_passport_build(self,task,passport_id,assumptions,verified,create_document,publish,metrics,*,strict_revision=False):
         if self.cancelled.is_set():return None
         action='Построение остановлено перед изменением CAD'
         try:
             self.mcp.check_current_passport_revisions(verified,action=action)
         except PassportRevisionChanged as changed:
+            if strict_revision:
+                raise
             problem,assumptions,verified=self.check_construction_passports(verified)
             if problem:
                 raise RuntimeError(f'{action}. {problem}') from None
@@ -3197,24 +3223,41 @@ class App(tk.Tk):
                 raise RuntimeError('Мост не подтвердил первый шаг кронштейна на текущей ревизии.')
             publish('passport_build_plan_prepared',plan_id=plan['plan_id'],steps=len(plan['steps']),
                     text='Мост подготовил отдельные операции кронштейна')
-            metrics['passport_stepwise_plan']={'plan_id':plan['plan_id'],'current':first,'step_count':len(plan['steps']),
-                                               'drawing_id':passport_id,'passport_revision':bracket_revision}
-            prompt+=('\nПлан кронштейна рассчитан по этому паспорту. Отправь первый вызов через tflex_run '
-                     'с новым UUID. После успешной операции используй passport_plan_next, если он есть. '
-                     'Выполняй next_call отдельно через tflex_run с новым UUID и без пересчёта аргументов. '
-                     'Если квитанция не содержит passport_plan_next, вызови tflex_next_build_step с plan_id и UUID '
-                     'подтверждённой операции. При неопределённом исходе сверь журнал. '
-                     'Когда получишь execution_finished=true, проверь восемь элементов через '
-                     'tflex_verify_model_features с drawing_id, passport_revision и features=[].\n'
-                     +json.dumps({'plan_id':plan['plan_id'],'first_call':first,'drawing_id':passport_id,
-                                  'passport_revision':bracket_revision},ensure_ascii=False,separators=(',',':')))
+            checkpoint=metrics['passport_stepwise_plan']={
+                'plan_id':plan['plan_id'],'current':first,'step_count':len(plan['steps']),
+                'drawing_id':passport_id,'passport_revision':bracket_revision,
+            }
+            metrics['execution_route']='passport_stepwise'
+            agent=ApiAgent(dict(self.settings),self.approve,self.log,mcp=self.mcp,
+                           emit=lambda event:self.emit(dict(event,task_id=task.id)))
+            result=agent.execute_checked_plan(plan['plan_id'],{
+                'first_call':first,'step_count':checkpoint['step_count']},self.cancelled,checkpoint=checkpoint)
+            if self.cancelled.is_set():
+                return None
+            if result['status']!='succeeded' or result['applied_steps']!=checkpoint['step_count']:
+                raise RuntimeError((result.get('error') or {}).get('message') or
+                                   'MCP не подтвердил все операции построения кронштейна.')
+            current=self.mcp.document or {}
+            if current.get('document_id')!=document['document_id']:
+                raise RuntimeError('Документ кронштейна изменился перед проверкой.')
+            invoke=agent.build_invoker(self.cancelled,'passport_stepwise')
+            invoke('tflex_verify_model_features',{'document_id':current['document_id'],
+                'expected_revision':current['revision'],'drawing_id':passport_id,
+                'passport_revision':bracket_revision,'features':[]})
+            summary='Кронштейн построен через MCP. Все элементы проверены по текущей редакции паспорта.'
+            publish('message_completed',item_id='passport-recipe-result',text=summary)
+            if task.replay or 'save' not in task.plan:
+                return None
+            self.mcp.save_only=True
+            return summary+' Сохрани готовую модель по исходному заданию. Укажи путь сохранённого файла.'
         if self.mcp.document:
             prompt+='\n'+self.open_target_prompt(self.mcp.document)
         if assumptions:
             prompt+=' Используй допущения из паспорта. Не перечисляй их в чате. Кратко укажи только ограничения, которые повлияли на результат.'
         return prompt
 
-    def run_task_turns(self,task,prompt,attachments,mode,answers,metrics,publish,passport_id=None,source_passports=(), *, prepare_first=False, use_ready_passport=False, plate_question=None):
+    def run_task_turns(self,task,prompt,attachments,mode,answers,metrics,publish,passport_id=None,source_passports=(), *, prepare_first=False, use_ready_passport=False, plate_question=None,
+                       reused_revision=None):
         images=attachments
         scope=getattr(self.mcp,'model_replay_scope',None) if task.replay else None
         recorded_answers=(
@@ -3229,6 +3272,8 @@ class App(tk.Tk):
             if problem:prompt+='\n'+problem+' Сначала дополни тот же паспорт по сохранённому чертежу.'
         if use_ready_passport:
             problem,assumptions,verified=self.check_construction_passports(source_passports)
+            if reused_revision is not None and verified.get(passport_id)!=reused_revision:
+                raise RuntimeError('Паспорт чертежа изменился. Повторите команду, чтобы сверить актуальную редакцию.')
             if problem:
                 if len(source_passports)!=1:
                     raise RuntimeError(problem)
@@ -3239,7 +3284,8 @@ class App(tk.Tk):
                          'или OCR через tflex_read_drawing_region_ocr. Сохрани результаты в том же паспорте. '
                          'Модель будет создана после проверки.')
             else:
-                prompt=self.begin_passport_build(task,passport_id,assumptions,verified,True,publish,metrics)
+                flags={'strict_revision': True} if reused_revision is not None else {}
+                prompt=self.begin_passport_build(task,passport_id,assumptions,verified,True,publish,metrics,**flags)
                 if not prompt:return
                 passport_id=None
         if passport_report:prompt+='\nСохрани только паспорт чертежа. Заверши задачу после записи паспорта.'

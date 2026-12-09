@@ -1,11 +1,37 @@
-import {mkdir, readdir, readFile, writeFile, link, unlink, copyFile, stat} from 'node:fs/promises';
-import {randomUUID} from 'node:crypto';
+import {mkdir, readdir, readFile, writeFile, link, unlink, copyFile, lstat, open, stat} from 'node:fs/promises';
+import {createHash, randomUUID} from 'node:crypto';
 import path from 'node:path';
 import {planAxialSection} from './axial-section-plan.mjs';
 import {analyzePassportDrawing, drawingFragment, readDrawingDimensionCandidates, readDrawingRegion, readDrawingStrokes, reviewDrawing, runDrawingWorker} from './drawing-review.mjs';
 
 const revisionFile = revision => `revision-${revision}.json`;
 const json = async file => JSON.parse(await readFile(file,'utf8'));
+const SHA256 = /^[a-f0-9]{64}$/u;
+const MAX_SOURCE_BYTES = 32*1024*1024;
+const SOURCE_FILES = new Set(['source.jpg','source.jpeg','source.png','source.bmp']);
+const validSha256 = value => typeof value==='string' && value.length===64 && SHA256.test(value);
+
+async function hashDrawingSource(file, entry) {
+  const handle=await open(file,'r');
+  try {
+    const matches=info=>info.isFile() && info.dev===entry.dev && info.ino===entry.ino &&
+      info.size===entry.size && info.mtimeMs===entry.mtimeMs && info.ctimeMs===entry.ctimeMs;
+    if (!matches(await handle.stat())) throw Error('Cached drawing source changed before hashing.');
+    const hash=createHash('sha256');
+    const buffer=Buffer.allocUnsafe(64*1024);
+    let offset=0;
+    while (offset<entry.size) {
+      const {bytesRead}=await handle.read(buffer,0,Math.min(buffer.length,entry.size-offset),offset);
+      if (!bytesRead) throw Error('Cached drawing source ended before hashing completed.');
+      hash.update(buffer.subarray(0,bytesRead));
+      offset+=bytesRead;
+    }
+    if (!matches(await handle.stat())) throw Error('Cached drawing source changed during hashing.');
+    return hash.digest('hex');
+  } finally {
+    await handle.close();
+  }
+}
 
 function validBox(box, {width,height}) {
   return Array.isArray(box) && box.length === 4 && box.every(Number.isFinite) &&
@@ -147,14 +173,20 @@ export class DrawingPassports {
     this.regionReads=new Map();
   }
   async prepare(imagePath, includeFragments = true, detailed = false) {
-    let engine, candidates=[], annotations=[], warning;
-    try { ({engine,candidates,annotations}=await analyzePassportDrawing(imagePath,undefined,{detailed})); }
-    catch (error) {
-      if (!['ocr_unavailable','ocr_timeout'].includes(error.code)) throw error;
-      warning='OCR недоступен. Проверьте надписи по изображению или запросите размеры у пользователя.';
-    }
-    const record=await this.save({image_path:imagePath,candidate_ids:candidates.map(item=>item.id),
-      features:[],passport:{views:[],steps:[],gaps:[]}},{engine,candidates,annotations});
+    let warning;
+    const readSourceOcr=async source=>{
+      try {
+        const {engine,candidates,annotations}=await analyzePassportDrawing(source,undefined,{detailed});
+        return {engine,candidates,annotations};
+      } catch (error) {
+        if (!['ocr_unavailable','ocr_timeout'].includes(error.code)) throw error;
+        warning='OCR недоступен. Проверьте надписи по изображению или запросите размеры у пользователя.';
+        return {candidates:[],annotations:[]};
+      }
+    };
+    const record=await this.save({image_path:imagePath,candidate_ids:[],
+      features:[],passport:{views:[],steps:[],gaps:[]}},undefined,{readSourceOcr});
+    const {engine,candidates,annotations}=record.ocr;
     const fragments=includeFragments ? (await this.fragment(record.drawing_id,record.revision)).fragments : [];
     return {status:'succeeded',drawing_id:record.drawing_id,revision:record.revision,source:record.source,
       engine,candidates,annotations,fragments,ocr_warning:warning,unclassified_count:record.audit.unclassified_count};
@@ -172,7 +204,26 @@ export class DrawingPassports {
     const selected=revision??versions.at(-1);
     if (!versions.includes(selected)) throw Error('Drawing passport revision not found.');
     const record=await json(path.join(directory,revisionFile(selected)));
+    const stored=record.source?.sha256;
+    if (!validSha256(stored)) {
+      const sheet=await json(path.join(directory,'sheet.json'));
+      const sha256=await this.sourceHash(directory,sheet);
+      if (sha256 || stored!==undefined) record.source={...record.source,sha256};
+    }
     return {...record, revisions:versions};
+  }
+  async sourceHash(directory,sheet) {
+    if (validSha256(sheet.sha256)) return sheet.sha256;
+    if (sheet.source_file===undefined) return undefined;
+    if (!SOURCE_FILES.has(sheet.source_file))
+      throw Error('Invalid cached drawing source filename.');
+    const file=path.join(directory,sheet.source_file);
+    const entry=await lstat(file);
+    if (!entry.isFile() || entry.size>MAX_SOURCE_BYTES)
+      throw Error('Cached drawing source must be a regular file no larger than 32 MiB.');
+    const {value}=await this.cachedRegion(file,['source_sha256',entry.dev,entry.ino,entry.ctimeMs],
+      ()=>hashDrawingSource(file,entry));
+    return value;
   }
   async saveAxialCheckpoint({drawing_id:id,expected_revision:expected,axial_checkpoint:checkpoint,allow_assumptions=false,...other}) {
     if(Object.keys(other).length||!checkpoint||!Array.isArray(checkpoint.stations_mm))
@@ -243,7 +294,8 @@ export class DrawingPassports {
   async checkUpdate(args) {
     return this.save(args,undefined,{checkOnly:true});
   }
-  async save({drawing_id:id, expected_revision:expected, image_path:imagePath, ...body},ocr,{checkOnly=false,axialDraft,axialReview}={}) {
+  async save({drawing_id:id, expected_revision:expected, image_path:imagePath, ...body},ocr,
+             {checkOnly=false,axialDraft,axialReview,readSourceOcr}={}) {
     if (checkOnly && id === undefined) throw Error('Укажите ID существующего паспорта. Предварительная проверка не создаёт паспорт.');
     if(!Array.isArray(body.candidate_ids)||!Array.isArray(body.features)||
        !['views','steps','gaps'].every(key=>Array.isArray(body.passport?.[key])))
@@ -253,15 +305,21 @@ export class DrawingPassports {
       if (expected!==undefined || typeof imagePath!=='string' || !path.isAbsolute(imagePath) ||
           imagePath.startsWith('\\\\') || !/\.(?:jpe?g|png|bmp)$/iu.test(imagePath)) throw Error('Supply the absolute local path to the first drawing.');
       const info=await stat(imagePath);
-      if (!info.isFile() || info.size>32*1024*1024) throw Error('Drawing must be a file no larger than 32 MiB.');
+      if (!info.isFile() || info.size>MAX_SOURCE_BYTES) throw Error('Drawing must be a file no larger than 32 MiB.');
       id=randomUUID();
       directory=this.directory(id);
       revision=1;
       await mkdir(directory,{recursive:true});
       const sourceFile='source'+path.extname(imagePath).toLowerCase();
-      await copyFile(imagePath,path.join(directory,sourceFile));
-      const ink=JSON.parse(await runDrawingWorker(path.join(directory,sourceFile),'ink'));
-      sheet={...ink,source_file:sourceFile,name:path.basename(imagePath)};
+      const source=path.join(directory,sourceFile);
+      await copyFile(imagePath,source);
+      const sha256=await this.sourceHash(directory,{source_file:sourceFile});
+      if (readSourceOcr) {
+        ocr=await readSourceOcr(source);
+        body.candidate_ids=ocr.candidates.map(item=>item.id);
+      }
+      const ink=JSON.parse(await runDrawingWorker(source,'ink'));
+      sheet={...ink,source_file:sourceFile,name:path.basename(imagePath),sha256};
     } else {
       if (imagePath!==undefined) throw Error('An existing passport already has a source image.');
       directory=this.directory(id);
@@ -301,8 +359,10 @@ export class DrawingPassports {
         automatic_review:audit.automatic_review};
     }
     if (revision===1) await writeFile(path.join(directory,'sheet.json'),JSON.stringify(sheet),{flag:'wx'});
+    const sha256=previous?previous.source?.sha256:sheet.sha256;
     const record={schema_version:1,drawing_id:id,revision,created_at:new Date().toISOString(),
       source:{name:sheet.name,width:sheet.width,height:sheet.height,
+        ...(sha256 && {sha256}),
         ...(sheet.layout_candidates?.length && {layout_candidates:sheet.layout_candidates})},body,audit,
       ...(axialDraft&&{axial_checkpoint_draft:axialDraft}),...(axialReview&&{axial_checkpoint_review:axialReview}),ocr:sourceOcr};
     const pending=path.join(directory,`pending-${randomUUID()}.json`);

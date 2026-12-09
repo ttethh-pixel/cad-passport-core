@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {mkdtemp, mkdir, readFile, writeFile, rm, rmdir} from 'node:fs/promises';
+import {mkdtemp, mkdir, readFile, writeFile, truncate, rm, rmdir} from 'node:fs/promises';
+import {createHash} from 'node:crypto';
 import os from 'node:os';
 import path from 'node:path';
 import {DrawingPassports, auditPassport} from '../mcp/drawing-passport.mjs';
@@ -211,6 +212,55 @@ test('checks a draft without publishing, then saves one concurrent revision and 
     await rmdir(dir);
     await rmdir(root);
   }
+});
+
+test('legacy reads hash the immutable copied raster and later revisions preserve the digest',async t=>{
+  const root=await mkdtemp(path.join(os.tmpdir(),'tflex-passport-hash-'));
+  t.after(()=>rm(root,{recursive:true,force:true,maxRetries:3,retryDelay:50}));
+  const id='00000000-0000-4000-8000-000000000022';
+  const store=new DrawingPassports(root);
+  const dir=store.directory(id);
+  await mkdir(dir);
+  const bytes=Buffer.from([0,255,228,17,56,0]);
+  const hash=createHash('sha256').update(bytes).digest('hex');
+  const original=path.join(root,'test.png');
+  const cached=path.join(dir,'source.png');
+  const legacy={drawing_id:id,revision:1,source:{name:'test.png',width:120,height:120},body};
+  await writeFile(original,bytes);
+  await writeFile(cached,bytes);
+  await writeFile(path.join(dir,'sheet.json'),JSON.stringify({...sheet,source_file:'source.png',sha256:[hash]}));
+  await writeFile(path.join(dir,'revision-1.json'),JSON.stringify(legacy));
+  await writeFile(original,'changed original');
+
+  assert.equal((await store.get(id,1)).source.sha256,hash);
+  const revised=await store.save({drawing_id:id,expected_revision:1,...body});
+  assert.equal(revised.source.sha256,hash);
+  const restarted=new DrawingPassports(root);
+  assert.equal((await restarted.get(id)).source.sha256,hash);
+  assert.equal((await restarted.get(id,1)).source.sha256,hash);
+  assert.equal(JSON.parse(await readFile(path.join(dir,'revision-2.json'),'utf8')).source.sha256,hash);
+  assert.deepEqual(JSON.parse(await readFile(path.join(dir,'revision-1.json'),'utf8')),legacy);
+  assert.deepEqual(await readFile(cached),bytes);
+});
+
+test('legacy hash reads reject unsafe stored names and oversized cached rasters',async t=>{
+  const root=await mkdtemp(path.join(os.tmpdir(),'tflex-passport-hash-limit-'));
+  t.after(()=>rm(root,{recursive:true,force:true,maxRetries:3,retryDelay:50}));
+  const id='00000000-0000-4000-8000-000000000023';
+  const store=new DrawingPassports(root);
+  const dir=store.directory(id);
+  await mkdir(dir);
+  await writeFile(path.join(dir,'revision-1.json'),JSON.stringify({drawing_id:id,revision:1,source:sheet,body}));
+  const metadata=path.join(dir,'sheet.json');
+  await writeFile(path.join(root,'outside.png'),'unrelated fixture');
+  await writeFile(metadata,JSON.stringify({...sheet,source_file:'../outside.png'}));
+  await assert.rejects(store.get(id),/Invalid cached drawing source filename/);
+
+  const source=path.join(dir,'source.png');
+  await writeFile(source,Buffer.from([0]));
+  await truncate(source,32*1024*1024+1);
+  await writeFile(metadata,JSON.stringify({...sheet,source_file:'source.png'}));
+  await assert.rejects(store.get(id),/regular file no larger than 32 MiB/);
 });
 
 test('rereads deduplicate numeric OCR across engines and revisions of the same source',async()=>{
