@@ -153,6 +153,62 @@ test('section evidence is revision-pinned, unreviewed, and survives a later pass
   assert.deepEqual(next.section_evidence,current.section_evidence);
 });
 
+test('section role is derived from the unchanged source and does not approve preliminary geometry',async t=>{
+  const root=await mkdtemp(path.join(os.tmpdir(),'tflex-section-role-'));
+  t.after(()=>rm(root,{recursive:true,force:true,maxRetries:3,retryDelay:50}));
+  const drawing_id='00000000-0000-4000-8000-000000000029';
+  const sourceBytes=Buffer.from('registered source');
+  const source={...sheet,width:320,height:300,source_file:'source.png',
+    sha256:createHash('sha256').update(sourceBytes).digest('hex')};
+  const view={id:'section',kind:'section',label:'Разрез',reviewed:false,box:[20,45,280,250]};
+  const walls=[{box:[25,90,50,140],lines:[[25,100,72,100],[25,200,70,200]]},
+               {box:[230,90,50,140],lines:[[231,100,279,100],[232,200,279,200]]}];
+  const boundaries=[{box:[119,108,15,84],line:[126,114,126,190]},
+                    {box:[156,108,15,84],line:[163,115,163,191]}];
+  const stroke=(line,axis)=>({axis,start_px:line.slice(0,2),end_px:line.slice(2)});
+  let noisy=false;
+  const store=new DrawingPassports(root,undefined,async (_,box,withCircles)=>{
+    if(withCircles)return {strokes:[],parallel_diagonal_runs:[0,box[0]===128||noisy?9:0]};
+    const wall=walls.find(row=>row.box[0]===box[0]);
+    if(wall)return {strokes:wall.lines.map(line=>stroke(line,'horizontal'))};
+    const boundary=boundaries.find(row=>row.box[0]===box[0]);
+    return {strokes:[stroke(boundary.line,'vertical')]};
+  });
+  const directory=store.directory(drawing_id);
+  await mkdir(directory);
+  await writeFile(path.join(directory,'source.png'),sourceBytes);
+  await writeFile(path.join(directory,'sheet.json'),JSON.stringify(source));
+  const preliminary={source_sha256:source.sha256,draft:{...body,passport:{...body.passport,views:[view]}}};
+  const section_evidence={source_sha256:source.sha256,section_box:view.box,
+    paired_diameters:[{bars_px:[[30,100,200],[260,100,200]]}],reviewed:false};
+  await writeFile(path.join(directory,'revision-1.json'),JSON.stringify({
+    drawing_id,revision:1,source,body,preliminary_draft:preliminary,section_evidence,
+  }));
+  const proof={source_sha256:source.sha256,view_id:view.id,walls,boundaries};
+  const request={drawing_id,expected_revision:1,section_role:proof};
+  const wrong=structuredClone(request);
+  wrong.section_role.boundaries[0].line[0]++;
+  await assert.rejects(store.saveSectionRole(wrong),/Вертикальная граница/);
+  noisy=true;
+  store.regionReads.clear();
+  await assert.rejects(store.saveSectionRole(request),/Штриховка не отличается/);
+  noisy=false;
+  store.regionReads.clear();
+  const result=await store.saveSectionRole(request);
+  assert.equal(result.revision,2);
+  assert.equal(result.ready_for_construction,false);
+  assert.equal(result.role_review.geometry_role,'axial_section');
+  const current=await store.get(drawing_id);
+  assert.deepEqual(current.body,body);
+  assert.deepEqual(current.preliminary_draft,preliminary);
+  assert.equal(current.section_evidence.reviewed,false);
+  assert.equal((await store.saveSectionRole({...request,expected_revision:2})).revision,2);
+  await assert.rejects(store.saveSectionRole(request),/редакция/);
+  await writeFile(path.join(directory,'source.png'),'replaced source');
+  await assert.rejects(store.saveSectionRole({...request,expected_revision:2}),/Изображение|изображение/);
+  assert.equal((await store.get(drawing_id)).revision,2);
+});
+
 test('preliminary draft survives as history and never changes the construction body',async t=>{
   const root=await mkdtemp(path.join(os.tmpdir(),'tflex-preliminary-passport-'));
   t.after(()=>rm(root,{recursive:true,force:true,maxRetries:3,retryDelay:50}));
@@ -362,7 +418,8 @@ test('rereads deduplicate numeric OCR across engines and revisions of the same s
       calls++;
       return {engine,reading,rotation,candidates:[{text:'42',box}]};
     });
-    store.get=async (_id,revision)=>({revision});
+    const sha256='c'.repeat(64);
+    store.get=async (_id,revision)=>({revision, source:{sha256}});
     const box=[1,2,10,11];
     const first=await store.readRegion(id,1,box,'windows','digits');
     const second=await store.readRegion(id,2,box,'tesseract','digits');
@@ -370,6 +427,8 @@ test('rereads deduplicate numeric OCR across engines and revisions of the same s
     assert.equal(second.revision,2);
     assert.equal(second.cached,true);
     assert.equal(second.ocr.engine,'tesseract');
+    assert.equal(first.source_sha256,sha256);
+    assert.equal(second.source_sha256,sha256);
     assert.equal(calls,1);
     await store.readRegion(id,2,box,'windows','text');
     const focused=await store.readRegion(id,2,box,'windows','text',-45);

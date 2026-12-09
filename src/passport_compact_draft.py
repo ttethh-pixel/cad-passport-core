@@ -90,6 +90,15 @@ COMPACT_PASSPORT_DRAFT_SCHEMA = {
 }
 
 
+class PassportNumericConflict(ValueError):
+    def __init__(self, location, feature, parameter, expected, observed):
+        self.feature = feature
+        self.parameter = parameter
+        super().__init__(
+            f"{location}: requirement value conflicts with parameter value for {feature}.{parameter} "
+            f"(requirement {expected!r}, parameter {observed!r})")
+
+
 def _require(condition, location, message):
     if not condition:
         raise ValueError(f'{location}: {message}')
@@ -233,7 +242,11 @@ def compile_compact_passport_draft(draft, *, candidate_ids=None, allow_tuple_row
         requirement = {'id': identifier, 'feature_id': feature_id, 'description': _text(description, path)}
         if optional and optional[0] is not None:
             expected = _value(optional[0], path)
-            _require(parameter.get('value') == expected, path, 'requirement value conflicts with parameter value')
+            if parameter.get('value') != expected:
+                if type(expected) in (int,float) and (
+                        'value' not in parameter or type(parameter['value']) in (int,float)):
+                    raise PassportNumericConflict(path,feature_id,key,expected,parameter.get('value'))
+                _require(False,path,'requirement value conflicts with parameter value')
             requirement['expected_value'] = expected
         if len(optional) == 2:
             requirement['box'] = _box(optional[1], path)

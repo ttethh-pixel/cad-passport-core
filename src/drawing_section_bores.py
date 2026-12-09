@@ -400,11 +400,30 @@ def axial_inner_intervals(chain, walls, web=None, measured=()):
             'unsampled_axial_intervals_px':gaps,'unsampled_axial_intervals_mm_estimated':[convert(gap) for gap in gaps],
             'reviewed':False}
 
-def section_gap_wall_candidates(region, axis_y):
+def bind_wall_endpoints(intervals, stations):
+    """Attach dimensional station evidence without extending a measured interval."""
+    if (not intervals or not stations or intervals['datum_candidate_id']!=stations['datum_candidate_id']
+            or stations['conflicts']):
+        return
+    for wall in intervals['observations']:
+        matches = {}
+        for side,pixel in zip(('start','end'),wall['axial_interval_px']):
+            candidates = [(station,anchor) for station in stations['stations']
+                          for anchor in station['x_candidates_px'] if abs(pixel-anchor)<=4]
+            if len(candidates)==1:
+                station,anchor = candidates[0]
+                matches[side] = {'witness_x_px':anchor,'delta_px':pixel-anchor,
+                                 'z_mm_from_left':station['z_mm_from_left'],
+                                 'candidate_ids':station['candidate_ids']}
+        if matches and (len(matches)==1 or matches['start']['z_mm_from_left']<matches['end']['z_mm_from_left']):
+            wall['axial_endpoint_witnesses'] = matches
+
+
+def section_gap_wall_candidates(region, axis_y, *, minimum_span=0):
     """Offer long, coaxial pairs in the gap. An independent hatch read must classify them."""
     candidates = []
     for top,bottom,start,end in _parallel_pairs(region.get('horizontal',()),0):
-        if abs((top+bottom)/2-axis_y)>3 or end-start < 36:
+        if abs((top+bottom)/2-axis_y)>3 or end-start < 36 or bottom-top<=minimum_span:
             continue
         candidates.append({'walls_px':[[start,top,end,top],[start,bottom,end,bottom]]})
     ranked = sorted(candidates,key=lambda row:row['walls_px'][0][0]-row['walls_px'][0][2])
@@ -417,3 +436,60 @@ def section_gap_wall_candidates(region, axis_y):
         if len(kept)==3:
             break
     return [{'walls_px':[a,b]} for a,b in kept]
+
+def section_exterior_windows(chain, ends):
+    """Cover the outside of the observed end bores without widening the axial domain."""
+    if [row['side_in_pixels'] for row in ends]!=['at_min_pixel','at_max_pixel']:
+        return []
+    sx,sy,sw,sh = chain['section_box']
+    left,_,right = max(chain['dimensions'],key=lambda row:row['nominal_mm_candidate'])['bar_px']
+    top = min(row['walls_px'][0][1] for row in ends)
+    bottom = max(row['walls_px'][1][1] for row in ends)
+    margin = round((bottom-top)*.48)
+    x0,x1 = max(sx,left-4),min(sx+sw,right+4)
+    y0,y1 = max(sy,top-margin),min(sy+sh,bottom+margin)
+    midpoint = (left+right)//2
+    overlap = (right-left)//5
+    return [[a,y0,b-a,y1-y0] for a,b in ((x0,midpoint+overlap),(midpoint-overlap,x1))
+            if x0<=a<b<=x1 and y1>y0]
+
+
+def axial_exterior_intervals(chain, confirmed):
+    """Report locally witnessed exterior spans and leave other stations open."""
+    datum = max(chain['dimensions'],key=lambda row:row['nominal_mm_candidate'])
+    left,_,right = datum['bar_px']
+    scale = chain['px_per_mm_estimated']
+    spans = []
+    for wall in confirmed:
+        if wall.get('radial_hatch',{}).get('kind')!='outer_wall':
+            continue
+        top,bottom = wall['walls_px']
+        start,end = max(left,top[0],bottom[0]),min(right,top[2],bottom[2])
+        if end-start>=20:
+            spans.append((top[1],bottom[1],start,end))
+    if not spans:
+        return None
+    merged = []
+    for top,bottom,start,end in sorted(spans):
+        previous = merged[-1] if merged else None
+        if previous and (top,bottom)==previous[:2] and start<=previous[3]:
+            merged[-1] = (top,bottom,previous[2],max(end,previous[3]))
+        else:
+            merged.append((top,bottom,start,end))
+    observed = [{'axial_interval_px':[start,end],
+                 'axial_interval_mm_estimated':[round((point-left)/scale,2) for point in (start,end)],
+                 'diameter_mm_estimated':round((bottom-top)/scale,2),
+                 'walls_px':[[start,top,end,top],[start,bottom,end,bottom]]}
+                for top,bottom,start,end in merged]
+    observed.sort(key=lambda item:item['axial_interval_px'])
+    pending = []
+    cursor = left
+    for span in observed:
+        start,end = span['axial_interval_px']
+        if start>cursor:
+            pending.append([cursor,start])
+        cursor = max(cursor,end)
+    if cursor<right:
+        pending.append([cursor,right])
+    return {'datum_candidate_id':datum['candidate_id'],'observations':observed,
+            'unsampled_axial_intervals_px':pending,'reviewed':False}

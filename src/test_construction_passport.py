@@ -38,6 +38,46 @@ class ConstructionPassportTests(unittest.TestCase):
         App.run_task_turns(self.app,self.task,'Прочитай лист',[],'API',None,{},Mock(),
                            passport_id,('passport',),prepare_first=True)
 
+    def test_clarification_reuses_the_verified_image_after_original_path_disappears(self):
+        from tempfile import TemporaryDirectory
+        from task_journal import TaskJournal, records
+
+        with TemporaryDirectory() as folder:
+            original = Path(folder) / 'drawing.jpg'
+            drawing = b'original drawing bytes'
+            original.write_bytes(drawing)
+            self.task.attachments[None] = (original,)
+            journal = TaskJournal(Path(folder) / 'logs', self.task.id)
+            self.app.task_journals[self.task.id] = journal
+            journal.inputs([original], 'Вложение пользователя')
+            turns = []
+
+            def respond(prompt, images, *args, source_images, task_id, **kwargs):
+                self.assertEqual(task_id, self.task.id)
+                self.assertEqual([path.read_bytes() for path in images], [drawing])
+                self.assertEqual([path.read_bytes() for path in source_images], [drawing])
+                turns.append(prompt)
+                if len(turns) == 1:
+                    return 'question', '[УТОЧНЕНИЕ] Какая глубина отверстия?'
+                return 'answer', 'Ответ принят.'
+
+            def reply(*args):
+                original.unlink()
+                return '12 мм'
+
+            self.app.agent.run.side_effect = respond
+            self.app.wait_task_answer = reply
+            self.app.settings['drawing_text_only'] = False
+            self.app.check_construction_passports = Mock(return_value=(None, [], {'drawing-1': 3}))
+            self.app.begin_passport_build = Mock(return_value=None)
+            publish = Mock()
+            App.run_task_turns(self.app, self.task, self.task.prompt, [original], 'API', None,
+                               {}, publish, 'drawing-1', ('drawing-1',), prepare_first=True)
+            self.assertEqual(len(turns), 2)
+            self.assertIn('12 мм', turns[-1])
+            publish.assert_any_call('clarification_requested', item_id='question', document=False)
+            self.assertFalse(any(row['kind'] == 'attachment_error' for row in records(journal.path / 'events.jsonl')))
+
     def test_bracket_checked_plan_runs_and_verifies_without_provider_turns(self):
         self.app.read_drawing_passport.return_value={**self.record(),'revision':4}
         self.app.mcp.document={'document_id':'part','revision':1}

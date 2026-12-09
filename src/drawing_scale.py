@@ -201,6 +201,167 @@ def section_dimension_chain(section, regions, candidates):
     return {'section_box':section,'px_per_mm_estimated':round(scale,4),'reviewed':False,'dimensions':supported[:8]}
 
 
+def lower_section_length_bars(chain, regions, candidates):
+    """Match labels to individual lower bars using the previously established scale."""
+    datum = max(chain['dimensions'],key=lambda row:row['nominal_mm_candidate'])
+    domain_left,_,domain_right = datum['bar_px']
+    scale = chain['px_per_mm_estimated']
+    horizontal,vertical = [_runs(regions,axis) for axis in (0,1)]
+    labels = []
+    for row in candidates:
+        raw,box = row.get('text'),row.get('box')
+        if (row.get('angle')!=0 or not isinstance(raw,str) or not isinstance(box,list) or len(box)!=4
+                or not all(type(n) in (int,float) and isfinite(n) for n in box)
+                or min(box[2:])<=0 or not isinstance(row.get('id'),str)):
+            continue
+        match = _SECTION_NOMINAL.fullmatch(raw.strip())
+        if match:
+            labels.append((row,float(match[1].replace(',','.')),box[0]+box[2]/2,box[1]+box[3]/2))
+    located = []
+    for left,level,right,_ in sorted(horizontal,key=lambda line:(line[1],line[0],line[2])):
+        span = right-left
+        if span<22 or left<domain_left-4 or right>domain_right+4:
+            continue
+        if any(abs(level-bar[1])<=3 and abs(left-bar[0])<=4 and abs(right-bar[2])<=4 for bar,_ in located):
+            continue
+        anchors = []
+        for endpoint in (left,right):
+            witnesses = {line[0] for line in vertical if abs(line[0]-endpoint)<=4
+                         and line[1]<=level-20 and line[3]>=level-5}
+            if not witnesses:
+                break
+            nearest = min(abs(value-endpoint) for value in witnesses)
+            matched = [value for value in witnesses if abs(value-endpoint)==nearest]
+            if len(matched)!=1:
+                break
+            anchors.append(matched[0])
+        if len(anchors)!=2 or anchors[0]>=anchors[1]:
+            continue
+        fits = [(row,nominal) for row,nominal,cx,cy in labels if 8<=level-cy<=32
+                and abs(cx-(left+right)/2)<=max(12,.22*span)
+                and abs(span-nominal*scale)<=max(2,span*_SCALE_TOLERANCE)]
+        if len({nominal for _,nominal in fits})==1:
+            row,nominal = fits[0]
+            located.append(([anchors[0],level,anchors[1]],{'nominal_mm_candidate':nominal,'candidate_id':row['id'],
+                           'literal':row['text'],'source_box':row['box'],'stroke_px':[left,level,right]}))
+    # A label shared by distinct bars has no unique geometric binding.
+    return [{'bar_px':bar,**row} for bar,row in located
+            if sum(other['candidate_id']==row['candidate_id'] for _,other in located)==1]
+
+
+def short_reference_bar(regions, endpoints, label_side):
+    """Locate a shared dimension line whose short labelled span ends at its last two witnesses."""
+    left,right = endpoints
+    horizontal,vertical = [_runs(regions,axis) for axis in (0,1)]
+    matches = {}
+    for x,level,end,_ in horizontal:
+        if x>left+3 or end<right-3:
+            continue
+        overhang = end-right if label_side=='right' else left-x
+        if not 20<=overhang<=100:
+            continue
+        witness = sorted({line[0] for line in vertical
+                          if x-3<=line[0]<=end+3 and line[1]<=level-10 and line[3]>=level+10})
+        if len(witness)<2:
+            continue
+        near = witness[-2:] if label_side=='right' else witness[:2]
+        if any(abs(a-b)>4 for a,b in zip(near,endpoints)):
+            continue
+        position = near[1]+5 if label_side=='right' else x
+        width = min(90,end-position+9) if label_side=='right' else min(90,near[0]-position-4)
+        if width>=22 and level>=35 and position>=0:
+            matches.setdefault((near[0],level,near[1]),[position,level-35,width,31])
+    if len(matches)!=1:
+        return None
+    bar,box = next(iter(matches.items()))
+    return {'bar_px':list(bar),'label_box':box}
+
+
+def focused_short_reference(reading, candidates, scale):
+    """Admit only a unique focused number consistent with its own short physical span."""
+    bar,box = reading['bar_px'],reading['label_box']
+    x,y,w,h = box
+    span = bar[2]-bar[0]
+    matched = []
+    for row in candidates:
+        raw,bounds = row.get('text'),row.get('box')
+        if not isinstance(raw,str) or not _NOMINAL.fullmatch(raw.strip()) or row.get('angle')!=0:
+            continue
+        if (not isinstance(bounds,list) or len(bounds)!=4
+                or not all(type(n) in (int,float) and isfinite(n) for n in bounds)):
+            continue
+        a,b,c,d = bounds
+        nominal = float(raw.replace(',','.'))
+        if (min(c,d)>0 and x<=a and a+c<=x+w and y<=b and b+d<=y+h
+                and abs(span-nominal*scale)<=max(2,span*_SCALE_TOLERANCE)):
+            matched.append((nominal,row,bounds))
+    if len(matched)!=1:
+        return None
+    nominal,row,bounds = matched[0]
+    return {'bar_px':bar,'candidate_id':'region:'+':'.join(map(str,box)),
+            'nominal_mm_candidate':nominal,'source_box':bounds,'literal':row['text']}
+
+
+def section_axial_reference_stations(chain, lower):
+    """Combine only dimension bars that share an observed endpoint at the axial datum."""
+    datum = max(chain['dimensions'],key=lambda row:row['nominal_mm_candidate'])
+    left,_,right = datum['bar_px']
+    all_bars = [*chain['dimensions'],*lower]
+    pixels = sorted({position for row in all_bars for position in row['bar_px'][::2]})
+    clusters = []
+    for pixel in pixels:
+        if clusters and pixel-clusters[-1][0]<=4:
+            clusters[-1].append(pixel)
+        else:
+            clusters.append([pixel])
+    node = {pixel:values[0] for values in clusters for pixel in values}
+    graph = {head:[] for head in node.values()}
+    for row in all_bars:
+        start,_,end = row['bar_px']
+        first,second = node[start],node[end]
+        gap,reference = row['nominal_mm_candidate'],row['candidate_id']
+        graph[first].append((second,gap,reference))
+        graph[second].append((first,-gap,reference))
+    unseen = set(graph)
+    conflicts = set()
+    anchored = []
+    relative = []
+
+    for root in (node[left],*sorted(graph)):
+        if root not in unseen:
+            continue
+        positions = {root:(0.,[])}
+        queue = [root]
+        component_conflicts = set()
+        for current in queue:
+            value,references = positions[current]
+            for target,delta,reference in graph[current]:
+                proposed = value+delta
+                if target in positions:
+                    if abs(proposed-positions[target][0])>.015:
+                        component_conflicts.add(reference)
+                    continue
+                positions[target] = (proposed,list(dict.fromkeys([*references,reference])))
+                queue.append(target)
+        unseen.difference_update(positions)
+        conflicts.update(component_conflicts)
+        if component_conflicts:
+            continue
+        stations = [{'x_candidates_px':values,'offset_mm':round(positions[values[0]][0],4),
+                     'candidate_ids':positions[values[0]][1]}
+                    for values in clusters if values[0] in positions]
+        if root==node[left]:
+            if abs(positions[node[right]][0]-datum['nominal_mm_candidate'])<=.015:
+                for row in stations:
+                    row['z_mm_from_left'] = row.pop('offset_mm')
+                anchored = stations
+        else:
+            relative.append({'anchor_x_px':root,'stations':stations})
+    return {'datum_candidate_id':datum['candidate_id'],'stations':anchored,
+            'relative_chains':relative,'conflicts':sorted(conflicts),'reviewed':False}
+
+
+
 def section_diameter_labels(candidates):
     labels = []
     for row in candidates:

@@ -136,9 +136,15 @@ def restore_preliminary_confirmations(preliminary, draft):
                 continue
             if field not in feature['required']:
                 feature['required'].append(field)
+            proposed = feature['parameters'].get(field,{})
+            duplicate_ids = set()
+            if proposed.get('source')=='user_instruction' and proposed.get('value')==entry['value']:
+                duplicate_ids.update(proposed.get('requirement_ids',()))
             feature['parameters'][field] = deepcopy(entry)
             requirements = draft['passport'].setdefault('source_requirements',[])
-            requirements[:] = [item for item in requirements if item['id'] != identifier]
+            requirements[:] = [item for item in requirements if not (
+                item['id']==identifier or (item['id'] in duplicate_ids and item['feature_id']==feature_id
+                                           and item.get('expected_value')==entry['value']))]
             requirements.append(deepcopy(requirement))
             restored.append(f'{feature_id}.{field}')
     return restored, missing

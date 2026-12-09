@@ -85,3 +85,13 @@ class PreliminaryDimensionTests(unittest.TestCase):
         self.assertEqual(replacement['passport']['source_requirements'],confirmed['passport']['source_requirements'])
         replacement['features'][0]['id'] = 'different-hole'
         self.assertEqual(restore_preliminary_confirmations({'draft':confirmed},replacement),([],['Расточка / depth']))
+
+    def test_preliminary_restore_replaces_duplicate_user_citation_with_the_original(self):
+        identifier,key,candidates = preliminary_dimension_slot(self.preliminary,'Глубина 12 мм.')
+        confirmed = apply_preliminary_dimension(self.preliminary,identifier,key,candidates[0])
+        replacement = {'features':[{'id':'bore','required':['depth'],'parameters':{
+            'depth':{'value':12,'status':'confirmed','source':'user_instruction','requirement_ids':['echo']}}}],
+            'passport':{'source_requirements':[{'id':'echo','feature_id':'bore','expected_value':12,
+                                               'box':[100,100,500,20]}]}}
+        self.assertEqual(restore_preliminary_confirmations({'draft':confirmed},replacement),(['bore.depth'],[]))
+        self.assertEqual(replacement['passport']['source_requirements'],confirmed['passport']['source_requirements'])

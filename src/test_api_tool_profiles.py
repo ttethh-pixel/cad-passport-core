@@ -57,6 +57,18 @@ class ApiProfileTests(unittest.TestCase):
         self.assertEqual(body['tool_choice']['function']['name'],'drawing_passport_draft')
         self.assertEqual(body['chat_template_kwargs'],{'enable_thinking':False})
 
+    def test_inventory_requests_a_short_exact_tool_without_thinking(self):
+        settings={'url':'http://127.0.0.1:8080/v1','model':'qwen3.8-flash-next-iq2_xs'}
+        agent=ApiAgent(settings,Mock(),Mock(),mcp=Mock(mode_instructions='',application_id='fixture'))
+        history=[{'role':'system','content':'Перечень признаков'},{'role':'user','content':'Разбери лист'}]
+        schema={'name':'inventory_drawing_features','schema':{'type':'object'}}
+        with patch.object(agent,'read_provider_response',return_value=({'content':'Готово'},None)) as wire:
+            agent.request_schema_completion(history,schema,'Перечень признаков',threading.Event())
+        body=json.loads(wire.call_args.args[0].data)
+        self.assertEqual(body['max_tokens'],1536)
+        self.assertEqual(body['tool_choice']['function']['name'],'inventory_drawing_features')
+        self.assertEqual(body['chat_template_kwargs'],{'enable_thinking':False})
+
     def test_local_structured_passport_does_not_repeat_an_exhausted_draft(self):
         from backend import ProviderAnswerLimit
 

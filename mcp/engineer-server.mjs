@@ -311,7 +311,7 @@ tools.push(
   tool('tflex_prepare_drawing_passport','Создать начальную ревизию паспорта с OCR и до трёх исходных фрагментов. Работает без CAD и не зависит от модели.',{
     image_path:text,include_fragments:{type:'boolean',default:true},detailed:{type:'boolean',default:false}
   },['image_path'],false),
-  tool('tflex_save_drawing_passport','Сохранить ревизию паспорта без CAD. Для черновой записи уже прочитанного осевого разреза передайте drawing_id, expected_revision и axial_checkpoint (область в пикселях и станции в мм). Проверенную осевую часть можно сохранить через axial_review с rows. section_evidence сохраняет непроверенный обмер разреза с привязкой к оригиналу. Полное обновление передаёт candidate_ids, features и passport, сохраняя ранее найденные записи. Для первого сохранения можно указать image_path.',{
+  tool('tflex_save_drawing_passport','Сохранить ревизию паспорта без CAD. Для черновой записи уже прочитанного осевого разреза передайте drawing_id, expected_revision и axial_checkpoint (область в пикселях и станции в мм). Проверенную осевую часть можно сохранить через axial_review с rows. section_evidence сохраняет непроверенный обмер разреза с привязкой к оригиналу. section_role перепроверяет штрихи и записывает роль разреза без допуска к построению. Полное обновление передаёт candidate_ids, features и passport, сохраняя ранее найденные записи. Для первого сохранения можно указать image_path.',{
     ...passportUpdateProperties,image_path:text,
     preliminary_draft:{...object,required:['source_sha256','features','passport'],properties:{
       source_sha256:text,features:passportUpdateProperties.features,passport:passportUpdateProperties.passport,
@@ -328,6 +328,18 @@ tools.push(
           bars_px:{type:'array',minItems:2,maxItems:2,items:{type:'array',items:{type:'integer',minimum:0},minItems:3,maxItems:3}},
           nominal_mm_candidate:{type:'number',exclusiveMinimum:0},
           candidate_ids:{type:'array',minItems:2,maxItems:2,uniqueItems:true,items:text}}}},
+    }},
+    section_role:{...object,required:['source_sha256','view_id','walls','boundaries'],properties:{
+      source_sha256:text,view_id:text,
+      walls:{type:'array',minItems:2,maxItems:2,items:{...object,required:['box','lines'],properties:{
+        box:{type:'array',minItems:4,maxItems:4,items:{type:'integer',minimum:0}},
+        lines:{type:'array',minItems:2,maxItems:2,items:{type:'array',minItems:4,maxItems:4,
+          items:{type:'integer',minimum:0}}},
+      }}},
+      boundaries:{type:'array',minItems:2,maxItems:2,items:{...object,required:['box','line'],properties:{
+        box:{type:'array',minItems:4,maxItems:4,items:{type:'integer',minimum:0}},
+        line:{type:'array',minItems:4,maxItems:4,items:{type:'integer',minimum:0}},
+      }}},
     }},
     axial_checkpoint:{...object,required:['box','stations_mm'],properties:{
       box:{type:'array',items:{type:'number'},minItems:4,maxItems:4},
@@ -1721,6 +1733,7 @@ async function call(name,a={}){
   if(name==='tflex_save_drawing_passport'){
     if(a.preliminary_draft!==undefined)return drawingPassports.savePreliminaryDraft(a);
     if(a.section_evidence!==undefined)return drawingPassports.saveSectionEvidence(a);
+    if(a.section_role!==undefined)return drawingPassports.saveSectionRole(a);
     if(a.axial_checkpoint!==undefined)return drawingPassports.saveAxialCheckpoint(a);
     if(a.axial_review!==undefined)return drawingPassports.saveAxialReview(a);
     return drawingPassports.save(a);

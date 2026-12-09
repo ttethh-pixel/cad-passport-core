@@ -5,7 +5,8 @@ from threading import Event
 import unittest
 from PIL import Image
 
-from drawing_input import passport_first_look, permits_assumptions, prepare_drawing_input, split_coordinate_labels
+from drawing_input import (passport_first_look, permits_assumptions, plain_drawing_model_request,
+                           prepare_drawing_input, split_coordinate_labels)
 
 
 class PassportMcp:
@@ -26,6 +27,15 @@ class PassportMcp:
 
 
 class DrawingInputTest(unittest.TestCase):
+
+    def test_plain_drawing_model_request_supports_attachment_phrases_without_edits(self):
+        for text in ('построй модель по вложению', 'Сделай 3D-модель по прикреплённой картинке.',
+                     'Построй деталь по фото и сохрани', 'Построй модель по приложенному чертежу'):
+            self.assertTrue(plain_drawing_model_request(text), text)
+        for text in ('Построй чертёж по вложению', 'Построй деталь по вложению, увеличь длину на 20',
+                     'Построй 3D-модель по фото без отверстий'):
+            self.assertFalse(plain_drawing_model_request(text), text)
+
     def test_visual_and_text_modes_keep_same_passport_context(self):
         with TemporaryDirectory() as folder:
             directory = Path(folder)

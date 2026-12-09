@@ -35,7 +35,7 @@ from edge_finish import TOOLS as EDGE_FINISH_TOOLS, edge_finish_clarification, f
 from codex_session import CodexSession
 from runtime_executables import resolve_codex_executable, resolve_node_executable
 from drawing_input import (ASSUMPTION_GUIDANCE, passport_first_look, permits_assumptions, prepare_axial_review, prepare_drawing_input,
-                           requested_saved_passport)
+                           plain_drawing_model_request, requested_saved_passport)
 from step_axial import (axial_dimension_request, circular_bore_request, rebuild_axial_stock, rebuild_tapered_stock,
                         resize_axial_stock, resize_circular_bores)
 from dwg_axial import (capsule_dimension_request, check_dwg_dimensions, dwg_axial_stock, dwg_capsule_stock, dwg_scaled_plate,
@@ -1941,10 +1941,7 @@ class App(tk.Tk):
                             save_candidate=self.collect_save_candidate(drawing=True))
                     return
             staged_passport=bool(new_document and images and not task.requests_drawing())
-            plain_drawing_request=re.fullmatch(
-                r'\s*(?:построй|создай|смоделируй)(?:\s+(?:3d[- ]?)?(?:модель|деталь))?'
-                r'(?:\s+по\s+(?:(?:(?:этому|приложенному)\s+)?(?:черт[её]жу|изображению)|ней|нему))?'
-                r'(?:\s+и\s+сохрани)?[.!]?\s*',task.prompt,re.I)
+            plain_drawing_request=plain_drawing_model_request(task.prompt)
             automatic_recipe=(staged_passport and len(images)==1 and review!='Подробно'
                               and not self.settings.get('confirm_mutations',False)
                               and (self.mcp.drawing_assumptions_allowed or plain_drawing_request))
@@ -3305,6 +3302,18 @@ class App(tk.Tk):
 
     def run_task_turns(self,task,prompt,attachments,mode,answers,metrics,publish,passport_id=None,source_passports=(), *, prepare_first=False, use_ready_passport=False, plate_question=None,
                        reused_revision=None):
+        originals=task.attachments.get(None,())
+        if originals and any(path in originals for path in attachments):
+            journal=self.task_journals[task.id]
+            try:
+                cached=cached_user_attachments(journal.path,len(originals))
+            except (OSError,ValueError) as error:
+                if any(path in originals and not path.is_file() for path in attachments):
+                    raise RuntimeError('Исходное вложение недоступно и его копию в журнале нельзя прочитать. '
+                                       'Прикрепите исходный чертёж снова.') from error
+            else:
+                retained=dict(zip(originals,cached))
+                attachments=tuple(retained.get(path,path) for path in attachments)
         images=attachments
         scope=getattr(self.mcp,'model_replay_scope',None) if task.replay else None
         recorded_answers=(

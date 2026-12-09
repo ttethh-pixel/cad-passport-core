@@ -297,6 +297,86 @@ export class DrawingPassports {
       preliminaryDraft:record.preliminary_draft});
     return {status:'succeeded',drawing_id:id,revision:saved.revision,ready_for_construction:false};
   }
+  async saveSectionRole({drawing_id:id,expected_revision:expected,section_role:proof,...other}) {
+    if(Object.keys(other).length||!proof||proof.walls?.length!==2||proof.boundaries?.length!==2)
+      throw Error('Ожидаются две пары стенок и две границы штриховки разреза.');
+    const record=await this.get(id);
+    const section=record.section_evidence;
+    const preliminary=record.preliminary_draft;
+    const view=preliminary?.draft?.passport?.views?.find(row=>row.id===proof.view_id&&row.kind==='section');
+    if(record.revision!==expected||proof.source_sha256!==record.source.sha256||
+       section?.source_sha256!==proof.source_sha256||preliminary?.source_sha256!==proof.source_sha256||
+       !validSha256(proof.source_sha256)||!view||
+       JSON.stringify(view.box)!==JSON.stringify(section.section_box)||section.paired_diameters?.length!==1)
+      throw Error('Вид, источник или редакция не совпадают с сохранённым обмером.');
+    const directory=this.directory(id);
+    const sheet=await json(path.join(directory,'sheet.json'));
+    // Check the actual source bytes. The normal passport reader returns this registered hash.
+    if(await this.sourceHash(directory,{...sheet,sha256:undefined})!==proof.source_sha256)
+      throw Error('Исходное изображение изменилось после обмера.');
+    const [sx,sy,sw,sh]=view.box;
+    const contains=box=>validBox(box,record.source)&&box.every(Number.isSafeInteger)&&
+      box[0]>=sx&&box[1]>=sy&&box[0]+box[2]<=sx+sw&&box[1]+box[3]<=sy+sh;
+    const wallBoxes=proof.walls.map(wall=>wall.box);
+    const boundaryBoxes=proof.boundaries.map(item=>item.box);
+    if(![...wallBoxes,...boundaryBoxes].every(contains))
+      throw Error('Окна стенок и границ выходят за рамку разреза.');
+    const walls=await this.readStrokes(id,expected,wallBoxes);
+    const bars=section.paired_diameters[0].bars_px;
+    for(const [index,{lines}] of proof.walls.entries()) {
+      const actual=walls.regions[index].strokes??[];
+      const box=wallBoxes[index];
+      if(!Array.isArray(lines)||lines.length!==2||lines.some((line,row)=>{
+        if(!Array.isArray(line)||line.length!==4||!line.every(Number.isSafeInteger))return true;
+        const [x1,y1,x2,y2]=line;
+        return x1<box[0]||x2>box[0]+box[2]||y1<box[1]||y1>=box[1]+box[3]||
+          y1!==y2||x2<=x1||Math.abs(y1-bars[index][row+1])>4||
+          !actual.some(stroke=>stroke.axis==='horizontal'&&stroke.start_px?.[0]===x1&&stroke.start_px?.[1]===y1&&
+                                stroke.end_px?.[0]===x2&&stroke.end_px?.[1]===y2);
+      })||Math.min(lines[0][2],lines[1][2])-Math.max(lines[0][0],lines[1][0])<Math.max(12,Math.min(35,Math.floor(box[2]/4))))
+        throw Error('В исходном изображении не подтверждена пара стенок указанного торца.');
+    }
+    const boundaries=await this.readStrokes(id,expected,boundaryBoxes);
+    for(const [index,{line}] of proof.boundaries.entries()) {
+      const box=boundaryBoxes[index];
+      if(!Array.isArray(line)||line.length!==4||!line.every(Number.isSafeInteger))
+        throw Error('Неполные координаты границы штриховки.');
+      const [x,y,x2,y2]=line;
+      const midpoint=box[1]+box[3]/2;
+      if(x!==x2||x<box[0]||x>=box[0]+box[2]||y<box[1]||y2>box[1]+box[3]||
+         y>=midpoint||y2<=midpoint||y2-y<box[3]*.4||
+         !(boundaries.regions[index].strokes??[]).some(stroke=>stroke.axis==='vertical'&&
+           stroke.start_px?.[0]===x&&stroke.start_px?.[1]===y&&stroke.end_px?.[0]===x2&&stroke.end_px?.[1]===y2))
+        throw Error('Вертикальная граница штриховки не найдена в исходном изображении.');
+    }
+    const [first,second]=proof.boundaries.map(row=>row.line);
+    const width=second[0]-first[0]-4;
+    const top=Math.max(first[1],second[1]),bottom=Math.min(first[3],second[3]);
+    const trim=Math.max(5,Math.floor((bottom-top)/16));
+    const hatchBoxes=[first[0]-width-2,first[0]+2,second[0]+2].map(x=>[x,top+trim,width,bottom-top-2*trim]);
+    if(width<12||hatchBoxes[0][3]<35||!hatchBoxes.every(contains)||
+       wallBoxes[0][0]+wallBoxes[0][2]>hatchBoxes[0][0]||
+       hatchBoxes[2][0]+hatchBoxes[2][2]>wallBoxes[1][0])
+      throw Error('Окна штриховки не лежат между измеренными торцами.');
+    const hatch=await this.readStrokes(id,expected,hatchBoxes,true);
+    const counts=hatch.regions.map(region=>region.parallel_diagonal_runs);
+    if(counts.some(row=>!Array.isArray(row)||row.length!==2||row.some(n=>!Number.isSafeInteger(n)||n<0)))
+      throw Error('Не удалось прочитать штриховку в контрольных окнах.');
+    const strongest=Math.max(...counts[1]);
+    if(strongest<6||Math.min(...counts[1])>strongest/3||Math.max(...counts[0],...counts[2])>strongest/3)
+      throw Error('Штриховка не отличается от двух соседних контрольных областей.');
+    const role_review={view_id:view.id,box:view.box,source_sha256:proof.source_sha256,
+      walls:proof.walls,boundaries:proof.boundaries,hatch_windows:hatchBoxes,
+      diagonal_counts:counts,geometry_role:'axial_section'};
+    const receipt=revision=>({status:'succeeded',drawing_id:id,revision,role_review,ready_for_construction:false});
+    if(JSON.stringify(section.role_review)===JSON.stringify(role_review))return receipt(expected);
+    const saved=await this.save({...record.body,drawing_id:id,expected_revision:expected},undefined,{
+      sectionEvidence:{...section,role_review},preliminaryDraft:preliminary,
+      axialDraft:record.axial_checkpoint_draft,axialReview:record.axial_checkpoint_review,
+    });
+    return receipt(saved.revision);
+  }
+
   async savePreliminaryDraft({drawing_id:id,expected_revision:expected,preliminary_draft:proposal,allow_assumptions=false,...other}) {
     if(Object.keys(other).length||!proposal||!Array.isArray(proposal.features)||!proposal.features.length||
        !Array.isArray(proposal.passport?.views)||JSON.stringify(proposal).length>180000)
@@ -504,7 +584,7 @@ export class DrawingPassports {
     const {value:ocr,cached}=await this.cachedRegion(source,['ocr',box,requestedEngine,mode,rotation],
       ()=>this.recognizeRegion(source,box,requestedEngine,mode,rotation));
     return {status:'succeeded',drawing_id:id,revision:record.revision,box,ocr,
-      ...(oriented&&record.source?.sha256&&{source_sha256:record.source.sha256}),
+      ...((oriented||mode==='digits')&&record.source?.sha256&&{source_sha256:record.source.sha256}),
       ...(cached&&{cached:true})};
   }
   async cachedRegion(source,keyParts,recognize) {

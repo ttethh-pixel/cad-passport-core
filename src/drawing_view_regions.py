@@ -141,6 +141,53 @@ def drawing_region_candidates(record, strokes=None, *, circles=()):
     return regions
 
 
+def persisted_section_hypothesis(record, regions):
+    """Reuse a section proposal only on the exact saved source and region."""
+    source = record.get('source') or {}
+    preliminary = record.get('preliminary_draft') or {}
+    section = record.get('section_evidence') or {}
+    sha = source.get('sha256')
+    if not sha or preliminary.get('source_sha256')!=sha or section.get('source_sha256')!=sha:
+        return None
+    page = source.get('width'),source.get('height')
+    if any(type(dimension) is not int or dimension<=0 for dimension in page):
+        return None
+    box = _box(section.get('section_box'),page=page,integers=True)
+    if not box or not section.get('paired_diameters'):
+        return None
+    views = (preliminary.get('draft') or {}).get('passport',{}).get('views',())
+    saved = [view for view in views if view.get('kind')=='section' and view.get('reviewed') is False
+             and _box(view.get('box'),page=page,integers=True)==box]
+    matching = [region for region in regions if _box(region.get('box'),integers=True)==box]
+    if len(saved)!=1 or len(matching)!=1 or not isinstance(saved[0].get('id'),str) or not saved[0]['id']:
+        return None
+    return {'role':'section','region_ids':[matching[0]['id']],'box':list(box),'reviewed':False,
+            'passport_view_id':saved[0]['id'],'passport_view_label':saved[0]['label']}
+
+
+def grouped_draft_views(hypotheses):
+    """Keep saved view identities when layout analysis adds or reorders regions."""
+    labels = {'front':'Главный вид','side':'Боковой вид','top':'Вид сверху',
+              'section':'Разрез','detail':'Местный вид','isometric':'Аксонометрия'}
+    kinds = {'section':'section','detail':'detail','isometric':'isometry'}
+    taken = {view['passport_view_id'] for view in hypotheses if 'passport_view_id' in view}
+    next_index = 1
+    result = []
+    for view in hypotheses:
+        role = view['role']
+        if role not in labels:
+            continue
+        identifier = view.get('passport_view_id')
+        if not identifier:
+            while f'view_{next_index}' in taken:
+                next_index += 1
+            identifier = f'view_{next_index}'
+            taken.add(identifier)
+        result.append({'i':identifier,'k':kinds.get(role,'view'),
+                       'l':view.get('passport_view_label',labels[role]),'r':False,'b':view['box']})
+    return result
+
+
 def prefer_section_with_raster_support(views, regions):
     # Reorder conflicting hypotheses only when one entire orthogonal region has
     # strong hatch evidence and the competing section has a dominant end-view ring.
@@ -161,6 +208,10 @@ def prefer_section_with_raster_support(views, regions):
                 and any(abs(line[3]-line[1])>=.28*height for line in strokes.get('vertical',())))
 
     candidates = [(view,evidence.get(tuple(view['box']))) for view in views]
+    if any(view['role']=='section' and view.get('passport_view_id') for view in views):
+        return [{**view,'role':'unknown'} if view['role']=='section' and region and rings(region)
+                and max(region.get('strokes',{}).get('parallel_diagonal_runs',[0]))<12 else view
+                for view,region in candidates]
     strong = [view for view,region in candidates if region and supported(region)]
     if len(strong)!=1 or strong[0]['role'] not in ('front','side','top','unknown'):
         return views

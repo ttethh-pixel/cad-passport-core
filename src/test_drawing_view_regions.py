@@ -2,10 +2,37 @@ import copy
 import unittest
 
 from drawing_view_regions import (DRAWING_VIEW_ROLES, drawing_region_candidates, parse_drawing_region_roles,
+                                  grouped_draft_views, persisted_section_hypothesis,
                                   prefer_section_with_raster_support)
 
 
 class DrawingViewRegionsTests(unittest.TestCase):
+    def test_reuses_exact_saved_section_without_promoting_its_review_status(self):
+        sha = '1'*64
+        box = [20,30,120,110]
+        view = {'id':'view_1','label':'А–А','kind':'section','box':box,'reviewed':False}
+        record = {'source':{'width':240,'height':160,'sha256':sha},
+                  'section_evidence':{'source_sha256':sha,'section_box':box,'paired_diameters':[{}]},
+                  'preliminary_draft':{'source_sha256':sha,'draft':{'passport':{'views':[view]}}}}
+        regions = [{'id':'section','box':box},{'id':'end','box':[150,30,70,110]}]
+        fixed = persisted_section_hypothesis(record,regions)
+        self.assertFalse(fixed['reviewed'])
+        drafts = grouped_draft_views([{'role':'front','box':regions[1]['box']},fixed])
+        self.assertEqual([(row['i'],row['k'],row['r']) for row in drafts],
+                         [('view_2','view',False),('view_1','section',False)])
+        self.assertEqual(drafts[1]['l'],'А–А')
+        end = {**regions[1],'strokes':{'parallel_diagonal_runs':[4,5]},
+               'circle_groups_px':[{'radii_px':[26,30]}]}
+        extra_section = {'role':'section','box':end['box'],'reviewed':False}
+        self.assertEqual(prefer_section_with_raster_support([fixed,extra_section],[end]),
+                         [fixed,{**extra_section,'role':'unknown'}])
+        real_cut = {**end,'strokes':{'parallel_diagonal_runs':[4,36]}}
+        self.assertEqual(prefer_section_with_raster_support([fixed,extra_section],[real_cut]),
+                         [fixed,extra_section])
+        self.assertIsNone(persisted_section_hypothesis(record,regions[1:]))
+        record['section_evidence']['source_sha256'] = '2'*64
+        self.assertIsNone(persisted_section_hypothesis(record,regions))
+
     def test_returns_largest_distinct_pixel_boxes_and_stable_opaque_ids(self):
         boxes = [[10 * i, 10, 10 + i, 20] for i in range(8)]
         record = {'source': {

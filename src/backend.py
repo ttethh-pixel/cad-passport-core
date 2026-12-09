@@ -746,7 +746,7 @@ class ApiAgent:
         if exact_tool and (len(tools)!=1 or response_schema is not None):
             raise ValueError('An exact tool request requires one tool and no response schema')
         answer_retried = False
-        passport_draft = False
+        passport_draft = passport_inventory = False
         source_numbers = (response_schema is not None and
                           response_schema.get('name') == 'drawing_source_numbers')
         if self.small_local_context:
@@ -754,14 +754,16 @@ class ApiAgent:
             passport_group = names==['drawing_passport_group']
             passport_draft = passport_group or names in (['drawing_passport_draft'],['drawing_passport_compact_draft'])
             view_layout = names==['identify_drawing_views']
+            passport_inventory = names==['inventory_drawing_features']
             passport_write = 'tflex_save_drawing_passport' in names
-            max_tokens = (384 if view_layout else 2048 if passport_group else 4096 if passport_draft
+            max_tokens = (384 if view_layout else 1536 if passport_inventory
+                          else 2048 if passport_group else 4096 if passport_draft
                           else 2048 if response_schema or passport_write else 640 if tools else 256)
             body.update(temperature=0,max_tokens=max_tokens)
-            if response_schema is None and (exact_tool or passport_draft or view_layout or
+            if response_schema is None and (exact_tool or passport_draft or view_layout or passport_inventory or
                                             len(names)==1 and names[0].startswith('tflex_op_')):
                 body['chat_template_kwargs'] = {'enable_thinking':False}
-            if exact_tool or passport_draft or view_layout:
+            if exact_tool or passport_draft or view_layout or passport_inventory:
                 body['tool_choice'] = {'type':'function','function':{'name':names[0]}}
         if response_schema is not None:
             body.update(stream=False, temperature=0, response_format={
@@ -791,7 +793,7 @@ class ApiAgent:
                     self.emit(event('usage',item_id=item_id,usage=error.usage,provider='API'))
                 self.emit(event('provider_output_limit',item_id=item_id,max_tokens=body.get('max_tokens')))
                 self.emit(event('message_superseded',item_id=item_id))
-                if not self.small_local_context or passport_draft or source_numbers or answer_retried or retry>=2 or cancelled.is_set():
+                if not self.small_local_context or passport_draft or passport_inventory or source_numbers or answer_retried or retry>=2 or cancelled.is_set():
                     raise
                 answer_retried = True
                 body['max_tokens'] = min(6144 if body.get('tool_choice') else 3072,body['max_tokens']*2)
@@ -868,12 +870,17 @@ class ApiAgent:
 
     def drawing_view_hypotheses(self, record, strokes, cancelled, *, circles=()):
         from drawing_view_regions import (DRAWING_VIEW_ROLES, drawing_region_candidates, parse_drawing_region_roles,
-                                          prefer_section_with_raster_support)
+                                          persisted_section_hypothesis, prefer_section_with_raster_support)
         from progress import event
 
         candidates = drawing_region_candidates(record, strokes, circles=circles)
-        if len(candidates) < 2:
-            return []
+        fixed = persisted_section_hypothesis(record,candidates)
+        if fixed:
+            candidates = [region for region in candidates if region['id'] not in fixed['region_ids']]
+            self.emit(event('passport_section_view_reused',drawing_id=record['drawing_id'],
+                            view_id=fixed['passport_view_id'],box=fixed['box']))
+        if not candidates or (not fixed and len(candidates)<2):
+            return [fixed] if fixed else []
         schema = {
             'type':'object','required':['views'],'additionalProperties':False,
             'properties':{'views':{'type':'array','minItems':1,'maxItems':len(candidates),'items':{
@@ -898,6 +905,8 @@ class ApiAgent:
                 'Штриховка может быть и на аксонометрии, а малая область с диагоналями может быть местным видом. '
                 'Надпись А–А указывает на разрез, одиночная А может стоять на исходном виде. '
                 'Объединяй области только когда они принадлежат одному виду.'
+                +(' Основной разрез уже измерен и исключён из списка. '
+                  'Для другого разреза нужны отдельные признаки разреза в самой области.' if fixed else '')
             )},
             {'role':'user','content':json.dumps(candidates,ensure_ascii=False,separators=(',',':'))},
         ]
@@ -913,39 +922,84 @@ class ApiAgent:
         else:
             self.emit(event('message_superseded',item_id=item_id))
             proposed = parse_drawing_region_roles(schema_arguments(message,function_name),candidates) or []
+            if fixed:
+                proposed = [fixed,*proposed]
             result = prefer_section_with_raster_support(proposed,candidates)
             if result!=proposed:
                 self.emit(event('passport_layout_proposals_reconciled',drawing_id=record['drawing_id'],
                                 before=proposed,after=result))
+        if fixed and not result:
+            result = [fixed]
         self.emit(event('passport_layout_probe',drawing_id=record['drawing_id'],
                         status='proposed' if result else 'unavailable',views=len(result)))
         return result
 
+    def propose_passport_inventory(self, record, context, prompt, cancelled):
+        from passport_draft_groups import axial_bore_diameter_witnesses, passport_inventory_guide, passport_inventory_schema
+        from progress import event
+
+        # Send groups of features such as a hole pattern, with one ID for each geometric role.
+        evidence = {key:context[key] for key in (
+            'ocr','view_layout_hypotheses','section_dimension_candidates','section_inner_intervals',
+            'section_web_candidate','section_exterior_intervals','section_axial_stations','preliminary_draft') if key in context}
+        saved_features = context['preliminary_draft']['features']
+        witnesses = axial_bore_diameter_witnesses(context.get('section_end_wall_candidates',()))
+        if witnesses:
+            evidence['bore_end_witnesses'] = witnesses
+        schema = {'name':'inventory_drawing_features','schema':passport_inventory_schema(witnesses)}
+        retained = ', '.join(f"{row['id']} ({row['label']})" for row in saved_features)
+        messages = [
+            {'role':'system','content':(
+                'Составь краткий список геометрических признаков всего изделия. '
+                'Учти все основные виды и местные разрезы. Сгруппируй повторяющиеся элементы в массивы. '
+                'Для каждого элемента передай имя, ID и до семи обязательных полей. '
+                'Размеры сейчас не вычисляй. Для уже предложенных элементов сохрани точные ID и обязательные поля. '
+                f'Обязательно включи эти ID в features: {retained}. Не создавай для тех же элементов другие ID. '
+                'Различай наружный профиль, фланец, отдельные осевые полости и перемычку, поперечные каналы, '
+                'проточки и фаски, если они есть на листе. Рамку, шероховатость и допуски не включай в 3D. '
+                'Поле bore_end задавай только для осевой расточки, которая начинается у указанной пары стенок. '
+                'Не задавай bore_end для фланца, перемычки или поперечных отверстий. '
+                'Результат пока предварительный. Отметки: [ID, текст, угол, x, y, w, h].')},
+            {'role':'user','content':prompt+'\n'+json.dumps(evidence,ensure_ascii=False,separators=(',',':'))},
+        ]
+        item_id,message,function_name = self.request_schema_completion(
+            messages,schema,'Вернуть только список признаков и ключей полей без значений.',cancelled)
+        self.emit(event('message_superseded',item_id=item_id))
+        guide = passport_inventory_guide(schema_arguments(message,function_name),saved_features,witnesses=witnesses)
+        self.emit(event('passport_draft_inventory',drawing_id=record['drawing_id'],revision=record['revision'],
+                        feature_ids=[entry['id'] for entry in guide['features']],
+                        unresolved_bore_ends=guide['unresolved_bore_ends']))
+        return guide
+
     def grouped_passport_draft(self, record, context, prompt, cancelled):
         from passport_draft_groups import (
-            compile_grouped_passport_draft, partition_passport_features, passport_group_schema,
+            anchor_axial_inventory_numbers, axial_bore_diameter_witnesses, compile_grouped_passport_draft,
+            defer_inventory_conflict, normalize_inventory_group,
+            partition_passport_features, passport_group_schema,
         )
+        from passport_compact_draft import PassportNumericConflict
         from progress import event
 
         guide = context['candidate_structure']
+        witnesses = axial_bore_diameter_witnesses(context.get('section_end_wall_candidates',())) if context.get('inventory_guide') else {}
         groups = partition_passport_features(guide)
         body = record['body']
         preserved = (body.get('passport') or {}).get('views') or []
         if preserved:
             views = [{'i':v['id'],'k':v['kind'],'l':v['label'],'r':v['reviewed'],'b':v['box']} for v in preserved]
         else:
-            labels = {'front':'Главный вид','side':'Боковой вид','top':'Вид сверху',
-                      'section':'Разрез','detail':'Местный вид','isometric':'Аксонометрия'}
-            types = {'section':'section','detail':'detail','isometric':'isometry'}
-            views = [
-                {'i':f'view_{index}','k':types.get(v['role'],'view'),'l':labels[v['role']],
-                 'r':False,'b':v['box']}
-                for index,v in enumerate(context.get('view_layout_hypotheses',()),1) if v['role'] in labels
-            ]
+            from drawing_view_regions import grouped_draft_views
+
+            views = grouped_draft_views(context.get('view_layout_hypotheses',()))
         if not views:
             raise PassportDraftBlocked('Не удалось привязать группы признаков к видам исходного листа.')
         evidence = {key:context[key] for key in ('source','ocr','raster_feature_evidence','numeric_review_candidates')
                     if key in context}
+        if context.get('inventory_guide'):
+            for key in ('section_dimension_candidates','section_inner_intervals',
+                        'section_web_candidate','section_end_wall_candidates','section_exterior_intervals','section_axial_stations'):
+                if key in context:
+                    evidence[key] = context[key]
         evidence['views'] = views
         evidence['coordinate_guidance'] = guide['hints']
         names = [view['i'] for view in views]
@@ -964,23 +1018,75 @@ class ApiAgent:
                 'свяжи их с параметрами. Используй префикс идентификатора группы '
                 f'g{index}_ для шагов и исходных требований. Только JSON через инструмент.'
             )
+            if context.get('inventory_guide'):
+                instructions += (
+                    ' Для каждого ID верни строго его required в r и по одному параметру на каждый ключ в p. '
+                    'Дополнительные вопросы записывай только в общий массив gaps, максимум восемь. '
+                    'В доказательстве используй только нужные поля: ссылку на источник, единицу и короткое пояснение. '
+                    'Не копируй все поля доказательства из схемы. '
+                    'Рамки задавай на листе как [x,y,ширина,высота]. Не вычисляй рамку по отрезку чертёжной размерной линии. '
+                    'Без известной области не добавляй необязательное поле b. Для вопроса можно взять рамку его вида. '
+                    'В шагах, требованиях и проверках записывай только признаки из feature_group, включая их точные ID. '
+                    'Данные других признаков не привязывай к этой группе.')
+
             started = time.perf_counter()
             tracking = {'drawing_id':record['drawing_id'],'revision':record['revision'],
                         'group':index,'total':len(groups),'feature_ids':identifiers}
             self.emit(event('passport_draft_group',**tracking,status='started'))
             item_id = None
+            group_evidence = {**evidence,'feature_group':group}
+            if context.get('inventory_guide'):
+                previous = context.get('preliminary_draft') or {}
+                confirmed = [feature for feature in previous.get('features',()) if feature['id'] in identifiers]
+                if confirmed:
+                    group_evidence['prior_features'] = confirmed
+            schema = {'name':'drawing_passport_group','schema':passport_group_schema(group,view_ids=names)}
+            messages = [
+                {'role':'system','content':instructions},
+                {'role':'user','content':prompt+'\n'+json.dumps(
+                    group_evidence,ensure_ascii=False,separators=(',',':'))},
+            ]
             try:
-                item_id,message,function_name = self.request_schema_completion(
-                    [{'role':'system','content':instructions},
-                     {'role':'user','content':prompt+'\n'+json.dumps(
-                         {**evidence,'feature_group':group},ensure_ascii=False,separators=(',',':'))}],
-                    {'name':'drawing_passport_group','schema':passport_group_schema(group,view_ids=names)},
-                    'Вернуть только запрошенную группу признаков паспорта.',cancelled,
-                )
-                self.emit(event('message_superseded',item_id=item_id))
-                part = schema_arguments(message,function_name)
-                # Validate each scope before spending another provider request.
-                compile_grouped_passport_draft([group],[part],views,candidate_ids=body['candidate_ids'])
+                for attempt in range(2):
+                    if cancelled.is_set():
+                        return None,None
+                    item_id,message,function_name = self.request_schema_completion(
+                        messages,schema,'Вернуть только запрошенную группу признаков паспорта.',cancelled,
+                    )
+                    self.emit(event('message_superseded',item_id=item_id))
+                    try:
+                        part = schema_arguments(message,function_name)
+                        if context.get('inventory_guide'):
+                            part = normalize_inventory_group(group,part,views)
+                            anchored = anchor_axial_inventory_numbers(group,part,witnesses,views)
+                            if anchored:
+                                self.emit(event('passport_axial_diameter_anchored',**tracking,item_id=item_id,
+                                                parameters=anchored))
+                        compile_grouped_passport_draft([group],[part],views,candidate_ids=body['candidate_ids'],
+                                                       source=record.get('source'))
+                    except ValueError as error:
+                        if not context.get('inventory_guide') or cancelled.is_set():
+                            raise
+                        if attempt:
+                            if not isinstance(error,PassportNumericConflict):
+                                raise
+                            defer_inventory_conflict(part,views,error)
+                            compile_grouped_passport_draft([group],[part],views,candidate_ids=body['candidate_ids'],
+                                                           source=record.get('source'))
+                            self.emit(event('passport_group_dimension_unresolved',**tracking,item_id=item_id,
+                                            feature_id=error.feature,parameter=error.parameter,error=str(error)))
+                            break
+                        self.emit(event('passport_draft_group',**tracking,status='retrying',item_id=item_id,
+                                        error=str(error)))
+                        messages.append({'role':'user','content':(
+                            'Повтори только эту группу. В предыдущем ответе ошибка проверки: '+str(error)
+                            +'. Если два размера относятся к разным поверхностям, не выравнивай их ради прохождения проверки. '
+                            'Если размер нельзя однозначно связать с полем, задай для него ambiguous без v, '
+                            'у исходного требования тоже не указывай v и добавь вопрос в gaps. '
+                            'Проверь точные ID признаков, ключи полей и привязки к отметкам. '
+                            'Верни всю группу по выданной схеме.')})
+                    else:
+                        break
             except (ValueError,RuntimeError,OSError) as error:
                 self.emit(event('passport_draft_group',**tracking,item_id=item_id,
                                 status='cancelled' if cancelled.is_set() else 'failed',
@@ -991,7 +1097,8 @@ class ApiAgent:
                             status='parsed',duration_s=time.perf_counter()-started))
         if cancelled.is_set():
             return None,None
-        return item_id,compile_grouped_passport_draft(groups,drafts,views,candidate_ids=body['candidate_ids'])
+        return item_id,compile_grouped_passport_draft(groups,drafts,views,candidate_ids=body['candidate_ids'],
+                                                      source=record.get('source'))
 
     def recover_passport_source_numbers(self, record, clarification, cancelled):
         from passport_source_numbers import (parse_source_number_selection, source_number_candidates,
@@ -1191,8 +1298,10 @@ class ApiAgent:
                                     revision = persisted['revision']
         chain = context.get('section_dimension_candidates')
         if local_raster and chain and not cancelled.is_set():
-            from drawing_input import (drawing_section_end_walls, drawing_section_inner_intervals, drawing_section_wall_sides,
-                                       drawing_section_web)
+            from drawing_input import (drawing_section_axial_stations, drawing_section_end_walls, drawing_section_exterior,
+                                       drawing_section_inner_intervals,
+                                       drawing_section_wall_sides, drawing_section_web)
+            from drawing_section_bores import bind_wall_endpoints
 
             walls = drawing_section_end_walls(self.mcp,drawing_id,revision,source,chain,record.get('ocr'))
             if walls and not cancelled.is_set():
@@ -1204,11 +1313,30 @@ class ApiAgent:
                     if web:
                         context['section_web_candidate'] = web
                         self.emit(event('passport_section_web',drawing_id=drawing_id,revision=revision,web=web))
-                    inner = drawing_section_inner_intervals(self.mcp,drawing_id,revision,source,chain,walls,web)
-                    if inner:
-                        context['section_inner_intervals'] = inner
-                        self.emit(event('passport_section_inner_intervals',drawing_id=drawing_id,
-                                        revision=revision,intervals=inner))
+                        checked_role = self.save_measured_section_role(record,walls,web,cancelled)
+                        if checked_role:
+                            record = checked_role
+                            revision = record['revision']
+                            context['section_dimension_candidates'] = record['section_evidence']
+                    if not cancelled.is_set():
+                        stations = drawing_section_axial_stations(
+                            self.mcp,drawing_id,revision,source,chain,walls,record.get('ocr'))
+                        if stations:
+                            context['section_axial_stations'] = stations
+                            self.emit(event('passport_section_axial_stations',drawing_id=drawing_id,
+                                            revision=revision,stations=stations))
+                        inner = drawing_section_inner_intervals(self.mcp,drawing_id,revision,source,chain,walls,web)
+                        if inner:
+                            bind_wall_endpoints(inner,stations)
+                            context['section_inner_intervals'] = inner
+                            self.emit(event('passport_section_inner_intervals',drawing_id=drawing_id,
+                                            revision=revision,intervals=inner))
+                        exterior = drawing_section_exterior(self.mcp,drawing_id,revision,source,chain,walls)
+                        if exterior:
+                            bind_wall_endpoints(exterior,stations)
+                            context['section_exterior_intervals'] = exterior
+                            self.emit(event('passport_section_exterior_intervals',drawing_id=drawing_id,
+                                            revision=revision,intervals=exterior))
         family=None
         if compact:
             if all(re.search(pattern,prompt,re.I) for pattern in (r'шестигран',r'р[её]бр',r'(нижн|подошв)',r'сто[йе]к|бобыш')):
@@ -1250,6 +1378,9 @@ class ApiAgent:
                                 'разреза при одном масштабе. paired_diameters связывает равные диаметры '
                                 'с одинаковой высотой и разными выносными линиями. '
                                 'Учитывай значения надписей, сохраняй их ID и отмечай необходимость сверки. ')
+        if (context.get('section_dimension_candidates') or {}).get('role_review'):
+            format_guidance += ('Поле role_review подтверждает роль указанной области как разреза. '
+                                'Размеры, границы полостей и полноту паспорта проверяй отдельно. ')
         if 'section_end_wall_candidates' in context:
             format_guidance += ('section_end_wall_candidates даёт раздельные пиксельные опоры у торцов. '
                                 'В каждой записи используй только её reading. '
@@ -1272,6 +1403,15 @@ class ApiAgent:
                                 'unsampled_axial_intervals — места, требующие обмера или отдельного допущения. '
                                 'Координаты интервалов в мм являются оценкой. '
                                 'Номиналы относятся только к участкам с соответствующим candidate_id. ')
+        if 'section_axial_stations' in context:
+            format_guidance += ('section_axial_stations связывает номиналы только по совпавшим выносным линиям. '
+                                'Цепочки без общей базы содержат только относительные расстояния. '
+                                'axial_endpoint_witnesses связывает только совпавшие концы наблюдаемых участков '
+                                'с размерной отметкой. Не достраивай отсутствующий конец и не заполняй разрывы '
+                                'между участками без отдельного подтверждения. ')
+        if 'section_exterior_intervals' in context:
+            format_guidance += ('section_exterior_intervals показывает только наблюдаемые наружные стенки. '
+                                'Оценка в мм не задаёт номинал. Не продолжай контур через необмеренный участок. ')
         if 'raster_bore_steps' in context:
             format_guidance += ('raster_bore_steps различает проход и расточку по стенкам разреза. Используй отдельные '
                                 'ключи diameter, counterbore_diameter и counterbore_depth. Указанная сторона относится '
@@ -1339,6 +1479,19 @@ class ApiAgent:
                 return None
             return readiness
 
+        if (local_raster and 'candidate_structure' not in context and 'preliminary_draft' in context
+                and 'section_dimension_candidates' in context and context.get('view_layout_hypotheses')
+                and separators is not None and not record['body'].get('features') and not cancelled.is_set()):
+            try:
+                guide = self.propose_passport_inventory(record,prompt_context,prompt,cancelled)
+            except (ProviderAnswerLimit,ValueError) as error:
+                self.emit(event('passport_draft_inventory',drawing_id=drawing_id,revision=revision,
+                                status='incomplete',error=str(error)))
+                raise PassportDraftBlocked('Не удалось разделить черновик по геометрическим признакам. '
+                                           'Предыдущая редакция сохранена.') from error
+            if cancelled.is_set():
+                return None
+            context = {**prompt_context,'candidate_structure':guide,'inventory_guide':True}
         grouped=compact and 'candidate_structure' in context and not record['body'].get('features')
         draft_before=None
         for attempt in range(1 if grouped else 2):
@@ -1536,6 +1689,45 @@ class ApiAgent:
             return None
         self.emit(event('passport_preliminary_saved',drawing_id=drawing_id,revision=checkpoint['revision']))
         return checkpoint
+
+    def save_measured_section_role(self, record, walls, web, cancelled):
+        from progress import PASSPORT_SAVE, event
+
+        section = record.get('section_evidence') or {}
+        preliminary = record.get('preliminary_draft') or {}
+        tool = next((item for item in self.mcp.tools if item['name']==PASSPORT_SAVE),None)
+        if (cancelled.is_set() or section.get('role_review') or not preliminary or len(walls)!=2 or not tool
+                or 'section_role' not in tool.get('inputSchema',{}).get('properties',{})):
+            return None
+        views = [view for view in preliminary['draft']['passport']['views']
+                 if view['kind']=='section' and view['box']==section.get('section_box')]
+        if len(views)!=1 or any(wall.get('radial_hatch',{}).get('kind')!='bore_wall' for wall in walls):
+            return None
+        if len(web.get('boundary_windows',()))!=2 or len(web.get('boundary_lines_px',()))!=2:
+            return None
+        drawing_id,revision = record['drawing_id'],record['revision']
+        proof = {'source_sha256':record['source']['sha256'],'view_id':views[0]['id'],
+                 'walls':[{'box':wall['box'],'lines':wall['walls_px']} for wall in walls],
+                 'boundaries':[{'box':box,'line':line} for box,line in zip(
+                     web['boundary_windows'],web['boundary_lines_px'])]}
+        reply = self.mcp.call('tools/call',{'name':PASSPORT_SAVE,'arguments':{
+            'drawing_id':drawing_id,'expected_revision':revision,'section_role':proof}})
+        saved = payload(reply)
+        if reply.get('isError'):
+            self.emit(event('passport_section_role',drawing_id=drawing_id,revision=revision,status='not_verified',
+                            error=saved.get('error')))
+            return None
+        if ((saved.get('drawing_id'),saved.get('revision'))!=(drawing_id,revision+1)
+                or saved.get('ready_for_construction') is not False):
+            raise PassportDraftBlocked('MCP не подтвердил сохранение результата сверки разреза.')
+        latest = payload(self.mcp.call('tools/call',{'name':'tflex_get_drawing_passport','arguments':{
+            'drawing_id':drawing_id,'revision':revision+1}}))
+        role = latest.get('section_evidence',{}).get('role_review') or {}
+        if (latest.get('revision')!=revision+1 or role.get('view_id')!=proof['view_id']
+                or role.get('source_sha256')!=proof['source_sha256'] or role.get('geometry_role')!='axial_section'):
+            raise PassportDraftBlocked('MCP не подтвердил результат сверки в новой редакции паспорта.')
+        self.emit(event('passport_section_role',drawing_id=drawing_id,revision=revision+1,status='verified',role=role))
+        return latest
 
     def save_section_evidence(self, record, chain, cancelled):
         from progress import PASSPORT_SAVE, event
@@ -3803,7 +3995,7 @@ class ApiAgent:
                         mutation_blocked = True
                         continue
                 if passport_only and name==PASSPORT_SAVE:
-                    required = (('drawing_id','expected_revision') if {'axial_checkpoint','axial_review','section_evidence','preliminary_draft'} & args.keys()
+                    required = (('drawing_id','expected_revision') if {'axial_checkpoint','axial_review','section_evidence','section_role','preliminary_draft'} & args.keys()
                                 else PASSPORT_UPDATE_FIELDS)
                     missing = [key for key in required if key not in args]
                     issue = ('Передай все обязательные поля сохранения: '+', '.join(missing)+'.' if missing

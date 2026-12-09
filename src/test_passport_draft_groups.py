@@ -3,8 +3,12 @@ import unittest
 
 from passport_compact_draft import COMPACT_PASSPORT_DRAFT_SCHEMA
 from passport_draft_groups import (
+    anchor_axial_inventory_numbers,
+    axial_bore_diameter_witnesses,
     compile_grouped_passport_draft,
+    normalize_inventory_group,
     partition_passport_features,
+    passport_inventory_guide,
     passport_group_schema,
 )
 
@@ -54,6 +58,152 @@ def fixture():
 
 
 class PassportDraftGroupTests(unittest.TestCase):
+    def test_axial_estimates_bind_their_own_scope_even_at_equal_diameter(self):
+        boxes = [[11.2,44,8,20],[149.4,44,8,20]]
+        walls = [{'side_in_pixels':side,'box':box,'nominal_mm_candidate':42,'radial_hatch':{'kind':'bore_wall'},
+                  'reading':{'candidate_id':cid,'source_box':box}}
+                 for side,cid,box in zip(('at_min_pixel','at_max_pixel'),('d15','d19'),boxes)]
+        rows = [{'id':'a','label':'Расточка A','required':['diameter'],'bore_end':'at_min_pixel'},
+                {'id':'b','label':'Расточка B','required':['diameter'],'bore_end':'at_max_pixel'},
+                {'id':'f','label':'Фланец','required':['diameter','count']}]
+        prior = [{'id':'a','label':'Расточка A','required':['diameter'],
+                  'parameters':{'diameter':{'candidate_ids':['d15']}}}]
+        witnesses = axial_bore_diameter_witnesses(walls)
+        guide = passport_inventory_guide({'features':rows},prior,witnesses=witnesses)
+        group = partition_passport_features(guide,max_features=3)[0]
+        features = [{'i':identifier,'l':identifier,'v':['section'],'p':[{'k':'diameter','s':'confirmed','v':42,
+                     'e':{'c':[candidate]}}]} for identifier,candidate in [('b','d15'),('a','d19')]]
+        flange = {'i':'f','p':[{'k':'diameter','s':'confirmed','v':42,'e':{'b':[11,44,8,20]}},
+                              {'k':'count','s':'confirmed','v':4}]}
+        requirements = [{'f':'f','k':'diameter','v':42,'b':[11,44,8,20]}]
+        reply = {'features':[flange,*features],'source_requirements':requirements}
+        views = [{'i':'section','k':'section','b':[0,0,170,78]},
+                 {'i':'end','k':'view','b':[0,0,170,78]}]
+        wrong_view = copy.deepcopy(reply)
+        wrong_view['features'][1]['v'] = ['end']
+        self.assertEqual(anchor_axial_inventory_numbers(group,wrong_view,witnesses,views),['a.diameter'])
+        self.assertNotIn('v',wrong_view['features'][1]['p'][0])
+        self.assertEqual(anchor_axial_inventory_numbers(group,reply,witnesses,views),['b.diameter','a.diameter'])
+        self.assertEqual([feature['p'][0]['e']['c'] for feature in features],[['d19'],['d15']])
+        self.assertEqual([feature['p'][0]['s'] for feature in features],['estimated','estimated'])
+        self.assertNotIn('v',flange['p'][0])
+        self.assertNotIn('v',requirements[0])
+        self.assertEqual(flange['p'][1]['s'],'estimated')
+        rows[2]['bore_end'] = 'at_min_pixel'
+        contested = passport_inventory_guide({'features':rows},prior,witnesses=witnesses)
+        self.assertEqual(contested['unresolved_bore_ends'],['f'])
+        self.assertEqual(contested['features'][0]['bore_end'],'at_min_pixel')
+        unanchored = passport_inventory_guide({'features':rows},witnesses=witnesses)
+        self.assertEqual(unanchored['unresolved_bore_ends'],['a','f'])
+        rows[0]['bore_end'] = 'at_max_pixel'
+        with self.assertRaisesRegex(ValueError,'меняет сторону'):
+            passport_inventory_guide({'features':rows},prior,witnesses=witnesses)
+        self.assertEqual(set(axial_bore_diameter_witnesses([*walls,walls[0]])),{'at_max_pixel'})
+
+    def test_inventory_preserves_saved_feature_and_rejects_duplicate_ids(self):
+        rows = [{'id':'left','label':'Левая полость','required':['diameter']},
+                {'id':'right','label':'Правая полость','required':['diameter']}]
+        known = [{'id':'left','label':'Левая расточка','required':['depth']}]
+        guide = passport_inventory_guide({'features':rows},known)
+        groups = partition_passport_features(guide)
+        self.assertEqual(groups[0][0]['required'],['depth','diameter'])
+        self.assertEqual(groups[0][0]['label'],'Левая расточка')
+        with self.assertRaisesRegex(ValueError,'Повтор'):
+            passport_inventory_guide({'features':[rows[0],rows[0]]},known)
+        with self.assertRaisesRegex(ValueError,'пропустил признаки'):
+            passport_inventory_guide({'features':rows},[{**known[0],'id':'other'}])
+
+    def test_retry_keeps_prior_groups_and_retains_unresolved_dimension(self):
+        import json
+        import threading
+        from unittest.mock import Mock, patch
+        from backend import ApiAgent
+
+        guide,views,drafts = fixture()
+        for feature in guide['features']:
+            feature['label'] = feature['id']
+        before = copy.deepcopy(drafts)
+        invalid = copy.deepcopy(drafts[1])
+        invalid['source_requirements'][0]['v'] = 45
+        invalid['features'][0]['p'][0]['v'] = 17
+        replies = [('first',drafts[0]),('invalid',invalid),('retried',drafts[1])]
+        agent = ApiAgent({'url':'http://127.0.0.1:8080/v1','model':'qwen3.8-flash-next-iq2_xs'},
+                         Mock(),Mock(),mcp=Mock(mode_instructions='',application_id='fixture'),emit=Mock())
+        record = {'drawing_id':'test','revision':4,'body':{'candidate_ids':['d5'],'passport':{'views':[
+            {'id':row['i'],'kind':row['k'],'label':row['l'],'reviewed':row['r'],'box':row['b']} for row in views]}}}
+        calls = []
+        def reply(messages,schema,description,cancelled):
+            calls.append(copy.deepcopy(messages))
+            name = schema['name']
+            item,arguments = replies[len(calls)-1]
+            return item,{'tool_calls':[{'id':item,'function':{'name':name,'arguments':json.dumps(arguments)}}]},name
+
+        context = {'candidate_structure':{**guide,'hints':[]},'inventory_guide':True,
+                   'preliminary_draft':{'features':[{'id':'left','parameters':{'depth':12}}]}}
+        with patch.object(agent,'request_schema_completion',side_effect=reply):
+            item,draft = agent.grouped_passport_draft(record,context,'Построй деталь',threading.Event())
+        self.assertEqual(item,'retried')
+        self.assertEqual([len(messages) for messages in calls],[2,2,3])
+        self.assertEqual(calls[1],calls[2][:2])
+        self.assertIn('prior_features',calls[0][1]['content'])
+        self.assertNotIn('prior_features',calls[1][1]['content'])
+        self.assertIn('right.diameter (requirement 45, parameter 17)',calls[2][-1]['content'])
+        self.assertEqual(compile_grouped_passport_draft(partition_passport_features(guide),before,views,
+                                                      candidate_ids=['d5']),draft)
+        self.assertNotIn('value',draft['features'][-1]['parameters']['diameter'])
+        self.assertEqual([call.args[0]['status'] for call in agent.emit.call_args_list
+                          if call.args[0]['type']=='passport_draft_group'],
+                         ['started','parsed','started','retrying','parsed'])
+        calls.clear()
+        replies[-1] = ('still_invalid',invalid)
+        with patch.object(agent,'request_schema_completion',side_effect=reply):
+            _,draft = agent.grouped_passport_draft(record,context,'Построй деталь',threading.Event())
+        self.assertEqual([len(messages) for messages in calls],[2,2,3])
+        self.assertEqual(draft['features'][:2],compile_grouped_passport_draft(
+            partition_passport_features(guide),before,views,candidate_ids=['d5'])['features'][:2])
+        parameter = draft['features'][-1]['parameters']['diameter']
+        self.assertEqual(parameter['status'],'ambiguous')
+        self.assertNotIn('value',parameter)
+        self.assertNotIn('expected_value',draft['passport']['source_requirements'][-1])
+        self.assertIn('Правое отверстие',draft['passport']['gaps'][0]['question'])
+
+    def test_each_source_rectangle_has_to_fit_the_sheet(self):
+        guide,views,drafts = fixture()
+        groups = partition_passport_features(guide)
+        sheet = {'width':120,'height':190}
+        compile_grouped_passport_draft(groups,drafts,views,source=sheet)
+        views[0]['b'] = [12,22,120,65]
+        drafts[0]['features'][0]['p'][0]['e']['b'] = [104,30,20,10]
+        drafts[1]['gaps'][0]['b'] = [99,21,25,4]
+        drafts[1]['source_requirements'][0]['b'] = [14,100,30,100]
+        with self.assertRaises(ValueError) as error:
+            compile_grouped_passport_draft(groups,drafts,views,source=sheet)
+        for field in ('views.front.box','features.stock.shape.source_box','gaps[0].box',
+                      'source_requirements.right-source.box'):
+            self.assertIn(field,str(error.exception))
+
+    def test_normalizes_only_duplicate_questions_and_unused_empty_fields(self):
+        guide,views,responses = fixture()
+        groups = partition_passport_features(guide)
+        reply = responses[1]
+        feature = reply['features'][0]
+        feature['gaps'] = copy.deepcopy(reply['gaps'])
+        feature['p'][0]['e'].update(q='diameter',u='mm')
+        feature['p'].append({'k':'length','s':'ambiguous'})
+        normalize_inventory_group(groups[1],reply)
+        self.assertNotIn('gaps',feature)
+        self.assertEqual(feature['p'][0]['e']['q'],'length')
+        self.assertEqual([row['k'] for row in feature['p']],['diameter'])
+        self.assertTrue(reply['gaps'])
+        question = 'Какова глубина?'
+        reply['gaps'].append({'q':question,'b':[12,101,100]})
+        normalize_inventory_group(groups[1],reply,views)
+        self.assertEqual(reply['gaps'][-1],{'q':question,'b':[12,101,100,85]})
+        self.assertEqual(reply['gaps'][0]['b'],[13,25,18,9])
+        feature['p'].append({'k':'length','s':'estimated','v':4})
+        normalize_inventory_group(groups[1],reply)
+        self.assertRaises(ValueError,compile_grouped_passport_draft,groups,responses,views)
+
     def test_partition_is_ordered_bounded_and_independent(self):
         guide,_,_ = fixture()
         groups = partition_passport_features(guide)

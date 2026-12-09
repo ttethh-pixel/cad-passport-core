@@ -1,7 +1,8 @@
 import unittest
 
-from drawing_scale import (circular_scale_evidence, dimension_observations, paired_section_diameters,
-                           section_dimension_chain)
+from drawing_scale import (circular_scale_evidence, dimension_observations, lower_section_length_bars, paired_section_diameters,
+                           section_axial_reference_stations, section_dimension_chain,
+                           focused_short_reference, short_reference_bar)
 
 
 def label(identifier,value,angle,box,**fields):
@@ -13,6 +14,20 @@ def group(x,y,*radii):
 
 
 class RasterScaleTest(unittest.TestCase):
+    def test_short_axial_dimension_needs_its_own_label_and_two_witnesses(self):
+        horizontal = [[100, 200, 245, 200]]
+        witnesses = [[170, 160, 170, 240], [193, 160, 193, 240]]
+        reading = short_reference_bar([{'horizontal': horizontal, 'vertical': witnesses}], (170, 193), 'right')
+        self.assertEqual(reading, {'bar_px': [170, 200, 193], 'label_box': [198, 165, 56, 31]})
+        good = label('digit', 3, 0, [213, 172, 12, 17])
+        self.assertEqual(focused_short_reference(reading, [good], 7.55)['nominal_mm_candidate'], 3)
+        for candidates in ([label('wrong', 8, 0, good['box'])],
+                           [label('outside', 3, 0, [178, 172, 12, 17])], [good, good]):
+            self.assertIsNone(focused_short_reference(reading, candidates, 7.55))
+        for lines in (witnesses[:1], [*witnesses, [220, 158, 220, 243]]):
+            self.assertIsNone(short_reference_bar([{'horizontal': horizontal, 'vertical': lines}],
+                                                  (170, 193), 'right'))
+
     def test_uses_projected_bore_centers_instead_of_the_trimmed_dimension_bars(self):
         circles=[group(202,545,44),group(421,545,35,50),group(421,439,16),group(422,652,16)]
         candidates=[label('x',70,0,[305,735,18,16]),label('y',68,90,[518,535,16,20]),
@@ -72,6 +87,29 @@ class RasterScaleTest(unittest.TestCase):
         # A second consistent interpretation of the same labels must remain unresolved.
         rivals=[label('alt'+str(i),value,0,candidates[i]['box']) for i,value in ((0,50),(2,40),(3,30))]
         self.assertIsNone(section_dimension_chain(section,regions,candidates+rivals))
+
+    def test_lower_bars_use_their_own_extensions_and_do_not_borrow_an_axial_datum(self):
+        chain={'section_box':[80,50,630,500],'px_per_mm_estimated':5.0,
+               'dimensions':[{'bar_px':[100,75,700],'candidate_id':'length','nominal_mm_candidate':120},
+                             {'bar_px':[475,125,700],'candidate_id':'from_right','nominal_mm_candidate':45}]}
+        regions=[{'horizontal':[[251,400,451,400],[448,450,650,450]],
+                  'vertical':[[250,350,250,401],[450,350,450,450],[650,410,650,451]]}]
+        labels=[label('lower_left',40,0,[334,371,20,14]),label('lower_right',40,0,[530,423,36,13]),
+                label('wrong_station',40,0,[520,315,20,14])]
+        bars=lower_section_length_bars(chain,regions,labels)
+        self.assertEqual([row['bar_px'] for row in bars],[[250,400,450],[450,450,650]])
+        self.assertEqual([row['candidate_id'] for row in bars],['lower_left','lower_right'])
+        result=section_axial_reference_stations(chain,bars)
+        self.assertEqual([row['z_mm_from_left'] for row in result['stations']],[0,75,120])
+        self.assertEqual([row['offset_mm'] for row in result['relative_chains'][0]['stations']],[0,40,80])
+        self.assertFalse(result['reviewed'])
+        closing={'bar_px':[650,505,700],'candidate_id':'closing','nominal_mm_candidate':10}
+        joined=section_axial_reference_stations(chain,[*bars,closing])
+        self.assertEqual([row['z_mm_from_left'] for row in joined['stations']],[0,30,70,75,110,120])
+        conflict={**closing,'candidate_id':'contradiction','nominal_mm_candidate':11}
+        rejected=section_axial_reference_stations(chain,[*bars,closing,conflict])
+        self.assertTrue(rejected['conflicts'])
+        self.assertEqual(rejected['stations'],[])
 
     def test_paired_diameter_requires_explicit_label_and_same_endpoints(self):
         chain={'section_box':[100,100,650,600],'px_per_mm_estimated':5.0}

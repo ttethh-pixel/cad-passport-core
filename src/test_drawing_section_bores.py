@@ -1,7 +1,7 @@
 import unittest
 
 from drawing_section_bores import (
-    axial_bore_observations, opposed_bore_observation, section_end_wall_crops, section_end_wall_evidence,
+    axial_bore_observations, bind_wall_endpoints, opposed_bore_observation, section_end_wall_crops, section_end_wall_evidence,
     axial_inner_intervals, radial_hatch_kind, section_neck_candidate, section_web_boundaries, section_web_boundary_windows, section_web_comparison_windows, section_web_evidence,
 )
 
@@ -94,10 +94,72 @@ class SectionEndWallTest(unittest.TestCase):
         self.assertTrue(all(row['nominal_mm_candidate']==20 and not row['reviewed'] for row in walls))
         self.assertLess(walls[0]['walls_px'][0][2], walls[1]['walls_px'][0][0])
 
+    def test_mirrored_section_binds_equal_diameters_to_reversed_source_ids(self):
+        from passport_draft_groups import anchor_axial_inventory_numbers, axial_bore_diameter_witnesses
+
+        width = 600
+        pair = self.chain['paired_diameters'][0]
+        pair['readings'][0]['source_box'] = [61,130,8,20]
+        pair['readings'][1]['source_box'] = [456,130,8,20]
+
+        def mirror_box(box):
+            x,y,w,h = box
+            return [width-x-w,y,w,h]
+
+        def mirror_line(stroke):
+            x1,y1,x2,y2 = stroke
+            return [width-x2,y2,width-x1,y1]
+
+        mirrored = {
+            'dimensions':[{'bar_px':[200,70,500],'nominal_mm_candidate':60}],
+            'paired_diameters':[{
+                **pair,
+                'bars_px':[[width-bar[0],*bar[1:]] for bar in reversed(pair['bars_px'])],
+                'readings':[{**reading,'source_box':mirror_box(reading['source_box'])}
+                            for reading in reversed(pair['readings'])],
+            }],
+        }
+        regions = [{'box':mirror_box(region['box']),
+                    'horizontal':[mirror_line(stroke) for stroke in region['horizontal']]}
+                   for region in reversed(self.regions)]
+        windows = section_end_wall_crops(mirrored,width,500)
+        walls = section_end_wall_evidence(mirrored,windows,regions)
+        for wall in walls:
+            wall['radial_hatch'] = {'kind':radial_hatch_kind([[0,8],[0,0],[0,0],[0,8]])}
+        witnesses = axial_bore_diameter_witnesses(walls)
+        group = [{'id':'left','bore_end':'at_min_pixel'},{'id':'right','bore_end':'at_max_pixel'}]
+        reply = {'features':[{'i':side,'v':['section'],'p':[{'k':'diameter','s':'estimated'}]}
+                             for side in ('right','left')],'source_requirements':[]}
+        views = [{'i':'section','k':'section','b':[0,0,width,500]}]
+        self.assertEqual(anchor_axial_inventory_numbers(group,reply,witnesses,views),['right.diameter','left.diameter'])
+        self.assertEqual([row['p'][0]['e']['c'] for row in reply['features']],[['d1'],['d2']])
+        self.assertEqual([row['p'][0]['v'] for row in reply['features']],[20,20])
+        self.assertEqual([row['p'][0]['e']['b'] for row in reply['features']],
+                         [mirror_box(reading['source_box']) for reading in pair['readings']])
+
     def test_missing_or_ambiguous_wall_does_not_use_another_region(self):
         self.regions[0]['horizontal'].append([113, 100, 136, 100])
         self.regions[1]['horizontal'].pop()
         self.assertEqual(section_end_wall_evidence(self.chain, self.windows, self.regions), [])
+
+    def test_exterior_keeps_separate_runs_and_reports_unmeasured_shoulders(self):
+        from drawing_section_bores import axial_exterior_intervals, section_exterior_windows
+
+        self.chain.update(section_box=[10,10,500,280],px_per_mm_estimated=5.0)
+        self.chain['dimensions'][0]['candidate_id'] = 'length'
+        ends = section_end_wall_evidence(self.chain,self.windows,self.regions)
+        self.assertEqual(section_exterior_windows(self.chain,ends),[[96,52,214,196],[190,52,214,196]])
+        measured = [{'walls_px':[[96,75,190,75],[97,225,188,225]],'radial_hatch':{'kind':'outer_wall'}},
+                    {'walls_px':[[260,70,401,70],[259,230,402,230]],'radial_hatch':{'kind':'outer_wall'}},
+                    {'walls_px':[[115,75,188,75],[115,225,188,225]],'radial_hatch':{'kind':'outer_wall'}},
+                    {'walls_px':[[190,100,260,100],[190,200,260,200]],'radial_hatch':{'kind':'bore_wall'}}]
+        result = axial_exterior_intervals(self.chain,measured)
+        self.assertEqual(result['datum_candidate_id'],'length')
+        self.assertEqual([row['diameter_mm_estimated'] for row in result['observations']],[30,32])
+        self.assertEqual([row['axial_interval_px'] for row in result['observations']],[[100,188],[260,400]])
+        self.assertEqual(result['unsampled_axial_intervals_px'],[[188,260]])
+        self.assertFalse(result['reviewed'])
+        self.assertIsNone(axial_exterior_intervals(self.chain,measured[-1:]))
 
     def test_web_requires_two_boundaries_and_hatch_only_between_them(self):
         ends = section_end_wall_evidence(self.chain, self.windows, self.regions)
@@ -152,6 +214,25 @@ class SectionEndWallTest(unittest.TestCase):
         other_marks = [{**marks[0],'box':[155,135,16,30]}]
         other_step = section_neck_candidate(other,mirrored,scale,other_marks)
         self.assertEqual(other_step['axial_interval_px'],[144,160])
+
+    def test_wall_endpoint_station_links_keep_the_observed_spans_and_gaps(self):
+        first = {'axial_interval_px':[100,147], 'nominal_mm_candidate':42}
+        second = {'axial_interval_px':[150,165], 'nominal_mm_candidate':35}
+        center = {'axial_interval_px':[177,230], 'diameter_mm_estimated':42.01}
+        intervals = {'datum_candidate_id':'d1','observations':[first,second,center],
+                     'unsampled_axial_intervals_px':[[147,150],[165,177]]}
+        stations = {'datum_candidate_id':'d1','conflicts':[],
+                    'stations':[{'x_candidates_px':[x],'z_mm_from_left':z,'candidate_ids':['d1']}
+                                for x,z in ((100,0),(150,10),(165,13),(228,25.6),(232,26.4))]}
+        bind_wall_endpoints(intervals,{**stations,'conflicts':['d2']})
+        self.assertNotIn('axial_endpoint_witnesses',first)
+        bind_wall_endpoints(intervals,stations)
+        self.assertEqual(first['axial_endpoint_witnesses']['end']['delta_px'],-3)
+        self.assertEqual(second['axial_endpoint_witnesses']['end']['z_mm_from_left'],13)
+        self.assertNotIn('axial_endpoint_witnesses',center)
+        self.assertNotIn('nominal_mm_candidate',center)
+        self.assertEqual(first['axial_interval_px'],[100,147])
+        self.assertEqual(intervals['unsampled_axial_intervals_px'],[[147,150],[165,177]])
 
     def test_inner_axis_keeps_unsampled_gaps_and_approximate_diameters(self):
         chain = {'dimensions':[{'bar_px':[100,70,500], 'candidate_id':'d1','nominal_mm_candidate':80}],

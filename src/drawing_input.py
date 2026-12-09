@@ -20,6 +20,14 @@ def requested_saved_passport(text):
     return match[1].lower() if match else None
 
 
+def plain_drawing_model_request(text):
+    return bool(re.fullmatch(
+        r'\s*(?:построй|создай|смоделируй|сделай)(?:\s+(?:3d[- ]?)?(?:модель|деталь))?'
+        r'(?:\s+по\s+(?:(?:(?:этому|приложенному|прикрепл[её]нному)\s+)?'
+        r'(?:черт[её]жу|изображению|вложению|фото)|(?:(?:этой|приложенной|прикрепл[её]нной)\s+)?картинке'
+        r'|ней|нему))?(?:\s+и\s+сохрани)?[.!]?\s*',text,re.I))
+
+
 def permits_assumptions(text):
     if re.search(
         r'\b(?:не\s+(?:додумывай|предполагай|выдумывай|угадывай|придумывай)|без\s+допущений|'
@@ -330,6 +338,73 @@ def drawing_section_dimension_evidence(mcp, drawing_id, revision, source, views,
     return chain
 
 
+def drawing_section_axial_stations(mcp, drawing_id, revision, source, chain, walls, ocr):
+    from drawing_scale import lower_section_length_bars, section_axial_reference_stations
+
+    if len(walls)!=2 or not ocr:
+        return None
+    x,y,width,height = chain['section_box']
+    datum = max(chain['dimensions'],key=lambda row:row['nominal_mm_candidate'])
+    left,_,right = datum['bar_px']
+    top,bottom = walls[0]['walls_px'][0][1],walls[0]['walls_px'][1][1]
+    start,end = max(x,left-8),min(x+width,right+8)
+    low = max(y,(top+bottom)//2)
+    last = min(source['height'],y+height)
+    if end<=start or last<=low or (end-start)*(last-low)>4000000:
+        return None
+    regions = read_drawing_stroke_boxes(mcp,drawing_id,revision,[[start,low,end-start,last-low]],line_limit=32)
+    lower = lower_section_length_bars(chain,regions,ocr.get('candidates',()))
+    stations = section_axial_reference_stations(chain,lower)
+    connector = read_short_axial_connector(mcp,drawing_id,revision,source,chain,stations)
+    if connector:
+        stations = section_axial_reference_stations(chain,[*lower,connector])
+        stations['short_connector'] = connector
+    return {**stations,'lower_bars':lower}
+
+
+def read_short_axial_connector(mcp, drawing_id, revision, source, chain, stations):
+    from drawing_scale import focused_short_reference, short_reference_bar
+
+    if not source.get('sha256') or not stations['stations'] or not stations['relative_chains'] or not any(
+            tool.get('name')=='tflex_read_drawing_region_ocr' for tool in getattr(mcp,'tools',())):
+        return None
+    linked = [row['x_candidates_px'][0] for row in stations['stations']]
+    pending = [row['x_candidates_px'][0] for group in stations['relative_chains'] for row in group['stations']]
+    scale = chain['px_per_mm_estimated']
+    candidates = sorted((abs(a-b),a,b) for a in linked for b in pending if 18<=abs(a-b)<=8*scale)
+    if not candidates or len(candidates)>1 and candidates[0][0]==candidates[1][0]:
+        return None
+    _,anchor,unlinked = candidates[0]
+    left,right = sorted((anchor,unlinked))
+    side = 'right' if anchor==right else 'left'
+    related = [row['bar_px'][1] for row in chain['dimensions']
+               if any(abs(x-y)<=4 for x in row['bar_px'][::2] for y in (left,right))]
+    if not related:
+        return None
+    level = max(related)
+    x0,x1 = max(0,left-90),min(source['width'],right+110)
+    y0,y1 = max(0,level-50),min(source['height'],level+115)
+    if x1<=x0 or y1<=y0:
+        return None
+    regions = read_drawing_stroke_boxes(mcp,drawing_id,revision,[[x0,y0,x1-x0,y1-y0]],line_limit=32)
+    reading = short_reference_bar(regions,(left,right),side)
+    if not reading:
+        return None
+    box = reading['label_box']
+    try:
+        reply = mcp.call('tools/call',{'name':'tflex_read_drawing_region_ocr','arguments':{
+            'drawing_id':drawing_id,'revision':revision,'box':box,'reading':'digits'}})
+    except (OSError,RuntimeError):
+        return None
+    result = reply.get('structuredContent') or {}
+    if (reply.get('isError') or result.get('status')!='succeeded'
+            or (result.get('drawing_id'),result.get('revision'),result.get('box'))!=(drawing_id,revision,box)
+            or result.get('source_sha256')!=source.get('sha256')
+            or result.get('ocr',{}).get('verification_required') is not True):
+        return None
+    return focused_short_reference(reading,result['ocr'].get('candidates',()),scale)
+
+
 def drawing_section_end_walls(mcp, drawing_id, revision, source, chain, ocr=None):
     from drawing_section_bores import section_end_wall_crops, section_end_wall_evidence, section_neck_candidate
 
@@ -402,6 +477,22 @@ def drawing_section_inner_intervals(mcp, drawing_id, revision, source, chain, en
     return (axial_inner_intervals(chain,ends,web,measured) or inner) if measured else inner
 
 
+def drawing_section_exterior(mcp, drawing_id, revision, source, chain, ends):
+    from drawing_section_bores import axial_exterior_intervals, section_exterior_windows, section_gap_wall_candidates
+
+    windows = section_exterior_windows(chain,ends)
+    if not windows or sum(box[2]*box[3] for box in windows)>4000000:
+        return None
+    top,bottom = ends[0]['walls_px'][0][1],ends[0]['walls_px'][1][1]
+    axis = (top+bottom)/2
+    minimum_span = max(row['walls_px'][1][1]-row['walls_px'][0][1] for row in ends)
+    candidates = [candidate for region in read_drawing_stroke_boxes(mcp,drawing_id,revision,windows,line_limit=32)
+                  for candidate in section_gap_wall_candidates(region,axis,minimum_span=minimum_span+4)]
+    if candidates:
+        drawing_section_wall_sides(mcp,drawing_id,revision,source,candidates)
+    return axial_exterior_intervals(chain,candidates)
+
+
 def drawing_section_web(mcp, drawing_id, revision, chain, ends):
     from drawing_section_bores import (section_web_boundaries, section_web_boundary_windows,
                                        section_web_comparison_windows, section_web_evidence)
@@ -415,7 +506,10 @@ def drawing_section_web(mcp, drawing_id, revision, chain, ends):
     if not comparisons:
         return None
     hatch = read_drawing_stroke_boxes(mcp, drawing_id, revision, comparisons, include_circles=True)
-    return section_web_evidence(chain, boundaries, comparisons, hatch)
+    evidence = section_web_evidence(chain, boundaries, comparisons, hatch)
+    if evidence:
+        evidence['boundary_windows'] = windows
+    return evidence
 
 
 def compact_passport_ocr(ocr):
