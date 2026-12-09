@@ -264,6 +264,54 @@ class OpenModelPassportTests(unittest.TestCase):
 
 
 class PassportProgressTests(unittest.TestCase):
+    def test_passport_timer_continues_across_draft_saves_and_provider_waits(self):
+        task=Task('Построй модель по чертежу',drawing=True,started=0)
+        passport={'tool':'tflex_save_drawing_passport','arguments':{'drawing_id':'sheet'}}
+        task.accept(event('drawing_read_started',time=0))
+        task.accept(event('drawing_read_completed',time=1.1))
+        task.accept(event('stage_completed',time=75.6,operation_id='revision-3',success=True,technical=passport))
+        task.accept(event('provider_request',time=76,item_id='correction'))
+        for now in (196,202):
+            stages={phase:(state,duration) for phase,_,state,duration in task.stage_rows(now=now)}
+            self.assertEqual(stages['passport'],('active',f'{now-1.1:.1f} с'))
+            self.assertEqual(stages['build'],('waiting','—'))
+        task.accept(event('construction_preparing',time=208))
+        self.assertIn('passport',task.completed)
+        self.assertEqual(task.active_phase,'build')
+        task.accept(event('stage_completed',time=210,operation_id='build',success=True,
+                          technical={'tool':'tflex_run','arguments':{'id':'create_block'}}))
+        task.accept(event('stage_started',time=211,operation_id='check',
+                          technical={'tool':'tflex_verify_model_features'}))
+        task.accept(event('stage_completed',time=212,operation_id='check',success=True))
+        self.assertEqual(task.active_phase,'result')
+        self.assertIn(('result','Подготовка результата','active','3.0 с'),task.stage_rows(now=215))
+
+    def test_only_final_message_and_concise_clarification_remain_in_dialogue(self):
+        task=Task('Построй модель по чертежу',drawing=True,started=0)
+        task.accept(event('message_delta',time=2,item_id='tool-turn',text='Исправляю ссылки',phase='preview'))
+        task.accept(event('message_completed',time=3,item_id='tool-turn',text='LINK_MISMATCH',phase='commentary'))
+        self.assertEqual(task.dialogue_messages(),[])
+        task.accept(event('message_completed',time=4,item_id='question',phase='final_answer',
+                          text='Сводка правок ревизии 5.\n\n[УТОЧНЕНИЕ] Какой шаг принять?'))
+        task.accept(event('clarification_requested',time=4,item_id='question'))
+        self.assertEqual(task.dialogue_messages(),[('question','assistant','Какой шаг принять?')])
+        self.assertTrue(task.resume('40 мм',6))
+        self.assertEqual(task.dialogue_messages()[0],('question','assistant','Какой шаг принять?'))
+
+    def test_intermediate_provider_output_stays_in_the_journal(self):
+        from types import SimpleNamespace
+        from unittest.mock import Mock
+        from app import App
+
+        journal=Mock()
+        app=SimpleNamespace(active_task='sheet',task_journals={'sheet':journal},events=Mock())
+        for kind,phase in (('message_delta','preview'),('message_completed','commentary')):
+            App.emit(app,event(kind,phase=phase,text='Диагностика связи паспорта'))
+        final=event('message_completed',phase='final_answer',text='Модель построена.')
+        App.emit(app,final)
+        self.assertEqual(journal.record.call_count,3)
+        app.events.put.assert_called_once_with(('progress',{**final,'task_id':'sheet'}))
+
     def test_saved_passport_without_geometry_completes(self):
         text = ('Разбери приложенный чертёж опоры. Сохрани перечень в текущую ревизию паспорта. '
                 'Модель и чертёж в CAD создавать не надо.')
@@ -1191,6 +1239,29 @@ class Tests(unittest.TestCase):
         self.assertEqual(requests[1],[{'type':'text','text':'да'}])
         self.assertEqual(session.task_ids,{'turn-1':'same-task','turn-2':'same-task'})
         self.assertEqual([event['type'] for event in emitted],['message_completed','message_completed'])
+
+    def test_codex_untagged_intermediate_text_is_not_published_as_a_final_answer(self):
+        from unittest.mock import Mock
+        from codex_session import CodexSession
+
+        emitted=[]
+        session=CodexSession({},Mock(),lambda *_:False,emitted.append)
+        session.thread_id='thread'
+        session.model='fixture'
+        session.request=lambda *_:{'turn':{'id':'turn'}}
+        for method,item in (
+            ('item/completed',{'type':'agentMessage','id':'draft','text':'Сверяю revision.'}),
+            ('item/started',{'type':'mcpToolCall','id':'tool','tool':'tflex_get_context'}),
+            ('item/completed',{'type':'mcpToolCall','id':'tool','tool':'tflex_get_context','status':'completed'}),
+            ('item/completed',{'type':'agentMessage','id':'result','text':'Модель проверена.'}),
+        ):
+            session.events.put({'method':method,'params':{'turnId':'turn','item':item}})
+        session.events.put({'method':'turn/completed','params':{'turn':{'id':'turn','status':'completed'}}})
+        answer,interrupted,_=session.send('Проверь модель',[])
+        self.assertFalse(interrupted)
+        self.assertEqual(answer,('result','Модель проверена.'))
+        self.assertEqual([(row['item_id'],row['phase']) for row in emitted if row['type']=='message_completed'],
+                         [('draft','commentary'),('result','final_answer')])
 
     def test_codex_inherited_servers_disabled(self):
         from codex_session import inherited_mcp_overrides

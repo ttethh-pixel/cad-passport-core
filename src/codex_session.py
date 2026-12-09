@@ -36,7 +36,7 @@ class CodexSession:
         self.pending={};self.guard=threading.RLock();self.writer=threading.Lock()
         self.events=queue.Queue();self.counter=0;self.active=False;self.dead=False
         self.stop_requested=threading.Event();self.stop_sent=False;self.turn_starting=False
-        self.models=None;self.phases={};self.preparation_s=None
+        self.models=None;self.preparation_s=None
         self.closed=threading.Event()
         self.task_ids={};self.current_task_id=None
 
@@ -197,7 +197,7 @@ class CodexSession:
     def new_chat(self):
         if self.active:raise RuntimeError('Дождитесь завершения текущего задания')
         if self.thread_id:self.request('thread/unsubscribe',{'threadId':self.thread_id})
-        self.thread_id=None;self.turn_id=None;self.phases={}
+        self.thread_id=None;self.turn_id=None
         self.start()
 
     def interrupt(self):
@@ -240,21 +240,27 @@ class CodexSession:
                     self.emit(event('model_decision_summary',turn_id=self.turn_id,
                                     explanation=p.get('explanation'),plan=p.get('plan')))
                 elif method=='item/agentMessage/delta':
-                    self.emit(event('message_delta',item_id=p['itemId'],text=p['delta'],phase=self.phases.get(p['itemId'])))
+                    self.emit(event('message_delta',item_id=p['itemId'],text=p['delta'],phase='preview'))
                 elif method in ('item/started','item/completed'):
                     item=p.get('item',{});key=item.get('id','');kind=item.get('type')
                     if kind=='agentMessage':
-                        self.phases[key]=item.get('phase')
                         if method=='item/completed':
                             body=item.get('text','')
-                            self.emit(event('message_completed',item_id=key,text=body,phase=item.get('phase')))
-                            if item.get('phase')!='commentary':answer=(key,body)
+                            if item.get('phase')=='commentary':
+                                self.emit(event('message_completed',item_id=key,text=body,phase='commentary'))
+                            else:
+                                if answer[1]:
+                                    self.emit(event('message_completed',item_id=answer[0],text=answer[1],phase='commentary'))
+                                answer=(key,body)
                     elif kind=='reasoning' and method=='item/completed':
                         summary=item.get('summary')
                         if isinstance(summary,list):
                             visible=[value for value in summary if isinstance(value,str)]
                             if visible:self.emit(event('model_decision_summary',item_id=key,summary=visible))
                     elif kind=='mcpToolCall':
+                        if method=='item/started' and answer[1]:
+                            self.emit(event('message_completed',item_id=answer[0],text=answer[1],phase='commentary'))
+                            answer=(None,'')
                         args=item.get('arguments') or {}
                         if isinstance(args,str):
                             try:args=json.loads(args)
@@ -274,7 +280,10 @@ class CodexSession:
                     if turn['id']!=self.turn_id:continue
                     if turn['status']=='failed':raise RuntimeError((turn.get('error') or {}).get('message','Ошибка Codex'))
                     self.mcp.wait_idle()
-                    return answer,turn['status']=='interrupted',metrics
+                    interrupted=turn['status']=='interrupted'
+                    if not interrupted and answer[1]:
+                        self.emit(event('message_completed',item_id=answer[0],text=answer[1],phase='final_answer'))
+                    return answer,interrupted,metrics
                 elif method=='error':
                     self.emit(event('warning',text=(p.get('error') or {}).get('message','Ошибка Codex')))
         finally:self.active=False;self.turn_id=None

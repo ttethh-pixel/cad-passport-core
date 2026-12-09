@@ -28,7 +28,7 @@ PASSPORT_SAVE = 'tflex_save_drawing_passport'
 PASSPORT_ASSUMPTIONS = 'passport-assumptions'
 PHASES = {'analysis':'Разбор задания','geometry':'Считывание геометрии',
           'passport':'Составление паспорта','model_passport':'Паспорт модели','build':'Построение модели',
-          'verify':'Проверка геометрии','save':'Сохранение'}
+          'verify':'Проверка геометрии','save':'Сохранение','result':'Подготовка результата'}
 MODEL_PASSPORT_REQUEST=re.compile(
     r'\s*(?:покажи|открой|прочитай)\s+паспорт\s+(?:(?:открытой|текущей)\s+)?(?:модели|детали)[.!?]?\s*',re.I)
 MODEL_GEOMETRY_REQUEST = re.compile(
@@ -494,17 +494,21 @@ class Task:
                         if tech.get('tool')=='tflex_codemode_drawing' and type(verification_ms) is int and verification_ms>=0:
                             self.completed.add('verify')
                             self.move('verify',max(self.phase_started,now-verification_ms/1000))
-                            self.move(None,now)
+                            self.move('result',now)
                     if phase=='save' and args.get('id')=='save_document':
                         self.model_saved=True
                     elif phase=='build':
                         self.model_saved=False
                     if phase=='verify':self.native_feature_verified=False
-                    if phase=='passport':self.pending_passports.discard(key[1])
-                    if phase!='build' and (phase!='passport' or not self.pending_passports):
+                    if phase=='passport':
+                        self.pending_passports.discard(key[1])
+                    awaiting_construction=(phase=='passport' and 'build' in self.plan
+                                           and 'passport' not in self.completed)
+                    if phase!='build' and not awaiting_construction and (
+                            phase!='passport' or not self.pending_passports):
                         self.completed.add(phase)
                     if phase==self.active_phase and phase in self.completed and phase in ('passport','verify','save'):
-                        self.move(None,now)
+                        self.move('result',now)
                 else:
                     if phase=='build':
                         self.build_observed=False
@@ -520,10 +524,15 @@ class Task:
         elif kind in ('message_delta','message_completed'):
             key=e.get('item_id','answer')
             self.phases[key]=e.get('phase',self.phases.get(key))
-            if kind=='message_delta':self.messages[key]=self.messages.get(key,'')+e['text']
-            else:self.messages[key]=e['text']
+            if kind=='message_delta':
+                self.messages[key]=self.messages.get(key,'')+e['text']
+            else:
+                self.messages[key]=e['text']
+                if self.phases[key]=='preview' and e.get('phase') is None:
+                    self.phases[key]=None
             if key==PASSPORT_ASSUMPTIONS:self.passport_assumptions=e.get('assumptions',[])
-            if self.metrics['first_text_s'] is None:self.metrics['first_text_s']=self.elapsed(now)
+            if self.phases[key] not in ('preview','commentary') and self.metrics['first_text_s'] is None:
+                self.metrics['first_text_s']=self.elapsed(now)
         elif kind=='usage':
             self.metrics['token_usage']=e.get('usage')
             if e.get('provider')=='API' and isinstance(e.get('usage'),dict):
@@ -573,12 +582,16 @@ class Task:
             self.drawing_review=e['text'] if e.get('review',{}).get('status')=='draft' else ''
             if not self.drawing_review:
                 self.completed.add('verify')
-                if self.active_phase=='verify':self.move(None,now)
+                if self.active_phase=='verify':self.move('result',now)
         elif kind=='warning':
             self.warning=e['text']
         elif kind=='clarification_requested':
             self.waiting_since=now
             self.question_id=e.get('item_id')
+            explanation=self.messages.get(self.question_id,'')
+            question=re.search(r'(?m)^[ 	]*(?:\*{1,2})?\[УТОЧНЕНИЕ\][ 	]+\S',explanation)
+            if question:
+                self.messages[self.question_id]=explanation[question.start():].lstrip(' *	')
             self.needs_document=e.get('document',False)
             self.layout_choices=e.get('layout_choices') or []
             if self.proposed_reply():
@@ -606,7 +619,7 @@ class Task:
         if e['type']=='task_completed' and not interrupted and self.build_observed:
             self.completed.add('build')
         running=any(event['type']=='task_started' for event in self.details)
-        missing=next((phase for phase in PHASES if phase!='analysis' and phase in self.plan
+        missing=next((phase for phase in PHASES if phase not in ('analysis','result') and phase in self.plan
                       and phase not in self.completed and (phase!='verify' or not self.drawing_review)),None) if running else None
         draft=self.model_review or self.drawing_review
         self.failure=not interrupted and (e['type']=='task_failed' or bool(self.errors)
@@ -638,6 +651,8 @@ class Task:
                 self.current='Остановка запрошена. Проверьте исход последней CAD-операции и ревизию документа перед продолжением.'
         else:
             self.completed.add('analysis')
+            if 'result' in self.plan:
+                self.completed.add('result')
         self.move(None,now)
         self.finished=now
         self.metrics['total_s']=self.elapsed(now)
@@ -681,7 +696,7 @@ class Task:
         result=[]
         for key,text in self.messages.items():
             phase=self.phases.get(key)
-            if phase=='commentary':continue
+            if phase in ('commentary','preview'):continue
             if phase=='user':
                 result.append((key,'user',text))
                 continue

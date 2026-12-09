@@ -4249,7 +4249,8 @@ class ApiAgent:
                     continue
             if content:
                 self.log('Модель',content)
-                self.emit(event('message_completed',item_id=item_id,text=content))
+                self.emit(event('message_completed',item_id=item_id,text=content,
+                                phase='commentary' if calls else 'final_answer'))
             if not calls:return item_id,content
             mutation_blocked = self.compact_tools and any(call['function']['name'] not in offered for call in calls)
             exhausted_reads = 0
@@ -5054,7 +5055,8 @@ def api_response(response, emit, item_id, *, preserve_reasoning=False, max_bytes
                     reasoning_field = reasoning_field or field
                     reasoning.append(value)
             if delta.get('content'):
-                content.append(delta['content']);emit(event('message_delta',item_id=item_id,text=delta['content']))
+                content.append(delta['content'])
+                emit(event('message_delta',item_id=item_id,text=delta['content'],phase='preview'))
             fragments = delta.get('tool_calls')
             if fragments is not None and not isinstance(fragments,list):
                 raise ProviderStreamInterrupted('API вернул неполный кадр вызовов.')
