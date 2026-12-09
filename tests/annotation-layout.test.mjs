@@ -87,3 +87,26 @@ test('allows for native ink on a vertical size drawn close to the A3 frame',()=>
   assert.ok(offset_mm > -74);
   assert.deepEqual(other,{first:original.section_between.first,second:original.section_between.second,expected_mm:100});
 });
+
+test('rotates a concentric radial dimension within its measured supporting arc',()=>{
+  const point=(radius,degrees)=>[radius*Math.cos(degrees*Math.PI/180),radius*Math.sin(degrees*Math.PI/180)];
+  const arcs=[10,18].map(radius=>({center:[0,0],radius,start:point(radius,115),
+    middle:point(radius,180),end:point(radius,245)}));
+  const snapshot={...layout,views:[{...layout.views[0],contours:arcs.map(arc=>({arc_in_projection_page_mm:arc}))}]};
+  const steps=arcs.map(arc=>({id:'add_end_radial_dimension',args:{view:'base-view',end_radial:{
+    center_x_mm:0,center_y_mm:0,radius_mm:arc.radius,
+    start_x_mm:arc.start[0],start_y_mm:arc.start[1],end_x_mm:arc.end[0],end_y_mm:arc.end[1],
+    angle_deg:180,offset_mm:14,
+  }}}));
+  const {steps:placed,evidence}=placeDrawingAnnotations(steps,snapshot,creation);
+  assert.ok(evidence.before.length);
+  assert.deepEqual(evidence.after,[]);
+  const angles=placed.map(({args:{end_radial}})=>end_radial.angle_deg);
+  assert.notEqual(angles[0],angles[1]);
+  placed.forEach(({args:{end_radial}},index)=>{
+    const {angle_deg,offset_mm,...support}=end_radial;
+    const {angle_deg:originalAngle,offset_mm:originalOffset,...originalSupport}=steps[index].args.end_radial;
+    assert.ok(angle_deg>115&&angle_deg<245);
+    assert.deepEqual(support,originalSupport);
+  });
+});

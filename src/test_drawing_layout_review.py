@@ -159,6 +159,12 @@ class DrawingLayoutReviewTests(TestCase):
         self.assertEqual(result['nonlinear_overlaps'],[['dim','note']])
         self.assertIn('120 [ID dim]',describe_layout(result))
 
+    def test_draft_with_missing_dimensions_points_to_measurement(self):
+        result={**assess_layout(CLEAN,DOCUMENT),'status':'draft','omissions':['Толщина дна канала']}
+        self.assertIn('Осталось оформить — Толщина дна канала',describe_layout(result))
+        self.assertIn('Обмерьте указанные элементы',describe_layout(result))
+        self.assertNotIn('Исправьте размещение',describe_layout(result))
+
     def test_requires_the_same_page_revision_and_complete_readback(self):
         self.assertEqual(assess_layout(CLEAN,DOCUMENT)['status'],'checked')
         for document,expected in [({**DOCUMENT,'revision':9},None),(DOCUMENT,'Другой лист')]:

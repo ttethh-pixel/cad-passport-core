@@ -874,12 +874,18 @@ function genericAnnotations(top,primary,second,plan,baseView){
     if(group)group.push(circle);else groups.push([circle]);
   }
   const used=new Set(),centerPairs=[];
+  const leaderCenters=steps.flatMap(({args})=>args.view===top.name&&args.end_leader?
+    [[args.end_leader.center_x_mm,args.end_leader.center_y_mm]]:[]);
   for(const group of groups.filter(g=>g.length>1&&g.length<=8)){
     const a=group[0];
     if(group.some(b=>b!==a&&at(a.center_mm,b.center_mm)))continue;
     if(group.some(b=>!distinct(top.circles,c=>at(c.center_mm,b.center_mm)&&close(c.diameter_mm,b.diameter_mm))))continue;
-    const target=group.reduce((a,b)=>a.center_mm[1]>b.center_mm[1]?a:b);
+    const ranked=group.slice().sort((a,b)=>b.center_mm[1]-a.center_mm[1]);
+    // Coaxial size groups can use different measured holes from the same group.
+    // This leaves the attachment and text exact while avoiding a shared arrow start.
+    const target=ranked.find(circle=>!leaderCenters.some(center=>at(center,circle.center_mm)))??ranked[0];
     const [x,y]=target.center_mm;
+    leaderCenters.push([x,y]);
     addCheck(add(top,'add_end_leader','end_leader',{center_x_mm:x,center_y_mm:y,diameter_mm:target.diameter_mm,
       angle_deg:x<0?180:0,offset_x_mm:x<0?-24:24,offset_y_mm:8,arrow_style:'filled',
       text:`${group.length} × Ø${Number(target.diameter_mm.toFixed(3))}`}));

@@ -529,3 +529,19 @@ test('matches a slot-interrupted bore across both axial sections without a dupli
   drawing.views[2].contours=drawing.views[2].contours.filter(line=>line.outline_id!=='slot-floor');
   assert.equal(unresolved(compileDrawingAnnotations(drawing,plan)),true);
 });
+
+test('anchors coaxial quantity callouts at distinct measured holes',()=>{
+  const drawing=structuredClone(sheet);
+  for(const [x,y] of [[-12,9],[12,8]]){
+    for(const diameter_mm of [8,5]){
+      drawing.views[0].contours.push({from_model_operation:true,
+        circle_in_projection_page_mm:{center_mm:[x,y],diameter_mm}});
+    }
+    drawing.views[0].contours.push({from_model_operation:true,
+      arc_in_projection_page_mm:{center:[x,y],radius:6,start:[x+6,y],middle:[x,y+6],end:[x-6,y]}});
+  }
+  const plan=prepareDrawingBatch(measure);
+  const leaders=compileDrawingAnnotations(drawing,plan).steps.flatMap(step=>step.args.end_leader??[]);
+  assert.deepEqual(leaders.map(({text,center_x_mm,center_y_mm})=>[text,center_x_mm,center_y_mm]),
+    [['2 × Ø8',-12,9],['2 × Ø5',12,8]]);
+});

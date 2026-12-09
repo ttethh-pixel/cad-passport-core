@@ -1,4 +1,5 @@
 import {modelSpaceView} from './drawing-batch.mjs';
+import {arcSweep,turn} from './circular-arc.mjs';
 
 const add=(a,b)=>a.map((n,i)=>n+b[i]);
 const sub=(a,b)=>a.map((n,i)=>n-b[i]);
@@ -27,7 +28,7 @@ const arrow=(tip,axis)=>({type:'arrow',points:[
   add(tip,add(mul(axis,3),mul(normal(axis),-0.65))),
 ]});
 
-function contacts(first,second){
+function contacts(first,second,gap=clearance){
   const axes=[...first.points.map((p,i)=>normal(sub(first.points[(i+1)%first.points.length],p))),
     ...second.points.map((p,i)=>normal(sub(second.points[(i+1)%second.points.length],p)))];
   // A pair of parallel or collinear segments also needs a test along their length.
@@ -37,7 +38,7 @@ function contacts(first,second){
     const length=magnitude(axis);
     if(length<1e-8)return true;
     const a=first.points.map(p=>dot(p,axis)),b=second.points.map(p=>dot(p,axis));
-    return Math.min(Math.max(...a),Math.max(...b))+clearance*length>=Math.max(Math.min(...a),Math.min(...b));
+    return Math.min(Math.max(...a),Math.max(...b))+gap*length>=Math.max(Math.min(...a),Math.min(...b));
   });
 }
 const critical=part=>part.type==='text'||part.type==='arrow'||part.type==='leader';
@@ -57,7 +58,8 @@ function conflicts(first,second){
   return first.flatMap(a=>second.flatMap(b=>{
     const relevant=b.type==='keepout'||(b.type==='centerline'?a.type==='text':critical(a)||critical(b));
     const obstacle=a.curvedLabel&&b.withInkAllowance?b.withInkAllowance:b;
-    return relevant&&contacts(a,obstacle)&&!sharedDatum(a,b,first)&&!sharedDatum(b,a,second)?
+    const gap=a.callout&&b.callout?4:clearance;
+    return relevant&&contacts(a,obstacle,gap)&&!sharedDatum(a,b,first)&&!sharedDatum(b,a,second)?
       [[a.type,b.type]]:[];
   }));
 }
@@ -141,14 +143,14 @@ function curvedGeometry(kind,args,origin,scale){
     const width=Math.max(5,[...args.text].length*2.4);
     return [arrow(tip,mul(offset,1/magnitude(offset))),stroke('leader',tip,shelf),
       stroke('leader',shelf,add(shelf,[side*width,0])),
-      text(add(shelf,[side*width/2,2.6]),args.text)];
+      text(add(shelf,[side*width/2,2.6]),args.text)].map(part=>({...part,callout:true}));
   }
   const label=(kind==='end_radial'?'R':'Ø')+lengthText(args.radius_mm??args.diameter_mm);
   const outward=args.placement==='opposite'?mul(axis,-1):axis;
   const position=add(center,mul(outward,radius+Math.max(2,args.offset_mm)));
   const heads=[arrow(tip,axis)];
   if(kind==='end_diameter')heads.push(arrow(add(center,mul(axis,-radius)),mul(axis,-1)));
-  return [{...text(add(position,[0,2.2]),label),curvedLabel:true},...heads,stroke('dimension',tip,position)];
+  return [{...text(add(position,[0,2.2]),label),curvedLabel:true},...heads,stroke(kind==='end_radial'?'leader':'dimension',tip,position)];
 }
 
 function pitchStepGeometry(args,view,origin){
@@ -173,15 +175,27 @@ function pitchStepGeometry(args,view,origin){
     ...angles.slice(1).map((angle,i)=>stroke('dimension',point(angles[i]),point(angle)))];
 }
 
-function candidates(kind,args,refineClearance){
+function candidates(kind,args,refineClearance,arc){
   const options=[args];
   if(kind==='end_leader'){
     for(const distance of [7,14,21,28]){
       for(const side of [1,-1])options.push({...args,offset_y_mm:args.offset_y_mm+side*distance});
       for(const side of [1,-1])options.push({...args,offset_x_mm:args.offset_x_mm+side*distance});
     }
+    for(const angle of [25,-25,50,-50,80,-80])
+      for(const height of [0,8,-8,16,-16])
+        options.push({...args,angle_deg:args.angle_deg+angle,offset_y_mm:args.offset_y_mm+height});
   }else if(kind.startsWith('end_')){
     for(const distance of [6,12,18,24])options.push({...args,offset_mm:args.offset_mm+distance});
+    if(kind==='end_radial'&&arc&&args.placement!=='opposite'){
+      const {start,forward,span}=arcSweep(arc);
+      for(const delta of [20,-20,40,-40,65,-65,90,-90]){
+        const angle=args.angle_deg+delta;
+        const position=turn((forward?1:-1)*(angle*Math.PI/180-start));
+        if(position<0.03||position>span-0.03)continue;
+        for(const distance of [0,6,12])options.push({...args,angle_deg:angle,offset_mm:args.offset_mm+distance});
+      }
+    }
     if(kind==='end_diameter')for(const angle of [20,-20,40,-40,65,-65,90,-90])
       for(const distance of [0,8,16])
         options.push({...args,angle_deg:args.angle_deg+angle,offset_mm:args.offset_mm+distance});
@@ -276,8 +290,9 @@ export function placeDrawingAnnotations(steps,layout,creation){
     const span=magnitude(delta);
     if(span<0.001)continue;
     const axis=mul(delta,1/span);
+    // The rendered arrow and its letter extend beyond the reported trace endpoint.
     obstacles.push({id:mark.object_id,parts:ends.map((point,i)=>({
-      type:'reserved',points:box(add(point,mul(axis,i===0?-5:5)),axis,normal(axis),8,7),
+      type:'reserved',points:box(add(point,mul(axis,i===0?-10:10)),axis,normal(axis),13,14),
     }))});
   }
   const title=layout.title_block_bounds_candidate?.bounds_mm;
@@ -308,6 +323,13 @@ export function placeDrawingAnnotations(steps,layout,creation){
       return [];
     }
     const modelView=modelSpaceView(source);
+    const radialArcs=kind==='end_radial'?modelView.contours.flatMap(contour=>{
+      const arc=contour.arc_in_projection_page_mm;
+      if(!arc?.middle||(contour.service&&!contour.from_model_operation))return [];
+      return [[arc.center,[args.center_x_mm,args.center_y_mm]], [arc.start,[args.start_x_mm,args.start_y_mm]],
+        [arc.end,[args.end_x_mm,args.end_y_mm]]].every(([a,b])=>magnitude(sub(a,b))<0.001)&&
+        Math.abs(arc.radius-args.radius_mm)<0.001?[arc]:[];
+    }):[];
     const geometryKind=kind==='pitch_circle'?'end_diameter':kind;
     const geometry=candidate=>geometryKind.startsWith('end_')?curvedGeometry(geometryKind,candidate,origin[view],source.scale):
       kind==='pitch_step'?pitchStepGeometry(candidate,modelView,origin[view]):linearGeometry(kind,candidate,modelView,origin[view]);
@@ -315,7 +337,7 @@ export function placeDrawingAnnotations(steps,layout,creation){
     const keepout=obstacles.find(item=>item.id==='title-block');
     const refineClearance=original&&(frameContacts(original,frame).length>0||
       keepout&&conflicts(original,keepout.parts).length>0);
-    const variants=candidates(geometryKind,args,refineClearance).flatMap(candidate=>{
+    const variants=candidates(geometryKind,args,refineClearance,radialArcs.length===1?radialArcs[0]:null).flatMap(candidate=>{
       const parts=candidate===args?original:geometry(candidate);
       return parts?[{id:index+1,parts,step:{...step,args:{view,[kind]:candidate}}}]:[];
     });

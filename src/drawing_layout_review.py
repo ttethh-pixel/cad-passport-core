@@ -396,7 +396,15 @@ def describe_layout(report):
         findings.append(report['reason'])
     if report.get('omissions'):
         findings.append('Осталось оформить — '+', '.join(report['omissions'])+'.')
-    return 'Черновик. '+' '.join(findings)+' Исправьте размещение на текущем листе и запустите повторную проверку.'
+    placement_issues = any(report.get(key) for key in
+                           ('outside_frame', 'title_block', 'unverified_placement', 'nonlinear_overlaps'))
+    if placement_issues:
+        instruction = 'Исправьте размещение на текущем листе и запустите повторную проверку.'
+    elif report.get('omissions'):
+        instruction = 'Обмерьте указанные элементы и дополните текущий лист.'
+    else:
+        instruction = 'Запустите повторную проверку текущего листа.'
+    return ' '.join(['Черновик.', *findings, instruction])
 
 _DRAWING_REPAIR = re.compile(
     r'\s*проверь\s+(?:открытый\s+|текущий\s+)?черт[её]ж\s*,?\s+и\s+'
