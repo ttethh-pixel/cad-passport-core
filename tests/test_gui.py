@@ -1626,8 +1626,14 @@ class GuiTests(unittest.TestCase):
             self.assertEqual(self.ui.active_task,key)
             self.assertGreaterEqual(task.metrics['waiting_s'],.3)
             self.assertIn('drawing-1',received[-1][1]['content'][0]['text'])
-            self.assertEqual(received[1][-1]['content'][0]['text'].splitlines()[0],'да')
-            self.assertIn('drawing-1',received[1][-1]['content'][0]['text'])
+            first_reply=received[1][-1]['content'][0]['text']
+            self.assertIn('Подтверждаете размер шестигранного гнезда 26 мм под ключ?',first_reply)
+            self.assertIn('Ответ пользователя: да',first_reply.splitlines())
+            self.assertIn('drawing-1',first_reply)
+            second_reply=received[2][-1]['content'][0]['text']
+            self.assertIn('Подтверждаете глубину 35 мм?',second_reply)
+            self.assertIn('Ответ пользователя: 35 мм',second_reply.splitlines())
+            self.assertIn('drawing-1',second_reply)
             self.assertEqual([key for key,_,state,_ in task.stage_rows() if state=='failed'],
                              ['passport'] if reject else [])
             self.assertEqual(task.state,'Ошибка' if reject else 'Завершено')
