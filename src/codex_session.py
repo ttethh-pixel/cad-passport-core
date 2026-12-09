@@ -10,6 +10,7 @@ import re
 from pathlib import Path
 from bound_mcp import AUTO_SEQUENCE, CODEMODE_DRAWING
 from runtime_executables import resolve_codex_executable
+from chat_system_rules import with_chat_system_rules
 from progress import PASSPORT_SAVE, event, stage_label, safe, tool_failure
 
 
@@ -171,10 +172,11 @@ class CodexSession:
             from backend import DATA,SYSTEM
             params={'cwd':str(DATA),'sandbox':'workspace-write',
                 'approvalPolicy':'on-request','ephemeral':True,
-                'developerInstructions':SYSTEM+'\nMCP уже подключён программой к PID '+str(self.mcp.pid)+
-                ', instance_id='+self.mcp.application_id+'. Не переподключайся и не освобождай сеанс. '+
-                'Используй только MCP tflex для CAD. Известные схемы операций используй повторно. '+
-                'Пиши коротко о результате; технические вызовы отображает интерфейс.\n'+getattr(self.mcp,'mode_instructions','')}
+                'developerInstructions':with_chat_system_rules(
+                    SYSTEM+'\nMCP уже подключён программой к PID '+str(self.mcp.pid)+
+                    ', instance_id='+self.mcp.application_id+'. Не переподключайся и не освобождай сеанс. '+
+                    'Используй только MCP tflex для CAD. Известные схемы операций используй повторно.\n'+
+                    getattr(self.mcp,'mode_instructions',''))}
             if self.model:params['model']=self.model
             result=self.request('thread/start',params)
             self.model=result.get('model') or self.model

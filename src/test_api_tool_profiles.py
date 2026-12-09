@@ -17,6 +17,22 @@ def reply(message):
 
 
 class ApiProfileTests(unittest.TestCase):
+    def test_specialized_request_keeps_common_rules_and_machine_readable_schema(self):
+        from chat_system_rules import CHAT_SYSTEM_RULES, with_chat_system_rules
+
+        settings={'url':'https://example.com/v1','model':'fixture'}
+        agent=ApiAgent(settings,Mock(),Mock(),mcp=Mock(mode_instructions='',application_id='fixture'))
+        instructions='Прочитай только размеры осевого разреза.'
+        schema={'name':'geometry','schema':{'type':'object'}}
+        messages=[{'role':'system','content':with_chat_system_rules(instructions)},
+                  {'role':'user','content':'Чертёж'}]
+        with patch.object(agent,'read_provider_response',return_value=({'content':'{}'},None)) as wire:
+            agent.request_completion(messages,[],threading.Event(),response_schema=schema)
+        body=json.loads(wire.call_args.args[0].data)
+        self.assertIn(instructions,body['messages'][0]['content'])
+        self.assertEqual(body['messages'][0]['content'].count(CHAT_SYSTEM_RULES),1)
+        self.assertEqual(body['response_format']['json_schema'],schema)
+
     def test_model_verification_projection_pairs_native_check_types_and_source_fields(self):
         from copy import deepcopy
 
@@ -299,7 +315,9 @@ class ApiProfileTests(unittest.TestCase):
         agent=ApiAgent({'url':'https://example.com/v1','model':'Shokin'},Mock(),Mock(),mcp=Mock(mode_instructions='',application_id='fixture'))
         with patch.object(agent,'read_provider_response',return_value=({'content':'Готово'},None)) as wire:
             agent.request_completion(history,[],threading.Event())
-        messages=json.loads(wire.call_args.args[0].data)['messages']
+        system,*messages=json.loads(wire.call_args.args[0].data)['messages']
+        from chat_system_rules import CHAT_SYSTEM_RULES
+        self.assertEqual(system,{'role':'system','content':CHAT_SYSTEM_RULES})
         self.assertEqual(messages[0]['content'][0],first['content'][0])
         self.assertEqual(messages[0]['content'][1]['type'],'text')
         self.assertEqual(messages[0]['content'][2:], [separate,detail])
@@ -375,6 +393,10 @@ class ApiProfileTests(unittest.TestCase):
                 agent.request_completion(history,[],threading.Event())
         self.assertEqual(sender.call_count,4)
         sent=[json.loads(attempt.args[0].data)['messages'] for attempt in sender.call_args_list]
+        from chat_system_rules import CHAT_SYSTEM_RULES
+        for attempt in sent:
+            self.assertEqual(attempt[0],{'role':'system','content':CHAT_SYSTEM_RULES})
+        sent=[attempt[1:] for attempt in sent]
         self.assertEqual(sent[0],history)
         for retry in sent[1:]:
             self.assertEqual(retry[:2],history[:2])

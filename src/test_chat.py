@@ -1263,6 +1263,25 @@ class Tests(unittest.TestCase):
         self.assertEqual([(row['item_id'],row['phase']) for row in emitted if row['type']=='message_completed'],
                          [('draft','commentary'),('result','final_answer')])
 
+    def test_codex_thread_start_includes_shared_rules_and_pinned_mcp(self):
+        from unittest.mock import Mock
+        from chat_system_rules import CHAT_SYSTEM_RULES
+        from codex_session import CodexSession
+
+        mcp=Mock(pid=42,application_id='owned-cad',mode_instructions='Режим Codemode')
+        session=CodexSession({'codex_model':'fixture'},mcp,lambda *_:False,Mock())
+        session.list_models=Mock(return_value=[{'model':'fixture','supportedReasoningEfforts':[
+            {'reasoningEffort':'medium'}]}])
+        session.request=Mock(side_effect=[{'model':'fixture','thread':{'id':'thread'}},
+            {'data':[{'name':'tflex','tools':['tflex_run']}] }])
+        session.start()
+        method,params=session.request.call_args_list[0].args
+        self.assertEqual(method,'thread/start')
+        instructions=params['developerInstructions']
+        self.assertEqual(instructions.count(CHAT_SYSTEM_RULES),1)
+        self.assertIn('instance_id=owned-cad',instructions)
+        self.assertIn('Режим Codemode',instructions)
+
     def test_codex_inherited_servers_disabled(self):
         from codex_session import inherited_mcp_overrides
         with tempfile.TemporaryDirectory() as folder:

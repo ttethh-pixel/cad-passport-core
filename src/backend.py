@@ -28,6 +28,7 @@ from passport_recipe import (construction_passport_blockers, DIRECTED_BORE_PASSP
 
 from uuid import uuid4
 
+from chat_system_rules import with_chat_system_rules
 from progress import READY_REPLY_GUIDANCE
 from api_tool_profiles import (AUTO_SEQUENCE_REQUEST, AUTO_SEQUENCE_SYSTEM, AUTO_SEQUENCE_TOOLS, COMPACT_SYSTEM, DRAWING_TASK, PASSPORT_SYSTEM, PASSPORT_UPDATE_FIELDS, PLAN_BUILD, PLAN_SYSTEM, PLAN_TASK, SLOT_EDIT_DEFINITION, SLOT_EDIT_ID,
     SLOT_EDIT_REQUEST, SLOT_EDIT_SYSTEM, SLOT_EDIT_TOOL, DISCOVERY_FOLLOWUP_TOOLS,
@@ -796,6 +797,10 @@ class ApiAgent:
             history = local_request_history(compact_snapshot_history(history))
         if self.compact_context_history:
             history = compact_snapshot_history(history)
+        if history and history[0]['role']=='system':
+            history=[{**history[0],'content':with_chat_system_rules(history[0]['content'])},*history[1:]]
+        else:
+            history=[{'role':'system','content':with_chat_system_rules('')},*history]
         body = {'model':self.settings['model'], 'messages':history, 'tools':tools, 'stream':True}
         if exact_tool and (len(tools)!=1 or response_schema is not None):
             raise ValueError('An exact tool request requires one tool and no response schema')
