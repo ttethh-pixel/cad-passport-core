@@ -1076,7 +1076,7 @@ class ApiAgent:
         names = [view['i'] for view in views]
         drafts = []
         unfinished = []
-        last_limit = None
+        last_group_error = None
         last_item_id = None
         while len(drafts)<len(groups):
             if cancelled.is_set():
@@ -1121,7 +1121,9 @@ class ApiAgent:
                     'Используй данные raster_bore_steps и raster_rounded_ends только для связанных признаков. '
                     'В bracket_channel_section указана видимая высота и отметка дна канала. Его ширина требует отдельной привязки. '
                     'Координаты section и center_px заданы в пикселях листа. '
-                    'У arm_width используй расстояние между касательными основания, номинал 52 относится к фланцу. '
+                    'У arm_width используй расстояние между касательными основания. '
+                    'stem_diameter_witness относится к наружной стенке стойки. '
+                    'Диаметр прохода и наружный диаметр стойки являются разными размерами. '
                     'В gaps указывай вопросы только о признаках текущей группы или о видимых элементах вне всей схемы. '
                     'Для рамки вопроса используй готовый box связанного вида, если нет рамки подписи.'
                 )
@@ -1156,10 +1158,11 @@ class ApiAgent:
                     self.emit(event('message_superseded',item_id=item_id))
                     try:
                         part = schema_arguments(message,function_name)
-                        if context.get('inventory_guide'):
+                        if context.get('inventory_guide') or context.get('bounded_raster_grouping'):
                             part = normalize_inventory_group(group,part,views,candidate_ids=body['candidate_ids'],
                                 terminal_flange=context.get('section_axial_stations',{}).get('terminal_flange'),
                                 group_prefix=f'g{index}_')
+                        if context.get('inventory_guide'):
                             anchored = anchor_axial_inventory_numbers(group,part,witnesses,views)
                             if anchored:
                                 self.emit(event('passport_axial_diameter_anchored',**tracking,item_id=item_id,
@@ -1169,11 +1172,15 @@ class ApiAgent:
                             if repaired:
                                 self.emit(event('passport_group_question_boxes_rebound',**tracking,count=repaired))
                             if guide.get('kind')=='two_ear_bracket':
-                                from drawing_bracket_projection import retain_measured_arm_width, retain_read_arm_height
+                                from drawing_bracket_projection import (
+                                    retain_measured_arm_width, retain_read_arm_height, retain_read_stem_diameter,
+                                )
                                 if retain_measured_arm_width(part,context):
                                     self.emit(event('passport_bracket_arm_width_rebound',**tracking))
                                 if retain_read_arm_height(part,context):
                                     self.emit(event('passport_bracket_arm_height_rebound',**tracking))
+                                if retain_read_stem_diameter(part,context):
+                                    self.emit(event('passport_bracket_stem_diameter_rebound',**tracking))
                         compile_grouped_passport_draft([group],[part],views,candidate_ids=body['candidate_ids'],
                                                        source=record.get('source'))
                     except ValueError as error:
@@ -1204,35 +1211,27 @@ class ApiAgent:
                     else:
                         break
             except (ValueError,RuntimeError,OSError) as error:
-                if isinstance(error,ProviderAnswerLimit) and not cancelled.is_set():
+                answer_limit=isinstance(error,ProviderAnswerLimit)
+                invalid_group=isinstance(error,ValueError) and not isinstance(error,ProviderContextLimit)
+                bounded=context.get('bounded_raster_grouping') and not context.get('preliminary_draft')
+                if not cancelled.is_set() and (answer_limit or (bounded and invalid_group)):
+                    reason='answer_limit' if answer_limit else 'invalid_response'
                     if len(group)>1:
-                        # A truncated tool call contributes no IDs or rows to the combined draft.
+                        # An invalid or truncated call contributes no rows to the combined draft.
                         groups[index-1:index]=[[feature] for feature in group]
-                        self.emit(event('passport_draft_group',**tracking,status='split_after_answer_limit',
-                                        next_total=len(groups),duration_s=time.perf_counter()-started))
+                        self.emit(event('passport_draft_group',**tracking,status='split_after_'+reason,
+                                        error=str(error),next_total=len(groups),duration_s=time.perf_counter()-started))
                         continue
-                    if context.get('bounded_raster_grouping') and not context.get('preliminary_draft'):
+                    if bounded:
                         unfinished.append(group[0].get('label',group[0]['id']))
-                        last_limit=error
+                        last_group_error=error
                         del groups[index-1]
-                        self.emit(event('passport_draft_group',**tracking,status='deferred_after_answer_limit',
-                                        duration_s=time.perf_counter()-started))
+                        self.emit(event('passport_draft_group',**tracking,status='deferred_after_'+reason,
+                                        error=str(error),duration_s=time.perf_counter()-started))
                         continue
                 self.emit(event('passport_draft_group',**tracking,item_id=item_id,
                                 status='cancelled' if cancelled.is_set() else 'failed',
                                 error=str(error),duration_s=time.perf_counter()-started))
-                if (context.get('bounded_raster_grouping') and drafts and not context.get('preliminary_draft')
-                        and not cancelled.is_set() and isinstance(error,ValueError)):
-                    partial=compile_grouped_passport_draft(groups[:len(drafts)],drafts,views,
-                        candidate_ids=body['candidate_ids'],source=record.get('source'),
-                        raster_scale=context.get('raster_circle_scale'),reject_pixel_extents=True)
-                    missing=[*unfinished,*(row.get('label',row['id']) for remaining in groups[len(drafts):] for row in remaining)]
-                    partial['passport']['gaps'].append({
-                        'question':'Требуют разбора оставшиеся признаки: '+', '.join(missing)+'.',
-                        'box':views[0]['b'],
-                    })
-                    self.emit(event('passport_draft_group_checkpoint',**tracking,unprocessed=missing))
-                    return last_item_id,partial
                 raise
             drafts.append(part)
             last_item_id=item_id
@@ -1240,8 +1239,8 @@ class ApiAgent:
                             status='parsed',duration_s=time.perf_counter()-started))
         if cancelled.is_set():
             return None,None
-        if not drafts and last_limit:
-            raise last_limit
+        if not drafts and last_group_error is not None:
+            raise last_group_error
         combined=compile_grouped_passport_draft(groups,drafts,views,candidate_ids=body['candidate_ids'],
                 source=record.get('source'),raster_scale=context.get('raster_circle_scale'),
                 reject_pixel_extents=bool(context.get('bounded_raster_grouping')))

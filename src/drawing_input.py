@@ -334,7 +334,29 @@ def drawing_flange_extent_evidence(mcp,drawing_id,revision,source,scale,rounded,
     channel=_read_bracket_channel_section(mcp,drawing_id,revision,source,scale,result,end,step)
     if channel:
         result['bracket_channel_section']=channel
+        stem=_read_bracket_stem_diameter(mcp,drawing_id,revision,source,scale,result,step)
+        if stem:
+            result['stem_diameter_witness']=stem
     return result
+
+
+def _read_bracket_stem_diameter(mcp,drawing_id,revision,source,scale,extent,step):
+    from drawing_bracket_projection import bracket_stem_mark, bracket_stem_window
+    from drawing_section_bores import bore_dimension_nominal, horizontal_dimension_arrows
+
+    box=bracket_stem_window(extent,step)
+    if not box:
+        return None
+    regions=read_drawing_stroke_boxes(mcp,drawing_id,revision,[box],line_limit=32,stroke_metadata=True)
+    mark=bracket_stem_mark(extent,step,regions[0]) if regions else None
+    if not mark:
+        return None
+    masks=read_drawing_stroke_boxes(mcp,drawing_id,revision,mark['arrows'],stroke_metadata=True)
+    if not horizontal_dimension_arrows(mark['bar_px'],mark['arrows'],masks,on_wall=True):
+        return None
+    readings=_bore_dimension_readings(mcp,drawing_id,revision,source,mark['label_box'])
+    left,_,right=mark['bar_px']
+    return bore_dimension_nominal(mark,readings,(right-left)/scale['px_per_mm'])
 
 
 def _read_bracket_channel_section(mcp,drawing_id,revision,source,scale,extent,rounded,step):

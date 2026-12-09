@@ -197,25 +197,37 @@ def throat_dimension_marks(window, region, source):
             'arrows':arrows,'extensions':extensions}
 
 
-def throat_dimension_arrows(mark, regions):
-    """Check two tapering arrowheads and two separate extension lines."""
+def horizontal_dimension_arrows(bar, boxes, regions, *, on_wall=False):
     masks={tuple(row['box']):row.get('glyph_rows',[]) for row in regions if not row.get('truncated')}
-    left,y,right=mark['bar_px']
-    for wall,direction,arrow,extension in zip((left,right),(1,-1),mark['arrows'],mark['extensions']):
+    left,y,right=bar
+    if len(boxes)!=2:
+        return False
+    for wall,direction,arrow in zip((left,right),(1,-1),boxes):
         arrow_mask=masks.get(tuple(arrow),[])
-        extension_mask=masks.get(tuple(extension),[])
-        if len(arrow_mask)!=arrow[3] or len(extension_mask)!=extension[3]:
+        if len(arrow_mask)!=arrow[3]:
             return False
         widths=[]
         for dx in range(18):
             bit=1<<(wall+direction*dx-arrow[0])
             widths.append(sum(bool(row&bit) for row in arrow_mask[y-arrow[1]-4:y-arrow[1]+5]))
-        if (min(widths[1:13])==0 or max(widths[3:8])>4
-                or sum(n>=5 for n in widths[8:])<3):
-            return False
-        if sum(bool(row&0b1110000) for row in extension_mask)<.80*len(extension_mask):
+        narrow,shoulder=widths[3:8],widths[8:]
+        tapered=(min(narrow)<=4 and max(narrow)<=6 and max(shoulder)>=min(narrow)+2
+                 if on_wall else max(narrow)<=4)
+        if min(widths[1:13])==0 or not tapered or sum(n>=5 for n in shoulder)<3:
             return False
     return True
+
+
+def throat_dimension_arrows(mark, regions):
+    """Check two tapering arrowheads and two separate extension lines."""
+    if not horizontal_dimension_arrows(mark['bar_px'],mark['arrows'],regions):
+        return False
+    masks={tuple(row['box']):row.get('glyph_rows',[]) for row in regions if not row.get('truncated')}
+    for extension in mark['extensions']:
+        mask=masks.get(tuple(extension),[])
+        if len(mask)!=extension[3] or sum(bool(row&0b1110000) for row in mask)<.80*len(mask):
+            return False
+    return len(mark['extensions'])==2
 
 
 def _same_step(a,b):

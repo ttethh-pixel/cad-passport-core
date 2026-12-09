@@ -357,6 +357,10 @@ def normalize_inventory_group(group, reply, views=(), *, candidate_ids=(), termi
                 evidence['b'] = row.pop('b')
             if not isinstance(evidence,dict):
                 continue
+            for key in ('n','u','s','l'):
+                value=evidence.get(key)
+                if key in evidence and (value is None or isinstance(value,str) and not value.strip()):
+                    del evidence[key]
             if evidence.get('u')=='mm' and evidence.get('q') in (
                     'diameter','radius','width','depth','height','thickness'):
                 evidence['q'] = 'length'

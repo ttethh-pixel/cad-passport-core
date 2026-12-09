@@ -3456,6 +3456,33 @@ class CompactToolsTests(unittest.TestCase):
         self.assertEqual([call.args[1]['name'] for call in mcp.call.call_args_list],
                          ['tflex_get_drawing_passport','tflex_describe_passport_structure'])
 
+    def test_invalid_group_does_not_discard_later_validated_features(self):
+        settings={'url':'http://127.0.0.1:8080/v1','model':'qwen3.8-flash-next-iq2_xs'}
+        agent=ApiAgent(settings,Mock(),Mock(),mcp=Mock(tools=self.tools,mode_instructions='',application_id='fixture'))
+        record={'drawing_id':'drawing','revision':1,'body':{'candidate_ids':[]}}
+        guide={'hints':[],'features':[
+            {'id':key,'required':['height'],'enum_values':{}} for key in ('stem','flange','bore')
+        ]}
+        context={'candidate_structure':guide,'view_layout_hypotheses':[{'role':'front','box':[0,0,60,40]}],
+                 'bounded_raster_grouping':True}
+        calls=[]
+
+        def send(messages,schema,_hint,_cancelled):
+            data=json.loads(messages[1]['content'].split('\n',1)[1])
+            ids=[row['id'] for row in data['feature_group']]
+            calls.append(ids)
+            rows=[{'i':key,'l':key,'v':['view_1'],'r':['height'],
+                   'p':[{'k':'height','s':'estimated','v':20,'e':{'u':None,'n':'','s':'raster'}}]}
+                  for key in ids if key!='stem']
+            return ids[-1],{'content':json.dumps({'features':rows,'steps':[],'gaps':[],'source_requirements':[]})},None
+
+        with patch.object(agent,'request_schema_completion',side_effect=send):
+            _,draft=agent.grouped_passport_draft(record,context,'Прочитай лист.',threading.Event())
+        self.assertEqual(calls,[['stem','flange'],['stem','flange'],['stem'],['stem'],['flange'],['bore']])
+        self.assertEqual([row['id'] for row in draft['features']],['flange','bore'])
+        self.assertIn('stem',draft['passport']['gaps'][-1]['question'])
+        self.assertNotIn('unit',draft['features'][0]['parameters']['height'])
+
     def test_local_compact_format_error_retries_once_before_saving(self):
         drawing_id='6e9ab760-66e3-47eb-9729-1e35c06d0c21'
         record={'drawing_id':drawing_id,'revision':1,'source':{'sha256':'a'*64,'width':100,'height':100},

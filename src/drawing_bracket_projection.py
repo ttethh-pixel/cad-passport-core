@@ -134,3 +134,84 @@ def retain_read_arm_height(part, context):
                 req.update(v=value,b=box,d='Высота основания по обозначенной размерной линии.')
             return True
     return False
+
+
+def bracket_stem_window(extent, step):
+    flange=extent['flange_width']
+    left,_,right=flange['bar_px']
+    top=flange['section_shoulder_y_px']
+    bottom=extent['section_heights']['base_height']['bar_px'][1]
+    if bottom-top<45 or right-left<45:
+        return None
+    return [left-5,top-8,right-left+11,bottom-top+12] if left>=5 and top>=8 else None
+
+
+def bracket_stem_mark(extent, step, region):
+    if region.get('truncated'):
+        return None
+    flange=extent['flange_width']
+    flange_left,_,flange_right=flange['bar_px']
+    seat_left,seat_right,_,_=step['evidence_px']['seat']
+    shoulder=flange['section_shoulder_y_px']
+    base_top=extent['section_heights']['base_height']['bar_px'][1]
+    marks=[]
+    for a,b in combinations(sorted(region.get('vertical',())),2):
+        left,start,_,stop=a
+        right,other_start,_,other_stop=b
+        if (not flange_left+6<=left<=seat_left-5 or not seat_right+5<=right<=flange_right-6
+                or abs(left+right-2*step['axis_in_section_px'])>5
+                or max(abs(start-shoulder),abs(other_start-shoulder))>5
+                or min(stop,other_stop)<base_top-4):
+            continue
+        center=round((left+right)/2)
+        for x,y,edge,_ in region.get('horizontal',()):
+            if (not shoulder+26<=y<=base_top-6 or edge-x<14 or y<30
+                    or not (abs(x-left)<=3 and left+14<=edge<=center-4
+                            or abs(edge-right)<=3 and center+4<=x<=right-14)):
+                continue
+            if not any(abs(u-left)<=3 and abs(v-y)<=2 and abs(w-right)<=3 for u,v,w in marks):
+                marks.append((left,y,right))
+    if len(marks)!=1:
+        return None
+    left,y,right=marks[0]
+    center=round((left+right)/2)
+    return {'bar_px':[left,y,right],'label_box':[center-28,y-30,54,28],
+            'arrows':[[left-4,y-8,24,16],[right-19,y-8,24,16]]}
+
+
+def retain_read_stem_diameter(part, context):
+    outline=context.get('raster_outline_extent') or {}
+    stem=outline.get('stem_diameter_witness')
+    if not isinstance(part,dict) or not stem:
+        return False
+    features,requirements=part.get('features'),part.get('source_requirements')
+    if not isinstance(features,list) or not isinstance(requirements,list):
+        return False
+    value,box=stem['nominal_mm_candidate'],stem['source_box']
+    throat=context.get('raster_bore_steps') or []
+    if len(throat)!=1:
+        return False
+    inner=throat[0].get('throat_diameter_witness') or {}
+    for feature in features:
+        if not isinstance(feature,dict) or feature.get('i')!='stem' or not isinstance(feature.get('p'),list):
+            continue
+        for row in feature['p']:
+            if not isinstance(row,dict) or row.get('k')!='diameter':
+                continue
+            evidence=row.get('e') or {}
+            if (row.get('v') is not None and
+                    (not isinstance(evidence,dict) or row.get('v')!=inner.get('nominal_mm_candidate')
+                     or not (str(evidence.get('s','')).endswith('throat_diameter_witness')
+                             or evidence.get('b')==inner.get('source_box')))):
+                continue
+            linked=[req for req in requirements if isinstance(req,dict)
+                    and req.get('f')=='stem' and req.get('k')=='diameter']
+            if any(req.get('v') not in (None,value) and
+                   (req.get('v')!=inner.get('nominal_mm_candidate') or req.get('b')!=inner.get('source_box')) for req in linked):
+                continue
+            row.update(v=value,s='confirmed',e={'s':'raster_outline_extent.stem_diameter_witness',
+                       'u':'mm','q':'length','b':box,'n':'Наружный диаметр по двум стенкам и обеим стрелкам размерной линии.'})
+            for req in linked:
+                req.update(v=value,b=box,d='Наружный диаметр стойки по обозначенной размерной линии.')
+            return True
+    return False

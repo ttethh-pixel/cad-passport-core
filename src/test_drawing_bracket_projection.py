@@ -1,6 +1,9 @@
 import unittest
 
-from drawing_bracket_projection import bracket_channel_section, bracket_channel_window, retain_measured_arm_width, retain_read_arm_height
+from drawing_bracket_projection import (
+    bracket_channel_section, bracket_channel_window, bracket_stem_mark,
+    retain_measured_arm_width, retain_read_arm_height, retain_read_stem_diameter,
+)
 
 
 class BracketProjectionTest(unittest.TestCase):
@@ -59,3 +62,24 @@ class BracketProjectionTest(unittest.TestCase):
         req['v']=31
         self.assertFalse(retain_read_arm_height(draft,context))
         self.assertNotIn('v',arm)
+
+
+    def test_stem_diameter_uses_the_outer_walls_not_the_throat(self):
+        extent={**self.extent,'flange_width':{'bar_px':[355,80,519],'section_shoulder_y_px':165},
+                'stem_diameter_witness':{'nominal_mm_candidate':42,'source_box':[415,221,34,24]}}
+        step={**self.step,'evidence_px':{'seat':[386,487,107,181]},
+              'throat_diameter_witness':{'nominal_mm_candidate':22,'source_box':[412,364,33,28]}}
+        region={'horizontal':[[470,251,504,251],[403,242,472,242]],
+                'vertical':[[503,163,503,267],[371,163,371,266],[403,179,403,267],[472,179,472,267]]}
+        mark=bracket_stem_mark(extent,step,region)
+        self.assertEqual(mark['bar_px'],[371,251,503])
+        self.assertIsNone(bracket_stem_mark(extent,step,{**region,'vertical':region['vertical'][1:]}))
+        context={'raster_outline_extent':extent,'raster_bore_steps':[step]}
+        parameter={'k':'diameter','s':'derived','v':22,'e':{'s':'raster_bore_steps.throat_diameter_witness'}}
+        requirement={'i':'stem_d','f':'stem','k':'diameter','v':22,'b':[412,364,33,28]}
+        draft={'features':[{'i':'stem','p':[parameter]}],'source_requirements':[requirement]}
+        self.assertTrue(retain_read_stem_diameter(draft,context))
+        self.assertEqual((parameter['v'],requirement['v']),(42,42))
+        parameter.update(v=22,e={'s':'independent','b':[150,150,20,20]})
+        requirement.update(v=22,b=[150,150,20,20])
+        self.assertFalse(retain_read_stem_diameter(draft,context))
