@@ -3365,8 +3365,12 @@ class App(tk.Tk):
             prompt+=f' Входные фаски {completed} уже подтверждены по коническим поверхностям.'
         if metrics.get('passport_axial_edge_checks'):
             checks=[{'feature_id':key,'checks':[value]} for key,value in metrics['passport_axial_edge_checks'].items()]
-            prompt+=(' Наружные фаски и скругления уже обмерены. Сохраняй эти признаки и включи в итоговый '
-                     'вызов tflex_verify_model_features проверки граней: '+json.dumps(checks,ensure_ascii=False)+'.')
+            if checks:
+                prompt+=(' Наружные фаски и скругления уже обмерены. Сохраняй эти признаки и включи в итоговый '
+                         'вызов tflex_verify_model_features проверки граней: '+json.dumps(checks,ensure_ascii=False)+'.')
+        if metrics.get('passport_mounting_entry_chamfers'):
+            done=', '.join(metrics['passport_mounting_entry_chamfers'])
+            prompt+=f' Конические фаски крепёжных отверстий {done} уже подтверждены. Их проверка берётся из паспорта.'
         if metrics.get('passport_lobed_completed'):
             completed=', '.join(metrics['passport_lobed_completed'])
             prompt+=f' Уже подтверждены признаки {completed}. Продолжай с оставшихся признаков в той же детали.'

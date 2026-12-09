@@ -13,6 +13,8 @@ class AxialFinish:
     radius: float
     size: float
     sense: int
+    center: tuple[float, float] = (0,0)
+    internal: bool = False
 
     @property
     def fillet(self):
@@ -34,7 +36,8 @@ def _parameter(parameters, key, unit, allow_assumptions):
 def read_axial_finishes(body, stations):
     allow=body.get('allow_assumptions') is True
     finishes=[]
-    for feature in body.get('features',[]):
+    features={feature['id']:feature for feature in body.get('features',[])}
+    for feature in features.values():
         p=feature['parameters']
         shape=p.get('shape',{})
         if (shape.get('status')!='confirmed'
@@ -57,6 +60,28 @@ def read_axial_finishes(body, stations):
                     or min(abs(second[0]-z),(outer-inner)/2)<=width+.01):
                 continue
             finishes.append(AxialFinish(feature['id'],'chamfer_edges',z,outer/2,width,1 if side=='min' else -1))
+        elif kind=='mounting_entry_chamfer':
+            position=p.get('side',{})
+            hole=p.get('hole_id',{})
+            hole_p=features.get(hole.get('value'),{}).get('parameters',{})
+            if (not all(field.get('status')=='confirmed' and (field.get('source_box') or field.get('candidate_ids'))
+                        for field in (position,hole))
+                    or not set(p)<=set(feature.get('required',[]))
+                    or set(p)!={'shape','hole_id','side','width','angle','diameter'}
+                    or set(hole_p)!={'shape','axis','x','y','lower_z','upper_z','diameter'}
+                    or hole_p['shape'].get('value')!='mounting_bore' or hole_p['axis'].get('value')!='Z'):
+                continue
+            side=position.get('value')
+            width,diameter=(_parameter(p,key,'mm',allow) for key in ('width','diameter'))
+            angle=_parameter(p,'angle','deg',allow)
+            x,y,lo,hi,bore_diameter=(_parameter(hole_p,key,'mm',allow)
+                                    for key in ('x','y','lower_z','upper_z','diameter'))
+            if (side not in ('low','high') or angle!=45 or None in (width,diameter,x,y,lo,hi,bore_diameter)
+                    or width<.05 or not _near(bore_diameter,diameter) or hi-lo<=width+.01):
+                continue
+            low=side=='low'
+            finishes.append(AxialFinish(feature['id'],'chamfer_edges',lo if low else hi,diameter/2,width,
+                                       1 if low else -1,(x,y),True))
         elif kind=='axial_shoulder_fillet':
             z=_parameter(p,'z','mm',allow)
             diameter=_parameter(p,'diameter','mm',allow)
@@ -78,7 +103,10 @@ def read_axial_finishes(body, stations):
             if len(shoulders)==1:
                 finishes.extend(shoulders)
     return [finish for finish in finishes if sum(
-        _near(other.z,finish.z) and _near(other.radius,finish.radius) for other in finishes)==1]
+        _near(other.z,finish.z) and _near(other.radius,finish.radius) and _vector(other.center,finish.center)
+        for other in finishes)==1 and (not finish.internal or all(
+            abs(other.z-finish.z)>other.size+finish.size+.01 for other in finishes
+            if other.internal and _vector(other.center,finish.center) and not _near(other.z,finish.z)))]
 
 
 def _ring_target(entity, target, kind):
@@ -88,34 +116,46 @@ def _ring_target(entity, target, kind):
             and ref.get('body_index',0)==target.get('body_index',0))
 
 
-def _is_circle(edge,target,r,z):
+def _ring_bounds(center,r,lo,hi):
+    x,y=center
+    return {'min_mm':[x-r,y-r,lo],'max_mm':[x+r,y+r,hi]}
+
+
+def _is_circle(edge,target,r,z,center=(0,0)):
     pts=edge.get('curve_samples_mm') or []
+    x,y=center
+    lo,hi=_ring_bounds(center,r,z,z).values()
     return (_ring_target(edge,target,'edge') and edge.get('curve_type')=='CircleCurve'
-            and _vector(edge.get('circle_center_mm') or [],[0,0,z]) and _near(edge.get('circle_radius_mm'),r)
-            and _box(edge,[-r,-r,z],[r,r,z]) and len(pts)==65 and _vector(pts[0],pts[-1])
-            and all(len(point)==3 and _near(point[2],z) and _near(hypot(*point[:2]),r) for point in pts))
+            and _vector(edge.get('circle_center_mm') or [],[x,y,z]) and _near(edge.get('circle_radius_mm'),r)
+            and _box(edge,lo,hi) and len(pts)==65 and _vector(pts[0],pts[-1])
+            and all(len(point)==3 and _near(point[2],z) and _near(hypot(point[0]-x,point[1]-y),r)
+                    for point in pts))
 
 
 def _rings(finish):
     z,r,s,t=finish.z,finish.radius,finish.size,finish.sense
-    return sorted([[z,r+s if finish.fillet else r-s],[z+t*s,r]])
+    return sorted([[z,r+s if finish.fillet or finish.internal else r-s],[z+t*s,r]])
 
 
 def _finished_face(finish,faces,target):
     rings=_rings(finish)
     low,high=rings[0][0],rings[1][0]
     radius=max(row[1] for row in rings)
+    bounds=_ring_bounds(finish.center,radius,low,high)
     candidates=[]
     for face in faces:
-        if not _ring_target(face,target,'face') or not _box(face,[-radius,-radius,low],[radius,radius,high]):
+        if not _ring_target(face,target,'face') or not _box(face,bounds['min_mm'],bounds['max_mm']):
             continue
         if finish.fillet:
             accepted=face.get('surface_type')=='TorusSurface'
         else:
             actual=face.get('cone_end_rings_mm') or []
             accepted=(face.get('surface_type')=='ConeSurface'
-                and _vector(face.get('cone_axial_center_mm') or [],[0,0]) and len(actual)==2
+                and _vector(face.get('cone_axial_center_mm') or [],finish.center) and len(actual)==2
                 and all(_vector(row,witness) for row,witness in zip(actual,rings)))
+        if accepted and finish.internal:
+            accepted=(_near(face.get('countersink_angle_deg'),90)
+                and face.get('countersink_axis_void_below') is True and face.get('countersink_axis_void_above') is True)
         if accepted:
             candidates.append(face)
     return candidates[0] if len(candidates)==1 else None
@@ -126,10 +166,13 @@ def _material(finish):
         samples=[(.15,.25,'outside','inside'),(.55,.25,'outside','outside'),
                  (.055,.5,'outside','inside'),(.25,.5,'outside','outside'),
                  (-.15,.5,'inside','inside'),(.42,.42,'outside','outside')]
+    elif finish.internal:
+        samples=[(.4,.25,'inside','outside'),(.4,.75,'inside','inside'),
+                 (.85,.25,'inside','inside'),(-.2,.25,'outside','outside')]
     else:
         samples=[(-.4,.25,'inside','outside'),(-.4,.75,'inside','inside'),
                  (-.85,.25,'inside','inside'),(.2,.25,'outside','outside')]
-    return [([x*radius,y*radius,z],before,after)
+    return [([finish.center[0]+x*radius,finish.center[1]+y*radius,z],before,after)
             for off,dz,before,after in samples
             for radius,z in [(finish.radius+finish.size*off,finish.z+finish.sense*finish.size*dz)]
             for x,y in ((1,0),(0,1),(-1,0),(0,-1))]
@@ -167,18 +210,18 @@ def apply_axial_finishes(finishes, document, invoke, check_revision):
                 if finish.fillet:
                     for z,r in _rings(finish):
                         edges=invoke('tflex_list_edges',{'target_ref':target,'include_curve_evidence':True,
-                            'bounds':{'min_mm':[-r,-r,z],'max_mm':[r,r,z]}})['edges']
-                        if sum(_is_circle(edge,target,r,z) for edge in edges)!=1:
+                            'bounds':_ring_bounds(finish.center,r,z,z)})['edges']
+                        if sum(_is_circle(edge,target,r,z,finish.center) for edge in edges)!=1:
                             raise RuntimeError('T-FLEX не подтвердил окружности касания осевого скругления.')
-                confirmed[finish.feature_id]={'kind':'face','expected':{'surface_type':face['surface_type'],
-                    'min_mm':face['min_mm'],'max_mm':face['max_mm']}}
+                confirmed[finish.feature_id]=(None if finish.internal else {'kind':'face','expected':{
+                    'surface_type':face['surface_type'],'min_mm':face['min_mm'],'max_mm':face['max_mm']}})
                 break
             if attempt or values!=before or face:
                 raise RuntimeError(f'Текущее состояние осевой кромки {finish.feature_id} не подтверждено.')
             z,r=finish.z,finish.radius
             edges=invoke('tflex_list_edges',{'target_ref':target,'include_curve_evidence':True,
-                'bounds':{'min_mm':[-r,-r,z],'max_mm':[r,r,z]}})['edges']
-            selected=[edge['ref'] for edge in edges if _is_circle(edge,target,r,z)]
+                'bounds':_ring_bounds(finish.center,r,z,z)})['edges']
+            selected=[edge['ref'] for edge in edges if _is_circle(edge,target,r,z,finish.center)]
             if len(selected)!=1 or document()!=current:
                 raise RuntimeError('MCP не подтвердил единственное замкнутое окружное ребро.')
             check_revision()

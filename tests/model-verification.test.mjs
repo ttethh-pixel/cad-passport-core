@@ -429,3 +429,44 @@ test('derives the directed bore axis and adjacent material checks from the saved
   assert.equal((await verify([{...wall,min_mm:[20,20,20],max_mm:[30,30,30]}])).all_checks_passed,false);
   assert.equal((await verify([wall],false)).all_checks_passed,false);
 });
+
+test('verified mounting entry shortens its own cylindrical span only with a native through cone',async()=>{
+  const field=(value,unit)=>({value,status:'confirmed',source_box:[0,0,2,2],...(unit&&{unit})});
+  const mounting={id:'left',parameters:{
+    shape:field('mounting_bore'),axis:field('Z'),x:field(-10,'mm'),y:field(0,'mm'),
+    diameter:field(6,'mm'),lower_z:field(0,'mm'),upper_z:field(10,'mm'),
+  }};
+  mounting.required=Object.keys(mounting.parameters);
+  const chamfer={id:'entry',parameters:{
+    shape:field('mounting_entry_chamfer'),hole_id:field('left'),side:field('low'),
+    diameter:field(6,'mm'),width:field(1,'mm'),angle:field(45,'deg'),
+  }};
+  chamfer.required=Object.keys(chamfer.parameters);
+  const record={revision:2,body:{features:[mounting,chamfer],passport:{source_requirements:[
+    {feature_id:'left',id:'hole'}, {feature_id:'entry',id:'cone'},
+  ]}},audit:{complete_for_listed_features:true,issues:[]}};
+  const cone={ref:{...ref,kind:'face',face_index:1},surface_type:'ConeSurface',
+    countersink_axis_origin_mm:[-10,0,1],countersink_axial_span_mm:[0,1],
+    countersink_signed_diameters_mm:[8,6],countersink_angle_deg:90,
+    countersink_axis_void_below:true,countersink_axis_void_above:true};
+  const full=bore(-10,6,[0,10],true,0);
+  const shortened=bore(-10,6,[1,10],true,0);
+  const params={document_id:'plate',expected_revision:4,drawing_id:'sheet',passport_revision:2,features:[]};
+  const run=(...faces)=>verifyModelFeatures(params,
+    {...fixture,readPassport:async()=>record,listFaces:async()=>({status:'succeeded',faces})});
+  const prototype=await run(full);
+  assert.deepEqual(prototype.features.map(row=>row.status),['checks_passed','mismatch']);
+  assert.equal(prototype.all_checks_passed,false);
+  const finished=await run(shortened,cone);
+  assert.equal(finished.all_checks_passed,true);
+  assert.deepEqual(finished.features.map(row=>row.checks[0].ref.face_index),[0,1]);
+  for(const faces of [[shortened], [full,cone], [cone], [shortened,cone,{...cone,ref:{...cone.ref,face_index:2}}],
+      [shortened,{...cone,surface_type:'CylinderSurface'}],
+      [shortened,{...cone,countersink_signed_diameters_mm:[6,8]}],
+      [shortened,{...cone,countersink_axis_void_above:false}],
+      [shortened,{...cone,ref:{...cone.ref,revision:3}}]]){
+    const bad=await run(...faces);
+    assert.equal(bad.all_checks_passed,false);
+    assert.equal(bad.features[1].status,'mismatch');
+  }
+});

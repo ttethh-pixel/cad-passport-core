@@ -61,6 +61,11 @@ axis="Z", side="min" или "max" по базе осевых станций, bor
 Для наружного торцевого скоса 45° задай отдельный признак shape="axial_outer_end_chamfer",
 side="min" или "max", diameter (наружный диаметр до скоса), width в мм и angle в градусах.
 Наружный и внутренний скосы на одном торце относятся к разным окружностям.
+Фаску 45° на отдельном крепёжном отверстии запиши как shape="mounting_entry_chamfer" с hole_id (ID
+существующего mounting_bore), side="low" или "high", diameter (диаметр цилиндрического отверстия
+до фаски), width в мм и angle в градусах. Для общей надписи на группе дай по одному признаку на
+каждый центр. seat_diameter, seat_depth и seat_side задают цилиндрическую цековку, только при её
+явном указании. Не используй их для конической фаски.
 Для вогнутого скругления цилиндрического уступа задай shape="axial_shoulder_fillet",
 z по базе осевых станций, diameter меньшего цилиндра и radius в мм. Привяжи форму, торец и номинал
 к исходному разрезу. Для позиции, полученной из цепочки, запиши расчёт в note со статусом derived.
@@ -380,9 +385,11 @@ def build_passport_stepwise(mcp, route, drawing_id, revision, cancelled, publish
         for chamfer in route.get('chamfers',[]):
             _add_passport_entry_chamfer(mcp,chamfer,document,invoke,passport,metrics)
         if route.get('outer_finishes'):
-            metrics['passport_axial_edge_checks']=apply_axial_finishes(route['outer_finishes'],document,invoke,
+            finishes=apply_axial_finishes(route['outer_finishes'],document,invoke,
                 lambda:mcp.check_current_passport_revisions({drawing_id:revision},
                     action='Обработка осевых кромок остановлена'))
+            metrics['passport_axial_edge_checks']={key:check for key,check in finishes.items() if check}
+            metrics['passport_mounting_entry_chamfers']=[key for key,check in finishes.items() if not check]
         publish('passport_axial_base',text='Подтверждённые признаки добавлены к существующей осевой основе.')
         return
     if route['kind']=='axial_section':

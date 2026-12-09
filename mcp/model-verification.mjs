@@ -13,6 +13,7 @@ import {cylindricalTopBossShape,openBossSlotShape,qualifiedLobedTop} from './lob
 import {lobedTopBossMaterial,lobedTopFaceChecks,lobedTopSlotMaterial} from './lobed-top-checks.mjs';
 import {undersideReliefShape,undersideReliefPassport,undersideReliefFits,undersideReliefMaterial} from './underside-relief.mjs';
 import {mountingBoreShape,mountingBorePassport,mountingBoreChecks} from './mounting-bore-passport.mjs';
+import {exactKeys,measuredParameter,mm,observed} from './passport-geometry.mjs';
 
 const number={type:'number'};
 const text={type:'string',minLength:1};
@@ -60,6 +61,35 @@ const checkTypes={
     lower_transition_mm:tuple(number,2),void_below:{type:'boolean'},void_above:{type:'boolean'},
   },['center_xy_mm','diameter_mm','z_span_mm','void_below','void_above']),
 };
+const mountingEntryShape='mounting_entry_chamfer';
+const fields=['shape','hole_id','side','diameter','width','angle'];
+
+function mountingEntryChamfers(features,mounting,allowAssumptions){
+  const found=features.flatMap(feature=>{
+    const p=feature.parameters??{};
+    const side=p.side?.value;
+    const hole=mounting?.holes.find(row=>row.feature_id===p.hole_id?.value);
+    if(!hole||hole.seat||!['low','high'].includes(side)||!observed(feature,'side',side)||
+       !observed(feature,'shape',mountingEntryShape)||!observed(feature,'hole_id',hole.feature_id)||
+       !exactKeys(feature,fields)||!fields.every(key=>feature.required?.includes(key)))return [];
+    const width=mm(feature,'width',allowAssumptions);
+    const diameter=mm(feature,'diameter',allowAssumptions);
+    if(!(width>=.05&&hole.hi-hole.lo>width+.01)||!near(diameter,hole.diameter,1e-6)||
+       measuredParameter(feature,'angle','deg',allowAssumptions)!==45)return [];
+    const wide=diameter+2*width;
+    const low=side==='low';
+    const span=low?[hole.lo,hole.lo+width]:[hole.hi-width,hole.hi];
+    return [{feature_id:feature.id,hole,side,width,check:{kind:'countersink_z',expected:{
+      center_xy_mm:[hole.x,hole.y],z_span_mm:span,diameters_mm:low?[wide,diameter]:[diameter,wide],angle_deg:90,
+    }}}];
+  });
+  return found.filter(entry=>{
+    const siblings=found.filter(other=>other.hole===entry.hole);
+    return siblings.filter(other=>other.side===entry.side).length===1&&
+      siblings.reduce((total,other)=>total+other.width,0)<entry.hole.hi-entry.hole.lo-.01;
+  });
+}
+
 const check=object({kind:{type:'string',enum:Object.keys(checkTypes)},expected:{type:'object',additionalProperties:false,properties:{}}},
   ['kind','expected']);
 
@@ -470,6 +500,7 @@ export async function verifyModelFeatures(args,{readContext,measure,listFaces,li
   let relief=null;
   let opposed=[];
   let entryChamfers=[];
+  let mountingEntries=[];
   let expectedSupportVolume,lobedTop;
   if (drawing_id!==undefined||passport_revision!==undefined) {
     if (required_features!==undefined||typeof drawing_id!=='string'||!Number.isInteger(passport_revision)||passport_revision<2)
@@ -573,7 +604,10 @@ export async function verifyModelFeatures(args,{readContext,measure,listFaces,li
     }
     if(relief)requireSingleBody=true;
     const mounting=mountingBorePassport(models,allowAssumptions);
+    mountingEntries=mountingEntryChamfers(models,mounting,allowAssumptions);
     for(const feature of models){
+      if(feature.parameters?.shape?.value===mountingEntryShape&&checksById.has(feature.id))
+        throw Error('MODEL_CHECK_MOUNTING_CHAMFER_REQUIRES_DERIVED_PASSPORT_CHECKS');
       if(feature.parameters?.shape?.value===mountingBoreShape&&checksById.has(feature.id))
         throw Error('MODEL_CHECK_MOUNTING_BORE_REQUIRES_DERIVED_PASSPORT_CHECKS');
     }
@@ -677,8 +711,36 @@ export async function verifyModelFeatures(args,{readContext,measure,listFaces,li
   await context();
   if (drawing_id!==undefined&&(await readPassport(drawing_id)).revision!==passport_revision)
     throw Error('MODEL_CHECK_PASSPORT_REVISION_CHANGED');
+  const mountingEntryChecks=new Map();
+  const entryBoundsByHole=new Map();
+  if(mountingEntries.length){
+    const ref=target[0].ref;
+    const cones=faces.filter(face=>face.surface_type==='ConeSurface'&&face.ref?.kind==='face'&&
+      face.ref.document_id===ref.document_id&&face.ref.revision===ref.revision&&face.ref.id===ref.id&&
+      (face.ref.body_index??0)===(ref.body_index??0));
+    for(const entry of mountingEntries){
+      const proof=compare(entry.check,measured.measurement,cones,threads,ref);
+      mountingEntryChecks.set(entry.feature_id,proof);
+      if(proof.status!=='matched')continue;
+      const bounds=entryBoundsByHole.get(entry.hole.feature_id)??[entry.hole.lo,entry.hole.hi];
+      bounds[entry.side==='low'?0:1]=entry.check.expected.z_span_mm[entry.side==='low'?1:0];
+      entryBoundsByHole.set(entry.hole.feature_id,bounds);
+    }
+    for(const entry of mountingEntries){
+      const result=mountingEntryChecks.get(entry.feature_id);
+      if(result.status!=='matched')continue;
+      const wall=checksById.get(entry.hole.feature_id)?.[0];
+      if(wall?.kind!=='bore_z'||compare({...wall,expected:{...wall.expected,
+        z_span_mm:entryBoundsByHole.get(entry.hole.feature_id)}},measured.measurement,faces,threads,ref).status!=='matched'){
+        mountingEntryChecks.set(entry.feature_id,{kind:'countersink_z',status:'missing',reason:'mounting_wall_unconfirmed'});
+      }
+    }
+  }
   const features_result=requirements.map(row=>{
-    const checks=(checksById.get(row.feature_id)??[]).map(spec=>compare(spec,measured.measurement,faces,threads,target?.[0]?.ref));
+    const bounds=entryBoundsByHole.get(row.feature_id);
+    const checks=(checksById.get(row.feature_id)??[]).map(spec=>compare(bounds&&spec.kind==='bore_z'?
+      {...spec,expected:{...spec.expected,z_span_mm:bounds}}:spec,measured.measurement,faces,threads,target?.[0]?.ref));
+    if(mountingEntryChecks.has(row.feature_id))checks.push(mountingEntryChecks.get(row.feature_id));
     if(lobedTopChecks.has(row.feature_id))checks.push(...lobedTopChecks.get(row.feature_id));
     if(relief?.feature_id===row.feature_id)checks.push(reliefCheck);
     if(directedChecks.has(row.feature_id))checks.push(...directedChecks.get(row.feature_id));
