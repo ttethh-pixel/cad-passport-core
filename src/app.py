@@ -71,6 +71,7 @@ import time
 APPROVAL_MODES = ('Разрешить все','Спрашивать подтверждение')
 API_CUSTOM = 'Вручную'
 DEFAULT_API_PROFILE = 'local_qwen38_flash_next'
+DEFAULT_REVIEW_MODE = {'API':'Авто','Codex':'Быстро'}
 MANUAL_API_DEFAULT = {'url':'https://api.openai.com/v1','model':'','api_key':'','drawing_text_only':False}
 API_PROFILES = {
     DEFAULT_API_PROFILE:('Локальный Qwen 3.8 Flash Next', {
@@ -169,7 +170,7 @@ class App(tk.Tk):
         self.pinned=False;self.drag_origin=None;self.side_by_side=None
         self.mode=tk.StringVar(value=self.settings['mode'])
         self.mcp_mode=tk.StringVar(value=self.settings['mcp_mode'])
-        self.review_drawing=tk.StringVar(value='Быстро')
+        self.review_drawing=tk.StringVar(value=DEFAULT_REVIEW_MODE.get(self.mode.get(),'Быстро'))
         self.approval_mode=tk.StringVar(value=APPROVAL_MODES[bool(self.settings['confirm_mutations'])])
         self.body=ttk.Frame(self,padding=8);self.body.pack(fill='both',expand=True)
         header=Card(self.body,padding=(9,6));header.pack(fill='x',pady=(0,6))
@@ -549,7 +550,10 @@ class App(tk.Tk):
             check_api_connection(self.settings)
 
     def mode_changed(self,event=None):
-        self.settings['mode']=self.mode.get()
+        provider=self.mode.get()
+        if self.settings['mode']!=provider:
+            self.review_drawing.set(DEFAULT_REVIEW_MODE[provider])
+        self.settings['mode']=provider
         if self.target:self.background(self.prepare,'Проверяю подключение к ИИ…')
 
     def mcp_mode_changed(self,event=None):
@@ -1400,6 +1404,8 @@ class App(tk.Tk):
 
     def apply_connection_settings(self,values):
         before=dict(self.settings);self.settings.update(values);self.settings['mode']=self.mode.get()
+        if before['mode']!=self.settings['mode']:
+            self.review_drawing.set(DEFAULT_REVIEW_MODE[self.settings['mode']])
         self.session_journal.secrets=(self.settings.get('api_key',''),)
         def change():
             transport=any(before.get(k)!=self.settings.get(k) for k in ('codex','node','tflex_pid'))

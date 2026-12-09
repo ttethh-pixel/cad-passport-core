@@ -106,7 +106,7 @@ class ApiProfileTests(unittest.TestCase):
         self.assertEqual(bodies[0]['chat_template_kwargs'],{'enable_thinking':False})
         self.assertTrue(all('chat_template_kwargs' not in body for body in bodies[1:]))
 
-    def test_flash_passport_write_keeps_read_tools_and_retries_with_room_for_json(self):
+    def test_flash_passport_write_keeps_read_tools_and_uses_32k_without_identical_retry(self):
         from backend import ProviderAnswerLimit
 
         settings={'url':'http://127.0.0.1:8080/v1','model':'qwen3.8-flash-next-iq2_xs'}
@@ -114,15 +114,15 @@ class ApiProfileTests(unittest.TestCase):
         names=['tflex_save_drawing_passport','tflex_read_drawing_region_ocr']
         tools=[{'type':'function','function':{'name':name}} for name in names]
         history=[{'role':'user','content':'Прочитай разрез и запиши паспорт'}]
-        reply=({'content':'Готово'},None)
-        with patch.object(agent,'read_provider_response',side_effect=[ProviderAnswerLimit('length'),reply]) as wire:
-            agent.request_completion(history,tools,threading.Event())
-        requests=[json.loads(call.args[0].data) for call in wire.call_args_list]
-        self.assertEqual([body['max_tokens'] for body in requests],[4096,6144])
-        for body in requests:
-            self.assertEqual(body['chat_template_kwargs'],{'enable_thinking':False})
-            self.assertEqual(body['tools'],tools)
-            self.assertNotIn('tool_choice',body)
+        with patch.object(agent,'read_provider_response',side_effect=ProviderAnswerLimit('length')) as wire:
+            with self.assertRaises(ProviderAnswerLimit):
+                agent.request_completion(history,tools,threading.Event())
+        wire.assert_called_once()
+        body=json.loads(wire.call_args.args[0].data)
+        self.assertEqual(body['max_tokens'],32768)
+        self.assertEqual(body['chat_template_kwargs'],{'enable_thinking':False})
+        self.assertEqual(body['tools'],tools)
+        self.assertNotIn('tool_choice',body)
 
     def test_exact_sheet_tool_forces_choice_without_thinking_for_flash(self):
         settings={'url':'http://127.0.0.1:8080/v1','model':'qwen3.8-flash-next-iq2_xs'}
@@ -139,16 +139,21 @@ class ApiProfileTests(unittest.TestCase):
         self.assertEqual(body['chat_template_kwargs'],{'enable_thinking':False})
 
     def test_structured_passport_recovery_has_budget_for_fields_instead_of_repeated_reasoning(self):
+        from backend import InitialPassportRequests
+
         settings={'url':'http://127.0.0.1:8080/v1','model':'qwen3.8-flash-next-iq2_xs'}
         agent=ApiAgent(settings,Mock(),Mock(),mcp=Mock(mode_instructions='',application_id='fixture'))
         history=[{'role':'system','content':'Паспорт'}, {'role':'user','content':'Проверь черновик'}]
         schema={'name':'drawing_passport_draft','schema':{'type':'object'}}
         with patch.object(agent,'read_provider_response',return_value=({'content':'Готово'},None)) as wire:
             agent.request_schema_completion(history,schema,'Проверка черновика',threading.Event())
-        body=json.loads(wire.call_args.args[0].data)
-        self.assertEqual(body['max_tokens'],4096)
-        self.assertEqual(body['tool_choice']['function']['name'],'drawing_passport_draft')
-        self.assertEqual(body['chat_template_kwargs'],{'enable_thinking':False})
+            agent.request_schema_completion(history,schema,'Быстрый черновик',InitialPassportRequests(threading.Event()))
+        self.assertEqual(wire.call_count,2)
+        for call in wire.call_args_list:
+            body=json.loads(call.args[0].data)
+            self.assertEqual(body['max_tokens'],32768)
+            self.assertEqual(body['tool_choice']['function']['name'],'drawing_passport_draft')
+            self.assertEqual(body['chat_template_kwargs'],{'enable_thinking':False})
 
     def test_inventory_requests_a_short_exact_tool_without_thinking(self):
         settings={'url':'http://127.0.0.1:8080/v1','model':'qwen3.8-flash-next-iq2_xs'}
@@ -225,7 +230,7 @@ class ApiProfileTests(unittest.TestCase):
                 agent.request_schema_completion(history,schema,'Проверка',threading.Event())
         events=[call.args[0] for call in emit.call_args_list]
         self.assertEqual([row['usage'] for row in events if row['type']=='usage'],[usage])
-        self.assertEqual([row['max_tokens'] for row in events if row['type']=='provider_output_limit'],[4096])
+        self.assertEqual([row['max_tokens'] for row in events if row['type']=='provider_output_limit'],[32768])
         self.assertNotIn('model_choice',[row['type'] for row in events])
 
     def test_view_layout_requests_only_a_bounded_read_only_proposal(self):
@@ -3349,7 +3354,7 @@ class CompactToolsTests(unittest.TestCase):
         self.assertIsNotNone(result)
         body=json.loads(wire.call_args.args[0].data)
         self.assertEqual(body['tool_choice']['function']['name'],function)
-        self.assertEqual(body['max_tokens'],4096)
+        self.assertEqual(body['max_tokens'],32768)
         check,save=(call.args[1] for call in mcp.call.call_args_list[-2:])
         self.assertEqual(check['name'],'tflex_check_drawing_passport_update')
         self.assertEqual(check['arguments'],save['arguments'])

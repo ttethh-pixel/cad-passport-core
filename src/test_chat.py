@@ -30,6 +30,7 @@ class AppVersionTests(unittest.TestCase):
                 ui=app.App()
                 ui.withdraw()
                 try:
+                    self.assertEqual(ui.review_drawing.get(),'Авто')
                     self.assertFalse(any(isinstance(child,RoundButton) and child.cget('text')=='Журналы'
                                          for child in descendants(ui)))
                     ui.open_settings()

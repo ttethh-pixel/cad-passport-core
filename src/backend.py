@@ -908,10 +908,11 @@ class ApiAgent:
             view_layout = names==['identify_drawing_views']
             passport_inventory = names==['inventory_drawing_features']
             passport_write = 'tflex_save_drawing_passport' in names
+            passport_tokens = 32768 if self.local_flash_preset else 4096
             max_tokens = (384 if view_layout else 1536 if passport_inventory
-                          else 2048 if passport_group else 4096 if passport_draft or passport_write
+                          else 2048 if passport_group else passport_tokens if passport_draft or passport_write
                           else 2048 if response_schema else 1280 if focused_edit else 640 if tools else 256)
-            if quick_schema and passport_draft:
+            if quick_schema and passport_draft and not self.local_flash_preset:
                 max_tokens=min(max_tokens,3072)
             body.update(temperature=0,max_tokens=max_tokens)
             if response_schema is None and (quick_schema or focused_edit or exact_tool or passport_draft or view_layout or passport_inventory or
@@ -945,6 +946,7 @@ class ApiAgent:
             self.message_index += 1
             item_id = 'api-'+str(self.message_index)
             self.emit(event('provider_request',item_id=item_id,model=self.settings['model'],
+                           max_tokens=body.get('max_tokens'),
                            offered_tools=[tool['function']['name'] for tool in tools]))
             started = time.perf_counter()
             completed = False
@@ -959,9 +961,11 @@ class ApiAgent:
                 self.emit(event('message_superseded',item_id=item_id))
                 if prototype or not self.small_local_context or passport_draft or passport_inventory or source_numbers or answer_retried or retry+1>=attempts or cancelled.is_set():
                     raise
+                next_max_tokens = min(6144 if body.get('tool_choice') else 3072,body['max_tokens']*2)
+                if next_max_tokens<=body['max_tokens']:
+                    raise
                 answer_retried = True
-                body['max_tokens'] = min(6144 if body.get('tool_choice') or passport_write else 3072,
-                                         body['max_tokens']*2)
+                body['max_tokens'] = next_max_tokens
                 request = urllib.request.Request(completion_endpoint(self.settings),json.dumps(body).encode(),headers)
                 self.emit(event('provider_retry',item_id=item_id,delay_s=0,reason='output_limit'))
             except ProviderContextLimit:
