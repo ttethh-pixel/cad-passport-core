@@ -274,6 +274,23 @@ def drawing_circular_scale(mcp, drawing_id, revision, source, strokes, ocr):
     return circular_scale_evidence(circles,observations,candidates,require_focused_read=True)
 
 
+def drawing_rounded_end_evidence(mcp, drawing_id, revision, source, scale, strokes):
+    from itertools import islice
+    from drawing_rounded_profile import rounded_end_candidates, rounded_end_rays, rounded_end_witness
+
+    if not source.get('sha256'):
+        return []
+    result=[]
+    candidates=rounded_end_candidates(scale,strokes)
+    for candidate in islice(candidates,4):
+        rays=rounded_end_rays(candidate,source)
+        traces=_read_passport_radial_traces(mcp,drawing_id,revision,source,rays) if rays else []
+        witness=rounded_end_witness(candidate,traces,scale['px_per_mm'])
+        if witness and not any(row['center_px']==witness['center_px'] for row in result):
+            result.append(witness)
+    return result
+
+
 def drawing_section_bore_evidence(mcp, drawing_id, revision, source, scale):
     from drawing_section_bores import (
         axial_bore_observations, bore_dimension_nominal, internal_bore_bar,

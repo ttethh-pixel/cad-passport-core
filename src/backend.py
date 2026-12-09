@@ -1326,7 +1326,7 @@ class ApiAgent:
             self.emit(event('passport_section_evidence_resumed',drawing_id=drawing_id,revision=revision))
         if self.settings.get('drawing_text_only') is True:
             from drawing_input import (drawing_circular_scale, drawing_numeric_candidates, drawing_section_bore_evidence,
-                                       drawing_section_dimension_evidence, drawing_stroke_evidence)
+                                       drawing_rounded_end_evidence, drawing_section_dimension_evidence, drawing_stroke_evidence)
             strokes = drawing_stroke_evidence(self.mcp,drawing_id,revision,source,include_circles=local_raster)
             if cancelled.is_set():
                 return None
@@ -1342,6 +1342,10 @@ class ApiAgent:
                                             source_spans=scale['source_spans'],px_per_mm=scale['px_per_mm']))
                         if scale:
                             context['raster_circle_scale'] = scale
+                            rounded=drawing_rounded_end_evidence(self.mcp,drawing_id,revision,source,scale,strokes)
+                            if rounded:
+                                context['raster_rounded_ends']=rounded
+                                self.emit(event('passport_raster_rounded_ends',drawing_id=drawing_id,ends=rounded))
                             sections=drawing_section_bore_evidence(self.mcp,drawing_id,revision,source,scale)
                             if sections:
                                 context['raster_bore_steps'] = sections
@@ -1520,6 +1524,10 @@ class ApiAgent:
                                 'Оценка в мм не задаёт номинал. diameter_witnesses связывает локальную надпись '
                                 'с той же парой стенок через две выносные линии. Не продолжай контур через '
                                 'необмеренный участок. ')
+        if 'raster_rounded_ends' in context:
+            format_guidance += ('raster_rounded_ends показывает закруглённый наружный конец по дуге и двум касательным. '
+                                'Радиус оценён в мм, точку outside_extremum_px используй как край на этом виде. '
+                                'Сохрани скругление в описании исходной геометрии. Окончательный габарит требует второго края. ')
         if 'raster_bore_steps' in context:
             format_guidance += ('raster_bore_steps различает проход и расточку по стенкам разреза. Используй отдельные '
                                 'ключи diameter, counterbore_diameter и counterbore_depth. Указанная сторона относится '
