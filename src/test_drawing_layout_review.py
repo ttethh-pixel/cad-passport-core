@@ -127,8 +127,11 @@ class DrawingLayoutReviewTests(TestCase):
     def test_selected_view_uses_signed_sheet_delta_and_checks_exact_selection(self):
         self.assertEqual([4,-3.5],selected_view_delta('Сдвинь этот вид на [4;−3,5] мм'))
         self.assertEqual([0,-8],selected_view_delta('Перемести выбранный вид вниз на 8 мм'))
+        self.assertEqual([5,0],selected_view_delta('Сдвинь этот вид на 5 мм вправо.'))
+        self.assertEqual([0,-3.5],selected_view_delta('Перемести выделенный вид на 3,5 мм вниз'))
+        self.assertIsNone(selected_view_delta('Сдвинь выделенный вид на 5 мм вправо и поменяй масштаб.'))
         self.assertIsNone(selected_view_delta('Сдвинь этот вид'))
-        for request in ('Сдвинь этот вид вправо на -8 мм','Сдвинь этот вид на [0,0] мм'):
+        for request in ('Сдвинь этот вид вправо на -8 мм','Сдвинь этот вид на -8 мм вниз','Сдвинь этот вид на [0,0] мм'):
             with self.subTest(request=request), self.assertRaises(RuntimeError):
                 selected_view_delta(request)
         selection={'document':DOCUMENT,'total':1,'items':[{'kind':'drawing_view','object_id':'0x15'}]}

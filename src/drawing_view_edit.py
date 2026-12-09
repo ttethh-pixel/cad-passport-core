@@ -178,23 +178,31 @@ def adjust_selected_dimension(offset, selection, document, invoke, *, on_review=
     return summary+' '+describe_layout(review)
 
 
+_SELECTED_VIEW = (r'\s*(?:сдвинь|смести|перемести|передвинь|подвинь|перенеси)\s+'
+                  r'(?:выделенный|выбранный|этот)\s+вид\s+')
+_DIRECTION = r'(вправо|влево|вверх|вниз)'
 _SELECTED_MOVE = re.compile(
-    rf'\s*(?:сдвинь|смести|перемести|передвинь|подвинь|перенеси)\s+'
-    rf'(?:выделенный|выбранный|этот)\s+вид\s+'
-    rf'(?:(вправо|влево|вверх|вниз)\s+на\s+({_NUMBER})|на\s*\[\s*({_NUMBER})\s*[,;]\s*({_NUMBER})\s*\])'
+    _SELECTED_VIEW+
+    rf'(?:{_DIRECTION}\s+на\s+({_NUMBER})|на\s*\[\s*({_NUMBER})\s*[,;]\s*({_NUMBER})\s*\])'
     r'\s*мм(?:\s+листа)?[.!]?\s*', re.I,
 )
-
+_SELECTED_MOVE_DISTANCE_FIRST = re.compile(
+    _SELECTED_VIEW+rf'на\s+({_NUMBER})\s*мм(?:\s+листа)?\s+{_DIRECTION}[.!]?\s*', re.I,
+)
 
 def selected_view_delta(prompt):
     match = _SELECTED_MOVE.fullmatch(prompt)
-    if not match:
-        return None
+    if match:
+        direction, distance, x, y = match.groups()
+    else:
+        distance_first = _SELECTED_MOVE_DISTANCE_FIRST.fullmatch(prompt)
+        if not distance_first:
+            return None
+        distance, direction = distance_first.groups()
 
     def number(value):
         return float(value.replace('−','-').replace(',','.'))
 
-    direction, distance, x, y = match.groups()
     if direction:
         length = number(distance)
         if length <= 0:
