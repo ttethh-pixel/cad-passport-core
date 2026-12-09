@@ -1,7 +1,8 @@
 """Candidate coaxial bore steps supported by a second raster projection."""
 
 from itertools import combinations
-from math import isfinite
+from math import ceil, floor, isfinite
+import re
 
 
 def _parallel_pairs(lines, depth_axis):
@@ -73,6 +74,75 @@ def axial_bore_observations(scale, sections):
                         if not any(_same_step(prior,observation) for prior in result):
                             result.append(observation)
     return result[:6]
+
+
+_DIAMETER_MARK = re.compile(r'([Øø⌀ФΦф#])(\d{1,4}(?:[.,]\d{1,3})?)')
+
+
+def internal_bore_bar(step, region, width, height):
+    """Bind an interior horizontal dimension bar to both walls of a vertical seat."""
+    if step['depth_axis_px'] != 'Y':
+        return None
+    left, right, top, bottom = step['evidence_px']['seat']
+    span = right - left
+    if span < 35 or bottom - top < 28:
+        return None
+    lines = [line for line in region.get('horizontal', ())
+             if top + 14 <= line[1] <= bottom - 9
+             and left - 4 <= line[0] < line[2] <= right + 4]
+    bars = []
+    for y in sorted({line[1] for line in lines}):
+        runs = sorted((max(left, a), min(right, b)) for a, h, b, _ in lines if abs(h - y) <= 1)
+        if not runs or runs[0][0] > left + 4 or max(b for _, b in runs) < right - 4:
+            continue
+        coverage = 0
+        end = left
+        for a, b in runs:
+            if a - end > max(9, span * .22):
+                break
+            coverage += max(0, b - max(a, end))
+            end = max(b, end)
+        if end >= right - 4 and coverage >= .70 * span:
+            bars.append(y)
+    if not bars or bars[-1] - bars[0] > 2:
+        return None
+    y = round(sum(bars) / len(bars))
+    center = (left + right) / 2
+    x0 = max(left + 4, floor(center - min(26, .30 * span)))
+    x1 = min(width, right - 4, ceil(center + min(32, .36 * span)))
+    y0 = max(0, y - min(30, round(span * .36)))
+    y1 = min(height, y - 1)
+    if x1 - x0 < 16 or y1 - y0 < 12:
+        return None
+    return {'bar_px': [left,y,right], 'label_box': [x0,y0,x1-x0,y1-y0]}
+
+
+def internal_bore_nominal(step, mark, candidates):
+    """Keep the literal OCR and require agreement with the independently measured seat."""
+    x, y, width, height = mark['label_box']
+    readings = {}
+    for row in candidates:
+        literal, box = row.get('text'), row.get('box')
+        if (row.get('angle') != 0 or not isinstance(literal,str)
+                or not isinstance(box,list) or len(box) != 4
+                or any(type(value) is not int for value in box)):
+            continue
+        a, b, w, h = box
+        if (min(w,h) <= 0 or a < x or b < y or a+w > x+width or b+h > y+height
+                or b+h < y+height-9):
+            continue
+        match = _DIAMETER_MARK.fullmatch(literal.strip())
+        if match:
+            nominal = float(match[2].replace(',','.'))
+            if nominal > 0:
+                readings[nominal] = (literal,box)
+    if len(readings) != 1:
+        return None
+    nominal, (literal, box) = next(iter(readings.items()))
+    estimated = step['counterbore_diameter_mm_estimated']
+    if abs(nominal-estimated) > max(.4, estimated*.025):
+        return None
+    return {**mark,'literal':literal,'source_box':box,'nominal_mm_candidate':nominal,'reviewed':False}
 
 
 def _same_step(a,b):

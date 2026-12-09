@@ -275,7 +275,10 @@ def drawing_circular_scale(mcp, drawing_id, revision, source, strokes, ocr):
 
 
 def drawing_section_bore_evidence(mcp, drawing_id, revision, source, scale):
-    from drawing_section_bores import axial_bore_observations, opposed_bore_observation, opposite_step_crop
+    from drawing_section_bores import (
+        axial_bore_observations, internal_bore_bar, internal_bore_nominal,
+        opposed_bore_observation, opposite_step_crop,
+    )
 
     if not scale or not any(len(row['diameters_mm_estimated'])>1 for row in scale['circles']):
         return []
@@ -302,6 +305,39 @@ def drawing_section_bore_evidence(mcp, drawing_id, revision, source, scale):
         return []
     sections=read_drawing_stroke_boxes(mcp,drawing_id,revision,[list(box) for box in boxes],line_limit=32)
     steps=axial_bore_observations(scale,sections)
+    if source.get('sha256'):
+        seats=[]
+        for step in steps[:3]:
+            if step['depth_axis_px']!='Y':
+                continue
+            left,right,top,bottom=step['evidence_px']['seat']
+            x=max(0,left-13)
+            stop=min(width,right+14)
+            if 35<=right-left<=240 and bottom-top>=28:
+                seats.append((step,[x,top+8,stop-x,bottom-top-14]))
+        boxes=list(dict.fromkeys(tuple(box) for _,box in seats))
+        regions=read_drawing_stroke_boxes(mcp,drawing_id,revision,[list(box) for box in boxes],line_limit=32) if boxes else []
+        for step,seat_box in seats:
+            region=next((row for row in regions if row['box']==seat_box),None)
+            mark=internal_bore_bar(step,region,width,height) if region else None
+            if not mark:
+                continue
+            box=mark['label_box']
+            try:
+                response=mcp.call('tools/call',{'name':'tflex_read_drawing_region_ocr','arguments':{
+                    'drawing_id':drawing_id,'revision':revision,'box':box,'rotation_deg':0,
+                }})
+            except (OSError,RuntimeError):
+                continue
+            result=response.get('structuredContent') or {}
+            ocr=result.get('ocr') or {}
+            if (response.get('isError') or result.get('status')!='succeeded'
+                    or (result.get('drawing_id'),result.get('revision'),result.get('box'))!=(drawing_id,revision,box)
+                    or result.get('source_sha256')!=source['sha256'] or ocr.get('verification_required') is not True):
+                continue
+            nominal=internal_bore_nominal(step,mark,ocr.get('candidates') or ())
+            if nominal:
+                step['counterbore_diameter_witness']=nominal
     far_boxes=[opposite_step_crop(step,width,height) for step in steps[:3]]
     if not far_boxes:
         return steps

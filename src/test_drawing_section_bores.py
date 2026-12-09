@@ -1,7 +1,7 @@
 import unittest
 
 from drawing_section_bores import (
-    terminal_flange_span, terminal_flange_crops, terminal_flange_caps, short_axial_step_witness,
+    internal_bore_bar, internal_bore_nominal, terminal_flange_span, terminal_flange_crops, terminal_flange_caps, short_axial_step_witness,
     axial_bore_observations, bind_wall_endpoints, opposed_bore_observation, section_end_wall_crops, section_end_wall_evidence,
     axial_inner_intervals, radial_hatch_kind, section_neck_candidate, section_web_boundaries, section_web_boundary_windows, section_web_comparison_windows, section_web_evidence,
 )
@@ -27,6 +27,22 @@ class SectionBoreTest(unittest.TestCase):
         self.assertEqual(step['counterbore_depth_mm_estimated'],23.3)
         self.assertEqual(step['counterbore_side_in_pixels'],'at_min_pixel')
         self.assertFalse(step['reviewed'])
+
+    def test_dimension_bar_binds_local_ring_nominal_to_both_seat_walls(self):
+        step,=axial_bore_observations(self.scale,[self.section])
+        region={'horizontal':[[385,154,405,154],[409,154,439,154],
+                              [442,154,461,154],[470,154,489,154],[373,179,489,179]]}
+        mark=internal_bore_bar(step,region,1315,933)
+        self.assertEqual(mark['bar_px'],[386,154,487])
+        reading={'text':'#32','angle':0,'box':[433,130,30,18]}
+        result=internal_bore_nominal(step,mark,[reading])
+        self.assertEqual(result['nominal_mm_candidate'],32)
+        self.assertEqual(result['literal'],'#32')
+        self.assertFalse(result['reviewed'])
+        self.assertIsNone(internal_bore_nominal(step,mark,[{**reading,'text':'Ø37'}]))
+        self.assertIsNone(internal_bore_nominal(step,mark,[reading,{**reading,'text':'Ø31'}]))
+        self.assertIsNone(internal_bore_bar(step,{'horizontal':region['horizontal'][1:]},1315,933))
+        self.assertIsNone(internal_bore_bar(step,{'horizontal':region['horizontal']+[[386,140,487,140]]},1315,933))
 
     def test_does_not_infer_bore_from_rings_or_without_both_sides_of_shoulder(self):
         self.assertEqual(axial_bore_observations(self.scale,[]),[])
