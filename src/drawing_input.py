@@ -276,7 +276,7 @@ def drawing_circular_scale(mcp, drawing_id, revision, source, strokes, ocr):
 
 def drawing_section_bore_evidence(mcp, drawing_id, revision, source, scale):
     from drawing_section_bores import (
-        axial_bore_observations, internal_bore_bar, internal_bore_nominal,
+        axial_bore_observations, bore_dimension_nominal, internal_bore_bar,
         opposed_bore_observation, opposite_step_crop,
     )
 
@@ -322,20 +322,8 @@ def drawing_section_bore_evidence(mcp, drawing_id, revision, source, scale):
             mark=internal_bore_bar(step,region,width,height) if region else None
             if not mark:
                 continue
-            box=mark['label_box']
-            try:
-                response=mcp.call('tools/call',{'name':'tflex_read_drawing_region_ocr','arguments':{
-                    'drawing_id':drawing_id,'revision':revision,'box':box,'rotation_deg':0,
-                }})
-            except (OSError,RuntimeError):
-                continue
-            result=response.get('structuredContent') or {}
-            ocr=result.get('ocr') or {}
-            if (response.get('isError') or result.get('status')!='succeeded'
-                    or (result.get('drawing_id'),result.get('revision'),result.get('box'))!=(drawing_id,revision,box)
-                    or result.get('source_sha256')!=source['sha256'] or ocr.get('verification_required') is not True):
-                continue
-            nominal=internal_bore_nominal(step,mark,ocr.get('candidates') or ())
+            readings=_bore_dimension_readings(mcp,drawing_id,revision,source,mark['label_box'])
+            nominal=bore_dimension_nominal(mark,readings,step['counterbore_diameter_mm_estimated'])
             if nominal:
                 step['counterbore_diameter_witness']=nominal
     far_boxes=[opposite_step_crop(step,width,height) for step in steps[:3]]
@@ -348,7 +336,47 @@ def drawing_section_bore_evidence(mcp, drawing_id, revision, source, scale):
             other=opposed_bore_observation(scale,step,region)
             if other:
                 step['opposed_counterbore']=other
+            elif source.get('sha256'):
+                nominal=_read_throat_dimension(mcp,drawing_id,revision,source,step,region)
+                if nominal:
+                    step['throat_diameter_witness']=nominal
     return steps
+
+
+def _bore_dimension_readings(mcp,drawing_id,revision,source,box):
+    try:
+        response=mcp.call('tools/call',{'name':'tflex_read_drawing_region_ocr','arguments':{
+            'drawing_id':drawing_id,'revision':revision,'box':box,'rotation_deg':0,
+        }})
+    except (OSError,RuntimeError):
+        return []
+    result=response.get('structuredContent') or {}
+    ocr=result.get('ocr') or {}
+    if (response.get('isError') or result.get('status')!='succeeded'
+            or (result.get('drawing_id'),result.get('revision'),result.get('box'))!=(drawing_id,revision,box)
+            or result.get('source_sha256')!=source['sha256'] or ocr.get('verification_required') is not True):
+        return []
+    return ocr.get('candidates') or []
+
+
+def _read_throat_dimension(mcp,drawing_id,revision,source,step,far_region):
+    from drawing_section_bores import (
+        bore_dimension_nominal, throat_dimension_arrows, throat_dimension_marks, throat_dimension_window,
+    )
+
+    window=throat_dimension_window(step,far_region,source['width'],source['height'])
+    if not window:
+        return None
+    rows=read_drawing_stroke_boxes(mcp,drawing_id,revision,[window['box']],line_limit=32)
+    mark=throat_dimension_marks(window,rows[0],source) if rows else None
+    if not mark:
+        return None
+    masks=read_drawing_stroke_boxes(mcp,drawing_id,revision,mark['arrows'],stroke_metadata=True)
+    masks+=read_drawing_stroke_boxes(mcp,drawing_id,revision,mark['extensions'],stroke_metadata=True)
+    if not throat_dimension_arrows(mark,masks):
+        return None
+    readings=_bore_dimension_readings(mcp,drawing_id,revision,source,mark['label_box'])
+    return bore_dimension_nominal(mark,readings,step['throat_diameter_mm_estimated'])
 
 
 def drawing_section_dimension_evidence(mcp, drawing_id, revision, source, views, ocr):

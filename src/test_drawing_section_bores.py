@@ -1,7 +1,8 @@
 import unittest
 
 from drawing_section_bores import (
-    internal_bore_bar, internal_bore_nominal, terminal_flange_span, terminal_flange_crops, terminal_flange_caps, short_axial_step_witness,
+    bore_dimension_nominal, internal_bore_bar, throat_dimension_arrows, throat_dimension_marks, throat_dimension_window,
+    terminal_flange_span, terminal_flange_crops, terminal_flange_caps, short_axial_step_witness,
     axial_bore_observations, bind_wall_endpoints, opposed_bore_observation, section_end_wall_crops, section_end_wall_evidence,
     axial_inner_intervals, radial_hatch_kind, section_neck_candidate, section_web_boundaries, section_web_boundary_windows, section_web_comparison_windows, section_web_evidence,
 )
@@ -35,14 +36,47 @@ class SectionBoreTest(unittest.TestCase):
         mark=internal_bore_bar(step,region,1315,933)
         self.assertEqual(mark['bar_px'],[386,154,487])
         reading={'text':'#32','angle':0,'box':[433,130,30,18]}
-        result=internal_bore_nominal(step,mark,[reading])
+        result=bore_dimension_nominal(mark,[reading],step['counterbore_diameter_mm_estimated'])
         self.assertEqual(result['nominal_mm_candidate'],32)
         self.assertEqual(result['literal'],'#32')
         self.assertFalse(result['reviewed'])
-        self.assertIsNone(internal_bore_nominal(step,mark,[{**reading,'text':'Ø37'}]))
-        self.assertIsNone(internal_bore_nominal(step,mark,[reading,{**reading,'text':'Ø31'}]))
+        self.assertIsNone(bore_dimension_nominal(mark,[{**reading,'text':'Ø37'}],step['counterbore_diameter_mm_estimated']))
+        self.assertIsNone(bore_dimension_nominal(mark,[reading,{**reading,'text':'Ø31'}],step['counterbore_diameter_mm_estimated']))
         self.assertIsNone(internal_bore_bar(step,{'horizontal':region['horizontal'][1:]},1315,933))
         self.assertIsNone(internal_bore_bar(step,{'horizontal':region['horizontal']+[[386,140,487,140]]},1315,933))
+
+    def test_throat_label_requires_a_common_exit_and_two_external_arrowheads(self):
+        step,=axial_bore_observations(self.scale,[self.section])
+        far={'horizontal':[[323,358,505,358]],'vertical':[[472,284,472,366],[403,335,403,361]]}
+        source={'width':1315,'height':933}
+        window=throat_dimension_window(step,far,**source)
+        self.assertEqual(window['face_y_px'],358)
+        self.assertIsNone(throat_dimension_window(step,{**far,'vertical':far['vertical'][:1]},**source))
+        bar={'horizontal':[[424,393,473,393],[409,409,435,409]]}
+        mark=throat_dimension_marks(window,bar,source)
+        self.assertEqual(mark['bar_px'],[403,393,472])
+        self.assertIsNone(throat_dimension_marks(window,{'horizontal':[[417,393,454,393]]},source))
+        extra={'horizontal':bar['horizontal']+[[402,401,469,401]]}
+        self.assertIsNone(throat_dimension_marks(window,extra,source))
+
+        masks=[]
+        for wall,box,direction in zip((403,472),mark['arrows'],(1,-1)):
+            stem=sum(1<<(wall+direction*i-box[0]) for i in range(18))
+            shoulder=sum(1<<(wall+direction*i-box[0]) for i in range(9,18))
+            rows=[0]*16
+            rows[6:11]=[shoulder,stem,stem,stem,shoulder]
+            masks.append({'box':box,'glyph_rows':rows})
+        masks.extend({'box':box,'glyph_rows':[1<<5]*box[3]} for box in mark['extensions'])
+        self.assertTrue(throat_dimension_arrows(mark,masks))
+        self.assertFalse(throat_dimension_arrows(mark,masks[:1]+masks[2:]))
+        self.assertFalse(throat_dimension_arrows(mark,masks[:-1]))
+        flat={**masks[0],'glyph_rows':[0]*7+[masks[0]['glyph_rows'][7]]+[0]*8}
+        self.assertFalse(throat_dimension_arrows(mark,[flat,*masks[1:]]))
+
+        reading={'text':'#22','angle':0,'box':[412,364,33,28]}
+        result=bore_dimension_nominal(mark,[reading],step['throat_diameter_mm_estimated'])
+        self.assertEqual(result['nominal_mm_candidate'],22)
+        self.assertFalse(result['reviewed'])
 
     def test_does_not_infer_bore_from_rings_or_without_both_sides_of_shoulder(self):
         self.assertEqual(axial_bore_observations(self.scale,[]),[])

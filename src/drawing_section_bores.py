@@ -117,8 +117,8 @@ def internal_bore_bar(step, region, width, height):
     return {'bar_px': [left,y,right], 'label_box': [x0,y0,x1-x0,y1-y0]}
 
 
-def internal_bore_nominal(step, mark, candidates):
-    """Keep the literal OCR and require agreement with the independently measured seat."""
+def bore_dimension_nominal(mark, candidates, estimated):
+    """Keep the literal OCR and require agreement with the independently measured bore."""
     x, y, width, height = mark['label_box']
     readings = {}
     for row in candidates:
@@ -139,10 +139,83 @@ def internal_bore_nominal(step, mark, candidates):
     if len(readings) != 1:
         return None
     nominal, (literal, box) = next(iter(readings.items()))
-    estimated = step['counterbore_diameter_mm_estimated']
     if abs(nominal-estimated) > max(.4, estimated*.025):
         return None
     return {**mark,'literal':literal,'source_box':box,'nominal_mm_candidate':nominal,'reviewed':False}
+
+
+def throat_dimension_window(step, region, width, height):
+    """Locate the lower exit where both measured bore walls touch a common face."""
+    if step['depth_axis_px']!='Y' or step['counterbore_side_in_pixels']!='at_min_pixel':
+        return None
+    left,right,_,end=step['evidence_px']['throat']
+    span=right-left
+    if not 38<=span<=160:
+        return None
+    faces=[]
+    for a,y,b,_ in region.get('horizontal',()):
+        if not (end-3<=y<=end+span and a<=left-7 and b>=right+7):
+            continue
+        if all(any(abs(x-wall)<=2 and top<=y-12 and bottom>=y-2
+                   for x,top,_,bottom in region.get('vertical',())) for wall in (left,right)):
+            faces.append(y)
+    if not faces or max(faces)-min(faces)>2:
+        return None
+    face=round(sum(faces)/len(faces))
+    x=max(0,left-5)
+    y=face+max(14,round(span*.25))
+    x1=min(width,right+6)
+    y1=min(height,face+min(84,round(span*.80))+1)
+    return {'face_y_px':face,'walls_px':[left,right],'box':[x,y,x1-x,y1-y]} if y1>y else None
+
+
+def throat_dimension_marks(window, region, source):
+    left,right=window['walls_px']
+    face=window['face_y_px']
+    span=right-left
+    by_row=[]
+    for start,y,end,_ in region.get('horizontal',()):
+        if end-start>=.45*span and (
+            abs(start-left)<=3 and left<end<=right+3 or abs(end-right)<=3 and left-3<=start<right
+        ):
+            by_row.append(y)
+    if not by_row or max(by_row)-min(by_row)>2:
+        return None
+    y=round(sum(by_row)/len(by_row))
+    # Each crop has at most 24 pixels per side, which enables native glyph masks.
+    arrows=[[left-4,y-8,24,16],[right-19,y-8,24,16]]
+    ext_height=min(24,y-face-9)
+    extensions=[[x-5,face+5,11,ext_height] for x in (left,right)]
+    center=(left+right)/2
+    x0=max(left+4,floor(center-min(26,.36*span)))
+    x1=min(right-4,ceil(center+min(32,.37*span)))
+    label=[x0,y-min(29,y-face-3),x1-x0,min(29,y-face-3)-1]
+    if ext_height<10 or any(a<0 or b<0 or a+w>source['width'] or b+h>source['height']
+                            for a,b,w,h in [*arrows,*extensions,label]):
+        return None
+    return {'bar_px':[left,y,right],'exit_y_px':face,'label_box':label,
+            'arrows':arrows,'extensions':extensions}
+
+
+def throat_dimension_arrows(mark, regions):
+    """Check two tapering arrowheads and two separate extension lines."""
+    masks={tuple(row['box']):row.get('glyph_rows',[]) for row in regions if not row.get('truncated')}
+    left,y,right=mark['bar_px']
+    for wall,direction,arrow,extension in zip((left,right),(1,-1),mark['arrows'],mark['extensions']):
+        arrow_mask=masks.get(tuple(arrow),[])
+        extension_mask=masks.get(tuple(extension),[])
+        if len(arrow_mask)!=arrow[3] or len(extension_mask)!=extension[3]:
+            return False
+        widths=[]
+        for dx in range(18):
+            bit=1<<(wall+direction*dx-arrow[0])
+            widths.append(sum(bool(row&bit) for row in arrow_mask[y-arrow[1]-4:y-arrow[1]+5]))
+        if (min(widths[1:13])==0 or max(widths[3:8])>4
+                or sum(n>=5 for n in widths[8:])<3):
+            return False
+        if sum(bool(row&0b1110000) for row in extension_mask)<.80*len(extension_mask):
+            return False
+    return True
 
 
 def _same_step(a,b):
