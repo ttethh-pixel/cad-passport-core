@@ -4,6 +4,8 @@ import {hexSupportCandidate,hexSupportChecks} from './hex-support-passport.mjs';
 import {validateValue} from './catalog.mjs';
 import {axialPassportSection} from './axial-section-plan.mjs';
 import {radialBorePassport,checkRadialBoreFaces} from './radial-bore-passport.mjs';
+import {lobedFlangePassport} from './lobed-flange-plan.mjs';
+import {boreEntryShape,boreEntryChamfers,boreEntryFace} from './bore-entry-chamfer.mjs';
 
 const number={type:'number'};
 const text={type:'string',minLength:1};
@@ -429,7 +431,8 @@ function markReusedEvidence(features){
   const claims=new Map();
   for(const row of features){
     for(const check of row.checks){
-      if(!(isBoreCheck(check.kind)||['countersink_z','thread_z','cylindrical_wall_line','passport_radial_bore'].includes(check.kind))||check.status!=='matched')continue;
+      if(!(isBoreCheck(check.kind)||['face','countersink_z','thread_z','cylindrical_wall_line',
+        'passport_radial_bore','passport_entry_chamfer'].includes(check.kind))||check.status!=='matched'||(!check.ref&&check.kind!=='thread_z'))continue;
       const key=check.kind==='thread_z'?'thread:'+check.thread_object_id:
         JSON.stringify([check.ref.id,check.ref.body_index??0,check.ref.face_index]);
       if(!claims.has(key))claims.set(key,[]);
@@ -437,8 +440,10 @@ function markReusedEvidence(features){
     }
   }
   for(const matches of claims.values()){
-    if(new Set(matches.map(({row})=>row.feature_id)).size<=1)continue;
-    for(const {row,check} of matches){
+    const relevant=matches.some(({check})=>check.kind==='passport_entry_chamfer')?
+      matches:matches.filter(({check})=>check.kind!=='face');
+    if(new Set(relevant.map(({row})=>row.feature_id)).size<=1)continue;
+    for(const {row,check} of relevant){
       check.status='reused_evidence';
       row.status='mismatch';
     }
@@ -454,6 +459,7 @@ export async function verifyModelFeatures(args,{readContext,measure,listFaces,li
   let requireSingleBody=false;
   let wholeAxial=null;
   let radial=null;
+  let entryChamfers=[];
   let expectedSupportVolume;
   if (drawing_id!==undefined||passport_revision!==undefined) {
     if (required_features!==undefined||typeof drawing_id!=='string'||!Number.isInteger(passport_revision)||passport_revision<2)
@@ -477,7 +483,11 @@ export async function verifyModelFeatures(args,{readContext,measure,listFaces,li
     const axial=axialPassportSection(models,allowAssumptions);
     wholeAxial=models.length===1?axial:null;
     radial=axial&&radialBorePassport(models,axial.stations_mm,allowAssumptions);
-    if(radial)requireSingleBody=true;
+    if(axial){
+      const flange=lobedFlangePassport(models,axial.stations_mm,allowAssumptions);
+      entryChamfers=boreEntryChamfers(models,axial.stations_mm,flange,allowAssumptions);
+    }
+    if(radial||entryChamfers.length)requireSingleBody=true;
     const bracket=bracketCandidate(models,allowAssumptions);
     const support=hexSupportCandidate(models,allowAssumptions);
     const typed=bracket||support;
@@ -503,6 +513,8 @@ export async function verifyModelFeatures(args,{readContext,measure,listFaces,li
       for (const feature of models){
         if(feature.parameters?.shape?.value==='opposed_radial_bores'&&checksById.has(feature.id))
           throw Error('MODEL_CHECK_RADIAL_BORES_REQUIRE_DERIVED_PASSPORT_CHECKS');
+        if(feature.parameters?.shape?.value===boreEntryShape&&checksById.has(feature.id))
+          throw Error('MODEL_CHECK_ENTRY_CHAMFER_REQUIRES_DERIVED_PASSPORT_CHECKS');
         checkExpectationsAgainstPassport(feature,checksById.get(feature.id));
       }
     }
@@ -522,7 +534,8 @@ export async function verifyModelFeatures(args,{readContext,measure,listFaces,li
   const snapshot=await context();
   const allChecks=[...checksById.values()].flat();
   if (allChecks.filter(row=>row.kind==='bounds').length>1) throw Error('MODEL_BOUNDS_CAN_ONLY_VERIFY_ONE_FEATURE');
-  const target=Boolean(radial||allChecks.some(row=>row.kind!=='bounds'))&&(snapshot.operations??[]).filter(row=>row.top_level);
+  const derivedFaceChecks=Boolean(radial||entryChamfers.length);
+  const target=(derivedFaceChecks||allChecks.some(row=>row.kind!=='bounds'))&&(snapshot.operations??[]).filter(row=>row.top_level);
   if (target&&(target.length!==1||target[0].ref?.document_id!==document_id||target[0].ref.revision!==expected_revision))
     throw Error('MODEL_CHECK_REQUIRES_ONE_CURRENT_RESULT_OPERATION');
   const measured=await measure();
@@ -533,9 +546,9 @@ export async function verifyModelFeatures(args,{readContext,measure,listFaces,li
   if(measured.measurement.valid===false&&measured.measurement.geometry_diagnostics?.some(item=>item?.state===13803))
     throw Error('CAD_GEOMETRY_UNAVAILABLE: T-FLEX diagnostic 13803');
   let faces=[];
-  if (target&&(radial||allChecks.some(row=>!['bounds','thread_z'].includes(row.kind)))) {
-    const result=await listFaces(target[0].ref,Boolean(radial||allChecks.some(({kind,expected})=>
-      isBoreCheck(kind)||['bore_count','countersink_z','cylindrical_wall_line'].includes(kind)||(kind==='face'&&expected.cylinder_axis!==undefined))),
+  if (target&&(derivedFaceChecks||allChecks.some(row=>!['bounds','thread_z'].includes(row.kind)))) {
+    const result=await listFaces(target[0].ref,derivedFaceChecks||allChecks.some(({kind,expected})=>
+      isBoreCheck(kind)||['bore_count','countersink_z','cylindrical_wall_line'].includes(kind)||(kind==='face'&&expected.cylinder_axis!==undefined)),
       allChecks.some(row=>row.kind==='rectangular_channel'||
         (row.kind==='face'&&row.expected.void_axis!==undefined)));
     if (result.status!=='succeeded'||!Array.isArray(result.faces)) throw Error('MODEL_CHECK_FACES_UNAVAILABLE');
@@ -557,6 +570,11 @@ export async function verifyModelFeatures(args,{readContext,measure,listFaces,li
       checks.push(...checkRadialBoreFaces(radial,faces).map(({axis,side,matched,ref})=>({
         kind:'passport_radial_bore',axis,side,status:matched?'matched':'missing',...(matched&&{ref}),
       })));
+    }
+    const chamfer=entryChamfers.find(spec=>spec.feature_id===row.feature_id);
+    if(chamfer){
+      const ref=boreEntryFace(chamfer,faces,target[0].ref);
+      checks.push({kind:'passport_entry_chamfer',side:chamfer.side,status:ref?'matched':'missing',...(ref&&{ref})});
     }
     if(wholeAxial?.feature_id===row.feature_id&&measured.measurement.volume_applicable!==false){
       const expected=wholeAxial.plan.expected_volume_mm3;

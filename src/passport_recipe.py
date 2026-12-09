@@ -36,6 +36,9 @@ outer_diameter, axial_start, axial_end, pitch_diameter, ear_radius, clip_x и ce
 Для противоположных поперечных отверстий на прямом цилиндрическом участке укажи shape="opposed_radial_bores",
 axes="X", "Y" или "XY", отдельное подтверждённое число count, diameter и axial_position (Z от базы осевых станций) в мм.
 Если ориентация осей не определена и допущения разрешены, запиши axes как допущение с пояснением.
+Для фаски 45° у входа в осевое отверстие опиши отдельный признак shape="coaxial_bore_entry_chamfer",
+axis="Z", side="min" или "max" по базе осевых станций, bore_diameter и width в мм, angle в градусах.
+Привяжи фаску к осевому разрезу, где видно, какой торец и какой диаметр она оформляет.
 У отверстия запиши axis, mode, x, y, diameter. Для этих двух типовых деталей X/Y отсчитываются от центра
 заготовки, ось отверстий Z, значение сквозного режима through. Числовые значения с unit="mm".
 Сохрани источник параметра с status="confirmed" и областью или ссылкой на OCR. Вычисленные значения
@@ -250,6 +253,8 @@ def build_passport_stepwise(mcp, route, drawing_id, revision, cancelled, publish
             _add_passport_flange(mcp,route['flange'],document,invoke,passport,metrics)
         if route.get('radial'):
             _add_passport_radial_bores(mcp,route['radial'],document,invoke,passport,metrics)
+        for chamfer in route.get('chamfers',[]):
+            _add_passport_entry_chamfer(mcp,chamfer,document,invoke,passport,metrics)
         publish('passport_axial_base',text='Подтверждённые признаки добавлены к существующей осевой основе.')
         return
     if route['kind']=='axial_section':
@@ -263,6 +268,8 @@ def build_passport_stepwise(mcp, route, drawing_id, revision, cancelled, publish
                 _add_passport_flange(mcp,flange,document,invoke,passport,metrics)
             if route.get('radial'):
                 _add_passport_radial_bores(mcp,route['radial'],document,invoke,passport,metrics)
+            for chamfer in route.get('chamfers',[]):
+                _add_passport_entry_chamfer(mcp,chamfer,document,invoke,passport,metrics)
             publish('passport_axial_base',text=(
                 'Основа и фланец построены. Продолжаю по остальным признакам паспорта.' if flange else
                 'Основа построена. Продолжаю по остальным признакам паспорта.'))
@@ -313,6 +320,27 @@ def _add_passport_radial_bores(mcp,radial,document,invoke,passport,metrics):
     metrics['passport_radial_bores']=radial['feature_id']
 
 
+def _add_passport_entry_chamfer(mcp,chamfer,document,invoke,passport,metrics):
+    feature_id=chamfer['feature_id']
+
+    def verified():
+        current=document()
+        proof=invoke('tflex_verify_model_features',{**passport,'document_id':current['document_id'],
+            'expected_revision':current['revision'],'features':[]})
+        return (proof.get('geometry_valid') is True and proof.get('body_count')==1 and
+                any(row.get('feature_id')==feature_id and row.get('status')=='checks_passed'
+                    for row in proof.get('features',[])))
+
+    if not verified():
+        _execute_axial_stage(document,invoke,
+            lambda:mcp.check_current_passport_revisions({passport['drawing_id']:passport['passport_revision']},
+                                                       action='Построение входной фаски остановлено'),
+            {**passport,'scope':'bore_entry_chamfer','feature_id':feature_id},plan_tool='tflex_prepare_passport_build_plan')
+        if not verified():
+            raise RuntimeError('T-FLEX не подтвердил коническую поверхность входной фаски.')
+    metrics.setdefault('passport_bore_entry_chamfers',[]).append(feature_id)
+
+
 def continue_reviewed_axial_base(mcp,base,revision,cancelled,publish,metrics):
     if cancelled.is_set() or not base.get('verified') or not base.get('stations_mm'):
         return
@@ -333,12 +361,13 @@ def continue_reviewed_axial_base(mcp,base,revision,cancelled,publish,metrics):
                                        drawing_id,revision,cancelled,publish,metrics)
     flange=route.get('flange') if not base.get('flange_started') else None
     radial=route.get('radial') if not base.get('radial_started') else None
-    if flange or radial:
+    chamfers=route.get('chamfers',[])
+    if flange or radial or chamfers:
         if flange:
             base['flange_started']=True
         if radial:
             base['radial_started']=True
-        build_passport_stepwise(mcp,{**route,'kind':'reviewed_base_features','flange':flange,'radial':radial},
+        build_passport_stepwise(mcp,{**route,'kind':'reviewed_base_features','flange':flange,'radial':radial,'chamfers':chamfers},
                                drawing_id,revision,cancelled,publish,metrics)
         if flange:
             base['flange_feature']=flange['feature_id']
@@ -352,8 +381,10 @@ def _execute_axial_stage(document,invoke,check_revision,definition,*,plan_tool='
     if definition.get('scope')=='axial_base' and (plan.get('scope')!='axial_base'
             or plan.get('ready_for_full_model') is not False):
         raise RuntimeError('MCP не подтвердил отдельный план осевой основы.')
-    if definition.get('scope')=='radial_bores' and plan.get('scope')!='radial_bores':
-        raise RuntimeError('MCP не подтвердил этап поперечных отверстий.')
+    if (definition.get('scope') in ('radial_bores','bore_entry_chamfer') and
+            (plan.get('scope')!=definition['scope'] or
+             'feature_id' in definition and plan.get('feature_id')!=definition['feature_id'])):
+        raise RuntimeError('MCP не подтвердил нужный этап по паспорту.')
     if (not plan.get('plan_id') or not 1<=len(plan.get('steps',[]))<=32
             or not isinstance(plan.get('first_call'),dict)):
         raise RuntimeError('MCP не подтвердил этап для закреплённой детали.')
