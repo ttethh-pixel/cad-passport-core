@@ -10,6 +10,7 @@ from passport_draft_groups import (
     confirm_rounded_right_bore_depth,
     confirm_terminal_flange_thickness,
     normalize_inventory_group,
+    ocr_for_passport_group,
     partition_passport_features,
     passport_inventory_guide,
     passport_group_schema,
@@ -570,6 +571,32 @@ class AxialBoreConfirmationTests(unittest.TestCase):
         bore['parameters']['depth'].update(status='derived',source='user_instruction',value=16)
         self.assertIsNone(confirm_rounded_right_bore_depth(self.record,self.draft,['bore_2.diameter'],proof))
         self.assertEqual(bore['parameters']['depth']['value'],16)
+
+
+
+class GroupOcrScopeTests(unittest.TestCase):
+    def test_keeps_nearby_dimensions_and_off_view_source_links(self):
+        ocr={
+            'engine':'test',
+            'candidates':[
+                ['d1','42',90,115,110,12,22],
+                ['d2','28',0,240,120,15,8],
+                ['d3','12',0,450,110,22,9],
+                ['d4','300',0,500,100,28,9],
+            ],
+            'annotations':[
+                ['linked leader',['d1','d2'],240,118,30,9],
+                ['unrelated title',['d4'],500,100,32,9],
+            ],
+        }
+        views=[{'i':'cut','b':[100,100,80,80]}]
+        prior=[{'view_ids':['cut'],'parameters':{'depth':{'candidate_ids':['d3']}}}]
+        scoped=ocr_for_passport_group(ocr,prior,views)
+        self.assertEqual([row[0] for row in scoped['candidates']],['d1','d2','d3'])
+        self.assertEqual(scoped['annotations'],ocr['annotations'][:1])
+        self.assertEqual(len(ocr['candidates']),4)
+        self.assertIs(ocr_for_passport_group(ocr,[{'view_ids':['detail']}],views),ocr)
+        self.assertIs(ocr_for_passport_group(ocr,[{'view_ids':[]}],views),ocr)
 
 
 if __name__ == '__main__':

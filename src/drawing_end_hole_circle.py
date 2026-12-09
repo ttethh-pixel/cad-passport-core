@@ -1,6 +1,6 @@
 """Observe a circular fastener pattern on a raster end view using section scale."""
 
-from math import atan2, ceil, degrees, dist, floor, isfinite
+from math import acos, atan2, ceil, cos, degrees, dist, floor, hypot, isfinite, pi, radians, sin, sqrt
 from statistics import median
 
 
@@ -65,6 +65,273 @@ def symmetric_hole_search_windows(pattern, box):
             if len(windows)==4:
                 return windows
     return windows
+
+
+def end_view_flat_bars(pattern, region):
+    """Find dimension bars from the centerline to a possible outer flat."""
+    if region.get('truncated'):
+        return []
+    cx,cy = pattern['center_px']
+    radius = pattern['central_ring_radius_px']
+    bars = {}
+    for x0,y0,x1,y1 in region.get('horizontal',()):
+        if abs(y1-y0)>1 or abs(y0-cy)<=radius:
+            continue
+        for center,edge in ((x0,x1),(x1,x0)):
+            if abs(center-cx)>3 or abs(edge-cx)<1.10*radius:
+                continue
+            endpoints = (center,edge)
+            if not all(any(abs(x-target)<=2 and abs(end_x-target)<=2 and start<=y0-5 and end>=y0+5
+                           for x,start,end_x,end in region.get('vertical',())) for target in endpoints):
+                continue
+            bars[(center,y0,edge)] = [center,y0,edge]
+    return list(bars.values())
+
+
+def end_view_flat_offset(pattern, bar, region, scale):
+    """Require the outer extension to continue along a straight contour at the view center."""
+    if region.get('truncated') or not isinstance(scale,(int,float)) or not isfinite(scale) or scale<=0:
+        return None
+    center,y,edge = bar
+    cx,cy = pattern['center_px']
+    radius = pattern['central_ring_radius_px']
+    if not any(abs(x-edge)<=2 and abs(end_x-edge)<=2 and end>=y+5 and
+               (start<=cy-.2*radius if y>cy else start<=y-5 and end>=cy+.2*radius)
+               for x,start,end_x,end in region.get('vertical',())):
+        return None
+    if abs(center-cx)>3 or abs(edge-center)<1.10*radius:
+        return None
+    length=abs(edge-center)/scale
+    return {'dimension_bar_px':bar,'offset_mm_estimated':round(length,3),
+            'side_in_pixels':'right' if edge>center else 'left'}
+
+
+def end_view_flat_nominal(value, offset):
+    """Distinguish a direct reading from an estimate of a lost decimal separator."""
+    if value is None or value<=0 or not isfinite(value):
+        return {}
+    estimate = offset['offset_mm_estimated']
+    tolerance = max(.15,estimate*.008)
+    if abs(value-estimate)<=tolerance:
+        return {'nominal_mm_candidate':value,'reading_mode':'direct'}
+    if value != int(value):
+        return {}
+    digits=str(int(value))
+    candidates=[float(digits[:index]+'.'+digits[index:]) for index in range(1,len(digits))]
+    matching=[candidate for candidate in candidates if abs(candidate-estimate)<=tolerance]
+    return {'nominal_mm_estimated':matching[0],'reading_mode':'possible_lost_decimal'} if len(matching)==1 else {}
+
+
+def end_view_ear_rays(pattern, hole, source, *, offsets=(-30,0,30)):
+    """Sample the outside of an ear, clear of its measured fastener bore."""
+    x,y = center = [round(value) for value in hole['center_px']]
+    bx,by = pattern['center_px']
+    radius = pattern['central_ring_radius_px']
+    lower = max(12,ceil(max(hole['radii_px'])*1.5))
+    upper = min(lower+75,floor(radius*.46))
+    if upper-lower<12:
+        return []
+    angle = atan2(y-by,x-bx)
+    rays = []
+    for offset in offsets:
+        theta = angle+radians(offset)
+        point = [round(x+(upper+8)*cos(theta)),round(y+(upper+8)*sin(theta))]
+        if 0<=point[0]<source['width'] and 0<=point[1]<source['height']:
+            rays.append({'center_px':center,'toward_px':point,'radius_range_px':[lower,upper]})
+    return rays if len(rays)==len(offsets) else []
+
+
+def end_view_ear_arc(traces, scale):
+    """Require two nearby circular bands from distinct sampling directions."""
+    if len(traces)<3 or not isinstance(scale,(int,float)) or not isfinite(scale) or scale<=0:
+        return None
+    centers = {tuple(trace['center_px']) for trace in traces}
+    directions = {tuple(trace['toward_px']) for trace in traces}
+    if len(centers)!=1 or len(directions)!=len(traces):
+        return None
+    radii = []
+    for trace in traces:
+        samples = [row['ink_radii_px'] for row in trace.get('off_axis_ink',())]
+        if len(samples)!=12:
+            return None
+        start,end = trace['radius_range_px']
+        matches = []
+        for seed in range(start+2,end-1):
+            fit = [[radius for radius in row if abs(radius-seed)<=2] for row in samples]
+            if sum(bool(row) for row in fit[:6])>=4 and sum(bool(row) for row in fit[6:])>=4:
+                matches.append(median(median(row) for row in fit if row))
+        if matches and max(matches)-min(matches)<=3:
+            radii.append((median(matches),trace['toward_px']))
+    bands = [[(radius,toward) for radius,toward in radii if abs(radius-seed)<=2] for seed,_ in radii]
+    supported = [band for band in bands if len(band)>=2]
+    if not supported:
+        return None
+    band = max(supported,key=len)
+    if any(other!=band and len(other)==len(band) for other in supported):
+        return None
+    fitted = median(radius for radius,_ in band)
+    return {'center_px':traces[0]['center_px'],'radius_px_estimated':round(fitted,2),
+            'radius_mm_estimated':round(fitted/scale,3),'sample_directions_px':[toward for _,toward in band]}
+
+
+def end_view_transition_rays(pattern, source, scale):
+    """Propose tangencies. Nearby raster ink must corroborate each proposed arc."""
+    ears = pattern.get('ear_arc_observations') or []
+    if not ears:
+        return []
+    main_center = pattern['center_px']
+    main_radius = pattern['outer_arc_label_evidence']['nominal_mm_candidate']*scale/2
+    blend_radius = median(ear['radius_px_estimated'] for ear in ears)
+    proposals = []
+    for ear in ears:
+        ear_center,ear_radius = ear['center_px'],ear['radius_px_estimated']
+        dx,dy = (b-a for a,b in zip(main_center,ear_center))
+        distance = hypot(dx,dy)
+        main_distance,ear_distance = main_radius+blend_radius,ear_radius+blend_radius
+        if not abs(main_distance-ear_distance)<distance<main_distance+ear_distance:
+            continue
+        along = (main_distance**2-ear_distance**2+distance**2)/(2*distance)
+        cross = sqrt(max(0,main_distance**2-along**2))
+        for side in (-1,1):
+            base_x,base_y = main_center
+            x = base_x+(along*dx-side*cross*dy)/distance
+            y = base_y+(along*dy+side*cross*dx)/distance
+            root = [x,y]
+            tangencies = [[center+(value-center)*radius/length for center,value in zip(origin,root)]
+                          for origin,radius,length in ((main_center,main_radius,main_distance),
+                                                       (ear_center,ear_radius,ear_distance))]
+            ((ax,ay),(bx,by)) = tangencies
+            mx,my = (ax+bx)/2-x,(ay+by)/2-y
+            distance_to_mid = hypot(mx,my)
+            chord = dist(*tangencies)
+            if not (0<distance_to_mid and chord>2*blend_radius*sin(radians(22))):
+                continue
+            span = round(blend_radius)+16
+            toward = [round(x+span*mx/distance_to_mid),round(y+span*my/distance_to_mid)]
+            center = [round(x),round(y)]
+            if any(not 0<=point[0]<source['width'] or not 0<=point[1]<source['height']
+                   for point in (center,toward)):
+                continue
+            lower=max(12,round(blend_radius)-8)
+            upper=round(blend_radius)+8
+            if upper<=lower:
+                continue
+            proposals.append({'ear_center_px':ear_center,'side':side,'proposed_radius_px':blend_radius,
+                'tangency_points_px':[[round(coordinate,2) for coordinate in point] for point in tangencies],
+                'trace':{'center_px':center,'toward_px':toward,'radius_range_px':[lower,upper]}})
+    return proposals
+
+
+def end_view_transition_observation(proposal, trace, scale):
+    """Accept a candidate only when the arc has continuous ink on both sides."""
+    pixels = trace.get('off_axis_ink',())
+    if len(pixels)!=12:
+        return None
+    expected = proposal['proposed_radius_px']
+    matches = []
+    for row in pixels:
+        band = [radius for radius in row['ink_radii_px'] if abs(radius-expected)<=3]
+        matches.append(band if band and len(band)<=5 and band[-1]-band[0]+1==len(band) else [])
+    if sum(bool(values) for values in matches[:6])<5 or sum(bool(values) for values in matches[6:])<5:
+        return None
+    radii = [median(values) for values in matches if values]
+    if max(radii)-min(radii)>3:
+        return None
+    return {'ear_center_px':proposal['ear_center_px'],'side':proposal['side'],
+            'center_px':trace['center_px'],'tangency_points_px_estimated':proposal['tangency_points_px'],
+            'radius_mm_estimated':round(median(radii)/scale,3),'supported_samples':len(radii)}
+
+
+def end_view_cap_rays(pattern, source):
+    """Propose a common outer arc only between adjacent ears at matching radial distances."""
+    cx,cy = center = [round(value) for value in pattern['center_px']]
+    ears = []
+    for ear in pattern.get('ear_arc_observations',()):
+        x,y = ear['center_px']
+        angle = atan2(y-cy,x-cx)
+        ears.append((angle,hypot(x-cx,y-cy)+ear['radius_px_estimated'],ear['center_px']))
+    if len(ears)<3:
+        return []
+    ears.sort()
+    candidates = []
+    for first,second in zip(ears,[*ears[1:],ears[0]]):
+        a,ra,first_center = first
+        b,rb,second_center = second
+        sweep = (b-a)%(2*pi)
+        if not radians(20)<=sweep<pi or abs(ra-rb)>max(3,.012*max(ra,rb)):
+            continue
+        radius=(ra+rb)/2
+        sample_radius=round(radius)+12
+        rays=[]
+        for fraction in (.25,.50,.75):
+            angle=a+sweep*fraction
+            toward=[round(cx+sample_radius*cos(angle)),round(cy+sample_radius*sin(angle))]
+            if all(0<=value<limit for value,limit in zip(toward,(source['width'],source['height']))):
+                rays.append({'center_px':center,'toward_px':toward,
+                             'radius_range_px':[round(radius)-7,round(radius)+7]})
+        if len(rays)==3 and rays[0]['radius_range_px'][0]>=12:
+            candidates.append({'ear_centers_px':[first_center,second_center],'center_px':center,
+                               'radius_px_candidate':radius,'sweep_deg':round(degrees(sweep),2),'rays':rays})
+    return candidates
+
+
+def end_view_cap_observation(candidate, traces, scale):
+    """Require a single continuous ink band in three sections between the ears."""
+    if len(traces)!=3 or scale<=0:
+        return None
+    radius=candidate['radius_px_candidate']
+    measured=[]
+    for trace in traces:
+        near=[row['ink_radii_px'] for row in trace.get('off_axis_ink',()) if abs(row['offset_deg'])<=5]
+        if len(near)!=4:
+            return None
+        bands=[[pixel for pixel in row if abs(pixel-radius)<=3] for row in near]
+        reliable=[band for band in bands if band and len(band)<=4 and band[-1]-band[0]+1==len(band)]
+        if len(reliable)<3:
+            return None
+        measured.extend(median(band) for band in reliable)
+    if max(measured)-min(measured)>3:
+        return None
+    return {key:candidate[key] for key in ('ear_centers_px','center_px','sweep_deg')} | {
+        'radius_mm_estimated':round(median(measured)/scale,3),'supported_samples':len(measured)}
+
+
+def end_view_flat_join_rays(pattern, source, scale):
+    """Probe the flat and the main arc separately on both sides of their predicted joins."""
+    flat = pattern.get('flat_offset_evidence')
+    if not flat:
+        return None
+    cx,cy = center = [round(value) for value in pattern['center_px']]
+    edge = flat['dimension_bar_px'][2]
+    radius = pattern['outer_arc_label_evidence']['nominal_mm_candidate']*scale/2
+    offset = abs(edge-cx)
+    if not .35*radius<offset<.93*radius:
+        return None
+    theta = acos(offset/radius)
+    span = sqrt(radius**2-offset**2)
+    side = 1 if edge>cx else -1
+    predicted_points = [[edge,round(cy-span,2)],[edge,round(cy+span,2)]]
+    rays = []
+    for vertical in (-1,1):
+        for delta in (-1,1):
+            angle = theta+delta*radians(4)
+            predicted = offset/cos(angle) if delta<0 else radius
+            pixel = round(predicted)
+            toward = [round(cx+side*(pixel+15)*cos(angle)),round(cy+vertical*(pixel+15)*sin(angle))]
+            if not all(0<=value<limit for value,limit in zip(toward,(source['width'],source['height']))):
+                return None
+            rays.append({'center_px':center,'toward_px':toward,'radius_range_px':[pixel-7,pixel+7]})
+    return {'rays':rays,'join_points_px_estimated':predicted_points}
+
+
+def end_view_flat_join_observation(candidate, traces):
+    if not candidate or len(traces)!=4:
+        return None
+    for trace in traces:
+        start,end = trace['radius_range_px']
+        if not any(abs(pixel-(start+end)/2)<=3 and 0<width<=4 for pixel,width,_ in trace['samples']):
+            return None
+    return {'join_points_px_estimated':candidate['join_points_px_estimated'],'supported_rays':4}
 
 
 def measured_end_view_id(record, draft, pattern):

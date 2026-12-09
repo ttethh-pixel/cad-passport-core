@@ -1000,7 +1000,7 @@ class ApiAgent:
     def grouped_passport_draft(self, record, context, prompt, cancelled):
         from passport_draft_groups import (
             anchor_axial_inventory_numbers, axial_bore_diameter_witnesses, compile_grouped_passport_draft,
-            defer_inventory_conflict, normalize_inventory_group,
+            defer_inventory_conflict, normalize_inventory_group, ocr_for_passport_group,
             partition_passport_features, passport_group_schema,
         )
         from passport_compact_draft import PassportNumericConflict
@@ -1073,6 +1073,8 @@ class ApiAgent:
                 confirmed = [feature for feature in previous.get('features',()) if feature['id'] in identifiers]
                 if confirmed:
                     group_evidence['prior_features'] = confirmed
+                if len(confirmed)==len(group) and 'ocr' in evidence:
+                    group_evidence['ocr'] = ocr_for_passport_group(evidence['ocr'],confirmed,views)
             schema = {'name':'drawing_passport_group','schema':passport_group_schema(group,view_ids=names)}
             messages = [
                 {'role':'system','content':instructions},
@@ -1113,6 +1115,10 @@ class ApiAgent:
                             break
                         self.emit(event('passport_draft_group',**tracking,status='retrying',item_id=item_id,
                                         error=str(error)))
+                        if group_evidence.get('ocr') is not evidence.get('ocr'):
+                            full_evidence = {**group_evidence,'ocr':evidence['ocr']}
+                            messages[1]['content'] = prompt+'\n'+json.dumps(
+                                full_evidence,ensure_ascii=False,separators=(',',':'))
                         messages.append({'role':'user','content':(
                             'Повтори только эту группу. В предыдущем ответе ошибка проверки: '+str(error)
                             +'. Если два размера относятся к разным поверхностям, не выравнивай их ради прохождения проверки. '
@@ -1636,8 +1642,13 @@ class ApiAgent:
                     next(view for view in draft['passport']['views'] if view['id']==end_view)['reviewed']=True
                     self.emit(event('passport_end_view_verified',drawing_id=drawing_id,
                                     revision=revision,view_id=end_view))
-                    from passport_mounting_roles import reclassify_mounting_facts
-                    mounting = reclassify_mounting_facts(record,draft,end_view,context['section_end_hole_circle'])
+                    from passport_mounting_roles import reclassify_mounting_facts, record_flange_flat_observation
+                    pattern = context['section_end_hole_circle']
+                    flat = record_flange_flat_observation(record,draft,end_view,pattern)
+                    if flat:
+                        self.emit(event('passport_flange_flat_observed',drawing_id=drawing_id,
+                                        revision=revision,feature_id=flat,evidence=pattern['flat_offset_evidence']))
+                    mounting = reclassify_mounting_facts(record,draft,end_view,pattern)
                     if mounting:
                         self.emit(event('passport_mounting_facts_reclassified',drawing_id=drawing_id,
                                         revision=revision,features=mounting))

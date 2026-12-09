@@ -2,7 +2,7 @@ import copy
 import unittest
 
 from drawing_flange_mounting import match_focused_mounting_diameter, mounting_diameter_bar
-from passport_mounting_roles import reclassify_mounting_facts
+from passport_mounting_roles import reclassify_mounting_facts, record_flange_flat_observation
 
 
 class MountingEvidenceTests(unittest.TestCase):
@@ -30,6 +30,31 @@ class MountingEvidenceTests(unittest.TestCase):
         self.assertEqual(match_focused_mounting_diameter(self.mark, [*wrong, label]), label)
         self.assertIsNone(match_focused_mounting_diameter(self.mark, wrong))
         self.assertIsNone(match_focused_mounting_diameter(self.mark, [label, label]))
+
+
+class FlangeProfileObservationTests(unittest.TestCase):
+    def test_removes_only_the_misattributed_diameter_and_keeps_the_offset_provisional(self):
+        box=[487,492,526,783]
+        feature={'id':'flange','label':'Фланец','view_ids':['face'],'required':['diameter'],
+                 'parameters':{'diameter':{'status':'estimated','locator':'outer_arc_label_evidence',
+                                           'value':66,'requirement_ids':['diameter']}}}
+        record={'source':{'sha256':'source'},'body':{'features':[]},
+                'preliminary_draft':{'source_sha256':'source','draft':{'features':[copy.deepcopy(feature)]}}}
+        passport={'gaps':[{'question':'Каков фактический габаритный диаметр фланца?'}],
+                  'source_requirements':[{'id':'diameter','feature_id':'flange','expected_value':66}]}
+        draft={'features':[feature],'passport':passport}
+        flat={'source_sha256':'source','view_box':box,'offset_mm_estimated':26.555,'nominal_mm_estimated':26.5}
+        pattern={'view_box':box,'flat_offset_evidence':flat,
+                 'outer_arc_label_evidence':{'source_sha256':'source','nominal_mm_candidate':66}}
+        self.assertIsNone(record_flange_flat_observation(record,draft,'wrong_view',pattern))
+        self.assertIsNone(record_flange_flat_observation(record,draft,'face',
+                          {**pattern,'flat_offset_evidence':{**flat,'source_sha256':'foreign'}}))
+        self.assertEqual(record_flange_flat_observation(record,draft,'face',pattern),'flange')
+        self.assertIn('примерно в 26,5 мм',passport['gaps'][0]['question'])
+        self.assertIn('Как замыкается',passport['gaps'][0]['question'])
+        self.assertNotIn('expected_value',passport['source_requirements'][0])
+        self.assertEqual(feature['parameters']['diameter']['status'],'estimated')
+        self.assertNotIn('value',feature['parameters']['diameter'])
 
 
 class MountingPassportTests(unittest.TestCase):

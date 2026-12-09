@@ -1,6 +1,51 @@
 """Reclassify provisional mounting facts after two independent drawing views agree."""
 
 import re
+from math import isfinite
+
+
+def record_flange_flat_observation(record, draft, end_view, pattern):
+    """Distinguish a flange arc and its flat from a circular outside diameter."""
+    source = record.get('source',{}).get('sha256')
+    preliminary = record.get('preliminary_draft') or {}
+    flat = pattern.get('flat_offset_evidence') or {}
+    arc = pattern.get('outer_arc_label_evidence') or {}
+    if (not source or record['body'].get('features') or any(
+            row.get('source_sha256')!=source for row in (preliminary,flat,arc))):
+        return None
+    prior = {row['id']:row for row in preliminary.get('draft',{}).get('features',())}
+    eligible = [feature for feature in draft['features'] if
+                feature['id'] in prior and prior[feature['id']]['label']==feature['label']
+                and feature['label'] in ('Фланец','Торцевой фланец') and end_view in feature['view_ids']
+                and 'diameter' in feature['required']
+                and feature['parameters'].get('diameter',{}).get('status')=='estimated']
+    if len(eligible)!=1 or flat.get('view_box')!=pattern.get('view_box'):
+        return None
+    feature, = eligible
+    diameter = feature['parameters']['diameter']
+    arc_value = arc['nominal_mm_candidate']
+    if diameter.get('locator')!='outer_arc_label_evidence' or diameter.get('value')!=arc_value:
+        return None
+    passport = draft['passport']
+    gaps = [gap for gap in passport['gaps'] if re.fullmatch(
+        r'(?:каков|какой) (?:фактический )?габаритный диаметр фланца[?]?',gap['question'],re.I)]
+    requirements = [row for row in passport['source_requirements']
+                    if row['id'] in diameter.get('requirement_ids',())]
+    if (len(gaps)!=1 or len(requirements)!=1 or requirements[0]['feature_id']!=feature['id']
+            or requirements[0].get('expected_value') not in (None,arc_value)):
+        return None
+    offset = flat.get('nominal_mm_estimated',flat.get('offset_mm_estimated'))
+    if not all(type(value) in (int,float) and isfinite(value) and value>0 for value in (arc_value,offset)):
+        return None
+    arc_text,offset_text = (format(value,'g').replace('.',',') for value in (arc_value,offset))
+    note = (f'Торцевой вид: Ø{arc_text} относится к наружной дуге фланца. '
+            f'Прямая кромка расположена примерно в {offset_text} мм от оси.')
+    gaps[0].update(box=flat['view_box'],question=note+' Как замыкается наружный контур фланца между дугой и прямой кромкой?')
+    diameter.pop('value',None)
+    diameter['note'] = note+' Для построения нужен полный контур.'
+    requirements[0].pop('expected_value',None)
+    requirements[0].update(box=flat['view_box'],description='Полный наружный контур фланца. '+note)
+    return feature['id']
 
 
 def reclassify_mounting_facts(record, draft, end_view, pattern):

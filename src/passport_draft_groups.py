@@ -124,6 +124,48 @@ def partition_passport_features(guide, *, max_features=2):
     return [features[start:start+max_features] for start in range(0,len(features),max_features)]
 
 
+def ocr_for_passport_group(ocr, prior_features, views):
+    """Keep OCR near the saved views and retain linked labels outside them."""
+    if not isinstance(ocr,dict) or not prior_features:
+        return ocr
+    saved_views = [feature.get('view_ids') for feature in prior_features]
+    if any(not identifiers for identifiers in saved_views):
+        return ocr
+    by_id = {view['i']:view['b'] for view in views}
+    identifiers = {identifier for members in saved_views for identifier in members}
+    if not identifiers <= by_id.keys():
+        return ocr
+    boxes = [by_id[identifier] for identifier in identifiers]
+    keep_ids = {
+        identifier for feature in prior_features for parameter in feature.get('parameters',{}).values()
+        for identifier in parameter.get('candidate_ids',())
+    }
+
+    def nearby(box):
+        x,y,width,height = box
+        for vx,vy,vw,vh in boxes:
+            border = max(24,min(vw,vh)*0.075)
+            if (x+width >= vx-border and x <= vx+vw+border
+                    and y+height >= vy-border and y <= vy+vh+border):
+                return True
+        return False
+
+    candidates = ocr.get('candidates')
+    annotations = ocr.get('annotations',[])
+    if (not isinstance(candidates,list) or any(not isinstance(row,list) or len(row)!=7 for row in candidates)
+            or not isinstance(annotations,list)
+            or any(not isinstance(row,list) or len(row)!=6 or not isinstance(row[1],list) for row in annotations)):
+        return ocr
+    visible_ids = {row[0] for row in candidates if nearby(row[3:7])} | keep_ids
+    visible_annotations = [row for row in annotations if nearby(row[2:6]) or visible_ids.intersection(row[1])]
+    for row in visible_annotations:
+        visible_ids.update(row[1])
+    visible_candidates = [row for row in candidates if row[0] in visible_ids]
+    if not visible_candidates or len(visible_candidates)==len(candidates):
+        return ocr
+    return {**ocr,'candidates':visible_candidates,'annotations':visible_annotations}
+
+
 def axial_bore_diameter_witnesses(walls):
     """Use independently observed bore walls and a unique diameter annotation at each end."""
     witnesses = {}

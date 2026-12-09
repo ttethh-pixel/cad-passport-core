@@ -641,6 +641,29 @@ def drawing_end_hole_circle(mcp, drawing_id, revision, source, chain, views, ocr
                                               chain['px_per_mm_estimated'],label)
         if outline:
             observed['outer_arc_label_evidence'] = outline
+            flat = find_end_view_flat_offset(mcp,drawing_id,revision,source,observed,chain['px_per_mm_estimated'],ocr)
+            if flat:
+                observed['flat_offset_evidence'] = flat
+                from drawing_end_hole_circle import end_view_flat_join_observation, end_view_flat_join_rays
+                joins = end_view_flat_join_rays(observed,source,chain['px_per_mm_estimated'])
+                if joins:
+                    traces = _read_passport_radial_traces(mcp,drawing_id,revision,source,joins['rays'])
+                    proof = end_view_flat_join_observation(joins,traces)
+                    if proof:
+                        flat['joins'] = proof
+            ears = find_end_view_ear_arcs(mcp,drawing_id,revision,source,observed,chain['px_per_mm_estimated'])
+            if ears:
+                observed['ear_arc_observations'] = ears
+                transitions = find_end_view_transitions(mcp,drawing_id,revision,source,observed,chain['px_per_mm_estimated'])
+                if transitions:
+                    observed['ear_transition_observations'] = transitions
+                caps = find_end_view_caps(mcp,drawing_id,revision,source,observed,chain['px_per_mm_estimated'])
+                if caps:
+                    observed['ear_cap_observations'] = caps
+                    from drawing_flange_profile import measured_flange_profile
+                    profile = measured_flange_profile(observed)
+                    if profile:
+                        observed['flange_profile_candidate'] = profile
         mounting = find_flange_mounting_diameter(mcp,drawing_id,revision,source,observed,chain,ocr)
         if mounting:
             observed['mounting_diameter_evidence'] = mounting
@@ -773,6 +796,108 @@ def find_outline_arc_dimension(mcp, drawing_id, revision, source, pattern, scale
             'reference_ocr_candidate_id':reference['ocr_candidate_id'],
             'glyph_similarity':similarity,'source_sha256':source['sha256'],'reviewed':False}
 
+
+
+def find_end_view_ear_arcs(mcp, drawing_id, revision, source, pattern, scale):
+    from math import dist
+    from drawing_end_hole_circle import end_view_ear_arc, end_view_ear_rays
+
+    def sample(hole, offsets=(-30,0,30)):
+        rays = end_view_ear_rays(pattern,hole,source,offsets=offsets)
+        return _read_passport_radial_traces(mcp,drawing_id,revision,source,rays) if rays else []
+
+    ears = []
+    for hole in pattern['holes_observed']:
+        traces = sample(hole)
+        ear = end_view_ear_arc(traces,scale)
+        if not ear:
+            ear = end_view_ear_arc(traces+sample(hole,(-50,-15,15,50)),scale)
+        if not ear:
+            x,y = (round(number) for number in hole['center_px'])
+            margin=round(max(hole['radii_px'])*2.3)
+            a,b=max(0,x-margin),max(0,y-margin)
+            r,s=min(source['width'],x+margin+1),min(source['height'],y+margin+1)
+            regions = read_drawing_stroke_boxes(mcp,drawing_id,revision,[[a,b,r-a,s-b]],include_circles=True)
+            centers = {tuple(circle['center_px']) for region in regions for circle in region.get('circles',())
+                       if circle['exact_samples']>=32 and dist(circle['center_px'],hole['center_px'])<=3
+                       and any(abs(radius-circle['radius_px'])<=2 for radius in hole['radii_px'])}
+            if len(centers)==1 and (x,y) not in centers:
+                ear = end_view_ear_arc(sample({**hole,'center_px':list(next(iter(centers)))}),scale)
+        if ear:
+            ears.append(ear)
+    return ears
+
+
+def find_end_view_transitions(mcp, drawing_id, revision, source, pattern, scale):
+    from drawing_end_hole_circle import end_view_transition_observation, end_view_transition_rays
+
+    proposals = end_view_transition_rays(pattern,source,scale)
+    observations = []
+    for index in range(0,len(proposals),4):
+        batch = proposals[index:index+4]
+        traces = _read_passport_radial_traces(mcp,drawing_id,revision,source,[item['trace'] for item in batch])
+        for proposal,trace in zip(batch,traces):
+            observation = end_view_transition_observation(proposal,trace,scale)
+            if observation:
+                observations.append(observation)
+    return observations
+
+
+def find_end_view_caps(mcp, drawing_id, revision, source, pattern, scale):
+    from drawing_end_hole_circle import end_view_cap_observation, end_view_cap_rays
+
+    caps=[]
+    for candidate in end_view_cap_rays(pattern,source):
+        traces=_read_passport_radial_traces(mcp,drawing_id,revision,source,candidate['rays'])
+        proof=end_view_cap_observation(candidate,traces,scale)
+        if proof:
+            caps.append(proof)
+    return caps
+
+
+def find_end_view_flat_offset(mcp, drawing_id, revision, source, pattern, scale, ocr):
+    from drawing_end_hole_circle import end_view_flat_bars, end_view_flat_nominal, end_view_flat_offset
+
+    x,y,w,h = pattern['view_box']
+    cx,cy = pattern['center_px']
+    radius = pattern['central_ring_radius_px']
+    margin=round(radius*1.13)
+    upper,lower=round(cy)-margin,round(cy)+margin
+    bands = [[x,y,w,upper-y],[x,lower,w,y+h-lower]]
+    regions = read_drawing_stroke_boxes(mcp,drawing_id,revision,
+        [box for box in bands if box[3]>=24],line_limit=64,stroke_metadata=True)
+    bars = [bar for region in regions for bar in end_view_flat_bars(pattern,region)]
+    if len(bars)!=1:
+        return None
+    center,level,edge = bars[0]
+    start,end=sorted((round(cy),level))
+    pad=round(radius*.55)
+    top,bottom=max(y,start-pad),min(y+h,end+pad)
+    left,right=max(x,edge-12),min(x+w,edge+13)
+    roots = read_drawing_stroke_boxes(mcp,drawing_id,revision,[[left,top,right-left,bottom-top]],
+                                      line_limit=32,stroke_metadata=True)
+    if len(roots)!=1:
+        return None
+    result = end_view_flat_offset(pattern,bars[0],roots[0],scale)
+    if not result:
+        return None
+    result.update(source_sha256=source['sha256'],view_box=pattern['view_box'],reviewed=False)
+    a,b=sorted((center,edge))
+    candidates=[row for row in (ocr or {}).get('candidates',()) if row.get('angle')==0
+                and re.fullmatch(r'\d{1,5}(?:[.,]\d{1,3})?',row['text'].strip())
+                and a+8<=row['box'][0] and row['box'][0]+row['box'][2]<=b-8
+                and y<=row['box'][1]<=level-5 and row['box'][1]+row['box'][3]>=level-33]
+    if not candidates:
+        return result
+    bounds=[row['box'] for row in candidates]
+    bx=max(a+2,int(min(v[0] for v in bounds))-20)
+    ex=min(b-2,int(max(v[0]+v[2] for v in bounds))+22)
+    by=max(y,int(min(v[1] for v in bounds))-10)
+    crop=[bx,by,ex-bx,min(y+h,level+3)-by]
+    label = _read_focused_dimension_digits(mcp,drawing_id,revision,source,crop)
+    result.update(end_view_flat_nominal(label,result),label_box=crop,
+                  candidate_ids=[row['id'] for row in candidates])
+    return result
 
 
 def find_flange_mounting_diameter(mcp, drawing_id, revision, source, pattern, chain, ocr):
