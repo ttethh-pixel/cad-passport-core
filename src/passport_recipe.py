@@ -512,15 +512,16 @@ def run_passport_recipe(mcp, drawing_id, document_id, cancelled, publish, metric
     metrics['recipe_lookup_s']=monotonic()-start
     recipe=None if stepwise_only else match.get('match')
 
-    def remember_bracket(candidate):
-        if (candidate.get('kind')=='two_ear_bracket' and candidate.get('drawing_id')==drawing_id
+    def remember_typed_passport(candidate):
+        if (candidate.get('kind') in ('two_ear_bracket','rounded_hex_support') and candidate.get('drawing_id')==drawing_id
                 and type(candidate.get('revision')) is int):
             if expected_passport_revision is not None and candidate['revision']!=expected_passport_revision:
                 raise RuntimeError('Ревизия паспорта изменилась при подготовке операций.')
-            metrics['bracket_stepwise_revision']=candidate['revision']
+            metrics['typed_passport_revision']=candidate['revision']
+            metrics['typed_passport_kind']=candidate['kind']
 
     if not recipe:
-        remember_bracket(match.get('candidate') or {})
+        remember_typed_passport(match.get('candidate') or {})
         metrics['recipe_fallback']=match.get('reason')
         publish('recipe_selection', reason=match.get('reason'))
         route=match.get('stepwise') or {}
@@ -585,8 +586,8 @@ def run_passport_recipe(mcp, drawing_id, document_id, cancelled, publish, metric
         fresh=call('tflex_match_passport_recipe',{'drawing_id':drawing_id,'stepwise_only':True})
         if mcp.document!=document:
             raise RuntimeError('Целевой документ или его ревизия изменились при повторном подборе.')
-        remember_bracket(fresh.get('candidate') or {})
-        if metrics.get('bracket_stepwise_revision',recipe['revision'])!=recipe['revision']:
+        remember_typed_passport(fresh.get('candidate') or {})
+        if metrics.get('typed_passport_revision',recipe['revision'])!=recipe['revision']:
             raise RuntimeError('Ревизия паспорта изменилась при повторном подборе.')
         route=fresh.get('stepwise') or {}
         if route.get('kind') in _STEPWISE_PASSPORT_KINDS and not cancelled.is_set():

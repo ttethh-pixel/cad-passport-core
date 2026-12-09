@@ -3233,23 +3233,24 @@ class App(tk.Tk):
         if flange_id:
             prompt+=(' Фланец '+flange_id+' и отверстия в его ушках тоже построены. '
                      'Сверь их в нативной модели перед добавлением остальных признаков.')
-        bracket_revision=metrics.get('bracket_stepwise_revision')
-        if bracket_revision and not self.cancelled.is_set():
+        typed_revision=metrics.get('typed_passport_revision')
+        if typed_revision and not self.cancelled.is_set():
+            title='опоры' if metrics.get('typed_passport_kind')=='rounded_hex_support' else 'кронштейна'
             document=self.mcp.document
             plan=checked(self.mcp.call('tools/call',{'name':'tflex_prepare_passport_build_plan','arguments':{
-                'drawing_id':passport_id,'passport_revision':bracket_revision,
+                'drawing_id':passport_id,'passport_revision':typed_revision,
                 'document_id':document['document_id'],'expected_revision':document['revision'],
             }}))
             first=plan.get('first_call') or {}
             if (plan.get('direct_run_allowed') is not False or not plan.get('plan_id')
                     or first.get('document_id')!=document['document_id']
                     or first.get('expected_revision')!=document['revision'] or self.mcp.document!=document):
-                raise RuntimeError('Мост не подтвердил первый шаг кронштейна на текущей ревизии.')
+                raise RuntimeError(f'Мост не подтвердил первый шаг построения {title} на текущей ревизии.')
             publish('passport_build_plan_prepared',plan_id=plan['plan_id'],steps=len(plan['steps']),
-                    text='Мост подготовил отдельные операции кронштейна')
+                    text=f'Мост подготовил отдельные операции {title}')
             checkpoint=metrics['passport_stepwise_plan']={
                 'plan_id':plan['plan_id'],'current':first,'step_count':len(plan['steps']),
-                'drawing_id':passport_id,'passport_revision':bracket_revision,
+                'drawing_id':passport_id,'passport_revision':typed_revision,
             }
             metrics['execution_route']='passport_stepwise'
             agent=ApiAgent(dict(self.settings),self.approve,self.log,mcp=self.mcp,
@@ -3260,15 +3261,16 @@ class App(tk.Tk):
                 return None
             if result['status']!='succeeded' or result['applied_steps']!=checkpoint['step_count']:
                 raise RuntimeError((result.get('error') or {}).get('message') or
-                                   'MCP не подтвердил все операции построения кронштейна.')
+                                   f'MCP не подтвердил все операции построения {title}.')
             current=self.mcp.document or {}
             if current.get('document_id')!=document['document_id']:
-                raise RuntimeError('Документ кронштейна изменился перед проверкой.')
+                raise RuntimeError('Целевой документ изменился перед проверкой.')
             invoke=agent.build_invoker(self.cancelled,'passport_stepwise')
             invoke('tflex_verify_model_features',{'document_id':current['document_id'],
                 'expected_revision':current['revision'],'drawing_id':passport_id,
-                'passport_revision':bracket_revision,'features':[]})
-            summary='Кронштейн построен через MCP. Все элементы проверены по текущей редакции паспорта.'
+                'passport_revision':typed_revision,'features':[]})
+            summary=(('Опора построена' if title=='опоры' else 'Кронштейн построен')+' через MCP. '
+                     'Все элементы проверены по текущей редакции паспорта.')
             publish('message_completed',item_id='passport-recipe-result',text=summary)
             if task.replay or 'save' not in task.plan:
                 return None

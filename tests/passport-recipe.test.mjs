@@ -50,7 +50,7 @@ test('MCP describes bracket passport structure without a document or nominal val
   const tool=tools.find(entry=>entry.name===name);
   assert.equal(tool.annotations.readOnlyHint,true);
   assert.deepEqual(tool.inputSchema.required,['kind']);
-  assert.deepEqual(tool.inputSchema.properties.kind.enum,['two_ear_bracket']);
+  assert.deepEqual(tool.inputSchema.properties.kind.enum,['two_ear_bracket','rounded_hex_support']);
 
   const result=await call(name,{kind:'two_ear_bracket'});
   assert.equal(result.status,'succeeded');
@@ -62,8 +62,36 @@ test('MCP describes bracket passport structure without a document or nominal val
       .map(([key,parameter])=>[key,parameter.value])),
   })));
   assert.deepEqual(Object.keys(result).sort(),['features','hints','kind','status','units']);
-  await assert.rejects(call(name,{kind:'unknown'}),/two_ear_bracket/);
-  await assert.rejects(call(name,{kind:'two_ear_bracket',ready:true}),/two_ear_bracket/);
+  await assert.rejects(call(name,{kind:'unknown'}),/Unknown passport structure kind/);
+  await assert.rejects(call(name,{kind:'two_ear_bracket',ready:true}),/one passport structure kind/);
+});
+
+test('an audited hex support gets a pinned native plan with separate required geometry facts',async()=>{
+  const guide=await call('tflex_describe_passport_structure',{kind:'rounded_hex_support'});
+  const dimensions={
+    base:{length:120,width:60,thickness:20,radius:10},boss:{diameter:40,height:50},
+    ribs:{thickness:12,foot_x:50,top_z:60},mounts:{center_x:50,center_y:20,diameter:10},
+    hex_socket:{across_vertices:30,depth:35,orientation:0},pilot:{diameter:12},underside_relief:{radius:10,rise:9},
+  };
+  const ready=record(guide.features.map(({id,enum_values})=>feature(id,Object.fromEntries(
+    Object.entries({...enum_values,...dimensions[id]}).map(([key,value])=>[key,
+      observed(value,typeof value==='number'?(key==='orientation'?'deg':'mm'):undefined)])
+  ))));
+  const accepted=await matchPassportRecipe(ready);
+  assert.equal(accepted.reason,'typed_rounded_hex_support_operations');
+  assert.equal(accepted.match,null);
+  assert.equal(accepted.candidate.steps.length,32);
+  assert.equal(accepted.candidate.drawing_id,'unit-passport');
+  assert.deepEqual(accepted.candidate.size_mm,[120,60,70]);
+  assert.ok(Math.abs(accepted.candidate.expected_volume_mm3-181843.2477686947)<.05);
+  assert.equal(compileBuildPlan({steps:accepted.candidate.steps},{passportPlan:true}).steps.length,32);
+  const relief=ready.body.features.find(row=>row.id==='underside_relief');
+  relief.parameters.axis={value:'Y',status:'assumed',note:'Направление явно разрешено как допущение.'};
+  assert.equal((await matchPassportRecipe(ready)).candidate,undefined);
+  ready.body.allow_assumptions=true;
+  assert.equal((await matchPassportRecipe(ready)).candidate.kind,'rounded_hex_support');
+  delete relief.parameters.rise;
+  assert.equal((await matchPassportRecipe(ready)).candidate,undefined);
 });
 
 test('an audited bracket passport produces only an experimental parametric plan',async()=>{

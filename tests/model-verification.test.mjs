@@ -32,6 +32,12 @@ const fixture={
 };
 const request={document_id:'plate',expected_revision:4,required_features,features};
 
+test('caller-supplied bores cannot widen axial verification with a curved entry range',async()=>{
+  const expected={...hole(-10,6,[3,10],true),lower_transition_mm:[0,4]};
+  const custom=[{feature_id:'left',checks:[{kind:'bore_z',expected}]}];
+  await assert.rejects(verifyModelFeatures({...request,features:custom},fixture),/curved entry/i);
+});
+
 test('stops before reading faces if the kernel reports missing geometry on the pinned revision',async()=>{
   await assert.rejects(verifyModelFeatures(request,{...fixture,
     measure:async()=>({status:'succeeded',context:contexts(4),measurement:{

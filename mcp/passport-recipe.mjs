@@ -6,6 +6,8 @@ import {loadWorkflow} from './workflows.mjs';
 import {passportRecipes,projectBracketSteps} from './passport-recipe-definitions.mjs';
 import {rectangularPocketChecks} from './model-verification.mjs';
 
+import {hexSupportCandidate} from './hex-support-passport.mjs';
+
 const within=(n,min,max)=>Number.isFinite(n)&&n>=min&&n<=max;
 
 function hole(f,allowAssumptions){
@@ -149,6 +151,10 @@ export async function matchPassportRecipe(record, root, environment, {stepwiseOn
       source_sha256:workflow.source_sha256,args,drawing_id,revision,
       size:bracket.candidate.size_mm,kind:'two_ear_bracket',verify_features:features.map(feature=>feature.id)}};
   }
+  const support=hexSupportCandidate(features,allowAssumptions);
+  if(support)return {status:'succeeded',match:null,reason:support.reason,
+    ...(support.detail&&{detail:support.detail}),
+    ...(support.candidate&&{candidate:{...support.candidate,drawing_id,revision}})};
   const stepwise=planRectangularPlate(features,allowAssumptions);
   if(stepwise)return {status:'succeeded',match:null,reason:'typed_plate_operations',
     stepwise:{...stepwise,drawing_id,revision}};

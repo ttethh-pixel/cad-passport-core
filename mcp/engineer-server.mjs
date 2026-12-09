@@ -38,6 +38,7 @@ import {checkAxialBuildPlan,checkLobedFlangeBuildPlan,checkBuildPlan,emptyPasspo
 import {analyzeDrawing, drawingFragment, reviewDrawing} from './drawing-review.mjs';
 import {DrawingPassports} from './drawing-passport.mjs';
 import {describeBracketPassport} from './bracket-passport.mjs';
+import {describeHexSupportPassport} from './hex-support-passport.mjs';
 import {matchPassportRecipe} from './passport-recipe.mjs';
 import {passportRecipes} from './passport-recipe-definitions.mjs';
 import { searchInventory } from './inventory.mjs';
@@ -204,7 +205,7 @@ const tools=[
     lobed_flange:{type:'object'},
     inputSchema:{type:'object'},args:{type:'object'},checks:{type:'array',maxItems:40,items:{type:'object'}}
   },['document_id','expected_revision']),
-  tool('tflex_prepare_passport_build_plan','Подготовить отдельные операции по актуальному паспорту для пустой закреплённой детали. scope=axial_base готовит только сверенную осевую часть. По умолчанию готовит план кронштейна. Модель изменяется после отдельных вызовов tflex_run.',{
+  tool('tflex_prepare_passport_build_plan','Подготовить отдельные операции по актуальному паспорту для пустой закреплённой детали. scope=axial_base готовит только сверенную осевую часть. По умолчанию выбирает типизированный план из паспорта. Модель изменяется после отдельных вызовов tflex_run.',{
     drawing_id:text,passport_revision:{type:'integer',minimum:1},document_id:text,expected_revision:{type:'integer',minimum:0},
     completed_operations:{type:'array',items:text,minItems:1,maxItems:32},
     scope:{type:'string',enum:['axial_base']},
@@ -317,8 +318,8 @@ tools.push(
   },[],false),
   tool('tflex_check_drawing_passport_update','Проверить предложенное обновление существующего паспорта. Возвращает проблемы и готовность к построению. Не сохраняет редакцию и не меняет CAD.',
     passportUpdateProperties,['drawing_id','expected_revision','candidate_ids','features','passport']),
-  tool('tflex_describe_passport_structure','Получить справочную структуру паспорта, если тип детали уже установлен. Для кронштейна с двумя ушками перечисляет ID элементов, обязательные параметры и фиксированные обозначения.',{
-    kind:{type:'string',enum:['two_ear_bracket']},
+  tool('tflex_describe_passport_structure','Получить справочную структуру паспорта, если тип детали уже установлен. Перечисляет ID элементов, обязательные параметры и фиксированные обозначения для кронштейна или опоры с шестигранным гнездом.',{
+    kind:{type:'string',enum:['two_ear_bracket','rounded_hex_support']},
   },['kind']),
   tool('tflex_get_drawing_passport','Прочитать ревизию паспорта. Без revision возвращает последнюю ревизию и список сохранённых ревизий.',passportRef,['drawing_id']),
   tool('tflex_read_drawing_region_ocr','Повторно прочитать спорную надпись в области исходного изображения паспорта. Для одного спорного числа выбери reading=digits и небольшой участок. В числовом режиме всегда используется Tesseract. Возвращает текст, координаты и движок OCR. Результат остаётся кандидатом.',{
@@ -1700,8 +1701,10 @@ async function call(name,a={}){
   }
   if(name==='tflex_prepare_drawing_passport')return drawingPassports.prepare(a.image_path,a.include_fragments,a.detailed);
   if(name==='tflex_describe_passport_structure'){
-    if(a.kind!=='two_ear_bracket'||Object.keys(a).length!==1)throw Error('Expected kind=two_ear_bracket.');
-    return describeBracketPassport();
+    if(Object.keys(a).length!==1)throw Error('Expected one passport structure kind.');
+    if(a.kind==='two_ear_bracket')return describeBracketPassport();
+    if(a.kind==='rounded_hex_support')return describeHexSupportPassport();
+    throw Error('Unknown passport structure kind.');
   }
   if(name==='tflex_get_drawing_passport')return drawingPassports.get(a.drawing_id,a.revision);
   if(name==='tflex_read_drawing_region_ocr')return drawingPassports.readRegion(a.drawing_id,a.revision,a.box,a.engine,a.reading);
@@ -1767,7 +1770,7 @@ async function call(name,a={}){
           return {...plan,scope:'axial_base',feature_id:axial.feature_id,stations_mm:axial.stations_mm,ready_for_full_model:false};
         }
         const {candidate}=await matchPassportRecipe(record,undefined,workflowEnvironment(),{stepwiseOnly:true});
-        if(candidate?.kind!=='two_ear_bracket')throw Error('PASSPORT_STEPWISE_PLAN_UNAVAILABLE');
+        if(!['two_ear_bracket','rounded_hex_support'].includes(candidate?.kind))throw Error('PASSPORT_STEPWISE_PLAN_UNAVAILABLE');
         const passport={drawing_id:a.drawing_id,revision:a.passport_revision};
         const request={document_id:a.document_id,expected_revision:a.expected_revision,steps:candidate.steps};
         if(a.completed_operations!==undefined){

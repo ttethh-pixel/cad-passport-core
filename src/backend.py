@@ -1075,12 +1075,17 @@ class ApiAgent:
                             numbers = drawing_numeric_candidates(self.mcp,drawing_id,revision,source)
                             if numbers:
                                 context['numeric_review_candidates'] = numbers
-        if compact and all(re.search(pattern,prompt,re.I) for pattern in
-                           (r'фланц|фланец',r'ушк|\bух[ао]',r'канал',r'стойк')):
+        family=None
+        if compact:
+            if all(re.search(pattern,prompt,re.I) for pattern in (r'шестигран',r'р[её]бр',r'(нижн|подошв)',r'сто[йе]к|бобыш')):
+                family='rounded_hex_support'
+            elif all(re.search(pattern,prompt,re.I) for pattern in (r'фланц|фланец',r'ушк|\bух[ао]',r'канал',r'стойк')):
+                family='two_ear_bracket'
+        if family:
             name='tflex_describe_passport_structure'
             if any(tool['name']==name for tool in self.mcp.tools):
                 try:
-                    result=self.mcp.call('tools/call',{'name':name,'arguments':{'kind':'two_ear_bracket'}})
+                    result=self.mcp.call('tools/call',{'name':name,'arguments':{'kind':family}})
                     guide=payload(result)
                     if not result.get('isError') and guide.get('status')=='succeeded':
                         context['candidate_structure']={key:value for key,value in guide.items() if key!='status'}

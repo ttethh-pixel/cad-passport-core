@@ -1,5 +1,6 @@
 import {isDeepStrictEqual} from 'node:util';
 import {bracketCandidate,bracketChecks} from './bracket-passport.mjs';
+import {hexSupportCandidate,hexSupportChecks} from './hex-support-passport.mjs';
 import {validateValue} from './catalog.mjs';
 import {axialPassportSection} from './axial-section-plan.mjs';
 
@@ -46,7 +47,7 @@ const checkTypes={
   },['center_xy_mm','z_span_mm','diameters_mm','angle_deg']),
   bore_z:object({
     center_xy_mm:tuple(number,2),diameter_mm:{type:'number',exclusiveMinimum:0},z_span_mm:tuple(number,2),tolerance_mm:tolerance,
-    void_below:{type:'boolean'},void_above:{type:'boolean'},
+    lower_transition_mm:tuple(number,2),void_below:{type:'boolean'},void_above:{type:'boolean'},
   },['center_xy_mm','diameter_mm','z_span_mm','void_below','void_above']),
 };
 const check=object({kind:{type:'string',enum:Object.keys(checkTypes)},expected:{type:'object',additionalProperties:false,properties:{}}},
@@ -72,7 +73,7 @@ const boreExpectation=({kind,expected:e})=>kind==='bore_z'
      diameter_mm:e.diameter_mm,void_below:e.void_below,void_above:e.void_above};
 
 
-function parseChecks(features) {
+function parseChecks(features,{allowCurvedEntry=false}={}) {
   if (!Array.isArray(features)||features.length>100) throw Error('Expected up to 100 feature entries');
   const result=new Map();
   for (const feature of features) {
@@ -88,6 +89,10 @@ function parseChecks(features) {
         expected.axial_span_mm??expected.z_span_mm;
       if (expected.min_mm?.some((n,i)=>n>expected.max_mm[i])||span&&span[0]>=span[1])
         throw Error('Check bounds must be ordered');
+      const transition=expected.lower_transition_mm;
+      if(transition&&(!allowCurvedEntry||raw.kind!=='bore_z'||!expected.void_below||!expected.void_above||
+          transition[0]>=transition[1]||span[0]<transition[0]||span[0]>transition[1]||transition[1]>=span[1]))
+        throw Error('Curved entry range requires a supported native passport plan.');
       if (raw.kind==='cylindrical_wall_line'){
         const length=Math.hypot(...expected.direction);
         if(!(length>0&&Number.isFinite(length)))throw Error('Cylinder axis direction must be finite and nonzero');
@@ -231,8 +236,11 @@ function compare({kind,expected},measurement,faces,threads,target) {
     // Older bridges only supplied axial evidence for Z.
     if((row.bore_axial_axis??'Z')!=='XYZ'[e.axis])return false;
     const center=transverse.map(i=>row.cylinder_axis_origin_mm[i]);
-    return same(center,e.center,tolerance)&&near(row.cylinder_diameter_mm,e.diameter_mm,tolerance)&&
-      same(row.bore_axial_span_mm,e.span,tolerance)&&
+    const actualSpan=row.bore_axial_span_mm;
+    const range=expected.lower_transition_mm;
+    const spanMatches=range?validNumbers(actualSpan,2)&&actualSpan[0]>=range[0]-tolerance&&
+      actualSpan[0]<=range[1]+tolerance&&near(actualSpan[1],e.span[1],tolerance):same(actualSpan,e.span,tolerance);
+    return same(center,e.center,tolerance)&&near(row.cylinder_diameter_mm,e.diameter_mm,tolerance)&&spanMatches&&
       row.bore_axis_void_below===e.void_below&&row.bore_axis_void_above===e.void_above;
   });
   if(kind==='face_absent')return {kind,status:matches.length?'unexpected':'matched',match_count:matches.length};
@@ -444,6 +452,7 @@ export async function verifyModelFeatures(args,{readContext,measure,listFaces,li
   let requirements;
   let requireSingleBody=false;
   let wholeAxial=null;
+  let expectedSupportVolume;
   if (drawing_id!==undefined||passport_revision!==undefined) {
     if (required_features!==undefined||typeof drawing_id!=='string'||!Number.isInteger(passport_revision)||passport_revision<2)
       throw Error('Provide a saved drawing passport ID and revision, or text requirements.');
@@ -463,24 +472,29 @@ export async function verifyModelFeatures(args,{readContext,measure,listFaces,li
       throw Error('MODEL_CHECK_PASSPORT_REQUIREMENTS_INCOMPLETE');
     const models=record.body.features;
     wholeAxial=models.length===1?axialPassportSection(models,record.body.allow_assumptions===true):null;
-    const bracket=models.some(f=>f.id==='flange'&&f.parameters?.shape?.value==='two_ear_flange')
-      ?bracketCandidate(models,record.body.allow_assumptions===true):null;
+    const allowAssumptions=record.body.allow_assumptions===true;
+    const bracket=bracketCandidate(models,allowAssumptions);
+    const support=hexSupportCandidate(models,allowAssumptions);
+    const typed=bracket||support;
+    expectedSupportVolume=support?.candidate?.expected_volume_mm3;
     if(wholeAxial){
       requireSingleBody=true;
       const id=wholeAxial.feature_id;
       const derived=wholeAxial.plan.expected_feature_checks;
       const additional=(checksById.get(id)??[]).filter(claim=>!derived.some(check=>isDeepStrictEqual(check,claim)));
       checksById.set(id,[...derived,...additional]);
-    }else if(bracket?.candidate){
+    }else if(typed?.candidate){
       // Use one consistent set of expected faces derived from this audited passport revision.
       requireSingleBody=true;
-      const typedChecks=parseChecks(bracketChecks(bracket.candidate,models));
+      const typedChecks=parseChecks(bracket?bracketChecks(bracket.candidate,models):hexSupportChecks(support.candidate),
+        {allowCurvedEntry:!!support?.candidate});
       for(const [id,checks] of typedChecks){
         const additional=(checksById.get(id)??[]).filter(claim=>!checks.some(check=>isDeepStrictEqual(check,claim)));
         checksById.set(id,[...checks,...additional]);
       }
     }else{
       if(bracket)throw Error('MODEL_CHECK_BRACKET_PASSPORT_CONFLICT: '+bracket.detail);
+      if(support)throw Error('MODEL_CHECK_HEX_SUPPORT_PASSPORT_CONFLICT: '+support.detail);
       for (const feature of models) checkExpectationsAgainstPassport(feature,checksById.get(feature.id));
     }
     requirements=Array.from(byFeature,([feature_id,requirement_ids])=>({feature_id,requirement_ids}));
@@ -534,6 +548,12 @@ export async function verifyModelFeatures(args,{readContext,measure,listFaces,li
       const expected=wholeAxial.plan.expected_volume_mm3;
       checks.push({kind:'volume',status:near(measured.measurement.volume_mm3,expected,.003)?'matched':'missing',
         expected_mm3:expected,actual_mm3:measured.measurement.volume_mm3});
+    }
+    if(drawing_id!==undefined&&row.feature_id==='base'&&expectedSupportVolume!==undefined&&
+        measured.measurement.volume_applicable!==false){
+      const actual=measured.measurement.volume_mm3;
+      checks.push({kind:'volume',status:near(actual,expectedSupportVolume,.1)?'matched':'missing',
+        expected_mm3:expectedSupportVolume,actual_mm3:actual});
     }
     return {...row,checks,status:!checks.length?'unverified':checks.every(item=>item.status==='matched')?'checks_passed':'mismatch'};
   });

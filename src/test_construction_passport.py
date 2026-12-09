@@ -53,7 +53,8 @@ class ConstructionPassportTests(unittest.TestCase):
             'first_call':first,'steps':[{'id':'create_block'}],
         }})
         def select(_, drawing_id, *_args, **_kwargs):
-            metrics['bracket_stepwise_revision']=4
+            metrics['typed_passport_revision']=4
+            metrics['typed_passport_kind']='two_ear_bracket'
         def execute(*_args, **_kwargs):
             self.app.mcp.document={'document_id':'part','revision':2}
             return {'status':'succeeded','applied_steps':1}
