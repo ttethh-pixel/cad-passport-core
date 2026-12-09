@@ -1044,8 +1044,10 @@ class ApiAgent:
         schema = {'type':'object','properties':{field:properties[field] for field in fields},
                   'required':list(fields),'additionalProperties':False}
         source = record.get('source') or {}
+        local_raster = (self.local_flash_preset and self.settings.get('drawing_text_only') is True
+                        and bool(source.get('sha256')))
         compact = (self.local_flash_preset and self.settings.get('drawing_text_only') is True
-                   and (user_clarified or bool(source.get('sha256'))))
+                   and (user_clarified or local_raster))
         if compact:
             from passport_compact_draft import COMPACT_PASSPORT_DRAFT_SCHEMA, compile_compact_passport_draft
         if compact and clarification:
@@ -1193,6 +1195,17 @@ class ApiAgent:
                 except ValueError as error:
                     self.emit(event('passport_draft_recovery',drawing_id=drawing_id,
                                     status='invalid_compact_draft',error=str(error)))
+                    if local_raster:
+                        failure = str(error)
+                        if 'duplicate identifier' in failure:
+                            reason = 'В черновике повторяется ключ размера или элемента.'
+                        elif 'requirement value conflicts' in failure:
+                            reason = 'Значение размера расходится с записью в исходных требованиях.'
+                        elif 'positive dimensions' in failure:
+                            reason = 'Модель указала некорректную область отметки на чертеже.'
+                        else:
+                            reason = 'Модель вернула поля, которые не согласуются со схемой паспорта.'
+                        raise PassportDraftBlocked(reason+' Паспорт остался на прежней редакции.') from error
                     return None
             elif not grouped and isinstance(draft,dict):
                 # Flash Next can JSON-encode a top-level tool field a second time.
@@ -1209,6 +1222,11 @@ class ApiAgent:
             if issue or cancelled.is_set():
                 self.emit(event('passport_draft_recovery',drawing_id=drawing_id,status='invalid_draft',error=issue))
                 return None
+            if local_raster and not user_clarified:
+                proposed=self.keep_only_reviewed_raster_views(record,draft)
+                if proposed:
+                    self.emit(event('passport_draft_recovery',drawing_id=drawing_id,
+                                    status='unconfirmed_view_claims',view_ids=proposed))
             if self.settings.get('drawing_text_only') is True and not user_clarified:
                 uncertain=self.mark_unanchored_raster_dimensions(record,draft)
                 if uncertain:
@@ -1307,6 +1325,20 @@ class ApiAgent:
             raise RuntimeError('MCP не подтвердил запись восстановленного паспорта. Проверьте его текущую редакцию.')
         self.emit(event('passport_draft_recovery',drawing_id=drawing_id,status='saved',revision=revision+1))
         return item_id,'Паспорт проверен и сохранён в редакции '+str(revision+1)+'.'
+
+    @staticmethod
+    def keep_only_reviewed_raster_views(record,draft):
+        trusted={view['id']:view for view in record['body'].get('passport',{}).get('views',[])
+                 if view.get('reviewed') is True}
+        proposed=[]
+        for view in draft['passport']['views']:
+            if view.get('reviewed') is not True:
+                continue
+            prior=trusted.get(view['id'])
+            if not prior or any(view.get(key)!=prior.get(key) for key in ('kind','label','box')):
+                view['reviewed']=False
+                proposed.append(view['id'])
+        return proposed
 
     @staticmethod
     def mark_unanchored_raster_dimensions(record,draft):

@@ -2895,7 +2895,7 @@ class CompactToolsTests(unittest.TestCase):
         mcp.call.side_effect=[{'structuredContent':value} for value in (record,ready)]
         settings={'url':'http://127.0.0.1:8080/v1','model':'qwen3.8-flash-next-iq2_xs','drawing_text_only':True}
         agent=ApiAgent(settings,Mock(),Mock(),mcp=mcp)
-        draft={'views':[{'i':'front','k':'view','l':'Главный','r':False,'b':[0,0,80,60]}],
+        draft={'views':[{'i':'front','k':'view','l':'Главный','r':True,'b':[0,0,80,60]}],
                'features':[],'steps':[],'gaps':[],'source_requirements':[]}
         reply={'tool_calls':[{'function':{'name':'drawing_passport_compact_draft','arguments':json.dumps(draft)}}]}
         with patch.object(agent,'read_provider_response',return_value=(reply,None)) as wire:
@@ -2905,6 +2905,18 @@ class CompactToolsTests(unittest.TestCase):
                          'drawing_passport_compact_draft')
         self.assertEqual([call.args[1]['name'] for call in mcp.call.call_args_list],
                          ['tflex_get_drawing_passport','tflex_check_drawing_passport_update'])
+        request=mcp.call.call_args.args[1]['arguments']
+        self.assertFalse(request['passport']['views'][0]['reviewed'])
+
+    def test_first_local_read_cannot_confirm_proposed_views_from_ocr(self):
+        trusted={'id':'front','kind':'view','label':'Главный','reviewed':True,'box':[2,3,80,60]}
+        side={'id':'side','kind':'view','label':'Боковой','reviewed':True,'box':[90,3,50,60]}
+        previous={'body':{'passport':{'views':[trusted,side]}}}
+        draft={'passport':{'views':[trusted.copy(),{**side,'box':[91,3,50,60]},
+                                     {**side,'id':'unknown','label':'Unknown'}]}}
+        self.assertEqual(ApiAgent.keep_only_reviewed_raster_views(previous,draft),['side','unknown'])
+        self.assertEqual([row['reviewed'] for row in draft['passport']['views']],[True,False,False])
+        self.assertTrue(side['reviewed'])
 
     def test_local_grouped_passport_preflights_and_saves_only_complete_group_set(self):
         from backend import PassportDraftBlocked
