@@ -1,6 +1,6 @@
 import unittest
 
-from drawing_section_bores import axial_bore_observations
+from drawing_section_bores import axial_bore_observations, opposed_bore_observation
 
 
 class SectionBoreTest(unittest.TestCase):
@@ -45,3 +45,25 @@ class SectionBoreTest(unittest.TestCase):
         self.assertEqual(step['depth_axis_px'],'X')
         self.assertEqual(step['counterbore_side_in_pixels'],'at_max_pixel')
         self.assertEqual(step['counterbore_depth_mm_estimated'],23.3)
+
+
+    def test_uses_bottom_datum_beyond_narrower_entrance_instead_of_wall_end(self):
+        scale={'px_per_mm':2.4137}
+        step={'depth_axis_px':'Y','counterbore_side_in_pixels':'at_min_pixel',
+              'evidence_px':{'throat':[804,877,447,525]}}
+        region={'box':[728,509,226,66],
+                'horizontal':[[761,524,921,524],[734,537,771,537],[911,537,950,537],[734,548,944,548]],
+                'vertical':[[761,524,761,537],[920,524,920,537],[770,536,770,549],[912,536,912,549]]}
+        result=opposed_bore_observation(scale,step,region)
+        self.assertEqual(result['counterbore_diameter_mm_estimated'],65.9)
+        self.assertEqual(result['visible_wall_length_mm'],5.4)
+        self.assertEqual(result['entry_diameter_mm_estimated'],58.8)
+        self.assertEqual(result['evidence_px']['end_datum'],548)
+        self.assertEqual(result['total_depth_to_seat_shoulder_mm_estimated'],9.7)
+        self.assertNotIn('counterbore_depth_mm_estimated',result)
+        no_exit={**region,'vertical':region['vertical'][:2]}
+        limited=opposed_bore_observation(scale,step,no_exit)
+        self.assertEqual(limited['visible_wall_length_mm'],5.4)
+        self.assertNotIn('total_depth_to_seat_shoulder_mm_estimated',limited)
+        off_axis={**region,'vertical':[[750,524,750,537],[920,524,920,537]]}
+        self.assertIsNone(opposed_bore_observation(scale,step,off_axis))

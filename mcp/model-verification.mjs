@@ -6,7 +6,7 @@ import {axialPassportSection} from './axial-section-plan.mjs';
 import {radialBorePassport,checkRadialBoreFaces} from './radial-bore-passport.mjs';
 import {lobedFlangePassport} from './lobed-flange-plan.mjs';
 import {boreEntryShape,boreEntryChamfers,boreEntryFace} from './bore-entry-chamfer.mjs';
-import {doubleCounterboreShape,doubleCounterbores,doubleCounterboreChecks} from './double-counterbore.mjs';
+import {doubleCounterboreShape,doubleCounterbores,doubleCounterboreChecks,opposedEntryWithRelief} from './double-counterbore.mjs';
 import {tangentLobedBaseShape,tangentLobedBasePassport,lobedBaseFaces} from './tangent-lobed-base.mjs';
 import {undersideReliefShape,undersideReliefPassport,undersideReliefFits,undersideReliefMaterial} from './underside-relief.mjs';
 import {mountingBoreShape,mountingBorePassport,mountingBoreChecks} from './mounting-bore-passport.mjs';
@@ -464,6 +464,7 @@ export async function verifyModelFeatures(args,{readContext,measure,listFaces,li
   let wholeAxial=null;
   let radial=null;
   let relief=null;
+  let opposed=[];
   let entryChamfers=[];
   let expectedSupportVolume;
   if (drawing_id!==undefined||passport_revision!==undefined) {
@@ -523,7 +524,7 @@ export async function verifyModelFeatures(args,{readContext,measure,listFaces,li
         checkExpectationsAgainstPassport(feature,checksById.get(feature.id));
       }
     }
-    const opposed=doubleCounterbores(models,allowAssumptions);
+    opposed=doubleCounterbores(models,allowAssumptions);
     for(const feature of models){
       if(feature.parameters?.shape?.value===doubleCounterboreShape&&checksById.has(feature.id))
         throw Error('MODEL_CHECK_DOUBLE_COUNTERBORE_REQUIRES_DERIVED_PASSPORT_CHECKS');
@@ -592,20 +593,30 @@ export async function verifyModelFeatures(args,{readContext,measure,listFaces,li
     if (result.status!=='succeeded'||!Array.isArray(result.faces)) throw Error('MODEL_CHECK_FACES_UNAVAILABLE');
     faces=result.faces;
   }
+  const checkSamples=async(samples,error)=>{
+    const ref=target[0].ref;
+    const result=await sampleMaterial(ref,samples.map(row=>row.point_mm));
+    if(result?.status!=='succeeded'||!['document_id','revision','kind','id','body_index'].every(key=>
+       result.target_ref?.[key]===ref[key])||!Array.isArray(result.samples)||result.samples.length!==samples.length||
+       samples.some((row,i)=>!same(result.samples[i]?.point_mm,row.point_mm,1e-8)))throw Error(error);
+    return {status:samples.every((row,i)=>row.enclosure===result.samples[i].enclosure)?'matched':'missing',samples:result.samples};
+  };
   let reliefCheck;
   if(relief){
     reliefCheck={kind:'passport_underside_relief_bounds',status:undersideReliefFits(relief,measured.measurement)?'matched':'missing'};
     if(reliefCheck.status==='matched'){
-      const ref=target[0].ref,samples=undersideReliefMaterial(relief,true);
-      const result=await sampleMaterial(ref,samples.map(row=>row.point_mm));
-      if(result?.status!=='succeeded'||!['document_id','revision','kind','id','body_index'].every(key=>
-         result.target_ref?.[key]===ref[key])||result.samples?.length!==samples.length||
-         samples.some((row,i)=>!same(result.samples[i]?.point_mm,row.point_mm,1e-8)))
-        throw Error('MODEL_CHECK_UNDERSIDE_RELIEF_EVIDENCE_UNAVAILABLE');
-      reliefCheck={kind:'passport_underside_relief_material',
-        status:samples.every((row,i)=>row.enclosure===result.samples[i].enclosure)?'matched':'missing',
-        samples:result.samples};
+      reliefCheck={kind:'passport_underside_relief_material',...await checkSamples(undersideReliefMaterial(relief,true),
+        'MODEL_CHECK_UNDERSIDE_RELIEF_EVIDENCE_UNAVAILABLE')};
     }
+  }
+  const relievedEntries=new Map();
+  if(reliefCheck?.status==='matched')for(const spec of opposed){
+    const alternate=opposedEntryWithRelief(spec,relief);
+    if(!alternate)continue;
+    const native=alternate.faces.map(row=>compare(row,measured.measurement,faces,[],target[0].ref));
+    const material={kind:'passport_opposed_entry_shoulder',...await checkSamples(alternate.samples,
+      'MODEL_CHECK_OPPOSED_ENTRY_EVIDENCE_UNAVAILABLE')};
+    relievedEntries.set(spec.feature_id,[...native,material]);
   }
   let threads=[];
   if(allChecks.some(row=>row.kind==='thread_z')){
@@ -620,6 +631,7 @@ export async function verifyModelFeatures(args,{readContext,measure,listFaces,li
   const features_result=requirements.map(row=>{
     const checks=(checksById.get(row.feature_id)??[]).map(spec=>compare(spec,measured.measurement,faces,threads,target?.[0]?.ref));
     if(relief?.feature_id===row.feature_id)checks.push(reliefCheck);
+    if(relievedEntries.has(row.feature_id))checks.splice(0,2,...relievedEntries.get(row.feature_id));
     if(radial?.feature_id===row.feature_id){
       checks.push(...checkRadialBoreFaces(radial,faces).map(({axis,side,matched,ref})=>({
         kind:'passport_radial_bore',axis,side,status:matched?'matched':'missing',...(matched&&{ref}),

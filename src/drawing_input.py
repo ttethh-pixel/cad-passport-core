@@ -259,7 +259,7 @@ def drawing_circular_scale(mcp, drawing_id, revision, source, strokes, ocr):
 
 
 def drawing_section_bore_evidence(mcp, drawing_id, revision, source, scale):
-    from drawing_section_bores import axial_bore_observations
+    from drawing_section_bores import axial_bore_observations, opposed_bore_observation, opposite_step_crop
 
     if not scale or not any(len(row['diameters_mm_estimated'])>1 for row in scale['circles']):
         return []
@@ -284,9 +284,19 @@ def drawing_section_bore_evidence(mcp, drawing_id, revision, source, scale):
     boxes=list(dict.fromkeys(tuple(box) for box in boxes))
     if sum(w*h for x,y,w,h in boxes)>4000000:
         return []
-    return axial_bore_observations(scale,read_drawing_stroke_boxes(
-        mcp,drawing_id,revision,[list(box) for box in boxes],line_limit=32,
-    ))
+    sections=read_drawing_stroke_boxes(mcp,drawing_id,revision,[list(box) for box in boxes],line_limit=32)
+    steps=axial_bore_observations(scale,sections)
+    far_boxes=[opposite_step_crop(step,width,height) for step in steps[:3]]
+    if not far_boxes:
+        return steps
+    closeups=read_drawing_stroke_boxes(mcp,drawing_id,revision,far_boxes,line_limit=32)
+    for step,box in zip(steps,far_boxes):
+        region=next((row for row in closeups if row['box']==box),None)
+        if region:
+            other=opposed_bore_observation(scale,step,region)
+            if other:
+                step['opposed_counterbore']=other
+    return steps
 
 
 def drawing_numeric_candidates(mcp, drawing_id, revision, source):
