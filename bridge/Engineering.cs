@@ -630,11 +630,20 @@ namespace TflexCodexBridge {
       if(target!=null)return MeasureSelected(d,Resolve(target),target,scope??"target");
       var ops=target==null?Document3D.GetOperations(d).Where(o=>o.TopLevel).ToArray():new[]{Resolve(target) as Operation};
       var bodies=new List<BaseBody>();var boxes=new List<double[]>();
-      foreach(var o in ops){if(o==null)throw new ArgumentException("Operation required");foreach(BaseBody b in o.Geometry.Solid)bodies.Add(b);if(o.Geometry.Solid.Cast<object>().Any())boxes.Add(Box(o));}
+      var owners=new List<Tuple<Operation,int>>();
+      foreach(var o in ops){
+        if(o==null)throw new ArgumentException("Operation required");
+        int bodyIndex=0;
+        foreach(BaseBody b in o.Geometry.Solid){
+          bodies.Add(b);
+          owners.Add(Tuple.Create(o,bodyIndex++));
+        }
+        if(o.Geometry.Solid.Cast<object>().Any())boxes.Add(Box(o));
+      }
       double? volume=bodies.Count==0?0:CadApiCompatibility.VolumeMm3(bodies);
       if(volume.HasValue&&(double.IsNaN(volume.Value)||double.IsInfinity(volume.Value)||volume.Value<0))throw new InvalidOperationException("INVALID_VOLUME");
       var min=new double[3];var max=new double[3];if(boxes.Count>0)for(int i=0;i<3;i++){min[i]=boxes.Min(b=>b[i]);max[i]=boxes.Max(b=>b[i+3]);}
-      var diagnostics=BodyDiagnostics(bodies);
+      var diagnostics=BodyDiagnostics(bodies,index=>DiagnosticBodyOwner(owners[index].Item1,owners[index].Item2));
       return D("units","mm","volume_units","mm3","body_count",bodies.Count,"volume_mm3",volume,"min_mm",min,"max_mm",max,"size_mm",Enumerable.Range(0,3).Select(i=>max[i]-min[i]).ToArray(),"volume_applicable",volume.HasValue,"valid",boxes.Count>0&&(!volume.HasValue||volume.Value>0)&&diagnostics.Length==0,"geometry_diagnostics",diagnostics,"scope",scope??"model","result_kind","solid","selection","top_level_operations");
     }
     double? ReadSavedImportedVolume(Document source,Dictionary<string,object> reference) {
@@ -703,8 +712,16 @@ namespace TflexCodexBridge {
       for(int i=0;i<3;i++){int axis=i;min[i]=boxes.Min(b=>axis==0?Math.Min(b.Minimum.X,b.Maximum.X):axis==1?Math.Min(b.Minimum.Y,b.Maximum.Y):Math.Min(b.Minimum.Z,b.Maximum.Z))*1000;max[i]=boxes.Max(b=>axis==0?Math.Max(b.Minimum.X,b.Maximum.X):axis==1?Math.Max(b.Minimum.Y,b.Maximum.Y):Math.Max(b.Minimum.Z,b.Maximum.Z))*1000;}
       result["min_mm"]=min;result["max_mm"]=max;result["size_mm"]=Enumerable.Range(0,3).Select(i=>max[i]-min[i]).ToArray();result["bounds_valid"]=true;
     }
-    static object[] BodyDiagnostics(List<BaseBody> bodies) {
-      return bodies.SelectMany(b=>b.Check()??new List<BaseBody.CheckResult>()).Select(c=>(object)D("state",c.State,"caption",c.StateCaption,"description",c.StateDescription)).ToArray();
+    Dictionary<string,object> DiagnosticBodyOwner(Operation operation,int index) {
+      return D("operation_ref",Ref(operation,"operation"),"object_id",operation.ObjectId.ToString(),
+        "operation_type",operation.GetType().Name,"body_index",index);
+    }
+    static object[] BodyDiagnostics(List<BaseBody> bodies,Func<int,Dictionary<string,object>> owner=null) {
+      return bodies.SelectMany((body,index)=>(body.Check()??new List<BaseBody.CheckResult>()).Select(c=>{
+        var diagnostic=D("state",c.State,"caption",c.StateCaption,"description",c.StateDescription);
+        if(owner!=null)diagnostic["body_owner"]=owner(index);
+        return (object)diagnostic;
+      })).ToArray();
     }
     Dictionary<string,object> MeasureSelected(Document d,ModelObject selected,Dictionary<string,object> reference,string scope) {
       string kind=S(reference,"kind");
@@ -723,7 +740,8 @@ namespace TflexCodexBridge {
           double? volume=CadApiCompatibility.VolumeMm3(bodies);
           if(volume.HasValue&&(double.IsNaN(volume.Value)||double.IsInfinity(volume.Value)||volume.Value<0))throw new InvalidOperationException("INVALID_VOLUME");
           result["body_count"]=bodies.Count;result["volume_mm3"]=volume;result["volume_applicable"]=volume.HasValue;
-          var diagnostics=BodyDiagnostics(bodies);result["geometry_diagnostics"]=diagnostics;
+          int start=kind=="body"?(int)N(reference,"body_index",-1):0;
+          var diagnostics=BodyDiagnostics(bodies,index=>DiagnosticBodyOwner(op,start+index));result["geometry_diagnostics"]=diagnostics;
           result["valid"]=bodies.All(b=>b.FindBoundBox().Valid)&&(!volume.HasValue||volume.Value>0)&&diagnostics.Length==0;
           var boxes=bodies.Select(b=>b.FindBoundBox()).ToArray();
           var min=new double[3];var max=new double[3];
@@ -1763,7 +1781,8 @@ namespace TflexCodexBridge {
         else {
           before=Measure(d,null);row["before"]=before;scoped["model"]=D("before",before);
           if(GeometrySafety.BuilderHasInvalidModel(operation,before as Dictionary<string,object>)){
-            row["error_code"]="MODEL_GEOMETRY_INVALID";throw new InvalidOperationException("MODEL_GEOMETRY_INVALID");
+            row["error_code"]="MODEL_GEOMETRY_INVALID";row["mutation_started"]=false;
+            throw new InvalidOperationException("MODEL_GEOMETRY_INVALID");
           }
           transaction=new RollbackProof.Ownership(d,Instance,owner,id,Register(d),preflightRevision);
           if(rollbackTransaction!=null)throw new InvalidOperationException("NATIVE_TRANSACTION_ALREADY_RUNNING");
