@@ -2,11 +2,11 @@
 
 ИИ‑ассистент для T‑FLEX CAD 17 x64. Строит и редактирует модели, выпускает ассоциативные чертежи и проверяет их через локальный MCP. Работает с открытым документом и выделенными объектами. План, уточнения и измеренный результат остаются в одной карточке.
 
-**[Скачать EXE для Windows x64](https://github.com/ttethh-pixel/T-FLEX-mcp-chat/releases/download/v0.2.2/TflexAssistant-Setup-0.2.2.exe)** · [SHA‑256](https://github.com/ttethh-pixel/T-FLEX-mcp-chat/releases/download/v0.2.2/TflexAssistant-Setup-0.2.2.exe.sha256) · [Описание выпуска](https://github.com/ttethh-pixel/T-FLEX-mcp-chat/releases/tag/v0.2.2)
+**[Скачать EXE для Windows x64](https://github.com/ttethh-pixel/T-FLEX-mcp-chat/releases/download/v0.2.5/TflexAssistant-Setup-0.2.5.exe)** · [SHA‑256](https://github.com/ttethh-pixel/T-FLEX-mcp-chat/releases/download/v0.2.5/TflexAssistant-Setup-0.2.5.exe.sha256) · [Описание выпуска](https://github.com/ttethh-pixel/T-FLEX-mcp-chat/releases/tag/v0.2.5)
 
 [Архив выпусков](https://github.com/ttethh-pixel/T-FLEX-mcp-chat/releases) · [Хроника разработки по неделям](docs/DEVELOPMENT-LOG.md)
 
-Пакет оформления Codemode разносит конфликтующие ассоциативные размеры, проверяя их нативные привязки после переноса. На кронштейне после повторного открытия GRB подтверждены три вида и 20 ассоциативных размеров на A3 1:1 и A4 1:2. Проверка отрисованных аннотаций не показала нелинейных пересечений. [Протокол проверки](docs/SUPPORT-IMAGE-LIVE-EVIDENCE.json)
+Пакет оформления Codemode разносит конфликтующие ассоциативные размеры, проверяя их нативные привязки после переноса. На кронштейне после повторного открытия GRB подтверждены три вида и 20 ассоциативных размеров на A3 1:1 и A4 1:2. Проверка отрисованных аннотаций не показала нелинейных пересечений. [Протокол проверки](docs/SUPPORT-IMAGE-LIVE-EVIDENCE.json) На фасонной детали подтверждены ассоциативный Ø66 на осевом разрезе и остаточная толщина дна 5 мм. Ещё два контура требуют обмера. [Замеры новой версии](docs/VALIDATION.md#2026-12-09--ассоциативная-расточка-и-остаточная-толщина-после-выборки)
 
 На T‑FLEX 17.1.20.0 пакет с обязательным обмером объёма или площади останавливается до изменения документа. Чат может продолжить построение пошагово с проверкой геометрии и габаритов.
 
