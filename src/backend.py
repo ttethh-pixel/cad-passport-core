@@ -216,6 +216,7 @@ STABLE_READ_TOOLS = {
     'tflex_get_context','tflex_measure','tflex_list_faces','tflex_list_edges','tflex_sample_material','tflex_get_drawing_passport',
     'tflex_find_operations','tflex_describe_operation','tflex_describe_operations',
     'tflex_find_build_routes','tflex_find_recipe_stages','tflex_describe_recipe','tflex_read_drawing_region_ocr',
+    'tflex_prepare_passport_build_plan',
 }
 
 
@@ -3706,10 +3707,10 @@ class ApiAgent:
                                           'keys':{row['key'] for row in structured.get('results',[])
                                                   if row.get('status')=='succeeded'}}
                     build_observed |= build_write and ok and structured.get('status')=='succeeded'
-                    if (name=='tflex_check_build_plan' and self.compact_tools and ok
+                    if (name in ('tflex_check_build_plan','tflex_prepare_passport_build_plan') and self.compact_tools and ok
                             and 'tflex_next_build_step' in base_tools and run_tool):
                         plan_id, first_call, steps = (structured.get(key) for key in ('plan_id','first_call','steps'))
-                        max_steps = 32 if {'axial_stations_mm','lobed_flange'} & args.keys() else 20
+                        max_steps = 32 if name=='tflex_prepare_passport_build_plan' or {'axial_stations_mm','lobed_flange'} & args.keys() else 20
                         if isinstance(plan_id,str) and isinstance(first_call,dict) and isinstance(steps,list) and 1<=len(steps)<=max_steps:
                             definition = {'first_call':first_call,'step_count':len(steps)}
                             if all(isinstance(step,dict) and isinstance(step.get('id'),str) for step in steps):

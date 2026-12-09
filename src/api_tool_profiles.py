@@ -101,6 +101,7 @@ CAD на этом этапе не меняется."""
 
 MODEL_TOOLS = frozenset((
     'tflex_find_build_routes', 'tflex_get_context', 'tflex_check_build_plan', 'tflex_next_build_step',
+    'tflex_prepare_passport_build_plan',
     'tflex_find_operations', 'tflex_describe_operation', 'tflex_describe_operations',
     'tflex_find_recipe_stages', 'tflex_describe_recipe', 'tflex_run',
     'tflex_codemode_execute', 'tflex_run_auto_sequence',
@@ -276,6 +277,7 @@ DISCOVERY_FOLLOWUP_TOOLS = {
     'tflex_operation_status', 'tflex_operation_reconcile',
     'tflex_list_edges', 'tflex_list_faces', 'tflex_verify_model_features', 'tflex_sample_material',
     'tflex_describe_operation', 'tflex_describe_operations', 'tflex_check_build_plan', 'tflex_next_build_step',
+    'tflex_prepare_passport_build_plan',
 }
 
 STARTING_PRIMITIVES = (

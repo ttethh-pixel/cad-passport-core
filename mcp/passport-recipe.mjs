@@ -3,6 +3,7 @@ import {axialPassportSection} from './axial-section-plan.mjs';
 import {lobedFlangePassport} from './lobed-flange-plan.mjs';
 import {radialBorePassport} from './radial-bore-passport.mjs';
 import {boreEntryChamfers} from './bore-entry-chamfer.mjs';
+import {doubleCounterbores} from './double-counterbore.mjs';
 import {mm,near,observed,exactKeys} from './passport-geometry.mjs';
 import {loadWorkflow} from './workflows.mjs';
 import {passportRecipes,projectBracketSteps} from './passport-recipe-definitions.mjs';
@@ -160,6 +161,8 @@ export async function matchPassportRecipe(record, root, environment, {stepwiseOn
   const stepwise=planRectangularPlate(features,allowAssumptions);
   if(stepwise)return {status:'succeeded',match:null,reason:'typed_plate_operations',
     stepwise:{...stepwise,drawing_id,revision}};
+  const opposed=doubleCounterbores(features,allowAssumptions);
+  const scopedStages=opposed.map(({feature_id})=>({drawing_id,revision,scope:'double_counterbore',feature_id}));
   const axial=axialPassportSection(features,allowAssumptions);
   if(axial){
     const flange=lobedFlangePassport(features,axial.stations_mm,allowAssumptions);
@@ -168,13 +171,15 @@ export async function matchPassportRecipe(record, root, environment, {stepwiseOn
     const chamfers=boreEntryChamfers(features,axial.stations_mm,flange,allowAssumptions);
     const radialStage=radial&&(!flange||radial.axial_position_mm+radial.witness_offset_mm<flange.dimensions.axial_start_mm);
     return {status:'succeeded',match:null,reason:'typed_axial_section_operations',
-      stepwise:{kind:'axial_section',feature_id:axial.feature_id,stations_mm:axial.stations_mm,
+      ...(scopedStages.length&&{scoped_stages:scopedStages}),stepwise:{kind:'axial_section',feature_id:axial.feature_id,stations_mm:axial.stations_mm,
         partial:features.length>1,drawing_id,revision,...(flange&&{flange}),...(radialStage&&{radial}),...(chamfers.length&&{chamfers})}};
   }
   const axialBushing=planAxialBushing(features,allowAssumptions);
   if(axialBushing)return {status:'succeeded',match:null,reason:'typed_axial_bushing_operations',
     stepwise:{...axialBushing,drawing_id,revision}};
   const match=plate(features,allowAssumptions)||flange(features,allowAssumptions);
+  if(!match&&scopedStages.length)return {status:'succeeded',match:null,reason:'typed_double_counterbore_stage',
+    scoped_stages:scopedStages};
   if(!match)return {status:'succeeded',match:null,reason:'no_supported_geometry'};
   // Unknown or extra requirements must never silently disappear in a simple recipe.
   const expected={

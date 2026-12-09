@@ -39,6 +39,9 @@ axes="X", "Y" или "XY", отдельное подтверждённое чи�
 Для фаски 45° у входа в осевое отверстие опиши отдельный признак shape="coaxial_bore_entry_chamfer",
 axis="Z", side="min" или "max" по базе осевых станций, bore_diameter и width в мм, angle в градусах.
 Привяжи фаску к осевому разрезу, где видно, какой торец и какой диаметр она оформляет.
+Для сквозного отверстия с двумя расточками укажи shape="double_counterbore", axis="Z", x, y,
+lower_z, upper_z, diameter, low_diameter, high_diameter, low_depth и high_depth в мм.
+Торцы и глубины отсчитываются от базы модели. Подтверди каждый диаметр и каждую глубину отдельно.
 У отверстия запиши axis, mode, x, y, diameter. Для этих двух типовых деталей X/Y отсчитываются от центра
 заготовки, ось отверстий Z, значение сквозного режима through. Числовые значения с unit="mm".
 Сохрани источник параметра с status="confirmed" и областью или ссылкой на OCR. Вычисленные значения
@@ -572,6 +575,15 @@ def run_passport_recipe(mcp, drawing_id, document_id, cancelled, publish, metric
     if mcp.document!=document:
         raise RuntimeError('Целевой документ или его ревизия изменились при подборе рецепта.')
     metrics['recipe_lookup_s']=monotonic()-start
+    scoped=match.get('scoped_stages')
+    if isinstance(scoped,list):
+        metrics['passport_scoped_stages']=[
+            {'drawing_id':drawing_id,'passport_revision':stage['revision'],
+             'scope':stage['scope'],'feature_id':stage['feature_id']}
+            for stage in scoped if isinstance(stage,dict) and stage.get('drawing_id')==drawing_id and
+            type(stage.get('revision')) is int and
+            (expected_passport_revision is None or stage['revision']==expected_passport_revision)
+        ]
     recipe=None if stepwise_only else match.get('match')
 
     def remember_typed_passport(candidate):

@@ -1832,9 +1832,14 @@ class CompactToolsTests(unittest.TestCase):
         self.assertNotIn('tflex_run',preview)
 
     def test_compact_checked_plan_executes_only_registered_steps_through_normal_approval(self):
+        for preview_tool in ('tflex_check_build_plan','tflex_prepare_passport_build_plan'):
+            with self.subTest(preview_tool=preview_tool):
+                self.check_compact_registered_plan(preview_tool)
+
+    def check_compact_registered_plan(self,preview_tool):
         from backend import CHECKED_PLAN_TOOL
 
-        names = ('tflex_check_build_plan','tflex_run','tflex_next_build_step')
+        names = (preview_tool,'tflex_run','tflex_next_build_step')
         mcp = Mock(tools=[{'name':name,'inputSchema':{'type':'object'},
                            'annotations':{'readOnlyHint':name!='tflex_run'}} for name in names],
                    application_id='fixture',mode_instructions='',stage_label=Mock(return_value='Строю'))
@@ -1860,14 +1865,14 @@ class CompactToolsTests(unittest.TestCase):
                 'name':name,'arguments':json.dumps(args)}}]})
 
         with patch('backend.urllib.request.urlopen',side_effect=[
-                command('preview','tflex_check_build_plan',{}),
+                command('preview',preview_tool,{}),
                 command('build',CHECKED_PLAN_TOOL,{'plan_id':'native-plan'}),
                 command('repeat',CHECKED_PLAN_TOOL,{'plan_id':'native-plan'}),
                 reply({'role':'assistant','content':'Готово'}),
         ]) as provider:
             agent.run('Построй деталь',[],threading.Event())
         observed = [row.args[1] for row in mcp.call.call_args_list]
-        self.assertEqual([row['name'] for row in observed],['tflex_check_build_plan','tflex_run',
+        self.assertEqual([row['name'] for row in observed],[preview_tool,'tflex_run',
                          'tflex_next_build_step','tflex_run','tflex_next_build_step'])
         self.assertEqual([row.args[0] for row in approve.call_args_list],['tflex_run','tflex_run'])
         self.assertEqual(observed[2]['arguments']['operation_id'],observed[1]['arguments']['operation_id'])

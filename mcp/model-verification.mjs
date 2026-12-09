@@ -6,6 +6,7 @@ import {axialPassportSection} from './axial-section-plan.mjs';
 import {radialBorePassport,checkRadialBoreFaces} from './radial-bore-passport.mjs';
 import {lobedFlangePassport} from './lobed-flange-plan.mjs';
 import {boreEntryShape,boreEntryChamfers,boreEntryFace} from './bore-entry-chamfer.mjs';
+import {doubleCounterboreShape,doubleCounterbores,doubleCounterboreChecks} from './double-counterbore.mjs';
 
 const number={type:'number'};
 const text={type:'string',minLength:1};
@@ -517,6 +518,15 @@ export async function verifyModelFeatures(args,{readContext,measure,listFaces,li
           throw Error('MODEL_CHECK_ENTRY_CHAMFER_REQUIRES_DERIVED_PASSPORT_CHECKS');
         checkExpectationsAgainstPassport(feature,checksById.get(feature.id));
       }
+    }
+    const opposed=doubleCounterbores(models,allowAssumptions);
+    for(const feature of models){
+      if(feature.parameters?.shape?.value===doubleCounterboreShape&&checksById.has(feature.id))
+        throw Error('MODEL_CHECK_DOUBLE_COUNTERBORE_REQUIRES_DERIVED_PASSPORT_CHECKS');
+    }
+    for(const spec of opposed){
+      requireSingleBody=true;
+      checksById.set(spec.feature_id,doubleCounterboreChecks(spec));
     }
     requirements=Array.from(byFeature,([feature_id,requirement_ids])=>({feature_id,requirement_ids}));
   } else {

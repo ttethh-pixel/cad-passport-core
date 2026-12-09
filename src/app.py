@@ -3239,6 +3239,12 @@ class App(tk.Tk):
         if metrics.get('passport_bore_entry_chamfers'):
             completed=', '.join(metrics['passport_bore_entry_chamfers'])
             prompt+=f' Входные фаски {completed} уже подтверждены по коническим поверхностям.'
+        if metrics.get('passport_scoped_stages'):
+            stages=metrics['passport_scoped_stages']
+            prompt+=(' После построения цельной заготовки подготовь отдельные этапы по паспорту '
+                     'через tflex_prepare_passport_build_plan, затем выполни проверенный plan_id. '
+                     'К указанным аргументам добавь document_id и expected_revision текущей детали. '
+                     'Этапы: '+json.dumps(stages,ensure_ascii=False))
         typed_revision=metrics.get('typed_passport_revision')
         if typed_revision and not self.cancelled.is_set():
             title='опоры' if metrics.get('typed_passport_kind')=='rounded_hex_support' else 'кронштейна'
