@@ -3334,7 +3334,7 @@ class App(tk.Tk):
             prompt+=' '+MCP_FALLBACK_GUIDANCE
         if metrics.get('recipe_fallback')=='cad_api_mass_properties_unavailable':
             prompt+=' Используй доступные геометрические измерения и укажи, что невозможно подтвердить объём и площадь.'
-        if not metrics.get('passport_lobed_completed'):
+        if not base and not metrics.get('passport_lobed_completed'):
             prompt+=' Сначала построй основную форму целиком. Затем последовательно добавь остальные признаки.'
         prompt+=(' При отсутствии рецепта подбери цепочку штатных операций через tflex_find_build_routes '
                  'или tflex_find_operations, сохраняя текущее тело и рабочий документ. '
@@ -3356,6 +3356,9 @@ class App(tk.Tk):
         if metrics.get('passport_radial_bores'):
             prompt+=(' Поперечные отверстия '+metrics['passport_radial_bores']+
                      ' уже построены. Их стенки и выходы подтверждены через MCP.')
+        if metrics.get('passport_mounting_bores'):
+            completed=', '.join(metrics['passport_mounting_bores'])
+            prompt+=f' Стенки и выходы крепёжных отверстий {completed} уже подтверждены через MCP.'
         if metrics.get('passport_bore_entry_chamfers'):
             completed=', '.join(metrics['passport_bore_entry_chamfers'])
             prompt+=f' Входные фаски {completed} уже подтверждены по коническим поверхностям.'

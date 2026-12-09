@@ -199,6 +199,49 @@ class PassportRecipeTests(unittest.TestCase):
         self.assertEqual(build.call_args.args[1]['radial'],route['radial'])
         self.assertEqual(build.call_args.args[2:4],('passport',3))
 
+    def test_reviewed_axial_dispatches_mounting_only_from_the_matching_passport_revision(self):
+        from passport_recipe import continue_reviewed_axial_base
+
+        base={'verified':True,'stations_mm':[[0,32,12],[20,32,12]],
+              'drawing_id':'passport','document_id':'new-doc','document_revision':4}
+        route={'kind':'axial_section','stations_mm':base['stations_mm'],'drawing_id':'passport',
+               'revision':3,'partial':True}
+        stage={'scope':'mounting_bores','feature_id':'mounting_bores','drawing_id':'passport','revision':3}
+        for stages, expected in (([stage],True),([{**stage,'revision':2}],False),([stage,stage],False)):
+            self.mcp.call.side_effect=[response(document=self.mcp.document),
+                response(stepwise=route,scoped_stages=stages)]
+            with patch('passport_recipe.build_passport_stepwise') as build:
+                continue_reviewed_axial_base(self.mcp,dict(base),3,Event(),self.publish,self.metrics)
+            self.assertEqual(build.called,expected)
+            if expected:
+                self.assertEqual(build.call_args.args[1]['mounting'],stage)
+
+    def test_reviewed_mounting_group_builds_once_and_keeps_existing_holes(self):
+        from passport_recipe import _add_passport_mounting_bores
+
+        passport={'drawing_id':'passport','passport_revision':3}
+        stage={'scope':'mounting_bores','feature_id':'mounting_bores','drawing_id':'passport','revision':3}
+        record={'drawing_id':'passport','revision':3,'body':{'features':[
+            {'id':identifier,'parameters':{'shape':{'value':'mounting_bore'}}} for identifier in ('hole_1','hole_2')]}}
+        def proof(first,second):
+            return {**passport,'document_id':'new-doc','revision':4,'geometry_valid':True,'body_count':1,
+                    'features':[{'feature_id':identifier,'status':status}
+                                for identifier,status in zip(('hole_1','hole_2'),(first,second))]}
+        cases=(('mismatch','mismatch',True,['hole_1','hole_2']),
+               ('checks_passed','checks_passed',False,['hole_1','hole_2']),
+               ('checks_passed','mismatch',False,['hole_1']))
+        for first, second, build, ids in cases:
+            with self.subTest(first=first,second=second):
+                self.mcp.call.return_value={'structuredContent':record}
+                invoke=Mock(side_effect=[proof(first,second),proof('checks_passed','checks_passed')])
+                metrics={}
+                with patch('passport_recipe._execute_axial_stage') as execute:
+                    _add_passport_mounting_bores(self.mcp,stage,lambda:self.mcp.document,invoke,passport,metrics)
+                self.assertEqual(execute.called,build)
+                if build:
+                    self.assertEqual(execute.call_args.kwargs['expected_feature_ids'],{'hole_1','hole_2'})
+                self.assertEqual(metrics['passport_mounting_bores'],ids)
+
     def test_stepwise_mode_cannot_execute_a_returned_batch(self):
         self.mcp.call.return_value=response(match=self.recipe)
         result=run_passport_recipe(self.mcp,'passport','new-doc',Event(),self.publish,self.metrics,

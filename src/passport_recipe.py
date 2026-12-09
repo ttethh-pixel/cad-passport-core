@@ -366,6 +366,9 @@ def build_passport_stepwise(mcp, route, drawing_id, revision, cancelled, publish
             _add_passport_flange(mcp,route['flange'],document,invoke,passport,metrics)
         if route.get('radial'):
             _add_passport_radial_bores(mcp,route['radial'],document,invoke,passport,metrics)
+        mounting=route.get('mounting')
+        if mounting:
+            _add_passport_mounting_bores(mcp,mounting,document,invoke,passport,metrics)
         for chamfer in route.get('chamfers',[]):
             _add_passport_entry_chamfer(mcp,chamfer,document,invoke,passport,metrics)
         publish('passport_axial_base',text='Подтверждённые признаки добавлены к существующей осевой основе.')
@@ -461,6 +464,52 @@ def _add_passport_entry_chamfer(mcp,chamfer,document,invoke,passport,metrics):
     metrics.setdefault('passport_bore_entry_chamfers',[]).append(feature_id)
 
 
+def _add_passport_mounting_bores(mcp,stage,document,invoke,passport,metrics):
+    result=mcp.call('tools/call',{'name':'tflex_get_drawing_passport',
+        'arguments':{'drawing_id':passport['drawing_id']}})
+    if result.get('isError'):
+        checked(result)
+    record=payload(result)
+    if (record.get('drawing_id')!=passport['drawing_id']
+            or record.get('revision')!=passport['passport_revision']):
+        raise RuntimeError('Редакция паспорта крепёжных отверстий изменилась.')
+    ids={feature['id'] for feature in record['body']['features']
+         if feature['parameters'].get('shape',{}).get('value')=='mounting_bore'}
+    if not ids:
+        raise RuntimeError('Паспорт не подтвердил состав группы крепёжных отверстий.')
+
+    def present():
+        current=dict(document())
+        proof=invoke('tflex_verify_model_features',{**passport,'document_id':current['document_id'],
+            'expected_revision':current['revision'],'features':[]})
+        if (proof.get('document_id')!=current['document_id'] or proof.get('revision')!=current['revision']
+                or proof.get('drawing_id')!=passport['drawing_id']
+                or proof.get('passport_revision')!=passport['passport_revision'] or document()!=current
+                or proof.get('geometry_valid') is not True or proof.get('body_count')!=1):
+            raise RuntimeError('Обмер крепёжных отверстий не подтвердил закреплённую деталь и редакцию.')
+        rows=[row for row in proof.get('features',[]) if row.get('feature_id') in ids]
+        statuses={row['feature_id']:row.get('status') for row in rows}
+        if (len(rows)!=len(ids) or set(statuses)!=ids
+                or set(statuses.values())-{'checks_passed','mismatch'}):
+            raise RuntimeError('Мост не подтвердил состояние каждого крепёжного отверстия.')
+        return {key for key,value in statuses.items() if value=='checks_passed'}
+
+    built=present()
+    if built and built!=ids:
+        # The full-group plan sweeps every centre. It cannot consume partially built groups.
+        metrics['passport_mounting_bores']=sorted(built)
+        return
+    if not built:
+        _execute_axial_stage(document,invoke,
+            lambda:mcp.check_current_passport_revisions({passport['drawing_id']:passport['passport_revision']},
+                                                       action='Построение крепёжных отверстий остановлено'),
+            {**passport,'scope':'mounting_bores','feature_id':stage['feature_id']},
+            plan_tool='tflex_prepare_passport_build_plan',expected_feature_ids=ids)
+        if present()!=ids:
+            raise RuntimeError('T-FLEX не подтвердил все крепёжные отверстия после построения.')
+    metrics['passport_mounting_bores']=sorted(ids)
+
+
 def continue_reviewed_axial_base(mcp,base,revision,cancelled,publish,metrics,*,approve=None):
     if cancelled.is_set() or not base.get('verified') or not base.get('stations_mm'):
         return
@@ -482,18 +531,24 @@ def continue_reviewed_axial_base(mcp,base,revision,cancelled,publish,metrics,*,a
     flange=route.get('flange') if not base.get('flange_started') else None
     radial=route.get('radial') if not base.get('radial_started') else None
     chamfers=route.get('chamfers',[])
-    if flange or radial or chamfers:
+    groups=[stage for stage in match.get('scoped_stages',[])
+            if stage.get('scope')=='mounting_bores' and stage.get('feature_id')=='mounting_bores'
+            and stage.get('drawing_id')==drawing_id and stage.get('revision')==revision]
+    mounting=groups[0] if len(groups)==1 else None
+    if flange or radial or chamfers or mounting:
         if flange:
             base['flange_started']=True
         if radial:
             base['radial_started']=True
-        build_passport_stepwise(mcp,{**route,'kind':'reviewed_base_features','flange':flange,'radial':radial,'chamfers':chamfers},
+        build_passport_stepwise(mcp,{**route,'kind':'reviewed_base_features','flange':flange,'radial':radial,
+                                    'chamfers':chamfers,'mounting':mounting},
                                drawing_id,revision,cancelled,publish,metrics,approve=approve)
         if flange:
             base['flange_feature']=flange['feature_id']
 
 
-def _execute_axial_stage(document,invoke,check_revision,definition,*,plan_tool='tflex_check_build_plan'):
+def _execute_axial_stage(document,invoke,check_revision,definition,*,plan_tool='tflex_check_build_plan',
+                         expected_feature_ids=None):
     check_revision()
     pin=document()
     plan=invoke(plan_tool,{'document_id':pin['document_id'],
@@ -507,6 +562,8 @@ def _execute_axial_stage(document,invoke,check_revision,definition,*,plan_tool='
             (plan.get('scope')!=definition['scope'] or
              'feature_id' in definition and plan.get('feature_id')!=definition['feature_id'])):
         raise RuntimeError('MCP не подтвердил нужный этап по паспорту.')
+    if expected_feature_ids is not None and set(plan.get('feature_ids') or ())!=expected_feature_ids:
+        raise RuntimeError('План относится к другой группе крепёжных отверстий.')
     if (not plan.get('plan_id') or not 1<=len(plan.get('steps',[]))<=32
             or not isinstance(plan.get('first_call'),dict)):
         raise RuntimeError('MCP не подтвердил этап для закреплённой детали.')
