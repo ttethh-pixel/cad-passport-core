@@ -7,6 +7,7 @@ import sys
 import subprocess
 import uuid
 import threading
+from concurrent.futures import ThreadPoolExecutor
 from shutil import copyfile
 from tempfile import TemporaryDirectory
 import tkinter as tk
@@ -37,7 +38,7 @@ from edge_finish import TOOLS as EDGE_FINISH_TOOLS, edge_finish_clarification, f
 from codex_session import CodexSession
 from runtime_executables import resolve_codex_executable, resolve_node_executable
 from drawing_input import (ASSUMPTION_GUIDANCE, passport_first_look, permits_assumptions, prepare_axial_review, prepare_drawing_input,
-                           plain_drawing_model_request, requested_saved_passport)
+                           normalize_short_drawing_request, plain_drawing_model_request, requested_saved_passport)
 from step_axial import (axial_dimension_request, circular_bore_request, rebuild_axial_stock, rebuild_tapered_stock,
                         resize_axial_stock, resize_circular_bores)
 from dwg_axial import (capsule_dimension_request, check_dwg_dimensions, dwg_axial_stock, dwg_capsule_stock, dwg_scaled_plate,
@@ -86,7 +87,7 @@ DEFAULT = {
  'mode':'Codex','api_profile':DEFAULT_API_PROFILE,**API_PROFILES[DEFAULT_API_PROFILE][1],
  'node':'','codex':'',
  'codex_model':'','tflex_pid':'','theme':'dark','mcp_mode':'MCP',
- 'confirm_mutations':False}
+ 'confirm_mutations':False,'extended_journal':False,'extended_journal_folder':''}
 
 def app_version(root=ROOT):
     manifest = root/'PACKAGE.json'
@@ -148,8 +149,7 @@ class App(tk.Tk):
         self.guide_process=None
         self.journal_root=DATA/'logs'/'construction'
         self.task_journals={}
-        self.session_journal=TaskJournal(self.journal_root, 'session-'+uuid.uuid4().hex,
-                                         api_key=self.settings.get('api_key',''))
+        self.session_journal=self.new_task_journal('session-'+uuid.uuid4().hex)
         self.pending_approvals={}
         self.approval_all_scopes={}
         self.allowed_task_operations=None
@@ -695,6 +695,11 @@ class App(tk.Tk):
                     self.status.set(self.document_notice)
                 elif kind=='pdf_attachments':
                     self.complete_pdf_message(*message[1:])
+                elif kind=='api_settings_check':
+                    _,button,feedback,notice=message
+                    if button.winfo_exists():
+                        feedback.set(notice)
+                        button.configure(state='normal')
                 elif kind=='connection_check':
                     self.status.set(message[1])
                 elif kind=='error':
@@ -878,9 +883,38 @@ class App(tk.Tk):
             self.events.put(('inspection','Проверка геометрии',measurement_text(data)))
         self.background(work,'Измеряю закреплённую модель…')
 
+    def extended_journal_folder(self):
+        return Path(self.settings.get('extended_journal_folder') or DATA/'debug-logs')
+
+    def new_task_journal(self, task_id):
+        extended=self.extended_journal_folder() if self.settings.get('extended_journal') else None
+        return TaskJournal(self.journal_root,task_id,api_key=self.settings.get('api_key',''),
+                           extended_root=extended)
+
+    def update_extended_journal(self, enabled, folder):
+        previous=(self.settings.get('extended_journal',False),self.settings.get('extended_journal_folder',''))
+        self.settings.update(extended_journal=bool(enabled),extended_journal_folder=str(folder))
+        try:
+            self.save_settings()
+        except (OSError,ValueError) as error:
+            self.settings.update(extended_journal=previous[0],extended_journal_folder=previous[1])
+            messagebox.showerror('Расширенный журнал',str(error),parent=self)
+            return False
+        self.session_journal.set_extended_root(folder if enabled else None)
+        return True
+
+    def open_journal_folder(self, folder=None):
+        path=Path(folder) if folder is not None else self.journal_root
+        try:
+            path.mkdir(parents=True,exist_ok=True)
+            os.startfile(str(path))
+        except OSError as error:
+            messagebox.showerror('Журналы',str(error),parent=self)
+
     def show_journals(self):
-        return show_journals(self,self.journal_root,self.show_journal,
-                             warning=self.current_journal().failure)
+        journal=self.current_journal()
+        warning=journal.failure or journal.extended_failure
+        return show_journals(self,self.journal_root,self.show_journal,warning=warning)
 
     def start_package_replay(self,manifest):
         if self.busy or self.closing:return False
@@ -912,7 +946,7 @@ class App(tk.Tk):
         self.tasks[task.id]=task
         self.active_task=task.id
         self.cancelled.clear()
-        journal=self.task_journals[task.id]=TaskJournal(self.journal_root,task.id,api_key=self.settings.get('api_key',''))
+        journal=self.task_journals[task.id]=self.new_task_journal(task.id)
         answers=self.clarification_answers=queue.Queue()
         review=data.get('review') or 'Авто'
 
@@ -975,7 +1009,7 @@ class App(tk.Tk):
         self.tasks[task.id]=task
         self.active_task=task.id
         self.cancelled.clear()
-        journal=self.task_journals[task.id]=TaskJournal(self.journal_root,task.id)
+        journal=self.task_journals[task.id]=self.new_task_journal(task.id)
         def publish(kind,**fields):
             self.emit(event(kind,task_id=task.id,**fields))
 
@@ -1417,6 +1451,10 @@ class App(tk.Tk):
         mode=self.mode.get();self.settings['mode']=mode
         if not exchange and mode=='API' and not self.settings['model']:messagebox.showerror('Настройки','Укажите модель API',parent=self);return
         images=list(attachments)
+        if images and not exchange:
+            normalized=normalize_short_drawing_request(text)
+            if plain_drawing_model_request(normalized):
+                text=normalized
         review=self.review_drawing.get()
         task=Task(text,drawing=bool(images) and not exchange)
         if exchange:task.plan={'analysis','build','verify'}
@@ -1440,7 +1478,7 @@ class App(tk.Tk):
         if images:task.attachments[None]=tuple(images)
         task.metrics.update(provider=mode,mcp_mode=self.settings['mcp_mode'],attachments=len(images))
         self.tasks[task.id]=task;self.active_task=task.id;self.cancelled.clear()
-        self.task_journals[task.id]=TaskJournal(self.journal_root,task.id,api_key=self.settings.get('api_key',''))
+        self.task_journals[task.id]=self.new_task_journal(task.id)
         if self.codex:self.codex.stop_requested.clear()
         answers=self.clarification_answers=queue.Queue()
         self.background(lambda:self.run_task(task,images,mode,review,new_document,answers),
@@ -3162,9 +3200,8 @@ class App(tk.Tk):
                 return 'Паспорт сохранён. Для продолжения уточните размер по листу. '+question.strip()
         if record['revision']==1:
             return ('Исходный лист сохранён в паспорте. Форма детали и привязки размеров '
-                    'пока требуют сверки. Опишите основание и его размеры, затем укажите, '
-                    'где находятся отверстия, пазы или другие элементы. '
-                    'Эти сведения я добавлю к тому же паспорту.')
+                    'пока требуют сверки. Укажите габариты основания или приложите более чёткий вид '
+                    'с этими размерами. Я продолжу разбор того же паспорта.')
         return None
 
     def try_axial_prototype(self, task, source, drawing_id, publish, metrics):
@@ -3220,43 +3257,92 @@ class App(tk.Tk):
         publish('message_completed',item_id='axial-prototype',text=summary)
         return True
 
-    def try_raster_stock_prototype(self, source, drawing_id, publish, metrics, *, answer_dimension=None):
+    def try_raster_stock_prototype(self, source, drawing_id, publish, metrics, *, answer_dimension=None, review=None):
         record=self.read_drawing_passport(self.mcp,drawing_id)
         quick=metrics.get('review_mode')=='Быстро'
         spec=read_stock_prototype(self.mcp,record,source,include_extensions=quick)
         if spec is None or self.cancelled.is_set():
             return False
         revision=record['revision']
-        if not record.get('preliminary_draft') and not record['body'].get('features'):
-            saved=self.agent.save_preliminary_draft(record,stock_prototype_passport(spec),self.cancelled)
-            if saved:
-                revision=saved['revision']
-                metrics['raster_stock_passport_revision']=revision
+        def preserve_draft(current):
+            nonlocal revision
+            revision=current['revision']
+            if not current.get('preliminary_draft') and not current['body'].get('features'):
+                saved=self.agent.save_preliminary_draft(current,stock_prototype_passport(spec),self.cancelled)
+                if saved:
+                    revision=saved['revision']
+                    metrics['raster_stock_passport_revision']=revision
+
+        if review is None:
+            preserve_draft(record)
         if self.cancelled.is_set():
             return False
         self.mcp.check_current_passport_revisions({drawing_id:revision},action='Построение прототипа остановлено')
-        publish('construction_preparing')
-        self.mcp.passport_only=False
-        self.create_construction_document(publish)
-        invoke=self.agent.build_invoker(self.cancelled,'raster_stock_prototype')
-        stock=build_stock_prototype(spec,lambda:self.mcp.document,invoke)
-        metrics['raster_stock_prototype']=spec
-        result=stock
+
+        def create_stock():
+            self.mcp.passport_only=False
+            self.create_construction_document(publish)
+            invoke=self.agent.build_invoker(self.cancelled,'raster_stock_prototype')
+            stock=build_stock_prototype(spec,lambda:self.mcp.document,invoke)
+            metrics['raster_stock_prototype']=spec
+            return stock,invoke
+
         extensions=spec.get('extensions') or {}
         stages=list(extensions.get('stages',()))
         completed=[]
-        def apply(selected):
+
+        def apply(selected, *, source_only=False):
             nonlocal result
             previous={key:result[key] for key in ('document_id','revision')}
-            self.mcp.check_current_passport_revisions({drawing_id:revision},action='Достройка остановлена')
+            if not source_only:
+                self.mcp.check_current_passport_revisions({drawing_id:revision},action='Достройка остановлена')
             result=execute_support(extension_spec(extensions),lambda:self.mcp.document,invoke,
                                    existing=previous,stages=selected)
             completed.extend(selected)
-            metrics['raster_stock_verified_features']=result['features']
+            reports={row['feature_id']:row for row in metrics.get('raster_stock_verified_features',())}
+            reports.update({row['feature_id']:row for row in result['features']})
+            metrics['raster_stock_verified_features']=list(reports.values())
             publish('raster_stock_features_verified',drawing_id=drawing_id,revision=revision,
                     document_id=previous['document_id'],stages=selected,features=result['features'])
-        if stages:
-            apply(stages)
+
+        if review is None:
+            publish('construction_preparing')
+            result,invoke=create_stock()
+            if stages:
+                apply(stages)
+        else:
+            publish('raster_stock_parallel_started',text='Строю основу и параллельно сверяю паспорт.')
+            with ThreadPoolExecutor(max_workers=1,thread_name_prefix='tflex-passport') as executor:
+                reading=executor.submit(review)
+                result,invoke=create_stock()
+                if stages:
+                    # These operations depend on the unchanged raster, not on fields being revised by the model.
+                    apply(stages,source_only=True)
+                publish('raster_stock_parallel_base_ready',text='Читаемая геометрия построена. Завершаю сверку паспорта.')
+                try:
+                    reviewed=reading.result()
+                except (RuntimeError,ValueError,OSError) as error:
+                    publish('raster_stock_parallel_review_error',error=str(error))
+                else:
+                    if reviewed and reviewed[0]:
+                        publish('message_superseded',item_id=reviewed[0])
+            if self.cancelled.is_set():
+                return True
+            current=self.read_drawing_passport(self.mcp,drawing_id)
+            if current.get('source')!=record.get('source'):
+                raise RuntimeError('Исходный чертёж изменился во время построения основы.')
+            preserve_draft(current)
+            metrics['raster_stock_parallel']=True
+            publish('raster_stock_parallel_review_finished',text='Сверка паспорта завершена.')
+            checked_support=support_spec_from_drawing_passport(current)
+            geometry=extensions.get('geometry') or {}
+            if checked_support and geometry and all(checked_support.geometry.get(key)==value
+                                                    for key,value in geometry.items()):
+                remaining=[key for key in STOCK_EXTENSION_LABELS if key not in completed]
+                if remaining:
+                    extensions['geometry'].update(checked_support.geometry)
+                    extensions['pending']=None
+                    apply(remaining)
         if answer_dimension and extensions.get('pending')=='counterbore_depth_mm':
             question='Какова глубина верхней расточки от верхнего торца бобышки, в мм?'
             geometry=extensions['geometry']
@@ -3668,6 +3754,24 @@ class App(tk.Tk):
                 recovery_question=error.question
                 return None
 
+        def answer_dimension(question):
+            question_id='raster-stock-dimension-'+str(uuid.uuid4())
+            publish('message_completed',item_id=question_id,text=question)
+            publish('clarification_requested',item_id=question_id,document=False)
+            return self.wait_task_answer(task,answers,publish)
+
+        if (mode=='API' and self.settings.get('mcp_mode')=='MCP' and quick_passport_requested()
+                and self.settings['drawing_text_only'] and self.mcp.passport_only
+                and passport_id and tuple(source_passports)==(passport_id,)
+                and prepare_first and not (use_ready_passport or task.resume_from or self.task_document_id or plate_question)
+                and not self.settings.get('confirm_mutations') and 'save' not in task.plan
+                and len(originals)==1 and plain_drawing_model_request(task.prompt)):
+            if not self.agent:
+                self.agent=ApiAgent(dict(self.settings),self.approve,self.log,mcp=self.mcp,emit=self.emit)
+            if self.agent.passport_draft_tool() and self.try_raster_stock_prototype(
+                    originals[0],passport_id,publish,metrics,answer_dimension=answer_dimension,review=recover_draft):
+                return
+
         while not self.cancelled.is_set():
             started=time.monotonic()
             journal=self.task_journals[task.id]
@@ -3867,11 +3971,6 @@ class App(tk.Tk):
                     and 'save' not in task.plan and len(prototype_sources)==1 and plain_drawing_model_request(task.prompt)):
                 options={}
                 if metrics.get('review_mode')=='Быстро':
-                    def answer_dimension(question):
-                        question_id='raster-stock-dimension-'+str(uuid.uuid4())
-                        publish('message_completed',item_id=question_id,text=question)
-                        publish('clarification_requested',item_id=question_id,document=False)
-                        return self.wait_task_answer(task,answers,publish)
                     options['answer_dimension']=answer_dimension
                 if self.try_raster_stock_prototype(prototype_sources[0],passport_id,publish,metrics,**options):
                     if item_id:publish('message_superseded',item_id=item_id)
@@ -4266,7 +4365,7 @@ class App(tk.Tk):
         self.chat_shell.pack_forget()
         self.quick_settings.pack_forget()
         self.settings_button.pack_forget()
-        self.header_title.configure(text='Подключение')
+        self.header_title.configure(text='Настройки')
         self.settings_back.pack(side='right',after=self.pin_button,padx=(4,0))
         page=ttk.Frame(self.body,name='connection_page')
         self.connection_page=page
@@ -4318,37 +4417,71 @@ class App(tk.Tk):
         win.bind('<Configure>',lambda _event:canvas.configure(scrollregion=canvas.bbox(window)))
         canvas.bind('<MouseWheel>',scroll_form)
         tools_panel=ttk.Frame(win)
-        tools_panel.grid(row=0,column=0,sticky='ew',pady=(0,12))
-        cards=[]
-        for title in ('Режим CAD','Журналы'):
-            card=Card(tools_panel,padding=(8,6))
-            cards.append(card)
-            ttk.Label(card.inner,text=title,style='ChatSurface.TLabel',font=('Segoe UI',10,'bold')).pack(anchor='w')
-        cad_card,journal_card=cards
+        tools_panel.grid(row=0,column=0,sticky='ew',pady=(0,8))
+        cad_card=Card(tools_panel,padding=(10,8))
+        journal_card=Card(tools_panel,padding=(10,8))
+        cad_header=ttk.Frame(cad_card.inner,style='ChatSurface.TFrame')
+        cad_header.pack(fill='x',pady=(0,4))
+        ttk.Label(cad_header,text='Режим CAD',style='ChatSurface.TLabel',
+                  font=('Segoe UI',10,'bold')).pack(side='left')
+        RoundButton(cad_header,text='Освободить MCP',command=self.release,width=122,
+                    backdrop='surface').pack(side='right',padx=(6,0))
         mode_picker=ttk.Combobox(cad_card.inner,textvariable=self.mcp_mode,values=CAD_MODES,
                                  state='readonly',width=12,style='Surface.TCombobox')
-        mode_picker.pack(side='left',fill='x',expand=True,padx=(0,4))
+        mode_picker.pack(fill='x')
         mode_picker.bind('<<ComboboxSelected>>',self.mcp_mode_changed)
-        RoundButton(cad_card.inner,text='Освободить MCP',command=self.release,width=122,
-                    backdrop='surface').pack(side='left')
-        RoundButton(journal_card.inner,text='Открыть журналы',command=self.show_journals,width=142,
+        ttk.Label(journal_card.inner,text='Журналы',style='ChatSurface.TLabel',
+                  font=('Segoe UI',10,'bold')).pack(anchor='w',pady=(4,6))
+        RoundButton(journal_card.inner,text='Открыть',command=self.show_journals,width=78,
+                    hint='Журналы построений и повторяющиеся ошибки',
                     backdrop='surface').pack(anchor='w')
 
         def arrange_cards(event):
-            wide=event.width>=488
-            for index,card in enumerate(cards):
-                card.grid(row=0 if wide else index,column=index if wide else 0,sticky='ew',
-                          padx=(0,4) if wide and index==0 else (0,0),pady=(0,4))
-            tools_panel.columnconfigure(0,weight=1)
-            tools_panel.columnconfigure(1,weight=int(wide))
+            wide=event.width>=2*max(cad_card.inner.winfo_reqwidth()+20,165)+8
+            cad_card.grid(row=0,column=0,columnspan=1 if wide else 2,sticky='nsew',
+                          padx=(0,4 if wide else 0))
+            journal_card.grid(row=0 if wide else 1,column=int(wide),columnspan=1 if wide else 2,
+                              sticky='nsew',padx=(4 if wide else 0,0),pady=(0 if wide else 8,0))
 
+        tools_panel.columnconfigure((0,1),weight=1,uniform='settings')
+        cad_card.grid(row=0,column=0,columnspan=2,sticky='ew')
+        journal_card.grid(row=1,column=0,columnspan=2,sticky='ew',pady=(8,0))
         tools_panel.bind('<Configure>',arrange_cards)
+        journal_folder=Card(win,padding=(10,8))
+        journal_folder.grid(row=1,column=0,sticky='ew',pady=(0,8))
+        extended=tk.BooleanVar(value=self.settings.get('extended_journal',False))
+        location=tk.StringVar(value=str(self.extended_journal_folder()))
+
+        def toggle_extended():
+            if not self.update_extended_journal(extended.get(),location.get()):
+                extended.set(self.settings.get('extended_journal',False))
+
+        def choose_log_folder():
+            folder=filedialog.askdirectory(parent=self,title='Папка расширенного журнала',mustexist=True)
+            if folder and self.update_extended_journal(extended.get(),folder):
+                location.set(folder)
+
+        ttk.Checkbutton(journal_folder.inner,text='Расширенный журнал',variable=extended,
+                        command=toggle_extended).pack(anchor='w')
+        ttk.Entry(journal_folder.inner,textvariable=location,state='readonly').pack(fill='x',pady=(4,4))
+        log_actions=ttk.Frame(journal_folder.inner,style='ChatSurface.TFrame')
+        log_actions.pack(fill='x')
+        RoundButton(log_actions,text='Выбрать папку',backdrop='surface',width=114,
+                    command=choose_log_folder).pack(side='left')
+        RoundButton(log_actions,text='Открыть',backdrop='surface',width=78,
+                    command=lambda:self.open_journal_folder(location.get())).pack(side='left',padx=(6,0))
+
+        provider_card=Card(win,padding=(10,8))
+        provider_card.grid(row=2,column=0,sticky='ew')
+        provider_body=provider_card.inner
+        provider_body.columnconfigure(0,weight=1)
         fields={}
         entries={}
         connection_mode=tk.StringVar(value=self.mode.get())
-        ttk.Label(win,text='Способ подключения',font=('Segoe UI',15,'bold')).grid(row=1,sticky='w',pady=(0,8))
-        providers=ttk.Frame(win,name='providers')
-        providers.grid(row=2,sticky='ew',pady=(0,8))
+        ttk.Label(provider_body,text='Способ подключения',style='ChatSurface.TLabel',
+                  font=('Segoe UI',10,'bold')).grid(row=0,column=0,sticky='w',pady=(0,6))
+        providers=ttk.Frame(provider_body,name='providers',style='ChatSurface.TFrame')
+        providers.grid(row=1,column=0,sticky='ew',pady=(0,6))
         active_provider=self.settings['mode']
         expanded_provider=None
         provider_buttons={}
@@ -4356,23 +4489,24 @@ class App(tk.Tk):
             providers.columnconfigure(column,weight=1,uniform='providers')
             choice=provider_buttons[provider]=RoundButton(
                 providers,text=provider,name=provider.lower(),primary=provider==active_provider,
-                command=lambda name=provider:toggle_provider(name),width=100)
+                backdrop='surface',command=lambda name=provider:toggle_provider(name),width=100)
             choice.grid(row=0,column=column,sticky='ew',padx=(0,4) if column==0 else (4,0))
-        groups={provider:ttk.Frame(win,name=provider.lower()) for provider in ('Codex','API')}
-        for group in groups.values():group.grid(row=3,sticky='ew')
-        advanced=ttk.Frame(win,name='advanced')
-        advanced.grid(row=5,sticky='ew')
+        groups={provider:ttk.Frame(provider_body,name=provider.lower(),style='ChatSurface.TFrame')
+                for provider in ('Codex','API')}
+        for group in groups.values():group.grid(row=2,column=0,sticky='ew')
+        advanced=ttk.Frame(provider_body,name='advanced',style='ChatSurface.TFrame')
+        advanced.grid(row=4,column=0,sticky='ew')
         labels={'url':'Адрес API (до /v1)','model':'Имя модели API','api_key':'API-ключ (если требуется)',
                 'codex':'Путь к codex.exe (пусто — автоматически)','codex_model':'Модель Codex (необязательно)',
                 'node':'Путь к node.exe (пусто — автоматически)','tflex_pid':'PID T-FLEX'}
         required={'API':('url','model'),'Codex':()}
 
         def field(group,key):
-            row=ttk.Frame(group,name=key)
+            row=ttk.Frame(group,name=key,style='ChatSurface.TFrame')
             row.pack(fill='x',pady=(0,6))
             mandatory=any(key in keys for keys in required.values())
             ttk.Label(row,text=labels[key]+(' *' if mandatory else ''),
-                      style='RequiredField.TLabel' if mandatory else 'TLabel').pack(anchor='w',pady=(0,2))
+                      style='RequiredField.TLabel' if mandatory else 'ChatSurface.TLabel').pack(anchor='w',pady=(0,2))
             fields[key]=tk.StringVar(value=self.settings[key])
             return row
 
@@ -4380,12 +4514,12 @@ class App(tk.Tk):
         profiles_by_label={label:identifier for identifier,(label,_) in API_PROFILES.items()}
         active_profile=API_PROFILES.get(self.settings.get('api_profile'))
         profile=tk.StringVar(value=active_profile[0] if active_profile else API_CUSTOM)
-        profile_row=ttk.Frame(api_group,name='api_profile')
+        profile_row=ttk.Frame(api_group,name='api_profile',style='ChatSurface.TFrame')
         profile_row.pack(fill='x',pady=(0,8))
-        ttk.Label(profile_row,text='Подключение API').pack(anchor='w',pady=(0,2))
+        ttk.Label(profile_row,text='Профиль API',style='ChatSurface.TLabel').pack(anchor='w',pady=(0,2))
         profile_box=ttk.Combobox(profile_row,textvariable=profile,values=(*profiles_by_label,API_CUSTOM),
-                                 state='readonly',width=28)
-        profile_box.pack(anchor='w')
+                                 state='readonly',width=28,style='Surface.TCombobox')
+        profile_box.pack(fill='x')
         manual_api=None
         selected_profile=profile.get()
 
@@ -4427,11 +4561,13 @@ class App(tk.Tk):
         button=with_hint(ttk.Button(model_row,text='Загрузить модели',command=refresh_models),
                          'Получить список моделей')
         button.pack(side='right',padx=(4,0))
-        ttk.Label(codex_group,textvariable=note,wraplength=410).pack(anchor='w')
-        ttk.Label(codex_group,text='Используется вход в аккаунт Codex CLI.',wraplength=410).pack(anchor='w',pady=(0,6))
+        ttk.Label(codex_group,textvariable=note,wraplength=410,style='SurfaceMeta.TLabel').pack(anchor='w')
+        ttk.Label(codex_group,text='Используется вход в аккаунт Codex CLI.',wraplength=410,style='ChatSurface.TLabel').pack(anchor='w',pady=(0,6))
 
         text_only=tk.BooleanVar(value=self.settings['drawing_text_only'])
-        text_only_check=ttk.Checkbutton(api_group,text='Текстовый паспорт для API',variable=text_only)
+        ttk.Label(api_group,text='Дополнительно',style='ChatSurface.TLabel',
+                  font=('Segoe UI',10,'bold')).pack(anchor='w',pady=(6,2))
+        text_only_check=ttk.Checkbutton(api_group,text='Текстовый паспорт',variable=text_only)
         with_hint(text_only_check,'Для модели без поддержки изображений').pack(anchor='w',pady=(2,6))
 
         def refresh_api_profile():
@@ -4475,14 +4611,23 @@ class App(tk.Tk):
                 if provider==expanded_provider:group.grid()
                 else:group.grid_remove()
             for provider,button in provider_buttons.items():
-                mark='✓ ' if provider==active_provider else ''
+                mark=' ✓' if provider==active_provider else ''
                 arrow='  ▴' if provider==expanded_provider else '  ▾'
-                button.configure(text=mark+provider+arrow)
-            if show_advanced.get():advanced.grid()
+                button.configure(text=provider+mark+arrow)
+            if expanded_provider:
+                advanced_toggle.grid()
+            else:
+                advanced_toggle.grid_remove()
+            if expanded_provider and show_advanced.get():advanced.grid()
             else:advanced.grid_remove()
+            if expanded_provider=='API':api_check.grid()
+            else:api_check.grid_remove()
+            if expanded_provider:save_button.grid()
+            else:save_button.grid_remove()
 
-        ttk.Checkbutton(win,name='show_advanced',text='Дополнительные настройки MCP',
-                        variable=show_advanced,command=refresh_visibility).grid(row=4,sticky='w',pady=(6,8))
+        advanced_toggle=ttk.Checkbutton(provider_body,name='show_advanced',text='Дополнительные настройки MCP',
+                                        variable=show_advanced,command=refresh_visibility)
+        advanced_toggle.grid(row=3,column=0,sticky='w',pady=(2,3))
         feedback=tk.StringVar(value='')
         feedback_label=ttk.Label(footer,textvariable=feedback)
         feedback_label.grid(row=0,columnspan=2,sticky='ew')
@@ -4526,14 +4671,35 @@ class App(tk.Tk):
                 self.apply_connection_settings(values)
             except Exception as exc:messagebox.showerror('Настройки не сохранены',str(exc),parent=self)
 
-        with_hint(RoundButton(footer,text='Сохранить и проверить',command=save,color='save'),
-                  'Сохранить параметры и проверить выбранное подключение').grid(row=1,column=1,sticky='e',pady=4)
-        RoundButton(footer,text='Назад',command=self.close_settings,width=82,
-                    hint='Вернуться к черновику чата').grid(row=1,column=0,sticky='w',pady=4)
+        def test_api():
+            values={key:fields[key].get().strip() for key in required['API']}
+            if not all(values.values()):
+                feedback.set('Заполните адрес и имя модели API.')
+                return
+            values['api_key']=fields['api_key'].get().strip()
+            api_check.configure(state='disabled')
+            feedback.set('Проверяю подключение к API…')
+            def work():
+                try:
+                    check_api_connection(values)
+                    notice='Подключение к API проверено.'
+                except (OSError,ValueError,RuntimeError) as error:
+                    notice='Не удалось проверить API. '+str(error)
+                    if values['api_key']:
+                        notice=notice.replace(values['api_key'],'[скрыто]')
+                self.events.put(('api_settings_check',api_check,feedback,notice))
+            threading.Thread(target=work,daemon=True).start()
+
+        actions=ttk.Frame(footer)
+        actions.grid(row=1,column=0,columnspan=2,sticky='ew',pady=4)
+        actions.columnconfigure(2,weight=1)
+        RoundButton(actions,text='Назад',command=self.close_settings,width=82,
+                    hint='Вернуться к черновику чата').grid(row=0,column=0,sticky='w')
+        api_check=RoundButton(actions,text='Проверить API',command=test_api,width=112)
+        api_check.grid(row=0,column=1,sticky='w',padx=(8,0))
+        save_button=RoundButton(actions,text='Сохранить',command=save,color='save',width=94)
+        save_button.grid(row=0,column=3,sticky='e')
         self.update_header_status()
-        version=app_version() or 'не указана'
-        ttk.Label(footer,name='app_version',text=f'Версия приложения {version}').grid(
-            row=2,column=0,columnspan=2,sticky='w')
         win.columnconfigure(0,weight=1)
         bind_navigation(win)
         refresh_visibility()

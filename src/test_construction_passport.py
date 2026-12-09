@@ -202,6 +202,43 @@ class ConstructionPassportTests(unittest.TestCase):
         self.app.try_raster_stock_prototype.assert_called_once_with(original,'passport',publish,metrics)
         self.app.wait_task_answer.assert_not_called()
 
+    def test_mcp_stock_and_readable_features_run_while_passport_review_is_pending(self):
+        source=Path('drawing.jpg')
+        self.app.read_drawing_passport.side_effect=[
+            {'revision':1,'source':{'sha256':'same'},'body':{}},
+            {'revision':2,'source':{'sha256':'same'},'preliminary_draft':{'draft':{}},'body':{}},
+        ]
+        spec={'length':120,'width':70,'thickness':30,'height':100,'diameter':60,
+              'extensions':{'geometry':{'notch_xy_mm':[15,30]},'stages':['notches']}}
+        reviewing, built, reviewed=(threading.Event() for _ in range(3))
+        def review():
+            reviewing.set()
+            self.assertTrue(built.wait(2))
+            reviewed.set()
+            return 'review','Паспорт разобран.'
+
+        def stock(*args):
+            self.assertTrue(reviewing.wait(2))
+            self.assertFalse(reviewed.is_set())
+            return {'document_id':'part','revision':3}
+
+        def extension(*args,existing,stages):
+            self.assertEqual(existing,{'document_id':'part','revision':3})
+            self.assertEqual(stages,['notches'])
+            self.assertFalse(reviewed.is_set())
+            built.set()
+            return {'document_id':'part','revision':4,'features':[]}
+
+        publish=Mock()
+        metrics={'review_mode':'Быстро'}
+        with patch('app.read_stock_prototype',return_value=spec), patch(
+                'app.build_stock_prototype',side_effect=stock), patch(
+                'app.execute_support',side_effect=extension), patch('app.support_spec_from_drawing_passport',return_value=None):
+            self.assertTrue(App.try_raster_stock_prototype(self.app,source,'passport',publish,metrics,review=review))
+        self.assertTrue(reviewed.is_set() and metrics['raster_stock_parallel'])
+        self.app.create_construction_document.assert_called_once()
+        self.app.agent.save_preliminary_draft.assert_not_called()
+
     def test_quick_stock_builds_independent_features_before_asking_for_bore_depth(self):
         source=Path('drawing.jpg')
         geometry={'base_xyz_mm':[120,70,30],'tower_diameter_mm':60,'tower_top_z_mm':100,

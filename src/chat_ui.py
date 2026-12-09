@@ -1580,7 +1580,12 @@ def apply_theme(root,name):
               indicatorcolor=[('selected',p['focus']),('!selected',p['input'])])
     style.configure('Save.TButton',background=p['bg'],foreground=p['save_fg'])
     style.map('Save.TButton',foreground=[('disabled',p['muted']),('!disabled',p['save_fg'])])
-    style.configure('RequiredField.TLabel',foreground=p['accent'],font=('Segoe UI',10,'bold'))
+    style.configure('RequiredField.TLabel',background=p['surface'],foreground=p['accent'],font=('Segoe UI',10,'bold'))
+    style.configure('TNotebook',background=p['bg'],bordercolor=p['border'])
+    style.configure('TNotebook.Tab',background=p['surface'],foreground=p['fg'],padding=(10,5))
+    style.map('TNotebook.Tab',background=[('selected',p['pressed'])])
+    style.configure('Treeview',background=p['input'],fieldbackground=p['input'],foreground=p['fg'])
+    style.map('Treeview',background=[('selected',p['pressed'])],foreground=[('selected',p['fg'])])
     style.configure('Vertical.TScrollbar',background=p['bg'],troughcolor=p['surface'],
                     bordercolor=p['surface'],lightcolor=p['border'],darkcolor=p['border'],arrowcolor=p['muted'])
     style.configure('Surface.Vertical.TScrollbar',background=p['surface'])

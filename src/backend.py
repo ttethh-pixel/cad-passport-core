@@ -581,6 +581,11 @@ FAST_PASSPORT_GUIDANCE = (
     'наружную форму, габариты и читаемые размеры элементов, которые существенно меняют основное тело. '
     'Явную подпись используй только для её элемента и направления. Различай R, Ø, линейные размеры и допуски. '
     'Если мост пересверил неоднозначный OCR, используй согласованное чтение в указанной области. '
+    'Сначала сверь все рабочие виды на сквозные и глухие отверстия, расточки и группы крепежа. '
+    'По полосам разреза и окружностям запиши подтверждённые размеры отверстий до вопроса. '
+    'У одинаковых отверстий запиши диаметр, количество и размещение одной группой. '
+    'Окружность без разреза может быть выступом: не назначай ей глубину или сквозное исполнение без источника. '
+    'Если не хватает глубины, оси или привязки, спроси только этот параметр. Не проси перечислить отверстия. '
     'При конфликте без подтверждения оставь один существенный пробел. '
     'Отложи мелкие фаски, резьбы, обозначения и проверку оформления на досверку, если они '
     'не определяют основную форму. Отложенные признаки перечисли кратко. '
@@ -1579,7 +1584,7 @@ class ApiAgent:
                                 if extent:
                                     context['raster_outline_extent']=extent
                                     self.emit(event('passport_raster_outline_extent',drawing_id=drawing_id,extent=extent))
-                        else:
+                        if not scale or quick_first_pass:
                             context['circular_strokes_px'] = circles
                 context['raster_strokes_px'] = [
                     {key:value for key,value in region.items() if key!='circles'} for region in strokes
@@ -1859,6 +1864,10 @@ class ApiAgent:
                 'Сохрани подтверждённые данные и ID существующего паспорта. '
                 'В numeric_review_candidates geometry_binding определяет конкретный элемент, '
                 'а ocr_reread показывает повторное чтение подписи и не определяет её геометрический смысл. '
+                'circular_strokes_px — кандидаты окружностей. raster_bore_steps — уже найденные '
+                'стенки проходов и расточек на разрезах. Возьми подтверждённые номиналы из '
+                'throat_diameter_witness и counterbore_diameter_witness. Метки estimated — оценки, '
+                'а не номиналы. Отметь каждый различимый проход и расточку в features. '
                 +ocr_guidance)
         repairable={'FEATURE_VIEW_MISSING','FEATURE_UNPLANNED','STEP_FEATURE_UNKNOWN','STEP_INCOMPLETE',
                     'REQUIREMENT_LINK_MISMATCH','SOURCE_REQUIREMENT_UNACCOUNTED'}

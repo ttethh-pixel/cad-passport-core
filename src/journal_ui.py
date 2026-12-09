@@ -8,7 +8,7 @@ import tkinter as tk
 from tkinter import filedialog, messagebox, scrolledtext, ttk
 
 from chat_ui import RoundButton, apply_theme
-from task_journal import TaskJournal, journal_entries, stage_replay_inputs, summarize
+from task_journal import TaskJournal, journal_entries, recurring_cad_errors, stage_replay_inputs, summarize
 
 
 STATES = {'started': 'Начато', 'completed': 'Завершено', 'failed': 'Ошибка',
@@ -18,11 +18,23 @@ STATES = {'started': 'Начато', 'completed': 'Завершено', 'failed'
 def show_journals(parent, root, native_journal, warning=None):
     root = Path(root)
     window = tk.Toplevel(parent)
-    window.title('Журналы')
+    window.title('Журналы построений')
     window.geometry('860x650')
     window.minsize(580, 400)
-    body = ttk.Frame(window, padding=10)
-    body.pack(fill='both', expand=True)
+    tabs = ttk.Notebook(window)
+    tabs.pack(fill='both', expand=True, padx=10, pady=10)
+    body = ttk.Frame(tabs, padding=10)
+    errors_body = ttk.Frame(tabs, padding=10)
+    tabs.add(body, text='Задания')
+    tabs.add(errors_body, text='Повторяющиеся ошибки')
+    error_table = ttk.Treeview(errors_body, columns=('operation', 'code', 'count'), show='headings')
+    for column, title, width in (('operation', 'Операция', 235), ('code', 'Код ошибки', 230),
+                                 ('count', 'Заданий', 85)):
+        error_table.heading(column, text=title)
+        error_table.column(column, width=width, stretch=column != 'count')
+    error_table.pack(fill='both', expand=True)
+    errors_note = ttk.Label(errors_body)
+    errors_note.pack(anchor='w', pady=(8, 0))
     ttk.Label(body, text='Папка журналов').pack(anchor='w')
     root_text = ttk.Entry(body)
     root_text.insert(0, str(root))
@@ -194,9 +206,21 @@ def show_journals(parent, root, native_journal, warning=None):
             tasks.see(winner)
         update_selection()
 
-    open_task = RoundButton(actions, text='Открыть папку задания', command=open_selected)
-    open_task.pack(side='left')
-    RoundButton(actions, text='Все журналы', command=lambda:open_path(root)).pack(side='left', padx=6)
+    def refresh_errors(_event=None):
+        if tabs.select() != str(errors_body):
+            return
+        error_table.delete(*error_table.get_children())
+        entries = [(path, index) for path, index in journal_entries(root) if index.get('state') != 'session'][:100]
+        failures = recurring_cad_errors(entries)
+        for failure in failures:
+            error_table.insert('', 'end', values=failure)
+        errors_note.configure(text='Первый сбой MCP в каждом из последних 100 заданий.' if failures
+                              else 'Повторяющихся ошибок в последних заданиях нет.')
+
+    tabs.bind('<<NotebookTabChanged>>', refresh_errors)
+    RoundButton(actions, text='Папка журналов', command=lambda:open_path(root)).pack(side='left')
+    open_task = RoundButton(actions, text='Файлы задания', command=open_selected)
+    open_task.pack(side='left', padx=6)
     RoundButton(actions, text='Обновить', command=refresh).pack(side='left')
     RoundButton(actions, text='Журнал изменений CAD', command=native_journal).pack(side='right')
     analysis=ttk.Frame(body)

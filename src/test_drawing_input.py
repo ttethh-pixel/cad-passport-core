@@ -28,6 +28,13 @@ class PassportMcp:
 
 class DrawingInputTest(unittest.TestCase):
 
+    def test_attachment_command_recovers_adjacent_typos_without_changing_edit_intent(self):
+        from drawing_input import normalize_short_drawing_request
+        latest='пострйо модель по волжению'
+        self.assertTrue(plain_drawing_model_request(normalize_short_drawing_request(latest)))
+        edit='пострйо модель по волжению и сдвинь отверстие'
+        self.assertFalse(plain_drawing_model_request(normalize_short_drawing_request(edit)))
+
     def test_plain_drawing_model_request_supports_attachment_phrases_without_edits(self):
         for text in ('построй модель по вложению', 'Сделай 3D-модель по прикреплённой картинке.',
                      'Построй деталь по фото и сохрани', 'Построй модель по приложенному чертежу'):

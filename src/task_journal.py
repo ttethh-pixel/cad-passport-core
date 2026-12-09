@@ -76,15 +76,22 @@ def timestamp():
 
 
 class TaskJournal:
-    def __init__(self, root, task_id, *, api_key=''):
+    def __init__(self, root, task_id, *, api_key='', extended_root=None):
         self.path = Path(root) / task_id
         self.id = task_id
         self.secrets = (api_key,)
         self.lock = threading.RLock()
         self.failure = None
+        self.extended_failure = None
+        self.set_extended_root(extended_root)
         self.sequence = 0
         self.index = {'schema': 1, 'task_id': task_id, 'started_utc': timestamp(),
                       'documents': {}, 'state': 'session' if task_id.startswith('session-') else 'started'}
+
+    def set_extended_root(self, root):
+        with self.lock:
+            self.extended_path = Path(root) / self.id / 'diagnostics.jsonl' if root else None
+            self.extended_failure = None
 
     @staticmethod
     def write_atomic(path, text):
@@ -103,8 +110,16 @@ class TaskJournal:
                 event = sanitize({'sequence': self.sequence, 'utc': timestamp(), 'kind': kind,
                                   'task_id': self.id, 'instance_id': instance_id, 'monotonic_s': time.monotonic(),
                                   'documents': documents, **details}, self.secrets)
+                line=json.dumps(event,ensure_ascii=False)+'\n'
                 with (self.path / 'events.jsonl').open('a', encoding='utf-8') as stream:
-                    stream.write(json.dumps(event, ensure_ascii=False) + '\n')
+                    stream.write(line)
+                if self.extended_path and not self.extended_failure:
+                    try:
+                        self.extended_path.parent.mkdir(parents=True,exist_ok=True)
+                        with self.extended_path.open('a',encoding='utf-8') as stream:
+                            stream.write(line)
+                    except OSError as error:
+                        self.extended_failure=str(error)
                 index = self.index
                 dirty = self.sequence == 1
                 if kind == 'task_input':
@@ -254,6 +269,28 @@ def journal_entries(root):
         except (OSError, ValueError):
             continue
     return sorted(entries, key=lambda entry: entry[1].get('started_utc', ''), reverse=True)
+
+
+def recurring_cad_errors(entries):
+    counts = Counter()
+    for path, index in entries:
+        if index.get('state') == 'session':
+            continue
+        requests = {}
+        try:
+            for row in records(path / 'events.jsonl'):
+                call = row.get('call_id')
+                if row.get('kind') == 'mcp_request':
+                    requests[call] = (row.get('arguments') or {}).get('id') or row.get('tool', 'MCP')
+                elif row.get('kind') == 'mcp_response':
+                    error = row.get('error')
+                    code = error.get('code') if isinstance(error, dict) else None
+                    if isinstance(code, str) and code:
+                        counts[(requests.get(call, row.get('tool', 'MCP')), code)] += 1
+                        break
+        except (OSError, AttributeError):
+            continue
+    return [(operation, code, count) for (operation, code), count in counts.most_common() if count > 1]
 
 
 def file_digest(path):

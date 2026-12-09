@@ -26,7 +26,7 @@ LABELS = {
 
 PASSPORT_SAVE = 'tflex_save_drawing_passport'
 PASSPORT_ASSUMPTIONS = 'passport-assumptions'
-PHASES = {'analysis':'Разбор задания','geometry':'Считывание геометрии',
+PHASES = {'analysis':'Разбор задания','geometry':'Первичное чтение листа',
           'passport':'Составление паспорта','model_passport':'Паспорт модели','build':'Построение модели',
           'verify':'Проверка геометрии','save':'Сохранение','result':'Подготовка результата'}
 MODEL_PASSPORT_REQUEST=re.compile(
@@ -448,6 +448,16 @@ class Task:
             self.completed.add('passport')
             self.current='Паспорт проверен. Подбираю операции для построения.'
             self.move('build',now)
+        elif kind in ('raster_stock_parallel_started','raster_stock_parallel_base_ready',
+                      'raster_stock_parallel_review_finished'):
+            self.current=e['text']
+            if kind=='raster_stock_parallel_started':
+                self.move('build',now)
+            elif kind=='raster_stock_parallel_base_ready':
+                self.move('passport',now)
+            else:
+                self.completed.add('passport')
+                self.move('result',now)
         elif kind in ('passport_build_continuation','passport_axial_base','passport_first_look_completed',
                       'passport_axial_review_completed'):
             self.current=e['text']

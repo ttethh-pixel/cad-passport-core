@@ -7,13 +7,46 @@ import base64
 import json
 
 from bound_mcp import BoundMcp
-from task_journal import TaskJournal, journal_entries, records, stage_replay_inputs, summarize
+from task_journal import TaskJournal, journal_entries, records, recurring_cad_errors, stage_replay_inputs, summarize
 
 
 INSTANCE = '1234-987654321'
 
 
 class TaskJournalTests(TestCase):
+    def test_extended_journal_is_optional_and_sanitized(self):
+        with TemporaryDirectory() as folder:
+            root = Path(folder)
+            extended = root / 'debug'
+            journal = TaskJournal(root / 'standard', 'sample', api_key='example-local-key')
+            journal.record('initial')
+            self.assertFalse(extended.exists())
+            journal.set_extended_root(extended)
+            journal.record('diagnostic', text='example-local-key', authorization='token')
+            diagnostics = extended / 'sample' / 'diagnostics.jsonl'
+            row, = records(diagnostics)
+            self.assertEqual(row['sequence'], 2)
+            self.assertEqual(row['text'], '[скрыто]')
+            self.assertNotIn('authorization', row)
+            journal.set_extended_root(None)
+            journal.record('done')
+            self.assertEqual(len(list(records(diagnostics))), 1)
+            journal.set_extended_root(diagnostics)
+            journal.record('unwritable_mirror')
+            self.assertIsNotNone(journal.extended_failure)
+            self.assertIsNone(journal.failure)
+            self.assertEqual(len(list(records(journal.path / 'events.jsonl'))), 4)
+
+    def test_recurring_errors_count_first_coded_failure_per_task(self):
+        with TemporaryDirectory() as folder:
+            root = Path(folder)
+            for name in ('one', 'two', 'session-three'):
+                journal = TaskJournal(root, name)
+                journal.record('mcp_request', call_id='1', tool='tflex_run', arguments={'id': 'create_hole'})
+                journal.record('mcp_response', call_id='1', error={'code': 'VERIFY_FAILED'})
+                journal.record('mcp_response', call_id='2', tool='tflex_run', error={'code': 'OTHER'})
+            self.assertEqual(recurring_cad_errors(journal_entries(root)), [('create_hole', 'VERIFY_FAILED', 2)])
+
     def test_bundle_keeps_documents_inputs_results_and_linked_cad_rows(self):
         with TemporaryDirectory() as folder:
             root = Path(folder)

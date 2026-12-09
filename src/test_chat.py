@@ -679,6 +679,7 @@ class Tests(unittest.TestCase):
 
                 app.background=dispatch
                 app.dispatch_message=lambda text,attachments:App.dispatch_message(app,text,attachments)
+                app.new_task_journal=lambda task_id:App.new_task_journal(app,task_id)
                 with patch('app.TaskJournal'):
                     App.send(app)
                 task=worker.call_args.args[0]
@@ -1427,7 +1428,7 @@ class Tests(unittest.TestCase):
                 ui.set_busy(True)
                 self.assertEqual(ui.journal_button.cget('state'),'normal')
                 window=ui.show_journals()
-                self.assertEqual(window.title(),'Журналы')
+                self.assertEqual(window.title(),'Журналы построений')
                 window.destroy()
                 window=ui.show_inspection('Проверка','Тестовое измерение');self.assertTrue(window.winfo_exists());window.destroy();ui.destroy()
 if __name__=='__main__':unittest.main()

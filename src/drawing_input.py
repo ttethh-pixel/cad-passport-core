@@ -20,6 +20,25 @@ def requested_saved_passport(text):
     return match[1].lower() if match else None
 
 
+def normalize_short_drawing_request(text):
+    """Correct an adjacent typo only in an otherwise unambiguous attached drawing command."""
+    words=list(re.finditer(r'[а-яё]+',text,re.I))
+    if not 2<=len(words)<=6 or words[1][0].casefold() not in {'модель','деталь'}:
+        return text
+
+    def is_adjacent_typo(word, expected):
+        return len(word)==len(expected) and any(
+            word[:i]+word[i+1]+word[i]+word[i+2:]==expected for i in range(len(word)-1))
+
+    for index,vocabulary in ((len(words)-1,('вложению','чертежу','картинке','изображению')),
+                             (0,('построй','создай','сделай'))):
+        word=words[index]
+        alternative=next((item for item in vocabulary if is_adjacent_typo(word[0].casefold(),item)),None)
+        if alternative:
+            text=text[:word.start()]+alternative+text[word.end():]
+    return text
+
+
 def plain_drawing_model_request(text):
     return bool(re.fullmatch(
         r'\s*(?:построй|создай|смоделируй|сделай)(?:\s+(?:3d[- ]?)?(?:модель|деталь))?'
