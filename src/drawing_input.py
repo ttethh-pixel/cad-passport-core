@@ -291,6 +291,38 @@ def drawing_rounded_end_evidence(mcp, drawing_id, revision, source, scale, strok
     return result
 
 
+def drawing_flange_extent_evidence(mcp,drawing_id,revision,source,scale,rounded,sections):
+    from drawing_flange_extent import (
+        flange_extent_result, flange_rim_on_rounded_axis, flange_width_reading,
+        section_flange_mark, section_flange_window,
+    )
+
+    if not source.get('sha256') or len(rounded)!=1:
+        return None
+    end,=rounded
+    factor=scale['px_per_mm']
+    witnesses=[]
+    for step in sections[:3]:
+        box=section_flange_window(step,source)
+        if not box:
+            continue
+        regions=read_drawing_stroke_boxes(mcp,drawing_id,revision,[box],line_limit=32,stroke_metadata=True)
+        mark=section_flange_mark(step,regions[0]) if regions else None
+        if not mark:
+            continue
+        readings=_bore_dimension_readings(mcp,drawing_id,revision,source,mark['label_box'])
+        width=flange_width_reading(mark,readings,factor)
+        if not width:
+            continue
+        rim,rays=flange_rim_on_rounded_axis(step,end,width,factor,source)
+        traces=_read_passport_radial_traces(mcp,drawing_id,revision,source,rays) if rays else []
+        if traces:
+            result=flange_extent_result(width,rim,traces,end,factor)
+            if result:
+                witnesses.append(result)
+    return witnesses[0] if len(witnesses)==1 else None
+
+
 def drawing_section_bore_evidence(mcp, drawing_id, revision, source, scale):
     from drawing_section_bores import (
         axial_bore_observations, bore_dimension_nominal, internal_bore_bar,

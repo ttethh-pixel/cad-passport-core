@@ -41,14 +41,14 @@ def rounded_end_candidates(scale, regions):
                                'view_box':region['box']}
 
 
-def rounded_end_rays(candidate, source):
+def rounded_end_rays(candidate, source, *, directions=((.707,-.707),(1,0),(.707,.707)), extension_px=4):
     center=candidate['center_px']
     axis='XY'.index(candidate['axis'])
     radius=candidate['radius_from_rails_px']
     low,high=round(radius)-8,round(radius)+8
-    length=high+4
+    length=high+extension_px
     points=[]
-    for along,across in ((.707,-.707),(1,0),(.707,.707)):
+    for along,across in directions:
         point=center.copy()
         point[axis]+=round(candidate['outward']*along*length)
         point[1-axis]+=round(across*length)

@@ -1325,7 +1325,7 @@ class ApiAgent:
             context['section_dimension_candidates'] = persisted_section
             self.emit(event('passport_section_evidence_resumed',drawing_id=drawing_id,revision=revision))
         if self.settings.get('drawing_text_only') is True:
-            from drawing_input import (drawing_circular_scale, drawing_numeric_candidates, drawing_section_bore_evidence,
+            from drawing_input import (drawing_circular_scale, drawing_flange_extent_evidence, drawing_numeric_candidates, drawing_section_bore_evidence,
                                        drawing_rounded_end_evidence, drawing_section_dimension_evidence, drawing_stroke_evidence)
             strokes = drawing_stroke_evidence(self.mcp,drawing_id,revision,source,include_circles=local_raster)
             if cancelled.is_set():
@@ -1350,6 +1350,10 @@ class ApiAgent:
                             if sections:
                                 context['raster_bore_steps'] = sections
                                 self.emit(event('passport_raster_bore_steps',drawing_id=drawing_id,steps=sections))
+                                extent=drawing_flange_extent_evidence(self.mcp,drawing_id,revision,source,scale,rounded,sections)
+                                if extent:
+                                    context['raster_outline_extent']=extent
+                                    self.emit(event('passport_raster_outline_extent',drawing_id=drawing_id,extent=extent))
                         else:
                             context['circular_strokes_px'] = circles
                 context['raster_strokes_px'] = [
@@ -1528,6 +1532,10 @@ class ApiAgent:
             format_guidance += ('raster_rounded_ends показывает закруглённый наружный конец по дуге и двум касательным. '
                                 'Радиус оценён в мм, точку outside_extremum_px используй как край на этом виде. '
                                 'Сохрани скругление в описании исходной геометрии. Окончательный габарит требует второго края. ')
+        if 'raster_outline_extent' in context:
+            format_guidance += ('raster_outline_extent измеряет наружный габарит между двумя проверенными краями. '
+                                'flange_width содержит отдельный номинал ширины фланца из разреза. '
+                                'Габарит является оценкой и относится только к указанной оси. ')
         if 'raster_bore_steps' in context:
             format_guidance += ('raster_bore_steps различает проход и расточку по стенкам разреза. Используй отдельные '
                                 'ключи diameter, counterbore_diameter и counterbore_depth. Указанная сторона относится '
