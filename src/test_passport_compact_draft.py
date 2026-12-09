@@ -271,6 +271,20 @@ class CompactPassportDraftTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError,error):
                     compile_compact_passport_draft(broken)
 
+    def test_local_provider_keeps_evidence_for_an_explicit_unknown_value(self):
+        parameter={'k':'depth','s':'ambiguous','v':None,'e':{'n':'Глубина неизвестна'}}
+        draft={'views':[],'steps':[],'gaps':[],'source_requirements':[],
+               'features':[{'i':'bore','l':'Отверстие','v':[],'r':['depth'],'p':[parameter]}]}
+        result=compile_compact_passport_draft(draft,allow_json_sections=True)
+        result_parameter=result['features'][0]['parameters']['depth']
+        self.assertEqual(result_parameter['status'],'ambiguous')
+        self.assertEqual(result_parameter['note'],'Глубина неизвестна')
+        self.assertNotIn('value',result_parameter)
+        self.assertIn('v',parameter)
+        parameter['s']='confirmed'
+        with self.assertRaisesRegex(ValueError,'omit unknown optional fields'):
+            compile_compact_passport_draft(draft,allow_json_sections=True)
+
     def test_wire_schema_declares_independent_requirements(self):
         schema = COMPACT_PASSPORT_DRAFT_SCHEMA
         self.assertEqual(set(schema['required']), set(compact_draft()))

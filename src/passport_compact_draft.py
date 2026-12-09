@@ -118,6 +118,8 @@ def _record_rows(values, location, *, allow_tuple_rows, allow_flat_evidence=Fals
         path = f'{location}[{index}]'
         if isinstance(row, dict):
             if allow_flat_evidence:
+                if row.get('s')=='ambiguous' and 'v' in row and row['v'] is None:
+                    row={key:value for key,value in row.items() if key!='v'}
                 flat=row.keys()-properties.keys()
                 if flat and flat<=_EVIDENCE.keys():
                     nested=row.get('e',{})
