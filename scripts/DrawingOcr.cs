@@ -67,6 +67,9 @@ internal static class DrawingOcr
                         using (var cropped = image.Clone(ParseFragmentBox(args[2], image), PixelFormat.Format24bppRgb))
                             Console.Write(Json.Serialize(Recognize(cropped, false, args[3], focused: true, digits: mode == "region_digits")));
                         break;
+                    case "region_oriented": case "region_oriented_digits":
+                        Console.Write(Json.Serialize(RecognizeOriented(image, args[2], args[3], mode == "region_oriented_digits")));
+                        break;
                     case "ink": Console.Write(Json.Serialize(Ink(image))); break;
                     case "strokes": Console.Write(Json.Serialize(Strokes(image, ParseFragmentBox(args[2], image)))); break;
                     case "dimension_candidates": Console.Write(Json.Serialize(DimensionCandidates(image, args[2], args[3]))); break;
@@ -468,7 +471,7 @@ internal static class DrawingOcr
     }
 
     private static IEnumerable<Word> TesseractWords(string exe, string language, string file, bool singleLine, bool digits,
-                                                    bool dimensionMontage = false)
+                                                    bool dimensionMontage = false, int timeoutMs = 55000)
     {
         string data = Path.Combine(Path.GetDirectoryName(exe), "tessdata");
         var info = new ProcessStartInfo(exe, "\"" + file + "\" stdout --tessdata-dir \"" +
@@ -486,7 +489,7 @@ internal static class DrawingOcr
             if (process == null) throw new Failure("ocr_unavailable", "Could not start bundled Tesseract.");
             var output = process.StandardOutput.ReadToEndAsync();
             var errors = process.StandardError.ReadToEndAsync();
-            if (!process.WaitForExit(TimeLeft()))
+            if (!process.WaitForExit(Math.Min(TimeLeft(), timeoutMs)))
             {
                 if (!process.HasExited) process.Kill();
                 throw new Failure("ocr_timeout", "Tesseract recognition timed out.");
@@ -851,6 +854,76 @@ internal static class DrawingOcr
             }
             padded.Save(file, ImageFormat.Png);
         }
+    }
+
+    private static object RecognizeOriented(Bitmap image, string input, string engine, bool digits)
+    {
+        var parts = input.Split(',');
+        int angle;
+        if (parts.Length != 5 || !Int32.TryParse(parts[4], NumberStyles.Integer, Number, out angle) ||
+            angle < -180 || angle > 180)
+            throw new Failure("invalid_box", "Supply [x,y,width,height,rotation_deg], with rotation from -180 to 180.");
+        Rectangle box = ParseFragmentBox(String.Join(",", parts.Take(4)), image);
+        if (Math.Max(box.Width, box.Height) > 256)
+            throw new Failure("invalid_box", "Oriented OCR needs a tight crop up to 256 pixels per side.");
+        if (engine != "tesseract")
+            throw new Failure("invalid_engine", "Oriented rereading requires Tesseract.");
+
+        string exe = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "ocr-runtime", "tesseract.exe");
+        string data = Path.Combine(Path.GetDirectoryName(exe), "tessdata");
+        string language = digits || !File.Exists(Path.Combine(data, "rus.traineddata")) ? "eng" : "rus+eng";
+        if (!File.Exists(exe) || !File.Exists(Path.Combine(data, "eng.traineddata")))
+            throw new Failure("ocr_unavailable", "Bundled Tesseract or its English recognition data are missing.");
+
+        const float scale = 5;
+        const int padding = 30;
+        double radians = angle * Math.PI / 180.0;
+        double sin = Math.Sin(radians), cos = Math.Cos(radians);
+        int width = (int)Math.Ceiling(scale * (Math.Abs(cos) * box.Width + Math.Abs(sin) * box.Height)) + 2 * padding;
+        int height = (int)Math.Ceiling(scale * (Math.Abs(sin) * box.Width + Math.Abs(cos) * box.Height)) + 2 * padding;
+        string file = Path.Combine(Path.GetTempPath(), "tflex-ocr-oriented-" + Guid.NewGuid().ToString("N") + ".png");
+        try
+        {
+            using (var tile = new Bitmap(width, height, PixelFormat.Format24bppRgb))
+            using (var graphics = Graphics.FromImage(tile))
+            using (var gray = new ImageAttributes())
+            {
+                graphics.Clear(Color.White);
+                graphics.InterpolationMode = InterpolationMode.HighQualityBicubic;
+                graphics.TranslateTransform(width / 2f, height / 2f);
+                graphics.RotateTransform(angle);
+                graphics.ScaleTransform(scale, scale);
+                graphics.TranslateTransform(-box.Width / 2f, -box.Height / 2f);
+                gray.SetColorMatrix(new ColorMatrix {
+                    Matrix00 = .299f, Matrix01 = .299f, Matrix02 = .299f,
+                    Matrix10 = .587f, Matrix11 = .587f, Matrix12 = .587f,
+                    Matrix20 = .114f, Matrix21 = .114f, Matrix22 = .114f,
+                });
+                using (var crop = image.Clone(box, PixelFormat.Format24bppRgb))
+                    graphics.DrawImage(crop, new Rectangle(0, 0, box.Width, box.Height),
+                        0, 0, box.Width, box.Height, GraphicsUnit.Pixel, gray);
+                tile.Save(file, ImageFormat.Png);
+            }
+
+            var words = new List<object>();
+            foreach (var word in TesseractWords(exe, language, file, true, digits, timeoutMs: 2000))
+            {
+                double[] bounds = word.Box;
+                var corners = from x in new[] { bounds[0], bounds[0] + bounds[2] }
+                              from y in new[] { bounds[1], bounds[1] + bounds[3] }
+                              let u = (x - width / 2.0) / scale
+                              let v = (y - height / 2.0) / scale
+                              select new { x = cos * u + sin * v + box.Width / 2.0,
+                                           y = -sin * u + cos * v + box.Height / 2.0 };
+                double left = Math.Max(0, corners.Min(p => p.x)), top = Math.Max(0, corners.Min(p => p.y));
+                double right = Math.Min(box.Width, corners.Max(p => p.x)), bottom = Math.Min(box.Height, corners.Max(p => p.y));
+                if (left < right && top < bottom)
+                    words.Add(new { text = word.Text, angle, box = new[] { left, top, right - left, bottom - top } });
+            }
+            return new { width = box.Width, height = box.Height, language, engine,
+                regions = new[] { new { id = "r0-0", box = new[] { 0, 0, box.Width, box.Height }, words } } };
+        }
+        finally { File.Delete(file); }
     }
 
     private static object Recognize(Bitmap image, bool tiled, string requested, bool focused = false, bool digits = false)

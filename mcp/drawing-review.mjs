@@ -67,11 +67,13 @@ export async function readDrawingDimensionCandidates(imagePath, {width,height}) 
   return {candidates,truncated:result.truncated};
 }
 
-export async function readDrawingRegion(imagePath, box, engine = 'auto', reading = 'text', recognize = analyzeDrawing) {
+export async function readDrawingRegion(imagePath, box, engine = 'auto', reading = 'text', rotation, recognize = analyzeDrawing) {
   if (!['text','digits'].includes(reading)) throw Error('Unknown regional OCR reading mode.');
-  const read = reading === 'digits'
-    ? await recognize(imagePath,'region_digits','tesseract',box)
-    : await recognize(imagePath,'region',engine,box);
+  const digits = reading === 'digits';
+  const oriented = rotation !== undefined;
+  const mode = oriented ? (digits ? 'region_oriented_digits' : 'region_oriented') :
+    (digits ? 'region_digits' : 'region');
+  const read = await recognize(imagePath,mode,digits || oriented ? 'tesseract' : engine,box,rotation);
   const [left, top, regionWidth, regionHeight] = box;
   const candidates = read.candidates.flatMap(({text,angle,box:[x,y,width,height]}) => {
     const x0 = Math.max(0, Math.floor(x));
@@ -81,7 +83,7 @@ export async function readDrawingRegion(imagePath, box, engine = 'auto', reading
     if (x1 <= x0 || y1 <= y0) return [];
     return [{text,angle,box:[left+x0,top+y0,x1-x0,y1-y0]}];
   });
-  return {engine:read.engine, elapsed_ms:read.elapsed_ms, verification_required:true, ...(reading === 'digits' && {reading}), candidates};
+  return {engine:read.engine, elapsed_ms:read.elapsed_ms, verification_required:true, ...(digits && {reading}), ...(oriented && {rotation_deg:rotation}), candidates};
 }
 
 export function readingAnnotations(words, candidateIds) {
@@ -124,10 +126,15 @@ export function readingAnnotations(words, candidateIds) {
   return annotations;
 }
 
-export async function analyzeDrawing(imagePath, mode = 'tiles', engine = 'auto', box) {
-  const digits = mode === 'region_digits';
-  if (!['sheet', 'tiles', 'region', 'region_digits'].includes(mode)) throw Error('Unknown OCR mode.');
-  if (mode === 'region' || digits) validateFragmentBox(box);
+export async function analyzeDrawing(imagePath, mode = 'tiles', engine = 'auto', box, rotation) {
+  const oriented = ['region_oriented','region_oriented_digits'].includes(mode);
+  const digits = mode === 'region_digits' || mode === 'region_oriented_digits';
+  if (!oriented && !['sheet', 'tiles', 'region', 'region_digits'].includes(mode)) throw Error('Unknown OCR mode.');
+  if (mode === 'region' || digits || oriented) validateFragmentBox(box);
+  if (oriented && (!Number.isInteger(rotation) || Math.abs(rotation)>180 || Math.max(box[2],box[3])>256)) {
+    throw Error('Use a rotation from -180 to 180 degrees and a crop up to 256 pixels per side.');
+  }
+  if (oriented && engine !== 'tesseract') throw Error('Oriented rereading requires Tesseract.');
   if (digits && engine !== 'tesseract') throw Error('Numeric rereading requires Tesseract.');
   if (!['auto', 'windows', 'tesseract'].includes(engine)) throw Error('Unknown OCR engine.');
   if (engine === 'auto') {
@@ -149,7 +156,7 @@ export async function analyzeDrawing(imagePath, mode = 'tiles', engine = 'auto',
     return {...primary, elapsed_ms:Math.round(performance.now()-started)};
   }
   const started = performance.now();
-  const stdout = await runDrawingWorker(imagePath, mode, {engine, ...(box && {box:box.join(',')})});
+  const stdout = await runDrawingWorker(imagePath, mode, {engine, ...(box && {box:(oriented ? [...box,rotation] : box).join(',')})});
   const result = JSON.parse(stdout);
   const {width, height, language, regions} = result;
   const fragments = regions.map(({id, box}) => ({id, box}));

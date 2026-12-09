@@ -103,7 +103,7 @@ test('detailed passport preserves conflicting OCR readings and remaps annotation
 });
 
 test('numeric OCR uses Tesseract when the caller also names Windows',async()=>{
-  const result=await readDrawingRegion('sheet.jpg',[10,20,30,40],'windows','digits',async (file,mode,engine,box)=>{
+  const result=await readDrawingRegion('sheet.jpg',[10,20,30,40],'windows','digits',undefined,async (file,mode,engine,box)=>{
     assert.equal(file,'sheet.jpg');
     assert.equal(mode,'region_digits');
     assert.equal(engine,'tesseract');
@@ -111,4 +111,19 @@ test('numeric OCR uses Tesseract when the caller also names Windows',async()=>{
     return {engine,elapsed_ms:1,candidates:[{text:'42',box:[1,2,5,6],angle:0}]};
   });
   assert.deepEqual(result.candidates,[{text:'42',box:[11,22,5,6],angle:0}]);
+});
+
+
+test('oriented OCR uses the pinned source and returns clipped original-pixel boxes',async()=>{
+  const result=await readDrawingRegion('sheet.jpg',[125,453,37,31],'auto','text',-45,
+    async (file,mode,engine,box,rotation)=>{
+      assert.deepEqual([file,mode,engine,box,rotation],['sheet.jpg','region_oriented','tesseract',[125,453,37,31],-45]);
+      return {engine,elapsed_ms:1,candidates:[
+        {text:'R21',box:[-1,2,38,29],angle:-45},
+        {text:'1',box:[-4,-4,2,2],angle:-45},
+      ]};
+    });
+  assert.equal(result.rotation_deg,-45);
+  assert.equal(result.verification_required,true);
+  assert.deepEqual(result.candidates,[{text:'R21',box:[125,455,37,29],angle:-45}]);
 });

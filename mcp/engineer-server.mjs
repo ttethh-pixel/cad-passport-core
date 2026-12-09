@@ -322,9 +322,10 @@ tools.push(
     kind:{type:'string',enum:['two_ear_bracket','rounded_hex_support']},
   },['kind']),
   tool('tflex_get_drawing_passport','Прочитать ревизию паспорта. Без revision возвращает последнюю ревизию и список сохранённых ревизий.',passportRef,['drawing_id']),
-  tool('tflex_read_drawing_region_ocr','Повторно прочитать спорную надпись в области исходного изображения паспорта. Для одного спорного числа выбери reading=digits и небольшой участок. В числовом режиме всегда используется Tesseract. Возвращает текст, координаты и движок OCR. Результат остаётся кандидатом.',{
+  tool('tflex_read_drawing_region_ocr','Повторно прочитать спорную надпись в области исходного изображения паспорта. Для одного спорного числа выбери reading=digits и небольшой участок. Если видна наклонная надпись, укажи rotation_deg — поворот по часовой стрелке, чтобы выпрямить фрагмент до 256 пикселей на сторону. Числовой режим и заданный поворот используют Tesseract. Возвращает текст, координаты и движок OCR. Результат остаётся кандидатом.',{
     ...passportRef,box:{type:'array',items:{type:'integer',minimum:0},minItems:4,maxItems:4},
-    engine:{type:'string',enum:['auto','windows','tesseract']},reading:{type:'string',enum:['text','digits']}
+    engine:{type:'string',enum:['auto','windows','tesseract']},reading:{type:'string',enum:['text','digits']},
+    rotation_deg:{type:'integer',minimum:-180,maximum:180}
   },['drawing_id','box']),
   tool('tflex_read_drawing_strokes','Получить длинные прямые штрихи в 1–3 областях исходного изображения паспорта. Возвращает кандидаты в пикселях. Штрихи могут быть линиями вида, штриховкой, размерами или рамкой. Тип детали и размеры в мм не определяет.',{
     ...passportRef,boxes:{type:'array',minItems:1,maxItems:3,items:{type:'array',items:{type:'integer',minimum:0},minItems:4,maxItems:4}}
@@ -1707,7 +1708,7 @@ async function call(name,a={}){
     throw Error('Unknown passport structure kind.');
   }
   if(name==='tflex_get_drawing_passport')return drawingPassports.get(a.drawing_id,a.revision);
-  if(name==='tflex_read_drawing_region_ocr')return drawingPassports.readRegion(a.drawing_id,a.revision,a.box,a.engine,a.reading);
+  if(name==='tflex_read_drawing_region_ocr')return drawingPassports.readRegion(a.drawing_id,a.revision,a.box,a.engine,a.reading,a.rotation_deg);
   if(name==='tflex_drawing_passport_overlay')return drawingPassports.overlay(a.drawing_id,a.revision);
   if(name==='tflex_read_drawing_dimension_candidates')return drawingPassports.readDimensionCandidates(a.drawing_id,a.revision);
   if(name==='tflex_read_drawing_strokes')return drawingPassports.readStrokes(a.drawing_id,a.revision,a.boxes);

@@ -386,7 +386,7 @@ export class DrawingPassports {
     return {drawing_id:id,revision:record.revision,regions,
       png:await runDrawingWorker(path.join(directory,sheet.source_file),'overlay',{box:boxes})};
   }
-  async readRegion(id,revision,box,engine,reading) {
+  async readRegion(id,revision,box,engine,reading,rotation) {
     const record=await this.get(id,revision);
     const directory=this.directory(id);
     const sheet=await json(path.join(directory,'sheet.json'));
@@ -395,10 +395,16 @@ export class DrawingPassports {
     }
     const source=path.join(directory,sheet.source_file);
     const mode=reading??'text';
-    const requestedEngine=mode==='digits'?'tesseract':engine??'auto';
-    const {value:ocr,cached}=await this.cachedRegion(source,['ocr',box,requestedEngine,mode],
-      ()=>this.recognizeRegion(source,box,requestedEngine,mode));
-    return {status:'succeeded',drawing_id:id,revision:record.revision,box,ocr,...(cached&&{cached:true})};
+    const oriented=rotation!==undefined;
+    if (oriented && (!Number.isInteger(rotation) || Math.abs(rotation)>180 || Math.max(box[2],box[3])>256)) {
+      throw Error('Use a rotation from -180 to 180 degrees and a crop up to 256 pixels per side.');
+    }
+    const requestedEngine=mode==='digits'||oriented?'tesseract':engine??'auto';
+    const {value:ocr,cached}=await this.cachedRegion(source,['ocr',box,requestedEngine,mode,rotation],
+      ()=>this.recognizeRegion(source,box,requestedEngine,mode,rotation));
+    return {status:'succeeded',drawing_id:id,revision:record.revision,box,ocr,
+      ...(oriented&&record.source?.sha256&&{source_sha256:record.source.sha256}),
+      ...(cached&&{cached:true})};
   }
   async cachedRegion(source,keyParts,recognize) {
     const file=await stat(source);

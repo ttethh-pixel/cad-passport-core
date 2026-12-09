@@ -272,9 +272,9 @@ test('rereads deduplicate numeric OCR across engines and revisions of the same s
     await mkdir(directory);
     await writeFile(path.join(directory,'sheet.json'),JSON.stringify({...sheet,source_file:'source.png'}));
     await writeFile(path.join(directory,'source.png'),'immutable source fixture');
-    const store=new DrawingPassports(root,async (_source,box,engine,reading)=>{
+    const store=new DrawingPassports(root,async (_source,box,engine,reading,rotation)=>{
       calls++;
-      return {engine,reading,candidates:[{text:'42',box}]};
+      return {engine,reading,rotation,candidates:[{text:'42',box}]};
     });
     store.get=async (_id,revision)=>({revision});
     const box=[1,2,10,11];
@@ -286,7 +286,14 @@ test('rereads deduplicate numeric OCR across engines and revisions of the same s
     assert.equal(second.ocr.engine,'tesseract');
     assert.equal(calls,1);
     await store.readRegion(id,2,box,'windows','text');
-    assert.equal(calls,2);
+    const focused=await store.readRegion(id,2,box,'windows','text',-45);
+    assert.equal(focused.cached,undefined);
+    assert.equal(focused.ocr.rotation,-45);
+    assert.equal(focused.ocr.engine,'tesseract');
+    assert.equal((await store.readRegion(id,1,box,'auto','text',-45)).cached,true);
+    assert.equal((await store.readRegion(id,1,box,'auto','text',45)).cached,undefined);
+    await assert.rejects(store.readRegion(id,1,box,'auto','text',181),/rotation/);
+    assert.equal(calls,4);
   } finally {
     await rm(root,{recursive:true,force:true});
   }
