@@ -2628,6 +2628,46 @@ class CompactToolsTests(unittest.TestCase):
             **snapshot,'operations':snapshot['operations']*2}))
         self.assertIsNone(operation_context_issue('hole',snapshot))
 
+    def test_parametric_stock_edit_uses_native_profiles_and_allows_a_named_block_with_bores(self):
+        from api_tool_profiles import operation_context_issue
+        from progress import Task
+        self.assertTrue(Task('Увеличь длину на 20, перестрой').edits_model())
+        ordered=[{'type':'Block','top_level':False},{'type':'Cylinder','top_level':False},
+                 {'type':'BooleanOperation','top_level':True}]
+        simple={'status':'succeeded','operations':ordered,'profiles':[]}
+        self.assertIsNone(operation_context_issue('resize_parametric_block',simple))
+        self.assertIn('3D-профилями',operation_context_issue('resize_parametric_block',
+            {**simple,'profiles':[{'type':'Profile'}]}))
+        wrong=[*ordered,{'type':'ThickenExtrusion','top_level':False}]
+        self.assertIsNotNone(operation_context_issue('resize_parametric_block',{**simple,'operations':wrong}))
+        self.assertIsNone(operation_context_issue('resize_axial_section',{**simple,'operations':wrong}))
+
+    def test_repeated_block_resize_rejects_fabricated_parameters_before_any_cad_write(self):
+        document={'document_id':'bracket','revision':0}
+        current={'status':'succeeded','document':document,'profiles':[{'type':'Profile'}],
+                 'operations':[{'type':'BooleanOperation','top_level':True}]}
+        tools=[{'name':'tflex_get_context','inputSchema':{'type':'object'},'annotations':{'readOnlyHint':True}},
+               {'name':'tflex_run','inputSchema':{'type':'object'},'annotations':{}}]
+        mcp=Mock(tools=tools,document=document,application_id='test',mode_instructions='')
+        mcp.call.return_value={'structuredContent':current}
+        agent=ApiAgent({'url':'https://example.com/v1','model':'Shokin','mcp_mode':'Codemode'},Mock(),Mock(),mcp=mcp)
+
+        def action(call_id,operation,params):
+            return call_id,{'role':'assistant','tool_calls':[{'id':call_id,'function':{
+                'name':'tflex_run','arguments':json.dumps({'id':operation,'args':params})}}]}
+
+        agent.request_completion=Mock(side_effect=[
+            action('one','resize_parametric_block',{'axis':'X','expected_mm':117,'value_mm':137}),
+            action('new-document','create_document',{}),
+            action('two','resize_parametric_block',{'axis':'X','expected_mm':70,'value_mm':90}),
+        ])
+        with self.assertRaisesRegex(RuntimeError,'3D-профилями'):
+            agent.run('Увеличь длину на 20, перестрой',[],threading.Event(),require_execution=True)
+        names=[call.args[1]['name'] for call in mcp.call.call_args_list]
+        self.assertEqual(names,['tflex_get_context'])
+        self.assertEqual(agent.request_completion.call_count,3)
+        self.assertEqual(mcp.document,document)
+
     def test_xml_tool_plan_is_retried_without_dispatching_text(self):
         mcp = Mock(tools=self.tools, application_id='fixture', mode_instructions='')
         agent = ApiAgent({'url':'https://provider.example/v1','model':'Shokin'}, Mock(), Mock(), mcp=mcp)

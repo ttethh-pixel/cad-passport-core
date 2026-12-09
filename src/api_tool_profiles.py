@@ -639,6 +639,19 @@ def operation_context_issue(identifier, snapshot):
                 (len(operations)!=1 or not isinstance(operations[0],dict) or operations[0].get('type')!='Block' or
                  operations[0].get('top_level') is not True)):
             return 'Сверление от выбранной грани требует одного прямоугольного блока без других операций.'
+    elif identifier=='resize_parametric_block':
+        operations=snapshot.get('operations')
+        profiles=snapshot.get('profiles')
+        if isinstance(profiles,list) and profiles:
+            return 'Изменение размеров параметрического блока не поддерживает модели с 3D-профилями.'
+        if isinstance(operations,list) and all(isinstance(row,dict) and isinstance(row.get('type'),str) and
+                                               isinstance(row.get('top_level'),bool) for row in operations):
+            kinds=[row['type'] for row in operations]
+            results=[row['type'] for row in operations if row['top_level']]
+            if (len(results)!=1 or results[0] not in ('Block','BooleanOperation') or kinds.count('Block')!=1 or
+                    any(kind not in ('Block','BooleanOperation','Cylinder') for kind in kinds) or
+                    kinds.count('BooleanOperation')!=kinds.count('Cylinder')):
+                return 'Для этой правки нужен один параметрический блок с цепочкой цилиндрических вырезов.'
     elif identifier in ('test_resize_tower_slot','test_resize_pocket_depth'):
         tower=snapshot.get('tower_slot_research_editing')
         if identifier=='test_resize_tower_slot' and not tower:

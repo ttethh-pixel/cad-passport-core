@@ -311,6 +311,89 @@ test('an independently reviewed axial section stays scoped while the rest of the
   assert.deepEqual(scopedAxialPassportSection(reviewed).stations_mm,rows.map(row=>row.station_mm));
 });
 
+test('recovers dropped evidence only for the same reviewed fact or explicitly reused source label',async()=>{
+  const root=await mkdtemp(path.join(os.tmpdir(),'tflex-passport-evidence-'));
+  const id='3d488e79-18b3-47e2-825d-b57c243e3c09';
+  const store=new DrawingPassports(root);
+  try {
+    const dir=store.directory(id);
+    await mkdir(dir);
+    await writeFile(path.join(dir,'sheet.json'),JSON.stringify(sheet));
+    const dim=[45,45,15,10],shapeBox=[20,20,20,30],unverified=[65,60,15,12];
+    const confirmed=(value,unit)=>({status:'confirmed',value,...(unit&&{unit})});
+    const shared={...confirmed(60,'mm'),requirement_ids:['outer']};
+    const same={...confirmed('axial_section'),source_box:shapeBox};
+    const parameters={shape:same,outer_1:{...shared,source_box:dim},outer_2:shared,axis:confirmed('Z'),
+      changed:{...confirmed(10,'mm'),source_box:[70,25,6,8]},lonely:{...confirmed(10,'mm'),requirement_ids:['lonely']}};
+    const feature={id:'body',label:'Body',view_ids:['main'],required:Object.keys(parameters),parameters};
+    const previous={...body,features:[feature],passport:{
+      views:[{id:'main',label:'Main',kind:'section',reviewed:true,box:[12,12,90,90]}],
+      steps:[{id:'turn',operation:'Revolve',check:'Walls',feature_ids:['body']}],gaps:[],
+      source_requirements:[{id:'outer',feature_id:'body',description:'Ø60',expected_value:60,box:dim},
+        {id:'lonely',feature_id:'body',description:'Width',expected_value:10,box:unverified}],
+    }};
+    const oldPath=path.join(dir,'revision-1.json');
+    await writeFile(oldPath,JSON.stringify({drawing_id:id,revision:1,body:previous,
+      ocr:{candidates:[{id:'wrong',text:'Ø50',box:dim}]}}));
+    const submitted={...previous,drawing_id:id,expected_revision:1,features:[{...feature,parameters:{
+      ...parameters,shape:confirmed('axial_section'),changed:confirmed(11,'mm'),
+    }}]};
+    const checked=await store.checkUpdate(submitted);
+    assert.deepEqual(checked.uncertain.map(item=>item.parameter),['axis','changed','lonely']);
+    assert.deepEqual(checked.restored_evidence.map(item=>item.parameter),['shape','outer_2']);
+    assert.deepEqual((await store.get(id)).revisions,[1]);
+    const conflicting={...submitted,candidate_ids:['wrong'],features:[{...feature,parameters:{
+      ...submitted.features[0].parameters,outer_1:{...parameters.outer_1,candidate_ids:['wrong']},
+    }}]};
+    const refused=await store.checkUpdate(conflicting);
+    assert.ok(refused.issues.some(issue=>issue.code==='OCR_VALUE_MISMATCH'));
+    assert.ok(refused.uncertain.some(item=>item.parameter==='outer_2'));
+    assert.ok(!refused.restored_evidence.some(item=>item.parameter==='outer_2'));
+    const saved=await store.save(submitted);
+    const result=saved.body.features[0].parameters;
+    assert.deepEqual(result.shape.source_box,shapeBox);
+    assert.deepEqual(result.outer_2.source_box,dim);
+    assert.equal(result.changed.source_box,undefined);
+    assert.equal(result.lonely.source_box,undefined);
+    assert.equal(submitted.features[0].parameters.outer_2.source_box,undefined);
+    assert.deepEqual(saved.audit.restored_evidence,checked.restored_evidence);
+    assert.deepEqual((await store.get(id,1)).body,previous);
+    assert.equal(saved.revision,2);
+  } finally {await rm(root,{recursive:true,force:true});}
+});
+
+test('preserves a cited user confirmation when a later revision restates the same value',async()=>{
+  const root=await mkdtemp(path.join(os.tmpdir(),'tflex-passport-confirmed-'));
+  const id='4b693310-20f8-4684-b28c-32d18fb9d3c4';
+  const store=new DrawingPassports(root);
+  try {
+    const dir=store.directory(id);
+    await mkdir(dir);
+    await writeFile(path.join(dir,'sheet.json'),JSON.stringify(sheet));
+    const confirmation='rib.width_y.clarification';
+    const original={value:60,unit:'mm',status:'derived',source:'user_instruction',locator:'Уточнение ширины',
+      note:'Подтверждаю 60 мм',requirement_ids:[confirmation]};
+    const feature={id:'rib',label:'Ребро',view_ids:['main'],required:['width_y'],parameters:{width_y:original}};
+    const prior={...body,features:[feature],passport:{
+      views:[{id:'main',label:'Main',kind:'section',reviewed:true,box:[12,12,90,90]}],
+      steps:[{id:'rib',operation:'Вытолкнуть ребро',check:'Ширина',feature_ids:['rib']}],gaps:[],
+      source_requirements:[{id:confirmation,feature_id:'rib',description:'Уточнение пользователя: 60 мм',expected_value:60}],
+    }};
+    await writeFile(path.join(dir,'revision-3.json'),JSON.stringify({drawing_id:id,revision:3,body:prior}));
+    const edited={...prior,drawing_id:id,expected_revision:3,features:[{...feature,
+      parameters:{width_y:{status:'confirmed',unit:'mm',value:60}}}]};
+    const changed=structuredClone(edited);
+    changed.features[0].parameters.width_y.value=65;
+    assert.equal((await store.checkUpdate(changed)).ready_for_construction,false);
+    const checked=await store.checkUpdate(edited);
+    assert.equal(checked.ready_for_construction,true);
+    const saved=await store.save(edited);
+    assert.equal(saved.revision,4);
+    assert.deepEqual(saved.body.features[0].parameters.width_y,original);
+    assert.deepEqual(saved.audit.restored_evidence,[{feature_id:'rib',parameter:'width_y',source:'user_confirmation'}]);
+  } finally {await rm(root,{recursive:true,force:true});}
+});
+
 test('checks a draft without publishing, then saves one concurrent revision and retains history',async()=>{
   const root=await mkdtemp(path.join(os.tmpdir(),'tflex-passport-test-'));
   const id='00000000-0000-4000-8000-000000000000';

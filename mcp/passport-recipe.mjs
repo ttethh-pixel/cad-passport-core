@@ -1,3 +1,4 @@
+import {facetedPassportCandidate} from './faceted-passport-candidate.mjs';
 import {bracketCandidate} from './bracket-passport.mjs';
 import {axialPassportSection} from './axial-section-plan.mjs';
 import {lobedFlangePassport} from './lobed-flange-plan.mjs';
@@ -5,11 +6,12 @@ import {radialBorePassport} from './radial-bore-passport.mjs';
 import {boreEntryChamfers} from './bore-entry-chamfer.mjs';
 import {doubleCounterbores} from './double-counterbore.mjs';
 import {tangentLobedBasePassport} from './tangent-lobed-base.mjs';
+import {qualifiedLobedTop} from './lobed-stock-top.mjs';
 import {undersideReliefPassport} from './underside-relief.mjs';
 import {mountingBorePassport} from './mounting-bore-passport.mjs';
 import {mm,near,observed,exactKeys} from './passport-geometry.mjs';
 import {loadWorkflow} from './workflows.mjs';
-import {passportRecipes,projectBracketSteps} from './passport-recipe-definitions.mjs';
+import {passportRecipes,projectPassportSteps} from './passport-recipe-definitions.mjs';
 import {rectangularPocketChecks} from './model-verification.mjs';
 
 import {hexSupportCandidate} from './hex-support-passport.mjs';
@@ -137,14 +139,16 @@ export async function matchPassportRecipe(record, root, environment, {stepwiseOn
     return {status:'succeeded',match:null,reason:'source_requirements_missing'};
   const allowAssumptions=body.allow_assumptions===true;
   const bracket=bracketCandidate(features,allowAssumptions);
-  if(bracket){
-    const fallback={status:'succeeded',match:null,reason:bracket.reason,
-      ...(bracket.detail&&{detail:bracket.detail})};
-    if(!bracket.candidate)return fallback;
-    const definition=passportRecipes.bracket;
-    const {args}=projectBracketSteps(bracket.candidate);
-    fallback.candidate={...bracket.candidate,drawing_id,revision,recipe_name:definition.name};
-    if(stepwiseOnly)return fallback;
+  const typed=bracket||hexSupportCandidate(features,allowAssumptions);
+  if(typed){
+    const fallback={status:'succeeded',match:null,reason:typed.reason,
+      ...(typed.detail&&{detail:typed.detail})};
+    if(!typed.candidate)return fallback;
+    const {candidate}=typed;
+    const definition=bracket?passportRecipes.bracket:passportRecipes.hexSupport;
+    const {args}=projectPassportSteps(candidate);
+    fallback.candidate={...candidate,drawing_id,revision,recipe_name:definition.name};
+    if(stepwiseOnly||(!bracket&&environment?.nativeMassProperties===false))return fallback;
     let workflow;
     try {
       workflow=await loadWorkflow(definition.name,args,root,environment);
@@ -155,25 +159,49 @@ export async function matchPassportRecipe(record, root, environment, {stepwiseOn
     if(workflow.source_sha256!==definition.source_sha256)return fallback;
     return {status:'succeeded',match:{id:'recipe:'+definition.name,title:workflow.title,
       source_sha256:workflow.source_sha256,args,drawing_id,revision,
-      size:bracket.candidate.size_mm,kind:'two_ear_bracket',verify_features:features.map(feature=>feature.id)}};
+      size:candidate.size_mm,kind:candidate.kind,verify_features:features.map(feature=>feature.id),
+      ...(!bracket&&{volume:candidate.expected_volume_mm3})}};
   }
-  const support=hexSupportCandidate(features,allowAssumptions);
-  if(support)return {status:'succeeded',match:null,reason:support.reason,
-    ...(support.detail&&{detail:support.detail}),
-    ...(support.candidate&&{candidate:{...support.candidate,drawing_id,revision}})};
   const stepwise=planRectangularPlate(features,allowAssumptions);
   if(stepwise)return {status:'succeeded',match:null,reason:'typed_plate_operations',
     stepwise:{...stepwise,drawing_id,revision}};
   const opposed=doubleCounterbores(features,allowAssumptions);
-  const scopedStages=opposed.map(({feature_id})=>({drawing_id,revision,scope:'double_counterbore',feature_id}));
+  const top=qualifiedLobedTop(features,allowAssumptions);
+  const scopedStages=[];
+  if(top?.boss)scopedStages.push({drawing_id,revision,scope:'lobed_top_boss',feature_id:top.boss.feature_id});
+  scopedStages.push(...opposed.map(({feature_id})=>({drawing_id,revision,scope:'double_counterbore',feature_id})));
+  if(top?.slot)scopedStages.push({drawing_id,revision,scope:'lobed_top_slot',feature_id:top.slot.feature_id});
   const relief=undersideReliefPassport(features,allowAssumptions);
   if(relief)scopedStages.push({drawing_id,revision,scope:'underside_relief',feature_id:relief.feature_id});
   const mounting=mountingBorePassport(features,allowAssumptions);
   if(mounting)scopedStages.push({drawing_id,revision,scope:'mounting_bores',feature_id:mounting.feature_id});
   const lobedBase=tangentLobedBasePassport(features,allowAssumptions);
-  if(lobedBase)return {status:'succeeded',match:null,reason:'typed_tangent_lobed_base',
-    ...(scopedStages.length&&{scoped_stages:scopedStages}),
-    stepwise:{kind:'tangent_lobed_base',drawing_id,revision,feature_id:lobedBase.feature_id,partial:features.length>1}};
+  if(lobedBase){
+    if(!stepwiseOnly&&environment?.nativeMassProperties!==false&&environment?.arcLineProfile!==false){
+      const candidate=facetedPassportCandidate(record);
+      if(candidate){
+        const {definition,args,built_features,deferred_features,size_mm}=candidate;
+        try{
+          const workflow=await loadWorkflow(definition.name,args,root,environment);
+          if(workflow.source_sha256===definition.source_sha256)return {status:'succeeded',match:{
+            id:'recipe:'+definition.name,title:workflow.title,source_sha256:workflow.source_sha256,args,
+            drawing_id,revision,size:size_mm,kind:'faceted_lobed_stock',
+            verify_features:built_features,deferred_features,
+          }};
+        }catch(error){
+          if(!/^WORKFLOW_[A-Z_]+(?::|$)/.test(error.message))throw error;
+        }
+      }
+    }
+    const ordered=top?.slot&&opposed.length===1?scopedStages.map(({scope,feature_id})=>({scope,feature_id})):null;
+    const built=ordered?[lobedBase.feature_id,top.boss.feature_id,opposed[0].feature_id,top.slot.feature_id,
+      ...(relief?[relief.feature_id]:[]),...(mounting?mounting.holes.map(hole=>hole.feature_id):[])]:[lobedBase.feature_id];
+    return {status:'succeeded',match:null,reason:'typed_tangent_lobed_base',
+      ...(scopedStages.length&&{scoped_stages:scopedStages}),
+      stepwise:{kind:'tangent_lobed_base',drawing_id,revision,feature_id:lobedBase.feature_id,
+        partial:features.some(feature=>!built.includes(feature.id)),
+        ...(ordered&&{ordered_stages:ordered,built_features:built})}};
+  }
   const axial=axialPassportSection(features,allowAssumptions);
   if(axial){
     const flange=lobedFlangePassport(features,axial.stations_mm,allowAssumptions);

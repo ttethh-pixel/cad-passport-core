@@ -51,7 +51,8 @@ from support_build import execute_support, support_passport_checks
 from support_passport import support_spec_from_drawing_passport
 from passport_recipe import (PASSPORT_GUIDANCE, build_passport_stepwise, construction_passport_blockers,
                              continue_reviewed_axial_base, run_passport_recipe,
-                             save_checked_passport_update, save_confirmed_plate_clarification)
+                             save_checked_passport_update, save_confirmed_gap_dimension,
+                             save_confirmed_plate_clarification)
 from annotated_plate import annotated_plate_hole_question, annotated_plate_update
 from pocket_review import requested_pocket_review, review_pocket_depth
 from pdf_attachment import PDF_SUFFIX, prepare_pdf_attachments
@@ -3218,8 +3219,9 @@ class App(tk.Tk):
             prompt+=' '+MCP_FALLBACK_GUIDANCE
         if metrics.get('recipe_fallback')=='cad_api_mass_properties_unavailable':
             prompt+=' Используй доступные геометрические измерения и укажи, что невозможно подтвердить объём и площадь.'
-        prompt+=(' Сначала построй основную форму целиком. Затем последовательно добавь остальные признаки. '
-                 'При отсутствии рецепта подбери цепочку штатных операций через tflex_find_build_routes '
+        if not metrics.get('passport_lobed_completed'):
+            prompt+=' Сначала построй основную форму целиком. Затем последовательно добавь остальные признаки.'
+        prompt+=(' При отсутствии рецепта подбери цепочку штатных операций через tflex_find_build_routes '
                  'или tflex_find_operations, сохраняя текущее тело и рабочий документ. '
                  'Если доступны tflex_check_build_plan и tflex_next_build_step, сначала проверь целый '
                  'этап с реальными ссылками и проверками геометрии. В API чат запустит проверенный '
@@ -3242,7 +3244,10 @@ class App(tk.Tk):
         if metrics.get('passport_bore_entry_chamfers'):
             completed=', '.join(metrics['passport_bore_entry_chamfers'])
             prompt+=f' Входные фаски {completed} уже подтверждены по коническим поверхностям.'
-        if metrics.get('passport_lobed_base'):
+        if metrics.get('passport_lobed_completed'):
+            completed=', '.join(metrics['passport_lobed_completed'])
+            prompt+=f' Уже подтверждены признаки {completed}. Продолжай с оставшихся признаков в той же детали.'
+        elif metrics.get('passport_lobed_base'):
             prompt+=(' Фасонное основание '+metrics['passport_lobed_base']+
                      ' уже построено и проверено в текущей детали. Продолжай с остальных признаков.')
         if metrics.get('passport_scoped_stages'):
@@ -3689,6 +3694,7 @@ class App(tk.Tk):
             publish('clarification_requested',item_id=item_id,document=needs_document)
             answer=self.wait_task_answer(task,answers,publish)
             if answer is None:return
+            confirmed_revision=None
             if isinstance(answer,str) and task.requests_pdf(answer):self.mcp.pdf_output_requested=True
             if (isinstance(answer,str) and mode=='API' and self.settings['drawing_text_only']
                     and self.mcp.passport_only and not passport_report and passport_id
@@ -3702,17 +3708,26 @@ class App(tk.Tk):
                 if not saved:
                     saved=save_confirmed_plate_clarification(self.mcp,record,answer,self.cancelled)
                     description='Описание плиты записано в паспорт из уточнения пользователя.'
+                scoped_confirmation=False
+                if not saved:
+                    saved=save_confirmed_gap_dimension(self.mcp,record,text,answer,self.cancelled)
+                    scoped_confirmation=bool(saved)
+                    description='Подтверждённый размер записан в паспорт.'
                 if saved:
                     publish('passport_clarification_saved',drawing_id=passport_id,revision=saved['revision'],
                             text=description)
                     problem,assumptions,verified=self.check_construction_passports(source_passports)
-                    if problem:raise RuntimeError(problem)
-                    prompt=self.begin_passport_build(task,passport_id,assumptions,verified,prepare_first,publish,metrics)
-                    passport_id=None
-                    prepare_first=False
-                    if not prompt:return
-                    images=()
-                    continue
+                    if not problem:
+                        prompt=self.begin_passport_build(task,passport_id,assumptions,verified,prepare_first,publish,metrics)
+                        passport_id=None
+                        prepare_first=False
+                        if not prompt:return
+                        images=()
+                        continue
+                    if not scoped_confirmation:
+                        raise RuntimeError(problem)
+                    passport_problem=problem
+                    confirmed_revision=saved['revision']
             prompt=self.open_target_prompt(answer) if isinstance(answer,dict) else answer
             if mode=='API' and isinstance(answer,str):
                 completed_cube_request=cube_bore_after_answer(task.prompt,answer)
@@ -3737,6 +3752,9 @@ class App(tk.Tk):
                     tried_passport_recovery=False
                 if item_id and item_id==passport_input_item and isinstance(answer,str):
                     prompt='Исходное задание: '+task.prompt+'\nДанные пользователя с исходного листа: '+prompt+'\n'+passport_problem
+                if confirmed_revision is not None:
+                    prompt+=(f'\nРазмер уже записан в текущий паспорт, редакция {confirmed_revision}. '
+                             'Прочитай её и сохрани подтверждённое значение. Проверь только оставшиеся поля.')
                 prompt+=('\nОбнови существующие паспорта с учётом ответа. '
                          'В этом ходе только сохрани паспорт. '
                          'Сохрани исходные drawing_id: '+', '.join(source_passports)+'.')

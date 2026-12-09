@@ -3,6 +3,8 @@ import {radialBoreSteps,radialBoreMaterial} from './radial-bore-passport.mjs';
 import {boreEntryEdge,boreEntryMaterial} from './bore-entry-chamfer.mjs';
 import {doubleCounterbores,doubleCounterboreSteps,doubleCounterboreMaterial} from './double-counterbore.mjs';
 import {tangentLobedBasePassport,lobedBaseSteps,lobedBaseFaces} from './tangent-lobed-base.mjs';
+import {qualifiedLobedTop,lobedTopBossSteps,lobedTopSlotSteps} from './lobed-stock-top.mjs';
+import {lobedTopFaceChecks,lobedTopSlotMaterial} from './lobed-top-checks.mjs';
 import {undersideReliefPassport,undersideReliefFits,undersideReliefSteps,undersideReliefMaterial} from './underside-relief.mjs';
 import {mountingBorePassport,mountingBoreSteps,mountingBoreMaterial} from './mounting-bore-passport.mjs';
 import {getCoverage,coverageToolDefinition} from './coverage.mjs';
@@ -47,6 +49,8 @@ import {DrawingPassports} from './drawing-passport.mjs';
 import {describeBracketPassport} from './bracket-passport.mjs';
 import {describeHexSupportPassport} from './hex-support-passport.mjs';
 import {matchPassportRecipe} from './passport-recipe.mjs';
+import {facetedPassportCandidate,isFacetedPassportWorkflow} from './faceted-passport-candidate.mjs';
+import {verifyFacetedStage} from './faceted-passport-checks.mjs';
 import {passportRecipes} from './passport-recipe-definitions.mjs';
 import { searchInventory } from './inventory.mjs';
 import { listWorkflows, describeWorkflow, loadWorkflow, saveWorkflowCandidate, previewWorkflowCandidate, compileWorkflow, simulateStepBindings } from './workflows.mjs';
@@ -212,10 +216,10 @@ const tools=[
     lobed_flange:{type:'object'},
     inputSchema:{type:'object'},args:{type:'object'},checks:{type:'array',maxItems:40,items:{type:'object'}}
   },['document_id','expected_revision']),
-  tool('tflex_prepare_passport_build_plan','Подготовить отдельные операции по актуальному паспорту в закреплённом документе. По умолчанию выбирает типизированный план для пустой детали. scope=axial_base готовит сверенную осевую часть, scope=radial_bores готовит поперечные отверстия. Для входной фаски укажите scope=bore_entry_chamfer и feature_id. Для двусторонней расточки укажите scope=double_counterbore и feature_id. Для фасонного основания в пустой детали укажите scope=tangent_lobed_base. Для крепёжных отверстий укажите scope=mounting_bores и feature_id из списка этапов. Открытая снизу выборка между крайними торцами: scope=underside_relief. Модель изменяется после отдельных вызовов tflex_run.',{
+  tool('tflex_prepare_passport_build_plan','Подготовить отдельные операции по актуальному паспорту в закреплённом документе. По умолчанию выбирает типизированный план для пустой детали. scope=axial_base готовит сверенную осевую часть, scope=radial_bores готовит поперечные отверстия. Для входной фаски укажите scope=bore_entry_chamfer и feature_id. Для двусторонней расточки укажите scope=double_counterbore и feature_id. Для фасонного основания в пустой детали укажите scope=tangent_lobed_base. Для крепёжных отверстий укажите scope=mounting_bores и feature_id из списка этапов. Открытая снизу выборка между крайними торцами: scope=underside_relief. Цилиндрическая бобышка на фасонном основании: scope=lobed_top_boss. Открытый паз на бобышке с расточкой: scope=lobed_top_slot. Модель изменяется после отдельных вызовов tflex_run.',{
     drawing_id:text,passport_revision:{type:'integer',minimum:1},document_id:text,expected_revision:{type:'integer',minimum:0},
     completed_operations:{type:'array',items:text,minItems:1,maxItems:32},
-    scope:{type:'string',enum:['axial_base','radial_bores','bore_entry_chamfer','double_counterbore','tangent_lobed_base','mounting_bores','underside_relief']},feature_id:text,
+    scope:{type:'string',enum:['axial_base','radial_bores','bore_entry_chamfer','double_counterbore','tangent_lobed_base','mounting_bores','underside_relief','lobed_top_boss','lobed_top_slot']},feature_id:text,
   },['drawing_id','passport_revision','document_id','expected_revision']),
   tool('tflex_run_auto_sequence','Авто CAD. Выполнить упорядоченную последовательность проверенных recipe: и обычных операций MCP в одном закреплённом документе. Все шаги проверяются до первой записи. UUID пакета позволяет сверить исход и остановить выполнение перед следующей операцией. Укажи bindings_from с UUID последнего завершённого пакета того же документа, если используешь его ключи. Используй {$step:key} для ссылки и {$step:key,path:"/measurements/result/after/size_mm/2"} для обмера. Для результата рецепта укажи output_step — ключ нативного шага из описания рецепта. После сверки для продолжения передай тот же список steps, текущую ревизию, новый UUID и resume_from с UUID прежнего пакета.',{
     document_id:text,expected_revision:{type:'integer',minimum:0},operation_id:text,resume_from:text,bindings_from:text,
@@ -493,8 +497,14 @@ async function status(id,reconcile=false,expectedHash){
     const confirmed=children.every((row,index)=>row.operation_id===local.children[index]&&
       !['running','outcome_unknown'].includes(row.status)&&(!automatic||row.id===local.results[index]?.id));
     if(children.length&&local.children.every(child=>!unknown.has(child))&&confirmed){
-      const succeeded=local.id!=='codemode:drawing'&&children.length===local.step_count&&children.every(r=>r.status==='succeeded');
+      const nativeComplete=children.length===local.step_count&&children.every(r=>r.status==='succeeded');
+      const stageChecksMissing=local.stage_checks_expected!==undefined&&local.stage_checks?.length!==local.stage_checks_expected;
+      const succeeded=local.id!=='codemode:drawing'&&nativeComplete&&!stageChecksMissing;
       const result={...local,status:succeeded?'succeeded':'partial',child_statuses:children,context:await post({action:'context'}),note:'При частичном результате уже выполненные шаги не отменены.'};
+      if(nativeComplete&&stageChecksMissing){
+        result.status='verification_failed';
+        result.error={code:'FACETED_STAGE_UNCONFIRMED',message:'Операции применены. Межэтапная проверка не подтверждена.'};
+      }
       if(automatic){
         result.results=local.results.map((row,index)=>children[index]?{...row,status:children[index].status}:row);
         if(children.every(row=>['succeeded','partial'].includes(row.status))){
@@ -591,6 +601,7 @@ function workflowCheckpoint(resumeFrom,contract,context,steps,readOutput=(_,rece
 function workflowEnvironment() {
   return {
     nativeMassProperties: connection?.nativeMassProperties,
+    arcLineProfile: connection?.arcLineProfile,
     bridgeSha256: connection?.bridgeSha256 ?? null,
     bridgeLoadedPath: connection?.bridgeLoadedPath ?? null,
     tflexVersion: connection?.tflexVersion ?? null,
@@ -609,6 +620,32 @@ const unavailableWorkflowCodes=new Set([
   'WORKFLOW_MANIFEST_CHANGED','WORKFLOW_CAD_INSTANCE_REQUIRED',
 ]);
 
+function passportWorkflow(id){
+  return id.startsWith('recipe:')&&(isFacetedPassportWorkflow(id.slice(7))||
+    Object.values(passportRecipes).some(recipe=>id==='recipe:'+recipe.name));
+}
+
+async function verifyWorkflowStage(parent,passport,checks,boundary,key,context,target){
+  const check=checks?.[boundary][key];
+  if(!check)return true;
+  const active=await drawingPassports.get(passport.drawing_id);
+  const issue=active.revision!==passport.revision?'passport_revision_changed':
+    await verifyFacetedStage(check,context,target,{
+      measure:target_ref=>post({action:'measure',target_ref}),
+      faces:target_ref=>post({action:'faces',target_ref,include_bore_evidence:true}),
+      sampleMaterial:(target_ref,points_mm)=>post({action:'sample_material',target_ref,points_mm}),
+    });
+  if(issue){
+    parent.status='verification_failed';
+    parent.failed_step=key;
+    parent.error={code:'FACETED_STAGE_CHECK_FAILED',message:'Проверка этапа '+key+' не пройдена.',boundary,issue};
+    return false;
+  }
+  const checksDone=parent.stage_checks;
+  if(!checksDone.some(row=>row.boundary===boundary&&row.key===key))
+    checksDone.push({boundary,key,revision:context.document.revision});
+  return true;
+}
 async function workflowRun(a,{expectedSourceSha256,outerOperationId}={}){
   if(!uuid.test(a.operation_id||''))throw Error('operation_id must be UUID v4');
   if(a.resume_from!==undefined&&(!uuid.test(a.resume_from)||a.resume_from===a.operation_id))
@@ -635,8 +672,8 @@ async function workflowRun(a,{expectedSourceSha256,outerOperationId}={}){
     code:'CAD_API_MASS_PROPERTIES_UNAVAILABLE',
     message:'CAD_API_MASS_PROPERTIES_UNAVAILABLE: шаг '+unsupported.key+
       ' требует точного объёма или площади. Операции рецепта не запускались.'}};
-  const requiresPassport=Object.values(passportRecipes).some(recipe=>'recipe:'+recipe.name===a.id);
-  if(requiresPassport&&!a.passport_source)throw Error('PASSPORT_SOURCE_REQUIRED');
+  if(passportWorkflow(a.id)&&!a.passport_source)throw Error('PASSPORT_SOURCE_REQUIRED');
+  let stageChecks;
   if(a.passport_source){
     const {drawing_id,revision}=a.passport_source;
     const record=await drawingPassports.get(drawing_id);
@@ -644,6 +681,12 @@ async function workflowRun(a,{expectedSourceSha256,outerOperationId}={}){
     const {match}=await matchPassportRecipe(record,undefined,workflowEnvironment());
     if(!match||match.id!==a.id||match.source_sha256!==workflow.source_sha256||
        requestHash(match.args)!==requestHash(a.args||{}))throw Error('PASSPORT_RECIPE_MISMATCH');
+    if(match.kind==='faceted_lobed_stock'){
+      const candidate=facetedPassportCandidate(record);
+      if(!candidate||requestHash(workflow.steps)!==requestHash(candidate.steps))
+        throw Error('FACETED_WORKFLOW_STEP_MISMATCH');
+      stageChecks=candidate.checks;
+    }
   }
   let context=await post({action:'context'});
   if(context.document.document_id!==a.document_id||context.document.revision!==a.expected_revision)throw Error('REVISION_MISMATCH');
@@ -660,9 +703,20 @@ async function workflowRun(a,{expectedSourceSha256,outerOperationId}={}){
   const parent={operation_id:a.operation_id,request_hash:hash,id:a.id,status:'running',
     children:checkpoint.children,step_count:workflow.steps.length,source_sha256:workflow.source_sha256,results:checkpoint.results,
     resume_contract:contract,initial_revision:checkpoint.initialRevision,...(a.resume_from&&{resume_from:a.resume_from})};
+  const completed=checkpoint.children.length;
+  if(stageChecks){
+    parent.stage_checks_expected=Object.keys(stageChecks.before).length+Object.keys(stageChecks.after).length;
+    parent.stage_checks=structuredClone(records.get(a.resume_from)?.stage_checks??[]);
+  }
   await record(parent);let knownRevision=a.expected_revision;
+  const guard=(boundary,step,documentContext,target)=>
+    verifyWorkflowStage(parent,a.passport_source,stageChecks,boundary,step.key,documentContext,target);
   try{
-    for(const step of workflow.steps.slice(checkpoint.children.length)){
+    const last=workflow.steps[completed-1];
+    if(last&&stageChecks?.after[last.key]&&!parent.stage_checks.some(row=>row.boundary==='after'&&row.key===last.key))
+      await guard('after',last,context,refs[last.key]);
+    for(const [index,step] of workflow.steps.slice(completed).entries()){
+      if(parent.status!=='running')break;
       if(cancellations.has(a.operation_id)||cancellations.has(outerOperationId)){parent.status='partial';parent.note='Остановлено между шагами; выполненные изменения сохранены.';break;}
       context=await post({action:'context'});
       if(context.document.document_id!==a.document_id)throw Error('DOCUMENT_MISMATCH');
@@ -675,6 +729,11 @@ async function workflowRun(a,{expectedSourceSha256,outerOperationId}={}){
         parent.error={message:error.message};
         break;
       }
+      if(stageChecks?.before[step.key]){
+        const previousStep=workflow.steps[completed+index-1];
+        const target=resolveWorkflowRefs({$step:previousStep.key},context,refs,inputRefs,measurements,stepKinds);
+        if(!await guard('before',step,context,target))break;
+      }
       const child=childUuid(a.operation_id,step.key);parent.children.push(child);await record(parent);
       const result=await run({id:step.id,args,operation_id:child,document_id:a.document_id,expected_revision:context.document.revision});
       parent.results.push({key:step.key,operation_id:child,status:result.status});
@@ -683,6 +742,10 @@ async function workflowRun(a,{expectedSourceSha256,outerOperationId}={}){
       refs[step.key]=result.created_ref;
       const measurement=measuredStepOutput(result,result.context.document);
       if(measurement)measurements.set(step.key,measurement);
+      if(stageChecks?.after[step.key]){
+        if(!await guard('after',step,result.context,result.created_ref))break;
+        await record(parent);
+      }
     }
     if(parent.status==='running')parent.status='succeeded';
     parent.context=await post({action:'context'});
@@ -781,8 +844,7 @@ async function autoSequence(a){
         throw Error('AUTO_SEQUENCE_RECIPE_OPERATION_UNAVAILABLE: '+step.key);
       if(workflow.steps.some(child=>requiresUnavailableMassProperties(child.id,child.args)))
         throw Error('CAD_API_MASS_PROPERTIES_UNAVAILABLE: '+step.key);
-      const requiresPassport=Object.values(passportRecipes).some(recipe=>'recipe:'+recipe.name===step.id);
-      if(requiresPassport||step.passport_source){
+      if(passportWorkflow(step.id)||step.passport_source){
         if(!step.passport_source)throw Error('PASSPORT_SOURCE_REQUIRED');
         if(steps.length)throw Error('PASSPORT_RECIPE_REQUIRES_FIRST_STEP');
         const {drawing_id,revision}=step.passport_source;
@@ -1745,8 +1807,9 @@ async function call(name,a={}){
     if(connection?.nativeMassProperties===false)
       return {status:'succeeded',available:false,reason:'cad_api_mass_properties_unavailable'};
     const {workflows}=await listWorkflows(undefined,workflowEnvironment());
-    const available=workflows.some(w=>w.status==='verified'&&Object.values(passportRecipes)
-      .some(r=>r.name===w.id&&r.source_sha256===w.source_sha256));
+    const available=workflows.some(w=>w.status==='verified'&&(
+      Object.values(passportRecipes).some(r=>r.name===w.id&&r.source_sha256===w.source_sha256)||
+      (connection?.arcLineProfile&&isFacetedPassportWorkflow(w.id))));
     return {status:'succeeded',available};
   }
   if(name==='tflex_prepare_drawing_passport')return drawingPassports.prepare(a.image_path,a.include_fragments,a.detailed);
@@ -1840,6 +1903,73 @@ async function call(name,a={}){
               return context;
             },register:definition=>register(definition,{drawing_id:a.drawing_id,revision:a.passport_revision})});
           return {...plan,scope:a.scope,feature_id:base.feature_id};
+        }
+        if(a.scope==='lobed_top_boss'||a.scope==='lobed_top_slot'){
+          if(a.completed_operations!==undefined)throw Error('PASSPORT_FEATURE_REQUIRES_FRESH_PLAN');
+          const {scoped_stages}=await matchPassportRecipe(record,undefined,workflowEnvironment(),{stepwiseOnly:true});
+          if(!scoped_stages?.some(stage=>stage.scope===a.scope&&stage.feature_id===a.feature_id))
+            throw Error('LOBED_TOP_REQUIRES_REVIEWED_PASSPORT');
+          const {base,boss,slot,upperBore}=qualifiedLobedTop(record.body.features,record.body.allow_assumptions===true);
+          const context=await dependencies.readContext();
+          const [first,...other]=(context.operations??[]).filter(row=>row.top_level);
+          const target=first?.ref;
+          if(context.document?.document_id!==a.document_id||context.document?.revision!==a.expected_revision||
+             other.length||target?.kind!=='operation'||target.document_id!==a.document_id||target.revision!==a.expected_revision)
+            throw Error('LOBED_TOP_REQUIRES_ONE_CURRENT_BODY');
+          let before,after,steps;
+          const addBoss=a.scope==='lobed_top_boss';
+          if(addBoss){
+            const measured=await post({action:'measure',target_ref:target});
+            const model=measured.measurement;
+            const boundsMatch=(actual,expected)=>Array.isArray(actual)&&actual.length===3&&
+              actual.every((value,i)=>Number.isFinite(value)&&Math.abs(value-expected[i])<=.01);
+            if(measured.status!=='succeeded'||model?.valid!==true||model.body_count!==1||
+               !boundsMatch(model.min_mm,base.min_mm)||!boundsMatch(model.max_mm,base.max_mm))
+              throw Error('LOBED_TOP_BOSS_REQUIRES_MATCHING_BASE_BOUNDS');
+            const {x,y,z_min,z_max,diameter}=boss;
+            const dz=Math.min(.25,(z_max-z_min)/4,base.max_mm[2]/4);
+            const witness=[[x,y,z_min+dz],[x+diameter*.25,y,z_max-dz],[x-diameter*.25,y,z_max-dz]];
+            before=[{point_mm:[x,y,z_min-dz],enclosure:'inside'},
+              ...witness.map(point_mm=>({point_mm,enclosure:'outside'}))];
+            after=witness.map(point_mm=>({point_mm,enclosure:'inside'}));
+            after.push({point_mm:[x,y,z_max+dz],enclosure:'outside'});
+            steps=lobedTopBossSteps(boss,target);
+          }else{
+            const evidence=await post({action:'faces',target_ref:target,include_bore_evidence:true});
+            const [bossCheck]=evidence.status==='succeeded'&&Array.isArray(evidence.faces)?
+              lobedTopFaceChecks({boss,slot:null},evidence.faces,target):[];
+            if(!bossCheck?.checks.length||bossCheck.checks.some(check=>check.status!=='matched'))
+              throw Error('LOBED_TOP_SLOT_REQUIRES_MATCHING_BOSS');
+            const boreMatches=evidence.faces.some(face=>face.surface_type==='CylinderSurface'&&
+              face.ref?.document_id===target.document_id&&face.ref.revision===target.revision&&
+              face.ref.id===target.id&&face.ref.body_index===(target.body_index??0)&&
+              face.cylinder_axis?.length===3&&Math.hypot(face.cylinder_axis[0],face.cylinder_axis[1])<=1e-5&&
+              Math.abs(Math.abs(face.cylinder_axis[2])-1)<=1e-5&&
+              Math.abs(face.cylinder_diameter_mm-upperBore.diameter)<=.01&&
+              Math.abs(face.cylinder_axis_origin_mm?.[0]-upperBore.x)<=.01&&
+              Math.abs(face.cylinder_axis_origin_mm?.[1]-upperBore.y)<=.01&&
+              Math.abs(face.min_mm?.[2]-(boss.z_max-upperBore.depth))<=.01&&
+              Math.abs(face.max_mm?.[2]-boss.z_max)<=.01);
+            if(!boreMatches)throw Error('LOBED_TOP_SLOT_REQUIRES_MATCHING_UPPER_COUNTERBORE');
+            before=lobedTopSlotMaterial(boss,slot,upperBore,{cut:false});
+            after=lobedTopSlotMaterial(boss,slot,upperBore);
+            if(!before?.length||!after?.length)throw Error('LOBED_TOP_SLOT_CLEARANCE_UNCONFIRMED');
+            steps=lobedTopSlotSteps(slot,boss,target);
+          }
+          const samples=await dependencies.sampleMaterial(target,before.map(sample=>sample.point_mm));
+          if(samples.status!=='succeeded'||!['document_id','revision','kind','id','body_index'].every(key=>
+             samples.target_ref?.[key]===target[key])||!Array.isArray(samples.samples)||samples.samples.length!==before.length||
+             samples.samples.some((row,i)=>row.enclosure!==before[i].enclosure||row.point_mm?.length!==3||
+               row.point_mm.some((value,axis)=>!Number.isFinite(value)||Math.abs(value-before[i].point_mm[axis])>1e-8)))
+            throw Error('LOBED_TOP_PRECHECK_MATERIAL_MISMATCH');
+          const final=steps.at(-1).key;
+          const plan=await checkBuildPlan({document_id:a.document_id,expected_revision:a.expected_revision,steps,checks:[
+            {after:final,scope:'model',expected:{body_count:1}},
+            {after:final,scope:'material',expected:{samples:after}},
+          ]},{...dependencies,register:definition=>register(definition,{
+            drawing_id:a.drawing_id,revision:a.passport_revision,
+          })});
+          return {...plan,scope:a.scope,feature_id:a.feature_id};
         }
         if(['radial_bores','bore_entry_chamfer','double_counterbore','mounting_bores','underside_relief'].includes(a.scope)){
           if(a.completed_operations!==undefined)throw Error('PASSPORT_FEATURE_REQUIRES_FRESH_PLAN');

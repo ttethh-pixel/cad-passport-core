@@ -77,6 +77,72 @@ function ocrValueIssues(features, candidates) {
   return issues;
 }
 
+function preserveParameterEvidence(sheet,body,previous) {
+  if(!previous)return [];
+  const restored=[];
+  const priorFeatures=new Map(previous.body.features.map(feature=>[feature.id,feature.parameters]));
+  const requirements=new Map((body.passport.source_requirements??[]).map(item=>[item.id,item]));
+  const previousRequirements=new Map((previous.body.passport.source_requirements??[]).map(item=>[item.id,item]));
+  const known=new Set(body.candidate_ids);
+  for(const ignored of body.ignored_ids??[])known.delete(ignored);
+  const sameFact=(a,b)=>b?.status==='confirmed'&&['value','unit','quantity'].every(key=>a[key]===b[key]);
+  const sameBox=(a,b)=>validBox(a,sheet)&&a.every((value,i)=>value===b?.[i]);
+  const hasConflict=(issues,featureId,parameter)=>issues.some(issue=>
+    issue.feature_id===featureId&&issue.parameter===parameter);
+  const priorIssues=previous.audit?.issues??[];
+  const currentConflicts=ocrValueIssues(body.features,previous.ocr?.candidates??[]);
+  body.features=body.features.map(feature=>{
+    const prior=priorFeatures.get(feature.id)??{};
+    const parameters={...feature.parameters};
+    for(const [key,current] of Object.entries(feature.parameters)){
+      const original=prior[key];
+      const confirmationId=feature.id+'.'+key+'.clarification';
+      const confirmation=requirements.get(confirmationId);
+      const previousConfirmation=previousRequirements.get(confirmationId);
+      if(original?.source==='user_instruction'&&original.status==='derived'&&original.note?.trim()&&
+         original.requirement_ids?.includes(confirmationId)&&Number.isFinite(original.value)&&confirmation&&
+         previousConfirmation&&confirmation.description===previousConfirmation.description&&
+         confirmation.feature_id===feature.id&&previousConfirmation.feature_id===feature.id&&
+         confirmation.expected_value===original.value&&previousConfirmation.expected_value===original.value&&
+         current?.value===original.value&&current.unit===original.unit&&!hasConflict(priorIssues,feature.id,key)){
+        const links=[...new Set([...(current.requirement_ids??[]),confirmationId])];
+        if(current.status!==original.status||current.source!==original.source||current.note!==original.note||
+           current.locator!==original.locator||!current.requirement_ids?.includes(confirmationId)){
+          parameters[key]={...current,status:'derived',source:'user_instruction',note:original.note,
+            ...(original.locator&&{locator:original.locator}),requirement_ids:links};
+          restored.push({feature_id:feature.id,parameter:key,source:'user_confirmation'});
+        }
+        continue;
+      }
+      if(current?.status!=='confirmed'||Object.hasOwn(current,'source_box')||current.candidate_ids?.length)continue;
+      if(sameFact(current,original)&&!hasConflict(priorIssues,feature.id,key)){
+        const box=validBox(original.source_box,sheet)?original.source_box:null;
+        const priorIds=original.candidate_ids??[];
+        const ids=priorIds.every(id=>known.has(id))?priorIds:[];
+        if(box||ids.length){
+          parameters[key]={...current,...(box&&{source_box:box}),...(ids.length&&{candidate_ids:ids})};
+          restored.push({feature_id:feature.id,parameter:key,source:'previous_revision'});
+          continue;
+        }
+      }
+      // An explicit link can reuse a label already attached to the same measured fact.
+      // A box on a source requirement by itself is not proof of a parameter.
+      if(!Number.isFinite(current.value)||!current.requirement_ids?.length)continue;
+      const links=current.requirement_ids.map(id=>requirements.get(id));
+      if(links.some(item=>item?.feature_id!==feature.id||item.expected_value!==current.value||
+         !validBox(item.box,sheet)||!sameBox(item.box,links[0].box)))continue;
+      const witnesses=links.every(item=>Object.entries(feature.parameters).some(([name,other])=>
+        sameFact(current,other)&&other.requirement_ids?.includes(item.id)&&sameBox(other.source_box,item.box)&&
+        !hasConflict(currentConflicts,feature.id,name)));
+      if(!witnesses)continue;
+      parameters[key]={...current,source_box:links[0].box};
+      restored.push({feature_id:feature.id,parameter:key,source:'already_linked_label'});
+    }
+    return {...feature,parameters};
+  });
+  return restored;
+}
+
 export function auditPassport(sheet, {candidate_ids, features, ignored_ids, passport, allow_assumptions}, ocr) {
   if (!passport) throw Error('Provide views, steps and gaps for the passport.');
   const audit = reviewDrawing(candidate_ids,features,ignored_ids,passport,allow_assumptions);
@@ -528,14 +594,16 @@ export class DrawingPassports {
           })) throw Error('Preserve previously recorded views, features, parameters and source requirements.');
     }
     const sourceOcr=previous?.ocr??ocr;
+    const restored=preserveParameterEvidence(sheet,body,previous);
     const audit=auditPassport(sheet,body,sourceOcr);
+    if(restored.length)audit.restored_evidence=restored;
     if (checkOnly) {
       const covered=new Set((body.passport.source_requirements??[]).map(item=>item.feature_id));
       const uncovered=body.features.filter(feature=>!covered.has(feature.id)).map(feature=>feature.id);
       return {status:'succeeded',drawing_id:id,revision:previous.revision,
         ready_for_construction:audit.complete_for_listed_features && !audit.issues.length && !uncovered.length,
         missing:audit.missing,uncertain:audit.uncertain,issues:audit.issues,uncovered_features:uncovered,
-        automatic_review:audit.automatic_review};
+        automatic_review:audit.automatic_review,...(restored.length&&{restored_evidence:restored})};
     }
     if (revision===1) await writeFile(path.join(directory,'sheet.json'),JSON.stringify(sheet),{flag:'wx'});
     const sha256=previous?previous.source?.sha256:sheet.sha256;

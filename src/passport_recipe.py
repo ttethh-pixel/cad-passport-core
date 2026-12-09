@@ -58,6 +58,10 @@ seat_side="low" или "high", seat_diameter и seat_depth в мм. Нижняя
 задать shape="tangent_lobed_base" и basis="centered_boss_bottom_z", если это подтверждается видом сверху.
 Нужны left_reach, left_width, corner_radius, ear_offset, ear_radius, right_radius, left_transition_radius,
 right_transition_radius и thickness в мм. Радиус сопряжения без отдельной выноски запиши как допущение.
+На таком основании опиши цилиндрическую бобышку по Z отдельным признаком shape="cylindrical_top_boss"
+с center_x, center_y, z_min, z_max и diameter в мм. Если по двум видам виден прямой симметричный паз,
+открытый наружу с обеих сторон бобышки, задай shape="open_boss_slot", axis="X" или "Y", width и depth
+в мм. Проверь, что ширина и глубина относятся к пазу, а ось совпадает с направлением его открытых торцов.
 У отверстия запиши axis, mode, x, y, diameter. Для этих двух типовых деталей X/Y отсчитываются от центра
 заготовки, ось отверстий Z, значение сквозного режима through. Числовые значения с unit="mm".
 Сохрани источник параметра с status="confirmed" и областью или ссылкой на OCR. Вычисленные значения
@@ -154,12 +158,17 @@ def save_confirmed_plate_clarification(mcp, record, answer, cancelled):
     return save_checked_passport_update(mcp,confirmed_plate_update(record,answer),cancelled)
 
 
-def save_checked_passport_update(mcp, update, cancelled):
+def save_checked_passport_update(mcp, update, cancelled, *, confirmed_fields=()):
     if update is None or cancelled.is_set():
         return None
     result=mcp.call('tools/call',{'name':'tflex_check_drawing_passport_update','arguments':update})
     proof=payload(result)
-    if (result.get('isError') or proof.get('status')!='succeeded' or proof.get('ready_for_construction') is not True
+    reports=[proof.get(key) for key in ('uncertain','missing','issues')]
+    accepted=proof.get('ready_for_construction') is True
+    if confirmed_fields and all(isinstance(rows,list) for rows in reports):
+        blocked={(row.get('feature_id'),row.get('parameter')) for rows in reports for row in rows}
+        accepted=accepted or not blocked.intersection(confirmed_fields)
+    if (result.get('isError') or proof.get('status')!='succeeded' or not accepted
             or proof.get('drawing_id')!=update['drawing_id'] or proof.get('revision')!=update['expected_revision']
             or cancelled.is_set()):
         return None
@@ -172,6 +181,20 @@ def save_checked_passport_update(mcp, update, cancelled):
         raise RuntimeError('MCP не подтвердил запись уточнённого паспорта. Проверьте текущую редакцию.')
     return saved
 
+def save_confirmed_gap_dimension(mcp, record, question, answer, cancelled):
+    from passport_source_update import confirmed_gap_dimension
+
+    if record.get('revision',0)<2 or cancelled.is_set():
+        return None
+    confirmation=confirmed_gap_dimension(record,question,answer)
+    if confirmation is None:
+        return None
+    draft,fields=confirmation
+    body=record['body']
+    update={**body,**draft,'drawing_id':record['drawing_id'],'expected_revision':record['revision']}
+    return save_checked_passport_update(mcp,update,cancelled,confirmed_fields=fields)
+
+
 def construction_passport_blockers(record):
     audit=record.get('audit') or {}
     requirements=(record.get('body',{}).get('passport') or {}).get('source_requirements') or []
@@ -181,7 +204,11 @@ def construction_passport_blockers(record):
     if (type(revision) is int and revision>=2 and audit.get('complete_for_listed_features') is True
             and not audit.get('issues') and not record.get('axial_checkpoint_review') and requirements and not unlinked):
         return None
-    blockers={key:audit[key][:3] for key in ('missing','uncertain','issues') if audit.get(key)}
+    failures={key:audit[key] for key in ('missing','uncertain','issues') if audit.get(key)}
+    blockers={key:rows[:3] for key,rows in failures.items()}
+    more={key:len(rows) for key,rows in failures.items() if len(rows)>3}
+    if more:
+        blockers['total_by_kind']=more
     if not requirements:
         blockers['source_requirements']='Перечислите элементы по видам листа.'
     elif unlinked:
@@ -274,6 +301,23 @@ def build_passport_stepwise(mcp, route, drawing_id, revision, cancelled, publish
                         for row in result.get('features',[]))):
             raise RuntimeError('T-FLEX не подтвердил контур фасонного основания.')
         metrics['passport_lobed_base']=route['feature_id']
+        if route.get('ordered_stages'):
+            for stage in route['ordered_stages']:
+                _execute_axial_stage(document,invoke,
+                    lambda:mcp.check_current_passport_revisions({drawing_id:revision},action='Построение фасонной детали остановлено'),
+                    {**passport,**stage},plan_tool='tflex_prepare_passport_build_plan')
+            current=document()
+            proof=invoke('tflex_verify_model_features',{**passport,'document_id':current['document_id'],
+                'expected_revision':current['revision'],'features':[]})
+            confirmed={row['feature_id'] for row in proof.get('features',[]) if row.get('status')=='checks_passed'}
+            built=route['built_features']
+            if (proof.get('geometry_valid') is not True or proof.get('body_count')!=1
+                    or not set(built)<=confirmed or (not route.get('partial') and proof.get('all_checks_passed') is not True)):
+                raise RuntimeError('T-FLEX не подтвердил все построенные признаки фасонной детали.')
+            metrics['passport_lobed_completed']=built
+            metrics.pop('passport_scoped_stages',None)
+            publish('passport_axial_base',text='Фасонное основание, бобышка, паз и остальные проверяемые признаки построены.')
+            return None if route.get('partial') else 'Фасонная деталь построена и проверена по паспорту.'
         publish('passport_axial_base',text='Фасонное основание построено. Все дуги подтверждены.')
         return None if route.get('partial') else 'Фасонное основание построено и проверено по паспорту.'
     if route['kind']=='reviewed_axial_base':
@@ -415,7 +459,9 @@ def _execute_axial_stage(document,invoke,check_revision,definition,*,plan_tool='
     if definition.get('scope')=='axial_base' and (plan.get('scope')!='axial_base'
             or plan.get('ready_for_full_model') is not False):
         raise RuntimeError('MCP не подтвердил отдельный план осевой основы.')
-    if (definition.get('scope') in ('radial_bores','bore_entry_chamfer','tangent_lobed_base') and
+    if (definition.get('scope') in ('radial_bores','bore_entry_chamfer','tangent_lobed_base',
+                                    'lobed_top_boss','double_counterbore','lobed_top_slot',
+                                    'underside_relief','mounting_bores') and
             (plan.get('scope')!=definition['scope'] or
              'feature_id' in definition and plan.get('feature_id')!=definition['feature_id'])):
         raise RuntimeError('MCP не подтвердил нужный этап по паспорту.')
@@ -641,6 +687,15 @@ def run_passport_recipe(mcp, drawing_id, document_id, cancelled, publish, metric
         return None
     if expected_passport_revision is not None and recipe['revision']!=expected_passport_revision:
         raise RuntimeError('Ревизия паспорта изменилась перед запуском рецепта.')
+    faceted=recipe.get('kind')=='faceted_lobed_stock'
+    if faceted:
+        built=recipe.get('verify_features')
+        deferred=recipe.get('deferred_features')
+        if (recipe.get('drawing_id')!=drawing_id or not isinstance(built,list) or not built
+                or not isinstance(deferred,list)
+                or not all(isinstance(key,str) and key.strip() for key in built+deferred)
+                or len(set(built+deferred))!=len(built+deferred)):
+            raise RuntimeError('Мост не подтвердил состав фасонного пакета для текущего паспорта.')
     operation_id=str(uuid4())
     args={'id':recipe['id'],'args':recipe['args'],'operation_id':operation_id,
           'document_id':document_id,'expected_revision':document['revision'],
@@ -707,12 +762,13 @@ def run_passport_recipe(mcp, drawing_id, document_id, cancelled, publish, metric
 
     verify_id=operation_id+'-verify'
     verify={'tool':'tflex_verify_model_features'}
-    publish('stage_started',operation_id=verify_id,text='Проверяю геометрию',technical=verify)
+    verify_label='Проверяю построенные признаки' if faceted else 'Проверяю геометрию'
+    publish('stage_started',operation_id=verify_id,text=verify_label,technical=verify)
     start=monotonic()
     try:
-        typed_bracket=recipe.get('kind')=='two_ear_bracket'
+        typed_recipe=faceted or recipe.get('kind') in ('two_ear_bracket','rounded_hex_support')
         bounds=recipe['size']
-        if not typed_bracket:
+        if not typed_recipe:
             m=call('tflex_measure',{})['measurement']
             measured=m['size_mm']
             if (not m.get('valid') or m.get('body_count')!=1 or len(measured)!=3 or
@@ -720,28 +776,45 @@ def run_passport_recipe(mcp, drawing_id, document_id, cancelled, publish, metric
                 not isclose(m['volume_mm3'],recipe['volume'],rel_tol=0,abs_tol=.02)):
                 raise RuntimeError('Габариты, объём или количество тел расходятся с паспортом.')
             bounds=measured
-        current=mcp.document or {}
+        current=dict(mcp.document or {})
         if current.get('document_id')!=document_id or type(current.get('revision')) is not int:
             raise RuntimeError('Целевой документ изменился перед проверкой.')
-        checks=[] if typed_bracket else recipe_passport_checks(recipe)
-        expected_features=set(recipe['verify_features'] if typed_bracket else (row['feature_id'] for row in checks))
+        checks=[] if typed_recipe else recipe_passport_checks(recipe)
+        expected_features=set(recipe['verify_features'] if typed_recipe else (row['feature_id'] for row in checks))
         verified=call('tflex_verify_model_features',{
             'document_id':document_id,'expected_revision':current['revision'],'drawing_id':drawing_id,
             'passport_revision':recipe['revision'],'features':checks,
         })
+        rows=verified.get('features',[])
+        all_checked=not faceted or not deferred
         if (verified.get('document_id')!=document_id or verified.get('revision')!=current['revision']
                 or verified.get('drawing_id')!=drawing_id or verified.get('passport_revision')!=recipe['revision']
-                or verified.get('body_count')!=1 or verified.get('all_checks_passed') is not True
-                or {row['feature_id'] for row in verified.get('features',[]) if row['status']=='checks_passed'}
-                   != expected_features):
+                or verified.get('body_count')!=1 or verified.get('geometry_valid') is not True
+                or verified.get('all_checks_passed') is not all_checked
+                or not isinstance(rows,list)
+                or any(not isinstance(row,dict) or not isinstance(row.get('feature_id'),str)
+                       or 'status' not in row for row in rows)
+                or {row['feature_id'] for row in rows if row['status']=='checks_passed'}!=expected_features
+                or (faceted and (len(rows)!=len(built)+len(deferred) or mcp.document!=current
+                    or {row['feature_id'] for row in rows if row['status']=='unverified'}!=set(deferred)))):
             raise RuntimeError('Мост не подтвердил все признаки актуальной редакции паспорта.')
     except Exception as error:
         publish('stage_completed',operation_id=verify_id,success=False,technical={**verify,'error':str(error)})
         raise
     metrics['recipe_verify_s']=monotonic()-start
     publish('stage_completed',operation_id=verify_id,success=True,technical=verify)
+    if faceted:
+        summary=(f'Модель построена по рецепту «{recipe["title"]}». '
+                 f'T-FLEX подтвердил одно тело. Проверено признаков паспорта — {len(built)}.')
+        if deferred:
+            metrics['passport_lobed_completed']=built
+            metrics.pop('passport_scoped_stages',None)
+            publish('message_completed',item_id='passport-recipe-partial',
+                    text=summary+' Требуют проверки признаки '+', '.join(deferred)+'.')
+            return None
+        return summary
     summary='Построена модель по рецепту «'+recipe['title']+'». Проверены одно тело и габариты '+(
         ' × '.join(f'{v:g}' for v in bounds))+' мм.'
-    if typed_bracket:
-        return summary+' Мост сверил восемь элементов паспорта, включая фланец, отверстия и канал.'
+    if typed_recipe:
+        return summary+f' Мост сверил {len(expected_features)} элементов паспорта.'
     return summary+f' Объём {m["volume_mm3"]:.2f} мм³ и сквозные отверстия подтверждены.'

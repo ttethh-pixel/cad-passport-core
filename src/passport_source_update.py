@@ -62,6 +62,101 @@ _LINEAR_FIELDS = {
 }
 
 
+def confirmed_gap_dimension(record, question, answer):
+    """Resolve one proposed dimension after an explicit reply to the current saved question."""
+    from passport_source_numbers import source_number_candidates
+
+    answer = answer.strip()
+    if not re.fullmatch(r'(?:(?:да|подтверждаю)(?:[,\s]+\d+(?:[.,]\d+)?\s*(?:мм|mm))?'
+                        r'|\d+(?:[.,]\d+)?\s*(?:мм|mm))[.!]?',answer,re.I):
+        return None
+    body = record.get('body') or {}
+    passport = body.get('passport') or {}
+    gaps = passport.get('gaps') or []
+    prefix = r'^(?:\s*\[УТОЧНЕНИЕ\]\s*|\s*Паспорт сохранён\. Для продолжения уточните размер по листу\.\s*)+'
+    def question_text(value):
+        return re.sub(prefix,'',value).strip()
+    offered_question = question_text(question)
+    matched = [gap for gap in gaps if gap.get('question') and offered_question==question_text(gap['question'])]
+    if len(matched)!=1 or not matched[0].get('box'):
+        return None
+    gap, = matched
+    text = gap['question']
+    fields = [key for key,pattern in _LINEAR_FIELDS.items() if pattern.search(text)]
+    try:
+        proposals = source_number_candidates(text)
+        replies = source_number_candidates(answer)
+    except ValueError:
+        return None
+    if (len(fields)!=1 or len(proposals)!=1 or proposals[0]['value']<=0
+            or (replies and replies[0]['value']!=proposals[0]['value'])):
+        return None
+    field, = fields
+    value = proposals[0]['value']
+    axes = {match.lower() for match in re.findall(r'\b[xyz]\b',text,re.I)}
+    if len(axes)>1:
+        return None
+    key = field+'_'+next(iter(axes)) if axes else field
+    requirements = {row['id']:row for row in passport.get('source_requirements') or []}
+    reviewed = {row['id'] for row in passport.get('views') or [] if row.get('reviewed') is True}
+    eligible = {}
+    for feature in body.get('features') or []:
+        if not (reviewed & set(feature.get('view_ids',[]))):
+            continue
+        entry = feature['parameters'].get(key,{})
+        if (key not in feature.get('required',[]) or entry.get('unit')!='mm' or entry.get('value')!=value
+                or entry.get('status') not in ('assumed','estimated','ambiguous')):
+            continue
+        links = [requirements.get(identifier) for identifier in entry.get('requirement_ids',[])]
+        if not links or any(link is None or link['feature_id']!=feature['id'] or
+                            ('expected_value' in link and link['expected_value']!=value) for link in links):
+            continue
+        eligible[feature['id']] = (feature,links)
+
+    def overlaps(box):
+        if not box:
+            return False
+        x,y,w,h = gap['box']
+        a,b,c,d = box
+        area = max(0,min(x+w,a+c)-max(x,a))*max(0,min(y+h,b+d)-max(y,b))
+        return min(w,h,c,d)>0 and area>=.5*min(w*h,c*d)
+
+    primary = [name for name,(_,links) in eligible.items() if any(overlaps(link.get('box')) for link in links)]
+    if len(primary)!=1:
+        return None
+    name, = primary
+    selected = [name]
+    # A paired dimension can be carried to the explicitly mirrored member of the same feature.
+    if name.endswith('_left'):
+        other = name[:-5]+'_right'
+        if other in eligible:
+            feature,links = eligible[other]
+            if ('зеркальн' in feature['label'].lower()
+                    and any('зеркальн' in link['description'].lower() for link in links)):
+                selected.append(other)
+
+    identifiers = {name:f'{name}.{key}.clarification' for name in selected}
+    if any(identifier in requirements for identifier in identifiers.values()):
+        return None
+    draft = deepcopy({field:body[field] for field in ('features','passport')})
+    for feature in draft['features']:
+        if feature['id'] not in identifiers:
+            continue
+        identifier = identifiers[feature['id']]
+        entry = feature['parameters'][key]
+        entry.update(status='derived',source='user_instruction',
+                     locator=question.strip(),note=f'Подтверждённый ответ пользователя: «{answer}».',
+                     requirement_ids=[*entry.get('requirement_ids',[]),identifier])
+        entry.pop('source_box',None)
+        entry.pop('candidate_ids',None)
+        draft['passport']['source_requirements'].append({
+            'id':identifier,'feature_id':feature['id'],'description':'Уточнение пользователя: '+answer,
+            'expected_value':value,
+        })
+    draft['passport']['gaps'].remove(gap)
+    return draft, [(name,key) for name in selected]
+
+
 def preliminary_dimension_slot(preliminary, clarification):
     """Use the current question to constrain a single numeric clarification."""
     from passport_source_numbers import source_number_candidates

@@ -8,6 +8,8 @@ import {lobedFlangePassport} from './lobed-flange-plan.mjs';
 import {boreEntryShape,boreEntryChamfers,boreEntryFace} from './bore-entry-chamfer.mjs';
 import {doubleCounterboreShape,doubleCounterbores,doubleCounterboreChecks,opposedEntryWithRelief} from './double-counterbore.mjs';
 import {tangentLobedBaseShape,tangentLobedBasePassport,lobedBaseFaces} from './tangent-lobed-base.mjs';
+import {cylindricalTopBossShape,openBossSlotShape,qualifiedLobedTop} from './lobed-stock-top.mjs';
+import {lobedTopBossMaterial,lobedTopFaceChecks,lobedTopSlotMaterial} from './lobed-top-checks.mjs';
 import {undersideReliefShape,undersideReliefPassport,undersideReliefFits,undersideReliefMaterial} from './underside-relief.mjs';
 import {mountingBoreShape,mountingBorePassport,mountingBoreChecks} from './mounting-bore-passport.mjs';
 
@@ -466,7 +468,7 @@ export async function verifyModelFeatures(args,{readContext,measure,listFaces,li
   let relief=null;
   let opposed=[];
   let entryChamfers=[];
-  let expectedSupportVolume;
+  let expectedSupportVolume,lobedTop;
   if (drawing_id!==undefined||passport_revision!==undefined) {
     if (required_features!==undefined||typeof drawing_id!=='string'||!Number.isInteger(passport_revision)||passport_revision<2)
       throw Error('Provide a saved drawing passport ID and revision, or text requirements.');
@@ -542,6 +544,12 @@ export async function verifyModelFeatures(args,{readContext,measure,listFaces,li
       requireSingleBody=true;
       checksById.set(lobedBase.feature_id,lobedBaseFaces(lobedBase));
     }
+    lobedTop=qualifiedLobedTop(models,allowAssumptions);
+    for(const feature of models){
+      if([cylindricalTopBossShape,openBossSlotShape].includes(feature.parameters?.shape?.value)&&checksById.has(feature.id))
+        throw Error('MODEL_CHECK_LOBED_TOP_REQUIRES_DERIVED_PASSPORT_CHECKS');
+    }
+    if(lobedTop)requireSingleBody=true;
     relief=undersideReliefPassport(models,allowAssumptions);
     for(const feature of models){
       if(feature.parameters?.shape?.value===undersideReliefShape&&checksById.has(feature.id))
@@ -573,7 +581,7 @@ export async function verifyModelFeatures(args,{readContext,measure,listFaces,li
   const snapshot=await context();
   const allChecks=[...checksById.values()].flat();
   if (allChecks.filter(row=>row.kind==='bounds').length>1) throw Error('MODEL_BOUNDS_CAN_ONLY_VERIFY_ONE_FEATURE');
-  const derivedFaceChecks=Boolean(radial||entryChamfers.length);
+  const derivedFaceChecks=Boolean(radial||entryChamfers.length||lobedTop);
   const target=(relief||derivedFaceChecks||allChecks.some(row=>row.kind!=='bounds'))&&(snapshot.operations??[]).filter(row=>row.top_level);
   if (target&&(target.length!==1||target[0].ref?.document_id!==document_id||target[0].ref.revision!==expected_revision))
     throw Error('MODEL_CHECK_REQUIRES_ONE_CURRENT_RESULT_OPERATION');
@@ -588,7 +596,7 @@ export async function verifyModelFeatures(args,{readContext,measure,listFaces,li
   if (target&&(derivedFaceChecks||allChecks.some(row=>!['bounds','thread_z'].includes(row.kind)))) {
     const result=await listFaces(target[0].ref,derivedFaceChecks||allChecks.some(({kind,expected})=>
       isBoreCheck(kind)||['bore_count','countersink_z','cylindrical_wall_line'].includes(kind)||(kind==='face'&&expected.cylinder_axis!==undefined)),
-      allChecks.some(row=>row.kind==='rectangular_channel'||
+      Boolean(lobedTop?.slot)||allChecks.some(row=>row.kind==='rectangular_channel'||
         (row.kind==='face'&&row.expected.void_axis!==undefined)));
     if (result.status!=='succeeded'||!Array.isArray(result.faces)) throw Error('MODEL_CHECK_FACES_UNAVAILABLE');
     faces=result.faces;
@@ -601,6 +609,23 @@ export async function verifyModelFeatures(args,{readContext,measure,listFaces,li
        samples.some((row,i)=>!same(result.samples[i]?.point_mm,row.point_mm,1e-8)))throw Error(error);
     return {status:samples.every((row,i)=>row.enclosure===result.samples[i].enclosure)?'matched':'missing',samples:result.samples};
   };
+  const lobedTopChecks=new Map(lobedTop?
+    lobedTopFaceChecks(lobedTop,faces,target[0].ref).map(row=>[row.feature_id,row.checks]):[]);
+  if(lobedTop){
+    const {boss,slot,upperBore}=lobedTop;
+    const samples=lobedTopBossMaterial(boss,slot,upperBore);
+    const material=samples?.length?
+      await checkSamples(samples,'MODEL_CHECK_LOBED_BOSS_EVIDENCE_UNAVAILABLE'):{status:'missing'};
+    lobedTopChecks.get(boss.feature_id).push({kind:'passport_lobed_boss_material',...material});
+  }
+  if(lobedTop?.slot){
+    const samples=lobedTopSlotMaterial(lobedTop.boss,lobedTop.slot,lobedTop.upperBore);
+    const material=samples?.length?
+      await checkSamples(samples,'MODEL_CHECK_LOBED_SLOT_EVIDENCE_UNAVAILABLE'):{status:'missing'};
+    const checks=lobedTopChecks.get(lobedTop.slot.feature_id)??[];
+    checks.push({kind:'passport_lobed_slot_material',...material});
+    lobedTopChecks.set(lobedTop.slot.feature_id,checks);
+  }
   let reliefCheck;
   if(relief){
     reliefCheck={kind:'passport_underside_relief_bounds',status:undersideReliefFits(relief,measured.measurement)?'matched':'missing'};
@@ -630,6 +655,7 @@ export async function verifyModelFeatures(args,{readContext,measure,listFaces,li
     throw Error('MODEL_CHECK_PASSPORT_REVISION_CHANGED');
   const features_result=requirements.map(row=>{
     const checks=(checksById.get(row.feature_id)??[]).map(spec=>compare(spec,measured.measurement,faces,threads,target?.[0]?.ref));
+    if(lobedTopChecks.has(row.feature_id))checks.push(...lobedTopChecks.get(row.feature_id));
     if(relief?.feature_id===row.feature_id)checks.push(reliefCheck);
     if(relievedEntries.has(row.feature_id))checks.splice(0,2,...relievedEntries.get(row.feature_id));
     if(radial?.feature_id===row.feature_id){

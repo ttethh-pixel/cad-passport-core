@@ -1,14 +1,16 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {mkdir, mkdtemp, readFile, writeFile, unlink, rm} from 'node:fs/promises';
-import {createHash} from 'node:crypto';
+import {createHash, randomUUID} from 'node:crypto';
+import {fileURLToPath} from 'node:url';
 import os from 'node:os';
 import path from 'node:path';
-import {passportRecipes,projectBracketSteps} from '../mcp/passport-recipe-definitions.mjs';
+import {passportRecipes,projectBracketSteps,projectPassportSteps} from '../mcp/passport-recipe-definitions.mjs';
 import {matchPassportRecipe} from '../mcp/passport-recipe.mjs';
 import {call,tools} from '../mcp/engineer-server.mjs';
-import {compileBuildPlan, listWorkflows, previewWorkflowCandidate, saveWorkflowCandidate} from '../mcp/workflows.mjs';
-import {listCandidates, promoteCandidate} from '../mcp/recipes.mjs';
+import {compileBuildPlan, listWorkflows, loadWorkflow, previewWorkflowCandidate, saveWorkflowCandidate} from '../mcp/workflows.mjs';
+import {hexSupportPassportModules, listCandidates, promoteCandidate} from '../mcp/recipes.mjs';
+import {McpClient} from './mcp-client.mjs';
 
 const observed=(value,unit)=>({value,unit,status:'confirmed',source_box:[10,10,20,20]});
 const feature=(id,parameters)=>({id,required:Object.keys(parameters),parameters});
@@ -66,17 +68,22 @@ test('MCP describes bracket passport structure without a document or nominal val
   await assert.rejects(call(name,{kind:'two_ear_bracket',ready:true}),/one passport structure kind/);
 });
 
-test('an audited hex support gets a pinned native plan with separate required geometry facts',async()=>{
+async function hexSupportRecord(scale=1,orientation=0){
   const guide=await call('tflex_describe_passport_structure',{kind:'rounded_hex_support'});
   const dimensions={
     base:{length:120,width:60,thickness:20,radius:10},boss:{diameter:40,height:50},
     ribs:{thickness:12,foot_x:50,top_z:60},mounts:{center_x:50,center_y:20,diameter:10},
-    hex_socket:{across_vertices:30,depth:35,orientation:0},pilot:{diameter:12},underside_relief:{radius:10,rise:9},
+    hex_socket:{across_vertices:30,depth:35,orientation},pilot:{diameter:12},underside_relief:{radius:10,rise:9},
   };
-  const ready=record(guide.features.map(({id,enum_values})=>feature(id,Object.fromEntries(
+  return record(guide.features.map(({id,enum_values})=>feature(id,Object.fromEntries(
     Object.entries({...enum_values,...dimensions[id]}).map(([key,value])=>[key,
-      observed(value,typeof value==='number'?(key==='orientation'?'deg':'mm'):undefined)])
+      typeof value==='number'?observed(key==='orientation'?value:value*scale,key==='orientation'?'deg':'mm'):
+        observed(value)])
   ))));
+}
+
+test('an audited hex support gets a pinned native plan with separate required geometry facts',async()=>{
+  const ready=await hexSupportRecord();
   const accepted=await matchPassportRecipe(ready);
   assert.equal(accepted.reason,'typed_rounded_hex_support_operations');
   assert.equal(accepted.match,null);
@@ -92,6 +99,106 @@ test('an audited hex support gets a pinned native plan with separate required ge
   assert.equal((await matchPassportRecipe(ready)).candidate.kind,'rounded_hex_support');
   delete relief.parameters.rise;
   assert.equal((await matchPassportRecipe(ready)).candidate,undefined);
+});
+
+test('rounded hex support previews two passport sizes and matches only with a current named review',async t=>{
+  const profile=await mkdtemp(path.join(os.tmpdir(),'tflex-hex-workflow-'));
+  const root=path.join(profile,'TflexAssistant','recipes');
+  t.after(()=>rm(profile,{recursive:true,force:true,maxRetries:3,retryDelay:50}));
+  const bridge=path.join(profile,'Program','TflexAssistantBridge.dll');
+  const bridgeBytes='synthetic test bridge bytes';
+  const digest=value=>createHash('sha256').update(value).digest('hex');
+  await mkdir(path.dirname(bridge),{recursive:true});
+  await writeFile(bridge,bridgeBytes);
+  const dependencies=[bridge,...hexSupportPassportModules.map(name=>
+    fileURLToPath(new URL('../mcp/'+name,import.meta.url)))];
+  const definition=passportRecipes.hexSupport;
+  const wrongScope=path.join(profile,'wrong-scope');
+  await saveWorkflowCandidate(definition,wrongScope,dependencies.map(dependency=>
+    dependency.endsWith('hex-support-plan.mjs')?
+      fileURLToPath(new URL('../mcp/bracket-plan.mjs',import.meta.url)):dependency));
+  await assert.rejects(previewWorkflowCandidate(definition.name,{},wrongScope),/WORKFLOW_CANDIDATE_NOT_AVAILABLE/);
+  await assert.rejects(promoteCandidate(definition.name,{reviewer:'unit fixture',evidencePath:'unused.json'},
+    wrongScope),/HEX_SUPPORT_WORKFLOW_DEPENDENCIES_INVALID: dependency_manifest_changed/);
+
+  const saved=await saveWorkflowCandidate(definition,root,dependencies);
+  assert.equal(saved.source_sha256,definition.source_sha256);
+  const client=new McpClient(fileURLToPath(new URL('../mcp/engineer-server.mjs',import.meta.url)),
+    {env:{LOCALAPPDATA:profile}});
+  t.after(()=>client.close());
+  await client.initialize();
+
+  const runtime={bridgeSha256:digest(bridgeBytes),bridgeLoadedPath:bridge,
+    tflexVersion:'unit-fixture',nativeMassProperties:true};
+  const nominal=await hexSupportRecord();
+  const resized=await hexSupportRecord(.8,30);
+  for(const drawing of [nominal,resized]){
+    const fallback=await matchPassportRecipe(drawing,root,runtime);
+    assert.equal(fallback.match,null);
+    const {candidate}=fallback;
+    const preview=await client.tool('tflex_preview_workflow_candidate',{
+      id:candidate.recipe_name,args:projectPassportSteps(candidate).args,
+    });
+    assert.equal(preview.direct_run_allowed,false);
+    assert.equal(preview.source_sha256,definition.source_sha256);
+    assert.deepEqual(preview.steps,JSON.parse(JSON.stringify(candidate.steps)));
+    assert.deepEqual(preview.steps.find(step=>step.key==='web_solid').args.profile_ref,{$step:'web_profile'});
+    assert.throws(()=>compileBuildPlan({steps:preview.steps}),/1\.\.20 steps/);
+    await assert.rejects(loadWorkflow(definition.name,projectPassportSteps(candidate).args,root,runtime),
+      /WORKFLOW_NOT_VERIFIED/);
+  }
+  const noReview=await client.request('tools/call',{name:'tflex_run',arguments:{
+    id:'recipe:'+definition.name,args:{},operation_id:randomUUID(),document_id:'unit-doc',expected_revision:0,
+  }});
+  assert.equal(noReview.structuredContent.mutation_started,false);
+  assert.equal(noReview.structuredContent.error.code,'WORKFLOW_DEPENDENCIES_CHANGED');
+  assert.equal((await client.request('tools/list')).tools.find(tool=>
+    tool.name==='tflex_save_workflow_candidate').inputSchema.properties.steps.maxItems,20);
+
+  // Only this isolated unit registry uses synthetic evidence and a test reviewer.
+  const evidencePath=path.join(profile,'unit-evidence.json');
+  await writeFile(evidencePath,JSON.stringify({status:'passed',source_sha256:saved.source_sha256,
+    dependency_digest:saved.dependency_digest,tflex_version:runtime.tflexVersion,
+    run_id:'unit-fixture',checks:[{passed:true}]}));
+  await assert.rejects(promoteCandidate(definition.name,{evidencePath},root),/Named reviewer required/);
+  await promoteCandidate(definition.name,{reviewer:'unit fixture',evidencePath},root);
+  for(const [drawing,size] of [[nominal,[120,60,70]],[resized,[96,48,56]]]){
+    const {match}=await matchPassportRecipe(drawing,root,runtime);
+    assert.equal(match.id,'recipe:'+definition.name);
+    assert.equal(match.kind,'rounded_hex_support');
+    assert.equal(match.revision,drawing.revision);
+    assert.equal(match.drawing_id,drawing.drawing_id);
+    assert.equal(match.source_sha256,definition.source_sha256);
+    assert.deepEqual(match.size,size);
+    assert.deepEqual(match.verify_features,drawing.body.features.map(feature=>feature.id));
+    const forced=await matchPassportRecipe(drawing,root,runtime,{stepwiseOnly:true});
+    assert.equal(forced.match,null);
+    assert.equal(forced.candidate.steps.length,32);
+    assert.equal(match.volume,forced.candidate.expected_volume_mm3);
+    assert.deepEqual(match.args,projectPassportSteps(forced.candidate).args);
+  }
+  const changed=await hexSupportRecord();
+  changed.body.features.find(feature=>feature.id==='mounts').parameters.center_x.value=49;
+  const conflict=await matchPassportRecipe(changed,root,runtime);
+  assert.equal(conflict.match,null);
+  assert.equal(conflict.candidate,undefined);
+  for(const environment of [undefined,{...runtime,tflexVersion:'changed'},{...runtime,nativeMassProperties:false}]){
+    const fallback=await matchPassportRecipe(nominal,root,environment);
+    assert.equal(fallback.match,null);
+    assert.equal(fallback.candidate.steps.length,32);
+  }
+
+  const manifest=path.join(root,'verified',definition.name,'recipe.json');
+  const reviewed=JSON.parse(await readFile(manifest,'utf8'));
+  reviewed.dependencies.find(entry=>entry.path.endsWith('hex-support-plan.mjs')).sha256=digest('changed module');
+  reviewed.dependency_digest=digest(JSON.stringify(reviewed.dependencies));
+  await writeFile(manifest,JSON.stringify(reviewed));
+  const {recipes}=await listCandidates(root,runtime);
+  assert.deepEqual(recipes.find(entry=>entry.folder===path.dirname(manifest)).dependency_issue,
+    {code:'module_changed',file:'hex-support-plan.mjs'});
+  const fallback=await matchPassportRecipe(nominal,root,runtime);
+  assert.equal(fallback.match,null);
+  assert.equal(fallback.candidate.steps.length,32);
 });
 
 test('an audited bracket passport produces only an experimental parametric plan',async()=>{

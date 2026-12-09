@@ -208,6 +208,15 @@ class PassportRecipeTests(unittest.TestCase):
             'name':'tflex_match_passport_recipe','arguments':{'drawing_id':'passport','stepwise_only':True},
         })
 
+    def test_passport_blocker_summary_reports_total_when_only_first_fields_are_shown(self):
+        from passport_recipe import construction_passport_blockers
+        fields=[{'feature_id':'body','parameter':f'parameter_{i}'} for i in range(12)]
+        blockers=construction_passport_blockers({'revision':7,
+            'body':{'passport':{'source_requirements':[{'feature_id':'body'}]}},
+            'audit':{'uncertain':fields,'issues':[],'features':[{'id':'body'}]}})
+        self.assertEqual(blockers['uncertain'],fields[:3])
+        self.assertEqual(blockers['total_by_kind'],{'uncertain':12})
+
     def test_one_pinned_mutation_then_geometry_check(self):
         self.mcp.call.side_effect=[
             response(match=self.recipe),response(source_sha256='reviewed-hash',
@@ -223,6 +232,128 @@ class PassportRecipeTests(unittest.TestCase):
         self.assertEqual(args['passport_source'],{'drawing_id':'passport','revision':2})
         self.assertEqual(self.metrics['selected_recipe'],'recipe:plate')
         self.assertIn('recipe_verify_s',self.metrics)
+
+    def test_hex_support_batch_uses_audit_derived_geometry_checks(self):
+        feature_ids = ['base', 'boss', 'ribs', 'mount_pattern', 'hex_socket', 'pilot_bore', 'relief']
+        recipe = {**self.recipe, 'kind':'rounded_hex_support', 'verify_features':feature_ids,
+                  'title':'Опора с шестигранным гнездом', 'size':[120,60,70], 'volume':181843.248}
+        for valid in (True, False):
+            with self.subTest(valid=valid):
+                self.mcp.reset_mock()
+                self.mcp.call.side_effect = [
+                    response(match=recipe),
+                    response(source_sha256='reviewed-hash', context={'operations':[{'top_level':True,'ref':{'id':1}}]}),
+                    response(document_id='new-doc',revision=4,drawing_id='passport',passport_revision=2,
+                             body_count=1,all_checks_passed=True,geometry_valid=valid,
+                             features=[{'feature_id':name,'status':'checks_passed'} for name in feature_ids]),
+                ]
+                if valid:
+                    self.assertIn('7 элементов', self.run_recipe())
+                else:
+                    with self.assertRaisesRegex(RuntimeError, 'Мост не подтвердил'):
+                        self.run_recipe()
+                requests = [entry.args[1] for entry in self.mcp.call.call_args_list]
+                self.assertEqual([request['name'] for request in requests],
+                                 ['tflex_match_passport_recipe','tflex_codemode_execute','tflex_verify_model_features'])
+                self.assertEqual(requests[-1]['arguments']['features'], [])
+                self.assertEqual(requests[-1]['arguments']['passport_revision'], 2)
+
+    def test_faceted_batch_leaves_only_deferred_features_for_continuation(self):
+        recipe={**self.recipe,'kind':'faceted_lobed_stock','drawing_id':'passport',
+                'verify_features':['base','slot'],'deferred_features':['outline']}
+        document_after={'document_id':'new-doc','revision':8}
+        rows=[{'feature_id':'base','status':'checks_passed'},
+              {'feature_id':'slot','status':'checks_passed'},
+              {'feature_id':'outline','status':'unverified'}]
+        proof={'document_id':'new-doc','revision':8,'drawing_id':'passport','passport_revision':2,
+               'body_count':1,'geometry_valid':True,'all_checks_passed':False,'features':rows}
+
+        def complete(*_):
+            self.mcp.document=document_after
+            return response(source_sha256='reviewed-hash',context={'document':document_after})
+
+        self.mcp.call.side_effect=lambda _,request:{
+            'tflex_match_passport_recipe':lambda _:response(match=recipe),
+            'tflex_codemode_execute':complete,
+            'tflex_verify_model_features':lambda _:response(**proof),
+        }[request['name']](request)
+        self.metrics['passport_scoped_stages']=[{'scope':'lobed_top_slot'}]
+        self.assertIsNone(self.run_recipe())
+        self.assertEqual(self.metrics['passport_lobed_completed'],['base','slot'])
+        self.assertNotIn('passport_scoped_stages',self.metrics)
+        self.assertEqual(self.mcp.document,document_after)
+        requests=[entry.args[1] for entry in self.mcp.call.call_args_list]
+        self.assertEqual([request['name'] for request in requests],
+            ['tflex_match_passport_recipe','tflex_codemode_execute','tflex_verify_model_features'])
+        self.assertEqual(requests[-1]['arguments'],{
+            'document_id':'new-doc','expected_revision':8,'drawing_id':'passport',
+            'passport_revision':2,'features':[],
+        })
+        message=self.publish.call_args.kwargs['text']
+        self.assertIn('outline',message)
+        self.assertIn('Проверено признаков паспорта — 2',message)
+
+    def test_faceted_batch_rejects_unexpected_or_stale_native_proofs(self):
+        recipe={**self.recipe,'kind':'faceted_lobed_stock','drawing_id':'passport',
+                'verify_features':['base'],'deferred_features':['outline']}
+        built={'feature_id':'base','status':'checks_passed'}
+        deferred={'feature_id':'outline','status':'unverified'}
+        for change in (
+            {'features':[built]}, {'features':[built,deferred,deferred]}, {'features':None},
+            {'features':[built,{'status':'unverified'}]},
+            {'features':[built,{'feature_id':'outline','status':'mismatch'}]},
+            {'features':[built,{'feature_id':'extra','status':'unverified'}]},
+            {'document_id':'other-doc'},{'revision':5},{'drawing_id':'other-passport'},
+            {'passport_revision':3},{'body_count':2},{'geometry_valid':False},{'all_checks_passed':True},
+        ):
+            with self.subTest(change=change):
+                proof={'document_id':'new-doc','revision':4,'drawing_id':'passport','passport_revision':2,
+                       'body_count':1,'geometry_valid':True,'all_checks_passed':False,
+                       'features':[built,deferred],**change}
+                self.mcp.call.side_effect=[response(match=recipe),response(source_sha256='reviewed-hash'),
+                                           response(**proof)]
+                with self.assertRaisesRegex(RuntimeError,'Мост не подтвердил'):
+                    self.run_recipe()
+                self.assertNotIn('passport_lobed_completed',self.metrics)
+
+    def test_fully_verified_faceted_batch_returns_completion(self):
+        recipe={**self.recipe,'kind':'faceted_lobed_stock','drawing_id':'passport',
+                'verify_features':['base'],'deferred_features':[]}
+        self.mcp.call.side_effect=[response(match=recipe),response(source_sha256='reviewed-hash'),
+            response(document_id='new-doc',revision=4,drawing_id='passport',passport_revision=2,
+                     body_count=1,geometry_valid=True,all_checks_passed=True,
+                     features=[{'feature_id':'base','status':'checks_passed'}])]
+        self.assertIn('Модель построена',self.run_recipe())
+        self.assertNotIn('passport_lobed_completed',self.metrics)
+
+    def test_faceted_batch_rejects_overlapping_requirements_before_mutation(self):
+        recipe={**self.recipe,'kind':'faceted_lobed_stock','drawing_id':'passport',
+                'verify_features':['base'],'deferred_features':['base']}
+        self.mcp.call.return_value=response(match=recipe)
+        with self.assertRaisesRegex(RuntimeError,'Мост не подтвердил состав'):
+            self.run_recipe()
+        self.mcp.call.assert_called_once()
+
+    def test_faceted_batch_uses_stepwise_fallback_only_before_writing(self):
+        recipe={**self.recipe,'kind':'faceted_lobed_stock','drawing_id':'passport',
+                'verify_features':['base'],'deferred_features':['outline']}
+        stepwise={'kind':'tangent_lobed_base','drawing_id':'passport','revision':2}
+        for started in (False,True):
+            with self.subTest(started=started):
+                self.mcp.reset_mock()
+                failure=response(status='failed',mutation_started=started,
+                                 error={'code':'WORKFLOW_DEPENDENCIES_CHANGED'})
+                self.mcp.call.side_effect=[response(match=recipe),failure,response(stepwise=stepwise)]
+                with patch('passport_recipe.build_passport_stepwise',return_value='Построено через MCP') as fallback:
+                    if started:
+                        with self.assertRaisesRegex(RuntimeError,'Проверьте исход операции'):
+                            self.run_recipe()
+                        fallback.assert_not_called()
+                        self.assertEqual(self.mcp.call.call_count,2)
+                    else:
+                        self.assertEqual(self.run_recipe(),'Построено через MCP')
+                        fallback.assert_called_once()
+                        self.assertEqual(fallback.call_args.args[1:4],(stepwise,'passport',2))
 
     def test_unavailable_recipe_falls_back_without_mutating(self):
         self.mcp.call.return_value=response(match=None,reason='workflow_not_verified')
@@ -302,6 +433,39 @@ class PassportRecipeTests(unittest.TestCase):
             run_passport_recipe(self.mcp,'passport','new-doc',Event(),self.publish,self.metrics,
                                 expected_passport_revision=2)
         self.mcp.call.assert_called_once()
+
+    def test_lobed_stock_stages_follow_verified_order_and_leave_unmeasured_features_pending(self):
+        from passport_recipe import build_passport_stepwise
+
+        stages=[{'scope':scope,'feature_id':feature} for scope,feature in (
+            ('lobed_top_boss','boss'),('double_counterbore','bore'),('lobed_top_slot','slot'),
+            ('underside_relief','relief'),('mounting_bores','mounting_bores'),
+        )]
+        built=['base','boss','bore','slot','relief','mount']
+        route={'kind':'tangent_lobed_base','drawing_id':'passport','revision':2,'feature_id':'base',
+               'partial':True,'ordered_stages':stages,'built_features':built}
+        for passed in (True,False):
+            with self.subTest(passed=passed):
+                self.mcp.call.side_effect=[
+                    response(geometry_valid=True,features=[{'feature_id':'base','status':'checks_passed'}]),
+                    response(geometry_valid=True,body_count=1,all_checks_passed=False,features=[
+                        {'feature_id':key,'status':'mismatch' if key=='slot' and not passed else 'checks_passed'}
+                        for key in built] + [{'feature_id':'outline','status':'unverified'}]),
+                ]
+                metrics={'passport_scoped_stages':stages}
+                with patch('passport_recipe._execute_axial_stage') as stage:
+                    if passed:
+                        result=build_passport_stepwise(self.mcp,route,'passport',2,Event(),self.publish,metrics)
+                        self.assertIsNone(result)
+                        self.assertEqual(metrics['passport_lobed_completed'],built)
+                        self.assertNotIn('passport_scoped_stages',metrics)
+                    else:
+                        with self.assertRaisesRegex(RuntimeError,'не подтвердил все построенные признаки'):
+                            build_passport_stepwise(self.mcp,route,'passport',2,Event(),self.publish,metrics)
+                        self.assertNotIn('passport_lobed_completed',metrics)
+                self.assertEqual([entry.args[3]['scope'] for entry in stage.call_args_list],
+                                 ['tangent_lobed_base',*[item['scope'] for item in stages]])
+                self.assertTrue(all(entry.args[3]['passport_revision']==2 for entry in stage.call_args_list))
 
     def test_stepwise_timeout_does_not_continue_after_a_mismatched_native_receipt(self):
         from passport_recipe import build_passport_stepwise

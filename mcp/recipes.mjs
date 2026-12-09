@@ -6,6 +6,7 @@ import {createHash,randomUUID} from 'node:crypto';
 import {fileURLToPath} from 'node:url';
 
 import {passportRecipes} from './passport-recipe-definitions.mjs';
+import {isFacetedPassportWorkflow} from './faceted-passport-candidate.mjs';
 
 const passportModules=new Set([
   'catalog.mjs','engineer-server.mjs','workflows.mjs','workflow-refs.mjs',
@@ -13,12 +14,22 @@ const passportModules=new Set([
 ]);
 export const bracketPassportModules=Object.freeze([...passportModules,'bracket-passport.mjs','bracket-plan.mjs',
   'passport-geometry.mjs','model-verification.mjs']);
-const bracketModules=new Set(bracketPassportModules);
+export const hexSupportPassportModules=Object.freeze([...passportModules,'hex-support-passport.mjs',
+  'hex-support-plan.mjs','passport-geometry.mjs','model-verification.mjs','drawing-passport.mjs',
+  'operation-output.mjs','recipes.mjs']);
+export const facetedPassportModules=Object.freeze([...passportModules,
+  'faceted-passport-candidate.mjs','faceted-passport-checks.mjs','lobed-stock-top.mjs','lobed-top-checks.mjs',
+  'tangent-lobed-base.mjs','double-counterbore.mjs','underside-relief.mjs','mounting-bore-passport.mjs',
+  'passport-geometry.mjs','drawing-passport.mjs','model-verification.mjs','operation-output.mjs','recipes.mjs']);
+const passportModuleScopes=new Map([
+  [passportRecipes.bracket.name,new Set(bracketPassportModules)],
+  [passportRecipes.hexSupport.name,new Set(hexSupportPassportModules)],
+]);
 const moduleDirectory=path.dirname(fileURLToPath(import.meta.url));
 const releasedPlate='plate_two_bores_blind_pocket';
 const releasedPlateSource='c9cdc4d4abfd3444f3667a81143de6f0756597f7b567f0b581aa664ab738187a';
 const releasedPlateDependencies='3a3ecc3e59efddf91226f774d9b4f7c3c40b16bc4a02cc92ce5fcb2c7cef0497';
-const startupModuleHashes=new Map([...bracketModules].map(name=>{
+const startupModuleHashes=new Map([...new Set([...bracketPassportModules,...hexSupportPassportModules,...facetedPassportModules])].map(name=>{
   try{return [name,createHash('sha256').update(readFileSync(path.join(moduleDirectory,name))).digest('hex')];}
   catch{return [name,null];}
 }));
@@ -34,7 +45,8 @@ async function dependenciesMatch(dependencies=[]) {
 // Resolve only known passport roles, leaving the reviewed manifest intact.
 async function passportDependencyIssue(meta,runtime) {
   const dependencies=meta.dependencies;
-  const modules=meta.name===passportRecipes.bracket.name?bracketModules:passportModules;
+  const modules=isFacetedPassportWorkflow(meta.name)?new Set(facetedPassportModules):
+    passportModuleScopes.get(meta.name)??passportModules;
   if(!Array.isArray(dependencies)||dependencies.length!==modules.size+1||
      sha(JSON.stringify(dependencies))!==meta.dependency_digest)return {code:'dependency_manifest_changed'};
   const seen=new Set();
@@ -52,10 +64,14 @@ async function passportDependencyIssue(meta,runtime) {
       actualPath=path.join(moduleDirectory,name);role=name;
     }else if(/\/(?:Program|bridge\/Bin\/Release)\/TflexAssistantBridge\.dll$/i.test(dep.path.replaceAll('\\','/'))){
       if(bridge)return {code:'dependency_manifest_changed'};
-      if(typeof runtime.bridgeLoadedPath!=='string'||!path.isAbsolute(runtime.bridgeLoadedPath)||
-         typeof runtime.bridgeSha256!=='string')return {code:'cad_instance_required'};
-      if(runtime.bridgeSha256.toLowerCase()!==dep.sha256)return {code:'loaded_bridge_changed'};
-      bridge=true;actualPath=runtime.bridgeLoadedPath;role='TflexAssistantBridge.dll';
+      if(runtime===undefined)actualPath=dep.path;
+      else{
+        if(typeof runtime.bridgeLoadedPath!=='string'||!path.isAbsolute(runtime.bridgeLoadedPath)||
+           typeof runtime.bridgeSha256!=='string')return {code:'cad_instance_required'};
+        if(runtime.bridgeSha256.toLowerCase()!==dep.sha256)return {code:'loaded_bridge_changed'};
+        actualPath=runtime.bridgeLoadedPath;
+      }
+      bridge=true;role='TflexAssistantBridge.dll';
     }else return {code:'dependency_manifest_changed'};
     try {
       if(sha(await readFile(actualPath))!==dep.sha256)return {code:'dependency_file_changed',file:role};
@@ -67,10 +83,13 @@ async function passportDependencyIssue(meta,runtime) {
 }
 async function recordDependencyIssue(meta,runtime){
   const definition=Object.values(passportRecipes).find(recipe=>recipe.name===meta.name);
-  if(runtime===undefined||!definition)
+  const hexSupport=definition===passportRecipes.hexSupport;
+  const faceted=isFacetedPassportWorkflow(meta.name);
+  if(!faceted&&(!definition||(runtime===undefined&&!hexSupport)))
     return await dependenciesMatch(meta.dependencies)?null:{code:'local_dependency_changed'};
-  if(!runtime)return {code:'cad_instance_required'};
-  if(meta.metadata?.kind!=='workflow'||definition.source_sha256!==meta.source_sha256)
+  const offlineCandidate=runtime===undefined&&meta.status==='candidate';
+  if(!runtime&&!offlineCandidate)return {code:'cad_instance_required'};
+  if(meta.metadata?.kind!=='workflow'||(definition&&definition.source_sha256!==meta.source_sha256))
     return {code:'workflow_definition_changed'};
   if(meta.status==='verified'&&typeof runtime.tflexVersion!=='string')
     return {code:'cad_instance_required'};
@@ -150,6 +169,11 @@ export async function promoteCandidate(name,{reviewer,evidencePath}={},root=defa
   const folder=path.join(root,'candidates',name);const meta=JSON.parse(await readFile(path.join(folder,'recipe.json'),'utf8'));
   const code=await readFile(path.join(folder,'source.cs'));if(sha(code)!==meta.source_sha256)throw new Error('Source changed since candidate creation');
   if(!await dependenciesMatch(meta.dependencies))throw new Error('Helper dependencies changed since candidate creation');
+  if(name===passportRecipes.hexSupport.name){
+    if(meta.name!==name||meta.status!=='candidate')throw Error('HEX_SUPPORT_WORKFLOW_CANDIDATE_INVALID');
+    const issue=await recordDependencyIssue(meta);
+    if(issue)throw Error('HEX_SUPPORT_WORKFLOW_DEPENDENCIES_INVALID: '+issue.code);
+  }
   const evidenceBytes=await readFile(evidencePath);const evidence=JSON.parse(evidenceBytes);
   if(evidence.status!=='passed'||evidence.source_sha256!==meta.source_sha256||!Array.isArray(evidence.checks)||evidence.checks.length===0||evidence.checks.some(c=>c.passed!==true)||!evidence.tflex_version||!evidence.run_id)throw new Error('Evidence must contain matching source hash, T-FLEX version, run id and passed checks');
   if(meta.dependencies?.length&&evidence.dependency_digest!==meta.dependency_digest)throw new Error('Evidence must match helper dependency digest');

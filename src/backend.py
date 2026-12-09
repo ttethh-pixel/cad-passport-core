@@ -3284,6 +3284,7 @@ class ApiAgent:
         build_observed = False
         build_declined = False
         edit_failed = None
+        rejected_stock = set()
         edit_requested = require_execution and Task(original_request).edits_model() and not attachments
         asked_to_execute = False
         passports = getattr(self.mcp,'construction_passports',None)
@@ -3309,7 +3310,7 @@ class ApiAgent:
         through_bore = block_bore = None
         offset_center = None
         def local_context_issue(operation):
-            if (self.local_flash_preset and native_snapshot and
+            if ((self.local_flash_preset or operation=='resize_parametric_block') and native_snapshot and
                     confirmed_document(native_snapshot)==confirmed_context and
                     confirmed_document({'document':getattr(self.mcp,'document',None)})==confirmed_context):
                 return operation_context_issue(operation,native_snapshot)
@@ -3969,7 +3970,26 @@ class ApiAgent:
                         (args.get('document_id'),args.get('expected_revision'))==prior_packet['document'] and
                         prior_packet_needed(args.get('steps'),prior_packet['keys'])):
                     args['bindings_from']=prior_packet['operation_id']
-                context_issue=local_context_issue(args.get('id')) if name=='tflex_run' else None
+                operation=args.get('id') if name=='tflex_run' else None
+                pin=confirmed_document({'document':getattr(self.mcp,'document',None)})
+                context_issue=local_context_issue(operation)
+                if (operation=='resize_parametric_block' and pin and not context_issue
+                        and (native_snapshot is None or confirmed_document(native_snapshot)!=pin)
+                        and 'tflex_get_context' in base_tools):
+                    snapshot=self.build_invoker(cancelled,'stock_edit_preflight')('tflex_get_context',{})
+                    if confirmed_document(snapshot)!=pin:
+                        context_issue='Документ изменился перед проверкой заготовки.'
+                    else:
+                        confirmed_context=pin
+                        native_snapshot=snapshot
+                        context_issue=local_context_issue(operation)
+                if context_issue and operation=='resize_parametric_block' and pin:
+                    if pin in rejected_stock:
+                        self.emit(event('model_tool_rejected',tool=name,error=context_issue))
+                        raise RuntimeError(context_issue+' Выберите размер или укажите, какой элемент нужно изменить.')
+                    rejected_stock.add(pin)
+                if operation in ('create_document','open_document') and pin in rejected_stock and edit_requested:
+                    context_issue='Правка относится к текущей детали. Продолжи с её параметрами или запроси уточнение.'
                 if context_issue:
                     detail=context_issue+' Выбери операцию по текущей геометрии или уточни цель.'
                     self.messages.append({'role':'tool','tool_call_id':call['id'],'content':detail})

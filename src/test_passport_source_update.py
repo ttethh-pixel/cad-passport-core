@@ -1,7 +1,7 @@
 import unittest
 
 from passport_source_update import (apply_preliminary_dimension, apply_source_number_selections,
-                                    numeric_source_slots, preliminary_dimension_slot,
+                                    confirmed_gap_dimension, numeric_source_slots, preliminary_dimension_slot,
                                     restore_preliminary_confirmations)
 
 
@@ -44,6 +44,48 @@ class SourceNumberUpdateTests(unittest.TestCase):
     def test_requires_an_independent_numeric_expectation(self):
         self.record['body']['passport']['source_requirements'][0].pop('expected_value')
         self.assertEqual(numeric_source_slots(self.record),[])
+
+class SavedGapConfirmationTests(unittest.TestCase):
+    def setUp(self):
+        self.question='Ширина косынки по Y не промаркирована, принято 60 мм. Подтвердить или дать размер.'
+        self.gap={'question':self.question,'box':[12,10,75,100]}
+        features=[]
+        requirements=[]
+        for side,label,box in (('left','Левая косынка',[10,10,75,100]),('right','Правая косынка зеркальная',[112,10,75,100])):
+            identifier='web_'+side
+            features.append({'id':identifier,'label':label,'view_ids':['front'],'required':['width_y'],
+                'parameters':{'width_y':{'value':60,'status':'assumed','unit':'mm','requirement_ids':[identifier]}}})
+            requirements.append({'id':identifier,'feature_id':identifier,'description':label,'box':box})
+        self.other_gap={'question':'Подтвердите глубину 15 мм.', 'box':[30,20,4,5]}
+        self.record={'body':{'features':features,'passport':{'views':[{'id':'front','reviewed':True}],
+                     'gaps':[self.gap,self.other_gap],'source_requirements':requirements}}}
+
+    def test_actual_confirmation_updates_linked_mirrored_pair_and_leaves_other_gap(self):
+        draft,fields=confirmed_gap_dimension(self.record,'Паспорт сохранён. Для продолжения уточните размер по листу. '+self.question,'подтверждаю 60 мм')
+        self.assertEqual(fields,[('web_left','width_y'),('web_right','width_y')])
+        self.assertEqual(draft['passport']['gaps'],[self.other_gap])
+        self.assertEqual(self.record['body']['passport']['gaps'],[self.gap,self.other_gap])
+        for feature in draft['features']:
+            parameter=feature['parameters']['width_y']
+            self.assertEqual((parameter['value'],parameter['status'],parameter['source']),(60,'derived','user_instruction'))
+            self.assertIn(feature['id']+'.width_y.clarification',parameter['requirement_ids'])
+            self.assertNotIn('source_box',parameter)
+
+    def test_conflicting_or_unrelated_answer_cannot_remove_the_gap(self):
+        for answer in ('нет','да, 65 мм','да, 60 мм и 10 мм','разрешаю всё'):
+            with self.subTest(answer=answer):
+                self.assertIsNone(confirmed_gap_dimension(self.record,self.question,answer))
+        self.assertIsNone(confirmed_gap_dimension(self.record,'Глубина 60 мм?', 'да'))
+        self.assertIsNone(confirmed_gap_dimension(self.record,'Предыдущий вопрос отменён. '+self.question,'да'))
+        self.record['body']['passport']['source_requirements'][1]['box']=[15,10,75,100]
+        self.assertIsNone(confirmed_gap_dimension(self.record,self.question,'да'))
+
+    def test_second_feature_requires_documented_mirror_relation(self):
+        self.record['body']['passport']['source_requirements'][1]['description']='Правая косынка'
+        draft,fields=confirmed_gap_dimension(self.record,self.question,'да')
+        self.assertEqual(fields,[('web_left','width_y')])
+        self.assertEqual(draft['features'][1]['parameters']['width_y']['status'],'assumed')
+
 
 class PreliminaryDimensionTests(unittest.TestCase):
     def setUp(self):
