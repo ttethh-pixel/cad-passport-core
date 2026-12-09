@@ -75,7 +75,7 @@ MANUAL_API_DEFAULT = {'url':'https://api.openai.com/v1','model':'','api_key':'',
 API_PROFILES = {
     DEFAULT_API_PROFILE:('Локальный Qwen 3.8 Flash Next', {
         'url':'http://127.0.0.1:8080/v1','model':'qwen3.8-flash-next-iq2_xs','api_key':'',
-        'drawing_text_only':True,'include_stream_usage':True,
+        'drawing_text_only':False,'include_stream_usage':True,
     }),
     'ollama_qwen25':('Локальный Qwen 2.5 (Ollama)', {
         'url':'http://127.0.0.1:11434/v1','model':'qwen2.5-coder:latest','api_key':'',
@@ -113,8 +113,11 @@ def load_settings():
                                           or saved.get('url') not in (None,'',MANUAL_API_DEFAULT['url'])):
             values['api_profile']='manual'
         protected_key=values.pop('protected_key',None)
-        if values['api_profile'] in API_PROFILES:
-            values.update(API_PROFILES[values['api_profile']][1])
+        profile=values['api_profile']
+        if profile in API_PROFILES:
+            values.update(API_PROFILES[profile][1])
+            if profile==DEFAULT_API_PROFILE and isinstance(saved.get('qwen38_drawing_text_only'),bool):
+                values['drawing_text_only']=saved['qwen38_drawing_text_only']
         else:
             values.update({**MANUAL_API_DEFAULT,**saved})
             values.pop('protected_key',None)
@@ -227,10 +230,6 @@ class App(tk.Tk):
         self.release_button.pack(side='right')
         self.mode_controls.bind('<Configure>',self.resize_quick_settings)
 
-        preferences=ttk.Frame(self.quick_settings.inner,style='ChatSurface.TFrame');preferences.pack(fill='x',pady=(4,0))
-        self.journal_button=RoundButton(preferences,text='Журналы',command=self.show_journals,
-                                        backdrop='surface',width=76)
-        self.journal_button.pack(side='left',padx=(4,0))
         self.measure_button=RoundButton(self.quick_settings.inner,text='Проверить геометрию',
                                         command=self.check_geometry,backdrop='surface')
         self.measure_button.pack(anchor='w',pady=(4,0))
@@ -4651,6 +4650,8 @@ class App(tk.Tk):
         profile_box.pack(fill='x')
         manual_api=None
         selected_profile=profile.get()
+        qwen38_text_only=self.settings.get('qwen38_drawing_text_only',
+                                           API_PROFILES[DEFAULT_API_PROFILE][1]['drawing_text_only'])
 
         for group,keys in ((groups['API'],('url','model','api_key')),
                            (groups['Codex'],('codex',)),(advanced,('node','tflex_pid'))):
@@ -4697,25 +4698,29 @@ class App(tk.Tk):
         ttk.Label(api_group,text='Дополнительно',style='ChatSurface.TLabel',
                   font=('Segoe UI',10,'bold')).pack(anchor='w',pady=(6,2))
         text_only_check=ttk.Checkbutton(api_group,text='Текстовый паспорт',variable=text_only)
-        with_hint(text_only_check,'Для модели без поддержки изображений').pack(anchor='w',pady=(2,6))
+        with_hint(text_only_check,'При снятой галочке изображение передаётся модели').pack(anchor='w',pady=(2,6))
 
         def refresh_api_profile():
             local=profile.get() in profiles_by_label
             for key in ('url','model','api_key'):
                 entries[key].configure(state='readonly' if local else 'normal')
-            text_only_check.configure(state='disabled' if local else 'normal')
+            text_only_check.configure(state='disabled' if local and profile.get()!=API_PROFILES[DEFAULT_API_PROFILE][0]
+                                      else 'normal')
 
         def api_profile_changed(_event):
-            nonlocal manual_api,selected_profile
+            nonlocal manual_api,qwen38_text_only,selected_profile
             choice=profile.get()
             if choice==selected_profile:return
+            if profiles_by_label.get(selected_profile)==DEFAULT_API_PROFILE:
+                qwen38_text_only=text_only.get()
             if choice in profiles_by_label:
                 if selected_profile==API_CUSTOM:
                     manual_api={key:fields[key].get() for key in ('url','model','api_key')}
                     manual_api['drawing_text_only']=text_only.get()
-                preset=API_PROFILES[profiles_by_label[choice]][1]
+                identifier=profiles_by_label[choice]
+                preset=API_PROFILES[identifier][1]
                 for key in ('url','model','api_key'):fields[key].set(preset[key])
-                text_only.set(True)
+                text_only.set(qwen38_text_only if identifier==DEFAULT_API_PROFILE else preset['drawing_text_only'])
             else:
                 if manual_api is None:
                     saved=self.settings.get('api_manual') or {}
@@ -4785,6 +4790,7 @@ class App(tk.Tk):
                 identifier=profiles_by_label.get(profile.get(),'manual')
                 local=identifier in API_PROFILES
                 values['api_profile']=identifier
+                values['qwen38_drawing_text_only']=text_only.get() if identifier==DEFAULT_API_PROFILE else qwen38_text_only
                 values['include_stream_usage']=API_PROFILES[identifier][1]['include_stream_usage'] if local else False
                 if local and manual_api is not None:
                     backup=dict(manual_api)

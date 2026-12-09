@@ -6,6 +6,50 @@ from bound_mcp import BoundMcp,payload
 from progress import Task,event,stage_label,safe
 
 class AppVersionTests(unittest.TestCase):
+    def test_qwen38_passport_checkbox_defaults_off_and_survives_save(self):
+        import app
+        import tkinter.ttk as ttk
+        from unittest.mock import patch
+        from chat_ui import RoundButton
+
+        def descendants(widget):
+            for child in widget.winfo_children():
+                yield child
+                yield from descendants(child)
+
+        with tempfile.TemporaryDirectory() as directory, patch.object(app,'DATA',Path(directory)):
+            settings=app.DATA/'settings.json'
+            settings.write_text(json.dumps({'mode':'API','api_profile':app.DEFAULT_API_PROFILE,
+                                            'drawing_text_only':True}),encoding='utf-8')
+            self.assertFalse(app.load_settings()['drawing_text_only'])
+            with patch.object(app,'resolve_node_executable'), patch.object(app.App,'apply_connection_settings'):
+                ui=app.App()
+                ui.withdraw()
+                try:
+                    self.assertFalse(any(isinstance(child,RoundButton) and child.cget('text')=='Журналы'
+                                         for child in descendants(ui)))
+                    ui.open_settings()
+                    journals=next(child for child in descendants(ui) if isinstance(child,ttk.Label)
+                                  and child.cget('text')=='Журналы')
+                    self.assertTrue(any(isinstance(child,RoundButton) and child.cget('text')=='Открыть'
+                                        for child in journals.master.winfo_children()))
+                    next(button for button in descendants(ui) if isinstance(button,RoundButton)
+                         and button.cget('text').startswith('API')).invoke()
+                    checkbox=next(child for child in descendants(ui) if isinstance(child,ttk.Checkbutton)
+                                  and child.cget('text')=='Текстовый паспорт')
+                    self.assertFalse(checkbox.instate(['disabled']))
+                    self.assertFalse(checkbox.instate(['selected']))
+                    checkbox.invoke()
+                    self.assertTrue(checkbox.instate(['selected']))
+                    next(button for button in descendants(ui) if isinstance(button,RoundButton)
+                         and button.cget('text')=='Сохранить').invoke()
+                    self.assertTrue(app.load_settings()['drawing_text_only'])
+                finally:
+                    ui.update_idletasks()
+                    for callback in ui.tk.splitlist(ui.tk.call('after','info')):
+                        ui.after_cancel(callback)
+                    ui.destroy()
+
     def test_mcp_is_default_and_explicit_cad_mode_survives_upgrade(self):
         import app
         from unittest.mock import patch
@@ -1450,12 +1494,10 @@ class Tests(unittest.TestCase):
                 self.assertEqual(len(ui.preview.winfo_children()),1);ui.remove_image(0);self.assertEqual(len(ui.images),0)
                 self.assertIn('T-FLEX',ui.title())
                 self.assertEqual(ui.measure_button.cget('text'),'Проверить геометрию')
-                self.assertEqual(ui.journal_button.cget('text'),'Журналы')
                 ui.journal_root=Path(folder)/'logs'
                 journal=app.TaskJournal(ui.journal_root,'plate')
                 journal.record('task_input',text='Построй плиту',provider='API',mode='Codemode')
                 ui.set_busy(True)
-                self.assertEqual(ui.journal_button.cget('state'),'normal')
                 window=ui.show_journals()
                 self.assertEqual(window.title(),'Журналы построений')
                 window.destroy()
