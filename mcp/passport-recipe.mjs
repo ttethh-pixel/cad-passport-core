@@ -5,6 +5,7 @@ import {radialBorePassport} from './radial-bore-passport.mjs';
 import {boreEntryChamfers} from './bore-entry-chamfer.mjs';
 import {doubleCounterbores} from './double-counterbore.mjs';
 import {tangentLobedBasePassport} from './tangent-lobed-base.mjs';
+import {undersideReliefPassport} from './underside-relief.mjs';
 import {mountingBorePassport} from './mounting-bore-passport.mjs';
 import {mm,near,observed,exactKeys} from './passport-geometry.mjs';
 import {loadWorkflow} from './workflows.mjs';
@@ -165,6 +166,8 @@ export async function matchPassportRecipe(record, root, environment, {stepwiseOn
     stepwise:{...stepwise,drawing_id,revision}};
   const opposed=doubleCounterbores(features,allowAssumptions);
   const scopedStages=opposed.map(({feature_id})=>({drawing_id,revision,scope:'double_counterbore',feature_id}));
+  const relief=undersideReliefPassport(features,allowAssumptions);
+  if(relief)scopedStages.push({drawing_id,revision,scope:'underside_relief',feature_id:relief.feature_id});
   const mounting=mountingBorePassport(features,allowAssumptions);
   if(mounting)scopedStages.push({drawing_id,revision,scope:'mounting_bores',feature_id:mounting.feature_id});
   const lobedBase=tangentLobedBasePassport(features,allowAssumptions);
@@ -186,7 +189,7 @@ export async function matchPassportRecipe(record, root, environment, {stepwiseOn
   if(axialBushing)return {status:'succeeded',match:null,reason:'typed_axial_bushing_operations',
     stepwise:{...axialBushing,drawing_id,revision}};
   const match=plate(features,allowAssumptions)||flange(features,allowAssumptions);
-  if(!match&&scopedStages.length)return {status:'succeeded',match:null,reason:opposed.length?'typed_double_counterbore_stage':'typed_mounting_bores_stage',
+  if(!match&&scopedStages.length)return {status:'succeeded',match:null,reason:opposed.length?'typed_double_counterbore_stage':relief?'typed_underside_relief_stage':'typed_mounting_bores_stage',
     scoped_stages:scopedStages};
   if(!match)return {status:'succeeded',match:null,reason:'no_supported_geometry'};
   // Unknown or extra requirements must never silently disappear in a simple recipe.

@@ -8,6 +8,7 @@ import {lobedFlangePassport} from './lobed-flange-plan.mjs';
 import {boreEntryShape,boreEntryChamfers,boreEntryFace} from './bore-entry-chamfer.mjs';
 import {doubleCounterboreShape,doubleCounterbores,doubleCounterboreChecks} from './double-counterbore.mjs';
 import {tangentLobedBaseShape,tangentLobedBasePassport,lobedBaseFaces} from './tangent-lobed-base.mjs';
+import {undersideReliefShape,undersideReliefPassport,undersideReliefFits,undersideReliefMaterial} from './underside-relief.mjs';
 import {mountingBoreShape,mountingBorePassport,mountingBoreChecks} from './mounting-bore-passport.mjs';
 
 const number={type:'number'};
@@ -453,7 +454,7 @@ function markReusedEvidence(features){
   }
 }
 
-export async function verifyModelFeatures(args,{readContext,measure,listFaces,listThreads,readPassport}) {
+export async function verifyModelFeatures(args,{readContext,measure,listFaces,listThreads,readPassport,sampleMaterial}) {
   const {document_id,expected_revision,drawing_id,passport_revision,required_features,features}=args;
   validateValue(object({document_id:text,expected_revision:{type:'integer',minimum:0}},['document_id','expected_revision']),
     {document_id,expected_revision});
@@ -462,6 +463,7 @@ export async function verifyModelFeatures(args,{readContext,measure,listFaces,li
   let requireSingleBody=false;
   let wholeAxial=null;
   let radial=null;
+  let relief=null;
   let entryChamfers=[];
   let expectedSupportVolume;
   if (drawing_id!==undefined||passport_revision!==undefined) {
@@ -539,6 +541,12 @@ export async function verifyModelFeatures(args,{readContext,measure,listFaces,li
       requireSingleBody=true;
       checksById.set(lobedBase.feature_id,lobedBaseFaces(lobedBase));
     }
+    relief=undersideReliefPassport(models,allowAssumptions);
+    for(const feature of models){
+      if(feature.parameters?.shape?.value===undersideReliefShape&&checksById.has(feature.id))
+        throw Error('MODEL_CHECK_UNDERSIDE_RELIEF_REQUIRES_DERIVED_PASSPORT_CHECKS');
+    }
+    if(relief)requireSingleBody=true;
     const mounting=mountingBorePassport(models,allowAssumptions);
     for(const feature of models){
       if(feature.parameters?.shape?.value===mountingBoreShape&&checksById.has(feature.id))
@@ -565,7 +573,7 @@ export async function verifyModelFeatures(args,{readContext,measure,listFaces,li
   const allChecks=[...checksById.values()].flat();
   if (allChecks.filter(row=>row.kind==='bounds').length>1) throw Error('MODEL_BOUNDS_CAN_ONLY_VERIFY_ONE_FEATURE');
   const derivedFaceChecks=Boolean(radial||entryChamfers.length);
-  const target=(derivedFaceChecks||allChecks.some(row=>row.kind!=='bounds'))&&(snapshot.operations??[]).filter(row=>row.top_level);
+  const target=(relief||derivedFaceChecks||allChecks.some(row=>row.kind!=='bounds'))&&(snapshot.operations??[]).filter(row=>row.top_level);
   if (target&&(target.length!==1||target[0].ref?.document_id!==document_id||target[0].ref.revision!==expected_revision))
     throw Error('MODEL_CHECK_REQUIRES_ONE_CURRENT_RESULT_OPERATION');
   const measured=await measure();
@@ -584,6 +592,21 @@ export async function verifyModelFeatures(args,{readContext,measure,listFaces,li
     if (result.status!=='succeeded'||!Array.isArray(result.faces)) throw Error('MODEL_CHECK_FACES_UNAVAILABLE');
     faces=result.faces;
   }
+  let reliefCheck;
+  if(relief){
+    reliefCheck={kind:'passport_underside_relief_bounds',status:undersideReliefFits(relief,measured.measurement)?'matched':'missing'};
+    if(reliefCheck.status==='matched'){
+      const ref=target[0].ref,samples=undersideReliefMaterial(relief,true);
+      const result=await sampleMaterial(ref,samples.map(row=>row.point_mm));
+      if(result?.status!=='succeeded'||!['document_id','revision','kind','id','body_index'].every(key=>
+         result.target_ref?.[key]===ref[key])||result.samples?.length!==samples.length||
+         samples.some((row,i)=>!same(result.samples[i]?.point_mm,row.point_mm,1e-8)))
+        throw Error('MODEL_CHECK_UNDERSIDE_RELIEF_EVIDENCE_UNAVAILABLE');
+      reliefCheck={kind:'passport_underside_relief_material',
+        status:samples.every((row,i)=>row.enclosure===result.samples[i].enclosure)?'matched':'missing',
+        samples:result.samples};
+    }
+  }
   let threads=[];
   if(allChecks.some(row=>row.kind==='thread_z')){
     const result=await listThreads();
@@ -596,6 +619,7 @@ export async function verifyModelFeatures(args,{readContext,measure,listFaces,li
     throw Error('MODEL_CHECK_PASSPORT_REVISION_CHANGED');
   const features_result=requirements.map(row=>{
     const checks=(checksById.get(row.feature_id)??[]).map(spec=>compare(spec,measured.measurement,faces,threads,target?.[0]?.ref));
+    if(relief?.feature_id===row.feature_id)checks.push(reliefCheck);
     if(radial?.feature_id===row.feature_id){
       checks.push(...checkRadialBoreFaces(radial,faces).map(({axis,side,matched,ref})=>({
         kind:'passport_radial_bore',axis,side,status:matched?'matched':'missing',...(matched&&{ref}),
