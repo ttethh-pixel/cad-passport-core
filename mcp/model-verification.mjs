@@ -8,6 +8,7 @@ import {lobedFlangePassport} from './lobed-flange-plan.mjs';
 import {boreEntryShape,boreEntryChamfers,boreEntryFace} from './bore-entry-chamfer.mjs';
 import {doubleCounterboreShape,doubleCounterbores,doubleCounterboreChecks} from './double-counterbore.mjs';
 import {tangentLobedBaseShape,tangentLobedBasePassport,lobedBaseFaces} from './tangent-lobed-base.mjs';
+import {mountingBoreShape,mountingBorePassport,mountingBoreChecks} from './mounting-bore-passport.mjs';
 
 const number={type:'number'};
 const text={type:'string',minLength:1};
@@ -537,6 +538,15 @@ export async function verifyModelFeatures(args,{readContext,measure,listFaces,li
     if(lobedBase){
       requireSingleBody=true;
       checksById.set(lobedBase.feature_id,lobedBaseFaces(lobedBase));
+    }
+    const mounting=mountingBorePassport(models,allowAssumptions);
+    for(const feature of models){
+      if(feature.parameters?.shape?.value===mountingBoreShape&&checksById.has(feature.id))
+        throw Error('MODEL_CHECK_MOUNTING_BORE_REQUIRES_DERIVED_PASSPORT_CHECKS');
+    }
+    if(mounting){
+      requireSingleBody=true;
+      for(const {feature_id,checks} of mountingBoreChecks(mounting))checksById.set(feature_id,checks);
     }
     requirements=Array.from(byFeature,([feature_id,requirement_ids])=>({feature_id,requirement_ids}));
   } else {

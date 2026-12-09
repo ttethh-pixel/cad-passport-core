@@ -3,6 +3,7 @@ import {radialBoreSteps,radialBoreMaterial} from './radial-bore-passport.mjs';
 import {boreEntryEdge,boreEntryMaterial} from './bore-entry-chamfer.mjs';
 import {doubleCounterbores,doubleCounterboreSteps,doubleCounterboreMaterial} from './double-counterbore.mjs';
 import {tangentLobedBasePassport,lobedBaseSteps,lobedBaseFaces} from './tangent-lobed-base.mjs';
+import {mountingBorePassport,mountingBoreSteps,mountingBoreMaterial} from './mounting-bore-passport.mjs';
 import {getCoverage,coverageToolDefinition} from './coverage.mjs';
 import {getEskdTraining,checkEskdFlange,getDrawingRecipes} from './eskd-training.mjs';
 import {inspectDimensionSpecifications} from './dimension-specification.mjs';
@@ -209,10 +210,10 @@ const tools=[
     lobed_flange:{type:'object'},
     inputSchema:{type:'object'},args:{type:'object'},checks:{type:'array',maxItems:40,items:{type:'object'}}
   },['document_id','expected_revision']),
-  tool('tflex_prepare_passport_build_plan','Подготовить отдельные операции по актуальному паспорту в закреплённом документе. По умолчанию выбирает типизированный план для пустой детали. scope=axial_base готовит сверенную осевую часть, scope=radial_bores готовит поперечные отверстия. Для входной фаски укажите scope=bore_entry_chamfer и feature_id. Для двусторонней расточки укажите scope=double_counterbore и feature_id. Для фасонного основания в пустой детали укажите scope=tangent_lobed_base. Модель изменяется после отдельных вызовов tflex_run.',{
+  tool('tflex_prepare_passport_build_plan','Подготовить отдельные операции по актуальному паспорту в закреплённом документе. По умолчанию выбирает типизированный план для пустой детали. scope=axial_base готовит сверенную осевую часть, scope=radial_bores готовит поперечные отверстия. Для входной фаски укажите scope=bore_entry_chamfer и feature_id. Для двусторонней расточки укажите scope=double_counterbore и feature_id. Для фасонного основания в пустой детали укажите scope=tangent_lobed_base. Для крепёжных отверстий укажите scope=mounting_bores и feature_id из списка этапов. Модель изменяется после отдельных вызовов tflex_run.',{
     drawing_id:text,passport_revision:{type:'integer',minimum:1},document_id:text,expected_revision:{type:'integer',minimum:0},
     completed_operations:{type:'array',items:text,minItems:1,maxItems:32},
-    scope:{type:'string',enum:['axial_base','radial_bores','bore_entry_chamfer','double_counterbore','tangent_lobed_base']},feature_id:text,
+    scope:{type:'string',enum:['axial_base','radial_bores','bore_entry_chamfer','double_counterbore','tangent_lobed_base','mounting_bores']},feature_id:text,
   },['drawing_id','passport_revision','document_id','expected_revision']),
   tool('tflex_run_auto_sequence','Авто CAD. Выполнить упорядоченную последовательность проверенных recipe: и обычных операций MCP в одном закреплённом документе. Все шаги проверяются до первой записи. UUID пакета позволяет сверить исход и остановить выполнение перед следующей операцией. Укажи bindings_from с UUID последнего завершённого пакета того же документа, если используешь его ключи. Используй {$step:key} для ссылки и {$step:key,path:"/measurements/result/after/size_mm/2"} для обмера. Для результата рецепта укажи output_step — ключ нативного шага из описания рецепта. После сверки для продолжения передай тот же список steps, текущую ревизию, новый UUID и resume_from с UUID прежнего пакета.',{
     document_id:text,expected_revision:{type:'integer',minimum:0},operation_id:text,resume_from:text,bindings_from:text,
@@ -1798,13 +1799,17 @@ async function call(name,a={}){
             },register:definition=>register(definition,{drawing_id:a.drawing_id,revision:a.passport_revision})});
           return {...plan,scope:a.scope,feature_id:base.feature_id};
         }
-        if(['radial_bores','bore_entry_chamfer','double_counterbore'].includes(a.scope)){
+        if(['radial_bores','bore_entry_chamfer','double_counterbore','mounting_bores'].includes(a.scope)){
           if(a.completed_operations!==undefined)throw Error('PASSPORT_FEATURE_REQUIRES_FRESH_PLAN');
           const {stepwise,scoped_stages}=await matchPassportRecipe(record,undefined,workflowEnvironment(),{stepwiseOnly:true});
-          const radial=a.scope==='radial_bores', opposed=a.scope==='double_counterbore';
-          const stages=opposed?(scoped_stages?.some(stage=>stage.scope===a.scope&&stage.feature_id===a.feature_id)?
-            doubleCounterbores(record.body.features,record.body.allow_assumptions===true):[]):stepwise?.chamfers;
-          const spec=radial?stepwise?.radial:stages?.find(item=>item.feature_id===a.feature_id);
+          const radial=a.scope==='radial_bores', opposed=a.scope==='double_counterbore', mounting=a.scope==='mounting_bores';
+          const qualified=scoped_stages?.some(stage=>stage.scope===a.scope&&stage.feature_id===a.feature_id);
+          const allow=record.body.allow_assumptions===true, features=record.body.features;
+          let spec;
+          if(radial)spec=stepwise?.radial;
+          else if(opposed)spec=qualified?doubleCounterbores(features,allow).find(item=>item.feature_id===a.feature_id):null;
+          else if(mounting)spec=qualified?mountingBorePassport(features,allow):null;
+          else spec=stepwise?.chamfers?.find(item=>item.feature_id===a.feature_id);
           const code=a.scope.toUpperCase();
           if(!spec)throw Error(code+'_REQUIRES_REVIEWED_PASSPORT');
           const context=await dependencies.readContext();
@@ -1813,7 +1818,7 @@ async function call(name,a={}){
           if(context.document?.document_id!==a.document_id||context.document?.revision!==a.expected_revision||
              targets.length!==1||target?.kind!=='operation')
             throw Error(code+'_REQUIRES_ONE_CURRENT_BODY');
-          const material=radial?radialBoreMaterial:opposed?doubleCounterboreMaterial:boreEntryMaterial;
+          const material=radial?radialBoreMaterial:opposed?doubleCounterboreMaterial:mounting?mountingBoreMaterial:boreEntryMaterial;
           const samples=material(spec,false);
           const before=await dependencies.sampleMaterial(target,samples.map(sample=>sample.point_mm));
           const observations=before.samples;
@@ -1826,6 +1831,7 @@ async function call(name,a={}){
           let steps;
           if(radial){steps=radialBoreSteps(spec,target);}
           else if(opposed){steps=doubleCounterboreSteps(spec,target);}
+          else if(mounting){steps=mountingBoreSteps(spec,target);}
           else{
             const edges=await post({action:'edges',target_ref:target,include_curve_evidence:true});
             if(edges.status!=='succeeded'||!Array.isArray(edges.edges))throw Error(code+'_EDGE_READ_FAILED');
@@ -1840,7 +1846,8 @@ async function call(name,a={}){
           ]},{...dependencies,register:definition=>register(definition,{
             drawing_id:a.drawing_id,revision:a.passport_revision,
           })});
-          return {...plan,scope:a.scope,feature_id:spec.feature_id};
+          return {...plan,scope:a.scope,feature_id:spec.feature_id,
+            ...(mounting&&{feature_ids:spec.holes.map(hole=>hole.feature_id)})};
         }
         const {candidate}=await matchPassportRecipe(record,undefined,workflowEnvironment(),{stepwiseOnly:true});
         if(!['two_ear_bracket','rounded_hex_support'].includes(candidate?.kind))throw Error('PASSPORT_STEPWISE_PLAN_UNAVAILABLE');

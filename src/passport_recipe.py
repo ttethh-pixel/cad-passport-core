@@ -42,6 +42,10 @@ axis="Z", side="min" или "max" по базе осевых станций, bor
 Для сквозного отверстия с двумя расточками укажи shape="double_counterbore", axis="Z", x, y,
 lower_z, upper_z, diameter, low_diameter, high_diameter, low_depth и high_depth в мм.
 Торцы и глубины отсчитываются от базы модели. Подтверди каждый диаметр и каждую глубину отдельно.
+Для группы сквозных крепёжных отверстий опиши отдельный элемент на каждый центр. Используй
+shape="mounting_bore", axis="Z", x, y, lower_z, upper_z и diameter в мм. Если есть цековка, добавь
+seat_side="low" или "high", seat_diameter и seat_depth в мм. Нижняя и верхняя отметки относятся
+к поверхности в конкретном центре. Групповая надпись не превращает две отдельные окружности в цековку.
 Для зеркального фасонного основания с прямой левой гранью, парой круглых ушек и правой дугой можно
 задать shape="tangent_lobed_base" и basis="centered_boss_bottom_z", если это подтверждается видом сверху.
 Нужны left_reach, left_width, corner_radius, ear_offset, ear_radius, right_radius, left_transition_radius,
