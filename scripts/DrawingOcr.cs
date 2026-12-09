@@ -71,7 +71,7 @@ internal static class DrawingOcr
                         Console.Write(Json.Serialize(RecognizeOriented(image, args[2], args[3], mode == "region_oriented_digits")));
                         break;
                     case "ink": Console.Write(Json.Serialize(Ink(image))); break;
-                    case "strokes": Console.Write(Json.Serialize(Strokes(image, ParseFragmentBox(args[2], image)))); break;
+                    case "strokes": Console.Write(Json.Serialize(Strokes(image, ParseFragmentBox(args[2], image), args[3] == "circles"))); break;
                     case "dimension_candidates": Console.Write(Json.Serialize(DimensionCandidates(image, args[2], args[3]))); break;
                     case "overlay":
                         using (var preview = Preview(image, 1400))
@@ -304,13 +304,13 @@ internal static class DrawingOcr
         internal int Thickness { get { return LastScan - FirstScan + 1; } }
     }
 
-    private static object Strokes(Bitmap image, Rectangle box)
+    private static object Strokes(Bitmap image, Rectangle box, bool includeCircles)
     {
         const int perAxisLimit = 32;
         var ink = StrokeMask(image, box);
         var horizontal = ScanStrokes(ink, box, true);
         var vertical = ScanStrokes(ink, box, false);
-        return new {
+        var result = new {
             width = image.Width,
             height = image.Height,
             box = new[] { box.X, box.Y, box.Width, box.Height },
@@ -318,6 +318,133 @@ internal static class DrawingOcr
                 .Concat(vertical.Take(perAxisLimit).Select(band => StrokeCandidate(band, box, false))).ToArray(),
             truncated = horizontal.Count > perAxisLimit || vertical.Count > perAxisLimit
         };
+        if (!includeCircles) return result;
+        return new { result.width, result.height, result.box, result.strokes, result.truncated, circles = CircularStrokes(image, box) };
+    }
+
+
+    private sealed class CircularTrace
+    {
+        internal int X, Y, Radius, Hits, ExactHits;
+    }
+
+    private static object[] CircularStrokes(Bitmap image, Rectangle box)
+    {
+        const int maxSide = 520, cell = 3, samples = 48, maxCenters = 240;
+        double scale = Math.Min(1.0, maxSide / (double)Math.Max(box.Width, box.Height));
+        int width = (int)Math.Round(box.Width * scale), height = (int)Math.Round(box.Height * scale);
+        int minimum = Math.Max(6, (int)Math.Ceiling(9 * scale)), maximum = Math.Min(width, height) / 2 - 2;
+        if (maximum < minimum) return new object[0];
+        var pixels = new Rectangle(0, 0, width, height);
+        bool[,] ink;
+        using (var preview = new Bitmap(width, height, PixelFormat.Format24bppRgb))
+        {
+            using (var graphics = Graphics.FromImage(preview))
+            {
+                graphics.Clear(Color.White);
+                graphics.InterpolationMode = InterpolationMode.HighQualityBicubic;
+                graphics.DrawImage(image, pixels, box, GraphicsUnit.Pixel);
+            }
+            ink = StrokeMask(preview, pixels);
+        }
+
+        var votes = new int[(height + cell - 1) / cell, (width + cell - 1) / cell];
+        for (int y = 2; y < height - 2; y++)
+        for (int x = 2; x < width - 2; x++)
+        {
+            if (ink[y, x] == ink[y, x + 1] && ink[y, x] == ink[y, x - 1] &&
+                ink[y, x] == ink[y - 1, x] && ink[y, x] == ink[y + 1, x]) continue;
+            int dx = 0, dy = 0;
+            for (int offset = -1; offset <= 1; offset++)
+            {
+                dx += (ink[y + offset, x + 2] ? 1 : 0) - (ink[y + offset, x - 2] ? 1 : 0);
+                dy += (ink[y + 2, x + offset] ? 1 : 0) - (ink[y - 2, x + offset] ? 1 : 0);
+            }
+            if (dx == 0 && dy == 0) continue;
+            double length = Math.Sqrt(dx * dx + dy * dy);
+            for (int direction = -1; direction <= 1; direction += 2)
+            {
+                double nx = direction * dx / length, ny = direction * dy / length;
+                for (int radius = minimum; radius <= maximum; radius += cell)
+                {
+                    int cx = (int)Math.Round(x + radius * nx), cy = (int)Math.Round(y + radius * ny);
+                    if (cx < minimum || cy < minimum || cx >= width - minimum || cy >= height - minimum) break;
+                    votes[cy / cell, cx / cell]++;
+                }
+            }
+        }
+        var centers = new List<int[]>();
+        for (int row = 1; row < votes.GetLength(0) - 1; row++)
+        for (int column = 1; column < votes.GetLength(1) - 1; column++)
+        {
+            int count = votes[row, column];
+            if (count < 10) continue;
+            bool peak = true;
+            for (int y = row - 1; y <= row + 1; y++)
+            for (int x = column - 1; x <= column + 1; x++)
+            {
+                int neighbor = votes[y, x];
+                if (neighbor > count || (neighbor == count && (y < row || y == row && x < column))) peak = false;
+            }
+            if (peak) centers.Add(new[] { column * cell + 1, row * cell + 1, count });
+        }
+
+        var offsets = Enumerable.Range(0, maximum + 4).Select(radius => Enumerable.Range(0, samples).Select(sample =>
+        {
+            double angle = sample * Math.PI * 2 / samples;
+            return new[] { (int)Math.Round(radius * Math.Cos(angle)), (int)Math.Round(radius * Math.Sin(angle)) };
+        }).ToArray()).ToArray();
+        var found = new List<CircularTrace>();
+        foreach (var center in centers.OrderByDescending(item => item[2]).Take(maxCenters))
+        for (int cy = center[1] - 2; cy <= center[1] + 2; cy++)
+        for (int cx = center[0] - 2; cx <= center[0] + 2; cx++)
+        {
+            int limit = Math.Min(maximum, Math.Min(Math.Min(cx, width - 1 - cx), Math.Min(cy, height - 1 - cy)) - 3);
+            for (int radius = minimum; radius <= limit; radius++)
+            {
+                int hits = 0, exact = 0, filled = 0;
+                bool valid = true;
+                for (int quadrant = 0; quadrant < 4; quadrant++)
+                {
+                    int hitsBefore = hits;
+                    for (int sample = quadrant * 12; sample < (quadrant + 1) * 12; sample++)
+                    {
+                        var delta = offsets[radius][sample];
+                        var inset = offsets[radius - 3][sample];
+                        var outset = offsets[radius + 3][sample];
+                        if (ink[cy + inset[1], cx + inset[0]] && ink[cy + outset[1], cx + outset[0]]) filled++;
+                        if (ink[cy + delta[1], cx + delta[0]])
+                        {
+                            hits++;
+                            exact++;
+                            continue;
+                        }
+                        var inner = offsets[radius - 1][sample];
+                        var outer = offsets[radius + 1][sample];
+                        if (ink[cy + inner[1], cx + inner[0]] || ink[cy + outer[1], cx + outer[0]]) hits++;
+                    }
+                    if (hits - hitsBefore < 9) { valid = false; break; }
+                }
+                if (valid && hits >= 43 && exact >= 27 && filled <= 9)
+                    found.Add(new CircularTrace { X = cx, Y = cy, Radius = radius, Hits = hits, ExactHits = exact });
+            }
+        }
+        var selected = new List<CircularTrace>();
+        foreach (var circle in found.OrderByDescending(row => row.Hits).ThenByDescending(row => row.ExactHits)
+            .ThenByDescending(row => row.Radius).ThenBy(row => row.Y).ThenBy(row => row.X))
+        {
+            if (selected.Any(other => Math.Abs(other.X - circle.X) <= 4 && Math.Abs(other.Y - circle.Y) <= 4 &&
+                Math.Abs(other.Radius - circle.Radius) <= 3)) continue;
+            selected.Add(circle);
+            if (selected.Count == 24) break;
+        }
+        double sx = box.Width / (double)width, sy = box.Height / (double)height;
+        return selected.Select(row => (object)new {
+            center_px = new[] { Math.Round(box.X + row.X * sx, 2), Math.Round(box.Y + row.Y * sy, 2) },
+            radius_px = Math.Round(row.Radius * (sx + sy) / 2, 2),
+            samples = row.Hits,
+            exact_samples = row.ExactHits
+        }).ToArray();
     }
 
     private static bool[,] StrokeMask(Bitmap image, Rectangle box)

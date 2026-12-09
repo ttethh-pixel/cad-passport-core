@@ -39,14 +39,23 @@ export async function drawingFragment(imagePath, box) {
   return {box, png: await runDrawingWorker(imagePath, 'fragment', {box:box.join(',')})};
 }
 
-export async function readDrawingStrokes(imagePath, box) {
+export async function readDrawingStrokes(imagePath, box, includeCircles=false) {
   validateFragmentBox(box);
-  const result = JSON.parse(await runDrawingWorker(imagePath,'strokes',{box:box.join(',')}));
+  const result = JSON.parse(await runDrawingWorker(imagePath,'strokes',{box:box.join(','),...(includeCircles&&{engine:'circles'})}));
   if (!Array.isArray(result.box) || result.box.length!==4 || result.box.some((value,index)=>value!==box[index]) ||
       !Array.isArray(result.strokes) || result.strokes.length>64) {
     throw Error('Unexpected raster stroke result.');
   }
-  return {strokes:result.strokes,truncated:result.truncated===true};
+  if(!includeCircles)return {strokes:result.strokes,truncated:result.truncated===true};
+  const circles=result.circles??[];
+  if(!Array.isArray(circles)||circles.length>24||circles.some(row=>
+    !Array.isArray(row?.center_px)||row.center_px.length!==2||!row.center_px.every(Number.isFinite)||
+    !Number.isFinite(row.radius_px)||row.radius_px<=0||!Number.isInteger(row.samples)||
+    row.samples<43||row.samples>48||!Number.isInteger(row.exact_samples)||row.exact_samples<27||
+    row.exact_samples>row.samples||row.center_px.some((value,axis)=>
+      value-row.radius_px<box[axis]-1||value+row.radius_px>box[axis]+box[axis+2]+1)))
+    throw Error('Unexpected raster circle result.');
+  return {strokes:result.strokes,truncated:result.truncated===true,circles};
 }
 
 export async function readDrawingDimensionCandidates(imagePath, {width,height}) {

@@ -3,7 +3,8 @@
 from collections import defaultdict
 from hashlib import blake2s
 from itertools import combinations
-from math import isfinite
+from math import hypot, isfinite
+import re
 
 from drawing_view_regions import DRAWING_VIEW_ROLES
 
@@ -217,6 +218,46 @@ def drawing_feature_evidence(views, strokes, ocr_candidates):
         if len(result['views']) == _MAX_VIEWS:
             break
     return result
+def drawing_circle_evidence(crops, ocr):
+    """Summarize raster observations and nearby explicit diameter labels."""
+    groups = []
+    for crop in _rows(crops):
+        box = _box(crop.get('box')) if isinstance(crop, dict) else None
+        if not box:
+            continue
+        for row in _rows(crop.get('circles')):
+            if not isinstance(row, dict):
+                continue
+            center, radius = row.get('center_px'), row.get('radius_px')
+            if (len(_rows(center))!=2 or
+                    any(type(value) not in (int,float) or not isfinite(value) for value in (*center,radius))
+                    or radius<=0 or not _point_inside(box,center)):
+                continue
+            group = next((item for item in groups if hypot(*(a-b for a,b in zip(item[0],center)))<=4),None)
+            if group is None:
+                groups.append((tuple(center),[radius]))
+            elif not any(abs(radius-prior)<=3 for prior in group[1]):
+                group[1].append(radius)
+
+    candidates = _rows(ocr.get('candidates')) if isinstance(ocr,dict) else ()
+    labels = []
+    for row in candidates:
+        box = _box(row.get('box'),integer=False) if isinstance(row,dict) else None
+        if not box or not isinstance(row.get('id'),str) or not isinstance(row.get('text'),str):
+            continue
+        if re.search(r'[Ø⌀ФΦ]\s*\d',row['text'], re.IGNORECASE):
+            labels.append((row['id'], (box[0]+box[2]/2,box[1]+box[3]/2)))
+    result=[]
+    for center,radii in sorted(groups,key=lambda item:(-len(item[1]),-max(item[1]),item[0]))[:9]:
+        nearby = [(abs(hypot(*(a-b for a,b in zip(center,point)))-max(radii)),identifier)
+                  for identifier,point in labels]
+        identifiers = [identifier for distance,identifier in sorted(nearby)[:2] if distance<=30]
+        result.append({'center_px':[round(value,1) for value in center],
+                       'radii_px':sorted(round(value,1) for value in radii)[:4],
+                       **({'nearby_ocr_ids':identifiers} if identifiers else {})})
+    return result
+
+
 def drawing_draft_evidence(views, strokes, ocr):
     """Limit recovery input while retaining original candidate identities and review status."""
     source_ocr = ocr if isinstance(ocr, dict) else {}

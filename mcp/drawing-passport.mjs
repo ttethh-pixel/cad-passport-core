@@ -433,7 +433,7 @@ export class DrawingPassports {
     return {status:'succeeded',drawing_id:id,revision:record.revision,...value,
       verification_required:true,...(cached&&{cached:true})};
   }
-  async readStrokes(id,revision,boxes) {
+  async readStrokes(id,revision,boxes,includeCircles=false) {
     const record=await this.get(id,revision);
     const directory=this.directory(id);
     const sheet=await json(path.join(directory,'sheet.json'));
@@ -445,7 +445,8 @@ export class DrawingPassports {
     const source=path.join(directory,sheet.source_file);
     const regions=[];
     for (const box of boxes) {
-      const {value,cached}=await this.cachedRegion(source,['strokes',box],()=>this.recognizeStrokes(source,box));
+      const key=includeCircles?['strokes_with_circles',box]:['strokes',box];
+      const {value,cached}=await this.cachedRegion(source,key,()=>this.recognizeStrokes(source,box,includeCircles));
       regions.push({box,...value,...(cached&&{cached:true})});
     }
     return {status:'succeeded',drawing_id:id,revision:record.revision,regions,

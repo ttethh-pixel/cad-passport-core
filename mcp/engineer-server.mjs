@@ -333,8 +333,8 @@ tools.push(
     engine:{type:'string',enum:['auto','windows','tesseract']},reading:{type:'string',enum:['text','digits']},
     rotation_deg:{type:'integer',minimum:-180,maximum:180}
   },['drawing_id','box']),
-  tool('tflex_read_drawing_strokes','Получить длинные прямые штрихи в 1–3 областях исходного изображения паспорта. Возвращает кандидаты в пикселях. Штрихи могут быть линиями вида, штриховкой, размерами или рамкой. Тип детали и размеры в мм не определяет.',{
-    ...passportRef,boxes:{type:'array',minItems:1,maxItems:3,items:{type:'array',items:{type:'integer',minimum:0},minItems:4,maxItems:4}}
+  tool('tflex_read_drawing_strokes','Получить длинные прямые штрихи в 1–3 областях исходного изображения паспорта. С include_circles также ищет замкнутые окружности и возвращает центры и радиусы в пикселях. Штрихи могут быть линиями вида, штриховкой, размерами или рамкой. Тип детали и размеры в мм не определяет.',{
+    ...passportRef,include_circles:{type:'boolean'},boxes:{type:'array',minItems:1,maxItems:3,items:{type:'array',items:{type:'integer',minimum:0},minItems:4,maxItems:4}}
   },['drawing_id','boxes']),
   tool('tflex_read_drawing_dimension_candidates','Предложить числовые надписи по отдельным малым фрагментам исходного листа. Возвращает чтения, ориентиры в пикселях и оценку OCR. Не связывает числа с элементами и не подтверждает размеры.',passportRef,['drawing_id']),
   tool('tflex_drawing_passport_overlay','Показать исходный лист с оранжевой подсветкой областей со штрихами вне разметки паспорта.',passportRef,['drawing_id']),
@@ -1720,7 +1720,7 @@ async function call(name,a={}){
   if(name==='tflex_read_drawing_region_ocr')return drawingPassports.readRegion(a.drawing_id,a.revision,a.box,a.engine,a.reading,a.rotation_deg);
   if(name==='tflex_drawing_passport_overlay')return drawingPassports.overlay(a.drawing_id,a.revision);
   if(name==='tflex_read_drawing_dimension_candidates')return drawingPassports.readDimensionCandidates(a.drawing_id,a.revision);
-  if(name==='tflex_read_drawing_strokes')return drawingPassports.readStrokes(a.drawing_id,a.revision,a.boxes);
+  if(name==='tflex_read_drawing_strokes')return drawingPassports.readStrokes(a.drawing_id,a.revision,a.boxes,a.include_circles===true);
   if(name==='tflex_drawing_passport_fragments')return drawingPassports.fragment(a.drawing_id,a.revision,a.box);
   if(name==='tflex_get_building_instructions')return {status:'succeeded',instructions};
   if(name==='tflex_find_recipes')return findRecipeGuides(a);

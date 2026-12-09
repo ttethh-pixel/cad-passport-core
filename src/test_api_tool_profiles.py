@@ -2892,7 +2892,10 @@ class CompactToolsTests(unittest.TestCase):
         mcp=Mock(tools=self.tools,application_id='fixture',mode_instructions='')
         ready={'status':'succeeded','drawing_id':drawing_id,'revision':1,'ready_for_construction':False,
                'issues':[{'code':'VIEW_UNREVIEWED','id':'front'}]}
-        mcp.call.side_effect=[{'structuredContent':value} for value in (record,ready)]
+        strokes={'status':'succeeded','drawing_id':drawing_id,'revision':1,'regions':[
+            {'box':[0,0,100,62],'strokes':[],'circles':[{'center_px':[40,32],'radius_px':12}]},
+        ]}
+        mcp.call.side_effect=[{'structuredContent':value} for value in (record,strokes,ready)]
         settings={'url':'http://127.0.0.1:8080/v1','model':'qwen3.8-flash-next-iq2_xs','drawing_text_only':True}
         agent=ApiAgent(settings,Mock(),Mock(),mcp=mcp)
         draft={'views':[{'i':'front','k':'view','l':'Главный','r':True,'b':[0,0,80,60]}],
@@ -2904,7 +2907,11 @@ class CompactToolsTests(unittest.TestCase):
         self.assertEqual(json.loads(wire.call_args.args[0].data)['tool_choice']['function']['name'],
                          'drawing_passport_compact_draft')
         self.assertEqual([call.args[1]['name'] for call in mcp.call.call_args_list],
-                         ['tflex_get_drawing_passport','tflex_check_drawing_passport_update'])
+                         ['tflex_get_drawing_passport','tflex_read_drawing_strokes','tflex_check_drawing_passport_update'])
+        body=json.loads(wire.call_args.args[0].data)
+        self.assertIn('"circular_strokes_px": [{"center_px": [40, 32], "radii_px": [12]}]',
+                      body['messages'][-1]['content'])
+        self.assertTrue(mcp.call.call_args_list[1].args[1]['arguments']['include_circles'])
         request=mcp.call.call_args.args[1]['arguments']
         self.assertFalse(request['passport']['views'][0]['reviewed'])
 

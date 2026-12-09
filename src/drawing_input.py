@@ -129,7 +129,7 @@ def split_coordinate_labels(candidates):
     return groups
 
 
-def drawing_stroke_evidence(mcp, drawing_id, revision, source):
+def drawing_stroke_evidence(mcp, drawing_id, revision, source, *, include_circles=False):
     tools = getattr(mcp, 'tools', ())
     name = 'tflex_read_drawing_strokes'
     if not isinstance(tools, (tuple, list)) or not any(tool.get('name')==name for tool in tools):
@@ -146,11 +146,26 @@ def drawing_stroke_evidence(mcp, drawing_id, revision, source):
         pixels += width*height
         if len(boxes)==3:
             break
+    if include_circles and len(boxes)<2:
+        w,h=source.get('width'),source.get('height')
+        if type(w) is int and type(h) is int and 100<=w and 100<=h and w*h<=2400000:
+            left,width=0,w
+            if boxes and boxes[0][0]>=w*.6:
+                width=round(w*.62)
+            elif boxes and boxes[0][0]+boxes[0][2]<=w*.4:
+                left=round(w*.38)
+                width=w-left
+            split=round(h*.38)
+            for tile in ([left,0,width,h-split],[left,split,width,h-split]):
+                if pixels+tile[2]*tile[3]<=4000000 and tile not in boxes:
+                    boxes.append(tile)
+                    pixels+=tile[2]*tile[3]
     if not boxes:
         return []
     try:
         response=mcp.call('tools/call',{'name':name,'arguments':{
             'drawing_id':drawing_id,'revision':revision,'boxes':boxes,
+            **({'include_circles':True} if include_circles else {}),
         }})
     except (RuntimeError, OSError):
         return []
@@ -169,6 +184,8 @@ def drawing_stroke_evidence(mcp, drawing_id, revision, source):
             if (axis in axes and len(axes[axis])<10 and isinstance(start,list) and isinstance(end,list)
                     and len(start)==len(end)==2 and all(type(value) is int for value in start+end)):
                 axes[axis].append(start+end)
+        if include_circles and isinstance(region.get('circles'),list):
+            axes['circles']=region['circles'][:24]
         if any(axes.values()):
             compact.append({'box':region['box'],**axes})
     return compact

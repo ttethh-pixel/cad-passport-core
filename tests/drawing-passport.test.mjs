@@ -308,9 +308,11 @@ test('raster stroke reads pin the source and revision and share an immutable reg
     await mkdir(directory);
     await writeFile(path.join(directory,'sheet.json'),JSON.stringify({...sheet,source_file:'source.png'}));
     await writeFile(path.join(directory,'source.png'),'immutable source fixture');
-    const store=new DrawingPassports(root,undefined,async (source,box)=>{
-      calls.push({source,box});
-      return {strokes:[{axis:'horizontal',start_px:[10,10],end_px:[43,10],thickness_px:1}],truncated:false};
+    const circle={center_px:[23,32],radius_px:14,samples:48,exact_samples:44};
+    const store=new DrawingPassports(root,undefined,async (source,box,includeCircles)=>{
+      calls.push({source,box,includeCircles});
+      return {strokes:[{axis:'horizontal',start_px:[10,10],end_px:[43,10],thickness_px:1}],truncated:false,
+        ...(includeCircles&&{circles:[circle]})};
     });
     store.get=async (_id,revision)=>({revision});
     const box=[4,7,50,60];
@@ -320,7 +322,12 @@ test('raster stroke reads pin the source and revision and share an immutable reg
     assert.deepEqual(first.regions[0].strokes[0].end_px,[43,10]);
     assert.equal(second.revision,2);
     assert.equal(second.regions[0].cached,true);
-    assert.deepEqual(calls,[{source:path.join(directory,'source.png'),box}]);
+    assert.equal(first.regions[0].circles,undefined);
+    const withCircles=await store.readStrokes(id,2,[box],true);
+    const cachedCircles=await store.readStrokes(id,2,[box],true);
+    assert.deepEqual(withCircles.regions[0].circles,[circle]);
+    assert.equal(cachedCircles.regions[0].cached,true);
+    assert.deepEqual(calls,[false,true].map(includeCircles=>({source:path.join(directory,'source.png'),box,includeCircles})));
     await assert.rejects(()=>store.readStrokes(id,1,[[4,7,200,60]]),/integer boxes/);
     await assert.rejects(()=>store.readStrokes(id,1,[box,box,box,box]),/integer boxes/);
     await assert.rejects(()=>store.readStrokes(id,1,[[4.5,7,50,60]]),/integer boxes/);

@@ -1,10 +1,22 @@
 import copy
 import unittest
 
-from drawing_feature_evidence import drawing_draft_evidence, drawing_feature_evidence
+from drawing_feature_evidence import drawing_circle_evidence, drawing_draft_evidence, drawing_feature_evidence
 
 
 class DrawingFeatureEvidenceTests(unittest.TestCase):
+    def test_circles_merge_only_matching_centers_and_keep_ocr_as_proximity(self):
+        crops = [{'box':[0,0,150,100],'circles':[
+            {'center_px':[51,51],'radius_px':26}, {'center_px':[52,50],'radius_px':15},
+            {'center_px':[53,50],'radius_px':27}, {'center_px':[85,50],'radius_px':10},
+            {'center_px':[300,20],'radius_px':15},
+        ]}]
+        ocr = {'candidates':[{'id':'d1','text':'Ø22','box':[20,47,9,5]},
+                             {'id':'d2','text':'44','box':[18,44,7,6]}]}
+        result=drawing_circle_evidence(crops,ocr)
+        self.assertEqual(result,[{'center_px':[51,51],'radii_px':[15,26],'nearby_ocr_ids':['d1']},
+                                 {'center_px':[85,50],'radii_px':[10]}])
+
     def test_rectangle_and_ocr_proximity_return_exact_anchors_without_review(self):
         view = {'role': 'front', 'box': [10, 10, 100, 90], 'region_ids': ['r10'], 'reviewed': True}
         strokes = [{'box': view['box'], 'horizontal': [[20, 30, 80, 30], [80, 60, 20, 60]],
