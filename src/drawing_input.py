@@ -294,7 +294,7 @@ def drawing_rounded_end_evidence(mcp, drawing_id, revision, source, scale, strok
 def drawing_flange_extent_evidence(mcp,drawing_id,revision,source,scale,rounded,sections):
     from drawing_flange_extent import (
         flange_extent_result, flange_rim_on_rounded_axis, flange_width_reading,
-        section_flange_mark, section_flange_window,
+        mounting_ear_probes, section_flange_mark, section_flange_window, transverse_flange_extent,
     )
 
     if not source.get('sha256') or len(rounded)!=1:
@@ -320,7 +320,15 @@ def drawing_flange_extent_evidence(mcp,drawing_id,revision,source,scale,rounded,
             result=flange_extent_result(width,rim,traces,end,factor)
             if result:
                 witnesses.append(result)
-    return witnesses[0] if len(witnesses)==1 else None
+    if len(witnesses)!=1:
+        return None
+    result,=witnesses
+    ears=mounting_ear_probes(result,scale,end['view_box'],source)
+    traces=[_read_passport_radial_traces(mcp,drawing_id,revision,source,rays) for _,rays,_ in ears]
+    transverse=transverse_flange_extent(ears,traces,factor)
+    if transverse:
+        result['transverse_extent']=transverse
+    return result
 
 
 def drawing_section_bore_evidence(mcp, drawing_id, revision, source, scale):

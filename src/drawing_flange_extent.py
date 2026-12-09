@@ -3,8 +3,9 @@
 from itertools import combinations
 from math import ceil, floor
 import re
+from statistics import median
 
-from drawing_rounded_profile import rounded_end_rays, rounded_end_witness
+from drawing_rounded_profile import coincident_arc_radii, profile_rays, rounded_end_rays, rounded_end_witness
 
 
 def section_flange_window(step, source):
@@ -117,3 +118,61 @@ def flange_extent_result(width, rim, traces, rounded, factor):
             'extent_mm_estimated':round((endpoints[1]-endpoints[0])/factor,2),
             'rounded_end_px':rounded['outside_extremum_px'],'flange_end_px':arc['outside_extremum_px'],
             'reviewed':False}
+
+
+def mounting_ear_probes(extent, scale, view, source):
+    """Find symmetric single-ring mounting centers along the orthogonal dimension bar."""
+    axis=1-'XY'.index(extent['axis'])
+    axis_name='XY'[axis]
+    across=1-axis
+    flange=extent['rim_center_px']
+    spans=[row for row in scale['source_spans'] if row.get('axis')==axis_name and row.get('kind')=='center_spacing']
+    if len(spans)!=1:
+        return []
+    first,last=spans[0]['span_px']
+    if first>=last or abs((first+last)/2-flange[axis])>4:
+        return []
+    factor=scale['px_per_mm']
+    flange_radius=extent['flange_width']['nominal_width_mm_candidate']*factor/2
+    origins=[]
+    x,y,w,h=view
+    edge=(y,h) if axis else (x,w)
+    for end,direction in ((first,-1),(last,1)):
+        candidates=[row for row in scale['circles'] if abs(row['center_px'][axis]-end)<=3
+                    and abs(row['center_px'][across]-flange[across])<=4]
+        if len(candidates)!=1 or len(candidates[0]['diameters_mm_estimated'])!=1:
+            return []
+        measured=candidates[0]
+        center=[round(value) for value in measured['center_px']]
+        hole_radius=measured['diameters_mm_estimated'][0]*factor/2
+        low=max(12,ceil(hole_radius+max(5,.25*hole_radius)))
+        high=floor(min(hole_radius*2.85,flange_radius-8))
+        limit=direction*((edge[0]+edge[1]-1 if direction>0 else edge[0])-center[axis])
+        if not x<=center[0]<x+w or not y<=center[1]<y+h:
+            return []
+        high=min(high,limit)
+        if high-low<8 or direction*(end-flange[axis])<high+6:
+            return []
+        probe={'center_px':center,'axis':axis_name,'outward':direction}
+        rays=profile_rays(probe,source,[low,high],((.968,-.252),(1,0),(.968,.252)),6)
+        if not rays:
+            return []
+        origins.append((probe,rays,hole_radius))
+    return origins if abs(origins[0][2]-origins[1][2])<=1.5 else []
+
+
+def transverse_flange_extent(ears, traced, factor):
+    if len(ears)!=2 or len(traced)!=2:
+        return None
+    arcs=[coincident_arc_radii(traces) for traces in traced]
+    if not all(arcs):
+        return None
+    radii=[median(values) for values in arcs]
+    if abs(radii[0]-radii[1])>3:
+        return None
+    axis=ears[0][0]['axis']
+    index='XY'.index(axis)
+    endpoints=[ear['center_px'][index]+ear['outward']*radius for (ear,_,_),radius in zip(ears,radii)]
+    return {'axis':axis,'extent_endpoints_px':endpoints,'extent_mm_estimated':round((endpoints[1]-endpoints[0])/factor,2),
+            'ear_centers_px':[ear['center_px'] for ear,_,_ in ears],'ear_arc_samples_px':arcs,
+            'ear_radii_mm_estimated':[round(radius/factor,2) for radius in radii],'reviewed':False}

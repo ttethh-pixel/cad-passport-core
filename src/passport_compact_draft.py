@@ -223,39 +223,46 @@ def _unresolved_ocr_literal(expected, parameter, candidates):
     return matches[0] if len(matches)==1 else None
 
 
+def _same_mark_box(a,b):
+    return bool(a and b and len(a)==len(b)==4 and all(abs(x-y)<=1 for x,y in zip(a,b)))
+
+
 def _unanchored_extents(features, views, requirements, scale):
     spans=[row for row in (scale or {}).get('source_spans',()) if row.get('kind')=='center_spacing']
     spacings=sorted(row['nominal_mm'] for row in spans)
     for feature in features.values():
         parameters=feature['parameters']
         for names in (('length','width'),('length_mm','width_mm')):
-            pair=[parameters.get(name) for name in names]
-            if not all(row and _finite(row.get('value')) for row in pair):
-                continue
+            pair=[parameters[name] for name in names if name in parameters and _finite(parameters[name].get('value'))]
             values=sorted(row['value'] for row in pair)
-            pixel=any(values==sorted(views[ref]['box'][2:]) for ref in feature['view_ids'])
-            if not pixel and values!=spacings:
-                continue
-            reason=('Размер совпадает с границей вида в пикселях. Нужен номинал или обмер с калибровкой.' if pixel else
-                    'Номинал относится к расстоянию между центрами. Габарит требует отдельной размерной линии.')
+            pixel=len(pair)==2 and any(values==sorted(views[ref]['box'][2:]) for ref in feature['view_ids'])
+            paired_spacings=len(pair)==2 and values==spacings
             for row in pair:
-                if row.get('status') not in ('assumed','estimated','derived'):
-                    continue
                 linked=[requirements[ref] for ref in row.get('requirement_ids',())]
                 candidates=set(row.get('candidate_ids',()))
-                if not pixel:
-                    matching=[span for span in spans if span['nominal_mm']==row['value']]
-                    for span in matching:
-                        if span.get('candidate_id'):
-                            candidates.discard(span['candidate_id'])
-                        box=span.get('box')
-                        for requirement in linked:
-                            candidate_box=requirement.get('box')
-                            if (requirement.get('expected_value')==span['nominal_mm'] and box and candidate_box
-                                    and all(abs(a-b)<=1 for a,b in zip(box,candidate_box))):
-                                nominal=requirement.pop('expected_value')
-                                requirement['description']+=f' [Межосевое расстояние {nominal:g} мм, габарит не подтверждён.]'
+                matches=[span for span in spans if span['nominal_mm']==row['value']]
+                proven=[]
+                for span in matches:
+                    box=span.get('box')
+                    candidate=span.get('candidate_id')
+                    requirements_at_mark=[item for item in linked if item.get('expected_value')==row['value']
+                                          and _same_mark_box(box,item.get('box'))]
+                    if requirements_at_mark or _same_mark_box(box,row.get('source_box')) or (
+                            candidate and candidate in candidates|{row.get('locator')}):
+                        proven.append(span)
+                if not (proven or (pixel or paired_spacings) and row.get('status') in ('assumed','estimated','derived')):
+                    continue
+                for span in proven or (matches if paired_spacings else ()):
+                    candidates.discard(span.get('candidate_id'))
+                    for requirement in linked:
+                        if (requirement.get('expected_value')==span['nominal_mm']
+                                and _same_mark_box(span.get('box'),requirement.get('box'))):
+                            nominal=requirement.pop('expected_value')
+                            requirement['description']+=f' [Межосевое расстояние {nominal:g} мм, габарит не подтверждён.]'
                 if not candidates and not any('expected_value' in requirement for requirement in linked):
+                    reason=('Номинал относится к расстоянию между центрами. Габарит требует отдельной размерной линии.'
+                            if proven or paired_spacings else
+                            'Размер совпадает с границей вида в пикселях. Нужен номинал или обмер с калибровкой.')
                     yield row,reason
 
 

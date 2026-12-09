@@ -42,11 +42,14 @@ def rounded_end_candidates(scale, regions):
 
 
 def rounded_end_rays(candidate, source, *, directions=((.707,-.707),(1,0),(.707,.707)), extension_px=4):
+    radius=round(candidate['radius_from_rails_px'])
+    return profile_rays(candidate,source,[radius-8,radius+8],directions,extension_px)
+
+
+def profile_rays(candidate,source,band,directions,extension_px):
     center=candidate['center_px']
     axis='XY'.index(candidate['axis'])
-    radius=candidate['radius_from_rails_px']
-    low,high=round(radius)-8,round(radius)+8
-    length=high+extension_px
+    length=band[1]+extension_px
     points=[]
     for along,across in directions:
         point=center.copy()
@@ -54,22 +57,26 @@ def rounded_end_rays(candidate, source, *, directions=((.707,-.707),(1,0),(.707,
         point[1-axis]+=round(across*length)
         if not (10<=point[0]<source['width']-10 and 10<=point[1]<source['height']-10):
             return []
-        points.append({'center_px':center,'toward_px':point,'radius_range_px':[low,high]})
+        points.append({'center_px':center,'toward_px':point,'radius_range_px':band})
     return points
 
 
-def rounded_end_witness(candidate, traces, factor):
+def coincident_arc_radii(traces):
     if len(traces)!=3:
         return None
-    radius=candidate['radius_from_rails_px']
     observations=[]
     for trace in traces:
         points=[r for r,width,_ in trace['samples'] if width>=10]
-        if (not 2<=len(points)<=6 or points[-1]-points[0]+1!=len(points)
-                or abs(median(points)-radius)>3):
+        if not 2<=len(points)<=6 or points[-1]-points[0]+1!=len(points):
             return None
         observations.append(median(points))
-    if max(observations)-min(observations)>3:
+    return observations if max(observations)-min(observations)<=3 else None
+
+
+def rounded_end_witness(candidate, traces, factor):
+    radius=candidate['radius_from_rails_px']
+    observations=coincident_arc_radii(traces)
+    if not observations or any(abs(observed-radius)>3 for observed in observations):
         return None
     observed=median(observations)
     extremum=candidate['center_px'].copy()

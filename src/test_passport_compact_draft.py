@@ -358,6 +358,22 @@ class CompactPassportDraftTests(unittest.TestCase):
         different=compile_tuple_draft(compact,reject_pixel_extents=True,raster_scale=scale)
         self.assertEqual(different['features'][0]['parameters']['length']['value'],70)
 
+    def test_one_extent_cannot_reuse_a_center_spacing_with_the_same_source_box(self):
+        compact=compact_draft()
+        compact['features'][0][4].extend((['length','estimated',116.91],['width','estimated',68],
+                                          ['mounting_spacing','confirmed',68]))
+        scale={'source_spans':[{'kind':'center_spacing','nominal_mm':68,'box':[517,534,18,22]}]}
+        compact['source_requirements'].append(['r-width','bore','width','Отметка Y',68,[517,534,18,22]])
+        result=compile_tuple_draft(compact,reject_pixel_extents=True,raster_scale=scale)
+        parameters=result['features'][0]['parameters']
+        self.assertEqual(parameters['length']['value'],116.91)
+        self.assertEqual(parameters['mounting_spacing']['value'],68)
+        self.assertEqual(parameters['width']['status'],'ambiguous')
+        self.assertNotIn('value',parameters['width'])
+        compact['source_requirements'].append(['r-independent','bore','width','Независимый габарит',68,[80,60,15,12]])
+        result=compile_tuple_draft(compact,reject_pixel_extents=True,raster_scale=scale)
+        self.assertEqual(result['features'][0]['parameters']['width']['value'],68)
+
     def test_raster_view_extents_require_a_source_before_becoming_mm(self):
         compact=compact_draft()
         features=compact['features'][0][4]
