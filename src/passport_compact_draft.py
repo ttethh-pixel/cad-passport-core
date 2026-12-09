@@ -2,6 +2,7 @@
 
 import json
 import math
+import re
 
 
 _VIEW_KINDS = ('view', 'section', 'detail', 'isometry', 'notes', 'title', 'frame')
@@ -208,7 +209,56 @@ def _feature_rows(values):
         yield row
 
 
-def compile_compact_passport_draft(draft, *, candidate_ids=None, allow_tuple_rows=False, allow_json_sections=False):
+def _unresolved_ocr_literal(expected, parameter, candidates):
+    value=parameter.get('value')
+    if (not isinstance(expected,str) or not re.fullmatch(r'[OoОо]\s*\d+(?:[.,]\d+)?',expected)
+            or not (_finite(value) or (parameter.get('status')=='ambiguous' and value==expected))):
+        return None
+    identifiers=set(parameter.get('candidate_ids') or ())
+    identifiers.add(parameter.get('locator'))
+    matches=[candidate for candidate in candidates if candidate.get('id') in identifiers and
+             candidate.get('text')==expected]
+    return matches[0] if len(matches)==1 else None
+
+
+def _unanchored_extents(features, views, requirements, scale):
+    spans=[row for row in (scale or {}).get('source_spans',()) if row.get('kind')=='center_spacing']
+    spacings=sorted(row['nominal_mm'] for row in spans)
+    for feature in features.values():
+        parameters=feature['parameters']
+        for names in (('length','width'),('length_mm','width_mm')):
+            pair=[parameters.get(name) for name in names]
+            if not all(row and _finite(row.get('value')) for row in pair):
+                continue
+            values=sorted(row['value'] for row in pair)
+            pixel=any(values==sorted(views[ref]['box'][2:]) for ref in feature['view_ids'])
+            if not pixel and values!=spacings:
+                continue
+            reason=('Размер совпадает с границей вида в пикселях. Нужен номинал или обмер с калибровкой.' if pixel else
+                    'Номинал относится к расстоянию между центрами. Габарит требует отдельной размерной линии.')
+            for row in pair:
+                if row.get('status') not in ('assumed','estimated','derived'):
+                    continue
+                linked=[requirements[ref] for ref in row.get('requirement_ids',())]
+                candidates=set(row.get('candidate_ids',()))
+                if not pixel:
+                    matching=[span for span in spans if span['nominal_mm']==row['value']]
+                    for span in matching:
+                        if span.get('candidate_id'):
+                            candidates.discard(span['candidate_id'])
+                        box=span.get('box')
+                        for requirement in linked:
+                            candidate_box=requirement.get('box')
+                            if (requirement.get('expected_value')==span['nominal_mm'] and box and candidate_box
+                                    and all(abs(a-b)<=1 for a,b in zip(box,candidate_box))):
+                                nominal=requirement.pop('expected_value')
+                                requirement['description']+=f' [Межосевое расстояние {nominal:g} мм, габарит не подтверждён.]'
+                if not candidates and not any('expected_value' in requirement for requirement in linked):
+                    yield row,reason
+
+
+def compile_compact_passport_draft(draft, *, candidate_ids=None, allow_tuple_rows=False, allow_json_sections=False,
+                                  raster_ocr=None, reject_pixel_extents=False, raster_scale=None):
     """Return a fresh canonical draft or raise ValueError for invalid compact input.
 
     Candidate IDs come from the pinned passport when supplied. Revision, completeness,
@@ -228,6 +278,8 @@ def compile_compact_passport_draft(draft, *, candidate_ids=None, allow_tuple_row
                 if isinstance(rows,list):
                     draft[name]=rows
     available_ids = None if candidate_ids is None else set(_ids(candidate_ids, 'candidate_ids'))
+    candidates = [row for row in (raster_ocr or ()) if isinstance(row,dict)
+                  and (available_ids is None or row.get('id') in available_ids)]
     views = {}
     for path, (identifier, kind, label, reviewed, bounds) in _record_rows(draft['views'], 'views', allow_tuple_rows=allow_tuple_rows):
         _require(kind in _VIEW_KINDS and type(reviewed) is bool, path, 'unknown view kind or invalid review flag')
@@ -237,6 +289,7 @@ def compile_compact_passport_draft(draft, *, candidate_ids=None, allow_tuple_row
         }, path)
 
     features = {}
+    unresolved = []
     rows = draft['features'] if allow_tuple_rows else list(_feature_rows(draft['features']))
     for path, (identifier, label, view_ids, required, parameters) in _record_rows(rows, 'features', allow_tuple_rows=allow_tuple_rows):
         linked_views = _ids(view_ids, path)
@@ -244,8 +297,11 @@ def compile_compact_passport_draft(draft, *, candidate_ids=None, allow_tuple_row
         values = {}
         for field, (key, status, *optional) in _record_rows(
                 parameters,f'{path}.parameters',allow_tuple_rows=allow_tuple_rows,allow_flat_evidence=allow_json_sections):
-            _require(status in _STATUSES, field, 'unknown parameter status')
-            parameter = {'status': status}
+            observation = raster_ocr is not None and isinstance(status,str) and (
+                status in ('layout','ocr','raster_strokes_px','circular_strokes_px')
+                or status.startswith('view ') and status[5:] in views)
+            _require(status in _STATUSES or observation, field, 'unknown parameter status')
+            parameter = {'status': 'ambiguous' if observation else status}
             if optional and optional[0] is not None:
                 parameter['value'] = _value(optional[0], field)
             if len(optional) == 2:
@@ -254,6 +310,13 @@ def compile_compact_passport_draft(draft, *, candidate_ids=None, allow_tuple_row
                         and evidence.get('u')==''):
                     evidence={key:value for key,value in evidence.items() if key!='u'}
                 parameter.update(_parameter_evidence(evidence, available_ids, field))
+            if observation:
+                parameter.setdefault('source',status)
+                parameter.setdefault('note','Модель указала наблюдение по растру без подтверждения номинала.')
+                unresolved.append(parameter)
+            elif _unresolved_ocr_literal(parameter.get('value'),parameter,candidates):
+                parameter.setdefault('note','Сомнительное чтение OCR требует сверки с размерной линией.')
+                unresolved.append(parameter)
             _add_unique(values, key, parameter, field)
         _add_unique(features, identifier, {
             'id': identifier, 'label': _text(label, path), 'view_ids': linked_views,
@@ -279,20 +342,53 @@ def compile_compact_passport_draft(draft, *, candidate_ids=None, allow_tuple_row
         parameter = feature['parameters'].get(_text(key, path))
         _require(parameter is not None, path, 'unknown requirement parameter')
         requirement = {'id': identifier, 'feature_id': feature_id, 'description': _text(description, path)}
+        reading = None
         if optional and optional[0] is not None:
             expected = _value(optional[0], path)
-            if parameter.get('value') != expected:
+            reading = _unresolved_ocr_literal(expected,parameter,candidates)
+            if parameter.get('value') != expected and reading is None:
                 if type(expected) in (int,float) and (
                         'value' not in parameter or type(parameter['value']) in (int,float)):
                     raise PassportNumericConflict(path,feature_id,key,expected,parameter.get('value'))
                 _require(False,path,'requirement value conflicts with parameter value')
-            requirement['expected_value'] = expected
-        if len(optional) == 2:
+            if reading:
+                requirement['description'] += f" [Неподтверждённое чтение OCR {reading['id']}: {expected}]"
+                unresolved.append(parameter)
+            else:
+                requirement['expected_value'] = expected
+        if reading and reading.get('box'):
+            requirement['box'] = _box(reading['box'],path)
+        elif len(optional) == 2:
             requirement['box'] = _box(optional[1], path)
         _add_unique(requirements, identifier, requirement, path)
         parameter.setdefault('requirement_ids', []).append(identifier)
     _require(len(requirements) <= _SECTIONS['source_requirements']['maxItems'],
              'source_requirements', 'too many independent requirements')
+
+    for parameter in unresolved:
+        if not any('expected_value' in requirements[ref] for ref in parameter.get('requirement_ids',())):
+            parameter.pop('value',None)
+            parameter['status']='ambiguous'
+    if reject_pixel_extents:
+        unanchored=list(_unanchored_extents(features,views,requirements,raster_scale))
+        for parameter,reason in unanchored:
+            parameter.pop('value',None)
+            parameter['status']='ambiguous'
+            parameter['note']=reason
+        raw_pixels=False
+        for feature in features.values():
+            for parameter in feature['parameters'].values():
+                if (parameter.get('source') in ('raster_strokes_px','circular_strokes_px')
+                        and _finite(parameter.get('value')) and
+                        not any('expected_value' in requirements[ref] for ref in parameter.get('requirement_ids',()))):
+                    parameter.pop('value')
+                    parameter['status']='ambiguous'
+                    parameter['note']='Обмер дан в пикселях. Номинал в миллиметрах не подтверждён.'
+                    raw_pixels=True
+        if (unanchored or raw_pixels or unresolved) and gaps:
+            gaps[0] = {**gaps[0], 'question':(
+                'Укажите габариты и размеры отверстий в миллиметрах по размерным линиям. '
+                'Пиксельные обмеры отложены до подтверждения масштаба.')}
 
     return {'features': list(features.values()), 'passport': {
         'views': list(views.values()), 'steps': list(steps.values()), 'gaps': gaps,

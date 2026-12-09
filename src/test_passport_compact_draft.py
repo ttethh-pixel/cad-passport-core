@@ -287,5 +287,82 @@ class CompactPassportDraftTests(unittest.TestCase):
         self.assertTrue(all(field.get('description') for field in params['properties'].values()))
 
 
+    def test_ambiguous_raw_ocr_holds_one_size_and_preserves_original_mark(self):
+        compact=compact_draft()
+        compact['source_requirements'][0][4]='O8'
+        observed={'id':'d5','text':'O8','box':[561.9,222.8,16,20.4]}
+        result=compile_tuple_draft(compact,candidate_ids=['d5'],raster_ocr=[observed])
+        parameter=result['features'][0]['parameters']['diameter']
+        self.assertEqual(parameter['status'],'ambiguous')
+        self.assertNotIn('value',parameter)
+        requirement=result['passport']['source_requirements'][0]
+        self.assertNotIn('expected_value',requirement)
+        self.assertIn('d5: O8',requirement['description'])
+        self.assertEqual(requirement['box'],observed['box'])
+        self.assertEqual(result['features'][0]['parameters']['axis']['value'],'Z')
+        with self.assertRaisesRegex(ValueError,'requirement value conflicts'):
+            compile_tuple_draft(compact,candidate_ids=['d5'],raster_ocr=[{**observed,'id':'d6'}])
+        compact['features'][0][4][0][1:3]=['ambiguous','O8']
+        result=compile_tuple_draft(compact,candidate_ids=['d5'],raster_ocr=[observed])
+        self.assertNotIn('value',result['features'][0]['parameters']['diameter'])
+        self.assertNotIn('expected_value',result['passport']['source_requirements'][0])
+
+    def test_raster_source_aliases_remain_observations(self):
+        compact=compact_draft()
+        for source in ('layout','raster_strokes_px','view section'):
+            with self.subTest(source=source):
+                compact['features'][0][4].append(['start_x',source,202,{'u':'mm'}])
+                result=compile_tuple_draft(compact,raster_ocr=[])
+                entry=result['features'][0]['parameters']['start_x']
+                self.assertEqual(entry['status'],'ambiguous')
+                self.assertNotIn('value',entry)
+                with self.assertRaisesRegex(ValueError,'unknown parameter status'):
+                    compile_tuple_draft(compact)
+                compact['features'][0][4].pop()
+        compact['features'][0][4].append(['start_x','view missing',202])
+        with self.assertRaisesRegex(ValueError,'unknown parameter status'):
+            compile_tuple_draft(compact,raster_ocr=[])
+
+    def test_center_spacings_do_not_supply_missing_overall_extents(self):
+        compact=compact_draft()
+        compact['features'][0][4].extend((['length','assumed',70],['width','assumed',68],
+                                          ['mounting_spacing','derived',68]))
+        box=[305,735,18,16]
+        compact['source_requirements'].append(['r-length','bore','length','Размерная линия X',70,box])
+        scale={'source_spans':[{'kind':'center_spacing','nominal_mm':70,'box':[305.2,735,17.6,16.4]},
+                               {'kind':'center_spacing','nominal_mm':68}]}
+        result=compile_tuple_draft(compact,reject_pixel_extents=True,raster_scale=scale)
+        requirement=result['passport']['source_requirements'][-1]
+        self.assertNotIn('expected_value',requirement)
+        self.assertIn('расстояние 70 мм',requirement['description'])
+        parameters=result['features'][0]['parameters']
+        self.assertNotIn('value',parameters['length'])
+        self.assertNotIn('value',parameters['width'])
+        self.assertEqual(parameters['mounting_spacing']['value'],68)
+        self.assertIn('между центрами',parameters['width']['note'])
+        compact['source_requirements'][-1][-1]=[10,10,5,5]
+        different=compile_tuple_draft(compact,reject_pixel_extents=True,raster_scale=scale)
+        self.assertEqual(different['features'][0]['parameters']['length']['value'],70)
+
+    def test_raster_view_extents_require_a_source_before_becoming_mm(self):
+        compact=compact_draft()
+        features=compact['features'][0][4]
+        features.extend((['length','assumed',100,{'u':'mm'}],['width','derived',65,{'u':'mm'}],
+                         ['radius','assumed',44,{'s':'circular_strokes_px','u':'mm'}],
+                         ['start_x','assumed',202,{'s':'raster_strokes_px','u':'mm'}]))
+        result=compile_tuple_draft(compact,reject_pixel_extents=True)
+        parameters=result['features'][0]['parameters']
+        for name in ('length','width','radius','start_x'):
+            self.assertEqual(parameters[name]['status'],'ambiguous')
+            self.assertNotIn('value',parameters[name])
+        self.assertEqual(parameters['diameter']['value'],28)
+        self.assertIn('Пиксельные обмеры',result['passport']['gaps'][0]['question'])
+
+        compact['source_requirements'].append(['r-length','bore','length','Явная отметка 100 мм',100])
+        result=compile_tuple_draft(compact,reject_pixel_extents=True)
+        self.assertEqual(result['features'][0]['parameters']['length']['value'],100)
+        self.assertNotIn('value',result['features'][0]['parameters']['width'])
+
+
 if __name__ == '__main__':
     unittest.main()

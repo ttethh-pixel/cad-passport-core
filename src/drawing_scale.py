@@ -127,6 +127,7 @@ def circular_scale_evidence(circles, observations, candidates, *, require_focuse
         labels.append({'axis':'XY'[chosen['axis']],'nominal_mm':chosen['nominal_mm'],
                        'box':chosen['box'],'span_px':chosen['endpoints_px'],
                        **({'candidate_id':chosen['candidate_id']} if chosen['candidate_id'] else {}),
+                       **({'kind':'center_spacing'} if len(chosen['center_endpoints'])==2 else {}),
                        **({'focused_read':True} if chosen['focused_read'] else {}),
                        **({'conflicting_nominals_mm':alternatives} if alternatives else {})})
     return {'px_per_mm':round(scale,4),'source_spans':labels,'reviewed':False,

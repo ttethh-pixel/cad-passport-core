@@ -1340,7 +1340,7 @@ class ApiAgent:
                         if scale:
                             self.emit(event('passport_raster_scale',drawing_id=drawing_id,
                                             source_spans=scale['source_spans'],px_per_mm=scale['px_per_mm']))
-                        if scale and user_clarified:
+                        if scale:
                             context['raster_circle_scale'] = scale
                             sections=drawing_section_bore_evidence(self.mcp,drawing_id,revision,source,scale)
                             if sections:
@@ -1457,6 +1457,8 @@ class ApiAgent:
             'Верни компактный паспорт с массивами views, features, steps, gaps и source_requirements. '
             'Передай строки короткими объектами JSON с полями из схемы. В features укажи обязательные ключи. '
             'Для источников укажи независимые строки source_requirements и параметр, к которому относится факт. '
+            'Сомнительную OCR-строку оставь в описании без v. В v передавай только однозначный номинал. '
+            'Например, сомнительное O8 не означает диаметр 8 мм. '
             'Передай все виды и все элементы отдельными объектами, а не одной записью на раздел. '
             'Используй краткие ключи доказательств из схемы. Не упаковывай массивы в строки. '
             'Пиши короткие метки. Поясняй только вычисление, допущение или спорный источник. '
@@ -1470,8 +1472,11 @@ class ApiAgent:
         )
         format_guidance += DIRECTED_BORE_PASSPORT_GUIDANCE
         if 'raster_circle_scale' in context:
-            format_guidance += ('raster_circle_scale даёт приближённые диаметры по двум размерным линиям одного вида. '
-                                'Сверь с явными номиналами и разрезом. Не записывай оценку как подтверждённый размер. ')
+            format_guidance += ('raster_circle_scale содержит две размерные линии одного вида в source_spans. '
+                                'Используй nominal_mm отдельно по соответствующей базе. center_spacing — расстояние между центрами. '
+                                'Не путай их с габаритами всей детали или рамки. '
+                                'Сверь оценочные диаметры с номиналами и разрезом. '
+                                'Если источник спорный, оставь значение открытым. ')
         if 'section_dimension_candidates' in context:
             format_guidance += ('section_dimension_candidates сопоставляет несколько надписей с выносными линиями '
                                 'разреза при одном масштабе. paired_diameters связывает равные диаметры '
@@ -1633,8 +1638,11 @@ class ApiAgent:
                 draft = schema_arguments(message,function_name)
             if compact and not grouped:
                 try:
-                    draft=compile_compact_passport_draft(draft,candidate_ids=record['body']['candidate_ids'],
-                                                       allow_json_sections=True)
+                    draft=compile_compact_passport_draft(
+                        draft,candidate_ids=record['body']['candidate_ids'],allow_json_sections=True,
+                        raster_ocr=(record.get('ocr') or {}).get('candidates') if local_raster else None,
+                        reject_pixel_extents=local_raster and not user_clarified,
+                        raster_scale=context.get('raster_circle_scale'))
                 except ValueError as error:
                     self.emit(event('passport_draft_recovery',drawing_id=drawing_id,
                                     status='invalid_compact_draft',error=str(error)))

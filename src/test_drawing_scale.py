@@ -39,6 +39,7 @@ class RasterScaleTest(unittest.TestCase):
         scale=circular_scale_evidence(circles,raw,candidates)
         self.assertEqual(scale['px_per_mm'],3.1305)
         self.assertEqual([span['span_px'] for span in scale['source_spans']],[[202,421],[439,652]])
+        self.assertEqual([span.get('kind') for span in scale['source_spans']],['center_spacing','center_spacing'])
         self.assertEqual(scale['source_spans'][1]['conflicting_nominals_mm'],[99.])
         self.assertFalse(scale['reviewed'])
         self.assertEqual(scale['circles'][1]['diameters_mm_estimated'],[22.4,31.9])

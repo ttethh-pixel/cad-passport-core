@@ -3299,6 +3299,40 @@ class CompactToolsTests(unittest.TestCase):
         request=mcp.call.call_args.args[1]['arguments']
         self.assertFalse(request['passport']['views'][0]['reviewed'])
 
+    def test_first_raster_draft_receives_calibrated_circles_and_section_bores(self):
+        from backend import PassportDraftBlocked
+        drawing_id='6e9ab760-66e3-47eb-9729-1e35c06d0c21'
+        record={'drawing_id':drawing_id,'revision':1,'source':{'sha256':'a'*64,'width':100,'height':100},
+                'body':{'candidate_ids':[],'features':[]}}
+        mcp=Mock(tools=self.tools,application_id='fixture',mode_instructions='')
+        mcp.call.side_effect=[{'structuredContent':value} for value in (
+            record,{'status':'succeeded','drawing_id':drawing_id,'revision':1,
+                    'ready_for_construction':False,'issues':[{'code':'VIEW_UNREVIEWED','id':'front'}]},
+        )]
+        settings={'url':'http://127.0.0.1:8080/v1','model':'qwen3.8-flash-next-iq2_xs','drawing_text_only':True}
+        agent=ApiAgent(settings,Mock(),Mock(),mcp=mcp)
+        draft={'views':[{'i':'front','k':'view','l':'Главный','r':True,'b':[0,0,80,60]}],
+               'features':[],'steps':[],'gaps':[],'source_requirements':[]}
+        reply={'tool_calls':[{'function':{'name':'drawing_passport_compact_draft','arguments':json.dumps(draft)}}]}
+        scale={'px_per_mm':3.1305,'source_spans':[{'nominal_mm':70},{'nominal_mm':68}],'reviewed':False}
+        bores=[{'diameter_mm_estimated':22,'counterbore_diameter_mm_estimated':32.3}]
+        with (patch('drawing_input.drawing_stroke_evidence',return_value=[{'box':[0,0,80,60]}]),
+              patch('drawing_feature_evidence.drawing_circle_evidence',return_value=[{'center_px':[40,32]}]),
+              patch('drawing_input.drawing_circular_scale',return_value=scale),
+              patch('drawing_input.drawing_section_bore_evidence',return_value=bores) as measure,
+              patch.object(agent,'drawing_view_hypotheses',return_value=[]),
+              patch.object(agent,'read_provider_response',return_value=(reply,None)) as wire):
+            with self.assertRaisesRegex(PassportDraftBlocked,'Главный'):
+                agent.recover_passport_draft(drawing_id,'Построй модель.',threading.Event())
+        self.assertEqual(measure.call_args.args[-1],scale)
+        content=json.loads(wire.call_args.args[0].data)['messages'][-1]['content']
+        context=json.loads(content.split('Сохранённый паспорт: ',1)[1])
+        self.assertEqual(context['raster_circle_scale'],scale)
+        self.assertEqual(context['raster_bore_steps'],bores)
+        self.assertNotIn('circular_strokes_px',context)
+        self.assertEqual([call.args[1]['name'] for call in mcp.call.call_args_list],
+                         ['tflex_get_drawing_passport','tflex_check_drawing_passport_update'])
+
     def test_local_compact_format_error_retries_once_before_saving(self):
         drawing_id='6e9ab760-66e3-47eb-9729-1e35c06d0c21'
         record={'drawing_id':drawing_id,'revision':1,'source':{'sha256':'a'*64,'width':100,'height':100},
