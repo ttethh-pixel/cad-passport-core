@@ -2,6 +2,7 @@
 
 from itertools import product
 from math import isfinite
+from statistics import median
 import re
 
 
@@ -131,3 +132,125 @@ def circular_scale_evidence(circles, observations, candidates, *, require_focuse
     return {'px_per_mm':round(scale,4),'source_spans':labels,'reviewed':False,
             'circles':[{'center_px':row['center_px'],'diameters_mm_estimated':[
                 round(2*radius/scale,1) for radius in row['radii_px']]} for row in circles]}
+
+
+
+_SECTION_NOMINAL = re.compile(r'(\d{1,4}(?:[.,]\d{1,3})?)(?:\s*[A-Za-zА-Яа-яћ]{1,2}\d{1,2})?\Z')
+
+
+def section_dimension_chain(section, regions, candidates):
+    """Corroborate candidate readings on a longitudinal section by independent bars."""
+    x,y,width,height = section
+    horizontal,vertical = [_runs(regions,axis) for axis in (0,1)]
+    labels = []
+    for row in candidates:
+        raw,box = row.get('text'),row.get('box')
+        if (row.get('angle')!=0 or not isinstance(raw,str) or not isinstance(box,list) or len(box)!=4
+                or not all(type(n) in (int,float) and isfinite(n) for n in box)
+                or min(box[2:])<=0 or not isinstance(row.get('id'),str)):
+            continue
+        match = _SECTION_NOMINAL.fullmatch(raw.strip())
+        if match:
+            nominal = float(match[1].replace(',','.'))
+            if nominal>0:
+                labels.append((row,nominal,box[0]+box[2]/2,box[1]+box[3]/2))
+    bars = []
+    for left,level,right,_ in sorted(horizontal,key=lambda line:(line[1],line[0],line[2])):
+        span = right-left
+        if span<_LINE_MIN or not (x-4<=left<right<=x+width+4 and y-5<=level<=y+.30*height):
+            continue
+        if any(abs(level-bar[1])<=3 and abs(left-bar[0])<=4 and abs(right-bar[2])<=4 for bar,_ in bars):
+            continue
+        if not all(any(abs(line[0]-endpoint)<=4 and line[1]<=level+7 and line[3]>=level+40
+                       for line in vertical) for endpoint in (left,right)):
+            continue
+        choices = {}
+        for row,nominal,cx,cy in labels:
+            if 8<=level-cy<=32 and abs(cx-(left+right)/2)<=max(12,.22*span) and .15<=span/nominal<=18:
+                choices.setdefault(nominal,row)
+        if choices:
+            bars.append(([left,level,right],choices))
+    # Do not let annotations with similar-looking OCR choose one of two plausible scales.
+    # A scale needs three distinct spans and three different printed lengths.
+    hypotheses = sorted({(bar[2]-bar[0])/nominal for bar,choices in bars for nominal in choices})
+    compatible = []
+    for scale in hypotheses:
+        readings = []
+        for bar,choices in bars:
+            options = [nominal for nominal in choices
+                       if abs((bar[2]-bar[0])/nominal-scale)<=scale*_SCALE_TOLERANCE]
+            if len(options)==1:
+                readings.append((bar,options[0],choices[options[0]]))
+        if len({nominal for _,nominal,_ in readings})>=3:
+            compatible.append((scale,readings))
+    if not compatible or compatible[-1][0]-compatible[0][0]>compatible[0][0]*_SCALE_TOLERANCE:
+        return None
+    scale, readings = max(compatible,key=lambda item:len(item[1]))
+    supported = []
+    for bar,nominal,row in readings:
+        if len({other for bar2,other,_ in readings if bar2!=bar and other!=nominal})<2:
+            continue
+        if any(any(other_bar==bar and other!=nominal for other_bar,other,_ in alternative)
+               for _,alternative in compatible):
+            continue
+        supported.append({'bar_px':bar,'nominal_mm_candidate':nominal,'candidate_id':row['id'],
+                          'literal':row['text'],'source_box':row['box']})
+    if len({row['nominal_mm_candidate'] for row in supported})<3:
+        return None
+    scale = median((bar[2]-bar[0])/nominal for bar,nominal,_ in readings)
+    return {'section_box':section,'px_per_mm_estimated':round(scale,4),'reviewed':False,'dimensions':supported[:8]}
+
+
+def section_diameter_labels(candidates):
+    labels = []
+    for row in candidates:
+        raw,box = row.get('text'),row.get('box')
+        if (row.get('angle') not in (90,270) or not isinstance(raw,str) or not isinstance(box,list)
+                or len(box)!=4 or not all(type(n) in (int,float) and isfinite(n) for n in box)
+                or min(box[2:])<=0 or not isinstance(row.get('id'),str)):
+            continue
+        text = raw.strip()
+        explicit = text.startswith(('Ø','ø','⌀','Ф','Φ','ф'))
+        match = _SECTION_NOMINAL.fullmatch(text[1:].strip() if explicit else text)
+        if match:
+            nominal = float(match[1].replace(',','.'))
+            if nominal>0:
+                labels.append((row,nominal,explicit,box[0]+box[2]/2,box[1]+box[3]/2))
+    return labels
+
+
+def paired_section_diameters(chain, regions, candidates):
+    """Find matching vertical diameters whose bars and endpoints agree with the section scale."""
+    x,_,width,_ = chain['section_box']
+    scale = chain['px_per_mm_estimated']
+    horizontal,vertical = [_runs(regions,axis) for axis in (0,1)]
+    labels = section_diameter_labels(candidates)
+    bars = []
+    for column,low,_,high in vertical:
+        span = high-low
+        if span<_LINE_MIN or not x<=column<=x+width:
+            continue
+        if not all(any(abs(line[1]-end)<=4 and line[0]-6<=column<=line[2]+6 for line in horizontal)
+                   for end in (low,high)):
+            continue
+        found = {}
+        for row,nominal,explicit,cx,cy in labels:
+            if (8<=column-cx<=35 and abs(cy-(low+high)/2)<=max(13,.16*span)
+                    and abs(span/nominal-scale)<=scale*_SCALE_TOLERANCE):
+                old = found.get(nominal)
+                if not old or explicit and not old[1]:
+                    found[nominal] = (row,explicit)
+        if len(found)==1:
+            nominal,(row,explicit) = next(iter(found.items()))
+            bars.append((column,low,high,nominal,row,explicit))
+    pairs = []
+    for left,right in product(bars,bars):
+        a,lo,hi,nominal,row,explicit = left
+        b,lo2,hi2,other,row2,explicit2 = right
+        if b-a<width*.25 or other!=nominal or abs(lo-lo2)>4 or abs(hi-hi2)>4 or not (explicit or explicit2):
+            continue
+        pair = {'nominal_mm_candidate':nominal,'bars_px':[[a,lo,hi],[b,lo2,hi2]],
+                'readings':[{'candidate_id':r['id'],'literal':r['text'],'source_box':r['box']} for r in (row,row2)]}
+        if pair not in pairs:
+            pairs.append(pair)
+    return pairs[:4]

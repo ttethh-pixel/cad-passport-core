@@ -545,3 +545,34 @@ test('anchors coaxial quantity callouts at distinct measured holes',()=>{
   assert.deepEqual(leaders.map(({text,center_x_mm,center_y_mm})=>[text,center_x_mm,center_y_mm]),
     [['2 × Ø8',-12,9],['2 × Ø5',12,8]]);
 });
+
+test('uses matched cylinder, slot and cap geometry to classify two shoulder traces',()=>{
+  const model={...measure,size_mm:[40,30,30],min_mm:[-20,-15,0],max_mm:[20,15,30]};
+  let ordinal=0;
+  const line=(start,end)=>({...edge(start,end),outline_id:'line-'+(++ordinal)});
+  const boundary=[line([-20,-15],[20,-15]),line([20,-15],[20,15]),line([20,15],[-20,15]),line([-20,15],[-20,-15])];
+  const caps=[-1,1].map(side=>({from_model_operation:true,arc_in_projection_page_mm:{
+    center:[0,0],radius:10,start:[-6,side*8],middle:[0,side*10],end:[6,side*8],
+  }}));
+  const drawing={views:[
+    {name:'base-view',contours:[...boundary,...caps]},
+    {name:'section-primary',contours:[...boundary,...[-1,1].flatMap(side=>[
+      line([-12,side*10],[5,side*10]),line([-12,side*10],[-12,side*8]),line([-15,side*8],[-12,side*8]),
+    ])]},
+    {name:'second-cut',contours:[boundary[0],boundary[1],boundary[3],
+      line([-20,15],[-6,15]),line([6,15],[20,15]),line([-6,15],[-6,12]),line([6,12],[6,15]),line([-6,12],[6,12])]},
+  ]};
+  const cylinder={bounds_valid:true,cylinder_diameter_mm:20,cylinder_axis:[0,0,1],
+    cylinder_axis_origin_mm:[0,0,20],min_mm:[-10,-10,10],max_mm:[10,10,30]};
+  const walls=[-1,1].flatMap(side=>[-1,1].map(x=>({bounds_valid:true,surface_type:'PlaneSurface',
+    planar_void_axis:0,planar_void_side:-x,min_mm:[x*6,side===1?4:-8,27],max_mm:[x*6,side===1?8:-4,30]})));
+  const plan={...prepareDrawingBatch(model),faces:[cylinder,...walls]};
+  const classify=(layout,source)=>compileDrawingAnnotations(layout,source);
+  const result=classify(drawing,plan);
+  const shoulders=result.contourFeatures.filter(row=>row.kind==='cylindrical_slot_shoulder_trace');
+  assert.deepEqual(shoulders.map(row=>[row.slot_width_mm,row.slot_depth_mm]),[[12,3],[12,3]]);
+  assert.ok(shoulders.every(row=>row.outline_ids.length===2));
+  const withoutWall=classify(drawing,{...plan,faces:plan.faces.slice(0,-1)});
+  assert.equal(withoutWall.contourFeatures.filter(row=>row.kind==='cylindrical_slot_shoulder_trace').length,1);
+  assert.ok(withoutWall.unresolvedContours.some(row=>row.missing==='opposite_wall'));
+});

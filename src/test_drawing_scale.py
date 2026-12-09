@@ -1,6 +1,7 @@
 import unittest
 
-from drawing_scale import circular_scale_evidence, dimension_observations
+from drawing_scale import (circular_scale_evidence, dimension_observations, paired_section_diameters,
+                           section_dimension_chain)
 
 
 def label(identifier,value,angle,box,**fields):
@@ -50,3 +51,41 @@ class RasterScaleTest(unittest.TestCase):
         self.assertEqual(result['px_per_mm'],2.4137)
         self.assertEqual([row['nominal_mm'] for row in result['source_spans']],[100.,90.])
         self.assertEqual([row['conflicting_nominals_mm'] for row in result['source_spans']],[[108.],[99.]])
+
+    def test_section_lengths_require_two_other_supported_spans(self):
+        section=[100,100,620,530]
+        bars=[[150,110,650,110],[250,150,650,150],[350,190,650,190]]
+        extensions=[[x,104,x,300] for x in (150,250,350,650)]
+        regions=[{'horizontal':bars,'vertical':extensions}]
+        candidates=[
+            label('length','100ћ12',0,[388,84,24,12]),label('misread',1001.2,0,[390,84,28,12]),
+            label('next',80,0,[438,124,24,12]), label('last',60,0,[488,164,24,12]),
+        ]
+        observed=section_dimension_chain(section,regions,candidates)
+        self.assertIsNotNone(observed)
+        self.assertAlmostEqual(5.,observed['px_per_mm_estimated'])
+        self.assertFalse(observed['reviewed'])
+        self.assertEqual(['length','next','last'],[item['candidate_id'] for item in observed['dimensions']])
+        self.assertEqual('100ћ12',observed['dimensions'][0]['literal'])
+        self.assertIsNone(section_dimension_chain(section,[{**regions[0],'vertical':extensions[:-1]}],candidates))
+        self.assertIsNone(section_dimension_chain(section,regions,candidates[:-1]))
+        # A second consistent interpretation of the same labels must remain unresolved.
+        rivals=[label('alt'+str(i),value,0,candidates[i]['box']) for i,value in ((0,50),(2,40),(3,30))]
+        self.assertIsNone(section_dimension_chain(section,regions,candidates+rivals))
+
+    def test_paired_diameter_requires_explicit_label_and_same_endpoints(self):
+        chain={'section_box':[100,100,650,600],'px_per_mm_estimated':5.0}
+        vertical=[[150,250,150,460],[650,250,650,460]]
+        horizontal=[[100,250,700,250],[100,460,700,460]]
+        labels=[label('explicit','Ø42H7',90,[117,345,19,20]),
+                label('without_symbol','42',90,[619,345,18,20]),
+                label('wrong','65',90,[619,345,18,20])]
+        regions=[{'horizontal':horizontal,'vertical':vertical}]
+        result, = paired_section_diameters(chain,regions,labels)
+        self.assertEqual(42.,result['nominal_mm_candidate'])
+        self.assertEqual(['explicit','without_symbol'],[r['candidate_id'] for r in result['readings']])
+        self.assertEqual([],paired_section_diameters(chain,regions,labels[1:]))
+        self.assertEqual([],paired_section_diameters(chain,[{**regions[0],'horizontal':horizontal[:-1]}],labels))
+        shifted=[vertical[0],[650,261,650,471]]
+        outlines=[*horizontal,[620,261,700,261],[620,471,700,471]]
+        self.assertEqual([],paired_section_diameters(chain,[{'horizontal':outlines,'vertical':shifted}],labels))

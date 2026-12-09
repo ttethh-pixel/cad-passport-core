@@ -93,12 +93,16 @@ def _stroke_evidence(strokes, page):
             continue
         lines = {'horizontal': _stroke_lines(row.get('horizontal'), box, 1),
                  'vertical': _stroke_lines(row.get('vertical'), box, 0)}
+        diagonals = row.get('parallel_diagonal_runs')
+        if (isinstance(diagonals,list) and len(diagonals)==2
+                and all(type(value) is int and 0<=value<=200 for value in diagonals)):
+            lines['parallel_diagonal_runs'] = diagonals.copy()
         if any(lines.values()):
             result[box] = lines
     return result
 
 
-def drawing_region_candidates(record, strokes=None):
+def drawing_region_candidates(record, strokes=None, *, circles=()):
     """Return up to six stable source boxes with nearby OCR and optional local strokes."""
     source = record.get('source') if isinstance(record, dict) else None
     if not isinstance(source, dict):
@@ -121,8 +125,51 @@ def drawing_region_candidates(record, strokes=None):
         region = {'id': identifier, 'box': list(box), 'ocr': _nearby_ocr(box, candidates)}
         if box in strokes_by_box:
             region['strokes'] = strokes_by_box[box]
+        x,y,width,height = box
+        local_circles = []
+        for circle in circles:
+            cx,cy = circle['center_px']
+            radii = circle['radii_px']
+            radius = max(radii)
+            if x <= cx-radius and cx+radius <= x+width and y <= cy-radius and cy+radius <= y+height:
+                local_circles.append({'center_px':[cx,cy], 'radii_px':list(radii)})
+                if len(local_circles)==5:
+                    break
+        if local_circles:
+            region['circle_groups_px'] = local_circles
         regions.append(region)
     return regions
+
+
+def prefer_section_with_raster_support(views, regions):
+    # Reorder conflicting hypotheses only when one entire orthogonal region has
+    # strong hatch evidence and the competing section has a dominant end-view ring.
+    if not views:
+        return views
+    evidence = {tuple(region['box']):region for region in regions}
+
+    def rings(region):
+        return any(len(group['radii_px'])>1 and max(group['radii_px'])>.20*min(region['box'][2:])
+                   for group in region.get('circle_groups_px',()))
+
+    def supported(region):
+        x,y,width,height = region['box']
+        strokes = region.get('strokes',{})
+        a,b = sorted(strokes.get('parallel_diagonal_runs',[0,0]))
+        return (b>=32 and a<=.45*b and not rings(region)
+                and any(abs(line[2]-line[0])>=.35*width for line in strokes.get('horizontal',()))
+                and any(abs(line[3]-line[1])>=.28*height for line in strokes.get('vertical',())))
+
+    candidates = [(view,evidence.get(tuple(view['box']))) for view in views]
+    strong = [view for view,region in candidates if region and supported(region)]
+    if len(strong)!=1 or strong[0]['role'] not in ('front','side','top','unknown'):
+        return views
+    alternate = [view for view,region in candidates if view['role']=='section' and region and rings(region)
+                 and max(region.get('strokes',{}).get('parallel_diagonal_runs',[0]))<12]
+    if len(alternate)!=1 or sum(view['role']=='section' for view in views)!=1:
+        return views
+    return [{**view,'role':'section'} if view is strong[0] else
+            {**view,'role':'unknown'} if view is alternate[0] else view for view in views]
 
 
 def parse_drawing_region_roles(proposal, regions):

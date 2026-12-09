@@ -81,6 +81,7 @@ export function planAxialSection(stations,{primitives=false}={}){
 
   let volume=0;
   const cones=[];
+  const axialIntervals=[];
   const walls=Object.fromEntries(parts.map(part=>[part,[]]));
   for(let i=1;i<stations.length;i++){
     const [start,outer1,inner1]=stations[i-1], [end,outer2,inner2]=stations[i];
@@ -91,6 +92,10 @@ export function planAxialSection(stations,{primitives=false}={}){
         throw Error('AXIAL_SECTION_INVALID_OR_DISCONNECTED_SHOULDER');
       continue;
     }
+    const enclosure=inner1===0&&inner2===0?'inside':'outside';
+    const prior=axialIntervals.at(-1);
+    if(prior?.enclosure===enclosure)prior.end=end;
+    else axialIntervals.push({start,end,enclosure});
     const frustumSum=(a,b)=>a*a+a*b+b*b;
     volume+=Math.PI*(end-start)*(frustumSum(outer1,outer2)-frustumSum(inner1,inner2))/12;
     for(const [part,diameter,next] of [['outer',outer1,outer2],['inner',inner1,inner2]]){
@@ -123,5 +128,9 @@ export function planAxialSection(stations,{primitives=false}={}){
     checks.push({kind:'face',expected:{surface_type:'CylinderSurface',cylinder_axis:'Z',
       cylinder_diameter_mm:diameter,cylinder_center_uv_mm:[0,0],min_mm:[-r,-r,start],max_mm:[r,r,end]}});
   }
-  return {suggested_steps:steps,expected_feature_checks:[...checks,...cones],expected_volume_mm3:volume};
+  const axialSamples=axialIntervals.length>1?axialIntervals.map(({start,end,enclosure})=>({
+    point_mm:[0,0,start+(end-start)/2],enclosure,
+  })):[];
+  return {suggested_steps:steps,expected_feature_checks:[...checks,...cones],expected_volume_mm3:volume,
+    axial_material_samples:axialSamples};
 }

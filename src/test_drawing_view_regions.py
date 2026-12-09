@@ -1,7 +1,8 @@
 import copy
 import unittest
 
-from drawing_view_regions import DRAWING_VIEW_ROLES, drawing_region_candidates, parse_drawing_region_roles
+from drawing_view_regions import (DRAWING_VIEW_ROLES, drawing_region_candidates, parse_drawing_region_roles,
+                                  prefer_section_with_raster_support)
 
 
 class DrawingViewRegionsTests(unittest.TestCase):
@@ -52,6 +53,54 @@ class DrawingViewRegionsTests(unittest.TestCase):
         self.assertEqual(30.5, record['ocr']['candidates'][2]['box'][0])
         self.assertEqual(20, lines[0]['horizontal'][1][0])
         self.assertNotIn('strokes', drawing_region_candidates(record, [])[0])
+
+    def test_passes_parallel_diagonal_evidence_without_reviewing_the_region(self):
+        box = [15, 15, 100, 100]
+        record = {'source': {'width':150, 'height':150, 'layout_candidates':[box]}}
+        scores = [96, 11]
+        region, = drawing_region_candidates(record,[{'box':box,'parallel_diagonal_runs':scores}])
+        self.assertEqual(scores,region['strokes']['parallel_diagonal_runs'])
+        region['strokes']['parallel_diagonal_runs'][0]=0
+        self.assertEqual([96,11],scores)
+        proposal={'views':[{'role':'section','region_ids':[region['id']]}]}
+        self.assertFalse(parse_drawing_region_roles(proposal,[region])[0]['reviewed'])
+        for invalid in ([1], [True,1], [300, 10], [11, -1]):
+            rejected, = drawing_region_candidates(record,[{'box':box,'parallel_diagonal_runs':invalid}])
+            self.assertNotIn('strokes',rejected)
+
+    def test_reconciles_ring_and_hatch_evidence_without_approving_the_views(self):
+        cut = {'id':'cut','box':[10,15,200,120],'strokes':{
+            'parallel_diagonal_runs':[81,9],'horizontal':[[20,48,192,48]],'vertical':[[54,36,54,122]],
+        }}
+        end = {'id':'end','box':[250,20,100,110],'strokes':{'parallel_diagonal_runs':[0,0]},
+               'circle_groups_px':[{'center_px':[300,65],'radii_px':[25,33]}]}
+        regions = [cut,end]
+        proposed = parse_drawing_region_roles({'views':[
+            {'role':'front','region_ids':['cut']},{'role':'section','region_ids':['end']},
+        ]},regions)
+        result=prefer_section_with_raster_support(proposed,regions)
+        self.assertEqual(['section','unknown'],[view['role'] for view in result])
+        self.assertEqual([view['box'] for view in proposed],[view['box'] for view in result])
+        self.assertTrue(all(view['reviewed'] is False for view in result))
+        self.assertEqual(['front','section'],[view['role'] for view in proposed])
+        for counts in ([31,0],[50,40]):
+            balanced={**cut,'strokes':{**cut['strokes'],'parallel_diagonal_runs':counts}}
+            self.assertEqual(proposed,prefer_section_with_raster_support(proposed,[balanced,end]))
+        self.assertEqual(proposed,prefer_section_with_raster_support(proposed,[cut,{**end,'circle_groups_px':[]}]))
+
+    def test_includes_only_whole_circle_groups_inside_each_source_view(self):
+        record = {'source': {'width': 250, 'height': 200,
+                             'layout_candidates': [[10, 20, 100, 110], [130, 20, 102, 110]]}}
+        circles = [
+            {'center_px': [45, 70], 'radii_px': [12, 25]},
+            {'center_px': [104, 80], 'radii_px': [12]},
+            {'center_px': [162, 75], 'radii_px': [19]},
+        ]
+        regions = {row['box'][0]:row for row in drawing_region_candidates(record,circles=circles)}
+        self.assertEqual([circles[0]],regions[10]['circle_groups_px'])
+        self.assertEqual([circles[2]],regions[130]['circle_groups_px'])
+        regions[10]['circle_groups_px'][0]['radii_px'].append(99)
+        self.assertEqual([12,25],circles[0]['radii_px'])
 
     def test_keeps_nearby_label_when_region_has_space(self):
         record = {'source': {'width': 200, 'height': 200, 'layout_candidates': [[20, 20, 80, 80]]},

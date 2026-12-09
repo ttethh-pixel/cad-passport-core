@@ -94,6 +94,8 @@ export async function checkAxialBuildPlan({axial_stations_mm,document_id,expecte
     after:final.key,scope:'face',selector:{kind:'face',target:{$step:final.key},
       surface_type:wall.surface_type,bounds:{min_mm:wall.min_mm,max_mm:wall.max_mm}},
   }))];
+  if(axial.axial_material_samples.length)
+    checks.push({after:final.key,scope:'material',expected:{samples:axial.axial_material_samples}});
   return checkBuildPlan({document_id,expected_revision,steps,checks},{
     ...dependencies,extendedPlan:true,readContext:async()=>{
       const context=await dependencies.readContext();

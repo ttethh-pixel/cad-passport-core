@@ -2,6 +2,7 @@
 
 from copy import deepcopy
 from math import isfinite
+import re
 
 
 def numeric_source_slots(record):
@@ -48,4 +49,66 @@ def apply_source_number_selections(record, slots, selections, candidates):
         entry.update(status='derived', value=candidate['value'], unit='mm', source='user_instruction',
                      locator=f"{candidate['span'][0]}:{candidate['span'][1]}",
                      note=f"Уточнение пользователя: «{candidate['quote']}». Значение совпало с исходным требованием.")
+    return draft
+
+_LINEAR_FIELDS = {
+    'depth': re.compile(r'\bглубин\w*\b|\bdepth\b', re.I),
+    'diameter': re.compile(r'\bдиаметр\w*\b|\bdiameter\b', re.I),
+    'width': re.compile(r'\bширин\w*\b|\bwidth\b', re.I),
+    'height': re.compile(r'\bвысот\w*\b|\bheight\b', re.I),
+    'length': re.compile(r'\bдлин\w*\b|\blength\b', re.I),
+    'thickness': re.compile(r'\bтолщин\w*\b|\bthickness\b', re.I),
+    'radius': re.compile(r'\bрадиус\w*\b|\bradius\b', re.I),
+}
+
+
+def preliminary_dimension_slot(preliminary, clarification):
+    """Use the current question to constrain a single numeric clarification."""
+    from passport_source_numbers import source_number_candidates
+
+    draft = preliminary['draft']
+    if len(draft['features'])!=1 or len(draft['passport']['gaps'])!=1:
+        return None
+    feature, = draft['features']
+    gap, = draft['passport']['gaps']
+    fields = [key for key,pattern in _LINEAR_FIELDS.items() if pattern.search(gap['question'])]
+    if len(fields)!=1:
+        return None
+    field, = fields
+    if feature['parameters'].get(field,{}).get('status') not in (None,'estimated','ambiguous'):
+        return None
+    if any(pattern.search(clarification) for key,pattern in _LINEAR_FIELDS.items() if key!=field):
+        return None
+    try:
+        candidates = source_number_candidates(clarification,allow_global_mm=True)
+    except ValueError:
+        return None
+    if len(candidates)!=1 or candidates[0]['value']<=0:
+        return None
+    return feature['id'],field,candidates
+
+
+def apply_preliminary_dimension(preliminary, feature_id, field, reference):
+    """Keep the whole proposal and change only the independently quoted field."""
+    draft = deepcopy(preliminary['draft'])
+    feature, = draft['features']
+    if feature['id']!=feature_id:
+        return None
+    gap, = draft['passport']['gaps']
+    requirements = draft['passport'].setdefault('source_requirements',[])
+    identifier = feature_id+'.'+field+'.clarification'
+    if any(entry['id']==identifier for entry in requirements):
+        return None
+    requirements.append({'id':identifier,'feature_id':feature_id,
+                         'description':f"Уточнение пользователя: «{reference['quote']}»",
+                         'expected_value':reference['value']})
+    feature['parameters'][field] = {
+        'status':'derived','value':reference['value'],'unit':'mm','source':'user_instruction',
+        'locator':f"{reference['span'][0]}:{reference['span'][1]}",
+        'note':f"{gap['question']} Ответ пользователя: «{reference['quote']}».",
+        'requirement_ids':[identifier],
+    }
+    if field not in feature['required']:
+        feature['required'].append(field)
+    draft['passport']['gaps'].clear()
     return draft

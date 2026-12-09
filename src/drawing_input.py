@@ -191,6 +191,10 @@ def read_drawing_stroke_boxes(mcp, drawing_id, revision, boxes, *, include_circl
                 axes[axis].append(start+end)
         if include_circles and isinstance(region.get('circles'),list):
             axes['circles']=region['circles'][:24]
+        diagonals = region.get('parallel_diagonal_runs')
+        if (include_circles and isinstance(diagonals,list) and len(diagonals)==2
+                and all(type(value) is int and 0<=value<=200 for value in diagonals)):
+            axes['parallel_diagonal_runs'] = diagonals.copy()
         if any(axes.values()):
             compact.append({'box':region['box'],**axes})
     return compact
@@ -297,6 +301,153 @@ def drawing_section_bore_evidence(mcp, drawing_id, revision, source, scale):
             if other:
                 step['opposed_counterbore']=other
     return steps
+
+
+def drawing_section_dimension_evidence(mcp, drawing_id, revision, source, views, ocr):
+    from drawing_scale import paired_section_diameters, section_dimension_chain
+
+    sections = [view['box'] for view in views if view['role']=='section']
+    width,height = source.get('width'),source.get('height')
+    if len(sections)!=1 or any(type(n) is not int or n<=0 for n in (width,height)):
+        return None
+    section, = sections
+    x,y,w,h = section
+    # Re-read the dimension bars at higher line density, including their upper labels.
+    upper = max(0,y-65)
+    bottom = min(height,y+round(.40*h)+44)
+    left,right = max(0,x-6),min(width,x+w+6)
+    box = [left,upper,right-left,bottom-upper]
+    if box[2]*box[3]>4000000:
+        return None
+    lines = read_drawing_stroke_boxes(mcp,drawing_id,revision,[box],line_limit=32)
+    candidates = (ocr or {}).get('candidates',())
+    chain = section_dimension_chain(section,lines,candidates)
+    if chain:
+        full = read_drawing_stroke_boxes(mcp,drawing_id,revision,[section],line_limit=32)
+        diameter_pairs = paired_section_diameters(chain,full,candidates)
+        if diameter_pairs:
+            chain['paired_diameters'] = diameter_pairs
+    return chain
+
+
+def drawing_section_end_walls(mcp, drawing_id, revision, source, chain, ocr=None):
+    from drawing_section_bores import section_end_wall_crops, section_end_wall_evidence, section_neck_candidate
+
+    width, height = source.get('width'), source.get('height')
+    if any(type(n) is not int or n <= 0 for n in (width, height)):
+        return []
+    windows = section_end_wall_crops(chain, width, height)
+    if not windows or sum(box[2]*box[3] for box in windows) > 4000000:
+        return []
+    regions = read_drawing_stroke_boxes(mcp, drawing_id, revision, windows, line_limit=32)
+    walls = section_end_wall_evidence(chain, windows, regions)
+    if ocr:
+        by_box = {tuple(region['box']):region for region in regions}
+        for wall in walls:
+            neck = section_neck_candidate(wall,by_box[tuple(wall['box'])],chain,ocr.get('candidates',()))
+            if neck:
+                wall['adjacent_short_step'] = neck
+    return walls
+
+
+def drawing_section_wall_sides(mcp, drawing_id, revision, source, walls):
+    from drawing_section_bores import radial_hatch_kind
+
+    height = source['height']
+    for wall in walls:
+        upper,lower = wall['walls_px']
+        start,end = max(upper[0],lower[0])+2, min(upper[2],lower[2])-2
+        strip_height = 13
+        positions = (upper[1]-2-strip_height,upper[1]+2,lower[1]-2-strip_height,lower[1]+2)
+        if end-start < 24 or lower[1]-upper[1] <= 2*(strip_height+2):
+            continue
+        if positions[0] < 0 or positions[-1]+strip_height > height:
+            continue
+        boxes = [[start,y,end-start,strip_height] for y in positions]
+        regions = [
+            region for offset in (0,2)
+            for region in read_drawing_stroke_boxes(mcp,drawing_id,revision,boxes[offset:offset+2],include_circles=True)
+        ]
+        measured = {tuple(region['box']):region.get('parallel_diagonal_runs') for region in regions}
+        counts = [measured.get(tuple(box)) for box in boxes]
+        kind = radial_hatch_kind(counts)
+        if kind:
+            wall['radial_hatch'] = {'kind':kind,'boxes':boxes,'counts':counts}
+
+
+def drawing_section_inner_intervals(mcp, drawing_id, revision, source, chain, ends, web):
+    from drawing_section_bores import axial_inner_intervals, section_gap_wall_candidates
+
+    inner = axial_inner_intervals(chain, ends, web)
+    if not inner or len(ends)!=2 or not web:
+        return inner
+    top,bottom = ends[0]['walls_px'][0][1],ends[0]['walls_px'][1][1]
+    axis = (top+bottom)/2
+    margin = round((bottom-top)*.11)
+    ymin,ymax = max(0,top-margin),min(source['height'],bottom+margin)
+    gaps = sorted(inner['unsampled_axial_intervals_px'],key=lambda pair:pair[0]-pair[1])
+    measured = []
+    for start,end in gaps[:2]:
+        if end-start < 60 or (end-start)*(ymax-ymin) > 1000000:
+            continue
+        boxes = [[start,ymin,end-start,ymax-ymin]]
+        regions = read_drawing_stroke_boxes(mcp,drawing_id,revision,boxes,line_limit=32)
+        if not regions:
+            continue
+        walls = section_gap_wall_candidates(regions[0],axis)
+        drawing_section_wall_sides(mcp,drawing_id,revision,source,walls)
+        bores = [wall for wall in walls if wall.get('radial_hatch',{}).get('kind')=='bore_wall']
+        if len(bores)==1:
+            measured.extend(bores)
+    return (axial_inner_intervals(chain,ends,web,measured) or inner) if measured else inner
+
+
+def drawing_section_web(mcp, drawing_id, revision, chain, ends):
+    from drawing_section_bores import (section_web_boundaries, section_web_boundary_windows,
+                                       section_web_comparison_windows, section_web_evidence)
+
+    windows = section_web_boundary_windows(chain, ends)
+    if not windows:
+        return None
+    regions = read_drawing_stroke_boxes(mcp, drawing_id, revision, windows, line_limit=32)
+    boundaries = section_web_boundaries(windows, regions)
+    comparisons = section_web_comparison_windows(boundaries)
+    if not comparisons:
+        return None
+    hatch = read_drawing_stroke_boxes(mcp, drawing_id, revision, comparisons, include_circles=True)
+    return section_web_evidence(chain, boundaries, comparisons, hatch)
+
+
+def compact_passport_ocr(ocr):
+    """Shorten the model input while the original passport retains exact OCR records."""
+    from math import floor, isfinite
+
+    if not isinstance(ocr, dict) or not isinstance(ocr.get('candidates'), list) or len(ocr['candidates']) < 48:
+        return None
+
+    def outer_pixels(box):
+        if (not isinstance(box,list) or len(box)!=4
+                or not all(type(n) in (int,float) and isfinite(n) for n in box)
+                or min(box[:2])<0 or min(box[2:])<=0):
+            raise ValueError('Invalid OCR rectangle')
+        x,y,w,h = box
+        left,top = floor(x),floor(y)
+        return [left,top,ceil(x+w)-left,ceil(y+h)-top]
+
+    try:
+        candidates = [
+            [row['id'],row['text'],row['angle'],*outer_pixels(row['box'])]
+            for row in ocr['candidates']
+        ]
+        packed = {**ocr,'candidates':candidates}
+        if 'annotations' in ocr:
+            packed['annotations'] = [
+                [row['text'],row['candidate_ids'],*outer_pixels(row['box'])]
+                for row in ocr['annotations']
+            ]
+    except (KeyError,TypeError,ValueError):
+        return None
+    return packed
 
 
 def drawing_numeric_candidates(mcp, drawing_id, revision, source):

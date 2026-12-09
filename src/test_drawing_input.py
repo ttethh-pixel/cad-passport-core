@@ -151,3 +151,22 @@ class DrawingInputTest(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, 'остановлена'):
             prepare_drawing_input(mcp, '', [Path('sheet.png')], Path('.'), cancelled)
         self.assertEqual(mcp.arguments, [])
+
+class CompactPassportOcrTest(unittest.TestCase):
+    def test_retains_every_reading_and_original_annotations(self):
+        from drawing_input import compact_passport_ocr
+
+        box = [10.8,20.1,3.8,9.2]
+        source = {'engine':'windows','scoped_to_traces':True,
+                  'candidates':[{'id':f'd{i}','angle':90,'text':f'Ø{10+i} H7','box':box}
+                                for i in range(48)],
+                  'annotations':[{'text':'4 отв.','candidate_ids':['d47'],'box':box}]}
+        packed = compact_passport_ocr(source)
+        self.assertEqual([row[:3] for row in packed['candidates']],
+                         [[row['id'],row['text'],row['angle']] for row in source['candidates']])
+        self.assertEqual(packed['candidates'][0][3:],[10,20,5,10])
+        self.assertEqual(packed['annotations'],[['4 отв.',['d47'],10,20,5,10]])
+        self.assertTrue(packed['scoped_to_traces'])
+        self.assertEqual(source['candidates'][0]['box'],box)
+        self.assertIsNone(compact_passport_ocr({**source,'candidates':source['candidates'][:47]}))
+        self.assertIsNone(compact_passport_ocr({**source,'annotations':[{'text':'4 отв.'}]}))

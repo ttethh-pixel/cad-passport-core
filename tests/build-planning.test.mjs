@@ -115,6 +115,21 @@ test('axial stations register an independently verified plan in an empty pinned 
   await assert.rejects(checkAxialBuildPlan({...input,steps:[blank]},deps),/explicit steps/);
 });
 
+test('axial plan verifies the axis in each cavity and in the material web between them',async()=>{
+  const empty={...context,operations:[],profiles:[],nodes:[],planes:[],paths:[],sketches:[],lcss:[]};
+  const input={document_id:'pinned',expected_revision:4,axial_stations_mm:[
+    [0,50,42],[18,50,42],[18,50,35],[23,50,35],[23,50,0],[27,50,0],[27,50,42],[40,50,42],
+  ]};
+  const result=await checkAxialBuildPlan(input,dependencies(empty));
+  const material=result.checks.find(check=>check.scope==='material');
+  assert.equal(material.after,result.steps.at(-1).key);
+  assert.deepEqual(material.expected.samples,[
+    {point_mm:[0,0,11.5],enclosure:'outside'},
+    {point_mm:[0,0,25],enclosure:'inside'},
+    {point_mm:[0,0,33.5],enclosure:'outside'},
+  ]);
+});
+
 test('flange preflight pins one body and checks the independently expected hole faces',async()=>{
   const req={document_id:'pinned',expected_revision:4,lobed_flange:{
     target_ref:target,outer_diameter_mm:66,axial_start_mm:64,axial_end_mm:67,pitch_diameter_mm:70,

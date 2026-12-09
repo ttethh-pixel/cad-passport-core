@@ -319,9 +319,165 @@ internal static class DrawingOcr
             truncated = horizontal.Count > perAxisLimit || vertical.Count > perAxisLimit
         };
         if (!includeCircles) return result;
-        return new { result.width, result.height, result.box, result.strokes, result.truncated, circles = CircularStrokes(image, box) };
+        return new { result.width, result.height, result.box, result.strokes, result.truncated,
+            circles = CircularStrokes(image, box), parallel_diagonal_runs = ParallelDiagonalRuns(image, box) };
     }
 
+
+    private sealed class DiagonalRun
+    {
+        internal int Start, End;
+    }
+
+    private static int[] ParallelDiagonalRuns(Bitmap image, Rectangle box)
+    {
+        const int maxSide = 870;
+        double scale = Math.Min(1, maxSide / (double)Math.Max(box.Width, box.Height));
+        int width = Math.Max(1, (int)Math.Round(box.Width * scale));
+        int height = Math.Max(1, (int)Math.Round(box.Height * scale));
+        var region = new Rectangle(0, 0, width, height);
+        bool[,] ink;
+        using (var preview = new Bitmap(width, height, PixelFormat.Format24bppRgb))
+        {
+            using (var graphics = Graphics.FromImage(preview))
+                graphics.DrawImage(image, region, box, GraphicsUnit.Pixel);
+            ink = StrokeMask(preview, region, 630, height <= 20 && width >= 24 ? 54 : 255);
+        }
+        var result = new int[2];
+        for (int side = 0; side < result.Length; side++)
+        {
+            int sign = side == 0 ? -1 : 1;
+            foreach (double slope in new[] { 0.83, 0.91, 1.0, 1.1, 1.2 })
+                result[side] = Math.Max(result[side], CountParallelDiagonalRuns(ink, width, height, sign, slope));
+            if (height >= 9 && height <= 20 && width >= 24)
+                result[side] = Math.Max(result[side], CountNarrowHatchTracks(ink, width, height, sign));
+        }
+        return result;
+    }
+
+    private static int CountNarrowHatchTracks(bool[,] ink, int width, int height, int sign)
+    {
+        // A thin radial strip can contain several hatch lines without a shared horizontal run.
+        var counts = new int[width + height - 1];
+        int offset = sign < 0 ? width - 1 : 0;
+        for (int y = 0; y < height; y++)
+            for (int x = 0; x < width; x++)
+                if (ink[y, x]) counts[offset + y + sign * x]++;
+
+        var peaks = new List<int>();
+        for (int i = 3; i < counts.Length - 3; i++)
+        {
+            if (counts[i] < 4 || counts[i] < 2 + Math.Max(counts[i - 3], counts[i + 3]))
+                continue;
+            if (counts[i] < counts[i - 1] || counts[i] <= counts[i + 1])
+                continue;
+            peaks.Add(i);
+        }
+        var peaksByOffset = new HashSet<int>(peaks);
+        int best = 0;
+        foreach (int start in peaks)
+            for (int pitch = 4; pitch <= 23; pitch++)
+            {
+                int tracks = 1;
+                for (int next = start + pitch; next < counts.Length; next += pitch)
+                {
+                    if (!peaksByOffset.Contains(next - 1) && !peaksByOffset.Contains(next) &&
+                        !peaksByOffset.Contains(next + 1)) break;
+                    tracks++;
+                }
+                best = Math.Max(best, tracks);
+            }
+        return best >= 4 ? Math.Min(200, best) : 0;
+    }
+
+    private static int CountParallelDiagonalRuns(bool[,] ink, int width, int height, int sign, double slope)
+    {
+        var shift = Enumerable.Range(0, width).Select(x => (int)Math.Round(x * slope)).ToArray();
+        int maxShift = shift[width - 1], zero = maxShift;
+        var tracks = new List<DiagonalRun>[height + 2 * maxShift];
+        for (int t = -maxShift; t < height + maxShift; t++)
+        {
+            int low = Math.Max(0, (int)Math.Floor((sign > 0 ? -t : t - height + 1) / slope) - 1);
+            int high = Math.Min(width - 1, (int)Math.Ceiling((sign > 0 ? height - 1 - t : t) / slope) + 1);
+            int start = -1, end = -1;
+            for (int x = low; x <= high; x++)
+            {
+                int y = t + sign * shift[x];
+                if (y < 0 || y >= height || !ink[y, x]) continue;
+                if (end >= 0 && x - end > 2)
+                {
+                    AddDiagonalRun(tracks, t + zero, start, end);
+                    start = -1;
+                }
+                if (start < 0) start = x;
+                end = x;
+            }
+            AddDiagonalRun(tracks, t + zero, start, end);
+        }
+
+        var locations = new HashSet<int>();
+        const int minSpan = 4;
+        for (int index = 0; index < tracks.Length; index++)
+        {
+            var list = tracks[index];
+            if (list == null) continue;
+            foreach (var run in list)
+            {
+                // Test four distinct stripes with one shared span and a common pitch.
+                // Counts are local raster evidence. Axonometric views can also be hatched.
+                for (int pitch = 3; pitch <= 16 && index + 3 * pitch < tracks.Length; pitch++)
+                {
+                    bool match = false;
+                    for (int x = run.Start; x <= run.End - minSpan && !match; x += 2)
+                        match = CoversDiagonalSpan(tracks, index + pitch, x, minSpan) &&
+                            CoversDiagonalSpan(tracks, index + 2 * pitch, x, minSpan) &&
+                            CoversDiagonalSpan(tracks, index + 3 * pitch, x, minSpan) &&
+                            HasDiagonalGaps(ink, shift, sign, index - zero, pitch, x, minSpan);
+                    if (!match) continue;
+                    locations.Add((index / 3) * width + run.Start / 10);
+                    if (locations.Count == 200) return locations.Count;
+                    break;
+                }
+            }
+        }
+        return locations.Count;
+    }
+
+    private static bool HasDiagonalGaps(bool[,] ink, int[] shift, int sign, int offset, int pitch, int x, int span)
+    {
+        for (int i = 0; i < 3; i++)
+        {
+            int between = offset + i * pitch + pitch / 2;
+            int blanks = 0;
+            for (int column = x; column <= x + span; column++)
+            {
+                int row = between + sign * shift[column];
+                if (row >= 0 && row < ink.GetLength(0) && !ink[row, column]) blanks++;
+            }
+            // A thick solid edge has no blank scan between its parallel pixel tracks.
+            if (blanks < (span + 1) / 2) return false;
+        }
+        return true;
+    }
+
+    private static void AddDiagonalRun(List<DiagonalRun>[] tracks, int index, int start, int end)
+    {
+        if (end - start < 5) return;
+        if (tracks[index] == null) tracks[index] = new List<DiagonalRun>();
+        tracks[index].Add(new DiagonalRun { Start = start, End = end });
+    }
+
+    private static bool CoversDiagonalSpan(List<DiagonalRun>[] tracks, int index, int x, int span)
+    {
+        for (int i = Math.Max(0, index - 1); i <= Math.Min(index + 1, tracks.Length - 1); i++)
+        {
+            var runs = tracks[i];
+            if (runs == null) continue;
+            foreach (var run in runs)
+                if (run.Start <= x && run.End >= x + span) return true;
+        }
+        return false;
+    }
 
     private sealed class CircularTrace
     {
@@ -447,7 +603,7 @@ internal static class DrawingOcr
         }).ToArray();
     }
 
-    private static bool[,] StrokeMask(Bitmap image, Rectangle box)
+    private static bool[,] StrokeMask(Bitmap image, Rectangle box, int threshold = 600, int maxChroma = 255)
     {
         var ink = new bool[box.Height, box.Width];
         var localBox = new Rectangle(0, 0, box.Width, box.Height);
@@ -468,7 +624,9 @@ internal static class DrawingOcr
                     for (int x = 0; x < box.Width; x++)
                     {
                         int i = 3 * x;
-                        ink[y, x] = row[i] + row[i + 1] + row[i + 2] < 600;
+                        int b = row[i], g = row[i + 1], r = row[i + 2];
+                        int chroma = Math.Max(r, Math.Max(g, b)) - Math.Min(r, Math.Min(g, b));
+                        ink[y, x] = r + g + b < threshold && chroma <= maxChroma;
                     }
                 }
             }

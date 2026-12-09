@@ -863,11 +863,12 @@ class ApiAgent:
             return None
         return next((tool for tool in self.mcp.tools if tool['name']=='tflex_check_drawing_passport_update'),None)
 
-    def drawing_view_hypotheses(self, record, strokes, cancelled):
-        from drawing_view_regions import DRAWING_VIEW_ROLES, drawing_region_candidates, parse_drawing_region_roles
+    def drawing_view_hypotheses(self, record, strokes, cancelled, *, circles=()):
+        from drawing_view_regions import (DRAWING_VIEW_ROLES, drawing_region_candidates, parse_drawing_region_roles,
+                                          prefer_section_with_raster_support)
         from progress import event
 
-        candidates = drawing_region_candidates(record, strokes)
+        candidates = drawing_region_candidates(record, strokes, circles=circles)
         if len(candidates) < 2:
             return []
         schema = {
@@ -886,6 +887,13 @@ class ApiAgent:
                 'Определи расположение основных видов и разрезов чертежа по штрихам и подписям. '
                 'Координаты заданы в исходных пикселях. Не выводи размеры или признаки детали. '
                 'Ссылайся только на выданные ID областей. Используй unknown при недостатке данных. '
+                'Крупные соосные окружности и группы круглых отверстий характерны для вида вдоль оси, '
+                'например сверху или с торца. В осевом разрезе стенки вдоль оси видны как парные линии. '
+                'parallel_diagonal_runs даёт число повторов параллельных штрихов двух направлений. '
+                'Выраженный перевес одного направления на ортогональном виде без крупных колец поддерживает гипотезу разреза. '
+                'Если численность обоих направлений близка, сигнал слабый. '
+                'Штриховка может быть и на аксонометрии, а малая область с диагоналями может быть местным видом. '
+                'Надпись А–А указывает на разрез, одиночная А может стоять на исходном виде. '
                 'Объединяй области только когда они принадлежат одному виду.'
             )},
             {'role':'user','content':json.dumps(candidates,ensure_ascii=False,separators=(',',':'))},
@@ -901,7 +909,11 @@ class ApiAgent:
             result = []
         else:
             self.emit(event('message_superseded',item_id=item_id))
-            result = parse_drawing_region_roles(schema_arguments(message,function_name),candidates) or []
+            proposed = parse_drawing_region_roles(schema_arguments(message,function_name),candidates) or []
+            result = prefer_section_with_raster_support(proposed,candidates)
+            if result!=proposed:
+                self.emit(event('passport_layout_proposals_reconciled',drawing_id=record['drawing_id'],
+                                before=proposed,after=result))
         self.emit(event('passport_layout_probe',drawing_id=record['drawing_id'],
                         status='proposed' if result else 'unavailable',views=len(result)))
         return result
@@ -1026,6 +1038,47 @@ class ApiAgent:
                         drawing_id=record['drawing_id'],revision=record['revision'],references=selections))
         return item_id,draft
 
+    def clarify_preliminary_draft(self, record, preliminary, clarification, cancelled):
+        from passport_source_numbers import parse_source_number_selection, source_number_selection_schema
+        from passport_source_update import apply_preliminary_dimension, preliminary_dimension_slot
+        from progress import event
+
+        slot = preliminary_dimension_slot(preliminary,clarification)
+        if not slot or cancelled.is_set():
+            return None
+        feature_id,field,candidates = slot
+        fields = {'target':preliminary['draft']['passport']['gaps'][0]['question']}
+        schema = {'name':'drawing_source_numbers','strict':True,
+                  'schema':source_number_selection_schema(fields,candidates)}
+        offered = [{key:row[key] for key in ('id','quote','literal')} for row in candidates]
+        try:
+            item_id,message = self.request_completion([
+                {'role':'system','content':'Выбери ID числа, которое прямо отвечает на вопрос. '
+                 'Если смысл не совпадает, верни unknown. Числа не вычисляй.'},
+                {'role':'user','content':json.dumps({'question':fields['target'],'literals':offered},
+                                                   ensure_ascii=False,separators=(',',':'))},
+            ],[],cancelled,response_schema=schema)
+            self.emit(event('message_superseded',item_id=item_id))
+            selected = parse_source_number_selection(schema_arguments(message),fields,candidates)['target']
+        except (ValueError,urllib.error.HTTPError) as error:
+            if isinstance(error,urllib.error.HTTPError):
+                error.close()
+            return None
+        if selected is None or cancelled.is_set():
+            return None
+        draft = apply_preliminary_dimension(preliminary,feature_id,field,candidates[0])
+        if not draft:
+            return None
+        checkpoint = self.save_preliminary_draft(record,draft,cancelled)
+        if checkpoint:
+            self.emit(event('passport_preliminary_clarification',drawing_id=record['drawing_id'],
+                            revision=checkpoint['revision'],feature_id=feature_id,field=field))
+            raise PassportDraftBlocked(
+                f"Уточнение записано в черновик паспорта, редакция {checkpoint['revision']}.",
+                question=checkpoint['question'],
+            )
+        return None
+
     def recover_passport_draft(self, drawing_id, prompt, cancelled, *, user_clarified=False, clarification=''):
         from progress import event
         check = self.passport_draft_tool()
@@ -1065,9 +1118,21 @@ class ApiAgent:
         provider_schema = ({'name':'drawing_passport_compact_draft','schema':COMPACT_PASSPORT_DRAFT_SCHEMA}
                            if compact else {'name':'drawing_passport_draft','schema':schema})
         context = {key:record[key] for key in ('source','body','ocr') if key in record}
+        preliminary = record.get('preliminary_draft')
+        if local_raster and preliminary and preliminary.get('source_sha256')==source['sha256']:
+            context['preliminary_draft'] = preliminary['draft']
+            self.emit(event('passport_preliminary_resumed',drawing_id=drawing_id,revision=revision))
+            if clarification:
+                self.clarify_preliminary_draft(record,preliminary,clarification,cancelled)
+                if cancelled.is_set():
+                    return None
+        persisted_section = record.get('section_evidence')
+        if local_raster and persisted_section and persisted_section.get('source_sha256')==source.get('sha256'):
+            context['section_dimension_candidates'] = persisted_section
+            self.emit(event('passport_section_evidence_resumed',drawing_id=drawing_id,revision=revision))
         if self.settings.get('drawing_text_only') is True:
             from drawing_input import (drawing_circular_scale, drawing_numeric_candidates, drawing_section_bore_evidence,
-                                       drawing_stroke_evidence)
+                                       drawing_section_dimension_evidence, drawing_stroke_evidence)
             strokes = drawing_stroke_evidence(self.mcp,drawing_id,revision,source,include_circles=local_raster)
             if cancelled.is_set():
                 return None
@@ -1093,7 +1158,7 @@ class ApiAgent:
                     {key:value for key,value in region.items() if key!='circles'} for region in strokes
                 ]
                 if not record.get('body',{}).get('passport',{}).get('views') and is_flash_next(self.settings['model']):
-                    hypotheses = self.drawing_view_hypotheses(record, strokes, cancelled)
+                    hypotheses = self.drawing_view_hypotheses(record, strokes, cancelled, circles=circles)
                     if hypotheses:
                         context['view_layout_hypotheses'] = hypotheses
                         from drawing_feature_evidence import drawing_draft_evidence
@@ -1110,6 +1175,37 @@ class ApiAgent:
                             numbers = drawing_numeric_candidates(self.mcp,drawing_id,revision,source)
                             if numbers:
                                 context['numeric_review_candidates'] = numbers
+                        if local_raster and not persisted_section and not cancelled.is_set():
+                            chain = drawing_section_dimension_evidence(
+                                self.mcp,drawing_id,revision,source,hypotheses,record.get('ocr'))
+                            if chain:
+                                context['section_dimension_candidates'] = chain
+                                self.emit(event('passport_section_dimension_chain',drawing_id=drawing_id,
+                                                revision=revision,**chain))
+                                persisted = self.save_section_evidence(record,chain,cancelled)
+                                if persisted:
+                                    record = persisted
+                                    revision = persisted['revision']
+        chain = context.get('section_dimension_candidates')
+        if local_raster and chain and not cancelled.is_set():
+            from drawing_input import (drawing_section_end_walls, drawing_section_inner_intervals, drawing_section_wall_sides,
+                                       drawing_section_web)
+
+            walls = drawing_section_end_walls(self.mcp,drawing_id,revision,source,chain,record.get('ocr'))
+            if walls and not cancelled.is_set():
+                drawing_section_wall_sides(self.mcp,drawing_id,revision,source,walls)
+                context['section_end_wall_candidates'] = walls
+                self.emit(event('passport_section_end_walls',drawing_id=drawing_id,revision=revision,walls=walls))
+                if not cancelled.is_set():
+                    web = drawing_section_web(self.mcp,drawing_id,revision,chain,walls)
+                    if web:
+                        context['section_web_candidate'] = web
+                        self.emit(event('passport_section_web',drawing_id=drawing_id,revision=revision,web=web))
+                    inner = drawing_section_inner_intervals(self.mcp,drawing_id,revision,source,chain,walls,web)
+                    if inner:
+                        context['section_inner_intervals'] = inner
+                        self.emit(event('passport_section_inner_intervals',drawing_id=drawing_id,
+                                        revision=revision,intervals=inner))
         family=None
         if compact:
             if all(re.search(pattern,prompt,re.I) for pattern in (r'шестигран',r'р[её]бр',r'(нижн|подошв)',r'сто[йе]к|бобыш')):
@@ -1146,6 +1242,33 @@ class ApiAgent:
         if 'raster_circle_scale' in context:
             format_guidance += ('raster_circle_scale даёт приближённые диаметры по двум размерным линиям одного вида. '
                                 'Сверь с явными номиналами и разрезом. Не записывай оценку как подтверждённый размер. ')
+        if 'section_dimension_candidates' in context:
+            format_guidance += ('section_dimension_candidates сопоставляет несколько надписей с выносными линиями '
+                                'разреза при одном масштабе. paired_diameters связывает равные диаметры '
+                                'с одинаковой высотой и разными выносными линиями. '
+                                'Учитывай значения надписей, сохраняй их ID и отмечай необходимость сверки. ')
+        if 'section_end_wall_candidates' in context:
+            format_guidance += ('section_end_wall_candidates даёт раздельные пиксельные опоры у торцов. '
+                                'В каждой записи используй только её reading. '
+                                'radial_hatch.kind=bore_wall подтверждает штриховку по внешнюю '
+                                'сторону обеих стенок, а outer_wall указывает на наружную стенку. '
+                                'adjacent_short_step — отдельный диаметр на коротком интервале. '
+                                'Не продолжай эту ступень до перемычки. '
+                                'Одинаковые расточки в разных окнах не подтверждают сквозной проход. '
+                                'Длина наблюдаемого штриха не задаёт глубину расточки. ')
+        if 'section_web_candidate' in context:
+            format_guidance += ('section_web_candidate: diagonal_counts идут слева, между границами и справа. '
+                                'Мост передаёт запись, когда частые однонаправленные штрихи видны '
+                                'между границами, а по сторонам подтверждено их отсутствие или редкость. '
+                                'Такой контраст поддерживает наличие материала на участке перемычки. '
+                                'Не объединяй полости в сквозное отверстие. '
+                                'Расстояние в пикселях даёт оценку, не номинал перемычки. '
+                                'Признак не подтверждает отсутствие поперечных каналов. ')
+        if 'section_inner_intervals' in context:
+            format_guidance += ('section_inner_intervals сводит только наблюдаемые участки к одной осевой базе. '
+                                'unsampled_axial_intervals — места, требующие обмера или отдельного допущения. '
+                                'Координаты интервалов в мм являются оценкой. '
+                                'Номиналы относятся только к участкам с соответствующим candidate_id. ')
         if 'raster_bore_steps' in context:
             format_guidance += ('raster_bore_steps различает проход и расточку по стенкам разреза. Используй отдельные '
                                 'ключи diameter, counterbore_diameter и counterbore_depth. Указанная сторона относится '
@@ -1155,6 +1278,23 @@ class ApiAgent:
         if 'circular_strokes_px' in context:
             format_guidance += ('circular_strokes_px содержит кандидаты окружностей. Общий центр помогает найти '
                                 'соосные контуры. Это пиксели, а nearby_ocr_ids означает только близость подписи. ')
+        if 'preliminary_draft' in context:
+            format_guidance += ('preliminary_draft — прежние непроверенные предложения. '
+                                'Используй уточнение пользователя, проверь предложенные размеры и вид по исходнику. '
+                                'Не повышай статус других размеров или видов только по наличию уточнения. ')
+        prompt_context = context
+        separators = None
+        ocr_guidance = ''
+        if local_raster and ('candidate_structure' not in context or record['body'].get('features')):
+            from drawing_input import compact_passport_ocr
+
+            compact_ocr = compact_passport_ocr(context.get('ocr'))
+            if compact_ocr:
+                prompt_context = {**context,'ocr':compact_ocr}
+                separators = (',',':')
+                ocr_guidance = (' OCR сжат. Строка candidates: [ID, исходный текст, угол в градусах, x, y, w, h]. '
+                                'Строка annotations: [текст, ID исходных кандидатов, x, y, w, h]. '
+                                'Рамки округлены наружу до целых пикселей. Привязку делай по ID.')
         messages = [
             {'role':'system','content':(format_guidance+
                 'Используй факты из запроса '
@@ -1180,8 +1320,8 @@ class ApiAgent:
                 'Для числового вывода покажи область или OCR-метки, из которых он получен. '
                 'Отмечай существенные пробелы в gaps. Сами кандидаты остаются в OCR текущего паспорта. '
                 'В steps перечисли построения и проверки для всех заявленных элементов. '
-                'Если вид или размер не подтверждён, укажи неопределённость.')},
-            {'role':'user','content':prompt+'\nСохранённый паспорт: '+json.dumps(context,ensure_ascii=False)},
+                'Если вид или размер не подтверждён, укажи неопределённость.'+ocr_guidance)},
+            {'role':'user','content':prompt+'\nСохранённый паспорт: '+json.dumps(prompt_context,ensure_ascii=False,separators=separators)},
         ]
         repairable={'FEATURE_VIEW_MISSING','FEATURE_UNPLANNED','STEP_FEATURE_UNKNOWN','STEP_INCOMPLETE',
                     'REQUIREMENT_LINK_MISMATCH','SOURCE_REQUIREMENT_UNACCOUNTED'}
@@ -1260,7 +1400,7 @@ class ApiAgent:
             if issue or cancelled.is_set():
                 self.emit(event('passport_draft_recovery',drawing_id=drawing_id,status='invalid_draft',error=issue))
                 return None
-            if local_raster and not user_clarified:
+            if local_raster and (not user_clarified or 'preliminary_draft' in context):
                 proposed=self.keep_only_reviewed_raster_views(record,draft)
                 if proposed:
                     self.emit(event('passport_draft_recovery',drawing_id=drawing_id,
@@ -1335,6 +1475,13 @@ class ApiAgent:
                         f"{features.get(item['feature_id'],item['feature_id'])} / {item['parameter']}"
                         for item in uncertain[:3]
                     ))
+                if local_raster and not record['body'].get('features') and not cancelled.is_set():
+                    checkpoint = self.save_preliminary_draft(record,update,cancelled)
+                    if checkpoint:
+                        reason = f"Черновик сохранён в редакции {checkpoint['revision']} и ждёт сверки."
+                        if details:
+                            reason += ' '+', '.join(details)+'.'
+                        raise PassportDraftBlocked(reason,question=checkpoint['question'])
                 if details:
                     raise PassportDraftBlocked('Черновик не прошёл проверку. '+', '.join(details)+'.')
                 return None
@@ -1354,6 +1501,55 @@ class ApiAgent:
         if cancelled.is_set():
             return None
         return self.write_recovered_passport(update,item_id)
+
+    def save_preliminary_draft(self, record, draft, cancelled):
+        from progress import PASSPORT_SAVE, event
+
+        tool = next((item for item in self.mcp.tools if item['name']==PASSPORT_SAVE),None)
+        if (cancelled.is_set() or not tool or not draft['features']
+                or 'preliminary_draft' not in tool.get('inputSchema',{}).get('properties',{})):
+            return None
+        drawing_id,revision = record['drawing_id'],record['revision']
+        result = self.mcp.call('tools/call',{'name':PASSPORT_SAVE,'arguments':{
+            'drawing_id':drawing_id,'expected_revision':revision,'preliminary_draft':{
+                'source_sha256':record['source']['sha256'],'features':draft['features'],'passport':draft['passport'],
+            },
+        }})
+        checkpoint = payload(result)
+        if (result.get('isError') or checkpoint.get('ready_for_construction') is not False
+                or checkpoint.get('drawing_id')!=drawing_id
+                or checkpoint.get('revision') not in (revision,revision+1)
+                or not isinstance(checkpoint.get('question'),str)):
+            return None
+        self.emit(event('passport_preliminary_saved',drawing_id=drawing_id,revision=checkpoint['revision']))
+        return checkpoint
+
+    def save_section_evidence(self, record, chain, cancelled):
+        from progress import PASSPORT_SAVE, event
+
+        tool = next((item for item in self.mcp.tools if item['name']==PASSPORT_SAVE),None)
+        if (cancelled.is_set() or not tool or
+                'section_evidence' not in tool.get('inputSchema',{}).get('properties',{})):
+            return None
+        drawing_id,revision = record['drawing_id'],record['revision']
+        pairs = [{**{key:pair[key] for key in ('bars_px','nominal_mm_candidate')},
+                  'candidate_ids':[row['candidate_id'] for row in pair['readings']]}
+                 for pair in chain.get('paired_diameters',())]
+        evidence = {'source_sha256':record['source']['sha256'],'section_box':chain['section_box'],
+                    'dimensions':[{key:row[key] for key in ('bar_px','nominal_mm_candidate','candidate_id')}
+                                  for row in chain['dimensions']],
+                    'paired_diameters':pairs}
+        response = self.mcp.call('tools/call',{'name':PASSPORT_SAVE,'arguments':{
+            'drawing_id':drawing_id,'expected_revision':revision,'section_evidence':evidence}})
+        saved = payload(response)
+        if response.get('isError') or saved.get('revision')!=revision+1 or saved.get('drawing_id')!=drawing_id:
+            raise PassportDraftBlocked('Паспорт изменился или MCP отклонил запись обмера. Проверьте текущую редакцию.')
+        latest = payload(self.mcp.call('tools/call',{'name':'tflex_get_drawing_passport','arguments':{
+            'drawing_id':drawing_id}}))
+        if latest.get('revision')!=revision+1 or latest.get('section_evidence',{}).get('source_sha256')!=evidence['source_sha256']:
+            raise PassportDraftBlocked('MCP не подтвердил сохранённый обмер. Проверьте текущую редакцию.')
+        self.emit(event('passport_section_evidence_saved',drawing_id=drawing_id,revision=revision+1))
+        return latest
 
     def write_recovered_passport(self, update, item_id):
         from progress import PASSPORT_SAVE, event
@@ -3594,7 +3790,7 @@ class ApiAgent:
                         mutation_blocked = True
                         continue
                 if passport_only and name==PASSPORT_SAVE:
-                    required = (('drawing_id','expected_revision') if {'axial_checkpoint','axial_review'} & args.keys()
+                    required = (('drawing_id','expected_revision') if {'axial_checkpoint','axial_review','section_evidence','preliminary_draft'} & args.keys()
                                 else PASSPORT_UPDATE_FIELDS)
                     missing = [key for key in required if key not in args]
                     issue = ('Передай все обязательные поля сохранения: '+', '.join(missing)+'.' if missing

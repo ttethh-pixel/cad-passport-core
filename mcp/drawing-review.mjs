@@ -55,7 +55,12 @@ export async function readDrawingStrokes(imagePath, box, includeCircles=false) {
     row.exact_samples>row.samples||row.center_px.some((value,axis)=>
       value-row.radius_px<box[axis]-1||value+row.radius_px>box[axis]+box[axis+2]+1)))
     throw Error('Unexpected raster circle result.');
-  return {strokes:result.strokes,truncated:result.truncated===true,circles};
+  const diagonals=result.parallel_diagonal_runs;
+  if(diagonals!==undefined&&(!Array.isArray(diagonals)||diagonals.length!==2||
+      !diagonals.every(value=>Number.isInteger(value)&&value>=0&&value<=200)))
+    throw Error('Unexpected parallel diagonal result.');
+  return {strokes:result.strokes,truncated:result.truncated===true,circles,
+    ...(diagonals!==undefined&&{parallel_diagonal_runs:diagonals})};
 }
 
 export async function readDrawingDimensionCandidates(imagePath, {width,height}) {

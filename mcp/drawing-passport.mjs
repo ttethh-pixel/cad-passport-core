@@ -225,6 +225,105 @@ export class DrawingPassports {
       ()=>hashDrawingSource(file,entry));
     return value;
   }
+  async saveSectionEvidence({drawing_id:id,expected_revision:expected,section_evidence:evidence,allow_assumptions,...other}) {
+    if(Object.keys(other).length||!evidence||!Array.isArray(evidence.dimensions)||
+       evidence.dimensions.length<3||evidence.dimensions.length>8||
+       !Array.isArray(evidence.paired_diameters)||evidence.paired_diameters.length>4)
+      throw Error('Передайте ограниченный набор измерений одного разреза.');
+    const record=await this.get(id);
+    if(record.revision!==expected||!validSha256(evidence.source_sha256)||record.source.sha256!==evidence.source_sha256)
+      throw Error('Источник или редакция паспорта изменились. Измерения не сохранены.');
+    const {section_box}=evidence;
+    if(!validBox(section_box,record.source))throw Error('Область разреза вне исходного листа.');
+    const [x,y,w,h]=section_box;
+    const ocr=new Map((record.ocr?.candidates??[]).map(row=>[row.id,row]));
+    const read=(candidate_id,nominal,horizontal)=>{
+      const candidate=ocr.get(candidate_id);
+      const reading=typeof candidate?.text==='string'&&
+        /^(?:[Øø⌀ФΦф]\s*)?(\d{1,4}(?:[.,]\d{1,3})?)(?:\s*[A-Za-zА-Яа-яћ]{1,2}\d{1,2})?$/u.exec(candidate.text.trim());
+      if(!reading||Number(reading[1].replace(',','.'))!==nominal||!validBox(candidate.box,record.source)||
+         (horizontal?candidate.angle!==0:!([90,270].includes(candidate.angle))))
+        throw Error('Число не совпадает с надписью OCR исходного листа.');
+      return {candidate_id,literal:candidate.text,source_box:candidate.box};
+    };
+    const dimensions=evidence.dimensions.map(({bar_px,nominal_mm_candidate,candidate_id})=>{
+      if(!Array.isArray(bar_px)||bar_px.length!==3||!bar_px.every(Number.isSafeInteger))
+        throw Error('Ожидаются три целые координаты размерной линии.');
+      const [left,level,right]=bar_px;
+      if(left<x-4||right>x+w+4||right-left<45||level<y-5||level>y+.30*h||!(nominal_mm_candidate>0))
+        throw Error('Размерная линия вне области обмера.');
+      const label=read(candidate_id,nominal_mm_candidate,true);
+      const [lx,ly,lw,lh]=label.source_box;
+      const above=level-ly-lh/2;
+      if(above<8||above>32||Math.abs(lx+lw/2-(left+right)/2)>Math.max(12,.22*(right-left)))
+        throw Error('Надпись не расположена над указанной размерной линией.');
+      return {bar_px,nominal_mm_candidate,...label};
+    });
+    const ratios=dimensions.map(({bar_px,nominal_mm_candidate})=>(bar_px[2]-bar_px[0])/nominal_mm_candidate).sort((a,b)=>a-b);
+    if(new Set(dimensions.map(row=>row.nominal_mm_candidate)).size<3||
+       new Set(dimensions.map(row=>row.candidate_id)).size!==dimensions.length||
+       new Set(dimensions.map(row=>row.bar_px.join(','))).size!==dimensions.length||
+       ratios[0]<.15||ratios[ratios.length-1]>18||ratios[ratios.length-1]-ratios[0]>ratios[0]*.05)
+      throw Error('Размерные линии не дают независимой согласованной шкалы.');
+    const mid=Math.floor(ratios.length/2);
+    const scale=(ratios[mid]+ratios[Math.floor((ratios.length-1)/2)])/2;
+    const paired_diameters=evidence.paired_diameters.map(({bars_px,nominal_mm_candidate,candidate_ids})=>{
+      if(!Array.isArray(candidate_ids)||candidate_ids.length!==2||candidate_ids[0]===candidate_ids[1]||
+         !Array.isArray(bars_px)||bars_px.length!==2||bars_px.some(line=>!Array.isArray(line)||
+         line.length!==3||!line.every(Number.isSafeInteger)))
+        throw Error('Для пары нужны две разные линии и надписи.');
+      const [[left,low,high],[right,otherLow,otherHigh]]=bars_px;
+      if(left<x||right>x+w||right-left<w*.25||low<y||high>y+h||high-low<45||
+         Math.abs(low-otherLow)>4||Math.abs(high-otherHigh)>4||
+         !bars_px.every(([,a,b])=>Math.abs((b-a)/nominal_mm_candidate-scale)<=.025*scale))
+        throw Error('Пара диаметров не согласуется с опорами осевого разреза.');
+      const readings=candidate_ids.map((id,index)=>{
+        const label=read(id,nominal_mm_candidate,false);
+        const [column,lo,hi]=bars_px[index];
+        const [lx,ly,lw,lh]=label.source_box;
+        const distance=column-lx-lw/2;
+        if(distance<8||distance>35||Math.abs(ly+lh/2-(lo+hi)/2)>Math.max(13,.16*(hi-lo)))
+          throw Error('Надпись не расположена у указанной линии диаметра.');
+        return label;
+      });
+      if(!readings.some(row=>/^[Øø⌀ФΦф]/u.test(row.literal.trim())))
+        throw Error('Для пары требуется хотя бы один исходный знак диаметра.');
+      return {nominal_mm_candidate,bars_px,readings};
+    });
+    const sectionEvidence={section_box,source_sha256:evidence.source_sha256,reviewed:false,dimensions,paired_diameters,
+      px_per_mm_estimated:Number(scale.toFixed(4))};
+    const saved=await this.save({...record.body,drawing_id:id,expected_revision:expected},undefined,{
+      sectionEvidence,axialDraft:record.axial_checkpoint_draft,axialReview:record.axial_checkpoint_review,
+      preliminaryDraft:record.preliminary_draft});
+    return {status:'succeeded',drawing_id:id,revision:saved.revision,ready_for_construction:false};
+  }
+  async savePreliminaryDraft({drawing_id:id,expected_revision:expected,preliminary_draft:proposal,allow_assumptions=false,...other}) {
+    if(Object.keys(other).length||!proposal||!Array.isArray(proposal.features)||!proposal.features.length||
+       !Array.isArray(proposal.passport?.views)||JSON.stringify(proposal).length>180000)
+      throw Error('Передайте ограниченный черновик паспорта без других изменений.');
+    const record=await this.get(id);
+    if(record.revision!==expected||!validSha256(proposal.source_sha256)||record.source.sha256!==proposal.source_sha256)
+      throw Error('Источник или редакция паспорта изменились. Черновик не сохранён.');
+    if(record.body.features.length||record.body.passport.views.length||record.body.passport.steps.length)
+      throw Error('Черновик не может заменить ранее записанные данные паспорта.');
+    const passport={...proposal.passport,views:proposal.passport.views.map(view=>({...view,reviewed:false}))};
+    const draft={features:proposal.features,passport};
+    const checked=await this.checkUpdate({...record.body,...draft,drawing_id:id,expected_revision:expected,allow_assumptions});
+    const reviewCodes=new Set(['VIEW_UNREVIEWED','GAP','FEATURE_VIEW_MISSING',
+      'FEATURE_UNPLANNED','STEP_FEATURE_UNKNOWN','STEP_INCOMPLETE','SOURCE_REQUIREMENT_UNACCOUNTED']);
+    if(checked.ready_for_construction||!checked.issues.length||checked.issues.some(issue=>!reviewCodes.has(issue.code)))
+      throw Error('Этот черновик нельзя сохранить для сверки. Проверьте источники и связи элементов.');
+    const gap=passport.gaps.find(item=>typeof item.question==='string'&&item.question.trim());
+    const question=gap?gap.question.trim().slice(0,400):
+      'Подтвердите назначение главного вида и разреза и укажите недостающие размеры.';
+    const receipt=revision=>({status:'succeeded',drawing_id:id,revision,question,ready_for_construction:false});
+    if(JSON.stringify(record.preliminary_draft?.draft)===JSON.stringify(draft))return receipt(expected);
+    const saved=await this.save({...record.body,drawing_id:id,expected_revision:expected},undefined,{
+      preliminaryDraft:{source_sha256:proposal.source_sha256,based_on_revision:expected,draft,question},
+    });
+    return receipt(saved.revision);
+  }
+
   async saveAxialCheckpoint({drawing_id:id,expected_revision:expected,axial_checkpoint:checkpoint,allow_assumptions=false,...other}) {
     if(Object.keys(other).length||!checkpoint||!Array.isArray(checkpoint.stations_mm))
       throw Error('Для черновика передайте только axial_checkpoint, drawing_id и expected_revision.');
@@ -295,7 +394,7 @@ export class DrawingPassports {
     return this.save(args,undefined,{checkOnly:true});
   }
   async save({drawing_id:id, expected_revision:expected, image_path:imagePath, ...body},ocr,
-             {checkOnly=false,axialDraft,axialReview,readSourceOcr}={}) {
+             {checkOnly=false,axialDraft,axialReview,readSourceOcr,sectionEvidence,preliminaryDraft}={}) {
     if (checkOnly && id === undefined) throw Error('Укажите ID существующего паспорта. Предварительная проверка не создаёт паспорт.');
     if(!Array.isArray(body.candidate_ids)||!Array.isArray(body.features)||
        !['views','steps','gaps'].every(key=>Array.isArray(body.passport?.[key])))
@@ -364,7 +463,9 @@ export class DrawingPassports {
       source:{name:sheet.name,width:sheet.width,height:sheet.height,
         ...(sha256 && {sha256}),
         ...(sheet.layout_candidates?.length && {layout_candidates:sheet.layout_candidates})},body,audit,
-      ...(axialDraft&&{axial_checkpoint_draft:axialDraft}),...(axialReview&&{axial_checkpoint_review:axialReview}),ocr:sourceOcr};
+      ...(preliminaryDraft&&{preliminary_draft:preliminaryDraft}),
+      ...(axialDraft&&{axial_checkpoint_draft:axialDraft}),...(axialReview&&{axial_checkpoint_review:axialReview}),
+      ...((sectionEvidence??previous?.section_evidence)&&{section_evidence:sectionEvidence??previous.section_evidence}),ocr:sourceOcr};
     const pending=path.join(directory,`pending-${randomUUID()}.json`);
     try {
       await writeFile(pending,JSON.stringify(record,null,2),{flag:'wx'});

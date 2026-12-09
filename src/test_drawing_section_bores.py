@@ -1,6 +1,9 @@
 import unittest
 
-from drawing_section_bores import axial_bore_observations, opposed_bore_observation
+from drawing_section_bores import (
+    axial_bore_observations, opposed_bore_observation, section_end_wall_crops, section_end_wall_evidence,
+    axial_inner_intervals, radial_hatch_kind, section_neck_candidate, section_web_boundaries, section_web_boundary_windows, section_web_comparison_windows, section_web_evidence,
+)
 
 
 class SectionBoreTest(unittest.TestCase):
@@ -67,3 +70,103 @@ class SectionBoreTest(unittest.TestCase):
         self.assertNotIn('total_depth_to_seat_shoulder_mm_estimated',limited)
         off_axis={**region,'vertical':[[750,524,750,537],[920,524,920,537]]}
         self.assertIsNone(opposed_bore_observation(scale,step,off_axis))
+
+class SectionEndWallTest(unittest.TestCase):
+    def setUp(self):
+        self.chain = {
+            'dimensions': [{'bar_px':[100, 70, 400], 'nominal_mm_candidate':60}],
+            'paired_diameters': [{
+                'bars_px':[[75, 100, 200], [450, 100, 200]],
+                'nominal_mm_candidate':20,
+                'readings':[{'candidate_id':'d1'}, {'candidate_id':'d2'}],
+            }],
+        }
+        self.windows = section_end_wall_crops(self.chain, 600, 500)
+        self.regions = [
+            {'box':self.windows[0], 'horizontal':[[100, 100, 138, 100], [100, 200, 135, 200]]},
+            {'box':self.windows[1], 'horizontal':[[366, 100, 400, 100], [363, 200, 400, 200]]},
+        ]
+
+    def test_keeps_equal_diameters_in_two_independent_windows(self):
+        walls = section_end_wall_evidence(self.chain, self.windows, self.regions)
+        self.assertEqual([row['side_in_pixels'] for row in walls], ['at_min_pixel','at_max_pixel'])
+        self.assertEqual([row['reading']['candidate_id'] for row in walls], ['d1','d2'])
+        self.assertTrue(all(row['nominal_mm_candidate']==20 and not row['reviewed'] for row in walls))
+        self.assertLess(walls[0]['walls_px'][0][2], walls[1]['walls_px'][0][0])
+
+    def test_missing_or_ambiguous_wall_does_not_use_another_region(self):
+        self.regions[0]['horizontal'].append([113, 100, 136, 100])
+        self.regions[1]['horizontal'].pop()
+        self.assertEqual(section_end_wall_evidence(self.chain, self.windows, self.regions), [])
+
+    def test_web_requires_two_boundaries_and_hatch_only_between_them(self):
+        ends = section_end_wall_evidence(self.chain, self.windows, self.regions)
+        self.chain['px_per_mm_estimated'] = 5.0
+        self.chain['dimensions'].extend([{'bar_px':[200,75,400]}, {'bar_px':[226,80,400]}])
+        windows = section_web_boundary_windows(self.chain, ends)
+        rows = [{'box':box, 'vertical':[[x,110,x,190]]} for box,x in zip(windows,(199,224))]
+        boundaries = section_web_boundaries(windows, rows)
+        comparison = section_web_comparison_windows(boundaries)
+        regions = [{'box':box, 'parallel_diagonal_runs':counts}
+                   for box,counts in zip(comparison,([0,0],[9,0],[0,0]))]
+        result = section_web_evidence(self.chain, boundaries, comparison, regions)
+        self.assertEqual(result['spacing_mm_estimated'], 5.0)
+        self.assertFalse(result['reviewed'])
+        self.assertIsNone(section_web_evidence(self.chain, boundaries, comparison, regions[:-1]))
+        regions[-1]['parallel_diagonal_runs'] = [7,0]
+        self.assertIsNone(section_web_evidence(self.chain, boundaries, comparison, regions))
+        self.assertEqual(section_web_boundaries(windows, rows[:1]), [])
+        self.chain['dimensions'].append({'bar_px':[277,90,400]})
+        self.assertEqual(section_web_boundary_windows(self.chain, ends), [])
+
+    def test_radial_wall_kind_needs_matching_hatch_and_two_quiet_controls(self):
+        quiet, hatch = [0,0], [0,8]
+        self.assertEqual(radial_hatch_kind([hatch,quiet,quiet,hatch]), 'bore_wall')
+        self.assertEqual(radial_hatch_kind([quiet,hatch,hatch,quiet]), 'outer_wall')
+        self.assertIsNone(radial_hatch_kind([hatch,quiet,quiet,[8,0]]))
+        self.assertIsNone(radial_hatch_kind([hatch,quiet,hatch,hatch]))
+        self.assertIsNone(radial_hatch_kind([hatch,quiet,quiet,None]))
+
+    def test_short_neck_uses_its_own_dimension_line_and_two_boundaries(self):
+        wall = {'side_in_pixels':'at_min_pixel','walls_px':[[100,100,140,100],[100,200,140,200]]}
+        region = {'horizontal':[[120,110,156,110],[120,190,156,190]],
+                  'vertical':[[122,110,122,190],[140,100,140,200],[156,110,156,190]]}
+        marks = [{'id':'d3','text':'Ø16','angle':90,'box':[99,135,12,30]}]
+        scale = {'px_per_mm_estimated':5.0}
+        step = section_neck_candidate(wall,region,scale,marks)
+        self.assertEqual(step['axial_interval_px'],[140,156])
+        self.assertEqual(step['reading']['candidate_id'],'d3')
+        self.assertEqual(step['nominal_mm_candidate'],16)
+        self.assertFalse(step['reviewed'])
+        self.assertIsNone(section_neck_candidate(
+            wall,{**region,'vertical':region['vertical'][:-1]},scale,marks))
+        self.assertIsNone(section_neck_candidate(wall,region,scale,[{**marks[0],'text':'Ø18'}]))
+        self.assertIsNone(section_neck_candidate(wall,region,scale,marks+[{**marks[0],'id':'d4'}]))
+
+        def mirror(row):
+            x,y,end,bottom = row
+            return [300-end,y,300-x,bottom]
+
+        other = {'side_in_pixels':'at_max_pixel','walls_px':list(map(mirror,wall['walls_px']))}
+        mirrored = {key:list(map(mirror,rows)) for key,rows in region.items()}
+        other_marks = [{**marks[0],'box':[155,135,16,30]}]
+        other_step = section_neck_candidate(other,mirrored,scale,other_marks)
+        self.assertEqual(other_step['axial_interval_px'],[144,160])
+
+    def test_inner_axis_keeps_unsampled_gaps_and_approximate_diameters(self):
+        chain = {'dimensions':[{'bar_px':[100,70,500], 'candidate_id':'d1','nominal_mm_candidate':80}],
+                 'px_per_mm_estimated':5}
+        hatch = {'kind':'bore_wall'}
+        ends = [{'walls_px':[[97,80,150,80],[97,150,150,150]],
+                 'reading':{'candidate_id':'d2'},'nominal_mm_candidate':14,'radial_hatch':hatch}]
+        web = {'boundary_lines_px':[[250,90,250,140],[270,90,270,140]]}
+        measured = [{'walls_px':[[166,82,235,82],[166,148,235,148]],'radial_hatch':hatch}]
+        summary = axial_inner_intervals(chain,ends,web,measured)
+        self.assertEqual(summary['unsampled_axial_intervals_px'],[[150,166],[235,250],[270,500]])
+        observed,approximate,material = summary['observations']
+        self.assertEqual((observed['candidate_id'],observed['nominal_mm_candidate']),('d2',14))
+        self.assertEqual(approximate['diameter_mm_estimated'],13.2)
+        self.assertNotIn('nominal_mm_candidate',approximate)
+        self.assertNotIn('nominal_mm_candidate',material)
+        measured[0]['walls_px'] = [[148,82,235,82],[148,148,235,148]]
+        self.assertIsNone(axial_inner_intervals(chain,ends,web,measured))

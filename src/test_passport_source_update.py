@@ -1,6 +1,7 @@
 import unittest
 
-from passport_source_update import apply_source_number_selections, numeric_source_slots
+from passport_source_update import (apply_preliminary_dimension, apply_source_number_selections,
+                                    numeric_source_slots, preliminary_dimension_slot)
 
 
 class SourceNumberUpdateTests(unittest.TestCase):
@@ -42,3 +43,30 @@ class SourceNumberUpdateTests(unittest.TestCase):
     def test_requires_an_independent_numeric_expectation(self):
         self.record['body']['passport']['source_requirements'][0].pop('expected_value')
         self.assertEqual(numeric_source_slots(self.record),[])
+
+class PreliminaryDimensionTests(unittest.TestCase):
+    def setUp(self):
+        self.preliminary = {'draft':{'features':[{'id':'bore','label':'Расточка','required':['diameter'],
+            'parameters':{'diameter':{'status':'confirmed','value':42,'candidate_ids':['d15']}}}],
+            'passport':{'views':[{'id':'section','reviewed':False}],
+                         'gaps':[{'question':'Какова глубина расточки Ø42?','box':[0,0,50,60]}]}}}
+
+    def test_applies_only_the_exact_literal_and_preserves_previous_reading(self):
+        identifier,key,candidates = preliminary_dimension_slot(self.preliminary,'Глубина 12 мм.')
+        result = apply_preliminary_dimension(self.preliminary,identifier,key,candidates[0])
+        original = self.preliminary['draft']['features'][0]['parameters']
+        current = result['features'][0]['parameters']
+        self.assertEqual(current['diameter'],original['diameter'])
+        self.assertNotIn('depth',original)
+        self.assertEqual(current['depth']['value'],12)
+        self.assertEqual(current['depth']['source'],'user_instruction')
+        self.assertEqual(result['passport']['source_requirements'][0]['expected_value'],12)
+        self.assertEqual(result['passport']['gaps'],[])
+        self.assertFalse(result['passport']['views'][0]['reviewed'])
+
+    def test_skips_an_unrelated_field_multiple_numbers_or_absent_unit(self):
+        for answer in ('Диаметр 40 мм.', 'Глубина 12 мм или 15 мм.', 'Глубина 12.', 'Глубина -1 мм.'):
+            with self.subTest(answer=answer):
+                self.assertIsNone(preliminary_dimension_slot(self.preliminary,answer))
+        self.preliminary['draft']['features'][0]['parameters']['depth']={'status':'confirmed','value':15}
+        self.assertIsNone(preliminary_dimension_slot(self.preliminary,'Глубина 12 мм.'))

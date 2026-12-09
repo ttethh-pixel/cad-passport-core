@@ -160,3 +160,260 @@ def opposed_bore_observation(scale, step, region):
         result['entry_depth_mm_estimated']=round(abs(datum-transition)/factor,1)
         result['total_depth_to_seat_shoulder_mm_estimated']=round(abs(datum-shoulder)/factor,1)
     return result
+
+def section_end_wall_crops(chain, width, height):
+    """Read disjoint end windows around corroborated dimension bars of an axial section."""
+    dimensions = chain.get('dimensions', ())
+    pairs = chain.get('paired_diameters', ())
+    # Competing diameters need distinct axial datums before they can be placed.
+    if not dimensions or len(pairs) != 1:
+        return []
+    left, _, right = max(dimensions, key=lambda row: row['nominal_mm_candidate'])['bar_px']
+    first, second = pairs[0]['bars_px']
+    span = min(first[2]-first[1], second[2]-second[1])
+    inset = min(round(span*.42), (right-left)//3)
+    if inset < 20:
+        return []
+    margin = round(span*.17)
+    windows = []
+    for start, end, (_, top, bottom) in (
+            (left-4, left+inset, first), (right-inset, right+4, second)):
+        x, y = max(0, start), max(0, top-margin)
+        a, b = min(width, end), min(height, bottom+margin)
+        if a <= x or b <= y:
+            return []
+        windows.append([x, y, a-x, b-y])
+    return windows
+
+
+def section_end_wall_evidence(chain, windows, regions):
+    """Associate one corroborated reading with each independently observed wall span."""
+    if len(windows) != 2:
+        return []
+    pair, = chain['paired_diameters']
+    result = []
+    for side, window, (_, top, bottom), reading in zip(
+            ('at_min_pixel', 'at_max_pixel'), windows, pair['bars_px'], pair['readings']):
+        region = next((row for row in regions if row['box'] == window), None)
+        if not region:
+            continue
+        rows = region.get('horizontal', ())
+        minimum_overlap = max(12, min(window[2]//4, 35))
+        walls = [(lo, hi) for lo in rows for hi in rows
+                 if abs(lo[1]-top) <= 4 and abs(hi[1]-bottom) <= 4
+                 and min(lo[2], hi[2])-max(lo[0], hi[0]) >= minimum_overlap]
+        if not walls:
+            continue
+        exact = min(abs(lo[1]-top)+abs(hi[1]-bottom) for lo, hi in walls)
+        best = [(lo, hi) for lo, hi in walls if abs(lo[1]-top)+abs(hi[1]-bottom) == exact]
+        intervals = {(max(lo[0], hi[0]), min(lo[2], hi[2])) for lo, hi in best}
+        if len(intervals) != 1:
+            continue
+        low, high = best[0]
+        result.append({'side_in_pixels': side, 'box': window, 'walls_px': [low, high],
+                       'nominal_mm_candidate': pair['nominal_mm_candidate'],
+                       'reading': reading, 'reviewed': False})
+    return result
+
+def section_web_boundary_windows(chain, ends):
+    """Find two stations between the observed end walls, with a common axial datum."""
+    if [row['side_in_pixels'] for row in ends] != ['at_min_pixel', 'at_max_pixel']:
+        return []
+    after = min(line[2] for line in ends[0]['walls_px'])
+    before = max(line[0] for line in ends[1]['walls_px'])
+    top = max(end['walls_px'][0][1] for end in ends)
+    bottom = min(end['walls_px'][1][1] for end in ends)
+    candidates = [row['bar_px'] for row in chain['dimensions'] if after < row['bar_px'][0] < before]
+    pairs = [(a,b) for a,b in combinations(sorted(candidates),2)
+             if abs(a[2]-b[2]) <= 3 and b[0]-a[0] >= 20]
+    if len(pairs) != 1 or bottom-top < 60:
+        return []
+    (a,b), = pairs
+    radius = min(9, (b[0]-a[0])//3)
+    if a[0]-radius <= after or b[0]+radius >= before:
+        return []
+    return [[x-radius,top+8,2*radius+1,bottom-top-16] for x in (a[0],b[0])]
+
+
+def section_web_boundaries(windows, regions):
+    boundaries = []
+    for box in windows:
+        region = next((row for row in regions if row['box']==box), {})
+        midpoint = box[1]+box[3]/2
+        candidates = [line for line in region.get('vertical', ())
+                      if line[1] < midpoint < line[3] and line[3]-line[1] >= box[3]*.40]
+        if len(candidates) != 1:
+            return []
+        boundaries.extend(candidates)
+    return boundaries
+
+
+def section_web_comparison_windows(boundaries):
+    if len(boundaries) != 2:
+        return []
+    first,second = boundaries
+    left,right = first[0],second[0]
+    width = right-left-4
+    top,bottom = max(first[1],second[1]),min(first[3],second[3])
+    trim = max(5,(bottom-top)//16)
+    if width < 12 or bottom-top-2*trim < 35 or left < width:
+        return []
+    return [[x,top+trim,width,bottom-top-2*trim]
+            for x in (left-width-2,left+2,right+2)]
+
+
+def section_web_evidence(chain, boundaries, windows, regions):
+    """Witness material only with repeated hatch inside and quiet controls on both sides."""
+    by_box = {tuple(region['box']):region.get('parallel_diagonal_runs') for region in regions}
+    counts = [by_box.get(tuple(window)) for window in windows]
+    if len(counts) != 3 or any(count is None for count in counts):
+        return None
+    outside_left,inside,outside_right = counts
+    dominant,other = sorted(inside, reverse=True)
+    if dominant < 6 or other > dominant/3 or max(outside_left+outside_right) > dominant/3:
+        return None
+    return {'boundary_lines_px':boundaries,'comparison_windows':windows,'diagonal_counts':counts,
+            'spacing_mm_estimated':round((boundaries[1][0]-boundaries[0][0])/chain['px_per_mm_estimated'],2),
+            'reviewed':False}
+
+def radial_hatch_kind(counts):
+    """Classify a wall only when opposing strips independently witness material."""
+    if len(counts) != 4 or any(score is None for score in counts):
+        return None
+    upper_outer,upper_inner,lower_inner,lower_outer = counts
+    for expected,(first,second),(control1,control2) in (
+            ('bore_wall',(upper_outer,lower_outer),(upper_inner,lower_inner)),
+            ('outer_wall',(upper_inner,lower_inner),(upper_outer,lower_outer))):
+        for direction in (0,1):
+            strength = min(first[direction],second[direction])
+            if strength >= 4 and max(first[1-direction],second[1-direction],*control1,*control2) <= strength/3:
+                return expected
+    return None
+
+def section_neck_candidate(wall, region, chain, candidates):
+    """Separate a short inward step from the radial dimension line beside it."""
+    from drawing_scale import section_diameter_labels
+
+    wide_top,wide_bottom = wall['walls_px']
+    ymin,ymax = wide_top[1],wide_bottom[1]
+    first_side = wall['side_in_pixels']=='at_min_pixel'
+    entry = max(wide_top[2],wide_bottom[2]) if first_side else min(wide_top[0],wide_bottom[0])
+    scale = chain['px_per_mm_estimated']
+    horizontal = region.get('horizontal', ())
+    vertical = region.get('vertical', ())
+    labels = section_diameter_labels(candidates)
+    choices = {}
+    for top,bottom,start,stop in _parallel_pairs(horizontal,0):
+        if top-ymin < 6 or ymax-bottom < 6 or abs(top+bottom-ymin-ymax) > 5:
+            continue
+        tip = stop if first_side else start
+        near = start if first_side else stop
+        length = tip-entry if first_side else entry-tip
+        if length < 12 or abs(near-entry) > 45:
+            continue
+        if not _shoulders(vertical,0,entry,(ymin,ymax),(top,bottom)):
+            continue
+        far = [line[0] for line in vertical
+               if abs(line[0]-tip) <= 3 and line[1] <= top+3 and line[3] >= bottom-3]
+        if len(far) != 1:
+            continue
+        for bar,bar_top,_,bar_bottom in vertical:
+            if not start-4<=bar<=stop+4 or (bar>=entry if first_side else bar<=entry):
+                continue
+            if abs(bar_top-top)>4 or abs(bar_bottom-bottom)>4:
+                continue
+            for row,nominal,explicit,cx,cy in labels:
+                if (explicit and 8<=bar-cx<=35 and abs(cy-(top+bottom)/2)<=max(13,.16*(bottom-top))
+                        and abs((bottom-top)/scale-nominal)<=.025*nominal):
+                    key = (entry,far[0],nominal,row['id'])
+                    choices[key] = {'side_in_pixels':wall['side_in_pixels'],
+                                    'axial_interval_px':sorted((entry,far[0])),
+                                    'walls_y_px':[top,bottom],'bar_px':[bar,bar_top,bar_bottom],
+                                    'nominal_mm_candidate':nominal,
+                                    'reading':{'candidate_id':row['id'],'literal':row['text'],'source_box':row['box']},
+                                    'reviewed':False}
+    return next(iter(choices.values())) if len(choices)==1 else None
+
+def axial_inner_intervals(chain, walls, web=None, measured=()):
+    """Collect witnessed intervals from left to right without filling the unobserved spans."""
+    datum = max(chain['dimensions'],key=lambda row:row['nominal_mm_candidate'])
+    start,_,end = datum['bar_px']
+    scale = chain['px_per_mm_estimated']
+    if start >= end or not isfinite(scale) or scale <= 0:
+        return None
+    min_span = 6
+    intervals = []
+
+    def include(lo,hi,kind,reading=None,diameter=None):
+        lo,hi = max(start,lo),min(end,hi)
+        if hi-lo < min_span:
+            return
+        interval = {'kind':kind,'axial_interval_px':[lo,hi]}
+        if reading is not None:
+            interval.update(candidate_id=reading['candidate_id'],nominal_mm_candidate=diameter)
+        intervals.append(interval)
+
+    for wall in walls:
+        if wall.get('radial_hatch',{}).get('kind')!='bore_wall':
+            continue
+        upper,lower = wall['walls_px']
+        include(max(upper[0],lower[0]),min(upper[2],lower[2]),
+                'bore_walls',wall['reading'],wall['nominal_mm_candidate'])
+        neck = wall.get('adjacent_short_step')
+        if neck:
+            include(*neck['axial_interval_px'],'short_step',neck['reading'],neck['nominal_mm_candidate'])
+    for wall in measured:
+        if wall.get('radial_hatch',{}).get('kind')!='bore_wall':
+            continue
+        upper,lower = wall['walls_px']
+        before = len(intervals)
+        include(max(upper[0],lower[0]),min(upper[2],lower[2]),'raster_bore_walls')
+        if len(intervals)>before:
+            intervals[-1]['diameter_mm_estimated'] = round((lower[1]-upper[1])/scale,2)
+    if web:
+        left,right = (line[0] for line in web['boundary_lines_px'])
+        include(left,right,'hatched_material')
+    if not intervals:
+        return None
+
+    # Keep even thin unsampled gaps. Build validation cannot assume they share either diameter.
+    ordered = sorted(intervals,key=lambda row:row['axial_interval_px'])
+    gaps = []
+    cursor = start
+    for row in ordered:
+        lo,hi = row['axial_interval_px']
+        if lo < cursor:
+            return None
+        if lo > cursor:
+            gaps.append([cursor,lo])
+        cursor = hi
+    if cursor < end:
+        gaps.append([cursor,end])
+
+    def convert(pixels):
+        return [round((x-start)/scale,2) for x in pixels]
+
+    for row in ordered:
+        row['axial_interval_mm_estimated'] = convert(row['axial_interval_px'])
+    return {'datum_candidate_id':datum['candidate_id'],'axial_domain_px':[start,end],
+            'axial_domain_mm_estimated':convert([start,end]),'observations':ordered,
+            'unsampled_axial_intervals_px':gaps,'unsampled_axial_intervals_mm_estimated':[convert(gap) for gap in gaps],
+            'reviewed':False}
+
+def section_gap_wall_candidates(region, axis_y):
+    """Offer long, coaxial pairs in the gap. An independent hatch read must classify them."""
+    candidates = []
+    for top,bottom,start,end in _parallel_pairs(region.get('horizontal',()),0):
+        if abs((top+bottom)/2-axis_y)>3 or end-start < 36:
+            continue
+        candidates.append({'walls_px':[[start,top,end,top],[start,bottom,end,bottom]]})
+    ranked = sorted(candidates,key=lambda row:row['walls_px'][0][0]-row['walls_px'][0][2])
+    kept = []
+    for proposal in ranked:
+        upper,lower = proposal['walls_px']
+        if any(abs(upper[1]-a[1])<=4 and abs(lower[1]-b[1])<=4 for a,b in kept):
+            continue
+        kept.append((upper,lower))
+        if len(kept)==3:
+            break
+    return [{'walls_px':[a,b]} for a,b in kept]

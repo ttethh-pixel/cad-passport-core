@@ -108,6 +108,92 @@ test('a confirmed number cannot contradict the exact OCR label used as evidence'
   assert.equal(audit().issues.length,0);
 });
 
+test('section evidence is revision-pinned, unreviewed, and survives a later passport save',async t=>{
+  const root=await mkdtemp(path.join(os.tmpdir(),'tflex-section-evidence-'));
+  t.after(()=>rm(root,{recursive:true,force:true,maxRetries:3,retryDelay:50}));
+  const drawing_id='00000000-0000-4000-8000-000000000027';
+  const store=new DrawingPassports(root);
+  const directory=store.directory(drawing_id);
+  await mkdir(directory);
+  const source={...sheet,width:340,height:320,sha256:'a'.repeat(64)};
+  await writeFile(path.join(directory,'sheet.json'),JSON.stringify(source));
+  const candidates=[
+    {id:'d1',text:'100ћ12',angle:0,box:[123,18,24,10]},
+    {id:'d2',text:'40',angle:0,box:[186,28,20,10]},
+    {id:'d3',text:'25',angle:0,box:[200,41,20,10]},
+    {id:'d4',text:'Ø42H7',angle:90,box:[37,105,15,30]},
+    {id:'d5',text:'42',angle:90,box:[207,105,15,30]},
+  ];
+  const draft={...body,candidate_ids:candidates.map(row=>row.id)};
+  await writeFile(path.join(directory,'revision-1.json'),JSON.stringify({
+    drawing_id,revision:1,source,body:draft,ocr:{candidates},
+  }));
+  const section_evidence={source_sha256:source.sha256,section_box:[20,45,280,250],dimensions:[
+    {candidate_id:'d1',nominal_mm_candidate:100,bar_px:[35,42,235]},
+    {candidate_id:'d2',nominal_mm_candidate:40,bar_px:[155,54,235]},
+    {candidate_id:'d3',nominal_mm_candidate:25,bar_px:[185,68,235]},
+  ],paired_diameters:[{candidate_ids:['d4','d5'],nominal_mm_candidate:42,bars_px:[[59,78,162],[230,78,162]]}]};
+  const request={drawing_id,expected_revision:1,section_evidence};
+  await assert.rejects(store.saveSectionEvidence({...request,section_evidence:{...section_evidence,source_sha256:'b'.repeat(64)}}),
+    /Источник или редакция/);
+  const wrong=structuredClone(request);
+  wrong.section_evidence.dimensions[0].nominal_mm_candidate=1001.2;
+  await assert.rejects(store.saveSectionEvidence(wrong),/надписью OCR/);
+  const saved=await store.saveSectionEvidence(request);
+  assert.deepEqual(saved,{status:'succeeded',drawing_id,revision:2,ready_for_construction:false});
+  const current=await store.get(drawing_id);
+  assert.deepEqual(current.body,draft);
+  assert.equal(current.section_evidence.reviewed,false);
+  assert.equal(current.section_evidence.dimensions[0].literal,'100ћ12');
+  assert.equal(current.section_evidence.paired_diameters[0].readings[1].literal,'42');
+  assert.equal(scopedAxialPassportSection(current),null);
+  assert.equal((await store.get(drawing_id,1)).section_evidence,undefined);
+  await assert.rejects(store.saveSectionEvidence(request),/Источник или редакция/);
+  const next=await store.save({drawing_id,expected_revision:2,...draft});
+  assert.deepEqual(next.section_evidence,current.section_evidence);
+});
+
+test('preliminary draft survives as history and never changes the construction body',async t=>{
+  const root=await mkdtemp(path.join(os.tmpdir(),'tflex-preliminary-passport-'));
+  t.after(()=>rm(root,{recursive:true,force:true,maxRetries:3,retryDelay:50}));
+  const drawing_id='00000000-0000-4000-8000-000000000028';
+  const store=new DrawingPassports(root);
+  const directory=store.directory(drawing_id);
+  await mkdir(directory);
+  const source={...sheet,sha256:'a'.repeat(64)};
+  const savedBody={...body,candidate_ids:['d1']};
+  await writeFile(path.join(directory,'sheet.json'),JSON.stringify(source));
+  await writeFile(path.join(directory,'revision-1.json'),JSON.stringify({
+    drawing_id,revision:1,source,body:savedBody,ocr:{candidates:[{id:'d1',text:'Ø8',angle:0,box:[20,20,8,4]}]},
+  }));
+  const features=[{id:'hole',label:'Отверстие',required:['diameter'],view_ids:['section'],
+    parameters:{diameter:{status:'confirmed',value:8,candidate_ids:['d1'],source_box:[20,20,8,4]}}}];
+  const passport={views:[{id:'section',kind:'section',label:'Разрез',box:[10,10,80,80],reviewed:true}],
+    steps:[{id:'hole_step',operation:'hole',check:'cylinder',feature_ids:['hole']}],
+    gaps:[{question:'Укажите глубину отверстия.',box:[10,10,80,80]}]};
+  const request={drawing_id,expected_revision:1,allow_assumptions:true,preliminary_draft:{source_sha256:source.sha256,features,passport}};
+  const invalid=structuredClone(request);
+  invalid.preliminary_draft.features[0].parameters.diameter.candidate_ids=['foreign'];
+  await assert.rejects(store.savePreliminaryDraft(invalid));
+  await assert.rejects(store.savePreliminaryDraft({...request,preliminary_draft:{...request.preliminary_draft,
+    source_sha256:'b'.repeat(64)}}),/Источник или редакция/);
+  const saved=await store.savePreliminaryDraft(request);
+  assert.equal(saved.revision,2);
+  assert.equal(saved.ready_for_construction,false);
+  assert.equal(saved.question,'Укажите глубину отверстия.');
+  const latest=await new DrawingPassports(root).get(drawing_id);
+  assert.deepEqual(latest.body,savedBody);
+  assert.equal(latest.preliminary_draft.based_on_revision,1);
+  assert.equal(latest.preliminary_draft.draft.passport.views[0].reviewed,false);
+  assert.equal(scopedAxialPassportSection(latest),null);
+  await assert.rejects(store.savePreliminaryDraft(request),/Источник или редакция/);
+  const repeated=await store.savePreliminaryDraft({...request,expected_revision:2});
+  assert.equal(repeated.revision,2);
+  await store.save({drawing_id,expected_revision:2,...savedBody,features,passport:{...passport,gaps:[]}});
+  assert.equal((await store.get(drawing_id)).preliminary_draft,undefined);
+  assert.ok((await store.get(drawing_id,2)).preliminary_draft);
+});
+
 test('short axial checkpoint is incomplete and its provisional stations can be replaced after inspection',async t=>{
   const root=await mkdtemp(path.join(os.tmpdir(),'tflex-axial-checkpoint-'));
   t.after(()=>rm(root,{recursive:true,force:true,maxRetries:3,retryDelay:50}));

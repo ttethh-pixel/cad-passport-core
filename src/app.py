@@ -3089,6 +3089,11 @@ class App(tk.Tk):
 
     @staticmethod
     def passport_input_question(record):
+        preliminary=record.get('preliminary_draft') or {}
+        question=preliminary.get('question')
+        if (preliminary.get('source_sha256') and preliminary['source_sha256']==(record.get('source') or {}).get('sha256')
+                and isinstance(question,str) and question.strip()):
+            return 'Черновик паспорта сохранён. Для продолжения сверки: '+question.strip()
         draft=record.get('body',{}).get('passport') or {}
         for gap in draft.get('gaps',[]):
             question=gap.get('question')
@@ -3642,6 +3647,11 @@ class App(tk.Tk):
                                     'Если паспорт уже проверен, его можно использовать для построения.'
                                     if mode=='API' and self.settings['drawing_text_only'] else '')
                             raise RuntimeError('Модель не сохранила новую редакцию паспорта.'+detail)
+                        if record.get('preliminary_draft'):
+                            followup=App.passport_input_question(record)
+                            if followup:
+                                if item_id:publish('message_superseded',item_id=item_id)
+                                publish('message_completed',item_id='preliminary-'+drawing_id+'-'+task.id,text=followup)
                     return
                 if not self.mcp.passport_only:
                     construction=getattr(self.mcp,'construction_passports',None)

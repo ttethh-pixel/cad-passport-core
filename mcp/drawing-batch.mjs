@@ -771,6 +771,51 @@ function blindBoreTraces(view,plan,primary=false){
   return traces;
 }
 
+function cylindricalSlotShoulder(candidate,primary,second,top,plan,slots){
+  if(candidate.view!==primary.name||candidate.profile_axis!=='x'||candidate.missing!=='opposite_wall'||
+     candidate.outline_ids.length!==2||!plan.min||!plan.max)return null;
+  const origin=plan.min.map((value,i)=>(value+plan.max[i])/2);
+  const [,y0,z0]=origin;
+  const [floorLevel,outerLevel]=[candidate.wall_end_level_mm,candidate.floor_level_mm];
+  const floorZ=z0-candidate.floor_interval_mm[0],baseZ=z0-candidate.floor_interval_mm[1];
+  const cylinder=distinct(plan.faces??[],face=>{
+    const center=face.cylinder_axis_origin_mm;
+    return face.bounds_valid&&face.cylinder_diameter_mm>0&&Math.abs(face.cylinder_axis?.[2]??0)>0.999999&&
+      !face.bore_axial_span_mm&&center&&close(baseZ,face.min_mm[2])&&
+      close(face.max_mm[2],plan.max[2])&&close(Math.abs(outerLevel-(y0-center[1])),face.cylinder_diameter_mm/2);
+  });
+  if(!cylinder)return null;
+  const center=cylinder.cylinder_axis_origin_mm;
+  const projected=[origin[0]-center[0],y0-center[1]],radius=cylinder.cylinder_diameter_mm/2;
+  const side=Math.sign(outerLevel-projected[1]);
+  const slot=distinct(slots,feature=>!feature.roof&&feature.floor.axis===0&&close(feature.floor.level,floorZ-z0)&&
+    close(feature.mouth,cylinder.max_mm[2]-z0));
+  if(!slot)return null;
+  const walls=[slot.floor.start,slot.floor.end];
+  const wallX=walls.map(value=>origin[0]-value);
+  const chord=walls.map(value=>Math.sqrt(radius*radius-(value-projected[0])**2));
+  if(!chord.every(value=>value>0&&close(floorLevel,projected[1]+side*value)))return null;
+  const cap=distinct(top.arcs,arc=>arc.middle&&at(arc.center,projected)&&close(arc.radius,radius)&&
+    at(arc.middle,[projected[0],outerLevel])&&walls.every(value=>
+      [arc.start,arc.end].some(point=>at(point,[value,floorLevel]))));
+  if(!cap)return null;
+  const worldY=y0-floorLevel;
+  const hasSlotWall=(worldX,index)=>Boolean(distinct(plan.faces,face=>face.bounds_valid&&
+    face.surface_type==='PlaneSurface'&&face.planar_void_axis===0&&face.planar_void_side===(index===0?-1:1)&&
+    close(face.min_mm[0],worldX)&&close(face.max_mm[0],worldX)&&
+    close(face.min_mm[2],floorZ)&&close(face.max_mm[2],cylinder.max_mm[2])&&
+    (close(face.min_mm[1],worldY)||close(face.max_mm[1],worldY))));
+  if(!wallX.every(hasSlotWall))return null;
+  const primaryFloor=uniqueLine(primary,[candidate.floor_interval_mm.reduce((a,b)=>a+b)/2,outerLevel],floorZ-baseZ,0);
+  const primaryReturn=uniqueLine(primary,[z0-floorZ,(outerLevel+floorLevel)/2],Math.abs(outerLevel-floorLevel),1);
+  const continuation=uniqueLine(primary,[z0-(floorZ+cylinder.max_mm[2])/2,floorLevel],cylinder.max_mm[2]-floorZ,0);
+  if(!continuation?.outlineId||!primaryFloor?.outlineId||!primaryReturn?.outlineId||
+     ![primaryFloor,primaryReturn].every(line=>candidate.outline_ids.includes(line.outlineId)))return null;
+  return {view:primary.name,kind:'cylindrical_slot_shoulder_trace',slot_view:second.name,
+    slot_width_mm:slot.floor.end-slot.floor.start,slot_depth_mm:slot.mouth-slot.floor.level,
+    outline_ids:candidate.outline_ids};
+}
+
 function exteriorShoulder(candidate,view,plan){
   if(candidate.view!==view.name||candidate.profile_axis!=='y'||candidate.missing!=='opposite_wall'||
      !plan.min||!plan.max)return null;
@@ -1197,7 +1242,8 @@ function genericAnnotations(top,primary,second,plan,baseView){
         contourFeatures.push(trace);
       return false;
     }
-    const shoulder=exteriorShoulder(candidate,second,plan);
+    const shoulder=exteriorShoulder(candidate,second,plan)||
+      cylindricalSlotShoulder(candidate,primary,second,top,plan,channels[1].features);
     if(shoulder){
       contourFeatures.push(shoulder);
       return false;
