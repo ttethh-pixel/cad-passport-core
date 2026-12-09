@@ -998,8 +998,9 @@ class ApiAgent:
         evidence = {key:context[key] for key in (
             'ocr','view_layout_hypotheses','section_dimension_candidates','section_inner_intervals',
             'section_web_candidate','section_exterior_intervals','section_axial_stations',
-            'section_end_hole_circle') if key in context}
-        saved_features = context['preliminary_draft']['features']
+            'section_end_hole_circle','raster_circle_scale','raster_bore_steps',
+            'raster_rounded_ends','raster_outline_extent','numeric_review_candidates') if key in context}
+        saved_features = context.get('preliminary_draft',{}).get('features',[])
         witnesses = axial_bore_diameter_witnesses(context.get('section_end_wall_candidates',()))
         prior_roles = []
         for feature in saved_features:
@@ -1014,6 +1015,7 @@ class ApiAgent:
             evidence['bore_end_witnesses'] = witnesses
         schema = {'name':'inventory_drawing_features','schema':passport_inventory_schema(witnesses)}
         retained = ', '.join(f"{row['id']} ({row['label']})" for row in saved_features)
+        preserve = f'Обязательно включи эти ID в features: {retained}. Не создавай для тех же элементов другие ID. ' if retained else ''
         messages = [
             {'role':'system','content':(
                 'Составь краткий список геометрических признаков всего изделия. '
@@ -1021,12 +1023,12 @@ class ApiAgent:
                 f'Для каждого элемента передай имя, ID и до {INVENTORY_FIELD_LIMIT} обязательных полей. '
                 f'Для одного наклонного канала по двум точкам зарезервируй поля {", ".join(DIRECTED_BORE_PASSPORT_FIELDS)}. '
                 'Размеры сейчас не вычисляй. Для prior_features сохрани точные ID, обязательные поля и bore_end, если указан. '
-                f'Обязательно включи эти ID в features: {retained}. Не создавай для тех же элементов другие ID. '
+                +preserve+
                 'Различай наружный профиль, фланец, отдельные осевые полости и перемычку, поперечные каналы, '
                 'проточки и фаски, если они есть на листе. Рамку, шероховатость и допуски не включай в 3D. '
                 'Поле bore_end задавай только для осевой расточки, которая начинается у указанной пары стенок. '
                 'Не задавай bore_end для фланца, перемычки или поперечных отверстий. '
-                'Результат пока предварительный. Отметки: [ID, текст, угол, x, y, w, h].')},
+                'Результат пока предварительный. Короткая запись OCR: [ID, текст, угол, x, y, w, h].')},
             {'role':'user','content':prompt+'\n'+json.dumps(evidence,ensure_ascii=False,separators=(',',':'))},
         ]
         item_id,message,function_name = self.request_schema_completion(
@@ -1065,7 +1067,8 @@ class ApiAgent:
         if context.get('inventory_guide'):
             for key in ('section_dimension_candidates','section_inner_intervals',
                         'section_web_candidate','section_end_wall_candidates','section_exterior_intervals',
-                        'section_axial_stations','section_end_hole_circle'):
+                        'section_axial_stations','section_end_hole_circle','raster_circle_scale',
+                        'raster_bore_steps','raster_rounded_ends','raster_outline_extent'):
                 if key in context:
                     evidence[key] = context[key]
         evidence['views'] = views
@@ -1103,6 +1106,12 @@ class ApiAgent:
                     'outer_arc_label_evidence относится к локальной дуге, габарит фланца требует отдельного обмера. '
                     'Наружный диаметр фланца имеет свою отдельную исходную отметку. ')
 
+            if context.get('bounded_raster_grouping'):
+                instructions += (
+                    ' В raster_outline_extent габарит оценён только по указанной оси, ширина фланца приведена отдельно. '
+                    'Межосевое расстояние не является габаритом. Не подставляй нули вместо неизвестных координат. '
+                    'Используй данные raster_bore_steps и raster_rounded_ends только для связанных признаков.'
+                )
             if any(set(row.get('required',()))==set(DIRECTED_BORE_PASSPORT_FIELDS) for row in group):
                 instructions += ' '+DIRECTED_BORE_PASSPORT_GUIDANCE
             started = time.perf_counter()
@@ -1175,6 +1184,18 @@ class ApiAgent:
                 self.emit(event('passport_draft_group',**tracking,item_id=item_id,
                                 status='cancelled' if cancelled.is_set() else 'failed',
                                 error=str(error),duration_s=time.perf_counter()-started))
+                if (context.get('bounded_raster_grouping') and drafts and not context.get('preliminary_draft')
+                        and not cancelled.is_set() and isinstance(error,ValueError)):
+                    partial=compile_grouped_passport_draft(groups[:len(drafts)],drafts,views,
+                        candidate_ids=body['candidate_ids'],source=record.get('source'),
+                        raster_scale=context.get('raster_circle_scale'),reject_pixel_extents=True)
+                    missing=[row['label'] for remaining in groups[len(drafts):] for row in remaining]
+                    partial['passport']['gaps'].append({
+                        'question':'Требуют разбора оставшиеся признаки: '+', '.join(missing)+'.',
+                        'box':views[0]['b'],
+                    })
+                    self.emit(event('passport_draft_group_checkpoint',**tracking,unprocessed=missing))
+                    return item_id,partial
                 raise
             drafts.append(part)
             self.emit(event('passport_draft_group',**tracking,item_id=item_id,
@@ -1182,7 +1203,8 @@ class ApiAgent:
         if cancelled.is_set():
             return None,None
         return item_id,compile_grouped_passport_draft(groups,drafts,views,candidate_ids=body['candidate_ids'],
-                                                      source=record.get('source'))
+                source=record.get('source'),raster_scale=context.get('raster_circle_scale'),
+                reject_pixel_extents=bool(context.get('bounded_raster_grouping')))
 
     def recover_passport_source_numbers(self, record, clarification, cancelled):
         from passport_source_numbers import (parse_source_number_selection, source_number_candidates,
@@ -1611,11 +1633,16 @@ class ApiAgent:
                 return None
             return readiness
 
-        if (local_raster and 'candidate_structure' not in context and 'preliminary_draft' in context
-                and 'section_dimension_candidates' in context and context.get('view_layout_hypotheses')
-                and separators is not None and not record['body'].get('features') and not cancelled.is_set()):
+        bounded_raster = bool(context.get('raster_outline_extent') and context.get('raster_bore_steps'))
+        resumed_axial = 'preliminary_draft' in context and 'section_dimension_candidates' in context
+        if (local_raster and 'candidate_structure' not in context and (bounded_raster or resumed_axial)
+                and context.get('view_layout_hypotheses') and (bounded_raster or separators is not None)
+                and not record['body'].get('features') and not cancelled.is_set()):
+            inventory_context=prompt_context
+            if bounded_raster and (context.get('ocr') or {}).get('scoped_to_traces') and record.get('ocr'):
+                inventory_context={**prompt_context,'ocr':record['ocr']}
             try:
-                guide = self.propose_passport_inventory(record,prompt_context,prompt,cancelled)
+                guide = self.propose_passport_inventory(record,inventory_context,prompt,cancelled)
             except (ProviderAnswerLimit,ValueError) as error:
                 self.emit(event('passport_draft_inventory',drawing_id=drawing_id,revision=revision,
                                 status='incomplete',error=str(error)))
@@ -1623,7 +1650,8 @@ class ApiAgent:
                                            'Предыдущая редакция сохранена.') from error
             if cancelled.is_set():
                 return None
-            context = {**prompt_context,'candidate_structure':guide,'inventory_guide':True}
+            context = {**inventory_context,'candidate_structure':guide,'inventory_guide':True,
+                       'bounded_raster_grouping':bounded_raster}
         grouped=compact and 'candidate_structure' in context and not record['body'].get('features')
         draft_before=None
         for attempt in range(1 if grouped else 2):
@@ -1639,6 +1667,23 @@ class ApiAgent:
                     )
             except ProviderAnswerLimit as error:
                 self.emit(event('passport_draft_recovery',drawing_id=drawing_id,status='answer_limit'))
+                if (not attempt and not grouped and local_raster and not cancelled.is_set()
+                        and not record['body'].get('features') and context.get('view_layout_hypotheses')):
+                    self.emit(event('passport_draft_recovery',drawing_id=drawing_id,status='grouping_after_answer_limit'))
+                    try:
+                        guide=self.propose_passport_inventory(record,prompt_context,prompt,cancelled)
+                    except (ValueError,urllib.error.HTTPError) as inventory_error:
+                        if isinstance(inventory_error,urllib.error.HTTPError):
+                            inventory_error.close()
+                        self.emit(event('passport_draft_inventory',drawing_id=drawing_id,
+                                        revision=revision,status='incomplete',error=str(inventory_error)))
+                    else:
+                        if cancelled.is_set():
+                            return None
+                        context={**prompt_context,'candidate_structure':guide,'inventory_guide':True,
+                                 'bounded_raster_grouping':True}
+                        grouped=True
+                        continue
                 raise PassportDraftBlocked('Локальная модель не уместила черновик паспорта в лимит ответа.') from error
             except urllib.error.HTTPError as error:
                 if error.code not in (400,422):

@@ -3333,6 +3333,67 @@ class CompactToolsTests(unittest.TestCase):
         self.assertEqual([call.args[1]['name'] for call in mcp.call.call_args_list],
                          ['tflex_get_drawing_passport','tflex_check_drawing_passport_update'])
 
+    def test_raster_answer_limit_checkpoints_validated_groups_with_same_passport_id(self):
+        self.check_grouped_raster_checkpoint(direct=False)
+
+    def test_measured_outline_starts_with_inventory_without_large_ocr(self):
+        self.check_grouped_raster_checkpoint(direct=True)
+
+    def check_grouped_raster_checkpoint(self, *, direct):
+        from backend import PassportDraftBlocked, ProviderAnswerLimit
+
+        drawing_id='6e9ab760-66e3-47eb-9729-1e35c06d0c21'
+        record={'drawing_id':drawing_id,'revision':1,'source':{'sha256':'a'*64,'width':100,'height':100},
+                'body':{'candidate_ids':[],'features':[]}}
+        mcp=Mock(tools=self.tools,application_id='fixture',mode_instructions='')
+        answers={
+            'tflex_get_drawing_passport':record,
+            'tflex_check_drawing_passport_update':{'status':'succeeded','drawing_id':drawing_id,'revision':1,
+                'ready_for_construction':False,'issues':[{'code':'GAP','question':'Не разобраны рёбра'}]},
+            'tflex_save_drawing_passport':{'drawing_id':drawing_id,'revision':2,'ready_for_construction':False,
+                                          'question':'Сверьте оставшиеся рёбра.'},
+        }
+        mcp.call.side_effect=lambda _,request:{'structuredContent':answers[request['name']]}
+        settings={'url':'http://127.0.0.1:8080/v1','model':'qwen3.8-flash-next-iq2_xs','drawing_text_only':True}
+        agent=ApiAgent(settings,Mock(),Mock(),mcp=mcp)
+        labels={'stock':'Основание','hole':'Отверстие','ribs':'Рёбра'}
+        inventory={'features':[{'id':key,'label':label,'required':['height']} for key,label in labels.items()]}
+        first={'features':[{'i':key,'l':labels[key],'v':['view_1'],'r':['height'],
+                           'p':[{'k':'height','s':'estimated','v':20,'e':{'u':'mm'}}]} for key in ('stock','hole')],
+               'steps':[],'gaps':[],'source_requirements':[]}
+        tall=[('inventory',{'content':json.dumps(inventory)},None),
+              ('group-1',{'content':json.dumps(first)},None),ProviderAnswerLimit('second group length')]
+        if not direct:
+            tall.insert(0,ProviderAnswerLimit('full draft length'))
+        view={'role':'top','box':[0,0,80,60],'reviewed':False}
+        measured={'axis':'X','extent_mm_estimated':116.91}
+        with (patch('drawing_input.drawing_stroke_evidence',return_value=[{'box':[0,0,80,60]}]),
+              patch('drawing_feature_evidence.drawing_circle_evidence',return_value=[{'center_px':[40,32]}]),
+              patch('drawing_input.drawing_circular_scale',return_value={'px_per_mm':3.13,'source_spans':[]}),
+              patch('drawing_input.drawing_section_bore_evidence',return_value=[{'diameter_mm_estimated':22}]),
+              patch('drawing_input.drawing_flange_extent_evidence',return_value=measured if direct else None),
+              patch('drawing_input.drawing_section_dimension_evidence',return_value=None),
+              patch.object(agent,'drawing_view_hypotheses',return_value=[view]),
+              patch.object(agent,'request_schema_completion',side_effect=tall) as provider):
+            with self.assertRaisesRegex(PassportDraftBlocked,'редакции 2'):
+                agent.recover_passport_draft(drawing_id,'Построй модель.',threading.Event())
+        expected=['inventory_drawing_features','drawing_passport_group','drawing_passport_group']
+        if not direct:
+            expected.insert(0,'drawing_passport_compact_draft')
+        self.assertEqual([call.args[1]['name'] for call in provider.call_args_list],expected)
+        if direct:
+            for call in provider.call_args_list:
+                self.assertIn(json.dumps(measured,separators=(',',':')),call.args[0][1]['content'])
+        self.assertEqual([call.args[1]['name'] for call in mcp.call.call_args_list],
+                         ['tflex_get_drawing_passport','tflex_check_drawing_passport_update','tflex_save_drawing_passport'])
+        saved=mcp.call.call_args.args[1]['arguments']
+        self.assertEqual((saved['drawing_id'],saved['expected_revision']),(drawing_id,1))
+        self.assertEqual(set(saved),{'drawing_id','expected_revision','preliminary_draft'})
+        draft=saved['preliminary_draft']
+        self.assertEqual([row['id'] for row in draft['features']],['stock','hole'])
+        self.assertIn('Рёбра',draft['passport']['gaps'][-1]['question'])
+        self.assertFalse(draft['passport']['views'][0]['reviewed'])
+
     def test_local_compact_format_error_retries_once_before_saving(self):
         drawing_id='6e9ab760-66e3-47eb-9729-1e35c06d0c21'
         record={'drawing_id':drawing_id,'revision':1,'source':{'sha256':'a'*64,'width':100,'height':100},

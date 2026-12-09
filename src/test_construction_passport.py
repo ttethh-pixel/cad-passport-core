@@ -463,6 +463,11 @@ class ConstructionPassportTests(unittest.TestCase):
         self.assertIsNone(requested_saved_passport('Построй модель по паспорту '+passport+' и добавь карман'))
 
 class PreliminaryPassportQuestionTest(unittest.TestCase):
+    def test_first_revision_question_mentions_only_the_saved_source(self):
+        question=App.passport_input_question({'revision':1,'body':{'passport':{'gaps':[]}}})
+        self.assertIn('Исходный лист сохранён',question)
+        self.assertNotIn('Черновик паспорта сохранён',question)
+
     def test_saved_proposal_reuses_its_targeted_question_on_same_source(self):
         record={'revision':3,'source':{'sha256':'sha'},'body':{'passport':{'gaps':[]}},
                 'preliminary_draft':{'source_sha256':'sha','question':'Укажите глубину расточки.'}}

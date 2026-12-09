@@ -489,7 +489,8 @@ def validate_passport_group_boxes(draft, source):
                          +'. Формат [x, y, ширина, высота], последние два числа — не координаты угла')
 
 
-def compile_grouped_passport_draft(groups, drafts, views, *, candidate_ids=None, source=None):
+def compile_grouped_passport_draft(groups, drafts, views, *, candidate_ids=None, source=None,
+                                   raster_scale=None, reject_pixel_extents=False):
     """Validate every response and return one canonical draft. The shared views remain authoritative."""
     _need(isinstance(groups, list) and groups, 'No passport groups')
     _need(isinstance(drafts, list) and len(drafts)==len(groups), 'Missing or extra passport group response')
@@ -509,7 +510,8 @@ def compile_grouped_passport_draft(groups, drafts, views, *, candidate_ids=None,
             _need(isinstance(rows, list) and len(rows)<=limit, f'Group {index}: invalid {name} array')
             compact[name].extend(rows)
 
-    canonical = compile_compact_passport_draft(compact, candidate_ids=candidate_ids)
+    canonical = compile_compact_passport_draft(compact, candidate_ids=candidate_ids,
+        raster_scale=raster_scale,reject_pixel_extents=reject_pixel_extents)
     if source is not None:
         validate_passport_group_boxes(canonical,source)
     features = {feature['id']:feature for feature in canonical['features']}
