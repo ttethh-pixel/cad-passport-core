@@ -166,7 +166,7 @@ def drawing_stroke_evidence(mcp, drawing_id, revision, source, *, include_circle
     return read_drawing_stroke_boxes(mcp,drawing_id,revision,boxes,include_circles=include_circles)
 
 
-def read_drawing_stroke_boxes(mcp, drawing_id, revision, boxes, *, include_circles=False):
+def read_drawing_stroke_boxes(mcp, drawing_id, revision, boxes, *, include_circles=False, line_limit=10):
     try:
         response=mcp.call('tools/call',{'name':'tflex_read_drawing_strokes','arguments':{
             'drawing_id':drawing_id,'revision':revision,'boxes':boxes,
@@ -186,7 +186,7 @@ def read_drawing_stroke_boxes(mcp, drawing_id, revision, boxes, *, include_circl
         for stroke in region.get('strokes') or ():
             axis=stroke.get('axis')
             start,end=stroke.get('start_px'),stroke.get('end_px')
-            if (axis in axes and len(axes[axis])<10 and isinstance(start,list) and isinstance(end,list)
+            if (axis in axes and len(axes[axis])<line_limit and isinstance(start,list) and isinstance(end,list)
                     and len(start)==len(end)==2 and all(type(value) is int for value in start+end)):
                 axes[axis].append(start+end)
         if include_circles and isinstance(region.get('circles'),list):
@@ -256,6 +256,37 @@ def drawing_circular_scale(mcp, drawing_id, revision, source, strokes, ocr):
             candidates.extend({**row,'focused_read':True} for row in data['ocr'].get('candidates') or ())
     observations=dimension_observations(circles,lines,candidates)
     return circular_scale_evidence(circles,observations,candidates,require_focused_read=True)
+
+
+def drawing_section_bore_evidence(mcp, drawing_id, revision, source, scale):
+    from drawing_section_bores import axial_bore_observations
+
+    if not scale or not any(len(row['diameters_mm_estimated'])>1 for row in scale['circles']):
+        return []
+    width,height=source.get('width'),source.get('height')
+    if type(width) is not int or type(height) is not int or min(width,height)<100:
+        return []
+    centers=[row['center_px'] for row in scale['circles']]
+    boxes=[]
+    for box in source.get('layout_candidates') or ():
+        if (not isinstance(box,list) or len(box)!=4 or any(type(value) is not int for value in box)
+                or min(box[:2])<0 or min(box[2:])<80 or box[0]+box[2]>width or box[1]+box[3]>height):
+            continue
+        x,y,w,h=box
+        if any(x<=cx<=x+w and y<=cy<=y+h for cx,cy in centers):
+            continue
+        boxes.append(box)
+        if len(boxes)==3:
+            break
+    if len(boxes)<3:
+        x,y=round(width*.52),round(height*.50)
+        boxes.append([x,y,round(width*.46),round(height*.29)])
+    boxes=list(dict.fromkeys(tuple(box) for box in boxes))
+    if sum(w*h for x,y,w,h in boxes)>4000000:
+        return []
+    return axial_bore_observations(scale,read_drawing_stroke_boxes(
+        mcp,drawing_id,revision,[list(box) for box in boxes],line_limit=32,
+    ))
 
 
 def drawing_numeric_candidates(mcp, drawing_id, revision, source):

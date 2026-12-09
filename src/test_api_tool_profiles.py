@@ -2915,6 +2915,25 @@ class CompactToolsTests(unittest.TestCase):
         request=mcp.call.call_args.args[1]['arguments']
         self.assertFalse(request['passport']['views'][0]['reviewed'])
 
+    def test_raster_passport_reports_remaining_gap_without_saving(self):
+        from backend import PassportDraftBlocked
+        drawing_id='6e9ab760-66e3-47eb-9729-1e35c06d0c21'
+        record={'drawing_id':drawing_id,'revision':1,'body':{'candidate_ids':[]}}
+        ready={'status':'succeeded','drawing_id':drawing_id,'revision':1,'ready_for_construction':False,
+               'issues':[{'code':'GAP','question':'Уточните толщину фланца?'}]}
+        mcp=Mock(tools=self.tools,application_id='fixture',mode_instructions='')
+        mcp.call.side_effect=[{'structuredContent':value} for value in (record,ready)]
+        agent=ApiAgent({'url':'https://example.com/v1','model':'Shokin'},Mock(),Mock(),mcp=mcp)
+        draft={'features':[],'passport':{'views':[],'steps':[],'gaps':[]}}
+        response={'tool_calls':[{'id':'draft-1','function':{
+            'name':'drawing_passport_draft','arguments':json.dumps(draft),
+        }}]}
+        with patch.object(agent,'request_completion',return_value=('draft',response)):
+            with self.assertRaisesRegex(PassportDraftBlocked,'толщину фланца'):
+                agent.recover_passport_draft(drawing_id,'Разбери исходник.',threading.Event())
+        self.assertEqual([x.args[1]['name'] for x in mcp.call.call_args_list],
+                         ['tflex_get_drawing_passport','tflex_check_drawing_passport_update'])
+
     def test_first_local_read_cannot_confirm_proposed_views_from_ocr(self):
         trusted={'id':'front','kind':'view','label':'Главный','reviewed':True,'box':[2,3,80,60]}
         side={'id':'side','kind':'view','label':'Боковой','reviewed':True,'box':[90,3,50,60]}

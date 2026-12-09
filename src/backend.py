@@ -1066,7 +1066,8 @@ class ApiAgent:
                            if compact else {'name':'drawing_passport_draft','schema':schema})
         context = {key:record[key] for key in ('source','body','ocr') if key in record}
         if self.settings.get('drawing_text_only') is True:
-            from drawing_input import drawing_circular_scale, drawing_numeric_candidates, drawing_stroke_evidence
+            from drawing_input import (drawing_circular_scale, drawing_numeric_candidates, drawing_section_bore_evidence,
+                                       drawing_stroke_evidence)
             strokes = drawing_stroke_evidence(self.mcp,drawing_id,revision,source,include_circles=local_raster)
             if cancelled.is_set():
                 return None
@@ -1082,6 +1083,10 @@ class ApiAgent:
                                             source_spans=scale['source_spans'],px_per_mm=scale['px_per_mm']))
                         if scale and user_clarified:
                             context['raster_circle_scale'] = scale
+                            sections=drawing_section_bore_evidence(self.mcp,drawing_id,revision,source,scale)
+                            if sections:
+                                context['raster_bore_steps'] = sections
+                                self.emit(event('passport_raster_bore_steps',drawing_id=drawing_id,steps=sections))
                         else:
                             context['circular_strokes_px'] = circles
                 context['raster_strokes_px'] = [
@@ -1141,6 +1146,10 @@ class ApiAgent:
         if 'raster_circle_scale' in context:
             format_guidance += ('raster_circle_scale даёт приближённые диаметры по двум размерным линиям одного вида. '
                                 'Сверь с явными номиналами и разрезом. Не записывай оценку как подтверждённый размер. ')
+        if 'raster_bore_steps' in context:
+            format_guidance += ('raster_bore_steps различает проход и расточку по стенкам разреза. Используй отдельные '
+                                'ключи diameter, counterbore_diameter и counterbore_depth. Указанная сторона относится '
+                                'к пикселям листа. Оценки сверяй с номиналами и сторонами в паспорте. ')
         if 'circular_strokes_px' in context:
             format_guidance += ('circular_strokes_px содержит кандидаты окружностей. Общий центр помогает найти '
                                 'соосные контуры. Это пиксели, а nearby_ocr_ids означает только близость подписи. ')
@@ -1309,6 +1318,8 @@ class ApiAgent:
                         details.append(f'вид {views.get(identifier,identifier)} нужно сверить с исходным листом')
                     elif issue.get('code')=='FEATURE_VIEW_MISSING':
                         details.append(f'элемент {features.get(identifier,identifier)} нужно связать с его видом')
+                    elif issue.get('code')=='GAP' and isinstance(issue.get('question'),str):
+                        details.append(issue['question'].rstrip('.?'))
                     elif issue.get('code')=='SOURCE_REQUIREMENT_UNACCOUNTED':
                         label=issue.get('description') or identifier
                         details.append(f'требование «{label}» не связано с параметрами элемента')
