@@ -1114,7 +1114,9 @@ class ApiAgent:
             if context.get('bounded_raster_grouping'):
                 instructions += (
                     ' В raster_outline_extent габариты оценены по полю axis и отдельно по transverse_extent, если оно есть. '
-                    'Ширина фланца приведена отдельно. '
+                    'Ширина фланца приведена отдельно. В section_heights.overall_height указана общая высота, '
+                    'в section_heights.base_height — высота основания. Для этих полей используй свой номинал и source_box. '
+                    'Толщина фланца и глубина расточки относятся к соответствующим локальным элементам. '
                     'Межосевое расстояние не является габаритом. Не подставляй нули вместо неизвестных координат. '
                     'Используй данные raster_bore_steps и raster_rounded_ends только для связанных признаков.'
                 )
@@ -1589,7 +1591,8 @@ class ApiAgent:
             format_guidance += ('raster_outline_extent измеряет наружный габарит между двумя проверенными краями. '
                                 'flange_width содержит отдельный номинал ширины фланца из разреза. '
                                 'В transverse_extent приведена оценка поперечного габарита по двум дугам ушек. '
-                                'Габариты являются оценками. ')
+                                'В section_heights привязаны отдельные номиналы общей высоты и высоты основания. '
+                                'Плановые габариты являются оценками. ')
         if 'raster_bore_steps' in context:
             format_guidance += ('raster_bore_steps различает проход и расточку по стенкам разреза. Используй отдельные '
                                 'ключи diameter, counterbore_diameter и counterbore_depth. Указанная сторона относится '

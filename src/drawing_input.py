@@ -319,16 +319,52 @@ def drawing_flange_extent_evidence(mcp,drawing_id,revision,source,scale,rounded,
         if traces:
             result=flange_extent_result(width,rim,traces,end,factor)
             if result:
-                witnesses.append(result)
+                witnesses.append((result,step))
     if len(witnesses)!=1:
         return None
-    result,=witnesses
+    (result,step),=witnesses
     ears=mounting_ear_probes(result,scale,end['view_box'],source)
     traces=[_read_passport_radial_traces(mcp,drawing_id,revision,source,rays) for _,rays,_ in ears]
     transverse=transverse_flange_extent(ears,traces,factor)
     if transverse:
         result['transverse_extent']=transverse
+    heights=_read_vertical_extents(mcp,drawing_id,revision,source,scale,step,result['flange_width'])
+    if heights:
+        result['section_heights']=heights
     return result
+
+
+def _read_vertical_extents(mcp,drawing_id,revision,source,scale,step,flange):
+    from drawing_vertical_extents import (
+        vertical_arrow_boxes, vertical_extent_arrows, vertical_extent_marks,
+        vertical_extent_nominal, vertical_extent_windows, vertical_label_crops,
+    )
+
+    windows=vertical_extent_windows(step,flange,source)
+    if not windows:
+        return {}
+    regions=read_drawing_stroke_boxes(mcp,drawing_id,revision,[box for _,box in windows],
+                                      line_limit=32,stroke_metadata=True)
+    heights={}
+    for kind,box in windows:
+        region=next((row for row in regions if row['box']==box),None)
+        if not region:
+            continue
+        found=[]
+        for bar in vertical_extent_marks(kind,region,step,flange):
+            arrows=vertical_arrow_boxes(bar,source)
+            masks=read_drawing_stroke_boxes(mcp,drawing_id,revision,arrows,stroke_metadata=True) if arrows else []
+            if not vertical_extent_arrows(bar,arrows,masks):
+                continue
+            readings=[(crop,_focused_raster_readings(mcp,drawing_id,revision,source,crop,
+                        reading='digits',**({'rotation_deg':rotation} if rotation is not None else {})))
+                      for crop,rotation in vertical_label_crops(bar)]
+            nominal=vertical_extent_nominal(bar,readings,scale['px_per_mm'])
+            if nominal:
+                found.append(nominal)
+        if len(found)==1:
+            heights[kind]=found[0]
+    return heights
 
 
 def drawing_section_bore_evidence(mcp, drawing_id, revision, source, scale):
@@ -401,9 +437,13 @@ def drawing_section_bore_evidence(mcp, drawing_id, revision, source, scale):
 
 
 def _bore_dimension_readings(mcp,drawing_id,revision,source,box):
+    return _focused_raster_readings(mcp,drawing_id,revision,source,box,rotation_deg=0)
+
+
+def _focused_raster_readings(mcp,drawing_id,revision,source,box,**options):
     try:
         response=mcp.call('tools/call',{'name':'tflex_read_drawing_region_ocr','arguments':{
-            'drawing_id':drawing_id,'revision':revision,'box':box,'rotation_deg':0,
+            'drawing_id':drawing_id,'revision':revision,'box':box,**options,
         }})
     except (OSError,RuntimeError):
         return []
