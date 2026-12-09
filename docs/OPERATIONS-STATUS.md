@@ -2,7 +2,7 @@
 
 Этот файл сформирован из [mcp/catalog.mjs](../mcp/catalog.mjs) командой `node scripts/render-operation-catalog.mjs`.
 
-В каталоге **88 операций** для `tflex_run`, включая управление документами, аннотации и экспериментальные действия. У каждой операции свои условия доступа. Ограничения, допустимые аргументы и диагностические отказы приведены в [подробном справочнике](OPERATIONS.md).
+В каталоге **89 операций** для `tflex_run`, включая управление документами, аннотации и экспериментальные действия. У каждой операции свои условия доступа. Ограничения, допустимые аргументы и диагностические отказы приведены в [подробном справочнике](OPERATIONS.md).
 
 Статус разработки указан в таблице. Испытанные режимы с именной приёмкой на текущей сборке возвращаются в `acceptance.verified_modes`. Для `experimental_unverified` требуется явно включённый исследовательский режим.
 
@@ -61,6 +61,7 @@
 | create_spiral | Построить винтовое тело по профилю | solid | experimental_unverified |
 | transform_operation | Повернуть и переместить тело | preserve_selected | implemented_partially_verified |
 | create_capsule_profile | Создать параметрический профиль с двумя полукруглыми торцами | profile | implemented_unverified |
+| create_arc_line_profile | Создать замкнутый профиль из дуг и прямых | profile | implemented_unverified |
 | create_polygon_profile | Создать замкнутый многоугольный профиль | profile | implemented_unverified |
 | create_sheet_metal_stock | Создать листовую заготовку | solid | experimental_unverified |
 | bend_sheet_metal | Согнуть лист по двум точкам | solid | experimental_unverified |

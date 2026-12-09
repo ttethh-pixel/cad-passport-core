@@ -2,6 +2,7 @@
 import {radialBoreSteps,radialBoreMaterial} from './radial-bore-passport.mjs';
 import {boreEntryEdge,boreEntryMaterial} from './bore-entry-chamfer.mjs';
 import {doubleCounterbores,doubleCounterboreSteps,doubleCounterboreMaterial} from './double-counterbore.mjs';
+import {tangentLobedBasePassport,lobedBaseSteps,lobedBaseFaces} from './tangent-lobed-base.mjs';
 import {getCoverage,coverageToolDefinition} from './coverage.mjs';
 import {getEskdTraining,checkEskdFlange,getDrawingRecipes} from './eskd-training.mjs';
 import {inspectDimensionSpecifications} from './dimension-specification.mjs';
@@ -208,10 +209,10 @@ const tools=[
     lobed_flange:{type:'object'},
     inputSchema:{type:'object'},args:{type:'object'},checks:{type:'array',maxItems:40,items:{type:'object'}}
   },['document_id','expected_revision']),
-  tool('tflex_prepare_passport_build_plan','Подготовить отдельные операции по актуальному паспорту в закреплённом документе. По умолчанию выбирает типизированный план для пустой детали. scope=axial_base готовит сверенную осевую часть, scope=radial_bores готовит поперечные отверстия. Для входной фаски укажите scope=bore_entry_chamfer и feature_id. Для двусторонней расточки в существующем теле укажите scope=double_counterbore и feature_id. Модель изменяется после отдельных вызовов tflex_run.',{
+  tool('tflex_prepare_passport_build_plan','Подготовить отдельные операции по актуальному паспорту в закреплённом документе. По умолчанию выбирает типизированный план для пустой детали. scope=axial_base готовит сверенную осевую часть, scope=radial_bores готовит поперечные отверстия. Для входной фаски укажите scope=bore_entry_chamfer и feature_id. Для двусторонней расточки укажите scope=double_counterbore и feature_id. Для фасонного основания в пустой детали укажите scope=tangent_lobed_base. Модель изменяется после отдельных вызовов tflex_run.',{
     drawing_id:text,passport_revision:{type:'integer',minimum:1},document_id:text,expected_revision:{type:'integer',minimum:0},
     completed_operations:{type:'array',items:text,minItems:1,maxItems:32},
-    scope:{type:'string',enum:['axial_base','radial_bores','bore_entry_chamfer','double_counterbore']},feature_id:text,
+    scope:{type:'string',enum:['axial_base','radial_bores','bore_entry_chamfer','double_counterbore','tangent_lobed_base']},feature_id:text,
   },['drawing_id','passport_revision','document_id','expected_revision']),
   tool('tflex_run_auto_sequence','Авто CAD. Выполнить упорядоченную последовательность проверенных recipe: и обычных операций MCP в одном закреплённом документе. Все шаги проверяются до первой записи. UUID пакета позволяет сверить исход и остановить выполнение перед следующей операцией. Укажи bindings_from с UUID последнего завершённого пакета того же документа, если используешь его ключи. Используй {$step:key} для ссылки и {$step:key,path:"/measurements/result/after/size_mm/2"} для обмера. Для результата рецепта укажи output_step — ключ нативного шага из описания рецепта. После сверки для продолжения передай тот же список steps, текущую ревизию, новый UUID и resume_from с UUID прежнего пакета.',{
     document_id:text,expected_revision:{type:'integer',minimum:0},operation_id:text,resume_from:text,bindings_from:text,
@@ -393,6 +394,7 @@ async function connect(pid){
     connection.drawingEndDiameterCandidate=result.drawing_end_diameter_candidate===true;
     connection.drawingViewPosition=result.drawing_view_position===true;
     connection.drawingAnnotationsVersion=result.drawing_annotations_version||0;
+    connection.arcLineProfile=result.arc_line_profile===true;
     connection.documentSaveCopy=result.document_save_copy===true;
     connection.technicalAnnotationsInspectionCandidate=result.technical_annotations_inspection_candidate===true;
     connection.roughnessAbsoluteCandidate=result.roughness_absolute_candidate===true;
@@ -956,6 +958,8 @@ async function run(args,{verifiedSectionChamfer=false}={}){
     throw Error('BRIDGE_UPDATE_REQUIRED: axial stock cutter for X or Y');
   if(args.id==='create_cylinder'&&values.stock_ref&&!connection?.stockBoreDatums)
     throw Error('BRIDGE_UPDATE_REQUIRED: stock bore datum bindings');
+  if(args.id==='create_arc_line_profile'&&!connection?.arcLineProfile)
+    throw Error('BRIDGE_UPDATE_REQUIRED: arc and line profiles require a bridge with arc_line_profile');
   if(args.id==='create_polygon_profile'&&values.bind_taper_coordinates&&!connection?.namedTaperProfile)
     throw new Error('Обновите мост T-FLEX для восстановления конического профиля.');
   if(args.id==='create_polygon_profile'&&values.bind_planar_coordinates&&!connection?.namedOrthogonalProfile)
@@ -1772,6 +1776,27 @@ async function call(name,a={}){
             drawing_id:a.drawing_id,revision:a.passport_revision,
           })});
           return {...plan,scope:'axial_base',feature_id:axial.feature_id,stations_mm:axial.stations_mm,ready_for_full_model:false};
+        }
+        if(a.scope==='tangent_lobed_base'){
+          if(!connection?.arcLineProfile)throw Error('BRIDGE_UPDATE_REQUIRED: arc_line_profile');
+          if(a.completed_operations!==undefined)throw Error('LOBED_BASE_REQUIRES_FRESH_PLAN');
+          const {stepwise}=await matchPassportRecipe(record,undefined,workflowEnvironment(),{stepwiseOnly:true});
+          const base=stepwise?.kind==='tangent_lobed_base'&&
+            tangentLobedBasePassport(record.body.features,record.body.allow_assumptions===true);
+          if(!base)throw Error('LOBED_BASE_REQUIRES_REVIEWED_PASSPORT');
+          const enabled=!requiresUnavailableMassProperties('extrude',{expected:{volume_mm3:base.volume_mm3}});
+          const steps=lobedBaseSteps(base,enabled);
+          const checks=lobedBaseFaces(base).map(({expected})=>({after:'base_stock',scope:'face',selector:{
+            kind:'face',target:{$step:'base_stock'},surface_type:'CylinderSurface',
+            bounds:{min_mm:expected.min_mm,max_mm:expected.max_mm,tolerance_mm:.035},
+          }}));
+          const plan=await checkBuildPlan({document_id:a.document_id,expected_revision:a.expected_revision,steps,checks},
+            {...dependencies,readContext:async()=>{
+              const context=await dependencies.readContext();
+              if(!emptyPassportConstruction(context))throw Error('LOBED_BASE_REQUIRES_EMPTY_DOCUMENT');
+              return context;
+            },register:definition=>register(definition,{drawing_id:a.drawing_id,revision:a.passport_revision})});
+          return {...plan,scope:a.scope,feature_id:base.feature_id};
         }
         if(['radial_bores','bore_entry_chamfer','double_counterbore'].includes(a.scope)){
           if(a.completed_operations!==undefined)throw Error('PASSPORT_FEATURE_REQUIRES_FRESH_PLAN');

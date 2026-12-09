@@ -56,6 +56,59 @@ namespace TflexCodexBridge {
       return profile;
     }
 
+    // TFlexAPI.xml: FreeNode(Document,Parameter,Parameter), SegmentOutline(Document,Node,Node),
+    // ThreePointArcOutline(Document,Node,Node,Node), Area.AppendContour, OutlineContourSegment.Direction.
+    // TFlexAPI3D.xml: AreaProfile.Area, AreaProfile.WorkSurface and StandardWorkplane.StandardType.Top.
+    AreaProfile BuildArcLineProfile(Document document,Dictionary<string,object> args,string name) {
+      var raw=args.ContainsKey("segments")?args["segments"] as System.Collections.IList:null;
+      if(raw==null||raw.Count<2||raw.Count>64)throw new ArgumentException("ARC_LINE_PROFILE_REQUIRES_2_TO_64_SEGMENTS");
+      var starts=new List<double[]>();var vias=new List<double[]>();
+      foreach(var row in raw) {
+        var segment=row as Dictionary<string,object>;
+        if(segment==null||!segment.ContainsKey("start_mm")||segment.Keys.Any(k=>k!="start_mm"&&k!="via_mm"))
+          throw new ArgumentException("ARC_LINE_PROFILE_INVALID_SEGMENT");
+        starts.Add(ArcLinePoint(segment,"start_mm"));
+        vias.Add(segment.ContainsKey("via_mm")?ArcLinePoint(segment,"via_mm"):null);
+      }
+      for(int i=0;i<starts.Count;i++) {
+        var start=starts[i];var finish=starts[(i+1)%starts.Count];var mid=vias[i];
+        double dx=finish[0]-start[0],dy=finish[1]-start[1],span=Math.Sqrt(dx*dx+dy*dy);
+        if(span<=.001)throw new ArgumentException("ARC_LINE_PROFILE_DUPLICATE_VERTEX");
+        if(mid!=null){
+          double turn=Math.Abs(dx*(mid[1]-start[1])-dy*(mid[0]-start[0]));
+          if(turn<=.001*span)throw new ArgumentException("ARC_LINE_PROFILE_COLLINEAR_ARC");
+        }
+      }
+      if(vias.All(point=>point==null))throw new ArgumentException("ARC_LINE_PROFILE_REQUIRES_ARC");
+      // Top local XY is the 180-degree rotation of world XY.
+      Func<double[],FreeNode> node=point=>new FreeNode(document,-point[0],-point[1]);
+      var endpoints=starts.Select(node).ToArray();
+      var area=new Area(document);var contour=area.AppendContour();
+      for(int i=0;i<endpoints.Length;i++){
+        var finish=endpoints[(i+1)%endpoints.Length];
+        Outline segment=vias[i]==null?(Outline)new SegmentOutline(document,endpoints[i],finish):
+          new ThreePointArcOutline(document,endpoints[i],node(vias[i]),finish);
+        AddParametricOutline(contour,segment);
+      }
+      return new AreaProfile(document){Name=name,Area=area,
+        WorkSurface=new StandardWorkplane(document,StandardWorkplane.StandardType.Top)};
+    }
+
+    static bool ArcLineSheetValid(AreaProfile profile) {
+      return profile!=null&&profile.Geometry.SheetContour!=null&&
+        profile.Geometry.SheetBox!=null&&profile.Geometry.SheetBox.Valid;
+    }
+
+    static double[] ArcLinePoint(Dictionary<string,object> segment,string key) {
+      var point=segment[key] as System.Collections.IList;
+      if(point==null||point.Count!=2||!point.Cast<object>().All(IsJsonNumber))
+        throw new ArgumentException("ARC_LINE_PROFILE_REQUIRES_NUMERIC_XY");
+      var xy=point.Cast<object>().Select(value=>Convert.ToDouble(value,CultureInfo.InvariantCulture)).ToArray();
+      if(xy.Any(value=>Double.IsNaN(value)||Double.IsInfinity(value)||Math.Abs(value)>100000))
+        throw new ArgumentException("ARC_LINE_PROFILE_XY_OUT_OF_RANGE");
+      return xy;
+    }
+
     AreaProfile BuildCapsuleProfile(Document document,Dictionary<string,object> args,string name) {
       double length=Positive(args,"straight_length_mm"), radius=Positive(args,"radius_mm");
       string axis=S(args,"axis");

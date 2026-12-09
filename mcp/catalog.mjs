@@ -413,6 +413,22 @@ export const operations = [
     ['axis','radius_mm','straight_length_mm'],[{args:{axis:'X',radius_mm:11,straight_length_mm:38}}],
     ['TFlex.Model.Model2D.ThreePointArcOutline','TFlex.Model.Model2D.SegmentOutline','TFlex.Model.Model3D.AreaProfile'],
     ['Начинайте с пустой 3D-детали. Полный продольный размер равен straight_length_mm + 2 × radius_mm. Возьмите created_ref и выполните extrude.']),
+  operation('create_arc_line_profile','Создать замкнутый профиль из дуг и прямых','sketch',
+    'Создать редактируемый 3D-профиль из точных круговых дуг и отрезков на Top в мировых XY.',
+    {name,segments:{type:'array',minItems:2,maxItems:64,items:{type:'object',additionalProperties:false,
+      required:['start_mm'],properties:{
+        start_mm:{type:'array',items:{type:'number',minimum:-100000,maximum:100000},minItems:2,maxItems:2,
+          description:'Мировая точка [X,Y] начала сегмента, мм. Порядок вершин задаёт обход.'},
+        via_mm:{type:'array',items:{type:'number',minimum:-100000,maximum:100000},minItems:2,maxItems:2,
+          description:'Мировая точка [X,Y], через которую проходит дуга между текущей и следующей вершинами, мм.'},
+      }}}},['segments'],
+    [{description:'Две полудуги с противоположными промежуточными точками образуют один круг.',args:{segments:[
+      {start_mm:[-5,0],via_mm:[0,5]},{start_mm:[5,0],via_mm:[0,-5]}]}}],
+    ['TFlex.Model.Model2D.FreeNode','TFlex.Model.Model2D.SegmentOutline','TFlex.Model.Model2D.ThreePointArcOutline',
+      'TFlex.Model.Model2D.Area.AppendContour','TFlex.Model.Model3D.AreaProfile'],
+    ['Каждый сегмент заканчивается в start_mm следующего, а последний — в начале первого.',
+      'Для дуги передайте via_mm на нужной стороне хорды. Отрезок задаётся без via_mm.',
+      'Один простой контур в мировых XY. Должна присутствовать хотя бы одна дуга.']),
   operation('create_polygon_profile','Создать многоугольный профиль','sketch','Создать замкнутый профиль из прямых отрезков на Top.',{name,points_mm:{type:'array',minItems:3,maxItems:200,items:{type:'array',minItems:2,maxItems:2,items:{type:'number'}},description:'Последовательные вершины [X,Y], мм; последняя соединяется с первой.'}},['points_mm'],[{args:{points_mm:[[0,0],[10,0],[0,10]]}}],['TFlex.Model.Model2D.PolylineOutline','TFlex.Model.Model2D.PolylineGeometry','TFlex.Model.Model3D.AreaProfile'],['Простой контур без самопересечений; только прямые отрезки.']),
   operation('create_sheet_metal_stock','Создать листовую заготовку','test',
     'Построить нативное тело SheetMetalPart из замкнутого плоского профиля.',
@@ -494,6 +510,7 @@ const holeOperation=operations.find(entry=>entry.id==='hole');
 holeOperation.inputSchema.properties.center_xy_mm={type:'array',minItems:2,maxItems:2,items:{type:'number'},
   description:'Мировой центр [X,Y] сквозного отверстия по Z. Поддерживается одно именованное выдавливание ортогонального профиля. Мост проверит зазор до всех стенок.'};
 holeOperation.limitations.push('С center_xy_mm доступны только сквозные отверстия по Z в родном ступенчатом профиле. Проверяется положение и диаметр в миллиметрах.');
+operations.find(o=>o.id==='create_arc_line_profile').result_kind='profile';
 const axialPolygon=operations.find(o=>o.id==='create_polygon_profile');
 axialPolygon.inputSchema.properties.bind_section_coordinates={type:'boolean',
   description:'В пустой детали связать осевой профиль Front с именованными SectionRadius и SectionZ. Контур строго ортогональный и лежит на положительной стороне оси.'};
@@ -1001,6 +1018,7 @@ const operationSearchStopWords = new Set(('выбранном выбранной
 const operationSearchAliases = {
   create_block:'кубик параллелепипед',
   create_polyline_path:'ломаная ломаную ломаной отрезки отрезков пространственный путь',
+  create_arc_line_profile:'дуги дугами круговых дуг дуга хорда chord arcs',
   create_circle_profile:'окружность круглый круглая эскиз',
   create_sheet_metal_stock:'листовой металл заготовка сгиб',
   create_sphere:'шар шарик',
@@ -1091,6 +1109,7 @@ export function findOperations({query='',group,status,limit=20}={}) {
   for(const operation of operations){
     if(ambiguousSheet&&!directId)continue;
     const {id,title,group,purpose,status,mutates,guidance}=operation;
+    if(!directId&&words.length&&id==='create_arc_line_profile'&&!/дуг|хорд|\barcs?\b|\bchords?\b/iu.test(query))continue;
     if((filterGroup&&group!==filterGroup)||(filterStatus&&status!==filterStatus)||(directId&&id!==directId))continue;
     const literal=words.length>0&&words.every(word=>operationSearchIndex.get(id).searchable.includes(word));
     const patterns=(operation.construction_patterns||[]).filter(pattern=>{

@@ -3239,6 +3239,9 @@ class App(tk.Tk):
         if metrics.get('passport_bore_entry_chamfers'):
             completed=', '.join(metrics['passport_bore_entry_chamfers'])
             prompt+=f' Входные фаски {completed} уже подтверждены по коническим поверхностям.'
+        if metrics.get('passport_lobed_base'):
+            prompt+=(' Фасонное основание '+metrics['passport_lobed_base']+
+                     ' уже построено и проверено в текущей детали. Продолжай с остальных признаков.')
         if metrics.get('passport_scoped_stages'):
             stages=metrics['passport_scoped_stages']
             prompt+=(' После построения цельной заготовки подготовь отдельные этапы по паспорту '

@@ -4,6 +4,7 @@ import {lobedFlangePassport} from './lobed-flange-plan.mjs';
 import {radialBorePassport} from './radial-bore-passport.mjs';
 import {boreEntryChamfers} from './bore-entry-chamfer.mjs';
 import {doubleCounterbores} from './double-counterbore.mjs';
+import {tangentLobedBasePassport} from './tangent-lobed-base.mjs';
 import {mm,near,observed,exactKeys} from './passport-geometry.mjs';
 import {loadWorkflow} from './workflows.mjs';
 import {passportRecipes,projectBracketSteps} from './passport-recipe-definitions.mjs';
@@ -163,6 +164,10 @@ export async function matchPassportRecipe(record, root, environment, {stepwiseOn
     stepwise:{...stepwise,drawing_id,revision}};
   const opposed=doubleCounterbores(features,allowAssumptions);
   const scopedStages=opposed.map(({feature_id})=>({drawing_id,revision,scope:'double_counterbore',feature_id}));
+  const lobedBase=tangentLobedBasePassport(features,allowAssumptions);
+  if(lobedBase)return {status:'succeeded',match:null,reason:'typed_tangent_lobed_base',
+    ...(scopedStages.length&&{scoped_stages:scopedStages}),
+    stepwise:{kind:'tangent_lobed_base',drawing_id,revision,feature_id:lobedBase.feature_id,partial:features.length>1}};
   const axial=axialPassportSection(features,allowAssumptions);
   if(axial){
     const flange=lobedFlangePassport(features,axial.stations_mm,allowAssumptions);

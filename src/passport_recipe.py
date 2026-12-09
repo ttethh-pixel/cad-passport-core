@@ -42,6 +42,10 @@ axis="Z", side="min" или "max" по базе осевых станций, bor
 Для сквозного отверстия с двумя расточками укажи shape="double_counterbore", axis="Z", x, y,
 lower_z, upper_z, diameter, low_diameter, high_diameter, low_depth и high_depth в мм.
 Торцы и глубины отсчитываются от базы модели. Подтверди каждый диаметр и каждую глубину отдельно.
+Для зеркального фасонного основания с прямой левой гранью, парой круглых ушек и правой дугой можно
+задать shape="tangent_lobed_base" и basis="centered_boss_bottom_z", если это подтверждается видом сверху.
+Нужны left_reach, left_width, corner_radius, ear_offset, ear_radius, right_radius, left_transition_radius,
+right_transition_radius и thickness в мм. Радиус сопряжения без отдельной выноски запиши как допущение.
 У отверстия запиши axis, mode, x, y, diameter. Для этих двух типовых деталей X/Y отсчитываются от центра
 заготовки, ось отверстий Z, значение сквозного режима through. Числовые значения с unit="mm".
 Сохрани источник параметра с status="confirmed" и областью или ссылкой на OCR. Вычисленные значения
@@ -245,6 +249,21 @@ def build_passport_stepwise(mcp, route, drawing_id, revision, cancelled, publish
         execute_rectangular_pockets(route,document,invoke,passport,repair=repair)
         return ('Плита построена через MCP. Подтверждены габариты, четыре стенки и дно каждого кармана '
                 'или паза и все предусмотренные паспортом отверстия.')
+    if route['kind']=='tangent_lobed_base':
+        _execute_axial_stage(document,invoke,
+            lambda:mcp.check_current_passport_revisions({drawing_id:revision},action='Построение контура остановлено'),
+            {**passport,'scope':'tangent_lobed_base','feature_id':route['feature_id']},
+            plan_tool='tflex_prepare_passport_build_plan')
+        current=document()
+        result=invoke('tflex_verify_model_features',{**passport,'document_id':current['document_id'],
+            'expected_revision':current['revision'],'features':[]})
+        if (result.get('geometry_valid') is not True or
+                not any(row.get('feature_id')==route['feature_id'] and row.get('status')=='checks_passed'
+                        for row in result.get('features',[]))):
+            raise RuntimeError('T-FLEX не подтвердил контур фасонного основания.')
+        metrics['passport_lobed_base']=route['feature_id']
+        publish('passport_axial_base',text='Фасонное основание построено. Все дуги подтверждены.')
+        return None if route.get('partial') else 'Фасонное основание построено и проверено по паспорту.'
     if route['kind']=='reviewed_axial_base':
         return _execute_axial_stage(document,invoke,
             lambda:mcp.check_current_passport_revisions({drawing_id:revision},action='Построение основы остановлено'),
@@ -384,7 +403,7 @@ def _execute_axial_stage(document,invoke,check_revision,definition,*,plan_tool='
     if definition.get('scope')=='axial_base' and (plan.get('scope')!='axial_base'
             or plan.get('ready_for_full_model') is not False):
         raise RuntimeError('MCP не подтвердил отдельный план осевой основы.')
-    if (definition.get('scope') in ('radial_bores','bore_entry_chamfer') and
+    if (definition.get('scope') in ('radial_bores','bore_entry_chamfer','tangent_lobed_base') and
             (plan.get('scope')!=definition['scope'] or
              'feature_id' in definition and plan.get('feature_id')!=definition['feature_id'])):
         raise RuntimeError('MCP не подтвердил нужный этап по паспорту.')
@@ -556,7 +575,7 @@ _STEPWISE_FALLBACK_ERRORS = {
 }
 _STEPWISE_PASSPORT_KINDS = {
     'rectangular_plate_two_through_holes','flanged_bushing_four_through_holes','rectangular_plate_with_pockets',
-    'axial_bushing_through_bore','axial_section',
+    'axial_bushing_through_bore','axial_section','tangent_lobed_base',
 }
 
 

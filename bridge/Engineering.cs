@@ -170,7 +170,7 @@ namespace TflexCodexBridge {
         if(S(a,"secret")!=Secret||S(a,"instance_id")!=Instance)throw new InvalidOperationException("INSTANCE_MISMATCH");
         if(owner!=null&&owner!=S(a,"session_id"))throw new InvalidOperationException("SESSION_BUSY");
         owner=S(a,"session_id");if(String.IsNullOrEmpty(owner))throw new ArgumentException("session_id required");
-        return D("status","succeeded","instance_id",Instance,"session_id",owner,"pid",Process.GetCurrentProcess().Id,"documents",ListDocs(),"versions",VersionInfo(),"selection_context",true,"document_save_copy",true,"selected_face_bore",true,"drawing_end_diameter_candidate",true,"drawing_view_position",true,"drawing_annotations_version",62,"test_resize_through_bore_candidate",true,"test_resize_plate_bore_candidate",true,"test_resize_pocket_depth_candidate",true,"tower_slot_candidate",true,"test_move_plate_bore_candidate",true,"plate_cut_refresh_candidate",true,"plate_bore_datums_candidate",true,"test_edit_linear_bore_array_candidate",true,"drill_side_blind_bore_candidate",true,"parametric_plate_candidate",true,"parametric_block",true,"parametric_block_recovery",true,"stock_bore_datums",true,"named_axial_profile",true,"named_taper_profile",true,"named_orthogonal_profile",true,"resize_orthogonal_profile",true,"resize_axial_section",true,"resize_capsule_stock",true,"circular_pattern",true,"resize_circular_bore_array",true,"flange_cutter_datums",true,"step_exchange_candidate",true,"sheet_metal_candidate",true,"sheet_development",true,"drawing_area_geometry_candidate",true,"flange_dimension_layout_diagnostic",true,"technical_annotations_inspection_candidate",true,"roughness_absolute_candidate",true,"subsequent_drawing_sheet_candidate",true);
+        return D("status","succeeded","instance_id",Instance,"session_id",owner,"pid",Process.GetCurrentProcess().Id,"documents",ListDocs(),"versions",VersionInfo(),"selection_context",true,"arc_line_profile",true,"document_save_copy",true,"selected_face_bore",true,"drawing_end_diameter_candidate",true,"drawing_view_position",true,"drawing_annotations_version",62,"test_resize_through_bore_candidate",true,"test_resize_plate_bore_candidate",true,"test_resize_pocket_depth_candidate",true,"tower_slot_candidate",true,"test_move_plate_bore_candidate",true,"plate_cut_refresh_candidate",true,"plate_bore_datums_candidate",true,"test_edit_linear_bore_array_candidate",true,"drill_side_blind_bore_candidate",true,"parametric_plate_candidate",true,"parametric_block",true,"parametric_block_recovery",true,"stock_bore_datums",true,"named_axial_profile",true,"named_taper_profile",true,"named_orthogonal_profile",true,"resize_orthogonal_profile",true,"resize_axial_section",true,"resize_capsule_stock",true,"circular_pattern",true,"resize_circular_bore_array",true,"flange_cutter_datums",true,"step_exchange_candidate",true,"sheet_metal_candidate",true,"sheet_development",true,"drawing_area_geometry_candidate",true,"flange_dimension_layout_diagnostic",true,"technical_annotations_inspection_candidate",true,"roughness_absolute_candidate",true,"subsequent_drawing_sheet_candidate",true);
       }
       Auth(a);
       if(rollbackTransaction!=null)throw new InvalidOperationException("NATIVE_TRANSACTION_REENTRANT_CALL");
@@ -565,7 +565,7 @@ namespace TflexCodexBridge {
         case "fillet_edges":case "chamfer_edges":case "create_spiral":
         case "create_sphere":case "create_torus":case "revolve_profile":case "sweep_profile":case "loft_profiles":case "create_helical_sweep":
         case "shell_body":case "cut_by_plane":case "taper_face":case "linear_array":case "circular_array":case "resize_circular_bore_array":case "mirror_operation":return "solid";
-        case "create_capsule_profile":case "create_polygon_profile":case "create_rectangle_profile":case "create_parametric_plate_profile":case "create_circle_profile":return "profile";
+        case "create_arc_line_profile":case "create_capsule_profile":case "create_polygon_profile":case "create_rectangle_profile":case "create_parametric_plate_profile":case "create_circle_profile":return "profile";
         case "create_polyline_path":return "curve";
         case "create_lcs_plane":return "plane";
         case "extrude_curve_surface":case "create_sheet_neutral_surface":return "surface";
@@ -1966,6 +1966,11 @@ namespace TflexCodexBridge {
             if(applied.ToString()!="OK")throw new InvalidOperationException("SHEET_DEVELOPMENT_APPLY_"+applied);
             VerifySheetDevelopment(d,operation,created,args,row);
           }
+          if(operation=="create_arc_line_profile") {
+            var profile=created as AreaProfile;
+            if(d.ApplyChanges(true).ToString()!="OK"||!ArcLineSheetValid(profile))
+              throw new InvalidOperationException("ARC_LINE_PROFILE_CLOSED_SHEET_REQUIRED");
+          }
           // TFlexAPI.xml: Document.EndChanges closes the change block and returns the apply result.
           var end=d.EndChanges();started=false;endChangesUnconfirmed=true;
           if(end.ToString()!="OK")throw new InvalidOperationException("END_CHANGES_"+end);
@@ -2392,7 +2397,12 @@ namespace TflexCodexBridge {
           row["geometry_error"]=modelError+": whole-model native geometry diagnostics are present after builder; result-scoped validity does not establish model preservation. Changes may be committed.";
         }
         if(created!=null)row["created_ref"]=Ref(created,ReferenceKind(created));
-        var evidence=ResultEvidence(expectedResult,created,d);row["result_evidence"]=evidence;
+        var evidence=ResultEvidence(expectedResult,created,d);
+        if(operation=="create_arc_line_profile") {
+          evidence["verified"]=ArcLineSheetValid(created as AreaProfile);
+          evidence["verification"]="Closed native sheet contour on Top.";
+        }
+        row["result_evidence"]=evidence;
         scoped["model"]=D("before",before,"after",row["measurement"]);
         if(generatedTool!=null)scoped["tool"]=D("before",toolMeasurement,"after",MeasureSelected(d,generatedTool,Ref(generatedTool,"operation"),"tool"),"origin","generated_by_operation");
         var resultMeasurement=created==null?D("scope","result","result_kind","document","document",DocInfo(d),"valid",!d.IsDisposed):MeasureSelected(d,created,(Dictionary<string,object>)row["created_ref"],"result");
@@ -4308,6 +4318,7 @@ if(id=="extrude_curve_surface") {
         var profile=new AreaProfile(d);profile.Name=name;profile.Area=area;profile.WorkSurface=selectedPlane;if(a.ContainsKey("profile_translation_mm"))Place(profile,Vec(a,"profile_translation_mm"),"Z");return profile;
       }
       if(id=="create_sheet_metal_stock"||id=="bend_sheet_metal")return BuildSheetMetal(d,id,a,name);
+      if(id=="create_arc_line_profile")return BuildArcLineProfile(d,a,name);
       if(id=="create_capsule_profile")return BuildCapsuleProfile(d,a,name);
       if(id=="create_parametric_plate_profile")return BuildParametricPlateProfile(d,a,name);
       if(id=="create_rectangle_profile") {
