@@ -551,8 +551,9 @@ def _feature_checks(spec):
     return sources, verify
 
 
-def execute_solid(document, invoke, construct, checks, origin, *, save_path=None, repair=None):
-    """Build one solid in an empty pinned document and verify before saving."""
+def execute_solid(document, invoke, construct, checks, origin, *, save_path=None, repair=None,
+                  existing=None):
+    """Build one solid or extend the exact verified revision of a preceding stage."""
     def stamp(value):
         if not isinstance(value, dict) or not value.get('document_id') or type(value.get('revision')) is not int:
             raise RuntimeError('MCP не подтвердил закреплённый документ и его ревизию.')
@@ -593,12 +594,18 @@ def execute_solid(document, invoke, construct, checks, origin, *, save_path=None
     listing = invoke('tflex_list_documents', {}).get('documents', [])
     selected = [item for item in listing if item.get('document_id') == pinned_id]
     if (len(selected) != 1 or stamp(selected[0]) != (pinned_id,revision)
-            or selected[0].get('has_model') is not False or selected[0].get('has_drawing') is not False):
-        raise RuntimeError('Для построения нужен пустой закреплённый 3D-документ.')
+            or selected[0].get('has_model') is not (existing is not None)
+            or selected[0].get('has_drawing') is not False):
+        raise RuntimeError('MCP не подтвердил состояние закреплённой 3D-детали.')
     snapshot = context()
-    if not isinstance(snapshot.get('operations'), list) or any(snapshot.get(key) for key in (
-            'operations','profiles','sketches','nodes','paths','lcss')):
-        raise RuntimeError('Для построения нужен пустой закреплённый 3D-документ.')
+    if not isinstance(snapshot.get('operations'), list):
+        raise RuntimeError('MCP не подтвердил дерево закреплённой 3D-детали.')
+    if existing is None:
+        if any(snapshot.get(key) for key in ('operations','profiles','sketches','nodes','paths','lcss')):
+            raise RuntimeError('Для построения нужен пустой закреплённый 3D-документ.')
+    elif (stamp(existing) != (pinned_id,revision)
+          or len([row for row in snapshot['operations'] if row.get('top_level') is True]) != 1):
+        raise RuntimeError('Деталь изменилась после проверки предыдущего этапа.')
 
     def combine(operation,stock_id,*tool_ids):
         operations = context()['operations']

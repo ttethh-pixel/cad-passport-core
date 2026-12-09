@@ -184,6 +184,7 @@ class App(tk.Tk):
         for grip in (top,self.header_icon,labels,self.header_title,self.header_subtitle):
             grip.bind('<ButtonPress-1>',self.begin_window_drag)
             grip.bind('<B1-Motion>',self.move_window)
+            grip.bind('<ButtonRelease-1>',self.end_window_drag)
         close=RoundButton(top,text='×',command=self.shutdown,color='close',hint='Закрыть чат',width=32,backdrop='surface')
         close.pack(side='right')
         minimize=RoundButton(top,text='−',command=self.minimize_chat,hint='Свернуть чат',width=32,backdrop='surface')
@@ -1343,27 +1344,38 @@ class App(tk.Tk):
             dwm.DwmSetWindowAttribute(hwnd,34,ctypes.byref(no_border),ctypes.sizeof(no_border))
 
     def begin_window_drag(self,event):
-        self.drag_origin=(event.x_root-self.winfo_x(),event.y_root-self.winfo_y())
+        self.drag_origin=(event.x_root,event.y_root,self.winfo_x(),self.winfo_y())
 
     def move_window(self,event):
-        if self.drag_origin is not None and self.state()=='normal':
-            if self.side_by_side and self.side_by_side.applied:
-                self.toggle_topmost()
-            x,y=self.drag_origin
-            self.geometry(f'+{event.x_root-x}+{event.y_root-y}')
+        if self.drag_origin is None or self.state()!='normal':
+            return
+        start_x,start_y,window_x,window_y=self.drag_origin
+        dx,dy=event.x_root-start_x,event.y_root-start_y
+        if max(abs(dx),abs(dy))<3:
+            return
+        if self.pinned and self.target:
+            self.toggle_topmost(during_drag=True)
+        if sys.platform=='win32':
+            self.drag_origin=None
+            self.window_arranger().begin_chat_move(self.winfo_id())
+            return 'break'
+        self.geometry(f'+{window_x+dx}+{window_y+dy}')
+
+    def end_window_drag(self,_event):
+        self.drag_origin=None
 
     def pin_hint(self):
         if self.target:
             return 'Открепить от T-FLEX' if self.pinned else 'Разместить рядом с T-FLEX'
         return 'Открепить чат' if self.pinned else 'Закрепить чат поверх окон'
 
-    def toggle_topmost(self):
+    def toggle_topmost(self,*,during_drag=False):
         self.pinned=not self.pinned
         if self.pinned and self.target:
             self.attributes('-topmost',False)
             self.after_idle(self.arrange_windows)
         else:
-            self.restore_cad_window()
+            self.restore_cad_window(async_placement=during_drag)
             self.attributes('-topmost',self.pinned)
         self.pin_button.primary=self.pinned
         self.pin_button.paint()
@@ -2094,7 +2106,8 @@ class App(tk.Tk):
                                     plate_question=plate_question,
                                     reused_revision=reused_passport and reused_passport['revision'])
                 if (passport_ids and self.task_document_id and not self.cancelled.is_set()
-                        and not (metrics.get('prototype_pending_review') or metrics.get('raster_stock_prototype'))):
+                        and not (metrics.get('prototype_pending_review') or metrics.get('raster_stock_prototype')
+                                 or metrics.get('progressive_raster_stock'))):
                     self.require_feature_reports(passport_ids)
                     if (task.construction_checkpoint or {}).get('prototype_pending_review'):
                         task.construction_checkpoint=None
@@ -2143,7 +2156,14 @@ class App(tk.Tk):
             passport_plan=metrics.get('passport_stepwise_plan')
             if passport_plan:
                 last_native_step=passport_plan.get('attempted')
-            if metrics.get('prototype_pending_review'):
+            progressive=metrics.get('progressive_raster_checkpoint')
+            if progressive and self.mcp and self.task_document_id:
+                task.construction_checkpoint={
+                    'instance_id':self.mcp.application_id,'document_id':self.task_document_id,
+                    'passports':dict(self.mcp.construction_passports) or progressive['passports'],
+                    'progressive_raster':True,'operation':progressive['operation'],
+                }
+            elif metrics.get('prototype_pending_review'):
                 task.construction_checkpoint={
                     'instance_id':self.mcp.application_id,'document_id':self.task_document_id,
                     'passports':dict(self.mcp.construction_passports),
@@ -3377,6 +3397,59 @@ class App(tk.Tk):
         publish('message_completed',item_id='raster-stock-prototype',text=summary)
         return True
 
+    def start_progressive_raster_stock(self, record, context, publish, metrics):
+        from progressive_raster_stock import rounded_arm_stock
+
+        spec = rounded_arm_stock(context)
+        if spec is None:
+            return None
+        drawing_id, revision = record['drawing_id'], record['revision']
+        self.mcp.check_current_passport_revisions({drawing_id:revision},action='Построение основания остановлено')
+        self.mcp.passport_only = False
+        try:
+            publish('raster_stock_parallel_started',text='Строю подтверждённое основание по разрезу и виду сверху.')
+            self.create_construction_document(publish)
+            receipt = self.apply_progressive_raster_stage(record,spec,'base',publish,metrics)
+            metrics['progressive_raster_stock'] = spec
+            metrics['progressive_raster_source'] = record['source']['sha256']
+            built = 'закруглённое основание'
+            metrics['progressive_raster_built'] = built
+            if 'bore' in spec:
+                receipt = self.apply_progressive_raster_stage(record,spec,'passage',publish,metrics,receipt)
+                built += f' и проход Ø{spec["bore"]:g} в его части под стойкой'
+            if 'stem_height' in spec:
+                self.apply_progressive_raster_stage(record,spec,'stem',publish,metrics,receipt)
+                built = ('закруглённое основание и стойка Ø'+f'{spec["diameter"]:g} до фланца'
+                         +(f' со сквозным проходом Ø{spec["bore"]:g}' if 'bore' in spec else ''))
+            metrics['progressive_raster_built'] = built
+            publish('raster_stock_parallel_base_ready',text='Читаемая часть построена. Продолжаю разбор листа.')
+            return built
+        finally:
+            self.mcp.passport_only = True
+
+    def apply_progressive_raster_stage(self, record, spec, stage, publish, metrics, existing=None):
+        from progressive_raster_stock import build_rounded_arm_stock
+
+        drawing_id,revision=record['drawing_id'],record['revision']
+        self.mcp.check_current_passport_revisions({drawing_id:revision},action='Достройка остановлена')
+        call=self.agent.build_invoker(self.cancelled,'progressive_raster_stock',recover_plan=True)
+        operations=[]
+
+        def invoke(name,args):
+            if name=='tflex_run':
+                metrics['progressive_raster_checkpoint']={'passports':{drawing_id:revision},'operation':args}
+            result=call(name,args)
+            if name=='tflex_run':
+                operations.append(args['operation_id'])
+            return result
+
+        report=build_rounded_arm_stock(spec,lambda:self.mcp.document,invoke,existing=existing,stage=stage)
+        receipt={key:report[key] for key in ('document_id','revision')}
+        metrics['progressive_raster_verified']=receipt
+        publish('raster_stage_verified',drawing_id=drawing_id,passport_revision=revision,
+                **receipt,stage=stage,operation_ids=operations,sources=spec['source'],features=report['features'])
+        return receipt
+
     def start_reviewed_axial_base(self,record,publish,metrics,*,prototype=False):
         marker=record['axial_checkpoint_review']
         drawing_id=record['drawing_id']
@@ -3733,7 +3806,7 @@ class App(tk.Tk):
             return (metrics.get('review_mode')=='Быстро' and not passport_dialogue and not task.replay
                     and not passport_report and is_flash_next(self.settings.get('model')))
 
-        def recover_draft():
+        def recover_draft(*, on_raster_evidence=None):
             nonlocal tried_passport_recovery,recovery_problem,recovery_question
             tried_passport_recovery=True
             recovery_prompt=('Исходное задание: '+task.prompt+recorded_answers
@@ -3744,6 +3817,8 @@ class App(tk.Tk):
                 options={'source_image':originals[0]} if len(originals)==1 else {}
                 if quick_passport_requested() and self.settings['drawing_text_only']:
                     options['quick_first_pass']=True
+                if on_raster_evidence is not None:
+                    options['on_raster_evidence']=on_raster_evidence
                 return self.agent.recover_passport_draft(source_passports[0],recovery_prompt,self.cancelled,
                                                          **options,user_clarified=bool(passport_dialogue),
                                                          clarification='\n'.join(
@@ -3760,17 +3835,20 @@ class App(tk.Tk):
             publish('clarification_requested',item_id=question_id,document=False)
             return self.wait_task_answer(task,answers,publish)
 
-        if (mode=='API' and self.settings.get('mcp_mode')=='MCP' and quick_passport_requested()
+        staged_raster = (mode=='API' and self.settings.get('mcp_mode') in ('MCP','Codemode')
+                and quick_passport_requested()
                 and self.settings['drawing_text_only'] and self.mcp.passport_only
                 and passport_id and tuple(source_passports)==(passport_id,)
                 and prepare_first and not (use_ready_passport or task.resume_from or self.task_document_id or plate_question)
                 and not self.settings.get('confirm_mutations') and 'save' not in task.plan
-                and len(originals)==1 and plain_drawing_model_request(task.prompt)):
+                and len(originals)==1 and plain_drawing_model_request(task.prompt))
+        if staged_raster:
             if not self.agent:
                 self.agent=ApiAgent(dict(self.settings),self.approve,self.log,mcp=self.mcp,emit=self.emit)
-            if self.agent.passport_draft_tool() and self.try_raster_stock_prototype(
-                    originals[0],passport_id,publish,metrics,answer_dimension=answer_dimension,review=recover_draft):
-                return
+            if self.agent.passport_draft_tool():
+                if self.try_raster_stock_prototype(
+                        originals[0],passport_id,publish,metrics,answer_dimension=answer_dimension,review=recover_draft):
+                    return
 
         while not self.cancelled.is_set():
             started=time.monotonic()
@@ -3845,8 +3923,56 @@ class App(tk.Tk):
                                  and not task.replay and not tried_passport_recovery
                                  and (getattr(self.agent,'local_flash_preset',False) is True or quick_passport_requested())
                                  and self.settings['drawing_text_only'] and self.agent.passport_draft_tool())
-                    answer=recover_draft() if draft_first else None
+                    on_evidence = (lambda record, context: self.start_progressive_raster_stock(
+                        record,context,publish,metrics)) if staged_raster and draft_first else None
+                    answer=recover_draft(on_raster_evidence=on_evidence) if draft_first else None
                     if self.cancelled.is_set():return
+                    if metrics.get('progressive_raster_stock'):
+                        from progressive_raster_stock import rounded_arm_draft, stock_parameter_conflicts
+
+                        if answer and answer[0]:
+                            publish('message_superseded',item_id=answer[0])
+                        current=self.read_drawing_passport(self.mcp,ready_passport_id)
+                        spec=metrics['progressive_raster_stock']
+                        if current['source'].get('sha256')!=metrics['progressive_raster_source']:
+                            raise RuntimeError('Исходный лист изменился после построения основания. Достройка остановлена.')
+                        conflicts=stock_parameter_conflicts(current,spec)
+                        if conflicts:
+                            publish('raster_stock_dimension_conflict',drawing_id=ready_passport_id,
+                                    revision=current['revision'],conflicts=conflicts)
+                        if not conflicts and 'stem_height' not in spec and 'overall_height' in spec and not allowed:
+                            response=answer_dimension('Какова толщина верхнего фланца в мм? '
+                                                      'Она нужна, чтобы определить высоту стойки.')
+                            if self.cancelled.is_set():
+                                return
+                            value=(re.fullmatch(r'\s*(\d+(?:[.,]\d+)?)\s*(?:мм|mm)?[.!]?\s*',response,re.I)
+                                   if isinstance(response,str) else None)
+                            if value:
+                                thickness=float(value[1].replace(',','.'))
+                                height=spec['overall_height']-thickness
+                                if spec['height']<height<spec['overall_height']:
+                                    spec['stem_height']=height
+                                    spec['flange_thickness_confirmed_by_user']=thickness
+                                    publish('raster_stock_dimension_confirmed',parameter='flange_thickness_mm',value_mm=thickness)
+                                    self.mcp.passport_only=False
+                                    self.apply_progressive_raster_stage(current,spec,'stem',publish,metrics,
+                                        metrics['progressive_raster_verified'])
+                                    metrics['progressive_raster_built'] += ' и стойка до нижней грани фланца'
+                        if not (current.get('preliminary_draft') or current['body'].get('features')):
+                            draft=rounded_arm_draft(spec,spec['source']['rounded_end'])
+                            saved=self.agent.save_preliminary_draft(current,draft,self.cancelled)
+                            if saved:
+                                current=self.read_drawing_passport(self.mcp,ready_passport_id)
+                        self.mcp.construction_document_id=self.task_document_id
+                        self.mcp.construction_passports={ready_passport_id:current['revision']}
+                        publish('raster_stock_parallel_review_finished',text='Первичная сверка паспорта завершена.')
+                        summary=('В текущей детали построены и проверены '+metrics['progressive_raster_built']+'. '
+                                 'Габарит основания получен по контуру. Остальные признаки требуют сверки.')
+                        if conflicts:
+                            summary+=' Достройка приостановлена для сверки размеров. '+', '.join(conflicts)+'.'
+                        publish('model_review',outcome='draft',text=summary)
+                        publish('message_completed',item_id='progressive-raster-result',text=summary)
+                        return
                     if draft_first:
                         metrics['passport_first_route']='structured_draft'
                         if answer is None:
@@ -4300,18 +4426,21 @@ class App(tk.Tk):
         if event.widget is self:
             self.restore_cad_window()
 
-    def restore_cad_window(self):
+    def restore_cad_window(self,*,async_placement=False):
         if self.side_by_side:
-            self.side_by_side.restore()
+            self.side_by_side.restore(async_placement=async_placement)
+
+    def window_arranger(self):
+        from window_layout import SideBySide
+        if self.side_by_side is None:
+            self.side_by_side=SideBySide()
+        return self.side_by_side
 
     def arrange_windows(self):
         if (sys.platform!='win32' or not self.target or not self.pinned or self.closing
                 or not self.winfo_viewable() or self.state()!='normal'):
             return
-        from window_layout import SideBySide
-        if self.side_by_side is None:
-            self.side_by_side=SideBySide()
-        self.side_by_side.arrange(self.target,self.winfo_id(),self.minsize()[0])
+        self.window_arranger().arrange(self.target,self.winfo_id(),self.minsize()[0])
 
     def toggle_connection_panel(self):
         if self.connection_panel:self.close_settings()

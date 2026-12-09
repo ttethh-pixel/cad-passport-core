@@ -202,7 +202,25 @@ class ConstructionPassportTests(unittest.TestCase):
         self.app.try_raster_stock_prototype.assert_called_once_with(original,'passport',publish,metrics)
         self.app.wait_task_answer.assert_not_called()
 
-    def test_mcp_stock_and_readable_features_run_while_passport_review_is_pending(self):
+    def test_codemode_starts_the_same_staged_route_before_the_first_passport_turn(self):
+        self.task=Task('построй модель по вложению',drawing=True,id='task')
+        original=Path('drawing.jpg')
+        self.task.attachments[None]=(original,)
+        self.app.task_document_id=None
+        self.app.settings.update(mcp_mode='Codemode',model='qwen3.8-flash-next-iq2_xs')
+        self.app.agent.passport_draft_tool.return_value=True
+        self.app.try_raster_stock_prototype.return_value=True
+        publish=Mock()
+        metrics={'review_mode':'Быстро'}
+        App.run_task_turns(self.app,self.task,self.task.prompt,[],'API',None,metrics,publish,
+                           'passport',('passport',),prepare_first=True)
+        call=self.app.try_raster_stock_prototype.call_args
+        self.assertEqual(call.args,(original,'passport',publish,metrics))
+        self.assertTrue(call.kwargs.get('review'))
+        self.app.agent.run.assert_not_called()
+        self.app.agent.recover_passport_draft.assert_not_called()
+
+    def test_stock_and_readable_features_run_while_passport_review_is_pending(self):
         source=Path('drawing.jpg')
         self.app.read_drawing_passport.side_effect=[
             {'revision':1,'source':{'sha256':'same'},'body':{}},

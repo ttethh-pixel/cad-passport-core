@@ -37,6 +37,9 @@ class SideBySide:
             'GetWindow':([W.HWND,W.UINT],W.HWND),
             'GetWindowThreadProcessId':([W.HWND,ctypes.POINTER(W.DWORD)],W.DWORD),
             'GetWindowRect':([W.HWND,ctypes.POINTER(W.RECT)],W.BOOL),
+            'GetCursorPos':([ctypes.POINTER(W.POINT)],W.BOOL),
+            'ReleaseCapture':([],W.BOOL),
+            'PostMessageW':([W.HWND,W.UINT,W.WPARAM,W.LPARAM],W.BOOL),
             'IsWindow':([W.HWND],W.BOOL),
             'IsWindowVisible':([W.HWND],W.BOOL),
             'IsIconic':([W.HWND],W.BOOL),
@@ -127,6 +130,15 @@ class SideBySide:
         x,y,r,b=box
         return bool(self.user.SetWindowPos(hwnd,None,x,y,r-x,b-y,0x14))  # Keep z-order and focus.
 
+    def begin_chat_move(self,chat_id):
+        hwnd=self.user.GetAncestor(chat_id,2)  # GA_ROOT
+        cursor=W.POINT()
+        if not hwnd or not self.user.GetCursorPos(ctypes.byref(cursor)):
+            return False
+        point=(cursor.x & 0xffff) | ((cursor.y & 0xffff) << 16)
+        self.user.ReleaseCapture()
+        return bool(self.user.PostMessageW(hwnd,0x00a1,2,point))  # WM_NCLBUTTONDOWN, HTCAPTION
+
     def arrange(self,target,chat_id,min_width):
         with self.screen_pixels() as physical:
             return self._arrange(target,chat_id,min_width,physical)
@@ -180,14 +192,17 @@ class SideBySide:
     def clear(self):
         self.cad=self.target=self.original=self.applied=self.cad_thread=None
 
-    def restore(self,force=False):
+    def restore(self,force=False,*,async_placement=False):
         with self.screen_pixels():
-            self._restore(force)
+            self._restore(force,async_placement)
 
-    def _restore(self,force):
+    def _restore(self,force,async_placement):
         if (self.cad and self.target.alive() and self.user.IsWindow(self.cad)
                 and self.owner(self.cad)==(self.target.pid,self.cad_thread)
                 and (force or self.rect(self.cad)==self.applied and not self.user.IsIconic(self.cad)
                      and not self.user.IsZoomed(self.cad))):
-            self.user.SetWindowPlacement(self.cad,ctypes.byref(self.original))
+            placement=Placement.from_buffer_copy(self.original)
+            if async_placement:
+                placement.flags |= 0x0004  # WPF_ASYNCWINDOWPLACEMENT
+            self.user.SetWindowPlacement(self.cad,ctypes.byref(placement))
         self.clear()

@@ -398,7 +398,8 @@ def _read_vertical_extents(mcp,drawing_id,revision,source,scale,step,flange):
     windows=vertical_extent_windows(step,flange,source)
     if not windows:
         return {}
-    regions=read_drawing_stroke_boxes(mcp,drawing_id,revision,[box for _,box in windows],
+    unique_boxes=[list(box) for box in dict.fromkeys(tuple(box) for _,box in windows)]
+    regions=read_drawing_stroke_boxes(mcp,drawing_id,revision,unique_boxes,
                                       line_limit=32,stroke_metadata=True)
     heights={}
     for kind,box in windows:

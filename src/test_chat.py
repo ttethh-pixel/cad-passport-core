@@ -6,6 +6,16 @@ from bound_mcp import BoundMcp,payload
 from progress import Task,event,stage_label,safe
 
 class AppVersionTests(unittest.TestCase):
+    def test_mcp_is_default_and_explicit_cad_mode_survives_upgrade(self):
+        import app
+        from unittest.mock import patch
+
+        with tempfile.TemporaryDirectory() as directory, patch.object(app,'DATA',Path(directory)):
+            self.assertEqual(app.load_settings()['mcp_mode'],'MCP')
+            settings=Path(directory)/'settings.json'
+            settings.write_text(json.dumps({'mcp_mode':'Codemode'}),encoding='utf-8')
+            self.assertEqual(app.load_settings()['mcp_mode'],'Codemode')
+
     def test_settings_read_the_packaged_version_or_the_source_version(self):
         from app import app_version
         with tempfile.TemporaryDirectory() as directory:
@@ -417,6 +427,25 @@ class FakeMcp:
         return {'structuredContent':data}
     def close(self):self.closed=True
 class Tests(unittest.TestCase):
+    def test_header_drag_hands_off_to_windows_once_after_threshold(self):
+        from app import App
+        from types import SimpleNamespace
+        from unittest.mock import Mock, patch
+
+        arranger = Mock()
+        window = SimpleNamespace(state=Mock(return_value='normal'),winfo_x=lambda:20,
+                                 winfo_y=lambda:30,winfo_id=lambda:7,pinned=True,target=object(),
+                                 window_arranger=lambda:arranger,toggle_topmost=Mock(),geometry=Mock())
+        App.begin_window_drag(window,SimpleNamespace(x_root=100,y_root=100))
+        with patch('app.sys.platform','win32'):
+            App.move_window(window,SimpleNamespace(x_root=102,y_root=101))
+            window.toggle_topmost.assert_not_called()
+            self.assertEqual(App.move_window(window,SimpleNamespace(x_root=103,y_root=100)),'break')
+            App.move_window(window,SimpleNamespace(x_root=120,y_root=100))
+        window.toggle_topmost.assert_called_once_with(during_drag=True)
+        arranger.begin_chat_move.assert_called_once_with(7)
+        window.geometry.assert_not_called()
+
 
     def test_native_array_verification_completes_current_revision_only(self):
         from bound_mcp import native_geometry_outcome

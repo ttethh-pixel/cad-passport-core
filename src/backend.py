@@ -1500,7 +1500,9 @@ class ApiAgent:
             )
         return None
 
-    def recover_passport_draft(self, drawing_id, prompt, cancelled, *, user_clarified=False, clarification='', source_image=None, quick_first_pass=False):
+    def recover_passport_draft(self, drawing_id, prompt, cancelled, *, user_clarified=False,
+                               clarification='', source_image=None, quick_first_pass=False,
+                               on_raster_evidence=None):
         from progress import event
         if quick_first_pass:
             cancelled=InitialPassportRequests(cancelled)
@@ -1584,6 +1586,11 @@ class ApiAgent:
                                 if extent:
                                     context['raster_outline_extent']=extent
                                     self.emit(event('passport_raster_outline_extent',drawing_id=drawing_id,extent=extent))
+                                    if on_raster_evidence and not cancelled.is_set():
+                                        built = on_raster_evidence(record, context)
+                                        if built:
+                                            prompt += ('\nMCP уже подтвердил геометрию в текущей детали: '+built+
+                                                       '. Включи эти признаки в черновик. Выдели данные для следующей операции.')
                         if not scale or quick_first_pass:
                             context['circular_strokes_px'] = circles
                 context['raster_strokes_px'] = [

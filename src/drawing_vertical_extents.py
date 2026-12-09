@@ -24,7 +24,10 @@ def vertical_extent_windows(step, flange, source):
     if len(side_boxes)==1:
         sx,_,sw,_=side_boxes[0]
         start=max(x+w+3,sx-min(115,round(span*.35)))
-        windows.append(('overall_height',[start,max(0,top-12),sx+sw-start,bottom-max(0,top-12)+12]))
+        side_box=[start,max(0,top-12),sx+sw-start,bottom-max(0,top-12)+12]
+        windows.append(('overall_height',side_box))
+        if flange.get('section_shoulder_y_px', top)>top+29:
+            windows.append(('flange_thickness',side_box))
     return [(kind,box) for kind,box in windows if box[0]+box[2]<=source['width'] and box[1]+box[3]<=source['height']]
 
 
@@ -34,6 +37,8 @@ def vertical_extent_marks(kind, region, step, flange):
         return []
     bottom=step['throat_diameter_witness']['exit_y_px']
     top=flange['section_top_y_px']
+    if kind=='flange_thickness':
+        bottom=flange['section_shoulder_y_px']
     section_left=step['section_box_px'][0]
     vertical=region.get('vertical',())
     horizontal=region.get('horizontal',())
@@ -42,7 +47,7 @@ def vertical_extent_marks(kind, region, step, flange):
         for left,high,right,_ in horizontal:
             if not (abs(left-x)<=5 and high<bottom-29 and right-x>=34):
                 continue
-            if kind=='overall_height' and abs(high-top)>3:
+            if kind!='base_height' and abs(high-top)>3:
                 continue
             if kind=='base_height' and high<top+35:
                 continue

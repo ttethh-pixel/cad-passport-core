@@ -672,7 +672,8 @@ class Task:
         checkpoint=self.construction_checkpoint
         prototype=bool(checkpoint and checkpoint.get('prototype_pending_review'))
         return bool(not self.replay and self.finished is not None and
-                    (prototype or self.failure or self.state=='Остановлено') and checkpoint
+                    checkpoint and (prototype or checkpoint.get('progressive_raster') or
+                                    self.failure or self.state=='Остановлено')
                     and checkpoint.get('instance_id') and checkpoint.get('document_id') and checkpoint.get('passports')
                     and (prototype or checkpoint.get('passport_plan') or checkpoint.get('operation')))
 
