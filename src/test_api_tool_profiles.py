@@ -3427,6 +3427,35 @@ class CompactToolsTests(unittest.TestCase):
         self.assertEqual([row['id'] for row in draft['features']],['flange','bore'])
         self.assertIn('Основание',draft['passport']['gaps'][-1]['question'])
 
+    def test_fresh_raster_selects_native_bracket_schema_without_a_hint_in_the_request(self):
+        drawing_id='6e9ab760-66e3-47eb-9729-1e35c06d0c21'
+        record={'drawing_id':drawing_id,'revision':1,'source':{'sha256':'a'*64,'width':100,'height':100},
+                'body':{'candidate_ids':[],'features':[]}}
+        guide={'status':'succeeded','kind':'two_ear_bracket','units':'mm','hints':[],
+               'features':[{'id':'arm','required':['lower_arm_height'],'enum_values':{}}]}
+        mcp=Mock(tools=self.tools,application_id='fixture',mode_instructions='')
+        mcp.call.side_effect=({'structuredContent':record},{'structuredContent':guide})
+        settings={'url':'http://127.0.0.1:8080/v1','model':'qwen3.8-flash-next-iq2_xs','drawing_text_only':True}
+        agent=ApiAgent(settings,Mock(),Mock(),mcp=mcp)
+        view={'role':'section','box':[0,0,80,60],'reviewed':False}
+        extent={'bracket_channel_section':{'channel_section_px':[253,290,415,335]}}
+        with (patch('drawing_input.drawing_stroke_evidence',return_value=[{'box':[0,0,80,60]}]),
+              patch('drawing_feature_evidence.drawing_circle_evidence',return_value=[{'center_px':[40,32]}]),
+              patch('drawing_input.drawing_circular_scale',return_value={'px_per_mm':3.13,'source_spans':[]}),
+              patch('drawing_input.drawing_section_bore_evidence',return_value=[{'diameter_mm_estimated':22}]),
+              patch('drawing_input.drawing_flange_extent_evidence',return_value=extent),
+              patch('drawing_input.drawing_section_dimension_evidence',return_value=None),
+              patch.object(agent,'drawing_view_hypotheses',return_value=[view]),
+              patch.object(agent,'grouped_passport_draft',return_value=(None,None)) as grouped,
+              patch.object(agent,'request_schema_completion') as provider):
+            self.assertIsNone(agent.recover_passport_draft(drawing_id,'Построй модель.',threading.Event()))
+        provider.assert_not_called()
+        context=grouped.call_args.args[1]
+        self.assertTrue(context['bounded_raster_grouping'])
+        self.assertEqual(context['candidate_structure']['features'],guide['features'])
+        self.assertEqual([call.args[1]['name'] for call in mcp.call.call_args_list],
+                         ['tflex_get_drawing_passport','tflex_describe_passport_structure'])
+
     def test_local_compact_format_error_retries_once_before_saving(self):
         drawing_id='6e9ab760-66e3-47eb-9729-1e35c06d0c21'
         record={'drawing_id':drawing_id,'revision':1,'source':{'sha256':'a'*64,'width':100,'height':100},

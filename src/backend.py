@@ -1042,8 +1042,8 @@ class ApiAgent:
 
     def grouped_passport_draft(self, record, context, prompt, cancelled):
         from passport_draft_groups import (
-            anchor_axial_inventory_numbers, axial_bore_diameter_witnesses, compile_grouped_passport_draft,
-            defer_inventory_conflict, normalize_inventory_group, ocr_for_passport_group,
+            anchor_axial_inventory_numbers, axial_bore_diameter_witnesses, bind_group_questions_to_views,
+            compile_grouped_passport_draft, defer_inventory_conflict, normalize_inventory_group, ocr_for_passport_group,
             partition_passport_features, passport_group_schema,
         )
         from passport_compact_draft import PassportNumericConflict
@@ -1064,7 +1064,7 @@ class ApiAgent:
             raise PassportDraftBlocked('Не удалось привязать группы признаков к видам исходного листа.')
         evidence = {key:context[key] for key in ('source','ocr','raster_feature_evidence','numeric_review_candidates')
                     if key in context}
-        if context.get('inventory_guide'):
+        if context.get('inventory_guide') or context.get('bounded_raster_grouping'):
             for key in ('section_dimension_candidates','section_inner_intervals',
                         'section_web_candidate','section_end_wall_candidates','section_exterior_intervals',
                         'section_axial_stations','section_end_hole_circle','raster_circle_scale',
@@ -1118,7 +1118,12 @@ class ApiAgent:
                     'в section_heights.base_height — высота основания. Для этих полей используй свой номинал и source_box. '
                     'Толщина фланца и глубина расточки относятся к соответствующим локальным элементам. '
                     'Межосевое расстояние не является габаритом. Не подставляй нули вместо неизвестных координат. '
-                    'Используй данные raster_bore_steps и raster_rounded_ends только для связанных признаков.'
+                    'Используй данные raster_bore_steps и raster_rounded_ends только для связанных признаков. '
+                    'В bracket_channel_section указана видимая высота и отметка дна канала. Его ширина требует отдельной привязки. '
+                    'Координаты section и center_px заданы в пикселях листа. '
+                    'У arm_width используй расстояние между касательными основания, номинал 52 относится к фланцу. '
+                    'В gaps указывай вопросы только о признаках текущей группы или о видимых элементах вне всей схемы. '
+                    'Для рамки вопроса используй готовый box связанного вида, если нет рамки подписи.'
                 )
             if any(set(row.get('required',()))==set(DIRECTED_BORE_PASSPORT_FIELDS) for row in group):
                 instructions += ' '+DIRECTED_BORE_PASSPORT_GUIDANCE
@@ -1159,10 +1164,20 @@ class ApiAgent:
                             if anchored:
                                 self.emit(event('passport_axial_diameter_anchored',**tracking,item_id=item_id,
                                                 parameters=anchored))
+                        if context.get('bounded_raster_grouping'):
+                            repaired=bind_group_questions_to_views(part,views,record.get('source'))
+                            if repaired:
+                                self.emit(event('passport_group_question_boxes_rebound',**tracking,count=repaired))
+                            if guide.get('kind')=='two_ear_bracket':
+                                from drawing_bracket_projection import retain_measured_arm_width, retain_read_arm_height
+                                if retain_measured_arm_width(part,context):
+                                    self.emit(event('passport_bracket_arm_width_rebound',**tracking))
+                                if retain_read_arm_height(part,context):
+                                    self.emit(event('passport_bracket_arm_height_rebound',**tracking))
                         compile_grouped_passport_draft([group],[part],views,candidate_ids=body['candidate_ids'],
                                                        source=record.get('source'))
                     except ValueError as error:
-                        if not context.get('inventory_guide') or cancelled.is_set():
+                        if not (context.get('inventory_guide') or context.get('bounded_raster_grouping')) or cancelled.is_set():
                             raise
                         if attempt:
                             if not isinstance(error,PassportNumericConflict):
@@ -1197,7 +1212,7 @@ class ApiAgent:
                                         next_total=len(groups),duration_s=time.perf_counter()-started))
                         continue
                     if context.get('bounded_raster_grouping') and not context.get('preliminary_draft'):
-                        unfinished.append(group[0]['label'])
+                        unfinished.append(group[0].get('label',group[0]['id']))
                         last_limit=error
                         del groups[index-1]
                         self.emit(event('passport_draft_group',**tracking,status='deferred_after_answer_limit',
@@ -1211,7 +1226,7 @@ class ApiAgent:
                     partial=compile_grouped_passport_draft(groups[:len(drafts)],drafts,views,
                         candidate_ids=body['candidate_ids'],source=record.get('source'),
                         raster_scale=context.get('raster_circle_scale'),reject_pixel_extents=True)
-                    missing=[*unfinished,*(row['label'] for remaining in groups[len(drafts):] for row in remaining)]
+                    missing=[*unfinished,*(row.get('label',row['id']) for remaining in groups[len(drafts):] for row in remaining)]
                     partial['passport']['gaps'].append({
                         'question':'Требуют разбора оставшиеся признаки: '+', '.join(missing)+'.',
                         'box':views[0]['b'],
@@ -1504,7 +1519,12 @@ class ApiAgent:
                 family='rounded_hex_support'
             elif all(re.search(pattern,prompt,re.I) for pattern in (r'фланц|фланец',r'ушк|\bух[ао]',r'канал',r'стойк')):
                 family='two_ear_bracket'
-        if user_clarified and family:
+        raster_family=bool(local_raster and not context.get('preliminary_draft') and not record['body'].get('features')
+                           and context.get('view_layout_hypotheses')
+                           and (context.get('raster_outline_extent') or {}).get('bracket_channel_section'))
+        if raster_family and family is None:
+            family='two_ear_bracket'
+        if family and (user_clarified or (raster_family and family=='two_ear_bracket')) and not cancelled.is_set():
             name='tflex_describe_passport_structure'
             if any(tool['name']==name for tool in self.mcp.tools):
                 try:
@@ -1512,6 +1532,10 @@ class ApiAgent:
                     guide=payload(result)
                     if not result.get('isError') and guide.get('status')=='succeeded':
                         context['candidate_structure']={key:value for key,value in guide.items() if key!='status'}
+                        if raster_family and family=='two_ear_bracket':
+                            context['bounded_raster_grouping']=True
+                            self.emit(event('passport_raster_structure',drawing_id=drawing_id,revision=revision,
+                                            structure=family))
                 except (RuntimeError,OSError):
                     pass
         if cancelled.is_set():

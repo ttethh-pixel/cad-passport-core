@@ -403,6 +403,43 @@ def normalize_inventory_group(group, reply, views=(), *, candidate_ids=(), termi
     return reply
 
 
+def bind_group_questions_to_views(reply, views, source):
+    if not isinstance(reply,dict) or not isinstance(reply.get('gaps'),list) or not isinstance(source,dict):
+        return 0
+    width,height=source.get('width'),source.get('height')
+    if type(width) is not int or type(height) is not int:
+        return 0
+    by_view={view['i']:view for view in views}
+    features=reply.get('features')
+    if not isinstance(features,list):
+        return 0
+    ids={key for feature in features if isinstance(feature,dict)
+         and isinstance(feature.get('v'),list) for key in feature['v'] if isinstance(key,str) and key in by_view}
+    if not ids:
+        return 0
+    linked_boxes=[by_view[key]['b'] for key in ids]
+    repaired=0
+    for gap in reply['gaps']:
+        if not isinstance(gap,dict):
+            continue
+        box=gap.get('b')
+        if (not isinstance(box,list) or len(box)!=4 or
+                not all(type(value) in (int,float) and isfinite(value) for value in box)
+                or min(box[:2])<0 or min(box[2:])<=0 or box[0]+box[2]>width or box[1]+box[3]>height):
+            anchor=box[:2] if isinstance(box,list) and len(box)>=2 else []
+            matches=[view for view in linked_boxes if len(anchor)==2
+                     and all(type(n) in (int,float) and isfinite(n) for n in anchor)
+                     and view[0]<=anchor[0]<=view[0]+view[2] and view[1]<=anchor[1]<=view[1]+view[3]]
+            if len(matches)==1:
+                gap['b']=matches[0].copy()
+            elif len(linked_boxes)==1:
+                gap['b']=linked_boxes[0].copy()
+            else:
+                gap['b']=[0,0,width,height]
+            repaired+=1
+    return repaired
+
+
 def _group_features(group):
     specs = _feature_map(group)
     _need(len(specs)<=3, 'Each group may contain up to three guide features')

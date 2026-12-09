@@ -331,7 +331,20 @@ def drawing_flange_extent_evidence(mcp,drawing_id,revision,source,scale,rounded,
     heights=_read_vertical_extents(mcp,drawing_id,revision,source,scale,step,result['flange_width'])
     if heights:
         result['section_heights']=heights
+    channel=_read_bracket_channel_section(mcp,drawing_id,revision,source,scale,result,end,step)
+    if channel:
+        result['bracket_channel_section']=channel
     return result
+
+
+def _read_bracket_channel_section(mcp,drawing_id,revision,source,scale,extent,rounded,step):
+    from drawing_bracket_projection import bracket_channel_section, bracket_channel_window
+
+    window=bracket_channel_window(extent,rounded,scale,step)
+    if not window:
+        return None
+    regions=read_drawing_stroke_boxes(mcp,drawing_id,revision,[window['box']],line_limit=32,stroke_metadata=True)
+    return bracket_channel_section(window,regions[0],step,scale['px_per_mm']) if regions else None
 
 
 def _read_vertical_extents(mcp,drawing_id,revision,source,scale,step,flange):
