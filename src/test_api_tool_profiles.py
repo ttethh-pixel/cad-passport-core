@@ -2800,7 +2800,7 @@ class CompactToolsTests(unittest.TestCase):
         self.assertIsNotNone(result)
         body=json.loads(wire.call_args.args[0].data)
         self.assertEqual(body['tool_choice']['function']['name'],function)
-        self.assertEqual(body['max_tokens'],6144)
+        self.assertEqual(body['max_tokens'],4096)
         check,save=(call.args[1] for call in mcp.call.call_args_list[-2:])
         self.assertEqual(check['name'],'tflex_check_drawing_passport_update')
         self.assertEqual(check['arguments'],save['arguments'])

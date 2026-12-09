@@ -744,11 +744,10 @@ class ApiAgent:
         passport_draft = False
         if self.small_local_context:
             names = [tool['function']['name'] for tool in tools]
-            compact_draft = names==['drawing_passport_compact_draft']
-            passport_draft = compact_draft or names==['drawing_passport_draft']
+            passport_draft = names in (['drawing_passport_draft'],['drawing_passport_compact_draft'])
             view_layout = names==['identify_drawing_views']
             passport_write = 'tflex_save_drawing_passport' in names
-            max_tokens = (384 if view_layout else 6144 if compact_draft else 4096 if passport_draft
+            max_tokens = (384 if view_layout else 4096 if passport_draft
                           else 2048 if response_schema or passport_write else 640 if tools else 256)
             body.update(temperature=0,max_tokens=max_tokens)
             if response_schema is None and (passport_draft or view_layout or len(names)==1 and names[0].startswith('tflex_op_')):
