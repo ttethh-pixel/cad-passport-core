@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
 import {createHash,randomUUID} from 'node:crypto';
-import {cp,mkdir,readFile,rm,writeFile} from 'node:fs/promises';
+import {cp,mkdir,readFile,realpath,rm,writeFile} from 'node:fs/promises';
 import path from 'node:path';
 import {verifyFacetedStage} from '../mcp/faceted-passport-checks.mjs';
 import {resolveWorkflowRefs} from '../mcp/workflow-refs.mjs';
 import {previewWorkflowCandidate} from '../mcp/workflows.mjs';
 import {McpClient} from '../tests/mcp-client.mjs';
-import {launchOwned} from './coverage-runner.mjs';
+import {launchOwned,validateOwnership} from './coverage-runner.mjs';
 import {cadProcesses,stopEmptyOwned} from './run-owned-missing-packages.mjs';
 
 const fixture=new Map([
@@ -16,7 +16,7 @@ const fixture=new Map([
 ]);
 const readJson=async file=>JSON.parse(await readFile(file,'utf8'));
 const hashFile=async file=>createHash('sha256').update(await readFile(file)).digest('hex');
-const [candidates,output,executable]=process.argv.slice(2);
+const [candidates,output,executable,preservedRegistration,...extra]=process.argv.slice(2);
 const summary={status:'failed',scope:'Expanded candidate steps through individual native MCP calls',routes:[],instances:[]};
 let outputCreated=false;
 
@@ -141,9 +141,20 @@ async function qualify(record,draft,dataDirectory){
 }
 
 try{
-  assert([candidates,output,executable].every(value=>value&&path.isAbsolute(value)),
-    'Usage: qualify-example-passport-candidates.mjs <candidate folder> <new output folder> <isolated CAD exe>');
-  assert.deepEqual(await cadProcesses(),[],'An existing CAD process is open.');
+  assert(extra.length===0&&[candidates,output,executable,...(preservedRegistration?[preservedRegistration]:[])]
+    .every(value=>value&&path.isAbsolute(value)),
+    'Usage: qualify-example-passport-candidates.mjs <candidate folder> <new output folder> <isolated CAD exe> [preserved owned.json]');
+  const expectedProcesses=[];
+  if(preservedRegistration){
+    const preserved=validateOwnership(await readJson(preservedRegistration));
+    const [currentExe,preservedExe]=await Promise.all([realpath(executable),realpath(preserved.executable_path)]);
+    assert.notEqual(currentExe.toLowerCase(),preservedExe.toLowerCase(),'Use a separate CAD installation.');
+    expectedProcesses.push({pid:preserved.process_id,start_ticks:preserved.process_start_ticks});
+    summary.preserved_instance_id=preserved.instance_id;
+  }
+  const assertProcesses=async()=>assert.deepEqual(await cadProcesses(),expectedProcesses,
+    'Unexpected CAD process or change in the preserved process lifetime.');
+  await assertProcesses();
   const report=await readJson(path.join(candidates,'preview-report.json'));
   assert.equal(report.status,'previewed');
   await mkdir(output);
@@ -178,6 +189,7 @@ try{
   assert(drafts.length>0);
   for(const {record,draft} of drafts){
     await qualify(record,draft,dataDirectory);
+    await assertProcesses();
     const instance=summary.instances.at(-1);
     const checks=[
       {id:'candidate_operations',passed:true,count:record.operations.length},

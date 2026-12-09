@@ -820,6 +820,17 @@ test('timeout blocks new mutations until reconcile confirms the journal and pinn
     name: 'tflex_run', arguments: { ...original, operation_id: randomUUID() }
   });
   assert.equal((await checkNext()).isError, true);
+  const complete = f.rows.get(original.operation_id);
+  f.rows.set(original.operation_id, {...complete, status:'running', native_phase:'regenerate_model'});
+  const observationStart = f.state.requests.length;
+  const running = await c.tool('tflex_operation_reconcile', {operation_id:original.operation_id});
+  assert.equal(running.operation.status,'running');
+  assert.equal(running.operation.native_phase,'regenerate_model');
+  assert.equal(running.context,null);
+  assert.equal(running.mutation_unblocked,false);
+  assert.deepEqual(f.state.requests.slice(observationStart).map(request=>request.action),['operation_status']);
+  assert.equal((await checkNext()).isError,true);
+  f.rows.set(original.operation_id,complete);
   f.state.reconcileDocumentId = 'another-document';
   const wrong = await c.tool('tflex_operation_reconcile', { operation_id: original.operation_id });
   assert.equal(wrong.mutation_unblocked, false);

@@ -219,7 +219,52 @@ def passport_update_tool(tool):
     return projected
 
 
-def completion_tools(tools, compact, *, prompt='', has_attachments=False, passport_only=False, text_only=False):
+def model_verification_tool(tool, *, text_requirements=False):
+    """Expose source alternatives and the exact payload shape for each native check."""
+    schema = tool.get('inputSchema') or {}
+    properties = schema.get('properties',{})
+    source_fields = {'drawing_id','passport_revision','required_features'}
+    if not source_fields <= properties.keys():
+        return tool
+    projected = copy.deepcopy(tool)
+    schema = projected['inputSchema']
+    schema['anyOf'] = [
+        {'required':['required_features'],'properties':{'drawing_id':False,'passport_revision':False}},
+        {'required':['drawing_id','passport_revision'],'properties':{'required_features':False}},
+    ]
+    if text_requirements:
+        del schema['anyOf']
+        schema['required'] = [*schema['required'],'required_features']
+        for field in ('drawing_id','passport_revision'):
+            del schema['properties'][field]
+    checks = schema['properties'].get('features',{}).get('items',{}).get('properties',{}).get('checks',{})
+    check = checks.get('items',{})
+    fields = check.get('properties',{})
+    kinds = fields.get('kind',{}).get('enum',[])
+    expected = fields.get('expected',{}).get('anyOf',[])
+    if kinds and len(kinds)==len(expected):
+        variants = []
+        for name, definition in zip(kinds,expected):
+            surface = definition.get('properties',{}).get('surface_type')
+            if isinstance(surface,dict):
+                surface['description'] = 'Точное имя поверхности из tflex_list_faces, например PlaneSurface.'
+            variants.append({**check,'properties':{**fields,'kind':{**fields['kind'],'enum':[name]},
+                                                  'expected':definition}})
+        checks['items'] = {'anyOf':variants}
+    evidence = ('Передай required_features с feature_id и исходной фразой source для каждого признака. '
+                if text_requirements else
+                'Вызов требует ровно один источник: для текста передай required_features с feature_id '
+                'и исходной фразой source. Для паспорта передай drawing_id и passport_revision. ')
+    projected['description'] = (
+        evidence+'В features используй те же feature_id. Для min_mm и max_mm передавай '
+        'массивы из трёх чисел XYZ. Для face используй точное имя поверхности, например PlaneSurface. '
+        + ('' if text_requirements else tool.get('description',''))
+    )
+    return projected
+
+
+def completion_tools(tools, compact, *, prompt='', has_attachments=False, passport_only=False,
+                     text_only=False, text_verification=False):
     """Project relevant tools from the live MCP registry for the completion request."""
     if text_only:
         tools=[tool for tool in tools if tool['name']!='tflex_preview_model']
@@ -234,7 +279,12 @@ def completion_tools(tools, compact, *, prompt='', has_attachments=False, passpo
         allowed |= PASSPORT_READ_TOOLS | DRAWING_OUTPUT_TOOLS
         if has_attachments:
             allowed |= {'tflex_save_drawing_passport'}
-    selected = [tool for tool in tools if tool['name'] in allowed]
+    explicit_text_check = (text_verification and not has_attachments and not passport_only
+                           and not DRAWING_TASK.search(prompt)
+                           and re.search(r'\btflex_verify_model_features\b|\d\s*(?:мм\b|mm\b|°)|[Ø⌀]\s*\d',prompt,re.I))
+    selected = [model_verification_tool(tool,text_requirements=bool(explicit_text_check))
+                if tool['name']=='tflex_verify_model_features' else tool
+                for tool in tools if tool['name'] in allowed]
     if passport_only:
         selected = [passport_update_tool(tool) if tool['name']=='tflex_save_drawing_passport' else tool
                     for tool in selected]

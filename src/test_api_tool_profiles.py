@@ -17,6 +17,64 @@ def reply(message):
 
 
 class ApiProfileTests(unittest.TestCase):
+    def test_model_verification_projection_pairs_native_check_types_and_source_fields(self):
+        from copy import deepcopy
+
+        xyz = {'type':'array','minItems':3,'maxItems':3,'items':{'type':'number'}}
+        bounds = {'type':'object','required':['min_mm','max_mm'],'properties':{'min_mm':xyz,'max_mm':xyz}}
+        face = {**bounds,'required':[*bounds['required'],'surface_type'],
+                'properties':{**bounds['properties'],'surface_type':{'type':'string'}}}
+        check = {'type':'object','required':['kind','expected'],'additionalProperties':False,
+                 'properties':{'kind':{'enum':['bounds','face']},'expected':{'anyOf':[bounds,face]}}}
+        features = {'type':'array','items':{'type':'object','properties':{
+            'checks':{'type':'array','items':check}}}}
+        fields = {'document_id':{'type':'string'},'expected_revision':{'type':'integer'},'features':features,
+                  'required_features':{'type':'array'},'drawing_id':{'type':'string'},'passport_revision':{'type':'integer'}}
+        tool = {'name':'tflex_verify_model_features','description':'Проверка.',
+                'inputSchema':{'type':'object','properties':fields,
+                               'required':['document_id','expected_revision','features']}}
+        archived = deepcopy(tool)
+        projected, = completion_tools([tool],True,prompt='Проверь грань.')
+        self.assertEqual(tool,archived)
+        schema=projected['inputSchema']
+        self.assertEqual(schema['anyOf'][0]['required'],['required_features'])
+        self.assertIs(schema['anyOf'][0]['properties']['drawing_id'],False)
+        self.assertEqual(schema['anyOf'][1]['required'],['drawing_id','passport_revision'])
+        self.assertIs(schema['anyOf'][1]['properties']['required_features'],False)
+        variants=schema['properties']['features']['items']['properties']['checks']['items']['anyOf']
+        self.assertEqual(variants[0]['properties']['kind']['enum'],['bounds'])
+        self.assertNotIn('surface_type',variants[0]['properties']['expected']['properties'])
+        typed_face = variants[1]['properties']
+        self.assertEqual(typed_face['kind']['enum'],['face'])
+        self.assertEqual(typed_face['expected']['properties']['min_mm'],xyz)
+        self.assertIn('PlaneSurface',typed_face['expected']['properties']['surface_type']['description'])
+        self.assertIn('исходной фразой source',projected['description'])
+        request='Проверь плоскую грань фаски 4 × 45° с границами до [20, 15, 10] мм.'
+        text_tool, = completion_tools([tool],True,prompt=request,text_verification=True)
+        text_schema = text_tool['inputSchema']
+        self.assertEqual(text_schema['required'],[*archived['inputSchema']['required'],'required_features'])
+        self.assertNotIn('drawing_id',text_schema['properties'])
+        self.assertNotIn('passport_revision',text_schema['properties'])
+        self.assertNotIn('anyOf',text_schema)
+        self.assertEqual(variants,text_schema['properties']['features']['items']['properties']['checks']['items']['anyOf'])
+        for options in ({'prompt':request+' По паспорту.'},
+                        {'prompt':request,'has_attachments':True},
+                        {'prompt':'Проверь открытую деталь.'}):
+            verify, = completion_tools([tool],True,text_verification=True,**options)
+            self.assertEqual(verify['inputSchema']['anyOf'],schema['anyOf'])
+        for mode in ('MCP','Codemode'):
+            with self.subTest(mode=mode):
+                settings={'url':'http://127.0.0.1:8080/v1','model':'qwen3.8-flash-next-iq2_xs','mcp_mode':mode}
+                mcp=Mock(tools=[tool],mode_instructions='',application_id='fixture',construction_passports={})
+                agent=ApiAgent(settings,Mock(),Mock(),mcp=mcp)
+                with patch('backend.urllib.request.urlopen',return_value=reply({'role':'assistant','content':'Проверка.'})) as wire:
+                    agent.run(request,[],threading.Event())
+                sent=json.loads(wire.call_args.args[0].data)['tools'][0]['function']['parameters']
+                self.assertEqual(sent,text_schema)
+        self.assertEqual(tool,archived)
+
+
+
     def test_fast_flash_request_only_disables_thinking_for_one_typed_operation(self):
         mcp=Mock(mode_instructions='',application_id='fixture')
         settings={'url':'http://127.0.0.1:8080/v1','model':'qwen3.8-flash-next-iq2_xs'}
@@ -648,6 +706,31 @@ class CompactToolsTests(unittest.TestCase):
         cls.described_operations = replies[3]
         cls.catalog_recovery = replies[4],replies[5]
         cls.described_loft = replies[6]
+
+    def test_scoped_text_verification_prefers_one_native_tool_and_recovers_to_read_only(self):
+        document={'document_id':'part','revision':7}
+        mcp=Mock(tools=self.tools,document=document,mode_instructions='',application_id='fixture',
+                 construction_passports={})
+        mcp.call.return_value={'structuredContent':{'status':'succeeded','document':document,'operations':[]}}
+        agent=ApiAgent({'url':'http://127.0.0.1:8080/v1','model':'qwen3.8-flash-next-iq2_xs',
+                        'mcp_mode':'Codemode'},Mock(),Mock(),mcp=mcp)
+        agent.request_completion=Mock(side_effect=[
+            ('api-1',{'role':'assistant','content':'Геометрия выглядит правильно.'}),
+            ('api-2',{'role':'assistant','content':'Нужны дополнительные исходные данные для проверки.'}),
+        ])
+        prompt='Проверь, что в открытой детали сквозное отверстие Ø6 мм.'
+        _,text=agent.run(prompt,[],threading.Event())
+        self.assertIn('Нужны дополнительные',text)
+        first,second=agent.request_completion.call_args_list
+        self.assertEqual(first.kwargs,{'exact_tool':True})
+        self.assertEqual([tool['function']['name'] for tool in first.args[1]],['tflex_verify_model_features'])
+        self.assertEqual([message['role'] for message in first.args[0]],['system','user'])
+        self.assertIn('редакция 7',first.args[0][0]['content'])
+        tools={tool['function']['name'] for tool in second.args[1]}
+        self.assertIn('tflex_get_context',tools)
+        self.assertNotIn('tflex_run',tools)
+        self.assertNotIn('tflex_codemode_execute',tools)
+        self.assertEqual([call.args[1]['name'] for call in mcp.call.call_args_list],['tflex_get_context'])
 
     def test_mcp_schema_lookup_resolves_alias_and_separates_unknown_names(self):
         mixed, single = self.catalog_recovery
@@ -1656,6 +1739,57 @@ class CompactToolsTests(unittest.TestCase):
                             agent.run('Обработай деталь.',[],threading.Event())
                         self.assertEqual(provider.call_count,1)
                 self.assertEqual(sent,[('read',None),('write',4),('read',None)])
+
+    def test_geometry_read_ref_never_selects_between_results_or_rebinds_a_revision(self):
+        from backend import geometry_read_ref
+
+        doc = {'document_id':'fixture','revision':4}
+        pin = ('fixture',4)
+        ref = {**doc,'kind':'operation','id':45}
+        operation = {'top_level':True,'ref':ref}
+        snapshot = {'status':'succeeded','document':doc,'operations':[operation]}
+        expanded = geometry_read_ref(doc,snapshot,pin)
+        self.assertEqual(expanded,ref)
+        self.assertIsNot(expanded,ref)
+        self.assertIsNone(geometry_read_ref(ref,snapshot,pin))
+        self.assertIsNone(geometry_read_ref({**doc,'revision':3},snapshot,pin))
+        self.assertIsNone(geometry_read_ref(doc,snapshot,('foreign',4)))
+        self.assertIsNone(geometry_read_ref(doc,{**snapshot,'status':'failed'},pin))
+        self.assertIsNone(geometry_read_ref(doc,{**snapshot,'operations':[
+            operation,{'top_level':True,'ref':{**ref,'id':99}}]},pin))
+        self.assertIsNone(geometry_read_ref(doc,{**snapshot,'operations':[
+            operation,{'ref':{**ref,'id':99}}]},pin))
+
+    def test_read_only_geometry_call_uses_unique_operation_from_pinned_snapshot(self):
+        doc = {'document_id':'fixture','revision':4}
+        ref = {**doc,'kind':'operation','id':45}
+        context = {'status':'succeeded','document':doc,'operations':[{'top_level':True,'ref':ref}]}
+        bounds = {'min_mm':[-20,15,10],'max_mm':[20,15,10],'tolerance_mm':.001}
+        for name in ('tflex_list_edges','tflex_list_faces'):
+            with self.subTest(tool=name):
+                tools = [{'name':tool,'inputSchema':{'type':'object'},'annotations':{'readOnlyHint':True}}
+                         for tool in ('tflex_get_context',name)]
+                tools.append({'name':'tflex_run','inputSchema':{'type':'object','properties':{'id':{'type':'string'},
+                             'args':{'type':'object'}}}})
+                mcp = Mock(tools=tools,document=doc,application_id='fixture',mode_instructions='')
+                emit = Mock()
+                agent = ApiAgent({'url':'http://127.0.0.1:8080/v1','model':'qwen3.8-flash-next-iq2_xs'},
+                                 Mock(),Mock(),mcp=mcp,emit=emit)
+
+                def cad(_method, request):
+                    data = context if request['name']=='tflex_get_context' else {'status':'succeeded','matched_count':1}
+                    return {'structuredContent':data}
+
+                mcp.call.side_effect = cad
+                first = reply({'role':'assistant','tool_calls':[{'id':'read','function':{
+                    'name':name,'arguments':json.dumps({'target_ref':doc,'bounds':bounds}),
+                }}]})
+                with patch('backend.urllib.request.urlopen',side_effect=[first,reply({'role':'assistant','content':'Найден один элемент.'})]):
+                    _, answer = agent.run('Проверь указанные границы на открытой детали.',[],threading.Event())
+                sent = [call.args[1] for call in mcp.call.call_args_list]
+                self.assertIn({'name':name,'arguments':{'target_ref':ref,'bounds':bounds}},sent)
+                self.assertIn('Найден один элемент',answer)
+                self.assertTrue(any(call.args[0]['type']=='geometry_read_target_bound' for call in emit.call_args_list))
 
     def test_qwen_stops_after_reading_unchanged_context_four_times(self):
         name = 'tflex_get_context'

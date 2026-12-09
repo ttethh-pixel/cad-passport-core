@@ -1340,7 +1340,10 @@ class App(tk.Tk):
     def release_resources(self):
         if self.codex:self.codex.close();self.codex=None
         if self.agent:self.agent.close();self.agent=None
-        if self.mcp:self.mcp.wait_idle();self.mcp.close();self.mcp=None
+        if self.mcp:
+            self.mcp.wait_idle()
+            bridge,self.mcp=self.mcp,None
+            bridge.close()
 
     def apply_connection_settings(self,values):
         before=dict(self.settings);self.settings.update(values);self.settings['mode']=self.mode.get()

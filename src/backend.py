@@ -347,6 +347,22 @@ def current_operation_ref(ref, document):
             and (ref.get('document_id'),ref.get('revision'))==document)
 
 
+def geometry_read_ref(reference, snapshot, document):
+    """Complete a document-only reference from one current native result."""
+    if (not isinstance(reference,dict) or reference.keys()!={'document_id','revision'}
+            or not isinstance(snapshot,dict) or snapshot.get('status')!='succeeded'
+            or confirmed_document({'document':reference})!=document
+            or confirmed_document(snapshot)!=document):
+        return None
+    operations = snapshot.get('operations')
+    if not isinstance(operations,list) or any(
+            not isinstance(row,dict) or type(row.get('top_level')) is not bool for row in operations):
+        return None
+    targets = [row.get('ref') for row in operations if row['top_level']]
+    if len(targets)==1 and current_operation_ref(targets[0],document):
+        return dict(targets[0])
+
+
 def cylinder_entry(faces, axis, entry, steps):
     profile = [face for face in faces if len(face.get('cylinder_axis') or [])==3]
     if len(profile)!=1:
@@ -3335,9 +3351,14 @@ class ApiAgent:
                         self.emit(event('message_completed',item_id=item_id,text=summary))
                         return item_id,summary
         passport_only = getattr(self.mcp,'passport_only',False) is True
+        passports = getattr(self.mcp,'construction_passports',None)
+        task_plan = Task(original_request).plan
+        text_verification = (not require_execution and not images and not ready_passport_id
+                             and not (isinstance(passports,dict) and passports)
+                             and 'verify' in task_plan and 'build' not in task_plan)
         selected = completion_tools(self.mcp.tools, self.compact_tools, prompt=prompt,
             has_attachments=bool(attachments), passport_only=passport_only,
-            text_only=self.settings.get('drawing_text_only') is True)
+            text_only=self.settings.get('drawing_text_only') is True,text_verification=text_verification)
         task_system = None
         if self.compact_tools and passport_only:
             task_system = {'role':'system','content':PASSPORT_SYSTEM+'\n'+READY_REPLY_GUIDANCE}
@@ -3364,7 +3385,6 @@ class ApiAgent:
         rejected_stock = set()
         edit_requested = require_execution and Task(original_request).edits_model() and not attachments
         asked_to_execute = False
-        passports = getattr(self.mcp,'construction_passports',None)
         check_passports = (isinstance(passports,dict) and bool(passports) and not passport_only
                            and getattr(self.mcp,'save_only',False) is not True)
         verification_only = False
@@ -3569,6 +3589,13 @@ class ApiAgent:
                 'Чат уже выполнил все операции проверенного плана. Не повторяй их. Проверь признаки по паспорту.'})
         stable_reads = {}
         refreshed_revision = False
+        native_verify_tool = 'tflex_verify_model_features'
+        focused_text_check = (
+            self.small_local_context and text_verification and confirmed_context
+            and native_verify_tool in base_tools
+            and 'required_features' in base_tools[native_verify_tool]['inputSchema'].get('required',())
+        )
+        focus_native_verification = focused_text_check
         followup_tools = DISCOVERY_FOLLOWUP_TOOLS
         if self.local_flash_preset:
             followup_tools = followup_tools | {'tflex_find_operations'}
@@ -3593,7 +3620,7 @@ class ApiAgent:
                 history = [{'role':'system','content':AUTO_SEQUENCE_SYSTEM}, *history[1:]]
             if checked_plans:
                 offered = {**offered,CHECKED_PLAN_TOOL:CHECKED_PLAN_DEFINITION}
-            if verification_only:
+            if verification_only or focused_text_check:
                 offered = {name:tool for name,tool in base_tools.items()
                            if tool.get('annotations',{}).get('readOnlyHint') is True}
             if self.compact_tools and not status_requested:
@@ -3696,6 +3723,19 @@ class ApiAgent:
                     if build_observed or 'verify' in Task(original_request).plan and not needs_build_receipt:
                         allowed |= {'tflex_verify_model_features','tflex_sample_material'}
                     offered = {name:tool for name,tool in offered.items() if name in allowed or name.startswith('tflex_op_')}
+            focused_verification = focus_native_verification and native_verify_tool in offered
+            focus_native_verification = False
+            if focused_verification:
+                offered = {native_verify_tool:offered[native_verify_tool]}
+                history = [{
+                    'role':'system','content':(
+                        f'Проверь только признаки, заданные пользователем, через {native_verify_tool}. '
+                        f'Документ {context_at_request[0]}, редакция {context_at_request[1]} уже подтверждены MCP. '
+                        'Перенеси каждое условие из запроса в required_features и features. '
+                        'Используй числовые массивы для координат и границ. '
+                        'Если данных для проверки не хватает, укажи, каких.'
+                    ),
+                },{'role':'user','content':original_request}]
             tools = [{'type':'function','function':{'name':tool['name'],
                       'description':tool.get('description',''),'parameters':tool['inputSchema']}}
                      for tool in offered.values()]
@@ -3704,7 +3744,10 @@ class ApiAgent:
                 item_id,message = 'checked-plan-'+str(uuid4()),{'role':'assistant','content':''}
             else:
                 try:
-                    item_id,message = self.request_completion(history,tools,cancelled)
+                    if focused_verification:
+                        item_id,message = self.request_completion(history,tools,cancelled,exact_tool=True)
+                    else:
+                        item_id,message = self.request_completion(history,tools,cancelled)
                 except ProviderAnswerLimit as error:
                     if not passport_only:
                         raise
@@ -3716,6 +3759,9 @@ class ApiAgent:
                 self.emit(event('message_superseded',item_id=item_id))
                 raise RuntimeError('Задание остановлено до обработки ответа модели.')
             calls = message.get('tool_calls') or []
+            if focused_verification and not calls:
+                self.emit(event('message_superseded',item_id=item_id))
+                continue
             call_ids = [call.get('id') for call in calls]
             if any(not isinstance(identifier, str) or not identifier for identifier in call_ids):
                 raise ValueError('API вернул вызов без идентификатора. Вызовы из этого ответа не выполнены.')
@@ -3979,6 +4025,14 @@ class ApiAgent:
                     self.messages.append({'role':'tool','tool_call_id':call['id'],'content':
                         'Вызов не выполнен. Передай один полный объект JSON по схеме инструмента.'})
                     continue
+                if name in ('tflex_list_edges','tflex_list_faces') and context_at_request==confirmed_context:
+                    pin = confirmed_document({'document':getattr(self.mcp,'document',None)})
+                    if pin and pin==context_at_request:
+                        target = geometry_read_ref(args.get('target_ref'),native_snapshot,pin)
+                        if target:
+                            args['target_ref'] = target
+                            self.emit(event('geometry_read_target_bound',tool=name,document_id=pin[0],
+                                            revision=pin[1],operation_ref=target['id']))
                 is_cad_write = name in cad_writes or 'operation_id' in tool
                 if self.compact_tools and is_cad_write and cad_write_sent and not mutation_blocked:
                     detail = ('Следующая операция CAD отложена. Возьми текущую ревизию и свежие ссылки '

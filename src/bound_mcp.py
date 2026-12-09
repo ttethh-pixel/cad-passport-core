@@ -892,7 +892,12 @@ class BoundMcp:
                 transport=self.mcp
                 try:
                     if self.connected and self.target.alive() and getattr(transport,'dead',False) is not True:
-                        checked(self.audit_transport('tflex_disconnect',{}))
+                        reply=self.audit_transport('tflex_disconnect',{})
+                        if reply.get('isError') and (payload(reply).get('error') or {}).get('message')=='NATIVE_TRANSACTION_REENTRANT_CALL':
+                            self.log('MCP','Локальное подключение закрыто. T-FLEX ещё выполняет операцию. '
+                                     'Перед повтором проверьте её исход по журналу.')
+                        else:
+                            checked(reply)
                 except (Empty, RuntimeError, OSError):
                     if getattr(transport,'dead',False) is not True:
                         raise

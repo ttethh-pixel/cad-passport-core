@@ -524,7 +524,15 @@ async function status(id,reconcile=false,expectedHash){
     }
     return {...local,status:'outcome_unknown',child_statuses:children};
   }
-  const remote=await post({action:reconcile?'reconcile':'operation_status',operation_id:id});
+  // The journal is served outside the CAD dispatcher. A running write cannot
+  // supply fresh CAD context, and asking for it can fail inside a native transaction.
+  let remote;
+  if(reconcile&&(!local||['running','outcome_unknown'].includes(local.status))){
+    const running=await post({action:'operation_status',operation_id:id});
+    if(running.status==='running'&&running.operation_id===id)
+      remote={status:'succeeded',operation:running,context:null,mutation_unblocked:false};
+  }
+  remote??=await post({action:reconcile?'reconcile':'operation_status',operation_id:id});
   const row=reconcile?remote.operation:remote;
   if(expectedHash!==undefined&&row?.request_hash&&row.request_hash!==expectedHash)
     throw Error('RECONCILE_REQUEST_MISMATCH');

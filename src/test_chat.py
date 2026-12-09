@@ -206,6 +206,42 @@ class CompactSlotEditTests(unittest.TestCase):
         self.assertEqual(agent.request_completion.call_count, 2)
 
 
+class McpReleaseTests(unittest.TestCase):
+    def test_native_transaction_does_not_prevent_local_disconnect(self):
+        from types import SimpleNamespace
+        from unittest.mock import Mock
+
+        from app import App
+
+        for refusal in ('NATIVE_TRANSACTION_REENTRANT_CALL', 'SESSION_MISMATCH'):
+            with self.subTest(refusal=refusal):
+                transport=Mock(dead=False)
+                bridge=BoundMcp.__new__(BoundMcp)
+                bridge.server=None
+                bridge.mcp=transport
+                bridge.connected=True
+                bridge.owns_target=False
+                bridge.target=Mock()
+                bridge.target.alive.return_value=True
+                bridge.wait_idle=Mock()
+                bridge.log=Mock()
+                bridge.audit_transport=Mock(return_value={'isError':True,'structuredContent':{
+                    'status':'failed','error':{'message':refusal},
+                }})
+                app=SimpleNamespace(codex=None,agent=None,mcp=bridge)
+                if refusal=='NATIVE_TRANSACTION_REENTRANT_CALL':
+                    App.release_resources(app)
+                    bridge.log.assert_called_once()
+                else:
+                    with self.assertRaisesRegex(RuntimeError,refusal):
+                        App.release_resources(app)
+                    bridge.log.assert_not_called()
+                bridge.audit_transport.assert_called_once_with('tflex_disconnect',{})
+                transport.close.assert_called_once()
+                bridge.target.close.assert_not_called()
+                self.assertIsNone(app.mcp)
+
+
 class OpenModelPassportTests(unittest.TestCase):
     def test_passport_uses_the_measured_revision_and_current_selection(self):
         from unittest.mock import Mock

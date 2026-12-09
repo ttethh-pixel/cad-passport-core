@@ -244,10 +244,18 @@ namespace TflexCodexBridge {
       throw new InvalidOperationException("CIRCULAR_BORE_ANNOTATION_CLEARANCE_UNCONFIRMED");
     }
 
+    void RecordCircularBorePhase(Dictionary<string,object> row,string phase) {
+      row["native_phase"]=phase;
+      row["native_phase_started"]=DateTime.UtcNow.ToString("o");
+      Record(row);
+    }
+
     void ApplyCircularBoreSheet(Document document,CircularBoreEdit edit,Dictionary<string,object> row) {
+      RecordCircularBorePhase(row,"regenerate_drawing_views");
       foreach(var view in edit.Views)view.Regenerate(true);
       RequireCircularBore(document.ApplyChanges(true).ToString()=="OK","PROJECTION_REGENERATION_FAILED");
       var ring=RingOutlines(edit);
+      RecordCircularBorePhase(row,"bind_projected_hole_annotations");
       RequireCircularBore(ring.Length==edit.NewCount,"REBUILT_PROJECTED_HOLE_COUNT_MISMATCH");
       var used=new HashSet<ObjectId>();
       for(int i=0;i<edit.PitchNodes.Length;i++) {
@@ -268,7 +276,9 @@ namespace TflexCodexBridge {
       edit.Note.SetArrowCircle(arrow,new Parameter(Math.Cos(angle)),new Parameter(Math.Sin(angle)));
       edit.Note.TextOnLeader=CircularQuantity(edit.NewCount,edit.Diameter);
       RequireCircularBore(document.ApplyChanges(true).ToString()=="OK","ANNOTATION_REGENERATION_FAILED");
+      RecordCircularBorePhase(row,"check_annotation_clearance");
       ClearCircularGroupInk(document,edit,ring,first,direction);
+      RecordCircularBorePhase(row,"verify_drawing_bindings");
       var ids=ProjectionBindings(document,edit.Views);
       var other=OtherCircularDrawingBindings(document,edit);
       var viewLayout=Document3D.GetProjections(document).ToDictionary(view=>view.ObjectId.ToString(),ProjectionLayoutKey);
@@ -287,12 +297,15 @@ namespace TflexCodexBridge {
     }
 
     ModelObject ApplyCircularBoreEdit(Document document,CircularBoreEdit edit,Dictionary<string,object> row) {
+      RecordCircularBorePhase(row,"regenerate_model");
       edit.Count.RealValue=edit.NewCount;
       edit.Array.MarkChanged();edit.Cut.MarkChanged();
       RequireCircularBore(document.ApplyChanges(true).ToString()=="OK","MODEL_REGENERATION_FAILED");
+      RecordCircularBorePhase(row,"verify_model_bores");
       VerifyCircularBoreBody(edit,edit.NewCount);
       if(edit.Views.Length>0)ApplyCircularBoreSheet(document,edit,row);
       edit.Evidence["verified"]=true;
+      RecordCircularBorePhase(row,"finish_circular_bore_edit");
       return edit.Cut;
     }
   }
