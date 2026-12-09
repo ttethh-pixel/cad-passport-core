@@ -21,7 +21,7 @@ from urllib.parse import urlsplit
 from cad_modes import AUTO_CAD_MODE, CODEMODE_MODES
 from bound_mcp import (AUTO_SEQUENCE, CODEMODE_GUIDANCE, CODEMODE_TOOLS, MCP_FALLBACK_GUIDANCE, codemode_fallback_reason,
                        codemode_reported_no_recipe, checked, passport_build_continuation, passport_step_write_error, payload,
-                       recover_native_write)
+                       recover_native_write, native_geometry_outcome)
 from runtime_executables import installed_node, resolve_node_executable
 from passport_recipe import (construction_passport_blockers, DIRECTED_BORE_PASSPORT_FIELDS,
                              DIRECTED_BORE_PASSPORT_GUIDANCE)
@@ -351,6 +351,38 @@ def prior_packet_needed(steps, keys):
 def current_operation_ref(ref, document):
     return (isinstance(ref,dict) and ref.get('kind')=='operation' and type(ref.get('id')) is int
             and (ref.get('document_id'),ref.get('revision'))==document)
+
+
+def focused_edit_operations(snapshot,pin):
+    if not snapshot or snapshot.get('status')!='succeeded' or confirmed_document(snapshot)!=pin:
+        return None
+    operations=snapshot.get('operations')
+    if not isinstance(operations,list) or not 1<=len(operations)<=12:
+        return None
+    if any(not isinstance(row,dict) or not current_operation_ref(row.get('ref'),pin) or
+           type(row.get('top_level')) is not bool or not isinstance(row.get('type'),str)
+           for row in operations):
+        return None
+    return [{key:row[key] for key in ('type','top_level','ref','name') if key in row}
+            for row in operations]
+
+
+_FOCUSED_VOLUME_FIELDS = frozenset(('volume_mm3','volume_delta_mm3','tolerance_mm3'))
+
+
+def focused_edit_tool(tool,request):
+    if 'operation_id' not in tool or re.search(r'\bобъ[её]м\w*|\bvolume\b|(?:мм|mm)\s*[³3]',request,re.I):
+        return tool
+    schema=tool['inputSchema']
+    properties=schema.get('properties',{})
+    expected=properties.get('expected') or {}
+    checks=expected.get('properties',{})
+    if not _FOCUSED_VOLUME_FIELDS.intersection(checks) or _FOCUSED_VOLUME_FIELDS.intersection(expected.get('required',())):
+        return tool
+    return {**tool,'omit_expected_volume':True,'inputSchema':{**schema,'properties':{**properties,
+        'expected':{**expected,'properties':{key:value for key,value in checks.items()
+                                            if key not in _FOCUSED_VOLUME_FIELDS}},
+    }}}
 
 
 def geometry_read_ref(reference, snapshot, document):
@@ -754,7 +786,7 @@ class ApiAgent:
         finally:
             abandoned.set()
 
-    def request_completion(self, messages, tools, cancelled, *, response_schema=None, exact_tool=False):
+    def request_completion(self, messages, tools, cancelled, *, response_schema=None, exact_tool=False, focused_edit=False):
         from progress import event
 
         if cancelled.is_set():
@@ -780,9 +812,9 @@ class ApiAgent:
             passport_write = 'tflex_save_drawing_passport' in names
             max_tokens = (384 if view_layout else 1536 if passport_inventory
                           else 2048 if passport_group else 4096 if passport_draft or passport_write
-                          else 2048 if response_schema else 640 if tools else 256)
+                          else 2048 if response_schema else 1280 if focused_edit else 640 if tools else 256)
             body.update(temperature=0,max_tokens=max_tokens)
-            if response_schema is None and (exact_tool or passport_draft or view_layout or passport_inventory or
+            if response_schema is None and (focused_edit or exact_tool or passport_draft or view_layout or passport_inventory or
                                             passport_write or len(names)==1 and names[0].startswith('tflex_op_')):
                 body['chat_template_kwargs'] = {'enable_thinking':False}
             if exact_tool or passport_draft or view_layout or passport_inventory:
@@ -3648,6 +3680,11 @@ class ApiAgent:
             and 'required_features' in base_tools[native_verify_tool]['inputSchema'].get('required',())
         )
         focus_native_verification = focused_text_check
+        focused_edit_attempts = 0
+        focused_edit_write_attempted = False
+        verified_edit_pin = None
+        extra_edit_check = re.search(r'\b(?:проверь|сверь|замерь|измерь|подтверди|проконтролируй)\w*\b',
+                                     original_request,re.I)
         followup_tools = DISCOVERY_FOLLOWUP_TOOLS
         if self.local_flash_preset:
             followup_tools = followup_tools | {'tflex_find_operations'}
@@ -3788,6 +3825,36 @@ class ApiAgent:
                         'Если данных для проверки не хватает, укажи, каких.'
                     ),
                 },{'role':'user','content':original_request}]
+            if (verified_edit_pin is not None and not extra_edit_check and
+                    verified_edit_pin==confirmed_document({'document':getattr(self.mcp,'document',None)})):
+                offered.pop(native_verify_tool,None)
+                history = [{**history[0], 'content':history[0]['content']+
+                            '\nНативная проверка только что изменённого признака пройдена на текущей редакции. '
+                            'Не перепроверяй этот признак. Сообщи подтверждённый результат или выполни '
+                            'другие явно запрошенные действия.'},*history[1:]]
+            edit_operations = None
+            if (shortlist_requested and edit_requested and focused_request and focused_edit_attempts < 3 and
+                    not focused_edit_write_attempted and
+                    not (build_observed or status_requested or verification_only or focused_verification) and
+                    any(name in discovered for name in offered) and
+                    context_at_request==confirmed_document({'document':getattr(self.mcp,'document',None)})):
+                edit_operations = focused_edit_operations(native_snapshot,context_at_request)
+            if edit_operations:
+                focused_edit_attempts += 1
+                offered={name:focused_edit_tool(tool,original_request) for name,tool in offered.items()
+                         if name!='tflex_get_context'}
+                history = [{'role':'system','content':(
+                    'Выполни следующий шаг правки существующей модели T-FLEX. '
+                    'Выбери одну подходящую операцию из предложенных инструментов. '
+                    'Передай параметры напрямую по схеме инструмента, без обёртки args, '
+                    'идентификатора документа, редакции и UUID на верхнем уровне. '
+                    'Эти три поля подставит чат. Внутри target_ref и tool_ref копируй ссылку целиком. '
+                    'Не добавляй expected, если пользователь не задал там проверяемый итог. '
+                    'Выбранный инструмент вызывай через tool_calls. '
+                    'Если данных для правки не хватает, запроси обмер или уточнение. '
+                    'Актуальные операции закреплённой детали: '+
+                    json.dumps(edit_operations,ensure_ascii=False,separators=(',',':'))
+                )},*history[1:]]
             tools = [{'type':'function','function':{'name':tool['name'],
                       'description':tool.get('description',''),'parameters':tool['inputSchema']}}
                      for tool in offered.values()]
@@ -3798,6 +3865,8 @@ class ApiAgent:
                 try:
                     if focused_verification:
                         item_id,message = self.request_completion(history,tools,cancelled,exact_tool=True)
+                    elif edit_operations:
+                        item_id,message = self.request_completion(history,tools,cancelled,focused_edit=True)
                     else:
                         item_id,message = self.request_completion(history,tools,cancelled)
                 except ProviderAnswerLimit as error:
@@ -4099,7 +4168,14 @@ class ApiAgent:
                         schema = schema['properties']['args']
                     if context_at_request and 'args' not in args:
                         args = {'args':args}
-                    issue = operation_argument_issue(args.get('args'),schema)
+                    values=args.get('args')
+                    expected=values.get('expected') if isinstance(values,dict) else None
+                    if tool.get('omit_expected_volume') and isinstance(expected,dict):
+                        values['expected']={key:value for key,value in expected.items()
+                                            if key not in _FOCUSED_VOLUME_FIELDS}
+                        if not values['expected'] and 'expected' not in schema.get('required',()):
+                            del values['expected']
+                    issue = operation_argument_issue(values,schema)
                     guided_bore = (pending_bores and name=='tflex_op_hole'
                                    and current_operation_ref(bore_ref,context_at_request))
                     if not issue and guided_bore:
@@ -4276,6 +4352,8 @@ class ApiAgent:
                     self.messages.append({'role':'tool','tool_call_id':call['id'],
                                           'content':json.dumps(result,ensure_ascii=False)})
                     continue
+                if edit_requested and is_cad_write and not readonly:
+                    focused_edit_write_attempted = True
                 build_write = name in cad_writes and Task.tool_phase({'tool':name,'arguments':args})=='build'
                 allowed = not cancelled.is_set() and (readonly or name==PASSPORT_SAVE or
                     not self.settings.get('confirm_mutations',False) or self.approve(name,args))
@@ -4350,6 +4428,14 @@ class ApiAgent:
                                     'completed_count':len(completed),
                                     'execution_finished':next_step.get('execution_finished') is True,
                                 }}}
+                    if self.local_flash_preset and edit_requested and name=='tflex_run' and not result.get('isError'):
+                        proof=native_geometry_outcome(result.get('structuredContent') or {})
+                        if proof and proof.get('feature_verified'):
+                            verified_edit_pin=(proof['document_id'],proof['revision'])
+                            result={**result,'structuredContent':{**result['structuredContent'],'next_action':(
+                                'Мост уже проверил изменённый признак после записи. '
+                                'Не повторяй проверку этой правки. Сообщи подтверждённые параметры кратко. '
+                                'Если в исходном задании есть другие действия, выполни их отдельно.')}}
                     # INVARIANT: return model screenshots as visual content, not giant base64 text.
                     text = tool_payload(result, compact=self.compact_tools, name=name, args=args,
                                         published_operations=published_operations)

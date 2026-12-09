@@ -1018,6 +1018,101 @@ class CompactToolsTests(unittest.TestCase):
         self.assertEqual((native['id'],native['args'],native['document_id'],native['expected_revision']),
                          ('loft_profiles',args,'fixture',4))
 
+    def test_local_focused_edit_reuses_the_confirmed_operation_refs_for_first_selection(self):
+        document={'document_id':'fixture','revision':4}
+        refs=[dict(document,kind='operation',id=i) for i in (10,11)]
+        operations=[{'ref':ref,'type':kind,'top_level':i==0}
+                    for i,(ref,kind) in enumerate(zip(refs,('BooleanOperation','LinearArrayOperation')))]
+        ids=['test_edit_linear_bore_array','test_move_plate_bore']
+        mcp=Mock(tools=self.tools,document=document,application_id='fixture',mode_instructions='')
+        mcp.call.side_effect=[
+            {'structuredContent':{'status':'succeeded','document':document,'operations':operations}},
+            {'structuredContent':{'status':'succeeded','operations':[{'id':name,'mutates':True} for name in ids]}},
+            {'structuredContent':{'status':'succeeded','operations':[{
+                'id':name,'mutates':True,'reachable_via':'run','inputSchema':{'type':'object','properties':{}},
+            } for name in ids]}},
+        ]
+        agent=ApiAgent({'url':'http://127.0.0.1:8080/v1','model':'qwen3.8-flash-next-iq2_xs'},Mock(),Mock(),mcp=mcp)
+        prompt='Измени существующий массив сквозных отверстий по X.'
+        with patch('backend.urllib.request.urlopen',return_value=reply({
+                'role':'assistant','content':'[УТОЧНЕНИЕ] Сколько отверстий нужно в массиве?'})) as provider:
+            agent.run(prompt,[],threading.Event(),require_execution=True)
+        request=json.loads(provider.call_args_list[0].args[0].data)
+        names={tool['function']['name'] for tool in request['tools']}
+        self.assertEqual(request.get('chat_template_kwargs'),{'enable_thinking':False})
+        self.assertEqual(request['max_tokens'],1280)
+        self.assertNotIn('tool_choice',request)
+        self.assertNotIn('tflex_get_context',names)
+        self.assertTrue({'tflex_list_faces','tflex_find_operations','tflex_op_test_edit_linear_bore_array'}<=names)
+        context=request['messages'][0]['content']
+        self.assertIn('"type":"LinearArrayOperation"',context)
+        self.assertIn('"id":11',context)
+        self.assertEqual([call.args[1]['name'] for call in mcp.call.call_args_list],
+                         ['tflex_get_context','tflex_find_operations','tflex_describe_operations'])
+
+    def test_verified_focused_edit_keeps_only_explicit_repeat_verification(self):
+        document={'document_id':'fixture','revision':4}
+        after=dict(document,revision=5)
+        name='test_edit_linear_bore_array'
+        ref=dict(document,id=10,kind='operation')
+        operation={'ref':ref,'type':'BooleanOperation','top_level':True}
+        measured={'valid':True,'size_mm':[60,40,10],'volume_mm3':22586.28}
+        for extra in ('',' Проверь крепёжные отверстия.'):
+            with self.subTest(extra=extra):
+                mcp=Mock(tools=self.tools,document=document,application_id='fixture',mode_instructions='')
+                def native(_,args):
+                    if args['name']=='tflex_get_context':
+                        data={'status':'succeeded','document':document,'operations':[operation]}
+                    elif args['name']=='tflex_find_operations':
+                        data={'status':'succeeded','operations':[{'id':name,'mutates':True}]}
+                    elif args['name']=='tflex_describe_operations':
+                        data={'status':'succeeded','operations':[{'id':name,'mutates':True,'reachable_via':'run',
+                            'inputSchema':{'type':'object','properties':{}}}]}
+                    elif args['name']=='tflex_measure':
+                        data={'status':'succeeded','size_mm':measured['size_mm']}
+                    else:
+                        self.assertEqual(args['name'],'tflex_run')
+                        self.assertEqual(args['arguments']['id'],name)
+                        mcp.document=after
+                        data={'id':name,'status':'succeeded','context':{'document':after},
+                              'measurements':{'model':{'before':{**measured,'volume_mm3':22869.03},'after':measured}},
+                              'result_evidence':{'verified':True,'linear_bore_array':{
+                                  'verified':True,'after_commit':{'centers_xy_mm':[[10,15],[20,15]]}}}}
+                    return {'structuredContent':data}
+                mcp.call.side_effect=native
+                agent=ApiAgent({'url':'http://127.0.0.1:8080/v1','model':'qwen3.8-flash-next-iq2_xs'},
+                               Mock(),Mock(),mcp=mcp)
+                call={'role':'assistant','tool_calls':[{'id':'apply','function':{
+                    'name':'tflex_op_'+name,'arguments':'{}'}}]}
+                read={'role':'assistant','tool_calls':[{'id':'read','function':{
+                    'name':'tflex_measure','arguments':'{}'}}]}
+                with patch('backend.urllib.request.urlopen',side_effect=[
+                        reply(read),reply(call),reply({'role':'assistant','content':'Готово.'})]) as transport:
+                    agent.run('Измени существующий массив отверстий.'+extra,[],threading.Event(),require_execution=True)
+                second=json.loads(transport.call_args_list[1].args[0].data)
+                self.assertEqual(second.get('chat_template_kwargs'),{'enable_thinking':False})
+                self.assertEqual(second['max_tokens'],1280)
+                self.assertIn('tflex_op_'+name,{tool['function']['name'] for tool in second['tools']})
+                third=json.loads(transport.call_args_list[2].args[0].data)
+                self.assertNotIn('Актуальные операции закреплённой детали',third['messages'][0]['content'])
+                names={tool['function']['name'] for tool in third['tools']}
+                self.assertEqual('tflex_verify_model_features' in names,bool(extra))
+                self.assertIn('tflex_measure',names)
+
+    def test_focused_edit_tool_keeps_explicit_volume_and_does_not_change_original_schema(self):
+        from backend import focused_edit_tool
+        fields={'volume_mm3':{'type':'number'},'tolerance_mm3':{'type':'number'},
+                'size_mm':{'type':'array'},'body_count':{'type':'integer'}}
+        expected={'type':'object','properties':fields}
+        tool={'operation_id':'test_resize_cylinder','inputSchema':{
+            'type':'object','properties':{'expected':expected}}}
+        projected=focused_edit_tool(tool,'Измени высоту цилиндра и проверь габариты.')
+        self.assertEqual(set(projected['inputSchema']['properties']['expected']['properties']),
+                         {'size_mm','body_count'})
+        self.assertIs(tool['inputSchema']['properties']['expected'],expected)
+        for prompt in ('Проверь объём 30000 мм³.','Check volume after the edit.','Проверь 30000 мм3.'):
+            self.assertIs(focused_edit_tool(tool,prompt),tool)
+
     def test_local_shortlist_uses_confirmed_slot_topology_before_provider_selection(self):
         document={'document_id':'fixture','revision':4}
         names=['test_resize_pocket_depth','test_resize_tower_slot']
