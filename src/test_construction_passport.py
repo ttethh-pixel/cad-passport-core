@@ -154,6 +154,34 @@ class ConstructionPassportTests(unittest.TestCase):
         self.assertEqual(self.app.mcp.construction_passports,{'passport':2})
         self.app.create_construction_document.assert_called_once()
 
+    def test_exhausted_vision_pass_asks_once_then_builds_from_the_same_passport(self):
+        from backend import PassportPassExhausted
+        self.app.settings['drawing_text_only']=False
+        self.app.read_drawing_passport.side_effect=[
+            {'revision':4,'body':{'passport':{'gaps':[{'question':'Какая глубина паза?'}]}},
+             'audit':{'complete_for_listed_features':False}},
+            {'revision':4,'body':{'passport':{'gaps':[{'question':'Какая глубина паза?'}]}}},
+            {**self.record(),'revision':5},
+        ]
+        self.app.agent.run.side_effect=[PassportPassExhausted('passport_writes'),
+                                        ('written','Паспорт обновлён.'),('built','Модель построена.')]
+        self.app.wait_task_answer=Mock(return_value='Глубина паза 15 мм.')
+        publish=Mock()
+
+        App.run_task_turns(self.app,self.task,self.task.prompt,[],'API',None,{},publish,
+                           source_passports=('passport',),prepare_first=True)
+
+        first, resumed, build=self.app.agent.run.call_args_list
+        self.assertIsNot(first.kwargs['vision_pass'],resumed.kwargs['vision_pass'])
+        self.assertEqual(first.kwargs['ready_passport_id'],resumed.kwargs['ready_passport_id'])
+        self.assertEqual(first.kwargs['task_id'],resumed.kwargs['task_id'])
+        self.assertIn('Глубина паза 15 мм.',resumed.args[0])
+        self.assertNotIn('vision_pass',build.kwargs)
+        self.assertEqual(self.app.mcp.construction_passports,{'passport':5})
+        self.app.wait_task_answer.assert_called_once()
+        self.app.create_construction_document.assert_called_once()
+        publish.assert_any_call('clarification_requested',item_id='passport-input-task',document=False)
+
     def test_local_passport_uses_structured_first_read_without_consent_to_assume(self):
         self.app.read_drawing_passport.return_value=self.record()
         self.app.agent.local_flash_preset=True

@@ -522,6 +522,63 @@ class PassportProviderStalled(RuntimeError):
     """The provider stopped making progress on the dedicated passport turn."""
 
 
+class PassportPassExhausted(PassportProviderStalled):
+    def __init__(self, reason):
+        super().__init__(reason)
+        self.reason = reason
+
+
+class VisionPassportPass:
+    """Limit automatic reading and rewriting before a build or user clarification."""
+    def __init__(self):
+        self.deadline = time.monotonic() + 120
+        self.rounds = 0
+        self.writes = 0
+        self.inspections = set()
+
+    def check_time(self):
+        if time.monotonic() >= self.deadline:
+            raise PassportPassExhausted('time_budget')
+
+    def start_request(self, cancelled):
+        self.check_time()
+        if self.rounds >= 6:
+            raise PassportPassExhausted('provider_rounds')
+        self.rounds += 1
+        return PassportRequestWindow(cancelled, min(self.deadline, time.monotonic() + 75))
+
+    def allow_inspection(self, tool, args):
+        key = (tool, json.dumps(args, sort_keys=True))
+        if key in self.inspections or len(self.inspections) >= 8:
+            return False
+        self.inspections.add(key)
+        return True
+
+    def before_write(self):
+        self.check_time()
+        if self.writes >= 3:
+            raise PassportPassExhausted('passport_writes')
+        self.writes += 1
+
+
+class PassportRequestWindow:
+    def __init__(self, cancelled, deadline):
+        self.cancelled = cancelled
+        self.deadline = deadline
+
+    def is_set(self):
+        return self.cancelled.is_set() or time.monotonic() >= self.deadline
+
+    def wait(self, timeout):
+        return self.cancelled.wait(max(0, min(timeout, self.deadline-time.monotonic()))) or self.is_set()
+
+
+PASSPORT_INSPECTION_TOOLS = frozenset({
+    'tflex_analyze_drawing', 'tflex_drawing_fragment', 'tflex_drawing_passport_fragments',
+    'tflex_read_drawing_region_ocr', 'tflex_read_drawing_strokes', 'tflex_drawing_passport_overlay',
+})
+
+
 class PassportDraftBlocked(RuntimeError):
     def __init__(self,message,*,question=None):
         super().__init__(message)
@@ -842,7 +899,8 @@ class ApiAgent:
         if key:
             headers['Authorization'] = 'Bearer '+key
         request = urllib.request.Request(completion_endpoint(self.settings),json.dumps(body).encode(),headers)
-        for retry in range(1 if prototype else 3):
+        attempts = 1 if prototype or isinstance(cancelled, PassportRequestWindow) else 3
+        for retry in range(attempts):
             self.message_index += 1
             item_id = 'api-'+str(self.message_index)
             self.emit(event('provider_request',item_id=item_id,model=self.settings['model'],
@@ -858,7 +916,7 @@ class ApiAgent:
                     self.emit(event('usage',item_id=item_id,usage=error.usage,provider='API'))
                 self.emit(event('provider_output_limit',item_id=item_id,max_tokens=body.get('max_tokens')))
                 self.emit(event('message_superseded',item_id=item_id))
-                if prototype or not self.small_local_context or passport_draft or passport_inventory or source_numbers or answer_retried or retry>=2 or cancelled.is_set():
+                if prototype or not self.small_local_context or passport_draft or passport_inventory or source_numbers or answer_retried or retry+1>=attempts or cancelled.is_set():
                     raise
                 answer_retried = True
                 body['max_tokens'] = min(6144 if body.get('tool_choice') or passport_write else 3072,
@@ -869,7 +927,7 @@ class ApiAgent:
                 self.emit(event('message_superseded',item_id=item_id))
                 if cancelled.is_set():
                     raise ProviderRequestCancelled() from None
-                if prototype or self.compact_context_history or retry>=2:
+                if prototype or self.compact_context_history or retry+1>=attempts:
                     raise
                 shortened = compact_snapshot_history(history)
                 if shortened == history:
@@ -888,7 +946,7 @@ class ApiAgent:
                 delay=provider_retry_delay(error,retry)
                 if isinstance(error,urllib.error.HTTPError):
                     error.close()
-                if prototype or delay is None:
+                if delay is None or retry+1>=attempts:
                     raise
                 self.emit(event('provider_retry',item_id=item_id,delay_s=delay,
                                 http_status=error.code if isinstance(error,urllib.error.HTTPError) else None))
@@ -3250,12 +3308,12 @@ class ApiAgent:
             break
 
     def run(self, prompt, images, cancelled, *, source_images=None, plate_prompt=None,
-            require_execution=False, ready_passport_id=None, task_id=None):
+            require_execution=False, ready_passport_id=None, task_id=None, vision_pass=None):
         if self.small_local_context and task_id and task_id!=self.local_task_id:
             self.local_task_id, self.local_task_start = task_id,len(self.messages)
         try:
             return self._run(prompt, images, cancelled, source_images=source_images, plate_prompt=plate_prompt,
-                             require_execution=require_execution, ready_passport_id=ready_passport_id)
+                             require_execution=require_execution, ready_passport_id=ready_passport_id, vision_pass=vision_pass)
         except Exception:
             self.needs_resume_context = True
             raise
@@ -3265,7 +3323,7 @@ class ApiAgent:
                 self.needs_resume_context = True
 
     def _run(self, prompt, images, cancelled, *, source_images=None, plate_prompt=None,
-            require_execution=False, ready_passport_id=None):
+            require_execution=False, ready_passport_id=None, vision_pass=None):
         from progress import PASSPORT_SAVE, Task, asks_for_document, clarification, event, stage_label, safe, tool_failure
         if not self.mcp:
             if not self.owns_mcp:raise RuntimeError('Связь с закреплённым MCP потеряна. Освободите MCP и подключитесь заново; исход операции нужно проверить.')
@@ -3620,6 +3678,10 @@ class ApiAgent:
                         self.emit(event('message_completed',item_id=item_id,text=summary))
                         return item_id,summary
         passport_only = getattr(self.mcp,'passport_only',False) is True
+        if passport_only and ready_passport_id and not self.settings.get('drawing_text_only'):
+            vision_pass = vision_pass or VisionPassportPass()
+        else:
+            vision_pass = None
         passports = getattr(self.mcp,'construction_passports',None)
         task_plan = Task(original_request).plan
         text_verification = (not require_execution and not images and not ready_passport_id
@@ -4048,13 +4110,25 @@ class ApiAgent:
                 start_checked_plan = False
                 item_id,message = 'checked-plan-'+str(uuid4()),{'role':'assistant','content':''}
             else:
+                request_cancelled = cancelled
+                if vision_pass:
+                    request_cancelled = vision_pass.start_request(cancelled)
+                    if vision_pass.rounds >= 4:
+                        history = [{**history[0], 'content': history[0]['content']+
+                            '\nЗаверши сверку. Сохрани размеры с проверяемыми источниками в текущий паспорт. '
+                            'Если исходных данных недостаточно, задай один конкретный вопрос. '
+                            'Используй уже полученные фрагменты и OCR.'}, *history[1:]]
                 try:
                     if focused_verification:
-                        item_id,message = self.request_completion(history,tools,cancelled,exact_tool=True)
+                        item_id,message = self.request_completion(history,tools,request_cancelled,exact_tool=True)
                     elif edit_operations:
-                        item_id,message = self.request_completion(history,tools,cancelled,focused_edit=True)
+                        item_id,message = self.request_completion(history,tools,request_cancelled,focused_edit=True)
                     else:
-                        item_id,message = self.request_completion(history,tools,cancelled)
+                        item_id,message = self.request_completion(history,tools,request_cancelled)
+                except RuntimeError as error:
+                    if vision_pass and request_cancelled.is_set() and not cancelled.is_set():
+                        raise PassportPassExhausted('provider_deadline') from error
+                    raise
                 except ProviderAnswerLimit as error:
                     if not passport_only:
                         raise
@@ -4545,6 +4619,15 @@ class ApiAgent:
                 allowed = not cancelled.is_set() and (readonly or name==PASSPORT_SAVE or
                     not self.settings.get('confirm_mutations',False) or self.approve(name,args))
                 if allowed and not cancelled.is_set():
+                    if vision_pass:
+                        vision_pass.check_time()
+                        if name == PASSPORT_SAVE:
+                            vision_pass.before_write()
+                        if name in PASSPORT_INSPECTION_TOOLS and not vision_pass.allow_inspection(name,args):
+                            self.messages.append({'role':'tool','tool_call_id':call['id'],'content':
+                                'Просмотр уже выполнен или лимит просмотра исчерпан. '
+                                'Используй полученные данные и сохрани паспорт либо уточни конкретный размер.'})
+                            continue
                     self.log('Инструмент',name)
                     label=self.mcp.stage_label(name,args) if hasattr(self.mcp,'stage_label') else stage_label(name,args)
                     deferred=hasattr(self.mcp,'phase_error') and isinstance(self.mcp.phase_error(name,args),str)

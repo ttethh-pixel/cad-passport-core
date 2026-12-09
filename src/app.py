@@ -28,7 +28,7 @@ from drawing_layout_review import (MODEL_SHEET_TOOLS, add_outline_corner_angle, 
                                    requested_axial_bushing, requested_drawing_repair, unavailable)
 from drawing_view_edit import (TOOLS as DRAWING_EDIT_TOOLS, adjust_selected_dimension, selected_dimension_offset,
                                move_selected_view, selected_view_delta)
-from backend import (ApiAgent, DATA, ROOT, PassportDraftBlocked, PassportProviderStalled,
+from backend import (ApiAgent, DATA, ROOT, PassportDraftBlocked, PassportPassExhausted, PassportProviderStalled, VisionPassportPass,
                      ProviderRequestCancelled, check_api_connection, secret, text_tool_name)
 from bound_mcp import (BoundMcp, TargetProcess, PassportRevisionChanged, checked, payload, AUTO_SEQUENCE, CODEMODE_DRAWING,
                        linked_open_drawing_sheets,
@@ -3493,6 +3493,7 @@ class App(tk.Tk):
                  'или принял допущение, если это повлияло на результат.')
         retried_passport=False
         requested_passport_input=False
+        vision_pass=None
         asked_passport_questions=set()
         passport_input_item=None
         passport_dialogue=[]
@@ -3626,6 +3627,7 @@ class App(tk.Tk):
                     model=self.codex.model if mode=='Codex' else self.settings.get('model'))
             specific_question = (edge_finish_clarification(plate_prompt)
                                  if not images and plate_prompt and not edge_question else None)
+            passport_limit=None
             short_plate_question=plate_question if plate_question and not requested_passport_input else None
             if short_plate_question:
                 requested_passport_input=True
@@ -3666,9 +3668,22 @@ class App(tk.Tk):
                             retried_passport=True
                             answer=None,''
                     if answer is None:
+                        options={}
+                        if ready_passport_id and not self.settings['drawing_text_only']:
+                            if vision_pass is None:vision_pass=VisionPassportPass()
+                            options['vision_pass']=vision_pass
                         answer=self.agent.run(turn_prompt,images,self.cancelled,source_images=attachments,plate_prompt=plate_prompt,
                                               require_execution=task.expects_cad_execution() and not task.build_observed,
-                                              ready_passport_id=ready_passport_id,task_id=task.id)
+                                              ready_passport_id=ready_passport_id,task_id=task.id,**options)
+                except PassportPassExhausted as error:
+                    passport_limit=error.reason
+                    first_look=()
+                    axial_review=None
+                    retried_passport=True
+                    answer=None,''
+                    publish('passport_pass_exhausted',reason=passport_limit,
+                            rounds=vision_pass.rounds,writes=vision_pass.writes,
+                            inspections=len(vision_pass.inspections))
                 except PassportProviderStalled:
                     if (not self.mcp.passport_only or passport_report
                             or not self.settings['drawing_text_only'] or len(source_passports)!=1):
@@ -3776,10 +3791,14 @@ class App(tk.Tk):
                 followup=None
                 if passport_problem and len(source_passports)==1:
                     followup=recovery_question
-                    if not followup and (text_only or not (requested_passport_input or allowed or passport_dialogue)):
+                    if not followup and (passport_limit or text_only or not (requested_passport_input or allowed or passport_dialogue)):
                         record=self.read_drawing_passport(self.mcp,source_passports[0])
-                        if text_only or record['revision']>1:
+                        if passport_limit or text_only or record['revision']>1:
                             followup=App.passport_input_question(record)
+                if passport_limit and not followup:
+                    followup=('Текущий паспорт сохранён. Для построения нужны читаемые размеры, '
+                              'которых пока не удалось подтвердить. Пришлите более чёткий лист '
+                              'или напишите размеры и укажите, к каким элементам они относятся.')
                 if not followup or followup in asked_passport_questions:
                     detail=' Загрузите более читаемый лист или используйте модель с поддержкой изображений.' if text_only else ''
                     raise RuntimeError((passport_problem+detail) if passport_problem else
@@ -3883,6 +3902,7 @@ class App(tk.Tk):
             if self.mcp.passport_only:
                 retried_passport=False
                 if isinstance(answer,str):
+                    vision_pass=None
                     passport_dialogue.append({'question':text,'answer':answer})
                     if text:
                         prompt='Уточнение ассистента: '+text+'\nОтвет пользователя: '+prompt

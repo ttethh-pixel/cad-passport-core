@@ -890,6 +890,52 @@ class CompactToolsTests(unittest.TestCase):
         self.assertIn('Паспорт.features[0].parameters.unit должен быть объектом',feedback['misplaced'])
         mcp.call.assert_called_once_with('tools/call',{'name':'tflex_save_drawing_passport','arguments':corrected})
 
+    def test_vision_pass_deadlines_and_inspection_limit_preserve_user_cancellation(self):
+        from backend import PassportPassExhausted, VisionPassportPass
+
+        now=[100.0]
+        cancelled=threading.Event()
+        with patch('backend.time.monotonic',side_effect=lambda:now[0]):
+            budget=VisionPassportPass()
+            window=budget.start_request(cancelled)
+            self.assertEqual(window.deadline,175)
+            self.assertFalse(window.is_set())
+            now[0]=175
+            self.assertTrue(window.is_set())
+            self.assertFalse(cancelled.is_set())
+            final_window=budget.start_request(cancelled)
+            self.assertEqual(final_window.deadline,220)
+            tool='tflex_read_drawing_region_ocr'
+            for index in range(8):
+                args={'box':[index,0,2,2]}
+                self.assertTrue(budget.allow_inspection(tool,args))
+                self.assertFalse(budget.allow_inspection(tool,args))
+            self.assertFalse(budget.allow_inspection(tool,{'box':[8,0,2,2]}))
+            for _ in range(4):
+                budget.start_request(cancelled)
+            with self.assertRaisesRegex(PassportPassExhausted,'provider_rounds'):
+                budget.start_request(cancelled)
+            now[0]=220
+            with self.assertRaisesRegex(PassportPassExhausted,'time_budget'):
+                budget.before_write()
+
+    def test_vision_build_bounds_incomplete_passport_revisions(self):
+        from backend import PassportProviderStalled
+
+        drawing_id='6e9ab760-66e3-47eb-9729-1e35c06d0c21'
+        mcp=Mock(tools=self.tools, application_id='fixture', mode_instructions='', passport_only=True)
+        agent=ApiAgent({'url':'https://provider.example/v1','model':'Shokin'},Mock(),Mock(),mcp=mcp)
+        def save_request(index):
+            args={'drawing_id':drawing_id,'expected_revision':index,'candidate_ids':[], 'features':[],
+                  'passport':{'views':[],'steps':[],'gaps':[]}}
+            return str(index),{'role':'assistant','tool_calls':[{'id':str(index),'function':{
+                'name':'tflex_save_drawing_passport','arguments':json.dumps(args)}}]}
+        mcp.call.return_value={'structuredContent':{'drawing_id':drawing_id,'revision':2}}
+        with patch.object(agent,'request_completion',side_effect=[save_request(i) for i in range(1,9)]):
+            with self.assertRaises(PassportProviderStalled):
+                agent.run('Build from attachment',[],threading.Event(),ready_passport_id=drawing_id)
+        self.assertEqual(mcp.call.call_count,3)
+
     def test_repeated_stale_passport_save_preserves_revision_and_enters_recovery(self):
         from backend import PassportProviderStalled
 
