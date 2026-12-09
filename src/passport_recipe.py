@@ -8,6 +8,7 @@ from bound_mcp import checked, payload, recover_native_write, CODEMODE_EXECUTE
 from plate_build import PlateSpec, block_from_bounds, execute_plate, execute_solid
 from pocket_review import repair_passport_pocket
 from progress import stage_label
+from axial_edge_finish import apply_axial_finishes, read_axial_finishes
 
 DIRECTED_BORE_PASSPORT_FIELDS = ('shape', 'diameter', 'start_x', 'start_y', 'start_z', 'end_x', 'end_y', 'end_z')
 DIRECTED_BORE_PASSPORT_GUIDANCE = (
@@ -57,6 +58,13 @@ axes="X", "Y" или "XY", отдельное подтверждённое чи�
 axis="Z", side="min" или "max" по базе осевых станций, bore_diameter и width в мм, angle в градусах.
 Привяжи фаску к осевому разрезу, где видно, какой торец и какой диаметр она оформляет.
 Если подписаны оба торца, запиши два признака с разными side и своими размерами, даже при одинаковом Ø отверстия.
+Для наружного торцевого скоса 45° задай отдельный признак shape="axial_outer_end_chamfer",
+side="min" или "max", diameter (наружный диаметр до скоса), width в мм и angle в градусах.
+Наружный и внутренний скосы на одном торце относятся к разным окружностям.
+Для вогнутого скругления цилиндрического уступа задай shape="axial_shoulder_fillet",
+z по базе осевых станций, diameter меньшего цилиндра и radius в мм. Привяжи форму, торец и номинал
+к исходному разрезу. Для позиции, полученной из цепочки, запиши расчёт в note со статусом derived.
+Шероховатость и допуски веди в паспорте оформления, а фаску или скругление — отдельным геометрическим признаком.
 Для сквозного отверстия с двумя расточками укажи shape="double_counterbore", axis="Z", x, y,
 lower_z, upper_z, diameter, low_diameter, high_diameter, low_depth и high_depth в мм.
 Торцы и глубины отсчитываются от базы модели. Подтверди каждый диаметр и каждую глубину отдельно.
@@ -371,6 +379,10 @@ def build_passport_stepwise(mcp, route, drawing_id, revision, cancelled, publish
             _add_passport_mounting_bores(mcp,mounting,document,invoke,passport,metrics)
         for chamfer in route.get('chamfers',[]):
             _add_passport_entry_chamfer(mcp,chamfer,document,invoke,passport,metrics)
+        if route.get('outer_finishes'):
+            metrics['passport_axial_edge_checks']=apply_axial_finishes(route['outer_finishes'],document,invoke,
+                lambda:mcp.check_current_passport_revisions({drawing_id:revision},
+                    action='Обработка осевых кромок остановлена'))
         publish('passport_axial_base',text='Подтверждённые признаки добавлены к существующей осевой основе.')
         return
     if route['kind']=='axial_section':
@@ -510,7 +522,7 @@ def _add_passport_mounting_bores(mcp,stage,document,invoke,passport,metrics):
     metrics['passport_mounting_bores']=sorted(ids)
 
 
-def continue_reviewed_axial_base(mcp,base,revision,cancelled,publish,metrics,*,approve=None):
+def continue_reviewed_axial_base(mcp,base,revision,cancelled,publish,metrics,*,approve=None,passport_record=None):
     if cancelled.is_set() or not base.get('verified') or not base.get('stations_mm'):
         return
     context=checked(mcp.call('tools/call',{'name':'tflex_get_context','arguments':{}}))
@@ -535,13 +547,19 @@ def continue_reviewed_axial_base(mcp,base,revision,cancelled,publish,metrics,*,a
             if stage.get('scope')=='mounting_bores' and stage.get('feature_id')=='mounting_bores'
             and stage.get('drawing_id')==drawing_id and stage.get('revision')==revision]
     mounting=groups[0] if len(groups)==1 else None
-    if flange or radial or chamfers or mounting:
+    outer_finishes=[]
+    if passport_record:
+        if (passport_record.get('drawing_id')!=drawing_id or passport_record.get('revision')!=revision
+                or construction_passport_blockers(passport_record) is not None):
+            raise RuntimeError('Не подтверждена текущая редакция паспорта для осевых кромок.')
+        outer_finishes=read_axial_finishes(passport_record['body'],route['stations_mm'])
+    if flange or radial or chamfers or mounting or outer_finishes:
         if flange:
             base['flange_started']=True
         if radial:
             base['radial_started']=True
         build_passport_stepwise(mcp,{**route,'kind':'reviewed_base_features','flange':flange,'radial':radial,
-                                    'chamfers':chamfers,'mounting':mounting},
+                                    'chamfers':chamfers,'mounting':mounting,'outer_finishes':outer_finishes},
                                drawing_id,revision,cancelled,publish,metrics,approve=approve)
         if flange:
             base['flange_feature']=flange['feature_id']

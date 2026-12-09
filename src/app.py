@@ -3304,8 +3304,9 @@ class App(tk.Tk):
 
         approval=self.approve if self.settings.get('confirm_mutations',False) else None
         if base:
+            base_record=self.read_drawing_passport(self.mcp,base['drawing_id'])
             summary=continue_reviewed_axial_base(self.mcp,base,verified[base['drawing_id']],
-                                                 self.cancelled,publish,metrics,approve=approval)
+                self.cancelled,publish,metrics,approve=approval,passport_record=base_record)
         elif spec is not None:
             summary=self.build_verified_support(spec,passport_id,verified[passport_id],task,publish,metrics)
         elif recipe_passport_id:
@@ -3362,6 +3363,10 @@ class App(tk.Tk):
         if metrics.get('passport_bore_entry_chamfers'):
             completed=', '.join(metrics['passport_bore_entry_chamfers'])
             prompt+=f' Входные фаски {completed} уже подтверждены по коническим поверхностям.'
+        if metrics.get('passport_axial_edge_checks'):
+            checks=[{'feature_id':key,'checks':[value]} for key,value in metrics['passport_axial_edge_checks'].items()]
+            prompt+=(' Наружные фаски и скругления уже обмерены. Сохраняй эти признаки и включи в итоговый '
+                     'вызов tflex_verify_model_features проверки граней: '+json.dumps(checks,ensure_ascii=False)+'.')
         if metrics.get('passport_lobed_completed'):
             completed=', '.join(metrics['passport_lobed_completed'])
             prompt+=f' Уже подтверждены признаки {completed}. Продолжай с оставшихся признаков в той же детали.'
