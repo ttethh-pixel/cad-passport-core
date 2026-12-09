@@ -732,7 +732,7 @@ class ApiAgent:
         finally:
             abandoned.set()
 
-    def request_completion(self, messages, tools, cancelled, *, response_schema=None):
+    def request_completion(self, messages, tools, cancelled, *, response_schema=None, exact_tool=False):
         from progress import event
 
         if cancelled.is_set():
@@ -743,6 +743,8 @@ class ApiAgent:
         if self.compact_context_history:
             history = compact_snapshot_history(history)
         body = {'model':self.settings['model'], 'messages':history, 'tools':tools, 'stream':True}
+        if exact_tool and (len(tools)!=1 or response_schema is not None):
+            raise ValueError('An exact tool request requires one tool and no response schema')
         answer_retried = False
         passport_draft = False
         source_numbers = (response_schema is not None and
@@ -756,9 +758,10 @@ class ApiAgent:
             max_tokens = (384 if view_layout else 2048 if passport_group else 4096 if passport_draft
                           else 2048 if response_schema or passport_write else 640 if tools else 256)
             body.update(temperature=0,max_tokens=max_tokens)
-            if response_schema is None and (passport_draft or view_layout or len(names)==1 and names[0].startswith('tflex_op_')):
+            if response_schema is None and (exact_tool or passport_draft or view_layout or
+                                            len(names)==1 and names[0].startswith('tflex_op_')):
                 body['chat_template_kwargs'] = {'enable_thinking':False}
-            if passport_draft or view_layout:
+            if exact_tool or passport_draft or view_layout:
                 body['tool_choice'] = {'type':'function','function':{'name':names[0]}}
         if response_schema is not None:
             body.update(stream=False, temperature=0, response_format={
@@ -1396,6 +1399,16 @@ class ApiAgent:
                             continue
                         if isinstance(decoded,kind):
                             draft[field]=decoded
+            if isinstance(draft,dict) and 'preliminary_draft' in context and draft.get('features'):
+                from passport_source_update import restore_preliminary_confirmations
+                restored,missing_confirmations = restore_preliminary_confirmations(preliminary,draft)
+                if missing_confirmations:
+                    raise PassportDraftBlocked(
+                        'Новый черновик пропустил элементы с принятыми уточнениями: '
+                        +', '.join(missing_confirmations)+f'. Сохранена редакция {revision}.')
+                if restored:
+                    self.emit(event('passport_confirmations_restored',drawing_id=drawing_id,
+                                    revision=revision,parameters=restored))
             issue = operation_argument_issue(draft,schema,'Паспорт')
             if issue or cancelled.is_set():
                 self.emit(event('passport_draft_recovery',drawing_id=drawing_id,status='invalid_draft',error=issue))

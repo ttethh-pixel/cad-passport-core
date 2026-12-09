@@ -290,6 +290,24 @@ class Task:
                               r'(?:модел|детал|черт[её]ж|документ|сборк)\w*|'
                               r'\b(?:в текущ|в закрепл|в открыт|in the current)',self.prompt,re.I))
 
+    def starts_model_from_text(self):
+        if (self.drawing or self.replay or self.resume_from or not CAD_REQUEST.match(self.prompt)
+                or self.requests_drawing() or self.references_selection()
+                or self.explicit_open_source() or self.references_open_document()
+                or re.search(r'\b(?:по|из)\s+(?:\w+\s+){0,2}'
+                             r'(?:черт[её]жу|изображению|картинке|фото|step|stp|dwg|dxf|grb)\b',self.prompt,re.I)):
+            return False
+        return bool(re.match(
+            r'^\s*(?:пожалуйста[,\s]+)?(?:построй|создай|смоделируй|сделай|build|create)\s+'
+            r'(?:(?:мне|нам|прост\w*|нов\w*|пуст\w*|прямоугольн\w*|кругл\w*|'
+            r'пол\w*|ступенчат\w*|параметрическ\w*|a|new|empty)\s+){0,3}(?:3[дd][-‐‑– ]?)?'
+            r'(?:модел\w*|детал\w*|куб\w*|блок\w*|плит\w*|пластин\w*|цилиндр\w*|'
+            r'флан\w*|втул\w*|вал\w*|шкив\w*|опор\w*|кронштейн\w*|корпус\w*|'
+            r'шар\w*|сфер\w*|конус\w*|призм\w*|параллелепипед\w*|кольц\w*|шайб\w*|'
+            r'part|model|cube|block|plate|cylinder|housing|bracket|shaft|flange|bushing)\b',
+            self.prompt,re.I,
+        ))
+
     def builds_from_attachment(self):
         if (not self.drawing or self.requests_drawing() or self.references_selection()
                 or not self.expects_cad_execution()):

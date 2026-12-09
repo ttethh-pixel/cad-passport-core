@@ -1640,6 +1640,11 @@ class App(tk.Tk):
                                   and any(tool['name']=='tflex_inspect_bound_vector_document'
                                           for tool in self.mcp.tools))
             use_open_source=use_open_source or open_exchange or open_dwg
+            if (not new_document and not open_exchange and not open_dwg and not self.mcp.document
+                    and task.starts_model_from_text() and self.mcp.list_documents()==[]):
+                new_document=True
+                use_open_source=False
+                selection_preferred=selection_requested=False
             if open_exchange:
                 task.source_kind_override='exchange'
             if open_dwg:
@@ -1684,10 +1689,6 @@ class App(tk.Tk):
             self.mcp.model_feature_reports={}
             self.mcp.task_metrics=metrics
             self.mcp.drawing_assumptions_allowed=not task.requests_drawing() and permits_assumptions(task.prompt)
-            if (not new_document and not use_open_source and not self.mcp.document
-                    and re.fullmatch(r'\s*(?:построй|создай|смоделируй)\s+(?:3d[- ]?)?(?:модель|деталь)[.!]?\s*',task.prompt,re.I)
-                    and not self.mcp.list_documents()):
-                new_document=True
             source=None
             if use_open_source:
                 if open_exchange or open_dwg:

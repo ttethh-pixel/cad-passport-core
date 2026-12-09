@@ -4,6 +4,8 @@ import unittest
 from types import SimpleNamespace
 from unittest.mock import Mock
 
+from bound_mcp import AUTO_SEQUENCE
+from cad_modes import AUTO_CAD_MODE
 from sheet_development import sheet_development, sheet_request
 
 
@@ -42,7 +44,8 @@ class SheetDevelopmentTests(unittest.TestCase):
                 'sheet_flat_measurement':{'size_mm':[84.168,60,1.5],'volume_mm3':7516.22},
             }}
 
-        def completion(_history, tools, _cancelled):
+        def completion(_history, tools, _cancelled, *, exact_tool):
+            assert exact_tool
             name = tools[0]['function']['name']
             args = {
                 OPS[0]:{'thickness_mm':1.5,'k_factor':.4}, OPS[1]:{},
@@ -68,9 +71,9 @@ class SheetDevelopmentTests(unittest.TestCase):
         agent, calls = self.agent()
         original = agent.request_completion.side_effect
 
-        def stale(*args):
+        def stale(*args, **kwargs):
             agent.mcp.document = {**agent.mcp.document,'revision':1}
-            return original(*args)
+            return original(*args, **kwargs)
 
         agent.request_completion.side_effect = stale
         with self.assertRaisesRegex(RuntimeError, 'ревизия'):
@@ -101,4 +104,44 @@ class SheetDevelopmentTests(unittest.TestCase):
         agent.settings['mcp_mode']='Codemode'
         self.assertIsNone(sheet_development(agent,PROMPT,threading.Event()))
         self.assertEqual(calls,[])
+        agent.request_completion.assert_not_called()
+
+    def test_auto_cad_runs_one_packet_and_reads_verified_flat_body_before_save(self):
+        agent,_ = self.agent()
+        agent.settings['mcp_mode'] = AUTO_CAD_MODE
+        agent.mcp.tools = [{'name':name} for name in (AUTO_SEQUENCE,'tflex_operation_status','tflex_measure')]
+        agent.mcp.task_metrics = {}
+        invoked = []
+        flat = {'body_count':1,'valid':True,'size_mm':[84.168,60,1.5],'volume_mm3':7516.22}
+
+        def invoke(name,args,validate=None):
+            invoked.append((name,args))
+            if name==AUTO_SEQUENCE:
+                self.assertEqual(args['expected_revision'],0)
+                self.assertEqual([row['id'] for row in args['steps']],list(OPS[:3]))
+                self.assertEqual(args['steps'][2]['args']['profile_ref'],{'$step':'development'})
+                agent.mcp.document = {'document_id':'fixture','revision':3}
+                response = {'operation_id':args['operation_id'],'document_id':'fixture',
+                            'context':{'document':agent.mcp.document},'results':[
+                                {'key':row['key'],'status':'succeeded','operation_id':str(index)}
+                                for index,row in enumerate(args['steps'])]}
+                self.assertIsNone(validate(response))
+                return response
+            if name=='tflex_operation_status':
+                self.assertEqual(args['operation_id'],'2')
+                return {'operation_id':'2','id':OPS[2],'result_evidence':{'verified':True},
+                        'created_ref':{**agent.mcp.document,'kind':'operation','id':9},
+                        'sheet_flat_measurement':flat}
+            if name=='tflex_measure':
+                return {'measurement':flat}
+            self.assertEqual(args['expected_revision'],3)
+            self.assertEqual(args['id'],'save_document')
+            return {'status':'succeeded'}
+
+        agent.build_invoker = Mock(return_value=invoke)
+        _, text = sheet_development(agent,PROMPT,threading.Event())
+        self.assertIn('пакетным вызовом',text)
+        self.assertEqual([name for name,_ in invoked],
+                         [AUTO_SEQUENCE,'tflex_operation_status','tflex_measure','tflex_run'])
+        self.assertEqual(agent.mcp.task_metrics['execution_route'],'sheet_development_auto')
         agent.request_completion.assert_not_called()

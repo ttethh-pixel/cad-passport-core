@@ -381,7 +381,11 @@ class BoundMcp:
             options={} if timeout is None else {'timeout':timeout}
             args={'include_projection_sources':True} if include_projection_sources else {}
             data=checked(self.audit_transport('tflex_list_documents',args,**options))
-            self.documents=data.get('documents',[]);return self.documents
+            documents=data.get('documents')
+            if not isinstance(documents,list):
+                raise RuntimeError('MCP не подтвердил список открытых документов.')
+            self.documents=documents
+            return documents
     def read_selection(self, *, timeout=None):
         deadline=None if timeout is None else time.monotonic()+timeout
         if not self.lock.acquire(timeout=-1 if timeout is None else min(timeout,.5)):

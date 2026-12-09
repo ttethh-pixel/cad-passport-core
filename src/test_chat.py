@@ -399,6 +399,19 @@ class Tests(unittest.TestCase):
         ])
         self.assertEqual(linked_open_drawing_sheets(documents[1:],model),[])
 
+    def test_new_text_model_is_distinct_from_edits_and_source_conversions(self):
+        for prompt in ('Построй модель', 'Сделай прямоугольную плиту и добавь два отверстия',
+                       'Построй куб 20 мм', 'Создай 3D‑модель втулки', 'Build a model'):
+            with self.subTest(prompt=prompt):
+                self.assertTrue(Task(prompt).starts_model_from_text())
+                self.assertFalse(Task(prompt,drawing=True).starts_model_from_text())
+        for prompt in ('Добавь отверстие Ø8', 'Создай паспорт модели', 'Проверь модель',
+                       'Сделай чертёж по модели', 'Построй модель по открытому чертежу',
+                       'Построй модель в текущей детали', 'Построй модель по фото',
+                       'Построй модель по STEP', 'Построй модель из DWG'):
+            with self.subTest(prompt=prompt):
+                self.assertFalse(Task(prompt).starts_model_from_text())
+
     def test_image_build_uses_new_part_but_explicit_current_document_stays_a_source(self):
         for text in ('Построй модель', 'Построй', 'Сделай модель по ней', 'Build a model'):
             with self.subTest(text=text):
@@ -974,6 +987,19 @@ class Tests(unittest.TestCase):
         result=m.cancel_current();thread.join(2)
         self.assertFalse(thread.is_alive());self.assertFalse(errors);self.assertEqual(m.mcp.cancel_id,'uuid-123')
         self.assertIsNone(m.active_operation_id);self.assertIsNone(m.cancel_current());m.close()
+    def test_malformed_document_inventory_cannot_be_treated_as_empty(self):
+        from unittest.mock import patch
+
+        m=BoundMcp({'tflex_pid':'42'},lambda *x:None,target=Target(),factory=FakeMcp)
+        self.addCleanup(m.close)
+        with patch.object(m,'audit_transport',return_value={'structuredContent':{'status':'succeeded'}}):
+            with self.assertRaisesRegex(RuntimeError,'не подтвердил список'):
+                m.list_documents()
+        self.assertEqual(m.documents[0]['document_id'],'doc1')
+        with patch.object(m,'audit_transport',return_value={
+                'structuredContent':{'status':'succeeded','documents':[]}}):
+            self.assertEqual(m.list_documents(),[])
+
     def test_document_switch_requires_confirmation(self):
         m=BoundMcp({'tflex_pid':'42'},lambda *x:None,target=Target(),factory=FakeMcp)
         for op in ('create_document','open_document'):

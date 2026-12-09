@@ -112,3 +112,33 @@ def apply_preliminary_dimension(preliminary, feature_id, field, reference):
         feature['required'].append(field)
     draft['passport']['gaps'].clear()
     return draft
+
+def restore_preliminary_confirmations(preliminary, draft):
+    """Carry exact user answers into a replacement draft with the same feature identities."""
+    previous = preliminary['draft']
+    prior_requirements = {item['id']:item for item in previous['passport'].get('source_requirements',())}
+    features = {item['id']:item for item in draft['features']}
+    restored = []
+    missing = []
+    for old_feature in previous['features']:
+        feature_id = old_feature['id']
+        for field, entry in old_feature['parameters'].items():
+            identifier = f'{feature_id}.{field}.clarification'
+            requirement = prior_requirements.get(identifier)
+            if (entry.get('source') != 'user_instruction' or entry.get('status') != 'derived'
+                    or identifier not in entry.get('requirement_ids',()) or not requirement
+                    or requirement.get('feature_id') != feature_id
+                    or requirement.get('expected_value') != entry.get('value')):
+                continue
+            feature = features.get(feature_id)
+            if feature is None:
+                missing.append(f"{old_feature['label']} / {field}")
+                continue
+            if field not in feature['required']:
+                feature['required'].append(field)
+            feature['parameters'][field] = deepcopy(entry)
+            requirements = draft['passport'].setdefault('source_requirements',[])
+            requirements[:] = [item for item in requirements if item['id'] != identifier]
+            requirements.append(deepcopy(requirement))
+            restored.append(f'{feature_id}.{field}')
+    return restored, missing

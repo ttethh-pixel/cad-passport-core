@@ -1,7 +1,8 @@
 import unittest
 
 from passport_source_update import (apply_preliminary_dimension, apply_source_number_selections,
-                                    numeric_source_slots, preliminary_dimension_slot)
+                                    numeric_source_slots, preliminary_dimension_slot,
+                                    restore_preliminary_confirmations)
 
 
 class SourceNumberUpdateTests(unittest.TestCase):
@@ -70,3 +71,17 @@ class PreliminaryDimensionTests(unittest.TestCase):
                 self.assertIsNone(preliminary_dimension_slot(self.preliminary,answer))
         self.preliminary['draft']['features'][0]['parameters']['depth']={'status':'confirmed','value':15}
         self.assertIsNone(preliminary_dimension_slot(self.preliminary,'Глубина 12 мм.'))
+
+    def test_restores_confirmed_value_and_original_citation_in_replacement_draft(self):
+        identifier,key,candidates = preliminary_dimension_slot(self.preliminary,'Глубина 12 мм.')
+        confirmed = apply_preliminary_dimension(self.preliminary,identifier,key,candidates[0])
+        replacement = {'features':[{'id':'bore','required':['diameter'], 'parameters':{
+            'diameter':{'value':42},'depth':{'value':15,'status':'estimated'}}}],
+            'passport':{'source_requirements':[{'id':'bore.depth.clarification','expected_value':15}]}}
+        self.assertEqual(restore_preliminary_confirmations({'draft':confirmed},replacement),(['bore.depth'],[]))
+        self.assertEqual(replacement['features'][0]['parameters']['depth'],
+                         confirmed['features'][0]['parameters']['depth'])
+        self.assertIn('depth',replacement['features'][0]['required'])
+        self.assertEqual(replacement['passport']['source_requirements'],confirmed['passport']['source_requirements'])
+        replacement['features'][0]['id'] = 'different-hole'
+        self.assertEqual(restore_preliminary_confirmations({'draft':confirmed},replacement),([],['Расточка / depth']))

@@ -5,7 +5,8 @@ import re
 from pathlib import PureWindowsPath
 from uuid import uuid4
 
-from cad_modes import CODEMODE_MODES
+from bound_mcp import AUTO_SEQUENCE
+from cad_modes import AUTO_CAD_MODE, CODEMODE_MODES
 from progress import event, safe, tool_failure
 
 _ACTION = re.compile(r'\b(?:сделай|создай|построй|получи|выпусти|построить)\b[^\n.!?]*разв[её]ртк|\bразверни\b', re.I)
@@ -27,6 +28,58 @@ def sheet_request(prompt):
     return size, k, path
 
 
+def verify_flat_measurement(measured, expected):
+    return (measured.get('valid') is True and measured.get('body_count') == 1
+            and len(measured.get('size_mm', [])) == len(expected.get('size_mm', [])) == 3
+            and all(math.isclose(a, b, abs_tol=.001) for a,b in zip(measured['size_mm'],expected['size_mm']))
+            and measured.get('volume_mm3', 0)>0
+            and math.isclose(measured['volume_mm3'],expected.get('volume_mm3', 0),abs_tol=.001))
+
+
+def run_sheet_packet(agent, pinned, source, thickness, factor, path, cancelled):
+    route = 'sheet_development_auto'
+    document_id, revision = pinned['document_id'],pinned['revision']
+    invoke = agent.build_invoker(cancelled,route)
+    operation_id = str(uuid4())
+    request = {'document_id':document_id,'expected_revision':revision,'operation_id':operation_id,'steps':[
+        {'key':'neutral','id':'create_sheet_neutral_surface','args':{
+            'target_ref':source,'thickness_mm':thickness,'k_factor':factor}},
+        {'key':'development','id':'create_sheet_development_profile','args':{'target_ref':{'$step':'neutral'}}},
+        {'key':'flat','id':'create_sheet_flat_body','args':{
+            'profile_ref':{'$step':'development'},'thickness_mm':thickness}},
+    ]}
+
+    def check_packet(receipt):
+        after = (receipt.get('context') or {}).get('document') or {}
+        rows = receipt.get('results') or []
+        current = agent.mcp.document or {}
+        if (receipt.get('operation_id')!=operation_id or receipt.get('document_id')!=document_id
+                or after.get('document_id')!=document_id or type(after.get('revision')) is not int
+                or after['revision']<=revision or (after['document_id'],after['revision'])!=(
+                    current.get('document_id'),current.get('revision'))
+                or [row.get('key') for row in rows]!=['neutral','development','flat']
+                or any(row.get('status')!='succeeded' for row in rows)):
+            return 'MCP не подтвердил все шаги развёртки на текущей ревизии.'
+        return None
+
+    receipt = invoke(AUTO_SEQUENCE,request,validate=check_packet)
+    flat_id = receipt['results'][-1]['operation_id']
+    flat = invoke('tflex_operation_status',{'operation_id':flat_id})
+    ref = flat.get('created_ref') or {}
+    current = agent.mcp.document
+    if (flat.get('operation_id')!=flat_id or flat.get('id')!='create_sheet_flat_body'
+            or flat.get('result_evidence',{}).get('verified') is not True or ref.get('kind')!='operation'
+            or ref.get('document_id')!=document_id or ref.get('revision')!=current['revision']):
+        raise RuntimeError('Журнал не подтвердил плоское тело развёртки. UUID '+flat_id+'.')
+    measured = invoke('tflex_measure',{'target_ref':ref})['measurement']
+    if not verify_flat_measurement(measured,flat.get('sheet_flat_measurement') or {}):
+        raise RuntimeError('Повторный обмер не подтвердил плоское тело развёртки.')
+    if path:
+        invoke('tflex_run',{'id':'save_document','args':{'path':path},'operation_id':str(uuid4()),
+                            'document_id':document_id,'expected_revision':current['revision']})
+    return measured
+
+
 def sheet_development(agent, prompt, cancelled):
     selection = sheet_request(prompt)
     mcp = agent.mcp
@@ -40,8 +93,12 @@ def sheet_development(agent, prompt, cancelled):
     def call(name, arguments):
         return mcp.call('tools/call', {'name': name, 'arguments': arguments})
 
-    codemode = agent.settings.get('mcp_mode') in CODEMODE_MODES
-    if codemode:
+    mode = agent.settings.get('mcp_mode')
+    codemode = mode in CODEMODE_MODES
+    packet = (mode==AUTO_CAD_MODE and
+              {AUTO_SEQUENCE,'tflex_operation_status','tflex_measure'} <=
+              {tool['name'] for tool in getattr(mcp,'tools',())})
+    if codemode and not packet:
         lookup = call('tflex_find_operations', {'group':'recipe', 'status':'verified',
                                                  'query':'u_sheet_development'})
         catalogue = lookup.get('structuredContent', {})
@@ -60,8 +117,12 @@ def sheet_development(agent, prompt, cancelled):
 
     metrics = getattr(mcp, 'task_metrics', None)
     if metrics is not None:
-        metrics['execution_route'] = 'sheet_development_fallback' if codemode else 'sheet_development_stepwise'
+        metrics['execution_route'] = ('sheet_development_auto' if packet else
+                                      'sheet_development_fallback' if codemode else 'sheet_development_stepwise')
     thickness, factor, path = selection
+    if packet:
+        measured = run_sheet_packet(agent,context['document'],folds[0]['ref'],thickness,factor,path,cancelled)
+        return sheet_development_reply(agent,measured,path,' Развёртка выполнена пакетным вызовом MCP.')
     steps = [
         ('create_sheet_neutral_surface', 'Построить нейтральную поверхность', {'thickness_mm': thickness, 'k_factor': factor}, 'target_ref'),
         ('create_sheet_development_profile', 'Развернуть профиль листа', {}, 'target_ref'),
@@ -87,7 +148,7 @@ def sheet_development(agent, prompt, cancelled):
             {'role': 'user', 'content': label + '. Параметры ' + json.dumps(values, ensure_ascii=False)},
         ]
         for _ in range(2):
-            item_id, response = agent.request_completion(messages, offered, cancelled)
+            item_id, response = agent.request_completion(messages, offered, cancelled, exact_tool=True)
             agent.emit(event('message_superseded', item_id=item_id))
             calls = response.get('tool_calls') or []
             if len(calls) == 1 and calls[0].get('function', {}).get('name') == operation:
@@ -136,23 +197,24 @@ def sheet_development(agent, prompt, cancelled):
             verification = call('tflex_measure', {'target_ref': source})
             values = verification.get('structuredContent', {})
             measured = values.get('measurement') or {}
-            verified = (not verification.get('isError') and values.get('status') == 'succeeded'
-                        and measured.get('valid') is True and measured.get('body_count') == 1
-                        and len(measured.get('size_mm', [])) == len(expected.get('size_mm', [])) == 3
-                        and all(math.isclose(a, b, abs_tol=.001) for a, b in zip(measured['size_mm'], expected['size_mm']))
-                        and measured.get('volume_mm3', 0) > 0
-                        and math.isclose(measured['volume_mm3'], expected.get('volume_mm3', 0), abs_tol=.001))
+            verified = (not verification.get('isError') and values.get('status')=='succeeded'
+                        and verify_flat_measurement(measured,expected))
             agent.emit(event('stage_completed', operation_id=verify_id, text=verify_label,
                              success=verified, technical={**check, 'status':values.get('status')}))
             if not verified:
                 raise RuntimeError('Повторный обмер не подтвердил плоское тело развёртки.')
 
+    suffix = ' Развёртка выполнена пошагово через MCP.' if codemode else ''
+    return sheet_development_reply(agent,measured,path,suffix)
+
+
+def sheet_development_reply(agent, measured, path, route_note):
+    item_id = 'native-'+str(uuid4())
     size = ' × '.join(f'{value:.4g}' for value in measured['size_mm'])
     summary = f'Развёртка построена. Габариты плоского тела {size} мм. Гнутая модель сохранена в документе.'
     if path:
         summary += f' GRB сохранён в «{path}».'
-    if codemode:
-        summary += ' Развёртка выполнена пошагово через MCP.'
+    summary += route_note
     agent.messages.append({'role': 'assistant', 'content': summary})
     agent.log('Модель', summary)
     agent.emit(event('message_completed', item_id=item_id, text=summary))

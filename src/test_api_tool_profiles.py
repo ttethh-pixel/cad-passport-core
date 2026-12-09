@@ -31,6 +31,20 @@ class ApiProfileTests(unittest.TestCase):
         self.assertEqual(bodies[0]['chat_template_kwargs'],{'enable_thinking':False})
         self.assertTrue(all('chat_template_kwargs' not in body for body in bodies[1:]))
 
+    def test_exact_sheet_tool_forces_choice_without_thinking_for_flash(self):
+        settings={'url':'http://127.0.0.1:8080/v1','model':'qwen3.8-flash-next-iq2_xs'}
+        agent=ApiAgent(settings,Mock(),Mock(),mcp=Mock(mode_instructions='',application_id='fixture'))
+        tools=[{'type':'function','function':{'name':'create_sheet_flat_body'}}]
+        request=[{'role':'user','content':'Создать тело развёртки'}]
+        with patch.object(agent,'read_provider_response',return_value=({'content':'Готово'},None)) as transport:
+            agent.request_completion(request,tools,threading.Event(),exact_tool=True)
+            with self.assertRaisesRegex(ValueError,'one tool'):
+                agent.request_completion(request,tools+tools,threading.Event(),exact_tool=True)
+        transport.assert_called_once()
+        body=json.loads(transport.call_args.args[0].data)
+        self.assertEqual(body['tool_choice']['function']['name'],'create_sheet_flat_body')
+        self.assertEqual(body['chat_template_kwargs'],{'enable_thinking':False})
+
     def test_structured_passport_recovery_has_budget_for_fields_instead_of_repeated_reasoning(self):
         settings={'url':'http://127.0.0.1:8080/v1','model':'qwen3.8-flash-next-iq2_xs'}
         agent=ApiAgent(settings,Mock(),Mock(),mcp=Mock(mode_instructions='',application_id='fixture'))
