@@ -18,6 +18,9 @@ class EdgeFinishTests(unittest.TestCase):
         for prompt,kind,size in (
             ('Поставь фаску 2 мм на выбранном ребре','chamfer',2),
             ('Скругли радиусом 1,5 мм на выделенном ребре','fillet',1.5),
+            ('Скругли выделенное ребро радиусом 8 мм, обработай только эту кромку.','fillet',8),
+            ('Скругли только выбранную кромку R3','fillet',3),
+            ('Скругли R2 на выделенном ребре, только это ребро','fillet',2),
         ):
             with self.subTest(prompt=prompt):
                 self.assertEqual(((kind,size,None),{'id':3}),selected_edge_finish(prompt,selected))
@@ -26,6 +29,14 @@ class EdgeFinishTests(unittest.TestCase):
                 self.assertIsNone(selected_edge_finish(prompt,selected))
                 self.assertIsNone(edge_finish_starter(prompt))
                 self.assertIn('скругление R2 или фаску 2',edge_finish_clarification(prompt))
+
+    def test_selected_edge_shortcut_does_not_drop_other_requested_actions(self):
+        from edge_finish import selected_edge_finish
+        selected={'total':1,'items':[{'kind':'edge','ref':{'id':3}}]}
+        prompt='Скругли выделенное ребро радиусом 8 мм'
+        self.assertIsNone(selected_edge_finish(prompt+' и просверли отверстие.',selected))
+        self.assertIsNone(selected_edge_finish(prompt+' и сохрани GRB.',selected))
+        self.assertIsNone(selected_edge_finish(prompt,dict(selected,total=2)))
 
     def test_parses_explicit_world_sides_in_any_order(self):
         self.assertEqual(parse_edge_finish('Сними фаску 0,5×45° на кромке Z=max, X=max.'),

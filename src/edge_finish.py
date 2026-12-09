@@ -27,11 +27,18 @@ _SELECTED_EDGE = (
     r'|(?:одной\s+)?(?:выделенной|выбранной)\s+кромке|этом\s+р[её]бре|этой\s+кромке)'
     r'|здесь|тут))?'
 )
+_ONLY_SELECTED_EDGE = r'(?:\s*[,.;]\s*(?:обработай\s+)?только\s+(?:это\s+р[её]бро|эту\s+кромку))?'
+_ROUND_SELECTED_EDGE = re.compile(
+    rf'\s*скругли\s+(?:только\s+)?(?:(?:выделенное|выбранное|это)\s+р[её]бро'
+    rf'|(?:выделенную|выбранную|эту)\s+кромку)\s+'
+    rf'(?:R\s*|(?:с\s+)?радиусом\s+)({_NUMBER})\s*(?:мм)?'
+    +_ONLY_SELECTED_EDGE+r'[.!]?\s*', re.I,
+)
 _SELECTED_FINISH = re.compile(
     rf'\s*(?:(?:сними|сделай|добавь|поставь)\s+фаску\s*({_NUMBER})'
     r'\s*(?:(?:[×xх]\s*|мм\s+под\s+)45\s*(?:°|градус(?:а|ов)?)|мм)?'
     rf'|(?:(?:добавь|сделай|поставь)\s+скругление|скругли)\s*(?:R\s*|(?:с\s+)?радиусом\s+)({_NUMBER})\s*(?:мм)?)'
-    +_SELECTED_EDGE+r'[.!]?\s*', re.I,
+    +_SELECTED_EDGE+_ONLY_SELECTED_EDGE+r'[.!]?\s*', re.I,
 )
 _AMBIGUOUS_EDGE_FINISH = re.compile(
     rf'\s*(?:добавь|сделай|сними|поставь)\s+фаску\s+(?:(?:с\s+)?радиусом\s+|R\s*)({_NUMBER})'
@@ -41,13 +48,15 @@ _AMBIGUOUS_EDGE_FINISH = re.compile(
 
 def selected_edge_finish(prompt, snapshot):
     match=_SELECTED_FINISH.fullmatch(prompt)
+    inverted=_ROUND_SELECTED_EDGE.fullmatch(prompt) if not match else None
     items=(snapshot or {}).get('items',[])
-    if not match or (snapshot or {}).get('total')!=1 or len(items)!=1 or items[0].get('kind')!='edge':
+    if (not (match or inverted) or (snapshot or {}).get('total')!=1 or len(items)!=1
+            or items[0].get('kind')!='edge'):
         return None
     ref=items[0].get('ref')
     if not ref:
         return None
-    width,radius=match.groups()
+    width,radius=match.groups() if match else (None,inverted[1])
     size=float((width or radius).replace(',','.'))
     if not math.isfinite(size) or size < .01:
         raise RuntimeError('Укажите положительный размер фаски или скругления.')
