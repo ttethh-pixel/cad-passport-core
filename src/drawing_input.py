@@ -2,6 +2,7 @@
 import base64
 import json
 import re
+from math import ceil
 from PIL import Image
 from progress import event, stage_label, tool_failure
 
@@ -162,8 +163,12 @@ def drawing_stroke_evidence(mcp, drawing_id, revision, source, *, include_circle
                     pixels+=tile[2]*tile[3]
     if not boxes:
         return []
+    return read_drawing_stroke_boxes(mcp,drawing_id,revision,boxes,include_circles=include_circles)
+
+
+def read_drawing_stroke_boxes(mcp, drawing_id, revision, boxes, *, include_circles=False):
     try:
-        response=mcp.call('tools/call',{'name':name,'arguments':{
+        response=mcp.call('tools/call',{'name':'tflex_read_drawing_strokes','arguments':{
             'drawing_id':drawing_id,'revision':revision,'boxes':boxes,
             **({'include_circles':True} if include_circles else {}),
         }})
@@ -189,6 +194,68 @@ def drawing_stroke_evidence(mcp, drawing_id, revision, source, *, include_circle
         if any(axes.values()):
             compact.append({'box':region['box'],**axes})
     return compact
+
+
+def drawing_circular_scale(mcp, drawing_id, revision, source, strokes, ocr):
+    from drawing_feature_evidence import drawing_circle_evidence
+    from drawing_scale import circular_scale_evidence, dimension_observations
+
+    groups = [drawing_circle_evidence([crop],None) for crop in strokes]
+    if not groups:
+        return None
+    index, circles = max(enumerate(groups),key=lambda row:len(row[1]))
+    if len(circles)<3:
+        return None
+    x,y,w,h = strokes[index]['box']
+    width,height = source.get('width'),source.get('height')
+    if type(width) is not int or type(height) is not int or min(width,height)<=0:
+        return None
+    margin = min(60,round(min(w,h)*.16))
+    left,top=max(0,x-margin),max(0,y-margin)
+    right,bottom=min(width,x+w+margin),min(height,y+h+margin)
+    box=[left,top,right-left,bottom-top]
+    if box[2]*box[3]>4000000:
+        return None
+    lines = read_drawing_stroke_boxes(mcp,drawing_id,revision,[box])
+    candidates = list((ocr or {}).get('candidates') or ())
+    observations = dimension_observations(circles,lines,candidates)
+    scale = circular_scale_evidence(circles,observations,candidates)
+    if scale and not any(row.get('conflicting_nominals_mm') for row in scale['source_spans']):
+        return scale
+    if len({row['axis'] for row in observations})<2:
+        return None
+    if not any(tool.get('name')=='tflex_read_drawing_region_ocr' for tool in getattr(mcp,'tools',())):
+        return None
+
+    # Read only labels with a projected bar. Do not rescan the sheet on a conflicting scale.
+    boxes = []
+    for axis in (0,1):
+        reads = [row for row in observations if row['axis']==axis]
+        if scale:
+            px,py,pw,ph = scale['source_spans'][axis]['box']
+        else:
+            preferred = min(reads,key=lambda row:(abs(row['endpoints_px'][1]-row['endpoints_px'][0] -
+                            (row['bar_px'][axis+2]-row['bar_px'][axis])), -len(row['center_endpoints'])))
+            px,py,pw,ph = preferred['box']
+        a,b = max(0,int(px)-6),max(0,int(py)-3)
+        c,d = min(width,ceil(px+pw)+6),min(height,ceil(py+ph)+3)
+        if c>a and d>b and max(c-a,d-b)<=96:
+            boxes.append(([a,b,c-a,d-b],axis*90))
+    for box,rotation in boxes:
+        try:
+            reply=mcp.call('tools/call',{'name':'tflex_read_drawing_region_ocr','arguments':{
+                'drawing_id':drawing_id,'revision':revision,'box':box,'reading':'digits','rotation_deg':rotation,
+            }})
+        except (RuntimeError,OSError):
+            continue
+        data=reply.get('structuredContent') or {}
+        if (not reply.get('isError') and data.get('status')=='succeeded'
+                and (data.get('drawing_id'),data.get('revision'),data.get('box'))==(drawing_id,revision,box)
+                and data.get('source_sha256')==source.get('sha256')
+                and data.get('ocr',{}).get('verification_required') is True):
+            candidates.extend({**row,'focused_read':True} for row in data['ocr'].get('candidates') or ())
+    observations=dimension_observations(circles,lines,candidates)
+    return circular_scale_evidence(circles,observations,candidates,require_focused_read=True)
 
 
 def drawing_numeric_candidates(mcp, drawing_id, revision, source):

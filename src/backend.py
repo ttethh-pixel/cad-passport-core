@@ -1066,7 +1066,7 @@ class ApiAgent:
                            if compact else {'name':'drawing_passport_draft','schema':schema})
         context = {key:record[key] for key in ('source','body','ocr') if key in record}
         if self.settings.get('drawing_text_only') is True:
-            from drawing_input import drawing_numeric_candidates, drawing_stroke_evidence
+            from drawing_input import drawing_circular_scale, drawing_numeric_candidates, drawing_stroke_evidence
             strokes = drawing_stroke_evidence(self.mcp,drawing_id,revision,source,include_circles=local_raster)
             if cancelled.is_set():
                 return None
@@ -1076,7 +1076,14 @@ class ApiAgent:
                     from drawing_feature_evidence import drawing_circle_evidence
                     circles = drawing_circle_evidence(strokes,record.get('ocr'))
                     if circles:
-                        context['circular_strokes_px'] = circles
+                        scale = drawing_circular_scale(self.mcp,drawing_id,revision,source,strokes,record.get('ocr'))
+                        if scale:
+                            self.emit(event('passport_raster_scale',drawing_id=drawing_id,
+                                            source_spans=scale['source_spans'],px_per_mm=scale['px_per_mm']))
+                        if scale and user_clarified:
+                            context['raster_circle_scale'] = scale
+                        else:
+                            context['circular_strokes_px'] = circles
                 context['raster_strokes_px'] = [
                     {key:value for key,value in region.items() if key!='circles'} for region in strokes
                 ]
@@ -1131,6 +1138,9 @@ class ApiAgent:
             'features передай массивом JSON, passport — объектом JSON, без строковой упаковки. '
             'Свяжи каждый факт из passport.source_requirements с параметром через requirement_ids. '
         )
+        if 'raster_circle_scale' in context:
+            format_guidance += ('raster_circle_scale даёт приближённые диаметры по двум размерным линиям одного вида. '
+                                'Сверь с явными номиналами и разрезом. Не записывай оценку как подтверждённый размер. ')
         if 'circular_strokes_px' in context:
             format_guidance += ('circular_strokes_px содержит кандидаты окружностей. Общий центр помогает найти '
                                 'соосные контуры. Это пиксели, а nearby_ocr_ids означает только близость подписи. ')
