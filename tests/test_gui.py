@@ -800,6 +800,11 @@ class GuiTests(unittest.TestCase):
                 with self.subTest(mode=mode,reject=reject):
                     self.exercise_drawing_task(mode,reject)
 
+    def test_matched_passport_recipe_waits_for_operation_approval(self):
+        for approve in (True,False):
+            with self.subTest(approve=approve):
+                self.exercise_drawing_task('Codemode',False,matched_recipe=True,approve_recipe=approve)
+
     def test_stop_restores_composer_while_waiting_for_clarification(self):
         self.exercise_drawing_task('MCP',False,stop=True)
 
@@ -1435,7 +1440,9 @@ class GuiTests(unittest.TestCase):
     def test_automatic_passport_recipe_falls_back_to_mcp(self):
         self.exercise_drawing_task('Codemode',False,automatic=True,fallback=True)
 
-    def exercise_drawing_task(self,mode,reject,*,stop=False,automatic=False,fallback=False):
+    def exercise_drawing_task(self,mode,reject,*,stop=False,automatic=False,fallback=False,
+                              matched_recipe=False,approve_recipe=True):
+        uses_recipe=matched_recipe or (automatic and not fallback)
         from drawing_input import prepare_drawing_input
         self.ui.tasks.clear()
         self.ui.active_task=None
@@ -1487,7 +1494,7 @@ class GuiTests(unittest.TestCase):
         recipe_args={'plate_length_mm':40,'plate_width_mm':30,'plate_thickness_mm':10,
                      'first_hole_center_xy_mm':[-10,0],'first_hole_diameter_mm':6,
                      'second_hole_center_xy_mm':[10,0],'second_hole_diameter_mm':8}
-        build='tflex_run' if mode=='MCP' or fallback else 'tflex_codemode_execute'
+        build='tflex_codemode_execute' if uses_recipe else 'tflex_run'
         transport.tools=[{'name':name,'inputSchema':{'type':'object'},
                           'annotations':{'readOnlyHint':name in ('tflex_measure','tflex_verify_model_features')}}
                          for name in ('tflex_save_drawing_passport',build,'tflex_measure','tflex_verify_model_features')]
@@ -1508,11 +1515,11 @@ class GuiTests(unittest.TestCase):
                                 fragments=[],source={},candidates=[])
             if name=='tflex_match_passport_recipe':
                 if not params['arguments']:return envelope(status='succeeded',available=True)
-                if fallback:return envelope(status='succeeded',match=None,reason='no_supported_geometry')
+                if not uses_recipe:return envelope(status='succeeded',match=None,reason='no_supported_geometry')
                 return envelope(status='succeeded',match={'id':recipe_id,'title':'Проверенный рецепт',
                     'revision':2,'args':recipe_args,'source_sha256':'fixture-hash','size':[40,30,10],'volume':10000,
                     'bores':bore_values})
-            if name==build and automatic and not fallback:
+            if name==build and uses_recipe:
                 self.assertEqual(params['arguments']['passport_source'],{'drawing_id':'drawing-1','revision':2})
                 return envelope(status='succeeded',source_sha256='fixture-hash',
                                 context={'operations':[{'top_level':True,'ref':{'id':1}}]})
@@ -1523,7 +1530,7 @@ class GuiTests(unittest.TestCase):
                             {'feature_id':feature['feature_id'],'status':'checks_passed'} for feature in checked_features]}
                 transport.model_feature_reports['drawing-1']=report
                 return envelope(status='succeeded',**report)
-            if name=='tflex_measure' and automatic:
+            if name=='tflex_measure' and uses_recipe:
                 return envelope(status='succeeded',measurement={'valid':True,'body_count':1,
                     'size_mm':[40,30,10],'volume_mm3':10000})
             if name=='tflex_list_faces' and automatic:
@@ -1555,7 +1562,7 @@ class GuiTests(unittest.TestCase):
         if reject:
             turns.extend([question('Паспорт остался на ревизии 1.'),
                           question('Паспорт остался на ревизии 1.')])
-        if not reject and (not automatic or fallback):
+        if not reject and not uses_recipe:
             turns.extend([tool(build,{'id':'create_block' if build=='tflex_run' else 'recipe:fixture',
                                       'document_id':'new-part','expected_revision':0}),
                           tool('tflex_measure',{}),
@@ -1616,9 +1623,18 @@ class GuiTests(unittest.TestCase):
                 self.assertFalse(self.ui.pending_approvals)
             if not automatic and not reject:
                 self.wait_for(lambda:task.id in self.ui.pending_approvals or task.finished is not None)
+                self.assertIn(task.id,self.ui.pending_approvals,task.current)
+                self.assertFalse(any(c.args[1]['name']==build for c in transport.call.call_args_list))
                 ready,_,_=self.ui.pending_approvals[task.id]
-                self.ui.resolve_approval(ready,'all')
+                self.ui.resolve_approval(ready,'all' if approve_recipe else False)
             self.wait_for(lambda:task.finished is not None and not self.ui.busy)
+            if matched_recipe and not approve_recipe:
+                self.assertEqual(task.state,'Ошибка')
+                self.assertIn('Пакет операций построения по паспорту отклонён',task.current)
+                self.assertFalse(any(c.args[1]['name']==build for c in transport.call.call_args_list))
+                self.assertTrue(self.ui.composer.winfo_manager())
+                self.assertEqual(self.ui.active_task,key)
+                return
             connect.assert_called_once_with(choose_document=False)
             prepare.assert_called_once()
             self.assertEqual(transport.create_task_document.call_count,0 if reject else 1,task.current)

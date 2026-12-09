@@ -94,6 +94,34 @@ class CompactPassportDraftTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,'missing required row field'):
             compile_compact_passport_draft(wrong,allow_tuple_rows=True,allow_json_sections=True)
 
+    def test_local_provider_can_pack_flat_parameter_evidence_without_merging_conflicts(self):
+        draft={'views':[{'i':'side','k':'view','l':'Side','r':False,'b':[1,2,30,40]}],
+               'features':[{'i':'body','l':'Body','v':['side'],'r':['length'],'p':[
+                   {'k':'length','s':'assumed','v':380,'u':'mm','q':'length','f':.5,
+                    'l':'view','n':'Plausible from view extent'}]}],
+               'steps':[],'gaps':[],'source_requirements':[]}
+        row=draft['features'][0]['p'][0]
+        with self.assertRaisesRegex(ValueError,'unknown row field'):
+            compile_compact_passport_draft(draft)
+        result=compile_compact_passport_draft(draft,allow_json_sections=True)
+        parameter=result['features'][0]['parameters']['length']
+        self.assertEqual(parameter,{'status':'assumed','value':380,'unit':'mm','quantity':'length',
+                                   'confidence':.5,'locator':'view','note':'Plausible from view extent'})
+        self.assertFalse(result['passport']['views'][0]['reviewed'])
+        self.assertEqual(row['u'],'mm')
+        self.assertNotIn('e',row)
+        row['e']={'u':'cm'}
+        with self.assertRaisesRegex(ValueError,'duplicate parameter evidence field'):
+            compile_compact_passport_draft(draft,allow_json_sections=True)
+        del row['e']
+        row['unexpected']='value'
+        with self.assertRaisesRegex(ValueError,'unknown row field'):
+            compile_compact_passport_draft(draft,allow_json_sections=True)
+        del row['unexpected']
+        row['c']=['d-missing']
+        with self.assertRaisesRegex(ValueError,'unknown OCR candidate'):
+            compile_compact_passport_draft(draft,candidate_ids=['d5'],allow_json_sections=True)
+
     def test_omits_empty_unit_only_for_a_text_parameter(self):
         compact=compact_draft()
         compact['features'][0][4][1][3]['u']=''

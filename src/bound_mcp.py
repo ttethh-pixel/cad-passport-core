@@ -136,11 +136,16 @@ def native_geometry_outcome(receipt):
     changes.extend(check['text'] for check in checks)
     if not changes:return None
     changes.append(f'ревизия {document["revision"]}')
+    array=evidence.get('linear_bore_array')
+    verified_array=(operation=='test_edit_linear_bore_array' and status=='succeeded' and
+                    isinstance(array,dict) and array.get('verified') is True and
+                    isinstance(array.get('after_commit'),dict) and bool(array['after_commit'].get('centers_xy_mm')))
     return dict(type='native_geometry_outcome',text=' · '.join(changes),document_id=document.get('document_id'),
                 revision=document['revision'],operation_id=receipt.get('operation_id'),
                 operation=operation,before_mm=before,after_mm=after,
                 before_volume_mm3=volume_before,after_volume_mm3=volume_after,
-                native_checks=checks,verified=status=='succeeded',geometry_changed=geometry_changed)
+                native_checks=checks,verified=status=='succeeded',geometry_changed=geometry_changed,
+                feature_verified=verified_array)
 
 
 def linked_open_drawing_sheets(documents,model):

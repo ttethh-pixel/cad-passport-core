@@ -1611,7 +1611,7 @@ class ApiAgent:
                         if (attempt==0 and not cancelled.is_set() and isinstance(draft,dict)
                                 and len(failure)<200 and any(failure.endswith(suffix) for suffix in (
                                     'expected an array','unknown row field','missing required row field',
-                                    'expected a short-key row object','expected nonempty text'))):
+                                    'expected a short-key row object','expected nonempty text','unknown parameter status'))):
                             encoded=json.dumps(draft,ensure_ascii=False,separators=(',',':'))
                             if len(encoded)<=16000:
                                 messages.append({'role':'user','content':(
@@ -1619,6 +1619,8 @@ class ApiAgent:
                                     'Сохрани значения, знаки, признаки и ссылки на источники. '
                                     'Поля верхнего уровня должны быть JSON-массивами, без JSON внутри строк. '
                                     'Объекты признаков и параметры размещай в своих массивах. '
+                                    'В параметре оставь k, s, v и вложенное e для источника и единицы. '
+                                    'Допустимые статусы s: confirmed, derived, assumed, estimated, ambiguous. '
                                     'Необязательное пустое поле пропусти. Ошибка формата: '+failure+
                                     '. Предыдущий черновик: '+encoded)})
                                 continue

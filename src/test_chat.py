@@ -370,6 +370,32 @@ class FakeMcp:
     def close(self):self.closed=True
 class Tests(unittest.TestCase):
 
+    def test_native_array_verification_completes_current_revision_only(self):
+        from bound_mcp import native_geometry_outcome
+        from progress import Task, event
+        document={'document_id':'plate','revision':4}
+        measurement={'valid':True,'size_mm':[60,40,10],'volume_mm3':22586.2833}
+        receipt={'id':'test_edit_linear_bore_array','operation_id':'cad-array','status':'succeeded',
+                 'context':{'document':document},'measurements':{'model':{
+                     'before':{**measurement,'volume_mm3':22869.0266},'after':measurement}},
+                 'result_evidence':{'verified':True,'linear_bore_array':{
+                     'verified':True,'after_commit':{'centers_xy_mm':[[10,15],[20,15],[30,15],[40,15],[50,15]]}}}}
+        for newer,operation_id,expected in (
+                (False,'cad-array','Завершено'),(True,'cad-array','Ошибка'),(False,'other-array','Ошибка')):
+            with self.subTest(newer=newer,operation_id=operation_id):
+                task=Task('Измени существующий линейный массив отверстий')
+                technical={'tool':'tflex_run','arguments':{
+                    'id':receipt['id'],'document_id':'plate','expected_revision':1,'operation_id':'cad-array'}}
+                task.accept(event('task_started'))
+                task.accept(event('stage_started',operation_id='provider-call',technical=technical))
+                task.accept(native_geometry_outcome({**receipt,'operation_id':operation_id}))
+                task.accept(event('stage_completed',operation_id='provider-call',success=True,technical={'status':'succeeded'}))
+                if newer:
+                    task.accept(event('native_document_revision',document_id='plate',revision=5))
+                task.accept(event('task_completed',save_candidate=document))
+                self.assertEqual(task.state,expected)
+                self.assertEqual(task.save_offer,document if expected=='Завершено' else None)
+
     def test_task_renders_measured_only_native_change_with_its_revision(self):
         from bound_mcp import native_geometry_outcome
 

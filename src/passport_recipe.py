@@ -236,11 +236,14 @@ def construction_passport_blockers(record):
     return blockers
 
 
-def build_passport_stepwise(mcp, route, drawing_id, revision, cancelled, publish, metrics, *, repair_invoke=None):
+def build_passport_stepwise(mcp, route, drawing_id, revision, cancelled, publish, metrics, *,
+                            repair_invoke=None, approve=None):
     if route.get('drawing_id')!=drawing_id or route.get('revision')!=revision:
         raise RuntimeError('Ревизия паспорта изменилась перед построением. Запустите задачу по проверенному паспорту.')
     def invoke(name,args):
         if cancelled.is_set():raise RuntimeError('Построение остановлено перед следующей операцией.')
+        if name=='tflex_run' and approve is not None and not approve(name,args):
+            raise RuntimeError('Операция построения по паспорту отклонена.')
         operation_id=args.get('operation_id') or str(uuid4())
         technical={'tool':name,'arguments':args}
         label=stage_label(name,args)
@@ -458,7 +461,7 @@ def _add_passport_entry_chamfer(mcp,chamfer,document,invoke,passport,metrics):
     metrics.setdefault('passport_bore_entry_chamfers',[]).append(feature_id)
 
 
-def continue_reviewed_axial_base(mcp,base,revision,cancelled,publish,metrics):
+def continue_reviewed_axial_base(mcp,base,revision,cancelled,publish,metrics,*,approve=None):
     if cancelled.is_set() or not base.get('verified') or not base.get('stations_mm'):
         return
     context=checked(mcp.call('tools/call',{'name':'tflex_get_context','arguments':{}}))
@@ -475,7 +478,7 @@ def continue_reviewed_axial_base(mcp,base,revision,cancelled,publish,metrics):
         return
     if not route.get('partial'):
         return build_passport_stepwise(mcp,{**route,'kind':'reviewed_axial_complete'},
-                                       drawing_id,revision,cancelled,publish,metrics)
+                                       drawing_id,revision,cancelled,publish,metrics,approve=approve)
     flange=route.get('flange') if not base.get('flange_started') else None
     radial=route.get('radial') if not base.get('radial_started') else None
     chamfers=route.get('chamfers',[])
@@ -485,7 +488,7 @@ def continue_reviewed_axial_base(mcp,base,revision,cancelled,publish,metrics):
         if radial:
             base['radial_started']=True
         build_passport_stepwise(mcp,{**route,'kind':'reviewed_base_features','flange':flange,'radial':radial,'chamfers':chamfers},
-                               drawing_id,revision,cancelled,publish,metrics)
+                               drawing_id,revision,cancelled,publish,metrics,approve=approve)
         if flange:
             base['flange_feature']=flange['feature_id']
 
@@ -677,7 +680,7 @@ _STEPWISE_PASSPORT_KINDS = {
 
 
 def run_passport_recipe(mcp, drawing_id, document_id, cancelled, publish, metrics,
-                        *, expected_passport_revision=None, stepwise_only=False, repair_invoke=None):
+                        *, expected_passport_revision=None, stepwise_only=False, repair_invoke=None, approve=None):
     def call(name, args):
         return checked(mcp.call('tools/call', {'name':name, 'arguments':args}))
 
@@ -717,7 +720,7 @@ def run_passport_recipe(mcp, drawing_id, document_id, cancelled, publish, metric
         route=match.get('stepwise') or {}
         if route.get('kind') in _STEPWISE_PASSPORT_KINDS and not cancelled.is_set():
             outcome=build_passport_stepwise(mcp,route,drawing_id,expected_passport_revision,cancelled,publish,metrics,
-                                            repair_invoke=repair_invoke)
+                                            repair_invoke=repair_invoke,approve=approve)
             if outcome:return outcome
         if not stepwise_only and not cancelled.is_set():
             metrics['codemode_fallback']=match.get('reason') or 'no_matching_recipe'
@@ -739,6 +742,8 @@ def run_passport_recipe(mcp, drawing_id, document_id, cancelled, publish, metric
     args={'id':recipe['id'],'args':recipe['args'],'operation_id':operation_id,
           'document_id':document_id,'expected_revision':document['revision'],
           'passport_source':{'drawing_id':drawing_id,'revision':recipe['revision']}}
+    if approve is not None and not approve(CODEMODE_EXECUTE,args):
+        raise RuntimeError('Пакет операций построения по паспорту отклонён.')
     technical={'tool':CODEMODE_EXECUTE,'arguments':args}
     label='Построение по рецепту «'+recipe['title']+'»'
     publish('stage_started',operation_id=operation_id,text=label,technical=technical)
@@ -761,6 +766,8 @@ def run_passport_recipe(mcp, drawing_id, document_id, cancelled, publish, metric
                 elif continuation is not None and not cancelled.is_set():
                     technical={**technical,'resumed_operation_id':continuation['operation_id']}
                     metrics['recipe_timeout_reconciled']=True
+                    if approve is not None and not approve(CODEMODE_EXECUTE,continuation):
+                        raise RuntimeError('Продолжение пакета операций отклонено.')
                     envelope=_send_recipe(mcp,continuation)
                     if payload(envelope).get('status') in ('running','outcome_unknown'):
                         finished,_=recover_recipe_timeout(mcp,continuation,recipe['source_sha256'],cancelled)
@@ -791,7 +798,7 @@ def run_passport_recipe(mcp, drawing_id, document_id, cancelled, publish, metric
         route=fresh.get('stepwise') or {}
         if route.get('kind') in _STEPWISE_PASSPORT_KINDS and not cancelled.is_set():
             return build_passport_stepwise(mcp,route,drawing_id,recipe['revision'],cancelled,publish,metrics,
-                                           repair_invoke=repair_invoke)
+                                           repair_invoke=repair_invoke,approve=approve)
         if not cancelled.is_set():
             metrics['codemode_fallback']=reason
         return None

@@ -3124,7 +3124,8 @@ class App(tk.Tk):
             metrics['reviewed_axial_base']=base
             started=time.monotonic()
             plan=build_passport_stepwise(self.mcp,{'kind':'reviewed_axial_base','drawing_id':drawing_id,
-                'revision':revision},drawing_id,revision,self.cancelled,publish,metrics)
+                'revision':revision},drawing_id,revision,self.cancelled,publish,metrics,
+                approve=self.approve if self.settings.get('confirm_mutations',False) else None)
             base.update(verified=True,stations_mm=plan.get('stations_mm'),document_revision=self.mcp.document['revision'])
             metrics['passport_axial_base_s']=time.monotonic()-started
             publish('passport_axial_base',document_id=doc_id,drawing_id=drawing_id,revision=revision,
@@ -3194,15 +3195,16 @@ class App(tk.Tk):
                 repair=agent.build_invoker(self.cancelled,'passport_pocket_repair')
             return repair(name,args)
 
+        approval=self.approve if self.settings.get('confirm_mutations',False) else None
         if base:
             summary=continue_reviewed_axial_base(self.mcp,base,verified[base['drawing_id']],
-                                                 self.cancelled,publish,metrics)
+                                                 self.cancelled,publish,metrics,approve=approval)
         elif spec is not None:
             summary=self.build_verified_support(spec,passport_id,verified[passport_id],task,publish,metrics)
         elif recipe_passport_id:
             summary=run_passport_recipe(self.mcp,recipe_passport_id,self.task_document_id,self.cancelled,publish,metrics,
                                         expected_passport_revision=verified[recipe_passport_id],
-                                        stepwise_only=self.settings.get('mcp_mode')=='MCP',repair_invoke=repair_invoke)
+                                        stepwise_only=self.settings.get('mcp_mode')=='MCP',repair_invoke=repair_invoke,approve=approval)
         else:
             summary=None
         if self.cancelled.is_set():return None

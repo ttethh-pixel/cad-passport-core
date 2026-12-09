@@ -134,6 +134,10 @@ class DrawingInputTest(unittest.TestCase):
 
     def test_plain_permission_to_fill_missing_dimensions_is_recognized(self):
         self.assertTrue(permits_assumptions('Построй модель. Недостающие размеры прими сам.'))
+        self.assertTrue(permits_assumptions('Недостающие размеры выведи из видов или прими как допущения.'))
+        self.assertTrue(permits_assumptions('Если два размера не читаются, прими их как допущения.'))
+        self.assertFalse(permits_assumptions('Выведи размеры из видов, но не принимай их как допущения.'))
+        self.assertFalse(permits_assumptions('Прими их как допущения только позже. Сейчас без допущений.'))
         self.assertFalse(permits_assumptions('Построй модель без допущений.'))
         self.assertFalse(permits_assumptions('Недостающие размеры не угадывай.'))
         self.assertTrue(permits_assumptions('Неоднозначные размеры прими самостоятельно и запиши допущения в паспорт.'))

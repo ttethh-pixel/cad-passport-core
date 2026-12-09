@@ -15,6 +15,13 @@ namespace TflexCodexBridge {
       internal Dictionary<Document,long> SourceRevisions;
       internal Dictionary<string,string> Bindings;
       internal Dictionary<string,string> ViewLayout;
+      internal Dictionary<string,double[]> ViewAnchors;
+      internal Dictionary<string,BoundProjectionPlacement> BoundPlacements;
+    }
+
+    sealed class BoundProjectionPlacement {
+      internal string ParentId;
+      internal double[] MappedBasis;
     }
 
     static Projection[] SheetProjections(Document document) {
@@ -49,7 +56,9 @@ namespace TflexCodexBridge {
       if(sources.Count==0)throw new InvalidOperationException("EXTERNAL_PROJECTIONS_NOT_FOUND");
       var plan=new LinkedProjectionRefresh{Drawing=drawing,Views=sources.Keys.ToArray(),Sources=sources,
         SourceRevisions=revisionsBySource,Bindings=ProjectionBindings(drawing,sources.Keys),
-        ViewLayout=sources.Keys.ToDictionary(view=>view.ObjectId.ToString(),ProjectionLayoutKey)};
+        ViewLayout=sources.Keys.ToDictionary(view=>view.ObjectId.ToString(),ProjectionLayoutKey),
+        ViewAnchors=sources.Keys.ToDictionary(view=>view.ObjectId.ToString(),view=>LinkedProjectionAnchor(drawing,view)),
+        BoundPlacements=sources.Keys.ToDictionary(view=>view.ObjectId.ToString(),view=>ReadBoundPlacement(drawing,view))};
       row["linked_projection_refresh"]=D("views",plan.Views.Select(view=>view.ObjectId.ToString()).ToArray(),
         "sources",revisionsBySource.Keys.Select(DocInfo).ToArray(),"bindings",plan.Bindings.Count,"verified",false);
       return plan;
@@ -57,6 +66,36 @@ namespace TflexCodexBridge {
 
     static string ProjectionLayoutKey(Projection view) {
       return view.Page.ObjectId.ToString()+":"+view.Scale.Value.ToString("R",CultureInfo.InvariantCulture);
+    }
+
+    static double[] LinkedProjectionAnchor(Document document,Projection view) {
+      // TFlexAPI.xml: DrawingView.X1/Y1, OriginX/Y and Transformation.
+      // Bound views have no independent free anchor. The position readback is optional for them.
+      if(view.SourcePage==null||view.Bind!=null)return null;
+      try { return MoveViewPosition(document,view); }
+      catch(InvalidOperationException) { return null; }
+    }
+
+    static BoundProjectionPlacement ReadBoundPlacement(Document document,Projection view) {
+      // TFlexAPI3D.xml: Projection.Bind identifies the projection link parent.
+      // TFlexAPI.xml: DrawingView.Transformation and AffineMap.ToWCS give sheet placement independently of the outline.
+      var parent=view.Bind;
+      if(parent==null)return null;
+      var page=view.SourcePage;
+      if(page==null)throw new InvalidOperationException("PROJECTION_BIND_TRANSFORM_UNCONFIRMED");
+      var wrappers=document.GetDrawingViews().Where(wrapper=>wrapper.Page!=null&&wrapper.ShowPage!=null&&
+        wrapper.Page.ObjectId.Equals(view.Page.ObjectId)&&wrapper.ShowPage.ObjectId.Equals(page.ObjectId)).Take(2).ToArray();
+      if(wrappers.Length!=1)throw new InvalidOperationException("PROJECTION_BIND_TRANSFORM_UNCONFIRMED");
+      double x0=0,y0=0,x1=1,y1=0,x2=0,y2=1;
+      using(var map=wrappers[0].Transformation) {
+        map.ToWCS(ref x0,ref y0);
+        map.ToWCS(ref x1,ref y1);
+        map.ToWCS(ref x2,ref y2);
+      }
+      var basis=new[]{x0,y0,x1,y1,x2,y2};
+      if(basis.Any(value=>Double.IsNaN(value)||Double.IsInfinity(value)))
+        throw new InvalidOperationException("PROJECTION_BIND_TRANSFORM_UNCONFIRMED");
+      return new BoundProjectionPlacement{ParentId=parent.ObjectId.ToString(),MappedBasis=basis};
     }
 
     static Dictionary<string,string> ProjectionBindings(Document drawing,IEnumerable<Projection> views) {
@@ -79,6 +118,9 @@ namespace TflexCodexBridge {
       var open=OpenDocumentsByFile();
       var live=SheetProjections(plan.Drawing).ToDictionary(view=>view.ObjectId.ToString(),view=>view);
       var rebuilt=new List<Projection>();
+      var anchorEvidence=new List<Dictionary<string,object>>();
+      var bindEvidence=new List<Dictionary<string,object>>();
+      var sourceEvidence=new List<Dictionary<string,object>>();
       foreach(var original in plan.Views) {
         Projection view;
         if(!live.TryGetValue(original.ObjectId.ToString(),out view)||
@@ -86,12 +128,37 @@ namespace TflexCodexBridge {
           throw new InvalidOperationException("REBUILT_PROJECTION_UNCONFIRMED");
         if(ProjectionLayoutKey(view)!=plan.ViewLayout[view.ObjectId.ToString()])
           throw new InvalidOperationException("PROJECTION_PLACEMENT_CHANGED");
+        var id=view.ObjectId.ToString();
+        var beforeBind=plan.BoundPlacements[id];
+        var afterBind=ReadBoundPlacement(plan.Drawing,view);
+        if((beforeBind==null?null:beforeBind.ParentId)!=(afterBind==null?null:afterBind.ParentId))
+          throw new InvalidOperationException("PROJECTION_BIND_PARENT_CHANGED");
+        if(beforeBind!=null) {
+          if(!SameMoveCoordinates(afterBind.MappedBasis,beforeBind.MappedBasis))
+            throw new InvalidOperationException("PROJECTION_BIND_TRANSFORM_CHANGED");
+          bindEvidence.Add(D("view_id",id,"parent_view_id",afterBind.ParentId,
+            "before_basis_mm",beforeBind.MappedBasis,"after_basis_mm",afterBind.MappedBasis));
+        }
+        var previousAnchor=plan.ViewAnchors[id];
+        var newAnchor=previousAnchor==null?null:LinkedProjectionAnchor(plan.Drawing,view);
+        if(previousAnchor!=null&&(newAnchor==null||!SameMoveCoordinates(newAnchor,previousAnchor)))
+          throw new InvalidOperationException("PROJECTION_ANCHOR_CHANGED");
+        anchorEvidence.Add(D("view_id",id,"verified",previousAnchor!=null,
+          "before_mm",previousAnchor,"after_mm",newAnchor));
         var link=OpenProjectionSource(plan.Drawing,view);
+        var source=plan.Sources[original];
         if(link==null||S(link,"source_kind")!="external_file"||
-           !open[S(link,"source_file")].SequenceEqual(new[]{plan.Sources[original]}))
+           !open[S(link,"source_file")].SequenceEqual(new[]{source}))
           throw new InvalidOperationException("PROJECTION_SOURCE_CHANGED");
+        var document=DocInfo(source);
+        sourceEvidence.Add(D("view_id",id,"source_document_id",document["document_id"],
+          "source_revision",plan.SourceRevisions[source],"source_file",S(link,"source_file")));
         rebuilt.Add(view);
       }
+      var evidence=(Dictionary<string,object>)row["linked_projection_refresh"];
+      evidence["placement_anchors"]=anchorEvidence.ToArray();
+      evidence["placement_bindings"]=bindEvidence.ToArray();
+      evidence["view_sources"]=sourceEvidence.ToArray();
       var bindings=ProjectionBindings(plan.Drawing,rebuilt);
       if(bindings.Count!=plan.Bindings.Count||plan.Bindings.Any(binding=>!bindings.ContainsKey(binding.Key)||
          bindings[binding.Key]!=binding.Value))

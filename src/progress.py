@@ -162,6 +162,7 @@ class Task:
     native_geometry_document: str | None = None
     native_geometry_revision: int | None = None
     native_geometry_superseded_by: int | None = None
+    native_feature_verified: bool = False
     linked_drawing_summary: str = ''
     failure: bool = False
     cad_write_started: bool = False
@@ -465,6 +466,7 @@ class Task:
                 self.build_observed=False
                 self.completed.discard('build')
                 self.completed.discard('verify')
+                self.native_feature_verified=False
                 self.errors.pop(('verify',None),None)
             self.operations[e.get('operation_id')]=(phase,tech)
             if phase:
@@ -495,13 +497,17 @@ class Task:
                         self.model_saved=True
                     elif phase=='build':
                         self.model_saved=False
+                    if phase=='verify':self.native_feature_verified=False
                     if phase=='passport':self.pending_passports.discard(key[1])
                     if phase!='build' and (phase!='passport' or not self.pending_passports):
                         self.completed.add(phase)
                     if phase==self.active_phase and phase in self.completed and phase in ('passport','verify','save'):
                         self.move(None,now)
                 else:
-                    if phase=='build':self.build_observed=False
+                    if phase=='build':
+                        self.build_observed=False
+                        if self.native_feature_verified:self.completed.discard('verify')
+                        self.native_feature_verified=False
                     self.errors[key]=recovery(tech.get('error') or 'MCP отклонил вызов.',
                         status=tech.get('status'), operation_id=args.get('operation_id') or e.get('operation_id'),
                         rollback=tech.get('rollback'))
@@ -540,10 +546,22 @@ class Task:
             self.native_geometry_document=e['document_id']
             self.native_geometry_revision=e['revision']
             self.native_geometry_superseded_by=None
+            if e.get('feature_verified') is True and 'verify' in self.plan:
+                for phase,technical in self.operations.values():
+                    args=technical.get('arguments')
+                    if (phase=='build' and isinstance(args,dict) and
+                            args.get('operation_id')==e.get('operation_id') and
+                            args.get('document_id')==e['document_id'] and args.get('id')==e.get('operation')):
+                        self.native_feature_verified=True
+                        self.completed.add('verify')
+                        break
         elif kind=='native_document_revision':
             if (self.native_geometry_document and e['document_id']==self.native_geometry_document
                     and e['revision']>self.native_geometry_revision):
                 self.native_geometry_superseded_by=e['revision']
+                if self.native_feature_verified:
+                    self.completed.discard('verify')
+                    self.native_feature_verified=False
         elif kind=='linked_drawing_sheets':
             self.linked_drawing_summary=e['text']
         elif kind=='model_review':

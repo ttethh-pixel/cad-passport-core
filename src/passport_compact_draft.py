@@ -110,12 +110,20 @@ def _array(value, location):
     return value
 
 
-def _record_rows(values, location, *, allow_tuple_rows):
+def _record_rows(values, location, *, allow_tuple_rows, allow_flat_evidence=False):
     schema = _SECTIONS.get(location, _PARAMETER_ROWS)['items']
     properties = schema['properties']
     for index, row in enumerate(_array(values, location)):
         path = f'{location}[{index}]'
         if isinstance(row, dict):
+            if allow_flat_evidence:
+                flat=row.keys()-properties.keys()
+                if flat and flat<=_EVIDENCE.keys():
+                    nested=row.get('e',{})
+                    _require(isinstance(nested,dict),path,'invalid parameter evidence fields')
+                    _require(not flat.intersection(nested),path,'duplicate parameter evidence field')
+                    row={**{key:value for key,value in row.items() if key not in flat},
+                         'e':{**nested,**{key:row[key] for key in flat}}}
             _require(row.keys() <= properties.keys(), path, 'unknown row field')
             _require(row.keys() >= set(schema['required']), path, 'missing required row field')
             _require(all(value is not None for value in row.values()), path, 'omit unknown optional fields')
@@ -234,7 +242,8 @@ def compile_compact_passport_draft(draft, *, candidate_ids=None, allow_tuple_row
         linked_views = _ids(view_ids, path)
         _require(views.keys() >= set(linked_views), path, 'unknown view')
         values = {}
-        for field, (key, status, *optional) in _record_rows(parameters, f'{path}.parameters', allow_tuple_rows=allow_tuple_rows):
+        for field, (key, status, *optional) in _record_rows(
+                parameters,f'{path}.parameters',allow_tuple_rows=allow_tuple_rows,allow_flat_evidence=allow_json_sections):
             _require(status in _STATUSES, field, 'unknown parameter status')
             parameter = {'status': status}
             if optional and optional[0] is not None:
