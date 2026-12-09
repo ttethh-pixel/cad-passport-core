@@ -9,6 +9,7 @@ using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using System.Web.Script.Serialization;
 using Windows.Data.Pdf;
@@ -30,6 +31,7 @@ internal static class DrawingOcr
     {
         internal string Text;
         internal double[] Box;
+        internal double Confidence;
     }
     private static readonly Stopwatch Clock = Stopwatch.StartNew();
     private static readonly JavaScriptSerializer Json = new JavaScriptSerializer { MaxJsonLength = 12 * 1024 * 1024 };
@@ -67,6 +69,7 @@ internal static class DrawingOcr
                         break;
                     case "ink": Console.Write(Json.Serialize(Ink(image))); break;
                     case "strokes": Console.Write(Json.Serialize(Strokes(image, ParseFragmentBox(args[2], image)))); break;
+                    case "dimension_candidates": Console.Write(Json.Serialize(DimensionCandidates(image, args[2], args[3]))); break;
                     case "overlay":
                         using (var preview = Preview(image, 1400))
                         using (var graphics = Graphics.FromImage(preview))
@@ -464,12 +467,14 @@ internal static class DrawingOcr
         }
     }
 
-    private static IEnumerable<Word> TesseractWords(string exe, string language, string file, bool singleLine, bool digits)
+    private static IEnumerable<Word> TesseractWords(string exe, string language, string file, bool singleLine, bool digits,
+                                                    bool dimensionMontage = false)
     {
         string data = Path.Combine(Path.GetDirectoryName(exe), "tessdata");
         var info = new ProcessStartInfo(exe, "\"" + file + "\" stdout --tessdata-dir \"" +
             data + "\" -l " + language + " --psm " + (singleLine ? "7" : "11") + " -c tessedit_create_tsv=1 -c tessedit_create_txt=0" +
-            (digits ? " -c tessedit_char_whitelist=0123456789+-,." : ""))
+            (digits ? " -c tessedit_char_whitelist=0123456789+-,." :
+                dimensionMontage ? " -c tessedit_char_whitelist=0123456789.," : ""))
         {
             UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true,
             StandardOutputEncoding = new UTF8Encoding(false), StandardErrorEncoding = new UTF8Encoding(false)
@@ -495,8 +500,338 @@ internal static class DrawingOcr
             var cells = row.TrimEnd('\r').Split(new[] { '\t' }, 12);
             if (cells.Length != 12 || cells[0] != "5" || String.IsNullOrWhiteSpace(cells[11])) continue;
             var box = cells.Skip(6).Take(4).Select(cell => Double.Parse(cell, Number)).ToArray();
-            yield return new Word { Text = cells[11], Box = box };
+            double confidence;
+            if (!Double.TryParse(cells[10], NumberStyles.Float, Number, out confidence)) confidence = -1;
+            yield return new Word { Text = cells[11], Box = box, Confidence = confidence };
         }
+    }
+
+    private sealed class DimensionReading
+    {
+        internal string Text;
+        internal int Angle;
+        internal RectangleF Box;
+        internal double Confidence;
+    }
+
+    private static readonly Regex DimensionNumber = new Regex(@"^[0-9]{1,7}(?:[.,][0-9]{1,6})?$", RegexOptions.CultureInvariant);
+
+    private static object DimensionCandidates(Bitmap image, string boxList, string engine)
+    {
+        if (!String.IsNullOrEmpty(boxList)) throw new Failure("invalid_box", "Dimension candidates use a whole drawing, without a crop box.");
+        if (engine != "tesseract") throw new Failure("invalid_engine", "Dimension candidate recognition requires Tesseract.");
+        if ((long)image.Width * image.Height > 4000000)
+            throw new Failure("invalid_image", "Dimension candidate recognition is limited to 4 megapixels.");
+        string exe = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "ocr-runtime", "tesseract.exe");
+        if (!File.Exists(exe) || !File.Exists(Path.Combine(Path.GetDirectoryName(exe), "tessdata", "eng.traineddata")))
+            throw new Failure("ocr_unavailable", "Bundled Tesseract or its English recognition data are missing.");
+
+        const int axisLimit = 45, resultLimit = 96;
+        double shrink = Math.Min(1.0, 1200.0 / Math.Max(image.Width, image.Height));
+        var working = new Size(Math.Max(1, (int)Math.Round(image.Width * shrink)),
+                               Math.Max(1, (int)Math.Round(image.Height * shrink)));
+        byte[] gray = DimensionGray(image, working);
+        bool truncated;
+        var components = DimensionComponents(gray, working, out truncated);
+        var horizontal = DimensionGroups(components, false);
+        var vertical = DimensionGroups(components, true);
+        truncated |= horizontal.Count > axisLimit || vertical.Count > axisLimit;
+        var h = horizontal.Take(axisLimit).ToArray();
+        var v = vertical.Take(axisLimit).ToArray();
+        var readings = new List<DimensionReading>();
+        if (h.Length != 0 || v.Length != 0)
+        {
+            string folder = Path.Combine(Path.GetTempPath(), "tflex-dimension-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(folder);
+            string file = Path.Combine(folder, "montage.pgm");
+            try
+            {
+                foreach (int scale in new[] { 6, 8 })
+                foreach (int angle in new[] { 0, 90, 270 })
+                {
+                    if (TimeLeft() == 0) throw new Failure("ocr_timeout", "Dimension candidate recognition timed out.");
+                    var crops = angle == 0 ? h : v;
+                    if (crops.Length != 0)
+                        readings.AddRange(DimensionMontage(gray, working, image.Size, crops, angle, scale, exe, file));
+                }
+            }
+            finally
+            {
+                File.Delete(file);
+                Directory.Delete(folder);
+            }
+        }
+
+        var distinct = new List<DimensionReading>();
+        foreach (var reading in readings.OrderByDescending(row => row.Confidence).ThenBy(row => row.Angle)
+                                        .ThenBy(row => row.Box.Y).ThenBy(row => row.Box.X))
+        {
+            if (distinct.Any(row => row.Text == reading.Text && RectangleOverlap(row.Box, reading.Box) >= .6)) continue;
+            distinct.Add(reading);
+        }
+        return new {
+            width = image.Width,
+            height = image.Height,
+            candidates = distinct.Take(resultLimit).Select(row => new {
+                text = row.Text, angle = row.Angle,
+                box = new[] { row.Box.X, row.Box.Y, row.Box.Width, row.Box.Height },
+                confidence = row.Confidence
+            }).ToArray(),
+            truncated = truncated || distinct.Count > resultLimit
+        };
+    }
+
+    private static byte[] DimensionGray(Bitmap image, Size size)
+    {
+        var gray = new byte[size.Width * size.Height];
+        using (var bitmap = new Bitmap(size.Width, size.Height, PixelFormat.Format24bppRgb))
+        {
+            using (var graphics = Graphics.FromImage(bitmap))
+            {
+                graphics.Clear(Color.White);
+                graphics.InterpolationMode = image.Size == size ?
+                    InterpolationMode.NearestNeighbor : InterpolationMode.HighQualityBicubic;
+                graphics.DrawImage(image, new Rectangle(Point.Empty, size), new Rectangle(Point.Empty, image.Size), GraphicsUnit.Pixel);
+            }
+            var data = bitmap.LockBits(new Rectangle(Point.Empty, size), ImageLockMode.ReadOnly, PixelFormat.Format24bppRgb);
+            try
+            {
+                var row = new byte[size.Width * 3];
+                for (int y = 0; y < size.Height; y++)
+                {
+                    Marshal.Copy(IntPtr.Add(data.Scan0, y * data.Stride), row, 0, row.Length);
+                    for (int x = 0; x < size.Width; x++)
+                    {
+                        int i = 3 * x;
+                        gray[y * size.Width + x] = (byte)((299 * row[i + 2] + 587 * row[i + 1] + 114 * row[i] + 500) / 1000);
+                    }
+                }
+            }
+            finally { bitmap.UnlockBits(data); }
+        }
+        return gray;
+    }
+
+    private static List<Rectangle> DimensionComponents(byte[] gray, Size size, out bool truncated)
+    {
+        const int componentLimit = 3000;
+        var foreground = Array.ConvertAll(gray, value => value < 225);
+        var mask = (bool[])foreground.Clone();
+        foreach (bool horizontal in new[] { true, false })
+        {
+            int across = horizontal ? size.Height : size.Width;
+            int along = horizontal ? size.Width : size.Height;
+            int step = horizontal ? 1 : size.Width;
+            for (int row = 0; row < across; row++)
+            {
+                int start = 0, first = horizontal ? row * size.Width : row;
+                for (int index = 0; index <= along; index++)
+                {
+                    if (index < along && foreground[first + index * step]) continue;
+                    if (index - start >= 25)
+                        for (int run = start; run < index; run++)
+                            mask[first + run * step] = false;
+                    start = index + 1;
+                }
+            }
+        }
+
+        truncated = false;
+        var components = new List<Rectangle>();
+        var queue = new Queue<int>();
+        for (int y = 6; y < size.Height - 6; y++)
+        for (int x = 6; x < size.Width - 6; x++)
+        {
+            int origin = y * size.Width + x;
+            if (!mask[origin]) continue;
+            mask[origin] = false;
+            queue.Enqueue(origin);
+            int left = x, top = y, right = x, bottom = y, count = 0;
+            while (queue.Count != 0)
+            {
+                int point = queue.Dequeue(), px = point % size.Width, py = point / size.Width;
+                left = Math.Min(left, px); top = Math.Min(top, py);
+                right = Math.Max(right, px); bottom = Math.Max(bottom, py);
+                count++;
+                for (int ny = Math.Max(0, py - 1); ny <= Math.Min(size.Height - 1, py + 1); ny++)
+                for (int nx = Math.Max(0, px - 1); nx <= Math.Min(size.Width - 1, px + 1); nx++)
+                {
+                    int next = ny * size.Width + nx;
+                    if (!mask[next]) continue;
+                    mask[next] = false;
+                    queue.Enqueue(next);
+                }
+            }
+            var bounds = Rectangle.FromLTRB(left, top, right + 1, bottom + 1);
+            if (bounds.Width < 2 || bounds.Width > 26 || bounds.Height < 2 || bounds.Height > 26 || count < 4 || count > 170)
+                continue;
+            if (components.Count == componentLimit)
+            {
+                truncated = true;
+                return components;
+            }
+            components.Add(bounds);
+        }
+        return components;
+    }
+
+    private static Rectangle FlipDimensionAxes(Rectangle box)
+    {
+        return new Rectangle(box.Y, box.X, box.Height, box.Width);
+    }
+
+    private static List<Rectangle> DimensionGroups(List<Rectangle> components, bool vertical)
+    {
+        var parts = components.Select(box => vertical ? FlipDimensionAxes(box) : box)
+            .OrderBy(box => box.X).ThenBy(box => box.Y).ThenBy(box => box.Right).ThenBy(box => box.Bottom).ToArray();
+        var groups = new HashSet<Rectangle>();
+        for (int i = 0; i < parts.Length; i++)
+        {
+            var first = parts[i];
+            if (first.Height < 4 || first.Height > 17 || first.Width > 25) continue;
+            var group = first;
+            for (int j = i + 1; j < parts.Length; j++)
+            {
+                var next = parts[j];
+                if (next.Left > group.Right + 5) break;
+                if (next.Right - first.Left > 30 || Math.Max(first.Bottom, next.Bottom) - Math.Min(first.Top, next.Top) > 19)
+                    continue;
+                int shared = Math.Min(first.Bottom, next.Bottom) - Math.Max(first.Top, next.Top);
+                if (shared > 0 && 2 * shared >= Math.Min(first.Height, next.Height))
+                    group = Rectangle.Union(group, next);
+            }
+            double aspect = group.Width / (double)group.Height;
+            if (group.Width >= 8 && group.Width <= 32 && group.Height >= 6 && group.Height <= 19 && aspect >= .75 && aspect <= 3.8)
+                groups.Add(vertical ? FlipDimensionAxes(group) : group);
+        }
+        return groups.OrderBy(box => box.X).ThenBy(box => box.Y).ThenBy(box => box.Right).ThenBy(box => box.Bottom).ToList();
+    }
+
+    private static IEnumerable<DimensionReading> DimensionMontage(byte[] gray, Size working, Size original,
+        Rectangle[] crops, int angle, int scale, string exe, string file)
+    {
+        const int columns = 5, spacing = 111, border = 28;
+        int cellWidth = crops.Max(box => angle == 0 ? box.Width : box.Height) * scale + spacing;
+        int cellHeight = crops.Max(box => angle == 0 ? box.Height : box.Width) * scale + spacing;
+        var size = new Size(columns * cellWidth, ((crops.Length + columns - 1) / columns) * cellHeight);
+        var canvas = new byte[size.Width * size.Height];
+        for (int i = 0; i < canvas.Length; i++) canvas[i] = 255;
+        var slots = new Rectangle[crops.Length];
+        for (int i = 0; i < crops.Length; i++)
+        {
+            Rectangle crop = crops[i];
+            int width = angle == 0 ? crop.Width : crop.Height;
+            int height = angle == 0 ? crop.Height : crop.Width;
+            var glyph = new byte[width * height];
+            for (int y = 0; y < height; y++)
+            for (int x = 0; x < width; x++)
+            {
+                int px = angle == 0 ? x : angle == 90 ? y : crop.Width - 1 - y;
+                int py = angle == 0 ? y : angle == 90 ? crop.Height - 1 - x : x;
+                glyph[y * width + x] = gray[(crop.Y + py) * working.Width + crop.X + px];
+            }
+            var scaled = EnlargeDimensionGlyph(glyph, width, height, scale);
+            int x0 = i % columns * cellWidth + border, y0 = i / columns * cellHeight + border;
+            int scaledWidth = width * scale, scaledHeight = height * scale;
+            for (int y = 0; y < scaledHeight; y++)
+                Array.Copy(scaled, y * scaledWidth, canvas, (y0 + y) * size.Width + x0, scaledWidth);
+            slots[i] = new Rectangle(x0, y0, scaledWidth, scaledHeight);
+        }
+        SaveDimensionCanvas(canvas, size, file);
+
+        foreach (var word in TesseractWords(exe, "eng", file, false, false, dimensionMontage: true))
+        {
+            if (word.Text.Length > 18 || !DimensionNumber.IsMatch(word.Text) || word.Confidence < 0 ||
+                Double.IsNaN(word.Confidence) || Double.IsInfinity(word.Confidence))
+                continue;
+            var observed = new RectangleF((float)word.Box[0], (float)word.Box[1], (float)word.Box[2], (float)word.Box[3]);
+            if (observed.Width <= 0 || observed.Height <= 0) continue;
+            for (int i = 0; i < slots.Length; i++)
+            {
+                var shared = RectangleF.Intersect(slots[i], observed);
+                if (shared.Width * shared.Height < .75 * observed.Width * observed.Height) continue;
+                var crop = crops[i];
+                float left = (shared.Left - slots[i].Left) / scale, top = (shared.Top - slots[i].Top) / scale;
+                float right = (shared.Right - slots[i].Left) / scale, bottom = (shared.Bottom - slots[i].Top) / scale;
+                var restored = angle == 0 ? RectangleF.FromLTRB(left, top, right, bottom) :
+                    angle == 90 ? RectangleF.FromLTRB(top, crop.Height - right, bottom, crop.Height - left) :
+                    RectangleF.FromLTRB(crop.Width - bottom, left, crop.Width - top, right);
+                yield return new DimensionReading {
+                    Text = word.Text, Angle = angle, Confidence = word.Confidence,
+                    Box = RectangleF.FromLTRB((crop.X + restored.Left) * original.Width / working.Width,
+                                              (crop.Y + restored.Top) * original.Height / working.Height,
+                                              (crop.X + restored.Right) * original.Width / working.Width,
+                                              (crop.Y + restored.Bottom) * original.Height / working.Height)
+                };
+                break;
+            }
+        }
+    }
+
+    private static double DimensionCubic(double distance)
+    {
+        double x = Math.Abs(distance);
+        if (x < 1) return (1.5 * x - 2.5) * x * x + 1;
+        return x < 2 ? ((-.5 * x + 2.5) * x - 4) * x + 2 : 0;
+    }
+
+    private static byte[] ResampleDimensionAxis(byte[] input, int width, int height, int scale, bool horizontal)
+    {
+        int along = horizontal ? width : height, across = horizontal ? height : width;
+        int span = along * scale;
+        var output = new byte[span * across];
+        for (int target = 0; target < span; target++)
+        {
+            double center = (target + .5) / scale - .5;
+            int start = Math.Max(0, (int)Math.Floor(center) - 1);
+            int stop = Math.Min(along, (int)Math.Floor(center) + 3);
+            var weights = new double[stop - start];
+            double sum = 0;
+            for (int index = start; index < stop; index++)
+            {
+                double weight = DimensionCubic(center - index);
+                weights[index - start] = weight;
+                sum += weight;
+            }
+            for (int row = 0; row < across; row++)
+            {
+                double value = 0;
+                for (int index = start; index < stop; index++)
+                    value += weights[index - start] * input[horizontal ? row * width + index : index * width + row];
+                output[horizontal ? row * span + target : target * width + row] =
+                    (byte)Math.Max(0, Math.Min(255, (int)Math.Floor(value / sum + .5)));
+            }
+        }
+        return output;
+    }
+
+    private static byte[] EnlargeDimensionGlyph(byte[] glyph, int width, int height, int scale)
+    {
+        byte[] x = ResampleDimensionAxis(glyph, width, height, scale, true);
+        byte[] result = ResampleDimensionAxis(x, width * scale, height, scale, false);
+        int low = result.Min(), high = result.Max();
+        if (low < high)
+            for (int i = 0; i < result.Length; i++)
+                result[i] = (byte)((result[i] - low) * 255 / (high - low));
+        return result;
+    }
+
+    private static void SaveDimensionCanvas(byte[] canvas, Size size, string file)
+    {
+        // PGM carries just pixels, so Tesseract estimates the glyph resolution instead of using GDI's page DPI.
+        byte[] header = Encoding.ASCII.GetBytes(String.Format(Number, "P5\n{0} {1}\n255\n", size.Width, size.Height));
+        using (var stream = new FileStream(file, FileMode.Create, FileAccess.Write))
+        {
+            stream.Write(header, 0, header.Length);
+            stream.Write(canvas, 0, canvas.Length);
+        }
+    }
+
+    private static double RectangleOverlap(RectangleF first, RectangleF second)
+    {
+        var shared = RectangleF.Intersect(first, second);
+        double area = shared.Width * shared.Height;
+        return area / (first.Width * first.Height + second.Width * second.Height - area);
     }
 
     private static void SaveOcrTile(Bitmap image, string file, int padding)

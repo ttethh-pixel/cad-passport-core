@@ -271,3 +271,36 @@ test('raster stroke reads pin the source and revision and share an immutable reg
     await rm(root,{recursive:true,force:true});
   }
 });
+
+test('numeric candidates are read-only, cached by source, and retain competing readings',async()=>{
+  const root=await mkdtemp(path.join(os.tmpdir(),'tflex-drawing-numeric-'));
+  const id='7de43b97-10af-495c-a151-6b8e8372f31e';
+  const directory=path.join(root,id);
+  const candidates=[
+    {text:'60',angle:0,box:[20,20,12,8],confidence:55},
+    {text:'68',angle:0,box:[20,20,12,8],confidence:40},
+  ];
+  const reads=[];
+  try {
+    await mkdir(directory);
+    await writeFile(path.join(directory,'sheet.json'),JSON.stringify({...sheet,source_file:'source.png'}));
+    await writeFile(path.join(directory,'source.png'),'source snapshot');
+    const store=new DrawingPassports(root,undefined,undefined,async (source,size)=>{
+      reads.push({source,size});
+      return {candidates,truncated:false};
+    });
+    store.get=async (_id,revision)=>({revision});
+    const read=await store.readDimensionCandidates(id,1);
+    const later=await store.readDimensionCandidates(id,2);
+    assert.equal(read.verification_required,true);
+    assert.equal(read.revision,1);
+    assert.equal(later.revision,2);
+    assert.equal(later.cached,true);
+    assert.deepEqual(later.candidates,candidates);
+    assert.deepEqual(reads,[{source:path.join(directory,'source.png'),
+      size:{width:sheet.width,height:sheet.height}}]);
+    assert.equal(await readFile(path.join(directory,'source.png'),'utf8'),'source snapshot');
+  } finally {
+    await rm(root,{recursive:true,force:true});
+  }
+});

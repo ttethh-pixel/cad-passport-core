@@ -78,6 +78,26 @@ class DrawingInputTest(unittest.TestCase):
             self.assertEqual(mcp.arguments[-1],{'drawing_id':'passport-1','revision':1,'boxes':[[1,2,40,60]]})
             self.assertEqual(drawing_stroke_evidence(mcp,'passport-1',1,{'layout_candidates':[[0,0,8000,8000]]}),[])
 
+    def test_numeric_hints_require_matching_passport_revision_and_no_confirmation(self):
+        from unittest.mock import Mock
+        from drawing_input import drawing_numeric_candidates
+
+        name='tflex_read_drawing_dimension_candidates'
+        candidates=[{'text':'70','angle':90,'box':[49,462,14,17],'confidence':65}]*18
+        payload={'status':'succeeded','drawing_id':'sheet','revision':2,
+                 'verification_required':True,'candidates':candidates}
+        mcp=Mock(tools=[{'name':name}])
+        mcp.call.return_value={'structuredContent':payload}
+        source={'width':855,'height':622}
+        self.assertEqual(drawing_numeric_candidates(mcp,'sheet',2,source),candidates[:16])
+        mcp.call.assert_called_once_with('tools/call',{'name':name,'arguments':{'drawing_id':'sheet','revision':2}})
+        self.assertEqual(drawing_numeric_candidates(mcp,'sheet',3,source),[])
+        payload['verification_required']=False
+        self.assertEqual(drawing_numeric_candidates(mcp,'sheet',2,source),[])
+        mcp.call.reset_mock()
+        self.assertEqual(drawing_numeric_candidates(mcp,'sheet',2,{'width':4000,'height':3000}),[])
+        mcp.call.assert_not_called()
+
     def test_large_sheet_prepares_two_source_pixel_regions_without_touching_original(self):
         with TemporaryDirectory() as folder:
             folder=Path(folder)

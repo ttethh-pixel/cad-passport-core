@@ -78,6 +78,27 @@ async function fixture(t, timeout = 1000) {
   return { create, state, rows, folder };
 }
 
+test('relative GRB paths are rejected before reaching the native operation',async t=>{
+  const {create,state}=await fixture(t);
+  const c=await create();
+  const connect=await c.request('tools/call',{name:'tflex_connect',arguments:{process_id:process.pid}});
+  assert.equal(payload(connect).status,'succeeded');
+  for(const [id,file] of [['save_document','results/part.grb'],['save_document','C:part.grb'],
+    ['open_document','..\\part.grb'],['open_document','\\part.grb']]){
+    const r=await c.request('tools/call',{name:'tflex_run',arguments:{
+      id,args:{path:file},document_id:'doc-1',expected_revision:0,operation_id:randomUUID(),
+    }});
+    assert.equal(r.isError,true);
+    assert.match(payload(r).error.message,/INVALID_PATH/);
+  }
+  assert.equal(state.requests.some(row=>row.action==='run'),false);
+  const r=await c.request('tools/call',{name:'tflex_run',arguments:{
+    id:'save_document',args:{path:'C:/results/part.grb'},document_id:'doc-1',expected_revision:0,operation_id:randomUUID(),
+  }});
+  assert.equal(payload(r).status,'succeeded');
+  assert.equal(state.mutations,1);
+});
+
 test('preview returns the pinned sheet as an image and removes its temporary file', async t => {
   const f=await fixture(t), client=await f.create();
   f.state.previewPng=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aX1sAAAAASUVORK5CYII=','base64');

@@ -317,13 +317,14 @@ tools.push(
   tool('tflex_check_drawing_passport_update','Проверить предложенное обновление существующего паспорта. Возвращает проблемы и готовность к построению. Не сохраняет редакцию и не меняет CAD.',
     passportUpdateProperties,['drawing_id','expected_revision','candidate_ids','features','passport']),
   tool('tflex_get_drawing_passport','Прочитать ревизию паспорта. Без revision возвращает последнюю ревизию и список сохранённых ревизий.',passportRef,['drawing_id']),
-  tool('tflex_read_drawing_region_ocr','Повторно прочитать спорную надпись в области исходного изображения паспорта. Для одного спорного числа выбери reading=digits и небольшой горизонтальный участок. В числовом режиме всегда используется Tesseract. Возвращает текст, координаты и движок OCR. Результат остаётся кандидатом.',{
+  tool('tflex_read_drawing_region_ocr','Повторно прочитать спорную надпись в области исходного изображения паспорта. Для одного спорного числа выбери reading=digits и небольшой участок. В числовом режиме всегда используется Tesseract. Возвращает текст, координаты и движок OCR. Результат остаётся кандидатом.',{
     ...passportRef,box:{type:'array',items:{type:'integer',minimum:0},minItems:4,maxItems:4},
     engine:{type:'string',enum:['auto','windows','tesseract']},reading:{type:'string',enum:['text','digits']}
   },['drawing_id','box']),
   tool('tflex_read_drawing_strokes','Получить длинные прямые штрихи в 1–3 областях исходного изображения паспорта. Возвращает кандидаты в пикселях. Штрихи могут быть линиями вида, штриховкой, размерами или рамкой. Тип детали и размеры в мм не определяет.',{
     ...passportRef,boxes:{type:'array',minItems:1,maxItems:3,items:{type:'array',items:{type:'integer',minimum:0},minItems:4,maxItems:4}}
   },['drawing_id','boxes']),
+  tool('tflex_read_drawing_dimension_candidates','Предложить числовые надписи по отдельным малым фрагментам исходного листа. Возвращает чтения, ориентиры в пикселях и оценку OCR. Не связывает числа с элементами и не подтверждает размеры.',passportRef,['drawing_id']),
   tool('tflex_drawing_passport_overlay','Показать исходный лист с оранжевой подсветкой областей со штрихами вне разметки паспорта.',passportRef,['drawing_id']),
   tool('tflex_drawing_passport_fragments','Получить до трёх приоритетных фрагментов из автоматической проверки сохранённого паспорта. Для произвольного участка задайте box.',{
     ...passportRef,box:{type:'array',items:{type:'integer',minimum:0},minItems:4,maxItems:4}
@@ -852,6 +853,9 @@ async function run(args,{verifiedSectionChamfer=false}={}){
   if(args.resume_from!==undefined)throw Error('WORKFLOW_RESUME_REQUIRES_RECIPE');
   if(!uuid.test(args.operation_id||''))throw Error('operation_id must be UUID v4');
   const values=validateOperation(args.id,args.args||{});
+  if(['save_document','open_document'].includes(args.id)&&values.path!==undefined&&
+    !/^(?:[a-z]:[\\/]|[\\/]{2}[^\\/]+[\\/][^\\/]+[\\/])/iu.test(values.path))
+    throw Error('INVALID_PATH: укажите полный путь к файлу GRB.');
   if(args.id==='test_edit_threaded_bore_depth'&&!(connection?.drawingAnnotationsVersion>=51))
     throw Error('BRIDGE_UPDATE_REQUIRED: threaded bore depth fixture requires version 51');
   if(args.id==='test_add_native_metric_thread'&&values.length_mm!==undefined&&!(connection?.drawingAnnotationsVersion>=50))
@@ -1694,6 +1698,7 @@ async function call(name,a={}){
   if(name==='tflex_get_drawing_passport')return drawingPassports.get(a.drawing_id,a.revision);
   if(name==='tflex_read_drawing_region_ocr')return drawingPassports.readRegion(a.drawing_id,a.revision,a.box,a.engine,a.reading);
   if(name==='tflex_drawing_passport_overlay')return drawingPassports.overlay(a.drawing_id,a.revision);
+  if(name==='tflex_read_drawing_dimension_candidates')return drawingPassports.readDimensionCandidates(a.drawing_id,a.revision);
   if(name==='tflex_read_drawing_strokes')return drawingPassports.readStrokes(a.drawing_id,a.revision,a.boxes);
   if(name==='tflex_drawing_passport_fragments')return drawingPassports.fragment(a.drawing_id,a.revision,a.box);
   if(name==='tflex_get_building_instructions')return {status:'succeeded',instructions};

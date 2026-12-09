@@ -113,6 +113,45 @@ class ConstructionPassportTests(unittest.TestCase):
         self.assertEqual(self.app.mcp.construction_passports,{'passport':3})
         self.app.create_construction_document.assert_called_once()
 
+    def test_local_text_drawing_uses_bounded_draft_before_general_ocr_loop(self):
+        from backend import PassportDraftBlocked
+
+        record={'revision':1,'body':{'passport':{'gaps':[]}},
+                'audit':{'complete_for_listed_features':False}}
+        self.app.read_drawing_passport.return_value=record
+        self.app.mcp.drawing_assumptions_allowed=True
+        self.app.agent.local_flash_preset=True
+        self.app.agent.recover_passport_draft.side_effect=PassportDraftBlocked(
+            'Неподтверждённый паз',question='Где расположен паз на виде сверху?',
+        )
+        self.app.wait_task_answer=Mock(return_value=None)
+        metrics={}
+        publish=Mock()
+        App.run_task_turns(self.app,self.task,'Построй по листу',[],'API',None,
+                           metrics,publish,source_passports=('passport',),prepare_first=True)
+        self.assertEqual(metrics['passport_first_route'],'structured_draft')
+        self.app.agent.run.assert_not_called()
+        self.app.agent.recover_passport_draft.assert_called_once()
+        self.app.create_construction_document.assert_not_called()
+        publish.assert_any_call('message_completed',item_id='passport-input-task',
+                                text='Где расположен паз на виде сверху?')
+        publish.assert_any_call('clarification_requested',item_id='passport-input-task',document=False)
+
+    def test_unreadable_first_draft_does_not_restart_general_ocr(self):
+        self.app.read_drawing_passport.return_value={
+            'revision':1,'body':{'passport':{}},'audit':{'complete_for_listed_features':False},
+        }
+        self.app.mcp.drawing_assumptions_allowed=True
+        self.app.agent.local_flash_preset=True
+        self.app.agent.recover_passport_draft.return_value=None
+        self.app.wait_task_answer=Mock(return_value=None)
+        publish=Mock()
+        App.run_task_turns(self.app,self.task,'Построй по листу',[],'API',None,{},publish,
+                           source_passports=('passport',),prepare_first=True)
+        self.app.agent.run.assert_not_called()
+        self.app.create_construction_document.assert_not_called()
+        publish.assert_any_call('clarification_requested',item_id='passport-input-task',document=False)
+
     def test_saved_draft_resumes_review_before_creating_a_document(self):
         self.app.read_drawing_passport.side_effect=[self.record(linked=False),self.record()]
         with patch('app.run_passport_recipe',return_value='Модель построена.'):

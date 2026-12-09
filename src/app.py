@@ -3294,6 +3294,20 @@ class App(tk.Tk):
                 first_look=passport_first_look(attachments[0],source_record,self.task_journals[task.id].path/'drawing-views')
             except OSError as error:
                 publish('drawing_preview_unavailable',error=str(error))
+        def recover_draft():
+            nonlocal tried_passport_recovery,recovery_problem,recovery_question
+            tried_passport_recovery=True
+            recovery_prompt=('Исходное задание: '+task.prompt+recorded_answers
+                             +'\nУточнения текущей попытки:\n'+'\n'.join(passport_answers))
+            if allowed:
+                recovery_prompt+=ASSUMPTION_GUIDANCE
+            try:
+                return self.agent.recover_passport_draft(source_passports[0],recovery_prompt,self.cancelled)
+            except PassportDraftBlocked as error:
+                recovery_problem=str(error)
+                recovery_question=error.question
+                return None
+
         while not self.cancelled.is_set():
             started=time.monotonic()
             journal=self.task_journals[task.id]
@@ -3362,9 +3376,21 @@ class App(tk.Tk):
                 try:
                     ready_passport_id=(source_passports[0] if self.mcp.passport_only and not passport_report
                                        and len(source_passports)==1 else None)
-                    answer=self.agent.run(turn_prompt,images,self.cancelled,source_images=attachments,plate_prompt=plate_prompt,
-                                          require_execution=task.expects_cad_execution() and not task.build_observed,
-                                          ready_passport_id=ready_passport_id,task_id=task.id)
+                    draft_first=(ready_passport_id and prepare_first and allowed
+                                 and not task.replay and not passport_answers and not tried_passport_recovery
+                                 and getattr(self.agent,'local_flash_preset',False) is True
+                                 and self.settings['drawing_text_only'] and self.agent.passport_draft_tool())
+                    answer=recover_draft() if draft_first else None
+                    if self.cancelled.is_set():return
+                    if draft_first:
+                        metrics['passport_first_route']='structured_draft'
+                        if answer is None:
+                            retried_passport=True
+                            answer=None,''
+                    if answer is None:
+                        answer=self.agent.run(turn_prompt,images,self.cancelled,source_images=attachments,plate_prompt=plate_prompt,
+                                              require_execution=task.expects_cad_execution() and not task.build_observed,
+                                              ready_passport_id=ready_passport_id,task_id=task.id)
                 except PassportProviderStalled:
                     if (not self.mcp.passport_only or passport_report
                             or not self.settings['drawing_text_only'] or len(source_passports)!=1):
@@ -3447,16 +3473,7 @@ class App(tk.Tk):
                 if (passport_problem and mode=='API' and self.settings['drawing_text_only']
                         and len(source_passports)==1 and (passport_answers or allowed)
                         and not tried_passport_recovery and self.agent and self.agent.passport_draft_tool()):
-                    tried_passport_recovery=True
-                    recovery_prompt=('Исходное задание: '+task.prompt+recorded_answers
-                                     +'\nУточнения текущей попытки:\n'+'\n'.join(passport_answers))
-                    if allowed:recovery_prompt+=ASSUMPTION_GUIDANCE
-                    try:
-                        recovered=self.agent.recover_passport_draft(source_passports[0],recovery_prompt,self.cancelled)
-                    except PassportDraftBlocked as error:
-                        recovery_problem=str(error)
-                        recovery_question=error.question
-                        recovered=None
+                    recovered=recover_draft()
                     if self.cancelled.is_set():return
                     if recovered:
                         if item_id:publish('message_superseded',item_id=item_id)

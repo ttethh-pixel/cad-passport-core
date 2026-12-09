@@ -174,6 +174,25 @@ def drawing_stroke_evidence(mcp, drawing_id, revision, source):
     return compact
 
 
+def drawing_numeric_candidates(mcp, drawing_id, revision, source):
+    name = 'tflex_read_drawing_dimension_candidates'
+    tools = getattr(mcp,'tools',())
+    if not isinstance(tools,(tuple,list)) or not any(tool.get('name')==name for tool in tools):
+        return []
+    width,height = source.get('width'),source.get('height')
+    if type(width) is not int or type(height) is not int or min(width,height)<=0 or width*height>4000000:
+        return []
+    try:
+        response=mcp.call('tools/call',{'name':name,'arguments':{'drawing_id':drawing_id,'revision':revision}})
+    except (RuntimeError,OSError):
+        return []
+    data=response.get('structuredContent') or {}
+    if (response.get('isError') or data.get('status')!='succeeded' or data.get('verification_required') is not True
+            or (data.get('drawing_id'),data.get('revision'))!=(drawing_id,revision)):
+        return []
+    return list(data.get('candidates') or ())[:16]
+
+
 def prepare_drawing_input(mcp, prompt, images, directory, cancelled, *, text_only=False,
                           review='Авто', on_passport=None, on_event=None):
     originals = list(images)

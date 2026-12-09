@@ -2,7 +2,7 @@ import {mkdir, readdir, readFile, writeFile, link, unlink, copyFile, stat} from 
 import {randomUUID} from 'node:crypto';
 import path from 'node:path';
 import {planAxialSection} from './axial-section-plan.mjs';
-import {analyzePassportDrawing, drawingFragment, readDrawingRegion, readDrawingStrokes, reviewDrawing, runDrawingWorker} from './drawing-review.mjs';
+import {analyzePassportDrawing, drawingFragment, readDrawingDimensionCandidates, readDrawingRegion, readDrawingStrokes, reviewDrawing, runDrawingWorker} from './drawing-review.mjs';
 
 const revisionFile = revision => `revision-${revision}.json`;
 const json = async file => JSON.parse(await readFile(file,'utf8'));
@@ -138,10 +138,12 @@ function planReview(sheet,audit,regions) {
 }
 
 export class DrawingPassports {
-  constructor(root, recognizeRegion = readDrawingRegion, recognizeStrokes = readDrawingStrokes) {
+  constructor(root, recognizeRegion = readDrawingRegion, recognizeStrokes = readDrawingStrokes,
+    recognizeDimensions = readDrawingDimensionCandidates) {
     this.root=root;
     this.recognizeRegion=recognizeRegion;
     this.recognizeStrokes=recognizeStrokes;
+    this.recognizeDimensions=recognizeDimensions;
     this.regionReads=new Map();
   }
   async prepare(imagePath, includeFragments = true, detailed = false) {
@@ -353,6 +355,17 @@ export class DrawingPassports {
       if (this.regionReads.get(key)===pending) this.regionReads.delete(key);
       throw error;
     }
+  }
+  async readDimensionCandidates(id,revision) {
+    const record=await this.get(id,revision);
+    const directory=this.directory(id);
+    const sheet=await json(path.join(directory,'sheet.json'));
+    if (sheet.width*sheet.height>4000000) throw Error('Numeric candidates require up to 4,000,000 source pixels.');
+    const source=path.join(directory,sheet.source_file);
+    const {value,cached}=await this.cachedRegion(source,['dimension_candidates'],
+      ()=>this.recognizeDimensions(source,{width:sheet.width,height:sheet.height}));
+    return {status:'succeeded',drawing_id:id,revision:record.revision,...value,
+      verification_required:true,...(cached&&{cached:true})};
   }
   async readStrokes(id,revision,boxes) {
     const record=await this.get(id,revision);

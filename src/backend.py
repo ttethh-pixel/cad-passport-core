@@ -741,6 +741,7 @@ class ApiAgent:
             history = compact_snapshot_history(history)
         body = {'model':self.settings['model'], 'messages':history, 'tools':tools, 'stream':True}
         answer_retried = False
+        passport_draft = False
         if self.small_local_context:
             names = [tool['function']['name'] for tool in tools]
             passport_draft = names==['drawing_passport_draft']
@@ -775,7 +776,7 @@ class ApiAgent:
                 completed=True
             except ProviderAnswerLimit:
                 self.emit(event('message_superseded',item_id=item_id))
-                if not self.small_local_context or answer_retried or retry>=2 or cancelled.is_set():
+                if not self.small_local_context or passport_draft or answer_retried or retry>=2 or cancelled.is_set():
                     raise
                 answer_retried = True
                 body['max_tokens'] = min(6144 if body.get('tool_choice') else 3072,body['max_tokens']*2)
@@ -912,8 +913,9 @@ class ApiAgent:
                   'required':list(fields),'additionalProperties':False}
         context = {key:record[key] for key in ('source','body','ocr') if key in record}
         if self.settings.get('drawing_text_only') is True:
-            from drawing_input import drawing_stroke_evidence
-            strokes = drawing_stroke_evidence(self.mcp,drawing_id,revision,record.get('source') or {})
+            from drawing_input import drawing_numeric_candidates, drawing_stroke_evidence
+            source = record.get('source') or {}
+            strokes = drawing_stroke_evidence(self.mcp,drawing_id,revision,source)
             if cancelled.is_set():
                 return None
             if strokes:
@@ -927,11 +929,16 @@ class ApiAgent:
                         if focused:
                             context.pop('raster_strokes_px',None)
                             context.update(focused)
+                            numbers = drawing_numeric_candidates(self.mcp,drawing_id,revision,source)
+                            if numbers:
+                                context['numeric_review_candidates'] = numbers
         if cancelled.is_set():
             return None
         messages = [
             {'role':'system','content':(
-                'Верни полный черновик паспорта в заданной JSON Schema. Используй факты из запроса '
+                'Верни полный черновик паспорта в заданной JSON Schema. '
+                'features передай массивом JSON, passport — объектом JSON, без строковой упаковки. '
+                'Используй факты из запроса '
                 'и последней сохранённой ревизии. Сохрани её ID видов, признаков и исходных требований. '
                 'Сохрани уже подтверждённые значения, единицы и исходные отметки. '
                 'Свяжи каждый элемент с видом через view_ids. Каждый исходный факт запиши в '
@@ -946,6 +953,8 @@ class ApiAgent:
                 'Сопоставляй их с соседними видами или сведениями пользователя. '
                 'ocr.candidates при наличии scoped_to_traces содержит только подписи около связанных штрихов. '
                 'Другие фрагменты остаются в исходном паспорте. '
+                'numeric_review_candidates — неподтверждённые локальные чтения без ID и связи с элементом. '
+                'Используй их для поиска источника размерной надписи. Оценка OCR не подтверждает размер. '
                 'Виды описывай только в passport.views. Их рамки в пикселях не являются размерами детали. '
                 'OCR-кандидат сам по себе не является исходным требованием или геометрическим элементом. '
                 'Сомнительный фрагмент связывай с конкретным параметром только при геометрическом основании. '
@@ -974,6 +983,9 @@ class ApiAgent:
                     messages,{'name':'drawing_passport_draft','schema':schema},
                     'Передать черновик для проверки. Этот вызов не изменяет паспорт и не строит модель.',cancelled,
                 )
+            except ProviderAnswerLimit as error:
+                self.emit(event('passport_draft_recovery',drawing_id=drawing_id,status='answer_limit'))
+                raise PassportDraftBlocked('Локальная модель не уместила черновик паспорта в лимит ответа.') from error
             except urllib.error.HTTPError as error:
                 if error.code not in (400,422):
                     raise
@@ -982,6 +994,17 @@ class ApiAgent:
                 return None
             self.emit(event('message_superseded',item_id=item_id))
             draft = schema_arguments(message,function_name)
+            if isinstance(draft,dict):
+                # Flash Next can JSON-encode a top-level tool field a second time.
+                for field,kind in (('features',list),('passport',dict)):
+                    encoded=draft.get(field)
+                    if isinstance(encoded,str) and len(encoded)<=65536:
+                        try:
+                            decoded=json.loads(encoded)
+                        except (ValueError,RecursionError):
+                            continue
+                        if isinstance(decoded,kind):
+                            draft[field]=decoded
             issue = operation_argument_issue(draft,schema,'Паспорт')
             if issue or cancelled.is_set():
                 self.emit(event('passport_draft_recovery',drawing_id=drawing_id,status='invalid_draft',error=issue))

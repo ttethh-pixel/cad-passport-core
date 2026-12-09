@@ -43,6 +43,18 @@ class ApiProfileTests(unittest.TestCase):
         self.assertEqual(body['tool_choice']['function']['name'],'drawing_passport_draft')
         self.assertEqual(body['chat_template_kwargs'],{'enable_thinking':False})
 
+    def test_local_structured_passport_does_not_repeat_an_exhausted_draft(self):
+        from backend import ProviderAnswerLimit
+
+        settings={'url':'http://127.0.0.1:8080/v1','model':'qwen3.8-flash-next-iq2_xs'}
+        agent=ApiAgent(settings,Mock(),Mock(),mcp=Mock(mode_instructions='',application_id='fixture'))
+        history=[{'role':'system','content':'Паспорт'},{'role':'user','content':'Разбери лист'}]
+        schema={'name':'drawing_passport_draft','schema':{'type':'object'}}
+        with patch.object(agent,'read_provider_response',side_effect=ProviderAnswerLimit('лимит')) as wire:
+            with self.assertRaises(ProviderAnswerLimit):
+                agent.request_schema_completion(history,schema,'Проверка',threading.Event())
+        wire.assert_called_once()
+
     def test_view_layout_requests_only_a_bounded_read_only_proposal(self):
         settings={'url':'http://127.0.0.1:8080/v1','model':'qwen3.8-flash-next-iq2_xs'}
         mcp=Mock(mode_instructions='',application_id='fixture')
@@ -2741,8 +2753,14 @@ class CompactToolsTests(unittest.TestCase):
         agent=ApiAgent({'url':'https://example.com/v1','model':'Shokin'},Mock(),Mock(),mcp=mcp)
         valid={'role':'assistant','tool_calls':[{'id':'draft-1','function':{
             'name':'drawing_passport_draft','arguments':json.dumps(draft)}}]}
-        for accepted,response in ((False,{'role':'assistant','content':json.dumps(draft)}),(True,valid)):
-            with self.subTest(accepted=accepted):
+        def tool_reply(fields):
+            return {'role':'assistant','tool_calls':[{'id':'draft-1','function':{
+                'name':'drawing_passport_draft','arguments':json.dumps(fields)}}]}
+        wrapped=tool_reply({'features':json.dumps(draft['features']),'passport':json.dumps(draft['passport'])})
+        wrong_type=tool_reply({'features':'{}','passport':draft['passport']})
+        for accepted,response in ((False,{'role':'assistant','content':json.dumps(draft)}),
+                                  (True,valid),(True,wrapped),(False,wrong_type)):
+            with self.subTest(accepted=accepted,response=response):
                 mcp.call.reset_mock()
                 preflight={'status':'succeeded','drawing_id':drawing_id,'revision':3,'ready_for_construction':True}
                 mcp.call.side_effect=[{'structuredContent':value} for value in (
@@ -2757,6 +2775,10 @@ class CompactToolsTests(unittest.TestCase):
                 self.assertEqual(tools_called,['tflex_get_drawing_passport']+(
                     ['tflex_check_drawing_passport_update','tflex_save_drawing_passport'] if accepted else []))
                 self.assertEqual(result[0] if result else None,'draft' if accepted else None)
+                if accepted:
+                    args=mcp.call.call_args_list[-1].args[1]['arguments']
+                    self.assertEqual({key:args[key] for key in draft},draft)
+
 
     def test_first_recovery_draft_preserves_confirmed_values_in_the_saved_revision(self):
         from backend import PassportDraftBlocked

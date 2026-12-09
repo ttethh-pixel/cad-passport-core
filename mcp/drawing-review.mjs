@@ -49,6 +49,24 @@ export async function readDrawingStrokes(imagePath, box) {
   return {strokes:result.strokes,truncated:result.truncated===true};
 }
 
+export async function readDrawingDimensionCandidates(imagePath, {width,height}) {
+  const result=JSON.parse(await runDrawingWorker(imagePath,'dimension_candidates',{engine:'tesseract'}));
+  if (result.width!==width || result.height!==height || !Array.isArray(result.candidates) ||
+      result.candidates.length>96 || typeof result.truncated!=='boolean') {
+    throw Error('Unexpected numeric drawing candidate result.');
+  }
+  const candidates=result.candidates.map(({text,angle,box,confidence})=>{
+    if (typeof text!=='string' || !/^[+-]?\d{1,7}(?:[.,]\d{1,6})?$/u.test(text) ||
+        ![0,90,270].includes(angle) || !Number.isFinite(confidence) || confidence<0 || confidence>100 ||
+        !Array.isArray(box) || box.length!==4 || !box.every(Number.isFinite) ||
+        box[0]<0 || box[1]<0 || box[2]<=0 || box[3]<=0 || box[0]+box[2]>width || box[1]+box[3]>height) {
+      throw Error('Invalid numeric OCR reading.');
+    }
+    return {text,angle,box,confidence};
+  });
+  return {candidates,truncated:result.truncated};
+}
+
 export async function readDrawingRegion(imagePath, box, engine = 'auto', reading = 'text', recognize = analyzeDrawing) {
   if (!['text','digits'].includes(reading)) throw Error('Unknown regional OCR reading mode.');
   const read = reading === 'digits'
