@@ -4,6 +4,7 @@ import {hexSupportCandidate,hexSupportChecks} from './hex-support-passport.mjs';
 import {validateValue} from './catalog.mjs';
 import {axialPassportSection} from './axial-section-plan.mjs';
 import {radialBorePassport,checkRadialBoreFaces} from './radial-bore-passport.mjs';
+import {directedBoreBlock,directedBoreShape,directedBorePassport,directedBoreMaterial,directedBoreWall} from './directed-bore-plan.mjs';
 import {lobedFlangePassport} from './lobed-flange-plan.mjs';
 import {boreEntryShape,boreEntryChamfers,boreEntryFace} from './bore-entry-chamfer.mjs';
 import {doubleCounterboreShape,doubleCounterbores,doubleCounterboreChecks,opposedEntryWithRelief} from './double-counterbore.mjs';
@@ -438,7 +439,7 @@ function markReusedEvidence(features){
   for(const row of features){
     for(const check of row.checks){
       if(!(isBoreCheck(check.kind)||['face','countersink_z','thread_z','cylindrical_wall_line',
-        'passport_radial_bore','passport_entry_chamfer'].includes(check.kind))||check.status!=='matched'||(!check.ref&&check.kind!=='thread_z'))continue;
+        'passport_radial_bore','passport_directed_bore','passport_entry_chamfer'].includes(check.kind))||check.status!=='matched'||(!check.ref&&check.kind!=='thread_z'))continue;
       const key=check.kind==='thread_z'?'thread:'+check.thread_object_id:
         JSON.stringify([check.ref.id,check.ref.body_index??0,check.ref.face_index]);
       if(!claims.has(key))claims.set(key,[]);
@@ -465,6 +466,7 @@ export async function verifyModelFeatures(args,{readContext,measure,listFaces,li
   let requireSingleBody=false;
   let wholeAxial=null;
   let radial=null;
+  let directed=[];
   let relief=null;
   let opposed=[];
   let entryChamfers=[];
@@ -495,7 +497,13 @@ export async function verifyModelFeatures(args,{readContext,measure,listFaces,li
       const flange=lobedFlangePassport(models,axial.stations_mm,allowAssumptions);
       entryChamfers=boreEntryChamfers(models,axial.stations_mm,flange,allowAssumptions);
     }
-    if(radial||entryChamfers.length)requireSingleBody=true;
+    directed=directedBorePassport(models,allowAssumptions);
+    const directedStock=directedBoreBlock(models,allowAssumptions);
+    for(const feature of models){
+      if(feature.parameters?.shape?.value===directedBoreShape&&checksById.has(feature.id))
+        throw Error('MODEL_CHECK_DIRECTED_BORE_REQUIRES_DERIVED_PASSPORT_CHECKS');
+    }
+    if(radial||directed.length||entryChamfers.length)requireSingleBody=true;
     const bracket=bracketCandidate(models,allowAssumptions);
     const support=hexSupportCandidate(models,allowAssumptions);
     const typed=bracket||support;
@@ -523,7 +531,15 @@ export async function verifyModelFeatures(args,{readContext,measure,listFaces,li
           throw Error('MODEL_CHECK_RADIAL_BORES_REQUIRE_DERIVED_PASSPORT_CHECKS');
         if(feature.parameters?.shape?.value===boreEntryShape&&checksById.has(feature.id))
           throw Error('MODEL_CHECK_ENTRY_CHAMFER_REQUIRES_DERIVED_PASSPORT_CHECKS');
-        checkExpectationsAgainstPassport(feature,checksById.get(feature.id));
+        if(feature.id===directedStock?.stock_id){
+          const {min_mm,max_mm}=directedStock;
+          const checks=checksById.get(feature.id)??[];
+          const supplied=checks.find(check=>check.kind==='bounds');
+          if(supplied&&(!same(supplied.expected.min_mm,min_mm,1e-8)||!same(supplied.expected.max_mm,max_mm,1e-8)))
+            throw Error('MODEL_CHECK_EXPECTATION_CONFLICTS_WITH_PASSPORT: '+feature.id);
+          checksById.set(feature.id,[{kind:'bounds',expected:{min_mm,max_mm}},
+            ...checks.filter(check=>check.kind!=='bounds')]);
+        }else checkExpectationsAgainstPassport(feature,checksById.get(feature.id));
       }
     }
     opposed=doubleCounterbores(models,allowAssumptions);
@@ -581,7 +597,7 @@ export async function verifyModelFeatures(args,{readContext,measure,listFaces,li
   const snapshot=await context();
   const allChecks=[...checksById.values()].flat();
   if (allChecks.filter(row=>row.kind==='bounds').length>1) throw Error('MODEL_BOUNDS_CAN_ONLY_VERIFY_ONE_FEATURE');
-  const derivedFaceChecks=Boolean(radial||entryChamfers.length||lobedTop);
+  const derivedFaceChecks=Boolean(radial||directed.length||entryChamfers.length||lobedTop);
   const target=(relief||derivedFaceChecks||allChecks.some(row=>row.kind!=='bounds'))&&(snapshot.operations??[]).filter(row=>row.top_level);
   if (target&&(target.length!==1||target[0].ref?.document_id!==document_id||target[0].ref.revision!==expected_revision))
     throw Error('MODEL_CHECK_REQUIRES_ONE_CURRENT_RESULT_OPERATION');
@@ -634,6 +650,14 @@ export async function verifyModelFeatures(args,{readContext,measure,listFaces,li
         'MODEL_CHECK_UNDERSIDE_RELIEF_EVIDENCE_UNAVAILABLE')};
     }
   }
+  const directedChecks=new Map();
+  for(const spec of directed){
+    const ref=directedBoreWall(spec,faces);
+    const checks=[{kind:'passport_directed_bore',status:ref?'matched':'missing',...(ref&&{ref})}];
+    if(ref)checks.push({kind:'passport_directed_bore_material',...await checkSamples(directedBoreMaterial(spec,true),
+      'MODEL_CHECK_DIRECTED_BORE_EVIDENCE_UNAVAILABLE')});
+    directedChecks.set(spec.feature_id,checks);
+  }
   const relievedEntries=new Map();
   if(reliefCheck?.status==='matched')for(const spec of opposed){
     const alternate=opposedEntryWithRelief(spec,relief);
@@ -657,6 +681,7 @@ export async function verifyModelFeatures(args,{readContext,measure,listFaces,li
     const checks=(checksById.get(row.feature_id)??[]).map(spec=>compare(spec,measured.measurement,faces,threads,target?.[0]?.ref));
     if(lobedTopChecks.has(row.feature_id))checks.push(...lobedTopChecks.get(row.feature_id));
     if(relief?.feature_id===row.feature_id)checks.push(reliefCheck);
+    if(directedChecks.has(row.feature_id))checks.push(...directedChecks.get(row.feature_id));
     if(relievedEntries.has(row.feature_id))checks.splice(0,2,...relievedEntries.get(row.feature_id));
     if(radial?.feature_id===row.feature_id){
       checks.push(...checkRadialBoreFaces(radial,faces).map(({axis,side,matched,ref})=>({

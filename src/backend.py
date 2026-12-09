@@ -23,7 +23,8 @@ from bound_mcp import (AUTO_SEQUENCE, CODEMODE_GUIDANCE, CODEMODE_TOOLS, MCP_FAL
                        codemode_reported_no_recipe, checked, passport_build_continuation, passport_step_write_error, payload,
                        recover_native_write)
 from runtime_executables import installed_node, resolve_node_executable
-from passport_recipe import construction_passport_blockers
+from passport_recipe import (construction_passport_blockers, DIRECTED_BORE_PASSPORT_FIELDS,
+                             DIRECTED_BORE_PASSPORT_GUIDANCE)
 
 from uuid import uuid4
 
@@ -260,6 +261,11 @@ def tool_payload(result, *, compact=False, name='', args=None, published_operati
                 audit.pop('unclassified_regions',None)
             data = {**data,'audit':audit}
         elif compact and isinstance(data, dict) and not result.get('isError') and data.get('status') == 'succeeded':
+            if name == 'tflex_read_drawing_region_ocr':
+                # Cache and timing provenance belongs in the journal. It does not make an OCR reading new.
+                data = {key:value for key,value in data.items() if key!='cached'}
+                if isinstance(data.get('ocr'),dict) and 'elapsed_ms' in data['ocr']:
+                    data['ocr'] = {key:value for key,value in data['ocr'].items() if key!='elapsed_ms'}
             if published_operations:
                 data = operation_guidance_for_model(name, data, published_operations)
             elif name == 'tflex_get_context' and data.get('tower_slot_research_editing'):
@@ -762,7 +768,7 @@ class ApiAgent:
         if exact_tool and (len(tools)!=1 or response_schema is not None):
             raise ValueError('An exact tool request requires one tool and no response schema')
         answer_retried = False
-        passport_draft = passport_inventory = False
+        passport_draft = passport_inventory = passport_write = False
         source_numbers = (response_schema is not None and
                           response_schema.get('name') == 'drawing_source_numbers')
         if self.small_local_context:
@@ -773,11 +779,11 @@ class ApiAgent:
             passport_inventory = names==['inventory_drawing_features']
             passport_write = 'tflex_save_drawing_passport' in names
             max_tokens = (384 if view_layout else 1536 if passport_inventory
-                          else 2048 if passport_group else 4096 if passport_draft
-                          else 2048 if response_schema or passport_write else 640 if tools else 256)
+                          else 2048 if passport_group else 4096 if passport_draft or passport_write
+                          else 2048 if response_schema else 640 if tools else 256)
             body.update(temperature=0,max_tokens=max_tokens)
             if response_schema is None and (exact_tool or passport_draft or view_layout or passport_inventory or
-                                            len(names)==1 and names[0].startswith('tflex_op_')):
+                                            passport_write or len(names)==1 and names[0].startswith('tflex_op_')):
                 body['chat_template_kwargs'] = {'enable_thinking':False}
             if exact_tool or passport_draft or view_layout or passport_inventory:
                 body['tool_choice'] = {'type':'function','function':{'name':names[0]}}
@@ -812,7 +818,8 @@ class ApiAgent:
                 if not self.small_local_context or passport_draft or passport_inventory or source_numbers or answer_retried or retry>=2 or cancelled.is_set():
                     raise
                 answer_retried = True
-                body['max_tokens'] = min(6144 if body.get('tool_choice') else 3072,body['max_tokens']*2)
+                body['max_tokens'] = min(6144 if body.get('tool_choice') or passport_write else 3072,
+                                         body['max_tokens']*2)
                 request = urllib.request.Request(completion_endpoint(self.settings),json.dumps(body).encode(),headers)
                 self.emit(event('provider_retry',item_id=item_id,delay_s=0,reason='output_limit'))
             except ProviderContextLimit:
@@ -951,7 +958,8 @@ class ApiAgent:
         return result
 
     def propose_passport_inventory(self, record, context, prompt, cancelled):
-        from passport_draft_groups import axial_bore_diameter_witnesses, passport_inventory_guide, passport_inventory_schema
+        from passport_draft_groups import (INVENTORY_FIELD_LIMIT, axial_bore_diameter_witnesses,
+                                           passport_inventory_guide, passport_inventory_schema)
         from progress import event
 
         # Send groups of features such as a hole pattern, with one ID for each geometric role.
@@ -978,7 +986,8 @@ class ApiAgent:
             {'role':'system','content':(
                 'Составь краткий список геометрических признаков всего изделия. '
                 'Учти все основные виды и местные разрезы. Сгруппируй повторяющиеся элементы в массивы. '
-                'Для каждого элемента передай имя, ID и до семи обязательных полей. '
+                f'Для каждого элемента передай имя, ID и до {INVENTORY_FIELD_LIMIT} обязательных полей. '
+                f'Для одного наклонного канала по двум точкам зарезервируй поля {", ".join(DIRECTED_BORE_PASSPORT_FIELDS)}. '
                 'Размеры сейчас не вычисляй. Для prior_features сохрани точные ID, обязательные поля и bore_end, если указан. '
                 f'Обязательно включи эти ID в features: {retained}. Не создавай для тех же элементов другие ID. '
                 'Различай наружный профиль, фланец, отдельные осевые полости и перемычку, поперечные каналы, '
@@ -1062,6 +1071,8 @@ class ApiAgent:
                     'outer_arc_label_evidence относится к локальной дуге, габарит фланца требует отдельного обмера. '
                     'Наружный диаметр фланца имеет свою отдельную исходную отметку. ')
 
+            if any(set(row.get('required',()))==set(DIRECTED_BORE_PASSPORT_FIELDS) for row in group):
+                instructions += ' '+DIRECTED_BORE_PASSPORT_GUIDANCE
             started = time.perf_counter()
             tracking = {'drawing_id':record['drawing_id'],'revision':record['revision'],
                         'group':index,'total':len(groups),'feature_ids':identifiers}
@@ -1425,6 +1436,7 @@ class ApiAgent:
             'features передай массивом JSON, passport — объектом JSON, без строковой упаковки. '
             'Свяжи каждый факт из passport.source_requirements с параметром через requirement_ids. '
         )
+        format_guidance += DIRECTED_BORE_PASSPORT_GUIDANCE
         if 'raster_circle_scale' in context:
             format_guidance += ('raster_circle_scale даёт приближённые диаметры по двум размерным линиям одного вида. '
                                 'Сверь с явными номиналами и разрезом. Не записывай оценку как подтверждённый размер. ')
@@ -1501,8 +1513,13 @@ class ApiAgent:
             {'role':'system','content':(format_guidance+
                 'Используй факты из запроса '
                 'и последней сохранённой ревизии. Сохрани её ID видов, признаков и исходных требований. '
+                'Явно заданную пользователем базу координат, ориентацию и порядок размеров используй как исходные данные. '
+                'Если чертёж подписывает координаты точек в том же базисе, привяжи их к надписям. '
+                'Измерять их повторно по рисунку не требуется. В gaps оставляй только вопросы, '
+                'ответы на которые всё ещё нужны для построения. '
                 'Сохрани уже подтверждённые значения, единицы и исходные отметки. '
-                'Свяжи каждый элемент с видом. Перечисли обязательные параметры. '
+                'Свяжи каждый элемент с видом. Вынеси заготовку отдельным признаком, если она задана. '
+                'Перечисли обязательные параметры. '
                 'Укажи источник и статус размера. '
                 'В box используй рамки листа в пикселях, для геометрии детали — параметры в мм. '
                 'Отверстие внутри проекции принадлежит тому же виду. '
@@ -1584,12 +1601,27 @@ class ApiAgent:
                 draft = schema_arguments(message,function_name)
             if compact and not grouped:
                 try:
-                    draft=compile_compact_passport_draft(draft,candidate_ids=record['body']['candidate_ids'])
+                    draft=compile_compact_passport_draft(draft,candidate_ids=record['body']['candidate_ids'],
+                                                       allow_json_sections=True)
                 except ValueError as error:
                     self.emit(event('passport_draft_recovery',drawing_id=drawing_id,
                                     status='invalid_compact_draft',error=str(error)))
                     if local_raster:
                         failure = str(error)
+                        if (attempt==0 and not cancelled.is_set() and isinstance(draft,dict)
+                                and len(failure)<200 and any(failure.endswith(suffix) for suffix in (
+                                    'expected an array','unknown row field','missing required row field',
+                                    'expected a short-key row object','expected nonempty text'))):
+                            encoded=json.dumps(draft,ensure_ascii=False,separators=(',',':'))
+                            if len(encoded)<=16000:
+                                messages.append({'role':'user','content':(
+                                    'Исправь только структуру предыдущего черновика. '
+                                    'Сохрани значения, знаки, признаки и ссылки на источники. '
+                                    'Поля верхнего уровня должны быть JSON-массивами, без JSON внутри строк. '
+                                    'Объекты признаков и параметры размещай в своих массивах. '
+                                    'Необязательное пустое поле пропусти. Ошибка формата: '+failure+
+                                    '. Предыдущий черновик: '+encoded)})
+                                continue
                         if 'duplicate identifier' in failure:
                             reason = 'В черновике повторяется ключ размера или элемента.'
                         elif 'requirement value conflicts' in failure:
@@ -1630,6 +1662,12 @@ class ApiAgent:
                 if proposed:
                     self.emit(event('passport_draft_recovery',drawing_id=drawing_id,
                                     status='unconfirmed_view_claims',view_ids=proposed))
+            if local_raster:
+                from passport_source_update import confirm_user_declared_frame
+                frame=confirm_user_declared_frame(record,draft,prompt)
+                if frame:
+                    self.emit(event('passport_user_frame_confirmed',drawing_id=drawing_id,revision=revision,
+                                    evidence=frame))
             if self.settings.get('drawing_text_only') is True and not user_clarified:
                 uncertain=self.mark_unanchored_raster_dimensions(record,draft)
                 if uncertain:
@@ -3556,6 +3594,7 @@ class ApiAgent:
         start_checked_plan = False
         invalid_arguments = 0
         invalid_passport_parameter_maps=set()
+        stale_passport_writes=set()
         retried_text_tool = False
         passport_repair_pending = False
         task_metrics=getattr(self.mcp,'task_metrics',None)
@@ -4331,14 +4370,17 @@ class ApiAgent:
                         read_after_commit = True
                     if self.compact_tools and readonly and ok and name in STABLE_READ_TOOLS:
                         count = stable_read_count(stable_reads,name,args,getattr(self.mcp,'document',None),text)
-                        if count>=3:
+                        # An unchanged reread of a pinned region supplies no new source evidence.
+                        limit = 2 if (self.local_flash_preset and passport_only and
+                                      name=='tflex_read_drawing_region_ocr') else 4
+                        if count>=min(3,limit):
                             hint = ('Повторное чтение вернуло те же данные. Используй этот результат для следующего '
                                     'шага задачи или завершай задачу с подтверждённым результатом.')
                             self.emit(event('model_read_repeated',tool=name,operation_id=call['id'],count=count))
                             text = json.dumps({'status':'unchanged','message':hint,'last_result':json.loads(text)
                                                if 'structuredContent' in result else text},ensure_ascii=False,
                                               separators=(',',':'))
-                            if count>=4:
+                            if count>=limit:
                                 exhausted_reads += 1
                     if name==AUTO_SEQUENCE and ok and structured.get('id')=='auto:sequence':
                         document=confirmed_document(structured.get('context') or {})
@@ -4471,6 +4513,14 @@ class ApiAgent:
                         receipt['geometry_verified'] = True
                     text = json.dumps(receipt,ensure_ascii=False,separators=(',',':'))
                 self.messages.append({'role':'tool','tool_call_id':call['id'],'content':text})
+                if allowed and not ok and passport_only and name==PASSPORT_SAVE:
+                    error=structured.get('error') or {}
+                    if isinstance(error,dict) and error.get('code')=='PASSPORT_REVISION_MISMATCH':
+                        stale=(args.get('drawing_id'),args.get('expected_revision'),error.get('current_revision'))
+                        if stale in stale_passport_writes:
+                            raise PassportProviderStalled('Модель повторила запись устаревшей ревизии паспорта. '
+                                                         'Продолжаю с актуальной редакции.')
+                        stale_passport_writes.add(stale)
                 if (allowed and ok and passport_only and ready_passport_id and name==PASSPORT_SAVE
                         and len(calls)==1 and not cancelled.is_set()
                         and structured.get('drawing_id')==args.get('drawing_id')==ready_passport_id

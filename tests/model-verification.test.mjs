@@ -393,3 +393,39 @@ test('saved world-coordinate pocket requires its own floor and four walls at the
   await assert.rejects(verify(rectangularPocketChecks([22,20],[38,32],8,10),native),/POCKET_FLOOR_OR_WALLS_MISSING/);
   assert.equal((await verify(checks,native.slice(1))).all_checks_passed,false);
 });
+
+
+test('derives the directed bore axis and adjacent material checks from the saved passport',async()=>{
+  const fields={shape:'directed_bore',diameter:3,start_x:-9,start_y:-3,start_z:-13,end_x:9,end_y:3,end_z:13};
+  const feature={id:'inclined',required:Object.keys(fields),parameters:Object.fromEntries(
+    Object.entries(fields).map(([key,value])=>[key,{value,status:'confirmed',source_box:[1,2,3,4],
+      ...(key==='shape'?{}:{unit:'mm'})}])
+  )};
+  const record={revision:2,body:{passport:{source_requirements:[{feature_id:feature.id,id:'oblique'}]},
+    features:[feature]},audit:{complete_for_listed_features:true,issues:[]}};
+  const dir=[18,6,26],length=Math.hypot(...dir);
+  const wall={ref:{...ref,kind:'face',face_index:17},surface_type:'CylinderSurface',
+    cylinder_diameter_mm:3,cylinder_axis:dir.map(value=>-value/length),cylinder_axis_origin_mm:[0,0,0],
+    min_mm:[-10,-5,-10],max_mm:[10,5,10]};
+  const verify=(faces=[wall],validSample=true)=>verifyModelFeatures({
+    document_id:'plate',expected_revision:4,drawing_id:'drawing',passport_revision:2,features:[],
+  },{
+    ...fixture,readPassport:async()=>record,listFaces:async(target,needBore)=>{
+      assert.deepEqual(target,ref);
+      assert.equal(needBore,true);
+      return {status:'succeeded',faces};
+    },sampleMaterial:async(target,points)=>({
+      status:'succeeded',target_ref:target,samples:points.map((point_mm,i)=>({
+        point_mm,enclosure:i%2||!validSample?'inside':'outside',
+      })),
+    }),
+  });
+  const passed=await verify();
+  assert.equal(passed.all_checks_passed,true);
+  assert.deepEqual(passed.features[0].checks.map(check=>check.kind),
+    ['passport_directed_bore','passport_directed_bore_material']);
+  assert.equal((await verify([{...wall,cylinder_axis_origin_mm:[0,1,0]}])).all_checks_passed,false);
+  assert.equal((await verify([{...wall,cylinder_diameter_mm:3.1}])).all_checks_passed,false);
+  assert.equal((await verify([{...wall,min_mm:[20,20,20],max_mm:[30,30,30]}])).all_checks_passed,false);
+  assert.equal((await verify([wall],false)).all_checks_passed,false);
+});

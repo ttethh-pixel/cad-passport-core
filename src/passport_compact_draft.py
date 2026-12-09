@@ -1,5 +1,6 @@
 """Expand the local model's compact passport response into the canonical draft."""
 
+import json
 import math
 
 
@@ -185,7 +186,21 @@ def _parameter_evidence(evidence, available_ids, location):
     return result
 
 
-def compile_compact_passport_draft(draft, *, candidate_ids=None, allow_tuple_rows=False):
+def _feature_rows(values):
+    # Some providers nest a complete feature as the last parameter of the previous one.
+    # Keep only an exact single-level structural correction; the compiler still checks every link.
+    keys=set(_SECTIONS['features']['items']['required'])
+    for row in _array(values,'features'):
+        if isinstance(row,dict) and set(row)==keys and isinstance(row['p'],list) and row['p']:
+            nested=row['p'][-1]
+            if isinstance(nested,dict) and set(nested)==keys and isinstance(nested['p'],list):
+                yield {**row,'p':row['p'][:-1]}
+                yield nested
+                continue
+        yield row
+
+
+def compile_compact_passport_draft(draft, *, candidate_ids=None, allow_tuple_rows=False, allow_json_sections=False):
     """Return a fresh canonical draft or raise ValueError for invalid compact input.
 
     Candidate IDs come from the pinned passport when supplied. Revision, completeness,
@@ -194,6 +209,16 @@ def compile_compact_passport_draft(draft, *, candidate_ids=None, allow_tuple_row
     """
     _require(isinstance(draft, dict) and draft.keys() == _SECTIONS.keys(),
              'draft', 'invalid compact draft fields')
+    if allow_json_sections:
+        draft=dict(draft)
+        for name,section in draft.items():
+            if isinstance(section,str) and len(section)<=65536:
+                try:
+                    rows=json.loads(section)
+                except (ValueError,RecursionError):
+                    continue
+                if isinstance(rows,list):
+                    draft[name]=rows
     available_ids = None if candidate_ids is None else set(_ids(candidate_ids, 'candidate_ids'))
     views = {}
     for path, (identifier, kind, label, reviewed, bounds) in _record_rows(draft['views'], 'views', allow_tuple_rows=allow_tuple_rows):
@@ -204,7 +229,8 @@ def compile_compact_passport_draft(draft, *, candidate_ids=None, allow_tuple_row
         }, path)
 
     features = {}
-    for path, (identifier, label, view_ids, required, parameters) in _record_rows(draft['features'], 'features', allow_tuple_rows=allow_tuple_rows):
+    rows = draft['features'] if allow_tuple_rows else list(_feature_rows(draft['features']))
+    for path, (identifier, label, view_ids, required, parameters) in _record_rows(rows, 'features', allow_tuple_rows=allow_tuple_rows):
         linked_views = _ids(view_ids, path)
         _require(views.keys() >= set(linked_views), path, 'unknown view')
         values = {}
@@ -214,7 +240,11 @@ def compile_compact_passport_draft(draft, *, candidate_ids=None, allow_tuple_row
             if optional and optional[0] is not None:
                 parameter['value'] = _value(optional[0], field)
             if len(optional) == 2:
-                parameter.update(_parameter_evidence(optional[1], available_ids, field))
+                evidence=optional[1]
+                if (isinstance(parameter.get('value'),str) and isinstance(evidence,dict)
+                        and evidence.get('u')==''):
+                    evidence={key:value for key,value in evidence.items() if key!='u'}
+                parameter.update(_parameter_evidence(evidence, available_ids, field))
             _add_unique(values, key, parameter, field)
         _add_unique(features, identifier, {
             'id': identifier, 'label': _text(label, path), 'view_ids': linked_views,

@@ -4,6 +4,10 @@ from copy import deepcopy
 from math import isfinite
 
 from passport_compact_draft import COMPACT_PASSPORT_DRAFT_SCHEMA, compile_compact_passport_draft
+from passport_recipe import DIRECTED_BORE_PASSPORT_FIELDS
+
+
+INVENTORY_FIELD_LIMIT = len(DIRECTED_BORE_PASSPORT_FIELDS)
 
 
 _GROUP_SECTIONS = ('features', 'steps', 'gaps', 'source_requirements')
@@ -34,7 +38,7 @@ def passport_inventory_schema(witnesses=()):
             'properties':{
                 'id':identifier,
                 'label':{'type':'string','minLength':1,'maxLength':100},
-                'required':{'type':'array','minItems':1,'maxItems':7,'uniqueItems':True,'items':identifier},
+                'required':{'type':'array','minItems':1,'maxItems':INVENTORY_FIELD_LIMIT,'uniqueItems':True,'items':identifier},
                 **scope,
             },
         }},
@@ -61,7 +65,7 @@ def passport_inventory_guide(inventory, previous_features=(), *, witnesses=None)
         keys = _ids(row['required'],'Поля геометрического признака')
         if (not isinstance(identifier,str) or not fullmatch(r'[a-z][a-z0-9_]{0,63}',identifier)
                 or identifier in seen or not isinstance(label,str) or not 1 <= len(label.strip()) <= 100
-                or not 1 <= len(keys) <= 7 or any(not fullmatch(r'[a-z][a-z0-9_]{0,63}',key) for key in keys)):
+                or not 1 <= len(keys) <= INVENTORY_FIELD_LIMIT or any(not fullmatch(r'[a-z][a-z0-9_]{0,63}',key) for key in keys)):
             raise ValueError(f'Повтор или некорректный признак в списке: {identifier}.')
         seen.add(identifier)
         prior = known.get(identifier)

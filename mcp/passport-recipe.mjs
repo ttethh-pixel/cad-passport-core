@@ -3,6 +3,7 @@ import {bracketCandidate} from './bracket-passport.mjs';
 import {axialPassportSection} from './axial-section-plan.mjs';
 import {lobedFlangePassport} from './lobed-flange-plan.mjs';
 import {radialBorePassport} from './radial-bore-passport.mjs';
+import {directedBoreBlock,directedBorePassport} from './directed-bore-plan.mjs';
 import {boreEntryChamfers} from './bore-entry-chamfer.mjs';
 import {doubleCounterbores} from './double-counterbore.mjs';
 import {tangentLobedBasePassport} from './tangent-lobed-base.mjs';
@@ -165,6 +166,9 @@ export async function matchPassportRecipe(record, root, environment, {stepwiseOn
   const stepwise=planRectangularPlate(features,allowAssumptions);
   if(stepwise)return {status:'succeeded',match:null,reason:'typed_plate_operations',
     stepwise:{...stepwise,drawing_id,revision}};
+  const directedBlock=directedBoreBlock(features,allowAssumptions);
+  if(directedBlock)return {status:'succeeded',match:null,reason:'typed_directed_bore_block',
+    stepwise:{kind:'directed_bore_block',drawing_id,revision,...directedBlock}};
   const opposed=doubleCounterbores(features,allowAssumptions);
   const top=qualifiedLobedTop(features,allowAssumptions);
   const scopedStages=[];
@@ -175,6 +179,8 @@ export async function matchPassportRecipe(record, root, environment, {stepwiseOn
   if(relief)scopedStages.push({drawing_id,revision,scope:'underside_relief',feature_id:relief.feature_id});
   const mounting=mountingBorePassport(features,allowAssumptions);
   if(mounting)scopedStages.push({drawing_id,revision,scope:'mounting_bores',feature_id:mounting.feature_id});
+  const directed=directedBorePassport(features,allowAssumptions);
+  scopedStages.push(...directed.map(({feature_id})=>({drawing_id,revision,scope:'directed_bore',feature_id})));
   const lobedBase=tangentLobedBasePassport(features,allowAssumptions);
   if(lobedBase){
     if(!stepwiseOnly&&environment?.nativeMassProperties!==false&&environment?.arcLineProfile!==false){
@@ -193,7 +199,7 @@ export async function matchPassportRecipe(record, root, environment, {stepwiseOn
         }
       }
     }
-    const ordered=top?.slot&&opposed.length===1?scopedStages.map(({scope,feature_id})=>({scope,feature_id})):null;
+    const ordered=top?.slot&&opposed.length===1?scopedStages.filter(stage=>stage.scope!=='directed_bore').map(({scope,feature_id})=>({scope,feature_id})):null;
     const built=ordered?[lobedBase.feature_id,top.boss.feature_id,opposed[0].feature_id,top.slot.feature_id,
       ...(relief?[relief.feature_id]:[]),...(mounting?mounting.holes.map(hole=>hole.feature_id):[])]:[lobedBase.feature_id];
     return {status:'succeeded',match:null,reason:'typed_tangent_lobed_base',
@@ -217,7 +223,7 @@ export async function matchPassportRecipe(record, root, environment, {stepwiseOn
   if(axialBushing)return {status:'succeeded',match:null,reason:'typed_axial_bushing_operations',
     stepwise:{...axialBushing,drawing_id,revision}};
   const match=plate(features,allowAssumptions)||flange(features,allowAssumptions);
-  if(!match&&scopedStages.length)return {status:'succeeded',match:null,reason:opposed.length?'typed_double_counterbore_stage':relief?'typed_underside_relief_stage':'typed_mounting_bores_stage',
+  if(!match&&scopedStages.length)return {status:'succeeded',match:null,reason:opposed.length?'typed_double_counterbore_stage':relief?'typed_underside_relief_stage':mounting?'typed_mounting_bores_stage':'typed_directed_bore_stage',
     scoped_stages:scopedStages};
   if(!match)return {status:'succeeded',match:null,reason:'no_supported_geometry'};
   // Unknown or extra requirements must never silently disappear in a simple recipe.

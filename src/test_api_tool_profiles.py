@@ -89,6 +89,24 @@ class ApiProfileTests(unittest.TestCase):
         self.assertEqual(bodies[0]['chat_template_kwargs'],{'enable_thinking':False})
         self.assertTrue(all('chat_template_kwargs' not in body for body in bodies[1:]))
 
+    def test_flash_passport_write_keeps_read_tools_and_retries_with_room_for_json(self):
+        from backend import ProviderAnswerLimit
+
+        settings={'url':'http://127.0.0.1:8080/v1','model':'qwen3.8-flash-next-iq2_xs'}
+        agent=ApiAgent(settings,Mock(),Mock(),mcp=Mock(mode_instructions='',application_id='fixture'))
+        names=['tflex_save_drawing_passport','tflex_read_drawing_region_ocr']
+        tools=[{'type':'function','function':{'name':name}} for name in names]
+        history=[{'role':'user','content':'Прочитай разрез и запиши паспорт'}]
+        reply=({'content':'Готово'},None)
+        with patch.object(agent,'read_provider_response',side_effect=[ProviderAnswerLimit('length'),reply]) as wire:
+            agent.request_completion(history,tools,threading.Event())
+        requests=[json.loads(call.args[0].data) for call in wire.call_args_list]
+        self.assertEqual([body['max_tokens'] for body in requests],[4096,6144])
+        for body in requests:
+            self.assertEqual(body['chat_template_kwargs'],{'enable_thinking':False})
+            self.assertEqual(body['tools'],tools)
+            self.assertNotIn('tool_choice',body)
+
     def test_exact_sheet_tool_forces_choice_without_thinking_for_flash(self):
         settings={'url':'http://127.0.0.1:8080/v1','model':'qwen3.8-flash-next-iq2_xs'}
         agent=ApiAgent(settings,Mock(),Mock(),mcp=Mock(mode_instructions='',application_id='fixture'))
@@ -849,6 +867,26 @@ class CompactToolsTests(unittest.TestCase):
         self.assertIn('Паспорт.features[0] — обязательные поля: required',feedback['missing'])
         self.assertIn('Паспорт.features[0].parameters.unit должен быть объектом',feedback['misplaced'])
         mcp.call.assert_called_once_with('tools/call',{'name':'tflex_save_drawing_passport','arguments':corrected})
+
+    def test_repeated_stale_passport_save_preserves_revision_and_enters_recovery(self):
+        from backend import PassportProviderStalled
+
+        mcp=Mock(tools=self.tools,application_id='fixture',mode_instructions='',passport_only=True)
+        mcp.call.return_value={'isError':True,'structuredContent':{'status':'failed','error':{
+            'code':'PASSPORT_REVISION_MISMATCH','current_revision':2,'message':'Passport revision changed.',
+        }}}
+        settings={'url':'http://127.0.0.1:8080/v1','model':'qwen3.8-flash-next-iq2_xs'}
+        agent=ApiAgent(settings,Mock(),Mock(),mcp=mcp)
+        args={'drawing_id':'6e9ab760-66e3-47eb-9729-1e35c06d0c21','expected_revision':1,'candidate_ids':[],
+              'features':[],'passport':{'views':[],'steps':[],'gaps':[]}}
+        calls=[(f'save-{i}',{'role':'assistant','tool_calls':[{'id':f'save-{i}','function':{
+            'name':'tflex_save_drawing_passport','arguments':json.dumps(args),
+        }}]}) for i in range(2)]
+        with patch.object(agent,'request_completion',side_effect=calls) as provider:
+            with self.assertRaisesRegex(PassportProviderStalled,'устаревшей ревизии'):
+                agent.run('Запиши паспорт детали.',[],threading.Event())
+        self.assertEqual(provider.call_count,2)
+        self.assertEqual([call.args[1]['arguments']['expected_revision'] for call in mcp.call.call_args_list],[1,1])
 
     def test_repeated_array_in_passport_parameter_map_leaves_current_revision_untouched(self):
         from backend import PassportProviderStalled
@@ -1810,6 +1848,29 @@ class CompactToolsTests(unittest.TestCase):
         self.assertEqual(json.loads(correction['content'])['status'],'unchanged')
         self.assertEqual(mcp.call.call_count,4)
         self.assertTrue(any(call.args[0]['type']=='model_read_repeated' for call in emit.call_args_list))
+
+    def test_local_qwen_passport_stops_on_the_same_ocr_evidence(self):
+        from backend import PassportProviderStalled
+
+        name='tflex_read_drawing_region_ocr'
+        tool={'name':name,'inputSchema':{'type':'object'},'annotations':{'readOnlyHint':True}}
+        mcp=Mock(tools=[tool],document=None,application_id='fixture',mode_instructions='',passport_only=True)
+        observed={'status':'succeeded','ocr':{'text':'Z -13','elapsed_ms':14}}
+        mcp.call.side_effect=[
+            {'structuredContent':observed},
+            {'structuredContent':{**observed,'cached':True,'ocr':{'text':'Z -13','elapsed_ms':16}}},
+        ]
+        settings={'url':'http://127.0.0.1:8080/v1','model':'qwen3.8-flash-next-iq2_xs'}
+        agent=ApiAgent(settings,Mock(),Mock(),mcp=mcp)
+        args={'drawing_id':'drawing','revision':2,'box':[10,10,30,20]}
+        calls=[(f'read-{i}',{'role':'assistant','tool_calls':[{'id':f'read-{i}','function':{
+            'name':name,'arguments':json.dumps(args),
+        }}]}) for i in range(2)]
+        with patch.object(agent,'request_completion',side_effect=calls) as provider:
+            with self.assertRaisesRegex(PassportProviderStalled,'чтение без новых данных'):
+                agent.run('Прочитай размер на разрезе.',[],threading.Event())
+        self.assertEqual(provider.call_count,2)
+        self.assertEqual(json.loads(agent.messages[-1]['content'])['status'],'unchanged')
 
     def test_stable_read_counter_restarts_when_revision_or_data_changes(self):
         from backend import stable_read_count
@@ -3142,6 +3203,35 @@ class CompactToolsTests(unittest.TestCase):
         self.assertTrue(mcp.call.call_args_list[1].args[1]['arguments']['include_circles'])
         request=mcp.call.call_args.args[1]['arguments']
         self.assertFalse(request['passport']['views'][0]['reviewed'])
+
+    def test_local_compact_format_error_retries_once_before_saving(self):
+        drawing_id='6e9ab760-66e3-47eb-9729-1e35c06d0c21'
+        record={'drawing_id':drawing_id,'revision':1,'source':{'sha256':'a'*64,'width':100,'height':100},
+                'body':{'candidate_ids':[],'features':[]}}
+        statuses={
+            'tflex_get_drawing_passport':record,
+            'tflex_read_drawing_strokes':{'status':'succeeded','drawing_id':drawing_id,'revision':1,'regions':[]},
+            'tflex_check_drawing_passport_update':{'status':'succeeded','drawing_id':drawing_id,
+                'revision':1,'ready_for_construction':True,'issues':[]},
+            'tflex_save_drawing_passport':{'drawing_id':drawing_id,'revision':2},
+        }
+        mcp=Mock(tools=self.tools,application_id='fixture',mode_instructions='')
+        mcp.call.side_effect=lambda _,request:{'structuredContent':statuses[request['name']]}
+        settings={'url':'http://127.0.0.1:8080/v1','model':'qwen3.8-flash-next-iq2_xs','drawing_text_only':True}
+        agent=ApiAgent(settings,Mock(),Mock(),mcp=mcp)
+        draft={'views':[],'features':[],'steps':[],'gaps':[],'source_requirements':[]}
+        name='drawing_passport_compact_draft'
+        def response(identifier,value):
+            return identifier,{'tool_calls':[{'function':{'name':name,'arguments':json.dumps(value)}}]},name
+
+        with patch.object(agent,'request_schema_completion',side_effect=[
+                response('broken',{**draft,'features':'[{"i":"base"]}'}),response('fixed',draft),
+        ]) as provider:
+            self.assertEqual(agent.recover_passport_draft(drawing_id,'Построй модель.',threading.Event())[0],'fixed')
+
+        self.assertEqual(provider.call_count,2)
+        self.assertIn('Ошибка формата: features: expected an array',provider.call_args.args[0][-1]['content'])
+        self.assertEqual([row.args[1]['name'] for row in mcp.call.call_args_list].count('tflex_save_drawing_passport'),1)
 
     def test_raster_passport_reports_remaining_gap_without_saving(self):
         from backend import PassportDraftBlocked

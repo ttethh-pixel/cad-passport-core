@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import {radialBoreSteps,radialBoreMaterial} from './radial-bore-passport.mjs';
+import {directedBorePassport,directedBoreMaterial,planDirectedBore} from './directed-bore-plan.mjs';
 import {boreEntryEdge,boreEntryMaterial} from './bore-entry-chamfer.mjs';
 import {doubleCounterbores,doubleCounterboreSteps,doubleCounterboreMaterial} from './double-counterbore.mjs';
 import {tangentLobedBasePassport,lobedBaseSteps,lobedBaseFaces} from './tangent-lobed-base.mjs';
@@ -216,10 +217,10 @@ const tools=[
     lobed_flange:{type:'object'},
     inputSchema:{type:'object'},args:{type:'object'},checks:{type:'array',maxItems:40,items:{type:'object'}}
   },['document_id','expected_revision']),
-  tool('tflex_prepare_passport_build_plan','Подготовить отдельные операции по актуальному паспорту в закреплённом документе. По умолчанию выбирает типизированный план для пустой детали. scope=axial_base готовит сверенную осевую часть, scope=radial_bores готовит поперечные отверстия. Для входной фаски укажите scope=bore_entry_chamfer и feature_id. Для двусторонней расточки укажите scope=double_counterbore и feature_id. Для фасонного основания в пустой детали укажите scope=tangent_lobed_base. Для крепёжных отверстий укажите scope=mounting_bores и feature_id из списка этапов. Открытая снизу выборка между крайними торцами: scope=underside_relief. Цилиндрическая бобышка на фасонном основании: scope=lobed_top_boss. Открытый паз на бобышке с расточкой: scope=lobed_top_slot. Модель изменяется после отдельных вызовов tflex_run.',{
+  tool('tflex_prepare_passport_build_plan','Подготовить отдельные операции по актуальному паспорту в закреплённом документе. По умолчанию выбирает типизированный план для пустой детали. scope=axial_base готовит сверенную осевую часть, scope=radial_bores готовит поперечные отверстия. Для входной фаски укажите scope=bore_entry_chamfer и feature_id. Для двусторонней расточки укажите scope=double_counterbore и feature_id. Для фасонного основания в пустой детали укажите scope=tangent_lobed_base. Для крепёжных отверстий укажите scope=mounting_bores и feature_id из списка этапов. Открытая снизу выборка между крайними торцами: scope=underside_relief. Цилиндрическая бобышка на фасонном основании: scope=lobed_top_boss. Открытый паз на бобышке с расточкой: scope=lobed_top_slot. Канал по двум мировым точкам: scope=directed_bore, feature_id обязателен. Прямоугольная заготовка для таких каналов: scope=directed_bore_stock. Модель изменяется после отдельных вызовов tflex_run.',{
     drawing_id:text,passport_revision:{type:'integer',minimum:1},document_id:text,expected_revision:{type:'integer',minimum:0},
     completed_operations:{type:'array',items:text,minItems:1,maxItems:32},
-    scope:{type:'string',enum:['axial_base','radial_bores','bore_entry_chamfer','double_counterbore','tangent_lobed_base','mounting_bores','underside_relief','lobed_top_boss','lobed_top_slot']},feature_id:text,
+    scope:{type:'string',enum:['axial_base','radial_bores','bore_entry_chamfer','double_counterbore','tangent_lobed_base','mounting_bores','underside_relief','lobed_top_boss','lobed_top_slot','directed_bore','directed_bore_stock']},feature_id:text,
   },['drawing_id','passport_revision','document_id','expected_revision']),
   tool('tflex_run_auto_sequence','Авто CAD. Выполнить упорядоченную последовательность проверенных recipe: и обычных операций MCP в одном закреплённом документе. Все шаги проверяются до первой записи. UUID пакета позволяет сверить исход и остановить выполнение перед следующей операцией. Укажи bindings_from с UUID последнего завершённого пакета того же документа, если используешь его ключи. Используй {$step:key} для ссылки и {$step:key,path:"/measurements/result/after/size_mm/2"} для обмера. Для результата рецепта укажи output_step — ключ нативного шага из описания рецепта. После сверки для продолжения передай тот же список steps, текущую ревизию, новый UUID и resume_from с UUID прежнего пакета.',{
     document_id:text,expected_revision:{type:'integer',minimum:0},operation_id:text,resume_from:text,bindings_from:text,
@@ -1898,6 +1899,26 @@ async function call(name,a={}){
           })});
           return {...plan,scope:'axial_base',feature_id:axial.feature_id,stations_mm:axial.stations_mm,ready_for_full_model:false};
         }
+        if(a.scope==='directed_bore_stock'){
+          if(a.completed_operations!==undefined)throw Error('DIRECTED_BORE_STOCK_REQUIRES_FRESH_PLAN');
+          const {stepwise}=await matchPassportRecipe(record,undefined,workflowEnvironment(),{stepwiseOnly:true});
+          if(stepwise?.kind!=='directed_bore_block'||(a.feature_id!==undefined&&stepwise.stock_id!==a.feature_id))
+            throw Error('DIRECTED_BORE_STOCK_REQUIRES_REVIEWED_PASSPORT');
+          const {min_mm,max_mm}=stepwise;
+          const size_mm=max_mm.map((value,i)=>value-min_mm[i]);
+          const center_mm=min_mm.map((value,i)=>value+size_mm[i]/2);
+          const steps=[{key:'stock',id:'create_block',args:{
+            x_mm:size_mm[0],y_mm:size_mm[1],z_mm:size_mm[2],center_mm,
+          }}];
+          const plan=await checkBuildPlan({document_id:a.document_id,expected_revision:a.expected_revision,steps,
+            checks:[{after:'stock',scope:'model',expected:{body_count:1,size_mm}}]},
+          {...dependencies,readContext:async()=>{
+            const context=await dependencies.readContext();
+            if(!emptyPassportConstruction(context))throw Error('DIRECTED_BORE_STOCK_REQUIRES_EMPTY_DOCUMENT');
+            return context;
+          },register:definition=>register(definition,{drawing_id:a.drawing_id,revision:a.passport_revision})});
+          return {...plan,scope:a.scope,feature_id:stepwise.stock_id};
+        }
         if(a.scope==='tangent_lobed_base'){
           if(!connection?.arcLineProfile)throw Error('BRIDGE_UPDATE_REQUIRED: arc_line_profile');
           if(a.completed_operations!==undefined)throw Error('LOBED_BASE_REQUIRES_FRESH_PLAN');
@@ -1986,11 +2007,11 @@ async function call(name,a={}){
           })});
           return {...plan,scope:a.scope,feature_id:a.feature_id};
         }
-        if(['radial_bores','bore_entry_chamfer','double_counterbore','mounting_bores','underside_relief'].includes(a.scope)){
+        if(['radial_bores','bore_entry_chamfer','double_counterbore','mounting_bores','underside_relief','directed_bore'].includes(a.scope)){
           if(a.completed_operations!==undefined)throw Error('PASSPORT_FEATURE_REQUIRES_FRESH_PLAN');
           const {stepwise,scoped_stages}=await matchPassportRecipe(record,undefined,workflowEnvironment(),{stepwiseOnly:true});
           const radial=a.scope==='radial_bores', opposed=a.scope==='double_counterbore', mounting=a.scope==='mounting_bores';
-          const relief=a.scope==='underside_relief';
+          const relief=a.scope==='underside_relief', directed=a.scope==='directed_bore';
           const qualified=scoped_stages?.some(stage=>stage.scope===a.scope&&stage.feature_id===a.feature_id);
           const allow=record.body.allow_assumptions===true, features=record.body.features;
           let spec;
@@ -1998,6 +2019,8 @@ async function call(name,a={}){
           else if(opposed)spec=qualified?doubleCounterbores(features,allow).find(item=>item.feature_id===a.feature_id):null;
           else if(mounting)spec=qualified?mountingBorePassport(features,allow):null;
           else if(relief)spec=qualified?undersideReliefPassport(features,allow):null;
+          else if(directed)spec=(qualified||stepwise?.bore_ids?.includes(a.feature_id))?
+            directedBorePassport(features,allow).find(item=>item.feature_id===a.feature_id):null;
           else spec=stepwise?.chamfers?.find(item=>item.feature_id===a.feature_id);
           const code=a.scope.toUpperCase();
           if(!spec)throw Error(code+'_REQUIRES_REVIEWED_PASSPORT');
@@ -2012,7 +2035,8 @@ async function call(name,a={}){
             if(measured.status!=='succeeded'||!undersideReliefFits(spec,measured.measurement))
               throw Error(code+'_REQUIRES_MATCHING_BODY_BOUNDS');
           }
-          const material=relief?undersideReliefMaterial:radial?radialBoreMaterial:opposed?doubleCounterboreMaterial:mounting?mountingBoreMaterial:boreEntryMaterial;
+          const material=relief?undersideReliefMaterial:radial?radialBoreMaterial:opposed?doubleCounterboreMaterial:
+            mounting?mountingBoreMaterial:directed?directedBoreMaterial:boreEntryMaterial;
           const samples=material(spec,false);
           const before=await dependencies.sampleMaterial(target,samples.map(sample=>sample.point_mm));
           const observations=before.samples;
@@ -2027,6 +2051,7 @@ async function call(name,a={}){
           else if(opposed){steps=doubleCounterboreSteps(spec,target);}
           else if(mounting){steps=mountingBoreSteps(spec,target);}
           else if(relief){steps=undersideReliefSteps(spec,target);}
+          else if(directed){steps=planDirectedBore({...spec,target_ref:target}).suggested_steps;}
           else{
             const edges=await post({action:'edges',target_ref:target,include_curve_evidence:true});
             if(edges.status!=='succeeded'||!Array.isArray(edges.edges))throw Error(code+'_EDGE_READ_FAILED');
@@ -2229,7 +2254,14 @@ async function message(m){
           {type:'image',mimeType:'image/png',data:png}],isError:false};
       }else reply.result={structuredContent:result,content:[{type:'text',text:JSON.stringify(result)}],isError:failed};
     }else throw Error('UNKNOWN_METHOD');
-  }catch(e){reply.result={isError:true,structuredContent:{status:'failed',error:{message:e.message}},content:[{type:'text',text:e.message}]};}
+  }catch(e){
+    const error={message:e.message};
+    if(e.code==='PASSPORT_REVISION_MISMATCH'&&Number.isInteger(e.current_revision)){
+      error.code=e.code;
+      error.current_revision=e.current_revision;
+    }
+    reply.result={isError:true,structuredContent:{status:'failed',error},content:[{type:'text',text:e.message}]};
+  }
   process.stdout.write(JSON.stringify(reply)+'\n');
 }
 if(process.argv[1]===fileURLToPath(import.meta.url)){

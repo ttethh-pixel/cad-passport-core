@@ -137,3 +137,36 @@ class PreliminaryDimensionTests(unittest.TestCase):
                                                'box':[100,100,500,20]}]}}
         self.assertEqual(restore_preliminary_confirmations({'draft':confirmed},replacement),(['bore.depth'],[]))
         self.assertEqual(replacement['passport']['source_requirements'],confirmed['passport']['source_requirements'])
+
+
+class DeclaredFrameTests(unittest.TestCase):
+    def test_binds_only_the_declared_section_and_independently_recomputed_stock_coordinates(self):
+        from copy import deepcopy
+        from passport_source_update import confirm_user_declared_frame
+
+        record={'source':{'width':850,'height':490,'layout_candidates':[[77,123,341,259]]}}
+        stock={'id':'f1','view_ids':['v1'],'parameters':{
+            'shape':{'value':'rectangle','status':'confirmed'},
+            'coordinate_basis':{'value':'world_xyz','status':'confirmed'},
+        }}
+        for size,minimum,value in zip(('length','width','thickness'),('x_min','y_min','z_min'),(40,30,20)):
+            stock['parameters'][size]={'value':value,'status':'confirmed','unit':'mm','source_box':[500,143,25,25]}
+            stock['parameters'][minimum]={'value':-value/2,'status':'derived','unit':'mm'}
+        draft={'passport':{'views':[{'id':'v1','kind':'section','reviewed':False,'box':[77,123,341,259]}]},
+               'features':[stock]}
+        unrelated=deepcopy(draft)
+        self.assertEqual(confirm_user_declared_frame(record,unrelated,'Построй по чертежу.'),{})
+        self.assertFalse(unrelated['passport']['views'][0]['reviewed'])
+        self.assertEqual(confirm_user_declared_frame(
+            record,unrelated,'Построй деталь не по приложенному разрезу. Не центр блока — начало координат.'),{})
+        ambiguous=deepcopy(draft)
+        ambiguous['features'][0]['parameters']['x_min']['value']=-19
+        result=confirm_user_declared_frame(record,ambiguous,'Построй деталь по приложенному разрезу. Центр блока — начало координат.')
+        self.assertEqual(result,{'reviewed_section':'v1'})
+        self.assertNotIn('source_box',ambiguous['features'][0]['parameters']['y_min'])
+        result=confirm_user_declared_frame(record,draft,'Построй деталь по приложенному разрезу. Центр блока — начало координат.')
+        self.assertEqual(result,{'reviewed_section':'v1','derived_stock_parameters':['f1.x_min','f1.y_min','f1.z_min']})
+        self.assertTrue(draft['passport']['views'][0]['reviewed'])
+        self.assertEqual(stock['parameters']['x_min']['source_box'],[500,143,25,25])
+        self.assertEqual(stock['parameters']['x_min']['value'],-20)
+        self.assertEqual(stock['parameters']['coordinate_basis']['source'],'Задание пользователя')

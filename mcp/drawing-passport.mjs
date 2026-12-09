@@ -592,8 +592,9 @@ export class DrawingPassports {
       directory=this.directory(id);
       previous=await this.get(id);
       if (expected!==previous.revision) {
-        throw Error('Passport revision changed. Current revision is '+previous.revision+
-          '; received expected_revision='+expected+'. Read the latest passport, merge any changes and pass its current revision as expected_revision.');
+        throw Object.assign(Error('Passport revision changed. Current revision is '+previous.revision+
+          '; received expected_revision='+expected+'. Read the latest passport, merge any changes and pass its current revision as expected_revision.'),
+          {code:'PASSPORT_REVISION_MISMATCH',current_revision:previous.revision});
       }
       revision=previous.revision+1;
       sheet=await json(path.join(directory,'sheet.json'));

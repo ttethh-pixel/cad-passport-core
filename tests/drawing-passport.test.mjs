@@ -456,7 +456,10 @@ test('checks a draft without publishing, then saves one concurrent revision and 
     assert.deepEqual((await reopened.get(id)).audit.unassigned_candidate_ids,['d1','d2']);
     assert.deepEqual((await reopened.get(id)).source.layout_candidates,layout);
     await assert.rejects(()=>reopened.checkUpdate(request),/revision changed/);
-    await assert.rejects(()=>reopened.save(request),/revision changed\. Current revision is 2; received expected_revision=1/);
+    await assert.rejects(()=>reopened.save(request),{
+      code:'PASSPORT_REVISION_MISMATCH',current_revision:2,
+      message:/revision changed\. Current revision is 2; received expected_revision=1/,
+    });
   } finally {
     for (const file of ['sheet.json','revision-1.json','revision-2.json']) await rm(path.join(dir,file),{force:true});
     await rmdir(dir);

@@ -601,3 +601,19 @@ class GroupOcrScopeTests(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class DirectedBoreInventoryTests(unittest.TestCase):
+    def test_all_eight_world_axis_fields_survive_group_inventory(self):
+        from passport_draft_groups import passport_inventory_schema
+        from passport_recipe import DIRECTED_BORE_PASSPORT_FIELDS
+
+        bore={'id':'angled','label':'Наклонный канал','required':list(DIRECTED_BORE_PASSPORT_FIELDS)}
+        blank={'id':'stock','label':'Заготовка','required':['width']}
+        inventory={'features':[blank,bore]}
+        guide=passport_inventory_guide(inventory)
+        self.assertEqual(next(item['required'] for item in guide['features'] if item['id']=='angled'),bore['required'])
+        required=passport_inventory_schema()['properties']['features']['items']['properties']['required']
+        self.assertEqual(required['maxItems'],len(bore['required']))
+        with self.assertRaises(ValueError):
+            passport_inventory_guide({'features':[blank,{**bore,'required':bore['required']+['extra']}]})

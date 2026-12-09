@@ -3161,6 +3161,9 @@ class App(tk.Tk):
             publish('construction_passport_refreshed',drawing_id=changed.drawing_id,
                     previous_revision=changed.expected,revision=verified[changed.drawing_id],
                     text='Паспорт обновился перед построением. Проверена актуальная редакция.')
+        recipe_passport_id=passport_id
+        if recipe_passport_id is None and create_document and len(verified)==1:
+            recipe_passport_id=next(iter(verified))
         spec=None
         if passport_id and create_document and not metrics.get('reviewed_axial_base'):
             record=self.read_drawing_passport(self.mcp,passport_id)
@@ -3196,9 +3199,9 @@ class App(tk.Tk):
                                                  self.cancelled,publish,metrics)
         elif spec is not None:
             summary=self.build_verified_support(spec,passport_id,verified[passport_id],task,publish,metrics)
-        elif passport_id:
-            summary=run_passport_recipe(self.mcp,passport_id,self.task_document_id,self.cancelled,publish,metrics,
-                                        expected_passport_revision=verified[passport_id],
+        elif recipe_passport_id:
+            summary=run_passport_recipe(self.mcp,recipe_passport_id,self.task_document_id,self.cancelled,publish,metrics,
+                                        expected_passport_revision=verified[recipe_passport_id],
                                         stepwise_only=self.settings.get('mcp_mode')=='MCP',repair_invoke=repair_invoke)
         else:
             summary=None
@@ -3519,7 +3522,7 @@ class App(tk.Tk):
                 try:
                     ready_passport_id=(source_passports[0] if self.mcp.passport_only and not passport_report
                                        and len(source_passports)==1 else None)
-                    draft_first=(ready_passport_id and prepare_first and (allowed or passport_dialogue)
+                    draft_first=(ready_passport_id and prepare_first
                                  and not task.replay and not tried_passport_recovery
                                  and getattr(self.agent,'local_flash_preset',False) is True
                                  and self.settings['drawing_text_only'] and self.agent.passport_draft_tool())
@@ -3614,8 +3617,9 @@ class App(tk.Tk):
             if not passport_report and not (needs_document or question) and self.mcp.passport_only:
                 passport_problem,assumptions,verified=self.check_construction_passports(source_passports)
                 if (passport_problem and mode=='API' and self.settings['drawing_text_only']
-                        and len(source_passports)==1 and (passport_dialogue or allowed)
-                        and not tried_passport_recovery and self.agent and self.agent.passport_draft_tool()):
+                        and len(source_passports)==1 and self.agent and not tried_passport_recovery
+                        and (passport_dialogue or allowed or getattr(self.agent,'local_flash_preset',False) is True)
+                        and self.agent.passport_draft_tool()):
                     recovered=recover_draft()
                     if self.cancelled.is_set():return
                     if recovered:

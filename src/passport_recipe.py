@@ -9,6 +9,21 @@ from plate_build import PlateSpec, block_from_bounds, execute_plate, execute_sol
 from pocket_review import repair_passport_pocket
 from progress import stage_label
 
+DIRECTED_BORE_PASSPORT_FIELDS = ('shape', 'diameter', 'start_x', 'start_y', 'start_z', 'end_x', 'end_y', 'end_z')
+DIRECTED_BORE_PASSPORT_GUIDANCE = (
+    'Для каждого наклонного канала со своей осью опиши отдельный признак. '
+    'Для его required и parameters используй ровно поля '+', '.join(DIRECTED_BORE_PASSPORT_FIELDS)+'. '
+    'Укажи shape="directed_bore" как подтверждённую форму со ссылкой на линию или указание на листе. '
+    'Диаметр и обе точки оси укажи в мм в одной мировой системе координат, сохрани знаки. '
+    'Точки задают концы режущего цилиндра. Для сквозного канала они могут лежать вне заготовки. '
+    'Если отрезок пересекает заготовку, сам по себе выход конца за её границу не требует уточнения. '
+    'Координаты из надписей привяжи к ним. Для вычисленных координат укажи вывод, '
+    'для принятых добавь допущение с обоснованием при разрешении пользователя. '
+    'Если ось определить нельзя, оставь признак открытым. '
+    'Для прямоугольной заготовки с такой осью используй отдельный признак base, shape="rectangle", '
+    'coordinate_basis="world_xyz", length, width, thickness по X, Y, Z и x_min, y_min, z_min. '
+    'Если явно задан центр блока, минимальные координаты выведи как центр минус половина размера. '
+)
 PASSPORT_GUIDANCE = """
 Сначала заверши паспорт и верни краткий ответ без CAD-команд. Чат сам подберёт проверенный рецепт.
 Для сложного листа после чтения основных видов сразу сохрани промежуточную редакцию. Зафиксируй
@@ -36,6 +51,8 @@ outer_diameter, axial_start, axial_end, pitch_diameter, ear_radius, clip_x и ce
 Для противоположных поперечных отверстий на прямом цилиндрическом участке укажи shape="opposed_radial_bores",
 axes="X", "Y" или "XY", отдельное подтверждённое число count, diameter и axial_position (Z от базы осевых станций) в мм.
 Если ориентация осей не определена и допущения разрешены, запиши axes как допущение с пояснением.
+""" + DIRECTED_BORE_PASSPORT_GUIDANCE.strip() + """
+Для этого признака tflex_verify_model_features сам берёт ось и диаметр из паспорта. Не передавай ручные проверки для такого ID. Если важны выходы канала, проверь их отдельно.
 Для фаски 45° у входа в осевое отверстие опиши отдельный признак shape="coaxial_bore_entry_chamfer",
 axis="Z", side="min" или "max" по базе осевых станций, bore_diameter и width в мм, angle в градусах.
 Привяжи фаску к осевому разрезу, где видно, какой торец и какой диаметр она оформляет.
@@ -275,6 +292,20 @@ def build_passport_stepwise(mcp, route, drawing_id, revision, cancelled, publish
         execute_plate(PlateSpec(geometry,(),None),document,invoke,passport=passport)
         return (f'Плита {length:g} × {width:g} × {thickness:g} мм построена через MCP. '
                 'Габариты, положения и диаметры двух сквозных отверстий проверены по паспорту.')
+    if route['kind']=='directed_bore_block':
+        def check_revision():
+            mcp.check_current_passport_revisions({drawing_id:revision},action='Построение блока остановлено')
+
+        for scope,feature_id in [('directed_bore_stock',route['stock_id']),
+                                 *[('directed_bore',key) for key in route['bore_ids']]]:
+            _execute_axial_stage(document,invoke,check_revision,
+                {**passport,'scope':scope,'feature_id':feature_id},plan_tool='tflex_prepare_passport_build_plan')
+        current=document()
+        proof=invoke('tflex_verify_model_features',{**passport,'document_id':current['document_id'],
+            'expected_revision':current['revision'],'features':[]})
+        if proof.get('all_checks_passed') is not True:
+            raise RuntimeError('T-FLEX не подтвердил габариты блока или каналы по паспорту.')
+        return 'Блок и каналы построены. T-FLEX подтвердил габариты, оси, диаметры и материал по паспорту.'
     if route['kind']=='rectangular_plate_with_pockets':
         repair=None
         if repair_invoke is not None and len(route['pockets'])==1:
@@ -469,7 +500,7 @@ def _execute_axial_stage(document,invoke,check_revision,definition,*,plan_tool='
         raise RuntimeError('MCP не подтвердил отдельный план осевой основы.')
     if (definition.get('scope') in ('radial_bores','bore_entry_chamfer','tangent_lobed_base',
                                     'lobed_top_boss','double_counterbore','lobed_top_slot',
-                                    'underside_relief','mounting_bores') and
+                                    'underside_relief','mounting_bores','directed_bore','directed_bore_stock') and
             (plan.get('scope')!=definition['scope'] or
              'feature_id' in definition and plan.get('feature_id')!=definition['feature_id'])):
         raise RuntimeError('MCP не подтвердил нужный этап по паспорту.')
@@ -641,7 +672,7 @@ _STEPWISE_FALLBACK_ERRORS = {
 }
 _STEPWISE_PASSPORT_KINDS = {
     'rectangular_plate_two_through_holes','flanged_bushing_four_through_holes','rectangular_plate_with_pockets',
-    'axial_bushing_through_bore','axial_section','tangent_lobed_base',
+    'axial_bushing_through_bore','axial_section','tangent_lobed_base','directed_bore_block',
 }
 
 

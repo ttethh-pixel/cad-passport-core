@@ -243,3 +243,61 @@ def restore_preliminary_confirmations(preliminary, draft):
             requirements.append(deepcopy(requirement))
             restored.append(f'{feature_id}.{field}')
     return restored, missing
+
+
+def confirm_user_declared_frame(record, draft, prompt):
+    from math import isclose, isfinite
+    from re import search
+
+    from drawing_view_regions import _box
+
+    source=record.get('source') or {}
+    page=(source.get('width'),source.get('height'))
+    if not all(type(value) is int and value>0 for value in page):
+        return {}
+    task=prompt.split('\nУточнения текущей попытки:',1)[0].casefold()
+    centered=search(r'(?:^|[.!?:\n])\s*центр (?:блока|заготовки)\s*(?:[—–:=\-]\s*начало координат|совпадает с началом координат)\s*(?=[.!?\n]|$)',task)
+    section=search(r'(?:^|[.!?:\n])\s*(?:построй(?:те)?|создай(?:те)?)\s+(?:деталь|модель|3d-модель) по (?:этому|данному|приложенному|единственному) разрезу\b',task)
+    layout=source.get('layout_candidates') or []
+    views=draft['passport']['views']
+    matching=[view for view in views if view['kind']=='section']
+    view=matching[0] if len(matching)==len(layout)==1 else None
+    if view and (not _box(layout[0],page=page) or _box(view['box'],page=page)!=_box(layout[0],page=page)):
+        view=None
+
+    result={}
+    if section and view:
+        view['reviewed']=True
+        result['reviewed_section']=view['id']
+    if not centered:
+        return result
+
+    candidates=[feature for feature in draft['features']
+                if feature['parameters'].get('shape',{}).get('value')=='rectangle'
+                and feature['parameters'].get('coordinate_basis',{}).get('value')=='world_xyz']
+    if len(candidates)!=1:
+        return result
+    stock=candidates[0]
+    params=stock['parameters']
+    evidence=[]
+    for size_key, min_key in zip(('length','width','thickness'),('x_min','y_min','z_min')):
+        size=params.get(size_key) or {}
+        minimum=params.get(min_key) or {}
+        length, value=size.get('value'),minimum.get('value')
+        box=_box(size.get('source_box'),page=page)
+        if (size.get('status')!='confirmed' or size.get('unit')!='mm' or not box
+                or minimum.get('status')!='derived' or minimum.get('unit')!='mm'
+                or type(length) not in (int,float) or not isfinite(length) or length<=0
+                or type(value) not in (int,float) or not isfinite(value)
+                or not isclose(value,-length/2,rel_tol=1e-9,abs_tol=1e-8)):
+            return result
+        evidence.append((min_key,size_key,minimum,box))
+    for minimum_key,size_key,minimum,box in evidence:
+        minimum.update(source_box=list(box),source='Задание пользователя и размер на чертеже',
+                       note=f'{minimum_key} = 0 − {size_key}/2. Центр заготовки задан началом координат.')
+    basis=params['coordinate_basis']
+    if basis.get('status')=='confirmed' and view and view['id'] in stock['view_ids']:
+        basis.update(source_box=list(view['box']),source='Задание пользователя',
+                     note='Центр заготовки задан началом координат.')
+    result['derived_stock_parameters']=[f"{stock['id']}.{key}" for key,_,_,_ in evidence]
+    return result

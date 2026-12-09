@@ -1,4 +1,5 @@
 import copy
+import json
 import unittest
 
 from passport_compact_draft import COMPACT_PASSPORT_DRAFT_SCHEMA, compile_compact_passport_draft
@@ -80,6 +81,43 @@ class CompactPassportDraftTests(unittest.TestCase):
         self.assertNotIn('wall', feature['parameters'])
         self.assertIn('wall', feature['required'])
         self.assertNotIn('value', feature['parameters']['depth'])
+
+    def test_local_provider_can_encode_one_section_as_json_without_relaxing_row_validation(self):
+        draft=compact_draft()
+        wrapped={**draft,'features':json.dumps(draft['features'])}
+        actual=compile_compact_passport_draft(wrapped,allow_tuple_rows=True,allow_json_sections=True)
+        self.assertEqual(actual,compile_tuple_draft(draft))
+        doubled={**wrapped,'features':json.dumps(wrapped['features'])}
+        with self.assertRaisesRegex(ValueError,'expected an array'):
+            compile_compact_passport_draft(doubled,allow_tuple_rows=True,allow_json_sections=True)
+        wrong={**wrapped,'features':'[{}]'}
+        with self.assertRaisesRegex(ValueError,'missing required row field'):
+            compile_compact_passport_draft(wrong,allow_tuple_rows=True,allow_json_sections=True)
+
+    def test_omits_empty_unit_only_for_a_text_parameter(self):
+        compact=compact_draft()
+        compact['features'][0][4][1][3]['u']=''
+        result=compile_tuple_draft(compact,candidate_ids=['d5'])
+        self.assertNotIn('unit',result['features'][0]['parameters']['axis'])
+        compact['features'][0][4][0][3]['u']=''
+        with self.assertRaisesRegex(ValueError,'expected nonempty text'):
+            compile_tuple_draft(compact,candidate_ids=['d5'])
+
+    def test_unpacks_a_complete_nested_feature_without_changing_its_parameters_or_links(self):
+        base={'i':'base','l':'Blank','v':['side'],'r':['width'],'p':[{'k':'width','s':'confirmed','v':40}]}
+        bore={'i':'bore','l':'Bore','v':['side'],'r':['diameter'],'p':[{'k':'diameter','s':'confirmed','v':3}]}
+        draft={'views':[{'i':'side','k':'view','l':'Side','r':True,'b':[1,2,30,40]}],
+               'features':[base,bore],'steps':[],'gaps':[],
+               'source_requirements':[{'i':'diameter','f':'bore','k':'diameter','d':'Ø3','v':3}]}
+        normal=compile_compact_passport_draft(draft)
+        nested={**draft,'features':[{**base,'p':[*base['p'],bore]}]}
+        self.assertEqual(compile_compact_passport_draft(nested),normal)
+        recursive={**nested,'features':[{**base,'p':[*base['p'],{**bore,'p':[*bore['p'],base]}]}]}
+        with self.assertRaises(ValueError):
+            compile_compact_passport_draft(recursive)
+        duplicate={**draft,'features':[{**base,'p':[*base['p'],{**bore,'i':'base'}]}]}
+        with self.assertRaisesRegex(ValueError,'duplicate identifier'):
+            compile_compact_passport_draft(duplicate)
 
     def test_rejects_duplicate_ids_and_unknown_references(self):
         compact = compact_draft()

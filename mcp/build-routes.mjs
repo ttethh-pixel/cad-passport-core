@@ -1,3 +1,4 @@
+import {planDirectedBore} from './directed-bore-plan.mjs';
 import {describeOperation, findOperations} from './catalog.mjs';
 import {findRecipeStages} from './recipe-guides.mjs';
 import {planLobedFlange} from './lobed-flange-plan.mjs';
@@ -175,23 +176,11 @@ function lobedFlangeTools(stage,missing){
 function directedBoreTools({params},missing){
   if(!validObject(params.target_ref)||params.target_ref.kind!=='operation')missing.push('target_ref');
   if(missing.length)return {};
-  const {start_mm:start,end_mm:end,target_ref,diameter_mm}=params;
-  const delta=end.map((point,index)=>point-start[index]);
-  const length=Math.hypot(...delta);
-  const center=start.map((point,index)=>point+delta[index]/2);
-  if(!Number.isFinite(length)||length<.001||!center.every(Number.isFinite)){
+  try{return planDirectedBore(params);}
+  catch(error){
     missing.push('distinct_start_and_end_mm');
-    return {input_issue:'DIRECTED_BORE_REQUIRES_DISTINCT_ENDPOINTS'};
+    return {input_issue:error.message};
   }
-  const degrees=180/Math.PI;
-  const tilt=Math.atan2(Math.hypot(delta[0],delta[1]),delta[2])*degrees;
-  const azimuth=Math.atan2(delta[1],delta[0])*degrees;
-  return {suggested_steps:[
-    {key:'cutter',id:'create_cylinder',args:{axis:'Z',center_mm:[0,0,0],diameter_mm,height_mm:length}},
-    {key:'place',id:'transform_operation',args:{target_ref:{$step:'cutter'},
-      translation_mm:center,rotation_deg:[0,tilt,azimuth]}},
-    {key:'cut',id:'boolean',args:{type:'Subtract',target_ref,tool_ref:{$step:'place'}}},
-  ],expected_cylinder:{point_mm:center,direction:delta.map(value=>value/length),diameter_mm}};
 }
 
 function circularPocketTools(stage,missing){

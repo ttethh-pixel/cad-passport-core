@@ -15,7 +15,8 @@ class ConstructionPassportTests(unittest.TestCase):
         self.app = SimpleNamespace(
             cancelled=threading.Event(),
             mcp=SimpleNamespace(document={'document_id':'part'}, drawing_assumptions_allowed=False,
-                                check_current_passport_revisions=Mock()),
+                                check_current_passport_revisions=Mock(),
+                                call=Mock(return_value={'structuredContent':{'status':'succeeded','match':None}})),
             task_document_id='part', settings={'drawing_text_only':True},
             task_journals={'task':Mock()}, agent=Mock(), open_target_prompt=Mock(return_value='Документ part'),
             read_drawing_passport=Mock(), create_construction_document=Mock(),
@@ -117,11 +118,13 @@ class ConstructionPassportTests(unittest.TestCase):
         self.app.create_construction_document.assert_not_called()
         self.assertIn('Исправь текущую ревизию', self.app.agent.run.call_args.args[0])
 
-    def test_valid_passport_enters_build_stage_without_recipe(self):
+    def test_single_verified_attachment_checks_for_recipe_before_model_build(self):
         self.app.read_drawing_passport.return_value = self.record()
-        with patch('app.run_passport_recipe') as recipe:
+        with patch('app.run_passport_recipe',return_value=None) as recipe:
             self.run_task()
-            recipe.assert_not_called()
+            recipe.assert_called_once()
+            self.assertEqual(recipe.call_args.args[1],'passport')
+            self.assertEqual(recipe.call_args.kwargs['expected_passport_revision'],2)
         self.assertEqual(self.phases,[True,False])
         self.assertTrue(self.app.agent.run.call_args.kwargs['require_execution'])
         self.app.create_construction_document.assert_called_once()
@@ -150,6 +153,25 @@ class ConstructionPassportTests(unittest.TestCase):
         self.assertIn('Паспорт passport, редакция 1',retry)
         self.assertEqual(self.app.mcp.construction_passports,{'passport':2})
         self.app.create_construction_document.assert_called_once()
+
+    def test_local_passport_uses_structured_first_read_without_consent_to_assume(self):
+        self.app.read_drawing_passport.return_value=self.record()
+        self.app.agent.local_flash_preset=True
+        self.app.agent.passport_draft_tool.return_value=True
+        self.app.agent.run.return_value=('built','Модель построена.')
+        self.app.agent.recover_passport_draft.return_value=('saved','Паспорт сохранён.')
+        publish=Mock()
+        metrics={}
+        App.run_task_turns(self.app,self.task,self.task.prompt,[],'API',None,metrics,publish,
+                           source_passports=('passport',),prepare_first=True)
+
+        self.assertEqual(metrics['passport_first_route'],'structured_draft')
+        self.app.agent.recover_passport_draft.assert_called_once()
+        self.assertEqual(self.app.agent.recover_passport_draft.call_args.args[0],'passport')
+        self.assertFalse(self.app.agent.recover_passport_draft.call_args.kwargs['user_clarified'])
+        self.assertFalse(any(call.args[0]=='clarification_requested' for call in publish.call_args_list))
+        self.app.create_construction_document.assert_called_once()
+        self.app.agent.run.assert_called_once()
 
     def test_assumption_consent_still_allows_distinct_questions_on_same_passport(self):
         from backend import PassportProviderStalled

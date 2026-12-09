@@ -11,6 +11,7 @@ import {call,tools} from '../mcp/engineer-server.mjs';
 import {compileBuildPlan, listWorkflows, loadWorkflow, previewWorkflowCandidate, saveWorkflowCandidate} from '../mcp/workflows.mjs';
 import {hexSupportPassportModules, listCandidates, promoteCandidate} from '../mcp/recipes.mjs';
 import {McpClient} from './mcp-client.mjs';
+import {directedBoreMaterial,planDirectedBore} from '../mcp/directed-bore-plan.mjs';
 
 const observed=(value,unit)=>({value,unit,status:'confirmed',source_box:[10,10,20,20]});
 const feature=(id,parameters)=>({id,required:Object.keys(parameters),parameters});
@@ -496,4 +497,66 @@ test('checked world-coordinate plate routes all isolated pockets and rejects mis
   assert.equal((await matchPassportRecipe(record([base,cut('pocket',[22,20],[38,32],10)]))).stepwise,undefined);
   const extra=feature('rib',{height:mm(5)});
   assert.equal((await matchPassportRecipe(record([base,left,right,pocket,extra]))).stepwise,undefined);
+});
+
+
+test('scopes an angled bore to its reviewed feature and rejects unresolved or unapproved coordinates',async()=>{
+  const bore=feature('angled_link',{
+    shape:observed('directed_bore'),diameter:observed(.8,'mm'),
+    start_x:observed(0,'mm'),start_y:observed(14,'mm'),start_z:observed(47,'mm'),
+    end_x:observed(0,'mm'),end_y:observed(12.36,'mm'),end_z:observed(42.5,'mm'),
+  });
+  const passport=record([bore]);
+  assert.deepEqual((await matchPassportRecipe(passport)).scoped_stages,[{
+    drawing_id:'unit-passport',revision:2,scope:'directed_bore',feature_id:'angled_link',
+  }]);
+  passport.audit.issues.push({code:'GAP'});
+  assert.equal((await matchPassportRecipe(passport)).scoped_stages,undefined);
+  passport.audit.issues.pop();
+  bore.parameters.end_y={value:12.36,unit:'mm',status:'assumed',note:'inferred from section'};
+  assert.equal((await matchPassportRecipe(passport)).scoped_stages,undefined);
+  passport.body.allow_assumptions=true;
+  assert.equal((await matchPassportRecipe(passport)).scoped_stages.length,1);
+  bore.parameters.end_y.note='';
+  assert.equal((await matchPassportRecipe(passport)).scoped_stages,undefined);
+});
+
+test('directed bore controls prove interior removal without confusing the adjacent wall with the cut',()=>{
+  const spec={start_mm:[0,18.5,47],end_mm:[0,17.867566,42.5],diameter_mm:.8,target_ref:{kind:'operation',id:9}};
+  const plan=planDirectedBore(spec);
+  assert.deepEqual(plan.suggested_steps.map(step=>step.id),['create_cylinder','transform_operation','boolean']);
+  assert.equal(plan.suggested_steps[2].args.target_ref,spec.target_ref);
+  const before=directedBoreMaterial(spec,false),after=directedBoreMaterial(spec,true);
+  assert.equal(before.length,6);
+  assert.ok(before.every(sample=>sample.enclosure==='inside'));
+  for(let i=0;i<after.length;i+=2){
+    assert.deepEqual(after[i],{...before[i],enclosure:'outside'});
+    assert.deepEqual(after[i+1],before[i+1]);
+    assert.ok(Math.abs(after[i+1].point_mm[0]-.6)<1e-9);
+    assert.equal(after[i].point_mm[2],after[i+1].point_mm[2]);
+  }
+  assert.throws(()=>planDirectedBore({...spec,end_mm:spec.start_mm}),/DISTINCT_ENDPOINTS/);
+});
+
+
+test('builds a complete rectangular stock and directed bore route only for matching reviewed features',async()=>{
+  const base=feature('base',{
+    shape:observed('rectangle'),coordinate_basis:observed('world_xyz'),
+    length:observed(40,'mm'),width:observed(30,'mm'),thickness:observed(20,'mm'),
+    x_min:observed(-20,'mm'),y_min:observed(-15,'mm'),z_min:observed(-10,'mm'),
+  });
+  const bore=feature('oblique',{
+    shape:observed('directed_bore'),diameter:observed(3,'mm'),
+    start_x:observed(-9,'mm'),start_y:observed(-3,'mm'),start_z:observed(-13,'mm'),
+    end_x:observed(9,'mm'),end_y:observed(3,'mm'),end_z:observed(13,'mm'),
+  });
+  const matched=await matchPassportRecipe(record([base,bore]));
+  assert.deepEqual(matched.stepwise,{kind:'directed_bore_block',drawing_id:'unit-passport',revision:2,
+    min_mm:[-20,-15,-10],max_mm:[20,15,10],stock_id:'base',bore_ids:['oblique']});
+  assert.equal((await matchPassportRecipe(record([{...base,id:'f1'},bore]))).stepwise.stock_id,'f1');
+  assert.equal((await matchPassportRecipe(record([base,bore,hole('hole_1',5,5,6)]))).stepwise,undefined);
+  const outside={...bore,parameters:{...bore.parameters,start_y:observed(40,'mm'),end_y:observed(40,'mm')}};
+  const partial=await matchPassportRecipe(record([base,outside]));
+  assert.equal(partial.stepwise,undefined);
+  assert.equal(partial.scoped_stages[0].feature_id,'oblique');
 });
