@@ -478,7 +478,9 @@ class ProviderStreamInterrupted(ValueError):
 
 
 class ProviderAnswerLimit(ValueError):
-    pass
+    def __init__(self, message, usage=None):
+        super().__init__(message)
+        self.usage = usage
 
 
 class ProviderContextLimit(ValueError):
@@ -781,7 +783,10 @@ class ApiAgent:
             try:
                 message,usage=self.read_provider_response(request,item_id,cancelled)
                 completed=True
-            except ProviderAnswerLimit:
+            except ProviderAnswerLimit as error:
+                if error.usage is not None:
+                    self.emit(event('usage',item_id=item_id,usage=error.usage,provider='API'))
+                self.emit(event('provider_output_limit',item_id=item_id,max_tokens=body.get('max_tokens')))
                 self.emit(event('message_superseded',item_id=item_id))
                 if not self.small_local_context or passport_draft or source_numbers or answer_retried or retry>=2 or cancelled.is_set():
                     raise
@@ -1038,7 +1043,9 @@ class ApiAgent:
         fields = ('features','passport')
         schema = {'type':'object','properties':{field:properties[field] for field in fields},
                   'required':list(fields),'additionalProperties':False}
-        compact = bool(user_clarified and self.local_flash_preset and self.settings.get('drawing_text_only') is True)
+        source = record.get('source') or {}
+        compact = (self.local_flash_preset and self.settings.get('drawing_text_only') is True
+                   and (user_clarified or bool(source.get('sha256'))))
         if compact:
             from passport_compact_draft import COMPACT_PASSPORT_DRAFT_SCHEMA, compile_compact_passport_draft
         if compact and clarification:
@@ -1058,7 +1065,6 @@ class ApiAgent:
         context = {key:record[key] for key in ('source','body','ocr') if key in record}
         if self.settings.get('drawing_text_only') is True:
             from drawing_input import drawing_numeric_candidates, drawing_stroke_evidence
-            source = record.get('source') or {}
             strokes = drawing_stroke_evidence(self.mcp,drawing_id,revision,source)
             if cancelled.is_set():
                 return None
@@ -1082,7 +1088,7 @@ class ApiAgent:
                 family='rounded_hex_support'
             elif all(re.search(pattern,prompt,re.I) for pattern in (r'фланц|фланец',r'ушк|\bух[ао]',r'канал',r'стойк')):
                 family='two_ear_bracket'
-        if family:
+        if user_clarified and family:
             name='tflex_describe_passport_structure'
             if any(tool['name']==name for tool in self.mcp.tools):
                 try:
@@ -1129,7 +1135,7 @@ class ApiAgent:
                 'При ambiguous варианты конфликтуют. Не выбирай один из них по оценке OCR. '
                 'Эти чтения помогают найти надпись, но сами не подтверждают размер. '
                 'Рамки видов в пикселях не являются размерами детали. '
-                'OCR-кандидат сам по себе не является исходным требованием или геометрическим элементом. '
+                'Признак — это часть детали: например, стойка, отверстие или паз. Не добавляй как признаки рамку, размерную надпись или OCR-кандидата. '
                 'Сомнительный фрагмент связывай с конкретным параметром только при геометрическом основании. '
                 'Для числового вывода покажи область или OCR-метки, из которых он получен. '
                 'Отмечай существенные пробелы в gaps. Сами кандидаты остаются в OCR текущего паспорта. '
@@ -3904,10 +3910,10 @@ class ApiAgent:
         raise RuntimeError('Достигнут предел 80 циклов. Продолжите новым сообщением.')
 
 
-def rejected_completion(reason):
+def rejected_completion(reason, usage=None):
     cause={'length':'лимит длины ответа','content_filter':'фильтр содержимого'}[reason]
-    error_type = ProviderAnswerLimit if reason=='length' else ValueError
-    return error_type(f'Ответ API остановлен сервером. Причина — {cause}. Инструменты из ответа не выполнены.')
+    message=f'Ответ API остановлен сервером. Причина — {cause}. Инструменты из ответа не выполнены.'
+    return ProviderAnswerLimit(message,usage) if reason=='length' else ValueError(message)
 
 
 def provider_reasoning(message):
@@ -3972,9 +3978,9 @@ def provider_choices(data, *, error_event=False):
     return choices
 
 
-def validate_finish_reason(reason):
+def validate_finish_reason(reason, usage=None):
     if reason in ('length','content_filter'):
-        raise rejected_completion(reason)
+        raise rejected_completion(reason,usage)
     if reason == 'error':
         raise ProviderStreamInterrupted('Провайдер прервал ответ. Вызовы инструментов из этого ответа не выполнены.')
     if reason not in (None,'','stop','tool_calls'):
@@ -4037,7 +4043,7 @@ def api_response(response, emit, item_id, *, preserve_reasoning=False, max_bytes
         if len(choices)!=1:
             raise ValueError('API вернул неожидаемое число вариантов ответа. Вызовы инструментов не выполнены.')
         choice=choices[0]
-        validate_finish_reason(choice.get('finish_reason'))
+        validate_finish_reason(choice.get('finish_reason'),data.get('usage'))
         message = choice.get('message')
         if (not isinstance(message,dict) or message.get('role') not in (None,'assistant')
                 or message.get('content') is not None and not isinstance(message['content'],str)):
@@ -4063,12 +4069,19 @@ def api_response(response, emit, item_id, *, preserve_reasoning=False, max_bytes
             raise ProviderStreamInterrupted('API вернул незавершённый кадр потока.') from error
         choices=provider_choices(data,error_event=error_event)
         if data.get('usage'):usage=data['usage']
+        if finish_reason=='length':
+            continue
         for choice in choices:
             index=choice.get('index',0)
             if choice_index is not None and choice_index!=index:
                 raise ValueError('API вернул неожидаемое число вариантов ответа. Вызовы инструментов не выполнены.')
             choice_index=index
             reason = choice.get('finish_reason')
+            if reason=='length':
+                # The optional usage-only frame follows the last choice in OpenAI-style SSE.
+                finish_reason = reason
+                finished = True
+                continue
             validate_finish_reason(reason)
             delta=choice.get('delta')
             if delta is None:
@@ -4106,6 +4119,7 @@ def api_response(response, emit, item_id, *, preserve_reasoning=False, max_bytes
                 entry['id'] += identifier or ''
                 entry['function']['name'] += name or ''
                 entry['function']['arguments'] += arguments or ''
+    validate_finish_reason(finish_reason,usage)
     if not finished:
         raise ProviderStreamInterrupted('Ответ API оборвался. Вызовы инструментов из этого ответа не выполнены.')
     message={'role':'assistant','content':''.join(content) or None}

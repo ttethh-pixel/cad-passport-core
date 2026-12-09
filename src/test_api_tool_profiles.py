@@ -55,6 +55,32 @@ class ApiProfileTests(unittest.TestCase):
                 agent.request_schema_completion(history,schema,'Проверка',threading.Event())
         wire.assert_called_once()
 
+    def test_exhausted_stream_logs_usage_without_dispatching_partial_tools(self):
+        from backend import ProviderAnswerLimit
+        usage={'prompt_tokens':1720,'completion_tokens':4096}
+        frames=[
+            {'choices':[{'finish_reason':'length','delta':{'tool_calls':[{'index':0,'function':{'arguments':'{'}}]}}]},
+            {'choices':[],'usage':usage},
+        ]
+        response=io.BytesIO((''.join('data: '+json.dumps(frame)+'\n\n' for frame in frames)+
+                             'data: [DONE]\n\n').encode())
+        response.headers={'Content-Type':'text/event-stream'}
+        settings={'url':'http://127.0.0.1:8080/v1','model':'qwen3.8-flash-next-iq2_xs'}
+        emit=Mock()
+        agent=ApiAgent(settings,Mock(),Mock(),mcp=Mock(mode_instructions='',application_id='fixture'),emit=emit)
+        with self.assertRaises(ProviderAnswerLimit) as failure:
+            api_response(response,emit,'test')
+        self.assertEqual(failure.exception.usage,usage)
+        history=[{'role':'system','content':'Паспорт'},{'role':'user','content':'Разбери лист'}]
+        schema={'name':'drawing_passport_compact_draft','schema':{'type':'object'}}
+        with patch.object(agent,'read_provider_response',side_effect=failure.exception):
+            with self.assertRaises(ProviderAnswerLimit):
+                agent.request_schema_completion(history,schema,'Проверка',threading.Event())
+        events=[call.args[0] for call in emit.call_args_list]
+        self.assertEqual([row['usage'] for row in events if row['type']=='usage'],[usage])
+        self.assertEqual([row['max_tokens'] for row in events if row['type']=='provider_output_limit'],[4096])
+        self.assertNotIn('model_choice',[row['type'] for row in events])
+
     def test_view_layout_requests_only_a_bounded_read_only_proposal(self):
         settings={'url':'http://127.0.0.1:8080/v1','model':'qwen3.8-flash-next-iq2_xs'}
         mcp=Mock(mode_instructions='',application_id='fixture')
@@ -2857,6 +2883,28 @@ class CompactToolsTests(unittest.TestCase):
         self.assertEqual(save['arguments']['features'][0]['parameters']['diameter'],{
             'value':28,'status':'confirmed','unit':'mm','candidate_ids':['d1'],'requirement_ids':['bore-d'],
         })
+
+    def test_fresh_local_raster_offers_compact_draft_and_keeps_normal_preflight(self):
+        from backend import PassportDraftBlocked
+        drawing_id='6e9ab760-66e3-47eb-9729-1e35c06d0c21'
+        record={'drawing_id':drawing_id,'revision':1,'source':{'sha256':'a'*64,'width':100,'height':100},
+                'body':{'candidate_ids':[],'features':[]}}
+        mcp=Mock(tools=self.tools,application_id='fixture',mode_instructions='')
+        ready={'status':'succeeded','drawing_id':drawing_id,'revision':1,'ready_for_construction':False,
+               'issues':[{'code':'VIEW_UNREVIEWED','id':'front'}]}
+        mcp.call.side_effect=[{'structuredContent':value} for value in (record,ready)]
+        settings={'url':'http://127.0.0.1:8080/v1','model':'qwen3.8-flash-next-iq2_xs','drawing_text_only':True}
+        agent=ApiAgent(settings,Mock(),Mock(),mcp=mcp)
+        draft={'views':[{'i':'front','k':'view','l':'Главный','r':False,'b':[0,0,80,60]}],
+               'features':[],'steps':[],'gaps':[],'source_requirements':[]}
+        reply={'tool_calls':[{'function':{'name':'drawing_passport_compact_draft','arguments':json.dumps(draft)}}]}
+        with patch.object(agent,'read_provider_response',return_value=(reply,None)) as wire:
+            with self.assertRaisesRegex(PassportDraftBlocked,'Главный'):
+                agent.recover_passport_draft(drawing_id,'Построй модель.',threading.Event())
+        self.assertEqual(json.loads(wire.call_args.args[0].data)['tool_choice']['function']['name'],
+                         'drawing_passport_compact_draft')
+        self.assertEqual([call.args[1]['name'] for call in mcp.call.call_args_list],
+                         ['tflex_get_drawing_passport','tflex_check_drawing_passport_update'])
 
     def test_local_grouped_passport_preflights_and_saves_only_complete_group_set(self):
         from backend import PassportDraftBlocked
