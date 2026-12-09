@@ -1,6 +1,58 @@
 const equal=(a,b)=>Math.abs(a-b)<0.001;
 const near=(a,b)=>Math.hypot(...a.map((n,i)=>n-b[i]))<0.001;
 
+// Find a narrow bottom entrance below a wider native counterbore. Face bounds
+// choose interior sample points; they do not establish that material is present.
+export function planCounterboreLandProbes(plan){
+  if(!plan.useContourExtents||!plan.min||!plan.max)return [];
+  const bottom=plan.min[2];
+  const cut=plan.creation.primary_section_point_mm?.[0]??(plan.min[0]+plan.max[0])/2;
+  const faces=(plan.faces??[]).filter(face=>face.bounds_valid);
+  const cylinders=faces.filter(face=>Math.abs(face.cylinder_axis?.[2]??0)>0.999999&&
+    face.cylinder_diameter_mm>0&&face.cylinder_axis_origin_mm);
+  const probes=[];
+  for(const cavity of cylinders){
+    const [step,roof]=cavity.bore_axial_span_mm??[];
+    if(!(step>bottom+.001&&roof>step+.001))continue;
+    const center=cavity.cylinder_axis_origin_mm.slice(0,2);
+    const radius=cavity.cylinder_diameter_mm/2;
+    const dx=cut-center[0];
+    if(Math.abs(dx)>=radius-.001)continue;
+    const outerChord=Math.sqrt(radius*radius-dx*dx);
+    const entryDiameters=cylinders.filter(face=>face.cylinder_diameter_mm<cavity.cylinder_diameter_mm-.001&&
+      equal(face.min_mm[2],bottom)&&equal(face.max_mm[2],step)&&near(center,face.cylinder_axis_origin_mm.slice(0,2)))
+      .map(face=>face.cylinder_diameter_mm);
+    if(!entryDiameters.length||!entryDiameters.every(value=>equal(value,entryDiameters[0])))continue;
+    const entryRadius=entryDiameters[0]/2;
+    const innerChord=Math.sqrt(Math.max(0,entryRadius*entryRadius-dx*dx));
+    for(const shoulder of faces){
+      if(shoulder.surface_type!=='PlaneSurface'||!(shoulder.plane_normal?.[2]<-0.999999)||
+         !equal(shoulder.min_mm[2],step)||!equal(shoulder.max_mm[2],step)||
+         !(cut>shoulder.min_mm[0]+.001&&cut<shoulder.max_mm[0]-.001))continue;
+      for(const side of [-1,1]){
+        const [nearEdge,farEdge]=[shoulder.min_mm[1],shoulder.max_mm[1]].map(y=>(y-center[1])*side).sort((a,b)=>a-b);
+        const low=Math.max(innerChord,nearEdge),high=Math.min(outerChord,farEdge);
+        if(high-low<.1)continue;
+        const y=center[1]+side*(low+high)/2;
+        const delta=Math.min(.1,(step-bottom)/8,(roof-step)/8);
+        const points=[[cut,y,bottom-delta],[cut,y,bottom+delta],[cut,y,(bottom+step)/2],
+          [cut,y,step-delta],[cut,y,step+delta]];
+        probes.push({center,radius,entryRadius,cut,step,roof,bottom,side,low,high,points});
+      }
+    }
+  }
+  return probes.length<=12?probes:[];
+}
+
+export function confirmedCounterboreLands(probes,samples){
+  const expected=['outside','inside','inside','inside','outside'];
+  if(samples?.length!==probes.flatMap(probe=>probe.points).length)return [];
+  return probes.filter((probe,i)=>probe.points.every((point,j)=>{
+    const row=samples[i*expected.length+j];
+    return row?.enclosure===expected[j]&&Array.isArray(row.point_mm)&&row.point_mm.length===3&&near(point,row.point_mm);
+  }));
+}
+
 export function inspectBoreFamilies(faces){
   const axes=[];
   for(const face of faces??[]){

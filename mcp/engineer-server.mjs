@@ -18,7 +18,8 @@ import {prepareDrawingBatch,prepareAxialBushingDrawing,compileDrawingAnnotations
 import {checkDimensionBoundsOverlaps} from './dimension-bounds-overlaps.mjs';
 import {placeDrawingAnnotations} from './annotation-layout.mjs';
 import {inspectBoreFamilies,chooseBoreSection,inspectRectangularChannels,chooseChannelSections,inspectSteppedChannels,
-  inspectCrossedChannels,chooseCrossedChannelSections,inspectTopRectangularCuts,chooseTopRectangularSection} from './drawing-model-features.mjs';
+  inspectCrossedChannels,chooseCrossedChannelSections,inspectTopRectangularCuts,chooseTopRectangularSection,
+  planCounterboreLandProbes,confirmedCounterboreLands} from './drawing-model-features.mjs';
 import {requireStockFrame,resolveStockFrame,inspectInstalledFrame} from './drawing-frame-template.mjs';
 import {inspectInstanceJournal} from './journal-inspection.mjs';
 import {catalogEvidence,annotateOperation} from './catalog-evidence.mjs';
@@ -1193,9 +1194,10 @@ async function prepareNativeDrawingPlan({document_id,expected_revision,sheet_for
   if(!Array.isArray(target.drawing_pages)||(phase==='dimensions'?!target.drawing_pages.includes(sampleFlangeSheet):
        target.drawing_pages.includes(sampleFlangeSheet)||(axial_bushing&&target.drawing_pages.length>0)))
     return {status:'not_applicable',reason:'drawing_absence_not_verified'};
-  if(plan.kind!=='ribbed_support'&&connection.drawingAnnotationsVersion>=31){
-    const solids=before.context.operations.filter(operation=>operation.top_level&&operation.ref?.kind==='operation');
-    if(solids.length===1)plan.faces=(await post({action:'faces',target_ref:solids[0].ref,
+  const solids=before.context.operations.filter(operation=>operation.top_level&&operation.ref?.kind==='operation');
+  const solid=solids.length===1?solids[0].ref:null;
+  if(solid&&plan.kind!=='ribbed_support'&&connection.drawingAnnotationsVersion>=31){
+    plan.faces=(await post({action:'faces',target_ref:solid,
       ...(connection.drawingAnnotationsVersion>=33&&{include_bore_evidence:true}),
       ...(connection.drawingAnnotationsVersion>=42&&{include_channel_evidence:true})})).faces;
   }
@@ -1246,6 +1248,13 @@ async function prepareNativeDrawingPlan({document_id,expected_revision,sheet_for
         face.bore_axis_void_above!==face.bore_axis_void_below&&face.bore_axial_span_mm);
       if(blind)selection[key]=blind.cylinder_axis_origin_mm;
     }
+  }
+  const landProbes=!axial_bushing&&solid?planCounterboreLandProbes(plan):[];
+  if(landProbes.length){
+    const evidence=await post({action:'sample_material',target_ref:solid,
+      points_mm:landProbes.flatMap(probe=>probe.points)});
+    if(evidence.target_ref?.document_id===document_id&&evidence.target_ref?.revision===expected_revision)
+      plan.counterboreLands=confirmedCounterboreLands(landProbes,evidence.samples);
   }
   return {plan,document,view_scale};
 }

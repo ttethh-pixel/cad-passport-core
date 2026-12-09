@@ -616,6 +616,61 @@ function channelFloor(view,channelHeight){
   return candidates.sort((a,b)=>b.floor.span-a.floor.span)[0].annotation;
 }
 
+function counterboreLandAnnotations(view,plan){
+  const lands=plan.counterboreLands??[];
+  if(!lands.length)return [];
+  const [,middleY,middleZ]=plan.min.map((value,i)=>(value+plan.max[i])/2);
+  const confirmed=[];
+  for(const land of lands){
+    const {bottom,step,roof,center,radius,cut,low,high,side,points}=land;
+    const elevation=z=>middleZ-z;
+    const sampleY=middleY-points[2][1];
+    const endpoints=worldZ=>view.lines.filter(line=>line.axis===1&&line.outlineId&&close(line.mid[0],elevation(worldZ))&&
+      range(line,1)[0]<sampleY-.001&&range(line,1)[1]>sampleY+.001).flatMap(line=>
+      line.points.filter(point=>{
+        const [x,y]=point.position;
+        const distance=(middleY-y-center[1])*side;
+        return close(x,elevation(worldZ))&&(close(distance,low)||close(distance,high));
+      }).map(point=>({line,point})));
+    const matches=endpoints(step).flatMap(first=>endpoints(bottom).filter(second=>
+      close(first.point.position[1],second.point.position[1])).map(second=>[first,second]));
+    if(matches.length!==1)continue;
+    const [first,second]=matches[0];
+    const anchor=({line,point})=>({outline_id:line.outlineId,kind:'point',point_id:point.id});
+    if(confirmed.some(other=>at(other.center,center)&&close(other.step,step)))continue;
+    const chord=Math.sqrt(radius*radius-(cut-center[0])**2);
+    confirmed.push({...land,profile:[[elevation(roof),elevation(step)],[middleY-center[1]-chord,middleY-center[1]+chord]],
+      annotation:add(view,'add_section_between_dimension','contour_extent',{
+        axis:'x',first:anchor(first),second:anchor(second),expected_mm:step-bottom,offset_mm:side*12,
+      })});
+  }
+  return confirmed;
+}
+
+function counterboreSectionDiameter(candidate,view,plan,land){
+  if(candidate.view!==view.name||candidate.profile_axis!=='x'||candidate.missing!=='roof_or_opening')return null;
+  const origin=plan.min.map((value,i)=>(value+plan.max[i])/2);
+  const cutY=plan.creation.additional_section?.through_model_point_mm?.[1]??origin[1];
+  if(!close(cutY,land.center[1]))return null; // An offset slice measures a chord.
+  const x=origin[0]-land.center[0],low=land.step-origin[2],high=land.roof-origin[2];
+  const span=[x-land.radius,x+land.radius];
+  if(!at(candidate.floor_interval_mm,span)||!close(candidate.floor_level_mm,high)||
+     !close(candidate.wall_end_level_mm,low))return null;
+  const walls=span.map(position=>uniqueLine(view,[position,(low+high)/2],high-low,1));
+  if(!walls.every(wall=>wall?.outlineId&&candidate.outline_ids.includes(wall.outlineId)))return null;
+  const [first,second]=walls;
+  const annotation=between(view,first,second,endAt(first,1,high),endAt(second,1,high),2*land.radius,18);
+  annotation.args.section_between.prefix='diameter';
+  return annotation;
+}
+
+function matchesCounterboreProfile(feature,profile){
+  const {floor,mouth,roof}=feature;
+  if(!roof)return false;
+  const across=[floor.level,mouth].sort((a,b)=>a-b);
+  return at([floor.start,floor.end],profile[floor.axis])&&at(across,profile[1-floor.axis]);
+}
+
 function crossedChannelFloor(feature,plan){
   if(!plan.useContourExtents)return null;
   const {view,floor}=feature;
@@ -981,8 +1036,18 @@ function genericAnnotations(top,primary,second,plan,baseView){
     }
   }
   const channels=[rectangularContours(primary),rectangularContours(second)];
-  const features=[...channels.flatMap(channel=>channel.features),...rectangularContours(top).features.filter(feature=>!feature.roof)];
+  const lands=counterboreLandAnnotations(primary,plan);
+  const features=[...channels.flatMap(channel=>channel.features),...rectangularContours(top).features.filter(feature=>!feature.roof)]
+    .filter(feature=>feature.view!==primary||!lands.some(land=>matchesCounterboreProfile(feature,land.profile)));
   const contourFeatures=[...boreDepths];
+  for(const land of lands){
+    const {annotation,center,radius,entryRadius,bottom,step}=land;
+    const {first,second,expected_mm}=annotation.args.contour_extent;
+    addCheck(annotation);
+    contourFeatures.push({view:primary.name,kind:'counterbore_land_thickness',center_mm:center,diameter_mm:2*radius,
+      entry_diameter_mm:2*entryRadius,z_mm:[bottom,step],thickness_mm:expected_mm,
+      outline_ids:[first.outline_id,second.outline_id]});
+  }
   const coveredPocketProfiles=[];
   const origin=plan.min?.map((value,i)=>(value+plan.max[i])/2);
   const sectionY=plan.creation?.additional_section?.through_model_point_mm?.[1]??origin?.[1];
@@ -1109,6 +1174,14 @@ function genericAnnotations(top,primary,second,plan,baseView){
       bore.outline_ids.every(id=>id&&candidate.outline_ids.includes(id))));
   const blindTraces=[...blindBoreTraces(second,plan),...blindBoreTraces(primary,plan,true)];
   unresolvedContours=unresolvedContours.filter(candidate=>{
+    const diameters=lands.flatMap(land=>counterboreSectionDiameter(candidate,second,plan,land)??[]);
+    if(diameters.length===1){
+      const [annotation]=diameters;
+      addCheck(annotation);
+      contourFeatures.push({view:second.name,kind:'counterbore_section_diameter',
+        diameter_mm:annotation.args.section_between.expected_mm,outline_ids:candidate.outline_ids});
+      return false;
+    }
     const blind=distinct(blindTraces,trace=>candidate.view===trace.view&&(
       (candidate.missing==='opposite_wall'&&trace.full_walls===1&&candidate.outline_ids.length>=2)||
       (candidate.missing==='roof_or_opening'&&trace.full_walls===2&&candidate.profile_axis===trace.profile_axis&&

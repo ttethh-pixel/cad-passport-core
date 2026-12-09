@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {inspectBoreFamilies,chooseBoreSection,inspectRectangularChannels,chooseChannelSections,inspectSteppedChannels,
-  inspectCrossedChannels,chooseCrossedChannelSections,inspectTopRectangularCuts,chooseTopRectangularSection} from '../mcp/drawing-model-features.mjs';
+  inspectCrossedChannels,chooseCrossedChannelSections,inspectTopRectangularCuts,chooseTopRectangularSection,
+  planCounterboreLandProbes,confirmedCounterboreLands} from '../mcp/drawing-model-features.mjs';
 
 test('measured windows and pockets share a useful section only when their reliable outlines overlap',()=>{
   const min=[-35,-25,0],max=[35,25,10];
@@ -124,4 +125,29 @@ test('chooses sections outside the shared opening of two crossed channel profile
 test('horizontal cylinder evidence is not interpreted as a Z bore',()=>{
   const side={...wall(1,2,6,0,8),bore_axial_axis:'X'};
   assert.deepEqual(inspectBoreFamilies([side]).bores,[]);
+});
+
+test('requires native material either side of the shoulder before dimensioning a residual land',()=>{
+  const cylinder=(diameter,minZ,maxZ)=>({surface_type:'CylinderSurface',bounds_valid:true,
+    cylinder_diameter_mm:diameter,cylinder_axis:[0,0,1],cylinder_axis_origin_mm:[4,3,0],
+    min_mm:[4-diameter/2,3-diameter/2,minZ],max_mm:[4+diameter/2,3+diameter/2,maxZ]});
+  const plan={useContourExtents:true,min:[-30,-30,10],max:[34,36,55],
+    creation:{primary_section_point_mm:[-8,3,30]},faces:[
+      cylinder(54,10,16),{...cylinder(64,16,24),bore_axial_span_mm:[16,24]},
+      {surface_type:'PlaneSurface',bounds_valid:true,plane_normal:[0,0,-1],
+        min_mm:[-23,21,16],max_mm:[30,35,16]},
+    ]};
+  const probes=planCounterboreLandProbes(plan);
+  assert.equal(probes.length,1);
+  const {points,side,step,bottom}=probes[0];
+  assert.deepEqual([side,bottom,step],[1,10,16]);
+  assert.ok(points.every(([x,y])=>x===-8&&y>27&&y<33));
+  const expected=['outside','inside','inside','inside','outside'];
+  const material=points.map((point_mm,i)=>({point_mm,enclosure:expected[i]}));
+  assert.deepEqual(confirmedCounterboreLands(probes,material),probes);
+  assert.deepEqual(confirmedCounterboreLands(probes,material.slice().reverse()),[]);
+  assert.deepEqual(confirmedCounterboreLands(probes,material.map((row,i)=>
+    i===4?{...row,enclosure:'on'}:row)),[]);
+  assert.deepEqual(planCounterboreLandProbes({...plan,faces:plan.faces.slice(0,2)}),[]);
+  assert.deepEqual(planCounterboreLandProbes({...plan,creation:{primary_section_point_mm:[37,3,30]}}),[]);
 });
