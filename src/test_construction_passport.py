@@ -202,6 +202,36 @@ class ConstructionPassportTests(unittest.TestCase):
         self.app.try_raster_stock_prototype.assert_called_once_with(original,'passport',publish,metrics)
         self.app.wait_task_answer.assert_not_called()
 
+    def test_quick_stock_builds_independent_features_before_asking_for_bore_depth(self):
+        source=Path('drawing.jpg')
+        geometry={'base_xyz_mm':[120,70,30],'tower_diameter_mm':60,'tower_top_z_mm':100,
+                  'notch_xy_mm':[15,30],'through_bore_mm':15,'counterbore_diameter_mm':30}
+        spec={'length':120,'width':70,'thickness':30,'height':100,'diameter':60,
+              'extensions':{'geometry':geometry,'stages':['notches'],'pending':'counterbore_depth_mm'}}
+        self.app.read_drawing_passport.return_value={'revision':2,'preliminary_draft':{'draft':{}}}
+        publish=Mock()
+        applied=[]
+
+        def stage(support,_document,_invoke,*,existing,stages):
+            if stages==['bores']:
+                self.assertEqual(support.geometry['counterbore_depth_mm'],50)
+            applied.append((stages,existing))
+            return {'document_id':'part','revision':existing['revision']+1,'features':[]}
+
+        def answer(question):
+            self.assertIn('глубина',question)
+            self.assertEqual([item[0] for item in applied],[['notches']])
+            return '50 мм'
+
+        with patch('app.read_stock_prototype',return_value=spec), patch(
+                'app.build_stock_prototype',return_value={'document_id':'part','revision':3}), patch(
+                'app.execute_support',side_effect=stage):
+            self.assertTrue(App.try_raster_stock_prototype(self.app,source,'passport',publish,
+                             {'review_mode':'Быстро'},answer_dimension=answer))
+        self.assertEqual(applied,[(['notches'],{'document_id':'part','revision':3}),
+                                  (['bores'],{'document_id':'part','revision':4})])
+        self.app.create_construction_document.assert_called_once()
+
     def test_local_passport_uses_structured_first_read_without_consent_to_assume(self):
         self.app.read_drawing_passport.return_value=self.record()
         self.app.agent.local_flash_preset=True

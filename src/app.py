@@ -52,6 +52,7 @@ from step_capsule import verify_rebuilt_capsule
 from support_build import execute_support, support_passport_checks
 from support_passport import support_spec_from_drawing_passport
 from raster_stock_prototype import build_stock_prototype, read_stock_prototype, stock_prototype_passport
+from raster_stock_features import LABELS as STOCK_EXTENSION_LABELS, extension_spec
 from passport_recipe import (PASSPORT_GUIDANCE, build_passport_stepwise, construction_passport_blockers,
                              continue_reviewed_axial_base, run_passport_recipe,
                              save_checked_passport_update, save_confirmed_gap_dimension,
@@ -3219,9 +3220,10 @@ class App(tk.Tk):
         publish('message_completed',item_id='axial-prototype',text=summary)
         return True
 
-    def try_raster_stock_prototype(self, source, drawing_id, publish, metrics):
+    def try_raster_stock_prototype(self, source, drawing_id, publish, metrics, *, answer_dimension=None):
         record=self.read_drawing_passport(self.mcp,drawing_id)
-        spec=read_stock_prototype(self.mcp,record,source)
+        quick=metrics.get('review_mode')=='Быстро'
+        spec=read_stock_prototype(self.mcp,record,source,include_extensions=quick)
         if spec is None or self.cancelled.is_set():
             return False
         revision=record['revision']
@@ -3237,13 +3239,54 @@ class App(tk.Tk):
         self.mcp.passport_only=False
         self.create_construction_document(publish)
         invoke=self.agent.build_invoker(self.cancelled,'raster_stock_prototype')
-        build_stock_prototype(spec,lambda:self.mcp.document,invoke)
+        stock=build_stock_prototype(spec,lambda:self.mcp.document,invoke)
         metrics['raster_stock_prototype']=spec
-        summary=(f'Построен черновой прототип: основание примерно {spec["length"]} × {spec["width"]} × '
-                 f'{spec["thickness"]} мм и центральная бобышка около Ø{spec["diameter"]} мм. '
-                 f'Общая высота около {spec["height"]} мм. Ширина {spec["width"]} мм прочитана с листа. '
-                 'Остальные размеры оценены по масштабу видов. T-FLEX подтвердил одно тело и габариты. '
-                 'Пазы, отверстия, рёбра и другие элементы пока нужно добавить.')
+        result=stock
+        extensions=spec.get('extensions') or {}
+        stages=list(extensions.get('stages',()))
+        completed=[]
+        def apply(selected):
+            nonlocal result
+            previous={key:result[key] for key in ('document_id','revision')}
+            self.mcp.check_current_passport_revisions({drawing_id:revision},action='Достройка остановлена')
+            result=execute_support(extension_spec(extensions),lambda:self.mcp.document,invoke,
+                                   existing=previous,stages=selected)
+            completed.extend(selected)
+            metrics['raster_stock_verified_features']=result['features']
+            publish('raster_stock_features_verified',drawing_id=drawing_id,revision=revision,
+                    document_id=previous['document_id'],stages=selected,features=result['features'])
+        if stages:
+            apply(stages)
+        if answer_dimension and extensions.get('pending')=='counterbore_depth_mm':
+            question='Какова глубина верхней расточки от верхнего торца бобышки, в мм?'
+            geometry=extensions['geometry']
+            while not self.cancelled.is_set():
+                response=answer_dimension(question)
+                if response is None or self.cancelled.is_set():
+                    return True
+                match=re.fullmatch(r'\s*([0-9]+(?:[.,][0-9]+)?)\s*(?:мм|mm)?[.!]?\s*',response,re.I) if isinstance(response,str) else None
+                if match:
+                    depth=float(match[1].replace(',','.'))
+                    shoulder=spec['height']-depth
+                    if spec['thickness']<shoulder<geometry.get('slot_floor_z_mm',spec['height']):
+                        geometry['counterbore_depth_mm']=depth
+                        publish('raster_stock_dimension_confirmed',parameter='counterbore_depth_mm',value_mm=depth)
+                        apply(['bores'])
+                        break
+                question='Укажите одним числом глубину верхней расточки в мм от верхнего торца бобышки.'
+        if completed:
+            summary=('Построена модель по чертежу. В той же детали после заготовки добавлены и проверены: '
+                     +', '.join(STOCK_EXTENSION_LABELS[key] for key in completed)+'. '
+                     f'Габариты {spec["length"]} × {spec["width"]} × {spec["height"]} мм. '
+                     'Часть размеров оценена по масштабу видов.')
+            remaining=[label for key,label in STOCK_EXTENSION_LABELS.items() if key not in completed]
+            if remaining:
+                summary+=' Требуют досверки: '+', '.join(remaining)+'.'
+        else:
+            summary=(f'Построена заготовка: основание примерно {spec["length"]} × {spec["width"]} × '
+                     f'{spec["thickness"]} мм и центральная бобышка около Ø{spec["diameter"]} мм. '
+                     f'Общая высота около {spec["height"]} мм. '
+                     'Для остальных элементов не удалось подтвердить форму и размеры.')
         publish('model_review',outcome='draft',text=summary)
         publish('message_completed',item_id='raster-stock-prototype',text=summary)
         return True
@@ -3822,7 +3865,15 @@ class App(tk.Tk):
                     and prepare_first and not (task.replay or task.resume_from or self.task_document_id or passport_report)
                     and not self.settings.get('confirm_mutations') and metrics.get('review_mode')!='Подробно'
                     and 'save' not in task.plan and len(prototype_sources)==1 and plain_drawing_model_request(task.prompt)):
-                if self.try_raster_stock_prototype(prototype_sources[0],passport_id,publish,metrics):
+                options={}
+                if metrics.get('review_mode')=='Быстро':
+                    def answer_dimension(question):
+                        question_id='raster-stock-dimension-'+str(uuid.uuid4())
+                        publish('message_completed',item_id=question_id,text=question)
+                        publish('clarification_requested',item_id=question_id,document=False)
+                        return self.wait_task_answer(task,answers,publish)
+                    options['answer_dimension']=answer_dimension
+                if self.try_raster_stock_prototype(prototype_sources[0],passport_id,publish,metrics,**options):
                     if item_id:publish('message_superseded',item_id=item_id)
                     return
             if not needs_document and (passport_problem or (allowed and question)):

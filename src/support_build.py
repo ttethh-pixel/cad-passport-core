@@ -320,8 +320,54 @@ def support_passport_checks(spec):
     return [{'feature_id':identifier,'checks':checks[identifier]} for identifier in checks]
 
 
-def execute_support(spec, document, invoke):
-    """Run ordinary typed CAD operations using only the bound document and current references."""
+def verify_support_stages(spec, measurement, faces, stages):
+    g=spec.geometry
+    x,y,base=g['base_xyz_mm']
+    diameter,top=g['tower_diameter_mm'],g['tower_top_z_mm']
+    checks={'bounds':_bounds(measurement,[-x/2,-y/2,0],[x/2,y/2,top])}
+    planes=[row for row in faces if row.get('plane_normal')]
+    if 'notches' in stages:
+        notch,width=g['notch_xy_mm']
+        back=x/2-notch
+        checks['base_end_notches']=all(any(
+            _bounds(face,[sign*back,-width/2,0],[sign*back,width/2,base])
+            and _axis(face['plane_normal'],0) for face in planes) for sign in (-1,1))
+    if 'ribs' in stages:
+        outer,upper,height=(g[key] for key in ('rib_outer_x_mm','rib_upper_x_mm','rib_upper_z_mm'))
+        half=g['rib_thickness_mm']/2
+        checks['two_ribs']=all(any(_bounds(face,[low,-half,base],[high,half,height])
+            for face in planes) for low,high in ((-outer,-upper),(upper,outer)))
+    if 'slot' in stages:
+        floor=g['slot_floor_z_mm']
+        half=g['slot_width_mm']/2
+        extent=math.sqrt((diameter/2)**2-half**2)
+        checks['slot']=all(any(_axis(face['plane_normal'],0) and _near(face['min_mm'][0],sign*half)
+            and _near(face['min_mm'][2],floor) and _near(face['max_mm'][2],top)
+            and _near(face['max_mm'][1],extent) for face in planes) for sign in (-1,1))
+    if 'bores' in stages:
+        step=top-g['counterbore_depth_mm']
+        for key,nominal,low,high in (('through_bore',g['through_bore_mm'],0,step),
+                                     ('counterbore',g['counterbore_diameter_mm'],step,top)):
+            checks[key]=any(_near(face.get('cylinder_diameter_mm'),nominal) and _axis(face.get('cylinder_axis'),2)
+                and _same(face.get('cylinder_axis_origin_mm',[])[:2],[0,0])
+                and _near(face['min_mm'][2],low) and _near(face['max_mm'][2],high)
+                and (low>0 or face.get('bore_axis_void_below') is True and face.get('bore_axis_void_above') is True)
+                for face in faces)
+    failed=[key for key,valid in checks.items() if not valid]
+    if measurement.get('valid') is not True or measurement.get('body_count')!=1:
+        failed.append('one_valid_body')
+    if failed:
+        raise RuntimeError('MCP не подтвердил признаки достройки: '+', '.join(failed)+'.')
+    return {'measurement':measurement,'features':[{'feature_id':key,'source':spec.sources[key],
+              'status':'checks_passed'} for key in checks]}
+
+
+def execute_support(spec, document, invoke, *, existing=None, stages=None):
+    """Run typed stages on an empty document or the exact verified preceding stock."""
+    complete={'notches','ribs','bores','slot'}
+    stages=complete if stages is None else set(stages)
+    if not stages or not stages<=complete:
+        raise ValueError('Некорректный набор этапов достройки.')
     pinned,revision = _stamp(document())
 
     def check_pinned():
@@ -334,16 +380,19 @@ def execute_support(spec, document, invoke):
         check_pinned()
         return data
 
-    listing = read('tflex_list_documents',{}).get('documents',[])
-    selected = [item for item in listing if item.get('document_id') == pinned]
-    if (len(selected) != 1 or _stamp(selected[0]) != (pinned,revision)
-            or selected[0].get('has_model') is not False or selected[0].get('has_drawing') is not False):
-        raise RuntimeError('Для построения опоры нужен пустой закреплённый 3D-документ.')
     context = read('tflex_get_context',{})
     if (_stamp(context.get('document')) != (pinned,revision)
-            or not isinstance(context.get('operations'),list)
-            or any(context.get(key) for key in ('operations','profiles','sketches','nodes','paths','lcss'))):
-        raise RuntimeError('Для построения опоры нужен пустой закреплённый 3D-документ.')
+            or not isinstance(context.get('operations'),list)):
+        raise RuntimeError('MCP не подтвердил текущую геометрию детали.')
+    if existing is None:
+        listing = read('tflex_list_documents',{}).get('documents',[])
+        selected = [item for item in listing if item.get('document_id') == pinned]
+        if (len(selected) != 1 or _stamp(selected[0]) != (pinned,revision)
+                or selected[0].get('has_model') is not False or selected[0].get('has_drawing') is not False
+                or any(context.get(key) for key in ('operations','profiles','sketches','nodes','paths','lcss'))):
+            raise RuntimeError('Для построения опоры нужен пустой закреплённый 3D-документ.')
+    elif existing != {'document_id':pinned,'revision':revision}:
+        raise RuntimeError('Текущая ревизия отличается от проверенной заготовки.')
 
     native_mass_properties = context.get('native_mass_properties')
 
@@ -387,61 +436,73 @@ def execute_support(spec, document, invoke):
 
     g = spec.geometry
     x,y,base = g['base_xyz_mm']
-    notch,notch_y = g['notch_xy_mm']
     diameter,top = g['tower_diameter_mm'],g['tower_top_z_mm']
-    rib = g['rib_thickness_mm']
-    outer,upper,rib_top = (g[key] for key in ('rib_outer_x_mm','rib_upper_x_mm','rib_upper_z_mm'))
-    floor = g['slot_floor_z_mm']
-    allowance = 1.0  # Cutter overlap beyond an open boundary, in mm.
-    body = box('Основание',[x,y,base],[0,0,base/2])
-    for sign in (1,-1):
-        width = notch+allowance
-        side = '+X' if sign > 0 else '-X'
-        cutter = box(f'Торцевой вырез {side}',[width,notch_y,base+2*allowance],
-                     [sign*(x/2-notch+width/2),0,base/2])
+    allowance = 1.0
+    if existing is None:
+        body = box('Основание',[x,y,base],[0,0,base/2])
+    else:
+        bodies=[row['ref'] for row in context['operations'] if row.get('top_level') is True]
+        if len(bodies)!=1:
+            raise RuntimeError('Для достройки нужна ровно одна проверенная заготовка.')
+        body=top_refs({bodies[0]['id']})[bodies[0]['id']]
+    if 'notches' in stages:
+        notch,notch_y = g['notch_xy_mm']
+        for sign in (1,-1):
+            width = notch+allowance
+            side = '+X' if sign > 0 else '-X'
+            cutter = box(f'Торцевой вырез {side}',[width,notch_y,base+2*allowance],
+                         [sign*(x/2-notch+width/2),0,base/2])
+            body = combine(body,cutter,'Subtract')
+    if existing is None:
+        tower = cylinder('Стойка',diameter,base,top)
+        body = combine(body,tower,'Unite')
+
+    if 'ribs' in stages:
+        rib=g['rib_thickness_mm']
+        outer,upper,rib_top=(g[key] for key in ('rib_outer_x_mm','rib_upper_x_mm','rib_upper_z_mm'))
+        for sign in (1,-1):
+            points = [[0,-base],[-sign*outer,-base],[-sign*upper,-rib_top]]
+            if sign < 0:
+                points.reverse()
+            side = '+X' if sign > 0 else '-X'
+            profile = mutate('create_polygon_profile',{'name':f'Контур ребра {side}','points_mm':points},'profile')
+            rib_ref = mutate('extrude',{'name':f'Ребро {side}','profile_ref':profile,'depth_mm':rib})
+            raw = read('tflex_measure',{'target_ref':rib_ref})['measurement']
+            low,high = (0,outer) if sign > 0 else (-outer,0)
+            raw_bottom,raw_top = raw['min_mm'][2],raw['max_mm'][2]
+            if not _near(raw_top-raw_bottom,rib):
+                raise RuntimeError('MCP не подтвердил толщину выдавленного ребра.')
+            if _bounds(raw,[low,base,raw_bottom],[high,rib_top,raw_top]):
+                quarter_turn = 1
+            elif _bounds(raw,[low,-rib_top,raw_bottom],[high,-base,raw_top]):
+                quarter_turn = -1
+            else:
+                raise RuntimeError('MCP не подтвердил положение выдавленного ребра.')
+            y_offset = quarter_turn*(raw_bottom+raw_top)/2
+            placed = mutate('transform_operation',{'target_ref':rib_ref,
+                            'rotation_deg':[90*quarter_turn,0,0],'translation_mm':[0,y_offset,0]})
+            physical = read('tflex_measure',{'target_ref':placed})['measurement']
+            if not _bounds(physical,[low,-rib/2,base],[high,rib/2,rib_top]):
+                raise RuntimeError('MCP не подтвердил мировые границы ребра.')
+            body = combine(body,placed,'Unite')
+
+    if 'bores' in stages:
+        cutter = cylinder('Сквозное отверстие',g['through_bore_mm'],-allowance,top+allowance)
         body = combine(body,cutter,'Subtract')
-    tower = cylinder('Стойка',diameter,base,top)
-    body = combine(body,tower,'Unite')
-
-    for sign in (1,-1):
-        points = [[0,-base],[-sign*outer,-base],[-sign*upper,-rib_top]]
-        if sign < 0:
-            points.reverse()
-        side = '+X' if sign > 0 else '-X'
-        profile = mutate('create_polygon_profile',{'name':f'Контур ребра {side}','points_mm':points},'profile')
-        rib_ref = mutate('extrude',{'name':f'Ребро {side}','profile_ref':profile,'depth_mm':rib})
-        raw = read('tflex_measure',{'target_ref':rib_ref})['measurement']
-        low,high = (0,outer) if sign > 0 else (-outer,0)
-        raw_bottom,raw_top = raw['min_mm'][2],raw['max_mm'][2]
-        if not _near(raw_top-raw_bottom,rib):
-            raise RuntimeError('MCP не подтвердил толщину выдавленного ребра.')
-        if _bounds(raw,[low,base,raw_bottom],[high,rib_top,raw_top]):
-            quarter_turn = 1
-        elif _bounds(raw,[low,-rib_top,raw_bottom],[high,-base,raw_top]):
-            quarter_turn = -1
-        else:
-            raise RuntimeError('MCP не подтвердил положение выдавленного ребра.')
-        y_offset = quarter_turn*(raw_bottom+raw_top)/2
-        placed = mutate('transform_operation',{'target_ref':rib_ref,
-                        'rotation_deg':[90*quarter_turn,0,0],'translation_mm':[0,y_offset,0]})
-        physical = read('tflex_measure',{'target_ref':placed})['measurement']
-        if not _bounds(physical,[low,-rib/2,base],[high,rib/2,rib_top]):
-            raise RuntimeError('MCP не подтвердил мировые границы ребра.')
-        body = combine(body,placed,'Unite')
-
-    cutter = cylinder('Сквозное отверстие',g['through_bore_mm'],-allowance,top+allowance)
-    body = combine(body,cutter,'Subtract')
-    cutter = cylinder('Верхняя расточка',g['counterbore_diameter_mm'],top-g['counterbore_depth_mm'],top+allowance)
-    body = combine(body,cutter,'Subtract')
-    depth = top+allowance-floor
-    cutter = box('Верхний паз',[g['slot_width_mm'],diameter+2*allowance,depth],[0,0,floor+depth/2])
-    body = combine(body,cutter,'Subtract')
+        cutter = cylinder('Верхняя расточка',g['counterbore_diameter_mm'],top-g['counterbore_depth_mm'],top+allowance)
+        body = combine(body,cutter,'Subtract')
+    if 'slot' in stages:
+        floor=g['slot_floor_z_mm']
+        depth = top+allowance-floor
+        cutter = box('Верхний паз',[g['slot_width_mm'],diameter+2*allowance,depth],[0,0,floor+depth/2])
+        body = combine(body,cutter,'Subtract')
 
     body = top_refs({body['id']})[body['id']]
     measurement = read('tflex_measure',{})['measurement']
     faces = read('tflex_list_faces',{'target_ref':body,'include_bore_evidence':True})['faces']
     if _stamp(read('tflex_get_context',{}).get('document')) != (pinned,revision):
         raise RuntimeError('Ревизия модели изменилась во время проверки опоры.')
-    verified = verify_support(spec, measurement, faces, native_mass_properties)
+    verified = (verify_support(spec, measurement, faces, native_mass_properties) if stages==complete
+                else verify_support_stages(spec,measurement,faces,stages))
     return {'status':'succeeded','document_id':pinned,'revision':revision,'all_checks_passed':True,
             'body_count':1,'geometry_valid':True,**verified}

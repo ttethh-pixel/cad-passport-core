@@ -118,7 +118,7 @@ def resolve_stock_dimension_candidates(candidates, stock):
     return resolved
 
 
-def stock_dimensions(gray,views,candidates):
+def stock_dimensions(gray,views,candidates,*,include_extensions=False):
     matches=[]
     for plan in views:
         for front in views:
@@ -149,9 +149,10 @@ def stock_dimensions(gray,views,candidates):
             if not tops:
                 continue
             top=min(tops)
-            sides=[slab(view) for view in views if view is not plan and view is not front]
-            if not any(side and close(side[2],base_top) and close(side[3],base_bottom)
-                       and close(side[1]-side[0],lower-upper) for side in sides):
+            sides=[(view,side) for view in views if view is not plan and view is not front
+                   and (side:=slab(view)) and close(side[2],base_top) and close(side[3],base_bottom)
+                   and close(side[1]-side[0],lower-upper)]
+            if len(sides)!=1:
                 continue
             anchor=dimension_anchor(gray,bounds,candidates)
             if not anchor:
@@ -165,14 +166,21 @@ def stock_dimensions(gray,views,candidates):
             if not (0<thickness<height and 0<diameter<min(length,width)):
                 continue
             diameter_label=boss_diameter_label(plan,circle,lower,diameter,candidates)
-            matches.append({'length':length,'width':width,'thickness':thickness,
-                            'diameter':diameter_label['nominal_mm'] if diameter_label else diameter,'height':height,
-                            'width_label_box':box,'front_box':front['box'],'plan_box':plan['box'],
-                            **({'diameter_label':diameter_label} if diameter_label else {})})
+            spec={'length':length,'width':width,'thickness':thickness,
+                  'diameter':diameter_label['nominal_mm'] if diameter_label else diameter,'height':height,
+                  'width_label_box':box,'front_box':front['box'],'plan_box':plan['box'],
+                  **({'diameter_label':diameter_label} if diameter_label else {})}
+            if include_extensions:
+                from raster_stock_features import stock_extensions
+
+                side,side_stock=sides[0]
+                spec['extensions']=stock_extensions(gray,plan,front,side,side_stock,bounds,circle,
+                    top,base_top,base_bottom,scale,candidates,spec)
+            matches.append(spec)
     return matches[0] if len(matches)==1 else None
 
 
-def read_stock_prototype(mcp, record, path, *, candidates=None):
+def read_stock_prototype(mcp, record, path, *, candidates=None, include_extensions=False):
     source=record['source']
     layout=source.get('layout_candidates') or ()
     if len(layout)<3 or source['width']*source['height']>4000000:
@@ -194,7 +202,7 @@ def read_stock_prototype(mcp, record, path, *, candidates=None):
             return None
         with Image.open(BytesIO(raster)) as source_image:
             if source_image.size==(source['width'],source['height']):
-                return stock_dimensions(source_image.convert('L'),views,candidates)
+                return stock_dimensions(source_image.convert('L'),views,candidates,include_extensions=include_extensions)
     except OSError:
         return None
     return None
@@ -216,14 +224,42 @@ def stock_prototype_passport(spec):
             ('height','Общая высота от подошвы',front,'Оценка от подошвы до торца бобышки.'),
         )),
     )
+    extensions=spec.get('extensions') or {}
+    g=extensions.get('geometry',{})
+    stages=extensions.get('stages',())
+    if 'notches' in stages:
+        depth,width=g['notch_xy_mm']
+        observations+=(('notches','Два торцевых выреза',(
+            ('notch_depth','Глубина выреза',plan,'По границе основания и задней стенке.',depth),
+            ('notch_width','Ширина выреза',plan,'По симметричным поперечным линиям.',width),
+        )),)
+    if 'ribs' in stages:
+        observations+=(('ribs','Два усилительных ребра',(
+            ('rib_thickness','Толщина ребра',plan,'По парным линиям на виде сверху.',g['rib_thickness_mm']),
+            ('rib_top','Высота верхнего конца ребра',front,'По наклонным линиям на фронтальном виде.',g['rib_upper_z_mm']),
+        )),)
+    if 'slot' in stages:
+        observations+=(('slot','Верхний поперечный паз',(
+            ('slot_width','Ширина верхнего паза',front,'По параллельным стенкам.',g['slot_width_mm']),
+            ('slot_floor','Высота дна верхнего паза',front,'По средней горизонтальной границе.',g['slot_floor_z_mm']),
+        )),)
+    if 'bores' in stages or extensions.get('pending'):
+        bores=(
+            ('through_diameter','Диаметр нижнего прохода',plan,'По внутренней окружности и выходу на разрезе.',g['through_bore_mm']),
+            ('counterbore_diameter','Диаметр расточки',plan,'По второй внутренней окружности.',g['counterbore_diameter_mm']),
+        )
+        if 'bores' in stages:
+            bores+=(('counterbore_depth','Глубина расточки',front,'По ступени, видимой в двух проекциях.',
+                     g['counterbore_depth_mm']),)
+        observations+=(('channel','Ступенчатый осевой канал',bores),)
     features,requirements=[],[]
     for identifier,label,items in observations:
         parameters={}
-        for key,description,box,note in items:
+        for key,description,box,note,*value in items:
             requirement=f'{identifier}_{key}'
             requirements.append({'id':requirement,'feature_id':identifier,
                                  'description':description,'box':box})
-            parameters[key]={'status':'estimated','value':spec[key],'unit':'mm','source_box':box,
+            parameters[key]={'status':'estimated','value':value[0] if value else spec[key],'unit':'mm','source_box':box,
                              'note':note,'requirement_ids':[requirement]}
         features.append({'id':identifier,'label':label,'view_ids':['top','front'],
                          'required':list(parameters),'parameters':parameters})
@@ -232,8 +268,9 @@ def stock_prototype_passport(spec):
                  for key,label,box in (('top','Вид сверху',plan),('front','Фронтальная проекция',front))],
         'source_requirements':requirements,
         'steps':[{'id':'prototype','operation':'Основание и центральная бобышка',
-                  'feature_ids':['base','boss'],'check':'Одно корректное тело и его наружные габариты.'}],
-        'gaps':[{'question':'Досверьте элементы, не вошедшие в основание и бобышку, и их размеры.','box':plan}],
+                  'feature_ids':[row['id'] for row in features],'check':'Одно корректное тело, габариты и построенные признаки.'}],
+        'gaps':[{'question':('Уточните глубину верхней расточки от верхнего торца бобышки.' if extensions.get('pending')
+                             else 'Досверьте размеры, оценённые по масштабу исходных видов.'),'box':plan}],
     }}
 
 
