@@ -180,9 +180,24 @@ class PassportRecipeTests(unittest.TestCase):
                     continue_reviewed_axial_base(self.mcp,dict(base),3,Event(),self.publish,self.metrics)
                 if same:
                     build.assert_called_once()
-                    self.assertEqual(build.call_args.args[1]['kind'],'reviewed_base_flange')
+                    self.assertEqual(build.call_args.args[1]['kind'],'reviewed_base_features')
                 else:
                     build.assert_not_called()
+
+    def test_prebuilt_axial_base_adds_radial_bores_in_the_same_document_once(self):
+        from passport_recipe import continue_reviewed_axial_base
+        base={'verified':True,'stations_mm':[[0,40,32],[20,40,32]],
+              'drawing_id':'passport','document_id':'new-doc','document_revision':4}
+        route={'kind':'axial_section','stations_mm':base['stations_mm'],'drawing_id':'passport',
+               'revision':3,'partial':True,'radial':{'feature_id':'radial'}}
+        self.mcp.call.side_effect=[response(document=self.mcp.document),response(stepwise=route)]*2
+        with patch('passport_recipe.build_passport_stepwise') as build:
+            for _ in range(2):
+                continue_reviewed_axial_base(self.mcp,base,3,Event(),self.publish,self.metrics)
+        self.assertTrue(base['radial_started'])
+        build.assert_called_once()
+        self.assertEqual(build.call_args.args[1]['radial'],route['radial'])
+        self.assertEqual(build.call_args.args[2:4],('passport',3))
 
     def test_stepwise_mode_cannot_execute_a_returned_batch(self):
         self.mcp.call.return_value=response(match=self.recipe)

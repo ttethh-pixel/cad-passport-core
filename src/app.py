@@ -3233,6 +3233,9 @@ class App(tk.Tk):
         if flange_id:
             prompt+=(' Фланец '+flange_id+' и отверстия в его ушках тоже построены. '
                      'Сверь их в нативной модели перед добавлением остальных признаков.')
+        if metrics.get('passport_radial_bores'):
+            prompt+=(' Поперечные отверстия '+metrics['passport_radial_bores']+
+                     ' уже построены. Их стенки и выходы подтверждены через MCP.')
         typed_revision=metrics.get('typed_passport_revision')
         if typed_revision and not self.cancelled.is_set():
             title='опоры' if metrics.get('typed_passport_kind')=='rounded_hex_support' else 'кронштейна'

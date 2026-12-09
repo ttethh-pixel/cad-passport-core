@@ -33,6 +33,9 @@ thickness и shape="rectangle". Для соосной фланцевой вту�
 outer_diameter, axial_start, axial_end, pitch_diameter, ear_radius, clip_x и center_bore в мм.
 Для каждого из 2–5 ушек запиши ear_angle_N в deg и hole_diameter_N в мм, начиная с N=1. Угол от +X к +Y.
 Такой фланец задаёт круговую основу, выступы, срез и отверстия. Сопряжения и резьбу запиши отдельными признаками.
+Для противоположных поперечных отверстий на прямом цилиндрическом участке укажи shape="opposed_radial_bores",
+axes="X", "Y" или "XY", отдельное подтверждённое число count, diameter и axial_position (Z от базы осевых станций) в мм.
+Если ориентация осей не определена и допущения разрешены, запиши axes как допущение с пояснением.
 У отверстия запиши axis, mode, x, y, diameter. Для этих двух типовых деталей X/Y отсчитываются от центра
 заготовки, ось отверстий Z, значение сквозного режима through. Числовые значения с unit="mm".
 Сохрани источник параметра с status="confirmed" и областью или ссылкой на OCR. Вычисленные значения
@@ -242,9 +245,12 @@ def build_passport_stepwise(mcp, route, drawing_id, revision, cancelled, publish
             {**passport,'scope':'axial_base'},plan_tool='tflex_prepare_passport_build_plan')
     if route['kind']=='reviewed_axial_complete':
         return _verify_axial_passport(document,invoke,passport)
-    if route['kind']=='reviewed_base_flange':
-        _add_passport_flange(mcp,route['flange'],document,invoke,passport,metrics)
-        publish('passport_axial_base',text='Фланец построен на существующей осевой основе. Продолжаю по паспорту.')
+    if route['kind']=='reviewed_base_features':
+        if route.get('flange'):
+            _add_passport_flange(mcp,route['flange'],document,invoke,passport,metrics)
+        if route.get('radial'):
+            _add_passport_radial_bores(mcp,route['radial'],document,invoke,passport,metrics)
+        publish('passport_axial_base',text='Подтверждённые признаки добавлены к существующей осевой основе.')
         return
     if route['kind']=='axial_section':
         _execute_axial_stage(document,invoke,
@@ -255,6 +261,8 @@ def build_passport_stepwise(mcp, route, drawing_id, revision, cancelled, publish
             flange=route.get('flange')
             if flange:
                 _add_passport_flange(mcp,flange,document,invoke,passport,metrics)
+            if route.get('radial'):
+                _add_passport_radial_bores(mcp,route['radial'],document,invoke,passport,metrics)
             publish('passport_axial_base',text=(
                 'Основа и фланец построены. Продолжаю по остальным признакам паспорта.' if flange else
                 'Основа построена. Продолжаю по остальным признакам паспорта.'))
@@ -290,6 +298,21 @@ def _add_passport_flange(mcp,flange,document,invoke,passport,metrics):
     metrics['passport_lobed_flange']=flange['feature_id']
 
 
+def _add_passport_radial_bores(mcp,radial,document,invoke,passport,metrics):
+    _execute_axial_stage(document,invoke,
+        lambda:mcp.check_current_passport_revisions({passport['drawing_id']:passport['passport_revision']},
+                                                   action='Построение поперечных отверстий остановлено'),
+        {**passport,'scope':'radial_bores'},plan_tool='tflex_prepare_passport_build_plan')
+    current=document()
+    proof=invoke('tflex_verify_model_features',{**passport,'document_id':current['document_id'],
+        'expected_revision':current['revision'],'features':[]})
+    if (proof.get('geometry_valid') is not True or proof.get('body_count')!=1 or
+            not any(row.get('feature_id')==radial['feature_id'] and row.get('status')=='checks_passed'
+                    for row in proof.get('features',[]))):
+        raise RuntimeError('T-FLEX не подтвердил стенки и выходы поперечных отверстий.')
+    metrics['passport_radial_bores']=radial['feature_id']
+
+
 def continue_reviewed_axial_base(mcp,base,revision,cancelled,publish,metrics):
     if cancelled.is_set() or not base.get('verified') or not base.get('stations_mm'):
         return
@@ -308,11 +331,17 @@ def continue_reviewed_axial_base(mcp,base,revision,cancelled,publish,metrics):
     if not route.get('partial'):
         return build_passport_stepwise(mcp,{**route,'kind':'reviewed_axial_complete'},
                                        drawing_id,revision,cancelled,publish,metrics)
-    if route.get('flange') and not base.get('flange_started'):
-        base['flange_started']=True
-        build_passport_stepwise(mcp,{**route,'kind':'reviewed_base_flange'},
+    flange=route.get('flange') if not base.get('flange_started') else None
+    radial=route.get('radial') if not base.get('radial_started') else None
+    if flange or radial:
+        if flange:
+            base['flange_started']=True
+        if radial:
+            base['radial_started']=True
+        build_passport_stepwise(mcp,{**route,'kind':'reviewed_base_features','flange':flange,'radial':radial},
                                drawing_id,revision,cancelled,publish,metrics)
-        base['flange_feature']=route['flange']['feature_id']
+        if flange:
+            base['flange_feature']=flange['feature_id']
 
 
 def _execute_axial_stage(document,invoke,check_revision,definition,*,plan_tool='tflex_check_build_plan'):
@@ -323,6 +352,8 @@ def _execute_axial_stage(document,invoke,check_revision,definition,*,plan_tool='
     if definition.get('scope')=='axial_base' and (plan.get('scope')!='axial_base'
             or plan.get('ready_for_full_model') is not False):
         raise RuntimeError('MCP не подтвердил отдельный план осевой основы.')
+    if definition.get('scope')=='radial_bores' and plan.get('scope')!='radial_bores':
+        raise RuntimeError('MCP не подтвердил этап поперечных отверстий.')
     if (not plan.get('plan_id') or not 1<=len(plan.get('steps',[]))<=32
             or not isinstance(plan.get('first_call'),dict)):
         raise RuntimeError('MCP не подтвердил этап для закреплённой детали.')

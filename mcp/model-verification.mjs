@@ -3,6 +3,7 @@ import {bracketCandidate,bracketChecks} from './bracket-passport.mjs';
 import {hexSupportCandidate,hexSupportChecks} from './hex-support-passport.mjs';
 import {validateValue} from './catalog.mjs';
 import {axialPassportSection} from './axial-section-plan.mjs';
+import {radialBorePassport,checkRadialBoreFaces} from './radial-bore-passport.mjs';
 
 const number={type:'number'};
 const text={type:'string',minLength:1};
@@ -428,7 +429,7 @@ function markReusedEvidence(features){
   const claims=new Map();
   for(const row of features){
     for(const check of row.checks){
-      if(!(isBoreCheck(check.kind)||['countersink_z','thread_z','cylindrical_wall_line'].includes(check.kind))||check.status!=='matched')continue;
+      if(!(isBoreCheck(check.kind)||['countersink_z','thread_z','cylindrical_wall_line','passport_radial_bore'].includes(check.kind))||check.status!=='matched')continue;
       const key=check.kind==='thread_z'?'thread:'+check.thread_object_id:
         JSON.stringify([check.ref.id,check.ref.body_index??0,check.ref.face_index]);
       if(!claims.has(key))claims.set(key,[]);
@@ -452,6 +453,7 @@ export async function verifyModelFeatures(args,{readContext,measure,listFaces,li
   let requirements;
   let requireSingleBody=false;
   let wholeAxial=null;
+  let radial=null;
   let expectedSupportVolume;
   if (drawing_id!==undefined||passport_revision!==undefined) {
     if (required_features!==undefined||typeof drawing_id!=='string'||!Number.isInteger(passport_revision)||passport_revision<2)
@@ -471,8 +473,11 @@ export async function verifyModelFeatures(args,{readContext,measure,listFaces,li
         record.body.features.some(feature=>!byFeature.has(feature.id)))
       throw Error('MODEL_CHECK_PASSPORT_REQUIREMENTS_INCOMPLETE');
     const models=record.body.features;
-    wholeAxial=models.length===1?axialPassportSection(models,record.body.allow_assumptions===true):null;
     const allowAssumptions=record.body.allow_assumptions===true;
+    const axial=axialPassportSection(models,allowAssumptions);
+    wholeAxial=models.length===1?axial:null;
+    radial=axial&&radialBorePassport(models,axial.stations_mm,allowAssumptions);
+    if(radial)requireSingleBody=true;
     const bracket=bracketCandidate(models,allowAssumptions);
     const support=hexSupportCandidate(models,allowAssumptions);
     const typed=bracket||support;
@@ -495,7 +500,11 @@ export async function verifyModelFeatures(args,{readContext,measure,listFaces,li
     }else{
       if(bracket)throw Error('MODEL_CHECK_BRACKET_PASSPORT_CONFLICT: '+bracket.detail);
       if(support)throw Error('MODEL_CHECK_HEX_SUPPORT_PASSPORT_CONFLICT: '+support.detail);
-      for (const feature of models) checkExpectationsAgainstPassport(feature,checksById.get(feature.id));
+      for (const feature of models){
+        if(feature.parameters?.shape?.value==='opposed_radial_bores'&&checksById.has(feature.id))
+          throw Error('MODEL_CHECK_RADIAL_BORES_REQUIRE_DERIVED_PASSPORT_CHECKS');
+        checkExpectationsAgainstPassport(feature,checksById.get(feature.id));
+      }
     }
     requirements=Array.from(byFeature,([feature_id,requirement_ids])=>({feature_id,requirement_ids}));
   } else {
@@ -513,7 +522,7 @@ export async function verifyModelFeatures(args,{readContext,measure,listFaces,li
   const snapshot=await context();
   const allChecks=[...checksById.values()].flat();
   if (allChecks.filter(row=>row.kind==='bounds').length>1) throw Error('MODEL_BOUNDS_CAN_ONLY_VERIFY_ONE_FEATURE');
-  const target=allChecks.some(row=>row.kind!=='bounds')&&(snapshot.operations??[]).filter(row=>row.top_level);
+  const target=Boolean(radial||allChecks.some(row=>row.kind!=='bounds'))&&(snapshot.operations??[]).filter(row=>row.top_level);
   if (target&&(target.length!==1||target[0].ref?.document_id!==document_id||target[0].ref.revision!==expected_revision))
     throw Error('MODEL_CHECK_REQUIRES_ONE_CURRENT_RESULT_OPERATION');
   const measured=await measure();
@@ -524,9 +533,9 @@ export async function verifyModelFeatures(args,{readContext,measure,listFaces,li
   if(measured.measurement.valid===false&&measured.measurement.geometry_diagnostics?.some(item=>item?.state===13803))
     throw Error('CAD_GEOMETRY_UNAVAILABLE: T-FLEX diagnostic 13803');
   let faces=[];
-  if (target&&allChecks.some(row=>!['bounds','thread_z'].includes(row.kind))) {
-    const result=await listFaces(target[0].ref,allChecks.some(({kind,expected})=>
-      isBoreCheck(kind)||['bore_count','countersink_z','cylindrical_wall_line'].includes(kind)||(kind==='face'&&expected.cylinder_axis!==undefined)),
+  if (target&&(radial||allChecks.some(row=>!['bounds','thread_z'].includes(row.kind)))) {
+    const result=await listFaces(target[0].ref,Boolean(radial||allChecks.some(({kind,expected})=>
+      isBoreCheck(kind)||['bore_count','countersink_z','cylindrical_wall_line'].includes(kind)||(kind==='face'&&expected.cylinder_axis!==undefined))),
       allChecks.some(row=>row.kind==='rectangular_channel'||
         (row.kind==='face'&&row.expected.void_axis!==undefined)));
     if (result.status!=='succeeded'||!Array.isArray(result.faces)) throw Error('MODEL_CHECK_FACES_UNAVAILABLE');
@@ -544,6 +553,11 @@ export async function verifyModelFeatures(args,{readContext,measure,listFaces,li
     throw Error('MODEL_CHECK_PASSPORT_REVISION_CHANGED');
   const features_result=requirements.map(row=>{
     const checks=(checksById.get(row.feature_id)??[]).map(spec=>compare(spec,measured.measurement,faces,threads,target?.[0]?.ref));
+    if(radial?.feature_id===row.feature_id){
+      checks.push(...checkRadialBoreFaces(radial,faces).map(({axis,side,matched,ref})=>({
+        kind:'passport_radial_bore',axis,side,status:matched?'matched':'missing',...(matched&&{ref}),
+      })));
+    }
     if(wholeAxial?.feature_id===row.feature_id&&measured.measurement.volume_applicable!==false){
       const expected=wholeAxial.plan.expected_volume_mm3;
       checks.push({kind:'volume',status:near(measured.measurement.volume_mm3,expected,.003)?'matched':'missing',

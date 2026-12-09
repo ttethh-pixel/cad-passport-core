@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import {radialBoreSteps,radialBoreMaterial} from './radial-bore-passport.mjs';
 import {getCoverage,coverageToolDefinition} from './coverage.mjs';
 import {getEskdTraining,checkEskdFlange,getDrawingRecipes} from './eskd-training.mjs';
 import {inspectDimensionSpecifications} from './dimension-specification.mjs';
@@ -205,10 +206,10 @@ const tools=[
     lobed_flange:{type:'object'},
     inputSchema:{type:'object'},args:{type:'object'},checks:{type:'array',maxItems:40,items:{type:'object'}}
   },['document_id','expected_revision']),
-  tool('tflex_prepare_passport_build_plan','Подготовить отдельные операции по актуальному паспорту для пустой закреплённой детали. scope=axial_base готовит только сверенную осевую часть. По умолчанию выбирает типизированный план из паспорта. Модель изменяется после отдельных вызовов tflex_run.',{
+  tool('tflex_prepare_passport_build_plan','Подготовить отдельные операции по актуальному паспорту в закреплённом документе. По умолчанию выбирает типизированный план для пустой детали. scope=axial_base готовит сверенную осевую часть, scope=radial_bores — поперечные отверстия в существующем теле. Модель изменяется после отдельных вызовов tflex_run.',{
     drawing_id:text,passport_revision:{type:'integer',minimum:1},document_id:text,expected_revision:{type:'integer',minimum:0},
     completed_operations:{type:'array',items:text,minItems:1,maxItems:32},
-    scope:{type:'string',enum:['axial_base']},
+    scope:{type:'string',enum:['axial_base','radial_bores']},
   },['drawing_id','passport_revision','document_id','expected_revision']),
   tool('tflex_run_auto_sequence','Авто CAD. Выполнить упорядоченную последовательность проверенных recipe: и обычных операций MCP в одном закреплённом документе. Все шаги проверяются до первой записи. UUID пакета позволяет сверить исход и остановить выполнение перед следующей операцией. Укажи bindings_from с UUID последнего завершённого пакета того же документа, если используешь его ключи. Используй {$step:key} для ссылки и {$step:key,path:"/measurements/result/after/size_mm/2"} для обмера. Для результата рецепта укажи output_step — ключ нативного шага из описания рецепта. После сверки для продолжения передай тот же список steps, текущую ревизию, новый UUID и resume_from с UUID прежнего пакета.',{
     document_id:text,expected_revision:{type:'integer',minimum:0},operation_id:text,resume_from:text,bindings_from:text,
@@ -1769,6 +1770,35 @@ async function call(name,a={}){
             drawing_id:a.drawing_id,revision:a.passport_revision,
           })});
           return {...plan,scope:'axial_base',feature_id:axial.feature_id,stations_mm:axial.stations_mm,ready_for_full_model:false};
+        }
+        if(a.scope==='radial_bores'){
+          if(a.completed_operations!==undefined)throw Error('RADIAL_BORES_REQUIRE_FRESH_PLAN');
+          const {stepwise}=await matchPassportRecipe(record,undefined,workflowEnvironment(),{stepwiseOnly:true});
+          if(!stepwise?.radial)throw Error('RADIAL_BORES_REQUIRE_REVIEWED_PASSPORT');
+          const context=await dependencies.readContext();
+          const targets=(context.operations??[]).filter(row=>row.top_level);
+          const target=targets[0]?.ref;
+          if(context.document?.document_id!==a.document_id||context.document?.revision!==a.expected_revision||
+             targets.length!==1||target?.kind!=='operation')
+            throw Error('RADIAL_BORES_REQUIRE_ONE_CURRENT_BODY');
+          const radial=stepwise.radial;
+          const samples=radialBoreMaterial(radial,false);
+          const before=await dependencies.sampleMaterial(target,samples.map(sample=>sample.point_mm));
+          const observations=before.samples;
+          if(before.status!=='succeeded'||!['document_id','revision','kind','id','body_index'].every(key=>
+             before.target_ref?.[key]===target[key])||!Array.isArray(observations)||observations.length!==samples.length||
+             observations.some((point,i)=>point.enclosure!==samples[i].enclosure||
+               point.point_mm?.length!==3||point.point_mm.some((value,axis)=>
+                 !Number.isFinite(value)||Math.abs(value-samples[i].point_mm[axis])>1e-8)))
+            throw Error('RADIAL_BORES_PRECHECK_MATERIAL_MISMATCH');
+          const plan=await checkBuildPlan({document_id:a.document_id,expected_revision:a.expected_revision,
+            steps:radialBoreSteps(radial,target),checks:[
+              {after:'radial_bores',scope:'model',expected:{body_count:1}},
+              {after:'radial_bores',scope:'material',expected:{samples:radialBoreMaterial(radial,true)}},
+            ]},{...dependencies,register:definition=>register(definition,{
+              drawing_id:a.drawing_id,revision:a.passport_revision,
+            })});
+          return {...plan,scope:'radial_bores',feature_id:radial.feature_id};
         }
         const {candidate}=await matchPassportRecipe(record,undefined,workflowEnvironment(),{stepwiseOnly:true});
         if(!['two_ear_bracket','rounded_hex_support'].includes(candidate?.kind))throw Error('PASSPORT_STEPWISE_PLAN_UNAVAILABLE');
