@@ -14,7 +14,7 @@ from tkinter import ttk, filedialog, messagebox, scrolledtext
 from pathlib import Path
 from PIL import Image, ImageGrab, ImageTk
 from cad_modes import CAD_MODES, CODEMODE_MODES
-from api_tool_profiles import cube_bore_after_answer
+from api_tool_profiles import cube_bore_after_answer, is_flash_next
 from task_journal import TaskJournal, cached_user_attachments, document_file, file_digest, summarize
 from journal_ui import show_journals
 from drawing_passport_reuse import lookup_verified_passport, remember_verified_passport
@@ -51,7 +51,7 @@ from step_orthogonal import orthogonal_dimension_request, rebuild_orthogonal_bor
 from step_capsule import verify_rebuilt_capsule
 from support_build import execute_support, support_passport_checks
 from support_passport import support_spec_from_drawing_passport
-from raster_stock_prototype import build_stock_prototype, read_stock_prototype
+from raster_stock_prototype import build_stock_prototype, read_stock_prototype, stock_prototype_passport
 from passport_recipe import (PASSPORT_GUIDANCE, build_passport_stepwise, construction_passport_blockers,
                              continue_reviewed_axial_base, run_passport_recipe,
                              save_checked_passport_update, save_confirmed_gap_dimension,
@@ -165,7 +165,7 @@ class App(tk.Tk):
         self.pinned=False;self.drag_origin=None;self.side_by_side=None
         self.mode=tk.StringVar(value=self.settings['mode'])
         self.mcp_mode=tk.StringVar(value=self.settings['mcp_mode'])
-        self.review_drawing=tk.StringVar(value='Авто')
+        self.review_drawing=tk.StringVar(value='Быстро')
         self.approval_mode=tk.StringVar(value=APPROVAL_MODES[bool(self.settings['confirm_mutations'])])
         self.body=ttk.Frame(self,padding=8);self.body.pack(fill='both',expand=True)
         header=Card(self.body,padding=(9,6));header.pack(fill='x',pady=(0,6))
@@ -1979,7 +1979,7 @@ class App(tk.Tk):
                     reused_passport=lookup_verified_passport(DATA/'verified-drawing-passports',source_digest,
                                                              lambda identifier:self.read_drawing_passport(self.mcp,identifier))
                 text_only=mode=='API' and self.settings['drawing_text_only']
-                quick_vision=automatic_recipe and self.settings['mcp_mode'] in CODEMODE_MODES and not text_only
+                quick_vision=review=='Быстро' and automatic_recipe and not text_only
                 if reused_passport:
                     prepared(reused_passport['drawing_id'])
                     publish('verified_drawing_passport_reused',**reused_passport)
@@ -3224,7 +3224,15 @@ class App(tk.Tk):
         spec=read_stock_prototype(self.mcp,record,source)
         if spec is None or self.cancelled.is_set():
             return False
-        self.mcp.check_current_passport_revisions({drawing_id:record['revision']},action='Построение прототипа остановлено')
+        revision=record['revision']
+        if not record.get('preliminary_draft') and not record['body'].get('features'):
+            saved=self.agent.save_preliminary_draft(record,stock_prototype_passport(spec),self.cancelled)
+            if saved:
+                revision=saved['revision']
+                metrics['raster_stock_passport_revision']=revision
+        if self.cancelled.is_set():
+            return False
+        self.mcp.check_current_passport_revisions({drawing_id:revision},action='Построение прототипа остановлено')
         publish('construction_preparing')
         self.mcp.passport_only=False
         self.create_construction_document(publish)
@@ -3567,7 +3575,8 @@ class App(tk.Tk):
                 if summary:
                     publish('message_completed',item_id='selected-edge-finish',text=summary)
                     return
-        if (mode=='API' and not self.settings['drawing_text_only'] and not task.replay and not task.resume_from
+        if (mode=='API' and metrics.get('review_mode','Быстро')=='Быстро' and not self.settings['drawing_text_only']
+                and not task.replay and not task.resume_from
                 and not task.requests_drawing() and 'save' not in task.plan and not self.task_document_id
                 and prepare_first and passport_id and not passport_report and not use_ready_passport
                 and not self.cancelled.is_set() and len(attachments)==1 and plate_question is None
@@ -3591,6 +3600,10 @@ class App(tk.Tk):
                 first_look=passport_first_look(attachments[0],source_record,self.task_journals[task.id].path/'drawing-views')
             except OSError as error:
                 publish('drawing_preview_unavailable',error=str(error))
+        def quick_passport_requested():
+            return (metrics.get('review_mode')=='Быстро' and not passport_dialogue and not task.replay
+                    and not passport_report and is_flash_next(self.settings.get('model')))
+
         def recover_draft():
             nonlocal tried_passport_recovery,recovery_problem,recovery_question
             tried_passport_recovery=True
@@ -3599,9 +3612,11 @@ class App(tk.Tk):
             if allowed:
                 recovery_prompt+=ASSUMPTION_GUIDANCE
             try:
-                source_option={'source_image':originals[0]} if len(originals)==1 else {}
+                options={'source_image':originals[0]} if len(originals)==1 else {}
+                if quick_passport_requested() and self.settings['drawing_text_only']:
+                    options['quick_first_pass']=True
                 return self.agent.recover_passport_draft(source_passports[0],recovery_prompt,self.cancelled,
-                                                         **source_option,user_clarified=bool(passport_dialogue),
+                                                         **options,user_clarified=bool(passport_dialogue),
                                                          clarification='\n'.join(
                                                              row['answer'] for row in passport_dialogue
                                                              if isinstance(row.get('answer'),str)))
@@ -3681,7 +3696,7 @@ class App(tk.Tk):
                                        and len(source_passports)==1 else None)
                     draft_first=(ready_passport_id and prepare_first
                                  and not task.replay and not tried_passport_recovery
-                                 and getattr(self.agent,'local_flash_preset',False) is True
+                                 and (getattr(self.agent,'local_flash_preset',False) is True or quick_passport_requested())
                                  and self.settings['drawing_text_only'] and self.agent.passport_draft_tool())
                     answer=recover_draft() if draft_first else None
                     if self.cancelled.is_set():return
@@ -3693,7 +3708,10 @@ class App(tk.Tk):
                     if answer is None:
                         options={}
                         if ready_passport_id and not self.settings['drawing_text_only']:
-                            if vision_pass is None:vision_pass=VisionPassportPass()
+                            if vision_pass is None:
+                                quick=metrics.get('review_mode')=='Быстро' and not passport_dialogue and not task.replay
+                                vision_pass=VisionPassportPass(round_limit=2 if quick else 6,
+                                    completed_rounds=int(quick and 'prototype_read_s' in metrics))
                             options['vision_pass']=vision_pass
                         answer=self.agent.run(turn_prompt,images,self.cancelled,source_images=attachments,plate_prompt=plate_prompt,
                                               require_execution=task.expects_cad_execution() and not task.build_observed,

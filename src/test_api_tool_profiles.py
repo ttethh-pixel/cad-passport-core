@@ -890,6 +890,26 @@ class CompactToolsTests(unittest.TestCase):
         self.assertIn('Паспорт.features[0].parameters.unit должен быть объектом',feedback['misplaced'])
         mcp.call.assert_called_once_with('tools/call',{'name':'tflex_save_drawing_passport','arguments':corrected})
 
+    def test_quick_passport_counts_wire_requests_across_helpers(self):
+        from backend import FAST_PASSPORT_GUIDANCE, InitialPassportRequests, PassportDraftBlocked
+
+        agent=ApiAgent({'url':'https://provider.example/v1','model':'Shokin'},Mock(),Mock())
+        messages=[{'role':'system','content':FAST_PASSPORT_GUIDANCE},
+                  {'role':'user','content':'Первичный паспорт'}]
+        budget=InitialPassportRequests(threading.Event())
+        draft={'type':'function','function':{'name':'drawing_passport_compact_draft',
+                                             'description':'Draft','parameters':{'type':'object'}}}
+        with patch.object(agent,'read_provider_response',
+                          return_value=({'role':'assistant','content':'готово'},None)) as provider:
+            agent.request_completion(messages,[draft],budget)
+            agent.request_completion(messages,[draft],budget)
+            with self.assertRaises(PassportDraftBlocked):
+                agent.request_completion(messages,[draft],budget)
+        self.assertEqual(provider.call_count,2)
+        body=json.loads(provider.call_args.args[0].data)
+        self.assertEqual(body['chat_template_kwargs'],{'enable_thinking':False})
+        self.assertEqual(body['max_tokens'],3072)
+
     def test_vision_pass_deadlines_and_inspection_limit_preserve_user_cancellation(self):
         from backend import PassportPassExhausted, VisionPassportPass
 

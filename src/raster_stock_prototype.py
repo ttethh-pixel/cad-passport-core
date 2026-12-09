@@ -200,6 +200,43 @@ def read_stock_prototype(mcp, record, path, *, candidates=None):
     return None
 
 
+def stock_prototype_passport(spec):
+    """Persist only the geometry used for this prototype, with evidence for later review."""
+    plan,front=spec['plan_box'],spec['front_box']
+    diameter_label=spec.get('diameter_label')
+    observations=(
+        ('base','Основание',(
+            ('length','Длина основания',plan,'Оценка по масштабу вида сверху.'),
+            ('width','Ширина основания',spec['width_label_box'],'Надпись ширины связана с краями основания.'),
+            ('thickness','Толщина основания',front,'Оценка по перепаду высот на двух видах.'),
+        )),
+        ('boss','Центральная бобышка',(
+            ('diameter','Диаметр бобышки',diameter_label['box'] if diameter_label else plan,
+             'Локальный OCR согласован с наружной окружностью.' if diameter_label else 'Оценка по наружной окружности.'),
+            ('height','Общая высота от подошвы',front,'Оценка от подошвы до торца бобышки.'),
+        )),
+    )
+    features,requirements=[],[]
+    for identifier,label,items in observations:
+        parameters={}
+        for key,description,box,note in items:
+            requirement=f'{identifier}_{key}'
+            requirements.append({'id':requirement,'feature_id':identifier,
+                                 'description':description,'box':box})
+            parameters[key]={'status':'estimated','value':spec[key],'unit':'mm','source_box':box,
+                             'note':note,'requirement_ids':[requirement]}
+        features.append({'id':identifier,'label':label,'view_ids':['top','front'],
+                         'required':list(parameters),'parameters':parameters})
+    return {'features':features,'passport':{
+        'views':[{'id':key,'kind':'view','label':label,'reviewed':False,'box':box}
+                 for key,label,box in (('top','Вид сверху',plan),('front','Фронтальная проекция',front))],
+        'source_requirements':requirements,
+        'steps':[{'id':'prototype','operation':'Основание и центральная бобышка',
+                  'feature_ids':['base','boss'],'check':'Одно корректное тело и его наружные габариты.'}],
+        'gaps':[{'question':'Досверьте элементы, не вошедшие в основание и бобышку, и их размеры.','box':plan}],
+    }}
+
+
 def build_stock_prototype(spec, document, invoke):
     length,width,thickness,diameter,height=(spec[key] for key in ('length','width','thickness','diameter','height'))
     low=[-length/2,-width/2,0]

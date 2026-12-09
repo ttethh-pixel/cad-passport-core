@@ -1281,6 +1281,59 @@ def drawing_numeric_candidates(mcp, drawing_id, revision, source):
     return [{**group,'ambiguous':len(group['readings'])>1} for group in groups]
 
 
+_OCR_DIMENSION = re.compile(r'([RØ]?)(\d{1,5}(?:[.,]\d{1,3})?)')
+
+
+def _ocr_dimension(text):
+    match=_OCR_DIMENSION.fullmatch(text.strip().upper().replace('⌀','Ø').replace(' ',''))
+    return (match[1],float(match[2].replace(',','.'))) if match else None
+
+
+def reread_ambiguous_dimensions(mcp, drawing_id, revision, source, groups, cancelled):
+    """Recheck a small number of ambiguous labels. Keep disagreement unresolved."""
+    reviewed=[]
+    remaining=2
+    for group in groups:
+        reviewed.append(group)
+        if not (remaining and group.get('ambiguous')) or cancelled.is_set():
+            continue
+        x,y,w,h=group['box']
+        left,top=max(0,int(x)-3),max(0,int(y)-3)
+        box=[left,top,min(source['width'],ceil(x+w)+3)-left,
+                       min(source['height'],ceil(y+h)+3)-top]
+        if min(box[2:])<=0 or max(box[2:])>96:
+            continue
+        angle=group['readings'][0].get('angle',0)
+        rotation={90:-90,270:90,180:180}.get(angle)
+        engine='tesseract' if rotation is not None else 'windows'
+        args={'drawing_id':drawing_id,'revision':revision,'box':box,'engine':engine,'reading':'text'}
+        if rotation is not None:
+            args['rotation_deg']=rotation
+        remaining-=1
+        try:
+            response=mcp.call('tools/call',{'name':'tflex_read_drawing_region_ocr','arguments':args})
+        except (RuntimeError,OSError):
+            continue
+        result=response.get('structuredContent') or {}
+        ocr=result.get('ocr') or {}
+        if (response.get('isError') or result.get('status')!='succeeded'
+                or (result.get('drawing_id'),result.get('revision'),result.get('box'))!=(drawing_id,revision,box)
+                or ocr.get('engine')!=engine):
+            continue
+        candidates=ocr.get('candidates') or []
+        reread=_ocr_dimension(candidates[0].get('text','')) if len(candidates)==1 else None
+        if not reread:
+            continue
+        prefix,value=reread
+        matches=[row for row in group['readings'] if (old:=_ocr_dimension(row['text']))
+                 and old[1]==value and (not prefix or not old[0] or prefix==old[0])]
+        if len(matches)==1:
+            reading={**matches[0],'text':candidates[0]['text'] if prefix else matches[0]['text']}
+            reviewed[-1]={**group,'ambiguous':False,'readings':[reading],
+                          'ocr_reread':{'box':box,'engine':engine}}
+    return reviewed
+
+
 def prepare_drawing_input(mcp, prompt, images, directory, cancelled, *, text_only=False,
                           review='Авто', on_passport=None, on_event=None):
     originals = list(images)

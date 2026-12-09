@@ -1,8 +1,11 @@
 from copy import deepcopy
+import threading
 import unittest
+from unittest.mock import Mock
 
 from PIL import Image, ImageDraw
 
+from drawing_input import reread_ambiguous_dimensions
 from raster_stock_prototype import resolve_stock_dimension_candidates, stock_dimensions
 
 
@@ -59,3 +62,22 @@ class RasterStockPrototypeTests(unittest.TestCase):
         plan['vertical'].pop()
         unbound=stock_dimensions(self.image,self.views,candidates)
         self.assertEqual(resolve_stock_dimension_candidates(candidates,unbound),candidates)
+
+
+    def test_reread_is_bounded_and_preserves_dimension_symbol(self):
+        source={'width':640,'height':640}
+        groups=[{'box':[x,20,16,12],'ambiguous':True,
+                 'readings':[{'text':'R16'},{'text':'18'}]} for x in (100,200,300)]
+        mcp=Mock()
+        def read(_,params):
+            args=params['arguments']
+            text='R16' if args['box'][0]<150 else 'Ø16'
+            return {'structuredContent':{'status':'succeeded',
+                     **{key:args[key] for key in ('drawing_id','revision','box')},
+                     'ocr':{'engine':'windows','candidates':[{'text':text}]}}}
+        mcp.call.side_effect=read
+        result=reread_ambiguous_dimensions(mcp,'drawing',2,source,groups,threading.Event())
+        self.assertEqual(mcp.call.call_count,2)
+        self.assertEqual(result[0]['readings'],[{'text':'R16'}])
+        self.assertFalse(result[0]['ambiguous'])
+        self.assertEqual(result[1:],groups[1:])

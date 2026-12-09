@@ -530,9 +530,10 @@ class PassportPassExhausted(PassportProviderStalled):
 
 class VisionPassportPass:
     """Limit automatic reading and rewriting before a build or user clarification."""
-    def __init__(self):
+    def __init__(self, *, round_limit=6, completed_rounds=0):
         self.deadline = time.monotonic() + 120
-        self.rounds = 0
+        self.round_limit = round_limit
+        self.rounds = completed_rounds
         self.writes = 0
         self.inspections = set()
 
@@ -542,10 +543,11 @@ class VisionPassportPass:
 
     def start_request(self, cancelled):
         self.check_time()
-        if self.rounds >= 6:
+        if self.rounds >= self.round_limit:
             raise PassportPassExhausted('provider_rounds')
         self.rounds += 1
-        return PassportRequestWindow(cancelled, min(self.deadline, time.monotonic() + 75))
+        return PassportRequestWindow(cancelled, min(self.deadline, time.monotonic() + 75),
+                                     quick=self.round_limit==2)
 
     def allow_inspection(self, tool, args):
         key = (tool, json.dumps(args, sort_keys=True))
@@ -562,15 +564,42 @@ class VisionPassportPass:
 
 
 class PassportRequestWindow:
-    def __init__(self, cancelled, deadline):
+    def __init__(self, cancelled, deadline, *, quick=False):
         self.cancelled = cancelled
         self.deadline = deadline
+        self.quick = quick
 
     def is_set(self):
         return self.cancelled.is_set() or time.monotonic() >= self.deadline
 
     def wait(self, timeout):
         return self.cancelled.wait(max(0, min(timeout, self.deadline-time.monotonic()))) or self.is_set()
+
+
+FAST_PASSPORT_GUIDANCE = (
+    'Первый этап — базовый паспорт для прототипа. За один ответ укажи базу координат, '
+    'наружную форму, габариты и читаемые размеры элементов, которые существенно меняют основное тело. '
+    'Явную подпись используй только для её элемента и направления. Различай R, Ø, линейные размеры и допуски. '
+    'Если мост пересверил неоднозначный OCR, используй согласованное чтение в указанной области. '
+    'При конфликте без подтверждения оставь один существенный пробел. '
+    'Отложи мелкие фаски, резьбы, обозначения и проверку оформления на досверку, если они '
+    'не определяют основную форму. Отложенные признаки перечисли кратко. '
+    'Ответ верни сразу в схеме паспорта. Поясняй только необходимое для источника или допущения. '
+)
+
+class InitialPassportRequests:
+    """Count actual provider requests across all quick text-passport helpers."""
+    def __init__(self, cancelled):
+        self.cancelled = cancelled
+        self.requests = VisionPassportPass(round_limit=2)
+        self.is_set = cancelled.is_set
+        self.wait = cancelled.wait
+
+    def start_request(self):
+        try:
+            return self.requests.start_request(self.cancelled)
+        except PassportPassExhausted as error:
+            raise PassportDraftBlocked('Первичный разбор завершён. Использую готовую часть паспорта.') from error
 
 
 PASSPORT_INSPECTION_TOOLS = frozenset({
@@ -865,7 +894,9 @@ class ApiAgent:
         passport_draft = passport_inventory = passport_write = False
         source_numbers = (response_schema is not None and
                           response_schema.get('name') == 'drawing_source_numbers')
-        if self.small_local_context:
+        quick_schema = (isinstance(cancelled,InitialPassportRequests) or
+                        isinstance(cancelled,PassportRequestWindow) and cancelled.quick)
+        if self.small_local_context or quick_schema and is_flash_next(self.settings['model']):
             names = [tool['function']['name'] for tool in tools]
             passport_group = names==['drawing_passport_group']
             passport_draft = passport_group or names in (['drawing_passport_draft'],['drawing_passport_compact_draft'])
@@ -875,8 +906,10 @@ class ApiAgent:
             max_tokens = (384 if view_layout else 1536 if passport_inventory
                           else 2048 if passport_group else 4096 if passport_draft or passport_write
                           else 2048 if response_schema else 1280 if focused_edit else 640 if tools else 256)
+            if quick_schema and passport_draft:
+                max_tokens=min(max_tokens,3072)
             body.update(temperature=0,max_tokens=max_tokens)
-            if response_schema is None and (focused_edit or exact_tool or passport_draft or view_layout or passport_inventory or
+            if response_schema is None and (quick_schema or focused_edit or exact_tool or passport_draft or view_layout or passport_inventory or
                                             passport_write or len(names)==1 and names[0].startswith('tflex_op_')):
                 body['chat_template_kwargs'] = {'enable_thinking':False}
             if exact_tool or passport_draft or view_layout or passport_inventory:
@@ -899,6 +932,9 @@ class ApiAgent:
         if key:
             headers['Authorization'] = 'Bearer '+key
         request = urllib.request.Request(completion_endpoint(self.settings),json.dumps(body).encode(),headers)
+        quick_pass = isinstance(cancelled, InitialPassportRequests)
+        if quick_pass:
+            cancelled = cancelled.start_request()
         attempts = 1 if prototype or isinstance(cancelled, PassportRequestWindow) else 3
         for retry in range(attempts):
             self.message_index += 1
@@ -950,8 +986,11 @@ class ApiAgent:
                     raise
                 self.emit(event('provider_retry',item_id=item_id,delay_s=delay,
                                 http_status=error.code if isinstance(error,urllib.error.HTTPError) else None))
-            except (ValueError,ProviderRequestCancelled):
+            except (ValueError,ProviderRequestCancelled) as error:
                 self.emit(event('message_superseded',item_id=item_id))
+                if (quick_pass and isinstance(error,ProviderRequestCancelled)
+                        and not cancelled.cancelled.is_set()):
+                    raise PassportDraftBlocked('Ответ превысил время первого прохода паспорта.') from error
                 raise
             finally:
                 self.emit(event('provider_response',item_id=item_id,completed=completed,
@@ -1456,8 +1495,10 @@ class ApiAgent:
             )
         return None
 
-    def recover_passport_draft(self, drawing_id, prompt, cancelled, *, user_clarified=False, clarification='', source_image=None):
+    def recover_passport_draft(self, drawing_id, prompt, cancelled, *, user_clarified=False, clarification='', source_image=None, quick_first_pass=False):
         from progress import event
+        if quick_first_pass:
+            cancelled=InitialPassportRequests(cancelled)
         check = self.passport_draft_tool()
         if not check or cancelled.is_set():
             return None
@@ -1474,9 +1515,10 @@ class ApiAgent:
         schema = {'type':'object','properties':{field:properties[field] for field in fields},
                   'required':list(fields),'additionalProperties':False}
         source = record.get('source') or {}
-        local_raster = (self.local_flash_preset and self.settings.get('drawing_text_only') is True
+        raster_profile = self.local_flash_preset or quick_first_pass and is_flash_next(self.settings['model'])
+        local_raster = (raster_profile and self.settings.get('drawing_text_only') is True
                         and bool(source.get('sha256')))
-        compact = (self.local_flash_preset and self.settings.get('drawing_text_only') is True
+        compact = (raster_profile and self.settings.get('drawing_text_only') is True
                    and (user_clarified or local_raster))
         if compact:
             from passport_compact_draft import COMPACT_PASSPORT_DRAFT_SCHEMA, compile_compact_passport_draft
@@ -1557,17 +1599,10 @@ class ApiAgent:
                                 context['ocr']['candidates'].extend(
                                     item for item in (record.get('ocr') or {}).get('candidates',())
                                     if item.get('id') in nearby-retained)
-                            numbers = drawing_numeric_candidates(self.mcp,drawing_id,revision,source)
+                            numbers=drawing_numeric_candidates(self.mcp,drawing_id,revision,source)
                             if numbers:
-                                if local_raster and source_image:
-                                    from raster_stock_prototype import read_stock_prototype, resolve_stock_dimension_candidates
-                                    stock=read_stock_prototype(self.mcp,record,source_image,candidates=numbers)
-                                    numbers=resolve_stock_dimension_candidates(numbers,stock)
-                                    if stock and stock.get('diameter_label'):
-                                        self.emit(event('passport_diameter_label_resolved',drawing_id=drawing_id,
-                                                        feature='cylindrical_top_boss',**stock['diameter_label']))
-                                context['numeric_review_candidates'] = numbers
-                        if local_raster and not persisted_section and not cancelled.is_set():
+                                context['numeric_review_candidates']=numbers
+                        if local_raster and not quick_first_pass and not persisted_section and not cancelled.is_set():
                             chain = drawing_section_dimension_evidence(
                                 self.mcp,drawing_id,revision,source,hypotheses,record.get('ocr'))
                             if chain:
@@ -1578,6 +1613,23 @@ class ApiAgent:
                                 if persisted:
                                     record = persisted
                                     revision = persisted['revision']
+        if local_raster:
+            from drawing_input import drawing_numeric_candidates, reread_ambiguous_dimensions
+
+            numbers=context.get('numeric_review_candidates')
+            if quick_first_pass and not numbers and not cancelled.is_set():
+                numbers=drawing_numeric_candidates(self.mcp,drawing_id,revision,source)
+            if numbers and not cancelled.is_set():
+                if source_image:
+                    from raster_stock_prototype import read_stock_prototype, resolve_stock_dimension_candidates
+                    stock=read_stock_prototype(self.mcp,record,source_image,candidates=numbers)
+                    numbers=resolve_stock_dimension_candidates(numbers,stock)
+                    if stock and stock.get('diameter_label'):
+                        self.emit(event('passport_diameter_label_resolved',drawing_id=drawing_id,
+                                        feature='cylindrical_top_boss',**stock['diameter_label']))
+                if quick_first_pass:
+                    numbers=reread_ambiguous_dimensions(self.mcp,drawing_id,revision,source,numbers,cancelled)
+                context['numeric_review_candidates']=numbers
         chain = context.get('section_dimension_candidates')
         if local_raster and chain and not cancelled.is_set():
             from drawing_input import (attach_exterior_diameter_witnesses, drawing_section_axial_stations,
@@ -1800,6 +1852,14 @@ class ApiAgent:
                 'Если вид или размер не подтверждён, укажи неопределённость.'+ocr_guidance)},
             {'role':'user','content':prompt+'\nСохранённый паспорт: '+json.dumps(prompt_context,ensure_ascii=False,separators=separators)},
         ]
+        if quick_first_pass:
+            messages[0]['content']=(FAST_PASSPORT_GUIDANCE+
+                'Используй поля views, features, steps, gaps и source_requirements из компактной схемы. '
+                'Укажи единицы, статус и источник каждого размера. Значение в пикселях не является номиналом. '
+                'Сохрани подтверждённые данные и ID существующего паспорта. '
+                'В numeric_review_candidates geometry_binding определяет конкретный элемент, '
+                'а ocr_reread показывает повторное чтение подписи и не определяет её геометрический смысл. '
+                +ocr_guidance)
         repairable={'FEATURE_VIEW_MISSING','FEATURE_UNPLANNED','STEP_FEATURE_UNKNOWN','STEP_INCOMPLETE',
                     'REQUIREMENT_LINK_MISMATCH','SOURCE_REQUIREMENT_UNACCOUNTED'}
         def preflight(update):
@@ -1815,7 +1875,7 @@ class ApiAgent:
 
         bounded_raster = bool(context.get('raster_outline_extent') and context.get('raster_bore_steps'))
         resumed_axial = 'preliminary_draft' in context and 'section_dimension_candidates' in context
-        if (local_raster and 'candidate_structure' not in context and (bounded_raster or resumed_axial)
+        if (local_raster and not quick_first_pass and 'candidate_structure' not in context and (bounded_raster or resumed_axial)
                 and context.get('view_layout_hypotheses') and (bounded_raster or separators is not None)
                 and not record['body'].get('features') and not cancelled.is_set()):
             inventory_context=prompt_context
@@ -1832,7 +1892,7 @@ class ApiAgent:
                 return None
             context = {**inventory_context,'candidate_structure':guide,'inventory_guide':True,
                        'bounded_raster_grouping':bounded_raster}
-        grouped=compact and 'candidate_structure' in context and not record['body'].get('features')
+        grouped=not quick_first_pass and compact and 'candidate_structure' in context and not record['body'].get('features')
         draft_before=None
         for attempt in range(1 if grouped else 2):
             try:
@@ -1847,7 +1907,7 @@ class ApiAgent:
                     )
             except ProviderAnswerLimit as error:
                 self.emit(event('passport_draft_recovery',drawing_id=drawing_id,status='answer_limit'))
-                if (not attempt and not grouped and local_raster and not cancelled.is_set()
+                if (not quick_first_pass and not attempt and not grouped and local_raster and not cancelled.is_set()
                         and not record['body'].get('features') and context.get('view_layout_hypotheses')):
                     self.emit(event('passport_draft_recovery',drawing_id=drawing_id,status='grouping_after_answer_limit'))
                     try:
@@ -2041,7 +2101,7 @@ class ApiAgent:
             uncertain=readiness.get('uncertain') or []
             self.emit(event('passport_draft_recovery',drawing_id=drawing_id,status='not_ready',
                             issues=issues,missing=missing,uncertain=uncertain))
-            if (grouped or attempt or missing or uncertain or not issues
+            if (quick_first_pass or grouped or attempt or missing or uncertain or not issues
                     or any(issue.get('code') not in repairable for issue in issues)):
                 details=[]
                 views={item['id']:item['label'] for item in draft['passport']['views']}
@@ -4121,6 +4181,8 @@ class ApiAgent:
                 request_cancelled = cancelled
                 if vision_pass:
                     request_cancelled = vision_pass.start_request(cancelled)
+                    if vision_pass.round_limit == 2:
+                        history = [{**history[0], 'content': history[0]['content']+'\n'+FAST_PASSPORT_GUIDANCE}, *history[1:]]
                     if vision_pass.rounds >= 4:
                         history = [{**history[0], 'content': history[0]['content']+
                             '\nЗаверши сверку. Сохрани размеры с проверяемыми источниками в текущий паспорт. '
