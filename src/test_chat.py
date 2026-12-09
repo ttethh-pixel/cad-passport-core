@@ -1279,6 +1279,7 @@ class Tests(unittest.TestCase):
         self.assertEqual(method,'thread/start')
         instructions=params['developerInstructions']
         self.assertEqual(instructions.count(CHAT_SYSTEM_RULES),1)
+        self.assertIn('Всегда отвечай в окне чата по-русски',instructions)
         self.assertIn('instance_id=owned-cad',instructions)
         self.assertIn('Режим Codemode',instructions)
 

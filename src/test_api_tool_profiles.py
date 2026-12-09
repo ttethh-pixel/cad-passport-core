@@ -31,6 +31,7 @@ class ApiProfileTests(unittest.TestCase):
         body=json.loads(wire.call_args.args[0].data)
         self.assertIn(instructions,body['messages'][0]['content'])
         self.assertEqual(body['messages'][0]['content'].count(CHAT_SYSTEM_RULES),1)
+        self.assertIn('Всегда отвечай в окне чата по-русски',body['messages'][0]['content'])
         self.assertEqual(body['response_format']['json_schema'],schema)
 
     def test_model_verification_projection_pairs_native_check_types_and_source_fields(self):
