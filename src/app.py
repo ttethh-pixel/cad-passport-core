@@ -51,6 +51,7 @@ from step_orthogonal import orthogonal_dimension_request, rebuild_orthogonal_bor
 from step_capsule import verify_rebuilt_capsule
 from support_build import execute_support, support_passport_checks
 from support_passport import support_spec_from_drawing_passport
+from raster_stock_prototype import build_stock_prototype, read_stock_prototype
 from passport_recipe import (PASSPORT_GUIDANCE, build_passport_stepwise, construction_passport_blockers,
                              continue_reviewed_axial_base, run_passport_recipe,
                              save_checked_passport_update, save_confirmed_gap_dimension,
@@ -2054,7 +2055,7 @@ class App(tk.Tk):
                                     plate_question=plate_question,
                                     reused_revision=reused_passport and reused_passport['revision'])
                 if (passport_ids and self.task_document_id and not self.cancelled.is_set()
-                        and not metrics.get('prototype_pending_review')):
+                        and not (metrics.get('prototype_pending_review') or metrics.get('raster_stock_prototype'))):
                     self.require_feature_reports(passport_ids)
                     if (task.construction_checkpoint or {}).get('prototype_pending_review'):
                         task.construction_checkpoint=None
@@ -3218,6 +3219,27 @@ class App(tk.Tk):
         publish('message_completed',item_id='axial-prototype',text=summary)
         return True
 
+    def try_raster_stock_prototype(self, source, drawing_id, publish, metrics):
+        record=self.read_drawing_passport(self.mcp,drawing_id)
+        spec=read_stock_prototype(self.mcp,record,source)
+        if spec is None or self.cancelled.is_set():
+            return False
+        self.mcp.check_current_passport_revisions({drawing_id:record['revision']},action='Построение прототипа остановлено')
+        publish('construction_preparing')
+        self.mcp.passport_only=False
+        self.create_construction_document(publish)
+        invoke=self.agent.build_invoker(self.cancelled,'raster_stock_prototype')
+        build_stock_prototype(spec,lambda:self.mcp.document,invoke)
+        metrics['raster_stock_prototype']=spec
+        summary=(f'Построен черновой прототип: основание примерно {spec["length"]} × {spec["width"]} × '
+                 f'{spec["thickness"]} мм и центральная бобышка около Ø{spec["diameter"]} мм. '
+                 f'Общая высота около {spec["height"]} мм. Ширина {spec["width"]} мм прочитана с листа. '
+                 'Остальные размеры оценены по масштабу видов. T-FLEX подтвердил одно тело и габариты. '
+                 'Пазы, отверстия, рёбра и другие элементы пока нужно добавить.')
+        publish('model_review',outcome='draft',text=summary)
+        publish('message_completed',item_id='raster-stock-prototype',text=summary)
+        return True
+
     def start_reviewed_axial_base(self,record,publish,metrics,*,prototype=False):
         marker=record['axial_checkpoint_review']
         drawing_id=record['drawing_id']
@@ -3775,6 +3797,15 @@ class App(tk.Tk):
                         passport_problem,assumptions,verified=self.check_construction_passports(source_passports)
                 if passport_problem and recovery_problem:
                     passport_problem+=' '+recovery_problem
+            prototype_sources=originals or attachments
+            if (mode=='API' and (passport_problem or question) and not needs_document
+                    and self.mcp.passport_only and passport_id and tuple(source_passports)==(passport_id,)
+                    and prepare_first and not (task.replay or task.resume_from or self.task_document_id or passport_report)
+                    and not self.settings.get('confirm_mutations') and metrics.get('review_mode')!='Подробно'
+                    and 'save' not in task.plan and len(prototype_sources)==1 and plain_drawing_model_request(task.prompt)):
+                if self.try_raster_stock_prototype(prototype_sources[0],passport_id,publish,metrics):
+                    if item_id:publish('message_superseded',item_id=item_id)
+                    return
             if not needs_document and (passport_problem or (allowed and question)):
                 if item_id:publish('message_superseded',item_id=item_id)
                 if not retried_passport:

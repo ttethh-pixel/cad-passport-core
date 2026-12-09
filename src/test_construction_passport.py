@@ -21,6 +21,7 @@ class ConstructionPassportTests(unittest.TestCase):
             task_journals={'task':Mock()}, agent=Mock(), open_target_prompt=Mock(return_value='Документ part'),
             read_drawing_passport=Mock(), create_construction_document=Mock(),
         )
+        self.app.try_raster_stock_prototype = Mock(return_value=False)
         self.app.check_construction_passports = lambda ids: App.check_construction_passports(self.app, ids)
         self.app.begin_passport_build = lambda *args: App.begin_passport_build(self.app, *args)
         self.task = Task('Построй модель', id='task')
@@ -181,6 +182,25 @@ class ConstructionPassportTests(unittest.TestCase):
         self.app.wait_task_answer.assert_called_once()
         self.app.create_construction_document.assert_called_once()
         publish.assert_any_call('clarification_requested',item_id='passport-input-task',document=False)
+
+    def test_text_only_pass_uses_original_attachment_for_local_prototype(self):
+        from backend import PassportDraftBlocked
+        self.task=Task('построй модель по вложению', drawing=True,id='task')
+        original=Path('drawing.jpg')
+        self.task.attachments[None]=(original,)
+        self.app.task_document_id=None
+        self.app.agent.local_flash_preset=True
+        self.app.agent.passport_draft_tool.return_value=True
+        self.app.agent.recover_passport_draft.side_effect=PassportDraftBlocked('Missing width')
+        self.app.check_construction_passports=Mock(return_value=('Missing width',[],{}))
+        self.app.try_raster_stock_prototype.return_value=True
+        self.app.wait_task_answer=Mock()
+        publish=Mock()
+        metrics={}
+        App.run_task_turns(self.app,self.task,self.task.prompt,[],'API',None,metrics,publish,
+                           'passport',('passport',),prepare_first=True)
+        self.app.try_raster_stock_prototype.assert_called_once_with(original,'passport',publish,metrics)
+        self.app.wait_task_answer.assert_not_called()
 
     def test_local_passport_uses_structured_first_read_without_consent_to_assume(self):
         self.app.read_drawing_passport.return_value=self.record()

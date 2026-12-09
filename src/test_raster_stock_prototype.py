@@ -1,0 +1,42 @@
+from copy import deepcopy
+import unittest
+
+from PIL import Image, ImageDraw
+
+from raster_stock_prototype import stock_dimensions
+
+
+class RasterStockPrototypeTests(unittest.TestCase):
+    def setUp(self):
+        self.views=[
+            {'box':[30,350,370,230],
+             'horizontal':[[66,396,378,396],[120,546,378,546]],
+             'vertical':[[121,396,121,440],[377,352,377,440],[121,503,121,546],[377,503,377,546]],
+             'circles':[{'center_px':[249,471],'radius_px':64,'exact_samples':46}]},
+            {'box':[110,46,275,246],
+             'horizontal':[[120,287,378,287],[121,223,250,223],[313,223,378,223]],
+             'vertical':[[121,223,121,287],[377,223,377,287],[185,73,185,223],[313,73,313,223]]},
+            {'box':[487,69,175,222],
+             'horizontal':[[495,287,658,287],[495,223,560,223]],
+             'vertical':[[508,223,508,287],[658,223,658,287]]},
+        ]
+        self.candidates=[{'box':[51,463,11,15],'ambiguous':False,'readings':[{'text':'70'}]}]
+        self.image=Image.new('L',(720,600),255)
+        ink=ImageDraw.Draw(self.image)
+        ink.line((66,396,66,546),fill=200)
+        for y in (396,546):
+            ink.line((66,y,121,y),fill=200)
+
+    def test_cross_view_stock_uses_a_dimension_with_extension_lines(self):
+        result=stock_dimensions(self.image,self.views,self.candidates)
+        self.assertEqual([result[key] for key in ('length','width','thickness','diameter','height')],
+                         [120,70,30,60,100])
+
+    def test_missing_witnesses_or_inconsistent_elevation_prevents_a_prototype(self):
+        missing=Image.new('L',self.image.size,255)
+        self.assertIsNone(stock_dimensions(missing,self.views,self.candidates))
+        inconsistent=deepcopy(self.views)
+        inconsistent[2]['vertical'][1][0]=620
+        self.assertIsNone(stock_dimensions(self.image,inconsistent,self.candidates))
+        uncertain=[{**self.candidates[0],'ambiguous':True}]
+        self.assertIsNone(stock_dimensions(self.image,self.views,uncertain))

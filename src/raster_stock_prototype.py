@@ -1,0 +1,167 @@
+"""Conservative rough stock for a slab and a centered circular boss on a raster drawing."""
+from hashlib import sha256
+from io import BytesIO
+from itertools import combinations
+from math import isfinite
+
+from PIL import Image
+
+from drawing_input import drawing_numeric_candidates, read_drawing_stroke_boxes
+from plate_build import block_from_bounds, execute_solid
+
+
+def close(a, b, tolerance=4):
+    return abs(a-b)<=tolerance
+
+
+def slab(view):
+    """Find bottom edge and two outer vertical sides of a raised base in elevation."""
+    edges=sorted(view['horizontal'],key=lambda line:line[1],reverse=True)
+    for x0,y,x1,_ in edges:
+        if x1-x0<40:
+            continue
+        walls=[(x,top) for x,top,_,bottom in view['vertical']
+               if close(bottom,y) and 16<=y-top<.65*(x1-x0)]
+        pairs=[(left,right) for left,right in combinations(sorted(walls),2)
+               if close(left[1],right[1]) and left[0]>=x0-4 and right[0]<=x1+4
+               and (right[0]-left[0])>=.73*(x1-x0)
+               and any(close(edge[1],top) and edge[0]-4<=x<=edge[2]+4
+                       for edge in view['horizontal'] for x,top in (left,right))]
+        if pairs:
+            left,right=max(pairs,key=lambda pair:pair[1][0]-pair[0][0])
+            return left[0],right[0],round((left[1]+right[1])/2),y
+    return None
+
+
+def plan_bounds(view,front,center_y):
+    left,right,_,_=front
+    edges=[line for line in view['horizontal']
+           if line[0]<=left+4 and close(line[2],right) and line[2]-line[0]>=right-left-4]
+    pairs=[]
+    for upper,lower in combinations(sorted(edges,key=lambda line:line[1]),2):
+        y0,y1=upper[1],lower[1]
+        if y1-y0<40 or not close((y0+y1)/2,center_y) or not close(lower[0],left):
+            continue
+        if all(any(close(x,line[0]) and line[1]-4<=y<=line[3]+4
+                   for line in view['vertical']) for x in (left,right) for y in (y0,y1)):
+            pairs.append((lower[0],y0,lower[2],y1))
+    return pairs[0] if len(pairs)==1 else None
+
+def dimension_anchor(gray,bounds,candidates):
+    left,upper,_,lower=bounds
+    mid=(upper+lower)/2
+    matched=[]
+    for group in candidates:
+        reading=group['readings'][0]
+        label=reading['text']
+        if group['ambiguous'] or not label.isascii() or not label.isdecimal():
+            continue
+        nominal=int(label)
+        x,y,w,h=group['box']
+        if not 5<=nominal<=3000 or h<w or not 2<=left-x-w<=.5*(lower-upper):
+            continue
+        if abs(y+h/2-mid)>.18*(lower-upper):
+            continue
+        for col in range(round(x+w),left-4):
+            # Check the two extension lines and the near-continuous thin dimension line.
+            ink=lambda a,b:gray.getpixel((a,b))<=225
+            run=range(upper+4,lower-4)
+            if sum(ink(col,row) for row in run)<.8*len(run):
+                continue
+            if all(sum(any(ink(a,b) for b in range(row-2,row+3))
+                       for a in range(col+2,left))>=.7*(left-col-2) for row in (upper,lower)):
+                matched.append((nominal,group['box']))
+                break
+    return matched[0] if len(matched)==1 else None
+
+
+def stock_dimensions(gray,views,candidates):
+    matches=[]
+    for plan in views:
+        for front in views:
+            if (plan is front or front['box'][0]+front['box'][2]<=plan['box'][0]
+                    or plan['box'][0]+plan['box'][2]<=front['box'][0]):
+                continue
+            base=slab(front)
+            if not base:
+                continue
+            circles=sorted((c for c in plan.get('circles',[]) if c.get('exact_samples',0)>=42),
+                           key=lambda c:c['radius_px'],reverse=True)
+            if not circles:
+                continue
+            circle=circles[0]
+            bounds=plan_bounds(plan,base,circle['center_px'][1])
+            if not bounds:
+                continue
+            left,upper,right,lower=bounds
+            if not (close(circle['center_px'][0],(left+right)/2)
+                    and 12<circle['radius_px']<.49*min(right-left,lower-upper)):
+                continue
+            _,_,base_top,base_bottom=base
+            cx=circle['center_px'][0]
+            radius=circle['radius_px']
+            walls=[(x,y) for x,y,_,end in front['vertical'] if end>=base_top-3 and y<base_top-20]
+            tops=[round((a[1]+b[1])/2) for a,b in combinations(sorted(walls),2)
+                  if close(a[0],cx-radius) and close(b[0],cx+radius) and close(a[1],b[1])]
+            if not tops:
+                continue
+            top=min(tops)
+            sides=[slab(view) for view in views if view is not plan and view is not front]
+            if not any(side and close(side[2],base_top) and close(side[3],base_bottom)
+                       and close(side[1]-side[0],lower-upper) for side in sides):
+                continue
+            anchor=dimension_anchor(gray,bounds,candidates)
+            if not anchor:
+                continue
+            width,box=anchor
+            scale=width/(lower-upper)
+            if not isfinite(scale) or not .05<=scale<=3:
+                continue
+            length,thickness,diameter,height=(round(value*scale) for value in (
+                right-left,base_bottom-base_top,2*radius,base_bottom-top))
+            if not (0<thickness<height and 0<diameter<min(length,width)):
+                continue
+            matches.append({'length':length,'width':width,'thickness':thickness,'diameter':diameter,'height':height,
+                            'width_label_box':box,'front_box':front['box'],'plan_box':plan['box']})
+    return matches[0] if len(matches)==1 else None
+
+
+def read_stock_prototype(mcp, record, path):
+    source=record['source']
+    layout=source.get('layout_candidates') or ()
+    if len(layout)<3 or source['width']*source['height']>4000000:
+        return None
+    boxes=[]
+    for x,y,w,h in layout[:3]:
+        dx,dy=round(w*.13),round(h*.08)
+        left,top=max(0,x-dx),max(0,y-dy)
+        boxes.append([left,top,min(source['width'],x+w+dx)-left,min(source['height'],y+h+dy)-top])
+    ids=(record['drawing_id'],record['revision'],source)
+    candidates=drawing_numeric_candidates(mcp,*ids)
+    if not candidates:
+        return None
+    views=read_drawing_stroke_boxes(mcp,*ids[:2],boxes,include_circles=True,line_limit=24)
+    try:
+        raster=path.read_bytes()
+        if sha256(raster).hexdigest()!=source.get('sha256'):
+            return None
+        with Image.open(BytesIO(raster)) as source_image:
+            if source_image.size==(source['width'],source['height']):
+                return stock_dimensions(source_image.convert('L'),views,candidates)
+    except OSError:
+        return None
+    return None
+
+
+def build_stock_prototype(spec, document, invoke):
+    length,width,thickness,diameter,height=(spec[key] for key in ('length','width','thickness','diameter','height'))
+    low=[-length/2,-width/2,0]
+    high=[length/2,width/2,height]
+    def construct(mutate,combine):
+        base=mutate('create_block',block_from_bounds(low,[*high[:2],thickness]))
+        boss=mutate('create_cylinder',{'diameter_mm':diameter,'height_mm':height-thickness+1,
+                    'center_mm':[0,0,(height+thickness-1)/2],'axis':'Z'})
+        combine('Unite',base,boss)
+    checks=[{'feature_id':'base_and_boss','checks':[{'kind':'bounds','expected':{'min_mm':low,'max_mm':high}}]}]
+    sources=[{'feature_id':'base_and_boss','source':'Ширина с размерной линии и обмер трёх видов.'}]
+    return execute_solid(document,invoke,construct,checks,{'required_features':sources})
