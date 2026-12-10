@@ -1,6 +1,7 @@
 import {isDeepStrictEqual} from 'node:util';
 import {bracketCandidate,bracketChecks} from './bracket-passport.mjs';
 import {hexSupportCandidate,hexSupportChecks} from './hex-support-passport.mjs';
+import {oneSidedHexReliefMaterial} from './one-sided-hex-relief.mjs';
 import {validateValue} from './catalog.mjs';
 import {axialPassportSection} from './axial-section-plan.mjs';
 import {radialBorePassport,checkRadialBoreFaces} from './radial-bore-passport.mjs';
@@ -497,6 +498,24 @@ function markReusedEvidence(features){
   }
 }
 
+function oneSidedReliefSurface(relief,faces) {
+  const {openEnd,halfWidth,halfLip,centerZ,radius}=relief;
+  const tolerance=.01;
+  // T-FLEX may expand the trimmed cylinder bounds along Y at the pilot intersection.
+  // Check the profile and open end here, and locate the closed end with material probes.
+  const openCoordinate=openEnd==='min'?-halfWidth:halfWidth;
+  const matches=faces.filter(face=>face.bounds_valid!==false&&face.surface_type==='CylinderSurface'&&
+    validNumbers(face.min_mm,3)&&validNumbers(face.max_mm,3)&&
+    validNumbers(face.cylinder_axis,3)&&Math.abs(face.cylinder_axis[1])>.999999&&
+    validNumbers(face.cylinder_axis_origin_mm,3)&&
+    near(face.cylinder_axis_origin_mm[0],0,tolerance)&&near(face.cylinder_axis_origin_mm[2],centerZ,tolerance)&&
+    near(face.cylinder_diameter_mm,2*radius,tolerance)&&
+    near(face.min_mm[0],-halfLip,tolerance)&&near(face.max_mm[0],halfLip,tolerance)&&
+    near(face.min_mm[2],0,tolerance)&&near(face.max_mm[2],centerZ+radius,tolerance)&&
+    near((openEnd==='min'?face.min_mm:face.max_mm)[1],openCoordinate,tolerance));
+  return {kind:'passport_relief_surface',status:matches.length===1?'matched':'missing',match_count:matches.length};
+}
+
 export async function verifyModelFeatures(args,{readContext,measure,listFaces,listThreads,readPassport,sampleMaterial}) {
   const {document_id,expected_revision,drawing_id,passport_revision,required_features,features}=args;
   validateValue(object({document_id:text,expected_revision:{type:'integer',minimum:0}},['document_id','expected_revision']),
@@ -511,7 +530,7 @@ export async function verifyModelFeatures(args,{readContext,measure,listFaces,li
   let opposed=[];
   let entryChamfers=[];
   let mountingEntries=[];
-  let expectedSupportVolume,lobedTop;
+  let expectedSupportVolume,lobedTop,oneSidedRelief;
   if (drawing_id!==undefined||passport_revision!==undefined) {
     if (required_features!==undefined||typeof drawing_id!=='string'||!Number.isInteger(passport_revision)||passport_revision<2)
       throw Error('Provide a saved drawing passport ID and revision, or text requirements.');
@@ -549,6 +568,7 @@ export async function verifyModelFeatures(args,{readContext,measure,listFaces,li
     const support=hexSupportCandidate(models,allowAssumptions);
     const typed=bracket||support;
     expectedSupportVolume=support?.candidate?.expected_volume_mm3;
+    oneSidedRelief=support?.candidate?.relief;
     if(wholeAxial){
       requireSingleBody=true;
       const id=wholeAxial.feature_id;
@@ -695,6 +715,9 @@ export async function verifyModelFeatures(args,{readContext,measure,listFaces,li
        samples.some((row,i)=>!same(result.samples[i]?.point_mm,row.point_mm,1e-8)))throw Error(error);
     return {status:samples.every((row,i)=>row.enclosure===result.samples[i].enclosure)?'matched':'missing',samples:result.samples};
   };
+  const boundedReliefEvidence=oneSidedRelief
+    ?await checkSamples(oneSidedHexReliefMaterial(oneSidedRelief),'MODEL_CHECK_ONE_SIDED_RELIEF_EVIDENCE_UNAVAILABLE')
+    :null;
   const lobedTopChecks=new Map(lobedTop?
     lobedTopFaceChecks(lobedTop,faces,target[0].ref).map(row=>[row.feature_id,row.checks]):[]);
   if(lobedTop){
@@ -779,6 +802,9 @@ export async function verifyModelFeatures(args,{readContext,measure,listFaces,li
     if(mountingEntryChecks.has(row.feature_id))checks.push(mountingEntryChecks.get(row.feature_id));
     if(lobedTopChecks.has(row.feature_id))checks.push(...lobedTopChecks.get(row.feature_id));
     if(relief?.feature_id===row.feature_id)checks.push(reliefCheck);
+    if(boundedReliefEvidence&&row.feature_id==='underside_relief')
+      checks.push(oneSidedReliefSurface(oneSidedRelief,faces),
+        {kind:'passport_relief_open_and_closed_ends',...boundedReliefEvidence});
     if(directedChecks.has(row.feature_id))checks.push(...directedChecks.get(row.feature_id));
     if(relievedEntries.has(row.feature_id))checks.splice(0,2,...relievedEntries.get(row.feature_id));
     if(radial?.feature_id===row.feature_id){

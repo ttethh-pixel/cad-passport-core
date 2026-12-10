@@ -1388,7 +1388,7 @@ def reread_ambiguous_dimensions(mcp, drawing_id, revision, source, groups, cance
 
 
 def prepare_drawing_input(mcp, prompt, images, directory, cancelled, *, text_only=False,
-                          review='Авто', on_passport=None, on_event=None):
+                          review='Авто', on_passport=None, on_event=None, compact_contours=False):
     originals = list(images)
     fragments = []
     sheets = []
@@ -1448,6 +1448,27 @@ def prepare_drawing_input(mcp, prompt, images, directory, cancelled, *, text_onl
             strokes = drawing_stroke_evidence(mcp,data['drawing_id'],data['revision'],data['source'])
             if strokes:
                 sheet['raster_strokes_px'] = strokes
+        if compact_contours and not cancelled.is_set():
+            from drawing_feature_evidence import drawing_circle_evidence
+            strokes=drawing_stroke_evidence(mcp,data['drawing_id'],data['revision'],data['source'],
+                                            include_circles=True)
+            contours=[]
+            detected=drawing_circle_evidence(strokes,{'candidates':data['candidates']})
+            for region in strokes:
+                lines={axis:sorted(region[axis],key=lambda line:abs(line[0]-line[2])+abs(line[1]-line[3]),
+                                   reverse=True)[:3] for axis in ('horizontal','vertical')}
+                contours.append({'box':region['box'],**lines})
+            # Overlapping raster crops can include the same hole. Keep it in the tightest owning region.
+            tightest_first=sorted(contours,key=lambda contour:contour['box'][2]*contour['box'][3])
+            for circle in detected:
+                cx,cy=circle['center_px']
+                for contour in tightest_first:
+                    x,y,w,h=contour['box']
+                    if x<=cx<x+w and y<=cy<y+h:
+                        contour.setdefault('circles',[]).append(circle)
+                        break
+            if contours:
+                sheet['raster_contours_px']=contours
         annotations = data.get('annotations') or []
         if annotations:
             sheet['ocr_annotations'] = annotations[:32]
@@ -1476,6 +1497,22 @@ def prepare_drawing_input(mcp, prompt, images, directory, cancelled, *, text_onl
                    'Это возможные области видов: несколько отдельных рамок могут относиться к одному виду, '
                    'например отверстия внутри внешнего контура. Сопоставь рамки по вложенности, подписям '
                    'и доступному изображению или описанию. По одной рамке вид и размеры не подтверждай.')
+    if compact_contours:
+        prompt += ('\nДля каждой надписи запиши её вид и признак, на который указывает размерная линия. '
+                   'У соосных окружностей различай наружный размер и внутренние проходы по разрезу. '
+                   'Повторяющиеся отверстия запиши группой с количеством, диаметром, центрами, сквозностью или глубиной. '
+                   'Для паза различай профиль, ось, глубину и выход каждого конца по видам. '
+                   'Если на листе видно основание со скруглёнными углами, запиши base.shape=rounded_rectangle '
+                   'и L/W/толщину/радиус в length, width, thickness, radius. Для симметричной схемы допустимо '
+                   'указать centered_xy_bottom_z с объяснением выбора начала. '
+                   'Четыре сквозных отверстия в центрах угловых скруглений — отдельный признак mounts '
+                   'с pattern=four_rounded_corner_centers_through_z, diameter, center_x, center_y. '
+                   'При подтверждённой соосности их координаты от центра равны length/2−radius и width/2−radius. '
+                   'Применяй эти обозначения, только если геометрия подтверждается видами.')
+    if any('raster_contours_px' in sheet for sheet in sheets):
+        prompt += ('\nraster_contours_px — краткие линии и группы окружностей в рамках листа, всё в пикселях. '
+                   'nearby_ocr_ids означает близость на листе. Назначение надписи подтверждай по выноске, '
+                   'виду и разрезу. Пиксели не задают номиналы, а совпадение центров не определяет вид элемента.')
     if any('raster_strokes_px' in sheet for sheet in sheets):
         prompt += ('\nraster_strokes_px содержит прямые [x1,y1,x2,y2] в пикселях оригинала. '
                    'Используй их вместе с надписями для различения областей и простых контуров. '

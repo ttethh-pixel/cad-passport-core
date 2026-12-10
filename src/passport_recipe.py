@@ -1,5 +1,6 @@
 """Pick and run a reviewed workflow for a new model from an existing passport."""
 import re
+from itertools import groupby
 from math import dist, isclose
 from queue import Empty
 from time import monotonic
@@ -677,10 +678,12 @@ def execute_rectangular_pockets(route,document,invoke,passport,*,repair=None,exi
 
     def construct(mutate,combine):
         stock=existing['id'] if existing is not None else mutate('create_block',block_from_bounds(lo,hi))
-        for bore in bores:
-            cutter=mutate('create_cylinder',{'axis':'Z','diameter_mm':bore['d'],'height_mm':hi[2]-lo[2]+2,
-                                            'center_mm':[bore['x'],bore['y'],(lo[2]+hi[2])/2]})
-            stock=combine('Subtract',stock,cutter)
+        for _,group in groupby(bores,key=lambda bore:bore['feature_id']):
+            cutters=[mutate('create_cylinder',{
+                'axis':'Z','diameter_mm':bore['d'],'height_mm':hi[2]-lo[2]+2,
+                'center_mm':[bore['x'],bore['y'],(lo[2]+hi[2])/2],
+            }) for bore in group]
+            stock=combine('Subtract',stock,*cutters)
         for pocket in pockets:
             cutter=mutate('create_block',block_from_bounds([*pocket['min_xy_mm'],pocket['floor_z_mm']],
                                                            [*pocket['max_xy_mm'],pocket['top_z_mm']+1]))

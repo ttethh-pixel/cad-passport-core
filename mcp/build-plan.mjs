@@ -341,7 +341,7 @@ export async function nextBuildStep(plan,receipt,{readContext,listTopology,sampl
 
 export async function restorePassportBuildPlan(request,receipts,{readContext,listTopology,requestHash,
   requiresUnavailableMassProperties}){
-  const {document_id,expected_revision,steps}=request;
+  const {document_id,expected_revision,steps,checks}=request;
   const first=receipts[0]?.rollback_before;
   const baseline=first?.facts?.context;
   if(!receipts.length||receipts.length>steps.length||!first?.healthy||
@@ -351,7 +351,7 @@ export async function restorePassportBuildPlan(request,receipts,{readContext,lis
     throw Error('PASSPORT_PLAN_INITIAL_STATE_UNCONFIRMED');
 
   let plan;
-  await checkBuildPlan({document_id,expected_revision:baseline.document.revision,steps},{
+  await checkBuildPlan({document_id,expected_revision:baseline.document.revision,steps,...(checks&&{checks})},{
     passportPlan:true,readContext:async()=>baseline,listTopology,requiresUnavailableMassProperties,
     register:({firstCall,...definition})=>{
       plan={...definition,current:firstCall,completed:[],refs:new Map()};

@@ -127,6 +127,31 @@ class DrawingInputTest(unittest.TestCase):
             self.assertEqual(mcp.arguments[-1],{'drawing_id':'passport-1','revision':1,'boxes':[[1,2,40,60]]})
             self.assertEqual(drawing_stroke_evidence(mcp,'passport-1',1,{'layout_candidates':[[0,0,8000,8000]]}),[])
 
+    def test_compact_visual_scan_only_reports_a_circle_in_one_overlapping_region(self):
+        class StrokeMcp(PassportMcp):
+            tools=[{'name':'tflex_read_drawing_strokes'}]
+
+            def call(self,method,request):
+                if request['name']=='tflex_read_drawing_strokes':
+                    args=request['arguments']
+                    self.arguments.append(args)
+                    return {'structuredContent':{'status':'succeeded','drawing_id':args['drawing_id'],
+                        'revision':args['revision'],'regions':[{'box':box,
+                             'circles':[{'center_px':[60,60],'radius_px':12}]} for box in args['boxes']]}}
+                response=super().call(method,request)
+                response['structuredContent']['source'].update(
+                    width=200,height=200,layout_candidates=[[0,0,180,180],[20,20,100,100]])
+                return response
+
+        with TemporaryDirectory() as folder:
+            directory=Path(folder)
+            mcp=StrokeMcp()
+            prompt,_=prepare_drawing_input(mcp,'Прочитай',[directory/'sheet.png'],directory,Event(),
+                                           review='Быстро',compact_contours=True)
+            self.assertIn('"raster_contours_px"',prompt)
+            self.assertEqual(prompt.count('"center_px":[60,60]'),1)
+            self.assertEqual(mcp.arguments[-1]['include_circles'],True)
+
     def test_numeric_hints_require_matching_passport_revision_and_no_confirmation(self):
         from unittest.mock import Mock
         from drawing_input import drawing_numeric_candidates

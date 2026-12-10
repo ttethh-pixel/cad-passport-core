@@ -2390,7 +2390,8 @@ class ApiAgent:
 
     def review_saved_visual_passport(self, record, attachments, vision_pass, cancelled):
         from drawing_input import read_drawing_stroke_boxes
-        from drawing_passport_review import VIEW_REVIEW_SCHEMA, apply_review, review_views
+        from drawing_passport_review import (VIEW_REVIEW_SCHEMA, apply_review, nominal_review_schema,
+                                             nominal_review_targets, review_views)
         from progress import event
 
         source=record.get('source') or {}
@@ -2408,7 +2409,10 @@ class ApiAgent:
                 break
 
         views=review_views(record)
-        if any(issue.get('code')=='OCR_VALUE_MISMATCH' for issue in (record.get('audit') or {}).get('issues',())):
+        targets=nominal_review_targets(record) if self.settings.get('mcp_mode')=='MCP' else []
+        if any(issue.get('code')=='OCR_VALUE_MISMATCH' and (not targets or
+                issue.get('parameter','').removesuffix('_mm') in ('length','width','height','thickness','depth'))
+               for issue in (record.get('audit') or {}).get('issues',())):
             # Audit boxes use original pixels. Ask for the whole owning view, not just the wrong label.
             boxes=[row['box'] for row in views if row.get('reviewed') and
                    all(type(n) is int for n in row['box'])]
@@ -2435,6 +2439,37 @@ class ApiAgent:
                     views,ensure_ascii=False,separators=(',',':'))},
                 {'type':'image_url','image_url':{'url':'data:'+mime+';base64,'+base64.b64encode(data).decode()}},
             ]
+            if targets:
+                content[0]['text']+='\nСпорные привязки и размеры: '+json.dumps(targets,ensure_ascii=False,separators=(',',':'))
+                from io import BytesIO
+                from PIL import Image
+                crop_boxes={}
+                for target in targets:
+                    box=target.get('prior_box')
+                    if (isinstance(box,list) and len(box)==4 and all(type(value) is int for value in box)
+                            and 0<max(box[2:])<=180):
+                        crop_boxes.setdefault(tuple(box),[]).append((target['feature_id'],target['parameter']))
+                if crop_boxes:
+                    try:
+                        with Image.open(BytesIO(data)) as image:
+                            for (x,y,w,h),identifiers in list(crop_boxes.items())[:3]:
+                                bounds=(max(0,x-16),max(0,y-16),min(image.width,x+w+16),min(image.height,y+h+16))
+                                zoom=image.crop(bounds)
+                                zoom=zoom.resize((zoom.width*3,zoom.height*3),Image.Resampling.LANCZOS)
+                                with BytesIO() as stream:
+                                    zoom.save(stream,format='PNG')
+                                    encoded=base64.b64encode(stream.getvalue()).decode()
+                                content.append({'type':'text','text':f'Увеличенная область {bounds} исходного листа: {identifiers}'})
+                                content.append({'type':'image_url','image_url':{'url':'data:image/png;base64,'+encoded}})
+                    except (OSError,ValueError):
+                        pass    # The original drawing remains attached.
+            guidance=(
+                'Верни в nominals только явно прочитанные размерные надписи из указанного списка. '
+                'Сверь выноску и нужный вид. mark — точная надпись, value_mm — её числовой номинал, '
+                'box — рамка самой надписи в пикселях исходного листа. Для диаметра сохрани знак Ø. '
+                'Пустой nominals допустим, если надпись отсутствует или она относится к другому элементу. '
+                if targets else 'Размеры, шаги и признаки хранятся в прежней редакции.'
+            )
             try:
                 request_window=vision_pass.start_request(cancelled)
                 item_id,message=self.request_completion([
@@ -2442,10 +2477,10 @@ class ApiAgent:
                         'Сверь названия и роли существующих видов по приложенному листу. '
                         'Для перепутанного вида верни его прежний id, правильные label и kind. '
                         'Оставляй пропуски в views, если роль ясна уже сейчас или ты сомневаешься. '
-                        'Ответ — только JSON по схеме. Размеры, шаги и признаки хранятся в прежней редакции.'
+                        'Ответ — только JSON по схеме. '+guidance
                     )},
                     {'role':'user','content':content},
-                ],[],request_window,response_schema=VIEW_REVIEW_SCHEMA)
+                ],[],request_window,response_schema=nominal_review_schema() if targets else VIEW_REVIEW_SCHEMA)
                 if message.get('tool_calls'):
                     raise ValueError('Досверка ждёт JSON в тексте ответа.')
                 review=json.loads(message.get('content') or '',object_pairs_hook=unique_json_object)
@@ -2455,7 +2490,7 @@ class ApiAgent:
                 self.emit(event('passport_view_review_unavailable',error_type=type(error).__name__))
         if cancelled.is_set():
             raise ProviderRequestCancelled()
-        update=apply_review(record,strokes,review)
+        update=apply_review(record,strokes,review,nominal_targets=targets)
         if update is None:
             text='Досверка сохранила текущую редакцию. Для оставшихся размеров нужен источник на чертеже.'
             questions=passport_rule_questions(record)
@@ -4407,18 +4442,24 @@ class ApiAgent:
                       'description':tool.get('description',''),'parameters':tool['inputSchema']}}
                      for tool in offered.values()]
             compact_passport_source = None
+            unlisted_features = []
+            mcp_visual=self.settings.get('mcp_mode')=='MCP'
             if (vision_pass and vision_pass.evidence_driven and ready_passport_id
                     and not getattr(self.mcp,'passport_first_look',False) and PASSPORT_SAVE in offered):
                 from passport_compact_draft import (COMPACT_PASSPORT_DRAFT_SCHEMA,
-                    compile_compact_passport_draft, unwrap_visual_passport_draft)
+                    UNLISTED_FEATURE_PREFIX, VISUAL_PASSPORT_DRAFT_SCHEMA, compile_compact_passport_draft,
+                    unwrap_visual_passport_draft)
                 reply = self.mcp.call('tools/call',{'name':'tflex_get_drawing_passport',
                                       'arguments':{'drawing_id':ready_passport_id}})
                 saved = payload(reply)
                 if not reply.get('isError') and saved.get('drawing_id')==ready_passport_id:
                     compact_passport_source = saved
+                    draft_schema=VISUAL_PASSPORT_DRAFT_SCHEMA if mcp_visual else COMPACT_PASSPORT_DRAFT_SCHEMA
                     body=saved.get('body') or {}
                     passport=body.get('passport') or {}
                     if saved.get('revision',0)>1 and body.get('features'):
+                        unlisted_features=[gap['question'] for gap in passport.get('gaps',())
+                                           if gap.get('question','').startswith(UNLISTED_FEATURE_PREFIX)]
                         identifiers={
                             'views':[row['id'] for row in passport.get('views',())],
                             'features':{row['id']:list(row['parameters']) for row in body['features']},
@@ -4435,14 +4476,20 @@ class ApiAgent:
                         if item['function']['name']==PASSPORT_SAVE:
                             item['function'].update(
                                 description='Сохрани черновик по компактной схеме. Мост подставит ID, ревизию и исходные OCR-кандидаты.',
-                                parameters={'type':'object','properties':{'draft':COMPACT_PASSPORT_DRAFT_SCHEMA},
+                                parameters={'type':'object','properties':{'draft':draft_schema},
                                             'required':['draft'],'additionalProperties':False})
                             break
             if vision_pass and not start_checked_plan:
                 vision_pass.check_request_budget()
             if (compact_passport_source and vision_pass.limit_requests and vision_pass.remaining_requests==1
                     and compact_passport_source.get('revision',0)>1):
-                return self.review_saved_visual_passport(compact_passport_source,attachments,vision_pass,cancelled)
+                if not unlisted_features:
+                    return self.review_saved_visual_passport(compact_passport_source,attachments,vision_pass,cancelled)
+                history=[{**history[0],'content':history[0]['content']+
+                          '\nВосстанови только геометрию пропущенных признаков, сохрани остальной паспорт по его ID. '
+                          'Добавь для каждого пропущенного признака параметры, источник и шаг. '
+                          'Если геометрия не читается, оставь вопрос только о ней. '
+                          +json.dumps(unlisted_features,ensure_ascii=False)},*history[1:]]
             if (compact_passport_source and attachments
                     and (vision_pass.rounds > 0 or compact_passport_source['revision'] > 1)):
                 source_hash=(compact_passport_source.get('source') or {}).get('sha256')
@@ -4523,10 +4570,17 @@ class ApiAgent:
                 try:
                     first_compact_write = compact_passport_source and vision_pass.rounds == 1
                     if first_compact_write:
+                        feature_guidance=('Каждый элемент — отдельная строка features. Размеры запиши в общем '
+                                          'массиве facts, где f — ID элемента, k — параметр. Например, f=base '
+                                          'для габаритов и f=hole_1 для отверстия. Обязательные размеры, '
+                                          'которые не читаются, оставь без числа. Сохрани короткие '
+                                          'source_requirements для номиналов с выноской. '
+                                          if mcp_visual else '')
                         history = [{**history[0], 'content':history[0]['content']+
                             '\nПервый черновик: для простого листа запиши за один ответ все различимые признаки, '
-                            'включая отверстия, разрезы и вырезы. На сложном листе сохрани виды, базу '
-                            'и уверенно прочитанные признаки. Опускай неприменимые поля, например единицу у shape. '
+                            'включая отверстия, разрезы и вырезы. '+feature_guidance+
+                            'На сложном листе сохрани виды, базу и уверенно прочитанные признаки. '
+                            'Опускай неприменимые поля, например единицу у shape. '
                             'Для оставшихся существенных областей добавь gaps с рамками исходного листа. '
                             'Не ставь confirmed для числа, если не установлены элемент и смысл надписи. '
                             'Если на простом листе конкретный признак виден, но его размер неясен, укажи этот пробел.'}, *history[1:]]
@@ -4537,7 +4591,7 @@ class ApiAgent:
                         # The first answer may have failed before a draft existed. Keep the last request structured.
                         item_id,reply = self.request_completion(history,[],request_cancelled,response_schema={
                             'name':'drawing_passport_compact_checkpoint','strict':True,
-                            'schema':COMPACT_PASSPORT_DRAFT_SCHEMA,
+                            'schema':draft_schema,
                         })
                         try:
                             if reply.get('tool_calls'):
@@ -4971,10 +5025,11 @@ class ApiAgent:
                     source_ids=compact_passport_source['body']['candidate_ids']
                     try:
                         partial=unwrap_visual_passport_draft(
-                            args['draft'],expected_revision=compact_passport_source['revision'])
+                            args['draft'],expected_revision=compact_passport_source['revision'],
+                            mcp_visual=mcp_visual)
                         draft=compile_compact_passport_draft(partial,candidate_ids=source_ids,
                             raster_ocr=(compact_passport_source.get('ocr') or {}).get('candidates'),
-                            allow_json_sections=True,reject_pixel_extents=True)
+                            allow_json_sections=True,reject_pixel_extents=True,mcp_visual=mcp_visual)
                     except ValueError as error:
                         vision_pass.allow_format_repair()
                         detail='Черновик не записан: '+str(error)+'. Исправь конкретное поле или уточни размер.'

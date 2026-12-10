@@ -160,9 +160,9 @@ export async function matchPassportRecipe(record, root, environment, {stepwiseOn
     if(!typed.candidate)return fallback;
     const {candidate}=typed;
     const definition=bracket?passportRecipes.bracket:passportRecipes.hexSupport;
-    const {args}=projectPassportSteps(candidate);
     fallback.candidate={...candidate,drawing_id,revision,recipe_name:definition.name};
-    if(stepwiseOnly||(!bracket&&environment?.nativeMassProperties===false))return fallback;
+    if(candidate.relief||stepwiseOnly||(!bracket&&environment?.nativeMassProperties===false))return fallback;
+    const {args}=projectPassportSteps(candidate);
     let workflow;
     try {
       workflow=await loadWorkflow(definition.name,args,root,environment);

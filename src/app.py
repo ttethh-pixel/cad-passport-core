@@ -2089,6 +2089,9 @@ class App(tk.Tk):
                 else:
                     prompt,attachments=prepare_drawing_input(self.mcp,task.prompt,drawing_images,Path(folder),self.cancelled,
                         text_only=text_only, review='Быстро' if quick_vision else review,
+                        compact_contours=(review=='Быстро' and not text_only and len(drawing_images)==1
+                            and mode=='API' and self.settings.get('mcp_mode')=='MCP'
+                            and is_flash_next(self.settings.get('model'))),
                         on_passport=prepared,
                         on_event=lambda e:self.emit(dict(e,task_id=task.id)))
                 if images:
@@ -3605,6 +3608,15 @@ class App(tk.Tk):
         if not stage or self.cancelled.is_set():
             return
         revision=stage['revision']
+        if stage['scope']=='rounded_hex_base' and self.settings.get('mcp_mode')!='MCP':
+            return
+        stock=metrics.get('passport_stock_stage')
+        completed=[]
+        if stock:
+            if stage['scope']!='rounded_hex_base' or not stage.get('mounts') or stock.get('mounts'):
+                return
+            self.check_passport_stock_stage(stock,stage)
+            completed=stock['completed_operations']
         self.mcp.check_current_passport_revisions({drawing_id:revision},action='Построение шага остановлено')
         if stage['scope']=='axial_base':
             record=self.read_drawing_passport(self.mcp,drawing_id)
@@ -3616,16 +3628,19 @@ class App(tk.Tk):
 
         self.mcp.passport_only=False
         try:
-            self.create_construction_document(publish)
+            if not stock:
+                self.create_construction_document(publish)
             document=self.mcp.document
             self.mcp.construction_document_id=document['document_id']
             self.mcp.construction_passports={drawing_id:revision}
             invoke=self.agent.build_invoker(self.cancelled,'passport_initial_stage')
-            plan=invoke('tflex_prepare_passport_build_plan',{
-                'drawing_id':drawing_id,'passport_revision':revision,
+            arguments={'drawing_id':drawing_id,'passport_revision':revision,
                 'document_id':document['document_id'],'expected_revision':document['revision'],
-                'scope':stage['scope'],'feature_id':stage['feature_id'],
-            })
+                'scope':stage['scope'],'feature_id':stage['feature_id']}
+            if completed:
+                arguments['completed_operations']=completed
+            plan=invoke('tflex_prepare_passport_build_plan',arguments)
+            step_count=plan['step_count']-len(completed) if completed else len(plan['steps'])
             first=plan['first_call']
             if (plan.get('direct_run_allowed') is not False or self.mcp.document!=document
                     or first.get('document_id')!=document['document_id']
@@ -3634,22 +3649,37 @@ class App(tk.Tk):
             metrics['execution_route']='passport_stepwise'
             checkpoint={}
             result=self.agent.execute_checked_plan(plan['plan_id'],{
-                'first_call':first,'step_count':len(plan['steps']),
+                'first_call':first,'step_count':step_count,
             },self.cancelled,checkpoint=checkpoint)
             if checkpoint.get('attempted'):
                 metrics['passport_partial_checkpoint']={'passports':{drawing_id:revision},
                                                         'operation':checkpoint['attempted']}
             if self.cancelled.is_set():
                 return
-            if result['status']!='succeeded' or result['applied_steps']!=len(plan['steps']):
+            if result['status']!='succeeded' or result['applied_steps']!=step_count:
                 raise RuntimeError((result.get('error') or {}).get('message') or 'CAD не подтвердил заготовку.')
             metrics['passport_stock_stage']={**stage,'document_revision':self.mcp.document['revision']}
+            if stage['scope']=='rounded_hex_base':
+                metrics['passport_stock_stage']['completed_operations']=checkpoint['completed_operations']
             metrics['passport_stage_pending']=True
-            publish('passport_stage_verified',**stage,text='Заготовка построена и проверена. Продолжаю разбор остальных элементов.')
-            publish('message_completed',item_id='passport-stage-stock',
-                    text='Основание построено по сохранённым размерам. Остальные элементы ещё проверяются.')
+            if stage.get('mounts'):
+                message='Основание с четырьмя крепёжными отверстиями построено. Остальные элементы ещё проверяются.'
+            else:
+                message='Основание построено по сохранённым размерам. Остальные элементы ещё проверяются.'
+            publish('passport_stage_verified',**stage,text=message)
+            publish('message_completed',item_id='passport-stage-stock',text=message)
         finally:
             self.mcp.passport_only=True
+
+    def check_passport_stock_stage(self,stock,latest):
+        document=self.mcp.document or {}
+        if (document.get('document_id')!=self.task_document_id
+                or document.get('revision')!=stock['document_revision']):
+            raise RuntimeError('Деталь с подтверждённой заготовкой изменилась перед продолжением.')
+        if (any(latest.get(key)!=stock.get(key) for key in
+                ('scope','feature_id','size_mm','center_mm','radius_mm'))
+                or stock.get('mounts') and latest.get('mounts')!=stock['mounts']):
+            raise RuntimeError('Новые размеры паспорта расходятся с уже построенной заготовкой. Требуется сверка.')
 
     def build_verified_support(self,spec,drawing_id,revision,task,publish,metrics):
         metrics['execution_route']='passport_stepwise'
@@ -3710,16 +3740,15 @@ class App(tk.Tk):
         base=metrics.get('reviewed_axial_base')
         stock=metrics.get('passport_stock_stage')
         if stock:
-            if (not self.mcp.document or self.mcp.document.get('document_id')!=self.task_document_id
-                    or self.mcp.document.get('revision')!=stock['document_revision']
-                    or stock['drawing_id'] not in verified):
+            if stock['drawing_id'] not in verified:
                 raise RuntimeError('Деталь с подтверждённой заготовкой изменилась перед продолжением.')
             latest=checked(self.mcp.call('tools/call',{'name':'tflex_match_passport_recipe','arguments':{
                 'drawing_id':stock['drawing_id'],'initial_stage_only':True,
             }})).get('next_stage') or {}
             if (latest.get('revision')!=verified[stock['drawing_id']] or
-                    any(latest.get(key)!=stock[key] for key in ('scope','feature_id','size_mm','center_mm'))):
-                raise RuntimeError('Новые размеры паспорта расходятся с уже построенной заготовкой. Требуется сверка.')
+                    latest.get('drawing_id',stock['drawing_id'])!=stock['drawing_id']):
+                raise RuntimeError('Редакция паспорта изменилась перед продолжением построения.')
+            self.check_passport_stock_stage(stock,latest)
         elif base:
             if (not self.mcp.document or self.mcp.document.get('document_id')!=base['document_id']
                     or self.task_document_id!=base['document_id'] or base['drawing_id'] not in verified):
@@ -3740,7 +3769,7 @@ class App(tk.Tk):
             return repair(name,args)
 
         approval=self.approve if self.settings.get('confirm_mutations',False) else None
-        if stock:
+        if stock and stock['scope']=='rectangular_stock':
             summary=run_passport_recipe(self.mcp,stock['drawing_id'],self.task_document_id,
                 self.cancelled,publish,metrics,expected_passport_revision=verified[stock['drawing_id']],
                 stepwise_only=True,repair_invoke=repair_invoke,approve=approval,rectangular_stock=stock)
@@ -3839,29 +3868,33 @@ class App(tk.Tk):
         if typed_revision and not self.cancelled.is_set():
             title='опоры' if metrics.get('typed_passport_kind')=='rounded_hex_support' else 'кронштейна'
             document=self.mcp.document
-            plan=checked(self.mcp.call('tools/call',{'name':'tflex_prepare_passport_build_plan','arguments':{
-                'drawing_id':passport_id,'passport_revision':typed_revision,
-                'document_id':document['document_id'],'expected_revision':document['revision'],
-            }}))
+            arguments={'drawing_id':passport_id,'passport_revision':typed_revision,
+                       'document_id':document['document_id'],'expected_revision':document['revision']}
+            completed=(stock or {}).get('completed_operations') or []
+            if completed:
+                arguments['completed_operations']=completed
+            plan=checked(self.mcp.call('tools/call',{'name':'tflex_prepare_passport_build_plan','arguments':arguments}))
+            step_count=plan['step_count']-len(completed) if completed else len(plan['steps'])
             first=plan.get('first_call') or {}
             if (plan.get('direct_run_allowed') is not False or not plan.get('plan_id')
                     or first.get('document_id')!=document['document_id']
                     or first.get('expected_revision')!=document['revision'] or self.mcp.document!=document):
                 raise RuntimeError(f'Мост не подтвердил первый шаг построения {title} на текущей ревизии.')
-            publish('passport_build_plan_prepared',plan_id=plan['plan_id'],steps=len(plan['steps']),
+            publish('passport_build_plan_prepared',plan_id=plan['plan_id'],steps=step_count,
                     text=f'Мост подготовил отдельные операции {title}')
             checkpoint=metrics['passport_stepwise_plan']={
-                'plan_id':plan['plan_id'],'current':first,'step_count':len(plan['steps']),
+                'plan_id':plan['plan_id'],'current':first,'step_count':step_count+len(completed),
                 'drawing_id':passport_id,'passport_revision':typed_revision,
+                **({'completed_operations':completed} if completed else {}),
             }
             metrics['execution_route']='passport_stepwise'
             agent=ApiAgent(dict(self.settings),self.approve,self.log,mcp=self.mcp,
                            emit=lambda event:self.emit(dict(event,task_id=task.id)))
             result=agent.execute_checked_plan(plan['plan_id'],{
-                'first_call':first,'step_count':checkpoint['step_count']},self.cancelled,checkpoint=checkpoint)
+                'first_call':first,'step_count':step_count},self.cancelled,checkpoint=checkpoint)
             if self.cancelled.is_set():
                 return None
-            if result['status']!='succeeded' or result['applied_steps']!=checkpoint['step_count']:
+            if result['status']!='succeeded' or result['applied_steps']!=step_count:
                 raise RuntimeError((result.get('error') or {}).get('message') or
                                    f'MCP не подтвердил все операции построения {title}.')
             current=self.mcp.document or {}
@@ -4325,10 +4358,12 @@ class App(tk.Tk):
                 if passport_problem and recovery_problem:
                     passport_problem+=' '+recovery_problem
             checkpoint_revision=vision_pass.checkpoint_revision if vision_pass else None
+            rounded_stock=(metrics.get('passport_stock_stage') or {}).get('scope')=='rounded_hex_base'
             if (qwen_passport_first and (metrics.get('review_mode')=='Быстро' or passport_limit)
                     and self.mcp.passport_only and passport_id and tuple(source_passports)==(passport_id,)
                     and prepare_first and (passport_problem or question)
-                    and not (needs_document or task.replay or task.resume_from or self.task_document_id or passport_report
+                    and (rounded_stock or not (self.task_document_id or task.resume_from))
+                    and not (needs_document or task.replay or passport_report
                              or self.settings.get('confirm_mutations') or self.cancelled.is_set())):
                 self.start_ready_passport_stage(passport_id,publish,metrics)
                 if self.cancelled.is_set():return

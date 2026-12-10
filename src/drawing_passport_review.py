@@ -19,6 +19,123 @@ VIEW_REVIEW_SCHEMA = {
 }
 
 
+def nominal_review_targets(record):
+    body=record['body']
+    requirements={row['id']:row for row in body['passport'].get('source_requirements',())}
+    conflicts={(row.get('feature_id'),row.get('parameter')) for row in (record.get('audit') or {}).get('issues',())
+               if row.get('code') in ('OCR_VALUE_MISMATCH','OCR_DIMENSION_KIND_MISMATCH')}
+    targets=[]
+    for feature in body['features']:
+        for key in feature.get('required',()):
+            parameter=feature['parameters'].get(key,{})
+            if parameter.get('unit')!='mm' or parameter.get('status') not in ('confirmed','ambiguous','estimated'):
+                continue
+            linked=any(requirements.get(identifier,{}).get('expected_value')==parameter.get('value')
+                       and requirements.get(identifier,{}).get('feature_id')==feature['id']
+                       for identifier in parameter.get('requirement_ids',()))
+            conflict=(feature['id'],key) in conflicts
+            if conflict or not linked or parameter.get('status')!='confirmed':
+                row={'feature_id':feature['id'],'parameter':key,'view_ids':feature.get('view_ids',[])}
+                if parameter.get('source_box'):
+                    row['prior_box']=parameter['source_box']
+                if parameter.get('status')=='confirmed' and type(parameter.get('value')) in (int,float) and math.isfinite(parameter['value']):
+                    row['prior_mm']=parameter['value']
+                targets.append((not conflict,row))
+    return [row for _,row in sorted(targets,key=lambda entry:entry[0])[:12]]
+
+
+def nominal_review_schema():
+    schema=deepcopy(VIEW_REVIEW_SCHEMA)
+    target=schema['schema']
+    fields={'feature_id':{'type':'string'},'parameter':{'type':'string'},'view_id':{'type':'string'},
+            'value_mm':{'type':'number'},'mark':{'type':'string','maxLength':48},
+            'box':{'type':'array','minItems':4,'maxItems':4,'items':{'type':'number'}}}
+    target['properties']['nominals']={'type':'array','maxItems':12,'items':{
+        'type':'object','additionalProperties':False,'required':list(fields),'properties':fields,
+    }}
+    target['required'].append('nominals')
+    return schema
+
+
+_MARK_NUMBER = re.compile(r'^\s*(?:[Øø⌀ФфRr]\s*)?([-+]?\d+(?:[.,]\d+)?)\s*(?:мм|mm)?\s*(thru|through|сквоз\.?|сквозное)?\s*$',re.I)
+
+
+def parse_dimension_mark(mark,parameter,*,allow_bare=False):
+    match=_MARK_NUMBER.fullmatch(mark)
+    if match is None:
+        return None
+    symbol=mark.strip()[0].upper()
+    kind='diameter' if symbol in 'Ø⌀Ф' else 'radius' if symbol=='R' else None
+    key=parameter.lower()
+    expected='diameter' if 'diameter' in key else 'radius' if 'radius' in key else None
+    if (kind!=expected and (kind is not None or not allow_bare)) or (match[2] and kind!='diameter'):
+        return None
+    value=float(match[1].replace(',','.'))
+    return value if math.isfinite(value) else None
+
+
+def _apply_nominal_review(record,body,review,targets):
+    rows=review.get('nominals')
+    if not isinstance(rows,list) or len(rows)>len(targets):
+        return False
+    requested={(row['feature_id'],row['parameter']):row for row in targets}
+    features={row['id']:row for row in body['features']}
+    passport=body['passport']
+    views={row['id']:row for row in passport['views']}
+    requirements=passport.setdefault('source_requirements',[])
+    known={row['id'] for row in requirements}
+    ocr={row['id']:row for row in (record.get('ocr') or {}).get('candidates',())}
+    seen=set()
+    changes=False
+    width,height=(record['source'].get(key) for key in ('width','height'))
+    if not isinstance(width,int) or not isinstance(height,int):
+        return False
+    for row in rows:
+        if not isinstance(row,dict) or not all(isinstance(row.get(key),str) for key in ('feature_id','parameter','view_id','mark')):
+            continue
+        feature_id,key=row['feature_id'],row['parameter']
+        target=requested.get((feature_id,key))
+        view=views.get(row['view_id'])
+        value,mark,box=(row.get(key) for key in ('value_mm','mark','box'))
+        measured=parse_dimension_mark(mark,key)
+        if (not target or (feature_id,key) in seen or not view or not view.get('reviewed')
+                or view['kind'] not in GEOMETRY_VIEWS or view['id'] not in target['view_ids']
+                or type(value) not in (int,float) or not math.isfinite(value)
+                or measured!=value
+                or not isinstance(box,list) or len(box)!=4
+                or any(type(n) not in (int,float) or not math.isfinite(n) for n in box)
+                or min(box[2:])<=0 or not _contains([0,0,width,height],box)):
+            continue
+        x,y,w,h=view['box']
+        margin=max(16,round(max(w,h)*.22))
+        if (not _contains([x-margin,y-margin,w+2*margin,h+2*margin],box)
+                or max(box[2:])>max(24,max(w,h)/2)):
+            continue
+        parameter=features[feature_id]['parameters'][key]
+        if parameter.get('status')=='confirmed' and parameter.get('value')!=value:
+            continue
+        identifier=feature_id+'.'+key+'.visual'
+        if identifier in known:
+            continue
+        requirements.append({'id':identifier,'feature_id':feature_id,'description':mark.strip(),
+                             'expected_value':value,'box':box})
+        known.add(identifier)
+        seen.add((feature_id,key))
+        # The old OCR candidate can be a different number or a diameter read as a digit.
+        # Keep it in the sheet OCR and cite the checked mark in the new revision.
+        cited=parameter.pop('candidate_ids',())
+        same_mark=lambda text: re.sub(r'\s+','',text).casefold().replace(',','.')
+        matching=[item for item in cited if same_mark(ocr.get(item,{}).get('text',''))==same_mark(mark)]
+        if matching:
+            parameter['candidate_ids']=matching
+        parameter.pop('confidence',None)
+        parameter.update(status='confirmed',value=value,source='drawing_visual_review',
+                         locator=view['id'],source_box=box,note='Сверено по размерной надписи '+mark.strip()+'.')
+        parameter['requirement_ids']=[*parameter.get('requirement_ids',()),identifier]
+        changes=True
+    return changes
+
+
 def _contains(box, inner):
     x, y, w, h = box
     a, b, u, v = inner
@@ -79,7 +196,7 @@ def _extent_anchor(region, mark, read, nominal):
     return next(iter(matches)) if len(matches)==1 else None
 
 
-def apply_review(record, strokes, review):
+def apply_review(record, strokes, review, *, nominal_targets=()):
     body = deepcopy(record['body'])
     passport = body['passport']
     features = {row['id']:row for row in body['features']}
@@ -140,6 +257,8 @@ def apply_review(record, strokes, review):
         if (view['label'],view['kind'])!=(row['label'].strip(),row['kind']):
             view.update(label=row['label'].strip(),kind=row['kind'])
             changes=True
+    if nominal_targets and isinstance(review,dict):
+        changes=_apply_nominal_review(record,body,review,nominal_targets) or changes
     if not changes:
         return None
     return {**body,'drawing_id':record['drawing_id'],'expected_revision':record['revision']}

@@ -174,6 +174,31 @@ class ConstructionPassportTests(unittest.TestCase):
         self.assertEqual(metrics['passport_stock_stage']['document_revision'],1)
         self.assertEqual(self.app.agent.execute_checked_plan.call_args.args[0],'checked-stock')
 
+    def test_rounded_stock_adds_reviewed_holes_to_the_owned_document(self):
+        self.app.settings['mcp_mode']='MCP'
+        self.app.check_passport_stock_stage=lambda *args: App.check_passport_stock_stage(self.app,*args)
+        stock={'scope':'rounded_hex_base','feature_id':'base','drawing_id':'passport','revision':2,
+               'size_mm':[120,60,20],'center_mm':[0,0,10],'radius_mm':10}
+        self.app.mcp.document={'document_id':'part','revision':11}
+        metrics={'passport_stock_stage':{**stock,'document_revision':11,'completed_operations':['base-uuid']}}
+        stage={**stock,'revision':3,'mounts':{'center_xy_mm':[50,20],'diameter_mm':10}}
+        self.app.mcp.call.return_value={'structuredContent':{'status':'succeeded','revision':3,'next_stage':stage}}
+        run=self.app.agent.build_invoker.return_value
+        run.return_value={'direct_run_allowed':False,'plan_id':'holes','step_count':2,
+                          'first_call':{'document_id':'part','expected_revision':11,'id':'create_cylinder'}}
+        def execute(_id,_plan,_cancelled,*,checkpoint):
+            self.app.mcp.document={'document_id':'part','revision':12}
+            checkpoint.update(attempted={'document_id':'part','operation_id':'hole-uuid'},
+                              completed_operations=['base-uuid','hole-uuid'])
+            return {'status':'succeeded','applied_steps':1}
+        self.app.agent.execute_checked_plan.side_effect=execute
+        App.start_ready_passport_stage(self.app,'passport',Mock(),metrics)
+        self.app.create_construction_document.assert_not_called()
+        self.assertEqual(run.call_args.args[1]['completed_operations'],['base-uuid'])
+        self.assertEqual(run.call_args.args[1]['passport_revision'],3)
+        self.assertEqual(metrics['passport_stock_stage']['completed_operations'],['base-uuid','hole-uuid'])
+        self.assertEqual(metrics['passport_stock_stage']['document_revision'],12)
+
     def test_qwen_build_handoff_uses_saved_dimensions_in_both_cad_modes(self):
         record={'drawing_id':'passport','revision':2,'body':{
             'features':[{'id':'bore','parameters':{'diameter':{'value':60,'unit':'mm','status':'confirmed'}}}],

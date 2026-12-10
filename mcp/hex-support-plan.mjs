@@ -33,8 +33,57 @@ function supportVolume(d){
   return base+PI*boss**2*d.boss_height+rib-mount-cutHex-cutPilot-cutRelief+common;
 }
 
+function operations(prefix=[]) {
+  const steps = [...prefix];
+  const ref = key => ({$step:key});
+  const add = (key,id,args) => {
+    steps.push({key,id,args:{name:key,...args}});
+    return key;
+  };
+  const block = (key,[x_mm,y_mm,z_mm],center_mm) => add(key,'create_block',{x_mm,y_mm,z_mm,center_mm});
+  const cylinder = (key,diameter_mm,height_mm,center_mm,axis='Z') =>
+    add(key,'create_cylinder',{diameter_mm,height_mm,center_mm,axis});
+  const profile = (key,points_mm) => add(key,'create_polygon_profile',{points_mm});
+  const extrude = (key,source,depth_mm,start_mm=0) =>
+    add(key,'extrude',{profile_ref:ref(source),depth_mm,start_mm});
+  const combine = (key,target,tool,type='Unite',expected) =>
+    add(key,'boolean',{target_ref:ref(target),tool_ref:ref(tool),type,...(expected && {expected})});
+
+  return {steps,ref,add,block,cylinder,profile,extrude,combine};
+}
+
+export function planHexSupportBase(d,{includeMounts=false}={}) {
+  const {base_length:length,base_width:width,base_thickness:baseTop,base_corner_radius:corner}=d;
+  if (![length,width,baseTop,corner].every(value=>Number.isFinite(value)&&value>0)||
+      corner>=Math.min(length,width)/2) throw new RangeError('The rounded base must retain both straight runs');
+  const cornerX=length/2-corner,cornerY=width/2-corner;
+  const {steps,block,cylinder,combine}=operations();
+  let body = combine('base_cross',
+    block('base_long',[d.base_length,2*cornerY,baseTop],[0,0,baseTop/2]),
+    block('base_wide',[2*cornerX,d.base_width,baseTop],[0,0,baseTop/2]));
+  const centers = [[cornerX,cornerY],[-cornerX,cornerY],[-cornerX,-cornerY],[cornerX,-cornerY]];
+  for (const [i,[x,y]] of centers.entries()) {
+    body = combine('base_with_corner_'+i,body,cylinder('corner_'+i,2*corner,baseTop,[x,y,baseTop/2]));
+  }
+  if(includeMounts)body=addHexSupportMounts(d,body,centers,{cylinder,combine});
+  return {steps,body,centers};
+}
+
+function addHexSupportMounts(d,body,centers,{cylinder,combine}) {
+  const mountRadius=d.mount_diameter/2;
+  const [[cornerX,cornerY]]=centers;
+  if(!Number.isFinite(mountRadius)||mountRadius<=0||mountRadius>=Math.min(d.base_corner_radius,cornerX,cornerY)||
+     Math.abs(d.mount_x-cornerX)>1e-6||Math.abs(d.mount_y-cornerY)>1e-6||
+     ![d.mount_x,d.mount_y].every(Number.isFinite)) throw new RangeError('Mounting holes must retain corner walls');
+  const baseTop=d.base_thickness;
+  for(const [i,[x,y]] of centers.entries()){
+    body=combine('with_hole_'+i,body,cylinder('mount_'+i,d.mount_diameter,baseTop+2,[x,y,baseTop/2]),'Subtract');
+  }
+  return body;
+}
+
 /** Plan the centered support in world XYZ, with base bottom at Z=0. */
-export function planHexSupport(d) {
+export function planHexSupport(d,{mountsFirst=false}={}) {
   if (!d || typeof d !== 'object' || Array.isArray(d)) {
     throw new TypeError('Hex support dimensions must be an object');
   }
@@ -93,7 +142,7 @@ export function planHexSupport(d) {
   }
   if (!(reliefCenter<0 && d.relief_rise<baseTop && pilotRadius<reliefHalfWidth &&
         reliefHalfWidth<cornerX-mountRadius && Number.isFinite(reliefHalfWidth))) {
-    throw new RangeError('The underside relief must open both Y ends and the pilot without reaching the mounting holes or base top');
+    throw new RangeError('The underside relief profile must reach the pilot while clearing the mounting holes and base top');
   }
   if (![...size_mm,2*d.relief_radius,top+2*cutterExtension,d.base_width+2*cutterExtension]
       .every(Number.isFinite) || !(top+cutterExtension>top && halfWidth+cutterExtension>halfWidth)) {
@@ -103,28 +152,9 @@ export function planHexSupport(d) {
   const expected_volume_mm3=supportVolume(d);
   if(!Number.isFinite(expected_volume_mm3)||expected_volume_mm3<=0)
     throw new RangeError('Expected material volume is not positive and finite');
-  const steps = [];
-  const ref = key => ({$step:key});
-  const add = (key,id,args) => {
-    steps.push({key,id,args:{name:key,...args}});
-    return key;
-  };
-  const block = (key,[x_mm,y_mm,z_mm],center_mm) => add(key,'create_block',{x_mm,y_mm,z_mm,center_mm});
-  const cylinder = (key,diameter_mm,height_mm,center_mm,axis='Z') =>
-    add(key,'create_cylinder',{diameter_mm,height_mm,center_mm,axis});
-  const profile = (key,points_mm) => add(key,'create_polygon_profile',{points_mm});
-  const extrude = (key,source,depth_mm,start_mm=0) =>
-    add(key,'extrude',{profile_ref:ref(source),depth_mm,start_mm});
-  const combine = (key,target,tool,type='Unite',expected) =>
-    add(key,'boolean',{target_ref:ref(target),tool_ref:ref(tool),type,...(expected && {expected})});
-
-  let body = combine('base_cross',
-    block('base_long',[d.base_length,2*cornerY,baseTop],[0,0,baseTop/2]),
-    block('base_wide',[2*cornerX,d.base_width,baseTop],[0,0,baseTop/2]));
-  const centers = [[cornerX,cornerY],[-cornerX,cornerY],[-cornerX,-cornerY],[cornerX,-cornerY]];
-  for (const [i,[x,y]] of centers.entries()) {
-    body = combine('base_with_corner_'+i,body,cylinder('corner_'+i,2*corner,baseTop,[x,y,baseTop/2]));
-  }
+  const base=planHexSupportBase(d,{includeMounts:mountsFirst});
+  const {steps,ref,add,cylinder,profile,extrude,combine}=operations(base.steps);
+  let body=base.body;
   body = combine('with_boss',body,cylinder('boss',d.boss_diameter,d.boss_height+overlap,
     [0,0,(baseTop-overlap+top)/2]));
   const ribBlankBottom = baseTop-overlap;
@@ -136,11 +166,7 @@ export function planHexSupport(d) {
     target_ref:ref(rib),translation_mm:[0,halfRib,0],rotation_deg:[90,0,0],
   });
   body = combine('with_ribs',body,positioned);
-  for (const [i,[x,y]] of centers.entries()) {
-    body = combine('with_hole_'+i,body,cylinder('mount_'+i,d.mount_diameter,
-      baseTop+2*cutterExtension,[x,y,baseTop/2]),'Subtract');
-  }
-
+  if(!mountsFirst)body=addHexSupportMounts(d,body,base.centers,{cylinder,combine});
   const vertexAngle = d.hex_angle_deg*Math.PI/180;
   // Top reverses X and Y. A 180-degree change preserves the same regular hex.
   const vertices = Array.from({length:6},(_,i)=>{

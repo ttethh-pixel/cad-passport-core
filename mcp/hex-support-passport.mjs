@@ -1,5 +1,6 @@
 import {planHexSupport} from './hex-support-plan.mjs';
-import {exactKeys,measuredParameter,mm,observed} from './passport-geometry.mjs';
+import {declaredCadBasis,exactKeys,measuredParameter,mm,observed} from './passport-geometry.mjs';
+import {oneSidedHexRelief,planOneSidedHexRelief} from './one-sided-hex-relief.mjs';
 
 const features = {
   base:{length:'base_length',width:'base_width',thickness:'base_thickness',radius:'base_corner_radius'},
@@ -25,31 +26,38 @@ const keys = id => [...Object.keys(features[id]),...Object.keys(topology[id])];
 
 export function describeHexSupportPassport(){
   return {status:'succeeded',kind:'rounded_hex_support',units:'mm',
-    features:Object.keys(features).map(id=>({id,required:keys(id),enum_values:{...topology[id]}})),
+    features:Object.keys(features).map(id=>({id,required:keys(id),enum_values:{...topology[id]},
+      ...(id==='underside_relief'&&{alternatives:[{
+        when:{span:'one_side'},add_required:['open_end','closed_end_mm'],enum_values:{open_end:['min','max']},
+      }]})})),
     hints:[
       'Начало XY в центре плиты, Z=0 на нижней плоскости. Высота стойки отсчитывается от верха основания.',
       'foot_x и координаты креплений — положительные модули. top_z — отметка вершины ребра от низа детали.',
       'Размер шестигранника across_vertices — между противоположными вершинами. Если дан размер под ключ, пересчитай и укажи формулу в note. orientation в градусах от +X до вершины.',
       'rise — высота верхней точки нижней выемки над подошвой, радиус запиши отдельно. Проверь направление и оба выхода по видам.',
-      'span=full_width допустим только когда выемка выходит на оба торца. Если выходит на один торец, зафиксируй открытый торец, положение закрытого конца и их источники в общем паспорте. Для закрытого конца без размера сохрани отдельный пробел.',
+      'span=full_width допустим только при выходе на оба торца. При одном выходе запиши span=one_side, open_end=min или max по Y, closed_end_mm — мировую отметку закрытого конца. Для закрытого конца без размера сохрани отдельный пробел.',
       'Тип элемента нужно подтвердить независимо. Отсутствующий на листе размер или направление отмечай как допущение только с разрешения пользователя.',
     ]};
 }
 
-export function hexSupportCandidate(rows,allowAssumptions){
+export function hexSupportCandidate(rows,allowAssumptions,options){
   const byId=new Map(rows.map(row=>[row.id,row]));
   const socket=byId.get('hex_socket');
   if(socket?.parameters?.shape?.value!==topology.hex_socket.shape)return null;
   const conflict=detail=>({reason:'hex_support_passport_geometry_conflict',detail});
+  const reliefFeature=byId.get('underside_relief');
+  const oneSide=reliefFeature?.parameters?.span?.value==='one_side';
   if(rows.length!==Object.keys(features).length||
-      !Object.keys(features).every(id=>byId.has(id)&&exactKeys(byId.get(id),keys(id))))
+      !Object.keys(features).every(id=>byId.has(id)&&exactKeys(byId.get(id),[
+        ...keys(id),...(oneSide&&id==='underside_relief'?['open_end','closed_end_mm']:[]),
+      ])))
     return conflict('Нужны семь признаков опоры с полным набором параметров.');
   for(const [id,values] of Object.entries(topology)){
     const row=byId.get(id);
-    for(const [key,value] of Object.entries(values)){
-      if(observed(row,key,value))continue;
+    for(const [key,value] of Object.entries(oneSide&&id==='underside_relief'?{...values,span:'one_side'}:values)){
+      if(observed(row,key,value)||key==='coordinate_basis'&&declaredCadBasis(row,value))continue;
       const parameter=row.parameters[key];
-      const canAssume=id==='underside_relief'&&['axis','span'].includes(key);
+      const canAssume=!oneSide&&id==='underside_relief'&&['axis','span'].includes(key);
       if(!(allowAssumptions&&canAssume&&parameter.status==='assumed'&&parameter.value===value&&parameter.note?.trim()))
         return conflict('Не подтверждена форма, направление или расположение элемента '+id+'.');
     }
@@ -64,7 +72,14 @@ export function hexSupportCandidate(rows,allowAssumptions){
     }
   }
   try {
-    const plan=planHexSupport(dimensions);
+    let plan=planHexSupport(dimensions,options);
+    if(oneSide){
+      const openEnd=reliefFeature.parameters.open_end.value;
+      const closedY=mm(reliefFeature,'closed_end_mm',allowAssumptions);
+      if(!observed(reliefFeature,'open_end',openEnd)||!Number.isFinite(closedY))
+        return conflict('Для одностороннего паза подтвердите открытый торец и отметку закрытого конца.');
+      plan=planOneSidedHexRelief(plan,oneSidedHexRelief(dimensions,openEnd,closedY));
+    }
     return {reason:'typed_rounded_hex_support_operations',candidate:{kind:'rounded_hex_support',dimensions,...plan}};
   } catch(error) {
     if(!(error instanceof RangeError))throw error;
@@ -72,7 +87,7 @@ export function hexSupportCandidate(rows,allowAssumptions){
   }
 }
 
-export function hexSupportChecks({dimensions:d}){
+export function hexSupportChecks({dimensions:d,relief}){
   const x=d.base_length/2,y=d.base_width/2,t=d.base_thickness;
   const top=t+d.boss_height, boss=d.boss_diameter/2;
   const zHex=top-d.hex_depth, angle=d.hex_angle_deg*Math.PI/180;
@@ -92,7 +107,7 @@ export function hexSupportChecks({dimensions:d}){
   }});
   const checks={base:[],boss:[cylinder([-boss,-boss,t],[boss,boss,top],'Z',2*boss,[0,0])],
     ribs:[],mounts:[],hex_socket:[],pilot:[bore([0,0],d.pilot_diameter,[pilotBottom,zHex],[0,d.relief_rise])],
-    underside_relief:[cylinder([-reliefLip,-y,0],[reliefLip,y,d.relief_rise],
+    underside_relief:relief?[]:[cylinder([-reliefLip,-y,0],[reliefLip,y,d.relief_rise],
       'Y',2*d.relief_radius,[0,reliefZ])]};
   for(const sign of [-1,1]){
     const [left,right]=[sign*boss,sign*d.rib_foot_x].sort((a,b)=>a-b);
@@ -113,5 +128,5 @@ export function hexSupportChecks({dimensions:d}){
   }
   checks.hex_socket.push(face([Math.min(...points.map(p=>p[0])),Math.min(...points.map(p=>p[1])),zHex],
     [Math.max(...points.map(p=>p[0])),Math.max(...points.map(p=>p[1])),zHex]));
-  return Object.entries(checks).map(([feature_id,checks])=>({feature_id,checks}));
+  return Object.entries(checks).filter(([,checks])=>checks.length).map(([feature_id,checks])=>({feature_id,checks}));
 }

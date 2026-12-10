@@ -42,6 +42,8 @@ import { saveCandidate, listCandidates } from './recipes.mjs';
 import {findRecipeGuides,findRecipeStages,describeRecipeGuide} from './recipe-guides.mjs';
 import {buildRouteFeatures,findBuildRoutes} from './build-routes.mjs';
 import {scopedAxialPassportSection} from './axial-section-plan.mjs';
+import {planHexSupportBase} from './hex-support-plan.mjs';
+import {hexSupportCandidate} from './hex-support-passport.mjs';
 import {initialPassportStage} from './passport-initial-stage.mjs';
 import {modelVerificationTool,verifyModelFeatures} from './model-verification.mjs';
 import {verifyDrawingAxis,verifyDrawingAxes,verifyDrawingProjection} from './drawing-projection-verification.mjs';
@@ -218,10 +220,10 @@ const tools=[
     lobed_flange:{type:'object'},
     inputSchema:{type:'object'},args:{type:'object'},checks:{type:'array',maxItems:40,items:{type:'object'}}
   },['document_id','expected_revision']),
-  tool('tflex_prepare_passport_build_plan','Подготовить отдельные операции по актуальному паспорту в закреплённом документе. По умолчанию выбирает типизированный план для пустой детали. scope=axial_base готовит сверенную осевую часть, scope=radial_bores готовит поперечные отверстия. Для входной фаски укажите scope=bore_entry_chamfer и feature_id. Для двусторонней расточки укажите scope=double_counterbore и feature_id. Для фасонного основания в пустой детали укажите scope=tangent_lobed_base. Для крепёжных отверстий укажите scope=mounting_bores и feature_id из списка этапов. Открытая снизу выборка между крайними торцами: scope=underside_relief. Цилиндрическая бобышка на фасонном основании: scope=lobed_top_boss. Открытый паз на бобышке с расточкой: scope=lobed_top_slot. Канал по двум мировым точкам: scope=directed_bore, feature_id обязателен. Прямоугольная заготовка для таких каналов: scope=directed_bore_stock. Модель изменяется после отдельных вызовов tflex_run.',{
+  tool('tflex_prepare_passport_build_plan','Подготовить отдельные операции по актуальному паспорту в закреплённом документе. По умолчанию выбирает типизированный план для пустой детали. scope=axial_base готовит сверенную осевую часть, scope=radial_bores готовит поперечные отверстия. Для входной фаски укажите scope=bore_entry_chamfer и feature_id. Для двусторонней расточки укажите scope=double_counterbore и feature_id. Для фасонного основания в пустой детали укажите scope=tangent_lobed_base. Для крепёжных отверстий укажите scope=mounting_bores и feature_id из списка этапов. Открытая снизу выборка между крайними торцами: scope=underside_relief. Цилиндрическая бобышка на фасонном основании: scope=lobed_top_boss. Открытый паз на бобышке с расточкой: scope=lobed_top_slot. Канал по двум мировым точкам: scope=directed_bore, feature_id обязателен. Прямоугольная заготовка для таких каналов: scope=directed_bore_stock. Сверенное скруглённое основание и готовая группа отверстий: scope=rounded_hex_base и feature_id=base. Модель изменяется после отдельных вызовов tflex_run.',{
     drawing_id:text,passport_revision:{type:'integer',minimum:1},document_id:text,expected_revision:{type:'integer',minimum:0},
     completed_operations:{type:'array',items:text,minItems:1,maxItems:32},
-    scope:{type:'string',enum:['axial_base','radial_bores','bore_entry_chamfer','double_counterbore','tangent_lobed_base','mounting_bores','underside_relief','lobed_top_boss','lobed_top_slot','directed_bore','directed_bore_stock','rectangular_stock']},feature_id:text,
+    scope:{type:'string',enum:['axial_base','radial_bores','bore_entry_chamfer','double_counterbore','tangent_lobed_base','mounting_bores','underside_relief','lobed_top_boss','lobed_top_slot','directed_bore','directed_bore_stock','rectangular_stock','rounded_hex_base']},feature_id:text,
   },['drawing_id','passport_revision','document_id','expected_revision']),
   tool('tflex_run_auto_sequence','Авто CAD. Выполнить упорядоченную последовательность проверенных recipe: и обычных операций MCP в одном закреплённом документе. Все шаги проверяются до первой записи. UUID пакета позволяет сверить исход и остановить выполнение перед следующей операцией. Укажи bindings_from с UUID последнего завершённого пакета того же документа, если используешь его ключи. Используй {$step:key} для ссылки и {$step:key,path:"/measurements/result/after/size_mm/2"} для обмера. Для результата рецепта укажи output_step — ключ нативного шага из описания рецепта. После сверки для продолжения передай тот же список steps, текущую ревизию, новый UUID и resume_from с UUID прежнего пакета.',{
     document_id:text,expected_revision:{type:'integer',minimum:0},operation_id:text,resume_from:text,bindings_from:text,
@@ -1900,6 +1902,18 @@ async function call(name,a={}){
         if(unknown.size)throw Error('OUTCOME_UNKNOWN: reconcile before preparing the passport plan');
         const record=await drawingPassports.get(a.drawing_id);
         if(record.revision!==a.passport_revision)throw Error('PASSPORT_REVISION_MISMATCH');
+        async function continuePassportPlan(request){
+          const ids=a.completed_operations;
+          if(!Array.isArray(ids)||!ids.length||ids.length>request.steps.length||
+             new Set(ids).size!==ids.length||ids.some(id=>typeof id!=='string'||!uuid.test(id)))
+            throw Error('PASSPORT_PLAN_JOURNAL_UUIDS_REQUIRED');
+          const plan=await restorePassportBuildPlan(request,ids.map(id=>records.get(id)),{...dependencies,requestHash});
+          if((await drawingPassports.get(a.drawing_id)).revision!==a.passport_revision)
+            throw Error('PASSPORT_REVISION_MISMATCH');
+          const plan_id=keepPlan({...plan,passport:{drawing_id:a.drawing_id,revision:a.passport_revision}});
+          return {...plan.last.result,plan_id,passport_plan:true,direct_run_allowed:false,
+            restored_from_journal:true,first_call:plan.current,step_count:request.steps.length};
+        }
         if(a.scope==='axial_base'){
           if(a.completed_operations!==undefined)throw Error('AXIAL_BASE_REQUIRES_FRESH_PLAN');
           const axial=scopedAxialPassportSection(record);
@@ -1910,6 +1924,31 @@ async function call(name,a={}){
             drawing_id:a.drawing_id,revision:a.passport_revision,
           })});
           return {...plan,scope:'axial_base',feature_id:axial.feature_id,stations_mm:axial.stations_mm,ready_for_full_model:false};
+        }
+        if(a.scope==='rounded_hex_base'){
+          const stage=initialPassportStage(record);
+          if(stage?.scope!==a.scope||stage.feature_id!==a.feature_id)throw Error('ROUNDED_BASE_NOT_READY');
+          const {size_mm,radius_mm,mounts}=stage;
+          const [base_length,base_width,base_thickness]=size_mm;
+          const {steps,body}=planHexSupportBase({base_length,base_width,base_thickness,base_corner_radius:radius_mm,
+            ...(mounts&&{mount_diameter:mounts.diameter_mm,mount_x:mounts.center_xy_mm[0],mount_y:mounts.center_xy_mm[1]}),
+          },{includeMounts:Boolean(mounts)});
+          const expected={body_count:1,size_mm};
+          const volume={volume_mm3:(base_length*base_width-(4-Math.PI)*radius_mm**2-
+            (mounts?Math.PI*mounts.diameter_mm**2:0))*base_thickness,tolerance_mm3:.05};
+          if(!requiresUnavailableMassProperties(steps.at(-1).id,{expected:volume}))Object.assign(expected,volume);
+          const request={document_id:a.document_id,expected_revision:a.expected_revision,steps,
+            checks:[{after:body,scope:'model',expected}]};
+          if(a.completed_operations!==undefined){
+            if(!mounts)throw Error('ROUNDED_BASE_MOUNTING_HOLES_NOT_READY');
+            return continuePassportPlan(request);
+          }
+          const plan=await checkBuildPlan(request,{...dependencies,readContext:async()=>{
+            const context=await dependencies.readContext();
+            if(!emptyPassportConstruction(context))throw Error('ROUNDED_BASE_REQUIRES_EMPTY_DOCUMENT');
+            return context;
+          },register:definition=>register(definition,{drawing_id:a.drawing_id,revision:a.passport_revision})});
+          return {...plan,...stage,ready_for_full_model:false};
         }
         if(a.scope==='rectangular_stock'){
           if(a.completed_operations!==undefined)throw Error('RECTANGULAR_STOCK_REQUIRES_FRESH_PLAN');
@@ -2100,19 +2139,16 @@ async function call(name,a={}){
         const {candidate}=await matchPassportRecipe(record,undefined,workflowEnvironment(),{stepwiseOnly:true});
         if(!['two_ear_bracket','rounded_hex_support'].includes(candidate?.kind))throw Error('PASSPORT_STEPWISE_PLAN_UNAVAILABLE');
         const passport={drawing_id:a.drawing_id,revision:a.passport_revision};
-        const request={document_id:a.document_id,expected_revision:a.expected_revision,steps:candidate.steps};
-        if(a.completed_operations!==undefined){
-          const ids=a.completed_operations;
-          if(!Array.isArray(ids)||!ids.length||ids.length>candidate.steps.length||
-             new Set(ids).size!==ids.length||ids.some(id=>typeof id!=='string'||!uuid.test(id)))
-            throw Error('PASSPORT_PLAN_JOURNAL_UUIDS_REQUIRED');
-          const plan=await restorePassportBuildPlan(request,ids.map(id=>records.get(id)),{...dependencies,requestHash});
-          if((await drawingPassports.get(a.drawing_id)).revision!==a.passport_revision)
-            throw Error('PASSPORT_REVISION_MISMATCH');
-          const plan_id=keepPlan({...plan,passport});
-          return {...plan.last.result,plan_id,passport_plan:true,direct_run_allowed:false,
-            restored_from_journal:true,first_call:plan.current};
+        let steps=candidate.steps;
+        if(candidate.kind==='rounded_hex_support'&&Array.isArray(a.completed_operations)){
+          const firstAfterBase=steps.findIndex(step=>step.key==='boss');
+          if(records.get(a.completed_operations[firstAfterBase])?.args?.name==='mount_0'){
+            const early=hexSupportCandidate(record.body.features,record.body.allow_assumptions===true,{mountsFirst:true});
+            steps=early.candidate.steps;
+          }
         }
+        const request={document_id:a.document_id,expected_revision:a.expected_revision,steps};
+        if(a.completed_operations!==undefined)return continuePassportPlan(request);
         return checkBuildPlan(request,{
           ...dependencies,passportPlan:true,
           readContext:async()=>{

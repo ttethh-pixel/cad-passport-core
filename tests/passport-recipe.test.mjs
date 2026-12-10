@@ -102,6 +102,28 @@ test('an audited hex support gets a pinned native plan with separate required ge
   assert.equal((await matchPassportRecipe(ready)).candidate,undefined);
 });
 
+test('one-sided relief preserves the stated stop and bypasses the full-width recipe',async()=>{
+  const passport=await hexSupportRecord();
+  const feature=passport.body.features.find(row=>row.id==='underside_relief');
+  feature.parameters.span=observed('one_side');
+  assert.equal((await matchPassportRecipe(passport)).candidate,undefined);
+  feature.parameters.open_end=observed('max');
+  feature.parameters.closed_end_mm=observed(0,'mm');
+  feature.required.push('open_end','closed_end_mm');
+  const result=await matchPassportRecipe(passport);
+  assert.equal(result.match,null);
+  assert.equal(result.candidate.relief.start,0);
+  assert.equal(result.candidate.relief.end,30);
+  const tool=result.candidate.steps.find(step=>step.key==='slot');
+  assert.equal(tool.args.height_mm,31);
+  assert.deepEqual(tool.args.center_mm,[0,15.5,-1]);
+  assert.ok(Math.abs(result.candidate.expected_volume_mm3-185474.4164)<.1);
+  assert.equal(compileBuildPlan({steps:result.candidate.steps},{passportPlan:true}).steps.length,32);
+  feature.parameters.open_end=observed('min');
+  const mirror=await matchPassportRecipe(passport);
+  assert.deepEqual(mirror.candidate.steps.find(step=>step.key==='slot').args.center_mm,[0,-15.5,-1]);
+});
+
 test('rounded hex support previews two passport sizes and matches only with a current named review',async t=>{
   const profile=await mkdtemp(path.join(os.tmpdir(),'tflex-hex-workflow-'));
   const root=path.join(profile,'TflexAssistant','recipes');

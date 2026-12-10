@@ -32,6 +32,70 @@ def compact_draft():
 
 
 class CompactPassportDraftTests(unittest.TestCase):
+    def test_flat_visual_facts_keep_owners_and_normalize_only_numeric_requirements(self):
+        from passport_compact_draft import unwrap_visual_passport_draft
+        box=[10,10,60,70]
+        draft={'views':[{'i':'top','k':'view','l':'Top','r':True,'b':box}],
+               'features':[{'i':'base','l':'Plate','v':['top'],'r':['length','coordinate_basis','x_min']},
+                           {'i':'hole_1','l':'Hole','v':['top'],'r':['diameter']}],
+               'facts':[{'f':'base','k':'length','s':'confirmed','v':80,'e':{'b':box,'u':'mm'}},
+                        {'f':'base','k':'coordinate_basis','s':'derived','v':'world_xyz','e':{'n':'Datum at origin'}},
+                        {'f':'base','k':'x_min','s':'derived','v':0,'e':{'n':'Datum at origin'}},
+                        {'f':'hole_1','k':'diameter','s':'confirmed','v':12,'e':{'b':box,'u':'mm'}}],
+               'source_requirements':[{'i':'n1','f':'base','k':'length','d':'Length 80','v':'80','b':box},
+                                      {'i':'n2','f':'hole_1','k':'diameter','d':'Ø12 THRU','v':'Ø12 THRU','b':box}],
+               'steps':[{'i':'stock','o':'Stock','f':['base'],'c':'Extent'},
+                        {'i':'bore','o':'Bore','f':['hole_1'],'c':'Diameter'},
+                        {'i':'cut','o':'Cut','f':['other_cut'],'c':'Depth'}]}
+        wire=unwrap_visual_passport_draft(draft,mcp_visual=True)
+        result=compile_compact_passport_draft(wire,mcp_visual=True)
+        self.assertEqual(result['features'][0]['parameters']['x_min']['unit'],'mm')
+        self.assertEqual(result['features'][1]['parameters']['diameter']['requirement_ids'],['n2'])
+        self.assertEqual([row['expected_value'] for row in result['passport']['source_requirements']],[80,12])
+        self.assertEqual([row['id'] for row in result['passport']['steps']],['stock','bore'])
+        self.assertIn('other_cut',result['passport']['gaps'][0]['question'])
+        draft['source_requirements'][0]['v']='81'
+        with self.assertRaisesRegex(ValueError,'base.length'):
+            compile_compact_passport_draft(unwrap_visual_passport_draft(draft,mcp_visual=True),mcp_visual=True)
+
+    def test_visual_nominals_with_one_broadcast_ocr_list_remain_estimates(self):
+        from passport_compact_draft import unwrap_visual_passport_draft
+        box=[10,10,60,70]
+        dims={'length':80,'width':50,'thickness':8}
+        draft={'views':[{'i':'top','k':'view','l':'Top','r':True,'b':box}],
+               'features':[{'i':'base','l':'Plate','v':['top'],'r':list(dims)}],
+               'facts':[{'f':'base','k':key,'s':'confirmed','v':value,
+                         'e':{'b':box,'u':'mm','c':['d1','d2','d3']}} for key,value in dims.items()]}
+        result=compile_compact_passport_draft(unwrap_visual_passport_draft(draft,mcp_visual=True),
+                                             mcp_visual=True,candidate_ids=['d1','d2','d3'])
+        for key,parameter in result['features'][0]['parameters'].items():
+            self.assertEqual(parameter['status'],'estimated')
+            self.assertEqual(parameter['value'],dims[key])
+            self.assertNotIn('candidate_ids',parameter)
+
+    def test_focused_nominal_review_binds_diameter_to_its_view_and_exact_mark(self):
+        from drawing_passport_review import apply_review, nominal_review_targets
+        box=[10,10,60,50]
+        evidence={'status':'confirmed','value':12,'unit':'mm','candidate_ids':['bad'],'source_box':[30,20,8,9]}
+        record={'drawing_id':'id','revision':2,'source':{'width':100,'height':100},
+                'body':{'features':[{'id':'bore','required':['diameter'],'view_ids':['top'],
+                                     'parameters':{'diameter':evidence}}],
+                        'passport':{'views':[{'id':'top','label':'TOP','kind':'view','reviewed':True,'box':box}],
+                                    'source_requirements':[]}}}
+        targets=nominal_review_targets(record)
+        row={'feature_id':'bore','parameter':'diameter','view_id':'top','value_mm':12,'mark':'Ø12 THRU','box':[30,20,8,9]}
+        self.assertIsNone(apply_review(record,[],{'nominals':[{**row,'mark':'R12'}]},nominal_targets=targets))
+        self.assertIsNone(apply_review(record,[],{'nominals':[{**row,'value_mm':14}]},nominal_targets=targets))
+        self.assertIsNone(apply_review(record,[],{'nominals':[{**row,'box':[0,0,100,100]}]},nominal_targets=targets))
+        result=apply_review(record,[],{'nominals':[row]},nominal_targets=targets)
+        parameter=result['features'][0]['parameters']['diameter']
+        self.assertEqual(parameter['source_box'],row['box'])
+        self.assertEqual(parameter['locator'],'top')
+        self.assertNotIn('candidate_ids',parameter)
+        requirement=result['passport']['source_requirements'][0]
+        self.assertEqual((requirement['feature_id'],requirement['expected_value']),('bore',12))
+        self.assertEqual(evidence['candidate_ids'],['bad'])
+
     def test_expands_canonical_draft_without_changing_evidence(self):
         compact = compact_draft()
         original = copy.deepcopy(compact)

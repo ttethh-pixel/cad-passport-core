@@ -4,6 +4,8 @@ import json
 import math
 import re
 
+from drawing_passport_review import parse_dimension_mark
+
 
 _VIEW_KINDS = ('view', 'section', 'detail', 'isometry', 'notes', 'title', 'frame')
 _STATUSES = ('confirmed', 'derived', 'assumed', 'estimated', 'ambiguous')
@@ -90,6 +92,18 @@ COMPACT_PASSPORT_DRAFT_SCHEMA = {
     'type': 'object', 'additionalProperties': False,
     'properties': _SECTIONS, 'required': list(_SECTIONS),
 }
+
+
+_VISUAL_SECTIONS={**_SECTIONS,
+    'features':_rows({key:value for key,value in _SECTIONS['features']['items']['properties'].items() if key!='p'}),
+    'facts':_rows({'f':_field(_TEXT,'ID признака из features.'),
+                   **_PARAMETER_ROWS['items']['properties']},minimum=3),
+}
+VISUAL_PASSPORT_DRAFT_SCHEMA={
+    'type':'object','additionalProperties':False,'properties':_VISUAL_SECTIONS,
+    'required':list(_VISUAL_SECTIONS),
+}
+
 
 
 class PassportNumericConflict(ValueError):
@@ -268,7 +282,69 @@ def _unanchored_extents(features, views, requirements, scale):
                     yield row,reason
 
 
-def unwrap_visual_passport_draft(value, *, expected_revision=None):
+UNLISTED_FEATURE_PREFIX = 'Требуется паспорт признака '
+
+
+def _defer_unlisted_visual_steps(sections):
+    # A planned operation is evidence of an omission, not enough to create the feature.
+    shapes=sections.get('features')
+    steps=sections.get('steps')
+    views=sections.get('views')
+    requirements=sections.get('source_requirements',[])
+    if (not isinstance(shapes,list) or not isinstance(steps,list) or not isinstance(views,list)
+            or not isinstance(requirements,list)):
+        return
+    available={row['i'] for row in _feature_rows(shapes) if isinstance(row,dict) and isinstance(row.get('i'),str)}
+    if not available:
+        return
+    deferred={}
+    retained=[]
+    for row in steps:
+        if (not isinstance(row,dict) or not isinstance(row.get('f'),list)
+                or any(not isinstance(key,str) for key in row['f']) or not isinstance(row.get('o'),str)):
+            return
+        absent=set(row['f'])-available
+        if absent:
+            for name in sorted(absent):
+                deferred.setdefault(name,row['o'])
+        else:
+            retained.append(row)
+    if not deferred or any(not isinstance(row,dict) or not isinstance(row.get('f'),str)
+                           or row['f'] in deferred for row in requirements):
+        return
+    box=next((row.get('b') for row in views if isinstance(row,dict) and row.get('r') is True and
+              row.get('k') in ('view','section','detail') and isinstance(row.get('b'),list)),None)
+    gaps=sections.get('gaps',[])
+    if box is None or not isinstance(gaps,list):
+        return
+    sections['steps']=retained
+    sections['gaps']=[*gaps,*({'q':f'{UNLISTED_FEATURE_PREFIX}{name}: {operation}', 'b':box}
+                              for name,operation in deferred.items())]
+
+
+def _attach_flat_visual_facts(sections):
+    facts=_array(sections.pop('facts'),'facts')
+    features=_array(sections.get('features',[]),'features')
+    by_feature={}
+    for i,row in enumerate(facts):
+        path=f'facts[{i}]'
+        _require(isinstance(row,dict) and {'f','k','s'}<=row.keys() and row.keys()<={'f','k','s','v','e'},
+                 path,'expected a parameter linked to its feature')
+        name=_text(row['f'],path)
+        by_feature.setdefault(name,[]).append({key:value for key,value in row.items() if key!='f'})
+    result=[]
+    for i,row in enumerate(features):
+        path=f'features[{i}]'
+        _require(isinstance(row,dict) and isinstance(row.get('i'),str),path,'missing feature ID')
+        assigned=by_feature.pop(row['i'],[])
+        if 'p' in row and assigned:
+            _require(row['p']==assigned,path,'conflicting flat and nested parameters')
+        result.append({**row,'p':row.get('p',assigned)})
+    _require(not by_feature,'facts','unknown feature in flat parameter rows')
+    sections['features']=result
+
+
+def unwrap_visual_passport_draft(value, *, expected_revision=None, mcp_visual=False):
     """Normalize supported provider encodings, leaving semantic checks to the compiler."""
     if isinstance(value,str) and len(value)<=65536:
         try:
@@ -282,6 +358,8 @@ def unwrap_visual_passport_draft(value, *, expected_revision=None):
         _require(isinstance(passport,dict) and not sections.keys() & passport.keys(),
                  'draft.passport','expected disjoint passport sections')
         sections.update(passport)
+    if mcp_visual and 'facts' in sections:
+        _attach_flat_visual_facts(sections)
     unknown=sections.keys()-_SECTIONS.keys()
     _require(not unknown,'draft','unknown compact sections: '+', '.join(sorted(unknown))[:160])
     _require('views' in sections or 'features' in sections,'draft','missing views and features')
@@ -310,6 +388,8 @@ def unwrap_visual_passport_draft(value, *, expected_revision=None):
                 row[key]=value
             normalized.append(row)
         sections['features']=normalized
+        if mcp_visual:
+            _defer_unlisted_visual_steps(sections)
     return {key:sections.get(key,[]) for key in _SECTIONS}
 
 
@@ -349,7 +429,27 @@ def _defer_coaxial_through_bores(features, views, gaps):
         gaps.insert(0, {'question': note, 'box': box})
 
 
+def _defer_shared_ocr_citations(features):
+    groups={}
+    for feature in features.values():
+        for parameter in feature['parameters'].values():
+            candidates=parameter.get('candidate_ids',())
+            box=parameter.get('source_box')
+            if (parameter.get('status')=='confirmed' and parameter.get('unit')=='mm'
+                    and _finite(parameter.get('value')) and box and len(candidates)>=3):
+                groups.setdefault((tuple(box),tuple(sorted(candidates))),[]).append(parameter)
+    for parameters in groups.values():
+        if len({parameter['value'] for parameter in parameters})<3:
+            continue
+        for parameter in parameters:
+            parameter['status']='estimated'
+            parameter.pop('confidence',None)
+            parameter.pop('candidate_ids',None)
+            parameter['note']='Несколько номиналов ссылаются на одну группу OCR. Сверьте размер по его выноске.'
+
+
 def compile_compact_passport_draft(draft, *, candidate_ids=None, allow_tuple_rows=False, allow_json_sections=False,
+                                   mcp_visual=False,
                                   raster_ocr=None, reject_pixel_extents=False, raster_scale=None):
     """Return a fresh canonical draft or raise ValueError for invalid compact input.
 
@@ -410,6 +510,12 @@ def compile_compact_passport_draft(draft, *, candidate_ids=None, allow_tuple_row
                 parameter.setdefault('note','Сомнительное чтение OCR требует сверки с размерной линией.')
                 unresolved.append(parameter)
             _add_unique(values, key, parameter, field)
+        if (mcp_visual and values.get('coordinate_basis',{}).get('value')=='world_xyz'
+                and any(values.get(key,{}).get('unit')=='mm' for key in ('length','width','thickness'))):
+            for key in ('x_min','y_min','z_min'):
+                entry=values.get(key,{})
+                if entry.get('status')=='derived' and entry.get('value')==0 and entry.get('note'):
+                    entry.setdefault('unit','mm')
         _add_unique(features, identifier, {
             'id': identifier, 'label': _text(label, path), 'view_ids': linked_views,
             'required': _ids(required, path), 'parameters': values,
@@ -437,6 +543,10 @@ def compile_compact_passport_draft(draft, *, candidate_ids=None, allow_tuple_row
         reading = None
         if optional and optional[0] is not None:
             expected = _value(optional[0], path)
+            if mcp_visual and _finite(parameter.get('value')) and isinstance(expected,str):
+                numeric=parse_dimension_mark(expected,key,allow_bare=True)
+                if numeric is not None:
+                    expected=numeric
             reading = _unresolved_ocr_literal(expected,parameter,candidates)
             if parameter.get('value') != expected and reading is None:
                 if type(expected) in (int,float) and (
@@ -461,6 +571,8 @@ def compile_compact_passport_draft(draft, *, candidate_ids=None, allow_tuple_row
         if not any('expected_value' in requirements[ref] for ref in parameter.get('requirement_ids',())):
             parameter.pop('value',None)
             parameter['status']='ambiguous'
+    if mcp_visual:
+        _defer_shared_ocr_citations(features)
     if reject_pixel_extents:
         unanchored=list(_unanchored_extents(features,views,requirements,raster_scale))
         for parameter,reason in unanchored:
