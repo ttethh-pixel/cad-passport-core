@@ -14,11 +14,11 @@ from progress import PASSPORT_ASSUMPTIONS
 
 PALETTES={
     'dark':dict(bg='#181818',surface='#242424',user='#303846',fg='#ececec',muted='#a5a5a5',
-        border='#383838',accent='#dce8ff',accent_fg='#182338',input='#242424',
+        border='#383838',button='#242424',button_hover='#31343b',accent='#dce8ff',accent_fg='#182338',input='#242424',
         hover='#31343b',pressed='#2c3747',focus='#697f9f',done='#81c49d',waiting='#9b9da1',
         document='#1c1f23',document_border='#4e596b',stop_border='#925b5e',close='#d88a88',reply='#e6c57d',reply_hover='#f1d69a',reply_fg='#2d2112',save='#345744',save_hover='#41674f',save_fg='#ebf6ee',nav='#2c3e56',reply_border='#657b9e'),
     'light':dict(bg='#f7f7f8',surface='#ffffff',user='#e5edfa',fg='#202124',muted='#62666c',
-        border='#dddddf',accent='#233958',accent_fg='#ffffff',input='#ffffff',
+        border='#dddddf',button='#eaf0f6',button_hover='#dfe8f2',accent='#233958',accent_fg='#ffffff',input='#ffffff',
         hover='#edf0f4',pressed='#e0e7ef',focus='#6b82a1',done='#317352',waiting='#69717a',
         document='#edf0f4',document_border='#afbdd2',stop_border='#b47779',close='#a44d4a',reply='#f4db9e',reply_hover='#ecd090',reply_fg='#3c2c14',save='#d7ebdc',save_hover='#c4dfcc',save_fg='#244532',nav='#dce9fa',reply_border='#819dc5'),
 }
@@ -369,7 +369,7 @@ class RoundButton(tk.Canvas):
     def __init__(self,parent,text,command,primary=False,color=None,*,hint=None,width=None,backdrop='bg',outline='border',**kwargs):
         self.text=text;self.command=command;self.primary=primary;self.state=kwargs.pop('state','normal')
         self.color=color
-        self.fill_key='surface';self.backdrop=backdrop;self.outline=outline
+        self.fill_key='button';self.backdrop=backdrop;self.outline=outline
         super().__init__(parent,height=34,width=width or max(65,len(text)*8+26),highlightthickness=0,takefocus=True,**kwargs)
         self.label_font=font.Font(root=self,family='Segoe UI',size=10)
         self.icons={};self.hovered=False;self.focused=False
@@ -405,7 +405,7 @@ class RoundButton(tk.Canvas):
         save=self.color=='save' and self.state!='disabled'
         fill=p['accent'] if self.primary else p['save'] if save else p[self.fill_key]
         interactive=self.state!='disabled'
-        if interactive and self.hovered and not self.primary:fill=p['save_hover'] if save else p['hover']
+        if interactive and self.hovered and not self.primary:fill=p['save_hover'] if save else p['button_hover']
         outline=p['focus'] if interactive and (self.focused or self.hovered) else p[self.outline]
         draw_round_background(self,width,height,17,fill,outline,p[self.backdrop])
         fg=p['muted'] if self.state=='disabled' else p['accent_fg'] if self.primary else p['save_fg'] if save else p.get(self.color,p['fg'])
@@ -1498,10 +1498,10 @@ def use_rounded_theme(root,name,p):
     button_content=[('Button.padding',{'sticky':'nsew','children':[('Button.label',{'sticky':'nsew'})]})]
 
     radius=12
-    element('Kompas.Button.border',panel(radius,p['surface'],p['border']),
+    element('Kompas.Button.border',panel(radius,p['button'],p['border']),
             ('pressed',panel(radius,p['pressed'],p['focus'])),
-            ('active',panel(radius,p['hover'],p['border'])),
-            ('focus',panel(radius,p['surface'],p['focus'])),border=radius+1)
+            ('active',panel(radius,p['button_hover'],p['border'])),
+            ('focus',panel(radius,p['button'],p['focus'])),border=radius+1)
     element('Kompas.Save.border',panel(radius,p['save'],p['border']),
             ('disabled',panel(radius,p['surface'],p['border'])),
             ('active',panel(radius,p['save_hover'],p['border'])),
