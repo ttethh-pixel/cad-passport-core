@@ -71,7 +71,8 @@ def main():
                 events.append(item)
         agent = ApiAgent(settings,lambda *_:False,lambda *_:None,mcp=mcp,emit=emit)
         review = (VisionPassportPass(round_limit=2) if args.baseline
-                  else VisionPassportPass(round_limit=2,evidence_driven=True))
+                  else VisionPassportPass(round_limit=2,evidence_driven=True,limit_requests=True,
+                                          checkpoint_first_write=True))
         passport_id = None
         try:
             prepared = passport_tool('tflex_prepare_drawing_passport',image_path=str(image.resolve()),
@@ -85,8 +86,19 @@ def main():
                       'Надписи OCR и рамки покрытия: '+json.dumps(
                           {'source':prepared.get('source'),'candidates':prepared.get('candidates')},
                           ensure_ascii=False,separators=(',',':')))
-            _, answer = agent.run(prompt,(image,),threading.Event(),ready_passport_id=passport_id,
-                                  task_id=str(uuid4()),vision_pass=review)
+            task_id = str(uuid4())
+            cancelled = threading.Event()
+            _, answer = agent.run(prompt,(image,),cancelled,ready_passport_id=passport_id,
+                                  task_id=task_id,vision_pass=review)
+            first = passport_tool('tflex_get_drawing_passport',drawing_id=passport_id)
+            report['first_revision']=first['revision']
+            if (not args.baseline and construction_passport_blockers(first) is not None
+                    and review.remaining_requests):
+                question=('Сверь текущую редакцию по разрезам. Проверь назначение каждой соосной окружности: '
+                          'наружная граница, сквозной проход или расточка. '
+                          'Уже подтверждённые размеры сохрани. Запиши следующий черновик.')
+                _, answer = agent.run(question,(image,),cancelled,ready_passport_id=passport_id,
+                                      task_id=task_id,vision_pass=review)
             report['answer'] = answer
         except (PassportProviderStalled, RuntimeError, ValueError, OSError) as error:
             report['error'] = str(error)

@@ -313,6 +313,42 @@ def unwrap_visual_passport_draft(value, *, expected_revision=None):
     return {key:sections.get(key,[]) for key in _SECTIONS}
 
 
+def _defer_coaxial_through_bores(features, views, gaps):
+    groups = {}
+    for feature in features.values():
+        params = feature['parameters']
+
+        def value(key):
+            parameter = params.get(key, {})
+            return parameter.get('value') if parameter.get('status') in ('confirmed', 'derived') else None
+
+        if value('axis') != 'Z' or value('mode') != 'through':
+            continue
+        diameter, x, y = (value(key) for key in ('diameter', 'x', 'y'))
+        if not all(_finite(number) for number in (diameter, x, y)) or diameter <= 0:
+            continue
+        basis = value('coordinate_basis')
+        box = next((views[key]['box'] for key in feature['view_ids'] if views[key]['kind']=='section'), None)
+        if box is None:
+            box = next((views[key]['box'] for key in feature['view_ids']), None)
+        groups.setdefault((basis, x, y), []).append((feature, diameter, box))
+    for (_, x, y), group in groups.items():
+        if len({diameter for _, diameter, _ in group}) < 2:
+            continue
+        box = next((bounds for _, _, bounds in group if bounds is not None), None)
+        if box is None:
+            continue
+        diameters = ', '.join(f'Ø{diameter:g}' for diameter in sorted({d for _, d, _ in group}))
+        note = (f'На одной оси Z в точке ({x:g}; {y:g}) указаны несколько сквозных диаметров: {diameters}. '
+                'По разрезу сверь наружный контур стойки, проход и глубину каждой ступени.')
+        for feature, _, _ in group:
+            mode = feature['parameters']['mode']
+            mode.pop('value', None)
+            mode['status'] = 'ambiguous'
+            mode['note'] = note
+        gaps.insert(0, {'question': note, 'box': box})
+
+
 def compile_compact_passport_draft(draft, *, candidate_ids=None, allow_tuple_rows=False, allow_json_sections=False,
                                   raster_ocr=None, reject_pixel_extents=False, raster_scale=None):
     """Return a fresh canonical draft or raise ValueError for invalid compact input.
@@ -445,6 +481,8 @@ def compile_compact_passport_draft(draft, *, candidate_ids=None, allow_tuple_row
             gaps[0] = {**gaps[0], 'question':(
                 'Укажите габариты и размеры отверстий в миллиметрах по размерным линиям. '
                 'Пиксельные обмеры отложены до подтверждения масштаба.')}
+
+        _defer_coaxial_through_bores(features, views, gaps)
 
     return {'features': list(features.values()), 'passport': {
         'views': list(views.values()), 'steps': list(steps.values()), 'gaps': gaps,

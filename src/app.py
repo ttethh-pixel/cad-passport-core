@@ -4205,6 +4205,7 @@ class App(tk.Tk):
                                 quick=metrics.get('review_mode')=='Быстро' and not passport_dialogue and not task.replay
                                 vision_pass=VisionPassportPass(round_limit=2 if quick else 6,
                                     evidence_driven=bool(quick and qwen_passport_first),
+                                    limit_requests=bool(quick and qwen_passport_first),
                                     completed_rounds=int(quick and 'prototype_read_s' in metrics),
                                     checkpoint_first_write=bool(quick and qwen_passport_first and prepare_first
                                         and passport_id and not (task.resume_from or self.task_document_id
@@ -4332,6 +4333,7 @@ class App(tk.Tk):
             if (mode=='API' and passport_problem and self.mcp.passport_only
                     and not passport_recovery_used and not task.replay and not passport_report
                     and len(source_passports)==1 and not self.settings['drawing_text_only']
+                    and (not vision_pass or vision_pass.remaining_requests!=0)
                     and (checkpoint_revision or passport_limit in ('output_limit','provider_deadline'))):
                 record=self.read_drawing_passport(self.mcp,source_passports[0])
                 draft=record.get('body',{}).get('passport') or {}
@@ -4340,10 +4342,12 @@ class App(tk.Tk):
                     retried_passport=True
                     continued_from_checkpoint=bool(checkpoint_revision and vision_pass and vision_pass.evidence_driven)
                     vision_pass=VisionPassportPass(round_limit=1,request_seconds=75 if continued_from_checkpoint else 30,
-                        evidence_driven=continued_from_checkpoint)
+                        evidence_driven=continued_from_checkpoint,limit_requests=continued_from_checkpoint)
                     prompt+=(f'\nПродолжи тот же паспорт {source_passports[0]}, редакция {record["revision"]}. '
                              'Сохрани уже подтверждённые параметры. Для досверки используй полученный OCR и новый фрагмент спорной области. '
                              'Сразу запиши только пригодные размеры для следующей операции и читаемые элементы. '
+                             'При конфликте соосных окружностей сверь штриховку разреза и различи наружную стенку, '
+                             'проход и расточку. Исправь назначение признака под прежним ID. '
                              'Если не хватает одного размера, укажи конкретный элемент и направление. '
                              'При отсутствии пригодных новых данных заверши разбор с текущей редакцией. '
                              'Верни один короткий вызов записи или один точный вопрос.')

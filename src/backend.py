@@ -24,7 +24,7 @@ from bound_mcp import (AUTO_SEQUENCE, CODEMODE_GUIDANCE, CODEMODE_TOOLS, MCP_FAL
                        recover_native_write, native_geometry_outcome)
 from runtime_executables import installed_node, resolve_node_executable
 from passport_recipe import (construction_passport_blockers, DIRECTED_BORE_PASSPORT_FIELDS,
-                             DIRECTED_BORE_PASSPORT_GUIDANCE)
+                             DIRECTED_BORE_PASSPORT_GUIDANCE, DRAWING_PASSPORT_METHOD)
 
 from uuid import uuid4
 
@@ -538,11 +538,12 @@ class PassportPassExhausted(PassportProviderStalled):
 class VisionPassportPass:
     """Limit automatic reading and rewriting before a build or user clarification."""
     def __init__(self, *, round_limit=6, completed_rounds=0, request_seconds=75,
-                 checkpoint_first_write=False, evidence_driven=False):
+                 checkpoint_first_write=False, evidence_driven=False, limit_requests=False):
         self.request_seconds = request_seconds
         self.checkpoint_first_write = checkpoint_first_write
         self.checkpoint_revision = None
         self.evidence_driven = evidence_driven
+        self.limit_requests = limit_requests
         self.evidence = set()
         self.request_evidence = None
         self.format_repair_offered = False
@@ -557,14 +558,23 @@ class VisionPassportPass:
         if self.deadline is not None and time.monotonic() >= self.deadline:
             raise PassportPassExhausted('time_budget')
 
-    def start_request(self, cancelled):
+    @property
+    def remaining_requests(self):
+        if self.evidence_driven and not self.limit_requests:
+            return None
+        return max(0, self.round_limit - self.rounds)
+
+    def check_request_budget(self):
         self.check_time()
+        if self.remaining_requests == 0:
+            raise PassportPassExhausted('provider_rounds')
+
+    def start_request(self, cancelled):
+        self.check_request_budget()
         if self.evidence_driven:
             if self.request_evidence == len(self.evidence):
                 raise PassportPassExhausted('no_new_evidence')
             self.request_evidence = len(self.evidence)
-        elif self.rounds >= self.round_limit:
-            raise PassportPassExhausted('provider_rounds')
         self.rounds += 1
         deadline = time.monotonic() + self.request_seconds
         if self.deadline is not None:
@@ -678,7 +688,7 @@ FAST_PASSPORT_GUIDANCE = (
     'Для досверки назови спорный параметр и прочитай только нужный фрагмент или другой вид. '
     'Если фрагмент уже прочитан и новой опоры нет, используй сохранённые данные и собери пропуски в один вопрос. '
     'Ответ верни сразу в схеме паспорта. Поясняй только необходимое для источника или допущения. '
-) + RECTANGULAR_PLATE_PASSPORT_GUIDANCE
+) + ' ' + DRAWING_PASSPORT_METHOD + RECTANGULAR_PLATE_PASSPORT_GUIDANCE
 
 class InitialPassportRequests:
     """Count actual provider requests across all quick text-passport helpers."""
@@ -4346,7 +4356,10 @@ class ApiAgent:
                                 parameters={'type':'object','properties':{'draft':COMPACT_PASSPORT_DRAFT_SCHEMA},
                                             'required':['draft'],'additionalProperties':False})
                             break
-            if compact_passport_source and vision_pass.rounds > 0 and attachments:
+            if vision_pass and not start_checked_plan:
+                vision_pass.check_request_budget()
+            if (compact_passport_source and attachments
+                    and (vision_pass.rounds > 0 or compact_passport_source['revision'] > 1)):
                 source_hash=(compact_passport_source.get('source') or {}).get('sha256')
                 if source_hash and source_by_sha is None:
                     source_by_sha={}
@@ -4401,7 +4414,7 @@ class ApiAgent:
                             review,ensure_ascii=False,separators=(',',':'))})
                         regions.extend({'type':'image_url','image_url':{'url':'data:'+item['mimeType']+
                                        ';base64,'+item['data']}} for item in pictures)
-                        if len(regions)>=4:
+                        if len(regions)>=4:  # Two targeted images, each paired with its evidence text.
                             break
                     if regions:
                         history=[*history,{'role':'user','content':regions}]
@@ -4432,6 +4445,10 @@ class ApiAgent:
                             'Для оставшихся существенных областей добавь gaps с рамками исходного листа. '
                             'Не ставь confirmed для числа, если не установлены элемент и смысл надписи. '
                             'Если на простом листе конкретный признак виден, но его размер неясен, укажи этот пробел.'}, *history[1:]]
+                        item_id,message = self.request_completion(history,
+                            [item for item in tools if item['function']['name']==PASSPORT_SAVE],
+                            request_cancelled,exact_tool=True)
+                    elif compact_passport_source and vision_pass.remaining_requests==0:
                         item_id,message = self.request_completion(history,
                             [item for item in tools if item['function']['name']==PASSPORT_SAVE],
                             request_cancelled,exact_tool=True)

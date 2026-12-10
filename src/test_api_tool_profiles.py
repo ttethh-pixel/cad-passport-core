@@ -1004,6 +1004,21 @@ class CompactToolsTests(unittest.TestCase):
             with self.assertRaisesRegex(PassportPassExhausted, 'no_new_evidence'):
                 review.start_request(cancelled)
 
+    def test_quick_passport_keeps_two_request_limit_even_with_new_evidence(self):
+        from backend import PassportPassExhausted, VisionPassportPass
+
+        cancelled=threading.Event()
+        review=VisionPassportPass(round_limit=2,evidence_driven=True,limit_requests=True)
+        self.assertEqual(review.remaining_requests,2)
+        review.start_request(cancelled)
+        tool='tflex_read_drawing_region_ocr'
+        review.record_evidence(tool,{'ocr':{'candidates':[{'text':'Ø12'}]}})
+        review.start_request(cancelled)
+        review.record_evidence(tool,{'ocr':{'candidates':[{'text':'Ø10'}]}})
+        self.assertEqual(review.remaining_requests,0)
+        with self.assertRaisesRegex(PassportPassExhausted,'provider_rounds'):
+            review.start_request(cancelled)
+
     def test_targeted_review_uses_original_when_attachment_list_includes_label_preview(self):
         from hashlib import sha256
         from pathlib import Path

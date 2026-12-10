@@ -69,6 +69,25 @@ class CompactPassportDraftTests(unittest.TestCase):
         result['passport']['views'][0]['box'][0] = 0
         self.assertEqual(compact, original)
 
+    def test_compact_visual_draft_defers_incompatible_through_bores_on_one_axis(self):
+        draft=compact_draft()
+        draft['source_requirements']=[]
+        draft['gaps']=[]
+        for diameter, identifier, x in ((28,'first',0),(40,'second',0),(10,'side',50)):
+            draft['features'].append([identifier,identifier,['section'],['diameter','axis','mode','x','y'],[
+                ['diameter','confirmed',diameter],['axis','confirmed','Z'],['mode','confirmed','through'],
+                ['x','derived',x],['y','derived',0],
+            ]])
+        result=compile_tuple_draft(draft,reject_pixel_extents=True)
+        parts={part['id']:part['parameters'] for part in result['features']}
+        for identifier, diameter in (('first',28),('second',40)):
+            self.assertEqual(parts[identifier]['diameter']['value'],diameter)
+            self.assertEqual(parts[identifier]['mode']['status'],'ambiguous')
+            self.assertNotIn('value',parts[identifier]['mode'])
+        self.assertEqual(parts['side']['mode']['value'],'through')
+        self.assertIn('Ø28, Ø40',result['passport']['gaps'][0]['question'])
+        self.assertEqual(result['passport']['gaps'][0]['box'],[12,22,100,65])
+
     def test_does_not_invent_links_values_or_review(self):
         compact = compact_draft()
         compact['features'][0][3].append('wall')
