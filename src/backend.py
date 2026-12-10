@@ -86,6 +86,12 @@ def completion_endpoint(settings):
     return endpoint
 
 
+def shokin_completion_options(model):
+    if model.strip().rsplit('/', 1)[-1].casefold() == 'shokin':
+        return {'chat_template_kwargs': {'enable_thinking': False}}
+    return {}
+
+
 class NoProbeRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         return None
@@ -106,6 +112,7 @@ def check_api_connection(settings):
     if check_tools:
         body['messages'][0]['content'] = 'Call connection_check with an empty JSON object. Use the tool call, with no prose.'
         body.update(tool_choice='auto',stream=True,temperature=0,max_tokens=256)
+    body.update(shokin_completion_options(settings['model']))
     request = urllib.request.Request(endpoint, json.dumps(body).encode('utf-8'), headers)
     try:
         with urllib.request.build_opener(NoProbeRedirect()).open(request, timeout=45 if check_tools else 20) as response:
@@ -893,6 +900,7 @@ class ApiAgent:
         else:
             history=[{'role':'system','content':with_chat_system_rules('')},*history]
         body = {'model':self.settings['model'], 'messages':history, 'tools':tools, 'stream':True}
+        body.update(shokin_completion_options(self.settings['model']))
         if exact_tool and (len(tools)!=1 or response_schema is not None):
             raise ValueError('An exact tool request requires one tool and no response schema')
         answer_retried = False

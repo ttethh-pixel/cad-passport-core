@@ -106,6 +106,20 @@ class ApiProfileTests(unittest.TestCase):
         self.assertEqual(bodies[0]['chat_template_kwargs'],{'enable_thinking':False})
         self.assertTrue(all('chat_template_kwargs' not in body for body in bodies[1:]))
 
+    def test_shokin_disables_thinking_for_chat_tools_and_structured_output(self):
+        settings = {'url': 'https://provider.example/v1', 'model': 'Shokin'}
+        agent = ApiAgent(settings, Mock(), Mock())
+        history = [{'role': 'user', 'content': 'Проверь модель.'}]
+        tool = {'type': 'function', 'function': {'name': 'tflex_find_operations'}}
+        schema = {'name': 'geometry', 'schema': {'type': 'object'}}
+        with patch.object(agent, 'read_provider_response', return_value=({'content': '{}'}, None)) as wire:
+            agent.request_completion(history, [], threading.Event())
+            agent.request_completion(history, [tool], threading.Event())
+            agent.request_completion(history, [], threading.Event(), response_schema=schema)
+        for call in wire.call_args_list:
+            body = json.loads(call.args[0].data)
+            self.assertEqual(body['chat_template_kwargs'], {'enable_thinking': False})
+
     def test_flash_passport_write_keeps_read_tools_and_uses_32k_without_identical_retry(self):
         from backend import ProviderAnswerLimit
 
