@@ -134,6 +134,28 @@ class ConstructionPassportTests(unittest.TestCase):
         self.assertIn('tflex_verify_model_features', prompt)
         self.assertIn('Документ part', prompt)
 
+    def test_ready_stock_starts_before_the_full_passport_and_uses_checked_plan(self):
+        stage={'scope':'rectangular_stock','feature_id':'base','drawing_id':'passport','revision':2,
+               'size_mm':[60,30,8],'center_mm':[0,0,4]}
+        self.app.mcp.call.return_value={'structuredContent':{'status':'succeeded','revision':2,'next_stage':stage}}
+        self.app.mcp.document={'document_id':'part','revision':0}
+        self.app.agent.build_invoker.return_value.return_value={
+            'direct_run_allowed':False,'plan_id':'checked-stock','steps':['stock'],
+            'first_call':{'document_id':'part','expected_revision':0,'id':'create_block'},
+        }
+        def execute(_plan_id,_plan,_cancelled,*,checkpoint):
+            self.app.mcp.document={'document_id':'part','revision':1}
+            checkpoint['attempted']={'document_id':'part','operation_id':'stock-write'}
+            return {'status':'succeeded','applied_steps':1}
+        self.app.agent.execute_checked_plan.side_effect=execute
+        metrics={}
+        App.start_ready_passport_stage(self.app,'passport',Mock(),metrics)
+        self.app.create_construction_document.assert_called_once()
+        self.assertTrue(self.app.mcp.passport_only)
+        self.assertTrue(metrics['passport_stage_pending'])
+        self.assertEqual(metrics['passport_stock_stage']['document_revision'],1)
+        self.assertEqual(self.app.agent.execute_checked_plan.call_args.args[0],'checked-stock')
+
     def test_qwen_build_handoff_uses_saved_dimensions_in_both_cad_modes(self):
         record={'drawing_id':'passport','revision':2,'body':{
             'features':[{'id':'bore','parameters':{'diameter':{'value':60,'unit':'mm','status':'confirmed'}}}],

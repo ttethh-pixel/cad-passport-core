@@ -823,7 +823,9 @@ class Transcript(tk.Frame):
             current=next((label for _,label,state,_ in stages if state in ('active','failed')),None)
             headline,_,text=text.partition('\n')
             label=f'{headline} · {done}/{len(stages)}'
-            if current:label+=f' · {current}'
+            activity=task.active_work()
+            if activity:label+=f' · {activity}'
+            elif current:label+=f' · {current}'
             toggle.configure(text=label+('  ▴' if self.pinned_plan_expanded else '  ▾'))
             show_details=bool(text) and (self.pinned_plan_expanded or task.warning)
             if show_details and not row['answer'].winfo_manager():

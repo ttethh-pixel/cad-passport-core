@@ -2112,7 +2112,7 @@ class App(tk.Tk):
                                     reused_revision=reused_passport and reused_passport['revision'])
                 if (passport_ids and self.task_document_id and not self.cancelled.is_set()
                         and not (metrics.get('prototype_pending_review') or metrics.get('raster_stock_prototype')
-                                 or metrics.get('progressive_raster_stock'))):
+                                 or metrics.get('progressive_raster_stock') or metrics.get('passport_stage_pending'))):
                     self.require_feature_reports(passport_ids)
                     if (task.construction_checkpoint or {}).get('prototype_pending_review'):
                         task.construction_checkpoint=None
@@ -2151,7 +2151,7 @@ class App(tk.Tk):
                     publish('stage_completed',success=True,**step)
                     publish('message_completed',item_id='replayed-model',
                             text='Модель повтора сохранена.\n'+str(replay_scope.output))
-                elif not replay_scope and not metrics.get('prototype_pending_review'):
+                elif not replay_scope and not (metrics.get('prototype_pending_review') or metrics.get('passport_stage_pending')):
                     save_candidate=self.collect_save_candidate(drawing=task.requests_drawing() or selected_drawing)
         except Exception as exc:
             if not self.cancelled.is_set():
@@ -2161,12 +2161,14 @@ class App(tk.Tk):
             passport_plan=metrics.get('passport_stepwise_plan')
             if passport_plan:
                 last_native_step=passport_plan.get('attempted')
-            progressive=metrics.get('progressive_raster_checkpoint')
+            progressive=metrics.get('passport_partial_checkpoint')
             if progressive and self.mcp and self.task_document_id:
                 task.construction_checkpoint={
                     'instance_id':self.mcp.application_id,'document_id':self.task_document_id,
                     'passports':dict(self.mcp.construction_passports) or progressive['passports'],
                     'progressive_raster':True,'operation':progressive['operation'],
+                    **({'passport_stock_stage':dict(metrics['passport_stock_stage'])}
+                       if metrics.get('passport_stock_stage') else {}),
                 }
             elif metrics.get('prototype_pending_review'):
                 task.construction_checkpoint={
@@ -2264,6 +2266,15 @@ class App(tk.Tk):
                 or current!=self.mcp.document or current.get('document_id')!=document_id):
             raise RuntimeError(f'Исход последней операции {operation_id} ещё не подтверждён. Проверьте журнал перед продолжением.')
         passports=dict(checkpoint['passports'])
+        stock=checkpoint.get('passport_stock_stage')
+        if stock:
+            if current.get('revision')!=stock['document_revision'] or stock['drawing_id'] not in passports:
+                raise RuntimeError('Заготовка изменилась. Сверьте текущие размеры перед достройкой.')
+            record=self.read_drawing_passport(self.mcp,stock['drawing_id'])
+            passports[stock['drawing_id']]=record['revision']
+            if metrics is not None:
+                metrics['passport_stock_stage']=dict(stock)
+                metrics['passport_stage_pending']=True
         base=checkpoint.get('reviewed_axial_base')
         if base:
             if base['document_id']!=document_id or base['drawing_id'] not in passports:
@@ -3442,7 +3453,7 @@ class App(tk.Tk):
 
         def invoke(name,args):
             if name=='tflex_run':
-                metrics['progressive_raster_checkpoint']={'passports':{drawing_id:revision},'operation':args}
+                metrics['passport_partial_checkpoint']={'passports':{drawing_id:revision},'operation':args}
             result=call(name,args)
             if name=='tflex_run':
                 operations.append(args['operation_id'])
@@ -3478,6 +3489,70 @@ class App(tk.Tk):
             publish('passport_axial_base',document_id=doc_id,drawing_id=drawing_id,revision=revision,
                     text=('Профиль прототипа построен и обмерен.' if prototype else
                           'Осевой профиль построен и проверен. Продолжаю разбор остальных элементов.'))
+        finally:
+            self.mcp.passport_only=True
+
+    def start_ready_passport_stage(self, drawing_id, publish, metrics):
+        started=time.monotonic()
+        publish('passport_validation_started')
+        args={'drawing_id':drawing_id,'initial_stage_only':True}
+        if 'passport_initial_stage_revision' in metrics:
+            args['after_revision']=metrics['passport_initial_stage_revision']
+        try:
+            readiness=checked(self.mcp.call('tools/call',{'name':'tflex_match_passport_recipe','arguments':args}))
+        finally:
+            elapsed=time.monotonic()-started
+            publish('passport_validation_completed',duration_s=elapsed)
+        stage=readiness.get('next_stage')
+        metrics['passport_initial_stage_revision']=readiness['revision']
+        metrics['passport_next_stage_check_s']=metrics.get('passport_next_stage_check_s',0)+elapsed
+        publish('passport_next_stage_checked',drawing_id=drawing_id,stage=stage,duration_s=elapsed)
+        if not stage or self.cancelled.is_set():
+            return
+        revision=stage['revision']
+        self.mcp.check_current_passport_revisions({drawing_id:revision},action='Построение шага остановлено')
+        if stage['scope']=='axial_base':
+            record=self.read_drawing_passport(self.mcp,drawing_id)
+            if record['revision']!=revision:
+                raise RuntimeError('Паспорт изменился перед началом осевого этапа.')
+            self.start_reviewed_axial_base(record,publish,metrics)
+            metrics['passport_stage_pending']=True
+            return
+
+        self.mcp.passport_only=False
+        try:
+            self.create_construction_document(publish)
+            document=self.mcp.document
+            self.mcp.construction_document_id=document['document_id']
+            self.mcp.construction_passports={drawing_id:revision}
+            invoke=self.agent.build_invoker(self.cancelled,'passport_initial_stage')
+            plan=invoke('tflex_prepare_passport_build_plan',{
+                'drawing_id':drawing_id,'passport_revision':revision,
+                'document_id':document['document_id'],'expected_revision':document['revision'],
+                'scope':stage['scope'],'feature_id':stage['feature_id'],
+            })
+            first=plan['first_call']
+            if (plan.get('direct_run_allowed') is not False or self.mcp.document!=document
+                    or first.get('document_id')!=document['document_id']
+                    or first.get('expected_revision')!=document['revision']):
+                raise RuntimeError('Мост не подтвердил первый шаг в закреплённой детали.')
+            metrics['execution_route']='passport_stepwise'
+            checkpoint={}
+            result=self.agent.execute_checked_plan(plan['plan_id'],{
+                'first_call':first,'step_count':len(plan['steps']),
+            },self.cancelled,checkpoint=checkpoint)
+            if checkpoint.get('attempted'):
+                metrics['passport_partial_checkpoint']={'passports':{drawing_id:revision},
+                                                        'operation':checkpoint['attempted']}
+            if self.cancelled.is_set():
+                return
+            if result['status']!='succeeded' or result['applied_steps']!=len(plan['steps']):
+                raise RuntimeError((result.get('error') or {}).get('message') or 'CAD не подтвердил заготовку.')
+            metrics['passport_stock_stage']={**stage,'document_revision':self.mcp.document['revision']}
+            metrics['passport_stage_pending']=True
+            publish('passport_stage_verified',**stage,text='Заготовка построена и проверена. Продолжаю разбор остальных элементов.')
+            publish('message_completed',item_id='passport-stage-stock',
+                    text='Основание построено по сохранённым размерам. Остальные элементы ещё проверяются.')
         finally:
             self.mcp.passport_only=True
 
@@ -3525,7 +3600,8 @@ class App(tk.Tk):
             metrics['locked_construction_passports']=dict(verified)
             publish('construction_passport_locked',revisions=dict(verified))
         spec=None
-        if passport_id and create_document and not metrics.get('reviewed_axial_base'):
+        if (passport_id and create_document and not metrics.get('reviewed_axial_base')
+                and not metrics.get('passport_stock_stage')):
             record=self.read_drawing_passport(self.mcp,passport_id)
             if record['revision']!=verified[passport_id]:
                 raise RuntimeError('Паспорт изменился перед построением.')
@@ -3537,7 +3613,19 @@ class App(tk.Tk):
                     text=f'Допущений — {len(assumptions)}. Подробности в паспорте.')
         if self.cancelled.is_set():return None
         base=metrics.get('reviewed_axial_base')
-        if base:
+        stock=metrics.get('passport_stock_stage')
+        if stock:
+            if (not self.mcp.document or self.mcp.document.get('document_id')!=self.task_document_id
+                    or self.mcp.document.get('revision')!=stock['document_revision']
+                    or stock['drawing_id'] not in verified):
+                raise RuntimeError('Деталь с подтверждённой заготовкой изменилась перед продолжением.')
+            latest=checked(self.mcp.call('tools/call',{'name':'tflex_match_passport_recipe','arguments':{
+                'drawing_id':stock['drawing_id'],'initial_stage_only':True,
+            }})).get('next_stage') or {}
+            if (latest.get('revision')!=verified[stock['drawing_id']] or
+                    any(latest.get(key)!=stock[key] for key in ('scope','feature_id','size_mm','center_mm'))):
+                raise RuntimeError('Новые размеры паспорта расходятся с уже построенной заготовкой. Требуется сверка.')
+        elif base:
             if (not self.mcp.document or self.mcp.document.get('document_id')!=base['document_id']
                     or self.task_document_id!=base['document_id'] or base['drawing_id'] not in verified):
                 raise RuntimeError('Исходная деталь с осевым профилем недоступна. Откройте её перед продолжением.')
@@ -3545,6 +3633,8 @@ class App(tk.Tk):
             self.create_construction_document(publish)
         self.mcp.construction_passports=dict(verified)
         self.mcp.construction_document_id=self.task_document_id
+        if metrics.pop('passport_stage_pending',None):
+            metrics.pop('passport_partial_checkpoint',None)
         repair=None
 
         def repair_invoke(name,args):
@@ -3555,7 +3645,9 @@ class App(tk.Tk):
             return repair(name,args)
 
         approval=self.approve if self.settings.get('confirm_mutations',False) else None
-        if base:
+        if stock:
+            summary=None
+        elif base:
             base_record=self.read_drawing_passport(self.mcp,base['drawing_id'])
             summary=continue_reviewed_axial_base(self.mcp,base,verified[base['drawing_id']],
                 self.cancelled,publish,metrics,approve=approval,passport_record=base_record)
@@ -3594,7 +3686,9 @@ class App(tk.Tk):
             prompt+=' '+MCP_FALLBACK_GUIDANCE
         if metrics.get('recipe_fallback')=='cad_api_mass_properties_unavailable':
             prompt+=' Используй доступные геометрические измерения и укажи, что невозможно подтвердить объём и площадь.'
-        if not base and not metrics.get('passport_lobed_completed'):
+        if stock:
+            prompt+=f" Заготовка {stock['feature_id']} уже построена и обмерена. Добавь только оставшиеся признаки к этому телу."
+        elif not base and not metrics.get('passport_lobed_completed'):
             prompt+=' Сначала построй основную форму целиком. Затем последовательно добавь остальные признаки.'
         prompt+=(' При отсутствии рецепта подбери цепочку штатных операций через tflex_find_build_routes '
                  'или tflex_find_operations, сохраняя текущее тело и рабочий документ. '
@@ -4016,7 +4110,8 @@ class App(tk.Tk):
                         locked=bool(metrics.get('locked_construction_passports'))
                         answer=self.agent.run(turn_prompt,() if locked else images,self.cancelled,
                                               source_images=() if locked else attachments,plate_prompt=plate_prompt,
-                                              require_execution=task.expects_cad_execution() and not task.build_observed,
+                                              require_execution=(task.expects_cad_execution() and
+                                                  (not task.build_observed or bool(locked and metrics.get('passport_stock_stage')))),
                                               ready_passport_id=ready_passport_id,task_id=task.id,**options)
                 except PassportPassExhausted as error:
                     passport_limit=error.reason
@@ -4118,8 +4213,15 @@ class App(tk.Tk):
                         passport_problem,assumptions,verified=self.check_construction_passports(source_passports)
                 if passport_problem and recovery_problem:
                     passport_problem+=' '+recovery_problem
+            if (qwen_passport_first and metrics.get('review_mode')=='Быстро'
+                    and self.mcp.passport_only and passport_id and tuple(source_passports)==(passport_id,)
+                    and prepare_first and (passport_problem or question)
+                    and not (needs_document or task.replay or task.resume_from or self.task_document_id or passport_report
+                             or self.settings.get('confirm_mutations') or self.cancelled.is_set())):
+                self.start_ready_passport_stage(passport_id,publish,metrics)
+                if self.cancelled.is_set():return
             prototype_sources=originals or attachments
-            if (mode=='API' and (passport_problem or question) and not needs_document
+            if (mode=='API' and not qwen_passport_first and (passport_problem or question) and not needs_document
                     and self.mcp.passport_only and passport_id and tuple(source_passports)==(passport_id,)
                     and prepare_first and not (task.replay or task.resume_from or self.task_document_id or passport_report)
                     and not self.settings.get('confirm_mutations') and metrics.get('review_mode')!='Подробно'
@@ -4155,6 +4257,13 @@ class App(tk.Tk):
                               'которых пока не удалось подтвердить. Пришлите более чёткий лист '
                               'или напишите размеры и укажите, к каким элементам они относятся.')
                 if not followup or followup in asked_passport_questions:
+                    if metrics.get('passport_stage_pending'):
+                        if metrics.get('reviewed_axial_base'):
+                            metrics['prototype_pending_review']=True
+                        message='Подтверждённая часть построена. Для продолжения уточните недостающие размеры в этой детали.'
+                        publish('model_review',outcome='draft',text=message)
+                        publish('message_completed',item_id='passport-stage-pending',text=message)
+                        return
                     detail=' Загрузите более читаемый лист или используйте модель с поддержкой изображений.' if text_only else ''
                     raise RuntimeError((passport_problem+detail) if passport_problem else
                         'Ассистенту не удалось завершить построение с разрешёнными допущениями.')

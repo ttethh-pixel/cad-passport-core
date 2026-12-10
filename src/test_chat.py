@@ -323,6 +323,22 @@ class OpenModelPassportTests(unittest.TestCase):
 
 
 class PassportProgressTests(unittest.TestCase):
+    def test_progress_distinguishes_model_wait_from_local_passport_work(self):
+        task=Task('Построй модель по чертежу',drawing=True,started=0)
+        task.accept(event('drawing_read_started',time=1))
+        self.assertIn('OCR',task.active_work())
+        task.accept(event('drawing_read_completed',time=2))
+        task.accept(event('provider_request',time=3,item_id='api-1',model='Shokin'))
+        self.assertEqual(task.active_work(),'Жду ответа модели Shokin')
+        task.accept(event('provider_response',time=4,item_id='api-1',duration_s=1))
+        task.accept(event('passport_validation_started',time=5))
+        self.assertEqual(task.active_work(),'Локально: проверка паспорта')
+        task.accept(event('passport_validation_completed',time=7,duration_s=2))
+        self.assertEqual(task.metrics['passport_validation_wall_s'],2)
+        task.accept(event('stage_started',time=8,operation_id='build',
+                          technical={'tool':'tflex_run','arguments':{'id':'create_block'}}))
+        self.assertEqual(task.active_work(),'T-FLEX: операции CAD')
+
     def test_passport_timer_continues_across_draft_saves_and_provider_waits(self):
         task=Task('Построй модель по чертежу',drawing=True,started=0)
         passport={'tool':'tflex_save_drawing_passport','arguments':{'drawing_id':'sheet'}}

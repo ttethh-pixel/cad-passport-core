@@ -181,6 +181,8 @@ class Task:
     selecting_document: bool = False
     document_error: str = ''
     operations: dict = field(default_factory=dict)
+    provider_pending: dict = field(default_factory=dict)
+    passport_validating: bool = False
     errors: dict = field(default_factory=dict)
     completed: set = field(default_factory=set)
     pending_passports: set = field(default_factory=set)
@@ -550,9 +552,18 @@ class Task:
                     value=e['usage'].get(key)
                     if type(value) is int and value>=0:
                         self.metrics[key]=self.metrics.get(key,0)+value
+        elif kind=='passport_validation_started':
+            self.passport_validating=True
+        elif kind=='passport_validation_completed':
+            self.passport_validating=False
+            self.metrics['passport_validation_wall_s']=self.metrics.get('passport_validation_wall_s',0)+e.get('duration_s',0)
+        elif kind=='passport_stage_verified':
+            self.move('passport',now)
         elif kind=='provider_request':
+            self.provider_pending[e.get('item_id')]=e.get('model') or 'ИИ'
             self.metrics['provider_requests']=self.metrics.get('provider_requests',0)+1
         elif kind=='provider_response':
+            self.provider_pending.pop(e.get('item_id'),None)
             seconds=e.get('duration_s')
             if type(seconds) in (int,float) and seconds>=0:
                 self.metrics['provider_wall_s']=self.metrics.get('provider_wall_s',0)+seconds
@@ -730,6 +741,24 @@ class Task:
             elif phase in self.completed:state='done'
             else:state='waiting'
             yield phase,label,state,f'{elapsed:.1f} с' if elapsed or state!='waiting' else '—'
+
+    def active_work(self):
+        if self.finished is not None or self.waiting_since is not None:
+            return ''
+        if self.operations:
+            if any(technical.get('tool')==PASSPORT_SAVE for _,technical in self.operations.values()):
+                return 'Локально: запись паспорта'
+            if any(phase in ('build','verify','save') or tech.get('tool')=='tflex_run'
+                   for phase,tech in self.operations.values()):
+                return 'T-FLEX: операции CAD'
+            return 'Локально: инструменты MCP'
+        if self.provider_pending:
+            return 'Жду ответа модели '+next(reversed(self.provider_pending.values()))
+        if self.passport_validating:
+            return 'Локально: проверка паспорта'
+        if self.active_phase=='geometry':
+            return 'Локально: OCR и контуры'
+        return ''
 
     def progress(self):
         return 'determinate',len(self.plan),len(self.plan & self.completed - {self.active_phase}),''

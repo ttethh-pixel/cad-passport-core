@@ -10,7 +10,7 @@ import {tangentLobedBasePassport} from './tangent-lobed-base.mjs';
 import {qualifiedLobedTop} from './lobed-stock-top.mjs';
 import {undersideReliefPassport} from './underside-relief.mjs';
 import {mountingBorePassport} from './mounting-bore-passport.mjs';
-import {mm,near,observed,exactKeys} from './passport-geometry.mjs';
+import {mm,near,observed,exactKeys,rectangularStockGeometry} from './passport-geometry.mjs';
 import {loadWorkflow} from './workflows.mjs';
 import {passportRecipes,projectPassportSteps} from './passport-recipe-definitions.mjs';
 import {rectangularPocketChecks} from './model-verification.mjs';
@@ -72,12 +72,10 @@ function flange(features,allowAssumptions){
 
 function planRectangularPlate(features,allowAssumptions){
   const base=features.find(feature=>feature.id==='base');
-  if(!base||!observed(base,'shape','rectangle')||!observed(base,'coordinate_basis','world_xyz')||
-     !exactKeys(base,['shape','length','width','thickness','coordinate_basis','x_min','y_min','z_min']))return null;
+  const stock=rectangularStockGeometry(base,allowAssumptions);
+  if(!stock)return null;
+  const {min_mm:min,size_mm:size}=stock;
   const read=(feature,key)=>mm(feature,key,allowAssumptions);
-  const min=['x_min','y_min','z_min'].map(key=>read(base,key));
-  const size=['length','width','thickness'].map(key=>read(base,key));
-  if(!min.every(Number.isFinite)||!size.every(value=>within(value,2,1000)))return null;
   const max=min.map((value,i)=>value+size[i]);
   const pockets=[],bores=[],cutters=[];
   const inside=(low,high)=>low.every((value,i)=>value>min[i]+.01&&high[i]<max[i]-.01&&high[i]-value>.1);

@@ -1761,6 +1761,10 @@ class ApiAgent:
             'features передай массивом JSON, passport — объектом JSON, без строковой упаковки. '
             'Свяжи каждый факт из passport.source_requirements с параметром через requirement_ids. '
         )
+        if quick_first_pass and self.settings.get('mode')=='API' and is_flash_next(self.settings.get('model')):
+            format_guidance+=(' Перед записью сверь смысл каждого номинала с видом и размерной надписью. '
+                              'Для первого шага явно укажи подтверждённые форму, габариты и базу. '
+                              'Отметь отдельным пробелом только то, что не удалось привязать.')
         format_guidance += DIRECTED_BORE_PASSPORT_GUIDANCE
         if 'raster_circle_scale' in context:
             format_guidance += ('raster_circle_scale содержит две размерные линии одного вида в source_spans. '
@@ -1899,7 +1903,13 @@ class ApiAgent:
         repairable={'FEATURE_VIEW_MISSING','FEATURE_UNPLANNED','STEP_FEATURE_UNKNOWN','STEP_INCOMPLETE',
                     'REQUIREMENT_LINK_MISMATCH','SOURCE_REQUIREMENT_UNACCOUNTED'}
         def preflight(update):
-            result = self.mcp.call('tools/call',{'name':check['name'],'arguments':update})
+            started=time.monotonic()
+            self.emit(event('passport_validation_started',drawing_id=drawing_id))
+            try:
+                result = self.mcp.call('tools/call',{'name':check['name'],'arguments':update})
+            finally:
+                self.emit(event('passport_validation_completed',drawing_id=drawing_id,
+                                duration_s=time.monotonic()-started))
             readiness = payload(result)
             if (result.get('isError') or readiness.get('status')!='succeeded'
                     or readiness.get('drawing_id')!=drawing_id or readiness.get('revision')!=revision
@@ -2132,6 +2142,9 @@ class ApiAgent:
                         return None
             if readiness.get('ready_for_construction') is True:
                 break
+            if (quick_first_pass and readiness.get('next_stage')
+                    and self.settings.get('mode')=='API' and is_flash_next(self.settings.get('model'))):
+                return self.write_recovered_passport(update,item_id,partial=True)
             issues=readiness.get('issues') or []
             missing=readiness.get('missing') or []
             uncertain=readiness.get('uncertain') or []
@@ -2280,7 +2293,7 @@ class ApiAgent:
         self.emit(event('passport_section_evidence_saved',drawing_id=drawing_id,revision=revision+1))
         return latest
 
-    def write_recovered_passport(self, update, item_id):
+    def write_recovered_passport(self, update, item_id, *, partial=False):
         from progress import PASSPORT_SAVE, event
 
         drawing_id,revision = update['drawing_id'],update['expected_revision']
@@ -2289,7 +2302,9 @@ class ApiAgent:
         if result.get('isError') or saved.get('drawing_id')!=drawing_id or saved.get('revision')!=revision+1:
             raise RuntimeError('MCP не подтвердил запись восстановленного паспорта. Проверьте его текущую редакцию.')
         self.emit(event('passport_draft_recovery',drawing_id=drawing_id,status='saved',revision=revision+1))
-        return item_id,'Паспорт проверен и сохранён в редакции '+str(revision+1)+'.'
+        text='Подтверждённые размеры сохранены. Остальные элементы ещё проверяются.' if partial else (
+            'Паспорт проверен и сохранён в редакции '+str(revision+1)+'.')
+        return item_id,text
 
     @staticmethod
     def keep_only_reviewed_raster_views(record,draft):

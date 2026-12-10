@@ -42,6 +42,7 @@ import { saveCandidate, listCandidates } from './recipes.mjs';
 import {findRecipeGuides,findRecipeStages,describeRecipeGuide} from './recipe-guides.mjs';
 import {buildRouteFeatures,findBuildRoutes} from './build-routes.mjs';
 import {scopedAxialPassportSection} from './axial-section-plan.mjs';
+import {initialPassportStage} from './passport-initial-stage.mjs';
 import {modelVerificationTool,verifyModelFeatures} from './model-verification.mjs';
 import {verifyDrawingAxis,verifyDrawingAxes,verifyDrawingProjection} from './drawing-projection-verification.mjs';
 import {checkAxialBuildPlan,checkLobedFlangeBuildPlan,checkBuildPlan,emptyPassportConstruction,nextBuildStep,restorePassportBuildPlan} from './build-plan.mjs';
@@ -220,7 +221,7 @@ const tools=[
   tool('tflex_prepare_passport_build_plan','Подготовить отдельные операции по актуальному паспорту в закреплённом документе. По умолчанию выбирает типизированный план для пустой детали. scope=axial_base готовит сверенную осевую часть, scope=radial_bores готовит поперечные отверстия. Для входной фаски укажите scope=bore_entry_chamfer и feature_id. Для двусторонней расточки укажите scope=double_counterbore и feature_id. Для фасонного основания в пустой детали укажите scope=tangent_lobed_base. Для крепёжных отверстий укажите scope=mounting_bores и feature_id из списка этапов. Открытая снизу выборка между крайними торцами: scope=underside_relief. Цилиндрическая бобышка на фасонном основании: scope=lobed_top_boss. Открытый паз на бобышке с расточкой: scope=lobed_top_slot. Канал по двум мировым точкам: scope=directed_bore, feature_id обязателен. Прямоугольная заготовка для таких каналов: scope=directed_bore_stock. Модель изменяется после отдельных вызовов tflex_run.',{
     drawing_id:text,passport_revision:{type:'integer',minimum:1},document_id:text,expected_revision:{type:'integer',minimum:0},
     completed_operations:{type:'array',items:text,minItems:1,maxItems:32},
-    scope:{type:'string',enum:['axial_base','radial_bores','bore_entry_chamfer','double_counterbore','tangent_lobed_base','mounting_bores','underside_relief','lobed_top_boss','lobed_top_slot','directed_bore','directed_bore_stock']},feature_id:text,
+    scope:{type:'string',enum:['axial_base','radial_bores','bore_entry_chamfer','double_counterbore','tangent_lobed_base','mounting_bores','underside_relief','lobed_top_boss','lobed_top_slot','directed_bore','directed_bore_stock','rectangular_stock']},feature_id:text,
   },['drawing_id','passport_revision','document_id','expected_revision']),
   tool('tflex_run_auto_sequence','Авто CAD. Выполнить упорядоченную последовательность проверенных recipe: и обычных операций MCP в одном закреплённом документе. Все шаги проверяются до первой записи. UUID пакета позволяет сверить исход и остановить выполнение перед следующей операцией. Укажи bindings_from с UUID последнего завершённого пакета того же документа, если используешь его ключи. Используй {$step:key} для ссылки и {$step:key,path:"/measurements/result/after/size_mm/2"} для обмера. Для результата рецепта укажи output_step — ключ нативного шага из описания рецепта. После сверки для продолжения передай тот же список steps, текущую ревизию, новый UUID и resume_from с UUID прежнего пакета.',{
     document_id:text,expected_revision:{type:'integer',minimum:0},operation_id:text,resume_from:text,bindings_from:text,
@@ -312,7 +313,7 @@ const passportUpdateProperties={
   allow_assumptions:{type:'boolean',description:'Зафиксировано явное разрешение пользователя принять допущения для этой ревизии.'}
 };
 tools.push(
-  tool('tflex_match_passport_recipe','Подобрать проверенный рецепт по текущей ревизии паспорта. stepwise_only возвращает параметры поддерживаемой последовательности MCP. Без drawing_id проверяет наличие рецептов.',{drawing_id:text,stepwise_only:{type:'boolean'}}),
+  tool('tflex_match_passport_recipe','Подобрать проверенный рецепт по текущей ревизии паспорта. stepwise_only возвращает параметры поддерживаемой последовательности MCP. initial_stage_only проверяет готовность первой операции отдельно от остального паспорта. Без drawing_id проверяет наличие рецептов.',{drawing_id:text,stepwise_only:{type:'boolean'},initial_stage_only:{type:'boolean'},after_revision:{type:'integer',minimum:1}}),
   tool('tflex_prepare_drawing_passport','Создать начальную ревизию паспорта с OCR и до трёх исходных фрагментов. Работает без CAD и не зависит от модели.',{
     image_path:text,include_fragments:{type:'boolean',default:true},detailed:{type:'boolean',default:false}
   },['image_path'],false),
@@ -1823,8 +1824,12 @@ async function call(name,a={}){
   }
   if(name==='tflex_check_drawing_passport_update')return drawingPassports.checkUpdate(a);
   if(name==='tflex_match_passport_recipe'){
-    if(a.drawing_id!==undefined)return matchPassportRecipe(await drawingPassports.get(a.drawing_id),undefined,
-      workflowEnvironment(),{stepwiseOnly:a.stepwise_only===true});
+    if(a.drawing_id!==undefined){
+      const record=await drawingPassports.get(a.drawing_id);
+      if(a.initial_stage_only===true)return {status:'succeeded',revision:record.revision,
+        next_stage:record.revision===a.after_revision?null:initialPassportStage(record)};
+      return matchPassportRecipe(record,undefined,workflowEnvironment(),{stepwiseOnly:a.stepwise_only===true});
+    }
     if(connection?.nativeMassProperties===false)
       return {status:'succeeded',available:false,reason:'cad_api_mass_properties_unavailable'};
     const {workflows}=await listWorkflows(undefined,workflowEnvironment());
@@ -1904,6 +1909,22 @@ async function call(name,a={}){
             drawing_id:a.drawing_id,revision:a.passport_revision,
           })});
           return {...plan,scope:'axial_base',feature_id:axial.feature_id,stations_mm:axial.stations_mm,ready_for_full_model:false};
+        }
+        if(a.scope==='rectangular_stock'){
+          if(a.completed_operations!==undefined)throw Error('RECTANGULAR_STOCK_REQUIRES_FRESH_PLAN');
+          const stage=initialPassportStage(record);
+          if(stage?.scope!==a.scope||stage.feature_id!==a.feature_id)throw Error('RECTANGULAR_STOCK_NOT_READY');
+          const {size_mm,center_mm}=stage;
+          const [x_mm,y_mm,z_mm]=size_mm;
+          const steps=[{key:'stock',id:'create_block',args:{x_mm,y_mm,z_mm,center_mm}}];
+          const plan=await checkBuildPlan({document_id:a.document_id,expected_revision:a.expected_revision,steps,
+            checks:[{after:'stock',scope:'model',expected:{body_count:1,size_mm}}]},
+          {...dependencies,readContext:async()=>{
+            const context=await dependencies.readContext();
+            if(!emptyPassportConstruction(context))throw Error('RECTANGULAR_STOCK_REQUIRES_EMPTY_DOCUMENT');
+            return context;
+          },register:definition=>register(definition,{drawing_id:a.drawing_id,revision:a.passport_revision})});
+          return {...plan,...stage,ready_for_full_model:false};
         }
         if(a.scope==='directed_bore_stock'){
           if(a.completed_operations!==undefined)throw Error('DIRECTED_BORE_STOCK_REQUIRES_FRESH_PLAN');

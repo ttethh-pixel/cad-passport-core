@@ -2,6 +2,7 @@ import {mkdir, readdir, readFile, writeFile, link, unlink, copyFile, lstat, open
 import {createHash, randomUUID} from 'node:crypto';
 import path from 'node:path';
 import {planAxialSection} from './axial-section-plan.mjs';
+import {initialPassportStage} from './passport-initial-stage.mjs';
 import {analyzePassportDrawing, drawingFragment, readDrawingDimensionCandidates, readDrawingRegion, readDrawingStrokes, readDrawingRadialTraces, reviewDrawing, runDrawingWorker} from './drawing-review.mjs';
 
 const revisionFile = revision => `revision-${revision}.json`;
@@ -634,6 +635,7 @@ export class DrawingPassports {
       return {status:'succeeded',drawing_id:id,revision:previous.revision,
         ready_for_construction:audit.complete_for_listed_features && !audit.issues.length && !uncovered.length,
         missing:audit.missing,uncertain:audit.uncertain,issues:audit.issues,uncovered_features:uncovered,
+        next_stage:initialPassportStage({drawing_id:id,revision,body,audit}),
         automatic_review:audit.automatic_review,...(restored.length&&{restored_evidence:restored}),
         ...(reviewedSection&&{reviewed_section_view:reviewedSection})};
     }

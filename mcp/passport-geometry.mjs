@@ -12,6 +12,17 @@ export function observed(f,key,value){
   return p?.value===value&&p.status==='confirmed'&&(p.source_box||p.candidate_ids?.length);
 }
 
+export function rectangularStockGeometry(base,allowAssumptions){
+  const extents=['length','width','thickness'];
+  const origin=['x_min','y_min','z_min'];
+  if (!base || !exactKeys(base,['shape','coordinate_basis',...extents,...origin]) ||
+      !observed(base,'shape','rectangle') || !observed(base,'coordinate_basis','world_xyz')) return null;
+  const min_mm=origin.map(key=>mm(base,key,allowAssumptions));
+  const size_mm=extents.map(key=>mm(base,key,allowAssumptions));
+  if (!min_mm.every(Number.isFinite) || !size_mm.every(value=>value>=2&&value<=1000)) return null;
+  return {min_mm,size_mm};
+}
+
 export function exactKeys(feature,keys){
   const supplied=Object.keys(feature.parameters||{});
   return supplied.length===keys.length&&supplied.every(key=>keys.includes(key))&&
