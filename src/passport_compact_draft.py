@@ -124,10 +124,12 @@ def _record_rows(values, location, *, allow_tuple_rows, allow_flat_evidence=Fals
                 if flat and flat<=_EVIDENCE.keys():
                     nested=row.get('e',{})
                     _require(isinstance(nested,dict),path,'invalid parameter evidence fields')
-                    _require(not flat.intersection(nested),path,'duplicate parameter evidence field')
+                    _require(all(type(row[key]) is type(nested[key]) and row[key]==nested[key]
+                                 for key in flat.intersection(nested)),
+                             path,'duplicate parameter evidence field conflicts')
                     row={**{key:value for key,value in row.items() if key not in flat},
                          'e':{**nested,**{key:row[key] for key in flat}}}
-            _require(row.keys() <= properties.keys(), path, 'unknown row field')
+            _require(row.keys() <= properties.keys(), path, 'unknown row field: '+', '.join(sorted(row.keys()-properties.keys()))[:160])
             _require(row.keys() >= set(schema['required']), path, 'missing required row field')
             _require(all(value is not None for value in row.values()), path, 'omit unknown optional fields')
             # Preserve an omitted optional value before supplied evidence or a supplied box.
@@ -266,6 +268,51 @@ def _unanchored_extents(features, views, requirements, scale):
                     yield row,reason
 
 
+def unwrap_visual_passport_draft(value, *, expected_revision=None):
+    """Normalize supported provider encodings, leaving semantic checks to the compiler."""
+    if isinstance(value,str) and len(value)<=65536:
+        try:
+            value=json.loads(value)
+        except (ValueError,RecursionError):
+            raise ValueError('draft: expected a JSON object') from None
+    _require(isinstance(value,dict),'draft','expected a JSON object')
+    sections=dict(value)
+    if 'passport' in sections:
+        passport=sections.pop('passport')
+        _require(isinstance(passport,dict) and not sections.keys() & passport.keys(),
+                 'draft.passport','expected disjoint passport sections')
+        sections.update(passport)
+    unknown=sections.keys()-_SECTIONS.keys()
+    _require(not unknown,'draft','unknown compact sections: '+', '.join(sorted(unknown))[:160])
+    _require('views' in sections or 'features' in sections,'draft','missing views and features')
+    features=sections.get('features')
+    if isinstance(features,list):
+        aliases={'id':'i','label':'l','view_ids':'v','required':'r','parameters':'p'}
+        normalized=[]
+        for index,feature in enumerate(features):
+            if not isinstance(feature,dict):
+                normalized.append(feature)
+                continue
+            row={}
+            for name,value in feature.items():
+                if name=='expected_revision' and expected_revision is not None:
+                    _require(type(value) is int and value==expected_revision,
+                             f'features[{index}].expected_revision','passport revision changed')
+                    continue
+                if name in ('steps','gaps','source_requirements'):
+                    location=f'features[{index}].{name}'
+                    current=_array(sections.get(name,[]),name)
+                    nested=_array(value,location)
+                    sections[name]=current+[entry for entry in nested if entry not in current]
+                    continue
+                key=aliases.get(name,name)
+                _require(key not in row,f'features[{index}]','duplicate feature field '+key)
+                row[key]=value
+            normalized.append(row)
+        sections['features']=normalized
+    return {key:sections.get(key,[]) for key in _SECTIONS}
+
+
 def compile_compact_passport_draft(draft, *, candidate_ids=None, allow_tuple_rows=False, allow_json_sections=False,
                                   raster_ocr=None, reject_pixel_extents=False, raster_scale=None):
     """Return a fresh canonical draft or raise ValueError for invalid compact input.
@@ -316,7 +363,7 @@ def compile_compact_passport_draft(draft, *, candidate_ids=None, allow_tuple_row
             if len(optional) == 2:
                 evidence=optional[1]
                 if (isinstance(parameter.get('value'),str) and isinstance(evidence,dict)
-                        and evidence.get('u')==''):
+                        and 'u' in evidence and evidence['u'] in ('',None)):
                     evidence={key:value for key,value in evidence.items() if key!='u'}
                 parameter.update(_parameter_evidence(evidence, available_ids, field))
             if observation:

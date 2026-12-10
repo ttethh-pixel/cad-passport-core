@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {mkdtemp,mkdir,rm,writeFile} from 'node:fs/promises';
+import {mkdtemp,mkdir,readFile,rm,writeFile} from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -426,4 +426,38 @@ test('an extrusion can combine a profile reference and a measured extent from th
   assert.equal(plan.completed.length,0);
   const next=await nextBuildStep(plan,receipt,deps);
   assert.deepEqual(next.next_call.args,{profile_ref:ref,depth_mm:7});
+});
+
+test('C2CAD flanges preserve the specified X axis and ask for the diameter of an unspecified hole',async t=>{
+  const fixtures=JSON.parse(await readFile(new URL('./fixtures/c2cad-flange-acceptance.json',import.meta.url),'utf8'));
+  const c=new McpClient(server);
+  t.after(()=>c.close());
+  await c.initialize();
+  const stages=fixtures.cases.map(row=>({
+    query:'круговой массив сквозных отверстий вокруг оси X', feature:'circular_hole_array',axis:fixtures.axis,
+    params:{count:row.count,pitch_circle_diameter_mm:fixtures.pitch_diameter_mm, start_angle_deg:0,
+      transverse_center_mm:[0,0],target_bounds_mm:{min_mm:[-9,-50,-50],max_mm:[-1,50,50]},
+      ...(row.diameter_mm&&{diameter_mm:row.diameter_mm})}
+  }));
+  const {stages:actual}=await c.tool('tflex_find_build_routes',{stages});
+  fixtures.cases.forEach((row,index)=>{
+    const stage=actual[index], route=stage.candidates.find(candidate=>candidate.id==='circular_hole_array');
+    assert.ok(route,row.id);
+    if (row.expected_missing_input) {
+      assert.equal(stage.decision,'needs_inputs');
+      assert.deepEqual(route.missing_inputs,[row.expected_missing_input]);
+      assert.equal(route.suggested_tool_args,undefined);
+      return;
+    }
+    assert.equal(stage.decision,'review_route');
+    const cutters=route.suggested_tool_args.cutters;
+    assert.equal(cutters.length,row.count);
+    cutters.forEach(({axis,center_mm:[x,y,z],diameter_mm},index)=>{
+      assert.equal(axis,'X');
+      assert.equal(x,-5);
+      assert.equal(diameter_mm,row.diameter_mm);
+      const [expectedY,expectedZ]=row.axes_yz_mm[index];
+      assert.ok(Math.hypot(y-expectedY,z-expectedZ)<.001,row.id);
+    });
+  });
 });

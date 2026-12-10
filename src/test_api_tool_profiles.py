@@ -982,6 +982,80 @@ class CompactToolsTests(unittest.TestCase):
             with self.assertRaisesRegex(PassportPassExhausted,'time_budget'):
                 budget.before_write()
 
+    def test_fast_vision_pass_follows_new_evidence_without_total_deadline(self):
+        from backend import PassportPassExhausted, VisionPassportPass
+        from progress import PASSPORT_SAVE
+
+        cancelled = threading.Event()
+        with patch('backend.time.monotonic', side_effect=[100, 230, 280, 325]):
+            review = VisionPassportPass(round_limit=2, evidence_driven=True)
+            self.assertEqual(review.start_request(cancelled).deadline, 175)
+            tool = 'tflex_read_drawing_region_ocr'
+            region = {'drawing_id': 'sheet', 'box': [10, 20, 80, 100], 'revision': 1, 'reading': 'digits'}
+            self.assertTrue(review.allow_inspection(tool, region))
+            self.assertFalse(review.allow_inspection(tool, {**region, 'revision': 2, 'box': [11, 20, 80, 100]}))
+            ocr = {'candidates': [{'text': '68', 'box': [15, 25, 9, 10]}]}
+            review.record_evidence(tool, {'ocr': ocr, 'elapsed_ms': 20})
+            self.assertEqual(review.start_request(cancelled).deadline, 305)
+            review.record_evidence(PASSPORT_SAVE, {'body': {'features': [{'id': 'mounts',
+                'parameters': {'center_spacing': {'status': 'confirmed', 'value': 68}}}]}})
+            self.assertEqual(review.start_request(cancelled).deadline, 355)
+            review.record_evidence(tool, {'ocr': {**ocr, 'elapsed_ms': 15}})
+            with self.assertRaisesRegex(PassportPassExhausted, 'no_new_evidence'):
+                review.start_request(cancelled)
+
+    def test_targeted_review_uses_original_when_attachment_list_includes_label_preview(self):
+        from hashlib import sha256
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from PIL import Image
+        from backend import VisionPassportPass
+
+        drawing_id='6e9ab760-66e3-47eb-9729-1e35c06d0c21'
+        box=[8,8,12,12]
+        with TemporaryDirectory() as directory:
+            source=Path(directory)/'drawing.png'
+            preview=Path(directory)/'labels.png'
+            Image.new('RGB',(30,30),'white').save(source)
+            Image.new('RGB',(30,30),'black').save(preview)
+            passport={'drawing_id':drawing_id,'revision':2,
+                'source':{'sha256':sha256(source.read_bytes()).hexdigest()},
+                'body':{'features':[{'id':'hole_1','parameters':{'diameter':{}}}],
+                        'passport':{'views':[{'id':'top'}]}},
+                'audit':{'automatic_review':{'targets':[{'box':box,
+                    'reasons':[{'reason':'ocr_value_mismatch'}]}]}}}
+            crop={'structuredContent':{'box':box},'content':[
+                {'type':'image','mimeType':'image/png','data':'fixture'}]}
+            region={'structuredContent':{'ocr':{'candidates':[{'text':'12'}]}}}
+            responses={'tflex_get_drawing_passport':{'structuredContent':passport},
+                       'tflex_drawing_fragment':crop,'tflex_read_drawing_region_ocr':region}
+            mcp=Mock(tools=self.tools,application_id='fixture',mode_instructions='',passport_only=True,
+                     passport_first_look=False)
+            mcp.call.side_effect=lambda _method, request: responses[request['name']]
+            agent=ApiAgent({'url':'https://provider.example/v1','model':'Shokin'},Mock(),Mock(),mcp=mcp)
+            with patch.object(agent,'request_completion',side_effect=RuntimeError('mock stop')) as request:
+                with self.assertRaisesRegex(RuntimeError,'mock stop'):
+                    agent.run('Построй модель по листу',[source,preview],threading.Event(),
+                        ready_passport_id=drawing_id,vision_pass=VisionPassportPass(
+                            completed_rounds=1,round_limit=2,evidence_driven=True))
+            calls=[item.args[1] for item in mcp.call.call_args_list]
+            self.assertIn({'name':'tflex_drawing_fragment',
+                           'arguments':{'image_path':str(source.resolve()),'box':box}},calls)
+            self.assertIn({'name':'tflex_read_drawing_region_ocr',
+                           'arguments':{'drawing_id':drawing_id,'revision':2,'box':box,'engine':'tesseract'}},calls)
+            self.assertIn('hole_1',request.call_args.args[0][0]['content'])
+
+    def test_empty_ocr_and_generated_overlay_do_not_extend_fast_review(self):
+        from backend import PassportPassExhausted, VisionPassportPass
+
+        cancelled = threading.Event()
+        review = VisionPassportPass(evidence_driven=True)
+        review.start_request(cancelled)
+        review.record_evidence('tflex_read_drawing_region_ocr', {'ocr': {'candidates': []}})
+        review.record_evidence('tflex_drawing_passport_overlay', {}, [{'type': 'image', 'data': 'generated'}])
+        with self.assertRaisesRegex(PassportPassExhausted, 'no_new_evidence'):
+            review.start_request(cancelled)
+
     def test_shokin_medium_uses_passport_budget_in_quick_and_auto(self):
         from backend import VisionPassportPass
 

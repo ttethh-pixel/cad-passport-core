@@ -9,7 +9,7 @@ import {launchOwned} from './coverage-runner.mjs';
 import {cadProcesses, stopEmptyOwned} from './run-owned-missing-packages.mjs';
 import {McpClient} from '../tests/mcp-client.mjs';
 
-const [output, executable, bridge] = process.argv.slice(2);
+const [output, executable, bridge, option] = process.argv.slice(2);
 const name = 'example_slotted_support';
 const readJson = async file => JSON.parse(await readFile(file, 'utf8'));
 const hashFile = async file => createHash('sha256').update(await readFile(file)).digest('hex');
@@ -73,7 +73,8 @@ async function verify() {
 try {
   assert([output,executable,bridge].every(file=>file && path.isAbsolute(file)),
     'Usage: qualify-slotted-support.mjs <new output> <CAD executable> <installed bridge DLL>');
-  assert.deepEqual(await cadProcesses(),[]);
+  assert(option===undefined||option==='--allow-other-instances','Unknown argument');
+  if (!option) assert.deepEqual(await cadProcesses(),[]);
   await mkdir(output);
   createdOutput=true;
   const definition=await readJson(new URL('../examples/slotted-support.workflow.json',import.meta.url));

@@ -538,38 +538,96 @@ class PassportPassExhausted(PassportProviderStalled):
 class VisionPassportPass:
     """Limit automatic reading and rewriting before a build or user clarification."""
     def __init__(self, *, round_limit=6, completed_rounds=0, request_seconds=75,
-                 checkpoint_first_write=False):
+                 checkpoint_first_write=False, evidence_driven=False):
         self.request_seconds = request_seconds
         self.checkpoint_first_write = checkpoint_first_write
         self.checkpoint_revision = None
-        self.deadline = time.monotonic() + 120
+        self.evidence_driven = evidence_driven
+        self.evidence = set()
+        self.request_evidence = None
+        self.format_repair_offered = False
+        self.deadline = None if evidence_driven else time.monotonic() + 120
         self.round_limit = round_limit
         self.rounds = completed_rounds
         self.writes = 0
         self.inspections = set()
+        self.inspected_regions = []
 
     def check_time(self):
-        if time.monotonic() >= self.deadline:
+        if self.deadline is not None and time.monotonic() >= self.deadline:
             raise PassportPassExhausted('time_budget')
 
     def start_request(self, cancelled):
         self.check_time()
-        if self.rounds >= self.round_limit:
+        if self.evidence_driven:
+            if self.request_evidence == len(self.evidence):
+                raise PassportPassExhausted('no_new_evidence')
+            self.request_evidence = len(self.evidence)
+        elif self.rounds >= self.round_limit:
             raise PassportPassExhausted('provider_rounds')
         self.rounds += 1
-        return PassportRequestWindow(cancelled, min(self.deadline, time.monotonic() + self.request_seconds),
-                                     quick=self.round_limit==2)
+        deadline = time.monotonic() + self.request_seconds
+        if self.deadline is not None:
+            deadline = min(self.deadline, deadline)
+        return PassportRequestWindow(cancelled, deadline,
+                                     quick=self.evidence_driven or self.round_limit==2)
 
     def allow_inspection(self, tool, args):
+        if self.evidence_driven:
+            if tool == 'tflex_analyze_drawing':
+                return False  # This pass starts with OCR from the prepared passport.
+            args = {key: value for key, value in args.items() if key != 'revision'}
+            box = args.get('box')
+            if isinstance(box, list) and len(box) == 4 and all(type(value) is int for value in box):
+                x, y, width, height = box
+                region_key = (tool, json.dumps({key: value for key, value in args.items() if key != 'box'},
+                                               sort_keys=True))
+                for previous, (left, top, w, h) in self.inspected_regions:
+                    intersection = (max(0, min(x+width, left+w)-max(x, left)) *
+                                    max(0, min(y+height, top+h)-max(y, top)))
+                    if previous == region_key and intersection and intersection >= .9 * max(width*height, w*h):
+                        return False
+                self.inspected_regions.append((region_key, box))
         key = (tool, json.dumps(args, sort_keys=True))
-        if key in self.inspections or len(self.inspections) >= 8:
+        if key in self.inspections or (not self.evidence_driven and len(self.inspections) >= 8):
             return False
         self.inspections.add(key)
         return True
 
+    def record_evidence(self, tool, result, content=()):
+        if not self.evidence_driven:
+            return
+        if tool == 'tflex_save_drawing_passport':
+            body = result.get('body') or {}
+            for view in (body.get('passport') or {}).get('views', ()):
+                if view.get('reviewed') and view.get('kind') in ('view','section','detail'):
+                    self.evidence.add(('view', view.get('id')))
+            for feature in body.get('features', ()):
+                for name, parameter in feature.get('parameters', {}).items():
+                    if parameter.get('status') in ('confirmed', 'derived') and parameter.get('value') is not None:
+                        self.evidence.add((feature['id'], name, json.dumps(parameter['value'], sort_keys=True)))
+        elif tool in PASSPORT_INSPECTION_TOOLS and tool != 'tflex_drawing_passport_overlay':
+            # An overlay can change when the model rewrites the passport. It is not source evidence.
+            ocr = result.get('ocr') or {}
+            observation = {
+                'readings': [row.get('text') for row in ocr.get('candidates', ()) if row.get('text')],
+                'annotations': ocr.get('annotations') or result.get('annotations'),
+                'strokes': result.get('strokes'),
+                'circles': result.get('circles'),
+                'images': [hashlib.sha256(row['data'].encode()).hexdigest()
+                           for row in content if row.get('type') == 'image' and row.get('data')],
+            }
+            if any(observation.values()):
+                self.evidence.add((tool, hashlib.sha256(json.dumps(observation, sort_keys=True).encode()).hexdigest()))
+
+    def allow_format_repair(self):
+        if self.evidence_driven and not self.format_repair_offered:
+            self.format_repair_offered = True
+            self.evidence.add(('format_repair',))
+
     def before_write(self):
         self.check_time()
-        if self.writes >= 3:
+        if not self.evidence_driven and self.writes >= 3:
             raise PassportPassExhausted('passport_writes')
         self.writes += 1
 
@@ -586,6 +644,18 @@ class PassportRequestWindow:
     def wait(self, timeout):
         return self.cancelled.wait(max(0, min(timeout, self.deadline-time.monotonic()))) or self.is_set()
 
+
+RECTANGULAR_PLATE_PASSPORT_GUIDANCE = (
+    ' Для прямоугольной плиты с читаемыми сквозными отверстиями по нормали к плите: '
+    'base с параметрами shape=rectangle, coordinate_basis=world_xyz, length, width, thickness, '
+    'x_min, y_min, z_min. Если база CAD свободна, задай начало в нижнем углу заготовки '
+    'и запиши систему координат и нули как derived с пояснением выбора начала. '
+    'Для каждого hole_1, hole_2 и далее используй параметры axis=Z, mode=through, '
+    'coordinate_basis=world_xy, diameter, x, y относительно той же базы. '
+    'Если размер центра дан от другой грани или оси, пересчитай его и сохрани формулу. '
+    'Для каждого confirmed заполни e.b: для числа рамка самой размерной надписи, '
+    'а для формы, оси и сквозности рамка вида, разреза или выноски, где это видно.'
+)
 
 FAST_PASSPORT_GUIDANCE = (
     'Первый этап — базовый паспорт для прототипа. За один ответ укажи базу координат, '
@@ -605,9 +675,10 @@ FAST_PASSPORT_GUIDANCE = (
     'Для прямоугольной заготовки используй feature id=base, shape=rectangle и length, width, thickness в мм. '
     'Укажи проверенные виды и для каждого габарита сохрани источник в source_requirements, '
     'привязав его к параметру через requirement_ids. Вырезы и другие операции описывай отдельно. '
-    'Если нужен OCR, собери несколько точных областей надписей в одном ответе, исключая повторный просмотр листа. '
+    'Для досверки назови спорный параметр и прочитай только нужный фрагмент или другой вид. '
+    'Если фрагмент уже прочитан и новой опоры нет, используй сохранённые данные и собери пропуски в один вопрос. '
     'Ответ верни сразу в схеме паспорта. Поясняй только необходимое для источника или допущения. '
-)
+) + RECTANGULAR_PLATE_PASSPORT_GUIDANCE
 
 class InitialPassportRequests:
     """Count actual provider requests across all quick text-passport helpers."""
@@ -1775,6 +1846,7 @@ class ApiAgent:
             format_guidance+=(' Перед записью сверь смысл каждого номинала с видом и размерной надписью. '
                               'Для первого шага явно укажи подтверждённые форму, габариты и базу. '
                               'Отметь отдельным пробелом только то, что не удалось привязать.')
+            format_guidance+=RECTANGULAR_PLATE_PASSPORT_GUIDANCE
         format_guidance += DIRECTED_BORE_PASSPORT_GUIDANCE
         if 'raster_circle_scale' in context:
             format_guidance += ('raster_circle_scale содержит две размерные линии одного вида в source_spans. '
@@ -2009,9 +2081,9 @@ class ApiAgent:
                     if local_raster:
                         failure = str(error)
                         if (attempt==0 and not cancelled.is_set() and isinstance(draft,dict)
-                                and len(failure)<200 and any(failure.endswith(suffix) for suffix in (
+                                and len(failure)<200 and ('unknown row field:' in failure or any(failure.endswith(suffix) for suffix in (
                                     'expected an array','unknown row field','missing required row field',
-                                    'expected a short-key row object','expected nonempty text','unknown parameter status'))):
+                                    'expected a short-key row object','expected nonempty text','unknown parameter status')))):
                             encoded=json.dumps(draft,ensure_ascii=False,separators=(',',':'))
                             if len(encoded)<=16000:
                                 messages.append({'role':'user','content':(
@@ -4071,6 +4143,7 @@ class ApiAgent:
         followup_tools = DISCOVERY_FOLLOWUP_TOOLS
         if self.local_flash_preset:
             followup_tools = followup_tools | {'tflex_find_operations'}
+        source_by_sha = None
         for _ in range(80):
             if invalid_arguments >= 3:
                 if passport_only:
@@ -4241,8 +4314,99 @@ class ApiAgent:
             tools = [{'type':'function','function':{'name':tool['name'],
                       'description':tool.get('description',''),'parameters':tool['inputSchema']}}
                      for tool in offered.values()]
+            compact_passport_source = None
+            if (vision_pass and vision_pass.evidence_driven and ready_passport_id
+                    and not getattr(self.mcp,'passport_first_look',False) and PASSPORT_SAVE in offered):
+                from passport_compact_draft import (COMPACT_PASSPORT_DRAFT_SCHEMA,
+                    compile_compact_passport_draft, unwrap_visual_passport_draft)
+                reply = self.mcp.call('tools/call',{'name':'tflex_get_drawing_passport',
+                                      'arguments':{'drawing_id':ready_passport_id}})
+                saved = payload(reply)
+                if not reply.get('isError') and saved.get('drawing_id')==ready_passport_id:
+                    compact_passport_source = saved
+                    body=saved.get('body') or {}
+                    passport=body.get('passport') or {}
+                    if saved.get('revision',0)>1 and body.get('features'):
+                        identifiers={
+                            'views':[row['id'] for row in passport.get('views',())],
+                            'features':{row['id']:list(row['parameters']) for row in body['features']},
+                            'source_requirements':{row['id']:row['feature_id']
+                                                   for row in passport.get('source_requirements',())},
+                        }
+                        history=[{**history[0],'content':history[0]['content']+
+                            '\nПродолжай сохранённую редакцию. Запись передаёт весь паспорт. '
+                            'Сохрани существующие ID видов, признаков и исходных требований, а также прежние ключи '
+                            'параметров. Исправляй спорный параметр по его текущему ID, сохраняя остальные факты. '
+                            'Добавляй ID только для нового признака или требования. Текущие ID: '+
+                            json.dumps(identifiers,ensure_ascii=False,separators=(',',':'))},*history[1:]]
+                    for item in tools:
+                        if item['function']['name']==PASSPORT_SAVE:
+                            item['function'].update(
+                                description='Сохрани черновик по компактной схеме. Мост подставит ID, ревизию и исходные OCR-кандидаты.',
+                                parameters={'type':'object','properties':{'draft':COMPACT_PASSPORT_DRAFT_SCHEMA},
+                                            'required':['draft'],'additionalProperties':False})
+                            break
+            if compact_passport_source and vision_pass.rounds > 0 and attachments:
+                source_hash=(compact_passport_source.get('source') or {}).get('sha256')
+                if source_hash and source_by_sha is None:
+                    source_by_sha={}
+                    for path in dict.fromkeys(attachments.values()):
+                        if cancelled.is_set():
+                            break
+                        try:
+                            source_by_sha.setdefault(hashlib.sha256(path.read_bytes()).hexdigest(),path)
+                        except OSError:
+                            continue
+                source_image=(source_by_sha or {}).get(source_hash)
+                if source_image is not None:
+                    audit=compact_passport_source.get('audit') or {}
+                    targets=(audit.get('automatic_review') or {}).get('targets', ())
+                    regions=[]
+                    ocr_conflicts=('ocr_value_mismatch','ocr_dimension_kind_mismatch')
+                    for target in sorted(targets,key=lambda row:not any(
+                            reason.get('reason') in ocr_conflicts for reason in row.get('reasons',()))):
+                        if not any(reason.get('reason') in ('declared_gap','parameter','ocr_value_mismatch',
+                                   'ocr_dimension_kind_mismatch','source_requirement','unreviewed_view')
+                                   for reason in target.get('reasons',())):
+                            continue
+                        bounds=target.get('box')
+                        if not bounds:
+                            continue
+                        crop={'image_path':str(source_image),'box':bounds}
+                        if not vision_pass.allow_inspection('tflex_drawing_fragment',crop):
+                            continue
+                        probe=self.mcp.call('tools/call',{'name':'tflex_drawing_fragment','arguments':crop})
+                        if probe.get('isError'):
+                            continue
+                        pictures=[item for item in probe.get('content',())
+                                  if item.get('type')=='image' and item.get('data')]
+                        if not pictures:
+                            continue
+                        vision_pass.record_evidence('tflex_drawing_fragment',payload(probe),pictures)
+                        reasons=target.get('reasons',())
+                        review={'reasons':reasons}
+                        if any(row.get('reason') in ocr_conflicts for row in reasons):
+                            name='tflex_read_drawing_region_ocr'
+                            reread={'drawing_id':ready_passport_id,'revision':compact_passport_source['revision'],
+                                    'box':bounds,'engine':'tesseract'}
+                            if name in offered and vision_pass.allow_inspection(name,reread):
+                                regional=self.mcp.call('tools/call',{'name':name,'arguments':reread})
+                                if not regional.get('isError'):
+                                    observation=payload(regional)
+                                    readings=(observation.get('ocr') or {}).get('candidates',[])
+                                    if readings:
+                                        vision_pass.record_evidence(name,observation)
+                                        review['regional_ocr']=readings
+                        regions.append({'type':'text','text':f'Фрагмент {bounds}. Сверь: '+json.dumps(
+                            review,ensure_ascii=False,separators=(',',':'))})
+                        regions.extend({'type':'image_url','image_url':{'url':'data:'+item['mimeType']+
+                                       ';base64,'+item['data']}} for item in pictures)
+                        if len(regions)>=4:
+                            break
+                    if regions:
+                        history=[*history,{'role':'user','content':regions}]
             if (vision_pass and (vision_pass.round_limit==1 or vision_pass.checkpoint_first_write
-                    and vision_pass.rounds+1==vision_pass.round_limit)):
+                    and not vision_pass.evidence_driven and vision_pass.rounds+1==vision_pass.round_limit)):
                 tools=[tool for tool in tools if tool['function']['name']==PASSPORT_SAVE] or tools
             if start_checked_plan:
                 start_checked_plan = False
@@ -4259,7 +4423,19 @@ class ApiAgent:
                             'Если исходных данных недостаточно, задай один конкретный вопрос. '
                             'Используй уже полученные фрагменты и OCR.'}, *history[1:]]
                 try:
-                    if focused_verification:
+                    first_compact_write = compact_passport_source and vision_pass.rounds == 1
+                    if first_compact_write:
+                        history = [{**history[0], 'content':history[0]['content']+
+                            '\nПервый черновик: для простого листа запиши за один ответ все различимые признаки, '
+                            'включая отверстия, разрезы и вырезы. На сложном листе сохрани виды, базу '
+                            'и уверенно прочитанные признаки. Опускай неприменимые поля, например единицу у shape. '
+                            'Для оставшихся существенных областей добавь gaps с рамками исходного листа. '
+                            'Не ставь confirmed для числа, если не установлены элемент и смысл надписи. '
+                            'Если на простом листе конкретный признак виден, но его размер неясен, укажи этот пробел.'}, *history[1:]]
+                        item_id,message = self.request_completion(history,
+                            [item for item in tools if item['function']['name']==PASSPORT_SAVE],
+                            request_cancelled,exact_tool=True)
+                    elif focused_verification:
                         item_id,message = self.request_completion(history,tools,request_cancelled,exact_tool=True)
                     elif edit_operations:
                         item_id,message = self.request_completion(history,tools,request_cancelled,focused_edit=True)
@@ -4676,6 +4852,22 @@ class ApiAgent:
                         invalid_arguments += 1
                         mutation_blocked = True
                         continue
+                if name==PASSPORT_SAVE and compact_passport_source and 'draft' in args:
+                    source_ids=compact_passport_source['body']['candidate_ids']
+                    try:
+                        partial=unwrap_visual_passport_draft(
+                            args['draft'],expected_revision=compact_passport_source['revision'])
+                        draft=compile_compact_passport_draft(partial,candidate_ids=source_ids,
+                            raster_ocr=(compact_passport_source.get('ocr') or {}).get('candidates'),
+                            allow_json_sections=True,reject_pixel_extents=True)
+                    except ValueError as error:
+                        vision_pass.allow_format_repair()
+                        detail='Черновик не записан: '+str(error)+'. Исправь конкретное поле или уточни размер.'
+                        self.emit(event('model_tool_rejected',tool=name,error=detail))
+                        self.messages.append({'role':'tool','tool_call_id':call['id'],'content':detail})
+                        continue
+                    args={**draft,'drawing_id':ready_passport_id,'candidate_ids':source_ids,
+                          'expected_revision':compact_passport_source['revision']}
                 if passport_only and name==PASSPORT_SAVE:
                     required = (('drawing_id','expected_revision') if {'axial_checkpoint','axial_review','section_evidence','section_role','preliminary_draft'} & args.keys()
                                 else PASSPORT_UPDATE_FIELDS)
@@ -4767,7 +4959,7 @@ class ApiAgent:
                             vision_pass.before_write()
                         if name in PASSPORT_INSPECTION_TOOLS and not vision_pass.allow_inspection(name,args):
                             self.messages.append({'role':'tool','tool_call_id':call['id'],'content':
-                                'Просмотр уже выполнен или лимит просмотра исчерпан. '
+                                'Новых данных с этого участка нет. '
                                 'Используй полученные данные и сохрани паспорт либо уточни конкретный размер.'})
                             continue
                     self.log('Инструмент',name)
@@ -5021,6 +5213,11 @@ class ApiAgent:
                             raise PassportProviderStalled('Модель повторила запись устаревшей ревизии паспорта. '
                                                          'Продолжаю с актуальной редакции.')
                         stale_passport_writes.add(stale)
+                if allowed and vision_pass and name==PASSPORT_SAVE and compact_passport_source and not ok:
+                    # One correction based on an actual validator response, without reading the sheet again.
+                    vision_pass.allow_format_repair()
+                if allowed and ok and vision_pass:
+                    vision_pass.record_evidence(name,structured,result.get('content', ()))
                 if (allowed and ok and passport_only and ready_passport_id and name==PASSPORT_SAVE
                         and len(calls)==1 and not cancelled.is_set()
                         and structured.get('drawing_id')==args.get('drawing_id')==ready_passport_id

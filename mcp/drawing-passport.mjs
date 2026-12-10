@@ -90,6 +90,17 @@ function ocrValueIssues(features, candidates) {
     const value=standaloneDimension.exec(candidate?.text??'');
     if (!value) continue;
     const recognized=Number(value[1].replace('−','-').replace(',','.'));
+    const label=candidate.text.trim();
+    const suffix=label.endsWith('°');
+    const observedKind=suffix?'angle':/^[Ø⌀ФΦ]/iu.test(label)?'diameter':/^R/iu.test(label)?'radius':null;
+    const expectedKind=entry.unit==='deg'?'angle':
+      /(?:^|_)(diameter|radius|angle)(?:_|$)/u.exec(parameter)?.[1]??
+      (/^(?:length|width|height|depth|thickness|spacing|distance)(?:_|$)/u.test(parameter)?'length':null);
+    if(observedKind&&expectedKind&&observedKind!==expectedKind){
+      issues.push({code:'OCR_DIMENSION_KIND_MISMATCH',feature_id:feature.id,parameter,candidate_id:candidate.id,
+        expected_kind:expectedKind,observed_kind:observedKind,box:candidate.box});
+      continue;
+    }
     if (Math.abs(recognized-entry.value)<=1e-9*Math.max(1,Math.abs(recognized))) continue;
     issues.push({code:'OCR_VALUE_MISMATCH',feature_id:feature.id,parameter,candidate_id:candidate.id,
       recognized,observed_value:entry.value,box:candidate.box});
@@ -219,9 +230,9 @@ function planReview(sheet,audit,regions) {
   };
   for (const gap of passport.gaps) add('declared_gap',gap.box,{question:gap.question});
   const unresolved_without_region=[];
-  for (const issue of issues.filter(item=>item.code==='OCR_VALUE_MISMATCH')) {
-    if (issue.box) add('ocr_value_mismatch',issue.box,{candidate_id:issue.candidate_id,feature_id:issue.feature_id,
-      parameter:issue.parameter,recognized:issue.recognized,observed_value:issue.observed_value});
+  for (const issue of issues.filter(item=>['OCR_VALUE_MISMATCH','OCR_DIMENSION_KIND_MISMATCH'].includes(item.code))) {
+    const {code,box,...details}=issue;
+    if (box) add(code.toLowerCase(),box,details);
     else unresolved_without_region.push(issue);
   }
   for (const issue of issues.filter(item=>item.code==='SOURCE_REQUIREMENT_UNACCOUNTED' || item.code==='SOURCE_REQUIREMENT_VALUE_MISMATCH')) {

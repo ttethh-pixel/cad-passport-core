@@ -252,7 +252,7 @@ def construction_passport_blockers(record):
 
 
 def build_passport_stepwise(mcp, route, drawing_id, revision, cancelled, publish, metrics, *,
-                            repair_invoke=None, approve=None):
+                            repair_invoke=None, approve=None, rectangular_stock=None):
     if route.get('drawing_id')!=drawing_id or route.get('revision')!=revision:
         raise RuntimeError('Ревизия паспорта изменилась перед построением. Запустите задачу по проверенному паспорту.')
     def invoke(name,args):
@@ -324,7 +324,22 @@ def build_passport_stepwise(mcp, route, drawing_id, revision, cancelled, publish
         if proof.get('all_checks_passed') is not True:
             raise RuntimeError('T-FLEX не подтвердил габариты блока или каналы по паспорту.')
         return 'Блок и каналы построены. T-FLEX подтвердил габариты, оси, диаметры и материал по паспорту.'
-    if route['kind']=='rectangular_plate_with_pockets':
+    if route['kind'] in ('rectangular_plate_with_pockets','rectangular_plate_through_bores'):
+        existing=None
+        if rectangular_stock:
+            current=document()
+            lo,hi=route['min_mm'],route['max_mm']
+            size=[b-a for a,b in zip(lo,hi)]
+            center=[a+(b-a)/2 for a,b in zip(lo,hi)]
+            if (rectangular_stock['document_revision']!=current['revision'] or
+                    any(abs(a-b)>1e-6 for a,b in zip(size,rectangular_stock['size_mm'])) or
+                    any(abs(a-b)>1e-6 for a,b in zip(center,rectangular_stock['center_mm']))):
+                raise RuntimeError('Уже построенная заготовка расходится с готовым паспортом.')
+            context=invoke('tflex_get_context',{})
+            solids=[item['ref'] for item in context['operations'] if item.get('top_level') is True]
+            if context.get('document')!=current or len(solids)!=1 or solids[0].get('kind')!='operation':
+                raise RuntimeError('MCP не подтвердил ранее построенную заготовку.')
+            existing=solids[0]
         repair=None
         if repair_invoke is not None and len(route['pockets'])==1:
             def repair_call(name,args):
@@ -335,7 +350,10 @@ def build_passport_stepwise(mcp, route, drawing_id, revision, cancelled, publish
             def repair(request,initial):
                 return repair_passport_pocket(route['pockets'][0],request,initial,document,repair_call,publish)
 
-        execute_rectangular_pockets(route,document,invoke,passport,repair=repair)
+        execute_rectangular_pockets(route,document,invoke,passport,repair=repair,existing=existing)
+        if not route['pockets']:
+            return ('Плита построена через MCP. Подтверждены габариты, положения, диаметры '
+                    'и сквозность отверстий по паспорту.')
         return ('Плита построена через MCP. Подтверждены габариты, четыре стенки и дно каждого кармана '
                 'или паза и все предусмотренные паспортом отверстия.')
     if route['kind']=='tangent_lobed_base':
@@ -614,13 +632,13 @@ def _execute_axial_stage(document,invoke,check_revision,definition,*,plan_tool='
     raise RuntimeError('MCP не подтвердил завершение плана.')
 
 
-def execute_rectangular_pockets(route,document,invoke,passport,*,repair=None):
+def execute_rectangular_pockets(route,document,invoke,passport,*,repair=None,existing=None):
     lo,hi=route['min_mm'],route['max_mm']
     bores=route['bores']
     pockets=route['pockets']
 
     def construct(mutate,combine):
-        stock=mutate('create_block',block_from_bounds(lo,hi))
+        stock=existing['id'] if existing is not None else mutate('create_block',block_from_bounds(lo,hi))
         for bore in bores:
             cutter=mutate('create_cylinder',{'axis':'Z','diameter_mm':bore['d'],'height_mm':hi[2]-lo[2]+2,
                                             'center_mm':[bore['x'],bore['y'],(lo[2]+hi[2])/2]})
@@ -633,7 +651,7 @@ def execute_rectangular_pockets(route,document,invoke,passport,*,repair=None):
     checks=[{'feature_id':'base','checks':[{'kind':'bounds','expected':{'min_mm':lo,'max_mm':hi}}]}]
     checks.extend(bore_passport_checks([{**bore,'top':hi[2],'bottom':lo[2]} for bore in bores]))
     checks.extend({'feature_id':pocket['feature_id'],'checks':pocket['checks']} for pocket in pockets)
-    return execute_solid(document,invoke,construct,checks,passport,repair=repair)
+    return execute_solid(document,invoke,construct,checks,passport,repair=repair,existing=existing)
 
 
 def execute_axial_bushing(route,document,invoke,passport):
@@ -759,12 +777,14 @@ _STEPWISE_FALLBACK_ERRORS = {
 }
 _STEPWISE_PASSPORT_KINDS = {
     'rectangular_plate_two_through_holes','flanged_bushing_four_through_holes','rectangular_plate_with_pockets',
+    'rectangular_plate_through_bores',
     'axial_bushing_through_bore','axial_section','tangent_lobed_base','directed_bore_block',
 }
 
 
 def run_passport_recipe(mcp, drawing_id, document_id, cancelled, publish, metrics,
-                        *, expected_passport_revision=None, stepwise_only=False, repair_invoke=None, approve=None):
+                        *, expected_passport_revision=None, stepwise_only=False, repair_invoke=None, approve=None,
+                        rectangular_stock=None):
     def call(name, args):
         return checked(mcp.call('tools/call', {'name':name, 'arguments':args}))
 
@@ -802,9 +822,12 @@ def run_passport_recipe(mcp, drawing_id, document_id, cancelled, publish, metric
         metrics['recipe_fallback']=match.get('reason')
         publish('recipe_selection', reason=match.get('reason'))
         route=match.get('stepwise') or {}
+        if rectangular_stock and route.get('kind') not in ('rectangular_plate_through_bores',
+                                                          'rectangular_plate_with_pockets'):
+            return None
         if route.get('kind') in _STEPWISE_PASSPORT_KINDS and not cancelled.is_set():
             outcome=build_passport_stepwise(mcp,route,drawing_id,expected_passport_revision,cancelled,publish,metrics,
-                                            repair_invoke=repair_invoke,approve=approve)
+                                            repair_invoke=repair_invoke,approve=approve,rectangular_stock=rectangular_stock)
             if outcome:return outcome
         if not stepwise_only and not cancelled.is_set():
             metrics['codemode_fallback']=match.get('reason') or 'no_matching_recipe'

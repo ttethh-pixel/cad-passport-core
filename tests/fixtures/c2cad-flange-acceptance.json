@@ -1,0 +1,77 @@
+{
+  "source": "https://github.com/c2cad-bench/c2cad-bench/blob/main/data/cases.jsonl",
+  "license": "MIT",
+  "adaptation": "Use the source bolt-axis geometry. The hole diameter of 7 mm is explicit in positive adaptations and absent in the negative case.",
+  "axis": "X",
+  "pitch_diameter_mm": 80,
+  "cases": [
+    {
+      "id": "flanged_pipe_joint_level_1",
+      "count": 4,
+      "diameter_mm": 7,
+      "axes_yz_mm": [
+        [
+          40,
+          0
+        ],
+        [
+          0,
+          40
+        ],
+        [
+          -40,
+          0
+        ],
+        [
+          0,
+          -40
+        ]
+      ]
+    },
+    {
+      "id": "flanged_pipe_joint_level_2",
+      "count": 8,
+      "diameter_mm": 7,
+      "axes_yz_mm": [
+        [
+          40,
+          0
+        ],
+        [
+          28.284,
+          28.284
+        ],
+        [
+          0,
+          40
+        ],
+        [
+          -28.284,
+          28.284
+        ],
+        [
+          -40,
+          0
+        ],
+        [
+          -28.284,
+          -28.284
+        ],
+        [
+          0,
+          -40
+        ],
+        [
+          28.284,
+          -28.284
+        ]
+      ]
+    },
+    {
+      "id": "flanged_pipe_joint_level_1_bolt_only",
+      "count": 4,
+      "bolt_diameter_mm": 6,
+      "expected_missing_input": "diameter_mm"
+    }
+  ]
+}

@@ -142,7 +142,8 @@ def load_settings():
         if values['mcp_mode'] not in (DEMO_CAD_MODES if demo_edition() else CAD_MODES):
             values['mcp_mode']='MCP'
     if demo_edition():
-        values['mode']='API'
+        if new_demo_profile or values.get('mode') not in ('API','Codex'):
+            values['mode']='API'
         if new_demo_profile or values['mcp_mode'] not in DEMO_CAD_MODES:
             values['mcp_mode']=DEMO_CAD_MODE
     return values
@@ -3322,10 +3323,10 @@ class App(tk.Tk):
                 and isinstance(question,str) and question.strip()):
             return 'Черновик паспорта сохранён. Для продолжения сверки: '+question.strip()
         draft=record.get('body',{}).get('passport') or {}
-        for gap in draft.get('gaps',[]):
-            question=gap.get('question')
-            if isinstance(question,str) and question.strip():
-                return 'Паспорт сохранён. Для продолжения уточните размер по листу. '+question.strip()
+        questions=list(dict.fromkeys(gap['question'].strip() for gap in draft.get('gaps',())
+                                     if isinstance(gap.get('question'),str) and gap['question'].strip()))
+        if questions:
+            return 'Паспорт сохранён. Для продолжения уточните по листу. '+' '.join(questions)
         if record['revision']==1:
             return ('Исходный лист сохранён в паспорте. Форма детали и привязки размеров '
                     'пока требуют сверки. Укажите габариты основания или приложите более чёткий вид '
@@ -3738,7 +3739,9 @@ class App(tk.Tk):
 
         approval=self.approve if self.settings.get('confirm_mutations',False) else None
         if stock:
-            summary=None
+            summary=run_passport_recipe(self.mcp,stock['drawing_id'],self.task_document_id,
+                self.cancelled,publish,metrics,expected_passport_revision=verified[stock['drawing_id']],
+                stepwise_only=True,repair_invoke=repair_invoke,approve=approval,rectangular_stock=stock)
         elif base:
             base_record=self.read_drawing_passport(self.mcp,base['drawing_id'])
             summary=continue_reviewed_axial_base(self.mcp,base,verified[base['drawing_id']],
@@ -4201,6 +4204,7 @@ class App(tk.Tk):
                             if vision_pass is None:
                                 quick=metrics.get('review_mode')=='Быстро' and not passport_dialogue and not task.replay
                                 vision_pass=VisionPassportPass(round_limit=2 if quick else 6,
+                                    evidence_driven=bool(quick and qwen_passport_first),
                                     completed_rounds=int(quick and 'prototype_read_s' in metrics),
                                     checkpoint_first_write=bool(quick and qwen_passport_first and prepare_first
                                         and passport_id and not (task.resume_from or self.task_document_id
@@ -4223,6 +4227,7 @@ class App(tk.Tk):
                             inspections=len(vision_pass.inspections))
                     status = ('Модель исчерпала бюджет ответа при записи паспорта.' if passport_limit=='output_limit'
                               else 'Время ответа модели при записи паспорта истекло.' if passport_limit=='provider_deadline'
+                              else 'Дополнительный проход не добавил подтверждений.' if passport_limit=='no_new_evidence'
                               else 'Первичный разбор листа завершён.')
                     publish('message_completed',item_id='passport-limit-'+str(uuid.uuid4()),text=status)
                 except PassportProviderStalled:
@@ -4333,9 +4338,11 @@ class App(tk.Tk):
                 if not passport_limit or not any(gap.get('question') for gap in draft.get('gaps',())):
                     passport_recovery_used=True
                     retried_passport=True
-                    vision_pass=VisionPassportPass(round_limit=1,request_seconds=30)
+                    continued_from_checkpoint=bool(checkpoint_revision and vision_pass and vision_pass.evidence_driven)
+                    vision_pass=VisionPassportPass(round_limit=1,request_seconds=75 if continued_from_checkpoint else 30,
+                        evidence_driven=continued_from_checkpoint)
                     prompt+=(f'\nПродолжи тот же паспорт {source_passports[0]}, редакция {record["revision"]}. '
-                             'Сохрани уже подтверждённые параметры. Используй исходный лист и полученный OCR. '
+                             'Сохрани уже подтверждённые параметры. Для досверки используй полученный OCR и новый фрагмент спорной области. '
                              'Сразу запиши только пригодные размеры для следующей операции и читаемые элементы. '
                              'Если не хватает одного размера, укажи конкретный элемент и направление. '
                              'При отсутствии пригодных новых данных заверши разбор с текущей редакцией. '
@@ -4358,7 +4365,7 @@ class App(tk.Tk):
                     return
             if not needs_document and (passport_problem or (allowed and question)):
                 if item_id:publish('message_superseded',item_id=item_id)
-                if not retried_passport:
+                if not retried_passport and passport_limit!='no_new_evidence':
                     retried_passport=True
                     prompt=(passport_problem or 'Продолжи исходную задачу самостоятельно.')
                     if allowed:prompt+=ASSUMPTION_GUIDANCE
@@ -4892,8 +4899,14 @@ class App(tk.Tk):
         entries={}
         demo=demo_edition()
         connection_mode=tk.StringVar(value=self.mode.get())
-        ttk.Label(provider_body,text='API' if demo else 'Способ подключения',style='ChatSurface.TLabel',
-                  font=('Segoe UI',10,'bold')).grid(row=0,column=0,sticky='w',pady=(0,6))
+        if demo:
+            connection_picker=ttk.Combobox(provider_body,name='connection_mode',
+                textvariable=connection_mode,values=('API','Codex'),state='readonly',
+                width=12,style='Surface.TCombobox')
+            connection_picker.grid(row=0,column=0,sticky='w',pady=(0,6))
+        else:
+            ttk.Label(provider_body,text='Способ подключения',style='ChatSurface.TLabel',
+                      font=('Segoe UI',10,'bold')).grid(row=0,column=0,sticky='w',pady=(0,6))
         providers=ttk.Frame(provider_body,name='providers',style='ChatSurface.TFrame')
         if not demo:providers.grid(row=1,column=0,sticky='ew',pady=(0,6))
         active_provider=self.settings['mode']
@@ -5028,7 +5041,7 @@ class App(tk.Tk):
 
         show_advanced=tk.BooleanVar(value=False)
 
-        if demo:expanded_provider='API'
+        if demo:expanded_provider=connection_mode.get()
 
         def refresh_visibility():
             for provider,group in groups.items():
@@ -5064,6 +5077,14 @@ class App(tk.Tk):
             connection_mode.set(provider)
             feedback.set('')
             refresh_visibility()
+
+        if demo:
+            def select_provider(_event):
+                provider=connection_mode.get()
+                if provider!=expanded_provider:
+                    toggle_provider(provider)
+
+            connection_picker.bind('<<ComboboxSelected>>',select_provider)
 
         def save():
             provider=connection_mode.get()

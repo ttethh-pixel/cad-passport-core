@@ -10,7 +10,7 @@ import {tangentLobedBasePassport} from './tangent-lobed-base.mjs';
 import {qualifiedLobedTop} from './lobed-stock-top.mjs';
 import {undersideReliefPassport} from './underside-relief.mjs';
 import {mountingBorePassport} from './mounting-bore-passport.mjs';
-import {mm,near,observed,exactKeys,rectangularStockGeometry} from './passport-geometry.mjs';
+import {mm,near,observed,exactKeys,rectangularStockGeometry,declaredCadBasis} from './passport-geometry.mjs';
 import {loadWorkflow} from './workflows.mjs';
 import {passportRecipes,projectPassportSteps} from './passport-recipe-definitions.mjs';
 import {rectangularPocketChecks} from './model-verification.mjs';
@@ -81,7 +81,7 @@ function planRectangularPlate(features,allowAssumptions){
   const inside=(low,high)=>low.every((value,i)=>value>min[i]+.01&&high[i]<max[i]-.01&&high[i]-value>.1);
   for(const feature of features){
     if(feature===base)continue;
-    if(/^hole_\d+$/.test(feature.id)&&observed(feature,'coordinate_basis','world_xy')&&
+    if(/^hole_\d+$/.test(feature.id)&&declaredCadBasis(feature,'world_xy')&&
        exactKeys(feature,['axis','mode','x','y','diameter','coordinate_basis'])){
       const bore=hole(feature,allowAssumptions);
       if(!bore)return null;
@@ -104,12 +104,13 @@ function planRectangularPlate(features,allowAssumptions){
     pockets.push({feature_id:feature.id,min_xy_mm:low,max_xy_mm:high,top_z_mm:top,floor_z_mm:top-depth,
       checks:rectangularPocketChecks(low,high,top-depth,top)});
   }
-  if(!pockets.length||cutters.length>24)return null;
+  if(!cutters.length||cutters.length>24)return null;
   for(const [index,a] of cutters.entries()){
     if(cutters.slice(index+1).some(b=>a.low.every((value,i)=>value<=b.high[i]+.01&&b.low[i]<=a.high[i]+.01)))
       return null;
   }
-  return {kind:'rectangular_plate_with_pockets',min_mm:min,max_mm:max,bores,pockets};
+  return {kind:pockets.length?'rectangular_plate_with_pockets':'rectangular_plate_through_bores',
+    min_mm:min,max_mm:max,bores,pockets};
 }
 
 function planAxialBushing(features,allowAssumptions){

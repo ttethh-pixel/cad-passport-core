@@ -67,7 +67,7 @@ class AppVersionTests(unittest.TestCase):
             settings.write_text(json.dumps({'mcp_mode':'Codemode'}),encoding='utf-8')
             self.assertEqual(app.load_settings()['mcp_mode'],'Codemode')
 
-    def test_demode_settings_are_separate_and_api_always_opens_expanded(self):
+    def test_demode_connection_dropdown_defaults_to_api_and_remembers_codex(self):
         import app
         from unittest.mock import patch
 
@@ -91,10 +91,31 @@ class AppVersionTests(unittest.TestCase):
                 self.assertEqual(provider_body.nametowidget('api').winfo_manager(),'grid')
                 self.assertEqual(provider_body.nametowidget('providers').winfo_manager(),'')
                 self.assertEqual(ui.selector.winfo_manager(),'')
+                picker=provider_body.nametowidget('connection_mode')
+                self.assertEqual(tuple(picker.cget('values')),('API','Codex'))
+                self.assertEqual(picker.get(),'API')
                 ui.mcp_mode.set('MCP')
                 with patch.object(ui,'background'):
                     ui.mcp_mode_changed()
                 self.assertEqual(app.load_settings()['mcp_mode'],'MCP')
+                picker.set('Codex')
+                picker.event_generate('<<ComboboxSelected>>')
+                self.assertEqual(provider_body.nametowidget('codex').winfo_manager(),'grid')
+                self.assertEqual(provider_body.nametowidget('api').winfo_manager(),'')
+                from chat_ui import RoundButton
+                def widgets(parent):
+                    for child in parent.winfo_children():
+                        yield child
+                        yield from widgets(child)
+                save=next(child for child in widgets(ui.connection_page) if isinstance(child,RoundButton)
+                          and child.cget('text')=='Сохранить')
+                with (patch.object(app,'resolve_node_executable'),patch.object(app,'resolve_codex_executable'),
+                      patch.object(ui,'apply_connection_settings') as apply):
+                    save.invoke()
+                self.assertEqual(app.load_settings()['mode'],'Codex')
+                self.assertEqual(app.load_settings()['mcp_mode'],'MCP')
+                apply.assert_called_once()
+                self.assertEqual(ui.mode.get(),'Codex')
                 self.assertEqual(json.loads(regular.read_text('utf-8'))['mode'],'Codex')
             finally:
                 for callback in ui.tk.splitlist(ui.tk.call('after','info')):

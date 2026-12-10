@@ -97,6 +97,10 @@ test('a confirmed number cannot contradict the exact OCR label used as evidence'
   assert.equal(mismatch.automatic_review.targets[0].reasons[0].reason,'ocr_value_mismatch');
   measure.value=6;
   assert.equal(audit().needs_review,false);
+  const misplacedRadius=audit('R6');
+  assert.equal(misplacedRadius.needs_review,true);
+  assert.equal(misplacedRadius.issues[0].code,'OCR_DIMENSION_KIND_MISMATCH');
+  assert.equal(misplacedRadius.automatic_review.targets[0].reasons[0].reason,'ocr_dimension_kind_mismatch');
   measure.value=40;
   assert.equal(audit('4 x Ø6').issues.length,0);
   measure.status='derived';

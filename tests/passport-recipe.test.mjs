@@ -490,6 +490,19 @@ test('checked world-coordinate plate routes all isolated pockets and rejects mis
     coordinate_basis:observed('world_xyz'),x_min:mm(lo[0]),y_min:mm(lo[1]),x_max:mm(hi[0]),y_max:mm(hi[1]),
     top_z:mm(10),depth:mm(depth)});
   const left=drill('hole_1',12,10,6), right=drill('hole_2',48,10,10);
+  const single=await matchPassportRecipe(record([base,left]));
+  assert.equal(single.stepwise.kind,'rectangular_plate_through_bores');
+  assert.deepEqual(single.stepwise.bores,[{feature_id:'hole_1',x:12,y:10,d:6}]);
+  assert.deepEqual(single.stepwise.pockets,[]);
+  assert.equal((await matchPassportRecipe(record([base,drill('hole_1',0,10,6)]))).stepwise,undefined);
+  const ambiguous=hole('hole_1',12,10,6);
+  assert.equal((await matchPassportRecipe(record([base,ambiguous]))).stepwise,undefined);
+  base.parameters.coordinate_basis={value:'world_xyz',status:'derived',note:'CAD origin at lower corner'};
+  left.parameters.coordinate_basis={value:'world_xy',status:'derived',note:'Same origin as base'};
+  assert.equal((await matchPassportRecipe(record([base,left]))).stepwise.kind,'rectangular_plate_through_bores');
+  left.parameters.coordinate_basis.status='assumed';
+  assert.equal((await matchPassportRecipe(record([base,left]))).stepwise,undefined);
+  left.parameters.coordinate_basis=observed('world_xy');
   const pocket=cut('pocket',[22,20],[38,32],3), slot=cut('slot',[4,24],[12,30],5);
   const result=await matchPassportRecipe(record([base,left,right,pocket,slot]));
   assert.equal(result.match,null);

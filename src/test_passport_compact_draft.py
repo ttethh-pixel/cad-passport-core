@@ -82,6 +82,61 @@ class CompactPassportDraftTests(unittest.TestCase):
         self.assertIn('wall', feature['required'])
         self.assertNotIn('value', feature['parameters']['depth'])
 
+    def test_visual_provider_can_return_a_partial_nested_draft_as_json(self):
+        from passport_compact_draft import unwrap_visual_passport_draft
+
+        compact=compact_draft()
+        partial={'features':compact['features'],'passport':{'views':compact['views']}}
+        canonical=compile_tuple_draft(unwrap_visual_passport_draft(json.dumps(partial)),candidate_ids=['d5'])
+        self.assertEqual(canonical['features'][0]['parameters']['diameter']['value'],28)
+        self.assertFalse(canonical['passport']['views'][0]['reviewed'])
+        self.assertEqual(canonical['passport']['steps'],[])
+        self.assertEqual(canonical['passport']['source_requirements'],[])
+
+    def test_visual_provider_accepts_full_feature_key_names_without_overrides(self):
+        from passport_compact_draft import unwrap_visual_passport_draft
+
+        feature=dict(id='bore',label='Отверстие',view_ids=[],required=['diameter'],parameters=[])
+        draft=unwrap_visual_passport_draft({'features':[feature]})
+        self.assertEqual(draft['features'],[{'i':'bore','l':'Отверстие','v':[],'r':['diameter'],'p':[]}])
+        with self.assertRaisesRegex(ValueError,'duplicate feature field i'):
+            unwrap_visual_passport_draft({'features':[{**feature,'i':'other'}]})
+
+    def test_visual_provider_lifts_sections_nested_inside_feature_rows(self):
+        from passport_compact_draft import unwrap_visual_passport_draft
+
+        view={'i':'front','k':'view','l':'Front','r':True,'b':[0,0,100,100]}
+        step={'i':'drill','o':'hole','f':['bore'],'c':'measure diameter'}
+        gap={'q':'Is the hole through?','b':[20,20,10,10]}
+        requirement={'i':'diameter','f':'bore','k':'diameter','d':'Diameter 12 mm','v':12}
+        feature={'i':'bore','l':'Hole','v':['front'],'r':['diameter'],
+                 'p':[{'k':'diameter','s':'confirmed','v':12}],
+                 'steps':[step],'gaps':[gap],'source_requirements':[requirement]}
+        normalized=unwrap_visual_passport_draft({'views':[view],'features':[feature],'steps':[step]})
+        self.assertEqual(normalized['steps'],[step])
+        self.assertEqual(normalized['gaps'],[gap])
+        result=compile_compact_passport_draft(normalized)
+        self.assertEqual(result['features'][0]['parameters']['diameter']['value'],12)
+        self.assertEqual(result['passport']['source_requirements'][0]['expected_value'],12)
+
+    def test_visual_provider_accepts_only_the_current_revision_inside_feature_rows(self):
+        from passport_compact_draft import unwrap_visual_passport_draft
+
+        draft={'features':[{'i':'base','p':[],'expected_revision':2}]}
+        self.assertEqual(unwrap_visual_passport_draft(draft,expected_revision=2)['features'],
+                         [{'i':'base','p':[]}])
+        for current in (1,3):
+            with self.assertRaisesRegex(ValueError,'passport revision changed'):
+                unwrap_visual_passport_draft(draft,expected_revision=current)
+
+    def test_visual_provider_does_not_override_sections_or_accept_unknown_data(self):
+        from passport_compact_draft import unwrap_visual_passport_draft
+
+        with self.assertRaisesRegex(ValueError,'disjoint'):
+            unwrap_visual_passport_draft({'views':[], 'passport':{'views':[]}})
+        with self.assertRaisesRegex(ValueError,'unknown compact sections: geometry'):
+            unwrap_visual_passport_draft({'views':[], 'geometry':[]})
+
     def test_local_provider_can_encode_one_section_as_json_without_relaxing_row_validation(self):
         draft=compact_draft()
         wrapped={**draft,'features':json.dumps(draft['features'])}
@@ -93,6 +148,17 @@ class CompactPassportDraftTests(unittest.TestCase):
         wrong={**wrapped,'features':'[{}]'}
         with self.assertRaisesRegex(ValueError,'missing required row field'):
             compile_compact_passport_draft(wrong,allow_tuple_rows=True,allow_json_sections=True)
+
+    def test_optional_unit_can_be_null_for_a_categorical_parameter(self):
+        draft={'views':[{'i':'top','k':'view','l':'Top','r':True,'b':[1,2,30,40]}],
+               'features':[{'i':'base','l':'Base','v':['top'],'r':['shape'],'p':[
+                   {'k':'shape','s':'confirmed','v':'rectangle','e':{'u':None,'b':[1,2,30,40]}}]}],
+               'steps':[],'gaps':[],'source_requirements':[]}
+        parameter=compile_compact_passport_draft(draft)['features'][0]['parameters']['shape']
+        self.assertEqual(parameter,{'status':'confirmed','value':'rectangle','source_box':[1,2,30,40]})
+        draft['features'][0]['p'][0]['v']=80
+        with self.assertRaisesRegex(ValueError,'expected nonempty text'):
+            compile_compact_passport_draft(draft)
 
     def test_local_provider_can_pack_flat_parameter_evidence_without_merging_conflicts(self):
         draft={'views':[{'i':'side','k':'view','l':'Side','r':False,'b':[1,2,30,40]}],
@@ -110,6 +176,9 @@ class CompactPassportDraftTests(unittest.TestCase):
         self.assertFalse(result['passport']['views'][0]['reviewed'])
         self.assertEqual(row['u'],'mm')
         self.assertNotIn('e',row)
+        row['e']={'u':'mm'}
+        repeated=compile_compact_passport_draft(draft,allow_json_sections=True)
+        self.assertEqual(repeated,result)
         row['e']={'u':'cm'}
         with self.assertRaisesRegex(ValueError,'duplicate parameter evidence field'):
             compile_compact_passport_draft(draft,allow_json_sections=True)
