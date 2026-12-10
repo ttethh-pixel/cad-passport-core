@@ -1,6 +1,7 @@
 param(
     [Parameter(Mandatory=$true)][string]$NodeExe,
     [string]$NodeLicense,
+    [string]$BridgeDll,
     [Parameter(Mandatory=$true)][string]$OutputZip
 )
 $ErrorActionPreference = 'Stop'
@@ -28,7 +29,8 @@ if ($LASTEXITCODE -ge 8) { throw "Cannot stage bridge source (robocopy $LASTEXIT
 $release = Join-Path $bridgeStage 'Bin\Release'
 $runtime = Join-Path $stage 'runtime'
 New-Item -ItemType Directory -Path $release,$runtime | Out-Null
-Copy-Item -LiteralPath (Join-Path $root 'bridge\Bin\Release\TflexAssistantBridge.dll') -Destination $release
+if (!$BridgeDll) { $BridgeDll = Join-Path $root 'bridge\Bin\Release\TflexAssistantBridge.dll' }
+Copy-Item -LiteralPath $BridgeDll -Destination (Join-Path $release 'TflexAssistantBridge.dll')
 $node = Join-Path $runtime 'node.exe'
 $license = Join-Path $runtime 'LICENSE.txt'
 Copy-Item -LiteralPath $nodeSource -Destination $node

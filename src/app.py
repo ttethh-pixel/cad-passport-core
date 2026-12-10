@@ -1,4 +1,5 @@
 import json
+from functools import lru_cache
 import ntpath
 import os
 import queue
@@ -14,7 +15,8 @@ import tkinter as tk
 from tkinter import ttk, filedialog, messagebox, scrolledtext
 from pathlib import Path
 from PIL import Image, ImageGrab, ImageTk
-from cad_modes import CAD_MODES, CODEMODE_MODES
+from cad_modes import CAD_MODES, CODEMODE_MODES, DEMO_CAD_MODE, DEMO_CAD_MODES
+from codemode_presets import lookup_codemode_preset, verify_codemode_geometry
 from api_tool_profiles import cube_bore_after_answer, is_flash_next
 from task_journal import TaskJournal, cached_user_attachments, document_file, file_digest, summarize
 from journal_ui import show_journals
@@ -103,10 +105,22 @@ def app_version(root=ROOT):
     return value.strip() if isinstance(value, str) and value.strip() else None
 
 
+@lru_cache(maxsize=1)
+def demo_edition():
+    return '-demode.' in (app_version() or '')
+
+
+def settings_path():
+    return DATA/('settings-demode.json' if demo_edition() else 'settings.json')
+
+
 def load_settings():
     values = dict(DEFAULT)
     for folder in ('models','export','logs','journal','attachments'): (DATA/folder).mkdir(exist_ok=True)
-    path = DATA/'settings.json'
+    path = settings_path()
+    new_demo_profile = demo_edition() and not path.exists()
+    if new_demo_profile:
+        path = DATA/'settings.json'
     if path.exists():
         saved = json.loads(path.read_text('utf-8'))
         values.update(saved)
@@ -125,8 +139,12 @@ def load_settings():
             values['api_key']=secret(protected_key,True) if protected_key else ''
         if values.get('node') in (None,'','node','node.exe') or (Path(values['node']).is_absolute() and not Path(values['node']).is_file()):
             values['node'] = ''
-        if values['mcp_mode'] not in CAD_MODES:
+        if values['mcp_mode'] not in (DEMO_CAD_MODES if demo_edition() else CAD_MODES):
             values['mcp_mode']='MCP'
+    if demo_edition():
+        values['mode']='API'
+        if new_demo_profile or values['mcp_mode'] not in DEMO_CAD_MODES:
+            values['mcp_mode']=DEMO_CAD_MODE
     return values
 
 class App(tk.Tk):
@@ -196,8 +214,10 @@ class App(tk.Tk):
         self.pin_button=RoundButton(top,text='📌',command=self.toggle_topmost,width=34,backdrop='surface',
                                    hint=self.pin_hint)
         self.pin_button.pack(side='right',padx=(0,3))
-        self.settings_button=RoundButton(top,text='⚙',command=self.toggle_quick_settings,width=34,backdrop='surface',
-                                         hint='Быстрые настройки')
+        self.settings_button=RoundButton(top,text='⚙',
+                                         command=self.open_settings if demo_edition() else self.toggle_quick_settings,
+                                         width=34,backdrop='surface',
+                                         hint='Настройки подключения' if demo_edition() else 'Быстрые настройки')
         self.settings_button.pack(side='right',padx=(0,3))
         if self.header_icon_image is not None:
             self.header_icon.pack(side='left',padx=(0,7))
@@ -216,15 +236,17 @@ class App(tk.Tk):
         self.mode_controls.pack(fill='x')
         self.selector=ttk.Combobox(self.mode_controls,textvariable=self.mode,values=('Codex','API'),
                                    state='readonly',width=7,style='Surface.TCombobox')
-        self.selector.pack(side='left');self.selector.bind('<<ComboboxSelected>>',self.mode_changed)
+        if not demo_edition():self.selector.pack(side='left')
+        self.selector.bind('<<ComboboxSelected>>',self.mode_changed)
         with_hint(self.selector,'Выбрать способ подключения')
-        self.mcp_selector=ttk.Combobox(self.mode_controls,textvariable=self.mcp_mode,values=CAD_MODES,
+        self.mcp_selector=ttk.Combobox(self.mode_controls,textvariable=self.mcp_mode,values=DEMO_CAD_MODES if demo_edition() else CAD_MODES,
                                       state='readonly',width=11,style='Surface.TCombobox')
         self.mcp_selector.pack(side='left',padx=(4,0))
         self.mcp_selector.bind('<<ComboboxSelected>>',self.mcp_mode_changed)
-        with_hint(self.mcp_selector,'Режим CAD. Авто CAD возвращает Codemode после подтверждённого шага MCP.')
-        self.connection_button=RoundButton(self.mode_controls,text='Подключение',command=self.open_settings,
-                                           hint='Настроить подключение',width=108,backdrop='surface')
+        with_hint(self.mcp_selector,'Demode выполняет готовый рецепт с демонстрационными паузами.'
+                  if demo_edition() else 'Режим CAD. Авто CAD возвращает Codemode после подтверждённого шага MCP.')
+        self.connection_button=RoundButton(self.mode_controls,text='Настройки подключения',command=self.open_settings,
+                                           hint='Настроить подключение',width=176,backdrop='surface')
         self.connection_button.pack(side='left',padx=(4,0))
         self.release_button=RoundButton(self.mode_controls,text='⏏',command=self.release,
                                         hint='Освободить MCP',width=36,backdrop='surface')
@@ -323,17 +345,23 @@ class App(tk.Tk):
         compact=event.width<370
         if self.compact_header==compact:return
         self.compact_header=compact
-        self.header_title.configure(font=('Segoe UI',11 if compact else 14,'bold'))
+        settings_demo=demo_edition() and self.connection_panel is not None
+        self.header_title.configure(font=('Segoe UI',10 if settings_demo else (11 if compact else 14),'bold'))
         self.header_subtitle.configure(font=('Segoe UI',8 if compact else 9))
         if self.header_icon.winfo_manager():
             self.header_icon.pack_configure(padx=(0,3 if compact else 7))
         for index,(button,width) in enumerate(zip(self.header_buttons,(32,32,34,34,34))):
-            button.configure(width=28 if compact else width)
+            size=28 if compact else 34
+            if demo_edition():button.configure(width=size,height=size)
+            else:button.configure(width=28 if compact else width)
             if index and button.winfo_manager():
                 button.pack_configure(padx=(0,1 if compact else 3))
         self.update_header_status()
         for button in (self.theme_button,self.guide_button):
-            button.configure(width=27 if compact else 30)
+            if demo_edition():
+                size=28 if compact else 34
+                button.configure(width=size,height=size)
+            else:button.configure(width=27 if compact else 30)
             button.pack_configure(padx=(2 if compact else 5,0))
 
     def resize_composer_controls(self,width,attach_button):
@@ -521,7 +549,8 @@ class App(tk.Tk):
             self.release_resources()
         if self.mcp is None or self.mcp.mcp is None:
             self.mcp=BoundMcp(dict(self.settings,drawing_text_only=False),self.log,target=self.target,
-                              confirm_document=self.approve_document_switch,get_journal=self.current_journal,emit=self.emit)
+                              confirm_document=self.approve_document_switch,get_journal=self.current_journal,emit=self.emit,
+                              cancelled=self.cancelled)
             if choose_document and self.mcp.document is None and self.mcp.documents:
                 answer=[];ready=threading.Event();self.events.put(('choose_document',self.mcp.documents,answer,ready))
                 while not ready.wait(.2):
@@ -559,7 +588,7 @@ class App(tk.Tk):
     def mcp_mode_changed(self,event=None):
         old=self.settings['mcp_mode']
         mode=self.mcp_mode.get()
-        if self.busy or mode not in CAD_MODES:
+        if self.busy or mode not in (DEMO_CAD_MODES if demo_edition() else CAD_MODES):
             self.mcp_mode.set(old)
             return
         if old==mode:return
@@ -907,13 +936,13 @@ class App(tk.Tk):
         self.session_journal.set_extended_root(folder if enabled else None)
         return True
 
-    def open_journal_folder(self, folder=None):
+    def open_journal_folder(self, folder=None, *, title='Журналы'):
         path=Path(folder) if folder is not None else self.journal_root
         try:
             path.mkdir(parents=True,exist_ok=True)
             os.startfile(str(path))
         except OSError as error:
-            messagebox.showerror('Журналы',str(error),parent=self)
+            messagebox.showerror(title,str(error),parent=self)
 
     def show_journals(self):
         journal=self.current_journal()
@@ -1243,7 +1272,7 @@ class App(tk.Tk):
     def save_settings(self):
         data=dict(self.settings);key=data.pop('api_key','');data.pop('protected_key',None)
         data['protected_key']=secret(key) if key else ''
-        (DATA/'settings.json').write_text(json.dumps(data,ensure_ascii=False,indent=2),'utf-8')
+        settings_path().write_text(json.dumps(data,ensure_ascii=False,indent=2),'utf-8')
 
     def theme_hint(self):
         return 'Включить светлую тему' if self.settings.get('theme','dark')=='dark' else 'Включить тёмную тему'
@@ -2025,6 +2054,7 @@ class App(tk.Tk):
                 drawing_images=images
                 source_digest=None
                 reused_passport=None
+                preset=None
                 ocr_start=time.monotonic()
                 if images:publish('drawing_read_started')
                 if automatic_recipe and staged_passport and plain_drawing_request and not task.replay:
@@ -2032,8 +2062,23 @@ class App(tk.Tk):
                     copyfile(images[0],snapshot)
                     drawing_images=[snapshot]
                     source_digest=file_digest(snapshot)
-                    reused_passport=lookup_verified_passport(DATA/'verified-drawing-passports',source_digest,
-                                                             lambda identifier:self.read_drawing_passport(self.mcp,identifier))
+                    if self.settings['mcp_mode'] in (*CODEMODE_MODES,DEMO_CAD_MODE):
+                        preset=lookup_codemode_preset(DATA/'recipes',DATA/'drawing-passports',snapshot,
+                            source_digest,lambda name,args:checked(self.mcp.call('tools/call',{
+                                'name':name,'arguments':args})))
+                    if preset and not self.cancelled.is_set():
+                        publish('codemode_preset_matched',id=preset['recipe_id'],source_sha256=source_digest)
+                        if 'drawing_id' not in preset:
+                            publish('drawing_read_completed')
+                            self.build_attachment_preset(preset,publish,metrics)
+                            publish('task_completed',interrupted=self.cancelled.is_set(),metrics=metrics,
+                                    save_candidate=self.collect_save_candidate())
+                            return
+                        metrics['recognized_codemode_preset']=True
+                        reused_passport=preset
+                    else:
+                        reused_passport=lookup_verified_passport(DATA/'verified-drawing-passports',source_digest,
+                            lambda identifier:self.read_drawing_passport(self.mcp,identifier))
                 text_only=mode=='API' and self.settings['drawing_text_only']
                 quick_vision=review=='Быстро' and automatic_recipe and not text_only
                 if reused_passport:
@@ -3175,6 +3220,44 @@ class App(tk.Tk):
             +' '+layout_message))
         return True
 
+    def build_attachment_preset(self,preset,publish,metrics):
+        publish('construction_preparing')
+        self.create_construction_document(publish)
+        if self.cancelled.is_set():
+            return
+        document=self.mcp.document
+        operation_id=str(uuid.uuid4())
+        call=lambda name,args:checked(self.mcp.call('tools/call',{'name':name,'arguments':args}))
+        args={'id':preset['recipe_id'],'args':preset['args'],'operation_id':operation_id,
+              'document_id':document['document_id'],'expected_revision':document['revision']}
+        technical={'tool':'tflex_run','arguments':args}
+        label='Построение по сценарию «'+preset['title']+'»'
+        publish('stage_started',operation_id=operation_id,text=label,technical=technical)
+        result=payload(self.mcp.call('tools/call',{'name':'tflex_run','arguments':args}))
+        if self.cancelled.is_set() and result.get('status')=='partial':
+            return
+        if result.get('status')!='succeeded' or result.get('source_sha256')!=preset['recipe_sha256']:
+            raise RuntimeError('Мост не подтвердил пакет Codemode. UUID '+operation_id+'.')
+        publish('stage_completed',operation_id=operation_id,text=label,success=True,technical=technical)
+        if self.cancelled.is_set():
+            return
+        metrics['selected_recipe']=preset['recipe_id']
+        current=self.mcp.document
+        if not current or current['document_id']!=document['document_id']:
+            raise RuntimeError('Целевой документ Codemode изменился перед проверкой.')
+        proof=call('tflex_measure',{})
+        issue=verify_codemode_geometry(proof,current,preset['geometry'],call)
+        if issue:
+            metrics['model_verification_warning']=True
+            publish('model_verification_warning',text='Предупреждение. Возможны неточности. '+issue)
+        else:
+            verify={'operation_id':operation_id+'-verify','text':'Проверка геометрии по сценарию',
+                    'technical':{'tool':'tflex_verify_model_features'}}
+            publish('stage_started',**verify)
+            publish('stage_completed',success=True,**verify)
+            publish('message_completed',item_id='codemode-preset-result',
+                    text='Построение выполнено. Проверены габариты, объём и пробы материала.')
+
     def require_feature_reports(self,drawing_ids,*,allow_partial=False):
         context=checked(self.mcp.call('tools/call',{'name':'tflex_get_context','arguments':{}}))
         document=context.get('document') or {}
@@ -3660,7 +3743,7 @@ class App(tk.Tk):
             base_record=self.read_drawing_passport(self.mcp,base['drawing_id'])
             summary=continue_reviewed_axial_base(self.mcp,base,verified[base['drawing_id']],
                 self.cancelled,publish,metrics,approve=approval,passport_record=base_record)
-        elif spec is not None:
+        elif spec is not None and not metrics.get('recognized_codemode_preset'):
             summary=self.build_verified_support(spec,passport_id,verified[passport_id],task,publish,metrics)
         elif recipe_passport_id:
             summary=run_passport_recipe(self.mcp,recipe_passport_id,self.task_document_id,self.cancelled,publish,metrics,
@@ -3669,6 +3752,8 @@ class App(tk.Tk):
         else:
             summary=None
         if self.cancelled.is_set():return None
+        if metrics.get('recognized_codemode_preset') and metrics.get('passport_lobed_completed'):
+            return None  # An approved partial preset leaves its deferred outline for separate review.
         if summary:
             if (metrics.get('execution_route')=='passport_stepwise' and metrics.get('recipe_fallback') in
                     ('workflow_dependencies_changed','workflow_bridge_changed','workflow_cad_version_changed')):
@@ -4633,6 +4718,8 @@ class App(tk.Tk):
         self.settings_back.pack_forget()
         self.settings_button.pack(side='right',after=self.pin_button,padx=(4,0))
         self.header_title.configure(text='ИИ-ассистент')
+        if demo_edition():self.header_title.configure(font=('Segoe UI',11 if self.compact_header else 14,'bold'))
+        if demo_edition():self.guide_button.pack(side='left',after=self.theme_button,padx=(4,0))
         self.chat_shell.pack(fill='both',expand=True)
         self.update_header_status()
 
@@ -4673,7 +4760,8 @@ class App(tk.Tk):
         self.chat_shell.pack_forget()
         self.quick_settings.pack_forget()
         self.settings_button.pack_forget()
-        self.header_title.configure(text='Настройки')
+        self.header_title.configure(text='Настройки подключения' if demo_edition() else 'Настройки')
+        if demo_edition():self.header_title.configure(font=('Segoe UI',10,'bold'))
         self.settings_back.pack(side='right',after=self.pin_button,padx=(4,0))
         page=ttk.Frame(self.body,name='connection_page')
         self.connection_page=page
@@ -4732,12 +4820,24 @@ class App(tk.Tk):
         cad_header.pack(fill='x',pady=(0,4))
         ttk.Label(cad_header,text='Режим CAD',style='ChatSurface.TLabel',
                   font=('Segoe UI',10,'bold')).pack(side='left')
-        RoundButton(cad_header,text='Освободить MCP',command=self.release,width=122,
-                    backdrop='surface').pack(side='right',padx=(6,0))
-        mode_picker=ttk.Combobox(cad_card.inner,textvariable=self.mcp_mode,values=CAD_MODES,
+        if not demo_edition():
+            RoundButton(cad_header,text='Освободить MCP',command=self.release,width=122,
+                        backdrop='surface').pack(side='right',padx=(6,0))
+        mode_picker=ttk.Combobox(cad_card.inner,textvariable=self.mcp_mode,values=DEMO_CAD_MODES if demo_edition() else CAD_MODES,
                                  state='readonly',width=12,style='Surface.TCombobox')
         mode_picker.pack(fill='x')
         mode_picker.bind('<<ComboboxSelected>>',self.mcp_mode_changed)
+        cad_actions=ttk.Frame(cad_card.inner,style='ChatSurface.TFrame')
+        cad_actions.pack(fill='x',pady=(6,0))
+        RoundButton(cad_actions,text='Сценарии' if demo_edition() else 'Папка сценариев Codemode',
+                    width=106 if demo_edition() else 194,backdrop='surface',hint='Папка сценариев Codemode',
+                    command=lambda:self.open_journal_folder(DATA/'recipes'/'verified',title='Сценарии Codemode')
+                    ).pack(side='left')
+        if demo_edition():
+            RoundButton(cad_actions,text='Геометрия',width=108,backdrop='surface',hint='Проверить геометрию',
+                        command=lambda:(self.close_settings(),self.check_geometry())).pack(side='left',padx=(5,0))
+            RoundButton(cad_header,text='⏏',command=self.release,width=34,
+                        hint='Освободить MCP',backdrop='surface').pack(side='right')
         ttk.Label(journal_card.inner,text='Журналы',style='ChatSurface.TLabel',
                   font=('Segoe UI',10,'bold')).pack(anchor='w',pady=(4,6))
         RoundButton(journal_card.inner,text='Открыть',command=self.show_journals,width=78,
@@ -4745,13 +4845,17 @@ class App(tk.Tk):
                     backdrop='surface').pack(anchor='w')
 
         def arrange_cards(event):
-            wide=event.width>=2*max(cad_card.inner.winfo_reqwidth()+20,165)+8
+            wide=(event.width>=cad_card.inner.winfo_reqwidth()+journal_card.inner.winfo_reqwidth()+58
+                  if demo_edition() else event.width>=2*max(cad_card.inner.winfo_reqwidth()+20,165)+8)
             cad_card.grid(row=0,column=0,columnspan=1 if wide else 2,sticky='nsew',
                           padx=(0,4 if wide else 0))
             journal_card.grid(row=0 if wide else 1,column=int(wide),columnspan=1 if wide else 2,
                               sticky='nsew',padx=(4 if wide else 0,0),pady=(0 if wide else 8,0))
 
-        tools_panel.columnconfigure((0,1),weight=1,uniform='settings')
+        if demo_edition():
+            tools_panel.columnconfigure(0,weight=3)
+            tools_panel.columnconfigure(1,weight=2)
+        else:tools_panel.columnconfigure((0,1),weight=1,uniform='settings')
         cad_card.grid(row=0,column=0,columnspan=2,sticky='ew')
         journal_card.grid(row=1,column=0,columnspan=2,sticky='ew',pady=(8,0))
         tools_panel.bind('<Configure>',arrange_cards)
@@ -4774,7 +4878,7 @@ class App(tk.Tk):
         ttk.Entry(journal_folder.inner,textvariable=location,state='readonly').pack(fill='x',pady=(4,4))
         log_actions=ttk.Frame(journal_folder.inner,style='ChatSurface.TFrame')
         log_actions.pack(fill='x')
-        RoundButton(log_actions,text='Выбрать папку',backdrop='surface',width=114,
+        RoundButton(log_actions,text='Выбрать папку',backdrop='surface',width=150 if demo_edition() else 114,
                     command=choose_log_folder).pack(side='left')
         RoundButton(log_actions,text='Открыть',backdrop='surface',width=78,
                     command=lambda:self.open_journal_folder(location.get())).pack(side='left',padx=(6,0))
@@ -4785,11 +4889,12 @@ class App(tk.Tk):
         provider_body.columnconfigure(0,weight=1)
         fields={}
         entries={}
+        demo=demo_edition()
         connection_mode=tk.StringVar(value=self.mode.get())
-        ttk.Label(provider_body,text='Способ подключения',style='ChatSurface.TLabel',
+        ttk.Label(provider_body,text='API' if demo else 'Способ подключения',style='ChatSurface.TLabel',
                   font=('Segoe UI',10,'bold')).grid(row=0,column=0,sticky='w',pady=(0,6))
         providers=ttk.Frame(provider_body,name='providers',style='ChatSurface.TFrame')
-        providers.grid(row=1,column=0,sticky='ew',pady=(0,6))
+        if not demo:providers.grid(row=1,column=0,sticky='ew',pady=(0,6))
         active_provider=self.settings['mode']
         expanded_provider=None
         provider_buttons={}
@@ -4920,6 +5025,8 @@ class App(tk.Tk):
 
         show_advanced=tk.BooleanVar(value=False)
 
+        if demo:expanded_provider='API'
+
         def refresh_visibility():
             for provider,group in groups.items():
                 if provider==expanded_provider:group.grid()
@@ -4980,7 +5087,7 @@ class App(tk.Tk):
                 if self.bound_pid:values['tflex_pid']=self.bound_pid
                 data=dict(self.settings,**values);data['mode']=provider
                 key=data.pop('api_key');data['protected_key']=secret(key) if key else ''
-                (DATA/'settings.json').write_text(json.dumps(data,ensure_ascii=False,indent=2),'utf-8')
+                settings_path().write_text(json.dumps(data,ensure_ascii=False,indent=2),'utf-8')
                 self.mode.set(provider)
                 self.close_settings()
                 self.apply_connection_settings(values)
@@ -5010,9 +5117,9 @@ class App(tk.Tk):
         actions.columnconfigure(2,weight=1)
         RoundButton(actions,text='Назад',command=self.close_settings,width=82,
                     hint='Вернуться к черновику чата').grid(row=0,column=0,sticky='w')
-        api_check=RoundButton(actions,text='Проверить API',command=test_api,width=112)
+        api_check=RoundButton(actions,text='Проверить API',command=test_api,width=146 if demo else 112)
         api_check.grid(row=0,column=1,sticky='w',padx=(8,0))
-        save_button=RoundButton(actions,text='Сохранить',command=save,color='save',width=94)
+        save_button=RoundButton(actions,text='Сохранить',command=save,color='save',width=115 if demo else 94)
         save_button.grid(row=0,column=3,sticky='e')
         self.update_header_status()
         win.columnconfigure(0,weight=1)

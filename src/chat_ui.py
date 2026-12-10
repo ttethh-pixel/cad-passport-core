@@ -317,7 +317,7 @@ def draw_round_background(canvas,width,height,radius,fill,outline,background):
 
 
 def button_icon(master,symbol,color):
-    size=16
+    size=20 if symbol=="⚙" else 16
     scale=4
     image=Image.new('RGBA',(size*scale,size*scale))
     pen=ImageDraw.Draw(image)
@@ -346,6 +346,17 @@ def button_icon(master,symbol,color):
     elif symbol=='↑':
         line((4,7),(8,3),(12,7))
         line((8,3),(8,13))
+    elif symbol=='⚙':
+        from math import cos, pi, sin
+        center=size*scale/2
+        points=[]
+        for tooth in range(8):
+            angle=tooth*pi/4
+            for shift,radius in ((-.38,6.5),(-.23,6.5),(-.20,9),(.20,9),(.23,6.5),(.38,6.5)):
+                points.append((center+radius*scale*cos(angle+shift),center+radius*scale*sin(angle+shift)))
+        pen.polygon(points,fill=color)
+        hole=3*scale
+        pen.ellipse((center-hole,center-hole,center+hole,center+hole),fill=0)
     elif symbol=='✓':
         line((3,8),(6,11),(13,4))
     else:
@@ -404,7 +415,7 @@ class RoundButton(tk.Canvas):
         if symbol in ('◐','☀','☾','📌','×','−','+','⚙','⏏','↻','↑'):
             label_width=self.label_font.measure(label)
             x=center-(label_width+6)/2 if label else center
-            if symbol in ('📌','⚙','⏏','↻'):
+            if symbol in ('📌','⏏','↻'):
                 self.create_text(x,height/2-1,text=symbol,fill=fg,font=('Segoe UI Symbol',11),tags='label')
             else:
                 key=(symbol,fg)

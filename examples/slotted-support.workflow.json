@@ -1,0 +1,333 @@
+{
+  "version": 2,
+  "inputSchema": {
+    "type": "object",
+    "properties": {},
+    "required": [],
+    "additionalProperties": false
+  },
+  "steps": [
+    {
+      "key": "base",
+      "id": "create_block",
+      "args": {
+        "name": "base",
+        "x_mm": 120,
+        "y_mm": 70,
+        "z_mm": 30,
+        "center_mm": [
+          0,
+          0,
+          15
+        ]
+      }
+    },
+    {
+      "key": "tower",
+      "id": "create_cylinder",
+      "args": {
+        "name": "tower",
+        "diameter_mm": 60,
+        "height_mm": 70,
+        "center_mm": [
+          0,
+          0,
+          65
+        ],
+        "axis": "Z"
+      }
+    },
+    {
+      "key": "stock",
+      "id": "boolean",
+      "args": {
+        "name": "stock",
+        "target_ref": {
+          "$step": "base"
+        },
+        "tool_ref": {
+          "$step": "tower"
+        },
+        "type": "Unite"
+      }
+    },
+    {
+      "key": "left_profile",
+      "id": "create_polygon_profile",
+      "args": {
+        "name": "left_profile",
+        "plane": "Top",
+        "points_mm": [
+          [
+            -25,
+            -30
+          ],
+          [
+            -45,
+            -30
+          ],
+          [
+            -30,
+            -80
+          ],
+          [
+            -25,
+            -80
+          ]
+        ]
+      }
+    },
+    {
+      "key": "left_rib",
+      "id": "extrude",
+      "args": {
+        "name": "left_rib",
+        "profile_ref": {
+          "$step": "left_profile"
+        },
+        "depth_mm": 10
+      }
+    },
+    {
+      "key": "left_placed",
+      "id": "transform_operation",
+      "args": {
+        "name": "left_placed",
+        "target_ref": {
+          "$step": "left_rib"
+        },
+        "translation_mm": [
+          0,
+          5,
+          0
+        ],
+        "rotation_deg": [
+          90,
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "key": "left_joined",
+      "id": "boolean",
+      "args": {
+        "name": "left_joined",
+        "target_ref": {
+          "$step": "stock"
+        },
+        "tool_ref": {
+          "$step": "left_placed"
+        },
+        "type": "Unite"
+      }
+    },
+    {
+      "key": "right_profile",
+      "id": "create_polygon_profile",
+      "args": {
+        "name": "right_profile",
+        "plane": "Top",
+        "points_mm": [
+          [
+            25,
+            -30
+          ],
+          [
+            45,
+            -30
+          ],
+          [
+            30,
+            -80
+          ],
+          [
+            25,
+            -80
+          ]
+        ]
+      }
+    },
+    {
+      "key": "right_rib",
+      "id": "extrude",
+      "args": {
+        "name": "right_rib",
+        "profile_ref": {
+          "$step": "right_profile"
+        },
+        "depth_mm": 10
+      }
+    },
+    {
+      "key": "right_placed",
+      "id": "transform_operation",
+      "args": {
+        "name": "right_placed",
+        "target_ref": {
+          "$step": "right_rib"
+        },
+        "translation_mm": [
+          0,
+          5,
+          0
+        ],
+        "rotation_deg": [
+          90,
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "key": "right_joined",
+      "id": "boolean",
+      "args": {
+        "name": "right_joined",
+        "target_ref": {
+          "$step": "left_joined"
+        },
+        "tool_ref": {
+          "$step": "right_placed"
+        },
+        "type": "Unite"
+      }
+    },
+    {
+      "key": "left_notch",
+      "id": "create_block",
+      "args": {
+        "name": "left_notch",
+        "x_mm": 16,
+        "y_mm": 30,
+        "z_mm": 31,
+        "center_mm": [
+          -53,
+          0,
+          14.5
+        ]
+      }
+    },
+    {
+      "key": "right_notch",
+      "id": "create_block",
+      "args": {
+        "name": "right_notch",
+        "x_mm": 16,
+        "y_mm": 30,
+        "z_mm": 31,
+        "center_mm": [
+          53,
+          0,
+          14.5
+        ]
+      }
+    },
+    {
+      "key": "notched",
+      "id": "boolean",
+      "args": {
+        "name": "notched",
+        "target_ref": {
+          "$step": "right_joined"
+        },
+        "tool_refs": [
+          {
+            "$step": "left_notch"
+          },
+          {
+            "$step": "right_notch"
+          }
+        ],
+        "type": "Subtract"
+      }
+    },
+    {
+      "key": "through_bore",
+      "id": "create_cylinder",
+      "args": {
+        "name": "through_bore",
+        "diameter_mm": 15,
+        "height_mm": 102,
+        "center_mm": [
+          0,
+          0,
+          50
+        ],
+        "axis": "Z"
+      }
+    },
+    {
+      "key": "drilled",
+      "id": "boolean",
+      "args": {
+        "name": "drilled",
+        "target_ref": {
+          "$step": "notched"
+        },
+        "tool_ref": {
+          "$step": "through_bore"
+        },
+        "type": "Subtract"
+      }
+    },
+    {
+      "key": "counterbore",
+      "id": "create_cylinder",
+      "args": {
+        "name": "counterbore",
+        "diameter_mm": 30,
+        "height_mm": 51,
+        "center_mm": [
+          0,
+          0,
+          75.5
+        ],
+        "axis": "Z"
+      }
+    },
+    {
+      "key": "counterbored",
+      "id": "boolean",
+      "args": {
+        "name": "counterbored",
+        "target_ref": {
+          "$step": "drilled"
+        },
+        "tool_ref": {
+          "$step": "counterbore"
+        },
+        "type": "Subtract"
+      }
+    },
+    {
+      "key": "slot",
+      "id": "create_block",
+      "args": {
+        "name": "slot",
+        "x_mm": 20,
+        "y_mm": 62,
+        "z_mm": 31,
+        "center_mm": [
+          0,
+          0,
+          85.5
+        ]
+      }
+    },
+    {
+      "key": "finished",
+      "id": "boolean",
+      "args": {
+        "name": "finished",
+        "target_ref": {
+          "$step": "counterbored"
+        },
+        "tool_ref": {
+          "$step": "slot"
+        },
+        "type": "Subtract"
+      }
+    }
+  ]
+}

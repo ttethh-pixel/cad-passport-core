@@ -447,6 +447,9 @@ class Task:
         elif kind=='drawing_read_completed':
             self.completed.add('geometry')
             self.move('passport',now)
+        elif kind=='demode_progress':
+            self.current=e['text']
+            self.move('build',now)
         elif kind=='construction_preparing':
             self.completed.add('passport')
             self.current='Паспорт проверен. Подбираю операции для построения.'

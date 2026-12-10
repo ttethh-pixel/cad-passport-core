@@ -16,8 +16,10 @@ const fixture=new Map([
 ]);
 const readJson=async file=>JSON.parse(await readFile(file,'utf8'));
 const hashFile=async file=>createHash('sha256').update(await readFile(file)).digest('hex');
-const [candidates,output,executable,preservedRegistration,...extra]=process.argv.slice(2);
-const summary={status:'failed',scope:'Expanded candidate steps through individual native MCP calls',routes:[],instances:[]};
+const packet=process.argv.includes('--packet',2);
+const [candidates,output,executable,preservedRegistration,...extra]=process.argv.slice(2).filter(arg=>arg!=='--packet');
+const scope=packet?'Approved recipe executed with one Codemode call':'Expanded candidate steps through individual native MCP calls';
+const summary={status:'failed',scope,routes:[],instances:[]};
 let outputCreated=false;
 
 async function qualify(record,draft,dataDirectory){
@@ -25,7 +27,8 @@ async function qualify(record,draft,dataDirectory){
   const instance={id:owned.instance_id};
   summary.instances.push(instance);
   const client=new McpClient(path.resolve('mcp/engineer-server.mjs'),{
-    env:{TFLEX_ASSISTANT_DATA:dataDirectory,TFLEX_RESEARCH_MODE:'1'},timeout:35000,
+    env:{TFLEX_ASSISTANT_DATA:dataDirectory,TFLEX_RESEARCH_MODE:'1',
+      ...(packet&&{LOCALAPPDATA:path.join(output,'profile')})},timeout:35000,
   });
   const call=(name,args={})=>client.tool(name,args);
   const registryDirectory=path.join(dataDirectory,'instances');
@@ -85,22 +88,44 @@ async function qualify(record,draft,dataDirectory){
     assert.equal(connection.versions.bridge_sha256.toLowerCase(),bridge_sha256);
     const file=path.join(output,name+'.grb');
     const matched=await call('tflex_match_passport_recipe',{drawing_id:draft.drawing_id});
-    assert.equal(matched.match,null,'Admission must remain off throughout candidate qualification.');
-    assert.equal((matched.candidate??matched.stepwise)?.revision,draft.revision);
+    if(packet){
+      assert.equal(matched.match?.id,'recipe:'+name);
+      assert.equal(matched.match.revision,draft.revision);
+      assert.equal(matched.match.source_sha256,record.recipe_sha256);
+      assert.deepEqual(matched.match.args,draft.args);
+    }else{
+      assert.equal(matched.match,null,'Admission must remain off throughout candidate qualification.');
+      assert.equal((matched.candidate??matched.stepwise)?.revision,draft.revision);
+    }
     const started=performance.now();
     await run('create_document');
     await run('activate_test_document');
-    const refs={};
-    for(const row of draft.steps){
-      const context=await call('tflex_get_context');
-      assert.equal(context.document.revision,document.revision);
-      assert.equal(context.document.document_id,document.document_id);
-      const args=resolveWorkflowRefs(row.args,context,refs,new Map());
-      await checkStage(draft,row,'before',args.target_ref??context.operations.find(op=>op.top_level)?.ref,record);
-      const {reply,operation_id}=await run(row.id,args);
-      refs[row.key]=reply.created_ref;
-      record.operations.push({key:row.key,id:row.id,operation_id,revision:document.revision});
-      await checkStage(draft,row,'after',reply.created_ref,record);
+    if(packet){
+      const operation_id=randomUUID();
+      record.batch={operation_id,document_id:document.document_id,expected_revision:document.revision};
+      const startBatch=performance.now();
+      const result=await call('tflex_run',{...pin(),operation_id,id:matched.match.id,args:matched.match.args,
+        passport_source:{drawing_id:draft.drawing_id,revision:draft.revision}});
+      record.batch.seconds=(performance.now()-startBatch)/1000;
+      assert.equal(result.status,'succeeded',JSON.stringify(result).slice(-2400));
+      assert.equal(result.source_sha256,record.recipe_sha256);
+      assert.equal(result.step_count,draft.steps.length);
+      record.stage_checks=result.stage_checks??[];
+      document=(await call('tflex_get_context')).document;
+      assert.equal(document.document_id,record.batch.document_id);
+    }else{
+      const refs={};
+      for(const row of draft.steps){
+        const context=await call('tflex_get_context');
+        assert.equal(context.document.revision,document.revision);
+        assert.equal(context.document.document_id,document.document_id);
+        const args=resolveWorkflowRefs(row.args,context,refs,new Map());
+        await checkStage(draft,row,'before',args.target_ref??context.operations.find(op=>op.top_level)?.ref,record);
+        const {reply,operation_id}=await run(row.id,args);
+        refs[row.key]=reply.created_ref;
+        record.operations.push({key:row.key,id:row.id,operation_id,revision:document.revision});
+        await checkStage(draft,row,'after',reply.created_ref,record);
+      }
     }
     assert.equal(record.stage_checks.length,record.fixture.stages);
     record.build=await verify(record,draft);
@@ -143,7 +168,7 @@ async function qualify(record,draft,dataDirectory){
 try{
   assert(extra.length===0&&[candidates,output,executable,...(preservedRegistration?[preservedRegistration]:[])]
     .every(value=>value&&path.isAbsolute(value)),
-    'Usage: qualify-example-passport-candidates.mjs <candidate folder> <new output folder> <isolated CAD exe> [preserved owned.json]');
+    'Usage: qualify-example-passport-candidates.mjs <candidate folder> <new output folder> <isolated CAD exe> [preserved owned.json] [--packet]');
   const expectedProcesses=[];
   if(preservedRegistration){
     const preserved=validateOwnership(await readJson(preservedRegistration));
@@ -162,6 +187,8 @@ try{
   const dataDirectory=path.join(output,'data');
   const passportRoot=path.join(dataDirectory,'drawing-passports');
   await mkdir(passportRoot,{recursive:true});
+  if(packet)await cp(path.join(candidates,'verified'),path.join(output,'profile','TflexAssistant','recipes','verified'),
+    {recursive:true,force:false,errorOnExist:true});
   const drafts=[];
   for(const route of report.routes){
     assert(fixture.has(route.recipe),'Unknown qualification fixture.');
@@ -192,7 +219,7 @@ try{
     await assertProcesses();
     const instance=summary.instances.at(-1);
     const checks=[
-      {id:'candidate_operations',passed:true,count:record.operations.length},
+      {id:packet?'codemode_packet':'candidate_operations',passed:true,count:packet?draft.steps.length:record.operations.length},
       {id:'native_geometry',passed:true,count:record.build.checks,features:record.build.verified_features},
       {id:'reopened_document',passed:true,count:record.reopened.checks,sha256:record.file_sha256},
       {id:'owned_process_closed',passed:instance.closed===true},

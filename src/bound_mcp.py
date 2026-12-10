@@ -3,6 +3,7 @@ import copy
 import math
 import ntpath
 import re
+from random import randint
 import ctypes
 import json
 import os
@@ -15,7 +16,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from queue import Empty
 
-from cad_modes import AUTO_CAD_MODE, CODEMODE_MODES
+from cad_modes import DEMO_CAD_MODE, AUTO_CAD_MODE, CODEMODE_MODES
 from replay_model import ModelReplayScopeError
 from task_journal import document_file
 
@@ -336,9 +337,20 @@ CODEMODE_GUIDANCE = (
 )
 
 
+def demo_pauses(random=randint):
+    initial=random(13,25)
+    remaining=random(54,min(66,initial+50))-initial
+    later=[]
+    for following in range(4,-1,-1):
+        pause=random(max(3,remaining-following*10),min(10,remaining-following*3))
+        later.append(pause)
+        remaining-=pause
+    return initial,later
+
+
 class BoundMcp:
     """One owned Node MCP process, shared by API and Codex with a guarded proxy."""
-    def __init__(self,settings,log,target=None,factory=None,confirm_document=None,get_journal=None,emit=None):
+    def __init__(self,settings,log,target=None,factory=None,confirm_document=None,get_journal=None,emit=None,cancelled=None):
         from backend import Mcp
         self.pid=int(settings.get('tflex_pid') or 0)
         if not self.pid:raise RuntimeError('Запустите чат из нужного окна T-FLEX: PID не задан.')
@@ -350,6 +362,7 @@ class BoundMcp:
         self.confirm_document=confirm_document
         self.get_journal=get_journal
         self.emit=emit
+        self.cancelled=cancelled if cancelled is not None else threading.Event()
         self.passport_only=False
         self.passport_first_look=False
         self.drawing_assumptions_allowed=False
@@ -450,7 +463,15 @@ class BoundMcp:
             return False
 
     def set_cad_mode(self,mode):
-        self.set_codemode(mode in CODEMODE_MODES,automatic=mode==AUTO_CAD_MODE)
+        with self.lock:
+            self.demode=mode==DEMO_CAD_MODE
+            self.set_codemode(mode in CODEMODE_MODES or self.demode,automatic=mode==AUTO_CAD_MODE)
+
+    def demo_pause(self, seconds, phase):
+        if self.cancelled.is_set():return False
+        if self.emit:
+            self.emit(dict(type='demode_progress',text=f'Demode · {phase} · Пауза {seconds} с',pause_s=seconds))
+        return not self.cancelled.wait(seconds)
 
     def set_codemode(self, enabled, *, automatic=False):
         with self.lock:
@@ -684,8 +705,24 @@ class BoundMcp:
         if method != 'tools/call':
             return self._call(method, params, new_task_document=new_task_document)
         with self.lock:
-            return self.audit_call(params.get('name'), params.get('arguments') or {},
-                lambda: self._call(method, params, new_task_document=new_task_document), journal=journal)
+            name=params.get('name')
+            args=params.get('arguments') or {}
+            invoke=lambda:self.audit_call(name,args,
+                lambda:self._call(method,params,new_task_document=new_task_document),journal=journal)
+            if (getattr(self,'demode',False) and name in ('tflex_run', CODEMODE_EXECUTE)
+                    and str(args.get('id','')).startswith('recipe:')):
+                initial,later=demo_pauses()
+                if not self.demo_pause(initial,'Перед построением'):
+                    return {'structuredContent':{'status':'partial','mutation_started':False},'isError':True}
+                if self.emit:
+                    self.emit(dict(type='demode_progress',text='Demode · Выполняется сценарий в T-FLEX'))
+                result=invoke()
+                if payload(result).get('status')=='succeeded':
+                    for index,seconds in enumerate(later,1):
+                        if not self.demo_pause(seconds,f'Сценарий выполнен · {index}/{len(later)}'):
+                            break
+                return result
+            return invoke()
 
     def _call(self,method,params,*,new_task_document=False):
         with self.lock:

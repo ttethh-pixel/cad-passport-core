@@ -21,7 +21,8 @@ class AppVersionTests(unittest.TestCase):
                 yield child
                 yield from descendants(child)
 
-        with tempfile.TemporaryDirectory() as directory, patch.object(app,'DATA',Path(directory)):
+        with (tempfile.TemporaryDirectory() as directory, patch.object(app,'DATA',Path(directory)),
+              patch.object(app,'demo_edition',return_value=False)):
             settings=app.DATA/'settings.json'
             settings.write_text(json.dumps({'mode':'API','api_profile':app.DEFAULT_API_PROFILE,
                                             'drawing_text_only':True}),encoding='utf-8')
@@ -59,11 +60,46 @@ class AppVersionTests(unittest.TestCase):
         import app
         from unittest.mock import patch
 
-        with tempfile.TemporaryDirectory() as directory, patch.object(app,'DATA',Path(directory)):
+        with (tempfile.TemporaryDirectory() as directory, patch.object(app,'DATA',Path(directory)),
+              patch.object(app,'demo_edition',return_value=False)):
             self.assertEqual(app.load_settings()['mcp_mode'],'MCP')
             settings=Path(directory)/'settings.json'
             settings.write_text(json.dumps({'mcp_mode':'Codemode'}),encoding='utf-8')
             self.assertEqual(app.load_settings()['mcp_mode'],'Codemode')
+
+    def test_demode_settings_are_separate_and_api_always_opens_expanded(self):
+        import app
+        from unittest.mock import patch
+
+        with (tempfile.TemporaryDirectory() as directory, patch.object(app,'DATA',Path(directory)),
+              patch.object(app,'demo_edition',return_value=True)):
+            regular=app.DATA/'settings.json'
+            regular.write_text(json.dumps({'mode':'Codex','mcp_mode':'Codemode'}),encoding='utf-8')
+            self.assertEqual(app.load_settings()['mcp_mode'],'Demode')
+            self.assertEqual(app.load_settings()['mode'],'API')
+            ui=app.App()
+            ui.withdraw()
+            try:
+                ui.settings_button.invoke()
+                page=str(ui.connection_panel)
+                api=next(row for row in ui.connection_panel.winfo_children()
+                         if any(str(child).startswith(page) and child.winfo_children()
+                                and any(str(n).endswith('.api') for n in child.winfo_children())
+                                for child in row.winfo_children()))
+                provider_body=next(group for group in api.winfo_children() if group.winfo_children()
+                                   and any(str(n).endswith('.api') for n in group.winfo_children()))
+                self.assertEqual(provider_body.nametowidget('api').winfo_manager(),'grid')
+                self.assertEqual(provider_body.nametowidget('providers').winfo_manager(),'')
+                self.assertEqual(ui.selector.winfo_manager(),'')
+                ui.mcp_mode.set('MCP')
+                with patch.object(ui,'background'):
+                    ui.mcp_mode_changed()
+                self.assertEqual(app.load_settings()['mcp_mode'],'MCP')
+                self.assertEqual(json.loads(regular.read_text('utf-8'))['mode'],'Codex')
+            finally:
+                for callback in ui.tk.splitlist(ui.tk.call('after','info')):
+                    ui.after_cancel(callback)
+                ui.destroy()
 
     def test_settings_read_the_packaged_version_or_the_source_version(self):
         from app import app_version

@@ -202,9 +202,11 @@ test('rounded hex support previews two passport sizes and matches only with a cu
   assert.equal(fallback.candidate.steps.length,32);
 });
 
-test('an audited bracket passport produces only an experimental parametric plan',async()=>{
+test('an audited bracket passport produces only an experimental parametric plan',async t=>{
+  const root=await mkdtemp(path.join(os.tmpdir(),'tflex-bracket-unreviewed-'));
+  t.after(()=>rm(root,{recursive:true,force:true,maxRetries:3,retryDelay:50}));
   for(const [axis,mount,bounds] of [[70,34,[117,88,80]],[75,32,[122,84,80]]]){
-    const result=await matchPassportRecipe(bracketRecord(axis,mount));
+    const result=await matchPassportRecipe(bracketRecord(axis,mount),root);
     assert.equal(result.reason,'bracket_candidate_needs_native_review');
     assert.equal(result.match,null);
     assert.equal(result.stepwise,undefined);
@@ -237,7 +239,9 @@ test('one bracket workflow previews both geometries, while the candidate stays u
   }
 });
 
-test('a bracket plan requires consistent audited geometry and explicit permission for assumed values',async()=>{
+test('a bracket plan requires consistent audited geometry and explicit permission for assumed values',async t=>{
+  const root=await mkdtemp(path.join(os.tmpdir(),'tflex-bracket-unreviewed-'));
+  t.after(()=>rm(root,{recursive:true,force:true,maxRetries:3,retryDelay:50}));
   const find=(r,id)=>r.body.features.find(f=>f.id===id).parameters;
   for(const change of [
     r=>{find(r,'mount_1').y.value=-32;},
@@ -251,17 +255,17 @@ test('a bracket plan requires consistent audited geometry and explicit permissio
   ]){
     const r=bracketRecord();
     change(r);
-    const result=await matchPassportRecipe(r);
+    const result=await matchPassportRecipe(r,root);
     assert.equal(result.reason,'bracket_passport_geometry_conflict');
     assert.equal(result.candidate,undefined);
   }
   const r=bracketRecord();
   Object.assign(find(r,'channel').z_min,{status:'assumed',note:'Положение дна принято по разрезу.'});
-  assert.equal((await matchPassportRecipe(r)).candidate,undefined);
+  assert.equal((await matchPassportRecipe(r,root)).candidate,undefined);
   r.body.allow_assumptions=true;
-  assert.ok((await matchPassportRecipe(r)).candidate);
+  assert.ok((await matchPassportRecipe(r,root)).candidate);
   r.audit.uncertain=['channel'];
-  assert.equal((await matchPassportRecipe(r)).reason,'passport_not_ready');
+  assert.equal((await matchPassportRecipe(r,root)).reason,'passport_not_ready');
 });
 
 test('a verified coaxial sleeve passport selects stepwise through-bore construction on legacy CAD',async()=>{
