@@ -257,6 +257,12 @@ def save_confirmed_gap_dimension(mcp, record, question, answer, cancelled):
     return save_checked_passport_update(mcp,update,cancelled,confirmed_fields=fields)
 
 
+def passport_rule_questions(record):
+    audit=record.get('audit') or {}
+    return list(dict.fromkeys(question['question'] for rule in audit.get('c2cad_rules',())
+                              for question in rule.get('questions',())))
+
+
 def construction_passport_blockers(record):
     audit=record.get('audit') or {}
     requirements=(record.get('body',{}).get('passport') or {}).get('source_requirements') or []
@@ -268,10 +274,9 @@ def construction_passport_blockers(record):
         return None
     failures={key:audit[key] for key in ('missing','uncertain','issues') if audit.get(key)}
     blockers={key:rows[:3] for key,rows in failures.items()}
-    questions=[row['question'] for rule in audit.get('c2cad_rules',())
-               for row in rule.get('questions',())]
+    questions=passport_rule_questions(record)
     if questions:
-        blockers['feature_questions']=list(dict.fromkeys(questions))[:3]
+        blockers['feature_questions']=questions[:3]
     more={key:len(rows) for key,rows in failures.items() if len(rows)>3}
     if more:
         blockers['total_by_kind']=more

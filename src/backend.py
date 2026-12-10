@@ -24,7 +24,7 @@ from bound_mcp import (AUTO_SEQUENCE, CODEMODE_GUIDANCE, CODEMODE_TOOLS, MCP_FAL
                        recover_native_write, native_geometry_outcome)
 from runtime_executables import installed_node, resolve_node_executable
 from passport_recipe import (construction_passport_blockers, DIRECTED_BORE_PASSPORT_FIELDS,
-                             DIRECTED_BORE_PASSPORT_GUIDANCE, DRAWING_PASSPORT_METHOD)
+                             DIRECTED_BORE_PASSPORT_GUIDANCE, DRAWING_PASSPORT_METHOD, passport_rule_questions)
 
 from uuid import uuid4
 
@@ -1004,8 +1004,10 @@ class ApiAgent:
             raise ValueError('An exact tool request requires one tool and no response schema')
         answer_retried = False
         passport_draft = passport_inventory = passport_write = False
-        source_numbers = (response_schema is not None and
-                          response_schema.get('name') == 'drawing_source_numbers')
+        response_name = (response_schema or {}).get('name')
+        source_numbers = response_name == 'drawing_source_numbers'
+        passport_review = response_name == 'drawing_passport_view_review'
+        passport_checkpoint = response_name == 'drawing_passport_compact_checkpoint'
         quick_schema = (isinstance(cancelled,InitialPassportRequests) or
                         isinstance(cancelled,PassportRequestWindow) and cancelled.quick)
         names = [tool['function']['name'] for tool in tools]
@@ -1036,8 +1038,9 @@ class ApiAgent:
         if response_schema is not None:
             body.update(stream=False, temperature=0, response_format={
                 'type': 'json_schema', 'json_schema': response_schema})
-            if source_numbers:
-                body.update(max_tokens=512, chat_template_kwargs={'enable_thinking':False})
+            if source_numbers or passport_review or passport_checkpoint:
+                body.update(max_tokens=512 if source_numbers else 768 if passport_review else 32768,
+                            chat_template_kwargs={'enable_thinking':False})
         elif self.settings.get('include_stream_usage') is True:
             body['stream_options']={'include_usage':True}
         headers = {'Content-Type':'application/json'}
@@ -2384,6 +2387,85 @@ class ApiAgent:
             raise PassportDraftBlocked('MCP не подтвердил сохранённый обмер. Проверьте текущую редакцию.')
         self.emit(event('passport_section_evidence_saved',drawing_id=drawing_id,revision=revision+1))
         return latest
+
+    def review_saved_visual_passport(self, record, attachments, vision_pass, cancelled):
+        from drawing_input import read_drawing_stroke_boxes
+        from drawing_passport_review import VIEW_REVIEW_SCHEMA, apply_review, review_views
+        from progress import event
+
+        source=record.get('source') or {}
+        digest=source.get('sha256')
+        original=None
+        for path in dict.fromkeys(attachments.values()):
+            if cancelled.is_set():
+                raise ProviderRequestCancelled()
+            try:
+                data=path.read_bytes()
+            except OSError:
+                continue
+            if digest and hashlib.sha256(data).hexdigest()==digest:
+                original=path,data
+                break
+
+        views=review_views(record)
+        if any(issue.get('code')=='OCR_VALUE_MISMATCH' for issue in (record.get('audit') or {}).get('issues',())):
+            # Audit boxes use original pixels. Ask for the whole owning view, not just the wrong label.
+            boxes=[row['box'] for row in views if row.get('reviewed') and
+                   all(type(n) is int for n in row['box'])]
+            boxes=list(dict.fromkeys(tuple(box) for box in boxes))
+            selected=[]
+            for box in boxes:
+                if len(selected)==3 or sum(w*h for _,_,w,h in selected)+box[2]*box[3]>4000000:
+                    continue
+                selected.append(list(box))
+            strokes=read_drawing_stroke_boxes(self.mcp,record['drawing_id'],record['revision'],selected,
+                                               line_limit=32) if selected else []
+            if strokes:
+                vision_pass.record_evidence('tflex_read_drawing_strokes',{'strokes':strokes})
+        else:
+            strokes=[]
+
+        review={}
+        item_id='passport-review-'+str(uuid4())
+        if original and views and not cancelled.is_set():
+            path,data=original
+            mime='image/jpeg' if path.suffix.lower() in ('.jpg','.jpeg') else 'image/png'
+            content=[
+                {'type':'text','text':'Исходный лист и рамки видов в его пикселях: '+json.dumps(
+                    views,ensure_ascii=False,separators=(',',':'))},
+                {'type':'image_url','image_url':{'url':'data:'+mime+';base64,'+base64.b64encode(data).decode()}},
+            ]
+            try:
+                request_window=vision_pass.start_request(cancelled)
+                item_id,message=self.request_completion([
+                    {'role':'system','content':(
+                        'Сверь названия и роли существующих видов по приложенному листу. '
+                        'Для перепутанного вида верни его прежний id, правильные label и kind. '
+                        'Оставляй пропуски в views, если роль ясна уже сейчас или ты сомневаешься. '
+                        'Ответ — только JSON по схеме. Размеры, шаги и признаки хранятся в прежней редакции.'
+                    )},
+                    {'role':'user','content':content},
+                ],[],request_window,response_schema=VIEW_REVIEW_SCHEMA)
+                if message.get('tool_calls'):
+                    raise ValueError('Досверка ждёт JSON в тексте ответа.')
+                review=json.loads(message.get('content') or '',object_pairs_hook=unique_json_object)
+            except (ProviderRequestCancelled, PassportPassExhausted, TimeoutError, OSError, ValueError) as error:
+                if cancelled.is_set():
+                    raise ProviderRequestCancelled() from error
+                self.emit(event('passport_view_review_unavailable',error_type=type(error).__name__))
+        if cancelled.is_set():
+            raise ProviderRequestCancelled()
+        update=apply_review(record,strokes,review)
+        if update is None:
+            text='Досверка сохранила текущую редакцию. Для оставшихся размеров нужен источник на чертеже.'
+            questions=passport_rule_questions(record)
+            if questions:
+                text='Досверка сохранила текущую редакцию.\n[УТОЧНЕНИЕ] '+' '.join(questions)
+        else:
+            item_id,text=self.write_recovered_passport(update,item_id,partial=True)
+        self.messages.append({'role':'assistant','content':text})
+        self.emit(event('message_completed',item_id=item_id,text=text))
+        return item_id,text
 
     def write_recovered_passport(self, update, item_id, *, partial=False):
         from progress import PASSPORT_SAVE, event
@@ -4358,6 +4440,9 @@ class ApiAgent:
                             break
             if vision_pass and not start_checked_plan:
                 vision_pass.check_request_budget()
+            if (compact_passport_source and vision_pass.limit_requests and vision_pass.remaining_requests==1
+                    and compact_passport_source.get('revision',0)>1):
+                return self.review_saved_visual_passport(compact_passport_source,attachments,vision_pass,cancelled)
             if (compact_passport_source and attachments
                     and (vision_pass.rounds > 0 or compact_passport_source['revision'] > 1)):
                 source_hash=(compact_passport_source.get('source') or {}).get('sha256')
@@ -4449,9 +4534,22 @@ class ApiAgent:
                             [item for item in tools if item['function']['name']==PASSPORT_SAVE],
                             request_cancelled,exact_tool=True)
                     elif compact_passport_source and vision_pass.remaining_requests==0:
-                        item_id,message = self.request_completion(history,
-                            [item for item in tools if item['function']['name']==PASSPORT_SAVE],
-                            request_cancelled,exact_tool=True)
+                        # The first answer may have failed before a draft existed. Keep the last request structured.
+                        item_id,reply = self.request_completion(history,[],request_cancelled,response_schema={
+                            'name':'drawing_passport_compact_checkpoint','strict':True,
+                            'schema':COMPACT_PASSPORT_DRAFT_SCHEMA,
+                        })
+                        try:
+                            if reply.get('tool_calls'):
+                                raise ValueError('Expected JSON passport data.')
+                            draft=json.loads(reply.get('content') or '',object_pairs_hook=unique_json_object)
+                            arguments=json.dumps({'draft':draft},ensure_ascii=False,allow_nan=False)
+                        except ValueError as error:
+                            raise PassportProviderStalled('Модель не вернула структурированный паспорт.') from error
+                        message={'role':'assistant','content':None,'tool_calls':[{
+                            'id':'passport-'+str(uuid4()),'type':'function',
+                            'function':{'name':PASSPORT_SAVE,'arguments':arguments},
+                        }]}
                     elif focused_verification:
                         item_id,message = self.request_completion(history,tools,request_cancelled,exact_tool=True)
                     elif edit_operations:

@@ -57,7 +57,7 @@ from support_passport import support_spec_from_drawing_passport
 from raster_stock_prototype import build_stock_prototype, read_stock_prototype, stock_prototype_passport
 from raster_stock_features import LABELS as STOCK_EXTENSION_LABELS, extension_spec
 from passport_recipe import (PASSPORT_GUIDANCE, build_passport_stepwise, construction_passport_blockers,
-                             continue_reviewed_axial_base, run_passport_recipe,
+                             continue_reviewed_axial_base, passport_rule_questions, run_passport_recipe,
                              save_checked_passport_update, save_confirmed_gap_dimension,
                              save_confirmed_plate_clarification)
 from annotated_plate import annotated_plate_hole_question, annotated_plate_update
@@ -3323,11 +3323,10 @@ class App(tk.Tk):
                 and isinstance(question,str) and question.strip()):
             return 'Черновик паспорта сохранён. Для продолжения сверки: '+question.strip()
         draft=record.get('body',{}).get('passport') or {}
-        rules=(record.get('audit') or {}).get('c2cad_rules',())
-        candidates=[question for rule in rules for question in rule.get('questions',())]
-        candidates.extend(draft.get('gaps',()))
-        questions=list(dict.fromkeys(gap['question'].strip() for gap in candidates
-                                     if isinstance(gap.get('question'),str) and gap['question'].strip()))
+        questions=passport_rule_questions(record)
+        questions.extend(gap['question'].strip() for gap in draft.get('gaps',())
+                         if isinstance(gap.get('question'),str) and gap['question'].strip())
+        questions=list(dict.fromkeys(questions))
         if questions:
             return 'Паспорт сохранён. Для продолжения уточните по листу. '+' '.join(questions)
         if record['revision']==1:
