@@ -891,6 +891,14 @@ class ApiAgent:
         if cancelled.is_set():
             raise RuntimeError('Остановлено перед следующим вызовом')
         history = without_repeated_attachments(messages)
+        task_metrics=getattr(self.mcp,'task_metrics',None)
+        if isinstance(task_metrics,dict) and task_metrics.get('locked_construction_passports'):
+            history = [
+                {**message,'content':[part for part in message['content'] if part.get('type')!='image_url']
+                 or [{'type':'text','text':'[Исходный лист прочитан, размеры переданы в паспорте.]'}]}
+                if message.get('role')=='user' and isinstance(message.get('content'),list) else message
+                for message in history
+            ]
         if self.small_local_context:
             history = local_request_history(compact_snapshot_history(history))
         if self.compact_context_history:

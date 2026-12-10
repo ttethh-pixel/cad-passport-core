@@ -120,6 +120,19 @@ class ApiProfileTests(unittest.TestCase):
             body = json.loads(call.args[0].data)
             self.assertEqual(body['chat_template_kwargs'], {'enable_thinking': False})
 
+    def test_qwen_build_sends_saved_geometry_without_earlier_drawing_images(self):
+        mcp=Mock(mode_instructions='',application_id='fixture',
+                 task_metrics={'locked_construction_passports':{'passport':2}})
+        agent=ApiAgent({'model':'Shokin','url':'https://provider.example/v1'},Mock(),Mock(),mcp=mcp)
+        messages=[{'role':'user','content':[{'type':'text','text':'Чертёж'},
+                    {'type':'image_url','image_url':{'url':'data:image/png;base64,YQ=='}}]},
+                  {'role':'user','content':'Размер из проверенного паспорта: 60 мм.'}]
+        with patch.object(agent,'read_provider_response',return_value=({'content':'Готово'},None)) as wire:
+            agent.request_completion(messages,[],threading.Event())
+        body=json.loads(wire.call_args.args[0].data)
+        self.assertNotIn('image_url',json.dumps(body))
+        self.assertIn('60 мм',body['messages'][-1]['content'])
+
     def test_flash_passport_write_keeps_read_tools_and_uses_32k_without_identical_retry(self):
         from backend import ProviderAnswerLimit
 

@@ -879,7 +879,7 @@ def is_flash_next(model):
     if not isinstance(model, str):
         return False
     identity = re.sub(r"[-_. ]+", "", model.strip().casefold().rsplit("/", 1)[-1])
-    return identity in ("shokin", "qwen38flashnext", "qwen38flashnextfp8", "qwen38flashnextnvfp4", "qwen38flashnextiq2xs")
+    return identity in ("shokin", "shokinmedium", "qwen38flashnext", "qwen38flashnextfp8", "qwen38flashnextnvfp4", "qwen38flashnextiq2xs")
 
 
 def use_compact_api_profile(settings):

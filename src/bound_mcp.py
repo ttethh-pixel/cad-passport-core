@@ -603,6 +603,10 @@ class BoundMcp:
                 'tflex_drawing_passport_overlay','tflex_read_drawing_region_ocr','tflex_analyze_drawing'):
             return ('Основные фрагменты уже приложены к этому ходу. Сохрани читаемую осевую часть '
                     'или закончи первый обзор. Дополнительные фрагменты доступны в следующем ходе.')
+        locked=(getattr(self,'task_metrics',None) or {}).get('locked_construction_passports',{})
+        if name=='tflex_save_drawing_passport' and args.get('drawing_id') in locked:
+            return ('Паспорт закреплён для текущего построения. Используйте сохранённые значения. '
+                    'Для изменения размеров завершите этот ход и откройте отдельную сверку паспорта.')
         save_error=self.passport_save_error(name,args)
         if save_error:return save_error
         if not (self.passport_only or self.save_only):return None

@@ -3513,6 +3513,17 @@ class App(tk.Tk):
         recipe_passport_id=passport_id
         if recipe_passport_id is None and create_document and len(verified)==1:
             recipe_passport_id=next(iter(verified))
+        locked_records={}
+        if self.settings.get('mode')=='API' and is_flash_next(self.settings.get('model')):
+            for identifier, revision in verified.items():
+                record=self.read_drawing_passport(self.mcp,identifier)
+                if record.get('drawing_id')!=identifier or record.get('revision')!=revision:
+                    raise RuntimeError('Паспорт изменился перед построением.')
+                body=record['body']
+                locked_records[identifier]={'revision':revision,'features':body.get('features',[]),
+                    'source_requirements':body['passport'].get('source_requirements',[])}
+            metrics['locked_construction_passports']=dict(verified)
+            publish('construction_passport_locked',revisions=dict(verified))
         spec=None
         if passport_id and create_document and not metrics.get('reviewed_axial_base'):
             record=self.read_drawing_passport(self.mcp,passport_id)
@@ -3569,7 +3580,14 @@ class App(tk.Tk):
             return summary+' Сохрани готовую модель по исходному заданию. Укажи путь сохранённого файла.'
         prompt=('Построй модель по проверенным паспортам и сверь её с исходными требованиями. '
                 'Исходное задание: '+task.prompt)
-        if verified:
+        if locked_records:
+            prompt+=('\nЗначения для построения переданы из проверенной редакции паспорта. '
+                     'Бери размеры, оси и связи из этих записей в указанных единицах; '
+                     'планируй CAD-операции по этим значениям. Для проверки используй ID признаков '
+                     'и редакции из записей. Если размер противоречит другому или недостаёт привязки, '
+                     'укажи ID признака и конкретное препятствие.\n'
+                     +json.dumps(locked_records,ensure_ascii=False,separators=(',',':')))
+        elif verified:
             versions=[f'Паспорт {key}, редакция {rev}' for key,rev in verified.items()]
             prompt+='\nПрочитай следующие сохранённые редакции через tflex_get_drawing_passport: '+'; '.join(versions)+'. '
         if metrics.get('recipe_fallback'):
@@ -3693,6 +3711,8 @@ class App(tk.Tk):
             '\nОтветы пользователя из исходного задания применяй только к тем же вопросам: '
             +json.dumps(scope.answers,ensure_ascii=False) if scope and scope.answers else '')
         allowed=self.mcp.drawing_assumptions_allowed is True
+        qwen_passport_first=(mode=='API' and self.settings.get('mode')=='API'
+                             and is_flash_next(self.settings.get('model')))
         passport_report=bool(source_passports and task.plan <= {'analysis','geometry','passport'})
         self.mcp.passport_only=bool(source_passports and (passport_report or prepare_first or passport_id or allowed))
         if metrics.get('reviewed_axial_base') and not use_ready_passport:
@@ -3782,7 +3802,8 @@ class App(tk.Tk):
                 if summary:
                     publish('message_completed',item_id='selected-edge-finish',text=summary)
                     return
-        if (mode=='API' and metrics.get('review_mode','Быстро')=='Быстро' and not self.settings['drawing_text_only']
+        if (mode=='API' and not qwen_passport_first and metrics.get('review_mode','Быстро')=='Быстро'
+                and not self.settings['drawing_text_only']
                 and not task.replay and not task.resume_from
                 and not task.requests_drawing() and 'save' not in task.plan and not self.task_document_id
                 and prepare_first and passport_id and not passport_report and not use_ready_passport
@@ -3840,7 +3861,7 @@ class App(tk.Tk):
             publish('clarification_requested',item_id=question_id,document=False)
             return self.wait_task_answer(task,answers,publish)
 
-        staged_raster = (mode=='API' and self.settings.get('mcp_mode') in ('MCP','Codemode')
+        staged_raster = (mode=='API' and not qwen_passport_first and self.settings.get('mcp_mode') in ('MCP','Codemode')
                 and quick_passport_requested()
                 and self.settings['drawing_text_only'] and self.mcp.passport_only
                 and passport_id and tuple(source_passports)==(passport_id,)
@@ -3926,7 +3947,8 @@ class App(tk.Tk):
                                        and len(source_passports)==1 else None)
                     draft_first=(ready_passport_id and prepare_first
                                  and not task.replay and not tried_passport_recovery
-                                 and (getattr(self.agent,'local_flash_preset',False) is True or quick_passport_requested())
+                                 and (qwen_passport_first or getattr(self.agent,'local_flash_preset',False) is True
+                                      or quick_passport_requested())
                                  and self.settings['drawing_text_only'] and self.agent.passport_draft_tool())
                     on_evidence = (lambda record, context: self.start_progressive_raster_stock(
                         record,context,publish,metrics)) if staged_raster and draft_first else None
@@ -3991,7 +4013,9 @@ class App(tk.Tk):
                                 vision_pass=VisionPassportPass(round_limit=2 if quick else 6,
                                     completed_rounds=int(quick and 'prototype_read_s' in metrics))
                             options['vision_pass']=vision_pass
-                        answer=self.agent.run(turn_prompt,images,self.cancelled,source_images=attachments,plate_prompt=plate_prompt,
+                        locked=bool(metrics.get('locked_construction_passports'))
+                        answer=self.agent.run(turn_prompt,() if locked else images,self.cancelled,
+                                              source_images=() if locked else attachments,plate_prompt=plate_prompt,
                                               require_execution=task.expects_cad_execution() and not task.build_observed,
                                               ready_passport_id=ready_passport_id,task_id=task.id,**options)
                 except PassportPassExhausted as error:

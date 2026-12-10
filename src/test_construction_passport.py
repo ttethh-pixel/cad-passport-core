@@ -134,6 +134,24 @@ class ConstructionPassportTests(unittest.TestCase):
         self.assertIn('tflex_verify_model_features', prompt)
         self.assertIn('Документ part', prompt)
 
+    def test_qwen_build_handoff_uses_saved_dimensions_in_both_cad_modes(self):
+        record={'drawing_id':'passport','revision':2,'body':{
+            'features':[{'id':'bore','parameters':{'diameter':{'value':60,'unit':'mm','status':'confirmed'}}}],
+            'passport':{'source_requirements':[{'feature_id':'bore','source':'Ø60'}]},
+        }}
+        self.app.read_drawing_passport.return_value=record
+        for cad_mode in ('MCP','Codemode'):
+            with self.subTest(mode=cad_mode), patch('app.run_passport_recipe',return_value=None) as recipe:
+                self.app.settings.update(mode='API',model='shokin-medium',mcp_mode=cad_mode)
+                metrics={}
+                prompt=App.begin_passport_build(self.app,self.task,'passport',[],{'passport':2},
+                                               False,Mock(),metrics)
+                self.assertEqual(metrics['locked_construction_passports'],{'passport':2})
+                self.assertIn('"diameter":{"value":60,"unit":"mm","status":"confirmed"}',prompt)
+                self.assertNotIn('Прочитай следующие сохранённые редакции',prompt)
+                self.assertEqual(recipe.call_args.kwargs['expected_passport_revision'],2)
+                self.assertEqual(recipe.call_args.kwargs['stepwise_only'],cad_mode=='MCP')
+
     def test_ocr_draft_asks_once_and_resumes_same_passport(self):
         from backend import PassportProviderStalled
         pending={'revision':1,'body':{'passport':{'gaps':[]}},
