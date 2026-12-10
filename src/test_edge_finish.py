@@ -30,6 +30,15 @@ class EdgeFinishTests(unittest.TestCase):
                 self.assertIsNone(edge_finish_starter(prompt))
                 self.assertIn('скругление R2 или фаску 2',edge_finish_clarification(prompt))
 
+    def test_ambiguous_finish_retains_a_single_selected_edge(self):
+        from edge_finish import edge_finish_clarification
+        selected={'total':1,'items':[{'kind':'edge','ref':{'id':3}}]}
+        prompt='На открытой модели сделай фаску на выделенном ребре R1,5'
+        question=edge_finish_clarification(prompt,selected)
+        self.assertEqual(question,'Вы имеете в виду скругление R1,5 или фаску 1,5 × 45°?')
+        self.assertIn('Какую кромку',edge_finish_clarification(prompt))
+        self.assertIsNone(edge_finish_clarification('Сними фаску 2 × 45° и скругли соседнюю кромку R1,5.'))
+
     def test_selected_edge_shortcut_does_not_drop_other_requested_actions(self):
         from edge_finish import selected_edge_finish
         selected={'total':1,'items':[{'kind':'edge','ref':{'id':3}}]}

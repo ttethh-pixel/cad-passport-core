@@ -61,6 +61,12 @@ const checkTypes={
     lower_transition_mm:tuple(number,2),void_below:{type:'boolean'},void_above:{type:'boolean'},
   },['center_xy_mm','diameter_mm','z_span_mm','void_below','void_above']),
 };
+checkTypes.bore_z.description='Положение и диаметр одного отверстия по Z. Для сквозного отверстия оба выхода открыты. Пример expected: '+
+  JSON.stringify({center_xy_mm:[0,0],diameter_mm:10,z_span_mm:[0,20],void_below:true,void_above:true});
+checkTypes.bore_axis.description='Положение одного отверстия по мировой оси. Координаты для X — Y,Z, для Y — X,Z, для Z — X,Y. Вход примера со стороны +X, дно со стороны меньшего X. Пример expected: '+
+  JSON.stringify({axis:'X',center_uv_mm:[0,8],diameter_mm:6,axial_span_mm:[12,20],void_below:false,void_above:true});
+checkTypes.bore_count.description='Сколько отверстий с одинаковыми осью, диаметром и интервалом в текстовой задаче. Для положения каждого отверстия используйте bore_z или bore_axis. Пример expected: '+
+  JSON.stringify({axis:'Z',diameter_mm:6,axial_span_mm:[0,8],count:4,void_below:true,void_above:true});
 const mountingEntryShape='mounting_entry_chamfer';
 const fields=['shape','hole_id','side','diameter','width','angle'];
 
@@ -96,7 +102,9 @@ const check=object({kind:{type:'string',enum:Object.keys(checkTypes)},expected:{
 export const modelVerificationTool={
   document_id:text,expected_revision:{type:'integer',minimum:0},
   drawing_id:text,passport_revision:{type:'integer',minimum:2},
-  required_features:list(object({feature_id:text,source:text},['feature_id','source']),100),
+  required_features:{...list(object({feature_id:text,source:text},['feature_id','source']),100),
+    description:'Для текстового задания. Повторите feature_id в features. Пример списка: '+
+      JSON.stringify([{feature_id:'hole_1',source:'Просверли сквозное отверстие Ø10 мм'}])},
   features:{...list(object({feature_id:text,checks:list({...check,
     properties:{...check.properties,expected:{anyOf:Object.values(checkTypes)}}},8)},['feature_id','checks']),100),minItems:0},
 };

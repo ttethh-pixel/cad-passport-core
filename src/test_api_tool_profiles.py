@@ -17,6 +17,16 @@ def reply(message):
 
 
 class ApiProfileTests(unittest.TestCase):
+    def test_ambiguous_chamfer_is_resolved_before_model_or_mcp(self):
+        mcp=Mock(mode_instructions='',application_id='fixture')
+        agent=ApiAgent({'url':'https://example.com/v1','model':'Shokin'},Mock(),Mock(),mcp=mcp)
+        with patch.object(agent,'request_completion') as request:
+            _,answer=agent.run('На открытой модели сделай фаску на выделенном ребре R2',[],threading.Event())
+        self.assertIn('[УТОЧНЕНИЕ]',answer)
+        self.assertIn('скругление R2 или фаску 2 × 45°',answer)
+        request.assert_not_called()
+        mcp.call.assert_not_called()
+
     def test_specialized_request_keeps_common_rules_and_machine_readable_schema(self):
         from chat_system_rules import CHAT_SYSTEM_RULES, with_chat_system_rules
 

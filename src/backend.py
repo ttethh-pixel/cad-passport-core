@@ -54,7 +54,7 @@ from side_blind_bore import TOOLS as SIDE_BORE_TOOLS, drill_side_blind_bore, par
 from open_stock_parts import build_fork, build_housing, parse_fork, parse_housing
 from linear_bore_edit import TOOLS as LINEAR_BORE_TOOLS, edit_linear_bore_array, parse_linear_bore_edit
 from cylinder_height_edit import TOOLS as CYLINDER_HEIGHT_TOOLS, change_cylinder_height, parse_cylinder_height
-from edge_finish import (TOOLS as EDGE_FINISH_TOOLS, edge_finish_starter, finish_edge,
+from edge_finish import (TOOLS as EDGE_FINISH_TOOLS, edge_finish_clarification, edge_finish_starter, finish_edge,
                          outer_edge_sides, parse_edge_finish, verify_finished_edge)
 from second_drawing_section import TOOLS as SECOND_SECTION_TOOLS, add_second_section, requests_second_section
 from drawing_view_edit import TOOLS as DRAWING_VIEW_EDIT_TOOLS, edit_drawing_views, parse_view_edit
@@ -3444,12 +3444,18 @@ class ApiAgent:
     def _run(self, prompt, images, cancelled, *, source_images=None, plate_prompt=None,
             require_execution=False, ready_passport_id=None, vision_pass=None):
         from progress import PASSPORT_SAVE, Task, asks_for_document, clarification, event, stage_label, safe, tool_failure
+        original_request = plate_prompt or prompt.partition('\n')[0]
+        if not images and not source_images:
+            question=edge_finish_clarification(original_request)
+            if question:
+                item_id='edge-clarification-'+str(uuid4())
+                self.emit(event('message_completed',item_id=item_id,text=question))
+                return item_id,'[УТОЧНЕНИЕ] '+question
         if not self.mcp:
             if not self.owns_mcp:raise RuntimeError('Связь с закреплённым MCP потеряна. Освободите MCP и подключитесь заново; исход операции нужно проверить.')
             self.mcp = Mcp(self.settings)
         attachments = {f'attachment:{i}': path.resolve()
                        for i, path in enumerate(images if source_images is None else source_images, 1)}
-        original_request = plate_prompt if plate_prompt else prompt.partition('\n')[0]
         requested_uuid = _OPERATION_UUID.search(original_request)
         previous_uuid = (self.last_mutation_uuid
                          if self.needs_resume_context or _OPERATION_STATUS_REQUEST.search(original_request) else None)

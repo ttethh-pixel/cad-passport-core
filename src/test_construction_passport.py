@@ -134,6 +134,24 @@ class ConstructionPassportTests(unittest.TestCase):
         self.assertIn('tflex_verify_model_features', prompt)
         self.assertIn('Документ part', prompt)
 
+    def test_ambiguous_chamfer_with_selected_edge_waits_before_calling_model(self):
+        self.task.prompt='Добавь фаску R2 на выбранном ребре'
+        doc={'document_id':'part','revision':3}
+        self.app.mcp.document=doc
+        self.app.mcp.tools=[]
+        self.task.selection={'document':doc,'total':1,'items':[{
+            'kind':'edge','ref':{**doc,'kind':'edge','id':7},
+        }]}
+        self.app.wait_task_answer=Mock(return_value=None)
+        publish=Mock()
+        App.run_task_turns(self.app,self.task,self.task.prompt,[],'API',None,{},publish)
+        self.app.wait_task_answer.assert_called_once()
+        self.app.agent.run.assert_not_called()
+        self.app.mcp.call.assert_not_called()
+        questions=[call.kwargs['text'] for call in publish.call_args_list
+                   if call.args[0]=='message_completed']
+        self.assertEqual(questions,['Вы имеете в виду скругление R2 или фаску 2 × 45°?'])
+
     def test_ready_stock_starts_before_the_full_passport_and_uses_checked_plan(self):
         stage={'scope':'rectangular_stock','feature_id':'base','drawing_id':'passport','revision':2,
                'size_mm':[60,30,8],'center_mm':[0,0,4]}

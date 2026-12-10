@@ -1,7 +1,9 @@
 """Apply and verify one explicit edge finish on an existing rectangular block."""
 
 from itertools import product
+import json
 import math
+from pathlib import Path
 import re
 from uuid import uuid4
 
@@ -40,10 +42,9 @@ _SELECTED_FINISH = re.compile(
     rf'|(?:(?:добавь|сделай|поставь)\s+скругление|скругли)\s*(?:R\s*|(?:с\s+)?радиусом\s+)({_NUMBER})\s*(?:мм)?)'
     +_SELECTED_EDGE+_ONLY_SELECTED_EDGE+r'[.!]?\s*', re.I,
 )
-_AMBIGUOUS_EDGE_FINISH = re.compile(
-    rf'\s*(?:добавь|сделай|сними|поставь)\s+фаску\s+(?:(?:с\s+)?радиусом\s+|R\s*)({_NUMBER})'
-    r'\s*(?:мм)?'+_SELECTED_EDGE+r'[.!]?\s*', re.I,
-)
+_CHAMFER_INTENT = json.loads((Path(__file__).resolve().parents[1] / 'catalog' / 'operation-intent.json')
+                            .read_text(encoding='utf-8'))['chamfer_with_radius']
+_AMBIGUOUS_EDGE_FINISH = re.compile(_CHAMFER_INTENT['pattern'], re.I)
 
 
 def selected_edge_finish(prompt, snapshot):
@@ -63,16 +64,21 @@ def selected_edge_finish(prompt, snapshot):
     return ('chamfer' if width else 'fillet',size,None),ref
 
 
-def edge_finish_clarification(prompt):
-    match = _AMBIGUOUS_EDGE_FINISH.fullmatch(prompt)
-    if match:
-        size = match[1]
-        return (f'Вы имеете в виду скругление R{size} или фаску {size} × 45°? '
-                'Укажите также кромку, которую нужно обработать.')
+def edge_finish_clarification(prompt, snapshot=None):
+    match = _AMBIGUOUS_EDGE_FINISH.search(prompt)
+    if not match:
+        return None
+    question=_CHAMFER_INTENT['question'].format(size=match[1])
+    items=(snapshot or {}).get('items',[])
+    if (snapshot or {}).get('total')==1 and len(items)==1 and items[0].get('kind')=='edge' and items[0].get('ref'):
+        return question
+    return question+' Какую кромку нужно обработать?'
 
 
 def edge_finish_starter(prompt):
     text=prompt.strip()
+    if _AMBIGUOUS_EDGE_FINISH.search(text):
+        return None
     if re.match(r'(?:скругли|(?:добавь|сделай)\s+скругление)\b',text,re.I):
         return 'fillet_edges'
     if re.match(r'(?:сними|добавь|сделай|поставь)\s+фаску\b',text,re.I) and not re.search(r'\b(?:радиус\w*|r\s*\d)',text,re.I):

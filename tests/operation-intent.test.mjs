@@ -22,6 +22,10 @@ const intentCases = [
   ['Выдавить профиль на 15 мм', 'extrude'],
   ['Вычесть одно тело из другого', 'boolean'],
   ['Просверлить сквозное цилиндрическое отверстие', 'hole'],
+  ['Сделай отверстие Ø10 на выделенной грани', 'hole'],
+  ['Просверли глухое отверстие на боковой грани, глубина 12 мм', 'drill_side_blind_bore'],
+  ['Увеличь выбранное отверстие на 10 мм', 'test_resize_through_bore'],
+  ['Перенеси выбранное отверстие на 10 мм', 'test_move_plate_bore'],
   ['Согнуть лист по двум точкам', 'bend_sheet_metal'],
   ['Добавь исходный лист для последующего сгиба', 'create_sheet_metal_stock'],
   ['Создай листовую заготовку под гибку', 'create_sheet_metal_stock'],
@@ -32,6 +36,12 @@ const intentCases = [
   ['Сместить существующий базовый вид', 'move_drawing_view'],
   ['Изменить масштаб торцевого вида', 'scale_drawing_view'],
   ['Добавить диаметральный размер', 'add_end_diameter_dimension'],
+  ['Поставь диаметр на чертеже', 'add_end_diameter_dimension'],
+  ['Поставь диаметр отверстия на осевом разрезе', 'add_section_between_dimension'],
+  ['Поставь радиус на чертеже', 'add_end_radial_dimension'],
+  ['Добавь размер отверстия на чертеже', 'add_end_diameter_dimension'],
+  ['Нанеси линейный размер на торцевом виде', 'add_end_linear_dimension'],
+  ['Поставь диаметр делительной окружности на чертеже', 'add_pitch_circle_dimension'],
   ['Угловой шаг отверстий', 'add_pitch_step_dimension'],
   ['counterbore', 'boolean'],
   ['PrismaticBlock', 'create_block'],
@@ -48,6 +58,19 @@ test('a request for an unspecified sheet leaves the operation undetermined', () 
   const result = findOperations({query: 'Добавь лист'});
   assert.equal(result.total, 0);
   assert.deepEqual(result.operations, []);
+});
+
+test('revising an existing bore does not offer creation of an unrelated bore', () => {
+  const result=findOperations({query:'Увеличь выбранное отверстие на 10 мм'});
+  assert.ok(!result.operations.some(({id})=>['hole','drill_side_blind_bore'].includes(id)));
+});
+
+test('a radius attached to a chamfer returns a clarification without operations', () => {
+  for(const query of ['Добавь фаску радиусом 2','На открытой модели сделай фаску на выделенном ребре R1,5']){
+    const result=findOperations({query});
+    assert.deepEqual(result.operations,[]);
+    assert.match(result.clarification,/скругление R.+ или фаску/);
+  }
 });
 
 test('unrelated intent does not return a CAD operation', () => {

@@ -1,6 +1,20 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {rectangularPocketChecks,verifyModelFeatures} from '../mcp/model-verification.mjs';
+import {rectangularPocketChecks,verifyModelFeatures,modelVerificationTool} from '../mcp/model-verification.mjs';
+import {validateValue} from '../mcp/catalog.mjs';
+
+test('bore guidance examples satisfy only their own expected shape',()=>{
+  const {kind,expected}=modelVerificationTool.features.items.properties.checks.items.properties;
+  const variants=['bore_z','bore_axis','bore_count'].map(name=>expected.anyOf[kind.enum.indexOf(name)]);
+  for(const shape of variants){
+    const example=JSON.parse(shape.description.split('Пример expected: ')[1]);
+    assert.deepEqual(validateValue(shape,example),example);
+    for(const other of variants.filter(item=>item!==shape))assert.throws(()=>validateValue(other,example));
+  }
+  const sources=modelVerificationTool.required_features;
+  const sourceExample=JSON.parse(sources.description.split('Пример списка: ')[1]);
+  assert.deepEqual(validateValue(sources,sourceExample),sourceExample);
+});
 
 const doc={document_id:'plate',revision:4};
 const ref={...doc,kind:'operation',id:1};

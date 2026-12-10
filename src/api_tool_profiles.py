@@ -260,6 +260,7 @@ def model_verification_tool(tool, *, text_requirements=False):
     projected['description'] = (
         evidence+'В features используй те же feature_id. Для min_mm и max_mm передавай '
         'массивы из трёх чисел XYZ. Для face используй точное имя поверхности, например PlaneSurface. '
+        'Для каждого отверстия выбери один вид проверки и возьми поля expected из его схемы. '
         + ('' if text_requirements else tool.get('description',''))
     )
     return projected

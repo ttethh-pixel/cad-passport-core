@@ -2146,7 +2146,9 @@ async function call(name,a={}){
   if(name==='tflex_discover_instances')return discoverInstances(a.process_id);
   if(name==='tflex_connect')return connect(a.process_id);
   if(name==='tflex_find_operations'){
-    const result=findOperations(a);const {workflows}=await listWorkflows(undefined,workflowEnvironment());
+    const result=findOperations(a);
+    if(result.clarification)return result;
+    const {workflows}=await listWorkflows(undefined,workflowEnvironment());
     const group=typeof a.group==='string'?a.group.trim().toLowerCase():a.group;
     const status=typeof a.status==='string'?a.status.trim().toLowerCase():a.status;
     const reviewed=workflows.filter(w=>w.status==='verified'&&(!group||group==='recipe')&&

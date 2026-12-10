@@ -1,3 +1,4 @@
+import {readFileSync} from 'node:fs';
 import {family2Definitions,profilePlacementProperties} from './family2-definitions.mjs';
 import {family3Definitions,expectedMetricProperties} from './family3-definitions.mjs';
 import {stockFirstSheetName} from './drawing-frame-template.mjs';
@@ -1036,6 +1037,16 @@ const operationSearchAliases = {
   add_end_radial_dimension:'размер радиуса',
   add_end_diameter_dimension:'размер диаметра',
 };
+const chamferIntent=JSON.parse(readFileSync(new URL('../catalog/operation-intent.json',import.meta.url),'utf8')).chamfer_with_radius;
+const chamferRadius=new RegExp(chamferIntent.pattern,'iu');
+const boreDiameterEdit=/(?:увелич|уменьш|измен|измени|расточ|расшир|задай|поменяй)[а-яё]*\s+(?:(?:диаметр|выбранн[а-яё]+|выделенн[а-яё]+|существующ[а-яё]+|это|сквозн[а-яё]+)\s+){0,4}отверсти[ея]/iu;
+const boreCenterEdit=/(?:перенес|сдвин|перемест|смест)[а-яё]*\s+(?:(?:центр|выбранн[а-яё]+|выделенн[а-яё]+|существующ[а-яё]+|это)\s+){0,4}отверсти[ея]/iu;
+const newBore=/(?:сверл|просверл|выреж|сдела|добав|созда)[а-яё]*[^.!?]{0,35}отверсти/iu;
+const holeAnnotation=/размер\s+(?:одного\s+)?отверсти[яй].{0,26}(?:черт[её]ж|лист|вид|проекци)/iu;
+const blindBoreDepth=/глубин[а-яё]*\s*(?:[:=]|до\s+)?\s*\d/iu;
+const drawingDiameter=/(?:постав|простав|нанес|добав|укаж)[а-яё]*.{0,26}(?:диаметр|[ø⌀]).{0,35}(?:черт[её]ж|лист|вид|проекци|разрез)|диаметральн[а-яё]+\s+размер/iu;
+const drawingRadial=/(?:постав|простав|нанес|добав|укаж)[а-яё]*.{0,24}(?:радиус|радиальн[а-яё]+\s+размер).{0,28}(?:черт[её]ж|лист|вид|проекци|разрез|дуг)/iu;
+const drawingLinear=/(?:постав|простав|нанес|добав|укаж)[а-яё]*.{0,23}(?:линейн[а-яё]+\s+размер|габарит[а-яё]*\s+размер|размер.{0,20}между)/iu;
 const operationSearchCues = {
   create_sheet_metal_stock:/(?<![а-яё])(?:лист|листов[а-яё]+\s+заготовк[а-яё]*)(?=\s|[,.;!?]|$)[^.!?]{0,36}(?:для\s+(?:последующ[а-яё]+\s+)?(?:сгиб|гибк)|под\s+(?:сгиб|гибк))/iu,
   add_subsequent_drawing_sheet:/(?:втор[а-яё]+|следующ[а-яё]+|последующ[а-яё]+)\s+лист[^.!?]{0,42}(?:черт[её]ж|форматк|штамп)/iu,
@@ -1098,6 +1109,23 @@ function operationSearchRelevance(operation,terms) {
   return primary>=2||score>=3?score:0;
 }
 
+function preferredOperation(query){
+  if ((drawingDiameter.test(query)||holeAnnotation.test(query))&&!/делительн|углов[а-яё]+\s+шаг/iu.test(query))
+    return /на\s+(?:осевом\s+)?разрезе/iu.test(query)?'add_section_between_dimension':'add_end_diameter_dimension';
+  if (drawingRadial.test(query))return 'add_end_radial_dimension';
+  if (drawingLinear.test(query)){
+    if (/между|габарит/iu.test(query))return 'add_section_between_dimension';
+    return /торцев|торец/iu.test(query)?'add_end_linear_dimension':'add_section_linear_dimension';
+  }
+  if(boreDiameterEdit.test(query))return 'test_resize_through_bore';
+  if(boreCenterEdit.test(query))return 'test_move_plate_bore';
+  if(newBore.test(query)){
+    const sideBlind=/глух[а-яё]+/iu.test(query)&&/боков[а-яё]+\s+гран/iu.test(query)&&blindBoreDepth.test(query);
+    return sideBlind?'drill_side_blind_bore':'hole';
+  }
+  return null;
+}
+
 export function findOperations({query='',group,status,limit=20}={}) {
   const filterGroup=typeof group==='string'?group.trim().toLowerCase():group;
   const filterStatus=typeof status==='string'?status.trim().toLowerCase():status;
@@ -1105,10 +1133,15 @@ export function findOperations({query='',group,status,limit=20}={}) {
   if(filterGroup&&!operationGroups.includes(filterGroup)&&filterGroup!=='recipe')invalidFilters.group=group;
   if(filterStatus&&!operationStatuses.includes(filterStatus)&&filterStatus!=='verified')invalidFilters.status=status;
   const directId=query?catalogSchemaId(query):null;
+  const ambiguity=!directId&&chamferRadius.exec(query);
+  if(ambiguity)return {status:'succeeded',total:0,operations:[],
+    clarification:chamferIntent.question.replaceAll('{size}',ambiguity[1])};
+  const preferred=directId?null:preferredOperation(query);
   const words=String(query).toLocaleLowerCase('ru').trim().split(/\s+/).filter(Boolean);
   const terms=[...new Set(operationSearchWords(query))].slice(0,32);
   const ambiguousSheet=/^\s*(?:(?:добавь|добавить|сделай|создай|построй)\s+)?лист[.!?]?\s*$/iu.test(query);
   const matches=[];
+  const boreEdit=['test_resize_through_bore','test_move_plate_bore'].includes(preferred)&&!newBore.test(query);
   for(const operation of operations){
     if(ambiguousSheet&&!directId)continue;
     const {id,title,group,purpose,status,mutates,guidance}=operation;
@@ -1120,9 +1153,11 @@ export function findOperations({query='',group,status,limit=20}={}) {
       return words.length>0&&words.every(word=>label.includes(word));
     });
     const relevance=directId||!words.length?0:operationSearchRelevance(operation,terms)+
-      (operationSearchCues[id]?.test(query)?8:0);
+      (operationSearchCues[id]?.test(query)?8:0)+(id===preferred?24:0);
     if(!directId&&words.length&&!literal&&!patterns.length&&!relevance)continue;
-    const summary={id,title,group,purpose,status,mutates,when_to_use:guidance?.when_to_use,next_actions:guidance?.next_actions,
+    if((boreEdit||preferred?.endsWith('_dimension'))&&['hole','drill_side_blind_bore'].includes(id))continue;
+    const summary={id,title,group,purpose,status,mutates,when_to_use:guidance?.when_to_use,
+      avoid_when:guidance?.avoid_when,next_actions:guidance?.next_actions,
       ...(operation.execution_disabled_reason&&{execution_disabled_reason:operation.execution_disabled_reason})};
     if(patterns.length)summary.matching_patterns=patterns.map(({id,title,steps,observed_example})=>({
       id,title,steps,...(observed_example?{observed_example:{scope:observed_example.scope,steps:observed_example.steps}}:{}),

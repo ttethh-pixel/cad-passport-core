@@ -3977,6 +3977,7 @@ class App(tk.Tk):
             turn_images=(axial_review[0],) if axial_review else ((*images,*first_frames) if first_frames else images)
             journal.inputs(turn_images,'Вложения хода модели')
             current_selection=App.selection_prompt(task.selection,getattr(self.mcp,'document',None))
+            live_selection=task.selection if current_selection else None
             if selected_context and not current_selection:
                 current_selection=('Документ или его редакция изменились после отправки запроса. '
                                    'Ссылки из исходного снимка устарели. Подтверди те же цели актуальным обмером, '
@@ -4008,8 +4009,8 @@ class App(tk.Tk):
             if current_selection:turn_prompt+='\n'+current_selection
             publish('model_turn_input',text=turn_prompt,provider=mode,
                     model=self.codex.model if mode=='Codex' else self.settings.get('model'))
-            specific_question = (edge_finish_clarification(plate_prompt)
-                                 if not images and plate_prompt and not edge_question else None)
+            specific_question = (edge_finish_clarification(plate_prompt or task.prompt,live_selection)
+                                 if not images and not edge_question else None)
             passport_limit=None
             short_plate_question=plate_question if plate_question and not requested_passport_input else None
             if short_plate_question:
@@ -4355,9 +4356,10 @@ class App(tk.Tk):
                 completed_cube_request=cube_bore_after_answer(task.prompt,answer)
                 if completed_cube_request and getattr(self.agent,'small_local_context',False) is True:
                     plate_prompt=completed_cube_request
-            if edge_question and isinstance(answer,str):
-                prompt='Исходное задание: '+task.prompt+'\nУточнение пользователя: '+answer+'\n'+MCP_FALLBACK_GUIDANCE
-                edge_question=False
+            if specific_question and isinstance(answer,str):
+                plate_prompt=answer
+                prompt=('Уточнение пользователя: '+answer+'\nИсходное задание: '+task.prompt
+                        +'\nПрименяй тип кромки из уточнения. При ответе без выбора спроси, какой из двух вариантов нужен.')
             if isinstance(answer,str) and not task.requests_drawing() and permits_assumptions(answer):
                 allowed=self.mcp.drawing_assumptions_allowed=True
                 if source_passports:self.mcp.passport_only=True
