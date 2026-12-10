@@ -14,6 +14,7 @@ import {mm,near,observed,exactKeys,rectangularStockGeometry,declaredCadBasis} fr
 import {loadWorkflow} from './workflows.mjs';
 import {passportRecipes,projectPassportSteps} from './passport-recipe-definitions.mjs';
 import {rectangularPocketChecks} from './model-verification.mjs';
+import {CIRCULAR_HOLE_ARRAY_FIELDS,inspectC2cadPassport} from './c2cad-passport-rules.mjs';
 
 import {hexSupportCandidate} from './hex-support-passport.mjs';
 
@@ -79,17 +80,30 @@ function planRectangularPlate(features,allowAssumptions){
   const max=min.map((value,i)=>value+size[i]);
   const pockets=[],bores=[],cutters=[];
   const inside=(low,high)=>low.every((value,i)=>value>min[i]+.01&&high[i]<max[i]-.01&&high[i]-value>.1);
+  const addBore=(id,{x,y,d})=>{
+    const radius=d/2;
+    const low=[x-radius,y-radius],high=[x+radius,y+radius];
+    if(!inside(low,high))return false;
+    cutters.push({low,high});
+    bores.push({feature_id:id,x,y,d});
+    return true;
+  };
+  const patterns=new Map(inspectC2cadPassport(features).features
+    .filter(rule=>rule.rule==='circular_hole_array').map(rule=>[rule.feature_id,rule]));
   for(const feature of features){
     if(feature===base)continue;
+    const pattern=patterns.get(feature.id);
+    if(pattern){
+      if(Object.keys(feature.parameters).some(key=>!CIRCULAR_HOLE_ARRAY_FIELDS.includes(key))||
+          pattern.route?.axis!=='Z')return null;
+      if(!pattern.derived.centers_uv_mm.every(([x,y])=>addBore(feature.id,
+        {x,y,d:pattern.route.params.diameter_mm})))return null;
+      continue;
+    }
     if(/^hole_\d+$/.test(feature.id)&&declaredCadBasis(feature,'world_xy')&&
        exactKeys(feature,['axis','mode','x','y','diameter','coordinate_basis'])){
       const bore=hole(feature,allowAssumptions);
-      if(!bore)return null;
-      const radius=bore.d/2;
-      const low=[bore.x-radius,bore.y-radius],high=[bore.x+radius,bore.y+radius];
-      if(!inside(low,high))return null;
-      cutters.push({low,high});
-      bores.push({feature_id:feature.id,...bore});
+      if(!bore||!addBore(feature.id,bore))return null;
       continue;
     }
     if(!/^(pocket|slot)(?:_\d+)?$/.test(feature.id)||

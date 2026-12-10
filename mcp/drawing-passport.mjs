@@ -3,6 +3,7 @@ import {createHash, randomUUID} from 'node:crypto';
 import path from 'node:path';
 import {planAxialSection} from './axial-section-plan.mjs';
 import {initialPassportStage} from './passport-initial-stage.mjs';
+import {inspectC2cadPassport} from './c2cad-passport-rules.mjs';
 import {analyzePassportDrawing, drawingFragment, readDrawingDimensionCandidates, readDrawingRegion, readDrawingStrokes, readDrawingRadialTraces, reviewDrawing, runDrawingWorker} from './drawing-review.mjs';
 
 const revisionFile = revision => `revision-${revision}.json`;
@@ -182,6 +183,23 @@ export function auditPassport(sheet, {candidate_ids, features, ignored_ids, pass
     audit.issues.push(...mismatches);
     audit.needs_review=true;
   }
+  const c2cad=inspectC2cadPassport(features,{blockedFacts:[...audit.issues,...audit.uncertain]});
+  const derivedByFeature=new Map(c2cad.features.filter(rule=>!rule.issues.length)
+    .map(rule=>[rule.feature_id,rule.derived]));
+  audit.missing=audit.missing.filter(({feature_id,parameter})=>
+    !Number.isFinite(derivedByFeature.get(feature_id)?.[parameter]));
+  for(const rule of c2cad.features){
+    for(const parameter of rule.missing_inputs){
+      if(![...audit.missing,...audit.uncertain].some(row=>row.feature_id===rule.feature_id&&row.parameter===parameter))
+        audit.missing.push({feature_id:rule.feature_id,parameter});
+    }
+    audit.issues.push(...rule.issues);
+  }
+  if(c2cad.features.length){
+    audit.c2cad_rules=c2cad.features;
+    audit.complete_for_listed_features=features.length>0&&!audit.missing.length&&!audit.uncertain.length;
+    if(audit.missing.length||audit.issues.length) audit.needs_review=true;
+  }
   const evidence=features.flatMap(feature=>Object.entries(feature.parameters)
     .filter(([,value])=>Object.hasOwn(value,'source_box'))
     .map(([key,value])=>({field:['features',feature.id,'parameters',key,'source_box'],box:value.source_box})));
@@ -209,7 +227,7 @@ export function auditPassport(sheet, {candidate_ids, features, ignored_ids, pass
 }
 
 function planReview(sheet,audit,regions) {
-  const {features,passport,issues,missing,uncertain}=audit;
+  const {features,passport,issues,missing,uncertain,c2cad_rules=[]}=audit;
   const views=new Map(passport.views.map(view=>[view.id,view]));
   const featureById=new Map(features.map(feature=>[feature.id,feature]));
   const targets=[];
@@ -238,6 +256,10 @@ function planReview(sheet,audit,regions) {
   for (const issue of issues.filter(item=>item.code==='SOURCE_REQUIREMENT_UNACCOUNTED' || item.code==='SOURCE_REQUIREMENT_VALUE_MISMATCH')) {
     if (issue.box) add('source_requirement',issue.box,{requirement_id:issue.id,feature_id:issue.feature_id});
     else unresolved_without_region.push({requirement_id:issue.id,feature_id:issue.feature_id});
+  }
+  for (const {questions} of c2cad_rules) for (const question of questions) {
+    if (question.box) add('parameter',question.box,question);
+    else unresolved_without_region.push(question);
   }
   for (const item of [...missing,...uncertain]) {
     const feature=featureById.get(item.feature_id);
@@ -647,7 +669,8 @@ export class DrawingPassports {
         ready_for_construction:audit.complete_for_listed_features && !audit.issues.length && !uncovered.length,
         missing:audit.missing,uncertain:audit.uncertain,issues:audit.issues,uncovered_features:uncovered,
         next_stage:initialPassportStage({drawing_id:id,revision,body,audit}),
-        automatic_review:audit.automatic_review,...(restored.length&&{restored_evidence:restored}),
+        automatic_review:audit.automatic_review,...(audit.c2cad_rules?.length&&{c2cad_rules:audit.c2cad_rules}),
+        ...(restored.length&&{restored_evidence:restored}),
         ...(reviewedSection&&{reviewed_section_view:reviewedSection})};
     }
     if (revision===1) await writeFile(path.join(directory,'sheet.json'),JSON.stringify(sheet),{flag:'wx'});

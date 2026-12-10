@@ -37,6 +37,19 @@ DRAWING_PASSPORT_METHOD = (
     'У соосных окружностей сверь штриховку разреза: различи наружную стенку, проход и расточку. '
     'У отверстия отделяй диаметр от глубины и указывай выходы. У паза отделяй радиус от высоты '
     'над базой, начало от конца. При выходе на один торец не делай паз сквозным по всей ширине. '
+    'Для подтверждённого кругового массива сквозных отверстий запиши отдельный признак '
+    'shape=circular_hole_array, mode=through. Укажи мировую axis и признак равномерной полной '
+    'окружности distribution=uniform_full_circle, только если это следует из листа. '
+    'Поля: count, pitch_circle_diameter_mm (делительный диаметр), hole_diameter_mm, '
+    'center_u_mm, center_v_mm, start_angle_deg. Поперечные координаты для оси X — Y,Z, '
+    'для Y — X,Z, для Z — X,Y. Угол от положительной первой оси ко второй. '
+    'Диаметр болта сохраняй отдельно как bolt_diameter_mm. Шаг и координаты вычислит мост. '
+    'Для ступенчатого отверстия shape=stepped_bore запиши axis, mode, alignment=coaxial, '
+    'entry_end=min или max, hole_diameter_mm, recess_diameter_mm, recess_depth_mm и для глухого '
+    'исполнения blind_depth_mm. Глубины отсчитывай от указанного входа. '
+    'Для кольцевой проточки shape=axial_groove запиши axis, location=internal или external, '
+    'axial_start_mm, axial_end_mm, stock_diameter_mm и groove_diameter_mm. '
+    'Если вместо одной границы задана ширина, запиши groove_width_mm отдельно. '
     'В steps перечисли зависимости от заготовки и короткие проверки. '
     'Для ближайшей операции запиши только необходимые ей размеры, вопросы по другим элементам оставь отдельно.'
 )
@@ -255,6 +268,10 @@ def construction_passport_blockers(record):
         return None
     failures={key:audit[key] for key in ('missing','uncertain','issues') if audit.get(key)}
     blockers={key:rows[:3] for key,rows in failures.items()}
+    questions=[row['question'] for rule in audit.get('c2cad_rules',())
+               for row in rule.get('questions',())]
+    if questions:
+        blockers['feature_questions']=list(dict.fromkeys(questions))[:3]
     more={key:len(rows) for key,rows in failures.items() if len(rows)>3}
     if more:
         blockers['total_by_kind']=more
@@ -725,10 +742,13 @@ def flange_passport_checks(dimensions,bores):
 
 
 def bore_passport_checks(bores):
-    return [{'feature_id':bore['feature_id'],'checks':[{'kind':'bore_z','expected':{
-        'center_xy_mm':[bore['x'],bore['y']],'diameter_mm':bore['d'],'z_span_mm':[bore.get('bottom',0),bore['top']],
-        'void_below':True,'void_above':True,
-    }}]} for bore in bores]
+    grouped={}
+    for bore in bores:
+        grouped.setdefault(bore['feature_id'],[]).append({'kind':'bore_z','expected':{
+            'center_xy_mm':[bore['x'],bore['y']],'diameter_mm':bore['d'],'z_span_mm':[bore.get('bottom',0),bore['top']],
+            'void_below':True,'void_above':True,
+        }})
+    return [{'feature_id':feature_id,'checks':checks} for feature_id,checks in grouped.items()]
 
 
 def recipe_passport_checks(recipe):

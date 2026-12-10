@@ -5,6 +5,7 @@ import {planLobedFlange} from './lobed-flange-plan.mjs';
 import {planAxialSection} from './axial-section-plan.mjs';
 import {planRoundEndedPrism} from './round-ended-prism.mjs';
 import {planCircularPocket} from './circular-pocket-plan.mjs';
+import {circularPatternCenters,maxNativeHoleArrayCount} from './circular-pattern-geometry.mjs';
 
 const body = {scope:'result_body', metrics:['volume_mm3','size_mm']};
 const modelCount = {scope:'model',metrics:['body_count']};
@@ -334,17 +335,18 @@ function arrayTools(stage,missing){
   const details={required_measurements:isBounds?[]:['target_bounds_mm']};
   if(missing.length||!isBounds)return details;
   const circular=stage.feature==='circular_hole_array', total=circular?count:rows*columns;
-  if(total<2||total>16||circular&&(!number(sweep_deg)||sweep_deg>360)){
-    missing.push('допустимое число 2–16 и угол дуги в диапазоне (0, 360]');
+  if(total<2||total>maxNativeHoleArrayCount||circular&&(!number(sweep_deg)||sweep_deg>360)){
+    missing.push(`допустимое число 2–${maxNativeHoleArrayCount} и угол дуги в диапазоне (0, 360]`);
     return details;
   }
   const span=bounds.max_mm[axis]-bounds.min_mm[axis], axial=bounds.min_mm[axis]+span/2;
   const height_mm=span+.02;
-  const centers=Array.from({length:total},(_,i)=>{
-    if(!circular)return [(i%columns-(columns-1)/2)*(columns>1?dx:0),(Math.floor(i/columns)-(rows-1)/2)*(rows>1?dy:0)];
-    const a=((angle%360)+i*sweep_deg/(sweep_deg===360?total:total-1))*Math.PI/180;
-    return [pcd/2*Math.cos(a),pcd/2*Math.sin(a)];
-  }).map(offset=>offset.map((v,i)=>v+origin[i]));
+  const centers=circular?circularPatternCenters({
+    count:total,diameter:pcd,startAngle:angle,sweep:sweep_deg,center:origin,
+  }):Array.from({length:total},(_,i)=>[
+    origin[0]+(i%columns-(columns-1)/2)*(columns>1?dx:0),
+    origin[1]+(Math.floor(i/columns)-(rows-1)/2)*(rows>1?dy:0),
+  ]);
   const transverseAxes=[0,1,2].filter(i=>i!==axis);
   const insideBounds=centers.every(p=>p.every((v,i)=>{
     const dim=transverseAxes[i],r=diameter/2;

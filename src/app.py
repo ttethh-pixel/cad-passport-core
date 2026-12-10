@@ -3323,7 +3323,10 @@ class App(tk.Tk):
                 and isinstance(question,str) and question.strip()):
             return 'Черновик паспорта сохранён. Для продолжения сверки: '+question.strip()
         draft=record.get('body',{}).get('passport') or {}
-        questions=list(dict.fromkeys(gap['question'].strip() for gap in draft.get('gaps',())
+        rules=(record.get('audit') or {}).get('c2cad_rules',())
+        candidates=[question for rule in rules for question in rule.get('questions',())]
+        candidates.extend(draft.get('gaps',()))
+        questions=list(dict.fromkeys(gap['question'].strip() for gap in candidates
                                      if isinstance(gap.get('question'),str) and gap['question'].strip()))
         if questions:
             return 'Паспорт сохранён. Для продолжения уточните по листу. '+' '.join(questions)

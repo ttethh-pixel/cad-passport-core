@@ -13,11 +13,13 @@ import {cylindricalTopBossShape,openBossSlotShape,qualifiedLobedTop} from './lob
 import {lobedTopBossMaterial,lobedTopFaceChecks,lobedTopSlotMaterial} from './lobed-top-checks.mjs';
 import {undersideReliefShape,undersideReliefPassport,undersideReliefFits,undersideReliefMaterial} from './underside-relief.mjs';
 import {mountingBoreShape,mountingBorePassport,mountingBoreChecks} from './mounting-bore-passport.mjs';
-import {exactKeys,measuredParameter,mm,observed} from './passport-geometry.mjs';
+import {exactKeys,measuredParameter,mm,observed,rectangularStockGeometry} from './passport-geometry.mjs';
+import {CIRCULAR_HOLE_ARRAY_FIELDS,inspectC2cadPassport} from './c2cad-passport-rules.mjs';
 
 const number={type:'number'};
 const text={type:'string',minLength:1};
 const tuple=(items,size)=>({type:'array',items,minItems:size,maxItems:size});
+const maxChecksPerFeature=16;
 const list=(items,maxItems)=>({type:'array',items,minItems:1,maxItems});
 const object=(properties,required)=>({type:'object',additionalProperties:false,properties,required});
 const xyz=tuple(number,3);
@@ -106,7 +108,7 @@ export const modelVerificationTool={
     description:'Для текстового задания. Повторите feature_id в features. Пример списка: '+
       JSON.stringify([{feature_id:'hole_1',source:'Просверли сквозное отверстие Ø10 мм'}])},
   features:{...list(object({feature_id:text,checks:list({...check,
-    properties:{...check.properties,expected:{anyOf:Object.values(checkTypes)}}},8)},['feature_id','checks']),100),minItems:0},
+    properties:{...check.properties,expected:{anyOf:Object.values(checkTypes)}}},maxChecksPerFeature)},['feature_id','checks']),100),minItems:0},
 };
 const own=(value,key)=>Object.hasOwn(value,key);
 const validNumbers=(value,length)=>Array.isArray(value)&&value.length===length&&value.every(Number.isFinite);
@@ -127,8 +129,8 @@ function parseChecks(features,{allowCurvedEntry=false}={}) {
   for (const feature of features) {
     if (!feature||typeof feature.feature_id!=='string'||!feature.feature_id.trim()||result.has(feature.feature_id)||
       Object.keys(feature).some(key=>!['feature_id','checks'].includes(key))||
-      !Array.isArray(feature.checks)||!feature.checks.length||feature.checks.length>8)
-      throw Error('Each feature needs a unique feature_id and 1–8 checks.');
+        !Array.isArray(feature.checks)||!feature.checks.length||feature.checks.length>maxChecksPerFeature)
+      throw Error(`Each feature needs a unique feature_id and 1–${maxChecksPerFeature} checks.`);
     result.set(feature.feature_id,feature.checks.map(raw=>{
       if (!raw||Object.keys(raw).length!==2||!own(checkTypes,raw.kind)||!own(raw,'expected'))
         throw Error('Unknown feature check');
@@ -565,7 +567,33 @@ export async function verifyModelFeatures(args,{readContext,measure,listFaces,li
     }else{
       if(bracket)throw Error('MODEL_CHECK_BRACKET_PASSPORT_CONFLICT: '+bracket.detail);
       if(support)throw Error('MODEL_CHECK_HEX_SUPPORT_PASSPORT_CONFLICT: '+support.detail);
+      const stock=rectangularStockGeometry(models.find(feature=>feature.id==='base'),allowAssumptions);
+      const patterns=inspectC2cadPassport(models).features.filter(rule=>rule.rule==='circular_hole_array');
+      for(const pattern of patterns){
+        const {feature_id:id,route,derived}=pattern;
+        const model=models.find(feature=>feature.id===id);
+        if(!stock||route?.axis!=='Z'||Object.keys(model.parameters).some(key=>!CIRCULAR_HOLE_ARRAY_FIELDS.includes(key))){
+          if(checksById.has(id))throw Error('MODEL_CHECK_ARRAY_REQUIRES_SUPPORTED_PLATE: '+id);
+          continue;
+        }
+        const bottom=stock.min_mm[2],top=bottom+stock.size_mm[2];
+        const checks=derived.centers_uv_mm.map(center_xy_mm=>({kind:'bore_z',expected:{
+          center_xy_mm,diameter_mm:route.params.diameter_mm,z_span_mm:[bottom,top],
+          void_below:true,void_above:true,
+        }}));
+        const supplied=checksById.get(id);
+        if(supplied&&(supplied.length!==checks.length||supplied.some(({kind,expected},index)=>{
+          const proof=checks[index].expected;
+          return kind!=='bore_z'||!same(expected.center_xy_mm,proof.center_xy_mm,1e-8)||
+            !same(expected.z_span_mm,proof.z_span_mm,1e-8)||!near(expected.diameter_mm,proof.diameter_mm,1e-8)||
+            !expected.void_below||!expected.void_above;
+        })))
+          throw Error('MODEL_CHECK_EXPECTATION_CONFLICTS_WITH_PASSPORT: '+id);
+        requireSingleBody=true;
+        checksById.set(id,checks);
+      }
       for (const feature of models){
+        if(feature.parameters?.shape?.value==='circular_hole_array')continue;
         if(feature.parameters?.shape?.value==='opposed_radial_bores'&&checksById.has(feature.id))
           throw Error('MODEL_CHECK_RADIAL_BORES_REQUIRE_DERIVED_PASSPORT_CHECKS');
         if(feature.parameters?.shape?.value===boreEntryShape&&checksById.has(feature.id))
