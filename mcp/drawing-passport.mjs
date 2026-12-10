@@ -258,11 +258,11 @@ export class DrawingPassports {
     this.recognizeDimensions=recognizeDimensions;
     this.regionReads=new Map();
   }
-  async prepare(imagePath, includeFragments = true, detailed = false) {
+  async prepare(imagePath, includeFragments = true, detailed = false, tesseractFirst = false) {
     let warning;
     const readSourceOcr=async source=>{
       try {
-        const {engine,candidates,annotations}=await analyzePassportDrawing(source,undefined,{detailed});
+        const {engine,candidates,annotations}=await analyzePassportDrawing(source,undefined,{detailed,tesseractFirst});
         return {engine,candidates,annotations};
       } catch (error) {
         if (!['ocr_unavailable','ocr_timeout'].includes(error.code)) throw error;

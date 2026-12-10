@@ -260,7 +260,7 @@ function combinePassportRecognition(primary, secondary) {
   return {...primary,engine:'windows+tesseract',fragments,candidates,annotations:[...annotations.values()]};
 }
 
-export async function analyzePassportDrawing(imagePath, recognize=analyzeDrawing, {detailed=false}={}) {
+export async function analyzePassportDrawing(imagePath, recognize=analyzeDrawing, {detailed=false,tesseractFirst=false}={}) {
   if (detailed) {
     const started = performance.now();
     const recognized = await Promise.allSettled(['windows','tesseract'].map(engine=>recognize(imagePath,'tiles',engine)));
@@ -272,7 +272,13 @@ export async function analyzePassportDrawing(imagePath, recognize=analyzeDrawing
     const result=usable.length===2?combinePassportRecognition(...usable):usable[0];
     return {...result,elapsed_ms:Math.round(performance.now()-started)};
   }
-  const first=await recognize(imagePath,'sheet');
+  let first;
+  try {
+    first=await recognize(imagePath,'sheet',tesseractFirst?'tesseract':undefined);
+  } catch(error) {
+    if(!tesseractFirst||!['ocr_unavailable','ocr_timeout'].includes(error.code))throw error;
+    first=await recognize(imagePath,'sheet','windows');
+  }
   const distinctValues=result=>new Set(result.candidates.map(({text})=>text.trim())).size;
   if(distinctValues(first)>2)return first;
   try {

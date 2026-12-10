@@ -79,6 +79,29 @@ test('sparse whole-sheet OCR retries with tiles and keeps the better evidence',a
   assert.equal(fallback,sheet);
 });
 
+test('fast passport prefers Tesseract and uses its tiles even when the whole sheet is sparse',async()=>{
+  const calls=[];
+  const result=await analyzePassportDrawing('sheet.jpg',async (_file,mode,engine)=>{
+    calls.push([mode,engine]);
+    return {engine,candidates:(mode==='sheet'?['60']:['60','35','Ø12']).map(text=>({text}))};
+  },{tesseractFirst:true});
+  assert.equal(result.engine,'tesseract');
+  assert.deepEqual(calls,[['sheet','tesseract'],['tiles','tesseract']]);
+});
+
+test('fast passport uses Windows on Tesseract unavailability or timeout',async()=>{
+  for(const code of ['ocr_unavailable','ocr_timeout']){
+    const calls=[];
+    const result=await analyzePassportDrawing('sheet.jpg',async (_file,mode,engine)=>{
+      calls.push([mode,engine]);
+      if(engine==='tesseract')throw Object.assign(new Error('Tesseract unavailable'),{code});
+      return {engine,candidates:['60','35','Ø12'].map(text=>({text}))};
+    },{tesseractFirst:true});
+    assert.equal(result.engine,'windows');
+    assert.deepEqual(calls,[['sheet','tesseract'],['sheet','windows']]);
+  }
+});
+
 test('detailed passport preserves conflicting OCR readings and remaps annotation links',async()=>{
   const modes=[];
   const row=(id,text,box)=>({id,text,box,fragment_id:'tile'});

@@ -315,7 +315,8 @@ const passportUpdateProperties={
 tools.push(
   tool('tflex_match_passport_recipe','Подобрать проверенный рецепт по текущей ревизии паспорта. stepwise_only возвращает параметры поддерживаемой последовательности MCP. initial_stage_only проверяет готовность первой операции отдельно от остального паспорта. Без drawing_id проверяет наличие рецептов.',{drawing_id:text,stepwise_only:{type:'boolean'},initial_stage_only:{type:'boolean'},after_revision:{type:'integer',minimum:1}}),
   tool('tflex_prepare_drawing_passport','Создать начальную ревизию паспорта с OCR и до трёх исходных фрагментов. Работает без CAD и не зависит от модели.',{
-    image_path:text,include_fragments:{type:'boolean',default:true},detailed:{type:'boolean',default:false}
+    image_path:text,include_fragments:{type:'boolean',default:true},detailed:{type:'boolean',default:false},
+    tesseract_first:{type:'boolean',default:false,description:'Быстрый режим. Сначала Tesseract, при недоступности или тайм-ауте Windows OCR.'}
   },['image_path'],false),
   tool('tflex_save_drawing_passport','Сохранить ревизию паспорта без CAD. Для черновой записи уже прочитанного осевого разреза передайте drawing_id, expected_revision и axial_checkpoint (область в пикселях и станции в мм). Проверенную осевую часть можно сохранить через axial_review с rows. section_evidence сохраняет непроверенный обмер разреза с привязкой к оригиналу. section_role перепроверяет штрихи и записывает роль разреза без допуска к построению. Полное обновление передаёт candidate_ids, features и passport, сохраняя ранее найденные записи. Для первого сохранения можно указать image_path.',{
     ...passportUpdateProperties,image_path:text,
@@ -1838,7 +1839,7 @@ async function call(name,a={}){
       (connection?.arcLineProfile&&isFacetedPassportWorkflow(w.id))));
     return {status:'succeeded',available};
   }
-  if(name==='tflex_prepare_drawing_passport')return drawingPassports.prepare(a.image_path,a.include_fragments,a.detailed);
+  if(name==='tflex_prepare_drawing_passport')return drawingPassports.prepare(a.image_path,a.include_fragments,a.detailed,a.tesseract_first);
   if(name==='tflex_describe_passport_structure'){
     if(Object.keys(a).length!==1)throw Error('Expected one passport structure kind.');
     if(a.kind==='two_ear_bracket')return describeBracketPassport();

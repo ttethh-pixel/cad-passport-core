@@ -67,6 +67,17 @@ class DrawingInputTest(unittest.TestCase):
             self.assertIn('Сначала сохрани черновую редакцию', reviewed)
             self.assertTrue(mcp.arguments[-1]['detailed'])
 
+    def test_fast_passport_prefers_tesseract_for_visual_and_text_inputs(self):
+        with TemporaryDirectory() as folder:
+            directory=Path(folder)
+            for text_only in (False,True):
+                mcp=PassportMcp()
+                _, images=prepare_drawing_input(mcp,'Построй модель',[directory/'sheet.png'],
+                                                directory,Event(),review='Быстро',text_only=text_only)
+                self.assertTrue(mcp.arguments[0]['tesseract_first'])
+                self.assertNotIn('detailed',mcp.arguments[0])
+                self.assertEqual(bool(images),not text_only)
+
     def test_text_only_passport_adds_bounded_unverified_raster_lines(self):
         from drawing_input import drawing_stroke_evidence
 
