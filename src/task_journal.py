@@ -133,6 +133,7 @@ class TaskJournal:
                 if kind in ('task_failed', 'task_completed'):
                     index['state'] = ('failed' if kind == 'task_failed' else
                                       'stopped' if event.get('interrupted') else
+                                      'warning' if event.get('metrics',{}).get('model_verification_warning') else
                                       'draft' if index.get('drawing_review') == 'draft' else 'completed')
                     dirty = True
                 for doc in event['documents']:
@@ -435,7 +436,7 @@ def summarize(path, index):
             deferred[row.get('tool','?')] += 1
         elif kind in ('task_failed', 'attachment_error', 'model_tool_rejected', 'journal_export_error'):
             failures[(row.get('tool') or kind, str(row.get('text') or row.get('error'))[:350])] = row.get('sequence')
-        elif kind == 'message_completed' and row.get('text'):
+        elif kind in ('message_completed', 'model_verification_warning') and row.get('text'):
             latest_text = row['text']
         elif kind == 'attachment' and row.get('file'):
             assets[(row.get('source'), row.get('slot'), row['file'])] = row.get('path')

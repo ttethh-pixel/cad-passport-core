@@ -951,7 +951,7 @@ class CompactToolsTests(unittest.TestCase):
         self.assertEqual(provider.call_count,2)
         body=json.loads(provider.call_args.args[0].data)
         self.assertEqual(body['chat_template_kwargs'],{'enable_thinking':False})
-        self.assertEqual(body['max_tokens'],3072)
+        self.assertEqual(body['max_tokens'],32768)
 
     def test_vision_pass_deadlines_and_inspection_limit_preserve_user_cancellation(self):
         from backend import PassportPassExhausted, VisionPassportPass
@@ -981,6 +981,40 @@ class CompactToolsTests(unittest.TestCase):
             now[0]=220
             with self.assertRaisesRegex(PassportPassExhausted,'time_budget'):
                 budget.before_write()
+
+    def test_shokin_medium_uses_passport_budget_in_quick_and_auto(self):
+        from backend import VisionPassportPass
+
+        agent=ApiAgent({'url':'https://provider.example/v1','model':'shokin-medium'},Mock(),Mock())
+        history=[{'role':'user','content':'Сохрани рабочий паспорт'}]
+        tools=[{'type':'function','function':{'name':name}} for name in
+               ('tflex_save_drawing_passport','tflex_read_drawing_region_ocr')]
+        with patch.object(agent,'read_provider_response',return_value=({'content':'Готово'},None)) as wire:
+            for rounds in (2,6):
+                agent.request_completion(history,tools,VisionPassportPass(round_limit=rounds)
+                                         .start_request(threading.Event()))
+        for call in wire.call_args_list:
+            body=json.loads(call.args[0].data)
+            self.assertEqual(body['max_tokens'],32768)
+            self.assertEqual(body['chat_template_kwargs'],{'enable_thinking':False})
+
+    def test_quick_vision_returns_saved_partial_passport_before_another_model_request(self):
+        from backend import VisionPassportPass
+
+        drawing_id='6e9ab760-66e3-47eb-9729-1e35c06d0c21'
+        mcp=Mock(tools=self.tools,application_id='fixture',mode_instructions='',passport_only=True)
+        mcp.call.return_value={'structuredContent':{'drawing_id':drawing_id,'revision':2}}
+        agent=ApiAgent({'url':'https://provider.example/v1','model':'shokin-medium'},Mock(),Mock(),mcp=mcp)
+        budget=VisionPassportPass(round_limit=2,checkpoint_first_write=True)
+        args={'drawing_id':drawing_id,'expected_revision':1,'candidate_ids':[],'features':[],
+              'passport':{'views':[],'steps':[],'gaps':[]}}
+        message={'role':'assistant','tool_calls':[{'id':'save','function':{
+            'name':'tflex_save_drawing_passport','arguments':json.dumps(args)}}]}
+        with patch.object(agent,'request_completion',return_value=('save',message)) as wire:
+            agent.run('Построй модель по листу',[],threading.Event(),
+                      ready_passport_id=drawing_id,vision_pass=budget)
+        wire.assert_called_once()
+        self.assertEqual(budget.checkpoint_revision,2)
 
     def test_vision_build_bounds_incomplete_passport_revisions(self):
         from backend import PassportProviderStalled

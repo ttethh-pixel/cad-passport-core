@@ -827,7 +827,7 @@ class Transcript(tk.Frame):
             if activity:label+=f' · {activity}'
             elif current:label+=f' · {current}'
             toggle.configure(text=label+('  ▴' if self.pinned_plan_expanded else '  ▾'))
-            show_details=bool(text) and (self.pinned_plan_expanded or task.warning)
+            show_details=bool(text) and (self.pinned_plan_expanded or task.warning or task.model_verification_warning)
             if show_details and not row['answer'].winfo_manager():
                 row['answer'].pack(fill='x',after=toggle)
             elif not show_details:
@@ -1216,7 +1216,8 @@ class Transcript(tk.Frame):
                 sibling=panel.pack_slaves()
                 stage.pack(fill='x',**({'before':sibling[index]} if index<len(sibling) else {}))
             mark,color={'done':('✓',p['done']),'active':(spinner,p['accent']),
-                        'waiting':('⏱',p['waiting']),'failed':('!',p['close'])}[state]
+                        'waiting':('⏱',p['waiting']),'warning':('!',p['waiting']),
+                        'failed':('!',p['close'])}[state]
             stage.configure(bg=p['surface'])
             icon.configure(text=mark,fg=color,bg=p['surface'])
             title.configure(text=label,fg=p['muted'] if state=='waiting' else p['fg'],bg=p['surface'])

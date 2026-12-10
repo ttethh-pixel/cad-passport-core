@@ -12,7 +12,8 @@ from task_journal import TaskJournal, journal_entries, recurring_cad_errors, sta
 
 
 STATES = {'started': 'Начато', 'completed': 'Завершено', 'failed': 'Ошибка',
-          'stopped': 'Остановлено', 'draft': 'Черновик', 'session': 'Сеанс подключения'}
+          'stopped': 'Остановлено', 'draft': 'Черновик', 'warning': 'Построение выполнено с предупреждением',
+          'session': 'Сеанс подключения'}
 
 
 def show_journals(parent, root, native_journal, warning=None):

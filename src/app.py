@@ -2113,10 +2113,13 @@ class App(tk.Tk):
                 if (passport_ids and self.task_document_id and not self.cancelled.is_set()
                         and not (metrics.get('prototype_pending_review') or metrics.get('raster_stock_prototype')
                                  or metrics.get('progressive_raster_stock') or metrics.get('passport_stage_pending'))):
-                    self.require_feature_reports(passport_ids)
-                    if (task.construction_checkpoint or {}).get('prototype_pending_review'):
+                    unverified=self.require_feature_reports(passport_ids,allow_partial=not replay_scope)
+                    if unverified:
+                        metrics['model_verification_warning']=True
+                        publish('model_verification_warning',text=unverified)
+                    elif (task.construction_checkpoint or {}).get('prototype_pending_review'):
                         task.construction_checkpoint=None
-                    if source_digest and len(passport_ids)==1 and not reused_passport:
+                    if not unverified and source_digest and len(passport_ids)==1 and not reused_passport:
                         identifier=passport_ids[0]
                         try:
                             current=self.read_drawing_passport(self.mcp,identifier)
@@ -3172,15 +3175,21 @@ class App(tk.Tk):
             +' '+layout_message))
         return True
 
-    def require_feature_reports(self,drawing_ids):
+    def require_feature_reports(self,drawing_ids,*,allow_partial=False):
         context=checked(self.mcp.call('tools/call',{'name':'tflex_get_context','arguments':{}}))
         document=context.get('document') or {}
         if document.get('document_id')!=self.task_document_id or document!=self.mcp.document:
             raise RuntimeError('Целевой документ изменился. Выполните проверку геометрии на актуальной детали.')
         missing=self.mcp.feature_report_problems(drawing_ids)
         if missing:
-            raise RuntimeError('Полнота модели не подтверждена. Нужно проверить: '+', '.join(missing)+
-                               '. Продолжите работу в текущем документе.')
+            detail='Нужно проверить: '+', '.join(missing)+'.'
+            if allow_partial:
+                measured=self.mcp.read_model_passport(document)
+                if measured and type(measured.get('body_count')) is int and measured['body_count']>0:
+                    return ('Предупреждение. Возможны неточности: не все признаки подтверждены по паспорту. '
+                            +detail+' Модель доступна для сохранения и досверки.')
+                raise RuntimeError('В целевой детали нет подтверждённого твёрдого тела. '+detail)
+            raise RuntimeError('Полнота модели не подтверждена. '+detail+' Продолжите работу в текущем документе.')
         revisions={key:self.mcp.model_feature_reports[key]['passport_revision'] for key in drawing_ids}
         self.mcp.check_current_passport_revisions(revisions, action='Проверка завершения остановлена')
 
@@ -3970,6 +3979,7 @@ class App(tk.Tk):
                         originals[0],passport_id,publish,metrics,answer_dimension=answer_dimension,review=recover_draft):
                     return
 
+        passport_recovery_used=False
         while not self.cancelled.is_set():
             started=time.monotonic()
             journal=self.task_journals[task.id]
@@ -4106,7 +4116,10 @@ class App(tk.Tk):
                             if vision_pass is None:
                                 quick=metrics.get('review_mode')=='Быстро' and not passport_dialogue and not task.replay
                                 vision_pass=VisionPassportPass(round_limit=2 if quick else 6,
-                                    completed_rounds=int(quick and 'prototype_read_s' in metrics))
+                                    completed_rounds=int(quick and 'prototype_read_s' in metrics),
+                                    checkpoint_first_write=bool(quick and qwen_passport_first and prepare_first
+                                        and passport_id and not (task.resume_from or self.task_document_id
+                                                                 or self.settings.get('confirm_mutations'))))
                             options['vision_pass']=vision_pass
                         locked=bool(metrics.get('locked_construction_passports'))
                         answer=self.agent.run(turn_prompt,() if locked else images,self.cancelled,
@@ -4123,6 +4136,10 @@ class App(tk.Tk):
                     publish('passport_pass_exhausted',reason=passport_limit,
                             rounds=vision_pass.rounds,writes=vision_pass.writes,
                             inspections=len(vision_pass.inspections))
+                    status = ('Модель исчерпала бюджет ответа при записи паспорта.' if passport_limit=='output_limit'
+                              else 'Время ответа модели при записи паспорта истекло.' if passport_limit=='provider_deadline'
+                              else 'Первичный разбор листа завершён.')
+                    publish('message_completed',item_id='passport-limit-'+str(uuid.uuid4()),text=status)
                 except PassportProviderStalled:
                     if (not self.mcp.passport_only or passport_report
                             or not self.settings['drawing_text_only'] or len(source_passports)!=1):
@@ -4214,13 +4231,34 @@ class App(tk.Tk):
                         passport_problem,assumptions,verified=self.check_construction_passports(source_passports)
                 if passport_problem and recovery_problem:
                     passport_problem+=' '+recovery_problem
-            if (qwen_passport_first and metrics.get('review_mode')=='Быстро'
+            checkpoint_revision=vision_pass.checkpoint_revision if vision_pass else None
+            if (qwen_passport_first and (metrics.get('review_mode')=='Быстро' or passport_limit)
                     and self.mcp.passport_only and passport_id and tuple(source_passports)==(passport_id,)
                     and prepare_first and (passport_problem or question)
                     and not (needs_document or task.replay or task.resume_from or self.task_document_id or passport_report
                              or self.settings.get('confirm_mutations') or self.cancelled.is_set())):
                 self.start_ready_passport_stage(passport_id,publish,metrics)
                 if self.cancelled.is_set():return
+            if (mode=='API' and passport_problem and self.mcp.passport_only
+                    and not passport_recovery_used and not task.replay and not passport_report
+                    and len(source_passports)==1 and not self.settings['drawing_text_only']
+                    and (checkpoint_revision or passport_limit in ('output_limit','provider_deadline'))):
+                record=self.read_drawing_passport(self.mcp,source_passports[0])
+                draft=record.get('body',{}).get('passport') or {}
+                if not passport_limit or not any(gap.get('question') for gap in draft.get('gaps',())):
+                    passport_recovery_used=True
+                    retried_passport=True
+                    vision_pass=VisionPassportPass(round_limit=1,request_seconds=30)
+                    prompt+=(f'\nПродолжи тот же паспорт {source_passports[0]}, редакция {record["revision"]}. '
+                             'Сохрани уже подтверждённые параметры. Используй исходный лист и полученный OCR. '
+                             'Сразу запиши только пригодные размеры для следующей операции и читаемые элементы. '
+                             'Если не хватает одного размера, укажи конкретный элемент и направление. '
+                             'При отсутствии пригодных новых данных заверши разбор с текущей редакцией. '
+                             'Верни один короткий вызов записи или один точный вопрос.')
+                    if metrics.get('passport_stage_pending'):
+                        prompt+=' Заготовка уже построена. Продолжи сверку остальных элементов этой детали.'
+                    publish('passport_review',text='Продолжаю сверку с сохранённой редакции паспорта.')
+                    continue
             prototype_sources=originals or attachments
             if (mode=='API' and not qwen_passport_first and (passport_problem or question) and not needs_document
                     and self.mcp.passport_only and passport_id and tuple(source_passports)==(passport_id,)
@@ -4252,11 +4290,12 @@ class App(tk.Tk):
                     if not followup and (passport_limit or text_only or not (requested_passport_input or allowed or passport_dialogue)):
                         record=self.read_drawing_passport(self.mcp,source_passports[0])
                         if passport_limit or text_only or record['revision']>1:
-                            followup=App.passport_input_question(record)
+                            if not passport_limit or record['revision']>1 or record.get('preliminary_draft'):
+                                followup=App.passport_input_question(record)
                 if passport_limit and not followup:
-                    followup=('Текущий паспорт сохранён. Для построения нужны читаемые размеры, '
-                              'которых пока не удалось подтвердить. Пришлите более чёткий лист '
-                              'или напишите размеры и укажите, к каким элементам они относятся.')
+                    followup=('Разбор листа остановился до подтверждения следующей операции. '
+                              'Исходный лист и сохранённая редакция доступны. '
+                              'Напишите «продолжи», чтобы возобновить разбор, или укажите нужный размер.')
                 if not followup or followup in asked_passport_questions:
                     if metrics.get('passport_stage_pending'):
                         if metrics.get('reviewed_axial_base'):

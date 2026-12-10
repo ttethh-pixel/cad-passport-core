@@ -158,6 +158,7 @@ class Task:
     warning: str = ''
     drawing_review: str = ''
     model_review: str = ''
+    model_verification_warning: str = ''
     native_geometry_summary: str = ''
     native_geometry_document: str | None = None
     native_geometry_revision: int | None = None
@@ -463,6 +464,9 @@ class Task:
         elif kind in ('passport_build_continuation','passport_axial_base','passport_first_look_completed',
                       'passport_axial_review_completed'):
             self.current=e['text']
+        elif kind=='passport_review':
+            self.current=e['text']
+            self.move('passport',now)
         elif kind=='prototype_read_unavailable' and e.get('text'):
             self.current=e['text']
         elif kind=='stage_started':
@@ -599,6 +603,11 @@ class Task:
         elif kind=='model_review':
             self.current=e['text']
             if e.get('outcome')=='draft':self.model_review=e['text']
+        elif kind=='model_verification_warning':
+            self.model_verification_warning=e['text']
+            self.build_observed=True
+            self.completed.add('build')
+            self.completed.discard('verify')
         elif kind=='drawing_layout_review':
             self.drawing_review=e['text'] if e.get('review',{}).get('status')=='draft' else ''
             if not self.drawing_review:
@@ -643,18 +652,22 @@ class Task:
         missing=next((phase for phase in PHASES if phase not in ('analysis','result') and phase in self.plan
                       and phase not in self.completed and (phase!='verify' or not self.drawing_review)),None) if running else None
         draft=self.model_review or self.drawing_review
-        self.failure=not interrupted and (e['type']=='task_failed' or bool(self.errors)
-                                         or (missing is not None and not self.model_review))
+        warning=self.model_verification_warning if e['type']=='task_completed' else ''
+        errors={key:value for key,value in self.errors.items() if not warning or key[0] not in ('build','verify')}
+        self.failure=not interrupted and (e['type']=='task_failed' or bool(errors)
+                                         or (missing is not None and not self.model_review
+                                             and not (warning and missing in ('build','verify'))))
         self.state=('Остановлено' if interrupted else 'Ошибка' if self.failure else
-                    'Черновик' if draft else 'Завершено')
-        if (self.state in ('Завершено','Черновик') and (self.build_observed or self.model_review) and not self.model_saved
+                    'Построение выполнено' if warning else 'Черновик' if draft else 'Завершено')
+        if (not interrupted and not self.failure and (self.build_observed or self.model_review) and not self.model_saved
                 and not re.search(r'\bне\s+(?:сохраняй|сохранять)\b', self.prompt, re.I)):
             self.save_offer=e.get('save_candidate')
-        self.current=e.get('text','') or (draft if self.state=='Черновик' else '')
-        if self.failure and self.errors:
-            phase,key=next((key for key,value in reversed(self.errors.items()) if value[0]=='reconcile'),
-                           next((key for key in self.errors if key[0]=='passport'),next(reversed(self.errors))))
-            _,error,next_step=self.errors[(phase,key)]
+        self.current=e.get('text','') or (warning if warning and not self.failure and not interrupted else
+                                        draft if self.state=='Черновик' else '')
+        if self.failure and errors:
+            phase,key=next((key for key,value in reversed(errors.items()) if value[0]=='reconcile'),
+                           next((key for key in errors if key[0]=='passport'),next(reversed(errors))))
+            _,error,next_step=errors[(phase,key)]
             if phase=='passport':
                 self.current=f'Не удалось сохранить паспорт чертежа. {error}\n{next_step}'
             else:
@@ -696,6 +709,7 @@ class Task:
         self.messages[key]=('Досверить по чертежу' if self.construction_checkpoint.get('prototype_pending_review')
                             else 'Продолжить в документе')
         self.model_review=''
+        self.model_verification_warning=''
         self.phases[key]='user'
         self.finished=None
         self.resume_from=self.id
@@ -738,6 +752,7 @@ class Task:
                 state='active'
                 elapsed+=max(0,now-self.phase_started)
             elif phase==self.failed_phase:state='failed'
+            elif phase=='verify' and self.state=='Построение выполнено':state='warning'
             elif phase in self.completed:state='done'
             else:state='waiting'
             yield phase,label,state,f'{elapsed:.1f} с' if elapsed or state!='waiting' else '—'

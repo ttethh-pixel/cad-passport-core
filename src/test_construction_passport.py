@@ -241,6 +241,62 @@ class ConstructionPassportTests(unittest.TestCase):
         self.app.create_construction_document.assert_called_once()
         publish.assert_any_call('clarification_requested',item_id='passport-input-task',document=False)
 
+    def test_quick_checkpoint_starts_verified_stock_before_requesting_remaining_features(self):
+        self.app.settings.update(drawing_text_only=False,mode='API',model='shokin-medium')
+        self.app.task_document_id=None
+        self.app.read_drawing_passport.return_value={'revision':2,'body':{'passport':{'gaps':[]}},
+            'audit':{'complete_for_listed_features':False}}
+        metrics={'review_mode':'Быстро'}
+        self.app.wait_task_answer=Mock(return_value=None)
+
+        def start_stock(drawing_id,_publish,run_metrics):
+            self.assertEqual(drawing_id,'passport')
+            self.app.task_document_id='part'
+            run_metrics['passport_stage_pending']=True
+
+        def respond(prompt,_images,_cancelled,**options):
+            vision=options['vision_pass']
+            if vision.checkpoint_first_write:
+                self.assertIsNone(self.app.task_document_id)
+                vision.checkpoint_revision=2
+                return 'saved','Паспорт сохранён в редакции 2.'
+            self.assertEqual(self.app.task_document_id,'part')
+            self.assertIn('редакция 2',prompt)
+            self.assertIn('Заготовка уже построена',prompt)
+            return 'question','[УТОЧНЕНИЕ] Какая глубина паза?'
+
+        self.app.start_ready_passport_stage=Mock(side_effect=start_stock)
+        self.app.agent.run.side_effect=respond
+        App.run_task_turns(self.app,self.task,self.task.prompt,[],'API',None,metrics,Mock(),
+                           'passport',('passport',),prepare_first=True)
+        self.app.start_ready_passport_stage.assert_called_once()
+        self.assertEqual(self.app.agent.run.call_count,2)
+        self.app.wait_task_answer.assert_called_once()
+
+    def test_provider_timeout_resumes_once_with_the_same_passport_before_asking(self):
+        from backend import PassportPassExhausted
+
+        self.app.settings.update(drawing_text_only=False,mode='API',model='shokin-medium')
+        self.app.read_drawing_passport.return_value={'revision':1,'body':{'passport':{'gaps':[]}},
+            'audit':{'complete_for_listed_features':False}}
+        self.app.agent.run.side_effect=[PassportPassExhausted('provider_deadline'),
+                                       PassportPassExhausted('output_limit')]
+        self.app.wait_task_answer=Mock(return_value=None)
+        publish=Mock()
+
+        App.run_task_turns(self.app,self.task,self.task.prompt,[],'API',None,{},publish,
+                           source_passports=('passport',),prepare_first=True)
+
+        initial,resumed=self.app.agent.run.call_args_list
+        self.assertEqual(initial.kwargs['ready_passport_id'],resumed.kwargs['ready_passport_id'])
+        self.assertIn('редакция 1',resumed.args[0])
+        self.assertEqual(resumed.kwargs['vision_pass'].round_limit,1)
+        self.app.wait_task_answer.assert_called_once()
+        user_messages=[call.kwargs['text'] for call in publish.call_args_list
+                       if call.args[0]=='message_completed']
+        self.assertTrue(any('Напишите «продолжи»' in message for message in user_messages))
+        self.assertFalse(any('Укажите габариты основания' in message for message in user_messages))
+
     def test_text_only_pass_uses_original_attachment_for_local_prototype(self):
         from backend import PassportDraftBlocked
         self.task=Task('построй модель по вложению', drawing=True,id='task')
@@ -725,6 +781,37 @@ class ConstructionPassportTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError,'Целевой документ изменился'):
             App.require_feature_reports(self.app,['passport'])
         self.app.mcp.check_current_passport_revisions.assert_not_called()
+
+    def test_missing_final_proof_is_a_warning_only_with_a_measured_body(self):
+        target={'document_id':'part','revision':7}
+        self.app.mcp=Mock(document=target)
+        self.app.mcp.call.return_value={'structuredContent':{'status':'succeeded','document':target}}
+        self.app.mcp.feature_report_problems.return_value=['bore','rib']
+        self.app.mcp.read_model_passport.return_value={'body_count':1}
+        warning=App.require_feature_reports(self.app,['passport'],allow_partial=True)
+        self.assertIn('Возможны неточности',warning)
+        self.assertIn('bore, rib',warning)
+        self.app.mcp.read_model_passport.assert_called_once_with(target)
+        self.app.mcp.read_model_passport.return_value=None
+        with self.assertRaisesRegex(RuntimeError,'нет подтверждённого твёрдого тела'):
+            App.require_feature_reports(self.app,['passport'],allow_partial=True)
+        with self.assertRaisesRegex(RuntimeError,'Полнота модели не подтверждена'):
+            App.require_feature_reports(self.app,['passport'])
+
+    def test_verified_body_keeps_save_offer_and_marks_unfinished_verification(self):
+        from progress import event
+
+        task=Task('Построй модель',id='task',drawing=True)
+        task.completed.update(('analysis','geometry','passport'))
+        task.errors[('verify',None)]=('unknown','Unknown feature check','')
+        task.accept(event('model_verification_warning',text='Предупреждение. Возможны неточности.'))
+        candidate={'document_id':'part','revision':7}
+        task.finish(event('task_completed',save_candidate=candidate),11)
+        self.assertFalse(task.failure)
+        self.assertEqual(task.state,'Построение выполнено')
+        self.assertEqual(task.current,'Предупреждение. Возможны неточности.')
+        self.assertEqual(task.save_offer,candidate)
+        self.assertEqual(dict((phase,status) for phase,_,status,_ in task.stage_rows())['verify'],'warning')
 
     def test_saved_passport_command_is_explicit(self):
         passport='3b3b6c76-d678-417e-8da2-d2fe5178c9dd'

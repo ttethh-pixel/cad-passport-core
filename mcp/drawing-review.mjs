@@ -279,7 +279,10 @@ export async function analyzePassportDrawing(imagePath, recognize=analyzeDrawing
     if(!tesseractFirst||!['ocr_unavailable','ocr_timeout'].includes(error.code))throw error;
     first=await recognize(imagePath,'sheet','windows');
   }
-  const distinctValues=result=>new Set(result.candidates.map(({text})=>text.trim())).size;
+  // Stray OCR marks such as #5 are candidates, but do not establish sheet coverage.
+  const completeDimension=/^(?:[RРMМØ⌀ϕф]\s*)?[+-]?\d+(?:[.,]\d+)?$/iu;
+  const distinctValues=result=>new Set(result.candidates.map(({text})=>text.trim())
+    .filter(text=>completeDimension.test(text))).size;
   if(distinctValues(first)>2)return first;
   try {
     const tiled=await recognize(imagePath,'tiles',first.engine);

@@ -78,6 +78,27 @@ class DrawingInputTest(unittest.TestCase):
                 self.assertNotIn('detailed',mcp.arguments[0])
                 self.assertEqual(bool(images),not text_only)
 
+    def test_sparse_ocr_crops_include_external_labels_from_the_logged_layout(self):
+        class SparseMcp(PassportMcp):
+            def call(self, method, payload):
+                result=super().call(method,payload)
+                result['structuredContent']['source'].update(width=855,height=622,
+                    layout_candidates=[[63,371,346,207],[119,46,262,246],[501,69,160,222]])
+                return result
+
+        with TemporaryDirectory() as folder:
+            directory=Path(folder)
+            original=directory/'sheet.png'
+            Image.new('RGB',(855,622),'white').save(original)
+            for review in ('Быстро','Авто'):
+                prompt,images=prepare_drawing_input(SparseMcp(),'Построй модель',[original],
+                                                   directory,Event(),review=review)
+                self.assertEqual(len(images),4)
+                self.assertTrue(all(path.name.startswith('labels-') for path in images[1:]))
+                self.assertIn('"label_box":[0,295,485,327]',prompt)  # Includes the 120 and 70 labels.
+                self.assertIn('"label_box":[452,20,258,320]',prompt)  # Includes the 30 label.
+                self.assertIn('Пустой OCR означает',prompt)
+
     def test_text_only_passport_adds_bounded_unverified_raster_lines(self):
         from drawing_input import drawing_stroke_evidence
 

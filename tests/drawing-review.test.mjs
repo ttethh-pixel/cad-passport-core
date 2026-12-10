@@ -89,6 +89,17 @@ test('fast passport prefers Tesseract and uses its tiles even when the whole she
   assert.deepEqual(calls,[['sheet','tesseract'],['tiles','tesseract']]);
 });
 
+test('fast passport retries tiles after the three noisy readings in the reported drawing',async()=>{
+  const modes=[];
+  const result=await analyzePassportDrawing('sheet.jpg',async(_file,mode,engine)=>{
+    modes.push(mode);
+    const values=mode==='sheet'?['2','#5','960']:['15','70','7','429'];
+    return {engine,candidates:values.map(text=>({text}))};
+  },{tesseractFirst:true});
+  assert.deepEqual(modes,['sheet','tiles']);
+  assert.equal(result.candidates.some(({text})=>text==='70'),true);
+});
+
 test('fast passport uses Windows on Tesseract unavailability or timeout',async()=>{
   for(const code of ['ocr_unavailable','ocr_timeout']){
     const calls=[];

@@ -87,7 +87,7 @@ def completion_endpoint(settings):
 
 
 def shokin_completion_options(model):
-    if model.strip().rsplit('/', 1)[-1].casefold() == 'shokin':
+    if model.strip().rsplit('/', 1)[-1].casefold() in ('shokin','shokin-medium'):
         return {'chat_template_kwargs': {'enable_thinking': False}}
     return {}
 
@@ -537,7 +537,11 @@ class PassportPassExhausted(PassportProviderStalled):
 
 class VisionPassportPass:
     """Limit automatic reading and rewriting before a build or user clarification."""
-    def __init__(self, *, round_limit=6, completed_rounds=0):
+    def __init__(self, *, round_limit=6, completed_rounds=0, request_seconds=75,
+                 checkpoint_first_write=False):
+        self.request_seconds = request_seconds
+        self.checkpoint_first_write = checkpoint_first_write
+        self.checkpoint_revision = None
         self.deadline = time.monotonic() + 120
         self.round_limit = round_limit
         self.rounds = completed_rounds
@@ -553,7 +557,7 @@ class VisionPassportPass:
         if self.rounds >= self.round_limit:
             raise PassportPassExhausted('provider_rounds')
         self.rounds += 1
-        return PassportRequestWindow(cancelled, min(self.deadline, time.monotonic() + 75),
+        return PassportRequestWindow(cancelled, min(self.deadline, time.monotonic() + self.request_seconds),
                                      quick=self.round_limit==2)
 
     def allow_inspection(self, tool, args):
@@ -596,6 +600,12 @@ FAST_PASSPORT_GUIDANCE = (
     'При конфликте без подтверждения оставь один существенный пробел. '
     'Отложи мелкие фаски, резьбы, обозначения и проверку оформления на досверку, если они '
     'не определяют основную форму. Отложенные признаки перечисли кратко. '
+    'В первом ответе с достаточными размерами вызови tflex_save_drawing_passport сразу: '
+    'сохрани подтверждённую заготовку и читаемые элементы. Остальное отметь для последующей сверки. '
+    'Для прямоугольной заготовки используй feature id=base, shape=rectangle и length, width, thickness в мм. '
+    'Укажи проверенные виды и для каждого габарита сохрани источник в source_requirements, '
+    'привязав его к параметру через requirement_ids. Вырезы и другие операции описывай отдельно. '
+    'Если нужен OCR, собери несколько точных областей надписей в одном ответе, исключая повторный просмотр листа. '
     'Ответ верни сразу в схеме паспорта. Поясняй только необходимое для источника или допущения. '
 )
 
@@ -917,25 +927,25 @@ class ApiAgent:
                           response_schema.get('name') == 'drawing_source_numbers')
         quick_schema = (isinstance(cancelled,InitialPassportRequests) or
                         isinstance(cancelled,PassportRequestWindow) and cancelled.quick)
+        names = [tool['function']['name'] for tool in tools]
         if self.small_local_context or quick_schema and is_flash_next(self.settings['model']):
-            names = [tool['function']['name'] for tool in tools]
             passport_group = names==['drawing_passport_group']
             passport_draft = passport_group or names in (['drawing_passport_draft'],['drawing_passport_compact_draft'])
             view_layout = names==['identify_drawing_views']
             passport_inventory = names==['inventory_drawing_features']
             passport_write = 'tflex_save_drawing_passport' in names
-            passport_tokens = 32768 if self.local_flash_preset else 4096
+            passport_tokens = 32768
             max_tokens = (384 if view_layout else 1536 if passport_inventory
                           else 2048 if passport_group else passport_tokens if passport_draft or passport_write
                           else 2048 if response_schema else 1280 if focused_edit else 640 if tools else 256)
-            if quick_schema and passport_draft and not self.local_flash_preset:
-                max_tokens=min(max_tokens,3072)
             body.update(temperature=0,max_tokens=max_tokens)
             if response_schema is None and (quick_schema or focused_edit or exact_tool or passport_draft or view_layout or passport_inventory or
                                             passport_write or len(names)==1 and names[0].startswith('tflex_op_')):
                 body['chat_template_kwargs'] = {'enable_thinking':False}
             if exact_tool or passport_draft or view_layout or passport_inventory:
                 body['tool_choice'] = {'type':'function','function':{'name':names[0]}}
+        if 'tflex_save_drawing_passport' in names and is_flash_next(self.settings['model']):
+            body.update(max_tokens=32768, chat_template_kwargs={'enable_thinking':False})
         prototype = len(tools)==1 and tools[0]['function']['name']=='read_axial_prototype'
         if prototype:
             body.update(temperature=0,max_tokens=768,tool_choice={
@@ -4231,6 +4241,9 @@ class ApiAgent:
             tools = [{'type':'function','function':{'name':tool['name'],
                       'description':tool.get('description',''),'parameters':tool['inputSchema']}}
                      for tool in offered.values()]
+            if (vision_pass and (vision_pass.round_limit==1 or vision_pass.checkpoint_first_write
+                    and vision_pass.rounds+1==vision_pass.round_limit)):
+                tools=[tool for tool in tools if tool['function']['name']==PASSPORT_SAVE] or tools
             if start_checked_plan:
                 start_checked_plan = False
                 item_id,message = 'checked-plan-'+str(uuid4()),{'role':'assistant','content':''}
@@ -4238,7 +4251,7 @@ class ApiAgent:
                 request_cancelled = cancelled
                 if vision_pass:
                     request_cancelled = vision_pass.start_request(cancelled)
-                    if vision_pass.round_limit == 2:
+                    if vision_pass.round_limit == 2 and FAST_PASSPORT_GUIDANCE not in history[0]['content']:
                         history = [{**history[0], 'content': history[0]['content']+'\n'+FAST_PASSPORT_GUIDANCE}, *history[1:]]
                     if vision_pass.rounds >= 4:
                         history = [{**history[0], 'content': history[0]['content']+
@@ -4257,6 +4270,8 @@ class ApiAgent:
                         raise PassportPassExhausted('provider_deadline') from error
                     raise
                 except ProviderAnswerLimit as error:
+                    if vision_pass:
+                        raise PassportPassExhausted('output_limit') from error
                     if not passport_only:
                         raise
                     raise PassportProviderStalled(
@@ -5011,8 +5026,12 @@ class ApiAgent:
                         and structured.get('drawing_id')==args.get('drawing_id')==ready_passport_id
                         and type(args.get('expected_revision')) is int
                         and structured.get('revision')==args['expected_revision']+1
-                        and construction_passport_blockers(structured) is None
+                        and (construction_passport_blockers(structured) is None
+                             or vision_pass and vision_pass.checkpoint_first_write)
                         and not (clarification(content) or asks_for_document(content))):
+                    if vision_pass and vision_pass.checkpoint_first_write:
+                        vision_pass.checkpoint_first_write=False
+                        vision_pass.checkpoint_revision=structured['revision']
                     summary=f'Паспорт сохранён в редакции {structured["revision"]}.'
                     self.messages.append({'role':'assistant','content':summary})
                     self.emit(event('message_completed',item_id=item_id,text=summary))

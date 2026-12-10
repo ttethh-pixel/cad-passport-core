@@ -93,6 +93,39 @@ def prepare_axial_review(mcp, record, folder):
     return image,box,stations,record['revision']
 
 
+def drawing_dimension_regions(source):
+    """Keep the label bands outside the stroke bounds of each view."""
+    width,height=source.get('width'),source.get('height')
+    if not isinstance(width,int) or not isinstance(height,int):
+        return []
+    regions=[]
+    for box in source.get('layout_candidates') or []:
+        if (not isinstance(box,list) or len(box)!=4 or any(type(value) is not int for value in box)):
+            continue
+        x,y,w,h=box
+        if x<0 or y<0 or min(w,h)<=0 or x+w>width or y+h>height:
+            continue
+        pad=max(16,round(max(w,h)*.22))
+        left,top=max(0,x-pad),max(0,y-pad)
+        right,bottom=min(width,x+w+pad),min(height,y+h+pad)
+        regions.append({'view_box':box,'label_box':[left,top,right-left,bottom-top]})
+    return regions
+
+
+def save_dimension_views(image_path, directory, regions, available):
+    with Image.open(image_path) as image:
+        directory.mkdir(parents=True,exist_ok=True)
+        for index,region in enumerate(regions[:available],1):
+            x,y,w,h=region['label_box']
+            crop=image.crop((x,y,x+w,y+h))
+            scale=min(2,1500/max(w,h))
+            if scale!=1:
+                crop=crop.resize((round(w*scale),round(h*scale)),Image.Resampling.LANCZOS)
+            target=directory/f'labels-{index}.png'
+            crop.save(target)
+            yield target,region['label_box']
+
+
 def passport_first_look(source, record, folder, *, prototype=False):
     layout=record.get('source') or {}
     width,height=layout.get('width'),layout.get('height')
@@ -1387,7 +1420,17 @@ def prepare_drawing_input(mcp, prompt, images, directory, cancelled, *, text_onl
         if on_passport:on_passport(data['drawing_id'])
         pictures = [block['data'] for block in result.get('content', []) if block.get('type') == 'image']
         regions = []
-        for region in data['fragments']:
+        dimension_regions=drawing_dimension_regions(data['source'])
+        if (not text_only and dimension_regions and len(data['candidates'])<12
+                and review in ('Быстро','Авто') and len(fragments)<3 and image.is_file()):
+            try:
+                for path,box in save_dimension_views(image,directory/f'dimension-views-{index}',
+                                                     dimension_regions,3-len(fragments)):
+                    fragments.append(path)
+                    regions.append({'image_index':len(originals)+len(fragments),'box':box})
+            except OSError as error:
+                if on_event:on_event(event('drawing_preview_unavailable',error=str(error)))
+        for region in (() if regions else data['fragments']):
             number = region.get('image_number')
             if number is None or len(fragments) == 3:
                 continue
@@ -1399,6 +1442,8 @@ def prepare_drawing_input(mcp, prompt, images, directory, cancelled, *, text_onl
                  'drawing_id': data['drawing_id'], 'revision': data['revision'],
                  'ocr': data['candidates'], 'ocr_engine': data.get('engine'),
                  'ocr_warning': data.get('ocr_warning'), 'fragments': regions}
+        if dimension_regions:
+            sheet['dimension_regions']=dimension_regions
         if text_only and review!='Быстро' and not cancelled.is_set():
             strokes = drawing_stroke_evidence(mcp,data['drawing_id'],data['revision'],data['source'])
             if strokes:
@@ -1443,6 +1488,14 @@ def prepare_drawing_input(mcp, prompt, images, directory, cancelled, *, text_onl
         prompt += ('\nocr_coordinate_labels соединяет части распознанных координатных подписей. '
                    'Используй оба исходных candidate_ids при ссылке на пару. '
                    'Пара остаётся кандидатом и сама по себе не задаёт габарит или тип элемента.')
+    prompt += ('\nПроверь размерные цепочки по всем видам и разрезам: над, под, слева и справа от контура. '
+               'В dimension_regions поле view_box ограничивает штрихи вида, а label_box включает внешние надписи. '
+               'Для обзора вида используй label_box. Для сомнительной надписи вырежи только саму надпись, '
+               'выпрями её, прямые числа перечитай с reading=digits. Обозначения Ø, R, резьбы и допуски '
+               'читай целиком в текстовом режиме. Проверяй габариты в каждом направлении по той размерной линии, '
+               'которая относится к нужному элементу. Пустой OCR означает, что движок не распознал надпись. '
+               'Сверь видимое значение по изображению, если оно передано, либо перечитай область. '
+               'Не превращай отдельный обрезанный разряд или значение другой оси в габарит.')
     if not text_only:
         prompt += ('\nЕсли важная наклонная надпись читается неоднозначно, перечитай только её через '
                    'tflex_read_drawing_region_ocr. Для rotation_deg укажи поворот по часовой стрелке, '
