@@ -88,6 +88,36 @@ class CompactPassportDraftTests(unittest.TestCase):
         self.assertIn('Ø28, Ø40',result['passport']['gaps'][0]['question'])
         self.assertEqual(result['passport']['gaps'][0]['box'],[12,22,100,65])
 
+    def test_review_rebinds_dimension_to_full_bar_from_the_same_view(self):
+        from drawing_passport_review import apply_review
+
+        saved={
+            'drawing_id':'sheet','revision':2,
+            'source':{'width':500,'height':300},
+            'ocr':{'candidates':[{'id':'d4','text':'50','box':[88,157,15,10]}]},
+            'body':{'candidate_ids':['d4'],'features':[{'id':'base','view_ids':['plan'],
+                'parameters':{'length':{'status':'confirmed','unit':'mm','value':120,
+                    'source_box':[88,157,15,10],'candidate_ids':['d4'],'requirement_ids':['r1']}}}],
+                'passport':{'views':[{'id':'plan','label':'Главный вид','kind':'view','reviewed':True,
+                    'box':[18,30,270,220]}],'source_requirements':[{'id':'r1','feature_id':'base',
+                    'expected_value':120,'box':[88,157,15,10]}]}},
+            'audit':{'issues':[{'code':'OCR_VALUE_MISMATCH','feature_id':'base','parameter':'length','candidate_id':'d4'}]},
+        }
+        strokes=[{'box':[18,30,270,220],'horizontal':[[46,173,146,173],[20,226,260,226]],
+                  'vertical':[[46,96,46,177],[146,70,146,177],[20,63,20,230],[260,63,260,230]]}]
+        update=apply_review(saved,strokes,{'views':[{'id':'plan','label':'Вид сверху','kind':'view'}]})
+        revised=update['features'][0]['parameters']['length']
+        self.assertEqual((revised['value'],revised['status'],revised['locator']),(120,'derived','plan'))
+        self.assertNotIn('candidate_ids',revised)
+        self.assertEqual(revised['source_box'],update['passport']['source_requirements'][0]['box'])
+        self.assertEqual(update['passport']['views'][0]['label'],'Вид сверху')
+        self.assertEqual(saved['body']['features'][0]['parameters']['length']['candidate_ids'],['d4'])
+        self.assertIsNone(apply_review(saved,[{**strokes[0],'vertical':[]}],{'views':[]}))
+        duplicate={**strokes[0],
+            'horizontal':[*strokes[0]['horizontal'],[20,237,260,237]],
+            'vertical':[strokes[0]['vertical'][0],strokes[0]['vertical'][1],[20,63,20,241],[260,63,260,241]]}
+        self.assertIsNone(apply_review(saved,[duplicate],{'views':[]}))
+
     def test_does_not_invent_links_values_or_review(self):
         compact = compact_draft()
         compact['features'][0][3].append('wall')

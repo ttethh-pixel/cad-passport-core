@@ -1060,6 +1060,31 @@ class CompactToolsTests(unittest.TestCase):
                            'arguments':{'drawing_id':drawing_id,'revision':2,'box':box,'engine':'tesseract'}},calls)
             self.assertIn('hole_1',request.call_args.args[0][0]['content'])
 
+    def test_saved_visual_review_uses_json_without_tool_calls_and_keeps_revision_on_bad_reply(self):
+        from hashlib import sha256
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from backend import ApiAgent, ProviderStreamInterrupted, VisionPassportPass
+
+        with TemporaryDirectory() as directory:
+            image=Path(directory)/'sheet.png'
+            image.write_bytes(b'fixture')
+            record={'drawing_id':'sheet','revision':2,
+                    'source':{'sha256':sha256(image.read_bytes()).hexdigest()},
+                    'body':{'features':[{'id':'base','view_ids':['plan']}],
+                            'passport':{'views':[{'id':'plan','label':'Вид сверху','kind':'view',
+                                                   'reviewed':True,'box':[0,0,50,40]}]}}}
+            mcp=Mock(tools=[],application_id='fixture',mode_instructions='')
+            agent=ApiAgent({'url':'https://provider.example/v1','model':'Shokin'},Mock(),Mock(),mcp=mcp)
+            review=VisionPassportPass(round_limit=2,completed_rounds=1,evidence_driven=True,limit_requests=True)
+            with patch.object(agent,'request_completion',side_effect=ProviderStreamInterrupted('invalid JSON')) as request:
+                _,summary=agent.review_saved_visual_passport(record,{'attachment:1':image},review,threading.Event())
+            self.assertEqual(request.call_args.args[1],[])
+            self.assertEqual(request.call_args.kwargs['response_schema']['name'],'drawing_passport_view_review')
+            self.assertEqual(review.remaining_requests,0)
+            self.assertIn('текущую редакцию',summary)
+            mcp.call.assert_not_called()
+
     def test_empty_ocr_and_generated_overlay_do_not_extend_fast_review(self):
         from backend import PassportPassExhausted, VisionPassportPass
 
