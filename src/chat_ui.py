@@ -1571,7 +1571,11 @@ def apply_theme(root,name):
         style.configure(widget,background=p[backdrop],borderwidth=0,padding=2,relief='flat')
     style.configure('TCombobox',fieldbackground=p['surface'],background=p['bg'],foreground=p['fg'],
                     arrowcolor=p['fg'],padding=(8,3,5,5),selectbackground=p['pressed'],selectforeground=p['fg'])
-    style.configure('Surface.TCombobox',background=p['surface'])
+    for widget in ('TEntry','TCombobox','TCheckbutton'):
+        surface='Surface.'+widget
+        style.configure(surface,background=p['surface'])
+        # Match the parent card in every state, including native ttk hover and focus.
+        style.map(surface,background=[('disabled',p['surface']),('!disabled',p['surface'])])
     style.map('TCombobox',fieldbackground=[('readonly',p['surface'])],foreground=[('readonly',p['fg'])],
               selectbackground=[('readonly',p['surface'])],selectforeground=[('readonly',p['fg'])])
     for widget in ('TEntry','TCombobox','TButton','TCheckbutton','Save.TButton'):
@@ -1580,6 +1584,8 @@ def apply_theme(root,name):
             style.map(widget,**{key:[('focus',p['focus']),('!focus',p['border'])]})
     style.configure('TEntry',fieldbackground=p['surface'],background=p['bg'],foreground=p['fg'],
                     insertcolor=p['fg'],padding=(9,3,9,5))
+    style.configure('Surface.TEntry',fieldbackground=p['input'])
+    style.map('Surface.TEntry',fieldbackground=[('disabled',p['input']),('!disabled',p['input'])])
     for widget in ('TButton','TCheckbutton'):
         style.configure(widget,background=p['bg'],foreground=p['fg'],padding=(10,4,10,6))
         style.map(widget,foreground=[('disabled',p['muted']),('!disabled',p['fg'])])

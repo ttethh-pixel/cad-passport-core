@@ -4874,8 +4874,9 @@ class App(tk.Tk):
                 location.set(folder)
 
         ttk.Checkbutton(journal_folder.inner,text='Расширенный журнал',variable=extended,
+                        style='Surface.TCheckbutton',
                         command=toggle_extended).pack(anchor='w')
-        ttk.Entry(journal_folder.inner,textvariable=location,state='readonly').pack(fill='x',pady=(4,4))
+        ttk.Entry(journal_folder.inner,textvariable=location,state='readonly',style='Surface.TEntry').pack(fill='x',pady=(4,4))
         log_actions=ttk.Frame(journal_folder.inner,style='ChatSurface.TFrame')
         log_actions.pack(fill='x')
         RoundButton(log_actions,text='Выбрать папку',backdrop='surface',width=150 if demo_edition() else 114,
@@ -4942,7 +4943,7 @@ class App(tk.Tk):
                            (groups['Codex'],('codex',)),(advanced,('node','tflex_pid'))):
             for key in keys:
                 row=field(group,key)
-                entry=ttk.Entry(row,textvariable=fields[key],show='•' if key=='api_key' else '',
+                entry=ttk.Entry(row,textvariable=fields[key],style='Surface.TEntry',show='•' if key=='api_key' else '',
                                 state='readonly' if key=='tflex_pid' and self.bound_pid else 'normal')
                 entry.pack(fill='x')
                 if entry.cget('state')!='readonly':self.setup_paste(entry)
@@ -4950,7 +4951,8 @@ class App(tk.Tk):
 
         codex_group=groups['Codex']
         model_row=field(codex_group,'codex_model')
-        combo=ttk.Combobox(model_row,textvariable=fields['codex_model'],values=[''],state='normal',width=18)
+        combo=ttk.Combobox(model_row,textvariable=fields['codex_model'],values=[''],state='normal',width=18,
+                           style='Surface.TCombobox')
         self.setup_paste(combo)
         combo.pack(side='left',fill='x',expand=True)
         note=tk.StringVar(value='Пустое значение — модель из настроек Codex.')
@@ -4982,7 +4984,8 @@ class App(tk.Tk):
         text_only=tk.BooleanVar(value=self.settings['drawing_text_only'])
         ttk.Label(api_group,text='Дополнительно',style='ChatSurface.TLabel',
                   font=('Segoe UI',10,'bold')).pack(anchor='w',pady=(6,2))
-        text_only_check=ttk.Checkbutton(api_group,text='Текстовый паспорт',variable=text_only)
+        text_only_check=ttk.Checkbutton(api_group,text='Текстовый паспорт',variable=text_only,
+                                       style='Surface.TCheckbutton')
         with_hint(text_only_check,'При снятой галочке изображение передаётся модели').pack(anchor='w',pady=(2,6))
 
         def refresh_api_profile():
@@ -5047,7 +5050,8 @@ class App(tk.Tk):
             else:save_button.grid_remove()
 
         advanced_toggle=ttk.Checkbutton(provider_body,name='show_advanced',text='Дополнительные настройки MCP',
-                                        variable=show_advanced,command=refresh_visibility)
+                                        variable=show_advanced,command=refresh_visibility,
+                                        style='Surface.TCheckbutton')
         advanced_toggle.grid(row=3,column=0,sticky='w',pady=(2,3))
         feedback=tk.StringVar(value='')
         feedback_label=ttk.Label(footer,textvariable=feedback)
