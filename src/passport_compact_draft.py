@@ -191,18 +191,23 @@ def _box(box, location):
     return list(box)
 
 
-def _parameter_evidence(evidence, available_ids, location):
+def _parameter_evidence(evidence, available_ids, location, *, defer_unknown_ocr=False):
     _require(isinstance(evidence, dict) and evidence.keys() <= _EVIDENCE.keys(),
              location, 'invalid parameter evidence fields')
     result = {}
+    invalid_citations = False
     for key, value in evidence.items():
         field = _EVIDENCE[key][0]
         if key == 'b':
             value = _box(value, location)
         elif key == 'c':
             value = _ids(value, location)
-            if available_ids is not None:
-                _require(available_ids.issuperset(value), location, 'unknown OCR candidate')
+            if available_ids is not None and not available_ids.issuperset(value):
+                _require(defer_unknown_ocr, location, 'unknown OCR candidate')
+                invalid_citations = True
+                value = [identifier for identifier in value if identifier in available_ids]
+                if not value:
+                    continue
         elif key == 'f':
             _require(_finite(value) and 0 <= value <= 1, location, 'invalid confidence')
         elif key == 'q':
@@ -210,6 +215,10 @@ def _parameter_evidence(evidence, available_ids, location):
         else:
             _text(value, location)
         result[field] = value
+    if invalid_citations:
+        result.pop('confidence', None)
+        note = 'Ссылка на кандидата OCR отсутствует в сохранённом листе. Сверьте привязку по выноске.'
+        result.update(status='estimated', note=(result['note']+' '+note if result.get('note') else note))
     return result
 
 
@@ -501,7 +510,7 @@ def compile_compact_passport_draft(draft, *, candidate_ids=None, allow_tuple_row
                 if (isinstance(parameter.get('value'),str) and isinstance(evidence,dict)
                         and 'u' in evidence and evidence['u'] in ('',None)):
                     evidence={key:value for key,value in evidence.items() if key!='u'}
-                parameter.update(_parameter_evidence(evidence, available_ids, field))
+                parameter.update(_parameter_evidence(evidence, available_ids, field, defer_unknown_ocr=mcp_visual))
             if observation:
                 parameter.setdefault('source',status)
                 parameter.setdefault('note','Модель указала наблюдение по растру без подтверждения номинала.')

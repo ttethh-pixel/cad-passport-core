@@ -304,6 +304,27 @@ class CompactPassportDraftTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,'unknown OCR candidate'):
             compile_compact_passport_draft(draft,candidate_ids=['d5'],allow_json_sections=True)
 
+    def test_visual_draft_keeps_geometry_when_ocr_citation_is_unknown(self):
+        from passport_compact_draft import unwrap_visual_passport_draft
+
+        box=[1,2,30,40]
+        draft=unwrap_visual_passport_draft({
+            'views':[{'i':'top','k':'view','l':'Top','r':True,'b':box}],
+            'features':[{'i':'boss','l':'Boss','v':['top'],'r':['diameter','height'],'p':[
+                {'k':'diameter','s':'confirmed','v':60,'e':{'b':box,'u':'mm','c':['d1','d13'],'f':.9}},
+                {'k':'height','s':'confirmed','v':25,'e':{'b':box,'u':'mm','c':['d1']}},
+            ]}],
+        },mcp_visual=True)
+        with self.assertRaisesRegex(ValueError,'unknown OCR candidate'):
+            compile_compact_passport_draft(draft,candidate_ids=['d1'])
+        result=compile_compact_passport_draft(draft,candidate_ids=['d1'],mcp_visual=True)
+        parameters=result['features'][0]['parameters']
+        self.assertEqual(parameters['diameter']['candidate_ids'],['d1'])
+        self.assertEqual(parameters['diameter']['status'],'estimated')
+        self.assertNotIn('confidence',parameters['diameter'])
+        self.assertEqual(parameters['height']['status'],'confirmed')
+        self.assertEqual(result['passport']['views'][0]['id'],'top')
+
     def test_omits_empty_unit_only_for_a_text_parameter(self):
         compact=compact_draft()
         compact['features'][0][4][1][3]['u']=''

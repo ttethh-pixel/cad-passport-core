@@ -4264,7 +4264,8 @@ class App(tk.Tk):
                     status = ('Модель исчерпала бюджет ответа при записи паспорта.' if passport_limit=='output_limit'
                               else 'Время ответа модели при записи паспорта истекло.' if passport_limit=='provider_deadline'
                               else 'Дополнительный проход не добавил подтверждений.' if passport_limit=='no_new_evidence'
-                              else 'Первичный разбор листа завершён.')
+                              else 'Разбор остановился. Новая редакция паспорта не сохранена.' if not vision_pass.writes
+                              else 'Досверка остановилась. Последняя редакция паспорта сохранена.')
                     publish('message_completed',item_id='passport-limit-'+str(uuid.uuid4()),text=status)
                 except PassportProviderStalled:
                     if (not self.mcp.passport_only or passport_report
