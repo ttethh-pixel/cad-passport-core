@@ -5,7 +5,7 @@ import {valid,contains} from './regions.mjs';
 let clipper;
 // Trace connected paper regions at native resolution. Holes in a region are
 // subtracted with even-odd fill, including isolated lettering inside a cavity.
-export async function contours(src,{box,probes=[],threshold=150}){
+export async function contours(src,{box,probes=[],threshold=150,trace=false}){
   const [x,y,w,h]=valid(box,src);
   if(w*h>4000000||w<12||h<12||!Number.isInteger(threshold)||threshold<80||threshold>220||
     !Array.isArray(probes)||probes.length>16)throw Error('Use 12 px or larger local region up to 4 MP, threshold 80–220, up to 16 probes');
@@ -52,7 +52,15 @@ export async function contours(src,{box,probes=[],threshold=150}){
           const id='C'+i,closed=r.x>0&&r.y>0&&r.x+r.width<w&&r.y+r.height<h;
           const bounds=[x+r.x,y+r.y,r.width,r.height];
           const area=Math.abs(m.AreaPaths64(paths));
-          regions.push({id,box:bounds,closed,holes,area_px2:area});
+          let points_px;
+          if(trace&&closed){
+            const out=new cv.Mat();
+            try{
+              cv.approxPolyDP(shape,out,1.5,true);
+              if(out.rows<=200)points_px=Array.from({length:out.rows},(_,j)=>[x+out.data32S[2*j],y+out.data32S[2*j+1]]);
+            }finally{out.delete();}
+          }
+          regions.push({id,box:bounds,closed,holes,area_px2:area,...(points_px&&{points_px})});
           for(const [k,win] of windows.entries()){
             const [a,b,c,d]=probes[k];
             if(a>=bounds[0]+r.width||b>=bounds[1]+r.height||a+c<=bounds[0]||b+d<=bounds[1])continue;

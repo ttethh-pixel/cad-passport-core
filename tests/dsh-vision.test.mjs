@@ -44,6 +44,11 @@ test('Harness stdio returns actual images, records revisions, keeps conflicts an
   assert.equal(a.engine,'model');
   assert.equal(a.fragments.length,1);
   const check={drawing_id:a.drawing_id,revision:a.revision};
+  const start=await client.request('tools/call',{name:'tflex_start_analysis',arguments:check});
+  assert.equal(start.content.filter(v=>v.type==='image').length,3);
+  const next=await client.tool('tflex_next_analysis_step',check);
+  assert.equal(next.tile,1);
+  assert.equal(next.next,'tflex_read_batch');
   const empty=await client.tool('tflex_read_batch',{...check,tile:1});
   assert.equal(empty.fragments.length,0);
   await assert.rejects(client.tool('tflex_read_batch',{...check,tile:1,batch_id:empty.batch_id,
@@ -63,6 +68,9 @@ test('Harness stdio returns actual images, records revisions, keeps conflicts an
   const submit={...ref,action:'record',tile:1,datum:'Z=0',observation:'вид А',readings:[reading],question:'диаметр?'};
   const b=await client.tool(name,submit);
   assert.equal(b.remaining,1);
+  await assert.rejects(client.tool('tflex_analysis_status',check),/revision changed/);
+  const state=await client.tool('tflex_analysis_status',{...check,revision:2});
+  assert.deepEqual(state.pending,[2]);
   await assert.rejects(client.tool(name,submit),/revision changed/);
   const c=await client.tool(name,{...ref,revision:2,action:'review'});
   assert.equal(c.datum,'Z=0');

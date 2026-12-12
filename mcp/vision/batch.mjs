@@ -39,7 +39,7 @@ export function mapRows(items,rows){
     // It still needs anchors and a separate confirmation.
     const hasDepth=/^[0-9]+(?:[.,]\d+)?\s*[xх×]\s*\d+(?:[.,]\d+)?\s*[↧↓]\s*\d+(?:[.,]\d+)?$/iu.test(text);
     const prefix=/^(?:\d+\s*[xх×]\s*)?([Ø⌀ФΦRМMCС])\s*\d/iu.exec(text);
-    const explicitKind=prefix&&(/^[MМ]$/iu.test(prefix[1])?'thread':/^R$/iu.test(prefix[1])?'radius':/^[СC]$/iu.test(prefix[1])?'chamfer':'diameter');
+    const explicitKind=/^\d+(?:[.,]\d+)?\s*°$/u.test(text)?'angle':prefix&&(/^[MМ]$/iu.test(prefix[1])?'thread':/^R$/iu.test(prefix[1])?'radius':/^[СC]$/iu.test(prefix[1])?'chamfer':'diameter');
     const reconsider=row.role==='note'&&(explicitKind||hasDepth||mark&&(mark.kind!=='linear'||mark.depth_mm!==undefined||mark.tolerance_mm!==undefined));
     const measurement=reconsider||['size','location'].includes(row.role);
     if(measurement&&(!/^(?:[Ø⌀ФΦRМMCС]\s*)?[+\-−]?\d/iu.test(text)||

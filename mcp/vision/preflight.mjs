@@ -40,6 +40,14 @@ export function preflight(steps){
       }));
       continue;
     }
+    if(id==='create_cone'&&a.base_mm){
+      const d=Math.max(a.diameter1_mm,a.diameter2_mm);
+      box=bounds(a.base_mm.map((v,i)=>i===2?v+a.height_mm/2:v),[d,d,a.height_mm]);
+    }
+    if(id==='transform_operation'&&JSON.stringify(a.rotation_deg)==='[180,0,0]'&&a.translation_mm){
+      const original=solids.get(a.target_ref?.$step);
+      if(original)box=original.map(([l,h],i)=>i===0?[l+a.translation_mm[i],h+a.translation_mm[i]]:[a.translation_mm[i]-h,a.translation_mm[i]-l]);
+    }
     if(id==='create_block'&&a.center_mm)box=bounds(a.center_mm,[a.x_mm,a.y_mm,a.z_mm]);
     if(id==='create_cylinder'&&a.center_mm&&['X','Y','Z'].includes(a.axis))
       box=bounds(a.center_mm,['X','Y','Z'].map(axis=>axis===a.axis?a.height_mm:a.diameter_mm));

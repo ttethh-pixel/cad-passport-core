@@ -52,14 +52,15 @@ export function parameters(record,rows,retainConflicts=false){
     if(!f.view_ids.includes(view))f.view_ids.push(view);
     const mark=parseMark(c.text),field=row.field??'value_mm';
     if(!['value_mm','depth_mm','quantity','pitch_diameter_mm'].includes(field))throw Error('Unsupported quantity');
-    const match=mark&&mark[field]===value&&(field!=='quantity'||/^\s*\d+\s*[xх×]/iu.test(c.text));
+    const angle=/^([0-9]+(?:[.,]\d+)?)\s*°$/u.exec(c.text);
+    const match=angle&&field==='value_mm'?Number(angle[1].replace(',','.'))===value:mark&&mark[field]===value&&(field!=='quantity'||/^\s*\d+\s*[xх×]/iu.test(c.text));
     if(!match)issues.push({code:'CHECK_VALUE',index,source:c.text,field,value});
     const id='req_'+feature.length+'_'+feature+'_'+parameter;
     requirements.push({id,feature_id:feature,description:locator+' · '+c.text,box:c.box});
     f.required.push(parameter);
     f.parameters[parameter]={value,status:!conflict&&match&&row.checked===true&&c.role==='size'?'confirmed':'ambiguous',
       source_box:c.box,candidate_ids:[c.id],requirement_ids:[id],locator:locator.trim(),note:c.text,
-      unit:field==='quantity'?'pcs':'mm',quantity:field==='quantity'?'count':'length'};
+      unit:angle?'deg':field==='quantity'?'pcs':'mm',quantity:angle?'angle':field==='quantity'?'count':'length'};
   }
   return {features:[...groups.values()],source_requirements:requirements,issues};
 }

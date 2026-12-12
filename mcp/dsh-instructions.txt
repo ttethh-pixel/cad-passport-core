@@ -23,3 +23,5 @@
 Для нового паспорта перед последовательностью геометрических команд вызови tflex_preflight_plan с drawing_id, revision и steps. При ошибке исправь план. Проверь unsupported отдельно. Это не заменяет допуск tflex_verify_passport.
 
 Если tflex_read_batch вернул retry_smaller_batch, вызови его с полями из retry. Не подставляй строки старой пачки.
+
+Для fresh сначала tflex_start_analysis, затем tflex_next_analysis_step. Верни rows через tflex_read_batch, проверь привязки и сохрани паспорт. По skill передай engineering в tflex_resolve_analysis_issue. Повтори tflex_next_analysis_step. Только после ready_for_construction=true готовь tflex_prepare_passport_build_plan без scope. Сравни steps через tflex_validate_construction_plan. Не переноси диагностический план в отдельный сеанс для обхода проверки.

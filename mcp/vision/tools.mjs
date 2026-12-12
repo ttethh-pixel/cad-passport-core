@@ -1,3 +1,6 @@
+import {analysisTools,analyze,automatic,material} from './analysis.mjs';
+import {compile} from './compiler.mjs';
+import {semantics} from './layers.mjs';
 import {preflight} from './preflight.mjs';
 import {classifyRegions,parameters} from './evidence.mjs';
 import {batch,pages} from './batch.mjs';
@@ -25,10 +28,11 @@ const side=obj({view_id:str,origin:point,target:point,direction:choice('x','y'),
 const pair=obj({feature_id:str,axis:choice('X','Y','Z'),first:side,second:side});
 const profile={box,axis:choice('x','y'),entry:choice('min','max'),expected:choice('blind_bore','through_bore','pin','outer_cylinder')};
 const sections=list(obj({...profile,feature_id:str,view_id:str,exits:list(point,2,2)},['feature_id','view_id','box','axis','entry','expected']),24);
-const rules=list(obj({kind:choice('sum','equal','diameter_radius','blind_depth','inside','symmetric','level','pattern','enclosed'),
+const rules=list(obj({kind:choice('wall','tangent','difference','angle_sum','sum','equal','diameter_radius','blind_depth','inside','symmetric','level','pattern','enclosed'),
   refs:{...list(str,30,2),description:'feature.parameter в порядке аргументов правила из skill'}}));
 const pairs=list(pair),page={offset:{type:'integer',minimum:0},limit:{type:'integer',minimum:1,maximum:100}};
-const specs={
+export const compiledPlan=r=>compile(r,r.body.passport.engineering);
+const specs={...analysisTools,
   tflex_preflight_plan:['До CAD проверь схему шагов, дуги, дубликаты вершин и заведомо пустые вычитания. Не меняет документ и не выдаёт допуск.',{
     steps:list(obj({id:str,key:str,args:{type:'object'}}),128,1)
   },['steps']],
@@ -57,7 +61,7 @@ const specs={
 };
 export function registerVision(tool,ref){
   return Object.entries(specs).map(([name,[description,props,required=[]]])=>
-    tool(name,description,{...ref,...props},['drawing_id','revision',...required],!['tflex_verify_passport','tflex_fork_passport','tflex_read_batch'].includes(name)));
+    tool(name,description,{...ref,...props},['drawing_id','revision',...required],!['tflex_next_analysis_step','tflex_resolve_analysis_issue','tflex_verify_passport','tflex_fork_passport','tflex_read_batch'].includes(name)));
 }
 export const isVision=name=>Object.hasOwn(specs,name);
 let cached;
@@ -136,6 +140,7 @@ export async function runVision(store,name,a){
   }
   if(name==='tflex_section_contours')return {...base,...await contours(c.src,a)};
   const graph=async()=>dimensionGraph(r,c.src,await drawing(c));
+  if(Object.hasOwn(analysisTools,name))return analyze({name,a,base,r,c,g:await drawing(c),found:await labels(c),graph,store,run:runVision,approved:approved.get(r.drawing_id)===r.revision});
   if(name==='tflex_suggest_projections'){
     const analysis=await graph();
     return {...base,scales:analysis.scales,...pageOf(autoProjection(analysis,await drawing(c),orthos(r)),a)};
@@ -161,10 +166,26 @@ export async function runVision(store,name,a){
       instruction:'Запиши text, kind, role, label_id через tflex_vision_sweep record. Не пересчитывай рамки. Если есть next_offset, продолжай с more=true. При сомнении проверь detail с контекстом.'};
   }
   if(name==='tflex_verify_passport'){
+    const ir=r.body.passport.engineering;
+    const additions=ir&&automatic(r,await graph(),await drawing(c),c.src,a);
+    if(ir)a={...a,...additions};
     if((a.sections?.length??0)>24)throw Error('Limit 24 section probes per verification');
     const ignoredZones=r.body.passport.views.filter(v=>v.reviewed&&['title','notes'].includes(v.kind));
     const unread=found.filter(l=>!linked(r,l).length&&!ignoredZones.some(v=>contains(v.box,center(l.box)))).map(l=>l.id);
-    const result=verify(r,a,(a.sections??[]).map(s=>section(c.src,s)),unread);
+    const result=verify(r,a,(a.sections??[]).map(s=>material(c.src,s)),unread);
+    if(ir){
+      const plan=compiledPlan(r);
+      result.automatic=additions;
+      result.compilation=plan;
+      result.issues.push(...plan.issues);
+      for(const t of semantics(r)){
+        if(r.body.ignored_ids?.includes(t.id)&&(t.role!=='note'||!t.confirmed_service&&!['grid','view','scale'].includes(t.kind)))
+          result.issues.push({code:'CHECK_EXCLUDED_LABEL',id:t.id,kind:t.kind});
+        if(!r.body.ignored_ids?.includes(t.id)&&t.severity==='unknown'&&t.role!=='size')
+          result.issues.push({code:'UNKNOWN_LABEL',id:t.id});
+      }
+      if(result.issues.length)result.ready_for_construction=false;
+    }
     if(found.length){
       const byBox=new Map(r.ocr.candidates.filter(t=>!r.body.ignored_ids?.includes(t.id)).map(t=>[t.box.join(','),t]));
       const missing=new Set(unread);

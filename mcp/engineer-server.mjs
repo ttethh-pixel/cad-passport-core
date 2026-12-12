@@ -1873,7 +1873,7 @@ async function dispatch(name,a={}){
       if(pkg.task)result.review_candidate=pkg.task;
       result.model_task.instruction='Перед сохранением признаков выбери подходящую схему tflex_describe_passport_structure или общий паспорт. Сначала tflex_detect_views, затем tflex_vision_sweep next и tflex_read_batch с tile. Запиши rows в порядке вырезок, используй tflex_prepare_parameters, проверь опоры и tflex_verify_passport до CAD. '+result.model_task.instruction;
       if(mode==='fresh')result.model_task.instruction='Составь новый паспорт только по изображению. Не открывай библиотеку и старые паспорта. Если запрошен только паспорт, не меняй CAD. Если запрошена модель, построй её после проверки нового паспорта. '+result.model_task.instruction;
-      result.model_task.next_tools.unshift('tflex_detect_views','tflex_vision_sweep','tflex_read_batch');
+      result.model_task.next_tools.unshift('tflex_start_analysis','tflex_next_analysis_step','tflex_detect_views','tflex_vision_sweep','tflex_read_batch');
       return result;
     }
   }
@@ -2078,6 +2078,18 @@ async function dispatch(name,a={}){
           const plan_id=keepPlan({...plan,passport:{drawing_id:a.drawing_id,revision:a.passport_revision}});
           return {...plan.last.result,plan_id,passport_plan:true,direct_run_allowed:false,
             restored_from_journal:true,first_call:plan.current,step_count:request.steps.length};
+        }
+        if(vision&&record.body.passport.engineering){
+          if(a.scope!==undefined)throw Error('ENGINEERING_FULL_PLAN_REQUIRED');
+          const compiled=vision.compiledPlan(record);
+          if(!compiled.accepted)throw Error('INVALID_ENGINEERING');
+          const request={document_id:a.document_id,expected_revision:a.expected_revision,steps:compiled.steps,checks:compiled.checks};
+          if(a.completed_operations!==undefined)return continuePassportPlan(request);
+          return checkBuildPlan(request,{...dependencies,readContext:async()=>{
+            const context=await dependencies.readContext();
+            if(!emptyPassportConstruction(context))throw Error('EMPTY_DOCUMENT_REQUIRED');
+            return context;
+          },register:definition=>register(definition,{drawing_id:a.drawing_id,revision:a.passport_revision})});
         }
         if(a.scope==='axial_base'){
           if(a.completed_operations!==undefined)throw Error('AXIAL_BASE_REQUIRES_FRESH_PLAN');
@@ -2497,13 +2509,13 @@ async function message(m){
   if(!('id'in m))return;
   const reply={jsonrpc:'2.0',id:m.id};
   try{
-    if(m.method==='initialize')reply.result={protocolVersion:m.params?.protocolVersion||'2025-03-26',capabilities:{tools:{}},serverInfo:{name:'tflex-assistant',version:dsh?'1.5.0':'0.2.0'},instructions};
+    if(m.method==='initialize')reply.result={protocolVersion:m.params?.protocolVersion||'2025-03-26',capabilities:{tools:{}},serverInfo:{name:'tflex-assistant',version:dsh?'1.6.0':'0.2.0'},instructions};
     else if(m.method==='ping')reply.result={};
     else if(m.method==='tools/list')reply.result={tools:dsh?tools.filter(t=>!disabled.has(t.name)):tools};
     else if(['resources/list','prompts/list'].includes(m.method))reply.result=m.method==='resources/list'?{resources:[]}:{prompts:[]};
     else if(m.method==='tools/call'){
       const result=await call(m.params.name,m.params.arguments||{});const failed=['failed','partial','verification_failed','committed_unverified','outcome_unknown'].includes(result?.status);
-      if(['tflex_read_batch','tflex_detect_labels','tflex_vision_sweep','tflex_drawing_passport_fragments','tflex_prepare_drawing_passport','tflex_ocr_with_model'].includes(m.params.name)){
+      if(['tflex_start_analysis','tflex_next_analysis_step','tflex_read_batch','tflex_detect_labels','tflex_vision_sweep','tflex_drawing_passport_fragments','tflex_prepare_drawing_passport','tflex_ocr_with_model'].includes(m.params.name)){
         const pictures=[];
         const fragments=result.fragments.map(({png,...fragment})=>{
           if(png)pictures.push({type:'image',mimeType:'image/png',data:png});
