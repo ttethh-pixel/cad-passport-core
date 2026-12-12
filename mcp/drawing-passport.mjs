@@ -805,6 +805,11 @@ export class DrawingPassports {
         // They remain candidates; this is not a parser or approval of their nominal geometry.
         const compound=reading.kind!==undefined && text.length<=120 &&
           !/[\u0000-\u001f\u007f]/u.test(text) && /^(?:[Ø⌀ФΦRМM]\s*)?[+\-−]?\d/iu.test(text);
+        if(inspection&&!pattern.test(text)&&!compound){
+          inspection.row.rejected.push({box,text:text.slice(0,120),role,kind:reading.kind});
+          inspection.row.question ||= 'Перечитать спорные обозначения из rejected по отдельности.';
+          continue;
+        }
         if (!pattern.test(text)&&!compound) throw Error('Для role '+role+' нужно числовое обозначение: '+JSON.stringify(text));
       } else if (!text || text.length>120){
         throw Error('Пустое или слишком длинное чтение для role '+role+'.');

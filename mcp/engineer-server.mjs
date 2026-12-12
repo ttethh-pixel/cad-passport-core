@@ -2367,7 +2367,7 @@ if(dsh){
   prep.description='PNG/JPEG. Обзор для модели Harness. Продолжи через tflex_vision_sweep.';
   tools.push(tool('tflex_vision_sweep','Обойти все фрагменты оригинала. next выдаёт кадр, record сохраняет наблюдение и надписи новой ревизией, review сверяет охват, опоры, конфликты и пробелы.',{
     ...passportRef,action:{type:'string',enum:['next','record','review','detail']},tile:{type:'integer',minimum:1},
-    box:original.box,rotation:{type:'integer',enum:[0,90,180,270]},datum:{type:'string',maxLength:600},
+    box:original.box,rotation:{type:'integer',enum:[0,90,180,270]},more:{type:'boolean',description:'Остались надписи на этом кадре. Продолжить record с новой revision.'},datum:{type:'string',maxLength:600},
     observation:{type:'string',maxLength:1000},question:{type:'string',maxLength:500},
     readings:{type:'array',maxItems:64,items:{...object,properties:{
       bbox_1000:{type:'array',minItems:4,maxItems:4,items:{type:'integer',minimum:0,maximum:1000},description:'x1,y1,x2,y2 relative to this crop'},

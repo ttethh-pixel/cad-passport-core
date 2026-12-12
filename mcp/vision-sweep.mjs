@@ -25,8 +25,8 @@ export function review(record) {
   const plan=tiles(record.source), pending=[], questions=[], issues=[];
   plan.forEach((box,i)=>{
     const row=sweep[i+1];
-    if(!row)pending.push(i+1);
-    else if(row.question)questions.push({tile:i+1,box,question:row.question});
+    if(!row||row.more)pending.push(i+1);
+    if(row?.question)questions.push({tile:i+1,box,question:row.question});
   });
   if(!record.ocr.datum)issues.push({code:'DATUM'});
   const active=candidates.filter(c=>!ignored_ids.includes(c.id));
@@ -69,7 +69,7 @@ export async function sweep(store,a){
   if(r.ocr?.reading_mode!=='model_vision')throw Error('Use ocr_engine=model');
   const plan=tiles(r.source), seen=r.ocr.sweep??{};
   const base={drawing_id:id,revision,fragments:[],ready_for_construction:false};
-  const next=plan.findIndex((_,i)=>!seen[i+1])+1;
+  const next=plan.findIndex((_,i)=>!seen[i+1]||seen[i+1].more)+1;
   if(action==='review'||(action==='next'&&!next&&tile===undefined))
     return {...base,status:'succeeded',...review(r)};
   const index=tile??(action==='next'?next:undefined);
@@ -78,7 +78,7 @@ export async function sweep(store,a){
   if(action==='next'){
     const {fragments}=await store.requestModelOcr(id,revision,[box]);
     return {...base,status:'needs_model_ocr',tile:index,total:plan.length,fragments,
-      instruction:'Прочитай фрагмент сам. Укажи datum (базу, оси, направление глубины) когда они установлены. Вызови tflex_vision_sweep action=record для этого tile и revision. observation: вид, элементы, опоры стрелок. readings: все полные надписи, bbox_1000=[лево,верх,право,низ] в шкале 0..1000 этого кадра, text, kind, role. Для пустой зоны readings=[] и объяснение. Сомнения в question. Не подставляй ожидаемые значения. Затем next.'};
+      instruction:'Прочитай фрагмент сам. Укажи datum (базу, оси, направление глубины) когда они установлены. Вызови tflex_vision_sweep action=record для этого tile и revision. observation: вид, элементы, опоры стрелок. readings: до 8 надписей за вызов. Если есть ещё, укажи more=true и продолжай record с тем же tile и новой revision, в последней порции more=false. Для надписей укажи, bbox_1000=[лево,верх,право,низ] в шкале 0..1000 этого кадра, text, kind, role. Для пустой зоны readings=[] и объяснение. Сомнения в question. Не подставляй ожидаемые значения. Затем next.'};
   }
   if(action!=='record'||typeof observation!=='string'||!observation.trim()||observation.length>1000||
     (question!==undefined&&(typeof question!=='string'||question.length>500))||!Array.isArray(readings)||readings.length>64)
@@ -88,9 +88,13 @@ export async function sweep(store,a){
     return {text,kind,role,box:project(box,bbox_1000)};
   });
   if(a.datum!==undefined&&(typeof a.datum!=='string'||!a.datum.trim()||a.datum.length>600))throw Error('Invalid datum');
-  const row={observation:observation.trim(),question:question?.trim()||undefined};
+  const prior=seen[index]?.more?seen[index]:undefined;
+  const row={observation:[...new Set([prior?.observation,observation.trim()].filter(Boolean))].join(' / ').slice(-2000),
+    question:[...new Set([prior?.question,question?.trim()].filter(Boolean))].join(' / ').slice(-1000)||undefined,
+    rejected:prior?.rejected??[],more:a.more===true};
   const saved=await store.addModelReadings(id,revision,normalized,{index,row,datum:a.datum?.trim()});
   return {...base,status:'succeeded',revision:saved.revision,added:saved.added_candidate_ids,
-    remaining:plan.filter((_,i)=>!seen[i+1]&&i+1!==index).length,
-    instruction:'Вызови next с новой revision. Повторное чтение сохраняет старые кандидаты. Конфликты разбери при review.'};
+    rejected:row.rejected,more:row.more,
+    remaining:plan.filter((_,i)=>i+1===index?row.more:(!seen[i+1]||seen[i+1].more)).length,
+    instruction:row.more?'Продолжи record с тем же tile, новой revision и оставшимися надписями. В конце more=false.':'Вызови next с новой revision. Повторное чтение сохраняет старые кандидаты. Конфликты разбери при review.'};
 }
