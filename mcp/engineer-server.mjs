@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import {sweep} from './vision-sweep.mjs';
 import {radialBoreSteps,radialBoreMaterial} from './radial-bore-passport.mjs';
 import {directedBorePassport,directedBoreMaterial,planDirectedBore} from './directed-bore-plan.mjs';
 import {boreEntryEdge,boreEntryMaterial} from './bore-entry-chamfer.mjs';
@@ -61,7 +62,11 @@ import { listWorkflows, describeWorkflow, loadWorkflow, saveWorkflowCandidate, p
 import { docsTools, callDocsTool, configureDocsFromConnect } from './tflex-docs.js';
 
 const data=process.env.TFLEX_ASSISTANT_DATA || path.join(process.env.LOCALAPPDATA||os.tmpdir(),'TflexAssistant');
-const drawingPassports=new DrawingPassports(path.join(data,'drawing-passports'));
+const dsh=process.argv.includes('--dsh-vision');
+const raster=dsh?await import('./dsh-raster.mjs'):undefined;
+const drawingPassports=new DrawingPassports(path.join(data,'drawing-passports'),undefined,undefined,undefined,raster);
+const disabled=new Set(['tflex_analyze_drawing','tflex_read_drawing_region_ocr','tflex_read_drawing_dimension_candidates',
+  'tflex_read_drawing_strokes','tflex_read_drawing_radial_traces','tflex_drawing_fragment']);
 const object={type:'object',additionalProperties:false};
 const text={type:'string'};
 const drawingRequirementValue={anyOf:[text,{type:'number'}]};
@@ -1752,6 +1757,25 @@ async function previewDrawing({page_name,document_id,expected_revision}) {
   }
 }
 async function call(name,a={}){
+  if(dsh){
+    if(disabled.has(name))throw Error('Use tflex_vision_sweep in Harness');
+    if(name==='tflex_vision_sweep'&&a.action==='detail'){
+      const source=await drawingPassports.requestModelOcr(a.drawing_id,a.revision,[a.box]);
+      const frame=raster.enlarge(source.fragments[0].png,a.rotation);
+      return {...source,fragments:[{...frame,box:a.box}],
+        instruction:'Перечитай надпись. Это повёрнутый кадр. Для tflex_ocr_commit укажи рамку надписи в исходных пикселях, не в координатах повёрнутого кадра.'};
+    }
+    if(name==='tflex_vision_sweep')return sweep(drawingPassports,a);
+    if(name==='tflex_tesseract_check')return raster.secondOpinion(drawingPassports,a);
+    if(name==='tflex_prepare_drawing_passport'){
+      if(a.ocr_engine&&a.ocr_engine!=='model')throw Error('Harness uses model vision only');
+      const result=await drawingPassports.prepare(a.image_path,a.include_fragments,false,false,'model');
+      result.fragments=result.fragments.slice(0,1);
+      result.model_task.instruction='Сначала определи виды и базу по обзору. Затем tflex_vision_sweep action=next, record для каждого кадра, review для сверки. '+result.model_task.instruction;
+      result.model_task.next_tools.unshift('tflex_vision_sweep');
+      return result;
+    }
+  }
   if(name==='tflex_plan_axial_bushing_sheet')return planAxialBushingSheet(a);
   if(name==='tflex_plan_model_drawing')return planModelDrawing(a);
   if(name==='tflex_codemode_drawing'){
@@ -2336,18 +2360,36 @@ async function call(name,a={}){
   if(actions[name])return post({...a,action:actions[name]});
   throw Error('UNKNOWN_TOOL: '+name);
 }
-const instructions=(await readFile(new URL('./building-instructions.txt',import.meta.url),'utf8')).trim();
+if(dsh){
+  const original=tools.find(t=>t.name==='tflex_ocr_commit').inputSchema.properties.readings.items.properties;
+  const prep=tools.find(t=>t.name==='tflex_prepare_drawing_passport');
+  prep.inputSchema.properties={image_path:text,include_fragments:{type:'boolean'},ocr_engine:{type:'string',enum:['model']}};
+  prep.description='PNG/JPEG. Обзор для модели Harness. Продолжи через tflex_vision_sweep.';
+  tools.push(tool('tflex_vision_sweep','Обойти все фрагменты оригинала. next выдаёт кадр, record сохраняет наблюдение и надписи новой ревизией, review сверяет охват, опоры, конфликты и пробелы.',{
+    ...passportRef,action:{type:'string',enum:['next','record','review','detail']},tile:{type:'integer',minimum:1},
+    box:original.box,rotation:{type:'integer',enum:[0,90,180,270]},datum:{type:'string',maxLength:600},
+    observation:{type:'string',maxLength:1000},question:{type:'string',maxLength:500},
+    readings:{type:'array',maxItems:64,items:{...object,properties:{
+      bbox_1000:{type:'array',minItems:4,maxItems:4,items:{type:'integer',minimum:0,maximum:1000},description:'x1,y1,x2,y2 relative to this crop'},
+      text,kind:original.kind,role:original.role},required:['bbox_1000','text','kind','role']}}
+  },['drawing_id','revision','action'],false),
+  tool('tflex_tesseract_check','Только дополнительное мнение для одной спорной строки. Паспорт не меняет.',{
+    ...passportRef,box:original.box,rotation:{type:'integer',enum:[0,90,180,270]}},['drawing_id','revision','box']));
+}
+const building=(await readFile(new URL('./building-instructions.txt',import.meta.url),'utf8')).trim();
+const instructions=dsh?(await readFile(new URL('./dsh-instructions.txt',import.meta.url),'utf8')).trim()+'\n'+
+  building.split('\n').filter(line=>!/ocr|tesseract|read_drawing_|tflex_drawing_fragment|tflex_analyze_drawing/iu.test(line)).join('\n'):building;
 async function message(m){
   if(!('id'in m))return;
   const reply={jsonrpc:'2.0',id:m.id};
   try{
     if(m.method==='initialize')reply.result={protocolVersion:m.params?.protocolVersion||'2025-03-26',capabilities:{tools:{}},serverInfo:{name:'tflex-assistant',version:'0.2.0'},instructions};
     else if(m.method==='ping')reply.result={};
-    else if(m.method==='tools/list')reply.result={tools};
+    else if(m.method==='tools/list')reply.result={tools:dsh?tools.filter(t=>!disabled.has(t.name)):tools};
     else if(['resources/list','prompts/list'].includes(m.method))reply.result=m.method==='resources/list'?{resources:[]}:{prompts:[]};
     else if(m.method==='tools/call'){
       const result=await call(m.params.name,m.params.arguments||{});const failed=['failed','partial','verification_failed','committed_unverified','outcome_unknown'].includes(result?.status);
-      if(['tflex_drawing_passport_fragments','tflex_prepare_drawing_passport','tflex_ocr_with_model'].includes(m.params.name)){
+      if(['tflex_vision_sweep','tflex_drawing_passport_fragments','tflex_prepare_drawing_passport','tflex_ocr_with_model'].includes(m.params.name)){
         const pictures=[];
         const fragments=result.fragments.map(({png,...fragment})=>{
           if(png)pictures.push({type:'image',mimeType:'image/png',data:png});

@@ -2,13 +2,13 @@ import { spawn } from 'node:child_process';
 
 /** JSONL MCP test transport. A timed-out mutation is never retransmitted. */
 export class McpClient {
-  constructor(server, { env = {}, timeout = 45000 } = {}) {
+  constructor(server, { env = {}, timeout = 45000, args = [] } = {}) {
     this.timeout = timeout;
     this.counter = 0;
     this.waiting = new Map();
     this.pending = '';
     this.stderr = '';
-    this.proc = spawn(process.execPath, [server], {
+    this.proc = spawn(process.execPath, [server,...args], {
       env: { ...process.env, ...env }, windowsHide: true,
       stdio: ['pipe', 'pipe', 'pipe']
     });

@@ -1,0 +1,32 @@
+// Package only the Harness plugin, its JS dependencies and the operation catalog.
+import {copyFile,mkdir,readdir,readFile,writeFile} from 'node:fs/promises';
+import path from 'node:path';
+import {fileURLToPath} from 'node:url';
+if(!process.argv[2])throw Error('Pass a new output directory');
+const root=fileURLToPath(new URL('../',import.meta.url)),out=path.resolve(process.argv[2]);
+if(out.startsWith(root))throw Error('Choose a directory outside the repository');
+await mkdir(out);
+async function copy(rel){
+  const dst=path.join(out,rel);
+  await mkdir(path.dirname(dst),{recursive:true});
+  await copyFile(path.join(root,rel),dst);
+}
+async function walk(dir,accept){
+  for(const entry of await readdir(path.join(root,dir),{withFileTypes:true})){
+    if(entry.isSymbolicLink()||entry.name.startsWith('.')||entry.name==='batches')continue;
+    const rel=dir+'/'+entry.name;
+    if(entry.isDirectory())await walk(rel,accept);
+    else if(entry.isFile()&&accept(rel))await copy(rel);
+  }
+}
+for(const rel of ['LICENSE','Configure-DSH.ps1','HARNESS-README.md','mcp/package.json','mcp/package-lock.json',
+  'mcp/building-instructions.txt','mcp/dsh-instructions.txt'])await copy(rel);
+for(const name of await readdir(path.join(root,'mcp')))if(/^[\w-]+\.m?js$/.test(name))await copy('mcp/'+name);
+await walk('catalog',rel=>rel.endsWith('.json'));
+await walk('mcp/release-recipes',rel=>/\.(cs|json|md)$/.test(rel));
+await walk('dsh-plugin-bundle',rel=>/\.(json|md|svg)$/.test(rel));
+for(const name of ['jpeg-js','pngjs'])await walk('mcp/node_modules/'+name,rel=>/\.(js|json)$|LICENSE/i.test(rel));
+const patch=await readFile(path.join(root,'dsh-plugin-bundle/cordis.patch.yml'),'utf8');
+if(!patch.includes('__RUN_CONFIGURE_DSH_PS1_FIRST__')||/[a-z]:[\\/]/i.test(patch))throw Error('Package from the unconfigured Git template');
+await writeFile(path.join(out,'dsh-plugin-bundle/cordis.patch.yml'),patch);
+console.log(out);

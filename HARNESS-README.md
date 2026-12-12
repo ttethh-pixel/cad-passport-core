@@ -1,48 +1,22 @@
-# tflex-mcp + плагин — снимок исходников
+# T-FLEX MCP для DeepSeek Harness
 
-Снимок конвейера T-FLEX MCP и его DSH-плагина, скопированный из рабочего дерева
-`T-FLEX-mcp-chat-qwen-bench` (версия — см. `VERSION`) и обёртки бандла
-`...\default-workspace\tflex-mcp`. Собрано: 2026-12-11. Только исходники и конфиги;
-артефакты сборки и scratch исключены.
+Пользователь работает в чате Harness. Для паспорта нужны Node.js 18+ x64 на Windows, плагин и модель с поддержкой изображений и вызова инструментов. Для построения дополнительно нужны T-FLEX CAD 17 x64 и совместимый установленный мост. Отдельный чат и TflexDrawingOcr.exe не используются. Изображения получает выбранный в Harness провайдер.
 
-## Что здесь (структура = зеркало репозитория, чтобы относительные пути работали)
-| Папка/файл | Что это |
-| --- | --- |
-| `mcp/` | Node-рантайм MCP: `engineer-server.mjs` (stdio-сервер), все модули, `catalog.mjs` (каталог операций), `building-instructions.txt` (системный промпт плагина), `TflexDrawingOcr.exe` (офлайн OCR/растр-воркер) |
-| `bridge/` | C# in-process мост в T-FLEX (`Engineering*.cs`, `BridgePlugin.cs`, `BridgeServer.cs`, `TflexCodexBridge.csproj`, `.tfa`) без `Bin/obj` |
-| `src/` | исходники чата/GUI (C#) без `obj/bin` |
-| `catalog/` | индекс проверенных рецептов (`checked-recipes/index.json`) |
-| `docs/` | справочники: `BUILDING.md`, `OPERATIONS.md` (генерируемый), `ESKD-TRAINING.md`, `VALIDATION.md` и др. |
-| `scripts/` | dev/QA-инструменты (в т.ч. `DrawingOcr.cs` — исходник OCR-воркера, `compare-drawing-ocr.mjs`, `eval-drawing-passport.mjs`, `evaluate-planning.py`). Python здесь — только офлайн-измерения, не рантайм |
-| `dsh-plugin-bundle/` | обёртка бандла `@local/tflex-mcp` для DSH: `package.json`, `cordis.patch.yml` (запуск stdio-сервера), `skills/` (4 скила), `locale/`, `docs/DETAIL.md`, `icon.svg` |
-| `dist/` | живой собранный `TflexAssistantBridge.dll` (для справки/развёртывания) |
-| `*.ps1 / *.cmd` | сборка и установка: `Build.ps1`, `Install.ps1`, `Install-Package.ps1`, `install-tflex-plugin.ps1`, `Launch.cmd`, `Rollback.ps1` |
-| `README.md`, `START-HERE.md`, `AGENTS.md`, `prd.md`, `VERSION` | общая документация проекта |
+## Перенос
 
-## Архитектура рантайма (операции — только через MCP)
-1. DSH включает бандл `@local/tflex-mcp` → `dsh-mcp-client` запускает stdio-процесс
-   `node .../mcp/engineer-server.mjs` (см. `dsh-plugin-bundle/cordis.patch.yml`).
-2. `engineer-server.mjs` читает `building-instructions.txt` (→ `initialize.instructions`)
-   и оркестрирует вызовы.
-3. Геометрию изменяет только C#-мост `TflexAssistantBridge.dll` внутри процесса T-FLEX 17
-   (все CAD-вызовы на CAD-диспетчерской нити; каждая мутация — со своим UUID и журналом).
-4. Офлайн-разбор листа (OCR/линии/окружности/роли размеров) — `TflexDrawingOcr.exe`
-   (WinRT OCR; цифровой режим требует отдельного `ocr-runtime/tesseract.exe` + `tessdata`).
+1. Распакуйте комплект в постоянную папку. Если получили исходники Git, из корня сначала выполните `npm.cmd ci --prefix mcp --ignore-scripts --no-audit`. В готовом архиве зависимости уже есть.
+2. Из корня выполните `.\Configure-DSH.ps1`. Скрипт находит Node.js и записывает пути текущего ПК в локальную копию cordis.patch.yml. Для нестандартной установки передайте -NodePath. Повторите после переезда. Сгенерированный файл с путями не публикуйте.
+3. В менеджере плагинов DeepSeek Harness подключите папку dsh-plugin-bundle как локальный @local/tflex-mcp или обновите существующее подключение. Перезапустите плагин. Проверьте наличие tflex_vision_sweep.
+4. При желании задайте TFLEX_TESSERACT как абсолютный путь к установленному Tesseract с английскими данными до запуска Harness. Другой вариант — mcp/ocr-runtime/tesseract.exe и tessdata/eng.traineddata рядом с ним. Инструмент tflex_tesseract_check проверяет одну строку с необязательным поворотом и ничего не записывает.
 
-## Перенос на другой Windows-ПК
+## Пример запроса
 
-Актуальный безопасный порядок: [DSH-PORTABLE.md](docs/DSH-PORTABLE.md). Скопируйте всю папку проекта без личных данных; упаковщик `scripts/pack-dsh-portable.py` необязателен. На целевом ПК выполните `Configure-DSH.ps1` и только затем явно установите локальный бандл в DSH. Скрипт настройки пишет только локальный патч. Жёстких путей разработчика и глобального `setx` больше нет; повторите настройку после перемещения комплекта. Не копируйте профиль, секреты и реестр экземпляров исходного ПК.
+«Используй tflex-build-from-drawing. Подготовь паспорт по приложенному листу. Обойди все кадры через tflex_vision_sweep, проверь опоры и цепи, покажи базу, таблицу параметров с источниками, операции, проверки и спорные места. CAD пока не изменяй».
 
-## Что НЕ включено и как вернуть
-- `bridge/Bin`, `*/obj` — артефакты: пересобрать `Build.ps1` (T-FLEX при копировании DLL должен быть закрыт; установка — админ-воркер).
-- `ocr-runtime/` (Tesseract + `tessdata/{eng,rus}.traineddata`) не входил в репозиторий — доставляется отдельно; без него числовые режимы OCR и `dimension_candidates` дают `ocr_unavailable` (запасной путь — модель через `tflex_ocr_with_model`/`tflex_ocr_commit`).
-- `tests/`, `examples/`, `tasks/`, `dev/`, `.github/`, `installer-update/` намеренно опущены (есть в исходном дереве).
-- Секретов нет: `cordis.patch.yml` не содержит ключей; учётки/токены не копировались.
+PNG и JPEG до 24 Мп и 32 МиБ. Каждый лист получает свой ID. Сопоставьте виды разных листов перед построением. Для продолжения передайте drawing_id и последнюю revision. Просмотр каждого кадра фиксируется со слов модели и сам по себе не доказывает полноту или точность. Конфликтующие надписи требуют досверки. Таблица, база и пояснения выводятся в чате, поле datum сохраняет базу в ревизии, паспорт хранится в стандартных ревизиях MCP.
 
-## Быстрая установка переносимого комплекта
+## Проверка разработчиком
 
-1. На целевом ПК выполните `Configure-DSH.ps1` (или передайте `-NodePath`).
-2. Проведите offline smoke из инструкции, без CAD-изменений.
-3. При необходимости отдельно вручную установите мост штатным `Install.ps1` с `-BridgeBuildDir .\dist`; сохраните документы и закройте CAD перед установкой.
-4. Явно установите настроенный локальный бандл в DSH. Затем discover → connect выбранного PID → list documents → bind выбранной тестовой детали.
-Полные команды и ограничения: [DSH-PORTABLE.md](docs/DSH-PORTABLE.md).
+Из исходников выполните `node --test tests/dsh-vision.test.mjs tests/vision-passport.test.mjs tests/drawing-review.test.mjs`. Для проверки обрезки реальных листов запустите `node scripts/check-vision-inputs.mjs <каталог-задач>`. Скрипт читает только source. Для проверки точности скрывайте от модели паспорт и модель GRB. Сравнивайте на одних листах точные обозначения, отнесение к элементу и виду, пропуски, неподтверждённые значения и результат независимого обмера CAD.
+
+Для сборки из чистого Git после npm ci, до локальной настройки, выполните `node scripts/pack-harness.mjs ../Harness-kit`. Пакет включает JS-зависимости, каталог и skill. Мост CAD и Tesseract устанавливаются отдельно.

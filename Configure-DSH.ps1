@@ -3,7 +3,8 @@ param([string]$NodePath)
 $ErrorActionPreference = 'Stop'
 # This script writes ONE file in this folder; it never edits the DSH profile.
 $root = (Resolve-Path -LiteralPath $PSScriptRoot).Path
-foreach ($relative in @('mcp\engineer-server.mjs', 'mcp\building-instructions.txt',
+foreach ($relative in @('mcp\engineer-server.mjs', 'mcp\building-instructions.txt', 'mcp\dsh-instructions.txt',
+    'mcp\node_modules\pngjs\package.json', 'mcp\node_modules\jpeg-js\package.json',
     'catalog\operation-intent.json', 'dsh-plugin-bundle\package.json',
     'dsh-plugin-bundle\cordis.patch.yml')) {
     if (!(Test-Path -LiteralPath (Join-Path $root $relative) -PathType Leaf)) {
@@ -44,7 +45,7 @@ $patch = @"
         serverName: tflex
         transport: stdio
         command: $nodeYaml
-        args: ['./engineer-server.mjs']
+        args: ['./engineer-server.mjs', '--dsh-vision']
         cwd: $cwdYaml
         toolCallTimeoutMs: 180000
         startupTimeoutMs: 30000

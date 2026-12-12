@@ -3,13 +3,13 @@
 ## When the user says «Подключи tflex-mcp из этой папки» after copying it to another PC
 
 The copied repository is the deployment payload. Do not download another bridge or rebuild it by default.
-Read `docs/DSH-PORTABLE.md` and the scripts below before acting. Resolve every path from THIS copied root,
+Read `HARNESS-README.md` and the scripts below before acting. Resolve every path from THIS copied root,
 not a developer username, drive, old `TFLEX_MCP_ROOT`, or the DSH implementation checkout.
 
 1. Load the installed DSH `dsh-doc` skill and inspect the available MCP-client Config schema. Verify
-   `mcp/engineer-server.mjs`, `mcp/TflexDrawingOcr.exe`, neighboring `catalog`, `dsh-plugin-bundle/skills`,
+   `mcp/engineer-server.mjs`, `mcp/dsh-raster.mjs`, neighboring `catalog`, `dsh-plugin-bundle/skills`,
    and `dist/TflexAssistantBridge.dll`. Find an actual Windows x64 Node.js executable (PATH or the DSH
-   runtime dependency helper); no npm install is needed for this MCP server. If missing, report it.
+   runtime dependency helper); for a Git checkout run npm.cmd ci --prefix mcp --ignore-scripts when pngjs or jpeg-js is missing. The Harness-only archive already includes these modules. If missing, report it.
 2. Run `Configure-DSH.ps1 -NodePath '<confirmed absolute node.exe>'` from this copied root. It writes only
    the local bundle patch with the new machine's paths. Do not copy credentials or hand-edit the DSH profile.
    Optionally run `scripts/smoke-dsh-portable.py --node '<node.exe>'` if Python is available; this checks only

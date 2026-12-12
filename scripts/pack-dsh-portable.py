@@ -14,7 +14,7 @@ SKIP_FILES = {'credentials.json', 'auth.json', 'tokens.json', '.env'}
 REQUIRED = ('LICENSE', 'VERSION', 'AGENTS.md', 'Configure-DSH.ps1', 'Install.ps1', 'InstallerCommon.ps1',
             'Rollback.ps1', 'bridge/TflexCodexBridge.tfa', 'src/app.py',
             'mcp/package.json', 'mcp/engineer-server.mjs', 'mcp/building-instructions.txt',
-            'mcp/TflexDrawingOcr.exe', 'catalog/operation-intent.json',
+            'mcp/dsh-instructions.txt', 'mcp/package-lock.json', 'mcp/dsh-raster.mjs', 'catalog/operation-intent.json',
             'catalog/checked-recipes/index.json', 'catalog/recipe-search-phrases.json',
             'catalog/eskd-flange.json', 'catalog/eskd-drawing-recipes.json',
             'dsh-plugin-bundle/package.json', 'dsh-plugin-bundle/cordis.patch.yml',
@@ -96,6 +96,11 @@ def build(root, output, bridge=None, node=None, node_license=None, ocr_runtime=N
                 ocr_files.append((p, 'mcp/ocr-runtime/' + rel.as_posix()))
     files = {Path(p) for p in REQUIRED}
     files.update(collect_tree(root, 'mcp', {'.mjs', '.js'}))
+    for name in ('pngjs','jpeg-js'):
+        folder = 'mcp/node_modules/' + name
+        if not (root / folder / 'package.json').is_file():
+            raise ValueError('Run npm ci --prefix mcp --ignore-scripts before packaging')
+        files.update(collect_tree(root, folder, {'.js', '.json', ''}))
     # Reviewed bundled recipe material, never machine-local candidate/verified registries.
     files.update(collect_tree(root, 'mcp/release-recipes', {'.json', '.cs', '.md'}))
     files.update(collect_tree(root, 'catalog', {'.json'}))
@@ -152,7 +157,7 @@ def build(root, output, bridge=None, node=None, node_license=None, ocr_runtime=N
     return manifest
 
 
-UNCONFIGURED_PATCH = "# Portable template: run Configure-DSH.ps1 on the destination PC BEFORE installation.\n# No developer-machine fallback and no ambient relative cwd are used.\n- insert:\n    - id: tflex-mcp\n      name: '@deepseek-ai/dsh-mcp-client'\n      config:\n        serverName: tflex\n        transport: stdio\n        command: '__RUN_CONFIGURE_DSH_PS1_FIRST__'\n        args: ['./engineer-server.mjs']\n        cwd: '__RUN_CONFIGURE_DSH_PS1_FIRST__'\n        toolCallTimeoutMs: 180000\n        startupTimeoutMs: 30000\n        maxInstructionBytes: 120000\n        failOnStartupError: false\n\n    - id: tflex-skills\n      name: '@deepseek-ai/dsh-skill-filesystem'\n      config:\n        providerName: tflex\n        includeDefaultRoots: false\n        customSkillDirs:\n          - '__RUN_CONFIGURE_DSH_PS1_FIRST__'\n        watch: true\n"
+UNCONFIGURED_PATCH = "# Portable template: run Configure-DSH.ps1 on the destination PC BEFORE installation.\n# No developer-machine fallback and no ambient relative cwd are used.\n- insert:\n    - id: tflex-mcp\n      name: '@deepseek-ai/dsh-mcp-client'\n      config:\n        serverName: tflex\n        transport: stdio\n        command: '__RUN_CONFIGURE_DSH_PS1_FIRST__'\n        args: ['./engineer-server.mjs', '--dsh-vision']\n        cwd: '__RUN_CONFIGURE_DSH_PS1_FIRST__'\n        toolCallTimeoutMs: 180000\n        startupTimeoutMs: 30000\n        maxInstructionBytes: 120000\n        failOnStartupError: false\n\n    - id: tflex-skills\n      name: '@deepseek-ai/dsh-skill-filesystem'\n      config:\n        providerName: tflex\n        includeDefaultRoots: false\n        customSkillDirs:\n          - '__RUN_CONFIGURE_DSH_PS1_FIRST__'\n        watch: true\n"
 
 
 def main():

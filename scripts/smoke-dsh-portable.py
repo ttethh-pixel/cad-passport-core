@@ -21,7 +21,7 @@ def smoke(root, node, timeout=30):
         env['TFLEX_ASSISTANT_DATA'] = data
         env.pop('TFLEX_RESEARCH_MODE', None)
         env.pop('TFLEX_BRIDGE_URL', None)
-        process = subprocess.Popen([node, str(root / 'mcp/engineer-server.mjs')],
+        process = subprocess.Popen([node, str(root / 'mcp/engineer-server.mjs'), '--dsh-vision'],
                                    cwd=root / 'mcp', env=env, stdin=subprocess.PIPE,
                                    stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                                    encoding='utf-8', errors='replace', bufsize=1)
@@ -65,7 +65,7 @@ def smoke(root, node, timeout=30):
             listed = request(2, 'tools/list')
             names = {tool['name'] for tool in listed.get('tools', [])}
             for name in ('tflex_discover_instances', 'tflex_connect', 'tflex_bind_document',
-                         'tflex_ocr_with_model', 'tflex_ocr_commit'):
+                         'tflex_vision_sweep', 'tflex_ocr_with_model', 'tflex_ocr_commit'):
                 if name not in names:
                     raise RuntimeError('Missing tool: ' + name)
             discovered = request(3, 'tools/call', {'name': 'tflex_discover_instances', 'arguments': {}})

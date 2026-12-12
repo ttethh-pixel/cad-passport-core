@@ -6,6 +6,8 @@ import {initialPassportStage} from './passport-initial-stage.mjs';
 import {inspectC2cadPassport} from './c2cad-passport-rules.mjs';
 import {analyzePassportDrawing, drawingFragment, readDrawingDimensionCandidates, readDrawingRegion, readDrawingStrokes, readDrawingRadialTraces, reviewDrawing, runDrawingWorker} from './drawing-review.mjs';
 
+import {review as inspectSweep} from './vision-sweep.mjs';
+
 const revisionFile = revision => `revision-${revision}.json`;
 const json = async file => JSON.parse(await readFile(file,'utf8'));
 const SHA256 = /^[a-f0-9]{64}$/u;
@@ -226,6 +228,13 @@ export function auditPassport(sheet, {candidate_ids, features, ignored_ids, pass
       ' пикселей. Исправь поля '+fields.join(', ')+'. Используй [x,y,ширина,высота] в пикселях исходного листа.'+
       ' Размеры детали и координаты отверстий в мм указывай только в параметрах.'+remaining);
   }
+  if(ocr?.sweep){
+    const report=inspectSweep({source:sheet,ocr,body:{features,passport,ignored_ids:ignored_ids??[]}});
+    if(report.pending.length)audit.issues.push({code:'UNREAD_TILES',tiles:report.pending});
+    if(report.questions.length)audit.issues.push({code:'OPEN_TILE_QUESTIONS',questions:report.questions});
+    audit.issues.push(...report.issues.filter(item=>item.code==='READING_CONFLICT'));
+    if(audit.issues.length){audit.needs_review=true;audit.complete_for_listed_features=false;}
+  }
   const coverage = passport.views.filter(view=>view.reviewed && view.kind!=='frame').map(view=>view.box);
   const regions = unclassifiedRegions(sheet,[...coverage,...evidence.map(item=>item.box)]);
   return {...audit,unclassified_regions:regions.slice(0,12),unclassified_count:regions.length,
@@ -291,7 +300,7 @@ function planReview(sheet,audit,regions) {
 export class DrawingPassports {
   constructor(root, recognizeRegion = readDrawingRegion, recognizeStrokes = readDrawingStrokes,
     recognizeDimensions = readDrawingDimensionCandidates,
-    {analyze = analyzePassportDrawing, worker = runDrawingWorker, fragment = drawingFragment} = {}) {
+    {guided=false, analyze = analyzePassportDrawing, worker = runDrawingWorker, fragment = drawingFragment} = {}) {
     this.root=root;
     this.recognizeRegion=recognizeRegion;
     this.recognizeStrokes=recognizeStrokes;
@@ -299,6 +308,7 @@ export class DrawingPassports {
     this.regionReads=new Map();
     this.analyzeSource=analyze;
     this.runWorker=worker;
+    this.guided=guided;
     this.renderFragment=fragment;
   }
   async prepare(imagePath, includeFragments = true, detailed = false, tesseractFirst = false, ocrEngine) {
@@ -308,14 +318,14 @@ export class DrawingPassports {
     const modelVision=engineMode==='model';
     let warning;
     const readSourceOcr=async source=>{
-      if (modelVision) return {engine:'model',reading_mode:'model_vision',candidates:[],annotations:[]};
+      if (modelVision) return {engine:'model',reading_mode:'model_vision',...(this.guided&&{sweep:{}}),candidates:[],annotations:[]};
       try {
         const {engine,candidates,annotations,elapsed_ms,warnings}=await this.analyzeSource(source,undefined,{detailed,tesseractFirst,engine:engineMode});
         return {engine,reading_mode:'external_ocr',candidates,annotations,elapsed_ms,warnings};
       } catch (error) {
         if (!['ocr_unavailable','ocr_timeout'].includes(error.code)) throw error;
         warning='Отдельный OCR недоступен. Прочитай лист и фрагменты моделью; не выдумывай неразборчивые значения.';
-        return {engine:'model',reading_mode:'model_vision',candidates:[],annotations:[]};
+        return {engine:'model',reading_mode:'model_vision',...(this.guided&&{sweep:{}}),candidates:[],annotations:[]};
       }
     };
     const record=await this.save({image_path:imagePath,candidate_ids:[],
@@ -331,7 +341,7 @@ export class DrawingPassports {
       const image=Buffer.from(png,'base64');
       fragments.push({kind:'sheet',box:[0,0,sheet.width,sheet.height],png,
         image_size_px:[image.readUInt32BE(16),image.readUInt32BE(20)]});
-      fragments.push(...(await this.fragment(record.drawing_id,record.revision)).fragments);
+      if(!this.guided)fragments.push(...(await this.fragment(record.drawing_id,record.revision)).fragments);
     }
     return {status:'succeeded',drawing_id:record.drawing_id,revision:record.revision,source:record.source,
       engine,candidates,annotations,reading_mode:readingMode,fragments,ocr_warning:warning,
@@ -769,8 +779,8 @@ export class DrawingPassports {
       expected_result_shape:{readings:[{box:'label [x,y,w,h] in original source pixels',text:'as printed, e.g. "Ø60"',kind:'diameter',role:'size'}]},
       fragments,coordinate_format:'[x,y,w,h] in source pixels'};
   }
-  async addModelReadings(id,expected,readings) {
-    if (!Array.isArray(readings)||!readings.length||readings.length>64)
+  async addModelReadings(id,expected,readings,inspection) {
+    if (!Array.isArray(readings)||(!inspection&&!readings.length)||readings.length>64)
       throw Error('Нужен список readings из 1–64 записей {box, text}.');
     const directory=this.directory(id);
     const previous=await this.get(id);
@@ -801,7 +811,7 @@ export class DrawingPassports {
       }
       const [x,y,w,h]=box;
       const duplicate=candidates.find(existing=>{
-        if ((existing.text??'').trim()!==text) return false;
+        if ((existing.text??'').trim()!==text||existing.role!==role||existing.kind!==reading.kind) return false;
         const [a,b,c,d]=existing.box;
         const overlap=Math.max(0,Math.min(x+w,a+c)-Math.max(x,a))*Math.max(0,Math.min(y+h,b+d)-Math.max(y,b));
         return overlap>=0.55*Math.min(w*h,c*d);
@@ -814,6 +824,8 @@ export class DrawingPassports {
       candidates.push(candidate); added.push(candidate.id);
     }
     const mergedOcr={...ocr,engine:'model',candidates};
+    if(inspection?.datum)mergedOcr.datum=inspection.datum;
+    if(inspection)mergedOcr.sweep={...ocr.sweep,[inspection.index]:inspection.row};
     const body={...previous.body,
       candidate_ids:[...new Set([...(previous.body.candidate_ids??[]),...added,
         ...(previous.body.candidate_ids??[])])]};

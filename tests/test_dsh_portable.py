@@ -21,6 +21,8 @@ class PortableKitTests(unittest.TestCase):
             'dist/TflexAssistantBridge.dll': 'owned fake DLL (pack test, not executable)',
             'dsh-plugin-bundle/skills/test/SKILL.md': '# fixture skill',
             'dsh-plugin-bundle/cordis.patch.yml': 'command: C:/developer-only/node.exe',
+            'mcp/node_modules/pngjs/package.json': '{}',
+            'mcp/node_modules/jpeg-js/package.json': '{}',
             'mcp/helper.mjs': 'export const value=1;',
             'mcp/tflex-docs.js': 'export {};',
             'mcp/release-recipes/owned/recipe.json': '{}',
@@ -70,7 +72,7 @@ class PortableKitTests(unittest.TestCase):
             source.mkdir()
             self.fixture(source)
             # Owned fixture only; simulate incomplete source without deleting anything.
-            (source / 'mcp/TflexDrawingOcr.exe').rename(source / 'mcp/worker-not-present.exe')
+            (source / 'mcp/dsh-raster.mjs').rename(source / 'mcp/worker-not-present.exe')
             with self.assertRaises(ValueError):
                 PACK.build(source, base / 'output')
             self.assertFalse((base / 'output').exists())

@@ -4,10 +4,9 @@
       config:
         serverName: tflex
         transport: stdio
-        command: 'C:\Program Files\nodejs\node.exe'
-        # Override TFLEX_MCP_ROOT when relocating this checkout.
-        args: ['./engineer-server.mjs']
-        cwd: !!js (process.env.TFLEX_MCP_ROOT || 'C:/TFLEX_MCP_ROOT_RUN_CONFIGURE_DSH') + '/mcp'
+        command: '__RUN_CONFIGURE_DSH_PS1_FIRST__'
+        args: ['./engineer-server.mjs', '--dsh-vision']
+        cwd: '__RUN_CONFIGURE_DSH_PS1_FIRST__'
         toolCallTimeoutMs: 180000
         startupTimeoutMs: 30000
         maxInstructionBytes: 120000
@@ -19,5 +18,5 @@
         providerName: tflex
         includeDefaultRoots: false
         customSkillDirs:
-          - !!js (process.env.TFLEX_MCP_ROOT || 'C:/TFLEX_MCP_ROOT_RUN_CONFIGURE_DSH') + '/dsh-plugin-bundle/skills'
+          - '__RUN_CONFIGURE_DSH_PS1_FIRST__'
         watch: true
