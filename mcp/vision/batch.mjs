@@ -33,13 +33,14 @@ export function mapRows(items,rows){
     const text=row.text.trim(),mark=parseMark(text);
     // Preserve an explicit dimension even when the reader calls it a note.
     // It still needs anchors and a separate confirmation.
-    const reconsider=row.role==='note'&&mark&&(mark.kind!=='linear'||mark.depth_mm!==undefined||mark.tolerance_mm!==undefined);
+    const hasDepth=/^[0-9]+(?:[.,]\d+)?\s*[xх×]\s*\d+(?:[.,]\d+)?\s*[↧↓]\s*\d+(?:[.,]\d+)?$/iu.test(text);
+    const reconsider=row.role==='note'&&(hasDepth||mark&&(mark.kind!=='linear'||mark.depth_mm!==undefined||mark.tolerance_mm!==undefined));
     const measurement=reconsider||['size','location'].includes(row.role);
     if(measurement&&(!/^(?:[Ø⌀ФΦRМMCС]\s*)?[+\-−]?\d/iu.test(text)||
       (!reconsider&&!['linear','diameter','radius','angle','chamfer','thread','hole'].includes(row.kind??mark?.kind))))throw Error('BATCH_DIMENSION '+(i+1));
     if(!reconsider&&measurement&&mark&&mark.kind!=='linear'&&row.kind&&row.kind!==mark.kind)throw Error('BATCH_PREFIX '+(i+1));
     return {text:row.role==='unknown'?'?':text,role:reconsider?'size':row.role==='unknown'?'note':row.role,
-      kind:reconsider?mark.kind:measurement?(row.kind??mark.kind):'note',verifiedBox:l.box,label_id:l.id,...(measurement&&mark&&{mark})};
+      kind:reconsider?(mark?.kind??'linear'):measurement?(row.kind??mark.kind):'note',verifiedBox:l.box,label_id:l.id,...(measurement&&mark&&{mark})};
   });
 }
 

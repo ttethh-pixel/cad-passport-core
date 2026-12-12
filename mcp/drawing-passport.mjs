@@ -822,6 +822,8 @@ export class DrawingPassports {
       const duplicate=candidates.find(existing=>{
         if ((existing.text??'').trim()!==text||existing.role!==role||existing.kind!==reading.kind) return false;
         const [a,b,c,d]=existing.box;
+        // Distinct detector regions can be nested. Never collapse them by area alone.
+        if(reading.detected)return a===x&&b===y&&c===w&&d===h;
         const overlap=Math.max(0,Math.min(x+w,a+c)-Math.max(x,a))*Math.max(0,Math.min(y+h,b+d)-Math.max(y,b));
         return overlap>=0.55*Math.min(w*h,c*d);
       });

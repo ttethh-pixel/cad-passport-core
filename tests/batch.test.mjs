@@ -118,3 +118,33 @@ test('a short page offers an atomic smaller retry without advancing the revision
  assert.equal(retry.retry.revision,14);
  assert.equal((await batch(null,r,src,found,retry.retry)).fragments.length,1);
 });
+
+test('compound pocket stays visible for manual interpretation even as a note',()=>{
+ const [r]=mapRows([found[0]],[{role:'note',text:'12 × 17 ↧ 4,2'}]);
+ assert.equal(r.role,'size');
+ assert.equal(r.mark,undefined);
+});
+import {DrawingPassports} from '../mcp/drawing-passport.mjs';
+import {mkdtemp,writeFile,rm} from 'node:fs/promises';
+import path from 'node:path';
+import os from 'node:os';
+test('nested detections keep separate candidates without pagination loops',async t=>{
+ const dir=await mkdtemp(path.join(os.tmpdir(),'nested-labels-'));
+ t.after(()=>rm(dir,{recursive:true,force:true}));
+ const image=path.join(dir,'page.png');
+ await writeFile(image,PNG.sync.write(src));
+ const store=new DrawingPassports(dir,undefined,undefined,undefined,{guided:true,
+   worker:async()=>JSON.stringify({width:src.width,height:src.height,points:[]})});
+ const record=await store.save({image_path:image,candidate_ids:[],features:[],passport:{views:[],steps:[],gaps:[]}},
+   {engine:'model',reading_mode:'model_vision',geometry_review:true,candidates:[],sweep:{}});
+ const items=[{id:'L1',box:[5,12,70,58]},{id:'L2',box:[21,21,14,7]},{id:'L3',box:[210,23,55,19]}];
+ let ref={drawing_id:record.drawing_id,revision:1};
+ for(const offset of [0,1,2,0]){
+   const req={tile:1,offset,limit:1};
+   const page=await batch(store,ref,src,items,req);
+   const saved=await batch(store,await store.get(ref.drawing_id),src,items,{...req,observation:'review',batch_id:page.batch_id,rows:[{text:'?',role:'unknown'}]});
+   ref.revision=saved.revision;
+   if(ref.revision>=4)assert.equal(saved.next_offset,null);
+ }
+ assert.equal((await store.get(ref.drawing_id)).ocr.candidates.length,3);
+});

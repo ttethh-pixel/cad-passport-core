@@ -86,7 +86,7 @@ export async function sweep(store,a){
   const normalized=readings.map(({bbox_1000,text,kind,role,verifiedBox})=>{
     if(!kind)throw Error('Specify kind');
     if(kind==='note'&&!['note','reference'].includes(role))throw Error('Text labels require note or reference role');
-    return {text,kind,role,box:verifiedBox??project(box,bbox_1000)};
+    return {text,kind,role,detected:!!verifiedBox,box:verifiedBox??project(box,bbox_1000)};
   });
   if(a.datum!==undefined&&(typeof a.datum!=='string'||!a.datum.trim()||a.datum.length>600))throw Error('Invalid datum');
   const prior=seen[index]?.more?seen[index]:undefined;
