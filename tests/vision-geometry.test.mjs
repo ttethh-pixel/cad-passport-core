@@ -93,3 +93,33 @@ test('vision tools register and acceptance is pinned to the inspected revision',
   await writeFile(path.join(root,'source.png'),'changed');
   await assert.rejects(runVision(store,'tflex_detect_labels',ref),/Source changed/);
 });
+
+import {contours,autoProjection} from '../mcp/vision/contours.mjs';
+test('closed paper regions, courtyard, outside and probe connectivity',async()=>{
+  const src=raster((x,y)=>((x===15||x===155||x===90)&&y>=10&&y<=140)||((y===10||y===140)&&x>=15&&x<=155));
+  const result=await contours(src,{box:[0,0,180,180],probes:[[20,40,10,10],[60,55,9,9],[110,25,10,10],[160,20,10,10]]});
+  assert.deepEqual(result.connected.map(c=>c.status),['same_closed_region','separate_closed_regions','separate_closed_regions','review','review','review']);
+  await assert.rejects(contours(src,{box:[0,0,40,40],probes:[[50,50,10,10]]}));
+});
+test('side passage interrupts one wall, floor still blocks through bore in either orientation',()=>{
+  for(const flip of [false,true]){
+    const src=raster((u,v)=>{
+      const [x,y]=flip?[v,u]:[u,v];
+      const channel=x>=115&&y>=47&&y<=97;
+      return x===65||x===115&&!channel||x>=115&&(y===47||y===97)||y===126||
+        !channel&&(x<65||x>115||y>126)&&(x+y)%8===0;
+    });
+    const p=section(src,{...(flip?{axis:'x',box:[20,65,140,51]}:profile),expected:'through_bore'});
+    assert.ok(p.openings.length);
+    assert.equal(p.hypothesis,'blind_bore');
+    assert.equal(p.status,'conflict');
+  }
+});
+test('projection uses destination scale and preserves ambiguous matches',()=>{
+  const graph={edges:[{view_id:'A',line:{},id:'d',kind:'diameter',mm:12,flags:[]}],scales:[{view_id:'B',fit:{px_per_mm:3}}]};
+  const circles=[{center:[30,30],radius:18},{center:[80,30],radius:18},{center:[80,60],radius:10}];
+  const [r]=autoProjection(graph,{circles},[{id:'B',box:[0,0,120,120]}]);
+  assert.equal(r.status,'ambiguous');
+  assert.equal(r.matches.length,2);
+  assert.equal(autoProjection({...graph,scales:[]},{circles},[{id:'B'}]).length,0);
+});

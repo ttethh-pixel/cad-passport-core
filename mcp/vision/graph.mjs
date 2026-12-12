@@ -10,13 +10,13 @@ export function calibration(edges){
   const votes=new Map();
   for(const e of edges){
     const o=e.line;
-    if(!o||o.length<18||!o.extensions.every(Boolean)||e.count||e.kind==='radius'||e.mm<=0)continue;
+    if(!o||e.flags?.includes('CHECK_ALTERNATE_LINE')||o.length<18||!o.extensions.every(Boolean)||e.count||e.kind==='radius'||e.mm<=0)continue;
     votes.set(o.segment,o.length/e.mm);
   }
   const data=[...votes.values()];
   const clusters=data.map(v=>data.filter(x=>Math.abs(x/v-1)<.075)).sort((a,b)=>b.length-a.length);
   const c=clusters[0];
-  if(!c||c.length<3||clusters.some(d=>d.length===c.length&&Math.abs(median(d)/median(c)-1)>.1))return null;
+  if(!c||c.length<3||c.length*2<data.length||clusters.some(d=>d.length===c.length&&Math.abs(median(d)/median(c)-1)>.1))return null;
   const k=median(c),mad=median(c.map(v=>Math.abs(v-k)));
   return {px_per_mm:round(k),mad:round(mad),inliers:c.length,votes:data.length};
 }
@@ -45,15 +45,16 @@ export function dimensionGraph(r,src,g){
     return {id:c.id,box:c.box,...value,view_id,parameters,line,alternatives:lines.slice(1),flags:[]};
   });
   // Use a leave-one-out estimate only to rank alternate line attachments, never to change OCR.
+  const raw=edges.map(e=>({...e,flags:[]}));
   for(const e of edges){
     if(!e.view_id||e.kind==='radius'||e.count||!e.line)continue;
-    const fit=calibration(edges.filter(p=>p.view_id===e.view_id&&p.line?.segment!==e.line.segment));
+    const fit=calibration(raw.filter(p=>p.view_id===e.view_id&&p.line?.segment!==e.line.segment));
     if(!fit)continue;
     const err=l=>Math.abs(l.length-e.mm*fit.px_per_mm);
-    const alt=e.alternatives.find(l=>l.extensions.every(Boolean)&&err(l)<Math.max(4,l.length*.05));
+    const alt=e.alternatives.filter(l=>l.score>1).find(l=>l.extensions.every(Boolean)&&err(l)<Math.max(4,l.length*.05));
     if(alt&&err(e.line)>Math.max(5,e.line.length*.08)){
       e.alternatives=[e.line,...e.alternatives.filter(l=>l!==alt)];
-      e.line=alt;e.flags.push('CHECK_ALTERNATE_LINE');
+      e.line=alt;e.view_id=chooseView(views,alt,e);e.flags.push('CHECK_ALTERNATE_LINE');
     }
   }
   for(const e of edges)e.alternatives=e.alternatives.slice(0,2);
@@ -74,7 +75,7 @@ export function dimensionGraph(r,src,g){
     if(!e.view_id||!l.extensions.every(Boolean)||e.flags.includes('SCALE_OUTLIER'))continue;
     const near=(a,b)=>Math.abs(a-b)<=3;
     const [lo,hi]=l.span;
-    const parallel=peers.filter(p=>p.line?.axis===l.axis&&!p.count&&p.kind!=='radius'&&p.line.extensions.every(Boolean));
+    const parallel=peers.filter(p=>p.line?.axis===l.axis&&!p.count&&p.kind!=='radius'&&p.line.extensions.every(Boolean)).sort((p,q)=>Math.abs(p.line.anchors[0][l.axis==='x'?1:0]-l.anchors[0][l.axis==='x'?1:0])-Math.abs(q.line.anchors[0][l.axis==='x'?1:0]-l.anchors[0][l.axis==='x'?1:0])).slice(0,20);
     for(const p of parallel){
       const [a,b]=p.line.span;
       if(near(a,lo)&&near(b,hi)&&p.id<e.id)relations.push({kind:'equal',ids:[e.id,p.id],residual_mm:round(e.mm-p.mm)});

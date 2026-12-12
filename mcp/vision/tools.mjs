@@ -1,3 +1,4 @@
+import {autoProjection,contours} from './contours.mjs';
 import {dimensionGraph,orthos} from './graph.mjs';
 import {solve} from './solver.mjs';
 import path from 'node:path';
@@ -25,6 +26,8 @@ const rules=list(obj({kind:choice('sum','equal','diameter_radius','blind_depth',
   refs:{...list(str,30,2),description:'feature.parameter в порядке аргументов правила из skill'}}));
 const pairs=list(pair),page={offset:{type:'integer',minimum:0},limit:{type:'integer',minimum:1,maximum:100}};
 const specs={
+  tflex_section_contours:['Замкнутые области разреза и связность прямоугольных проб в исходных пикселях.',{box,probes:list(box,16),threshold:{type:'integer',minimum:80,maximum:220}},['box']],
+  tflex_suggest_projections:['Найти возможные проекции диаметров на другие виды по окружностям и локальному масштабу. Проверь опоры через tflex_match_projections.',page],
   tflex_dimension_graph:['Граф размеров, опор, цепей и независимых масштабов по видам. После чтения и разметки видов.',page],
   tflex_test_hypotheses:['Проверить исходные значения и одиночные альтернативы через Z3 без изменения паспорта.',{rules,alternatives:list(obj({ref:str,value:num}),16)},['rules']],
   tflex_fork_passport:['Новый паспорт с исходным листом, всеми чтениями и видами, без прежних признаков, исключений и шагов. Исходник сохранён.',{}],
@@ -46,7 +49,8 @@ export const isVision=name=>Object.hasOwn(specs,name);
 let cached;
 const approved=new Map();
 export function requireVerified(r){
-  if(r.ocr?.geometry_review&&approved.get(r.drawing_id)!==r.revision)
+  if(!r.ocr?.geometry_review)throw Error('PASSPORT_REVIEW_REQUIRED: import legacy evidence with tflex_fork_passport');
+  if(approved.get(r.drawing_id)!==r.revision)
     throw Error('PASSPORT_REVIEW_REQUIRED: tflex_verify_passport for current revision');
 }
 async function source(store,r){
@@ -114,7 +118,12 @@ export async function runVision(store,name,a){
     if(copy.source.sha256!==r.source.sha256)throw Error('Source changed during fork');
     return {...base,drawing_id:copy.drawing_id,revision:copy.revision,readings:copy.ocr.candidates.length};
   }
+  if(name==='tflex_section_contours')return {...base,...await contours(c.src,a)};
   const graph=async()=>dimensionGraph(r,c.src,await drawing(c));
+  if(name==='tflex_suggest_projections'){
+    const analysis=await graph();
+    return {...base,scales:analysis.scales,...pageOf(autoProjection(analysis,await drawing(c),orthos(r)),a)};
+  }
   if(name==='tflex_dimension_graph'){
     const {edges,relations,...summary}=await graph();
     const slice=pageOf(edges,a);

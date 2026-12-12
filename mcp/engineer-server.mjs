@@ -1900,6 +1900,7 @@ async function dispatch(name,a={}){
   if(name==='tflex_drawing_fragment')return drawingFragment(a.image_path,a.box);
   if(name==='tflex_review_drawing')return reviewDrawing(a.candidate_ids,a.features,a.ignored_ids,a.passport);
   if(name==='tflex_save_drawing_passport'){
+    if(dsh&&!a.drawing_id)throw Error('Use tflex_prepare_drawing_passport before saving a Harness passport');
     if(a.preliminary_draft!==undefined)return drawingPassports.savePreliminaryDraft(a);
     if(a.section_evidence!==undefined)return drawingPassports.saveSectionEvidence(a);
     if(a.section_role!==undefined)return drawingPassports.saveSectionRole(a);

@@ -1,9 +1,8 @@
 import cv from '@techstark/opencv-js';
 import {clip,valid,center,contains} from './regions.mjs';
-const ready=new Promise(resolve=>{if(cv.Mat)resolve();else cv.onRuntimeInitialized=()=>resolve();});
+export const ready=new Promise(resolve=>{if(cv.Mat)resolve();else cv.onRuntimeInitialized=()=>resolve();});
 const dist=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
 function gray(src,x,y){
-  x=Math.round(x);y=Math.round(y);
   const i=4*(y*src.width+x),p=src.data;
   return 255-(255-(p[i]+p[i+1]+p[i+2])/3)*p[i+3]/255;
 }
@@ -86,17 +85,18 @@ export async function graphics(src,region,labels=[]){
     const small=own(new cv.Mat()),hits=own(new cv.Mat()),q=Math.min(1,1100/Math.max(W,H));
     cv.resize(mask,small,new cv.Size(Math.round(W*q),Math.round(H*q)),0,0,cv.INTER_AREA);
     cv.GaussianBlur(small,small,new cv.Size(5,5),1.2);
-    cv.HoughCircles(small,hits,cv.HOUGH_GRADIENT,1.2,10,90,24,6,Math.round(min*q*.42));
-    for(let i=0;i<Math.min(90,hits.cols);i++){
+    cv.HoughCircles(small,hits,cv.HOUGH_GRADIENT,1,9,85,21,5,Math.round(min*q*.24));
+    for(let i=0;i<Math.min(120,hits.data32F.length/3);i++){
       const [u,v,R]=hits.data32F.subarray(3*i,3*i+3);
       const [cx,cy]=xy(u/q,v/q);
-      const maxRadius=Math.min(cx-x,cy-y,x+w-cx,y+h-cy,min*.43/s);
+      const maxRadius=Math.min(cx-x,cy-y,x+w-cx,y+h-cy,min*.43/s,2.8*R/(s*q)+8);
       let last=-10;
       for(let r=Math.max(5,Math.round(5/(s*q)));r<=maxRadius;r++){
         let n=0,run=0,best=0;
         for(let j=0;j<72;j++){
           const angle=j*Math.PI/36,dx=Math.cos(angle),dy=Math.sin(angle);
-          const ok=[0,-1,1,-2,2].some(d=>ink(src,cx+(r+d)*dx,cy+(r+d)*dy));
+          let ok=false;
+          for(let d=-2;d<=2&&!ok;d++)ok=ink(src,cx+(r+d)*dx,cy+(r+d)*dy);
           if(ok){n++;best=Math.max(best,++run);}else run=0;
         }
         if(n>=56&&r-last>4){
@@ -105,6 +105,20 @@ export async function graphics(src,region,labels=[]){
           last=r;
         }else if(n<56&&best>=24&&Math.abs(R/(s*q)-r)<.6)arcs.push({center:[cx,cy],radius:r,support:n/72});
       }
+    }
+    // Peak radial ink support refines the first tolerance-band hit.
+    for(const circle of circles){
+      const [cx,cy]=circle.center,r=circle.radius;
+      let peak=-1;
+      for(let a=-2;a<=2;a++)for(let b=-2;b<=2;b++)for(let d=-1;d<=4;d++){
+        let n=0;
+        for(let j=0;j<72;j++){
+          const angle=j*Math.PI/36;
+          if(ink(src,cx+a+(r+d)*Math.cos(angle),cy+b+(r+d)*Math.sin(angle),185))n++;
+        }
+        if(n>peak){peak=n;circle.center=[cx+a,cy+b];circle.radius=r+d;}
+      }
+      circle.peak_support=peak/72;
     }
     return {views:views.filter(v=>!views.some(z=>v!==z&&contains(z.box,center(v.box))&&z.box[2]*z.box[3]>v.box[2]*v.box[3]*1.5)).sort((a,b)=>a.box[1]-b.box[1]).map((v,i)=>({...v,id:'V'+(i+1)})),
       segments:segments.map((t,i)=>({...t,id:'S'+(i+1)})),circles,arcs};
@@ -148,11 +162,34 @@ export function dimensions(src,{segments},labels){
         ((t.axis==='y'?w>h*1.15:h>w*1.15)?2:0);
       options.push({segment:t.id,axis:t.axis,anchors:[t.a,t.b],arrow_evidence:tips,extensions,score:+score.toFixed(2)});
     }
+    // Short dimensions often use outside arrows. Split the shaft at nearby
+    // perpendicular witness lines, independently of the number read by OCR.
+    for(const axis of ['x','y']){
+      const a=axis==='x'?0:1,b=1-a,C=[cx,cy];
+      const cross=byAxis[a?'x':'y'].filter(z=>z.length>size*.65&&Math.abs(z.a[a]-C[a])<size*3.5);
+      const seen=[];
+      for(const t of byAxis[axis]){
+        const pos=t.a[b],offset=pos-C[b];
+        if(offset<size*.28||offset>size*.96||t.a[a]>C[a]+size||t.b[a]<C[a]-size||
+          seen.some(p=>Math.abs(p-pos)<2))continue;
+        seen.push(pos);
+        const hits=cross.filter(z=>z.a[b]<=pos+3&&z.b[b]>=pos-3&&z.a[a]>=t.a[a]-4&&z.a[a]<=t.b[a]+4)
+          .sort((p,q)=>p.a[a]-q.a[a]);
+        const unique=hits.filter((r,i)=>!i||r.a[a]-hits[i-1].a[a]>3);
+        for(let j=1;j<unique.length;j++){
+          const pair=unique.slice(j-1,j+1),lo=pair[0].a[a],hi=pair[1].a[a];
+          if(hi-lo<size*.45||hi-lo>size*2.6||Math.abs((lo+hi)/2-C[a])>size*1.45)continue;
+          const anchors=pair.map(z=>a?[pos,z.a[a]]:[z.a[a],pos]);
+          options.push({axis,segment:t.id,anchors,extensions:pair.map(z=>z.id),arrow_evidence:[false,false],
+            split:true,score:+(4-Math.abs(offset/size-.5)*2-Math.abs((lo+hi)/2-C[a])/size).toFixed(2)});
+        }
+      }
+    }
     options.sort((a,b)=>b.score-a.score);
     const distinct=[];
     for(const o of options){
       if(!distinct.some(t=>dist(o.anchors[0],t.anchors[0])<5&&dist(o.anchors[1],t.anchors[1])<5))distinct.push(o);
-      if(distinct.length===8)break;
+      if(distinct.length===20)break;
     }
     const best=options[0],ambiguous=best&&options.some(o=>o!==best&&best.score-o.score<.6&&
       (dist(best.anchors[0],o.anchors[0])>6||dist(best.anchors[1],o.anchors[1])>6));

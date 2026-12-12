@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {nominal} from '../mcp/dimension-text.mjs';
-import {calibration,orthos} from '../mcp/vision/graph.mjs';
+import {calibration,orthos,dimensionGraph} from '../mcp/vision/graph.mjs';
 import {solve} from '../mcp/vision/solver.mjs';
 test('group annotations keep count separate from nominal',()=>{
   assert.deepEqual(nominal('4 отв. Ø6,5'),{kind:'diameter',count:4,mm:6.5});
@@ -22,4 +22,28 @@ test('independent solver rejects a slot breaking out of stock and compares readi
   const x=await solve(r,[{kind:'enclosed',refs:['f.offset','f.slot','f.stock']}],[{ref:'f.slot',value:10},{ref:'f.slot',value:14}]);
   assert.deepEqual(x.results.map(x=>x.result),['unsat','sat','unsat']);
   assert.equal(parameters.slot.value,13);
+});
+
+test('independent view scales and closed chains survive translation and rescaling',()=>{
+  const segments=[],candidates=[],views=[];
+  for(const [id,base,scale] of [['a',0,2],['b',160,4]]){
+    views.push({id,reviewed:true,box:[0,base,300,152],kind:'view'});
+    for(const [i,[lo,hi]] of [[0,15],[15,45],[0,45],[0,56]].entries()){
+      const x=20+lo*scale,u=20+hi*scale,y=base+25+i*35;
+      const label=id+i;
+      candidates.push({id:label,role:'size',text:String(hi-lo),box:[(x+u)/2-8,y-10,16,10]});
+      segments.push({axis:'x',id:label,a:[x,y],b:[u,y],length:u-x});
+      for(const v of [x,u])segments.push({axis:'y',id:label+v,a:[v,y-4],b:[v,y+12],length:16});
+    }
+  }
+  const r={body:{features:[],passport:{views}},ocr:{candidates}};
+  const src={width:300,height:320,data:Buffer.alloc(300*320*4,255)};
+  const g=dimensionGraph(r,src,{segments});
+  assert.deepEqual(g.scales.map(s=>s.fit?.px_per_mm),[2,4]);
+  assert.equal(g.relations.filter(t=>t.kind==='sum').length,2);
+  assert.equal(g.conflicts.length,0);
+  candidates[2].text='54';
+  const bad=dimensionGraph(r,src,{segments});
+  assert.ok(bad.edges[2].flags.includes('SCALE_OUTLIER'));
+  assert.equal(bad.edges[6].flags.includes('SCALE_OUTLIER'),false);
 });

@@ -19,7 +19,7 @@ async function walk(dir,accept){
     else if(entry.isFile()&&accept(rel))await copy(rel);
   }
 }
-for(const rel of ['LICENSE','Configure-DSH.ps1','HARNESS-README.md','mcp/package.json','mcp/package-lock.json',
+for(const rel of ['LICENSE','README.md','Configure-DSH.ps1','HARNESS-README.md','mcp/package.json','mcp/package-lock.json',
   'mcp/building-instructions.txt','mcp/dsh-instructions.txt'])await copy(rel);
 for(const name of await readdir(path.join(root,'mcp')))if(/^[\w-]+\.m?js$/.test(name))await copy('mcp/'+name);
 await walk('mcp/vision',rel=>/\.(mjs|onnx|txt)$/.test(rel));

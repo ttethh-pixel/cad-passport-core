@@ -34,6 +34,28 @@ export function section(src,{box,axis='y',entry='min',expected}){
     for(let t=0;t<length;t++)if([-2,-1,0,1,2].some(d=>at(u+d,t)))n++;
     return n/length;
   });
+  // A side opening must be bounded by two transverse strokes extending past
+  // the broken wall. Missing ink alone is not evidence of a connected cavity.
+  const openings=[];
+  for(const side of [0,1]){
+    const u=side?span-1:0,sign=side?1:-1;
+    const dark=(a,b)=>vertical?ink(src,x+a,y+b,155):ink(src,x+b,y+a,155);
+    const bars=[];
+    for(let t=1;t<length-1;t++){
+      let n=0;
+      for(let d=0;d<pad;d++)if(dark(u+d*sign,t))n++;
+      if(n>=.78*pad&&t-(bars.at(-1)??-5)>3)bars.push(t);
+    }
+    for(let i=1;i<bars.length;i++){
+      const a=bars[i-1],b=bars[i];
+      if(b-a<Math.max(9,length*.1)||a<3||b>length-4)continue;
+      let gap=0;
+      for(let t=a+2;t<b-1;t++)if(![-1,0,1].some(d=>dark(u+d,t)))gap++;
+      const strip=band(side?span+2:-pad,side?span+pad:-2,a+3,b-2);
+      if(gap>.65*(b-a-3)&&strip.density!==null&&strip.density<.2&&!strip.hatch)
+        openings.push({side:side?'max':'min',interval_px:[a,b].map(t=>t+(vertical?y:x)),span_px:b-a});
+    }
+  }
   const floors=[];
   for(let t=0;t<length;t++){
     let n=0;
@@ -46,15 +68,20 @@ export function section(src,{box,axis='y',entry='min',expected}){
   const front=entry==='min'?band(edge,span-edge,0,end??length):band(edge,span-edge,length-(end??length),length);
   const back=end===undefined?null:entry==='min'?band(edge,span-edge,end+1,length):band(edge,span-edge,0,length-end-1);
   const pair=walls.every(n=>n>.55);
+  const branch=walls.every((n,i)=>n>.55||n>.22&&openings.some(o=>o.side===(i?'max':'min')));
+  const interior=end!==undefined&&end>9?(entry==='min'?band(edge,span-edge,4,end-3):band(edge,span-edge,length-end+3,length-4)):null;
   let hypothesis='ambiguous';
-  if(pair&&sides.every(s=>s.hatch)&&front.density<.09&&!front.hatch){
+  if(branch&&openings.length&&back?.hatch&&sides.every(s=>s.hatch)&&interior&&interior.density<.1&&!interior.hatch&&
+    openings.every(o=>entry==='min'?o.interval_px[1]-(vertical?y:x)<end:(vertical?y:x)+length-o.interval_px[0]<end))
+    hypothesis='blind_bore';
+  else if(pair&&sides.every(s=>s.hatch)&&front.density<.09&&!front.hatch){
     if(end!==undefined&&back?.hatch&&ordered[0]>.18*length)hypothesis='blind_bore';
     else if(!floors.length)hypothesis='open_channel';
   }else if(pair&&core.hatch&&inner.every(s=>s.hatch)&&sides.every(s=>s.density!==null&&s.density<.07&&!s.hatch))hypothesis='solid_projection';
   else if(pair&&inner.some(s=>s.hatch)&&sides.every(s=>s.density!==null&&!s.hatch&&s.density<.09))hypothesis='outer_wall';
   const compatible=expected==='through_bore'?hypothesis==='open_channel':
     expected==='outer_cylinder'?['outer_wall','solid_projection'].includes(hypothesis):expected==='pin'?hypothesis==='solid_projection':expected===hypothesis;
-  return {box,axis,entry,walls,core,inner,sides,floors_px:floors.map(t=>t+(vertical?y:x)),hypothesis,
+  return {box,axis,entry,walls,openings,interior,core,inner,sides,floors_px:floors.map(t=>t+(vertical?y:x)),hypothesis,
     status:hypothesis==='ambiguous'||!expected?'review':compatible?'consistent_candidate':'conflict',
     caution:'Боковые границы box должны совпадать со стенками. Открытый канал в кадре не доказывает два выхода на внешние грани. Рёбра, местные и ступенчатые разрезы требуют сверки.'};
 }
