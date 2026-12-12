@@ -33,7 +33,7 @@ const specs={
     steps:list(obj({id:str,key:str,args:{type:'object'}}),128,1)
   },['steps']],
   tflex_prepare_parameters:['Без rows — чтения с подсказками рамки и штампа. С rows — проект features и source_requirements. checked только после проверки опор. Перенеси в tflex_save_drawing_passport. Для сохранения спорных строк без допуска передай retain_conflicts=true.',{
-    ...page,retain_conflicts:{type:'boolean'},rows:list(obj({candidate_id:str,feature:str,parameter:str,view:str,locator:str,value:num,field:choice('value_mm','depth_mm','quantity'),checked:{type:'boolean'}},
+    ...page,retain_conflicts:{type:'boolean'},rows:list(obj({candidate_id:str,feature:str,parameter:str,view:str,locator:str,value:num,field:choice('value_mm','depth_mm','quantity','pitch_diameter_mm'),checked:{type:'boolean'}},
       ['candidate_id','feature','parameter','view','locator','value']),250,1)
   }],
   tflex_read_batch:['Чтение по порядку без ручного выбора ID. Сначала tile, offset, limit. Затем те же поля, batch_id, observation и rows. context=true даёт пары текст и окружение. Для повторной проверки limit=1.',{

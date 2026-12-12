@@ -148,3 +148,12 @@ test('nested detections keep separate candidates without pagination loops',async
  }
  assert.equal((await store.get(ref.drawing_id)).ocr.candidates.length,3);
 });
+test('retain numeric leaders with trailing text and keep pattern quantities separate',()=>{
+ const rows=mapRows(found,[{text:'7× ⌀6,2 EQUALLY SPACED ON Ø98 PCD',role:'note'},{text:'M14×1,5-6H',role:'note'}]);
+ assert.deepEqual(rows.map(x=>x.role),['size','size']);
+ assert.deepEqual(rows[0].mark,{kind:'diameter',quantity:7,value_mm:6.2,pitch_diameter_mm:98});
+ assert.equal(rows[1].kind,'thread');
+ assert.equal(rows[1].mark,undefined);
+ assert.equal(parseMark('12хØ8 PCD 136').pitch_diameter_mm,136);
+ assert.equal(parseMark('9×Ø3 по Ø42 БЦД').quantity,9);
+});

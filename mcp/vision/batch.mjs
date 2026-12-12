@@ -4,6 +4,10 @@ import {tiles,sweep} from '../vision-sweep.mjs';
 
 export function parseMark(raw){
   const s=raw.toUpperCase().replace(/\s+/gu,'').replaceAll(',','.').replace(/[⌀ФΦ]/gu,'Ø').replace(/[XХ×]/gu,'x');
+  // Keep the pattern circle independent of the hole count and diameter.
+  const pattern=/^(\d+)xØ(\d+(?:\.\d+)?)(?:EQUALLYSPACEDON|ON|ПО|РАВНОМЕРНОПО)?(?:Ø(\d+(?:\.\d+)?)(?:PCD|БЦД)|(?:PCD|БЦД)Ø?(\d+(?:\.\d+)?))$/u.exec(s);
+  if(pattern&&Number.isSafeInteger(+pattern[1])&&+pattern[1]>0)return {kind:'diameter',quantity:+pattern[1],
+    value_mm:+pattern[2],pitch_diameter_mm:Number(pattern[3]??pattern[4])};
   const m=/^(?:(\d+)x(?=[ØRCС]))?([ØRCС]?)(\d+(?:\.\d+)?)(?:±(\d+(?:\.\d+)?))?(?:[↧↓](\d+(?:\.\d+)?))?$/u.exec(s);
   if(!m||(m[1]!==undefined&&(!Number.isSafeInteger(+m[1])||+m[1]<1)))return null;
   return {kind:({'Ø':'diameter',R:'radius',C:'chamfer','С':'chamfer'})[m[2]]??'linear',
@@ -34,13 +38,15 @@ export function mapRows(items,rows){
     // Preserve an explicit dimension even when the reader calls it a note.
     // It still needs anchors and a separate confirmation.
     const hasDepth=/^[0-9]+(?:[.,]\d+)?\s*[xх×]\s*\d+(?:[.,]\d+)?\s*[↧↓]\s*\d+(?:[.,]\d+)?$/iu.test(text);
-    const reconsider=row.role==='note'&&(hasDepth||mark&&(mark.kind!=='linear'||mark.depth_mm!==undefined||mark.tolerance_mm!==undefined));
+    const prefix=/^(?:\d+\s*[xх×]\s*)?([Ø⌀ФΦRМMCС])\s*\d/iu.exec(text);
+    const explicitKind=prefix&&(/^[MМ]$/iu.test(prefix[1])?'thread':/^R$/iu.test(prefix[1])?'radius':/^[СC]$/iu.test(prefix[1])?'chamfer':'diameter');
+    const reconsider=row.role==='note'&&(explicitKind||hasDepth||mark&&(mark.kind!=='linear'||mark.depth_mm!==undefined||mark.tolerance_mm!==undefined));
     const measurement=reconsider||['size','location'].includes(row.role);
     if(measurement&&(!/^(?:[Ø⌀ФΦRМMCС]\s*)?[+\-−]?\d/iu.test(text)||
-      (!reconsider&&!['linear','diameter','radius','angle','chamfer','thread','hole'].includes(row.kind??mark?.kind))))throw Error('BATCH_DIMENSION '+(i+1));
+      (!reconsider&&!['linear','diameter','radius','angle','chamfer','thread','hole'].includes(row.kind??mark?.kind??explicitKind))))throw Error('BATCH_DIMENSION '+(i+1));
     if(!reconsider&&measurement&&mark&&mark.kind!=='linear'&&row.kind&&row.kind!==mark.kind)throw Error('BATCH_PREFIX '+(i+1));
     return {text:row.role==='unknown'?'?':text,role:reconsider?'size':row.role==='unknown'?'note':row.role,
-      kind:reconsider?(mark?.kind??'linear'):measurement?(row.kind??mark.kind):'note',verifiedBox:l.box,label_id:l.id,...(measurement&&mark&&{mark})};
+      kind:reconsider?(mark?.kind??explicitKind??'linear'):measurement?(row.kind??mark?.kind??explicitKind):'note',verifiedBox:l.box,label_id:l.id,...(measurement&&mark&&{mark})};
   });
 }
 

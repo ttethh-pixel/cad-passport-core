@@ -51,7 +51,7 @@ export function parameters(record,rows,retainConflicts=false){
     groups.set(feature,f);
     if(!f.view_ids.includes(view))f.view_ids.push(view);
     const mark=parseMark(c.text),field=row.field??'value_mm';
-    if(!['value_mm','depth_mm','quantity'].includes(field))throw Error('Unsupported quantity');
+    if(!['value_mm','depth_mm','quantity','pitch_diameter_mm'].includes(field))throw Error('Unsupported quantity');
     const match=mark&&mark[field]===value&&(field!=='quantity'||/^\s*\d+\s*[xх×]/iu.test(c.text));
     if(!match)issues.push({code:'CHECK_VALUE',index,source:c.text,field,value});
     const id='req_'+feature.length+'_'+feature+'_'+parameter;
