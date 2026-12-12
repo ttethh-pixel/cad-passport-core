@@ -67,14 +67,15 @@ class DrawingInputTest(unittest.TestCase):
             self.assertIn('Сначала сохрани черновую редакцию', reviewed)
             self.assertTrue(mcp.arguments[-1]['detailed'])
 
-    def test_fast_passport_prefers_tesseract_for_visual_and_text_inputs(self):
+    def test_fast_passport_uses_vision_for_images_and_explicit_ocr_for_text(self):
         with TemporaryDirectory() as folder:
             directory=Path(folder)
             for text_only in (False,True):
                 mcp=PassportMcp()
                 _, images=prepare_drawing_input(mcp,'Построй модель',[directory/'sheet.png'],
                                                 directory,Event(),review='Быстро',text_only=text_only)
-                self.assertTrue(mcp.arguments[0]['tesseract_first'])
+                self.assertEqual(mcp.arguments[0]['ocr_engine'],'auto' if text_only else 'model')
+                self.assertEqual(mcp.arguments[0].get('tesseract_first',False),text_only)
                 self.assertNotIn('detailed',mcp.arguments[0])
                 self.assertEqual(bool(images),not text_only)
 
@@ -97,7 +98,8 @@ class DrawingInputTest(unittest.TestCase):
                 self.assertTrue(all(path.name.startswith('labels-') for path in images[1:]))
                 self.assertIn('"label_box":[0,295,485,327]',prompt)  # Includes the 120 and 70 labels.
                 self.assertIn('"label_box":[452,20,258,320]',prompt)  # Includes the 30 label.
-                self.assertIn('Пустой OCR означает',prompt)
+                self.assertIn('Vision-first',prompt)
+                self.assertNotIn('reading=digits',prompt)
 
     def test_text_only_passport_adds_bounded_unverified_raster_lines(self):
         from drawing_input import drawing_stroke_evidence
@@ -229,6 +231,37 @@ class DrawingInputTest(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, 'остановлена'):
             prepare_drawing_input(mcp, '', [Path('sheet.png')], Path('.'), cancelled)
         self.assertEqual(mcp.arguments, [])
+
+class VisionFirstInputTest(unittest.TestCase):
+    def test_whole_sheet_is_not_duplicated_and_model_task_survives_multiple_sheets(self):
+        class VisionMcp(PassportMcp):
+            def call(self, method, payload):
+                response=super().call(method,payload)
+                data=response['structuredContent']
+                data.update(candidates=[],annotations=[],reading_mode='model_vision',
+                            model_task={'instruction':'Read all views and source_requirements'})
+                if payload['arguments']['include_fragments']:
+                    data['fragments']=[{'kind':'sheet','box':[0,0,120,120],'image_number':1},
+                                       {'box':[1,2,3,4],'image_number':2}]
+                    response['content']=[{'type':'image','data':base64.b64encode(value).decode()}
+                                         for value in (b'whole',b'crop')]
+                return response
+        with TemporaryDirectory() as folder:
+            directory=Path(folder)
+            originals=[directory/'one.png',directory/'two.png']
+            mcp=VisionMcp()
+            prompt,images=prepare_drawing_input(mcp,'Read',originals,directory,Event())
+            self.assertEqual(images[:2],originals)
+            self.assertEqual([image.read_bytes() for image in images[2:]],[b'crop',b'crop'])
+            self.assertIn('"image_index":3',prompt)
+            self.assertIn('"image_index":4',prompt)
+            self.assertEqual(prompt.count('"reading_mode":"model_vision"'),2)
+            self.assertEqual(prompt.count('"model_task"'),2)
+            self.assertTrue(all(args['ocr_engine']=='model' for args in mcp.arguments))
+            text,images=prepare_drawing_input(mcp,'Read',originals,directory,Event(),text_only=True)
+            self.assertEqual(images,[])
+            self.assertNotIn('"model_task"',text)
+
 
 class CompactPassportOcrTest(unittest.TestCase):
     def test_retains_every_reading_and_original_annotations(self):

@@ -83,6 +83,10 @@ SLOT_EDIT_REQUEST = re.compile(
 
 
 PASSPORT_SYSTEM = """Задача — прочитать чертёж и сохранить следующую ревизию существующего паспорта.
+Для модели с изображениями основной путь vision-first: прочитай целый лист, затем надписи и опоры
+на кропах tflex_ocr_with_model. Сохрани чтения через tflex_ocr_commit с box, kind и обязательным role
+size/location/equidistant/reference/count/note. После commit используй новую revision для сохранения.
+Отдельный OCR необязателен; текстовый режим выбирает его явно и не предполагает доступности изображений.
 Сначала отдельно перечисли геометрические элементы по видам в passport.source_requirements.
 Дай каждому требованию feature_id и свяжи его с соответствующим элементом через requirement_ids.
 Сопоставь размеры с видами и элементами. Подтверждённые значения отмечай confirmed, однозначные
@@ -113,9 +117,10 @@ MODEL_TOOLS = frozenset((
 
 PASSPORT_READ_TOOLS = frozenset((
     'tflex_get_drawing_passport', 'tflex_drawing_passport_fragments', 'tflex_match_passport_recipe',
-    'tflex_read_drawing_region_ocr', 'tflex_read_drawing_strokes',
+    'tflex_read_drawing_region_ocr', 'tflex_read_drawing_strokes', 'tflex_ocr_with_model',
+    'tflex_check_drawing_requirements',
 ))
-PASSPORT_TOOLS = (PASSPORT_READ_TOOLS - {'tflex_match_passport_recipe'}) | {'tflex_save_drawing_passport'}
+PASSPORT_TOOLS = (PASSPORT_READ_TOOLS - {'tflex_match_passport_recipe'}) | {'tflex_save_drawing_passport','tflex_ocr_commit'}
 DRAWING_OUTPUT_TOOLS = frozenset((
     'tflex_codemode_drawing', 'tflex_preview_drawing', 'tflex_export_drawing_pdf',
     'tflex_open_drawing_view', 'tflex_export_drawing_png', 'tflex_verify_drawing_projection',
@@ -270,7 +275,7 @@ def completion_tools(tools, compact, *, prompt='', has_attachments=False, passpo
                      text_only=False, text_verification=False):
     """Project relevant tools from the live MCP registry for the completion request."""
     if text_only:
-        tools=[tool for tool in tools if tool['name']!='tflex_preview_model']
+        tools=[tool for tool in tools if tool['name'] not in ('tflex_preview_model','tflex_ocr_with_model','tflex_ocr_commit')]
     if not compact and not passport_only:
         return tools
     allowed = PASSPORT_TOOLS if passport_only else MODEL_TOOLS
@@ -281,7 +286,7 @@ def completion_tools(tools, compact, *, prompt='', has_attachments=False, passpo
     if not passport_only and (has_attachments or DRAWING_TASK.search(prompt) or requested_axial_bushing(prompt)):
         allowed |= PASSPORT_READ_TOOLS | DRAWING_OUTPUT_TOOLS
         if has_attachments:
-            allowed |= {'tflex_save_drawing_passport'}
+            allowed |= {'tflex_save_drawing_passport','tflex_ocr_commit'}
     explicit_text_check = (text_verification and not has_attachments and not passport_only
                            and not DRAWING_TASK.search(prompt)
                            and re.search(r'\btflex_verify_model_features\b|\d\s*(?:мм\b|mm\b|°)|[Ø⌀]\s*\d',prompt,re.I))

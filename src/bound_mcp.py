@@ -625,7 +625,7 @@ class BoundMcp:
             return ('Основные фрагменты уже приложены к этому ходу. Сохрани читаемую осевую часть '
                     'или закончи первый обзор. Дополнительные фрагменты доступны в следующем ходе.')
         locked=(getattr(self,'task_metrics',None) or {}).get('locked_construction_passports',{})
-        if name=='tflex_save_drawing_passport' and args.get('drawing_id') in locked:
+        if name in ('tflex_save_drawing_passport','tflex_ocr_commit') and args.get('drawing_id') in locked:
             return ('Паспорт закреплён для текущего построения. Используйте сохранённые значения. '
                     'Для изменения размеров завершите этот ход и откройте отдельную сверку паспорта.')
         save_error=self.passport_save_error(name,args)
@@ -633,7 +633,7 @@ class BoundMcp:
         if not (self.passport_only or self.save_only):return None
         tool=next((tool for tool in self.tools if tool['name']==name),{})
         if tool.get('annotations',{}).get('readOnlyHint',False):return None
-        if self.passport_only and name=='tflex_save_drawing_passport':return None
+        if self.passport_only and name in ('tflex_save_drawing_passport','tflex_ocr_commit'):return None
         if self.save_only and name=='tflex_run' and args.get('id')=='save_document':return None
         return 'Текущий этап разрешает только '+(
             'подготовку паспорта.' if self.passport_only else 'проверку и сохранение готовой модели.')
@@ -871,7 +871,7 @@ class BoundMcp:
                 if (name=='tflex_verify_model_features' and data.get('status')=='succeeded'
                         and not result.get('isError') and data.get('drawing_id')):
                     self.model_feature_reports[data['drawing_id']]=data
-                if name=='tflex_save_drawing_passport' and data.get('drawing_id'):
+                if name in ('tflex_save_drawing_passport','tflex_ocr_commit') and data.get('drawing_id'):
                     self.model_feature_reports.pop(data['drawing_id'],None)
                 document=data.get('document') or (data.get('context') or {}).get('document')
                 if (name=='tflex_run' and args.get('id')=='close_step_analysis' and self.document

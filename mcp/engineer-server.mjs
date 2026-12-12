@@ -89,7 +89,7 @@ const drawingBounds={type:'array',items:{type:'number'},minItems:4,maxItems:4};
 const drawingObjectBounds={...object,required:['id','status'],properties:{
   id:text,status:{type:'string',enum:['measured','nominal','unverified']},bounds_mm:drawingBounds
 }};
-const worldBounds={...object,properties:{min_mm:xyz,max_mm:xyz,tolerance_mm:{type:'number',minimum:0,default:.001}},required:['min_mm','max_mm']};
+const worldBounds={...object,properties:{min_mm:xyz,max_mm:xyz,tolerance_mm:{type:'number',minimum:0,default:.001},contain:{type:'boolean',description:'По умолчанию false — точный локатор: bbox ребра/грани равен bounds в пределах tolerance_mm. true — региональный фильтр: подходят все элементы, чей bbox целиком внутри bounds (с запасом tolerance_mm по каждой границе).'}},required:['min_mm','max_mm']};
 const tool=(name,description,properties={},required=[],read=true)=>({name,description,inputSchema:{...object,properties,required},annotations:{readOnlyHint:read,destructiveHint:!read,idempotentHint:read}});
 const tools=[
   tool('tflex_suggest_drawing_layout','Предложить компактную компоновку в заданных пользователем границах рамки; обязательный формат не меняет. Результат — предварительный поиск по оценкам, не проверка CAD.',{
@@ -273,7 +273,9 @@ const tools=[
     {operation_id:text,document_id:text,expected_revision:{type:'integer',minimum:0},sheet_format:{type:'string',enum:['A3','A4']},view_scale:{type:'number',enum:[0.5,1,2]},axial_bushing:{type:'object',additionalProperties:false,
       properties:{outer_diameter_mm:{type:'number'},inner_diameter_mm:{type:'number'},height_mm:{type:'number'}},
       required:['outer_diameter_mm','inner_diameter_mm','height_mm']}},['operation_id','document_id','expected_revision'],false),
-  tool('tflex_preview_model','Получить нативное изображение закреплённой 3D-детали на указанной ревизии. Изометрия, вид сверху или спереди. Для размеров и привязок дополнительно используйте нативные проверки. Для текстовой модели используйте обмер и перечень граней.',{document_id:text,expected_revision:{type:'integer',minimum:0},view:{type:'string',enum:['isometric','top','front']}},['document_id','expected_revision']),
+  tool('tflex_preview_model','Получить нативное изображение закреплённой 3D-детали на указанной ревизии. Направления: isometric, top, bottom, front, back, left, right. Для произвольной плоскости задайте viewpoint=[x,y,z] (вектор направления взгляда; параллельная проекция). Для размеров и привязок дополнительно используйте нативные проверки. Для текстовой модели используйте обмер и перечень граней.',{document_id:text,expected_revision:{type:'integer',minimum:0},view:{type:'string',enum:['isometric','top','bottom','front','back','left','right']},viewpoint:{type:'array',items:{type:'number'},minItems:3,maxItems:3,description:'Экспериментально: нормализуемый вектор направления взгляда в мировых координатах. При задании поле view игнорируется.'}},['document_id','expected_revision']),
+  tool('tflex_project_views','Отрендерить набор видов закрепленной модели и разложить их одним листом-матрицей (проверка полноты формы по плоскостям). views — массив: строка с именем направления либо объект {"view":"top"} или {"viewpoint":[x,y,z]}. Создаёт новый PNG по path. Документ не изменяется.',
+    {document_id:text,expected_revision:{type:'integer',minimum:0},path:text,cols:{type:'integer',minimum:1,maximum:8},cell:{type:'integer',minimum:120,maximum:1200,description:'пикс. сторона ячейки'},views:{type:'array',minItems:1,maxItems:8,items:{anyOf:[text,{type:'object',additionalProperties:true}]}}},['document_id','expected_revision','path','views']),
   tool('tflex_preview_drawing','Получить изображение листа для визуальной проверки подписи, размеров и стрелок. Документ не изменяется. Файл создаётся только во временном каталоге сервера.',{page_name:text,document_id:text,expected_revision:{type:'integer',minimum:0}},['page_name','document_id','expected_revision']),
   tool('tflex_verify_drawing_projection','Сверить полный габарит однотельной 3D-модели по указанной оси с нативной ортогональной проекцией с учётом её масштаба и линейным размером на двух нативных опорах в крайних точках контура. Укажите ID вида и размера из диагностики листа или оставьте оба поля пустыми для поиска опор. Для внешней проекции исходная модель должна быть открыта в том же T-FLEX.',{
     document_id:text,expected_revision:{type:'integer',minimum:0},view_id:text,dimension_id:text,
@@ -316,9 +318,10 @@ const passportUpdateProperties={
 };
 tools.push(
   tool('tflex_match_passport_recipe','Подобрать проверенный рецепт по текущей ревизии паспорта. stepwise_only возвращает параметры поддерживаемой последовательности MCP. initial_stage_only проверяет готовность первой операции отдельно от остального паспорта. Без drawing_id проверяет наличие рецептов.',{drawing_id:text,stepwise_only:{type:'boolean'},initial_stage_only:{type:'boolean'},after_revision:{type:'integer',minimum:1}}),
-  tool('tflex_prepare_drawing_passport','Создать начальную ревизию паспорта с OCR и до трёх исходных фрагментов. Работает без CAD и не зависит от модели.',{
+  tool('tflex_prepare_drawing_passport','Подготовить паспорт vision-first: исходный лист, фрагменты с пиксельными якорями и задание модели на полный паспорт. По умолчанию отдельный OCR не запускается. Работает без CAD.',{
     image_path:text,include_fragments:{type:'boolean',default:true},detailed:{type:'boolean',default:false},
-    tesseract_first:{type:'boolean',default:false,description:'Быстрый режим. Сначала Tesseract, при недоступности или тайм-ауте Windows OCR.'}
+    ocr_engine:{type:'string',enum:['model','auto','windows','tesseract'],description:'По умолчанию model: лист читает модель. auto/windows/tesseract — явно включить отдельный OCR. model имеет приоритет над legacy-флагами.'},
+    tesseract_first:{type:'boolean',default:false,description:'Совместимость: явно включает отдельный OCR, сначала Tesseract, затем Windows при недоступности. Не требуется для vision-first.'}
   },['image_path'],false),
   tool('tflex_save_drawing_passport','Сохранить ревизию паспорта без CAD. Для черновой записи уже прочитанного осевого разреза передайте drawing_id, expected_revision и axial_checkpoint (область в пикселях и станции в мм). Проверенную осевую часть можно сохранить через axial_review с rows. section_evidence сохраняет непроверенный обмер разреза с привязкой к оригиналу. section_role перепроверяет штрихи и записывает роль разреза без допуска к построению. Полное обновление передаёт candidate_ids, features и passport, сохраняя ранее найденные записи. Для первого сохранения можно указать image_path.',{
     ...passportUpdateProperties,image_path:text,
@@ -381,6 +384,8 @@ tools.push(
       required:['center_px','toward_px','radius_range_px']}}
   },['drawing_id','revision','traces']),
   tool('tflex_read_drawing_dimension_candidates','Предложить числовые надписи по отдельным малым фрагментам исходного листа. Возвращает чтения, ориентиры в пикселях и оценку OCR. Не связывает числа с элементами и не подтверждает размеры.',passportRef,['drawing_id']),
+  tool('tflex_ocr_with_model','Основной vision-first путь: получить кропы надписей, стрелок и опор с пиксельными якорями, чтобы их прочитала модель. Верни прочитанное через tflex_ocr_commit. Не изменяет геометрию CAD.',{...passportRef,boxes:{type:'array',items:{type:'array',items:{type:'integer',minimum:0},minItems:4,maxItems:4},minItems:1,maxItems:8},hint:text},['drawing_id','revision','boxes']),
+  tool('tflex_ocr_commit','Записать в паспорт чтения с кропов tflex_ocr_with_model. Каждое значение валидируется, якорится по box и сохраняется кандидатом engine=model новой ревизией. Передай kind (linear|diameter|radius|angle|chamfer|thread|hole) и role (size|location|equidistant|reference|count|note): equidistant/reference/location/count — НЕ конечный размер, они не связываются числовым номиналом. Остаётся кандидатом до сверки с геометрией.',{...passportRef,readings:{type:'array',minItems:1,maxItems:64,items:{type:'object',additionalProperties:false,properties:{box:{type:'array',items:{type:'integer',minimum:0},minItems:4,maxItems:4},text:{type:'string'},kind:{type:'string',enum:['linear','diameter','radius','angle','chamfer','thread','hole']},role:{type:'string',enum:['size','location','equidistant','reference','count','note']},targets:{type:'array',items:text,maxItems:8},confidence:{type:'number',minimum:0,maximum:100}},required:['box','text','role']}}},['drawing_id','revision','readings'],false),
   tool('tflex_drawing_passport_overlay','Показать исходный лист с оранжевой подсветкой областей со штрихами вне разметки паспорта.',passportRef,['drawing_id']),
   tool('tflex_drawing_passport_fragments','Получить до трёх приоритетных фрагментов из автоматической проверки сохранённого паспорта. Для произвольного участка задайте box.',{
     ...passportRef,box:{type:'array',items:{type:'integer',minimum:0},minItems:4,maxItems:4}
@@ -1669,15 +1674,21 @@ async function drawingBatch({operation_id,document_id,expected_revision,sheet_fo
   cancellations.delete(operation_id);
   return parent;
 }
-async function previewModel({document_id,expected_revision,view='isometric'}) {
+const MODEL_VIEWS=['isometric','top','bottom','front','back','left','right'];
+const MODEL_VIEW_LABELS={isometric:'Изометрия',top:'Вид сверху',bottom:'Вид снизу',front:'Вид спереди',back:'Вид сзади',left:'Вид слева',right:'Вид справа',viewpoint:'Произвольная плоскость'};
+async function previewModel({document_id,expected_revision,view='isometric',viewpoint}) {
   if(typeof document_id!=='string'||!document_id||!Number.isInteger(expected_revision)||expected_revision<0)
     throw Error('Expected document_id and expected_revision for the native 3D view');
-  if(!['isometric','top','front'].includes(view))throw Error('MODEL_PREVIEW_UNKNOWN_VIEW');
+  const arbitrary=Array.isArray(viewpoint);
+  if(!arbitrary&&!MODEL_VIEWS.includes(view))throw Error('MODEL_PREVIEW_UNKNOWN_VIEW');
+  if(arbitrary&&!(viewpoint.length===3&&viewpoint.every(Number.isFinite)))throw Error('viewpoint must be three finite numbers');
   const folder=await mkdtemp(path.join(os.tmpdir(),'tflex-model-preview-'));
   const file=path.join(folder,'model.png');
   try {
-    const result=await post({action:'preview_model',document_id,expected_revision,view,path:file});
-    if(result.status!=='succeeded'||result.document_id!==document_id||result.revision!==expected_revision||result.view!==view)
+    const result=await post(arbitrary
+      ?{action:'preview_model',document_id,expected_revision,viewpoint,path:file}
+      :{action:'preview_model',document_id,expected_revision,view,path:file});
+    if(result.status!=='succeeded'||result.document_id!==document_id||result.revision!==expected_revision)
       throw Error('MODEL_PREVIEW_REVISION_MISMATCH');
     if(!Number.isSafeInteger(result.bytes)||result.bytes<8||result.bytes>4*1024*1024)
       throw Error('MODEL_PREVIEW_SIZE_INVALID');
@@ -1687,9 +1698,32 @@ async function previewModel({document_id,expected_revision,view='isometric'}) {
     const {document}=await post({action:'context'});
     if(document?.document_id!==document_id||document.revision!==expected_revision)
       throw Error('MODEL_PREVIEW_REVISION_MISMATCH');
-    const {bytes,width,height}=result;
-    const view_label={isometric:'Изометрия',top:'Вид сверху',front:'Вид спереди'}[view];
-    return {status:'succeeded',document_id,revision:expected_revision,view,view_label,bytes,width,height,png:png.toString('base64')};
+    const name=arbitrary?'viewpoint':view;
+    return {status:'succeeded',document_id,revision:expected_revision,view:name,view_label:MODEL_VIEW_LABELS[name],
+      bytes:result.bytes,width:result.width,height:result.height,png:png.toString('base64')};
+  } finally {
+    await unlink(file).catch(error=>{if(error.code!=='ENOENT')throw error;});
+    await rmdir(folder);
+  }
+}
+async function projectViews({document_id,expected_revision,cols,cell,views}) {
+  if(typeof document_id!=='string'||!document_id||!Number.isInteger(expected_revision)||expected_revision<0)
+    throw Error('Expected document_id and expected_revision');
+  if(!Array.isArray(views)||views.length<1||views.length>8)throw Error('views: 1..8 entries required');
+  for(const v of views){
+    if(typeof v==='string'){if(!MODEL_VIEWS.includes(v))throw Error('MODEL_PREVIEW_UNKNOWN_VIEW: '+v);}
+    else if(v&&typeof v==='object'){if(!Array.isArray(v.viewpoint)&&!MODEL_VIEWS.includes(v.view))throw Error('each view needs a name or viewpoint');}
+    else throw Error('each view must be a name or object');
+  }
+  const folder=await mkdtemp(path.join(os.tmpdir(),'tflex-project-views-'));
+  const file=path.join(folder,'sheet.png');
+  try {
+    const result=await post({action:'project_views',document_id,expected_revision,path:file,views,
+      ...(Number.isInteger(cols)?{cols}:{}),...(Number.isInteger(cell)?{cell}:{})});
+    if(result.status!=='succeeded'||result.document_id!==document_id||result.revision!==expected_revision)
+      throw Error('MODEL_PREVIEW_REVISION_MISMATCH');
+    const png=(await readFile(file)).toString('base64');
+    return {status:'succeeded',document_id,revision:expected_revision,views:result.views,png};
   } finally {
     await unlink(file).catch(error=>{if(error.code!=='ENOENT')throw error;});
     await rmdir(folder);
@@ -1724,6 +1758,7 @@ async function call(name,a={}){
     const next=mutationQueue.then(()=>drawingBatch(a));mutationQueue=next.catch(()=>{});return next;
   }
   if(name==='tflex_preview_model')return previewModel(a);
+  if(name==='tflex_project_views')return projectViews(a);
   if(name==='tflex_preview_drawing')return previewDrawing(a);
   if(name==='tflex_export_drawing_png')return post({...a,action:'export_drawing_png'});
   if(name==='tflex_export_drawing_pdf')return post({...a,action:'export_drawing_pdf'});
@@ -1841,7 +1876,7 @@ async function call(name,a={}){
       (connection?.arcLineProfile&&isFacetedPassportWorkflow(w.id))));
     return {status:'succeeded',available};
   }
-  if(name==='tflex_prepare_drawing_passport')return drawingPassports.prepare(a.image_path,a.include_fragments,a.detailed,a.tesseract_first);
+  if(name==='tflex_prepare_drawing_passport')return drawingPassports.prepare(a.image_path,a.include_fragments,a.detailed,a.tesseract_first,a.ocr_engine);
   if(name==='tflex_describe_passport_structure'){
     if(Object.keys(a).length!==1)throw Error('Expected one passport structure kind.');
     if(a.kind==='two_ear_bracket')return describeBracketPassport();
@@ -1852,6 +1887,8 @@ async function call(name,a={}){
   if(name==='tflex_read_drawing_region_ocr')return drawingPassports.readRegion(a.drawing_id,a.revision,a.box,a.engine,a.reading,a.rotation_deg);
   if(name==='tflex_drawing_passport_overlay')return drawingPassports.overlay(a.drawing_id,a.revision);
   if(name==='tflex_read_drawing_dimension_candidates')return drawingPassports.readDimensionCandidates(a.drawing_id,a.revision);
+  if(name==='tflex_ocr_with_model')return drawingPassports.requestModelOcr(a.drawing_id,a.revision,a.boxes,a.hint);
+  if(name==='tflex_ocr_commit')return drawingPassports.addModelReadings(a.drawing_id,a.revision,a.readings);
   if(name==='tflex_read_drawing_radial_traces')return drawingPassports.readRadialTraces(a.drawing_id,a.revision,a.traces);
   if(name==='tflex_read_drawing_strokes')return drawingPassports.readStrokes(a.drawing_id,a.revision,a.boxes,a.include_circles===true);
   if(name==='tflex_drawing_passport_fragments')return drawingPassports.fragment(a.drawing_id,a.revision,a.box);
@@ -2275,15 +2312,19 @@ async function call(name,a={}){
       ...(kind==='edges'&&a.include_curve_evidence===true&&{include_curve_evidence:true})};
     if(bounds===undefined&&surfaceType===undefined)return post(request);
     const validXYZ=value=>Array.isArray(value)&&value.length===3&&value.every(Number.isFinite);
-    const {min_mm,max_mm,tolerance_mm=.001}=bounds||{};
+    const {min_mm,max_mm,tolerance_mm=.001,contain=false}=bounds||{};
     if(bounds!==undefined&&(!validXYZ(min_mm)||!validXYZ(max_mm)||min_mm.some((min,i)=>min>max_mm[i])||
        !Number.isFinite(tolerance_mm)||tolerance_mm<0))throw Error('bounds requires ordered finite min_mm/max_mm and nonnegative tolerance_mm');
+    if(typeof contain!=='boolean')throw Error('bounds.contain must be a boolean');
     if(surfaceType!==undefined&&(typeof surfaceType!=='string'||!surfaceType.trim()))throw Error('surface_type must be a nonempty string');
     const result=await post(request);
     if(result.status!=='succeeded')return result;
     const near=(actual,expected)=>validXYZ(actual)&&actual.every((value,i)=>Math.abs(value-expected[i])<=tolerance_mm);
+    const within=(item)=>validXYZ(item.min_mm)&&validXYZ(item.max_mm)&&item.min_mm.every((value,i)=>value>=min_mm[i]-tolerance_mm)&&
+      item.max_mm.every((value,i)=>value<=max_mm[i]+tolerance_mm);
+    const inBounds=contain?within:(item=>near(item.min_mm,min_mm)&&near(item.max_mm,max_mm));
     const matches=result[kind].filter(item=>(surfaceType===undefined||item.surface_type===surfaceType)&&
-      (bounds===undefined||(near(item.min_mm,min_mm)&&near(item.max_mm,max_mm))));
+      (bounds===undefined||inBounds(item)));
     return {...result,[kind]:matches,['total_'+kind]:result[kind].length,matched_count:matches.length};
   }
   if(name==='tflex_get_context')return post({action:'context',
@@ -2306,7 +2347,7 @@ async function message(m){
     else if(['resources/list','prompts/list'].includes(m.method))reply.result=m.method==='resources/list'?{resources:[]}:{prompts:[]};
     else if(m.method==='tools/call'){
       const result=await call(m.params.name,m.params.arguments||{});const failed=['failed','partial','verification_failed','committed_unverified','outcome_unknown'].includes(result?.status);
-      if(['tflex_drawing_passport_fragments','tflex_prepare_drawing_passport'].includes(m.params.name)){
+      if(['tflex_drawing_passport_fragments','tflex_prepare_drawing_passport','tflex_ocr_with_model'].includes(m.params.name)){
         const pictures=[];
         const fragments=result.fragments.map(({png,...fragment})=>{
           if(png)pictures.push({type:'image',mimeType:'image/png',data:png});
@@ -2314,7 +2355,7 @@ async function message(m){
         });
         const metadata={...result,fragments};
         reply.result={structuredContent:metadata,content:[{type:'text',text:JSON.stringify(metadata)},...pictures],isError:false};
-      }else if(['tflex_drawing_fragment','tflex_drawing_passport_overlay','tflex_preview_drawing','tflex_preview_model'].includes(m.params.name)){
+      }else if(['tflex_drawing_fragment','tflex_drawing_passport_overlay','tflex_preview_drawing','tflex_preview_model','tflex_project_views'].includes(m.params.name)){
         const {png,...metadata}=result;
         reply.result={structuredContent:metadata,content:[{type:'text',text:JSON.stringify(metadata)},
           {type:'image',mimeType:'image/png',data:png}],isError:false};

@@ -1399,10 +1399,14 @@ def prepare_drawing_input(mcp, prompt, images, directory, cancelled, *, text_onl
         args = {
             'image_path': str(image.resolve()), 'include_fragments': not text_only and review!='Быстро' and len(fragments) < 3,
         }
-        if review=='Быстро':
-            args['tesseract_first'] = True
-        elif text_only:
-            args['detailed'] = True
+        # Vision-capable transports read the image themselves, including fast mode.
+        # Text-only providers explicitly opt into the standalone recognizers.
+        args['ocr_engine'] = 'auto' if text_only else 'model'
+        if text_only:
+            if review=='Быстро':
+                args['tesseract_first'] = True
+            else:
+                args['detailed'] = True
         operation_id = f'prepare-drawing-{index}'
         label = stage_label(name)
         technical = {'tool':name,'arguments':args}
@@ -1431,6 +1435,10 @@ def prepare_drawing_input(mcp, prompt, images, directory, cancelled, *, text_onl
             except OSError as error:
                 if on_event:on_event(event('drawing_preview_unavailable',error=str(error)))
         for region in (() if regions else data['fragments']):
+            # The full-resolution original is already attached at image_index=index.
+            # Do not spend a crop slot on a second, downscaled whole-sheet image.
+            if region.get('kind')=='sheet':
+                continue
             number = region.get('image_number')
             if number is None or len(fragments) == 3:
                 continue
@@ -1442,6 +1450,10 @@ def prepare_drawing_input(mcp, prompt, images, directory, cancelled, *, text_onl
                  'drawing_id': data['drawing_id'], 'revision': data['revision'],
                  'ocr': data['candidates'], 'ocr_engine': data.get('engine'),
                  'ocr_warning': data.get('ocr_warning'), 'fragments': regions}
+        if not text_only and data.get('model_task'):
+            sheet['model_task']=data['model_task']
+        if data.get('reading_mode'):
+            sheet['reading_mode']=data['reading_mode']
         if dimension_regions:
             sheet['dimension_regions']=dimension_regions
         if text_only and review!='Быстро' and not cancelled.is_set():
@@ -1525,7 +1537,17 @@ def prepare_drawing_input(mcp, prompt, images, directory, cancelled, *, text_onl
         prompt += ('\nocr_coordinate_labels соединяет части распознанных координатных подписей. '
                    'Используй оба исходных candidate_ids при ссылке на пару. '
                    'Пара остаётся кандидатом и сама по себе не задаёт габарит или тип элемента.')
-    prompt += ('\nПроверь размерные цепочки по всем видам и разрезам: над, под, слева и справа от контура. '
+    if not text_only:
+        prompt += ('\nVision-first: прочитай исходный лист и фрагменты самостоятельно, составь полный паспорт. '
+                   'Отдельный OCR по умолчанию не запускается. Для мелких надписей, стрелок и опор '
+                   'используй tflex_ocr_with_model; сохрани чтения через tflex_ocr_commit с box, kind и role. '
+                   'Полный текст обозначения и source_box сохраняй в пикселях оригинала. '
+                   'Перечисли независимые passport.source_requirements, свяжи requirement_ids с параметрами. '
+                   'Не путай size, location, equidistant, reference, count и note. '
+                   'Перед CAD сохрани тот же паспорт и проверь требования, размерные цепи и полноту. '
+                   'Нечитаемое оставь ambiguous/gaps. Отдельный OCR — только при необходимости как второе мнение.')
+    else:
+        prompt += ('\nПроверь размерные цепочки по всем видам и разрезам: над, под, слева и справа от контура. '
                'В dimension_regions поле view_box ограничивает штрихи вида, а label_box включает внешние надписи. '
                'Для обзора вида используй label_box. Для сомнительной надписи вырежи только саму надпись, '
                'выпрями её, прямые числа перечитай с reading=digits. Обозначения Ø, R, резьбы и допуски '
@@ -1533,10 +1555,6 @@ def prepare_drawing_input(mcp, prompt, images, directory, cancelled, *, text_onl
                'которая относится к нужному элементу. Пустой OCR означает, что движок не распознал надпись. '
                'Сверь видимое значение по изображению, если оно передано, либо перечитай область. '
                'Не превращай отдельный обрезанный разряд или значение другой оси в габарит.')
-    if not text_only:
-        prompt += ('\nЕсли важная наклонная надпись читается неоднозначно, перечитай только её через '
-                   'tflex_read_drawing_region_ocr. Для rotation_deg укажи поворот по часовой стрелке, '
-                   'который выпрямит надпись. Сверь кандидата с линией размера или выноской.')
     if text_only:
         prompt += ('\nВ этом сеансе изображения не передаются. OCR даёт кандидатов. '
                    'Для критичных размеров сначала сверь связи между видами. Если осталась неопределённость и допущения не разрешены, запроси подтверждение критичных размеров. '

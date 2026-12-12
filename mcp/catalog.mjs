@@ -430,6 +430,22 @@ export const operations = [
     ['Каждый сегмент заканчивается в start_mm следующего, а последний — в начале первого.',
       'Для дуги передайте via_mm на нужной стороне хорды. Отрезок задаётся без via_mm.',
       'Один простой контур в мировых XY. Должна присутствовать хотя бы одна дуга.']),
+  operation('create_scalloped_profile','Создать волнистый (лопастной) профиль','sketch',
+    'Замкнутый лопастной профиль на Top. Режим по умолчанию (mode отсутствует): плотный полигон r(θ)=корень/2+амплитуда·(0.5+0.5·cos(N·θ)) — требует root_diameter_mm и lobe_amplitude_mm. Режим mode="tangent": НАСТОЯЩИЕ касательные дуги — вершина-доля радиусом tip_radius_mm (центр на окружности C=crest_diameter_mm/2−tip) и корневая дуга радиусом root_radius_mm, касающиеся внешне (|Ti−Bi|=tip+root); требует tip_radius_mm, root_radius_mm, crest_diameter_mm. Корневой низ = 2·(D−root) выводится из касательности и сверяется с чертежом. Без параметрических переменных — работает и на непустом документе. Возьмите created_ref и выполните extrude.',
+    {name,mode:{type:'string',enum:['tangent'],description:'Отсутствует — косинусоидальный полигон; "tangent" — истинные касательные дуги.'},
+      lobe_count:{type:'integer',minimum:3,maximum:60,description:'Число долей (лопастей), N.'},
+      root_diameter_mm:positive('Режим по умолчанию: диаметр впадин контура, мм (базовый Ø обода).'),
+      lobe_amplitude_mm:positive('Режим по умолчанию: высота доли над впадиной, мм.'),
+      tip_radius_mm:positive('Режим tangent: радиус дуги вершины доли, мм (например R10).'),
+      root_radius_mm:positive('Режим tangent: радиус корневой дуги между долями, мм (например R30).'),
+      crest_diameter_mm:positive('Режим tangent: диаметр вершин долей (габаритный Ø обода), мм.'),
+      segments_per_lobe:{type:'integer',minimum:4,maximum:240,description:'Сегментов на долю (гладкость), по умолчанию 16.'},
+      center_x_mm:{type:'number',description:'Центр X профиля, мм; по умолчанию 0.'},
+      center_y_mm:{type:'number',description:'Центр Y профиля, мм; по умолчанию 0.'}},
+    ['lobe_count'],
+    [{args:{lobe_count:12,root_diameter_mm:250,lobe_amplitude_mm:8}},{args:{mode:'tangent',lobe_count:12,tip_radius_mm:10,root_radius_mm:30,crest_diameter_mm:230}}],
+    ['TFlex.Model.Model2D.PolylineOutline','TFlex.Model.Model2D.PolylineGeometry','TFlex.Model.Model2D.ThreePointArcOutline','TFlex.Model.Model3D.AreaProfile'],
+    ['Косинусоидальный контур — полигон; tangent-контур — точные дуги с касательными стыками.','Профиль на Top; выдавливание даёт тело по +Z (start_mm — нижняя отметка). tangent требует tip+root ≥ C·sin(π/N) и целого N; при малом N/большом C может не замкнуться — уменьшайте N или растите root_radius_mm.']),
   operation('create_polygon_profile','Создать многоугольный профиль','sketch','Создать замкнутый профиль из прямых отрезков на Top.',{name,points_mm:{type:'array',minItems:3,maxItems:200,items:{type:'array',minItems:2,maxItems:2,items:{type:'number'}},description:'Последовательные вершины [X,Y], мм; последняя соединяется с первой.'}},['points_mm'],[{args:{points_mm:[[0,0],[10,0],[0,10]]}}],['TFlex.Model.Model2D.PolylineOutline','TFlex.Model.Model2D.PolylineGeometry','TFlex.Model.Model3D.AreaProfile'],['Простой контур без самопересечений; только прямые отрезки.']),
   operation('create_sheet_metal_stock','Создать листовую заготовку','test',
     'Построить нативное тело SheetMetalPart из замкнутого плоского профиля.',
@@ -512,6 +528,7 @@ holeOperation.inputSchema.properties.center_xy_mm={type:'array',minItems:2,maxIt
   description:'Мировой центр [X,Y] сквозного отверстия по Z. Поддерживается одно именованное выдавливание ортогонального профиля. Мост проверит зазор до всех стенок.'};
 holeOperation.limitations.push('С center_xy_mm доступны только сквозные отверстия по Z в родном ступенчатом профиле. Проверяется положение и диаметр в миллиметрах.');
 operations.find(o=>o.id==='create_arc_line_profile').result_kind='profile';
+operations.find(o=>o.id==='create_scalloped_profile').result_kind='profile';
 const axialPolygon=operations.find(o=>o.id==='create_polygon_profile');
 axialPolygon.inputSchema.properties.bind_section_coordinates={type:'boolean',
   description:'В пустой детали связать осевой профиль Front с именованными SectionRadius и SectionZ. Контур строго ортогональный и лежит на положительной стороне оси.'};

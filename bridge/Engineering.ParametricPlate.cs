@@ -12,6 +12,20 @@ namespace TflexCodexBridge {
       if (!condition) throw new InvalidOperationException("PARAMETRIC_SKETCH_" + reason);
     }
 
+    // Deterministic empty/isolated-document preconditions for the parametric-sketch
+    // family, evaluated before BeginChanges so the dispatcher can return
+    // PREFLIGHT_REJECTED (terminal failed) instead of committing a "running" row and
+    // converting a clean rejection into a journal-latching outcome_unknown.
+    void PrevalidateParametricSketch(string operation,Document document) {
+      if(document==null)return;
+      if(operation=="create_capsule_profile")
+        RequireParametricSketch(!Document3D.GetOperations(document).Any()&&!Document3D.GetProfiles(document).Any()&&
+          new[]{"CapsuleStraightLength","CapsuleHalfLength","CapsuleRadius","CapsuleEndReach"}.All(
+            parameter=>document.FindVariable(parameter)==null),"CAPSULE_REQUIRES_EMPTY_DOCUMENT");
+      else if(operation=="create_parametric_plate_profile")
+        RequireOwnedParametricSketch(document);
+    }
+
     void RequireOwnedParametricSketch(Document document) {
       string creator;
       RequireParametricSketch(ownedDocuments.TryGetValue(document, out creator) && creator == owner &&
@@ -109,6 +123,97 @@ namespace TflexCodexBridge {
       return xy;
     }
 
+    // Non-parametric scalloped/lobed closed profile: a dense polygon whose radius follows
+    // r(theta)=rootR+amp*(0.5+0.5*cos(lobe_count*theta)). Works on any document (unlike the
+    // parametric capsule/plate sketches) and always yields a valid, closed, non-self-intersecting
+    // loop, so it is safe to extrude and union as a lobed flange rim (benchmark drawing R30 lobes).
+    AreaProfile BuildScallopedProfile(Document document, Dictionary<string,object> args, string name) {
+      int lobes = (int)Positive(args, "lobe_count");
+      if (lobes < 3 || lobes > 60) throw new ArgumentException("SCALLOPED_LOBE_COUNT_RANGE");
+      object modeObj;
+      if (args.TryGetValue("mode", out modeObj) && (modeObj as string) == "tangent")
+        return BuildTangentScallopedProfile(document, args, name, lobes);
+      double root = Positive(args, "root_diameter_mm") / 2.0;
+      double amp = Positive(args, "lobe_amplitude_mm");
+      int seg = args.ContainsKey("segments_per_lobe") ? (int)Positive(args, "segments_per_lobe") : 16;
+      if (seg < 4 || seg > 240) seg = 16;
+      double cx = args.ContainsKey("center_x_mm") ? N(args, "center_x_mm", 0) : 0;
+      double cy = args.ContainsKey("center_y_mm") ? N(args, "center_y_mm", 0) : 0;
+      int total = lobes * seg;
+      var pts = new List<TFlex.Drawing.Point>();
+      for (int i = 0; i < total; i++) {
+        double th = 2 * Math.PI * i / total;
+        double r = root + amp * (0.5 + 0.5 * Math.Cos(lobes * th));
+        pts.Add(new TFlex.Drawing.Point(cx + r * Math.Cos(th), cy + r * Math.Sin(th)));
+      }
+      pts.Add(pts[0]);
+      var area = new TFlex.Model.Model2D.Area(document);
+      var outline = new TFlex.Model.Model2D.PolylineOutline(document, new TFlex.Model.Model2D.PolylineGeometry(pts));
+      outline.IsService = true;
+      var contour = new TFlex.Model.Model2D.OutlineContourSegment(area.AppendContour()); contour.Outline = outline; contour.Direction = true;
+      return new AreaProfile(document) { Name = name, Area = area,
+        WorkSurface = new StandardWorkplane(document, StandardWorkplane.StandardType.Top) };
+    }
+
+    // True tangential-arc scalloped rim. Each lobe is a circular tip arc (tip_radius_mm, e.g. R10)
+    // whose center lies on the lobe-center circle of radius C = crest_diameter_mm/2 - tip_radius_mm,
+    // so the crest sits exactly on the pitch circle. Between consecutive lobes a root arc
+    // (root_radius_mm, e.g. R30) sits with its center on the outward bisector at radius D chosen so the
+    // tip and root circles are externally tangent (|Ti-Bi| = tip+root). Junctions are exact tangency
+    // points, giving a smooth closed loop that is safe to extrude and union. The resulting root-floor
+    // diameter (2*(D-root)) is returned for verification against the drawing. This is a plain outline
+    // profile (like the cosine variant), NOT a parametric sketch, so it works on a non-empty document.
+    AreaProfile BuildTangentScallopedProfile(Document document, Dictionary<string,object> args, string name, int lobes) {
+      double tip = Positive(args, "tip_radius_mm");
+      double rootArc = Positive(args, "root_radius_mm");
+      double crest = Positive(args, "crest_diameter_mm") / 2.0;
+      if (tip <= 0.001 || tip > 10000 || rootArc <= 0.001 || rootArc > 10000 || crest <= tip)
+        throw new ArgumentException("TANGENT_SCALLOP_RADIUS_INVALID");
+      double cx = args.ContainsKey("center_x_mm") ? N(args, "center_x_mm", 0) : 0;
+      double cy = args.ContainsKey("center_y_mm") ? N(args, "center_y_mm", 0) : 0;
+      double C = crest - tip;                       // lobe-center radius
+      double psi = Math.PI / lobes;                 // half sector
+      double s = C * Math.Sin(psi);
+      if (tip + rootArc <= s) throw new ArgumentException("TANGENT_SCALLOP_NOT_CLOSABLE");
+      double D = C * Math.Cos(psi) + Math.Sqrt((tip + rootArc) * (tip + rootArc) - s * s); // root-center radius
+      double rootFloor = D - rootArc;
+      if (rootFloor <= 0.001 || rootFloor >= C + tip) throw new ArgumentException("TANGENT_SCALLOP_GEOMETRY_INVALID");
+      // World (x,y) -> Top local node: local XY is the 180-degree rotation of world XY (see BuildArcLineProfile).
+      Func<double,double,FreeNode> node = (x, y) => new FreeNode(document, -(cx + x), -(cy + y));
+      var area = new Area(document);
+      var contour = area.AppendContour();
+      Func<double,double,double[]> Polar = delegate(double r, double a) {
+        return new double[] { r * Math.Cos(a), r * Math.Sin(a) };
+      };
+      // Tangency junction on the tip circle toward the root circle centred on bisector tB.
+      Func<int,double,double[]> Junction = delegate(int i, double tB) {
+        double tA = 2 * Math.PI * i / lobes;
+        double[] T = Polar(C, tA); double[] B = Polar(D, tB);
+        double vx = B[0] - T[0], vy = B[1] - T[1]; double len = Math.Sqrt(vx * vx + vy * vy);
+        return new double[] { T[0] + tip * vx / len, T[1] + tip * vy / len };
+      };
+      Action<double[],double[],double[]> AddArc = delegate(double[] p1, double[] pm, double[] p2) {
+        AddParametricOutline(contour,
+          new ThreePointArcOutline(document, node(p1[0], p1[1]), node(pm[0], pm[1]), node(p2[0], p2[1])));
+      };
+      for (int i = 0; i < lobes; i++) {
+        double tA = 2 * Math.PI * i / lobes;
+        double bisR = psi * (2 * i + 1);   // outward bisector between lobe i and i+1 (right root arc)
+        double bisL = psi * (2 * i - 1);   // outward bisector between lobe i-1 and i (left root arc)
+        double[] left = Junction(i, bisL);
+        double[] right = Junction(i, bisR);
+        double[] crestPt = Polar(crest, tA);          // tip arc midpoint on the crest circle
+        AddArc(left, crestPt, right);
+        double[] floorPt = Polar(rootFloor, bisR);     // root arc midpoint at the floor on the bisector
+        double[] nextLeft = Junction(i + 1, psi * (2 * (i + 1) - 1));
+        AddArc(right, floorPt, nextLeft);
+      }
+      return new AreaProfile(document) { Name = name, Area = area,
+        WorkSurface = new StandardWorkplane(document, StandardWorkplane.StandardType.Top) };
+    }
+
+    // Parametric-sketch guards and builders (capsule, parametric plate) require an empty,
+    // isolated, owned document and use Variable-driven FreeNodes.
     AreaProfile BuildCapsuleProfile(Document document,Dictionary<string,object> args,string name) {
       double length=Positive(args,"straight_length_mm"), radius=Positive(args,"radius_mm");
       string axis=S(args,"axis");

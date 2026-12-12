@@ -88,6 +88,12 @@ function ocrValueIssues(features, candidates) {
   for (const feature of features) for (const [parameter,entry] of Object.entries(feature.parameters)) {
     if (entry?.status!=='confirmed'||!Number.isFinite(entry.value)||entry.candidate_ids?.length!==1) continue;
     const candidate=byId.get(entry.candidate_ids[0]);
+    if (candidate?.role && candidate.role!=='size') {
+      issues.push({code:'DIM_ROLE_NOT_SIZE',feature_id:feature.id,parameter,candidate_id:candidate.id,
+        role:candidate.role,box:candidate.box,
+        note:'Чтение помечено как '+candidate.role+', а не конечный размер; не связывай числовым номиналом.'});
+      continue;
+    }
     const value=standaloneDimension.exec(candidate?.text??'');
     if (!value) continue;
     const recognized=Number(value[1].replace('−','-').replace(',','.'));
@@ -284,31 +290,67 @@ function planReview(sheet,audit,regions) {
 
 export class DrawingPassports {
   constructor(root, recognizeRegion = readDrawingRegion, recognizeStrokes = readDrawingStrokes,
-    recognizeDimensions = readDrawingDimensionCandidates) {
+    recognizeDimensions = readDrawingDimensionCandidates,
+    {analyze = analyzePassportDrawing, worker = runDrawingWorker, fragment = drawingFragment} = {}) {
     this.root=root;
     this.recognizeRegion=recognizeRegion;
     this.recognizeStrokes=recognizeStrokes;
     this.recognizeDimensions=recognizeDimensions;
     this.regionReads=new Map();
+    this.analyzeSource=analyze;
+    this.runWorker=worker;
+    this.renderFragment=fragment;
   }
-  async prepare(imagePath, includeFragments = true, detailed = false, tesseractFirst = false) {
+  async prepare(imagePath, includeFragments = true, detailed = false, tesseractFirst = false, ocrEngine) {
+    // Legacy explicit fast/detailed OCR requests remain opt-in. No engine runs by default.
+    const engineMode=ocrEngine??((tesseractFirst||detailed)?'auto':'model');
+    if (!['model','auto','windows','tesseract'].includes(engineMode)) throw Error('Unknown passport OCR engine.');
+    const modelVision=engineMode==='model';
     let warning;
     const readSourceOcr=async source=>{
+      if (modelVision) return {engine:'model',reading_mode:'model_vision',candidates:[],annotations:[]};
       try {
-        const {engine,candidates,annotations}=await analyzePassportDrawing(source,undefined,{detailed,tesseractFirst});
-        return {engine,candidates,annotations};
+        const {engine,candidates,annotations,elapsed_ms,warnings}=await this.analyzeSource(source,undefined,{detailed,tesseractFirst,engine:engineMode});
+        return {engine,reading_mode:'external_ocr',candidates,annotations,elapsed_ms,warnings};
       } catch (error) {
         if (!['ocr_unavailable','ocr_timeout'].includes(error.code)) throw error;
-        warning='OCR недоступен. Проверьте надписи по изображению или запросите размеры у пользователя.';
-        return {candidates:[],annotations:[]};
+        warning='Отдельный OCR недоступен. Прочитай лист и фрагменты моделью; не выдумывай неразборчивые значения.';
+        return {engine:'model',reading_mode:'model_vision',candidates:[],annotations:[]};
       }
     };
     const record=await this.save({image_path:imagePath,candidate_ids:[],
       features:[],passport:{views:[],steps:[],gaps:[]}},undefined,{readSourceOcr});
     const {engine,candidates,annotations}=record.ocr;
-    const fragments=includeFragments ? (await this.fragment(record.drawing_id,record.revision)).fragments : [];
+    const readingMode=record.ocr.reading_mode??'external_ocr';
+    const fragments=[];
+    if (includeFragments) {
+      // Empty overlay boxes produce a bounded whole-sheet preview without running OCR.
+      const directory=this.directory(record.drawing_id);
+      const sheet=await json(path.join(directory,'sheet.json'));
+      const png=await this.runWorker(path.join(directory,sheet.source_file),'overlay');
+      const image=Buffer.from(png,'base64');
+      fragments.push({kind:'sheet',box:[0,0,sheet.width,sheet.height],png,
+        image_size_px:[image.readUInt32BE(16),image.readUInt32BE(20)]});
+      fragments.push(...(await this.fragment(record.drawing_id,record.revision)).fragments);
+    }
     return {status:'succeeded',drawing_id:record.drawing_id,revision:record.revision,source:record.source,
-      engine,candidates,annotations,fragments,ocr_warning:warning,unclassified_count:record.audit.unclassified_count};
+      engine,candidates,annotations,reading_mode:readingMode,fragments,ocr_warning:warning,
+      ocr_elapsed_ms:record.ocr.elapsed_ms??0,ocr_warnings:record.ocr.warnings??[],
+      model_task:{
+        instruction:'Прочитай исходный лист визуально и составь полный паспорт до построения CAD. '
+          +'Изображение sheet — обзор, не источник мелких цифр: запроси увеличенные области через tflex_ocr_with_model. '
+          +'Перечисли все виды, разрезы, элементы и независимые passport.source_requirements. '
+          +'Связывай полные надписи с элементом по стрелкам и двум опорам, а не по близости числа. '
+          +'Для каждого чтения сохраняй box в пикселях оригинала, kind и role '
+          +'size|location|equidistant|reference|count|note через tflex_ocr_commit. '
+          +'Затем сохрани features и passport через tflex_save_drawing_passport с тем же drawing_id '
+          +'и актуальным expected_revision; связывай requirement_ids и точные candidate_ids или source_box. '
+          +'Проверь размерные цепи и симметрию; derived требует расчёта, assumed — явного разрешения. '
+          +'Нечитаемое оставь ambiguous/gaps. Отдельный OCR только по необходимости как второе мнение. '
+          +'Выполни независимую проверку требований; успешная подготовка не разрешает построение.',
+        coordinate_format:'[x,y,width,height] in original source pixels; scale preview coordinates using image_size_px and box',
+        next_tools:['tflex_ocr_with_model','tflex_ocr_commit','tflex_save_drawing_passport','tflex_check_drawing_requirements'],
+      },ready_for_construction:false,unclassified_count:record.audit.unclassified_count};
   }
   directory(id) {
     if (typeof id!=='string' || !/^[a-f0-9-]{36}$/u.test(id)) throw Error('Invalid drawing passport ID.');
@@ -619,7 +661,7 @@ export class DrawingPassports {
         ocr=await readSourceOcr(source);
         body.candidate_ids=ocr.candidates.map(item=>item.id);
       }
-      const ink=JSON.parse(await runDrawingWorker(source,'ink'));
+      const ink=JSON.parse(await this.runWorker(source,'ink'));
       sheet={...ink,source_file:sourceFile,name:path.basename(imagePath),sha256};
     } else {
       if (imagePath!==undefined) throw Error('An existing passport already has a source image.');
@@ -694,6 +736,106 @@ export class DrawingPassports {
     } finally { await unlink(pending).catch(error=>{if(error.code!=='ENOENT') throw error;}); }
     return record;
   }
+  // The DSH MCP client advertises no sampling capability, so the plugin cannot
+  // call the model directly. Instead the plugin asks the model through a tool
+  // round trip: requestModelOcr returns crops + the px anchors, the model reads
+  // them, addModelReadings validates, anchors and stores them as candidates.
+  async requestModelOcr(id,revision,boxes,hint) {
+    const record=await this.get(id,revision);
+    const directory=this.directory(id);
+    const sheet=await json(path.join(directory,'sheet.json'));
+    if (!Array.isArray(boxes)||!boxes.length||boxes.length>8)
+      throw Error('Нужен список из 1–8 прямоугольников [x,y,w,h].');
+    let area=0;
+    for (const box of boxes) {
+      if (!validBox(box,sheet)||!box.every(Number.isSafeInteger)) throw Error('Прямоугольник вне исходного листа: '+JSON.stringify(box));
+      area+=box[2]*box[3];
+    }
+    if (area>4000000) throw Error('Суммарная область кропов превышает 4 000 000 пикселей.');
+    const source=path.join(directory,sheet.source_file);
+    const fragments=[];
+    for (const box of boxes) {
+      const {png}=await this.renderFragment(source,box);
+      fragments.push({box,png});
+    }
+    return {status:'needs_model_ocr',drawing_id:id,revision:record.revision,
+      source:{width:sheet.width,height:sheet.height},
+      ...(hint&&{hint}),
+      instruction:'Прочитай полные обозначения и их графические опоры на кропе. '
+        +'Для каждой надписи вызови tflex_ocr_commit с {box,text,kind,role}; box ограничивает надпись в пикселях оригинала. '
+        +'role обязателен: size — конечный размер, location — положение от базы, equidistant — симметрия, '
+        +'reference — справочный, count — количество, note — текст. Не превращай симметрию и количество в размер. '
+        +'Проверь стрелки и опоры. Не догадывайся: нечитаемое оставь в gaps, для пустого кропа не добавляй чтение.',
+      expected_result_shape:{readings:[{box:'label [x,y,w,h] in original source pixels',text:'as printed, e.g. "Ø60"',kind:'diameter',role:'size'}]},
+      fragments,coordinate_format:'[x,y,w,h] in source pixels'};
+  }
+  async addModelReadings(id,expected,readings) {
+    if (!Array.isArray(readings)||!readings.length||readings.length>64)
+      throw Error('Нужен список readings из 1–64 записей {box, text}.');
+    const directory=this.directory(id);
+    const previous=await this.get(id);
+    if (expected!==previous.revision)
+      throw Object.assign(Error('Passport revision changed. Current revision is '+previous.revision+
+        '; received expected_revision='+expected+'.'),{code:'PASSPORT_REVISION_MISMATCH',current_revision:previous.revision});
+    const sheet=await json(path.join(directory,'sheet.json'));
+    const ocr=previous.ocr??{engine:'model',candidates:[]};
+    const candidates=[...(ocr.candidates??[])];
+    const ROLES=new Set(['size','location','equidistant','reference','count','note']);
+    const KINDS=new Set(['linear','diameter','radius','angle','chamfer','thread','hole']);
+    const pattern=/^\s*[Ø⌀ФΦR]?\s*[+\-−]?\d+(?:[.,]\d+)?\s*(?:×|x|mm|мм|°)?\s*$/iu;
+    const added=[];
+    for (const reading of readings) {
+      const box=reading?.box, text=typeof reading?.text==='string'?reading.text.trim():'';
+      const role=reading?.role;
+      if (!validBox(box,sheet)) throw Error('Некорректный box чтения: '+JSON.stringify(box));
+      if (!ROLES.has(role)) throw Error('Чтению нужен role из size|location|equidistant|reference|count|note.');
+      if (reading.kind!==undefined && !KINDS.has(reading.kind)) throw Error('Неизвестный kind: '+reading.kind);
+      if (role==='size'||role==='location'){
+        // Preserve compound printed labels (M10×1,5, 2×45°, Ø20 H7), not just bare numbers.
+        // They remain candidates; this is not a parser or approval of their nominal geometry.
+        const compound=reading.kind!==undefined && text.length<=120 &&
+          !/[\u0000-\u001f\u007f]/u.test(text) && /^(?:[Ø⌀ФΦRМM]\s*)?[+\-−]?\d/iu.test(text);
+        if (!pattern.test(text)&&!compound) throw Error('Для role '+role+' нужно числовое обозначение: '+JSON.stringify(text));
+      } else if (!text || text.length>120){
+        throw Error('Пустое или слишком длинное чтение для role '+role+'.');
+      }
+      const [x,y,w,h]=box;
+      const duplicate=candidates.find(existing=>{
+        if ((existing.text??'').trim()!==text) return false;
+        const [a,b,c,d]=existing.box;
+        const overlap=Math.max(0,Math.min(x+w,a+c)-Math.max(x,a))*Math.max(0,Math.min(y+h,b+d)-Math.max(y,b));
+        return overlap>=0.55*Math.min(w*h,c*d);
+      });
+      if (duplicate) continue;
+      const candidate={id:'m'+(candidates.length+1),text,angle:0,box,role,engine:'model',source:'model_vision',
+        ...(reading.kind!==undefined&&{kind:reading.kind}),
+        ...(Array.isArray(reading.targets)&&reading.targets.length&&{targets:reading.targets.filter(t=>typeof t==='string')}),
+        ...(Number.isFinite(reading.confidence)?{confidence:reading.confidence}:{})};
+      candidates.push(candidate); added.push(candidate.id);
+    }
+    const mergedOcr={...ocr,engine:'model',candidates};
+    const body={...previous.body,
+      candidate_ids:[...new Set([...(previous.body.candidate_ids??[]),...added,
+        ...(previous.body.candidate_ids??[])])]};
+    const audit=auditPassport(sheet,body,mergedOcr);
+    const revision=previous.revision+1;
+    const record={schema_version:1,drawing_id:id,revision,created_at:new Date().toISOString(),
+      source:{...previous.source,...(previous.source?.layout_candidates?.length&&{layout_candidates:previous.source.layout_candidates})},
+      body,audit,
+      ...(previous.preliminary_draft&&{preliminary_draft:previous.preliminary_draft}),
+      ...(previous.axial_checkpoint_draft&&{axial_checkpoint_draft:previous.axial_checkpoint_draft}),
+      ...(previous.axial_checkpoint_review&&{axial_checkpoint_review:previous.axial_checkpoint_review}),
+      ...(previous.section_evidence&&{section_evidence:previous.section_evidence}),ocr:mergedOcr};
+    const pending=path.join(directory,`pending-${randomUUID()}.json`);
+    try {
+      await writeFile(pending,JSON.stringify(record,null,2),{flag:'wx'});
+      try { await link(pending,path.join(directory,revisionFile(revision))); }
+      catch (error) { if (error.code==='EEXIST') throw Error('Passport revision changed. Read the latest revision and retry.'); throw error; }
+    } finally { await unlink(pending).catch(error=>{if(error.code!=='ENOENT') throw error;}); }
+    return {status:'succeeded',drawing_id:id,revision,added_candidate_ids:added,
+      candidates:candidates.map(({cid,...rest})=>rest),
+      audit:{issues:audit.issues,uncertain:audit.uncertain,automatic_review:audit.automatic_review}};
+  }
   async overlay(id,revision) {
     const record=await this.get(id,revision);
     const directory=this.directory(id);
@@ -701,7 +843,7 @@ export class DrawingPassports {
     const regions=record.audit.unclassified_regions;
     const boxes=regions.map(region=>region.box.join(',')).join(';');
     return {drawing_id:id,revision:record.revision,regions,
-      png:await runDrawingWorker(path.join(directory,sheet.source_file),'overlay',{box:boxes})};
+      png:await this.runWorker(path.join(directory,sheet.source_file),'overlay',{box:boxes})};
   }
   async readRegion(id,revision,box,engine,reading,rotation) {
     const record=await this.get(id,revision);
@@ -801,9 +943,9 @@ export class DrawingPassports {
     const fragments=await Promise.all(targets.map(async target=>{
       const [x,y,w,h]=target.box;
       if (w*h>4000000) return {...target,requires_smaller_box:true};
-      const image=await drawingFragment(source,[x,y,w,h]);
-      if (!box) return {...target,png:image.png};
-      const ocr=await readDrawingRegion(source,target.box).catch(error=>{
+      const image=await this.renderFragment(source,[x,y,w,h]);
+      if (!box || record.ocr?.reading_mode==='model_vision') return {...target,png:image.png};
+      const ocr=await this.recognizeRegion(source,target.box).catch(error=>{
         // An older or unavailable OCR module must not suppress an otherwise valid crop.
         if (!['ocr_unavailable','ocr_timeout','invalid_mode','drawing_worker_failed'].includes(error.code)) throw error;
         return {verification_required:true,candidates:[],warning:error.message};

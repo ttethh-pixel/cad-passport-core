@@ -99,66 +99,153 @@ namespace TflexCodexBridge {
     Document Require() {
       if(pinned==null||pinned.IsDisposed||!TFlex.Application.Documents.Cast<Document>().Any(x=>Object.ReferenceEquals(x,pinned)))throw new InvalidOperationException("DOCUMENT_CLOSED: select a document explicitly");return pinned;
     }
+    // TFlexAPI.xml: TFlex.Control.ViewPoint = Top/Bottom/Front/Back/Left/Right/Isometric.
+    static TFlex.Control.ViewPoint ParseView(string name) {
+      switch(name) {
+        case "isometric": return TFlex.Control.ViewPoint.Isometric;
+        case "top": return TFlex.Control.ViewPoint.Top;
+        case "bottom": return TFlex.Control.ViewPoint.Bottom;
+        case "front": return TFlex.Control.ViewPoint.Front;
+        case "back": return TFlex.Control.ViewPoint.Back;
+        case "left": return TFlex.Control.ViewPoint.Left;
+        case "right": return TFlex.Control.ViewPoint.Right;
+        default: throw new ArgumentException("MODEL_PREVIEW_UNKNOWN_VIEW: "+name);
+      }
+    }
+    // Headless Control render to a .bmp (parallel projection, no annotations/constructions).
+    void RenderViewToBitmap(Document document, TFlex.Control.ViewPoint direction, string bitmap, int width, int height) {
+      using(var control=new TFlex.Control {Size=new System.Drawing.Size(width,height),
+        AutoSelectViewType=false,ShowPageTabs=false,ShowControlButtons=false}) {
+        control.CreateControl();
+        try {
+          control.Document=document;control.ShowView3D=true;
+          control.SetViewPoint(direction);control.ZoomLimits();
+          var exporter=new ExportToBitmap3D(control){Width=width,Height=height,Annotations=false,Constructions=false};
+          if(!exporter.Export(bitmap)||!File.Exists(bitmap))throw new IOException("MODEL_PREVIEW_EXPORT_FAILED");
+        } finally { control.Document=null; }
+      }
+    }
+    // Content bounding box of a white-background render (tolerance keeps anti-aliased edges).
+    static System.Drawing.Rectangle ContentBox(System.Drawing.Bitmap bmp) {
+      int minX=bmp.Width,minY=bmp.Height,maxX=-1,maxY=-1;
+      for(int y=0;y<bmp.Height;y++)for(int x=0;x<bmp.Width;x++) {
+        var c=bmp.GetPixel(x,y);
+        if(c.R<245||c.G<245||c.B<245){if(x<minX)minX=x;if(x>maxX)maxX=x;if(y<minY)minY=y;if(y>maxY)maxY=y;}
+      }
+      if(maxX<0)return new System.Drawing.Rectangle(0,0,bmp.Width,bmp.Height);
+      int m=6;minX=Math.Max(0,minX-m);minY=Math.Max(0,minY-m);maxX=Math.Min(bmp.Width-1,maxX+m);maxY=Math.Min(bmp.Height-1,maxY+m);
+      return new System.Drawing.Rectangle(minX,minY,maxX-minX+1,maxY-minY+1);
+    }
+    // Render one view name (or {"view":..} / {"viewpoint":[x,y,z]}) to a freshly created, content-trimmed PNG.
+    Dictionary<string,object> EmitViewImage(Document document,long revision,string identifier,object spec,string output,string label) {
+      if(String.IsNullOrWhiteSpace(output)||!Path.IsPathRooted(output)||File.Exists(output)||
+         !String.Equals(Path.GetExtension(output),".png",StringComparison.OrdinalIgnoreCase))
+        throw new ArgumentException("A new absolute PNG path is required for a view");
+      string bitmap=Path.ChangeExtension(output,".bmp");
+      if(File.Exists(bitmap))throw new IOException("MODEL_PREVIEW_TARGET_EXISTS");
+      const int width=900,height=680;
+      string name=null;
+      var d=spec as Dictionary<string,object>;
+      if(d!=null) {
+        if(d.ContainsKey("viewpoint"))throw new InvalidOperationException("MODEL_PREVIEW_ARBITRARY_UNSUPPORTED: arbitrary planes not available in this build; use a named view");
+        name=S(d,"view");
+      } else { name=spec as string; if(String.IsNullOrEmpty(name))throw new ArgumentException("view name required"); }
+      int ow=0,oh=0;
+      try {
+        RenderViewToBitmap(document,ParseView(name),bitmap,width,height);
+        using(var src=new System.Drawing.Bitmap(bitmap)) {
+          var box=ContentBox(src);
+          using(var cropped=new System.Drawing.Bitmap(box.Width,box.Height))
+          using(var g=System.Drawing.Graphics.FromImage(cropped)) {
+            g.InterpolationMode=System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic;
+            g.DrawImage(src,new System.Drawing.Rectangle(0,0,box.Width,box.Height),box,System.Drawing.GraphicsUnit.Pixel);
+            ow=Math.Min(box.Width,1600);oh=Math.Min(box.Height,1600);
+            double f=Math.Min(1.0,Math.Min((double)ow/box.Width,(double)oh/box.Height));
+            ow=(int)Math.Round(box.Width*f);oh=(int)Math.Round(box.Height*f);
+            using(var final=new System.Drawing.Bitmap(ow,oh))
+            using(var gf=System.Drawing.Graphics.FromImage(final))
+            using(var file=new FileStream(output,FileMode.CreateNew,FileAccess.Write)) {
+              gf.InterpolationMode=System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic;
+              gf.DrawImage(cropped,0,0,ow,oh);
+              final.Save(file,System.Drawing.Imaging.ImageFormat.Png);
+            }
+          }
+        }
+      } finally { if(File.Exists(bitmap))File.Delete(bitmap); }
+      return D("view",name,"label",label,"path",output,"width",ow,"height",oh);
+    }
     Dictionary<string,object> PreviewModel(Dictionary<string,object> a) {
       var document=Require();
       long revision=revisions[document];
       string identifier=Register(document);
       if(S(a,"document_id")!=identifier||N(a,"expected_revision",-1)!=revision)
         throw new InvalidOperationException("MODEL_PREVIEW_REVISION_MISMATCH");
-      // TFlexAPI.xml: Control.Document, ShowView3D, SetViewPoint, ZoomLimits,
-      // ExportToBitmap3D(Control), Width, Height, Annotations, Constructions and Export(String).
-      string view=S(a,"view");
-      TFlex.Control.ViewPoint direction;
-      switch(view) {
-        case "isometric": direction=TFlex.Control.ViewPoint.Isometric; break;
-        case "top": direction=TFlex.Control.ViewPoint.Top; break;
-        case "front": direction=TFlex.Control.ViewPoint.Front; break;
-        default: throw new ArgumentException("MODEL_PREVIEW_UNKNOWN_VIEW");
-      }
+      if(a.ContainsKey("viewpoint"))throw new InvalidOperationException("MODEL_PREVIEW_ARBITRARY_UNSUPPORTED: arbitrary planes not available in this build; use a named view (top/bottom/front/back/left/right/isometric)");
+      string view=S(a,"view");ParseView(view);
+      var row=EmitViewImage(document,revision,identifier,new Dictionary<string,object>{{"view",view}},S(a,"path"),view);
+      if(revision!=revisions[document]||!Object.ReferenceEquals(Require(),document))
+        throw new InvalidOperationException("MODEL_PREVIEW_REVISION_MISMATCH");
+      return D("status","succeeded","document_id",identifier,"revision",revision,"view",view,
+        "width",row["width"],"height",row["height"],"bytes",new FileInfo(S(a,"path")).Length);
+    }
+    // Render a set of views and lay them out on one sheet (projection-array check).
+    Dictionary<string,object> ProjectViews(Dictionary<string,object> a) {
+      var document=Require();
+      long revision=revisions[document];
+      string identifier=Register(document);
+      if(S(a,"document_id")!=identifier||N(a,"expected_revision",-1)!=revision)
+        throw new InvalidOperationException("MODEL_PREVIEW_REVISION_MISMATCH");
+      object raw;
+      if(!a.TryGetValue("views",out raw))throw new ArgumentException("views: array required");
+      var specs=(IEnumerable)raw;
+      var rendered=new List<Dictionary<string,object>>();
+      var temps=new List<string>();
       string output=S(a,"path");
       if(String.IsNullOrWhiteSpace(output)||!Path.IsPathRooted(output)||File.Exists(output)||
          !String.Equals(Path.GetExtension(output),".png",StringComparison.OrdinalIgnoreCase))
-        throw new ArgumentException("A new absolute PNG preview path is required");
-      string bitmap=Path.ChangeExtension(output,".bmp");
-      if(File.Exists(bitmap))throw new IOException("MODEL_PREVIEW_TARGET_EXISTS");
-      const int width=900,height=680;
-      int imageWidth=0,imageHeight=0;
-      bool changed=document.Changed;
+        throw new ArgumentException("A new absolute PNG sheet path is required");
+      string dir=Path.GetDirectoryName(output);
+      int cell=a.ContainsKey("cell")?(int)N(a,"cell"):480;
       try {
-        using(var control=new TFlex.Control {Size=new System.Drawing.Size(width,height),
-          AutoSelectViewType=false,ShowPageTabs=false,ShowControlButtons=false}) {
-          control.CreateControl();
-          try {
-            control.Document=document;
-            control.ShowView3D=true;
-            control.SetViewPoint(direction);
-            control.ZoomLimits();
-            var exporter=new ExportToBitmap3D(control){Width=width,Height=height,Annotations=false,Constructions=false};
-            if(!exporter.Export(bitmap)||!File.Exists(bitmap))throw new IOException("MODEL_PREVIEW_EXPORT_FAILED");
-          } finally {
-            control.Document=null;
-          }
+        int idx=0;
+        foreach(object spec in specs) {
+          string tmp=Path.Combine(dir,".pfw"+Guid.NewGuid().ToString("N").Substring(0,8)+".png");
+          if(File.Exists(tmp))File.Delete(tmp);
+          string label;
+          var sd=spec as Dictionary<string,object>;
+          if(sd!=null) label=(sd.ContainsKey("view")?S(sd,"view"):"viewpoint");
+          else label=(spec as string) ?? "view";
+          var row=EmitViewImage(document,revision,identifier,spec,tmp,label);
+          rendered.Add(row);temps.Add(tmp);idx++;
         }
-        if(!Object.ReferenceEquals(Require(),document)||revisions[document]!=revision||document.Changed!=changed)
-          throw new InvalidOperationException("MODEL_PREVIEW_REVISION_MISMATCH");
-        using(var image=System.Drawing.Image.FromFile(bitmap)) {
-          if(image.Width<64||image.Height<64||image.Width>8192||image.Height>8192)
-            throw new IOException("MODEL_PREVIEW_SIZE_INVALID: "+image.Width+"x"+image.Height);
-          double factor=Math.Min(1,Math.Min((double)width/image.Width,(double)height/image.Height));
-          imageWidth=(int)Math.Round(image.Width*factor);imageHeight=(int)Math.Round(image.Height*factor);
-          using(var resized=new System.Drawing.Bitmap(imageWidth,imageHeight))
-          using(var graphics=System.Drawing.Graphics.FromImage(resized))
-          using(var file=new FileStream(output,FileMode.CreateNew,FileAccess.Write)) {
-            graphics.InterpolationMode=System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic;
-            graphics.DrawImage(image,0,0,imageWidth,imageHeight);
-            resized.Save(file,System.Drawing.Imaging.ImageFormat.Png);
+        var images=rendered.Select(r=>System.Drawing.Image.FromFile((string)r["path"])).ToList();
+        try {
+          int n=images.Count;if(n==0)throw new ArgumentException("views is empty");
+          int cols=a.ContainsKey("cols")?(int)N(a,"cols"):(int)Math.Ceiling(Math.Sqrt(n));
+          int rows=(int)Math.Ceiling((double)n/cols);
+          int capH=22,gap=14,pad=18;
+          int cw=0,ch=0;foreach(var im in images){if(im.Width>cw)cw=im.Width;if(im.Height>ch)ch=im.Height;}
+          if(cw>cell)cw=cell;if(ch>cell)ch=cell;
+          int W=pad*2+cols*cw+(cols-1)*gap,H=pad*2+rows*(ch+capH)+(rows-1)*gap;
+          using(var sheet=new System.Drawing.Bitmap(W,H))
+          using(var g=System.Drawing.Graphics.FromImage(sheet)) {
+            g.Clear(System.Drawing.Color.White);
+            var font=new System.Drawing.Font("Arial",9f);var brush=new System.Drawing.SolidBrush(System.Drawing.Color.FromArgb(190,0,0));
+            for(int i=0;i<n;i++) {
+              var im=images[i];int r=i/cols,c=i%cols;
+              double f=Math.Min((double)cw/im.Width,(double)ch/im.Height);
+              int iw=(int)Math.Round(im.Width*f),ih=(int)Math.Round(im.Height*f);
+              int x0=pad+c*(cw+gap)+(cw-iw)/2,y0=pad+r*(ch+capH+gap)+(ch-ih)/2;
+              g.InterpolationMode=System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic;
+              g.DrawImage(im,x0,y0,iw,ih);
+              g.DrawString(Convert.ToString(rendered[i]["label"]),font,brush,pad+c*(cw+gap),pad+r*(ch+capH+gap)+ch);
+            }
+            font.Dispose();brush.Dispose();
+            using(var file=new FileStream(output,FileMode.CreateNew,FileAccess.Write))sheet.Save(file,System.Drawing.Imaging.ImageFormat.Png);
           }
-        }
-      } finally {
-        if(File.Exists(bitmap))File.Delete(bitmap);
-      }
-      return D("status","succeeded","document_id",identifier,"revision",revision,
-        "view",view,"width",imageWidth,"height",imageHeight,"bytes",new FileInfo(output).Length);
+        } finally { foreach(var im in images)im.Dispose(); }
+      } finally { foreach(var t in temps)if(File.Exists(t))File.Delete(t); }
+      return D("status","succeeded","document_id",identifier,"revision",revision,"path",output,"views",rendered);
     }
     void Auth(Dictionary<string,object> a) {
       if(S(a,"secret")!=Secret||S(a,"instance_id")!=Instance)throw new InvalidOperationException("INSTANCE_MISMATCH");
@@ -212,6 +299,7 @@ namespace TflexCodexBridge {
         a.ContainsKey("include_section_areas")&&Object.Equals(a["include_section_areas"],true));
       if(action=="inspect_technical_annotations")return InspectTechnicalAnnotations(Require(),S(a,"page_name"));
       if(action=="preview_model")return PreviewModel(a);
+      if(action=="project_views")return ProjectViews(a);
       if(action=="inspect_dwg_source")return InspectDwgSource(a);
       if(action=="inspect_bound_vector_document")return InspectBoundVectorDocument(a);
       if(action=="test_export_dwg_fixture")return ExportDwgFixture(a);
@@ -565,7 +653,7 @@ namespace TflexCodexBridge {
         case "fillet_edges":case "chamfer_edges":case "create_spiral":
         case "create_sphere":case "create_torus":case "revolve_profile":case "sweep_profile":case "loft_profiles":case "create_helical_sweep":
         case "shell_body":case "cut_by_plane":case "taper_face":case "linear_array":case "circular_array":case "resize_circular_bore_array":case "mirror_operation":return "solid";
-        case "create_arc_line_profile":case "create_capsule_profile":case "create_polygon_profile":case "create_rectangle_profile":case "create_parametric_plate_profile":case "create_circle_profile":return "profile";
+        case "create_arc_line_profile":case "create_scalloped_profile":case "create_capsule_profile":case "create_polygon_profile":case "create_rectangle_profile":case "create_parametric_plate_profile":case "create_circle_profile":return "profile";
         case "create_polyline_path":return "curve";
         case "create_lcs_plane":return "plane";
         case "extrude_curve_surface":case "create_sheet_neutral_surface":return "surface";
@@ -1231,6 +1319,10 @@ namespace TflexCodexBridge {
       var preparedHelix=operation=="create_helical_sweep"?HelicalGeometry.PrepareArguments(args):null;
       Document d=operation=="create_document"||operation=="open_document"?null:Require();
       if(d!=null&&(S(a,"document_id")!=Register(d)||N(a,"expected_revision",-1)!=revisions[d]))throw new InvalidOperationException("REVISION_MISMATCH");
+      // Parametric sketches are preconditioned on an empty, isolated, owned document.
+      // Reject that before opening a transaction: a deterministic guard must publish
+      // PREFLIGHT_REJECTED (terminal failed), never an outcome_unknown that latches the journal.
+      PrevalidateParametricSketch(operation,d);
       long preflightRevision=d==null?0:revisions[d];
       var row=D("operation_id",id,"request_hash",hash,"bridge_hash",bridgeHash,"id",operation,"status","running","instance_id",Instance,"time",DateTime.UtcNow.ToString("o"),"document_before",d==null?null:DocInfo(d),"args",args);
       ModelObject targetBefore=null,toolBefore=null;
@@ -4382,6 +4474,7 @@ if(id=="extrude_curve_surface") {
       }
       if(id=="create_sheet_metal_stock"||id=="bend_sheet_metal")return BuildSheetMetal(d,id,a,name);
       if(id=="create_arc_line_profile")return BuildArcLineProfile(d,a,name);
+      if(id=="create_scalloped_profile")return BuildScallopedProfile(d,a,name);
       if(id=="create_capsule_profile")return BuildCapsuleProfile(d,a,name);
       if(id=="create_parametric_plate_profile")return BuildParametricPlateProfile(d,a,name);
       if(id=="create_rectangle_profile") {

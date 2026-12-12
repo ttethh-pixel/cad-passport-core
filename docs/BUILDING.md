@@ -120,3 +120,55 @@
 Для параллельной проверки во втором CAD выделите отдельный сеанс MCP. После подключения проверьте `instance_id` и получите собственные ссылки каждого документа. В живом испытании один сеанс отклонил переключение на другой PID и попытку передать ссылку из второй детали. После вырезания отверстия в первом кубе объём второго остался 512 мм³. [Отчёт изоляции](RECIPE-TWO-CAD-EVIDENCE.json).
 
 В испытательной очереди `supervise-coverage-matrix.mjs` после подтверждённого завершения CAD переходит к следующему незапущенному пакету. Если хотя бы один пакет был прерван, `supervisor-state.json` сохраняет его неизвестные UUID, а общий запуск завершается с кодом ошибки, даже если остальные пакеты прошли.
+
+## Построение модели по растровому чертежу (основной процесс)
+
+Компактная обязательная версия этих правил живёт в [mcp/building-instructions.txt](../mcp/building-instructions.txt) и приходит модели через `initialize` и `tflex_get_building_instructions`. Ниже — развёрнутое изложение для разбора.
+
+Три фазы.
+
+**Фаза 0 — сеанс.** `tflex_discover_instances` → `tflex_connect` → `tflex_list_documents` → `tflex_bind_document`. Новый документ создавайте только по явному запросу. Перед первой правкой прочитайте `tflex_get_context` и зафиксируйте `native_mass_properties`: при `false` объём и площадь в `expected` не передают, форму сверяют числом тел, габаритами и гранями.
+
+**Фаза 1 — изучение и обход чертежа (читать до построения).**
+1. `tflex_analyze_drawing` с `mode=sheet` — целый лист; выпишите виды, разрезы, сечения и служебные зоны прямоугольниками в пикселях оригинала.
+2. По каждому существенному номиналу привяжите размерную линию, стрелки и две опоры. Спорную надпись перечитайте `tflex_read_drawing_region_ocr` (`reading=digits`, при наклоне `rotation_deg`) и `tflex_drawing_fragment`. Линии и замкнутые окружности — `tflex_read_drawing_strokes` с `include_circles`; сужение стрелки — `tflex_read_drawing_radial_traces`.
+3. Сохраните паспорт ревизией `tflex_save_drawing_passport` с `source_box` в пикселях и полными `candidate_ids`/`ignored_ids`; действуйте по `audit.automatic_review` (`ready`, `targeted`, `review_views`, `review_records`, `clarify`).
+4. Соберите независимый перечень требований (не только найденные элементы) и сверьте `tflex_check_drawing_requirements`. Выведенные значения — `derived`, явно разрешённые допущения — `assumed`, остальное оставляйте открытым.
+5. Отделяйте заданные номиналы от оценок по пикселям; неразборчивое не подменяйте молча.
+
+**Фаза 2 — построение модели** (модель становится источником итоговых номиналов): основа → конструктивные элементы → вырезы → обработка кромок → контроль. Цепочку заранее проверьте `tflex_check_build_plan`, выполняйте `tflex_run` по `$step`/`created_ref`, продолжайте `tflex_next_build_step` со свежей ревизией.
+
+**Фаза 3 — универсальная сверка проекциями.** См. следующий раздел; каждый признак паспорта отдельно подтвердите `tflex_verify_model_features` и нативными обмерами.
+
+## Универсальная сверка проекциями
+
+`tflex_preview_model` принимает семь направлений: `isometric`, `top`, `bottom`, `front`, `back`, `left`, `right`. Для проверки полноты формы сразу по всем плоскостям используйте `tflex_project_views` — он рендерит выбранный список видов, обрезает по содержимому и собирает один подписанный лист-матрицу, не изменяя документ.
+
+Headless-камера моста принимает только именованные пресеты `ViewPoint`; числовой `viewpoint` для произвольного направления возвращает `MODEL_PREVIEW_ARBITRARY_UNSUPPORTED`. Истинно произвольную плоскость получают поворотом тела: `save_document` с `copy_only=true` → открыть и закрепить копию → `transform_operation` с `rotation_deg=[X,Y,Z]` (последовательные углы вокруг глобальных осей, не вокруг центра детали) → снять `top`/`front`/`left`. Наклонная проекция покажет форму под любым направлением без риска для исходника. Всегда работайте на копии: закреплённую деталь ради ракурсов не меняют.
+
+Сверка проекциями не заменяет числовую проверку: картинка показывает форму, размеры и привязки подтверждают `tflex_verify_model_features`, `tflex_measure`, `tflex_list_faces`/`tflex_list_edges`, `tflex_sample_material`.
+
+## Перечень MCP-инструментов по этапам
+
+| Этап | Инструменты и когда применять |
+| --- | --- |
+| Сеанс и контекст | `tflex_discover_instances` → `tflex_connect` → `tflex_list_documents` → `tflex_bind_document`; `tflex_get_context` перед правкой; `tflex_read_selection` при работе по выделению; `tflex_ui_status` |
+| Планирование без CAD | `tflex_find_recipes`, `tflex_find_recipe_stages`, `tflex_find_build_routes` по признакам; `tflex_describe_recipe` (`view=planning`); `tflex_describe_operation(s)`; `tflex_check_build_plan`; `tflex_match_passport_recipe`, `tflex_prepare_passport_build_plan`; `tflex_search_inventory`, `tflex_list_acceptance_batches` |
+| Исполнение мутаций | `tflex_run` (id, args, новый UUID, `document_id`, `expected_revision`); пакетно `tflex_run_auto_sequence`; по шагам плана `tflex_next_build_step`; `tflex_operation_cancel` |
+| Обмер и проверка тела | `tflex_verify_model_features`; `tflex_measure`; `tflex_sample_material`; `tflex_list_edges`/`tflex_list_faces` (`bounds`, `matched_count=1`); `tflex_inspect_helix`; `tflex_inspect_model_threads` |
+| Визуальная сверка и проекции | `tflex_preview_model` (7 направлений); `tflex_project_views` (лист-матрица); наклон — поворот копии + `top`/`front`; `tflex_preview_drawing` |
+| Разбор растра и паспорт | `tflex_analyze_drawing`, `tflex_drawing_fragment`, `tflex_read_drawing_region_ocr`/`strokes`/`radial_traces`/`dimension_candidates`, `tflex_drawing_passport_fragments`/`overlay`, `tflex_prepare_drawing_passport`, `tflex_save_drawing_passport`, `tflex_get_drawing_passport`, `tflex_check_drawing_passport_update`, `tflex_review_drawing`, `tflex_describe_passport_structure` |
+| Требования и полнота | `tflex_check_drawing_requirements`; для фланца ПС 28.00.009 — `tflex_check_eskd_flange`, `tflex_get_eskd_training`, `tflex_check_flange_section_trace`; `tflex_select_eskd_profile` |
+| Компоновка листа и форматка | `tflex_plan_drawing_views`, `tflex_suggest_drawing_layout`, `tflex_check_drawing_layout`, `tflex_reconcile_drawing_layout`, `tflex_check_drawing_dimensions`, `tflex_check_drawing_leader_text`, `tflex_resolve_drawing_frame`, `tflex_drawing_frame_info`, `tflex_get_drawing_recipes` |
+| Сборка и вывод чертежа | `tflex_codemode_drawing`; `tflex_plan_model_drawing`, `tflex_plan_axial_bushing_sheet`; `tflex_inspect_flange_dimension_layout`, `tflex_inspect_technical_annotations`, `tflex_verify_drawing_projection`, `tflex_export_drawing_png`/`pdf`, `tflex_open_drawing_view` |
+| Неизвестный исход | `tflex_operation_status` → `tflex_operation_reconcile` по UUID; при гибели процесса `tflex_inspect_instance_journal`; новую мутацию не слать до снятия блокировки |
+| Кандидаты рецептов | `tflex_save_workflow_candidate`/`tflex_save_candidate` → `tflex_preview_workflow_candidate` → `tflex_list_candidates`; `recipe:*` до живых испытаний недоступен |
+| Справка | `tflex_get_building_instructions`, `tflex_docs`, `tflex_get_coverage` |
+
+## Ключевые уроки по растровому чертежу
+
+- Лист может быть несогласован по масштабу намеренно (обод и внутренние выноски в разных px/мм). Единый масштаб не подгоняйте: измеряйте каждый признак по его опорам, числовые номиналы держите заданными, а не пиксельными.
+- Наружная регистрация обода по крайним тёмным пикселям даёт сбои из-за пунктирных построечных окружностей и стрелок сечений (зафиксирован фантомный радиус 358 px против реальных ≈185 px). Центр берите подгонкой окружности центрального отверстия (наименьшие квадраты), масштаб обода — по гребню сплошного обода, выбросы давите медианной клипсой по узкой радиальной полосе.
+- Фигурный обод с округлыми лепестками (crest/valley по дугам) не аппроксимируйте косинусоидой — она выступает и недобирает по очереди. Оцифровывайте реальный контур в полигон по лучам со сглаживанием скользящим окном и выдавливайте полигон.
+- Наложение проекции модели поверх исходного вида быстро показывает расхождение; остаточные тонкие «хвостики» чаще всего от стрелок выносок, попавших в оцифровку, а не от геометрии.
+- Демонстрации и ракурсы делайте на копии через `save_document` `copy_only=true`; исходный GRB не трогайте.

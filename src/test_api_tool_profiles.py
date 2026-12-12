@@ -865,7 +865,10 @@ class CompactToolsTests(unittest.TestCase):
     def test_full_profile_offers_only_passport_tools_during_passport_preparation(self):
         names = {tool['name'] for tool in completion_tools(self.tools, False, passport_only=True)}
         self.assertEqual(names, {'tflex_get_drawing_passport','tflex_save_drawing_passport',
-                                 'tflex_drawing_passport_fragments','tflex_read_drawing_region_ocr','tflex_read_drawing_strokes'})
+                                 'tflex_drawing_passport_fragments','tflex_read_drawing_region_ocr','tflex_read_drawing_strokes',
+                                 'tflex_ocr_with_model','tflex_ocr_commit','tflex_check_drawing_requirements'})
+        attached = {tool['name'] for tool in completion_tools(self.tools,True,has_attachments=True)}
+        self.assertTrue({'tflex_ocr_with_model','tflex_ocr_commit'} <= attached)
 
     def test_text_only_passport_sends_no_cad_or_image_tools(self):
         mcp = Mock(tools=self.tools, application_id='fixture',
@@ -879,7 +882,7 @@ class CompactToolsTests(unittest.TestCase):
         request = json.loads(provider.call_args.args[0].data)
         self.assertEqual({tool['function']['name'] for tool in request['tools']},
                          {'tflex_get_drawing_passport','tflex_save_drawing_passport',
-                          'tflex_read_drawing_region_ocr','tflex_read_drawing_strokes'})
+                          'tflex_read_drawing_region_ocr','tflex_read_drawing_strokes','tflex_check_drawing_requirements'})
         system = request['messages'][0]['content']
         self.assertIn('Кандидат OCR сам по себе не подтверждает размер', system)
         self.assertNotIn('Full CAD and recipe guidance', system)

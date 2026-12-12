@@ -708,6 +708,7 @@ class InitialPassportRequests:
 PASSPORT_INSPECTION_TOOLS = frozenset({
     'tflex_analyze_drawing', 'tflex_drawing_fragment', 'tflex_drawing_passport_fragments',
     'tflex_read_drawing_region_ocr', 'tflex_read_drawing_strokes', 'tflex_drawing_passport_overlay',
+    'tflex_ocr_with_model',
 })
 
 

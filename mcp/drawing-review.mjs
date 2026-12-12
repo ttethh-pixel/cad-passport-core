@@ -227,70 +227,105 @@ export async function analyzeDrawing(imagePath, mode = 'tiles', engine = 'auto',
     fragments, candidates, annotations:[...annotations.values()], coordinate_format: '[x,y,width,height] in source pixels'};
 }
 
-function combinePassportRecognition(primary, secondary) {
+function combinePassportRecognition(...results) {
   const candidates = [];
   const annotations = new Map();
-  for (const result of [primary, secondary]) {
+  const fragments = [];
+  const engines = [...new Set(results.map(result=>result.engine).filter(Boolean))];
+  for (const [index,result] of results.entries()) {
     const ids = new Map();
-    const fragments = new Map(result.fragments.map(fragment=>[fragment.id,result.engine+':'+fragment.id]));
+    const prefix = `${result.engine}:${result.mode??index}:`;
+    const fragmentIds = new Map((result.fragments??[]).map(fragment=>[fragment.id,prefix+fragment.id]));
+    fragments.push(...(result.fragments??[]).map(fragment=>({...fragment,id:fragmentIds.get(fragment.id)})));
     for (const candidate of result.candidates) {
       const [x,y,w,h] = candidate.box;
       let match = candidates.find(existing=>{
-        if (existing.text.trim()!==candidate.text.trim()) return false;
+        if (existing.text!==candidate.text) return false;
         const [a,b,c,d] = existing.box;
         const overlap = Math.max(0,Math.min(x+w,a+c)-Math.max(x,a))*
           Math.max(0,Math.min(y+h,b+d)-Math.max(y,b));
         return overlap>=0.55*Math.min(w*h,c*d);
       });
+      const reading={text:candidate.text,box:candidate.box,angle:candidate.angle??0,
+        ...(candidate.confidence!==undefined&&{confidence:candidate.confidence}),
+        source:candidate.source??result.mode??'external_ocr',ocr_engine:result.engine};
       if (!match) {
+        const fragmentId=fragmentIds.get(candidate.fragment_id)??candidate.fragment_id;
         match = {...candidate,id:'d'+(candidates.length+1),ocr_engine:result.engine,
-          fragment_id:fragments.get(candidate.fragment_id)??candidate.fragment_id};
+          source:reading.source,readings:[reading],
+          ...(fragmentId!==undefined&&{fragment_id:fragmentId})};
         candidates.push(match);
+      } else if (!match.readings.some(previous=>JSON.stringify(previous)===JSON.stringify(reading))) {
+        // Keep numeric angle/confidence/provenance even if its token duplicates a sheet reading.
+        match.readings.push(reading);
       }
       ids.set(candidate.id,match.id);
     }
-    for (const row of result.annotations) {
-      const candidateIds = row.candidate_ids.map(id=>ids.get(id)).filter(Boolean);
+    for (const row of result.annotations??[]) {
+      const candidateIds = [...new Set(row.candidate_ids.map(id=>ids.get(id)).filter(Boolean))];
       if (candidateIds.length) annotations.set(JSON.stringify([row.text,candidateIds]),{...row,candidate_ids:candidateIds});
     }
   }
-  const fragments = [primary,secondary].flatMap(result=>result.fragments.map(fragment=>({
-    ...fragment,id:result.engine+':'+fragment.id,
-  })));
-  return {...primary,engine:'windows+tesseract',fragments,candidates,annotations:[...annotations.values()]};
+  return {...results[0],engine:engines.join('+'),fragments,candidates,annotations:[...annotations.values()]};
 }
 
-export async function analyzePassportDrawing(imagePath, recognize=analyzeDrawing, {detailed=false,tesseractFirst=false}={}) {
-  if (detailed) {
-    const started = performance.now();
-    const recognized = await Promise.allSettled(['windows','tesseract'].map(engine=>recognize(imagePath,'tiles',engine)));
-    for (const result of recognized) {
-      if (result.status==='rejected'&&!['ocr_unavailable','ocr_timeout'].includes(result.reason.code)) throw result.reason;
+export async function analyzePassportDrawing(imagePath, recognize=analyzeDrawing,
+  {detailed=false,tesseractFirst=false,engine='auto',readNumeric=readDrawingDimensionCandidates}={}) {
+  if (!['auto','windows','tesseract'].includes(engine)) throw Error('Unknown external OCR engine.');
+  const started=performance.now();
+  const warnings=[];
+  const recoverable=error=>['ocr_unavailable','ocr_timeout'].includes(error.code);
+  const warning=(stage,error)=>warnings.push({stage,code:error.code,message:error.message});
+  let sheets=[];
+  // Sheet recognition is primary. Preserve fatal errors and the legacy detailed
+  // dual-engine availability policy; supplemental evidence never replaces it.
+  if (detailed&&engine==='auto') {
+    const primary=await Promise.allSettled(['windows','tesseract'].map(value=>recognize(imagePath,'sheet',value)));
+    for (let i=0;i<primary.length;i++) {
+      const result=primary[i];
+      if (result.status==='fulfilled') sheets.push({...result.value,mode:'sheet'});
+      else if (!recoverable(result.reason)) throw result.reason;
+      else warning(`sheet:${['windows','tesseract'][i]}`,result.reason);
     }
-    const usable = recognized.filter(result=>result.status==='fulfilled').map(result=>result.value);
-    if (!usable.length) throw recognized[0].reason;
-    const result=usable.length===2?combinePassportRecognition(...usable):usable[0];
-    return {...result,elapsed_ms:Math.round(performance.now()-started)};
+    if (!sheets.length) throw primary[0].reason;
+  } else {
+    let first;
+    try {
+      first=await recognize(imagePath,'sheet',engine!=='auto'?engine:tesseractFirst?'tesseract':undefined);
+    } catch(error) {
+      if(engine!=='auto'||!tesseractFirst||!recoverable(error))throw error;
+      warning('sheet:tesseract',error);
+      first=await recognize(imagePath,'sheet','windows');
+    }
+    sheets=[{...first,mode:'sheet'}];
   }
-  let first;
-  try {
-    first=await recognize(imagePath,'sheet',tesseractFirst?'tesseract':undefined);
-  } catch(error) {
-    if(!tesseractFirst||!['ocr_unavailable','ocr_timeout'].includes(error.code))throw error;
-    first=await recognize(imagePath,'sheet','windows');
+  const {width,height}=sheets[0];
+  const numericEligible=Number.isSafeInteger(width)&&Number.isSafeInteger(height)&&
+    width>0&&height>0&&width*height<=4000000;
+  // Start tiles and bounded numeric OCR together, but consume in fixed order so
+  // candidate IDs and annotation remaps are independent of completion order.
+  const tasks=sheets.map(sheet=>({stage:`tiles:${sheet.engine}`,run:()=>recognize(imagePath,'tiles',sheet.engine)}));
+  if(numericEligible)tasks.push({stage:'dimension_candidates',run:()=>readNumeric(imagePath,{width,height})});
+  const supplemental=await Promise.allSettled(tasks.map(task=>Promise.resolve().then(task.run)));
+  const results=[...sheets];
+  for(let i=0;i<supplemental.length;i++) {
+    const item=supplemental[i],stage=tasks[i].stage;
+    if(item.status==='rejected') {
+      if(!recoverable(item.reason))throw item.reason;
+      warning(stage,item.reason);
+      continue;
+    }
+    if(stage==='dimension_candidates') {
+      const numeric=item.value;
+      const candidates=numeric.candidates.filter(row=>row.confidence>=35).map((row,index)=>({
+        ...row,id:'numeric'+(index+1),source:row.source??'dimension_candidates',
+      }));
+      if(candidates.length)results.push({engine:'tesseract',mode:'dimension_candidates',fragments:[],annotations:[],candidates});
+      if(numeric.truncated)warnings.push({stage,code:'ocr_truncated',message:'Numeric candidate limit reached.'});
+    } else results.push({...item.value,mode:'tiles'});
   }
-  // Stray OCR marks such as #5 are candidates, but do not establish sheet coverage.
-  const completeDimension=/^(?:[RРMМØ⌀ϕф]\s*)?[+-]?\d+(?:[.,]\d+)?$/iu;
-  const distinctValues=result=>new Set(result.candidates.map(({text})=>text.trim())
-    .filter(text=>completeDimension.test(text))).size;
-  if(distinctValues(first)>2)return first;
-  try {
-    const tiled=await recognize(imagePath,'tiles',first.engine);
-    if(distinctValues(tiled)>distinctValues(first))return tiled;
-  } catch(error) {
-    if(!['ocr_unavailable','ocr_timeout'].includes(error.code))throw error;
-  }
-  return first;
+  const result=combinePassportRecognition(...results);
+  return {...result,elapsed_ms:Math.round(performance.now()-started),warnings};
 }
 
 // Keep evidence links explicit. Proximity alone cannot assign a dimension to a CAD feature.

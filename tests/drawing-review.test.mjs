@@ -53,87 +53,157 @@ test('manual reading with a source box survives OCR returning no candidates', ()
   assert.equal(report.complete_for_listed_features, true);
 });
 
-test('sparse whole-sheet OCR retries with tiles and keeps the better evidence',async()=>{
-  const sheet={engine:'tesseract',candidates:[{text:'4'},{text:'2'},{text:'2'}]};
-  const tiles={candidates:[{text:'4'},{text:'70'},{text:'68'}]};
-  const modes=[];
-  const recognized=await analyzePassportDrawing('sheet.jpg',async (image,mode,engine)=>{
-    assert.equal(image,'sheet.jpg');
-    if(mode==='tiles')assert.equal(engine,'tesseract');
-    modes.push(mode);
-    return mode==='sheet'?sheet:tiles;
-  });
-  assert.equal(recognized,tiles);
-  assert.deepEqual(modes,['sheet','tiles']);
+const passportRow=(id,text,box=[1,2,10,6])=>({id,text,box,angle:0,fragment_id:'tile'});
+const passportResult=(engine,candidates,extra={})=>({engine,width:100,height:100,candidates,
+  fragments:[{id:'tile',box:[0,0,100,100]}],annotations:[],...extra});
+const noNumeric=async()=>({candidates:[],truncated:false});
 
-  const stable=await analyzePassportDrawing('sheet.jpg',async (_image,mode)=>{
-    assert.equal(mode,'sheet');
-    return tiles;
-  });
-  assert.equal(stable,tiles);
-
-  const fallback=await analyzePassportDrawing('sheet.jpg',async (_image,mode)=>{
-    if(mode==='sheet')return sheet;
-    throw Object.assign(new Error('test OCR limit'),{code:'ocr_timeout'});
-  });
-  assert.equal(fallback,sheet);
-});
-
-test('fast passport prefers Tesseract and uses its tiles even when the whole sheet is sparse',async()=>{
+test('external passport always reads sheet then tiles and preserves sheet-only labels',async()=>{
   const calls=[];
-  const result=await analyzePassportDrawing('sheet.jpg',async (_file,mode,engine)=>{
-    calls.push([mode,engine]);
-    return {engine,candidates:(mode==='sheet'?['60']:['60','35','Ø12']).map(text=>({text}))};
-  },{tesseractFirst:true});
-  assert.equal(result.engine,'tesseract');
-  assert.deepEqual(calls,[['sheet','tesseract'],['tiles','tesseract']]);
+  const result=await analyzePassportDrawing('sheet.jpg',async (image,mode,engine)=>{
+    calls.push([image,mode,engine]);
+    return passportResult('windows',mode==='sheet'?
+      ['10','20','30','40'].map((text,i)=>passportRow('d'+i,text,[i*15,2,10,6])):
+      [passportRow('d1','70',[1,30,10,6])]);
+  },{readNumeric:noNumeric});
+  assert.deepEqual(calls,[['sheet.jpg','sheet',undefined],['sheet.jpg','tiles','windows']]);
+  assert.deepEqual(result.candidates.map(row=>row.text),['10','20','30','40','70']);
+  assert.ok(Number.isSafeInteger(result.elapsed_ms));
+  assert.deepEqual(result.warnings,[]);
 });
 
-test('fast passport retries tiles after the three noisy readings in the reported drawing',async()=>{
-  const modes=[];
-  const result=await analyzePassportDrawing('sheet.jpg',async(_file,mode,engine)=>{
-    modes.push(mode);
-    const values=mode==='sheet'?['2','#5','960']:['15','70','7','429'];
-    return {engine,candidates:values.map(text=>({text}))};
-  },{tesseractFirst:true});
-  assert.deepEqual(modes,['sheet','tiles']);
-  assert.equal(result.candidates.some(({text})=>text==='70'),true);
+test('external merge deduplicates only same text at overlapping locations and remaps every link',async()=>{
+  const recognize=async (_file,mode)=>{
+    const rows=mode==='sheet'?[passportRow('d1','42')]:[
+      passportRow('d1','42',[2,2,10,6]),passportRow('d2','47'),
+      passportRow('d3','42',[31,2,10,6]),passportRow('d4','042')];
+    return passportResult('windows',rows,{annotations:rows.map(row=>({text:'Diameter '+row.text,candidate_ids:[row.id]}))});
+  };
+  const result=await analyzePassportDrawing('sheet.jpg',recognize,{readNumeric:noNumeric});
+  assert.deepEqual(result.candidates.map(row=>[row.id,row.text]),[['d1','42'],['d2','47'],['d3','42'],['d4','042']]);
+  assert.deepEqual(result.annotations.map(row=>row.candidate_ids),[['d1'],['d2'],['d3'],['d4']]);
+  assert.deepEqual(result.fragments.map(row=>row.id),['windows:sheet:tile','windows:tiles:tile']);
 });
 
-test('fast passport uses Windows on Tesseract unavailability or timeout',async()=>{
-  for(const code of ['ocr_unavailable','ocr_timeout']){
+test('legacy Tesseract-first falls back only for recoverable primary errors and still reads tiles',async()=>{
+  for(const code of ['ocr_unavailable','ocr_timeout']) {
     const calls=[];
     const result=await analyzePassportDrawing('sheet.jpg',async (_file,mode,engine)=>{
       calls.push([mode,engine]);
-      if(engine==='tesseract')throw Object.assign(new Error('Tesseract unavailable'),{code});
-      return {engine,candidates:['60','35','Ø12'].map(text=>({text}))};
-    },{tesseractFirst:true});
-    assert.equal(result.engine,'windows');
-    assert.deepEqual(calls,[['sheet','tesseract'],['sheet','windows']]);
+      if(engine==='tesseract')throw Object.assign(Error('Unavailable'),{code});
+      return passportResult(engine,[passportRow('d1','60')]);
+    },{tesseractFirst:true,readNumeric:noNumeric});
+    assert.deepEqual(calls,[['sheet','tesseract'],['sheet','windows'],['tiles','windows']]);
+    assert.equal(result.engine,'windows'); // empty numeric probe adds no evidence or engine label
+    assert.equal(result.warnings[0].code,code);
   }
 });
 
-test('detailed passport preserves conflicting OCR readings and remaps annotation links',async()=>{
-  const modes=[];
-  const row=(id,text,box)=>({id,text,box,fragment_id:'tile'});
-  const recognize=async (_path,mode,engine)=>{
-    modes.push([mode,engine]);
-    const candidates=engine==='windows'?[row('d1','42',[1,2,10,6])]:
-      [row('d1','42',[2,2,10,6]),row('d2','47',[1,2,10,6]),row('d3','42',[31,2,10,6])];
-    return {engine,candidates,fragments:[{id:'tile',box:[0,0,40,15]}],
-      annotations:candidates.map(value=>({text:value.text,candidate_ids:[value.id]}))};
+test('explicit external primary engine reads both modes without implicit primary fallback',async()=>{
+  for(const engine of ['windows','tesseract']) {
+    const calls=[];
+    await analyzePassportDrawing('sheet.jpg',async (_file,mode,selected)=>{
+      calls.push([mode,selected]);return passportResult(selected,[]);
+    },{engine,readNumeric:noNumeric});
+    assert.deepEqual(calls,[['sheet',engine],['tiles',engine]]);
+    await assert.rejects(analyzePassportDrawing('sheet.jpg',async()=>{
+      throw Object.assign(Error('primary'),{code:'ocr_timeout'});
+    },{engine,readNumeric:noNumeric}),/primary/);
+  }
+  await assert.rejects(analyzePassportDrawing('sheet.jpg',async()=>assert.fail('recognizer called'),
+    {engine:'model',readNumeric:noNumeric}),/Unknown external OCR engine/);
+});
+
+test('bounded numeric OCR overlaps tiles, keeps metadata/conflicts and filters low confidence',async()=>{
+  const calls=[];
+  let releaseTiles;
+  const tilesReady=new Promise(resolve=>{releaseTiles=resolve;});
+  const result=await analyzePassportDrawing('sheet.jpg',async (_file,mode)=>{
+    calls.push(mode);
+    if(mode==='tiles')await tilesReady;
+    return passportResult('windows',[passportRow('d1','42')]);
+  },{readNumeric:async(file,dimensions)=>{
+    assert.equal(file,'sheet.jpg');assert.deepEqual(dimensions,{width:100,height:100});
+    assert.deepEqual(calls,['sheet','tiles']);
+    releaseTiles();
+    return {candidates:[
+      {text:'47',box:[1,2,10,6],angle:270,confidence:35,source:'numeric_probe'},
+      {text:'42',box:[31,2,10,6],angle:90,confidence:91},
+      {text:'42',box:[1,2,10,6],angle:90,confidence:55},
+      {text:'99',box:[1,22,10,6],angle:0,confidence:34.99},
+    ],truncated:true};
+  }});
+  assert.deepEqual(result.candidates.map(row=>row.text),['42','47','42']);
+  const reading=result.candidates[1];
+  assert.deepEqual([reading.box,reading.angle,reading.confidence,reading.source],[[1,2,10,6],270,35,'numeric_probe']);
+  assert.equal(result.warnings[0].code,'ocr_truncated');
+  assert.ok(result.candidates[0].readings.some(row=>row.angle===90&&row.confidence===55&&row.source==='dimension_candidates'));
+});
+
+test('numeric probe requires real sheet dimensions and accepts at most four megapixels',async()=>{
+  for(const [width,height,expected] of [[2000,2000,1],[2001,2000,0],[undefined,undefined,0],[0,100,0]]) {
+    let probes=0;
+    const result=await analyzePassportDrawing('sheet.jpg',async()=>passportResult('windows',[],{width,height}),
+      {readNumeric:async()=>{probes++;return {candidates:[],truncated:false};}});
+    assert.equal(probes,expected);
+    assert.deepEqual(result.candidates,[]);
+  }
+});
+
+test('supplemental unavailability/timeouts preserve primary evidence and expose warnings',async()=>{
+  for(const code of ['ocr_unavailable','ocr_timeout']) {
+    const fail=()=>{throw Object.assign(Error('Supplement unavailable'),{code});};
+    const result=await analyzePassportDrawing('sheet.jpg',async (_file,mode)=>{
+      if(mode==='tiles')return fail();
+      return passportResult('windows',[passportRow('d1','42')]);
+    },{readNumeric:fail});
+    assert.deepEqual(result.candidates.map(row=>row.text),['42']);
+    assert.deepEqual(result.warnings.map(row=>row.stage),['tiles:windows','dimension_candidates']);
+    assert.ok(result.warnings.every(row=>row.code===code));
+  }
+});
+
+test('elapsed_ms covers sheet and slow supplemental OCR, not just the primary result',async()=>{
+  const result=await analyzePassportDrawing('sheet.jpg',async (_file,mode)=>{
+    if(mode==='tiles')await new Promise(resolve=>setTimeout(resolve,20));
+    return passportResult('windows',[],{elapsed_ms:0});
+  },{readNumeric:async()=>{
+    await new Promise(resolve=>setTimeout(resolve,25));
+    return {candidates:[],truncated:false};
+  }});
+  assert.ok(result.elapsed_ms>=15);
+});
+
+test('unexpected supplemental and primary errors remain fatal',async()=>{
+  const fatal=()=>{throw Object.assign(Error('Bad input'),{code:'invalid_input'});};
+  await assert.rejects(analyzePassportDrawing('sheet.jpg',fatal,{readNumeric:noNumeric}),/Bad input/);
+  await assert.rejects(analyzePassportDrawing('sheet.jpg',async (_file,mode)=>{
+    if(mode==='tiles')return fatal();return passportResult('windows',[]);
+  },{readNumeric:noNumeric}),/Bad input/);
+  await assert.rejects(analyzePassportDrawing('sheet.jpg',async()=>passportResult('windows',[]),
+    {readNumeric:fatal}),/Bad input/);
+});
+
+test('detailed legacy combines both engines sheet-first and preserves conflicts and links',async()=>{
+  const calls=[];
+  const recognize=async (_file,mode,engine)=>{
+    calls.push([mode,engine]);
+    const candidates=engine==='windows'?[passportRow('d1','42')]:[
+      passportRow('d1','42',[2,2,10,6]),passportRow('d2','47'),passportRow('d3','42',[31,2,10,6])];
+    return passportResult(engine,candidates,{annotations:candidates.map(row=>({text:row.text,candidate_ids:[row.id]}))});
   };
-  const result=await analyzePassportDrawing('sheet.jpg',recognize,{detailed:true});
-  assert.deepEqual(modes,[['tiles','windows'],['tiles','tesseract']]);
-  assert.deepEqual(result.candidates.map(({id,text,fragment_id})=>[id,text,fragment_id]),
-    [['d1','42','windows:tile'],['d2','47','tesseract:tile'],['d3','42','tesseract:tile']]);
-  assert.deepEqual(result.annotations.map(item=>item.candidate_ids),[['d1'],['d2'],['d3']]);
-  const single=await analyzePassportDrawing('sheet.jpg',async (path,mode,engine)=>{
-    if(engine==='tesseract')throw Object.assign(new Error('OCR timeout'),{code:'ocr_timeout'});
-    return recognize(path,mode,engine);
-  },{detailed:true});
-  assert.equal(single.engine,'windows');
-  assert.equal(single.candidates.length,1);
+  const result=await analyzePassportDrawing('sheet.jpg',recognize,{detailed:true,readNumeric:noNumeric});
+  assert.deepEqual(calls,[['sheet','windows'],['sheet','tesseract'],['tiles','windows'],['tiles','tesseract']]);
+  assert.deepEqual(result.candidates.map(row=>[row.id,row.text]),[['d1','42'],['d2','47'],['d3','42']]);
+  assert.deepEqual(result.annotations.map(row=>row.candidate_ids),[['d1'],['d2'],['d3']]);
+  const single=await analyzePassportDrawing('sheet.jpg',async (file,mode,engine)=>{
+    if(engine==='tesseract')throw Object.assign(Error('timeout'),{code:'ocr_timeout'});
+    return recognize(file,mode,engine);
+  },{detailed:true,readNumeric:async()=>{throw Object.assign(Error('missing'),{code:'ocr_unavailable'});}});
+  assert.equal(single.engine,'windows');assert.equal(single.candidates.length,1);
+  await assert.rejects(analyzePassportDrawing('sheet.jpg',async()=>{
+    throw Object.assign(Error('No engines'),{code:'ocr_unavailable'});
+  },{detailed:true,readNumeric:noNumeric}),/No engines/);
 });
 
 test('numeric OCR uses Tesseract when the caller also names Windows',async()=>{

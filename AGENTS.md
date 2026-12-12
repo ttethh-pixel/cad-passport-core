@@ -1,5 +1,44 @@
 # T-FLEX Assistant development rules
 
+## When the user says «Подключи tflex-mcp из этой папки» after copying it to another PC
+
+The copied repository is the deployment payload. Do not download another bridge or rebuild it by default.
+Read `docs/DSH-PORTABLE.md` and the scripts below before acting. Resolve every path from THIS copied root,
+not a developer username, drive, old `TFLEX_MCP_ROOT`, or the DSH implementation checkout.
+
+1. Load the installed DSH `dsh-doc` skill and inspect the available MCP-client Config schema. Verify
+   `mcp/engineer-server.mjs`, `mcp/TflexDrawingOcr.exe`, neighboring `catalog`, `dsh-plugin-bundle/skills`,
+   and `dist/TflexAssistantBridge.dll`. Find an actual Windows x64 Node.js executable (PATH or the DSH
+   runtime dependency helper); no npm install is needed for this MCP server. If missing, report it.
+2. Run `Configure-DSH.ps1 -NodePath '<confirmed absolute node.exe>'` from this copied root. It writes only
+   the local bundle patch with the new machine's paths. Do not copy credentials or hand-edit the DSH profile.
+   Optionally run `scripts/smoke-dsh-portable.py --node '<node.exe>'` if Python is available; this checks only
+   isolated offline stdio, not live CAD discovery. Do not install Python just to run MCP: Node is sufficient.
+3. Through DSH plugin management list the existing bundles, then install/update the SAME `@local/tflex-mcp`
+   from this root's `dsh-plugin-bundle`. Never create duplicate `serverName: tflex` / `providerName: tflex`.
+   Observe activation and tool availability; follow any reported restart/new-session requirement.
+4. Check live `tflex_discover_instances` before deciding a CAD bridge install is needed. Files on disk alone
+   do not register or load the DLL in T-FLEX. If no compatible bridge is loaded, identify the actual T-FLEX 17
+   x64 installation. Ask the user to save documents and close T-FLEX normally; NEVER force-kill CAD.
+   Read `Install.ps1`, then, with required user authorization/OS permissions, use the shipped installer:
+   `Install.ps1 -TflexRoot '<confirmed CAD root>' -BridgeBuildDir '<this root>\dist' -ApplicationRoot '<this root>'`.
+   It installs the existing DLL/TFA, registers Applications.ini, and saves rollback backups. Preserve those
+   backups. Do not invoke legacy installers, silently modify another CAD installation, or claim a missing
+   DLL/permission is fixed. If a compatible bridge already works, do not reinstall it without reason.
+5. Restart T-FLEX normally after registration (or ask the user to do so). Then discover → connect selected PID
+   → list documents → explicitly bind the intended document → get context. With multiple instances or
+   documents, ask for the target. Do not create/open/modify a CAD document just to prove connection.
+6. Report three separate results: DSH bundle/tools available; bridge visible and connected; document bound.
+   Offline smoke does not establish live CAD success. If no document is open, report that rather than inventing
+   a successful bind. Geometry smoke requires a separate explicit request using an owned test document.
+
+Vision-first is the default for raster passports: `tflex_prepare_drawing_passport` returns a whole-sheet image
+and `model_task`; read enlarged anchored crops with `tflex_ocr_with_model`, commit text/box/kind/role through
+`tflex_ocr_commit`, then save the full passport and independent requirements using the current revision.
+External OCR is optional (`ocr_engine=auto/windows/tesseract`); empty OCR does not mean an unreadable image.
+
+## Development rules
+
 - The target is T-FLEX CAD 17 on Windows. Use documented vendor APIs and cite the relevant local CHM/XML member before adding an operation. Reflection experiments alone are not an API contract.
 - CAD execution belongs to the C# in-process bridge; the chat and Node transport orchestrate. Keep all CAD calls on the CAD dispatcher thread. Journal/status reads must remain responsive without calling CAD from a worker thread.
 - A session pins one process lifetime and document. Never substitute the active document or create a new document to recover from a missing target. New/open/bind are explicit actions.

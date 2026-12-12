@@ -1,0 +1,23 @@
+- insert:
+    - id: tflex-mcp
+      name: '@deepseek-ai/dsh-mcp-client'
+      config:
+        serverName: tflex
+        transport: stdio
+        command: 'C:\Program Files\nodejs\node.exe'
+        # Override TFLEX_MCP_ROOT when relocating this checkout.
+        args: ['./engineer-server.mjs']
+        cwd: !!js (process.env.TFLEX_MCP_ROOT || 'C:/TFLEX_MCP_ROOT_RUN_CONFIGURE_DSH') + '/mcp'
+        toolCallTimeoutMs: 180000
+        startupTimeoutMs: 30000
+        maxInstructionBytes: 120000
+        failOnStartupError: false
+
+    - id: tflex-skills
+      name: '@deepseek-ai/dsh-skill-filesystem'
+      config:
+        providerName: tflex
+        includeDefaultRoots: false
+        customSkillDirs:
+          - !!js (process.env.TFLEX_MCP_ROOT || 'C:/TFLEX_MCP_ROOT_RUN_CONFIGURE_DSH') + '/dsh-plugin-bundle/skills'
+        watch: true

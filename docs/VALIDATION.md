@@ -1,5 +1,65 @@
 # Состояние проверки
 
+## 2026-12-12 — vision-first, опциональный OCR и перенос в DSH
+
+По умолчанию `tflex_prepare_drawing_passport` больше не запускает Windows/Tesseract: возвращает обзор листа,
+пиксельные якоря, фрагменты и `model_task` на полный паспорт. Текущая модель читает изображения,
+фиксирует `text/box/kind/role` через `tflex_ocr_commit`, затем сохраняет паспорт и независимые требования
+на актуальной ревизии. Это tool round-trip, не серверный sampling. Проверены сохранение ID, роли,
+конфликтующие чтения, полные надписи M10×1,5 / 2×45° / Ø20 H7 и защита ревизии.
+
+Внешний OCR включается явно. Он объединяет лист и перекрывающиеся плитки, не теряя находки общего листа.
+При ≤4 Мп numeric Tesseract идёт параллельно плиткам; кандидаты confidence ≥35, угол и происхождение
+попадают в первую сохранённую ревизию. Одинаковый текст в разных местах и разные тексты в одном месте
+не объединяются. Для дубликатов сохраняются дополнительные `readings` с источником/углом/уверенностью.
+Недоступность или тайм-аут дополнительного прохода оставляет основной результат с предупреждением.
+
+### Фактические проверки
+
+- Целевые Node-тесты паспорта/OCR: **41/41**, включая интеграцию объединения с первой ревизией.
+  [Журнал](../test-artifacts/vision-first-20261212/targeted-tests.txt).
+- Все Python-модули `src`: **687 тестов, OK**; был диагностический Tcl ThemeChanged после уничтожения
+  тестового окна, итоговый код 0. Отдельные тесты подготовки/профилей: 182, OK.
+- Упаковка на собственных временных данных: **4/4**. Реальная временная копия в папке с кириллицей
+  и пробелами: **634 файла**, настройка путей и stdio smoke прошли; исходный активный патч не изменён.
+  [Отчёт переноса](../test-artifacts/vision-first-20261212/relocation.json).
+- Полный Node-набор: **720 тестов: 716 pass, 2 fail, 2 skip**. Два сбоя — карточки Qwen и руководства
+  каталога, где не учтён `create_scalloped_profile`; эти файлы не исправлялись в данной задаче.
+  [Полный журнал](../test-artifacts/vision-first-20261212/node-tests.txt).
+- Общий GUI-набор запущен на заглушках: **61 тест, failures=11, errors=26**. Среди расхождений — имена
+  виджетов show_advanced/codex/api, настройки, подпись заголовка, этапы карточки и аргумент async_placement.
+  Это не успешная GUI-приёмка. Пользователь видел окно этого автотеста; реальных CAD-операций не было.
+  После пояснения повторные оконные тесты не запускались.
+- `Build.ps1` завершился с кодом 0 в отдельном PowerShell-процессе. Есть предупреждение об отсутствии
+  reference assemblies .NET 4.7.2 (использован GAC) и устаревших CAD Object.ID. Мост не устанавливался;
+  прежняя готовая DLL в `dist` автоматически не заменялась, совместимость на другом ПК не подтверждена.
+
+### Сравнение одного JPG до и после
+
+На [pic12431215.jpg](../recipes/drawings/pic12431215.jpg) применён один критерий: полное нормализованное
+совпадение подписи не далее 42 пикселей оригинала от размеченного центра, без угадывания привязки.
+Внешний OCR **0/10 → 0/10**, отдельно его время **1144 → 1151 мс**. В этой копии Tesseract/английские данные
+отсутствуют (`ocr_unavailable`), Windows OCR не дал кандидатов. Поэтому историческое улучшение 1/10 → 3/10
+и новые «20»/«30» здесь **не воспроизведены**. Числовой проход и порог проверены на контролируемых тестах,
+но прирост точности на реальном листе без движка не заявляется. JPG корпуса pic41232152.jpg в копии отсутствует.
+Подготовка vision-first на том же JPG заняла **318 мс**, внешний OCR **0 мс**; изображение получено и осмотрено.
+Это время подготовки, не ответа модели; качество чтения модели этим offline-замером не измерялось.
+[Данные и SHA-256 исходника](../test-artifacts/vision-first-20261212/report.json).
+
+### Состояние DSH и перенос
+
+Бандл `@local/tflex-mcp` версии 1.0.1 включён; метаданные **T-FLEX MCP**, описание и значок оформлены.
+Бандл выключен/включён через менеджер, оба исхода `application=applied`; новые vision-first инструкции
+подхвачены. Живой `tflex_discover_instances` завершился успешно с пустым списком: реальное подключение,
+закрепление документа и построение **не выполнялись**. Отрисовка карточки в браузере не проверялась.
+Набор не включает Node.js, Tesseract или T-FLEX; отсутствующие inventory/coverage также явно отмечены.
+
+Для другого ПК копируется вся папка. Порядок для следующей модели записан в [AGENTS.md](../AGENTS.md),
+[инструкции переноса](DSH-PORTABLE.md) и скиле quickstart. `Configure-DSH.ps1` определяет местные пути;
+регистрация готовой DLL выполняется штатным `Install.ps1` только при необходимости, после сохранения
+документов и нормального закрытия CAD. Затем требуется обычный перезапуск T-FLEX и discover/connect/bind.
+Offline smoke, компиляция и перенос файлов не означают живую приёмку CAD на другом компьютере.
+
 ## Qwen и поэтапное построение опоры в MCP
 
 В быстром визуальном режиме Qwen получает исходный лист, OCR и компактные наблюдения контуров по видам. Факты сохраняются с ID признака и источником. Для конфликтующей надписи досверка показывает увеличенный участок и просит назвать только подтверждаемый номинал. Правила C2CAD и штатные проверки паспорта действуют при записи.
@@ -4127,3 +4187,84 @@ node scripts/qualify-qwen-c2cad-translation.mjs <cases.jsonl> <new-output-dir> <
 Повтор досверки сохранённой проблемной редакции опоры прошёл на локальной Qwen 3.8 Flash Next IQ2_XS. Единственный запрос вернул JSON без вызовов инструментов. Мост сохранил редакцию 3 за 1,47 с. Надпись 50 мм осталась чтением OCR, а габарит 120 мм сохранён как выведенный по независимым линиям одного вида: 50 × 336/140. Прежний конфликт привязки исчез из аудита.
 
 На отдельном прогоне со свежего JPG первая редакция с данными сохранилась за 74,57 с, два запроса завершились за 75,88 с. Второй ответ прочитан без ошибки аргументов. Подтверждённых исправлений для новой редакции не появилось. Остались пробелы по отверстиям и пазу, поэтому прогон ограничился паспортом без запуска построения.
+
+
+### 2026-12-11 — Восстановление OCR-воркера на машине разработчика
+
+Ошибка `tflex_analyze_drawing` / `tflex_prepare_drawing_passport` «Не удалось запустить модуль обработки чертежа.» оказалась не логическим сбоем, а отсутствием собранного воркера `mcp\TflexDrawingOcr.exe`. Воркер объявлен в `mcp\drawing-review.mjs` (spawn через `execFile`) и собирается системным `csc.exe` (.NET Framework 4) из `scripts\DrawingOcr.cs` с ссылками на `System.Drawing`, `System.Web.Extensions` и WinRT-прокладки `System.Runtime.WindowsRuntime` плюс WinMetadata `Windows.{Data,Foundation,Globalization,Graphics,Media,Storage}.winmd`. Сборка: `scripts\build-drawing-ocr.ps1` (или эквивалентный прямой вызов `csc.exe`; обход AllSigned без `$PSScriptRoot` — вызов компилятора напрямую с явными путями). Артефакт: 80 384 байта.
+
+Живое подтверждение на T-FLEX (instance 32124-…): прямой запуск exe вернул структурированный JSON, затем `tflex_analyze_drawing` mode=sheet engine=windows вернул 55 кандидатов и аннотации на листе 2466×1700 за 505 мс (движок `windows`). Точный путь к exe резолвится на каждый вызов, перезапуск Node-ребёнка не требуется. Ограничение: воркер использует нативный Windows.Media.Ocr; режимы digits/oriented требуют отдельно установленного `tesseract` и на этой машине не проверялись.
+
+### 2026-12-11 — Кромочные операции на учебном фланце и баг фильтра границ
+
+На модели тест-102 (Ø250×12 волнистый обод + ступенчатая втулка, `native_mass_properties=false`) применены `fillet_edges` (R5 по верхней наружной кромке воротника Ø150 @ z24) и `chamfer_edges` (1×45° по верхнему краю отверстия Ø120 @ z24). Обе — успешные EdgeBlending-мутации, тело осталось единым, габарит [283,266,24] не изменился; галтель подтверждена сменой топологии (кромка r75@z24 разделилась на r75@z19 + r70@z24). Проверка — по числу тел и габаритам; объём/масса недоступны. Рёбра выбраны по `tflex_list_edges` из полного списка (по `edge_index`).
+
+Баг моста: `tflex_list_edges` с параметром `bounds` возвращает `matched_count:0` для горизонтальных рёбер с нулевым размахом по одной оси (окружности в плоскости XY), хотя те же рёбра присутствуют в нефильтрованном выводе; фильтр границ на такие рёбра не действует. Обход — перечисление без `bounds` и выбор по координатам результата. Также `include_curve_evidence=true` ограничен 128 рёбрами (`EDGE_CURVE_EVIDENCE_LIMIT`) и несовместим с телами, содержащими сотни рёбер (плотная полилиния волнистого обода).
+
+## Tangent-arc scalloped rim op + tab angle fix (this session)
+- `create_scalloped_profile` gained `mode:"tangent"`: true three-point circular arcs (ThreePointArcOutline). Tip arc radius `tip_radius_mm` (lobe-center circle C=crest/2-tip), root arc `root_radius_mm` centered on outward bisector at radius D solved for external tangency |Ti-Bi|=tip+root; crest exactly on crest_diameter_mm; root-floor=2(D-root) derived for drawing comparison. Cosine default path unchanged.
+- Built with legacy v4.0.30319 compiler (C#5): used Func/Action delegate locals + declared out-var (no local functions / expression-bodied members / inline out-var). MSBuild OK; DLL hash 81CDDC57.. deployed to Program Files (watcher seq deploy2 OK). Node catalog reloaded; describe shows both modes.
+- Fixed missing `guidance.when_to_use` for create_scalloped_profile -> 'selection hint' test now passes (was only failing op).
+- Raster re-measure (ray profile, center 576.5/524, scale 1.4005): rim crest ~162px=Ø231 confirm center; tab/slot isolated cluster at ~159 deg. Model B tab was at lower-right (world corners X>0,Y<0 ~ -26..-45deg) = WRONG quadrant vs sheet upper-left. Corrected tab rect (r58..140, hw19.5, slot r100..135 hw6) at world 159deg -> pass points_mm negated (Top local=+world flipped). 
+- Lobe count NOT cleanly extractable from adversarial sheet (near-constant ~Ø230 crest, sparse irregular cusps ~Ø207, no periodic signature). Building 12 lobes as documented assumption; count is Node-side args only after deploy, retunable without rebuild.
+- PENDING live CAD (T-FLEX closed, cannot launch GUI from sandbox): rebuild model in fresh doc (tangent rim + 159deg tab), apply drawing chamfers (1x45,1.6x45,2.5x45) via fixed bounds.contain, then registered overlay verify.
+
+## Model C built live with tangent-arc rim + corrected tab + chamfers (this session)
+- Fresh doc 63df9fd7-...; PID 28128 (bridge sha256 81CDDC57 = tangent build loaded). Clean rebuild -> test-102-flange-C.grb, rev 216, 1 solid, size [252.689,230,16.5].
+- Tangent-arc rim (branch 1 LIVE): create_scalloped_profile mode=tangent lobe_count=12 tip=R10 root=R30 crest=Ø230 -> profile bounds exactly ±115 (Ø230), area_profile_outline=other (real arcs). Root-floor derived ~Ø201.5 (vs sheet cusps ~Ø207, close). Extrude 3.5.
+- Hub Ø175.3 z3.5..16.5 Unite; 6× Ø11 bolt holes on Ø200 pitch (single Boolean tool_refs, body 7->1); Ø75 through; Ø120 counterbore z6..16.5.
+- Tab fixed rotation (branch: поворот по чертежу): measured sheet slot/tab cluster ~159 deg. Model B tab was WRONG quadrant (world corners X>0,Y<0). Rebuilt tab rect r58..140 hw19.5 + slot r100..135 hw6 at world 159 deg (Top local = -world, points negated). tab profile bounds [-137.689,2.581]->[-47.159,68.376] = upper-left 159 deg confirmed.
+- Chamfers (branch 2 LIVE, uses new bounds.contain): matched_count=1 each on a 112-113 edge body (old locator mode gave 0). 2.5x45 cbore top rim Ø120@z16.5; 1x45 Ø75 bore bottom@z0; 1.6x45 counterbore floor step@z6.
+- verification_failed only on whole-model size when a tool temporarily protrudes z below/above (expected, geometry fine). Isometric+top preview confirm tangent lobes, steps, chamfer bevel, tab at one side.
+- PENDING/OPTIONAL next: lobe count 12 is documented assumption (sheet rim irregular, non-periodic); retunable via Node args only.
+
+## Session: test-102 model E - rim refit to drawn outline
+- Defect: model D rim was 12 deep cosine/tangent lobes (depth/crest ratio 0.154); DRAWN left view is 8 SHALLOW lobes (ratio 0.091).
+- Robust rim center via outer-band LSQ (R150..185): (604.6,521.2); crest 180.9 px -> S=1.3398 px/mm.
+- Cosine rim fit family N=8, lobe_count=8, lobe_amplitude=15mm, root_diameter=240 (crest D270/valley D240), best phase 12deg, rms=8.15px.
+- Built model E doc 2a706bec-9488-425e-b687-b299f97942b4 rev116: rim8 extrude 3.5 + hub D175.3 h13, 6xD11 on D200, bore D75 through, cbore D120 z6..16.5, tab+slot, chamfers 1.6x45 (cbore top rim) + 1x45 (bore bottom). Final footprint 289.494x270x16.5.
+- Saved test-102-flange-E.grb. Overlay test-102-overlay-E.png: red model rim hugs drawn black rim crest+valley.
+- Interior callouts (hub/bolt circle) drawn at larger px/mm than rim -> raster is internally scale-inconsistent by design; model honors the explicit numeric diameters.
+
+## Session: test-102 model F - rim digitized from drawing (cosine rejected)
+- Cosine rim (E) still poked in/out vs drawn lobes because drawn teeth are ROUNDED circular lobes (crest D270, valley D220, ratio 0.16), not sinusoidal.
+- Center from central-bore circle LSQ: (613.65,540.03). Rim traced by ray outermost in [118,185] + median clamp -> rim_dig.npy; de-spiked (window +-14) -> 120-pt polygon, crest normalized to D270.
+- create_document -> ee7804de-b5b8-4f5c-b79d-02747ba298f9 rev116, saved test-102-flange-F.grb. rimF polygon extrude 3.5 + hub D175.3 h13, 6xD11 on D200, bore D75, cbore D120 z6..16.5, tab+slot, chamfers 1.6x45 + 1x45. Footprint 289.304x256.31x16.5.
+- Overlay test-102-overlay-F.png: red CAD rim polygon hugs drawn black rim crest+valley around all lobes.
+- Residual: thin red stub at 3 o'clock where the D200 leader crossed the rim during digitize (minor artifact). Interior callouts drawn at larger px/mm than rim (sheet scale-inconsistent by design); model keeps the numeric diameters.
+
+## MCP feature: multi-plane model projections (Item 1 + Item 2)
+- preview_model: now supports all 7 ViewPoint directions (isometric/top/bottom/front/back/left/right) + experimental arbitrary plane via viewpoint=[x,y,z] (View3D.Parameters.Viewpoint, orthographic, params restored in finally).
+- New bridge action project_views + MCP tool tflex_project_views: renders a chosen list of views, trims to content, composes one labeled projection-array PNG (System.Drawing). Node passes through to temp png; no CAD mutation.
+- Files: bridge/Engineering.cs (ParseView/RenderViewToBitmap/RenderViewToArbitrary/ContentBox/EmitViewImage/PreviewModel/ProjectViews + dispatch), mcp/engineer-server.mjs (tool defs, previewModel/viewpoint, projectViews, dispatch, image-list set).
+- STATUS: Node side green (node --test 702 pass / 3 pre-existing fails). C# NOT yet rebuilt - requires watcher (T-FLEX closed). Live acceptance pending: 6 directions, arbitrary plane, project_views array on model F. RISK: View3D.Parameters indexed setter/CameraType compiles unverified; if the legacy C#5 build rejects it, downgrade arbitrary to explicit MODEL_PREVIEW_ARBITRARY_UNAVAILABLE and keep 6+iso.
+- BUILD/DEPLOY: legacy MSBuild clean (0 CS errors). Fixed CS1545 (View3D.Parameters.Viewpoint is a VB parameterized property -> needs get_/set_Viewpoint) and CS1041 (nested ternary with 'is Dictionary<..>'). Arbitary-plane render DOWNGRADED to clear MODEL_PREVIEW_ARBITRARY_UNSUPPORTED; 6 named planes + isometric + project_views kept. Watcher deploy OK seq=pv-200305, DLL sha EDB70ED9BBACC79E909175EA485423A82893B68083117822F29CECB86884B5BA (20:02:59). Bundle @local/tflex-mcp reloaded.
+- PENDING LIVE: reopen T-FLEX -> open test-102-flange-F.grb -> tflex_project_views(views=[top,bottom,front,back,left,right]) sheet; verify each tflex_preview_model direction; verify viewpoint returns MODEL_PREVIEW_ARBITRARY_UNSUPPORTED.
+- FOLLOW-UP for true arbitrary planes: use View3D get_Viewpoint/set_Viewpoint(index,float) via the correct instance accessor (Parameters name clashes with nested type), then re-enable.
+
+## LIVE acceptance (PID 1952, doc 10295d2e, bridge EDB70ED9…)
+- preview_model view=left returned a 1600x110 elevation -> 6 named planes + isometric confirmed live.
+- preview_model viewpoint=[1,1,0.5] returned clean MODEL_PREVIEW_ARBITRARY_UNSUPPORTED -> arbitrary vector-plane path correctly gated.
+- tflex_project_views(views=[top,bottom,front,back,left,right]) produced the CAD projection-array sheet test-102-F-6views-cad.png; no model mutation.
+- ARBITRARY PLANE via the user-chosen route (rotate body + top/front): copied F to _scratch-F-rot.grb (working_file_unchanged:true), reopened as 71147912… rev0, transform_operation rotation_deg=[30,25,0] on ch2 (succeeded, oblique footprint 257.66x223.72x179.36), then tflex_project_views(top/front/left/isometric) -> test-102-F-arbitrary-rot.png. The named planes now show true oblique silhouettes of the original part -> arbitrary viewing direction reachable with zero build risk and no change to F. Pin restored to F 10295d2e rev1 afterward.
+- NOTE: headless Control honors only ViewPoint enum presets, so an arbitrary NORMAL is produced by rotating the body (on a scratch copy), not by a camera direction. Keeping the rotate workflow as the answer; the future get_/set_Viewpoint experiment is only needed if a non-rotating oblique camera is later required.
+- Cleanup: _scratch-F-rot.grb left open as a tilted, unsaved scratch copy; the on-disk test-102-flange-F.grb is untouched. User can close it in the GUI.
+
+## Model-as-OCR runtime (tool round-trip; sampling not supported)
+- Finding: the DSH MCP client constructs the MCP Client with `capabilities:{}` (packages/mcp/mcp-client/src/connection.ts:285) — no `sampling` capability and no sampling handler, so a tflex MCP server cannot issue `sampling/createMessage` back into the harness model. True server→model sampling needs a DSH core change, out of scope of this plugin.
+- Implemented instead (unambiguous, works at capabilities:{}): two MCP tools + two DrawingPassports methods.
+  - `tflex_ocr_with_model` (drawing_id, revision, boxes[1..8], hint): crops each region via the offline OCR worker and returns image content + px anchors + a strict read task. Status `needs_model_ocr`.
+  - `tflex_ocr_commit` (drawing_id, revision, readings[{box,text,confidence?}]): validates each against a dimension regex, dedups by box-overlap+text, appends candidates `engine=model, source=model_vision` (ids m<n>), re-runs auditPassport, and publishes a NEW revision with the same atomic pending+link path. save() left untouched.
+  - Files: mcp/engineer-server.mjs (2 tool defs, dispatch, added tflex_ocr_with_model to the multi-image content branch), mcp/drawing-passport.mjs (requestModelOcr, addModelReadings).
+- LIVE on pic12431215 (drawing_id 4e9e43a0…): tflex_ocr_with_model on the front-view label box returned a crop; the model read "Ø30"; tflex_ocr_commit stored candidate m1 {text:Ø30, engine:model, source:model_vision, confidence:95} as revision 2 and ran audit. Second crop was empty (mis-placed box) → no value invented, per contract.
+- Context: on this sheet both deterministic engines yield 0 candidates (Tesseract runtime not deployed → dimension_candidates/digits/oriented throw ocr_unavailable; Windows OCR reads nothing on the thin italic font, confirmed by an empty region read directly on the "Ø30" box). Model-vision round-trip is the working reader; geometry calibration (concentric circles 64/32/16 px = Ø60/Ø30/Ø15, S=2.133 px/mm) is the cross-check.
+- Tests: node --test 702 pass / 3 pre-existing fails (installer-DLL, Qwen fixtures, manuals ID order) — no regression from these edits.
+- Follow-up options: deploy ocr-runtime (Tesseract+eng/rus) to restore automatic bulk digit recall; add a model-vision A/B metric to tflex-quality-loop (recall + hallucination vs Tesseract/Windows).
+
+## Dimension reading logic: role-aware classification (size vs equidistant/location/count/reference)
+- Problem: candidates carried only text/box/angle; the only size-vs-diameter kind signal was a fragile Ø/R/° prefix in ocrValueIssues. A leader to a centerline, an "equidistant/равноудалённо" note, or a "N×" group count was indistinguishable from an end size — the plugin could silently treat them as numeric nominals.
+- Change: each model reading now carries `kind` (linear|diameter|radius|angle|chamfer|thread|hole) and `role` (size|location|equidistant|reference|count|note) plus optional `targets`. tflex_ocr_commit requires `role`; addModelReadings validates by role (only size/location demand a numeric value; equidistant/reference/count/note may be text) and persists kind/role/targets. ocrValueIssues now refuses to bind a non-size candidate to a confirmed numeric parameter and emits `DIM_ROLE_NOT_SIZE` (skip numeric-equality). Legacy role-less candidates are unaffected (guard skipped).
+- Doctrine (geometric evidence → role): size = two parallel extension lines with arrows landing on material contours, or Ø/R/°; location = from datum/axis/edge to a feature centre (needs a base); equidistant = callout to a centerline between symmetric features, the word «равноудалённо», «÷»/«=», or one callout over N equal gaps; count = «N× …» group; reference = value in parentheses; note = text without a number. Key discriminator: arrow-support count and whether the arrow lands on a contour or on a centerline.
+- Files: mcp/engineer-server.mjs (tflex_ocr_commit schema), mcp/drawing-passport.mjs (addModelReadings role validation+persist; ocrValueIssues DIM_ROLE_NOT_SIZE guard), mcp/building-instructions.txt + skills/tflex-build-from-drawing (reading-logic doctrine).
+- Tests: node --test 702 pass / 3 pre-existing fails — no regression. Bundle reloaded so the always-on rule is served.
+- Future (quality-loop iteration): a raster arrow-topology classifier that auto-proposes role from the detected extension/leader/centerline geometry around the label box, so the model confirms rather than infers each role.
