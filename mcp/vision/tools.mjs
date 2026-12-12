@@ -1,3 +1,6 @@
+import {preflight} from './preflight.mjs';
+import {classifyRegions,parameters} from './evidence.mjs';
+import {batch,pages} from './batch.mjs';
 import {autoProjection,contours} from './contours.mjs';
 import {dimensionGraph,orthos} from './graph.mjs';
 import {solve} from './solver.mjs';
@@ -26,6 +29,17 @@ const rules=list(obj({kind:choice('sum','equal','diameter_radius','blind_depth',
   refs:{...list(str,30,2),description:'feature.parameter в порядке аргументов правила из skill'}}));
 const pairs=list(pair),page={offset:{type:'integer',minimum:0},limit:{type:'integer',minimum:1,maximum:100}};
 const specs={
+  tflex_preflight_plan:['До CAD проверь схему шагов, дуги, дубликаты вершин и заведомо пустые вычитания. Не меняет документ и не выдаёт допуск.',{
+    steps:list(obj({id:str,key:str,args:{type:'object'}}),128,1)
+  },['steps']],
+  tflex_prepare_parameters:['Без rows — чтения с подсказками рамки и штампа. С rows — проект features и source_requirements. checked только после проверки опор. Перенеси в tflex_save_drawing_passport. Для сохранения спорных строк без допуска передай retain_conflicts=true.',{
+    ...page,retain_conflicts:{type:'boolean'},rows:list(obj({candidate_id:str,feature:str,parameter:str,view:str,locator:str,value:num,field:choice('value_mm','depth_mm','quantity'),checked:{type:'boolean'}},
+      ['candidate_id','feature','parameter','view','locator','value']),250,1)
+  }],
+  tflex_read_batch:['Чтение по порядку без ручного выбора ID. Сначала tile, offset, limit. Затем те же поля, batch_id, observation и rows. context=true даёт пары текст и окружение. Для повторной проверки limit=1.',{
+    tile:int,offset:{type:'integer',minimum:0},limit:{...int,maximum:8},context:{type:'boolean'},batch_id:str,observation:str,question:str,datum:str,
+    rows:list({type:'object',additionalProperties:false,required:['text','role'],properties:{text:str,role:{type:'string',enum:['size','location','note','reference','unknown']},kind:str}},8)
+  },['tile']],
   tflex_section_contours:['Замкнутые области разреза и связность прямоугольных проб в исходных пикселях.',{box,probes:list(box,16),threshold:{type:'integer',minimum:80,maximum:220}},['box']],
   tflex_suggest_projections:['Найти возможные проекции диаметров на другие виды по окружностям и локальному масштабу. Проверь опоры через tflex_match_projections.',page],
   tflex_dimension_graph:['Граф размеров, опор, цепей и независимых масштабов по видам. После чтения и разметки видов.',page],
@@ -43,7 +57,7 @@ const specs={
 };
 export function registerVision(tool,ref){
   return Object.entries(specs).map(([name,[description,props,required=[]]])=>
-    tool(name,description,{...ref,...props},['drawing_id','revision',...required],!['tflex_verify_passport','tflex_fork_passport'].includes(name)));
+    tool(name,description,{...ref,...props},['drawing_id','revision',...required],!['tflex_verify_passport','tflex_fork_passport','tflex_read_batch'].includes(name)));
 }
 export const isVision=name=>Object.hasOwn(specs,name);
 let cached;
@@ -104,6 +118,8 @@ export async function runVision(store,name,a){
   if(r.revision!==a.revision)throw Error('Passport revision changed. Current revision: '+r.revision);
   const base={status:'succeeded',drawing_id:r.drawing_id,revision:r.revision,ready_for_construction:false};
   if(name==='tflex_verify_passport')approved.delete(r.drawing_id);
+  if(name==='tflex_preflight_plan')return {...base,...preflight(a.steps)};
+  if(name==='tflex_prepare_parameters')return {...base,...(a.rows===undefined?pageOf(classifyRegions(r.ocr.candidates),a):parameters(r,a.rows,a.retain_conflicts))};
   if(name==='tflex_match_projections'&&!a.pairs?.length)throw Error('Provide at least one projection pair');
   if(name==='tflex_match_projections')return {...base,matches:a.pairs.map(p=>projection(r,p))};
   if(name==='tflex_validate_geometry')return {...base,...geometry(r,a.rules)};
@@ -131,6 +147,7 @@ export async function runVision(store,name,a){
   }
   if(name==='tflex_analyze_section')return {...base,...section(c.src,a)};
   const found=await labels(c);
+  if(name==='tflex_read_batch')return batch(store,r,c.src,found,a);
   if(name==='tflex_detect_labels'){
     let selected=forTile(r,found,a.tile);
     if(a.label_ids){
@@ -148,6 +165,17 @@ export async function runVision(store,name,a){
     const ignoredZones=r.body.passport.views.filter(v=>v.reviewed&&['title','notes'].includes(v.kind));
     const unread=found.filter(l=>!linked(r,l).length&&!ignoredZones.some(v=>contains(v.box,center(l.box)))).map(l=>l.id);
     const result=verify(r,a,(a.sections??[]).map(s=>section(c.src,s)),unread);
+    if(found.length){
+      const byBox=new Map(r.ocr.candidates.filter(t=>!r.body.ignored_ids?.includes(t.id)).map(t=>[t.box.join(','),t]));
+      const missing=new Set(unread);
+      const doubtful=new Set(result.issues.flatMap(i=>[i.candidate_id,i.id,...(Array.isArray(i.ids)?i.ids:[])]));
+      const queue=[];
+      for(const [i,list] of pages(c.src,found).entries())for(const [offset,l] of list.entries()){
+        const t=byBox.get(l.box.join(','));
+        if(missing.has(l.id)||t&&(t.text==='?'||doubtful.has(t.id)))queue.push({tile:i+1,offset,label:l.id,candidate:t?.id});
+      }
+      if(queue.length)result.reread={total:queue.length,items:queue.slice(0,12),tool:'tflex_read_batch',limit:1,context:true};
+    }
     const analysis=await graph();
     const suspect=analysis.edges.filter(e=>e.flags.includes('SCALE_OUTLIER')&&e.flags.length===1&&Math.abs(e.mm-e.span_mm)>.12*e.mm);
     result.graph_review={scales:analysis.scales,conflicts:analysis.conflicts,outliers:suspect.map(e=>e.id)};

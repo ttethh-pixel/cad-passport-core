@@ -796,7 +796,7 @@ export class DrawingPassports {
     const ROLES=new Set(['size','location','equidistant','reference','count','note']);
     const KINDS=new Set(['linear','diameter','radius','angle','chamfer','thread','hole']);
     const pattern=/^\s*[Ø⌀ФΦR]?\s*[+\-−]?\d+(?:[.,]\d+)?\s*(?:×|x|mm|мм|°)?\s*$/iu;
-    const added=[];
+    const added=[],outcomes=[];
     for (const reading of readings) {
       const box=reading?.box, text=typeof reading?.text==='string'?reading.text.trim():'';
       const role=reading?.role;
@@ -807,8 +807,9 @@ export class DrawingPassports {
         // Preserve compound printed labels (M10×1,5, 2×45°, Ø20 H7), not just bare numbers.
         // They remain candidates; this is not a parser or approval of their nominal geometry.
         const compound=reading.kind!==undefined && text.length<=120 &&
-          !/[\u0000-\u001f\u007f]/u.test(text) && /^(?:[Ø⌀ФΦRМM]\s*)?[+\-−]?\d/iu.test(text);
+          !/[\u0000-\u001f\u007f]/u.test(text) && /^(?:[Ø⌀ФΦRМMCС]\s*)?[+\-−]?\d/iu.test(text);
         if(inspection&&!pattern.test(text)&&!compound){
+          outcomes.push({status:"rejected",id:null});
           inspection.row.rejected.push({box,text:text.slice(0,120),role,kind:reading.kind});
           inspection.row.question ||= 'Перечитать спорные обозначения из rejected по отдельности.';
           continue;
@@ -824,12 +825,12 @@ export class DrawingPassports {
         const overlap=Math.max(0,Math.min(x+w,a+c)-Math.max(x,a))*Math.max(0,Math.min(y+h,b+d)-Math.max(y,b));
         return overlap>=0.55*Math.min(w*h,c*d);
       });
-      if (duplicate) continue;
+      if (duplicate) {outcomes.push({id:duplicate.id,status:"duplicate"});continue;}
       const candidate={id:'m'+(candidates.length+1),text,angle:0,box,role,engine:'model',source:'model_vision',
         ...(reading.kind!==undefined&&{kind:reading.kind}),
         ...(Array.isArray(reading.targets)&&reading.targets.length&&{targets:reading.targets.filter(t=>typeof t==='string')}),
         ...(Number.isFinite(reading.confidence)?{confidence:reading.confidence}:{})};
-      candidates.push(candidate); added.push(candidate.id);
+      candidates.push(candidate); added.push(candidate.id);outcomes.push({id:candidate.id,status:"read"});
     }
     const mergedOcr={...ocr,engine:'model',candidates};
     if(inspection?.datum)mergedOcr.datum=inspection.datum;
@@ -852,7 +853,7 @@ export class DrawingPassports {
       try { await link(pending,path.join(directory,revisionFile(revision))); }
       catch (error) { if (error.code==='EEXIST') throw Error('Passport revision changed. Read the latest revision and retry.'); throw error; }
     } finally { await unlink(pending).catch(error=>{if(error.code!=='ENOENT') throw error;}); }
-    return {status:'succeeded',drawing_id:id,revision,added_candidate_ids:added,
+    return {status:'succeeded',drawing_id:id,revision,added_candidate_ids:added,outcomes,
       candidates:candidates.map(({cid,...rest})=>rest),
       audit:{issues:audit.issues,uncertain:audit.uncertain,automatic_review:audit.automatic_review}};
   }

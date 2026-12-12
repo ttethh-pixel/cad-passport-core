@@ -1229,6 +1229,24 @@ export function validateValue(schema,value) {
 }
 export function validateOperation(id,args={}) {
   const definition=describeOperation(id);validate(definition.inputSchema,args);
+  if(id==='create_arc_line_profile'||id==='create_polygon_profile'){
+    const segments=id==='create_arc_line_profile'?args.segments:args.points_mm.map(start_mm=>({start_mm}));
+    const vertices=new Map();
+    for(const [i,{start_mm}] of segments.entries()){
+      const key=start_mm.join(',');
+      if(vertices.has(key))throw Error('PROFILE_DUPLICATE_VERTEX: '+(vertices.get(key)+1)+' and '+(i+1)+'; implicit closing edge, supply distinct vertices');
+      vertices.set(key,i);
+    }
+    if(id==='create_arc_line_profile'&&!segments.some(s=>s.via_mm))
+      throw Error('ARC_LINE_PROFILE_REQUIRES_ARC: use create_polygon_profile for straight segments');
+    for(const [i,{start_mm:[x,y],via_mm:via}] of segments.entries()){
+      if(!via)continue;
+      const [u,v]=segments[(i+1)%segments.length].start_mm;
+      const area2=(u-x)*(via[1]-y)-(v-y)*(via[0]-x);
+      if(Math.abs(area2)<=Number.EPSILON*16*Math.hypot(u-x,v-y)*Math.hypot(via[0]-x,via[1]-y))
+        throw Error('PROFILE_DEGENERATE_ARC: segment '+(i+1)+' requires three distinct non-collinear points');
+    }
+  }
   if(['scale_drawing_view','reflow_scaled_drawing'].includes(id)&&!/^0x[0-9a-f]+$/i.test(args.view_id))
     throw Error('DRAWING_SCALE_REQUIRES_NATIVE_VIEW_ID');
   if(id==='adjust_drawing_outer_diameter'&&![args.view_id,args.object_id].every(value=>/^0x[0-9a-f]+$/i.test(value)))

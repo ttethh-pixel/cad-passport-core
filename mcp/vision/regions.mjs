@@ -13,8 +13,8 @@ export function center([x,y,w,h]){return [x+w/2,y+h/2];}
 export function contains([x,y,w,h],[a,b]){return a>=x&&b>=y&&a<x+w&&b<y+h;}
 export function labelCrop(src,{id,box},angle){
   const [cx,cy]=center(box).map(Math.round),[,,w,h]=box;
-  const rotation=angle??(h>w?90:0);
-  const len=Math.max(2,Math.round(Math.max(w,h)*.8)),half=Math.max(2,Math.round(Math.min(w,h)*.46));
+  const rotation=angle??(h>w*1.65?90:0);
+  const len=Math.max(2,Math.round(Math.max(w,h)*.8)),half=Math.max(2,Math.ceil(Math.min(w,h)*.5)+3);
   const [dx,dy]=h>w?[half,len]:[len,half];
   const crop=clip(cx-dx,cy-dy,cx+dx,cy+dy,src);
   const [x,y,width,height]=crop;

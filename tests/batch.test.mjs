@@ -1,0 +1,120 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {batch,mapRows,pages,parseMark,renderBatch} from '../mcp/vision/batch.mjs';
+import {parameters,classifyRegions} from '../mcp/vision/evidence.mjs';
+import {PNG} from '../mcp/node_modules/pngjs/lib/png.js';
+
+const src=new PNG({width:392,height:256}),found=[{id:'L7',box:[0,0,22,72]},{id:'L3',box:[312,235,80,21]}];
+test('crops retain both boundaries, rotate vertical dimensions, and preserve context pairing',()=>{
+ const imgs=renderBatch(src,found,true);
+ assert.deepEqual(imgs.map(x=>x.rotation),[90,0,0,0]);
+ assert.deepEqual(imgs.map(x=>x.label_id),['L7','L7','L3','L3']);
+ assert.ok(imgs[0].png&&imgs[1].png);
+ for(const [i,{crop:[x,y,w,h]}] of imgs.entries()){
+   const [a,b,c,d]=found[i>>1].box;
+   assert.ok(x<=a&&y<=b&&x+w>=a+c&&y+h>=b+d&&x+w<=src.width&&y+h<=src.height);
+ }
+});
+test('overlapping tiles assign each crop just once',()=>{
+ const items=Array.from({length:80},(_,i)=>({id:String(i),box:[i*30,i*20,12,18]}));
+ const flat=pages({width:2450,height:1700},items).flat();
+ assert.equal(flat.length,items.length);
+ assert.equal(new Set(flat).size,items.length);
+});
+test('batch holds source IDs and rejects wrong crop count or injected coordinates',()=>{
+ const row={text:'R12',role:'size'};
+ for(const bad of [[row],[row,{...row,box:[0,0,1,1]}],[row,{...row,label_id:'L7'}],[row,[]],[row,{...row,kind:'diameter'}]])assert.throws(()=>mapRows(found,bad));
+ const result=mapRows(found,[row,{role:'unknown',text:'?'}]);
+ assert.deepEqual(result.map(v=>v.verifiedBox),found.map(l=>l.box));
+ assert.equal(result[0].kind,'radius');
+});
+test('page token cannot be reused on a different revision, window or context',async()=>{
+ const r={drawing_id:'a',revision:2},a={tile:1,limit:1},b=await batch(null,r,src,found,a);
+ assert.equal(b.next_offset,1);
+ const submit={...a,batch_id:b.batch_id,rows:[{text:'R12',role:'size'}]};
+ for(const params of [{offset:1},{limit:2},{context:true}])await assert.rejects(batch(null,r,src,found,{...submit,...params}),/MISMATCH/);
+ await assert.rejects(batch(null,{...r,revision:3},src,found,submit),/MISMATCH/);
+});
+test('quantity, depth and tolerance stay separate from nominal',()=>{
+ assert.deepEqual(parseMark('6х ⌀12,3 ±0,08 ↧ 18'),{kind:'diameter',quantity:6,value_mm:12.3,tolerance_mm:.08,depth_mm:18});
+ assert.deepEqual(parseMark('8× С 0,7'),{kind:'chamfer',quantity:8,value_mm:.7});
+ for(const label of ['ISO 123','9:1','3x9','M8x1','Ø−7'])assert.equal(parseMark(label),null);
+});
+const rec={ocr:{candidates:[{id:'m21',role:'size',text:'6×Ø12',box:[47,38,81,16]}]}};
+const row={candidate_id:'m21',feature:'flange',parameter:'diameter',view:'V2',locator:'выноска окружности',value:12};
+test('parameters require explicit check and source, reject repeated keys and short rows',()=>{
+ const result=parameters(rec,[row]);
+ assert.equal(result.features[0].parameters.diameter.status,'ambiguous');
+ assert.throws(()=>parameters(rec,[row,row]),/DUPLICATE_PARAMETER/);
+ for(const bad of [{locator:''},{value:'12'},{candidate_id:'m1'},{parameter:'__proto__'}])assert.throws(()=>parameters(rec,[{...row,...bad}]));
+ const checked={...row,checked:true};
+ const {features:[f]}=parameters(rec,[checked,{...checked,field:'quantity',parameter:'number',value:6}]);
+ assert.equal(f.parameters.number.unit,'pcs');
+ assert.equal(f.parameters.diameter.locator,row.locator);
+ assert.equal(f.parameters.diameter.status,'confirmed');
+ assert.equal(parameters(rec,[{...checked,value:6}]).issues.length,1);
+});
+test('repeated border pattern is a hint only; isolated digit stays available',()=>{
+ const a=Array.from({length:5},(_,i)=>({id:i,text:String(i+1),box:[15+92*i,5,11,13]}));
+ const b=classifyRegions([...a,{id:6,text:'3',box:[42,96,20,12]},{id:7,text:'ISO 286',box:[84,122,66,14]}]);
+ assert.equal(b.length,7);
+ assert.equal(b[0].hint,'possible_grid');
+ assert.equal(b[5].hint,'inspect');
+ assert.equal(b[6].hint,'metadata');
+});
+
+test('explicit drawing marks survive a mistaken note role without promoting plain digits',()=>{
+ const items=mapRows(found,[{text:'9×C0,4',role:'note',kind:'note'},{text:'12',role:'note'}]);
+ assert.equal(items[0].kind,'chamfer');
+ assert.equal(items[0].role,'size');
+ assert.equal(items[0].mark.quantity,9);
+ assert.equal(items[1].role,'note');
+});
+test('reordering does not change requirement identities or overwrite repeated sources',()=>{
+ const other={...row,feature:'other'};
+ const ids=rs=>parameters(rec,rs).source_requirements.map(r=>r.id).sort();
+ assert.deepEqual(ids([row,other]),ids([other,row]));
+ assert.throws(()=>parameters(rec,[{...row,unknown:true}]));
+});
+
+test('optional draft mode preserves every conflicting row but cannot confirm any of them',()=>{
+ const v={...row,checked:true},r=parameters(rec,[v,v,{...v,parameter:'conflict_1_diameter'}],true);
+ assert.equal(r.issues.length,2);
+ assert.equal(r.features[0].required.length,3);
+ assert.equal(Object.values(r.features[0].parameters).filter(v=>v.status==='ambiguous').length,2);
+ assert.equal(new Set(r.source_requirements.map(r=>r.id)).size,3);
+});
+
+import {validateOperation} from '../mcp/catalog.mjs';
+test('reject repeated vertices and straight arcs before sending a CAD operation',()=>{
+ const arc=segments=>validateOperation('create_arc_line_profile',{segments});
+ assert.throws(()=>arc([{start_mm:[17,-3]},{start_mm:[17,-3],via_mm:[21,5]}]),/DUPLICATE_VERTEX/);
+ assert.throws(()=>arc([{start_mm:[0,0],via_mm:[.5,.5]},{start_mm:[1,1]}]),/DEGENERATE_ARC/);
+ assert.throws(()=>arc([{start_mm:[0,0]},{start_mm:[1,1]},{start_mm:[1,0]}]),/REQUIRES_ARC/);
+ assert.doesNotThrow(()=>arc([{start_mm:[-11,7],via_mm:[0,18]},{start_mm:[11,7],via_mm:[0,-4]}]));
+ assert.throws(()=>validateOperation('create_polygon_profile',{plane:'Top',points_mm:[[0,0],[2,0],[2,2],[0,0]]}),/DUPLICATE_VERTEX/);
+});
+
+import {preflight} from '../mcp/vision/preflight.mjs';
+test('preflight checks axis bounds and circular extrema without assuming box intersection proves a cut',()=>{
+ const steps=[
+   {key:'stock',id:'create_block',args:{x_mm:2,y_mm:2,z_mm:4,center_mm:[0,5,2]}},
+   {key:'profile',id:'create_arc_line_profile',args:{segments:[{start_mm:[-6,0],via_mm:[0,6]},{start_mm:[6,0]}]}},
+   {key:'cutter',id:'extrude',args:{profile_ref:{$step:'profile'},depth_mm:3}},
+   {key:'cut',id:'boolean',args:{target_ref:{$step:'stock'},tool_ref:{$step:'cutter'},type:'Subtract'}}
+ ];
+ assert.deepEqual(preflight(steps).issues,[]);
+ steps[0].args.center_mm=[0,-5,2];
+ assert.equal(preflight(steps).issues[0].code,'NO_CUT_OVERLAP');
+ steps[1].args.segments[1].start_mm=[-6,0];
+ assert.equal(preflight(steps).issues[0].code,'PLAN_SCHEMA');
+});
+
+test('a short page offers an atomic smaller retry without advancing the revision',async()=>{
+ const r={drawing_id:'q',revision:14};
+ const b=await batch(null,r,src,found,{tile:1});
+ const retry=await batch(null,r,src,found,{tile:1,batch_id:b.batch_id,rows:[]});
+ assert.equal(retry.retry.limit,1);
+ assert.equal(retry.retry.revision,14);
+ assert.equal((await batch(null,r,src,found,retry.retry)).fragments.length,1);
+});

@@ -35,7 +35,7 @@ test('Harness stdio returns actual images, records revisions, keeps conflicts an
   assert.match(init.instructions,/tflex_vision_sweep/);
   const names=(await client.request('tools/list')).tools.map(t=>t.name);
   assert.ok(names.includes('tflex_tesseract_check')&&!names.includes('tflex_analyze_drawing'));
-  for(const suffix of ['detect_labels','detect_views','detect_dimension_lines','bind_dimensions','analyze_section','match_projections','validate_geometry','verify_passport'])
+  for(const suffix of ['read_batch','prepare_parameters','detect_labels','detect_views','detect_dimension_lines','bind_dimensions','analyze_section','match_projections','validate_geometry','verify_passport'])
     assert.ok(names.includes('tflex_'+suffix));
   const image=new PNG({width:1600,height:160}); image.data.fill(255);
   const file=path.join(dir,'пример.png');
@@ -44,6 +44,10 @@ test('Harness stdio returns actual images, records revisions, keeps conflicts an
   assert.equal(a.engine,'model');
   assert.equal(a.fragments.length,1);
   const check={drawing_id:a.drawing_id,revision:a.revision};
+  const empty=await client.tool('tflex_read_batch',{...check,tile:1});
+  assert.equal(empty.fragments.length,0);
+  await assert.rejects(client.tool('tflex_read_batch',{...check,tile:1,batch_id:empty.batch_id,
+    rows:[{text:'123',role:'size'}],observation:'empty'}),/BATCH_COUNT/);
   const verdict=await client.tool('tflex_verify_passport',check);
   assert.equal(verdict.ready_for_construction,false);
   assert.ok(verdict.issues.some(i=>i.code==='INCOMPLETE_PASSPORT'));

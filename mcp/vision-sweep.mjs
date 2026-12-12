@@ -78,7 +78,7 @@ export async function sweep(store,a){
   if(action==='next'){
     const {fragments}=await store.requestModelOcr(id,revision,[box]);
     return {...base,status:'needs_model_ocr',tile:index,total:plan.length,fragments,
-      instruction:'Определи элементы и опоры. Вызови tflex_detect_labels для этого tile с include_images=true. Используй label_id вместо bbox_1000 для найденных подписей. Укажи datum (базу, оси, направление глубины) когда они установлены. Вызови tflex_vision_sweep action=record для этого tile и revision. observation: вид, элементы, опоры стрелок. readings: до 8 надписей за вызов. Если есть ещё, укажи more=true и продолжай record с тем же tile и новой revision, в последней порции more=false. Для надписей укажи, bbox_1000=[лево,верх,право,низ] в шкале 0..1000 этого кадра, text, kind, role. Для пустой зоны readings=[] и объяснение. Сомнения в question. Не подставляй ожидаемые значения. Затем next.'};
+      instruction:'Уточни вид, опоры и базу. Используй tflex_read_batch по tile, повтори с batch_id и rows. Укажи datum и observation. Для пропуска детектора используй record с bbox_1000. Затем next.'};
   }
   if(action!=='record'||typeof observation!=='string'||!observation.trim()||observation.length>1000||
     (question!==undefined&&(typeof question!=='string'||question.length>500))||!Array.isArray(readings)||readings.length>64)
@@ -94,7 +94,7 @@ export async function sweep(store,a){
     question:[...new Set([prior?.question,question?.trim()].filter(Boolean))].join(' / ').slice(-1000)||undefined,
     rejected:prior?.rejected??[],more:a.more===true};
   const saved=await store.addModelReadings(id,revision,normalized,{index,row,datum:a.datum?.trim()});
-  return {...base,status:'succeeded',revision:saved.revision,added:saved.added_candidate_ids,
+  return {...base,status:'succeeded',revision:saved.revision,added:saved.added_candidate_ids,outcomes:saved.outcomes,
     rejected:row.rejected,more:row.more,
     remaining:plan.filter((_,i)=>i+1===index?row.more:(!seen[i+1]||seen[i+1].more)).length,
     instruction:row.more?'Продолжи record с тем же tile, новой revision и оставшимися надписями. В конце more=false.':'Вызови next с новой revision. Повторное чтение сохраняет старые кандидаты. Конфликты разбери при review.'};
