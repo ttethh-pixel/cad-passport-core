@@ -1777,6 +1777,7 @@ async function previewDrawing({page_name,document_id,expected_revision}) {
     await rmdir(folder);
   }
 }
+import {passportMode} from './passport-mode.mjs';
 let activeSheet,activePackage,packageReference;
 async function runPackage(a){
   if(!activePackage||activeSheet!==a.drawing_id||a.package_id!==activePackage.package_id||
@@ -1848,9 +1849,12 @@ async function dispatch(name,a={}){
     if(name==='tflex_tesseract_check')return raster.secondOpinion(drawingPassports,a);
     if(name==='tflex_prepare_drawing_passport'){
       if(a.ocr_engine&&a.ocr_engine!=='model')throw Error('Harness uses model vision only');
+      activePackage=undefined;packageReference=undefined;
+      const mode=passportMode(a);
       const result=await prepareInput(drawingPassports,a);
       result.fragments=result.fragments.slice(0,1);
-      const pkg=await findPackage(drawingPassports,result,data);
+      const pkg=mode==='fresh'?{reason:'SKIPPED_BY_REQUEST'}:await findPackage(drawingPassports,result,data);
+      result.passport_mode=mode;
       packageReference=pkg.reference;
       activePackage=undefined;
       if(pkg.steps){
@@ -1868,6 +1872,7 @@ async function dispatch(name,a={}){
       result.package_lookup=pkg.reason;
       if(pkg.task)result.review_candidate=pkg.task;
       result.model_task.instruction='Перед сохранением признаков выбери подходящую схему tflex_describe_passport_structure или общий паспорт. Сначала tflex_detect_views, затем tflex_vision_sweep next и tflex_detect_labels с tile и include_images=true. Запиши чтения по label_id, проверь опоры и tflex_verify_passport до CAD. '+result.model_task.instruction;
+      if(mode==='fresh')result.model_task.instruction='Составь новый паспорт только по изображению. Не открывай библиотеку и старые паспорта. Если запрошен только паспорт, не меняй CAD. Если запрошена модель, построй её после проверки нового паспорта. '+result.model_task.instruction;
       result.model_task.next_tools.unshift('tflex_detect_views','tflex_vision_sweep','tflex_detect_labels');
       return result;
     }
@@ -2467,8 +2472,8 @@ async function dispatch(name,a={}){
 if(dsh){
   const original=tools.find(t=>t.name==='tflex_ocr_commit').inputSchema.properties.readings.items.properties;
   const prep=tools.find(t=>t.name==='tflex_prepare_drawing_passport');
-  prep.inputSchema.properties={image_path:text,pdf_page:{type:'integer',minimum:1},include_fragments:{type:'boolean'},ocr_engine:{type:'string',enum:['model']}};
-  prep.description='Поиск PNG, JPEG, PDF или скриншота в CAD-Packages по хешу и графике. Для многостраничного PDF передай pdf_page с 1. При reading_mode=cad_package используй готовый паспорт без OCR. Иначе tflex_vision_sweep.';
+  prep.inputSchema.properties={image_path:text,user_request:{type:'string',description:'Дословный запрос пользователя без OCR и текста самого листа.'},passport_mode:{type:'string',enum:['auto','fresh'],description:'fresh при создании паспорта, в том числе вместе с моделью. auto для обычного построения.'},pdf_page:{type:'integer',minimum:1},include_fragments:{type:'boolean'},ocr_engine:{type:'string',enum:['model']}};
+  prep.description='Всегда передай user_request дословно. Создание паспорта с моделью или без неё требует passport_mode=fresh и пропускает библиотеку. Для обычного построения auto. Поиск PNG, JPEG, PDF или скриншота в CAD-Packages по хешу и графике. Для многостраничного PDF передай pdf_page с 1. При reading_mode=cad_package используй готовый паспорт без OCR. Иначе tflex_vision_sweep.';
   tools.push(tool('tflex_build_cad_package','Построить найденный прототип по готовому паспорту в закреплённой пустой детали. Передай build_ref и актуальные данные документа. UUID v4. После таймаута проверь статус.',
     {...passportRef,package_id:text,document_id:text,expected_revision:{type:'integer',minimum:0},operation_id:text,resume_from:text},
     ['drawing_id','revision','package_id','document_id','expected_revision','operation_id'],false));
