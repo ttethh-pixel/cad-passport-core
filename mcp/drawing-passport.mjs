@@ -318,14 +318,14 @@ export class DrawingPassports {
     const modelVision=engineMode==='model';
     let warning;
     const readSourceOcr=async source=>{
-      if (modelVision) return {engine:'model',reading_mode:'model_vision',...(this.guided&&{sweep:{}}),candidates:[],annotations:[]};
+      if (modelVision) return {engine:'model',reading_mode:'model_vision',...(this.guided&&{sweep:{},geometry_review:true}),candidates:[],annotations:[]};
       try {
         const {engine,candidates,annotations,elapsed_ms,warnings}=await this.analyzeSource(source,undefined,{detailed,tesseractFirst,engine:engineMode});
         return {engine,reading_mode:'external_ocr',candidates,annotations,elapsed_ms,warnings};
       } catch (error) {
         if (!['ocr_unavailable','ocr_timeout'].includes(error.code)) throw error;
         warning='Отдельный OCR недоступен. Прочитай лист и фрагменты моделью; не выдумывай неразборчивые значения.';
-        return {engine:'model',reading_mode:'model_vision',...(this.guided&&{sweep:{}}),candidates:[],annotations:[]};
+        return {engine:'model',reading_mode:'model_vision',...(this.guided&&{sweep:{},geometry_review:true}),candidates:[],annotations:[]};
       }
     };
     const record=await this.save({image_path:imagePath,candidate_ids:[],
@@ -718,7 +718,7 @@ export class DrawingPassports {
       const covered=new Set((body.passport.source_requirements??[]).map(item=>item.feature_id));
       const uncovered=body.features.filter(feature=>!covered.has(feature.id)).map(feature=>feature.id);
       return {status:'succeeded',drawing_id:id,revision:previous.revision,
-        ready_for_construction:audit.complete_for_listed_features && !audit.issues.length && !uncovered.length,
+        ready_for_construction:!sourceOcr?.geometry_review && audit.complete_for_listed_features && !audit.issues.length && !uncovered.length,
         missing:audit.missing,uncertain:audit.uncertain,issues:audit.issues,uncovered_features:uncovered,
         next_stage:initialPassportStage({drawing_id:id,revision,body,audit}),
         automatic_review:audit.automatic_review,...(audit.c2cad_rules?.length&&{c2cad_rules:audit.c2cad_rules}),

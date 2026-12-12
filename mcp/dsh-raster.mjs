@@ -7,7 +7,7 @@ import jpeg from 'jpeg-js';
 
 export const guided=true;
 
-async function decode(file){
+export async function decode(file){
   const data=await readFile(file);
   if(data.length>32*1024*1024)throw Error('Image exceeds 32 MiB');
   if(data[0]===255&&data[1]===216)return jpeg.decode(data,{maxResolutionInMP:24,maxMemoryUsageInMB:384});

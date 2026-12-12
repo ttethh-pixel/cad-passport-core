@@ -78,15 +78,15 @@ export async function sweep(store,a){
   if(action==='next'){
     const {fragments}=await store.requestModelOcr(id,revision,[box]);
     return {...base,status:'needs_model_ocr',tile:index,total:plan.length,fragments,
-      instruction:'Прочитай фрагмент сам. Укажи datum (базу, оси, направление глубины) когда они установлены. Вызови tflex_vision_sweep action=record для этого tile и revision. observation: вид, элементы, опоры стрелок. readings: до 8 надписей за вызов. Если есть ещё, укажи more=true и продолжай record с тем же tile и новой revision, в последней порции more=false. Для надписей укажи, bbox_1000=[лево,верх,право,низ] в шкале 0..1000 этого кадра, text, kind, role. Для пустой зоны readings=[] и объяснение. Сомнения в question. Не подставляй ожидаемые значения. Затем next.'};
+      instruction:'Определи элементы и опоры. Вызови tflex_detect_labels для этого tile с include_images=true. Используй label_id вместо bbox_1000 для найденных подписей. Укажи datum (базу, оси, направление глубины) когда они установлены. Вызови tflex_vision_sweep action=record для этого tile и revision. observation: вид, элементы, опоры стрелок. readings: до 8 надписей за вызов. Если есть ещё, укажи more=true и продолжай record с тем же tile и новой revision, в последней порции more=false. Для надписей укажи, bbox_1000=[лево,верх,право,низ] в шкале 0..1000 этого кадра, text, kind, role. Для пустой зоны readings=[] и объяснение. Сомнения в question. Не подставляй ожидаемые значения. Затем next.'};
   }
   if(action!=='record'||typeof observation!=='string'||!observation.trim()||observation.length>1000||
     (question!==undefined&&(typeof question!=='string'||question.length>500))||!Array.isArray(readings)||readings.length>64)
     throw Error('Invalid record: provide observation and up to 64 readings');
-  const normalized=readings.map(({bbox_1000,text,kind,role})=>{
+  const normalized=readings.map(({bbox_1000,text,kind,role,verifiedBox})=>{
     if(!kind)throw Error('Specify kind');
     if(kind==='note'&&!['note','reference'].includes(role))throw Error('Text labels require note or reference role');
-    return {text,kind,role,box:project(box,bbox_1000)};
+    return {text,kind,role,box:verifiedBox??project(box,bbox_1000)};
   });
   if(a.datum!==undefined&&(typeof a.datum!=='string'||!a.datum.trim()||a.datum.length>600))throw Error('Invalid datum');
   const prior=seen[index]?.more?seen[index]:undefined;

@@ -22,6 +22,14 @@ async function walk(dir,accept){
 for(const rel of ['LICENSE','Configure-DSH.ps1','HARNESS-README.md','mcp/package.json','mcp/package-lock.json',
   'mcp/building-instructions.txt','mcp/dsh-instructions.txt'])await copy(rel);
 for(const name of await readdir(path.join(root,'mcp')))if(/^[\w-]+\.m?js$/.test(name))await copy('mcp/'+name);
+await walk('mcp/vision',rel=>/\.(mjs|onnx|txt)$/.test(rel));
+for(const dep of ['onnxruntime-web','onnxruntime-common','@techstark/opencv-js']){
+  const base='mcp/node_modules/'+dep;
+  await copy(base+'/package.json');
+  if(dep==='onnxruntime-web')await walk(base+'/dist',rel=>/\/(ort\.node\.min\.m?js|ort-wasm-simd-threaded(\.jsep)?\.(wasm|mjs))$/.test(rel));
+  if(dep==='onnxruntime-common')await walk(base+'/dist',rel=>/\.(js|json)$/.test(rel));
+  if(dep.startsWith('@')){await copy(base+'/LICENSE');await copy(base+'/dist/opencv.js');}
+}
 await walk('catalog',rel=>rel.endsWith('.json'));
 await walk('mcp/release-recipes',rel=>/\.(cs|json|md)$/.test(rel));
 await walk('dsh-plugin-bundle',rel=>/\.(json|md|svg)$/.test(rel));

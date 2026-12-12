@@ -15,7 +15,9 @@
     "node": ">=18"
   },
   "dependencies": {
+    "@techstark/opencv-js": "4.10.0-release.1",
     "jpeg-js": "0.4.4",
+    "onnxruntime-web": "1.22.0",
     "pngjs": "7.0.0"
   }
 }

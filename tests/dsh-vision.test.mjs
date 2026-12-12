@@ -35,12 +35,18 @@ test('Harness stdio returns actual images, records revisions, keeps conflicts an
   assert.match(init.instructions,/tflex_vision_sweep/);
   const names=(await client.request('tools/list')).tools.map(t=>t.name);
   assert.ok(names.includes('tflex_tesseract_check')&&!names.includes('tflex_analyze_drawing'));
+  for(const suffix of ['detect_labels','detect_views','detect_dimension_lines','bind_dimensions','analyze_section','match_projections','validate_geometry','verify_passport'])
+    assert.ok(names.includes('tflex_'+suffix));
   const image=new PNG({width:1600,height:160}); image.data.fill(255);
   const file=path.join(dir,'пример.png');
   await writeFile(file,PNG.sync.write(image));
   const a=await client.tool('tflex_prepare_drawing_passport',{image_path:file,detailed:true});
   assert.equal(a.engine,'model');
   assert.equal(a.fragments.length,1);
+  const check={drawing_id:a.drawing_id,revision:a.revision};
+  const verdict=await client.tool('tflex_verify_passport',check);
+  assert.equal(verdict.ready_for_construction,false);
+  assert.ok(verdict.issues.some(i=>i.code==='INCOMPLETE_PASSPORT'));
   const name='tflex_vision_sweep';
   const ref={drawing_id:a.drawing_id,revision:1};
   const result=await client.request('tools/call',{name,arguments:{...ref,action:'next'}});

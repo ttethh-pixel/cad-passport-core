@@ -96,11 +96,12 @@ def build(root, output, bridge=None, node=None, node_license=None, ocr_runtime=N
                 ocr_files.append((p, 'mcp/ocr-runtime/' + rel.as_posix()))
     files = {Path(p) for p in REQUIRED}
     files.update(collect_tree(root, 'mcp', {'.mjs', '.js'}))
-    for name in ('pngjs','jpeg-js'):
+    files.update(collect_tree(root, 'mcp/vision', {'.txt','.onnx'}))
+    for name in ('pngjs','jpeg-js','onnxruntime-web','onnxruntime-common','@techstark/opencv-js'):
         folder = 'mcp/node_modules/' + name
         if not (root / folder / 'package.json').is_file():
             raise ValueError('Run npm ci --prefix mcp --ignore-scripts before packaging')
-        files.update(collect_tree(root, folder, {'.js', '.json', ''}))
+        files.update(collect_tree(root, folder, {'.js', '.json', '.mjs', '.wasm', ''}))
     # Reviewed bundled recipe material, never machine-local candidate/verified registries.
     files.update(collect_tree(root, 'mcp/release-recipes', {'.json', '.cs', '.md'}))
     files.update(collect_tree(root, 'catalog', {'.json'}))

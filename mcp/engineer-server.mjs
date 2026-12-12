@@ -63,6 +63,7 @@ import { docsTools, callDocsTool, configureDocsFromConnect } from './tflex-docs.
 
 const data=process.env.TFLEX_ASSISTANT_DATA || path.join(process.env.LOCALAPPDATA||os.tmpdir(),'TflexAssistant');
 const dsh=process.argv.includes('--dsh-vision');
+const vision=dsh?await import('./vision/tools.mjs'):undefined;
 const raster=dsh?await import('./dsh-raster.mjs'):undefined;
 const drawingPassports=new DrawingPassports(path.join(data,'drawing-passports'),undefined,undefined,undefined,raster);
 const disabled=new Set(['tflex_analyze_drawing','tflex_read_drawing_region_ocr','tflex_read_drawing_dimension_candidates',
@@ -708,6 +709,7 @@ async function workflowRun(a,{expectedSourceSha256,outerOperationId}={}){
     const {drawing_id,revision}=a.passport_source;
     const record=await drawingPassports.get(drawing_id);
     if(record.revision!==revision)throw Error('PASSPORT_REVISION_MISMATCH');
+    vision?.requireVerified(record);
     const {match}=await matchPassportRecipe(record,undefined,workflowEnvironment());
     if(!match||match.id!==a.id||match.source_sha256!==workflow.source_sha256||
        requestHash(match.args)!==requestHash(a.args||{}))throw Error('PASSPORT_RECIPE_MISMATCH');
@@ -880,6 +882,7 @@ async function autoSequence(a){
         const {drawing_id,revision}=step.passport_source;
         const record=await drawingPassports.get(drawing_id);
         if(record.revision!==revision)throw Error('PASSPORT_REVISION_MISMATCH');
+        vision?.requireVerified(record);
         const {match}=await matchPassportRecipe(record,undefined,workflowEnvironment());
         if(!match||match.id!==step.id||match.source_sha256!==workflow.source_sha256||
            requestHash(match.args)!==requestHash(step.args))throw Error('PASSPORT_RECIPE_MISMATCH');
@@ -1758,6 +1761,7 @@ async function previewDrawing({page_name,document_id,expected_revision}) {
 }
 async function call(name,a={}){
   if(dsh){
+    if(vision.isVision(name))return vision.runVision(drawingPassports,name,a);
     if(disabled.has(name))throw Error('Use tflex_vision_sweep in Harness');
     if(name==='tflex_vision_sweep'&&a.action==='detail'){
       const source=await drawingPassports.requestModelOcr(a.drawing_id,a.revision,[a.box]);
@@ -1765,14 +1769,14 @@ async function call(name,a={}){
       return {...source,fragments:[{...frame,box:a.box}],
         instruction:'Перечитай надпись. Это повёрнутый кадр. Для tflex_ocr_commit укажи рамку надписи в исходных пикселях, не в координатах повёрнутого кадра.'};
     }
-    if(name==='tflex_vision_sweep')return sweep(drawingPassports,a);
+    if(name==='tflex_vision_sweep')return sweep(drawingPassports,await vision.resolveLabels(drawingPassports,a));
     if(name==='tflex_tesseract_check')return raster.secondOpinion(drawingPassports,a);
     if(name==='tflex_prepare_drawing_passport'){
       if(a.ocr_engine&&a.ocr_engine!=='model')throw Error('Harness uses model vision only');
       const result=await drawingPassports.prepare(a.image_path,a.include_fragments,false,false,'model');
       result.fragments=result.fragments.slice(0,1);
-      result.model_task.instruction='Сначала определи виды и базу по обзору. Затем tflex_vision_sweep action=next, record для каждого кадра, review для сверки. '+result.model_task.instruction;
-      result.model_task.next_tools.unshift('tflex_vision_sweep');
+      result.model_task.instruction='Сначала tflex_detect_views, затем tflex_vision_sweep next и tflex_detect_labels с tile и include_images=true. Запиши чтения по label_id, проверь опоры и tflex_verify_passport до CAD. '+result.model_task.instruction;
+      result.model_task.next_tools.unshift('tflex_detect_views','tflex_vision_sweep','tflex_detect_labels');
       return result;
     }
   }
@@ -1963,6 +1967,7 @@ async function call(name,a={}){
         if(unknown.size)throw Error('OUTCOME_UNKNOWN: reconcile before preparing the passport plan');
         const record=await drawingPassports.get(a.drawing_id);
         if(record.revision!==a.passport_revision)throw Error('PASSPORT_REVISION_MISMATCH');
+        vision?.requireVerified(record);
         async function continuePassportPlan(request){
           const ids=a.completed_operations;
           if(!Array.isArray(ids)||!ids.length||ids.length>request.steps.length||
@@ -2223,6 +2228,7 @@ async function call(name,a={}){
       }
       const plan=buildPlans.get(a.plan_id);
       if(!plan)throw Error('BUILD_PLAN_SESSION_NOT_FOUND');
+      if(plan.passport&&vision)vision.requireVerified(await drawingPassports.get(plan.passport.drawing_id));
       if(plan.passport&&(await drawingPassports.get(plan.passport.drawing_id)).revision!==plan.passport.revision)
         throw Error('PASSPORT_REVISION_MISMATCH');
       if(unknown.size)throw Error('OUTCOME_UNKNOWN: reconcile before continuing the build plan');
@@ -2365,13 +2371,14 @@ if(dsh){
   const prep=tools.find(t=>t.name==='tflex_prepare_drawing_passport');
   prep.inputSchema.properties={image_path:text,include_fragments:{type:'boolean'},ocr_engine:{type:'string',enum:['model']}};
   prep.description='PNG/JPEG. Обзор для модели Harness. Продолжи через tflex_vision_sweep.';
+  tools.push(...vision.registerVision(tool,passportRef));
   tools.push(tool('tflex_vision_sweep','Обойти все фрагменты оригинала. next выдаёт кадр, record сохраняет наблюдение и надписи новой ревизией, review сверяет охват, опоры, конфликты и пробелы.',{
     ...passportRef,action:{type:'string',enum:['next','record','review','detail']},tile:{type:'integer',minimum:1},
     box:original.box,rotation:{type:'integer',enum:[0,90,180,270]},more:{type:'boolean',description:'Остались надписи на этом кадре. Продолжить record с новой revision.'},datum:{type:'string',maxLength:600},
     observation:{type:'string',maxLength:1000},question:{type:'string',maxLength:500},
     readings:{type:'array',maxItems:64,items:{...object,properties:{
-      bbox_1000:{type:'array',minItems:4,maxItems:4,items:{type:'integer',minimum:0,maximum:1000},description:'x1,y1,x2,y2 relative to this crop'},
-      text,kind:{...original.kind,enum:[...original.kind.enum,'note']},role:original.role},required:['bbox_1000','text','kind','role']}}
+      label_id:text,bbox_1000:{type:'array',minItems:4,maxItems:4,items:{type:'integer',minimum:0,maximum:1000},description:'x1,y1,x2,y2 relative to this crop'},
+      text,kind:{...original.kind,enum:[...original.kind.enum,'note']},role:original.role},required:['text','kind','role']}}
   },['drawing_id','revision','action'],false),
   tool('tflex_tesseract_check','Только дополнительное мнение для одной спорной строки. Паспорт не меняет.',{
     ...passportRef,box:original.box,rotation:{type:'integer',enum:[0,90,180,270]}},['drawing_id','revision','box']));
@@ -2389,7 +2396,7 @@ async function message(m){
     else if(['resources/list','prompts/list'].includes(m.method))reply.result=m.method==='resources/list'?{resources:[]}:{prompts:[]};
     else if(m.method==='tools/call'){
       const result=await call(m.params.name,m.params.arguments||{});const failed=['failed','partial','verification_failed','committed_unverified','outcome_unknown'].includes(result?.status);
-      if(['tflex_vision_sweep','tflex_drawing_passport_fragments','tflex_prepare_drawing_passport','tflex_ocr_with_model'].includes(m.params.name)){
+      if(['tflex_detect_labels','tflex_vision_sweep','tflex_drawing_passport_fragments','tflex_prepare_drawing_passport','tflex_ocr_with_model'].includes(m.params.name)){
         const pictures=[];
         const fragments=result.fragments.map(({png,...fragment})=>{
           if(png)pictures.push({type:'image',mimeType:'image/png',data:png});

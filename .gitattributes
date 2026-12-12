@@ -12,3 +12,4 @@ mcp/workflows.mjs text eol=crlf
 mcp/workflow-refs.mjs text eol=crlf
 mcp/passport-recipe-definitions.mjs text eol=crlf
 mcp/passport-recipe.mjs text eol=crlf
+mcp/vision/*.onnx -text
