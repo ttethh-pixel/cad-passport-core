@@ -33,7 +33,7 @@ for(const dep of ['onnxruntime-web','onnxruntime-common','@techstark/opencv-js']
 await walk('catalog',rel=>rel.endsWith('.json'));
 await walk('mcp/release-recipes',rel=>/\.(cs|json|md)$/.test(rel));
 await walk('dsh-plugin-bundle',rel=>/\.(json|md|svg)$/.test(rel));
-for(const name of ['jpeg-js','pngjs'])await walk('mcp/node_modules/'+name,rel=>/\.(js|json)$|LICENSE/i.test(rel));
+for(const name of ['jpeg-js','pngjs','z3-solver','async-mutex','tslib','clipper2-wasm'])await walk('mcp/node_modules/'+name,rel=>/\.(js|json|wasm)$|LICENSE/i.test(rel));
 const patch=await readFile(path.join(root,'dsh-plugin-bundle/cordis.patch.yml'),'utf8');
 if(!patch.includes('__RUN_CONFIGURE_DSH_PS1_FIRST__')||/[a-z]:[\\/]/i.test(patch))throw Error('Package from the unconfigured Git template');
 await writeFile(path.join(out,'dsh-plugin-bundle/cordis.patch.yml'),patch);

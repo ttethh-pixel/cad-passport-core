@@ -218,7 +218,7 @@ const tools=[
       mode:{type:'string',enum:['through','blind']},position:{type:'string',enum:['center','offset']},
       axis:{type:'string',enum:['X','Y','Z']},result_kind:{type:'string',enum:['solid','profile','surface','curve']},params:{type:'object'}
     }}]}},operation_ids:{type:'array',items:text,maxItems:256}},['stages']),
-  tool('tflex_check_build_plan','Без мутаций проверить 1–20 шагов или рассчитать до 32 шагов из axial_stations_mm для пустой детали. Станция задаёт [Z, наружный Ø, внутренний Ø]; повтор Z задаёт ступень. Для предыдущего шага с key="blank" укажите "target_ref":{"$step":"blank"}. Для отложенного выбора топологии используйте $select. Проверки checks относятся к result_body, model, face, edge или material. Для material передайте expected.samples с point_mm и enclosure inside/outside. Ответ first_call содержит готовые аргументы первого шага для tflex_run.',{
+  tool('tflex_check_build_plan','Без мутаций проверить 1–20 шагов или рассчитать до 32 шагов из axial_stations_mm для пустой детали. Станция задаёт [Z, наружный Ø, внутренний Ø]; повтор Z задаёт ступень. Для предыдущего шага с key="blank" укажите "target_ref":{"$step":"blank"}. Для отложенного выбора топологии используйте $select. expected.size_mm операции boolean относится ко всей модели. Для отдельного тела используй checks с result_body. Проверки checks относятся к result_body, model, face, edge или material. Для material передайте expected.samples с point_mm и enclosure inside/outside. Ответ first_call содержит готовые аргументы первого шага для tflex_run.',{
     document_id:text,expected_revision:{type:'integer',minimum:0},steps:{type:'array',minItems:1,maxItems:20,items:{
       ...object,properties:{key:text,id:text,args:{type:'object'}},required:['key','id','args'],
     }},
@@ -1759,7 +1759,26 @@ async function previewDrawing({page_name,document_id,expected_revision}) {
     await rmdir(folder);
   }
 }
+let activeSheet;
+async function guardDrawing(){
+  if(!dsh||!activeSheet)return;
+  const id=activeSheet,r=await drawingPassports.get(id);
+  if(id!==activeSheet)throw Error('Drawing changed');
+  vision.requireVerified(r);
+}
 async function call(name,a={}){
+  if(dsh&&name==='tflex_end_drawing_task'){
+    if(!activeSheet||a.drawing_id!==activeSheet||a.revision!==(await drawingPassports.get(activeSheet)).revision)
+      throw Error('Specify current drawing and revision');
+    activeSheet=undefined;
+    return {status:'succeeded',mode:'standalone'};
+  }
+  const result=await dispatch(name,a);
+  if(dsh&&result?.drawing_id&&result.status!=='failed'&&
+    (name.includes('passport')||name==='tflex_vision_sweep'||vision.isVision(name)))activeSheet=result.drawing_id;
+  return result;
+}
+async function dispatch(name,a={}){
   if(dsh){
     if(vision.isVision(name))return vision.runVision(drawingPassports,name,a);
     if(disabled.has(name))throw Error('Use tflex_vision_sweep in Harness');
@@ -1775,7 +1794,7 @@ async function call(name,a={}){
       if(a.ocr_engine&&a.ocr_engine!=='model')throw Error('Harness uses model vision only');
       const result=await drawingPassports.prepare(a.image_path,a.include_fragments,false,false,'model');
       result.fragments=result.fragments.slice(0,1);
-      result.model_task.instruction='Сначала tflex_detect_views, затем tflex_vision_sweep next и tflex_detect_labels с tile и include_images=true. Запиши чтения по label_id, проверь опоры и tflex_verify_passport до CAD. '+result.model_task.instruction;
+      result.model_task.instruction='Перед сохранением признаков выбери подходящую схему tflex_describe_passport_structure или общий паспорт. Сначала tflex_detect_views, затем tflex_vision_sweep next и tflex_detect_labels с tile и include_images=true. Запиши чтения по label_id, проверь опоры и tflex_verify_passport до CAD. '+result.model_task.instruction;
       result.model_task.next_tools.unshift('tflex_detect_views','tflex_vision_sweep','tflex_detect_labels');
       return result;
     }
@@ -1938,6 +1957,7 @@ async function call(name,a={}){
   });
   if(['tflex_check_build_plan','tflex_prepare_passport_build_plan','tflex_next_build_step'].includes(name)){
     const service=mutationQueue.then(async()=>{
+      await guardDrawing();
       const dependencies={
         requiresUnavailableMassProperties,
         readContext:()=>post({action:'context'}),
@@ -2296,9 +2316,13 @@ async function call(name,a={}){
   if(name==='tflex_preview_workflow_candidate')return previewWorkflowCandidate(a.id,a.args);
   if(name==='tflex_list_candidates')return listCandidates(undefined,workflowEnvironment());
   const doc=await callDocsTool(name,a);if(doc)return doc;
-  if(name==='tflex_run'){const next=mutationQueue.then(()=>a.id?.startsWith('recipe:')?workflowRun(a):run(a));mutationQueue=next.catch(()=>{});return next;}
+  if(name==='tflex_run'){const next=mutationQueue.then(async()=>{
+    const recipe=a.id?.startsWith('recipe:');
+    if(dsh&&activeSheet&&(recipe||describeOperation(a.id)?.mutates!==false))await guardDrawing();
+    return recipe?workflowRun(a):run(a);
+  });mutationQueue=next.catch(()=>{});return next;}
   if(name==='tflex_run_auto_sequence'){
-    const next=mutationQueue.then(()=>autoSequence(a));mutationQueue=next.catch(()=>{});return next;
+    const next=mutationQueue.then(async()=>{await guardDrawing();return autoSequence(a);});mutationQueue=next.catch(()=>{});return next;
   }
   if(name==='tflex_disconnect'){
     await mutationQueue;const result=await post({action:'disconnect'});await unlink(lockPath);connection=null;lockPath=null;records.clear();unknown.clear();buildPlans.clear();return result;
@@ -2371,6 +2395,7 @@ if(dsh){
   const prep=tools.find(t=>t.name==='tflex_prepare_drawing_passport');
   prep.inputSchema.properties={image_path:text,include_fragments:{type:'boolean'},ocr_engine:{type:'string',enum:['model']}};
   prep.description='PNG/JPEG. Обзор для модели Harness. Продолжи через tflex_vision_sweep.';
+  tools.push(tool('tflex_end_drawing_task','Закрыть задачу по листу только при переходе пользователя к независимой задаче без чертежа. Не применять для обхода проверки.',passportRef,['drawing_id','revision'],false));
   tools.push(...vision.registerVision(tool,passportRef));
   tools.push(tool('tflex_vision_sweep','Обойти все фрагменты оригинала. next выдаёт кадр, record сохраняет наблюдение и надписи новой ревизией, review сверяет охват, опоры, конфликты и пробелы.',{
     ...passportRef,action:{type:'string',enum:['next','record','review','detail']},tile:{type:'integer',minimum:1},

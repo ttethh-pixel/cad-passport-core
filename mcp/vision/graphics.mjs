@@ -3,6 +3,7 @@ import {clip,valid,center,contains} from './regions.mjs';
 const ready=new Promise(resolve=>{if(cv.Mat)resolve();else cv.onRuntimeInitialized=()=>resolve();});
 const dist=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
 function gray(src,x,y){
+  x=Math.round(x);y=Math.round(y);
   const i=4*(y*src.width+x),p=src.data;
   return 255-(255-(p[i]+p[i+1]+p[i+2])/3)*p[i+3]/255;
 }
@@ -132,7 +133,7 @@ export function dimensions(src,{segments},labels){
       const [x,y]=t.a,[u,v]=t.b;
       const k=((cx-x)*(u-x)+(cy-y)*(v-y))/dist(t.a,t.b)**2;
       const offset=Math.abs((cx-x)*(v-y)-(cy-y)*(u-x))/dist(t.a,t.b);
-      if(k<-.35||k>1.35||offset>size*1.25||offset<size*.22||t.length<size*.7)continue;
+      if(k<-.35||k>1.35||offset>size*1.4||offset<size*.22||t.length<size*.42)continue;
       const tips=[t.a,t.b].map((p,i)=>taper(src,p,i?t.a:t.b));
       const extensions=[t.a,t.b].map(p=>(t.axis==='oblique'?segments:byAxis[t.axis==='x'?'y':'x']).find(r=>{
         if(r.axis===t.axis||r.axis==='oblique')return false;
@@ -142,15 +143,16 @@ export function dimensions(src,{segments},labels){
       // Horizontal text is often above its line, vertical text to its left.
       // This is a tie-breaker only; retain candidates on both sides.
       const placement=t.axis==='y'?x>cx:t.axis==='x'&&y>cy;
-      const score=(placement?1.4:0)+(t.axis==='oblique'?-2:0)+extensions.filter(Boolean).length*2+tips.filter(Boolean).length*2+
-        (k>=0&&k<=1?1:0)-Math.abs(offset/size-.65)-((t.axis==='y')!==(h>w)?1:0);
+      const score=(placement?2:0)+(t.axis==='oblique'?-3:0)+extensions.filter(Boolean).length*1.5+tips.filter(Boolean).length*.8+
+        (k>=0&&k<=1?1:0)-Math.abs(offset/size-.46)*5-Math.abs(k-.5)*6-
+        ((t.axis==='y'?w>h*1.15:h>w*1.15)?2:0);
       options.push({segment:t.id,axis:t.axis,anchors:[t.a,t.b],arrow_evidence:tips,extensions,score:+score.toFixed(2)});
     }
     options.sort((a,b)=>b.score-a.score);
     const distinct=[];
     for(const o of options){
       if(!distinct.some(t=>dist(o.anchors[0],t.anchors[0])<5&&dist(o.anchors[1],t.anchors[1])<5))distinct.push(o);
-      if(distinct.length===3)break;
+      if(distinct.length===8)break;
     }
     const best=options[0],ambiguous=best&&options.some(o=>o!==best&&best.score-o.score<.6&&
       (dist(best.anchors[0],o.anchors[0])>6||dist(best.anchors[1],o.anchors[1])>6));

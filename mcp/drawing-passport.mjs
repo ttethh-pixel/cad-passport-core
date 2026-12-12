@@ -1,3 +1,4 @@
+import {nominal} from './dimension-text.mjs';
 import {mkdir, readdir, readFile, writeFile, link, unlink, copyFile, lstat, open, stat} from 'node:fs/promises';
 import {createHash, randomUUID} from 'node:crypto';
 import path from 'node:path';
@@ -96,10 +97,12 @@ function ocrValueIssues(features, candidates) {
         note:'Чтение помечено как '+candidate.role+', а не конечный размер; не связывай числовым номиналом.'});
       continue;
     }
-    const value=standaloneDimension.exec(candidate?.text??'');
+    const group=nominal(candidate?.text);
+      const count=['count','pcs','шт','1'].includes(entry.unit);
+      const value=standaloneDimension.exec(group?.count?(count?String(group.count):'Ø'+group.mm):candidate?.text??'');
     if (!value) continue;
     const recognized=Number(value[1].replace('−','-').replace(',','.'));
-    const label=candidate.text.trim();
+    const label=group?.count?(count?'':group.kind==='radius'?'R':'Ø'):candidate.text.trim();
     const suffix=label.endsWith('°');
     const observedKind=suffix?'angle':/^[Ø⌀ФΦ]/iu.test(label)?'diameter':/^R/iu.test(label)?'radius':null;
     const expectedKind=entry.unit==='deg'?'angle':

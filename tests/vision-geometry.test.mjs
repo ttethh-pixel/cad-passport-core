@@ -71,8 +71,10 @@ test('final verification blocks missing reviews, unread labels and conflicts',()
   assert.ok(!verify(record(),{pairs:[pair]},[],['L1']).ready_for_construction);
   assert.ok(verify(record(),{pairs:[pair]},[],[]).ready_for_construction);
 });
-test('all eight tools register and acceptance is pinned to the inspected revision',async t=>{
-  assert.equal(registerVision(name=>name,{}).length,8);
+test('vision tools register and acceptance is pinned to the inspected revision',async t=>{
+  const names=registerVision(name=>name,{});
+  assert.ok(names.includes('tflex_dimension_graph')&&names.includes('tflex_verify_passport'));
+  assert.equal(new Set(names).size,names.length);
   const root=await mkdtemp(path.join(os.tmpdir(),'проверка MCP '));
   t.after(()=>rm(root,{recursive:true,force:true}));
   const src=raster(()=>false),r=record(),bytes=PNG.sync.write(src);

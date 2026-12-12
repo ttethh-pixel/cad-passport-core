@@ -1,0 +1,90 @@
+import {dimensions} from './graphics.mjs';
+import {contains,center} from './regions.mjs';
+
+import {nominal} from '../dimension-text.mjs';
+export const orthos=r=>r.body.passport.views.filter(v=>v.reviewed&&['section','view','detail'].includes(v.kind));
+const median=a=>{const b=a.slice().sort((x,y)=>x-y);return (b[b.length>>1]+b[(b.length-1)>>1])/2;};
+const round=n=>+n.toFixed(4);
+// One vote per independent dimension line. Fit without using alternative OCR values.
+export function calibration(edges){
+  const votes=new Map();
+  for(const e of edges){
+    const o=e.line;
+    if(!o||o.length<18||!o.extensions.every(Boolean)||e.count||e.kind==='radius'||e.mm<=0)continue;
+    votes.set(o.segment,o.length/e.mm);
+  }
+  const data=[...votes.values()];
+  const clusters=data.map(v=>data.filter(x=>Math.abs(x/v-1)<.075)).sort((a,b)=>b.length-a.length);
+  const c=clusters[0];
+  if(!c||c.length<3||clusters.some(d=>d.length===c.length&&Math.abs(median(d)/median(c)-1)>.1))return null;
+  const k=median(c),mad=median(c.map(v=>Math.abs(v-k)));
+  return {px_per_mm:round(k),mad:round(mad),inliers:c.length,votes:data.length};
+}
+function chooseView(views,o,c){
+  const candidates=views.map(v=>{
+    const [x,y,w,h]=v.box,pad=Math.min(w,h)*.05;
+    const inView=p=>contains([x-pad,y-pad,w+2*pad,h+2*pad],p);
+    return {id:v.id,n:(o?.anchors??[]).filter(inView).length*2+Number(inView(center(c.box)))+(o?.anchors??[]).filter(p=>contains(v.box,p)).length};
+  }).sort((a,b)=>b.n-a.n);
+  return candidates[0]?.n&&candidates[0].n!==candidates[1]?.n?candidates[0].id:null;
+}
+export function dimensionGraph(r,src,g){
+  const readings=r.ocr.candidates.filter(c=>!r.body.ignored_ids?.includes(c.id)&&(!c.role||c.role==='size')&&nominal(c.text));
+  if(readings.length>500)throw Error('Split a dense drawing into sheets (500 dimensions maximum)');
+  const views=orthos(r);
+  const ds=dimensions(src,g,readings);
+  const edges=readings.map((c,i)=>{
+    const value=nominal(c.text);
+    const lines=ds[i].options.filter(l=>l.axis!=='oblique').map(l=>{
+      const a=l.axis==='x'?0:1;
+      return {...l,span:l.anchors.map(p=>p[a]),length:Math.abs(l.anchors[1][a]-l.anchors[0][a])};
+    });
+    const line=lines[0],view_id=chooseView(views,line,c);
+    const parameters=r.body.features.flatMap(f=>Object.entries(f.parameters).filter(([,p])=>p.candidate_ids?.includes(c.id))
+      .map(([key])=>f.id+'.'+key));
+    return {id:c.id,box:c.box,...value,view_id,parameters,line,alternatives:lines.slice(1),flags:[]};
+  });
+  // Use a leave-one-out estimate only to rank alternate line attachments, never to change OCR.
+  for(const e of edges){
+    if(!e.view_id||e.kind==='radius'||e.count||!e.line)continue;
+    const fit=calibration(edges.filter(p=>p.view_id===e.view_id&&p.line?.segment!==e.line.segment));
+    if(!fit)continue;
+    const err=l=>Math.abs(l.length-e.mm*fit.px_per_mm);
+    const alt=e.alternatives.find(l=>l.extensions.every(Boolean)&&err(l)<Math.max(4,l.length*.05));
+    if(alt&&err(e.line)>Math.max(5,e.line.length*.08)){
+      e.alternatives=[e.line,...e.alternatives.filter(l=>l!==alt)];
+      e.line=alt;e.flags.push('CHECK_ALTERNATE_LINE');
+    }
+  }
+  for(const e of edges)e.alternatives=e.alternatives.slice(0,2);
+  const scales=views.map(v=>({view_id:v.id,fit:calibration(edges.filter(e=>e.view_id===v.id))}));
+  const relations=[];
+  for(const e of edges){
+    const l=e.line;
+    if(!e.view_id)e.flags.push('CHECK_VIEW');
+    if(e.count||e.kind==='radius'){e.flags.push('CHECK_LEADER');continue;}
+    if(!l){e.flags.push('NO_LINE');continue;}
+    if(!l.extensions.every(Boolean)||!l.arrow_evidence.every(Boolean))e.flags.push('CHECK_ENDPOINTS');
+    const peers=edges.filter(b=>b.view_id===e.view_id&&b.line?.segment!==l.segment);
+    const fit=e.view_id&&calibration(peers);
+    if(fit){
+      e.span_mm=round(l.length/fit.px_per_mm);
+      if(Math.abs(e.mm-e.span_mm)>Math.max(4/fit.px_per_mm,e.mm*Math.max(.06,4*fit.mad/fit.px_per_mm)))e.flags.push('SCALE_OUTLIER');
+    }else e.flags.push('NO_INDEPENDENT_SCALE');
+    if(!e.view_id||!l.extensions.every(Boolean)||e.flags.includes('SCALE_OUTLIER'))continue;
+    const near=(a,b)=>Math.abs(a-b)<=3;
+    const [lo,hi]=l.span;
+    const parallel=peers.filter(p=>p.line?.axis===l.axis&&!p.count&&p.kind!=='radius'&&p.line.extensions.every(Boolean));
+    for(const p of parallel){
+      const [a,b]=p.line.span;
+      if(near(a,lo)&&near(b,hi)&&p.id<e.id)relations.push({kind:'equal',ids:[e.id,p.id],residual_mm:round(e.mm-p.mm)});
+      if((near(a,lo)&&b<hi-4)||(near(b,hi)&&a>lo+4)){
+        relations.push({kind:'nested',ids:[e.id,p.id],remaining_mm:round(e.mm-p.mm),role_hint:'outer_and_partial_span'});
+        if(near(a,lo))for(const q of parallel.filter(q=>near(q.line.span[0],b)&&near(q.line.span[1],hi)).slice(0,3))
+          relations.push({kind:'sum',ids:[e.id,p.id,q.id],residual_mm:round(e.mm-p.mm-q.mm)});
+      }
+    }
+  }
+  const conflicts=relations.filter(t=>t.remaining_mm<=0||Math.abs(t.residual_mm)>1e-6);
+  return {scales,edges,relations,conflicts,scope:'Опоры и связи предположительные. Выброс требует перечитать надпись и проверить выносные. Не заменять номинал измерением растра.'};
+}

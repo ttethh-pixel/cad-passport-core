@@ -1,3 +1,5 @@
+import {dimensionGraph,orthos} from './graph.mjs';
+import {solve} from './solver.mjs';
 import path from 'node:path';
 import {readFile} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
@@ -19,10 +21,13 @@ const side=obj({view_id:str,origin:point,target:point,direction:choice('x','y'),
 const pair=obj({feature_id:str,axis:choice('X','Y','Z'),first:side,second:side});
 const profile={box,axis:choice('x','y'),entry:choice('min','max'),expected:choice('blind_bore','through_bore','pin','outer_cylinder')};
 const sections=list(obj({...profile,feature_id:str,view_id:str,exits:list(point,2,2)},['feature_id','view_id','box','axis','entry','expected']),24);
-const rules=list(obj({kind:choice('sum','equal','diameter_radius','blind_depth','inside','symmetric','level','pattern'),
+const rules=list(obj({kind:choice('sum','equal','diameter_radius','blind_depth','inside','symmetric','level','pattern','enclosed'),
   refs:{...list(str,30,2),description:'feature.parameter в порядке аргументов правила из skill'}}));
 const pairs=list(pair),page={offset:{type:'integer',minimum:0},limit:{type:'integer',minimum:1,maximum:100}};
 const specs={
+  tflex_dimension_graph:['Граф размеров, опор, цепей и независимых масштабов по видам. После чтения и разметки видов.',page],
+  tflex_test_hypotheses:['Проверить исходные значения и одиночные альтернативы через Z3 без изменения паспорта.',{rules,alternatives:list(obj({ref:str,value:num}),16)},['rules']],
+  tflex_fork_passport:['Новый паспорт с исходным листом, всеми чтениями и видами, без прежних признаков, исключений и шагов. Исходник сохранён.',{}],
   tflex_detect_labels:['Найти рамки надписей. Для чтения передай label_ids (до 8) или tile с include_images. Координаты сохраняет MCP. Текст читает модель.',
     {...page,tile:int,label_ids:list(str,8,1),include_images:{type:'boolean'},rotation:{type:'integer',enum:[0,90,180,270]}}],
   tflex_detect_views:['Предложить области видов и разрезов. Границы, буквы и назначение уточнить по листу.',{}],
@@ -35,7 +40,7 @@ const specs={
 };
 export function registerVision(tool,ref){
   return Object.entries(specs).map(([name,[description,props,required=[]]])=>
-    tool(name,description,{...ref,...props},['drawing_id','revision',...required],name!=='tflex_verify_passport'));
+    tool(name,description,{...ref,...props},['drawing_id','revision',...required],!['tflex_verify_passport','tflex_fork_passport'].includes(name)));
 }
 export const isVision=name=>Object.hasOwn(specs,name);
 let cached;
@@ -98,7 +103,23 @@ export async function runVision(store,name,a){
   if(name==='tflex_match_projections'&&!a.pairs?.length)throw Error('Provide at least one projection pair');
   if(name==='tflex_match_projections')return {...base,matches:a.pairs.map(p=>projection(r,p))};
   if(name==='tflex_validate_geometry')return {...base,...geometry(r,a.rules)};
+  if(name==='tflex_test_hypotheses')return {...base,solver:await solve(r,a.rules,a.alternatives)};
   const c=await source(store,r);
+  if(name==='tflex_fork_passport'){
+    const {source_file}=JSON.parse(await readFile(path.join(store.directory(r.drawing_id),'sheet.json'),'utf8'));
+    if(!/^source\.(png|jpe?g)$/i.test(source_file))throw Error('Invalid sheet');
+    const copy=await store.save({image_path:path.join(store.directory(r.drawing_id),source_file),
+      candidate_ids:r.ocr.candidates.map(c=>c.id),features:[],passport:{views:r.body.passport.views,steps:[],gaps:[]}},
+      {...r.ocr,geometry_review:true,forked_from:{drawing_id:r.drawing_id,revision:r.revision}});
+    if(copy.source.sha256!==r.source.sha256)throw Error('Source changed during fork');
+    return {...base,drawing_id:copy.drawing_id,revision:copy.revision,readings:copy.ocr.candidates.length};
+  }
+  const graph=async()=>dimensionGraph(r,c.src,await drawing(c));
+  if(name==='tflex_dimension_graph'){
+    const {edges,relations,...summary}=await graph();
+    const slice=pageOf(edges,a);
+    return {...base,...summary,...slice,relations:relations.filter(t=>slice.items.some(e=>t.ids[0]===e.id))};
+  }
   if(name==='tflex_analyze_section')return {...base,...section(c.src,a)};
   const found=await labels(c);
   if(name==='tflex_detect_labels'){
@@ -118,6 +139,19 @@ export async function runVision(store,name,a){
     const ignoredZones=r.body.passport.views.filter(v=>v.reviewed&&['title','notes'].includes(v.kind));
     const unread=found.filter(l=>!linked(r,l).length&&!ignoredZones.some(v=>contains(v.box,center(l.box)))).map(l=>l.id);
     const result=verify(r,a,(a.sections??[]).map(s=>section(c.src,s)),unread);
+    const analysis=await graph();
+    const suspect=analysis.edges.filter(e=>e.flags.includes('SCALE_OUTLIER')&&e.flags.length===1&&Math.abs(e.mm-e.span_mm)>.12*e.mm);
+    result.graph_review={scales:analysis.scales,conflicts:analysis.conflicts,outliers:suspect.map(e=>e.id)};
+    if(analysis.conflicts.some(t=>t.ids.every(id=>analysis.edges.find(e=>e.id===id)?.flags.length===0))||suspect.length){
+      result.issues.push({code:'CHECK_DIMENSION_GRAPH',...result.graph_review});
+      result.ready_for_construction=false;
+    }
+    if(a.rules?.length){
+      result.solver=await solve(r,a.rules);
+      if(result.solver.status!=='consistent_candidate'){
+        result.issues.push({code:'SOLVER_REVIEW'});result.ready_for_construction=false;
+      }
+    }
     if(result.ready_for_construction&&(await store.get(r.drawing_id)).revision===r.revision)approved.set(r.drawing_id,r.revision);
     else result.ready_for_construction=false;
     return {...base,...result};
@@ -127,13 +161,13 @@ export async function runVision(store,name,a){
   if(name==='tflex_detect_dimension_lines'){
     const subset=found.filter(l=>!a.box||contains(a.box,center(l.box)));
     const page=pageOf(subset,a);
-    const candidates=dimensions(c.src,g,page.items);
+    const candidates=dimensions(c.src,g,page.items).map(d=>({...d,options:d.options.slice(0,3)}));
     const ids=new Set(candidates.flatMap(l=>l.options.flatMap(o=>[o.segment,...o.extensions])));
     return {...base,...page,items:candidates,segments:g.segments.filter(s=>ids.has(s.id)),circles:g.circles.slice(0,100),arcs:g.arcs.slice(0,100)};
   }
   const page=pageOf(found,a);
   const items=dimensions(c.src,g,page.items).map((d,i)=>{
-    const readings=linked(r,page.items[i]).filter(t=>!r.body.ignored_ids?.includes(t.id)),best=d.options[0],views=r.body.passport.views.filter(v=>v.reviewed&&best?.anchors.every(p=>contains(v.box,p)));
+    const readings=linked(r,page.items[i]).filter(t=>!r.body.ignored_ids?.includes(t.id)),best=d.options[0],views=orthos(r).filter(v=>best?.anchors.every(p=>contains(v.box,p)));
     const flags=[];
     if(readings.some(t=>t.text==='?'))flags.push('UNREAD_TEXT');
     if(readings.length!==1)flags.push('CHECK_READING');
@@ -149,7 +183,7 @@ export async function runVision(store,name,a){
       .map(([key,v])=>({feature_id:f.id,parameter:key,locator:v.locator,view_ids:f.view_ids})));
     if(!parameters.length)flags.push('NO_PARAMETER_LINK');
     if(parameters.some(p=>!views.some(v=>p.view_ids?.includes(v.id))))flags.push('CHECK_FEATURE_VIEW');
-    return {...d,parameters,readings:readings.map(t=>({id:t.id,text:t.text,role:t.role})),views:views.map(v=>v.id),flags};
+    return {...d,options:d.options.slice(0,3),parameters,readings:readings.map(t=>({id:t.id,text:t.text,role:t.role})),views:views.map(v=>v.id),flags};
   });
   return {...base,...page,items};
 }

@@ -80,6 +80,11 @@ test('Harness stdio returns actual images, records revisions, keeps conflicts an
   const continued=await client.tool(name,{...submit,revision:5,more:false,question:'',readings:[{...reading,text:'DETAIL E',kind:'note',role:'reference'}]});
   assert.equal(continued.added.length,1);
   assert.equal(continued.remaining,0);
+  for(const [tool,args] of [['tflex_check_build_plan',{}],['tflex_run_auto_sequence',{}],['tflex_run',{id:'recipe:example'}]])
+    await assert.rejects(client.tool(tool,args),/PASSPORT_REVIEW_REQUIRED/);
+  const fork=await client.tool('tflex_fork_passport',{...ref,revision:6});
+  assert.notEqual(fork.drawing_id,ref.drawing_id);
+  assert.ok(fork.readings>0);
   const audit=await client.tool(name,{...ref,revision:6,action:'review'});
   assert.equal(audit.questions[0].tile,1);
   assert.ok(!audit.readings.some(c=>c.text==='#30'));

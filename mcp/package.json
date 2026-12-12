@@ -16,8 +16,10 @@
   },
   "dependencies": {
     "@techstark/opencv-js": "4.10.0-release.1",
+    "clipper2-wasm": "0.4.0",
     "jpeg-js": "0.4.4",
     "onnxruntime-web": "1.22.0",
-    "pngjs": "7.0.0"
+    "pngjs": "7.0.0",
+    "z3-solver": "5.5.0"
   }
 }

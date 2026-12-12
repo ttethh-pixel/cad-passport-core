@@ -31,7 +31,7 @@ export function geometry(record,rules=[]){
     values.set(f.id+'.'+key,{...v,feature:f.id});
   }
   const checks=rules.map(({kind,refs})=>{
-    const arity={sum:3,equal:2,diameter_radius:2,blind_depth:2,inside:3,symmetric:2,level:3,pattern:3};
+    const arity={sum:3,equal:2,diameter_radius:2,blind_depth:2,inside:3,symmetric:2,level:3,pattern:3,enclosed:3};
     if(!Object.hasOwn(arity,kind)||!Array.isArray(refs)||refs.length<arity[kind]||
       (kind!=='sum'&&refs.length!==arity[kind])||new Set(refs).size!==refs.length)throw Error('Check distinct parameter references and rule arity');
     const params=refs.map(k=>values.get(k));
@@ -40,6 +40,7 @@ export function geometry(record,rules=[]){
     const [a,b,c]=params.map(v=>v.value);
     const eq=(x,y)=>Math.abs(x-y)<=1e-6;
     const ok={
+      enclosed:()=>a>0&&b>0&&a+b<c,
       sum:()=>eq(a,params.slice(1).reduce((n,p)=>n+p.value,0)),
       equal:()=>eq(a,b),
       diameter_radius:()=>a>0&&eq(a,2*b),
@@ -70,7 +71,7 @@ export function verify(record,{pairs=[],rules=[],sections=[]},profiles,unread){
   for(const c of record.ocr.candidates){
     if(record.body.ignored_ids?.includes(c.id))continue;
     if(/^[?？]+$/.test(c.text))issues.push({code:'UNREAD_TEXT',id:c.id});
-    if(c.kind==='diameter'&&!/^[Ø⌀øФΦ]/u.test(c.text))issues.push({code:'CHECK_DIAMETER_PREFIX',id:c.id});
+    if(c.kind==='diameter'&&!/^\s*(?:\d+\s*(?:отв\.?|holes?|[xх×])\s*)?[Ø⌀øФΦ]/iu.test(c.text))issues.push({code:'CHECK_DIAMETER_PREFIX',id:c.id});
   }
   for(const [i,s] of sections.entries()){
     const f=record.body.features.find(f=>f.id===s.feature_id);
