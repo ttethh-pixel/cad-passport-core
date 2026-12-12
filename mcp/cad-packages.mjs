@@ -7,13 +7,13 @@ import path from 'node:path';
 import {describeOperation,validateOperation} from './catalog.mjs';
 import {simulateStepBindings} from './workflows.mjs';
 
-const root=fileURLToPath(new URL('../CAD-Packages/',import.meta.url));
+export const root=fileURLToPath(new URL('../CAD-Packages/',import.meta.url));
 const digest=data=>createHash('sha256').update(data).digest('hex');
 const allowed=new Set(['create_arc_line_profile','extrude','fillet_edges','boolean','create_cylinder',
   'chamfer_edges','create_polygon_profile','transform_operation','create_block','revolve_profile','create_cone']);
 const verified=new Set(['prototype_verified','verified_prototype','verified_prototype_format_3']);
 const clean=b=>b.toString('utf8').replace(/^\uFEFF/,'').trim();
-async function local(dir,file,limit=1024*1024){
+export async function local(dir,file,limit=1024*1024){
   const rel=path.relative(dir,await realpath(path.join(dir,file)));
   if(rel.startsWith('..')||path.isAbsolute(rel))throw Error('PACKAGE_PATH');
   const target=path.join(dir,rel),info=await stat(target);

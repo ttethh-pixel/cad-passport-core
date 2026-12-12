@@ -30,6 +30,7 @@ for(const dep of ['onnxruntime-web','onnxruntime-common','@techstark/opencv-js']
   if(dep==='onnxruntime-common')await walk(base+'/dist',rel=>/\.(js|json)$/.test(rel));
   if(dep.startsWith('@')){await copy(base+'/LICENSE');await copy(base+'/dist/opencv.js');}
 }
+await walk('mcp/node_modules/@hyzyla/pdfium',rel=>/\/(package.json|LICENSE.md|THIRD_PARTY_NOTICES.md|index.esm.js|pdfium.wasm)$/.test(rel));
 await walk('catalog',rel=>rel.endsWith('.json'));
 await walk('mcp/release-recipes',rel=>/\.(cs|json|md)$/.test(rel));
 await walk('dsh-plugin-bundle',rel=>/\.(json|md|svg)$/.test(rel));

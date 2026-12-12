@@ -6,6 +6,7 @@ $root = (Resolve-Path -LiteralPath $PSScriptRoot).Path
 foreach ($relative in @('mcp\engineer-server.mjs', 'mcp\building-instructions.txt', 'mcp\dsh-instructions.txt',
     'mcp\node_modules\z3-solver\build\z3-built.wasm',
     'mcp\node_modules\clipper2-wasm\dist\umd\clipper2z.wasm',
+    'mcp\node_modules\@hyzyla\pdfium\dist\pdfium.wasm',
     'mcp\vision\PP-OCRv5_mobile_det.onnx', 'mcp\node_modules\onnxruntime-web\dist\ort.node.min.mjs',
     'mcp\node_modules\@techstark\opencv-js\dist\opencv.js', 'mcp\node_modules\pngjs\package.json', 'mcp\node_modules\jpeg-js\package.json',
     'catalog\operation-intent.json', 'dsh-plugin-bundle\package.json',
@@ -28,8 +29,8 @@ if (!(Test-Path -LiteralPath $node -PathType Leaf) -or (Split-Path $node -Leaf) 
 $nodeInfo = & $node -p 'JSON.stringify({version:process.versions.node,platform:process.platform,arch:process.arch})'
 if ($LASTEXITCODE -ne 0) { throw 'Node.js validation failed.' }
 $info = $nodeInfo | ConvertFrom-Json
-if ([int]($info.version.Split('.')[0]) -lt 18 -or $info.platform -ne 'win32' -or $info.arch -ne 'x64') {
-    throw 'This kit requires Node.js >=18 for Windows x64 (Node.js 24 LTS recommended).'
+if ([int]($info.version.Split('.')[0]) -lt 22 -or $info.platform -ne 'win32' -or $info.arch -ne 'x64') {
+    throw 'This kit requires Node.js >=22 for Windows x64 (Node.js 24 LTS recommended).'
 }
 # YAML single-quoted scalars preserve backslashes; escape apostrophes, reject newlines.
 function Quote-Yaml([string]$Value) {

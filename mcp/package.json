@@ -1,6 +1,6 @@
 {
   "name": "tflex-mcp-harness",
-  "version": "1.4.1",
+  "version": "1.4.2",
   "description": "MCP для DeepSeek Harness и T-FLEX CAD 17",
   "license": "MIT",
   "type": "module",
@@ -12,9 +12,10 @@
     "test": "node --test ../tests/*.test.mjs"
   },
   "engines": {
-    "node": ">=18"
+    "node": ">=22"
   },
   "dependencies": {
+    "@hyzyla/pdfium": "3.0.1",
     "@techstark/opencv-js": "4.10.0-release.1",
     "clipper2-wasm": "0.4.0",
     "jpeg-js": "0.4.4",
