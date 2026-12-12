@@ -49,13 +49,13 @@ function refs(rows){
       list.push({task:row.task,source:hash,file:row.task+'/source/'+name});
     }
     const source=Object.values(row.source_sha256)[0];
-    if(source)list.push({task:row.task,source,file:row.task+'/drawing/drawing.pdf',pdf:true});
+    if(source)list.push({task:row.task,source,pdfHash:row.pdf_sha256,rendered:!!row.source_sha256['pdf-page.png'],file:row.task+'/drawing/drawing.pdf',pdf:true});
   }
   return list;
 }
 async function selected(dir,item,method,details){
   const pkg=await lookupPackage(item.source,dir);
-  if(!pkg.steps||pkg.data.task!==item.task)return {reason:'PACKAGE_CHANGED'};
+  if(!pkg.data||pkg.data.task!==item.task)return {reason:'PACKAGE_CHANGED'};
   return {...pkg,match:{method,task:item.task,file:item.file,sha256:item.hash,...details},reference:item};
 }
 export async function verifySelection(store,r,ref,folder=root){
@@ -69,7 +69,7 @@ export async function verifySelection(store,r,ref,folder=root){
 }
 export async function findPackage(store,r,data,folder=root){
   const direct=await lookupPackage(r.source.sha256,folder);
-  if(direct.steps)return {...direct,match:{method:'sha256',task:direct.data.task}};
+  if(direct.data)return {...direct,match:{method:'sha256',task:direct.data.task}};
   if(direct.reason!=='NO_MATCH')return direct;
   try{
     const dir=await realpath(folder);
@@ -81,7 +81,7 @@ export async function findPackage(store,r,data,folder=root){
       const exact=[];
       for(const ref of list.filter(x=>x.pdf)){
         const bytes=await local(dir,ref.file,32*1024*1024).catch(()=>null);
-        if(bytes&&sha(bytes)===r.pdf.sha256)exact.push({...ref,hash:r.pdf.sha256});
+        if(bytes&&(!ref.pdfHash||ref.pdfHash===r.pdf.sha256)&&sha(bytes)===r.pdf.sha256)exact.push({...ref,hash:r.pdf.sha256});
       }
       if(exact.length>1)return {reason:'AMBIGUOUS_PACKAGE'};
       if(exact.length===1)return selected(dir,exact[0],'pdf_sha256');
@@ -91,9 +91,15 @@ export async function findPackage(store,r,data,folder=root){
     const query=await fingerprint(input),scores=[];
     for(const ref of list){
       try{
-        const bytes=await local(dir,ref.file,32*1024*1024),hash=sha(bytes);
-        if(!ref.pdf&&hash!==ref.source)continue;
-        const fp=await features(cache,bytes,hash,ref.pdf);
+        // A rendered page already participates as a pinned PNG.
+        if(ref.pdf&&ref.rendered&&ref.pdfHash)continue;
+        let hash=ref.pdf?ref.pdfHash:ref.source,fp=memory.get(hash);
+        if(!fp){
+          const bytes=await local(dir,ref.file,32*1024*1024);
+          if(hash&&sha(bytes)!==hash)continue;
+          hash??=sha(bytes);
+          fp=await features(cache,bytes,hash,ref.pdf);
+        }
         const coarse=rank(fp,query);
         if(coarse.score>.86)scores.push({ref:{...ref,hash},fp,score:coarse.score});
       }catch{continue;}

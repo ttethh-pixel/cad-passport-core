@@ -11,7 +11,7 @@ export const root=fileURLToPath(new URL('../../CAD-Packages/',import.meta.url));
 const digest=data=>createHash('sha256').update(data).digest('hex');
 const allowed=new Set(['create_arc_line_profile','extrude','fillet_edges','boolean','create_cylinder',
   'chamfer_edges','create_polygon_profile','transform_operation','create_block','revolve_profile','create_cone']);
-const verified=new Set(['prototype_verified','verified_prototype','verified_prototype_format_3']);
+const verified=new Set(['native_verified','step_verified','prototype_verified','verified_prototype','verified_prototype_format_3']);
 const clean=b=>b.toString('utf8').replace(/^\uFEFF/,'').trim();
 export async function local(dir,file,limit=1024*1024){
   const rel=path.relative(dir,await realpath(path.join(dir,file)));
@@ -74,7 +74,7 @@ export async function lookupPackage(sha,folder=root){
     const hits=index.filter(row=>Object.values(row.source_sha256??{}).includes(sha));
     if(hits.length!==1)return {reason:hits.length?'AMBIGUOUS_PACKAGE':'NO_MATCH'};
     const {task,status,source_sha256:sheets}=hits[0];
-    if(!Number.isSafeInteger(task)||task<=0||!verified.has(status))return {reason:'UNVERIFIED_PACKAGE'};
+    if(!Number.isSafeInteger(task)||task<=0||(!verified.has(status)&&status!=='review_required'))return {reason:'UNVERIFIED_PACKAGE'};
     const files=Object.entries(sheets);
     if(files.length>16)throw Error('PACKAGE_SHEETS');
     for(const [name,hash] of files){
@@ -84,6 +84,20 @@ export async function lookupPackage(sha,folder=root){
     const passport=clean(await local(dir,task+'/passport.md',96000));
     const notes=clean(await local(dir,task+'/construction-notes.md',96000));
     if(!passport||!notes)throw Error('PACKAGE_EMPTY');
+    const meta=hits[0];
+    if(status==='review_required')return {reason:'PACKAGE_REVIEW_REQUIRED',task,
+      data:{task,status,sheets,passport,notes,route:'review',step_count:0}};
+    if(meta.route==='step'&&status!=='step_verified'||status==='step_verified'&&meta.route!=='step')
+      return {reason:'UNVERIFIED_PACKAGE'};
+    if(meta.route==='step'){
+      const filename=task+'/reference.step';
+      if(digest(await local(dir,filename,64*1024*1024))!==meta.step_sha256)return {reason:'PACKAGE_STEP_CHANGED'};
+      const m=meta.expected;
+      if(!Array.isArray(m?.size_mm)||m.size_mm.length!==3||![...m.size_mm,m.volume_mm3].every(v=>Number.isFinite(v)&&v>0))
+        return {reason:'INVALID_STEP_MEASUREMENT'};
+      const data={task,status,sheets,passport,notes,route:'step',step_count:1,step_sha256:meta.step_sha256,expected:m};
+      return {data,steps:[],stepPath:path.join(dir,filename),package_id:digest(JSON.stringify([sha,data]))};
+    }
     let steps,plan_file,converted_axis=false;
     for(const file of ['workflow-candidate.json','codemode/source.cs','experimental-codemode/source.cs']){
       let raw;
@@ -95,7 +109,7 @@ export async function lookupPackage(sha,folder=root){
       break;
     }
     if(!steps)return {reason:'PACKAGE_PLAN_MISSING'};
-    const data={task,status,sheets,passport,notes,plan_file,converted_axis,step_count:steps.length};
+    const data={task,status,sheets,passport,notes,route:'operations',plan_file,converted_axis,step_count:steps.length};
     return {data,steps,package_id:digest(JSON.stringify([sha,data,steps]))};
   }catch(e){
     return {reason:e.code==='ENOENT'?'PACKAGE_NOT_AVAILABLE':'PACKAGE_INVALID',detail:e.code??String(e.message).slice(0,180)};

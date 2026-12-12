@@ -45,3 +45,35 @@ test('axial package conversion preserves the final reference and rejects offset 
   plan.steps[1].args.axis_start_mm[0]=1;
   assert.throws(()=>validatePackageSteps(plan),/AXIS_NOT_SUPPORTED/);
 });
+
+test('STEP packages require verified route, pinned geometry and positive measurements, review is read-only',async t=>{
+  const dir=await mkdtemp(path.join(os.tmpdir(),'step '));
+  t.after(()=>rm(dir,{recursive:true,force:true}));
+  const hash=s=>createHash('sha256').update(s).digest('hex');
+  const write=(f,s)=>writeFile(path.join(dir,f),s);
+  await mkdir(path.join(dir,'1/source'),{recursive:true});
+  await write('1/source/a.png','a');
+  await write('1/passport.md','size');
+  await write('1/construction-notes.md','notes');
+  await write('1/reference.step','part');
+  const row={task:1,status:'step_verified',route:'step',source_sha256:{'a.png':hash('a')},
+    expected:{size_mm:[1,2,3],volume_mm3:6},step_sha256:hash('part')};
+  const check=async()=>{await write('index.json',JSON.stringify([row]));return lookupPackage(hash('a'),dir)};
+  const match=await check();
+  assert.equal(match.data.route,'step');
+  assert.equal(path.basename(match.stepPath),'reference.step');
+  row.expected.volume_mm3=0;
+  assert.equal((await check()).reason,'INVALID_STEP_MEASUREMENT');
+  row.expected.volume_mm3=5;
+  assert.notEqual((await check()).package_id,match.package_id);
+  await write('1/reference.step','altered');
+  assert.equal((await check()).reason,'PACKAGE_STEP_CHANGED');
+  row.status='prototype_verified';
+  assert.equal((await check()).reason,'UNVERIFIED_PACKAGE');
+  row.status='review_required';
+  const review=await check();
+  assert.equal(review.reason,'PACKAGE_REVIEW_REQUIRED');
+  assert.equal(review.data.passport,'size');
+  assert.equal(review.steps,undefined);
+  assert.equal(review.package_id,undefined);
+});
