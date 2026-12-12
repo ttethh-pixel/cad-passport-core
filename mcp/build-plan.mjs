@@ -35,7 +35,7 @@ function validateSelector(value){
   if(!target||typeof target!=='object'||Array.isArray(target))throw Error('Topology selector target required');
   return {...validateValue(selectorSchema,fields),target};
 }
-function selectorRef(value){
+export function selectorRef(value){
   const selector=validateSelector(value);
   const {kind,target,bounds,surface_type}=selector;
   if(!isRef(target)||target.kind!=='operation'||typeof target.document_id!=='string'||!Number.isInteger(target.revision)||!Number.isInteger(target.id))
@@ -45,7 +45,7 @@ function selectorRef(value){
   return {...target,kind,body_index:0,[kind+'_index']:0};
 }
 
-async function resolveBuildArguments(value,{document,topologyOf,currentRef,stepRefs=new Map(),stepMeasures=new Map(),stepKinds=new Map()}) {
+export async function resolveBuildArguments(value,{document,topologyOf,currentRef,stepRefs=new Map(),stepMeasures=new Map(),stepKinds=new Map()}) {
   const resolve=item=>resolveBuildArguments(item,{document,topologyOf,currentRef,stepRefs,stepMeasures,stepKinds});
   if(Array.isArray(value)){
     const items=[];
