@@ -2371,7 +2371,7 @@ if(dsh){
     observation:{type:'string',maxLength:1000},question:{type:'string',maxLength:500},
     readings:{type:'array',maxItems:64,items:{...object,properties:{
       bbox_1000:{type:'array',minItems:4,maxItems:4,items:{type:'integer',minimum:0,maximum:1000},description:'x1,y1,x2,y2 relative to this crop'},
-      text,kind:original.kind,role:original.role},required:['bbox_1000','text','kind','role']}}
+      text,kind:{...original.kind,enum:[...original.kind.enum,'note']},role:original.role},required:['bbox_1000','text','kind','role']}}
   },['drawing_id','revision','action'],false),
   tool('tflex_tesseract_check','Только дополнительное мнение для одной спорной строки. Паспорт не меняет.',{
     ...passportRef,box:original.box,rotation:{type:'integer',enum:[0,90,180,270]}},['drawing_id','revision','box']));

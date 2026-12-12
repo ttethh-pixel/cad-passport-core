@@ -799,7 +799,7 @@ export class DrawingPassports {
       const role=reading?.role;
       if (!validBox(box,sheet)) throw Error('Некорректный box чтения: '+JSON.stringify(box));
       if (!ROLES.has(role)) throw Error('Чтению нужен role из size|location|equidistant|reference|count|note.');
-      if (reading.kind!==undefined && !KINDS.has(reading.kind)) throw Error('Неизвестный kind: '+reading.kind);
+      if (reading.kind!==undefined && !KINDS.has(reading.kind) && !(inspection&&reading.kind==='note'&&['note','reference'].includes(role))) throw Error('Неизвестный kind: '+reading.kind);
       if (role==='size'||role==='location'){
         // Preserve compound printed labels (M10×1,5, 2×45°, Ø20 H7), not just bare numbers.
         // They remain candidates; this is not a parser or approval of their nominal geometry.

@@ -85,6 +85,7 @@ export async function sweep(store,a){
     throw Error('Invalid record: provide observation and up to 64 readings');
   const normalized=readings.map(({bbox_1000,text,kind,role})=>{
     if(!kind)throw Error('Specify kind');
+    if(kind==='note'&&!['note','reference'].includes(role))throw Error('Text labels require note or reference role');
     return {text,kind,role,box:project(box,bbox_1000)};
   });
   if(a.datum!==undefined&&(typeof a.datum!=='string'||!a.datum.trim()||a.datum.length>600))throw Error('Invalid datum');

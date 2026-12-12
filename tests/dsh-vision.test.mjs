@@ -71,7 +71,8 @@ test('Harness stdio returns actual images, records revisions, keeps conflicts an
   assert.equal(partial.remaining,1);
   assert.equal(partial.added.length,1);
   assert.equal(partial.rejected[0].text,'#30');
-  const continued=await client.tool(name,{...submit,revision:5,more:false,question:'',readings:[]});
+  const continued=await client.tool(name,{...submit,revision:5,more:false,question:'',readings:[{...reading,text:'DETAIL E',kind:'note',role:'reference'}]});
+  assert.equal(continued.added.length,1);
   assert.equal(continued.remaining,0);
   const audit=await client.tool(name,{...ref,revision:6,action:'review'});
   assert.equal(audit.questions[0].tile,1);
