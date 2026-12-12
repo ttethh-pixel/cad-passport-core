@@ -1,0 +1,277 @@
+{
+  "version": 1,
+  "id": "guide:lcs-2:scale-0",
+  "title": "Локальный базис для ориентированного размещения — lcs-2 · масштаб 1",
+  "purpose": "Локальный базис для ориентированного размещения; вариант lcs-2.",
+  "status": "observed_two_independent_runs",
+  "reviewed": false,
+  "direct_run_allowed": false,
+  "request_examples": [
+    "В собственном тестовом документе задай ЛСК: начало [10,-20,30], точка +X [10,-10,30], точка полуплоскости XY [0,-20,30] мм.",
+    "Нужен сценарий «Локальный базис для ориентированного размещения — lcs-2». Последовательно: 1) задай ЛСК: начало [10,-20,30], точка +X [10,-10,30], точка полуплоскости XY [0,-20,30] мм."
+  ],
+  "parameters": [
+    {
+      "name": "result.origin_mm",
+      "example": [
+        10,
+        -20,
+        30
+      ],
+      "required": true,
+      "description": "Мировая точка начала ЛСК [X,Y,Z], мм.",
+      "units": "mm"
+    },
+    {
+      "name": "result.x_point_mm",
+      "example": [
+        10,
+        -10,
+        30
+      ],
+      "required": true,
+      "description": "Мировая точка на положительном луче X ЛСК. Вектор x_point-origin нормализуется и не масштабирует модель.",
+      "units": "mm"
+    },
+    {
+      "name": "result.y_point_mm",
+      "example": [
+        0,
+        -20,
+        30
+      ],
+      "required": true,
+      "description": "Мировая точка, определяющая положительную полуплоскость XY ЛСК. Не обязана задавать перпендикулярный единичный вектор; три точки должны быть различны и неколлинеарны.",
+      "units": "mm"
+    }
+  ],
+  "steps": [
+    {
+      "key": "result",
+      "id": "create_points_lcs",
+      "args": {
+        "origin_mm": [
+          10,
+          -20,
+          30
+        ],
+        "x_point_mm": [
+          10,
+          -10,
+          30
+        ],
+        "y_point_mm": [
+          0,
+          -20,
+          30
+        ]
+      },
+      "purpose_ru": "1. result / create_points_lcs: Задать начало и базис ЛСК через три мировые точки."
+    }
+  ],
+  "checks": {
+    "scope": "target:result; метрики узла/опоры/wire/surface,solid-объём неприменим",
+    "expected": {
+      "kind": "lcs",
+      "origin_mm": [
+        10,
+        -20,
+        30
+      ],
+      "axis_x": [
+        0,
+        1,
+        0
+      ],
+      "axis_y": [
+        -1,
+        0,
+        0
+      ],
+      "axis_z": [
+        0,
+        0,
+        1
+      ],
+      "tolerance_direction": 0.000001
+    },
+    "oracle_formula": "O=origin_mm; ex=normalize(x_point_mm−O); ez=normalize(ex×(y_point_mm−O)); ey=ez×ex. Для ЛСК: origin=O,оси ex,ey,ez. Для XY-плоскости: O_plane=O+offset_mm·ez,normal=ez,axis_x=ex.",
+    "observations": [
+      {
+        "pass": 1,
+        "before_save": {
+          "result_kind": "lcs",
+          "body_count": null,
+          "volume_mm3": null,
+          "valid": true,
+          "origin_mm": [
+            10,
+            -20,
+            30
+          ],
+          "axis_x": [
+            0,
+            1,
+            0
+          ],
+          "axis_y": [
+            -1,
+            0,
+            0
+          ],
+          "axis_z": [
+            0,
+            0,
+            1
+          ]
+        },
+        "after_open": {
+          "result_kind": "lcs",
+          "body_count": null,
+          "volume_mm3": null,
+          "valid": true,
+          "origin_mm": [
+            10,
+            -20,
+            30
+          ],
+          "axis_x": [
+            0,
+            1,
+            0
+          ],
+          "axis_y": [
+            -1,
+            0,
+            0
+          ],
+          "axis_z": [
+            0,
+            0,
+            1
+          ]
+        }
+      },
+      {
+        "pass": 2,
+        "before_save": {
+          "result_kind": "lcs",
+          "body_count": null,
+          "volume_mm3": null,
+          "valid": true,
+          "origin_mm": [
+            10,
+            -20,
+            30
+          ],
+          "axis_x": [
+            0,
+            1,
+            0
+          ],
+          "axis_y": [
+            -1,
+            0,
+            0
+          ],
+          "axis_z": [
+            0,
+            0,
+            1
+          ]
+        },
+        "after_open": {
+          "result_kind": "lcs",
+          "body_count": null,
+          "volume_mm3": null,
+          "valid": true,
+          "origin_mm": [
+            10,
+            -20,
+            30
+          ],
+          "axis_x": [
+            0,
+            1,
+            0
+          ],
+          "axis_y": [
+            -1,
+            0,
+            0
+          ],
+          "axis_z": [
+            0,
+            0,
+            1
+          ]
+        }
+      }
+    ]
+  },
+  "limitations": [
+    "Длины в мм, площади в мм², объёмы в мм³. Формула — математический эталон, не измерение CAD.",
+    "Только собственный изолированный документ. После каждой мутации обновлять revision всех ссылок из context; $step/$query — символические зависимости, а не рабочие CAD ID.",
+    "Точки должны быть различными и неколлинеарными. Смещение по нормали ЛСК не обязательно совпадает с мировой Z.",
+    "Исследовательский сценарий; успешность построения и геометрические проверки оцениваются отдельно. Только собственный изолированный документ и свежие ссылки после мутаций.",
+    "Два успешных эталонных прогона не подтверждают произвольные размеры и не устраняют ошибки длительного GUI-сеанса.",
+    "Это справочная карточка, а не одобренный исполняемый recipe:*; схемы операций перечитываются отдельно."
+  ],
+  "document_policy": "Продолжать закреплённый document_id. Исходный тест начинался в пустой детали; в рабочей модели адаптировать базовый шаг и учитывать существующие тела. Новый документ только по явной команде.",
+  "reference_policy": "$step/$query — символические зависимости. Подставлять реальные свежие refs из ответов. После каждой мутации обновлять revision; UUID не копировать из журналов.",
+  "source": {
+    "scene_id": "lcs-2",
+    "matrix_scene_id": "matrix-6-9-scale-0",
+    "suite": "examples/coverage-0-construction.json",
+    "scale_factor": 1,
+    "operation_ids": [
+      "create_points_lcs"
+    ]
+  },
+  "evidence": {
+    "bridge_sha256": "639B231491582E400615263CA359F60DD69728EF4FFDC8D10D982A450759E367",
+    "tflex_version": "17.1.33.0",
+    "source_sha256": "48c0000d124b1f3bb8c44be9f672dfe61aa630dc58fe184280e67da087555501",
+    "artifact_sha256": [
+      "b98c05c76edeff286516e658ad66e9e803dfec8fa4c41ae3f01efa9672479a99",
+      "55f35cadd8343ebfafc618af45464241003dd3ea1d9fbdb4bcec086c04883c64"
+    ],
+    "lifecycle_runs": 2,
+    "observations": [
+      {
+        "origin": "original_matrix",
+        "evidence_file": "C:\\Users\\Vova\\Documents\\Codex\\2026-11-08\\yfq-2\\outputs\\TflexAssistant\\coverage-runs\\matrix-visible-001\\chunk-032-run\\evidence.json",
+        "evidence_sha256": "53def1cf5be8039e73fc3f4455505acc976b72a26a235fb9fb801e947b69676f",
+        "source_sha256": "48c0000d124b1f3bb8c44be9f672dfe61aa630dc58fe184280e67da087555501",
+        "bridge_sha256": "639B231491582E400615263CA359F60DD69728EF4FFDC8D10D982A450759E367",
+        "run_id": "3bd779b7-524a-4ff5-9db7-1e33603a4f1b"
+      },
+      {
+        "origin": "original_matrix",
+        "evidence_file": "C:\\Users\\Vova\\Documents\\Codex\\2026-11-08\\yfq-2\\outputs\\TflexAssistant\\coverage-runs\\matrix-visible-001\\chunk-032-run\\evidence.json",
+        "evidence_sha256": "53def1cf5be8039e73fc3f4455505acc976b72a26a235fb9fb801e947b69676f",
+        "source_sha256": "48c0000d124b1f3bb8c44be9f672dfe61aa630dc58fe184280e67da087555501",
+        "bridge_sha256": "639B231491582E400615263CA359F60DD69728EF4FFDC8D10D982A450759E367",
+        "run_id": "3bd779b7-524a-4ff5-9db7-1e33603a4f1b"
+      }
+    ],
+    "historical_failure": null,
+    "document_cycles": [
+      {
+        "pass": 1,
+        "created_document_id": "70442f5e-8111-41b2-baa0-da85959d4ad2",
+        "reopened_document_id": "87a72942-7a22-4a1b-b781-8d511f3d33ee",
+        "source_closed": true,
+        "reopened_closed": true
+      },
+      {
+        "pass": 2,
+        "created_document_id": "88a65ce1-5b65-4a02-9b47-617b642c5a56",
+        "reopened_document_id": "eb6f2697-0d9b-4cea-af1a-f9dab761e264",
+        "source_closed": true,
+        "reopened_closed": true
+      }
+    ],
+    "note": "Наблюдавшиеся успешные прогоны этой версии. Именованное принятие пакета не выполнено; ошибки остальных вариантов не удалены."
+  }
+}

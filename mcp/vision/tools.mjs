@@ -1,0 +1,155 @@
+import path from 'node:path';
+import {readFile} from 'node:fs/promises';
+import {createHash} from 'node:crypto';
+import {decode} from '../dsh-raster.mjs';
+import {detectLabels} from './labels.mjs';
+import {graphics,dimensions} from './graphics.mjs';
+import {labelCrop,contains,center} from './regions.mjs';
+import {section} from './section.mjs';
+import {projection,geometry,verify} from './checks.mjs';
+import {tiles} from '../vision-sweep.mjs';
+
+const str={type:'string'},num={type:'number'},int={type:'integer',minimum:1};
+const list=(items,maxItems=100,minItems=0)=>({type:'array',items,minItems,maxItems});
+const point=list(num,2,2),box=list({type:'integer',minimum:0},4,4);
+const choice=(...values)=>({type:'string',enum:values});
+const obj=(properties,required=Object.keys(properties))=>({type:'object',additionalProperties:false,properties,required});
+const side=obj({view_id:str,origin:point,target:point,direction:choice('x','y'),reverse:{type:'boolean'},px_per_mm:{type:'number',exclusiveMinimum:0}},
+  ['view_id','origin','target','direction','px_per_mm']);
+const pair=obj({feature_id:str,axis:choice('X','Y','Z'),first:side,second:side});
+const profile={box,axis:choice('x','y'),entry:choice('min','max'),expected:choice('blind_bore','through_bore','pin','outer_cylinder')};
+const sections=list(obj({...profile,feature_id:str,view_id:str,exits:list(point,2,2)},['feature_id','view_id','box','axis','entry','expected']),24);
+const rules=list(obj({kind:choice('sum','equal','diameter_radius','blind_depth','inside','symmetric','level','pattern'),
+  refs:{...list(str,30,2),description:'feature.parameter в порядке аргументов правила из skill'}}));
+const pairs=list(pair),page={offset:{type:'integer',minimum:0},limit:{type:'integer',minimum:1,maximum:100}};
+const specs={
+  tflex_detect_labels:['Найти рамки надписей. Для чтения передай label_ids (до 8) или tile с include_images. Координаты сохраняет MCP. Текст читает модель.',
+    {...page,tile:int,label_ids:list(str,8,1),include_images:{type:'boolean'},rotation:{type:'integer',enum:[0,90,180,270]}}],
+  tflex_detect_views:['Предложить области видов и разрезов. Границы, буквы и назначение уточнить по листу.',{}],
+  tflex_detect_dimension_lines:['Линии, стрелки, выносные, окружности и дуги в исходных пикселях. Для уточнения передай box.',{box,...page}],
+  tflex_bind_dimensions:['Сопоставить чтения с опорами и видами. Спорные варианты требуют визуальной проверки.',page],
+  tflex_analyze_section:['Оценить штриховку и поперечные границы в продольном разрезе. Поперечные края box по стенкам, axis вдоль оси.',profile,['box','axis']],
+  tflex_match_projections:['Сравнить направленные расстояния от одной базы на двух сохранённых видах. Для отражения reverse=true.',{pairs},['pairs']],
+  tflex_validate_geometry:['Проверить размерные цепи и ограничения по параметрам сохранённого паспорта.',{rules},['rules']],
+  tflex_verify_passport:['Итоговая проверка охвата, привязок, разрезов, проекций и размерных цепей. Повтори pairs, sections и rules. Допуск действует только для этой ревизии в текущем процессе.',{pairs,sections,rules}]
+};
+export function registerVision(tool,ref){
+  return Object.entries(specs).map(([name,[description,props,required=[]]])=>
+    tool(name,description,{...ref,...props},['drawing_id','revision',...required],name!=='tflex_verify_passport'));
+}
+export const isVision=name=>Object.hasOwn(specs,name);
+let cached;
+const approved=new Map();
+export function requireVerified(r){
+  if(r.ocr?.geometry_review&&approved.get(r.drawing_id)!==r.revision)
+    throw Error('PASSPORT_REVIEW_REQUIRED: tflex_verify_passport for current revision');
+}
+async function source(store,r){
+  const key=r.drawing_id+':'+r.source.sha256;
+  const dir=store.directory(r.drawing_id);
+  const {source_file}=JSON.parse(await readFile(path.join(dir,'sheet.json'),'utf8'));
+  if(!/^source\.(?:jpe?g|png)$/i.test(source_file))throw Error('PNG or JPEG required');
+  const file=path.join(dir,source_file);
+  if(createHash('sha256').update(await readFile(file)).digest('hex')!==r.source.sha256)throw Error('Source changed');
+  if(cached?.key!==key)cached={key,src:await decode(file)};
+  return cached;
+}
+async function labels(c){
+  c.detection??=detectLabels(c.src);
+  return c.detection;
+}
+async function drawing(c){
+  const found=await labels(c);
+  c.drawing??=graphics(c.src,null,found);
+  return c.drawing;
+}
+function forTile(r,found,tile){
+  if(tile===undefined)return found;
+  const plan=tiles(r.source);
+  if(!Number.isInteger(tile)||!plan[tile-1])throw Error('Invalid tile');
+  return found.filter(l=>plan.findIndex(b=>contains(b,center(l.box)))===tile-1);
+}
+function pageOf(arr,a,images=false){
+  const offset=a.offset??0,limit=a.limit??(images?8:40);
+  if(!Number.isSafeInteger(offset)||offset<0||!Number.isInteger(limit)||limit<1||limit>(images?8:100))throw Error('Invalid page');
+  return {total:arr.length,next_offset:offset+limit<arr.length?offset+limit:null,items:arr.slice(offset,offset+limit)};
+}
+function linked(r,l){
+  return r.ocr.candidates.filter(c=>contains(l.box,center(c.box))&&contains(c.box,center(l.box)));
+}
+export async function resolveLabels(store,a){
+  if(a.readings?.some(t=>'verifiedBox' in t))throw Error('Unsupported reading field');
+  if(!a.readings?.some(t=>t.label_id!==undefined))return a;
+  const r=await store.get(a.drawing_id);
+  if(r.revision!==a.revision)throw Error('Passport revision changed');
+  const found=forTile(r,await labels(await source(store,r)),a.tile);
+  return {...a,readings:a.readings.map(t=>{
+    if(t.label_id===undefined)return t;
+    const l=found.find(l=>l.id===t.label_id);
+    if(!l||t.bbox_1000!==undefined)throw Error('Use one label_id from this tile or bbox_1000');
+    return {...t,verifiedBox:l.box};
+  })};
+}
+export async function runVision(store,name,a){
+  const r=await store.get(a.drawing_id);
+  if(r.revision!==a.revision)throw Error('Passport revision changed. Current revision: '+r.revision);
+  const base={status:'succeeded',drawing_id:r.drawing_id,revision:r.revision,ready_for_construction:false};
+  if(name==='tflex_verify_passport')approved.delete(r.drawing_id);
+  if(name==='tflex_match_projections'&&!a.pairs?.length)throw Error('Provide at least one projection pair');
+  if(name==='tflex_match_projections')return {...base,matches:a.pairs.map(p=>projection(r,p))};
+  if(name==='tflex_validate_geometry')return {...base,...geometry(r,a.rules)};
+  const c=await source(store,r);
+  if(name==='tflex_analyze_section')return {...base,...section(c.src,a)};
+  const found=await labels(c);
+  if(name==='tflex_detect_labels'){
+    let selected=forTile(r,found,a.tile);
+    if(a.label_ids){
+      if(!Array.isArray(a.label_ids)||a.label_ids.length>8)throw Error('Choose at most eight labels');
+      selected=a.label_ids.map(id=>selected.find(l=>l.id===id));
+      if(selected.some(v=>!v))throw Error('Unknown label in selected tile');
+    }
+    const images=!!(a.include_images||a.label_ids),result=pageOf(selected,a,images);
+    return {...base,...result,items:result.items.map(l=>({...l,tile:tiles(r.source).findIndex(b=>contains(b,center(l.box)))+1,candidates:linked(r,l).map(c=>c.id)})),
+      fragments:images?result.items.map(l=>labelCrop(c.src,l,a.rotation)):[],
+      instruction:'Запиши text, kind, role, label_id через tflex_vision_sweep record. Не пересчитывай рамки. Если есть next_offset, продолжай с more=true. При сомнении проверь detail с контекстом.'};
+  }
+  if(name==='tflex_verify_passport'){
+    if((a.sections?.length??0)>24)throw Error('Limit 24 section probes per verification');
+    const ignoredZones=r.body.passport.views.filter(v=>v.reviewed&&['title','notes'].includes(v.kind));
+    const unread=found.filter(l=>!linked(r,l).length&&!ignoredZones.some(v=>contains(v.box,center(l.box)))).map(l=>l.id);
+    const result=verify(r,a,(a.sections??[]).map(s=>section(c.src,s)),unread);
+    if(result.ready_for_construction&&(await store.get(r.drawing_id)).revision===r.revision)approved.set(r.drawing_id,r.revision);
+    else result.ready_for_construction=false;
+    return {...base,...result};
+  }
+  const g=a.box?await graphics(c.src,a.box,found):await drawing(c);
+  if(name==='tflex_detect_views')return {...base,views:g.views,unassigned:found.filter(l=>!g.views.some(v=>contains(v.box,center(l.box)))).map(l=>l.id)};
+  if(name==='tflex_detect_dimension_lines'){
+    const subset=found.filter(l=>!a.box||contains(a.box,center(l.box)));
+    const page=pageOf(subset,a);
+    const candidates=dimensions(c.src,g,page.items);
+    const ids=new Set(candidates.flatMap(l=>l.options.flatMap(o=>[o.segment,...o.extensions])));
+    return {...base,...page,items:candidates,segments:g.segments.filter(s=>ids.has(s.id)),circles:g.circles.slice(0,100),arcs:g.arcs.slice(0,100)};
+  }
+  const page=pageOf(found,a);
+  const items=dimensions(c.src,g,page.items).map((d,i)=>{
+    const readings=linked(r,page.items[i]).filter(t=>!r.body.ignored_ids?.includes(t.id)),best=d.options[0],views=r.body.passport.views.filter(v=>v.reviewed&&best?.anchors.every(p=>contains(v.box,p)));
+    const flags=[];
+    if(readings.some(t=>t.text==='?'))flags.push('UNREAD_TEXT');
+    if(readings.length!==1)flags.push('CHECK_READING');
+    if(views.length!==1)flags.push('CHECK_VIEW');
+    if(d.status!=='supported_candidate')flags.push('CHECK_ARROWS');
+    if(readings.some(t=>t.kind==='diameter'||/^[Ø⌀Ф]/iu.test(t.text))&&best){
+      const mid=best.anchors[0].map((v,i)=>(v+best.anchors[1][i])/2),axis=best.axis==='y'?1:0;
+      if(!g.circles.some(o=>Math.abs(mid[axis]-o.center[axis])<6&&Math.abs(o.radius*2-Math.abs(best.anchors[0][axis]-best.anchors[1][axis]))<7))
+        flags.push('CHECK_DIAMETER_IN_SECTION');
+    }
+    const parameters=r.body.features.flatMap(f=>Object.entries(f.parameters).filter(([,v])=>
+      v.candidate_ids?.some(id=>readings.some(t=>t.id===id))||v.source_box&&contains(v.source_box,center(d.box))&&contains(d.box,center(v.source_box)))
+      .map(([key,v])=>({feature_id:f.id,parameter:key,locator:v.locator,view_ids:f.view_ids})));
+    if(!parameters.length)flags.push('NO_PARAMETER_LINK');
+    if(parameters.some(p=>!views.some(v=>p.view_ids?.includes(v.id))))flags.push('CHECK_FEATURE_VIEW');
+    return {...d,parameters,readings:readings.map(t=>({id:t.id,text:t.text,role:t.role})),views:views.map(v=>v.id),flags};
+  });
+  return {...base,...page,items};
+}

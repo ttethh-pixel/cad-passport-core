@@ -1,0 +1,304 @@
+{
+  "version": 1,
+  "id": "guide:sheet-straight-x-extrude-z:scale-2",
+  "title": "Листовая стенка выдавливанием прямого отрезка — sheet-straight-x-extrude-z · масштаб 2",
+  "purpose": "Листовая стенка выдавливанием прямого отрезка; вариант sheet-straight-x-extrude-z.",
+  "status": "observed_two_independent_runs",
+  "reviewed": false,
+  "direct_run_allowed": false,
+  "request_examples": [
+    "В собственном тестовом документе построй открытый путь по мировым точкам [[0,0,0],[5,0,0]] мм; протяни открытый путь в листовую поверхность на 4 мм по направлению от [0,0,0] к [0,0,1]. Все линейные размеры исходного примера умножить на 2.",
+    "Нужен сценарий «Листовая стенка выдавливанием прямого отрезка — sheet-straight-x-extrude-z». Последовательно: 1) построй открытый путь по мировым точкам [[0,0,0],[5,0,0]] мм; 2) протяни открытый путь в листовую поверхность на 4 мм по направлению от [0,0,0] к [0,0,1]. Все линейные размеры исходного примера умножить на 2."
+  ],
+  "parameters": [
+    {
+      "name": "path.points_mm",
+      "example": [
+        [
+          0,
+          0,
+          0
+        ],
+        [
+          10,
+          0,
+          0
+        ]
+      ],
+      "required": true,
+      "description": "Упорядоченные мировые точки [X,Y,Z], мм; минимум две. Между соседними точками строится прямой сегмент. Соседние точки и первая/последняя не должны совпадать: этот путь открыт. Фактическая длина читается из native wire, а не из числа точек.",
+      "units": "mm"
+    },
+    {
+      "name": "result.axis_start_mm",
+      "example": [
+        0,
+        0,
+        0
+      ],
+      "required": true,
+      "description": "Первая мировая точка [X,Y,Z], мм. Вместе со второй задаёт ось/направление; точки должны различаться.",
+      "units": "mm"
+    },
+    {
+      "name": "result.axis_end_mm",
+      "example": [
+        0,
+        0,
+        2
+      ],
+      "required": true,
+      "description": "Вторая мировая точка [X,Y,Z], мм. Разность end-start задаёт направление; расстояние между точками не задаёт глубину операции. Вектор задаёт направление выталкивания поверхности, но не переносит сам исходный путь.",
+      "units": "mm"
+    },
+    {
+      "name": "result.depth_mm",
+      "example": 8,
+      "required": true,
+      "description": "Положительная полная длина выталкивания, мм, отдельно от расстояния между точками направления. Thickness1=0: требуется настоящее листовое тело, а не тонкая твёрдая стенка. Площадь length·depth применима только при перпендикулярном направлении.",
+      "units": "mm"
+    }
+  ],
+  "steps": [
+    {
+      "key": "path",
+      "id": "create_polyline_path",
+      "args": {
+        "points_mm": [
+          [
+            0,
+            0,
+            0
+          ],
+          [
+            10,
+            0,
+            0
+          ]
+        ]
+      },
+      "purpose_ru": "1. path / create_polyline_path: Построить открытую цепь прямых сегментов по порядку мировых точек."
+    },
+    {
+      "key": "result",
+      "id": "extrude_curve_surface",
+      "args": {
+        "path_ref": {
+          "$step": "path"
+        },
+        "axis_start_mm": [
+          0,
+          0,
+          0
+        ],
+        "axis_end_mm": [
+          0,
+          0,
+          2
+        ],
+        "depth_mm": 8
+      },
+      "purpose_ru": "2. result / extrude_curve_surface: Протянуть открытую кривую вдоль явного направления и получить поверхность, а не тонкий solid."
+    }
+  ],
+  "checks": {
+    "scope": "target:result; метрики узла/опоры/wire/surface,solid-объём неприменим",
+    "expected": {
+      "kind": "surface",
+      "surface_count": 1,
+      "area_mm2": 80,
+      "min_mm": [
+        0,
+        0,
+        0
+      ],
+      "max_mm": [
+        10,
+        0,
+        8
+      ],
+      "size_mm": [
+        10,
+        0,
+        8
+      ],
+      "tolerance_mm": 0.002,
+      "tolerance_mm2": 0.008
+    },
+    "oracle_formula": "v=P1−P0 по points_mm пути,d=normalize(axis_end_mm−axis_start_mm),H=depth_mm; A=H·||v×d||. Здесь v⊥d,поэтому A=H·||v||. Bbox — экстремумы P0,P1,P0+Hd,P1+Hd. Solid-объём отсутствует.",
+    "observations": [
+      {
+        "pass": 1,
+        "before_save": {
+          "result_kind": "surface",
+          "body_count": null,
+          "volume_mm3": null,
+          "valid": true,
+          "surface_count": 1,
+          "wire_count": 0,
+          "min_mm": [
+            0,
+            0,
+            0
+          ],
+          "max_mm": [
+            10,
+            0,
+            8
+          ],
+          "size_mm": [
+            10,
+            0,
+            8
+          ],
+          "area_mm2": 80,
+          "geometry_diagnostics": []
+        },
+        "after_open": {
+          "result_kind": "surface",
+          "body_count": null,
+          "volume_mm3": null,
+          "valid": true,
+          "surface_count": 1,
+          "wire_count": 0,
+          "min_mm": [
+            0,
+            0,
+            0
+          ],
+          "max_mm": [
+            10,
+            0,
+            8
+          ],
+          "size_mm": [
+            10,
+            0,
+            8
+          ],
+          "area_mm2": 80,
+          "geometry_diagnostics": []
+        }
+      },
+      {
+        "pass": 2,
+        "before_save": {
+          "result_kind": "surface",
+          "body_count": null,
+          "volume_mm3": null,
+          "valid": true,
+          "surface_count": 1,
+          "wire_count": 0,
+          "min_mm": [
+            0,
+            0,
+            0
+          ],
+          "max_mm": [
+            10,
+            0,
+            8
+          ],
+          "size_mm": [
+            10,
+            0,
+            8
+          ],
+          "area_mm2": 80,
+          "geometry_diagnostics": []
+        },
+        "after_open": {
+          "result_kind": "surface",
+          "body_count": null,
+          "volume_mm3": null,
+          "valid": true,
+          "surface_count": 1,
+          "wire_count": 0,
+          "min_mm": [
+            0,
+            0,
+            0
+          ],
+          "max_mm": [
+            10,
+            0,
+            8
+          ],
+          "size_mm": [
+            10,
+            0,
+            8
+          ],
+          "area_mm2": 80,
+          "geometry_diagnostics": []
+        }
+      }
+    ]
+  },
+  "limitations": [
+    "Длины в мм, площади в мм², объёмы в мм³. Формула — математический эталон, не измерение CAD.",
+    "Только собственный изолированный документ. После каждой мутации обновлять revision всех ссылок из context; $step/$query — символические зависимости, а не рабочие CAD ID.",
+    "Четыре угла описывают только один прямой сегмент. Для ломаной суммировать площади по сегментам и проверять наложения.",
+    "Исследовательский сценарий; успешность построения и геометрические проверки оцениваются отдельно. Только собственный изолированный документ и свежие ссылки после мутаций.",
+    "Два успешных эталонных прогона не подтверждают произвольные размеры и не устраняют ошибки длительного GUI-сеанса.",
+    "Это справочная карточка, а не одобренный исполняемый recipe:*; схемы операций перечитываются отдельно."
+  ],
+  "document_policy": "Продолжать закреплённый document_id. Исходный тест начинался в пустой детали; в рабочей модели адаптировать базовый шаг и учитывать существующие тела. Новый документ только по явной команде.",
+  "reference_policy": "$step/$query — символические зависимости. Подставлять реальные свежие refs из ответов. После каждой мутации обновлять revision; UUID не копировать из журналов.",
+  "source": {
+    "scene_id": "sheet-straight-x-extrude-z",
+    "matrix_scene_id": "matrix-5-4-scale-2",
+    "suite": "examples/coverage-5-family3.json",
+    "scale_factor": 2,
+    "operation_ids": [
+      "create_polyline_path",
+      "extrude_curve_surface"
+    ]
+  },
+  "evidence": {
+    "bridge_sha256": "639B231491582E400615263CA359F60DD69728EF4FFDC8D10D982A450759E367",
+    "tflex_version": "17.1.33.0",
+    "source_sha256": "48c0000d124b1f3bb8c44be9f672dfe61aa630dc58fe184280e67da087555501",
+    "artifact_sha256": [
+      "a0d4a056dd8a05adf069ee87dea02d823fae5fdae06e17b34bdf4c5674eabbdf",
+      "61794423eab8a34877036983cbe1a66bf47526df70a54edbf486b27d28608771"
+    ],
+    "lifecycle_runs": 2,
+    "observations": [
+      {
+        "origin": "original_matrix",
+        "evidence_file": "C:\\Users\\Vova\\Documents\\Codex\\2026-11-08\\yfq-2\\outputs\\TflexAssistant\\coverage-runs\\matrix-visible-001\\chunk-019-run\\evidence.json",
+        "evidence_sha256": "a4a0c886c107069e3eea776515a165f68be04bb90ae27263b64b93715cf8f927",
+        "source_sha256": "48c0000d124b1f3bb8c44be9f672dfe61aa630dc58fe184280e67da087555501",
+        "bridge_sha256": "639B231491582E400615263CA359F60DD69728EF4FFDC8D10D982A450759E367",
+        "run_id": "0aa4af58-12ac-48f4-8a7e-b57e674686bd"
+      },
+      {
+        "origin": "original_matrix",
+        "evidence_file": "C:\\Users\\Vova\\Documents\\Codex\\2026-11-08\\yfq-2\\outputs\\TflexAssistant\\coverage-runs\\matrix-visible-001\\chunk-019-run\\evidence.json",
+        "evidence_sha256": "a4a0c886c107069e3eea776515a165f68be04bb90ae27263b64b93715cf8f927",
+        "source_sha256": "48c0000d124b1f3bb8c44be9f672dfe61aa630dc58fe184280e67da087555501",
+        "bridge_sha256": "639B231491582E400615263CA359F60DD69728EF4FFDC8D10D982A450759E367",
+        "run_id": "0aa4af58-12ac-48f4-8a7e-b57e674686bd"
+      }
+    ],
+    "historical_failure": null,
+    "document_cycles": [
+      {
+        "pass": 1,
+        "created_document_id": "b1a0c7e8-828d-4286-a749-736a6c072956",
+        "reopened_document_id": "ceb6012e-a83d-401f-b27e-8ece3b1090b7",
+        "source_closed": true,
+        "reopened_closed": true
+      },
+      {
+        "pass": 2,
+        "created_document_id": "9dc15fd5-e4c2-485e-adc1-ad940a922deb",
+        "reopened_document_id": "26f89fc2-228c-4641-bf58-9d0c89a93936",
+        "source_closed": true,
+        "reopened_closed": true
+      }
+    ],
+    "note": "Наблюдавшиеся успешные прогоны этой версии. Именованное принятие пакета не выполнено; ошибки остальных вариантов не удалены."
+  }
+}

@@ -1,0 +1,168 @@
+{
+  "version": 1,
+  "id": "guide:node-2:scale-2",
+  "title": "Опорная точка для позиционирования детали — node-2 · масштаб 2",
+  "purpose": "Опорная точка для позиционирования детали; вариант node-2.",
+  "status": "observed_two_independent_runs",
+  "reviewed": false,
+  "direct_run_allowed": false,
+  "request_examples": [
+    "В собственном тестовом документе создай 3D-узел в точке [10,-20,30] мм. Все линейные размеры исходного примера умножить на 2.",
+    "Нужен сценарий «Опорная точка для позиционирования детали — node-2». Последовательно: 1) создай 3D-узел в точке [10,-20,30] мм. Все линейные размеры исходного примера умножить на 2."
+  ],
+  "parameters": [
+    {
+      "name": "result.position_mm",
+      "example": [
+        20,
+        -40,
+        60
+      ],
+      "required": true,
+      "description": "Мировые координаты нового CoordinateNode3D [X,Y,Z], мм; это абсолютная точка модели, а не перенос от предыдущего узла.",
+      "units": "mm"
+    }
+  ],
+  "steps": [
+    {
+      "key": "result",
+      "id": "create_node",
+      "args": {
+        "position_mm": [
+          20,
+          -40,
+          60
+        ]
+      },
+      "purpose_ru": "1. result / create_node: Задать абсолютную мировую опорную точку."
+    }
+  ],
+  "checks": {
+    "scope": "target:result; метрики узла/опоры/wire/surface,solid-объём неприменим",
+    "expected": {
+      "kind": "node",
+      "point_mm": [
+        20,
+        -40,
+        60
+      ]
+    },
+    "oracle_formula": "P_world=position_mm; ошибка=||P_measured−P_world||. Solid-объём и площадь для узла неприменимы.",
+    "observations": [
+      {
+        "pass": 1,
+        "before_save": {
+          "result_kind": "node",
+          "body_count": null,
+          "volume_mm3": null,
+          "valid": true,
+          "point_mm": [
+            20,
+            -40,
+            60
+          ]
+        },
+        "after_open": {
+          "result_kind": "node",
+          "body_count": null,
+          "volume_mm3": null,
+          "valid": true,
+          "point_mm": [
+            20,
+            -40,
+            60
+          ]
+        }
+      },
+      {
+        "pass": 2,
+        "before_save": {
+          "result_kind": "node",
+          "body_count": null,
+          "volume_mm3": null,
+          "valid": true,
+          "point_mm": [
+            20,
+            -40,
+            60
+          ]
+        },
+        "after_open": {
+          "result_kind": "node",
+          "body_count": null,
+          "volume_mm3": null,
+          "valid": true,
+          "point_mm": [
+            20,
+            -40,
+            60
+          ]
+        }
+      }
+    ]
+  },
+  "limitations": [
+    "Длины в мм, площади в мм², объёмы в мм³. Формула — математический эталон, не измерение CAD.",
+    "Только собственный изолированный документ. После каждой мутации обновлять revision всех ссылок из context; $step/$query — символические зависимости, а не рабочие CAD ID.",
+    "Исследовательский сценарий; успешность построения и геометрические проверки оцениваются отдельно. Только собственный изолированный документ и свежие ссылки после мутаций.",
+    "Два успешных эталонных прогона не подтверждают произвольные размеры и не устраняют ошибки длительного GUI-сеанса.",
+    "Это справочная карточка, а не одобренный исполняемый recipe:*; схемы операций перечитываются отдельно."
+  ],
+  "document_policy": "Продолжать закреплённый document_id. Исходный тест начинался в пустой детали; в рабочей модели адаптировать базовый шаг и учитывать существующие тела. Новый документ только по явной команде.",
+  "reference_policy": "$step/$query — символические зависимости. Подставлять реальные свежие refs из ответов. После каждой мутации обновлять revision; UUID не копировать из журналов.",
+  "source": {
+    "scene_id": "node-2",
+    "matrix_scene_id": "matrix-6-1-scale-2",
+    "suite": "examples/coverage-0-construction.json",
+    "scale_factor": 2,
+    "operation_ids": [
+      "create_node"
+    ]
+  },
+  "evidence": {
+    "bridge_sha256": "639B231491582E400615263CA359F60DD69728EF4FFDC8D10D982A450759E367",
+    "tflex_version": "17.1.33.0",
+    "source_sha256": "48c0000d124b1f3bb8c44be9f672dfe61aa630dc58fe184280e67da087555501",
+    "artifact_sha256": [
+      "fe3cbb3d2f3c57626d30b1347d197920b65ae8ba9806089be41ca9d6d7c3cbce",
+      "5366e808ba98fd4593e81c3c4d446643ccdf293bec31a1084c17880a0dc9a2ec"
+    ],
+    "lifecycle_runs": 2,
+    "observations": [
+      {
+        "origin": "original_matrix",
+        "evidence_file": "C:\\Users\\Vova\\Documents\\Codex\\2026-11-08\\yfq-2\\outputs\\TflexAssistant\\coverage-runs\\matrix-visible-001\\chunk-008-run\\evidence.json",
+        "evidence_sha256": "75165abae82cec944e61b005eca636f5d405495d95ca689afa08ea56effac701",
+        "source_sha256": "48c0000d124b1f3bb8c44be9f672dfe61aa630dc58fe184280e67da087555501",
+        "bridge_sha256": "639B231491582E400615263CA359F60DD69728EF4FFDC8D10D982A450759E367",
+        "run_id": "fe314d09-b08b-483a-b279-596ccea9e52e"
+      },
+      {
+        "origin": "original_matrix",
+        "evidence_file": "C:\\Users\\Vova\\Documents\\Codex\\2026-11-08\\yfq-2\\outputs\\TflexAssistant\\coverage-runs\\matrix-visible-001\\chunk-008-run\\evidence.json",
+        "evidence_sha256": "75165abae82cec944e61b005eca636f5d405495d95ca689afa08ea56effac701",
+        "source_sha256": "48c0000d124b1f3bb8c44be9f672dfe61aa630dc58fe184280e67da087555501",
+        "bridge_sha256": "639B231491582E400615263CA359F60DD69728EF4FFDC8D10D982A450759E367",
+        "run_id": "fe314d09-b08b-483a-b279-596ccea9e52e"
+      }
+    ],
+    "historical_failure": null,
+    "document_cycles": [
+      {
+        "pass": 1,
+        "created_document_id": "e64d8c6e-743b-48cd-ae21-627489c860d9",
+        "reopened_document_id": "8c34064c-a9b3-4e38-8a23-d876ca9b2495",
+        "source_closed": true,
+        "reopened_closed": true
+      },
+      {
+        "pass": 2,
+        "created_document_id": "16380a37-81a4-44f1-893e-961b7c8418be",
+        "reopened_document_id": "49a6a80c-bd52-41c2-836e-18e45bfaf038",
+        "source_closed": true,
+        "reopened_closed": true
+      }
+    ],
+    "note": "Наблюдавшиеся успешные прогоны этой версии. Именованное принятие пакета не выполнено; ошибки остальных вариантов не удалены."
+  }
+}

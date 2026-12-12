@@ -1,0 +1,288 @@
+{
+  "version": 1,
+  "id": "guide:triangle-extrude-start-5:scale-1",
+  "title": "Треугольное ребро из замкнутого контура — triangle-extrude-start-5 · масштаб 0.5",
+  "purpose": "Треугольное ребро из замкнутого контура; вариант triangle-extrude-start-5.",
+  "status": "observed_two_independent_runs",
+  "reviewed": false,
+  "direct_run_allowed": false,
+  "request_examples": [
+    "В собственном тестовом документе замкни профиль только прямыми отрезками по локальным вершинам [[0,0],[-4,0],[0,-3]] мм на Top; выдави подготовленный замкнутый контур на 2 мм, начальное смещение по мировой Z 5 мм. Все линейные размеры исходного примера умножить на 0.5.",
+    "Нужен сценарий «Треугольное ребро из замкнутого контура — triangle-extrude-start-5». Последовательно: 1) замкни профиль только прямыми отрезками по локальным вершинам [[0,0],[-4,0],[0,-3]] мм на Top; 2) выдави подготовленный замкнутый контур на 2 мм, начальное смещение по мировой Z 5 мм. Все линейные размеры исходного примера умножить на 0.5."
+  ],
+  "parameters": [
+    {
+      "name": "profile.points_mm",
+      "example": [
+        [
+          0,
+          0
+        ],
+        [
+          -2,
+          0
+        ],
+        [
+          0,
+          -1.5
+        ]
+      ],
+      "required": true,
+      "description": "Локальные вершины [u,v] выбранной рабочей плоскости, мм; минимум три, последнюю копию первой не добавлять — строитель замыкает контур. Это не мировые XYZ. На проверенной Top локальные +u,+v соответствовали мировым -X,-Y; для другой плоскости подтвердить базис.",
+      "units": "mm"
+    },
+    {
+      "name": "profile.name",
+      "example": "triangle",
+      "required": false,
+      "description": "Имя создаваемой операции/объекта в дереве CAD. Без значения строитель генерирует имя; это не путь файла и не стабильный идентификатор ссылки.",
+      "units": null
+    },
+    {
+      "name": "body.depth_mm",
+      "example": 1,
+      "required": true,
+      "description": "Положительная полная длина выдавливания, мм, передаётся в ForwardLength. На проверенной Top получено продвижение +Z; направление на другой плоскости нельзя выводить из имени параметра без проверки CAD.",
+      "units": "mm"
+    },
+    {
+      "name": "body.start_mm",
+      "example": 2.5,
+      "required": false,
+      "description": "Дополнительное смещение всей операции по глобальной Z, мм; по умолчанию 0. Это не смещение вдоль нормали произвольного профиля и не локальная координата эскиза.",
+      "units": "mm"
+    },
+    {
+      "name": "body.name",
+      "example": "extruded",
+      "required": false,
+      "description": "Имя создаваемой операции/объекта в дереве CAD. Без значения строитель генерирует имя; это не путь файла и не стабильный идентификатор ссылки.",
+      "units": null
+    }
+  ],
+  "steps": [
+    {
+      "key": "profile",
+      "id": "create_polygon_profile",
+      "args": {
+        "points_mm": [
+          [
+            0,
+            0
+          ],
+          [
+            -2,
+            0
+          ],
+          [
+            0,
+            -1.5
+          ]
+        ],
+        "name": "triangle"
+      },
+      "purpose_ru": "1. profile / create_polygon_profile: Подготовить замкнутый контур из локальных вершин, сохраняя вогнутость."
+    },
+    {
+      "key": "body",
+      "id": "extrude",
+      "args": {
+        "profile_ref": {
+          "$step": "profile"
+        },
+        "depth_mm": 1,
+        "start_mm": 2.5,
+        "name": "extruded"
+      },
+      "purpose_ru": "2. body / extrude: Превратить площадь контура в объём заданной глубиной; отдельно сдвинуть результат по мировой Z."
+    }
+  ],
+  "checks": {
+    "scope": "target:body; итоговое solid-тело; также модель только при отсутствии других TopLevel-solid. Листовые профили/опоры не включать в solid-объём",
+    "expected": {
+      "body_count": 1,
+      "size_mm": [
+        2,
+        1.5,
+        1
+      ],
+      "volume_mm3": 1.5,
+      "min_mm": [
+        0,
+        0,
+        2.5
+      ],
+      "max_mm": [
+        2,
+        1.5,
+        3.5
+      ],
+      "tolerance_mm": 0.0005,
+      "tolerance_mm3": 0.000375
+    },
+    "oracle_formula": "A=|Σi(ui·v(i+1)−u(i+1)·vi)|/2 с циклическим индексом; на проверенной Top мировые XY=[−u,−v],bboxXY — экстремумы преобразованных вершин; H=depth_mm,s=start_mm; V=A·H,minZ=s,maxZ=s+H,sizeZ=H. Перенос не меняет объём.",
+    "observations": [
+      {
+        "pass": 1,
+        "before_save": {
+          "body_count": 1,
+          "volume_mm3": 1.4999999999999998,
+          "min_mm": [
+            0,
+            0,
+            2.5
+          ],
+          "max_mm": [
+            2,
+            1.5,
+            3.5
+          ],
+          "size_mm": [
+            2,
+            1.5,
+            1
+          ],
+          "valid": true,
+          "geometry_diagnostics": [],
+          "result_kind": "solid"
+        },
+        "after_open": {
+          "body_count": 1,
+          "volume_mm3": 1.5,
+          "min_mm": [
+            0,
+            0,
+            2.5
+          ],
+          "max_mm": [
+            2,
+            1.5,
+            3.5
+          ],
+          "size_mm": [
+            2,
+            1.5,
+            1
+          ],
+          "valid": true,
+          "geometry_diagnostics": [],
+          "result_kind": "solid"
+        }
+      },
+      {
+        "pass": 2,
+        "before_save": {
+          "body_count": 1,
+          "volume_mm3": 1.4999999999999998,
+          "min_mm": [
+            0,
+            0,
+            2.5
+          ],
+          "max_mm": [
+            2,
+            1.5,
+            3.5
+          ],
+          "size_mm": [
+            2,
+            1.5,
+            1
+          ],
+          "valid": true,
+          "geometry_diagnostics": [],
+          "result_kind": "solid"
+        },
+        "after_open": {
+          "body_count": 1,
+          "volume_mm3": 1.4999999999999998,
+          "min_mm": [
+            0,
+            0,
+            2.5
+          ],
+          "max_mm": [
+            2,
+            1.5,
+            3.5
+          ],
+          "size_mm": [
+            2,
+            1.5,
+            1
+          ],
+          "valid": true,
+          "geometry_diagnostics": [],
+          "result_kind": "solid"
+        }
+      }
+    ]
+  },
+  "limitations": [
+    "Длины в мм, площади в мм², объёмы в мм³. Формула — математический эталон, не измерение CAD.",
+    "Только собственный изолированный документ. После каждой мутации обновлять revision всех ссылок из context; $step/$query — символические зависимости, а не рабочие CAD ID.",
+    "Эти входы используют Top и +Z; другую плоскость нужно учитывать через её базис. Контур должен быть простым замкнутым.",
+    "Исследовательский сценарий; успешность построения и геометрические проверки оцениваются отдельно. Только собственный изолированный документ и свежие ссылки после мутаций.",
+    "Только один замкнутый простой контур из прямых отрезков. Дуги, сплайны, внутренние петли и отверстия в профиле не подтверждены. Boolean-вырез не является подтверждением точного отверстия во входном контуре.",
+    "Два успешных эталонных прогона не подтверждают произвольные размеры и не устраняют ошибки длительного GUI-сеанса.",
+    "Это справочная карточка, а не одобренный исполняемый recipe:*; схемы операций перечитываются отдельно."
+  ],
+  "document_policy": "Продолжать закреплённый document_id. Исходный тест начинался в пустой детали; в рабочей модели адаптировать базовый шаг и учитывать существующие тела. Новый документ только по явной команде.",
+  "reference_policy": "$step/$query — символические зависимости. Подставлять реальные свежие refs из ответов. После каждой мутации обновлять revision; UUID не копировать из журналов.",
+  "source": {
+    "scene_id": "triangle-extrude-start-5",
+    "matrix_scene_id": "matrix-3-5-scale-1",
+    "suite": "examples/coverage-2-profiles.json",
+    "scale_factor": 0.5,
+    "operation_ids": [
+      "create_polygon_profile",
+      "extrude"
+    ]
+  },
+  "evidence": {
+    "bridge_sha256": "639B231491582E400615263CA359F60DD69728EF4FFDC8D10D982A450759E367",
+    "tflex_version": "17.1.33.0",
+    "source_sha256": "48c0000d124b1f3bb8c44be9f672dfe61aa630dc58fe184280e67da087555501",
+    "artifact_sha256": [
+      "7ce75ab92a813664938ef9a93778ceedc0555b18c16b671ba97fd9dc8fd0b2a1",
+      "b2ab96d99928744004f5b1c5329cf96164d6daa0fdf6fb72da40db3f6029762c"
+    ],
+    "lifecycle_runs": 2,
+    "observations": [
+      {
+        "origin": "original_matrix",
+        "evidence_file": "C:\\Users\\Vova\\Documents\\Codex\\2026-11-08\\yfq-2\\outputs\\TflexAssistant\\coverage-runs\\matrix-visible-001\\chunk-022-run\\evidence.json",
+        "evidence_sha256": "5a8e0e364f88f8015524087e409876bf99b04fa81208f2dd5212aa3c24dffb3f",
+        "source_sha256": "48c0000d124b1f3bb8c44be9f672dfe61aa630dc58fe184280e67da087555501",
+        "bridge_sha256": "639B231491582E400615263CA359F60DD69728EF4FFDC8D10D982A450759E367",
+        "run_id": "ef53866b-4413-4fe4-9cf8-29ba0b826591"
+      },
+      {
+        "origin": "original_matrix",
+        "evidence_file": "C:\\Users\\Vova\\Documents\\Codex\\2026-11-08\\yfq-2\\outputs\\TflexAssistant\\coverage-runs\\matrix-visible-001\\chunk-022-run\\evidence.json",
+        "evidence_sha256": "5a8e0e364f88f8015524087e409876bf99b04fa81208f2dd5212aa3c24dffb3f",
+        "source_sha256": "48c0000d124b1f3bb8c44be9f672dfe61aa630dc58fe184280e67da087555501",
+        "bridge_sha256": "639B231491582E400615263CA359F60DD69728EF4FFDC8D10D982A450759E367",
+        "run_id": "ef53866b-4413-4fe4-9cf8-29ba0b826591"
+      }
+    ],
+    "historical_failure": null,
+    "document_cycles": [
+      {
+        "pass": 1,
+        "created_document_id": "2d0d9a07-f28a-467d-a51f-510d39a0945d",
+        "reopened_document_id": "0bfdd0da-d0bb-4b0c-8959-efcc47e32a45",
+        "source_closed": true,
+        "reopened_closed": true
+      },
+      {
+        "pass": 2,
+        "created_document_id": "dd7d99bc-2b8b-4644-b7fa-9cb83ab997bd",
+        "reopened_document_id": "e363c65b-6e5b-485d-ae44-55cd4ca47b68",
+        "source_closed": true,
+        "reopened_closed": true
+      }
+    ],
+    "note": "Наблюдавшиеся успешные прогоны этой версии. Именованное принятие пакета не выполнено; ошибки остальных вариантов не удалены."
+  }
+}

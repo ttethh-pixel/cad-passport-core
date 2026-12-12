@@ -1,0 +1,60 @@
+# Local configuration
+.env
+config.json
+*.local.json
+
+# Private project notes and generated references
+tflex_memory.md
+tflex_api_reference.md
+*memory*.md
+*api_reference*.md
+*apireference*.md
+
+# Build outputs
+bin/
+obj/
+bridge/Bin/
+bridge/Obj/
+bridge/bin/
+bridge/obj/
+*.dll
+*.pdb
+*.cache
+*.FileListAbsolute.txt
+
+# Node
+node_modules/
+npm-debug.log*
+package-lock.json
+
+# Editor and OS files
+.vs/
+.vscode/
+.idea/
+*.user
+*.suo
+Thumbs.db
+Desktop.ini
+
+# Local vendor coverage data and isolated CAD runs
+mcp/coverage-registry.json
+coverage-runs/
+mcp/api-metadata.local.json
+
+# Local runtime, user models and investigation artifacts
+python/
+backups/
+acceptance/
+models/
+construction-logs/
+work/
+tests/.runtime/
+__pycache__/
+*.grb
+docs/inventory.json
+mcp/api-inventory.json
+mcp/inventory.jsonl
+test-artifacts/
+bridge/*Draft*.txt
+/mcp/TflexDrawingOcr.exe
+/mcp/TflexAssistantGuide.exe

@@ -1,0 +1,283 @@
+{
+  "version": 1,
+  "id": "guide:cube5-blind-hole2:scale-1",
+  "title": "Кубическая деталь с глухим центральным отверстием — cube5-blind-hole2 · масштаб 0.5",
+  "purpose": "Кубическая деталь с глухим центральным отверстием; вариант cube5-blind-hole2.",
+  "status": "observed_two_independent_runs",
+  "reviewed": false,
+  "direct_run_allowed": false,
+  "request_examples": [
+    "В собственном тестовом документе создай блок 5 × 5 × 5 мм, центр [0,0,0]; сделай центральное глухое глубиной 2 мм отверстие диаметром 2 мм по оси Z. Все линейные размеры исходного примера умножить на 0.5.",
+    "Нужен сценарий «Кубическая деталь с глухим центральным отверстием — cube5-blind-hole2». Последовательно: 1) создай блок 5 × 5 × 5 мм, центр [0,0,0]; 2) сделай центральное глухое глубиной 2 мм отверстие диаметром 2 мм по оси Z. Все линейные размеры исходного примера умножить на 0.5."
+  ],
+  "parameters": [
+    {
+      "name": "cube.x_mm",
+      "example": 2.5,
+      "required": true,
+      "description": "Полный размер блока вдоль мировой X, мм, не половина размера.",
+      "units": "mm"
+    },
+    {
+      "name": "cube.y_mm",
+      "example": 2.5,
+      "required": true,
+      "description": "Полный размер блока вдоль мировой Y, мм.",
+      "units": "mm"
+    },
+    {
+      "name": "cube.z_mm",
+      "example": 2.5,
+      "required": true,
+      "description": "Полный размер блока вдоль мировой Z, мм; внутреннее деление для симметричного API-параметра выполняет строитель.",
+      "units": "mm"
+    },
+    {
+      "name": "cube.name",
+      "example": "coverage_blind_cube5",
+      "required": false,
+      "description": "Имя создаваемой операции/объекта в дереве CAD. Без значения строитель генерирует имя; это не путь файла и не стабильный идентификатор ссылки.",
+      "units": null
+    },
+    {
+      "name": "hole.diameter_mm",
+      "example": 1,
+      "required": true,
+      "description": "Полный диаметр цилиндрического отверстия, мм. Это геометрическое вычитание цилиндра, без резьбы, сверлильного конуса или посадки.",
+      "units": "mm"
+    },
+    {
+      "name": "hole.axis",
+      "example": "Z",
+      "required": false,
+      "description": "Глобальная ось отверстия X, Y или Z; по умолчанию Z. Положение по двум поперечным осям берётся из центра габарита target.",
+      "units": null
+    },
+    {
+      "name": "hole.mode",
+      "example": "blind",
+      "required": true,
+      "description": "through пересекает весь габарит по оси с технологическим запасом инструмента; blind идёт от положительной стороны габарита с плоским дном.",
+      "units": null
+    },
+    {
+      "name": "hole.depth_mm",
+      "example": 1,
+      "required": false,
+      "description": "Только для blind: положительная глубина от положительной стороны выбранной оси, мм, строго меньше полного осевого размера target. Для through не передавать.",
+      "units": "mm"
+    },
+    {
+      "name": "hole.name",
+      "example": "coverage_blind2",
+      "required": false,
+      "description": "Имя создаваемой операции/объекта в дереве CAD. Без значения строитель генерирует имя; это не путь файла и не стабильный идентификатор ссылки.",
+      "units": null
+    }
+  ],
+  "steps": [
+    {
+      "key": "cube",
+      "id": "create_block",
+      "args": {
+        "x_mm": 2.5,
+        "y_mm": 2.5,
+        "z_mm": 2.5,
+        "name": "coverage_blind_cube5"
+      },
+      "purpose_ru": "1. cube / create_block: Создать материальную прямоугольную заготовку заданных полных размеров."
+    },
+    {
+      "key": "hole",
+      "id": "hole",
+      "args": {
+        "target_ref": {
+          "$step": "cube"
+        },
+        "diameter_mm": 1,
+        "axis": "Z",
+        "mode": "blind",
+        "depth_mm": 1,
+        "name": "coverage_blind2"
+      },
+      "purpose_ru": "2. hole / hole: Вычесть центральный осевой цилиндр; режим определяет полную или ограниченную глубину канала."
+    }
+  ],
+  "checks": {
+    "scope": "target:hole; итоговое solid-тело; также модель только при отсутствии других TopLevel-solid. Листовые профили/опоры не включать в solid-объём",
+    "expected": {
+      "body_count": 1,
+      "size_mm": [
+        2.5,
+        2.5,
+        2.5
+      ],
+      "volume_mm3": 14.83960183660255,
+      "tolerance_mm": 0.0005,
+      "tolerance_mm3": 0.00025
+    },
+    "oracle_formula": "L=side_mm,D=diameter_mm,r=D/2. Сквозной: V=L³−πr²L. Глухой: V=L³−πr²depth_mm. При0<D<L и0<depth<L внешние min/max=∓[L/2,L/2,L/2],size=[L,L,L].",
+    "observations": [
+      {
+        "pass": 1,
+        "before_save": {
+          "body_count": 1,
+          "volume_mm3": 14.839601836602556,
+          "min_mm": [
+            -1.25,
+            -1.25,
+            -1.25
+          ],
+          "max_mm": [
+            1.25,
+            1.25,
+            1.25
+          ],
+          "size_mm": [
+            2.5,
+            2.5,
+            2.5
+          ],
+          "valid": true,
+          "geometry_diagnostics": [],
+          "result_kind": "solid"
+        },
+        "after_open": {
+          "body_count": 1,
+          "volume_mm3": 14.839601836602556,
+          "min_mm": [
+            -1.25,
+            -1.25,
+            -1.25
+          ],
+          "max_mm": [
+            1.25,
+            1.25,
+            1.25
+          ],
+          "size_mm": [
+            2.5,
+            2.5,
+            2.5
+          ],
+          "valid": true,
+          "geometry_diagnostics": [],
+          "result_kind": "solid"
+        }
+      },
+      {
+        "pass": 2,
+        "before_save": {
+          "body_count": 1,
+          "volume_mm3": 14.839601836602556,
+          "min_mm": [
+            -1.25,
+            -1.25,
+            -1.25
+          ],
+          "max_mm": [
+            1.25,
+            1.25,
+            1.25
+          ],
+          "size_mm": [
+            2.5,
+            2.5,
+            2.5
+          ],
+          "valid": true,
+          "geometry_diagnostics": [],
+          "result_kind": "solid"
+        },
+        "after_open": {
+          "body_count": 1,
+          "volume_mm3": 14.839601836602556,
+          "min_mm": [
+            -1.25,
+            -1.25,
+            -1.25
+          ],
+          "max_mm": [
+            1.25,
+            1.25,
+            1.25
+          ],
+          "size_mm": [
+            2.5,
+            2.5,
+            2.5
+          ],
+          "valid": true,
+          "geometry_diagnostics": [],
+          "result_kind": "solid"
+        }
+      }
+    ]
+  },
+  "limitations": [
+    "Длины в мм, площади в мм², объёмы в мм³. Формула — математический эталон, не измерение CAD.",
+    "Только собственный изолированный документ. После каждой мутации обновлять revision всех ссылок из context; $step/$query — символические зависимости, а не рабочие CAD ID.",
+    "Канал целиком внутри поперечного сечения. При частичном пересечении нельзя вычитать полный объём цилиндра.",
+    "Исследовательский сценарий; успешность построения и геометрические проверки оцениваются отдельно. Только собственный изолированный документ и свежие ссылки после мутаций.",
+    "Два успешных эталонных прогона не подтверждают произвольные размеры и не устраняют ошибки длительного GUI-сеанса.",
+    "Это справочная карточка, а не одобренный исполняемый recipe:*; схемы операций перечитываются отдельно."
+  ],
+  "document_policy": "Продолжать закреплённый document_id. Исходный тест начинался в пустой детали; в рабочей модели адаптировать базовый шаг и учитывать существующие тела. Новый документ только по явной команде.",
+  "reference_policy": "$step/$query — символические зависимости. Подставлять реальные свежие refs из ответов. После каждой мутации обновлять revision; UUID не копировать из журналов.",
+  "source": {
+    "scene_id": "cube5-blind-hole2",
+    "matrix_scene_id": "matrix-8-1-scale-1",
+    "suite": "examples/coverage-scenes.json",
+    "scale_factor": 0.5,
+    "operation_ids": [
+      "create_block",
+      "hole"
+    ]
+  },
+  "evidence": {
+    "bridge_sha256": "639B231491582E400615263CA359F60DD69728EF4FFDC8D10D982A450759E367",
+    "tflex_version": "17.1.33.0",
+    "source_sha256": "48c0000d124b1f3bb8c44be9f672dfe61aa630dc58fe184280e67da087555501",
+    "artifact_sha256": [
+      "d619cb49b5a5190b5c3b9c9ed5469083d35723b00043ac452e52cab0c373b22a",
+      "213429aa081b88ee7f0989575a28334032842356be020337b69ce9240251d50d"
+    ],
+    "lifecycle_runs": 2,
+    "observations": [
+      {
+        "origin": "original_matrix",
+        "evidence_file": "C:\\Users\\Vova\\Documents\\Codex\\2026-11-08\\yfq-2\\outputs\\TflexAssistant\\coverage-runs\\matrix-visible-001\\chunk-009-run\\evidence.json",
+        "evidence_sha256": "ebe9173e9e3513c01611417d9985800fb346341bba8717b18055c11bc637f9cb",
+        "source_sha256": "48c0000d124b1f3bb8c44be9f672dfe61aa630dc58fe184280e67da087555501",
+        "bridge_sha256": "639B231491582E400615263CA359F60DD69728EF4FFDC8D10D982A450759E367",
+        "run_id": "c3972fa5-40f4-4080-b48e-218a252beef2"
+      },
+      {
+        "origin": "original_matrix",
+        "evidence_file": "C:\\Users\\Vova\\Documents\\Codex\\2026-11-08\\yfq-2\\outputs\\TflexAssistant\\coverage-runs\\matrix-visible-001\\chunk-009-run\\evidence.json",
+        "evidence_sha256": "ebe9173e9e3513c01611417d9985800fb346341bba8717b18055c11bc637f9cb",
+        "source_sha256": "48c0000d124b1f3bb8c44be9f672dfe61aa630dc58fe184280e67da087555501",
+        "bridge_sha256": "639B231491582E400615263CA359F60DD69728EF4FFDC8D10D982A450759E367",
+        "run_id": "c3972fa5-40f4-4080-b48e-218a252beef2"
+      }
+    ],
+    "historical_failure": null,
+    "document_cycles": [
+      {
+        "pass": 1,
+        "created_document_id": "4cefe3e0-4a0c-46fd-b3c6-f7aa2c83b550",
+        "reopened_document_id": "eec6eed1-7cf1-4046-a671-ace19b6956bb",
+        "source_closed": true,
+        "reopened_closed": true
+      },
+      {
+        "pass": 2,
+        "created_document_id": "ee4d48b5-71da-4a14-8918-3196865ca831",
+        "reopened_document_id": "4695113c-95bb-429d-91e4-933cfeace47d",
+        "source_closed": true,
+        "reopened_closed": true
+      }
+    ],
+    "note": "Наблюдавшиеся успешные прогоны этой версии. Именованное принятие пакета не выполнено; ошибки остальных вариантов не удалены."
+  }
+}

@@ -1,0 +1,22 @@
+- insert:
+    - id: tflex-mcp
+      name: '@deepseek-ai/dsh-mcp-client'
+      config:
+        serverName: tflex
+        transport: stdio
+        command: '__RUN_CONFIGURE_DSH_PS1_FIRST__'
+        args: ['./engineer-server.mjs', '--dsh-vision']
+        cwd: '__RUN_CONFIGURE_DSH_PS1_FIRST__'
+        toolCallTimeoutMs: 180000
+        startupTimeoutMs: 30000
+        maxInstructionBytes: 120000
+        failOnStartupError: false
+
+    - id: tflex-skills
+      name: '@deepseek-ai/dsh-skill-filesystem'
+      config:
+        providerName: tflex
+        includeDefaultRoots: false
+        customSkillDirs:
+          - '__RUN_CONFIGURE_DSH_PS1_FIRST__'
+        watch: true

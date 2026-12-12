@@ -1,0 +1,335 @@
+{
+  "version": 1,
+  "id": "guide:cylinder-top-ring-chamfer:scale-0",
+  "title": "Обработка верхней круговой кромки цилиндра фаской — cylinder-top-ring-chamfer · масштаб 1",
+  "purpose": "Обработка верхней круговой кромки цилиндра фаской; вариант cylinder-top-ring-chamfer.",
+  "status": "observed_two_independent_runs",
+  "reviewed": false,
+  "direct_run_allowed": false,
+  "request_examples": [
+    "В собственном тестовом документе создай цилиндр диаметром 10 мм и полной высотой 6 мм по оси Z, центр [0,0,0]; выбери рёбра по Z=max, ожидается 1; сними с выбранных рёбер фаску шириной 0.5 мм под углом 45 градусов; измерь итоговую целевую операцию отдельно от суммы всей модели.",
+    "Нужен сценарий «Обработка верхней круговой кромки цилиндра фаской — cylinder-top-ring-chamfer». Последовательно: 1) создай цилиндр диаметром 10 мм и полной высотой 6 мм по оси Z, центр [0,0,0]; 2) выбери рёбра по Z=max, ожидается 1; 3) сними с выбранных рёбер фаску шириной 0.5 мм под углом 45 градусов; 4) измерь итоговую целевую операцию отдельно от суммы всей модели."
+  ],
+  "parameters": [
+    {
+      "name": "source.diameter_mm",
+      "example": 10,
+      "required": true,
+      "description": "Полный наружный диаметр цилиндра, мм; радиус равен diameter/2.",
+      "units": "mm"
+    },
+    {
+      "name": "source.height_mm",
+      "example": 6,
+      "required": true,
+      "description": "Полная длина цилиндра вдоль выбранной оси, мм; строится симметрично относительно center.",
+      "units": "mm"
+    },
+    {
+      "name": "source.axis",
+      "example": "Z",
+      "required": false,
+      "description": "Глобальная ось цилиндра X, Y или Z; по умолчанию Z. height задаёт размер вдоль этой оси, diameter — поперёк.",
+      "units": null
+    },
+    {
+      "name": "source.center_mm",
+      "example": [
+        0,
+        0,
+        0
+      ],
+      "required": false,
+      "description": "Мировой центр симметричного цилиндра [X,Y,Z], мм, не центр одного торца. Без поля [0,0,0].",
+      "units": "mm"
+    },
+    {
+      "name": "source.name",
+      "example": "source",
+      "required": false,
+      "description": "Имя создаваемой операции/объекта в дереве CAD. Без значения строитель генерирует имя; это не путь файла и не стабильный идентификатор ссылки.",
+      "units": null
+    },
+    {
+      "name": "finish.width_mm",
+      "example": 0.5,
+      "required": true,
+      "description": "Положительная величина параметра длины фаски ChamferLengthAttribute, мм. Это не автоматически диагональная ширина новой поверхности; смысл относится к native операции фаски.",
+      "units": "mm"
+    },
+    {
+      "name": "finish.angle_deg",
+      "example": 45,
+      "required": true,
+      "description": "Положительный угол фаски, градусы, меньше 90; 45 — распространённый частный случай, а не фиксированное значение строителя.",
+      "units": "degree"
+    },
+    {
+      "name": "finish.name",
+      "example": "finished",
+      "required": false,
+      "description": "Имя создаваемой операции/объекта в дереве CAD. Без значения строитель генерирует имя; это не путь файла и не стабильный идентификатор ссылки.",
+      "units": null
+    }
+  ],
+  "steps": [
+    {
+      "key": "source",
+      "id": "create_cylinder",
+      "args": {
+        "diameter_mm": 10,
+        "height_mm": 6,
+        "axis": "Z",
+        "center_mm": [
+          0,
+          0,
+          0
+        ],
+        "name": "source"
+      },
+      "purpose_ru": "1. source / create_cylinder: Создать цилиндр по диаметру, полной высоте, центру и мировой оси."
+    },
+    {
+      "key": "rim",
+      "tool": "tflex_list_edges",
+      "args": {
+        "target_ref": {
+          "$step": "source"
+        }
+      },
+      "selector": {
+        "planes": [
+          {
+            "axis": "Z",
+            "side": "max"
+          }
+        ],
+        "expected_count": 1,
+        "tolerance_mm": 0.001
+      },
+      "purpose_ru": "2. rim / tflex_list_edges: Найти актуальные реальные рёбра по геометрическому selector и проверить их количество.",
+      "selection_note": "selector — правило выбора из ответа инструмента, не аргумент MCP."
+    },
+    {
+      "key": "finish",
+      "id": "chamfer_edges",
+      "args": {
+        "edge_refs": {
+          "$query": "rim"
+        },
+        "width_mm": 0.5,
+        "angle_deg": 45,
+        "name": "finished"
+      },
+      "purpose_ru": "3. finish / chamfer_edges: Снять материал только с найденных кромок плоскими фасками."
+    },
+    {
+      "key": "result_measure",
+      "tool": "tflex_measure",
+      "args": {
+        "target_ref": {
+          "$step": "finish"
+        }
+      },
+      "expected": {
+        "body_count": 1,
+        "size_mm": [
+          10,
+          10,
+          6
+        ],
+        "volume_mm3": 467.44280691538137,
+        "tolerance_mm": 0.001,
+        "tolerance_mm3": 0.003
+      },
+      "purpose_ru": "4. result_measure / tflex_measure: Измерить конкретный итоговый target отдельно от суммы всей модели."
+    }
+  ],
+  "checks": {
+    "scope": "target:finish; итоговое solid-тело; также модель только при отсутствии других TopLevel-solid. Листовые профили/опоры не включать в solid-объём",
+    "expected": {
+      "body_count": 1,
+      "size_mm": [
+        10,
+        10,
+        6
+      ],
+      "volume_mm3": 467.44280691538137,
+      "min_mm": [
+        -5,
+        -5,
+        -3
+      ],
+      "max_mm": [
+        5,
+        5,
+        3
+      ],
+      "tolerance_mm": 0.001,
+      "tolerance_mm3": 0.003
+    },
+    "oracle_formula": "R=diameter_mm/2,H=height_mm,V0=πR²H. w=width_mm,angle_deg=45; ΔV=π(Rw²−w³/3),V=V0−ΔV — разность цилиндра и усечённого конуса верхнего слоя. При малой обработке внешний bbox остаётся D,D,H.",
+    "observations": [
+      {
+        "pass": 1,
+        "before_save": {
+          "body_count": 1,
+          "volume_mm3": 467.44280691538137,
+          "min_mm": [
+            -5,
+            -5,
+            -3
+          ],
+          "max_mm": [
+            5,
+            5,
+            3
+          ],
+          "size_mm": [
+            10,
+            10,
+            6
+          ],
+          "valid": true,
+          "geometry_diagnostics": [],
+          "result_kind": "solid"
+        },
+        "after_open": {
+          "body_count": 1,
+          "volume_mm3": 467.44280691538137,
+          "min_mm": [
+            -5,
+            -5,
+            -3
+          ],
+          "max_mm": [
+            5,
+            5,
+            3
+          ],
+          "size_mm": [
+            10,
+            10,
+            6
+          ],
+          "valid": true,
+          "geometry_diagnostics": [],
+          "result_kind": "solid"
+        }
+      },
+      {
+        "pass": 2,
+        "before_save": {
+          "body_count": 1,
+          "volume_mm3": 467.44280691538137,
+          "min_mm": [
+            -5,
+            -5,
+            -3
+          ],
+          "max_mm": [
+            5,
+            5,
+            3
+          ],
+          "size_mm": [
+            10,
+            10,
+            6
+          ],
+          "valid": true,
+          "geometry_diagnostics": [],
+          "result_kind": "solid"
+        },
+        "after_open": {
+          "body_count": 1,
+          "volume_mm3": 467.44280691538137,
+          "min_mm": [
+            -5,
+            -5,
+            -3
+          ],
+          "max_mm": [
+            5,
+            5,
+            3
+          ],
+          "size_mm": [
+            10,
+            10,
+            6
+          ],
+          "valid": true,
+          "geometry_diagnostics": [],
+          "result_kind": "solid"
+        }
+      }
+    ]
+  },
+  "limitations": [
+    "Длины в мм, площади в мм², объёмы в мм³. Формула — математический эталон, не измерение CAD.",
+    "Только собственный изолированный документ. После каждой мутации обновлять revision всех ссылок из context; $step/$query — символические зависимости, а не рабочие CAD ID.",
+    "Selector выбирает реальные внешние выпуклые кромки, не постоянные индексы. Формулы ограничены малыми обработками без самопересечений; фаски здесь45°.",
+    "Исследовательский сценарий; успешность построения и геометрические проверки оцениваются отдельно. Только собственный изолированный документ и свежие ссылки после мутаций.",
+    "Два успешных эталонных прогона не подтверждают произвольные размеры и не устраняют ошибки длительного GUI-сеанса.",
+    "Это справочная карточка, а не одобренный исполняемый recipe:*; схемы операций перечитываются отдельно."
+  ],
+  "document_policy": "Продолжать закреплённый document_id. Исходный тест начинался в пустой детали; в рабочей модели адаптировать базовый шаг и учитывать существующие тела. Новый документ только по явной команде.",
+  "reference_policy": "$step/$query — символические зависимости. Подставлять реальные свежие refs из ответов. После каждой мутации обновлять revision; UUID не копировать из журналов.",
+  "source": {
+    "scene_id": "cylinder-top-ring-chamfer",
+    "matrix_scene_id": "matrix-2-3-scale-0",
+    "suite": "examples/coverage-3-edges.json",
+    "scale_factor": 1,
+    "operation_ids": [
+      "create_cylinder",
+      "chamfer_edges"
+    ]
+  },
+  "evidence": {
+    "bridge_sha256": "639B231491582E400615263CA359F60DD69728EF4FFDC8D10D982A450759E367",
+    "tflex_version": "17.1.33.0",
+    "source_sha256": "48c0000d124b1f3bb8c44be9f672dfe61aa630dc58fe184280e67da087555501",
+    "artifact_sha256": [
+      "66f89b4299f5df3e58b6ffa27d02ae1b79955b77f6b6670861a48a42d0a38907",
+      "7bae1cde28a2eb46d78dbff96e4dcef740ee3b57844c3914bc1a8c45af9c03e7"
+    ],
+    "lifecycle_runs": 2,
+    "observations": [
+      {
+        "origin": "original_matrix",
+        "evidence_file": "C:\\Users\\Vova\\Documents\\Codex\\2026-11-08\\yfq-2\\outputs\\TflexAssistant\\coverage-runs\\matrix-visible-001\\chunk-014-run\\evidence.json",
+        "evidence_sha256": "f626d54af1930b5ce27d196d921da30d2e79108758d6ecc32579eb10e68a65bd",
+        "source_sha256": "48c0000d124b1f3bb8c44be9f672dfe61aa630dc58fe184280e67da087555501",
+        "bridge_sha256": "639B231491582E400615263CA359F60DD69728EF4FFDC8D10D982A450759E367",
+        "run_id": "cf8c465b-7e17-4839-a907-347165abe659"
+      },
+      {
+        "origin": "original_matrix",
+        "evidence_file": "C:\\Users\\Vova\\Documents\\Codex\\2026-11-08\\yfq-2\\outputs\\TflexAssistant\\coverage-runs\\matrix-visible-001\\chunk-014-run\\evidence.json",
+        "evidence_sha256": "f626d54af1930b5ce27d196d921da30d2e79108758d6ecc32579eb10e68a65bd",
+        "source_sha256": "48c0000d124b1f3bb8c44be9f672dfe61aa630dc58fe184280e67da087555501",
+        "bridge_sha256": "639B231491582E400615263CA359F60DD69728EF4FFDC8D10D982A450759E367",
+        "run_id": "cf8c465b-7e17-4839-a907-347165abe659"
+      }
+    ],
+    "historical_failure": null,
+    "document_cycles": [
+      {
+        "pass": 1,
+        "created_document_id": "b3a316cb-23d4-4ab0-91a9-913bbb09d689",
+        "reopened_document_id": "837ae7ac-1bb6-4ae2-8390-babc89cf90c2",
+        "source_closed": true,
+        "reopened_closed": true
+      },
+      {
+        "pass": 2,
+        "created_document_id": "88fd28e4-b5d8-4696-ade9-45f02cb58f1b",
+        "reopened_document_id": "495e2b6b-8b92-4c9d-b38e-ea6f246fd1bf",
+        "source_closed": true,
+        "reopened_closed": true
+      }
+    ],
+    "note": "Наблюдавшиеся успешные прогоны этой версии. Именованное принятие пакета не выполнено; ошибки остальных вариантов не удалены."
+  }
+}

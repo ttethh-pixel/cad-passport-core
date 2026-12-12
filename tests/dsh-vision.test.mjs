@@ -1,0 +1,86 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {mkdtemp,rm,writeFile} from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import {fileURLToPath} from 'node:url';
+import {createRequire} from 'node:module';
+import {McpClient} from './mcp-client.mjs';
+import {tiles,project} from '../mcp/vision-sweep.mjs';
+const require=createRequire(new URL('../mcp/package.json',import.meta.url));
+const {PNG}=require('pngjs');
+
+test('overlapping original-scale tiles cover edges and preserve coordinates',()=>{
+  for(const width of [1,1152,1153,3072,4100]){
+    const boxes=tiles({width,height:2118});
+    for(const y of [0,959,1151,2117]){
+      let end=0;
+      for(const [x,t,w,h] of boxes.filter(b=>b[1]<=y&&b[1]+b[3]>y)){
+        assert.ok(x<=end&&w*h<=4000000);
+        end=Math.max(end,x+w);
+        assert.deepEqual(project([x,t,w,h],[0,0,1000,1000]),[x,t,w,h]);
+      }
+      assert.equal(end,width);
+    }
+  }
+  assert.throws(()=>project([0,0,99,99],[10,10,8,9]));
+});
+
+test('Harness stdio returns actual images, records revisions, keeps conflicts and never starts CAD',async t=>{
+  const dir=await mkdtemp(path.join(os.tmpdir(),'проверка DSH '));
+  const client=new McpClient(fileURLToPath(new URL('../mcp/engineer-server.mjs',import.meta.url)),
+    {env:{TFLEX_ASSISTANT_DATA:dir},args:['--dsh-vision']});
+  t.after(async()=>{client.close();await rm(dir,{recursive:true,force:true});});
+  const init=await client.initialize();
+  assert.match(init.instructions,/tflex_vision_sweep/);
+  const names=(await client.request('tools/list')).tools.map(t=>t.name);
+  assert.ok(names.includes('tflex_tesseract_check')&&!names.includes('tflex_analyze_drawing'));
+  for(const suffix of ['detect_labels','detect_views','detect_dimension_lines','bind_dimensions','analyze_section','match_projections','validate_geometry','verify_passport'])
+    assert.ok(names.includes('tflex_'+suffix));
+  const image=new PNG({width:1600,height:160}); image.data.fill(255);
+  const file=path.join(dir,'пример.png');
+  await writeFile(file,PNG.sync.write(image));
+  const a=await client.tool('tflex_prepare_drawing_passport',{image_path:file,detailed:true});
+  assert.equal(a.engine,'model');
+  assert.equal(a.fragments.length,1);
+  const check={drawing_id:a.drawing_id,revision:a.revision};
+  const verdict=await client.tool('tflex_verify_passport',check);
+  assert.equal(verdict.ready_for_construction,false);
+  assert.ok(verdict.issues.some(i=>i.code==='INCOMPLETE_PASSPORT'));
+  const name='tflex_vision_sweep';
+  const ref={drawing_id:a.drawing_id,revision:1};
+  const result=await client.request('tools/call',{name,arguments:{...ref,action:'next'}});
+  assert.equal(result.content[1].type,'image');
+  assert.equal(result.structuredContent.tile,1);
+  const detail=await client.request('tools/call',{name,arguments:{...ref,action:'detail',box:[1,3,50,20],rotation:90}});
+  const frame=PNG.sync.read(Buffer.from(detail.content[1].data,'base64'));
+  assert.deepEqual([frame.width,frame.height],[80,200]);
+  const reading={text:'Ø60',bbox_1000:[100,50,200,100],kind:'diameter',role:'size'};
+  const submit={...ref,action:'record',tile:1,datum:'Z=0',observation:'вид А',readings:[reading],question:'диаметр?'};
+  const b=await client.tool(name,submit);
+  assert.equal(b.remaining,1);
+  await assert.rejects(client.tool(name,submit),/revision changed/);
+  const c=await client.tool(name,{...ref,revision:2,action:'review'});
+  assert.equal(c.datum,'Z=0');
+  assert.deepEqual(c.pending,[2]);
+  assert.equal(c.questions.length,1);
+  assert.deepEqual(c.readings[0].box,[115,8,116,8]);
+  await client.tool(name,{...submit,revision:2,question:'',readings:[{...reading,text:'Ø80'}]});
+  await client.tool(name,{...ref,action:'record',revision:3,tile:2,observation:'рамка',readings:[]});
+  const end=await client.tool(name,{...ref,revision:4,action:'review'});
+  assert.deepEqual(end.pending,[]);
+  assert.equal(end.questions.length,0);
+  assert.equal(end.issues[0].code,'READING_CONFLICT');
+  assert.equal(end.ready_for_construction,false);
+  const partial=await client.tool(name,{...submit,revision:4,more:true,question:'',
+    readings:[{...reading,text:'#30'},{...reading,text:'Ø15',bbox_1000:[300,50,400,100]}]});
+  assert.equal(partial.remaining,1);
+  assert.equal(partial.added.length,1);
+  assert.equal(partial.rejected[0].text,'#30');
+  const continued=await client.tool(name,{...submit,revision:5,more:false,question:'',readings:[{...reading,text:'DETAIL E',kind:'note',role:'reference'}]});
+  assert.equal(continued.added.length,1);
+  assert.equal(continued.remaining,0);
+  const audit=await client.tool(name,{...ref,revision:6,action:'review'});
+  assert.equal(audit.questions[0].tile,1);
+  assert.ok(!audit.readings.some(c=>c.text==='#30'));
+});

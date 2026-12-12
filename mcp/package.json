@@ -1,0 +1,23 @@
+{
+  "name": "tflex-assistant",
+  "version": "0.2.0",
+  "description": "Pinned T-FLEX CAD assistant with catalogue, journal and chat",
+  "license": "MIT",
+  "type": "module",
+  "bin": {
+    "tflex-assistant": "./engineer-server.mjs"
+  },
+  "scripts": {
+    "start": "node engineer-server.mjs",
+    "test": "node --test ../tests/*.test.mjs"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "@techstark/opencv-js": "4.10.0-release.1",
+    "jpeg-js": "0.4.4",
+    "onnxruntime-web": "1.22.0",
+    "pngjs": "7.0.0"
+  }
+}

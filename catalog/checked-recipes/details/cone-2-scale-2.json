@@ -1,0 +1,250 @@
+{
+  "version": 1,
+  "id": "guide:cone-2:scale-2",
+  "title": "Конический переход между двумя круглыми торцами — cone-2 · масштаб 2",
+  "purpose": "Конический переход между двумя круглыми торцами; вариант cone-2.",
+  "status": "observed_two_independent_runs",
+  "reviewed": false,
+  "direct_run_allowed": false,
+  "request_examples": [
+    "В собственном тестовом документе построй конический переход: меньший диаметр 2 мм, больший 8 мм, высота 10 мм вдоль +Z, центр меньшего торца [10,-20,30]. Все линейные размеры исходного примера умножить на 2.",
+    "Нужен сценарий «Конический переход между двумя круглыми торцами — cone-2». Последовательно: 1) построй конический переход: меньший диаметр 2 мм, больший 8 мм, высота 10 мм вдоль +Z, центр меньшего торца [10,-20,30]. Все линейные размеры исходного примера умножить на 2."
+  ],
+  "parameters": [
+    {
+      "name": "result.diameter1_mm",
+      "example": 4,
+      "required": true,
+      "description": "Меньший диаметр основания при base_mm, мм; 0 создаёт вершину. Требуется 0≤diameter1<diameter2.",
+      "units": "mm"
+    },
+    {
+      "name": "result.diameter2_mm",
+      "example": 16,
+      "required": true,
+      "description": "Больший диаметр, мм, при Z=baseZ+height. Подтверждённый маршрут расширяется вдоль мировой +Z.",
+      "units": "mm"
+    },
+    {
+      "name": "result.height_mm",
+      "example": 20,
+      "required": true,
+      "description": "Положительное расстояние между основаниями вдоль +Z, мм; полная высота.",
+      "units": "mm"
+    },
+    {
+      "name": "result.base_mm",
+      "example": [
+        20,
+        -40,
+        60
+      ],
+      "required": true,
+      "description": "Мировой центр меньшего основания [X,Y,Z], мм; это не центр габарита и не центр большего основания.",
+      "units": "mm"
+    }
+  ],
+  "steps": [
+    {
+      "key": "result",
+      "id": "create_cone",
+      "args": {
+        "diameter1_mm": 4,
+        "diameter2_mm": 16,
+        "height_mm": 20,
+        "base_mm": [
+          20,
+          -40,
+          60
+        ]
+      },
+      "purpose_ru": "1. result / create_cone: Создать конический переход с двумя разными торцами и заданной высотой."
+    }
+  ],
+  "checks": {
+    "scope": "target:result; итоговое solid-тело; также модель только при отсутствии других TopLevel-solid. Листовые профили/опоры не включать в solid-объём",
+    "expected": {
+      "kind": "solid",
+      "body_count": 1,
+      "size_mm": [
+        16,
+        16,
+        20
+      ],
+      "min_mm": [
+        12,
+        -48,
+        60
+      ],
+      "max_mm": [
+        28,
+        -32,
+        80
+      ],
+      "volume_mm3": 1759.2918860102843,
+      "tolerance_mm": 0.002,
+      "tolerance_mm3": 0.016
+    },
+    "oracle_formula": "d1=diameter1_mm,d2=diameter2_mm,h=height_mm,B=base_mm; V=πh(d1²+d1d2+d2²)/12. При d2>d1≥0 и +Z: min=[Bx−d2/2,By−d2/2,Bz],max=[Bx+d2/2,By+d2/2,Bz+h]; центры торцов B и B+[0,0,h].",
+    "observations": [
+      {
+        "pass": 1,
+        "before_save": {
+          "result_kind": "solid",
+          "body_count": 1,
+          "volume_mm3": 1759.291886010284,
+          "valid": true,
+          "geometry_diagnostics": [],
+          "min_mm": [
+            12,
+            -48,
+            60
+          ],
+          "max_mm": [
+            28,
+            -32,
+            80
+          ],
+          "size_mm": [
+            16,
+            16,
+            20
+          ]
+        },
+        "after_open": {
+          "result_kind": "solid",
+          "body_count": 1,
+          "volume_mm3": 1759.291886010284,
+          "valid": true,
+          "geometry_diagnostics": [],
+          "min_mm": [
+            12,
+            -48,
+            60
+          ],
+          "max_mm": [
+            28,
+            -32,
+            80
+          ],
+          "size_mm": [
+            16,
+            16,
+            20
+          ]
+        }
+      },
+      {
+        "pass": 2,
+        "before_save": {
+          "result_kind": "solid",
+          "body_count": 1,
+          "volume_mm3": 1759.291886010284,
+          "valid": true,
+          "geometry_diagnostics": [],
+          "min_mm": [
+            12,
+            -48,
+            60
+          ],
+          "max_mm": [
+            28,
+            -32,
+            80
+          ],
+          "size_mm": [
+            16,
+            16,
+            20
+          ]
+        },
+        "after_open": {
+          "result_kind": "solid",
+          "body_count": 1,
+          "volume_mm3": 1759.2918860102843,
+          "valid": true,
+          "geometry_diagnostics": [],
+          "min_mm": [
+            12,
+            -48,
+            60
+          ],
+          "max_mm": [
+            28,
+            -32,
+            80
+          ],
+          "size_mm": [
+            16,
+            16,
+            20
+          ]
+        }
+      }
+    ]
+  },
+  "limitations": [
+    "Длины в мм, площади в мм², объёмы в мм³. Формула — математический эталон, не измерение CAD.",
+    "Только собственный изолированный документ. После каждой мутации обновлять revision всех ссылок из context; $step/$query — символические зависимости, а не рабочие CAD ID.",
+    "Исследовательский сценарий; успешность построения и геометрические проверки оцениваются отдельно. Только собственный изолированный документ и свежие ссылки после мутаций.",
+    "Два успешных эталонных прогона не подтверждают произвольные размеры и не устраняют ошибки длительного GUI-сеанса.",
+    "Это справочная карточка, а не одобренный исполняемый recipe:*; схемы операций перечитываются отдельно."
+  ],
+  "document_policy": "Продолжать закреплённый document_id. Исходный тест начинался в пустой детали; в рабочей модели адаптировать базовый шаг и учитывать существующие тела. Новый документ только по явной команде.",
+  "reference_policy": "$step/$query — символические зависимости. Подставлять реальные свежие refs из ответов. После каждой мутации обновлять revision; UUID не копировать из журналов.",
+  "source": {
+    "scene_id": "cone-2",
+    "matrix_scene_id": "matrix-6-11-scale-2",
+    "suite": "examples/coverage-0-construction.json",
+    "scale_factor": 2,
+    "operation_ids": [
+      "create_cone"
+    ]
+  },
+  "evidence": {
+    "bridge_sha256": "639B231491582E400615263CA359F60DD69728EF4FFDC8D10D982A450759E367",
+    "tflex_version": "17.1.33.0",
+    "source_sha256": "48c0000d124b1f3bb8c44be9f672dfe61aa630dc58fe184280e67da087555501",
+    "artifact_sha256": [
+      "dcb072ed651b1edf0877b6bb42225171883162b0825d1f17439434e4d20d713a",
+      "f86cdd7f725603f6615c8d77bd5e92cf985e3265b4dd522c988790a636092fb2"
+    ],
+    "lifecycle_runs": 2,
+    "observations": [
+      {
+        "origin": "original_matrix",
+        "evidence_file": "C:\\Users\\Vova\\Documents\\Codex\\2026-11-08\\yfq-2\\outputs\\TflexAssistant\\coverage-runs\\matrix-visible-001\\chunk-035-run\\evidence.json",
+        "evidence_sha256": "5b948c151066454f714f9d69fe45c8ed4efee4f07489a8cd9b9abd29a3f374fa",
+        "source_sha256": "48c0000d124b1f3bb8c44be9f672dfe61aa630dc58fe184280e67da087555501",
+        "bridge_sha256": "639B231491582E400615263CA359F60DD69728EF4FFDC8D10D982A450759E367",
+        "run_id": "e7ed070f-f732-4d19-884a-e75f933a071b"
+      },
+      {
+        "origin": "original_matrix",
+        "evidence_file": "C:\\Users\\Vova\\Documents\\Codex\\2026-11-08\\yfq-2\\outputs\\TflexAssistant\\coverage-runs\\matrix-visible-001\\chunk-035-run\\evidence.json",
+        "evidence_sha256": "5b948c151066454f714f9d69fe45c8ed4efee4f07489a8cd9b9abd29a3f374fa",
+        "source_sha256": "48c0000d124b1f3bb8c44be9f672dfe61aa630dc58fe184280e67da087555501",
+        "bridge_sha256": "639B231491582E400615263CA359F60DD69728EF4FFDC8D10D982A450759E367",
+        "run_id": "e7ed070f-f732-4d19-884a-e75f933a071b"
+      }
+    ],
+    "historical_failure": null,
+    "document_cycles": [
+      {
+        "pass": 1,
+        "created_document_id": "1a88c19a-0f12-4070-acfe-ee893d7c96b2",
+        "reopened_document_id": "f0943ef9-abc6-40bc-b84e-dfa17f7f988a",
+        "source_closed": true,
+        "reopened_closed": true
+      },
+      {
+        "pass": 2,
+        "created_document_id": "b1112ffc-73f9-481c-9335-2c0b5b7d7d45",
+        "reopened_document_id": "de19ff55-4d1f-4c44-b043-4bd6ea3e90f1",
+        "source_closed": true,
+        "reopened_closed": true
+      }
+    ],
+    "note": "Наблюдавшиеся успешные прогоны этой версии. Именованное принятие пакета не выполнено; ошибки остальных вариантов не удалены."
+  }
+}
