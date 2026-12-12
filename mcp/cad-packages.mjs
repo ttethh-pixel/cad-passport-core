@@ -7,7 +7,7 @@ import path from 'node:path';
 import {describeOperation,validateOperation} from './catalog.mjs';
 import {simulateStepBindings} from './workflows.mjs';
 
-export const root=fileURLToPath(new URL('../CAD-Packages/',import.meta.url));
+export const root=fileURLToPath(new URL('../../CAD-Packages/',import.meta.url));
 const digest=data=>createHash('sha256').update(data).digest('hex');
 const allowed=new Set(['create_arc_line_profile','extrude','fillet_edges','boolean','create_cylinder',
   'chamfer_edges','create_polygon_profile','transform_operation','create_block','revolve_profile','create_cone']);

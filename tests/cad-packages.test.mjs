@@ -4,7 +4,11 @@ import {mkdtemp,writeFile,mkdir,rm} from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
 import {createHash} from 'node:crypto';
-import {lookupPackage,validatePackageSteps} from '../mcp/cad-packages.mjs';
+import {root,lookupPackage,validatePackageSteps} from '../mcp/cad-packages.mjs';
+
+test('library is a sibling of the plugin regardless of folder name or cwd',()=>{
+  assert.equal(path.resolve(root),path.resolve(import.meta.dirname,'..','..','CAD-Packages'));
+});
 
 test('portable local library checks unique match, all sheets, plan identity and allowed actions',async t=>{
   const root=await mkdtemp(path.join(os.tmpdir(),'пакеты '));
