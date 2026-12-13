@@ -41,7 +41,7 @@ function datum(sheet,draft){
  const view=layout[frame],box=list(sheet.material?.views).find(v=>v?.id===view)?.box;
  const ops=list(draft?.ops),base=ops[0];
  if(!Array.isArray(box)||box.length!==4||!box.every(Number.isFinite)||!Array.isArray(base)||
-  ops.some(row=>row?.[0]==='boss'))return;
+  ops.some(row=>['boss','pad'].includes(row?.[0])))return;
  const [x,y,w,h]=box;
  let origin=[0,0],size;
  const [type,a,b,c]=base;

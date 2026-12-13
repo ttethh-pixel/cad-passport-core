@@ -18,7 +18,7 @@ export function innerReview(ops,{report,voids=[],ppm,g,src}={}){
  const rims=voids.filter(v=>v.view===plan.id&&v.radius>=4&&v.center?.every(Number.isFinite)&&
   !v.alternatives?.includes('outer_profile')).slice(0,128);
  const strokes=(g?.segments??[]).filter(s=>['hidden','inner'].includes(s.layer)).slice(0,1024);
- const hasBoss=ops.some(op=>op?.[0]==='boss');
+ const hasBoss=ops.some(op=>['boss','pad'].includes(op?.[0]));
  const profile=ops[0]?.[0]==='profile'?ops[0][2]:null;
  const mid=i=>{
   if(!Array.isArray(profile)||profile.length>200||!profile.length)return 0;

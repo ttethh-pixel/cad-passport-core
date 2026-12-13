@@ -1,0 +1,7 @@
+id,feature_index,axis,side,depth_mm,sampled,valid,visible,blocked,status
+1007,0,Z,max,4.0,16,16,16,0,visible
+2011,8,Z,max,15.3,16,16,16,0,visible
+1053,0,X,max,54.0,16,16,0,16,occluded
+1053,1,X,min,54.0,16,16,0,16,occluded
+1053,2,Y,max,64.0,16,16,0,16,occluded
+1053,3,Y,min,64.0,16,16,0,16,occluded

@@ -38,7 +38,7 @@ function length(raw){
  if(typeof raw==='string'&&/^\d+(?:[.,]\d+)?$/.test(raw.trim()))return Number(raw.trim().replace(',','.'));
 }
 function stockSpan(ops,i){
- if(ops.some(o=>o[0]==='boss'))return;
+ if(ops.some(o=>['boss','pad'].includes(o[0])))return;
  const [k,a,b,c]=ops[0]??[];
  if(k==='block')return [a,b,c][i];
  if(k==='cylinder'||k==='ring')return i===2?(k==='ring'?c:b):a;
@@ -54,7 +54,7 @@ function stockSpan(ops,i){
 function rims(sheet,l,axes,size,ops){
  const box=sheet.material?.views?.find(v=>v.id===l.view_id)?.box;
  if(!box||!l.center_px||!axes||!['block','ring','cylinder','turn'].includes(ops[0]?.[0])||
-  ops.some(o=>o[0]==='boss'))return [];
+  ops.some(o=>['boss','pad'].includes(o[0])))return [];
  const scale=axes.map((a,i)=>box[2+i]/size?.[axisIndex(a)]);
  if(!scale.every(positive)||Math.abs(scale[0]-scale[1])>.05*Math.max(...scale))return [];
  const ppm=(scale[0]+scale[1])/2;

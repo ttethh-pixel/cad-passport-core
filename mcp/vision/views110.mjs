@@ -91,6 +91,16 @@ export function viewRoles({src,g,report}={}){
  if(report?.layout_candidates?.some(l=>l.status==='check_depth'))warnings.push('CHECK_DEPTH');
  for(const v of views){
   const role=roles.find(k=>layout?.[k]===v.id);
+  if(layout&&!role&&['iso','combined'].includes(process.env.TFLEX_STUDY_118)){
+   const e=v.evidence,[left,,right]=e.edges_30_90_150;
+   if(e.junction||(e.prior==='possible_axonometric'&&left>=3&&right>=3)){
+    v.isometric=true;
+    v.role='isometric';
+    v.axes=null;
+    v.shared=[];
+    continue;
+   }
+  }
   v.role=role??(v.section?'section':v.isometric?'isometric':'unknown');
   v.axes=role?planes[role].slice():null;
   v.shared=(report?.links??[]).filter(l=>l.status==='candidate'&&l.views.includes(v.id))

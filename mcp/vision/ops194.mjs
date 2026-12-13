@@ -74,7 +74,7 @@ export function operationVariants(ops,candidates){
  const stock=ops[0],h=heightIndex[stock[0]];
  const outer=candidates.find(c=>c.origin==='stock'&&size(c.size_mm)&&c.ops?.length===1);
  if(outer&&Number.isInteger(h)&&number(stock[h])&&stock[h]>0&&
-    Math.abs(stock[h]-initial[2])<.001&&!ops.some(op=>op[0]==='boss')){
+    Math.abs(stock[h]-initial[2])<.001&&!ops.some(op=>['boss','pad'].includes(op[0]))){
   const [x,y,z]=outer.size_mm,profile=outer.ops[0];
   const roundStock=['ring','cylinder'].includes(stock[0]);
   if(Math.abs(z-stock[h])>.02&&(!roundStock||profile[0]==='cylinder')){

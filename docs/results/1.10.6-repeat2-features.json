@@ -1,0 +1,2480 @@
+[
+ {
+  "scenario": "coverage",
+  "version": "1.10.6",
+  "id": 1003,
+  "group": "basic",
+  "reference": [
+   {
+    "kind": "through",
+    "axis": "Z",
+    "side": "both",
+    "center_mm": [
+     -20.0,
+     0.0,
+     -1.75
+    ],
+    "diameter_mm": 4.5,
+    "depth_mm": 8.5
+   },
+   {
+    "kind": "through",
+    "axis": "Z",
+    "side": "both",
+    "center_mm": [
+     -20.0,
+     0.0,
+     4.25
+    ],
+    "diameter_mm": 7.0,
+    "depth_mm": 3.5
+   },
+   {
+    "kind": "through",
+    "axis": "Z",
+    "side": "both",
+    "center_mm": [
+     20.0,
+     0.0,
+     -1.75
+    ],
+    "diameter_mm": 4.5,
+    "depth_mm": 8.5
+   },
+   {
+    "kind": "through",
+    "axis": "Z",
+    "side": "both",
+    "center_mm": [
+     20.0,
+     0.0,
+     4.25
+    ],
+    "diameter_mm": 7.0,
+    "depth_mm": 3.5
+   }
+  ],
+  "initial": {
+   "elements": [
+    {
+     "kind": "through",
+     "axis": "Z",
+     "side": "both",
+     "center_mm": [
+      -20.0,
+      0.0,
+      -1.75
+     ],
+     "diameter_mm": 4.5,
+     "depth_mm": 8.5
+    },
+    {
+     "kind": "through",
+     "axis": "Z",
+     "side": "both",
+     "center_mm": [
+      -20.0,
+      0.0,
+      4.25
+     ],
+     "diameter_mm": 7.0,
+     "depth_mm": 3.5
+    },
+    {
+     "kind": "through",
+     "axis": "Z",
+     "side": "both",
+     "center_mm": [
+      20.0,
+      0.0,
+      -1.75
+     ],
+     "diameter_mm": 4.5,
+     "depth_mm": 8.5
+    },
+    {
+     "kind": "through",
+     "axis": "Z",
+     "side": "both",
+     "center_mm": [
+      20.0,
+      0.0,
+      4.25
+     ],
+     "diameter_mm": 7.0,
+     "depth_mm": 3.5
+    }
+   ],
+   "tp": 4,
+   "fp": 0,
+   "fn": 0,
+   "exact": true,
+   "precision": 1.0,
+   "recall": 1.0,
+   "f1": 1.0,
+   "rotation": [
+    "+X",
+    "+Y",
+    "+Z"
+   ],
+   "matches": [
+    [
+     0,
+     0
+    ],
+    [
+     1,
+     1
+    ],
+    [
+     2,
+     2
+    ],
+    [
+     3,
+     3
+    ]
+   ],
+   "missing": [],
+   "extra": [],
+   "near": {
+    "tp": 4,
+    "fp": 0,
+    "fn": 0,
+    "exact": true,
+    "precision": 1.0,
+    "recall": 1.0,
+    "f1": 1.0,
+    "rotation": [
+     "+X",
+     "+Y",
+     "+Z"
+    ],
+    "matches": [
+     [
+      0,
+      0
+     ],
+     [
+      1,
+      1
+     ],
+     [
+      2,
+      2
+     ],
+     [
+      3,
+      3
+     ]
+    ],
+    "missing": [],
+    "extra": []
+   }
+  },
+  "final": {
+   "elements": [
+    {
+     "kind": "through",
+     "axis": "Z",
+     "side": "both",
+     "center_mm": [
+      -20.0,
+      0.0,
+      -1.75
+     ],
+     "diameter_mm": 4.5,
+     "depth_mm": 8.5
+    },
+    {
+     "kind": "through",
+     "axis": "Z",
+     "side": "both",
+     "center_mm": [
+      -20.0,
+      0.0,
+      4.25
+     ],
+     "diameter_mm": 7.0,
+     "depth_mm": 3.5
+    },
+    {
+     "kind": "through",
+     "axis": "Z",
+     "side": "both",
+     "center_mm": [
+      20.0,
+      0.0,
+      -1.75
+     ],
+     "diameter_mm": 4.5,
+     "depth_mm": 8.5
+    },
+    {
+     "kind": "through",
+     "axis": "Z",
+     "side": "both",
+     "center_mm": [
+      20.0,
+      0.0,
+      4.25
+     ],
+     "diameter_mm": 7.0,
+     "depth_mm": 3.5
+    }
+   ],
+   "tp": 4,
+   "fp": 0,
+   "fn": 0,
+   "exact": true,
+   "precision": 1.0,
+   "recall": 1.0,
+   "f1": 1.0,
+   "rotation": [
+    "+X",
+    "+Y",
+    "+Z"
+   ],
+   "matches": [
+    [
+     0,
+     0
+    ],
+    [
+     1,
+     1
+    ],
+    [
+     2,
+     2
+    ],
+    [
+     3,
+     3
+    ]
+   ],
+   "missing": [],
+   "extra": [],
+   "near": {
+    "tp": 4,
+    "fp": 0,
+    "fn": 0,
+    "exact": true,
+    "precision": 1.0,
+    "recall": 1.0,
+    "f1": 1.0,
+    "rotation": [
+     "+X",
+     "+Y",
+     "+Z"
+    ],
+    "matches": [
+     [
+      0,
+      0
+     ],
+     [
+      1,
+      1
+     ],
+     [
+      2,
+      2
+     ],
+     [
+      3,
+      3
+     ]
+    ],
+    "missing": [],
+    "extra": []
+   }
+  }
+ },
+ {
+  "scenario": "coverage",
+  "version": "1.10.6",
+  "id": 1022,
+  "group": "basic",
+  "reference": [
+   {
+    "kind": "outer",
+    "axis": "Z",
+    "side": "none",
+    "center_mm": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "diameter_mm": 80.0,
+    "depth_mm": 10.0
+   },
+   {
+    "kind": "through",
+    "axis": "Z",
+    "side": "both",
+    "center_mm": [
+     -12.5,
+     -21.650635,
+     0.0
+    ],
+    "diameter_mm": 12.0,
+    "depth_mm": 10.0
+   },
+   {
+    "kind": "through",
+    "axis": "Z",
+    "side": "both",
+    "center_mm": [
+     -12.5,
+     21.650635,
+     0.0
+    ],
+    "diameter_mm": 12.0,
+    "depth_mm": 10.0
+   },
+   {
+    "kind": "through",
+    "axis": "Z",
+    "side": "both",
+    "center_mm": [
+     25.0,
+     0.0,
+     0.0
+    ],
+    "diameter_mm": 12.0,
+    "depth_mm": 10.0
+   }
+  ],
+  "initial": {
+   "elements": [
+    {
+     "kind": "outer",
+     "axis": "Z",
+     "side": "none",
+     "center_mm": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "diameter_mm": 80.0,
+     "depth_mm": 4.0
+    },
+    {
+     "kind": "through",
+     "axis": "Z",
+     "side": "both",
+     "center_mm": [
+      -12.5,
+      21.65,
+      0.0
+     ],
+     "diameter_mm": 12.0,
+     "depth_mm": 4.0
+    },
+    {
+     "kind": "through",
+     "axis": "Z",
+     "side": "both",
+     "center_mm": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "diameter_mm": 12.0,
+     "depth_mm": 4.0
+    },
+    {
+     "kind": "through",
+     "axis": "Z",
+     "side": "both",
+     "center_mm": [
+      12.5,
+      21.65,
+      0.0
+     ],
+     "diameter_mm": 12.0,
+     "depth_mm": 4.0
+    },
+    {
+     "kind": "through",
+     "axis": "Z",
+     "side": "both",
+     "center_mm": [
+      25.0,
+      0.0,
+      0.0
+     ],
+     "diameter_mm": 12.0,
+     "depth_mm": 4.0
+    }
+   ],
+   "tp": 0,
+   "fp": 5,
+   "fn": 4,
+   "exact": false,
+   "precision": 0.0,
+   "recall": 0.0,
+   "f1": 0.0,
+   "rotation": [
+    "+X",
+    "+Y",
+    "+Z"
+   ],
+   "matches": [],
+   "missing": [
+    0,
+    1,
+    2,
+    3
+   ],
+   "extra": [
+    0,
+    1,
+    2,
+    3,
+    4
+   ],
+   "near": {
+    "tp": 0,
+    "fp": 5,
+    "fn": 4,
+    "exact": false,
+    "precision": 0.0,
+    "recall": 0.0,
+    "f1": 0.0,
+    "rotation": [
+     "+X",
+     "+Y",
+     "+Z"
+    ],
+    "matches": [],
+    "missing": [
+     0,
+     1,
+     2,
+     3
+    ],
+    "extra": [
+     0,
+     1,
+     2,
+     3,
+     4
+    ]
+   }
+  },
+  "final": {
+   "elements": [
+    {
+     "kind": "outer",
+     "axis": "Z",
+     "side": "none",
+     "center_mm": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "diameter_mm": 80.0,
+     "depth_mm": 4.0
+    },
+    {
+     "kind": "through",
+     "axis": "Z",
+     "side": "both",
+     "center_mm": [
+      -12.5,
+      21.65,
+      0.0
+     ],
+     "diameter_mm": 12.0,
+     "depth_mm": 4.0
+    },
+    {
+     "kind": "through",
+     "axis": "Z",
+     "side": "both",
+     "center_mm": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "diameter_mm": 12.0,
+     "depth_mm": 4.0
+    },
+    {
+     "kind": "through",
+     "axis": "Z",
+     "side": "both",
+     "center_mm": [
+      12.5,
+      21.65,
+      0.0
+     ],
+     "diameter_mm": 12.0,
+     "depth_mm": 4.0
+    },
+    {
+     "kind": "through",
+     "axis": "Z",
+     "side": "both",
+     "center_mm": [
+      25.0,
+      0.0,
+      0.0
+     ],
+     "diameter_mm": 12.0,
+     "depth_mm": 4.0
+    }
+   ],
+   "tp": 0,
+   "fp": 5,
+   "fn": 4,
+   "exact": false,
+   "precision": 0.0,
+   "recall": 0.0,
+   "f1": 0.0,
+   "rotation": [
+    "+X",
+    "+Y",
+    "+Z"
+   ],
+   "matches": [],
+   "missing": [
+    0,
+    1,
+    2,
+    3
+   ],
+   "extra": [
+    0,
+    1,
+    2,
+    3,
+    4
+   ],
+   "near": {
+    "tp": 0,
+    "fp": 5,
+    "fn": 4,
+    "exact": false,
+    "precision": 0.0,
+    "recall": 0.0,
+    "f1": 0.0,
+    "rotation": [
+     "+X",
+     "+Y",
+     "+Z"
+    ],
+    "matches": [],
+    "missing": [
+     0,
+     1,
+     2,
+     3
+    ],
+    "extra": [
+     0,
+     1,
+     2,
+     3,
+     4
+    ]
+   }
+  }
+ },
+ {
+  "scenario": "coverage",
+  "version": "1.10.6",
+  "id": 1038,
+  "group": "basic",
+  "reference": [
+   {
+    "kind": "blind",
+    "axis": "Z",
+    "side": "max",
+    "center_mm": [
+     0.0,
+     0.0,
+     1.5
+    ],
+    "diameter_mm": 10.0,
+    "depth_mm": 4.0
+   },
+   {
+    "kind": "outer",
+    "axis": "Z",
+    "side": "none",
+    "center_mm": [
+     0.0,
+     0.0,
+     -2.5
+    ],
+    "diameter_mm": 8.0,
+    "depth_mm": 2.0
+   },
+   {
+    "kind": "outer",
+    "axis": "Z",
+    "side": "none",
+    "center_mm": [
+     0.0,
+     0.0,
+     1.0
+    ],
+    "diameter_mm": 30.0,
+    "depth_mm": 5.0
+   }
+  ],
+  "initial": {
+   "elements": [
+    {
+     "kind": "outer",
+     "axis": "Z",
+     "side": "none",
+     "center_mm": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "diameter_mm": 30.0,
+     "depth_mm": 7.0
+    },
+    {
+     "kind": "pocket",
+     "axis": "Z",
+     "side": "min",
+     "center_mm": [
+      0.0,
+      0.0,
+      -2.0
+     ],
+     "depth_mm": 3.0,
+     "size_mm": [
+      15.0,
+      15.0,
+      0.0
+     ],
+     "area_mm2": 225.0,
+     "perimeter_mm": 60.0
+    },
+    {
+     "kind": "through",
+     "axis": "Z",
+     "side": "both",
+     "center_mm": [
+      0.0,
+      0.0,
+      1.5
+     ],
+     "diameter_mm": 10.0,
+     "depth_mm": 4.0
+    }
+   ],
+   "tp": 0,
+   "fp": 3,
+   "fn": 3,
+   "exact": false,
+   "precision": 0.0,
+   "recall": 0.0,
+   "f1": 0.0,
+   "rotation": [
+    "+X",
+    "+Y",
+    "+Z"
+   ],
+   "matches": [],
+   "missing": [
+    0,
+    1,
+    2
+   ],
+   "extra": [
+    0,
+    1,
+    2
+   ],
+   "near": {
+    "tp": 0,
+    "fp": 3,
+    "fn": 3,
+    "exact": false,
+    "precision": 0.0,
+    "recall": 0.0,
+    "f1": 0.0,
+    "rotation": [
+     "+X",
+     "+Y",
+     "+Z"
+    ],
+    "matches": [],
+    "missing": [
+     0,
+     1,
+     2
+    ],
+    "extra": [
+     0,
+     1,
+     2
+    ]
+   }
+  },
+  "final": {
+   "elements": [
+    {
+     "kind": "outer",
+     "axis": "Z",
+     "side": "none",
+     "center_mm": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "diameter_mm": 30.0,
+     "depth_mm": 7.0
+    },
+    {
+     "kind": "pocket",
+     "axis": "Z",
+     "side": "min",
+     "center_mm": [
+      0.0,
+      0.0,
+      -2.0
+     ],
+     "depth_mm": 3.0,
+     "size_mm": [
+      15.0,
+      15.0,
+      0.0
+     ],
+     "area_mm2": 225.0,
+     "perimeter_mm": 60.0
+    },
+    {
+     "kind": "through",
+     "axis": "Z",
+     "side": "both",
+     "center_mm": [
+      0.0,
+      0.0,
+      1.5
+     ],
+     "diameter_mm": 10.0,
+     "depth_mm": 4.0
+    }
+   ],
+   "tp": 0,
+   "fp": 3,
+   "fn": 3,
+   "exact": false,
+   "precision": 0.0,
+   "recall": 0.0,
+   "f1": 0.0,
+   "rotation": [
+    "+X",
+    "+Y",
+    "+Z"
+   ],
+   "matches": [],
+   "missing": [
+    0,
+    1,
+    2
+   ],
+   "extra": [
+    0,
+    1,
+    2
+   ],
+   "near": {
+    "tp": 0,
+    "fp": 3,
+    "fn": 3,
+    "exact": false,
+    "precision": 0.0,
+    "recall": 0.0,
+    "f1": 0.0,
+    "rotation": [
+     "+X",
+     "+Y",
+     "+Z"
+    ],
+    "matches": [],
+    "missing": [
+     0,
+     1,
+     2
+    ],
+    "extra": [
+     0,
+     1,
+     2
+    ]
+   }
+  }
+ },
+ {
+  "scenario": "coverage",
+  "version": "1.10.6",
+  "id": 1007,
+  "group": "medium",
+  "reference": [
+   {
+    "kind": "pocket",
+    "axis": "Z",
+    "side": "max",
+    "center_mm": [
+     0.0,
+     0.0,
+     2.0
+    ],
+    "depth_mm": 4.0,
+    "size_mm": [
+     40.0,
+     30.0,
+     0.0
+    ],
+    "area_mm2": 1200.0,
+    "perimeter_mm": 140.0
+   },
+   {
+    "kind": "through",
+    "axis": "Z",
+    "side": "both",
+    "center_mm": [
+     -30.0,
+     0.0,
+     -1.25
+    ],
+    "diameter_mm": 3.0,
+    "depth_mm": 5.5
+   },
+   {
+    "kind": "through",
+    "axis": "Z",
+    "side": "both",
+    "center_mm": [
+     -30.0,
+     0.0,
+     2.75
+    ],
+    "diameter_mm": 5.0,
+    "depth_mm": 2.5
+   },
+   {
+    "kind": "through",
+    "axis": "Z",
+    "side": "both",
+    "center_mm": [
+     30.0,
+     0.0,
+     -1.25
+    ],
+    "diameter_mm": 3.0,
+    "depth_mm": 5.5
+   },
+   {
+    "kind": "through",
+    "axis": "Z",
+    "side": "both",
+    "center_mm": [
+     30.0,
+     0.0,
+     2.75
+    ],
+    "diameter_mm": 5.0,
+    "depth_mm": 2.5
+   }
+  ],
+  "initial": {
+   "elements": [
+    {
+     "kind": "pocket",
+     "axis": "Z",
+     "side": "max",
+     "center_mm": [
+      0.0,
+      0.0,
+      2.0
+     ],
+     "depth_mm": 6.0,
+     "size_mm": [
+      40.0,
+      30.0,
+      0.0
+     ],
+     "area_mm2": 1200.0,
+     "perimeter_mm": 140.0
+    },
+    {
+     "kind": "through",
+     "axis": "Z",
+     "side": "both",
+     "center_mm": [
+      -30.0,
+      0.0,
+      0.0
+     ],
+     "diameter_mm": 3.0,
+     "depth_mm": 10.0
+    },
+    {
+     "kind": "through",
+     "axis": "Z",
+     "side": "both",
+     "center_mm": [
+      30.0,
+      0.0,
+      0.0
+     ],
+     "diameter_mm": 3.0,
+     "depth_mm": 10.0
+    }
+   ],
+   "tp": 0,
+   "fp": 3,
+   "fn": 5,
+   "exact": false,
+   "precision": 0.0,
+   "recall": 0.0,
+   "f1": 0.0,
+   "rotation": [
+    "+X",
+    "+Y",
+    "+Z"
+   ],
+   "matches": [],
+   "missing": [
+    0,
+    1,
+    2,
+    3,
+    4
+   ],
+   "extra": [
+    0,
+    1,
+    2
+   ],
+   "near": {
+    "tp": 0,
+    "fp": 3,
+    "fn": 5,
+    "exact": false,
+    "precision": 0.0,
+    "recall": 0.0,
+    "f1": 0.0,
+    "rotation": [
+     "+X",
+     "+Y",
+     "+Z"
+    ],
+    "matches": [],
+    "missing": [
+     0,
+     1,
+     2,
+     3,
+     4
+    ],
+    "extra": [
+     0,
+     1,
+     2
+    ]
+   }
+  },
+  "final": {
+   "elements": [
+    {
+     "kind": "pocket",
+     "axis": "Z",
+     "side": "max",
+     "center_mm": [
+      0.0,
+      0.0,
+      2.0
+     ],
+     "depth_mm": 6.0,
+     "size_mm": [
+      40.0,
+      30.0,
+      0.0
+     ],
+     "area_mm2": 1200.0,
+     "perimeter_mm": 140.0
+    },
+    {
+     "kind": "through",
+     "axis": "Z",
+     "side": "both",
+     "center_mm": [
+      -30.0,
+      0.0,
+      0.0
+     ],
+     "diameter_mm": 3.0,
+     "depth_mm": 10.0
+    },
+    {
+     "kind": "through",
+     "axis": "Z",
+     "side": "both",
+     "center_mm": [
+      30.0,
+      0.0,
+      0.0
+     ],
+     "diameter_mm": 3.0,
+     "depth_mm": 10.0
+    }
+   ],
+   "tp": 0,
+   "fp": 3,
+   "fn": 5,
+   "exact": false,
+   "precision": 0.0,
+   "recall": 0.0,
+   "f1": 0.0,
+   "rotation": [
+    "+X",
+    "+Y",
+    "+Z"
+   ],
+   "matches": [],
+   "missing": [
+    0,
+    1,
+    2,
+    3,
+    4
+   ],
+   "extra": [
+    0,
+    1,
+    2
+   ],
+   "near": {
+    "tp": 0,
+    "fp": 3,
+    "fn": 5,
+    "exact": false,
+    "precision": 0.0,
+    "recall": 0.0,
+    "f1": 0.0,
+    "rotation": [
+     "+X",
+     "+Y",
+     "+Z"
+    ],
+    "matches": [],
+    "missing": [
+     0,
+     1,
+     2,
+     3,
+     4
+    ],
+    "extra": [
+     0,
+     1,
+     2
+    ]
+   }
+  }
+ },
+ {
+  "scenario": "coverage",
+  "version": "1.10.6",
+  "id": 1029,
+  "group": "medium",
+  "reference": [
+   {
+    "kind": "blind",
+    "axis": "Z",
+    "side": "min",
+    "center_mm": [
+     3.465531,
+     -0.0,
+     -3.787122
+    ],
+    "diameter_mm": 8.0,
+    "depth_mm": 3.425755
+   },
+   {
+    "kind": "boss",
+    "axis": "Z",
+    "side": "max",
+    "center_mm": [
+     20.0,
+     0.0,
+     2.5
+    ],
+    "depth_mm": 6.0,
+    "size_mm": [
+     20.0,
+     40.0,
+     0.0
+    ],
+    "area_mm2": 798.0,
+    "perimeter_mm": 117.656854
+   },
+   {
+    "kind": "through",
+    "axis": "Z",
+    "side": "both",
+    "center_mm": [
+     -10.0,
+     -20.0,
+     -3.0
+    ],
+    "diameter_mm": 6.0,
+    "depth_mm": 5.0
+   },
+   {
+    "kind": "through",
+    "axis": "Z",
+    "side": "both",
+    "center_mm": [
+     -10.0,
+     20.0,
+     -3.0
+    ],
+    "diameter_mm": 6.0,
+    "depth_mm": 5.0
+   }
+  ],
+  "initial": {
+   "elements": [
+    {
+     "kind": "through",
+     "axis": "Z",
+     "side": "both",
+     "center_mm": [
+      -5.0,
+      -5.0,
+      -2.0
+     ],
+     "diameter_mm": 8.0,
+     "depth_mm": 11.0
+    }
+   ],
+   "tp": 0,
+   "fp": 1,
+   "fn": 4,
+   "exact": false,
+   "precision": 0.0,
+   "recall": 0.0,
+   "f1": 0.0,
+   "rotation": [
+    "+X",
+    "+Y",
+    "+Z"
+   ],
+   "matches": [],
+   "missing": [
+    0,
+    1,
+    2,
+    3
+   ],
+   "extra": [
+    0
+   ],
+   "near": {
+    "tp": 0,
+    "fp": 1,
+    "fn": 4,
+    "exact": false,
+    "precision": 0.0,
+    "recall": 0.0,
+    "f1": 0.0,
+    "rotation": [
+     "+X",
+     "+Y",
+     "+Z"
+    ],
+    "matches": [],
+    "missing": [
+     0,
+     1,
+     2,
+     3
+    ],
+    "extra": [
+     0
+    ]
+   }
+  },
+  "final": {
+   "elements": [
+    {
+     "kind": "through",
+     "axis": "Z",
+     "side": "both",
+     "center_mm": [
+      -9.944,
+      -20.015,
+      0.0
+     ],
+     "diameter_mm": 5.924,
+     "depth_mm": 11.0
+    },
+    {
+     "kind": "through",
+     "axis": "Z",
+     "side": "both",
+     "center_mm": [
+      -9.944,
+      20.015,
+      0.0
+     ],
+     "diameter_mm": 5.924,
+     "depth_mm": 11.0
+    }
+   ],
+   "tp": 0,
+   "fp": 2,
+   "fn": 4,
+   "exact": false,
+   "precision": 0.0,
+   "recall": 0.0,
+   "f1": 0.0,
+   "rotation": [
+    "+X",
+    "+Y",
+    "+Z"
+   ],
+   "matches": [],
+   "missing": [
+    0,
+    1,
+    2,
+    3
+   ],
+   "extra": [
+    0,
+    1
+   ],
+   "near": {
+    "tp": 0,
+    "fp": 2,
+    "fn": 4,
+    "exact": false,
+    "precision": 0.0,
+    "recall": 0.0,
+    "f1": 0.0,
+    "rotation": [
+     "+X",
+     "+Y",
+     "+Z"
+    ],
+    "matches": [],
+    "missing": [
+     0,
+     1,
+     2,
+     3
+    ],
+    "extra": [
+     0,
+     1
+    ]
+   }
+  }
+ },
+ {
+  "scenario": "coverage",
+  "version": "1.10.6",
+  "id": 1055,
+  "group": "medium",
+  "reference": [
+   {
+    "kind": "through",
+    "axis": "Z",
+    "side": "both",
+    "center_mm": [
+     -18.75,
+     -21.25,
+     0.0
+    ],
+    "diameter_mm": 6.0,
+    "depth_mm": 10.0
+   },
+   {
+    "kind": "through",
+    "axis": "Z",
+    "side": "both",
+    "center_mm": [
+     11.25,
+     -21.25,
+     0.0
+    ],
+    "diameter_mm": 6.0,
+    "depth_mm": 10.0
+   },
+   {
+    "kind": "through",
+    "axis": "Z",
+    "side": "both",
+    "center_mm": [
+     31.25,
+     -6.25,
+     0.0
+    ],
+    "diameter_mm": 6.0,
+    "depth_mm": 10.0
+   },
+   {
+    "kind": "through",
+    "axis": "Z",
+    "side": "both",
+    "center_mm": [
+     31.25,
+     13.75,
+     0.0
+    ],
+    "diameter_mm": 6.0,
+    "depth_mm": 10.0
+   }
+  ],
+  "initial": {
+   "elements": [],
+   "tp": 0,
+   "fp": 0,
+   "fn": 4,
+   "exact": false,
+   "precision": 0.0,
+   "recall": 0.0,
+   "f1": 0.0,
+   "rotation": [
+    "+X",
+    "+Y",
+    "+Z"
+   ],
+   "matches": [],
+   "missing": [
+    0,
+    1,
+    2,
+    3
+   ],
+   "extra": [],
+   "near": {
+    "tp": 0,
+    "fp": 0,
+    "fn": 4,
+    "exact": false,
+    "precision": 0.0,
+    "recall": 0.0,
+    "f1": 0.0,
+    "rotation": [
+     "+X",
+     "+Y",
+     "+Z"
+    ],
+    "matches": [],
+    "missing": [
+     0,
+     1,
+     2,
+     3
+    ],
+    "extra": []
+   }
+  },
+  "final": {
+   "elements": [],
+   "tp": 0,
+   "fp": 0,
+   "fn": 4,
+   "exact": false,
+   "precision": 0.0,
+   "recall": 0.0,
+   "f1": 0.0,
+   "rotation": [
+    "+X",
+    "+Y",
+    "+Z"
+   ],
+   "matches": [],
+   "missing": [
+    0,
+    1,
+    2,
+    3
+   ],
+   "extra": [],
+   "near": {
+    "tp": 0,
+    "fp": 0,
+    "fn": 4,
+    "exact": false,
+    "precision": 0.0,
+    "recall": 0.0,
+    "f1": 0.0,
+    "rotation": [
+     "+X",
+     "+Y",
+     "+Z"
+    ],
+    "matches": [],
+    "missing": [
+     0,
+     1,
+     2,
+     3
+    ],
+    "extra": []
+   }
+  }
+ },
+ {
+  "scenario": "coverage",
+  "version": "1.10.6",
+  "id": 2004,
+  "group": "challenge",
+  "reference": [
+   {
+    "kind": "blind",
+    "axis": "X",
+    "side": "min",
+    "center_mm": [
+     -4356.1,
+     -508.0,
+     -879.88181
+    ],
+    "diameter_mm": 351.409,
+    "depth_mm": 939.8
+   },
+   {
+    "kind": "blind",
+    "axis": "X",
+    "side": "min",
+    "center_mm": [
+     -4356.1,
+     -508.0,
+     879.88181
+    ],
+    "diameter_mm": 351.409,
+    "depth_mm": 939.8
+   },
+   {
+    "kind": "blind",
+    "axis": "X",
+    "side": "min",
+    "center_mm": [
+     -4356.1,
+     1016.0,
+     0.0
+    ],
+    "diameter_mm": 351.409,
+    "depth_mm": 939.8
+   },
+   {
+    "kind": "blind",
+    "axis": "X",
+    "side": "max",
+    "center_mm": [
+     4356.1,
+     -508.0,
+     -879.88181
+    ],
+    "diameter_mm": 351.409,
+    "depth_mm": 939.8
+   },
+   {
+    "kind": "blind",
+    "axis": "X",
+    "side": "max",
+    "center_mm": [
+     4356.1,
+     -508.0,
+     879.88181
+    ],
+    "diameter_mm": 351.409,
+    "depth_mm": 939.8
+   },
+   {
+    "kind": "blind",
+    "axis": "X",
+    "side": "max",
+    "center_mm": [
+     4356.1,
+     1016.0,
+     0.0
+    ],
+    "diameter_mm": 351.409,
+    "depth_mm": 939.8
+   },
+   {
+    "kind": "outer",
+    "axis": "X",
+    "side": "none",
+    "center_mm": [
+     -3454.4,
+     -0.0,
+     0.0
+    ],
+    "diameter_mm": 3302.0,
+    "depth_mm": 2743.2
+   },
+   {
+    "kind": "outer",
+    "axis": "X",
+    "side": "none",
+    "center_mm": [
+     0.0,
+     -0.0,
+     0.0
+    ],
+    "diameter_mm": 3937.0,
+    "depth_mm": 3708.4
+   },
+   {
+    "kind": "outer",
+    "axis": "X",
+    "side": "none",
+    "center_mm": [
+     3454.4,
+     -0.0,
+     0.0
+    ],
+    "diameter_mm": 3302.0,
+    "depth_mm": 2743.2
+   }
+  ],
+  "initial": {
+   "elements": [],
+   "tp": 0,
+   "fp": 0,
+   "fn": 9,
+   "exact": false,
+   "precision": 0.0,
+   "recall": 0.0,
+   "f1": 0.0,
+   "rotation": [
+    "+X",
+    "+Y",
+    "+Z"
+   ],
+   "matches": [],
+   "missing": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8
+   ],
+   "extra": [],
+   "near": {
+    "tp": 0,
+    "fp": 0,
+    "fn": 9,
+    "exact": false,
+    "precision": 0.0,
+    "recall": 0.0,
+    "f1": 0.0,
+    "rotation": [
+     "+X",
+     "+Y",
+     "+Z"
+    ],
+    "matches": [],
+    "missing": [
+     0,
+     1,
+     2,
+     3,
+     4,
+     5,
+     6,
+     7,
+     8
+    ],
+    "extra": []
+   }
+  },
+  "final": {
+   "elements": [],
+   "tp": 0,
+   "fp": 0,
+   "fn": 9,
+   "exact": false,
+   "precision": 0.0,
+   "recall": 0.0,
+   "f1": 0.0,
+   "rotation": [
+    "+X",
+    "+Y",
+    "+Z"
+   ],
+   "matches": [],
+   "missing": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8
+   ],
+   "extra": [],
+   "near": {
+    "tp": 0,
+    "fp": 0,
+    "fn": 9,
+    "exact": false,
+    "precision": 0.0,
+    "recall": 0.0,
+    "f1": 0.0,
+    "rotation": [
+     "+X",
+     "+Y",
+     "+Z"
+    ],
+    "matches": [],
+    "missing": [
+     0,
+     1,
+     2,
+     3,
+     4,
+     5,
+     6,
+     7,
+     8
+    ],
+    "extra": []
+   }
+  }
+ },
+ {
+  "scenario": "coverage",
+  "version": "1.10.6",
+  "id": 2011,
+  "group": "challenge",
+  "reference": [
+   {
+    "kind": "blind",
+    "axis": "Y",
+    "side": "min",
+    "center_mm": [
+     -38.890873,
+     -441.0,
+     -38.890873
+    ],
+    "diameter_mm": 16.0,
+    "depth_mm": 38.0
+   },
+   {
+    "kind": "blind",
+    "axis": "Y",
+    "side": "min",
+    "center_mm": [
+     -38.890873,
+     -441.0,
+     38.890873
+    ],
+    "diameter_mm": 16.0,
+    "depth_mm": 38.0
+   },
+   {
+    "kind": "blind",
+    "axis": "Y",
+    "side": "min",
+    "center_mm": [
+     38.890873,
+     -441.0,
+     -38.890873
+    ],
+    "diameter_mm": 16.0,
+    "depth_mm": 38.0
+   },
+   {
+    "kind": "blind",
+    "axis": "Y",
+    "side": "min",
+    "center_mm": [
+     38.890873,
+     -441.0,
+     38.890873
+    ],
+    "diameter_mm": 16.0,
+    "depth_mm": 38.0
+   },
+   {
+    "kind": "outer",
+    "axis": "Y",
+    "side": "none",
+    "center_mm": [
+     -0.0,
+     -325.0,
+     0.0
+    ],
+    "diameter_mm": 200.0,
+    "depth_mm": 270.0
+   },
+   {
+    "kind": "outer",
+    "axis": "Y",
+    "side": "none",
+    "center_mm": [
+     -0.0,
+     -157.5,
+     0.0
+    ],
+    "diameter_mm": 250.0,
+    "depth_mm": 45.0
+   },
+   {
+    "kind": "outer",
+    "axis": "Y",
+    "side": "none",
+    "center_mm": [
+     -0.0,
+     -109.0,
+     0.0
+    ],
+    "diameter_mm": 140.0,
+    "depth_mm": 28.0
+   },
+   {
+    "kind": "outer",
+    "axis": "Y",
+    "side": "none",
+    "center_mm": [
+     -0.0,
+     188.5,
+     0.0
+    ],
+    "diameter_mm": 115.0,
+    "depth_mm": 543.0
+   },
+   {
+    "kind": "pocket",
+    "axis": "Z",
+    "side": "max",
+    "center_mm": [
+     0.0,
+     -320.0,
+     92.35
+    ],
+    "depth_mm": 15.3,
+    "size_mm": [
+     45.0,
+     250.0,
+     0.0
+    ],
+    "area_mm2": 10815.431281,
+    "perimeter_mm": 551.371669
+   }
+  ],
+  "initial": {
+   "elements": [],
+   "tp": 0,
+   "fp": 0,
+   "fn": 9,
+   "exact": false,
+   "precision": 0.0,
+   "recall": 0.0,
+   "f1": 0.0,
+   "rotation": [
+    "+X",
+    "+Y",
+    "+Z"
+   ],
+   "matches": [],
+   "missing": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8
+   ],
+   "extra": [],
+   "near": {
+    "tp": 0,
+    "fp": 0,
+    "fn": 9,
+    "exact": false,
+    "precision": 0.0,
+    "recall": 0.0,
+    "f1": 0.0,
+    "rotation": [
+     "+X",
+     "+Y",
+     "+Z"
+    ],
+    "matches": [],
+    "missing": [
+     0,
+     1,
+     2,
+     3,
+     4,
+     5,
+     6,
+     7,
+     8
+    ],
+    "extra": []
+   }
+  },
+  "final": {
+   "elements": [],
+   "tp": 0,
+   "fp": 0,
+   "fn": 9,
+   "exact": false,
+   "precision": 0.0,
+   "recall": 0.0,
+   "f1": 0.0,
+   "rotation": [
+    "+X",
+    "+Y",
+    "+Z"
+   ],
+   "matches": [],
+   "missing": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8
+   ],
+   "extra": [],
+   "near": {
+    "tp": 0,
+    "fp": 0,
+    "fn": 9,
+    "exact": false,
+    "precision": 0.0,
+    "recall": 0.0,
+    "f1": 0.0,
+    "rotation": [
+     "+X",
+     "+Y",
+     "+Z"
+    ],
+    "matches": [],
+    "missing": [
+     0,
+     1,
+     2,
+     3,
+     4,
+     5,
+     6,
+     7,
+     8
+    ],
+    "extra": []
+   }
+  }
+ },
+ {
+  "scenario": "coverage",
+  "version": "1.10.6",
+  "id": 1053,
+  "group": "extension",
+  "reference": [
+   {
+    "kind": "pocket",
+    "axis": "X",
+    "side": "max",
+    "center_mm": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "depth_mm": 54.0,
+    "size_mm": [
+     0.0,
+     64.0,
+     6.0
+    ],
+    "area_mm2": 384.0,
+    "perimeter_mm": 140.0
+   },
+   {
+    "kind": "pocket",
+    "axis": "X",
+    "side": "min",
+    "center_mm": [
+     0.0,
+     30.0,
+     0.0
+    ],
+    "depth_mm": 54.0,
+    "size_mm": [
+     0.0,
+     4.0,
+     6.0
+    ],
+    "area_mm2": 24.0,
+    "perimeter_mm": 20.0
+   },
+   {
+    "kind": "pocket",
+    "axis": "Y",
+    "side": "max",
+    "center_mm": [
+     -25.0,
+     0.0,
+     0.0
+    ],
+    "depth_mm": 64.0,
+    "size_mm": [
+     4.0,
+     0.0,
+     6.0
+    ],
+    "area_mm2": 24.0,
+    "perimeter_mm": 20.0
+   },
+   {
+    "kind": "pocket",
+    "axis": "Y",
+    "side": "min",
+    "center_mm": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "depth_mm": 64.0,
+    "size_mm": [
+     54.0,
+     0.0,
+     6.0
+    ],
+    "area_mm2": 324.0,
+    "perimeter_mm": 120.0
+   },
+   {
+    "kind": "through",
+    "axis": "Z",
+    "side": "both",
+    "center_mm": [
+     -25.0,
+     -15.0,
+     -4.5
+    ],
+    "diameter_mm": 4.0,
+    "depth_mm": 3.0
+   },
+   {
+    "kind": "through",
+    "axis": "Z",
+    "side": "both",
+    "center_mm": [
+     -25.0,
+     -15.0,
+     3.5
+    ],
+    "diameter_mm": 4.0,
+    "depth_mm": 1.0
+   },
+   {
+    "kind": "through",
+    "axis": "Z",
+    "side": "both",
+    "center_mm": [
+     -25.0,
+     -15.0,
+     5.0
+    ],
+    "diameter_mm": 6.0,
+    "depth_mm": 2.0
+   },
+   {
+    "kind": "through",
+    "axis": "Z",
+    "side": "both",
+    "center_mm": [
+     -25.0,
+     5.0,
+     -4.5
+    ],
+    "diameter_mm": 4.0,
+    "depth_mm": 3.0
+   },
+   {
+    "kind": "through",
+    "axis": "Z",
+    "side": "both",
+    "center_mm": [
+     -25.0,
+     5.0,
+     3.5
+    ],
+    "diameter_mm": 4.0,
+    "depth_mm": 1.0
+   },
+   {
+    "kind": "through",
+    "axis": "Z",
+    "side": "both",
+    "center_mm": [
+     -25.0,
+     5.0,
+     5.0
+    ],
+    "diameter_mm": 6.0,
+    "depth_mm": 2.0
+   },
+   {
+    "kind": "through",
+    "axis": "Z",
+    "side": "both",
+    "center_mm": [
+     -15.0,
+     30.0,
+     -4.5
+    ],
+    "diameter_mm": 4.0,
+    "depth_mm": 3.0
+   },
+   {
+    "kind": "through",
+    "axis": "Z",
+    "side": "both",
+    "center_mm": [
+     -15.0,
+     30.0,
+     3.5
+    ],
+    "diameter_mm": 4.0,
+    "depth_mm": 1.0
+   },
+   {
+    "kind": "through",
+    "axis": "Z",
+    "side": "both",
+    "center_mm": [
+     -15.0,
+     30.0,
+     5.0
+    ],
+    "diameter_mm": 6.0,
+    "depth_mm": 2.0
+   },
+   {
+    "kind": "through",
+    "axis": "Z",
+    "side": "both",
+    "center_mm": [
+     5.0,
+     30.0,
+     -4.5
+    ],
+    "diameter_mm": 4.0,
+    "depth_mm": 3.0
+   },
+   {
+    "kind": "through",
+    "axis": "Z",
+    "side": "both",
+    "center_mm": [
+     5.0,
+     30.0,
+     3.5
+    ],
+    "diameter_mm": 4.0,
+    "depth_mm": 1.0
+   },
+   {
+    "kind": "through",
+    "axis": "Z",
+    "side": "both",
+    "center_mm": [
+     5.0,
+     30.0,
+     5.0
+    ],
+    "diameter_mm": 6.0,
+    "depth_mm": 2.0
+   },
+   {
+    "kind": "through",
+    "axis": "Z",
+    "side": "both",
+    "center_mm": [
+     25.0,
+     30.0,
+     -4.5
+    ],
+    "diameter_mm": 4.0,
+    "depth_mm": 3.0
+   },
+   {
+    "kind": "through",
+    "axis": "Z",
+    "side": "both",
+    "center_mm": [
+     25.0,
+     30.0,
+     3.5
+    ],
+    "diameter_mm": 4.0,
+    "depth_mm": 1.0
+   },
+   {
+    "kind": "through",
+    "axis": "Z",
+    "side": "both",
+    "center_mm": [
+     25.0,
+     30.0,
+     5.0
+    ],
+    "diameter_mm": 6.0,
+    "depth_mm": 2.0
+   }
+  ],
+  "initial": {
+   "elements": [],
+   "tp": 0,
+   "fp": 0,
+   "fn": 19,
+   "exact": false,
+   "precision": 0.0,
+   "recall": 0.0,
+   "f1": 0.0,
+   "rotation": [
+    "+X",
+    "+Y",
+    "+Z"
+   ],
+   "matches": [],
+   "missing": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18
+   ],
+   "extra": [],
+   "near": {
+    "tp": 0,
+    "fp": 0,
+    "fn": 19,
+    "exact": false,
+    "precision": 0.0,
+    "recall": 0.0,
+    "f1": 0.0,
+    "rotation": [
+     "+X",
+     "+Y",
+     "+Z"
+    ],
+    "matches": [],
+    "missing": [
+     0,
+     1,
+     2,
+     3,
+     4,
+     5,
+     6,
+     7,
+     8,
+     9,
+     10,
+     11,
+     12,
+     13,
+     14,
+     15,
+     16,
+     17,
+     18
+    ],
+    "extra": []
+   }
+  },
+  "final": {
+   "elements": [],
+   "tp": 0,
+   "fp": 0,
+   "fn": 19,
+   "exact": false,
+   "precision": 0.0,
+   "recall": 0.0,
+   "f1": 0.0,
+   "rotation": [
+    "+X",
+    "+Y",
+    "+Z"
+   ],
+   "matches": [],
+   "missing": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18
+   ],
+   "extra": [],
+   "near": {
+    "tp": 0,
+    "fp": 0,
+    "fn": 19,
+    "exact": false,
+    "precision": 0.0,
+    "recall": 0.0,
+    "f1": 0.0,
+    "rotation": [
+     "+X",
+     "+Y",
+     "+Z"
+    ],
+    "matches": [],
+    "missing": [
+     0,
+     1,
+     2,
+     3,
+     4,
+     5,
+     6,
+     7,
+     8,
+     9,
+     10,
+     11,
+     12,
+     13,
+     14,
+     15,
+     16,
+     17,
+     18
+    ],
+    "extra": []
+   }
+  }
+ },
+ {
+  "scenario": "coverage",
+  "version": "1.10.6",
+  "id": 2006,
+  "group": "extension",
+  "reference": [
+   {
+    "kind": "outer",
+    "axis": "Z",
+    "side": "none",
+    "center_mm": [
+     0.0,
+     0.0,
+     -0.0
+    ],
+    "diameter_mm": 16002.0,
+    "depth_mm": 3810.0
+   },
+   {
+    "kind": "through",
+    "axis": "Z",
+    "side": "both",
+    "center_mm": [
+     -5778.5,
+     0.0,
+     -0.0
+    ],
+    "diameter_mm": 762.0,
+    "depth_mm": 3200.4
+   },
+   {
+    "kind": "through",
+    "axis": "Z",
+    "side": "both",
+    "center_mm": [
+     -0.0,
+     -5778.5,
+     -0.0
+    ],
+    "diameter_mm": 762.0,
+    "depth_mm": 3200.4
+   },
+   {
+    "kind": "through",
+    "axis": "Z",
+    "side": "both",
+    "center_mm": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "diameter_mm": 3937.0,
+    "depth_mm": 3810.0
+   },
+   {
+    "kind": "through",
+    "axis": "Z",
+    "side": "both",
+    "center_mm": [
+     0.0,
+     5778.5,
+     -0.0
+    ],
+    "diameter_mm": 762.0,
+    "depth_mm": 3200.4
+   },
+   {
+    "kind": "through",
+    "axis": "Z",
+    "side": "both",
+    "center_mm": [
+     5778.5,
+     -0.0,
+     -0.0
+    ],
+    "diameter_mm": 762.0,
+    "depth_mm": 3200.4
+   }
+  ],
+  "initial": {
+   "elements": [],
+   "tp": 0,
+   "fp": 0,
+   "fn": 6,
+   "exact": false,
+   "precision": 0.0,
+   "recall": 0.0,
+   "f1": 0.0,
+   "rotation": [
+    "+X",
+    "+Y",
+    "+Z"
+   ],
+   "matches": [],
+   "missing": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5
+   ],
+   "extra": [],
+   "near": {
+    "tp": 0,
+    "fp": 0,
+    "fn": 6,
+    "exact": false,
+    "precision": 0.0,
+    "recall": 0.0,
+    "f1": 0.0,
+    "rotation": [
+     "+X",
+     "+Y",
+     "+Z"
+    ],
+    "matches": [],
+    "missing": [
+     0,
+     1,
+     2,
+     3,
+     4,
+     5
+    ],
+    "extra": []
+   }
+  },
+  "final": {
+   "elements": [],
+   "tp": 0,
+   "fp": 0,
+   "fn": 6,
+   "exact": false,
+   "precision": 0.0,
+   "recall": 0.0,
+   "f1": 0.0,
+   "rotation": [
+    "+X",
+    "+Y",
+    "+Z"
+   ],
+   "matches": [],
+   "missing": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5
+   ],
+   "extra": [],
+   "near": {
+    "tp": 0,
+    "fp": 0,
+    "fn": 6,
+    "exact": false,
+    "precision": 0.0,
+    "recall": 0.0,
+    "f1": 0.0,
+    "rotation": [
+     "+X",
+     "+Y",
+     "+Z"
+    ],
+    "matches": [],
+    "missing": [
+     0,
+     1,
+     2,
+     3,
+     4,
+     5
+    ],
+    "extra": []
+   }
+  }
+ }
+]

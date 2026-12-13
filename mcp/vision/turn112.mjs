@@ -113,7 +113,7 @@ export function turnReview(sheet,draft){
  const D=Math.max(...stations.map(p=>p[1])),length=stations.at(-1)[0]-stations[0][0];
  const size=draft.size_mm;
  const xyz=Array.isArray(size)?size:['x','y','z'].map(k=>size?.[k]??size?.[k.toUpperCase()]);
- if(!ops.some(op=>op?.[0]==='boss')&&(xyz.length!==3||[D,D,length].some((n,j)=>
+ if(!ops.some(op=>['boss','pad'].includes(op?.[0]))&&(xyz.length!==3||[D,D,length].some((n,j)=>
    !number(xyz[j])||xyz[j]<=0||Math.abs(n-xyz[j])>Math.max(.02,n*.0001))))flag('TURN_ENVELOPE');
  // Silhouette evidence may reflect a different projection or another feature.
  // A discrepancy asks for review, but cannot invalidate valid stations alone.

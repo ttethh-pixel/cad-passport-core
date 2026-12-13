@@ -1,3 +1,4 @@
+import {register118,parallelPair118,trim118} from './registration118.mjs';
 // Only compare coordinates on the same source sheet. A consistent layout
 // is a hypothesis, not a choice of projection convention or proof of a bore.
 const point = p => Array.isArray(p) && p.length===2 && p.every(Number.isFinite);
@@ -152,7 +153,32 @@ function walls(circle,view,i){
 export function projectionHypotheses(g={}){
  const segments=(g.segments??[]).filter(s=>point(s.a)&&point(s.b));
  const circles=(g.circles??[]).filter(c=>point(c.center)&&Number.isFinite(c.radius)&&c.radius>0);
- const views=parts(g,segments,circles),links=relate(views),layout_candidates=layouts(views,links);
+ let views=parts(g,segments,circles),links=relate(views),layout_candidates=layouts(views,links);
+ let parallel;
+ if(g.component_boxes&&!layout_candidates.some(l=>l.status==='candidate')){
+  const aligned=register118(views,g.component_boxes);
+  if(aligned){
+   parallel=parallelPair118(aligned);
+   const newLinks=relate(aligned),next=layouts(aligned,newLinks);
+   const valid=next.filter(l=>l.status==='candidate');
+   if(valid.length===1&&['front','plan','side'].every(k=>aligned.some(v=>v.id===valid[0][k]&&v.registration118&&v.strokes.length>=3))){
+    views=aligned;links=newLinks;layout_candidates=next;
+   }else if(valid.length===0&&parallel&&!next.some(l=>l.status==='candidate')){
+    views=aligned.map((v,i)=>parallel.views.includes(v.id)?v:views[i]);
+    links=relate(views);layout_candidates=layouts(views,links);
+   }
+  }
+ }
+ if(g.trim118&&!layout_candidates.some(l=>l.status==='candidate')){
+  const trimmed=trim118(views);
+  if(trimmed){
+   const proposedLinks=relate(trimmed),proposed=layouts(trimmed,proposedLinks);
+   const valid=proposed.filter(x=>x.status==='candidate');
+   if(valid.length===1&&trimmed.every(v=>!v.trim118||['front','plan','side'].some(k=>valid[0][k]===v.id))){
+    views=trimmed;links=proposedLinks;layout_candidates=proposed;
+   }
+  }
+ }
  const features=[],warnings=[];
  for(const v of views)for(const c of v.rings){
   const evidence=[];
@@ -172,6 +198,6 @@ export function projectionHypotheses(g={}){
  if(links.some(l=>l.status==='check_scale_or_span'))warnings.push('CHECK_VIEW_SCALE_OR_SPAN');
  if(layout_candidates.some(l=>l.status==='check_depth'))warnings.push('CHECK_DEPTH');
  if(features.length)warnings.push('VERIFY_MATERIAL_AND_DEPTH_IN_SECTION');
- return {status:links.some(l=>l.status==='candidate')?'review':'insufficient',units:'source_px',
+ return {...(parallel&&{parallel118:parallel}),status:links.some(l=>l.status==='candidate')?'review':'insufficient',units:'source_px',
   views:views.map(({strokes,rings,...item})=>item),links,layout_candidates,features,warnings};
 }

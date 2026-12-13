@@ -1,3 +1,5 @@
+import {enabled117} from './study117.mjs';
+import {circleBudget117} from './chroma117.mjs';
 import cv from '@techstark/opencv-js';
 import {ringCandidates,traceArcs} from './radial.mjs';
 import {clip,valid,center,contains} from './regions.mjs';
@@ -95,12 +97,26 @@ export async function graphics(src,region,labels=[]){
     cv.GaussianBlur(small,small,new cv.Size(5,5),1.2);
     const edgeMask=own(new cv.Mat());
     cv.Canny(small,edgeMask,42,85);
-    const votes=circleVotes(cv.countNonZero(edgeMask),small.cols*small.rows);
+    const edges=cv.countNonZero(edgeMask),pixelCount=small.cols*small.rows;
+    const normalVotes=circleVotes(edges,pixelCount);
+    const refine=['budget','combined'].includes(process.env.TFLEX_STUDY_118);
+    const smallPass=refine?{}:null;
+    const votes=refine||enabled117('budget')?circleBudget117(edges,pixelCount,normalVotes,edgeMask,smallPass):normalVotes;
     cv.HoughCircles(small,hits,cv.HOUGH_GRADIENT,1,9,85,votes,5,Math.round(min*q*.24));
-    for(let i=0;i<Math.min(120,hits.data32F.length/3);i++){
-      const [u,v,R]=hits.data32F.subarray(3*i,3*i+3);
+    // The full search may rank every small rim below its centre limit.
+    // Never truncate the original radius range or replace the large fits.
+    const passes=[{peaks:hits,limit:120,radius:Infinity}];
+    if(smallPass?.maxRadius){
+     const peaks=own(new cv.Mat());
+     cv.HoughCircles(small,peaks,cv.HOUGH_GRADIENT,1,9,85,normalVotes,5,smallPass.maxRadius);
+     smallPass.centres=peaks.data32F.length/3;
+     smallPass.checked=Math.min(256,smallPass.centres);
+     passes.push({peaks,limit:smallPass.checked,radius:smallPass.maxRadius/(s*q)});
+    }
+    for(const {peaks,limit,radius} of passes)for(let i=0;i<Math.min(limit,peaks.data32F.length/3);i++){
+      const [u,v,R]=peaks.data32F.subarray(3*i,3*i+3);
       const [cx,cy]=xy(u/q,v/q);
-      const maxRadius=Math.min(cx-x,cy-y,x+w-cx,y+h-cy,min*.43/s,2.8*R/(s*q)+8);
+      const maxRadius=Math.min(cx-x,cy-y,x+w-cx,y+h-cy,min*.43/s,2.8*R/(s*q)+8,radius);
       let last=-10;
       for(let r=Math.max(5,Math.round(5/(s*q)));r<=maxRadius;r++){
         let n=0,run=0,best=0;
@@ -134,7 +150,9 @@ export async function graphics(src,region,labels=[]){
       }
       circle.peak_support=peak/72;
     }
-    return {views:views.filter(v=>!views.some(z=>v!==z&&contains(z.box,center(v.box))&&z.box[2]*z.box[3]>v.box[2]*v.box[3]*1.5)).sort((a,b)=>a.box[1]-b.box[1]).map((v,i)=>({...v,id:'V'+(i+1)})),
+    const budget117=votes!==normalVotes||smallPass?.maxRadius?
+      {edges,pixels:pixelCount,normalVotes,votes,...(smallPass?.maxRadius&&{smallPass})}:null;
+    return {...(budget117&&{budget117}),views:views.filter(v=>!views.some(z=>v!==z&&contains(z.box,center(v.box))&&z.box[2]*z.box[3]>v.box[2]*v.box[3]*1.5)).sort((a,b)=>a.box[1]-b.box[1]).map((v,i)=>({...v,id:'V'+(i+1)})),
       segments:segments.map((t,i)=>({...t,id:'S'+(i+1)})),circles,arcs:traceArcs(src,ink,arcs,circles)};
   }finally{for(const m of allocated.reverse())m.delete();}
 }

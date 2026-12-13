@@ -86,7 +86,7 @@ export function join115(sheet,tasks,answers){
 export const anchorPrompt115='Прочитай только два независимых размера вала на продольном виде. Верни JSON {"length":общая длина в мм,"diameter":наибольший наружный диаметр в мм,"broken":есть разрыв вида}. Не подставляй длину одной ступени. Если размер не подписан, укажи null.';
 export function calibrate115(sheet,draft,anchors){
  const t=rail115(sheet),ops=list(draft?.ops),op=ops[0];
- if(!t||!Array.isArray(op)||!['turn','cylinder','ring'].includes(op[0])||ops.some(x=>x?.[0]==='boss'))return;
+ if(!t||!Array.isArray(op)||!['turn','cylinder','ring'].includes(op[0])||ops.some(x=>['boss','pad'].includes(x?.[0])))return;
  const rows=list(op[1]);
  if(op[0]==='turn'&&(!rows.length||rows.some(r=>!Array.isArray(r)||!Number.isFinite(r[0])||!positive(r[1]))))return;
  const D=op[0]==='turn'?Math.max(...rows.map(r=>r[1])):op[1];
