@@ -98,8 +98,13 @@ export function axialFallback(src){
   evidence:['paired_rails','symmetric_shoulders','closed_ends'],review_only:true
  }));
  const h=hypotheses[0];
- const coords=h.intervals.map(t=>[t.start_px-h.intervals[0].start_px,t.end_px-h.intervals[0].start_px,t.outer_diameter_px]);
+ // Never give the model [start,end,diameter] triples. That happens to
+ // have exactly the arity of [z,outer,inner] in the turn command.
+ const steps=h.intervals.slice(1).map((t,i)=>
+  t.outer_diameter_px>h.intervals[i].outer_diameter_px?'шире':'уже');
  return {hypotheses,text:'Возможный ступенчатый вал turn, '+(h.from==='top'?'сверху вниз':'слева направо')+
-  ' [начало,конец,наружный Ø] в пикселях от торца '+JSON.stringify(coords)+
-  '. Сверь вращение, фаски, пазы, отверстия и размеры по листу. Пиксели не являются номиналами.'};
+  '. Диаметр по участкам: начальный → '+steps.join(' → ')+
+  '. Контуры в пикселях не задают размеры. Прочитай общую длину, диаметры и положения уступов с надписей. '+
+  'Для turn укажи станции [z,D,d] в мм. На уступе повтори z со следующим D. '+
+  'Малые сверления по окружности не образуют осевой канал. Проверь торец, пазы и дно. Неизвестное оставь в unresolved.'};
 }

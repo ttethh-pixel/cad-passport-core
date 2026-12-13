@@ -6,7 +6,7 @@ def make(steps,noops=None):
   a=op['args'];name=op['id']
   def ref(k):return obj[a[k+'_ref']['$step']]
   def length(x):
-   assert 0.0001<x<5000
+   assert 0.0001<x<50000
    return x
   if name=='create_block':
    r=cq.Workplane().box(*[length(a[x+'_mm']) for x in 'xyz']).val().translate(tuple(a['center_mm']))

@@ -35,6 +35,8 @@ for(const rotate of [true,false]){
   assert.equal(h.inner_diameter_px,null);
   assert.equal(h.review_only,true);
   assert.match(text,/пикселях/);
+  assert.match(text,/шире → уже/);
+  assert.doesNotMatch(text,/\d/);
  });
 }
 test('a missing shoulder, shifted axis, or open cap prevents a turn proposal',()=>{
