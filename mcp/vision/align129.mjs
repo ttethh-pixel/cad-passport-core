@@ -1,18 +1,19 @@
 // Geometric correspondence is evidence for the reader. Two aligned views
 // can show different features in projection. Never copy a nominal or role.
-export function align129(sheet){
+export function align129(sheet,symmetric=false){
  const items=sheet.dimensions.local122?.local_links;
  if(!items?.length||items.length>256)return;
  const views=new Map(sheet.material.views.map(v=>[v.id,v]));
  const segments=[];
  for(const l of items){
+   if(symmetric&&(!l.label_id||!l.view_id||items.some(other=>other!==l&&other.label_id===l.label_id)))continue;
    const v=views.get(l.view_id);
    if(!v||l.anchors?.length!==2||!l.anchors.every(p=>p.length===2&&p.every(Number.isFinite)))continue;
    const [p,q]=l.anchors,i=Math.abs(p[0]-q[0])>Math.abs(p[1]-q[1])?0:1,j=1-i;
    const limits=[p[i],q[i]].sort((a,b)=>a-b);
    const b=v.box;
    if(limits[1]-limits[0]<6||Math.abs(p[j]-q[j])>2||limits[0]<b[i]-3||limits[1]>b[i]+b[2+i]+2)continue;
-   segments.push({id:l.label_id,view:v.id,b,i,j,limits});
+   segments.push({id:l.label_id,view:v.id,b,i,j,limits,descending:p[i]>q[i]});
  }
  const possible=[],count=new Map();
  for(const [k,a] of segments.entries())for(const b of segments.slice(k+1)){
@@ -22,11 +23,14 @@ export function align129(sheet){
    if(Math.abs(left-b.b[i])>3||Math.abs(right-b.b[i]-b.b[i+2])>3||
      Math.max(a.b[j],b.b[j])<Math.min(a.b[j]+a.b[j+2],b.b[j]+b.b[j+2])+4)continue;
    const agrees=ends=>ends.every((v,n)=>Math.abs(v-a.limits[n])<=2);
-   const direct=agrees(b.limits),reverse=agrees(b.limits.map(u=>left+right-1-u).reverse());
+   // Pixel centres run from left to right-1. For reflected coordinates
+   // use both view centres so swapping the inputs cannot change the match.
+   const pivot=symmetric?(left+right-1+2*b.b[i]+b.b[i+2]-1)/2:left+right-1;
+   const direct=agrees(b.limits),reverse=agrees(b.limits.map(u=>pivot-u).reverse());
    if(!direct&&!reverse)continue;
    const labels=[a.id,b.id];
    possible.push({labels,views:[a.view,b.view],direction:i?'vertical':'horizontal',
-     mapping:direct&&reverse?'undetermined':direct?'same':'reflected',limits_px:[a.limits,b.limits]});
+     mapping:direct&&reverse?'undetermined':direct?'same':'reflected',limits_px:[a.limits,b.limits],...(symmetric&&{descending:[a.descending,b.descending]})});
    for(const id of labels)count.set(id,(count.get(id)??0)+1);
  }
  const pairs=possible.filter(p=>p.labels.every(id=>count.get(id)===1));

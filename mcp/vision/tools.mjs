@@ -1,3 +1,6 @@
+import {contour130} from './contour130.mjs';
+import {tips130} from './tips130.mjs';
+import {align130,compare130} from './align130.mjs';
 import {align129,compare129} from './align129.mjs';
 import {pdfEnabled129,hasPdf129,detailPdf129} from './pdf.mjs';
 import {refine129} from './apex129.mjs';
@@ -303,6 +306,9 @@ export async function runVision(store,name,a,preview){
     if(['guarded','focus'].includes(experiment128)&&crops124)
       focus128(c.src,await labels(c),value.dimensions,crops124);
     if(['apex','combined'].includes(mode129))refine129(c.src,value.dimensions);
+    const mode130=mode129==='combined'&&process.env.TFLEX_STUDY_130;
+    if(['contour','combined'].includes(mode130))contour130(c.src,value,await labels(c));
+    if(['tips','combined'].includes(mode130))tips130(c.src,value.dimensions);
     const study125=process.env.TFLEX_STUDY_124==='guarded'&&process.env.TFLEX_STUDY_125;
     const budget=study125?{scans:0,skipped:0,ms:0}:null;
     const t0=study125&&performance.now();
@@ -324,7 +330,7 @@ export async function runVision(store,name,a,preview){
         const groups=local127(value.dimensions);
         if(groups)value.dimensions.local127=groups;
         if(['align','combined'].includes(mode129)){
-          const pairings=align129(value);
+          const pairings=['align','combined'].includes(mode130)?align130(value):align129(value);
           if(pairings)value.dimensions.alignment129=pairings;
         }
         if(['joint','guarded'].includes(experiment128))joint128(value.dimensions);
@@ -416,7 +422,8 @@ export async function runVision(store,name,a,preview){
     if(extra.local_review126&&result.dimensions.local127&&['local','combined','guarded'].includes(process.env.TFLEX_STUDY_128))
       extra.local_review128=reconcile128(result.dimensions.local127,extra.local_review126);
     if(extra.local_review126&&result.dimensions.alignment129)
-      extra.local_review129=compare129(result.dimensions.alignment129,extra.local_review126);
+      extra.local_review129=(result.dimensions.alignment129.pairs[0]?.descending?compare130:compare129)(
+        result.dimensions.alignment129,extra.local_review126);
     return {...base,...result,...extra};
   }
   if(name==='tflex_bind_readings'||name==='tflex_review_features'){
