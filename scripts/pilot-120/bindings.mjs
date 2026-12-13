@@ -18,7 +18,7 @@ function caption([x,y,w,h],[a,b,u,v]){
  const area=Math.max(0,Math.min(a+u,x+w)-Math.max(a,x))*Math.max(0,Math.min(b+v,y+h)-Math.max(b,y));
  return area>=.9*w*h&&u*v<=4*w*h;
 }
-console.log('run,id,expected,proposed,paired,correct,fp,fn,overall_total,overall_ok,step_total,step_ok,task_links,task_ok,misses,extra,matched,total_s,unique_correct,candidate_correct,held,mode,prepare_s,detect_s,start_s,interpret_s,crops_s,mode122,candidates,candidate_fp,verified,verified_fp,within_scale,local,local_ok,local_diameter,local_questions,correct_ids,mode123,variant,tiny,compact,oriented,known_ends,correct_ends,wrong_ends,known_pairs,correct_pairs,axis_hits,datum_errors,unmatched_datums,mode124,mode125,mode126,mode127,mode128');
+console.log('run,id,expected,proposed,paired,correct,fp,fn,overall_total,overall_ok,step_total,step_ok,task_links,task_ok,misses,extra,matched,total_s,unique_correct,candidate_correct,held,mode,prepare_s,detect_s,start_s,interpret_s,crops_s,mode122,candidates,candidate_fp,verified,verified_fp,within_scale,local,local_ok,local_diameter,local_questions,correct_ids,mode123,variant,tiny,compact,oriented,known_ends,correct_ends,wrong_ends,known_pairs,correct_pairs,axis_hits,datum_errors,unmatched_datums,mode124,mode125,mode126,mode127,mode128,mode129');
 for(const dir of process.argv.slice(2)){
  const seen=new Set();
  for(const job of fs.readFileSync(dir+'/jobs.jsonl','utf8').trim().split('\n').map(JSON.parse)){
@@ -121,7 +121,7 @@ for(const dir of process.argv.slice(2)){
     [...used].filter(l=>!sheet.dimensions.ambiguous.includes(l.label_id)).length,
     [...used].filter(l=>l.status==='candidate'&&!sheet.dimensions.ambiguous.includes(l.label_id)).length,
     sheet.dimensions.review121?.length??0,job.study121??'',job.seconds.prepare_drawing_passport,
-    job.seconds.detect_labels,job.seconds.start_analysis,job.seconds.interpret_sheet,job.seconds.crops,job.study122??'',candidates.length,candidates.filter(l=>!used.has(l)).length,verified.length,verified.filter(l=>!used.has(l)).length,within,local.length,localOK,localDia,sheet.dimensions.local122?.questions.length??0,[...used].map(l=>l.label_id).join('|'),job.study123??'',test?.variant??'original',tiny,expected.filter(t=>has(t,false)).length,expected.filter(t=>has(t,true)).length,ends,good,errors.length,pairs,complete,axisHits,errors.join('|'),unmatched.length,job.study124??'',job.study125??'',job.study126??'',job.study127??'',job.study128??''].join(','));
+    job.seconds.detect_labels,job.seconds.start_analysis,job.seconds.interpret_sheet,job.seconds.crops,job.study122??'',candidates.length,candidates.filter(l=>!used.has(l)).length,verified.length,verified.filter(l=>!used.has(l)).length,within,local.length,localOK,localDia,sheet.dimensions.local122?.questions.length??0,[...used].map(l=>l.label_id).join('|'),job.study123??'',test?.variant??'original',tiny,expected.filter(t=>has(t,false)).length,expected.filter(t=>has(t,true)).length,ends,good,errors.length,pairs,complete,axisHits,errors.join('|'),unmatched.length,job.study124??'',job.study125??'',job.study126??'',job.study127??'',job.study128??'',job.study129??''].join(','));
  }
 }
 

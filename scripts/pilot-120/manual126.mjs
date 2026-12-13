@@ -31,7 +31,7 @@ export async function manual126(client,ref,caption_answers,tasks){
    assert(!res.ready_for_construction&&res.local_review126.review_only);
    if(['local','combined','guarded'].includes(process.env.TFLEX_STUDY_128)){
      assert(res.local_review128?.review_only);
-     return {...res.local_review126,geometry128:res.local_review128};
+     return {...res.local_review126,geometry128:res.local_review128,alignment129:res.local_review129};
    }
    return res.local_review126;
  };
@@ -54,5 +54,12 @@ export async function manual126(client,ref,caption_answers,tasks){
      checks128.push({patch,result:path(bad)});
    }
  }
- return {review:good,...(checks128.length&&{checks128}),negative:trial.rows.filter(r=>r.codes.length).map(r=>[r.label_id,r.codes])};
+ let mismatch129;
+ if(['align','combined'].includes(process.env.TFLEX_STUDY_129)){
+   const pairs=good.alignment129.pairs;
+   assert(pairs.length===2&&pairs.every(p=>p.result==='CONSISTENT'));
+   mismatch129=(await check(answers.map(a=>a.label_id==='L89'?{...a,text:'249'}:a))).alignment129;
+   assert(mismatch129.pairs.find(p=>p.labels.includes('L89')).result==='VALUE_CONFLICT');
+ }
+ return {review:good,mismatch129,...(checks128.length&&{checks128}),negative:trial.rows.filter(r=>r.codes.length).map(r=>[r.label_id,r.codes])};
 }

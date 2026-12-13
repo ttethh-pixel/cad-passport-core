@@ -1,3 +1,7 @@
+import {align129,compare129} from './align129.mjs';
+import {pdfEnabled129,hasPdf129,detailPdf129} from './pdf.mjs';
+import {refine129} from './apex129.mjs';
+import {tangents129} from './tangents129.mjs';
 import {focus128} from './focus128.mjs';
 import {joint128} from './joint128.mjs';
 import {reconcile128} from './local128.mjs';
@@ -144,7 +148,7 @@ const specs={...analysisTools,
   tflex_test_hypotheses:['Проверить исходные значения и одиночные альтернативы через Z3 без изменения паспорта.',{rules,alternatives:list(obj({ref:str,value:num}),16)},['rules']],
   tflex_fork_passport:['Новый паспорт с исходным листом, всеми чтениями и видами, без прежних признаков, исключений и шагов. Исходник сохранён.',{}],
   tflex_detect_labels:['Найти рамки надписей. Для чтения передай label_ids (до 8) или tile с include_images. Координаты сохраняет MCP. Текст читает модель.',
-    {...page,tile:int,label_ids:list(str,8,1),include_images:{type:'boolean'},rotation:{type:'integer',enum:[0,90,180,270]}}],
+    {...page,...(pdfEnabled129()&&{pdf_box:{...box,description:'Получить только увеличенный фрагмент переданного PDF по [x,y,w,h] исходного листа.'}}),tile:int,label_ids:list(str,8,1),include_images:{type:'boolean'},rotation:{type:'integer',enum:[0,90,180,270]}}],
   tflex_detect_views:['Предложить области видов и разрезов. Границы, буквы и назначение уточнить по листу.',{}],
   tflex_detect_dimension_lines:['Линии, стрелки, выносные, окружности и дуги в исходных пикселях. Для уточнения передай box.',{box,...page}],
   tflex_bind_dimensions:['Сопоставить чтения с опорами и видами. Спорные варианты требуют визуальной проверки.',page],
@@ -251,6 +255,10 @@ export async function runVision(store,name,a,preview){
   if(name==='tflex_validate_geometry')return {...base,...geometry(r,a.rules)};
   if(name==='tflex_test_hypotheses')return {...base,solver:await solve(r,a.rules,a.alternatives)};
   const c=await source(store,r);
+  if(name==='tflex_detect_labels'&&a.pdf_box!==undefined){
+    if(a.label_ids||a.tile!==undefined||a.rotation!==undefined)throw Error('Use pdf_box alone');
+    return {...base,...await detailPdf129(r,a.pdf_box)};
+  }
   async function projections(){
     const g=await drawing(c);
     const l=c.layers??=layers(c.chroma?.src??c.src,g,await anchors120(c));
@@ -283,6 +291,10 @@ export async function runVision(store,name,a,preview){
     if(['detect','assign','focus','combined'].includes(mode128))opposing128(c.src,await labels(c),value,mode128);
     if(['late','fine','combined'].includes(mode128))overall128(c.src,await labels(c),value,mode128);
     if(['joint','detail','combined'].includes(mode128))detail128(c.src,await labels(c),value);
+    const mode129=experiment128==='guarded'&&process.env.TFLEX_STUDY_129;
+    if(['ring','combined'].includes(mode129))tangents129(c.src,value,await labels(c));
+    if(value.dimensions.detail128&&hasPdf129(r))value.dimensions.detail128.pdf_detail={
+      tool:'tflex_detect_labels',field:'pdf_box',instruction:'Передай source_box_px как pdf_box для повторной отрисовки выбранной страницы PDF.'};
     let crops124;
     if(process.env.TFLEX_STUDY_123==='combined'){
       if(['chain','combined','guarded'].includes(process.env.TFLEX_STUDY_124))chain124(value.dimensions);
@@ -290,6 +302,7 @@ export async function runVision(store,name,a,preview){
     }
     if(['guarded','focus'].includes(experiment128)&&crops124)
       focus128(c.src,await labels(c),value.dimensions,crops124);
+    if(['apex','combined'].includes(mode129))refine129(c.src,value.dimensions);
     const study125=process.env.TFLEX_STUDY_124==='guarded'&&process.env.TFLEX_STUDY_125;
     const budget=study125?{scans:0,skipped:0,ms:0}:null;
     const t0=study125&&performance.now();
@@ -310,6 +323,10 @@ export async function runVision(store,name,a,preview){
       if(['local','combined'].includes(process.env.TFLEX_STUDY_127)){
         const groups=local127(value.dimensions);
         if(groups)value.dimensions.local127=groups;
+        if(['align','combined'].includes(mode129)){
+          const pairings=align129(value);
+          if(pairings)value.dimensions.alignment129=pairings;
+        }
         if(['joint','guarded'].includes(experiment128))joint128(value.dimensions);
       }
       if(process.env.TFLEX_STUDY_126==='combined')recover127(c.src,value,process.env.TFLEX_STUDY_127);
@@ -398,6 +415,8 @@ export async function runVision(store,name,a,preview){
       extra.local_review126=checkLocal126(extra.local_tasks125,a.local_answers);
     if(extra.local_review126&&result.dimensions.local127&&['local','combined','guarded'].includes(process.env.TFLEX_STUDY_128))
       extra.local_review128=reconcile128(result.dimensions.local127,extra.local_review126);
+    if(extra.local_review126&&result.dimensions.alignment129)
+      extra.local_review129=compare129(result.dimensions.alignment129,extra.local_review126);
     return {...base,...result,...extra};
   }
   if(name==='tflex_bind_readings'||name==='tflex_review_features'){
