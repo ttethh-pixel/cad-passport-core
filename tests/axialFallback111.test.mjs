@@ -45,3 +45,32 @@ test('a missing shoulder, shifted axis, or open cap prevents a turn proposal',()
  }
  assert.deepEqual(axialFallback(null),{hypotheses:[],text:''});
 });
+
+import {McpClient} from './mcp-client.mjs';
+import {createRequire} from 'node:module';
+import {mkdtemp,writeFile,rm} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {fileURLToPath} from 'node:url';
+test('Harness sends each shaft band as an MCP image and accepts the overlap', async t=>{
+ const dir=await mkdtemp(join(tmpdir(),'shaft-bands-'));
+ const client=new McpClient(fileURLToPath(new URL('../mcp/engineer-server.mjs',import.meta.url)),
+   {env:{TFLEX_ASSISTANT_DATA:dir},args:['--dsh-vision']});
+ t.after(async()=>{client.close();await rm(dir,{recursive:true,force:true});});
+ const {PNG}=createRequire(new URL('../mcp/package.json',import.meta.url))('pngjs');
+ const fig=shaft();fig.data=Buffer.from(fig.data);
+ const file=join(dir,'source.png');
+ await writeFile(file,PNG.sync.write(fig));
+ await client.initialize();
+ const call=(name,args)=>client.request('tools/call',{name:'tflex_'+name,arguments:args});
+ const {drawing_id,revision}=(await call('prepare_drawing_passport',{image_path:file,passport_mode:'fresh'})).structuredContent;
+ const ref={drawing_id,revision};
+ const output=await call('profile_bands',ref);
+ assert.equal(output.structuredContent.tasks.length,2);
+ assert.equal(output.content.filter(item=>item.type==='image').length,2);
+ assert.equal(output.structuredContent.fragments[0].png,undefined);
+ const answers=[{rows:[[1,80,36,0],[2,55,80,0]]},{rows:[[2,55,80,0],[3,100,50,0]]}];
+ const merged=await call('profile_bands',{...ref,answers});
+ assert.deepEqual(merged.structuredContent.proposed.size_mm,[80,80,235]);
+ assert.equal(merged.structuredContent.ready_for_construction,false);
+});
