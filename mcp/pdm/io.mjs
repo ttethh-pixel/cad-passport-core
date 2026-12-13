@@ -94,7 +94,11 @@ export function createIO(config){
     if(policy!=='auto'&&(inside(root,p)||entries.some(e=>inside(e.p,p))))fail('PDM_POLICY_DENIED');
     return p;
   }
-  return {root,cache,output,input,path:file,read,list,
+  async function external(raw,mayCreate){
+    const p=await checkedPath(raw,{mayCreate});
+    if(inside(root,p)||entries.some(e=>inside(e.p,p))||inside(cache,p))fail();
+  }
+  return {root,cache,output,input,external,path:file,read,list,
     async json(rel){return JSON.parse((await read(rel)).toString('utf8').replace(/^\uFEFF/,''));},
     async ready(){
       try{for(const e of entries.slice(0,2))if(!(await lstat(await checkedPath(e.p))).isDirectory())fail('PDM_UNAVAILABLE');}
