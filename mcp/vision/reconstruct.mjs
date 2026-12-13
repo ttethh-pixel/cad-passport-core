@@ -1,4 +1,6 @@
 import {operationVariants} from './ops194.mjs';
+import {instantiate,faceProfile as stockFor} from './hypotheses110.mjs';
+import {annotate} from './interpret110.mjs';
 import {inspectVariants} from './engineering195.mjs';
 import {traceOutline} from './outline192.mjs';
 import {classifyVoids} from './voids192.mjs';
@@ -17,6 +19,7 @@ const scope='Гипотезы без допуска. Проверь масшта
 // transplant parameter evidence or approval when the operation order changes.
 export function variantId(record,candidate){
  const key=[record.drawing_id,record.revision,candidate.origin,candidate.ops,candidate.size_mm];
+ if(candidate.frame)key.push(candidate.frame);
  return createHash('sha256').update(JSON.stringify(key)).digest('hex').slice(0,12);
 }
 export function changeReview(before,after){
@@ -47,6 +50,10 @@ export function selectedDraft(record,draft,result,id){
   size_mm:(option.size_mm??result.scaling.candidate_mm).slice(),ops:structuredClone(option.ops),
   unresolved:[...new Set([...(draft.unresolved??[]),'Проверить масштаб, источники размеров, пропущенные обработки и глубины по исходнику.'])]};
  const changes=changeReview(draft,proposed);
+ if(option.frame){
+  proposed.datum='Локальная XY по виду '+option.frame+', ось выдавливания параллельна '+option.normal+'. Проверить базу и направление.';
+  proposed.unresolved.push('Проверить ориентацию, тип полостей и все оценки по пикселям.');
+ }
  proposed.unresolved.push(...changes.warnings);
  if(option.guard?.review_only)proposed.unresolved.push(...(option.guard.review_reasons??option.guard.warnings),'Подтвердить спорную замену по исходному виду.');
  return proposed;
@@ -67,19 +74,7 @@ export function modelScale(extent,size,scale){
 }
 
 // Only turn one closed loop into a stock. Preserve the Y reversal of sheet coordinates.
-export function stockFor(outline,[w,h,z]){
- if(outline.kind==='rectangle')return ['block',w,h,z];
- if(outline.kind==='circle'&&Math.abs(w-h)<=.025*Math.max(w,h))return ['cylinder',round((w+h)/2),z];
- const p=outline.points_px;
- if(outline.kind!=='profile'||!Array.isArray(p)||p.length<3||p.length>120||
-    !p.every(v=>Array.isArray(v)&&v.length===2&&v.every(Number.isFinite)))return null;
- const xs=p.map(t=>t[0]),ys=p.map(t=>t[1]);
- const x=Math.min(...xs),y=Math.min(...ys),dx=Math.max(...xs)-x,dy=Math.max(...ys)-y;
- if(dx<2||dy<2)return null;
- const points=p.map(([a,b])=>[round(((a-x)/dx-.5)*w),round((.5-(b-y)/dy)*h)]);
- if(new Set(points.map(v=>v.join(','))).size!==points.length)return null;
- return ['profile',z,points];
-}
+export {stockFor};
 function numericOps(ops,marks){
  const refs=new Map(marks.map(m=>[m.ref,m.value]));
  function resolve(a,depth=0){
@@ -106,8 +101,8 @@ export async function reconstruct(src,g,report,draft,scale,marks=[],context={}){
  if(scaling.unmatched_axes.length)warnings.push('READ_MISSING_EXTENTS');
  const [w,h,z]=scaling.candidate_mm,ppm=scaling.px_per_mm;
  mark('scale',start);start=now();
- const outlines=[];
- for(const id of [l.plan,l.front,l.side]){
+ const outlines=context.reading?.sheet.outlines??[];
+ if(!outlines.length)for(const id of [l.plan,l.front,l.side]){
   const v=report.views.find(t=>t.id===id);
   if(!v)throw Error('Missing linked view');
   const outline=await traceOutline(src,v,g);
@@ -115,16 +110,18 @@ export async function reconstruct(src,g,report,draft,scale,marks=[],context={}){
  }
  const outline=outlines[0];
  mark('outlines',start);start=now();
- const voids=classifyVoids(report,g,src);
+ const voids=context.reading?.sheet.voids??classifyVoids(report,g,src);
  mark('voids',start);
  const candidates=[];
- const add=(origin,ops,limitations=[],size_mm=scaling.candidate_mm)=>{
-  if(!ops.length||candidates.length>=12||candidates.some(t=>JSON.stringify(t.ops)===JSON.stringify(ops)))return;
+ const add=(origin,ops,limitations=[],size_mm=scaling.candidate_mm,seed)=>{
+  if(!ops.length||candidates.length>=(seed?20:12)||candidates.some(t=>
+    (t.frame??'plan')===(seed?.frame??'plan')&&JSON.stringify(t.ops)===JSON.stringify(ops)))return;
   const t=now();
-  const preview=reproject(ops,report,ppm,src,g);
+  const preview=reproject(ops,report,ppm,src,g,seed?.frame);
   mark('reproject_all',t);
   const changes=origin==='draft'?{warnings:[]}:changeReview(draft,{ops,size_mm});
-  candidates.push({origin,ops,size_mm,limitations:[...limitations,...changes.warnings],preview});
+  candidates.push({origin,ops,size_mm,limitations:[...limitations,...changes.warnings],preview,
+   ...(seed&&{frame:seed.frame,normal:seed.normal,family:seed.family,family_match:seed.family_match})});
  };
  const ops=numericOps(draft.ops,marks);
  const originalSize=namedDimensions(draft.size_mm);
@@ -172,6 +169,14 @@ export async function reconstruct(src,g,report,draft,scale,marks=[],context={}){
  if(context.flags?.patch!==false){
   for(const c of operationVariants(ops,candidates))add(c.origin,c.ops,['CHECK_PATCH_SOURCE'],c.size_mm);
  }
+ for(const seed of context.reading?.sheet.seeds??[]){
+  if(seed.frame!=='plan'&&context.locks?.length)continue;
+  if(seed.frame!=='plan'&&seed.outline.kind==='rectangle'&&!seed.holes.length)continue;
+  const local=instantiate(seed,scaling);
+  const family_match=seed.origin.startsWith('family_')||seed.holes.length>0||
+    seed.outline.kind==='circle'||seed.family==='plate'&&seed.outline.kind==='profile';
+  add(seed.origin+'_'+seed.frame,local.ops,['VERIFY_LOCAL_AXES','VERIFY_DEPTH_AND_MATERIAL'],local.size,{...seed,family_match});
+ }
  const usable=candidates.filter(c=>c.preview.status==='review'&&Number.isFinite(c.preview.score));
  const ranked=usable.slice().sort((a,b)=>b.preview.score-a.preview.score);
  const suggested=ranked.find(c=>c.origin==='outline_with_operations'||c.origin==='stock');
@@ -193,6 +198,10 @@ export async function reconstruct(src,g,report,draft,scale,marks=[],context={}){
  const repair=screenVariants(result,draft,context.locks??[],context.flags);
  mark('guard',start);
  inspectVariants(result,{report,voids,ppm,g,src},timings);
+ if(context.reading){
+  summary.section_axes=context.reading.roles.views.filter(v=>v.section&&v.axes).map(v=>v.axes);
+  annotate(result,context.reading,ppm,timings);
+ }
  if(repair&&!repair.guard.review_only)result.recommended_origin=repair.origin;
  summary.hole_issues=[...new Set(holeReview.issues.map(e=>e.code))];
  return result;

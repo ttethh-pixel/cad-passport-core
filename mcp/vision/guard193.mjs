@@ -134,15 +134,21 @@ export function guardVariant(draft,proposal,locks=[],checkMaterial=false){
    }
   }
   const size=namedDimensions(proposal.size_mm);
+  // The plan compiler uses local XYZ. Only comparison to the original
+  // envelope needs the inverse permutation into drawing coordinates.
+  const rotated=proposal.frame==='front'||proposal.frame==='side';
+  const globalSize=proposal.frame==='front'?[size[0],size[2],size[1]]:
+   proposal.frame==='side'?[size[2],size[0],size[1]]:size;
+  if(rotated&&locks.length)stop('CONFIRMED_REFERENCE_MOVED');
   namedDimensions(draft.size_mm).forEach((from,i)=>{
-   const to=size[i],delta=Math.abs(from-to);
+   const to=globalSize[i],delta=Math.abs(from-to);
    if(delta>Math.max(.02,from*.05))stop('CRITICAL_SIZE_CHANGE',{axis:axisName[i],from,to});
    else if(delta>Math.max(.02,from*.0001))warn('VERIFY_CHANGED_DIMENSIONS');
   });
   const a=normalize(draft.ops),b=normalize(proposal.ops);
   const matches=new Map(),available=b.items.slice();
   for(const item of a.items){
-   const i=available.findIndex(other=>equal(other.command,item.command));
+   const i=rotated?-1:available.findIndex(other=>equal(other.command,item.command));
    if(i<0)stop('REQUIRED_OPERATION_CHANGED',{op:item.op,kind:item.command[0]});
    else matches.set(item.op,available.splice(i,1)[0].op);
   }

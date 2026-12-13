@@ -172,14 +172,26 @@ function compare(mask,view,da,db,ink,sx,sy,circles){
   score:round(fit*hits/total),projected_px:[round(width),round(height)]};
 }
 
-export function reproject(ops,report,scale,src,g){
+export function reproject(ops,report,scale,src,g,frame='plan'){
  try{
   requireValue(positive(scale),'SCALE_REQUIRED');
   const candidates=report.layout_candidates.filter(l=>l.status==='candidate');
   requireValue(candidates.length===1,'UNIQUE_LAYOUT_REQUIRED');
   requireValue(Number.isInteger(src.width)&&Number.isInteger(src.height)&&src.data.length===4*src.width*src.height,'INVALID_SOURCE');
   const layout=candidates[0],warnings=new Set(['GRID_APPROXIMATION','VERIFY_DEPTH_AND_MATERIAL']);
-  const grid=build(ops,warnings),p=grid.pitch.map(v=>v*scale);
+  const grid=build(ops,warnings);
+  // Local XY can coincide with XZ or YZ on the drawing. Remap the
+  // projected masks, including the transposition, before checking spans.
+  const transpose=mask=>{
+   const out=new Uint8Array(area);
+   for(let j=0;j<N;j++)for(let i=0;i<N;i++)out[i*N+j]=mask[j*N+i];
+   return out;
+  };
+  const {plan,front:frontMask,side:sideMask,pitch}=grid;
+  if(frame==='front')Object.assign(grid,{front:plan,plan:frontMask,side:transpose(sideMask),pitch:[pitch[0],pitch[2],pitch[1]]});
+  else if(frame==='side')Object.assign(grid,{side:plan,plan:transpose(frontMask),front:transpose(sideMask),pitch:[pitch[2],pitch[0],pitch[1]]});
+  else requireValue(frame==='plan','UNKNOWN_FRAME');
+  const p=grid.pitch.map(v=>v*scale);
   const data={};
   for(const role of ['front','plan','side']){
    const view=report.views.find(q=>q.id===layout[role]);

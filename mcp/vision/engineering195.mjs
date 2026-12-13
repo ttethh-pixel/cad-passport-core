@@ -28,9 +28,12 @@ export function inspectVariants(result,context,timings){
  };
  for(const c of result.candidates){
   if(c.guard.blocked)continue;
-  const features=timed('retention',()=>retention(original.ops,c.ops));
+  const rotated=c.frame&&c.frame!=='plan';
+  const features=timed('retention',()=>rotated?
+    {risk:true,codes:['VERIFY_LOCAL_AXES'],missing:[],changed:[],added:[],before_count:null,after_count:null}:
+    retention(original.ops,c.ops));
   const material=timed('volume',()=>estimateVolume(c.ops));
-  const internal=timed('internal',()=>innerReview(c.ops,context));
+  const internal=timed('internal',()=>innerReview(c.ops,c.frame&&c.frame!=='plan'?{}:context));
   const volume_codes=materialCodes(material,original.engineering?.material);
   const warnings=[...features.codes,...volume_codes,...internal.codes];
   c.engineering={features,material,volume_codes,internal,warnings,prior_review:!!c.guard.review_only};

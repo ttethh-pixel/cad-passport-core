@@ -11,7 +11,7 @@ import {reconstruct,variantId,selectedDraft,changeReview} from './reconstruct.mj
 import {operationLocks,keepBindings} from './correction193.mjs';
 import {normalizePoints,pointIssues} from './ops194.mjs';
 import {recheckView} from './recheck194.mjs';
-import {comparison} from './engineering195.mjs';
+import {interpretSheet,compareSheet} from './interpret110.mjs';
 import {preflight} from './preflight.mjs';
 import {classifyRegions,parameters} from './evidence.mjs';
 import {batch,pages,renderBatch} from './batch.mjs';
@@ -44,6 +44,7 @@ const rules=list(obj({kind:choice('wall','tangent','difference','angle_sum','sum
 const pairs=list(pair),page={offset:{type:'integer',minimum:0},limit:{type:'integer',minimum:1,maximum:100}};
 export const compiledPlan=r=>compile(r,r.body.passport.engineering);
 const specs={...analysisTools,
+  tflex_interpret_sheet:['До первого черновика выдели виды, опоры размеров, границы материала и гипотезы в пикселях. Без номиналов по масштабу и без допуска.',{}],
   tflex_recheck_view:['Покажи фрагмент спорной проекции по оси или view_id и укажи ошибочные операции POINTS. Без записи.',{draft:{type:'object'},axis:choice('X','Y','Z'),view_id:str},['draft']],
   tflex_reconstruct_geometry:['Сверь контуры, отверстия, размеры и repair после tflex_assess_shape. Варианты с guard.blocked запрещены. px_per_mm только при независимом масштабе. Без записи.',
     {draft:{type:'object'},px_per_mm:{type:'number',exclusiveMinimum:0},variant_id:str,include_timings:{type:'boolean'}},['draft']],
@@ -166,9 +167,21 @@ export async function runVision(store,name,a,preview){
     const l=c.layers??=layers(c.src,await drawing(c),await labels(c));
     return c.projectionReport??=viewReport(l,c.src);
   }
+  async function sheet(){
+    if(c.interpretation?.revision===r.revision)return c.interpretation.value;
+    const report=await projections();
+    const value=await interpretSheet({src:c.src,g:c.layers,report,labels:await labels(c),marks:catalogue(r)});
+    c.interpretation={revision:r.revision,value};
+    return value;
+  }
+  if(name==='tflex_interpret_sheet'){
+    const {roles,material,dimensions,hypotheses,sheet:reading,timings_ms}=await sheet();
+    return {...base,roles,material,dimensions,hypotheses,families:reading.families,
+      warnings:reading.warnings,timings_ms,units:'source_px',next:'tflex_assess_shape'};
+  }
   if(name==='tflex_recheck_view'){
     const normalized=normalizePoints(a.draft);
-    return {...base,...recheckView(c.src,await projections(),a.axis,a.view_id),point_issues:pointIssues(normalized),
+    return {...base,...recheckView(c.src,(await sheet()).report,a.axis,a.view_id),point_issues:pointIssues(normalized),
       ...(JSON.stringify(normalized)!==JSON.stringify(a.draft)&&{normalized_draft:normalized})};
   }
   if(['tflex_assess_shape','tflex_reconstruct_geometry'].includes(name)&&a.draft){
@@ -186,15 +199,15 @@ export async function runVision(store,name,a,preview){
     const current=shapeDraft(r,g,a.draft);
     const projectionStart=performance.now();
     if(timings)timings.draft=projectionStart-started-timings.drawing;
-    const report=await projections();
+    const reading=await sheet(),report=reading.report;
     if(timings)timings.projections=performance.now()-projectionStart;
     const marks=catalogue(r);
     const linked={...r,body:current.body};
     const graph=marks.length&&orthos(linked).length?dimensionGraph(linked,c.src,g):null;
     const locks=operationLocks(current);
-    const result=await reconstruct(c.src,c.layers,report,a.draft,a.px_per_mm,marks,{graph,locks,timings});
+    const result=await reconstruct(c.src,c.layers,report,a.draft,a.px_per_mm,marks,{graph,locks,timings,reading});
     for(const item of result.candidates)item.variant_id=variantId(r,item);
-    result.comparison=comparison(result);
+    result.comparison=compareSheet(result);
     result.summary.review_only=result.candidates.filter(c=>!c.guard.blocked&&c.guard.review_only).map(c=>[c.origin,c.guard.warnings]);
     const proposal=id=>{
       const draft=selectedDraft(r,a.draft,result,id);
@@ -219,7 +232,7 @@ export async function runVision(store,name,a,preview){
   }
   if(name==='tflex_projection_hypotheses'){
     if(a.px_per_mm!==undefined&&a.size_mm===undefined)throw Error('Provide size_mm for scale comparison');
-    const report=await projections();
+    const {report}=await sheet();
     const {status:projection_status,...details}=report;
     return {...base,...details,projection_status,...(a.size_mm!==undefined&&{comparison:checkProportions(report,a.size_mm,a.px_per_mm)})};
   }
@@ -236,7 +249,7 @@ export async function runVision(store,name,a,preview){
   if(name==='tflex_assess_shape'||name==='tflex_commit_shape'){
     const draft=shapeDraft(r,await drawing(c),a.draft);
     if(name==='tflex_assess_shape')return {...base,plan:draft.plan,links:draft.links,problems:draft.problems,operation_audit:draft.operation_audit,
-      projection_review:checkProportions(await projections(),a.draft.size_mm)};
+      projection_review:checkProportions((await sheet()).report,a.draft.size_mm)};
     if(r.body.features.length)throw Error('Use tflex_resolve_analysis_issue to preserve existing features');
     const saved=await store.save({...draft.body,drawing_id:r.drawing_id,expected_revision:r.revision});
     return {...base,revision:saved.revision,...draft,next:'tflex_next_analysis_step'};

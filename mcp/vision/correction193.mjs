@@ -54,7 +54,7 @@ export function screenVariants(result,draft,locks,flags={}){
    }
    continue;
   }
-  const after={ops:c.ops,size_mm:c.size_mm??result.scaling.candidate_mm};
+  const after={ops:c.ops,size_mm:c.size_mm??result.scaling.candidate_mm,frame:c.frame};
   c.guard=guardVariant(before,after,locks,flags.material!==false);
   if(locks.some(({op})=>JSON.stringify(before.ops[op])!==JSON.stringify(after.ops[op]))){
    c.guard.blocked=true;c.guard.reasons.push('CONFIRMED_REFERENCE_MOVED');

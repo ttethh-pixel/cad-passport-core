@@ -45,6 +45,11 @@ test('Harness stdio returns actual images, records revisions, keeps conflicts an
   assert.equal(a.engine,'model');
   assert.equal(a.fragments.length,1);
   const check={drawing_id:a.drawing_id,revision:a.revision};
+  assert.ok(names.includes('tflex_interpret_sheet'));
+  const interpretation=await client.tool('tflex_interpret_sheet',check);
+  assert.equal(interpretation.ready_for_construction,false);
+  assert.equal(interpretation.units,'source_px');
+  assert.ok(Array.isArray(interpretation.hypotheses));
   const start=await client.request('tools/call',{name:'tflex_start_analysis',arguments:check});
   assert.equal(start.content.filter(v=>v.type==='image').length,1);
   assert.equal(start.structuredContent.fragments[0].role,'raw');
