@@ -16,6 +16,9 @@ import {firstBrief} from './brief111.mjs';
 import {anchorBrief,checkReadings} from './anchors111.mjs';
 import {axialEvidence} from './axial111.mjs';
 import {axialFallback} from './axialFallback111.mjs';
+import {readingTasks,bindReadings,recoverResponse} from './read112.mjs';
+import {reviewFeatures,reviewVariants} from './review112.mjs';
+import {turnBrief} from './turn112.mjs';
 import {preflight} from './preflight.mjs';
 import {classifyRegions,parameters} from './evidence.mjs';
 import {batch,pages,renderBatch} from './batch.mjs';
@@ -48,6 +51,12 @@ const rules=list(obj({kind:choice('wall','tangent','difference','angle_sum','sum
 const pairs=list(pair),page={offset:{type:'integer',minimum:0},limit:{type:'integer',minimum:1,maximum:100}};
 export const compiledPlan=r=>compile(r,r.body.passport.engineering);
 const specs={...analysisTools,
+  tflex_bind_readings:['Прими отдельные ответы по меткам текущей ревизии, исключи дубликаты и нечисловые значения.',
+    {answers:list({type:'object'},64)},['answers']],
+  tflex_recover_response:['Восстанови только безопасное оформление JSON либо запроси один повтор. Результат требует проверки.',
+    {raw:{type:'string',maxLength:65536},phase:choice('initial','review','label')},['raw','phase']],
+  tflex_review_features:['Сверь отверстия и профиль вращения до компиляции. При blocked повтори чтение по оригиналу.',
+    {draft:{type:'object'}},['draft']],
   tflex_check_readings:['Сверь readings с опорами надписей, единицами и черновиком. Без записи и допуска.',
     {draft:{type:'object'},readings:list({type:'object',properties:{label_id:str,value:num,unit:str,kind:str},required:['label_id','value','unit','kind']},64)},['draft','readings']],
   tflex_interpret_sheet:['До первого черновика выдели виды, опоры размеров, границы материала и гипотезы в пикселях. Без номиналов по масштабу и без допуска.',{}],
@@ -158,6 +167,7 @@ export async function runVision(store,name,a,preview){
   const r=await store.get(a.drawing_id);
   if(r.revision!==a.revision)throw Error('Passport revision changed. Current revision: '+r.revision);
   const base={status:'succeeded',drawing_id:r.drawing_id,revision:r.revision,ready_for_construction:false};
+  if(name==='tflex_recover_response')return {...base,...recoverResponse(a.raw,a.phase)};
   if(name==='tflex_verify_passport')approved.delete(r.drawing_id);
   if(name==='tflex_review_bindings')return {...base,...draftBindings(r,a.rows)};
   if(name==='tflex_review_rules')return {...base,...checkRules(r,a.rules)};
@@ -183,8 +193,9 @@ export async function runVision(store,name,a,preview){
   if(name==='tflex_check_readings'){
     return {...base,...checkReadings(await sheet(),a.readings,a.draft)};
   }
-  if(name==='tflex_interpret_sheet'){
+  async function interpretation(){
     const value=await sheet();
+    if(c.interpretation.publicSheet)return c.interpretation.publicSheet;
     const {roles,material,dimensions,hypotheses,sheet:reading}=value;
     const timings_ms={...value.timings_ms};
     let t=performance.now();
@@ -199,10 +210,17 @@ export async function runVision(store,name,a,preview){
       timings_ms.axial_fallback=performance.now()-start;
     }
     timings_ms.axial=performance.now()-t;
-    return {...base,roles,material,dimensions,hypotheses,families:reading.families,
+    const data={roles,material,dimensions,hypotheses,families:reading.families,
       brief,anchors,axial,
       warnings:reading.warnings,timings_ms,units:'source_px',next:'tflex_assess_shape'};
+    data.reading_tasks=readingTasks(data);
+    data.turn_brief=turnBrief(data);
+    if(c.interpretation.value===value)c.interpretation.publicSheet=data;
+    return data;
   }
+  if(name==='tflex_interpret_sheet')return {...base,...await interpretation()};
+  if(name==='tflex_bind_readings')return {...base,...bindReadings((await interpretation()).reading_tasks,a.answers)};
+  if(name==='tflex_review_features')return {...base,...reviewFeatures(await interpretation(),a.draft)};
   if(name==='tflex_recheck_view'){
     const normalized=normalizePoints(a.draft);
     return {...base,...recheckView(c.src,(await sheet()).report,a.axis,a.view_id),point_issues:pointIssues(normalized),
@@ -217,6 +235,9 @@ export async function runVision(store,name,a,preview){
   }
   if(name==='tflex_reconstruct_geometry'){
     const started=performance.now(),timings=a.include_timings===true?{}:undefined;
+    const context=await interpretation();
+    const audit=reviewFeatures(context,a.draft);
+    if(audit.blocked)return {...base,status:'failed',feature_review:audit,error:{code:'FEATURE_CONFLICT'}};
     const elapsed=()=>timings?{timings_ms:{...timings,tool_total:performance.now()-started}}:{};
     const g=await drawing(c);
     if(timings)timings.drawing=performance.now()-started;
@@ -231,6 +252,7 @@ export async function runVision(store,name,a,preview){
     const locks=operationLocks(current);
     const result=await reconstruct(c.src,c.layers,report,a.draft,a.px_per_mm,marks,{graph,locks,timings,reading});
     for(const item of result.candidates)item.variant_id=variantId(r,item);
+    reviewVariants(context,result);
     result.comparison=compareSheet(result);
     result.summary.review_only=result.candidates.filter(c=>!c.guard.blocked&&c.guard.review_only).map(c=>[c.origin,c.guard.warnings]);
     const proposal=id=>{
@@ -271,6 +293,9 @@ export async function runVision(store,name,a,preview){
     return {...base,...reviewEvidence(r,c.src,g,a.draft,shapeDraft(r,g,a.draft),a.reading,a.offset,a.limit)};
   }
   if(name==='tflex_assess_shape'||name==='tflex_commit_shape'){
+    const audit=reviewFeatures(await interpretation(),a.draft,name==='tflex_commit_shape');
+    if(audit.blocked)return {...base,status:'failed',feature_review:audit,error:{code:'FEATURE_CONFLICT'}};
+    base.feature_review=audit;
     const draft=shapeDraft(r,await drawing(c),a.draft);
     if(name==='tflex_assess_shape')return {...base,plan:draft.plan,links:draft.links,problems:draft.problems,operation_audit:draft.operation_audit,
       projection_review:checkProportions((await sheet()).report,a.draft.size_mm)};

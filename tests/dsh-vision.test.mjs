@@ -53,6 +53,15 @@ test('Harness stdio returns actual images, records revisions, keeps conflicts an
   assert.equal(typeof interpretation.brief,'string');
   assert.ok(Array.isArray(interpretation.axial.hypotheses));
   assert.ok(interpretation.anchors.label_ids.length<=4);
+  assert.ok(Array.isArray(interpretation.reading_tasks));
+  const readings112=await client.tool('tflex_bind_readings',{...check,answers:[]});
+  assert.deepEqual(readings112.accepted,[]);
+  const response112=await client.tool('tflex_recover_response',{...check,phase:'review',raw:'{"choice":0,}'});
+  assert.equal(response112.value.choice,0);
+  const badTurn={ops:[['turn',[[0,10,10],[4,10,10]]]],size_mm:[10,10,4]};
+  const audit112=await client.tool('tflex_review_features',{...check,draft:badTurn});
+  assert.ok(audit112.blocked);
+  assert.equal(audit112.ready_for_construction,false);
   const reviewed=await client.tool('tflex_check_readings',{...check,draft:{ops:[['block',4,5,6]],size_mm:[4,5,6]},
     readings:[{label_id:'L99999999',unit:'mm',kind:'overall',value:4}]});
   assert.equal(reviewed.ready_for_construction,false);

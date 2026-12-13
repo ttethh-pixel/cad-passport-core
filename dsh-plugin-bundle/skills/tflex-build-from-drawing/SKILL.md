@@ -6,11 +6,13 @@ whenToUse: "Пользователь даёт чертёж (JPG/PNG/DWG/скан
 
 # Построение модели по чертежу (tflex MCP)
 
-# Короткий паспорт 1.10.1
+# Короткий паспорт 1.10.2
 
 После tflex_start_analysis и до черновика вызови tflex_interpret_sheet. Проверь роли видов, штриховку и гипотезы в пикселях. Читай номиналы по исходнику, не подменяй их пикселями. При реконструкции проверь sheet_check по трём видам, comparison.check_labels и sheet_conflicts. Для frame front или side явно уточни локальные оси. Не считай семейство формы доказательством.
 
-Используй brief и axial.text до первого черновика. По anchors.label_ids запроси tflex_detect_labels с include_images=true. Прочитай фрагменты в порядке anchors.text. Передай черновик draft и отдельный массив readings в tflex_check_readings. Проверь его advice, спорные единицы и привязки по оригиналу. Согласие с черновиком не подтверждает номинал. Перед заменой проверь comparison.retention по каждому отверстию, массиву и карману. Не переноси привязки между локальными осями без проверки.
+1.10.2. После tflex_interpret_sheet используй brief и turn_brief (при отсутствии последнего axial.text). Для каждой reading_tasks запроси через tflex_detect_labels её label_id и прочитай фрагмент отдельно по prompt. На один label_id дай один ответ {label_id,value,unit,kind}, при сомнении value=null. Собери ответы в tflex_bind_readings.answers. Передай в первый черновик только принятые чтения с оговорками advice. Перепроверь их через tflex_check_readings с draft и readings=accepted. Не угадывай пропущенное.
+До tflex_assess_shape вызови tflex_review_features. При blocked один раз перечитай по исходнику и исправь только подтверждённые расхождения, повтори проверку. При повторном запрете останови построение и перечисли неизвестные. Проверяй feature_review для каждого кандидата. Не сверли центр массива без независимого подтверждения. Сопоставляй comparison.retention до замены.
+При повреждённом ответе передай его строкой в tflex_recover_response с phase initial, label или review. При validate проверь value обычными инструментами, при retry повтори исходный запрос один раз по instruction. Не достраивай обрезанную геометрию. Не копируй пиксельные станции в turn.
 
 При реконструкции сравни comparison.variant_ids и engineering для каждого варианта. Проверь потери операций, снятый объём и конфликты внутренних контуров. Для выбора запрашивай tflex_recheck_view при comparison.recheck по его axis. При all_disputed или deferred уточни спорную обработку до принятия. Не допускай замену тела голой заготовкой без доказательств.
 
