@@ -1,3 +1,6 @@
+import {enabled113,lost113,select113} from './select113.mjs';
+import {link113} from './link113.mjs';
+import {pattern113} from './pattern113.mjs';
 import {shapeDraft,catalogue,namedDimensions} from './shape.mjs';
 import {reviewEvidence} from './crosscheck.mjs';
 import {stage} from './stage.mjs';
@@ -56,7 +59,7 @@ const specs={...analysisTools,
   tflex_recover_response:['Восстанови только безопасное оформление JSON либо запроси один повтор. Результат требует проверки.',
     {raw:{type:'string',maxLength:65536},phase:choice('initial','review','label')},['raw','phase']],
   tflex_review_features:['Сверь отверстия и профиль вращения до компиляции. При blocked повтори чтение по оригиналу.',
-    {draft:{type:'object'}},['draft']],
+    {draft:{type:'object'},answers:list({type:'object'},64),previous:{type:'object'}},['draft']],
   tflex_check_readings:['Сверь readings с опорами надписей, единицами и черновиком. Без записи и допуска.',
     {draft:{type:'object'},readings:list({type:'object',properties:{label_id:str,value:num,unit:str,kind:str},required:['label_id','value','unit','kind']},64)},['draft','readings']],
   tflex_interpret_sheet:['До первого черновика выдели виды, опоры размеров, границы материала и гипотезы в пикселях. Без номиналов по масштабу и без допуска.',{}],
@@ -219,8 +222,26 @@ export async function runVision(store,name,a,preview){
     return data;
   }
   if(name==='tflex_interpret_sheet')return {...base,...await interpretation()};
-  if(name==='tflex_bind_readings')return {...base,...bindReadings((await interpretation()).reading_tasks,a.answers)};
-  if(name==='tflex_review_features')return {...base,...reviewFeatures(await interpretation(),a.draft)};
+  if(name==='tflex_bind_readings'||name==='tflex_review_features'){
+    const ctx=await interpretation(),bound=bindReadings(ctx.reading_tasks,a.answers??[]);
+    const linked=enabled113('links')&&bound.accepted.length?link113(ctx,bound.accepted,c.src):null;
+    if(name==='tflex_bind_readings')return {...base,...bound,...linked};
+    const patch=enabled113('pattern')?pattern113(ctx,a.draft,linked?.links??[]):null;
+    const next=patch?.changed?patch.plan:a.draft;
+    const audit=reviewFeatures(ctx,next);
+    if(enabled113('preserve')){
+      const previous=a.previous??(patch?.changed?a.draft:null);
+      if(previous){
+        const lost=lost113(previous.ops,next.ops,reviewFeatures(ctx,previous));
+        if(lost.length){
+          audit.blocked=true;
+          audit.blockers.push('SUPPORTED_FEATURE_LOST');
+          audit.advice+=' Восстанови подтверждённые операции '+lost.join(', ')+'.';
+        }
+      }
+    }
+    return {...base,...audit,pattern:patch?.evidence,...(patch?.changed&&!audit.blocked&&{proposed:next})};
+  }
   if(name==='tflex_recheck_view'){
     const normalized=normalizePoints(a.draft);
     return {...base,...recheckView(c.src,(await sheet()).report,a.axis,a.view_id),point_issues:pointIssues(normalized),
@@ -254,6 +275,9 @@ export async function runVision(store,name,a,preview){
     for(const item of result.candidates)item.variant_id=variantId(r,item);
     reviewVariants(context,result);
     result.comparison=compareSheet(result);
+    const t113=performance.now();
+    select113(result);
+    if(timings)timings.selection113=performance.now()-t113;
     result.summary.review_only=result.candidates.filter(c=>!c.guard.blocked&&c.guard.review_only).map(c=>[c.origin,c.guard.warnings]);
     const proposal=id=>{
       const draft=selectedDraft(r,a.draft,result,id);

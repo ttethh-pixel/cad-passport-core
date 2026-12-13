@@ -1,3 +1,4 @@
+import {enabled113} from './select113.mjs';
 import {anchorBrief} from './anchors111.mjs';
 
 // The identifier belongs to the crop, never to an inferred reading.
@@ -8,7 +9,7 @@ export function readingTasks(sheet){
   return {label_id,view_id:l.view_id,axis:l.axis,kind:l.kind,
    prompt:'Прочитай одну размерную надпись на фрагменте. Верни JSON {"value":число или null,"unit":"mm","kind":"linear"}. '+
     'Для диаметра kind=diameter, радиуса radius, глубины depth. Единица mm, cm или in. '+
-    'Десятичная запятая означает дробь. Не бери допуск, число повторов или угол вместо номинала. Если не уверен, value=null.'};
+    'Десятичная запятая означает дробь. Не бери допуск, число повторов или угол вместо номинала. Если не уверен, value=null.'+(enabled113('links')?' Для Ø укажи quantity, pitch_diameter_mm и depth_mm только если явно подписаны. Не читай рамку допуска как размер.':'')};
  });
 }
 const kinds=new Set(['overall','linear','diameter','radius','depth','step']);
@@ -29,7 +30,12 @@ export function bindReadings(tasks,answers){
   const v=typeof a.value==='string'&&/^\d+(?:[.,]\d+)?$/.test(a.value.trim())?
    Number(a.value.trim().replace(',','.')):a.value;
   if(!Number.isFinite(v)||v<=0||v>1e6||!units.has(a.unit)||!kinds.has(a.kind)){reject('INVALID_READING');continue;}
-  accepted.push({label_id,value:v,unit:a.unit,kind:a.kind});
+  const extra={};
+  if(enabled113('links')&&a.kind==='diameter'){
+   if(Number.isInteger(a.quantity)&&a.quantity>=2&&a.quantity<=100)extra.quantity=a.quantity;
+   for(const k of ['pitch_diameter_mm','depth_mm'])if(Number.isFinite(a[k])&&a[k]>0&&a[k]<=1e6)extra[k]=a[k];
+  }
+  accepted.push({label_id,value:v,unit:a.unit,kind:a.kind,...extra});
  }
  const evidence=accepted.map(x=>{
   const t=valid.get(x.label_id);

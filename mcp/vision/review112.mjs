@@ -1,3 +1,5 @@
+import {wall113} from './wall113.mjs';
+import {enabled113} from './select113.mjs';
 import {holeReview,centerReview} from './holes112.mjs';
 import {turnReview} from './turn112.mjs';
 
@@ -9,10 +11,11 @@ export function reviewFeatures(sheet,draft,all=false){
  const holes=enabled('holes')?holeReview(sheet,draft):null;
  const center=enabled('center')?centerReview(sheet,draft):null;
  const turn=enabled('turn')?turnReview(sheet,draft):null;
- const blockers=[...(center?.blocked?[center.reason]:[]),
+ const wall=all||enabled113('wall')?wall113(draft):null;
+ const blockers=[...(wall?.issues??[]).map(i=>i.code),...(center?.blocked?[center.reason]:[]),
   ...(turn?.checks.filter(c=>c.blocking).map(c=>c.code)??[])];
- const advice=[turn?.advice,center?.advice,holes?.advice].filter(Boolean).join(' ');
- return {holes,center,turn,blocked:!!blockers.length,blockers,advice};
+ const advice=[...(wall?.issues??[]).map(i=>i.message),turn?.advice,center?.advice,holes?.advice].filter(Boolean).join(' ');
+ return {holes,center,turn,wall,blocked:!!blockers.length,blockers,advice};
 }
 export function reviewVariants(sheet,result){
  for(const c of result.candidates){
