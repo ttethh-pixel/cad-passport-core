@@ -1,3 +1,7 @@
+import {checkLocal126} from './local126.mjs';
+import {addRows126} from './chain126.mjs';
+import {tips126} from './tips126.mjs';
+import {scoped126} from './scoped126.mjs';
 import {external125} from './external125.mjs';
 import {conflict125} from './conflict125.mjs';
 import {localTasks125} from './localTasks125.mjs';
@@ -96,7 +100,7 @@ const specs={...analysisTools,
     {draft:{type:'object'},readings:list({type:'object',properties:{label_id:str,value:num,unit:str,kind:str},required:['label_id','value','unit','kind']},64)},['draft','readings']],
   tflex_profile_bands:['Получи перекрывающиеся участки вала или проверь отдельные ответы по ним. Только гипотеза.',
     {answers:list({type:'object'},8)}],
-  tflex_interpret_sheet:['До первого черновика выдели виды, опоры размеров, границы материала и гипотезы в пикселях. Без номиналов по масштабу и без допуска. Для проверки подписей верни caption_answers по выданным идентификаторам.',{caption_answers:list(obj({caption_id:str,view_id:str,text:{type:'string',maxLength:100}}),8)}],
+  tflex_interpret_sheet:['До первого черновика выдели виды, опоры размеров, границы материала и гипотезы в пикселях. Без номиналов по масштабу и без допуска. Для проверки подписей верни caption_answers по выданным идентификаторам.',{caption_answers:list(obj({caption_id:str,view_id:str,text:{type:'string',maxLength:100}}),8),local_answers:list(obj({caption_id:str,view_id:str,label_id:str,text:str,kind:choice('linear','diameter'),unit:str,role:str,axis:choice('X','Y','Z'),from:str,to:str}),64)}],
   tflex_recheck_view:['Покажи фрагмент спорной проекции по оси или view_id и укажи ошибочные операции POINTS. Без записи.',{draft:{type:'object'},axis:choice('X','Y','Z'),view_id:str},['draft']],
   tflex_reconstruct_geometry:['Сверь контуры, отверстия, размеры и repair после tflex_assess_shape. Варианты с guard.blocked запрещены. px_per_mm только при независимом масштабе. Без записи.',
     {draft:{type:'object'},nominal_answer:{type:'object'},px_per_mm:{type:'number',exclusiveMinimum:0},variant_id:str,include_timings:{type:'boolean'},recover_blocked:{type:'boolean'},preserve_channels:{type:'boolean'}},['draft']],
@@ -165,15 +169,28 @@ async function source(store,r){
   return cached;
 }
 async function anchors120(c){
+  if(!c.detection&&process.env.TFLEX_STUDY_126){
+    c.profile126??={};
+    const t=performance.now();
+    c.detection=detectLabels(c.src).then(list=>{c.profile126.labels=performance.now()-t;return list});
+  }
   c.detection??=detectLabels(c.src);
   return c.detection;
 }
 async function labels(c){
-  return c.reading120??=reading120(c.src,await anchors120(c));
+  if(c.reading120)return c.reading120;
+  const list=await anchors120(c),t=performance.now();
+  c.reading120=reading120(c.src,list);
+  if(c.profile126)c.profile126.focus=performance.now()-t;
+  return c.reading120;
 }
 async function drawing(c){
   const found=await anchors120(c);
   if(enabled117('color')||['layout','combined'].includes(process.env.TFLEX_STUDY_118))c.chroma??=chroma117(c.src,found,['chroma','restore','combined'].includes(process.env.TFLEX_STUDY_123)?30:36);
+  if(c.profile126&&!c.drawing){
+    const t=performance.now();
+    c.drawing=Promise.resolve(graphics(c.chroma?.src??c.src,null,found)).then(g=>{c.profile126.graphics=performance.now()-t;return g});
+  }
   c.drawing??=graphics(c.chroma?.src??c.src,null,found);
   return c.drawing;
 }
@@ -249,6 +266,10 @@ export async function runVision(store,name,a,preview){
     if(process.env.TFLEX_STUDY_120==='conflict'&&process.env.TFLEX_STUDY_121==='joint'&&
        process.env.TFLEX_STUDY_122)
       study122(c.src,await labels(c),value,process.env.TFLEX_STUDY_122);
+    if(['tips','tight','refine','combined'].includes(process.env.TFLEX_STUDY_126))
+      value.dimensions.links.push(...tips126(c.src,await labels(c),value,process.env.TFLEX_STUDY_126!=='tips',['refine','combined'].includes(process.env.TFLEX_STUDY_126)));
+    if(['rows','combined'].includes(process.env.TFLEX_STUDY_126))
+      addRows126(c.src,await labels(c),value,c.layers);
     let crops124;
     if(process.env.TFLEX_STUDY_123==='combined'){
       if(['chain','combined','guarded'].includes(process.env.TFLEX_STUDY_124))chain124(value.dimensions);
@@ -258,13 +279,27 @@ export async function runVision(store,name,a,preview){
     const budget=study125?{scans:0,skipped:0,ms:0}:null;
     const t0=study125&&performance.now();
     if(['datums','supported','combined'].includes(process.env.TFLEX_STUDY_123))
-      value.dimensions.datums123=datums123(c.src,value,c.layers,process.env.TFLEX_STUDY_123!=='datums');
+    {
+      const scoped=['scope','tight','refine','combined'].includes(process.env.TFLEX_STUDY_126)?scoped126(value,await labels(c)):new Set();
+      const d=value.dimensions;
+      const local=scoped.size?{...value,dimensions:{...d,ambiguous:d.ambiguous.filter(id=>!scoped.has(id))}}:value;
+      d.datums123=datums123(c.src,local,c.layers,process.env.TFLEX_STUDY_123!=='datums');
+      for(const a of d.datums123)if(scoped.has(a.label_id))a.conditional126='ALTERNATE_SHAFT_REVIEW';
+    }
     const t1=study125&&performance.now();
     if(value.dimensions.datums123&&['vector','ring','mixed','combined','corner','guarded'].includes(process.env.TFLEX_STUDY_124))
       axis124(c.src,value,c.layers,process.env.TFLEX_STUDY_124,budget);
     if(study125){
       const t2=performance.now();
       supports125(c.src,value,study125);
+      if(['tight','refine','combined'].includes(process.env.TFLEX_STUDY_126)){
+        for(const a of value.dimensions.datums123.filter(a=>a.conditional126)){
+          for(const [k,e] of a.evidence.entries())if(e.kind==='edge'){
+            a.evidence[k]={kind:'unknown',point_px:e.point_px,source:'conditional_boundary',alternative:e};
+            a[k?'to':'from']='unknown';
+          }
+        }
+      }
       if(study125==='external')value.dimensions.external125=external125(c.src,await labels(c),value);
       Object.assign(value.timings_ms,{datums125:t1-t0,axes125:t2-t1,rings125:budget.ms,supports125:performance.now()-t2});
       value.dimensions.search125={scans:budget.scans,skipped:budget.skipped};
@@ -279,7 +314,7 @@ export async function runVision(store,name,a,preview){
     const value=await sheet();
     if(c.interpretation.publicSheet)return c.interpretation.publicSheet;
     const {roles,material,dimensions,hypotheses,sheet:reading}=value;
-    const timings_ms={...value.timings_ms};
+    const timings_ms={...value.timings_ms,...(c.profile126&&{profile126:c.profile126})};
     let t=performance.now();
     const brief=firstBrief(value);
     timings_ms.brief=performance.now()-t;t=performance.now();
@@ -338,6 +373,8 @@ export async function runVision(store,name,a,preview){
       extra.caption_evidence124=captionAnswers124(extra.caption_review123?.requests??[],a.caption_answers);
     if(extra.caption_evidence124&&['local','combined'].includes(process.env.TFLEX_STUDY_125))
       extra.local_tasks125=localTasks125(result,extra.caption_evidence124);
+    if(a.local_answers!==undefined)
+      extra.local_review126=checkLocal126(extra.local_tasks125,a.local_answers);
     return {...base,...result,...extra};
   }
   if(name==='tflex_bind_readings'||name==='tflex_review_features'){

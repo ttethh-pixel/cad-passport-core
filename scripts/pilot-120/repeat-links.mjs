@@ -21,11 +21,16 @@ function bySource(dir){
        assert.notEqual(l.supports[0].edge,l.supports[1].edge);
        assert(!s.dimensions.ambiguous.includes(l.label_id));
      }
-     if(['offset_shaft','paired_shaft','colour_witness','short_external','colour_shaft'].includes(l.origin)){
+     if(['offset_shaft','paired_shaft','colour_witness','short_external','colour_shaft','external_row126','taper126'].includes(l.origin)){
        if(!j.study122||!l.witness122?.verified)assert.equal(l.status,'review');
        assert.equal(l.nominal_mm,null);
        assert(!l.ref);
      }
+   }
+   for(const a of s.dimensions.datums123??[])if(a.conditional126){
+     assert(s.dimensions.ambiguous.includes(a.label_id));
+     assert.equal(a.status,'review');
+     assert(!s.reading_tasks.some(t=>t.label_id===a.label_id));
    }
    for(const l of s.dimensions.frame_review??[])assert(!active.has(l.label_id));
    for(const l of s.dimensions.alternate_review??[])assert(!s.dimensions.links.some(
@@ -38,7 +43,7 @@ function bySource(dir){
      assert(active.has(t.label_id)&&!s.dimensions.ambiguous.includes(t.label_id));
    }
    const data=JSON.stringify([s.roles,s.dimensions,s.reading_tasks]);
-   return [j.sha,{sha:createHash('sha256').update(data).digest('hex'),drawing:s.drawing_id,mode:j.study125||j.study124||j.study123||j.study122||j.study121}];
+   return [j.sha,{sha:createHash('sha256').update(data).digest('hex'),drawing:s.drawing_id,mode:j.study126||j.study125||j.study124||j.study123||j.study122||j.study121}];
  }));
 }
 const a=bySource(before),b=bySource(after);

@@ -39,7 +39,9 @@ try{
    assert(tasks.held.every(q=>q.label_ids.every(id=>!delivered.has(id))));
    console.log('Local reader tasks',delivered.size,'held views',tasks.held.length);
  }
- const result={tasks,sha:p.source.sha256,requests,caption_answers,review:res.caption_evidence124,wrong_view_rejected:true};
+ const manual=process.env.TFLEX_OFFLINE_MANUAL_126==='1'?
+   await (await import('./manual126.mjs')).manual126(client,ref,caption_answers,tasks):undefined;
+ const result={manual,tasks,sha:p.source.sha256,requests,caption_answers,review:res.caption_evidence124,wrong_view_rejected:true};
  fs.writeFileSync(path.join(out,'review.json'),JSON.stringify(result,null,2)+'\n');
  console.log(result.review.accepted.map(a=>[a.role,a.axes]));
 }finally{client.close()}

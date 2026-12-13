@@ -1,0 +1,43 @@
+// Human transcriptions of the original drawing. Only used after the
+// unassisted analysis has finished, in a separate MCP process.
+import assert from 'node:assert/strict';
+const readings=[
+ ['L59','bottom','X','250','slot-left','slot-right'],
+ ['L10','bottom','Y','Ø200','journal-near','journal-far'],
+ ['L9','bottom','Y','Ø115','stem-near','stem-far'],
+ ['L7','bottom','X','15','slot-right','end'],
+ ['L68','front','X','38','bore-floor','end'],
+ ['L88','front','X','40','shoulder','flange-left'],
+ ['L89','front','X','250','slot-left','slot-right'],
+ ['L91','front','X','595','start','flange-left'],
+ ['L92','front','X','45','flange-left','flange-right'],
+ ['L93','front','X','280','flange-right','end'],
+ ['L94','front','X','920','start','end'],
+ ['L24','front','Z','Ø250','flange-top','flange-bottom'],
+ ['L75','front','Z','Ø200','journal-top','journal-bottom'],
+ ['L26','front','Z','Ø140','shoulder-top','shoulder-bottom'],
+ ['L27','front','Z','Ø115','stem-top','stem-bottom'],
+ ['L38','front','X','15','slot-right','end'],
+ ['L28','front','Z','Ø16','bore-top','bore-bottom']
+];
+export async function manual126(client,ref,caption_answers,tasks){
+ assert.equal(tasks.items.length,readings.length);
+ const answers=readings.map(([label_id,role,axis,text,from,to])=>{
+   const {view_id,caption_id}=tasks.items.find(q=>q.label_id===label_id);
+   return {label_id,role,axis,text,from,to,view_id,caption_id,unit:'mm',kind:text.startsWith('Ø')?'diameter':'linear'};
+ });
+ const check=async local_answers=>{
+   const res=await client.tool('tflex_interpret_sheet',{...ref,caption_answers,local_answers});
+   assert(!res.ready_for_construction&&res.local_review126.review_only);
+   return res.local_review126;
+ };
+ const good=await check(answers);
+ assert(!good.missing.length&&good.rows.every(r=>!r.codes.length));
+ assert(good.chains.some(c=>c.total_id==='L94'&&c.sum_mm===920&&!c.conflict));
+ const trial=await check(answers.map(a=>a.label_id==='L92'?{...a,text:'47'}:
+   a.label_id==='L9'?{...a,text:'115'}:a.label_id==='L28'?{...a,axis:'Y'}:a));
+ assert(trial.chains.some(c=>c.total_id==='L94'&&c.conflict));
+ assert(trial.rows.find(a=>a.label_id==='L9').codes.includes('VERIFY_SYMBOL'));
+ assert(trial.rows.find(a=>a.label_id==='L28').codes.includes('VERIFY_DIRECTION'));
+ return {review:good,negative:trial.rows.filter(r=>r.codes.length).map(r=>[r.label_id,r.codes])};
+}
