@@ -10,6 +10,8 @@
 
 ## Результаты испытаний
 
+[Итоги 1.6.0](https://github.com/ttethh-pixel/tflex-mcp-harness/blob/main/docs/results/1.6.0.md) · 15 чертежей, OCR 124/146, штатный допуск 0/15. В диагностике 10 валидных тел, у 6 совпали габариты. Контроль по готовым пакетам дал 13 совпадений габаритов и объёма.
+
 [Итоги 1.5.0 с разбивкой по деталям](https://github.com/ttethh-pixel/tflex-mcp-harness/blob/main/docs/results/1.5.0.md) · [История версий и методика](https://github.com/ttethh-pixel/tflex-mcp-harness/tree/main/docs/results)
 
 На семи одинаковых листах доля точно прочитанных и привязанных надписей выросла с 15,79% до 89,47% (+73,68 п. п.). В диагностике доля валидных одиночных тел снизилась со 100% до 57,14%. На всех десяти листах 1.5.0 штатный допуск получили 0 из 10 паспортов.
@@ -39,7 +41,7 @@
 ├── CAD-Packages/
 │   ├── index.json
 │   └── 101/
-├── T-FLEX-Harness-1.5.0/
+├── T-FLEX-Harness-1.6.0/
 │   ├── mcp/
 │   ├── dsh-plugin-bundle/
 │   └── Configure-DSH.ps1
