@@ -1,0 +1,797 @@
+{
+  "task": 121,
+  "task_namespace": "A01/D121 (локальный номер, вне CAD-Packages)",
+  "lib": "PDM",
+  "source": "00.00.03 Рукоятка",
+  "step": "Архив/Ручной пресс/Модели/00.00.03 Рукоятка.step",
+  "meta": {
+    "part_id": "00.00.03",
+    "part_name": "Рукоятка",
+    "assembly": "Ручной пресс",
+    "case_id": "A01",
+    "bom_id": "D121",
+    "quantity": 1,
+    "revision": null,
+    "material": null,
+    "tolerances": null
+  },
+  "status": "review_required",
+  "mode": "assisted",
+  "sources": {
+    "grb": {
+      "path": "Проекты/НПК-1/Ручной пресс/Модели/00.00.03 Рукоятка.grb",
+      "sha256": "430d2d231aa14fc076aa8d0bbce9f410441a82cf48d0a0af163325eb9c0418eb"
+    },
+    "step": {
+      "path": "Архив/Ручной пресс/Модели/00.00.03 Рукоятка.step",
+      "sha256": "03be4c7d7e6dcac36661b207eaff2314cbdd8118bef4a9ef1267d3652980d0f3"
+    },
+    "png": {
+      "path": "Проекты/НПК-1/Ручной пресс/Чертежи/00.00.03 Рукоятка.png",
+      "sha256": "b30c8aaf9d21cfea5e09803e18022ff2d660c547d1b6154426b028d4766d049c"
+    },
+    "pdf": {
+      "path": "Архив/Ручной пресс/Чертежи/00.00.03 Рукоятка.pdf",
+      "sha256": "6431853efd1ea20971720ea76e9b059d3e25aeb7df049ffdea2a0a89cac45326"
+    },
+    "assembly_step": {
+      "path": "Архив/Ручной пресс/Модели/Ручной пресс СБ.step",
+      "sha256": "09cf7a914f9fe1e8f24c228a71f9f07b6b085a3aafebc79f1ce9a848dab609c4"
+    }
+  },
+  "geometry": {
+    "solids": 2,
+    "valid": true,
+    "bounds": [
+      -415.0,
+      -15.49,
+      0.555,
+      82.5,
+      15.49,
+      97.9941757
+    ],
+    "size_mm": [
+      497.5,
+      30.98,
+      97.4391757
+    ],
+    "volume_mm3": 322456.0328599,
+    "center_mm": [
+      -188.4482566,
+      0.0,
+      30.2259486
+    ],
+    "surfaces": {
+      "Cylinder": 13,
+      "Plane": 14,
+      "Torus": 2,
+      "Cone": 1
+    },
+    "cylinders": [
+      {
+        "face": 1,
+        "axis": [
+          -1.0,
+          0.0,
+          0.0
+        ],
+        "origin": [
+          82.5,
+          0.0,
+          16.045
+        ],
+        "bounds": [
+          -14.45,
+          0.0,
+          0.555,
+          69.4,
+          15.49,
+          31.535
+        ],
+        "diameter": 30.98
+      },
+      {
+        "face": 6,
+        "axis": [
+          -1.0,
+          0.0,
+          0.0
+        ],
+        "origin": [
+          82.5,
+          0.0,
+          16.045
+        ],
+        "bounds": [
+          -14.45,
+          -15.49,
+          0.555,
+          69.4,
+          0.0,
+          31.535
+        ],
+        "diameter": 30.98
+      },
+      {
+        "face": 8,
+        "axis": [
+          0.0,
+          1.0,
+          0.0
+        ],
+        "origin": [
+          -380.0,
+          -8.75,
+          63.0
+        ],
+        "bounds": [
+          -390.0,
+          -8.75,
+          53.0,
+          -370.0,
+          8.75,
+          73.0
+        ],
+        "diameter": 20.0
+      },
+      {
+        "face": 11,
+        "axis": [
+          0.0,
+          1.0,
+          0.0
+        ],
+        "origin": [
+          -380.0,
+          -10.0,
+          63.0
+        ],
+        "bounds": [
+          -404.0,
+          8.75,
+          39.0,
+          -356.0,
+          10.0,
+          87.0
+        ],
+        "diameter": 48.0
+      },
+      {
+        "face": 13,
+        "axis": [
+          0.0,
+          1.0,
+          0.0
+        ],
+        "origin": [
+          -380.0,
+          -10.0,
+          62.9989993
+        ],
+        "bounds": [
+          -410.0,
+          -10.0,
+          34.02,
+          -387.76,
+          10.0,
+          63.0
+        ],
+        "diameter": 60.0
+      },
+      {
+        "face": 15,
+        "axis": [
+          0.0,
+          1.0,
+          0.0
+        ],
+        "origin": [
+          -273.4256057,
+          -10.0,
+          49.9999997
+        ],
+        "bounds": [
+          -285.06,
+          -10.0,
+          4.9999997,
+          -273.42,
+          10.0,
+          6.53
+        ],
+        "diameter": 90.0
+      },
+      {
+        "face": 18,
+        "axis": [
+          0.0,
+          1.0,
+          0.0
+        ],
+        "origin": [
+          -255.7237011,
+          -10.0,
+          84.5870845
+        ],
+        "bounds": [
+          -285.29,
+          -10.0,
+          29.59,
+          -256.29,
+          10.0,
+          38.21
+        ],
+        "diameter": 110.0
+      },
+      {
+        "face": 22,
+        "axis": [
+          0.0,
+          1.0,
+          0.0
+        ],
+        "origin": [
+          -380.0,
+          -10.0,
+          63.0
+        ],
+        "bounds": [
+          -404.0,
+          -10.0,
+          39.0,
+          -356.0,
+          -8.75,
+          87.0
+        ],
+        "diameter": 48.0
+      },
+      {
+        "face": 23,
+        "axis": [
+          0.0,
+          1.0,
+          0.0
+        ],
+        "origin": [
+          -380.0000005,
+          -10.0,
+          62.9941757
+        ],
+        "bounds": [
+          -380.0000005,
+          -10.0,
+          92.51,
+          -361.19,
+          10.0,
+          97.9941757
+        ],
+        "diameter": 70.0
+      },
+      {
+        "face": 27,
+        "axis": [
+          0.0,
+          1.0,
+          0.0
+        ],
+        "origin": [
+          -380.0,
+          -8.75,
+          63.0
+        ],
+        "bounds": [
+          -390.0,
+          -8.75,
+          63.0,
+          -380.0,
+          8.75,
+          73.0
+        ],
+        "diameter": 20.0
+      },
+      {
+        "face": 28,
+        "axis": [
+          0.0,
+          1.0,
+          0.0
+        ],
+        "origin": [
+          -380.0,
+          -10.0,
+          63.0
+        ],
+        "bounds": [
+          -404.0,
+          8.75,
+          63.0,
+          -380.0,
+          10.0,
+          87.0
+        ],
+        "diameter": 48.0
+      },
+      {
+        "face": 29,
+        "axis": [
+          0.0,
+          1.0,
+          0.0
+        ],
+        "origin": [
+          -380.0,
+          -10.0,
+          63.0
+        ],
+        "bounds": [
+          -404.0,
+          -10.0,
+          63.0,
+          -380.0,
+          -8.75,
+          87.0
+        ],
+        "diameter": 48.0
+      },
+      {
+        "face": 30,
+        "axis": [
+          0.0,
+          1.0,
+          0.0
+        ],
+        "origin": [
+          -380.0000005,
+          -10.0,
+          62.9941757
+        ],
+        "bounds": [
+          -415.0,
+          -10.0,
+          63.0,
+          -380.0000005,
+          10.0,
+          97.9941757
+        ],
+        "diameter": 70.0
+      }
+    ],
+    "cones": [
+      {
+        "face": 5,
+        "axis": [
+          1.0,
+          0.0,
+          0.0
+        ],
+        "origin": [
+          -15.0,
+          0.0,
+          16.045
+        ],
+        "bounds": [
+          -15.0,
+          -15.49,
+          0.555,
+          -14.45,
+          15.49,
+          31.535
+        ],
+        "reference_diameter_mm": 29.88,
+        "semi_angle_deg": 44.99999995
+      }
+    ],
+    "step_sha256": "03be4c7d7e6dcac36661b207eaff2314cbdd8118bef4a9ef1267d3652980d0f3"
+  },
+  "units": {
+    "length": "mm",
+    "angle": "deg"
+  },
+  "lever": {
+    "profile_plane": "XZ",
+    "profile_segments_xz_mm": [
+      {
+        "start_mm": [
+          -15.0,
+          4.9999997
+        ]
+      },
+      {
+        "start_mm": [
+          -15.0,
+          27.151052
+        ]
+      },
+      {
+        "start_mm": [
+          -256.29,
+          29.59
+        ],
+        "via_mm": [
+          -271.3943572,
+          31.8667797
+        ]
+      },
+      {
+        "start_mm": [
+          -285.29,
+          38.21
+        ]
+      },
+      {
+        "start_mm": [
+          -314.88,
+          57.0669692
+        ]
+      },
+      {
+        "start_mm": [
+          -314.88,
+          63.0
+        ]
+      },
+      {
+        "start_mm": [
+          -361.19,
+          92.51
+        ],
+        "via_mm": [
+          -370.2034156,
+          96.5951716
+        ]
+      },
+      {
+        "start_mm": [
+          -380.0000005,
+          97.9941757
+        ],
+        "via_mm": [
+          -404.7466786,
+          87.7449722
+        ]
+      },
+      {
+        "start_mm": [
+          -415.0,
+          63.0
+        ]
+      },
+      {
+        "start_mm": [
+          -410.0,
+          63.0
+        ],
+        "via_mm": [
+          -403.7994643,
+          44.7346761
+        ]
+      },
+      {
+        "start_mm": [
+          -387.76,
+          34.02
+        ]
+      },
+      {
+        "start_mm": [
+          -285.06,
+          6.53
+        ],
+        "via_mm": [
+          -279.2901096,
+          5.383774
+        ]
+      },
+      {
+        "start_mm": [
+          -273.42,
+          5.0
+        ]
+      }
+    ],
+    "extent_y_mm": [
+      -10,
+      10
+    ],
+    "through_bore": {
+      "diameter_mm": 20,
+      "point_mm": [
+        -380,
+        0,
+        63
+      ],
+      "axis": [
+        0,
+        1,
+        0
+      ]
+    },
+    "counterbores": {
+      "diameter_mm": 48,
+      "depth_mm": 1.25,
+      "intervals_y_mm": [
+        [
+          -10,
+          -8.75
+        ],
+        [
+          8.75,
+          10
+        ]
+      ]
+    }
+  },
+  "grip": {
+    "axis": [
+      1,
+      0,
+      0
+    ],
+    "point_mm": [
+      33.75,
+      0,
+      16.045
+    ],
+    "diameter_mm": 30.98,
+    "extent_x_mm": [
+      -15,
+      82.5
+    ],
+    "chamfer_at_min_x": {
+      "width_mm": 0.55,
+      "angle_deg": 45
+    },
+    "fillet_at_max_x_mm": 13.1,
+    "end_flat_diameter_mm": 4.78
+  },
+  "evidence": {
+    "face_numbering": "One-based TopExp_Explorer on STEP, OpenCascade 8.0.1.1.0",
+    "profile_outer_wire": 24,
+    "bore": [
+      8,
+      27
+    ],
+    "seats": [
+      9,
+      10,
+      11,
+      22,
+      28,
+      29
+    ],
+    "grip": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+    ],
+    "placement": {
+      "id": "D121-1",
+      "code": "D121",
+      "label": "00.00.03 Рукоятка_1",
+      "step_transform": 49,
+      "step_occurrence": 51,
+      "local_to_world": [
+        [
+          -0.891006524,
+          0.0,
+          -0.4539905,
+          -59.913757931
+        ],
+        [
+          0.0,
+          0.9999999999008127,
+          0.0,
+          0.0
+        ],
+        [
+          0.4539905,
+          0.0,
+          -0.891006524,
+          566.696135339
+        ],
+        [
+          0.0,
+          0.0,
+          0.0,
+          1.0
+        ]
+      ]
+    }
+  },
+  "interfaces": [
+    {
+      "id": "pivot",
+      "kind": "through_bore",
+      "point_mm": [
+        -380,
+        0,
+        63
+      ],
+      "direction": [
+        0,
+        1,
+        0
+      ],
+      "diameter_mm": 20,
+      "mates": [
+        "D118",
+        "D110"
+      ],
+      "world_point_mm": [
+        250.06732,
+        0,
+        338.046334
+      ]
+    }
+  ],
+  "recipe": {
+    "file": "workflow-candidate.json",
+    "sha256": "645724ea3abe56832f115bd43912980c8fa842ac82bf228ff7e868ef547ffd4b",
+    "route": "operations",
+    "step_count": 12,
+    "results": [
+      "right",
+      "finished"
+    ],
+    "preconditions": [
+      "new_empty_part",
+      "assisted_mode",
+      "approved_source_revision",
+      "separate_solids"
+    ],
+    "steps_by_feature": {
+      "outline": [
+        "outline",
+        "lever"
+      ],
+      "pivot": [
+        "bore_tool",
+        "right"
+      ],
+      "grip": [
+        "grip",
+        "finished"
+      ]
+    }
+  },
+  "checks": {
+    "package_steps_validated": [
+      "tflex-mcp-harness@19476c578c7f4f3f0f2c03a546ae98b72ea95684",
+      "T-FLEX-Harness-1.8.0"
+    ],
+    "native_run": false,
+    "independent_replay": {
+      "engine": "cadquery-ocp-novtk 8.0.1.1.0",
+      "method": "Equivalent direct XZ extrusion and explicit selection of circular rims",
+      "solids": 2,
+      "valid": true,
+      "volume_mm3": 322456.0324942,
+      "volume_delta_mm3": -0.0003657,
+      "bodies": {
+        "grip": {
+          "reference": {
+            "solids": 1,
+            "valid": true,
+            "bounds": [
+              -15.0,
+              -15.49,
+              0.555,
+              82.5,
+              15.49,
+              31.535
+            ],
+            "size_mm": [
+              97.5,
+              30.98,
+              30.98
+            ],
+            "volume_mm3": 70573.1421055,
+            "center_mm": [
+              31.8839523,
+              0.0,
+              16.045
+            ],
+            "surfaces": {
+              "Cylinder": 2,
+              "Plane": 2,
+              "Torus": 2,
+              "Cone": 1
+            }
+          },
+          "reconstructed": {
+            "solids": 1,
+            "valid": true,
+            "bounds": [
+              -15.0,
+              -15.49,
+              0.555,
+              82.5,
+              15.49,
+              31.535
+            ],
+            "size_mm": [
+              97.5,
+              30.98,
+              30.98
+            ],
+            "volume_mm3": 70573.1421061,
+            "center_mm": [
+              31.8839523,
+              0.0,
+              16.045
+            ],
+            "surfaces": {
+              "Cylinder": 1,
+              "Cone": 1,
+              "Torus": 1,
+              "Plane": 2
+            }
+          },
+          "reference_minus_rebuilt_mm3": 0.0,
+          "rebuilt_minus_reference_mm3": 0.0
+        },
+        "lever": {
+          "reference": {
+            "solids": 1,
+            "valid": true,
+            "bounds": [
+              -415.0,
+              -10.0,
+              4.9999997,
+              -15.0,
+              10.0,
+              97.9941757
+            ],
+            "size_mm": [
+              400.0,
+              20.0,
+              92.994176
+            ],
+            "volume_mm3": 251882.8907983,
+            "center_mm": [
+              -250.1814543,
+              0.0,
+              34.1992001
+            ],
+            "surfaces": {
+              "Cylinder": 11,
+              "Plane": 12
+            }
+          },
+          "reconstructed": {
+            "solids": 1,
+            "valid": true,
+            "bounds": [
+              -415.0,
+              -10.0,
+              4.9999997,
+              -15.0,
+              10.0,
+              97.9941757
+            ],
+            "size_mm": [
+              400.0,
+              20.0,
+              92.994176
+            ],
+            "volume_mm3": 251882.8903881,
+            "center_mm": [
+              -250.1814545,
+              0.0,
+              34.1992002
+            ],
+            "surfaces": {
+              "Plane": 12,
+              "Cylinder": 8
+            }
+          },
+          "reference_minus_rebuilt_mm3": 0.0,
+          "rebuilt_minus_reference_mm3": 0.0
+        }
+      }
+    }
+  }
+}

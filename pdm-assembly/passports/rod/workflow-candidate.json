@@ -1,0 +1,313 @@
+{
+  "version": 2,
+  "steps": [
+    {
+      "key": "stock",
+      "id": "create_cylinder",
+      "args": {
+        "axis": "Z",
+        "diameter_mm": 22,
+        "height_mm": 278,
+        "center_mm": [
+          0,
+          0,
+          139
+        ]
+      }
+    },
+    {
+      "key": "rounded",
+      "id": "fillet_edges",
+      "args": {
+        "edge_refs": [
+          {
+            "$select": {
+              "target": {
+                "$step": "stock"
+              },
+              "kind": "edge",
+              "bounds": {
+                "min_mm": [
+                  -11,
+                  -11,
+                  278
+                ],
+                "max_mm": [
+                  11,
+                  11,
+                  278
+                ],
+                "tolerance_mm": 0.0001
+              }
+            }
+          }
+        ],
+        "radius_mm": 11
+      }
+    },
+    {
+      "key": "axial_drill",
+      "id": "create_cylinder",
+      "args": {
+        "axis": "Z",
+        "diameter_mm": 10.105569428,
+        "height_mm": 25,
+        "center_mm": [
+          0,
+          0,
+          11.5
+        ]
+      }
+    },
+    {
+      "key": "bored",
+      "id": "boolean",
+      "args": {
+        "target_ref": {
+          "$step": "rounded"
+        },
+        "tool_ref": {
+          "$step": "axial_drill"
+        },
+        "type": "Subtract"
+      }
+    },
+    {
+      "key": "point",
+      "id": "create_cone",
+      "args": {
+        "diameter1_mm": 0,
+        "diameter2_mm": 10.105569428,
+        "height_mm": 2.9172266147851267,
+        "base_mm": [
+          0,
+          0,
+          24
+        ]
+      }
+    },
+    {
+      "key": "bottom",
+      "id": "boolean",
+      "args": {
+        "target_ref": {
+          "$step": "bored"
+        },
+        "tool_ref": {
+          "$step": "point"
+        },
+        "type": "Subtract"
+      }
+    },
+    {
+      "key": "mouth",
+      "id": "create_cone",
+      "args": {
+        "diameter1_mm": 10.105569428,
+        "diameter2_mm": 13.305569428000002,
+        "height_mm": 1.6,
+        "base_mm": [
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "key": "countersunk",
+      "id": "boolean",
+      "args": {
+        "target_ref": {
+          "$step": "bottom"
+        },
+        "tool_ref": {
+          "$step": "mouth"
+        },
+        "type": "Subtract"
+      }
+    },
+    {
+      "key": "oriented",
+      "id": "transform_operation",
+      "args": {
+        "target_ref": {
+          "$step": "countersunk"
+        },
+        "rotation_deg": [
+          0,
+          -90,
+          0
+        ],
+        "translation_mm": [
+          0,
+          0,
+          11
+        ]
+      }
+    },
+    {
+      "key": "slot",
+      "id": "create_arc_line_profile",
+      "args": {
+        "segments": [
+          {
+            "start_mm": [
+              -116,
+              -5
+            ]
+          },
+          {
+            "start_mm": [
+              -14,
+              -5
+            ],
+            "via_mm": [
+              -9,
+              0
+            ]
+          },
+          {
+            "start_mm": [
+              -14,
+              5
+            ]
+          },
+          {
+            "start_mm": [
+              -116,
+              5
+            ],
+            "via_mm": [
+              -121,
+              0
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "key": "cutter",
+      "id": "extrude",
+      "args": {
+        "profile_ref": {
+          "$step": "slot"
+        },
+        "depth_mm": 5,
+        "start_mm": 19
+      }
+    },
+    {
+      "key": "milled",
+      "id": "boolean",
+      "args": {
+        "target_ref": {
+          "$step": "oriented"
+        },
+        "tool_ref": {
+          "$step": "cutter"
+        },
+        "type": "Subtract"
+      }
+    },
+    {
+      "key": "transverse",
+      "id": "create_cylinder",
+      "args": {
+        "axis": "Z",
+        "diameter_mm": 8,
+        "height_mm": 26,
+        "center_mm": [
+          -156,
+          0,
+          11
+        ]
+      }
+    },
+    {
+      "key": "pinned",
+      "id": "boolean",
+      "args": {
+        "target_ref": {
+          "$step": "milled"
+        },
+        "tool_ref": {
+          "$step": "transverse"
+        },
+        "type": "Subtract"
+      }
+    },
+    {
+      "key": "bottom_tool",
+      "id": "create_cone",
+      "args": {
+        "diameter1_mm": 8,
+        "diameter2_mm": 14,
+        "height_mm": 3,
+        "base_mm": [
+          -156,
+          0,
+          -1.399999
+        ]
+      }
+    },
+    {
+      "key": "lower",
+      "id": "boolean",
+      "args": {
+        "target_ref": {
+          "$step": "pinned"
+        },
+        "tool_ref": {
+          "$step": "bottom_tool"
+        },
+        "type": "Subtract"
+      }
+    },
+    {
+      "key": "top_raw",
+      "id": "create_cone",
+      "args": {
+        "diameter1_mm": 8,
+        "diameter2_mm": 14,
+        "height_mm": 3,
+        "base_mm": [
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "key": "top_tool",
+      "id": "transform_operation",
+      "args": {
+        "target_ref": {
+          "$step": "top_raw"
+        },
+        "rotation_deg": [
+          180,
+          0,
+          0
+        ],
+        "translation_mm": [
+          -156,
+          0,
+          23.400001
+        ]
+      }
+    },
+    {
+      "key": "final",
+      "id": "boolean",
+      "args": {
+        "target_ref": {
+          "$step": "lower"
+        },
+        "tool_ref": {
+          "$step": "top_tool"
+        },
+        "type": "Subtract"
+      }
+    }
+  ]
+}

@@ -1,0 +1,1970 @@
+{
+  "version": 2,
+  "steps": [
+    {
+      "key": "foot_sketch",
+      "id": "create_arc_line_profile",
+      "args": {
+        "segments": [
+          {
+            "start_mm": [
+              196.7483041,
+              14.8726878
+            ],
+            "via_mm": [
+              217,
+              -17.5
+            ]
+          },
+          {
+            "start_mm": [
+              196.7483041,
+              -49.8726878
+            ],
+            "via_mm": [
+              185.679902,
+              -59.5493925
+            ]
+          },
+          {
+            "start_mm": [
+              181.04,
+              -73.5
+            ]
+          },
+          {
+            "start_mm": [
+              29.0,
+              -73.5
+            ],
+            "via_mm": [
+              23.7050377,
+              -60.8141177
+            ]
+          },
+          {
+            "start_mm": [
+              11.0001174,
+              -55.565
+            ]
+          },
+          {
+            "start_mm": [
+              8.0,
+              -55.565
+            ],
+            "via_mm": [
+              -4.7279221,
+              -50.2929221
+            ]
+          },
+          {
+            "start_mm": [
+              -10.0,
+              -37.565
+            ]
+          },
+          {
+            "start_mm": [
+              -10.0,
+              2.565
+            ],
+            "via_mm": [
+              -4.7279221,
+              15.2929221
+            ]
+          },
+          {
+            "start_mm": [
+              8.0,
+              20.565
+            ]
+          },
+          {
+            "start_mm": [
+              11.0001174,
+              20.565
+            ],
+            "via_mm": [
+              23.7050377,
+              25.8141177
+            ]
+          },
+          {
+            "start_mm": [
+              29.0,
+              38.5
+            ]
+          },
+          {
+            "start_mm": [
+              181.04,
+              38.5
+            ],
+            "via_mm": [
+              185.679902,
+              24.5493925
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "key": "foot",
+      "id": "extrude",
+      "args": {
+        "profile_ref": {
+          "$step": "foot_sketch"
+        },
+        "depth_mm": 20,
+        "start_mm": -20
+      }
+    },
+    {
+      "key": "frame_sketch",
+      "id": "create_arc_line_profile",
+      "args": {
+        "segments": [
+          {
+            "start_mm": [
+              85.0,
+              117.0
+            ]
+          },
+          {
+            "start_mm": [
+              181.0,
+              117.0
+            ]
+          },
+          {
+            "start_mm": [
+              181.0,
+              156.0
+            ]
+          },
+          {
+            "start_mm": [
+              167.0,
+              156.0
+            ],
+            "via_mm": [
+              162.7573593,
+              157.7573593
+            ]
+          },
+          {
+            "start_mm": [
+              161.0,
+              162.0
+            ]
+          },
+          {
+            "start_mm": [
+              161.0,
+              250.0
+            ],
+            "via_mm": [
+              162.7573593,
+              254.2426407
+            ]
+          },
+          {
+            "start_mm": [
+              167.0,
+              256.0
+            ]
+          },
+          {
+            "start_mm": [
+              181,
+              256
+            ]
+          },
+          {
+            "start_mm": [
+              181,
+              306
+            ]
+          },
+          {
+            "start_mm": [
+              95.0,
+              306.0
+            ],
+            "via_mm": [
+              88.636039,
+              303.363961
+            ]
+          },
+          {
+            "start_mm": [
+              86.0,
+              297.0
+            ]
+          },
+          {
+            "start_mm": [
+              86.0,
+              211.1927233
+            ],
+            "via_mm": [
+              83.3984351,
+              204.4649334
+            ]
+          },
+          {
+            "start_mm": [
+              76.9473684,
+              201.2376998
+            ],
+            "via_mm": [
+              22.1133015,
+              173.8062148
+            ]
+          },
+          {
+            "start_mm": [
+              0.0,
+              116.62
+            ]
+          },
+          {
+            "start_mm": [
+              0,
+              0
+            ]
+          },
+          {
+            "start_mm": [
+              161,
+              0
+            ]
+          },
+          {
+            "start_mm": [
+              161,
+              6
+            ]
+          },
+          {
+            "start_mm": [
+              85.0,
+              6.0
+            ],
+            "via_mm": [
+              78.636039,
+              8.636039
+            ]
+          },
+          {
+            "start_mm": [
+              76.0,
+              15.0
+            ]
+          },
+          {
+            "start_mm": [
+              76.0,
+              108.0
+            ],
+            "via_mm": [
+              78.636039,
+              114.363961
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "key": "frame_raw",
+      "id": "extrude",
+      "args": {
+        "profile_ref": {
+          "$step": "frame_sketch"
+        },
+        "depth_mm": 45,
+        "start_mm": 0
+      }
+    },
+    {
+      "key": "frame",
+      "id": "transform_operation",
+      "args": {
+        "target_ref": {
+          "$step": "frame_raw"
+        },
+        "rotation_deg": [
+          90,
+          0,
+          0
+        ],
+        "translation_mm": [
+          0,
+          5,
+          0
+        ]
+      }
+    },
+    {
+      "key": "op_frame",
+      "id": "boolean",
+      "args": {
+        "target_ref": {
+          "$step": "foot"
+        },
+        "tool_ref": {
+          "$step": "frame"
+        },
+        "type": "Unite"
+      }
+    },
+    {
+      "key": "heel_sketch",
+      "id": "create_arc_line_profile",
+      "args": {
+        "segments": [
+          {
+            "start_mm": [
+              -10,
+              0
+            ]
+          },
+          {
+            "start_mm": [
+              0,
+              0
+            ]
+          },
+          {
+            "start_mm": [
+              0,
+              10
+            ],
+            "via_mm": [
+              -2.928932188,
+              2.928932188
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "key": "heel_raw",
+      "id": "extrude",
+      "args": {
+        "profile_ref": {
+          "$step": "heel_sketch"
+        },
+        "depth_mm": 45,
+        "start_mm": 0
+      }
+    },
+    {
+      "key": "heel",
+      "id": "transform_operation",
+      "args": {
+        "target_ref": {
+          "$step": "heel_raw"
+        },
+        "rotation_deg": [
+          90,
+          0,
+          0
+        ],
+        "translation_mm": [
+          0,
+          5,
+          0
+        ]
+      }
+    },
+    {
+      "key": "heel_limit_sketch",
+      "id": "create_arc_line_profile",
+      "args": {
+        "segments": [
+          {
+            "start_mm": [
+              196.7483041,
+              14.8726878
+            ],
+            "via_mm": [
+              217,
+              -17.5
+            ]
+          },
+          {
+            "start_mm": [
+              196.7483041,
+              -49.8726878
+            ],
+            "via_mm": [
+              185.679902,
+              -59.5493925
+            ]
+          },
+          {
+            "start_mm": [
+              181.04,
+              -73.5
+            ]
+          },
+          {
+            "start_mm": [
+              29.0,
+              -73.5
+            ],
+            "via_mm": [
+              23.7050377,
+              -60.8141177
+            ]
+          },
+          {
+            "start_mm": [
+              11.0001174,
+              -55.565
+            ]
+          },
+          {
+            "start_mm": [
+              8.0,
+              -55.565
+            ],
+            "via_mm": [
+              -4.7279221,
+              -50.2929221
+            ]
+          },
+          {
+            "start_mm": [
+              -10.0,
+              -37.565
+            ]
+          },
+          {
+            "start_mm": [
+              -10.0,
+              2.565
+            ],
+            "via_mm": [
+              -4.7279221,
+              15.2929221
+            ]
+          },
+          {
+            "start_mm": [
+              8.0,
+              20.565
+            ]
+          },
+          {
+            "start_mm": [
+              11.0001174,
+              20.565
+            ],
+            "via_mm": [
+              23.7050377,
+              25.8141177
+            ]
+          },
+          {
+            "start_mm": [
+              29.0,
+              38.5
+            ]
+          },
+          {
+            "start_mm": [
+              181.04,
+              38.5
+            ],
+            "via_mm": [
+              185.679902,
+              24.5493925
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "key": "heel_limit",
+      "id": "extrude",
+      "args": {
+        "profile_ref": {
+          "$step": "heel_limit_sketch"
+        },
+        "depth_mm": 12,
+        "start_mm": -1
+      }
+    },
+    {
+      "key": "toe",
+      "id": "boolean",
+      "args": {
+        "target_ref": {
+          "$step": "heel"
+        },
+        "tool_ref": {
+          "$step": "heel_limit"
+        },
+        "type": "Intersect"
+      }
+    },
+    {
+      "key": "op_toe",
+      "id": "boolean",
+      "args": {
+        "target_ref": {
+          "$step": "op_frame"
+        },
+        "tool_ref": {
+          "$step": "toe"
+        },
+        "type": "Unite"
+      }
+    },
+    {
+      "key": "lower_boss",
+      "id": "create_cylinder",
+      "args": {
+        "diameter_mm": 72,
+        "height_mm": 14,
+        "center_mm": [
+          181,
+          -17.5,
+          7
+        ],
+        "axis": "Z"
+      }
+    },
+    {
+      "key": "op_lower_boss",
+      "id": "boolean",
+      "args": {
+        "target_ref": {
+          "$step": "op_toe"
+        },
+        "tool_ref": {
+          "$step": "lower_boss"
+        },
+        "type": "Unite"
+      }
+    },
+    {
+      "key": "blend",
+      "id": "fillet_edges",
+      "args": {
+        "edge_refs": [
+          {
+            "$select": {
+              "kind": "edge",
+              "target": {
+                "$step": "op_lower_boss"
+              },
+              "bounds": {
+                "min_mm": [
+                  145,
+                  -40,
+                  6
+                ],
+                "max_mm": [
+                  152.897509,
+                  5,
+                  6
+                ],
+                "tolerance_mm": 0.001
+              }
+            }
+          }
+        ],
+        "radius_mm": 6
+      }
+    },
+    {
+      "key": "trim_boss",
+      "id": "create_block",
+      "args": {
+        "x_mm": 95,
+        "y_mm": 90,
+        "z_mm": 4,
+        "center_mm": [
+          181,
+          -17.5,
+          14
+        ]
+      }
+    },
+    {
+      "key": "op_trim_boss",
+      "id": "boolean",
+      "args": {
+        "target_ref": {
+          "$step": "blend"
+        },
+        "tool_ref": {
+          "$step": "trim_boss"
+        },
+        "type": "Subtract"
+      }
+    },
+    {
+      "key": "middle_boss",
+      "id": "create_cylinder",
+      "args": {
+        "diameter_mm": 45,
+        "height_mm": 39,
+        "center_mm": [
+          181,
+          -17.5,
+          136.5
+        ],
+        "axis": "Z"
+      }
+    },
+    {
+      "key": "op_middle_boss",
+      "id": "boolean",
+      "args": {
+        "target_ref": {
+          "$step": "op_trim_boss"
+        },
+        "tool_ref": {
+          "$step": "middle_boss"
+        },
+        "type": "Unite"
+      }
+    },
+    {
+      "key": "top_boss",
+      "id": "create_cylinder",
+      "args": {
+        "diameter_mm": 50,
+        "height_mm": 50,
+        "center_mm": [
+          181,
+          -17.5,
+          281
+        ],
+        "axis": "Z"
+      }
+    },
+    {
+      "key": "op_top_boss",
+      "id": "boolean",
+      "args": {
+        "target_ref": {
+          "$step": "op_middle_boss"
+        },
+        "tool_ref": {
+          "$step": "top_boss"
+        },
+        "type": "Unite"
+      }
+    },
+    {
+      "key": "front_sketch",
+      "id": "create_arc_line_profile",
+      "args": {
+        "segments": [
+          {
+            "start_mm": [
+              10.0,
+              0.0
+            ]
+          },
+          {
+            "start_mm": [
+              10.0,
+              116.62
+            ],
+            "via_mm": [
+              29.5117367,
+              167.0784248
+            ]
+          },
+          {
+            "start_mm": [
+              77.8947368,
+              191.2826763
+            ],
+            "via_mm": [
+              90.7968702,
+              197.7371434
+            ]
+          },
+          {
+            "start_mm": [
+              96.0,
+              211.1927233
+            ]
+          },
+          {
+            "start_mm": [
+              96.0,
+              296.0
+            ]
+          },
+          {
+            "start_mm": [
+              160.1,
+              296.0
+            ]
+          },
+          {
+            "start_mm": [
+              160.1,
+              264.4357196
+            ],
+            "via_mm": [
+              153.4648605,
+              258.5322916
+            ]
+          },
+          {
+            "start_mm": [
+              151.0,
+              250.0
+            ]
+          },
+          {
+            "start_mm": [
+              151.0,
+              162.0
+            ],
+            "via_mm": [
+              155.6862915,
+              150.6862915
+            ]
+          },
+          {
+            "start_mm": [
+              167.0,
+              146.0
+            ]
+          },
+          {
+            "start_mm": [
+              171.0,
+              146.0
+            ]
+          },
+          {
+            "start_mm": [
+              171.0,
+              127.0
+            ]
+          },
+          {
+            "start_mm": [
+              85.0,
+              127.0
+            ],
+            "via_mm": [
+              71.5649712,
+              121.4350288
+            ]
+          },
+          {
+            "start_mm": [
+              66.0,
+              108.0
+            ]
+          },
+          {
+            "start_mm": [
+              66.0,
+              0.0
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "key": "front_raw",
+      "id": "extrude",
+      "args": {
+        "profile_ref": {
+          "$step": "front_sketch"
+        },
+        "depth_mm": 6,
+        "start_mm": 0
+      }
+    },
+    {
+      "key": "front",
+      "id": "transform_operation",
+      "args": {
+        "target_ref": {
+          "$step": "front_raw"
+        },
+        "rotation_deg": [
+          90,
+          0,
+          0
+        ],
+        "translation_mm": [
+          0,
+          6,
+          0
+        ]
+      }
+    },
+    {
+      "key": "op_front",
+      "id": "boolean",
+      "args": {
+        "target_ref": {
+          "$step": "op_top_boss"
+        },
+        "tool_ref": {
+          "$step": "front"
+        },
+        "type": "Subtract"
+      }
+    },
+    {
+      "key": "back_sketch",
+      "id": "create_arc_line_profile",
+      "args": {
+        "segments": [
+          {
+            "start_mm": [
+              10.0,
+              0.0
+            ]
+          },
+          {
+            "start_mm": [
+              10.0,
+              116.62
+            ],
+            "via_mm": [
+              29.5117367,
+              167.0784248
+            ]
+          },
+          {
+            "start_mm": [
+              77.8947368,
+              191.2826763
+            ],
+            "via_mm": [
+              90.7968702,
+              197.7371434
+            ]
+          },
+          {
+            "start_mm": [
+              96.0,
+              211.1927233
+            ]
+          },
+          {
+            "start_mm": [
+              96.0,
+              296.0
+            ]
+          },
+          {
+            "start_mm": [
+              160.1,
+              296.0
+            ]
+          },
+          {
+            "start_mm": [
+              160.1,
+              264.4357196
+            ],
+            "via_mm": [
+              153.4648605,
+              258.5322916
+            ]
+          },
+          {
+            "start_mm": [
+              151.0,
+              250.0
+            ]
+          },
+          {
+            "start_mm": [
+              151.0,
+              162.0
+            ],
+            "via_mm": [
+              155.6862915,
+              150.6862915
+            ]
+          },
+          {
+            "start_mm": [
+              167.0,
+              146.0
+            ]
+          },
+          {
+            "start_mm": [
+              171.0,
+              146.0
+            ]
+          },
+          {
+            "start_mm": [
+              171.0,
+              127.0
+            ]
+          },
+          {
+            "start_mm": [
+              85.0,
+              127.0
+            ],
+            "via_mm": [
+              71.5649712,
+              121.4350288
+            ]
+          },
+          {
+            "start_mm": [
+              66.0,
+              108.0
+            ]
+          },
+          {
+            "start_mm": [
+              66.0,
+              0.0
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "key": "back_raw",
+      "id": "extrude",
+      "args": {
+        "profile_ref": {
+          "$step": "back_sketch"
+        },
+        "depth_mm": 6,
+        "start_mm": 0
+      }
+    },
+    {
+      "key": "back",
+      "id": "transform_operation",
+      "args": {
+        "target_ref": {
+          "$step": "back_raw"
+        },
+        "rotation_deg": [
+          90,
+          0,
+          0
+        ],
+        "translation_mm": [
+          0,
+          -35,
+          0
+        ]
+      }
+    },
+    {
+      "key": "op_back",
+      "id": "boolean",
+      "args": {
+        "target_ref": {
+          "$step": "op_front"
+        },
+        "tool_ref": {
+          "$step": "back"
+        },
+        "type": "Subtract"
+      }
+    },
+    {
+      "key": "lug_sketch",
+      "id": "create_arc_line_profile",
+      "args": {
+        "segments": [
+          {
+            "start_mm": [
+              80.0,
+              253.0
+            ]
+          },
+          {
+            "start_mm": [
+              65.0,
+              253.0
+            ]
+          },
+          {
+            "start_mm": [
+              65.0,
+              291.0
+            ]
+          },
+          {
+            "start_mm": [
+              80.0,
+              291.0
+            ],
+            "via_mm": [
+              84.2426407,
+              292.7573593
+            ]
+          },
+          {
+            "start_mm": [
+              86.0,
+              297.0
+            ]
+          },
+          {
+            "start_mm": [
+              86.0,
+              247.0
+            ],
+            "via_mm": [
+              84.2426407,
+              251.2426407
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "key": "lug_raw",
+      "id": "extrude",
+      "args": {
+        "profile_ref": {
+          "$step": "lug_sketch"
+        },
+        "depth_mm": 38.0,
+        "start_mm": 0
+      }
+    },
+    {
+      "key": "lug",
+      "id": "transform_operation",
+      "args": {
+        "target_ref": {
+          "$step": "lug_raw"
+        },
+        "rotation_deg": [
+          90,
+          0,
+          0
+        ],
+        "translation_mm": [
+          0,
+          1.5,
+          0
+        ]
+      }
+    },
+    {
+      "key": "op_lug",
+      "id": "boolean",
+      "args": {
+        "target_ref": {
+          "$step": "op_back"
+        },
+        "tool_ref": {
+          "$step": "lug"
+        },
+        "type": "Unite"
+      }
+    },
+    {
+      "key": "lug_end",
+      "id": "create_cylinder",
+      "args": {
+        "diameter_mm": 38,
+        "height_mm": 38,
+        "center_mm": [
+          65,
+          -17.5,
+          272
+        ],
+        "axis": "Z"
+      }
+    },
+    {
+      "key": "op_lug_end",
+      "id": "boolean",
+      "args": {
+        "target_ref": {
+          "$step": "op_lug"
+        },
+        "tool_ref": {
+          "$step": "lug_end"
+        },
+        "type": "Unite"
+      }
+    },
+    {
+      "key": "neck_sketch",
+      "id": "create_arc_line_profile",
+      "args": {
+        "segments": [
+          {
+            "start_mm": [
+              205.26,
+              306.0
+            ]
+          },
+          {
+            "start_mm": [
+              181,
+              306
+            ]
+          },
+          {
+            "start_mm": [
+              181,
+              256
+            ]
+          },
+          {
+            "start_mm": [
+              203.13,
+              256.0
+            ],
+            "via_mm": [
+              203.5007733,
+              256.0135547
+            ]
+          },
+          {
+            "start_mm": [
+              203.87,
+              256.05
+            ],
+            "via_mm": [
+              236.7630598,
+              267.8273021
+            ]
+          },
+          {
+            "start_mm": [
+              261.5,
+              292.5
+            ],
+            "via_mm": [
+              234.6871865,
+              293.6885999
+            ]
+          },
+          {
+            "start_mm": [
+              213.32,
+              309.93
+            ],
+            "via_mm": [
+              210.6835406,
+              308.1291556
+            ]
+          },
+          {
+            "start_mm": [
+              207.8807488,
+              306.6
+            ],
+            "via_mm": [
+              207.8703792,
+              306.59499
+            ]
+          },
+          {
+            "start_mm": [
+              207.86,
+              306.59
+            ],
+            "via_mm": [
+              206.5931855,
+              306.1487586
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "key": "neck_raw",
+      "id": "extrude",
+      "args": {
+        "profile_ref": {
+          "$step": "neck_sketch"
+        },
+        "depth_mm": 35,
+        "start_mm": 0
+      }
+    },
+    {
+      "key": "neck",
+      "id": "transform_operation",
+      "args": {
+        "target_ref": {
+          "$step": "neck_raw"
+        },
+        "rotation_deg": [
+          90,
+          0,
+          0
+        ],
+        "translation_mm": [
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "key": "op_neck",
+      "id": "boolean",
+      "args": {
+        "target_ref": {
+          "$step": "op_lug_end"
+        },
+        "tool_ref": {
+          "$step": "neck"
+        },
+        "type": "Unite"
+      }
+    },
+    {
+      "key": "near_sketch",
+      "id": "create_arc_line_profile",
+      "args": {
+        "segments": [
+          {
+            "start_mm": [
+              213.32,
+              309.93
+            ],
+            "via_mm": [
+              222.7830526,
+              321.2493503
+            ]
+          },
+          {
+            "start_mm": [
+              226.1768327,
+              335.6075992
+            ],
+            "via_mm": [
+              226.1767422,
+              335.6837998
+            ]
+          },
+          {
+            "start_mm": [
+              226.1764706,
+              335.76
+            ],
+            "via_mm": [
+              248.9228506,
+              362.0190312
+            ]
+          },
+          {
+            "start_mm": [
+              274.0673198,
+              338.0463344
+            ],
+            "via_mm": [
+              274.0504839,
+              337.1475367
+            ]
+          },
+          {
+            "start_mm": [
+              274.0,
+              336.25
+            ],
+            "via_mm": [
+              274.0030356,
+              335.8476412
+            ]
+          },
+          {
+            "start_mm": [
+              274.0040475,
+              335.4452721
+            ],
+            "via_mm": [
+              270.8144511,
+              313.0809724
+            ]
+          },
+          {
+            "start_mm": [
+              261.5,
+              292.5
+            ],
+            "via_mm": [
+              234.6871865,
+              293.6885999
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "key": "near_raw",
+      "id": "extrude",
+      "args": {
+        "profile_ref": {
+          "$step": "near_sketch"
+        },
+        "depth_mm": 8.75,
+        "start_mm": 0
+      }
+    },
+    {
+      "key": "near",
+      "id": "transform_operation",
+      "args": {
+        "target_ref": {
+          "$step": "near_raw"
+        },
+        "rotation_deg": [
+          90,
+          0,
+          0
+        ],
+        "translation_mm": [
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "key": "op_near",
+      "id": "boolean",
+      "args": {
+        "target_ref": {
+          "$step": "op_neck"
+        },
+        "tool_ref": {
+          "$step": "near"
+        },
+        "type": "Unite"
+      }
+    },
+    {
+      "key": "far_sketch",
+      "id": "create_arc_line_profile",
+      "args": {
+        "segments": [
+          {
+            "start_mm": [
+              213.32,
+              309.93
+            ],
+            "via_mm": [
+              222.7830526,
+              321.2493503
+            ]
+          },
+          {
+            "start_mm": [
+              226.1768327,
+              335.6075992
+            ],
+            "via_mm": [
+              226.1767422,
+              335.6837998
+            ]
+          },
+          {
+            "start_mm": [
+              226.1764706,
+              335.76
+            ],
+            "via_mm": [
+              248.9228506,
+              362.0190312
+            ]
+          },
+          {
+            "start_mm": [
+              274.0673198,
+              338.0463344
+            ],
+            "via_mm": [
+              274.0504839,
+              337.1475367
+            ]
+          },
+          {
+            "start_mm": [
+              274.0,
+              336.25
+            ],
+            "via_mm": [
+              274.0030356,
+              335.8476412
+            ]
+          },
+          {
+            "start_mm": [
+              274.0040475,
+              335.4452721
+            ],
+            "via_mm": [
+              270.8144511,
+              313.0809724
+            ]
+          },
+          {
+            "start_mm": [
+              261.5,
+              292.5
+            ],
+            "via_mm": [
+              234.6871865,
+              293.6885999
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "key": "far_raw",
+      "id": "extrude",
+      "args": {
+        "profile_ref": {
+          "$step": "far_sketch"
+        },
+        "depth_mm": 8.75,
+        "start_mm": 0
+      }
+    },
+    {
+      "key": "far",
+      "id": "transform_operation",
+      "args": {
+        "target_ref": {
+          "$step": "far_raw"
+        },
+        "rotation_deg": [
+          90,
+          0,
+          0
+        ],
+        "translation_mm": [
+          0,
+          -26.25,
+          0
+        ]
+      }
+    },
+    {
+      "key": "op_far",
+      "id": "boolean",
+      "args": {
+        "target_ref": {
+          "$step": "op_near"
+        },
+        "tool_ref": {
+          "$step": "far"
+        },
+        "type": "Unite"
+      }
+    },
+    {
+      "key": "near_hub",
+      "id": "create_cylinder",
+      "args": {
+        "diameter_mm": 48,
+        "height_mm": 5.5,
+        "center_mm": [
+          250.0673198,
+          2.75,
+          338.0463344
+        ],
+        "axis": "Y"
+      }
+    },
+    {
+      "key": "op_near_hub",
+      "id": "boolean",
+      "args": {
+        "target_ref": {
+          "$step": "op_far"
+        },
+        "tool_ref": {
+          "$step": "near_hub"
+        },
+        "type": "Unite"
+      }
+    },
+    {
+      "key": "far_hub",
+      "id": "create_cylinder",
+      "args": {
+        "diameter_mm": 48,
+        "height_mm": 5.5,
+        "center_mm": [
+          250.0673198,
+          -37.75,
+          338.0463344
+        ],
+        "axis": "Y"
+      }
+    },
+    {
+      "key": "op_far_hub",
+      "id": "boolean",
+      "args": {
+        "target_ref": {
+          "$step": "op_near_hub"
+        },
+        "tool_ref": {
+          "$step": "far_hub"
+        },
+        "type": "Unite"
+      }
+    },
+    {
+      "key": "pivot",
+      "id": "create_cylinder",
+      "args": {
+        "diameter_mm": 20,
+        "height_mm": 50,
+        "center_mm": [
+          250.0673198,
+          -17.5,
+          338.0463344
+        ],
+        "axis": "Y"
+      }
+    },
+    {
+      "key": "op_pivot",
+      "id": "boolean",
+      "args": {
+        "target_ref": {
+          "$step": "op_far_hub"
+        },
+        "tool_ref": {
+          "$step": "pivot"
+        },
+        "type": "Subtract"
+      }
+    },
+    {
+      "key": "guide",
+      "id": "create_cylinder",
+      "args": {
+        "diameter_mm": 22,
+        "height_mm": 200,
+        "center_mm": [
+          181,
+          -17.5,
+          210
+        ],
+        "axis": "Z"
+      }
+    },
+    {
+      "key": "op_guide",
+      "id": "boolean",
+      "args": {
+        "target_ref": {
+          "$step": "op_pivot"
+        },
+        "tool_ref": {
+          "$step": "guide"
+        },
+        "type": "Subtract"
+      }
+    },
+    {
+      "key": "die",
+      "id": "create_cylinder",
+      "args": {
+        "diameter_mm": 45,
+        "height_mm": 36,
+        "center_mm": [
+          181,
+          -17.5,
+          -4
+        ],
+        "axis": "Z"
+      }
+    },
+    {
+      "key": "op_die",
+      "id": "boolean",
+      "args": {
+        "target_ref": {
+          "$step": "op_guide"
+        },
+        "tool_ref": {
+          "$step": "die"
+        },
+        "type": "Subtract"
+      }
+    },
+    {
+      "key": "slot",
+      "id": "create_block",
+      "args": {
+        "x_mm": 44,
+        "y_mm": 15,
+        "z_mm": 10,
+        "center_mm": [
+          203,
+          -17.5,
+          -17
+        ]
+      }
+    },
+    {
+      "key": "op_slot",
+      "id": "boolean",
+      "args": {
+        "target_ref": {
+          "$step": "op_die"
+        },
+        "tool_ref": {
+          "$step": "slot"
+        },
+        "type": "Subtract"
+      }
+    },
+    {
+      "key": "mount_45_5",
+      "id": "create_cylinder",
+      "args": {
+        "diameter_mm": 9.53,
+        "height_mm": 24,
+        "center_mm": [
+          45.04,
+          -54.5,
+          -10
+        ],
+        "axis": "Z"
+      }
+    },
+    {
+      "key": "op_mount_45_5",
+      "id": "boolean",
+      "args": {
+        "target_ref": {
+          "$step": "op_slot"
+        },
+        "tool_ref": {
+          "$step": "mount_45_5"
+        },
+        "type": "Subtract"
+      }
+    },
+    {
+      "key": "mount_45_79",
+      "id": "create_cylinder",
+      "args": {
+        "diameter_mm": 9.53,
+        "height_mm": 24,
+        "center_mm": [
+          45.04,
+          19.5,
+          -10
+        ],
+        "axis": "Z"
+      }
+    },
+    {
+      "key": "op_mount_45_79",
+      "id": "boolean",
+      "args": {
+        "target_ref": {
+          "$step": "op_mount_45_5"
+        },
+        "tool_ref": {
+          "$step": "mount_45_79"
+        },
+        "type": "Subtract"
+      }
+    },
+    {
+      "key": "mount_141_5",
+      "id": "create_cylinder",
+      "args": {
+        "diameter_mm": 9.53,
+        "height_mm": 24,
+        "center_mm": [
+          141.04,
+          -54.5,
+          -10
+        ],
+        "axis": "Z"
+      }
+    },
+    {
+      "key": "op_mount_141_5",
+      "id": "boolean",
+      "args": {
+        "target_ref": {
+          "$step": "op_mount_45_79"
+        },
+        "tool_ref": {
+          "$step": "mount_141_5"
+        },
+        "type": "Subtract"
+      }
+    },
+    {
+      "key": "mount_141_79",
+      "id": "create_cylinder",
+      "args": {
+        "diameter_mm": 9.53,
+        "height_mm": 24,
+        "center_mm": [
+          141.04,
+          19.5,
+          -10
+        ],
+        "axis": "Z"
+      }
+    },
+    {
+      "key": "op_mount_141_79",
+      "id": "boolean",
+      "args": {
+        "target_ref": {
+          "$step": "op_mount_141_5"
+        },
+        "tool_ref": {
+          "$step": "mount_141_79"
+        },
+        "type": "Subtract"
+      }
+    },
+    {
+      "key": "bolt",
+      "id": "create_cylinder",
+      "args": {
+        "diameter_mm": 10.105569428,
+        "height_mm": 42,
+        "center_mm": [
+          65,
+          -17.5,
+          272
+        ],
+        "axis": "Z"
+      }
+    },
+    {
+      "key": "op_bolt",
+      "id": "boolean",
+      "args": {
+        "target_ref": {
+          "$step": "op_mount_141_79"
+        },
+        "tool_ref": {
+          "$step": "bolt"
+        },
+        "type": "Subtract"
+      }
+    },
+    {
+      "key": "bolt_entry_raw",
+      "id": "create_cone",
+      "args": {
+        "diameter1_mm": 10.105569428,
+        "diameter2_mm": 14.105569428,
+        "height_mm": 2,
+        "base_mm": [
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "key": "bolt_entry",
+      "id": "transform_operation",
+      "args": {
+        "target_ref": {
+          "$step": "bolt_entry_raw"
+        },
+        "rotation_deg": [
+          180,
+          0,
+          0
+        ],
+        "translation_mm": [
+          65,
+          -17.5,
+          291.4
+        ]
+      }
+    },
+    {
+      "key": "op_bolt_entry",
+      "id": "boolean",
+      "args": {
+        "target_ref": {
+          "$step": "op_bolt"
+        },
+        "tool_ref": {
+          "$step": "bolt_entry"
+        },
+        "type": "Subtract"
+      }
+    },
+    {
+      "key": "screw_y",
+      "id": "create_cylinder",
+      "args": {
+        "diameter_mm": 4.917468245,
+        "height_mm": 20,
+        "center_mm": [
+          181,
+          -4,
+          136.5
+        ],
+        "axis": "Y"
+      }
+    },
+    {
+      "key": "op_screw_y",
+      "id": "boolean",
+      "args": {
+        "target_ref": {
+          "$step": "op_bolt_entry"
+        },
+        "tool_ref": {
+          "$step": "screw_y"
+        },
+        "type": "Subtract"
+      }
+    },
+    {
+      "key": "screw_y_entry_raw",
+      "id": "create_cone",
+      "args": {
+        "diameter1_mm": 4.917468245,
+        "diameter2_mm": 8.917468245,
+        "height_mm": 2,
+        "base_mm": [
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "key": "screw_y_entry",
+      "id": "transform_operation",
+      "args": {
+        "target_ref": {
+          "$step": "screw_y_entry_raw"
+        },
+        "rotation_deg": [
+          90,
+          0,
+          0
+        ],
+        "translation_mm": [
+          181,
+          6,
+          136.5
+        ]
+      }
+    },
+    {
+      "key": "op_screw_y_entry",
+      "id": "boolean",
+      "args": {
+        "target_ref": {
+          "$step": "op_screw_y"
+        },
+        "tool_ref": {
+          "$step": "screw_y_entry"
+        },
+        "type": "Subtract"
+      }
+    },
+    {
+      "key": "screw_x",
+      "id": "create_cylinder",
+      "args": {
+        "diameter_mm": 4.917468245,
+        "height_mm": 20,
+        "center_mm": [
+          208,
+          -17.5,
+          0
+        ],
+        "axis": "X"
+      }
+    },
+    {
+      "key": "op_screw_x",
+      "id": "boolean",
+      "args": {
+        "target_ref": {
+          "$step": "op_screw_y_entry"
+        },
+        "tool_ref": {
+          "$step": "screw_x"
+        },
+        "type": "Subtract"
+      }
+    },
+    {
+      "key": "screw_x_entry_raw",
+      "id": "create_cone",
+      "args": {
+        "diameter1_mm": 4.917468245,
+        "diameter2_mm": 8.917468245,
+        "height_mm": 2,
+        "base_mm": [
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "key": "screw_x_entry",
+      "id": "transform_operation",
+      "args": {
+        "target_ref": {
+          "$step": "screw_x_entry_raw"
+        },
+        "rotation_deg": [
+          0,
+          -90,
+          0
+        ],
+        "translation_mm": [
+          217.4,
+          -17.5,
+          0
+        ]
+      }
+    },
+    {
+      "key": "op_screw_x_entry",
+      "id": "boolean",
+      "args": {
+        "target_ref": {
+          "$step": "op_screw_x"
+        },
+        "tool_ref": {
+          "$step": "screw_x_entry"
+        },
+        "type": "Subtract"
+      }
+    }
+  ]
+}

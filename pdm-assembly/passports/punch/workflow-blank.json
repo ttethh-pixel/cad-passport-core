@@ -1,0 +1,203 @@
+{
+  "version": 2,
+  "steps": [
+    {
+      "key": "raw",
+      "id": "create_cone",
+      "args": {
+        "diameter1_mm": 10,
+        "diameter2_mm": 12,
+        "height_mm": 1,
+        "base_mm": [
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "key": "nose",
+      "id": "transform_operation",
+      "args": {
+        "target_ref": {
+          "$step": "raw"
+        },
+        "rotation_deg": [
+          180,
+          0,
+          0
+        ],
+        "translation_mm": [
+          0,
+          0,
+          -17
+        ]
+      }
+    },
+    {
+      "key": "shank",
+      "id": "create_cylinder",
+      "args": {
+        "diameter_mm": 12,
+        "height_mm": 15,
+        "axis": "Z",
+        "center_mm": [
+          0,
+          0,
+          -9.5
+        ]
+      }
+    },
+    {
+      "key": "thread_blank",
+      "id": "boolean",
+      "args": {
+        "target_ref": {
+          "$step": "nose"
+        },
+        "tool_ref": {
+          "$step": "shank"
+        },
+        "type": "Unite"
+      }
+    },
+    {
+      "key": "neck",
+      "id": "create_cylinder",
+      "args": {
+        "diameter_mm": 10.5,
+        "height_mm": 2,
+        "axis": "Z",
+        "center_mm": [
+          0,
+          0,
+          -1
+        ]
+      }
+    },
+    {
+      "key": "relieved",
+      "id": "boolean",
+      "args": {
+        "target_ref": {
+          "$step": "thread_blank"
+        },
+        "tool_ref": {
+          "$step": "neck"
+        },
+        "type": "Unite"
+      }
+    },
+    {
+      "key": "flange",
+      "id": "create_cylinder",
+      "args": {
+        "diameter_mm": 30,
+        "height_mm": 9,
+        "axis": "Z",
+        "center_mm": [
+          0,
+          0,
+          4.5
+        ]
+      }
+    },
+    {
+      "key": "flanged",
+      "id": "boolean",
+      "args": {
+        "target_ref": {
+          "$step": "relieved"
+        },
+        "tool_ref": {
+          "$step": "flange"
+        },
+        "type": "Unite"
+      }
+    },
+    {
+      "key": "land",
+      "id": "create_cylinder",
+      "args": {
+        "diameter_mm": 12,
+        "height_mm": 25.75,
+        "axis": "Z",
+        "center_mm": [
+          0,
+          0,
+          21.875
+        ]
+      }
+    },
+    {
+      "key": "punch",
+      "id": "boolean",
+      "args": {
+        "target_ref": {
+          "$step": "flanged"
+        },
+        "tool_ref": {
+          "$step": "land"
+        },
+        "type": "Unite"
+      }
+    },
+    {
+      "key": "rounded",
+      "id": "fillet_edges",
+      "args": {
+        "edge_refs": [
+          {
+            "$select": {
+              "target": {
+                "$step": "punch"
+              },
+              "kind": "edge",
+              "bounds": {
+                "min_mm": [
+                  -6,
+                  -6,
+                  9
+                ],
+                "max_mm": [
+                  6,
+                  6,
+                  9
+                ],
+                "tolerance_mm": 0.0001
+              }
+            }
+          }
+        ],
+        "radius_mm": 8.999
+      }
+    },
+    {
+      "key": "chamfer",
+      "id": "create_cone",
+      "args": {
+        "diameter1_mm": 11.5,
+        "diameter2_mm": 12,
+        "height_mm": 0.25,
+        "base_mm": [
+          0,
+          0,
+          34.75
+        ]
+      }
+    },
+    {
+      "key": "preform",
+      "id": "boolean",
+      "args": {
+        "target_ref": {
+          "$step": "rounded"
+        },
+        "tool_ref": {
+          "$step": "chamfer"
+        },
+        "type": "Unite"
+      }
+    }
+  ]
+}
