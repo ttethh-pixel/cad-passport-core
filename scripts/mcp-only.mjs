@@ -63,7 +63,7 @@ try{
     timer.crops=+((performance.now()-t)/1000).toFixed(4);
     fs.writeFileSync(path.join(dir,'crops.json'),JSON.stringify(pages));
   }
-  const row={study123:process.env.TFLEX_STUDY_123??"",study122:process.env.TFLEX_STUDY_122??"",study121:process.env.TFLEX_STUDY_121??"",study120:process.env.TFLEX_STUDY_120??'',index:i+1,sha,version,study119:process.env.TFLEX_STUDY_119??'',recovery:s.recovery119?.method,captions:s.captions119?.candidates.length,study:process.env.TFLEX_STUDY_117??'',views:s.material.views.map(v=>v.box),
+  const row={study124:process.env.TFLEX_STUDY_124??"",study123:process.env.TFLEX_STUDY_123??"",study122:process.env.TFLEX_STUDY_122??"",study121:process.env.TFLEX_STUDY_121??"",study120:process.env.TFLEX_STUDY_120??'',index:i+1,sha,version,study119:process.env.TFLEX_STUDY_119??'',recovery:s.recovery119?.method,captions:s.captions119?.candidates.length,study:process.env.TFLEX_STUDY_117??'',views:s.material.views.map(v=>v.box),
     roles:s.roles.views.map(v=>v.role),registration:!!s.registration118,study118:process.env.TFLEX_STUDY_118??'',regions:s.roles.views.length,layout:s.roles.layout?.status??null,links:s.dimensions.links.length,
     tasks:s.reading_tasks.length,detected:raw.detected,chroma:!!s.chroma117,budget:s.budget117?.votes??null,
     seconds:timer,total_s:+Object.values(timer).reduce((a,b)=>a+b,0).toFixed(4)};

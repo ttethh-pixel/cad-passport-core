@@ -31,11 +31,11 @@ export function geometry(record,rules=[]){
     values.set(f.id+'.'+key,{...v,feature:f.id});
   }
   const checks=rules.map(({kind,refs})=>{
-    const arity={wall:3,tangent:3,angle_sum:3,difference:3,sum:3,equal:2,diameter_radius:2,blind_depth:2,inside:3,symmetric:2,level:3,pattern:3,enclosed:3};
+    const arity={wall:3,tangent:3,angle_sum:3,angle_equal:2,difference:3,sum:3,equal:2,diameter_radius:2,blind_depth:2,inside:3,symmetric:2,level:3,pattern:3,enclosed:3};
     if(!Object.hasOwn(arity,kind)||!Array.isArray(refs)||refs.length<arity[kind]||
       (kind!=='sum'&&refs.length!==arity[kind])||new Set(refs).size!==refs.length)throw Error('Check distinct parameter references and rule arity');
     const params=refs.map(k=>values.get(k));
-    if(params.some((v,i)=>!v||(kind==='angle_sum'?!['°','deg'].includes(v.unit):kind==='pattern'&&i===2?!['count','pcs','шт','1'].includes(v.unit):!['mm','мм'].includes(v.unit))))
+    if(params.some((v,i)=>!v||(['angle_sum','angle_equal'].includes(kind)?!['°','deg'].includes(v.unit):kind==='pattern'&&i===2?!['count','pcs','шт','1'].includes(v.unit):!['mm','мм'].includes(v.unit))))
       return {kind,refs,status:'review',reason:'Missing numeric evidence or unit'};
     const [a,b,c]=params.map(v=>v.value);
     const eq=(x,y)=>Math.abs(x-y)<=1e-6;
@@ -43,6 +43,7 @@ export function geometry(record,rules=[]){
       wall:()=>a>b&&b>=0&&c>0&&eq(a-b,2*c),
       tangent:()=>b>0&&c>0&&eq(a,b+c),
       difference:()=>a>b&&b>=0&&eq(a-b,c),
+      angle_equal:()=>a>0&&a<=360&&b>0&&b<=360&&eq(a,b),
       angle_sum:()=>a>0&&a<=360&&b>0&&c>0&&eq(a,b+c),
       enclosed:()=>a>0&&b>0&&a+b<c,
       sum:()=>eq(a,params.slice(1).reduce((n,p)=>n+p.value,0)),

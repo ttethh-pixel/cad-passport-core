@@ -6,6 +6,8 @@ const local=name=>read(new URL(name,import.meta.url));
 const truth=local('bindings.json'),text=local('text.json'),panel=local('../pilot-1.10.8/regions.json');
 const datums=local('datums123.json');
 const variants=process.env.TFLEX_OFFLINE_VARIANTS?read(process.env.TFLEX_OFFLINE_VARIANTS):[];
+const audit=process.env.TFLEX_OFFLINE_ENDS;
+const records=['run,id,n,side,expected,actual,source,label,transfer'];
 const ids=new Set();
 const distance=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
 function same(a,b){
@@ -15,7 +17,7 @@ function caption([x,y,w,h],[a,b,u,v]){
  const area=Math.max(0,Math.min(a+u,x+w)-Math.max(a,x))*Math.max(0,Math.min(b+v,y+h)-Math.max(b,y));
  return area>=.9*w*h&&u*v<=4*w*h;
 }
-console.log('run,id,expected,proposed,paired,correct,fp,fn,overall_total,overall_ok,step_total,step_ok,task_links,task_ok,misses,extra,matched,total_s,unique_correct,candidate_correct,held,mode,prepare_s,detect_s,start_s,interpret_s,crops_s,mode122,candidates,candidate_fp,verified,verified_fp,within_scale,local,local_ok,local_diameter,local_questions,correct_ids,mode123,variant,tiny,compact,oriented,known_ends,correct_ends,wrong_ends,known_pairs,correct_pairs,axis_hits,datum_errors,unmatched_datums');
+console.log('run,id,expected,proposed,paired,correct,fp,fn,overall_total,overall_ok,step_total,step_ok,task_links,task_ok,misses,extra,matched,total_s,unique_correct,candidate_correct,held,mode,prepare_s,detect_s,start_s,interpret_s,crops_s,mode122,candidates,candidate_fp,verified,verified_fp,within_scale,local,local_ok,local_diameter,local_questions,correct_ids,mode123,variant,tiny,compact,oriented,known_ends,correct_ends,wrong_ends,known_pairs,correct_pairs,axis_hits,datum_errors,unmatched_datums,mode124');
 for(const dir of process.argv.slice(2)){
  const seen=new Set();
  for(const job of fs.readFileSync(dir+'/jobs.jsonl','utf8').trim().split('\n').map(JSON.parse)){
@@ -67,13 +69,20 @@ for(const dir of process.argv.slice(2)){
     const l=matchedLinks[i],answer=pred.find(p=>p.label_id===l?.label_id);
     const expectedTypes=[t.from,t.to];
     const actual=[answer?.from,answer?.to];
-    if(l&&distance(hits[i].ends[0],l.anchors[1])<distance(hits[i].ends[0],l.anchors[0]))actual.reverse();
+    const reverse=l&&distance(hits[i].ends[0],l.anchors[1])<distance(hits[i].ends[0],l.anchors[0]);
+    if(reverse)actual.reverse();
     if(!expectedTypes.includes('unknown')){
       pairs++;
       if(expectedTypes.every((k,j)=>k===actual[j]))complete++;
     }
     expectedTypes.forEach((k,j)=>{
       if(k==='unknown')return;
+      if(audit){
+        const e=answer?.evidence[reverse?1-j:j];
+        if(e)assert.equal(e.kind,actual[j]);
+        const paths=e?.projections?.map(p=>p.transfer+(p.raster?'_raster':'_vector')).join('|');
+        records.push([dir,id,t.n,j,k,actual[j]??'unknown',e?.source??(l?'missing_datum':'missing_link'),l?.label_id,paths].join(','));
+      }
       ends++;
       if(k===actual[j]){good++;if(k==='axis')axisHits++}
       else if(actual[j]&&actual[j]!=='unknown')errors.push(t.n+'-'+j+'-'+k+'-'+actual[j]);
@@ -105,6 +114,8 @@ for(const dir of process.argv.slice(2)){
     [...used].filter(l=>!sheet.dimensions.ambiguous.includes(l.label_id)).length,
     [...used].filter(l=>l.status==='candidate'&&!sheet.dimensions.ambiguous.includes(l.label_id)).length,
     sheet.dimensions.review121?.length??0,job.study121??'',job.seconds.prepare_drawing_passport,
-    job.seconds.detect_labels,job.seconds.start_analysis,job.seconds.interpret_sheet,job.seconds.crops,job.study122??'',candidates.length,candidates.filter(l=>!used.has(l)).length,verified.length,verified.filter(l=>!used.has(l)).length,within,local.length,localOK,localDia,sheet.dimensions.local122?.questions.length??0,[...used].map(l=>l.label_id).join('|'),job.study123??'',test?.variant??'original',tiny,expected.filter(t=>has(t,false)).length,expected.filter(t=>has(t,true)).length,ends,good,errors.length,pairs,complete,axisHits,errors.join('|'),unmatched.length].join(','));
+    job.seconds.detect_labels,job.seconds.start_analysis,job.seconds.interpret_sheet,job.seconds.crops,job.study122??'',candidates.length,candidates.filter(l=>!used.has(l)).length,verified.length,verified.filter(l=>!used.has(l)).length,within,local.length,localOK,localDia,sheet.dimensions.local122?.questions.length??0,[...used].map(l=>l.label_id).join('|'),job.study123??'',test?.variant??'original',tiny,expected.filter(t=>has(t,false)).length,expected.filter(t=>has(t,true)).length,ends,good,errors.length,pairs,complete,axisHits,errors.join('|'),unmatched.length,job.study124??''].join(','));
  }
 }
+
+if(audit)fs.writeFileSync(audit,records.join('\n')+'\n');

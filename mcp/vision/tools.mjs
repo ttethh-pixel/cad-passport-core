@@ -1,3 +1,6 @@
+import {captionAnswers124} from './caption124.mjs';
+import {chain124,focus124} from './chain124.mjs';
+import {axis124} from './axis124.mjs';
 import {datums123} from './datums123.mjs';
 import {caption123} from './caption123.mjs';
 import {study122} from './study122.mjs';
@@ -74,7 +77,7 @@ const side=obj({view_id:str,origin:point,target:point,direction:choice('x','y'),
 const pair=obj({feature_id:str,axis:choice('X','Y','Z'),first:side,second:side});
 const profile={box,axis:choice('x','y'),entry:choice('min','max'),expected:choice('blind_bore','through_bore','pin','outer_cylinder')};
 const sections=list(obj({...profile,feature_id:str,view_id:str,exits:list(point,2,2)},['feature_id','view_id','box','axis','entry','expected']),24);
-const rules=list(obj({kind:choice('wall','tangent','difference','angle_sum','sum','equal','diameter_radius','blind_depth','inside','symmetric','level','pattern','enclosed'),
+const rules=list(obj({kind:choice('wall','tangent','difference','angle_sum','angle_equal','sum','equal','diameter_radius','blind_depth','inside','symmetric','level','pattern','enclosed'),
   refs:{...list(str,30,2),description:'feature.parameter в порядке аргументов правила из skill'}}));
 const pairs=list(pair),page={offset:{type:'integer',minimum:0},limit:{type:'integer',minimum:1,maximum:100}};
 export const compiledPlan=r=>compile(r,r.body.passport.engineering);
@@ -89,7 +92,7 @@ const specs={...analysisTools,
     {draft:{type:'object'},readings:list({type:'object',properties:{label_id:str,value:num,unit:str,kind:str},required:['label_id','value','unit','kind']},64)},['draft','readings']],
   tflex_profile_bands:['Получи перекрывающиеся участки вала или проверь отдельные ответы по ним. Только гипотеза.',
     {answers:list({type:'object'},8)}],
-  tflex_interpret_sheet:['До первого черновика выдели виды, опоры размеров, границы материала и гипотезы в пикселях. Без номиналов по масштабу и без допуска.',{}],
+  tflex_interpret_sheet:['До первого черновика выдели виды, опоры размеров, границы материала и гипотезы в пикселях. Без номиналов по масштабу и без допуска. Для проверки подписей верни caption_answers по выданным идентификаторам.',{caption_answers:list(obj({caption_id:str,view_id:str,text:{type:'string',maxLength:100}}),8)}],
   tflex_recheck_view:['Покажи фрагмент спорной проекции по оси или view_id и укажи ошибочные операции POINTS. Без записи.',{draft:{type:'object'},axis:choice('X','Y','Z'),view_id:str},['draft']],
   tflex_reconstruct_geometry:['Сверь контуры, отверстия, размеры и repair после tflex_assess_shape. Варианты с guard.blocked запрещены. px_per_mm только при независимом масштабе. Без записи.',
     {draft:{type:'object'},nominal_answer:{type:'object'},px_per_mm:{type:'number',exclusiveMinimum:0},variant_id:str,include_timings:{type:'boolean'},recover_blocked:{type:'boolean'},preserve_channels:{type:'boolean'}},['draft']],
@@ -242,9 +245,16 @@ export async function runVision(store,name,a,preview){
     if(process.env.TFLEX_STUDY_120==='conflict'&&process.env.TFLEX_STUDY_121==='joint'&&
        process.env.TFLEX_STUDY_122)
       study122(c.src,await labels(c),value,process.env.TFLEX_STUDY_122);
+    let crops124;
+    if(process.env.TFLEX_STUDY_123==='combined'){
+      if(['chain','combined','guarded'].includes(process.env.TFLEX_STUDY_124))chain124(value.dimensions);
+      if(['focus','combined','guarded'].includes(process.env.TFLEX_STUDY_124))crops124=focus124(c.src,await labels(c),value.dimensions);
+    }
     if(['datums','supported','combined'].includes(process.env.TFLEX_STUDY_123))
       value.dimensions.datums123=datums123(c.src,value,c.layers,process.env.TFLEX_STUDY_123!=='datums');
-    c.interpretation={revision:r.revision,value};
+    if(value.dimensions.datums123&&['vector','ring','mixed','combined','corner','guarded'].includes(process.env.TFLEX_STUDY_124))
+      axis124(c.src,value,c.layers,process.env.TFLEX_STUDY_124);
+    c.interpretation={revision:r.revision,value,crops124};
     return value;
   }
   if(name==='tflex_check_readings'){
@@ -308,6 +318,8 @@ export async function runVision(store,name,a,preview){
   if(name==='tflex_interpret_sheet'){
     const result=await interpretation();
     const extra=['caption','combined'].includes(process.env.TFLEX_STUDY_123)?caption123(c.src,result):{};
+    if(a.caption_answers!==undefined)
+      extra.caption_evidence124=captionAnswers124(extra.caption_review123?.requests??[],a.caption_answers);
     return {...base,...result,...extra};
   }
   if(name==='tflex_bind_readings'||name==='tflex_review_features'){
@@ -531,7 +543,9 @@ export async function runVision(store,name,a,preview){
   const found=await labels(c);
   if(name==='tflex_read_batch')return batch(store,r,c.src,found,a);
   if(name==='tflex_detect_labels'){
+    const crops=c.interpretation?.revision===r.revision&&c.interpretation.crops124;
     let selected=forTile(r,found,a.tile);
+    if(crops?.size)selected=selected.map(l=>crops.has(l.id)?{...l,reading_box120:crops.get(l.id)}:l);
     if(a.label_ids){
       if(!Array.isArray(a.label_ids)||a.label_ids.length>8)throw Error('Choose at most eight labels');
       selected=a.label_ids.map(id=>selected.find(l=>l.id===id));
