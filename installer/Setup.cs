@@ -71,7 +71,7 @@ namespace TflexSetup {
       var form=new Form{Text="T-FLEX Harness  "+Release,Width=620,Height=347,
         StartPosition=FormStartPosition.CenterScreen,MaximizeBox=false,FormBorderStyle=FormBorderStyle.FixedDialog};
       var cad=new TextBox{Left=20,Top=82,Width=555,Text=Path.Combine(Programs,"T-FLEX CAD 17")};
-      var pdm=new TextBox{Left=20,Top=145,Width=555,Text=Directory.Exists(@"D:\PDM\Проекты")?@"D:\PDM":""};
+      var pdm=new TextBox{Left=20,Top=145,Width=555,Text=Directory.Exists(@"C:\PDM\Проекты")?@"C:\PDM":""};
       var install=new Button{Left=377,Top=248,Width=200,Height=32,Text="Установить комплект"};
       var undo=new Button{Left=20,Top=248,Width=185,Height=32,Text="Откатить мост"};
       var dest=new TextBox{Left=20,Top=205,Width=555,ReadOnly=true,Text=Path.Combine(InstallPath,Bundle)};
