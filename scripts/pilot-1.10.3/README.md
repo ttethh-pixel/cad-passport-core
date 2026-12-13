@@ -11,6 +11,7 @@ python "$pilot/test_features.py"
 python "$pilot/score.py"
 python "$pilot/kinds.py"
 python "$pilot/labels.py"
+python "$pilot/events.py"
 ```
 
 ## Опыты

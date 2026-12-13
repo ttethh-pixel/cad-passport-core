@@ -76,7 +76,7 @@ for case in cases:
   if sel!=initial:assert not sel['guard']['blocked'] and sel['variant_id'] in rec['comparison']['variant_ids'] and sel['ready_for_construction']==False
   cmp=rec.get('comparison',{})
   summary=r.get('readings',{})
-  diag.append(dict(**info,links=len(s['dimensions']['links']),labels=len(s.get('anchors',{}).get('label_ids',[])) if 'labels_first' in t else 0,readings=summary.get('total',0),matched=summary.get('matched',0),conflicts=summary.get('conflicts',0),review=summary.get('review',0),axial=len(s.get('axial',{}).get('hypotheses',[])) if case in ['axial','combined'] else 0,proposals=r.get('options',0),retention=len(cmp.get('retention',[])),lost=sum('VERIFY_LOST_MACHINING' in c['reasons'] for c in cmp.get('deferred',[])),chosen=r['stage'],origin=r.get('origin','initial')))
+  diag.append(dict(**info,links=len(s['dimensions']['links']),labels=len(s.get('anchors',{}).get('label_ids',[])) if 'labels_first' in t else 0,readings=summary.get('total',0),matched=summary.get('matched',0),conflicts=summary.get('conflicts',0),review=summary.get('review',0),axial=len(s.get('axial',{}).get('hypotheses',[])),proposals=r.get('options',0),retention=len(cmp.get('retention',[])),lost=sum('VERIFY_LOST_MACHINING' in c.get('reasons',[c.get('reason')]) for c in cmp.get('deferred',[])),chosen=r['stage'],origin=r.get('origin','initial')))
   a=metric(i,initial.get('plan'));b=metric(i,sel.get('plan')) if sel!=initial else a
   if r.get('error'):a['reason']=b['reason']=r['error']
   elif initial.get('feature_review',{}).get('blocked'):a['reason']=b['reason']='blocked'
