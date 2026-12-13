@@ -1,7 +1,7 @@
 // Determine the direction from a local dimension, not the aspect ratio
 // of a single digit. Rotate the coordinate system to test the competing
 // horizontal interpretation with exactly the same rules.
-function aligned({width,height,data},box,vertical){
+function aligned({width,height,data},box,vertical,offsetOnly=false){
  const [x,y,w,h]=vertical?box:[box[1],box[0],box[3],box[2]];
  const cx=x+w/2,cy=y+h/2;
  function ink(a,b){
@@ -53,6 +53,10 @@ function aligned({width,height,data},box,vertical){
    }
    if(total&&n<.82*total)continue;
    if(!total&&s<0&&Math.abs(u-cx)>.12*w+1)continue;
+   if(offsetOnly){
+     if(center)continue;
+     return {ends:vertical?[[u,a],[u,b]]:[[a,u],[b,u]],outside:s<0};
+   }
    return true;
   }
  }
@@ -76,4 +80,9 @@ export function upright120(src,box){
  }
  if(n<8||n>.72*w*h||r-l<3||b-t<3)return null;
  return aligned(src,box,true)&&!aligned(src,box,false)?90:null;
+}
+
+export function offsetEnds121(src,box,vertical){
+ if(!box||Math.max(...box.slice(2))>100||Math.min(...box.slice(2))<6)return;
+ return aligned(src,box,vertical,true)||undefined;
 }

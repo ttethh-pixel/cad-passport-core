@@ -1,3 +1,6 @@
+import {colourLink121} from './colourLink121.mjs';
+import {offset121} from './offset121.mjs';
+import {revise121} from './shaft121.mjs';
 import {reading120,reviewFrames120} from './reading120.mjs';
 import {captions119} from './captions119.mjs';
 import {enabled117} from './study117.mjs';
@@ -227,6 +230,12 @@ export async function runVision(store,name,a,preview){
     if(['guard','conflict'].includes(process.env.TFLEX_STUDY_120)){
       value.dimensions=reviewFrames120(value.dimensions,await labels(c),process.env.TFLEX_STUDY_120==='conflict');
     }
+    if(process.env.TFLEX_STUDY_120==='conflict'&&process.env.TFLEX_STUDY_121)
+      revise121(c.src,await labels(c),value,['offset','colour','joint','bounded'].includes(process.env.TFLEX_STUDY_121)?'focused':process.env.TFLEX_STUDY_121);
+    if(process.env.TFLEX_STUDY_120==='conflict'&&['offset','joint','bounded'].includes(process.env.TFLEX_STUDY_121))
+      offset121(c.src,await labels(c),value,process.env.TFLEX_STUDY_121!=='offset');
+    if(process.env.TFLEX_STUDY_120==='conflict'&&['colour','joint'].includes(process.env.TFLEX_STUDY_121))
+      colourLink121(await labels(c),value);
     c.interpretation={revision:r.revision,value};
     return value;
   }

@@ -1,3 +1,4 @@
+import {offset121} from '../mcp/vision/offset121.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {upright120} from '../mcp/vision/upright120.mjs';
@@ -49,4 +50,22 @@ test('reject an invalid crop and a transparent or out-of-range image',()=>{
  image.data.fill(0);
  assert.equal(upright120(image,box),null);
  assert.equal(upright120({},box),null);
+});
+
+test('reuse the offset arrow pair only with a compatible projection and two ends',()=>{
+ const l={id:'L4',rotation:90,box,reading_box120:box};
+ const views=[{id:'P1',axes:['X','Z'],box:[116,30,48,120]}];
+ for(const options of [{offset:true,one:true},{offset:true,broken:true},{horizontal:true,offset:true},{}]){
+   const sheet={roles:{views},material:{views},dimensions:{links:[]}};
+   offset121(drawing(options),[l],sheet);
+   assert.equal(sheet.dimensions.links.length,0);
+ }
+ const sheet={roles:{views},material:{views},dimensions:{links:[]}};
+ offset121(drawing({offset:true}),[l],sheet);
+ assert.equal(sheet.dimensions.links.length,1);
+ const [link]=sheet.dimensions.links;
+ assert.equal(link.kind,'overall');
+ assert.equal(link.axis,'Z');
+ assert.equal(link.status,'review');
+ assert.deepEqual(link.anchors,[[105,30],[105,150]]);
 });

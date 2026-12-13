@@ -13,7 +13,7 @@ function caption([x,y,w,h],[a,b,u,v]){
  const area=Math.max(0,Math.min(a+u,x+w)-Math.max(a,x))*Math.max(0,Math.min(b+v,y+h)-Math.max(b,y));
  return area>=.9*w*h&&u*v<=4*w*h;
 }
-console.log('run,id,expected,proposed,paired,correct,fp,fn,overall_total,overall_ok,step_total,step_ok,task_links,task_ok,misses,extra,matched,total_s');
+console.log('run,id,expected,proposed,paired,correct,fp,fn,overall_total,overall_ok,step_total,step_ok,task_links,task_ok,misses,extra,matched,total_s,unique_correct,candidate_correct,held,mode,prepare_s,detect_s,start_s,interpret_s,crops_s');
 for(const dir of process.argv.slice(2)){
  const seen=new Set();
  for(const job of fs.readFileSync(dir+'/jobs.jsonl','utf8').trim().split('\n').map(JSON.parse)){
@@ -43,6 +43,10 @@ for(const dir of process.argv.slice(2)){
   console.log([dir,id,expected.length,links.length,paired,hits.length,links.length-hits.length,miss.length,
     overall,ok('overall'),expected.length-overall,ok('step'),links.filter(l=>tasks.has(l.label_id)).length,
     [...used].filter(l=>tasks.has(l.label_id)).length,miss.join('|'),links.filter(l=>!used.has(l)).map(l=>l.label_id).join('|'),
-    hits.map(t=>t.n).join('|'),job.total_s].join(','));
+    hits.map(t=>t.n).join('|'),job.total_s,
+    [...used].filter(l=>!sheet.dimensions.ambiguous.includes(l.label_id)).length,
+    [...used].filter(l=>l.status==='candidate'&&!sheet.dimensions.ambiguous.includes(l.label_id)).length,
+    sheet.dimensions.review121?.length??0,job.study121??'',job.seconds.prepare_drawing_passport,
+    job.seconds.detect_labels,job.seconds.start_analysis,job.seconds.interpret_sheet,job.seconds.crops].join(','));
  }
 }
