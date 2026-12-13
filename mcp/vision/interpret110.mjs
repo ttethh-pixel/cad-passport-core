@@ -3,6 +3,7 @@ import {materialEvidence,materialMatch} from './material110.mjs';
 import {dimensionLinks,dimensionMatch} from './dimensions110.mjs';
 import {generateSheet,acrossViews} from './hypotheses110.mjs';
 import {comparison} from './engineering195.mjs';
+import {machiningReview} from './preserve111.mjs';
 
 export async function interpretSheet(ctx){
  const timings_ms={};
@@ -46,12 +47,18 @@ export function compareSheet(result,enabled=mechanisms,protect=true){
  const use=k=>enabled.includes(k);
  const base=result.candidates.filter(c=>!c.frame);
  const previous=protect&&base.some(protectsMachining)?comparison({...result,candidates:base}):null;
- const preserve=previous&&base.some(c=>protectsMachining(c)&&previous.variant_ids.includes(c.variant_id));
- const held=[];
+ const references=previous?base.filter(c=>protectsMachining(c)&&previous.variant_ids.includes(c.variant_id)):[];
+ const detailed=protect&&process.env.TFLEX_LEGACY_RETENTION!=='1';
+ const held=[],retention=[];
  const candidates=result.candidates.filter(c=>{
   if(!c.frame)return true;
   if(!(use('hypotheses')&&c.origin.startsWith('sheet_')||use('families')&&c.family_match))return false;
-  if(!preserve)return true;
+  if(!references.length)return true;
+  if(detailed&&!c.guard.blocked){
+   const audit=machiningReview(references,c);
+   retention.push(audit);
+   if(!audit.held)return true;
+  }
   if(!c.guard.blocked)held.push({variant_id:c.variant_id,reasons:['VERIFY_MACHINING_BEFORE_REPLACEMENT']});
   return false;
  });
@@ -60,8 +67,14 @@ export function compareSheet(result,enabled=mechanisms,protect=true){
  const deferred=[],notes=[];
  const scored=visible.map(c=>c.sheet_check?.agreement?.score??0);
  const best=Math.max(0,...scored);
+ // A fallback list may reintroduce old stock-only candidates. Preserve
+ // an alternative with the complete machining sequence when available.
+ const complete=detailed&&visible.some(c=>c.origin!=='draft'&&c.engineering?.features?.before_count>0&&
+   c.engineering.features.missing.length===0&&c.engineering.features.changed.length===0&&
+   !c.engineering.volume_codes.length);
  for(const [i,c] of visible.entries()){
   const check=c.sheet_check,reasons=[];
+  if(complete&&c.engineering?.features?.missing.length)reasons.push('VERIFY_LOST_MACHINING');
   if(use('boundaries')&&check?.material?.risk)reasons.push(...check.material.codes);
   if(use('bindings')&&check?.dimensions?.risk)reasons.push(...check.dimensions.codes);
   if(use('agreement')&&best>.6&&scored[i]+.25<best&&check?.agreement?.weakest<.5)
@@ -81,5 +94,6 @@ export function compareSheet(result,enabled=mechanisms,protect=true){
    section?{axis:'Z',reason:'VERIFY_SECTION'}:notes.length?{axis:'Z',reason:'CHECK_DIMENSION_ANCHORS'}:null:null);
  return {...prior,variant_ids:choice.map(c=>c.variant_id),deferred:[...prior.deferred,...held,...(changed?deferred:[])],
   all_disputed:prior.all_disputed||!!(visible.length&&!remain.length),
-  recheck,check_labels:[...new Set(notes)].slice(0,8),sheet_conflicts:deferred};
+  recheck,check_labels:[...new Set(notes)].slice(0,8),sheet_conflicts:deferred,
+  ...(detailed&&{retention})};
 }

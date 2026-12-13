@@ -12,6 +12,10 @@ import {operationLocks,keepBindings} from './correction193.mjs';
 import {normalizePoints,pointIssues} from './ops194.mjs';
 import {recheckView} from './recheck194.mjs';
 import {interpretSheet,compareSheet} from './interpret110.mjs';
+import {firstBrief} from './brief111.mjs';
+import {anchorBrief,checkReadings} from './anchors111.mjs';
+import {axialEvidence} from './axial111.mjs';
+import {axialFallback} from './axialFallback111.mjs';
 import {preflight} from './preflight.mjs';
 import {classifyRegions,parameters} from './evidence.mjs';
 import {batch,pages,renderBatch} from './batch.mjs';
@@ -44,6 +48,8 @@ const rules=list(obj({kind:choice('wall','tangent','difference','angle_sum','sum
 const pairs=list(pair),page={offset:{type:'integer',minimum:0},limit:{type:'integer',minimum:1,maximum:100}};
 export const compiledPlan=r=>compile(r,r.body.passport.engineering);
 const specs={...analysisTools,
+  tflex_check_readings:['Сверь readings с опорами надписей, единицами и черновиком. Без записи и допуска.',
+    {draft:{type:'object'},readings:list({type:'object',properties:{label_id:str,value:num,unit:str,kind:str},required:['label_id','value','unit','kind']},64)},['draft','readings']],
   tflex_interpret_sheet:['До первого черновика выдели виды, опоры размеров, границы материала и гипотезы в пикселях. Без номиналов по масштабу и без допуска.',{}],
   tflex_recheck_view:['Покажи фрагмент спорной проекции по оси или view_id и укажи ошибочные операции POINTS. Без записи.',{draft:{type:'object'},axis:choice('X','Y','Z'),view_id:str},['draft']],
   tflex_reconstruct_geometry:['Сверь контуры, отверстия, размеры и repair после tflex_assess_shape. Варианты с guard.blocked запрещены. px_per_mm только при независимом масштабе. Без записи.',
@@ -174,9 +180,27 @@ export async function runVision(store,name,a,preview){
     c.interpretation={revision:r.revision,value};
     return value;
   }
+  if(name==='tflex_check_readings'){
+    return {...base,...checkReadings(await sheet(),a.readings,a.draft)};
+  }
   if(name==='tflex_interpret_sheet'){
-    const {roles,material,dimensions,hypotheses,sheet:reading,timings_ms}=await sheet();
+    const value=await sheet();
+    const {roles,material,dimensions,hypotheses,sheet:reading}=value;
+    const timings_ms={...value.timings_ms};
+    let t=performance.now();
+    const brief=firstBrief(value);
+    timings_ms.brief=performance.now()-t;t=performance.now();
+    const anchors=anchorBrief(value);
+    timings_ms.anchors=performance.now()-t;t=performance.now();
+    let axial=axialEvidence({src:c.src,g:c.layers,report:value.report,reading:value});
+    if(!axial.hypotheses.length&&!roles.layout){
+      const start=performance.now();
+      axial=axialFallback(c.src);
+      timings_ms.axial_fallback=performance.now()-start;
+    }
+    timings_ms.axial=performance.now()-t;
     return {...base,roles,material,dimensions,hypotheses,families:reading.families,
+      brief,anchors,axial,
       warnings:reading.warnings,timings_ms,units:'source_px',next:'tflex_assess_shape'};
   }
   if(name==='tflex_recheck_view'){
