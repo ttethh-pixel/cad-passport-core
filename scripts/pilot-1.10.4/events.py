@@ -1,7 +1,6 @@
 """Measure actual interventions separately from changes in generative output."""
 import csv,json
 from pathlib import Path
-from collections import Counter
 
 dest=Path('results')
 rows=[]
@@ -21,7 +20,7 @@ for row in csv.DictReader((dest/'1.10.4.csv').open()):
         return round(timings[k]/1000,7) if k in timings else ''
     def codes(values):
         return '|'.join(sorted(set(values)))
-    hits=[(v.get('pattern') or {}).get('code') for v in features if v.get('proposed')]
+    hits=[(v.get('pattern') or {}).get('code') for v in features if v.get('proposed') and v.get('pattern')]
     wall=[w for v in features for w in (v.get('wall') or {}).get('issues',[])]
     proposed=load('assess').get('feature_review',{})
     variants=cmp.get('view_checks',[])
