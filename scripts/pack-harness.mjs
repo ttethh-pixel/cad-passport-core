@@ -25,6 +25,8 @@ for(const rel of ['LICENSE','GOAL.md','docs/iteration-protocol.md','docs/researc
   'mcp/building-instructions.txt','mcp/dsh-instructions.txt'])await copy(rel);
 for(const name of await readdir(path.join(root,'mcp')))if(/^[\w-]+\.m?js$/.test(name))await copy('mcp/'+name);
 await copy('pdm.config.example.json');
+// Ship the portable default, never the developer's private overrides.
+await copyFile(path.join(out,'pdm.config.example.json'),path.join(out,'pdm.config.json'));
 await walk('docs/pdm-assembly',rel=>rel.endsWith('.md'));
 await walk('mcp/pdm',rel=>rel.endsWith('.mjs'));
 await walk('mcp/assembly',rel=>rel.endsWith('.mjs')||rel.endsWith('/components.json'));

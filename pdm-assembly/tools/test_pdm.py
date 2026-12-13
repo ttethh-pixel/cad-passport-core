@@ -3,7 +3,7 @@ import unittest
 from pathlib import Path
 from pdm import scan, build, rank
 
-ROOT = Path('D:/PDM')
+ROOT = Path('C:/PDM')
 PRESS = 'Ручной пресс'
 AXIS = '00.00.06 Ось'
 DIE = '00.00.07 Матрица'

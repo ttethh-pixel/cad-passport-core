@@ -16,6 +16,14 @@ test('Exclusion, return, directory alias and write protection with synthetic PDM
   const io=createIO(opts);
   assert.deepEqual(await io.list(),['Проекты/Ось.grb']);
   await rename(source,excluded);
+  for(const name of ['Временно исключить','ВРЕМЕННО ИСКЛЮЧЕНО']){
+    const sub=join(archive,name);
+    await mkdir(sub);
+    await writeFile(join(sub,'скрыто.pdf'),'private');
+    await assert.rejects(io.input(join(sub,'скрыто.pdf')),/PDM_PATH_DENIED/);
+    await assert.rejects(io.read('Архив/'+name+'/скрыто.pdf'),/PDM_PATH_DENIED/);
+    await assert.rejects(checkedPath(join(root,'_Стенд',name,'скрыто.pdf')),/PDM_PATH_DENIED/);
+  }
   await symlink(hidden,join(projects,'alias'),'junction');
   assert.deepEqual(await io.list(),[]);
   await assert.rejects(checkedPath(excluded),/PDM_PATH_DENIED/);
@@ -25,5 +33,5 @@ test('Exclusion, return, directory alias and write protection with synthetic PDM
   assert.throws(()=>createIO({...opts,output:projects}),/PDM_PATH_DENIED/);
   await rename(excluded,source);
   assert.deepEqual(await createIO(opts).list(),['Проекты/Ось.grb']);
-  assert.equal(events.some(([,p])=>p.includes('исключено')||p.includes('alias')),false);
+  assert.equal(events.some(([,p])=>p.toLowerCase().includes('временно исключ')||p.includes('alias')),false);
 });

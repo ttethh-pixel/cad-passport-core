@@ -5,7 +5,7 @@
 Из каталога `pdm-assembly` в PowerShell, Python 3.10+ с Pillow, NumPy, pypdf. Для последней команды дополнительно нужен cadquery-ocp-novtk (проверено с 8.0.1.1.0). Папка обмеров должна быть новой.
 
 ```powershell
-python tools/pdm.py --image 'D:\PDM\_Стенд\Входные данные\A01\input.png' --out "$env:TEMP\press-index.json"
+python tools/pdm.py --image 'C:\PDM\_Стенд\Входные данные\A01\input.png' --out "$env:TEMP\press-index.json"
 python tools/test_pdm.py -v
 python tools/check_press.py
 python tools/geometry.py --out "$env:TEMP\pdm-measurements-01"

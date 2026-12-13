@@ -6,7 +6,7 @@ import os from 'node:os';
 const fail=(code='PDM_PATH_DENIED')=>{throw Object.assign(Error(code),{code});};
 const fold=s=>s.normalize('NFC').toLowerCase().replaceAll('\\','/');
 const inside=(a,b)=>fold(b)===fold(a)||fold(b).startsWith(fold(a).replace(/\/$/,'')+'/');
-const denied=/(^|\/)_стенд\/временно исключено(\/|$)/;
+const denied=/(^|\/)временно исключ(?:ено|ить)(\/|$)/;
 const safeName=s=>s && !/[\\/:*?"<>|\x00-\x1f]|[. ]$/.test(s)&&!s.includes('~')&&!/^(con|nul|prn|aux|com\d|lpt\d)(\.|$)/i.test(s);
 export function lexical(s){
   if(typeof s!=='string'||!path.isAbsolute(s)||/^[/\\]{2}/.test(s)||denied.test(fold(s)))fail();
@@ -76,7 +76,7 @@ export function createIO(config){
       await checkedPath(dir);
       config.audit?.('list',dir);
       for(const item of await readdir(dir,{withFileTypes:true})){
-        if(!safeName(item.name)||fold(item.name)==='_стенд'||item.isSymbolicLink())continue;
+        if(!safeName(item.name)||denied.test(fold(item.name))||fold(item.name)==='_стенд'||item.isSymbolicLink())continue;
         const child=rel+'/'+item.name;
         if(item.isDirectory())await walk(path.join(dir,item.name),child);
         else if(item.isFile()&&/\.(gr[bs]|stp|step|png|jpe?g|pdf)$/i.test(item.name)){
