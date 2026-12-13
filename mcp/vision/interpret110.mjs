@@ -37,12 +37,23 @@ export function annotate(result,reading,ppm,timings){
  if(timings)timings.sheet_checks=performance.now()-t;
 }
 export const mechanisms=['roles','boundaries','bindings','hypotheses','agreement','families'];
-export function compareSheet(result,enabled=mechanisms){
+// A silhouette alone cannot justify replacing a machined alternative.
+// Keep competing sheet seeds in candidates for explicit review.
+export function protectsMachining(c){
+ return c.origin!=='draft'&&!c.frame&&(c.ops.length>1||c.ops[0]?.[0]==='ring');
+}
+export function compareSheet(result,enabled=mechanisms,protect=true){
  const use=k=>enabled.includes(k);
+ const base=result.candidates.filter(c=>!c.frame);
+ const previous=protect&&base.some(protectsMachining)?comparison({...result,candidates:base}):null;
+ const preserve=previous&&base.some(c=>protectsMachining(c)&&previous.variant_ids.includes(c.variant_id));
+ const held=[];
  const candidates=result.candidates.filter(c=>{
   if(!c.frame)return true;
-  if(use('hypotheses')&&c.origin.startsWith('sheet_'))return true;
-  return use('families')&&c.family_match;
+  if(!(use('hypotheses')&&c.origin.startsWith('sheet_')||use('families')&&c.family_match))return false;
+  if(!preserve)return true;
+  if(!c.guard.blocked)held.push({variant_id:c.variant_id,reasons:['VERIFY_MACHINING_BEFORE_REPLACEMENT']});
+  return false;
  });
  const prior=comparison({...result,candidates});
  const visible=candidates.filter(c=>prior.variant_ids.includes(c.variant_id));
@@ -68,7 +79,7 @@ export function compareSheet(result,enabled=mechanisms){
  const section=use('roles')&&result.summary.section_axes?.find(a=>a.includes('Z'));
  const recheck=prior.recheck??(choice.some(c=>c.origin!=='draft')?
    section?{axis:'Z',reason:'VERIFY_SECTION'}:notes.length?{axis:'Z',reason:'CHECK_DIMENSION_ANCHORS'}:null:null);
- return {...prior,variant_ids:choice.map(c=>c.variant_id),deferred:[...prior.deferred,...(changed?deferred:[])],
+ return {...prior,variant_ids:choice.map(c=>c.variant_id),deferred:[...prior.deferred,...held,...(changed?deferred:[])],
   all_disputed:prior.all_disputed||!!(visible.length&&!remain.length),
   recheck,check_labels:[...new Set(notes)].slice(0,8),sheet_conflicts:deferred};
 }
