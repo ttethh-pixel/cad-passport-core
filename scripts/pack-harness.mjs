@@ -19,6 +19,7 @@ async function walk(dir,accept){
     else if(entry.isFile()&&accept(rel))await copy(rel);
   }
 }
+await walk('docs/results',rel=>/^docs\/results\/(README|template|\d+\.\d+\.\d+[\w.-]*)\.(md|csv)$/.test(rel));
 for(const rel of ['LICENSE','docs/reading.md','docs/review-1.9.md','docs/reconstruction-1.9.2.md','docs/correction-1.9.3.md','docs/shape-1.8.md','docs/engineering-1.6.md','README.md','Configure-DSH.ps1','HARNESS-README.md','mcp/package.json','mcp/package-lock.json',
   'mcp/building-instructions.txt','mcp/dsh-instructions.txt'])await copy(rel);
 for(const name of await readdir(path.join(root,'mcp')))if(/^[\w-]+\.m?js$/.test(name))await copy('mcp/'+name);
