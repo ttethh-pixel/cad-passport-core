@@ -42,3 +42,24 @@ test('only request a fragment when evidence warrants it, and never hide all opti
  assert.deepEqual(q.variant_ids,['draft','stock','other']);
  assert.equal(comparison({summary:{},candidates:[]}).all_disputed,false);
 });
+test('a lone draft with an unresolved dimension must compete again',()=>{
+ const r=review();
+ r.candidates.pop();
+ assert.deepEqual(comparison(r).variant_ids,['draft']);
+ r.summary.unverified_axes=['Z'];
+ const q=comparison(r);
+ assert.equal(q.all_disputed,true);
+ assert.deepEqual(q.variant_ids,['draft','stock']);
+ assert.equal(q.recheck.axis,'Z');
+});
+test('distinguish a null cut from an unconfirmed loss even if every option is disputed',()=>{
+ const r=review();
+ r.candidates[0].guard.blocked=true;
+ r.candidates[2].engineering.volume_codes=['CHECK_ZERO_CHANGE'];
+ const q=comparison(r);
+ assert.deepEqual(q.variant_ids,['stock']);
+ assert.deepEqual(q.deferred.map(x=>x.variant_id),['other']);
+ assert.equal(q.all_disputed,true);
+ r.candidates[1].engineering.volume_codes=['CHECK_EMPTY_RESULT'];
+ assert.equal(comparison(r).variant_ids.length,2);
+});

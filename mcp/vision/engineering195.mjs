@@ -58,15 +58,19 @@ export function comparison(result,{features=true,volume=true,internal=true,selec
   if(reasons.length)deferred.push({variant_id:c.variant_id,reasons});
   else preferred.push(c);
  }
- const fallback=!preferred.length||preferred.every(c=>c.origin==='draft'&&
-   (c.preview.score<.5||c.guard.warnings.includes('VERIFY_MATERIAL_CHANGE')))&&deferred.length>0;
- const visible=fallback?eligible:preferred;
  const axes=result.summary.unverified_axes??[];
+ // A contested dimension is not a reason to keep only the original stock.
+ // In a disputed set, separate empty cuts from uncertain feature identities.
+ const fallback=!preferred.length||preferred.every(c=>c.origin==='draft'&&
+   (axes.length>0||c.preview.score<.5||c.guard.warnings.includes('VERIFY_MATERIAL_CHANGE')))&&deferred.length>0;
+ const nonempty=fallback&&volume?eligible.filter(c=>!c.engineering?.volume_codes.some(
+   code=>code==='CHECK_EMPTY_RESULT'||code==='CHECK_ZERO_CHANGE')):[];
+ const visible=fallback?(nonempty.length?nonempty:eligible):preferred;
  const conflict=visible.some(c=>c.guard?.details?.some(x=>x.code==='CRITICAL_SIZE_CHANGE'));
  const depth=internal&&eligible.some(c=>c.engineering?.internal.risk);
  const axis=depth?'Z':axes[0]??'Z';
  const needs=visible.length>0&&visible.some(c=>c.origin!=='draft')&&
    (selective?(depth||conflict||axes.length>0||fallback):eligible.some(c=>c.engineering?.prior_review));
- return {variant_ids:visible.map(c=>c.variant_id),deferred:fallback?[]:deferred,
+ return {variant_ids:visible.map(c=>c.variant_id),deferred:deferred.filter(d=>!visible.some(c=>c.variant_id===d.variant_id)),
   all_disputed:fallback&&eligible.length>0,recheck:needs?{axis,reason:depth?'INTERNAL_CONFLICT':conflict||axes.length?'DIMENSION_CONFLICT':'CHECK_VARIANTS'}:null};
 }
