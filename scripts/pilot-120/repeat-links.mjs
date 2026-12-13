@@ -1,0 +1,41 @@
+import fs from 'node:fs';
+import assert from 'node:assert/strict';
+import {createHash} from 'node:crypto';
+const read=p=>JSON.parse(fs.readFileSync(p,'utf8'));
+const [before,after]=process.argv.slice(2);
+const panel=read(new URL('../pilot-1.10.8/regions.json',import.meta.url));
+function bySource(dir){
+ const rows=fs.readFileSync(dir+'/jobs.jsonl','utf8').trim().split('\n').map(JSON.parse);
+ assert.equal(rows.length,panel.length);
+ return new Map(rows.map(j=>{
+   const root=dir+'/'+j.index+'/';
+   const s=read(root+'interpret_sheet.json');
+   const labels=new Set(read(root+'crops.json').map(l=>l.label_id));
+   const active=new Set();
+   for(const l of s.dimensions.links){
+     assert(labels.has(l.label_id)&&!active.has(l.label_id));
+     active.add(l.label_id);
+     if(['offset_shaft','paired_shaft','colour_witness'].includes(l.origin)){
+       assert.equal(l.status,'review');
+       assert.equal(l.nominal_mm,null);
+       assert(!l.ref);
+     }
+   }
+   for(const l of s.dimensions.frame_review??[])assert(!active.has(l.label_id));
+   for(const l of s.dimensions.alternate_review??[])assert(!s.dimensions.links.some(
+     q=>q.label_id===l.label_id&&q.kind==='overall'));
+   for(const t of s.reading_tasks){
+     assert(active.has(t.label_id)&&!s.dimensions.ambiguous.includes(t.label_id));
+   }
+   const data=JSON.stringify([s.roles,s.dimensions,s.reading_tasks]);
+   return [j.sha,{sha:createHash('sha256').update(data).digest('hex'),drawing:s.drawing_id,mode:j.study121}];
+ }));
+}
+const a=bySource(before),b=bySource(after);
+console.log('id,mode,sha256');
+for(const p of panel){
+ const x=a.get(p.sha256),y=b.get(p.sha256);
+ assert(x&&y&&x.drawing!==y.drawing&&x.mode===y.mode);
+ assert.equal(x.sha,y.sha);
+ console.log([p.id,x.mode,x.sha].join(','));
+}
