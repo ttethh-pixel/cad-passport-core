@@ -256,6 +256,8 @@ const tools=[
   tool('tflex_list_documents','Список открытых документов выбранного экземпляра. По запросу читает нативные источники проекций.',{
     include_projection_sources:{type:'boolean',description:'Читать связи проекций открытых листов с их источниками.'},
   }),
+  tool('tflex_preview_selected_bore','Проверить одну выделенную цилиндрическую стенку сквозного отверстия в активном закреплённом документе. radius_delta_mm — изменение радиуса со знаком в мм. allow_face_change разрешает предложить новую операцию изменения грани, если нельзя править исходный диаметр.',{radius_delta_mm:{type:'number'},allow_face_change:{type:'boolean'}},['radius_delta_mm']),
+  tool('tflex_apply_selected_bore','Однократно применить проверенную правку радиуса по preview_id. Только при неизменном выделении. Новый UUID v4. Не сохраняет файл.',{preview_id:text,operation_id:text},['preview_id','operation_id'],false),
   tool('tflex_read_selection','Прочитать выделение в активном документе T-FLEX без смены закрепления. Для правки используйте снимок выделения, переданный с запросом.'),
   tool('tflex_inspect_model_threads','Прочитать нативные спецификации резьб и цилиндрические опоры закреплённой модели.'),
   tool('tflex_bind_document','Явно выбрать существующий документ; последующие операции закреплены за ним.',{document_id:text},['document_id'],false),
@@ -485,6 +487,7 @@ async function connect(pid){
     connection.flangeCutterDatums=result.flange_cutter_datums===true;
     connection.testEditLinearBoreArrayCandidate=result.test_edit_linear_bore_array_candidate===true;
     connection.drillSideBlindBoreCandidate=result.drill_side_blind_bore_candidate===true;
+    connection.selectionEdit=result.selection_edit_version===1;
     connection.selectedFaceBore=result.selected_face_bore===true;
     connection.bridgeLoadedPath=result.versions?.bridge_loaded_path;
     connection.bridgeSha256=result.versions?.bridge_sha256;
@@ -2371,6 +2374,44 @@ async function dispatch(name,a={}){
   if(name==='tflex_check_drawing_layout')return checkDrawingLayout(a);
   if(name==='tflex_describe_recipe')return describeRecipeGuide(a.id,undefined,a.view);
   if(name==='tflex_discover_instances')return discoverInstances(a.process_id);
+  if(name==='tflex_preview_selected_bore'||name==='tflex_apply_selected_bore'){
+    const pinned=connection;
+    const next=mutationQueue.then(async()=>{
+      if(!pinned||pinned!==connection)throw Error('CONNECT_TO_SELECTED_CAD_FIRST');
+      if(!connection.selectionEdit)throw Error('BRIDGE_UPDATE_REQUIRED: selection_edit_version=1');
+      if(dsh&&activeSheet)throw Error('END_DRAWING_TASK_BEFORE_SELECTION_EDIT');
+      if(name==='tflex_preview_selected_bore'){
+        if(unknown.size)throw Error('OUTCOME_UNKNOWN: reconcile first');
+        if(!Number.isFinite(a.radius_delta_mm)||a.radius_delta_mm===0||
+          (a.allow_face_change!==undefined&&typeof a.allow_face_change!=='boolean'))throw Error('INVALID_RADIUS_DELTA');
+        return post({action:'preview_selected_bore',radius_delta_mm:a.radius_delta_mm,allow_face_change:a.allow_face_change===true});
+      }
+      if(!uuid.test(a.operation_id)||!uuid.test(a.preview_id))throw Error('UUID_V4_REQUIRED');
+      const id=a.operation_id.toLowerCase();
+      const intent={id:'apply_selected_bore',preview_id:a.preview_id.toLowerCase(),instance_id:pinned.instance_id};
+      const hash=requestHash(intent),prior=records.get(id);
+      if(prior){
+        if(prior.request_hash!==hash)throw Error('IDEMPOTENCY_CONFLICT');
+        return unknown.has(id)?status(id):prior;
+      }
+      if(unknown.size)throw Error('OUTCOME_UNKNOWN: reconcile first');
+      const row={...intent,operation_id:id,request_hash:hash,status:'running',time:new Date().toISOString()};
+      await record(row);unknown.add(id);
+      try{
+        if(connection!==pinned)throw Error('CONNECTION_CHANGED');
+        const result=await post({action:intent.id,preview_id:intent.preview_id,operation_id:id,request_hash:hash});
+        if(result.operation_id!==id||result.request_hash!==hash||!['succeeded','failed','outcome_unknown'].includes(result.status))
+          throw Error('UNVERIFIED_NATIVE_RESPONSE');
+        await record({...row,...result});
+        if(result.status!=='outcome_unknown')unknown.delete(id);
+        return result;
+      }catch(e){
+        const pending={...row,status:'outcome_unknown',error:{message:e.message},note:'Не повторять. Сверить журнал и состояние CAD.'};
+        await record(pending);return pending;
+      }
+    });
+    mutationQueue=next.catch(()=>{});return next;
+  }
   if(name==='tflex_connect')return connect(a.process_id);
   if(name==='tflex_find_operations'){
     const result=findOperations(a);

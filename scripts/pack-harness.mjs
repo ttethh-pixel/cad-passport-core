@@ -24,6 +24,14 @@ await walk('docs/results',rel=>/^docs\/results\/(README|template|\d+\.\d+\.\d+[\
 for(const rel of ['LICENSE','GOAL.md','docs/iteration-protocol.md','docs/research-1.10.7.md','docs/research-1.10.7-grid.md','docs/research-1.10.7-pad.md','docs/research-1.10.7-color.md','docs/reading.md','docs/review-1.9.md','docs/reconstruction-1.9.2.md','docs/correction-1.9.3.md','docs/recheck-1.9.4.md','docs/review-1.9.5.md','docs/plan-1.10.9.md','docs/research-1.10.9.md','docs/plan-1.10.8.md','docs/research-1.10.8.md','docs/plan-1.10.7.md','docs/plan-1.10.6.md','docs/plan-1.10.5.md','docs/plan-1.10.4.md','docs/research-datum114.md','docs/research-cuts114.md','docs/research-turn114.md','docs/feature-review-1.10.3.md','docs/feature-review-1.10.2.md','docs/first-draft-1.10.1.md','docs/sheet-1.10.0.md','docs/shape-1.8.md','docs/engineering-1.6.md','README.md','Configure-DSH.ps1','HARNESS-README.md','mcp/package.json','mcp/package-lock.json',
   'mcp/building-instructions.txt','mcp/dsh-instructions.txt'])await copy(rel);
 for(const name of await readdir(path.join(root,'mcp')))if(/^[\w-]+\.m?js$/.test(name))await copy('mcp/'+name);
+for(const rel of ['docs/selection-api.md','docs/selection-comparison.md','docs/selection-edit.md','Install-Bridge.cmd','Rollback-Bridge.cmd'])await copy(rel);
+await walk('native/selection',rel=>/^native\/selection\/[^/]+\.(ps1|cs|txt)$/.test(rel));
+if(process.argv[3]){
+  const build=path.resolve(process.argv[3]);
+  await mkdir(path.join(out,'native/selection/bin'),{recursive:true});
+  for(const name of ['TflexAssistantBridge.dll','TflexAssistantBridge.tfa'])
+    await copyFile(path.join(build,name),path.join(out,'native/selection/bin',name));
+}
 await walk('mcp/vision',rel=>/\.(mjs|onnx|txt)$/.test(rel));
 for(const dep of ['onnxruntime-web','onnxruntime-common','@techstark/opencv-js']){
   const base='mcp/node_modules/'+dep;
