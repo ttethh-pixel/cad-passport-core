@@ -49,3 +49,13 @@ test('read-only PDM snapshot: all registered PNGs and PDFs, with no CAD-Packages
   assert.deepEqual(route,{operations:66,step:57,review:5});
   assert.deepEqual(counts,{png:128,pdf:63,reformatted:14,additional:82});
 });
+
+test('Registered primary passports and reference STEP files remain intact',{skip:!process.env.TFLEX_PDM_TEST_ROOT}, async()=>{
+  const io=createIO({root:process.env.TFLEX_PDM_TEST_ROOT});
+  const {files}=await io.json(base+'Соответствие файлов.json');
+  for(const [name,count] of [['passport.md',128],['reference.step',79]]){
+    const primary=files.filter(f=>/^[0-9]+$/.test(f.source.split('/')[0])&&f.source.split('/').slice(1).join('/')===name);
+    assert.equal(primary.length,count);
+    for(const row of primary)assert.equal(sha(await io.read(row.destination)),row.sha256,row.source);
+  }
+});
