@@ -1,6 +1,6 @@
 // Optional hypotheses for sparse, chromatic lettering on neutral drawings.
 // Never remove a pre-existing label: a broad one may contain several numbers.
-function sameRegion([x,y,w,h],label){
+export function sameRegion([x,y,w,h],label){
  const b=label?.box;
  if(!Array.isArray(b))return false;
  const [u,v,a,d]=b;

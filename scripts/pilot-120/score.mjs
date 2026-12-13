@@ -9,8 +9,8 @@ function grade([x,y,w,h],{crop:[u,v,a,b],rotation,label_id},angle){
  const area=Math.max(0,Math.min(x+w,u+a)-Math.max(x,u))*Math.max(0,Math.min(y+h,v+b)-Math.max(y,v));
  const coverage=area/(w*h),iou=area/(w*h+a*b-area),scale=a*b/(w*h);
  const full=coverage>=.9,tight=full&&scale<=4,rotated=angle===rotation;
- return {label_id,coverage,iou,scale,full,tight,exact:iou>=.5,oriented:tight&&rotated,
-   horizontal:tight&&rotated&&angle===0,vertical:tight&&rotated&&angle===90,angle,rotation};
+ return {label_id,coverage,iou,scale,full,tight,uncut:tight&&area===w*h,uncutTurn:tight&&rotated&&area===w*h,exact:iou>=.5,oriented:tight&&rotated,
+   horizontal:tight&&rotated&&angle===0,vertical:tight&&rotated&&(angle===90||angle===270),angle,rotation};
 }
 // Maximum cardinality for each criterion. Never count one crop twice.
 function match(groups,criterion){
@@ -27,7 +27,7 @@ function match(groups,criterion){
  groups.forEach((_,i)=>assign(i,new Set()));
  return new Map([...pairs.values()].map(({i,p})=>[i,p]));
 }
-console.log('run,id,crops,total,critical,full,tight,critical_tight,iou50,angles,oriented,h_ok,h_total,v_ok,v_total,missing,misoriented,crops_s,total_s');
+console.log('run,id,crops,total,critical,full,tight,critical_tight,iou50,angles,oriented,h_ok,h_total,v_ok,v_total,missing,misoriented,crops_s,total_s,uncut,uncut_turn');
 for(const dir of process.argv.slice(2)){
  const seen=new Set();
  const rows=fs.readFileSync(dir+'/jobs.jsonl','utf8').trim().split('\n').map(x=>JSON.parse(x));
@@ -52,7 +52,7 @@ for(const dir of process.argv.slice(2)){
   const which=f=>labels.flatMap((l,i)=>f(l,i)?[i+1]:[]).join('|');
   console.log([dir,ref.id,crops.length,labels.length,count(l=>l.critical),full.size,tight.size,
     count((l,i)=>l.critical&&tight.has(i)),exact.size,count(l=>l.angle!==null),oriented.size,
-    h.size,count(l=>l.angle===0),v.size,count(l=>l.angle===90),which((l,i)=>!tight.has(i)),
-    which((l,i)=>l.angle!==null&&tight.has(i)&&!oriented.has(i)),job.seconds.crops,job.total_s].join(','));
+    h.size,count(l=>l.angle===0),v.size,count(l=>l.angle===90||l.angle===270),which((l,i)=>!tight.has(i)),
+    which((l,i)=>l.angle!==null&&tight.has(i)&&!oriented.has(i)),job.seconds.crops,job.total_s,match(groups,"uncut").size,match(groups,"uncutTurn").size].join(','));
  }
 }
