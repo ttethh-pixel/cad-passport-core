@@ -1809,10 +1809,22 @@ async function runPackage(a){
   }
   const result=await autoSequence({document_id,expected_revision,operation_id,steps:pkg.steps,
     ...(resume_from&&{resume_from})},true);
-  return {status:result.status,operation_id,task:pkg.data.task,step_count:pkg.steps.length,
+  let status=result.status,measurement,verification_error;
+  if(status==='succeeded'){
+    try{
+      const measured=await post({action:'measure'});
+      const doc=measured.context?.document;
+      if(doc?.document_id!==document_id||doc?.revision!==result.context?.document?.revision)throw Error('MEASUREMENT_REVISION_MISMATCH');
+      measurement=measured.measurement;
+      if(!measurement?.valid||measurement.body_count!==1||!Number.isFinite(measurement.volume_mm3)||measurement.volume_mm3<=0||
+         !Array.isArray(measurement.size_mm)||measurement.size_mm.length!==3||measurement.size_mm.some(n=>!Number.isFinite(n)||n<=0))
+        throw Error('INVALID_FINAL_SOLID');
+    }catch(e){status='verification_failed';verification_error=e.message;}
+  }
+  return {status,operation_status:result.status,measurement,verification_error,operation_id,task:pkg.data.task,step_count:pkg.steps.length,
     completed:result.results?.filter(row=>row.status==='succeeded').length,document:result.context?.document,
     failed_step:result.failed_step,error:result.error,note:result.note,
-    instruction:'Проверь тело, габариты и допущения прототипа. При остановке сначала сверь статус UUID. Не повторяй пакет вслепую.'};
+    instruction:'Проверь тело, габариты и допущения прототипа. При verification_failed не повторяй команды. При остановке сначала сверь статус UUID. Не повторяй пакет вслепую.'};
 }
 async function guardDrawing(){
   if(!dsh||!activeSheet)return;
@@ -1873,7 +1885,7 @@ async function dispatch(name,a={}){
       if(pkg.task)result.review_candidate=pkg.task;
       result.model_task.instruction='Перед сохранением признаков выбери подходящую схему tflex_describe_passport_structure или общий паспорт. Сначала tflex_detect_views, затем tflex_vision_sweep next и tflex_read_batch с tile. Запиши rows в порядке вырезок, используй tflex_prepare_parameters, проверь опоры и tflex_verify_passport до CAD. '+result.model_task.instruction;
       if(mode==='fresh')result.model_task.instruction='Составь новый паспорт только по изображению. Не открывай библиотеку и старые паспорта. Если запрошен только паспорт, не меняй CAD. Если запрошена модель, построй её после проверки нового паспорта. '+result.model_task.instruction;
-      result.model_task.next_tools.unshift('tflex_start_analysis','tflex_next_analysis_step','tflex_detect_views','tflex_vision_sweep','tflex_read_batch');
+      result.model_task.next_tools.unshift('tflex_start_analysis','tflex_read_and_continue','tflex_shape_catalogue','tflex_next_analysis_step','tflex_detect_views','tflex_vision_sweep','tflex_read_batch');
       return result;
     }
   }
@@ -2509,13 +2521,13 @@ async function message(m){
   if(!('id'in m))return;
   const reply={jsonrpc:'2.0',id:m.id};
   try{
-    if(m.method==='initialize')reply.result={protocolVersion:m.params?.protocolVersion||'2025-03-26',capabilities:{tools:{}},serverInfo:{name:'tflex-assistant',version:dsh?'1.7.0':'0.2.0'},instructions};
+    if(m.method==='initialize')reply.result={protocolVersion:m.params?.protocolVersion||'2025-03-26',capabilities:{tools:{}},serverInfo:{name:'tflex-assistant',version:dsh?'1.8.0':'0.2.0'},instructions};
     else if(m.method==='ping')reply.result={};
     else if(m.method==='tools/list')reply.result={tools:dsh?tools.filter(t=>!disabled.has(t.name)):tools};
     else if(['resources/list','prompts/list'].includes(m.method))reply.result=m.method==='resources/list'?{resources:[]}:{prompts:[]};
     else if(m.method==='tools/call'){
       const result=await call(m.params.name,m.params.arguments||{});const failed=['failed','partial','verification_failed','committed_unverified','outcome_unknown'].includes(result?.status);
-      if(['tflex_compare_cad_views','tflex_start_analysis','tflex_next_analysis_step','tflex_read_batch','tflex_detect_labels','tflex_vision_sweep','tflex_drawing_passport_fragments','tflex_prepare_drawing_passport','tflex_ocr_with_model'].includes(m.params.name)){
+      if(['tflex_read_and_continue','tflex_compare_cad_views','tflex_start_analysis','tflex_next_analysis_step','tflex_read_batch','tflex_detect_labels','tflex_vision_sweep','tflex_drawing_passport_fragments','tflex_prepare_drawing_passport','tflex_ocr_with_model'].includes(m.params.name)){
         const pictures=[];
         const fragments=result.fragments.map(({png,...fragment})=>{
           if(png)pictures.push({type:'image',mimeType:'image/png',data:png});

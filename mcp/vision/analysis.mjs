@@ -47,7 +47,7 @@ export function automatic(record,graph,g,src,request={}){
 }
 export function documentIR(r,ir,validation,checks){
  const p=r.body.passport,dimensions=review(r).passport.rows;
- const machine={schema:'tflex-1.7',drawing_id:r.drawing_id,revision:r.revision,coordinate_system:ir.coordinate_system,
+ const machine={schema:'tflex-1.8',drawing_id:r.drawing_id,revision:r.revision,coordinate_system:ir.coordinate_system,
   views:p.views,frames:ir.frames,dimensions,constraints:checks.rules,pairs:checks.pairs,sections:checks.sections,
   material_regions:validation.material_regions,profiles:ir.profiles??[],features:r.body.features,construction:ir.construction,
   validation,unresolved:[...(ir.unresolved??[]),...p.gaps,...validation.issues]};

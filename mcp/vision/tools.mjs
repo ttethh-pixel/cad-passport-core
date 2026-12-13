@@ -1,3 +1,4 @@
+import {shapeDraft,catalogue} from './shape.mjs';
 import {stage} from './stage.mjs';
 import {draftBindings,checkRules,examine} from './repair.mjs';
 import {compareNative} from './compare.mjs';
@@ -36,6 +37,9 @@ const rules=list(obj({kind:choice('wall','tangent','difference','angle_sum','sum
 const pairs=list(pair),page={offset:{type:'integer',minimum:0},limit:{type:'integer',minimum:1,maximum:100}};
 export const compiledPlan=r=>compile(r,r.body.passport.engineering);
 const specs={...analysisTools,
+  tflex_shape_catalogue:['Короткие ссылки номиналов из чтений. .count, .pcd и .depth имеют разные роли.',{}],
+  tflex_assess_shape:['Проверь форму без записи. draft содержит datum, description, size_mm, ops, views, evidence и unresolved. Пример синтаксиса в skill.',{draft:{type:'object'}},['draft']],
+  tflex_commit_shape:['Записать новый компактный паспорт с привязками и проверками. При недоказанных значениях допуск блокируется.',{draft:{type:'object'}},['draft']],
   tflex_stage_passport:['Запиши промежуточный паспорт до компиляции. draft содержит description, datum, size_mm, views, rows, operations, gaps, rules. Ошибки строк сохраняются, допуск не выдаётся.',{draft:{type:'object'}},['draft']],
   tflex_review_bindings:['Сохрани годные строки и получи список для адресной досверки. Без записи и допуска.',{rows:list({type:'object'},250,1)},['rows']],
   tflex_review_rules:['Найди непригодные правила без потери корректных. Верни исправления по номерам.',{rules:list({type:'object'})},['rules']],
@@ -69,9 +73,10 @@ const specs={...analysisTools,
   tflex_validate_geometry:['Проверить размерные цепи и ограничения по параметрам сохранённого паспорта.',{rules},['rules']],
   tflex_verify_passport:['Итоговая проверка охвата, привязок, разрезов, проекций и размерных цепей. Повтори pairs, sections и rules. Допуск действует только для этой ревизии в текущем процессе.',{pairs,sections,rules}]
 };
+specs.tflex_read_and_continue=['Сохрани rows предыдущей пачки и сразу верни следующую. Поля как у tflex_read_batch. Начни без полей пачки.',specs.tflex_read_batch[1]];
 export function registerVision(tool,ref){
   return Object.entries(specs).map(([name,[description,props,required=[]]])=>
-    tool(name,description,{...ref,...props},['drawing_id','revision',...required],!['tflex_stage_passport','tflex_next_analysis_step','tflex_resolve_analysis_issue','tflex_verify_passport','tflex_fork_passport','tflex_read_batch'].includes(name)));
+    tool(name,description,{...ref,...props},['drawing_id','revision',...required],!['tflex_commit_shape','tflex_read_and_continue','tflex_stage_passport','tflex_next_analysis_step','tflex_resolve_analysis_issue','tflex_verify_passport','tflex_fork_passport','tflex_read_batch'].includes(name)));
 }
 export const isVision=name=>Object.hasOwn(specs,name);
 let cached;
@@ -142,6 +147,26 @@ export async function runVision(store,name,a,preview){
   if(name==='tflex_validate_geometry')return {...base,...geometry(r,a.rules)};
   if(name==='tflex_test_hypotheses')return {...base,solver:await solve(r,a.rules,a.alternatives)};
   const c=await source(store,r);
+  if(name==='tflex_shape_catalogue')return {...base,items:catalogue(r),views:(await drawing(c)).views};
+  if(name==='tflex_assess_shape'||name==='tflex_commit_shape'){
+    const draft=shapeDraft(r,await drawing(c),a.draft);
+    if(name==='tflex_assess_shape')return {...base,plan:draft.plan,links:draft.links,problems:draft.problems};
+    if(r.body.features.length)throw Error('Use tflex_resolve_analysis_issue to preserve existing features');
+    const saved=await store.save({...draft.body,drawing_id:r.drawing_id,expected_revision:r.revision});
+    return {...base,revision:saved.revision,...draft,next:'tflex_next_analysis_step'};
+  }
+  if(name==='tflex_read_and_continue'){
+    let record=r;
+    if(a.rows!==undefined||a.batch_id!==undefined){
+      const saved=await batch(store,r,c.src,await labels(c),a);
+      if(saved.retry)return saved;
+      record={drawing_id:r.drawing_id,revision:saved.revision};
+    }
+    const next=await runVision(store,'tflex_next_analysis_step',{drawing_id:r.drawing_id,revision:record.revision});
+    if(next.batch_id)return {...next,next:'tflex_read_and_continue',instruction:'Повтори tflex_read_and_continue, передай revision, tile, limit, offset, batch_id, observation и rows по порядку вырезок.'};
+    if(next.next==='tflex_prepare_parameters')return {...base,revision:record.revision,fragments:[],next:'tflex_shape_catalogue',pending:next.pending,questions:next.questions,issues:next.issues};
+    return next;
+  }
   if(name==='tflex_stage_passport'){
     if(r.body.passport.engineering)throw Error('Use tflex_resolve_analysis_issue for a compiled passport');
     const draft=stage(r,await drawing(c),a.draft);

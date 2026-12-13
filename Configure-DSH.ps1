@@ -3,7 +3,7 @@ param([string]$NodePath)
 $ErrorActionPreference = 'Stop'
 # This script writes ONE file in this folder; it never edits the DSH profile.
 $root = (Resolve-Path -LiteralPath $PSScriptRoot).Path
-foreach ($relative in @('mcp\engineer-server.mjs', 'mcp\vision\compare.mjs', 'mcp\vision\stage.mjs', 'mcp\vision\analysis.mjs', 'mcp\vision\compiler.mjs', 'mcp\vision\batch.mjs', 'mcp\vision\evidence.mjs', 'mcp\building-instructions.txt', 'mcp\dsh-instructions.txt',
+foreach ($relative in @('mcp\engineer-server.mjs', 'mcp\vision\compare.mjs', 'mcp\vision\shape.mjs', 'mcp\vision\stage.mjs', 'mcp\vision\analysis.mjs', 'mcp\vision\compiler.mjs', 'mcp\vision\batch.mjs', 'mcp\vision\evidence.mjs', 'mcp\building-instructions.txt', 'mcp\dsh-instructions.txt',
     'mcp\node_modules\z3-solver\build\z3-built.wasm',
     'mcp\node_modules\clipper2-wasm\dist\umd\clipper2z.wasm',
     'mcp\node_modules\@hyzyla\pdfium\dist\pdfium.wasm',

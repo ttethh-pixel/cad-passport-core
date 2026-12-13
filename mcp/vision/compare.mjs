@@ -54,11 +54,16 @@ export function compareEdges(a,b){
 export async function compareNative(src,found,views,a,preview){
  const request=a.matches??['front','top','right'].map(view=>({view}));
  if(!Array.isArray(request)||!request.length||request.length>6)throw Error('Select one to six orthographic views');
- const matches=[],cache=new Map(),fragments=[];
+ const unavailable=[],matches=[],cache=new Map(),fragments=[];
  for(const {view,box,view_id} of request){
   if(!['front','back','top','bottom','left','right'].includes(view))throw Error('Expected orthographic view');
   const options=box?[{id:view_id,box}]:views.filter(v=>!view_id||v.id===view_id).slice(0,16);
-  const result=await preview({document_id:a.document_id,expected_revision:a.expected_revision,view});
+  let result;
+  try{result=await preview({document_id:a.document_id,expected_revision:a.expected_revision,view});}
+  catch(e){
+   if(!/MODEL_PREVIEW_UNKNOWN_VIEW|UNSUPPORTED_VIEW/.test(e.message))throw e;
+   unavailable.push({view,reason:e.message});continue;
+  }
   if(result.document_id!==a.document_id||result.revision!==a.expected_revision)throw Error('CAD_REVISION_CHANGED');
   const png=PNG.sync.read(Buffer.from(result.png,'base64')),ref=edges(png,[0,0,png.width,png.height]);
   const scores=options.map(v=>{
@@ -71,6 +76,6 @@ export async function compareNative(src,found,views,a,preview){
   matches.push({view,ambiguous,candidates:scores.slice(0,3)});
   fragments.push({view,png:result.png});
  }
- return {matches,fragments,document_id:a.document_id,expected_revision:a.expected_revision,
+ return {matches,fragments,unavailable,complete:!unavailable.length,document_id:a.document_id,expected_revision:a.expected_revision,
   scope:'Согласованность контуров с допуском 2 пикселя на нормализованном поле 180×180. Выносные, штриховка и соседние виды влияют на оценку. Совпадение проекций не доказывает форму.'};
 }

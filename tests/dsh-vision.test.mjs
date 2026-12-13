@@ -100,4 +100,16 @@ test('Harness stdio returns actual images, records revisions, keeps conflicts an
   const audit=await client.tool(name,{...ref,revision:6,action:'review'});
   assert.equal(audit.questions[0].tile,1);
   assert.ok(!audit.readings.some(c=>c.text==='#30'));
+  const draft={size_mm:[24,24,10],datum:'origin',description:'cylinder',ops:[['cylinder',24,10]]};
+  const staged=await client.tool('tflex_commit_shape',{...ref,revision:6,draft});
+  assert.equal(staged.revision,7);
+  assert.equal(staged.plan.accepted,false);
+  const verdict2=await client.tool('tflex_verify_passport',{...ref,revision:7});
+  assert.equal(verdict2.ready_for_construction,false);
+  await assert.rejects(client.tool('tflex_run_auto_sequence',{}),/PASSPORT_REVIEW_REQUIRED/);
+  const batchRef=await client.tool('tflex_prepare_drawing_passport',{image_path:file,passport_mode:'fresh'});
+  const first=await client.tool('tflex_read_and_continue',{drawing_id:batchRef.drawing_id,revision:1});
+  const nextBatch=await client.tool('tflex_read_and_continue',{drawing_id:batchRef.drawing_id,revision:1,tile:1,offset:0,limit:first.limit,batch_id:first.batch_id,rows:[],observation:'empty'});
+  assert.equal(nextBatch.tile,2);
+  assert.equal(nextBatch.revision,2);
 });
