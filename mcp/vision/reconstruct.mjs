@@ -1,0 +1,160 @@
+import {traceOutline} from './outline192.mjs';
+import {classifyVoids} from './voids192.mjs';
+import {reproject} from './reproject192.mjs';
+import {namedDimensions} from './shape.mjs';
+import {createHash} from 'node:crypto';
+
+const round=n=>Math.round(n*1000)/1000;
+const finite=n=>Number.isFinite(n)&&n>0;
+const triple=a=>Array.isArray(a)&&a.length===3&&a.every(finite);
+const scope='Гипотезы без допуска. Проверь масштаб, контур и направление обработки по исходным видам. Не записывай пиксельные оценки как номиналы.';
+
+// A choice is bound to this sheet and the exact operation list. Never
+// transplant parameter evidence or approval when the operation order changes.
+export function variantId(record,candidate){
+ const key=[record.drawing_id,record.revision,candidate.origin,candidate.ops];
+ return createHash('sha256').update(JSON.stringify(key)).digest('hex').slice(0,12);
+}
+export function changeReview(before,after){
+ // Compare a multiset: losing one of two identical cuts is still a change.
+ function features(ops){
+  const [stock,...operations]=ops;
+  return stock[0]==='ring'?[['hole',stock[2],0,0],...operations]:operations;
+ }
+ const remaining=features(after.ops),missing=[];
+ for(const op of features(before.ops)){
+  const index=remaining.findIndex(v=>JSON.stringify(v)===JSON.stringify(op));
+  if(index===-1)missing.push(op);
+  else remaining.splice(index,1);
+ }
+ const a=namedDimensions(before.size_mm),b=namedDimensions(after.size_mm);
+ const changed_axes=a.flatMap((mm,i)=>Math.abs(mm-b[i])>Math.max(.02,.0001*mm)?
+   [{axis:'XYZ'[i],from_mm:mm,to_mm:b[i]}]:[]);
+ return {changed_axes,not_retained:missing,added:remaining,
+   warnings:[...(missing.length?['CHECK_DROPPED_OR_CHANGED_OPERATIONS']:[]),
+     ...(changed_axes.length?['VERIFY_CHANGED_DIMENSIONS']:[])]};
+}
+export function selectedDraft(record,draft,result,id){
+ const option=result.candidates.find(c=>variantId(record,c)===id);
+ if(!option||option.preview.status!=='review')throw Error('Unknown or unsupported geometry variant');
+ if(option.origin==='draft')return structuredClone(draft);
+ const proposed={description:draft.description,datum:'Проверить базу профиля, центр XY и ориентацию оси Z',
+  size_mm:result.scaling.candidate_mm.slice(),ops:structuredClone(option.ops),
+  unresolved:[...new Set([...(draft.unresolved??[]),'Проверить масштаб, источники размеров, пропущенные обработки и глубины по исходнику.'])]};
+ const changes=changeReview(draft,proposed);
+ proposed.unresolved.push(...changes.warnings);
+ return proposed;
+}
+
+export function modelScale(extent,size,scale){
+ if(!triple(extent)||!triple(size)||size.some(n=>n>1e6))throw Error('Expected positive XYZ');
+ if(scale!==undefined&&!finite(scale))throw Error('Invalid px_per_mm');
+ const ppm=scale??Math.max(...extent)/Math.max(...size);
+ const estimate=extent.map(n=>n/ppm);
+ if(!finite(ppm)||!estimate.every(x=>finite(x)&&x<=1e6&&round(x)>0))throw Error('Invalid physical extent');
+ const match=(n,i)=>size.slice().sort((a,b)=>Math.abs(n-a)-Math.abs(n-b))
+   .find(s=>Math.abs(s-n)*ppm<=Math.max(2,.006*extent[i]));
+ const snapped=estimate.map(match);
+ return {source:scale===undefined?'draft_longest_side':'provided',px_per_mm:ppm,
+   extent_estimate_mm:estimate.map(round),candidate_mm:estimate.map((n,i)=>snapped[i]??round(n)),
+   unmatched_axes:['X','Y','Z'].filter((_,i)=>!snapped[i])};
+}
+
+// Only turn one closed loop into a stock. Preserve the Y reversal of sheet coordinates.
+export function stockFor(outline,[w,h,z]){
+ if(outline.kind==='rectangle')return ['block',w,h,z];
+ if(outline.kind==='circle'&&Math.abs(w-h)<=.025*Math.max(w,h))return ['cylinder',round((w+h)/2),z];
+ const p=outline.points_px;
+ if(outline.kind!=='profile'||!Array.isArray(p)||p.length<3||p.length>120||
+    !p.every(v=>Array.isArray(v)&&v.length===2&&v.every(Number.isFinite)))return null;
+ const xs=p.map(t=>t[0]),ys=p.map(t=>t[1]);
+ const x=Math.min(...xs),y=Math.min(...ys),dx=Math.max(...xs)-x,dy=Math.max(...ys)-y;
+ if(dx<2||dy<2)return null;
+ const points=p.map(([a,b])=>[round(((a-x)/dx-.5)*w),round((.5-(b-y)/dy)*h)]);
+ if(new Set(points.map(v=>v.join(','))).size!==points.length)return null;
+ return ['profile',z,points];
+}
+function numericOps(ops,marks){
+ const refs=new Map(marks.map(m=>[m.ref,m.value]));
+ function resolve(a,depth=0){
+  if(depth>4)throw Error('Invalid command nesting');
+  if(Array.isArray(a))return a.map(t=>resolve(t,depth+1));
+  return refs.get(a)??a;
+ }
+ return resolve(ops);
+}
+
+export async function reconstruct(src,g,report,draft,scale,marks=[]){
+ const layouts=report.layout_candidates.filter(x=>x.status==='candidate');
+ const warnings=[...report.warnings,'SILHOUETTE_CANNOT_CONFIRM_VOIDS'];
+ if(layouts.length!==1||!triple(layouts[0].extent_px)){
+  return {summary:{status:'insufficient',warnings:[...new Set([...warnings,'CHECK_VIEW_ASSIGNMENT'])],scope},candidates:[]};
+ }
+ const l=layouts[0],plan=report.views.find(v=>v.id===l.plan);
+ const scaling=modelScale(l.extent_px,namedDimensions(draft.size_mm),scale);
+ if(scale===undefined)warnings.push('SCALE_UNVERIFIED');
+ if(scaling.unmatched_axes.length)warnings.push('READ_MISSING_EXTENTS');
+ const [w,h,z]=scaling.candidate_mm,ppm=scaling.px_per_mm;
+ const outlines=[];
+ for(const id of [l.plan,l.front,l.side]){
+  const v=report.views.find(t=>t.id===id);
+  if(!v)throw Error('Missing linked view');
+  const outline=await traceOutline(src,v,g);
+  outlines.push({...outline,view:id,axes:v.axes});
+ }
+ const outline=outlines[0];
+ const voids=classifyVoids(report,g,src);
+ const candidates=[];
+ const add=(origin,ops,limitations=[])=>{
+  if(!ops.length||candidates.length>=8||candidates.some(t=>JSON.stringify(t.ops)===JSON.stringify(ops)))return;
+  const preview=reproject(ops,report,ppm,src,g);
+  const changes=origin==='draft'?{warnings:[]}:changeReview(draft,{ops,size_mm:scaling.candidate_mm});
+  candidates.push({origin,ops,limitations:[...limitations,...changes.warnings],preview});
+ };
+ const ops=numericOps(draft.ops,marks);
+ add('draft',ops);
+ const stock=stockFor(outline,scaling.candidate_mm);
+ if(!stock)warnings.push('CHECK_PLAN_CONTOUR');
+ if(stock){
+  const outer=[stock];
+  const cuts=ops.slice(1);
+  const inherited=ops[0]?.[0]==='ring'?[['hole',ops[0][2],0,0],...cuts]:cuts;
+  if(inherited.length&&['block','cylinder','profile','ring'].includes(ops[0]?.[0])){
+   add('outline_with_operations',[stock,...inherited],['CHECK_DATUM_AND_CUTS']);
+  }
+  add('stock',outer,['STOCK_ONLY']);
+  const [x,y,dx,dy]=plan.box;
+  const holes=voids.filter(t=>t.view===l.plan&&t.radius>1&&2*t.radius<.95*Math.min(dx,dy)&&
+    !t.alternatives.includes('outer_profile')).sort((a,b)=>Number(a.kind==='unknown')-Number(b.kind==='unknown'));
+  for(const f of holes.slice(0,4)){
+   const diameter=round(2*f.radius/ppm);
+   const [cx,cy]=[(f.center[0]-x-dx/2)/ppm,(y+dy/2-f.center[1])/ppm].map(round);
+   if(f.kind==='boss'||f.kind==='step')continue;
+   if(!finite(diameter)||Math.abs(cx)+diameter/2>=w/2||Math.abs(cy)+diameter/2>=h/2)continue;
+   if(f.kind==='blind_bore'){
+    const floor=f.evidence.find(e=>e.hint==='blind_bore'&&[l.side,l.front].includes(e.view));
+    if(!floor)continue;
+    const [,top,,height]=report.views.find(v=>v.id===floor.view).box;
+    const [a,b]=floor.interval_px,depth=round((b-a)/ppm);
+    if(depth>0&&depth<z)add('possible_blind',[stock,['blind',diameter,cx,cy,depth,
+      a-top<top+height-b?'max':'min']],['CHECK_ENTRY_FACE','CHECK_FLOOR','PIXEL_ESTIMATE']);
+   }else add('possible_bore',[stock,['hole',diameter,cx,cy]],['CHECK_MATERIAL','CHECK_DEPTH','PIXEL_ESTIMATE']);
+  }
+ }
+ const usable=candidates.filter(c=>c.preview.status==='review'&&Number.isFinite(c.preview.score));
+ const ranked=usable.slice().sort((a,b)=>b.preview.score-a.preview.score);
+ const suggested=ranked.find(c=>c.origin==='outline_with_operations'||c.origin==='stock');
+ const original=candidates[0].preview;
+ warnings.push(...original.warnings);
+ if(original.status!=='review')warnings.push('DRAFT_PREVIEW_UNAVAILABLE');
+ else if(suggested&&suggested.preview.score>original.score+.08)warnings.push('CHECK_STOCK_CONTOUR');
+ if(!suggested&&stock)warnings.push('CHECK_STOCK_PREVIEW');
+ const summary={status:'review',scale:scaling.source,estimated_XYZ_mm:scaling.extent_estimate_mm,
+  plan:outline.kind,extrusion_axis:'Z',depth_estimate_mm:scaling.extent_estimate_mm[2],
+  unverified_axes:scaling.unmatched_axes,voids:voids.slice(0,6).map(t=>[t.view,t.kind,t.alternatives]),
+  scores:ranked.map(c=>[c.origin,round(c.preview.score)]),
+  warnings:[...new Set([...warnings,...(outline.warnings??[])])],scope};
+ if(suggested&&stock&&JSON.stringify(stock).length<=900&&
+   (original.status!=='review'||suggested.preview.score>original.score+.08))summary.stock_to_check=stock;
+ return {summary,scaling,outlines,voids,candidates};
+}

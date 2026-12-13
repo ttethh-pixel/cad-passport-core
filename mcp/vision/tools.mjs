@@ -7,6 +7,7 @@ import {analysisTools,analyze,automatic,material} from './analysis.mjs';
 import {compile} from './compiler.mjs';
 import {semantics,layers} from './layers.mjs';
 import {viewReport,checkProportions} from './projection-review.mjs';
+import {reconstruct,variantId,selectedDraft,changeReview} from './reconstruct.mjs';
 import {preflight} from './preflight.mjs';
 import {classifyRegions,parameters} from './evidence.mjs';
 import {batch,pages,renderBatch} from './batch.mjs';
@@ -39,6 +40,8 @@ const rules=list(obj({kind:choice('wall','tangent','difference','angle_sum','sum
 const pairs=list(pair),page={offset:{type:'integer',minimum:0},limit:{type:'integer',minimum:1,maximum:100}};
 export const compiledPlan=r=>compile(r,r.body.passport.engineering);
 const specs={...analysisTools,
+  tflex_reconstruct_geometry:['После tflex_assess_shape сверь черновик с наружными контурами трёх видов. px_per_mm только при независимом масштабе. Варианты ориентировочные, только для проверки.',
+    {draft:{type:'object'},px_per_mm:{type:'number',exclusiveMinimum:0},variant_id:str},['draft']],
   tflex_projection_hypotheses:['Сопоставить виды и пары стенок на исходном листе. size_mm для сверки пропорций. px_per_mm только при независимом общем масштабе.',
     {size_mm:list(num,3,3),px_per_mm:{type:'number',exclusiveMinimum:0}}],
   tflex_shape_catalogue:['Короткие ссылки номиналов из чтений. .count, .pcd и .depth имеют разные роли.',{}],
@@ -157,6 +160,20 @@ export async function runVision(store,name,a,preview){
   async function projections(){
     const l=c.layers??=layers(c.src,await drawing(c),await labels(c));
     return c.projectionReport??=viewReport(l,c.src);
+  }
+  if(name==='tflex_reconstruct_geometry'){
+    const g=await drawing(c);
+    shapeDraft(r,g,a.draft);
+    const report=await projections();
+    const result=await reconstruct(c.src,c.layers,report,a.draft,a.px_per_mm,catalogue(r));
+    for(const item of result.candidates)item.variant_id=variantId(r,item);
+    if(a.variant_id!==undefined){
+      const proposed=selectedDraft(r,a.draft,result,a.variant_id);
+      const assessment=shapeDraft(r,g,proposed);
+      return {...base,variant_id:a.variant_id,proposed,changes:changeReview(a.draft,proposed),plan:assessment.plan,operation_audit:assessment.operation_audit,
+        scope:'Только проверка. Не переноси старые привязки на новые операции. Перепроверь все размеры и обработку.'};
+    }
+    return {...base,...result};
   }
   if(name==='tflex_projection_hypotheses'){
     if(a.px_per_mm!==undefined&&a.size_mm===undefined)throw Error('Provide size_mm for scale comparison');

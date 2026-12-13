@@ -63,6 +63,11 @@ test('Harness stdio returns actual images, records revisions, keeps conflicts an
   const assessed=await client.tool('tflex_assess_shape',{...check,draft:named});
   assert.deepEqual(assessed.normalized_size_mm,[17,23,4]);
   assert.equal(assessed.ready_for_construction,false);
+  const recon=await client.tool('tflex_reconstruct_geometry',{...check,draft:named});
+  assert.equal(recon.ready_for_construction,false);
+  assert.equal(recon.revision,check.revision);
+  assert.ok(['insufficient','review'].includes(recon.summary.status));
+  assert.ok(Array.isArray(recon.candidates));
   const checked=await client.tool('tflex_shape_evidence',{...check,draft:named,reading:{size_mm:[17,23,4]}});
   assert.deepEqual(checked.normalized_size_mm,[17,23,4]);
   for(const size_mm of [{x:17,y:23},{x:17,y:23,z:4,X:17},{x:17,X:17,y:23},{x:17,y:23,z:'4'}])
