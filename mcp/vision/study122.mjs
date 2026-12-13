@@ -30,5 +30,5 @@ export function study122(src,labels,sheet,mode){
    d.links.push(link);blocked.add(link.label_id);
  }
  if(enabled('boundary')||mode==='offset')boundary122(sheet,mode==='boundary'?null:src,mode==='boundary'?null:labels);
- if(enabled('clear')||mode==='strict')witness122(src,labels,sheet,mode!=='strict');
+ if(enabled('clear')||mode==='strict')witness122(src,labels,sheet,mode!=='strict',['edge','supported','combined'].includes(process.env.TFLEX_STUDY_123));
 }

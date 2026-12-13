@@ -27,7 +27,12 @@ export function reading120(src,labels,mode=process.env.TFLEX_STUDY_120){
  if(!['focus','upright','color','transfer','isolate','callout'].some(active))return labels;
  const extra=[], hints=new Map();
  if(active('color')||active('transfer')){
-   for(const candidate of colorText120(src)){
+   let components=colorText120(src);
+   // JPEG can leave a low-chroma halo that joins separate glyphs and
+   // exceeds the sparse-colour budget. Retry only after an empty detection.
+   if(!components.length&&['halo','combined'].includes(process.env.TFLEX_STUDY_123))
+     components=colorText120(src,[],32);
+   for(const candidate of components){
      const matches=labels.filter(l=>sameRegion(candidate.box,l));
      if(!matches.length){
        extra.push({...candidate,id:'L'+(labels.length+extra.length+1),review120:'colour_component'});

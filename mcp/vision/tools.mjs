@@ -1,3 +1,5 @@
+import {datums123} from './datums123.mjs';
+import {caption123} from './caption123.mjs';
 import {study122} from './study122.mjs';
 import {colourLink121} from './colourLink121.mjs';
 import {offset121} from './offset121.mjs';
@@ -164,7 +166,7 @@ async function labels(c){
 }
 async function drawing(c){
   const found=await anchors120(c);
-  if(enabled117('color')||['layout','combined'].includes(process.env.TFLEX_STUDY_118))c.chroma??=chroma117(c.src,found);
+  if(enabled117('color')||['layout','combined'].includes(process.env.TFLEX_STUDY_118))c.chroma??=chroma117(c.src,found,['chroma','restore','combined'].includes(process.env.TFLEX_STUDY_123)?30:36);
   c.drawing??=graphics(c.chroma?.src??c.src,null,found);
   return c.drawing;
 }
@@ -240,6 +242,8 @@ export async function runVision(store,name,a,preview){
     if(process.env.TFLEX_STUDY_120==='conflict'&&process.env.TFLEX_STUDY_121==='joint'&&
        process.env.TFLEX_STUDY_122)
       study122(c.src,await labels(c),value,process.env.TFLEX_STUDY_122);
+    if(['datums','supported','combined'].includes(process.env.TFLEX_STUDY_123))
+      value.dimensions.datums123=datums123(c.src,value,c.layers,process.env.TFLEX_STUDY_123!=='datums');
     c.interpretation={revision:r.revision,value};
     return value;
   }
@@ -301,7 +305,11 @@ export async function runVision(store,name,a,preview){
     const merged=join115(ctx,result.tasks,a.answers);
     return {...base,...merged};
   }
-  if(name==='tflex_interpret_sheet')return {...base,...await interpretation()};
+  if(name==='tflex_interpret_sheet'){
+    const result=await interpretation();
+    const extra=['caption','combined'].includes(process.env.TFLEX_STUDY_123)?caption123(c.src,result):{};
+    return {...base,...result,...extra};
+  }
   if(name==='tflex_bind_readings'||name==='tflex_review_features'){
     const ctx=await interpretation(),bound=bindReadings(ctx.reading_tasks,a.answers??[]);
     const linked=enabled113('links')&&bound.accepted.length?link113(ctx,bound.accepted,c.src):null;

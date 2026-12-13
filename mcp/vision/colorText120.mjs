@@ -9,7 +9,7 @@ export function sameRegion([x,y,w,h],label){
  return common>=.85*w*h&&common>=.60*a*d;
 }
 
-export function colorText120(src,labels=[]){
+export function colorText120(src,labels=[],floor=1){
  const {width:w,height:h,data}=src??{};
  if(!Number.isSafeInteger(w)||!Number.isSafeInteger(h)||Math.min(w,h)<8||
     w*h>16000000||data?.length!==w*h*4||!Array.isArray(labels))return [];
@@ -19,7 +19,7 @@ export function colorText120(src,labels=[]){
  for(let p=0,j=0;p<mask.length;p++,j+=4){
   const r=data[j],g=data[j+1],b=data[j+2];
   const c=(Math.max(r,g,b)-Math.min(r,g,b))*data[j+3]/255;
-  if(c<1)continue;
+  if(c<floor)continue;
   // Dense coloured linework and JPEG fringes require a different detector.
   if(++count>limit)return [];
   mask[p]=c>=54?2:1;

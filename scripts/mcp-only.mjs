@@ -25,6 +25,17 @@ try{
    timer[key]=+(0.001*(performance.now()-t)).toFixed(4);
    const data=res.structuredContent;
    if(res.isError||!data||data.ready_for_construction)throw Error(key+': '+res.content[0]?.text?.slice(0,200));
+   if(key==='interpret_sheet'&&data.caption_review123){
+     const pictures=res.content.filter(c=>c.type==='image');
+     if(!pictures.length||pictures.length!==data.fragments.length||pictures.length!==data.caption_review123.requests.length)throw Error('Missing caption image');
+     for(const [i,f] of data.fragments.entries()){
+       const q=data.caption_review123.requests[i];
+       const png=Buffer.from(pictures[i].data,'base64');
+       if(f.image_number!==i+1||f.view_id!==q.view_id||f.label_id!==q.caption_id||f.png||
+          png.readUInt32BE(16)!==f.width||png.readUInt32BE(20)!==f.height)throw Error('Wrong caption');
+       fs.writeFileSync(path.join(dir,'caption-'+i+'.png'),png);
+     }
+   }
    fs.writeFileSync(path.join(dir,key+'.json'),JSON.stringify(data,null,1));
    return data;
   }
@@ -52,7 +63,7 @@ try{
     timer.crops=+((performance.now()-t)/1000).toFixed(4);
     fs.writeFileSync(path.join(dir,'crops.json'),JSON.stringify(pages));
   }
-  const row={study122:process.env.TFLEX_STUDY_122??"",study121:process.env.TFLEX_STUDY_121??"",study120:process.env.TFLEX_STUDY_120??'',index:i+1,sha,version,study119:process.env.TFLEX_STUDY_119??'',recovery:s.recovery119?.method,captions:s.captions119?.candidates.length,study:process.env.TFLEX_STUDY_117??'',views:s.material.views.map(v=>v.box),
+  const row={study123:process.env.TFLEX_STUDY_123??"",study122:process.env.TFLEX_STUDY_122??"",study121:process.env.TFLEX_STUDY_121??"",study120:process.env.TFLEX_STUDY_120??'',index:i+1,sha,version,study119:process.env.TFLEX_STUDY_119??'',recovery:s.recovery119?.method,captions:s.captions119?.candidates.length,study:process.env.TFLEX_STUDY_117??'',views:s.material.views.map(v=>v.box),
     roles:s.roles.views.map(v=>v.role),registration:!!s.registration118,study118:process.env.TFLEX_STUDY_118??'',regions:s.roles.views.length,layout:s.roles.layout?.status??null,links:s.dimensions.links.length,
     tasks:s.reading_tasks.length,detected:raw.detected,chroma:!!s.chroma117,budget:s.budget117?.votes??null,
     seconds:timer,total_s:+Object.values(timer).reduce((a,b)=>a+b,0).toFixed(4)};

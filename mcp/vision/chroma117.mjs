@@ -78,7 +78,7 @@ function paperFrame(xCounts,yCounts,w,h){
  return x&&y?[...x,...y]:null;
 }
 
-export function chroma117(src,labels=[]){
+export function chroma117(src,labels=[],chromaFloor=36){
  const {width:w,height:h,data:p}=src??{},n=w*h;
  const skip={src,evidence:null};
  if(!Number.isSafeInteger(w)||!Number.isSafeInteger(h)||w<96||h<96||n>8000000||
@@ -93,7 +93,7 @@ export function chroma117(src,labels=[]){
   if(min>=220)continue;
   visible++;
   if((r+g+b)<168)black++;
-  if(min<=180&&Math.max(r,g,b)-min>=36){
+  if(min<=180&&Math.max(r,g,b)-min>=chromaFloor){
    const k=palette(r,g,b);
    colors[k]++;color++;layer[j]=k+1;
   }else if(r+g+b<645)layer[j]=13;

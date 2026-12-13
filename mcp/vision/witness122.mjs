@@ -1,3 +1,4 @@
+import {rasterEdge123} from './edge123.mjs';
 // Verify an overall size against an external shaft and two distinct edges.
 // A bounded clearance is allowed only next to the part, never mid-witness.
 function trace(src,v,p,i,side,clearance){
@@ -44,7 +45,7 @@ function trace(src,v,p,i,side,clearance){
  return candidates[0]??{reason:'NO_OUTER_EDGE',length,gap};
 }
 
-export function witness122(src,labels,sheet,clear=true){
+export function witness122(src,labels,sheet,clear=true,raster=false){
  const {links,ambiguous=[]}=sheet.dimensions;
  const byId=new Map(labels.map(l=>[l.id,l]));
  for(const l of links){
@@ -71,7 +72,12 @@ export function witness122(src,labels,sheet,clear=true){
      fail('UNPAIRED_ARROWS');continue;
    }
    const clearance=clear?Math.min(12,Math.ceil(box[j+2]*.55)):1;
-   const ends=[a,b].map(p=>trace(src,v,p,i,Number(p[i]>(a[i]+b[i])/2),clearance));
+   const ends=[a,b].map(p=>{
+     const side=Number(p[i]>(a[i]+b[i])/2);
+     const primary=trace(src,v,p,i,side,clearance);
+     if(!raster||primary.reason!=='NO_OUTER_EDGE')return primary;
+     return rasterEdge123(src,v,p,i,side,clearance)??primary;
+   });
    const ok=ends.every(e=>e.edge)&&ends[0].edge!==ends[1].edge;
    l.witness122={ends,verified:!!ok};
    l.status=ok?'candidate':'review';
