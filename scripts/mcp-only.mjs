@@ -31,9 +31,9 @@ try{
   const p=await call('prepare_drawing_passport',{image_path:file,passport_mode:'fresh',user_request:'Составь паспорт с нуля',include_fragments:true});
   if(p.package_lookup!=='SKIPPED_BY_REQUEST'||p.cad_package||p.source.sha256!==sha||!p.drawing_id||jobs.has(p.drawing_id))throw Error('Isolation');
   jobs.add(p.drawing_id);Object.assign(ref,{drawing_id:p.drawing_id,revision:p.revision});
-  await call('detect_labels');
+  await call('detect_labels',{limit:100});
   const raw=await call('start_analysis'),s=await call('interpret_sheet');
-  const row={index:i+1,sha,version,study:process.env.TFLEX_STUDY_117??'',views:s.material.views.map(v=>v.box),
+  const row={index:i+1,sha,version,study119:process.env.TFLEX_STUDY_119??'',recovery:s.recovery119?.method,captions:s.captions119?.candidates.length,study:process.env.TFLEX_STUDY_117??'',views:s.material.views.map(v=>v.box),
     roles:s.roles.views.map(v=>v.role),registration:!!s.registration118,study118:process.env.TFLEX_STUDY_118??'',regions:s.roles.views.length,layout:s.roles.layout?.status??null,links:s.dimensions.links.length,
     tasks:s.reading_tasks.length,detected:raw.detected,chroma:!!s.chroma117,budget:s.budget117?.votes??null,
     seconds:timer,total_s:+Object.values(timer).reduce((a,b)=>a+b,0).toFixed(4)};

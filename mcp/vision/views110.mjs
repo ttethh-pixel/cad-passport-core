@@ -47,7 +47,7 @@ function characteristics(v,segments){
  const at=(s,p)=>Math.min(distance(s.a,p),distance(s.b,p))<=Math.max(4,Math.min(10,limit*.08));
  const junction=edges.every(n=>n>=2)&&directions[1].some(s=>[s.a,s.b].some(p=>
   directions[0].some(t=>at(t,p))&&directions[2].some(t=>at(t,p))));
- return {id:v.id,section:bands>=3,isometric:junction&&bands<3,
+ return {id:v.id,section:bands>=3,isometric:v.iso119===true||junction&&bands<3,
   evidence:{hatch_bands:bands,edges_30_90_150:edges,junction,prior:v.kind_hint??null}};
 }
 

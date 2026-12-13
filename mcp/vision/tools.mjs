@@ -1,3 +1,4 @@
+import {captions119} from './captions119.mjs';
 import {enabled117} from './study117.mjs';
 import {checkReplacement117} from './schema117.mjs';
 import {nominalPrompt117} from './nominals117.mjs';
@@ -213,7 +214,7 @@ export async function runVision(store,name,a,preview){
     const l=c.layers??=layers(c.chroma?.src??c.src,g,await labels(c));
     const boxes=['layout','combined'].includes(process.env.TFLEX_STUDY_118)&&c.chroma?.regions;
     const trim118=['trim','combined'].includes(process.env.TFLEX_STUDY_118);
-    return c.projectionReport??=viewReport(boxes||trim118?{...l,component_boxes:boxes,trim118}:l,c.chroma?.src??c.src);
+    return c.projectionReport??=viewReport(boxes||trim118?{...l,component_boxes:boxes,trim118,source119:trim118&&c.src}:l,c.chroma?.src??c.src);
   }
   async function sheet(){
     if(c.interpretation?.revision===r.revision)return c.interpretation.value;
@@ -246,7 +247,12 @@ export async function runVision(store,name,a,preview){
       brief,anchors,axial,
       warnings:reading.warnings,timings_ms,units:'source_px',next:'tflex_assess_shape'};
     if(enabled117('budget')||['budget','combined'].includes(process.env.TFLEX_STUDY_118))data.budget117=(await drawing(c)).budget117;
-    if(value.report.parallel118)data.parallel118=value.report.parallel118;
+    if(value.report.recovery119)data.recovery119=value.report.recovery119;
+    if(value.report.parallel118){
+      data.parallel118=value.report.parallel118;
+      if(['captions','combined'].includes(process.env.TFLEX_STUDY_119))
+        data.captions119=captions119(value.report,await labels(c));
+    }
     if(value.report.views.some(v=>v.trim118))data.trim118=true;
     if(value.report.views.some(v=>v.registration118))data.registration118={review_only:true,source:'colour_components'};
     if(c.chroma)data.chroma117=c.chroma.evidence;
