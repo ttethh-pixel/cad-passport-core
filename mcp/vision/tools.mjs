@@ -5,7 +5,8 @@ import {draftBindings,checkRules,examine} from './repair.mjs';
 import {compareNative} from './compare.mjs';
 import {analysisTools,analyze,automatic,material} from './analysis.mjs';
 import {compile} from './compiler.mjs';
-import {semantics} from './layers.mjs';
+import {semantics,layers} from './layers.mjs';
+import {viewReport,checkProportions} from './projection-review.mjs';
 import {preflight} from './preflight.mjs';
 import {classifyRegions,parameters} from './evidence.mjs';
 import {batch,pages,renderBatch} from './batch.mjs';
@@ -38,6 +39,8 @@ const rules=list(obj({kind:choice('wall','tangent','difference','angle_sum','sum
 const pairs=list(pair),page={offset:{type:'integer',minimum:0},limit:{type:'integer',minimum:1,maximum:100}};
 export const compiledPlan=r=>compile(r,r.body.passport.engineering);
 const specs={...analysisTools,
+  tflex_projection_hypotheses:['Сопоставить виды и пары стенок на исходном листе. size_mm для сверки пропорций. px_per_mm только при независимом общем масштабе.',
+    {size_mm:list(num,3,3),px_per_mm:{type:'number',exclusiveMinimum:0}}],
   tflex_shape_catalogue:['Короткие ссылки номиналов из чтений. .count, .pcd и .depth имеют разные роли.',{}],
   tflex_shape_evidence:['Для черновика покажи возможные опоры, ссылки и противоречия с независимым чтением листа. Только проверка без записи.',
     {draft:{type:'object'},offset:page.offset,limit:{type:'integer',minimum:1,maximum:16},
@@ -151,14 +154,25 @@ export async function runVision(store,name,a,preview){
   if(name==='tflex_validate_geometry')return {...base,...geometry(r,a.rules)};
   if(name==='tflex_test_hypotheses')return {...base,solver:await solve(r,a.rules,a.alternatives)};
   const c=await source(store,r);
-  if(name==='tflex_shape_catalogue')return {...base,items:catalogue(r),views:(await drawing(c)).views};
+  async function projections(){
+    const l=c.layers??=layers(c.src,await drawing(c),await labels(c));
+    return c.projectionReport??=viewReport(l,c.src);
+  }
+  if(name==='tflex_projection_hypotheses'){
+    if(a.px_per_mm!==undefined&&a.size_mm===undefined)throw Error('Provide size_mm for scale comparison');
+    const report=await projections();
+    const {status:projection_status,...details}=report;
+    return {...base,...details,projection_status,...(a.size_mm!==undefined&&{comparison:checkProportions(report,a.size_mm,a.px_per_mm)})};
+  }
+  if(name==='tflex_shape_catalogue')return {...base,items:catalogue(r),views:(await drawing(c)).views,projection_review:(await projections()).summary};
   if(name==='tflex_shape_evidence'){
     const g=await drawing(c);
     return {...base,...reviewEvidence(r,c.src,g,a.draft,shapeDraft(r,g,a.draft),a.reading,a.offset,a.limit)};
   }
   if(name==='tflex_assess_shape'||name==='tflex_commit_shape'){
     const draft=shapeDraft(r,await drawing(c),a.draft);
-    if(name==='tflex_assess_shape')return {...base,plan:draft.plan,links:draft.links,problems:draft.problems,operation_audit:draft.operation_audit};
+    if(name==='tflex_assess_shape')return {...base,plan:draft.plan,links:draft.links,problems:draft.problems,operation_audit:draft.operation_audit,
+      projection_review:checkProportions(await projections(),a.draft.size_mm)};
     if(r.body.features.length)throw Error('Use tflex_resolve_analysis_issue to preserve existing features');
     const saved=await store.save({...draft.body,drawing_id:r.drawing_id,expected_revision:r.revision});
     return {...base,revision:saved.revision,...draft,next:'tflex_next_analysis_step'};

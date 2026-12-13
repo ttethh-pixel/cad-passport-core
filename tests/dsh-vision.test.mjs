@@ -52,6 +52,13 @@ test('Harness stdio returns actual images, records revisions, keeps conflicts an
   assert.equal(start.structuredContent.next,'tflex_read_and_continue');
   assert.equal(start.structuredContent.drawing_id,check.drawing_id);
   assert.equal(start.structuredContent.revision,check.revision);
+  const hypotheses=await client.tool('tflex_projection_hypotheses',{...check,size_mm:[17,23,4]});
+  assert.equal(hypotheses.ready_for_construction,false);
+  assert.equal(hypotheses.status,'succeeded');
+  assert.equal(hypotheses.revision,check.revision);
+  assert.ok(Array.isArray(hypotheses.layout_candidates));
+  assert.equal(hypotheses.units,'source_px');
+  assert.deepEqual((await client.tool('tflex_shape_catalogue',check)).projection_review,hypotheses.summary);
   const evidence=await client.tool('tflex_shape_evidence',{...check,
    draft:{description:'прямоугольная заготовка',datum:'центр',size_mm:[17,23,4],ops:[['block',17,23,4]]},
    reading:{size_mm:[17,23,6],through_bore:true},limit:1});
