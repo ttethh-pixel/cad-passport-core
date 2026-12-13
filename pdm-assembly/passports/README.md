@@ -18,11 +18,11 @@
 
 ## Воспроизведение проверок
 
-Выполнять из корня репозитория. В первой команде путь к полному PDM можно опустить для проверки только внутренних файлов. Второй команде нужен каталог mcp из установленного harness. Для пружины нужны NumPy и cadquery-ocp-novtk 8.0.1.1.0.
+Выполнять из каталога `pdm-assembly`. В первой команде путь к полному PDM можно опустить для проверки только внутренних файлов. Второй команде нужен каталог mcp из установленного harness. Для пружины нужны NumPy и cadquery-ocp-novtk 8.0.1.1.0.
 
 ```powershell
 python tools/check_passports.py D:/PDM
-node tools/check_plans.mjs ../tflex-mcp-harness/mcp
+node tools/check_plans.mjs ../mcp
 python tools/check_spring.py
 python tools/check_press.py
 ```
