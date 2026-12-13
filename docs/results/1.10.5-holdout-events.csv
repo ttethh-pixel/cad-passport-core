@@ -1,0 +1,9 @@
+new_eval,new_changes,bands,join,anchors,changed,evaluated,evidence,compact,rescue,rescue_chosen,scenario,id,accepted,linked,pending,link_ids,patterns,wall_checks,wall_issues,final_blocks,preserved,compared,dominated,reprojection_s,guard_s,selection113_s
+,,0,,0,,,,0,0,0,control,1053,2,0,2,,,24,WALL_DEPTH|WALL_NO_CUT,WALL_DEPTH|WALL_NO_CUT,0,0,0,,,
+,,0,,0,,,,0,0,0,control,2006,0,0,0,,,4,,,0,0,0,,,
+,,0,,0,,,,0,0,0,control2,1053,2,0,2,,,14,WALL_DEPTH|WALL_NO_CUT,WALL_DEPTH|WALL_NO_CUT,0,0,0,,,
+,,0,,0,,,,0,0,0,control2,2006,0,0,0,,,6,WALL_CONTOUR,WALL_CONTOUR,0,0,0,,,
+,,0,,0,,datum,DATUM_UNRESOLVED,0,1,0,combined,1053,2,0,2,,,14,WALL_DEPTH|WALL_NO_CUT,WALL_NO_CUT,0,0,0,0.0578912,0.0243705,8.44e-05
+,,0,,0,,,,0,0,0,combined,2006,0,0,0,,,6,WALL_CONTOUR,WALL_CONTOUR,0,0,0,,,
+,,0,,0,,,,0,0,0,combined2,1053,2,0,2,,,16,WALL_DEPTH|WALL_NO_CUT,WALL_DEPTH|WALL_NO_CUT,0,0,0,,,
+,,0,,0,,,,0,0,0,combined2,2006,0,0,0,,,6,WALL_CONTOUR,WALL_CONTOUR,0,0,0,,,

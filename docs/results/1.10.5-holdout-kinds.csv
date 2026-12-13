@@ -1,0 +1,17 @@
+id,scenario,kind,reference,proposed,tp,fp,fn,near_tp
+1053,control,pocket,4,0,0,0,4,0
+1053,control,through,15,0,0,0,15,0
+2006,control,outer,1,0,0,0,1,0
+2006,control,through,5,0,0,0,5,0
+1053,control2,pocket,4,0,0,0,4,0
+1053,control2,through,15,0,0,0,15,0
+2006,control2,outer,1,0,0,0,1,0
+2006,control2,through,5,0,0,0,5,0
+1053,combined,pocket,4,0,0,0,4,0
+1053,combined,through,15,0,0,0,15,0
+2006,combined,outer,1,0,0,0,1,0
+2006,combined,through,5,0,0,0,5,0
+1053,combined2,pocket,4,0,0,0,4,0
+1053,combined2,through,15,0,0,0,15,0
+2006,combined2,outer,1,0,0,0,1,0
+2006,combined2,through,5,0,0,0,5,0
