@@ -5,6 +5,8 @@ import {scoped126} from './scoped126.mjs';
 import {external125} from './external125.mjs';
 import {conflict125} from './conflict125.mjs';
 import {localTasks125} from './localTasks125.mjs';
+import {local127} from './local127.mjs';
+import {recover127} from './hidden127.mjs';
 import {supports125} from './supports125.mjs';
 import {captionAnswers124} from './caption124.mjs';
 import {chain124,focus124} from './chain124.mjs';
@@ -292,6 +294,11 @@ export async function runVision(store,name,a,preview){
     if(study125){
       const t2=performance.now();
       supports125(c.src,value,study125);
+      if(['local','combined'].includes(process.env.TFLEX_STUDY_127)){
+        const groups=local127(value.dimensions);
+        if(groups)value.dimensions.local127=groups;
+      }
+      if(process.env.TFLEX_STUDY_126==='combined')recover127(c.src,value,process.env.TFLEX_STUDY_127);
       if(['tight','refine','combined'].includes(process.env.TFLEX_STUDY_126)){
         for(const a of value.dimensions.datums123.filter(a=>a.conditional126)){
           for(const [k,e] of a.evidence.entries())if(e.kind==='edge'){
