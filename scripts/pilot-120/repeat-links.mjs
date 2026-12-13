@@ -15,8 +15,14 @@ function bySource(dir){
    for(const l of s.dimensions.links){
      assert(labels.has(l.label_id)&&!active.has(l.label_id));
      active.add(l.label_id);
-     if(['offset_shaft','paired_shaft','colour_witness'].includes(l.origin)){
-       assert.equal(l.status,'review');
+     if(j.study122==='combined'&&l.kind==='overall'&&l.status==='candidate'){
+       assert(l.witness122?.verified&&l.supports?.length===2);
+       assert(l.supports.every(e=>e.edge&&e.gap>=0&&e.gap<=12));
+       assert.notEqual(l.supports[0].edge,l.supports[1].edge);
+       assert(!s.dimensions.ambiguous.includes(l.label_id));
+     }
+     if(['offset_shaft','paired_shaft','colour_witness','short_external','colour_shaft'].includes(l.origin)){
+       if(!j.study122||!l.witness122?.verified)assert.equal(l.status,'review');
        assert.equal(l.nominal_mm,null);
        assert(!l.ref);
      }
@@ -24,11 +30,15 @@ function bySource(dir){
    for(const l of s.dimensions.frame_review??[])assert(!active.has(l.label_id));
    for(const l of s.dimensions.alternate_review??[])assert(!s.dimensions.links.some(
      q=>q.label_id===l.label_id&&q.kind==='overall'));
+   for(const l of s.dimensions.local122?.local_links??[]){
+     assert(!l.axis&&!l.nominal_mm&&l.status==='review');
+     assert(labels.has(l.label_id)&&!active.has(l.label_id));
+   }
    for(const t of s.reading_tasks){
      assert(active.has(t.label_id)&&!s.dimensions.ambiguous.includes(t.label_id));
    }
    const data=JSON.stringify([s.roles,s.dimensions,s.reading_tasks]);
-   return [j.sha,{sha:createHash('sha256').update(data).digest('hex'),drawing:s.drawing_id,mode:j.study121}];
+   return [j.sha,{sha:createHash('sha256').update(data).digest('hex'),drawing:s.drawing_id,mode:j.study122||j.study121}];
  }));
 }
 const a=bySource(before),b=bySource(after);

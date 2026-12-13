@@ -1,3 +1,4 @@
+import {study122} from './study122.mjs';
 import {colourLink121} from './colourLink121.mjs';
 import {offset121} from './offset121.mjs';
 import {revise121} from './shaft121.mjs';
@@ -236,6 +237,9 @@ export async function runVision(store,name,a,preview){
       offset121(c.src,await labels(c),value,process.env.TFLEX_STUDY_121!=='offset');
     if(process.env.TFLEX_STUDY_120==='conflict'&&['colour','joint'].includes(process.env.TFLEX_STUDY_121))
       colourLink121(await labels(c),value);
+    if(process.env.TFLEX_STUDY_120==='conflict'&&process.env.TFLEX_STUDY_121==='joint'&&
+       process.env.TFLEX_STUDY_122)
+      study122(c.src,await labels(c),value,process.env.TFLEX_STUDY_122);
     c.interpretation={revision:r.revision,value};
     return value;
   }
