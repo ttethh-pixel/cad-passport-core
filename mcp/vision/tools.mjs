@@ -1,3 +1,7 @@
+import {enabled116,coverage116,repairTask116,repair116} from './recheck116.mjs';
+import {contourRecovery} from './contour-recovery.mjs';
+import {localSection116} from './local-section.mjs';
+import {gridBrief,gridRecovery} from './grid-recovery.mjs';
 import {enabled115,rail115,calibrate115,bands115,join115,anchorPrompt115} from './profile115.mjs';
 import {groups115} from './groups115.mjs';
 import {depth115} from './depth115.mjs';
@@ -68,7 +72,7 @@ const specs={...analysisTools,
   tflex_recover_response:['Восстанови только безопасное оформление JSON либо запроси один повтор. Результат требует проверки.',
     {raw:{type:'string',maxLength:65536},phase:choice('initial','review','label','compact')},['raw','phase']],
   tflex_review_features:['Сверь отверстия и профиль вращения до компиляции. При blocked повтори чтение по оригиналу.',
-    {draft:{type:'object'},answers:list({type:'object'},64),previous:{type:'object'},profile_anchors:{type:'object'}},['draft']],
+    {draft:{type:'object'},answers:list({type:'object'},64),previous:{type:'object'},repair_answer:{type:'object'},profile_anchors:{type:'object'}},['draft']],
   tflex_check_readings:['Сверь readings с опорами надписей, единицами и черновиком. Без записи и допуска.',
     {draft:{type:'object'},readings:list({type:'object',properties:{label_id:str,value:num,unit:str,kind:str},required:['label_id','value','unit','kind']},64)},['draft','readings']],
   tflex_profile_bands:['Получи перекрывающиеся участки вала или проверь отдельные ответы по ним. Только гипотеза.',
@@ -243,6 +247,9 @@ export async function runVision(store,name,a,preview){
       if(enabled115('calibrate'))data.anchor_prompt115=anchorPrompt115;
       if(enabled115('bands'))data.band_count115=bands115(data,c.src).tasks.length;
     }
+    if(enabled116('coverage'))data.coverage116=coverage116(data,c.src);
+    if(enabled116('grid'))data.grid_brief116=gridBrief(data,c.src);
+    for(const hint of [data.coverage116?.advice,data.grid_brief116])if(hint)data.brief+=' '+hint;
     if(c.interpretation.value===value)c.interpretation.publicSheet=data;
     return data;
   }
@@ -266,12 +273,15 @@ export async function runVision(store,name,a,preview){
       if(v.changed)next=v.plan;
       if(v.evidence||v.changed)steps.push({key,changed:v.changed,evidence:v.evidence});
     };
+    if(enabled116('contour'))run('contour',()=>contourRecovery(ctx,next,linked?.links??[],c.src));
     run('datum',()=>datum114(ctx,next));
     run('cuts',()=>cuts114(ctx,next,linked?.links??[],c.src));
     run('scale',()=>scale114(ctx,next,linked?.links??[]));
     if(enabled115('groups'))run('groups',()=>groups115(ctx,next,linked?.links??[],c.src));
+    if(enabled116('grid'))run('grid',()=>gridRecovery(ctx,next,linked?.links??[],c.src));
     if(enabled115('depth'))run('depth',()=>depth115(ctx,next,linked?.links??[],c.src));
     if(enabled115('relief'))run('relief',()=>relief115(ctx,next,linked?.links??[],c.src));
+    if(enabled116('local'))run('local',()=>localSection116(ctx,next,linked?.links??[],c.src));
     const changed=!!patch?.changed||steps.some(x=>x.changed);
     const audit=reviewFeatures(ctx,next);
     const calibration=enabled115('calibrate')&&calibrate115(ctx,next,a.profile_anchors);
@@ -289,6 +299,18 @@ export async function runVision(store,name,a,preview){
           audit.blockers.push('SUPPORTED_FEATURE_LOST');
           audit.advice+=' Восстанови подтверждённые операции '+lost.join(', ')+'.';
         }
+      }
+    }
+    if(enabled116('patch')&&!a.previous){
+      const task=repairTask116(next,audit);
+      if(task&&!a.repair_answer)audit.repair_task116=task;
+      if(a.repair_answer){
+        const draft=repair116(next,task,a.repair_answer);
+        if(draft){
+          const checked=await runVision(store,name,{...a,draft,previous:next,repair_answer:undefined},preview);
+          if(!checked.blocked&&!checked.proposed)return {...checked,proposed:draft,patched:true,steps114:steps};
+        }
+        audit.repair_rejected=true;
       }
     }
     return {...base,...audit,steps114:steps,pattern:patch?.evidence,...(changed&&!audit.blocked&&{proposed:next})};

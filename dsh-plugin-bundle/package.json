@@ -1,6 +1,6 @@
 {
   "name": "@local/tflex-mcp",
-  "version": "1.10.5",
+  "version": "1.10.6",
   "description": "T-FLEX MCP — подключение DSH к T-FLEX CAD 17: модели, чертежи, паспорта и проверка геометрии.",
   "icon": "./icon.svg",
   "private": true,
