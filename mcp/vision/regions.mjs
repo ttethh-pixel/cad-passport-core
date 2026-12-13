@@ -11,12 +11,12 @@ export function clip(x,y,r,b,{width,height}){
 }
 export function center([x,y,w,h]){return [x+w/2,y+h/2];}
 export function contains([x,y,w,h],[a,b]){return a>=x&&b>=y&&a<x+w&&b<y+h;}
-export function labelCrop(src,{id,box},angle){
+export function labelCrop(src,{id,box,reading_box120,turn120},angle){
   const [cx,cy]=center(box).map(Math.round),[,,w,h]=box;
-  const rotation=angle??(h>w*1.65?90:0);
+  const rotation=angle??turn120??(h>w*1.65?90:0);
   const len=Math.max(2,Math.round(Math.max(w,h)*.8)),half=Math.max(2,Math.ceil(Math.min(w,h)*.5)+3);
   const [dx,dy]=h>w?[half,len]:[len,half];
-  const crop=clip(cx-dx,cy-dy,cx+dx,cy+dy,src);
+  const crop=angle===undefined&&reading_box120?valid(reading_box120,src):clip(cx-dx,cy-dy,cx+dx,cy+dy,src);
   const [x,y,width,height]=crop;
   if(width*height>1000000)throw Error('Select a smaller region via detail');
   const out=new PNG({width,height});

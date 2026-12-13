@@ -1,3 +1,4 @@
+import {reading120} from './reading120.mjs';
 import {captions119} from './captions119.mjs';
 import {enabled117} from './study117.mjs';
 import {checkReplacement117} from './schema117.mjs';
@@ -150,12 +151,15 @@ async function source(store,r){
   if(cached?.key!==key)cached={key,src:await decode(file)};
   return cached;
 }
-async function labels(c){
+async function anchors120(c){
   c.detection??=detectLabels(c.src);
   return c.detection;
 }
+async function labels(c){
+  return c.reading120??=reading120(c.src,await anchors120(c));
+}
 async function drawing(c){
-  const found=await labels(c);
+  const found=await anchors120(c);
   if(enabled117('color')||['layout','combined'].includes(process.env.TFLEX_STUDY_118))c.chroma??=chroma117(c.src,found);
   c.drawing??=graphics(c.chroma?.src??c.src,null,found);
   return c.drawing;
@@ -211,7 +215,7 @@ export async function runVision(store,name,a,preview){
   const c=await source(store,r);
   async function projections(){
     const g=await drawing(c);
-    const l=c.layers??=layers(c.chroma?.src??c.src,g,await labels(c));
+    const l=c.layers??=layers(c.chroma?.src??c.src,g,await anchors120(c));
     const boxes=['layout','combined'].includes(process.env.TFLEX_STUDY_118)&&c.chroma?.regions;
     const trim118=['trim','combined'].includes(process.env.TFLEX_STUDY_118);
     return c.projectionReport??=viewReport(boxes||trim118?{...l,component_boxes:boxes,trim118,source119:trim118&&c.src}:l,c.chroma?.src??c.src);
@@ -219,7 +223,7 @@ export async function runVision(store,name,a,preview){
   async function sheet(){
     if(c.interpretation?.revision===r.revision)return c.interpretation.value;
     const report=await projections();
-    const value=await interpretSheet({src:c.chroma?.src??c.src,g:c.layers,report,labels:await labels(c),marks:catalogue(r)});
+    const value=await interpretSheet({src:c.chroma?.src??c.src,g:c.layers,report,labels:await anchors120(c),marks:catalogue(r)});
     c.interpretation={revision:r.revision,value};
     return value;
   }
@@ -251,7 +255,7 @@ export async function runVision(store,name,a,preview){
     if(value.report.parallel118){
       data.parallel118=value.report.parallel118;
       if(['captions','combined'].includes(process.env.TFLEX_STUDY_119))
-        data.captions119=captions119(value.report,await labels(c));
+        data.captions119=captions119(value.report,await anchors120(c));
     }
     if(value.report.views.some(v=>v.trim118))data.trim118=true;
     if(value.report.views.some(v=>v.registration118))data.registration118={review_only:true,source:'colour_components'};

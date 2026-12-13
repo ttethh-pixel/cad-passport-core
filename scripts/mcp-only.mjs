@@ -33,7 +33,25 @@ try{
   jobs.add(p.drawing_id);Object.assign(ref,{drawing_id:p.drawing_id,revision:p.revision});
   await call('detect_labels',{limit:100});
   const raw=await call('start_analysis'),s=await call('interpret_sheet');
-  const row={index:i+1,sha,version,study119:process.env.TFLEX_STUDY_119??'',recovery:s.recovery119?.method,captions:s.captions119?.candidates.length,study:process.env.TFLEX_STUDY_117??'',views:s.material.views.map(v=>v.box),
+  if(process.env.TFLEX_PILOT_CROPS==='1'){
+    const pages=[],t=performance.now();
+    for(let offset=0;offset!==null;){
+      const res=await client.request('tools/call',{name:'tflex_detect_labels',arguments:{...ref,limit:8,offset,include_images:true}});
+      const page=res.structuredContent,pictures=res.content.filter(c=>c.type==='image');
+      if(res.isError||!page||page.drawing_id!==p.drawing_id||page.items.length!==pictures.length||
+         pictures.length!==page.fragments.length||page.next_offset!==null&&!(page.next_offset>offset))throw Error('Invalid crop page');
+      for(const [index,frame] of page.fragments.entries()){
+        const png=Buffer.from(pictures[frame.image_number-1].data,'base64');
+        if(frame.label_id!==page.items[index].id||png.readUInt32BE(16)!==frame.width||png.readUInt32BE(20)!==frame.height)throw Error('Wrong crop');
+        pages.push({...frame,sha256:createHash('sha256').update(png).digest('hex')});
+      }
+      offset=page.next_offset;
+      if(offset===null&&pages.length!==page.total)throw Error('Incomplete pages');
+    }
+    timer.crops=+((performance.now()-t)/1000).toFixed(4);
+    fs.writeFileSync(path.join(dir,'crops.json'),JSON.stringify(pages));
+  }
+  const row={study120:process.env.TFLEX_STUDY_120??'',index:i+1,sha,version,study119:process.env.TFLEX_STUDY_119??'',recovery:s.recovery119?.method,captions:s.captions119?.candidates.length,study:process.env.TFLEX_STUDY_117??'',views:s.material.views.map(v=>v.box),
     roles:s.roles.views.map(v=>v.role),registration:!!s.registration118,study118:process.env.TFLEX_STUDY_118??'',regions:s.roles.views.length,layout:s.roles.layout?.status??null,links:s.dimensions.links.length,
     tasks:s.reading_tasks.length,detected:raw.detected,chroma:!!s.chroma117,budget:s.budget117?.votes??null,
     seconds:timer,total_s:+Object.values(timer).reduce((a,b)=>a+b,0).toFixed(4)};
