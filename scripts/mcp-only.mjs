@@ -43,6 +43,7 @@ try{
       for(const [index,frame] of page.fragments.entries()){
         const png=Buffer.from(pictures[frame.image_number-1].data,'base64');
         if(frame.label_id!==page.items[index].id||png.readUInt32BE(16)!==frame.width||png.readUInt32BE(20)!==frame.height)throw Error('Wrong crop');
+        if(['aligned','chain','wide','close','refine','frames','stubs','context','guard'].includes(process.env.TFLEX_STUDY_120)&&frame.rotation!==page.items[index].rotation)throw Error('Label rotation differs from rendered crop');
         pages.push({...frame,sha256:createHash('sha256').update(png).digest('hex')});
       }
       offset=page.next_offset;

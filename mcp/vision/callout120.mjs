@@ -1,6 +1,6 @@
 // Additional reading hypothesis only. Two pieces must share a continuous
 // shelf with a diagonal leader leaving one end. Keep both original IDs.
-export function callout120({width,height,data},labels){
+export function callout120({width,height,data},labels,chain=false){
  const ink=(x,y)=>{
    if(x<0||x>=width||y<0||y>=height)return false;
    const i=(y*width+x)*4;
@@ -26,7 +26,19 @@ export function callout120({width,height,data},labels){
  for(const [i,{box:[x,y,w,h]}] of rows.entries()){
    for(let j=i+1;j<rows.length;j++){
      const [u,v,a,b]=rows[j].box,gap=u-x-w;
-     if(gap>.4*h)break;
+     if(gap>(chain?8:.4)*h)break;
+     let bridge=false;
+     if(gap>.4*h){
+       // Bridge only a chain of aligned text boxes, never a blank span.
+       let right=x+w;
+       for(let q=i+1;q<j;q++){
+         const [cx,cy,cw,ch]=rows[q].box;
+         if(cx>right+.4*h)break;
+         if(Math.abs(cy-y)<=.2*h&&Math.abs(ch-h)<=.25*h)right=Math.max(right,cx+cw);
+       }
+       if(u-right>.4*h)continue;
+       bridge=true;
+     }
      if(gap<-.45*h||Math.abs(y-v)>.2*h||Math.abs(h-b)>.25*h)continue;
      const end=u+a,top=Math.min(y,v),bottom=Math.max(y+h,v+b);
      if(end-x>18*h||end-x<6*h)continue;
@@ -35,7 +47,10 @@ export function callout120({width,height,data},labels){
        if(!ink(l,k)||!ink(r,k))continue;
        while(l>0&&l>x-h&&ink(l-1,k))l--;
        while(r<width-1&&r<end+h&&ink(r+1,k))r++;
-       if(Math.abs(l-x)>.35*h||Math.abs(r-end)>.35*h)continue;
+       if(Math.abs(l-x)>.35*h)continue;
+       // A tolerance frame can continue the shelf beyond the text.
+       if(bridge&&r>=end&&leader(l,k,-1,h))r=end-1;
+       if(Math.abs(r-end)>.35*h)continue;
        let p=l;
        while(p<=r&&ink(p,k))p++;
        if(p<=r||(!leader(l,k,-1,h)&&!leader(r,k,1,h)))continue;

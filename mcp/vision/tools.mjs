@@ -1,4 +1,4 @@
-import {reading120} from './reading120.mjs';
+import {reading120,reviewFrames120} from './reading120.mjs';
 import {captions119} from './captions119.mjs';
 import {enabled117} from './study117.mjs';
 import {checkReplacement117} from './schema117.mjs';
@@ -224,6 +224,9 @@ export async function runVision(store,name,a,preview){
     if(c.interpretation?.revision===r.revision)return c.interpretation.value;
     const report=await projections();
     const value=await interpretSheet({src:c.chroma?.src??c.src,g:c.layers,report,labels:await anchors120(c),marks:catalogue(r)});
+    if(process.env.TFLEX_STUDY_120==='guard'){
+      value.dimensions=reviewFrames120(value.dimensions,await labels(c));
+    }
     c.interpretation={revision:r.revision,value};
     return value;
   }
@@ -250,6 +253,7 @@ export async function runVision(store,name,a,preview){
     const data={roles,material,dimensions,hypotheses,families:reading.families,
       brief,anchors,axial,
       warnings:reading.warnings,timings_ms,units:'source_px',next:'tflex_assess_shape'};
+    if(dimensions.frame_review?.length)data.warnings=[...reading.warnings,'VERIFY_TOLERANCE_FRAME_BEFORE_SCALING'];
     if(enabled117('budget')||['budget','combined'].includes(process.env.TFLEX_STUDY_118))data.budget117=(await drawing(c)).budget117;
     if(value.report.recovery119)data.recovery119=value.report.recovery119;
     if(value.report.parallel118){

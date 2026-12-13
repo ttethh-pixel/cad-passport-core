@@ -27,7 +27,7 @@ function match(groups,criterion){
  groups.forEach((_,i)=>assign(i,new Set()));
  return new Map([...pairs.values()].map(({i,p})=>[i,p]));
 }
-console.log('run,id,crops,total,critical,full,tight,critical_tight,iou50,angles,oriented,h_ok,h_total,v_ok,v_total,missing,misoriented,crops_s,total_s,uncut,uncut_turn');
+console.log('run,id,crops,total,critical,full,tight,critical_tight,iou50,angles,oriented,h_ok,h_total,v_ok,v_total,missing,misoriented,crops_s,total_s,uncut,uncut_turn,tight_frames,duplicate_frames,unmatched_frames,tight_first8,tight_first24,task_ids,task_tight,task_oriented,link_ids,link_tight');
 for(const dir of process.argv.slice(2)){
  const seen=new Set();
  const rows=fs.readFileSync(dir+'/jobs.jsonl','utf8').trim().split('\n').map(x=>JSON.parse(x));
@@ -48,11 +48,23 @@ for(const dir of process.argv.slice(2)){
   }
   const groups=labels.map(l=>crops.map(c=>grade(l.box,c,l.angle)).sort((a,b)=>b.iou-a.iou));
   const [full,tight,exact,oriented,h,v]=['full','tight','exact','oriented','horizontal','vertical'].map(k=>match(groups,k));
+  const frames=new Set(groups.flat().filter(p=>p.tight).map(p=>p.label_id));
+  const first=n=>{
+    const top=new Set(crops.slice(0,n).map(c=>c.label_id));
+    return match(groups.map(g=>g.filter(p=>top.has(p.label_id))),'tight').size;
+  };
+  const sheet=read(root+'interpret_sheet.json');
+  const subset=entries=>{
+    const labels=new Set(entries.map(e=>e.label_id).filter(Boolean));
+    const selected=groups.map(g=>g.filter(p=>labels.has(p.label_id)));
+    return [labels.size,match(selected,'tight').size,match(selected,'oriented').size];
+  };
   const count=f=>labels.filter(f).length;
   const which=f=>labels.flatMap((l,i)=>f(l,i)?[i+1]:[]).join('|');
   console.log([dir,ref.id,crops.length,labels.length,count(l=>l.critical),full.size,tight.size,
     count((l,i)=>l.critical&&tight.has(i)),exact.size,count(l=>l.angle!==null),oriented.size,
     h.size,count(l=>l.angle===0),v.size,count(l=>l.angle===90||l.angle===270),which((l,i)=>!tight.has(i)),
-    which((l,i)=>l.angle!==null&&tight.has(i)&&!oriented.has(i)),job.seconds.crops,job.total_s,match(groups,"uncut").size,match(groups,"uncutTurn").size].join(','));
+    which((l,i)=>l.angle!==null&&tight.has(i)&&!oriented.has(i)),job.seconds.crops,job.total_s,match(groups,"uncut").size,match(groups,"uncutTurn").size,
+    frames.size,frames.size-tight.size,crops.length-frames.size,first(8),first(24),...subset(sheet.reading_tasks),...subset(sheet.dimensions.links).slice(0,2)].join(','));
  }
 }
