@@ -14,6 +14,8 @@
 
 ## Результаты испытаний
 
+[Итоги 1.7.0](https://github.com/ttethh-pixel/tflex-mcp-harness/blob/main/docs/results/1.7.0.md) · На 15 общих листах доля валидных диагностических тел снизилась с 66,67% до 20,00%. В полной серии штатный допуск 0/18.
+
 [Итоги 1.6.0](https://github.com/ttethh-pixel/tflex-mcp-harness/blob/main/docs/results/1.6.0.md) · 15 чертежей, OCR 124/146, штатный допуск 0/15. В диагностике 10 валидных тел, у 6 совпали габариты. Контроль по готовым пакетам дал 13 совпадений габаритов и объёма.
 
 [Итоги 1.5.0 с разбивкой по деталям](https://github.com/ttethh-pixel/tflex-mcp-harness/blob/main/docs/results/1.5.0.md) · [История версий и методика](https://github.com/ttethh-pixel/tflex-mcp-harness/tree/main/docs/results)
