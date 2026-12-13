@@ -1,3 +1,7 @@
+import {external125} from './external125.mjs';
+import {conflict125} from './conflict125.mjs';
+import {localTasks125} from './localTasks125.mjs';
+import {supports125} from './supports125.mjs';
 import {captionAnswers124} from './caption124.mjs';
 import {chain124,focus124} from './chain124.mjs';
 import {axis124} from './axis124.mjs';
@@ -250,10 +254,21 @@ export async function runVision(store,name,a,preview){
       if(['chain','combined','guarded'].includes(process.env.TFLEX_STUDY_124))chain124(value.dimensions);
       if(['focus','combined','guarded'].includes(process.env.TFLEX_STUDY_124))crops124=focus124(c.src,await labels(c),value.dimensions);
     }
+    const study125=process.env.TFLEX_STUDY_124==='guarded'&&process.env.TFLEX_STUDY_125;
+    const budget=study125?{scans:0,skipped:0,ms:0}:null;
+    const t0=study125&&performance.now();
     if(['datums','supported','combined'].includes(process.env.TFLEX_STUDY_123))
       value.dimensions.datums123=datums123(c.src,value,c.layers,process.env.TFLEX_STUDY_123!=='datums');
+    const t1=study125&&performance.now();
     if(value.dimensions.datums123&&['vector','ring','mixed','combined','corner','guarded'].includes(process.env.TFLEX_STUDY_124))
-      axis124(c.src,value,c.layers,process.env.TFLEX_STUDY_124);
+      axis124(c.src,value,c.layers,process.env.TFLEX_STUDY_124,budget);
+    if(study125){
+      const t2=performance.now();
+      supports125(c.src,value,study125);
+      if(study125==='external')value.dimensions.external125=external125(c.src,await labels(c),value);
+      Object.assign(value.timings_ms,{datums125:t1-t0,axes125:t2-t1,rings125:budget.ms,supports125:performance.now()-t2});
+      value.dimensions.search125={scans:budget.scans,skipped:budget.skipped};
+    }
     c.interpretation={revision:r.revision,value,crops124};
     return value;
   }
@@ -318,8 +333,11 @@ export async function runVision(store,name,a,preview){
   if(name==='tflex_interpret_sheet'){
     const result=await interpretation();
     const extra=['caption','combined'].includes(process.env.TFLEX_STUDY_123)?caption123(c.src,result):{};
+    if(['questions','combined'].includes(process.env.TFLEX_STUDY_125))conflict125(c.src,result,extra);
     if(a.caption_answers!==undefined)
       extra.caption_evidence124=captionAnswers124(extra.caption_review123?.requests??[],a.caption_answers);
+    if(extra.caption_evidence124&&['local','combined'].includes(process.env.TFLEX_STUDY_125))
+      extra.local_tasks125=localTasks125(result,extra.caption_evidence124);
     return {...base,...result,...extra};
   }
   if(name==='tflex_bind_readings'||name==='tflex_review_features'){

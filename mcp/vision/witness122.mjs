@@ -1,7 +1,7 @@
 import {rasterEdge123} from './edge123.mjs';
 // Verify an overall size against an external shaft and two distinct edges.
 // A bounded clearance is allowed only next to the part, never mid-witness.
-function trace(src,v,p,i,side,clearance){
+export function trace(src,v,p,i,side,clearance){
  const j=1-i,[x,y,w,h]=v.box;
  const min=[x,y],max=[x+w-1,y+h-1];
  const near=p[j]<min[j]?min[j]:p[j]>max[j]?max[j]:null;

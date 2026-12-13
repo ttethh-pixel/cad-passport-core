@@ -23,7 +23,7 @@ function mapped(v,w,i,u){
  const d=(u-coord(v.box,i))*b/a;
  return [1,-1].map(sign=>({j,x:coord(w.box,j)+d*sign,path:'folded'}));
 }
-function query(v,w,i,u,src){
+function query(v,w,i,u,src,budget){
  const maps=mapped(v,w,i,u);
  if(!maps.length)return;
  const matches=maps.map(({j,x})=>{
@@ -31,7 +31,12 @@ function query(v,w,i,u,src){
    if(!src||vector.length)return vector;
    const key=j+'/'+x;
    w.scans??=new Map();
-   if(!w.scans.has(key))w.scans.set(key,ring124(src,w.box,j,x));
+   if(!w.scans.has(key)){
+     if(budget&&budget.scans>=64){budget.skipped++;return []}
+     const start=budget&&performance.now();
+     w.scans.set(key,ring124(src,w.box,j,x));
+     if(budget){budget.scans++;budget.ms+=performance.now()-start}
+   }
    return w.scans.get(key);
  });
  if(matches.some(m=>!m.length))return;
@@ -61,7 +66,7 @@ function mixedStroke(src,v,i,p){
  }
  if(lead>=.18*len&&body>=.23*len&&peak>=8)return {lead,body,peak};
 }
-export function axis124(src,sheet,g,mode){
+export function axis124(src,sheet,g,mode,budget){
  const d=sheet.dimensions;
  const views=circleRows(sheet.roles.views.filter(v=>v.axes?.length===2&&!v.isometric)
   .map(v=>({...v,box:sheet.material.views.find(w=>w.id===v.id)?.box})).filter(v=>v.box),g);
@@ -82,7 +87,7 @@ export function axis124(src,sheet,g,mode){
      if(e.kind==='outer'||e.kind==='axis'||!['unverified_support','boundary'].includes(e.source))continue;
      const u=e.point_px[i];
      if(Math.abs(u-coord(v.box,i))>=v.box[i+2]/2-3)continue;
-     const hits=views.map(w=>query(v,w,i,u,mode==='vector'?null:src)).filter(Boolean);
+     const hits=views.map(w=>query(v,w,i,u,mode==='vector'?null:src,budget)).filter(Boolean);
      if(!hits.length)continue;
      const split=e.kind==='edge'&&hits.some(h=>h.view_id!==v.id)&&['mixed','combined','corner','guarded'].includes(mode)&&mixedStroke(src,v,i,e.point_px);
      const corner=['corner','guarded'].includes(mode)&&corner124(sheet.material.views.find(b=>b.id===a.view_id),i,u);
