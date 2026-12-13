@@ -104,3 +104,14 @@ test('boxed values cannot supply overall anchors, including after a numeric read
  assert.equal(dims.links.length,2);
  assert.equal(reviewFrames120(dims,[]),dims);
 });
+
+test('a competing overall on the same span needs independent verification',()=>{
+ const item={label_id:'L1',axis:'X',view_id:'P2',span_px:500,kind:'overall'};
+ const links=[item,{...item,label_id:'L2',span_px:497},{...item,label_id:'L3',axis:'Y'},
+    {...item,label_id:'L4',view_id:'P3'},{...item,label_id:'L5',kind:'step'},{...item,label_id:'L6',span_px:450}];
+ const labels=[{review120:'frame_context',value_label:'L1',id:'L7'}];
+ const safe=reviewFrames120({links,ambiguous:[]},labels,true);
+ assert.deepEqual(safe.links,links.slice(2));
+ assert.deepEqual(safe.ambiguous,['L1','L2']);
+ assert.equal(safe.alternate_review[0].conflict_with,'L1');
+});

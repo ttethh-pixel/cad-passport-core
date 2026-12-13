@@ -7,7 +7,7 @@ import {colorText120,sameRegion} from './colorText120.mjs';
 // Keep original anchor references stable, including the IDs of unrelated labels.
 // The reading window is deliberately separate from geometric evidence.
 export function reading120(src,labels,mode=process.env.TFLEX_STUDY_120){
- if(mode==='guard')return reading120(src,labels,'context');
+ if(mode==='guard'||mode==='conflict')return reading120(src,labels,'context');
  if(mode==='frames'||mode==='stubs'||mode==='context'){
    const result=reading120(src,labels,'refine');
    for(const l of result.slice(0,labels.length)){
@@ -57,7 +57,7 @@ export function reading120(src,labels,mode=process.env.TFLEX_STUDY_120){
 
 // These values may be tolerances. Never use them to establish stock size
 // or drawing scale until the reviewer has established their semantic role.
-export function reviewFrames120(dimensions,labels){
+export function reviewFrames120(dimensions,labels,checkSpan=false){
  const contexts=new Map(labels.filter(l=>l.review120==='frame_context'&&l.value_label)
    .map(l=>[l.value_label,l.id]));
  if(!contexts.size)return dimensions;
@@ -68,6 +68,15 @@ export function reviewFrames120(dimensions,labels){
    frame_review.push({...l,status:'review',context_id,reason:'POSSIBLE_GEOMETRIC_TOLERANCE'});
  }
  if(!frame_review.length)return dimensions;
- return {...dimensions,links,frame_review,
-   ambiguous:[...new Set([...dimensions.ambiguous,...frame_review.map(l=>l.label_id)])]};
+ const conflicts=[];
+ const retained=checkSpan?links.filter(l=>{
+   if(l.kind!=='overall'||!l.view_id||!l.axis||!Number.isFinite(l.span_px)||l.span_px<=0)return true;
+   const other=frame_review.find(f=>f.kind===l.kind&&f.axis===l.axis&&f.view_id===l.view_id&&
+     Math.abs(l.span_px-f.span_px)<=Math.max(2,.01*l.span_px));
+   if(!other)return true;
+   conflicts.push({...l,status:'review',conflict_with:other.label_id,reason:'UNVERIFIED_ALTERNATE_OVERALL'});
+   return false;
+ }):links;
+ return {...dimensions,links:retained,frame_review,...(conflicts.length&&{alternate_review:conflicts}),
+   ambiguous:[...new Set([...dimensions.ambiguous,...frame_review.concat(conflicts).map(l=>l.label_id)])]};
 }

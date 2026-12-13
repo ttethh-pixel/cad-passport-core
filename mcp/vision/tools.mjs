@@ -224,8 +224,8 @@ export async function runVision(store,name,a,preview){
     if(c.interpretation?.revision===r.revision)return c.interpretation.value;
     const report=await projections();
     const value=await interpretSheet({src:c.chroma?.src??c.src,g:c.layers,report,labels:await anchors120(c),marks:catalogue(r)});
-    if(process.env.TFLEX_STUDY_120==='guard'){
-      value.dimensions=reviewFrames120(value.dimensions,await labels(c));
+    if(['guard','conflict'].includes(process.env.TFLEX_STUDY_120)){
+      value.dimensions=reviewFrames120(value.dimensions,await labels(c),process.env.TFLEX_STUDY_120==='conflict');
     }
     c.interpretation={revision:r.revision,value};
     return value;
