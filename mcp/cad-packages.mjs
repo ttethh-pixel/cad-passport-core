@@ -66,7 +66,7 @@ export function validatePackageSteps(plan){
   }
   return plan.steps;
 }
-export async function lookupPackage(sha,folder=root,source){
+export async function lookupPackage(sha,folder=root,source,{operationsOnly=false}={}){
   try{
     const dir=source?undefined:await realpath(folder);
     const read=source?(file,max)=>source.read(file,max):(file,max)=>local(dir,file,max);
@@ -82,7 +82,12 @@ export async function lookupPackage(sha,folder=root,source){
       if(!/^[\w.-]+\.(png|jpe?g)$/i.test(name)||digest(await read(task+'/source/'+name,32*1024*1024))!==hash)
         return {reason:'PACKAGE_SHEET_CHANGED'};
     }
-    const passport=clean(await read(task+'/passport.md',96000));
+    let passport;
+    try{passport=clean(await read(task+'/passport.md',96000));}
+    catch(e){
+      if(['ENOENT','PDM_SOURCE_MISSING'].includes(e.code))return {reason:'PDM_SOURCE_MISSING',missing:'passport',task};
+      throw e;
+    }
     const notes=clean(await read(task+'/construction-notes.md',96000));
     if(!passport||!notes)throw Error('PACKAGE_EMPTY');
     const meta=hits[0];
@@ -91,6 +96,8 @@ export async function lookupPackage(sha,folder=root,source){
     if(meta.route==='step'&&status!=='step_verified'||status==='step_verified'&&meta.route!=='step')
       return {reason:'UNVERIFIED_PACKAGE'};
     if(meta.route==='step'){
+      if(operationsOnly)return {reason:'OPERATIONS_UNAVAILABLE',task,
+        data:{task,status,route:'step',step_count:0}};
       const filename=task+'/reference.step';
       if(digest(await read(filename,64*1024*1024))!==meta.step_sha256)return {reason:'PACKAGE_STEP_CHANGED'};
       const m=meta.expected;
@@ -111,6 +118,7 @@ export async function lookupPackage(sha,folder=root,source){
     }
     if(!steps)return {reason:'PACKAGE_PLAN_MISSING'};
     const data={task,status,sheets,passport,notes,route:'operations',plan_file,converted_axis,step_count:steps.length};
+    if(meta.expected&&status==='native_verified')data.expected=meta.expected;
     return {data,steps,package_id:digest(JSON.stringify([sha,data,steps]))};
   }catch(e){
     return {reason:e.code==='ENOENT'?'PACKAGE_NOT_AVAILABLE':'PACKAGE_INVALID',detail:e.code??String(e.message).slice(0,180)};

@@ -12,7 +12,8 @@ const fail=code=>{throw Error(code);};
 const denied=(reason,extra={})=>({status:'blocked',cad_changed:false,reason,fragments:[],...extra});
 const miss=r=>['NO_MATCH','NO_VISUAL_MATCH','PDM_SOURCE_MISSING'].includes(r.reason);
 const defaults={type:'string',minLength:1};
-const scope={source_policy:{type:'string',enum:['auto','fresh','benchmark','recovery_fresh']},
+const scope={build_mode:{type:'string',enum:['auto','operations','fresh'],
+  description:'auto и operations — проверенные операции или новый разбор по листу, fresh — сразу с нуля. Команда построить исключает импорт STEP.'},source_policy:{type:'string',enum:['auto','fresh','benchmark','recovery_fresh']},
   chat_id:defaults,designation:defaults};
 const actions={
   tflex_assembly_report:['report','Обновить состав, доступность документов и предложение. Без CAD.'],
@@ -59,12 +60,13 @@ export function router(deps){
   async function resolve(ctx,a,result){
     const {req,cfg}=ctx;
     if(ctx.isolated)return {reason:'SKIPPED_BY_REQUEST'};
-    if(cfg.source==='legacy')return findPackage(store,result,data);
+    const operationsOnly=!req.importStep&&(req.action==='build'||req.parametric);
+    if(cfg.source==='legacy')return findPackage(store,result,data,undefined,{operationsOnly});
     if(!cfg.io)return {reason:'SOURCE_DISABLED'};
     const {io}=cfg;
     try{
       await io.ready();
-      const q={sha256:result?.source.sha256,pdfSha256:result?.pdf?.sha256,designation:a.designation,exactOnly:true};
+      const q={operationsOnly,sha256:result?.source.sha256,pdfSha256:result?.pdf?.sha256,designation:a.designation,exactOnly:true};
       const part=await findPart(io,q);
       if(!miss(part)||part.reason==='PDM_SOURCE_MISSING')return part;
       const comp=await findComponent(io,q).catch(e=>{if(e.code!=='ENOENT')throw e;return {};});
@@ -74,22 +76,31 @@ export function router(deps){
       }
       if(comp.reason==='AMBIGUOUS_COMPONENT')return comp;
       const visual=result?await storedImage(store,result):undefined;
-      const assembly=await findAssembly(io,{...q,png:visual,exactOnly:!visual}).catch(e=>{
+      // A single assembly silhouette can resemble a dimensioned part sheet.
+      // Only exact assembly documents may redirect a part build to the BOM.
+      const partBuild=req.action==='build'&&!req.assembly;
+      const assembly=await findAssembly(io,{...q,png:visual,exactOnly:!visual||partBuild}).catch(e=>{
         if(e.code!=='ENOENT')throw e;return {reason:'NO_MATCH'};
       });
+      let visualPart;
+      if(visual&&!req.assembly&&assembly.match?.method==='silhouette'){
+        visualPart=await findPart(io,{...q,png:visual,exactOnly:false});
+        if(visualPart.match||visualPart.reason==='AMBIGUOUS_PACKAGE')return visualPart;
+      }
       if(assembly.product&&q.pdfSha256&&assembly.match.method!=='sha256')return {report:denied('PDM_REVISION_CONFLICT',{kind:'assembly',candidates:assembly.candidates})};
-      if(assembly.product||assembly.reason!=='NO_MATCH'||req.assembly){
+      if(assembly.product||req.assembly||assembly.reason!=='NO_MATCH'&&req.action!=='build'){
         if(!assembly.product)return {report:denied(assembly.reason,{candidates:assembly.candidates,kind:'assembly'})};
         return {report:await tasks.start(io,a,assembly)};
       }
       if(!visual)return part;
-      return await findPart(io,{...q,png:visual,exactOnly:false});
+      return visualPart??await findPart(io,{...q,png:visual,exactOnly:false});
     }catch(e){
       return {reason:e.code==='ENOENT'?'PDM_SOURCE_MISSING':e.code==='EACCES'?'PDM_ACCESS_DENIED':e.code||e.message};
     }
   }
   async function verify(r,ref){
     if(fresh())fail('PDM_POLICY_DENIED');
+    if(current.buildMode==='operations'&&(!current.write||current.drawing_id!==r.drawing_id))fail('PDM_WRITE_NOT_AUTHORIZED');
     const cfg=await configuration(data);
     if(ref?.source!=='pdm-part'){
       if(cfg.source!=='legacy')fail('PACKAGE_CHANGED');
@@ -103,11 +114,31 @@ export function router(deps){
       fail('PACKAGE_INPUT_CHANGED');
     return pkg;
   }
+  function fallback(ctx,pkg){
+    const req=ctx.req;
+    if(req!==current.request)fail('PDM_CONTEXT_CHANGED');
+    if(req.importStep||req.action!=='build'||req.policy!=='auto'||req.only||pkg.report||req.assembly)return;
+    const verifiedOperations=pkg.data?.route==='operations'&&pkg.steps?.length&&!pkg.stepPath;
+    if(verifiedOperations)return;
+    req.policy='fresh';
+    req.fallback=pkg.missing==='passport'?'PASSPORT_MISSING':pkg.reason??'NO_VERIFIED_ROUTE';
+    current.policy='fresh';
+    current.fallback=req.fallback;
+    ctx.isolated=true;
+  }
   function bind(ctx,a,r,pkg){
     if(ctx.req!==undefined&&(ctx.req!==current.request||ctx.req.policy!==current.policy))fail('PDM_CONTEXT_CHANGED');
     current.drawing_id=r.drawing_id;
-    const canWrite=ctx.req.action==='build'&&!(ctx.req.parametric&&pkg.stepPath);
+    if(ctx.req.fallback){
+      current.write=true;
+      return;
+    }
+    if(ctx.req.importStep&&!pkg.stepPath&&!pkg.report)return denied('STEP_UNAVAILABLE',{ready_for_construction:false});
+    const canWrite=ctx.req.action==='build'&&(!pkg.stepPath||ctx.req.importStep);
+    if(pkg.stepPath&&!ctx.req.importStep&&!ctx.cfg?.io)return denied('REPORT_ONLY',{cad_package:pkg.data,ready_for_construction:false});
     current.write=canWrite&&!pkg.report&&(!!pkg.steps||miss(pkg)&&!ctx.req.only);
+    if(ctx.req.buildMode==='operations')current.controlled=true;
+    if(ctx.req.buildMode==='operations'&&!canWrite&&!ctx.cfg?.io)return denied('REPORT_ONLY',{cad_package:pkg.data,ready_for_construction:false});
     if(ctx.cfg?.io){
       current.input=a.image_path;
       current.inputHash=r.pdf?.sha256??r.source.sha256;
@@ -139,7 +170,7 @@ export function router(deps){
     const active=()=>generation===start&&!fresh();
     await cfg.io.ready();
     if(readTools.has(name)){
-      current={policy:'auto',controlled:true,write:false};
+      current={policy:'auto',controlled:true,write:false,buildMode:intent(a).buildMode};
       if(!a.image_path&&!a.designation)return denied('INPUT_REQUIRED');
       if(a.image_path)await cfg.io.input(a.image_path);
       const result=a.image_path?await prepareInput(store,a):null;
@@ -147,13 +178,20 @@ export function router(deps){
       if(!active())return denied('PDM_CONTEXT_CHANGED');
       return pkg.report??{status:pkg.data?'succeeded':'blocked',kind:'part',source:'pdm',cad_changed:false,
         package_match:pkg.match,cad_package:pkg.data,candidates:pkg.candidates,reason:pkg.reason,
-        ready_for_construction:!!pkg.steps,next_action:pkg.steps?'tflex_prepare_drawing_passport':'review'};
+        ready_for_construction:!!pkg.steps&&!pkg.stepPath,next_action:pkg.steps&&!pkg.stepPath?'tflex_prepare_drawing_passport':'review'};
     }
     return tasks.resume(cfg,a,actions[name][0],active);
   }
-  return {begin,resolve,bind,verify,tool,
+  return {begin,resolve,bind,verify,tool,fallback,
+    mode:()=>current.buildMode,
+    allowStep:()=>current.importStep===true&&!fresh(),
+    building:()=>current.action==='build',
     clear(){current={policy:'auto'};generation++;},
     async guard(name,a){
+      if(current.action==='build'&&!current.importStep&&
+         (name==='tflex_run'&&a.id==='import_step'||name==='tflex_run_auto_sequence'&&a.steps?.some(s=>s.id==='import_step')))
+        fail('STEP_IMPORT_NOT_REQUESTED');
+      if(current.buildMode==='operations'&&!current.fallback&&(name==='tflex_run_auto_sequence'||name==='tflex_run'&&a.id!=='create_document'))fail('OPERATIONS_ONLY');
       if(name==='tflex_run'){
         const paths=[];
         function collect(o){

@@ -116,3 +116,13 @@ test('designation resolves for reporting only and cannot authorize D110 through 
   assert.equal((await findPart(io,{designation:'A01/D110'})).reason,'NO_MATCH');
   assert.equal((await findPart(io,{...query,designation:'A01/D110'})).reason,'PDM_REVISION_CONFLICT');
 });
+
+test('Build requests never read STEP content and distinguish missing passport',async()=>{
+  const f=fixture({step:true});
+  const lookup=()=>findPart(f.restart(),{...query,operationsOnly:true});
+  assert.equal((await lookup()).reason,'OPERATIONS_UNAVAILABLE');
+  assert.ok(!f.reads.includes(f.paths.step));
+  f.files.delete(f.link.passport);
+  assert.equal((await lookup()).missing,'passport');
+  assert.ok(!f.reads.includes(f.paths.step));
+});

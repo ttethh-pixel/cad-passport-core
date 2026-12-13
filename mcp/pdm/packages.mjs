@@ -144,7 +144,7 @@ function ambiguous(refs){
   const uniqueById=new Map(refs.map(r=>[r.id,short(r)]));
   return {reason:'AMBIGUOUS_PACKAGE',candidates:[...uniqueById.values()].slice(0,3)};
 }
-async function selected(io,cat,ref,method,detail={}){
+async function selected(io,cat,ref,method,detail={},options){
   const {id,file}=ref;
   const {row,link,tab,item}=binding(cat,id);
   const resolved=new Map();
@@ -163,11 +163,11 @@ async function selected(io,cat,ref,method,detail={}){
     },
     stepPath:async logical=>io.path((await read(logical.slice(id.length+1),64*1024*1024)).rel)
   };
-  const pkg=await lookupPackage(row.source_sha256['input.png'],undefined,source);
+  const pkg=await lookupPackage(row.source_sha256['input.png'],undefined,source,options);
   if(!pkg.data){
     if(pkg.reason==='PACKAGE_INVALID'&&pkg.detail?.startsWith('PDM_'))fail(pkg.detail);
     if(pkg.reason==='PACKAGE_INVALID'&&['EACCES','EPERM','AMBIGUOUS_PACKAGE'].includes(pkg.detail))fail(pkg.detail);
-    return {reason:pkg.reason,task:row.task};
+    return {reason:pkg.reason,task:row.task,...(pkg.missing&&{missing:pkg.missing})};
   }
   check(pkg.data.task===row.task);
   const current=await io.path(selectedFile.rel);
@@ -185,7 +185,7 @@ function reason(e){
   if(e.code?.startsWith('PDM_')||['INVALID_INDEX_OR_HASH','AMBIGUOUS_PACKAGE','UNVERIFIED_PACKAGE'].includes(e.code))return e.code;
   return 'PDM_INVALID_REGISTRY';
 }
-export async function findPart(io,{sha256,pdfSha256,png,designation,exactOnly=false}){
+export async function findPart(io,{sha256,pdfSha256,png,designation,exactOnly=false,operationsOnly=false}){
   try{
     if(png&&sha256&&!pdfSha256)check(digest(png)===sha256);
     const cat=await catalog(io);
@@ -197,7 +197,7 @@ export async function findPart(io,{sha256,pdfSha256,png,designation,exactOnly=fa
       if(hits.length){
         if(designation&&hits[0].designation&&nameKey(designation)!==nameKey(hits[0].designation)&&
            nameKey(designation)!==nameKey(hits[0].name))return {reason:'PDM_REVISION_CONFLICT',candidates:hits.map(short)};
-        return await selected(io,cat,hits[0],pdfSha256?'pdf_sha256':'sha256');
+        return await selected(io,cat,hits[0],pdfSha256?'pdf_sha256':'sha256',undefined,{operationsOnly});
       }
     }
     if(designation?.trim()&&wanted===undefined&&!png){
@@ -205,7 +205,7 @@ export async function findPart(io,{sha256,pdfSha256,png,designation,exactOnly=fa
       const hits=cat.refs.filter(r=>r.file===primary&&[r.designation,r.name].some(s=>s&&nameKey(s)===key));
       if(hits.length>1)return ambiguous(hits);
       if(hits.length){
-        const {match,data,reason}=await selected(io,cat,hits[0],'designation');
+        const {match,data,reason}=await selected(io,cat,hits[0],'designation',undefined,{operationsOnly});
         return {reason:reason??'PDM_CONFIRM_DESIGNATION',candidates:hits.map(short),match,data};
       }
     }
@@ -218,7 +218,7 @@ export async function findPart(io,{sha256,pdfSha256,png,designation,exactOnly=fa
     if(pdfSha256)return {reason:'PDM_REVISION_CONFLICT',candidates:[short(result.ref)]};
     if(designation&&result.ref.designation&&nameKey(designation)!==nameKey(result.ref.designation)&&nameKey(designation)!==nameKey(result.ref.name))
       return {reason:'PDM_REVISION_CONFLICT',candidates:[short(result.ref)]};
-    return await selected(io,cat,result.ref,'visual',result.detail);
+    return await selected(io,cat,result.ref,'visual',result.detail,{operationsOnly});
   }catch(e){return {reason:reason(e)};}
 }
 
