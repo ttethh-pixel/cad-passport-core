@@ -1,0 +1,51 @@
+import {createIO} from '../mcp/pdm/io.mjs';
+import {findPart,verifyPart} from '../mcp/pdm/packages.mjs';
+import {createHash} from 'node:crypto';
+import assert from 'node:assert/strict';
+import {test} from 'node:test';
+import {readFile} from 'node:fs/promises';
+const base='_Стенд/Общие детали/';
+const sha=b=>createHash('sha256').update(b).digest('hex');
+
+test('read-only PDM snapshot: all registered PNGs and PDFs, with no CAD-Packages access',{skip:!process.env.TFLEX_PDM_TEST_ROOT}, async t=>{
+  const root=process.env.TFLEX_PDM_TEST_ROOT;
+  const io=createIO({root});
+  const map=await io.json(base+'Соответствие файлов.json');
+  const route={operations:0,step:0,review:0};
+  const counts={png:0,pdf:0,reformatted:0,additional:0};
+  const times=[];
+  const expected=new Map();
+  for(const entry of map.files){
+    const m=entry.source.match(/^(\d+)\/(source\/(input2?|asme|pdf-page)\.png|drawing\/drawing\.pdf)$/);
+    if(!m)continue;
+    const id=Number(m[1]);
+    const bytes=await io.read(entry.destination);
+    assert.equal(sha(bytes),entry.sha256);
+    const pdf=!m[3];
+    const start=performance.now();
+    const pkg=await findPart(io,{[pdf?'pdfSha256':'sha256']:sha(bytes),exactOnly:true});
+    times.push((performance.now()-start)/1000);
+    assert.equal(pkg.data?.task,id,entry.source+' '+pkg.reason);
+    assert.equal(pkg.match.method,pdf?'pdf_sha256':'sha256');
+    if(pkg.data.route==='review'){
+      assert.equal(pkg.reason,'PACKAGE_REVIEW_REQUIRED');assert.equal(pkg.steps,undefined);
+    }else{
+      assert.ok(pkg.package_id);
+      if(pdf||m[3]==='input'){
+        const second=await verifyPart(createIO({root}),JSON.parse(JSON.stringify(pkg.reference)));
+        assert.equal(pkg.package_id,second.package_id);
+      }
+      if(pkg.stepPath)assert.equal(sha(await readFile(pkg.stepPath)),pkg.data.step_sha256);
+    }
+    if(pdf){counts.pdf++;if(entry.source_sha256)counts.reformatted++;}
+    else if(m[3]==='input'){counts.png++;route[pkg.data.route]++;}
+    else counts.additional++;
+    if(expected.has(id))assert.equal(expected.get(id),pkg.data.route);
+    expected.set(id,pkg.data.route);
+  }
+  const cold=times[0];
+  times.sort((a,b)=>a-b);
+  t.diagnostic(JSON.stringify({route,counts,requests:times.length,cold,mean:times.reduce((a,b)=>a+b,0)/times.length,median:times[Math.floor(times.length/2)]}));
+  assert.deepEqual(route,{operations:66,step:57,review:5});
+  assert.deepEqual(counts,{png:128,pdf:63,reformatted:14,additional:82});
+});
