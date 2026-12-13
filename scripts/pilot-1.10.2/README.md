@@ -9,6 +9,7 @@ $pilot = "C:\repo\tflex-mcp-harness\scripts\pilot-1.10.2"
 node "$pilot/run.mjs" control control2 labels holes center turn json combined combined2
 python "$pilot/test_features.py"
 python "$pilot/score.py"
+python "$pilot/kinds.py"
 python "$pilot/labels.py"
 ```
 
