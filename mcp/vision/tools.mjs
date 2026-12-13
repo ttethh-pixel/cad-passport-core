@@ -1,3 +1,7 @@
+import {enabled115,rail115,calibrate115,bands115,join115,anchorPrompt115} from './profile115.mjs';
+import {groups115} from './groups115.mjs';
+import {depth115} from './depth115.mjs';
+import {relief115} from './relief115.mjs';
 import {retention as retention114} from './retain195.mjs';
 import {datum114} from './datum114.mjs';
 import {cuts114} from './cuts114.mjs';
@@ -64,9 +68,11 @@ const specs={...analysisTools,
   tflex_recover_response:['Восстанови только безопасное оформление JSON либо запроси один повтор. Результат требует проверки.',
     {raw:{type:'string',maxLength:65536},phase:choice('initial','review','label','compact')},['raw','phase']],
   tflex_review_features:['Сверь отверстия и профиль вращения до компиляции. При blocked повтори чтение по оригиналу.',
-    {draft:{type:'object'},answers:list({type:'object'},64),previous:{type:'object'}},['draft']],
+    {draft:{type:'object'},answers:list({type:'object'},64),previous:{type:'object'},profile_anchors:{type:'object'}},['draft']],
   tflex_check_readings:['Сверь readings с опорами надписей, единицами и черновиком. Без записи и допуска.',
     {draft:{type:'object'},readings:list({type:'object',properties:{label_id:str,value:num,unit:str,kind:str},required:['label_id','value','unit','kind']},64)},['draft','readings']],
+  tflex_profile_bands:['Получи перекрывающиеся участки вала или проверь отдельные ответы по ним. Только гипотеза.',
+    {answers:list({type:'object'},8)}],
   tflex_interpret_sheet:['До первого черновика выдели виды, опоры размеров, границы материала и гипотезы в пикселях. Без номиналов по масштабу и без допуска.',{}],
   tflex_recheck_view:['Покажи фрагмент спорной проекции по оси или view_id и укажи ошибочные операции POINTS. Без записи.',{draft:{type:'object'},axis:choice('X','Y','Z'),view_id:str},['draft']],
   tflex_reconstruct_geometry:['Сверь контуры, отверстия, размеры и repair после tflex_assess_shape. Варианты с guard.blocked запрещены. px_per_mm только при независимом масштабе. Без записи.',
@@ -77,7 +83,7 @@ const specs={...analysisTools,
   tflex_shape_evidence:['Для черновика покажи возможные опоры, ссылки и противоречия с независимым чтением листа. Только проверка без записи.',
     {draft:{type:'object'},offset:page.offset,limit:{type:'integer',minimum:1,maximum:16},
      reading:obj({size_mm:list(num,3,3),through_bore:{type:'boolean'},stepped:{type:'boolean'},nonrectangular_outline:{type:'boolean'}},[])},['draft']],
-  tflex_assess_shape:['Проверь форму без записи. draft содержит datum, description, size_mm, ops, views, evidence и unresolved. Пример синтаксиса в skill.',{draft:{type:'object'}},['draft']],
+  tflex_assess_shape:['Проверь форму без записи. draft содержит datum, description, size_mm, ops, views, evidence и unresolved. Пример синтаксиса в skill.',{draft:{type:'object'},profile_anchors:{type:'object'}},['draft']],
   tflex_commit_shape:['Записать новый компактный паспорт с привязками и проверками. При недоказанных значениях допуск блокируется.',{draft:{type:'object'}},['draft']],
   tflex_stage_passport:['Запиши промежуточный паспорт до компиляции. draft содержит description, datum, size_mm, views, rows, operations, gaps, rules. Ошибки строк сохраняются, допуск не выдаётся.',{draft:{type:'object'}},['draft']],
   tflex_review_bindings:['Сохрани годные строки и получи список для адресной досверки. Без записи и допуска.',{rows:list({type:'object'},250,1)},['rows']],
@@ -233,8 +239,18 @@ export async function runVision(store,name,a,preview){
       const hint=scaleBrief114(data);
       if(hint)data.turn_brief=(data.turn_brief||axial.text||'')+' '+hint;
     }
+    if(rail115(data)){
+      if(enabled115('calibrate'))data.anchor_prompt115=anchorPrompt115;
+      if(enabled115('bands'))data.band_count115=bands115(data,c.src).tasks.length;
+    }
     if(c.interpretation.value===value)c.interpretation.publicSheet=data;
     return data;
+  }
+  if(name==='tflex_profile_bands'){
+    const ctx=await interpretation(),result=bands115(ctx,c.src,!a.answers);
+    if(!a.answers)return {...base,...result};
+    const merged=join115(ctx,result.tasks,a.answers);
+    return {...base,...merged};
   }
   if(name==='tflex_interpret_sheet')return {...base,...await interpretation()};
   if(name==='tflex_bind_readings'||name==='tflex_review_features'){
@@ -253,8 +269,16 @@ export async function runVision(store,name,a,preview){
     run('datum',()=>datum114(ctx,next));
     run('cuts',()=>cuts114(ctx,next,linked?.links??[],c.src));
     run('scale',()=>scale114(ctx,next,linked?.links??[]));
+    if(enabled115('groups'))run('groups',()=>groups115(ctx,next,linked?.links??[],c.src));
+    if(enabled115('depth'))run('depth',()=>depth115(ctx,next,linked?.links??[],c.src));
+    if(enabled115('relief'))run('relief',()=>relief115(ctx,next,linked?.links??[],c.src));
     const changed=!!patch?.changed||steps.some(x=>x.changed);
     const audit=reviewFeatures(ctx,next);
+    const calibration=enabled115('calibrate')&&calibrate115(ctx,next,a.profile_anchors);
+    if(calibration){
+      steps.push({key:'calibrate',changed:false,evidence:calibration});
+      if(calibration.blocked){audit.blocked=true;audit.blockers.push(calibration.code);}
+    }
     if(enabled113('preserve')){
       for(const step of steps)if(!step.changed&&step.evidence?.advice)audit.advice+=' '+step.evidence.advice;
       const previous=a.previous??(changed?a.draft:null);
@@ -358,6 +382,8 @@ export async function runVision(store,name,a,preview){
   }
   if(name==='tflex_assess_shape'||name==='tflex_commit_shape'){
     const audit=reviewFeatures(await interpretation(),a.draft,name==='tflex_commit_shape');
+    const cal=enabled115('calibrate')&&calibrate115(await interpretation(),a.draft,a.profile_anchors);
+    if(cal?.blocked){audit.blocked=true;audit.blockers.push(cal.code);audit.advice+=' '+cal.advice;}
     if(audit.blocked)return {...base,status:'failed',feature_review:audit,can_recover:name==='tflex_assess_shape'&&recoverable114(a.draft,audit),error:{code:'FEATURE_CONFLICT'}};
     base.feature_review=audit;
     const draft=shapeDraft(r,await drawing(c),a.draft);
