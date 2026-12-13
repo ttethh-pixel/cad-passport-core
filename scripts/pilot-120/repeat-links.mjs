@@ -43,7 +43,7 @@ function bySource(dir){
      assert(active.has(t.label_id)&&!s.dimensions.ambiguous.includes(t.label_id));
    }
    const data=JSON.stringify([s.roles,s.dimensions,s.reading_tasks]);
-   return [j.sha,{sha:createHash('sha256').update(data).digest('hex'),drawing:s.drawing_id,mode:j.study126||j.study125||j.study124||j.study123||j.study122||j.study121}];
+   return [j.sha,{sha:createHash('sha256').update(data).digest('hex'),drawing:s.drawing_id,mode:j.study128||j.study127||j.study126||j.study125||j.study124||j.study123||j.study122||j.study121}];
  }));
 }
 const a=bySource(before),b=bySource(after);

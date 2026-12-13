@@ -7,6 +7,7 @@ const truth=local('bindings.json'),text=local('text.json'),panel=local('../pilot
 const datums=local('datums123.json');
 const variants=process.env.TFLEX_OFFLINE_VARIANTS?read(process.env.TFLEX_OFFLINE_VARIANTS):[];
 const audit=process.env.TFLEX_OFFLINE_ENDS;
+const short=['run,id,n,expected_px,label,error_px,tolerance_px,within,reason'];
 const records=['run,id,n,side,expected,actual,source,label,transfer'];
 const ids=new Set();
 const distance=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
@@ -53,6 +54,12 @@ for(const dir of process.argv.slice(2)){
     const candidates=links.filter(l=>!used.has(l)&&same(t.ends,l.anchors)&&caption(label.box,crops.get(l.label_id)));
     if(candidates.length)paired++;
     const found=candidates.find(l=>l.kind===t.kind&&sheet.roles.views.find(v=>v.id===l.view_id)?.role===t.view);
+    if(process.env.TFLEX_OFFLINE_SHORT&&distance(...t.ends)<=32){
+      const span=distance(...t.ends),tol=Math.min(5,span*.1);
+      const error=found?Math.min(...[0,1].map(k=>Math.max(distance(t.ends[0],found.anchors[k]),distance(t.ends[1],found.anchors[1-k])))):null;
+      const code=!found?'NOT_MATCHED':span<6?'NEEDS_DETAIL':error>tol?'OUTSIDE_TOLERANCE':'OK';
+      short.push([dir,id,t.n,span,found?.label_id??'',error?.toFixed(4)??'',tol.toFixed(4),Number(code==='OK'),code].join(','));
+    }
     if(found){
       used.add(found);hits.push(t);
       const span=distance(...t.ends),tol=Math.min(5,span*.1);
@@ -119,3 +126,4 @@ for(const dir of process.argv.slice(2)){
 }
 
 if(audit)fs.writeFileSync(audit,records.join('\n')+'\n');
+if(process.env.TFLEX_OFFLINE_SHORT)fs.writeFileSync(process.env.TFLEX_OFFLINE_SHORT,short.join('\n')+'\n');

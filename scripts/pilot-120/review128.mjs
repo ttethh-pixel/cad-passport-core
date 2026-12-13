@@ -31,19 +31,20 @@ for(const run of process.argv.slice(2)){
      const [x,y,w,h]=texts[id][best.n-1].box;
      const [a,b,c,e]=frame.crop.map((n,i)=>n/(i%2?v?.sy??1:v?.sx??1));
      const overlap=Math.max(0,Math.min(a+c,x+w)-Math.max(a,x))*Math.max(0,Math.min(b+e,y+h)-Math.max(b,y));
-     assert(overlap>=.90*w*h&&c*e<=4*w*h);
-     candidates.push({label:l.label_id,origin:l.origin,...best,strict:best.error<=Math.min(5,.10*best.span),
+     const caption_ok=overlap>=.90*w*h&&c*e<=4*w*h;
+     candidates.push({label:l.label_id,origin:l.origin,...best,caption_ok,strict:caption_ok&&best.error<=Math.min(5,.10*best.span),
        ambiguous:d.ambiguous.includes(l.label_id),decision:l.status,trace:l.check128});
    }
    const before=d.detail128?.requests??[];
-   if(job.study128!=='joint')joint128(d);
+   const simulated=!['guarded','joint'].includes(job.study128);
+   if(simulated)joint128(d);
    const held=d.joint128?.held??[];
-   const details=[...before,...(job.study128==='joint'?held:[])].map(r=>{
+   const details=[...before,...(!simulated?held:[])].map(r=>{
      const p=xy(r.focus_px);
      const near=tiny.filter(t=>t.ends.every(pt=>dist(pt,p)<=5));
      return {...r,near:near.map(t=>t.n),joint:held.find(x=>x.label_id===r.label_id)?.joint};
    });
-   rows.push({id,tiny:tiny.map(t=>t.n),candidates,details});
+   rows.push({id,simulated_joint_filter:simulated,tiny:tiny.map(t=>t.n),candidates,details});
  }
  summary.push({run,rows});
 }

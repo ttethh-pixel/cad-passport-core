@@ -1,4 +1,4 @@
-export function detect128(src,l){
+export function detect128(src,l,resolve){
  const i=l.rotation%180?1:0,j=1-i,b=l.box;
  const width=b[2+i],height=b[2+j];
  if(width<20||width>240||height<10||height>65)return;
@@ -37,6 +37,7 @@ export function detect128(src,l){
    }
  }
  if(options.length===1)return options[0];
+ if(resolve&&options.length>1)return resolve(options,i);
 }
 
 // Only a unique nearby orthogonal view can receive a proposed interval.

@@ -29,7 +29,7 @@ export async function manual126(client,ref,caption_answers,tasks){
  const check=async local_answers=>{
    const res=await client.tool('tflex_interpret_sheet',{...ref,caption_answers,local_answers});
    assert(!res.ready_for_construction&&res.local_review126.review_only);
-   if(['local','combined'].includes(process.env.TFLEX_STUDY_128)){
+   if(['local','combined','guarded'].includes(process.env.TFLEX_STUDY_128)){
      assert(res.local_review128?.review_only);
      return {...res.local_review126,geometry128:res.local_review128};
    }

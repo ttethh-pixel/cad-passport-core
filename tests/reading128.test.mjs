@@ -1,3 +1,4 @@
+import {focus128} from '../mcp/vision/focus128.mjs';
 import {joint128} from '../mcp/vision/joint128.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -114,5 +115,19 @@ test('128 retain the question when the joint is not independently closed or on a
    d.local127=local127(d);joint128(d);
    assert.deepEqual(d.detail128.requests.map(x=>x.label_id),close?['away']:['near','away']);
    if(close)assert.deepEqual(d.joint128.held[0].joint,['left','right']);
+ }
+});
+
+test('128 trim only a centered glyph isolated from both heads by whitespace',()=>{
+ for(const vertical of [false,true]){
+   const {src,ink,heads,label}=raster(vertical);heads();
+   const r=detect128(src,label),crops=new Map();
+   const d={links:[{origin:'opposing128',label_id:label.id,anchors:r.points}]};
+   label.reading_box120=vertical?[20,36,23,48]:[36,20,48,23];
+   const focus=()=>focus128(src,[label],d,crops);
+   focus();assert.equal(crops.size,0);
+   for(let v=24;v<39;v++)for(let u=57;u<=63;u++)ink(u,v);
+   focus();assert.deepEqual(crops.get(label.id),vertical?[20,53,23,15]:[53,20,15,23]);
+   crops.clear();ink(53,31);focus();assert.equal(crops.size,0);
  }
 });
