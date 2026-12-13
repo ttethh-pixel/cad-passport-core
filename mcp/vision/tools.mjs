@@ -8,7 +8,7 @@ import {compile} from './compiler.mjs';
 import {semantics} from './layers.mjs';
 import {preflight} from './preflight.mjs';
 import {classifyRegions,parameters} from './evidence.mjs';
-import {batch,pages} from './batch.mjs';
+import {batch,pages,renderBatch} from './batch.mjs';
 import {autoProjection,contours} from './contours.mjs';
 import {dimensionGraph,orthos} from './graph.mjs';
 import {solve} from './solver.mjs';
@@ -158,7 +158,7 @@ export async function runVision(store,name,a,preview){
   }
   if(name==='tflex_assess_shape'||name==='tflex_commit_shape'){
     const draft=shapeDraft(r,await drawing(c),a.draft);
-    if(name==='tflex_assess_shape')return {...base,plan:draft.plan,links:draft.links,problems:draft.problems};
+    if(name==='tflex_assess_shape')return {...base,plan:draft.plan,links:draft.links,problems:draft.problems,operation_audit:draft.operation_audit};
     if(r.body.features.length)throw Error('Use tflex_resolve_analysis_issue to preserve existing features');
     const saved=await store.save({...draft.body,drawing_id:r.drawing_id,expected_revision:r.revision});
     return {...base,revision:saved.revision,...draft,next:'tflex_next_analysis_step'};
@@ -253,19 +253,28 @@ export async function runVision(store,name,a,preview){
       }
       if(result.issues.length)result.ready_for_construction=false;
     }
+    const analysis=await graph();
+    const suspect=analysis.edges.filter(e=>e.flags.includes('SCALE_OUTLIER')&&e.flags.length===1&&Math.abs(e.mm-e.span_mm)>.12*e.mm);
     if(found.length){
       const byBox=new Map(r.ocr.candidates.filter(t=>!r.body.ignored_ids?.includes(t.id)).map(t=>[t.box.join(','),t]));
       const missing=new Set(unread);
       const doubtful=new Set(result.issues.flatMap(i=>[i.candidate_id,i.id,...(Array.isArray(i.ids)?i.ids:[])]));
+      const conflicts=new Set([...analysis.conflicts.flatMap(t=>t.ids),...suspect.map(e=>e.id)]);
       const queue=[];
       for(const [i,list] of pages(c.src,found).entries())for(const [offset,l] of list.entries()){
         const t=byBox.get(l.box.join(','));
-        if(missing.has(l.id)||t&&(t.text==='?'||doubtful.has(t.id)))queue.push({tile:i+1,offset,label:l.id,candidate:t?.id});
+        if(missing.has(l.id)||t&&(t.text==='?'||doubtful.has(t.id)||conflicts.has(t.id)))
+          queue.push({tile:i+1,offset,label:l.id,candidate:t?.id,priority:conflicts.has(t?.id)?'geometry':'reading'});
       }
-      if(queue.length)result.reread={total:queue.length,items:queue.slice(0,12),tool:'tflex_read_batch',limit:1,context:true};
+      if(queue.length){
+        queue.sort((a,b)=>Number(b.priority==='geometry')-Number(a.priority==='geometry'));
+        result.reread={total:queue.length,items:queue.slice(0,12),tool:'tflex_read_batch',limit:1,context:true};
+        const focus=found.find(l=>l.id===queue[0].label);
+        // Preview only. Never change a saved reading or reuse a stale batch ID.
+        try{result.fragments=renderBatch(c.src,[focus],true);}
+        catch(err){result.reread.preview_error=err.message;}
+      }
     }
-    const analysis=await graph();
-    const suspect=analysis.edges.filter(e=>e.flags.includes('SCALE_OUTLIER')&&e.flags.length===1&&Math.abs(e.mm-e.span_mm)>.12*e.mm);
     result.graph_review={scales:analysis.scales,conflicts:analysis.conflicts,outliers:suspect.map(e=>e.id)};
     if(analysis.conflicts.some(t=>t.ids.every(id=>analysis.edges.find(e=>e.id===id)?.flags.length===0))||suspect.length){
       result.issues.push({code:'CHECK_DIMENSION_GRAPH',...result.graph_review});

@@ -22,8 +22,11 @@ export function semantics(record){
   return {...c,kind,severity,confirmed_service:service&&!!zone&&c.role==='note'};
  });
 }
-const colors={outer:[0,113,93],inner:[39,92,154],dimension:[171,64,39],extension:[171,64,39],leader:[171,64,39],
- axis:[91,95,101],hatch:[128,95,149],uncertain:[90,90,90],hidden:[61,88,114],break:[90,90,90]};
+// Green and red are reserved for explicit review results. A closed contour
+// alone never confirms a feature. Unknown ink stays neutral.
+const colors={outer:[0,0,0],inner:[0,0,0],dimension:[25,89,195],extension:[25,89,195],leader:[25,89,195],
+ axis:[121,57,172],hatch:[145,145,145],uncertain:[90,90,90],hidden:[94,94,94],break:[90,90,90],
+ confirmed:[0,126,72],review:[220,117,0],conflict:[201,29,29]};
 
 // Label the areas of paper separated by dark ink. Label 1 is the outside,
 // including every region that reaches the crop edge. These are 2D contours,
@@ -103,6 +106,18 @@ function boundaries(src,g){
 // Require four different, regularly spaced lines with overlapping spans.
 function hatching(src,s,slant){
  const [x,y]=s.a,dx=(s.b[0]-x)/s.length,dy=(s.b[1]-y)/s.length,offsets=[0];
+ // A thick section boundary can line up with a regular hatch. Compare the
+ // actual ink widths, including when a Hough fit follows one side of a stroke.
+ const width=t=>{
+  const values=[.2,.4,.6,.8].map(f=>{
+   const a=t.a[0]+(t.b[0]-t.a[0])*f,b=t.a[1]+(t.b[1]-t.a[1])*f;
+   let n=0;
+   for(let d=-5;d<=5;d++)if(ink(src,a-dy*d,b+dx*d))n++;
+   return n;
+  });
+  return values.sort((a,b)=>a-b)[1];
+ };
+ const peers=[];
  for(const t of slant){
   if(s===t||!t.length)continue;
   const u=t.b[0]-t.a[0],v=t.b[1]-t.a[1];
@@ -112,6 +127,7 @@ function hatching(src,s,slant){
   const l=a*dx+b*dy,r=l+dx*u+dy*v;
   if(Math.min(s.length,Math.max(l,r))-Math.max(0,Math.min(l,r))<.45*Math.min(s.length,t.length))continue;
   offsets.push(offset);
+  peers.push(t);
  }
  if(offsets.length<4)return false;
  const distinct=[0];
@@ -125,7 +141,10 @@ function hatching(src,s,slant){
   // A broad black stripe can also yield many parallel fits.
   const offset=distinct[k===i?k+1:k-1]/2;
   const gap=[.3,.5,.7].filter(t=>!ink(src,x+t*dx*s.length-dy*offset,y+t*dy*s.length+dx*offset));
-  if(gap.length>=2)return true;
+  if(gap.length>=2){
+   const widths=peers.slice(0,32).map(width).sort((a,b)=>a-b);
+   return width(s)<=widths[Math.floor(widths.length/2)]+1;
+  }
  }
  return false;
 }
@@ -148,6 +167,45 @@ function ruledAreas(g,labels){
  }
  return boxes;
 }
+// Retain original segment IDs for dimensions. Annotate the first member
+// with the combined span, and point each other fit to that representative.
+// Only group collinear edges of the same type. No across-gap ink is drawn.
+function groupEdges(segments){
+ const buckets=new Map();
+ for(const t of segments){
+  if(!t.length||!['outer','inner'].includes(t.layer))continue;
+  const [x,y]=t.a,u=t.b[0]-x,v=t.b[1]-y,l=Math.hypot(u,v);
+  if(!l)continue;
+  const angle=Math.round(Math.atan2(v,u)*180/Math.PI);
+  const key=t.layer+':'+angle;
+  if(!buckets.has(key))buckets.set(key,[]);
+  buckets.get(key).push({t,x,y,u:u/l,v:v/l,l});
+ }
+ for(const bucket of buckets.values()){
+  const horizontal=Math.abs(bucket[0].u)>=Math.abs(bucket[0].v);
+  bucket.sort((a,b)=>horizontal?a.x-b.x:(a.y-b.y)*Math.sign(a.v));
+  const active=[];
+  for(const edge of bucket){
+   const {t,x,y,l}=edge;
+   let joined=false;
+   for(let j=active.length-1;j>=0;j--){
+    const a=active[j];
+    const dx=x-a.x,dy=y-a.y;
+    if((horizontal?dx-a.u*a.span:(dy-a.v*a.span)*Math.sign(a.v))>4){
+     active.splice(j,1);continue;
+    }
+    const offset=dx*a.v-dy*a.u,along=dx*a.u+dy*a.v;
+    if(Math.abs(offset)>1.25||Math.abs(offset+l*(edge.u*a.v-edge.v*a.u))>1.25||
+       along>a.span+3||along< -1.25)continue;
+    t.stroke_id=a.t.id;
+    a.span=Math.max(a.span,along+l);
+    a.t.stroke={a:a.t.a,b:[Math.round(a.x+a.span*a.u),Math.round(a.y+a.span*a.v)],fits:++a.count};
+    joined=true;break;
+   }
+   if(!joined)active.push({...edge,span:l,count:1});
+  }
+ }
+}
 export function layers(src,g,labels){
  const candidates=dimensions(src,g,labels),links=candidates.map(d=>d.options[0]).filter(Boolean);
  const supported=candidates.filter(d=>d.status==='supported_candidate').map(d=>d.options[0]);
@@ -158,7 +216,7 @@ export function layers(src,g,labels){
   if(tables.some(box=>contains(box,[x+u/2,y+v/2])))return {...s,layer:'uncertain'};
   let layer=edges.get(s)??'uncertain';
   if(layer==='outer')return {...s,layer};
-  if(s.axis==='oblique'&&s.length&&hatching(src,s,slant))layer='hatch';
+  if(s.axis==='oblique'&&s.length&&hatching(src,s,slant))return {...s,layer:'hatch',...(layer==='inner'?{preserve_ink:true}:{})};
   else if(layer==='uncertain'){
    if(lines.has(s.id))layer=s.axis==='oblique'?'leader':'dimension';
    else if(witness.has(s.id))layer='extension';
@@ -176,15 +234,16 @@ export function layers(src,g,labels){
   }
   return {...s,layer};
  });
+ groupEdges(segments);
  const circles=g.circles.map(c=>({...c,layer:tables.some(box=>contains(box,c.center))?'uncertain':edges.get(c)??'uncertain'}));
  const hatch=segments.filter(s=>s.layer==='hatch');
  const views=g.views.map(v=>v.kind_hint==='possible_section'&&!hatch.some(s=>contains(v.box,s.a))
   ?{...v,kind_hint:'view_or_table'}:v);
  return {segments,circles,arcs:g.arcs,views,links,colors};
 }
-export function render(src,g){
+export function render(src,g,includeLayers=true){
  const k=Math.min(1,1700/Math.max(src.width,src.height)),width=Math.round(src.width*k),height=Math.round(src.height*k);
- const raw=new PNG({width,height}),clean=new PNG({width,height}),overlay=new PNG({width,height});
+ const raw=new PNG({width,height});
  for(let y=0;y<src.height;y++)for(let x=0;x<src.width;x++){
   const j=4*(Math.floor(y*height/src.height)*width+Math.floor(x*width/src.width)),i=4*(y*src.width+x);
   const v=255-(255-(src.data[i]+src.data[i+1]+src.data[i+2])/3)*src.data[i+3]/255;
@@ -193,23 +252,26 @@ export function render(src,g){
  }
  // Keep the actual unclassified ink, including curves and gaps in dashed
  // lines. Never reconstruct a white pixel from an extrapolated line fit.
+ const coords={source_from_image:[[src.width/width,0,0],[0,src.height/height,0]]};
+ if(!includeLayers)return [{role:'raw',width,height,...coords,png:PNG.sync.write(raw).toString('base64')}];
+ const clean=new PNG({width,height}),overlay=new PNG({width,height});
  clean.data.set(raw.data);
- const priority={outer:6,inner:5,hidden:4,hatch:3,axis:2,dimension:1,extension:1,leader:1};
+ const priority={conflict:9,review:8,confirmed:7,outer:6,inner:5,hidden:4,hatch:3,axis:2,dimension:1,extension:1,leader:1};
  const mark=new Uint8Array(width*height);
  for(let i=0;i<raw.data.length;i+=4){
   overlay.data.fill(90+raw.data[i]*165/255,i,i+3);overlay.data[i+3]=255;
  }
- function dot(x,y,layer){
+ function dot(x,y,layer,preserve=false){
   if(!priority[layer])return;
   x=Math.floor(x*width/src.width);y=Math.floor(y*height/src.height);
   if(x<0||y<0||x>=width||y>=height)return;
   const p=y*width+x,i=4*p;
-  if(raw.data[i]>=225||mark[p]>=priority[layer])return;
+  if(raw.data[i]>=225||mark[p]>priority[layer]||(mark[p]===priority[layer]&&!preserve))return;
   mark[p]=priority[layer];overlay.data.set(colors[layer],i);
   const v=raw.data[i];
-  clean.data.fill(priority[layer]>=4?v:Math.max(v,216),i,i+3);
+  clean.data.fill(preserve||priority[layer]>=4?v:Math.max(v,216),i,i+3);
  }
- for(const {a,b,length,layer} of g.segments)for(let j=0;j<=length&&length>0;j+=.5)dot(a[0]+(b[0]-a[0])*j/length,a[1]+(b[1]-a[1])*j/length,layer);
+ for(const {a,b,length,layer,preserve_ink} of g.segments)for(let j=0;j<=length&&length>0;j+=.5)dot(a[0]+(b[0]-a[0])*j/length,a[1]+(b[1]-a[1])*j/length,layer,preserve_ink);
  for(const {center:[x,y],radius:r,layer} of g.circles)for(let t=0;t<Math.PI*2;t+=.7/r)dot(x+r*Math.cos(t),y+r*Math.sin(t),layer);
- return Object.entries({raw,clean,overlay}).map(([role,p])=>({role,width,height,png:PNG.sync.write(p).toString('base64')}));
+ return Object.entries({raw,clean,overlay}).map(([role,p])=>({role,width,height,...coords,png:PNG.sync.write(p).toString('base64')}));
 }

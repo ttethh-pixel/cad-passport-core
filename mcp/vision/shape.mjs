@@ -2,6 +2,7 @@ import {parseMark} from './batch.mjs';
 import {semantics} from './layers.mjs';
 import {center,contains} from './regions.mjs';
 import {compile} from './compiler.mjs';
+import {auditOperations} from './operation-audit.mjs';
 import {checkRules} from './repair.mjs';
 const fields={value:'value_mm',depth:'depth_mm',count:'quantity',pcd:'pitch_diameter_mm'};
 const text=s=>typeof s==='string'&&!!s.trim()&&s.length<=1200;
@@ -226,5 +227,5 @@ export function shapeDraft(record,graphics,draft){
   passport:{views,steps,source_requirements:requirements,engineering,description,
    gaps:unresolved.map(question=>({question,box:[0,0,record.source.width,record.source.height]}))}};
  const plan=compile({...record,body},engineering);
- return {body,links,problems,plan};
+ return {body,links,problems,plan,operation_audit:auditOperations(plan,size_mm)};
 }

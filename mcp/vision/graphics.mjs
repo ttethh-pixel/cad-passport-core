@@ -1,5 +1,5 @@
 import cv from '@techstark/opencv-js';
-import {ringCandidates} from './radial.mjs';
+import {ringCandidates,traceArcs} from './radial.mjs';
 import {clip,valid,center,contains} from './regions.mjs';
 export const ready=new Promise(resolve=>{if(cv.Mat)resolve();else cv.onRuntimeInitialized=()=>resolve();});
 const dist=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
@@ -107,7 +107,7 @@ export async function graphics(src,region,labels=[]){
         }else if(n<56&&best>=24&&Math.abs(R/(s*q)-r)<.6)arcs.push({center:[cx,cy],radius:r,support:n/72});
       }
     }
-    circles.push(...ringCandidates(cv,mask,src,ink,[x,y,w,h],s,circles));
+    circles.push(...ringCandidates(cv,mask,src,ink,[x,y,w,h],s,circles,arcs));
     // Peak radial ink support refines the first tolerance-band hit.
     for(const circle of circles){
       const [cx,cy]=circle.center,r=circle.radius;
@@ -123,7 +123,7 @@ export async function graphics(src,region,labels=[]){
       circle.peak_support=peak/72;
     }
     return {views:views.filter(v=>!views.some(z=>v!==z&&contains(z.box,center(v.box))&&z.box[2]*z.box[3]>v.box[2]*v.box[3]*1.5)).sort((a,b)=>a.box[1]-b.box[1]).map((v,i)=>({...v,id:'V'+(i+1)})),
-      segments:segments.map((t,i)=>({...t,id:'S'+(i+1)})),circles,arcs};
+      segments:segments.map((t,i)=>({...t,id:'S'+(i+1)})),circles,arcs:traceArcs(src,ink,arcs,circles)};
   }finally{for(const m of allocated.reverse())m.delete();}
 }
 

@@ -21,5 +21,18 @@ export function labelCrop(src,{id,box},angle){
   if(width*height>1000000)throw Error('Select a smaller region via detail');
   const out=new PNG({width,height});
   PNG.bitblt(src,out,x,y,width,height,0,0);
-  return {label_id:id,box,crop,...enlarge(PNG.sync.write(out).toString('base64'),rotation)};
+  const image=enlarge(PNG.sync.write(out).toString('base64'),rotation);
+  return {label_id:id,box,crop,...image,...cropTransform(crop,rotation,image.factor)};
+}
+
+// Pixel edges, not pixel centres. Multiply [u,v,1] by the two rows
+// to recover the coordinates on the original sheet after rotating the tile.
+export function cropTransform([x,y,w,h],rotation,factor){
+  if(![0,90,180,270].includes(rotation)||!Number.isFinite(factor)||factor<=0)throw Error('Invalid crop transform');
+  const k=1/factor;
+  const source_from_image={
+    0:[[k,0,x],[0,k,y]],90:[[0,k,x],[-k,0,y+h]],
+    180:[[-k,0,x+w],[0,-k,y+h]],270:[[0,-k,x+w],[k,0,y]]
+  }[rotation];
+  return {width:(rotation%180?h:w)*factor,height:(rotation%180?w:h)*factor,source_from_image};
 }

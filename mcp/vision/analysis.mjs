@@ -13,7 +13,7 @@ import {isDeepStrictEqual} from 'node:util';
 const object={type:'object'},array={type:'array'},num={type:'number'},str={type:'string'};
 const region={box:{type:'array',items:{type:'integer'},minItems:4,maxItems:4}};
 export const analysisTools={
- tflex_start_analysis:['После fresh. Виды, исходник, очищенная графика и цветной слой. Передай drawing_id и revision без изменений в tflex_read_and_continue.',{}],
+ tflex_start_analysis:['После fresh. По умолчанию чистый исходник. Для диагностики добавь include_layers=true. Передай drawing_id и revision без изменений в tflex_read_and_continue.',{include_layers:{type:'boolean'}}],
  tflex_next_analysis_step:['Следующий фрагмент для tflex_read_batch либо граф, запрос привязки, проверки или допуска.',{}],
  tflex_analysis_status:['Возобновить обход по ревизии. Показывает очередь и нерешённые вопросы.',{}],
  tflex_resolve_analysis_issue:['Записать полную замену engineering для сохранённого паспорта. coordinate_system, frames, profiles, construction, size_mm, body_count=1, constraints, sections, pairs, unresolved. Размеры задавай ссылками feature.key по skill.',{engineering:object},['engineering']],
@@ -84,7 +84,7 @@ export async function analyze({name,a,base,r,c,g,found,graph,store,run,approved}
    }
   }
   return result({closed:c.closed,views:l.views,colors:l.colors,total:l.segments.length,labels:semantics(r),detected:found.length,
-    ...(name==='tflex_start_analysis'?{fragments:render(src,l),next:'tflex_read_and_continue',
+    ...(name==='tflex_start_analysis'?{fragments:render(src,l,a.include_layers===true),next:'tflex_read_and_continue',
      instruction:'Вызови tflex_read_and_continue только с drawing_id и revision из этого ответа. Начало анализа не меняет ревизию.'}:
     {segments:l.segments.slice(offset,offset+100),next_offset:l.segments.length>offset+100?offset+100:null,circles:l.circles,arcs:l.arcs,dimension_lines:l.links})});
  }

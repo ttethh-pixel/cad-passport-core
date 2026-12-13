@@ -64,11 +64,11 @@ export async function batch(store,r,src,found,a){
       instruction:'Верни rows по порядку, один объект {text,role,kind?} на '+(a.context?'пару (вырезка, окружение)':'вырезку')+'. Сохрани знаки. Для неразборчивых role=unknown. Повтори batch_id, tile, revision, offset, limit, context с rows и observation. Не назначай ID.'};
   }
   if(a.batch_id!==id)throw Error('BATCH_MISMATCH: request crops again');
-  if(Array.isArray(a.rows)&&a.rows.length!==items.length&&items.length>1){
+  if(Array.isArray(a.rows)&&a.rows.length!==items.length&&items.length>0){
     return {...base,status:'retry_smaller_batch',ready_for_construction:false,fragments:[],
       expected:items.length,received:a.rows.length,retry:{drawing_id:r.drawing_id,revision:r.revision,
-        tile:a.tile,offset,limit:Math.floor(items.length/2),context:!!a.context},
-      instruction:'Ничего не записано. Вызови tflex_read_batch с полями retry. Прочти меньшую пачку заново.'};
+        tile:a.tile,offset,limit:Math.max(1,Math.floor(items.length/2)),context:items.length===1||!!a.context},
+      instruction:'Ничего не записано. Вызови tflex_read_batch с полями retry. Если единственная надпись не читается, передай одну строку с role=unknown и text="?".'};
   }
   const readings=mapRows(items,a.rows);
   // A single contextual reread must not reopen every following page.

@@ -1,6 +1,6 @@
 // Recover circular fragments separated by centre lines or leaders. Keep these as
 // geometric candidates only. This function never infers the presence of a bore.
-export function ringCandidates(cv,mask,src,ink,rect,scale,existing){
+export function ringCandidates(cv,mask,src,ink,rect,scale,existing,arcs=[]){
  const [x,y,width,height]=rect,maxR=Math.min(width,height)*.48;
  const contours=new cv.MatVector(),hierarchy=new cv.Mat(),bins=new Map();
  try{
@@ -39,6 +39,42 @@ export function ringCandidates(cv,mask,src,ink,rect,scale,existing){
    if(!hit(6)&&!hit(-6))blank++;
   }
   if(n>=130&&blank>=95)found.push({center:[cx,cy],radius:r,support:n/144,origin:'contour'});
+  else if(n>=48&&n<130&&blank>=95)arcs.push({center:[cx,cy],radius:r,support:n/144,origin:'contour'});
  }
  return found;
+}
+
+// Near-identical circle fits may represent separated pieces of one arc.
+// Re-sample original pixels, keep uncovered angles explicit, never infer a
+// complete circle from the endpoints of two fragments. Image Y points down.
+export function traceArcs(src,ink,arcs,circles){
+ const traced=[];
+ for(const a of [...arcs].sort((a,b)=>b.support-a.support)){
+  const [x,y]=a.center,r=a.radius;
+  const same=b=>Math.hypot(b.center[0]-x,b.center[1]-y)<=3&&Math.abs(b.radius-r)<=3;
+  if(circles.some(same))continue;
+  const duplicate=traced.find(same);
+  if(duplicate){duplicate.fits++;continue;}
+  const n=180,mask=[];
+  for(let j=0;j<n;j++){
+   const t=j*2*Math.PI/n,u=Math.cos(t),v=Math.sin(t);
+   const hit=d=>ink(src,x+(r+d)*u,y+(r+d)*v);
+   mask.push((hit(0)||hit(-1)||hit(1)||hit(-2)||hit(2))&&!hit(-5)&&!hit(5));
+  }
+  // Bridge only isolated sampling misses. Do not span intentional openings.
+  const visible=mask.map((hit,j)=>hit||(mask[(j+n-1)%n]&&mask[(j+1)%n]));
+  const cut=visible.indexOf(false),spans=[];
+  if(cut<0)continue;
+  let run=0;
+  for(let k=cut+1;k<=cut+n;k++){
+   if(visible[k%n]){run++;continue;}
+   if(run>=6)spans.push({start_deg:(k-run)%n*2,sweep_deg:run*2});
+   run=0;
+  }
+  const degrees=spans.reduce((s,p)=>s+p.sweep_deg,0);
+  // Four short tangencies on a rectangular profile are not an arc.
+  if(degrees>=100&&spans.some(s=>s.sweep_deg>=90))
+   traced.push({...a,spans,fits:1,support:degrees/360});
+ }
+ return traced;
 }
