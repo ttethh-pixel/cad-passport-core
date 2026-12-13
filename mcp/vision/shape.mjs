@@ -92,7 +92,16 @@ function command(raw){
  const [type,...p]=raw;expect(arities[type].includes(p.length),'ARITY '+type);
  return {type,p};
 }
+export function namedDimensions(size){
+ if(!object(size))return size;
+ const keys=Object.keys(size);
+ expect(keys.length===3&&keys.every(k=>/^[xyz]$/i.test(k))&&new Set(keys.map(k=>k.toUpperCase())).size===3,
+   'size_mm: expected exactly x, y and z');
+ return ['x','y','z'].map(k=>size[keys.find(name=>name.toLowerCase()===k)]);
+}
+
 export function shapeDraft(record,graphics,draft){
+ if(object(draft?.size_mm))draft={...draft,size_mm:namedDimensions(draft.size_mm)};
  const {ops,size_mm,datum,description}=draft??{};
  expect(Array.isArray(ops)&&ops.length&&ops.length<=32,'ops: 1–32 operations required');
  expect(Array.isArray(size_mm)&&size_mm.length===3&&size_mm.every(n=>number(n)&&n>0),'size_mm: positive XYZ required');

@@ -58,7 +58,15 @@ test('Harness stdio returns actual images, records revisions, keeps conflicts an
   assert.equal(hypotheses.revision,check.revision);
   assert.ok(Array.isArray(hypotheses.layout_candidates));
   assert.equal(hypotheses.units,'source_px');
-  assert.deepEqual((await client.tool('tflex_shape_catalogue',check)).projection_review,hypotheses.summary);
+  assert.equal((await client.tool('tflex_shape_catalogue',check)).projection_review,undefined);
+  const named={description:'заготовка',datum:'центр',size_mm:{z:4,X:17,y:23},ops:[['block',17,23,4]]};
+  const assessed=await client.tool('tflex_assess_shape',{...check,draft:named});
+  assert.deepEqual(assessed.normalized_size_mm,[17,23,4]);
+  assert.equal(assessed.ready_for_construction,false);
+  const checked=await client.tool('tflex_shape_evidence',{...check,draft:named,reading:{size_mm:[17,23,4]}});
+  assert.deepEqual(checked.normalized_size_mm,[17,23,4]);
+  for(const size_mm of [{x:17,y:23},{x:17,y:23,z:4,X:17},{x:17,X:17,y:23},{x:17,y:23,z:'4'}])
+    await assert.rejects(client.tool('tflex_assess_shape',{...check,draft:{...named,size_mm}}),/size_mm/);
   const evidence=await client.tool('tflex_shape_evidence',{...check,
    draft:{description:'прямоугольная заготовка',datum:'центр',size_mm:[17,23,4],ops:[['block',17,23,4]]},
    reading:{size_mm:[17,23,6],through_bore:true},limit:1});

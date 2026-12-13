@@ -1,4 +1,4 @@
-import {shapeDraft,catalogue} from './shape.mjs';
+import {shapeDraft,catalogue,namedDimensions} from './shape.mjs';
 import {reviewEvidence} from './crosscheck.mjs';
 import {stage} from './stage.mjs';
 import {draftBindings,checkRules,examine} from './repair.mjs';
@@ -164,7 +164,12 @@ export async function runVision(store,name,a,preview){
     const {status:projection_status,...details}=report;
     return {...base,...details,projection_status,...(a.size_mm!==undefined&&{comparison:checkProportions(report,a.size_mm,a.px_per_mm)})};
   }
-  if(name==='tflex_shape_catalogue')return {...base,items:catalogue(r),views:(await drawing(c)).views,projection_review:(await projections()).summary};
+  if(name==='tflex_shape_catalogue')return {...base,items:catalogue(r),views:(await drawing(c)).views};
+  if(['tflex_shape_evidence','tflex_assess_shape','tflex_commit_shape'].includes(name)
+    &&a.draft?.size_mm&&typeof a.draft.size_mm==='object'&&!Array.isArray(a.draft.size_mm)){
+    base.normalized_size_mm=namedDimensions(a.draft.size_mm);
+    a={...a,draft:{...a.draft,size_mm:base.normalized_size_mm}};
+  }
   if(name==='tflex_shape_evidence'){
     const g=await drawing(c);
     return {...base,...reviewEvidence(r,c.src,g,a.draft,shapeDraft(r,g,a.draft),a.reading,a.offset,a.limit)};
