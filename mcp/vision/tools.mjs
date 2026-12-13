@@ -11,6 +11,7 @@ import {reconstruct,variantId,selectedDraft,changeReview} from './reconstruct.mj
 import {operationLocks,keepBindings} from './correction193.mjs';
 import {normalizePoints,pointIssues} from './ops194.mjs';
 import {recheckView} from './recheck194.mjs';
+import {comparison} from './engineering195.mjs';
 import {preflight} from './preflight.mjs';
 import {classifyRegions,parameters} from './evidence.mjs';
 import {batch,pages,renderBatch} from './batch.mjs';
@@ -193,6 +194,8 @@ export async function runVision(store,name,a,preview){
     const locks=operationLocks(current);
     const result=await reconstruct(c.src,c.layers,report,a.draft,a.px_per_mm,marks,{graph,locks,timings});
     for(const item of result.candidates)item.variant_id=variantId(r,item);
+    result.comparison=comparison(result);
+    result.summary.review_only=result.candidates.filter(c=>!c.guard.blocked&&c.guard.review_only).map(c=>[c.origin,c.guard.warnings]);
     const proposal=id=>{
       const draft=selectedDraft(r,a.draft,result,id);
       if(result.candidates.find(c=>c.variant_id===id).origin!=='draft')keepBindings(a.draft,draft,locks);
@@ -201,7 +204,7 @@ export async function runVision(store,name,a,preview){
       if(locks.some(l=>!rechecked.some(t=>t.op===l.op&&t.ref===l.ref)))throw Error('CONFIRMED_BINDING_LOST');
       return {draft,assessment};
     };
-    const preferred=result.candidates.find(t=>t.origin===result.recommended_origin&&!t.guard?.blocked&&!t.guard?.review_only);
+    const preferred=result.candidates.find(t=>t.origin===result.recommended_origin&&!t.guard?.blocked&&!t.guard?.review_only&&result.comparison.variant_ids.includes(t.variant_id));
     if(preferred){
       const {draft:proposed}=proposal(preferred.variant_id);
       result.repair={status:'review',variant_id:preferred.variant_id,proposed,changes:changeReview(a.draft,proposed)};
@@ -209,7 +212,7 @@ export async function runVision(store,name,a,preview){
     if(a.variant_id!==undefined){
       const {draft:proposed,assessment}=proposal(a.variant_id);
       const guard=result.candidates.find(t=>t.variant_id===a.variant_id).guard;
-      return {...base,variant_id:a.variant_id,guard,proposed,changes:changeReview(a.draft,proposed),plan:assessment.plan,operation_audit:assessment.operation_audit,...elapsed(),
+      return {...base,variant_id:a.variant_id,guard,engineering:result.candidates.find(c=>c.variant_id===a.variant_id).engineering,proposed,changes:changeReview(a.draft,proposed),plan:assessment.plan,operation_audit:assessment.operation_audit,...elapsed(),
         scope:'Только проверка. Не переноси старые привязки на новые операции. Перепроверь все размеры и обработку.'};
     }
     return {...base,...result,...elapsed()};

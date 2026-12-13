@@ -1,4 +1,5 @@
 import {operationVariants} from './ops194.mjs';
+import {inspectVariants} from './engineering195.mjs';
 import {traceOutline} from './outline192.mjs';
 import {classifyVoids} from './voids192.mjs';
 import {reproject} from './reproject192.mjs';
@@ -191,7 +192,8 @@ export async function reconstruct(src,g,report,draft,scale,marks=[],context={}){
  start=now();
  const repair=screenVariants(result,draft,context.locks??[],context.flags);
  mark('guard',start);
- if(repair)result.recommended_origin=repair.origin;
+ inspectVariants(result,{report,voids,ppm,g,src},timings);
+ if(repair&&!repair.guard.review_only)result.recommended_origin=repair.origin;
  summary.hole_issues=[...new Set(holeReview.issues.map(e=>e.code))];
  return result;
 }
