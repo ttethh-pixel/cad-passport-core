@@ -17,7 +17,7 @@ test('read-only PDM snapshot: all registered PNGs and PDFs, with no CAD-Packages
   const expected=new Map();
   for(const entry of map.files){
     const m=entry.source.match(/^(\d+)\/(source\/(input2?|asme|pdf-page)\.png|drawing\/drawing\.pdf)$/);
-    if(!m)continue;
+    if(!m||Number(m[1])>=3000)continue;
     const id=Number(m[1]);
     const bytes=await io.read(entry.destination);
     assert.equal(sha(bytes),entry.sha256);
@@ -54,8 +54,27 @@ test('Registered primary passports and reference STEP files remain intact',{skip
   const io=createIO({root:process.env.TFLEX_PDM_TEST_ROOT});
   const {files}=await io.json(base+'Соответствие файлов.json');
   for(const [name,count] of [['passport.md',128],['reference.step',79]]){
-    const primary=files.filter(f=>/^[0-9]+$/.test(f.source.split('/')[0])&&f.source.split('/').slice(1).join('/')===name);
+    const primary=files.filter(f=>Number(f.source.split('/')[0])<3000&&/^[0-9]+$/.test(f.source.split('/')[0])&&f.source.split('/').slice(1).join('/')===name);
     assert.equal(primary.length,count);
     for(const row of primary)assert.equal(sha(await io.read(row.destination)),row.sha256,row.source);
+  }
+});
+
+test('Local scan packages: both raster sources, archive and review passports',{skip:!process.env.TFLEX_PDM_TEST_ROOT},async t=>{
+  const io=createIO({root:process.env.TFLEX_PDM_TEST_ROOT});
+  const {files}=await io.json(base+'Соответствие файлов.json');
+  const scans=files.filter(f=>/^300[12]\//.test(f.source));
+  if(!scans.length)return t.skip('Snapshot before local scans');
+  for(const task of [3001,3002]){
+    for(const name of ['source/input.png','source/input.jpg','drawing/drawing.pdf','passport.md','passport.json','construction-notes.md']){
+      const record=scans.find(f=>f.source===task+'/'+name);
+      const hash=sha(await io.read(record.destination));
+      assert.equal(hash,record.sha256);
+      if(!name.startsWith('source/')&&!name.endsWith('.pdf'))continue;
+      const pkg=await findPart(io,{[name.endsWith('.pdf')?'pdfSha256':'sha256']:hash,exactOnly:true});
+      assert.equal(pkg.data.task,task);
+      assert.equal(pkg.reason,'PACKAGE_REVIEW_REQUIRED');
+      assert.equal(pkg.steps,undefined);
+    }
   }
 });

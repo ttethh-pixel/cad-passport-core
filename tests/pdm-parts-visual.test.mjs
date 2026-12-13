@@ -28,7 +28,7 @@ test('read-only visual PDM evaluation: transformed sheets and negative controls'
   let falseMatches=0;
   const results=[];
   const full=process.env.TFLEX_PDM_VISUAL_FULL==='1';
-  const all=mapping.files.filter(f=>/^\d+\/source\/input\.png$/.test(f.source)).map(f=>Number(f.source.split('/')[0]));
+  const all=mapping.files.filter(f=>/^\d+\/source\/input\.png$/.test(f.source)).map(f=>Number(f.source.split('/')[0])).filter(id=>id<3000);
   const series=full?all.map((n,i)=>[n,['scale','margin','crop'][i%3]]):[...train.flatMap(n=>['scale','margin','crop'].map(x=>[n,x])),
     ...holdout.map((n,i)=>[n,['scale','margin','crop'][i%3]])];
   for(const [id,mode] of [...series,[1007,'edit'],[1022,'fragment'],[2004,'unknown_pdf']]){
