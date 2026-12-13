@@ -1,6 +1,6 @@
 # 130 · Параллельная разработка и единая проверка
 
-[Цель](../GOAL.md) · [База 129](results/bindings129.md) · [Протокол](iteration-protocol.md)
+[Итоги](results/bindings130.md) · [Цель](../GOAL.md) · [База 129](results/bindings129.md) · [Протокол](iteration-protocol.md)
 
 ## Как разделить работу
 
